@@ -1,5 +1,15 @@
 # Histórico de versões
 
+## 3.53.0 — Vila de Treino (Rush) e atualização com barra de verdade
+- **Atualização:** agora o jogo confere e baixa a atualização ANTES de carregar. Antes, o carregamento do jogo travava a tela e escondia a barra. A barra mostra "Baixando atualização X MB / Y MB" e a porcentagem do começo ao fim, instala e abre o jogo sozinho. Sem atualização, entra direto.
+- **Treinamento do Rush: Vila de Treino** (mapa novo, ilha própria):
+  - cidadezinha de 100 × 100 m fechada por muro de 10 m com parede invisível por cima;
+  - galpão grande, 7 casas, containers, caixotes, barris e muretas;
+  - arsenal na entrada: 4 mesas com todas as armas, munição, miras, colete e capacete (o que você pega volta para a mesa);
+  - 2 bots parados na frente do arsenal para treinar a capa, e 4 bots correndo de um lado para o outro no pátio do meio;
+  - os bots não atiram; derrubados, somem e voltam em 1,5 s. Você não morre. Botão Sair volta ao lobby.
+- Na tela de modos, a aba Treinamento mostra a Vila de Treino no Rush e o Campo de Treino no Realista.
+
 ## 3.52.2 — Contra Squad e Duelo: timer novo, moedas no topo e área amarela
 - **Compras em 10 s** (antes 20 s), com relógio de verdade: o tempo não atrasa mais quando o celular pesa.
 - **Um timer só, no placar do topo** (estilo Free Fire, no visual do Deadzone): sua equipe (pontos e quem está vivo) | RODADA · tempo · fase | equipe inimiga. Mostra as compras, a zona fechando e "FORA DA ZONA". Sumiram o placar antigo, o texto da zona e a bússola nesses modos.

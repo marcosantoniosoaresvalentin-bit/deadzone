@@ -23,7 +23,10 @@
     { id: 'du', n: 'Duelo', mode: 'pvp', team: [['1v1', '1 x 1'], ['2v2', '2 x 2']],
       maps: [{ id: 'Pátio de Containers', n: 'Pátio de Containers', sz: '30 m × 70 m', d: 'Mano a mano entre os contêineres', img: 'assets/images/duel.jpg', big: 1 }] },
     { id: 'tr', n: 'Treinamento', mode: 'train', team: null,
-      maps: [{ id: 'Campo de Treino', n: 'Campo de Treino', sz: '80 m × 240 m', d: 'Teste armas, alvos a várias distâncias e veículos', img: 'assets/images/train.jpg', big: 1 }] }
+      // no Rush o treinamento é a Vila de Treino (cidade murada com bots); no Realista, o Campo de Treino
+      get maps() { return LS.get('dzStyle', 'real') === 'rush'
+        ? [{ id: 'Vila de Treino', n: 'Vila de Treino', sz: '100 m × 100 m', d: 'Cidade murada: escolha a arma no arsenal e treine a capa nos bots', img: 'assets/images/train2.jpg', big: 1 }]
+        : [{ id: 'Campo de Treino', n: 'Campo de Treino', sz: '80 m × 240 m', d: 'Teste armas, alvos a várias distâncias e veículos', img: 'assets/images/train.jpg', big: 1 }]; } }
   ];
   // estado de download de cada mapa (todos os mapas atuais já vêm no jogo; mapas futuros podem ser baixados à parte)
   const DL = {}; // id -> { done: bool, p: 0..1 }
@@ -33,6 +36,7 @@
   const modeToTab = { classic: 'br', squad: 'sq', pvp: 'du', train: 'tr' };
   let tab = modeToTab[LS.get('dzSelectedMode', LS.get('dzMode', 'classic'))] || 'br';
   const sel = { br: LS.get('dzMsMap_br', 'Zona Morta'), sq: 'Armazéns do Porto', du: 'Pátio de Containers', tr: 'Campo de Treino' };
+  Object.defineProperty(sel, 'tr', { get() { return TABS.find(t => t.id === 'tr').maps[0].id; }, set() { } }); // mapa do treino segue o estilo (Realista/Rush)
   const team = { br: LS.get('deadzone_party_mode', 'squad'), sq: LS.get('dzMsSize_sq', '4v4'), du: LS.get('dzMsSize_du', '1v1'), tr: null };
   if (!['solo', 'duo', 'trio', 'squad'].includes(team.br)) team.br = 'squad';
   let ranked = LS.get('dzRanked', '1') !== '0';

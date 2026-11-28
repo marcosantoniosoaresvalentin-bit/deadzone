@@ -5,6 +5,10 @@
  *  - ao terminar, o jogo reabre sozinho já atualizado (não precisa fechar e abrir o app);
  *  - sem a versão nova, não entra no jogo. Sem internet, tenta de novo sozinho.
  * Não precisa instalar outro APK.
+ * IMPORTANTE: a conferência acontece ANTES do jogo carregar (o carregamento do jogo é pesado e travava a tela,
+ * escondendo a barra). O carregamento do jogo é parado (window.stop) até saber se há atualização:
+ *  - sem atualização: marca "conferido" nesta sessão e recarrega a página (agora o jogo carrega normal);
+ *  - com atualização: baixa mostrando "Baixando atualização X MB / Y MB" e a porcentagem, instala e reabre.
  */
 (function () {
   if (!window.DZApp) return;
@@ -44,14 +48,27 @@ html.dzupd #dzBoot{visibility:hidden!important}
   window.dzUpd = function (m) {
     if (!m) return;
     if (m.st === 'none') { if (state === 'check') { state = 'ok'; clearTimeout(tmo); hide(); } }
-    else if (m.st === 'offline') { if (state === 'check') { clearTimeout(tmo); if (W.style.display === 'none') state = 'ok'; else offline(); } }
+    else if (m.st === 'offline') { if (state === 'check') { clearTimeout(tmo); if (W.style.display === 'none') state = 'ok'; else offline(); } else if (state === 'ok') { /* conferência do lobby sem internet: ignora */ } }
     else if (m.st === 'avail') { clearTimeout(tmo); av = m; if (state === 'check' || state === 'ok') download(); }
     else if (m.st === 'prog') { const tot = av && av.size || 0, f = n => (n / 1048576).toFixed(1).replace('.', ','); set(tot ? 'Baixando atualização ' + f(tot * m.p / 100) + ' MB / ' + f(tot) + ' MB' : 'Baixando atualização...', m.p); }
     else if (m.st === 'unzip') { set('Instalando atualização...', 100); }
     else if (m.st === 'ready') { state = 'restart'; set('Atualização instalada. Abrindo o jogo...', 100); setTimeout(() => { try { DZApp.restart(); } catch (e) { location.reload(); } }, 400); }
     else if (m.st === 'err') { state = 'off'; set('Não foi possível atualizar (' + (m.m || 'sem conexão') + '). Tentando de novo...'); btn.style.display = 'inline-block'; clearTimeout(retry); retry = setTimeout(download, 5000); }
   };
-  check();
+  // já conferiu há pouco (nesta abertura do app): deixa o jogo carregar
+  let okAt = 0, ssOk = false; try { sessionStorage.setItem('dzUpT', '1'); ssOk = sessionStorage.getItem('dzUpT') === '1'; okAt = +sessionStorage.getItem('dzUpOk') || 0; } catch (e) { }
+  const mark = () => { try { sessionStorage.setItem('dzUpOk', String(Date.now())); } catch (e) { } };
+  const gate = ssOk && !(Date.now() - okAt < 10 * 60 * 1000);
+  if (gate) {
+    try { window.stop(); } catch (e) { }                // segura o carregamento do jogo enquanto confere/baixa
+    const _u = window.dzUpd;
+    window.dzUpd = function (m) {
+      if (m && m.st === 'none' && state === 'check') { clearTimeout(tmo); state = 'reload'; mark(); set('Entrando no jogo...'); setTimeout(() => location.reload(), 150); return; }
+      if (m && m.st === 'ready') mark();
+      return _u(m);
+    };
+    check();
+  } else { state = 'ok'; hide(); }
   // jogo aberto há muito tempo: confere no lobby a cada 20 min; se tiver versão nova, atualiza na hora (obrigatório)
   setInterval(() => { try { if (state === 'ok' && (typeof mode === 'undefined' || mode === 'lobby')) DZApp.check(); } catch (e) { } }, 20 * 60 * 1000);
 })();

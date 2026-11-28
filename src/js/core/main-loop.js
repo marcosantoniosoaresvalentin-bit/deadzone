@@ -116,6 +116,7 @@ function loopBody(t){const dt=Math.min(.05,(t-last)/1000||0);last=t;tt+=dt;try{d
  if(window.DZChute&&DZChute.ready)DZChute.update(dt,fw,bk,sd);else{canopy.position.set(P.x,P.y+1.6,P.z);canopy.rotation.set(.55*fw-.3*bk,yaw,sd*.3,'YXZ')}
  {const LD_=[34,44,60,80][Math.max(0,Math.min(3,CFG.q|0))];for(const o of loot){const vv=!o.box&&Math.abs(o.x-P.x)+Math.abs(o.z-P.z)<LD_&&!MP;if(o.top.visible!==vv)o.top.visible=vv}}/* loot só de perto */
  for(const b of bots){try{
+  if(b.trn&&window.dzTrnBot){dzTrnBot(b,dt);continue}/* bots do treino (Vila de Treino) */
   if(b.air){
    if(b.waitForPlayer){
     if(mode==='plane'){
