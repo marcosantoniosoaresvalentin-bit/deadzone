@@ -75,11 +75,13 @@ function loopBody(t){const dt=Math.min(.05,(t-last)/1000||0);last=t;tt+=dt;try{d
   rf.visible=!!ar;rf.rotation.x=-p2*Math.PI/2-.3*g2+(pit-.25)*.4*(1-p2);rf.position.set(.1,.36+.41*p2,.27*(1-p2));rf.rotation.z=0;if(dw<1){const e=dw*dw*(3-2*dw);rf.position.x=lp(0,rf.position.x,e);rf.position.y=lp(.32,rf.position.y,e);rf.position.z=lp(-.4,rf.position.z,e);rf.rotation.x=lp(-1.35,rf.rotation.x,e);rf.rotation.z=.3*(1-e)}rf.position.z-=.05*kk;rf.rotation.x-=.09*kk;if(wp==='bow'){const bq=BC>0?BC/.45:0,ex=Math.max(adk,Math.min(1,BD*3));/* braço do arco esticado para a frente; a mão da corda para no rosto */rf.position.z+=.3*ex-.04*bq;rf.position.y+=.1*ex;rf.rotation.x+=.04*BD}rf.position.y+=Math.abs(Math.sin(cw))*.012*w;
   /* arma longa (coronha atrás da pegada) não pode entrar no corpo: avança, e a coronha vai para o lado direito, fora do tronco */
   if(ar&&wp&&wp!=='bow'&&wp!=='knife'){const w0=rf.children[0];if(w0){if(w0.userData.rear===undefined||w0.userData.rearK!==wp){rf.updateMatrixWorld(true);const inv=new T.Matrix4().copy(rf.matrixWorld).invert();let zm=0;w0.traverse(o=>{if(o.isMesh&&o.geometry){if(!o.geometry.boundingBox)o.geometry.computeBoundingBox();const b=o.geometry.boundingBox.clone().applyMatrix4(new T.Matrix4().multiplyMatrices(inv,o.matrixWorld));zm=Math.min(zm,b.min.z)}});w0.userData.rear=-zm;w0.userData.rearK=wp}
-   const rr=w0.userData.rear,ky=1-p2,ext=Math.max(0,rr-.26);rf.position.z+=(.03+.4*ext)*ky;rf.rotation.y=rr>.2?-Math.min(.5,.1+ext*1.5)*ky:0}}
+   // coronha apoiada no OMBRO direito (arma na altura do ombro); pistola: dois braços esticados na frente
+   const rr=w0.userData.rear,ky=1-p2,lg=rr>.2,tx=lg?.16:.1,ty=lg?.58:.5,tz=lg?Math.max(.22,rr-.02):.42;
+   rf.position.x+=(tx-.1)*ky;rf.position.y+=(ty-.36)*ky;rf.position.z+=(tz-.27)*ky;rf.rotation.y=lg?-.05*ky:0}}
   /* RECARGA: a arma inclina, a mão esquerda tira o pente, solta, pega outro no cinto, encaixa e dá um tapa; depois volta ao apoio */
   const RLA=ar&&rl>0&&wp&&wp!=='bow'&&wp!=='knife'?(1-p2):0,rlE=RLA?Math.sin(Math.min(1,rl)*Math.PI):0;
   if(RLA){rf.rotation.z+=.32*rlE*RLA;rf.rotation.x-=.14*rlE*RLA}
-  if(ar){rf.updateMatrix();const hh=(window.wHG?wHG(rf.children[0],wp):HG[wp]),hv=q=>new T.Vector3(q[0],q[1],q[2]).applyMatrix4(rf.matrix),r_=hv(hh[0]),l_=hv([hh[1][0],hh[1][1],Math.min(hh[1][2],.22)]);
+  if(ar){rf.updateMatrix();const hh=(window.wHG?wHG(rf.children[0],wp):HG[wp]),hv=q=>new T.Vector3(q[0],q[1],q[2]).applyMatrix4(rf.matrix),r_=hv(hh[0]),l_=hv([hh[1][0],hh[1][1],Math.min(hh[1][2],.13)]);
    if(RLA){const w_=rf.children[0],mgp=hv((w_&&w_.ud&&w_.ud.mg)||MG[wp]),belt=new T.Vector3(-.2,.04,.16),ez=x=>x*x*(3-2*x),sg=(a,b)=>ez(Math.max(0,Math.min(1,(rl-a)/(b-a)))),fg=l_.clone(),hand=new T.Vector3();
     let showOld=0,showNew=0;
     const shl=wp==='shotgun'||wp==='sniper';

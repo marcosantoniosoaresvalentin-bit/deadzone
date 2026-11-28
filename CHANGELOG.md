@@ -1,5 +1,8 @@
 # Histórico de versões
 
+## 3.46.2 — coronha no ombro
+- Fuzis, escopetas, sniper e submetralhadoras agora ficam com a coronha apoiada no ombro direito e a arma na altura do ombro; a pistola é segurada com os dois braços esticados na frente.
+
 ## 3.46.1 — arma fora do corpo e recarga por tipo de arma
 - A arma agora avança e a coronha vai para o lado, então sniper, rifle e escopeta não atravessam mais o corpo nem saem pelas costas.
 - A mão da frente segura mais perto (o braço não precisa esticar além do alcance).
