@@ -72,9 +72,28 @@ function loopBody(t){const dt=Math.min(.05,(t-last)/1000||0);last=t;tt+=dt;try{d
   lg1.th.rotation.x=F[0];lg1.kn.rotation.x=F[1];lg2.th.rotation.x=F[2];lg2.kn.rotation.x=F[3];
   aR.sh.rotation.set(F[4],0,F[5]);aR.el.rotation.x=F[6];aL.sh.rotation.set(F[7],0,F[8]);aL.el.rotation.x=F[9];
   tor.rotation.x=F[10]+(pit-.25)*.3*(1-p2)*ar;tor.rotation.y=F[11];head.rotation.x=F[12];hips.position.y=F[13];body.rotation.x=F[14];body.position.set(0,F[15],F[16]);body.rotation.z=.06*cs*cm;hips.rotation.y=.1*cs*cm;tor.rotation.z=-.05*cs*cm-.2*sd*ch;lg1.th.rotation.z=-.12*p2-.06*cL;lg2.th.rotation.z=.12*p2+.06*cR;
-  rf.visible=!!ar;rf.rotation.x=-p2*Math.PI/2-.3*g2+(pit-.25)*.4*(1-p2);rf.position.set(.1,.27+.5*p2,.22*(1-p2));rf.rotation.z=0;if(dw<1){const e=dw*dw*(3-2*dw);rf.position.x=lp(0,rf.position.x,e);rf.position.y=lp(.32,rf.position.y,e);rf.position.z=lp(-.4,rf.position.z,e);rf.rotation.x=lp(-1.35,rf.rotation.x,e);rf.rotation.z=.3*(1-e)}rf.position.z-=.05*kk;rf.rotation.x-=.09*kk;if(wp==='bow'){const bq=BC>0?BC/.45:0,ex=Math.max(adk,Math.min(1,BD*3));/* braço do arco esticado para a frente; a mão da corda para no rosto */rf.position.z+=.3*ex-.04*bq;rf.position.y+=.1*ex;rf.rotation.x+=.04*BD}rf.position.y+=Math.abs(Math.sin(cw))*.012*w;
+  rf.visible=!!ar;rf.rotation.x=-p2*Math.PI/2-.3*g2+(pit-.25)*.4*(1-p2);rf.position.set(.1,.36+.41*p2,.27*(1-p2));rf.rotation.z=0;if(dw<1){const e=dw*dw*(3-2*dw);rf.position.x=lp(0,rf.position.x,e);rf.position.y=lp(.32,rf.position.y,e);rf.position.z=lp(-.4,rf.position.z,e);rf.rotation.x=lp(-1.35,rf.rotation.x,e);rf.rotation.z=.3*(1-e)}rf.position.z-=.05*kk;rf.rotation.x-=.09*kk;if(wp==='bow'){const bq=BC>0?BC/.45:0,ex=Math.max(adk,Math.min(1,BD*3));/* braço do arco esticado para a frente; a mão da corda para no rosto */rf.position.z+=.3*ex-.04*bq;rf.position.y+=.1*ex;rf.rotation.x+=.04*BD}rf.position.y+=Math.abs(Math.sin(cw))*.012*w;
+  /* RECARGA: a arma inclina, a mão esquerda tira o pente, solta, pega outro no cinto, encaixa e dá um tapa; depois volta ao apoio */
+  const RLA=ar&&rl>0&&wp&&wp!=='bow'&&wp!=='knife'?(1-p2):0,rlE=RLA?Math.sin(Math.min(1,rl)*Math.PI):0;
+  if(RLA){rf.rotation.z+=.32*rlE*RLA;rf.rotation.x-=.14*rlE*RLA}
   if(ar){rf.updateMatrix();const hh=(window.wHG?wHG(rf.children[0],wp):HG[wp]),hv=q=>new T.Vector3(q[0],q[1],q[2]).applyMatrix4(rf.matrix),r_=hv(hh[0]),l_=hv(hh[1]);
-   if(gm>.01){const w_=rf.children[0];l_.lerp(hv((w_&&w_.ud&&w_.ud.mg)||MG[wp]),gm*(1-p2))}
+   if(RLA){const w_=rf.children[0],mgp=hv((w_&&w_.ud&&w_.ud.mg)||MG[wp]),belt=new T.Vector3(-.2,.04,.16),ez=x=>x*x*(3-2*x),sg=(a,b)=>ez(Math.max(0,Math.min(1,(rl-a)/(b-a)))),fg=l_.clone(),hand=new T.Vector3();
+    let showOld=0,showNew=0;
+    if(rl<.18)hand.lerpVectors(fg,mgp,sg(0,.18));                                                    // mão vai até o pente
+    else if(rl<.34){hand.copy(mgp);hand.y-=.14*sg(.18,.34);showOld=1}                                // puxa o pente velho para baixo
+    else if(rl<.44)hand.lerpVectors(mgp.clone().setY(mgp.y-.14),belt,sg(.34,.44));                   // solta o pente e vai ao cinto
+    else if(rl<.56){hand.copy(belt);showNew=1}                                                       // pega o pente novo
+    else if(rl<.76){hand.lerpVectors(belt,mgp.clone().setY(mgp.y-.12),sg(.56,.76));showNew=1}        // leva o pente novo à arma
+    else if(rl<.86){hand.lerpVectors(mgp.clone().setY(mgp.y-.12),mgp,sg(.76,.84));showNew=1}         // encaixa
+    else hand.lerpVectors(mgp,fg,sg(.86,1));                                                           // volta para o apoio da frente
+    l_.lerp(hand,RLA);
+    if(!window.RLMAG){const mm=new T.MeshStandardMaterial({color:0x1d2024,metalness:.55,roughness:.45});window.RLMAG=new T.Mesh(new T.BoxGeometry(.045,.14,.032),mm);window.RLDROP=new T.Mesh(new T.BoxGeometry(.045,.14,.032),mm);RLMAG.visible=RLDROP.visible=false;rf.parent.add(RLMAG);rf.parent.add(RLDROP);window.RLDV=0}
+    RLMAG.visible=!!(showOld||showNew);if(RLMAG.visible){RLMAG.position.copy(l_);RLMAG.position.y+=.02;RLMAG.rotation.set(0,0,showOld?.15:-.1)}
+    if(!window.RLSAW&&rl>=.34&&rl<.5){window.RLSAW=1;RLDROP.visible=true;RLDROP.position.copy(mgp).setY(mgp.y-.14);RLDV=0}
+    if(rl<.1)window.RLSAW=0;
+  }else if(window.RLMAG){RLMAG.visible=false;window.RLSAW=0}
+  if(window.RLDROP&&RLDROP.visible){RLDV+=dt*3.2;RLDROP.position.y-=RLDV*dt;RLDROP.rotation.x+=dt*5;if(RLDROP.position.y<-.95)RLDROP.visible=false}
+   if(gm>.01&&!RLA){const w_=rf.children[0];l_.lerp(hv((w_&&w_.ud&&w_.ud.mg)||MG[wp]),gm*(1-p2))}
    ik(aR,1,r_.x,r_.y,r_.z);ik(aL,-1,l_.x,l_.y,l_.z);animW(rf.children[0],kk,rl,fcd>0?1-fcd/WS[wp].r:1)}}
  if(pr>.05){const pp=sat((pr-.4)/.6),mv_=sat(l*3),c_=Math.sin(cw),k_=pp*mv_;
   head.rotation.x-=.55*pp;tor.rotation.x-=.18*pp*(1+.5*Math.abs(c_)*mv_);hips.rotation.y+=.18*c_*k_;hips.position.y+=.02*Math.abs(c_)*k_;

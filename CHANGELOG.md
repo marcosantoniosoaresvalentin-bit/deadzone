@@ -1,5 +1,9 @@
 # Histórico de versões
 
+## 3.46.0 — arma na altura do peito e recarga de verdade
+- O personagem segura a arma mais alta (altura do peito), com as duas mãos.
+- **Recarga com troca de pente:** a arma inclina, a mão esquerda puxa o pente, ele cai no chão, a mão pega um pente novo no cinto, encaixa e volta ao apoio da frente.
+
 ## 3.45.0 — atualização na tela de carregamento
 - O jogo confere a versão assim que abre (por cima da tela de carregamento, como o PUBG Mobile). Se houver versão nova, aparece "Atualização disponível" com o botão Atualizar, a barra de progresso e Reiniciar; não dá para pular a atualização.
 
