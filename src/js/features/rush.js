@@ -11,7 +11,8 @@
 (function () {
   const $ = id => document.getElementById(id);
   const LS = { get: (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : v; } catch (e) { return d; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) { } } };
-  const rushSel = () => LS.get('dzStyle', 'real') === 'rush';
+  // o jogo inteiro agora é no estilo Rush (Free Fire): não existe mais o modo Realista
+  const rushSel = () => true; LS.set('dzStyle', 'rush');
   window.DZRUSH = false;                       // ligado só DURANTE uma partida do Rush
   { const st = document.createElement('style'); st.textContent = 'body.dzrush #cross{font-size:0;width:5px;height:5px;border-radius:50%;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.55),0 0 3px rgba(0,0,0,.5);text-shadow:none}'; document.head.appendChild(st); } // Rush: mira é um pontinho
   window.dzRushSel = rushSel;
@@ -139,7 +140,7 @@
     return _rn(s, c);
   };
   const eye = document.createElement('button'); eye.id = 'dzEye'; eye.type = 'button'; eye.innerHTML = '<svg viewBox="0 0 24 24" width="26" height="26"><path d="M12 5C6.5 5 2.7 9.4 1.5 12c1.2 2.6 5 7 10.5 7s9.3-4.4 10.5-7C21.3 9.4 17.5 5 12 5zm0 11.5A4.5 4.5 0 1 1 12 7.5a4.5 4.5 0 0 1 0 9zm0-7a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z" fill="currentColor"/></svg>';
-  eye.style.cssText = 'position:fixed;right:calc(max(14px,env(safe-area-inset-right)) + 25vh);bottom:calc(max(10px,env(safe-area-inset-bottom)) + 47vh);width:clamp(44px,10vh,58px);height:clamp(44px,10vh,58px);border-radius:50%;border:2px solid rgba(255,255,255,.55);background:rgba(20,24,28,.45);color:#fff;z-index:12;display:none;align-items:center;justify-content:center;touch-action:none';
+  eye.style.cssText = 'position:fixed;right:max(12px,env(safe-area-inset-right));top:calc(env(safe-area-inset-top,0px) + 124px);width:clamp(38px,9vh,46px);height:clamp(38px,9vh,46px);border-radius:50%;border:2px solid rgba(255,255,255,.55);background:rgba(20,24,28,.45);color:#fff;z-index:12;display:none;align-items:center;justify-content:center;touch-action:none';
   document.body.appendChild(eye);
   const down = e => { e.preventDefault(); e.stopPropagation(); FL.on = 1; eye.style.background = 'rgba(255,201,51,.55)'; };
   const up = e => { if (e) { e.preventDefault(); e.stopPropagation(); } FL.on = 0; eye.style.background = 'rgba(20,24,28,.45)'; };
@@ -189,16 +190,17 @@
   // ---------- tela de configurações: seção Modo Rush ----------
   function settings() {
     const qr = $('cQ') && $('cQ').closest('.row'); if (!qr || $('dzRushCfg')) return;
+    try { const ar = $('cAuto') && $('cAuto').closest('.row'); if (ar) ar.style.display = 'none'; } catch (e) { } // "mirar ao atirar" não existe mais (o botão de tiro não abre a mira)
     const box = document.createElement('div'); box.id = 'dzRushCfg';
-    box.innerHTML = '<p class="sm" style="margin:12px 0 4px"><b>Modo Rush</b> <span style="opacity:.7">(estilo Free Fire · vale só nas partidas do Rush)</span></p>' +
+    box.innerHTML = '<p class="sm" style="margin:12px 0 4px"><b>Sensibilidade</b> <span style="opacity:.7">(mira, miras e olhadinha)</span></p>' +
       [['g', 'Sensibilidade geral'], ['rd', 'Ponto vermelho / holográfica'], ['s2', 'Mira 2x'], ['s8', 'Mira AWM (8x)'], ['ol', 'Olhadinha']].map(([id, l]) =>
         '<div class="row" style="display:flex;align-items:center;gap:10px"><span style="flex:1">' + l + '</span><input type="range" min="0" max="100" step="1" data-rs="' + id + '" style="width:44%;accent-color:#f0a91c"><b data-rv="' + id + '" style="width:34px;text-align:right">0</b></div>').join('') +
-      '<button type="button" id="dzRushRst" style="margin-top:6px">Restaurar padrão do Rush</button>';
+      '<button type="button" id="dzRushRst" style="margin-top:6px">Restaurar padrão</button>';
     // aba própria "Modo Rush" na tela de configurações (abas do lado)
     const tabs = document.querySelector('.dz2 .dzTabs');
     if (tabs) {
       const body = tabs.parentNode, tb = document.createElement('button'), pane = document.createElement('div');
-      tb.textContent = 'Modo Rush'; tb.style.color = '#ff7a4a'; pane.className = 'dzPane'; pane.appendChild(box); tabs.appendChild(tb); body.appendChild(pane);
+      tb.textContent = 'Sensibilidade'; pane.className = 'dzPane'; pane.appendChild(box); tabs.appendChild(tb); body.appendChild(pane);
       tb.onclick = () => { for (const b of tabs.children) b.classList.toggle('on', b === tb); for (const pp of body.querySelectorAll('.dzPane')) pp.classList.toggle('on', pp === pane); };
       tabs.addEventListener('click', e => { const b = e.target.closest('button'); if (b && b !== tb) { tb.classList.remove('on'); pane.classList.remove('on'); } });
       box.querySelector('p').style.marginTop = '0';

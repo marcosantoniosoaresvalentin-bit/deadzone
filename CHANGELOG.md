@@ -1,5 +1,17 @@
 # Histórico de versões
 
+## 3.55.0 — o jogo inteiro no estilo Rush (Free Fire)
+- **Um estilo só:** saiu a escolha Realista/Rush. O jogo todo (Battle Royale, Contra Squad, Duelo e Treinamento) agora usa o sistema do Rush:
+  - mira em ponto;
+  - mira que cola no inimigo e capa no botão de tiro;
+  - o botão de tiro não abre a mira;
+  - recuo menor;
+  - movimento 30% mais rápido.
+- **Treinamento:** é a Sala de Treino + Vila de Treino online.
+- **Patente:** volta a ser uma só (a do jogo).
+- **Configurações:** a aba "Modo Rush" virou "Sensibilidade". Saiu a opção antiga "mirar ao atirar".
+- **Olhadinha:** o botão do olho saiu de perto do botão de tiro e foi para o canto direito, embaixo do minimapa.
+
 ## 3.54.2 — tiro atravessa a faixa da Sala de Treino e Rush mais rápido
 - **Sala de Treino:** tirei a parede invisível da linha de tiro (a bala batia nela e não chegava nos bonecos). O jogador continua sem poder passar da faixa.
 - **Rush:** o personagem anda e corre 30% mais rápido (o modo Realista continua igual).

@@ -93,7 +93,7 @@
 #dzMS .ok{border:0;border-radius:6px;background:linear-gradient(180deg,#ffd65c,#f0a91c);color:#2a1a00;font:italic 900 clamp(15px,4.4vh,22px)/1 Impact,Haettenschweiler,"Arial Black",sans-serif;letter-spacing:1px;padding:clamp(9px,2.4vh,14px) clamp(26px,5vw,52px);box-shadow:0 4px 18px rgba(240,169,28,.35)}
 #dzMS .room{border:1px solid rgba(255,255,255,.2);border-radius:6px;background:rgba(255,255,255,.06);color:#fff;font:800 clamp(11px,3vh,13px) system-ui;padding:clamp(9px,2.4vh,12px) 14px}
 #dzMS .room:disabled{opacity:.3}
-#dzMS .sty{display:flex;gap:2px;margin-left:clamp(6px,1.6vw,18px);background:rgba(0,0,0,.4);border:1px solid rgba(255,255,255,.14);border-radius:6px;padding:3px;flex:none}
+#dzMS .sty{display:none;gap:2px;margin-left:clamp(6px,1.6vw,18px);background:rgba(0,0,0,.4);border:1px solid rgba(255,255,255,.14);border-radius:6px;padding:3px;flex:none}
 #dzMS .sty button{border:0;background:transparent;color:#aeb6bd;font:italic 900 clamp(11px,3.2vh,14px)/1 Impact,Haettenschweiler,"Arial Black",sans-serif;letter-spacing:.6px;padding:clamp(6px,1.7vh,9px) clamp(9px,1.6vw,14px);border-radius:4px}
 #dzMS .sty button.on[data-sty="real"]{background:#3a8dde;color:#fff}#dzMS .sty button.on[data-sty="rush"]{background:linear-gradient(180deg,#ff6a3d,#e0331b);color:#fff;box-shadow:0 2px 10px rgba(224,51,27,.4)}
 #dzMS.rush .tt span{color:#ff5a36}#dzMS.rush:before{background:linear-gradient(90deg,rgba(26,6,4,.93) 0,rgba(20,7,5,.6) 18%,rgba(12,5,4,.62) 100%)}
@@ -114,11 +114,11 @@
   const q = s => R.querySelector(s);
   const T_ = () => TABS.find(t => t.id === tab);
 
-  let style = LS.get('dzStyle', 'real');
+  let style = 'rush'; LS.set('dzStyle', 'rush'); // estilo único: não tem mais Realista/Rush
   function paint() {
     const t = T_();
-    R.classList.toggle('rush', style === 'rush'); R.querySelectorAll('.sty [data-sty]').forEach(b => b.classList.toggle('on', b.dataset.sty === style));
-    q('.tt').innerHTML = style === 'rush' ? 'MODO <span>RUSH</span>' : 'MODO DE <span>JOGO</span>';
+    R.classList.toggle('rush', false); R.querySelectorAll('.sty [data-sty]').forEach(b => b.classList.toggle('on', b.dataset.sty === style));
+    q('.tt').innerHTML = 'MODO DE <span>JOGO</span>';
     q('.tabs').innerHTML = TABS.map(x => '<button data-t="' + x.id + '" class="' + (x.id === tab ? 'on' : '') + '">' + x.n + '</button>').join('');
     // equipe
     const tw = q('.team-wrap'); tw.style.display = t.team ? 'flex' : 'none';
@@ -141,7 +141,7 @@
     q('[data-a="room"]').disabled = !(tab === 'sq' || tab === 'du');
     // resumo
     const m = t.maps.find(x => x.id === sel[tab]) || t.maps[0], tm = t.team ? (t.team.find(x => x[0] === team[tab]) || t.team[0])[1] : '';
-    q('.info').innerHTML = (style === 'rush' ? '<b style="color:#ff7a4a">RUSH</b> · ' : '') + '<b>' + t.n + '</b> · ' + m.n + (tm ? ' · ' + tm : '') + (t.rank ? ' · ' + (ranked ? 'Ranqueada' : 'Normal') : '');
+    q('.info').innerHTML = '<b>' + t.n + '</b> · ' + m.n + (tm ? ' · ' + tm : '') + (t.rank ? ' · ' + (ranked ? 'Ranqueada' : 'Normal') : '');
   }
 
   function open() { paint(); R.style.display = 'block'; }
@@ -164,7 +164,7 @@
   function label() {
     const t = TABS.find(x => x.id === (LS.get('dzMsTab', tab))) || T_(), m = (t.maps.find(x => x.id === (t.id === 'br' ? LS.get('dzMsMap_br', 'Zona Morta') : t.maps[0].id)) || t.maps[0]);
     const tm = t.team ? ((t.team.find(x => x[0] === (t.id === 'br' ? LS.get('deadzone_party_mode', 'squad') : LS.get('dzMsSize_' + t.id, t.team[0][0]))) || t.team[0])[1]) : '';
-    return { img: m.img, map: m.n, mode: (LS.get('dzStyle', 'real') === 'rush' ? 'RUSH · ' : '') + t.n + (tm ? ' · ' + tm : '') + (t.rank ? ' · ' + (LS.get('dzRanked', '1') !== '0' ? 'Ranqueada' : 'Normal') : '') };
+    return { img: m.img, map: m.n, mode: t.n + (tm ? ' · ' + tm : '') + (t.rank ? ' · ' + (LS.get('dzRanked', '1') !== '0' ? 'Ranqueada' : 'Normal') : '') };
   }
   // o lobby antigo reescreve esses textos a cada 0,4 s: um observador devolve o nome certo na hora (sem piscar)
   const fix = () => { try { const L = label(), im = document.querySelector('#d43mo .im'); if (im && L.img && im.dataset.img !== L.img) { im.dataset.img = L.img; im.style.backgroundImage = 'url(' + L.img + ')'; im.style.backgroundSize = 'cover'; im.style.backgroundPosition = 'center'; } const a = $('d43mn'), b = $('d43ms'), c = $('mapb'); if (a && a.textContent !== L.map) a.textContent = L.map; if (b) { const s = '👥 ' + L.mode; if (b.textContent !== s) b.textContent = s; } if (c) { const s = '🗺 ' + L.mode + ' · ' + L.map; if (c.textContent !== s) c.textContent = s; } } catch (e) { } };
@@ -173,7 +173,7 @@
 
   // ---------- toques ----------
   R.addEventListener('click', e => {
-    const sb = e.target.closest('[data-sty]'); if (sb) { style = sb.dataset.sty; paint(); return; }
+    const sb = e.target.closest('[data-sty]'); if (sb) return;
     const tb = e.target.closest('[data-t]'); if (tb) { tab = tb.dataset.t; paint(); return; }
     const tm = e.target.closest('[data-tm]'); if (tm) { team[tab] = tm.dataset.tm; paint(); return; }
     const rk = e.target.closest('.side [data-r]'); if (rk && !rk.disabled) { ranked = rk.dataset.r === '1'; paint(); return; }

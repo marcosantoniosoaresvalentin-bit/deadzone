@@ -15,7 +15,7 @@
     { n: 'Mestre', c: '#d06bff', c2: '#5a1f8a', k: 3, cost: 75 }
   ], STEP = 1200;
   /* patente separada: modo Rush usa PR.rpR, modo realista usa PR.rp */
-  const RKK = () => { try { if (window.DZRUSH || ((typeof mode === 'undefined' || mode === 'lobby') && window.dzRushSel && dzRushSel())) return 'rpR'; } catch (e) { } return 'rp'; };
+  const RKK = () => 'rp'; // patente única (o jogo todo é no estilo Rush)
   const rp = () => Math.max(0, PR[RKK()] || 0);
   const tierOf = p => Math.min(TIERS.length - 1, Math.floor(p / STEP));
   window.DZRANK = { TIERS, tier: () => TIERS[tierOf(rp())], rp };
