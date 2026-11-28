@@ -79,7 +79,7 @@
   const curA = () => { try { const c = mode === 'plane' ? plane.position : P; for (const A of Object.values(ARENAS)) if (inA(A, c.x, c.z)) return A; } catch (e) { } return null; };
   window.dzArenaAt = curA;
   // as peças do mapa entram na imagem da arena
-  island(ARENAS.duel); island(ARENAS.tdm); if (ARENAS.train) island(ARENAS.train); if (ARENAS.rtrain) island(ARENAS.rtrain);
+  island(ARENAS.duel); island(ARENAS.tdm); if (ARENAS.train) island(ARENAS.train); if (ARENAS.rtrain) island(ARENAS.rtrain); if (ARENAS.rhub) island(ARENAS.rhub);
   window.DZAB = { bx, col: (...a) => col(...a), cont, crate, barrel, wall, pad, warehouse, M: { MCONC, MWALL, MWALL2, MWOOD, MSTEEL, MROOF, MYEL, MBARREL, MCON }, ADD };
 
   // ======================= DUELO: PÁTIO DE CONTAINERS =======================

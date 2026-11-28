@@ -1,5 +1,14 @@
 # Histórico de versões
 
+## 3.54.0 — Treinamento do Rush: Sala de Treino + Vila online
+- **Sala de Treino** (onde o treinamento começa): galpão fechado com
+  - **ARSENAL (lojinha grátis)**: chegue perto do balcão e toque em ARSENAL. Abas Fuzis, Escopetas, Snipers, Pistolas e Itens, com a foto de cada arma. A arma vem com munição e troca a do mesmo espaço;
+  - **bonecos de treino** a 6, 7, 10, 12 e 20 m atrás de uma barreira (não dá para chegar perto). Caem quando "morrem" e levantam sozinhos. A mira do Rush cola neles para treinar a capa;
+  - **boneco correndo** de um lado para o outro lá no fundo (29 m), atrás de outra barreira;
+  - **porta VILA DE TREINO**: entre nela e a tela de carregamento leva você para a Vila.
+- **Vila de Treino agora é ONLINE**: todo mundo que entra se encontra e troca tiro (cabeça conta em dobro). Morreu, volta em outro ponto da Vila. Mostra quantos jogadores estão online e seus abates, e você ouve os tiros dos outros. Uma porta SALA DE TREINO leva de volta.
+- **Vila**: saíram as mesas e os bots. Entraram 2 casas de 2 andares (porta, janelas abertas para atirar, escada e segundo andar) e mais containers (alguns empilhados).
+
 ## 3.53.1 — placar menor e área de espera menor
 - **Placar do topo e moedas menores** (Contra Squad e Duelo).
 - **Área de espera bem menor** (cerca de 10 × 4 m) e só com as laterais amarelas baixas, sem o chão pintado. O espaço em que você fica preso diminuiu junto.
