@@ -51,6 +51,7 @@ function onGo(G){if(!G||!G.ids||!G.mid||typeof mpId==='undefined'||!G.ids.includ
  let k=0;const iv=setInterval(()=>{if(c&&c.connected)c.publish(BASE+L+'/ack/'+ME(),JSON.stringify({mid:G.mid,mp:mpId}),{qos:1});if(++k>8||STARTED===G.mid)clearInterval(iv)},300);
  // garantia: se o START não chegar, entra mesmo assim (mesma partida e semente)
  setTimeout(()=>{if(WAITGO&&WAITGO.mid===G.mid&&STARTED!==G.mid&&mode==='lobby')launch(G)},7000)}
+W.dzPartyCancel=()=>{if(WAITGO){STARTED=WAITGO.mid;WAITGO=null}if(PEND)W.__ptyCancel=1;ld(false)};
 function onStart(S){const G=WAITGO;if(!G||S.mid!==G.mid)return;ld(true,'Entrando na partida...',80);launch(G)}
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('#go'),L=LEAD();if(!b||!L)return;const G0=W.dzPartyGO;if(G0&&Date.now()-G0.at<25000)return;
  if(L!==ME()){e.stopImmediatePropagation();e.preventDefault();ready=ready?0:1;pub();ui();return}
@@ -63,6 +64,7 @@ document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest
  const others=G.ids.filter(x=>x!==mpId);PEND={mid:G.mid,acks:{},t:Date.now()};ld(true,'Sincronizando equipe (0/'+others.length+')...',15);
  c.publish(BASE+L+'/go',JSON.stringify(G),{qos:1,retain:true});
  const iv=setInterval(()=>{const n=others.filter(x=>PEND.acks[x]).length,el=Date.now()-PEND.t;ld(true,'Sincronizando equipe ('+n+'/'+others.length+')...',15+60*n/Math.max(1,others.length));
+  if(W.__ptyCancel){W.__ptyCancel=0;clearInterval(iv);PEND=null;ld(false);try{c.publish(BASE+L+'/go','',{qos:1,retain:true})}catch(_){}return}
   if(n<others.length&&el<6000)return;clearInterval(iv);
   let k=0;const iv2=setInterval(()=>{if(c&&c.connected)c.publish(BASE+L+'/start',JSON.stringify({mid:G.mid}),{qos:1});if(++k>5)clearInterval(iv2)},200);
   setTimeout(()=>{PEND=null;launch(G)},300);

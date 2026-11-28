@@ -34,7 +34,7 @@
   try { if (typeof CFG !== 'undefined') { let raw = CFG.auto; Object.defineProperty(CFG, 'auto', { configurable: true, enumerable: true, get() { return window.DZRUSH ? 0 : raw; }, set(v) { raw = v; } });
     Object.defineProperty(CFG, 'toJSON', { configurable: true, enumerable: false, value() { const o = {}; for (const k in this) o[k] = this[k]; o.auto = raw; return o; } }); } } catch (e) { }
   // fila online separada
-  try { if (typeof queue === 'function') { const _q = queue; queue = function (m, n, d) { if (rushSel()) m = m + '_rush'; return _q(m, n, d); }; } } catch (e) { }
+  // (a fila "_rush" separada saiu: o jogo todo é um estilo só, e o sufixo quebrava a partida em grupo — o amigo não entrava)
 
   // ---------- alvos (bots do Battle Royale + inimigos dos modos de equipe/online) ----------
   function targets() { // guarda a REFERÊNCIA do inimigo: a mira segue a posição dele a cada quadro

@@ -56,10 +56,10 @@
  for(const fn of ['startMatch','sqStart']){const o=window[fn];if(typeof o==='function')window[fn]=function(){brief(1600);return o.apply(this,arguments)}}
  const orig=window.queue;
  if(typeof orig==='function'){
-  window.queue=function(m){
-   const r=orig.apply(this,arguments);
-   if(m==='classic')show();
-   return r;
+  window.queue=function(m,need,done){
+   /* durante o pareamento o lobby fica visível (quadro do mapa mostra PAREANDO); a tela de carregamento entra quando a partida começa */
+   if(m==='classic'&&typeof done==='function'){const d0=done;arguments[2]=function(){brief(1800);return d0.apply(this,arguments)}}
+   return orig.apply(this,arguments);
   };
  }
 })();

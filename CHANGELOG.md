@@ -1,5 +1,12 @@
 # Histórico de versões
 
+## 3.56.1 — partida em grupo corrigida e pareamento no quadro do mapa
+- **Partida em grupo:** o amigo convidado voltou a entrar na mesma partida do líder. A fila separada do Rush (de quando havia dois estilos) fazia o sistema do grupo ignorar o líder, que entrava sozinho com bots.
+- **Pareamento estilo PUBG:** ao tocar em Iniciar, o lobby continua na tela. O quadro do mapa mostra o mapa escolhido e, ao lado, "PAREANDO 00:05" (tempo desde que você iniciou) e o tempo estimado.
+  - Quando o líder inicia, todos do grupo veem o mesmo no quadro deles.
+  - Tocar no quadro do mapa (ou em Iniciar) durante o pareamento pergunta se você quer cancelar.
+  - A tela de carregamento só aparece quando a partida começa de verdade.
+
 ## 3.56.0 — desempenho, munição infinita no treino, soco e postura mais rápida no online
 - **Desempenho (o maior ganho até agora):**
   - O jogo não recalcula mais, a cada quadro, a posição de dezenas de milhares de objetos parados (prédios, muros, ruas, árvores) nem de objetos escondidos (bots longe, peças desligadas). Era quase metade do processamento.
