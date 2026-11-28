@@ -1,5 +1,10 @@
 # Histórico de versões
 
+## 3.54.1 — Sala de Treino online, teto novo e números de dano
+- **Sala de Treino online:** todo mundo que está na sala se vê (área segura: lá ninguém leva dano). O contador mostra quantos jogadores estão na sala. A troca de tiro continua só na Vila. Na sala, a mira do Rush não cola em jogadores.
+- **Teto do galpão** refeito: inteiro, claro por dentro e com luminárias (sem as faixas bugadas).
+- **Números de dano sem emoji:** cabeça em **vermelho**, corpo em **amarelo** e braços/pernas em **branco**. No registro de abates, o tiro na cabeça aparece como "CAPA" em vermelho.
+
 ## 3.54.0 — Treinamento do Rush: Sala de Treino + Vila online
 - **Sala de Treino** (onde o treinamento começa): galpão fechado com
   - **ARSENAL (lojinha grátis)**: chegue perto do balcão e toque em ARSENAL. Abas Fuzis, Escopetas, Snipers, Pistolas e Itens, com a foto de cada arma. A arma vem com munição e troca a do mesmo espaço;

@@ -5,7 +5,7 @@
 function nmHash(id){let h=0;const q=String(id||'');for(let i=0;i<q.length;i++)h=(h*31+q.charCodeAt(i))>>>0;return NMS[h%NMS.length]+(10+h%89)}
 function nmId(id){return id===mpId?'Você':nmHash(id)}
 function nmOf(e){return e&&e.id?nmId(e.id):bnm(e)}
-function feedKill(k,v,w,hs){if(!v)return;if(!k){feed('<b>'+v+'</b> foi eliminado');return}feed('<b>'+k+'</b> ▸ '+(w||'💥')+(hs?' 🎯':'')+' ▸ '+v)}
+function feedKill(k,v,w,hs){if(!v)return;if(!k){feed('<b>'+v+'</b> foi eliminado');return}feed('<b>'+k+'</b> ▸ '+(w||'💥')+(hs?' <i style="font-style:normal;color:#ff3b30">CAPA</i>':'')+' ▸ '+v)}
 // squad: feed de abates (bots e jogadores)
 {const _k=sqKill;sqKill=function(e,k){if(e.dead)return;_k(e,k);const kw=k===mpId&&wp&&WS[wp]?WS[wp].n:'';feedKill(k?nmId(k):'',nmOf(e),kw);gp({t:'kf',k,vn:nmOf(e),kw},1)}}
 {const _r=sqRx;sqRx=function(m){if(m.t==='kf'){feedKill(m.k?nmId(m.k):'',m.vn,m.kw);return}if(m.t==='smk'){spawnSmoke(m.x,m.z,1);return}_r(m)}}

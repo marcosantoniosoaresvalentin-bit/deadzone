@@ -40,7 +40,7 @@
     const L = [];
     try { for (const b of bots) if (!b.dead && !b.air && b.team !== 1 && b.g && b.g.visible) L.push({ ref: b, bot: 1 }); } catch (e) { }
     try { if (typeof enemies === 'function') for (const e of enemies()) if (!e.dead) L.push({ ref: e, bot: 0 }); } catch (e) { }
-    try { for (const x of (window.DZXT || [])) if (!x.ref.dead) L.push(x); } catch (e) { } // bonecos do treino e jogadores da Vila de Treino
+    try { for (const x of (window.DZXT || [])) if (!x.ref.dead && (!x.net || (window.dzTrnZone && dzTrnZone() === 'vila'))) L.push(x); } catch (e) { } // bonecos do treino e jogadores da Vila de Treino
     return L;
   }
   const posOf = t => { const r = t.ref; return { x: r.x, z: r.z, y: t.bot ? TERH(r.x, r.z) : (r.dy != null ? r.dy : TERH(r.x, r.z)), cr: r.cr || 0, dead: r.dead }; };

@@ -111,7 +111,9 @@
     addBox({ x0: HX + Math.min(x0, x1) - .4, x1: HX + Math.max(x0, x1) + .4, z0: HZ + Math.min(z0, z1) - .4, z1: HZ + Math.max(z0, z1) + .4, yb: H0 - 1, yt: H0 + 200, w: 1 });
   }
   // teto com claraboias (não faz sombra: o galpão fica claro por dentro)
-  for (let k = -hd; k < hd; k += 6) noShadow(K.bx(MHR, HX - hw - .3, H0 + 7.5, HZ + k, HX + hw + .3, H0 + 7.75, HZ + k + 4.8));
+  noShadow(K.bx(MHR, HX - hw - .5, H0 + 7.5, HZ - hd - .5, HX + hw + .5, H0 + 7.8, HZ + hd + .5)); // telhado inteiro
+  { const MLT = new T.MeshBasicMaterial({ color: 0xe9eef2 }); // luminárias no forro
+    for (let k = -hd + 5; k < hd; k += 8) for (const lx of [-8, 8]) { const g = new T.PlaneGeometry(1.2, 5); g.rotateX(Math.PI / 2); const m = new T.Mesh(g, MLT); m.position.set(HX + lx, H0 + 7.48, HZ + k); sc.add(m); } }
   (window.DZCEIL || []).push({ x0: HX - hw, x1: HX + hw, z0: HZ - hd, z1: HZ + hd, y: H0 + 7.5 });
   // faixas amarelas no chão: área do jogador | linha de tiro
   const LINE = HZ - 8;
@@ -246,8 +248,8 @@
     const t0 = performance.now(), D = 1400; const st = () => { const k = Math.min(1, (performance.now() - t0) / D); bar.style.width = Math.round(k * 100) + '%'; if (k < 1) setTimeout(st, 50); else { try { cb(); } catch (e) { console.warn(e); } setTimeout(() => { LD.style.display = 'none'; busy = false; }, 250); } };
     st();
   }
-  function toHub() { ZONE = 'hub'; P.x = HX - 4; P.z = HZ - 26; P.y = GY(P.x, P.z, H0 + 3); P.vy = 0; yaw = 0; pit = .05; hp = 100; try { window.dzTrnNet && dzTrnNet.leave(); } catch (e) { } }
-  function toVila() { ZONE = 'vila'; const s = VSP[Math.random() * VSP.length | 0]; P.x = X + s[0] + (Math.random() - .5) * 2; P.z = Z + s[1] + (Math.random() - .5) * 2; P.y = GY(P.x, P.z, H0 + 3); P.vy = 0; yaw = Math.atan2(X - P.x, Z - P.z); pit = .05; hp = 100; try { window.dzTrnNet && dzTrnNet.join(); } catch (e) { } }
+  function toHub() { ZONE = 'hub'; P.x = HX - 4 + (Math.random() - .5) * 6; P.z = HZ - 26; P.y = GY(P.x, P.z, H0 + 3); P.vy = 0; yaw = 0; pit = .05; hp = 100; try { window.dzTrnNet && dzTrnNet.join('hub'); } catch (e) { } }
+  function toVila() { ZONE = 'vila'; const s = VSP[Math.random() * VSP.length | 0]; P.x = X + s[0] + (Math.random() - .5) * 2; P.z = Z + s[1] + (Math.random() - .5) * 2; P.y = GY(P.x, P.z, H0 + 3); P.vy = 0; yaw = Math.atan2(X - P.x, Z - P.z); pit = .05; hp = 100; try { window.dzTrnNet && dzTrnNet.join('vila'); } catch (e) { } }
   window.dzTrnRespawn = () => { const s = VSP[Math.random() * VSP.length | 0]; P.x = X + s[0]; P.z = Z + s[1]; P.y = GY(P.x, P.z, H0 + 3); P.vy = 0; hp = 100; };
 
   // ---------- começar / sair ----------
