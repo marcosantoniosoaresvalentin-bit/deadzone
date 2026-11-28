@@ -1,5 +1,13 @@
 # Histórico de versões
 
+## 3.51.3 — Rush: mira em ponto e capa no botão de tiro
+- **Mira em ponto:** no Rush, a mira agora é um pontinho (sem o "+").
+- **Sem grude automático:** a mira não fica mais presa no inimigo. Passar o dedo na tela mexe a mira normalmente.
+- **Capa:** toque no botão de tiro e puxe para cima com a mira bem perto do inimigo (uns 35 cm do corpo). A mira trava na cabeça e o tiro sai. Longe disso, ela não trava.
+- **Para soltar:** passe o dedo para o lado (no botão ou na tela) ou solte o botão.
+- **Pistola, sniper e escopeta:** 1 tiro por puxada. Desça o dedo um pouco e puxe de novo para o próximo. O fuzil vai atirando colado enquanto você segura.
+- **Sensibilidade do Rush:** os controles de Configurações > Modo Rush não valiam depois de mexer neles; agora valem na hora e ficam salvos.
+
 ## 3.51.2 — mira do Rush colada de verdade
 - **Rush:** o botão de atirar NÃO puxa mais a mira (o "mirar ao atirar" vale só no modo Realista). No Rush, só o botão de mirar abre a mira.
 - **Mira colada:** a assistência agora roda dentro de cada quadro do jogo e segue o inimigo andando (corpo ou pé, nunca a cabeça sozinha). O tiro sai exatamente no ponto travado.
