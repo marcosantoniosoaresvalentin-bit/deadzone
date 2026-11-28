@@ -1,5 +1,9 @@
 # Histórico de versões
 
+## 3.54.2 — tiro atravessa a faixa da Sala de Treino e Rush mais rápido
+- **Sala de Treino:** tirei a parede invisível da linha de tiro (a bala batia nela e não chegava nos bonecos). O jogador continua sem poder passar da faixa.
+- **Rush:** o personagem anda e corre 30% mais rápido (o modo Realista continua igual).
+
 ## 3.54.1 — Sala de Treino online, teto novo e números de dano
 - **Sala de Treino online:** todo mundo que está na sala se vê (área segura: lá ninguém leva dano). O contador mostra quantos jogadores estão na sala. A troca de tiro continua só na Vila. Na sala, a mira do Rush não cola em jogadores.
 - **Teto do galpão** refeito: inteiro, claro por dentro e com luminárias (sem as faixas bugadas).

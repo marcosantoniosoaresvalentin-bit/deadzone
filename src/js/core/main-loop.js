@@ -38,12 +38,12 @@ function loopBody(t){const dt=Math.min(.05,(t-last)/1000||0);last=t;tt+=dt;try{d
  let l=Math.hypot(ix,iy);if(l>1){ix/=l;iy/=l;l=1}
  const fx=Math.sin(yaw),fz=Math.cos(yaw),dx=fx*-iy-fz*ix,dz=fz*-iy+fx*ix,k=Math.min(1,dt*10);
  if(mode==='ground'){
-  if(RIDE)ropeTick(dt);else if(VLT)vaultTick(dt);else{const spd=(6-cr*3-pr*4.8)*(1-.4*adk)*(cast?.5:1)*(mpMove()?1:0);mvp(dx*spd*l*dt,dz*spd*l*dt);
+  if(RIDE)ropeTick(dt);else if(VLT)vaultTick(dt);else{const spd=(6-cr*3-pr*4.8)*(1-.4*adk)*(cast?.5:1)*(mpMove()?1:0)*(window.DZRUSH?1.3:1);/* Rush: anda/corre 30% mais rápido */mvp(dx*spd*l*dt,dz*spd*l*dt);
   P.vy-=20*dt;P.y+=P.vy*dt;{const gy_=GY(P.x,P.z,P.y+.01);if(P.y<=gy_||(P.vy<=0&&P.y-gy_<.4&&P.y-gy_>0&&(Math.abs(gy_-TERH(P.x,P.z))<.01||P.y-gy_<.25))){P.y=gy_;P.vy=0}else if(P.vy<-22&&P.y-gy_>6)openChute()}}
   air+=((P.y>GY(P.x,P.z,P.y)+.02?1:0)-air)*Math.min(1,dt*12);if(window.DZW&&DZW.touch&&(l>.05||P.vy))DZW.touch(P.x,P.y,P.z,dx,dz);{/* caindo de lugar alto (prédio): o botão de pulo vira "Abrir" paraquedas */const hi_=!RIDE&&P.vy<-1&&P.y-GY(P.x,P.z,P.y)>3,rn_=hi_?null:ropeNear(),lb_=hi_?'Abrir':rn_?(rn_.up?'Subir':'Descer'):'Pular';if(lb_!==window.__bjL){window.__bjL=lb_;bj.textContent=lb_;if(hi_)say('Toque em Abrir para usar o paraquedas',2);if(rn_)say(rn_.up?'Toque em Subir para usar a corda':'Toque em Descer para usar a corda',2)}window.__hiF=hi_}cr+=((st===1?1:0)-cr)*k;pr+=((st===2?1:0)-pr)*Math.min(1,dt*3);
   if(firing||keys.f||ads){pl.rotation.y+=(((yaw-pl.rotation.y+Math.PI*3)%(Math.PI*2))-Math.PI)*Math.min(1,dt*14)}
   else if(l>.05){const g=Math.atan2(dx,dz),d=((g-pl.rotation.y+Math.PI*3)%(Math.PI*2))-Math.PI;pl.rotation.y+=d*Math.min(1,dt*12)}
-  ph+=dt*l*(11-cr*4);cw+=dt*l*4.5;amt+=(l-amt)*k;
+  ph+=dt*l*(11-cr*4)*(window.DZRUSH?1.3:1);cw+=dt*l*4.5;amt+=(l-amt)*k;
   drawSlots();
   fcd-=dt;if(rcA>0&&!firing&&!keys.f){const r_=Math.min(rcA,dt*.1);rcA-=r_;pit=Math.min(.85,pit+r_)}{const s_=cur>=0?slots[cur]:null;if(s_&&(firing||keys.f)&&fcd<=0&&!rlOn&&!cast&&dw>=1&&mpOk()){if(s_.mag>0){fcd=WS[wp].r;kk=1;s_.mag--;fire(fx,fz);if(!s_.sil)try{DZFX.flash(P.x+fx*.9,P.y+1.45-.45*cr-pr,P.z+fz*.9,1)}catch(e){}if(!(window.gunSnd&&gunSnd(s_.v,wp,0,0,s_.sil)))sfx(s_.sil?700:1800,s_.sil?.12:.5,s_.sil?.1:.18,0)}else if(mt<=0)say(s_.res>0?'Recarregue a arma':'Sem munição',1.2)}else if(!s_&&(firing||keys.f))melee()}
  }else if(mode==='sky'||mode==='chute'){

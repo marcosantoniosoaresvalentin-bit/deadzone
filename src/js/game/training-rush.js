@@ -120,7 +120,7 @@
   K.bx(MSTR, HX - hw, H0 + .05, LINE - .12, HX + hw, H0 + .07, LINE + .12);
   // barreira da linha de tiro: mureta + vidro invisível alto (ninguém passa para o lado dos bonecos)
   K.bx(Mt(0x59616a, .6, .4), HX - hw, H0, LINE + .2, HX + hw, H0 + 1.05, LINE + .5); K.col(HX - hw, LINE + .2, HX + hw, LINE + .5, H0 - 1, H0 + 1.05);
-  addBox({ x0: HX - hw, x1: HX + hw, z0: LINE + .2, z1: LINE + .5, yb: H0 - 1, yt: H0 + 200, w: 1, shd: 1 }); // vidro invisível: segura o jogador, deixa o tiro passar
+  // sem parede invisível (o tiro passava nela): o jogador é segurado antes da faixa no quadro a quadro
   // barreira de trás (o boneco que corre fica atrás dela)
   const BACK = HZ + 16;
   K.bx(Mt(0xb5402c, .7), HX - hw, H0, BACK - .3, HX + hw, H0 + 1.2, BACK + .3);
@@ -275,7 +275,7 @@
     const hp0 = hp; _lb(t);
     if (!window.DZRTRAIN || mode === 'lobby') return;
     try {
-      if (ZONE === 'hub') hp = 100; else if (hp < hp0) hp = hp0;   // sem dano da zona do mapa grande (na Vila só tiro de jogador tira vida)
+      if (ZONE === 'hub') { hp = 100; if (Math.abs(P.x - HX) < hw + 1 && P.z > LINE - .1 && P.z < HZ + hd + 1) { P.z = LINE - .1; } } else if (hp < hp0) hp = hp0;   // sem dano da zona do mapa grande (na Vila só tiro de jogador tira vida)
       alive = 2; try { zw.visible = false; } catch (e) { } if (mode === 'dead') { mode = 'ground'; pl.visible = true; }
       sched.length = 0; for (const b of bots) if (!b.dead) { b.dead = 1; b.g.visible = false; }
       const now = performance.now();
