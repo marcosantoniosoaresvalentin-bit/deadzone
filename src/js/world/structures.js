@@ -206,7 +206,7 @@ window.__dzWorldAdds = []; window.__dzScAdd = sc.add; sc.add = function () { for
       wall(false, z0 + T_ / 2, z1 - T_ / 2, x1, y, FH, side, EXT, MAT.int, true, 1);
       // faixa (cornija) na altura de cada laje: muda bastante a cara do prédio
       if (S.band && k > 0) { const e = .27, bc = ST === 'panel' ? 0x8f8c85 : 0xd9d5cc; box(MAT.conc, x0 - e, y - .3, z1 - .02, x1 + e, y - .06, z1 + e, bc); box(MAT.conc, x0 - e, y - .3, z0 - e, x1 + e, y - .06, z0 + .02, bc); box(MAT.conc, x0 - e, y - .3, z0 + .02, x0 + .02, y - .06, z1 - .02, bc); box(MAT.conc, x1 - .02, y - .3, z0 + .02, x1 + e, y - .06, z1 - .02, bc); }
-      if (k === 0) door(true, -.6, .6, z1, 0);
+      if (k === 0) { S.__fd = door(true, -.6, .6, z1, 0); S.__fo = L2W(0, z1 + .6); S.__fi = L2W(0, z1 - .6); } /* porta da frente: os bots usam para entrar/sair */
       // parede interna: corredor da escada | cômodos (porta), e divisão dos cômodos (porta)
       const cz = lz2 + .1, xm = XM;
       // portas do corredor da escada: A (lado do patamar esquerdo), B (lado do patamar direito), C (2º cômodo, no meio dele)
@@ -253,7 +253,7 @@ window.__dzWorldAdds = []; window.__dzScAdd = sc.add; sc.add = function () { for
       for (const [, l] of bySize) DZW.add(g, l.map(q => [q[0], q[1], q[2], q[3]]), l[0][4] - .04, l[0][5] - .04); }
     // área da construção: grama não nasce dentro e a câmera não atravessa as paredes
     const a = L2W(x0, z0), b = L2W(x1, z1), fp = { x0: Math.min(a[0], b[0]), x1: Math.max(a[0], b[0]), z0: Math.min(a[1], b[1]), z1: Math.max(a[1], b[1]) };
-    fp.S = S; FP.push(fp); S.fp = fp; S.g = g; S.gy = gy; S.FH = FH; S.SLAB = SLAB;
+    fp.S = S; if (S.__fd && S.__fo) { fp.door = S.__fd; fp.ox = S.__fo[0]; fp.oz = S.__fo[1]; fp.ix = S.__fi[0]; fp.iz = S.__fi[1]; } FP.push(fp); S.fp = fp; S.g = g; S.gy = gy; S.FH = FH; S.SLAB = SLAB;
     // pontos para loot (um por cômodo e andar)
     S.spots = []; for (let k = 0; k < NF; k++) S.spots.push([...L2W((sx1 + x1) / 2, (lz2 + z1) / 2), gy + k * FH], [...L2W(x1 - 1.2, z1 - 1.2), gy + k * FH]);
   }

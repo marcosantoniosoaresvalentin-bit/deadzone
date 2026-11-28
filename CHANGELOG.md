@@ -1,5 +1,9 @@
 # Histórico de versões
 
+## 3.47.1 — bots usam as portas das casas
+- Todas as casas com interior agora informam a porta da frente aos bots: eles caminham até a porta, abrem, entram e saem (antes tratavam a casa como parede e nunca entravam).
+- Dentro da casa o bot ainda não conhece as divisórias dos cômodos: se não alcançar o loot em ~12 s, desiste e sai.
+
 ## 3.47.0 — bots mais inteligentes
 - Os bots caem **sem arma** e vão atrás de arma; com arma mas **sem munição**, vão atrás de munição. Só caçam jogadores/bots depois de ter arma **e** munição (cada munição pega dá 90 tiros e acaba de verdade).
 - Bot desarmado ou sem munição **não persegue** ninguém, mesmo vendo.
