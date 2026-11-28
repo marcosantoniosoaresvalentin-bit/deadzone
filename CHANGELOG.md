@@ -1,5 +1,9 @@
 # Histórico de versões
 
+## 3.55.1 — qualidade automática quando o FPS cai
+- **Qualidade automática:** se o FPS ficar muito baixo por 6 segundos seguidos numa partida (abaixo de 20 com limite de 30 FPS, ou abaixo de 30 sem limite), o jogo baixa sozinho um nível de qualidade (resolução, grama, efeitos) e guarda essa escolha. Não aparece mensagem.
+- A resolução dinâmica agora pode descer mais (até 60%) quando o celular está pesado.
+
 ## 3.55.0 — o jogo inteiro no estilo Rush (Free Fire)
 - **Um estilo só:** saiu a escolha Realista/Rush. O jogo todo (Battle Royale, Contra Squad, Duelo e Treinamento) agora usa o sistema do Rush:
   - mira em ponto;
