@@ -39,14 +39,14 @@ html.dzupd #dzBoot{visibility:hidden!important}
     state = 'off'; show(); set('Sem conexão. É preciso internet para conferir a atualização do jogo.'); btn.style.display = 'inline-block';
     clearTimeout(retry); retry = setTimeout(check, 5000);
   }
-  function download() { state = 'down'; show(); set('Baixando atualização ' + (av ? av.v : '') + mb(av && av.size) + '...', 0); try { DZApp.download(); } catch (e) { offline(); } }
+  function download() { state = 'down'; show(); set('Baixando atualização 0,0 MB / ' + ((av && av.size || 0) / 1048576).toFixed(1).replace('.', ',') + ' MB', 0); try { DZApp.download(); } catch (e) { offline(); } }
   btn.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); clearTimeout(retry); if (av) download(); else { set('Verificando atualização...'); check(); } });
   window.dzUpd = function (m) {
     if (!m) return;
     if (m.st === 'none') { if (state === 'check') { state = 'ok'; clearTimeout(tmo); hide(); } }
     else if (m.st === 'offline') { if (state === 'check') { clearTimeout(tmo); if (W.style.display === 'none') state = 'ok'; else offline(); } }
     else if (m.st === 'avail') { clearTimeout(tmo); av = m; if (state === 'check' || state === 'ok') download(); }
-    else if (m.st === 'prog') { set('Baixando atualização ' + (av ? av.v : '') + mb(av && av.size) + '...', m.p); }
+    else if (m.st === 'prog') { const tot = av && av.size || 0, f = n => (n / 1048576).toFixed(1).replace('.', ','); set(tot ? 'Baixando atualização ' + f(tot * m.p / 100) + ' MB / ' + f(tot) + ' MB' : 'Baixando atualização...', m.p); }
     else if (m.st === 'unzip') { set('Instalando atualização...', 100); }
     else if (m.st === 'ready') { state = 'restart'; set('Atualização instalada. Abrindo o jogo...', 100); setTimeout(() => { try { DZApp.restart(); } catch (e) { location.reload(); } }, 400); }
     else if (m.st === 'err') { state = 'off'; set('Não foi possível atualizar (' + (m.m || 'sem conexão') + '). Tentando de novo...'); btn.style.display = 'inline-block'; clearTimeout(retry); retry = setTimeout(download, 5000); }

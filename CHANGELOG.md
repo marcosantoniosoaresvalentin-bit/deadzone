@@ -1,5 +1,8 @@
 # Histórico de versões
 
+## 3.51.5 — barra de atualização com MB
+- A barra da atualização na tela de carregamento mostra quanto já baixou e o total (ex.: 7,2 MB / 9,5 MB) e a porcentagem, como no PUBG Mobile.
+
 ## 3.51.4 — atualização automática na tela de carregamento
 - **Atualização obrigatória e automática:** ao abrir o jogo, ele confere se há versão nova antes de deixar entrar. Se houver, baixa e instala sozinho na tela de carregamento, com barra de progresso, sem perguntar nada.
 - **Reabre sozinho:** ao terminar, o jogo abre já atualizado. Não precisa fechar e abrir o app.
