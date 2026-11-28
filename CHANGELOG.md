@@ -1,5 +1,11 @@
 # Histórico de versões
 
+## 3.49.0 — sons de tiro reais em alta qualidade
+- Todos os tiros refeitos a partir das gravações originais de armas reais (The Free Firearm Sound Library, CC0, 96 kHz): AR-15, AK-47, SKS, Carl Gustav 9 mm, PPSh, escopetas CD/Nova/Winchester 12/Mossberg, pistolas PPQ/Bersa/1911, rifles Springfield 1917/Mosin/Savage.
+- Antes: mono, 80 kbps, cortados em ~1 s, sem eco. Agora: estéreo, 128 kbps, com o eco natural do tiro.
+- Cada arma tem som de PERTO (estalo forte) e de LONGE (gravado a média distância); o jogo mistura os dois conforme a distância e abafa os tiros distantes.
+- Limite de 12 tiros soando ao mesmo tempo (o automático não embola nem pesa no celular).
+
 ## 3.48.0 — correção geral de travamento
 - **Portas:** as ~7.200 portas do mapa eram desenhadas uma a uma (folha + maçaneta = 2 desenhos cada); agora são poucas malhas instanciadas por região. Abrir/fechar continua igual.
 - **Vidros:** as janelas eram 1 malha por prédio; agora são juntadas por região (e continuam quebrando com tiro).

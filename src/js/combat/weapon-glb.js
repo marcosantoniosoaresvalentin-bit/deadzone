@@ -280,34 +280,35 @@
   }
 
   /* ======================= SONS REAIS ======================= */
-  const SB = {}; let sndAsked = 0;
+  // gravações reais (The Free Firearm Sound Library, CC0): versão PERTO (estalo forte) e LONGE (média distância, abafada)
+  const SB = {}, SBF = {}; let sndAsked = 0;
   function loadSnd() {
     if (sndAsked || !AC) return; sndAsked = 1;
     const need = new Set(RAW.map(r => r[3]));
-    for (const k of need) {
-      const url = 'assets/sounds/guns/' + k + '.mp3';
-      try {
-        const ld = new T.FileLoader(); ld.setResponseType('arraybuffer');
-        ld.load(url, ab => { try { AC.decodeAudioData(ab, b => { SB[k] = b; }, () => { }); } catch (e) { } });
-      } catch (e) { }
-    }
+    const get = (url, cb) => { try { const ld = new T.FileLoader(); ld.setResponseType('arraybuffer'); ld.load(url, ab => { try { AC.decodeAudioData(ab, cb, () => { }); } catch (e) { } }); } catch (e) { } };
+    for (const k of need) { get('assets/sounds/guns/' + k + '.mp3', b => { SB[k] = b; }); get('assets/sounds/guns/' + k + '_f.mp3', b => { SBF[k] = b; }); }
   }
   const DEF = { rifle: 'rifle_assault_west', shotgun: 'shotgun_pump_east', pistol: 'pistol_full_west', sniper: 'sniper_rifle_west' };
+  const VOX = []; // vozes tocando (limite: tiro automático não embola nem pesa no celular)
+  const ss_ = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   // dist em metros; pan -1..1
   window.gunSnd = function (v, t, dist, pan, sil) {
     if (!AC) return false; loadSnd();
-    const D = WV[v] || WV[DEF[t]]; if (!D) return false; const b = SB[D.snd]; if (!b) return false;
-    const d = Math.max(0, dist || 0), far = sil ? 45 : (t === 'sniper' ? 320 : 220); if (d > far) return true;
+    const D = WV[v] || WV[DEF[t]]; if (!D) return false; const bN = SB[D.snd], bF = SBF[D.snd] || bN; if (!bN) return false;
+    const d = Math.max(0, dist || 0), far = sil ? 45 : (t === 'sniper' ? 420 : t === 'shotgun' ? 260 : 320); if (d > far) return true;
     try {
       if (AC.state === 'suspended') AC.resume();
-      const s = AC.createBufferSource(), fl = AC.createBiquadFilter(), g = AC.createGain(), now = AC.currentTime;
-      s.buffer = b; s.playbackRate.value = D.pr * (sil ? 1.15 : 1) * (.97 + Math.random() * .06);
-      const k = 1 - d / far, vol = (sil ? .28 : .8) * Math.pow(k, 1.4) * (d < 2 ? 1 : .85);
-      fl.type = 'lowpass'; fl.frequency.value = sil ? 1100 : Math.max(900, 16000 * Math.pow(k, 2.2));
-      g.gain.setValueAtTime(vol, now); g.gain.exponentialRampToValueAtTime(.0008, now + Math.min(b.duration, sil ? .35 : 1.6) / s.playbackRate.value);
-      s.connect(fl); fl.connect(g);
-      if (AC.createStereoPanner && pan) { const p = AC.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, pan)) * .8; g.connect(p); p.connect(AC.destination); } else g.connect(AC.destination);
-      s.start(); s.stop(now + b.duration + .05);
+      const now = AC.currentTime, k = 1 - d / far, base = (sil ? .3 : .95) * Math.pow(k, 1.25), rate = D.pr * (sil ? 1.12 : 1) * (.97 + Math.random() * .06);
+      const out = AC.createGain(); out.gain.value = 1;
+      let dest = AC.destination; if (AC.createStereoPanner && pan) { const p = AC.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, pan)) * .75; out.connect(p); p.connect(dest); } else out.connect(dest);
+      const wF = sil ? 0 : ss_(18, 110, d), wN = 1 - wF;
+      const play = (buf, w, lp) => { if (w < .02 || !buf) return null; const s = AC.createBufferSource(), fl = AC.createBiquadFilter(), g = AC.createGain(); s.buffer = buf; s.playbackRate.value = rate; fl.type = 'lowpass'; fl.frequency.value = lp; g.gain.value = base * w; s.connect(fl); fl.connect(g); g.connect(out); s.start(now); return s; };
+      const lpN = sil ? 1100 : Math.max(2500, 19000 * Math.pow(k, 1.6)), lpF = Math.max(650, 9000 * Math.pow(k, 1.9));
+      const s1 = play(bN, wN, lpN), s2 = play(bF, wF, lpF);
+      const v_ = { a: s1, b: s2, g: out, t: now }; VOX.push(v_);
+      const fin = () => { const i = VOX.indexOf(v_); if (i >= 0) VOX.splice(i, 1); }; (s1 || s2).onended = fin;
+      // no máximo 12 tiros soando ao mesmo tempo: o mais antigo some rápido
+      while (VOX.length > 12) { const o = VOX.shift(); try { o.g.gain.setTargetAtTime(0, now, .04); if (o.a) o.a.stop(now + .2); if (o.b) o.b.stop(now + .2); } catch (e) { } }
     } catch (e) { return false; }
     return true;
   };
