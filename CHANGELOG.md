@@ -1,5 +1,11 @@
 # Histórico de versões
 
+## 3.51.4 — atualização automática na tela de carregamento
+- **Atualização obrigatória e automática:** ao abrir o jogo, ele confere se há versão nova antes de deixar entrar. Se houver, baixa e instala sozinho na tela de carregamento, com barra de progresso, sem perguntar nada.
+- **Reabre sozinho:** ao terminar, o jogo abre já atualizado. Não precisa fechar e abrir o app.
+- **Sem internet** não entra; o jogo tenta de novo sozinho a cada 5 segundos (ou no botão "Tentar de novo").
+- Com o jogo aberto no lobby, se sair versão nova, ele atualiza do mesmo jeito.
+
 ## 3.51.3 — Rush: mira em ponto e capa no botão de tiro
 - **Mira em ponto:** no Rush, a mira agora é um pontinho (sem o "+").
 - **Sem grude automático:** a mira não fica mais presa no inimigo. Passar o dedo na tela mexe a mira normalmente.
