@@ -1,5 +1,8 @@
 # Histórico de versões
 
+## 3.55.2 — contador de FPS no canto
+- O contador de FPS saiu de cima da barra de armas e foi para o canto de cima, à esquerda, ao lado do contador de abates e moedas, menor.
+
 ## 3.55.1 — qualidade automática quando o FPS cai
 - **Qualidade automática:** se o FPS ficar muito baixo por 6 segundos seguidos numa partida (abaixo de 20 com limite de 30 FPS, ou abaixo de 30 sem limite), o jogo baixa sozinho um nível de qualidade (resolução, grama, efeitos) e guarda essa escolha. Não aparece mensagem.
 - A resolução dinâmica agora pode descer mais (até 60%) quando o celular está pesado.

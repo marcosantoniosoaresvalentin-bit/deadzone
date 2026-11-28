@@ -56,7 +56,7 @@
   }
 
   // ---------- limite de FPS e contador ----------
-  const fpsEl = document.createElement('div'); fpsEl.id = 'dzFps'; fpsEl.style.cssText = 'position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 4px);transform:translateX(-50%);z-index:30;font:700 11px system-ui;color:#c8ffd8;background:rgba(0,0,0,.45);padding:2px 7px;border-radius:6px;pointer-events:none;display:' + (CFG.showFps ? 'block' : 'none'); document.body.appendChild(fpsEl);
+  const fpsEl = document.createElement('div'); fpsEl.id = 'dzFps'; fpsEl.style.cssText = 'position:fixed;left:calc(max(10px,env(safe-area-inset-left)) + 112px);top:calc(env(safe-area-inset-top,0px) + 14px);z-index:30;font:700 10px/1.2 system-ui;color:#c8ffd8;background:rgba(0,0,0,.4);padding:3px 7px;border-radius:5px;pointer-events:none;white-space:nowrap;display:' + (CFG.showFps ? 'block' : 'none'); document.body.appendChild(fpsEl);
   let lastF = 0, fN = 0, fT = 0;
   const _loop = window.loop;
   if (typeof _loop === 'function') window.loop = function (t) {
