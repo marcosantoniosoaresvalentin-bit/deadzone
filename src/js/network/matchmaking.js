@@ -61,6 +61,12 @@ function entDraw(e,dt,pd){if(e.dead){e.dt+=dt;deadPose(e,dt);e.dy=entY(e);e.g.po
  if(e.rem){const k=Math.min(1,dt*12);e.x+=(e.tx-e.x)*k;e.z+=(e.tz-e.z)*k;e.y+=(((e.ty-e.y+Math.PI*3)%(Math.PI*2))-Math.PI)*k}
  e.dy=entY(e);e.g.position.set(e.x,e.dy,e.z);e.g.rotation.y=e.y;animBot(e,dt,e.mv,pd)}
 let lastHit=null;
+/* bots dos modos de equipe: se tem parede/contêiner logo à frente, desvia (tenta 35°, 70°, 105° para os dois lados e mantém o lado por 1 s) */
+function sqHit(x,z,fy){for(const q of near(x,z)){if(q.off||(q.yt!==undefined&&(fy>=q.yt-.05||fy+1.9<=q.yb)))continue;if(x>q.x0-.5&&x<q.x1+.5&&z>q.z0-.5&&z<q.z1+.5)return true}return false}
+function sqSteer(b,vx,vz){const sp=Math.hypot(vx,vz);if(sp<.01)return[vx,vz];const ux=vx/sp,uz=vz/sp,fy=b.fy||0,L=1.4;
+ if(!sqHit(b.x+ux*L,b.z+uz*L,fy)){b.avT=Math.max(0,(b.avT||0)-.05);if(b.avT<=0)return[vx,vz]}
+ const side=b.avS||(Math.random()<.5?1:-1);for(const s of[side,-side])for(const a of[.6,1.2,1.85]){const c=Math.cos(a*s),n=Math.sin(a*s),dx=ux*c-uz*n,dz=ux*n+uz*c;if(!sqHit(b.x+dx*L,b.z+dz*L,fy)){b.avS=s;b.avT=1;return[dx*sp,dz*sp]}}
+ b.avS=-side;return[-ux*sp*.6,-uz*sp*.6]}
 function sqDmg(e,d){if(SQ)SQ.my.d+=Math.min(d,e.hp>0?e.hp:d);if(e.id)gp({t:'hit',to:e.id,d,x:P.x,z:P.z},1);else if(e.bi!=null)gp({t:'bh',i:e.bi,d},1);else if(SQ&&SQ.host){e.hp-=d;if(e.hp<=0)sqKill(e,mpId)}else gp({t:'bh',i:SQ.K.indexOf(e),d},1)}
 const enemies=()=>SQ?(SQ.st==='live'?SQ.B.filter(b=>b.team!==SQ.mt&&!b.dead):[]):(N&&N.mode==='classic'?Object.values(CL).concat(Object.values(CB)).filter(e=>!e.dead&&e.vis&&e.py<3&&!e.ally&&!(window.dzAllies&&window.dzAllies.has(e.id))):[]);
 const _fire=fire;fire=function(fx,fz){_fire(fx,fz);if(!wp)return;const L=enemies();if(N)gp({t:'f'});if(!L.length)return;const o=cam.position,dr=new T.Vector3();cam.getWorldDirection(dr);const W=WS[wp];let bt=1e9,hb=null,hbH=0;
@@ -146,7 +152,7 @@ setInterval(()=>{const S=SQ;if(!S||MPDONE)return;const dt=.05,A=AR;S.n2=(S.n2||0
    b.sw-=dt;if(b.sw<=0){b.sw=R(.8,2);b.sd=Math.random()<.5?-1:1}
    let vx,vz;if(b.wdt>0){b.wdt-=dt;vx=Math.sin(b.wd)*3;vz=Math.cos(b.wd)*3}else{const f=d>want+2?1:d<want-4?-1:0;vx=(dx/d*f-dz/d*b.sd*.6)*3.2;vz=(dz/d*f+dx/d*b.sd*.6)*3.2}
    {const zd=Math.hypot(Z.x-b.x,Z.z-b.z);if(zd>Z.r-4){vx=(Z.x-b.x)/(zd||1)*3.6;vz=(Z.z-b.z)/(zd||1)*3.6}}
-   b.fy=TERH(b.x,b.z);mvE(b,vx*dt,vz*dt);b.x=Math.max(A.x0+1,Math.min(A.x1-1,b.x));b.z=Math.max(A.z0+1,Math.min(A.z1-1,b.z));
+   b.fy=TERH(b.x,b.z);{const r_=sqSteer(b,vx,vz);vx=r_[0];vz=r_[1]}mvE(b,vx*dt,vz*dt);b.x=Math.max(A.x0+1,Math.min(A.x1-1,b.x));b.z=Math.max(A.z0+1,Math.min(A.z1-1,b.z));
    b.stk=Math.hypot(b.x-b.px,b.z-b.pz)<.03?b.stk+dt:0;b.px=b.x;b.pz=b.z;if(b.stk>.6){b.wd=R(0,6.28);b.wdt=1.4;b.stk=0}b.mv=1;
    b.cd-=dt;if(b.cd<=0&&d<rg&&blocked(b.x,TERH(b.x,b.z)+1.3,b.z,t.x,(t.me?P.y:TERH(t.x,t.z))+1.2,t.z)){const iw=iceOnLine(b.x,b.z,t.x,t.z);if(iw){b.cd=WS[w].r*1.6+R(0,.3);b.kk=1;if(Math.random()<ACC[w]+.2)iceDmg(iw,WS[w].d)}}if(b.cd<=0&&d<rg&&!smokeB(b.x,b.z,t.x,t.z)&&!blocked(b.x,TERH(b.x,b.z)+1.3,b.z,t.x,(t.me?P.y:TERH(t.x,t.z))+1.2,t.z)){b.cd=WS[w].r*1.6+R(0,.3);b.kk=1;{const pd_=Math.hypot(b.x-P.x,b.z-P.z);if(!(window.gunSnd&&gunSnd(b.v,w,pd_,typeof panOf==='function'?panOf(b.x,b.z):0,0)))sfx(1500,.3*Math.max(0,1-pd_/70),.15,0)}
     if(Math.random()<ACC[w]){const dm=w==='shotgun'?sgD(d):WS[w].d;b.sd=(b.sd||0)+dm;if(t.me){hp-=dm;S.lk=null;pingDir(b.x,b.z,'hit');if(hp<=0&&!S.meDead)b.sk=(b.sk||0)+1}else if(t.id)gp({t:'hit',to:t.id,d:dm,x:b.x,z:b.z},1);else{t.hp-=dm;if(t.hp<=0){sqKill(t,null);b.sk=(b.sk||0)+1}}}}}

@@ -32,6 +32,8 @@
  if(typeof originalSqStart==='function'){
    window.sqStart=function(ids,mid,seed,city,playerNames){
      used.clear();
+     /* só o DUELO é 1x1/2x2; o Contra Squad mantém 3x3/4x4 (antes todo Contra Squad virava 1x1) */
+     {const md=localStorage.getItem('dzSelectedMode')||localStorage.getItem('dzMode')||'classic';if(md!=='pvp')return originalSqStart.apply(this,[ids,mid,seed,city]);}
      const size=localStorage.getItem('dzMatchSize')==='2v2'?'2v2':'1v1';
      localStorage.setItem('dzMatchSize',size);
      const result=originalSqStart.apply(this,[ids,mid,seed,city]);

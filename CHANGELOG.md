@@ -1,5 +1,13 @@
 # Histórico de versões
 
+## 3.51.1 — mira do Rush estilo Free Fire e bots sem travar
+- **Rush:** a mira agora GRUDA no inimigo perto do centro (no corpo, ou no pé se você mirar baixo), mesmo sem atirar, e fica mais "pesada" em cima dele.
+- **Capa:** arrastar o dedo para cima solta a mira, ela sobe e TRAVA na cabeça; puxar para baixo solta a cabeça.
+- A assistência não briga mais com o dedo (antes não dava para puxar a mira enquanto atirava).
+- No Rush o tiro é do quadril: o botão de atirar não liga a mira sozinho.
+- **Bots do Contra Squad/Duelo** desviam de paredes e contêineres em vez de ficarem empurrando a parede.
+- **Contra Squad 3x3/4x4** voltou a funcionar (um script antigo transformava todo Contra Squad em 1x1).
+
 ## 3.51.0 — Modo Rush (estilo Free Fire)
 - Novo estilo **Rush**, escolhido na tela de modo (Realista | Rush). Mesmos mapas e modos: Battle Royale (Ranqueada/Normal), Contra Squad, Duelo e Treinamento.
 - **Mira com assistência:** atirando (ou mirando) com um inimigo perto da mira, ela gruda no peito dele.

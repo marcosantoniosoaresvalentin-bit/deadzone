@@ -23,10 +23,10 @@
   // ---------- início/fim de partida ----------
   const hookGo = () => {
     const g = $('go'); if (!g || g.__rush) return; const prev = g.onclick; if (!prev) return; g.__rush = 1;
-    g.onclick = function (e) { window.DZRUSH = rushSel(); return prev.call(this, e); };
+    g.onclick = function (e) { window.DZRUSH = rushSel(); try { if (window.DZRUSH && CFG.auto) { window.__rushAuto = CFG.auto; CFG.auto = 0; } } catch (er) { } return prev.call(this, e); };
   };
   hookGo(); setTimeout(hookGo, 1600); setTimeout(hookGo, 4200);
-  setInterval(() => { try { if (mode === 'lobby') { window.DZRUSH = false; FL.on = 0; FL.y = FL.p = 0; } } catch (e) { } }, 500);
+  setInterval(() => { try { if (mode === 'lobby') { window.DZRUSH = false; FL.on = 0; FL.y = FL.p = 0; if (window.__rushAuto != null) { CFG.auto = window.__rushAuto; window.__rushAuto = null; } } } catch (e) { } }, 500);
   // fila online separada
   try { if (typeof queue === 'function') { const _q = queue; queue = function (m, n, d) { if (rushSel()) m = m + '_rush'; return _q(m, n, d); }; } } catch (e) { }
 
@@ -39,37 +39,47 @@
   }
   const wrapA = a => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
 
-  // ---------- assistência de mira + capa ----------
-  const AS = { t: null, ck: 0, up: 0, los: 0 }; window.DZAS = AS;
+  // ---------- assistência de mira estilo Free Fire ----------
+  // GRUDA: com o inimigo perto do centro da mira, ela é puxada para o CORPO (ou para o PÉ, se você estiver mirando baixo)
+  //        e fica mais "pesada" em cima dele (mais fácil de manter). Funciona mirando OU atirando.
+  // CAPA:  arrastando o dedo para CIMA, a puxada vertical solta e a mira sobe; ao chegar na cabeça, ela TRAVA na cabeça.
+  // Nunca briga com o dedo: a puxada é suave e o movimento do dedo sempre vale.
+  const AS = { t: null, ck: 0, upT: 0, head: 0 }; window.DZAS = AS;
   let lastT = 0;
+  function aimH(q) { // altura (relativa ao chão do alvo) onde a mira passa na distância do alvo
+    const o = cam.position, dr = new T.Vector3(); cam.getWorldDirection(dr); const hz = Math.hypot(q.x - o.x, q.z - o.z), dh = Math.hypot(dr.x, dr.z) || 1e-6;
+    return o.y + dr.y / dh * hz - q.y;
+  }
   function assist(now) {
     const dt = Math.min(.05, (now - lastT) / 1000 || 0); lastT = now;
-    if (!window.DZRUSH || mode !== 'ground' || !wp || wp === 'bow' || FL.on) { AS.t = null; AS.up = 0; return; }
+    if (!window.DZRUSH || mode !== 'ground' || !wp || wp === 'bow' || FL.on) { AS.t = null; return; }
     const W = WS[wp]; if (!W) return;
-    // escolhe o alvo mais perto do centro da mira (cone de ~12°) a cada 0,2 s, com linha de visão livre
+    AS.upT = Math.max(0, AS.upT - dt);
     AS.ck -= dt;
-    if (AS.ck <= 0) {
-      AS.ck = .2; const o = cam.position, dr = new T.Vector3(); cam.getWorldDirection(dr); let best = null;
+    if (AS.ck <= 0) { // alvo mais perto do centro da mira (cone ~14°, maior de perto), com linha de visão
+      AS.ck = .15; const o = cam.position, dr = new T.Vector3(); cam.getWorldDirection(dr); let best = null;
       for (const q of targets()) {
-        const vx = q.x - o.x, vy = q.y + 1.2 - o.y, vz = q.z - o.z, d = Math.hypot(vx, vy, vz); if (d < 1 || d > Math.min(W.rg, 150)) continue;
-        const ang = Math.acos(Math.max(-1, Math.min(1, (vx * dr.x + vy * dr.y + vz * dr.z) / d))); const lim = .21 + 1.2 / d; // perto: cone maior
-        if (ang > lim) continue;
-        let blk = false; try { blk = blocked(o.x, o.y, o.z, q.x, q.y + 1.2, q.z); } catch (e) { }
-        if (blk) continue; const sc_ = ang / lim; if (!best || sc_ < best.s) best = { q, s: sc_ };
+        const vx = q.x - o.x, vy = q.y + 1 - o.y, vz = q.z - o.z, d = Math.hypot(vx, vy, vz); if (d < 1 || d > Math.min(W.rg, 160)) continue;
+        const ang = Math.acos(Math.max(-1, Math.min(1, (vx * dr.x + vy * dr.y + vz * dr.z) / d))), lim = .25 + 1.6 / d;
+        if (ang > lim) continue; let blk = false; try { blk = blocked(o.x, o.y, o.z, q.x, q.y + 1.1, q.z); } catch (e) { } if (blk) continue;
+        const sc_ = ang / lim; if (!best || sc_ < best.s) best = { q, s: sc_ };
       }
+      if (!best || !AS.t || best.q.x !== AS.t.x) AS.head = 0;
       AS.t = best ? best.q : null;
     }
-    if (!AS.t) { AS.up = Math.max(0, AS.up - dt * .6); return; }
-    const active = firing || adk > .5 || window.__rushFire; if (!active) { AS.up = Math.max(0, AS.up - dt * 1.2); return; }
-    // ponto da mira: peito -> cabeça conforme a "capa" (arrastar para cima)
-    const q = AS.t, hChest = q.cr > .5 ? .75 : 1.1, hHead = q.cr > .5 ? 1.25 : 1.62, h = hChest + (hHead - hChest) * Math.min(1, AS.up);
-    const o = cam.position, vx = q.x - o.x, vy = q.y + h - o.y, vz = q.z - o.z, hz = Math.hypot(vx, vz) || 1;
-    const wantYaw = Math.atan2(vx, vz), wantPit = .12 - Math.atan2(vy, hz);
-    const str = (firing ? 9 : 5) * (wp === 'sniper' ? .6 : 1), f = Math.min(1, dt * str);
-    yaw += wrapA(wantYaw - yaw) * f; pit = Math.max(-.25, Math.min(.85, pit + (wantPit - pit) * f));
-    AS.up = Math.max(0, AS.up - dt * .15); // a capa cai devagar se parar de puxar
+    if (!AS.t) return;
+    const q = AS.t, o = cam.position, vx = q.x - o.x, vz = q.z - o.z, hz = Math.hypot(vx, vz) || 1, on = firing || adk > .5 || window.__rushFire;
+    const hHead = q.cr > .5 ? 1.2 : 1.6, hBody = q.cr > .5 ? .7 : 1.05, hFoot = .35;
+    // horizontal: puxa para o alvo (mais forte atirando)
+    const f = Math.min(1, dt * (on ? 10 : 4) * (wp === 'sniper' ? .7 : 1));
+    yaw += wrapA(Math.atan2(vx, vz) - yaw) * f;
+    // vertical
+    const h = aimH(q); let want = null;
+    if (AS.head || (AS.upT > 0 && h > hHead - .18)) { AS.head = 1; want = hHead; }              // capa: trava na cabeça
+    else if (AS.upT <= 0) want = h < (hBody + hFoot) / 2 ? hFoot : hBody;                        // gruda no pé ou no corpo
+    if (want != null) { const wantPit = .12 - Math.atan2(q.y + want - o.y, hz), fv = Math.min(1, dt * (AS.head ? 14 : on ? 8 : 3)); pit = Math.max(-.25, Math.min(.85, pit + (wantPit - pit) * fv)); }
+    if (AS.head && h < hBody - .1 && AS.upT <= 0) AS.head = 0;                                    // puxou para baixo: solta a cabeça
   }
-
   // ---------- sensibilidade + capa + olhadinha (entrada do dedo) ----------
   const FL = { on: 0, y: 0, p: 0 }; window.DZFL = FL;
   const _look = look;
@@ -78,8 +88,9 @@
     const C = RC(); let m;
     if (FL.on) { m = k(C.ol); FL.y -= dx * .006 * m * (CFG.sens || 1); FL.p = Math.max(-.5, Math.min(.6, FL.p + dy * .004 * m * (CFG.sens || 1))); return; }
     if (adk > .5) m = k(scp === 3 ? C.s8 : scp === 2 ? C.s2 : C.rd); else m = k(C.g);
-    if (firing && dy < 0 && AS.t) AS.up = Math.min(1.2, AS.up + (-dy) * .018);   // puxar para cima = capa
-    return _look(dx * m, dy * m);
+    if (AS.t) { if (dy < -1.5) AS.upT = .35; else if (dy > 1.5) { AS.upT = 0; AS.head = 0; } }  // arrastar para cima = capa
+    const sl = AS.t ? .62 : 1;                                                                    // em cima do inimigo a mira fica mais "pesada"
+    return _look(dx * m * sl, dy * m * (AS.t && dy < 0 ? 1.15 : sl));
   };
   // recuo menor no Rush
   try { const _rc = recoil; recoil = function () { const y0 = yaw, p0 = pit; _rc(); if (window.DZRUSH) { yaw = y0 + (yaw - y0) * .4; pit = p0 + (pit - p0) * .45; } }; } catch (e) { }
