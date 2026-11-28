@@ -1,5 +1,11 @@
 # Histórico de versões
 
+## 3.48.0 — correção geral de travamento
+- **Portas:** as ~7.200 portas do mapa eram desenhadas uma a uma (folha + maçaneta = 2 desenhos cada); agora são poucas malhas instanciadas por região. Abrir/fechar continua igual.
+- **Vidros:** as janelas eram 1 malha por prédio; agora são juntadas por região (e continuam quebrando com tiro).
+- Perto de cidade, os desenhos por quadro caíram de ~410 para ~80–220 (depende para onde se olha).
+- **Qualidade Baixa** mais leve: o chão lê 4 texturas por pixel em vez de 10; terreno detalhado só até 330 m; do avião/paraquedas os objetos somem a partir de 420 m (antes 650 m). No paraquedas, ~270 mil triângulos em vez de ~470 mil.
+
 ## 3.47.1 — bots usam as portas das casas
 - Todas as casas com interior agora informam a porta da frente aos bots: eles caminham até a porta, abrem, entram e saem (antes tratavam a casa como parede e nunca entravam).
 - Dentro da casa o bot ainda não conhece as divisórias dos cômodos: se não alcançar o loot em ~12 s, desiste e sai.

@@ -138,7 +138,7 @@ window.__dzWorldAdds = []; window.__dzScAdd = sc.add; sc.add = function () { for
       (inn ? inner : g).add(piv);
       const bx = alongX ? col(u0 + .05, f - .1, u1 - .05, f + .1, y0, y0 + 2.2) : col(f - .1, u0 + .05, f + .1, u1 - .05, y0, y0 + 2.2);
       const c = alongX ? L2W((u0 + u1) / 2, f) : L2W(f, (u0 + u1) / 2);
-      const Dd = { piv, x: c[0], z: c[1], open: 0, a: 0, bx, y: gy + y0 }; bx.door = Dd; doors.push(Dd); return Dd;
+      const Dd = { piv, x: c[0], z: c[1], open: 0, a: 0, bx, y: gy + y0, leaf, kn: piv.children[1] }; bx.door = Dd; doors.push(Dd); return Dd;
     }
     // janelas distribuídas numa parede (evita a porta)
     const winsOn = (a0, a1, skip, sill, wh, avoid) => { const out = [], n = Math.max(1, Math.floor((a1 - a0) / 2.6)), stp = (a1 - a0) / n; for (let i = 0; i < n; i++) { let c = a0 + stp * (i + .5); if (skip != null && Math.abs(c - skip) < 1.5) continue; if (avoid) { let bad = 0; for (const v of avoid) if (Math.abs(c - v) < .95) { const c2 = c + (c > v ? 1 : -1) * (.96 - Math.abs(c - v)); if (c2 - .6 < a0 - .3 || c2 + .6 > a1 + .3 || (skip != null && Math.abs(c2 - skip) < 1.5)) bad = 1; else c = c2; } if (bad) continue; } out.push([c - .6, c + .6, sill, sill + wh]); } return out; };
@@ -260,4 +260,22 @@ window.__dzWorldAdds = []; window.__dzScAdd = sc.add; sc.add = function () { for
   window.DZSTR = STRS;
   for (const S of STRS) try { build(S); } catch (e) { console.warn('prédio', S.id, e); }
   flush();
+  try { if (window.DZW && DZW.flush) DZW.flush(); } catch (e) { console.warn('vidros', e); }
+  // ---------- PORTAS: todas as folhas e maçanetas viram poucas malhas instanciadas (uma por célula de 200 m) ----------
+  // antes cada porta eram 2 desenhos por quadro (perto de cidade ~140 desenhos só de portas)
+  try {
+    const CELL = 200, cells = new Map(), UB = new T.BoxGeometry(1, 1, 1), _m = new T.Matrix4();
+    for (const d of doors) { if (!d.leaf || !d.kn) continue; const k = Math.floor(d.x / CELL) + ',' + Math.floor(d.z / CELL); let c = cells.get(k); if (!c) cells.set(k, c = []); c.push(d); }
+    const lm = o => { const q = o.geometry.parameters; return new T.Matrix4().compose(o.position, o.quaternion, new T.Vector3(q.width, q.height, q.depth)); };
+    for (const [, L] of cells) {
+      const iL = new T.InstancedMesh(UB, L[0].leaf.material, L.length), iK = new T.InstancedMesh(UB, L[0].kn.material, L.length);
+      let cx = 0, cz = 0; for (const d of L) { cx += d.x; cz += d.z; } cx /= L.length; cz /= L.length; let rr = 0; for (const d of L) rr = Math.max(rr, Math.hypot(d.x - cx, d.z - cz)); rr += 3;
+      L.forEach((d, i) => { d.lmL = lm(d.leaf); d.lmK = lm(d.kn); d.iL = iL; d.iK = iK; d.ii = i; d.leaf.visible = false; d.kn.visible = false;
+        d.piv.updateWorldMatrix(true, false); iL.setMatrixAt(i, _m.multiplyMatrices(d.piv.matrixWorld, d.lmL)); iK.setMatrixAt(i, _m.multiplyMatrices(d.piv.matrixWorld, d.lmK)); });
+      for (const im of [iL, iK]) { im.instanceMatrix.needsUpdate = true; im.frustumCulled = false; im.castShadow = im === iL; im.receiveShadow = true; im.matrixAutoUpdate = false; (window.__dzScAdd || sc.add).call(sc, im); /* fora da lista de congelamento: a esfera da caixa unitária fica na origem e o corte por distância a esconderia */
+        const e = { o: im, x: cx, z: cz, r: rr }; if (window.DZPERF && DZPERF.CULL) DZPERF.CULL.push(e); else (window.__dzVegCull = window.__dzVegCull || []).push(e); }
+    }
+    // porta abrindo/fechando: atualiza só a instância dela
+    window.DZDOORU = d => { if (d.ii == null) return; d.piv.updateWorldMatrix(true, false); d.iL.setMatrixAt(d.ii, _m.multiplyMatrices(d.piv.matrixWorld, d.lmL)); d.iL.instanceMatrix.needsUpdate = true; d.iK.setMatrixAt(d.ii, _m.multiplyMatrices(d.piv.matrixWorld, d.lmK)); d.iK.instanceMatrix.needsUpdate = true; };
+  } catch (e) { console.warn('portas instanciadas', e); }
 })();

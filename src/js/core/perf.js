@@ -25,6 +25,7 @@
     try { if (typeof DYN !== 'undefined') { DYN.base = pr; DYN.k = 1; } } catch (e) { }
     ren.setPixelRatio(pr); try { rs(); } catch (e) { }
     sun.castShadow = !!CFG.sh;
+    try { const tm = window.DZTERMAT, low = Q === 0; if (tm && !!(tm.defines && 'DZ_LOW' in tm.defines) !== low) { tm.defines = tm.defines || {}; if (low) tm.defines.DZ_LOW = ''; else delete tm.defines.DZ_LOW; tm.needsUpdate = true; } } catch (e) { }
     try { window.DZR && DZR.applyQ && DZR.envTex !== undefined && DZR.applyQ(Math.min(2, Q)); } catch (e) { }
     if (CFG.sh) { const ms = [512, 1024, 2048, 2048][Q]; if (sun.shadow.mapSize.x !== ms) { sun.shadow.mapSize.set(ms, ms); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } } }
     applyRD();
@@ -87,7 +88,7 @@
   }
   function cullNow() {
     if (!frozen || mode === 'lobby') return; /* no lobby o mapa fica escondido */ const px = cam.position.x, pz = cam.position.z, high = mode === 'plane' || mode === 'sky' || mode === 'chute' || cam.position.y > 120;
-    const RD = high ? 650 : DZRD(), GD = Math.min(RD, [90, 130, 180, 240][q()]), ID = high ? 0 : Math.min(RD, [45, 65, 90, 130][q()]);
+    const RD = high ? (q() === 0 ? 420 : 650) : DZRD(), GD = Math.min(RD, [90, 130, 180, 240][q()]), ID = high ? 0 : Math.min(RD, [45, 65, 90, 130][q()]);
     for (const e of CULL) { const d = Math.hypot(e.x - px, e.z - pz) - e.r, v = d < (e.int ? ID : e.glass ? GD : RD); if (e.o.visible !== v) e.o.visible = v; }
   }
   setInterval(cullNow, 300);

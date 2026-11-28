@@ -188,11 +188,16 @@ window.TERH=TER.terh;window.TERG=TER.terg;
   speck(g,w,h,r,22000,.13)});
  const grT=new T.TextureLoader().load('assets/textures/grass.jpg');grT.wrapS=grT.wrapT=T.RepeatWrapping;grT.encoding=T.sRGBEncoding;grT.anisotropy=8;
  // material: mistura os 4 solos pelo peso de cada vértice, com textura em coordenadas do mundo
- const m=new T.MeshStandardMaterial({map:grT,roughness:.97,metalness:0});
+ const m=new T.MeshStandardMaterial({map:grT,roughness:.97,metalness:0});window.DZTERMAT=m;try{if(typeof CFG!=="undefined"&&(CFG.q|0)===0)m.defines={DZ_LOW:""}}catch(e){}
  m.onBeforeCompile=s=>{
   s.uniforms.tDirt={value:dirtT};s.uniforms.tRock={value:rockT};s.uniforms.tSand={value:sandT};
   s.vertexShader='attribute vec4 spl;varying vec4 vSpl;varying vec3 vWP;varying vec3 vWN;\n'+s.vertexShader.replace('#include <worldpos_vertex>','#include <worldpos_vertex>\nvSpl=spl;vWP=(modelMatrix*vec4(transformed,1.)).xyz;vWN=normalize(mat3(modelMatrix)*objectNormal);');
   s.fragmentShader='uniform sampler2D tDirt;uniform sampler2D tRock;uniform sampler2D tSand;varying vec4 vSpl;varying vec3 vWP;varying vec3 vWN;\n'+s.fragmentShader.replace('#include <map_fragment>',`
+   #ifdef DZ_LOW
+   vec2 wp=vWP.xz;   // qualidade Baixa: 4 leituras de textura por pixel (em vez de 10)
+   vec3 grass=texture2D(map,wp*.06).rgb*vec3(.86,.9,.72),dirt=texture2D(tDirt,wp*.08).rgb,sand=texture2D(tSand,wp*.07).rgb*.86,rock=texture2D(tRock,wp*.06).rgb*.78;
+   vec4 w=vSpl/max(.001,vSpl.x+vSpl.y+vSpl.z+vSpl.w);
+   #else
    vec2 wp=vWP.xz;
    float mn=sin(wp.x*.021+sin(wp.y*.017)*1.7)*.5+sin(wp.y*.026+sin(wp.x*.013)*2.)*.5;
    vec3 g1=texture2D(map,wp*.10).rgb,g2=texture2D(map,wp*.031+vec2(.37,.11)).rgb;
@@ -204,6 +209,7 @@ window.TERH=TER.terh;window.TERG=TER.terg;
    // bordas irregulares entre solos (a textura da terra serve de ruído)
    float nz=texture2D(tDirt,wp*.017).r-.4;
    vec4 w=vSpl;w.y=clamp(w.y+nz*.6*w.y*(1.-w.y)*4.,0.,1.);w.z=clamp(w.z+nz*.5*w.z*(1.-w.z)*4.,0.,1.);w/=max(.001,w.x+w.y+w.z+w.w);
+   #endif
    float wet=1.-smoothstep(.15,.9,vWP.y);sand*=mix(1.,.62,wet);
    vec3 col=grass*w.x+dirt*w.y+rock*w.z+sand*w.w;
    col=mix(col,col*vec3(.55,.7,.72),1.-smoothstep(-2.5,0.,vWP.y));   // fundo do mar mais escuro
@@ -213,7 +219,7 @@ window.TERH=TER.terh;window.TERG=TER.terg;
  };
  // blocos do terreno: o nível de detalhe de cada um muda com a distância da câmera (some a malha velha)
  const STEPS=[1,2,4,8],TGRP=new T.Group();TGRP.name='terreno';sc.add(TGRP);
- function upd(){const c=cam.position,hi=c.y>150;for(const C of TER.CHUNKS){const d=Math.hypot(C.cx-c.x,C.cz-c.z);let l=d<700?0:d<1300?1:d<2100?2:3;
+ function upd(){const c=cam.position,hi=c.y>150;for(const C of TER.CHUNKS){const d=Math.hypot(C.cx-c.x,C.cz-c.z);const lq=(typeof CFG!=='undefined'&&(CFG.q|0)===0);let l=d<(lq?330:700)?0:d<(lq?750:1300)?1:d<(lq?1400:2100)?2:3;
    if(l===C.lod)continue;if(!C.g[l])C.g[l]=TER.chunkGeo(C.ci,C.cj,STEPS[l]);if(!C.mesh){C.mesh=new T.Mesh(C.g[l],m);C.mesh.receiveShadow=true;C.mesh.renderOrder=-2;C.mesh.matrixAutoUpdate=false;C.mesh.updateMatrix();TGRP.add(C.mesh)}else C.mesh.geometry=C.g[l];
    // libera a malha detalhada de blocos que ficaram longe
    if(l>=2&&C.g[0]){C.g[0].dispose();C.g[0]=null}C.lod=l}}

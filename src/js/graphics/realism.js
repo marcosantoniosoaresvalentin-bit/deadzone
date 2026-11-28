@@ -404,9 +404,18 @@
       const P_ = { c: c.clone(), u: ax.clone(), n: nn.clone(), hw, hh: hh_, k, br: 0 };
       DZW.panes.push(P_); const key = wkey(c.x, c.z); let a = DZW.cells.get(key); if (!a) DZW.cells.set(key, a = []); a.push(P_); list[k] = P_;
     });
-    const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.BufferAttribute(pos, 3)); geo.setAttribute('normal', new T.BufferAttribute(nrm, 3)); geo.computeBoundingSphere();
-    const me = new T.Mesh(geo, DZW.mat()); me.renderOrder = 2; g.add(me);
-    for (const p of list) p.mesh = me;
+    // em vez de 1 malha por prédio, junta as vidraças (já em coordenadas do mundo) por célula de 160 m: bem menos desenhos
+    const wp = new T.Vector3(), wn = new T.Vector3();
+    list.forEach((P_, k) => { const ck = Math.floor(P_.c.x / 160) + ',' + Math.floor(P_.c.z / 160); let B = GLB_.get(ck); if (!B) GLB_.set(ck, B = { pos: [], nrm: [], panes: [] });
+      P_.k = B.panes.length; B.panes.push(P_);
+      for (let i = 0; i < 6; i++) { const o = k * 18 + i * 3; wp.set(pos[o], pos[o + 1], pos[o + 2]).applyMatrix4(m); wn.set(nrm[o], nrm[o + 1], nrm[o + 2]).transformDirection(m); B.pos.push(wp.x, wp.y, wp.z); B.nrm.push(wn.x, wn.y, wn.z); } });
+  };
+  const GLB_ = new Map();
+  DZW.flush = function () {
+    for (const [, B] of GLB_) { if (!B.panes.length) continue;
+      const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.Float32BufferAttribute(B.pos, 3)); geo.setAttribute('normal', new T.Float32BufferAttribute(B.nrm, 3)); geo.computeBoundingSphere();
+      const me = new T.Mesh(geo, DZW.mat()); me.renderOrder = 2; me.matrixAutoUpdate = false; sc.add(me); for (const p of B.panes) p.mesh = me; }
+    GLB_.clear();
   };
   function near3(x, z, f) { const i0 = Math.floor(x / 32), j0 = Math.floor(z / 32); for (let i = i0 - 1; i <= i0 + 1; i++) for (let j = j0 - 1; j <= j0 + 1; j++) { const a = DZW.cells.get(i * 4096 + j); if (a) for (const p of a) if (f(p)) return true; } return false; }
   // ponto dentro do vão de uma janela quebrada (tiro e visão passam)
