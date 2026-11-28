@@ -134,14 +134,30 @@ function loopBody(t){const dt=Math.min(.05,(t-last)/1000||0);last=t;tt+=dt;try{d
   if(b.kn&&window.dzKnBot){dzKnBot(b,dt);continue}/* derrubado: espera reanimação */
   if(Math.hypot(b.x-zX,b.z-zZ)>zR){b.hp-=dt*(1.5+zI*1.2);if(b.hp<=0){killBot(b,0);continue}b.tgt=null;b.tx=zX+(b.zx??(b.zx=R(-40,40)));b.tz=zZ+(b.zz??(b.zz=R(-40,40)));b.wt=3}
   const ex=P.x-b.x,ez=P.z-b.z,dp=Math.hypot(ex,ez);let mv=0;b.g.visible=dp<150;
-  let tg=null;if(b.w){b.ft-=dt;if(b.ft<=0){b.ft=.65;b.tg=null;let best2=5625;if(!b.team&&(mode==='ground'||mode==='drive')&&vSnd(0)&&dp*dp+hAl()*hAl()<best2){best2=dp*dp;b.tg='P'}for(const o of bots){if(o===b||o.dead||o.air||(o.team||0)===(b.team||0))continue;const dx_=o.x-b.x,dz_=o.z-b.z,d2=dx_*dx_+dz_*dz_;if(d2<best2){best2=d2;b.tg=o}}ghTg(b,Math.sqrt(best2))}tg=b.tg;if(tg&&tg!=='P'&&(tg.dead||tg.air))tg=b.tg=null;if(tg==='P'&&(mode!=='ground'&&mode!=='drive'||!vSnd(0)))tg=b.tg=null}
+  /* VISÃO DO BOT: só caça se tiver ARMA e MUNIÇÃO; enxerga até 180 m, mas só alveja quem está com linha de visão livre (sem parede/fumaça) */
+  let tg=null;const armed=!!b.w&&(b.ammoN===undefined||b.ammoN>0);
+  if(armed){b.ft-=dt;if(b.ft<=0){b.ft=.5;const VR2=32400,cand=[];
+    if(!b.team&&(mode==='ground'||mode==='drive')&&vSnd(0)){const d2=dp*dp+hAl()*hAl();if(d2<VR2)cand.push(['P',d2])}
+    for(const o of bots){if(o===b||o.dead||o.air||(o.team||0)===(b.team||0))continue;const dx_=o.x-b.x,dz_=o.z-b.z,d2=dx_*dx_+dz_*dz_;if(d2<VR2)cand.push([o,d2])}
+    cand.sort((p_,q_)=>p_[1]-q_[1]);let pick=null,pd=1e18;
+    for(let i=0;i<cand.length&&i<4;i++){const c=cand[i],tp=c[0]==='P'?P:c[0],ty_=c[0]==='P'?P.y+1.2:TERH(tp.x,tp.z)+1.2,by_=TERH(b.x,b.z)+1.3;
+     if(!(window.dzShotBlk?dzShotBlk(b,b.x,by_,b.z,tp.x,ty_,tp.z):blocked(b.x,by_,b.z,tp.x,ty_,tp.z))&&!smokeB(b.x,b.z,tp.x,tp.z)){pick=c[0];pd=c[1];break}}
+    if(pick){b.tg=pick;b.seen=3}else{b.seen=(b.seen||0)-.5;if(b.seen<=0)b.tg=null}
+    ghTg(b,Math.min(180,pick?Math.sqrt(pd):180))}
+   tg=b.tg;if(tg&&tg!=='P'&&(tg.dead||tg.air))tg=b.tg=null;if(tg==='P'&&(mode!=='ground'&&mode!=='drive'||!vSnd(0)))tg=b.tg=null}else b.tg=null
   if(b.w&&tg){const tp=tg==='P'?P:tg,tx=tp.x-b.x,tz=tp.z-b.z,td=Math.hypot(tx,tz)||1;b.g.rotation.y=Math.atan2(tx,tz);b.cd-=dt;
-   if(td>14){botNavigate(b,tp.x,tp.z,2.2,dt);mv=1}
-   if(b.cd<=0){b.cd=R(1,1.8);b.kk=1;botShot(b,dp);
-    if(tg==='P'){if(Math.random()<.5&&!(window.dzShotBlk?dzShotBlk(b,b.x,TERH(b.x,b.z)+1.3,b.z,P.x,P.y+1.2,P.z):blocked(b.x,TERH(b.x,b.z)+1.3,b.z,P.x,P.y+1.2,P.z))&&!smokeB(b.x,b.z,P.x,P.z)){hurtP(b.w==='shotgun'?(dp<20?14:3):b.w==='rifle'?7:5,b);if(!b.sil)pingDir(b.x,b.z,'hit')}}
-    else if(Math.random()<.4&&!(window.dzShotBlk?dzShotBlk(b,b.x,TERH(b.x,b.z)+1.3,b.z,tg.x,TERH(tg.x,tg.z)+1.2,tg.z):blocked(b.x,TERH(b.x,b.z)+1.3,b.z,tg.x,TERH(tg.x,tg.z)+1.2,tg.z))&&!smokeB(b.x,b.z,tg.x,tg.z))hurtB2(tg,b,b.w==='shotgun'?(td<20?18:5):b.w==='rifle'?9:7)}}
+   /* linha de visão e "dentro de casa" são conferidas a cada 0,3 s (barato) */
+   b.vt=(b.vt||0)-dt;if(b.vt<=0){b.vt=.3;const ty_=tg==='P'?P.y+1.2:TERH(tg.x,tg.z)+1.2,by_=TERH(b.x,b.z)+1.3;
+    b.clr=!(window.dzShotBlk?dzShotBlk(b,b.x,by_,b.z,tp.x,ty_,tp.z):blocked(b.x,by_,b.z,tp.x,ty_,tp.z))&&!smokeB(b.x,b.z,tp.x,tp.z);
+    b.inB=FP.find(v=>v.S&&botInside(v,b.x,b.z))||null;b.inT=b.inB?(b.inT||0)+.3:0;b.tIn=!!(b.inB&&botInside(b.inB,tp.x,tp.z))}
+   /* só atira com visão limpa e fora de casa (dentro de casa só se o alvo estiver na mesma casa); senão corre até ficar de frente para o alvo */
+   const canShoot=!!b.clr&&(!b.inB||b.tIn||b.inT>8);if(b.clr)b.seen=3;
+   if(!canShoot||td>14){botNavigate(b,tp.x,tp.z,canShoot?2.2:3,dt);mv=1}
+   if(canShoot&&b.cd<=0){b.cd=R(1,1.8);b.kk=1;botShot(b,dp);if(b.ammoN!==undefined)b.ammoN=Math.max(0,b.ammoN-1);const pr=Math.max(.2,1-td/220);
+    if(tg==='P'){if(Math.random()<.5*pr){hurtP(b.w==='shotgun'?(dp<20?14:3):b.w==='rifle'?7:5,b);if(!b.sil)pingDir(b.x,b.z,'hit')}}
+    else if(Math.random()<.4*pr)hurtB2(tg,b,b.w==='shotgun'?(td<20?18:5):b.w==='rifle'?9:7)}}
   else if(b.isCompanion&&window.dzRvBot&&dzRvBot(b,dt)){mv=b.rvMv}/* indo reanimar um aliado */
-  else if(!b.w){mv=botLoot(b,dt)}
+  else if(!b.w||b.ammoN===0){mv=botLoot(b,dt)}
   else if(b.isCompanion){const followD=Math.hypot(P.x-b.x,P.z-b.z);if(followD>8){botNavigate(b,P.x,P.z,2.7,dt);mv=1}else{mv=0;b.tgt=null}}
   else{b.wt-=dt;if(b.wt<=0||Math.hypot(b.tx-b.x,b.tz-b.z)<1.5){b.tx=b.x+R(-40,40);b.tz=b.z+R(-40,40);b.wt=R(5,10)}
    botNavigate(b,b.tx,b.tz,2.5,dt);mv=1}

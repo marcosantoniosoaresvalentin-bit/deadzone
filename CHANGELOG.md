@@ -1,5 +1,13 @@
 # Histórico de versões
 
+## 3.47.0 — bots mais inteligentes
+- Os bots caem **sem arma** e vão atrás de arma; com arma mas **sem munição**, vão atrás de munição. Só caçam jogadores/bots depois de ter arma **e** munição (cada munição pega dá 90 tiros e acaba de verdade).
+- Bot desarmado ou sem munição **não persegue** ninguém, mesmo vendo.
+- Bot armado **enxerga até 180 m** e vai atrás do alvo para matar, mas **só atira com linha de visão livre**: não atira através de parede nem de fumaça. Se o alvo está atrás de uma parede, ele corre para ficar de frente.
+- Dentro de uma casa, o bot não atira em quem está fora (só se o alvo estiver na mesma casa).
+- Acerto cai com a distância (mais difícil de longe).
+- Correção: em morros altos (mais de 60 m) os bots não enxergavam o jogador e os sons paravam; agora funciona em qualquer altura.
+
 ## 3.46.3 — coronha no ombro direito
 - A arma estava no ombro esquerdo e acima do ombro; agora a coronha encosta no ombro **direito** do personagem. A mão de trás (pegada) é a do lado direito e a da frente é a esquerda.
 

@@ -16,16 +16,16 @@ const bn=b=>b;
 function botLoot(b,dt){b.lt-=dt;b.sd+=dt;
  if(b.tgt&&loot.indexOf(b.tgt)<0)b.tgt=null;
  if(b.tgt&&b.sd>12){b.skip=b.tgt;b.tgt=null;b.lt=2}
- if(!b.tgt&&b.lt<=0){b.lt=1.1;let bd=190;for(const o of loot){if(!WS[o.t]||o===b.skip||o.box)continue;const d=Math.hypot(o.x-b.x,o.z-b.z);if(d<bd){bd=d;b.tgt=o;b.sd=0}}}
+ if(!b.tgt&&b.lt<=0){b.lt=1.1;let bd=190;const wantAmmo=!!b.w;for(const o of loot){if(wantAmmo?o.t!=='ammo':!WS[o.t]||o===b.skip||o.box)continue;if(o===b.skip||o.box)continue;const d=Math.hypot(o.x-b.x,o.z-b.z);if(d<bd){bd=d;b.tgt=o;b.sd=0}}}
  if(b.tgt){const o=b.tgt,d=Math.hypot(o.x-b.x,o.z-b.z),q=FP.find(v=>botInside(v,o.x,o.z));
   const same=q&&botInside(q,b.x,b.z);
-  if(d<1.45&&(!q||same)){sc.remove(o.top);loot.splice(loot.indexOf(o),1);lkey='';armBot(b,o.t,o.sil);b.tgt=null;return 0}
+  if(d<1.45&&(!q||same)){sc.remove(o.top);loot.splice(loot.indexOf(o),1);lkey='';if(o.t==='ammo'){b.ammoN=(b.ammoN||0)+90}else armBot(b,o.t,o.sil);b.tgt=null;return 0}
   botNavigate(b,o.x,o.z,3.15,dt);return 1
  }
  b.wt-=dt;if(b.wt<=0||Math.hypot(b.tx-b.x,b.tz-b.z)<1.8){const C=nearestCity(b.x,b.z);b.tx=C.x+R(-95,95);b.tz=C.z+R(-95,95);b.wt=R(8,13)}
  botNavigate(b,b.tx,b.tz,2.8,dt);return 1
 }
 function spawnBot(q){const g=mkBot(),x0=pS.x+pD.x*PLV*gt,z0=pS.z+pD.z*PLV*gt;g.position.set(x0,PLY,z0);sc.add(g);
- const b={g,x:x0,z:z0,y:PLY,vy:-2,air:1,ch:0,op:R(110,180),cn:g.cn,hp:100,tx:q.x,tz:q.z,wt:0,cd:R(1,2),dead:0,dt:0,w:null,sil:0,tgt:null,lt:R(0,1),st:0,sd:0,skip:null,tb:null,tg:null,ft:R(0,.65),am:0,ph:R(0,6),cr:0,dw:1,wg:null,team:0};
+ const b={g,x:x0,z:z0,y:PLY,vy:-2,air:1,ch:0,op:R(110,180),cn:g.cn,hp:100,tx:q.x,tz:q.z,wt:0,cd:R(1,2),dead:0,dt:0,w:null,sil:0,tgt:null,lt:R(0,1),st:0,sd:0,skip:null,tb:null,tg:null,ft:R(0,.65),am:0,ph:R(0,6),cr:0,dw:1,wg:null,team:0,ammoN:0};
  // Bots caem desarmados e procuram armas no chão (botLoot), como os jogadores.
  bots.push(b);return b}
