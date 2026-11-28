@@ -146,9 +146,9 @@ setInterval(()=>{const S=SQ;if(!S||MPDONE)return;const dt=.05,A=AR;S.n2=(S.n2||0
    b.sw-=dt;if(b.sw<=0){b.sw=R(.8,2);b.sd=Math.random()<.5?-1:1}
    let vx,vz;if(b.wdt>0){b.wdt-=dt;vx=Math.sin(b.wd)*3;vz=Math.cos(b.wd)*3}else{const f=d>want+2?1:d<want-4?-1:0;vx=(dx/d*f-dz/d*b.sd*.6)*3.2;vz=(dz/d*f+dx/d*b.sd*.6)*3.2}
    {const zd=Math.hypot(Z.x-b.x,Z.z-b.z);if(zd>Z.r-4){vx=(Z.x-b.x)/(zd||1)*3.6;vz=(Z.z-b.z)/(zd||1)*3.6}}
-   mvE(b,vx*dt,vz*dt);b.x=Math.max(A.x0+1,Math.min(A.x1-1,b.x));b.z=Math.max(A.z0+1,Math.min(A.z1-1,b.z));
+   b.fy=TERH(b.x,b.z);mvE(b,vx*dt,vz*dt);b.x=Math.max(A.x0+1,Math.min(A.x1-1,b.x));b.z=Math.max(A.z0+1,Math.min(A.z1-1,b.z));
    b.stk=Math.hypot(b.x-b.px,b.z-b.pz)<.03?b.stk+dt:0;b.px=b.x;b.pz=b.z;if(b.stk>.6){b.wd=R(0,6.28);b.wdt=1.4;b.stk=0}b.mv=1;
-   b.cd-=dt;if(b.cd<=0&&d<rg&&blocked(b.x,1.3,b.z,t.x,1.2,t.z)){const iw=iceOnLine(b.x,b.z,t.x,t.z);if(iw){b.cd=WS[w].r*1.6+R(0,.3);b.kk=1;if(Math.random()<ACC[w]+.2)iceDmg(iw,WS[w].d)}}if(b.cd<=0&&d<rg&&!smokeB(b.x,b.z,t.x,t.z)&&!blocked(b.x,1.3,b.z,t.x,1.2,t.z)){b.cd=WS[w].r*1.6+R(0,.3);b.kk=1;sfx(1500,.3*Math.max(0,1-d/70)*vSnd(0),.15,0);
+   b.cd-=dt;if(b.cd<=0&&d<rg&&blocked(b.x,TERH(b.x,b.z)+1.3,b.z,t.x,(t.me?P.y:TERH(t.x,t.z))+1.2,t.z)){const iw=iceOnLine(b.x,b.z,t.x,t.z);if(iw){b.cd=WS[w].r*1.6+R(0,.3);b.kk=1;if(Math.random()<ACC[w]+.2)iceDmg(iw,WS[w].d)}}if(b.cd<=0&&d<rg&&!smokeB(b.x,b.z,t.x,t.z)&&!blocked(b.x,TERH(b.x,b.z)+1.3,b.z,t.x,(t.me?P.y:TERH(t.x,t.z))+1.2,t.z)){b.cd=WS[w].r*1.6+R(0,.3);b.kk=1;{const pd_=Math.hypot(b.x-P.x,b.z-P.z);if(!(window.gunSnd&&gunSnd(b.v,w,pd_,typeof panOf==='function'?panOf(b.x,b.z):0,0)))sfx(1500,.3*Math.max(0,1-pd_/70),.15,0)}
     if(Math.random()<ACC[w]){const dm=w==='shotgun'?sgD(d):WS[w].d;b.sd=(b.sd||0)+dm;if(t.me){hp-=dm;S.lk=null;pingDir(b.x,b.z,'hit');if(hp<=0&&!S.meDead)b.sk=(b.sk||0)+1}else if(t.id)gp({t:'hit',to:t.id,d:dm,x:b.x,z:b.z},1);else{t.hp-=dm;if(t.hp<=0){sqKill(t,null);b.sk=(b.sk||0)+1}}}}}
    const a0=sqAl(0),a1=sqAl(1);if(!a0||!a1){const w=!a0?1:0;if(w)S.bs++;else S.rs++;S.t=4;sqSet('end',w)}}}
  else if(S.st==='end'&&S.host&&S.t<=0){if(S.rs>=5||S.bs>=5)sqSet('over',S.bs>S.rs?1:0);else{S.r++;sqSet('buy')}}

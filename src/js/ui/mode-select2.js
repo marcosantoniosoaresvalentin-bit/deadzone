@@ -114,7 +114,8 @@
     q('[data-a="auto"]').classList.toggle('on', auto); q('[data-a="auto"]').style.display = tab === 'tr' ? 'none' : 'flex';
     // ranqueada (só Battle Royale)
     R.querySelectorAll('.side [data-r]').forEach(b => { b.disabled = !t.rank; b.classList.toggle('on', t.rank ? (b.dataset.r === '1') === ranked : b.dataset.r === '0'); });
-    q('.sn').textContent = t.rank ? (ranked ? 'Vale pontos de patente.' : 'Partida livre: não mexe na patente.') : 'Este modo não vale patente.';
+    q('.side').style.visibility = t.rank ? 'visible' : 'hidden'; /* Ranqueada/Normal só existe no Battle Royale */
+    q('.sn').textContent = ranked ? 'Ranqueada: vale pontos de patente.' : 'Normal: não mexe na patente.';
     // mapas
     q('.grid').innerHTML = t.maps.map(m => {
       const dl = isDl(m), D = DL[m.id];

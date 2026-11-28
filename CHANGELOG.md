@@ -1,5 +1,11 @@
 # Histórico de versões
 
+## 3.50.1 — bots do Contra Squad e Duelo
+- **Bots voltaram a atirar** (aliados e inimigos): esses mapas ficam numa ilha a 3 m de altura e a linha de tiro dos bots era testada a 1,3 m do nível do mar, dentro do chão — o tiro nunca saía.
+- **Bots não atravessam mais contêineres/caixas**: a colisão deles lia o giro do corpo como se fosse a altura do pé e deixava passar.
+- Tiros dos bots nesses modos agora usam os sons reais das armas.
+- Tela de modo: Ranqueada/Normal só aparece no Battle Royale.
+
 ## 3.50.0 — nova tela de modo e mapa
 - Tela nova, tudo num lugar só: abas **Battle Royale · Contra Squad · Duelo · Treinamento** no topo; cada aba mostra os mapas dela com foto, nome, tamanho e descrição.
 - Lateral **Ranqueada / Normal** (Battle Royale): partida Normal não mexe na patente; as missões contam nas duas.
