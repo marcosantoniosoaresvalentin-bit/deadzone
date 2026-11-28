@@ -11,21 +11,21 @@
   const BUY = 10;
   const css = document.createElement('style'); css.textContent = `
 body.dzsq #sqh,body.dzsq #dzzone,body.dzsq #dzCmp,body.dzsq #dzCmpV{display:none!important}
-#dzSQ{position:fixed;top:calc(env(safe-area-inset-top,0px) + 6px);left:50%;transform:translateX(-50%);z-index:7;display:none;align-items:stretch;pointer-events:none;font-family:system-ui,sans-serif;color:#fff;filter:drop-shadow(0 3px 8px rgba(0,0,0,.45))}
-#dzSQ .sd{display:flex;align-items:center;gap:8px;padding:0 12px;min-width:92px;background:linear-gradient(180deg,rgba(18,24,30,.86),rgba(8,12,16,.8))}
-#dzSQ .sd.me{clip-path:polygon(10px 0,100% 0,100% 100%,0 100%);justify-content:flex-end;border-bottom:3px solid #4fb3ff}
-#dzSQ .sd.op{clip-path:polygon(0 0,calc(100% - 10px) 0,100% 100%,0 100%);border-bottom:3px solid #ff5048}
-#dzSQ .sc{font:italic 900 26px/1 Impact,Haettenschweiler,"Arial Black",sans-serif;min-width:20px;text-align:center}
+#dzSQ{position:fixed;top:calc(env(safe-area-inset-top,0px) + 4px);left:50%;transform:translateX(-50%);z-index:7;display:none;align-items:stretch;pointer-events:none;font-family:system-ui,sans-serif;color:#fff;filter:drop-shadow(0 3px 8px rgba(0,0,0,.45))}
+#dzSQ .sd{display:flex;align-items:center;gap:5px;padding:0 8px;min-width:58px;background:linear-gradient(180deg,rgba(18,24,30,.86),rgba(8,12,16,.8))}
+#dzSQ .sd.me{clip-path:polygon(7px 0,100% 0,100% 100%,0 100%);justify-content:flex-end;border-bottom:2px solid #4fb3ff}
+#dzSQ .sd.op{clip-path:polygon(0 0,calc(100% - 7px) 0,100% 100%,0 100%);border-bottom:2px solid #ff5048}
+#dzSQ .sc{font:italic 900 17px/1 Impact,Haettenschweiler,"Arial Black",sans-serif;min-width:13px;text-align:center}
 #dzSQ .me .sc{color:#7cc8ff}#dzSQ .op .sc{color:#ff7a70}
-#dzSQ .pp{display:flex;gap:3px}#dzSQ .pp i{width:7px;height:16px;border-radius:2px;background:rgba(255,255,255,.18);transform:skewX(-12deg)}
+#dzSQ .pp{display:flex;gap:2px}#dzSQ .pp i{width:4px;height:10px;border-radius:2px;background:rgba(255,255,255,.18);transform:skewX(-12deg)}
 #dzSQ .me .pp i.on{background:#4fb3ff}#dzSQ .op .pp i.on{background:#ff5048}
-#dzSQ .md{position:relative;min-width:96px;padding:4px 14px 5px;text-align:center;background:linear-gradient(180deg,#2a2f35,#14181c);border:1px solid rgba(255,201,51,.55);border-top:0;clip-path:polygon(0 0,100% 0,calc(100% - 9px) 100%,9px 100%)}
-#dzSQ .rd{font:800 9px/1 system-ui;letter-spacing:.18em;color:#ffc933}
-#dzSQ .tm{font:italic 900 27px/1.02 Impact,Haettenschweiler,"Arial Black",sans-serif;letter-spacing:1px;font-variant-numeric:tabular-nums}
-#dzSQ .lb{font:800 9px/1 system-ui;letter-spacing:.14em;color:#d7dde3}
+#dzSQ .md{position:relative;min-width:62px;padding:2px 9px 3px;text-align:center;background:linear-gradient(180deg,#2a2f35,#14181c);border:1px solid rgba(255,201,51,.55);border-top:0;clip-path:polygon(0 0,100% 0,calc(100% - 6px) 100%,6px 100%)}
+#dzSQ .rd{font:800 7px/1 system-ui;letter-spacing:.14em;color:#ffc933}
+#dzSQ .tm{font:italic 900 17px/1.05 Impact,Haettenschweiler,"Arial Black",sans-serif;letter-spacing:1px;font-variant-numeric:tabular-nums}
+#dzSQ .lb{font:800 7px/1 system-ui;letter-spacing:.1em;color:#d7dde3}
 #dzSQ.hot .tm{color:#ffc933}#dzSQ.warn .lb{color:#ff6a5a}
-#dzSQ .co{position:absolute;left:calc(100% + 8px);top:10px;display:flex;align-items:center;gap:6px;padding:4px 11px 4px 6px;border-radius:14px;background:rgba(8,12,16,.78);border:1px solid rgba(255,201,51,.5);font:900 15px/1 system-ui;color:#ffd65c;white-space:nowrap}
-#dzSQ .co b{display:inline-block;width:18px;height:18px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff3b0,#ffc933 45%,#c7860c);box-shadow:inset 0 -2px 0 rgba(0,0,0,.25);font:900 11px/18px system-ui;color:#7a4a00;text-align:center}
+#dzSQ .co{position:absolute;left:calc(100% + 6px);top:5px;display:flex;align-items:center;gap:4px;padding:2px 8px 2px 3px;border-radius:11px;background:rgba(8,12,16,.78);border:1px solid rgba(255,201,51,.5);font:900 11px/1 system-ui;color:#ffd65c;white-space:nowrap}
+#dzSQ .co b{display:inline-block;width:13px;height:13px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff3b0,#ffc933 45%,#c7860c);box-shadow:inset 0 -2px 0 rgba(0,0,0,.25);font:900 8px/13px system-ui;color:#7a4a00;text-align:center}
 #dzSQ .co.bump{animation:dzco .5s}@keyframes dzco{40%{transform:scale(1.18)}}`;
   document.head.appendChild(css);
   const H = document.createElement('div'); H.id = 'dzSQ';
@@ -58,9 +58,9 @@ body.dzsq #sqh,body.dzsq #dzzone,body.dzsq #dzCmp,body.dzsq #dzCmpV{display:none
     PD.forEach(g => {
       if (g.userData.dzY) return; g.userData.dzY = 1;
       const fm = new T.MeshBasicMaterial({ color: Y, transparent: true, opacity: .34, depthWrite: false, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 });
-      g.children[0].material = fm; g.children[0].position.y = .06;
+      g.children[0].material = fm; g.children[0].position.y = .06; g.children[0].visible = false; // sem chão pintado: só as laterais
       g.children[1].visible = false;
-      g.children[2].material.color.set(0xffc400); g.children[2].material.blending = T.NormalBlending; g.children[2].material.size = .12;
+      g.children[2].material.color.set(0xffc400); g.children[2].material.blending = T.NormalBlending; g.children[2].material.size = .08; g.children[2].visible = false;
       // faixa forte no chão em volta (borda)
       const em = new T.MeshBasicMaterial({ color: Y, transparent: true, opacity: .95, depthWrite: false, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3 });
       for (const [w, d, x, z] of [[12.3, .18, 0, -1.5], [12.3, .18, 0, 1.5], [.5, 3, -6.05, 0], [.5, 3, 6.05, 0]]) { const e = new T.Mesh(new T.PlaneGeometry(w, d), em); e.rotation.x = -Math.PI / 2; e.position.set(x, .08, z); g.add(e); }
@@ -69,7 +69,7 @@ body.dzsq #sqh,body.dzsq #dzzone,body.dzsq #dzCmp,body.dzsq #dzCmpV{display:none
       l.addColorStop(0, 'rgba(255,255,255,0)'); l.addColorStop(.55, 'rgba(255,255,255,.35)'); l.addColorStop(1, 'rgba(255,255,255,1)'); x2.fillStyle = l; x2.fillRect(0, 0, 4, 64);
       const wm = new T.MeshBasicMaterial({ color: Y, transparent: true, opacity: .6, depthWrite: false, side: T.DoubleSide, alphaMap: new T.CanvasTexture(cv) });
       for (const [w, x, z, ry] of [[12, 0, -1.5, 0], [12, 0, 1.5, 0], [3, -6, 0, Math.PI / 2], [3, 6, 0, Math.PI / 2]]) {
-        const p = new T.Mesh(new T.PlaneGeometry(w, 2.2), wm); p.position.set(x, 1.1, z); p.rotation.y = ry; p.frustumCulled = false; g.add(p);
+        const p = new T.Mesh(new T.PlaneGeometry(w, .9), wm); p.position.set(x, .45, z); p.rotation.y = ry; p.frustumCulled = false; g.add(p);
       }
       g.userData.wm = wm;
     });
@@ -85,7 +85,7 @@ body.dzsq #sqh,body.dzsq #dzzone,body.dzsq #dzCmp,body.dzsq #dzCmpV{display:none
     // relógio real da fase
     if ((S.st === 'buy' || S.st === 'end') && S.dl) S.t = Math.max(0, (S.dl - Date.now()) / 1000);
     // área amarela no chão de verdade + faíscas subindo
-    try { for (const g of PD) if (g.visible) { g.position.y = TERH(g.position.x, g.position.z); } if (PD[0].visible || PD[1].visible) { padTick(dt); if (PD[0].userData.wm) PD[0].userData.wm.opacity = PD[1].userData.wm.opacity = .5 + .15 * Math.sin(now / 180); } } catch (e) { }
+    try { for (const g of PD) if (g.visible) { g.position.y = TERH(g.position.x, g.position.z); g.scale.set(.85, 1, 1.4); } if (PD[0].visible || PD[1].visible) { padTick(dt); if (PD[0].userData.wm) PD[0].userData.wm.opacity = PD[1].userData.wm.opacity = .5 + .15 * Math.sin(now / 180); } } catch (e) { }
     // placar
     const mt = S.mt, cap = S.teamCap || 4, a0 = typeof sqAl === 'function' ? sqAl(mt) : 0, a1 = typeof sqAl === 'function' ? sqAl(1 - mt) : 0;
     E.meS.textContent = mt === 0 ? S.rs : S.bs; E.opS.textContent = mt === 0 ? S.bs : S.rs;

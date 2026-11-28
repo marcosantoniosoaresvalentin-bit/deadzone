@@ -143,7 +143,7 @@ $('sqg').onclick=e=>{const b=e.target.closest('button');if(b&&!b.disabled)sqBuy(
 setInterval(()=>{const S=SQ;if(!S||MPDONE)return;const dt=.05,A=AR;S.n2=(S.n2||0)+1;
  if(S.st==='wait'){if(!S.host&&Date.now()-S.ls>15000){MPDONE=1;$('mres').style.display='flex';$('mres').innerHTML='<h1>Partida encerrada</h1><p>O anfitrião saiu.</p><button onclick="location.reload()">Voltar ao lobby</button>'}return}
  if(S.t>0)S.t-=dt;
- if(S.st==='buy'){zw.visible=false;dzZoneHud('');{const pd=S.pad[S.mt];P.x=Math.max(pd[0]-5.5,Math.min(pd[0]+5.5,P.x));P.z=Math.max(pd[1]-3.8,Math.min(pd[1]+3.8,P.z))};if(S.host&&S.t<=0)sqSet('live')}
+ if(S.st==='buy'){zw.visible=false;dzZoneHud('');{const pd=S.pad[S.mt];P.x=Math.max(pd[0]-4.7,Math.min(pd[0]+4.7,P.x));P.z=Math.max(pd[1]-1.7,Math.min(pd[1]+1.7,P.z))};if(S.host&&S.t<=0)sqSet('live')}
  else if(S.st==='live'){
   const Z=sqZone(S),zOut=Math.hypot(P.x-Z.x,P.z-Z.z)>Z.r;zw.visible=true;zw.position.set(Z.x,120,Z.z);zw.scale.set(Z.r,1,Z.r);dzZoneHud(Z.txt+' · raio '+Math.round(Z.r)+'m'+(zOut?' · FORA DA ZONA':''),zOut);if(zOut&&!S.meDead)hp-=Z.dps*dt;
   if(hp<=0&&!S.meDead){S.meDead=1;hp=0;RB.state='down';slots[0]=slots[1]=slots[2]=null;cur=-1;drawSlots();gp({t:'kl',k:S.lk},1);feedKill(S.lk?nmId(S.lk):(zOut?'☠️ Zona':'Bot'),'Você','');gp({t:'kf',k:S.lk,vn:nmHash(mpId)},1);say('Você caiu! Torça pelo seu time',3)}

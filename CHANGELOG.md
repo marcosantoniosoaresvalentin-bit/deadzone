@@ -1,5 +1,9 @@
 # Histórico de versões
 
+## 3.53.1 — placar menor e área de espera menor
+- **Placar do topo e moedas menores** (Contra Squad e Duelo).
+- **Área de espera bem menor** (cerca de 10 × 4 m) e só com as laterais amarelas baixas, sem o chão pintado. O espaço em que você fica preso diminuiu junto.
+
 ## 3.53.0 — Vila de Treino (Rush) e atualização com barra de verdade
 - **Atualização:** agora o jogo confere e baixa a atualização ANTES de carregar. Antes, o carregamento do jogo travava a tela e escondia a barra. A barra mostra "Baixando atualização X MB / Y MB" e a porcentagem do começo ao fim, instala e abre o jogo sozinho. Sem atualização, entra direto.
 - **Treinamento do Rush: Vila de Treino** (mapa novo, ilha própria):
