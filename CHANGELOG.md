@@ -1,5 +1,8 @@
 # Histórico de versões
 
+## 3.46.3 — coronha no ombro direito
+- A arma estava no ombro esquerdo e acima do ombro; agora a coronha encosta no ombro **direito** do personagem. A mão de trás (pegada) é a do lado direito e a da frente é a esquerda.
+
 ## 3.46.2 — coronha no ombro
 - Fuzis, escopetas, sniper e submetralhadoras agora ficam com a coronha apoiada no ombro direito e a arma na altura do ombro; a pistola é segurada com os dois braços esticados na frente.
 

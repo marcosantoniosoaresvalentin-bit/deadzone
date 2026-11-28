@@ -76,8 +76,8 @@ function loopBody(t){const dt=Math.min(.05,(t-last)/1000||0);last=t;tt+=dt;try{d
   /* arma longa (coronha atrás da pegada) não pode entrar no corpo: avança, e a coronha vai para o lado direito, fora do tronco */
   if(ar&&wp&&wp!=='bow'&&wp!=='knife'){const w0=rf.children[0];if(w0){if(w0.userData.rear===undefined||w0.userData.rearK!==wp){rf.updateMatrixWorld(true);const inv=new T.Matrix4().copy(rf.matrixWorld).invert();let zm=0;w0.traverse(o=>{if(o.isMesh&&o.geometry){if(!o.geometry.boundingBox)o.geometry.computeBoundingBox();const b=o.geometry.boundingBox.clone().applyMatrix4(new T.Matrix4().multiplyMatrices(inv,o.matrixWorld));zm=Math.min(zm,b.min.z)}});w0.userData.rear=-zm;w0.userData.rearK=wp}
    // coronha apoiada no OMBRO direito (arma na altura do ombro); pistola: dois braços esticados na frente
-   const rr=w0.userData.rear,ky=1-p2,lg=rr>.2,tx=lg?.16:.1,ty=lg?.58:.5,tz=lg?Math.max(.22,rr-.02):.42;
-   rf.position.x+=(tx-.1)*ky;rf.position.y+=(ty-.36)*ky;rf.position.z+=(tz-.27)*ky;rf.rotation.y=lg?-.05*ky:0}}
+   const rr=w0.userData.rear,ky=1-p2,lg=rr>.2,tx=lg?-.21:-.05,ty=lg?.5:.55,tz=lg?rr+.03:.42;
+   rf.position.x+=(tx-.1)*ky;rf.position.y+=(ty-.36)*ky;rf.position.z+=(tz-.27)*ky;rf.rotation.y=lg?.06*ky:0}}
   /* RECARGA: a arma inclina, a mão esquerda tira o pente, solta, pega outro no cinto, encaixa e dá um tapa; depois volta ao apoio */
   const RLA=ar&&rl>0&&wp&&wp!=='bow'&&wp!=='knife'?(1-p2):0,rlE=RLA?Math.sin(Math.min(1,rl)*Math.PI):0;
   if(RLA){rf.rotation.z+=.32*rlE*RLA;rf.rotation.x-=.14*rlE*RLA}
@@ -106,7 +106,7 @@ function loopBody(t){const dt=Math.min(.05,(t-last)/1000||0);last=t;tt+=dt;try{d
   }else if(window.RLMAG){RLMAG.visible=false;window.RLSAW=0}
   if(window.RLDROP&&RLDROP.visible){RLDV+=dt*3.2;RLDROP.position.y-=RLDV*dt;RLDROP.rotation.x+=dt*5;if(RLDROP.position.y<-.95)RLDROP.visible=false}
    if(gm>.01&&!RLA){const w_=rf.children[0];l_.lerp(hv((w_&&w_.ud&&w_.ud.mg)||MG[wp]),gm*(1-p2))}
-   ik(aR,1,r_.x,r_.y,r_.z);ik(aL,-1,l_.x,l_.y,l_.z);animW(rf.children[0],kk,rl,fcd>0?1-fcd/WS[wp].r:1)}}
+   ik(aL,-1,r_.x,r_.y,r_.z);ik(aR,1,l_.x,l_.y,l_.z); /* o lado do esqueleto é espelhado: a mão de trás (pegada) é a do ombro direito do personagem */animW(rf.children[0],kk,rl,fcd>0?1-fcd/WS[wp].r:1)}}
  if(pr>.05){const pp=sat((pr-.4)/.6),mv_=sat(l*3),c_=Math.sin(cw),k_=pp*mv_;
   head.rotation.x-=.55*pp;tor.rotation.x-=.18*pp*(1+.5*Math.abs(c_)*mv_);hips.rotation.y+=.18*c_*k_;hips.position.y+=.02*Math.abs(c_)*k_;
   lg1.kn.rotation.x+=.28*Math.max(0,c_)*k_;lg2.kn.rotation.x+=.28*Math.max(0,-c_)*k_;lg1.th.rotation.x-=.08*Math.max(0,c_)*k_;lg2.th.rotation.x-=.08*Math.max(0,-c_)*k_;lg1.th.rotation.z-=.18*Math.max(0,c_)*k_;lg2.th.rotation.z+=.18*Math.max(0,-c_)*k_;body.position.y-=.03*pp}
