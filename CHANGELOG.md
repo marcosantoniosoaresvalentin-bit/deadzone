@@ -1,5 +1,16 @@
 # Histórico de versões
 
+## 3.51.0 — Modo Rush (estilo Free Fire)
+- Novo estilo **Rush**, escolhido na tela de modo (Realista | Rush). Mesmos mapas e modos: Battle Royale (Ranqueada/Normal), Contra Squad, Duelo e Treinamento.
+- **Mira com assistência:** atirando (ou mirando) com um inimigo perto da mira, ela gruda no peito dele.
+- **Dar capa:** arrastar o dedo para cima enquanto atira leva a mira até a cabeça.
+- Recuo menor no Rush.
+- **Olhadinha:** botão do olho (só no Rush) — segurando, a câmera gira em volta do personagem sem mudar para onde ele corre.
+- **Configurações > Modo Rush:** sensibilidade Geral, Ponto vermelho/holográfica, Mira 2x, Mira AWM (8x) e Olhadinha (valem só no Rush).
+- **Patente separada:** pontos do Rush não se misturam com os do modo realista.
+- **Fila online separada:** jogador do Rush só cai com jogador do Rush.
+- O modo realista continua exatamente como era.
+
 ## 3.50.1 — bots do Contra Squad e Duelo
 - **Bots voltaram a atirar** (aliados e inimigos): esses mapas ficam numa ilha a 3 m de altura e a linha de tiro dos bots era testada a 1,3 m do nível do mar, dentro do chão — o tiro nunca saía.
 - **Bots não atravessam mais contêineres/caixas**: a colisão deles lia o giro do corpo como se fosse a altura do pé e deixava passar.

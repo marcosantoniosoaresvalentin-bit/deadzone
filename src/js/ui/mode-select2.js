@@ -16,8 +16,7 @@
     { id: 'br', n: 'Battle Royale', mode: 'classic', team: [['solo', 'Solo'], ['duo', 'Duo'], ['trio', 'Trio'], ['squad', 'Squad']], rank: 1,
       maps: [
         { id: 'Zona Morta', n: 'Ilha Zona Morta', sz: '8 km × 8 km', d: '100 jogadores · cidades, ruínas, montanhas e lagoas', img: 'assets/images/load2.jpg', big: 1, tag: 'NOVO' },
-        { id: 'Aleatório', n: 'Mapa aleatório', sz: 'Sorteio', d: 'Cai num mapa do Battle Royale escolhido na hora', img: 'assets/images/load3.jpg' },
-        { id: 'soon', n: 'Modo Pro', sz: 'Em breve', d: 'Um modo novo está a caminho', img: 'assets/images/load1.jpg', lock: 1 }
+        { id: 'Aleatório', n: 'Mapa aleatório', sz: 'Sorteio', d: 'Cai num mapa do Battle Royale escolhido na hora', img: 'assets/images/load3.jpg' }
       ] },
     { id: 'sq', n: 'Contra Squad', mode: 'squad', team: [['3v3', '3 x 3'], ['4v4', '4 x 4']],
       maps: [{ id: 'Armazéns do Porto', n: 'Armazéns do Porto', sz: '120 m × 120 m', d: 'Equipe contra equipe · renascimento rápido', img: 'assets/images/tdm.jpg', big: 1 }] },
@@ -90,12 +89,18 @@
 #dzMS .ok{border:0;border-radius:6px;background:linear-gradient(180deg,#ffd65c,#f0a91c);color:#2a1a00;font:italic 900 clamp(15px,4.4vh,22px)/1 Impact,Haettenschweiler,"Arial Black",sans-serif;letter-spacing:1px;padding:clamp(9px,2.4vh,14px) clamp(26px,5vw,52px);box-shadow:0 4px 18px rgba(240,169,28,.35)}
 #dzMS .room{border:1px solid rgba(255,255,255,.2);border-radius:6px;background:rgba(255,255,255,.06);color:#fff;font:800 clamp(11px,3vh,13px) system-ui;padding:clamp(9px,2.4vh,12px) 14px}
 #dzMS .room:disabled{opacity:.3}
+#dzMS .sty{display:flex;gap:2px;margin-left:clamp(6px,1.6vw,18px);background:rgba(0,0,0,.4);border:1px solid rgba(255,255,255,.14);border-radius:6px;padding:3px;flex:none}
+#dzMS .sty button{border:0;background:transparent;color:#aeb6bd;font:italic 900 clamp(11px,3.2vh,14px)/1 Impact,Haettenschweiler,"Arial Black",sans-serif;letter-spacing:.6px;padding:clamp(6px,1.7vh,9px) clamp(9px,1.6vw,14px);border-radius:4px}
+#dzMS .sty button.on[data-sty="real"]{background:#3a8dde;color:#fff}#dzMS .sty button.on[data-sty="rush"]{background:linear-gradient(180deg,#ff6a3d,#e0331b);color:#fff;box-shadow:0 2px 10px rgba(224,51,27,.4)}
+#dzMS.rush .tt span{color:#ff5a36}#dzMS.rush:before{background:linear-gradient(90deg,rgba(26,6,4,.93) 0,rgba(20,7,5,.6) 18%,rgba(12,5,4,.62) 100%)}
+#dzMS.rush .ok{background:linear-gradient(180deg,#ff7a4a,#e0331b);color:#fff}
+#dzMS.rush .tabs button.on{background:linear-gradient(180deg,#ff7a4a,#e0331b);color:#fff;box-shadow:0 2px 10px rgba(224,51,27,.35)}
 @media (max-height:380px){#dzMS .card .nm small{display:none}}@media (max-width:1000px){#dzMS .bot .info{visibility:hidden}}#dzMS .top{overflow:hidden}#dzMS .grid,#dzMS .card{min-width:0}`;
   document.head.appendChild(css);
 
   const R = document.createElement('div'); R.id = 'dzMS';
   R.innerHTML = '<div class="w">' +
-    '<div class="top"><button class="bk" data-a="close">‹</button><div class="tt">MODO DE <span>JOGO</span></div><div class="tabs"></div>' +
+    '<div class="top"><button class="bk" data-a="close">‹</button><div class="tt">MODO DE <span>JOGO</span></div><div class="sty"><button data-sty="real">Realista</button><button data-sty="rush">Rush</button></div><div class="tabs"></div>' +
     '<div class="rt"><button class="x" data-a="close">✕</button></div></div>' +
     '<div class="side"><button data-r="1">Ranqueada</button><button data-r="0">Normal</button><small class="sn"></small></div>' +
     '<div class="grid"></div>' +
@@ -105,8 +110,11 @@
   const q = s => R.querySelector(s);
   const T_ = () => TABS.find(t => t.id === tab);
 
+  let style = LS.get('dzStyle', 'real');
   function paint() {
     const t = T_();
+    R.classList.toggle('rush', style === 'rush'); R.querySelectorAll('.sty [data-sty]').forEach(b => b.classList.toggle('on', b.dataset.sty === style));
+    q('.tt').innerHTML = style === 'rush' ? 'MODO <span>RUSH</span>' : 'MODO DE <span>JOGO</span>';
     q('.tabs').innerHTML = TABS.map(x => '<button data-t="' + x.id + '" class="' + (x.id === tab ? 'on' : '') + '">' + x.n + '</button>').join('');
     // equipe
     const tw = q('.team-wrap'); tw.style.display = t.team ? 'flex' : 'none';
@@ -129,7 +137,7 @@
     q('[data-a="room"]').disabled = !(tab === 'sq' || tab === 'du');
     // resumo
     const m = t.maps.find(x => x.id === sel[tab]) || t.maps[0], tm = t.team ? (t.team.find(x => x[0] === team[tab]) || t.team[0])[1] : '';
-    q('.info').innerHTML = '<b>' + t.n + '</b> · ' + m.n + (tm ? ' · ' + tm : '') + (t.rank ? ' · ' + (ranked ? 'Ranqueada' : 'Normal') : '');
+    q('.info').innerHTML = (style === 'rush' ? '<b style="color:#ff7a4a">RUSH</b> · ' : '') + '<b>' + t.n + '</b> · ' + m.n + (tm ? ' · ' + tm : '') + (t.rank ? ' · ' + (ranked ? 'Ranqueada' : 'Normal') : '');
   }
 
   function open() { paint(); R.style.display = 'block'; }
@@ -140,7 +148,7 @@
   function save(t) {
     const mode = t.mode, m = sel[tab];
     LS.set('dzMode', mode === 'train' ? 'classic' : mode); LS.set('dzSelectedMode', mode); LS.set('dzMsTab', tab);
-    LS.set('dzAutoPair', auto ? '1' : '0'); LS.set('dzRanked', ranked ? '1' : '0');
+    LS.set('dzAutoPair', auto ? '1' : '0'); LS.set('dzRanked', ranked ? '1' : '0'); LS.set('dzStyle', style);
     if (tab === 'br') { LS.set('deadzone_party_mode', team.br); LS.set('dzTeamSize', { solo: '1', duo: '2', trio: '3', squad: '4' }[team.br]); LS.set('dzMatchSize', '4v4'); LS.set('dzRoomType', 'normal'); LS.set('dzMapChoice', m); LS.set('dzMsMap_br', m); }
     if (tab === 'sq') { LS.set('dzMatchSize', team.sq); LS.set('dzMsSize_sq', team.sq); LS.set('dzRoomType', 'counter'); LS.set('deadzone_party_mode', team.sq === '3v3' ? 'trio' : 'squad'); }
     if (tab === 'du') { LS.set('dzMatchSize', team.du); LS.set('dzMsSize_du', team.du); LS.set('dzRoomType', 'gladiator'); LS.set('deadzone_party_mode', team.du === '2v2' ? 'duo' : 'solo'); }
@@ -152,7 +160,7 @@
   function label() {
     const t = TABS.find(x => x.id === (LS.get('dzMsTab', tab))) || T_(), m = (t.maps.find(x => x.id === (t.id === 'br' ? LS.get('dzMsMap_br', 'Zona Morta') : t.maps[0].id)) || t.maps[0]);
     const tm = t.team ? ((t.team.find(x => x[0] === (t.id === 'br' ? LS.get('deadzone_party_mode', 'squad') : LS.get('dzMsSize_' + t.id, t.team[0][0]))) || t.team[0])[1]) : '';
-    return { img: m.img, map: m.n, mode: t.n + (tm ? ' · ' + tm : '') + (t.rank ? ' · ' + (LS.get('dzRanked', '1') !== '0' ? 'Ranqueada' : 'Normal') : '') };
+    return { img: m.img, map: m.n, mode: (LS.get('dzStyle', 'real') === 'rush' ? 'RUSH · ' : '') + t.n + (tm ? ' · ' + tm : '') + (t.rank ? ' · ' + (LS.get('dzRanked', '1') !== '0' ? 'Ranqueada' : 'Normal') : '') };
   }
   // o lobby antigo reescreve esses textos a cada 0,4 s: um observador devolve o nome certo na hora (sem piscar)
   const fix = () => { try { const L = label(), im = document.querySelector('#d43mo .im'); if (im && L.img && im.dataset.img !== L.img) { im.dataset.img = L.img; im.style.backgroundImage = 'url(' + L.img + ')'; im.style.backgroundSize = 'cover'; im.style.backgroundPosition = 'center'; } const a = $('d43mn'), b = $('d43ms'), c = $('mapb'); if (a && a.textContent !== L.map) a.textContent = L.map; if (b) { const s = '👥 ' + L.mode; if (b.textContent !== s) b.textContent = s; } if (c) { const s = '🗺 ' + L.mode + ' · ' + L.map; if (c.textContent !== s) c.textContent = s; } } catch (e) { } };
@@ -161,6 +169,7 @@
 
   // ---------- toques ----------
   R.addEventListener('click', e => {
+    const sb = e.target.closest('[data-sty]'); if (sb) { style = sb.dataset.sty; paint(); return; }
     const tb = e.target.closest('[data-t]'); if (tb) { tab = tb.dataset.t; paint(); return; }
     const tm = e.target.closest('[data-tm]'); if (tm) { team[tab] = tm.dataset.tm; paint(); return; }
     const rk = e.target.closest('.side [data-r]'); if (rk && !rk.disabled) { ranked = rk.dataset.r === '1'; paint(); return; }
