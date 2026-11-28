@@ -14,6 +14,7 @@
   if (!CFG.shM) { CFG.shM = 1; if (touch) CFG.sh = 0; try { saveCfg(); } catch (e) { } } // 3.37.1: no celular as sombras começam desligadas (pesavam e tremiam)
   if (CFG.fps == null) CFG.fps = touch ? 1 : 0;   // 0 = 60 FPS, 1 = 30 FPS (economiza bateria e não esquenta)
   if (CFG.showFps == null) CFG.showFps = 0;
+  if (!CFG.f60) { CFG.f60 = 1; CFG.fps = 0; try { saveCfg(); } catch (e) { } } // 3.56.2: o celular vinha travado em 30 FPS; agora o padrão é 60 (dá para voltar para 30 nas configurações)
   // 3.44: celulares fracos (pouca memória / poucos núcleos) começam e ficam no preset mais leve; os demais, no Médio (uma vez só)
   if (!CFG.pf) { CFG.pf = 1; if (touch) { const mem = navigator.deviceMemory || 4, cores = navigator.hardwareConcurrency || 4; if (mem <= 4 || cores <= 6) CFG.q = 0; else if ((CFG.q | 0) > 1) CFG.q = 1; CFG.fps = 1; } try { saveCfg(); } catch (e) { } }
   const q = () => Math.max(0, Math.min(3, CFG.q | 0));
@@ -21,7 +22,7 @@
 
   // ---------- qualidade ----------
   window.applyQ = function () {
-    const Q = q(), dpr = devicePixelRatio || 1, pr = [Math.min(dpr, .85), Math.min(dpr, 1.1), Math.min(dpr, 1.4), Math.min(dpr, 2)][Q];
+    const Q = q(), dpr = devicePixelRatio || 1, pr = (touch ? [Math.min(dpr, .8), Math.min(dpr, 1), Math.min(dpr, 1.2), Math.min(dpr, 1.5)] : [Math.min(dpr, .85), Math.min(dpr, 1.1), Math.min(dpr, 1.4), Math.min(dpr, 2)])[Q]; // celular: resolução menor por nível (a placa de vídeo do celular não aguenta 2x)
     try { if (typeof DYN !== 'undefined') { DYN.base = pr; DYN.k = 1; } } catch (e) { }
     ren.setPixelRatio(pr); try { rs(); } catch (e) { }
     sun.castShadow = !!CFG.sh;

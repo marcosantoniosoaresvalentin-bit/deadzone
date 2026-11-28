@@ -276,7 +276,7 @@
     if (!window.DZRTRAIN || mode === 'lobby') return;
     try {
       if (ZONE === 'hub') { hp = 100; if (Math.abs(P.x - HX) < hw + 1 && P.z > LINE - .1 && P.z < HZ + hd + 1) { P.z = LINE - .1; } } else if (hp < hp0) hp = hp0;   // sem dano da zona do mapa grande (na Vila só tiro de jogador tira vida)
-      { const s_ = cur >= 0 ? slots[cur] : null; if (s_ && WS[s_.t]) { s_._mx = Math.max(s_._mx || 0, s_.mag, WS[s_.t].mag || 0); s_.mag = s_._mx; s_.res = 999; } } // treino: munição infinita
+      for (const s_ of slots) if (s_ && WS[s_.t]) s_.res = 999; // treino: o pente acaba e recarrega normal; só a reserva é infinita (aparece ∞)
       alive = 2; try { zw.visible = false; } catch (e) { } if (mode === 'dead') { mode = 'ground'; pl.visible = true; }
       sched.length = 0; for (const b of bots) if (!b.dead) { b.dead = 1; b.g.visible = false; }
       const now = performance.now();

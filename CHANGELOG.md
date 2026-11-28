@@ -1,5 +1,10 @@
 # Histórico de versões
 
+## 3.56.2 — 60 FPS liberado e munição do treino corrigida
+- **60 FPS:** no celular o jogo vinha travado em 30 FPS por padrão (limite para economizar bateria), por isso nunca passava de 30. Agora o padrão é 60 para todos; nas configurações dá para voltar a 30.
+- **Placa de vídeo mais leve no celular:** a resolução de cada qualidade foi ajustada para telas de celular (Ultra desenhava em 2×, agora 1,5×; Alta 1,2×; Média 1×; Baixa 0,8×). A grama da Alta/Ultra fica num raio menor no celular.
+- **Treino:** o pente volta a acabar e recarregar normalmente. Só a munição reserva é infinita, e aparece como ∞ (não 999).
+
 ## 3.56.1 — partida em grupo corrigida e pareamento no quadro do mapa
 - **Partida em grupo:** o amigo convidado voltou a entrar na mesma partida do líder. A fila separada do Rush (de quando havia dois estilos) fazia o sistema do grupo ignorar o líder, que entrava sozinho com bots.
 - **Pareamento estilo PUBG:** ao tocar em Iniciar, o lobby continua na tela. O quadro do mapa mostra o mapa escolhido e, ao lado, "PAREANDO 00:05" (tempo desde que você iniciou) e o tempo estimado.

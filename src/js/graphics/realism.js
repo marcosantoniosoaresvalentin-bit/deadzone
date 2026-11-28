@@ -1065,7 +1065,7 @@
     const on = (mode === 'ground' || mode === 'chute' || mode === 'drive') && q > 0 && P.x > MAPB.x0 && P.x < MAPB.x1 && P.z > MAPB.z0 && P.z < MAPB.z1 && P.y < 140;
     GF.m.visible = on; if (!on) return;
     const cx = Math.round(P.x / 10) * 10, cz = Math.round(P.z / 10) * 10; if (cx === GF.cx && cz === GF.cz && q === GF.q) return; GF.cx = cx; GF.cz = cz; GF.q = q;
-    const Rr = q >= 2 ? 30 : 18, M = GF.m, o = new T.Object3D(), col = new T.Color();
+    const Rr = q >= 2 ? ((('ontouchstart' in window) || navigator.maxTouchPoints > 0) ? 22 : 30) : 18, /* celular: grama num raio menor (é a parte mais pesada para a placa de vídeo) */ M = GF.m, o = new T.Object3D(), col = new T.Color();
     const fp = FP.filter(b => b.x1 > cx - Rr - 2 && b.x0 < cx + Rr + 2 && b.z1 > cz - Rr - 2 && b.z0 < cz + Rr + 2);
     const rd = RDS.filter(r => r[2] > cx - Rr - 8 && r[0] < cx + Rr + 8 && r[3] > cz - Rr - 8 && r[1] < cz + Rr + 8);
     const hp = (typeof HPADS !== 'undefined' ? HPADS : []).filter(h => Math.hypot(h.x - cx, h.z - cz) < Rr + 12);

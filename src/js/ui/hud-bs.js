@@ -178,7 +178,7 @@ html body .dzQ .it small{position:absolute;right:3px;bottom:1px;padding:0!import
     let h = ''; for (let i = 0; i < 3; i++) { const s = slots[i];
       if (!s) { h += '<div data-i="' + i + '"><span class="em">' + (typeof IC !== 'undefined' ? IC[i === 2 ? 'pistol' : 'rifle'] : '') + '</span></div>'; continue; }
       let src = ''; try { src = window.DZPIC ? DZPIC(s.t, s.v) : ''; } catch (e) { }
-      h += '<div data-i="' + i + '" class="' + (i === cur ? 'on' : '') + '"><span class="mg">' + s.mag + '</span><span class="rs">' + s.res + '</span>' + (src ? '<img src="' + src + '">' : (IC[s.t] || '')) + '</div>'; }
+      h += '<div data-i="' + i + '" class="' + (i === cur ? 'on' : '') + '"><span class="mg">' + s.mag + '</span><span class="rs">' + (window.DZRTRAIN ? '∞' : s.res) + '</span>' + (src ? '<img src="' + src + '">' : (IC[s.t] || '')) + '</div>'; }
     return h;
   }
   function installSlots() { drawSlots = function () { const h = slotsHTML(); if (h !== sltxt) { sltxt = h; sl.innerHTML = h; } }; try { sltxt = ''; drawSlots(); } catch (e) { } }
