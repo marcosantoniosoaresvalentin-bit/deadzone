@@ -73,12 +73,22 @@ function loopBody(t){const dt=Math.min(.05,(t-last)/1000||0);last=t;tt+=dt;try{d
   aR.sh.rotation.set(F[4],0,F[5]);aR.el.rotation.x=F[6];aL.sh.rotation.set(F[7],0,F[8]);aL.el.rotation.x=F[9];
   tor.rotation.x=F[10]+(pit-.25)*.3*(1-p2)*ar;tor.rotation.y=F[11];head.rotation.x=F[12];hips.position.y=F[13];body.rotation.x=F[14];body.position.set(0,F[15],F[16]);body.rotation.z=.06*cs*cm;hips.rotation.y=.1*cs*cm;tor.rotation.z=-.05*cs*cm-.2*sd*ch;lg1.th.rotation.z=-.12*p2-.06*cL;lg2.th.rotation.z=.12*p2+.06*cR;
   rf.visible=!!ar;rf.rotation.x=-p2*Math.PI/2-.3*g2+(pit-.25)*.4*(1-p2);rf.position.set(.1,.36+.41*p2,.27*(1-p2));rf.rotation.z=0;if(dw<1){const e=dw*dw*(3-2*dw);rf.position.x=lp(0,rf.position.x,e);rf.position.y=lp(.32,rf.position.y,e);rf.position.z=lp(-.4,rf.position.z,e);rf.rotation.x=lp(-1.35,rf.rotation.x,e);rf.rotation.z=.3*(1-e)}rf.position.z-=.05*kk;rf.rotation.x-=.09*kk;if(wp==='bow'){const bq=BC>0?BC/.45:0,ex=Math.max(adk,Math.min(1,BD*3));/* braço do arco esticado para a frente; a mão da corda para no rosto */rf.position.z+=.3*ex-.04*bq;rf.position.y+=.1*ex;rf.rotation.x+=.04*BD}rf.position.y+=Math.abs(Math.sin(cw))*.012*w;
+  /* arma longa (coronha atrás da pegada) não pode entrar no corpo: avança, e a coronha vai para o lado direito, fora do tronco */
+  if(ar&&wp&&wp!=='bow'&&wp!=='knife'){const w0=rf.children[0];if(w0){if(w0.userData.rear===undefined||w0.userData.rearK!==wp){rf.updateMatrixWorld(true);const inv=new T.Matrix4().copy(rf.matrixWorld).invert();let zm=0;w0.traverse(o=>{if(o.isMesh&&o.geometry){if(!o.geometry.boundingBox)o.geometry.computeBoundingBox();const b=o.geometry.boundingBox.clone().applyMatrix4(new T.Matrix4().multiplyMatrices(inv,o.matrixWorld));zm=Math.min(zm,b.min.z)}});w0.userData.rear=-zm;w0.userData.rearK=wp}
+   const rr=w0.userData.rear,ky=1-p2,ext=Math.max(0,rr-.26);rf.position.z+=(.03+.4*ext)*ky;rf.rotation.y=rr>.2?-Math.min(.5,.1+ext*1.5)*ky:0}}
   /* RECARGA: a arma inclina, a mão esquerda tira o pente, solta, pega outro no cinto, encaixa e dá um tapa; depois volta ao apoio */
   const RLA=ar&&rl>0&&wp&&wp!=='bow'&&wp!=='knife'?(1-p2):0,rlE=RLA?Math.sin(Math.min(1,rl)*Math.PI):0;
   if(RLA){rf.rotation.z+=.32*rlE*RLA;rf.rotation.x-=.14*rlE*RLA}
-  if(ar){rf.updateMatrix();const hh=(window.wHG?wHG(rf.children[0],wp):HG[wp]),hv=q=>new T.Vector3(q[0],q[1],q[2]).applyMatrix4(rf.matrix),r_=hv(hh[0]),l_=hv(hh[1]);
+  if(ar){rf.updateMatrix();const hh=(window.wHG?wHG(rf.children[0],wp):HG[wp]),hv=q=>new T.Vector3(q[0],q[1],q[2]).applyMatrix4(rf.matrix),r_=hv(hh[0]),l_=hv([hh[1][0],hh[1][1],Math.min(hh[1][2],.22)]);
    if(RLA){const w_=rf.children[0],mgp=hv((w_&&w_.ud&&w_.ud.mg)||MG[wp]),belt=new T.Vector3(-.2,.04,.16),ez=x=>x*x*(3-2*x),sg=(a,b)=>ez(Math.max(0,Math.min(1,(rl-a)/(b-a)))),fg=l_.clone(),hand=new T.Vector3();
     let showOld=0,showNew=0;
+    const shl=wp==='shotgun'||wp==='sniper';
+    if(shl){ // escopeta/sniper: um cartucho por vez (cinto -> porta de carga)
+     const n=wp==='shotgun'?4:2,u=Math.max(0,Math.min(.9999,(rl-.12)/.74)),port=mgp.clone().setY(mgp.y-.02);
+     if(rl<.12)hand.lerpVectors(fg,belt,sg(0,.12));
+     else if(rl>.86)hand.lerpVectors(port,fg,sg(.86,1));
+     else{const cyc=u*n,f=cyc-Math.floor(cyc);if(f<.3){hand.copy(belt);showNew=1}else if(f<.8){hand.lerpVectors(belt,port,ez((f-.3)/.5));showNew=1}else{hand.copy(port).setY(port.y-.02*Math.sin((f-.8)/.2*Math.PI))}}
+    }else
     if(rl<.18)hand.lerpVectors(fg,mgp,sg(0,.18));                                                    // mão vai até o pente
     else if(rl<.34){hand.copy(mgp);hand.y-=.14*sg(.18,.34);showOld=1}                                // puxa o pente velho para baixo
     else if(rl<.44)hand.lerpVectors(mgp.clone().setY(mgp.y-.14),belt,sg(.34,.44));                   // solta o pente e vai ao cinto
@@ -88,8 +98,8 @@ function loopBody(t){const dt=Math.min(.05,(t-last)/1000||0);last=t;tt+=dt;try{d
     else hand.lerpVectors(mgp,fg,sg(.86,1));                                                           // volta para o apoio da frente
     l_.lerp(hand,RLA);
     if(!window.RLMAG){const mm=new T.MeshStandardMaterial({color:0x1d2024,metalness:.55,roughness:.45});window.RLMAG=new T.Mesh(new T.BoxGeometry(.045,.14,.032),mm);window.RLDROP=new T.Mesh(new T.BoxGeometry(.045,.14,.032),mm);RLMAG.visible=RLDROP.visible=false;rf.parent.add(RLMAG);rf.parent.add(RLDROP);window.RLDV=0}
-    RLMAG.visible=!!(showOld||showNew);if(RLMAG.visible){RLMAG.position.copy(l_);RLMAG.position.y+=.02;RLMAG.rotation.set(0,0,showOld?.15:-.1)}
-    if(!window.RLSAW&&rl>=.34&&rl<.5){window.RLSAW=1;RLDROP.visible=true;RLDROP.position.copy(mgp).setY(mgp.y-.14);RLDV=0}
+    RLMAG.visible=!!(showOld||showNew);if(RLMAG.visible){RLMAG.position.copy(l_);RLMAG.position.y+=.02;RLMAG.rotation.set(shl?Math.PI/2:0,0,showOld?.15:-.1);RLMAG.scale.set(shl?.45:1,shl?.5:1,shl?.45:1)}
+    if(!shl&&!window.RLSAW&&rl>=.34&&rl<.5){window.RLSAW=1;RLDROP.visible=true;RLDROP.position.copy(mgp).setY(mgp.y-.14);RLDV=0}
     if(rl<.1)window.RLSAW=0;
   }else if(window.RLMAG){RLMAG.visible=false;window.RLSAW=0}
   if(window.RLDROP&&RLDROP.visible){RLDV+=dt*3.2;RLDROP.position.y-=RLDV*dt;RLDROP.rotation.x+=dt*5;if(RLDROP.position.y<-.95)RLDROP.visible=false}

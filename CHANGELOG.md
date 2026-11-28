@@ -1,5 +1,10 @@
 # Histórico de versões
 
+## 3.46.1 — arma fora do corpo e recarga por tipo de arma
+- A arma agora avança e a coronha vai para o lado, então sniper, rifle e escopeta não atravessam mais o corpo nem saem pelas costas.
+- A mão da frente segura mais perto (o braço não precisa esticar além do alcance).
+- **Recarga por tipo:** pistola e rifles trocam o pente (cai no chão e pega outro no cinto); escopeta (4 cartuchos) e sniper (2) recarregam cartucho por cartucho.
+
 ## 3.46.0 — arma na altura do peito e recarga de verdade
 - O personagem segura a arma mais alta (altura do peito), com as duas mãos.
 - **Recarga com troca de pente:** a arma inclina, a mão esquerda puxa o pente, ele cai no chão, a mão pega um pente novo no cinto, encaixa e volta ao apoio da frente.
