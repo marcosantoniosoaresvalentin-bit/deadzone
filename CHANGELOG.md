@@ -1,5 +1,10 @@
 # Histórico de versões
 
+## 3.52.0 — jogo só online
+- **Só online:** sem internet, o jogo não abre. Aparece a tela "Erro de conexão" com "Tentar novamente", como no Free Fire e no PUBG Mobile.
+- **Caiu a internet no meio do jogo:** a tela "Conexão perdida · Reconectando..." bloqueia o jogo. Se voltar em até 30 segundos, você continua; passou disso, a partida é encerrada e você volta ao lobby.
+- A conexão é conferida a cada 5 segundos com um pedido mínimo, sem nenhum dado do jogador.
+
 ## 3.51.5 — barra de atualização com MB
 - A barra da atualização na tela de carregamento mostra quanto já baixou e o total (ex.: 7,2 MB / 9,5 MB) e a porcentagem, como no PUBG Mobile.
 
