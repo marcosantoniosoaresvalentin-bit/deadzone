@@ -1,5 +1,12 @@
 # Histórico de versões
 
+## 3.52.2 — Contra Squad e Duelo: timer novo, moedas no topo e área amarela
+- **Compras em 10 s** (antes 20 s), com relógio de verdade: o tempo não atrasa mais quando o celular pesa.
+- **Um timer só, no placar do topo** (estilo Free Fire, no visual do Deadzone): sua equipe (pontos e quem está vivo) | RODADA · tempo · fase | equipe inimiga. Mostra as compras, a zona fechando e "FORA DA ZONA". Sumiram o placar antigo, o texto da zona e a bússola nesses modos.
+- **Moedas sempre visíveis** no topo durante a partida, com animação quando você ganha.
+- **Área de espera com bordas amarelas** de novo (chão, faixa e paredes amarelas e faíscas subindo). Ela estava escondida embaixo do chão das arenas.
+- Vale para o Contra Squad e o Duelo, nos modos Realista e Rush.
+
 ## 3.52.1 — Rush: trava de mira refeita (estilo Free Fire)
 - **Tocou no tiro perto do inimigo:** a mira cola no corpo (uns 60 cm de tolerância, um pouco mais de longe) e segue ele andando a cada quadro. O ponto fica exatamente em cima do personagem: a mira agora corrige pela câmera de ombro.
 - **Puxou o botão de tiro para cima:** a mira sobe e PARA na cabeça (capa) e o tiro sai. Puxar demais não passa da cabeça.
