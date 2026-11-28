@@ -21,22 +21,26 @@
   const k = v => .25 + v / 100 * 1.75;          // 0..100 -> 0,25x..2x
 
   // ---------- início/fim de partida ----------
-  const hookGo = () => {
-    const g = $('go'); if (!g || g.__rush) return; const prev = g.onclick; if (!prev) return; g.__rush = 1;
-    g.onclick = function (e) { window.DZRUSH = rushSel(); try { if (window.DZRUSH && CFG.auto) { window.__rushAuto = CFG.auto; CFG.auto = 0; } } catch (er) { } return prev.call(this, e); };
-  };
-  hookGo(); setTimeout(hookGo, 1600); setTimeout(hookGo, 4200);
-  setInterval(() => { try { if (mode === 'lobby') { window.DZRUSH = false; FL.on = 0; FL.y = FL.p = 0; if (window.__rushAuto != null) { CFG.auto = window.__rushAuto; window.__rushAuto = null; } } } catch (e) { } }, 500);
+  // liga o Rush ao SAIR do lobby (qualquer forma de começar a partida) e desliga ao voltar
+  let lastMode = 'lobby';
+  setInterval(() => { try {
+    if (lastMode === 'lobby' && mode !== 'lobby') window.DZRUSH = rushSel();
+    if (mode === 'lobby') { window.DZRUSH = false; FL.on = 0; FL.y = FL.p = 0; }
+    lastMode = mode; } catch (e) { } }, 100);
+  // no Rush o botão de atirar NÃO liga a mira sozinho (só o botão de mirar liga); no modo realista continua como configurado
+  try { if (typeof CFG !== 'undefined') { let raw = CFG.auto; Object.defineProperty(CFG, 'auto', { configurable: true, enumerable: true, get() { return window.DZRUSH ? 0 : raw; }, set(v) { raw = v; } });
+    Object.defineProperty(CFG, 'toJSON', { configurable: true, enumerable: false, value() { const o = {}; for (const k in this) o[k] = this[k]; o.auto = raw; return o; } }); } } catch (e) { }
   // fila online separada
   try { if (typeof queue === 'function') { const _q = queue; queue = function (m, n, d) { if (rushSel()) m = m + '_rush'; return _q(m, n, d); }; } } catch (e) { }
 
   // ---------- alvos (bots do Battle Royale + inimigos dos modos de equipe/online) ----------
-  function targets() {
+  function targets() { // guarda a REFERÊNCIA do inimigo: a mira segue a posição dele a cada quadro
     const L = [];
-    try { for (const b of bots) if (!b.dead && !b.air && b.team !== 1 && b.g && b.g.visible) L.push({ x: b.x, z: b.z, y: TERH(b.x, b.z), cr: b.cr || 0 }); } catch (e) { }
-    try { if (typeof enemies === 'function') for (const e of enemies()) if (!e.dead) L.push({ x: e.x, z: e.z, y: e.dy != null ? e.dy : TERH(e.x, e.z), cr: e.cr || 0 }); } catch (e) { }
+    try { for (const b of bots) if (!b.dead && !b.air && b.team !== 1 && b.g && b.g.visible) L.push({ ref: b, bot: 1 }); } catch (e) { }
+    try { if (typeof enemies === 'function') for (const e of enemies()) if (!e.dead) L.push({ ref: e, bot: 0 }); } catch (e) { }
     return L;
   }
+  const posOf = t => { const r = t.ref; return { x: r.x, z: r.z, y: t.bot ? TERH(r.x, r.z) : (r.dy != null ? r.dy : TERH(r.x, r.z)), cr: r.cr || 0, dead: r.dead }; };
   const wrapA = a => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
 
   // ---------- assistência de mira estilo Free Fire ----------
@@ -54,32 +58,33 @@
     const dt = Math.min(.05, (now - lastT) / 1000 || 0); lastT = now;
     if (!window.DZRUSH || mode !== 'ground' || !wp || wp === 'bow' || FL.on) { AS.t = null; return; }
     const W = WS[wp]; if (!W) return;
-    AS.upT = Math.max(0, AS.upT - dt);
+    AS.upT = Math.max(0, AS.upT - dt); AS.brk = Math.max(0, (AS.brk || 0) - dt);
     AS.ck -= dt;
-    if (AS.ck <= 0) { // alvo mais perto do centro da mira (cone ~14°, maior de perto), com linha de visão
-      AS.ck = .15; const o = cam.position, dr = new T.Vector3(); cam.getWorldDirection(dr); let best = null;
-      for (const q of targets()) {
+    if (AS.ck <= 0) { // alvo: o mais perto do centro da mira (cone ~17°, bem maior de perto), com linha de visão
+      AS.ck = .12; const o = cam.position, dr = new T.Vector3(); cam.getWorldDirection(dr); let best = null;
+      for (const tq of targets()) { const q = posOf(tq);
         const vx = q.x - o.x, vy = q.y + 1 - o.y, vz = q.z - o.z, d = Math.hypot(vx, vy, vz); if (d < 1 || d > Math.min(W.rg, 160)) continue;
-        const ang = Math.acos(Math.max(-1, Math.min(1, (vx * dr.x + vy * dr.y + vz * dr.z) / d))), lim = .25 + 1.6 / d;
+        const ang = Math.acos(Math.max(-1, Math.min(1, (vx * dr.x + vy * dr.y + vz * dr.z) / d))), lim = (AS.t ? .42 : .3) + 2.2 / d;
         if (ang > lim) continue; let blk = false; try { blk = blocked(o.x, o.y, o.z, q.x, q.y + 1.1, q.z); } catch (e) { } if (blk) continue;
-        const sc_ = ang / lim; if (!best || sc_ < best.s) best = { q, s: sc_ };
+        const sc_ = ang / lim; if (!best || sc_ < best.s) best = { q: tq, s: sc_ };
       }
-      if (!best || !AS.t || best.q.x !== AS.t.x) AS.head = 0;
+      if (!best || !AS.t || best.q.ref !== AS.t.ref) AS.head = 0;
       AS.t = best ? best.q : null;
     }
-    if (!AS.t) return;
-    const q = AS.t, o = cam.position, vx = q.x - o.x, vz = q.z - o.z, hz = Math.hypot(vx, vz) || 1, on = firing || adk > .5 || window.__rushFire;
+    if (!AS.t || AS.brk > 0) return;
+    const q = posOf(AS.t); if (q.dead) { AS.t = null; return; }
+    const o = cam.position, vx = q.x - o.x, vz = q.z - o.z, hz = Math.hypot(vx, vz) || 1;
     const hHead = q.cr > .5 ? 1.2 : 1.6, hBody = q.cr > .5 ? .7 : 1.05, hFoot = .35;
-    // horizontal: puxa para o alvo (mais forte atirando)
-    const f = Math.min(1, dt * (on ? 10 : 4) * (wp === 'sniper' ? .7 : 1));
-    yaw += wrapA(Math.atan2(vx, vz) - yaw) * f;
-    // vertical
-    const h = aimH(q); let want = null;
-    if (AS.head || (AS.upT > 0 && h > hHead - .18)) { AS.head = 1; want = hHead; }              // capa: trava na cabeça
-    else if (AS.upT <= 0) want = h < (hBody + hFoot) / 2 ? hFoot : hBody;                        // gruda no pé ou no corpo
-    if (want != null) { const wantPit = .12 - Math.atan2(q.y + want - o.y, hz), fv = Math.min(1, dt * (AS.head ? 14 : on ? 8 : 3)); pit = Math.max(-.25, Math.min(.85, pit + (wantPit - pit) * fv)); }
-    if (AS.head && h < hBody - .1 && AS.upT <= 0) AS.head = 0;                                    // puxou para baixo: solta a cabeça
+    // COLA: segue o inimigo na horizontal (praticamente travado)
+    yaw += wrapA(Math.atan2(vx, vz) - yaw) * Math.min(1, dt * 22);
+    // vertical: corpo/pé; capa = cabeça
+    const h = aimH(q); let want;
+    if (AS.head) want = hHead; else if (AS.upT > 0) want = null; else want = h < (hBody + hFoot) / 2 ? hFoot : hBody;
+    if (want == null && h > hHead - .25) { AS.head = 1; want = hHead; }
+    if (want != null) { const wantPit = .12 - Math.atan2(q.y + want - o.y, hz); pit = Math.max(-.25, Math.min(.85, pit + (wantPit - pit) * Math.min(1, dt * 22))); }
   }
+  // capa instantânea: leva a mira à cabeça do alvo agora
+  function snapHead() { if (!AS.t) return; const q = posOf(AS.t); AS.head = 1; const o = cam.position, vx = q.x - o.x, vz = q.z - o.z, hz = Math.hypot(vx, vz) || 1; yaw += wrapA(Math.atan2(vx, vz) - yaw); pit = Math.max(-.25, Math.min(.85, .12 - Math.atan2(q.y + (q.cr > .5 ? 1.2 : 1.6) - o.y, hz))); }
   // ---------- sensibilidade + capa + olhadinha (entrada do dedo) ----------
   const FL = { on: 0, y: 0, p: 0 }; window.DZFL = FL;
   const _look = look;
@@ -88,10 +93,32 @@
     const C = RC(); let m;
     if (FL.on) { m = k(C.ol); FL.y -= dx * .006 * m * (CFG.sens || 1); FL.p = Math.max(-.5, Math.min(.6, FL.p + dy * .004 * m * (CFG.sens || 1))); return; }
     if (adk > .5) m = k(scp === 3 ? C.s8 : scp === 2 ? C.s2 : C.rd); else m = k(C.g);
-    if (AS.t) { if (dy < -1.5) AS.upT = .35; else if (dy > 1.5) { AS.upT = 0; AS.head = 0; } }  // arrastar para cima = capa
-    const sl = AS.t ? .62 : 1;                                                                    // em cima do inimigo a mira fica mais "pesada"
-    return _look(dx * m * sl, dy * m * (AS.t && dy < 0 ? 1.15 : sl));
+    if (AS.t && !AS.brk) {
+      if (dy < -2) { AS.upT = .3; if (dy < -6) { snapHead(); capaShot(); } } // puxou para cima = CAPA (cabeça) + tiro
+      else if (dy > 6) { AS.upT = 0; AS.head = 0; CG.arm = 1; }        // puxou para baixo = volta para o corpo (e arma outra capa)
+      if (Math.abs(dx) > 22) { AS.brk = .35; AS.head = 0; return _look(dx * m, dy * m); } // arrasto forte para o lado: solta a trava e troca de alvo
+      return _look(dx * m * .25, dy < 0 ? 0 : dy * m * .25);           // colado: o dedo mexe pouco a mira
+    }
+    return _look(dx * m, dy * m);
   };
+  // capa pelo arrasto da tela: pistola/sniper/escopeta = 1 tiro por puxada; fuzil = puxa e segura, vai atirando até soltar o dedo
+  const CG = { arm: 1, auto: 0 };
+  function capaShot() {
+    if (!CG.arm || firing) return; CG.arm = 0;
+    if (wp === 'rifle') { CG.auto = 1; firing = 1; } else { try { relShot(); } catch (e) { } }
+  }
+  const endTouch = () => { CG.arm = 1; if (CG.auto) { CG.auto = 0; if (PD.id == null) firing = 0; } };
+  try { cv.addEventListener('touchend', () => { if (typeof tl === 'undefined' || tl === null) endTouch(); }); cv.addEventListener('touchcancel', () => { if (tl === null) endTouch(); }); } catch (e) { }
+  document.addEventListener('mouseup', e => { if (e.target === cv) endTouch(); });
+  // com a mira colada, o tiro sai no ponto travado (corpo, pé ou cabeça) e sem dispersão
+  const _q0 = new T.Quaternion();
+  try { const _fi = fire; fire = function (a, b) {
+    if (!window.DZRUSH || !AS.t || mode !== 'ground') return _fi(a, b);
+    const q = posOf(AS.t); if (q.dead) return _fi(a, b);
+    const h = AS.head ? (q.cr > .5 ? 1.2 : 1.6) : (aimH(q) < .7 ? .35 : (q.cr > .5 ? .7 : 1.05));
+    const a0 = ads; ads = 1; _q0.copy(cam.quaternion); cam.lookAt(q.x, q.y + h, q.z);
+    try { return _fi(a, b); } finally { cam.quaternion.copy(_q0); ads = a0; }
+  }; } catch (e) { }
   // recuo menor no Rush
   try { const _rc = recoil; recoil = function () { const y0 = yaw, p0 = pit; _rc(); if (window.DZRUSH) { yaw = y0 + (yaw - y0) * .4; pit = p0 + (pit - p0) * .45; } }; } catch (e) { }
 
@@ -121,8 +148,26 @@
   eye.addEventListener('touchend', e => { eyeId = null; up(e); }, { passive: false });
   setInterval(() => { const on = window.DZRUSH && typeof mode !== 'undefined' && mode === 'ground'; eye.style.display = on ? 'flex' : 'none'; if (!on) FL.on = 0; }, 300);
 
+  // botão de tiro no Rush: ao tocar, espera 0,13 s; se o dedo subir nesse tempo, a mira vai na cabeça ANTES do tiro sair
+  const FB = () => [document.getElementById('bf'), document.getElementById('bf2')].filter(Boolean);
+  const PD = { id: null, y: 0, t: 0, pend: 0, tm: 0 };
+  document.addEventListener('pointerdown', e => {
+    if (!window.DZRUSH || mode !== 'ground' || !wp || !FB().some(b => b === e.target || b.contains(e.target))) return;
+    PD.id = e.pointerId; PD.y = e.clientY; PD.t = performance.now(); PD.pend = 1;
+    clearTimeout(PD.tm); PD.tm = setTimeout(() => { if (PD.pend && PD.id === e.pointerId) { PD.pend = 0; firing = 1; } }, 130);
+  }, true);
+  document.addEventListener('pointerdown', e => { if (PD.pend && PD.id === e.pointerId) firing = 0; }); // depois do botão: segura o tiro um instante
+  document.addEventListener('pointermove', e => {
+    if (!PD.pend || e.pointerId !== PD.id) return;
+    if (PD.y - e.clientY > 9) { PD.pend = 0; clearTimeout(PD.tm); if (AS.t) snapHead(); CG.arm = 0; // puxou para cima: capa + tiro
+      if (wp === 'rifle') firing = 1; else { const s_ = slots[cur]; PD.cm = s_ ? s_.mag : -1; PD.capa = 1; try { relShot(); } catch (er) { } } }
+  }, true);
+  const pUp = e => { if (e.pointerId !== PD.id) return; if (PD.capa) { PD.capa = 0; const s_ = slots[cur]; if (s_ && s_.mag === PD.cm) setTimeout(() => { try { relShot(); } catch (er) { } }, 0); } if (PD.pend) { PD.pend = 0; clearTimeout(PD.tm); try { relShot(); } catch (er) { } } PD.id = null; };
+  document.addEventListener('pointerup', pUp, true); document.addEventListener('pointercancel', pUp, true);
+
   // laço da assistência
-  const tick = t => { try { assist(t); } catch (e) { } requestAnimationFrame(tick); }; requestAnimationFrame(tick);
+  // roda DENTRO do quadro do jogo, antes da câmera ser posicionada
+  const _lbR = window.loopBody; window.loopBody = function (t) { try { assist(t); } catch (e) { } return _lbR.apply(this, arguments); };
 
   // ---------- tela de configurações: seção Modo Rush ----------
   function settings() {

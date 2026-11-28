@@ -1,5 +1,11 @@
 # Histórico de versões
 
+## 3.51.2 — mira do Rush colada de verdade
+- **Rush:** o botão de atirar NÃO puxa mais a mira (o "mirar ao atirar" vale só no modo Realista). No Rush, só o botão de mirar abre a mira.
+- **Mira colada:** a assistência agora roda dentro de cada quadro do jogo e segue o inimigo andando (corpo ou pé, nunca a cabeça sozinha). O tiro sai exatamente no ponto travado.
+- **Capa:** com a mira colada, puxar para cima leva a mira à cabeça e dispara. Pistola, sniper e escopeta dão 1 tiro por puxada (puxa, atira, puxa, atira). O fuzil continua atirando enquanto você segura o dedo depois de puxar.
+- Contra Squad 4x4 volta a ter o tamanho certo; bots das arenas desviam das paredes.
+
 ## 3.51.1 — mira do Rush estilo Free Fire e bots sem travar
 - **Rush:** a mira agora GRUDA no inimigo perto do centro (no corpo, ou no pé se você mirar baixo), mesmo sem atirar, e fica mais "pesada" em cima dele.
 - **Capa:** arrastar o dedo para cima solta a mira, ela sobe e TRAVA na cabeça; puxar para baixo solta a cabeça.
