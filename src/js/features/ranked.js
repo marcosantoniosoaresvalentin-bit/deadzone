@@ -76,13 +76,13 @@
     const ti = tierOf(rp()), T = TIERS[ti];
     const pp = place === 1 ? 100 : place <= 5 ? 65 : place <= 10 ? 45 : place <= 25 ? 22 : place <= 50 ? 6 : 0;
     const d = Math.round(pp + Math.min(10, kills) * 12 - T.cost);
-    const p0 = rp(); PR.rp = Math.max(0, p0 + d);
+    const p0 = rp(); let rk = true; try { rk = localStorage.getItem('dzRanked') !== '0'; } catch (e) { } if (rk) PR.rp = Math.max(0, p0 + d); /* partida Normal: não mexe na patente (missões contam igual) */
     // missões
     const D = daily(), tm = (typeof gt !== 'undefined' ? gt : 0);
     const inc = { kills, dmg: Math.round(dmgDone), top10: place <= 10 ? 1 : 0, top5: place <= 5 ? 1 : 0, rev: S.rev || 0, ad: S.ad || 0, hs: S.hs || 0, dist: Math.round((S.dist || 0) / 100) / 10, surv: tm >= 720 ? 1 : 0, win: win ? 1 : 0 };
     for (const q of D.L) { if (q.ok) continue; if (q.id === 'k1') q.p = Math.max(q.p, kills); else if (q.id === 'd1') q.p = Math.max(q.p, Math.round(dmgDone)); else q.p = Math.round((q.p + (inc[q.id] || 0)) * 10) / 10; q.p = Math.min(q.p, q.n); }
     try { savePR(); } catch (e) { }
-    return { d, p0, p1: PR.rp, t0: ti, t1: tierOf(PR.rp) };
+    return { d: rk ? d : 0, p0, p1: PR.rp, t0: ti, t1: tierOf(PR.rp) };
   }
 
   // ---------- telas ----------

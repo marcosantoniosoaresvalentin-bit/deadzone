@@ -1,5 +1,13 @@
 # Histórico de versões
 
+## 3.50.0 — nova tela de modo e mapa
+- Tela nova, tudo num lugar só: abas **Battle Royale · Contra Squad · Duelo · Treinamento** no topo; cada aba mostra os mapas dela com foto, nome, tamanho e descrição.
+- Lateral **Ranqueada / Normal** (Battle Royale): partida Normal não mexe na patente; as missões contam nas duas.
+- Embaixo: tamanho da equipe (Solo/Duo/Trio/Squad, 3x3/4x4, 1x1/2x2), "Completar equipe", **Salas** (sala personalizada de Duelo/Contra Squad) e **CONFIRMAR**.
+- Treinamento agora é escolhido aqui e começa pelo INICIAR do lobby.
+- O cartão de modo do lobby mostra a foto e o nome do mapa escolhido.
+- A tela já suporta mapas que precisam ser baixados (apagados, com botão Baixar e barra de progresso); hoje todos os mapas já vêm no jogo.
+
 ## 3.49.0 — sons de tiro reais em alta qualidade
 - Todos os tiros refeitos a partir das gravações originais de armas reais (The Free Firearm Sound Library, CC0, 96 kHz): AR-15, AK-47, SKS, Carl Gustav 9 mm, PPSh, escopetas CD/Nova/Winchester 12/Mossberg, pistolas PPQ/Bersa/1911, rifles Springfield 1917/Mosin/Savage.
 - Antes: mono, 80 kbps, cortados em ~1 s, sem eco. Agora: estéreo, 128 kbps, com o eco natural do tiro.
