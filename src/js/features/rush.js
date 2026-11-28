@@ -1,8 +1,8 @@
 /* Deadzone · features/rush.js
  * MODO RUSH (estilo Free Fire), separado do modo realista:
  *  - Escolhido na tela de modo (Realista | Rush). Mesmos mapas: Battle Royale (Ranqueada/Normal), Contra Squad e Duelo.
- *  - Mira em PONTO. Sem grude automático: a mira só TRAVA (na cabeça = capa) ao tocar no botão de tiro e puxar
- *    para cima com a mira bem perto do inimigo. Dedo para o lado solta a trava.
+ *  - Mira em PONTO. Tocar no tiro perto do inimigo cola a mira no corpo; puxar o botão para cima leva à cabeça (capa)
+ *    e para nela. Outro dedo na tela para o lado, ou soltar o tiro, solta.
  *  - Recuo menor. Sensibilidade própria (Geral, Ponto vermelho, 2x, AWM/8x, Olhadinha) em Configurações > Modo Rush.
  *  - OLHADINHA: botão do olho — segurando, a câmera gira em volta do personagem sem mudar para onde ele corre/mira.
  *  - Patente separada (pontos do Rush não se misturam com os do modo realista).
@@ -46,40 +46,44 @@
   const wrapA = a => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
 
   // ---------- trava de mira estilo Free Fire ----------
-  // NÃO gruda sozinha. Só trava quando você TOCA NO BOTÃO DE TIRO E PUXA PARA CIMA com a mira bem perto do inimigo
-  // (uns 35 cm do corpo dele). Aí a mira vai na cabeça (capa) e o tiro sai.
-  // Pistola / sniper / escopeta: 1 tiro por puxada (puxa, atira, desce um pouco, puxa de novo).
-  // Fuzil: puxa e segura — vai atirando colado na cabeça até soltar o botão.
-  // Passar o dedo para o lado (no botão ou na tela) SOLTA a trava na hora.
+  // Igual ao Free Fire:
+  //  - TOCOU NO BOTÃO DE TIRO com a mira perto do inimigo (uns 60 cm do corpo, um pouco mais de longe): a mira COLA no corpo
+  //    e segue o inimigo andando, a cada quadro.
+  //  - PUXOU O BOTÃO PARA CIMA: a mira sobe e PARA NA CABEÇA (capa) — puxar demais não passa da cabeça — e o tiro sai.
+  //    Pistola / sniper / escopeta: 1 tiro por puxada (desça um pouco o dedo e puxe de novo). Fuzil: vai atirando colado.
+  //  - O dedo do botão de tiro NÃO tira a mira do inimigo. Para soltar: passar o OUTRO dedo na tela para o lado,
+  //    ou soltar o botão de tiro.
   const AS = { t: null, head: 0, sx: 0 }; window.DZAS = AS;
-  const NEAR = .35;                                 // raio da "capa" em metros, em volta do corpo do inimigo
-  const hHead = q => q.cr > .5 ? 1.2 : 1.6;
+  const NEAR = .6;                                  // raio em metros em volta do corpo do inimigo
+  const hHead = q => q.cr > .5 ? 1.2 : 1.6, hBody = q => q.cr > .5 ? .7 : 1.05;
+  const _d = new T.Vector3();
   function rayTo(q) { // distância (metros) entre a linha da mira e o corpo do inimigo
-    const o = cam.position, dr = new T.Vector3(); cam.getWorldDirection(dr);
-    const vx = q.x - o.x, vz = q.z - o.z, t = vx * dr.x + vz * dr.z; if (t <= 0) return { m: 1e9, d: 0 };
-    const hh = Math.hypot(dr.x, dr.z) || 1e-6, d = t / (hh * hh) * hh;                 // distância horizontal até o alvo
+    const o = cam.position; cam.getWorldDirection(_d); const dr = _d;
+    const hh = Math.hypot(dr.x, dr.z) || 1e-6, d = ((q.x - o.x) * dr.x + (q.z - o.z) * dr.z) / hh; if (d <= 0) return { m: 1e9, d: 0 };
     const lat = Math.hypot(o.x + dr.x / hh * d - q.x, o.z + dr.z / hh * d - q.z);
-    const top = q.y + hHead(q) + .25, bot = q.y;
+    const top = q.y + hHead(q) + .2, bot = q.y;
     const yy = o.y + dr.y / hh * d, vy = yy > top ? yy - top : yy < bot ? bot - yy : 0;
     return { m: Math.hypot(lat, vy), d };
   }
-  function grab() { // procura um inimigo colado na mira; trava se achar
-    let best = null;
-    for (const tq of targets()) { const q = posOf(tq); const W = WS[wp]; const r = rayTo(q);
-      if (r.d < 1 || r.d > Math.min(W ? W.rg : 150, 160)) continue;
-      if (r.m > NEAR + r.d * .004) continue;
+  function grab() { // procura o inimigo mais perto da mira; cola no corpo se achar
+    let best = null; const W = WS[wp];
+    for (const tq of targets()) { const q = posOf(tq); const r = rayTo(q);
+      if (r.d < .8 || r.d > Math.min(W ? W.rg : 150, 160)) continue;
+      if (r.m > NEAR + r.d * .012) continue;
       let blk = false; try { blk = blocked(cam.position.x, cam.position.y, cam.position.z, q.x, q.y + 1.3, q.z); } catch (e) { } if (blk) continue;
       if (!best || r.m < best.m) best = { q: tq, m: r.m };
     }
-    AS.t = best ? best.q : null; AS.head = AS.t ? 1 : 0; AS.sx = 0;
-    if (AS.t) aimAt(1);
-    return !!AS.t;
+    if (best) { AS.t = best.q; AS.head = 0; AS.sx = 0; }
+    return !!best;
   }
   function release() { AS.t = null; AS.head = 0; AS.sx = 0; }
+  // corrige a mira olhando para onde a câmera REALMENTE aponta (câmera de ombro): fica exatamente em cima do ponto
   function aimAt(k) {
-    const q = posOf(AS.t), o = cam.position, vx = q.x - o.x, vz = q.z - o.z, hz = Math.hypot(vx, vz) || 1;
-    yaw += wrapA(Math.atan2(vx, vz) - yaw) * k;
-    const wp_ = .12 - Math.atan2(q.y + hHead(q) - o.y, hz); pit = Math.max(-.25, Math.min(.85, pit + (wp_ - pit) * k));
+    const q = posOf(AS.t), o = cam.position; cam.getWorldDirection(_d);
+    const tx = q.x - o.x, tz = q.z - o.z, ty = q.y + (AS.head ? hHead(q) : hBody(q)) - o.y, hz = Math.hypot(tx, tz) || 1e-6;
+    const ey = wrapA(Math.atan2(tx, tz) - Math.atan2(_d.x, _d.z));
+    const ep = Math.atan2(ty, hz) - Math.atan2(_d.y, Math.hypot(_d.x, _d.z) || 1e-6);
+    yaw += ey * k; pit = Math.max(-.25, Math.min(.85, pit - ep * k));
   }
   let lastT = 0;
   function assist(now) {
@@ -88,7 +92,7 @@
     if (!window.DZRUSH || mode !== 'ground' || !wp || FL.on || PD.id == null) { release(); return; }
     const q = posOf(AS.t); if (q.dead) { release(); return; }
     let blk = false; try { blk = blocked(cam.position.x, cam.position.y, cam.position.z, q.x, q.y + 1.3, q.z); } catch (e) { } if (blk) { release(); return; }
-    aimAt(Math.min(1, dt * 30));                    // segue a cabeça enquanto o botão está segurado
+    aimAt(Math.min(1, dt * (AS.head ? 28 : 20)));   // colado: segue o inimigo a cada quadro
   }
   // ---------- sensibilidade + olhadinha (entrada do dedo) ----------
   const FL = { on: 0, y: 0, p: 0 }; window.DZFL = FL;
@@ -98,19 +102,23 @@
     const C = RC(); let m;
     if (FL.on) { m = k(C.ol); FL.y -= dx * .006 * m * (CFG.sens || 1); FL.p = Math.max(-.5, Math.min(.6, FL.p + dy * .004 * m * (CFG.sens || 1))); return; }
     if (adk > .5) m = k(scp === 3 ? C.s8 : scp === 2 ? C.s2 : C.rd); else m = k(C.g);
-    if (AS.t) {                                     // travado: o dedo para o lado solta; para cima/baixo não tira da cabeça
-      AS.sx += Math.abs(dx);
-      if (Math.abs(dx) > 10 || AS.sx > 24) { release(); return _look(dx * m, dy * m); }
+    if (AS.t) {
+      if (PD.mv) return;                              // dedo do botão de tiro: não tira a mira do inimigo
+      AS.sx += Math.abs(dx);                          // outro dedo na tela: passar para o lado solta
+      if (Math.abs(dx) > 12 || AS.sx > 22) { release(); return _look(dx * m, dy * m); }
       return;
+    }
+    if (PD.mv && PD.id != null) {                     // dedo do tiro passando perto do inimigo: cola
+      _look(dx * m, dy * m); if (grab()) { PD.vy = 0; } return;
     }
     return _look(dx * m, dy * m);
   };
-  // com a mira travada, o tiro sai na cabeça e sem dispersão
+  // com a mira colada, o tiro sai exatamente no ponto (corpo ou cabeça) e sem dispersão
   const _q0 = new T.Quaternion();
   try { const _fi = fire; fire = function (a, b) {
     if (!window.DZRUSH || !AS.t || mode !== 'ground') return _fi(a, b);
     const q = posOf(AS.t); if (q.dead) return _fi(a, b);
-    const a0 = ads; ads = 1; _q0.copy(cam.quaternion); cam.lookAt(q.x, q.y + hHead(q), q.z);
+    const a0 = ads; ads = 1; _q0.copy(cam.quaternion); cam.lookAt(q.x, q.y + (AS.head ? hHead(q) : hBody(q)), q.z);
     try { return _fi(a, b); } finally { cam.quaternion.copy(_q0); ads = a0; }
   }; } catch (e) { }
   // recuo menor no Rush
@@ -142,33 +150,36 @@
   eye.addEventListener('touchend', e => { eyeId = null; up(e); }, { passive: false });
   setInterval(() => { const on = window.DZRUSH && typeof mode !== 'undefined' && mode === 'ground'; eye.style.display = on ? 'flex' : 'none'; if (!on) FL.on = 0; }, 300);
 
-  // botão de tiro no Rush: tocou = espera 0,12 s; se puxar para cima (a qualquer momento enquanto segura) = CAPA
+  // botão de tiro no Rush
   const FB = () => [document.getElementById('bf'), document.getElementById('bf2')].filter(Boolean);
-  const PD = { id: null, y: 0, pend: 0, tm: 0, arm: 1, cm: -1, capa: 0 };
+  const PD = { id: null, x: 0, y: 0, vy: 0, pend: 0, tm: 0, arm: 1, cm: -1, capa: 0, mv: 0 };
   const semi = () => wp !== 'rifle';
-  function capa() {
-    PD.arm = 0; grab();
+  function capa() { // mira na cabeça + tiro
+    PD.arm = 0; PD.pend = 0; clearTimeout(PD.tm); AS.head = 1;
     if (semi()) { const s_ = slots[cur]; PD.cm = s_ ? s_.mag : -1; PD.capa = 1; firing = 0; try { relShot(); } catch (er) { } }
     else firing = 1;
   }
   document.addEventListener('pointerdown', e => {
     if (!window.DZRUSH || mode !== 'ground' || !wp || !FB().some(b => b === e.target || b.contains(e.target))) return;
-    PD.id = e.pointerId; PD.y = e.clientY; PD.pend = 1; PD.arm = 1; PD.capa = 0; release();
-    clearTimeout(PD.tm); PD.tm = setTimeout(() => { if (PD.pend && PD.id === e.pointerId) { PD.pend = 0; firing = 1; } }, 120);
+    PD.id = e.pointerId; PD.x = e.clientX; PD.y = e.clientY; PD.vy = 0; PD.pend = 1; PD.arm = 1; PD.capa = 0;
+    release(); grab();                                 // tocou no tiro perto do inimigo: cola no corpo
+    clearTimeout(PD.tm); PD.tm = setTimeout(() => { if (PD.pend && PD.id === e.pointerId) { PD.pend = 0; firing = 1; } }, semi() ? 230 : 0); // pistola/sniper: dá tempo de puxar antes do tiro; fuzil: atira na hora no corpo
   }, true);
-  document.addEventListener('pointerdown', e => { if (PD.pend && PD.id === e.pointerId) firing = 0; }); // depois do botão: segura o tiro um instante
+  document.addEventListener('pointerdown', e => { if (PD.pend && PD.id === e.pointerId) firing = 0; }); // segura o tiro um instante (dá tempo de puxar)
   document.addEventListener('pointermove', e => {
     if (PD.id == null || e.pointerId !== PD.id) return;
-    const up = PD.y - e.clientY;
-    if (PD.arm && up > 9) { PD.pend = 0; clearTimeout(PD.tm); capa(); PD.y = e.clientY; }
-    else if (!PD.arm && up < -8) { PD.arm = 1; PD.y = e.clientY; if (semi()) release(); }   // desceu o dedo: arma a próxima capa
-    else if (up < 0 && PD.arm) PD.y = e.clientY;                                            // acompanha o ponto mais baixo
-    else if (!PD.arm && up > 0) PD.y = e.clientY;                                           // acompanha o ponto mais alto
+    PD.mv = 1;                                         // o look() desta mexida é do dedo do tiro
+    const dy = e.clientY - PD.y; PD.x = e.clientX; PD.y = e.clientY;
+    if (!AS.t) { if (PD.pend && dy < -9) { PD.pend = 0; clearTimeout(PD.tm); if (semi()) { PD.arm = 0; try { relShot(); } catch (er) { } } else firing = 1; } return; }
+    PD.vy += dy;
+    if (PD.arm) { if (PD.vy > 0) PD.vy = 0; if (PD.vy < -9) { PD.vy = 0; capa(); } }       // puxou para cima: capa
+    else { if (PD.vy < 0) PD.vy = 0; if (PD.vy > 12) { PD.vy = 0; PD.arm = 1; AS.head = 0; } } // desceu: volta ao corpo, arma outra capa
   }, true);
+  document.addEventListener('pointermove', () => { PD.mv = 0; });
   const pUp = e => { if (e.pointerId !== PD.id) return;
     if (PD.capa) { PD.capa = 0; const s_ = slots[cur]; if (s_ && s_.mag === PD.cm) setTimeout(() => { try { relShot(); } catch (er) { } }, 0); }
     if (PD.pend) { PD.pend = 0; clearTimeout(PD.tm); try { relShot(); } catch (er) { } }
-    PD.id = null; setTimeout(release, 60); };
+    PD.id = null; PD.mv = 0; setTimeout(() => { if (PD.id == null) release(); }, 80); };
   document.addEventListener('pointerup', pUp, true); document.addEventListener('pointercancel', pUp, true);
   // laço da assistência
   // roda DENTRO do quadro do jogo, antes da câmera ser posicionada

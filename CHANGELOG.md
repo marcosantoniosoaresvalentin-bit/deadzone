@@ -1,5 +1,12 @@
 # Histórico de versões
 
+## 3.52.1 — Rush: trava de mira refeita (estilo Free Fire)
+- **Tocou no tiro perto do inimigo:** a mira cola no corpo (uns 60 cm de tolerância, um pouco mais de longe) e segue ele andando a cada quadro. O ponto fica exatamente em cima do personagem: a mira agora corrige pela câmera de ombro.
+- **Puxou o botão de tiro para cima:** a mira sobe e PARA na cabeça (capa) e o tiro sai. Puxar demais não passa da cabeça.
+- **O dedo do botão de tiro não tira mais a mira do inimigo.** Para soltar, passe o outro dedo na tela para o lado ou solte o botão.
+- **Pistola, sniper e escopeta:** 1 tiro por puxada; desça um pouco o dedo (volta ao corpo) e puxe de novo. Mais tempo para puxar antes do tiro sair (0,23 s).
+- **Fuzil:** começa a atirar na hora, colado no corpo; puxou, vai para a cabeça e continua atirando.
+
 ## 3.52.0 — jogo só online
 - **Só online:** sem internet, o jogo não abre. Aparece a tela "Erro de conexão" com "Tentar novamente", como no Free Fire e no PUBG Mobile.
 - **Caiu a internet no meio do jogo:** a tela "Conexão perdida · Reconectando..." bloqueia o jogo. Se voltar em até 30 segundos, você continua; passou disso, a partida é encerrada e você volta ao lobby.
