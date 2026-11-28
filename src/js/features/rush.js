@@ -162,7 +162,8 @@
     else firing = 1;
   }
   document.addEventListener('pointerdown', e => {
-    if (!window.DZRUSH || mode !== 'ground' || !wp || !FB().some(b => b === e.target || b.contains(e.target))) return;
+    if (!FB().some(b => b === e.target || b.contains(e.target))) return;
+    if (!window.DZRUSH || mode !== 'ground' || !wp) { PD.pend = 0; PD.id = null; clearTimeout(PD.tm); return; } // sem arma: o botão dá soco normal
     PD.id = e.pointerId; PD.x = e.clientX; PD.y = e.clientY; PD.vy = 0; PD.pend = 1; PD.arm = 1; PD.capa = 0;
     release(); grab();                                 // tocou no tiro perto do inimigo: cola no corpo
     clearTimeout(PD.tm); PD.tm = setTimeout(() => { if (PD.pend && PD.id === e.pointerId) { PD.pend = 0; firing = 1; } }, semi() ? 230 : 0); // pistola/sniper: dá tempo de puxar antes do tiro; fuzil: atira na hora no corpo

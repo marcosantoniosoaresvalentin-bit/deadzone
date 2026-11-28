@@ -6,14 +6,14 @@ function mkBot(){const R_=buildChar(1),g=R_.pl;g.rig=R_;g.tr=R_.tor;g.aR=R_.aR;g
 function armBot(b,t,sl){b.w=t;b.sil=sl||((t!=='shotgun'&&Math.random()<.2)?1:0);const w=mkW(t,0,b.sil);b.g.tr.add(w);b.wg=w;b.dw=0}
 const _a=new T.Vector3();
 function animBot(b,dt,mv,dp){const r=b.g.rig,k=Math.min(1,dt*8);b.am+=((mv?1:0)-b.am)*k;b.ph+=dt*9*mv;const s_=Math.sin(b.ph),c=Math.cos(b.ph),w=b.am;
- const fight=b.pst!=null?(b.pst===1?1:0):(b.w&&mode==='ground'&&dp<55&&!mv)?1:0;/* jogador online: usa a postura que ele mandou */b.cr+=(fight-b.cr)*Math.min(1,dt*5);const cr=b.cr;r.loco={w:1-cr,sp:w*2.8,arm:!!b.w,fw:1};r.team=b.team;
+ const fight=b.pst!=null?(b.pst===1?1:0):(b.w&&mode==='ground'&&dp<55&&!mv)?1:0;/* jogador online: usa a postura que ele mandou */b.cr+=(fight-b.cr)*Math.min(1,dt*(b.pst!=null?16:5));const cr=b.cr;r.loco={w:1-cr,sp:w*2.8,arm:!!b.w,fw:1};r.team=b.team;
  r.lg1.th.rotation.x=-s_*.85*w-1.1*cr;r.lg1.kn.rotation.x=Math.max(0,c)*1.1*w+1.9*cr;r.lg2.th.rotation.x=s_*.85*w-1.1*cr;r.lg2.kn.rotation.x=Math.max(0,-c)*1.1*w+1.9*cr;
  r.hips.position.y=.95-.33*cr+Math.abs(s_)*.03*w;r.tor.rotation.x=.1*w+.3*cr;if(b.fl>0){b.fl=Math.max(0,b.fl-dt*4);const e_=Math.sin(b.fl*Math.PI);r.tor.rotation.x-=.45*e_;r.tor.rotation.z=.25*e_*(b.fs||1);r.head.rotation.x=-.3*e_}else{r.tor.rotation.z=0;r.head.rotation.x=0}
  if(b.w){const wg=b.wg;if(b.dw<1){b.dw=Math.min(1,b.dw+dt/.7);const e=b.dw*b.dw*(3-2*b.dw);wg.position.set(.1*e,.32+(.27-.32)*e,-.36+.58*e);wg.rotation.set(-1.35*(1-e),0,.3*(1-e))}else{b.kk=Math.max(0,(b.kk||0)-dt*6);wg.position.set(.1,.27,.22-.04*b.kk);wg.rotation.set(-.06*b.kk,0,0);animW(wg,b.kk,0,1)}
   if(b.dw<1||dp<90){wg.updateMatrix();const h=window.wHG?wHG(wg,b.w):HG[b.w];_a.set(h[0][0],h[0][1],h[0][2]).applyMatrix4(wg.matrix);ik(r.aR,1,_a.x,_a.y,_a.z);_a.set(h[1][0],h[1][1],h[1][2]).applyMatrix4(wg.matrix);ik(r.aL,-1,_a.x,_a.y,_a.z)}}
  else{r.aR.sh.rotation.set(-s_*.7*w,0,.06);r.aL.sh.rotation.set(s_*.7*w,0,-.06);r.aR.el.rotation.x=r.aL.el.rotation.x=-.25-.4*w}}
 // jogador online DEITADO: o corpo inteiro deita (igual ao seu personagem), pernas esticadas
-{const _ab=animBot;animBot=function(b,dt,mv,dp){_ab(b,dt,mv,dp);const r=b.g&&b.g.rig;if(!r||!r.body)return;const tg=b.pst===2?1:0;b.pz=(b.pz||0)+(tg-(b.pz||0))*Math.min(1,dt*6);const p=b.pz;
+{const _ab=animBot;animBot=function(b,dt,mv,dp){_ab(b,dt,mv,dp);const r=b.g&&b.g.rig;if(!r||!r.body)return;const tg=b.pst===2?1:0;b.pz=(b.pz||0)+(tg-(b.pz||0))*Math.min(1,dt*14);const p=b.pz;
  if(p<.005){if(r.body.rotation.x){r.body.rotation.x=0;r.body.position.set(0,0,0)}return}
  if(r.loco)r.loco.w*=(1-p);/* deitado: sem a animação de andar em pé por cima */
  const cw=Math.sin((b.ph||0)*.6)*(mv?1:0);r.body.rotation.x=p*Math.PI/2;r.body.position.set(0,.2*p,-.85*p);r.hips.position.y=r.hips.position.y*(1-p)+.95*p;r.tor.rotation.x*=(1-p);

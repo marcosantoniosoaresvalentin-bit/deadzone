@@ -38,7 +38,7 @@
       if (m.bye) { drop(id); return; }
       let e = ENT[id];
       if (!e) { e = ENT[id] = mkEnt(-1); e.rem = 1; e.id = id; e.x = e.tx = m.x; e.z = e.tz = m.z; XT.push({ ref: e, bot: 0, net: 1 }); }
-      e.nm = m.n; e.tx = m.x; e.tz = m.z; e.ty = m.r; e.mv = m.mv; e.py = m.y > TERH(m.x, m.z) + .4 ? m.y : 0; e.gy = m.y; if (m.s != null) e.pst = m.s; e.v = m.v; e.last = performance.now();
+      e.nm = m.n; e.tx = m.x; e.tz = m.z; e.ty = m.r; e.mv = m.mv; e.py = m.y > TERH(m.x, m.z) + .4 ? m.y : 0; e.gy = m.y; if (m.s != null) e.pst = m.s; e.jy = 0; e.v = m.v; e.last = performance.now();
       try { ghArm(e, m.w || null); } catch (er) { }
       if (m.d && !e.dead) { e.dead = 1; e.dt = 0; } else if (!m.d && e.dead) { e.dead = 0; try { reviveEnt(e); } catch (er) { } }
       return;
@@ -80,7 +80,8 @@
   window.dzTrnNet = {
     join(r) { r = r || 'vila'; if (on && ROOM === r) return; if (on) this.leave(); ROOM = r; on = true; conn(); if (c && c.connected) subRoom(r); HUD.style.display = 'block'; },
     leave() { if (on) { rpub('s/' + ID, { id: ID, bye: 1 }); if (c) unsubRoom(ROOM); } on = false; ROOM = ''; for (const id in ENT) drop(id); HUD.style.display = 'none'; },
-    count: () => Object.keys(ENT).length + 1
+    count: () => Object.keys(ENT).length + 1,
+    hit(e, dm, head) { if (!on || ROOM !== 'vila' || !e || !e.id) return; pub('h/' + e.id, { from: ID, n: nm(), d: dm, h: head ? 1 : 0 }, 1); }
   };
   // quadro a quadro: desenha os outros e manda a minha posição
   let lastT = 0;
@@ -92,7 +93,7 @@
     try {
       const now = performance.now();
       for (const id in ENT) { const e = ENT[id]; if (now - (e.last || 0) > 6000) { drop(id); continue; } entDraw(e, dt, Math.hypot(e.x - P.x, e.z - P.z)); }
-      sendT -= dt; if (sendT <= 0) { sendT = .1; const mv = Math.hypot(P.x - lpx, P.z - lpz) > .02 ? 1 : 0; lpx = P.x; lpz = P.z; const s_ = cur >= 0 ? slots[cur] : null;
+      if (typeof st !== 'undefined' && st !== window.__trnLst) { window.__trnLst = st; sendT = 0; } sendT -= dt; if (sendT <= 0) { sendT = .1; const mv = Math.hypot(P.x - lpx, P.z - lpz) > .02 ? 1 : 0; lpx = P.x; lpz = P.z; const s_ = cur >= 0 ? slots[cur] : null;
         rpub('s/' + ID, { id: ID, n: nm(), x: +P.x.toFixed(2), y: +P.y.toFixed(2), z: +P.z.toFixed(2), r: +pl.rotation.y.toFixed(2), mv, w: wp || null, v: s_ && s_.v, s: typeof st !== 'undefined' ? st : 0, d: now < deadUntil ? 1 : 0 }); }
       const n = Object.keys(ENT).length + 1;
       HUD.innerHTML = '<b>●</b> ' + (ROOM === 'hub' ? 'SALA DE TREINO' : 'VILA') + ' · ' + n + ' jogador' + (n > 1 ? 'es' : '') + (ROOM === 'vila' ? ' · <i>' + kills + ' abate' + (kills === 1 ? '' : 's') + '</i>' : '');

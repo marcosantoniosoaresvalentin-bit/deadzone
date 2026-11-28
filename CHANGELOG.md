@@ -1,5 +1,14 @@
 # Histórico de versões
 
+## 3.56.0 — desempenho, munição infinita no treino, soco e postura mais rápida no online
+- **Desempenho (o maior ganho até agora):**
+  - O jogo não recalcula mais, a cada quadro, a posição de dezenas de milhares de objetos parados (prédios, muros, ruas, árvores) nem de objetos escondidos (bots longe, peças desligadas). Era quase metade do processamento.
+  - Saiu a resolução dinâmica, que mudava o tamanho da imagem no meio do jogo e causava travões de 3 a 5 FPS.
+  - No teste, o tempo de processamento por quadro caiu cerca de 42%.
+- **Treino:** munição infinita (só na Sala de Treino e na Vila de Treino).
+- **Soco/faca:** agora acerta em todos os modos: bots e jogadores do Contra Squad e Duelo, jogadores do Battle Royale online, bonecos e jogadores do treino. O botão de tiro sem arma não é mais anulado.
+- **Online mais rápido:** agachar e deitar aparecem quase na hora para os outros (a postura é enviada assim que muda, e a transição ficou mais rápida). O pulo agora também aparece para os outros jogadores.
+
 ## 3.55.3 — imagem nítida, personagem novo de longe e deitado no online
 - **Imagem não embaça mais:** na qualidade Alta/Ultra, o jogo não baixa a resolução nem encurta a distância/neblina sozinho. Saiu a qualidade automática da 3.55.1. Na Baixa/Média, a resolução dinâmica só desce até 85%.
 - **De longe aparece o personagem novo:** antes, a partir de 30 a 70 m, jogadores e bots viravam o boneco antigo, verde e quadrado. Agora é sempre o personagem novo; de longe, a animação só atualiza com menos frequência para não pesar.

@@ -93,6 +93,32 @@
   }
   setInterval(cullNow, 300);
   // congela quando o mapa terminar de montar
+  // ---------- CENA ESTÁTICA: o three.js não percorre mais o que não se mexe ----------
+  // Antes, a cada quadro, o renderizador recalculava a posição de ~96 mil objetos (prédios, muros, ruas, árvores...):
+  // quase metade do tempo do processador. Agora cada objeto de topo que é todo parado (ele e tudo dentro dele)
+  // só recalcula se alguém mexer nele (updateMatrix marca "precisa atualizar").
+  const STAT = new WeakSet();
+  const allStatic = o => { if (o.matrixAutoUpdate) return false; for (const c of o.children) if (!allStatic(c)) return false; return true; };
+  const _umw = T.Object3D.prototype.updateMatrixWorld;
+  function sweepStatic() {
+    if (mode === 'lobby' && !window.__dzWorldDone) return;
+    for (const o of sc.children) {
+      if (STAT.has(o) || o.isCamera || o.isLight) continue;
+      if (!allStatic(o)) continue;
+      _umw.call(o, true); STAT.add(o); o.__n = o.children.length;
+      o.updateMatrixWorld = function (force) { // só desce na árvore se algo mudou aqui dentro
+        if (this.children.length !== this.__n) { delete this.updateMatrixWorld; STAT.delete(this); return _umw.call(this, true); } // ganhou filho novo: volta ao normal
+        if (this.matrixWorldNeedsUpdate || this.__dzDirty) { this.__dzDirty = 0; _umw.call(this, true); }
+      };
+    }
+  }
+  // updateMatrix de um filho parado acorda o objeto de topo dele
+  { const _um = T.Object3D.prototype.updateMatrix; T.Object3D.prototype.updateMatrix = function () { _um.call(this); if (this.matrixAutoUpdate) return; let r = this; while (r.parent && r.parent !== sc) r = r.parent; if (r !== this && STAT.has(r)) r.__dzDirty = 1; }; }
+  // o que está escondido (bot longe, peça desligada) não recalcula posição a cada quadro;
+  // quem precisar da posição dele pede na hora (getWorldPosition atualiza sozinho)
+  { const _u2 = T.Object3D.prototype.updateMatrixWorld; T.Object3D.prototype.updateMatrixWorld = function (force) { if (!this.visible && !force && !this.isScene) return; return _u2.call(this, force); }; }
+  setInterval(() => { try { sweepStatic(); } catch (e) { } }, 2000);
+  window.dzSweepStatic = sweepStatic;
   const tryFreeze = () => { if (window.__dzWorldDone) { freeze(); return; } setTimeout(tryFreeze, 400); };
   setTimeout(tryFreeze, 500);
   window.DZPERF = { freeze, cullNow, CULL };
