@@ -1104,9 +1104,9 @@
       const vis = effVisible(rig.pl);
       if (!vis) { if (!rig.pl.parent && rig.dead_) { DZR.rigs.splice(i, 1); } continue; }
       rig.pl.getWorldPosition(_a); const dist = rig._dist = _a.distanceTo(cp);
-      const near = dist < lod;
+      const near = true; // sempre o personagem novo (de longe aparecia o boneco antigo, verde e quadrado)
       if (near !== av.near) { av.near = near; av.root.visible = near; for (const m of rig.pm) m.visible = !near; }
-      if (!near) continue;
+      if (dist > lod) { rig._pk = (rig._pk || 0) + 1; if (rig._pk % (dist > lod * 2 ? 4 : 2)) continue; } // de longe: mexe a pose a cada 2 ou 4 quadros (economiza)
       // roupa (skin) e equipamentos visíveis
       applySkin(rig); gearState(rig);
       pose(rig, dt);

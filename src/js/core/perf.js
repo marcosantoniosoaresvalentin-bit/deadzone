@@ -61,8 +61,7 @@
   const _loop = window.loop;
   if (typeof _loop === 'function') window.loop = function (t) {
     if (CFG.fps && lastF && t - lastF < 30.5) { requestAnimationFrame(window.loop); return; }  // 30 FPS: pula quadros
-    lastF = t; fN++; if (t - fT > 1000) { { /* distância automática: FPS baixo -> enxerga menos; FPS bom -> volta */ const fps = fN * 1000 / (t - fT), alvo = CFG.fps ? 27 : 50, k0 = window.__rdK || 1; let k = k0; if (fps < alvo * .8) k = Math.max(.5, k - .1); else if (fps > alvo * .95) k = Math.min(1, k + .05); if (k !== k0 && mode !== 'lobby') { window.__rdK = k; applyRD(); } } { /* QUALIDADE AUTOMÁTICA: FPS muito baixo por 6 s seguidos numa partida -> baixa um nível de qualidade (grama, resolução, efeitos) e guarda; sem mensagem */
-        const fps = fN * 1000 / (t - fT); if (mode !== 'lobby' && mode !== 'plane' && fps < (CFG.fps ? 20 : 30)) { window.__lowT = (window.__lowT || 0) + 1; if (window.__lowT >= 6 && q() > 0) { window.__lowT = 0; CFG.q = q() - 1; try { saveCfg(); } catch (e) { } try { applyQ(); } catch (e) { } try { $('cQ') && ($('cQ').textContent = QN[q()]); } catch (e) { } } } else window.__lowT = 0; } if (CFG.showFps) fpsEl.textContent = Math.round(fN * 1000 / (t - fT)) + ' FPS · ' + (ren.info.render.calls | 0) + ' desenhos'; fN = 0; fT = t; }
+    lastF = t; fN++; if (t - fT > 1000) { { /* distância automática: FPS baixo -> enxerga menos; FPS bom -> volta */ const fps = fN * 1000 / (t - fT), alvo = CFG.fps ? 27 : 50, k0 = window.__rdK || 1; let k = k0; if (fps < alvo * .8) k = Math.max(.5, k - .1); else if (fps > alvo * .95) k = Math.min(1, k + .05); if (q() >= 2) k = 1; /* Alta/Ultra: distância e neblina como o jogador escolheu (não embaça) */ if (k !== k0 && mode !== 'lobby') { window.__rdK = k; applyRD(); } } if (CFG.showFps) fpsEl.textContent = Math.round(fN * 1000 / (t - fT)) + ' FPS · ' + (ren.info.render.calls | 0) + ' desenhos'; fN = 0; fT = t; }
     _loop(t);
   };
 

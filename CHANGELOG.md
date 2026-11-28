@@ -1,5 +1,10 @@
 # Histórico de versões
 
+## 3.55.3 — imagem nítida, personagem novo de longe e deitado no online
+- **Imagem não embaça mais:** na qualidade Alta/Ultra, o jogo não baixa a resolução nem encurta a distância/neblina sozinho. Saiu a qualidade automática da 3.55.1. Na Baixa/Média, a resolução dinâmica só desce até 85%.
+- **De longe aparece o personagem novo:** antes, a partir de 30 a 70 m, jogadores e bots viravam o boneco antigo, verde e quadrado. Agora é sempre o personagem novo; de longe, a animação só atualiza com menos frequência para não pesar.
+- **Postura no online:** o jogo agora envia se você está em pé, agachado ou deitado (Battle Royale online, Contra Squad, Duelo e Vila de Treino). Quem está deitado aparece deitado para os outros (antes aparecia agachado), e quem está em pé não fica mais agachado sozinho.
+
 ## 3.55.2 — contador de FPS no canto
 - O contador de FPS saiu de cima da barra de armas e foi para o canto de cima, à esquerda, ao lado do contador de abates e moedas, menor.
 
