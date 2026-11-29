@@ -9,6 +9,7 @@ const BAKE := ["Hips", "Spine", "Spine1", "Spine2", "Neck", "Head", "LeftShoulde
 	"RightShoulder", "RightArm", "RightForeArm", "RightHand", "LeftUpLeg", "LeftLeg", "LeftFoot", "LeftToeBase",
 	"RightUpLeg", "RightLeg", "RightFoot", "RightToeBase"]
 const FRAMES := 30
+const DZProne = preload("res://scripts/prone.gd")
 
 static var _lib: AnimationLibrary = null
 

@@ -13,6 +13,7 @@ var quality := 1   # 0 Baixa · 1 Média · 2 Alta
 const QN := ["Baixa", "Média", "Alta"]
 
 func _ready() -> void:
+	Game.init()
 	_environment()
 	world = DZMap.new()
 	add_child(world)

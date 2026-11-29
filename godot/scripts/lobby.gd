@@ -21,6 +21,7 @@ var _drag := -1
 const DARK := Color(0.04, 0.06, 0.09, 0.72)
 
 func _ready() -> void:
+	Game.init()
 	_scene3d()
 	_ui()
 	_refresh()
@@ -369,3 +370,4 @@ func _settings() -> void:
 	f60.button_pressed = Game.settings.fps60
 	f60.toggled.connect(func(v): Game.settings.fps60 = v; Engine.max_fps = 60 if v else 30; Game.save())
 	list.add_child(f60)
+	DZUI.row(list, "Versão do jogo", "%s (%d)" % [str(Game.version.get("name", "?")), int(Game.version.get("build", 0))])

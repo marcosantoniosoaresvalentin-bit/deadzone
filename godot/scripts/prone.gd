@@ -11,7 +11,6 @@
 ##
 ## Clipes: GoProne (deita: ajoelha, apoia as mãos e desce), ProneIdle (deitado respirando),
 ## ProneCrawl (rastejar: cotovelo e joelho opostos puxam o corpo), GetUp (levanta).
-class_name DZProne
 extends RefCounted
 
 const FPS := 30.0

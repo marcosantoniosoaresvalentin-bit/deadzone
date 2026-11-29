@@ -3,6 +3,7 @@
 extends Node3D
 
 func _ready() -> void:
+	Game.init()
 	var anim := "ProneIdle"
 	var t := 0.0
 	var view := "side"

@@ -1,6 +1,11 @@
 name: Godot APK
 
-# Monta o APK da versão Godot (pasta godot/) e publica na versão "godot-teste".
+# Versão Godot (pasta godot/), publicada na versão "godot-teste" do GitHub.
+# godot/version.json manda:
+#   build == base  ->  APK BASE: Deadzone-Godot.apk + lista dos arquivos do APK (godot-base-manifest.json)
+#   build >  base  ->  ATUALIZAÇÃO: só os arquivos que mudaram desde o APK base (Deadzone-Godot-update.pck);
+#                      o celular baixa isso na tela de abertura, sem reinstalar o aplicativo.
+# godot-version.json diz ao celular qual é a versão mais nova.
 on:
   workflow_dispatch:
   push:
@@ -9,6 +14,10 @@ on:
 
 permissions:
   contents: write
+
+concurrency:
+  group: godot-release
+  cancel-in-progress: false
 
 jobs:
   android:
@@ -22,23 +31,68 @@ jobs:
           mkdir -v -p ~/.local/share/godot/export_templates/ ~/.config/
           cp -r /root/.config/godot ~/.config/godot || true
           cp -r /root/.local/share/godot/export_templates/4.3.stable ~/.local/share/godot/export_templates/4.3.stable
-          ls ~/.config/godot
           echo 'export/android/android_sdk_path = "/usr/lib/android-sdk"' >> ~/.config/godot/editor_settings-4.3.tres
-          grep -i android ~/.config/godot/editor_settings-4*.tres || true
       - name: Importa os modelos
         run: cd godot && timeout 600 godot --headless --import || true
-      - name: Monta o APK
+      - name: Versão
+        id: v
         run: |
+          B=$(grep -o '"build": *[0-9]*' godot/version.json | grep -o '[0-9]*$')
+          BASE=$(grep -o '"base": *[0-9]*' godot/version.json | grep -o '[0-9]*$')
+          NAME=$(grep -o '"name": *"[^"]*"' godot/version.json | sed 's/.*: *"\(.*\)"/\1/')
+          echo "build=$B" >> "$GITHUB_OUTPUT"
+          echo "base=$BASE" >> "$GITHUB_OUTPUT"
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+          if [ "$B" = "$BASE" ]; then echo "kind=base" >> "$GITHUB_OUTPUT"; else echo "kind=update" >> "$GITHUB_OUTPUT"; fi
+          echo "versão $NAME (build $B, base $BASE)"
           mkdir -p build
+      - name: Pacote completo do jogo (para comparar com a base)
+        run: |
           cd godot
-          godot --headless --verbose --export-debug "Android" "$GITHUB_WORKSPACE/build/Deadzone-Godot.apk" 2>&1 | tail -60
+          godot --headless --export-pack "Android" "$GITHUB_WORKSPACE/build/full.pck" 2>&1 | tail -3
           ls -la "$GITHUB_WORKSPACE/build/"
+          test -f "$GITHUB_WORKSPACE/build/full.pck"
+      - name: APK base
+        if: steps.v.outputs.kind == 'base'
+        run: |
+          cd godot
+          godot --headless --verbose --export-debug "Android" "$GITHUB_WORKSPACE/build/Deadzone-Godot.apk" 2>&1 | tail -40
           test -f "$GITHUB_WORKSPACE/build/Deadzone-Godot.apk"
-      - name: Publica o APK
+          godot --headless -s res://tools/pack_tool.gd -- manifest "$GITHUB_WORKSPACE/build/full.pck" "$GITHUB_WORKSPACE/build/godot-base-manifest.json"
+          printf '{"build": %s, "name": "%s", "base": %s, "file": "", "size": 0, "sha256": ""}\n' "${{ steps.v.outputs.build }}" "${{ steps.v.outputs.name }}" "${{ steps.v.outputs.base }}" > "$GITHUB_WORKSPACE/build/godot-version.json"
+          cat "$GITHUB_WORKSPACE/build/godot-version.json"
+      - name: Atualização (só o que mudou desde o APK base)
+        if: steps.v.outputs.kind == 'update'
+        run: |
+          curl -fsSL -o "$GITHUB_WORKSPACE/build/base.json" "https://github.com/${{ github.repository }}/releases/download/godot-teste/godot-base-manifest.json"
+          cd godot
+          godot --headless -s res://tools/pack_tool.gd -- delta "$GITHUB_WORKSPACE/build/full.pck" "$GITHUB_WORKSPACE/build/base.json" "$GITHUB_WORKSPACE/build/Deadzone-Godot-update.pck"
+          F="$GITHUB_WORKSPACE/build/Deadzone-Godot-update.pck"
+          test -f "$F"
+          SIZE=$(stat -c %s "$F")
+          SHA=$(sha256sum "$F" | cut -d' ' -f1)
+          printf '{"build": %s, "name": "%s", "base": %s, "file": "Deadzone-Godot-update.pck", "size": %s, "sha256": "%s"}\n' "${{ steps.v.outputs.build }}" "${{ steps.v.outputs.name }}" "${{ steps.v.outputs.base }}" "$SIZE" "$SHA" > "$GITHUB_WORKSPACE/build/godot-version.json"
+          cat "$GITHUB_WORKSPACE/build/godot-version.json"
+      - name: Publica o APK base
+        if: steps.v.outputs.kind == 'base'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: godot-teste
           name: Deadzone Godot (teste)
           prerelease: true
-          body: "Versão de teste do Deadzone no Godot. Baixe o Deadzone-Godot.apk e instale no celular."
-          files: build/Deadzone-Godot.apk
+          body: "Versão de teste do Deadzone no Godot. Baixe o Deadzone-Godot.apk e instale no celular: as próximas versões chegam sozinhas pela tela de abertura, sem reinstalar."
+          files: |
+            build/Deadzone-Godot.apk
+            build/godot-base-manifest.json
+            build/godot-version.json
+      - name: Publica a atualização
+        if: steps.v.outputs.kind == 'update'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: godot-teste
+          name: Deadzone Godot (teste)
+          prerelease: true
+          body: "Versão de teste do Deadzone no Godot. Baixe o Deadzone-Godot.apk e instale no celular: as próximas versões chegam sozinhas pela tela de abertura, sem reinstalar."
+          files: |
+            build/Deadzone-Godot-update.pck
+            build/godot-version.json

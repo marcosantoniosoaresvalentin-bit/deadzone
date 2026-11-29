@@ -1,10 +1,9 @@
-## Controles de toque (analógico à esquerda, arrastar à direita para mirar, botões) e contador de FPS.
+## Controles de toque (analógico à esquerda, arrastar à direita para mirar, botões). O FPS fica no Overlay.
 class_name DZHud
 extends CanvasLayer
 
 var player: DZPlayer
 var main: Node
-var fps_label: Label
 var q_btn: Button
 var stick_base: Control
 var stick_knob: Control
@@ -19,20 +18,12 @@ func _ready() -> void:
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
-	fps_label = Label.new()
-	fps_label.position = Vector2(14, 10)
-	fps_label.add_theme_font_size_override("font_size", 20)
-	fps_label.add_theme_color_override("font_color", Color(0.78, 1, 0.85))
-	fps_label.add_theme_color_override("font_outline_color", Color.BLACK)
-	fps_label.add_theme_constant_override("outline_size", 6)
-	root.add_child(fps_label)
-	q_btn = _btn(root, "Qualidade", Vector2(14, 44), Vector2(170, 44))
+	q_btn = _btn(root, "Qualidade", Vector2(14, 14), Vector2(170, 44))
 	q_btn.pressed.connect(func(): main.cycle_quality())
 	var ex := _btn(root, "SAIR", Vector2.ZERO, Vector2(110, 44))
 	ex.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	ex.position = Vector2(-130, 14)
 	ex.pressed.connect(func(): Game.go_lobby())
-	fps_label.visible = Game.settings.show_fps
 	stick_base = _circle(root, R * 2, Color(1, 1, 1, 0.12))
 	stick_knob = _circle(root, 56, Color(1, 1, 1, 0.35))
 	stick_base.visible = false
@@ -115,5 +106,4 @@ func _input(e: InputEvent) -> void:
 			_look_last = d.position
 
 func _process(_dt: float) -> void:
-	var dc := Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
-	fps_label.text = "%d FPS · %d desenhos · %s" % [Engine.get_frames_per_second(), dc, main.quality_name()]
+	q_btn.text = "Gráficos: " + main.quality_name()

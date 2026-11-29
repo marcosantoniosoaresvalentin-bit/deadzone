@@ -14,6 +14,7 @@ var pc: Label
 var shown := 0.0
 
 func _ready() -> void:
+	Game.init()
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	var bg := TextureRect.new()
 	bg.texture = load("res://assets/ui/" + IMGS[randi() % IMGS.size()] + ".jpg")
