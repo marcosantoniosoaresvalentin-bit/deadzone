@@ -27,7 +27,14 @@ func _ready() -> void:
 	# a física precisa de um quadro para conhecer as colisões dos blocos
 	await get_tree().physics_frame
 	await get_tree().physics_frame
-	player.global_position = Vector3(SPAWN.x, world.ground(SPAWN.x, SPAWN.y) + 0.5, SPAWN.y)
+	var sp := SPAWN
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--spawn="):
+			var xz := a.substr(8).split(",")
+			sp = Vector2(float(xz[0]), float(xz[1]))
+			if xz.size() > 2:
+				player.yaw = float(xz[2])
+	player.global_position = Vector3(sp.x, world.ground(sp.x, sp.y) + 0.5, sp.y)
 	bots.spawn(20)
 	hud = DZHud.new()
 	hud.player = player

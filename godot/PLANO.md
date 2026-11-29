@@ -9,7 +9,7 @@ O jogo atual continua no ar até a versão Godot ter tudo.
 | # | Etapa | O que entra | Situação |
 |---|-------|-------------|----------|
 | 1 | Base | nome/ícone/abertura, perfil salvo, **lobby igual ao atual**, escolha de modo, tela de carregamento, configurações, presente diário, conquistas/missões | **feito** |
-| 2 | Mapa real | o mapa de 4×4 km do jogo (terreno, cidades, vilas, porto, presídio, hospital, Zênite, estradas, árvores, ruínas) exportado do jogo, otimizado por região, colisões e portas | próxima |
+| 2 | Mapa real | o mapa de 4×4 km do jogo (terreno, cidades, vilas, porto, presídio, hospital, Zênite, estradas, árvores, ruínas) exportado do jogo, otimizado por região, colisões e portas | **feito** (portas que abrem entram com o personagem) |
 | 3 | Personagem | movimento estilo Free Fire, agachar/deitar/pular/escalar, câmera de ombro, olhadinha, 15 skins, roupas, paraquedas (skins) | |
 | 4 | Combate | 20 armas reais (modelos e sons), tiro, recarga com carregador, miras 2x/8x, mira que cola + capa, soco/faca, granadas/fumaça/gel, escudo, recuo | |
 | 5 | Loot e mochila | loot nas casas, mochila estilo PUBG, munição por calibre, colete/capacete, cura, zona de loot melhor, caixa de abate, airdrop | |

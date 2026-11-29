@@ -22,7 +22,7 @@ func _init() -> void:
 	DirAccess.make_dir_recursive_absolute("res://map/tiles")
 	MATS_JSON = _json(SX + "/mats.json")
 	TERR = _json(SX + "/terr.json")
-	H = FileAccess.get_file_as_bytes(SX + "/terr_h.bin").to_float32_array()
+	H = FileAccess.get_file_as_bytes(SX + "/terr_h4.bin").to_float32_array()   # alturas finais (já aplainadas), grade de 4 m
 	SPL = FileAccess.get_file_as_bytes(SX + "/terr_spl.bin")
 	_materials()
 	var tiles := {}
@@ -31,13 +31,13 @@ func _init() -> void:
 		if f.ends_with(".json"):
 			tiles[f.substr(2, f.length() - 7)] = true
 	# blocos com terreno acima do fundo do mar
-	var NX: int = TERR.NX
-	var NZ: int = TERR.NZ
+	var NX: int = TERR.NX4
+	var NZ: int = TERR.NZ4
 	for j in NZ:
 		for i in NX:
 			if H[j * NX + i] > -12.0:
-				var x: float = TERR.OX + i * TERR.S
-				var z: float = TERR.OZ + j * TERR.S
+				var x: float = TERR.OX + i * TERR.S4
+				var z: float = TERR.OZ + j * TERR.S4
 				tiles["%d_%d" % [floori(x / TILE), floori(z / TILE)]] = true
 	# instâncias por bloco
 	var inst := {}
@@ -58,13 +58,18 @@ func _init() -> void:
 			cbox[k] = []
 		cbox[k].append(b)
 	for f in col.flr:
+		if null in f:
+			continue
 		var k := "%d_%d" % [floori((f[0] + f[1]) * 0.5 / TILE), floori((f[2] + f[3]) * 0.5 / TILE)]
 		if not cbox.has(k):
 			cbox[k] = []
 		cbox[k].append([f[0], f[1], f[2], f[3], f[4] - 0.25, f[4]])
 	var names := []
+	print("chaves ", tiles.size(), " inst ", inst.size(), " col ", cbox.size())
 	var tri := 0
 	for k in tiles.keys():
+		if names.size() % 20 == 0:
+			print("bloco ", names.size(), " ", k)
 		var root := Node3D.new()
 		root.name = "t_" + k
 		var t := _terrain_tile(k)
@@ -101,32 +106,32 @@ func _materials() -> void:
 	var i := 0
 	for d in MATS_JSON:
 		var m := StandardMaterial3D.new()
-		if d.color != null:
-			m.albedo_color = Color(d.color)
-		if int(d.map) >= 0 and FileAccess.file_exists("res://map/tex/tex_%d.png" % int(d.map)):
-			m.albedo_texture = load("res://map/tex/tex_%d.png" % int(d.map))
+		if d.get("color") != null:
+			m.albedo_color = Color(d.get("color"))
+		if int(d.get("map")) >= 0 and FileAccess.file_exists("res://map/tex/tex_%d.png" % int(d.get("map"))):
+			m.albedo_texture = load("res://map/tex/tex_%d.png" % int(d.get("map")))
 			m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-		m.roughness = float(d.rough) if d.rough != null else 1.0
-		m.metallic = float(d.metal) if d.metal != null else 0.0
-		if int(d.vcol) == 1:
+		m.roughness = float(d.get("rough")) if d.get("rough") != null else 1.0
+		m.metallic = float(d.get("metal")) if d.get("metal") != null else 0.0
+		if int(d.get("vcol")) == 1:
 			m.vertex_color_use_as_albedo = true
 			m.vertex_color_is_srgb = false
-		if int(d.transp) == 1 and float(d.op) < 0.99:
+		if int(d.get("transp")) == 1 and float(d.get("op")) < 0.99:
 			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			m.albedo_color.a = float(d.op)
-		if d.alphaTest != null and float(d.alphaTest) > 0.0:
+			m.albedo_color.a = float(d.get("op"))
+		if d.get("alphaTest") != null and float(d.get("alphaTest")) > 0.0:
 			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-			m.alpha_scissor_threshold = float(d.alphaTest)
-		if int(d.side) == 2:
+			m.alpha_scissor_threshold = float(d.get("alphaTest"))
+		if int(d.get("side")) == 2:
 			m.cull_mode = BaseMaterial3D.CULL_DISABLED
-		elif int(d.side) == 1:
+		elif int(d.get("side")) == 1:
 			m.cull_mode = BaseMaterial3D.CULL_FRONT
-		if d.type == "MeshBasicMaterial":
+		if d.get("type") == "MeshBasicMaterial":
 			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		if d.emis != null and d.emis != "#000000" and float(d.emisI) > 0.0:
+		if d.get("emis") != null and d.get("emis") != "#000000" and float(d.get("emisI")) > 0.0:
 			m.emission_enabled = true
-			m.emission = Color(d.emis)
-			m.emission_energy_multiplier = float(d.emisI)
+			m.emission = Color(d.get("emis"))
+			m.emission_energy_multiplier = float(d.get("emisI"))
 		ResourceSaver.save(m, "res://map/mats/m_%d.tres" % i)
 		mats.append(load("res://map/mats/m_%d.tres" % i))
 		i += 1
@@ -139,9 +144,9 @@ func _materials() -> void:
 	terr_mat = load("res://map/mats/terrain.tres")
 
 func _hgt(i: int, j: int) -> float:
-	var NX: int = TERR.NX
+	var NX: int = TERR.NX4
 	i = clampi(i, 0, NX - 1)
-	j = clampi(j, 0, int(TERR.NZ) - 1)
+	j = clampi(j, 0, int(TERR.NZ4) - 1)
 	return H[j * NX + i]
 
 ## terreno do bloco: grade de 8 m com pesos dos solos na cor do vértice + colisão de altura
@@ -149,15 +154,15 @@ func _terrain_tile(k: String) -> Node3D:
 	var p := k.split("_")
 	var tx := int(p[0])
 	var tz := int(p[1])
-	var S: float = TERR.S
+	var S: float = TERR.S4
 	var OX: float = TERR.OX
 	var OZ: float = TERR.OZ
 	var i0 := int(ceil((tx * TILE - OX) / S))
 	var i1 := int(floor(((tx + 1) * TILE - OX) / S))
 	var j0 := int(ceil((tz * TILE - OZ) / S))
 	var j1 := int(floor(((tz + 1) * TILE - OZ) / S))
-	i1 = mini(i1 + 1, int(TERR.NX) - 1)   # encosta no próximo bloco (sem fresta)
-	j1 = mini(j1 + 1, int(TERR.NZ) - 1)
+	i1 = mini(i1 + 1, int(TERR.NX4) - 1)   # encosta no próximo bloco (sem fresta)
+	j1 = mini(j1 + 1, int(TERR.NZ4) - 1)
 	i0 = maxi(i0, 0)
 	j0 = maxi(j0, 0)
 	if i1 <= i0 or j1 <= j0:
@@ -175,12 +180,13 @@ func _terrain_tile(k: String) -> Node3D:
 	var nrm := PackedVector3Array()
 	var cols := PackedColorArray()
 	var NX: int = TERR.NX
+	var C := Vector3((tx + 0.5) * TILE, 0, (tz + 0.5) * TILE)
 	for j in range(j0, j1 + 1):
 		for i in range(i0, i1 + 1):
-			verts.append(Vector3(OX + i * S, _hgt(i, j), OZ + j * S))
+			verts.append(Vector3(OX + i * S, _hgt(i, j), OZ + j * S) - C)
 			var n := Vector3(_hgt(i - 1, j) - _hgt(i + 1, j), 2.0 * S, _hgt(i, j - 1) - _hgt(i, j + 1)).normalized()
 			nrm.append(n)
-			var q := (clampi(j, 0, int(TERR.NZ) - 1) * NX + i) * 4
+			var q := (clampi(j / 2, 0, int(TERR.NZ) - 1) * NX + clampi(i / 2, 0, NX - 1)) * 4
 			cols.append(Color(SPL[q] / 255.0, SPL[q + 1] / 255.0, SPL[q + 2] / 255.0, SPL[q + 3] / 255.0))
 	var idx := PackedInt32Array()
 	for j in d - 1:
@@ -200,6 +206,7 @@ func _terrain_tile(k: String) -> Node3D:
 	mi.name = "terreno"
 	mi.mesh = mesh
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.position = C
 	# colisão: mapa de alturas (escala 8 m: alturas divididas por 8)
 	var body := StaticBody3D.new()
 	body.name = "chao"
@@ -214,7 +221,7 @@ func _terrain_tile(k: String) -> Node3D:
 	hs.map_data = hd
 	cs.shape = hs
 	cs.scale = Vector3(S, S, S)
-	cs.position = Vector3(OX + (i0 + (w - 1) * 0.5) * S, 0, OZ + (j0 + (d - 1) * 0.5) * S)
+	cs.position = Vector3(OX + (i0 + (w - 1) * 0.5) * S, 0, OZ + (j0 + (d - 1) * 0.5) * S) - C
 	body.add_child(cs)
 	mi.add_child(body)
 	return mi
@@ -224,6 +231,8 @@ func _meshes(root: Node3D, k: String) -> int:
 	var meta: Array = _json(SB + "/t_" + k + ".json")
 	var f := FileAccess.open(SB + "/t_" + k + ".bin", FileAccess.READ)
 	var lay := {"out": ArrayMesh.new(), "in": ArrayMesh.new()}
+	var pp := k.split("_")
+	var C := Vector3((int(pp[0]) + 0.5) * TILE, 0, (int(pp[1]) + 0.5) * TILE)
 	var tri := 0
 	for s in meta:
 		f.seek(int(s.off))
@@ -232,7 +241,7 @@ func _meshes(root: Node3D, k: String) -> int:
 		var P := f.get_buffer(nv * 12).to_float32_array()
 		var N := f.get_buffer(nv * 12).to_float32_array()
 		var U := f.get_buffer(nv * 8).to_float32_array()
-		var C := f.get_buffer(nv * 12).to_float32_array()
+		var CC := f.get_buffer(nv * 12).to_float32_array()
 		var I := f.get_buffer(ni * 4).to_int32_array()
 		var v := PackedVector3Array()
 		var n := PackedVector3Array()
@@ -243,10 +252,10 @@ func _meshes(root: Node3D, k: String) -> int:
 		u.resize(nv)
 		c.resize(nv)
 		for q in nv:
-			v[q] = Vector3(P[q * 3], P[q * 3 + 1], P[q * 3 + 2])
+			v[q] = Vector3(P[q * 3], P[q * 3 + 1], P[q * 3 + 2]) - C
 			n[q] = Vector3(N[q * 3], N[q * 3 + 1], N[q * 3 + 2])
 			u[q] = Vector2(U[q * 2], U[q * 2 + 1])
-			c[q] = Color(C[q * 3], C[q * 3 + 1], C[q * 3 + 2])
+			c[q] = Color(CC[q * 3], CC[q * 3 + 1], CC[q * 3 + 2])
 		# Godot desenha no sentido contrário do three.js: inverte a ordem dos triângulos
 		for q in range(0, ni, 3):
 			var t1 := I[q + 1]
@@ -270,6 +279,7 @@ func _meshes(root: Node3D, k: String) -> int:
 		var mi := MeshInstance3D.new()
 		mi.name = "predios" if L == "out" else "interior"
 		mi.mesh = m
+		mi.position = C
 		if L == "in":
 			mi.visibility_range_end = 70.0
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -281,6 +291,8 @@ func _meshes(root: Node3D, k: String) -> int:
 
 ## árvores, arbustos, pedras e objetos repetidos: MultiMesh (um desenho para todos)
 func _instances(root: Node3D, list: Array, geos: Array, gmesh: Dictionary) -> void:
+	var pp := String(list[0][0]).split("_")
+	var C := Vector3((int(pp[0]) + 0.5) * TILE, 0, (int(pp[1]) + 0.5) * TILE)
 	var groups := {}
 	for it in list:
 		var key := "%d_%d" % [int(it[1]), int(it[2])]
@@ -301,7 +313,7 @@ func _instances(root: Node3D, list: Array, geos: Array, gmesh: Dictionary) -> vo
 		for q in L.size():
 			var e: Array = L[q][3]
 			var b := Basis(Vector3(e[0], e[1], e[2]), Vector3(e[4], e[5], e[6]), Vector3(e[8], e[9], e[10]))
-			mm.set_instance_transform(q, Transform3D(b, Vector3(e[12], e[13], e[14])))
+			mm.set_instance_transform(q, Transform3D(b, Vector3(e[12], e[13], e[14]) - C))
 			big = maxf(big, b.get_scale().y)
 			if mm.use_colors:
 				var cc: Array = L[q][4]
@@ -309,6 +321,7 @@ func _instances(root: Node3D, list: Array, geos: Array, gmesh: Dictionary) -> vo
 		var mmi := MultiMeshInstance3D.new()
 		mmi.name = "inst_" + key
 		mmi.multimesh = mm
+		mmi.position = C
 		var size := mesh.get_aabb().size.length() * big
 		mmi.visibility_range_end = clampf(size * 120.0, 120.0, 1100.0)
 		if size < 2.0:

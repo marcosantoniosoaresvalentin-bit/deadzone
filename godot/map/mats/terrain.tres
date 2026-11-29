@@ -1,0 +1,15 @@
+[gd_resource type="ShaderMaterial" load_steps=6 format=3]
+
+[ext_resource type="Shader" path="res://map/shaders/terrain.gdshader" id="1_8nuho"]
+[ext_resource type="Texture2D" path="res://map/tex/tex_30.png" id="2_qeh3d"]
+[ext_resource type="Texture2D" path="res://map/tex/tex_33.png" id="3_4nti5"]
+[ext_resource type="Texture2D" path="res://map/tex/tex_31.png" id="4_1fhrj"]
+[ext_resource type="Texture2D" path="res://map/tex/tex_32.png" id="5_ejvra"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_8nuho")
+shader_parameter/t_grass = ExtResource("3_4nti5")
+shader_parameter/t_dirt = ExtResource("2_qeh3d")
+shader_parameter/t_rock = ExtResource("4_1fhrj")
+shader_parameter/t_sand = ExtResource("5_ejvra")
