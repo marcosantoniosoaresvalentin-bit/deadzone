@@ -149,6 +149,15 @@ static func _build(model_root: Node3D, skel: Skeleton3D) -> AnimationLibrary:
 			walk_tgt.call(walk_tgt, bi, "")
 	var q0t := D.calibrate()
 	var l0t := D.lrot.duplicate()
+	# posições (a partir da raiz do esqueleto) para medir a altura dos pés em cada quadro
+	var chain := func(rots: Dictionary) -> Dictionary:
+		var wp := {}
+		for b in D.names:
+			var p: String = D.parent[b]
+			wp[b] = Vector3.ZERO if p == "" else (wp[p] as Vector3) + (rots[p] as Quaternion) * (D.lpos[b] as Vector3)
+		return wp
+	var ref_wp: Dictionary = chain.call(D.wrot)
+	var hi := skel.find_bone("Hips")
 	var tgt_base := D.base_rot
 	var skel_rot := ttop.basis.get_rotation_quaternion()   # giro real do esqueleto (sem a virada de calibração)
 	var lib := AnimationLibrary.new()
@@ -163,6 +172,10 @@ static func _build(model_root: Node3D, skel: Skeleton3D) -> AnimationLibrary:
 		out.length = a.length
 		out.loop_mode = Animation.LOOP_LINEAR
 		var tracks := {}
+		var hip_t := -1
+		if hi >= 0:
+			hip_t = out.add_track(Animation.TYPE_POSITION_3D)
+			out.track_set_path(hip_t, NodePath(str(model_root.get_path_to(skel)) + ":Hips"))
 		for b in D.names:
 			if b in BAKE or (l0t[b] as Quaternion).angle_to(skel.get_bone_pose_rotation(skel.find_bone(b))) > 0.01:
 				var nt := out.add_track(Animation.TYPE_ROTATION_3D)
@@ -189,17 +202,21 @@ static func _build(model_root: Node3D, skel: Skeleton3D) -> AnimationLibrary:
 					var pr: Quaternion = skel_rot if p == "" else aw[p]
 					var local: Quaternion = (pr.inverse() * (aw[b] as Quaternion)).normalized()
 					out.rotation_track_insert_key(tracks[b], time, local)
-		_hips_track(out, model_root, skel)
+			# quadril na altura certa: o pé mais baixo encosta no chão (as animações vêm com o quadril parado
+			# na altura da pose de referência; com os joelhos dobrados os pés ficavam alguns centímetros no ar)
+			if hip_t >= 0:
+				var wp: Dictionary = chain.call(aw)
+				var lift := 0.0
+				var found := false
+				for sd in ["Left", "Right"]:
+					if wp.has(sd + "Foot") and wp.has(sd + "ToeBase"):
+						var l := minf((wp[sd + "ToeBase"] as Vector3).y - (ref_wp[sd + "ToeBase"] as Vector3).y,
+							(wp[sd + "Foot"] as Vector3).y - (ref_wp[sd + "Foot"] as Vector3).y)
+						lift = l if not found else minf(lift, l)
+						found = true
+				out.position_track_insert_key(hip_t, time, skel.get_bone_pose_position(hi) + skel_rot.inverse() * Vector3(0, -lift, 0))
 		lib.add_animation(String(anim_name), out)
 	src.free()
 	DZPoses.build(lib, D, l0t, tgt_base, skel_rot, model_root, skel)
 	return lib
 
-## quadril parado na altura de pé (as animações de deitar mexem na altura; as outras precisam da trilha também)
-static func _hips_track(out: Animation, model_root: Node3D, skel: Skeleton3D) -> void:
-	var hi := skel.find_bone("Hips")
-	if hi < 0:
-		return
-	var t := out.add_track(Animation.TYPE_POSITION_3D)
-	out.track_set_path(t, NodePath(str(model_root.get_path_to(skel)) + ":Hips"))
-	out.position_track_insert_key(t, 0.0, skel.get_bone_pose_position(hi))

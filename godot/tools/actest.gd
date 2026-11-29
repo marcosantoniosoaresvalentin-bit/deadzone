@@ -25,9 +25,10 @@ func _process(dt: float) -> void:
 	if step < SEQ.size() and t >= SEQ[step][0]:
 		var a: String = SEQ[step][1]
 		print("ACT %5.2fs  >>> %s" % [t, a])
-		var sh := {"crouch": 1.2, "move": 1.0, "jump": 0.12}
+		var sh := {"crouch": [1.2], "move": [1.0], "jump": [0.2, 0.4, 0.62]}
 		if sh.has(a):
-			shots.append([t + sh[a], "%d_%s" % [step, a]])
+			for i in (sh[a] as Array).size():
+				shots.append([t + float(sh[a][i]), "%d_%s%d" % [step, a, i]])
 		match a:
 			"prone": p.toggle_prone()
 			"crouch": p.toggle_crouch()

@@ -47,12 +47,24 @@ func _ready() -> void:
 	var ch := DZChar.make()
 	add_child(ch)
 	var ap: AnimationPlayer = ch.get_node("DZAnim")
-	ap.play(anim)
-	ap.seek(t * ap.get_animation(anim).length, true)
-	ap.pause()
+	if anim == "REF":
+		# pose de referência (descanso dos ossos)
+		ap.stop()
+		for sk in ch.find_children("*", "Skeleton3D", true, false):
+			(sk as Skeleton3D).reset_bone_poses()
+	else:
+		ap.play(anim)
+		ap.seek(t * ap.get_animation(anim).length, true)
+		ap.pause()
+	if "--nofloor" in OS.get_cmdline_user_args():
+		fl.visible = false
 	var cam := Camera3D.new()
 	cam.fov = 40
 	add_child(cam)
-	var P := {"side": Vector3(4.2, 0.8, 0.1), "front": Vector3(0.1, 1.0, 4.2), "top": Vector3(0.1, 4.5, 0.6), "back": Vector3(0.5, 1.2, -3.8), "q": Vector3(2.6, 1.6, 2.6)}
-	cam.look_at_from_position(P.get(view, P.side), Vector3(0, 0.35, 0))
+	var P := {"side": Vector3(4.2, 0.8, 0.1), "front": Vector3(0.1, 1.0, 4.2), "top": Vector3(0.1, 4.5, 0.6), "back": Vector3(0.5, 1.2, -3.8), "q": Vector3(2.6, 1.6, 2.6),
+		"pes": Vector3(1.6, 0.35, 0.3), "pesf": Vector3(0.2, 0.45, 1.6), "pesq": Vector3(1.1, 0.6, 1.1), "pesb": Vector3(0.45, 0.7, -1.5), "chao": Vector3(1.3, 0.025, 0.05), "chaof": Vector3(0.05, 0.025, 1.3)}
+	var look := Vector3(0, 0.12, 0.05) if view.begins_with("pes") else Vector3(0, 0.35, 0)
+	if view.begins_with("chao"):
+		look = Vector3(0, 0.025, 0.05)
+	cam.look_at_from_position(P.get(view, P.side), look)
 	cam.make_current()
