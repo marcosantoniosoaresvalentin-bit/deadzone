@@ -22,7 +22,7 @@ const DARK := Color(0.04, 0.06, 0.09, 0.72)
 
 func _ready() -> void:
 	Game.init()
-	Game.music.call_deferred("lobby")
+	Game.music.call_deferred("lobby")     # o carregamento some, intervalo, e o tema entra
 	_scene3d()
 	_ui()
 	_refresh()

@@ -1,8 +1,9 @@
 ## Música do jogo. Fica viva entre as telas (criada pelo Game.init):
-##  - lobby(): o tema do Deadzone entra devagar; toca a introdução uma vez e depois fica em volta
+##  - loading(): nas telas de carregamento (ao abrir o jogo e antes da partida) toca um trecho só
+##    instrumental do tema (8 compassos que se repetem sem emenda);
+##  - lobby(espera): quando o lobby aparece, a música do carregamento some, fica um intervalo em silêncio
+##    e só então o tema do Deadzone entra devagar; toca a introdução uma vez e depois fica em volta
 ##    sem emenda no trecho principal (o ponto de volta foi achado batida por batida);
-##  - loading(): na tela de carregamento da partida, passa suavemente para um trecho só instrumental
-##    do tema (8 compassos que se repetem sem emenda);
 ##  - stop(): some devagar (quando a partida começa);
 ##  - pausa quando o jogo vai para segundo plano;
 ##  - volume próprio: Configurações > Música (barramento de áudio "Musica").
@@ -15,6 +16,7 @@ const TRACKS := {
 }
 const FADE_IN := 1.6
 const FADE_OUT := 1.2
+const LOBBY_WAIT := 3.0      # segundos entre o lobby aparecer e o tema começar
 
 var _p: Array = []
 var _vol := [0.0, 0.0]
@@ -22,6 +24,8 @@ var _tgt := [0.0, 0.0]
 var _track := ["", ""]
 var _cur := 0
 var _streams := {}
+var _pending := ""          # música que vai começar depois do intervalo
+var _wait := 0.0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -45,7 +49,17 @@ func apply_volume() -> void:
 	AudioServer.set_bus_volume_db(i, linear_to_db(maxf(v, 0.0001)))
 	AudioServer.set_bus_mute(i, v <= 0.001)
 
-func lobby() -> void:
+## tema do lobby; com espera > 0 a música atual some e o tema só entra depois do intervalo
+func lobby(wait := LOBBY_WAIT) -> void:
+	if _track[_cur] == "lobby" and (_p[_cur] as AudioStreamPlayer).playing:
+		_tgt[_cur] = 1.0
+		_pending = ""
+		return
+	if wait > 0.0:
+		stop()
+		_pending = "lobby"
+		_wait = wait
+		return
 	play("lobby")
 
 func loading() -> void:
@@ -53,8 +67,10 @@ func loading() -> void:
 
 func stop() -> void:
 	_tgt = [0.0, 0.0]
+	_pending = ""
 
 func play(name: String) -> void:
+	_pending = ""
 	if _p.is_empty() or not TRACKS.has(name):
 		return
 	if _track[_cur] == name and (_p[_cur] as AudioStreamPlayer).playing:
@@ -79,6 +95,10 @@ func play(name: String) -> void:
 	_cur = nxt
 
 func _process(dt: float) -> void:
+	if _pending != "":
+		_wait -= dt
+		if _wait <= 0.0:
+			play(_pending)
 	for i in 2:
 		if _vol[i] != _tgt[i]:
 			_vol[i] = move_toward(_vol[i], _tgt[i], dt / (FADE_IN if _tgt[i] > _vol[i] else FADE_OUT))
