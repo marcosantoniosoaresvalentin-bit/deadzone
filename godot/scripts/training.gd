@@ -6,6 +6,10 @@
 ##    e um alvo que anda de um lado para o outro a 40 m; som de metal no acerto (mais agudo na cabeça);
 ##  - muretas e contêineres no campo para treinar cobertura;
 ##  - sem zona, sem bots, sem morrer. O botão de sair volta ao lobby.
+##  - PORTA "VILA DE TREINO" no muro do lado: chegue perto e toque no botão da porta para ir para a Vila.
+## VILA DE TREINO (zone = "vila"): vila murada de 100 m × 100 m com ruas, contêineres, casinhas, muretas
+## e barreiras. É ONLINE (scripts/net.gd): todo mundo que estiver na Vila se vê e troca tiro; morreu, volta
+## em 3 s. Tem a porta "CAMPO DE TREINO" para voltar.
 extends Node3D
 
 const HW := 40.0            # meia largura
@@ -17,8 +21,12 @@ const TW := 22.0
 const DIST := [10, 25, 50, 100, 150, 200]
 const DZItems = preload("res://scripts/items.gd")
 
+var zone := "campo"
 var player
 var loot
+var portal_pos := Vector3.ZERO      # onde fica a porta para o outro lugar
+var spawns: Array = []
+var _pmat: StandardMaterial3D
 var targets: Array = []     # {g, piv, up, t, a, mov, ph, shapes}
 var spots: Array = []       # {key, n, pos, extra, id, gone}
 var _rt := 0.0
@@ -97,6 +105,9 @@ func _target_tex() -> ImageTexture:
 
 func build() -> void:
 	add_to_group("explosivo")
+	if zone == "vila":
+		_build_vila()
+		return
 	var MW := _mat(Color8(185, 180, 168), 0.9)
 	var MS := _mat(Color8(74, 79, 85), 0.5, 0.6)
 	var MWD := _mat(Color8(122, 86, 54), 0.85)
@@ -165,6 +176,137 @@ func build() -> void:
 		_sign(Vector3(x, 0.03, FL - DIST[i] + 2.2), "%d m" % DIST[i])
 	_target(Vector3(0, 0, FL - 40), true, MS, MT, MH)
 	_sign(Vector3(-30, 0.03, FL - 38), "40 m")
+	# porta para a Vila de Treino (muro da direita, perto das mesas)
+	_portal(Vector3(HW - 1.2, 0, FL + 3), -PI * 0.5, "VILA DE TREINO")
+
+## porta (portal): batentes escuros, vidro amarelo pulsando e a placa com o nome do lugar
+func _portal(p: Vector3, ry: float, label: String) -> void:
+	var g := Node3D.new()
+	add_child(g)
+	g.position = p
+	g.rotation.y = ry
+	var MF := _mat(Color8(42, 47, 53), 0.5, 0.6)
+	for sx in [-1.0, 1.0]:
+		_box(MF, Vector3(sx * 1.65 - 0.15, 0, -0.25), Vector3(sx * 1.65 + 0.15, 3.4, 0.25), true, g)
+	_box(MF, Vector3(-1.8, 3.3, -0.25), Vector3(1.8, 3.7, 0.25), true, g)
+	_pmat = StandardMaterial3D.new()
+	_pmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_pmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_pmat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_pmat.albedo_color = Color(1.0, 0.79, 0.2, 0.55)
+	var gl := MeshInstance3D.new()
+	var qm := QuadMesh.new()
+	qm.size = Vector2(3.0, 3.3)
+	gl.mesh = qm
+	gl.material_override = _pmat
+	gl.position.y = 1.65
+	g.add_child(gl)
+	for side in [1.0, -1.0]:
+		var l := Label3D.new()
+		l.text = label
+		l.font = Game.font_title
+		l.font_size = 64
+		l.pixel_size = 0.006
+		l.modulate = Color(1.0, 0.79, 0.2)
+		l.outline_size = 10
+		l.outline_modulate = Color(0.08, 0.09, 0.11)
+		l.double_sided = false
+		l.position = Vector3(0, 4.1, side * 0.27)
+		l.rotation.y = 0.0 if side > 0 else PI
+		g.add_child(l)
+	portal_pos = g.global_transform * Vector3(0, 0, 0.8) if is_inside_tree() else p
+
+func portal_near(p: Vector3) -> bool:
+	return Vector2(p.x - portal_pos.x, p.z - portal_pos.z).length() < 2.6 and absf(p.y - portal_pos.y) < 2.0
+
+# ---------------- VILA DE TREINO ----------------
+const VW := 50.0
+func _build_vila() -> void:
+	var MW := _mat(Color8(169, 162, 148), 0.92)
+	var MC := _mat(Color8(109, 106, 98), 0.8)
+	var MY := _mat(Color8(224, 176, 32), 0.6)
+	var MAS := _mat(Color8(60, 63, 67), 0.95)
+	var floor_m := _mat(Color8(150, 146, 136), 0.95, 0.0, _concrete(), Vector3(VW * 2 / 8.0, VW * 2 / 8.0, 1))
+	var fl := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(VW * 2 + 4, VW * 2 + 4)
+	pm.material = floor_m
+	fl.mesh = pm
+	add_child(fl)
+	var fb := StaticBody3D.new()
+	var fcs := CollisionShape3D.new()
+	var fbs := BoxShape3D.new()
+	fbs.size = Vector3(VW * 2 + 60, 1, VW * 2 + 60)
+	fcs.shape = fbs
+	fcs.position = Vector3(0, -0.5, 0)
+	fb.add_child(fcs)
+	add_child(fb)
+	var gr := MeshInstance3D.new()
+	var gp := PlaneMesh.new()
+	gp.size = Vector2(1200, 1200)
+	gp.material = _mat(Color8(92, 120, 64), 1.0)
+	gr.mesh = gp
+	gr.position.y = -0.02
+	add_child(gr)
+	# ruas em cruz com faixa no meio
+	_box(MAS, Vector3(-4, 0, -VW), Vector3(4, 0.04, VW), false)
+	_box(MAS, Vector3(-VW, 0, 8), Vector3(VW, 0.04, 15), false)
+	for z in range(-46, 48, 6):
+		if z > 4 and z < 18:
+			continue
+		_box(_mat(Color8(233, 228, 214), 0.7), Vector3(-0.12, 0.04, z), Vector3(0.12, 0.05, z + 2.6), false)
+	# muro alto (10 m) com pilares e faixa amarela no pé
+	var WH := 10.0
+	for e in [[-VW, -VW, VW, -VW], [-VW, VW, VW, VW], [-VW, -VW, -VW, VW], [VW, -VW, VW, VW]]:
+		var a := Vector3(minf(e[0], e[2]) - 0.3, 0, minf(e[1], e[3]) - 0.3)
+		var b := Vector3(maxf(e[0], e[2]) + 0.3, WH, maxf(e[1], e[3]) + 0.3)
+		_box(MW, a, b)
+		_box(MC, a + Vector3(-0.15, WH, -0.15), b + Vector3(0.15, 0.4, 0.15), false)
+		_box(MY, a + Vector3(-0.05, 0, -0.05), Vector3(b.x + 0.05, 0.5, b.z + 0.05), false)
+	# contêineres (alguns empilhados), casinhas com porta, muretas e barreiras
+	var cols := [Color8(154, 58, 42), Color8(47, 92, 140), Color8(70, 110, 64), Color8(196, 140, 40)]
+	var ci := 0
+	for c in [[-30, -30, 0], [-27, -30, 0], [-28.5, -30, 1], [30, -24, 1], [22, 30, 0], [-34, 34, 1], [34, 30, 0], [12, -12, 1], [-14, 26, 0]]:
+		var rot: bool = c[2] == 1
+		var sz := Vector3(6, 2.6, 2.44) if rot else Vector3(2.44, 2.6, 6)
+		var base := Vector3(c[0], 0, c[1])
+		_box(_mat(cols[ci % 4], 0.7, 0.3), base - Vector3(sz.x, 0, sz.z) * 0.5, base + Vector3(sz.x * 0.5, sz.y, sz.z * 0.5))
+		ci += 1
+	_box(_mat(cols[1], 0.7, 0.3), Vector3(-30.5, 2.6, -33), Vector3(-26.5, 5.2, -27))      # empilhado
+	for h in [[-26, 2, 8, 6], [24, -2, 8, 6], [-8, -34, 6, 8]]:
+		_hut(Vector3(h[0], 0, h[1]), h[2], h[3], MW, MC)
+	for m in [[-16, -16, 6, 0], [18, 18, 6, 0], [-20, 40, 4, 1], [40, -6, 4, 1], [6, 36, 5, 0], [-40, -10, 5, 1], [0, -22, 6, 0]]:
+		var w: float = m[2] * 0.5
+		if m[3] == 0:
+			_box(MW, Vector3(m[0] - w, 0, m[1] - 0.4), Vector3(m[0] + w, 1.15, m[1] + 0.4))
+		else:
+			_box(MW, Vector3(m[0] - 0.4, 0, m[1] - w), Vector3(m[0] + 0.4, 1.15, m[1] + w))
+	spawns = [Vector3(0, 0.1, -40), Vector3(-20, 0.1, -40), Vector3(24, 0.1, -42), Vector3(44, 0.1, -28), Vector3(44, 0.1, 22),
+		Vector3(0, 0.1, 46), Vector3(-44, 0.1, -44), Vector3(-44, 0.1, 14), Vector3(-24, 0.1, 6), Vector3(20, 0.1, 0),
+		Vector3(-34, 0.1, 22), Vector3(-34, 0.1, -12)]
+	start = spawns[randi() % spawns.size()]
+	# porta para voltar ao Campo de Treino
+	_portal(Vector3(-30, 0, VW - 1.2), PI, "CAMPO DE TREINO")
+
+## casinha térrea com vão de porta e duas janelas abertas
+func _hut(c: Vector3, w: float, d: float, MW: Material, MC: Material) -> void:
+	var hw := w * 0.5
+	var hd := d * 0.5
+	var H := 3.0
+	var t := 0.2
+	# fundo e lados
+	_box(MW, c + Vector3(-hw, 0, -hd), c + Vector3(hw, H, -hd + t))
+	_box(MW, c + Vector3(-hw, 0, -hd), c + Vector3(-hw + t, H, hd))
+	_box(MW, c + Vector3(hw - t, 0, -hd), c + Vector3(hw, H, hd))
+	# frente com porta no meio e janelas
+	_box(MW, c + Vector3(-hw, 0, hd - t), c + Vector3(-0.8, 1.0, hd))
+	_box(MW, c + Vector3(0.8, 0, hd - t), c + Vector3(hw, 1.0, hd))
+	_box(MW, c + Vector3(-hw, 2.1, hd - t), c + Vector3(hw, H, hd))
+	_box(MW, c + Vector3(-hw, 1.0, hd - t), c + Vector3(-hw + 0.8, 2.1, hd))
+	_box(MW, c + Vector3(hw - 0.8, 1.0, hd - t), c + Vector3(hw, 2.1, hd))
+	_box(MW, c + Vector3(-1.8, 1.0, hd - t), c + Vector3(-0.8, 2.1, hd))
+	_box(MW, c + Vector3(0.8, 1.0, hd - t), c + Vector3(1.8, 2.1, hd))
+	_box(MC, c + Vector3(-hw - 0.3, H, -hd - 0.3), c + Vector3(hw + 0.3, H + 0.25, hd + 0.3))
 
 func _sign(p: Vector3, txt: String) -> void:
 	var l := Label3D.new()
@@ -299,8 +441,10 @@ func _process(dt: float) -> void:
 				for cs in T.shapes:
 					(cs as CollisionShape3D).set_deferred("disabled", false)
 		(T.piv as Node3D).rotation.x = -T.a * 1.45
-	if player:
-		player.hp = 100.0              # no treino ninguém morre
+	if _pmat:
+		_pmat.albedo_color.a = 0.45 + 0.2 * sin(Time.get_ticks_msec() / 220.0)
+	if player and zone == "campo":
+		player.hp = 100.0              # no Campo ninguém morre
 	_rt += dt
 	if _rt > 1.0 and loot:
 		_rt = 0.0

@@ -1,0 +1,308 @@
+## VILA DE TREINO ONLINE: todo mundo que estiver na Vila se encontra e se vê (e troca tiro).
+##  - conexão pelo servidor público MQTT (o mesmo tipo de servidor das salas do jogo antigo), por WebSocket;
+##  - cada jogador manda posição, giro do corpo, animação, postura e arma 10 vezes por segundo;
+##  - os outros aparecem com o mesmo personagem, as mesmas animações e o nome em cima da cabeça;
+##  - tiro: o som e o traçante aparecem para todos; quem acerta manda o dano para quem levou (cabeça em
+##    dobro); morreu, volta em 3 s em outro ponto da Vila; contador de online e de abates no alto.
+## Nenhum dado pessoal: só o nome do jogador no jogo e um número sorteado a cada entrada.
+extends Node3D
+
+const TOPIC := "dz3d/g1/trn/"
+const URL := "wss://broker.emqx.io:8084/mqtt"
+const DZModels = preload("res://scripts/models.gd")
+
+var player
+var gun
+var room := "vila"
+var id := ""
+var kills := 0
+var ws := WebSocketPeer.new()
+var connected := false
+var _buf := PackedByteArray()
+var _send_t := 0.0
+var _ping_t := 0.0
+var _retry := 0.0
+var peers := {}             # id -> {n, model, ap, tag, pos, tpos, rot, trot, anim, last, dead, hp, wpn}
+var on_killed: Callable     # HUD: aviso de abate
+
+func setup(p, g) -> void:
+	player = p
+	gun = g
+	var c := "abcdefghijklmnopqrstuvwxyz0123456789"
+	for i in 10:
+		id += c[randi() % c.length()]
+	_connect()
+
+func _url() -> String:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--broker="):
+			return a.substr(9)
+	return URL
+
+func _connect() -> void:
+	ws = WebSocketPeer.new()
+	ws.supported_protocols = PackedStringArray(["mqtt"])
+	ws.connect_to_url(_url())
+	connected = false
+	_buf.clear()
+
+func count() -> int:
+	return 1 + peers.size()
+
+# ---------------- MQTT (o mínimo: conectar, assinar, publicar, ping) ----------------
+static func _varlen(n: int) -> PackedByteArray:
+	var out := PackedByteArray()
+	while true:
+		var b := n % 128
+		n = n / 128
+		if n > 0:
+			b |= 128
+		out.append(b)
+		if n == 0:
+			break
+	return out
+
+static func _str(s: String) -> PackedByteArray:
+	var u := s.to_utf8_buffer()
+	var out := PackedByteArray([u.size() >> 8, u.size() & 255])
+	out.append_array(u)
+	return out
+
+func _packet(head: int, body: PackedByteArray) -> void:
+	var p := PackedByteArray([head])
+	p.append_array(_varlen(body.size()))
+	p.append_array(body)
+	ws.send(p, WebSocketPeer.WRITE_MODE_BINARY)
+
+func _mqtt_connect() -> void:
+	var b := _str("MQTT")
+	b.append_array(PackedByteArray([4, 2, 0, 30]))
+	b.append_array(_str("dzg_" + id))
+	_packet(0x10, b)
+
+func _subscribe(topic: String) -> void:
+	var b := PackedByteArray([0, 1])
+	b.append_array(_str(topic))
+	b.append(0)
+	_packet(0x82, b)
+
+func _pub(topic: String, msg: Dictionary) -> void:
+	if not connected:
+		return
+	var b := _str(TOPIC + topic)
+	b.append_array(JSON.stringify(msg).to_utf8_buffer())
+	_packet(0x30, b)
+
+func _read() -> void:
+	while ws.get_available_packet_count() > 0:
+		_buf.append_array(ws.get_packet())
+	while _buf.size() >= 2:
+		var mult := 1
+		var len := 0
+		var i := 1
+		var ok := false
+		while i < _buf.size() and i < 5:
+			var b := _buf[i]
+			len += (b & 127) * mult
+			mult *= 128
+			i += 1
+			if b & 128 == 0:
+				ok = true
+				break
+		if not ok or _buf.size() < i + len:
+			return
+		var head := _buf[0]
+		var body := _buf.slice(i, i + len)
+		_buf = _buf.slice(i + len)
+		var kind := head >> 4
+		if kind == 2:                      # CONNACK
+			connected = true
+			_subscribe(TOPIC + room + "/s/+")
+			_subscribe(TOPIC + room + "/f/+")
+			_subscribe(TOPIC + "h/" + id)
+			_subscribe(TOPIC + "k/" + id)
+		elif kind == 3:                    # PUBLISH
+			var tl := (body[0] << 8) | body[1]
+			var topic := body.slice(2, 2 + tl).get_string_from_utf8()
+			var off := 2 + tl
+			if (head >> 1) & 3 > 0:
+				off += 2
+			var data = JSON.parse_string(body.slice(off).get_string_from_utf8())
+			if data is Dictionary and topic.begins_with(TOPIC):
+				_rx(topic.substr(TOPIC.length()), data)
+
+# ---------------- mensagens ----------------
+func _rx(k: String, m: Dictionary) -> void:
+	var rp := room + "/"
+	if k.begins_with(rp + "s/"):
+		var pid := k.substr(rp.length() + 2)
+		if pid == id:
+			return
+		if m.get("bye", false):
+			_drop(pid)
+			return
+		var e: Dictionary = peers.get(pid, {})
+		if e.is_empty():
+			e = _make_peer(pid, m)
+		e.n = String(m.get("n", "Jogador")).substr(0, 18)
+		(e.tag as Label3D).text = e.n
+		e.tpos = Vector3(float(m.get("x", 0)), float(m.get("y", 0)), float(m.get("z", 0)))
+		e.trot = float(m.get("r", 0))
+		e.last = Time.get_ticks_msec()
+		e.hp = float(m.get("hp", 100))
+		var dead: bool = bool(m.get("d", false))
+		var anim: String = "Death" if dead else String(m.get("a", "Idle"))
+		if anim != e.anim and e.ap and (e.ap as AnimationPlayer).has_animation(anim):
+			e.anim = anim
+			(e.ap as AnimationPlayer).play(anim, 0.2)
+		e.dead = dead
+		_set_weapon(e, String(m.get("w", "")))
+	elif k.begins_with(rp + "f/"):
+		var e2: Dictionary = peers.get(k.substr(rp.length() + 2), {})
+		if e2.is_empty():
+			return
+		var o := Vector3(float(m.o[0]), float(m.o[1]), float(m.o[2]))
+		var p := Vector3(float(m.p[0]), float(m.p[1]), float(m.p[2]))
+		if gun:
+			gun._tracer(o, p)
+			gun.remote_shot_sound(o, String(m.get("w", "")))
+	elif k == "h/" + id:                  # levei um tiro
+		if player == null or player.dead:
+			return
+		var hp0: float = player.hp
+		player.hurt(float(m.get("d", 0)), bool(m.get("h", false)))
+		if player.dead and hp0 > 0.0:
+			_pub("k/" + String(m.get("from", "")), {"n": Game.profile.name})
+			if on_killed.is_valid():
+				on_killed.call(String(m.get("n", "Jogador")), false)
+	elif k == "k/" + id:                  # derrubei alguém
+		kills += 1
+		if on_killed.is_valid():
+			on_killed.call(String(m.get("n", "Jogador")), true)
+
+func _make_peer(pid: String, m: Dictionary) -> Dictionary:
+	var model := DZChar.make()
+	add_child(model)
+	var ap: AnimationPlayer = model.get_node_or_null("DZAnim")
+	var tag := Label3D.new()
+	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	tag.font = Game.font_body
+	tag.font_size = 40
+	tag.pixel_size = 0.006
+	tag.outline_size = 8
+	tag.modulate = Color(1, 1, 1)
+	tag.no_depth_test = false
+	tag.position = Vector3(0, 2.05, 0)
+	add_child(tag)
+	var hand := MeshInstance3D.new()
+	add_child(hand)
+	var p := Vector3(float(m.get("x", 0)), float(m.get("y", 0)), float(m.get("z", 0)))
+	var e := {"n": "Jogador", "model": model, "ap": ap, "tag": tag, "pos": p, "tpos": p, "rot": float(m.get("r", 0)),
+		"trot": float(m.get("r", 0)), "anim": "", "last": Time.get_ticks_msec(), "dead": false, "hp": 100.0, "wpn": "", "hand": hand}
+	model.global_position = p
+	peers[pid] = e
+	return e
+
+## arma do outro jogador: presa na mão direita dele
+func _set_weapon(e: Dictionary, w: String) -> void:
+	if w == e.wpn:
+		return
+	e.wpn = w
+	var hand: MeshInstance3D = e.hand
+	hand.mesh = DZModels.weapon(w) if DZItems_has(w) else null
+
+static func DZItems_has(w: String) -> bool:
+	return w != "" and preload("res://scripts/items.gd").WEAPONS.has(w)
+
+func _drop(pid: String) -> void:
+	var e: Dictionary = peers.get(pid, {})
+	if e.is_empty():
+		return
+	for k in ["model", "tag", "hand"]:
+		if is_instance_valid(e[k]):
+			(e[k] as Node).queue_free()
+	peers.erase(pid)
+
+# ---------------- tiro nos outros ----------------
+## o raio do tiro acerta outro jogador? (corpo = cápsula, cabeça no alto)
+func ray_hit(o: Vector3, d: Vector3, maxd: float) -> Dictionary:
+	var best := {}
+	var bd := maxd
+	for pid in peers:
+		var e: Dictionary = peers[pid]
+		if e.dead:
+			continue
+		var base: Vector3 = (e.model as Node3D).global_position
+		var t: float = DZBots._ray_capsule(o, d, base + Vector3(0, 0.25, 0), base + Vector3(0, 1.58, 0), 0.3)
+		if t >= 0.0 and t < bd:
+			bd = t
+			var p := o + d * t
+			best = {"id": pid, "point": p, "head": p.y > base.y + 1.47}
+	return best
+
+func damage(pid: String, amount: float, head: bool) -> void:
+	_pub("h/" + pid, {"from": id, "d": amount, "h": head, "n": Game.profile.name})
+
+func shot(o: Vector3, p: Vector3, w: String) -> void:
+	_pub(room + "/f/" + id, {"o": [snappedf(o.x, 0.01), snappedf(o.y, 0.01), snappedf(o.z, 0.01)], "p": [snappedf(p.x, 0.01), snappedf(p.y, 0.01), snappedf(p.z, 0.01)], "w": w})
+
+# ---------------- todo quadro ----------------
+func _process(dt: float) -> void:
+	ws.poll()
+	var st := ws.get_ready_state()
+	if st == WebSocketPeer.STATE_OPEN:
+		if not connected and _retry <= 0.0:
+			_mqtt_connect()
+			_retry = 5.0
+		_read()
+	elif st == WebSocketPeer.STATE_CLOSED:
+		connected = false
+		_retry -= dt
+		if _retry <= -3.0:
+			_retry = 0.0
+			_connect()
+	_retry -= dt
+	if connected and player:
+		_ping_t += dt
+		if _ping_t > 20.0:
+			_ping_t = 0.0
+			_packet(0xC0, PackedByteArray())
+		_send_t += dt
+		if _send_t >= 0.1:
+			_send_t = 0.0
+			var p: Vector3 = player.global_position
+			var w: Dictionary = player.inv.weapon()
+			_pub(room + "/s/" + id, {"n": Game.profile.name, "x": snappedf(p.x, 0.01), "y": snappedf(p.y, 0.01), "z": snappedf(p.z, 0.01),
+				"r": snappedf(player.model.rotation.y, 0.01), "a": player._cur_anim, "d": player.dead, "hp": int(player.hp), "w": w.get("id", "")})
+	# os outros: andam suave até a última posição recebida
+	var now := Time.get_ticks_msec()
+	for pid in peers.keys():
+		var e: Dictionary = peers[pid]
+		if now - int(e.last) > 5000:
+			_drop(pid)
+			continue
+		e.pos = (e.pos as Vector3).lerp(e.tpos, minf(1.0, dt * 10.0))
+		e.rot = lerp_angle(float(e.rot), float(e.trot), minf(1.0, dt * 10.0))
+		var m: Node3D = e.model
+		m.global_position = e.pos
+		m.rotation.y = e.rot
+		(e.tag as Node3D).global_position = (e.pos as Vector3) + Vector3(0, 2.05, 0)
+		(e.tag as Node3D).visible = not e.dead
+		var hand: MeshInstance3D = e.hand
+		if hand.mesh:
+			var sk := DZAnim.find_skeleton(m)
+			var bi := sk.find_bone("RightHand") if sk else -1
+			if bi >= 0:
+				var bx: Transform3D = sk.global_transform * sk.get_bone_global_pose(bi)
+				var fwd := Vector3(sin(e.rot), 0, cos(e.rot))
+				hand.global_transform = Transform3D(Basis.looking_at(-fwd, Vector3.UP), bx.origin)
+			hand.visible = not e.dead
+
+func leave() -> void:
+	if connected:
+		_pub(room + "/s/" + id, {"bye": true})
+		ws.poll()
+
+func _exit_tree() -> void:
+	leave()
+	ws.close()

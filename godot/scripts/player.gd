@@ -62,6 +62,7 @@ var use_len := 1.0
 var _shake := 0.0
 var stun := 0.0              # atordoado (0..1)
 var immortal := false        # campo de treino: ninguém morre
+var respawn_cb: Callable     # Vila de Treino: renascer em vez de voltar ao lobby
 var hurt_cb: Callable        # HUD: tela vermelha ao levar dano
 var cam_side := 0.5          # câmera atrás do ombro direito (m para o lado)
 var cam_h := 1.65            # altura da câmera
@@ -768,7 +769,21 @@ func _die() -> void:
 		gun.ads = false
 		gun.equip(-1)
 	_force_anim("Death", 0.15)
-	get_tree().create_timer(5.0).timeout.connect(func(): Game.go_lobby())
+	if respawn_cb.is_valid():
+		get_tree().create_timer(3.0).timeout.connect(respawn_cb)     # Vila de Treino: volta em 3 s
+	else:
+		get_tree().create_timer(5.0).timeout.connect(func(): Game.go_lobby())
+
+## volta a viver (Vila de Treino) num ponto
+func revive(at: Vector3) -> void:
+	dead = false
+	hp = 100.0
+	boost = 0.0
+	stun = 0.0
+	global_position = at
+	velocity = Vector3.ZERO
+	set_stance(Stance.STAND)
+	_force_anim("Idle", 0.2)
 
 ## usar kit/bebida: leva um tempo (anda devagar enquanto isso); levar dano ou pular cancela
 func use_item(key: String) -> void:

@@ -8,7 +8,7 @@ var t := 0.0
 var step := 0
 var seq := [[1.0, "shot:t01_inicio"], [1.3, "mesa"], [1.6, "shot:t02_mesa"], [1.8, "pega"], [2.6, "volta"], [3.0, "mira25"],
 	[3.6, "shot:t03_mira"], [3.8, "tiro"], [4.6, "relata"], [4.65, "shot:t04_caiu"], [7.6, "relata"], [7.7, "repos"],
-	[8.0, "granada"], [12.4, "relata"], [12.5, "longe"], [13.3, "shot:t05_campo"], [13.5, "fim"]]
+	[8.0, "granada"], [12.4, "relata"], [12.5, "longe"], [13.3, "shot:t05_campo"], [13.5, "porta"], [14.4, "shot:t06_porta"], [14.5, "entra"], [30.0, "fim"]]
 var _taken := ""
 func _ready() -> void:
 	main = get_parent()
@@ -97,5 +97,25 @@ func _do(a: String) -> void:
 			p.global_position = Vector3(0, 0.1, W.FL + 3)
 			p.yaw = 0.0
 			p.pitch = -0.02
+		"porta":
+			var pp: Vector3 = W.portal_pos
+			p.global_position = pp + Vector3(-3.0, 0.1, 1.2)
+			var dd: Vector3 = pp - p.global_position
+			p.yaw = atan2(-dd.x, -dd.z) - 0.35
+			p.pitch = 0.05
+			p.model.rotation.y = atan2(dd.x, dd.z)
+		"entra":
+			var hc = main.hud.combat
+			print("TT botão da porta para a Vila visível=%s" % hc.b_portal.visible)
+			var c: Vector2 = hc.b_portal.get_global_rect().get_center()
+			var e := InputEventScreenTouch.new()
+			e.index = 0
+			e.position = c
+			e.pressed = true
+			Input.parse_input_event(e)
+			await get_tree().process_frame
+			print("TT lugar escolhido=%s mapa=%s levando armas=%s" % [Game.sel.get("train_zone", ""), Game.sel.map, str(Game.carry.get("slots", []))])
+			await get_tree().create_timer(3.0).timeout
+			get_tree().quit()
 		"fim":
 			get_tree().quit()

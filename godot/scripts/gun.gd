@@ -59,6 +59,7 @@ var _fx: Array = []
 var _stowed := false            # curando: a arma da mão vai para as costas
 var _shown_body := true
 var doors                       # portas do mapa (tiro e soco quebram)
+var net                         # Vila de Treino online: os outros jogadores
 var punch_t := -1.0             # soco em andamento (s); -1 = parado
 var _punch_cd := 0.0
 var _punch_hit := false
@@ -558,8 +559,15 @@ func _try_fire(W: Dictionary) -> void:
 		# queda do dano com a distância
 		dmg *= lerpf(1.0, 0.55, clampf(dist / rng, 0.0, 1.0))
 		var bh: Dictionary = bots.ray_hit(o, d, dist) if bots else {}
+		var nh: Dictionary = net.ray_hit(o, d, dist) if net else {}
 		var did: int = doors.door_of(h) if doors and bh.is_empty() else -1
-		if not bh.is_empty():
+		if not nh.is_empty():
+			# outro jogador (online): manda o dano para ele
+			p = nh.point
+			net.damage(nh.id, dmg * (2.0 if nh.head else 1.0), nh.head)
+			hit_any = true
+			_impact(p, -d, true)
+		elif not bh.is_empty():
 			p = bh.point
 			var head: bool = bh.head
 			var res: int = bots.damage(bh.bot, dmg * (2.0 if head else 1.0), head)
@@ -578,6 +586,8 @@ func _try_fire(W: Dictionary) -> void:
 			_impact(p, n, false)
 		if i < 2:
 			_tracer(muzzle, p)
+			if net:
+				net.shot(muzzle, p, String(w.id))
 	if hit_any and hit_cb.is_valid():
 		hit_cb.call(killed)
 	# clarão, som e recuo
@@ -596,6 +606,22 @@ func _try_fire(W: Dictionary) -> void:
 	bloom = minf(bloom + 0.35 * rc, 6.0)
 	if int(w.mag) <= 0 and inv.count("ammo:" + String(W.cal)) > 0:
 		get_tree().create_timer(0.25).timeout.connect(reload)
+
+## tiro de outro jogador (online): o som da arma dele vindo de onde ele está
+func remote_shot_sound(at: Vector3, wid: String) -> void:
+	var W: Dictionary = DZItems.WEAPONS.get(wid, {})
+	var st := _snd(String(W.get("snd", "ar")))
+	if st == null:
+		return
+	var a := AudioStreamPlayer3D.new()
+	a.stream = st
+	a.unit_size = 12.0
+	a.max_distance = 400.0
+	a.pitch_scale = float(W.get("pitch", 1.0)) * randf_range(0.97, 1.03)
+	get_tree().current_scene.add_child(a)
+	a.global_position = at
+	a.play()
+	a.finished.connect(a.queue_free)
 
 func reload() -> void:
 	if not has_weapon() or reloading or draw_t > 0.0:
@@ -743,6 +769,13 @@ func _punch_hit_test() -> void:
 	var q := PhysicsRayQueryParameters3D.create(chest, chest + dir * reach)
 	q.exclude = [player.get_rid()]
 	var h := get_world_3d().direct_space_state.intersect_ray(q)
+	var nh: Dictionary = net.ray_hit(chest, dir, reach) if net else {}
+	if not nh.is_empty():
+		net.damage(nh.id, 14.0, false)
+		_play(snd2, "soco_corpo", -2.0, randf_range(0.95, 1.05))
+		if hit_cb.is_valid():
+			hit_cb.call(false)
+		return
 	var bh: Dictionary = bots.ray_hit(chest, dir, reach) if bots else {}
 	if not bh.is_empty():
 		var res: int = bots.damage(bh.bot, 14.0, false)

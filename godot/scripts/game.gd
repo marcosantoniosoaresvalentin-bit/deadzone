@@ -18,6 +18,7 @@ static var sel := {"tab": "br", "map": "Ilha Zona Morta", "team": "squad", "rank
 static var settings := {"quality": -1, "sens": 70, "sens_rd": 60, "sens_2x": 55, "sens_8x": 40, "sens_eye": 80, "show_fps": true, "fps60": true, "music": 70}
 static var version := {"build": 0, "name": "?"}
 static var music   # tocador de música (scripts/music.gd), vivo entre as telas
+static var carry := {}    # treino: o que o jogador leva de um lugar para o outro (armas, munição, itens)
 
 static var font_title: FontVariation
 static var font_body: Font

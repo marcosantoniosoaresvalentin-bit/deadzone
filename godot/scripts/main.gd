@@ -7,6 +7,7 @@ extends Node3D
 
 var world                    # a ilha (DZMap) ou o campo de treino (training.gd)
 var training := false
+var net                      # Vila de Treino online (net.gd)
 const SPAWN := Vector2(250, -400)   # Nova Esperança
 var player: DZPlayer
 var bots: DZBots
@@ -29,6 +30,9 @@ func _ready() -> void:
 	training = Game.sel.tab == "tr" or "--treino" in OS.get_cmdline_user_args()
 	if training:
 		world = load("res://scripts/training.gd").new()
+		world.zone = String(Game.sel.get("train_zone", "campo"))
+		if "--vila" in OS.get_cmdline_user_args():
+			world.zone = "vila"
 	else:
 		world = DZMap.new()
 	add_child(world)
@@ -72,13 +76,25 @@ func _ready() -> void:
 		loot.call("setup_empty", player)
 		gun.call("setup", player, bots, loot)
 		player.gun = gun
-		player.immortal = true
 		world.player = player
-		world.stock(loot)
+		_carry_in()
+		if world.zone == "vila":
+			# Vila online: todo mundo se vê e troca tiro; morreu, volta em 3 s
+			net = load("res://scripts/net.gd").new()
+			add_child(net)
+			net.call("setup", player, gun)
+			gun.net = net
+			player.respawn_cb = func(): player.revive(world.spawns[randi() % world.spawns.size()])
+			var to: Vector3 = -world.start
+			player.yaw = atan2(-to.x, -to.z)
+			player.model.rotation.y = atan2(to.x, to.z)
+		else:
+			player.immortal = true
+			world.stock(loot)
+			player.yaw = 0.0
+			player.model.rotation.y = PI
 		player.global_position = world.start
-		player.yaw = 0.0
 		player.pitch = -0.05
-		player.model.rotation.y = PI
 		in_plane = false
 	else:
 		loot.call("setup", player, loot_seed)
@@ -113,6 +129,8 @@ func _ready() -> void:
 			add_child(load("res://tools/actest.gd").new())
 		if a == "--combate":
 			add_child(load("res://tools/combat_test.gd").new())
+		if a.begins_with("--vilateste="):
+			add_child(load("res://tools/vila_test.gd").new())
 		if a == "--treinoteste":
 			add_child(load("res://tools/training_test.gd").new())
 		if a == "--portas":
@@ -123,6 +141,40 @@ func _ready() -> void:
 	add_child(hud)
 	quality = Game.quality()
 	apply_quality()
+
+## treino: o que o jogador tinha volta com ele (armas, munição, itens, equipamento)
+func _carry_in() -> void:
+	var c: Dictionary = Game.carry
+	var inv = player.inv
+	if not c.is_empty():
+		inv.slots = (c.slots as Array).duplicate(true)
+		inv.ammo = (c.ammo as Dictionary).duplicate()
+		inv.items = (c.items as Dictionary).duplicate()
+		inv.helmet = c.helmet
+		inv.helmet_hp = c.helmet_hp
+		inv.vest = c.vest
+		inv.vest_hp = c.vest_hp
+		inv.bag = c.bag
+		inv.hand = -1
+		if int(c.hand) >= 0 and inv.slots[int(c.hand)] != null:
+			gun.equip(int(c.hand))
+	elif world.zone == "vila":
+		# chegou sem nada: um fuzil e uma pistola com munição para poder treinar
+		inv.slots[0] = {"id": "rifle_assault_west", "mag": 30, "att": {}}
+		inv.slots[2] = {"id": "pistol_full_west", "mag": 15, "att": {}}
+		inv.ammo = {"a556": 150, "a9": 60}
+		gun.equip(0)
+
+## passar pela porta do treino: leva o que tem e carrega o outro lugar
+func go_zone(z: String) -> void:
+	var inv = player.inv
+	Game.carry = {"slots": inv.slots.duplicate(true), "ammo": inv.ammo.duplicate(), "items": inv.items.duplicate(), "helmet": inv.helmet,
+		"helmet_hp": inv.helmet_hp, "vest": inv.vest, "vest_hp": inv.vest_hp, "bag": inv.bag, "hand": inv.hand}
+	Game.sel["train_zone"] = z
+	Game.sel.map = "Vila de Treino" if z == "vila" else "Campo de Treino"
+	if net:
+		net.leave()
+	Game.go_match()
 
 func _environment() -> void:
 	var we := WorldEnvironment.new()

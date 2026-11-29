@@ -25,6 +25,8 @@ var b_throw: Button
 var b_heal: Button
 var b_bag: Button
 var b_door: Button               # abrir/fechar a porta perto
+var b_portal: Button             # treino: passar pela porta para o outro lugar
+var _feed: Array = []            # Vila online: abates (nome, você abateu?, hora)
 var slots: Array = []
 var slot_lbl: Array = []
 var slot_img: Array = []
@@ -95,6 +97,13 @@ func setup(p, h) -> void:
 	hud._corner(b_door, 1, 0.5, Vector2(-374, -72))
 	hud.tb(b_door, {"down": _door_pressed})
 	b_door.visible = false
+	b_portal = hud._ibtn(self, "portal", 76.0)
+	hud._corner(b_portal, 1, 0.5, Vector2(-386, -150))
+	hud.tb(b_portal, {"down": _portal_pressed})
+	b_portal.visible = false
+	var mn: Node = player.get_parent()
+	if mn and mn.get("net"):
+		mn.net.on_killed = func(nm: String, mine: bool): _feed.append([nm, mine, Time.get_ticks_msec()])
 	for k in ["fire", "fist", "door_open", "door_close"]:
 		_tex[k] = load("res://assets/icons/hud/%s.svg" % k)
 	# embaixo: mochila, armas, cura
@@ -151,6 +160,11 @@ func setup(p, h) -> void:
 	_build_bag()
 	gun.hit_cb = _on_hit
 	player.hurt_cb = _on_hurt
+
+func _portal_pressed() -> void:
+	var mn: Node = player.get_parent()
+	if mn and mn.get("training") and mn.world.portal_near(player.global_position):
+		mn.go_zone("campo" if mn.world.zone == "vila" else "vila")
 
 func _door_pressed() -> void:
 	var dr = player.doors
@@ -492,6 +506,8 @@ func _process(dt: float) -> void:
 		_fist = fists
 		b_fire.icon = _tex["fist" if fists else "fire"]
 		b_fire2.icon = _tex["fist" if fists else "fire"]
+	var mn: Node = player.get_parent()
+	b_portal.visible = ground and free and mn != null and bool(mn.get("training")) and mn.world.portal_near(player.global_position)
 	var dr = player.doors
 	var dn: int = dr.near_id if dr else -1
 	b_door.visible = ground and dn >= 0 and free
@@ -632,10 +648,18 @@ func _draw_scope(vs: Vector2, c: Vector2, z: float) -> void:
 func _draw_counts(vs: Vector2) -> void:
 	var par: Node = player.get_parent()
 	var bt = par.get("bots") if par else null
-	if bt == null or (bt.list as Array).is_empty():
-		return                         # treino: sem vivos/abates
-	var alive: int = int(bt.alive) + (0 if player.dead else 1)
-	var kills: int = int(bt.kills)
+	var nt = par.get("net") if par else null
+	var alive := 0
+	var kills := 0
+	if nt:
+		alive = nt.count()             # Vila online: quantos estão na Vila e os seus abates
+		kills = nt.kills
+		_draw_feed(vs)
+	elif bt == null or (bt.list as Array).is_empty():
+		return                         # Campo de Treino: sem vivos/abates
+	else:
+		alive = int(bt.alive) + (0 if player.dead else 1)
+		kills = int(bt.kills)
 	var y := 42.0
 	var x := vs.x - 300.0
 	var bg := Color(0.05, 0.06, 0.08, 0.5)
@@ -653,6 +677,23 @@ func _draw_counts(vs: Vector2) -> void:
 		var dv: Vector2 = d
 		draw_line(kc + dv * 5.0, kc + dv * 13.0, w, 2.4)
 	draw_string(font, Vector2(x + 132, y + 9), str(kills), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, YEL if kills > 0 else w)
+
+## abates da Vila (canto de cima): mira + nome; amarelo = você derrubou, vermelho = derrubaram você
+func _draw_feed(vs: Vector2) -> void:
+	var now := Time.get_ticks_msec()
+	while not _feed.is_empty() and now - int(_feed[0][2]) > 5000:
+		_feed.pop_front()
+	var y := 110.0
+	for e in _feed.slice(-4):
+		var col := YEL if e[1] else Color(0.95, 0.3, 0.25)
+		var x := vs.x - 300.0
+		draw_rect(Rect2(x - 10, y - 18, 290, 26), Color(0.05, 0.06, 0.08, 0.5))
+		var kc := Vector2(x + 4, y - 5)
+		draw_arc(kc, 7.0, 0, TAU, 20, col, 2.0, true)
+		draw_line(kc - Vector2(10, 0), kc + Vector2(10, 0), col, 2.0)
+		draw_line(kc - Vector2(0, 10), kc + Vector2(0, 10), col, 2.0)
+		draw_string(font, Vector2(x + 20, y + 1), String(e[0]), HORIZONTAL_ALIGNMENT_LEFT, 250, 17, col)
+		y += 30.0
 
 ## vida (energia em amarelo), capacete/colete e o anel de quem está usando um kit
 func _draw_status(vs: Vector2, c: Vector2) -> void:

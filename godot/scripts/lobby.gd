@@ -271,12 +271,18 @@ func _process(dt: float) -> void:
 	mode_state.text = "PROCURANDO PARTIDA  %02d:%02d" % [s / 60, s % 60]
 	if search_t > 3.0:
 		searching = false
+		if Game.sel.tab == "tr":
+			Game.sel["train_zone"] = "campo"      # treino começa no Campo, de mãos vazias
+			Game.sel.map = "Campo de Treino"
+			Game.carry = {}
 		Game.save()
 		Game.go_match()
 
 func _training() -> void:
 	Game.sel.tab = "tr"
 	Game.sel.map = "Campo de Treino"
+	Game.sel["train_zone"] = "campo"
+	Game.carry = {}
 	_refresh()
 	_start()
 
