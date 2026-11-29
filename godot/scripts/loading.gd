@@ -1,0 +1,57 @@
+## TELA DE CARREGAMENTO da partida (como no jogo): imagem do mapa, logo, modo, dica e barra com porcentagem.
+## Carrega a partida em segundo plano e entra quando estiver pronta.
+extends Control
+
+const IMGS := ["load1", "load2", "load3"]
+const TIPS := ["Abaixe atrás de muros e carros para recarregar com segurança.",
+	"A Ilha Zênite tem o melhor equipamento, mas é a mais disputada.",
+	"Puxe o botão de tiro para cima perto do inimigo para dar capa.",
+	"A zona de loot melhor aparece em amarelo no mapa.",
+	"No avião, toque em Seguir para pular junto com o parceiro."]
+const SCENE := "res://scenes/Match.tscn"
+var bar: Panel
+var pc: Label
+var shown := 0.0
+
+func _ready() -> void:
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	var bg := TextureRect.new()
+	bg.texture = load("res://assets/ui/" + IMGS[randi() % IMGS.size()] + ".jpg")
+	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(bg)
+	var sh := ColorRect.new()
+	sh.color = Color(0, 0, 0, 0.35)
+	sh.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(sh)
+	var lg := HBoxContainer.new()
+	lg.position = Vector2(40, 30)
+	lg.add_theme_constant_override("separation", 2)
+	add_child(lg)
+	DZUI.label(lg, "DEAD", Vector2.ZERO, 72, Color.WHITE, true)
+	DZUI.label(lg, "ZONE", Vector2.ZERO, 72, DZUI.YEL, true)
+	DZUI.label(self, Game.mode_line().to_upper(), Vector2(44, 130), 16, Color(0.9, 0.93, 0.95), false, true)
+	var vp := get_viewport().get_visible_rect().size
+	var tip := DZUI.label(self, "DICA  " + TIPS[randi() % TIPS.size()], Vector2(40, vp.y - 72), 17, Color.WHITE)
+	tip.add_theme_color_override("font_shadow_color", Color.BLACK)
+	var track := DZUI.panel(self, Vector2(40, vp.y - 34), Vector2(vp.x - 80, 6), Color(1, 1, 1, 0.18), 3, Color(0, 0, 0, 0))
+	bar = DZUI.panel(track, Vector2.ZERO, Vector2(0, 6), DZUI.YEL, 3, Color(0, 0, 0, 0))
+	pc = DZUI.label(self, "0%", Vector2(vp.x - 100, vp.y - 80), 20, Color.WHITE, false, true)
+	ResourceLoader.load_threaded_request(SCENE)
+
+func _process(dt: float) -> void:
+	var prog := []
+	var st := ResourceLoader.load_threaded_get_status(SCENE, prog)
+	var target: float = (prog[0] if prog.size() > 0 else 0.0) * 0.9
+	if st == ResourceLoader.THREAD_LOAD_LOADED:
+		target = 1.0
+	shown = move_toward(shown, target, dt * 0.9)
+	bar.size.x = (get_viewport().get_visible_rect().size.x - 80) * shown
+	pc.text = "%d%%" % int(shown * 100)
+	if st == ResourceLoader.THREAD_LOAD_LOADED and shown >= 0.999:
+		set_process(false)
+		get_tree().change_scene_to_packed(ResourceLoader.load_threaded_get(SCENE))
+	elif st == ResourceLoader.THREAD_LOAD_FAILED or st == ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
+		set_process(false)
+		get_tree().change_scene_to_file(SCENE)

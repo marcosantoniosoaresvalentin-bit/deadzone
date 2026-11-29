@@ -4,7 +4,7 @@ config_version=5
 [application]
 
 config/name="Deadzone"
-run/main_scene="res://scenes/Main.tscn"
+run/main_scene="res://scenes/Lobby.tscn"
 config/features=PackedStringArray("4.3", "GL Compatibility")
 config/icon="res://assets/icon.png"
 boot_splash/bg_color=Color(0.02, 0.03, 0.04, 1)
@@ -38,3 +38,7 @@ textures/vram_compression/import_etc2_astc=true
 anti_aliasing/quality/msaa_3d=0
 lights_and_shadows/directional_shadow/size=2048
 lights_and_shadows/directional_shadow/soft_shadow_filter_quality=0
+
+[autoload]
+
+Game="*res://scripts/game.gd"

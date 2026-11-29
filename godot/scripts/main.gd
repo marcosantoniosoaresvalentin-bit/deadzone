@@ -13,7 +13,6 @@ var quality := 1   # 0 Baixa · 1 Média · 2 Alta
 const QN := ["Baixa", "Média", "Alta"]
 
 func _ready() -> void:
-	Engine.max_fps = 60
 	_environment()
 	world = DZWorld.new()
 	add_child(world)
@@ -29,10 +28,7 @@ func _ready() -> void:
 	hud.player = player
 	hud.main = self
 	add_child(hud)
-	if FileAccess.file_exists("user://q.txt"):
-		quality = clampi(int(FileAccess.get_file_as_string("user://q.txt")), 0, 2)
-	else:
-		quality = 0 if OS.has_feature("mobile") else 2
+	quality = Game.quality()
 	apply_quality()
 
 func _environment() -> void:
@@ -66,9 +62,8 @@ func quality_name() -> String:
 
 func cycle_quality() -> void:
 	quality = (quality + 1) % 3
-	var f := FileAccess.open("user://q.txt", FileAccess.WRITE)
-	if f:
-		f.store_string(str(quality))
+	Game.settings.quality = quality
+	Game.save()
 	apply_quality()
 
 func apply_quality() -> void:
@@ -78,16 +73,3 @@ func apply_quality() -> void:
 	player.cam.far = [220.0, 350.0, 550.0][quality]
 	env.fog_density = [0.008, 0.005, 0.0032][quality]
 
-# teste automático (só no computador): godot -- --shot=arquivo.png
-var _shot_frames := 0
-func _process(_dt: float) -> void:
-	for a in OS.get_cmdline_user_args():
-		if a.begins_with("--shot="):
-			_shot_frames += 1
-			if _shot_frames == 40:
-				player.move_in = Vector2(0, 1)
-				player.yaw = 0.6
-			if _shot_frames == 90:
-				get_viewport().get_texture().get_image().save_png(a.substr(7))
-				print("FPS ", Engine.get_frames_per_second(), " draw ", Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
-				get_tree().quit()

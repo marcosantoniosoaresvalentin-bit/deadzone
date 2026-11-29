@@ -28,6 +28,11 @@ func _ready() -> void:
 	root.add_child(fps_label)
 	q_btn = _btn(root, "Qualidade", Vector2(14, 44), Vector2(170, 44))
 	q_btn.pressed.connect(func(): main.cycle_quality())
+	var ex := _btn(root, "SAIR", Vector2.ZERO, Vector2(110, 44))
+	ex.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	ex.position = Vector2(-130, 14)
+	ex.pressed.connect(func(): Game.go_lobby())
+	fps_label.visible = Game.settings.show_fps
 	stick_base = _circle(root, R * 2, Color(1, 1, 1, 0.12))
 	stick_knob = _circle(root, 56, Color(1, 1, 1, 0.35))
 	stick_base.visible = false

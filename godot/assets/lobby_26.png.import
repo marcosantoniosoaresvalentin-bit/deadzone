@@ -1,0 +1,37 @@
+[remap]
+
+importer="texture"
+type="CompressedTexture2D"
+uid="uid://rijyhaaio65x"
+path="res://.godot/imported/lobby_26.png-2a59f508a565dc7715fd614271c3d6f8.ctex"
+metadata={
+"vram_texture": false
+}
+generator_parameters={
+"md5": "6999b875b69f53eae0f8c948bd5e0cb6"
+}
+
+[deps]
+
+source_file="res://assets/lobby_26.png"
+dest_files=["res://.godot/imported/lobby_26.png-2a59f508a565dc7715fd614271c3d6f8.ctex"]
+
+[params]
+
+compress/mode=0
+compress/high_quality=false
+compress/lossy_quality=0.7
+compress/hdr_compression=1
+compress/normal_map=0
+compress/channel_pack=0
+mipmaps/generate=true
+mipmaps/limit=-1
+roughness/mode=0
+roughness/src_normal=""
+process/fix_alpha_border=true
+process/premult_alpha=false
+process/normal_map_invert_y=false
+process/hdr_as_srgb=false
+process/hdr_clamp_exposure=false
+process/size_limit=0
+detect_3d/compress_to=1
