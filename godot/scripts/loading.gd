@@ -52,17 +52,31 @@ func _ready() -> void:
 	pc.size = Vector2(60, 24)
 	pc.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	ResourceLoader.load_threaded_request(SCENE)
+	for tp in DZMap.tile_paths():
+		ResourceLoader.load_threaded_request(tp)
 
 func _process(dt: float) -> void:
 	var prog := []
 	var st := ResourceLoader.load_threaded_get_status(SCENE, prog)
-	var target: float = (prog[0] if prog.size() > 0 else 0.0) * 0.9
-	if st == ResourceLoader.THREAD_LOAD_LOADED:
+	var target: float = (prog[0] if prog.size() > 0 else 0.0) * 0.2
+	# blocos do mapa
+	var paths := DZMap.tile_paths()
+	var done := 0.0
+	var all := true
+	for tp in paths:
+		var pp := []
+		var s2 := ResourceLoader.load_threaded_get_status(tp, pp)
+		done += 1.0 if s2 == ResourceLoader.THREAD_LOAD_LOADED else (pp[0] if pp.size() > 0 else 0.0)
+		if s2 == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			all = false
+	if paths.size() > 0:
+		target += 0.78 * done / paths.size()
+	if st == ResourceLoader.THREAD_LOAD_LOADED and all:
 		target = 1.0
 	shown = move_toward(shown, target, dt * 0.9)
 	bar.size.x = get_viewport().get_visible_rect().size.x * shown
 	pc.text = "%d%%" % int(shown * 100)
-	if st == ResourceLoader.THREAD_LOAD_LOADED and shown >= 0.999:
+	if st == ResourceLoader.THREAD_LOAD_LOADED and all and shown >= 0.999:
 		set_process(false)
 		get_tree().change_scene_to_packed(ResourceLoader.load_threaded_get(SCENE))
 	elif st == ResourceLoader.THREAD_LOAD_FAILED or st == ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:

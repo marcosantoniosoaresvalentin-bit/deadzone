@@ -1,9 +1,9 @@
-## Deadzone (Godot) — TESTE DE DESEMPENHO (etapa 1)
-## Mapa pequeno, seu personagem com animações, 20 bots andando e controles de toque.
-## Serve para medir o FPS no celular antes de passar o resto do jogo.
+## Deadzone (Godot) — PARTIDA DE TESTE (etapa 2): o mapa real de 4 × 4 km, seu personagem,
+## 20 bots andando e controles de toque. Serve para andar pelo mapa e medir o FPS no celular.
 extends Node3D
 
-var world: DZWorld
+var world: DZMap
+const SPAWN := Vector2(250, -400)   # Nova Esperança
 var player: DZPlayer
 var bots: DZBots
 var hud: DZHud
@@ -14,15 +14,20 @@ const QN := ["Baixa", "Média", "Alta"]
 
 func _ready() -> void:
 	_environment()
-	world = DZWorld.new()
+	world = DZMap.new()
 	add_child(world)
 	world.build()
 	player = DZPlayer.new()
 	add_child(player)
-	player.global_position = Vector3(0, world.ground(0, 18) + 1.0, 18)
+	player.global_position = Vector3(SPAWN.x, 120.0, SPAWN.y)
 	bots = DZBots.new()
 	bots.world = world
+	bots.center = SPAWN
 	add_child(bots)
+	# a física precisa de um quadro para conhecer as colisões dos blocos
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	player.global_position = Vector3(SPAWN.x, world.ground(SPAWN.x, SPAWN.y) + 0.5, SPAWN.y)
 	bots.spawn(20)
 	hud = DZHud.new()
 	hud.player = player
@@ -54,7 +59,7 @@ func _environment() -> void:
 	sun = DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-50, -35, 0)
 	sun.light_energy = 1.15
-	sun.directional_shadow_max_distance = 60.0
+	sun.directional_shadow_max_distance = 80.0
 	add_child(sun)
 
 func quality_name() -> String:
@@ -70,6 +75,6 @@ func apply_quality() -> void:
 	var vp := get_viewport()
 	vp.scaling_3d_scale = [0.6, 0.8, 1.0][quality]
 	sun.shadow_enabled = quality == 2
-	player.cam.far = [220.0, 350.0, 550.0][quality]
-	env.fog_density = [0.008, 0.005, 0.0032][quality]
+	player.cam.far = [900.0, 1300.0, 1800.0][quality]
+	env.fog_density = [0.0018, 0.0012, 0.0008][quality]
 

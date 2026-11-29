@@ -3,7 +3,8 @@
 class_name DZBots
 extends Node3D
 
-var world: DZWorld
+var world: Node3D
+var center := Vector2.ZERO
 var list: Array = []
 
 func spawn(n: int) -> void:
@@ -12,7 +13,7 @@ func spawn(n: int) -> void:
 	for k in n:
 		var b := DZChar.make()
 		add_child(b)
-		var p := Vector2(rng.randf_range(-120, 120), rng.randf_range(-120, 120))
+		var p := center + Vector2(rng.randf_range(-60, 60), rng.randf_range(-60, 60))
 		b.position = Vector3(p.x, world.ground(p.x, p.y), p.y)
 		for mi in b.find_children("*", "GeometryInstance3D", true, false):
 			(mi as GeometryInstance3D).visibility_range_end = 140.0
@@ -28,7 +29,7 @@ func _process(dt: float) -> void:
 			_anim(b, "Idle")
 			continue
 		if p.distance_to(b.t as Vector2) < 1.5 or b.t == Vector2.ZERO:
-			b.t = Vector2(randf_range(-150, 150), randf_range(-150, 150))
+			b.t = center + Vector2(randf_range(-80, 80), randf_range(-80, 80))
 			b.run = randf() < 0.6
 			b.wait = randf_range(0.0, 2.0)
 			continue
@@ -36,7 +37,7 @@ func _process(dt: float) -> void:
 		var d: Vector2 = (tgt - p).normalized()
 		var sp: float = 5.5 if b.run else 1.8
 		p += d * sp * dt
-		n.position = Vector3(p.x, world.ground(p.x, p.y), p.y)
+		n.position = Vector3(p.x, world.ground(p.x, p.y, n.position.y + 2.0), p.y)
 		n.rotation.y = lerp_angle(n.rotation.y, atan2(d.x, d.y), minf(1.0, dt * 8.0))
 		_anim(b, "Run" if b.run else "Walk")
 

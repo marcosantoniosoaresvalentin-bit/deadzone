@@ -1,0 +1,39 @@
+// Terreno do Deadzone: mistura grama / terra / rocha / areia pelo peso de cada vértice (COLOR = pesos),
+// texturas em coordenadas do mundo, fundo do mar escurecendo e espuma na beira (igual ao jogo antigo).
+shader_type spatial;
+render_mode diffuse_lambert, specular_disabled;
+uniform sampler2D t_grass : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D t_dirt : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D t_rock : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D t_sand : source_color, filter_linear_mipmap, repeat_enable;
+varying vec3 wp;
+varying vec3 wn;
+void vertex() {
+	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+}
+void fragment() {
+	vec2 p = wp.xz;
+	float mn = sin(p.x * 0.021 + sin(p.y * 0.017) * 1.7) * 0.5 + sin(p.y * 0.026 + sin(p.x * 0.013) * 2.0) * 0.5;
+	vec3 g1 = texture(t_grass, p * 0.10).rgb, g2 = texture(t_grass, p * 0.031 + vec2(0.37, 0.11)).rgb;
+	vec3 grass = mix(g1, g2, 0.5 + 0.25 * mn) * mix(vec3(0.98, 0.92, 0.7), vec3(0.72, 0.84, 0.66), 0.5 + 0.5 * mn);
+	float gl = dot(grass, vec3(0.33));
+	grass = mix(vec3(gl), grass, 0.82);
+	vec3 dirt = mix(texture(t_dirt, p * 0.11).rgb, texture(t_dirt, p * 0.037 + 0.3).rgb, 0.4);
+	vec3 sand = mix(texture(t_sand, p * 0.09).rgb, texture(t_sand, p * 0.029 + 0.6).rgb, 0.35) * 0.86;
+	vec3 an = abs(wn); an /= (an.x + an.y + an.z);
+	vec3 rock = (texture(t_rock, wp.zy * 0.06).rgb * an.x + texture(t_rock, wp.xy * 0.06).rgb * an.z + texture(t_rock, p * 0.06).rgb * an.y) * 0.78;
+	float nz = texture(t_dirt, p * 0.017).r - 0.4;
+	vec4 w = COLOR;
+	w.y = clamp(w.y + nz * 0.6 * w.y * (1.0 - w.y) * 4.0, 0.0, 1.0);
+	w.z = clamp(w.z + nz * 0.5 * w.z * (1.0 - w.z) * 4.0, 0.0, 1.0);
+	w /= max(0.001, w.x + w.y + w.z + w.w);
+	float wet = 1.0 - smoothstep(0.15, 0.9, wp.y);
+	sand *= mix(1.0, 0.62, wet);
+	vec3 col = grass * w.x + dirt * w.y + rock * w.z + sand * w.w;
+	col = mix(col, col * vec3(0.55, 0.7, 0.72), 1.0 - smoothstep(-2.5, 0.0, wp.y));
+	col = mix(col, vec3(0.051, 0.208, 0.314), smoothstep(-1.5, -11.0, wp.y));
+	col = mix(col, vec3(0.93, 0.95, 0.95), 0.45 * smoothstep(0.22, 0.02, abs(wp.y - 0.12)));
+	ALBEDO = col;
+	ROUGHNESS = 0.97;
+}
