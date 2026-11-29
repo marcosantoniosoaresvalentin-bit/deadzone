@@ -5,10 +5,19 @@
 ##    vira o corpo aos poucos (como uma pessoa deitada de verdade); DEITAR de novo levanta e fica de pé;
 ##  - Pulo: impulso (pernas esticam, braços sobem), no ar (pernas encolhidas, braços equilibrando) e
 ##    aterrissagem que amortece; o som da queda é mais forte quanto maior a altura.
+##  - Andar e correr: o analógico só faz andar (mais rápido quanto mais empurrado); para correr é preciso
+##    arrastar o analógico até o botão de correr em cima dele, que trava a corrida (corre para onde a
+##    câmera olha até tocar no analógico de novo, agachar ou deitar). As animações de andar/correr são
+##    nossas (pés presos no chão) e o ritmo acompanha a velocidade de verdade.
+##  - Passos: cada passo toca quando o pé encosta no chão, com o som do chão embaixo (asfalto, calçada,
+##    piso, madeira, metal, grama, terra, cascalho, areia, água); correndo os passos são mais fortes e a
+##    roupa balança junto.
 class_name DZPlayer
 extends CharacterBody3D
 
-const SPEED := 6.2          # correndo (estilo Free Fire: ágil)
+const SPEED := 6.2          # correndo (só com a corrida travada no analógico)
+const WALK_MAX := 1.9       # andando com o analógico todo empurrado
+const WALK_MIN := 0.75      # andando bem devagar (analógico pouco empurrado)
 const CROUCH_SPEED := 1.9   # andando agachado (a animação acompanha essa velocidade)
 const CRAWL_SPEED := 0.95   # rastejando
 const CRAWL_TURN := 2.2     # rad/s: deitado o corpo gira devagar
@@ -18,8 +27,12 @@ const T_DOWN := 1.0         # tempo para deitar (GoProne)
 const T_UP := 0.85          # tempo para levantar (GetUp)
 
 enum Stance { STAND, CROUCH, PRONE }
+const DZPoses = preload("res://scripts/poses.gd")
+const DZSteps = preload("res://scripts/steps.gd")
+const STEP_MARKS := {"Walk": [0.0, 0.5], "Run": [0.0, 0.5], "CrouchWalk": [0.25, 0.75]}
 
 var move_in := Vector2.ZERO  # joystick (x = lado, y = frente)
+var sprint := false          # corrida travada (botão de correr do analógico)
 var yaw := 0.0
 var pitch := -0.18
 var stance := Stance.STAND
@@ -32,6 +45,10 @@ var arm: SpringArm3D
 var shape: CapsuleShape3D
 var col: CollisionShape3D
 var sfx: AudioStreamPlayer3D
+var feet: AudioStreamPlayer3D      # passos
+var gear: AudioStreamPlayer3D      # roupa balançando na corrida
+var _step_anim := ""
+var _step_ph := 0.0
 var _cur_anim := ""
 var _snd := {}
 var _last_ph := 0.0
@@ -70,6 +87,16 @@ func _ready() -> void:
 	sfx.position.y = 0.3
 	sfx.max_polyphony = 3
 	add_child(sfx)
+	feet = AudioStreamPlayer3D.new()
+	feet.unit_size = 5.0
+	feet.max_distance = 45.0
+	feet.position.y = 0.05
+	add_child(feet)
+	gear = AudioStreamPlayer3D.new()
+	gear.unit_size = 4.0
+	gear.max_distance = 30.0
+	gear.position.y = 1.0
+	add_child(gear)
 	for s in [["crawl", 6], ["crouch_down", 2], ["crouch_up", 2], ["jump", 2], ["land", 3]]:
 		var L := []
 		for i in s[1]:
@@ -94,6 +121,7 @@ func jump() -> void:
 		_land = 0.0
 		_force_anim("JumpUp", 0.06)
 		_sound("jump", -2.0)
+		_footstep(-4.0, 1.0)            # o pé empurra o chão
 
 func toggle_crouch() -> void:
 	if busy > 0.0:
@@ -105,9 +133,20 @@ func toggle_prone() -> void:
 		return
 	set_stance(Stance.STAND if stance == Stance.PRONE else Stance.PRONE)
 
+## trava/destrava a corrida (botão de correr do analógico); agachado ou deitado, levanta para correr
+func set_sprint(on: bool) -> void:
+	if on == sprint:
+		return
+	sprint = on
+	if on and stance != Stance.STAND:
+		set_stance(Stance.STAND)
+		sprint = true
+
 func set_stance(s: Stance) -> void:
 	if s == stance:
 		return
+	if s != Stance.STAND:
+		sprint = false                 # agachar/deitar para a corrida
 	var was := stance
 	stance = s
 	crouch = s == Stance.CROUCH
@@ -137,7 +176,10 @@ func _physics_process(dt: float) -> void:
 	arm.rotation = Vector3(pitch, yaw, 0)
 	var f := Vector3(sin(yaw), 0, cos(yaw)) * -1.0
 	var r := Vector3(cos(yaw), 0, -sin(yaw))
+	var running := sprint and stance == Stance.STAND
 	var dir := (r * move_in.x + f * move_in.y)
+	if running:
+		dir = f                          # corrida travada: corre para onde a câmera olha
 	if dir.length() > 1.0:
 		dir = dir.normalized()
 	busy = maxf(0.0, busy - dt)
@@ -146,6 +188,12 @@ func _physics_process(dt: float) -> void:
 		sp = CROUCH_SPEED
 	elif stance == Stance.PRONE:
 		sp = CRAWL_SPEED
+	elif not running:
+		# andando: mais rápido quanto mais o analógico é empurrado (sem travar não corre)
+		var amt := minf(move_in.length(), 1.0)
+		sp = lerpf(WALK_MIN, WALK_MAX, smoothstep(0.12, 0.92, amt))
+		if dir.length() > 0.05:
+			dir = dir.normalized()
 	if busy > 0.0:
 		dir = Vector3.ZERO
 	# deitado: o corpo vira aos poucos para onde vai e só rasteja bem quando já está virado
@@ -185,10 +233,15 @@ func _physics_process(dt: float) -> void:
 
 ## tocou o chão depois de pular/cair: o corpo amortece e o som acompanha a força da queda
 func _landed(speed: float) -> void:
-	_land = 0.32
-	if stance == Stance.STAND:
+	var keep_running := sprint and _moving_fast()      # correndo: a corrida continua sem parar para amortecer
+	_land = 0.0 if keep_running else 0.32
+	if stance == Stance.STAND and not keep_running:
 		_force_anim("Land", 0.05)
 	_sound("land", lerpf(-12.0, 0.0, clampf((speed - 2.0) / 9.0, 0.0, 1.0)))
+	_footstep(lerpf(-3.0, 2.0, clampf((speed - 2.0) / 7.0, 0.0, 1.0)), 0.94)   # os dois pés no chão
+
+func _moving_fast() -> bool:
+	return Vector2(velocity.x, velocity.z).length() > 3.0
 
 func _animate(moving: bool, amount: float, dt: float) -> void:
 	if ap == null:
@@ -224,7 +277,76 @@ func _animate(moving: bool, amount: float, dt: float) -> void:
 			else:
 				_play("CrouchIdle", 0.25)
 		_:
-			_play(("Walk" if amount < 0.55 else "Run") if moving else "Idle")
+			if moving:
+				_play_gait("Run" if sprint else "Walk", v)
+			else:
+				_play("Idle")
+	_gait_steps()
+
+## andar/correr: troca mantendo o passo (o pé que estava no chão continua no chão) e acerta o ritmo
+## da animação com a velocidade de verdade (os pés não escorregam)
+func _play_gait(n: String, v: float) -> void:
+	var G: Dictionary = DZPoses.GAITS.get(n, {})
+	if _cur_anim != n and ap.has_animation(n):
+		var ph := 0.0
+		if _cur_anim in ["Walk", "Run"] and ap.is_playing():
+			var a := ap.get_animation(_cur_anim)
+			ph = fmod(ap.current_animation_position / a.length, 1.0)
+		_cur_anim = n
+		ap.play(n, 0.22)
+		ap.seek(ph * ap.get_animation(n).length, true)
+	if not G.is_empty():
+		ap.speed_scale = clampf(v / float(G.v), 0.45, 1.6)
+
+## passo: quando o pé encosta no chão (marcas de cada animação), toca o som do chão embaixo
+func _gait_steps() -> void:
+	if not STEP_MARKS.has(_cur_anim) or not ap.is_playing() or ap.current_animation != _cur_anim:
+		_step_anim = ""
+		return
+	var a := ap.get_animation(_cur_anim)
+	var ph := fmod(ap.current_animation_position / a.length, 1.0)
+	if _step_anim != _cur_anim:
+		_step_anim = _cur_anim
+		_step_ph = ph
+		return
+	for mark in STEP_MARKS[_cur_anim]:
+		var m: float = mark
+		if (_step_ph < m and ph >= m) or (_step_ph > ph and (m <= ph or m > _step_ph)):
+			match _cur_anim:
+				"Run":
+					_footstep(0.0, 0.96)
+					_gear()
+				"CrouchWalk":
+					_footstep(-12.0, 1.04)
+				_:
+					var v := Vector2(velocity.x, velocity.z).length()
+					_footstep(lerpf(-11.0, -6.0, clampf((v - WALK_MIN) / (WALK_MAX - WALK_MIN), 0.0, 1.0)), 1.0)
+	_step_ph = ph
+
+var debug_steps := false
+
+func _footstep(vol: float, pitch: float) -> void:
+	var kind := DZSteps.kind_at(get_world_3d().direct_space_state, global_position, [get_rid()])
+	if debug_steps:
+		print("PASSO %s %s %.1f dB v=%.2f" % [_cur_anim, kind, vol, Vector2(velocity.x, velocity.z).length()])
+	var st := DZSteps.pick(kind)
+	if st == null:
+		return
+	feet.stream = st
+	feet.pitch_scale = pitch * randf_range(0.95, 1.05)
+	feet.volume_db = vol + randf_range(-1.5, 0.5)
+	feet.play()
+
+func _gear() -> void:
+	if randf() < 0.35:
+		return
+	var st := DZSteps.pick("roupa")
+	if st == null:
+		return
+	gear.stream = st
+	gear.pitch_scale = randf_range(0.9, 1.1)
+	gear.volume_db = randf_range(-4.0, 0.0)
+	gear.play()
 
 ## som de arrastar a cada puxada (duas por ciclo do rastejar): toca quando o cotovelo apoia no chão
 ## (1/4 do ciclo = esquerdo, 3/4 = direito) e o arrasto da roupa acompanha a puxada do corpo.

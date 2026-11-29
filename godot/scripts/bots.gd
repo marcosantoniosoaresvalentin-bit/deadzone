@@ -27,6 +27,8 @@ func _process(dt: float) -> void:
 		b.wait -= dt
 		if b.wait > 0.0:
 			_anim(b, "Idle")
+			if b.ap:
+				(b.ap as AnimationPlayer).speed_scale = 1.0
 			continue
 		if p.distance_to(b.t as Vector2) < 1.5 or b.t == Vector2.ZERO:
 			b.t = center + Vector2(randf_range(-80, 80), randf_range(-80, 80))
@@ -40,6 +42,8 @@ func _process(dt: float) -> void:
 		n.position = Vector3(p.x, world.ground(p.x, p.y, n.position.y + 2.0), p.y)
 		n.rotation.y = lerp_angle(n.rotation.y, atan2(d.x, d.y), minf(1.0, dt * 8.0))
 		_anim(b, "Run" if b.run else "Walk")
+		if b.ap:
+			(b.ap as AnimationPlayer).speed_scale = sp / (6.2 if b.run else 1.6)   # ritmo dos passos = velocidade
 
 func _anim(b: Dictionary, a: String) -> void:
 	if b.anim == a or b.ap == null:

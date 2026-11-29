@@ -40,4 +40,14 @@ Sons de agachar, pulo e aterrissagem (godot/assets/sfx: crouch_*, jump_*, land_*
 - "Swishes Sound Pack" — artisticdude (https://opengameart.org/content/swishes-sound-pack) — CC0
 - e os mesmos pacotes de pano, passos, baques e corpo no chão listados acima
 
+Passos da versão Godot (godot/assets/sfx/passos: asfalto/calçada, piso, madeira, metal, grama, terra, cascalho,
+areia e água), a partir de gravações reais (recortadas, filtradas, com volume igualado e misturadas):
+- "Footsteps on different surfaces" — congusbongus (https://opengameart.org/content/footsteps-on-different-surfaces) —
+  CC-BY 3.0, feito a partir de gravações do freesound.org: "footstep-concrete", "footstep-grass" e "footstep-wood"
+  de swuing (CC-BY 3.0), "boots on aluminum ladder 01" de Eelke (CC-BY 3.0), "Water Footsteps" de EminYILDIRIM
+  (CC-BY 3.0), "Squeaky footstep" de ceberation (CC-BY 3.0) e "Gravel Footsteps" de Ali_6868 (CC0)
+- "Sand Step Movement Sounds (Yo Frankie!)" — lamoot / Blender Foundation (https://opengameart.org/content/sand-step-movement-sounds-yo-frankie) — CC-BY 3.0
+- "Water Step Splashes (Yo Frankie!)" — lamoot / Blender Foundation (https://opengameart.org/content/water-step-splashes-yo-frankie) — CC-BY 3.0
+- "Fantozzi's Footsteps (Grass/Sand & Stone)" e "Cloth swing sounds" (listados acima)
+
 Música do lobby e da tela de carregamento (versão Godot): "Dead-Zone", criada pelo dono do jogo no Suno (plano pago).

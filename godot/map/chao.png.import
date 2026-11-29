@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://bbowc2jj22hha"
+path="res://.godot/imported/chao.png-ad6d25d8e02682e39be7e79e634a67da.image"
+
+[deps]
+
+source_file="res://map/chao.png"
+dest_files=["res://.godot/imported/chao.png-ad6d25d8e02682e39be7e79e634a67da.image"]
+
+[params]
+

@@ -47,7 +47,7 @@ func _ready() -> void:
 			player.move_in = Vector2(0, 1)
 		if a == "--crouch":
 			player.toggle_crouch()
-		if a == "--actest":
+		if a.begins_with("--actest"):
 			add_child(load("res://tools/actest.gd").new())
 	hud = DZHud.new()
 	hud.player = player
