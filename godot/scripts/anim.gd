@@ -71,6 +71,9 @@ static func attach(model_root: Node3D) -> AnimationPlayer:
 	var skel := find_skeleton(model_root)
 	if skel == null:
 		return null
+	# o repouso dos ossos veio vazio na importação: usa a pose real como repouso
+	for i in skel.get_bone_count():
+		skel.set_bone_rest(i, Transform3D(Basis(skel.get_bone_pose_rotation(i)).scaled(skel.get_bone_pose_scale(i)), skel.get_bone_pose_position(i)))
 	if _lib == null:
 		_lib = _build(model_root, skel)
 	var ap := AnimationPlayer.new()
@@ -185,6 +188,17 @@ static func _build(model_root: Node3D, skel: Skeleton3D) -> AnimationLibrary:
 					var pr: Quaternion = skel_rot if p == "" else aw[p]
 					var local: Quaternion = (pr.inverse() * (aw[b] as Quaternion)).normalized()
 					out.rotation_track_insert_key(tracks[b], time, local)
+		_hips_track(out, model_root, skel)
 		lib.add_animation(String(anim_name), out)
 	src.free()
+	DZProne.build(lib, D, l0t, tgt_base, skel_rot, model_root, skel)
 	return lib
+
+## quadril parado na altura de pé (as animações de deitar mexem na altura; as outras precisam da trilha também)
+static func _hips_track(out: Animation, model_root: Node3D, skel: Skeleton3D) -> void:
+	var hi := skel.find_bone("Hips")
+	if hi < 0:
+		return
+	var t := out.add_track(Animation.TYPE_POSITION_3D)
+	out.track_set_path(t, NodePath(str(model_root.get_path_to(skel)) + ":Hips"))
+	out.position_track_insert_key(t, 0.0, skel.get_bone_pose_position(hi))

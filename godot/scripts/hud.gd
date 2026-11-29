@@ -45,6 +45,10 @@ func _ready() -> void:
 	cb.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	cb.position = Vector2(-290, -110)
 	cb.button_down.connect(func(): player.toggle_crouch())
+	var pb := _btn(root, "DEITAR", Vector2.ZERO, Vector2(120, 80))
+	pb.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	pb.position = Vector2(-290, -205)
+	pb.button_down.connect(func(): player.toggle_prone())
 
 func _btn(parent: Control, t: String, pos: Vector2, size: Vector2) -> Button:
 	var b := Button.new()
