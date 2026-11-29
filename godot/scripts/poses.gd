@@ -1,4 +1,5 @@
-## DEITAR e RASTEJAR do Deadzone — animações feitas aqui, osso por osso (nada copiado de outro jogo).
+## POSES do Deadzone — animações feitas aqui, osso por osso (nada copiado de outro jogo):
+## deitar/rastejar/levantar, agachar/andar agachado e pulo (impulso, no ar, aterrissagem).
 ##
 ## Cada pose é descrita no espaço do personagem em pé, de frente para +Z (esquerda = +X, cima = +Y):
 ##   lay   = quanto o corpo gira para a frente até ficar deitado (0 = em pé, 90 = deitado de bruços)
@@ -7,10 +8,14 @@
 ##   sway/roll = o quadril balança e gira durante o rastejar; twist = o peito compensa
 ##   la/lf/lh, ra/rf/rh = direção do braço, antebraço e mão (esquerda/direita)
 ##   lu/ll/lt, ru/rl/rt = direção da coxa, canela e pé
+##   lfoot/rfoot (opcional) = onde o pé fica (lado, altura, frente; em fração da altura do corpo, a partir
+##       do lugar do pé em pé): a perna é calculada (IK) para o pé ficar ali, apoiado no chão mesmo com o
+##       quadril baixo — usado no agachar, andar agachado e aterrissagem
 ## As direções são do mundo do personagem (o chão está em -Y, a frente em +Z).
 ##
 ## Clipes: GoProne (deita: ajoelha, apoia as mãos e desce), ProneIdle (deitado respirando),
-## ProneCrawl (rastejar: cotovelo e joelho opostos puxam o corpo), GetUp (levanta).
+## ProneCrawl (rastejar: cotovelo e joelho opostos puxam o corpo), GetUp (levanta),
+## CrouchIdle / CrouchWalk (agachado parado / andando), JumpUp (impulso), JumpAir (no ar), Land (aterrissagem).
 extends RefCounted
 
 const FPS := 30.0
@@ -23,6 +28,9 @@ static var _hips0 := Vector3.ZERO
 static var _ground := 0.0
 static var _H := 1.0
 static var _hipref := 0.0
+static var _footref := {}     # lado -> posição do tornozelo em pé
+static var _len1 := {}        # lado -> comprimento da coxa
+static var _len2 := {}        # lado -> comprimento da canela
 
 # ---------------- poses ----------------
 static func _v(x: float, y: float, z: float) -> Vector3:
@@ -91,6 +99,113 @@ static func crawl(ph: float) -> Dictionary:
 	P.lt = _v(0.05, -0.55, -0.83).lerp(_v(-0.55, -0.45, -0.7), R)
 	return P
 
+## de pé com as pernas calculadas (para misturar com as poses de agachar/aterrissar)
+static func stand_ik() -> Dictionary:
+	var P := stand()
+	P.lfoot = _v(0, 0, 0)
+	P.rfoot = _v(0, 0, 0)
+	P.lt = _v(0.06, -0.25, 1)
+	P.rt = _v(-0.06, -0.25, 1)
+	return P
+
+## agachado: quadril baixo, joelhos à frente, pé esquerdo à frente e calcanhar direito levantado,
+## tronco inclinado, cabeça olhando à frente, braços prontos
+static func crouch() -> Dictionary:
+	var P := stand()
+	P.lay = 18.0
+	P.hip = 0.34
+	P.bend = 9.0
+	P.neck = 10.0
+	P.head = 16.0
+	P.la = _v(0.24, -0.78, 0.55)
+	P.lf = _v(-0.04, -0.5, 0.86)
+	P.lh = _v(-0.04, -0.55, 0.83)
+	P.ra = _v(-0.24, -0.78, 0.55)
+	P.rf = _v(0.04, -0.5, 0.86)
+	P.rh = _v(0.04, -0.55, 0.83)
+	P.lfoot = _v(0.02, 0.0, 0.07)
+	P.rfoot = _v(-0.02, 0.012, -0.07)
+	P.lt = _v(0.08, -0.22, 1)
+	P.rt = _v(-0.06, -0.62, 0.78)
+	return P
+
+## andando agachado (ph 0..1): passos curtos, pé sobe ao avançar, quadril balança, braços em contrapeso
+static func crouch_walk(ph: float) -> Dictionary:
+	var P := crouch()
+	var a := TAU * ph
+	var s := sin(a)
+	var c := cos(a)
+	var A := 0.16
+	P.lfoot = _v(0.025, 0.055 * maxf(0.0, c), A * s)
+	P.rfoot = _v(-0.025, 0.055 * maxf(0.0, -c), -A * s)
+	P.lt = _v(0.08, -0.22 - 0.3 * maxf(0.0, -s), 1)
+	P.rt = _v(-0.08, -0.22 - 0.3 * maxf(0.0, s), 1)
+	P.hip = 0.345 - 0.012 * cos(2.0 * a)
+	P.lay = 20.0
+	P.twist = 7.0 * s
+	P.sway = -3.0 * s
+	P.roll = 2.5 * s
+	P.la = _v(0.24, -0.78, 0.55 - 0.25 * s)
+	P.ra = _v(-0.24, -0.78, 0.55 + 0.25 * s)
+	return P
+
+## impulso do pulo: pernas esticadas, pontas dos pés para baixo, braços subindo à frente
+static func jump_push() -> Dictionary:
+	var P := stand()
+	P.lay = 5.0
+	P.bend = -3.0
+	P.head = 4.0
+	P.la = _v(0.22, 0.15, 0.96)
+	P.lf = _v(0.1, 0.45, 0.88)
+	P.lh = _v(0.06, 0.35, 0.93)
+	P.ra = _v(-0.22, 0.15, 0.96)
+	P.rf = _v(-0.1, 0.45, 0.88)
+	P.rh = _v(-0.06, 0.35, 0.93)
+	P.lu = _v(0.05, -1, 0.04)
+	P.ll = _v(0.04, -1, -0.12)
+	P.lt = _v(0.03, -0.9, 0.42)
+	P.ru = _v(-0.05, -1, -0.12)
+	P.rl = _v(-0.04, -1, -0.2)
+	P.rt = _v(-0.03, -0.92, 0.38)
+	return P
+
+## no ar: pernas encolhidas (uma mais à frente), braços abertos equilibrando
+static func jump_air(ph := 0.0) -> Dictionary:
+	var P := stand()
+	var s := sin(TAU * ph)
+	P.lay = 8.0
+	P.bend = 6.0
+	P.head = 8.0
+	P.la = _v(0.78, -0.32 + 0.06 * s, 0.42)
+	P.lf = _v(0.55, 0.12, 0.75)
+	P.lh = _v(0.45, 0.0, 0.85)
+	P.ra = _v(-0.78, -0.3 - 0.06 * s, 0.4)
+	P.rf = _v(-0.55, 0.1, 0.75)
+	P.rh = _v(-0.45, 0.0, 0.85)
+	P.lu = _v(0.08, -0.62, 0.78)
+	P.ll = _v(0.06, -0.88, -0.45)
+	P.lt = _v(0.05, -0.55, 0.82)
+	P.ru = _v(-0.08, -0.85, 0.48)
+	P.rl = _v(-0.06, -0.78, -0.62)
+	P.rt = _v(-0.05, -0.65, 0.75)
+	return P
+
+## aterrissagem: o corpo amortece (quadril desce, joelhos dobram, braços à frente) com os pés no chão
+static func land_impact() -> Dictionary:
+	var P := crouch()
+	P.hip = 0.40
+	P.lay = 13.0
+	P.bend = 6.0
+	P.head = 10.0
+	P.la = _v(0.35, -0.72, 0.6)
+	P.lf = _v(0.15, -0.45, 0.88)
+	P.ra = _v(-0.35, -0.72, 0.6)
+	P.rf = _v(-0.15, -0.45, 0.88)
+	P.lfoot = _v(0.01, 0.0, 0.025)
+	P.rfoot = _v(-0.01, 0.0, -0.025)
+	P.rt = _v(-0.06, -0.25, 1)
+	return P
+
 static func _mix(A: Dictionary, B: Dictionary, t: float) -> Dictionary:
 	var o := {}
 	for k in A:
@@ -129,9 +244,35 @@ static func _apply(P: Dictionary) -> void:
 		D.aim(s + "Arm", s + "ForeArm", yq * (P[k + "a"] as Vector3))
 		D.aim(s + "ForeArm", s + "Hand", yq * (P[k + "f"] as Vector3))
 		D.aim(s + "Hand", s + "HandMiddle1", yq * (P[k + "h"] as Vector3))
-		D.aim(s + "UpLeg", s + "Leg", yq * (P[k + "u"] as Vector3))
-		D.aim(s + "Leg", s + "Foot", yq * (P[k + "l"] as Vector3))
+		if P.has(k + "foot") and _footref.has(s):
+			# perna calculada: o pé vai para o lugar pedido, apoiado no chão mesmo com o quadril baixo
+			var drop: float = 0.0 if P.hip < 0.0 else _hipref - (_ground + P.hip * _H)
+			var off: Vector3 = P[k + "foot"]
+			var fr: Vector3 = _footref[s]
+			var hc: Vector3 = D.wpos["Hips"]
+			var tgt := Vector3(fr.x + off.x * _H, fr.y + drop + off.y * _H, fr.z + off.z * _H)
+			tgt = hc + yq * (tgt - hc)
+			_leg_ik(s, tgt, yq * Vector3(0.22 if s == "Left" else -0.22, 0, 1))
+		else:
+			D.aim(s + "UpLeg", s + "Leg", yq * (P[k + "u"] as Vector3))
+			D.aim(s + "Leg", s + "Foot", yq * (P[k + "l"] as Vector3))
 		D.aim(s + "Foot", s + "ToeBase", yq * (P[k + "t"] as Vector3))
+
+## perna de 2 ossos: acha o joelho (lei dos cossenos) para o tornozelo chegar no alvo; o joelho aponta para "pole"
+static func _leg_ik(s: String, target: Vector3, pole: Vector3) -> void:
+	var D = _D
+	var hj: Vector3 = D.wpos[s + "UpLeg"]
+	var v := target - hj
+	var L1: float = _len1[s]
+	var L2: float = _len2[s]
+	var d := clampf(v.length(), absf(L1 - L2) + 0.001, L1 + L2 - 0.001)
+	var vn := v.normalized()
+	var p := (pole - vn * pole.dot(vn)).normalized()
+	var a := (L1 * L1 + d * d - L2 * L2) / (2.0 * d)
+	var h := sqrt(maxf(0.0, L1 * L1 - a * a))
+	var knee := hj + vn * a + p * h
+	D.aim(s + "UpLeg", s + "Leg", knee - hj)
+	D.aim(s + "Leg", s + "Foot", (hj + vn * d) - (D.wpos[s + "Leg"] as Vector3))
 
 static func _key(out: Animation, tr: Dictionary, hp: int, t: float, P: Dictionary) -> void:
 	_apply(P)
@@ -194,6 +335,11 @@ static func build(lib: AnimationLibrary, D, l0t: Dictionary, tgt_base: Quaternio
 	_hipref = (D.wpos["Hips"] as Vector3).y
 	_H = ((D.wpos["Head"] as Vector3).y - _ground) * 1.1 if D.wpos.has("Head") else 1.0
 	_ground -= _H * 0.03     # o tornozelo fica um pouco acima do chão
+	for sd in ["Left", "Right"]:
+		if D.wpos.has(sd + "Foot") and D.wpos.has(sd + "Leg") and D.wpos.has(sd + "UpLeg"):
+			_footref[sd] = D.wpos[sd + "Foot"]
+			_len1[sd] = ((D.wpos[sd + "Leg"] as Vector3) - (D.wpos[sd + "UpLeg"] as Vector3)).length()
+			_len2[sd] = ((D.wpos[sd + "Foot"] as Vector3) - (D.wpos[sd + "Leg"] as Vector3)).length()
 	var go := [[0.0, stand()], [0.3, kneel()], [0.62, hands()], [1.0, prone()]]
 	var up := [[0.0, prone()], [0.35, hands()], [0.68, kneel()], [1.0, stand()]]
 	_clip(lib, "GoProne", 1.0, false, func(u): return _seq(go, u), root, skel)
@@ -204,3 +350,16 @@ static func build(lib: AnimationLibrary, D, l0t: Dictionary, tgt_base: Quaternio
 		P.hip = 0.115 + 0.004 * sin(TAU * u)
 		return P, root, skel)
 	_clip(lib, "ProneCrawl", 1.4, true, func(u): return crawl(u), root, skel)
+	# agachar
+	_clip(lib, "CrouchIdle", 2.4, true, func(u):
+		var P := crouch()
+		P.hip += 0.004 * sin(TAU * u)       # respiração
+		P.bend += 1.2 * sin(TAU * u)
+		return P, root, skel)
+	_clip(lib, "CrouchWalk", 0.61, true, func(u): return crouch_walk(u), root, skel)
+	# pulo
+	var jp := [[0.0, jump_push()], [0.4, jump_push()], [1.0, jump_air()]]
+	_clip(lib, "JumpUp", 0.32, false, func(u): return _seq(jp, u), root, skel)
+	_clip(lib, "JumpAir", 1.2, true, func(u): return jump_air(u), root, skel)
+	var ld := [[0.0, land_impact()], [0.22, land_impact()], [1.0, stand_ik()]]
+	_clip(lib, "Land", 0.45, false, func(u): return _seq(ld, u), root, skel)

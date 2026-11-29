@@ -45,6 +45,10 @@ func _ready() -> void:
 			player.toggle_prone()
 		if a == "--move":
 			player.move_in = Vector2(0, 1)
+		if a == "--crouch":
+			player.toggle_crouch()
+		if a == "--actest":
+			add_child(load("res://tools/actest.gd").new())
 	hud = DZHud.new()
 	hud.player = player
 	hud.main = self

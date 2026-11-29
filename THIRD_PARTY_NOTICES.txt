@@ -33,5 +33,11 @@ do OpenGameArt (recortadas, filtradas e mixadas):
 - "Fantozzi's Footsteps (Grass/Sand & Stone)" — Fantozzi / qubodup (https://opengameart.org/content/fantozzis-footsteps-grasssand-stone) — CC0
 - "20 Rustles of dry leaves" — qubodup (https://opengameart.org/content/20-rustles-dry-leaves) — CC0
 - "Footsteps Leather, Cloth, Armor" — HaelDB (https://opengameart.org/content/footsteps-leather-cloth-armor) — CC0
+Sons de agachar, pulo e aterrissagem (godot/assets/sfx: crouch_*, jump_*, land_*), também a partir de gravações reais:
+- "Cloth swing sounds" — Vinrax (https://opengameart.org/content/cloth-swing-sounds) — CC-BY 3.0
+- "Jump Landing Sound" — qubodup / MentalSanityOff (https://opengameart.org/content/jump-landing-sound) — CC0
+- "Jump Landing" — Macro (https://opengameart.org/content/jump-landing) — CC0
+- "Swishes Sound Pack" — artisticdude (https://opengameart.org/content/swishes-sound-pack) — CC0
+- e os mesmos pacotes de pano, passos, baques e corpo no chão listados acima
 
 Música do lobby e da tela de carregamento (versão Godot): "Dead-Zone", criada pelo dono do jogo no Suno (plano pago).

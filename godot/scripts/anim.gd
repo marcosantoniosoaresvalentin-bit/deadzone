@@ -9,7 +9,7 @@ const BAKE := ["Hips", "Spine", "Spine1", "Spine2", "Neck", "Head", "LeftShoulde
 	"RightShoulder", "RightArm", "RightForeArm", "RightHand", "LeftUpLeg", "LeftLeg", "LeftFoot", "LeftToeBase",
 	"RightUpLeg", "RightLeg", "RightFoot", "RightToeBase"]
 const FRAMES := 30
-const DZProne = preload("res://scripts/prone.gd")
+const DZPoses = preload("res://scripts/poses.gd")
 
 static var _lib: AnimationLibrary = null
 
@@ -192,7 +192,7 @@ static func _build(model_root: Node3D, skel: Skeleton3D) -> AnimationLibrary:
 		_hips_track(out, model_root, skel)
 		lib.add_animation(String(anim_name), out)
 	src.free()
-	DZProne.build(lib, D, l0t, tgt_base, skel_rot, model_root, skel)
+	DZPoses.build(lib, D, l0t, tgt_base, skel_rot, model_root, skel)
 	return lib
 
 ## quadril parado na altura de pé (as animações de deitar mexem na altura; as outras precisam da trilha também)

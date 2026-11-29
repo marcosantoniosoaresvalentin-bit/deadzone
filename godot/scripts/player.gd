@@ -1,11 +1,15 @@
-## Jogador: corpo com física, três posturas (em pé, agachado, deitado), câmera em 3ª pessoa no ombro e animações.
-## Deitado: o corpo desce (ajoelha, apoia as mãos e deita), rasteja devagar com o som de arrastar no chão
-## a cada puxada do cotovelo e vira o corpo aos poucos (como uma pessoa deitada de verdade).
+## Jogador: corpo com física, três posturas (em pé, agachado, deitado), pulo, câmera em 3ª pessoa no ombro,
+## animações e sons de verdade (gravações reais: roupa, coturno, terra, corpo no chão).
+##  - Agachar: o corpo abaixa de verdade (quadril desce, joelhos dobram, pés no chão) e anda agachado;
+##  - Deitar: ajoelha, apoia as mãos e deita; rasteja devagar com o som do arrasto a cada puxada do cotovelo;
+##    vira o corpo aos poucos (como uma pessoa deitada de verdade); DEITAR de novo levanta e fica de pé;
+##  - Pulo: impulso (pernas esticam, braços sobem), no ar (pernas encolhidas, braços equilibrando) e
+##    aterrissagem que amortece; o som da queda é mais forte quanto maior a altura.
 class_name DZPlayer
 extends CharacterBody3D
 
 const SPEED := 6.2          # correndo (estilo Free Fire: ágil)
-const CROUCH_SPEED := 2.8
+const CROUCH_SPEED := 1.9   # andando agachado (a animação acompanha essa velocidade)
 const CRAWL_SPEED := 0.95   # rastejando
 const CRAWL_TURN := 2.2     # rad/s: deitado o corpo gira devagar
 const JUMP := 5.2
@@ -29,9 +33,12 @@ var shape: CapsuleShape3D
 var col: CollisionShape3D
 var sfx: AudioStreamPlayer3D
 var _cur_anim := ""
-var _crawl_sounds: Array = []
+var _snd := {}
 var _last_ph := 0.0
 var _last_crawl := -1
+var _air := 0.0              # tempo no ar
+var _jumped := false
+var _land := 0.0             # tempo da aterrissagem ainda tocando
 
 func _ready() -> void:
 	col = CollisionShape3D.new()
@@ -61,9 +68,15 @@ func _ready() -> void:
 	sfx.unit_size = 6.0
 	sfx.max_distance = 40.0
 	sfx.position.y = 0.3
+	sfx.max_polyphony = 3
 	add_child(sfx)
-	for i in 6:
-		_crawl_sounds.append(load("res://assets/sfx/crawl_%d.wav" % i))
+	for s in [["crawl", 6], ["crouch_down", 2], ["crouch_up", 2], ["jump", 2], ["land", 3]]:
+		var L := []
+		for i in s[1]:
+			L.append(load("res://assets/sfx/%s_%d.wav" % [s[0], i]))
+		_snd[s[0]] = L
+	_snd["prone_down"] = [load("res://assets/sfx/prone_down.wav")]
+	_snd["prone_up"] = [load("res://assets/sfx/prone_up.wav")]
 
 func look(dx: float, dy: float) -> void:
 	yaw -= dx * 0.0042
@@ -72,14 +85,15 @@ func look(dx: float, dy: float) -> void:
 func jump() -> void:
 	if busy > 0.0:
 		return
-	if stance == Stance.PRONE:
-		set_stance(Stance.CROUCH)    # pular deitado = levantar para agachado
-		return
-	if stance == Stance.CROUCH:
-		set_stance(Stance.STAND)
+	if stance != Stance.STAND:
+		set_stance(Stance.STAND)      # pular agachado/deitado = levantar
 		return
 	if is_on_floor():
 		velocity.y = JUMP
+		_jumped = true
+		_land = 0.0
+		_force_anim("JumpUp", 0.06)
+		_sound("jump", -2.0)
 
 func toggle_crouch() -> void:
 	if busy > 0.0:
@@ -89,7 +103,7 @@ func toggle_crouch() -> void:
 func toggle_prone() -> void:
 	if busy > 0.0:
 		return
-	set_stance(Stance.CROUCH if stance == Stance.PRONE else Stance.PRONE)
+	set_stance(Stance.STAND if stance == Stance.PRONE else Stance.PRONE)
 
 func set_stance(s: Stance) -> void:
 	if s == stance:
@@ -100,11 +114,15 @@ func set_stance(s: Stance) -> void:
 	if s == Stance.PRONE:
 		busy = T_DOWN
 		_force_anim("GoProne", 0.15)
-		_play_sfx(load("res://assets/sfx/prone_down.wav"), 0.0)
+		_sound("prone_down", 0.0)
 	elif was == Stance.PRONE:
 		busy = T_UP
 		_force_anim("GetUp", 0.1)
-		_play_sfx(load("res://assets/sfx/prone_up.wav"), 0.0)
+		_sound("prone_up", 0.0)
+	elif s == Stance.CROUCH:
+		_sound("crouch_down", -1.0)
+	else:
+		_sound("crouch_up", -2.0)
 	_shape_for(s)
 
 ## cápsula de colisão de cada postura (deitado fica baixa para passar embaixo de coisas)
@@ -144,7 +162,16 @@ func _physics_process(dt: float) -> void:
 	velocity.z = dir.z * sp
 	if not is_on_floor():
 		velocity.y -= GRAVITY * dt
+	var vy := velocity.y
 	move_and_slide()
+	# no ar / aterrissagem
+	if is_on_floor():
+		if (_jumped or _air > 0.3) and stance != Stance.PRONE:
+			_landed(-vy)
+		_air = 0.0
+		_jumped = false
+	else:
+		_air += dt
 	_animate(moving, dir.length(), dt)
 	# câmera desce junto com o corpo
 	var ch: float = [1.65, 1.2, 0.72][stance]
@@ -156,27 +183,48 @@ func _physics_process(dt: float) -> void:
 		global_position = Vector3(0, 30, 0)
 		velocity = Vector3.ZERO
 
+## tocou o chão depois de pular/cair: o corpo amortece e o som acompanha a força da queda
+func _landed(speed: float) -> void:
+	_land = 0.32
+	if stance == Stance.STAND:
+		_force_anim("Land", 0.05)
+	_sound("land", lerpf(-12.0, 0.0, clampf((speed - 2.0) / 9.0, 0.0, 1.0)))
+
 func _animate(moving: bool, amount: float, dt: float) -> void:
 	if ap == null:
 		return
+	model.scale = Vector3.ONE * DZChar.S
 	if busy > 0.0:
 		return   # GoProne / GetUp tocando
+	if _land > 0.0:
+		_land -= dt
+		if not (moving and _land < 0.16):
+			return    # deixa a aterrissagem amortecer (andando, já emenda na corrida)
+	if not is_on_floor() and stance == Stance.STAND:
+		if _cur_anim == "JumpUp" and ap.is_playing():
+			return
+		if _jumped or _air > 0.25:
+			ap.speed_scale = 1.0
+			_play("JumpAir", 0.2)
+			return
 	ap.speed_scale = 1.0
+	var v := Vector2(velocity.x, velocity.z).length()
 	match stance:
 		Stance.PRONE:
 			if moving:
 				_play("ProneCrawl", 0.25)
-				var v := Vector2(velocity.x, velocity.z).length()
 				ap.speed_scale = clampf(v / CRAWL_SPEED, 0.35, 1.3)
 				_crawl_steps()
 			else:
 				_play("ProneIdle", 0.3)
 		Stance.CROUCH:
-			_play("Walk" if moving else "Idle")
+			if moving:
+				_play("CrouchWalk", 0.2)
+				ap.speed_scale = clampf(v / CROUCH_SPEED, 0.4, 1.3)
+			else:
+				_play("CrouchIdle", 0.25)
 		_:
 			_play(("Walk" if amount < 0.55 else "Run") if moving else "Idle")
-	var sy: float = DZChar.S * (0.72 if stance == Stance.CROUCH else 1.0)
-	model.scale.y = lerpf(model.scale.y, sy, minf(1.0, dt * 10.0))
 
 ## som de arrastar a cada puxada (duas por ciclo do rastejar): toca quando o cotovelo apoia no chão
 ## (1/4 do ciclo = esquerdo, 3/4 = direito) e o arrasto da roupa acompanha a puxada do corpo.
@@ -188,19 +236,26 @@ func _crawl_steps() -> void:
 	var ph := fmod(ap.current_animation_position / a.length, 1.0)
 	for mark in [0.25, 0.75]:
 		if (_last_ph < mark and ph >= mark) or (_last_ph > ph and mark <= ph):
-			var k := randi() % _crawl_sounds.size()
+			var L: Array = _snd["crawl"]
+			var k := randi() % L.size()
 			if k == _last_crawl:
-				k = (k + 1) % _crawl_sounds.size()
+				k = (k + 1) % L.size()
 			_last_crawl = k
-			_play_sfx(_crawl_sounds[k], randf_range(-0.05, 0.05))
+			_play_sfx(L[k], randf_range(-0.05, 0.05), randf_range(-3.0, 0.0))
 	_last_ph = ph
 
-func _play_sfx(st: AudioStream, pitch_var: float) -> void:
+func _sound(kind: String, vol: float) -> void:
+	var L: Array = _snd.get(kind, [])
+	if L.is_empty():
+		return
+	_play_sfx(L[randi() % L.size()], randf_range(-0.04, 0.04), vol + randf_range(-1.5, 0.0))
+
+func _play_sfx(st: AudioStream, pitch_var: float, vol := 0.0) -> void:
 	if st == null:
 		return
 	sfx.stream = st
 	sfx.pitch_scale = 1.0 + pitch_var
-	sfx.volume_db = randf_range(-3.0, 0.0)
+	sfx.volume_db = vol
 	sfx.play()
 
 func _play(n: String, blend := 0.18) -> void:
@@ -212,7 +267,6 @@ func _play(n: String, blend := 0.18) -> void:
 func _force_anim(n: String, blend: float) -> void:
 	if ap == null or not ap.has_animation(n):
 		return
-	model.scale.y = DZChar.S
 	_cur_anim = n
 	ap.speed_scale = 1.0
 	ap.play(n, blend)
