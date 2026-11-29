@@ -64,6 +64,7 @@ jobs:
       - name: Atualização (só o que mudou desde o APK base)
         if: steps.v.outputs.kind == 'update'
         run: |
+          command -v curl >/dev/null || (apt-get update -qq && apt-get install -y -qq curl ca-certificates >/dev/null)
           curl -fsSL -o "$GITHUB_WORKSPACE/build/base.json" "https://github.com/${{ github.repository }}/releases/download/godot-teste/godot-base-manifest.json"
           cd godot
           godot --headless -s res://tools/pack_tool.gd -- delta "$GITHUB_WORKSPACE/build/full.pck" "$GITHUB_WORKSPACE/build/base.json" "$GITHUB_WORKSPACE/build/Deadzone-Godot-update.pck"
