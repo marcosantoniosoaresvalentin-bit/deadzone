@@ -36,9 +36,11 @@ static func label(parent: Control, text: String, pos: Vector2, size := 18, col :
 	parent.add_child(l)
 	return l
 
-static func icon(parent: Control, name: String, pos: Vector2, size: float) -> TextureRect:
+## ícones desenhados do jogo (assets/icons/*.svg, brancos; a cor vem de "col")
+static func icon(parent: Control, name: String, pos: Vector2, size: float, col := Color.WHITE) -> TextureRect:
 	var t := TextureRect.new()
-	t.texture = load("res://assets/ui/" + name + ".png")
+	t.texture = load("res://assets/icons/" + name + ".svg")
+	t.modulate = col
 	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -75,13 +77,9 @@ static func modal(host: Node, title: String) -> Dictionary:
 	var h := minf(520, vp.y - 60)
 	var box := panel(dim, Vector2((vp.x - w) / 2, (vp.y - h) / 2), Vector2(w, h), Color(0.07, 0.1, 0.13, 0.97), 10, Color(1, 0.79, 0.2, 0.4))
 	label(box, title, Vector2(22, 12), 30, Color.WHITE, true)
-	var x := Button.new()
-	x.text = "✕"
-	x.position = Vector2(w - 54, 12)
-	x.size = Vector2(40, 40)
-	x.focus_mode = Control.FOCUS_NONE
-	x.pressed.connect(func(): layer.queue_free())
-	box.add_child(x)
+	var x := panel(box, Vector2(w - 56, 12), Vector2(42, 42), Color(1, 1, 1, 0.08), 21, Color(1, 1, 1, 0.2))
+	icon(x, "close", Vector2(11, 11), 20)
+	hit(x, func(): layer.queue_free())
 	var sc := ScrollContainer.new()
 	sc.position = Vector2(20, 64)
 	sc.size = Vector2(w - 40, h - 80)

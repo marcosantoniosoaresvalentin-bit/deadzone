@@ -19,3 +19,7 @@ OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 Sons de tiro: "The Free Firearm Sound Library" (Kickstarter 2013, via OpenGameArt) — CC0 (domínio público), recortados e mixados
+
+Fontes da versão Godot (godot/assets/fonts):
+- Anton (Vernon Adams) — SIL Open Font License 1.1 (godot/assets/fonts/OFL-Anton.txt)
+- Roboto (Google) — SIL Open Font License 1.1 (godot/assets/fonts/OFL-Roboto.txt)

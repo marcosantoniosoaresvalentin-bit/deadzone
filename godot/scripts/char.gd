@@ -39,3 +39,4 @@ static func make() -> Node3D:
 	if not OS.get_cmdline_user_args().has("--noanim"):
 		DZAnim.attach(root)
 	return root
+

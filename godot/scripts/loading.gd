@@ -21,23 +21,36 @@ func _ready() -> void:
 	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
-	var sh := ColorRect.new()
-	sh.color = Color(0, 0, 0, 0.35)
-	sh.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(sh)
+	# faixa escura embaixo (estilo cinema) para o texto e a barra
+	var gr := TextureRect.new()
+	var gt := GradientTexture2D.new()
+	var g := Gradient.new()
+	g.set_color(0, Color(0, 0, 0, 0))
+	g.set_color(1, Color(0, 0, 0, 0.8))
+	gt.gradient = g
+	gt.fill_from = Vector2(0, 0)
+	gt.fill_to = Vector2(0, 1)
+	gr.texture = gt
+	gr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	gr.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	gr.offset_top = -220
+	add_child(gr)
+	var vp := get_viewport().get_visible_rect().size
 	var lg := HBoxContainer.new()
-	lg.position = Vector2(40, 30)
+	lg.position = Vector2(40, vp.y - 150)
 	lg.add_theme_constant_override("separation", 2)
 	add_child(lg)
-	DZUI.label(lg, "DEAD", Vector2.ZERO, 72, Color.WHITE, true)
-	DZUI.label(lg, "ZONE", Vector2.ZERO, 72, DZUI.YEL, true)
-	DZUI.label(self, Game.mode_line().to_upper(), Vector2(44, 130), 16, Color(0.9, 0.93, 0.95), false, true)
-	var vp := get_viewport().get_visible_rect().size
-	var tip := DZUI.label(self, "DICA  " + TIPS[randi() % TIPS.size()], Vector2(40, vp.y - 72), 17, Color.WHITE)
-	tip.add_theme_color_override("font_shadow_color", Color.BLACK)
-	var track := DZUI.panel(self, Vector2(40, vp.y - 34), Vector2(vp.x - 80, 6), Color(1, 1, 1, 0.18), 3, Color(0, 0, 0, 0))
-	bar = DZUI.panel(track, Vector2.ZERO, Vector2(0, 6), DZUI.YEL, 3, Color(0, 0, 0, 0))
-	pc = DZUI.label(self, "0%", Vector2(vp.x - 100, vp.y - 80), 20, Color.WHITE, false, true)
+	DZUI.label(lg, "DEAD", Vector2.ZERO, 46, Color.WHITE, true)
+	DZUI.label(lg, "ZONE", Vector2.ZERO, 46, DZUI.YEL, true)
+	DZUI.label(self, Game.sel.map.to_upper() + "  ·  " + Game.mode_line().to_upper(), Vector2(44, vp.y - 88), 15, Color(0.9, 0.93, 0.95), false, true)
+	var tip := DZUI.label(self, TIPS[randi() % TIPS.size()], Vector2(vp.x * 0.42, vp.y - 72), 16, Color(1, 1, 1, 0.9))
+	tip.size = Vector2(vp.x * 0.58 - 40, 24)
+	tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	var track := DZUI.panel(self, Vector2(0, vp.y - 6), Vector2(vp.x, 6), Color(1, 1, 1, 0.15), 0, Color(0, 0, 0, 0))
+	bar = DZUI.panel(track, Vector2.ZERO, Vector2(0, 6), DZUI.YEL, 0, Color(0, 0, 0, 0))
+	pc = DZUI.label(self, "0%", Vector2(vp.x - 100, vp.y - 40), 18, Color.WHITE, false, true)
+	pc.size = Vector2(60, 24)
+	pc.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	ResourceLoader.load_threaded_request(SCENE)
 
 func _process(dt: float) -> void:
@@ -47,7 +60,7 @@ func _process(dt: float) -> void:
 	if st == ResourceLoader.THREAD_LOAD_LOADED:
 		target = 1.0
 	shown = move_toward(shown, target, dt * 0.9)
-	bar.size.x = (get_viewport().get_visible_rect().size.x - 80) * shown
+	bar.size.x = get_viewport().get_visible_rect().size.x * shown
 	pc.text = "%d%%" % int(shown * 100)
 	if st == ResourceLoader.THREAD_LOAD_LOADED and shown >= 0.999:
 		set_process(false)

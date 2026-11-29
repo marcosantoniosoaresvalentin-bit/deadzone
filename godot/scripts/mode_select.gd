@@ -11,10 +11,10 @@ var root: Control
 var body: Control
 
 const TABS := [
-	["br", "Battle Royale", [["Ilha Zona Morta", "4 km × 4 km", "50 jogadores · cidades, vilas, porto, presídio, hospital e a Ilha Zênite", "load2"]], [["solo", "Solo"], ["duo", "Dupla"], ["trio", "Trio"], ["squad", "Squad"]]],
-	["sq", "Contra Squad", [["Armazéns do Porto", "120 m × 120 m", "Equipe contra equipe · renascimento rápido", "tdm"]], [["3v3", "3 x 3"], ["4v4", "4 x 4"]]],
-	["du", "Duelo", [["Pátio de Containers", "30 m × 70 m", "Mano a mano entre os contêineres", "duel"]], [["1v1", "1 x 1"], ["2v2", "2 x 2"]]],
-	["tr", "Treinamento", [["Sala de Treino", "Arsenal e bonecos", "Escolha a arma no arsenal e treine a capa", "train2"]], []],
+	["br", "Battle Royale", [["Ilha Zona Morta", "4 km × 4 km", "50 jogadores · cidades, vilas, porto, presídio, hospital e a Ilha Zênite", "map_br"]], [["solo", "Solo"], ["duo", "Dupla"], ["trio", "Trio"], ["squad", "Squad"]]],
+	["sq", "Contra Squad", [["Armazéns do Porto", "120 m × 120 m", "Equipe contra equipe · renascimento rápido", "map_sq"]], [["3v3", "3 x 3"], ["4v4", "4 x 4"]]],
+	["du", "Duelo", [["Pátio de Containers", "30 m × 70 m", "Mano a mano entre os contêineres", "map_du"]], [["1v1", "1 x 1"], ["2v2", "2 x 2"]]],
+	["tr", "Treinamento", [["Sala de Treino", "Arsenal e bonecos", "Escolha a arma no arsenal e treine a capa", "map_tr"]], []],
 ]
 
 func _ready() -> void:
@@ -34,13 +34,9 @@ func _paint() -> void:
 		c.queue_free()
 	var vp := get_viewport().get_visible_rect().size
 	# topo
-	var back := Button.new()
-	back.text = "‹"
-	back.position = Vector2(16, 12)
-	back.size = Vector2(54, 48)
-	back.add_theme_font_size_override("font_size", 30)
-	back.pressed.connect(func(): queue_free())
-	root.add_child(back)
+	var back := DZUI.panel(root, Vector2(16, 12), Vector2(54, 48), Color(1, 1, 1, 0.08), 6)
+	DZUI.icon(back, "back", Vector2(13, 10), 28)
+	DZUI.hit(back, func(): queue_free())
 	DZUI.label(root, "MODO DE", Vector2(84, 12), 34, Color.WHITE, true)
 	DZUI.label(root, "JOGO", Vector2(84 + 132, 12), 34, DZUI.YEL, true)
 	# abas

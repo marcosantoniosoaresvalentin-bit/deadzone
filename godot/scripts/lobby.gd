@@ -1,30 +1,31 @@
-## LOBBY — igual ao jogo atual: cenário noturno 3D (exportado do jogo), seu personagem no palco,
-## logo DEADZONE, cartão do jogador, menu (Conquistas, Ranking, Missões, Loja, Treino), cartão do mapa/modo,
-## botões do canto (mochila, presente, amigos, mensagens, configurações), banner, Passe de Batalha e INICIAR.
+## LOBBY — fundo com a arte do Deadzone (buggy, helicóptero, pôr do sol), o personagem 3D grande no centro
+## (dá para girar arrastando), perfil no canto de cima, moedas e botões à direita, modo de jogo e INICIAR
+## embaixo à esquerda, abas embaixo. Tudo com ícones desenhados do jogo (sem emoji).
 extends Node3D
 
 var ui: Control
-var map_name: Label
-var map_mode: Label
-var map_img: TextureRect
-var promo_t: Label
-var promo_dots: Array = []
-var promo_i := 0
-const PROMOS := [["PASSE DE", "BATALHA"], ["NOVAS", "SKINS!"], ["JOGUE", "AGORA!"]]
+var ch: Node3D
+var turn := 0.0
+var searching := false
+var search_t := 0.0
+var go_lbl: Label
+var mode_name: Label
+var mode_line: Label
+var mode_state: Label
+var mode_img: TextureRect
+var coins_lbl: Label
+var name_lbl: Label
+var lvl_lbl: Label
+var xp_fill: Panel
+var _drag := -1
+const DARK := Color(0.04, 0.06, 0.09, 0.72)
 
 func _ready() -> void:
 	_scene3d()
 	_ui()
 	_refresh()
-	var t := Timer.new()
-	t.wait_time = 4.0
-	t.autostart = true
-	t.timeout.connect(_next_promo)
-	add_child(t)
 
-# ---------------- cenário 3D ----------------
-## O fundo (cidade à noite, buggy, helicóptero e o palco) é a imagem do lobby do jogo, com a mesma câmera;
-## o personagem é 3D de verdade, animado, em cima do palco.
+# ---------------- fundo + personagem ----------------
 func _scene3d() -> void:
 	var bgl := CanvasLayer.new()
 	bgl.layer = -1
@@ -35,47 +36,103 @@ func _scene3d() -> void:
 	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	bgl.add_child(bg)
+	# escurece um pouco as bordas para a interface ler bem
+	for side in [0, 1]:
+		var gr := TextureRect.new()
+		var gt := GradientTexture2D.new()
+		var g := Gradient.new()
+		g.set_color(0, Color(0, 0, 0, 0.55))
+		g.set_color(1, Color(0, 0, 0, 0))
+		gt.gradient = g
+		gt.fill_from = Vector2(0, 0) if side == 0 else Vector2(0, 1)
+		gt.fill_to = Vector2(0, 1) if side == 0 else Vector2(0, 0)
+		gr.texture = gt
+		gr.set_anchors_preset(Control.PRESET_TOP_WIDE if side == 0 else Control.PRESET_BOTTOM_WIDE)
+		gr.custom_minimum_size = Vector2(0, 150 if side == 0 else 190)
+		gr.offset_top = 0 if side == 0 else -190
+		gr.offset_bottom = 150 if side == 0 else 0
+		gr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		gr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bgl.add_child(gr)
 	var env := Environment.new()
 	env.background_mode = Environment.BG_CANVAS
 	env.background_canvas_max_layer = -1
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.62, 0.7, 0.85)
-	env.ambient_light_energy = 0.55
+	env.ambient_light_color = Color(1.0, 0.72, 0.55)
+	env.ambient_light_energy = 0.3
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
-	var key := DirectionalLight3D.new()
-	key.light_color = Color(1.0, 0.93, 0.82)
-	key.light_energy = 1.0
-	add_child(key)
-	key.look_at_from_position(Vector3(9, 6, 10), Vector3(6, 1, 6))
-	var rim := OmniLight3D.new()
-	rim.light_color = Color(0.18, 0.9, 0.85)
-	rim.light_energy = 1.2
-	rim.omni_range = 6.0
-	rim.position = Vector3(6, 0.4, 7.2)
+	# luz do pôr do sol atrás (contorno dourado) + luz suave na frente para o rosto
+	var rim := DirectionalLight3D.new()
+	rim.light_color = Color(1.0, 0.62, 0.3)
+	rim.light_energy = 1.8
 	add_child(rim)
+	rim.look_at_from_position(Vector3(-1.5, 2.5, -6), Vector3(0, 1, 0))
+	var key := DirectionalLight3D.new()
+	key.light_color = Color(1.0, 0.86, 0.72)
+	key.light_energy = 0.75
+	key.shadow_enabled = true
+	add_child(key)
+	key.look_at_from_position(Vector3(3, 4, 6), Vector3(0, 1, 0))
 	var cam := Camera3D.new()
 	cam.keep_aspect = Camera3D.KEEP_HEIGHT
-	cam.position = Vector3(6, 1.25, 9.5)
-	cam.quaternion = Quaternion(-0.03564617910285057, 0, 0, 0.9993644730104065)
-	cam.fov = 65.0
+	cam.fov = 38.0
 	add_child(cam)
+	cam.look_at_from_position(Vector3(0, 1.0, 3.05), Vector3(0, 0.93, 0))
 	cam.make_current()
-	var ch := DZChar.make()
+	# sombra no chão (só a sombra aparece; o chão é a imagem)
+	var floor := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(6, 6)
+	floor.mesh = pm
+	var sm := StandardMaterial3D.new()
+	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	sm.albedo_color = Color(0, 0, 0, 0.0)
+	floor.material_override = sm
+	var blob := MeshInstance3D.new()
+	var qm := QuadMesh.new()
+	qm.size = Vector2(1.3, 0.75)
+	blob.mesh = qm
+	var bm := StandardMaterial3D.new()
+	bm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	bm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var gt2 := GradientTexture2D.new()
+	var g2 := Gradient.new()
+	g2.set_color(0, Color(0, 0, 0, 0.55))
+	g2.set_color(1, Color(0, 0, 0, 0))
+	gt2.gradient = g2
+	gt2.fill = GradientTexture2D.FILL_RADIAL
+	gt2.fill_from = Vector2(0.5, 0.5)
+	gt2.fill_to = Vector2(1.0, 0.5)
+	bm.albedo_texture = gt2
+	blob.material_override = bm
+	blob.rotation.x = -PI / 2
+	blob.position = Vector3(0, 0.005, 0)
+	add_child(blob)
+	ch = DZChar.make()
 	add_child(ch)
-	ch.position = Vector3(6, 0.02, 6)
 	var ap: AnimationPlayer = ch.get_node_or_null("DZAnim")
 	if ap and ap.has_animation("Idle"):
 		ap.play("Idle")
 
+# arrastar no meio da tela gira o personagem
+func _unhandled_input(e: InputEvent) -> void:
+	if e is InputEventScreenTouch:
+		_drag = e.index if e.pressed else -1
+	elif e is InputEventMouseButton:
+		_drag = 0 if e.pressed else -1
+	elif (e is InputEventScreenDrag or e is InputEventMouseMotion) and _drag >= 0:
+		turn += e.relative.x * 0.012
+
 # ---------------- interface ----------------
 func _place(c: Control, corner: int, pos: Vector2, size: Vector2) -> void:
-	# corner: 0 topo-esq · 1 topo-dir · 2 baixo-esq · 3 baixo-dir
+	# corner: 0 topo-esq · 1 topo-dir · 2 baixo-esq · 3 baixo-dir · 4 baixo-centro
 	var right := corner == 1 or corner == 3
-	var bottom := corner == 2 or corner == 3
-	c.anchor_left = 1.0 if right else 0.0
+	var bottom := corner >= 2
+	c.anchor_left = 0.5 if corner == 4 else (1.0 if right else 0.0)
 	c.anchor_right = c.anchor_left
 	c.anchor_top = 1.0 if bottom else 0.0
 	c.anchor_bottom = c.anchor_top
@@ -84,6 +141,11 @@ func _place(c: Control, corner: int, pos: Vector2, size: Vector2) -> void:
 	c.offset_right = pos.x + size.x
 	c.offset_bottom = pos.y + size.y
 
+func _box(corner: int, pos: Vector2, size: Vector2, col := DARK, r := 6) -> Panel:
+	var p := DZUI.panel(ui, Vector2.ZERO, Vector2.ZERO, col, r, Color(1, 1, 1, 0.14))
+	_place(p, corner, pos, size)
+	return p
+
 func _ui() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
@@ -91,125 +153,127 @@ func _ui() -> void:
 	ui.set_anchors_preset(Control.PRESET_FULL_RECT)
 	ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(ui)
-	# logo
-	DZUI.icon(ui, "crown", Vector2(54, 4), 44)
-	var lgb := HBoxContainer.new()
-	lgb.position = Vector2(34, 24)
-	lgb.add_theme_constant_override("separation", 2)
-	lgb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	ui.add_child(lgb)
-	for part in [["DEAD", Color.WHITE], ["ZONE", Color("1fd6e6")]]:
-		var lg := DZUI.label(lgb, part[0], Vector2.ZERO, 86, part[1], true)
-		lg.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.55))
-		lg.add_theme_constant_override("shadow_offset_y", 4)
-	# cartão do jogador
-	var prof := DZUI.panel(ui, Vector2(46, 150), Vector2(252, 62))
-	var hx := DZUI.panel(prof, Vector2(14, 13), Vector2(36, 36), Color("8a5a2b"), 18, Color("c58a4a"))
-	DZUI.label(hx, "B", Vector2(11, 4), 20, Color.WHITE, false, true)
-	var pn := DZUI.label(prof, "", Vector2(62, 8), 19, Color.WHITE, false, true)
-	pn.name = "pn"
-	var pid := DZUI.label(prof, "", Vector2(62, 34), 15, Color(0.75, 0.8, 0.85))
-	pid.name = "pid"
+	# ---- perfil (canto de cima à esquerda) ----
+	var prof := _box(0, Vector2(18, 14), Vector2(300, 76), Color(0.04, 0.06, 0.09, 0.62))
+	var av := DZUI.panel(prof, Vector2(8, 8), Vector2(60, 60), Color(0.13, 0.17, 0.22), 6, DZUI.YEL)
+	DZUI.icon(av, "user", Vector2(10, 10), 40, Color(0.85, 0.9, 0.95))
+	var lv := DZUI.panel(av, Vector2(-4, 44), Vector2(36, 20), DZUI.YEL, 4, Color(0, 0, 0, 0))
+	lvl_lbl = DZUI.label(lv, "", Vector2(0, -1), 15, Color("1a1405"), false, true)
+	lvl_lbl.size = Vector2(36, 20)
+	lvl_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	name_lbl = DZUI.label(prof, "", Vector2(80, 6), 22, Color.WHITE, false, true)
+	var idl := DZUI.label(prof, "ID " + str(Game.profile.id), Vector2(80, 34), 14, Color(0.75, 0.8, 0.85))
+	DZUI.icon(prof, "copy", Vector2(80 + idl.get_minimum_size().x + 8, 36), 15, Color(0.75, 0.8, 0.85))
+	var xb := DZUI.panel(prof, Vector2(80, 58), Vector2(200, 6), Color(1, 1, 1, 0.15), 3, Color(0, 0, 0, 0))
+	xp_fill = DZUI.panel(xb, Vector2.ZERO, Vector2(0, 6), DZUI.YEL, 3, Color(0, 0, 0, 0))
 	DZUI.hit(prof, func(): DisplayServer.clipboard_set(Game.profile.id))
-	# menu da esquerda
-	var items := [["trophy", "CONQUISTAS", _achievements], ["chart", "RANKING", _ranking], ["check", "MISSÕES", _missions], ["shop", "LOJA", _shop], ["target", "TREINO", _training]]
-	for i in items.size():
-		var it: Array = items[i]
-		var b := DZUI.panel(ui, Vector2(20, 236 + i * 52), Vector2(162, 44), Color(0.05, 0.09, 0.13, 0.7), 22)
-		DZUI.icon(b, it[0], Vector2(12, 8), 28)
-		DZUI.label(b, it[1], Vector2(50, 6), 22, Color.WHITE, true)
+	# ---- moedas + botões (canto de cima à direita) ----
+	var cp := _box(1, Vector2(-430, 18), Vector2(170, 40), Color(0.04, 0.06, 0.09, 0.62), 20)
+	DZUI.icon(cp, "coin", Vector2(6, 5), 30)
+	coins_lbl = DZUI.label(cp, "", Vector2(42, 7), 19, Color.WHITE, false, true)
+	var plus := DZUI.panel(cp, Vector2(134, 6), Vector2(28, 28), DZUI.YEL, 14, Color(0, 0, 0, 0))
+	DZUI.icon(plus, "plus", Vector2(6, 6), 16, Color("1a1405"))
+	DZUI.hit(cp, _shop)
+	var tops := [["mail", _mail], ["friends", _friends], ["gear", _settings]]
+	for i in tops.size():
+		var tb := _box(1, Vector2(-244 + i * 76, 12), Vector2(64, 52), Color(0.04, 0.06, 0.09, 0.55), 8)
+		DZUI.icon(tb, tops[i][0], Vector2(16, 10), 32)
+		DZUI.hit(tb, tops[i][1])
+	# ---- atalhos da esquerda ----
+	var left := [["gift", "PRESENTE", _gift], ["trophy", "CONQUISTAS", _achievements], ["chart", "RANKING", _ranking], ["target", "TREINO", _training]]
+	for i in left.size():
+		var it: Array = left[i]
+		var b := _box(0, Vector2(18, 108 + i * 84), Vector2(76, 76), Color(0.04, 0.06, 0.09, 0.55), 8)
+		DZUI.icon(b, it[0], Vector2(22, 8), 32)
+		var l := DZUI.label(b, it[1], Vector2(0, 46), 12, Color.WHITE, false, true)
+		l.size = Vector2(76, 20)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		DZUI.hit(b, it[2])
-	# cartão do mapa / modo (canto de baixo à esquerda)
-	var mc := DZUI.panel(ui, Vector2.ZERO, Vector2.ZERO)
-	_place(mc, 2, Vector2(22, -150), Vector2(378, 112))
-	map_img = TextureRect.new()
-	map_img.position = Vector2(4, 4)
-	map_img.size = Vector2(104, 104)
-	map_img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	map_img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	map_img.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	mc.add_child(map_img)
-	map_name = DZUI.label(mc, "", Vector2(122, 22), 26, Color.WHITE, false, true)
-	map_mode = DZUI.label(mc, "", Vector2(122, 62), 16, Color(0.8, 0.85, 0.9))
-	DZUI.label(mc, "›", Vector2(350, 30), 40, Color.WHITE)
-	DZUI.hit(mc, _mode_select)
-	# INICIAR (canto de baixo à direita)
+		if it[0] == "gift" and Game.profile.gift_day != Time.get_date_string_from_system():
+			var bd := DZUI.panel(b, Vector2(62, -5), Vector2(16, 16), Color("e53935"), 8, Color(0, 0, 0, 0))
+			bd.name = "badge"
+	# ---- equipe (direita): você + vagas para convidar ----
+	for i in 3:
+		var sl := _box(1, Vector2(-92, 140 + i * 84), Vector2(70, 70), Color(0.04, 0.06, 0.09, 0.5), 35)
+		DZUI.icon(sl, "plus", Vector2(21, 21), 28, Color(1, 1, 1, 0.8))
+		DZUI.hit(sl, _friends)
+	# ---- modo de jogo + INICIAR (baixo à esquerda) ----
+	var mb := _box(2, Vector2(18, -214), Vector2(372, 92), Color(0.04, 0.06, 0.09, 0.72), 6)
+	mode_img = TextureRect.new()
+	mode_img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	mode_img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	mode_img.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mb.add_child(mode_img)
+	mode_img.position = Vector2(6, 6)
+	mode_img.size = Vector2(110, 80)
+	mode_name = DZUI.label(mb, "", Vector2(128, 6), 26, Color.WHITE, true)
+	mode_line = DZUI.label(mb, "", Vector2(130, 42), 13, Color(0.8, 0.85, 0.9))
+	mode_state = DZUI.label(mb, "", Vector2(130, 64), 14, DZUI.YEL, false, true)
+	DZUI.icon(mb, "next", Vector2(332, 32), 26, Color(1, 1, 1, 0.8))
+	DZUI.hit(mb, _mode_select)
 	var go := Panel.new()
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color("ffc21a")
-	sb.skew = Vector2(0.18, 0)
-	sb.set_corner_radius_all(4)
+	sb.skew = Vector2(0.15, 0)
+	sb.set_corner_radius_all(3)
+	sb.border_color = Color("fff0a8")
+	sb.border_width_top = 3
 	sb.shadow_color = Color(0, 0, 0, 0.4)
-	sb.shadow_size = 10
+	sb.shadow_size = 8
 	go.add_theme_stylebox_override("panel", sb)
 	ui.add_child(go)
-	_place(go, 3, Vector2(-320, -132), Vector2(290, 96))
-	DZUI.label(go, "Iniciar ▶", Vector2(48, 4), 60, Color("1a1405"), true)
+	_place(go, 2, Vector2(30, -112), Vector2(340, 84))
+	go_lbl = DZUI.label(go, "INICIAR", Vector2(0, 2), 56, Color("1a1405"), true)
+	go_lbl.size = Vector2(340, 80)
+	go_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	DZUI.hit(go, _start)
-	# botões do canto de cima
-	var tops := [["bag", _inventory], ["gift", _gift], ["friends", _friends], ["mail", _mail], ["gear", _settings]]
-	for i in tops.size():
-		var tb := DZUI.panel(ui, Vector2.ZERO, Vector2.ZERO, Color(0.05, 0.09, 0.13, 0.72), 8)
-		_place(tb, 1, Vector2(-362 + i * 70, 14), Vector2(60, 50))
-		DZUI.icon(tb, tops[i][0], Vector2(15, 10), 30)
-		DZUI.hit(tb, tops[i][1])
-		if tops[i][0] == "gift":
-			var bd := DZUI.panel(tb, Vector2(44, -8), Vector2(22, 22), Color("e53935"), 11, Color(0, 0, 0, 0))
-			bd.name = "badge"
-			DZUI.label(bd, "1", Vector2(7, 0), 14, Color.WHITE, false, true)
-	# banner
-	var pr := DZUI.panel(ui, Vector2.ZERO, Vector2.ZERO, Color(0.08, 0.12, 0.16, 0.85), 8)
-	_place(pr, 1, Vector2(-272, 80), Vector2(250, 142))
-	DZUI.icon(pr, "helmet", Vector2(8, 34), 84)
-	promo_t = DZUI.label(pr, "", Vector2(70, 18), 36, Color.WHITE, true)
-	promo_t.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	promo_t.size = Vector2(166, 90)
-	for i in 3:
-		var dt := DZUI.panel(pr, Vector2(104 + i * 20, 120), Vector2(10, 10), Color(1, 1, 1, 0.35), 5, Color(0, 0, 0, 0))
-		promo_dots.append(dt)
-	DZUI.hit(pr, _pass)
-	# passe de batalha
-	var bp := DZUI.panel(ui, Vector2.ZERO, Vector2.ZERO)
-	_place(bp, 1, Vector2(-296, 290), Vector2(274, 94))
-	DZUI.panel(bp, Vector2(14, 28), Vector2(38, 38), Color("f0a91c"), 8, Color(0, 0, 0, 0))
-	DZUI.label(bp, "PASSE DE BATALHA", Vector2(66, 18), 15, Color.WHITE, false, true)
-	var bl := DZUI.label(bp, "", Vector2(66, 40), 18, DZUI.YEL, false, true)
-	bl.name = "bl"
-	var bar := DZUI.panel(bp, Vector2(66, 68), Vector2(146, 8), Color(1, 1, 1, 0.15), 4, Color(0, 0, 0, 0))
-	var bfill := DZUI.panel(bar, Vector2.ZERO, Vector2(0, 8), DZUI.YEL, 4, Color(0, 0, 0, 0))
-	set_meta("bfill", bfill)
-	var bx := DZUI.label(bp, "", Vector2(214, 38), 17, Color.WHITE)
-	bx.name = "bx"
-	DZUI.panel(bp, Vector2(252, 8), Vector2(12, 12), Color("e53935"), 6, Color(0, 0, 0, 0))
-	DZUI.hit(bp, _pass)
-	set_meta("bp", bp)
-	set_meta("prof", prof)
-	_next_promo()
+	# ---- abas de baixo ----
+	var tabs := [["pass", "PASSE", _pass], ["shop", "LOJA", _shop], ["missions", "MISSÕES", _missions], ["bag", "INVENTÁRIO", _inventory]]
+	for i in tabs.size():
+		var tb := _box(3, Vector2(-4 * 108 - 12 + i * 108, -86), Vector2(100, 72), Color(0.04, 0.06, 0.09, 0.62), 6)
+		DZUI.icon(tb, tabs[i][0], Vector2(34, 8), 32)
+		var l := DZUI.label(tb, tabs[i][1], Vector2(0, 46), 13, Color.WHITE, false, true)
+		l.size = Vector2(100, 20)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		DZUI.hit(tb, tabs[i][2])
 
 func _refresh() -> void:
-	var prof: Panel = get_meta("prof")
-	(prof.get_node("pn") as Label).text = "%s - Nv. %d" % [Game.profile.name, Game.profile.level]
-	(prof.get_node("pid") as Label).text = "ID: %s ⧉" % Game.profile.id
-	map_name.text = Game.sel.map
-	map_mode.text = Game.mode_line()
-	var img := {"br": "load2", "sq": "tdm", "du": "duel", "tr": "train2"}
-	map_img.texture = load("res://assets/ui/" + str(img.get(Game.sel.tab, "load2")) + ".jpg")
-	var bp: Panel = get_meta("bp")
-	(bp.get_node("bl") as Label).text = "Nível %d" % Game.profile.pass_level
-	(bp.get_node("bx") as Label).text = "%d/120" % Game.profile.pass_xp
-	(get_meta("bfill") as Panel).size.x = 146.0 * clampf(float(Game.profile.pass_xp) / 120.0, 0, 1)
-
-func _next_promo() -> void:
-	promo_i = (promo_i + 1) % PROMOS.size()
-	promo_t.text = PROMOS[promo_i][0] + "\n" + PROMOS[promo_i][1]
-	for i in promo_dots.size():
-		var sb: StyleBoxFlat = (promo_dots[i] as Panel).get_theme_stylebox("panel")
-		sb.bg_color = DZUI.YEL if i == promo_i else Color(1, 1, 1, 0.35)
+	var p: Dictionary = Game.profile
+	name_lbl.text = str(p.name)
+	lvl_lbl.text = str(p.level)
+	xp_fill.size.x = 200.0 * clampf(float(p.xp) / (100.0 + 50.0 * float(p.level)), 0, 1)
+	coins_lbl.text = str(p.coins)
+	mode_name.text = Game.sel.map
+	mode_line.text = Game.mode_line()
+	mode_state.text = ""
+	go_lbl.text = "INICIAR"
+	var img := {"br": "map_br", "sq": "map_sq", "du": "map_du", "tr": "map_tr"}
+	mode_img.texture = load("res://assets/ui/" + str(img.get(Game.sel.tab, "map_br")) + ".jpg")
 
 # ---------------- ações ----------------
 func _start() -> void:
-	Game.save()
-	Game.go_match()
+	# procurando partida: o cronômetro aparece no quadro do modo; tocar de novo cancela
+	if searching:
+		searching = false
+		_refresh()
+		return
+	searching = true
+	search_t = 0.0
+	_refresh()
+
+func _process(dt: float) -> void:
+	if ch:
+		ch.rotation.y = lerp_angle(ch.rotation.y, turn, minf(1.0, dt * 8.0))
+	if not searching:
+		return
+	search_t += dt
+	var s := int(search_t)
+	go_lbl.text = "CANCELAR"
+	mode_state.text = "PROCURANDO PARTIDA  %02d:%02d" % [s / 60, s % 60]
+	if search_t > 3.0:
+		searching = false
+		Game.save()
+		Game.go_match()
 
 func _training() -> void:
 	Game.sel.tab = "tr"
@@ -268,6 +332,7 @@ func _gift() -> void:
 		Game.profile.gift_day = today
 		Game.profile.coins += 20
 		Game.save()
+		_refresh()
 		DZUI.row(m.list, "Você ganhou", "+20 moedas", true)
 		var b: Node = ui.find_child("badge", true, false)
 		if b:
