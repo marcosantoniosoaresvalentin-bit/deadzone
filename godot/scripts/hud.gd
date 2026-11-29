@@ -21,25 +21,33 @@ func _ready() -> void:
 	q_btn = _btn(root, "Qualidade", Vector2(14, 14), Vector2(170, 44))
 	q_btn.pressed.connect(func(): main.cycle_quality())
 	var ex := _btn(root, "SAIR", Vector2.ZERO, Vector2(110, 44))
-	ex.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	ex.position = Vector2(-130, 14)
+	_corner(ex, 1, 0, Vector2(-130, 14))
 	ex.pressed.connect(func(): Game.go_lobby())
 	stick_base = _circle(root, R * 2, Color(1, 1, 1, 0.12))
 	stick_knob = _circle(root, 56, Color(1, 1, 1, 0.35))
 	stick_base.visible = false
 	stick_knob.visible = false
 	var jb := _btn(root, "PULAR", Vector2.ZERO, Vector2(120, 120))
-	jb.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	jb.position = Vector2(-150, -170)
+	_corner(jb, 1, 1, Vector2(-150, -170))
 	jb.button_down.connect(func(): player.jump())
 	var cb := _btn(root, "AGACHAR", Vector2.ZERO, Vector2(120, 80))
-	cb.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	cb.position = Vector2(-290, -110)
+	_corner(cb, 1, 1, Vector2(-290, -110))
 	cb.button_down.connect(func(): player.toggle_crouch())
 	var pb := _btn(root, "DEITAR", Vector2.ZERO, Vector2(120, 80))
-	pb.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	pb.position = Vector2(-290, -205)
+	_corner(pb, 1, 1, Vector2(-290, -205))
 	pb.button_down.connect(func(): player.toggle_prone())
+
+## prende o botão num canto da tela (ax/ay: 0 = esquerda/topo, 1 = direita/baixo), a "pos" conta a partir do canto
+func _corner(c: Control, ax: float, ay: float, pos: Vector2) -> void:
+	var sz := c.size
+	c.anchor_left = ax
+	c.anchor_right = ax
+	c.anchor_top = ay
+	c.anchor_bottom = ay
+	c.offset_left = pos.x
+	c.offset_top = pos.y
+	c.offset_right = pos.x + sz.x
+	c.offset_bottom = pos.y + sz.y
 
 func _btn(parent: Control, t: String, pos: Vector2, size: Vector2) -> Button:
 	var b := Button.new()
