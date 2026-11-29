@@ -157,6 +157,10 @@ func _rx(k: String, m: Dictionary) -> void:
 			(e.ap as AnimationPlayer).play(anim, 0.2)
 		e.dead = dead
 		_set_weapon(e, String(m.get("w", "")))
+		var shirt := String(m.get("o", ""))
+		if shirt != String(e.get("shirt", "")):
+			e["shirt"] = shirt                 # roupa que o outro jogador vestiu no lobby
+			load("res://scripts/outfit.gd").apply(e.model, shirt)
 	elif k.begins_with(rp + "f/"):
 		var e2: Dictionary = peers.get(k.substr(rp.length() + 2), {})
 		if e2.is_empty():
@@ -273,7 +277,7 @@ func _process(dt: float) -> void:
 			var p: Vector3 = player.global_position
 			var w: Dictionary = player.inv.weapon()
 			_pub(room + "/s/" + id, {"n": Game.profile.name, "x": snappedf(p.x, 0.01), "y": snappedf(p.y, 0.01), "z": snappedf(p.z, 0.01),
-				"r": snappedf(player.model.rotation.y, 0.01), "a": player._cur_anim, "d": player.dead, "hp": int(player.hp), "w": w.get("id", "")})
+				"r": snappedf(player.model.rotation.y, 0.01), "a": player._cur_anim, "d": player.dead, "hp": int(player.hp), "w": w.get("id", ""), "o": load("res://scripts/outfit.gd").equipped()})
 	# os outros: andam suave até a última posição recebida
 	var now := Time.get_ticks_msec()
 	for pid in peers.keys():

@@ -111,6 +111,7 @@ func _ready() -> void:
 	add_child(col)
 	model = DZChar.make()
 	add_child(model)
+	load("res://scripts/outfit.gd").apply(model, load("res://scripts/outfit.gd").equipped())
 	ap = model.get_node_or_null("DZAnim")
 	# câmera atrás do ombro direito
 	arm = SpringArm3D.new()

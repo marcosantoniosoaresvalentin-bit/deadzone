@@ -19,6 +19,7 @@ var lvl_lbl: Label
 var xp_fill: Panel
 var _drag := -1
 const DARK := Color(0.04, 0.06, 0.09, 0.72)
+const Outfit := preload("res://scripts/outfit.gd")
 
 func _ready() -> void:
 	Game.init()
@@ -26,6 +27,54 @@ func _ready() -> void:
 	_scene3d()
 	_ui()
 	_refresh()
+	_test_args()
+
+## só no computador (fotos de teste): --vestir, --girar=graus, --inventario, --actshot=arquivo.png
+func _test_args() -> void:
+	for a in OS.get_cmdline_user_args():
+		if a == "--vestir":
+			Outfit.apply(ch, "camiseta_deadzone")
+		elif a.begins_with("--girar="):
+			turn = deg_to_rad(float(a.substr(8)))
+			ch.rotation.y = turn
+		elif a == "--perto":
+			var c: Camera3D = get_viewport().get_camera_3d()
+			c.look_at_from_position(Vector3(0, 1.32, 1.25), Vector3(0, 1.2, 0))
+		elif a == "--icone":
+			# foto do item: só a camiseta, sem corpo, fundo transparente
+			Outfit.apply(ch, "camiseta_deadzone")
+			for n in ch.find_children("*", "MeshInstance3D", true, false):
+				if n.name == "RB_Body":
+					n.visible = false
+			for c in get_children():
+				if c is CanvasLayer or c is Control:
+					c.visible = false
+				elif c is Node3D and c != ch and not (c is Light3D) and not (c is Camera3D):
+					c.visible = false
+			var we: WorldEnvironment = find_children("*", "WorldEnvironment", false, false)[0]
+			we.environment.background_mode = Environment.BG_CLEAR_COLOR
+			we.environment.ambient_light_color = Color(0.9, 0.85, 0.8)
+			we.environment.ambient_light_energy = 0.8
+			get_viewport().transparent_bg = true
+			var c3: Camera3D = get_viewport().get_camera_3d()
+			c3.look_at_from_position(Vector3(0.12, 1.32, 1.55), Vector3(0, 1.16, 0))
+			if ui:
+				ui.visible = false
+		elif a == "--inventario":
+			_inventory.call_deferred()
+		elif a == "--equipar":
+			get_tree().create_timer(1.2).timeout.connect(func():
+				for b in find_children("*", "Button", true, false):
+					var lb: Node = b.get_parent().get_child(0)
+					if lb is Label and lb.text == "EQUIPAR":
+						b.pressed.emit()
+						print("LOBBY equipou: ", Outfit.equipped())
+						break)
+		elif a.begins_with("--actshot="):
+			var path := a.substr(10)
+			get_tree().create_timer(3.0).timeout.connect(func():
+				get_viewport().get_texture().get_image().save_png(path)
+				get_tree().quit())
 
 # ---------------- fundo + personagem ----------------
 ## posição dos veículos 3D (no lugar onde estavam na arte)
@@ -113,6 +162,7 @@ func _scene3d() -> void:
 	add_child(heli)
 	ch = DZChar.make()
 	add_child(ch)
+	Outfit.apply(ch, Outfit.equipped())
 	var ap: AnimationPlayer = ch.get_node_or_null("DZAnim")
 	if ap and ap.has_animation("Idle"):
 		ap.play("Idle")
@@ -314,7 +364,79 @@ func _shop() -> void:
 	DZUI.row(m.list, "Suas moedas", str(Game.profile.coins))
 
 func _inventory() -> void:
-	DZUI.modal(self, "INVENTÁRIO")
+	# painel do lado esquerdo: o personagem continua à vista e veste/tira na hora
+	var layer := CanvasLayer.new()
+	layer.layer = 20
+	add_child(layer)
+	var vp := get_viewport().get_visible_rect().size
+	var h := minf(560.0, vp.y - 60.0)
+	var box := DZUI.panel(_root_ctl(layer), Vector2(24, (vp.y - h) * 0.5), Vector2(540, h), Color(0.07, 0.1, 0.13, 0.95), 10, Color(1, 0.79, 0.2, 0.4))
+	DZUI.label(box, "INVENTÁRIO", Vector2(22, 12), 30, Color.WHITE, true)
+	var x := DZUI.panel(box, Vector2(540 - 56, 12), Vector2(42, 42), Color(1, 1, 1, 0.08), 21, Color(1, 1, 1, 0.2))
+	DZUI.icon(x, "close", Vector2(11, 11), 20)
+	DZUI.hit(x, func(): layer.queue_free())
+	var tab := DZUI.panel(box, Vector2(22, 62), Vector2(110, 34), Color(1, 0.79, 0.2, 0.9), 6, Color(1, 1, 1, 0.2))
+	var tl := DZUI.label(tab, "ROUPAS", Vector2(0, 4), 18, Color(0.08, 0.08, 0.06), true)
+	tl.size = Vector2(110, 26)
+	tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var sc := ScrollContainer.new()
+	sc.position = Vector2(16, 108)
+	sc.size = Vector2(508, h - 124)
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	box.add_child(sc)
+	var list := VBoxContainer.new()
+	list.custom_minimum_size = Vector2(500, 0)
+	list.add_theme_constant_override("separation", 10)
+	sc.add_child(list)
+	for id in Outfit.owned():
+		_outfit_card(list, String(id))
+
+func _root_ctl(layer: CanvasLayer) -> Control:
+	var c := Control.new()
+	c.set_anchors_preset(Control.PRESET_FULL_RECT)
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(c)
+	return c
+
+func _outfit_card(list: VBoxContainer, id: String, at := -1) -> void:
+	var it: Dictionary = Outfit.SHIRTS[id]
+	var card := Panel.new()
+	card.custom_minimum_size = Vector2(500, 170)
+	var on := Outfit.equipped() == id
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(1, 1, 1, 0.06)
+	sb.border_color = DZUI.YEL if on else Color(1, 1, 1, 0.12)
+	sb.set_border_width_all(2 if on else 1)
+	sb.set_corner_radius_all(8)
+	card.add_theme_stylebox_override("panel", sb)
+	list.add_child(card)
+	if at >= 0:
+		list.move_child(card, at)
+	var img := TextureRect.new()
+	img.texture = load("res://assets/outfit/%s_icone.png" % id)
+	img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	img.position = Vector2(8, 10)
+	img.size = Vector2(150, 150)
+	img.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(img)
+	DZUI.label(card, String(it.name), Vector2(170, 16), 24, Color.WHITE, true)
+	var d := DZUI.label(card, String(it.desc), Vector2(170, 52), 15, Color(1, 1, 1, 0.7))
+	d.autowrap_mode = TextServer.AUTOWRAP_WORD
+	d.custom_minimum_size = Vector2(316, 0)
+	d.size = Vector2(316, 44)
+	if on:
+		DZUI.label(card, "EQUIPADA", Vector2(170, 132), 14, DZUI.YEL, true)
+	var bt := DZUI.panel(card, Vector2(330, 112), Vector2(156, 46), Color(1, 1, 1, 0.1) if on else DZUI.YEL, 8, Color(1, 1, 1, 0.25))
+	var bl := DZUI.label(bt, "REMOVER" if on else "EQUIPAR", Vector2(0, 6), 22, Color.WHITE if on else Color(0.08, 0.08, 0.06), true)
+	bl.size = Vector2(156, 34)
+	bl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	DZUI.hit(bt, func():
+		Outfit.set_equipped("" if on else id)
+		Outfit.apply(ch, Outfit.equipped())
+		var i := card.get_index()
+		card.queue_free()
+		_outfit_card(list, id, i))
 
 func _friends() -> void:
 	var m := DZUI.modal(self, "AMIGOS")

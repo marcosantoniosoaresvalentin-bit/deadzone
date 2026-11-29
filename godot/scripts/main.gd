@@ -134,6 +134,8 @@ func _ready() -> void:
 			add_child(load("res://tools/vila_test.gd").new())
 		if a == "--treinoteste":
 			add_child(load("res://tools/training_test.gd").new())
+		if a == "--tecido":
+			add_child(load("res://tools/cloth_test.gd").new())
 		if a == "--portas":
 			add_child(load("res://tools/door_test.gd").new())
 	hud = DZHud.new()
