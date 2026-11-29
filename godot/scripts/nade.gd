@@ -12,6 +12,7 @@ var kind := "granada"
 var player
 var bots
 var doors                       # portas do mapa (a explosão quebra/escancara)
+var net                         # Vila de Treino online: a explosão fere os outros jogadores
 var _t := 0.0
 var _done := false
 var _snd: AudioStreamPlayer3D
@@ -176,6 +177,16 @@ func _explode() -> void:
 			var d2 := bp.distance_to(global_position)
 			if d2 < R and _visible_from(bp):
 				bots.damage(b, 150.0 * pow(1.0 - d2 / R, 1.4), false)
+	# outros jogadores (online) perto: mesmo dano que no jogador (parede no meio protege)
+	if net:
+		for pid in net.peers:
+			var e: Dictionary = net.peers[pid]
+			if e.dead:
+				continue
+			var ep: Vector3 = (e.model as Node3D).global_position + Vector3(0, 1.0, 0)
+			var d3 := ep.distance_to(global_position)
+			if d3 < R and _visible_from(ep):
+				net.damage(pid, 150.0 * pow(1.0 - d3 / R, 1.4), false)
 	# portas perto quebram; um pouco mais longe escancaram
 	if doors:
 		doors.blast(global_position, 7.0, 280.0)

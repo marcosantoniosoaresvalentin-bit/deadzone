@@ -970,6 +970,7 @@ func _throw() -> void:
 	n.player = player
 	n.bots = bots
 	n.doors = doors
+	n.net = net
 	get_tree().current_scene.add_child(n)
 	n.global_position = wnode.global_position
 	n.linear_velocity = _throw_vel() + Vector3(player.velocity.x, 0, player.velocity.z) * 0.5

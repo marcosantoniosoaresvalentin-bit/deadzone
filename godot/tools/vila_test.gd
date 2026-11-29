@@ -58,7 +58,18 @@ func _process(dt: float) -> void:
 			_shot("v02_derrubou")
 	if t > 30.0:
 		main.gun.trigger = false
+	if t > 31.0 and not _shot_done.has("granada") and not main.net.peers.is_empty():
+		_shot_done["granada"] = true
+		var e2: Dictionary = main.net.peers.values()[0]
+		var nd = load("res://scripts/nade.gd").new()
+		nd.kind = "granada"
+		nd.player = p
+		nd.net = main.net
+		get_tree().current_scene.add_child(nd)
+		nd.global_position = (e2.pos as Vector3) + Vector3(0.8, 0.4, 0)
+		print("VT a granada perto de ", e2.n, " abates antes=", main.net.kills)
 	if t > 34.0:
 		_shot("v03_voltou")
 	if t > 40.0:
+		print("VT a fim abates=", main.net.kills)
 		get_tree().quit()
