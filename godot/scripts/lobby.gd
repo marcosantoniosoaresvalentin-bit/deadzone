@@ -1,4 +1,4 @@
-## LOBBY — fundo com a arte do Deadzone (buggy, helicóptero, pôr do sol), o personagem 3D grande no centro
+## LOBBY — fundo com a arte do heliponto no pôr do sol; o buggy e o helicóptero são os modelos 3D reais do jogo, o personagem 3D grande no centro
 ## (dá para girar arrastando), perfil no canto de cima, moedas e botões à direita, modo de jogo e INICIAR
 ## embaixo à esquerda, abas embaixo. Tudo com ícones desenhados do jogo (sem emoji).
 extends Node3D
@@ -26,6 +26,12 @@ func _ready() -> void:
 	_refresh()
 
 # ---------------- fundo + personagem ----------------
+## posição dos veículos 3D (no lugar onde estavam na arte)
+const BUGGY_AT := Vector3(-3.7, -0.62, -5.2)
+const BUGGY_YAW := 1.3
+const HELI_AT := Vector3(8.6, -2.3, -15.5)
+const HELI_YAW := -2.05
+
 func _scene3d() -> void:
 	var bgl := CanvasLayer.new()
 	bgl.layer = -1
@@ -36,62 +42,45 @@ func _scene3d() -> void:
 	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	bgl.add_child(bg)
-	# escurece um pouco as bordas para a interface ler bem
-	for side in [0, 1]:
-		var gr := TextureRect.new()
-		var gt := GradientTexture2D.new()
-		var g := Gradient.new()
-		g.set_color(0, Color(0, 0, 0, 0.55))
-		g.set_color(1, Color(0, 0, 0, 0))
-		gt.gradient = g
-		gt.fill_from = Vector2(0, 0) if side == 0 else Vector2(0, 1)
-		gt.fill_to = Vector2(0, 1) if side == 0 else Vector2(0, 0)
-		gr.texture = gt
-		gr.set_anchors_preset(Control.PRESET_TOP_WIDE if side == 0 else Control.PRESET_BOTTOM_WIDE)
-		gr.custom_minimum_size = Vector2(0, 150 if side == 0 else 190)
-		gr.offset_top = 0 if side == 0 else -190
-		gr.offset_bottom = 150 if side == 0 else 0
-		gr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		gr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		bgl.add_child(gr)
 	var env := Environment.new()
 	env.background_mode = Environment.BG_CANVAS
 	env.background_canvas_max_layer = -1
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(1.0, 0.72, 0.55)
-	env.ambient_light_energy = 0.3
+	env.ambient_light_color = Color(1.0, 0.62, 0.42)
+	env.ambient_light_energy = 0.4
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
-	# luz do pôr do sol atrás (contorno dourado) + luz suave na frente para o rosto
+	# sol da arte (atrás, no centro) + luz suave na frente
 	var rim := DirectionalLight3D.new()
-	rim.light_color = Color(1.0, 0.62, 0.3)
+	rim.light_color = Color(1.0, 0.6, 0.28)
 	rim.light_energy = 1.8
 	add_child(rim)
-	rim.look_at_from_position(Vector3(-1.5, 2.5, -6), Vector3(0, 1, 0))
+	rim.look_at_from_position(Vector3(1.0, 2.0, -20), Vector3(0, 0, 0))
 	var key := DirectionalLight3D.new()
-	key.light_color = Color(1.0, 0.86, 0.72)
+	key.light_color = Color(1.0, 0.84, 0.7)
 	key.light_energy = 0.75
 	key.shadow_enabled = true
 	add_child(key)
-	key.look_at_from_position(Vector3(3, 4, 6), Vector3(0, 1, 0))
+	key.look_at_from_position(Vector3(3, 5, 6), Vector3(0, 0, 0))
 	var cam := Camera3D.new()
 	cam.keep_aspect = Camera3D.KEEP_HEIGHT
 	cam.fov = 38.0
 	add_child(cam)
-	cam.look_at_from_position(Vector3(0, 1.0, 3.05), Vector3(0, 0.93, 0))
+	cam.look_at_from_position(Vector3(0, 1.0, 3.05), Vector3(0, 0.86, 0))
 	cam.make_current()
-	# sombra no chão (só a sombra aparece; o chão é a imagem)
-	var floor := MeshInstance3D.new()
+	# chão invisível que só recebe sombra
+	var fl := MeshInstance3D.new()
 	var pm := PlaneMesh.new()
-	pm.size = Vector2(6, 6)
-	floor.mesh = pm
+	pm.size = Vector2(60, 60)
+	fl.mesh = pm
 	var sm := StandardMaterial3D.new()
 	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	sm.albedo_color = Color(0, 0, 0, 0.0)
-	floor.material_override = sm
+	sm.albedo_color = Color(0, 0, 0, 0)
+	fl.material_override = sm
+	add_child(fl)
 	var blob := MeshInstance3D.new()
 	var qm := QuadMesh.new()
 	qm.size = Vector2(1.3, 0.75)
@@ -99,19 +88,27 @@ func _scene3d() -> void:
 	var bm := StandardMaterial3D.new()
 	bm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	bm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	var gt2 := GradientTexture2D.new()
-	var g2 := Gradient.new()
-	g2.set_color(0, Color(0, 0, 0, 0.55))
-	g2.set_color(1, Color(0, 0, 0, 0))
-	gt2.gradient = g2
-	gt2.fill = GradientTexture2D.FILL_RADIAL
-	gt2.fill_from = Vector2(0.5, 0.5)
-	gt2.fill_to = Vector2(1.0, 0.5)
-	bm.albedo_texture = gt2
+	var gt := GradientTexture2D.new()
+	var g := Gradient.new()
+	g.set_color(0, Color(0, 0, 0, 0.55))
+	g.set_color(1, Color(0, 0, 0, 0))
+	gt.gradient = g
+	gt.fill = GradientTexture2D.FILL_RADIAL
+	gt.fill_from = Vector2(0.5, 0.5)
+	gt.fill_to = Vector2(1.0, 0.5)
+	bm.albedo_texture = gt
 	blob.material_override = bm
 	blob.rotation.x = -PI / 2
 	blob.position = Vector3(0, 0.005, 0)
 	add_child(blob)
+	var bug := DZLobbyScene.vehicle("res://assets/vehicles/buggy.glb", 3.9)
+	bug.position = BUGGY_AT
+	bug.rotation.y = BUGGY_YAW
+	add_child(bug)
+	var heli := DZLobbyScene.vehicle("res://assets/vehicles/helicopter.glb", 15.0)
+	heli.position = HELI_AT
+	heli.rotation.y = HELI_YAW
+	add_child(heli)
 	ch = DZChar.make()
 	add_child(ch)
 	var ap: AnimationPlayer = ch.get_node_or_null("DZAnim")

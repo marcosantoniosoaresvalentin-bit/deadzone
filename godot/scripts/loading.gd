@@ -2,7 +2,7 @@
 ## Carrega a partida em segundo plano e entra quando estiver pronta.
 extends Control
 
-const IMGS := ["load1", "load2", "load3"]
+const IMGS := ["load0", "load1", "load2", "load3"]
 const TIPS := ["Abaixe atrás de muros e carros para recarregar com segurança.",
 	"A Ilha Zênite tem o melhor equipamento, mas é a mais disputada.",
 	"Puxe o botão de tiro para cima perto do inimigo para dar capa.",

@@ -4,7 +4,7 @@ config_version=5
 [application]
 
 config/name="Deadzone"
-run/main_scene="res://scenes/Lobby.tscn"
+run/main_scene="res://scenes/Boot.tscn"
 config/features=PackedStringArray("4.3", "GL Compatibility")
 config/icon="res://assets/icon.png"
 boot_splash/bg_color=Color(0.02, 0.03, 0.04, 1)
