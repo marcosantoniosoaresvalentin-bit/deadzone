@@ -1,0 +1,658 @@
+## HUD de combate (botões só com ícones, como nos battle royales):
+##  - mira no centro (abre com a imprecisão do tiro) e marcador de acerto (vermelho = derrubou);
+##  - atirar (direita, grande; arrastar em cima dele gira a câmera) e outro atirar à esquerda; mirar;
+##    recarregar; granada (cada toque passa para o próximo tipo e depois volta para a arma);
+##  - embaixo: mochila, as 3 armas (foto, balas no pente / na mochila; tocar = sacar ou guardar), cura
+##    (abre as curas que você tem) e a vida (energia em amarelo); capacete e colete com o nível;
+##  - à direita do meio: o que está no chão perto (foto, nome e quantidade; tocar = pegar);
+##  - mochila aberta: o chão de um lado e a mochila do outro (equipamento, armas, munição e itens,
+##    com o espaço ocupado); tocar num item da mochila mostra o botão de soltar;
+##  - no alto: vivos e abates; luneta 4x/8x mirando: tela da luneta; dano: bordas vermelhas;
+##    atordoado: tela branca.
+extends Control
+
+const DZItems = preload("res://scripts/items.gd")
+const YEL := Color(1.0, 0.79, 0.2)
+var player
+var gun
+var hud
+var b_fire: Button
+var b_fire2: Button
+var b_aim: Button
+var b_reload: Button
+var b_throw: Button
+var b_heal: Button
+var b_bag: Button
+var slots: Array = []
+var slot_lbl: Array = []
+var slot_img: Array = []
+var slot_sb: Array = []
+var pick_box: VBoxContainer
+var heal_box: HBoxContainer
+var bag_panel: Panel
+var bag_close: Button
+var ground_scroll: ScrollContainer
+var ground_list: VBoxContainer
+var bag_scroll: ScrollContainer
+var bag_list: VBoxContainer
+var bag_cap: Label
+var _pick_t := 0.0
+var _pick_key := ""
+var _bag_key := ""
+var _heal_key := ""
+var _sel := ""
+var _hit_t := 0.0
+var _hit_kill := false
+var _hurt := 0.0
+var font: Font
+var _icons := {}
+var _sil: ShaderMaterial
+const SLOT_W := [150.0, 150.0, 110.0]
+const SLOT_X := [-213.0, -55.0, 103.0]
+
+func _icon(key: String) -> Texture2D:
+	if not _icons.has(key):
+		var path := "res://assets/icons/loot/%s.png" % key.replace(":", "_")
+		_icons[key] = load(path) if ResourceLoader.exists(path) else null
+	return _icons[key]
+
+func setup(p, h) -> void:
+	player = p
+	gun = p.gun
+	hud = h
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	font = Game.font_body if Game.font_body else ThemeDB.fallback_font
+	# armas nos lugares de baixo: silhueta branca (lê bem em qualquer fundo)
+	var sh := Shader.new()
+	sh.code = "shader_type canvas_item;\nvoid fragment() { COLOR = vec4(1.0, 1.0, 1.0, texture(TEXTURE, UV).a * 0.92); }"
+	_sil = ShaderMaterial.new()
+	_sil.shader = sh
+	# direita: atirar, mirar, recarregar, granada
+	b_fire = hud._ibtn(self, "fire", 116.0)
+	hud._corner(b_fire, 1, 1, Vector2(-268, -388))
+	hud.tb(b_fire, {"down": _fire_on, "up": _fire_off, "look": true})
+	b_aim = hud._ibtn(self, "aim", 76.0)
+	hud._corner(b_aim, 1, 1, Vector2(-118, -338))
+	hud.tb(b_aim, {"down": _toggle_ads})
+	b_reload = hud._ibtn(self, "reload", 66.0)
+	hud._corner(b_reload, 1, 1, Vector2(-373, -283))
+	hud.tb(b_reload, {"down": func(): gun.reload()})
+	b_throw = hud._ibtn(self, "throw", 66.0)
+	hud._corner(b_throw, 1, 1, Vector2(-383, -173))
+	hud.tb(b_throw, {"down": _throw_pressed})
+	# esquerda: outro atirar (em cima do analógico)
+	b_fire2 = hud._ibtn(self, "fire", 84.0)
+	hud._corner(b_fire2, 0, 1, Vector2(64, -470))
+	hud.tb(b_fire2, {"down": _fire_on, "up": _fire_off})
+	# embaixo: mochila, armas, cura
+	b_bag = hud._ibtn(self, "bag", 60.0)
+	hud._corner(b_bag, 0.5, 1, Vector2(-285, -94))
+	hud.tb(b_bag, {"down": func(): _open_bag(not bag_panel.visible)})
+	b_heal = hud._ibtn(self, "heal", 60.0)
+	hud._corner(b_heal, 0.5, 1, Vector2(225, -94))
+	hud.tb(b_heal, {"down": func(): heal_box.visible = not heal_box.visible})
+	for i in 3:
+		var b := Button.new()
+		b.focus_mode = Control.FOCUS_NONE
+		b.size = Vector2(SLOT_W[i], 64)
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(0.07, 0.09, 0.11, 0.5)
+		sb.border_color = Color(1, 1, 1, 0.3)
+		sb.set_border_width_all(2)
+		sb.set_corner_radius_all(10)
+		for st in ["normal", "hover", "pressed", "hover_pressed", "focus"]:
+			b.add_theme_stylebox_override(st, sb)
+		hud._corner(b, 0.5, 1, Vector2(SLOT_X[i], -96))
+		var img := TextureRect.new()
+		img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		img.position = Vector2(8, 0)
+		img.size = b.size - Vector2(16, 18)
+		img.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		img.material = _sil
+		b.add_child(img)
+		var lb := _label(b, 15)
+		lb.position = Vector2(8, b.size.y - 23)
+		lb.size = Vector2(b.size.x - 16, 20)
+		lb.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		add_child(b)
+		var idx := i
+		hud.tb(b, {"down": func(): gun.equip(idx)})
+		slots.append(b)
+		slot_img.append(img)
+		slot_lbl.append(lb)
+		slot_sb.append(sb)
+	# o que está no chão perto (à direita do meio)
+	pick_box = VBoxContainer.new()
+	pick_box.add_theme_constant_override("separation", 6)
+	pick_box.size = Vector2(225, 290)
+	hud._corner(pick_box, 1, 0.5, Vector2(-600, -230))
+	pick_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(pick_box)
+	# curas (em cima das armas)
+	heal_box = HBoxContainer.new()
+	heal_box.add_theme_constant_override("separation", 8)
+	heal_box.visible = false
+	heal_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(heal_box)
+	_build_bag()
+	gun.hit_cb = _on_hit
+	player.hurt_cb = _on_hurt
+
+func _fire_on() -> void:
+	gun.trigger = true
+
+func _fire_off() -> void:
+	gun.trigger = false
+
+func _toggle_ads() -> void:
+	gun.ads = (not gun.ads) and gun.has_weapon()
+
+func _on_hit(killed: bool) -> void:
+	_hit_t = 0.2
+	_hit_kill = killed
+
+func _on_hurt(amount: float) -> void:
+	_hurt = minf(1.0, _hurt + amount / 35.0)
+
+func _label(parent: Control, sz: int) -> Label:
+	var l := Label.new()
+	l.add_theme_font_size_override("font_size", sz)
+	l.add_theme_color_override("font_color", Color(1, 1, 1, 0.95))
+	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+	l.add_theme_constant_override("outline_size", 5)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(l)
+	return l
+
+func _box(bg: Color, border: Color, r: int) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = border
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(r)
+	return sb
+
+## linha de lista (foto + nome + quantidade); "tap" = o que o toque faz
+func _row(key: String, text: String, tap: Callable, w: float, sel := false) -> Button:
+	var b := Button.new()
+	b.focus_mode = Control.FOCUS_NONE
+	b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.custom_minimum_size = Vector2(w, 52)
+	var sb := _box(Color(0.06, 0.08, 0.1, 0.62), Color(1, 1, 1, 0.18), 8)
+	var sp := _box(Color(YEL.r, YEL.g, YEL.b, 0.55), Color(1, 1, 1, 0.5), 8)
+	var ss := _box(Color(0.16, 0.18, 0.2, 0.85), Color(YEL.r, YEL.g, YEL.b, 0.9), 8)
+	var base := ss if sel else sb
+	for st in ["normal", "hover", "focus"]:
+		b.add_theme_stylebox_override(st, base)
+	b.set_meta("sb", base)
+	b.set_meta("sp", sp)
+	var img := TextureRect.new()
+	img.texture = _icon(key)
+	img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	img.position = Vector2(4, 2)
+	img.size = Vector2(66, 48)
+	img.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(img)
+	var lb := Label.new()
+	lb.text = text
+	lb.add_theme_font_size_override("font_size", 15)
+	lb.add_theme_color_override("font_color", Color(1, 1, 1, 0.95))
+	lb.position = Vector2(76, 14)
+	lb.size = Vector2(w - 82, 24)
+	lb.clip_text = true
+	lb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(lb)
+	b.set_meta("tap", tap)
+	return b
+
+## botãozinho de soltar no fim da linha selecionada da mochila
+func _drop_btn(row: Button, cb: Callable) -> void:
+	var d := Button.new()
+	d.focus_mode = Control.FOCUS_NONE
+	d.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	d.icon = load("res://assets/icons/hud/drop.svg")
+	d.expand_icon = true
+	d.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var sb := _box(Color(0.75, 0.2, 0.15, 0.85), Color(1, 1, 1, 0.6), 8)
+	sb.set_content_margin_all(7)
+	var sp := _box(Color(YEL.r, YEL.g, YEL.b, 0.9), Color(1, 1, 1, 0.9), 8)
+	sp.set_content_margin_all(7)
+	for st in ["normal", "hover", "focus"]:
+		d.add_theme_stylebox_override(st, sb)
+	d.set_meta("sb", sb)
+	d.set_meta("sp", sp)
+	d.size = Vector2(46, 44)
+	d.position = Vector2(row.custom_minimum_size.x - 50, 4)
+	d.set_meta("tap", cb)
+	row.add_child(d)
+	(row.get_child(1) as Control).size.x -= 50.0
+
+func _throw_pressed() -> void:
+	var L: Array = player.inv.list_type(["throw"])
+	if L.is_empty():
+		return
+	if gun.throw_key == "":
+		gun.equip_throw(L[0])
+		return
+	var i := L.find(gun.throw_key)
+	if i >= 0 and i + 1 < L.size():
+		gun.equip_throw(L[i + 1])
+		return
+	# passou do último tipo: volta para a arma
+	gun.throw_key = ""
+	gun.equip(-1)
+	for k in 3:
+		if player.inv.slots[k] != null:
+			gun.equip(k)
+			break
+
+# ---------------- mochila ----------------
+func _build_bag() -> void:
+	bag_panel = Panel.new()
+	bag_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb := _box(Color(0.04, 0.05, 0.07, 0.9), Color(1, 1, 1, 0.2), 14)
+	bag_panel.add_theme_stylebox_override("panel", sb)
+	bag_panel.size = Vector2(840, 560)
+	hud._corner(bag_panel, 0.5, 0.5, Vector2(-420, -300))
+	bag_panel.visible = false
+	add_child(bag_panel)
+	var g := _label(bag_panel, 18)
+	g.text = "Chão"
+	g.position = Vector2(22, 16)
+	bag_cap = _label(bag_panel, 18)
+	bag_cap.position = Vector2(428, 16)
+	bag_close = hud._ibtn(bag_panel, "close", 44.0)
+	bag_close.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bag_close.position = Vector2(782, 10)
+	ground_scroll = ScrollContainer.new()
+	ground_scroll.position = Vector2(14, 60)
+	ground_scroll.size = Vector2(392, 486)
+	ground_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	bag_panel.add_child(ground_scroll)
+	ground_list = VBoxContainer.new()
+	ground_list.add_theme_constant_override("separation", 6)
+	ground_scroll.add_child(ground_list)
+	bag_scroll = ScrollContainer.new()
+	bag_scroll.position = Vector2(420, 60)
+	bag_scroll.size = Vector2(406, 486)
+	bag_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	bag_panel.add_child(bag_scroll)
+	bag_list = VBoxContainer.new()
+	bag_list.add_theme_constant_override("separation", 6)
+	bag_scroll.add_child(bag_list)
+
+func _open_bag(on: bool) -> void:
+	bag_panel.visible = on
+	_bag_key = ""
+	_sel = ""
+	hud.ui_block = on
+	if on:
+		heal_box.visible = false
+		gun.trigger = false
+
+func _select(k: String) -> void:
+	_sel = "" if _sel == k else k
+	_bag_key = ""
+
+func _refresh_bag() -> void:
+	var inv = player.inv
+	var near: Array = player.loot.nearby(player.global_position, 3.0) if player.loot else []
+	var key := "%s|%s|%s|%s|%s|%s|%d|%s|%s" % [str(inv.slots), str(inv.ammo), str(inv.items), inv.helmet, inv.vest, str(inv.hand), inv.bag, _sel, str(near)]
+	bag_cap.text = "Mochila   %d / %d" % [int(ceil(inv.used())), int(inv.cap())]
+	if key == _bag_key:
+		return
+	_bag_key = key
+	for c in ground_list.get_children():
+		c.queue_free()
+	for c in bag_list.get_children():
+		c.queue_free()
+	# chão
+	for id in near:
+		var it: Dictionary = player.loot.items[id]
+		var k: String = it.key
+		var txt := DZItems.label(k)
+		if int(it.n) > 1:
+			txt += "  x%d" % int(it.n)
+		var iid: int = id
+		ground_list.add_child(_row(k, txt, func(): player.pick(iid), 380.0))
+	# mochila: equipamento, armas, munição e itens
+	var rows: Array = []
+	if inv.helmet != "":
+		rows.append(["eq:helmet", inv.helmet, "%s  %d%%" % [DZItems.label(inv.helmet), _pct(inv.helmet, inv.helmet_hp)], func(): player.drop_armor("helmet")])
+	if inv.vest != "":
+		rows.append(["eq:vest", inv.vest, "%s  %d%%" % [DZItems.label(inv.vest), _pct(inv.vest, inv.vest_hp)], func(): player.drop_armor("vest")])
+	if inv.bag > 0:
+		var bk := "mochila%d" % inv.bag
+		rows.append(["eq:bag", bk, DZItems.label(bk), func(): player.drop_armor("bag")])
+	for i in 3:
+		var w = inv.slots[i]
+		if w == null:
+			continue
+		var idx := i
+		var txt := "%s  %d" % [DZItems.label(w.id), int(w.mag)]
+		for a in (w.att as Dictionary).values():
+			txt += "  +" + DZItems.label(a)
+		rows.append(["w:%d" % i, w.id, txt, func(): player.drop_weapon(idx)])
+	for c in inv.ammo:
+		var ak := "ammo:" + String(c)
+		var box: int = DZItems.CAL[c].box
+		rows.append([ak, ak, "%s  x%d" % [DZItems.label(ak), int(inv.ammo[c])], func(): player.drop_item(ak, box)])
+	for k in inv.items:
+		var kk := String(k)
+		rows.append([kk, kk, "%s  x%d" % [DZItems.label(kk), int(inv.items[k])], func(): player.drop_item(kk, 1)])
+	for r in rows:
+		var rid: String = r[0]
+		var row := _row(r[1], r[2], func(): _select(rid), 392.0, rid == _sel)
+		if rid == _sel:
+			_drop_btn(row, r[3])
+		bag_list.add_child(row)
+
+func _pct(key: String, hp: float) -> int:
+	return int(round(100.0 * hp / maxf(1.0, float(DZItems.ITEMS[key].hp))))
+
+## o que está embaixo do dedo (para o HUD): botões da mochila e das listas
+func hit(pos: Vector2) -> Dictionary:
+	if bag_panel.visible:
+		if bag_close.get_global_rect().grow(8.0).has_point(pos):
+			return {"c": bag_close, "tap": func(): _open_bag(false)}
+		for sc in [[ground_scroll, ground_list], [bag_scroll, bag_list]]:
+			if (sc[0] as Control).get_global_rect().has_point(pos):
+				var r := _hit_rows(sc[1], pos)
+				if not r.is_empty():
+					return r
+		if bag_panel.get_global_rect().has_point(pos):
+			return {"c": bag_panel}
+	if heal_box.visible:
+		var r2 := _hit_rows(heal_box, pos)
+		if not r2.is_empty():
+			return r2
+	if pick_box.visible:
+		var r3 := _hit_rows(pick_box, pos)
+		if not r3.is_empty():
+			return r3
+	return {}
+
+func _hit_rows(box: Control, pos: Vector2) -> Dictionary:
+	for row in box.get_children():
+		var c := row as Control
+		if c == null or c.is_queued_for_deletion() or not c.has_meta("tap"):
+			continue
+		for sub in c.get_children():
+			if sub is Button and sub.has_meta("tap") and (sub as Control).get_global_rect().has_point(pos):
+				return {"c": sub, "tap": sub.get_meta("tap")}
+		if c.get_global_rect().has_point(pos):
+			return {"c": c, "tap": c.get_meta("tap")}
+	return {}
+
+# ---------------- listas ----------------
+func _refresh_pick() -> void:
+	var show: bool = player.loot != null and player.air == DZPlayer.Air.NONE and not player.dead and not bag_panel.visible
+	var L: Array = player.loot.nearby(player.global_position) if show else []
+	L = L.slice(0, 5)
+	var key := ""
+	for id in L:
+		key += "%d:%d," % [id, int(player.loot.items[id].n)]
+	if key == _pick_key:
+		return
+	_pick_key = key
+	for c in pick_box.get_children():
+		c.queue_free()
+	for id in L:
+		var it: Dictionary = player.loot.items[id]
+		var k: String = it.key
+		var txt := DZItems.label(k)
+		if int(it.n) > 1:
+			txt += "  x%d" % int(it.n)
+		var iid: int = id
+		pick_box.add_child(_row(k, txt, func(): _pick(iid), 225.0))
+
+func _pick(id: int) -> void:
+	player.pick(id)
+	_pick_key = ""
+	_pick_t = 0.0
+
+func _refresh_heal() -> void:
+	var L: Array = player.inv.list_type(["heal", "boost"])
+	var key := str(L) + str(player.inv.items)
+	if key != _heal_key:
+		_heal_key = key
+		for c in heal_box.get_children():
+			c.queue_free()
+		for k in L:
+			heal_box.add_child(_tile(k, player.inv.count(k)))
+	var w := L.size() * 78.0 - 8.0
+	var vs := get_viewport_rect().size
+	heal_box.position = Vector2(vs.x * 0.5 - w * 0.5, vs.y - 186.0)
+
+func _tile(key: String, n: int) -> Button:
+	var b := Button.new()
+	b.focus_mode = Control.FOCUS_NONE
+	b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.custom_minimum_size = Vector2(70, 78)
+	var sb := _box(Color(0.06, 0.08, 0.1, 0.7), Color(1, 1, 1, 0.25), 10)
+	var sp := _box(Color(YEL.r, YEL.g, YEL.b, 0.6), Color(1, 1, 1, 0.6), 10)
+	for st in ["normal", "hover", "focus"]:
+		b.add_theme_stylebox_override(st, sb)
+	b.set_meta("sb", sb)
+	b.set_meta("sp", sp)
+	var img := TextureRect.new()
+	img.texture = _icon(key)
+	img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	img.position = Vector2(5, 4)
+	img.size = Vector2(60, 50)
+	img.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(img)
+	var lb := _label(b, 15)
+	lb.text = str(n)
+	lb.position = Vector2(0, 54)
+	lb.size = Vector2(70, 20)
+	lb.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var kk := key
+	b.set_meta("tap", func(): _use(kk))
+	return b
+
+func _use(key: String) -> void:
+	player.use_item(key)
+	heal_box.visible = false
+
+# ---------------- todo quadro ----------------
+func _process(dt: float) -> void:
+	if player == null:
+		return
+	var ground: bool = player.air == DZPlayer.Air.NONE and not player.dead
+	var has_w: bool = gun.has_weapon()
+	var armed: bool = has_w or gun.throw_key != ""
+	var free: bool = not bag_panel.visible
+	b_fire.visible = ground and armed
+	b_fire2.visible = ground and armed and free
+	b_aim.visible = ground and has_w
+	b_reload.visible = ground and has_w
+	b_throw.visible = ground and not player.inv.list_type(["throw"]).is_empty()
+	b_heal.visible = ground and not player.inv.list_type(["heal", "boost"]).is_empty()
+	b_bag.visible = ground
+	if not ground and bag_panel.visible:
+		_open_bag(false)
+	hud._light(b_aim, gun.ads)
+	hud._light(b_throw, gun.throw_key != "")
+	hud._light(b_bag, bag_panel.visible)
+	if not b_heal.visible:
+		heal_box.visible = false
+	hud._light(b_heal, heal_box.visible)
+	for i in 3:
+		var w = player.inv.slots[i]
+		(slots[i] as Control).visible = ground
+		var img: TextureRect = slot_img[i]
+		var lb: Label = slot_lbl[i]
+		if w == null:
+			img.texture = null
+			lb.text = ""
+		else:
+			img.texture = _icon(w.id)
+			var cal: String = DZItems.WEAPONS[w.id].cal
+			lb.text = "%d / %d" % [int(w.mag), player.inv.count("ammo:" + cal)]
+		var sb: StyleBoxFlat = slot_sb[i]
+		var on: bool = i == player.inv.hand and gun.throw_key == ""
+		sb.border_color = Color(YEL.r, YEL.g, YEL.b, 0.95) if on else Color(1, 1, 1, 0.3)
+		sb.bg_color = Color(0.2, 0.17, 0.08, 0.6) if on else Color(0.07, 0.09, 0.11, 0.5)
+	_pick_t -= dt
+	if _pick_t <= 0.0:
+		_pick_t = 0.2
+		_refresh_pick()
+	pick_box.visible = free
+	if heal_box.visible:
+		_refresh_heal()
+	if bag_panel.visible:
+		_refresh_bag()
+	_hit_t -= dt
+	_hurt = move_toward(_hurt, 0.0, dt * 0.8)
+	queue_redraw()
+
+func _draw() -> void:
+	var vs := get_viewport_rect().size
+	var c := vs * 0.5
+	var ground: bool = player.air == DZPlayer.Air.NONE and not player.dead
+	# luneta (2x, 4x, 8x): tela da luneta com o retículo de cada uma
+	if gun.ads and gun.zoom() >= 2.0 and ground and player.fp > 0.6:
+		_draw_scope(vs, c, gun.zoom())
+	elif ground and gun.has_weapon() and gun.throw_key == "" and not bag_panel.visible:
+		# mira: 4 tracinhos que abrem com a imprecisão do tiro
+		var W: Dictionary = player.inv.weapon_data()
+		var g := 10.0
+		if not W.is_empty():
+			g = 5.0 + rad_to_deg(gun._spread(W)) * 8.0
+		var col := Color(1, 1, 1, 0.92)
+		var o := Color(0, 0, 0, 0.45)
+		for d in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
+			var dv: Vector2 = d
+			draw_line(c + dv * g, c + dv * (g + 9.0), o, 4.0)
+			draw_line(c + dv * g, c + dv * (g + 9.0), col, 2.0)
+		draw_circle(c, 1.7, col)
+		if gun.ads and gun.zoom() > 1.1:
+			draw_circle(c, 2.6, Color(0.95, 0.15, 0.1))
+	# marcador de acerto (vermelho = derrubou)
+	if _hit_t > 0.0:
+		var hc := Color(0.95, 0.15, 0.1) if _hit_kill else Color(1, 1, 1)
+		for d in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
+			var dv: Vector2 = d
+			draw_line(c + dv * 8.0, c + dv * 17.0, Color(0, 0, 0, 0.4), 4.5)
+			draw_line(c + dv * 8.0, c + dv * 17.0, hc, 2.5)
+	# vivos e abates (no alto, à direita)
+	_draw_counts(vs)
+	if ground:
+		_draw_status(vs, c)
+	# dano: bordas vermelhas
+	if _hurt > 0.01:
+		var k := _hurt
+		for i in 6:
+			var t := float(i) / 6.0
+			var a := 0.5 * k * (1.0 - t)
+			var e := 8.0 + t * 60.0
+			var hc2 := Color(0.7, 0.0, 0.0, a * 0.35)
+			draw_rect(Rect2(0, 0, vs.x, e), hc2)
+			draw_rect(Rect2(0, vs.y - e, vs.x, e), hc2)
+			draw_rect(Rect2(0, 0, e, vs.y), hc2)
+			draw_rect(Rect2(vs.x - e, 0, e, vs.y), hc2)
+	# atordoado: tela branca
+	if player.stun > 0.01:
+		draw_rect(Rect2(Vector2.ZERO, vs), Color(1, 1, 1, clampf(player.stun * 1.25, 0.0, 1.0)))
+
+func _draw_scope(vs: Vector2, c: Vector2, z: float) -> void:
+	var r := vs.y * 0.47
+	var black := Color(0, 0, 0, 1)
+	draw_rect(Rect2(0, 0, c.x - r + 1.0, vs.y), black)
+	draw_rect(Rect2(c.x + r - 1.0, 0, vs.x - c.x - r + 1.0, vs.y), black)
+	var n := 48
+	for i in n:
+		var a0 := TAU * i / n
+		var a1 := TAU * (i + 1) / n
+		var p0 := Vector2(cos(a0), sin(a0))
+		var p1 := Vector2(cos(a1), sin(a1))
+		draw_colored_polygon(PackedVector2Array([c + p0 * r, c + p0 * (r * 1.5), c + p1 * (r * 1.5), c + p1 * r]), black)
+	# sombra na borda da lente
+	for i in 5:
+		draw_arc(c, r - i * 5.0, 0, TAU, 96, Color(0, 0, 0, 0.35 - i * 0.06), 6.0, true)
+	var lc := Color(0, 0, 0, 0.9)
+	if z < 3.0:
+		# 2x: divisa vermelha com ponto
+		var rc := Color(0.95, 0.12, 0.08)
+		draw_line(c + Vector2(-9, 9), c, rc, 2.4)
+		draw_line(c, c + Vector2(9, 9), rc, 2.4)
+		draw_line(c + Vector2(0, 14), c + Vector2(0, r * 0.25), Color(0, 0, 0, 0.7), 1.6)
+		draw_circle(c, 1.8, rc)
+		return
+	draw_line(c - Vector2(r, 0), c - Vector2(r * 0.12, 0), lc, 3.0)
+	draw_line(c + Vector2(r * 0.12, 0), c + Vector2(r, 0), lc, 3.0)
+	draw_line(c + Vector2(0, r * 0.12), c + Vector2(0, r), lc, 3.0)
+	draw_line(c - Vector2(0, r * 0.12), c - Vector2(0, r), lc, 1.4)
+	draw_line(c - Vector2(r * 0.12, 0), c + Vector2(r * 0.12, 0), lc, 1.2)
+	draw_line(c - Vector2(0, r * 0.12), c + Vector2(0, r * 0.12), lc, 1.2)
+	# marcas de distância embaixo do centro (a 8x tem mais e mais finas)
+	var n2 := 4 if z < 6.0 else 7
+	for i in range(1, n2 + 1):
+		var y := c.y + r * 0.12 * float(i) * (0.5 if z < 6.0 else 0.3)
+		draw_line(Vector2(c.x - 8.0 + i, y), Vector2(c.x + 8.0 - i, y), lc, 1.4 if z < 6.0 else 1.0)
+	draw_circle(c, 2.2, Color(0.9, 0.1, 0.1))
+
+## bonequinho (vivos) e mira (abates) com os números
+func _draw_counts(vs: Vector2) -> void:
+	var par: Node = player.get_parent()
+	var bt = par.get("bots") if par else null
+	if bt == null:
+		return
+	var alive: int = int(bt.alive) + (0 if player.dead else 1)
+	var kills: int = int(bt.kills)
+	var y := 42.0
+	var x := vs.x - 300.0
+	var bg := Color(0.05, 0.06, 0.08, 0.5)
+	draw_rect(Rect2(x - 10, y - 20, 96, 40), bg)
+	draw_rect(Rect2(x + 96, y - 20, 96, 40), bg)
+	var w := Color(1, 1, 1, 0.95)
+	# vivos: pessoa
+	draw_circle(Vector2(x + 8, y - 8), 5.0, w)
+	draw_colored_polygon(PackedVector2Array([Vector2(x, y + 12), Vector2(x + 1, y + 1), Vector2(x + 8, y - 2), Vector2(x + 15, y + 1), Vector2(x + 16, y + 12)]), w)
+	draw_string(font, Vector2(x + 26, y + 9), str(alive), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, w)
+	# abates: mira
+	var kc := Vector2(x + 114, y)
+	draw_arc(kc, 9.0, 0, TAU, 24, w, 2.4, true)
+	for d in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
+		var dv: Vector2 = d
+		draw_line(kc + dv * 5.0, kc + dv * 13.0, w, 2.4)
+	draw_string(font, Vector2(x + 132, y + 9), str(kills), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, YEL if kills > 0 else w)
+
+## vida (energia em amarelo), capacete/colete e o anel de quem está usando um kit
+func _draw_status(vs: Vector2, c: Vector2) -> void:
+	var w := 426.0
+	var p := Vector2(c.x - w * 0.5, vs.y - 22.0)
+	draw_rect(Rect2(p - Vector2(2, 2), Vector2(w + 4, 14)), Color(0, 0, 0, 0.45))
+	var hpk: float = clampf(player.hp / 100.0, 0.0, 1.0)
+	var hcol := Color(0.96, 0.96, 0.96) if hpk > 0.3 else Color(0.92, 0.2, 0.15)
+	draw_rect(Rect2(p, Vector2(w * hpk, 10)), hcol)
+	if player.boost > 0.0:
+		draw_rect(Rect2(p + Vector2(0, -7), Vector2(w * player.boost / 100.0, 4)), YEL)
+	# capacete e colete (à esquerda da vida)
+	var ix := p.x - 70.0
+	for e in [[player.inv.helmet, player.inv.helmet_hp], [player.inv.vest, player.inv.vest_hp]]:
+		var key: String = e[0]
+		if key != "":
+			var tex := _icon(key)
+			draw_rect(Rect2(ix, vs.y - 32.0, 30, 30), Color(0, 0, 0, 0.45))
+			if tex:
+				draw_texture_rect(tex, Rect2(ix, vs.y - 32.0, 30, 30), false)
+			var k: float = clampf(float(e[1]) / maxf(1.0, float(DZItems.ITEMS[key].hp)), 0.0, 1.0)
+			draw_rect(Rect2(ix, vs.y - 3.0, 30.0 * k, 3), Color(0.95, 0.95, 0.95) if k > 0.3 else Color(0.92, 0.2, 0.15))
+			draw_string(font, Vector2(ix + 21, vs.y - 21.0), str(int(DZItems.ITEMS[key].lv)), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, YEL)
+		ix += 34.0
+	# usando kit: anel de progresso
+	if player.using != "":
+		var k2: float = clampf(player.use_t / player.use_len, 0.0, 1.0)
+		var uc := Vector2(c.x, c.y + 125.0)
+		draw_circle(uc, 36.0, Color(0, 0, 0, 0.4))
+		draw_arc(uc, 36.0, 0, TAU, 48, Color(1, 1, 1, 0.25), 6.0, true)
+		draw_arc(uc, 36.0, -PI * 0.5, -PI * 0.5 + TAU * k2, 48, YEL, 6.0, true)
+		var tex2 := _icon(player.using)
+		if tex2:
+			draw_texture_rect(tex2, Rect2(uc - Vector2(24, 20), Vector2(48, 40)), false)

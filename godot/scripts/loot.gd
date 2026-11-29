@@ -1,0 +1,157 @@
+## Loot no chão: armas, munição, kits, bebidas, granadas, capacetes, coletes, mochilas e acessórios
+## espalhados pelos pisos de casas e prédios (6.975 pontos medidos no mapa). Cada partida sorteia o que
+## nasce em cada ponto (nem todo ponto tem algo; arma sempre vem com munição do calibre dela do lado).
+## Só os itens perto do jogador viram objetos 3D (o resto fica só nos dados): leve no celular.
+extends Node3D
+
+const DZItems = preload("res://scripts/items.gd")
+const DZModels = preload("res://scripts/models.gd")
+const CELL := 24.0
+const SHOW := 55.0
+const HIDE := 72.0
+
+var items := {}          # id -> {"key", "n", "pos", "rot", "node", "mag", "att"}
+var grid := {}           # célula -> [ids]
+var next_id := 1
+var player: Node3D
+var _t := 0.0
+var _w_total := 0.0
+
+func setup(p: Node3D, seed := -1) -> void:
+	player = p
+	var res: Resource = load("res://map/loot.res")
+	if res == null:
+		return
+	var pts: PackedFloat32Array = res.get_meta("pts", PackedFloat32Array())
+	var rng := RandomNumberGenerator.new()
+	if seed >= 0:
+		rng.seed = seed
+	else:
+		rng.randomize()
+	for e in DZItems.LOOT:
+		_w_total += float(e[1])
+	for i in range(0, pts.size(), 3):
+		if rng.randf() > 0.72:
+			continue
+		_spot(Vector3(pts[i], pts[i + 1], pts[i + 2]), rng)
+
+func _roll(rng: RandomNumberGenerator) -> String:
+	var r := rng.randf() * _w_total
+	for e in DZItems.LOOT:
+		r -= float(e[1])
+		if r <= 0.0:
+			return e[0]
+	return "bandagem"
+
+## um ponto de loot: 1 a 3 coisas espalhadas em volta
+func _spot(p: Vector3, rng: RandomNumberGenerator) -> void:
+	var rolls := 1 + (1 if rng.randf() < 0.45 else 0)
+	for k in rolls:
+		var t := _roll(rng)
+		var off := Vector3(rng.randf_range(-0.6, 0.6), 0, rng.randf_range(-0.6, 0.6)) if k > 0 else Vector3.ZERO
+		if t.begins_with("w:"):
+			var L := DZItems.weapons_of(t.substr(2))
+			var w: String = L[rng.randi() % L.size()]
+			add(w, 1, p + off, rng.randf() * TAU)
+			var cal: String = DZItems.WEAPONS[w].cal
+			var nb := 1 + (1 if rng.randf() < 0.55 else 0)
+			for j in nb:
+				add("ammo:" + cal, int(DZItems.CAL[cal].box), p + off + Vector3(rng.randf_range(-0.5, 0.5), 0, rng.randf_range(0.3, 0.7) * (1 if j == 0 else -1)), rng.randf() * TAU)
+		elif t == "ammo":
+			var cals := DZItems.CAL.keys()
+			var c: String = cals[rng.randi() % cals.size()]
+			add("ammo:" + c, int(DZItems.CAL[c].box), p + off, rng.randf() * TAU)
+		else:
+			var n := 1
+			if t == "bandagem":
+				n = 5
+			add(t, n, p + off, rng.randf() * TAU)
+
+func _cell(p: Vector3) -> Vector2i:
+	return Vector2i(floori(p.x / CELL), floori(p.z / CELL))
+
+## põe um item no chão (n = quantidade; armas guardam as balas do pente e os acessórios)
+func add(key: String, n: int, pos: Vector3, rot := 0.0, extra := {}) -> int:
+	var id := next_id
+	next_id += 1
+	var it := {"key": key, "n": n, "pos": pos, "rot": rot, "node": null}
+	for k in extra:
+		it[k] = extra[k]
+	items[id] = it
+	var c := _cell(pos)
+	if not grid.has(c):
+		grid[c] = []
+	(grid[c] as Array).append(id)
+	if player and player.global_position.distance_to(pos) < SHOW:
+		_show(id)
+	return id
+
+func remove(id: int) -> Dictionary:
+	if not items.has(id):
+		return {}
+	var it: Dictionary = items[id]
+	items.erase(id)
+	var c := _cell(it.pos)
+	if grid.has(c):
+		(grid[c] as Array).erase(id)
+	if it.node and is_instance_valid(it.node):
+		(it.node as Node).queue_free()
+	return it
+
+## itens perto de um ponto (mesmo andar), do mais perto para o mais longe
+func nearby(p: Vector3, r := 2.4) -> Array:
+	var out := []
+	var c := _cell(p)
+	for dx in range(-1, 2):
+		for dz in range(-1, 2):
+			var cc := c + Vector2i(dx, dz)
+			if not grid.has(cc):
+				continue
+			for id in grid[cc]:
+				var it: Dictionary = items[id]
+				var q: Vector3 = it.pos
+				if absf(q.y - p.y) < 1.5 and Vector2(q.x - p.x, q.z - p.z).length() < r:
+					out.append(id)
+	out.sort_custom(func(a, b): return (items[a].pos as Vector3).distance_to(p) < (items[b].pos as Vector3).distance_to(p))
+	return out
+
+func _show(id: int) -> void:
+	var it: Dictionary = items[id]
+	if it.node:
+		return
+	var key: String = it.key
+	var mi := MeshInstance3D.new()
+	mi.mesh = DZModels.item(key)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var b := Basis(Vector3.UP, it.rot)
+	if DZItems.WEAPONS.has(key):
+		b = b * Basis(Vector3(0, 0, 1), PI * 0.5)    # arma deitada de lado
+	var a: AABB = Transform3D(b, Vector3.ZERO) * mi.mesh.get_aabb()
+	add_child(mi)
+	mi.global_transform = Transform3D(b, it.pos - Vector3(0, a.position.y - 0.005, 0))
+	it.node = mi
+
+func _process(dt: float) -> void:
+	_t -= dt
+	if _t > 0.0 or player == null:
+		return
+	_t = 0.3
+	var p := player.global_position
+	if p.y > 250.0:
+		return          # no avião / bem alto: não precisa
+	var c := _cell(p)
+	var R := int(ceil(HIDE / CELL)) + 1
+	for dx in range(-R, R + 1):
+		for dz in range(-R, R + 1):
+			var cc := c + Vector2i(dx, dz)
+			if not grid.has(cc):
+				continue
+			for id in grid[cc]:
+				var it: Dictionary = items[id]
+				var d := (it.pos as Vector3).distance_to(p)
+				if d < SHOW:
+					if it.node == null:
+						_show(id)
+				elif d > HIDE and it.node:
+					(it.node as Node).queue_free()
+					it.node = null

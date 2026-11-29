@@ -5,6 +5,7 @@
 ## Todos os botões são só ícones desenhados (sem nomes), como nos jogos de battle royale: pular, agachar,
 ## deitar, saltar do avião, abrir o paraquedas, sair e gráficos. No avião só aparece o de saltar; em queda
 ## livre, o de abrir o paraquedas; agachado/deitado o botão daquela postura fica aceso.
+## Os botões funcionam com vários dedos ao mesmo tempo (andar com o analógico e atirar/pular/pegar loot).
 class_name DZHud
 extends CanvasLayer
 
@@ -18,6 +19,11 @@ var b_leap: Button
 var b_chute: Button
 var b_exit: Button
 var _lit := {}
+var _held := {}               # botão com um dedo em cima (fica amarelo enquanto segura)
+var _tb: Array = []           # botões de toque (funcionam com vários dedos ao mesmo tempo)
+var _touch := {}              # dedo -> {"e": botão, "p0": onde começou}
+var combat: Control           # HUD de combate (armas, mochila, curas, chão)
+var ui_block := false         # mochila aberta: toque fora dos botões não anda nem gira a câmera
 var stick_base: Control
 var stick_knob: Control
 var lock_btn: Control         # botão de correr do analógico
@@ -38,11 +44,11 @@ func _ready() -> void:
 	add_child(root)
 	q_btn = _ibtn(root, "settings", 58.0)
 	_corner(q_btn, 0, 0, Vector2(14, 12))
-	q_btn.pressed.connect(func(): main.cycle_quality())
+	tb(q_btn, {"tap": func(): main.cycle_quality()})
 	q_btn.draw.connect(_draw_quality)
 	b_exit = _ibtn(root, "exit", 58.0)
 	_corner(b_exit, 1, 0, Vector2(-72, 12))
-	b_exit.pressed.connect(func(): Game.go_lobby())
+	tb(b_exit, {"tap": func(): Game.go_lobby()})
 	stick_base = _circle(root, R * 2, Color(1, 1, 1, 0.12))
 	stick_knob = _circle(root, 56, Color(1, 1, 1, 0.35))
 	stick_base.visible = false
@@ -55,20 +61,60 @@ func _ready() -> void:
 	root.add_child(lock_btn)
 	b_jump = _ibtn(root, "jump", 108.0)
 	_corner(b_jump, 1, 1, Vector2(-146, -160))
-	b_jump.button_down.connect(func(): player.jump())
+	tb(b_jump, {"down": func(): player.jump()})
 	b_crouch = _ibtn(root, "crouch", 82.0)
 	_corner(b_crouch, 1, 1, Vector2(-262, -112))
-	b_crouch.button_down.connect(func(): player.toggle_crouch())
+	tb(b_crouch, {"down": func(): player.toggle_crouch()})
 	b_prone = _ibtn(root, "prone", 82.0)
 	_corner(b_prone, 1, 1, Vector2(-236, -214))
-	b_prone.button_down.connect(func(): player.toggle_prone())
+	tb(b_prone, {"down": func(): player.toggle_prone()})
 	# no avião e em queda livre o botão grande vira saltar / abrir o paraquedas
 	b_leap = _ibtn(root, "leap", 118.0)
 	_corner(b_leap, 1, 1, Vector2(-156, -170))
-	b_leap.button_down.connect(func(): player.leap())
+	tb(b_leap, {"down": func(): player.leap()})
 	b_chute = _ibtn(root, "chute", 118.0)
 	_corner(b_chute, 1, 1, Vector2(-156, -170))
-	b_chute.button_down.connect(func(): player.open_chute())
+	tb(b_chute, {"down": func(): player.open_chute()})
+	# armas, mochila, curas e o que está no chão
+	if player.gun:
+		combat = load("res://scripts/hud_combat.gd").new()
+		root.add_child(combat)
+		combat.call("setup", player, self)
+
+## botão de toque: o Godot só aperta botões com o primeiro dedo, então os toques são tratados aqui
+## (dá para atirar ou pular segurando o analógico). opts: "down" (ao encostar), "up" (ao soltar),
+## "tap" (soltou sem arrastar), "look" (arrastar em cima dele também gira a câmera, como no botão de atirar)
+func tb(c: Control, opts: Dictionary) -> void:
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var e := opts.duplicate()
+	e["c"] = c
+	_tb.append(e)
+
+## o que está embaixo do dedo (botões do combate e listas primeiro; depois os botões de sempre)
+func _hit(pos: Vector2) -> Dictionary:
+	if combat:
+		var r: Dictionary = combat.call("hit", pos)
+		if not r.is_empty():
+			return r
+	for i in range(_tb.size() - 1, -1, -1):
+		var e: Dictionary = _tb[i]
+		var c: Control = e.c
+		if not c.is_visible_in_tree():
+			continue
+		var rc := c.get_global_rect()
+		if c.has_meta("round"):
+			if pos.distance_to(rc.get_center()) <= rc.size.x * 0.5 + 8.0:
+				return e
+		elif rc.grow(4.0).has_point(pos):
+			return e
+	return {}
+
+func _hold(c: Control, on: bool) -> void:
+	if on:
+		_held[c] = true
+	else:
+		_held.erase(c)
+	_vis(c)
 
 ## prende o botão num canto da tela (ax/ay: 0 = esquerda/topo, 1 = direita/baixo), a "pos" conta a partir do canto
 func _corner(c: Control, ax: float, ay: float, pos: Vector2) -> void:
@@ -112,20 +158,32 @@ func _ibtn(parent: Control, icon: String, d: float) -> Button:
 	b.add_theme_color_override("icon_hover_pressed_color", Color(0.1, 0.09, 0.06))
 	b.set_meta("sb", sb)
 	b.set_meta("sp", sp)
+	b.set_meta("round", true)
 	parent.add_child(b)
 	return b
 
-## botão aceso (postura ativa): fica amarelo como se estivesse apertado
-func _light(b: Button, on: bool) -> void:
+## botão aceso (postura ativa, mira ligada): fica amarelo como se estivesse apertado
+func _light(b: Control, on: bool) -> void:
 	if bool(_lit.get(b, false)) == on:
 		return
 	_lit[b] = on
-	var st: StyleBoxFlat = b.get_meta("sp") if on else b.get_meta("sb")
-	b.add_theme_stylebox_override("normal", st)
-	b.add_theme_stylebox_override("hover", st)
-	var ic := Color(0.1, 0.09, 0.06) if on else Color(1, 1, 1, 0.95)
-	b.add_theme_color_override("icon_normal_color", ic)
-	b.add_theme_color_override("icon_hover_color", ic)
+	_vis(b)
+
+## amarelo = aceso ou com o dedo em cima
+func _vis(c: Control) -> void:
+	if not is_instance_valid(c) or not c.has_meta("sb"):
+		return
+	var on: bool = bool(_lit.get(c, false)) or _held.has(c)
+	if bool(c.get_meta("shown", false)) == on and c.has_meta("shown"):
+		return
+	c.set_meta("shown", on)
+	var st: StyleBox = c.get_meta("sp") if on else c.get_meta("sb")
+	c.add_theme_stylebox_override("normal", st)
+	c.add_theme_stylebox_override("hover", st)
+	if c is Button:
+		var ic := Color(0.1, 0.09, 0.06) if on else Color(1, 1, 1, 0.95)
+		c.add_theme_color_override("icon_normal_color", ic)
+		c.add_theme_color_override("icon_hover_color", ic)
 
 ## gráficos: bolinhas embaixo do ícone dizem o nível (1 a 3), sem texto
 func _draw_quality() -> void:
@@ -151,6 +209,20 @@ func _input(e: InputEvent) -> void:
 	if e is InputEventScreenTouch:
 		var t := e as InputEventScreenTouch
 		if t.pressed:
+			var hb := _hit(t.position)
+			if not hb.is_empty():
+				# encostou num botão: aperta (esse dedo não anda nem gira a câmera, menos no de atirar)
+				_touch[t.index] = {"e": hb, "p0": t.position}
+				_hold(hb.c, true)
+				var dn: Callable = hb.get("down", Callable())
+				if dn.is_valid():
+					dn.call()
+				if hb.get("look", false) and _look_id < 0:
+					_look_id = t.index
+					_look_last = t.position
+				return
+			if ui_block:
+				return
 			if t.position.x < half and _stick_id < 0:
 				if player.sprint:
 					player.set_sprint(false)      # tocou no analógico de novo: destrava a corrida
@@ -167,6 +239,20 @@ func _input(e: InputEvent) -> void:
 				_look_id = t.index
 				_look_last = t.position
 		else:
+			if _touch.has(t.index):
+				var tt: Dictionary = _touch[t.index]
+				_touch.erase(t.index)
+				var hb: Dictionary = tt.e
+				_hold(hb.c, false)
+				var upc: Callable = hb.get("up", Callable())
+				if upc.is_valid():
+					upc.call()
+				var tap: Callable = hb.get("tap", Callable())
+				if tap.is_valid() and t.position.distance_to(tt.p0) < 24.0:
+					tap.call()
+				if t.index == _look_id:
+					_look_id = -1
+				return
 			if t.index == _stick_id:
 				_stick_id = -1
 				player.move_in = Vector2.ZERO

@@ -1,0 +1,125 @@
+## Catálogo de armas e itens do Deadzone (dados; nada aqui desenha nada).
+## Armas: 20 modelos reais "Flat Guns West/East" (OpenGameArt, CC0), cada uma com o seu calibre, pente,
+## dano, cadência, alcance, tempo de recarga e recuo. Os pontos de encaixe (empunhadura G, mão de apoio F,
+## mira S, trilho R e boca do cano M) foram medidos no próprio modelo (cm; z para a frente do cano).
+## Itens: munição por calibre, kits de cura, bebidas, granadas, capacete, colete, mochila e acessórios.
+## "size" = espaço que ocupa na mochila (por unidade).
+extends RefCounted
+
+const WEAPONS := {
+	"rifle_assault_west": {"kind": "rifle", "name": "M4A1", "snd": "ar", "pitch": 1.0, "cal": "a556", "mag": 30, "dmg": 22.0, "rate": 0.11, "range": 160.0, "reload": 2.2, "auto": true, "recoil": 0.55,
+		"G": [-11, -8], "F": [14, -1.5], "S": [-10, 6.5], "R": [-5, 4.5], "M": [34, 1]},
+	"rifle_assault_east": {"kind": "rifle", "name": "AK-12", "snd": "ak", "pitch": 1.0, "cal": "a545", "mag": 30, "dmg": 26.0, "rate": 0.125, "range": 160.0, "reload": 2.3, "auto": true, "recoil": 0.75,
+		"G": [-14.5, -7], "F": [18, -3], "S": [-12, 6], "R": [-5, 5], "M": [34, 0.5]},
+	"rifle_battle_west": {"kind": "rifle", "name": "SCAR-H", "snd": "sks", "pitch": 1.0, "cal": "a762", "mag": 20, "dmg": 30.0, "rate": 0.15, "range": 180.0, "reload": 2.5, "auto": true, "recoil": 0.95,
+		"G": [-14, -9], "F": [18, -2], "S": [-11, 8.5], "R": [-5, 5], "M": [40, 0.5]},
+	"rifle_battle_east": {"kind": "rifle", "name": "Galil ACE", "snd": "ak", "pitch": 0.9, "cal": "a556", "mag": 35, "dmg": 24.0, "rate": 0.115, "range": 160.0, "reload": 2.4, "auto": true, "recoil": 0.65,
+		"G": [-16, -9], "F": [20, -2.5], "S": [-15, 6], "R": [-5, 4.5], "M": [35, 0]},
+	"smg_full_west": {"kind": "smg", "name": "MPX", "snd": "smg9", "pitch": 1.0, "cal": "a9", "mag": 30, "dmg": 18.0, "rate": 0.085, "range": 100.0, "reload": 1.9, "auto": true, "recoil": 0.35,
+		"G": [-13, -8], "F": [12, -3.5], "S": [-13, 6.5], "R": [-5, 5.5], "M": [23, 1]},
+	"smg_full_east": {"kind": "smg", "name": "PP-19", "snd": "smg762", "pitch": 1.0, "cal": "a9", "mag": 53, "dmg": 17.0, "rate": 0.08, "range": 90.0, "reload": 2.1, "auto": true, "recoil": 0.35,
+		"G": [-12, -7], "F": [14, -1.5], "S": [-12, 5], "R": [-5, 4.5], "M": [22, 0.5]},
+	"smg_compact_east": {"kind": "smg", "name": "Micro UZI", "snd": "smg9", "pitch": 1.12, "cal": "a45", "mag": 25, "dmg": 14.0, "rate": 0.06, "range": 70.0, "reload": 1.7, "auto": true, "recoil": 0.3,
+		"G": [0.5, -6], "F": [10, -1.5], "S": [-10, 5], "R": [0, 4.5], "M": [19, 1]},
+	"smg_compact_west": {"kind": "smg", "name": "MP9", "snd": "smg9", "pitch": 1.06, "cal": "a9", "mag": 30, "dmg": 15.0, "rate": 0.07, "range": 80.0, "reload": 1.8, "auto": true, "recoil": 0.3,
+		"G": [-1, -7], "F": [8, -4], "S": [-7, 4.8], "R": [0, 5], "M": [22, 2]},
+	"shotgun_pump_east": {"kind": "shotgun", "name": "M870", "snd": "pump", "pitch": 1.0, "cal": "a12", "mag": 5, "dmg": 80.0, "rate": 0.95, "range": 35.0, "reload": 3.0, "auto": false, "recoil": 3.2, "pellets": 9,
+		"G": [-12, -1], "F": [17, -1], "S": [0, 5.5], "R": [-3, 6], "M": [45, 2]},
+	"shotgun_pump_west": {"kind": "shotgun", "name": "Serrada", "snd": "nova", "pitch": 1.0, "cal": "a12", "mag": 2, "dmg": 90.0, "rate": 0.35, "range": 22.0, "reload": 2.4, "auto": false, "recoil": 3.8, "pellets": 9,
+		"G": [-18, -3], "F": [20, -2], "S": [0, 5], "R": [-3, 5.5], "M": [28, 2]},
+	"shotgun_auto_east": {"kind": "shotgun", "name": "Saiga-12", "snd": "auto12", "pitch": 1.0, "cal": "a12", "mag": 8, "dmg": 60.0, "rate": 0.45, "range": 30.0, "reload": 2.8, "auto": false, "recoil": 2.6, "pellets": 9,
+		"G": [-14, -7], "F": [22, -0.5], "S": [-14, 8], "R": [-5, 8], "M": [32, 3.5]},
+	"shotgun_auto_west": {"kind": "shotgun", "name": "AA-12", "snd": "cd12", "pitch": 1.0, "cal": "a12", "mag": 20, "dmg": 48.0, "rate": 0.3, "range": 26.0, "reload": 3.0, "auto": true, "recoil": 2.2, "pellets": 9,
+		"G": [-17, -9], "F": [18, -2.5], "S": [-17, 10.5], "R": [-5, 10], "M": [37, 1.5]},
+	"pistol_compact_east": {"kind": "pistol", "name": "Makarov", "snd": "ppq", "pitch": 1.05, "cal": "a9", "mag": 8, "dmg": 16.0, "rate": 0.28, "range": 60.0, "reload": 1.6, "auto": false, "recoil": 1.0,
+		"G": [-3, -4], "F": null, "S": [-4, 3.3], "R": [0, 3], "M": [10.5, 1.5]},
+	"pistol_compact_west": {"kind": "pistol", "name": "P320", "snd": "bersa", "pitch": 1.0, "cal": "a45", "mag": 10, "dmg": 19.0, "rate": 0.3, "range": 65.0, "reload": 1.7, "auto": false, "recoil": 1.2,
+		"G": [-4, -4.5], "F": null, "S": [-5, 4.2], "R": [0, 4], "M": [11, 2]},
+	"pistol_full_east": {"kind": "pistol", "name": "CZ 75", "snd": "m1911", "pitch": 1.04, "cal": "a9", "mag": 16, "dmg": 20.0, "rate": 0.28, "range": 70.0, "reload": 1.7, "auto": false, "recoil": 1.1,
+		"G": [-5, -5], "F": null, "S": [-6, 3.8], "R": [0, 3.5], "M": [12.5, 1.5]},
+	"pistol_full_west": {"kind": "pistol", "name": "M9", "snd": "ppq", "pitch": 0.94, "cal": "a9", "mag": 15, "dmg": 18.0, "rate": 0.27, "range": 70.0, "reload": 1.7, "auto": false, "recoil": 1.0,
+		"G": [-5, -5], "F": null, "S": [-4, 3.8], "R": [0, 3.5], "M": [13, 1.5]},
+	"sniper_rifle_west": {"kind": "sniper", "name": "M110", "snd": "tikka", "pitch": 0.96, "cal": "a762", "mag": 10, "dmg": 62.0, "rate": 0.45, "range": 380.0, "reload": 2.9, "auto": false, "recoil": 2.6,
+		"G": [-17, -8], "F": [30, -1], "S": [-20, 7.5], "R": [-10, 4.5], "M": [52, 0.5]},
+	"sniper_rifle_east": {"kind": "sniper", "name": "SVD", "snd": "mosin", "pitch": 1.0, "cal": "a762", "mag": 10, "dmg": 66.0, "rate": 0.5, "range": 380.0, "reload": 3.0, "auto": false, "recoil": 2.8,
+		"G": [-16.5, -7], "F": [25, -1], "S": [-17, 6.5], "R": [-10, 5], "M": [40, 0.5]},
+	"sniper_material_west": {"kind": "sniper", "name": "M82", "snd": "savage", "pitch": 1.0, "cal": "a50", "mag": 5, "dmg": 120.0, "rate": 1.25, "range": 500.0, "reload": 3.6, "auto": false, "recoil": 4.5,
+		"G": [-16, -7], "F": [30, -2.5], "S": [-20, 8.5], "R": [-15, 5], "M": [63, 0.5]},
+	"sniper_material_east": {"kind": "sniper", "name": "KSVK", "snd": "tikka", "pitch": 0.9, "cal": "a50", "mag": 5, "dmg": 110.0, "rate": 1.3, "range": 480.0, "reload": 3.5, "auto": false, "recoil": 4.2,
+		"G": [-6, -6], "F": [22, -2.5], "S": [-10, 5.5], "R": [-15, 5], "M": [60, 1]},
+}
+
+## calibres: nome e quantas balas vêm numa caixa
+const CAL := {
+	"a556": {"name": "5,56 mm", "box": 30, "model": "ammo_machinegun"},
+	"a545": {"name": "5,45 mm", "box": 30, "model": "ammo_machinegun"},
+	"a762": {"name": "7,62 mm", "box": 30, "model": "ammo_sniper"},
+	"a9": {"name": "9 mm", "box": 30, "model": "ammo_uzi"},
+	"a45": {"name": ".45 ACP", "box": 25, "model": "ammo_uzi"},
+	"a12": {"name": "Calibre 12", "box": 10, "model": "ammo_shotgun"},
+	"a50": {"name": ".50 BMG", "box": 10, "model": "ammo_sniper"},
+}
+const AMMO_SIZE := 0.5      # espaço de cada bala na mochila
+
+## itens: tipo (cura, bebida, granada, capacete, colete, mochila, acessório), nome e números
+const ITEMS := {
+	"bandagem": {"type": "heal", "name": "Bandagem", "size": 2.0, "stack": 5, "time": 4.0, "hp": 10.0, "cap": 75.0},
+	"socorros": {"type": "heal", "name": "Kit de primeiros socorros", "size": 10.0, "stack": 1, "time": 6.0, "hp": 75.0, "cap": 75.0},
+	"kit_medico": {"type": "heal", "name": "Kit médico", "size": 20.0, "stack": 1, "time": 8.0, "hp": 100.0, "cap": 100.0},
+	"energetico": {"type": "boost", "name": "Energético", "size": 4.0, "stack": 1, "time": 4.0, "boost": 40.0},
+	"analgesico": {"type": "boost", "name": "Analgésicos", "size": 10.0, "stack": 1, "time": 6.0, "boost": 60.0},
+	"granada": {"type": "throw", "name": "Granada de fragmentação", "size": 18.0, "stack": 1, "model": "grenade"},
+	"fumaca": {"type": "throw", "name": "Granada de fumaça", "size": 14.0, "stack": 1, "model": "grenadesmoke"},
+	"atordoante": {"type": "throw", "name": "Granada atordoante", "size": 12.0, "stack": 1, "model": "grenadeflash"},
+	"capacete1": {"type": "helmet", "name": "Capacete nível 1", "lv": 1, "hp": 80.0},
+	"capacete2": {"type": "helmet", "name": "Capacete nível 2", "lv": 2, "hp": 150.0},
+	"capacete3": {"type": "helmet", "name": "Capacete nível 3", "lv": 3, "hp": 230.0},
+	"colete1": {"type": "vest", "name": "Colete nível 1", "lv": 1, "hp": 200.0},
+	"colete2": {"type": "vest", "name": "Colete nível 2", "lv": 2, "hp": 220.0},
+	"colete3": {"type": "vest", "name": "Colete nível 3", "lv": 3, "hp": 250.0},
+	"mochila1": {"type": "bag", "name": "Mochila nível 1", "lv": 1},
+	"mochila2": {"type": "bag", "name": "Mochila nível 2", "lv": 2},
+	"mochila3": {"type": "bag", "name": "Mochila nível 3", "lv": 3},
+	"holo": {"type": "att", "name": "Mira holográfica", "size": 5.0, "slot": "scope", "zoom": 1.25},
+	"luneta2": {"type": "att", "name": "Luneta 2x", "size": 5.0, "slot": "scope", "zoom": 2.0},
+	"luneta4": {"type": "att", "name": "Luneta 4x", "size": 5.0, "slot": "scope", "zoom": 4.0},
+	"luneta8": {"type": "att", "name": "Luneta 8x", "size": 5.0, "slot": "scope", "zoom": 8.0},
+	"silenciador": {"type": "att", "name": "Silenciador", "size": 5.0, "slot": "muzzle"},
+}
+const ARMOR_CUT := [0.0, 0.3, 0.4, 0.55]     # quanto do dano o capacete/colete segura, por nível
+const BAG_CAP := [150.0, 300.0, 350.0, 400.0] # espaço da mochila (sem mochila, nível 1, 2, 3)
+
+## o que aparece no chão (peso de cada sorteio)
+const LOOT := [
+	["w:rifle", 15], ["w:smg", 9], ["w:shotgun", 8], ["w:pistol", 9], ["w:sniper", 4],
+	["ammo", 16], ["bandagem", 10], ["socorros", 6], ["kit_medico", 1], ["energetico", 5], ["analgesico", 3],
+	["granada", 5], ["fumaca", 4], ["atordoante", 3],
+	["capacete1", 4], ["capacete2", 2], ["capacete3", 0.5], ["colete1", 4], ["colete2", 2], ["colete3", 0.5],
+	["mochila1", 4], ["mochila2", 2], ["mochila3", 0.6],
+	["holo", 3], ["luneta2", 2], ["luneta4", 1.2], ["luneta8", 0.5], ["silenciador", 2],
+]
+
+static func weapons_of(kind: String) -> Array:
+	var out := []
+	for k in WEAPONS:
+		if WEAPONS[k].kind == kind:
+			out.append(k)
+	return out
+
+## nome que aparece na lista do chão / mochila
+static func label(key: String, n := 1) -> String:
+	if WEAPONS.has(key):
+		return WEAPONS[key].name
+	if key.begins_with("ammo:"):
+		return CAL[key.substr(5)].name
+	if ITEMS.has(key):
+		return ITEMS[key].name
+	return key
+
+## espaço que um item ocupa (armas e equipamento vestido não ocupam)
+static func size_of(key: String) -> float:
+	if key.begins_with("ammo:"):
+		return AMMO_SIZE
+	if ITEMS.has(key):
+		return float(ITEMS[key].get("size", 0.0))
+	return 0.0

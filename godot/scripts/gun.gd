@@ -1,0 +1,826 @@
+## Armas do jogador: na mão (as duas mãos na arma, apontando para onde a mira está), nas costas
+## (as duas principais cruzadas) e a pistola na coxa.
+##  - Atirar: o tiro sai do centro da tela (mira) e vai até o alcance da arma; acerta o mapa (poeira e
+##    marca de bala) e os bots (sangue, dano maior na cabeça, capacete/colete seguram parte); escopeta
+##    solta 9 bagos abertos; recuo sobe a mira e a arma dá um tranco para trás; clarão no cano e
+##    traçante; som real de cada arma (perto e longe).
+##  - Automáticas atiram segurando o botão; as outras um tiro por toque (escopeta de bomba/sniper com o
+##    tempo de manejo).
+##  - Recarregar: a mão esquerda tira o pente e põe outro (escopeta: cartucho por cartucho), com o som;
+##    vazia, recarrega sozinha se tiver munição do calibre.
+##  - Mirar: aproxima a câmera do ombro e fecha o campo de visão (luneta 2x/4x/8x aproxima mais).
+##  - Granada na mão: segurar o botão de atirar mostra a curva do arremesso; soltar joga.
+extends Node3D
+
+const DZItems = preload("res://scripts/items.gd")
+const DZModels = preload("res://scripts/models.gd")
+const HOLD = preload("res://scripts/hold.gd")
+const NADE = preload("res://scripts/nade.gd")
+
+var player
+var inv
+var bots
+var loot
+var hold
+var skel: Skeleton3D
+var wnode: Node3D
+var wmesh: MeshInstance3D
+var att_scope: MeshInstance3D
+var att_muzzle: MeshInstance3D
+var backs: Array = []
+var trigger := false
+var ads := false
+var reloading := false
+var rl_t := 0.0
+var rl_len := 1.0
+var cd := 0.0
+var bloom := 0.0
+var ready_t := 9.0
+var draw_t := 0.0
+var aim_w := 0.0
+var kick := 0.0
+var aim_point := Vector3.ZERO
+var throw_key := ""            # granada na mão
+var _trig_was := false
+var _shown_id := ""
+var _stock := {}
+var flash: MeshInstance3D
+var flash_light: OmniLight3D
+var _flash_t := 0.0
+var snd: AudioStreamPlayer3D
+var snd2: AudioStreamPlayer3D
+var _sounds := {}
+var arc: MeshInstance3D
+var arc_mark: MeshInstance3D
+var hit_cb: Callable            # HUD: marcador de acerto (morto?)
+var _holes: Array = []
+var _fx: Array = []
+var _stowed := false            # curando: a arma da mão vai para as costas
+var _shown_body := true
+
+func setup(p, b, l) -> void:
+	player = p
+	inv = p.inv
+	bots = b
+	loot = l
+	skel = DZAnim.find_skeleton(p.model)
+	if skel:
+		hold = HOLD.new()
+		skel.add_child(hold)
+	wnode = Node3D.new()
+	add_child(wnode)
+	wmesh = MeshInstance3D.new()
+	wnode.add_child(wmesh)
+	att_scope = MeshInstance3D.new()
+	wnode.add_child(att_scope)
+	att_muzzle = MeshInstance3D.new()
+	wnode.add_child(att_muzzle)
+	wnode.visible = false
+	# clarão do cano
+	flash = MeshInstance3D.new()
+	var q := QuadMesh.new()
+	q.size = Vector2(0.32, 0.32)
+	flash.mesh = q
+	var fm := StandardMaterial3D.new()
+	fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	fm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	fm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	fm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var gt := GradientTexture2D.new()
+	gt.fill = GradientTexture2D.FILL_RADIAL
+	gt.fill_from = Vector2(0.5, 0.5)
+	gt.fill_to = Vector2(1.0, 0.5)
+	var gr := Gradient.new()
+	gr.set_color(0, Color(1.0, 0.95, 0.75, 1.0))
+	gr.set_color(1, Color(1.0, 0.55, 0.1, 0.0))
+	gt.gradient = gr
+	fm.albedo_texture = gt
+	flash.material_override = fm
+	flash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	flash.visible = false
+	add_child(flash)
+	flash_light = OmniLight3D.new()
+	flash_light.light_color = Color(1.0, 0.75, 0.4)
+	flash_light.omni_range = 5.0
+	flash_light.light_energy = 0.0
+	add_child(flash_light)
+	snd = AudioStreamPlayer3D.new()
+	snd.max_polyphony = 6
+	snd.unit_size = 12.0
+	snd.max_distance = 400.0
+	add_child(snd)
+	snd2 = AudioStreamPlayer3D.new()
+	snd2.max_polyphony = 3
+	snd2.unit_size = 4.0
+	add_child(snd2)
+	# curva do arremesso da granada
+	arc = MeshInstance3D.new()
+	arc.mesh = ImmediateMesh.new()
+	var am := StandardMaterial3D.new()
+	am.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	am.albedo_color = Color(1.0, 0.85, 0.3, 0.85)
+	am.vertex_color_use_as_albedo = true
+	am.cull_mode = BaseMaterial3D.CULL_DISABLED
+	am.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	am.no_depth_test = true
+	arc.material_override = am
+	arc.visible = false
+	add_child(arc)
+	arc_mark = MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.42
+	tm.outer_radius = 0.5
+	arc_mark.mesh = tm
+	arc_mark.material_override = am
+	arc_mark.visible = false
+	add_child(arc_mark)
+	for i in 2:
+		var bm := MeshInstance3D.new()
+		bm.visible = false
+		add_child(bm)
+		backs.append(bm)
+	var pm := MeshInstance3D.new()
+	pm.visible = false
+	add_child(pm)
+	backs.append(pm)
+
+func _snd(name: String) -> AudioStream:
+	if not _sounds.has(name):
+		_sounds[name] = load("res://assets/sfx/armas/%s.ogg" % name)
+	return _sounds[name]
+
+func _play(p: AudioStreamPlayer3D, name: String, vol := 0.0, pitch := 1.0) -> void:
+	var st := _snd(name)
+	if st == null:
+		return
+	p.stream = st
+	p.volume_db = vol
+	p.pitch_scale = pitch
+	p.play()
+
+## pontos medidos no modelo (cm; z para a frente do cano) -> espaço do modelo (m; cano para -Z)
+static func _pt(v) -> Vector3:
+	if v == null:
+		return Vector3.ZERO
+	return Vector3(0, float(v[1]) / 100.0, -float(v[0]) / 100.0)
+
+## aproximação da mira da arma na mão (1 = sem luneta)
+func zoom() -> float:
+	if not has_weapon():
+		return 1.0
+	var att: Dictionary = inv.weapon().get("att", {})
+	if att.has("scope"):
+		return float(DZItems.ITEMS[att.scope].zoom)
+	return 1.0
+
+func ads_fov() -> float:
+	return clampf(60.0 / zoom(), 7.0, 60.0)
+
+func has_weapon() -> bool:
+	return inv.hand >= 0 and inv.slots[inv.hand] != null
+
+func busy() -> bool:
+	return reloading or draw_t > 0.0
+
+## troca de arma: tocar no lugar da arma; tocar de novo na mesma guarda
+func equip(i: int) -> void:
+	if i >= 0 and inv.slots[i] == null and throw_key == "":
+		return                       # lugar vazio: não faz nada
+	throw_key = ""
+	if i < 0 or inv.slots[i] == null or inv.hand == i:
+		inv.hand = -1
+	else:
+		inv.hand = i
+		draw_t = 0.35
+		_play(snd2, "sacar", -6.0)
+	reloading = false
+	ads = false
+	refresh()
+
+func equip_throw(key: String) -> void:
+	if inv.count(key) <= 0:
+		return
+	throw_key = key
+	inv.hand = -1
+	reloading = false
+	ads = false
+	draw_t = 0.3
+	refresh()
+
+## monta o que aparece: arma na mão (com acessórios) e as que estão guardadas (costas/coxa)
+func refresh() -> void:
+	var w: Dictionary = inv.weapon()
+	if _stowed and player.using != "":
+		# na mão: o item da cura
+		wmesh.mesh = DZModels.item(player.using)
+		wmesh.position = Vector3.ZERO
+		att_scope.mesh = null
+		att_muzzle.mesh = null
+		wnode.visible = true
+		_shown_id = "u:" + player.using
+	elif throw_key != "":
+		wmesh.mesh = DZModels.item(throw_key)
+		wmesh.position = Vector3(0, -0.06, 0)
+		att_scope.mesh = null
+		att_muzzle.mesh = null
+		wnode.visible = true
+		_shown_id = "t:" + throw_key
+	elif not w.is_empty():
+		var id: String = w.id
+		var W: Dictionary = DZItems.WEAPONS[id]
+		wmesh.mesh = DZModels.weapon(id)
+		wmesh.position = -_pt(W.G)
+		var att: Dictionary = w.get("att", {})
+		att_scope.mesh = DZModels.item(att.scope) if att.has("scope") else null
+		if att.has("scope"):
+			var R := _pt(W.R)
+			att_scope.position = R - _pt(W.G) + Vector3(0, 0.004, 0)
+			att_scope.rotation = Vector3(0, PI * 0.5 if String(att.scope).begins_with("luneta") else 0.0, 0)
+		att_muzzle.mesh = DZModels.item("silenciador") if att.has("muzzle") else null
+		if att.has("muzzle"):
+			att_muzzle.position = _pt(W.M) - _pt(W.G) + Vector3(0, -0.025, -0.09)
+			att_muzzle.rotation = Vector3(0, PI * 0.5, 0)
+		wnode.visible = true
+		_shown_id = id
+	else:
+		wnode.visible = false
+		_shown_id = ""
+	for i in 3:
+		var s = inv.slots[i]
+		var m: MeshInstance3D = backs[i]
+		if s == null or (i == inv.hand and not _stowed):
+			m.visible = false
+		else:
+			m.mesh = DZModels.weapon(s.id)
+			m.visible = true
+
+func _bone_world(n: String) -> Vector3:
+	var i := skel.find_bone(n)
+	if i < 0:
+		return player.global_position + Vector3(0, 1.4, 0)
+	return skel.global_transform * skel.get_bone_global_pose(i).origin
+
+func _bone_xform(n: String) -> Transform3D:
+	var i := skel.find_bone(n)
+	if i < 0:
+		return player.global_transform
+	return skel.global_transform * skel.get_bone_global_pose(i)
+
+## ponto que está no centro da tela (onde o tiro vai)
+func _update_aim() -> void:
+	var ct: Transform3D = player.cam.global_transform
+	var f := -ct.basis.z
+	var o := ct.origin
+	# começa na altura do jogador (não acerta nada que está atrás dele, entre ele e a câmera)
+	var skip := maxf(0.0, (player.global_position + Vector3(0, 1.4, 0) - o).dot(f))
+	o += f * skip
+	var q := PhysicsRayQueryParameters3D.create(o, o + f * 400.0)
+	q.exclude = [player.get_rid()]
+	var h := get_world_3d().direct_space_state.intersect_ray(q)
+	aim_point = (h.position as Vector3) if not h.is_empty() else o + f * 400.0
+
+func _process(dt: float) -> void:
+	if player == null or skel == null:
+		return
+	draw_t = maxf(0.0, draw_t - dt)
+	cd -= dt
+	ready_t += dt
+	kick = move_toward(kick, 0.0, dt * 0.6)
+	bloom = move_toward(bloom, 0.0, dt * 2.5)
+	_flash_t -= dt
+	if _flash_t <= 0.0:
+		flash.visible = false
+		flash_light.light_energy = 0.0
+	var on_ground: bool = player.air == DZPlayer.Air.NONE and not player.dead
+	var prone: bool = player.stance == DZPlayer.Stance.PRONE
+	var crawling: bool = prone and Vector2(player.velocity.x, player.velocity.z).length() > 0.2
+	var healing: bool = player.using != ""
+	# deitado atira parado (rastejando a arma vai junto do corpo); curando, a arma vai para as costas
+	var armed: bool = (has_weapon() or throw_key != "") and on_ground and not crawling and not healing
+	if healing and trigger and not _trig_was:
+		player.cancel_use()          # atirar cancela a cura
+	_update_aim()
+	if reloading:
+		rl_t += dt
+		if rl_t >= rl_len:
+			_finish_reload()
+	if throw_key != "":
+		_throw_tick(dt, armed and not prone)
+	elif armed and has_weapon():
+		var W: Dictionary = inv.weapon_data()
+		var auto: bool = W.auto
+		if trigger and (auto or not _trig_was):
+			_try_fire(W)
+		_trig_was = trigger
+	else:
+		_trig_was = trigger
+	# guardar a arma da mão nas costas enquanto cura
+	var stow: bool = healing and on_ground
+	if stow != _stowed:
+		_stowed = stow
+		refresh()
+	if stow and not prone:
+		_heal_pose(dt)
+	else:
+		_place(dt, armed and not (throw_key != "" and prone))
+	_place_backs()
+	# câmera no olho (luneta) ou corpo escondido (avião): nada de arma aparecendo na frente
+	var show: bool = player.model.visible
+	if show != _shown_body:
+		_shown_body = show
+		refresh()
+	if not show:
+		wnode.visible = false
+		for m in backs:
+			(m as MeshInstance3D).visible = false
+
+## posição da arma e dos braços
+func _place(dt: float, armed: bool) -> void:
+	if hold == null:
+		return
+	if not armed:
+		hold.amount = move_toward(hold.amount, 0.0, dt * 6.0)
+		wnode.visible = false if hold.amount < 0.05 else wnode.visible
+		return
+	if not wnode.visible and player.model.visible:
+		refresh()
+	var model: Node3D = player.model
+	var sh := _bone_world("RightArm")
+	var shl := _bone_world("LeftArm")
+	var chest := (sh + shl) * 0.5
+	var fwd_m := Vector3(sin(model.rotation.y), 0, cos(model.rotation.y))
+	var up := Vector3.UP
+	var aiming := ads or trigger or ready_t < 2.5 or reloading
+	aim_w = move_toward(aim_w, 1.0 if aiming else 0.0, dt * (6.0 if aiming else 2.5))
+	var aim_dir := (aim_point - sh).normalized()
+	var low_dir := (fwd_m * cos(0.65) - up * sin(0.65)).normalized()
+	var dir := low_dir.slerp(aim_dir, aim_w).normalized()
+	var right := dir.cross(up).normalized()
+	var wup := right.cross(dir).normalized()
+	var B := Basis(right, wup, -dir)
+	var grip: Vector3
+	if throw_key != "":
+		# granada: parado fica na mão perto do peito; segurando o botão a mão vai para trás da cabeça
+		# (braço armado) e o outro braço aponta para onde vai jogar
+		var hd := Vector3(dir.x, 0, dir.z).normalized()
+		var rt := hd.cross(up).normalized()
+		var cock: float = _cock
+		var g0 := chest + hd * 0.3 - up * 0.12 + rt * 0.08
+		var g1 := sh + up * 0.16 - hd * 0.16 + rt * 0.06
+		grip = g0.lerp(g1, cock)
+		B = Basis(rt, up, rt.cross(up))
+		wnode.global_transform = Transform3D(B, grip)
+		hold.rh = grip + up * 0.01
+		hold.rdir = up.lerp(hd, 0.3).normalized()
+		hold.rpole = (rt - up * 0.6).lerp(rt * 0.6 - up, 1.0 - cock)
+		hold.lh = (chest + hd * 0.32 - up * 0.1 - rt * 0.12).lerp(chest + hd * 0.55 + up * 0.18 - rt * 0.14, cock)
+		hold.ldir = hd
+		hold.lpole = -rt - up
+		hold.racross = -hd
+		hold.lacross = up
+		hold.trigger_finger = false
+		hold.rcurl = 0.9
+		hold.lcurl = 0.15
+		hold.right_on = true
+		hold.left_on = true
+		hold.pitch = 0.0
+		hold.side = rt
+		hold.amount = move_toward(hold.amount, 1.0, dt * 8.0)
+		return
+	var w: Dictionary = inv.weapon()
+	var W: Dictionary = DZItems.WEAPONS[w.id]
+	var G := _pt(W.G)
+	if not _stock.has(w.id):
+		_stock[w.id] = DZModels.weapon(w.id).get_aabb().end.z - G.z
+	var stock: float = _stock[w.id]
+	if W.kind == "pistol":
+		# pistola: as duas mãos, braços estendidos mirando; baixa na frente do peito parada
+		var pdir := (fwd_m * cos(0.42) - up * sin(0.42)).normalized().slerp(aim_dir, aim_w).normalized()
+		dir = pdir
+		right = dir.cross(up).normalized()
+		wup = right.cross(dir).normalized()
+		B = Basis(right, wup, -dir)
+		grip = chest + dir * lerpf(0.34, 0.47, aim_w) - wup * 0.06 + right * 0.02
+	else:
+		var pocket := sh - right * 0.06 - wup * 0.04
+		grip = pocket + dir * clampf(stock, 0.12, 0.45)
+		grip += -up * 0.1 * (1.0 - aim_w)
+	grip -= dir * kick
+	# sacando: a arma vem de baixo
+	if draw_t > 0.0:
+		grip -= up * draw_t * 0.6
+	wnode.global_transform = Transform3D(B, grip)
+	# mão direita na empunhadura: pulso atrás e um pouco acima, dedos para a frente/baixo envolvendo,
+	# indicador em cima (no gatilho) e mindinho embaixo
+	hold.rh = wnode.global_transform * Vector3(0.022, 0.032, 0.07)
+	hold.rdir = B * Vector3(-0.15, -0.45, -0.88).normalized()
+	hold.racross = B * Vector3(0.0, -0.95, 0.3).normalized()
+	hold.rpole = right * 0.7 - up
+	hold.trigger_finger = true
+	hold.rcurl = 1.0
+	hold.lcurl = 1.0
+	if W.F != null:
+		var F := _pt(W.F) - G
+		var lp := F + Vector3(-0.025, -0.05, 0.045)
+		# recarregando: a mão esquerda vai ao pente, desce (tira), volta (põe) e volta ao guarda-mão
+		if reloading:
+			var u := clampf(rl_t / rl_len, 0.0, 1.0)
+			var mag := Vector3(0.0, -0.08, -0.12) if W.kind != "shotgun" else Vector3(0.0, -0.06, -0.15)
+			var vest := Vector3(0.12, -0.32, 0.12)
+			var tgt := lp
+			if u < 0.2:
+				tgt = lp.lerp(mag, u / 0.2)
+			elif u < 0.45:
+				tgt = mag.lerp(vest, (u - 0.2) / 0.25)
+			elif u < 0.75:
+				tgt = vest.lerp(mag, (u - 0.45) / 0.3)
+			else:
+				tgt = mag.lerp(lp, (u - 0.75) / 0.25)
+			lp = tgt
+		hold.lh = wnode.global_transform * lp
+		# mão de apoio embaixo do guarda-mão: palma para cima, dedos subindo pelo lado direito
+		hold.ldir = B * Vector3(0.55, 0.55, -0.6).normalized()
+		hold.lacross = B * Vector3(0.0, 0.0, 1.0)
+		if reloading:
+			hold.lcurl = 0.4
+	else:
+		# pistola: a mão esquerda abraça a direita pelo lado esquerdo
+		hold.lh = wnode.global_transform * Vector3(-0.05, -0.015, 0.06)
+		hold.ldir = B * Vector3(0.45, -0.6, -0.65).normalized()
+		hold.lacross = B * Vector3(0.0, -0.9, 0.4).normalized()
+	hold.lpole = -right * 0.5 - up
+	hold.right_on = true
+	hold.left_on = true
+	hold.pitch = asin(clampf(dir.y, -1.0, 1.0)) * aim_w
+	hold.side = right
+	hold.amount = move_toward(hold.amount, 1.0, dt * 8.0)
+
+## armas guardadas: as duas principais cruzadas nas costas, a pistola no coldre da coxa direita
+func _place_backs() -> void:
+	var chest := _bone_xform("Spine2")
+	var model: Node3D = player.model
+	var mb := model.global_transform.basis.orthonormalized()
+	var back := chest.origin - mb.z * 0.17
+	for i in 2:
+		var m: MeshInstance3D = backs[i]
+		if not m.visible:
+			continue
+		var tilt := 0.55 if i == 0 else -0.55
+		var b := mb * Basis(Vector3(0, 0, 1), tilt) * Basis(Vector3(0, 1, 0), PI * 0.5) * Basis(Vector3(1, 0, 0), PI * 0.5)
+		m.global_transform = Transform3D(b, back - mb.z * 0.03 * i + mb.y * 0.02)
+	var pm: MeshInstance3D = backs[2]
+	if pm.visible:
+		var th := _bone_xform("RightUpLeg")
+		var b2 := mb * Basis(Vector3(1, 0, 0), -PI * 0.5)
+		pm.global_transform = Transform3D(b2, th.origin - mb.x * 0.14 - mb.y * 0.12)
+
+# ---------------- tiro ----------------
+func _spread(W: Dictionary) -> float:
+	var base: float = {"rifle": 1.4, "smg": 1.6, "shotgun": 4.5, "pistol": 1.8, "sniper": 0.6}[W.kind]
+	var mv := Vector2(player.velocity.x, player.velocity.z).length()
+	var k := 1.0 + clampf(mv / 3.0, 0.0, 1.5)
+	if ads:
+		k *= 0.35 if W.kind != "shotgun" else 0.75
+	if player.stance == DZPlayer.Stance.CROUCH:
+		k *= 0.8
+	return deg_to_rad(base * k + bloom)
+
+func _jitter(f: Vector3, ang: float) -> Vector3:
+	if ang <= 0.0:
+		return f
+	var r := f.cross(Vector3.UP).normalized()
+	if r.length() < 0.5:
+		r = Vector3.RIGHT
+	var u := r.cross(f).normalized()
+	var a := randf() * TAU
+	var m := sqrt(randf()) * ang
+	return (f + (r * cos(a) + u * sin(a)) * tan(m)).normalized()
+
+func _try_fire(W: Dictionary) -> void:
+	if cd > 0.0 or busy():
+		return
+	var w: Dictionary = inv.weapon()
+	if int(w.mag) <= 0:
+		_play(snd2, "vazio", -4.0)
+		cd = 0.3
+		if inv.count("ammo:" + String(W.cal)) > 0:
+			reload()
+		return
+	w.mag = int(w.mag) - 1
+	cd = W.rate
+	ready_t = 0.0
+	var ct: Transform3D = player.cam.global_transform
+	var o := ct.origin
+	var f := (aim_point - o).normalized()
+	var skip := maxf(0.0, (player.global_position + Vector3(0, 1.4, 0) - o).dot(f))
+	o += f * skip
+	var muzzle := wnode.global_transform * (_pt(W.M) - _pt(W.G))
+	var pellets: int = W.get("pellets", 1)
+	var spread := _spread(W)
+	var killed := false
+	var hit_any := false
+	for i in pellets:
+		var d := _jitter(f, spread)
+		var rng: float = W.range
+		var q := PhysicsRayQueryParameters3D.create(o, o + d * rng)
+		q.exclude = [player.get_rid()]
+		var h := get_world_3d().direct_space_state.intersect_ray(q)
+		var dist := rng
+		var p := o + d * rng
+		var n := Vector3.UP
+		if not h.is_empty():
+			p = h.position
+			n = h.normal
+			dist = o.distance_to(p)
+		var dmg: float = W.dmg / float(pellets) * (1.25 if pellets > 1 else 1.0)
+		# queda do dano com a distância
+		dmg *= lerpf(1.0, 0.55, clampf(dist / rng, 0.0, 1.0))
+		var bh: Dictionary = bots.ray_hit(o, d, dist) if bots else {}
+		if not bh.is_empty():
+			p = bh.point
+			var head: bool = bh.head
+			var res: int = bots.damage(bh.bot, dmg * (2.0 if head else 1.0), head)
+			killed = killed or res == 2
+			hit_any = true
+			_impact(p, -d, true)
+		elif not h.is_empty():
+			_impact(p, n, false)
+		if i < 2:
+			_tracer(muzzle, p)
+	if hit_any and hit_cb.is_valid():
+		hit_cb.call(killed)
+	# clarão, som e recuo
+	var sil: bool = (w.get("att", {}) as Dictionary).has("muzzle")
+	if not sil:
+		flash.global_position = muzzle - f * 0.06
+		flash.visible = true
+		flash_light.global_position = muzzle
+		flash_light.light_energy = 2.2
+		_flash_t = 0.045
+	_play(snd, String(W.snd), (-12.0 if sil else 0.0), float(W.pitch) * randf_range(0.97, 1.03) * (1.25 if sil else 1.0))
+	var rc: float = W.recoil * (0.55 if ads else 1.0) * (0.75 if player.stance == DZPlayer.Stance.CROUCH else 1.0)
+	player.pitch = clampf(player.pitch + deg_to_rad(rc), -1.1, 0.7)
+	player.yaw += deg_to_rad(randf_range(-0.35, 0.35) * rc)
+	kick = minf(0.06, kick + 0.012 * rc)
+	bloom = minf(bloom + 0.35 * rc, 6.0)
+	if int(w.mag) <= 0 and inv.count("ammo:" + String(W.cal)) > 0:
+		get_tree().create_timer(0.25).timeout.connect(reload)
+
+func reload() -> void:
+	if not has_weapon() or reloading or draw_t > 0.0:
+		return
+	var w: Dictionary = inv.weapon()
+	var W: Dictionary = DZItems.WEAPONS[w.id]
+	if int(w.mag) >= int(W.mag) or inv.count("ammo:" + String(W.cal)) <= 0:
+		return
+	reloading = true
+	rl_t = 0.0
+	rl_len = W.reload
+	ads = false
+	match String(W.kind):
+		"pistol":
+			_play(snd2, "recarga_pistola", -2.0)
+		"sniper":
+			_play(snd2, "recarga_sniper", -2.0)
+		"shotgun":
+			_play(snd2, "escopeta_cartucho", -2.0)
+		_:
+			_play(snd2, "recarga_fuzil", -2.0)
+
+func _finish_reload() -> void:
+	reloading = false
+	if not has_weapon():
+		return
+	var w: Dictionary = inv.weapon()
+	var W: Dictionary = DZItems.WEAPONS[w.id]
+	var need: int = int(W.mag) - int(w.mag)
+	var got: int = inv.take("ammo:" + String(W.cal), need)
+	w.mag = int(w.mag) + got
+	if W.kind == "shotgun":
+		_play(snd2, "escopeta_bomba", -2.0)
+
+# ---------------- efeitos ----------------
+func _tracer(a: Vector3, b: Vector3) -> void:
+	var L := a.distance_to(b)
+	if L < 2.0:
+		return
+	var m := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.018, 0.018, minf(L, 6.0))
+	m.mesh = bm
+	var mt := StandardMaterial3D.new()
+	mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mt.albedo_color = Color(1.0, 0.85, 0.45)
+	m.material_override = mt
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	get_tree().current_scene.add_child(m)
+	var dir := (b - a).normalized()
+	m.global_transform = Transform3D(Basis.looking_at(dir, Vector3.UP if absf(dir.y) < 0.98 else Vector3.RIGHT), a)
+	var tw := m.create_tween()
+	var t := L / 600.0
+	tw.tween_property(m, "global_position", b, maxf(t, 0.03))
+	tw.tween_callback(m.queue_free)
+
+func _impact(p: Vector3, n: Vector3, blood: bool) -> void:
+	var ps := CPUParticles3D.new()
+	ps.one_shot = true
+	ps.emitting = false
+	ps.amount = 10 if blood else 8
+	ps.lifetime = 0.5 if blood else 0.7
+	ps.explosiveness = 0.95
+	ps.direction = n
+	ps.spread = 35.0
+	ps.initial_velocity_min = 1.0
+	ps.initial_velocity_max = 3.5
+	ps.gravity = Vector3(0, -6.0, 0)
+	ps.scale_amount_min = 0.04
+	ps.scale_amount_max = 0.09
+	var sm := SphereMesh.new()
+	sm.radius = 0.5
+	sm.height = 1.0
+	sm.radial_segments = 6
+	sm.rings = 3
+	ps.mesh = sm
+	var mt := StandardMaterial3D.new()
+	mt.albedo_color = Color(0.55, 0.05, 0.05) if blood else Color(0.42, 0.38, 0.33)
+	mt.roughness = 1.0
+	ps.material_override = mt
+	get_tree().current_scene.add_child(ps)
+	ps.global_position = p + n * 0.03
+	ps.emitting = true
+	get_tree().create_timer(1.2).timeout.connect(ps.queue_free)
+	if not blood:
+		# marca de bala na parede/chão
+		var hole := MeshInstance3D.new()
+		var qm := QuadMesh.new()
+		qm.size = Vector2(0.07, 0.07)
+		hole.mesh = qm
+		var hm := StandardMaterial3D.new()
+		hm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		var gt := GradientTexture2D.new()
+		gt.fill = GradientTexture2D.FILL_RADIAL
+		gt.fill_from = Vector2(0.5, 0.5)
+		gt.fill_to = Vector2(1.0, 0.5)
+		var gr := Gradient.new()
+		gr.set_color(0, Color(0.05, 0.05, 0.05, 0.95))
+		gr.set_color(1, Color(0.2, 0.18, 0.16, 0.0))
+		gt.gradient = gr
+		hm.albedo_texture = gt
+		hole.material_override = hm
+		hole.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		get_tree().current_scene.add_child(hole)
+		var up := Vector3.UP if absf(n.y) < 0.95 else Vector3.FORWARD
+		hole.global_transform = Transform3D(Basis.looking_at(-n, up), p + n * 0.01)
+		_holes.append(hole)
+		if _holes.size() > 40:
+			(_holes.pop_front() as Node).queue_free()
+
+# ---------------- cura ----------------
+## braços usando o item: bandagem (a mão direita dá voltas no antebraço esquerdo), kit (as duas mãos
+## no kit e depois a injeção no braço), energético (bebe a lata), analgésico (comprimido na boca)
+func _heal_pose(dt: float) -> void:
+	var key: String = player.using
+	var model: Node3D = player.model
+	var sh := _bone_world("RightArm")
+	var shl := _bone_world("LeftArm")
+	var chest := (sh + shl) * 0.5
+	var head := _bone_world("Head")
+	var fwd := Vector3(sin(model.rotation.y), 0, cos(model.rotation.y))
+	var up := Vector3.UP
+	var rt := fwd.cross(up).normalized()
+	var u: float = clampf(player.use_t / maxf(0.01, player.use_len), 0.0, 1.0)
+	var lh := chest + fwd * 0.3 - up * 0.16 - rt * 0.05
+	var rh := chest + fwd * 0.3 - up * 0.16 + rt * 0.1
+	var rdir := -rt
+	var left := true
+	match key:
+		"bandagem":
+			var a := u * TAU * 5.0
+			lh = chest + fwd * 0.3 - up * 0.12 - rt * 0.02
+			rh = lh + rt * 0.06 + (up * cos(a) + fwd * sin(a)) * 0.07
+			rdir = (-rt - up * 0.3).normalized()
+		"socorros", "kit_medico":
+			lh = chest + fwd * 0.34 - up * 0.2 - rt * 0.09
+			rh = chest + fwd * 0.34 - up * 0.2 + rt * 0.09
+			if u > 0.45 and u < 0.8:
+				var k := sin((u - 0.45) / 0.35 * PI)
+				rh = rh.lerp(shl + fwd * 0.08 - up * 0.14 + rt * 0.04, k)
+			rdir = fwd
+		"energetico", "analgesico":
+			left = key == "analgesico"
+			lh = chest + fwd * 0.28 - up * 0.18 - rt * 0.06
+			var mouth := head + fwd * 0.13 - up * 0.07
+			var low := chest + fwd * 0.3 - up * 0.2 + rt * 0.08
+			var t0 := 0.2 if key == "energetico" else 0.45
+			var t1 := 0.85 if key == "energetico" else 0.7
+			var k2 := 0.0
+			if u > t0 - 0.15 and u < t1 + 0.15:
+				k2 = smoothstep(t0 - 0.15, t0, u) * (1.0 - smoothstep(t1, t1 + 0.15, u))
+			rh = low.lerp(mouth, k2)
+			rdir = up.lerp(-fwd, k2 * 0.6).normalized()
+	wnode.global_transform = Transform3D(Basis(rt, up, rt.cross(up)), rh - up * 0.03)
+	hold.rh = rh
+	hold.rdir = rdir
+	hold.rpole = rt * 0.8 - up
+	hold.lh = lh
+	hold.ldir = (fwd + rt * 0.4).normalized()
+	hold.lpole = -rt * 0.8 - up
+	hold.racross = -up
+	hold.lacross = -fwd
+	hold.trigger_finger = false
+	hold.rcurl = 0.7
+	hold.lcurl = 0.5
+	hold.right_on = true
+	hold.left_on = left
+	hold.pitch = 0.0
+	hold.side = rt
+	hold.amount = move_toward(hold.amount, 1.0, dt * 6.0)
+
+# ---------------- granadas ----------------
+var _aiming_throw := false
+var _cock := 0.0
+func _throw_vel() -> Vector3:
+	var ct: Transform3D = player.cam.global_transform
+	var f := -ct.basis.z
+	return (f + Vector3.UP * 0.32).normalized() * 17.0
+
+func _throw_tick(dt: float, armed: bool) -> void:
+	_cock = move_toward(_cock, 1.0 if (_aiming_throw and armed) else 0.0, dt * 5.0)
+	if not armed:
+		arc.visible = false
+		arc_mark.visible = false
+		return
+	if trigger and draw_t <= 0.0:
+		_aiming_throw = true
+		_draw_arc()
+	elif _aiming_throw and not trigger:
+		_aiming_throw = false
+		arc.visible = false
+		arc_mark.visible = false
+		_throw()
+
+## curva do arremesso: uma fita virada para a câmera (bem visível) até onde a granada bate primeiro
+func _draw_arc() -> void:
+	var im: ImmediateMesh = arc.mesh
+	im.clear_surfaces()
+	var p: Vector3 = wnode.global_position
+	var v := _throw_vel()
+	var g := Vector3(0, -9.8, 0)
+	var space := get_world_3d().direct_space_state
+	var pts := PackedVector3Array([p])
+	var end := p
+	var hitn := Vector3.UP
+	for i in 70:
+		var dt := 0.05
+		var np := p + v * dt + g * dt * dt * 0.5
+		var q := PhysicsRayQueryParameters3D.create(p, np)
+		q.exclude = [player.get_rid()]
+		var h := space.intersect_ray(q)
+		if not h.is_empty():
+			end = h.position
+			hitn = h.normal
+			pts.append(end)
+			break
+		v += g * dt
+		p = np
+		end = p
+		pts.append(p)
+	var eye: Vector3 = player.cam.global_position
+	im.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+	for i in pts.size():
+		var a := pts[i]
+		var nx := pts[mini(i + 1, pts.size() - 1)] - pts[maxi(i - 1, 0)]
+		var sd := nx.cross(eye - a).normalized() * clampf(a.distance_to(eye) * 0.006, 0.012, 0.09)
+		var al := clampf(float(i) / 4.0, 0.0, 1.0)
+		im.surface_set_color(Color(1.0, 0.85, 0.3, 0.85 * al))
+		im.surface_add_vertex(a - sd)
+		im.surface_set_color(Color(1.0, 0.85, 0.3, 0.85 * al))
+		im.surface_add_vertex(a + sd)
+	im.surface_end()
+	arc.visible = true
+	arc_mark.global_position = end + hitn * 0.03
+	arc_mark.global_basis = Basis(Quaternion(Vector3.UP, hitn.normalized())) if hitn.length() > 0.5 else Basis()
+	arc_mark.visible = true
+
+func _throw() -> void:
+	if throw_key == "" or inv.take(throw_key, 1) <= 0:
+		return
+	var n: RigidBody3D = NADE.new()
+	n.kind = throw_key
+	n.player = player
+	n.bots = bots
+	get_tree().current_scene.add_child(n)
+	n.global_position = wnode.global_position
+	n.linear_velocity = _throw_vel() + Vector3(player.velocity.x, 0, player.velocity.z) * 0.5
+	n.angular_velocity = Vector3(randf_range(-8, 8), randf_range(-8, 8), randf_range(-8, 8))
+	_play(snd2, "pino", -6.0)
+	ready_t = 0.0
+	# acabou essa granada: volta para a arma
+	if inv.count(throw_key) <= 0:
+		throw_key = ""
+		for i in 3:
+			if inv.slots[i] != null:
+				inv.hand = i
+				break
+	draw_t = 0.4
+	refresh()

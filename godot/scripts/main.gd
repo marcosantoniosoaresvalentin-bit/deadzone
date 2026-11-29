@@ -1,6 +1,8 @@
 ## Deadzone (Godot) — PARTIDA DE TESTE: o mapa real de 4 × 4 km, seu personagem, 20 bots e controles
-## de toque. Começa dentro do avião: todos saltam de paraquedas e pousam na ilha.
-## Testes no computador: --spawn=x,z[,giro] começa no chão (sem avião); --plane=semente fixa o caminho.
+## de toque. Começa dentro do avião: todos saltam de paraquedas e pousam na ilha. Nos prédios tem loot
+## (armas, munição, kits, granadas, capacetes, coletes, mochilas e acessórios).
+## Testes no computador: --spawn=x,z[,giro] começa no chão (sem avião); --plane=semente fixa o caminho;
+## --loot=semente fixa o loot.
 extends Node3D
 
 var world: DZMap
@@ -9,6 +11,8 @@ var player: DZPlayer
 var bots: DZBots
 var hud: DZHud
 var drop: Node3D
+var loot: Node3D             # itens do chão (loot.gd)
+var gun: Node3D              # armas do jogador (gun.gd)
 var _air_view := false
 var sun: DirectionalLight3D
 var env: Environment
@@ -30,6 +34,13 @@ func _ready() -> void:
 	bots.world = world
 	bots.center = SPAWN
 	add_child(bots)
+	# loot nos prédios e as armas do jogador
+	loot = load("res://scripts/loot.gd").new()
+	add_child(loot)
+	player.loot = loot
+	bots.loot = loot
+	gun = load("res://scripts/gun.gd").new()
+	add_child(gun)
 	# a física precisa de um quadro para conhecer as colisões dos blocos
 	await get_tree().physics_frame
 	await get_tree().physics_frame
@@ -42,11 +53,17 @@ func _ready() -> void:
 				player.yaw = float(xz[2])
 	var in_plane := true
 	var seed := -1
+	var loot_seed := -1
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--spawn=") or a == "--noplane":
 			in_plane = false
 		if a.begins_with("--plane="):
 			seed = int(a.substr(8))
+		if a.begins_with("--loot="):
+			loot_seed = int(a.substr(7))
+	loot.call("setup", player, loot_seed)
+	gun.call("setup", player, bots, loot)
+	player.gun = gun
 	if in_plane:
 		# todo mundo no avião
 		drop = load("res://scripts/drop.gd").new()
@@ -66,6 +83,8 @@ func _ready() -> void:
 			player.toggle_crouch()
 		if a.begins_with("--actest"):
 			add_child(load("res://tools/actest.gd").new())
+		if a == "--combate":
+			add_child(load("res://tools/combat_test.gd").new())
 	hud = DZHud.new()
 	hud.player = player
 	hud.main = self

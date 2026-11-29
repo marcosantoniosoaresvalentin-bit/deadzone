@@ -1,6 +1,8 @@
 ## Bots de teste: saltam do avião junto com você (cada um na sua hora), caem de barriga, abrem o
 ## paraquedas e pousam espalhados perto do caminho do avião; depois andam e correm pelo mapa (sem física:
 ## seguem a altura do chão), com as mesmas animações. Longe da câmera não são desenhados (economiza).
+## Levam tiro (dano maior na cabeça) e granada; quando morrem caem e deixam no chão algumas coisas
+## (arma com munição, kit ou granada). (Ainda não atiram de volta.)
 class_name DZBots
 extends Node3D
 
@@ -14,6 +16,9 @@ var world: Node3D
 var center := Vector2.ZERO
 var list: Array = []
 var drop                    # avião (partida começando nele)
+var loot                    # itens do chão (o que o bot deixa ao morrer)
+var kills := 0              # quantos o jogador derrubou
+var alive := 0
 
 func _make(rng: RandomNumberGenerator) -> Dictionary:
 	var b := DZChar.make()
@@ -22,7 +27,9 @@ func _make(rng: RandomNumberGenerator) -> Dictionary:
 		(mi as GeometryInstance3D).visibility_range_end = 160.0
 	var ap: AnimationPlayer = b.get_node_or_null("DZAnim")
 	var d := {"n": b, "ap": ap, "t": Vector2.ZERO, "wait": rng.randf_range(0, 3), "run": rng.randf() < 0.5, "anim": "",
-		"st": "ground", "home": center, "vy": 0.0, "chute": null, "open_h": 160.0, "tj": 0.0, "land": Vector2.ZERO, "gy": 0.0}
+		"st": "ground", "home": center, "vy": 0.0, "chute": null, "open_h": 160.0, "tj": 0.0, "land": Vector2.ZERO, "gy": 0.0,
+		"hp": 100.0, "dead": false}
+	alive += 1
 	list.append(d)
 	return d
 
@@ -66,6 +73,8 @@ func spawn_in_plane(n: int, d) -> void:
 
 func _process(dt: float) -> void:
 	for b in list:
+		if b.dead:
+			continue
 		match b.st:
 			"plane":
 				if drop == null or not is_instance_valid(drop):
@@ -155,6 +164,84 @@ func _walk(b: Dictionary, dt: float) -> void:
 	_anim(b, "Run" if b.run else "Walk")
 	if b.ap:
 		(b.ap as AnimationPlayer).speed_scale = sp / (6.2 if b.run else 1.6)   # ritmo dos passos = velocidade
+
+## tiro: o raio (origem o, direção d) acerta algum bot antes de "maxd"? (corpo = cápsula, cabeça no alto)
+func ray_hit(o: Vector3, d: Vector3, maxd: float) -> Dictionary:
+	var best := {}
+	var bd := maxd
+	for b in list:
+		if b.dead or b.st == "plane":
+			continue
+		var base: Vector3 = (b.n as Node3D).global_position
+		if absf(base.x - o.x) > maxd + 2.0 or absf(base.z - o.z) > maxd + 2.0:
+			continue
+		var t := _ray_capsule(o, d, base + Vector3(0, 0.25, 0), base + Vector3(0, 1.58, 0), 0.3)
+		if t >= 0.0 and t < bd:
+			bd = t
+			var p := o + d * t
+			best = {"bot": b, "point": p, "head": p.y > base.y + 1.47}
+	return best
+
+static func _ray_capsule(ro: Vector3, rd: Vector3, pa: Vector3, pb: Vector3, r: float) -> float:
+	var ba := pb - pa
+	var oa := ro - pa
+	var baba := ba.dot(ba)
+	var bard := ba.dot(rd)
+	var baoa := ba.dot(oa)
+	var rdoa := rd.dot(oa)
+	var oaoa := oa.dot(oa)
+	var a := baba - bard * bard
+	var b := baba * rdoa - baoa * bard
+	var c := baba * oaoa - baoa * baoa - r * r * baba
+	var h := b * b - a * c
+	if h >= 0.0 and absf(a) > 1e-6:
+		var t := (-b - sqrt(h)) / a
+		var y := baoa + t * bard
+		if y > 0.0 and y < baba:
+			return t
+		var oc := oa if y <= 0.0 else ro - pb
+		b = rd.dot(oc)
+		c = oc.dot(oc) - r * r
+		h = b * b - c
+		if h > 0.0:
+			return -b - sqrt(h)
+	return -1.0
+
+## dano no bot: 1 = acertou, 2 = derrubou
+func damage(b: Dictionary, amount: float, head: bool) -> int:
+	if b.dead:
+		return 0
+	b.hp = float(b.hp) - amount
+	if b.hp <= 0.0:
+		_die(b)
+		return 2
+	b.wait = maxf(float(b.wait), 0.5)      # para e procura de onde veio o tiro
+	return 1
+
+func _die(b: Dictionary) -> void:
+	b.dead = true
+	alive -= 1
+	kills += 1
+	if b.chute:
+		(b.chute as Node3D).call("collapse")
+	var n: Node3D = b.n
+	if b.st != "ground":
+		n.position.y = world.ground(n.position.x, n.position.z, n.position.y + 1.0)
+	b.anim = ""
+	_anim(b, "Death")
+	# deixa coisas no chão (arma com munição, kit, granada)
+	if loot:
+		var DZItems = load("res://scripts/items.gd")
+		var p := n.global_position
+		var kinds := ["rifle", "smg", "shotgun", "pistol", "sniper"]
+		var L: Array = DZItems.weapons_of(kinds[randi() % kinds.size()])
+		var w: String = L[randi() % L.size()]
+		var cal: String = DZItems.WEAPONS[w].cal
+		loot.add(w, 1, p + Vector3(0.6, 0.02, 0.2), randf() * TAU, {"mag": int(DZItems.WEAPONS[w].mag)})
+		loot.add("ammo:" + cal, int(DZItems.CAL[cal].box), p + Vector3(-0.5, 0.02, 0.4), randf() * TAU)
+		var extra := ["bandagem", "socorros", "granada", "energetico", "colete1", "capacete1"]
+		var e: String = extra[randi() % extra.size()]
+		loot.add(e, 3 if e == "bandagem" else 1, p + Vector3(0.1, 0.02, -0.6), randf() * TAU)
 
 func _anim(b: Dictionary, a: String) -> void:
 	if b.anim == a or b.ap == null:

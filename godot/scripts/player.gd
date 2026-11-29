@@ -45,8 +45,26 @@ const ISLAND_R := 1700.0
 const DZPoses = preload("res://scripts/poses.gd")
 const DZSteps = preload("res://scripts/steps.gd")
 const STEP_MARKS := {"Walk": [0.0, 0.5], "Run": [0.0, 0.5], "CrouchWalk": [0.25, 0.75]}
+const DZItems = preload("res://scripts/items.gd")
+const DZInv = preload("res://scripts/inv.gd")
 
 var move_in := Vector2.ZERO  # joystick (x = lado, y = frente)
+var inv = DZInv.new()        # mochila e equipamento
+var gun                      # armas na mão / costas
+var loot                     # itens do chão
+var hp := 100.0              # vida
+var boost := 0.0             # energia (bebida/analgésico): cura devagar enquanto dura
+var dead := false
+var using := ""              # item de cura em uso
+var use_t := 0.0
+var use_len := 1.0
+var _shake := 0.0
+var stun := 0.0              # atordoado (0..1)
+var hurt_cb: Callable        # HUD: tela vermelha ao levar dano
+var cam_side := 0.5          # câmera atrás do ombro direito (m para o lado)
+var cam_h := 1.65            # altura da câmera
+var fp := 0.0                # 1 = câmera no olho (mirando com luneta)
+var _skel: Skeleton3D
 var sprint := false          # corrida travada (botão de correr do analógico)
 var air := Air.NONE          # no avião, em queda livre ou de paraquedas
 var drop                     # o avião (enquanto está dentro dele)
@@ -141,8 +159,11 @@ func _loop2d(path: String) -> AudioStreamPlayer:
 	_snd["prone_up"] = [load("res://assets/sfx/prone_up.wav")]
 
 func look(dx: float, dy: float) -> void:
-	yaw -= dx * 0.0042
-	pitch = clampf(pitch - dy * 0.0032, -1.1, 0.7)
+	var k := 1.0
+	if gun and gun.ads:
+		k = 0.5 / maxf(1.0, gun.zoom() * 0.6)
+	yaw -= dx * 0.0042 * k
+	pitch = clampf(pitch - dy * 0.0032 * k, -1.1, 0.7)
 
 func jump() -> void:
 	if air == Air.PLANE:
@@ -151,8 +172,9 @@ func jump() -> void:
 	if air == Air.FALL:
 		open_chute()
 		return
-	if air != Air.NONE or busy > 0.0:
+	if air != Air.NONE or busy > 0.0 or dead:
 		return
+	cancel_use()
 	if stance != Stance.STAND:
 		set_stance(Stance.STAND)      # pular agachado/deitado = levantar
 		return
@@ -215,10 +237,18 @@ func _shape_for(s: Stance) -> void:
 
 func _physics_process(dt: float) -> void:
 	arm.rotation = Vector3(pitch, yaw, 0)
+	_combat_tick(dt)
+	if dead:
+		velocity.x = 0.0
+		velocity.z = 0.0
+		if not is_on_floor():
+			velocity.y -= GRAVITY * dt
+		move_and_slide()
+		return
 	if air != Air.NONE:
 		_air_process(dt)
 		return
-	cam.position.x = lerpf(cam.position.x, 0.55, minf(1.0, dt * 3.0))
+	var aiming: bool = gun != null and gun.ads
 	var f := Vector3(sin(yaw), 0, cos(yaw)) * -1.0
 	var r := Vector3(cos(yaw), 0, -sin(yaw))
 	var running := sprint and stance == Stance.STAND
@@ -241,6 +271,11 @@ func _physics_process(dt: float) -> void:
 			dir = dir.normalized()
 	if busy > 0.0:
 		dir = Vector3.ZERO
+	if using != "" or aiming:
+		sp = minf(sp, WALK_MAX * (0.55 if using != "" else 0.8))      # curando/mirando: só anda devagar
+		if running:
+			set_sprint(false)
+			running = false
 	# deitado: o corpo vira aos poucos para onde vai e só rasteja bem quando já está virado
 	var moving := dir.length() > 0.1
 	if moving:
@@ -251,6 +286,9 @@ func _physics_process(dt: float) -> void:
 			sp *= clampf(1.2 - absf(diff) / 1.2, 0.15, 1.0)
 		else:
 			model.rotation.y = lerp_angle(model.rotation.y, target, minf(1.0, dt * 12.0))
+	# com a arma apontada o corpo fica virado para onde a mira está (anda de lado/de costas)
+	if gun and gun.aim_w > 0.4 and stance != Stance.PRONE and (gun.has_weapon() or gun.throw_key != ""):
+		model.rotation.y = lerp_angle(model.rotation.y, atan2(f.x, f.z), minf(1.0, dt * 14.0))
 	velocity.x = dir.x * sp
 	velocity.z = dir.z * sp
 	if not is_on_floor():
@@ -266,14 +304,51 @@ func _physics_process(dt: float) -> void:
 	else:
 		_air += dt
 	_animate(moving, dir.length(), dt)
-	# câmera desce junto com o corpo
-	var ch: float = [1.65, 1.2, 0.72][stance]
-	var cl: float = [3.4, 3.1, 2.7][stance]
-	arm.position.y = lerpf(arm.position.y, ch, minf(1.0, dt * 5.0))
-	arm.spring_length = lerpf(arm.spring_length, cl, minf(1.0, dt * 5.0))
+	_ground_cam(dt, aiming)
 	# não deixa cair no mar para sempre
 	if global_position.y < -20:
 		_to_beach()
+
+## câmera no chão: atrás do ombro direito (o personagem fica à esquerda e o meio da tela livre para a
+## mira); mirando chega mais perto do ombro; com luneta (2x ou mais) vai para o olho (1ª pessoa) e o
+## corpo some da tela. Desce junto com o corpo agachado/deitado.
+func _ground_cam(dt: float, aiming: bool) -> void:
+	var ch: float = [1.65, 1.2, 0.72][stance]
+	var cl: float = [3.4, 3.1, 2.7][stance]
+	var side := 0.5
+	if aiming:
+		cl *= 0.56
+		ch += 0.05
+		side = 0.68
+	var scoped: bool = aiming and gun.zoom() >= 2.0
+	fp = move_toward(fp, 1.0 if scoped else 0.0, dt * 6.0)
+	var k := minf(1.0, dt * 6.0)
+	cam_side = lerpf(cam_side, side, k)
+	cam_h = lerpf(cam_h, ch, k)
+	arm.spring_length = lerpf(arm.spring_length, cl * (1.0 - smoothstep(0.0, 1.0, fp)), minf(1.0, dt * (14.0 if scoped else 6.0)))
+	_place_arm()
+	model.visible = fp < 0.6
+
+## posição do braço da câmera (sem atraso ao girar): ombro direito, ou o olho com a luneta
+func _place_arm() -> void:
+	var rr := Vector3(cos(yaw), 0, -sin(yaw))
+	var shoulder := Vector3(rr.x * cam_side, cam_h, rr.z * cam_side)
+	if fp <= 0.001:
+		arm.position = shoulder
+		return
+	arm.position = shoulder.lerp(_eye_local(), smoothstep(0.0, 1.0, fp))
+
+## olho do personagem (um pouco à frente da cabeça), no espaço do jogador
+func _eye_local() -> Vector3:
+	if _skel == null:
+		_skel = DZAnim.find_skeleton(model)
+	var fwd := Vector3(-sin(yaw), 0, -cos(yaw))
+	if _skel:
+		var i := _skel.find_bone("Head")
+		if i >= 0:
+			var hp3: Vector3 = _skel.global_transform * _skel.get_bone_global_pose(i).origin
+			return hp3 - global_position + fwd * 0.16 + Vector3(0, 0.07, 0)
+	return Vector3(0, [1.6, 1.15, 0.45][stance], 0) + fwd * 0.2
 
 # ---------------- avião, queda livre e paraquedas ----------------
 ## entra no avião (começo da partida): some dentro dele e a câmera fica em volta do avião
@@ -288,7 +363,7 @@ func board(d) -> void:
 	yaw = atan2(-d.dir.x, -d.dir.y) + PI * 0.75     # começa vendo o avião de lado
 	pitch = -0.32
 	arm.spring_length = 46.0
-	arm.position.y = 4.0
+	cam_h = 4.0
 	global_position = d.pos()
 
 ## salta do avião (pela rampa de trás)
@@ -348,9 +423,10 @@ func _air_process(dt: float) -> void:
 			col.disabled = false
 			return
 		global_position = drop.pos()
-		arm.position.y = lerpf(arm.position.y, 4.0, minf(1.0, dt * 2.0))
+		cam_h = lerpf(cam_h, 4.0, minf(1.0, dt * 2.0))
 		arm.spring_length = lerpf(arm.spring_length, 46.0, minf(1.0, dt * 2.0))
-		cam.position.x = lerpf(cam.position.x, 0.0, minf(1.0, dt * 2.0))
+		cam_side = lerpf(cam_side, 0.0, minf(1.0, dt * 2.0))
+		_place_arm()
 		return
 	var f := Vector3(sin(yaw), 0, cos(yaw)) * -1.0
 	var r := Vector3(cos(yaw), 0, -sin(yaw))
@@ -376,7 +452,7 @@ func _air_process(dt: float) -> void:
 			open_chute()
 		if is_on_floor():
 			_touchdown()
-		arm.position.y = lerpf(arm.position.y, 1.2, minf(1.0, dt * 2.5))
+		cam_h = lerpf(cam_h, 1.2, minf(1.0, dt * 2.5))
 		arm.spring_length = lerpf(arm.spring_length, 6.5, minf(1.0, dt * 2.5))
 	else:
 		var hd := Vector3(sin(model.rotation.y), 0, cos(model.rotation.y))
@@ -405,9 +481,10 @@ func _air_process(dt: float) -> void:
 		flutter.volume_db = lerpf(flutter.volume_db, -8.0 + 4.0 * fw, minf(1.0, dt * 2.0))
 		if is_on_floor():
 			_touchdown()
-		arm.position.y = lerpf(arm.position.y, 3.2, minf(1.0, dt * 2.0))
+		cam_h = lerpf(cam_h, 3.2, minf(1.0, dt * 2.0))
 		arm.spring_length = lerpf(arm.spring_length, 9.5, minf(1.0, dt * 2.0))
-	cam.position.x = lerpf(cam.position.x, 0.0, minf(1.0, dt * 2.0))
+	cam_side = lerpf(cam_side, 0.0, minf(1.0, dt * 2.0))
+	_place_arm()
 
 ## perto da água o vento leva para a terra (ninguém pousa no mar fundo): quanto mais baixo sobre o mar,
 ## mais forte ele empurra para a ilha; e se mesmo assim cair na água funda, sai na praia mais perto
@@ -613,3 +690,228 @@ func _force_anim(n: String, blend: float) -> void:
 	_cur_anim = n
 	ap.speed_scale = 1.0
 	ap.play(n, blend)
+
+# ---------------- vida, itens e armas ----------------
+## vida, energia (boost), cura em uso, câmera (mira, tremor, atordoado)
+func _combat_tick(dt: float) -> void:
+	# energia: vai acabando devagar e cura um pouco enquanto dura
+	if boost > 0.0 and not dead:
+		boost = maxf(0.0, boost - dt * 0.4)
+		hp = minf(100.0, hp + dt * (0.35 if boost > 60.0 else 0.18))
+	if using != "":
+		use_t += dt
+		if use_t >= use_len:
+			_finish_use()
+	var fov := 70.0
+	if gun and gun.ads:
+		fov = gun.ads_fov()
+	cam.fov = lerpf(cam.fov, fov, minf(1.0, dt * 12.0))
+	_shake = move_toward(_shake, 0.0, dt * 1.6)
+	cam.h_offset = randf_range(-1.0, 1.0) * _shake * 0.12
+	cam.v_offset = randf_range(-1.0, 1.0) * _shake * 0.12
+	stun = move_toward(stun, 0.0, dt * 0.28)
+
+## leva dano (cabeça: capacete segura parte; corpo/explosão: colete segura parte)
+func hurt(amount: float, head := false, explosive := false) -> void:
+	if dead or amount <= 0.0:
+		return
+	var cut: float = inv.armor_cut(head)
+	if explosive and inv.vest != "":
+		cut = inv.armor_cut(false) * 0.8
+	var absorbed := amount * cut
+	if head and inv.helmet != "":
+		inv.helmet_hp -= absorbed
+		if inv.helmet_hp <= 0.0:
+			inv.helmet = ""
+	elif inv.vest != "" and cut > 0.0:
+		inv.vest_hp -= absorbed
+		if inv.vest_hp <= 0.0:
+			inv.vest = ""
+	hp -= amount - absorbed
+	cancel_use()
+	if hurt_cb.is_valid():
+		hurt_cb.call(amount)
+	if hp <= 0.0:
+		hp = 0.0
+		_die()
+
+func shake(k: float) -> void:
+	_shake = maxf(_shake, k)
+
+func stunned(k: float) -> void:
+	stun = maxf(stun, k)
+	var a := AudioStreamPlayer.new()
+	a.stream = load("res://assets/sfx/armas/zumbido.ogg")
+	a.volume_db = linear_to_db(maxf(0.05, k))
+	add_child(a)
+	a.play()
+	a.finished.connect(a.queue_free)
+
+func _die() -> void:
+	dead = true
+	sprint = false
+	cancel_use()
+	if gun:
+		gun.trigger = false
+		gun.ads = false
+		gun.equip(-1)
+	_force_anim("Death", 0.15)
+	get_tree().create_timer(5.0).timeout.connect(func(): Game.go_lobby())
+
+## usar kit/bebida: leva um tempo (anda devagar enquanto isso); levar dano ou pular cancela
+func use_item(key: String) -> void:
+	if dead or air != Air.NONE or inv.count(key) <= 0 or using == key:
+		return
+	var it: Dictionary = DZItems.ITEMS[key]
+	if it.type == "heal" and hp >= float(it.cap) - 0.5:
+		return
+	using = key
+	use_t = 0.0
+	use_len = it.time
+	if gun:
+		gun.ads = false
+		gun.trigger = false
+	var snd := {"bandagem": "bandagem", "socorros": "ziper", "kit_medico": "ziper", "energetico": "lata", "analgesico": "comprimidos"}.get(key, "pegar") as String
+	_play_sfx(load("res://assets/sfx/armas/%s.ogg" % snd), 0.0, -3.0)
+
+func cancel_use() -> void:
+	using = ""
+
+func _finish_use() -> void:
+	var key := using
+	using = ""
+	if inv.take(key, 1) <= 0:
+		return
+	var it: Dictionary = DZItems.ITEMS[key]
+	if it.type == "heal":
+		hp = minf(float(it.cap), hp + float(it.hp)) if key == "bandagem" else maxf(hp, minf(float(it.cap), float(it.hp)))
+	else:
+		boost = minf(100.0, boost + float(it.boost))
+
+## onde soltar algo: aos pés, um pouco à frente
+func drop_pos() -> Vector3:
+	var f := Vector3(sin(model.rotation.y), 0, cos(model.rotation.y))
+	var p := global_position + f * 0.6 + Vector3(randf_range(-0.3, 0.3), 0, randf_range(-0.3, 0.3))
+	var q := PhysicsRayQueryParameters3D.create(p + Vector3(0, 1.0, 0), p - Vector3(0, 3.0, 0))
+	q.exclude = [get_rid()]
+	var h := get_world_3d().direct_space_state.intersect_ray(q)
+	return (h.position as Vector3) + Vector3(0, 0.02, 0) if not h.is_empty() else p
+
+## pegar um item do chão (id do loot). Devolve false se não coube na mochila.
+func pick(id: int) -> bool:
+	if loot == null or dead or not loot.items.has(id):
+		return false
+	var it: Dictionary = loot.items[id]
+	var key: String = it.key
+	var ok := true
+	if DZItems.WEAPONS.has(key):
+		var slot: int = inv.free_slot(key)
+		var old = null
+		if slot < 0:
+			var pistol: bool = DZItems.WEAPONS[key].kind == "pistol"
+			slot = 2 if pistol else (inv.hand if inv.hand in [0, 1] else 0)
+			old = inv.slots[slot]
+		loot.remove(id)
+		inv.slots[slot] = {"id": key, "mag": int(it.get("mag", 0)), "att": (it.get("att", {}) as Dictionary).duplicate()}
+		if old != null:
+			loot.add(old.id, 1, drop_pos(), randf() * TAU, {"mag": old.mag, "att": old.att})
+		_auto_attach()
+		if gun:
+			if inv.hand < 0:
+				gun.equip(slot)
+			else:
+				gun.refresh()
+	elif key.begins_with("ammo:") or ["heal", "boost", "throw", "att"].has(String(DZItems.ITEMS.get(key, {}).get("type", ""))):
+		var it_type := "ammo" if key.begins_with("ammo:") else String(DZItems.ITEMS[key].type)
+		if it_type == "att" and _try_attach(key):
+			loot.remove(id)
+		else:
+			var n: int = inv.fits(key, int(it.n))
+			if n <= 0:
+				return false
+			inv.add(key, n)
+			it.n = int(it.n) - n
+			if int(it.n) <= 0:
+				loot.remove(id)
+			if it_type == "ammo" and gun and gun.has_weapon() and int(inv.weapon().mag) == 0:
+				gun.reload()
+	else:
+		var t: String = DZItems.ITEMS[key].type
+		loot.remove(id)
+		var lv: int = DZItems.ITEMS[key].lv
+		if t == "helmet":
+			if inv.helmet != "":
+				loot.add(inv.helmet, 1, drop_pos(), randf() * TAU)
+			inv.helmet = key
+			inv.helmet_hp = DZItems.ITEMS[key].hp
+		elif t == "vest":
+			if inv.vest != "":
+				loot.add(inv.vest, 1, drop_pos(), randf() * TAU)
+			inv.vest = key
+			inv.vest_hp = DZItems.ITEMS[key].hp
+		elif t == "bag":
+			if inv.bag > 0:
+				loot.add("mochila%d" % inv.bag, 1, drop_pos(), randf() * TAU)
+			inv.bag = lv
+	_play_sfx(load("res://assets/sfx/armas/pegar.ogg"), randf_range(-0.05, 0.05), -6.0)
+	return ok
+
+## encaixa um acessório numa arma que aceita (e que ainda não tem um daquele tipo)
+func _try_attach(key: String) -> bool:
+	var a: Dictionary = DZItems.ITEMS[key]
+	var slot_name: String = a.slot
+	var order := [inv.hand, 0, 1, 2]
+	for i in order:
+		if i < 0 or inv.slots[i] == null:
+			continue
+		var w: Dictionary = inv.slots[i]
+		var kind: String = DZItems.WEAPONS[w.id].kind
+		var fits := false
+		if slot_name == "muzzle":
+			fits = kind != "shotgun"
+		else:
+			fits = kind in ["rifle", "smg", "sniper"] or (kind == "shotgun" and key == "holo")
+		if fits and not (w.att as Dictionary).has(slot_name):
+			w.att[slot_name] = key
+			if gun:
+				gun.refresh()
+			return true
+	return false
+
+## depois de pegar uma arma: põe nela os acessórios soltos que servirem
+func _auto_attach() -> void:
+	for k in ["luneta8", "luneta4", "luneta2", "holo", "silenciador"]:
+		if inv.count(k) > 0 and _try_attach(k):
+			inv.take(k, 1)
+
+## soltar do inventário (n = quantos)
+func drop_item(key: String, n: int) -> void:
+	if loot == null:
+		return
+	var k: int = inv.take(key, n)
+	if k > 0:
+		loot.add(key, k, drop_pos(), randf() * TAU)
+
+func drop_weapon(i: int) -> void:
+	if loot == null or inv.slots[i] == null:
+		return
+	var w: Dictionary = inv.slots[i]
+	inv.slots[i] = null
+	loot.add(w.id, 1, drop_pos(), randf() * TAU, {"mag": w.mag, "att": w.att})
+	if inv.hand == i:
+		inv.hand = -1
+	if gun:
+		gun.refresh()
+
+func drop_armor(t: String) -> void:
+	if loot == null:
+		return
+	if t == "helmet" and inv.helmet != "":
+		loot.add(inv.helmet, 1, drop_pos(), randf() * TAU)
+		inv.helmet = ""
+	elif t == "vest" and inv.vest != "":
+		loot.add(inv.vest, 1, drop_pos(), randf() * TAU)
+		inv.vest = ""
+	elif t == "bag" and inv.bag > 0 and inv.used() <= DZItems.BAG_CAP[0]:
+		loot.add("mochila%d" % inv.bag, 1, drop_pos(), randf() * TAU)
+		inv.bag = 0

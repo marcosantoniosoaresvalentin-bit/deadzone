@@ -1,0 +1,309 @@
+## Modelos 3D das armas e dos itens (para o chão, a mão, as costas e as fotos da lista).
+## Cada modelo vira UMA malha (uma parte por material): pouco desenho por item no chão.
+##  - Armas: os 20 modelos reais com materiais de metal, polímero e madeira (o modelo vem quase preto e fosco).
+##  - Munição: caixa de papelão aberta com os cartuchos em pé (cartucho do Kenney, CC0), cor e tamanho
+##    por calibre; calibre 12 com cartuchos vermelhos.
+##  - Granadas (Kenney, CC0) com cores militares; kits de cura, bebidas, capacete e colete feitos aqui;
+##    mochila (modelo do jogo); lunetas e silenciador (Quaternius, CC0); mira holográfica feita aqui.
+extends RefCounted
+
+const DZItems = preload("res://scripts/items.gd")
+static var _cache := {}
+static var _mats := {}
+
+static func _mat(c: Color, metal: float, rough: float, emit := Color(0, 0, 0)) -> StandardMaterial3D:
+	var key := "%s|%.2f|%.2f|%s" % [c.to_html(), metal, rough, emit.to_html()]
+	if _mats.has(key):
+		return _mats[key]
+	var m := StandardMaterial3D.new()
+	m.albedo_color = c
+	m.metallic = metal
+	m.roughness = rough
+	if emit != Color(0, 0, 0):
+		m.emission_enabled = true
+		m.emission = emit
+	_mats[key] = m
+	return m
+
+## materiais das armas pelo nome que vem no modelo
+static func _gun_mat(m: Material) -> Material:
+	var n := (m.resource_name if m else "").replace("M_PCL_Flat_", "")
+	match n:
+		"Black": return _mat(Color("1d1f22"), 0.55, 0.42)
+		"Black_Lighter": return _mat(Color("2a2d31"), 0.45, 0.5)
+		"Grey_Darker": return _mat(Color("35393e"), 0.35, 0.55)
+		"Grey_Dark": return _mat(Color("464b51"), 0.6, 0.36)
+		"Grey_Light": return _mat(Color("6c7177"), 0.7, 0.32)
+		"Grey_Lighter": return _mat(Color("9da2a8"), 0.85, 0.25)
+		"White": return _mat(Color("d6d6d2"), 0.1, 0.6)
+		"Red.Brick": return _mat(Color("7a3b22"), 0.05, 0.55)
+		"Brown.Chestnut": return _mat(Color("5e3c24"), 0.05, 0.58)
+		"Brown.Bole": return _mat(Color("4c2c1a"), 0.05, 0.6)
+		"Red.Rosewood": return _mat(Color("5c2016"), 0.05, 0.55)
+		"Yellow.Brass": return _mat(Color("b08a3a"), 0.85, 0.3)
+	return _mat(Color("1d1f22"), 0.55, 0.42)
+
+static func _xform(n: Node, root: Node) -> Transform3D:
+	var tr := Transform3D.IDENTITY
+	var x: Node = n
+	while x != null and x != root:
+		if x is Node3D:
+			tr = (x as Node3D).transform * tr
+		x = x.get_parent()
+	return tr
+
+## junta todas as malhas de uma cena numa só (uma parte por material); "fix" troca os materiais
+static func merge(root: Node, fix: Callable = Callable(), extra := Transform3D.IDENTITY) -> ArrayMesh:
+	var groups := {}
+	var order := []
+	for mi in root.find_children("*", "MeshInstance3D", true, false):
+		var m: Mesh = (mi as MeshInstance3D).mesh
+		if m == null:
+			continue
+		var tr := extra * _xform(mi, root)
+		for s in m.get_surface_count():
+			var mat: Material = (mi as MeshInstance3D).get_active_material(s)
+			if fix.is_valid():
+				mat = fix.call(mat)
+			if not groups.has(mat):
+				var st := SurfaceTool.new()
+				st.begin(Mesh.PRIMITIVE_TRIANGLES)
+				groups[mat] = st
+				order.append(mat)
+			(groups[mat] as SurfaceTool).append_from(m, s, tr)
+	var out := ArrayMesh.new()
+	for mat in order:
+		var st: SurfaceTool = groups[mat]
+		st.commit(out)
+		out.surface_set_material(out.get_surface_count() - 1, mat)
+	return out
+
+static func _scene(path: String) -> Node:
+	var ps: PackedScene = load(path)
+	return ps.instantiate() if ps else Node3D.new()
+
+## arma (cano para -Z, tamanho real, origem do modelo)
+static func weapon(id: String) -> ArrayMesh:
+	var k := "w:" + id
+	if not _cache.has(k):
+		var n := _scene("res://assets/weapons/%s.glb" % id)
+		_cache[k] = merge(n, func(m): return _gun_mat(m))
+		n.free()
+	return _cache[k]
+
+## peças simples (caixa, cilindro, esfera) juntas numa malha
+class Kit:
+	var st := {}
+	var order := []
+	func _add(mat: Material, mesh: Mesh, tr: Transform3D) -> void:
+		if not st.has(mat):
+			var s := SurfaceTool.new()
+			s.begin(Mesh.PRIMITIVE_TRIANGLES)
+			st[mat] = s
+			order.append(mat)
+		(st[mat] as SurfaceTool).append_from(mesh, 0, tr)
+	func box(mat: Material, size: Vector3, pos: Vector3, rot := Vector3.ZERO) -> void:
+		var b := BoxMesh.new()
+		b.size = size
+		_add(mat, b, Transform3D(Basis.from_euler(rot), pos))
+	func cyl(mat: Material, r: float, h: float, pos: Vector3, rot := Vector3.ZERO, seg := 16, r2 := -1.0) -> void:
+		var c := CylinderMesh.new()
+		c.top_radius = r
+		c.bottom_radius = r if r2 < 0.0 else r2
+		c.height = h
+		c.radial_segments = seg
+		c.rings = 1
+		_add(mat, c, Transform3D(Basis.from_euler(rot), pos))
+	func sphere(mat: Material, r: float, pos: Vector3, scl := Vector3.ONE, half := false) -> void:
+		var s := SphereMesh.new()
+		s.radius = r
+		s.height = r * 2.0
+		s.radial_segments = 18
+		s.rings = 9
+		s.is_hemisphere = half
+		_add(mat, s, Transform3D(Basis.from_scale(scl), pos))
+	func mesh_from(mesh: Mesh, tr: Transform3D, fix: Callable) -> void:
+		for i in mesh.get_surface_count():
+			var mat: Material = mesh.surface_get_material(i)
+			if fix.is_valid():
+				mat = fix.call(mat)
+			if not st.has(mat):
+				var s := SurfaceTool.new()
+				s.begin(Mesh.PRIMITIVE_TRIANGLES)
+				st[mat] = s
+				order.append(mat)
+			(st[mat] as SurfaceTool).append_from(mesh, i, tr)
+	func done() -> ArrayMesh:
+		var out := ArrayMesh.new()
+		for mat in order:
+			(st[mat] as SurfaceTool).commit(out)
+			out.surface_set_material(out.get_surface_count() - 1, mat)
+		return out
+
+## modelo de um item do chão / da mochila (chave do catálogo ou "ammo:calibre")
+static func item(key: String) -> ArrayMesh:
+	if _cache.has(key):
+		return _cache[key]
+	var out: ArrayMesh
+	if DZItems.WEAPONS.has(key):
+		out = weapon(key)
+	elif key.begins_with("ammo:"):
+		out = _ammo(key.substr(5))
+	else:
+		out = _thing(key)
+	_cache[key] = out
+	return out
+
+static func _ammo(cal: String) -> ArrayMesh:
+	var K := Kit.new()
+	var card := _mat(Color("8a6a3c"), 0.0, 0.85)
+	var card2 := _mat(Color("6e5230"), 0.0, 0.9)
+	var label := _mat({"a556": Color("3b5f2a"), "a545": Color("2f4f6b"), "a762": Color("7a2a20"), "a9": Color("c8a238"), "a45": Color("5a3f7a"), "a12": Color("b33024"), "a50": Color("1f1f22")}.get(cal, Color("3b5f2a")), 0.0, 0.7)
+	var w := 0.16
+	var d := 0.11
+	var h := 0.05
+	K.box(card, Vector3(w, 0.006, d), Vector3(0, 0.003, 0))
+	K.box(card2, Vector3(w, h, 0.006), Vector3(0, h * 0.5, d * 0.5))
+	K.box(card2, Vector3(w, h, 0.006), Vector3(0, h * 0.5, -d * 0.5))
+	K.box(card2, Vector3(0.006, h, d), Vector3(w * 0.5, h * 0.5, 0))
+	K.box(card2, Vector3(0.006, h, d), Vector3(-w * 0.5, h * 0.5, 0))
+	K.box(label, Vector3(w * 0.7, h * 0.55, 0.002), Vector3(0, h * 0.5, d * 0.5 + 0.004))
+	# tampa aberta caída para trás
+	K.box(card, Vector3(w, 0.005, d * 0.9), Vector3(0, h + 0.02, -d * 0.5 - 0.035), Vector3(-1.1, 0, 0))
+	var model: String = DZItems.CAL[cal].model
+	var n := _scene("res://assets/items/%s.glb" % model)
+	var src := merge(n)
+	n.free()
+	var aabb := src.get_aabb()
+	var big := cal in ["a762", "a50"]
+	var hgt := 0.075 if big else (0.045 if cal == "a12" else 0.05)
+	var s := hgt / maxf(aabb.size.y, 0.001)
+	var brass := _mat(Color("c49a45"), 0.85, 0.28)
+	var cu := _mat(Color("b8653a"), 0.8, 0.32)
+	var shell := _mat(Color("b42820"), 0.05, 0.55)
+	var fix := func(m: Material) -> Material:
+		var c: Color = (m as BaseMaterial3D).albedo_color if m is BaseMaterial3D else Color.WHITE
+		var yellow := c.h > 0.08 and c.h < 0.2 and c.s > 0.2
+		if cal == "a12":
+			return brass if yellow else shell
+		return brass if yellow else cu
+	var nx := 5 if not big else 4
+	var nz := 3 if not big else 3
+	for ix in nx:
+		for iz in nz:
+			var p := Vector3((ix - (nx - 1) * 0.5) * (w - 0.02) / nx, 0.006, (iz - (nz - 1) * 0.5) * (d - 0.02) / nz)
+			K.mesh_from(src, Transform3D(Basis.from_scale(Vector3.ONE * s), p), fix)
+	return K.done()
+
+static func _thing(key: String) -> ArrayMesh:
+	var K := Kit.new()
+	var it: Dictionary = DZItems.ITEMS.get(key, {})
+	var t: String = it.get("type", "")
+	match key:
+		"bandagem":
+			var gauze := _mat(Color("f1efe8"), 0.0, 0.95)
+			K.cyl(gauze, 0.035, 0.07, Vector3(0, 0.035, 0), Vector3(0, 0, PI * 0.5), 18)
+			K.cyl(_mat(Color("d8d4c8"), 0.0, 0.95), 0.012, 0.072, Vector3(0, 0.035, 0), Vector3(0, 0, PI * 0.5), 10)
+			K.box(gauze, Vector3(0.068, 0.003, 0.09), Vector3(0, 0.002, 0.06))
+		"socorros":
+			var white := _mat(Color("eeeeea"), 0.05, 0.6)
+			var red := _mat(Color("c62828"), 0.05, 0.55)
+			K.box(white, Vector3(0.24, 0.07, 0.16), Vector3(0, 0.035, 0))
+			K.box(red, Vector3(0.12, 0.004, 0.035), Vector3(0, 0.072, 0))
+			K.box(red, Vector3(0.035, 0.004, 0.11), Vector3(0, 0.072, 0))
+			K.box(_mat(Color("9a9a96"), 0.6, 0.4), Vector3(0.06, 0.012, 0.012), Vector3(0, 0.05, 0.085))
+		"kit_medico":
+			var bag := _mat(Color("b71c1c"), 0.0, 0.75)
+			var white := _mat(Color("f2f2f2"), 0.0, 0.6)
+			K.box(bag, Vector3(0.34, 0.16, 0.2), Vector3(0, 0.08, 0))
+			K.box(white, Vector3(0.11, 0.004, 0.032), Vector3(0, 0.162, 0))
+			K.box(white, Vector3(0.032, 0.004, 0.11), Vector3(0, 0.162, 0))
+			K.box(_mat(Color("1d1d1f"), 0.3, 0.5), Vector3(0.3, 0.008, 0.008), Vector3(0, 0.16, 0.06))
+			K.box(_mat(Color("222222"), 0.0, 0.8), Vector3(0.16, 0.02, 0.025), Vector3(0, 0.19, 0), Vector3(0, 0, 0))
+		"energetico":
+			var can := _mat(Color("1b5e20"), 0.75, 0.3)
+			K.cyl(can, 0.033, 0.12, Vector3(0, 0.06, 0), Vector3.ZERO, 18)
+			K.cyl(_mat(Color("c0c4c8"), 0.9, 0.25), 0.028, 0.01, Vector3(0, 0.125, 0), Vector3.ZERO, 18)
+			K.cyl(_mat(Color("f9c80e"), 0.4, 0.4), 0.0335, 0.035, Vector3(0, 0.06, 0), Vector3.ZERO, 18)
+		"analgesico":
+			var bottle := _mat(Color("e07b1f"), 0.0, 0.25)
+			K.cyl(bottle, 0.028, 0.08, Vector3(0, 0.04, 0), Vector3.ZERO, 16)
+			K.cyl(_mat(Color("f4f4f0"), 0.0, 0.6), 0.03, 0.022, Vector3(0, 0.09, 0), Vector3.ZERO, 16)
+			K.cyl(_mat(Color("fafafa"), 0.0, 0.8), 0.0285, 0.035, Vector3(0, 0.04, 0), Vector3.ZERO, 16)
+		"granada", "fumaca", "atordoante":
+			var n := _scene("res://assets/items/%s.glb" % it.model)
+			var olive := _mat(Color("4d5a36"), 0.15, 0.6)
+			var grey := _mat(Color("9aa0a6"), 0.4, 0.45)
+			var steel := _mat(Color("5a5f66"), 0.7, 0.35)
+			var blk := _mat(Color("1d1f22"), 0.45, 0.45)
+			var fix := func(m: Material) -> Material:
+				var c: Color = (m as BaseMaterial3D).albedo_color if m is BaseMaterial3D else Color.WHITE
+				if key == "granada":
+					return olive if (c.s > 0.15 and c.h > 0.2) else (grey if c.v > 0.7 else steel)
+				if key == "fumaca":
+					return _mat(Color("8f969c"), 0.3, 0.5) if (c.s > 0.15 and c.h > 0.2) else (_mat(Color("d8dcdf"), 0.2, 0.5) if c.v > 0.7 else blk)
+				return _mat(Color("c8ccd0"), 0.5, 0.4) if c.v > 0.5 else blk
+			var src := merge(n, fix)
+			n.free()
+			K.mesh_from(src, Transform3D.IDENTITY, Callable())
+		_:
+			if t == "helmet":
+				var lv: int = it.lv
+				var col: Color = [Color("55603f"), Color("3d4a33"), Color("1e2124")][lv - 1]
+				var shell := _mat(col, 0.1 + 0.15 * lv, 0.6 - 0.1 * lv)
+				K.sphere(shell, 0.13, Vector3(0, 0.0, 0), Vector3(1.0, 0.95, 1.12), true)
+				K.cyl(_mat(Color("1a1c1e"), 0.2, 0.7), 0.135, 0.018, Vector3(0, 0.006, 0), Vector3.ZERO, 22, 0.14)
+				if lv == 3:
+					K.box(_mat(Color("2b2f33"), 0.5, 0.4), Vector3(0.05, 0.03, 0.03), Vector3(0, 0.1, 0.13))
+				K.box(_mat(Color("222222"), 0.0, 0.8), Vector3(0.02, 0.005, 0.12), Vector3(0.12, 0.0, 0.0))
+			elif t == "vest":
+				var lv: int = it.lv
+				var col: Color = [Color("6b6a52"), Color("3f4a3a"), Color("1f2326")][lv - 1]
+				var fab := _mat(col, 0.0, 0.85)
+				var dark := _mat(col.darkened(0.35), 0.0, 0.9)
+				K.box(fab, Vector3(0.42, 0.05, 0.5), Vector3(0, 0.025, 0))
+				for i in 3:
+					K.box(dark, Vector3(0.1, 0.04, 0.12), Vector3((i - 1) * 0.12, 0.065, 0.13))
+				K.box(dark, Vector3(0.36, 0.02, 0.06), Vector3(0, 0.06, -0.12))
+				K.box(dark, Vector3(0.07, 0.02, 0.16), Vector3(0.15, 0.055, -0.27))
+				K.box(dark, Vector3(0.07, 0.02, 0.16), Vector3(-0.15, 0.055, -0.27))
+			elif t == "bag":
+				var lv: int = it.lv
+				var n := _scene("res://assets/items/backpack1.glb")
+				var tint: Color = [Color(1, 1, 1), Color(0.75, 0.82, 0.7), Color(0.45, 0.45, 0.45)][lv - 1]
+				var fix := func(m: Material) -> Material:
+					if m is BaseMaterial3D and lv > 1:
+						var c := (m as BaseMaterial3D).duplicate() as BaseMaterial3D
+						c.albedo_color = c.albedo_color * tint
+						return c
+					return m
+				var s: float = [0.42, 0.48, 0.54][lv - 1]
+				var src := merge(n, fix, Transform3D(Basis.from_scale(Vector3.ONE * s), Vector3(0, 0.035, 0)))
+				n.free()
+				K.mesh_from(src, Transform3D.IDENTITY, Callable())
+			elif key == "silenciador":
+				var n := _scene("res://assets/items/att_silencer_1.glb")
+				var src := merge(n, func(m): return _mat(Color("202326"), 0.55, 0.42))
+				n.free()
+				var a := src.get_aabb()
+				var s := 0.19 / maxf(a.size.x, 0.001)
+				K.mesh_from(src, Transform3D(Basis.from_scale(Vector3.ONE * s), -a.get_center() * s + Vector3(0, 0.025, 0)), Callable())
+			elif key == "holo":
+				var blk := _mat(Color("1d1f22"), 0.5, 0.42)
+				K.box(blk, Vector3(0.044, 0.01, 0.06), Vector3(0, 0.005, 0))
+				K.box(blk, Vector3(0.005, 0.05, 0.03), Vector3(0.024, 0.035, 0.012))
+				K.box(blk, Vector3(0.005, 0.05, 0.03), Vector3(-0.024, 0.035, 0.012))
+				K.box(blk, Vector3(0.053, 0.005, 0.03), Vector3(0, 0.061, 0.012))
+				K.box(_mat(Color(0.6, 0.85, 1.0), 0.0, 0.05, Color(0.05, 0.08, 0.1)), Vector3(0.043, 0.05, 0.002), Vector3(0, 0.035, 0.012))
+			elif key.begins_with("luneta"):
+				var f := "att_scope_3" if key == "luneta2" else "att_scope_2"
+				var n := _scene("res://assets/items/%s.glb" % f)
+				var src := merge(n, func(m): return _mat(Color("202326"), 0.55, 0.42))
+				n.free()
+				var a := src.get_aabb()
+				var L: float = {"luneta2": 0.2, "luneta4": 0.28, "luneta8": 0.36}[key]
+				var s := L / maxf(a.size.x, 0.001)
+				K.mesh_from(src, Transform3D(Basis.from_scale(Vector3.ONE * s), -a.get_center() * s + Vector3(0, a.size.y * s * 0.5, 0)), Callable())
+			else:
+				K.box(_mat(Color("6b7a3a"), 0.0, 0.8), Vector3(0.2, 0.12, 0.15), Vector3(0, 0.06, 0))
+	return K.done()

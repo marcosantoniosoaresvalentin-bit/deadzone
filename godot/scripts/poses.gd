@@ -406,6 +406,38 @@ static func chute_hang(ph := 0.0, steer := 0.0, brake := 0.0) -> Dictionary:
 	P.fist = 0.85
 	return P
 
+## morrendo: os joelhos dobram, o corpo tomba para a frente e fica caído de bruços, braços soltos
+static func dead_kneel() -> Dictionary:
+	var P := kneel()
+	P.lay = 40.0
+	P.neck = -10.0
+	P.head = -14.0
+	P.la = _v(0.15, -0.95, 0.2)
+	P.lf = _v(0.08, -0.98, 0.1)
+	P.lh = _v(0.05, -1, 0.05)
+	P.ra = _v(-0.15, -0.95, 0.2)
+	P.rf = _v(-0.08, -0.98, 0.1)
+	P.rh = _v(-0.05, -1, 0.05)
+	return P
+
+static func dead_prone() -> Dictionary:
+	var P := prone()
+	P.bend = 0.0
+	P.neck = -8.0
+	P.head = -20.0
+	P.sway = 6.0
+	P.la = _v(0.75, -0.35, 0.45)
+	P.lf = _v(0.6, -0.45, 0.55)
+	P.lh = _v(0.5, -0.5, 0.6)
+	P.ra = _v(-0.4, -0.25, -0.85)
+	P.rf = _v(-0.35, -0.3, -0.85)
+	P.rh = _v(-0.3, -0.35, -0.85)
+	P.lu = _v(0.2, -0.02, -1)
+	P.ll = _v(0.22, -0.04, -1)
+	P.ru = _v(-0.12, -0.02, -1)
+	P.rl = _v(-0.1, -0.03, -1)
+	return P
+
 ## impulso do pulo: pernas esticadas, pontas dos pés para baixo, braços subindo à frente
 static func jump_push() -> Dictionary:
 	var P := stand()
@@ -741,6 +773,9 @@ static func build(lib: AnimationLibrary, D, l0t: Dictionary, tgt_base: Quaternio
 		P.bend += 1.2 * sin(TAU * u)
 		return P, root, skel)
 	_clip(lib, "CrouchWalk", 0.61, true, func(u): return crouch_walk(u), root, skel)
+	# morrer
+	var dk := [[0.0, stand()], [0.28, dead_kneel()], [1.0, dead_prone()]]
+	_clip(lib, "Death", 1.15, false, func(u): return _seq(dk, u), root, skel)
 	# no ar: queda livre, mergulho e paraquedas
 	_clip(lib, "FreeFall", 1.6, true, func(u): return free_fall(u), root, skel)
 	_clip(lib, "FreeDive", 1.6, true, func(u): return free_dive(u), root, skel)
