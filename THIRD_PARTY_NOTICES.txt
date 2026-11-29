@@ -23,3 +23,15 @@ Sons de tiro: "The Free Firearm Sound Library" (Kickstarter 2013, via OpenGameAr
 Fontes da versão Godot (godot/assets/fonts):
 - Anton (Vernon Adams) — SIL Open Font License 1.1 (godot/assets/fonts/OFL-Anton.txt)
 - Roboto (Google) — SIL Open Font License 1.1 (godot/assets/fonts/OFL-Roboto.txt)
+
+Sons de deitar, rastejar e levantar da versão Godot (godot/assets/sfx) — montados a partir de gravações reais
+do OpenGameArt (recortadas, filtradas e mixadas):
+- "Body Hitting Ground" — dklon (https://opengameart.org/content/body-hitting-ground) — CC-BY 3.0
+- "Thud Underfoot" — spookymodem (https://opengameart.org/content/thud-underfoot) — CC-BY 3.0
+- "Fabric Rustling" — Iochi Glaucus (https://opengameart.org/content/fabric-rustling) — CC0
+- "Scrapes" — AntumDeluge (https://opengameart.org/content/scrapes) — CC0
+- "Fantozzi's Footsteps (Grass/Sand & Stone)" — Fantozzi / qubodup (https://opengameart.org/content/fantozzis-footsteps-grasssand-stone) — CC0
+- "20 Rustles of dry leaves" — qubodup (https://opengameart.org/content/20-rustles-dry-leaves) — CC0
+- "Footsteps Leather, Cloth, Armor" — HaelDB (https://opengameart.org/content/footsteps-leather-cloth-armor) — CC0
+
+Música do lobby e da tela de carregamento (versão Godot): "Dead-Zone", criada pelo dono do jogo no Suno (plano pago).

@@ -31,6 +31,7 @@ var sfx: AudioStreamPlayer3D
 var _cur_anim := ""
 var _crawl_sounds: Array = []
 var _last_ph := 0.0
+var _last_crawl := -1
 
 func _ready() -> void:
 	col = CollisionShape3D.new()
@@ -61,7 +62,7 @@ func _ready() -> void:
 	sfx.max_distance = 40.0
 	sfx.position.y = 0.3
 	add_child(sfx)
-	for i in 4:
+	for i in 6:
 		_crawl_sounds.append(load("res://assets/sfx/crawl_%d.wav" % i))
 
 func look(dx: float, dy: float) -> void:
@@ -177,15 +178,21 @@ func _animate(moving: bool, amount: float, dt: float) -> void:
 	var sy: float = DZChar.S * (0.72 if stance == Stance.CROUCH else 1.0)
 	model.scale.y = lerpf(model.scale.y, sy, minf(1.0, dt * 10.0))
 
-## som de arrastar a cada puxada (duas por ciclo do rastejar: cotovelo esquerdo e direito)
+## som de arrastar a cada puxada (duas por ciclo do rastejar): toca quando o cotovelo apoia no chão
+## (1/4 do ciclo = esquerdo, 3/4 = direito) e o arrasto da roupa acompanha a puxada do corpo.
+## Gravações reais (pano, terra, raspão, corpo no chão) montadas em 6 variações que não se repetem seguidas.
 func _crawl_steps() -> void:
 	var a := ap.get_animation("ProneCrawl")
 	if a == null:
 		return
 	var ph := fmod(ap.current_animation_position / a.length, 1.0)
-	for mark in [0.02, 0.52]:
-		if _last_ph < mark and ph >= mark or (_last_ph > ph and mark < ph):
-			_play_sfx(_crawl_sounds[randi() % _crawl_sounds.size()], randf_range(-0.08, 0.08))
+	for mark in [0.25, 0.75]:
+		if (_last_ph < mark and ph >= mark) or (_last_ph > ph and mark <= ph):
+			var k := randi() % _crawl_sounds.size()
+			if k == _last_crawl:
+				k = (k + 1) % _crawl_sounds.size()
+			_last_crawl = k
+			_play_sfx(_crawl_sounds[k], randf_range(-0.05, 0.05))
 	_last_ph = ph
 
 func _play_sfx(st: AudioStream, pitch_var: float) -> void:
