@@ -1,19 +1,27 @@
 ## Música do jogo. Fica viva entre as telas (criada pelo Game.init):
 ##  - lobby(): o tema do Deadzone entra devagar; toca a introdução uma vez e depois fica em volta
 ##    sem emenda no trecho principal (o ponto de volta foi achado batida por batida);
-##  - stop(): some devagar (ao entrar na partida);
+##  - loading(): na tela de carregamento da partida, passa suavemente para um trecho só instrumental
+##    do tema (8 compassos que se repetem sem emenda);
+##  - stop(): some devagar (quando a partida começa);
 ##  - pausa quando o jogo vai para segundo plano;
 ##  - volume próprio: Configurações > Música (barramento de áudio "Musica").
+## Dois tocadores: um entra enquanto o outro sai (troca de música sem corte).
 extends Node
 
-const LOBBY := "res://assets/music/lobby.ogg"
-const LOOP_FROM := 6.064      # segundos: depois da introdução, a música volta para cá
+const TRACKS := {
+	"lobby": {"path": "res://assets/music/lobby.ogg", "from": 6.064},
+	"loading": {"path": "res://assets/music/loading.ogg", "from": 0.0},
+}
 const FADE_IN := 1.6
 const FADE_OUT := 1.2
 
-var player: AudioStreamPlayer
-var _target := 0.0
-var _cur := 0.0
+var _p: Array = []
+var _vol := [0.0, 0.0]
+var _tgt := [0.0, 0.0]
+var _track := ["", ""]
+var _cur := 0
+var _streams := {}
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -22,10 +30,12 @@ func _ready() -> void:
 		var i := AudioServer.bus_count - 1
 		AudioServer.set_bus_name(i, "Musica")
 		AudioServer.set_bus_send(i, "Master")
-	player = AudioStreamPlayer.new()
-	player.bus = "Musica"
-	player.volume_db = -80.0
-	add_child(player)
+	for i in 2:
+		var p := AudioStreamPlayer.new()
+		p.bus = "Musica"
+		p.volume_db = -80.0
+		add_child(p)
+		_p.append(p)
 	apply_volume()
 
 ## volume das configurações (0 a 100)
@@ -36,33 +46,48 @@ func apply_volume() -> void:
 	AudioServer.set_bus_mute(i, v <= 0.001)
 
 func lobby() -> void:
-	if player.stream == null:
-		var s: AudioStreamOggVorbis = load(LOBBY)
+	play("lobby")
+
+func loading() -> void:
+	play("loading")
+
+func stop() -> void:
+	_tgt = [0.0, 0.0]
+
+func play(name: String) -> void:
+	if _p.is_empty() or not TRACKS.has(name):
+		return
+	if _track[_cur] == name and (_p[_cur] as AudioStreamPlayer).playing:
+		_tgt[_cur] = 1.0
+		return
+	if not _streams.has(name):
+		var s: AudioStreamOggVorbis = load(TRACKS[name].path)
 		if s == null:
 			return
 		s.loop = true
-		s.loop_offset = LOOP_FROM
-		player.stream = s
-	_target = 1.0
-	if not player.playing:
-		_cur = 0.0
-		player.volume_db = -80.0
-		player.play()
-
-func stop() -> void:
-	_target = 0.0
+		s.loop_offset = TRACKS[name].from
+		_streams[name] = s
+	_tgt[_cur] = 0.0                      # a música atual sai devagar...
+	var nxt := 1 - _cur                   # ...enquanto a nova entra no outro tocador
+	var p: AudioStreamPlayer = _p[nxt]
+	p.stream = _streams[name]
+	p.volume_db = -80.0
+	_vol[nxt] = 0.0
+	_tgt[nxt] = 1.0
+	_track[nxt] = name
+	p.play()
+	_cur = nxt
 
 func _process(dt: float) -> void:
-	if _cur != _target:
-		_cur = move_toward(_cur, _target, dt / (FADE_IN if _target > _cur else FADE_OUT))
-		player.volume_db = linear_to_db(maxf(_cur, 0.0001))
-		if _target == 0.0 and _cur <= 0.0:
-			player.stop()
+	for i in 2:
+		if _vol[i] != _tgt[i]:
+			_vol[i] = move_toward(_vol[i], _tgt[i], dt / (FADE_IN if _tgt[i] > _vol[i] else FADE_OUT))
+			(_p[i] as AudioStreamPlayer).volume_db = linear_to_db(maxf(_vol[i], 0.0001))
+			if _tgt[i] == 0.0 and _vol[i] <= 0.0:
+				(_p[i] as AudioStreamPlayer).stop()
+				_track[i] = ""
 
 func _notification(what: int) -> void:
-	if player == null:
-		return
-	if what == NOTIFICATION_APPLICATION_PAUSED:
-		player.stream_paused = true
-	elif what == NOTIFICATION_APPLICATION_RESUMED:
-		player.stream_paused = false
+	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_RESUMED:
+		for p in _p:
+			(p as AudioStreamPlayer).stream_paused = what == NOTIFICATION_APPLICATION_PAUSED

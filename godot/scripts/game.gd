@@ -86,7 +86,7 @@ static func go_lobby() -> void:
 
 static func go_match() -> void:
 	if music:
-		music.stop()          # a música some devagar durante o carregamento da partida
+		music.loading()       # passa para o trecho instrumental da tela de carregamento
 	tree().change_scene_to_file("res://scenes/Loading.tscn")
 
 # ---------- textos usados no lobby ----------

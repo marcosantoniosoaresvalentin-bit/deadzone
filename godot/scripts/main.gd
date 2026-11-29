@@ -14,6 +14,8 @@ const QN := ["Baixa", "Média", "Alta"]
 
 func _ready() -> void:
 	Game.init()
+	if Game.music:
+		Game.music.stop()     # a partida começou: a música some devagar
 	_environment()
 	world = DZMap.new()
 	add_child(world)
