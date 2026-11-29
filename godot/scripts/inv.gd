@@ -16,6 +16,7 @@ var helmet_hp := 0.0
 var vest := ""
 var vest_hp := 0.0
 var bag := 0
+var infinite := false    # treino: munição da bolsa infinita (o pente continua acabando)
 
 func cap() -> float:
 	return DZItems.BAG_CAP[bag]
@@ -40,6 +41,8 @@ func fits(key: String, n: int) -> int:
 
 func count(key: String) -> int:
 	if key.begins_with("ammo:"):
+		if infinite:
+			return 9999
 		return int(ammo.get(key.substr(5), 0))
 	return int(items.get(key, 0))
 
@@ -53,6 +56,8 @@ func add(key: String, n: int) -> void:
 		items[key] = int(items.get(key, 0)) + n
 
 func take(key: String, n: int) -> int:
+	if infinite and key.begins_with("ammo:"):
+		return n
 	var have := count(key)
 	var k := mini(have, n)
 	if k <= 0:

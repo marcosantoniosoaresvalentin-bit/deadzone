@@ -93,6 +93,7 @@ func _ready() -> void:
 			world.stock(loot)
 			player.yaw = 0.0
 			player.model.rotation.y = PI
+		player.inv.infinite = true       # treino: munição da bolsa infinita (o pente acaba e recarrega)
 		player.global_position = world.start
 		player.pitch = -0.05
 		in_plane = false

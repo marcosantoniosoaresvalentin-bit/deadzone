@@ -1,7 +1,8 @@
 ## CAMPO DE TREINO (mapa separado, igual ao do jogo antigo, sem nenhum texto ensinando):
 ##  - arena de 80 m × 244 m com muros, talude de terra no fundo, bancada da linha de tiro com baias;
-##  - 4 mesas com todas as armas, todos os calibres de munição, acessórios, kits, bebidas, granadas,
-##    capacete, colete e mochila (o que for pego volta para a mesa em alguns segundos);
+##  - ARSENAL (lojinha grátis): chegue perto do balcão e toque no botão para escolher fuzis,
+##    submetralhadoras, escopetas, snipers, pistolas e itens (acessórios, kits, bebidas, granadas, capacete,
+##    colete e mochila); a munição da bolsa é infinita no treino (o pente acaba e precisa recarregar);
 ##  - estande: alvos de metal a 10, 25, 50, 100, 150 e 200 m (caem quando atingidos e levantam sozinhos)
 ##    e um alvo que anda de um lado para o outro a 40 m; som de metal no acerto (mais agudo na cabeça);
 ##  - muretas e contêineres no campo para treinar cobertura;
@@ -16,10 +17,10 @@ const HW := 40.0            # meia largura
 const HD := 122.0           # meio comprimento
 const FL := 96.0            # linha de tiro (os alvos ficam para -Z)
 const TH := 0.95            # altura das mesas
-const TABLES := [Vector2(-14, FL + 9), Vector2(14, FL + 9), Vector2(-14, FL + 15), Vector2(14, FL + 15)]
-const TW := 22.0
+const KIOSK := Vector3(-12, 0, FL + 12)
 const DIST := [10, 25, 50, 100, 150, 200]
 const DZItems = preload("res://scripts/items.gd")
+const DZModels = preload("res://scripts/models.gd")
 
 var zone := "campo"
 var player
@@ -28,8 +29,6 @@ var portal_pos := Vector3.ZERO      # onde fica a porta para o outro lugar
 var spawns: Array = []
 var _pmat: StandardMaterial3D
 var targets: Array = []     # {g, piv, up, t, a, mov, ph, shapes}
-var spots: Array = []       # {key, n, pos, extra, id, gone}
-var _rt := 0.0
 var _snd := {}
 var start := Vector3(0, 0.1, FL + 5)
 
@@ -149,15 +148,8 @@ func build() -> void:
 	_box(MY, Vector3(-30, 1.0, FL - 0.3), Vector3(30, 1.04, FL + 0.5), false)
 	for x in range(-24, 25, 8):
 		_box(MS, Vector3(x - 0.05, 1.04, FL + 0.3), Vector3(x + 0.05, 2.2, FL + 0.4), false)
-	# mesas das armas (atrás da linha)
-	for t in TABLES:
-		var tv: Vector2 = t
-		_box(MWD, Vector3(tv.x - TW / 2, TH - 0.06, tv.y - 0.7), Vector3(tv.x + TW / 2, TH, tv.y + 0.7))
-		for sx in [-1.0, 1.0]:
-			for k in [-1.0, 0.0, 1.0]:
-				var lx: float = tv.x + k * TW / 2.2
-				var lz: float = tv.y + sx * 0.6
-				_box(MS, Vector3(lx - 0.05, 0, lz - 0.05), Vector3(lx + 0.05, TH - 0.06, lz + 0.05), false)
+	# ARSENAL (lojinha grátis atrás da linha): balcão, painel com o nome e armas expostas
+	_kiosk(KIOSK, MS)
 	# coberturas no campo: muretas e contêineres
 	for c in [[-26, 34, 6], [24, 60, 6], [-10, 80, 4], [28, 110, 8], [-28, 130, 6]]:
 		var z: float = FL - c[1]
@@ -397,30 +389,83 @@ func on_blast(p: Vector3, R: float) -> void:
 		if T.up and (T.g as Node3D).global_position.distance_to(p) < maxf(4.0, R):
 			_knock(T, false)
 
-## itens nas mesas (voltam depois de pegos)
+## ARSENAL: balcão com tampo amarelo, painel escuro atrás com a placa e armas penduradas (enfeite)
+func _kiosk(c: Vector3, MS: Material) -> void:
+	var MK := _mat(Color8(42, 47, 53), 0.5, 0.6)
+	var MY := _mat(Color8(255, 201, 51), 0.5)
+	_box(MK, c + Vector3(-2.2, 0, -0.6), c + Vector3(2.2, 1.1, 0.6))
+	_box(MY, c + Vector3(-2.25, 1.1, -0.65), c + Vector3(2.25, 1.16, 0.65), false)
+	_box(MK, c + Vector3(-3.2, 0, 2.4), c + Vector3(3.2, 3.8, 2.6))
+	_box(_mat(Color8(150, 156, 160), 0.8), c + Vector3(-3.0, 0.9, 2.34), c + Vector3(3.0, 2.7, 2.4), false)
+	var l := Label3D.new()
+	l.text = "ARSENAL"
+	l.font = Game.font_title
+	l.font_size = 96
+	l.pixel_size = 0.01
+	l.modulate = Color(1.0, 0.79, 0.2)
+	l.outline_size = 12
+	l.outline_modulate = Color(0.08, 0.09, 0.11)
+	l.double_sided = false
+	l.rotation.y = PI
+	l.position = c + Vector3(0, 3.3, 2.38)
+	add_child(l)
+	var i := 0
+	for w in ["rifle_assault_west", "shotgun_pump_east", "sniper_rifle_east", "smg_full_west", "pistol_full_west"]:
+		var mi := MeshInstance3D.new()
+		mi.mesh = DZModels.weapon(w)
+		add_child(mi)
+		var row: int = 0 if i < 3 else 1
+		var col: float = (i - 1) * 1.9 if i < 3 else (i - 3.5) * 2.2
+		mi.position = c + Vector3(col, 2.3 - row * 0.85, 2.28)
+		mi.rotation = Vector3(0, PI * 0.5, 0)
+		mi.scale = Vector3.ONE * 1.4
+		i += 1
+
+func near_kiosk(p: Vector3) -> bool:
+	return zone == "campo" and Vector2(p.x - KIOSK.x, p.z - KIOSK.z).length() < 3.8
+
+## o que o Arsenal dá (abas: fuzis, submetralhadoras, escopetas, snipers, pistolas, itens)
+static func catalog(cat: String) -> Array:
+	if cat == "item":
+		return ["holo", "luneta2", "luneta4", "luneta8", "silenciador", "bandagem", "socorros", "kit_medico", "energetico", "analgesico",
+			"granada", "fumaca", "atordoante", "capacete3", "colete3", "mochila3"]
+	return DZItems.weapons_of(cat)
+
+## pegar no Arsenal: arma vai para a mão (troca a do mesmo lugar); item vai para a mochila/corpo
+func give(key: String) -> void:
+	var inv = player.inv
+	if DZItems.WEAPONS.has(key):
+		var pistol: bool = DZItems.WEAPONS[key].kind == "pistol"
+		var slot: int = 2
+		if not pistol:
+			var h: int = int(inv.hand)
+			slot = 0 if inv.slots[0] == null else (1 if inv.slots[1] == null else (h if h == 0 or h == 1 else 0))
+		inv.slots[slot] = {"id": key, "mag": int(DZItems.WEAPONS[key].mag), "att": {}}
+		player._auto_attach()
+		if inv.hand == slot:
+			player.gun.refresh()
+		else:
+			player.gun.equip(slot)
+		return
+	var it: Dictionary = DZItems.ITEMS[key]
+	match String(it.type):
+		"helmet":
+			inv.helmet = key
+			inv.helmet_hp = float(it.hp)
+		"vest":
+			inv.vest = key
+			inv.vest_hp = float(it.hp)
+		"bag":
+			inv.bag = int(it.lv)
+		"att":
+			if not player._try_attach(key):
+				inv.add(key, 1)
+		_:
+			inv.add(key, 5 if key == "bandagem" else 1)
+	player.gun.refresh()
+
 func stock(l) -> void:
 	loot = l
-	var L := []
-	for k in DZItems.WEAPONS:
-		L.append([k, 1, {"mag": int(DZItems.WEAPONS[k].mag)}])
-	for c in DZItems.CAL:
-		L.append(["ammo:" + c, int(DZItems.CAL[c].box), {}])
-		L.append(["ammo:" + c, int(DZItems.CAL[c].box), {}])
-	for k in ["holo", "luneta2", "luneta4", "luneta8", "silenciador", "bandagem", "socorros", "kit_medico", "energetico", "analgesico",
-			"granada", "granada", "fumaca", "atordoante", "capacete3", "colete3", "mochila3"]:
-		L.append([k, 5 if k == "bandagem" else 1, {}])
-	var per := int(ceil(L.size() / float(TABLES.size())))
-	for i in L.size():
-		var tv: Vector2 = TABLES[i / per]
-		var k := i % per
-		var x := tv.x - TW / 2 + 1.0 + k * (TW - 2.0) / maxf(1.0, per - 1.0)
-		var s := {"key": L[i][0], "n": L[i][1], "extra": L[i][2], "pos": Vector3(x, TH + 0.01, tv.y), "id": -1, "gone": 0.0}
-		spots.append(s)
-		_put(s)
-
-func _put(s: Dictionary) -> void:
-	s.id = loot.add(s.key, s.n, s.pos, 0.0, (s.extra as Dictionary).duplicate(true))
-	s.gone = 0.0
 
 func ground(_x: float, _z: float, _from := 400.0) -> float:
 	return 0.0
@@ -445,11 +490,4 @@ func _process(dt: float) -> void:
 		_pmat.albedo_color.a = 0.45 + 0.2 * sin(Time.get_ticks_msec() / 220.0)
 	if player and zone == "campo":
 		player.hp = 100.0              # no Campo ninguém morre
-	_rt += dt
-	if _rt > 1.0 and loot:
-		_rt = 0.0
-		for s in spots:
-			if not loot.items.has(s.id):
-				s.gone += 1.0
-				if s.gone >= 4.0:
-					_put(s)
+

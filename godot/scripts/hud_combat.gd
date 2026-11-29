@@ -27,6 +27,14 @@ var b_bag: Button
 var b_door: Button               # abrir/fechar a porta perto
 var b_portal: Button             # treino: passar pela porta para o outro lugar
 var _feed: Array = []            # Vila online: abates (nome, você abateu?, hora)
+var b_arsenal: Button            # treino: abrir a lojinha (Arsenal) perto do balcão
+var ars_panel: Panel
+var ars_close: Button
+var ars_tabs: HBoxContainer
+var ars_grid: GridContainer
+var ars_scroll: ScrollContainer
+var ars_cat := "rifle"
+const ARS_TABS := [["rifle", "rifle_assault_west"], ["smg", "smg_full_west"], ["shotgun", "shotgun_pump_east"], ["sniper", "sniper_rifle_east"], ["pistol", "pistol_full_west"], ["item", "socorros"]]
 var slots: Array = []
 var slot_lbl: Array = []
 var slot_img: Array = []
@@ -101,6 +109,11 @@ func setup(p, h) -> void:
 	hud._corner(b_portal, 1, 0.5, Vector2(-386, -150))
 	hud.tb(b_portal, {"down": _portal_pressed})
 	b_portal.visible = false
+	b_arsenal = hud._ibtn(self, "arsenal", 76.0)
+	hud._corner(b_arsenal, 1, 0.5, Vector2(-386, -150))
+	hud.tb(b_arsenal, {"down": func(): _open_arsenal(not ars_panel.visible)})
+	b_arsenal.visible = false
+	_build_arsenal()
 	var mn: Node = player.get_parent()
 	if mn and mn.get("net"):
 		mn.net.on_killed = func(nm: String, mine: bool): _feed.append([nm, mine, Time.get_ticks_msec()])
@@ -160,6 +173,107 @@ func setup(p, h) -> void:
 	_build_bag()
 	gun.hit_cb = _on_hit
 	player.hurt_cb = _on_hurt
+
+# ---------------- Arsenal (treino) ----------------
+func _build_arsenal() -> void:
+	ars_panel = Panel.new()
+	ars_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ars_panel.add_theme_stylebox_override("panel", _box(Color(0.04, 0.05, 0.07, 0.93), Color(YEL.r, YEL.g, YEL.b, 0.45), 14))
+	ars_panel.size = Vector2(880, 580)
+	hud._corner(ars_panel, 0.5, 0.5, Vector2(-440, -300))
+	ars_panel.visible = false
+	add_child(ars_panel)
+	var t := _label(ars_panel, 26)
+	t.text = "ARSENAL"
+	t.add_theme_font_override("font", Game.font_title)
+	t.add_theme_color_override("font_color", YEL)
+	t.position = Vector2(22, 12)
+	ars_close = hud._ibtn(ars_panel, "close", 44.0)
+	ars_close.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ars_close.position = Vector2(822, 10)
+	ars_tabs = HBoxContainer.new()
+	ars_tabs.add_theme_constant_override("separation", 8)
+	ars_tabs.position = Vector2(190, 8)
+	ars_tabs.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ars_panel.add_child(ars_tabs)
+	ars_scroll = ScrollContainer.new()
+	ars_scroll.position = Vector2(14, 72)
+	ars_scroll.size = Vector2(852, 494)
+	ars_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	ars_panel.add_child(ars_scroll)
+	ars_grid = GridContainer.new()
+	ars_grid.columns = 4
+	ars_grid.add_theme_constant_override("h_separation", 10)
+	ars_grid.add_theme_constant_override("v_separation", 10)
+	ars_scroll.add_child(ars_grid)
+
+func _open_arsenal(on: bool) -> void:
+	ars_panel.visible = on
+	hud.ui_block = on
+	if on:
+		gun.trigger = false
+		heal_box.visible = false
+		_fill_arsenal()
+
+func _fill_arsenal() -> void:
+	for c in ars_tabs.get_children():
+		c.queue_free()
+	for c in ars_grid.get_children():
+		c.queue_free()
+	for tb in ARS_TABS:
+		var b := Button.new()
+		b.focus_mode = Control.FOCUS_NONE
+		b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.custom_minimum_size = Vector2(96, 52)
+		var on: bool = tb[0] == ars_cat
+		var sb := _box(Color(YEL.r, YEL.g, YEL.b, 0.85) if on else Color(1, 1, 1, 0.08), Color(1, 1, 1, 0.25), 8)
+		for st in ["normal", "hover", "focus", "pressed"]:
+			b.add_theme_stylebox_override(st, sb)
+		var img := TextureRect.new()
+		img.texture = _icon(tb[1])
+		img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		img.position = Vector2(6, 4)
+		img.size = Vector2(84, 44)
+		img.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if tb[0] != "item":
+			img.material = _sil
+			img.modulate = Color(0.1, 0.09, 0.06) if on else Color(1, 1, 1)
+		b.add_child(img)
+		var cat: String = tb[0]
+		b.set_meta("tap", func(): ars_cat = cat; _fill_arsenal())
+		ars_tabs.add_child(b)
+	var world = player.get_parent().world
+	for key in world.catalog(ars_cat):
+		var k: String = key
+		var card := Button.new()
+		card.focus_mode = Control.FOCUS_NONE
+		card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card.custom_minimum_size = Vector2(203, 112)
+		var sb2 := _box(Color(0.17, 0.2, 0.22, 0.95), Color(1, 1, 1, 0.1), 8)
+		var sp2 := _box(Color(0.23, 0.2, 0.12, 0.95), YEL, 8)
+		for st in ["normal", "hover", "focus"]:
+			card.add_theme_stylebox_override(st, sb2)
+		card.set_meta("sb", sb2)
+		card.set_meta("sp", sp2)
+		var im := TextureRect.new()
+		im.texture = _icon(k)
+		im.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		im.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		im.position = Vector2(14, 4)
+		im.size = Vector2(175, 72)
+		im.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if ars_cat != "item":
+			im.material = _sil
+			im.modulate = Color(0.88, 0.9, 0.92)
+		card.add_child(im)
+		var lb := _label(card, 15)
+		lb.text = DZItems.label(k)
+		lb.position = Vector2(10, 82)
+		lb.size = Vector2(183, 22)
+		lb.clip_text = true
+		card.set_meta("tap", func(): world.give(k))
+		ars_grid.add_child(card)
 
 func _portal_pressed() -> void:
 	var mn: Node = player.get_parent()
@@ -367,7 +481,7 @@ func _refresh_bag() -> void:
 		for a in (w.att as Dictionary).values():
 			txt += "  +" + DZItems.label(a)
 		rows.append(["w:%d" % i, w.id, txt, func(): player.drop_weapon(idx)])
-	for c in inv.ammo:
+	for c in ([] if inv.infinite else inv.ammo):
 		var ak := "ammo:" + String(c)
 		var box: int = DZItems.CAL[c].box
 		rows.append([ak, ak, "%s  x%d" % [DZItems.label(ak), int(inv.ammo[c])], func(): player.drop_item(ak, box)])
@@ -386,6 +500,18 @@ func _pct(key: String, hp: float) -> int:
 
 ## o que está embaixo do dedo (para o HUD): botões da mochila e das listas
 func hit(pos: Vector2) -> Dictionary:
+	if ars_panel.visible:
+		if ars_close.get_global_rect().grow(8.0).has_point(pos):
+			return {"c": ars_close, "tap": func(): _open_arsenal(false)}
+		var r0 := _hit_rows(ars_tabs, pos)
+		if not r0.is_empty():
+			return r0
+		if ars_scroll.get_global_rect().has_point(pos):
+			var r1 := _hit_rows(ars_grid, pos)
+			if not r1.is_empty():
+				return r1
+		if ars_panel.get_global_rect().has_point(pos):
+			return {"c": ars_panel}
 	if bag_panel.visible:
 		if bag_close.get_global_rect().grow(8.0).has_point(pos):
 			return {"c": bag_close, "tap": func(): _open_bag(false)}
@@ -508,6 +634,11 @@ func _process(dt: float) -> void:
 		b_fire2.icon = _tex["fist" if fists else "fire"]
 	var mn: Node = player.get_parent()
 	b_portal.visible = ground and free and mn != null and bool(mn.get("training")) and mn.world.portal_near(player.global_position)
+	var nk: bool = ground and mn != null and bool(mn.get("training")) and mn.world.near_kiosk(player.global_position)
+	b_arsenal.visible = nk and not bag_panel.visible
+	hud._light(b_arsenal, ars_panel.visible)
+	if ars_panel.visible and not nk:
+		_open_arsenal(false)
 	var dr = player.doors
 	var dn: int = dr.near_id if dr else -1
 	b_door.visible = ground and dn >= 0 and free
@@ -540,7 +671,7 @@ func _process(dt: float) -> void:
 		else:
 			img.texture = _icon(w.id)
 			var cal: String = DZItems.WEAPONS[w.id].cal
-			lb.text = "%d / %d" % [int(w.mag), player.inv.count("ammo:" + cal)]
+			lb.text = ("%d / \u221e" % int(w.mag)) if player.inv.infinite else "%d / %d" % [int(w.mag), player.inv.count("ammo:" + cal)]
 		var sb: StyleBoxFlat = slot_sb[i]
 		var on: bool = i == player.inv.hand and gun.throw_key == ""
 		sb.border_color = Color(YEL.r, YEL.g, YEL.b, 0.95) if on else Color(1, 1, 1, 0.3)
