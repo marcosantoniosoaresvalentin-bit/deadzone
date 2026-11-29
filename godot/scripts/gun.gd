@@ -296,6 +296,10 @@ func _update_aim() -> void:
 func _process(dt: float) -> void:
 	if player == null or skel == null:
 		return
+	# os sons da arma saem de onde o jogador está (antes ficavam parados no centro do mapa e ninguém ouvia)
+	var sp: Vector3 = wnode.global_position if wnode.visible else player.global_position + Vector3(0, 1.4, 0)
+	snd.global_position = sp
+	snd2.global_position = sp
 	draw_t = maxf(0.0, draw_t - dt)
 	cd -= dt
 	ready_t += dt

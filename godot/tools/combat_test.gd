@@ -177,6 +177,7 @@ func _do(a: String) -> void:
 		"fire_off":
 			gun.trigger = false
 		"report":
+			print("CT som do tiro a %.1f m do jogador (tocando=%s)" % [gun.snd.global_position.distance_to(p.global_position), gun.snd.playing])
 			print("CT bot vida=%.0f morto=%s abates=%d vivos=%d | %s" % [float(_bot.get("hp", 0)), str(_bot.get("dead", false)), bots.kills, bots.alive, _inv()])
 		"reload":
 			gun.cd = 0.0
