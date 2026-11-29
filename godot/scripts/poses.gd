@@ -17,7 +17,8 @@
 ## Clipes: GoProne (deita: ajoelha, apoia as mãos e desce), ProneIdle (deitado respirando),
 ## ProneCrawl (rastejar: cotovelo e joelho opostos puxam o corpo), GetUp (levanta),
 ## CrouchIdle / CrouchWalk (agachado parado / andando), JumpUp (impulso), JumpAir (no ar), Land (aterrissagem),
-## Walk / Run (andar / correr, com os pés presos no chão; substituem os de animação pronta).
+## Walk / Run (andar / correr, com os pés presos no chão; substituem os de animação pronta),
+## FreeFall / FreeDive (queda livre de barriga / mergulho), ChuteHang / ChuteL / ChuteR / ChuteBrake (no paraquedas).
 extends RefCounted
 
 const FPS := 30.0
@@ -320,6 +321,90 @@ static func _gait_hips(G: Dictionary) -> PackedFloat32Array:
 	for i in GAIT_N:
 		out[i] = _stand_hip - (drop[i] + float(G.base) / _unit) / _H
 	return out
+
+# ---------------- no ar: queda livre e paraquedas ----------------
+## queda livre de barriga para baixo (posição de "caixa"): corpo deitado no ar, costas arqueadas, cabeça
+## levantada olhando à frente, braços abertos com os cotovelos dobrados (mãos na altura da cabeça),
+## pernas abertas com os joelhos dobrados; o vento faz tudo tremer um pouco.
+## (com lay perto de 90, a cabeça aponta para +Z, o peito para baixo e as costas para cima)
+static func free_fall(ph := 0.0) -> Dictionary:
+	var P := stand()
+	var a := TAU * ph
+	var w1 := sin(a * 3.0) * 0.05
+	var w2 := sin(a * 2.0 + 1.3) * 0.06
+	P.lay = 84.0 + 2.5 * sin(a)
+	P.bend = -16.0
+	P.neck = 24.0
+	P.head = 26.0
+	P.roll = 2.5 * sin(a + 0.7)
+	P.la = _v(0.85, 0.32 + w1, 0.4)
+	P.lf = _v(0.22, 0.34, 0.92 + w2)
+	P.lh = _v(0.14, 0.3, 1)
+	P.ra = _v(-0.85, 0.32 - w1, 0.4)
+	P.rf = _v(-0.22, 0.34, 0.92 - w2)
+	P.rh = _v(-0.14, 0.3, 1)
+	P.lu = _v(0.3, -0.08, -0.95)
+	P.ll = _v(0.16, 0.72 + w2, -0.66)
+	P.lt = _v(0.08, 0.4, -0.92)
+	P.ru = _v(-0.3, -0.08, -0.95)
+	P.rl = _v(-0.16, 0.72 - w2, -0.66)
+	P.rt = _v(-0.08, 0.4, -0.92)
+	P.fist = 0.2
+	return P
+
+## mergulho de cabeça (empurrando o analógico para a frente): corpo inclinado de cabeça para baixo,
+## braços colados para trás ao longo do corpo, pernas esticadas e juntas, pontas dos pés esticadas
+static func free_dive(ph := 0.0) -> Dictionary:
+	var P := stand()
+	var a := TAU * ph
+	var w := sin(a * 3.0) * 0.035
+	P.lay = 126.0 + 1.5 * sin(a)
+	P.bend = -6.0
+	P.neck = 28.0
+	P.head = 18.0
+	P.roll = 1.5 * sin(a + 0.4)
+	P.la = _v(0.34, 0.56 + w, -0.74)
+	P.lf = _v(0.24, 0.6, -0.76)
+	P.lh = _v(0.16, 0.62, -0.77)
+	P.ra = _v(-0.34, 0.56 - w, -0.74)
+	P.rf = _v(-0.24, 0.6, -0.76)
+	P.rh = _v(-0.16, 0.62, -0.77)
+	P.lu = _v(0.06, 0.6, -0.8)
+	P.ll = _v(0.05, 0.63 + w, -0.78)
+	P.lt = _v(0.03, 0.82, -0.57)
+	P.ru = _v(-0.06, 0.6, -0.8)
+	P.rl = _v(-0.05, 0.63 - w, -0.78)
+	P.rt = _v(-0.03, 0.82, -0.57)
+	P.fist = 0.3
+	return P
+
+## pendurado no paraquedas: sentado no arnês, balançando um pouco, mãos para cima segurando as alças
+## de comando; virar puxa a alça daquele lado para baixo e frear puxa as duas; pernas soltas.
+static func chute_hang(ph := 0.0, steer := 0.0, brake := 0.0) -> Dictionary:
+	var P := stand()
+	var a := TAU * ph
+	var sw := sin(a)
+	P.lay = -8.0 + 1.8 * sw
+	P.bend = 3.0
+	P.neck = -2.0
+	P.head = -8.0
+	P.roll = 1.6 * sin(a + 0.5) + 6.0 * steer
+	var pl := clampf(maxf(-steer, 0.0) + brake, 0.0, 1.0)     # mão esquerda puxada
+	var pr := clampf(maxf(steer, 0.0) + brake, 0.0, 1.0)      # mão direita puxada
+	P.la = _v(0.32, 0.92, 0.14).lerp(_v(0.5, -0.45, 0.38), pl)
+	P.lf = _v(0.04, 0.98, 0.12).lerp(_v(0.08, 0.5, 0.82), pl)
+	P.lh = _v(0.02, 1, 0.06).lerp(_v(0.04, 0.45, 0.85), pl)
+	P.ra = _v(-0.32, 0.92, 0.14).lerp(_v(-0.5, -0.45, 0.38), pr)
+	P.rf = _v(-0.04, 0.98, 0.12).lerp(_v(-0.08, 0.5, 0.82), pr)
+	P.rh = _v(-0.02, 1, 0.06).lerp(_v(-0.04, 0.45, 0.85), pr)
+	P.lu = _v(0.1, -0.78, 0.6 + 0.08 * sw)
+	P.ll = _v(0.04, -0.99, 0.02 - 0.08 * sw)
+	P.lt = _v(0.03, -0.66, 0.74)
+	P.ru = _v(-0.1, -0.8, 0.56 - 0.08 * sw)
+	P.rl = _v(-0.04, -0.99, 0.06 + 0.08 * sw)
+	P.rt = _v(-0.03, -0.66, 0.74)
+	P.fist = 0.85
+	return P
 
 ## impulso do pulo: pernas esticadas, pontas dos pés para baixo, braços subindo à frente
 static func jump_push() -> Dictionary:
@@ -656,6 +741,13 @@ static func build(lib: AnimationLibrary, D, l0t: Dictionary, tgt_base: Quaternio
 		P.bend += 1.2 * sin(TAU * u)
 		return P, root, skel)
 	_clip(lib, "CrouchWalk", 0.61, true, func(u): return crouch_walk(u), root, skel)
+	# no ar: queda livre, mergulho e paraquedas
+	_clip(lib, "FreeFall", 1.6, true, func(u): return free_fall(u), root, skel)
+	_clip(lib, "FreeDive", 1.6, true, func(u): return free_dive(u), root, skel)
+	_clip(lib, "ChuteHang", 2.6, true, func(u): return chute_hang(u), root, skel)
+	_clip(lib, "ChuteL", 2.6, true, func(u): return chute_hang(u, -1.0), root, skel)
+	_clip(lib, "ChuteR", 2.6, true, func(u): return chute_hang(u, 1.0), root, skel)
+	_clip(lib, "ChuteBrake", 2.6, true, func(u): return chute_hang(u, 0.0, 1.0), root, skel)
 	# andar e correr (substituem os de antes)
 	for nm in GAITS:
 		var G: Dictionary = GAITS[nm]

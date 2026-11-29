@@ -12,6 +12,11 @@
 ##  - Passos: cada passo toca quando o pé encosta no chão, com o som do chão embaixo (asfalto, calçada,
 ##    piso, madeira, metal, grama, terra, cascalho, areia, água); correndo os passos são mais fortes e a
 ##    roupa balança junto.
+##  - Salto do avião: dentro do avião a câmera fica em volta dele; ao saltar, queda livre de barriga
+##    (analógico para a frente = mergulho de cabeça, mais rápido; para trás = plana; para os lados =
+##    desliza), com o vento cada vez mais forte; o paraquedas abre no botão ou sozinho a 150 m do chão:
+##    o tranco segura a queda, o velame infla, e daí o analógico guia (frente = desce mais rápido,
+##    trás = freia, lados = puxa a alça daquele lado e vira). Ao tocar o chão o velame murcha.
 class_name DZPlayer
 extends CharacterBody3D
 
@@ -27,12 +32,30 @@ const T_DOWN := 1.0         # tempo para deitar (GoProne)
 const T_UP := 0.85          # tempo para levantar (GetUp)
 
 enum Stance { STAND, CROUCH, PRONE }
+enum Air { NONE, PLANE, FALL, CHUTE }
+const DZChute = preload("res://scripts/chute.gd")
+const FALL_V := 45.0        # m/s caindo de barriga
+const DIVE_V := 68.0        # mergulhando de cabeça
+const FALL_H := 26.0        # deslocamento de lado no ar
+const CHUTE_AT := 150.0     # o paraquedas abre sozinho a esta altura do chão
+const CHUTE_V := 5.5        # descendo de paraquedas
+const CHUTE_H := 11.0
+const ISLAND_C := Vector2(-19.0, -31.0)    # centro da ilha
+const ISLAND_R := 1700.0
 const DZPoses = preload("res://scripts/poses.gd")
 const DZSteps = preload("res://scripts/steps.gd")
 const STEP_MARKS := {"Walk": [0.0, 0.5], "Run": [0.0, 0.5], "CrouchWalk": [0.25, 0.75]}
 
 var move_in := Vector2.ZERO  # joystick (x = lado, y = frente)
 var sprint := false          # corrida travada (botão de correr do analógico)
+var air := Air.NONE          # no avião, em queda livre ou de paraquedas
+var drop                     # o avião (enquanto está dentro dele)
+var chute: Node3D
+var air_t := 0.0             # tempo desde que saltou / abriu o paraquedas
+var _gh := -1000.0           # altura do chão embaixo (medida de vez em quando)
+var _gh_t := 0.0
+var wind: AudioStreamPlayer
+var flutter: AudioStreamPlayer
 var yaw := 0.0
 var pitch := -0.18
 var stance := Stance.STAND
@@ -97,6 +120,18 @@ func _ready() -> void:
 	gear.max_distance = 30.0
 	gear.position.y = 1.0
 	add_child(gear)
+	wind = _loop2d("res://assets/sfx/ar/vento.ogg")
+	flutter = _loop2d("res://assets/sfx/ar/velame.ogg")
+
+func _loop2d(path: String) -> AudioStreamPlayer:
+	var p := AudioStreamPlayer.new()
+	var st: AudioStream = load(path)
+	if st is AudioStreamOggVorbis:
+		(st as AudioStreamOggVorbis).loop = true
+	p.stream = st
+	p.volume_db = -80.0
+	add_child(p)
+	return p
 	for s in [["crawl", 6], ["crouch_down", 2], ["crouch_up", 2], ["jump", 2], ["land", 3]]:
 		var L := []
 		for i in s[1]:
@@ -110,7 +145,13 @@ func look(dx: float, dy: float) -> void:
 	pitch = clampf(pitch - dy * 0.0032, -1.1, 0.7)
 
 func jump() -> void:
-	if busy > 0.0:
+	if air == Air.PLANE:
+		leap()
+		return
+	if air == Air.FALL:
+		open_chute()
+		return
+	if air != Air.NONE or busy > 0.0:
 		return
 	if stance != Stance.STAND:
 		set_stance(Stance.STAND)      # pular agachado/deitado = levantar
@@ -135,7 +176,7 @@ func toggle_prone() -> void:
 
 ## trava/destrava a corrida (botão de correr do analógico); agachado ou deitado, levanta para correr
 func set_sprint(on: bool) -> void:
-	if on == sprint:
+	if on == sprint or (on and air != Air.NONE):
 		return
 	sprint = on
 	if on and stance != Stance.STAND:
@@ -174,6 +215,10 @@ func _shape_for(s: Stance) -> void:
 
 func _physics_process(dt: float) -> void:
 	arm.rotation = Vector3(pitch, yaw, 0)
+	if air != Air.NONE:
+		_air_process(dt)
+		return
+	cam.position.x = lerpf(cam.position.x, 0.55, minf(1.0, dt * 3.0))
 	var f := Vector3(sin(yaw), 0, cos(yaw)) * -1.0
 	var r := Vector3(cos(yaw), 0, -sin(yaw))
 	var running := sprint and stance == Stance.STAND
@@ -228,8 +273,184 @@ func _physics_process(dt: float) -> void:
 	arm.spring_length = lerpf(arm.spring_length, cl, minf(1.0, dt * 5.0))
 	# não deixa cair no mar para sempre
 	if global_position.y < -20:
-		global_position = Vector3(0, 30, 0)
-		velocity = Vector3.ZERO
+		_to_beach()
+
+# ---------------- avião, queda livre e paraquedas ----------------
+## entra no avião (começo da partida): some dentro dele e a câmera fica em volta do avião
+func board(d) -> void:
+	drop = d
+	air = Air.PLANE
+	sprint = false
+	move_in = Vector2.ZERO
+	model.visible = false
+	col.disabled = true
+	velocity = Vector3.ZERO
+	yaw = atan2(-d.dir.x, -d.dir.y) + PI * 0.75     # começa vendo o avião de lado
+	pitch = -0.32
+	arm.spring_length = 46.0
+	arm.position.y = 4.0
+	global_position = d.pos()
+
+## salta do avião (pela rampa de trás)
+func leap() -> void:
+	if air != Air.PLANE or drop == null:
+		return
+	var f: Vector3 = drop.forward()
+	global_position = drop.pos() - f * 15.0 + Vector3(0, -4.0, 0)
+	velocity = f * 28.0 + Vector3(0, -3.0, 0)       # sai com o embalo do avião, que vai passando
+	drop.left()
+	drop = null
+	air = Air.FALL
+	air_t = 0.0
+	_gh_t = 0.0
+	col.disabled = false
+	model.visible = true
+	model.rotation.y = atan2(f.x, f.z)
+	_force_anim("FreeFall", 0.2)
+	wind.volume_db = -30.0
+	wind.play()
+	_sound("jump", -6.0)
+
+## abre o paraquedas (botão ou sozinho perto do chão)
+func open_chute() -> void:
+	if air != Air.FALL or air_t < 1.0:
+		return
+	air = Air.CHUTE
+	air_t = 0.0
+	if chute == null:
+		chute = DZChute.new()
+		chute.scale = Vector3.ONE * 0.82
+		get_parent().add_child(chute)
+	chute.open(model.rotation.y)
+	_force_anim("ChuteHang", 0.45)
+	var st: AudioStream = load("res://assets/sfx/ar/abre_paraquedas.ogg")
+	_play_sfx(st, 0.0, 2.0)
+	flutter.volume_db = -30.0
+	flutter.play()
+
+## altura até o chão embaixo (raio para baixo, medido de vez em quando)
+func _height_above_ground(dt: float) -> float:
+	_gh_t -= dt
+	if _gh_t <= 0.0:
+		_gh_t = 0.15
+		var q := PhysicsRayQueryParameters3D.create(global_position, global_position - Vector3(0, 2500, 0))
+		q.exclude = [get_rid()]
+		var h := get_world_3d().direct_space_state.intersect_ray(q)
+		_gh = (h.position as Vector3).y if not h.is_empty() else -10.0
+	return global_position.y - maxf(_gh, 0.0)
+
+func _air_process(dt: float) -> void:
+	air_t += dt
+	if air == Air.PLANE:
+		if drop == null or not is_instance_valid(drop):
+			air = Air.NONE
+			model.visible = true
+			col.disabled = false
+			return
+		global_position = drop.pos()
+		arm.position.y = lerpf(arm.position.y, 4.0, minf(1.0, dt * 2.0))
+		arm.spring_length = lerpf(arm.spring_length, 46.0, minf(1.0, dt * 2.0))
+		cam.position.x = lerpf(cam.position.x, 0.0, minf(1.0, dt * 2.0))
+		return
+	var f := Vector3(sin(yaw), 0, cos(yaw)) * -1.0
+	var r := Vector3(cos(yaw), 0, -sin(yaw))
+	var fw := maxf(move_in.y, 0.0)
+	var bk := maxf(-move_in.y, 0.0)
+	var sd := move_in.x
+	var fc := fw + 0.6 * bk
+	if air == Air.FALL:
+		var tgt := (f * fc + r * sd) * FALL_H * (1.0 + 0.5 * fw)
+		var k := minf(1.0, dt * 2.0)
+		velocity.x = lerpf(velocity.x, tgt.x, k)
+		velocity.z = lerpf(velocity.z, tgt.z, k)
+		velocity.y = lerpf(velocity.y, -(FALL_V + (DIVE_V - FALL_V) * fw - 10.0 * bk), minf(1.0, dt * 1.6))
+		_keep_off_sea()
+		move_and_slide()
+		# corpo de cabeça para onde a câmera olha
+		model.rotation.y = lerp_angle(model.rotation.y, atan2(f.x, f.z), minf(1.0, dt * 3.0))
+		_play("FreeDive" if fw > 0.5 else "FreeFall", 0.35)
+		var spd := velocity.length()
+		wind.volume_db = lerpf(wind.volume_db, lerpf(-26.0, -3.0, clampf(spd / 70.0, 0.0, 1.0)), minf(1.0, dt * 3.0))
+		wind.pitch_scale = lerpf(0.85, 1.15, clampf((spd - 30.0) / 40.0, 0.0, 1.0))
+		if _height_above_ground(dt) < CHUTE_AT:
+			open_chute()
+		if is_on_floor():
+			_touchdown()
+		arm.position.y = lerpf(arm.position.y, 1.2, minf(1.0, dt * 2.5))
+		arm.spring_length = lerpf(arm.spring_length, 6.5, minf(1.0, dt * 2.5))
+	else:
+		var hd := Vector3(sin(model.rotation.y), 0, cos(model.rotation.y))
+		var tgt := (f * fc + r * sd) * CHUTE_H * (1.0 + 0.5 * fw) + hd * 3.0 * (1.0 - fw)
+		var kh := minf(1.0, dt * (1.2 if air_t > 1.5 else 0.7))
+		velocity.x = lerpf(velocity.x, tgt.x, kh)
+		velocity.z = lerpf(velocity.z, tgt.z, kh)
+		# o tranco da abertura segura a queda em pouco mais de um segundo
+		velocity.y = lerpf(velocity.y, -(CHUTE_V + 7.0 * fw - 2.5 * bk), minf(1.0, dt * (2.6 if air_t > 0.25 else 1.2)))
+		_keep_off_sea()
+		move_and_slide()
+		var hv := Vector2(velocity.x, velocity.z)
+		if hv.length() > 0.8:
+			model.rotation.y = lerp_angle(model.rotation.y, atan2(hv.x, hv.y), minf(1.0, dt * 2.2))
+		var a := "ChuteHang"
+		if bk > 0.5:
+			a = "ChuteBrake"
+		elif sd < -0.45:
+			a = "ChuteL"
+		elif sd > 0.45:
+			a = "ChuteR"
+		_play(a, 0.35)
+		if chute:
+			chute.update(dt, global_position + Vector3(0, 1.55, 0), model.rotation.y, sd, move_in.y)
+		wind.volume_db = lerpf(wind.volume_db, -80.0, minf(1.0, dt * 1.5))
+		flutter.volume_db = lerpf(flutter.volume_db, -8.0 + 4.0 * fw, minf(1.0, dt * 2.0))
+		if is_on_floor():
+			_touchdown()
+		arm.position.y = lerpf(arm.position.y, 3.2, minf(1.0, dt * 2.0))
+		arm.spring_length = lerpf(arm.spring_length, 9.5, minf(1.0, dt * 2.0))
+	cam.position.x = lerpf(cam.position.x, 0.0, minf(1.0, dt * 2.0))
+
+## perto da água o vento leva para a terra (ninguém pousa no mar fundo): quanto mais baixo sobre o mar,
+## mais forte ele empurra para a ilha; e se mesmo assim cair na água funda, sai na praia mais perto
+func _keep_off_sea() -> void:
+	var p := global_position
+	var hv := Vector3(velocity.x, 0, velocity.z)
+	var ahead := p + hv * 1.5
+	var sea_here := (DZSteps.code_at(p.x, p.z) & 15) == 12
+	var sea_ahead := (DZSteps.code_at(ahead.x, ahead.z) & 15) == 12
+	var far := Vector2(p.x - ISLAND_C.x, p.z - ISLAND_C.y).length() > ISLAND_R
+	if far or ((sea_here or sea_ahead) and p.y < 160.0):
+		var to := Vector3(ISLAND_C.x - p.x, 0, ISLAND_C.y - p.z).normalized()
+		var k := clampf(1.0 - p.y / 160.0, 0.15, 1.0) if not far else 1.0
+		velocity.x = lerpf(velocity.x, to.x * 16.0, 0.06 * k)
+		velocity.z = lerpf(velocity.z, to.z * 16.0, 0.06 * k)
+	if p.y < -2.0:
+		_to_beach()
+
+func _to_beach() -> void:
+	var p := Vector2(global_position.x, global_position.z)
+	var to := (ISLAND_C - p).normalized()
+	for i in 400:
+		if (DZSteps.code_at(p.x, p.y) & 15) != 12:
+			break
+		p += to * 8.0
+	var q := PhysicsRayQueryParameters3D.create(Vector3(p.x, 400, p.y), Vector3(p.x, -40, p.y))
+	var h := get_world_3d().direct_space_state.intersect_ray(q)
+	global_position = Vector3(p.x, ((h.position as Vector3).y if not h.is_empty() else 2.0) + 0.3, p.y)
+	velocity = Vector3.ZERO
+	if air != Air.NONE:
+		_touchdown()
+
+## tocou o chão: o paraquedas murcha e o corpo amortece
+func _touchdown() -> void:
+	var v := -velocity.y
+	air = Air.NONE
+	air_t = 0.0
+	if chute:
+		chute.collapse()
+	wind.stop()
+	flutter.stop()
+	velocity = Vector3.ZERO
+	_landed(maxf(v, 6.0))
 
 ## tocou o chão depois de pular/cair: o corpo amortece e o som acompanha a força da queda
 func _landed(speed: float) -> void:

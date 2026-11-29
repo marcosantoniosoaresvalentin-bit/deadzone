@@ -50,4 +50,13 @@ areia e água), a partir de gravações reais (recortadas, filtradas, com volume
 - "Water Step Splashes (Yo Frankie!)" — lamoot / Blender Foundation (https://opengameart.org/content/water-step-splashes-yo-frankie) — CC-BY 3.0
 - "Fantozzi's Footsteps (Grass/Sand & Stone)" e "Cloth swing sounds" (listados acima)
 
+Avião e paraquedas da versão Godot (godot/assets/vehicles):
+- Avião: "YC-130 (Prototype of C-130)" por KOG_THORNS (Sketchfab) — CC-BY 4.0 — modificado (listado acima)
+- Paraquedas: velame "paraglider-red-ridge" da SwissAirfields — CC0 — o movimento do tecido é nosso (shader)
+Sons do avião, da queda livre e do paraquedas (godot/assets/sfx/ar), gravações reais tratadas e mixadas:
+- "Airplane Prop Loop" — AntumDeluge (https://opengameart.org/content/airplane-prop-loop) — CC-BY 3.0
+- "Strong Wind Blowing" — Flixberry Entertainment (https://opengameart.org/content/strong-wind-blowing) — CC-BY 4.0
+- "wind whoosh loop" — sketchman3 (https://opengameart.org/content/wind-whoosh-loop) — CC0
+- "Cloth swing sounds" — Vinrax (listado acima) — CC-BY 3.0
+
 Música do lobby e da tela de carregamento (versão Godot): "Dead-Zone", criada pelo dono do jogo no Suno (plano pago).

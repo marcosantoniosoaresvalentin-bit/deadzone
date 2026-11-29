@@ -2,12 +2,22 @@
 ## O analógico só faz andar. Em cima dele fica o botão de correr (parte do analógico): arrastando o dedo
 ## até ele, a corrida trava e o personagem corre para onde a câmera olha, mesmo soltando o dedo; tocar no
 ## analógico de novo (ou agachar/deitar) destrava.
+## Todos os botões são só ícones desenhados (sem nomes), como nos jogos de battle royale: pular, agachar,
+## deitar, saltar do avião, abrir o paraquedas, sair e gráficos. No avião só aparece o de saltar; em queda
+## livre, o de abrir o paraquedas; agachado/deitado o botão daquela postura fica aceso.
 class_name DZHud
 extends CanvasLayer
 
 var player: DZPlayer
 var main: Node
 var q_btn: Button
+var b_jump: Button
+var b_crouch: Button
+var b_prone: Button
+var b_leap: Button
+var b_chute: Button
+var b_exit: Button
+var _lit := {}
 var stick_base: Control
 var stick_knob: Control
 var lock_btn: Control         # botão de correr do analógico
@@ -26,11 +36,13 @@ func _ready() -> void:
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
-	q_btn = _btn(root, "Qualidade", Vector2(14, 14), Vector2(170, 44))
+	q_btn = _ibtn(root, "settings", 58.0)
+	_corner(q_btn, 0, 0, Vector2(14, 12))
 	q_btn.pressed.connect(func(): main.cycle_quality())
-	var ex := _btn(root, "SAIR", Vector2.ZERO, Vector2(110, 44))
-	_corner(ex, 1, 0, Vector2(-130, 14))
-	ex.pressed.connect(func(): Game.go_lobby())
+	q_btn.draw.connect(_draw_quality)
+	b_exit = _ibtn(root, "exit", 58.0)
+	_corner(b_exit, 1, 0, Vector2(-72, 12))
+	b_exit.pressed.connect(func(): Game.go_lobby())
 	stick_base = _circle(root, R * 2, Color(1, 1, 1, 0.12))
 	stick_knob = _circle(root, 56, Color(1, 1, 1, 0.35))
 	stick_base.visible = false
@@ -41,15 +53,22 @@ func _ready() -> void:
 	lock_btn.visible = false
 	lock_btn.draw.connect(_draw_lock)
 	root.add_child(lock_btn)
-	var jb := _btn(root, "PULAR", Vector2.ZERO, Vector2(120, 120))
-	_corner(jb, 1, 1, Vector2(-150, -170))
-	jb.button_down.connect(func(): player.jump())
-	var cb := _btn(root, "AGACHAR", Vector2.ZERO, Vector2(120, 80))
-	_corner(cb, 1, 1, Vector2(-290, -110))
-	cb.button_down.connect(func(): player.toggle_crouch())
-	var pb := _btn(root, "DEITAR", Vector2.ZERO, Vector2(120, 80))
-	_corner(pb, 1, 1, Vector2(-290, -205))
-	pb.button_down.connect(func(): player.toggle_prone())
+	b_jump = _ibtn(root, "jump", 108.0)
+	_corner(b_jump, 1, 1, Vector2(-146, -160))
+	b_jump.button_down.connect(func(): player.jump())
+	b_crouch = _ibtn(root, "crouch", 82.0)
+	_corner(b_crouch, 1, 1, Vector2(-262, -112))
+	b_crouch.button_down.connect(func(): player.toggle_crouch())
+	b_prone = _ibtn(root, "prone", 82.0)
+	_corner(b_prone, 1, 1, Vector2(-236, -214))
+	b_prone.button_down.connect(func(): player.toggle_prone())
+	# no avião e em queda livre o botão grande vira saltar / abrir o paraquedas
+	b_leap = _ibtn(root, "leap", 118.0)
+	_corner(b_leap, 1, 1, Vector2(-156, -170))
+	b_leap.button_down.connect(func(): player.leap())
+	b_chute = _ibtn(root, "chute", 118.0)
+	_corner(b_chute, 1, 1, Vector2(-156, -170))
+	b_chute.button_down.connect(func(): player.open_chute())
 
 ## prende o botão num canto da tela (ax/ay: 0 = esquerda/topo, 1 = direita/baixo), a "pos" conta a partir do canto
 func _corner(c: Control, ax: float, ay: float, pos: Vector2) -> void:
@@ -63,25 +82,58 @@ func _corner(c: Control, ax: float, ay: float, pos: Vector2) -> void:
 	c.offset_right = pos.x + sz.x
 	c.offset_bottom = pos.y + sz.y
 
-func _btn(parent: Control, t: String, pos: Vector2, size: Vector2) -> Button:
+## botão redondo só com o ícone (desenho branco); apertado fica amarelo com o ícone escuro
+func _ibtn(parent: Control, icon: String, d: float) -> Button:
 	var b := Button.new()
-	b.text = t
-	b.position = pos
-	b.size = size
 	b.focus_mode = Control.FOCUS_NONE
-	b.add_theme_font_size_override("font_size", 20)
+	b.size = Vector2(d, d)
+	b.icon = load("res://assets/icons/hud/%s.svg" % icon)
+	b.expand_icon = true
+	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	b.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.08, 0.1, 0.12, 0.55)
-	sb.border_color = Color(1, 1, 1, 0.45)
+	sb.bg_color = Color(0.07, 0.09, 0.11, 0.5)
+	sb.border_color = Color(1, 1, 1, 0.42)
 	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(60)
+	sb.set_corner_radius_all(int(d))
+	sb.set_content_margin_all(d * 0.2)
+	sb.anti_aliasing = true
+	var sp: StyleBoxFlat = sb.duplicate()
+	sp.bg_color = Color(1.0, 0.79, 0.2, 0.9)
+	sp.border_color = Color(1, 1, 1, 0.9)
 	b.add_theme_stylebox_override("normal", sb)
 	b.add_theme_stylebox_override("hover", sb)
-	var sp := sb.duplicate()
-	sp.bg_color = Color(1, 0.79, 0.2, 0.55)
+	b.add_theme_stylebox_override("focus", sb)
 	b.add_theme_stylebox_override("pressed", sp)
+	b.add_theme_stylebox_override("hover_pressed", sp)
+	b.add_theme_color_override("icon_normal_color", Color(1, 1, 1, 0.95))
+	b.add_theme_color_override("icon_hover_color", Color(1, 1, 1, 0.95))
+	b.add_theme_color_override("icon_pressed_color", Color(0.1, 0.09, 0.06))
+	b.add_theme_color_override("icon_hover_pressed_color", Color(0.1, 0.09, 0.06))
+	b.set_meta("sb", sb)
+	b.set_meta("sp", sp)
 	parent.add_child(b)
 	return b
+
+## botão aceso (postura ativa): fica amarelo como se estivesse apertado
+func _light(b: Button, on: bool) -> void:
+	if bool(_lit.get(b, false)) == on:
+		return
+	_lit[b] = on
+	var st: StyleBoxFlat = b.get_meta("sp") if on else b.get_meta("sb")
+	b.add_theme_stylebox_override("normal", st)
+	b.add_theme_stylebox_override("hover", st)
+	var ic := Color(0.1, 0.09, 0.06) if on else Color(1, 1, 1, 0.95)
+	b.add_theme_color_override("icon_normal_color", ic)
+	b.add_theme_color_override("icon_hover_color", ic)
+
+## gráficos: bolinhas embaixo do ícone dizem o nível (1 a 3), sem texto
+func _draw_quality() -> void:
+	var q: int = main.quality if main else 0
+	var c := Vector2(q_btn.size.x * 0.5, q_btn.size.y + 9.0)
+	for i in 3:
+		var p := c + Vector2((i - 1) * 11.0, 0)
+		q_btn.draw_circle(p, 3.6, Color(1, 0.79, 0.2, 0.95) if i <= q else Color(1, 1, 1, 0.3))
 
 func _circle(parent: Control, d: float, c: Color) -> Panel:
 	var p := Panel.new()
@@ -148,12 +200,22 @@ func _input(e: InputEvent) -> void:
 			_look_last = d.position
 
 func _process(dt: float) -> void:
-	q_btn.text = "Gráficos: " + main.quality_name()
+	q_btn.queue_redraw()
+	# botões de cada fase: no avião só saltar; em queda livre só abrir o paraquedas; no chão os de sempre
+	var a: int = player.air
+	var ground := a == DZPlayer.Air.NONE
+	b_leap.visible = a == DZPlayer.Air.PLANE
+	b_chute.visible = a == DZPlayer.Air.FALL and player.air_t > 1.0
+	b_jump.visible = ground
+	b_crouch.visible = ground
+	b_prone.visible = ground
+	_light(b_crouch, player.stance == DZPlayer.Stance.CROUCH)
+	_light(b_prone, player.stance == DZPlayer.Stance.PRONE)
 	var active := _stick_id >= 0
 	if not active and not player.sprint and stick_base.visible:
 		stick_base.visible = false          # a corrida foi destravada (agachou/deitou)
 		stick_knob.visible = false
-	_lock_show = move_toward(_lock_show, 1.0 if (active or player.sprint) else 0.0, dt * 6.0)
+	_lock_show = move_toward(_lock_show, 1.0 if ((active and ground) or player.sprint) else 0.0, dt * 6.0)
 	lock_btn.visible = _lock_show > 0.01
 	lock_btn.modulate.a = _lock_show
 	if lock_btn.visible:

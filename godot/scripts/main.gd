@@ -1,5 +1,6 @@
-## Deadzone (Godot) — PARTIDA DE TESTE (etapa 2): o mapa real de 4 × 4 km, seu personagem,
-## 20 bots andando e controles de toque. Serve para andar pelo mapa e medir o FPS no celular.
+## Deadzone (Godot) — PARTIDA DE TESTE: o mapa real de 4 × 4 km, seu personagem, 20 bots e controles
+## de toque. Começa dentro do avião: todos saltam de paraquedas e pousam na ilha.
+## Testes no computador: --spawn=x,z[,giro] começa no chão (sem avião); --plane=semente fixa o caminho.
 extends Node3D
 
 var world: DZMap
@@ -7,6 +8,8 @@ const SPAWN := Vector2(250, -400)   # Nova Esperança
 var player: DZPlayer
 var bots: DZBots
 var hud: DZHud
+var drop: Node3D
+var _air_view := false
 var sun: DirectionalLight3D
 var env: Environment
 var quality := 1   # 0 Baixa · 1 Média · 2 Alta
@@ -37,8 +40,22 @@ func _ready() -> void:
 			sp = Vector2(float(xz[0]), float(xz[1]))
 			if xz.size() > 2:
 				player.yaw = float(xz[2])
-	player.global_position = Vector3(sp.x, world.ground(sp.x, sp.y) + 0.5, sp.y)
-	bots.spawn(20)
+	var in_plane := true
+	var seed := -1
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--spawn=") or a == "--noplane":
+			in_plane = false
+		if a.begins_with("--plane="):
+			seed = int(a.substr(8))
+	if in_plane:
+		# todo mundo no avião
+		drop = load("res://scripts/drop.gd").new()
+		add_child(drop)
+		drop.call("setup", player, seed)
+		bots.spawn_in_plane(20, drop)
+	else:
+		player.global_position = Vector3(sp.x, world.ground(sp.x, sp.y) + 0.5, sp.y)
+		bots.spawn(20)
 	# teste no computador: --prone (deita) e --move (anda para a frente)
 	for a in OS.get_cmdline_user_args():
 		if a == "--prone":
@@ -63,7 +80,9 @@ func _environment() -> void:
 	var sm := ProceduralSkyMaterial.new()
 	sm.sky_top_color = Color(0.32, 0.52, 0.82)
 	sm.sky_horizon_color = Color(0.72, 0.8, 0.9)
-	sm.ground_horizon_color = Color(0.72, 0.8, 0.9)
+	sm.ground_horizon_color = Color(0.62, 0.74, 0.84)
+	sm.ground_bottom_color = Color(0.11, 0.3, 0.45)      # de cima do avião, além do mar, o "chão" do céu é mar
+	sm.ground_curve = 0.08
 	sky.sky_material = sm
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
@@ -82,6 +101,27 @@ func _environment() -> void:
 	sun.directional_shadow_max_distance = 80.0
 	add_child(sun)
 
+## no ar a câmera enxerga a ilha inteira (longe e quase sem neblina); no chão volta ao normal.
+## Lá no alto (acima de 300 m) as árvores e objetos pequenos não são desenhados (de lá são pontinhos
+## e pesariam no celular); aparecem de novo na descida.
+var _props_on := true
+func _process(_dt: float) -> void:
+	if player == null:
+		return
+	var a: bool = player.air != DZPlayer.Air.NONE
+	if a != _air_view:
+		_air_view = a
+		if a:
+			player.cam.far = 3800.0
+			env.fog_density = 0.00022
+		else:
+			apply_quality()
+	var high: bool = a and player.cam.global_position.y > (280.0 if not _props_on else 320.0)
+	if high == _props_on:
+		_props_on = not high
+		for mm in world.find_children("*", "MultiMeshInstance3D", true, false):
+			(mm as MultiMeshInstance3D).visible = _props_on
+
 func quality_name() -> String:
 	return QN[quality]
 
@@ -95,6 +135,7 @@ func apply_quality() -> void:
 	var vp := get_viewport()
 	vp.scaling_3d_scale = [0.6, 0.8, 1.0][quality]
 	sun.shadow_enabled = quality == 2
-	player.cam.far = [900.0, 1300.0, 1800.0][quality]
-	env.fog_density = [0.0018, 0.0012, 0.0008][quality]
+	if not _air_view:
+		player.cam.far = [900.0, 1300.0, 1800.0][quality]
+		env.fog_density = [0.0018, 0.0012, 0.0008][quality]
 

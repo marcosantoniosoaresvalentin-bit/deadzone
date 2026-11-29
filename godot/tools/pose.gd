@@ -58,13 +58,26 @@ func _ready() -> void:
 		ap.pause()
 	if "--nofloor" in OS.get_cmdline_user_args():
 		fl.visible = false
+	if "--chute" in OS.get_cmdline_user_args():
+		# paraquedas aberto em cima do ombro (para ver o velame com a pose)
+		var c: Node3D = load("res://scripts/chute.gd").new()
+		add_child(c)
+		c.open(0.0)
+		c.opening = 3.0
+		c.update(0.016, Vector3(0, 1.55, 0), 0.0, 0.0, 0.0)
+		c.pitch = 0.0
+		c.update(0.016, Vector3(0, 1.55, 0), 0.0, 0.0, 0.0)
+		ch.position.y = 0.0
 	var cam := Camera3D.new()
 	cam.fov = 40
 	add_child(cam)
 	var P := {"side": Vector3(4.2, 0.8, 0.1), "front": Vector3(0.1, 1.0, 4.2), "top": Vector3(0.1, 4.5, 0.6), "back": Vector3(0.5, 1.2, -3.8), "q": Vector3(2.6, 1.6, 2.6),
-		"pes": Vector3(1.6, 0.35, 0.3), "pesf": Vector3(0.2, 0.45, 1.6), "pesq": Vector3(1.1, 0.6, 1.1), "pesb": Vector3(0.45, 0.7, -1.5), "chao": Vector3(1.3, 0.025, 0.05), "chaof": Vector3(0.05, 0.025, 1.3)}
+		"pes": Vector3(1.6, 0.35, 0.3), "pesf": Vector3(0.2, 0.45, 1.6), "pesq": Vector3(1.1, 0.6, 1.1), "pesb": Vector3(0.45, 0.7, -1.5), "chao": Vector3(1.3, 0.025, 0.05), "chaof": Vector3(0.05, 0.025, 1.3),
+		"longe": Vector3(9.0, 4.5, 9.0), "longet": Vector3(-6.0, 3.0, -11.0), "longef": Vector3(0.5, 5.0, 14.0)}
 	var look := Vector3(0, 0.12, 0.05) if view.begins_with("pes") else Vector3(0, 0.35, 0)
 	if view.begins_with("chao"):
 		look = Vector3(0, 0.025, 0.05)
+	if view.begins_with("longe"):
+		look = Vector3(0, 4.0, 0)
 	cam.look_at_from_position(P.get(view, P.side), look)
 	cam.make_current()

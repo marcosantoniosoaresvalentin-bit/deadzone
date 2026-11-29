@@ -58,8 +58,89 @@ func _chao() -> void:
 		print("CHAO %-13s cod=%3d  %s" % [pt[0], DZSteps.code_at(x, z), " | ".join(levels)])
 	get_tree().quit()
 
+## --actest=salto: avião -> salta -> queda livre -> mergulho -> paraquedas (abre sozinho) -> curva -> pouso
+var _sj := {"phase": 0, "t0": 0.0}
+func _salto(dt: float) -> void:
+	var A: int = p.air
+	var info := "ar=%d alt=%.0f v=(%.1f, %.1f) anim=%s" % [A, p.global_position.y, Vector2(p.velocity.x, p.velocity.z).length(), p.velocity.y, p._cur_anim]
+	if info.substr(0, 6) != last.substr(0, 6) or int(t * 2.0) != int((t - dt) * 2.0):
+		print("ACT %5.2fs  %s" % [t, info])
+	last = info
+	var ph: int = _sj.phase
+	match ph:
+		0:
+			if t > 2.0:
+				_shot("1_aviao")
+				_sj.phase = 1
+		1:
+			if t > 4.0:
+				print("ACT >>> saltar")
+				# olha para o centro da ilha (o mergulho vai para onde a câmera olha)
+				var to := Vector2(-19.0 - p.global_position.x, -31.0 - p.global_position.z).normalized()
+				p.yaw = atan2(-to.x, -to.y)
+				p.leap()
+				_sj.phase = 2
+				_sj.t0 = t
+		2:
+			if t - _sj.t0 > 1.6:
+				_shot("2_queda")
+				p.move_in = Vector2(0, 1)
+				_sj.phase = 3
+				_sj.t0 = t
+		3:
+			if t - _sj.t0 > 1.6:
+				_shot("3_mergulho")
+				_sj.phase = 4
+		4:
+			if A == 3:
+				print("ACT >>> paraquedas abriu a %.0f m" % p.global_position.y)
+				_sj.phase = 5
+				_sj.t0 = t
+				p.move_in = Vector2.ZERO
+		5:
+			if t - _sj.t0 > 0.5:
+				_shot("4_abrindo")
+				_sj.phase = 6
+		6:
+			if t - _sj.t0 > 2.5:
+				_shot("5_paraquedas")
+				p.move_in = Vector2(-1, 0.4)
+				_sj.phase = 7
+		7:
+			if t - _sj.t0 > 4.0:
+				_shot("6_curva")
+				p.move_in = Vector2(0, 1)
+				_sj.phase = 8
+		8:
+			if A == 0:
+				print("ACT >>> pousou em %s" % p.global_position)
+				_sj.phase = 9
+				_sj.t0 = t
+				p.move_in = Vector2.ZERO
+		9:
+			if t - _sj.t0 > 0.4:
+				_shot("7_pouso")
+				_sj.phase = 10
+		10:
+			if t - _sj.t0 > 2.5:
+				_shot("8_depois")
+				get_tree().quit()
+	if t > 150.0:
+		print("ACT tempo esgotado")
+		get_tree().quit()
+
+func _shot(nm: String) -> void:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--actshot="):
+			get_viewport().get_texture().get_image().save_png(a.substr(10) + nm + ".png")
+			print("ACT foto ", nm)
+
 func _process(dt: float) -> void:
 	if p == null:
+		return
+	if "--actest=salto" in OS.get_cmdline_user_args():
+		t += dt
+		_salto(dt)
 		return
 	if "--actest=chao" in OS.get_cmdline_user_args():
 		t += dt

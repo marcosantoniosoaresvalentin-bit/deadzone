@@ -1,0 +1,57 @@
+// Velame do paraquedas (asa "ram-air" com linhas), com o movimento feito aqui no shader (barato no celular):
+//  - abertura: sai amassado e estreito, infla e dá um pequeno "tranco" até abrir de vez (uOpen 0 -> 1);
+//  - vento: o tecido ondula o tempo todo, mais no bordo de fuga;
+//  - curva: o lado de dentro abaixa o bordo de fuga (freio) — uTurn -1..1;
+//  - mergulho: o bordo de ataque desce um pouco — uDive 0..1.
+// Espaço do velame: origem onde as linhas se encontram (fica no ombro do jogador), x = envergadura,
+// y = para cima, z = frente (bordo de ataque). O modelo vem em outro espaço (frente em -X): converte aqui.
+shader_type spatial;
+render_mode cull_disabled, diffuse_lambert, specular_disabled;
+
+uniform sampler2D tex : source_color, filter_linear_mipmap, repeat_enable;
+uniform float uT = 0.0;
+uniform float uOpen = 1.0;
+uniform float uTurn = 0.0;
+uniform float uDive = 0.0;
+uniform vec3 colA : source_color = vec3(0.91, 0.455, 0.176);
+uniform vec3 colB : source_color = vec3(0.95, 0.95, 0.95);
+uniform bool lines = false;
+
+const float H = 6.6;
+const float SP = 4.6;
+const vec3 C = vec3(-0.196, -6.485, 0.0);
+
+void vertex() {
+	vec3 m = VERTEX - C;
+	vec3 p = vec3(m.z, m.y, -m.x);
+	float wy = clamp(p.y / H, 0.0, 1.0);
+	float w = wy * wy;
+	float sx = clamp(p.x / SP, -1.0, 1.0);
+	float ch = clamp((1.3 - p.z) / 2.6, 0.0, 1.0);
+	float o = uOpen;
+	p.y += (sin(uT * 3.1 + p.x * 0.9) * 0.05 + sin(uT * 7.7 + p.x * 2.3 + p.z * 3.0) * 0.028 * ch) * w;
+	p.z += sin(uT * 5.3 + p.x * 1.7) * 0.045 * ch * w;
+	float br = max(0.0, uTurn * sx);
+	p.y -= br * ch * 1.1 * w;
+	p.z += br * ch * 0.35 * w;
+	p.y -= uDive * 0.12 * (1.0 - ch) * w;
+	p.x *= mix(0.16, 1.0, clamp(o, 0.0, 1.15));
+	p.y = mix(p.y * 0.5 + 2.2 * w, p.y, clamp(o, 0.0, 1.0));
+	p += vec3(sin(p.y * 3.1 + uT * 21.0), sin(p.x * 2.3 + uT * 17.0) * 0.6, cos(p.x * 3.7 + uT * 23.0)) * 0.42 * (1.0 - clamp(o, 0.0, 1.0)) * w;
+	VERTEX = vec3(-p.z, p.y, p.x) + C;
+}
+
+void fragment() {
+	vec3 t = texture(tex, UV).rgb;
+	vec3 col = t;
+	if (!lines) {
+		float mx = max(max(t.r, t.g), t.b);
+		float sat = mx - min(min(t.r, t.g), t.b);
+		float orange = smoothstep(0.25, 0.45, t.g) * step(0.3, sat);
+		col = mix(colB, mix(colA, colA * 0.78 + colB * 0.12, orange), smoothstep(0.2, 0.45, sat));
+	}
+	ALBEDO = col;
+	ROUGHNESS = 0.85;
+	SPECULAR = 0.05;                                  // tecido fosco: não espelha o céu
+	BACKLIGHT = lines ? vec3(0.0) : col * 0.55;     // o tecido deixa passar luz (visto de baixo, contra o sol)
+}
