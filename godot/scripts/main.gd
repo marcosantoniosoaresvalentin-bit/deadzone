@@ -37,12 +37,6 @@ func _ready() -> void:
 				player.yaw = float(xz[2])
 	player.global_position = Vector3(sp.x, world.ground(sp.x, sp.y) + 0.5, sp.y)
 	bots.spawn(20)
-	# teste no computador: --prone (deita) e --move (anda para a frente)
-	for a in OS.get_cmdline_user_args():
-		if a == "--prone":
-			player.toggle_prone()
-		if a == "--move":
-			player.move_in = Vector2(0, 1)
 	hud = DZHud.new()
 	hud.player = player
 	hud.main = self
