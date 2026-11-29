@@ -15,8 +15,9 @@ static var profile := {
 	"rank_pts": 0, "gift_day": "", "wins": 0, "kills": 0, "matches": 0,
 }
 static var sel := {"tab": "br", "map": "Ilha Zona Morta", "team": "squad", "ranked": true, "fill": true}
-static var settings := {"quality": -1, "sens": 70, "sens_rd": 60, "sens_2x": 55, "sens_8x": 40, "sens_eye": 80, "show_fps": true, "fps60": true}
+static var settings := {"quality": -1, "sens": 70, "sens_rd": 60, "sens_2x": 55, "sens_8x": 40, "sens_eye": 80, "show_fps": true, "fps60": true, "music": 70}
 static var version := {"build": 0, "name": "?"}
+static var music   # tocador de música (scripts/music.gd), vivo entre as telas
 
 static var font_title: FontVariation
 static var font_body: Font
@@ -45,6 +46,9 @@ static func init() -> void:
 	var ov: Node = load("res://scripts/overlay.gd").new()
 	ov.name = "Overlay"
 	tree().root.add_child.call_deferred(ov)
+	music = load("res://scripts/music.gd").new()
+	music.name = "Musica"
+	tree().root.add_child.call_deferred(music)
 
 static func tree() -> SceneTree:
 	return Engine.get_main_loop() as SceneTree
@@ -81,6 +85,8 @@ static func go_lobby() -> void:
 	tree().change_scene_to_file("res://scenes/Lobby.tscn")
 
 static func go_match() -> void:
+	if music:
+		music.stop()          # a música some devagar durante o carregamento da partida
 	tree().change_scene_to_file("res://scenes/Loading.tscn")
 
 # ---------- textos usados no lobby ----------

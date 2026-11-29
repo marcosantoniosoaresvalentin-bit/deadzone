@@ -11,6 +11,7 @@ var t := 0.0
 
 func _ready() -> void:
 	Game.init()
+	Game.music.call_deferred("lobby")
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--goto="):
 			NEXT = a.substr(7)     # teste no computador: abre outra tela direto

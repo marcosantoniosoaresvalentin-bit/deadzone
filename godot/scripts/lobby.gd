@@ -22,6 +22,7 @@ const DARK := Color(0.04, 0.06, 0.09, 0.72)
 
 func _ready() -> void:
 	Game.init()
+	Game.music.call_deferred("lobby")
 	_scene3d()
 	_ui()
 	_refresh()
@@ -360,6 +361,19 @@ func _settings() -> void:
 		sl.value_changed.connect(func(v): Game.settings[key] = int(v); Game.save())
 		hb.add_child(sl)
 		list.add_child(hb)
+	var mh := HBoxContainer.new()
+	var ml := Label.new()
+	ml.text = "Música"
+	ml.custom_minimum_size = Vector2(230, 0)
+	mh.add_child(ml)
+	var ms := HSlider.new()
+	ms.min_value = 0
+	ms.max_value = 100
+	ms.value = float(Game.settings.get("music", 70))
+	ms.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ms.value_changed.connect(func(v): Game.settings.music = int(v); Game.music.apply_volume(); Game.save())
+	mh.add_child(ms)
+	list.add_child(mh)
 	var fps := CheckButton.new()
 	fps.text = "Mostrar FPS"
 	fps.button_pressed = Game.settings.show_fps
