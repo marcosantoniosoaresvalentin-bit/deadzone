@@ -12,9 +12,9 @@
       if (x > 9000) return y > (TERH(x, z) + .4) ? 'metal' : 'conc';
       const th = TERH(x, z);
       if (y < .15 && th < .25) return 'water';
-      if (inside) return 'wood';
-      if (y - th > .3) return 'metal';
-      if (window.ROADH && ROADH(x, z) != null) return 'asph';
+      if (window.ROADH && ROADH(x, z) != null && y - th < .6) return ROADH.dirt ? 'grass' : 'asph';
+      if (inside || (y - th > .3 && typeof FP !== 'undefined' && FP.some(b => x > b.x0 - .5 && x < b.x1 + .5 && z > b.z0 - .5 && z < b.z1 + .5))) return 'wood'; // dentro de casa e nos andares de cima: piso
+      if (y - th > .3) return 'conc';
       if (th < 1.2) return 'sand';
       return 'grass';
     } catch (e) { return 'grass'; }

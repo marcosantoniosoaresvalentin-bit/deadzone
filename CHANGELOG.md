@@ -1,5 +1,18 @@
 # Histórico de versões
 
+## 3.57.0 — mapa novo de 4 × 4 km e 50 jogadores
+- **Mapa novo (Ilha Zona Morta, 4 × 4 km contando a Ilha Zênite):** substitui o mapa antigo de 8 km. Mais leve e com tudo mais perto.
+  - **Cidades:** Nova Esperança (a maior, com estádio), São Jorge, Rio Claro, Lagoa Seca e Campo Belo.
+  - **Vilas só de casas (até 2 andares):** Vila Serena, Cerro Azul, Monte Alto e Recanto.
+  - **Ilha Zênite:** o arranha-céu com o único helicóptero do mapa no topo.
+  - **Locais:** Porto na beira da água (contêineres, 2 guindastes, píeres; uma estrada só passa na frente dele), Presídio novo (muro alto, 4 torres de vigia, celas, pátio), Hospital novo (prédio de 3 andares, heliponto, estacionamento), Escola, Base Militar, Fazenda, Pedreira, Usina, Posto e Galpões; ruínas e casinhas pelo campo; árvores, serras e lagoas.
+- **50 jogadores por partida:** jogadores reais têm prioridade e os bots completam até 50.
+- **Estradas de asfalto e de terra:** as vilas e o interior ganharam estradas de terra (sem faixa pintada). Toda estrada agora é desenhada colada no terreno: nenhuma flutua.
+- **Nenhuma construção em cima de estrada:** casas, prédios e garagens que encostavam numa pista foram retirados.
+- **Zona de loot melhor:** a cada partida um lugar é sorteado, recebe loot de nível alto a mais e aparece em amarelo ("LOOT MELHOR") no minimapa e no mapa grande. Saiu o loot espalhado na praia.
+- **Veículos:** cerca de 11 no mapa, bem espalhados; 3 planadores.
+- **Som dos passos:** no 2º andar e dentro de prédios agora é piso (não mais metal); na estrada é asfalto e na estrada de terra é terra.
+
 ## 3.56.2 — 60 FPS liberado e munição do treino corrigida
 - **60 FPS:** no celular o jogo vinha travado em 30 FPS por padrão (limite para economizar bateria), por isso nunca passava de 30. Agora o padrão é 60 para todos; nas configurações dá para voltar a 30.
 - **Placa de vídeo mais leve no celular:** a resolução de cada qualidade foi ajustada para telas de celular (Ultra desenhava em 2×, agora 1,5×; Alta 1,2×; Média 1×; Baixa 0,8×). A grama da Alta/Ultra fica num raio menor no celular.

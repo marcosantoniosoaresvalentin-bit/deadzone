@@ -15,7 +15,7 @@
   const TABS = [
     { id: 'br', n: 'Battle Royale', mode: 'classic', team: [['solo', 'Solo'], ['duo', 'Duo'], ['trio', 'Trio'], ['squad', 'Squad']], rank: 1,
       maps: [
-        { id: 'Zona Morta', n: 'Ilha Zona Morta', sz: '8 km × 8 km', d: '100 jogadores · cidades, ruínas, montanhas e lagoas', img: 'assets/images/load2.jpg', big: 1, tag: 'NOVO' },
+        { id: 'Zona Morta', n: 'Ilha Zona Morta', sz: '4 km × 4 km', d: '50 jogadores · cidades, vilas, porto, presídio, hospital e a Ilha Zênite', img: 'assets/images/load2.jpg', big: 1, tag: 'NOVO' },
         { id: 'Aleatório', n: 'Mapa aleatório', sz: 'Sorteio', d: 'Cai num mapa do Battle Royale escolhido na hora', img: 'assets/images/load3.jpg' }
       ] },
     { id: 'sq', n: 'Contra Squad', mode: 'squad', team: [['3v3', '3 x 3'], ['4v4', '4 x 4']],

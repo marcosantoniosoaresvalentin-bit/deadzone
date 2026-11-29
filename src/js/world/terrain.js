@@ -24,8 +24,8 @@ const TER=(()=>{
  window.DZCOAST=coastDist;
  // ---------- relevo em terra ----------
 const PLC=(typeof FLATS!=='undefined'?FLATS:[]).map(A=>[(A.x0+A.x1)/2,(A.z0+A.z1)/2]);
- const farPts=(n,minCoast,minD)=>{const out=[];for(let k=0;k<n;k++){let best=null,bd=0;for(let x=-MAPH;x<=MAPH;x+=200)for(let z=-MAPH;z<=MAPH;z+=200){if(coastMain(x,z)<minCoast)continue;let d=1e9;for(const q of PLC)d=Math.min(d,Math.hypot(q[0]-x,q[1]-z));for(const q of out)d=Math.min(d,Math.hypot(q[0]-x,q[1]-z)*.9);if(d>bd){bd=d;best=[x,z]}}if(!best||bd<minD)break;out.push(best)}return out};
- const FAR=farPts(8,500,380),PEAKS=FAR.slice(0,5).map((q,i)=>({x:q[0],z:q[1],r:520+(i%3)*160,h:75+(i*37%50)})),LAKES=FAR.slice(5).map((q,i)=>({x:q[0],z:q[1],r:210+(i%2)*90}));
+ const farPts=(n,minCoast,minD)=>{const out=[];for(let k=0;k<n;k++){let best=null,bd=0;for(let x=-MAPH;x<=MAPH;x+=100)for(let z=-MAPH;z<=MAPH;z+=100){if(coastMain(x,z)<minCoast)continue;let d=1e9;for(const q of PLC)d=Math.min(d,Math.hypot(q[0]-x,q[1]-z));for(const q of out)d=Math.min(d,Math.hypot(q[0]-x,q[1]-z)*.9);if(d>bd){bd=d;best=[x,z]}}if(!best||bd<minD)break;out.push(best)}return out};
+ const FAR=farPts(6,260,260),PEAKS=FAR.slice(0,4).map((q,i)=>({x:q[0],z:q[1],r:230+(i%3)*70,h:40+(i*37%30)})),LAKES=FAR.slice(4).map((q,i)=>({x:q[0],z:q[1],r:80+(i%2)*35})); /* mapa de 4 km: serras e lagoas menores */
  window.DZLAKES=LAKES;window.DZPEAKS=PEAKS;
  for(let i=STRS.length-1;i>=0;i--){const b=STRS[i];if(b.rural&&LAKES.some(K=>Math.hypot(b.x-K.x,b.z-K.z)<K.r*2.6))STRS.splice(i,1)}
  // estradas desviam das lagoas
@@ -35,9 +35,9 @@ const PLC=(typeof FLATS!=='undefined'?FLATS:[]).map(A=>[(A.x0+A.x1)/2,(A.z0+A.z1
  // serras isoladas nos lugares vazios
  const peaks=(x,z)=>{let h=0;for(const P of PEAKS)h+=gau(x,z,P.x,P.z,P.r)*(P.h+ridge(x/360+P.x*.01,z/360+P.z*.01)*P.h*.45);return h};
  function landH(x,z){
-  let h=1.6+Math.pow(fbm(x/1400+3.1,z/1400+7.7),1.4)*34+(fbm(x/260+1.3,z/260+4.4)-.5)*10+(fbm(x/55,z/55)-.5)*2.4;
+  let h=1.6+Math.pow(fbm(x/1400+3.1,z/1400+7.7),1.4)*20+(fbm(x/260+1.3,z/260+4.4)-.5)*10+(fbm(x/55,z/55)-.5)*2.4;
   // serra a noroeste com cristas rochosas
-  const mt=gau(x,z,MTX,MTZ,MTR);h+=mt*(70+ridge(x/420+4,z/420+2)*40);
+  const mt=gau(x,z,MTX,MTZ,MTR*.6);h+=mt*(42+ridge(x/420+4,z/420+2)*22);
   // morros
   h+=gau(x,z,125*M,95*M,58*M)*(40+ridge(x/330,z/330)*12);
   h+=gau(x,z,-70*M,150*M,46*M)*30;
@@ -45,9 +45,9 @@ const PLC=(typeof FLATS!=='undefined'?FLATS:[]).map(A=>[(A.x0+A.x1)/2,(A.z0+A.z1
   h+=gau(x,z,175*M,-20*M,40*M)*22;
   h+=peaks(x,z);
   // RELEVO EXTRA (longe das cidades): cadeias de montanhas em cristas, morros ondulados e vales; planícies ficam planas
-  { let dm=1e9;for(const q of PLC){const d=Math.abs(q[0]-x)+Math.abs(q[1]-z);if(d<dm)dm=d} const w=ss(300,800,dm);
+  { let dm=1e9;for(const q of PLC){const d=Math.abs(q[0]-x)+Math.abs(q[1]-z);if(d<dm)dm=d} const w=ss(160,420,dm);
     if(w>0){const mk=ss(.4,.68,fbm(x/2300+20,z/2300+9)),rg=ridge(x/950+8,z/950+3),pl=ss(.3,.55,fbm(x/1700+40,z/1700+3)); // pl: 0 = planície
-     h+=w*(mk*rg*85+pl*(fbm(x/430+11,z/430+5)-.42)*36+pl*mk*Math.pow(ridge(x/260+2,z/260+7),2)*18);}}
+     h+=w*(mk*rg*30+pl*(fbm(x/430+11,z/430+5)-.42)*36+pl*mk*Math.pow(ridge(x/260+2,z/260+7),2)*18);}}
   // vale largo cruzando a ilha
   const vy=z-(x*.35+20*M)+Math.sin(x/900)*270;h-=gau(0,vy,0,0,22*M)*8*(1-mt);
   return Math.max(h,1.8);
@@ -114,19 +114,27 @@ const PLC=(typeof FLATS!=='undefined'?FLATS:[]).map(A=>[(A.x0+A.x1)/2,(A.z0+A.z1
    for(let it=0;it<3;it++){const o=hs.slice();for(let k=1;k<hs.length-1;k++)if(pin[k]==null)hs[k]=(o[k-1]+o[k]*2+o[k+1])/4}
    /* não desenha estrada só onde já existe chão pronto: dentro das RUAS da cidade (não na área toda dela, senão sobra um pedaço de grama entre a estrada e a primeira rua) e dentro do pátio dos locais */
    const onGrid=(A,x,z)=>{if(!A.XL)return true;const hw=(A.RW||8)/2+.5;return x>=Math.min(...A.XL)-hw&&x<=Math.max(...A.XL)+hw&&z>=Math.min(...A.ZL)-hw&&z<=Math.max(...A.ZL)+hw};
-   const R={pts:pts.map((p,k)=>[p.x,p.z,hs[k],inF[k]&&!/^pont/.test(inF[k].id||'')&&onGrid(inF[k],p.x,p.z)?1:0])};ROADS.push(R);for(const q of R.pts){ALL.push(q);const key=Math.floor(q[0]/8)*100003+Math.floor(q[1]/8);let L=AG.get(key);if(!L)AG.set(key,L=[]);L.push(q)}
+   const R={dirt:!!L.dirt,pts:pts.map((p,k)=>[p.x,p.z,hs[k],inF[k]&&!/^pont/.test(inF[k].id||'')&&onGrid(inF[k],p.x,p.z)?1:0])};ROADS.push(R);for(const q of R.pts){ALL.push(q);const key=Math.floor(q[0]/8)*100003+Math.floor(q[1]/8);let L=AG.get(key);if(!L)AG.set(key,L=[]);L.push(q)}
    // cada ponto da grade a até 22 m guarda a altura da pista no ponto MAIS PRÓXIMO DO EIXO (projeção no segmento): numa
    // reta o terreno vira exatamente o mesmo plano da pista, sem degrau nem pista flutuando em ladeira
    for(let k=0;k<pts.length-1;k++){const A=pts[k],B=pts[k+1],dx=B.x-A.x,dz=B.z-A.z,l2=dx*dx+dz*dz||1,i0=Math.floor((Math.min(A.x,B.x)-22-OX)/S),i1=Math.ceil((Math.max(A.x,B.x)+22-OX)/S),j0=Math.floor((Math.min(A.z,B.z)-22-OZ)/S),j1=Math.ceil((Math.max(A.z,B.z)+22-OZ)/S);
     for(let j=Math.max(0,j0);j<=Math.min(NZ-1,j1);j++)for(let i=Math.max(0,i0);i<=Math.min(NX-1,i1);i++){const X=OX+i*S,Z=OZ+j*S;let t=((X-A.x)*dx+(Z-A.z)*dz)/l2;t=Math.max(0,Math.min(1,t));const d=Math.hypot(X-(A.x+dx*t),Z-(A.z+dz*t)),q=idx(i,j);if(d<bD[q]){bD[q]=d;bH[q]=hs[k]+(hs[k+1]-hs[k])*t}}}}
+  /* NENHUMA construção em cima de estrada: tira casa/prédio (e garagem) que encoste numa pista desenhada */
+  { const G=new Map(),ck=(x,z)=>Math.floor(x/16)*100003+Math.floor(z/16),M_=6.2;/* meia pista (3,5 m) + folga */
+    for(const R of ROADS)for(const q of R.pts){if(q[3])continue;const k=ck(q[0],q[1]);let L=G.get(k);if(!L)G.set(k,L=[]);L.push(q)}
+    const hits=(x,z,hx,hz)=>{for(let i=Math.floor((x-hx-M_)/16);i<=Math.floor((x+hx+M_)/16);i++)for(let j=Math.floor((z-hz-M_)/16);j<=Math.floor((z+hz+M_)/16);j++){const L=G.get(i*100003+j);if(L)for(const q of L)if(Math.abs(q[0]-x)<hx+M_&&Math.abs(q[1]-z)<hz+M_)return true}return false};
+    const siteMg=new Set((typeof SITES!=='undefined'?SITES:[]).map(S_=>S_.id));const gone=new Set();
+    for(let i=STRS.length-1;i>=0;i--){const b=STRS[i];if(siteMg.has(b.mg))continue;const sw=Math.abs(Math.sin(b.rot||0))>.5,hx=(sw?b.d:b.w)/2,hz=(sw?b.w:b.d)/2;if(hits(b.x,b.z,hx,hz)){gone.add(b);STRS.splice(i,1)}}
+    for(const T_ of (typeof TOWNS!=='undefined'?TOWNS:[]))for(const L of T_.lots){if(L.S&&gone.has(L.S))L.S=null;if(L.G&&hits(L.G.x,L.G.z,L.G.w/2+.5,L.G.d/2+.5))L.G=null}
+    window.DZROADCUT=gone.size; }
   for(let q=0;q<NX*NZ;q++){const d=bD[q];if(d>22)continue;if(inFlat(OX+(q%NX)*S,OZ+Math.floor(q/NX)*S))continue;/* não mexe no chão plano de cidade/local */const k=d<=10?1:1-ss(10,22,d);H[q]=H[q]*(1-k)+(bH[q]-.06)*k}
 }
  // ALTURA DA PISTA (para pés e rodas pisarem no asfalto, não no terreno rebaixado embaixo dele)
  const RG=new Map(),rk=(x,z)=>Math.floor(x/8)*100003+Math.floor(z/8);
  if(window.ROADS)ROADS.forEach((R,ri)=>R.pts.forEach((q,k)=>{for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++){const key=(Math.floor(q[0]/8)+a)*100003+Math.floor(q[1]/8)+b;let L=RG.get(key);if(!L)RG.set(key,L=[]);L.push(ri*100000+k)}}));
  window.ROADH=function(x,z){const L=RG.get(rk(x,z));if(!L)return null;let best=null,bd=3.65;
-  for(const id of L){const R=ROADS[Math.floor(id/100000)].pts,k=id%100000;for(const m of [k-1,k]){if(m<0||m+1>=R.length)continue;const a=R[m],b=R[m+1];if(a[3]&&b[3])continue;const dx=b[0]-a[0],dz=b[1]-a[1],l2=dx*dx+dz*dz||1;let t=((x-a[0])*dx+(z-a[1])*dz)/l2;t=Math.max(0,Math.min(1,t));const px=a[0]+dx*t,pz=a[1]+dz*t,d=Math.hypot(x-px,z-pz);if(d<bd){bd=d;best=a[2]+(b[2]-a[2])*t+.03}}}
-  return best};
+  for(const id of L){const R=ROADS[Math.floor(id/100000)].pts,k=id%100000;for(const m of [k-1,k]){if(m<0||m+1>=R.length)continue;const a=R[m],b=R[m+1];if(a[3]&&b[3])continue;const dx=b[0]-a[0],dz=b[1]-a[1],l2=dx*dx+dz*dz||1;let t=((x-a[0])*dx+(z-a[1])*dz)/l2;t=Math.max(0,Math.min(1,t));const px=a[0]+dx*t,pz=a[1]+dz*t,d=Math.hypot(x-px,z-pz);if(d<bd){bd=d;best=1;window.ROADH.dirt=ROADS[Math.floor(id/100000)].dirt}}}
+  return best==null?null:terh(x,z)+.03}; /* a pista é desenhada colada no terreno: pé e roda pisam nela, nunca acima */
  // mesma triangulação do PlaneGeometry: altura idêntica à malha
  function terh(x,z){
   if(x>3500)return ARENAH(x,z);

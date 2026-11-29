@@ -14,7 +14,7 @@
   const RP = []; try { for (const Rd of ROADS) for (let i = 0; i < Rd.pts.length; i += 4) RP.push(Rd.pts[i]); } catch (e) { }
   const nearRoad = (x, z, d) => RP.some(q => Math.hypot(q[0] - x, q[1] - z) < d);
   const slope = (x, z) => Math.max(Math.abs(TERH(x + 6, z) - TERH(x - 6, z)), Math.abs(TERH(x, z + 6) - TERH(x, z - 6))) / 12;
-  const free = (x, z, rad) => { if (coastMain(x, z) < 380 + rad || TERH(x, z) < 2.2 || slope(x, z) > .13) return false;
+  const free = (x, z, rad) => { if (coastMain(x, z) < 140 + rad || TERH(x, z) < 2.2 || slope(x, z) > .13) return false;
     for (const q of PLC) if (Math.hypot(q[0] - x, q[1] - z) < q[2] + rad) return false;
     for (const K of LK) if (Math.hypot(x - K.x, z - K.z) < K.r * 2.5 + rad) return false;
     if (nearRoad(x, z, rad * .5 + 30)) return false; return true; };
@@ -63,7 +63,7 @@
   const loot = (x, z, n, rich) => { for (let i = 0; i < n; i++) LS.push({ x: x + R(-3, 3), z: z + R(-3, 3), y: null, rich: !!rich }); };
   const label = (n, x, z) => { try { if (typeof MAPNAMES !== 'undefined') MAPNAMES.push({ n, x, z }); } catch (e) { } };
   const placed = [];
-  function site(rad, tries) { for (let k = 0; k < (tries || 400); k++) { const x = R(-MAPH * .92, MAPH * .92), z = R(-MAPH * .92, MAPH * .92); if (!free(x, z, rad)) continue; if (placed.some(q => Math.hypot(q[0] - x, q[1] - z) < 700)) continue; placed.push([x, z]); return [x, z]; } return null; }
+  function site(rad, tries) { for (let k = 0; k < (tries || 400); k++) { const x = R(-MAPH * .92, MAPH * .92), z = R(-MAPH * .92, MAPH * .92); if (!free(x, z, rad)) continue; if (placed.some(q => Math.hypot(q[0] - x, q[1] - z) < 300)) continue; placed.push([x, z]); return [x, z]; } return null; }
 
   // ---------- casa em ruínas ----------
   function ruinHouse(M, cx, cz, w, d, ry) {

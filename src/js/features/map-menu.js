@@ -30,7 +30,7 @@ if(mapChoice==='Aleatório'){GMAP=CITIES[Math.floor(Math.random()*CITIES.length)
 if(selectedMode==='room'){selCity=GMAP;$('on').style.display='flex';onShow('onCreate');$('onn').value=(roomType==='gladiator'?'Duelo ': 'Mata-mata ')+roomSize;$('onst').textContent=(roomType==='gladiator'?'Sala Duelo · ':'Sala Mata-mata · ')+roomSize+' · '+GMAP;$('onct').innerHTML='<button class="sel" disabled>'+GMAP+'</button>';}
 else if(selectedMode==='pvp'){ $('mpn').style.display='none'; if(typeof autoPvp==='function')autoPvp();else if(typeof startGame==='function')startGame();return;}
 else if(selectedMode==='squad'){ $('mpn').style.display='none'; if(typeof queue==='function'&&typeof sqStart==='function')queue('squad',8,sqStart);else if(typeof startGame==='function')startGame();return;}
-else { $('mpn').style.display='none'; if(typeof queue==='function'&&typeof clStart==='function')queue('classic',100,clStart);else if(typeof startGame==='function')startGame();return;}
+else { $('mpn').style.display='none'; if(typeof queue==='function'&&typeof clStart==='function')queue('classic',50,clStart);else if(typeof startGame==='function')startGame();return;}
 });
 const oldRender=typeof renderMp==='function'?renderMp:null;renderMp=function(){paint();if(typeof mapLbl==='function')mapLbl()};
 // Selection screen is a configuration screen only: the actual start button stays in the lobby.

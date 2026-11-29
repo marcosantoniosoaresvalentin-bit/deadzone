@@ -3,7 +3,7 @@
  */
 // ===== seleção de modo/mapa + pareamento automático =====
 let GMODE='classic',GMAP='Porto Real';try{GMODE=localStorage.getItem('dzMode')||'classic';GMAP=localStorage.getItem('dzMap')||'Porto Real'}catch(e){}
-const MODES=[['classic','Clássico · 100 jogadores'],['pvp','Duelo'],['squad','Mata-mata em Equipe'],['room','Criar sala']];
+const MODES=[['classic','Clássico · 50 jogadores'],['pvp','Duelo'],['squad','Mata-mata em Equipe'],['room','Criar sala']];
 function mapLbl(){$('mapb').textContent='🗺 Mapa · '+(GMODE==='classic'?'Clássico':GMODE==='pvp'?'Duelo':GMODE==='squad'?'Mata-mata em Equipe':'Criar sala')}
 function renderMp(){$('mpm').innerHTML=MODES.map(m=>'<button data-m="'+m[0]+'"'+(m[0]===GMODE?' class="sel"':'')+'>'+m[1]+'</button>').join('');
  $('mpc').innerHTML='<button data-c="Zona Morta" class="sel">Zona Morta</button><button data-c="Aleatório">Aleatório</button>';mapLbl();updateRoomOptions()}

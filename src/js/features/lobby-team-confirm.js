@@ -44,7 +44,7 @@
      if(typeof queue==='function'&&typeof sqStart==='function')queue('squad',need,sqStart);else if(typeof startGame==='function')startGame();return;
    }
    // Clássico: mapa completo com o jogador e três aliados locais.
-   if(typeof queue==='function'&&typeof clStart==='function')queue('classic',100,clStart);
+   if(typeof queue==='function'&&typeof clStart==='function')queue('classic',50,clStart);
    else if(typeof startGame==='function')startGame();
   };
 

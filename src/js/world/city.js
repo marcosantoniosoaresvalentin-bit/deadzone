@@ -213,7 +213,7 @@
       sides();
       // caminho de concreto do portão até a porta
       if (L.S) { const S = L.S, dz0 = L.rot ? L.z0 : S.z + S.d / 2 + 1.2, dz1 = L.rot ? S.z - S.d / 2 - 1.2 : L.z1; box(MC, cx - 1.1, H - .2, Math.min(dz0, dz1), cx + 1.1, H + .06, Math.max(dz0, dz1), 0xb5b1a8); floor(cx - 1.1, Math.min(dz0, dz1), cx + 1.1, Math.max(dz0, dz1), H + .06); RDS.push([cx - 1.1, Math.min(dz0, dz1), cx + 1.1, Math.max(dz0, dz1)]); }
-    } else if (L.kind === 'home') {
+    } else if (L.kind === 'home' && L.S && L.G) {
       const S = L.S, G = L.G, gwH = G.w / 2;
       wallGates(x0, front, x1, [[S.x, 1.6], [G.x, gwH + .3]], brick); lowWall(x0, back, x1, back, brick); sides();
       // caminho até a porta da casa e entrada de carro até a garagem
@@ -386,25 +386,28 @@
   const contCols = [0xb03a2e, 0x2f6aa8, 0x3f7f43, 0xc98a2b, 0x7b8188, 0x8a4f9e];
 
   // ESTRADAS entre as cidades: faixa de asfalto seguindo o terreno, bordas brancas e tracejado amarelo
-  let MRD = null, MRP = null;
+  let MRD = null, MRP = null, MRT = null;
+  // textura de estrada de terra (marcas de pneu e cascalho)
+  const TDIRT = () => { const c = document.createElement('canvas'); c.width = 64; c.height = 128; const g = c.getContext('2d'); g.fillStyle = '#9b7d57'; g.fillRect(0, 0, 64, 128); for (let i = 0; i < 900; i++) { const v = 90 + Math.random() * 90 | 0; g.fillStyle = 'rgba(' + v + ',' + (v * .82 | 0) + ',' + (v * .6 | 0) + ',.35)'; g.fillRect(Math.random() * 64, Math.random() * 128, 2, 2); } g.fillStyle = 'rgba(70,52,34,.25)'; g.fillRect(12, 0, 9, 128); g.fillRect(43, 0, 9, 128); const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.encoding = T.sRGBEncoding; return t; };
   function buildRoads() {
     const RS = window.ROADS || [], hw = 3.5;
-    const RS0 = RS; const RSx = []; for (const R of RS0) { const L = R.pts; for (let a = 0; a < L.length - 1; a += 100) RSx.push({ pts: L.slice(a, Math.min(L.length, a + 102)) }); }
+    const RS0 = RS; const RSx = []; for (const R of RS0) { const L = R.pts; for (let a = 0; a < L.length - 1; a += 100) RSx.push({ dirt: R.dirt, pts: L.slice(a, Math.min(L.length, a + 102)) }); }
     RSx.forEach((R, ri) => {
       const p = R.pts, n = p.length, P = [], U = [], M = [], Cm = [], wht = lin(0xe6e6e0), yel = lin(0xe2b83c); let dist = 0;
-      const side = (k, o) => { const a = p[Math.max(0, k - 1)], b = p[Math.min(n - 1, k + 1)], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1, nx = -dz / l, nz = dx / l, x = p[k][0] + nx * o, z = p[k][1] + nz * o; return [x, p[k][2], z]; }; // seção plana na altura da pista
+      const side = (k, o) => { const a = p[Math.max(0, k - 1)], b = p[Math.min(n - 1, k + 1)], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1, nx = -dz / l, nz = dx / l, x = p[k][0] + nx * o, z = p[k][1] + nz * o; return [x, TERH(x, z), z]; }; // cada ponto da pista colado no terreno (nunca flutua)
       const strip = (o0, o1, dy, k0, k1, col_) => { for (let k = k0; k < k1; k++) { if (p[k][3] && p[k + 1][3]) continue; const a0 = side(k, o0), a1 = side(k, o1), b0 = side(k + 1, o0), b1 = side(k + 1, o1); for (const q of [a0, b1, b0, a0, a1, b1]) { M.push(q[0], q[1] + .045 + dy, q[2]); Cm.push(col_.r, col_.g, col_.b); } } };
       for (let k = 0; k < n - 1; k++) { const l = Math.hypot(p[k + 1][0] - p[k][0], p[k + 1][1] - p[k][1]);
         if (p[k][3] && p[k + 1][3]) { dist += l; continue; } // dentro de cidade/local: a pista não é desenhada (ficava enterrada no pátio)
-        const a0 = side(k, -hw), a1 = side(k, hw), b0 = side(k + 1, -hw), b1 = side(k + 1, hw), v0 = dist / 7, v1 = (dist + l) / 7;
-        for (const [q, u, v] of [[a0, 0, v0], [b1, 1, v1], [b0, 0, v1], [a0, 0, v0], [a1, 1, v0], [b1, 1, v1]]) { P.push(q[0], q[1] + .03, q[2]); U.push(u, v); }
+        const v0 = dist / 7, v1 = (dist + l) / 7;
+        for (const [o0, o1, u0, u1] of [[-hw, 0, 0, .5], [0, hw, .5, 1]]) { const a0 = side(k, o0), a1 = side(k, o1), b0 = side(k + 1, o0), b1 = side(k + 1, o1); // 2 faixas: acompanha o terreno no meio da pista também
+          for (const [q, u, v] of [[a0, u0, v0], [b1, u1, v1], [b0, u0, v1], [a0, u0, v0], [a1, u1, v0], [b1, u1, v1]]) { P.push(q[0], q[1] + .04, q[2]); U.push(u, v); } }
         if (k % 3 === 0) RDS.push([p[k][0] - hw, p[k][1] - hw, p[k][0] + hw, p[k][1] + hw]);
         // tracejado: 3 m pintado a cada 6 m (amostras de 2 m)
-        if (k > 1 && k < n - 3 && k % 3 === 0) strip(-.08, .08, 0, k, k + 1, yel);
+        if (!R.dirt && k > 1 && k < n - 3 && k % 3 === 0) strip(-.08, .08, 0, k, k + 1, yel);
         dist += l; }
-      strip(-hw + .3, -hw + .45, 0, 1, n - 2, wht); strip(hw - .45, hw - .3, 0, 1, n - 2, wht);
+      if (!R.dirt) { strip(-hw + .3, -hw + .45, 0, 1, n - 2, wht); strip(hw - .45, hw - .3, 0, 1, n - 2, wht); }
       const g1 = new T.BufferGeometry(); g1.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g1.setAttribute('uv', new T.Float32BufferAttribute(U, 2)); g1.computeVertexNormals(); g1.computeBoundingSphere();
-      const mr = MRD || (MRD = (() => { const q = MR.clone(); q.side = T.DoubleSide; q.polygonOffset = true; q.polygonOffsetFactor = -1; q.polygonOffsetUnits = -3; return q; })()); const m1 = new T.Mesh(g1, mr); m1.receiveShadow = true; sc.add(m1);
+      const mr = R.dirt ? (MRT || (MRT = (() => { const q = new T.MeshStandardMaterial({ map: TDIRT(), color: lin(0x9a7c56), roughness: 1, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -3 }); return q; })())) : (MRD || (MRD = (() => { const q = MR.clone(); q.side = T.DoubleSide; q.polygonOffset = true; q.polygonOffsetFactor = -1; q.polygonOffsetUnits = -3; return q; })())); const m1 = new T.Mesh(g1, mr); m1.receiveShadow = true; sc.add(m1);
       const g2 = new T.BufferGeometry(); g2.setAttribute('position', new T.Float32BufferAttribute(M, 3)); g2.setAttribute('color', new T.Float32BufferAttribute(Cm, 3)); g2.computeVertexNormals(); g2.computeBoundingSphere();
       const m2 = new T.Mesh(g2, MRP || (MRP = new T.MeshStandardMaterial({ vertexColors: true, roughness: .8, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -12 }))); m2.receiveShadow = true; sc.add(m2);
     });
@@ -487,9 +490,9 @@
           for (let z = z0 + 2; z < z1; z += 3) for (const sx of [-1.8, 1.8]) box(MWD, px + sx - .15, -3, z - .15, px + sx + .15, H - .3, z + .15, 0x6b5238);
           for (const sx of [-2, 2]) { box(MWD, px + sx - .05, H + .05, z0, px + sx + .05, H + .95, z1, 0x7a5d3f); col(px + sx - .08, z0, px + sx + .08, z1, H - .5, H + .95); }
           box(MWD, px - 6, H - .3, z1 - 3, px + 6, H + .05, z1, 0xffffff); floor(px - 6, z1 - 3, px + 6, z1, H + .05); }
-        crane(62, 196, 76, 214, 15); shed(48, 205, 0, 11, 16, { color: 0xb8c3c9, crates: 4, door: 6 });
+        crane(62, 196, 76, 214, 15); crane(30, 196, 42, 214, 15); shed(48, 205, 0, 11, 16, { color: 0xb8c3c9, crates: 4, door: 6 });
         // pilhas de contêineres (cobertura)
-        let ci = 0; for (const [x, z, n] of [[92, 197, 2], [92, 200, 1], [100, 197, 2], [92, 210, 1], [100, 210, 2], [100, 213, 1]]) for (let lv = 0; lv < n; lv++) container(x, z, true, contCols[(ci++) % contCols.length], lv);
+        let ci = 0; for (const [x, z, n] of [[92, 197, 2], [92, 200, 1], [100, 197, 2], [92, 210, 1], [100, 210, 2], [100, 213, 1], [24, 200, 2], [24, 203, 1], [24, 210, 2], [84, 197, 1]]) for (let lv = 0; lv < n; lv++) container(x, z, true, contCols[(ci++) % contCols.length], lv);
         for (const [x, z] of [[40, 216], [70, 218], [86, 205]]) { box(MWD, x - .55, H, z - .55, x + .55, H + 1.1, z + .55); col(x - .55, z - .55, x + .55, z + .55, H - 1, H + 1.1); }
       } else if (S.t === 'gas') {
         // pátio de concreto com faixa de entrada/saída ligada à estrada e meio-fio
@@ -568,6 +571,27 @@
         shed(-200, 8, Math.PI / 2, 22, 16, { color: 0xc9cdd1, crates: 6, door: 8 }); shed(-170, 21, Math.PI, 16, 11, { color: 0xb5755a, roof: 0x8d5b45, crates: 4 }); shed(-168, -4, 0, 14, 10, { color: 0xd3cfc3, crates: 3 });
         tank(-156, 4, 2.2, 5); tank(-156, 11, 2.2, 5, 0xd6c78a);
         let ci = 0; for (const [x, z, ax, lv] of [[-188, -9, false, 0], [-185, -9, false, 0], [-185, -9, false, 1], [-160, 26, true, 0]]) container(x, z, ax, contCols[(ci++) % contCols.length], lv);
+      } else if (S.t === 'prison') {
+        // PRESÍDIO: pátio de concreto, muro alto (5 m) com portão ao norte, 4 torres de vigia, pátio de banho de sol com alambrado
+        pad(S.x0 + 1, S.z0 + 1, S.x1 - 1, S.z1 - 1, 0x9c978d);
+        const WH = 5, t = .4, MW = 0xcfc8b8, wall = (x0, z0, x1, z1) => { box(MPLAIN, Math.min(x0, x1) - t / 2, H, Math.min(z0, z1) - t / 2, Math.max(x0, x1) + t / 2, H + WH, Math.max(z0, z1) + t / 2, MW); col(x0 - t / 2, z0 - t / 2, x1 + t / 2, z1 + t / 2, H - 1, H + WH); box(MPLAIN, Math.min(x0, x1) - t / 2 - .05, H + WH, Math.min(z0, z1) - t / 2 - .05, Math.max(x0, x1) + t / 2 + .05, H + WH + .25, Math.max(z0, z1) + t / 2 + .05, 0x5a5a56); };
+        const gx = 26, gw = 3.2;
+        wall(S.x0 + 1, S.z0 + 1, gx - gw, S.z0 + 1); wall(gx + gw, S.z0 + 1, S.x1 - 1, S.z0 + 1); wall(S.x0 + 1, S.z1 - 1, S.x1 - 1, S.z1 - 1); wall(S.x0 + 1, S.z0 + 1, S.x0 + 1, S.z1 - 1); wall(S.x1 - 1, S.z0 + 1, S.x1 - 1, S.z1 - 1);
+        box(MC, gx - gw - .5, H + 4, S.z0 + .6, gx + gw + .5, H + WH + .4, S.z0 + 1.4, 0x8f8a7e);   // arco do portão
+        booth(gx + gw + 3, S.z0 + 4, -Math.PI / 2); barrier(gx - gw + .4, S.z0 + 2.2, gx + gw - .4);
+        tower(S.x0 + 5, S.z0 + 5, 0); tower(S.x1 - 5, S.z0 + 5, 0); tower(S.x0 + 5, S.z1 - 5, Math.PI); tower(S.x1 - 5, S.z1 - 5, Math.PI);
+        // pátio do banho de sol (alambrado) entre os blocos de celas e a quadra
+        const qx0 = 6, qx1 = 40, qz0 = 4, qz1 = 30; pad(qx0, qz0, qx1, qz1, 0x6f7f8f, MPLAIN); fence(qx0, qz0, qx1, qz0, [[24, 1.5]]); fence(qx0, qz1, qx1, qz1); fence(qx0, qz0, qx0, qz1); fence(qx1, qz0, qx1, qz1);
+        for (const [x, z] of [[-40, -30], [40, 32], [-40, 31]]) { box(MWD, x - .6, H, z - .6, x + .6, H + 1.2, z + .6); col(x - .6, z - .6, x + .6, z + .6, H - 1, H + 1.2); }
+      } else if (S.t === 'hospital') {
+        // HOSPITAL: estacionamento, heliponto no chão, cruz vermelha nas fachadas, ambulância
+        pad(S.x0 + 1, S.z0 + 1, S.x1 - 1, S.z1 - 1, 0xb7b3aa);
+        for (let x = S.x0 + 4; x < S.x1 - 6; x += 3.2) box(MPLAIN, x - .06, H + .06, S.z1 - 9, x + .06, H + .07, S.z1 - 2, 0xf0f0ea);   // vagas
+        { const hx = 20, hz = 15, r = 6; box(MPLAIN, hx - r, H + .06, hz - r, hx + r, H + .07, hz + r, 0x4b5057); box(MPLAIN, hx - 3, H + .07, hz - 3.2, hx - 2, H + .08, hz + 3.2, 0xf4f4ee); box(MPLAIN, hx + 2, H + .07, hz - 3.2, hx + 3, H + .08, hz + 3.2, 0xf4f4ee); box(MPLAIN, hx - 2, H + .07, hz - .5, hx + 2, H + .08, hz + .5, 0xf4f4ee); }
+        // cruz vermelha na fachada (frente, z0) e na lateral
+        const cross = (x, y, z, ax) => { const a = 1.6, b = .5; if (ax) { box(MPLAIN, x - a, y - b, z - .08, x + a, y + b, z, 0xd8231c); box(MPLAIN, x - b, y - a, z - .08, x + b, y + a, z, 0xd8231c); } else { box(MPLAIN, x - .08, y - b, z - a, x, y + b, z + a, 0xd8231c); box(MPLAIN, x - .08, y - a, z - b, x, y + a, z + b, 0xd8231c); } };
+        cross(0, H + 8.2, -8 - 6.5 - .02, 1); cross(-15.02, H + 8.2, -8, 0);
+        for (const [x, z] of [[-28, 20], [28, -20]]) { box(MWD, x - .55, H, z - .55, x + .55, H + 1.1, z + .55); col(x - .55, z - .55, x + .55, z + .55, H - 1, H + 1.1); }
       }
     }
   }
@@ -698,6 +722,11 @@
     { let sd2 = 4711; const r2 = () => (sd2 = (sd2 * 16807) % 2147483647) / 2147483647; for (const R of (window.ROADS || [])) { const p = R.pts; for (let k = 40; k < p.length - 40; k += 160 + Math.floor(r2() * 120)) { if (p[k][3]) continue; const a = p[k - 2], b = p[k + 2], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1, s_ = r2() < .5 ? -1 : 1; addCar(p[k][0] - dz / l * 6 * s_, p[k][1] + dx / l * 6 * s_, Math.atan2(dx, dz)); } } }
     // um buggy dentro de cada garagem, de frente para a rua (addCar recusa ponto dentro de construção: põe direto)
     for (const G of GAR) { const keep = FP.splice(0); try { addCar(G.x, G.z + (G.rot ? 1 : -1) * .4, G.rot ? Math.PI : 0); } finally { FP.push(...keep); } }
+    // mapa de 4 km: só ~11 veículos no mapa todo, bem espalhados (pelo menos 260 m um do outro)
+    { const keep = [], cand = CARS.filter(c => !c.heli && !c.glider); let sd3 = 911; const r3 = () => (sd3 = (sd3 * 16807) % 2147483647) / 2147483647;
+      cand.sort(() => r3() - .5);
+      for (const c of cand) if (keep.length < 11 && keep.every(k => Math.hypot(k.x - c.x, k.z - c.z) > 260)) keep.push(c);
+      for (let i = CARS.length - 1; i >= 0; i--) { const c = CARS[i]; if (c.heli || c.glider || keep.includes(c)) continue; sc.remove(c.g); CARS.splice(i, 1); } }
   } catch (e) { console.warn('cidade: buggies', e); }
   // ---------- PONTOS DE LOOT (combat/loot.js espalha os itens) ----------
   // um ponto por andar em cada prédio (às vezes dois), barracões/hangares e locais abertos; a Ilha Zênite tem loot melhor
@@ -716,7 +745,7 @@
     at('galpoes'); site(-200, 8, 2, 12); site(-170, 21, 1, 8); site(-168, -4, 1, 8);                                       // galpões
     at('cais'); site(48, 205, 2, 8); site(95, 205, 2, 14);                                                           // cais
     at('pedreira'); site(-201, -78, 1, 8); site(-172, -66, 1, 6); at('fazenda'); site(78, 38, 2, 10);                                    // pedreira, fazenda
-    at('escola'); site(30, 135, 1, 10); at('praia'); site(-50, 210, 2, 40); at('usina'); site(200, -15, 2, 16);                                  // quadra, praia, usina
+    at('escola'); site(30, 135, 1, 10); at('usina'); site(200, -15, 2, 16); at('prisao'); site(20, 18, 2, 10); site(-40, 0, 1, 4); at('hospital'); site(20, 15, 1, 6);                                  // quadra, praia, usina
     for (const G of GAR) LS.push({ x: G.x + 1.6, z: G.z, y: null, rich: 0 });                                // garagens
     window.DZLS = LS; }
   // fim da montagem do mapa: para de registrar o que entra na cena

@@ -168,4 +168,4 @@ setInterval(()=>{const S=SQ;if(!S||MPDONE)return;const dt=.05,A=AR;S.n2=(S.n2||0
 // ---- lobby: modos e botão iniciar
 MODES[2]=['squad','Mata-mata 4v4'];
 renderMp=function(){$('mpm').innerHTML=MODES.map(m=>'<button data-m="'+m[0]+'"'+(m[0]===GMODE?' class="sel"':'')+'>'+m[1]+'</button>').join('');$('mpc').innerHTML=CITIES.map(c=>'<button data-c="'+c.n+'"'+(c.n===GMAP?' class="sel"':'')+'>'+c.n+'</button>').join('');mapLbl()};
-go.onclick=()=>{if(GMODE==='pvp')autoPvp();else if(GMODE==='squad')queue('squad',8,sqStart);else queue('classic',100,clStart)};
+go.onclick=()=>{if(GMODE==='pvp')autoPvp();else if(GMODE==='squad')queue('squad',8,sqStart);else queue('classic',50,clStart)};

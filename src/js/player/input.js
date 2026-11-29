@@ -29,7 +29,7 @@ addEventListener('keydown',e=>keys[e.key.toLowerCase()]=1);addEventListener('key
 const $=id=>document.getElementById(id);
 const bam=$('bm'),sl=$('sl'),lpn=$('lp'),lpg=$('lpg');const bj=$('bj'),bc=$('bc'),bp=$('bp'),bf=$('bf'),lb=$('lb'),go=$('go'),msg=$('msg'),cross=$('cross');
 const lp=(a,b,t)=>a+(b-a)*t,sat=v=>Math.max(0,Math.min(1,v));
-let mode='lobby',gt=0,pc=0,kills=0,alive=100,hp=100,wp=null,ammo=0,fcd=0,firing=0,cw=0,tt=0,mt=0,si=0,pS=null,pD=null,sched=[],trt=0;
+let mode='lobby',gt=0,pc=0,kills=0,alive=50,hp=100,wp=null,ammo=0,fcd=0,firing=0,cw=0,tt=0,mt=0,si=0,pS=null,pD=null,sched=[],trt=0;
 const bots=[],loot=[];
 const ARM={vest:0,helm:0};let capHead=0,lastHS=0,dmgDone=0,rcA=0,lastHitBy=null,spec=null,ended=0,lastPing=0;
 let wasAir=null,insB=null,insK=0,kk=0,dw=1,curCity=null,nearDoor=null,slk='',silP=0,vmk='',ads=0,adk=0,oy=0,op=.25,lid=0,lkey='',lhid=0,sltxt='',cur=-1,rl=0,rlT=0,rlOn=0,cast=null,sd=0,fw=0,bk=0,rfk='',scp=0;const slots=[null,null,null],bag={smoke:0,band:0,med:0,knife:0,gren:0,gel:0,fuel:0,ammo:0,sc1:0,sc2:0,sc3:0,sil:0};
