@@ -1,0 +1,311 @@
+## CAMPO DE TREINO (mapa separado, igual ao do jogo antigo, sem nenhum texto ensinando):
+##  - arena de 80 m × 244 m com muros, talude de terra no fundo, bancada da linha de tiro com baias;
+##  - 4 mesas com todas as armas, todos os calibres de munição, acessórios, kits, bebidas, granadas,
+##    capacete, colete e mochila (o que for pego volta para a mesa em alguns segundos);
+##  - estande: alvos de metal a 10, 25, 50, 100, 150 e 200 m (caem quando atingidos e levantam sozinhos)
+##    e um alvo que anda de um lado para o outro a 40 m; som de metal no acerto (mais agudo na cabeça);
+##  - muretas e contêineres no campo para treinar cobertura;
+##  - sem zona, sem bots, sem morrer. O botão de sair volta ao lobby.
+extends Node3D
+
+const HW := 40.0            # meia largura
+const HD := 122.0           # meio comprimento
+const FL := 96.0            # linha de tiro (os alvos ficam para -Z)
+const TH := 0.95            # altura das mesas
+const TABLES := [Vector2(-14, FL + 9), Vector2(14, FL + 9), Vector2(-14, FL + 15), Vector2(14, FL + 15)]
+const TW := 22.0
+const DIST := [10, 25, 50, 100, 150, 200]
+const DZItems = preload("res://scripts/items.gd")
+
+var player
+var loot
+var targets: Array = []     # {g, piv, up, t, a, mov, ph, shapes}
+var spots: Array = []       # {key, n, pos, extra, id, gone}
+var _rt := 0.0
+var _snd := {}
+var start := Vector3(0, 0.1, FL + 5)
+
+func _mat(c: Color, rough := 0.85, metal := 0.0, tex: Texture2D = null, uv := Vector3.ONE) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = c
+	m.roughness = rough
+	m.metallic = metal
+	if tex:
+		m.albedo_texture = tex
+		m.uv1_scale = uv
+		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	return m
+
+## caixa desenhada (e com colisão se "solid")
+func _box(m: Material, a: Vector3, b: Vector3, solid := true, parent: Node3D = null) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = (b - a).abs()
+	bm.material = m
+	mi.mesh = bm
+	(parent if parent else self).add_child(mi)
+	mi.position = (a + b) * 0.5
+	if solid:
+		var sb := StaticBody3D.new()
+		var cs := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = bm.size
+		cs.shape = bs
+		sb.add_child(cs)
+		mi.add_child(sb)
+	return mi
+
+## textura de concreto com juntas (desenhada aqui, sem arquivo)
+func _concrete() -> ImageTexture:
+	var img := Image.create(256, 256, true, Image.FORMAT_RGB8)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	img.fill(Color8(155, 154, 147))
+	for i in 3500:
+		var v := rng.randf_range(0.47, 0.71)
+		img.set_pixel(rng.randi() % 256, rng.randi() % 256, Color(v, v, v - 0.02))
+	for k in range(0, 256, 64):
+		for j in 256:
+			img.set_pixel(k, j, Color8(110, 110, 106))
+			img.set_pixel(j, k, Color8(110, 110, 106))
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
+
+## desenho do alvo: anéis vermelhos no corpo de metal
+func _target_tex() -> ImageTexture:
+	var w := 128
+	var h := 256
+	var img := Image.create(w, h, true, Image.FORMAT_RGB8)
+	img.fill(Color8(232, 228, 218))
+	var c := Vector2(w * 0.5, h * 0.42)
+	for e in [[52.0, Color8(192, 57, 43)], [38.0, Color8(232, 228, 218)], [24.0, Color8(192, 57, 43)], [11.0, Color8(232, 228, 218)]]:
+		var r: float = e[0]
+		for y in h:
+			for x in w:
+				if Vector2(x, y).distance_to(c) < r:
+					img.set_pixel(x, y, e[1])
+	for x in w:
+		for t in 4:
+			img.set_pixel(x, t, Color8(51, 51, 51))
+			img.set_pixel(x, h - 1 - t, Color8(51, 51, 51))
+	for y in h:
+		for t in 4:
+			img.set_pixel(t, y, Color8(51, 51, 51))
+			img.set_pixel(w - 1 - t, y, Color8(51, 51, 51))
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
+
+func build() -> void:
+	add_to_group("explosivo")
+	var MW := _mat(Color8(185, 180, 168), 0.9)
+	var MS := _mat(Color8(74, 79, 85), 0.5, 0.6)
+	var MWD := _mat(Color8(122, 86, 54), 0.85)
+	var MY := _mat(Color8(224, 176, 32), 0.6)
+	var MR := _mat(Color8(154, 58, 42), 0.8)
+	# chão de concreto
+	var floor_m := _mat(Color8(142, 139, 132), 0.95, 0.0, _concrete(), Vector3((HW * 2 + 4) / 8.0, (HD * 2 + 4) / 8.0, 1))
+	var fl := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(HW * 2 + 4, HD * 2 + 4)
+	pm.material = floor_m
+	fl.mesh = pm
+	add_child(fl)
+	var fb := StaticBody3D.new()
+	var fcs := CollisionShape3D.new()
+	var fbs := BoxShape3D.new()
+	fbs.size = Vector3(HW * 2 + 40, 1, HD * 2 + 40)
+	fcs.shape = fbs
+	fcs.position = Vector3(0, -0.5, 0)
+	fb.add_child(fcs)
+	add_child(fb)
+	# grama em volta (de cima do muro se vê o campo)
+	var gr := MeshInstance3D.new()
+	var gp := PlaneMesh.new()
+	gp.size = Vector2(1200, 1200)
+	gp.material = _mat(Color8(92, 120, 64), 1.0)
+	gr.mesh = gp
+	gr.position.y = -0.02
+	add_child(gr)
+	# muros (o do fundo mais alto) e talude de terra atrás dos alvos
+	var W := 3.2
+	_box(MW, Vector3(-HW - 0.3, 0, -HD), Vector3(-HW + 0.3, W, HD))
+	_box(MW, Vector3(HW - 0.3, 0, -HD), Vector3(HW + 0.3, W, HD))
+	_box(MW, Vector3(-HW, 0, HD - 0.3), Vector3(HW, W, HD + 0.3))
+	_box(MW, Vector3(-HW, 0, -HD - 0.3), Vector3(HW, 8, -HD + 0.3))
+	_box(_mat(Color8(122, 106, 76), 1.0), Vector3(-HW, 0, -HD + 0.3), Vector3(HW, 6, -HD + 6))
+	# bancada da linha de tiro (dá para apoiar) com faixa amarela e as divisórias das baias
+	_box(MWD, Vector3(-30, 0, FL - 0.3), Vector3(30, 1.0, FL + 0.5))
+	_box(MY, Vector3(-30, 1.0, FL - 0.3), Vector3(30, 1.04, FL + 0.5), false)
+	for x in range(-24, 25, 8):
+		_box(MS, Vector3(x - 0.05, 1.04, FL + 0.3), Vector3(x + 0.05, 2.2, FL + 0.4), false)
+	# mesas das armas (atrás da linha)
+	for t in TABLES:
+		var tv: Vector2 = t
+		_box(MWD, Vector3(tv.x - TW / 2, TH - 0.06, tv.y - 0.7), Vector3(tv.x + TW / 2, TH, tv.y + 0.7))
+		for sx in [-1.0, 1.0]:
+			for k in [-1.0, 0.0, 1.0]:
+				var lx: float = tv.x + k * TW / 2.2
+				var lz: float = tv.y + sx * 0.6
+				_box(MS, Vector3(lx - 0.05, 0, lz - 0.05), Vector3(lx + 0.05, TH - 0.06, lz + 0.05), false)
+	# coberturas no campo: muretas e contêineres
+	for c in [[-26, 34, 6], [24, 60, 6], [-10, 80, 4], [28, 110, 8], [-28, 130, 6]]:
+		var z: float = FL - c[1]
+		var hw: float = c[2] * 0.5
+		_box(MW, Vector3(c[0] - hw, 0, z - 0.4), Vector3(c[0] + hw, 1.15, z + 0.4))
+	for c in [[-34, 70], [34, 95]]:
+		var z2: float = FL - c[1]
+		_box(MR, Vector3(c[0] - 1.22, 0, z2 - 3), Vector3(c[0] + 1.22, 2.6, z2 + 3))
+	# alvos com as placas de distância no chão
+	var tex := _target_tex()
+	var MT := _mat(Color.WHITE, 0.5, 0.4, tex)
+	var MH := _mat(Color8(232, 228, 218), 0.5, 0.4)
+	for i in DIST.size():
+		var x := -20.0 + i * 8.0
+		_target(Vector3(x, 0, FL - DIST[i]), false, MS, MT, MH)
+		_sign(Vector3(x, 0.03, FL - DIST[i] + 2.2), "%d m" % DIST[i])
+	_target(Vector3(0, 0, FL - 40), true, MS, MT, MH)
+	_sign(Vector3(-30, 0.03, FL - 38), "40 m")
+
+func _sign(p: Vector3, txt: String) -> void:
+	var l := Label3D.new()
+	l.text = txt
+	l.font = Game.font_title if Game.font_title else null
+	l.font_size = 96
+	l.pixel_size = 0.012
+	l.modulate = Color(0.95, 0.95, 0.92)
+	l.outline_size = 0
+	l.rotation = Vector3(-PI * 0.5, 0, 0)
+	l.position = p
+	add_child(l)
+
+func _target(p: Vector3, mov: bool, MS: Material, MT: Material, MH: Material) -> void:
+	var g := Node3D.new()
+	add_child(g)
+	g.position = p
+	_box(MS, Vector3(-0.45, 0, -0.25), Vector3(0.45, 0.25, 0.25), false, g)
+	_box(MS, Vector3(-0.04, 0, -0.04), Vector3(0.04, 0.5, 0.04), false, g)
+	var piv := Node3D.new()
+	piv.position.y = 0.5
+	g.add_child(piv)
+	# corpo (o desenho olha para a linha de tiro) e cabeça redonda
+	var body := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.52, 1.0, 0.04)
+	body.mesh = bm
+	body.material_override = MT
+	body.position.y = 0.5
+	piv.add_child(body)
+	var head := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.15
+	cm.bottom_radius = 0.15
+	cm.height = 0.04
+	head.mesh = cm
+	head.material_override = MH
+	head.rotation.x = PI * 0.5
+	head.position.y = 1.18
+	piv.add_child(head)
+	var T := {"g": g, "piv": piv, "up": true, "t": 0.0, "a": 0.0, "mov": mov, "ph": 0.0, "shapes": []}
+	for part in [[Vector3(0, 0.5, 0), false], [Vector3(0, 1.18, 0), true]]:
+		var sb := StaticBody3D.new()
+		var cs := CollisionShape3D.new()
+		if part[1]:
+			var cy := CylinderShape3D.new()
+			cy.radius = 0.155
+			cy.height = 0.05
+			cs.shape = cy
+			cs.rotation.x = PI * 0.5
+		else:
+			var bs := BoxShape3D.new()
+			bs.size = Vector3(0.52, 1.0, 0.06)
+			cs.shape = bs
+		sb.add_child(cs)
+		sb.position = part[0]
+		piv.add_child(sb)
+		(T.shapes as Array).append(cs)
+		sb.set_meta("on_shot", _on_shot.bind(T, part[1]))
+	targets.append(T)
+
+## acerto num alvo: cai para trás com o som de metal (mais agudo na cabeça)
+func _on_shot(_p: Vector3, _d: Vector3, T: Dictionary, head: bool) -> void:
+	if not T.up:
+		return
+	_knock(T, head)
+
+func _knock(T: Dictionary, head: bool) -> void:
+	T.up = false
+	T.t = 0.0
+	for cs in T.shapes:
+		(cs as CollisionShape3D).set_deferred("disabled", true)
+	var name := "alvo_cabeca" if head else "alvo_corpo"
+	if not _snd.has(name):
+		_snd[name] = load("res://assets/sfx/armas/%s.ogg" % name)
+	var a := AudioStreamPlayer3D.new()
+	a.stream = _snd[name]
+	a.unit_size = 30.0
+	a.max_distance = 400.0
+	add_child(a)
+	a.global_position = (T.g as Node3D).global_position + Vector3(0, 1.2, 0)
+	a.play()
+	a.finished.connect(a.queue_free)
+
+## granada derruba os alvos perto
+func on_blast(p: Vector3, R: float) -> void:
+	for T in targets:
+		if T.up and (T.g as Node3D).global_position.distance_to(p) < maxf(4.0, R):
+			_knock(T, false)
+
+## itens nas mesas (voltam depois de pegos)
+func stock(l) -> void:
+	loot = l
+	var L := []
+	for k in DZItems.WEAPONS:
+		L.append([k, 1, {"mag": int(DZItems.WEAPONS[k].mag)}])
+	for c in DZItems.CAL:
+		L.append(["ammo:" + c, int(DZItems.CAL[c].box), {}])
+		L.append(["ammo:" + c, int(DZItems.CAL[c].box), {}])
+	for k in ["holo", "luneta2", "luneta4", "luneta8", "silenciador", "bandagem", "socorros", "kit_medico", "energetico", "analgesico",
+			"granada", "granada", "fumaca", "atordoante", "capacete3", "colete3", "mochila3"]:
+		L.append([k, 5 if k == "bandagem" else 1, {}])
+	var per := int(ceil(L.size() / float(TABLES.size())))
+	for i in L.size():
+		var tv: Vector2 = TABLES[i / per]
+		var k := i % per
+		var x := tv.x - TW / 2 + 1.0 + k * (TW - 2.0) / maxf(1.0, per - 1.0)
+		var s := {"key": L[i][0], "n": L[i][1], "extra": L[i][2], "pos": Vector3(x, TH + 0.01, tv.y), "id": -1, "gone": 0.0}
+		spots.append(s)
+		_put(s)
+
+func _put(s: Dictionary) -> void:
+	s.id = loot.add(s.key, s.n, s.pos, 0.0, (s.extra as Dictionary).duplicate(true))
+	s.gone = 0.0
+
+func ground(_x: float, _z: float, _from := 400.0) -> float:
+	return 0.0
+
+func _process(dt: float) -> void:
+	for T in targets:
+		var g: Node3D = T.g
+		if T.mov:
+			T.ph += dt * 0.45
+			g.position.x = sin(T.ph) * 22.0
+		if T.up:
+			T.a = maxf(0.0, T.a - dt * 5.0)
+		else:
+			T.t += dt
+			T.a = minf(1.0, T.a + dt * 7.0)
+			if T.t > 2.5:
+				T.up = true
+				for cs in T.shapes:
+					(cs as CollisionShape3D).set_deferred("disabled", false)
+		(T.piv as Node3D).rotation.x = -T.a * 1.45
+	if player:
+		player.hp = 100.0              # no treino ninguém morre
+	_rt += dt
+	if _rt > 1.0 and loot:
+		_rt = 0.0
+		for s in spots:
+			if not loot.items.has(s.id):
+				s.gone += 1.0
+				if s.gone >= 4.0:
+					_put(s)

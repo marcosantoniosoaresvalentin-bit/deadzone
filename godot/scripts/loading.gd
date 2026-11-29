@@ -53,15 +53,16 @@ func _ready() -> void:
 	pc.size = Vector2(60, 24)
 	pc.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	ResourceLoader.load_threaded_request(SCENE)
-	for tp in DZMap.tile_paths():
-		ResourceLoader.load_threaded_request(tp)
+	if Game.sel.tab != "tr":          # o campo de treino não usa os blocos da ilha
+		for tp in DZMap.tile_paths():
+			ResourceLoader.load_threaded_request(tp)
 
 func _process(dt: float) -> void:
 	var prog := []
 	var st := ResourceLoader.load_threaded_get_status(SCENE, prog)
 	var target: float = (prog[0] if prog.size() > 0 else 0.0) * 0.2
 	# blocos do mapa
-	var paths := DZMap.tile_paths()
+	var paths := DZMap.tile_paths() if Game.sel.tab != "tr" else []
 	var done := 0.0
 	var all := true
 	for tp in paths:

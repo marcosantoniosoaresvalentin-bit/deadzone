@@ -569,6 +569,11 @@ func _try_fire(W: Dictionary) -> void:
 		elif did >= 0:
 			# porta: a bala lasca a madeira e tira vida dela (sem vida, quebra)
 			doors.damage(did, dmg * (1.6 if pellets > 1 else 1.0), p, d)
+		elif not h.is_empty() and (h.collider as Object).has_meta("on_shot"):
+			# alvo do campo de treino
+			((h.collider as Object).get_meta("on_shot") as Callable).call(p, d)
+			hit_any = true
+			_impact(p, n, false)
 		elif not h.is_empty():
 			_impact(p, n, false)
 		if i < 2:
@@ -748,6 +753,9 @@ func _punch_hit_test() -> void:
 	var did: int = doors.door_of(h) if doors else -1
 	if did >= 0:
 		doors.damage(did, 34.0, h.position, dir, false, "soco_porta")
+		return
+	if not h.is_empty() and (h.collider as Object).has_meta("on_shot"):
+		((h.collider as Object).get_meta("on_shot") as Callable).call(h.position, dir)
 		return
 	if not h.is_empty():
 		_play(snd2, "portas/soco_porta", -8.0, 0.8)

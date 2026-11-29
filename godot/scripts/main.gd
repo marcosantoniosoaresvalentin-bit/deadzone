@@ -5,7 +5,8 @@
 ## --loot=semente fixa o loot.
 extends Node3D
 
-var world: DZMap
+var world                    # a ilha (DZMap) ou o campo de treino (training.gd)
+var training := false
 const SPAWN := Vector2(250, -400)   # Nova Esperança
 var player: DZPlayer
 var bots: DZBots
@@ -25,7 +26,11 @@ func _ready() -> void:
 	if Game.music:
 		Game.music.stop()     # a partida começou: a música some devagar
 	_environment()
-	world = DZMap.new()
+	training = Game.sel.tab == "tr" or "--treino" in OS.get_cmdline_user_args()
+	if training:
+		world = load("res://scripts/training.gd").new()
+	else:
+		world = DZMap.new()
 	add_child(world)
 	world.build()
 	player = DZPlayer.new()
@@ -62,16 +67,32 @@ func _ready() -> void:
 			seed = int(a.substr(8))
 		if a.begins_with("--loot="):
 			loot_seed = int(a.substr(7))
-	loot.call("setup", player, loot_seed)
-	gun.call("setup", player, bots, loot)
-	player.gun = gun
-	# portas: abrem, fecham e quebram
-	doors = load("res://scripts/doors.gd").new()
-	add_child(doors)
-	doors.call("setup", world, player)
-	player.doors = doors
-	gun.doors = doors
-	if in_plane:
+	if training:
+		# campo de treino: sem avião, sem bots, sem loot do mapa; itens nas mesas
+		loot.call("setup_empty", player)
+		gun.call("setup", player, bots, loot)
+		player.gun = gun
+		player.immortal = true
+		world.player = player
+		world.stock(loot)
+		player.global_position = world.start
+		player.yaw = 0.0
+		player.pitch = -0.05
+		player.model.rotation.y = PI
+		in_plane = false
+	else:
+		loot.call("setup", player, loot_seed)
+		gun.call("setup", player, bots, loot)
+		player.gun = gun
+		# portas: abrem, fecham e quebram
+		doors = load("res://scripts/doors.gd").new()
+		add_child(doors)
+		doors.call("setup", world, player)
+		player.doors = doors
+		gun.doors = doors
+	if training:
+		pass
+	elif in_plane:
 		# todo mundo no avião
 		drop = load("res://scripts/drop.gd").new()
 		add_child(drop)
@@ -92,6 +113,8 @@ func _ready() -> void:
 			add_child(load("res://tools/actest.gd").new())
 		if a == "--combate":
 			add_child(load("res://tools/combat_test.gd").new())
+		if a == "--treinoteste":
+			add_child(load("res://tools/training_test.gd").new())
 		if a == "--portas":
 			add_child(load("res://tools/door_test.gd").new())
 	hud = DZHud.new()

@@ -17,6 +17,10 @@ var player: Node3D
 var _t := 0.0
 var _w_total := 0.0
 
+## sem o loot do mapa (campo de treino: os itens ficam nas mesas)
+func setup_empty(p: Node3D) -> void:
+	player = p
+
 func setup(p: Node3D, seed := -1) -> void:
 	player = p
 	var res: Resource = load("res://map/loot.res")

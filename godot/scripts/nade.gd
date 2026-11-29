@@ -179,6 +179,7 @@ func _explode() -> void:
 	# portas perto quebram; um pouco mais longe escancaram
 	if doors:
 		doors.blast(global_position, 7.0, 280.0)
+	get_tree().call_group("explosivo", "on_blast", global_position, 7.0)
 	get_tree().create_timer(4.0).timeout.connect(queue_free)
 
 func _smoke() -> void:

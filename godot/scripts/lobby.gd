@@ -276,7 +276,7 @@ func _process(dt: float) -> void:
 
 func _training() -> void:
 	Game.sel.tab = "tr"
-	Game.sel.map = "Sala de Treino"
+	Game.sel.map = "Campo de Treino"
 	_refresh()
 	_start()
 

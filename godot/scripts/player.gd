@@ -61,6 +61,7 @@ var use_t := 0.0
 var use_len := 1.0
 var _shake := 0.0
 var stun := 0.0              # atordoado (0..1)
+var immortal := false        # campo de treino: ninguém morre
 var hurt_cb: Callable        # HUD: tela vermelha ao levar dano
 var cam_side := 0.5          # câmera atrás do ombro direito (m para o lado)
 var cam_h := 1.65            # altura da câmera
@@ -737,6 +738,8 @@ func hurt(amount: float, head := false, explosive := false) -> void:
 		if inv.vest_hp <= 0.0:
 			inv.vest = ""
 	hp -= amount - absorbed
+	if immortal:
+		hp = maxf(hp, 1.0)
 	cancel_use()
 	if hurt_cb.is_valid():
 		hurt_cb.call(amount)

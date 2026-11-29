@@ -632,8 +632,8 @@ func _draw_scope(vs: Vector2, c: Vector2, z: float) -> void:
 func _draw_counts(vs: Vector2) -> void:
 	var par: Node = player.get_parent()
 	var bt = par.get("bots") if par else null
-	if bt == null:
-		return
+	if bt == null or (bt.list as Array).is_empty():
+		return                         # treino: sem vivos/abates
 	var alive: int = int(bt.alive) + (0 if player.dead else 1)
 	var kills: int = int(bt.kills)
 	var y := 42.0
