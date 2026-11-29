@@ -29,6 +29,7 @@ var att_scope: MeshInstance3D
 var att_muzzle: MeshInstance3D
 var backs: Array = []
 var trigger := false
+var _pressed := false           # toque rápido no botão (mesmo que solte antes do próximo quadro)
 var ads := false
 var reloading := false
 var rl_t := 0.0
@@ -57,6 +58,12 @@ var _holes: Array = []
 var _fx: Array = []
 var _stowed := false            # curando: a arma da mão vai para as costas
 var _shown_body := true
+var doors                       # portas do mapa (tiro e soco quebram)
+var punch_t := -1.0             # soco em andamento (s); -1 = parado
+var _punch_cd := 0.0
+var _punch_hit := false
+var _guard := 0.0               # guarda alta depois do soco
+var _punch_side := 1.0          # alterna direita/esquerda
 
 func setup(p, b, l) -> void:
 	player = p
@@ -146,7 +153,7 @@ func setup(p, b, l) -> void:
 
 func _snd(name: String) -> AudioStream:
 	if not _sounds.has(name):
-		_sounds[name] = load("res://assets/sfx/armas/%s.ogg" % name)
+		_sounds[name] = load(("res://assets/sfx/%s.ogg" if name.contains("/") else "res://assets/sfx/armas/%s.ogg") % name)
 	return _sounds[name]
 
 func _play(p: AudioStreamPlayer3D, name: String, vol := 0.0, pitch := 1.0) -> void:
@@ -163,6 +170,12 @@ static func _pt(v) -> Vector3:
 	if v == null:
 		return Vector3.ZERO
 	return Vector3(0, float(v[1]) / 100.0, -float(v[0]) / 100.0)
+
+## botão de atirar/socar: apertou (true) ou soltou (false)
+func press(on: bool) -> void:
+	trigger = on
+	if on:
+		_pressed = true
 
 ## aproximação da mira da arma na mão (1 = sem luneta)
 func zoom() -> float:
@@ -304,16 +317,23 @@ func _process(dt: float) -> void:
 		rl_t += dt
 		if rl_t >= rl_len:
 			_finish_reload()
+	# sem arma na mão: soco
+	var fists: bool = not has_weapon() and throw_key == "" and on_ground and not prone and not healing
 	if throw_key != "":
 		_throw_tick(dt, armed and not prone)
 	elif armed and has_weapon():
 		var W: Dictionary = inv.weapon_data()
 		var auto: bool = W.auto
-		if trigger and (auto or not _trig_was):
+		if (trigger or _pressed) and (auto or not _trig_was or _pressed):
 			_try_fire(W)
+		_trig_was = trigger
+	elif fists:
+		_punch_tick(dt)
 		_trig_was = trigger
 	else:
 		_trig_was = trigger
+		punch_t = -1.0
+	_pressed = false
 	# guardar a arma da mão nas costas enquanto cura
 	var stow: bool = healing and on_ground
 	if stow != _stowed:
@@ -321,6 +341,8 @@ func _process(dt: float) -> void:
 		refresh()
 	if stow and not prone:
 		_heal_pose(dt)
+	elif fists and (punch_t >= 0.0 or _guard > 0.0):
+		_punch_pose(dt)
 	else:
 		_place(dt, armed and not (throw_key != "" and prone))
 	_place_backs()
@@ -536,6 +558,7 @@ func _try_fire(W: Dictionary) -> void:
 		# queda do dano com a distância
 		dmg *= lerpf(1.0, 0.55, clampf(dist / rng, 0.0, 1.0))
 		var bh: Dictionary = bots.ray_hit(o, d, dist) if bots else {}
+		var did: int = doors.door_of(h) if doors and bh.is_empty() else -1
 		if not bh.is_empty():
 			p = bh.point
 			var head: bool = bh.head
@@ -543,6 +566,9 @@ func _try_fire(W: Dictionary) -> void:
 			killed = killed or res == 2
 			hit_any = true
 			_impact(p, -d, true)
+		elif did >= 0:
+			# porta: a bala lasca a madeira e tira vida dela (sem vida, quebra)
+			doors.damage(did, dmg * (1.6 if pellets > 1 else 1.0), p, d)
 		elif not h.is_empty():
 			_impact(p, n, false)
 		if i < 2:
@@ -674,6 +700,99 @@ func _impact(p: Vector3, n: Vector3, blood: bool) -> void:
 		_holes.append(hole)
 		if _holes.size() > 40:
 			(_holes.pop_front() as Node).queue_free()
+
+# ---------------- soco (sem arma) ----------------
+func punching() -> bool:
+	return punch_t >= 0.0 or _guard > 0.3
+
+func _punch_tick(dt: float) -> void:
+	_punch_cd -= dt
+	_guard = maxf(0.0, _guard - dt)
+	if (_pressed or (trigger and not _trig_was)) and _punch_cd <= 0.0:
+		punch_t = 0.0
+		_punch_cd = 0.42
+		_punch_hit = false
+		_punch_side = -_punch_side
+		aim_w = 1.0
+		ready_t = 0.0
+	if punch_t >= 0.0:
+		punch_t += dt
+		if punch_t >= 0.11 and not _punch_hit:
+			_punch_hit = true
+			_punch_hit_test()
+		if punch_t >= 0.34:
+			punch_t = -1.0
+			_guard = 1.2
+	elif trigger and _punch_cd <= 0.0:
+		_trig_was = false              # segurando o botão: continua socando
+
+## acertou? porta (madeira), bot (corpo) ou só o ar
+func _punch_hit_test() -> void:
+	var sh := _bone_world("RightArm")
+	var shl := _bone_world("LeftArm")
+	var chest := (sh + shl) * 0.5
+	var dir := (aim_point - chest)
+	dir.y = clampf(dir.y, -0.5 * Vector2(dir.x, dir.z).length(), 0.5 * Vector2(dir.x, dir.z).length())
+	dir = dir.normalized()
+	var reach := 1.35
+	var q := PhysicsRayQueryParameters3D.create(chest, chest + dir * reach)
+	q.exclude = [player.get_rid()]
+	var h := get_world_3d().direct_space_state.intersect_ray(q)
+	var bh: Dictionary = bots.ray_hit(chest, dir, reach) if bots else {}
+	if not bh.is_empty():
+		var res: int = bots.damage(bh.bot, 14.0, false)
+		_play(snd2, "soco_corpo", -2.0, randf_range(0.95, 1.05))
+		if hit_cb.is_valid():
+			hit_cb.call(res == 2)
+		return
+	var did: int = doors.door_of(h) if doors else -1
+	if did >= 0:
+		doors.damage(did, 34.0, h.position, dir, false, "soco_porta")
+		return
+	if not h.is_empty():
+		_play(snd2, "portas/soco_porta", -8.0, 0.8)
+		return
+	_play(snd2, "soco_vento", -6.0, randf_range(0.95, 1.1))
+
+## braços no soco: guarda alta e o braço sai reto (alterna os lados)
+func _punch_pose(dt: float) -> void:
+	if hold == null:
+		return
+	var model: Node3D = player.model
+	var sh := _bone_world("RightArm")
+	var shl := _bone_world("LeftArm")
+	var chest := (sh + shl) * 0.5
+	var fwd := Vector3(sin(model.rotation.y), 0, cos(model.rotation.y))
+	var up := Vector3.UP
+	var rt := fwd.cross(up).normalized()
+	var k := 0.0
+	if punch_t >= 0.0:
+		var u := punch_t / 0.34
+		k = u / 0.35 if u < 0.35 else maxf(0.0, 1.0 - (u - 0.35) / 0.65)
+		k = smoothstep(0.0, 1.0, k)
+	var gr := chest + fwd * 0.24 + up * 0.1 + rt * 0.13
+	var gl := chest + fwd * 0.26 + up * 0.12 - rt * 0.12
+	var hit := chest + fwd * 0.6 + up * 0.08
+	if _punch_side > 0.0:
+		hold.rh = gr.lerp(hit + rt * 0.04, k)
+		hold.lh = gl
+	else:
+		hold.rh = gr
+		hold.lh = gl.lerp(hit - rt * 0.04, k)
+	hold.rdir = fwd.lerp(up, 0.15).normalized()
+	hold.ldir = fwd.lerp(up, 0.15).normalized()
+	hold.racross = -up
+	hold.lacross = -up
+	hold.rpole = rt * 0.6 - up
+	hold.lpole = -rt * 0.6 - up
+	hold.trigger_finger = false
+	hold.rcurl = 1.25
+	hold.lcurl = 1.25
+	hold.right_on = true
+	hold.left_on = true
+	hold.pitch = 0.0
+	hold.side = rt
+	hold.amount = move_toward(hold.amount, 1.0 if (punch_t >= 0.0 or _guard > 0.3) else 0.0, dt * 10.0)
 
 # ---------------- cura ----------------
 ## braços usando o item: bandagem (a mão direita dá voltas no antebraço esquerdo), kit (as duas mãos
@@ -809,6 +928,7 @@ func _throw() -> void:
 	n.kind = throw_key
 	n.player = player
 	n.bots = bots
+	n.doors = doors
 	get_tree().current_scene.add_child(n)
 	n.global_position = wnode.global_position
 	n.linear_velocity = _throw_vel() + Vector3(player.velocity.x, 0, player.velocity.z) * 0.5

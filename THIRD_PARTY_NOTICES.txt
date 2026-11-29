@@ -82,4 +82,10 @@ Armas, itens e sons de combate da versão Godot (godot/assets/weapons, godot/ass
 - Zumbido no ouvido depois da granada atordoante: gerado pelo próprio jogo
 Todos os sons foram recortados, filtrados e mixados para o jogo.
 
+Sons das portas e do soco da versão Godot (godot/assets/sfx/portas e soco_* em godot/assets/sfx/armas):
+- Porta abrindo e fechando: "Door Open, Door Close Set" — qubodup (https://opengameart.org/content/door-open-door-close-set) — CC0
+- Tiro na madeira e porta quebrando: "35 wooden cracks/hits/destructions" — Independent.nu (https://opengameart.org/content/35-wooden-crackshitsdestructions) — CC0
+- Soco: "37 hits/punches" — Independent.nu (https://opengameart.org/content/37-hitspunches) — CC0 — e "Swishes Sound Pack" (listado acima) — CC0
+Recortados, filtrados e mixados para o jogo.
+
 Música do lobby e da tela de carregamento (versão Godot): "Dead-Zone", criada pelo dono do jogo no Suno (plano pago).

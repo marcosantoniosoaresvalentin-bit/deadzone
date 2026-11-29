@@ -1,6 +1,6 @@
 ## Deadzone (Godot) — PARTIDA DE TESTE: o mapa real de 4 × 4 km, seu personagem, 20 bots e controles
 ## de toque. Começa dentro do avião: todos saltam de paraquedas e pousam na ilha. Nos prédios tem loot
-## (armas, munição, kits, granadas, capacetes, coletes, mochilas e acessórios).
+## (armas, munição, kits, granadas, capacetes, coletes, mochilas e acessórios) e as portas abrem e quebram.
 ## Testes no computador: --spawn=x,z[,giro] começa no chão (sem avião); --plane=semente fixa o caminho;
 ## --loot=semente fixa o loot.
 extends Node3D
@@ -13,6 +13,7 @@ var hud: DZHud
 var drop: Node3D
 var loot: Node3D             # itens do chão (loot.gd)
 var gun: Node3D              # armas do jogador (gun.gd)
+var doors: Node3D            # portas do mapa (doors.gd)
 var _air_view := false
 var sun: DirectionalLight3D
 var env: Environment
@@ -64,6 +65,12 @@ func _ready() -> void:
 	loot.call("setup", player, loot_seed)
 	gun.call("setup", player, bots, loot)
 	player.gun = gun
+	# portas: abrem, fecham e quebram
+	doors = load("res://scripts/doors.gd").new()
+	add_child(doors)
+	doors.call("setup", world, player)
+	player.doors = doors
+	gun.doors = doors
 	if in_plane:
 		# todo mundo no avião
 		drop = load("res://scripts/drop.gd").new()
@@ -85,6 +92,8 @@ func _ready() -> void:
 			add_child(load("res://tools/actest.gd").new())
 		if a == "--combate":
 			add_child(load("res://tools/combat_test.gd").new())
+		if a == "--portas":
+			add_child(load("res://tools/door_test.gd").new())
 	hud = DZHud.new()
 	hud.player = player
 	hud.main = self

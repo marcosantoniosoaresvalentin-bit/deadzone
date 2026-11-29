@@ -52,6 +52,7 @@ var move_in := Vector2.ZERO  # joystick (x = lado, y = frente)
 var inv = DZInv.new()        # mochila e equipamento
 var gun                      # armas na mão / costas
 var loot                     # itens do chão
+var doors                    # portas do mapa (abrir, fechar, quebrar)
 var hp := 100.0              # vida
 var boost := 0.0             # energia (bebida/analgésico): cura devagar enquanto dura
 var dead := false
@@ -287,7 +288,7 @@ func _physics_process(dt: float) -> void:
 		else:
 			model.rotation.y = lerp_angle(model.rotation.y, target, minf(1.0, dt * 12.0))
 	# com a arma apontada o corpo fica virado para onde a mira está (anda de lado/de costas)
-	if gun and gun.aim_w > 0.4 and stance != Stance.PRONE and (gun.has_weapon() or gun.throw_key != ""):
+	if gun and gun.aim_w > 0.4 and stance != Stance.PRONE and (gun.has_weapon() or gun.throw_key != "" or gun.punching()):
 		model.rotation.y = lerp_angle(model.rotation.y, atan2(f.x, f.z), minf(1.0, dt * 14.0))
 	velocity.x = dir.x * sp
 	velocity.z = dir.z * sp
@@ -308,6 +309,14 @@ func _physics_process(dt: float) -> void:
 	# não deixa cair no mar para sempre
 	if global_position.y < -20:
 		_to_beach()
+
+## para onde o jogador quer andar (analógico ou corrida travada), no chão; zero parado
+func intent_dir() -> Vector3:
+	var f := Vector3(-sin(yaw), 0, -cos(yaw))
+	var r := Vector3(cos(yaw), 0, -sin(yaw))
+	if sprint:
+		return f
+	return r * move_in.x + f * move_in.y
 
 ## câmera no chão: atrás do ombro direito (o personagem fica à esquerda e o meio da tela livre para a
 ## mira); mirando chega mais perto do ombro; com luneta (2x ou mais) vai para o olho (1ª pessoa) e o

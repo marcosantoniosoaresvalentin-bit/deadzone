@@ -11,6 +11,7 @@ const DZModels = preload("res://scripts/models.gd")
 var kind := "granada"
 var player
 var bots
+var doors                       # portas do mapa (a explosão quebra/escancara)
 var _t := 0.0
 var _done := false
 var _snd: AudioStreamPlayer3D
@@ -175,6 +176,9 @@ func _explode() -> void:
 			var d2 := bp.distance_to(global_position)
 			if d2 < R and _visible_from(bp):
 				bots.damage(b, 150.0 * pow(1.0 - d2 / R, 1.4), false)
+	# portas perto quebram; um pouco mais longe escancaram
+	if doors:
+		doors.blast(global_position, 7.0, 280.0)
 	get_tree().create_timer(4.0).timeout.connect(queue_free)
 
 func _smoke() -> void:

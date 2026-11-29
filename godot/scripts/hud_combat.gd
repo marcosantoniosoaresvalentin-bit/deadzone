@@ -1,7 +1,8 @@
 ## HUD de combate (botões só com ícones, como nos battle royales):
 ##  - mira no centro (abre com a imprecisão do tiro) e marcador de acerto (vermelho = derrubou);
-##  - atirar (direita, grande; arrastar em cima dele gira a câmera) e outro atirar à esquerda; mirar;
-##    recarregar; granada (cada toque passa para o próximo tipo e depois volta para a arma);
+##  - atirar (direita, grande; arrastar em cima dele gira a câmera) e outro atirar à esquerda (sem arma
+##    viram soco); mirar; recarregar; granada (cada toque passa para o próximo tipo e depois volta para a
+##    arma); porta perto: abrir/fechar;
 ##  - embaixo: mochila, as 3 armas (foto, balas no pente / na mochila; tocar = sacar ou guardar), cura
 ##    (abre as curas que você tem) e a vida (energia em amarelo); capacete e colete com o nível;
 ##  - à direita do meio: o que está no chão perto (foto, nome e quantidade; tocar = pegar);
@@ -23,6 +24,7 @@ var b_reload: Button
 var b_throw: Button
 var b_heal: Button
 var b_bag: Button
+var b_door: Button               # abrir/fechar a porta perto
 var slots: Array = []
 var slot_lbl: Array = []
 var slot_img: Array = []
@@ -47,6 +49,9 @@ var _hurt := 0.0
 var font: Font
 var _icons := {}
 var _sil: ShaderMaterial
+var _fist := false
+var _door_open := false
+var _tex := {}
 const SLOT_W := [150.0, 150.0, 110.0]
 const SLOT_X := [-213.0, -55.0, 103.0]
 
@@ -85,6 +90,13 @@ func setup(p, h) -> void:
 	b_fire2 = hud._ibtn(self, "fire", 84.0)
 	hud._corner(b_fire2, 0, 1, Vector2(64, -470))
 	hud.tb(b_fire2, {"down": _fire_on, "up": _fire_off})
+	# porta perto: abrir/fechar (o ícone mostra o que o toque faz)
+	b_door = hud._ibtn(self, "door_open", 64.0)
+	hud._corner(b_door, 1, 0.5, Vector2(-374, -72))
+	hud.tb(b_door, {"down": _door_pressed})
+	b_door.visible = false
+	for k in ["fire", "fist", "door_open", "door_close"]:
+		_tex[k] = load("res://assets/icons/hud/%s.svg" % k)
 	# embaixo: mochila, armas, cura
 	b_bag = hud._ibtn(self, "bag", 60.0)
 	hud._corner(b_bag, 0.5, 1, Vector2(-285, -94))
@@ -140,11 +152,16 @@ func setup(p, h) -> void:
 	gun.hit_cb = _on_hit
 	player.hurt_cb = _on_hurt
 
+func _door_pressed() -> void:
+	var dr = player.doors
+	if dr and dr.near_id >= 0:
+		dr.toggle(dr.near_id, player.global_position)
+
 func _fire_on() -> void:
-	gun.trigger = true
+	gun.press(true)
 
 func _fire_off() -> void:
-	gun.trigger = false
+	gun.press(false)
 
 func _toggle_ads() -> void:
 	gun.ads = (not gun.ads) and gun.has_weapon()
@@ -467,8 +484,22 @@ func _process(dt: float) -> void:
 	var has_w: bool = gun.has_weapon()
 	var armed: bool = has_w or gun.throw_key != ""
 	var free: bool = not bag_panel.visible
-	b_fire.visible = ground and armed
-	b_fire2.visible = ground and armed and free
+	# sem arma: o botão de atirar vira o de soco (punho)
+	var fists: bool = not armed and player.stance != DZPlayer.Stance.PRONE and player.using == ""
+	b_fire.visible = ground and (armed or fists)
+	b_fire2.visible = ground and (armed or fists) and free
+	if fists != _fist:
+		_fist = fists
+		b_fire.icon = _tex["fist" if fists else "fire"]
+		b_fire2.icon = _tex["fist" if fists else "fire"]
+	var dr = player.doors
+	var dn: int = dr.near_id if dr else -1
+	b_door.visible = ground and dn >= 0 and free
+	if b_door.visible:
+		var op: bool = dr.is_open(dn)
+		if op != _door_open:
+			_door_open = op
+			b_door.icon = _tex["door_close" if op else "door_open"]
 	b_aim.visible = ground and has_w
 	b_reload.visible = ground and has_w
 	b_throw.visible = ground and not player.inv.list_type(["throw"]).is_empty()
