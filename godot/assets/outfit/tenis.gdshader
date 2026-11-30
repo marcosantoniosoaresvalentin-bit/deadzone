@@ -17,7 +17,7 @@ varying vec3 fp;     // (x ao meio, y, z)
 varying vec3 fn;     // (fora, cima, trás)
 
 float collar(float y) {
-	return 7.4 + 1.3 * smoothstep(2.5, 7.0, y) + 4.2 * smoothstep(-0.5, -4.8, y) - 2.2 * smoothstep(-9.0, -14.0, y);
+	return 8.4 + 1.6 * smoothstep(2.0, 7.0, y) + 5.4 * smoothstep(-0.5, -4.5, y) - 2.0 * smoothstep(-9.0, -14.0, y);
 }
 
 float seg(vec2 p, vec2 a, vec2 b) {
@@ -45,16 +45,15 @@ void fragment() {
 	float cz = collar(y);
 	// --- camurça: biqueira, contraforte do calcanhar, ilhoses ---
 	float toe = smoothstep(-12.6, -13.2, y + 0.35 * (z - 3.0));
-	float heel = smoothstep(4.0, 4.6, y - 0.45 * (z - 2.5)) * (1.0 - smoothstep(cz - 1.3, cz - 1.0, z));
+	float heel = smoothstep(4.0, 4.6, y - 0.45 * (z - 3.5)) * (1.0 - smoothstep(cz - 1.3, cz - 1.0, z));
 	float eye = (smoothstep(1.4, 1.7, abs(xr)) - smoothstep(3.2, 3.5, abs(xr))) * step(-12.8, y) * step(y, -0.8) * smoothstep(0.15, 0.35, up);
-	float suede = max(heel, eye) * step(3.0, z);
+	float suede = max(heel, eye) * step(4.0, z);
 	col = mix(col, c_camurca * (0.85 + 0.35 * fine), suede);
 	rough = mix(rough, 0.97, suede);
 	// furinhos de ventilação na biqueira de couro
 	vec2 g = fract(vec2(y, z + xr * 0.5) * 1.45) - 0.5;
 	float holes = (1.0 - smoothstep(0.1, 0.16, length(g))) * smoothstep(-15.5, -16.5, y) * step(4.2, z) * step(z, 6.0) * smoothstep(0.2, 0.5, up);
-	col *= 1.0 - 0.45 * holes;
-	h -= holes * 0.06;
+	holes = 0.0;
 	// costura em volta das peças de camurça
 	float edgeTo = abs(y + 0.35 * (z - 3.0) + 12.9);
 	float edgeHe = abs(y - 0.45 * (z - 2.5) - 4.3);
@@ -64,8 +63,8 @@ void fragment() {
 	h -= st * 0.02;
 	// --- raio amarelo na lateral (marca DZ), com borda preta ---
 	vec2 q = vec2(y, z);
-	float d = min(min(seg(q, vec2(-11.5, 3.9), vec2(-4.6, 6.9)), seg(q, vec2(-4.6, 6.9), vec2(-3.0, 4.6))), seg(q, vec2(-3.0, 4.6), vec2(4.2, 7.2)));
-	float side = smoothstep(0.3, 0.55, abs(outw)) * step(3.2, z) * step(z, cz - 0.6);
+	float d = min(min(seg(q, vec2(-12.0, 5.0), vec2(-4.6, 8.0)), seg(q, vec2(-4.6, 8.0), vec2(-3.0, 5.6))), seg(q, vec2(-3.0, 5.6), vec2(4.4, 8.4)));
+	float side = smoothstep(0.3, 0.55, abs(outw)) * step(4.2, z) * step(z, cz - 0.6);
 	float bolt = (1.0 - smoothstep(0.55, 0.66, d)) * side;
 	float bord = (1.0 - smoothstep(0.78, 0.9, d)) * side;
 	col = mix(col, c_camurca, bord);
@@ -73,7 +72,7 @@ void fragment() {
 	rough = mix(rough, 0.42, bolt);
 	h += bord * 0.05;
 	// --- cadarço: tiras cruzadas sobre a língua ---
-	float lz = step(-12.4, y) * step(y, -1.4) * smoothstep(0.2, 0.4, up);
+	float lz = step(-12.4, y) * step(y, -2.6) * smoothstep(0.2, 0.4, up);
 	float u = abs(xr);
 	// cadarço cruzado em X: duas tiras diagonais, uma por cima da outra
 	float k1 = fract((y + xr * 0.6) / 1.5);
@@ -84,17 +83,23 @@ void fragment() {
 	float lace = max(l1, l2) * (1.0 - smoothstep(1.45, 1.6, u)) * lz;
 	float tongue = (1.0 - smoothstep(1.4, 1.6, u)) * lz;
 	col = mix(col, c_camurca * 1.6, tongue * 0.9);
-	col = mix(col, vec3(0.02), lace);
-	h += lace * 0.12 * (0.6 + 0.4 * sin(rung * 6.283));
+	col = mix(col, vec3(0.86, 0.85, 0.82) * (0.9 + 0.1 * fine), lace);
+	h += lace * 0.16 * (0.6 + 0.4 * sin(rung * 6.283));
+	col *= 1.0 - (max(l1, l2) - lace) * 0.0;
 	// ilhós (argolinhas metálicas)
 	float ey = fract((y + 12.4) / 1.5) - 0.5;
 	float eyelet = (1.0 - smoothstep(0.16, 0.24, length(vec2(ey * 1.5, abs(xr) - 2.1)))) * lz;
 	col = mix(col, vec3(0.55, 0.56, 0.58), eyelet);
 	rough = mix(rough, 0.3, eyelet);
+	// --- língua (sobe acima do cadarço) com etiqueta amarela ---
+	float tg = smoothstep(-2.2, -3.0, y) * step(cz - 3.6, z) * (1.0 - smoothstep(2.0, 2.4, abs(xr)));
+	col = mix(col, c_camurca * 1.5, tg);
+	float lbl = tg * step(cz - 2.4, z) * step(z, cz - 1.0) * (1.0 - smoothstep(0.7, 0.85, abs(xr)));
+	col = mix(col, c_raio, lbl);
 	// --- gola acolchoada preta e alça amarela no calcanhar ---
-	float pad = smoothstep(cz - 1.4, cz - 1.1, z);
+	float pad = smoothstep(cz - 2.2, cz - 1.9, z) * step(-2.2, y);
 	col = mix(col, c_camurca * 1.3, pad);
-	h += pad * 0.04 * sin((cz - z) * 4.0);
+	h += pad * 0.06 * sin((cz - z) * 3.0);
 	float tab = step(6.6, y) * smoothstep(cz - 2.6, cz - 2.3, z) * (1.0 - smoothstep(0.9, 1.1, abs(xr)));
 	col = mix(col, c_raio, tab);
 	// vincos de dobra na biqueira (tênis usado) e sombra onde o cabedal encontra o solado
@@ -102,17 +107,17 @@ void fragment() {
 	float cw = sin(y * 6.0 + xr * 1.3) * 0.5 + 0.5;
 	col *= 1.0 - crease * 0.18 * cw;
 	h -= crease * cw * 0.05;
-	col *= mix(0.72, 1.0, smoothstep(3.1, 4.4, z));
+	col *= mix(0.72, 1.0, smoothstep(4.1, 5.4, z));
 	// --- solado ---
-	float mid = 1.0 - smoothstep(3.0, 3.25, z);
+	float mid = 1.0 - smoothstep(3.9, 4.15, z);
 	col = mix(col, c_sola * (0.95 + 0.06 * fine), mid);
 	rough = mix(rough, 0.7, mid);
-	float pin = (1.0 - smoothstep(0.06, 0.12, abs(z - 2.6))) * mid;
+	float pin = (1.0 - smoothstep(0.06, 0.12, abs(z - 3.3))) * mid;
 	col = mix(col, c_raio, pin);
 	float ribs = mid * step(1.0, z) * (1.0 - smoothstep(0.15, 0.25, abs(fract(z * 1.8) - 0.5))) * 0.3;
 	col *= 1.0 - ribs * 0.25;
 	h -= ribs * 0.04;
-	float rub = 1.0 - smoothstep(0.75, 0.95, z);
+	float rub = 1.0 - smoothstep(1.0, 1.2, z);
 	vec2 tr = fract(vec2(y * 0.9 + xr * 0.6, xr * 0.9 - y * 0.4) * 1.1) - 0.5;
 	float lug = smoothstep(0.32, 0.22, max(abs(tr.x), abs(tr.y)));
 	col = mix(col, c_borracha * (0.9 + 0.2 * lug), rub);

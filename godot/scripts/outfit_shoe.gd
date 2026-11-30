@@ -8,7 +8,7 @@ const BONES := ["LeftFoot", "RightFoot", "LeftToeBase", "RightToeBase", "LeftLeg
 
 ## altura da gola do tênis (cm) conforme a posição ao longo do pé (y: dedos -20 ... calcanhar +9)
 static func collar(y: float) -> float:
-	return 7.4 + 1.3 * smoothstep(2.5, 7.0, y) + 4.2 * smoothstep(-0.5, -4.8, y) - 2.2 * smoothstep(-9.0, -14.0, y)
+	return 8.4 + 1.6 * smoothstep(2.0, 7.0, y) + 5.4 * smoothstep(-0.5, -4.5, y) - 2.0 * smoothstep(-9.0, -14.0, y)
 
 ## meio do pé (|x| em cm) ao longo do comprimento, medido no modelo
 const CX := [[-21.0, 15.0], [-16.0, 16.0], [-12.0, 15.7], [-8.0, 15.1], [-4.0, 14.3], [0.0, 12.9], [4.0, 11.9], [9.0, 11.9]]
@@ -22,12 +22,12 @@ static func center_x(y: float) -> float:
 	return CX[CX.size() - 1][1]
 
 ## fôrma da frente do tênis: seção quadrada-arredondada (superelipse) e ponta em elipse vista de cima
-const W0 := 6.5        # meia largura da caixa dos dedos (cm)
-const TIP := 8.2       # da caixa até a ponta (cm)
+const W0 := 7.1        # meia largura da caixa dos dedos (cm)
+const TIP := 9.0       # da caixa até a ponta (cm)
 const Y0 := -12.8      # onde a ponta começa a arredondar
 
 static func _top(y: float) -> float:
-	return lerpf(6.3, 8.3, smoothstep(-12.0, -7.0, y))
+	return lerpf(7.2, 9.2, smoothstep(-12.0, -7.0, y))
 
 static func _last(p: Vector3, q: Vector3, n: Vector3) -> Vector3:
 	var sg := signf(p.x) if p.x != 0.0 else 1.0
@@ -191,15 +191,20 @@ static func mesh(body: MeshInstance3D) -> ArrayMesh:
 		var n: Vector3 = pn[i]
 		var hn := Vector3(n.x, n.y, 0.0)
 		hn = hn.normalized() if hn.length() > 0.05 else Vector3.ZERO
-		var off := 0.5 + 0.9 * smoothstep(-11.0, -15.0, p.y) + 0.35 * smoothstep(4.0, 7.0, p.y) * (1.0 - smoothstep(6.0, 9.0, p.z))
+		var cz := collar(p.y)
+		# corpo cheio + gola acolchoada (bem fofa em volta do tornozelo) + língua grossa na frente
+		var off := 0.85 + 0.9 * smoothstep(-11.0, -15.0, p.y) + 0.45 * smoothstep(4.0, 7.0, p.y) * (1.0 - smoothstep(6.0, 9.0, p.z))
+		off += 0.9 * smoothstep(cz - 3.2, cz - 0.6, p.z) * (1.0 - smoothstep(-1.0, -3.5, p.y))
+		off += 0.7 * smoothstep(-1.5, -4.0, p.y) * smoothstep(7.0, 10.0, p.z)
 		var q := p + n * off
 		# caixa dos dedos: o pé do modelo é baixo na frente, o tênis sobe e arredonda a ponta
 		var toe := smoothstep(-7.0, -15.0, p.y)
 		q.z += 1.5 * toe * smoothstep(-0.1, 0.5, n.z) * smoothstep(2.0, 3.5, p.z)
 		q.y -= 0.6 * smoothstep(-16.0, -19.0, p.y) * smoothstep(1.0, 2.5, p.z)
 		# solado: borda mais larga que o pé
-		var sole := 1.0 - smoothstep(2.6, 3.8, p.z)
-		q += hn * 1.5 * sole
+		# solado alto: borda bem mais larga que o pé até quase 4 cm de altura
+		var sole := 1.0 - smoothstep(3.2, 4.6, p.z)
+		q += hn * 2.2 * sole
 		q.z += 0.6 * sole * (1.0 - smoothstep(0.0, 1.5, p.z)) * maxf(0.0, n.z + 0.2)
 		if n.z < -0.45:
 			q = p + n * 0.15
