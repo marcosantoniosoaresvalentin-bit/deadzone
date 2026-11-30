@@ -199,6 +199,27 @@ const GAITS := {
 		"lay": 11.0, "bend": -2.0, "neck": 7.0, "head": 5.0, "pyaw": 8.0, "chest": 0.9, "roll": 3.5, "hx": 0.007,
 		"arm": 35.0, "elb": 85.0, "elb_k": 0.3, "ax": 0.13, "fx": 0.04, "cross": 0.2, "lag": 0.05, "wrist": 0.0, "fist": 1.0},
 }
+## andar mirando (passo tático): joelhos dobrados, passos curtos, tronco firme, sem balançar os braços
+## (os braços ficam na arma). "dir" = (lado, frente) do passo: x + = para a esquerda do personagem;
+## "stag" afasta um pé para a frente e o outro para trás (de lado as pernas não se cruzam).
+## Para trás é o andar para a frente tocado ao contrário: pisa com a ponta primeiro, como de verdade.
+const AIM_GAITS := {
+	"AimWalkF": {"v": 1.1, "T": 0.84, "beta": 0.62, "zc": 0.24, "hs": -9.0, "flat": 0.12, "hoff": 0.38, "to": 30.0,
+		"lift": 0.055, "lift_at": 0.35, "tan0": 0.8, "tan1": 0.8, "wid": 0.035, "toe": 0.14, "base": 0.05, "bob": 0.0,
+		"lay": 7.0, "bend": 2.0, "neck": -4.0, "head": -3.0, "pyaw": 2.0, "chest": 0.2, "roll": 1.5, "hx": 0.01,
+		"arm": 0.0, "elb": 20.0, "elb_k": 0.0, "ax": 0.12, "fx": 0.08, "cross": 0.0, "lag": 0.0, "wrist": 0.0, "fist": 0.6,
+		"dir": Vector2(0, 1), "stag": 0.0},
+	"AimWalkL": {"v": 0.95, "T": 0.86, "beta": 0.6, "zc": 0.19, "hs": 0.0, "flat": 0.1, "hoff": 0.4, "to": 12.0,
+		"lift": 0.05, "lift_at": 0.4, "tan0": 0.8, "tan1": 0.8, "wid": 0.1, "toe": 0.2, "base": 0.055, "bob": 0.0,
+		"lay": 6.0, "bend": 2.0, "neck": -4.0, "head": -3.0, "pyaw": 0.0, "chest": 0.0, "roll": 2.5, "hx": 0.025,
+		"arm": 0.0, "elb": 20.0, "elb_k": 0.0, "ax": 0.12, "fx": 0.08, "cross": 0.0, "lag": 0.0, "wrist": 0.0, "fist": 0.6,
+		"dir": Vector2(1, 0), "stag": 0.06},
+	"AimWalkR": {"v": 0.95, "T": 0.86, "beta": 0.6, "zc": 0.19, "hs": 0.0, "flat": 0.1, "hoff": 0.4, "to": 12.0,
+		"lift": 0.05, "lift_at": 0.4, "tan0": 0.8, "tan1": 0.8, "wid": 0.1, "toe": 0.2, "base": 0.055, "bob": 0.0,
+		"lay": 6.0, "bend": 2.0, "neck": -4.0, "head": -3.0, "pyaw": 0.0, "chest": 0.0, "roll": 2.5, "hx": 0.025,
+		"arm": 0.0, "elb": 20.0, "elb_k": 0.0, "ax": 0.12, "fx": 0.08, "cross": 0.0, "lag": 0.0, "wrist": 0.0, "fist": 0.6,
+		"dir": Vector2(-1, 0), "stag": -0.06},
+}
 const GAIT_N := 64             # amostras do ciclo para calcular a altura do quadril
 
 ## caminho do pé (em relação ao lugar dele em pé) num instante u do ciclo: x = frente (m), y = altura (m),
@@ -246,7 +267,9 @@ static func _gait_pose(G: Dictionary, u: float, hips: PackedFloat32Array) -> Dic
 	for sd in [["l", 0.0, 1.0], ["r", 0.5, -1.0]]:
 		var k: String = sd[0]
 		var f := _foot_track(G, u + sd[1])
-		P[k + "foot"] = Vector3(float(G.wid) * sd[2] / mH, f.y / mH, f.x / mH)
+		var dv: Vector2 = G.get("dir", Vector2(0, 1))
+		var stg: float = G.get("stag", 0.0)
+		P[k + "foot"] = Vector3((float(G.wid) * sd[2] + dv.x * f.x) / mH, f.y / mH, (dv.y * f.x + stg * sd[2]) / mH)
 		P[k + "heel"] = f.z
 		P[k + "t"] = Vector3(float(G.toe) * sd[2], 0, 1)
 		var arm := _gait_arm(G, u + sd[1], sd[2])
@@ -288,7 +311,9 @@ static func _gait_hips(G: Dictionary) -> PackedFloat32Array:
 				continue
 			var f := _foot_track(G, uu)
 			var fr: Vector3 = _footref[s]
-			var ank := Vector3(fr.x + float(G.wid) * sd[2] / mH * _H, fr.y, fr.z + f.x / mH * _H)
+			var dv: Vector2 = G.get("dir", Vector2(0, 1))
+			var stg: float = G.get("stag", 0.0)
+			var ank := Vector3(fr.x + (float(G.wid) * sd[2] + dv.x * f.x) / mH * _H, fr.y, fr.z + (dv.y * f.x + stg * sd[2]) / mH * _H)
 			var heel := deg_to_rad(f.z)
 			if heel < 0.0:
 				ank += Vector3(0, HEEL_DN * cos(-heel) + HEEL_BK * sin(-heel) - HEEL_DN, -(HEEL_BK - (HEEL_BK * cos(-heel) - HEEL_DN * sin(-heel))))
@@ -788,6 +813,14 @@ static func build(lib: AnimationLibrary, D, l0t: Dictionary, tgt_base: Quaternio
 		var G: Dictionary = GAITS[nm]
 		var hips := _gait_hips(G)
 		_clip(lib, nm, G.T, true, func(u): return _gait_pose(G, u, hips), root, skel)
+	# andar mirando: frente, lados e (o da frente ao contrário) para trás
+	for nm in AIM_GAITS:
+		var G2: Dictionary = AIM_GAITS[nm]
+		var hips2 := _gait_hips(G2)
+		_clip(lib, nm, G2.T, true, func(u): return _gait_pose(G2, u, hips2), root, skel)
+	var GF: Dictionary = AIM_GAITS["AimWalkF"]
+	var hipsF := _gait_hips(GF)
+	_clip(lib, "AimWalkB", GF.T, true, func(u): return _gait_pose(GF, 1.0 - u, hipsF), root, skel)
 	# pulo
 	var jp := [[0.0, jump_push()], [0.4, jump_push()], [1.0, jump_air()]]
 	_clip(lib, "JumpUp", 0.32, false, func(u): return _seq(jp, u), root, skel)

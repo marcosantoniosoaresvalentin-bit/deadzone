@@ -134,6 +134,8 @@ func _ready() -> void:
 			add_child(load("res://tools/vila_test.gd").new())
 		if a == "--treinoteste":
 			add_child(load("res://tools/training_test.gd").new())
+		if a == "--andarmirando":
+			add_child(load("res://tools/aim_walk_test.gd").new())
 		if a == "--tecido":
 			add_child(load("res://tools/cloth_test.gd").new())
 		if a == "--portas":

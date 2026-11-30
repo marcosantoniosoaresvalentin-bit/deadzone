@@ -20,7 +20,10 @@
 class_name DZPlayer
 extends CharacterBody3D
 
-const SPEED := 6.2          # correndo (só com a corrida travada no analógico)
+const SPEED := 6.2          # correndo (só com a corrida travada no analógico) de mãos vazias
+const SPEED_ARMED := 5.5    # correndo com arma na mão (o peso segura)
+const AIM_SPEED := 1.1      # andando mirando para a frente / para os lados
+const AIM_BACK := 0.85      # andando mirando para trás (passo furtivo)
 const WALK_MAX := 1.9       # andando com o analógico todo empurrado
 const WALK_MIN := 0.75      # andando bem devagar (analógico pouco empurrado)
 const CROUCH_SPEED := 1.9   # andando agachado (a animação acompanha essa velocidade)
@@ -44,7 +47,8 @@ const ISLAND_C := Vector2(-19.0, -31.0)    # centro da ilha
 const ISLAND_R := 1700.0
 const DZPoses = preload("res://scripts/poses.gd")
 const DZSteps = preload("res://scripts/steps.gd")
-const STEP_MARKS := {"Walk": [0.0, 0.5], "Run": [0.0, 0.5], "CrouchWalk": [0.25, 0.75]}
+const STEP_MARKS := {"Walk": [0.0, 0.5], "Run": [0.0, 0.5], "CrouchWalk": [0.25, 0.75],
+	"AimWalkF": [0.0, 0.5], "AimWalkL": [0.0, 0.5], "AimWalkR": [0.0, 0.5], "AimWalkB": [0.38, 0.88]}
 const DZItems = preload("res://scripts/items.gd")
 const DZInv = preload("res://scripts/inv.gd")
 
@@ -262,7 +266,7 @@ func _physics_process(dt: float) -> void:
 	if dir.length() > 1.0:
 		dir = dir.normalized()
 	busy = maxf(0.0, busy - dt)
-	var sp := SPEED
+	var sp := SPEED_ARMED if gun != null and gun.has_weapon() else SPEED
 	if stance == Stance.CROUCH:
 		sp = CROUCH_SPEED
 	elif stance == Stance.PRONE:
@@ -276,13 +280,22 @@ func _physics_process(dt: float) -> void:
 	if busy > 0.0:
 		dir = Vector3.ZERO
 	if using != "" or aiming:
-		sp = minf(sp, WALK_MAX * (0.55 if using != "" else 0.8))      # curando/mirando: só anda devagar
+		if using != "":
+			sp = minf(sp, WALK_MAX * 0.55)                              # curando: só anda devagar
+		elif stance == Stance.STAND:
+			# mirando: passo tático lento; para trás ainda mais devagar
+			var back := -dir.dot(f)
+			sp = minf(sp, lerpf(AIM_SPEED, AIM_BACK, smoothstep(0.2, 0.8, back)) * lerpf(0.55, 1.0, minf(move_in.length(), 1.0)))
+		else:
+			sp = minf(sp, WALK_MAX * 0.8)
 		if running:
 			set_sprint(false)
 			running = false
 	# deitado: o corpo vira aos poucos para onde vai e só rasteja bem quando já está virado
 	var moving := dir.length() > 0.1
-	if moving:
+	# com a arma apontada o corpo fica virado para a mira (anda de lado/de costas sem girar o corpo)
+	var aim_face: bool = gun != null and gun.aim_w > 0.4 and stance != Stance.PRONE and (gun.has_weapon() or gun.throw_key != "" or gun.punching())
+	if moving and not aim_face:
 		var target := atan2(dir.x, dir.z)
 		if stance == Stance.PRONE:
 			var diff := angle_difference(model.rotation.y, target)
@@ -291,7 +304,7 @@ func _physics_process(dt: float) -> void:
 		else:
 			model.rotation.y = lerp_angle(model.rotation.y, target, minf(1.0, dt * 12.0))
 	# com a arma apontada o corpo fica virado para onde a mira está (anda de lado/de costas)
-	if gun and gun.aim_w > 0.4 and stance != Stance.PRONE and (gun.has_weapon() or gun.throw_key != "" or gun.punching()):
+	if aim_face:
 		model.rotation.y = lerp_angle(model.rotation.y, atan2(f.x, f.z), minf(1.0, dt * 14.0))
 	velocity.x = dir.x * sp
 	velocity.z = dir.z * sp
@@ -588,10 +601,31 @@ func _animate(moving: bool, amount: float, dt: float) -> void:
 				_play("CrouchIdle", 0.25)
 		_:
 			if moving:
-				_play_gait("Run" if sprint else "Walk", v)
+				var ag := _aim_gait()
+				if ag != "":
+					_play(ag, 0.18)
+					ap.speed_scale = clampf(v / float(DZPoses.AIM_GAITS.get(ag, DZPoses.AIM_GAITS["AimWalkF"]).v), 0.45, 1.5)
+				else:
+					_play_gait("Run" if sprint else "Walk", v)
 			else:
 				_play("Idle")
 	_gait_steps()
+
+## com a arma apontada o corpo fica virado para a mira: escolhe o passo pela direção do movimento em
+## relação ao corpo (frente, trás, esquerda, direita). "" = andar normal.
+func _aim_gait() -> String:
+	if gun == null or sprint or gun.aim_w <= 0.4 or not (gun.has_weapon() or gun.throw_key != ""):
+		return ""
+	var v := Vector3(velocity.x, 0, velocity.z)
+	if v.length() < 0.1:
+		return ""
+	var fm := Vector3(sin(model.rotation.y), 0, cos(model.rotation.y))
+	var lm := Vector3(fm.z, 0, -fm.x)            # esquerda do personagem
+	var fw := v.dot(fm)
+	var sd := v.dot(lm)
+	if absf(fw) >= absf(sd) * 0.8:
+		return "AimWalkF" if fw > 0.0 else "AimWalkB"
+	return "AimWalkL" if sd > 0.0 else "AimWalkR"
 
 ## andar/correr: troca mantendo o passo (o pé que estava no chão continua no chão) e acerta o ritmo
 ## da animação com a velocidade de verdade (os pés não escorregam)
