@@ -27,6 +27,8 @@ func _ready() -> void:
 				[33.5, "perto_heli2"], [34.0, "shot:c4_heliponto"], [34.5, "fim"]]
 		"lista":
 			seq = [[6.0, "lista"], [6.1, "fim"]]
+		"roda":
+			seq = [[1.5, "perto_buggy"], [2.2, "act"], [3.5, "gas"], [4.0, "cam_roda"], [5.0, "shot:w0"], [5.05, "shot:w1"], [5.1, "shot:w2"], [5.6, "dir"], [6.2, "shot:w3"], [6.25, "shot:w4"], [6.5, "fim"]]
 		"boom":
 			seq = [[1.5, "perto_buggy"], [2.5, "shot:x0_antes"], [2.6, "explode"], [2.75, "shot:x1_explosao"], [3.2, "shot:x2_fogo"], [7.0, "shot:x3_carcaca"], [7.5, "fim"]]
 
@@ -55,6 +57,10 @@ func _process(dt: float) -> void:
 			print("VT %.1fs corda y=%.1f anim=%s" % [t, p.global_position.y, p._cur_anim])
 		else:
 			print("VT %.1fs a pé pos=%s ar=%d anim=%s botao=%s" % [t, p.global_position, int(p.air), p._cur_anim, V.near != null or not V.near_rope.is_empty()])
+	if has_meta("camroda") and p.veh:
+		var crr: Camera3D = get_meta("camroda")
+		var vt: Transform3D = p.veh.global_transform
+		crr.global_transform = Transform3D(Basis(), vt * Vector3(3.2, 0.9, 2.6)).looking_at(vt * Vector3(1.1, 0.4, 1.3))
 	if has_meta("cam"):
 		var hc: Camera3D = get_meta("cam")
 		var hp3: Vector3 = V.heli.global_position
@@ -131,6 +137,12 @@ func _process(dt: float) -> void:
 				c2.global_transform = Transform3D(Basis(), vv2.global_transform * Vector3(-1.6, 2.2, 2.6)).looking_at(vv2.global_transform * Vector3(0.4, 0.8, -0.4))
 			"cam_volta":
 				p.cam.make_current()
+			"cam_roda":
+				var cr := Camera3D.new()
+				cr.fov = 45.0
+				main.add_child(cr)
+				cr.make_current()
+				set_meta("camroda", cr)
 			"olha_heli":
 				var c3 := Camera3D.new()
 				c3.fov = 55.0

@@ -19,7 +19,8 @@ const HELI_SCALE := 1.0
 static var _wheels := []          # [{c: Vector3, parts: [[ArrayMesh, Material]]}] (frente esq, frente dir, trás esq, trás dir)
 static var _steer := {}           # {c: Vector3, basis: Basis, mesh: ArrayMesh, mat: Material}
 static var _bscale := 1.0
-static var _lift := 0.0           # sobe o carro para a roda encostar no chão (y = 0)
+static var _lift := 0.0
+static var _wheel_extra := []     # pedaços que vinham grudados nas rodas (suspensão): ficam parados no carro           # sobe o carro para a roda encostar no chão (y = 0)
 static var _heli := {}            # {rotor_c, tail_c, lift}
 
 ## malha de uma peça já levada para o espaço do carro (pontos, normais, uv e índices)
@@ -161,24 +162,89 @@ static func _prep_buggy() -> void:
 			lo = minf(lo, p.y)
 	_lift = -lo
 	for q in 4:
-		# centro da roda: meio da caixa da peça maior (o pneu)
-		var bb := AABB()
-		var f2 := true
-		for e in groups[q]:
-			var A2: Dictionary = e[0]
-			for v in (e[1] as PackedInt32Array):
-				var p2: Vector3 = (A2.p as PackedVector3Array)[v]
-				if f2:
-					bb = AABB(p2, Vector3.ZERO)
-					f2 = false
-				else:
-					bb = bb.expand(p2)
-		var c := bb.get_center()
+		# centro da roda medido no PNEU (a peça maior): eixo = círculo que passa pela banda de rodagem;
+		# a largura vem do pneu. Pedaços de suspensão que vieram grudados no canto ficam parados no carro
+		# (antes o centro saía torto e a roda girava balançando).
+		var tire: Array = groups[q][groups[q].size() - 1]
+		var AT: Dictionary = tire[0]
+		var PT: PackedVector3Array = AT.p
+		var used := {}
+		for v in (tire[1] as PackedInt32Array):
+			used[v] = true
+		# eixo de verdade do pneu (no modelo as rodas da frente vêm esterçadas ~14°): direção de menor
+		# espalhamento dos pontos do pneu; B leva o eixo X da roda para esse eixo
+		var c0 := Vector3.ZERO
+		for v in used:
+			c0 += PT[v]
+		c0 /= maxf(1.0, used.size())
+		var cov := [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]]
+		for v in used:
+			var dd: Vector3 = PT[v] - c0
+			for i in 3:
+				for j in 3:
+					cov[i][j] += dd[i] * dd[j]
+		var ax := _smallest_axis(cov)
+		if ax.x < 0.0:
+			ax = -ax
+		var B := Basis(Quaternion(Vector3.RIGHT, ax.normalized()))
+		var Bi := B.inverse()
+		var xs := []
+		var yz := []
+		for v in used:
+			var lp: Vector3 = Bi * (PT[v] - c0)
+			xs.append(lp.x)
+			yz.append(Vector2(lp.y, lp.z))
+		xs.sort()
+		var x0: float = xs[int(xs.size() * 0.03)]
+		var x1: float = xs[int(xs.size() * 0.97)]
+		var cx := (x0 + x1) * 0.5
+		var hw := (x1 - x0) * 0.5
+		var c2 := Vector2.ZERO
+		var R := 0.0
+		for it in 4:
+			var rs := []
+			for p2v in yz:
+				rs.append((p2v as Vector2).distance_to(c2))
+			rs.sort()
+			R = rs[int(rs.size() * 0.97)]
+			var sx := 0.0; var sy := 0.0; var sxx := 0.0; var syy := 0.0; var sxy := 0.0; var sz := 0.0; var szx := 0.0; var szy := 0.0; var n := 0.0
+			for p2v in yz:
+				var p2: Vector2 = p2v
+				var d := p2.distance_to(c2)
+				if d < R * 0.88 or d > R * 1.01:
+					continue
+				var z := p2.x * p2.x + p2.y * p2.y
+				sx += p2.x; sy += p2.y; sxx += p2.x * p2.x; syy += p2.y * p2.y; sxy += p2.x * p2.y
+				sz += z; szx += z * p2.x; szy += z * p2.y; n += 1.0
+			if n < 8.0:
+				break
+			var sol := _solve3([[sxx, sxy, sx], [sxy, syy, sy], [sx, sy, n]], [szx, szy, sz])
+			c2 = Vector2(sol[0] * 0.5, sol[1] * 0.5)
+		var c := c0 + B * Vector3(cx, c2.x, c2.y)
+		# cada triângulo: dentro do cilindro da roda gira com ela (já endireitado); fora fica no carro
 		var parts := []
 		for e in groups[q]:
-			if (e[1] as PackedInt32Array).size() > 0:
-				parts.append(_sub(e[0], e[1], c))
-		_wheels.append({"c": c + Vector3(0, _lift, 0), "r": bb.size.y * 0.5, "parts": parts})
+			var A2: Dictionary = e[0]
+			var P2: PackedVector3Array = A2.p
+			var I2: PackedInt32Array = e[1]
+			var inw := PackedInt32Array()
+			var out := PackedInt32Array()
+			for t in range(0, I2.size(), 3):
+				var ok := true
+				for j in 3:
+					var lp3: Vector3 = Bi * (P2[I2[t + j]] - c)
+					if Vector2(lp3.y, lp3.z).length() > R * 1.06 or absf(lp3.x) > hw * 1.25 + 0.02:
+						ok = false
+						break
+				if ok:
+					inw.append_array([I2[t], I2[t + 1], I2[t + 2]])
+				else:
+					out.append_array([I2[t], I2[t + 1], I2[t + 2]])
+			if inw.size() > 0:
+				parts.append(_sub(A2, inw, c, B))
+			if out.size() > 0:
+				_wheel_extra.append(_sub(A2, out, Vector3(0, -_lift, 0)))
+		_wheels.append({"c": c + Vector3(0, _lift, 0), "r": R, "parts": parts})
 	# volante: pivô no centro, eixo = direção em que a peça é mais fina (a coluna de direção)
 	var sm: MeshInstance3D = g.find_child(STEER_PART, true, false)
 	if sm:
@@ -228,6 +294,10 @@ static func buggy() -> Dictionary:
 		var n := g.find_child(nm, true, false)
 		if n:
 			n.free()
+	for m in _wheel_extra:
+		var xm := MeshInstance3D.new()
+		xm.mesh = m
+		body.add_child(xm)
 	var W := []
 	for w in _wheels:
 		var wn := Node3D.new()
