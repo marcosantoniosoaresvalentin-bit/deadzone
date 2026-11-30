@@ -34,12 +34,50 @@ func _test_args() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a == "--vestir":
 			Outfit.apply(ch, "camiseta_deadzone")
+		elif a == "--calcar":
+			Outfit.apply_shoes(ch, "tenis_dz_strike")
+		elif a.begins_with("--pescam="):
+			var v := a.substr(9).split(",")
+			var c1: Camera3D = get_viewport().get_camera_3d()
+			c1.fov = 26.0
+			Outfit.apply(ch, "")
+			var sk: Skeleton3D = ch.find_children("*", "Skeleton3D", true, false)[0]
+			var side := "Left" if v.size() > 3 and float(v[3]) > 0.0 else "Right"
+			var bi := sk.find_bone(side + "Foot")
+			var tgt: Vector3 = sk.global_transform * sk.get_bone_global_pose(bi).origin
+			var tb: Vector3 = sk.global_transform * sk.get_bone_global_pose(sk.find_bone(side + "ToeBase")).origin
+			tgt = (tgt + tb) * 0.5
+			tgt.y = 0.06
+			c1.look_at_from_position(tgt + Vector3(float(v[0]), float(v[1]), float(v[2])), tgt)
+		elif a == "--pes":
+			var c0: Camera3D = get_viewport().get_camera_3d()
+			c0.look_at_from_position(Vector3(0.0, 0.42, 1.5), Vector3(0, 0.08, 0))
+			c0.fov = 30.0
 		elif a.begins_with("--girar="):
 			turn = deg_to_rad(float(a.substr(8)))
 			ch.rotation.y = turn
 		elif a == "--perto":
 			var c: Camera3D = get_viewport().get_camera_3d()
 			c.look_at_from_position(Vector3(0, 1.32, 1.25), Vector3(0, 1.2, 0))
+		elif a == "--icone_tenis":
+			# foto do item: um tênis de lado, sem corpo, fundo transparente
+			Outfit.apply(ch, "")
+			Outfit.apply_shoes(ch, "tenis_dz_strike")
+			for n in ch.find_children("*", "MeshInstance3D", true, false):
+				if n.name == "RB_Body":
+					n.visible = false
+			for c in get_children():
+				if c is CanvasLayer or c is Control:
+					c.visible = false
+				elif c is Node3D and c != ch and not (c is Light3D) and not (c is Camera3D):
+					c.visible = false
+			var we2: WorldEnvironment = find_children("*", "WorldEnvironment", false, false)[0]
+			we2.environment.background_mode = Environment.BG_CLEAR_COLOR
+			we2.environment.ambient_light_color = Color(0.9, 0.88, 0.85)
+			we2.environment.ambient_light_energy = 0.9
+			get_viewport().transparent_bg = true
+			if ui:
+				ui.visible = false
 		elif a == "--icone":
 			# foto do item: só a camiseta, sem corpo, fundo transparente
 			Outfit.apply(ch, "camiseta_deadzone")
@@ -162,7 +200,7 @@ func _scene3d() -> void:
 	add_child(heli)
 	ch = DZChar.make()
 	add_child(ch)
-	Outfit.apply(ch, Outfit.equipped())
+	Outfit.apply_all(ch)
 	var ap: AnimationPlayer = ch.get_node_or_null("DZAnim")
 	if ap and ap.has_animation("Idle"):
 		ap.play("Idle")
@@ -399,10 +437,11 @@ func _root_ctl(layer: CanvasLayer) -> Control:
 	return c
 
 func _outfit_card(list: VBoxContainer, id: String, at := -1) -> void:
-	var it: Dictionary = Outfit.SHIRTS[id]
+	var it: Dictionary = Outfit.info(id)
+	var slot := Outfit.slot_of(id)
 	var card := Panel.new()
 	card.custom_minimum_size = Vector2(500, 170)
-	var on := Outfit.equipped() == id
+	var on := Outfit.equipped(slot) == id
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(1, 1, 1, 0.06)
 	sb.border_color = DZUI.YEL if on else Color(1, 1, 1, 0.12)
@@ -432,8 +471,8 @@ func _outfit_card(list: VBoxContainer, id: String, at := -1) -> void:
 	bl.size = Vector2(156, 34)
 	bl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	DZUI.hit(bt, func():
-		Outfit.set_equipped("" if on else id)
-		Outfit.apply(ch, Outfit.equipped())
+		Outfit.set_equipped("" if on else id, slot)
+		Outfit.apply_all(ch)
 		var i := card.get_index()
 		card.queue_free()
 		_outfit_card(list, id, i))

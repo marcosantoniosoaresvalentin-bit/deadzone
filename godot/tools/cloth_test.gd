@@ -41,6 +41,7 @@ func _process(dt: float) -> void:
 		match a:
 			"veste":
 				load("res://scripts/outfit.gd").apply(p.model, "camiseta_deadzone")
+				load("res://scripts/outfit.gd").apply_shoes(p.model, "tenis_dz_strike")
 				cam = Camera3D.new()
 				cam.fov = 50.0
 				get_tree().current_scene.add_child(cam)

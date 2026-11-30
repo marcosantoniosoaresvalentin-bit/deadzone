@@ -6,26 +6,72 @@ extends RefCounted
 const SHIRTS := {
 	"camiseta_deadzone": {"name": "Camiseta Deadzone", "desc": "Preta, caveira na frente e DEADZONE nas costas", "print": "res://assets/outfit/camiseta_estampa.png"},
 }
+const SHOES := {
+	"tenis_dz_strike": {"name": "Tênis DZ Strike", "desc": "Couro branco, camurça preta e raio amarelo na lateral"},
+}
 const HEM := 88.0          # altura da barra (cm, pose de descanso)
 const SLEEVE := 19.0       # comprimento da manga a partir do ombro (cm)
 
 static var _mesh: ArrayMesh = null
 static var _shader: Shader = null
 
+static var _shoe_shader: Shader = null
+
 static func owned() -> Array:
-	return SHIRTS.keys()
+	return SHIRTS.keys() + SHOES.keys()
 
-static func equipped() -> String:
-	var o = Game.profile.get("outfit", {})
-	return String(o.get("shirt", "")) if o is Dictionary else ""
+static func slot_of(id: String) -> String:
+	return "shoes" if SHOES.has(id) else "shirt"
 
-static func set_equipped(id: String) -> void:
+static func info(id: String) -> Dictionary:
+	return SHOES[id] if SHOES.has(id) else SHIRTS.get(id, {})
+
+## o que está vestido em cada parte ("shirt", "shoes")
+static func equipped(slot := "shirt") -> String:
 	var o = Game.profile.get("outfit", {})
 	if not (o is Dictionary):
 		o = {}
-	o["shirt"] = id
+	# perfis antigos não têm a parte do pé: o primeiro tênis já vem calçado
+	if slot == "shoes" and not o.has("shoes"):
+		return "tenis_dz_strike"
+	return String(o.get(slot, ""))
+
+static func set_equipped(id: String, slot := "") -> void:
+	var o = Game.profile.get("outfit", {})
+	if not (o is Dictionary):
+		o = {}
+	o[slot if slot != "" else slot_of(id)] = id
 	Game.profile["outfit"] = o
 	Game.save()
+
+## veste tudo o que está no perfil
+static func apply_all(root: Node3D) -> void:
+	apply(root, equipped("shirt"))
+	apply_shoes(root, equipped("shoes"))
+
+## tênis (id "" tira)
+static func apply_shoes(root: Node3D, id: String) -> void:
+	var body: MeshInstance3D = _body(root)
+	if body == null:
+		return
+	var old: Node = body.get_parent().get_node_or_null("Tenis")
+	if old:
+		old.get_parent().remove_child(old)
+		old.queue_free()
+	if id == "" or not SHOES.has(id):
+		return
+	var mi := MeshInstance3D.new()
+	mi.name = "Tenis"
+	mi.mesh = load("res://scripts/outfit_shoe.gd").mesh(body)
+	mi.skin = body.skin
+	body.get_parent().add_child(mi)
+	mi.skeleton = mi.get_path_to(body.get_node(body.skeleton))
+	var mat := ShaderMaterial.new()
+	if _shoe_shader == null:
+		_shoe_shader = load("res://assets/outfit/tenis.gdshader")
+	mat.shader = _shoe_shader
+	mat.set_shader_parameter("malha", load("res://assets/outfit/malha.png"))
+	mi.material_override = mat
 
 ## veste (id "" tira) — root é o nó que DZChar.make() devolve
 static func apply(root: Node3D, id: String) -> void:
