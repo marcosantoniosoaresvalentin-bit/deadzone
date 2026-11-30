@@ -1,5 +1,5 @@
 ## LOBBY — fundo com a arte do heliponto no pôr do sol; o buggy e o helicóptero são os modelos 3D reais do jogo, o personagem 3D grande no centro
-## (dá para girar arrastando), perfil no canto de cima, moedas e botões à direita, modo de jogo e INICIAR
+## (dá para girar arrastando), perfil no canto de cima, dinheiro e botões à direita, modo de jogo e INICIAR
 ## embaixo à esquerda, abas embaixo. Tudo com ícones desenhados do jogo (sem emoji).
 extends Node3D
 
@@ -382,9 +382,16 @@ func _ui() -> void:
 	avh.size = Vector2(60, 60)
 	prof.add_child(avh)
 	DZUI.hit(avh, _pick_pic)
-	# ---- moedas + botões (canto de cima à direita) ----
+	# ---- dinheiro + botões (canto de cima à direita) ----
 	var cp := _box(1, Vector2(-430, 18), Vector2(170, 40), Color(0.04, 0.06, 0.09, 0.62), 20)
-	DZUI.icon(cp, "coin", Vector2(6, 5), 30)
+	var cash := TextureRect.new()                       # dinheiro ganho nas partidas (maço de notas)
+	cash.texture = load("res://assets/ui/dinheiro.png")
+	cash.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	cash.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	cash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cash.position = Vector2(2, 1)
+	cash.size = Vector2(38, 38)
+	cp.add_child(cash)
 	coins_lbl = DZUI.label(cp, "", Vector2(42, 7), 19, Color.WHITE, false, true)
 	var plus := DZUI.panel(cp, Vector2(134, 6), Vector2(28, 28), DZUI.YEL, 14, Color(0, 0, 0, 0))
 	DZUI.icon(plus, "plus", Vector2(6, 6), 16, Color("1a1405"))
@@ -531,7 +538,7 @@ func _mode_select() -> void:
 func _achievements() -> void:
 	var m := DZUI.modal(self, "CONQUISTAS")
 	var p: Dictionary = Game.profile
-	for a in [["Chegar ao nível 2", p.level, 2], ["Chegar ao nível 5", p.level, 5], ["Chegar ao nível 10", p.level, 10], ["Juntar 500 moedas", p.coins, 500], ["Vencer 1 partida", p.wins, 1], ["Fazer 10 abates", p.kills, 10], ["Jogar 10 partidas", p.matches, 10]]:
+	for a in [["Chegar ao nível 2", p.level, 2], ["Chegar ao nível 5", p.level, 5], ["Chegar ao nível 10", p.level, 10], ["Juntar 500 de dinheiro", p.coins, 500], ["Vencer 1 partida", p.wins, 1], ["Fazer 10 abates", p.kills, 10], ["Jogar 10 partidas", p.matches, 10]]:
 		DZUI.row(m.list, a[0], "%d/%d" % [mini(int(a[1]), int(a[2])), int(a[2])], int(a[1]) >= int(a[2]))
 
 func _missions() -> void:
@@ -548,7 +555,7 @@ func _ranking() -> void:
 
 func _shop() -> void:
 	var m := DZUI.modal(self, "LOJA")
-	DZUI.row(m.list, "Suas moedas", str(Game.profile.coins))
+	DZUI.row(m.list, "Seu dinheiro", str(Game.profile.coins))
 
 func _inventory() -> void:
 	# painel do lado esquerdo: o personagem continua à vista e veste/tira na hora
@@ -681,7 +688,7 @@ func _gift() -> void:
 		Game.profile.coins += 20
 		Game.save()
 		_refresh()
-		DZUI.row(m.list, "Você ganhou", "+20 moedas", true)
+		DZUI.row(m.list, "Você ganhou", "+20 de dinheiro", true)
 		var b: Node = ui.find_child("badge", true, false)
 		if b:
 			b.visible = false

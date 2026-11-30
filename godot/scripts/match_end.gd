@@ -1,6 +1,6 @@
 ## Fim de partida (estilo battle royale): colocação grande (#7/100), VITÓRIA! ou ELIMINADO (e por quem, com
 ## qual arma), 4 cartões (abates, dano, tempo vivo, distância), barra de nível subindo com o XP ganho e as
-## moedas. Salva tudo no perfil (partidas, vitórias, abates, XP, nível, moedas). Botão volta ao lobby.
+## dinheiro. Salva tudo no perfil (partidas, vitórias, abates, XP, nível, dinheiro). Botão volta ao lobby.
 extends CanvasLayer
 
 const DZItems = preload("res://scripts/items.gd")
@@ -115,13 +115,13 @@ func _ui(st: Dictionary, xp: int, coins: int, lvl0: int, xp0: int, lv: int, x: i
 	_xp_lbl.position = Vector2(150, 4)
 	var cl := _label(lvp, "+%d" % coins, 22, YEL, true)
 	cl.position = Vector2(300, 4)
-	var coin := Panel.new()
-	coin.size = Vector2(22, 22)
-	coin.position = Vector2(cl.position.x + cl.get_minimum_size().x + 8, 8)
-	var csb := StyleBoxFlat.new()
-	csb.bg_color = YEL
-	csb.set_corner_radius_all(11)
-	coin.add_theme_stylebox_override("panel", csb)
+	var coin := TextureRect.new()                      # o dinheiro ganho (maço de notas)
+	coin.texture = load("res://assets/ui/dinheiro.png")
+	coin.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	coin.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	coin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	coin.size = Vector2(34, 34)
+	coin.position = Vector2(cl.position.x + cl.get_minimum_size().x + 6, 0)
 	lvp.add_child(coin)
 	var track := Panel.new()
 	track.size = Vector2(516, 14)
