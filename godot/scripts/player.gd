@@ -68,6 +68,9 @@ var stun := 0.0              # atordoado (0..1)
 var immortal := false        # campo de treino: ninguém morre
 var respawn_cb: Callable     # Vila de Treino: renascer em vez de voltar ao lobby
 var hurt_cb: Callable        # HUD: tela vermelha ao levar dano
+var death_cb: Callable       # partida: morreu (mostra o fim de partida em vez de voltar direto ao lobby)
+var killer := ""             # quem derrubou: "nome|arma" (bot) ou "zona"
+
 var cam_side := 0.5          # câmera atrás do ombro direito (m para o lado)
 var cam_h := 1.65            # altura da câmera
 var fp := 0.0                # 1 = câmera no olho (mirando com luneta)
@@ -783,6 +786,18 @@ func hurt(amount: float, head := false, explosive := false) -> void:
 		hp = 0.0
 		_die()
 
+## zona: perde vida direto (o colete não segura)
+func zone_hurt(amount: float) -> void:
+	if dead or amount <= 0.0 or immortal:
+		return
+	hp -= amount
+	if hurt_cb.is_valid():
+		hurt_cb.call(amount * 0.35)
+	if hp <= 0.0:
+		hp = 0.0
+		killer = "zona"
+		_die()
+
 func shake(k: float) -> void:
 	_shake = maxf(_shake, k)
 
@@ -806,6 +821,8 @@ func _die() -> void:
 	_force_anim("Death", 0.15)
 	if respawn_cb.is_valid():
 		get_tree().create_timer(3.0).timeout.connect(respawn_cb)     # Vila de Treino: volta em 3 s
+	elif death_cb.is_valid():
+		death_cb.call()
 	else:
 		get_tree().create_timer(5.0).timeout.connect(func(): Game.go_lobby())
 

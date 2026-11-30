@@ -1,5 +1,6 @@
-## Deadzone (Godot) — PARTIDA DE TESTE: o mapa real de 4 × 4 km, seu personagem, 20 bots e controles
-## de toque. Começa dentro do avião: todos saltam de paraquedas e pousam na ilha. Nos prédios tem loot
+## Deadzone (Godot) — PARTIDA: o mapa real de 4 × 4 km, você e 99 bots (100 jogadores) e controles de toque.
+## Começa dentro do avião: todos saltam de paraquedas e pousam na ilha. A zona segura fecha em 5 fases;
+## quem sobra por último vence (tela de fim de partida com colocação, abates, dano, tempo, distância e prêmios). Nos prédios tem loot
 ## (armas, munição, kits, granadas, capacetes, coletes, mochilas e acessórios) e as portas abrem e quebram.
 ## Testes no computador: --spawn=x,z[,giro] começa no chão (sem avião); --plane=semente fixa o caminho;
 ## --loot=semente fixa o loot.
@@ -17,6 +18,14 @@ var loot: Node3D             # itens do chão (loot.gd)
 var gun: Node3D              # armas do jogador (gun.gd)
 var doors: Node3D            # portas do mapa (doors.gd)
 var _air_view := false
+var zone: Node3D             # zona segura (zone.gd)
+const BOTS_N := 99           # 99 bots + você = 100
+var match_t := 0.0           # tempo de partida
+var alive_t := 0.0           # quanto tempo você ficou vivo
+var walked := 0.0            # distância percorrida no chão (m)
+var _last_p := Vector3.INF
+var ended := false
+var _vic_t := 0.0
 var sun: DirectionalLight3D
 var env: Environment
 var quality := 1   # 0 Baixa · 1 Média · 2 Alta
@@ -114,7 +123,7 @@ func _ready() -> void:
 		drop = load("res://scripts/drop.gd").new()
 		add_child(drop)
 		drop.call("setup", player, seed)
-		bots.spawn_in_plane(20, drop)
+		bots.spawn_in_plane(BOTS_N, drop)
 	else:
 		player.global_position = Vector3(sp.x, world.ground(sp.x, sp.y) + 0.5, sp.y)
 		bots.spawn(20)
@@ -134,6 +143,10 @@ func _ready() -> void:
 			add_child(load("res://tools/vila_test.gd").new())
 		if a == "--treinoteste":
 			add_child(load("res://tools/training_test.gd").new())
+		if a == "--botluta":
+			add_child(load("res://tools/bot_fight_test.gd").new())
+		if a.begins_with("--brteste"):
+			add_child(load("res://tools/br_test.gd").new())
 		if a == "--aviaoteste":
 			add_child(load("res://tools/plane_smooth_test.gd").new())
 		if a == "--andarmirando":
@@ -142,6 +155,15 @@ func _ready() -> void:
 			add_child(load("res://tools/cloth_test.gd").new())
 		if a == "--portas":
 			add_child(load("res://tools/door_test.gd").new())
+	if not training:
+		bots.player = player
+		bots.gun = gun
+		zone = load("res://scripts/zone.gd").new()
+		add_child(zone)
+		zone.setup(seed if in_plane else -1)
+		bots.zone = zone
+		player.death_cb = _on_dead
+		bots.on_player_kill = func(nm: String): _feed(nm, true)
 	hud = DZHud.new()
 	hud.player = player
 	hud.main = self
@@ -218,6 +240,8 @@ var _props_on := true
 func _process(_dt: float) -> void:
 	if player == null:
 		return
+	if zone and not ended:
+		_match_tick(_dt)
 	var a: bool = player.air != DZPlayer.Air.NONE
 	if a != _air_view:
 		_air_view = a
@@ -231,6 +255,52 @@ func _process(_dt: float) -> void:
 		_props_on = not high
 		for mm in world.find_children("*", "MultiMeshInstance3D", true, false):
 			(mm as MultiMeshInstance3D).visible = _props_on
+
+## partida: zona machuca, conta tempo e distância, vê se acabou (vitória)
+func _match_tick(dt: float) -> void:
+	match_t += dt
+	if not player.dead:
+		alive_t = match_t
+		if player.air == DZPlayer.Air.NONE:
+			if zone.outside(player.global_position):
+				player.zone_hurt(zone.dps() * dt)
+			var p := player.global_position
+			if _last_p != Vector3.INF:
+				var d := Vector2(p.x - _last_p.x, p.z - _last_p.z).length()
+				if d < 15.0:
+					walked += d
+			_last_p = p
+		else:
+			_last_p = Vector3.INF
+		# vitória: só você sobrou (depois que todos já saíram do avião)
+		if bots.alive <= 0 and player.air != DZPlayer.Air.PLANE:
+			_vic_t += dt
+			if _vic_t > 1.2:
+				_end(true)
+
+func _on_dead() -> void:
+	if ended:
+		return
+	var k := String(player.killer)
+	if k != "" and k != "zona":
+		_feed(k.split("|")[0], false)
+	get_tree().create_timer(2.6).timeout.connect(func(): _end(false))
+
+func _feed(nm: String, mine: bool) -> void:
+	if hud and hud.combat:
+		hud.combat._feed.append([nm, mine, Time.get_ticks_msec()])
+
+## fim de partida: colocação, estatísticas e prêmios; salva no perfil
+func _end(win: bool) -> void:
+	if ended:
+		return
+	ended = true
+	var place := 1 if win else bots.alive + 1
+	var st := {"win": win, "place": place, "total": BOTS_N + 1, "kills": bots.kills, "dmg": bots.dmg_by_player,
+		"time": alive_t, "dist": walked, "killer": player.killer}
+	var me = load("res://scripts/match_end.gd").new()
+	add_child(me)
+	me.show_result(st)
 
 func quality_name() -> String:
 	return QN[quality]

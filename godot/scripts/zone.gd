@@ -1,0 +1,130 @@
+## Zona segura que fecha (como no jogo antigo, no tamanho da ilha daqui): 5 fases, cada uma com uma espera e
+## um tempo fechando; o centro vai andando até a zona final, que fica sempre em terra. Fora da zona perde vida
+## (cada fase dói mais). A parede é azul transparente, mais forte embaixo, com faixas subindo devagar.
+extends Node3D
+
+const DZSteps = preload("res://scripts/steps.gd")
+const CENTER := Vector2(-19.0, -31.0)        # centro da ilha
+const R0 := 1790.0                            # antes de começar: cobre a ilha toda
+const RADII := [1210.0, 770.0, 440.0, 220.0, 76.0, 0.0]
+const WAIT := [150.0, 120.0, 100.0, 80.0, 60.0, 45.0]     # espera antes de fechar (s)
+const SHRINK := [100.0, 80.0, 65.0, 55.0, 45.0, 60.0]     # tempo fechando (s); a última fecha até sumir
+const START := 120.0                          # a 1ª espera começa 2 min depois do início da partida
+const DPS := [1.5, 2.7, 3.9, 5.1, 6.3, 8.0, 10.0]   # vida por segundo fora da zona, por fase
+
+var t := 0.0
+var radius := R0
+var center := CENTER
+var phase := 0               # 0..5 fases (a 6ª fecha até sumir), 6 = acabou
+var closing := false
+var left := 0.0              # segundos até a próxima mudança (espera ou fechamento)
+var final_pt := CENTER
+var _centers: Array = []     # centro de cada fase (0 = começo)
+var _wall: MeshInstance3D
+var _mat: ShaderMaterial
+
+func setup(seed := -1) -> void:
+	var rng := RandomNumberGenerator.new()
+	if seed >= 0:
+		rng.seed = seed
+	else:
+		rng.randomize()
+	# zona final em terra, longe da beira: sorteia até achar chão
+	for tries in 200:
+		var a := rng.randf() * TAU
+		var d := sqrt(rng.randf()) * 800.0
+		var p := CENTER + Vector2(cos(a), sin(a)) * d
+		if _land(p) and _land(p + Vector2(60, 0)) and _land(p - Vector2(60, 0)) and _land(p + Vector2(0, 60)) and _land(p - Vector2(0, 60)):
+			final_pt = p
+			break
+	# cada centro anda para a zona final na proporção do que o raio já fechou
+	var tot: float = R0 - float(RADII[RADII.size() - 2])
+	_centers = [CENTER]
+	for r in RADII:
+		_centers.append(CENTER.lerp(final_pt, clampf((R0 - float(r)) / tot, 0.0, 1.0)))
+	_build_wall()
+	_update()
+
+static func _land(p: Vector2) -> bool:
+	return (DZSteps.code_at(p.x, p.y) & 15) != 12
+
+func _build_wall() -> void:
+	_wall = MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 1.0
+	cm.bottom_radius = 1.0
+	cm.height = 260.0
+	cm.radial_segments = 128
+	cm.rings = 1
+	cm.cap_top = false
+	cm.cap_bottom = false
+	_wall.mesh = cm
+	_mat = ShaderMaterial.new()
+	_mat.shader = load("res://assets/zone.gdshader")
+	_wall.material_override = _mat
+	_wall.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_wall.extra_cull_margin = 16384.0
+	add_child(_wall)
+
+func _process(dt: float) -> void:
+	t += dt
+	_update()
+	var cam := get_viewport().get_camera_3d()
+	if cam:
+		_mat.set_shader_parameter("cam", cam.global_position)
+		_mat.set_shader_parameter("far", cam.far)
+
+func _update() -> void:
+	var s := t - START
+	if s < 0.0:
+		phase = 0
+		closing = false
+		left = -s
+		radius = R0
+		center = CENTER
+	else:
+		var acc := 0.0
+		phase = RADII.size()
+		for i in RADII.size():
+			var w: float = WAIT[i]
+			var sh: float = SHRINK[i]
+			if s < acc + w:
+				phase = i
+				closing = false
+				left = acc + w - s
+				radius = R0 if i == 0 else float(RADII[i - 1])
+				center = _centers[i]
+				break
+			if s < acc + w + sh:
+				phase = i
+				closing = true
+				var k := (s - acc - w) / sh
+				left = acc + w + sh - s
+				radius = lerpf(R0 if i == 0 else float(RADII[i - 1]), float(RADII[i]), k)
+				center = (_centers[i] as Vector2).lerp(_centers[i + 1], k)
+				break
+			acc += w + sh
+		if phase >= RADII.size():
+			closing = false
+			left = 0.0
+			radius = RADII[RADII.size() - 1]
+			center = final_pt
+	if _wall:
+		_wall.position = Vector3(center.x, 110.0, center.y)
+		_wall.scale = Vector3(radius, 1.0, radius)
+
+func outside(p: Vector3) -> bool:
+	return Vector2(p.x - center.x, p.z - center.y).length() > radius
+
+## dano por segundo fora da zona agora
+func dps() -> float:
+	return DPS[mini(phase, DPS.size() - 1)]
+
+## próxima zona (para onde ir): centro e raio de destino da fase atual
+func next_center() -> Vector2:
+	if t < START:
+		return _centers[1]
+	return _centers[mini(phase + 1, _centers.size() - 1)]
+
+func next_radius() -> float:
+	return RADII[mini(phase, RADII.size() - 1)]

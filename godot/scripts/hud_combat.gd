@@ -786,6 +786,11 @@ func _draw_counts(vs: Vector2) -> void:
 		alive = nt.count()             # Vila online: quantos estão na Vila e os seus abates
 		kills = nt.kills
 		_draw_feed(vs)
+	elif par and par.get("zone") != null:
+		_draw_feed(vs)
+		_draw_zone(vs, par.zone)
+		alive = int(bt.alive) + (0 if player.dead else 1)
+		kills = int(bt.kills)
 	elif bt == null or (bt.list as Array).is_empty():
 		return                         # Campo de Treino: sem vivos/abates
 	else:
@@ -809,12 +814,31 @@ func _draw_counts(vs: Vector2) -> void:
 		draw_line(kc + dv * 5.0, kc + dv * 13.0, w, 2.4)
 	draw_string(font, Vector2(x + 132, y + 9), str(kills), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, YEL if kills > 0 else w)
 
+## zona (canto de cima, embaixo dos contadores): círculo azul + tempo; vermelho e com a distância quando está fora
+func _draw_zone(vs: Vector2, z) -> void:
+	var x := vs.x - 310.0
+	var y := 84.0
+	var out: bool = z.outside(player.global_position) and player.air == DZPlayer.Air.NONE
+	var col := Color(1.0, 0.35, 0.3) if out else (YEL if z.closing else Color(1, 1, 1, 0.95))
+	draw_rect(Rect2(x, y - 16, 192, 32), Color(0.05, 0.06, 0.08, 0.5))
+	var c := Vector2(x + 18, y)
+	draw_arc(c, 10.0, 0, TAU, 28, Color(0.25, 0.6, 1.0), 2.6, true)
+	if z.closing:
+		draw_arc(c, 5.0, 0, TAU, 20, Color(0.25, 0.6, 1.0), 2.0, true)
+	var s := int(ceil(z.left))
+	var txt := "%d:%02d" % [s / 60, s % 60] if z.phase < 6 else "--"
+	draw_string(font, Vector2(x + 36, y + 8), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, col)
+	if out:
+		var p: Vector3 = player.global_position
+		var d := Vector2(p.x - z.center.x, p.z - z.center.y).length() - float(z.radius)
+		draw_string(font, Vector2(x + 104, y + 8), "%d m" % int(d), HORIZONTAL_ALIGNMENT_LEFT, -1, 20, col)
+
 ## abates da Vila (canto de cima): mira + nome; amarelo = você derrubou, vermelho = derrubaram você
 func _draw_feed(vs: Vector2) -> void:
 	var now := Time.get_ticks_msec()
 	while not _feed.is_empty() and now - int(_feed[0][2]) > 5000:
 		_feed.pop_front()
-	var y := 110.0
+	var y := 130.0
 	for e in _feed.slice(-4):
 		var col := YEL if e[1] else Color(0.95, 0.3, 0.25)
 		var x := vs.x - 300.0
