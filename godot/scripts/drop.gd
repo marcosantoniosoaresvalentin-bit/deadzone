@@ -55,6 +55,7 @@ func over_island(tt: float) -> float:
 	return clampf(((p - CENTER).dot(dir) + RADIUS) / (2.0 * RADIUS), 0.0, 1.0)
 
 func _build() -> void:
+	process_physics_priority = -10     # anda antes do jogador (que vai preso nele)
 	model = Node3D.new()
 	add_child(model)
 	var ps: PackedScene = load(PLANE_SCENE)
@@ -74,7 +75,7 @@ func _build() -> void:
 				if c is MeshInstance3D:
 					var mi := c as MeshInstance3D
 					var gt := _xform(mi, model)
-					var center: Vector3 = gt * mi.mesh.get_aabb().get_center()
+					var center: Vector3 = gt * _hub(mi.mesh)
 					var pivot := Node3D.new()
 					model.add_child(pivot)
 					pivot.position = center
@@ -96,6 +97,18 @@ func _build() -> void:
 	engine.play()
 	_place()
 
+## eixo da hélice: média dos vértices (as pás são iguais e simétricas em volta do eixo). O centro da
+## caixa (AABB) não serve: com as pás inclinadas ela fica torta e a hélice gira fora do motor.
+func _hub(mesh: Mesh) -> Vector3:
+	var acc := Vector3.ZERO
+	var n := 0
+	for si in mesh.get_surface_count():
+		var v: PackedVector3Array = mesh.surface_get_arrays(si)[Mesh.ARRAY_VERTEX]
+		for p in v:
+			acc += p
+		n += v.size()
+	return acc / float(n) if n > 0 else mesh.get_aabb().get_center()
+
 ## transformação de um nó em relação a um ancestral (sem depender da árvore estar pronta)
 func _xform(n: Node, anc: Node) -> Transform3D:
 	var tr := Transform3D.IDENTITY
@@ -106,15 +119,39 @@ func _xform(n: Node, anc: Node) -> Transform3D:
 		x = x.get_parent()
 	return tr
 
+## voo: balança de leve com a turbulência (sobe/desce um pouco, inclina devagar), como um avião de verdade
+func _sway(tt: float) -> Vector3:
+	return Vector3(0.012 * sin(tt * 0.41) + 0.008 * sin(tt * 1.13 + 1.0),       # roll (rad)
+		0.006 * sin(tt * 0.53 + 2.0) + 0.004 * sin(tt * 1.7),                    # pitch (rad)
+		1.2 * sin(tt * 0.33) + 0.5 * sin(tt * 0.9 + 0.5))                        # altura (m)
+
 func _place() -> void:
 	var p := pos()
-	model.global_position = p
-	model.rotation = Vector3(0, atan2(-dir.x, -dir.y), 0)
+	var sw := _sway(t)
+	p.y += sw.z
+	var yaw := atan2(-dir.x, -dir.y)
+	var B := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, sw.y) * Basis(Vector3.BACK, sw.x)
 	engine.global_position = p
+	model.scale = Vector3.ONE
+	# visto do chão, o avião pode estar além do alcance da câmera (ela desenha até 900-1800 m):
+	# desenha uma cópia reduzida na mesma direção, mais perto — na tela fica igual, sem sumir nem picotar
+	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+	if cam and not player_in:
+		var c := cam.global_position
+		var d := p.distance_to(c)
+		var lim := cam.far * 0.8
+		if d > lim:
+			var k := lim / d
+			p = c + (p - c) * k
+			model.scale = Vector3.ONE * k
+	model.global_transform = Transform3D(B.scaled(model.scale), p)
 
-func _process(dt: float) -> void:
+## anda no relógio da física (o mesmo do jogador e da câmera que vão dentro dele): sem trancos
+func _physics_process(dt: float) -> void:
 	t += dt
 	_place()
+
+func _process(dt: float) -> void:
 	for pv in props:
 		(pv as Node3D).rotate_object_local(Vector3(0, 0, 1), dt * 42.0)
 	# se não saltou, é jogado para fora no fim da ilha
