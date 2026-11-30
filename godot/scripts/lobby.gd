@@ -395,7 +395,7 @@ func _ui() -> void:
 	coins_lbl = DZUI.label(cp, "", Vector2(42, 7), 19, Color.WHITE, false, true)
 	var plus := DZUI.panel(cp, Vector2(134, 6), Vector2(28, 28), DZUI.YEL, 14, Color(0, 0, 0, 0))
 	DZUI.icon(plus, "plus", Vector2(6, 6), 16, Color("1a1405"))
-	DZUI.hit(cp, _shop)
+	DZUI.hit(cp, func(): _shop("din"))
 	var tops := [["mail", _mail], ["friends", _friends], ["gear", _settings]]
 	for i in tops.size():
 		var tb := _box(1, Vector2(-244 + i * 76, 12), Vector2(64, 52), Color(0.04, 0.06, 0.09, 0.55), 8)
@@ -553,9 +553,12 @@ func _ranking() -> void:
 	DZUI.row(m.list, "Vitórias", str(Game.profile.wins))
 	DZUI.row(m.list, "Abates", str(Game.profile.kills))
 
-func _shop() -> void:
-	var m := DZUI.modal(self, "LOJA")
-	DZUI.row(m.list, "Seu dinheiro", str(Game.profile.coins))
+## loja em tela cheia (scripts/shop.gd); "tab" abre direto numa seção
+func _shop(tab := "dz") -> void:
+	var sh: CanvasLayer = load("res://scripts/shop.gd").new()
+	add_child(sh)
+	if tab != "dz":
+		sh.call_deferred("show_tab", tab)
 
 func _inventory() -> void:
 	# painel do lado esquerdo: o personagem continua à vista e veste/tira na hora
