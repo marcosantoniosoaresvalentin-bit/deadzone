@@ -14,6 +14,7 @@ const NAMES := {1: "duro", 2: "duro", 3: "piso", 4: "madeira", 5: "metal", 6: "g
 const COUNT := {"duro": 9, "piso": 9, "madeira": 9, "metal": 8, "grama": 9, "terra": 8, "cascalho": 10,
 	"areia": 8, "agua": 7, "roupa": 3}
 static var _img: Image
+static var arena := false     # campo/Vila de Treino: chão de concreto no y = 0 (lá não tem mar nem o mapa da ilha)
 static var _snd := {}
 static var _last := {}
 
@@ -52,6 +53,8 @@ static func code_at(x: float, z: float) -> int:
 
 ## tipo de chão embaixo do ponto "p" (pés do personagem)
 static func kind_at(space: PhysicsDirectSpaceState3D, p: Vector3, exclude: Array) -> String:
+	if arena:
+		return "duro"             # treino: concreto, asfalto e pisos (bota no duro)
 	if p.y < 0.04:
 		return "agua"             # mar raso, lagoa
 	var c := code_at(p.x, p.z)

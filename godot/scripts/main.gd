@@ -44,6 +44,7 @@ func _ready() -> void:
 		Game.music.stop()     # a partida começou: a música some devagar
 	_environment()
 	training = Game.sel.tab == "tr" or "--treino" in OS.get_cmdline_user_args()
+	load("res://scripts/steps.gd").arena = training      # passos: no treino o chão é concreto (não água)
 	if training:
 		world = load("res://scripts/training.gd").new()
 		world.zone = String(Game.sel.get("train_zone", "campo"))
@@ -175,6 +176,8 @@ func _ready() -> void:
 			add_child(load("res://tools/veh_test.gd").new())
 		if a.begins_with("--mapafoto="):
 			add_child(load("res://tools/map_shot.gd").new())
+		if a == "--passos":
+			player.debug_steps = true
 		if a == "--chatteste":
 			add_child(load("res://tools/feed_test.gd").new())
 		if a == "--mapateste":
