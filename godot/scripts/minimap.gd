@@ -1,0 +1,306 @@
+## MAPA da partida (canto de cima à esquerda):
+##  - minimapa: o pedaço da ilha em volta do jogador (norte para cima), com a zona segura (atual e a próxima),
+##    os parceiros (bolinha com o número de cada um), a marcação e a seta do jogador (para onde a câmera olha)
+##  - embaixo do mapa: os parceiros em ordem (2, 3, 4 — o 1 é você, que não aparece na lista), cada um com o
+##    número na frente, o nome e a vida
+##  - tocar no minimapa abre o mapa grande da ilha inteira, com os nomes dos lugares; tocar num lugar marca
+##    ali (só uma marcação: marcar em outro lugar tira a de antes) e a lixeira apaga a marcação
+##  - a marcação também aparece no meio da tela, em cima do lugar, com a distância
+extends Control
+
+const TEX := "res://assets/ui/mapa_ilha.jpg"
+const HALF := 2100.0                       # a imagem cobre de -2100 a 2100 m em x e z (norte = -Z em cima)
+const MINI := 210.0                        # tamanho do minimapa na tela
+const MINI_R := 320.0                      # metros do centro até a borda do minimapa
+const POS := Vector2(16, 12)
+const ROW_H := 36.0
+const YEL := Color(1.0, 0.79, 0.2)
+const NUM_COL := [Color(1.0, 0.79, 0.2), Color(0.35, 0.7, 1.0), Color(0.45, 0.88, 0.45), Color(1.0, 0.55, 0.25)]
+const PLACES := [
+	["Nova Esperança", 250, -420], ["Vila Serena", -150, 780], ["Cerro Azul", 854, 737], ["Zênite", -1535, 420],
+	["Monte Alto", 780, 120], ["Recanto", -922, 235], ["São Jorge", -620, -620], ["Rio Claro", -180, 240],
+	["Lagoa Seca", 654, -471], ["Campo Belo", -760, -137], ["Base Militar", -145, -1018], ["Escola", 420, 520],
+	["Porto", 380, 1303], ["Galpões", -700, 450], ["Posto", 420, -80], ["Fazenda", -510, 894],
+	["Pedreira", -866, -748], ["Praia", -480, 1316], ["Usina", 1048, 310], ["Presídio", 486, -784], ["Hospital", -420, -120]]
+
+var player
+var main
+var hud
+var tex: Texture2D
+var font: Font
+var mark := Vector3.INF                    # a marcação (INF = nenhuma)
+var big: Control                           # mapa grande
+var b_close: Button
+var b_trash: Button
+var _pin: Texture2D
+var mini_hit: Control                      # área de toque do minimapa
+
+func setup(p, m, h) -> void:
+	player = p
+	main = m
+	hud = h
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tex = load(TEX)
+	_pin = load("res://assets/icons/hud/pin.svg")
+	font = Game.font_body if Game.font_body else ThemeDB.fallback_font
+	mini_hit = Control.new()
+	mini_hit.position = POS
+	mini_hit.size = Vector2(MINI, MINI)
+	mini_hit.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(mini_hit)
+	hud.tb(mini_hit, {"tap": func(): open(true)})
+	# mapa grande (por cima de tudo)
+	big = Control.new()
+	big.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	big.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	big.visible = false
+	big.draw.connect(_draw_big)
+	add_child(big)
+	b_close = hud._ibtn(big, "close", 70.0)
+	b_trash = hud._ibtn(big, "trash", 70.0)
+
+# ---------------- coordenadas ----------------
+## mundo (x, z) -> fração da imagem (0..1)
+static func uv(x: float, z: float) -> Vector2:
+	return Vector2((x + HALF) / (HALF * 2.0), (z + HALF) / (HALF * 2.0))
+
+func _big_rect() -> Rect2:
+	var vs := get_viewport_rect().size
+	var s := vs.y - 36.0
+	return Rect2(Vector2((vs.x - s) * 0.5, 18.0), Vector2(s, s))
+
+## mapa grande aberto/fechado: com ele aberto os toques são só dele (o resto da tela não anda nem atira)
+func open(on: bool) -> void:
+	if on and (player.dead or main.get("ended")):
+		return
+	big.visible = on
+	hud.modal = big if on else null
+	if on:
+		var r := _big_rect()
+		b_close.position = r.position + Vector2(r.size.x + 14.0, 0.0)
+		b_trash.position = r.position + Vector2(r.size.x + 14.0, 86.0)
+		player.move_in = Vector2.ZERO
+		player.set_sprint(false)
+		if player.gun:
+			player.gun.trigger = false
+	big.queue_redraw()
+
+func set_mark(w: Vector3) -> void:
+	mark = w                                   # só uma marcação: a nova substitui a de antes
+	big.queue_redraw()
+
+func clear_mark() -> void:
+	mark = Vector3.INF
+	big.queue_redraw()
+
+## toque com o mapa grande aberto: fechar, lixeira ou marcar no lugar tocado
+func _input(e: InputEvent) -> void:
+	if not big.visible:
+		return
+	var pos := Vector2.ZERO
+	if e is InputEventScreenTouch and e.pressed:
+		pos = e.position
+	elif e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+		pos = e.position
+	else:
+		return
+	get_viewport().set_input_as_handled()
+	tap_big(pos)
+
+func tap_big(pos: Vector2) -> void:
+	if b_close.get_global_rect().grow(6.0).has_point(pos):
+		open(false)
+		return
+	if b_trash.get_global_rect().grow(6.0).has_point(pos):
+		clear_mark()
+		return
+	var r := _big_rect()
+	if r.has_point(pos):
+		var f := (pos - r.position) / r.size
+		var x := f.x * HALF * 2.0 - HALF
+		var z := f.y * HALF * 2.0 - HALF
+		var y := 0.0
+		if main.world and main.world.has_method("ground"):
+			y = main.world.ground(x, z)
+		set_mark(Vector3(x, y, z))
+
+# ---------------- todo quadro ----------------
+func _process(_dt: float) -> void:
+	if player == null:
+		return
+	var show: bool = not big.visible
+	mini_hit.visible = show
+	queue_redraw()
+	if big.visible:
+		big.queue_redraw()
+		if player.dead:
+			open(false)
+
+## parceiros: [{n, name, pos, dead, down, hp}] (o número 1 é o jogador)
+func _mates() -> Array:
+	var out := []
+	var bt = main.get("bots")
+	if bt == null or int(bt.team_size) <= 1:
+		return out
+	var mnt = main.get("mnet")
+	if mnt:
+		for pid in mnt.peers:
+			var e: Dictionary = mnt.peers[pid]
+			var mp: Vector3 = (e.model as Node3D).global_position if e.get("model") else Vector3.INF
+			out.append({"name": e.n, "dead": e.dead, "down": e.downed, "hp": float(e.dhp) if e.downed else float(e.hp), "pos": mp})
+	for b in bt.list:
+		if b.team == 0:
+			var down: bool = b.st == "down"
+			out.append({"name": b.name, "dead": b.dead, "down": down, "hp": float(b.dhp) if down else float(b.hp), "pos": (b.n as Node3D).global_position})
+	for i in out.size():
+		out[i]["n"] = i + 2
+	return out
+
+func _draw() -> void:
+	if player == null or big.visible:
+		_draw_mark3d()
+		return
+	var p: Vector3 = player.global_position
+	var r := Rect2(POS, Vector2(MINI, MINI))
+	# pedaço da imagem em volta do jogador
+	var tsz := Vector2(tex.get_width(), tex.get_height())
+	var c := uv(p.x, p.z) * tsz
+	var half_px := MINI_R / (HALF * 2.0) * tsz.x
+	draw_rect(r.grow(3.0), Color(0, 0, 0, 0.55))
+	draw_texture_rect_region(tex, r, Rect2(c - Vector2(half_px, half_px), Vector2(half_px, half_px) * 2.0))
+	var k := MINI / (MINI_R * 2.0)            # px por metro
+	var to := func(x: float, z: float) -> Vector2: return r.get_center() + Vector2(x - p.x, z - p.z) * k
+	# zona (atual branca/azul e a próxima branca fina), cortada na borda do minimapa
+	var zn = main.get("zone")
+	if zn:
+		_clip_circle(r, to.call(zn.center.x, zn.center.y), float(zn.radius) * k, Color(0.3, 0.62, 1.0, 0.95), 2.5)
+		var nc: Vector2 = zn.next_center()
+		_clip_circle(r, to.call(nc.x, nc.y), zn.next_radius() * k, Color(1, 1, 1, 0.9), 1.5)
+	# marcação
+	if mark != Vector3.INF:
+		var mp: Vector2 = to.call(mark.x, mark.z)
+		_draw_pin(mp.clamp(r.position + Vector2(8, 8), r.end - Vector2(8, 8)), 26.0)
+	# parceiros (bolinha com o número)
+	var M := _mates()
+	for e in M:
+		if e.dead or e.pos == Vector3.INF:
+			continue
+		var q: Vector2 = to.call(e.pos.x, e.pos.z)
+		q = q.clamp(r.position + Vector2(7, 7), r.end - Vector2(7, 7))
+		_num_dot(q, int(e.n), 8.0, e.down)
+	# o jogador: seta amarela para onde a câmera olha
+	_arrow(r.get_center(), Vector2(-sin(player.yaw), -cos(player.yaw)), 11.0)
+	draw_rect(r, Color(1, 1, 1, 0.55), false, 2.0)
+	# norte
+	draw_string(font, Vector2(r.get_center().x - 5, r.position.y + 17), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(1, 1, 1, 0.9))
+	# parceiros embaixo do mapa: número, nome e vida
+	var y := r.end.y + 14.0
+	for e in M:
+		var dead: bool = e.dead
+		var down: bool = e.down
+		draw_rect(Rect2(POS.x, y, MINI, ROW_H - 4.0), Color(0.05, 0.06, 0.08, 0.5))
+		_num_dot(Vector2(POS.x + 16, y + (ROW_H - 4.0) * 0.5), int(e.n), 11.0, down, dead)
+		var ncol := Color(0.55, 0.55, 0.55) if dead else (Color(1, 0.45, 0.38) if down else Color(1, 1, 1, 0.95))
+		draw_string(font, Vector2(POS.x + 34, y + 16), String(e.name), HORIZONTAL_ALIGNMENT_LEFT, MINI - 42.0, 15, ncol)
+		var hk: float = 0.0 if dead else clampf(float(e.hp) / 100.0, 0.0, 1.0)
+		draw_rect(Rect2(POS.x + 34, y + 22, MINI - 44.0, 4), Color(1, 1, 1, 0.15))
+		draw_rect(Rect2(POS.x + 34, y + 22, (MINI - 44.0) * hk, 4), Color(0.85, 0.15, 0.12) if down else Color(0.95, 0.95, 0.95))
+		y += ROW_H
+	_draw_mark3d()
+
+## marcação no meio do mundo: alfinete em cima do lugar e a distância
+func _draw_mark3d() -> void:
+	if mark == Vector3.INF or player == null:
+		return
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var w := mark + Vector3(0, 2.0, 0)
+	if cam.is_position_behind(w):
+		return
+	var sp := cam.unproject_position(w)
+	var vs := get_viewport_rect().size
+	sp = sp.clamp(Vector2(30, 60), vs - Vector2(30, 60))
+	_draw_pin(sp, 34.0)
+	var d: float = (player.global_position as Vector3).distance_to(mark)
+	var txt := ("%.1f km" % (d / 1000.0)) if d >= 1000.0 else ("%d m" % int(d))
+	draw_string(font, sp + Vector2(-30, 26), txt, HORIZONTAL_ALIGNMENT_CENTER, 60, 15, YEL)
+
+func _draw_pin(at: Vector2, s: float) -> void:
+	if _pin:
+		draw_texture_rect(_pin, Rect2(at - Vector2(s * 0.5, s), Vector2(s, s)), false, YEL)
+	else:
+		draw_circle(at, s * 0.25, YEL)
+
+func _num_dot(at: Vector2, n: int, rad: float, down := false, dead := false) -> void:
+	var col: Color = NUM_COL[(n - 1) % NUM_COL.size()]
+	if dead:
+		col = Color(0.45, 0.45, 0.45)
+	draw_circle(at, rad + 1.5, Color(0, 0, 0, 0.6))
+	draw_circle(at, rad, col)
+	if down:
+		draw_arc(at, rad + 3.0, 0, TAU, 24, Color(1, 0.3, 0.25), 2.0, true)
+	draw_string(font, at + Vector2(-rad, rad * 0.55), str(n), HORIZONTAL_ALIGNMENT_CENTER, rad * 2.0, int(rad * 1.45), Color(0.06, 0.06, 0.06))
+
+func _arrow(at: Vector2, d: Vector2, s: float) -> void:
+	var dn := d.normalized()
+	var sd := Vector2(-dn.y, dn.x)
+	var pts := PackedVector2Array([at + dn * s, at - dn * s * 0.7 + sd * s * 0.75, at - dn * s * 0.3, at - dn * s * 0.7 - sd * s * 0.75])
+	draw_colored_polygon(pts, YEL)
+	draw_polyline(pts + PackedVector2Array([pts[0]]), Color(0, 0, 0, 0.7), 1.5, true)
+
+## círculo só na parte que fica dentro do minimapa
+func _clip_circle(r: Rect2, c: Vector2, rad: float, col: Color, w: float) -> void:
+	var n := 96
+	var prev := Vector2.INF
+	for i in n + 1:
+		var a := TAU * i / n
+		var q := c + Vector2(cos(a), sin(a)) * rad
+		if r.has_point(q) and prev != Vector2.INF and r.has_point(prev):
+			draw_line(prev, q, col, w, true)
+		prev = q
+
+# ---------------- mapa grande ----------------
+func _draw_big() -> void:
+	var vs := get_viewport_rect().size
+	big.draw_rect(Rect2(Vector2.ZERO, vs), Color(0.02, 0.03, 0.04, 0.82))
+	var r := _big_rect()
+	big.draw_texture_rect(tex, r, false)
+	var to := func(x: float, z: float) -> Vector2: return r.position + uv(x, z) * r.size
+	var k := r.size.x / (HALF * 2.0)
+	# nomes dos lugares
+	for pl in PLACES:
+		var q: Vector2 = to.call(float(pl[1]), float(pl[2]))
+		var nm: String = pl[0]
+		big.draw_string_outline(font, q + Vector2(-80, -8), nm, HORIZONTAL_ALIGNMENT_CENTER, 160, 14, 4, Color(0, 0, 0, 0.75))
+		big.draw_string(font, q + Vector2(-80, -8), nm, HORIZONTAL_ALIGNMENT_CENTER, 160, 14, Color(1, 1, 1, 0.95))
+	# zona
+	var zn = main.get("zone")
+	if zn:
+		big.draw_arc(to.call(zn.center.x, zn.center.y), float(zn.radius) * k, 0, TAU, 128, Color(0.3, 0.62, 1.0, 0.95), 2.5, true)
+		var nc: Vector2 = zn.next_center()
+		big.draw_arc(to.call(nc.x, nc.y), zn.next_radius() * k, 0, TAU, 128, Color(1, 1, 1, 0.9), 1.5, true)
+	# marcação
+	if mark != Vector3.INF:
+		var mp: Vector2 = to.call(mark.x, mark.z)
+		if _pin:
+			big.draw_texture_rect(_pin, Rect2(mp - Vector2(17, 34), Vector2(34, 34)), false, YEL)
+	# parceiros e o jogador
+	for e in _mates():
+		if e.dead or e.pos == Vector3.INF:
+			continue
+		var q2: Vector2 = to.call(e.pos.x, e.pos.z)
+		var col: Color = NUM_COL[(int(e.n) - 1) % NUM_COL.size()]
+		big.draw_circle(q2, 10.0, Color(0, 0, 0, 0.6))
+		big.draw_circle(q2, 8.5, col)
+		big.draw_string(font, q2 + Vector2(-9, 5), str(int(e.n)), HORIZONTAL_ALIGNMENT_CENTER, 18, 12, Color(0.06, 0.06, 0.06))
+	var p: Vector3 = player.global_position
+	var pp: Vector2 = to.call(p.x, p.z)
+	var dn := Vector2(-sin(player.yaw), -cos(player.yaw))
+	var sd := Vector2(-dn.y, dn.x)
+	var s := 13.0
+	var pts := PackedVector2Array([pp + dn * s, pp - dn * s * 0.7 + sd * s * 0.75, pp - dn * s * 0.3, pp - dn * s * 0.7 - sd * s * 0.75])
+	big.draw_colored_polygon(pts, YEL)
+	big.draw_polyline(pts + PackedVector2Array([pts[0]]), Color(0, 0, 0, 0.8), 1.5, true)
+	big.draw_rect(r, Color(1, 1, 1, 0.5), false, 2.0)

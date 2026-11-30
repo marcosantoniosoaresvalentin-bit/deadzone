@@ -172,6 +172,10 @@ func _ready() -> void:
 			add_child(load("res://tools/cam_view.gd").new())
 		if a.begins_with("--vehteste="):
 			add_child(load("res://tools/veh_test.gd").new())
+		if a.begins_with("--mapafoto="):
+			add_child(load("res://tools/map_shot.gd").new())
+		if a == "--mapateste":
+			add_child(load("res://tools/map_test.gd").new())
 		if a == "--torre":
 			add_child(load("res://tools/tower_probe.gd").new())
 		if a == "--emoteteste":

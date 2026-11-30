@@ -3,7 +3,7 @@
 ## até ele, a corrida trava e o personagem corre para onde a câmera olha, mesmo soltando o dedo; tocar no
 ## analógico de novo (ou agachar/deitar) destrava.
 ## Todos os botões são só ícones desenhados (sem nomes), como nos jogos de battle royale: pular, agachar,
-## deitar, saltar do avião, abrir o paraquedas, sair e gráficos. No avião só aparece o de saltar; em queda
+## deitar, saltar do avião, abrir o paraquedas e sair. No canto de cima à esquerda fica o mapa (minimap.gd). No avião só aparece o de saltar; em queda
 ## livre, o de abrir o paraquedas; agachado/deitado o botão daquela postura fica aceso.
 ## Os botões funcionam com vários dedos ao mesmo tempo (andar com o analógico e atirar/pular/pegar loot).
 class_name DZHud
@@ -11,7 +11,6 @@ extends CanvasLayer
 
 var player: DZPlayer
 var main: Node
-var q_btn: Button
 var b_jump: Button
 var b_crouch: Button
 var b_prone: Button
@@ -24,6 +23,8 @@ var _tb: Array = []           # botões de toque (funcionam com vários dedos ao
 var _touch := {}              # dedo -> {"e": botão, "p0": onde começou}
 var combat: Control           # HUD de combate (armas, mochila, curas, chão)
 var drive: Control            # botões dos veículos (entrar, dirigir, pilotar, corda)
+var minimap: Control          # minimapa, parceiros numerados e mapa grande com marcação
+var modal: Control            # mapa grande aberto: os toques são só dele
 var ui_block := false         # mochila aberta: toque fora dos botões não anda nem gira a câmera
 var stick_base: Control
 var stick_knob: Control
@@ -43,10 +44,6 @@ func _ready() -> void:
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
-	q_btn = _ibtn(root, "settings", 58.0)
-	_corner(q_btn, 0, 0, Vector2(14, 12))
-	tb(q_btn, {"tap": func(): main.cycle_quality()})
-	q_btn.draw.connect(_draw_quality)
 	b_exit = _ibtn(root, "exit", 58.0)
 	_corner(b_exit, 1, 0, Vector2(-72, 12))
 	tb(b_exit, {"tap": func(): Game.go_lobby()})
@@ -81,6 +78,10 @@ func _ready() -> void:
 		combat = load("res://scripts/hud_combat.gd").new()
 		root.add_child(combat)
 		combat.call("setup", player, self)
+	if main and not bool(main.get("training")):
+		minimap = load("res://scripts/minimap.gd").new()
+		root.add_child(minimap)
+		minimap.call("setup", player, main, self)
 	if main and main.get("vehicles") != null:
 		drive = load("res://scripts/hud_drive.gd").new()
 		root.add_child(drive)
@@ -190,14 +191,6 @@ func _vis(c: Control) -> void:
 		c.add_theme_color_override("icon_normal_color", ic)
 		c.add_theme_color_override("icon_hover_color", ic)
 
-## gráficos: bolinhas embaixo do ícone dizem o nível (1 a 3), sem texto
-func _draw_quality() -> void:
-	var q: int = main.quality if main else 0
-	var c := Vector2(q_btn.size.x * 0.5, q_btn.size.y + 9.0)
-	for i in 3:
-		var p := c + Vector2((i - 1) * 11.0, 0)
-		q_btn.draw_circle(p, 3.6, Color(1, 0.79, 0.2, 0.95) if i <= q else Color(1, 1, 1, 0.3))
-
 func _circle(parent: Control, d: float, c: Color) -> Panel:
 	var p := Panel.new()
 	p.size = Vector2(d, d)
@@ -210,6 +203,8 @@ func _circle(parent: Control, d: float, c: Color) -> Panel:
 	return p
 
 func _input(e: InputEvent) -> void:
+	if modal != null and modal.visible:
+		return
 	var half := get_viewport().get_visible_rect().size.x * 0.5
 	if e is InputEventScreenTouch:
 		var t := e as InputEventScreenTouch
@@ -291,7 +286,6 @@ func _input(e: InputEvent) -> void:
 			_look_last = d.position
 
 func _process(dt: float) -> void:
-	q_btn.queue_redraw()
 	# botões de cada fase: no avião só saltar; em queda livre só abrir o paraquedas; no chão os de sempre
 	var a: int = player.air
 	var ground := a == DZPlayer.Air.NONE and player.veh == null and player.rope.is_empty()

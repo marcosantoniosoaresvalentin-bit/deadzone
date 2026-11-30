@@ -102,7 +102,7 @@ func setup(p, h) -> void:
 	hud.tb(b_throw, {"down": _throw_pressed})
 	# esquerda: outro atirar (em cima do analógico)
 	b_fire2 = hud._ibtn(self, "fire", 84.0)
-	hud._corner(b_fire2, 0, 1, Vector2(64, -470))
+	hud._corner(b_fire2, 0, 1, Vector2(250, -470))
 	hud.tb(b_fire2, {"down": _fire_on, "up": _fire_off})
 	# porta perto: abrir/fechar (o ícone mostra o que o toque faz)
 	b_door = hud._ibtn(self, "door_open", 64.0)
@@ -931,29 +931,6 @@ func _draw_status(vs: Vector2, c: Vector2) -> void:
 		var cx := bp + Vector2(-26, 7)
 		draw_rect(Rect2(cx - Vector2(3, 9), Vector2(6, 18)), Color.WHITE)
 		draw_rect(Rect2(cx - Vector2(9, 3), Vector2(18, 6)), Color.WHITE)
-	# equipe (canto de cima à esquerda): nome e vida de cada parceiro
-	var bt = mn.get("bots") if mn else null
-	if bt and int(bt.team_size) > 1:
-		var y := 112.0
-		var rows: Array = []
-		var mnt = mn.get("mnet")
-		if mnt:
-			for pid in mnt.peers:
-				var e: Dictionary = mnt.peers[pid]
-				rows.append({"name": e.n, "dead": e.dead, "st": "down" if e.downed else "ground", "hp": e.hp, "dhp": e.dhp})
-		for b in bt.list:
-			if b.team == 0:
-				rows.append(b)
-		for b in rows:
-			var dead: bool = b.dead
-			var down: bool = b.st == "down"
-			draw_rect(Rect2(16, y - 16, 190, 32), Color(0.05, 0.06, 0.08, 0.45))
-			var nc := Color(0.55, 0.55, 0.55) if dead else (Color(1, 0.4, 0.35) if down else Color(0.4, 0.85, 1.0))
-			draw_string(font, Vector2(24, y - 1), String(b.name), HORIZONTAL_ALIGNMENT_LEFT, 170, 15, nc)
-			var k3: float = 0.0 if dead else clampf((float(b.dhp) if down else float(b.hp)) / 100.0, 0.0, 1.0)
-			draw_rect(Rect2(24, y + 5, 172, 4), Color(1, 1, 1, 0.15))
-			draw_rect(Rect2(24, y + 5, 172 * k3, 4), Color(0.85, 0.15, 0.12) if down else Color(0.95, 0.95, 0.95))
-			y += 38.0
 	if player.boost > 0.0:
 		draw_rect(Rect2(p + Vector2(0, -7), Vector2(w * player.boost / 100.0, 4)), YEL)
 	# capacete e colete (à esquerda da vida)
