@@ -114,6 +114,75 @@ static func crawl(ph: float) -> Dictionary:
 	P.lt = _v(0.05, -0.55, -0.83).lerp(_v(-0.55, -0.45, -0.7), R)
 	return P
 
+# ---------------- caído (ferido) e reanimar ----------------
+## caído ferido: de joelhos, apoiado na mão esquerda, a direita apertando a barriga, corpo torto para o lado
+## do ferimento, cabeça baixa; a respiração é curta e pesada (ph 0..1)
+static func down_idle(ph := 0.0) -> Dictionary:
+	var P := hands()
+	var b := sin(TAU * ph)
+	P.lay = 42.0 + 1.5 * b
+	P.hip = 0.27 + 0.004 * b
+	P.bend = 10.0 + 2.0 * b
+	P.neck = 2.0
+	P.head = -6.0 + 2.0 * b
+	P.roll = 9.0
+	P.twist = -8.0
+	P.sway = 6.0
+	# braço esquerdo esticado, mão no chão segurando o peso
+	P.la = _v(0.22, -0.95, 0.32)
+	P.lf = _v(0.14, -0.97, 0.22)
+	P.lh = _v(0.05, -0.2, 1)
+	# mão direita apertando a barriga
+	P.ra = _v(-0.25, -0.93, -0.05)
+	P.rf = _v(0.75, -0.25, 0.6)
+	P.rh = _v(0.9, -0.05, 0.4)
+	# pernas: joelhos no chão, a direita um pouco mais aberta
+	P.lu = _v(0.14, -0.95, -0.28)
+	P.ru = _v(-0.2, -0.93, -0.3)
+	P.ll = _v(0.1, -0.06, -1)
+	P.rl = _v(-0.1, -0.06, -1)
+	return P
+
+## caído se arrastando de joelhos (ph 0..1): um joelho de cada vez vai à frente e a mão esquerda dá o passo;
+## a direita continua no ferimento; o corpo balança de um lado para o outro, devagar e pesado
+static func down_crawl(ph: float) -> Dictionary:
+	var P := down_idle(ph * 2.0)
+	var a := TAU * ph
+	var s := sin(a)
+	var c := cos(a)
+	var L := 0.5 + 0.5 * s
+	var R := 1.0 - L
+	P.sway = 6.0 + 6.0 * s
+	P.roll = 9.0 + 5.0 * s
+	P.hip = 0.272 + 0.008 * absf(s)
+	# joelhos: o da frente vem por baixo do quadril, o de trás fica esticado para trás
+	P.lu = _v(0.14, -0.88, -0.45).lerp(_v(0.14, -0.96, 0.05), L)
+	P.ru = _v(-0.2, -0.88, -0.45).lerp(_v(-0.2, -0.96, 0.05), R)
+	P.ll = _v(0.1, -0.06, -1).lerp(_v(0.1, -0.15, -0.99), L)
+	P.rl = _v(-0.1, -0.06, -1).lerp(_v(-0.1, -0.15, -0.99), R)
+	# mão esquerda: sobe um pouco, vai à frente e apoia
+	var lift := maxf(0.0, c) * 0.25
+	P.la = _v(0.22, -0.95, 0.15).lerp(_v(0.22, -0.8 + lift, 0.55), L)
+	P.lf = _v(0.14, -0.97, 0.12).lerp(_v(0.14, -0.85 + lift, 0.5), L)
+	return P
+
+## reanimando: ajoelhado do lado do parceiro, as duas mãos no peito dele, empurrando no ritmo (ph 0..1)
+static func revive(ph := 0.0) -> Dictionary:
+	var P := kneel()
+	var p := maxf(0.0, sin(TAU * ph))
+	P.lay = 34.0 + 6.0 * p
+	P.hip = 0.3
+	P.bend = -4.0
+	P.neck = -4.0
+	P.head = -10.0
+	P.la = _v(0.16, -0.75, 0.65)
+	P.lf = _v(-0.05, -0.85 - 0.1 * p, 0.5)
+	P.lh = _v(-0.1, -0.9, 0.3)
+	P.ra = _v(-0.16, -0.75, 0.65)
+	P.rf = _v(0.05, -0.85 - 0.1 * p, 0.5)
+	P.rh = _v(0.1, -0.9, 0.3)
+	return P
+
 ## de pé com as pernas calculadas (para misturar com as poses de agachar/aterrissar)
 static func stand_ik() -> Dictionary:
 	var P := stand()
@@ -798,6 +867,14 @@ static func build(lib: AnimationLibrary, D, l0t: Dictionary, tgt_base: Quaternio
 		P.bend += 1.2 * sin(TAU * u)
 		return P, root, skel)
 	_clip(lib, "CrouchWalk", 0.61, true, func(u): return crouch_walk(u), root, skel)
+	# caído (ferido), se arrastando, levantando e reanimando o parceiro
+	var gd := [[0.0, stand()], [0.35, kneel()], [1.0, down_idle()]]
+	_clip(lib, "GoDown", 0.8, false, func(u): return _seq(gd, u), root, skel)
+	_clip(lib, "DownIdle", 1.3, true, func(u): return down_idle(u), root, skel)
+	_clip(lib, "DownCrawl", 1.6, true, func(u): return down_crawl(u), root, skel)
+	var ru := [[0.0, down_idle()], [0.45, kneel()], [1.0, stand()]]
+	_clip(lib, "ReviveUp", 0.9, false, func(u): return _seq(ru, u), root, skel)
+	_clip(lib, "Revive", 0.9, true, func(u): return revive(u), root, skel)
 	# morrer
 	var dk := [[0.0, stand()], [0.28, dead_kneel()], [1.0, dead_prone()]]
 	_clip(lib, "Death", 1.15, false, func(u): return _seq(dk, u), root, skel)

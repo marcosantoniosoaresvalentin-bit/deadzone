@@ -36,6 +36,20 @@ var gun                     # armas do jogador (som e traçante dos tiros dos bo
 var zone                    # zona segura (zone.gd)
 var dmg_by_player := 0.0    # dano que o jogador causou (fim de partida)
 var on_player_kill: Callable    # (nome) o jogador derrubou alguém
+var team_size := 1          # 1 solo, 2 dupla, 3 trio, 4 squad
+var mates_n := 0            # parceiros bots do jogador (time 0)
+const REVIVE_T := 6.0       # segundos para reanimar
+# partida online da equipe (match_net.gd): no dono os bots pensam; nos outros só repetem o que o dono manda
+var puppet := false
+var on_remote_hit: Callable      # (índice, dano, cabeça) — parceiro acertou um bot: manda para o dono
+var remote_player: Callable      # (id) -> estado do parceiro de verdade
+var remote_ids: Callable         # () -> ids dos parceiros de verdade
+var on_hit_remote: Callable      # (id, dano, cabeça, "nome|arma") — bot acertou um parceiro de verdade
+var on_kill_remote: Callable     # (id, nome do bot) — parceiro de verdade derrubou um bot
+var on_revive_remote: Callable   # (id, progresso) — bot reanimando parceiro de verdade
+var on_shot: Callable            # (índice) — bot atirou (vai no pacote)
+var _wkeys: Array = []
+var _down_teams := {}
 var _frame := 0
 var prof_us := 0.0          # tempo gasto pelos bots por quadro (média, microssegundos)
 
@@ -50,8 +64,10 @@ func _make(rng: RandomNumberGenerator) -> Dictionary:
 		"hp": 100.0, "dead": false, "name": NAMES[rng.randi() % NAMES.size()] + str(rng.randi_range(1, 99)),
 		"w": "", "arm_t": rng.randf_range(4.0, 22.0), "mag": 0, "cd": 0.0, "burst": 0, "rl": 0.0, "tgt": null, "scan": rng.randf(),
 		"react": 0.0, "skill": rng.randf_range(0.55, 1.0), "acc": 0.0, "hold": null, "wm": null, "aim": Vector3.FORWARD,
-		"strafe": 0.0, "angry": 0.0}
+		"strafe": 0.0, "angry": 0.0, "team": -1, "off": Vector2(rng.randf_range(-9, 9), rng.randf_range(-9, 9)),
+		"dhp": 0.0, "knocker": null, "rev_t": 0.0, "rev_p": 0.0, "tag": null}
 	alive += 1
+	d["i"] = list.size()
 	list.append(d)
 	return d
 
@@ -63,12 +79,19 @@ func spawn(n: int) -> void:
 		var d := _make(rng)
 		var p := center + Vector2(rng.randf_range(-60, 60), rng.randf_range(-60, 60))
 		(d.n as Node3D).position = Vector3(p.x, world.ground(p.x, p.y), p.y)
+	_make_teams()
+	for b in list:
+		if b.team == 0:
+			b.tj = 0.0
 
 ## bots dentro do avião: cada um salta numa hora sorteada e escolhe um lugar em terra perto do caminho
-func spawn_in_plane(n: int, d) -> void:
+func spawn_in_plane(n: int, d, seed := -1) -> void:
 	drop = d
 	var rng := RandomNumberGenerator.new()
-	rng.randomize()
+	if seed >= 0:
+		rng.seed = seed + 99              # mesma semente em todos da equipe: mesmos bots (nomes, times, ordem)
+	else:
+		rng.randomize()
 	for k in n:
 		var b := _make(rng)
 		b.st = "plane"
@@ -92,6 +115,51 @@ func spawn_in_plane(n: int, d) -> void:
 		b.open_h = rng.randf_range(120.0, 220.0)
 		b.home = b.land
 		b.chute_col = CHUTE_COLORS[k % CHUTE_COLORS.size()]
+	_make_teams()
+
+## equipes: os primeiros são os parceiros do jogador (time 0); os outros em grupos que saltam e pousam juntos
+func _make_teams() -> void:
+	seed(int(list.size()) * 7919 + 13)
+	var k := 0
+	for b in list:
+		if k < mates_n:
+			b.team = 0
+			b.tj = 1e9                          # salta junto com o jogador
+			_tag(b)
+		else:
+			b.team = 1 + (k - mates_n) / maxi(1, team_size)
+		k += 1
+	if team_size <= 1:
+		return
+	var lead := {}
+	for b in list:
+		if b.team <= 0:
+			continue
+		if not lead.has(b.team):
+			lead[b.team] = b
+			continue
+		var L: Dictionary = lead[b.team]
+		b.tj = float(L.tj) + randf_range(0.2, 1.0)
+		b.land = (L.land as Vector2) + Vector2(randf_range(-14, 14), randf_range(-14, 14))
+		b.home = b.land
+		if L.has("chute_col"):
+			b.chute_col = L.chute_col
+	randomize()
+
+## nome em cima da cabeça dos parceiros
+func _tag(b: Dictionary) -> void:
+	var l := Label3D.new()
+	l.text = String(b.name)
+	l.font = Game.font_body
+	l.font_size = 40
+	l.pixel_size = 0.005
+	l.outline_size = 8
+	l.modulate = Color(0.4, 0.85, 1.0)
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.no_depth_test = true
+	l.position = Vector3(0, 2.1, 0)
+	(b.n as Node3D).add_child(l)
+	b.tag = l
 
 func _process(dt: float) -> void:
 	var t0 := Time.get_ticks_usec()
@@ -100,6 +168,22 @@ func _process(dt: float) -> void:
 
 func _tick(dt: float) -> void:
 	_frame += 1
+	if puppet:
+		_puppet_tick(dt)
+		return
+	# times com alguém caído (só esses procuram parceiro para reanimar)
+	_down_teams.clear()
+	if team_size > 1:
+		for o in list:
+			if not o.dead and o.st == "down":
+				_down_teams[o.team] = true
+		if player and player.downed:
+			_down_teams[0] = true
+		if remote_ids.is_valid():
+			for rid in remote_ids.call():
+				var e: Dictionary = remote_player.call(rid)
+				if not e.is_empty() and e.downed and not e.dead:
+					_down_teams[0] = true
 	var cam := get_viewport().get_camera_3d()
 	var cp: Vector3 = cam.global_position if cam else Vector3.ZERO
 	for i in list.size():
@@ -111,7 +195,7 @@ func _tick(dt: float) -> void:
 		# longe da câmera: sem animação (não aparece) e pensa a cada 4 quadros
 		if b.ap:
 			(b.ap as AnimationPlayer).active = dc < 180.0 or b.st != "ground"
-		if b.st == "ground" or b.st == "walk":
+		if b.st == "ground" or b.st == "walk" or b.st == "down":
 			b.acc = float(b.acc) + dt
 			if dc > 220.0 and (_frame + i) % 4 != 0:
 				continue
@@ -124,6 +208,8 @@ func _tick(dt: float) -> void:
 				if drop == null or not is_instance_valid(drop):
 					b.st = "ground"
 					continue
+				if b.team == 0 and player and player.air != DZPlayer.Air.PLANE and b.tj > 1e8:
+					b.tj = drop.t + randf_range(0.3, 1.6)      # parceiro: salta logo depois de você
 				if drop.t >= b.tj:
 					var n: Node3D = b.n
 					n.visible = true
@@ -140,6 +226,7 @@ func _tick(dt: float) -> void:
 				_walk(b, dt)
 
 func _fall(b: Dictionary, dt: float) -> void:
+	_follow_land(b)
 	var n: Node3D = b.n
 	var p := Vector2(n.position.x, n.position.z)
 	var to: Vector2 = b.land - p
@@ -162,6 +249,7 @@ func _fall(b: Dictionary, dt: float) -> void:
 		_anim(b, "ChuteHang")
 
 func _glide(b: Dictionary, dt: float) -> void:
+	_follow_land(b)
 	var n: Node3D = b.n
 	var p := Vector2(n.position.x, n.position.z)
 	var to: Vector2 = b.land - p
@@ -183,6 +271,15 @@ func _glide(b: Dictionary, dt: float) -> void:
 		b.st = "ground"
 		b.wait = randf_range(0.5, 2.0)
 		_anim(b, "Land")
+
+## parceiro no ar: vai pousar perto de onde o jogador vai/está
+func _follow_land(b: Dictionary) -> void:
+	if b.team != 0 or player == null:
+		return
+	var pp: Vector3 = player.global_position
+	b.land = Vector2(pp.x, pp.z) + (b.off as Vector2) * 1.6
+	b.home = b.land
+	b.gy = world.ground(b.land.x, b.land.y)
 
 func _walk(b: Dictionary, dt: float) -> void:
 	var n: Node3D = b.n
@@ -213,6 +310,9 @@ func _walk(b: Dictionary, dt: float) -> void:
 ## no chão: zona, arma, procurar inimigo, lutar ou andar
 func _think(b: Dictionary, dt: float, dc: float) -> void:
 	var n: Node3D = b.n
+	if b.st == "down":
+		_down_tick(b, dt, dc)
+		return
 	# zona: fora dela perde vida
 	if zone and zone.outside(n.global_position):
 		b.hp = float(b.hp) - zone.dps() * dt
@@ -236,7 +336,10 @@ func _think(b: Dictionary, dt: float, dc: float) -> void:
 	if b.tgt != null and (b.w == "" or not _target_ok(b.tgt)):
 		b.tgt = null
 	if b.tgt != null:
+		_stop_revive(b)
 		_fight(b, dt)
+	elif _revive_tick(b, dt):
+		pass
 	else:
 		_walk(b, dt)
 		b.aim = Vector3(sin(n.rotation.y), -0.55, cos(n.rotation.y)).normalized()
@@ -249,15 +352,24 @@ func _same(a, c) -> bool:
 		return a is String and c is String
 	return a == c
 
+func _rp(t: String) -> Dictionary:
+	return remote_player.call(t.substr(2)) if remote_player.is_valid() else {}
+
 func _target_ok(t) -> bool:
+	if t is String and t.begins_with("R:"):
+		var e := _rp(t)
+		return not e.is_empty() and not e.dead and int(e.air) == 0
 	if t is String:
 		return player != null and not player.dead and player.air == DZPlayer.Air.NONE
-	return not t.dead and (t.st == "ground" or t.st == "walk")
+	return not t.dead and (t.st == "ground" or t.st == "walk" or t.st == "down")
 
 func _tpos(t) -> Vector3:
+	if t is String and t.begins_with("R:"):
+		var e := _rp(t)
+		return (e.pos as Vector3) + Vector3(0, 0.6 if e.downed else [1.25, 0.85, 0.3][clampi(int(e.stance), 0, 2)], 0)
 	if t is String:
-		return player.global_position + Vector3(0, [1.25, 0.85, 0.3][player.stance], 0)
-	return (t.n as Node3D).global_position + Vector3(0, 1.25, 0)
+		return player.global_position + Vector3(0, 0.6 if player.downed else [1.25, 0.85, 0.3][player.stance], 0)
+	return (t.n as Node3D).global_position + Vector3(0, 0.6 if t.st == "down" else 1.25, 0)
 
 ## inimigo mais perto que dá para ver (raio no mapa sem parede no meio)
 func _find_target(b: Dictionary):
@@ -267,13 +379,24 @@ func _find_target(b: Dictionary):
 	var reach: float = minf(float(W.range), 70.0) * (1.4 if b.angry > 0.0 else 1.0)
 	var best = null
 	var bd := reach
-	if player and not player.dead and player.air == DZPlayer.Air.NONE:
+	if player and not player.dead and player.air == DZPlayer.Air.NONE and not (team_size > 1 and b.team == 0):
 		var d0 := p.distance_to(player.global_position)
 		if d0 < bd:
 			bd = d0
 			best = "P"
+	if remote_ids.is_valid() and not (team_size > 1 and b.team == 0):
+		for rid in remote_ids.call():
+			var e: Dictionary = remote_player.call(rid)
+			if e.is_empty() or e.dead or int(e.air) != 0:
+				continue
+			var dr := p.distance_to(e.pos)
+			if dr < bd:
+				bd = dr
+				best = "R:" + String(rid)
 	for o in list:
-		if o == b or o.dead or not (o.st == "ground" or o.st == "walk"):
+		if o == b or o.dead or not (o.st == "ground" or o.st == "walk" or o.st == "down"):
+			continue
+		if team_size > 1 and o.team == b.team:
 			continue
 		var q: Vector3 = (o.n as Node3D).global_position
 		if absf(q.x - p.x) > bd or absf(q.z - p.z) > bd:
@@ -356,15 +479,18 @@ func _shoot(b: Dictionary, W: Dictionary, tp: Vector3, dist: float) -> void:
 	# chance de acertar: melhor perto, pior longe e com escopeta de longe
 	var p: float = clampf(1.05 - dist / float(W.range), 0.05, 0.85) * float(b.skill)
 	if b.tgt is String:
-		p *= 0.33                              # contra o jogador erram mais (dá tempo de reagir)
-		if player.stance == DZPlayer.Stance.PRONE:
+		p *= 0.33                              # contra jogador de verdade erram mais (dá tempo de reagir)
+		var stn: int = player.stance if b.tgt == "P" else int(_rp(b.tgt).get("stance", 0))
+		if stn == DZPlayer.Stance.PRONE:
 			p *= 0.6
-		elif player.stance == DZPlayer.Stance.CROUCH:
+		elif stn == DZPlayer.Stance.CROUCH:
 			p *= 0.8
 	else:
 		p *= 0.55                              # bot contra bot: lutas mais longas (não acaba tudo no começo)
 	if W.kind == "shotgun" and dist > 18.0:
 		p *= 0.3
+	if on_shot.is_valid():
+		on_shot.call(int(b.i))
 	var hit := randf() < p
 	var end := tp
 	if not hit:
@@ -383,7 +509,10 @@ func _shoot(b: Dictionary, W: Dictionary, tp: Vector3, dist: float) -> void:
 	var dmg: float = float(W.dmg) * (1.8 if head else 1.0)
 	if W.kind == "shotgun":
 		dmg *= 2.2
-	if b.tgt is String:
+	if b.tgt is String and String(b.tgt).begins_with("R:"):
+		if on_hit_remote.is_valid():
+			on_hit_remote.call(String(b.tgt).substr(2), dmg * 0.85, head, String(b.name) + "|" + String(b.w))
+	elif b.tgt is String:
 		player.set("killer", String(b.name) + "|" + String(b.w))
 		player.hurt(dmg * 0.85, head)
 	else:
@@ -481,6 +610,9 @@ func _bw(sk: Skeleton3D, nm: String) -> Vector3:
 
 ## para onde ir: perto de onde pousou no começo; quando a zona vai fechar, um lugar dentro da próxima zona
 func _next_spot(b: Dictionary, p: Vector2) -> Vector2:
+	if b.team == 0 and player and not player.dead and player.air == DZPlayer.Air.NONE:
+		var pp: Vector3 = player.global_position
+		return Vector2(pp.x, pp.z) + (b.off as Vector2)
 	# reta final: vai atrás do inimigo mais perto (a partida não fica parada)
 	if b.w != "" and zone and (zone.phase >= 3 or alive <= 6):
 		var e := _nearest_enemy(b, p)
@@ -522,6 +654,323 @@ func _nearest_enemy(b: Dictionary, p: Vector2) -> Vector2:
 			best = q
 	return best
 
+# ---------------- caído e reanimar ----------------
+## quantos do time estão de pé (sem contar "except"); o jogador conta no time 0
+func _standing(team: int, except) -> int:
+	var n := 0
+	for o in list:
+		if not is_same(o, except) and not o.dead and o.team == team and o.st != "down":
+			n += 1
+	if team == 0 and player and not player.dead and not player.downed and not (except is String):
+		n += 1
+	if team == 0 and remote_ids.is_valid():
+		for rid in remote_ids.call():
+			var e: Dictionary = remote_player.call(rid)
+			if not e.is_empty() and not e.dead and not e.downed:
+				n += 1
+	return n
+
+## parceiros bots do jogador de pé (para o jogador poder cair em vez de morrer)
+func standing_mates() -> int:
+	return _standing(0, "P") if team_size > 1 else 0
+
+func _knock(b: Dictionary, by) -> void:
+	b.st = "down"
+	b.dhp = 100.0
+	b.knocker = by
+	b.tgt = null
+	b.rev_t = 0.0
+	b.rev_p = 0.0
+	if b.chute:
+		(b.chute as Node3D).call("collapse")
+	var n: Node3D = b.n
+	n.position.y = world.ground(n.position.x, n.position.z, n.position.y + 1.0)
+	_hold(b, 0.0, 1e9, false)
+	if b.ap:
+		(b.ap as AnimationPlayer).active = true
+	b.anim = ""
+	_anim(b, "GoDown")
+	b.wait = 0.8
+	if b.tag != null:
+		(b.tag as Label3D).modulate = Color(1.0, 0.35, 0.3)
+	_wipe_check(int(b.team))
+
+## time inteiro caído: ninguém para reanimar, os caídos morrem
+func _wipe_check(team: int) -> void:
+	if puppet and team != 0:
+		return
+	if team_size <= 1 or team < 0 or _standing(team, null) > 0:
+		return
+	for o in list:
+		if not o.dead and o.team == team and o.st == "down":
+			_die(o, o.knocker)
+	if team == 0 and player and player.downed:
+		player._die()
+
+## caído: sangra, se arrasta até o parceiro mais perto
+func _down_tick(b: Dictionary, dt: float, dc: float) -> void:
+	var n: Node3D = b.n
+	if zone and zone.outside(n.global_position):
+		b.dhp = float(b.dhp) - zone.dps() * dt
+	if float(b.rev_p) <= 0.0:
+		b.dhp = float(b.dhp) - dt * 100.0 / 32.0
+	if b.dhp <= 0.0:
+		_die(b, b.knocker)
+		_wipe_check(int(b.team))
+		return
+	b.wait = float(b.wait) - dt
+	if b.wait > 0.0:
+		return
+	var p := Vector2(n.position.x, n.position.z)
+	var mate := _nearest_mate(b, p)
+	if float(b.rev_p) <= 0.0 and mate != Vector2.INF and p.distance_to(mate) > 2.5:
+		var d := (mate - p).normalized()
+		p += d * 0.6 * dt
+		n.position = Vector3(p.x, world.ground(p.x, p.y, n.position.y + 2.0), p.y)
+		n.rotation.y = lerp_angle(n.rotation.y, atan2(d.x, d.y), minf(1.0, dt * 3.0))
+		_anim(b, "DownCrawl")
+	else:
+		_anim(b, "DownIdle")
+
+func _nearest_mate(b: Dictionary, p: Vector2) -> Vector2:
+	var best := Vector2.INF
+	var bd := 1e9
+	for o in list:
+		if o == b or o.dead or o.team != b.team or o.st == "down" or o.st == "plane":
+			continue
+		var q := Vector2((o.n as Node3D).global_position.x, (o.n as Node3D).global_position.z)
+		var d := p.distance_to(q)
+		if d < bd:
+			bd = d
+			best = q
+	if b.team == 0 and player and not player.dead and not player.downed:
+		var pq := Vector2(player.global_position.x, player.global_position.z)
+		if p.distance_to(pq) < bd:
+			best = pq
+	return best
+
+## parceiro caído por perto: vai até ele e reanima (6 s ajoelhado). true = está cuidando disso
+func _revive_tick(b: Dictionary, dt: float) -> bool:
+	if team_size <= 1 or not _down_teams.has(b.team):
+		if float(b.rev_t) > 0.0:
+			_stop_revive(b)
+		return false
+	var n: Node3D = b.n
+	var p := Vector2(n.position.x, n.position.z)
+	var who = null
+	var wp := Vector2.ZERO
+	var bd := 90.0
+	if b.team == 0 and player and player.downed:
+		var pq := Vector2(player.global_position.x, player.global_position.z)
+		if p.distance_to(pq) < bd:
+			bd = p.distance_to(pq)
+			who = "P"
+			wp = pq
+	if b.team == 0 and remote_ids.is_valid():
+		for rid in remote_ids.call():
+			var e: Dictionary = remote_player.call(rid)
+			if e.is_empty() or e.dead or not e.downed:
+				continue
+			var rq := Vector2((e.pos as Vector3).x, (e.pos as Vector3).z)
+			if p.distance_to(rq) < bd:
+				bd = p.distance_to(rq)
+				who = "R:" + String(rid)
+				wp = rq
+	for o in list:
+		if o == b or o.dead or o.team != b.team or o.st != "down":
+			continue
+		var q := Vector2((o.n as Node3D).global_position.x, (o.n as Node3D).global_position.z)
+		if p.distance_to(q) < bd:
+			bd = p.distance_to(q)
+			who = o
+			wp = q
+	if who == null:
+		_stop_revive(b)
+		return false
+	if bd > 1.3:
+		_stop_revive(b)
+		var d := (wp - p).normalized()
+		var sp := 5.5 if bd > 6.0 else 1.6
+		p += d * sp * dt
+		n.position = Vector3(p.x, world.ground(p.x, p.y, n.position.y + 2.0), p.y)
+		n.rotation.y = lerp_angle(n.rotation.y, atan2(d.x, d.y), minf(1.0, dt * 8.0))
+		_anim(b, "Run" if sp > 3.0 else "Walk")
+		if b.ap:
+			(b.ap as AnimationPlayer).speed_scale = sp / (6.2 if sp > 3.0 else 1.6)
+		return true
+	# ajoelhado reanimando
+	var to := wp - p
+	n.rotation.y = lerp_angle(n.rotation.y, atan2(to.x, to.y), minf(1.0, dt * 8.0))
+	_anim(b, "Revive")
+	if b.ap:
+		(b.ap as AnimationPlayer).speed_scale = 1.0
+	b.rev_t = float(b.rev_t) + dt
+	b["rev_who"] = who
+	var k := clampf(float(b.rev_t) / REVIVE_T, 0.0, 1.0)
+	if who is String and String(who).begins_with("R:"):
+		if on_revive_remote.is_valid():
+			on_revive_remote.call(String(who).substr(2), k)
+	elif who is String:
+		player.revive_p = maxf(k, 0.001)
+	else:
+		who.rev_p = maxf(k, 0.001)
+	if k >= 1.0:
+		b.rev_t = 0.0
+		if who is String and String(who).begins_with("R:"):
+			pass
+		elif who is String:
+			player.revive_up()
+		else:
+			revive(who)
+		b.erase("rev_who")
+	return true
+
+func _stop_revive(b: Dictionary) -> void:
+	if float(b.rev_t) <= 0.0:
+		return
+	b.rev_t = 0.0
+	var who = b.get("rev_who")
+	if who is String and String(who).begins_with("R:"):
+		pass
+	elif who is String:
+		player.revive_p = 0.0
+	elif who is Dictionary:
+		who.rev_p = 0.0
+	b.erase("rev_who")
+
+## reanimado: levanta com pouca vida
+func revive(b: Dictionary) -> void:
+	if b.dead or b.st != "down":
+		return
+	b.st = "ground"
+	b.hp = 25.0
+	b.rev_p = 0.0
+	b.wait = 0.9
+	b.anim = ""
+	_anim(b, "ReviveUp")
+	if b.tag != null:
+		(b.tag as Label3D).modulate = Color(0.4, 0.85, 1.0)
+
+## times inimigos com alguém vivo (fim de partida em equipe)
+func enemy_teams_alive() -> int:
+	var t := {}
+	for o in list:
+		if not o.dead and o.team != 0:
+			t[o.team] = true
+	return t.size()
+
+# ---------------- online: pacote dos bots (dono) e marionetes (os outros) ----------------
+func _widx(w: String) -> int:
+	if _wkeys.is_empty():
+		_wkeys = DZItems.WEAPONS.keys()
+	return _wkeys.find(w)
+
+func snapshot(anims: Array, shots: Dictionary) -> Dictionary:
+	var out := []
+	for b in list:
+		if b.dead:
+			out.append([0])
+			continue
+		if b.st == "plane":
+			out.append([1])
+			continue
+		var n: Node3D = b.n
+		var p := n.global_position
+		var a: Vector3 = b.aim
+		out.append([snappedf(p.x, 0.01), snappedf(p.y, 0.01), snappedf(p.z, 0.01), snappedf(n.rotation.y, 0.01), ST_I.get(b.st, 3),
+			anims.find(String(b.anim)), _widx(String(b.w)), 1 if b.tgt != null else 0, snappedf(a.x, 0.01), snappedf(a.y, 0.01), snappedf(a.z, 0.01),
+			int(shots.get(int(b.i), 0)), int(b.hp), int(b.dhp)])
+	return {"b": out}
+
+const ST_I := {"plane": 0, "fall": 1, "chute": 2, "ground": 3, "walk": 3, "down": 4}
+const ST_N := ["plane", "fall", "chute", "ground", "down"]
+
+func apply_snapshot(d: Dictionary, anims: Array) -> void:
+	var arr: Array = d.get("b", [])
+	for i in mini(arr.size(), list.size()):
+		var b: Dictionary = list[i]
+		var e: Array = arr[i]
+		if e.size() == 1:
+			if int(e[0]) == 0 and not b.dead:
+				b.dead = true
+				alive -= 1
+				if b.chute:
+					(b.chute as Node3D).call("collapse")
+					b.chute = null
+				if b.wm != null:
+					(b.wm as Node3D).visible = false
+				if b.hold != null:
+					(b.hold as Node).set("amount", 0.0)
+				if b.tag != null:
+					(b.tag as Node).queue_free()
+					b.tag = null
+				b.anim = ""
+				_anim(b, "Death")
+			elif int(e[0]) == 1:
+				b.st = "plane"
+				(b.n as Node3D).visible = false
+			continue
+		var n: Node3D = b.n
+		if b.st == "plane":
+			n.global_position = Vector3(e[0], e[1], e[2])
+		n.visible = true
+		b["tp"] = Vector3(e[0], e[1], e[2])
+		b["tr"] = float(e[3])
+		b.st = ST_N[clampi(int(e[4]), 0, 4)]
+		var ai := int(e[5])
+		if ai >= 0 and ai < anims.size():
+			_anim(b, String(anims[ai]))
+		var wi := int(e[6])
+		if _wkeys.is_empty():
+			_wkeys = DZItems.WEAPONS.keys()
+		b.w = String(_wkeys[wi]) if wi >= 0 and wi < _wkeys.size() else ""
+		b.tgt = "x" if int(e[7]) == 1 else null
+		b.aim = Vector3(e[8], e[9], e[10])
+		b["shots"] = int(b.get("shots", 0)) + int(e[11])
+		b.hp = float(e[12])
+		b.dhp = float(e[13])
+
+func _puppet_tick(dt: float) -> void:
+	var cam := get_viewport().get_camera_3d()
+	var cp: Vector3 = cam.global_position if cam else Vector3.ZERO
+	for b in list:
+		if b.dead or b.st == "plane" or not b.has("tp"):
+			continue
+		var n: Node3D = b.n
+		n.global_position = n.global_position.lerp(b.tp, minf(1.0, dt * 8.0))
+		n.rotation.y = lerp_angle(n.rotation.y, float(b.tr), minf(1.0, dt * 10.0))
+		var dc := n.global_position.distance_to(cp)
+		if b.ap:
+			(b.ap as AnimationPlayer).active = dc < 180.0 or b.st != "ground"
+		# paraquedas
+		if b.st == "chute" and b.chute == null:
+			var c: Node3D = DZChute.new()
+			c.scale = Vector3.ONE * 0.82
+			add_child(c)
+			var cc: Array = b.get("chute_col", CHUTE_COLORS[int(b.i) % CHUTE_COLORS.size()])
+			c.colors(cc[0], cc[1])
+			c.open(n.rotation.y)
+			b.chute = c
+		elif b.st != "chute" and b.chute != null:
+			(b.chute as Node3D).call("collapse")
+			b.chute = null
+		if b.chute != null:
+			(b.chute as Node3D).call("update", dt, n.position + Vector3(0, 1.55, 0), n.rotation.y, 0.0, 0.0)
+		if b.st == "ground":
+			_hold(b, dt, dc, b.tgt != null)
+		else:
+			_hold(b, dt, 1e9, false)
+		# tiros do bot: som e traçante
+		var s := int(b.get("shots", 0))
+		if s > 0 and b.w != "" and gun and player:
+			b.shots = 0
+			var mz: Vector3 = n.global_position + Vector3(0, 1.45, 0) + (b.aim as Vector3) * 0.75
+			var dp := mz.distance_to(player.global_position)
+			if dp < 420.0:
+				gun.remote_shot_sound(mz, b.w)
+				if dp < 220.0:
+					gun._tracer(mz, mz + (b.aim as Vector3).normalized() * 70.0)
+
 ## tiro: o raio (origem o, direção d) acerta algum bot antes de "maxd"? (corpo = cápsula, cabeça no alto)
 func ray_hit(o: Vector3, d: Vector3, maxd: float) -> Dictionary:
 	var best := {}
@@ -532,11 +981,12 @@ func ray_hit(o: Vector3, d: Vector3, maxd: float) -> Dictionary:
 		var base: Vector3 = (b.n as Node3D).global_position
 		if absf(base.x - o.x) > maxd + 2.0 or absf(base.z - o.z) > maxd + 2.0:
 			continue
-		var t := _ray_capsule(o, d, base + Vector3(0, 0.25, 0), base + Vector3(0, 1.58, 0), 0.3)
+		var top := 0.95 if b.st == "down" else 1.58
+		var t := _ray_capsule(o, d, base + Vector3(0, 0.25, 0), base + Vector3(0, top, 0), 0.3)
 		if t >= 0.0 and t < bd:
 			bd = t
 			var p := o + d * t
-			best = {"bot": b, "point": p, "head": p.y > base.y + 1.47}
+			best = {"bot": b, "point": p, "head": p.y > base.y + (0.85 if b.st == "down" else 1.47)}
 	return best
 
 static func _ray_capsule(ro: Vector3, rd: Vector3, pa: Vector3, pb: Vector3, r: float) -> float:
@@ -569,15 +1019,37 @@ static func _ray_capsule(ro: Vector3, rd: Vector3, pa: Vector3, pb: Vector3, r: 
 func damage(b: Dictionary, amount: float, head: bool, by = "player") -> int:
 	if b.dead:
 		return 0
+	if puppet:
+		if by is String and by == "player" and not (team_size > 1 and b.team == 0):
+			dmg_by_player += amount
+			if on_remote_hit.is_valid():
+				on_remote_hit.call(int(b.i), amount, head)
+		return 1
+	if by is String and team_size > 1 and b.team == 0:
+		return 0                           # parceiro: sem fogo amigo
+	if b.st == "down":
+		b.dhp = float(b.dhp) - amount
+		if by is String and by == "player":
+			dmg_by_player += amount
+		if b.dhp <= 0.0:
+			_die(b, by)
+			_wipe_check(int(b.team))
+			return 2
+		return 1
 	if by is String:
-		dmg_by_player += minf(amount, maxf(float(b.hp), 0.0))
-		b.angry = 8.0                      # leva tiro do jogador: vai atrás dele
-		if b.w != "" and player and not player.dead:
-			b.tgt = "P"
+		if by == "player":
+			dmg_by_player += minf(amount, maxf(float(b.hp), 0.0))
+		b.angry = 8.0                      # leva tiro de um jogador: vai atrás dele
+		if b.w != "" and ((by == "player" and player and not player.dead) or String(by).begins_with("R:")):
+			b.tgt = "P" if by == "player" else by
 			b.react = maxf(float(b.react), randf_range(0.35, 0.8))
 	b.hp = float(b.hp) - amount
 	if b.hp <= 0.0:
+		if team_size > 1 and _standing(int(b.team), b) > 0:
+			_knock(b, by)
+			return 2
 		_die(b, by)
+		_wipe_check(int(b.team))
 		return 2
 	b.wait = maxf(float(b.wait), 0.5)      # para e procura de onde veio o tiro
 	return 1
@@ -585,16 +1057,22 @@ func damage(b: Dictionary, amount: float, head: bool, by = "player") -> int:
 func _die(b: Dictionary, by = "player") -> void:
 	b.dead = true
 	alive -= 1
-	if by is String:
+	if by is String and by == "player":
 		kills += 1
 		if on_player_kill.is_valid():
 			on_player_kill.call(String(b.name))
+	elif by is String and String(by).begins_with("R:") and on_kill_remote.is_valid():
+		on_kill_remote.call(String(by).substr(2), String(b.name))
 	if b.hold != null:
 		(b.hold as Node).set("amount", 0.0)
 	if b.wm != null:
 		(b.wm as Node3D).visible = false
 	if b.ap:
 		(b.ap as AnimationPlayer).active = true
+	if b.tag != null:
+		(b.tag as Node).queue_free()
+		b.tag = null
+	b.st = "ground"
 	if b.chute:
 		(b.chute as Node3D).call("collapse")
 	var n: Node3D = b.n

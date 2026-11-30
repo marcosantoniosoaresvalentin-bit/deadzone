@@ -309,7 +309,7 @@ func _process(dt: float) -> void:
 	if _flash_t <= 0.0:
 		flash.visible = false
 		flash_light.light_energy = 0.0
-	var on_ground: bool = player.air == DZPlayer.Air.NONE and not player.dead
+	var on_ground: bool = player.air == DZPlayer.Air.NONE and not player.dead and not player.downed and player.reviving == null
 	var prone: bool = player.stance == DZPlayer.Stance.PRONE
 	var crawling: bool = prone and Vector2(player.velocity.x, player.velocity.z).length() > 0.2
 	var healing: bool = player.using != ""

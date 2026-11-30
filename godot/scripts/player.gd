@@ -70,6 +70,14 @@ var respawn_cb: Callable     # Vila de Treino: renascer em vez de voltar ao lobb
 var hurt_cb: Callable        # HUD: tela vermelha ao levar dano
 var death_cb: Callable       # partida: morreu (mostra o fim de partida em vez de voltar direto ao lobby)
 var killer := ""             # quem derrubou: "nome|arma" (bot) ou "zona"
+## caído (modos em equipe): em vez de morrer cai ferido se ainda tem parceiro de pé; sangra até morrer
+var knock_cb: Callable       # () -> bool: pode cair em vez de morrer?
+var downed := false
+var down_hp := 100.0
+var knocks := 0              # quantas vezes caiu (cada vez sangra mais rápido)
+var revive_p := 0.0          # sendo reanimado (0..1); enquanto isso não sangra
+var reviving: Node3D = null  # estou reanimando alguém (fico parado)
+const DOWN_SPEED := 0.75
 
 var cam_side := 0.5          # câmera atrás do ombro direito (m para o lado)
 var cam_h := 1.65            # altura da câmera
@@ -183,7 +191,7 @@ func jump() -> void:
 	if air == Air.FALL:
 		open_chute()
 		return
-	if air != Air.NONE or busy > 0.0 or dead:
+	if air != Air.NONE or busy > 0.0 or dead or downed or reviving:
 		return
 	cancel_use()
 	if stance != Stance.STAND:
@@ -198,18 +206,18 @@ func jump() -> void:
 		_footstep(-4.0, 1.0)            # o pé empurra o chão
 
 func toggle_crouch() -> void:
-	if busy > 0.0:
+	if busy > 0.0 or downed:
 		return
 	set_stance(Stance.STAND if stance == Stance.CROUCH else Stance.CROUCH)
 
 func toggle_prone() -> void:
-	if busy > 0.0:
+	if busy > 0.0 or downed:
 		return
 	set_stance(Stance.STAND if stance == Stance.PRONE else Stance.PRONE)
 
 ## trava/destrava a corrida (botão de correr do analógico); agachado ou deitado, levanta para correr
 func set_sprint(on: bool) -> void:
-	if on == sprint or (on and air != Air.NONE):
+	if on == sprint or (on and (air != Air.NONE or downed)):
 		return
 	sprint = on
 	if on and stance != Stance.STAND:
@@ -258,6 +266,9 @@ func _physics_process(dt: float) -> void:
 		return
 	if air != Air.NONE:
 		_air_process(dt)
+		return
+	if downed or reviving:
+		_down_process(dt)
 		return
 	var aiming: bool = gun != null and gun.ads
 	var f := Vector3(sin(yaw), 0, cos(yaw)) * -1.0
@@ -343,6 +354,9 @@ func intent_dir() -> Vector3:
 func _ground_cam(dt: float, aiming: bool) -> void:
 	var ch: float = [1.65, 1.2, 0.72][stance]
 	var cl: float = [3.4, 3.1, 2.7][stance]
+	if downed:
+		ch = 1.0
+		cl = 3.0
 	var side := 0.5
 	if aiming:
 		cl *= 0.56
@@ -764,6 +778,13 @@ func _combat_tick(dt: float) -> void:
 func hurt(amount: float, head := false, explosive := false) -> void:
 	if dead or amount <= 0.0:
 		return
+	if downed:
+		down_hp -= amount * (1.5 if head else 1.0)
+		if hurt_cb.is_valid():
+			hurt_cb.call(amount)
+		if down_hp <= 0.0:
+			_die()
+		return
 	var cut: float = inv.armor_cut(head)
 	if explosive and inv.vest != "":
 		cut = inv.armor_cut(false) * 0.8
@@ -784,7 +805,74 @@ func hurt(amount: float, head := false, explosive := false) -> void:
 		hurt_cb.call(amount)
 	if hp <= 0.0:
 		hp = 0.0
-		_die()
+		if knock_cb.is_valid() and knock_cb.call():
+			_knock()
+		else:
+			_die()
+
+## cai ferido: larga a arma (fica nas costas), não atira nem cura, se arrasta devagar
+func _knock() -> void:
+	downed = true
+	knocks += 1
+	down_hp = 100.0
+	revive_p = 0.0
+	sprint = false
+	cancel_use()
+	if gun:
+		gun.trigger = false
+		gun.ads = false
+		gun.equip(-1)
+	if stance != Stance.STAND:
+		stance = Stance.STAND
+		_shape_for(Stance.STAND)
+	_force_anim("GoDown", 0.12)
+	busy = 0.8
+
+## reanimado: levanta com pouca vida
+func revive_up() -> void:
+	if not downed or dead:
+		return
+	downed = false
+	revive_p = 0.0
+	hp = 25.0
+	_force_anim("ReviveUp", 0.15)
+	busy = 0.9
+
+## caído (se arrasta e sangra) ou reanimando alguém (parado, ajoelhado)
+func _down_process(dt: float) -> void:
+	busy = maxf(0.0, busy - dt)
+	var f := Vector3(sin(yaw), 0, cos(yaw)) * -1.0
+	var r := Vector3(cos(yaw), 0, -sin(yaw))
+	var dir := Vector3.ZERO
+	if downed:
+		if revive_p <= 0.0:
+			down_hp -= dt * 100.0 / maxf(14.0, 38.0 - 9.0 * float(knocks - 1))
+			if down_hp <= 0.0:
+				_die()
+				return
+		if busy <= 0.0 and revive_p <= 0.0:
+			dir = (r * move_in.x + f * move_in.y)
+			if dir.length() > 1.0:
+				dir = dir.normalized()
+	if dir.length() > 0.1:
+		model.rotation.y = lerp_angle(model.rotation.y, atan2(dir.x, dir.z), minf(1.0, dt * 4.0))
+	elif reviving and is_instance_valid(reviving):
+		var to := reviving.global_position - global_position
+		model.rotation.y = lerp_angle(model.rotation.y, atan2(to.x, to.z), minf(1.0, dt * 8.0))
+	velocity.x = dir.x * DOWN_SPEED
+	velocity.z = dir.z * DOWN_SPEED
+	if not is_on_floor():
+		velocity.y -= GRAVITY * dt
+	move_and_slide()
+	if ap and busy <= 0.0:
+		ap.speed_scale = 1.0
+		if reviving:
+			_play("Revive", 0.2)
+		elif dir.length() > 0.1:
+			_play("DownCrawl", 0.25)
+		else:
+			_play("DownIdle", 0.3)
+	_ground_cam(dt, false)
 
 ## zona: perde vida direto (o colete não segura)
 func zone_hurt(amount: float) -> void:
@@ -793,10 +881,19 @@ func zone_hurt(amount: float) -> void:
 	hp -= amount
 	if hurt_cb.is_valid():
 		hurt_cb.call(amount * 0.35)
+	if downed:
+		down_hp -= amount
+		if down_hp <= 0.0:
+			killer = "zona"
+			_die()
+		return
 	if hp <= 0.0:
 		hp = 0.0
 		killer = "zona"
-		_die()
+		if knock_cb.is_valid() and knock_cb.call():
+			_knock()
+		else:
+			_die()
 
 func shake(k: float) -> void:
 	_shake = maxf(_shake, k)
@@ -811,6 +908,8 @@ func stunned(k: float) -> void:
 	a.finished.connect(a.queue_free)
 
 func _die() -> void:
+	downed = false
+	reviving = null
 	dead = true
 	sprint = false
 	cancel_use()
@@ -839,7 +938,7 @@ func revive(at: Vector3) -> void:
 
 ## usar kit/bebida: leva um tempo (anda devagar enquanto isso); levar dano ou pular cancela
 func use_item(key: String) -> void:
-	if dead or air != Air.NONE or inv.count(key) <= 0 or using == key:
+	if dead or downed or air != Air.NONE or inv.count(key) <= 0 or using == key:
 		return
 	var it: Dictionary = DZItems.ITEMS[key]
 	if it.type == "heal" and hp >= float(it.cap) - 0.5:

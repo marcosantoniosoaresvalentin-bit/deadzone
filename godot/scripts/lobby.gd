@@ -18,6 +18,9 @@ var name_lbl: Label
 var lvl_lbl: Label
 var xp_fill: Panel
 var _drag := -1
+var social: Node                 # amigos, equipe, caixa de mensagens (lobby_social.gd)
+var _slots: Array = []           # vagas da equipe (direita)
+var _mail_badge: Panel
 const DARK := Color(0.04, 0.06, 0.09, 0.72)
 const Outfit := preload("res://scripts/outfit.gd")
 
@@ -26,6 +29,10 @@ func _ready() -> void:
 	Game.music.call_deferred("lobby")     # o carregamento some, intervalo, e o tema entra
 	_scene3d()
 	_ui()
+	social = load("res://scripts/lobby_social.gd").new()
+	add_child(social)
+	social.setup(self)
+	social.soc.go_cb = func(d: Dictionary): _team_go(d)
 	_refresh()
 	_test_args()
 
@@ -56,6 +63,12 @@ func _test_args() -> void:
 		elif a.begins_with("--girar="):
 			turn = deg_to_rad(float(a.substr(8)))
 			ch.rotation.y = turn
+		elif a.begins_with("--anim="):
+			var apx: AnimationPlayer = ch.get_node_or_null("DZAnim")
+			apx.play(a.substr(7))
+			if a.substr(7) in ["GoDown", "ReviveUp"]:
+				apx.seek(0.75, true)
+				apx.pause()
 		elif a == "--perto":
 			var c: Camera3D = get_viewport().get_camera_3d()
 			c.look_at_from_position(Vector3(0, 1.32, 1.25), Vector3(0, 1.2, 0))
@@ -100,6 +113,8 @@ func _test_args() -> void:
 				ui.visible = false
 		elif a == "--inventario":
 			_inventory.call_deferred()
+		elif a.begins_with("--socialteste="):
+			add_child(load("res://tools/social_test.gd").new())
 		elif a == "--equipar":
 			get_tree().create_timer(1.2).timeout.connect(func():
 				for b in find_children("*", "Button", true, false):
@@ -108,7 +123,7 @@ func _test_args() -> void:
 						b.pressed.emit()
 						print("LOBBY equipou: ", Outfit.equipped())
 						break)
-		elif a.begins_with("--actshot="):
+		elif a.begins_with("--actshot=") and not Array(OS.get_cmdline_user_args()).any(func(x): return String(x).begins_with("--socialteste=")):
 			var path := a.substr(10)
 			get_tree().create_timer(3.0).timeout.connect(func():
 				get_viewport().get_texture().get_image().save_png(path)
@@ -266,6 +281,13 @@ func _ui() -> void:
 		var tb := _box(1, Vector2(-244 + i * 76, 12), Vector2(64, 52), Color(0.04, 0.06, 0.09, 0.55), 8)
 		DZUI.icon(tb, tops[i][0], Vector2(16, 10), 32)
 		DZUI.hit(tb, tops[i][1])
+		if i == 0:
+			_mail_badge = DZUI.panel(tb, Vector2(46, -6), Vector2(24, 22), Color("e53935"), 11, Color(0, 0, 0, 0))
+			var bl := DZUI.label(_mail_badge, "", Vector2(0, 0), 13, Color.WHITE, false, true)
+			bl.name = "N"
+			bl.size = Vector2(24, 22)
+			bl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			_mail_badge.visible = false
 	# ---- atalhos da esquerda ----
 	var left := [["gift", "PRESENTE", _gift], ["trophy", "CONQUISTAS", _achievements], ["chart", "RANKING", _ranking], ["target", "TREINO", _training]]
 	for i in left.size():
@@ -282,8 +304,11 @@ func _ui() -> void:
 	# ---- equipe (direita): você + vagas para convidar ----
 	for i in 3:
 		var sl := _box(1, Vector2(-92, 140 + i * 84), Vector2(70, 70), Color(0.04, 0.06, 0.09, 0.5), 35)
-		DZUI.icon(sl, "plus", Vector2(21, 21), 28, Color(1, 1, 1, 0.8))
-		DZUI.hit(sl, _friends)
+		var ic := DZUI.icon(sl, "plus", Vector2(21, 21), 28, Color(1, 1, 1, 0.8))
+		ic.name = "I"
+		var k := i
+		DZUI.hit(sl, func(): _slot_tap(k))
+		_slots.append(sl)
 	# ---- modo de jogo + INICIAR (baixo à esquerda) ----
 	var mb := _box(2, Vector2(18, -214), Vector2(372, 92), Color(0.04, 0.06, 0.09, 0.72), 6)
 	mode_img = TextureRect.new()
@@ -333,12 +358,16 @@ func _refresh() -> void:
 	mode_name.text = Game.sel.map
 	mode_line.text = Game.mode_line()
 	mode_state.text = ""
-	go_lbl.text = "INICIAR"
+	go_lbl.text = "AGUARDANDO" if social and social.soc.in_team() and not social.soc.is_leader() else "INICIAR"
+	go_lbl.add_theme_font_size_override("font_size", 40 if go_lbl.text == "AGUARDANDO" else 56)
 	var img := {"br": "map_br", "sq": "map_sq", "du": "map_du", "tr": "map_tr"}
 	mode_img.texture = load("res://assets/ui/" + str(img.get(Game.sel.tab, "map_br")) + ".jpg")
 
 # ---------------- ações ----------------
 func _start() -> void:
+	# na equipe só o dono começa (os outros entram junto quando ele começar)
+	if social and social.soc.in_team() and not social.soc.is_leader():
+		return
 	# procurando partida: o cronômetro aparece no quadro do modo; tocar de novo cancela
 	if searching:
 		searching = false
@@ -359,6 +388,13 @@ func _process(dt: float) -> void:
 	mode_state.text = "PROCURANDO PARTIDA  %02d:%02d" % [s / 60, s % 60]
 	if search_t > 3.0:
 		searching = false
+		# equipe: o dono avisa todos (mesma partida: avião, zona e loot iguais)
+		var so = social.soc
+		var info := {"seed": randi() % 1000000, "tab": Game.sel.tab, "map": Game.sel.map, "team": Game.sel.team,
+			"m": so.members(), "host": so.me, "t0": int(Time.get_unix_time_from_system()) + 2}
+		Game.sel["match"] = info
+		if so.in_team():
+			so.start_match(info)
 		if Game.sel.tab == "tr":
 			Game.sel["train_zone"] = "campo"      # treino começa no Campo, de mãos vazias
 			Game.sel.map = "Campo de Treino"
@@ -478,11 +514,44 @@ func _outfit_card(list: VBoxContainer, id: String, at := -1) -> void:
 		_outfit_card(list, id, i))
 
 func _friends() -> void:
-	var m := DZUI.modal(self, "AMIGOS")
-	DZUI.row(m.list, "Seu ID", Game.profile.id)
+	social.open_friends()
 
 func _mail() -> void:
-	DZUI.modal(self, "MENSAGENS")
+	social.open_mail()
+
+## vagas da equipe: quem já está aparece (toque abre o cartão); vazia abre os amigos para convidar
+func _slot_tap(i: int) -> void:
+	var others: Array = social.soc.members().filter(func(x): return x != social.soc.me)
+	if i < others.size():
+		social.open_card(String(others[i]))
+	else:
+		_friends()
+
+## social mudou: vagas da equipe, aviso de mensagens e botão de iniciar
+func social_changed() -> void:
+	var s = social.soc
+	var others: Array = s.members().filter(func(x): return x != s.me)
+	for i in _slots.size():
+		var sl: Panel = _slots[i]
+		var ic: TextureRect = sl.get_node("I")
+		var filled := i < others.size()
+		ic.texture = load("res://assets/icons/" + ("user" if filled else "plus") + ".svg")
+		ic.modulate = DZUI.YEL if filled else Color(1, 1, 1, 0.8)
+	if _mail_badge:
+		var n: int = s.unread()
+		_mail_badge.visible = n > 0
+		(_mail_badge.get_node("N") as Label).text = str(mini(n, 9))
+	_refresh()
+
+## o dono da equipe começou: todo mundo entra junto
+func _team_go(d: Dictionary) -> void:
+	if d.has("tab"):
+		Game.sel.tab = String(d.tab)
+		Game.sel.map = String(d.get("map", Game.sel.map))
+		Game.sel.team = String(d.get("team", Game.sel.team))
+	Game.sel["match"] = d
+	Game.save()
+	Game.go_match()
 
 func _pass() -> void:
 	var m := DZUI.modal(self, "PASSE DE BATALHA")

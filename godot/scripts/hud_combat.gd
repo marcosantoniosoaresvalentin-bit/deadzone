@@ -28,6 +28,7 @@ var b_door: Button               # abrir/fechar a porta perto
 var b_portal: Button             # treino: passar pela porta para o outro lugar
 var _feed: Array = []            # Vila online: abates (nome, você abateu?, hora)
 var b_arsenal: Button            # treino: abrir a lojinha (Arsenal) perto do balcão
+var b_revive: Button             # perto de parceiro caído: segurar para reanimar
 var ars_panel: Panel
 var ars_close: Button
 var ars_tabs: HBoxContainer
@@ -109,6 +110,10 @@ func setup(p, h) -> void:
 	hud._corner(b_portal, 1, 0.5, Vector2(-386, -150))
 	hud.tb(b_portal, {"down": _portal_pressed})
 	b_portal.visible = false
+	b_revive = hud._ibtn(self, "revive", 84.0)
+	hud._corner(b_revive, 1, 0.5, Vector2(-392, -40))
+	hud.tb(b_revive, {"down": func(): _mn_call("start_revive"), "up": func(): _mn_call("stop_revive")})
+	b_revive.visible = false
 	b_arsenal = hud._ibtn(self, "arsenal", 76.0)
 	hud._corner(b_arsenal, 1, 0.5, Vector2(-386, -150))
 	hud.tb(b_arsenal, {"down": func(): _open_arsenal(not ars_panel.visible)})
@@ -274,6 +279,11 @@ func _fill_arsenal() -> void:
 		lb.clip_text = true
 		card.set_meta("tap", func(): world.give(k))
 		ars_grid.add_child(card)
+
+func _mn_call(f: String) -> void:
+	var mn: Node = player.get_parent()
+	if mn and mn.has_method(f):
+		mn.call(f)
 
 func _portal_pressed() -> void:
 	var mn: Node = player.get_parent()
@@ -636,6 +646,13 @@ func _process(dt: float) -> void:
 	b_portal.visible = ground and free and mn != null and bool(mn.get("training")) and mn.world.portal_near(player.global_position)
 	var nk: bool = ground and mn != null and bool(mn.get("training")) and mn.world.near_kiosk(player.global_position)
 	b_arsenal.visible = nk and not bag_panel.visible
+	var rv: bool = mn != null and mn.has_method("revive_target") and not player.downed and mn.revive_target() != null
+	b_revive.visible = rv or player.reviving != null
+	hud._light(b_revive, player.reviving != null)
+	# caído: sem atirar, pular, agachar, curar nem mochila
+	if player.downed:
+		for bb in [b_fire, b_fire2, b_aim, b_reload, b_throw, b_heal, b_bag, b_door, b_portal, b_arsenal]:
+			(bb as Control).visible = false
 	hud._light(b_arsenal, ars_panel.visible)
 	if ars_panel.visible and not nk:
 		_open_arsenal(false)
@@ -790,6 +807,11 @@ func _draw_counts(vs: Vector2) -> void:
 		_draw_feed(vs)
 		_draw_zone(vs, par.zone)
 		alive = int(bt.alive) + (0 if player.dead else 1)
+		var mnt = par.get("mnet")
+		if mnt:
+			for pid in mnt.peers:
+				if not mnt.peers[pid].dead:
+					alive += 1
 		kills = int(bt.kills)
 	elif bt == null or (bt.list as Array).is_empty():
 		return                         # Campo de Treino: sem vivos/abates
@@ -857,7 +879,48 @@ func _draw_status(vs: Vector2, c: Vector2) -> void:
 	draw_rect(Rect2(p - Vector2(2, 2), Vector2(w + 4, 14)), Color(0, 0, 0, 0.45))
 	var hpk: float = clampf(player.hp / 100.0, 0.0, 1.0)
 	var hcol := Color(0.96, 0.96, 0.96) if hpk > 0.3 else Color(0.92, 0.2, 0.15)
+	if player.downed:
+		hpk = clampf(player.down_hp / 100.0, 0.0, 1.0)      # caído: a barra vermelha é o sangramento
+		hcol = Color(0.85, 0.12, 0.1)
 	draw_rect(Rect2(p, Vector2(w * hpk, 10)), hcol)
+	# reanimando alguém ou sendo reanimado: barra de progresso
+	var rk := 0.0
+	var mn: Node = player.get_parent()
+	if player.downed:
+		rk = player.revive_p
+	elif player.reviving != null and mn and mn.get("_rev_b") != null:
+		rk = float(mn._rev_b.rev_p)
+	if rk > 0.0:
+		var bw := 300.0
+		var bp := Vector2(c.x - bw * 0.5, c.y + 110.0)
+		draw_rect(Rect2(bp - Vector2(3, 3), Vector2(bw + 6, 20)), Color(0, 0, 0, 0.5))
+		draw_rect(Rect2(bp, Vector2(bw * rk, 14)), Color(0.35, 0.85, 0.45))
+		var cx := bp + Vector2(-26, 7)
+		draw_rect(Rect2(cx - Vector2(3, 9), Vector2(6, 18)), Color.WHITE)
+		draw_rect(Rect2(cx - Vector2(9, 3), Vector2(18, 6)), Color.WHITE)
+	# equipe (canto de cima à esquerda): nome e vida de cada parceiro
+	var bt = mn.get("bots") if mn else null
+	if bt and int(bt.team_size) > 1:
+		var y := 112.0
+		var rows: Array = []
+		var mnt = mn.get("mnet")
+		if mnt:
+			for pid in mnt.peers:
+				var e: Dictionary = mnt.peers[pid]
+				rows.append({"name": e.n, "dead": e.dead, "st": "down" if e.downed else "ground", "hp": e.hp, "dhp": e.dhp})
+		for b in bt.list:
+			if b.team == 0:
+				rows.append(b)
+		for b in rows:
+			var dead: bool = b.dead
+			var down: bool = b.st == "down"
+			draw_rect(Rect2(16, y - 16, 190, 32), Color(0.05, 0.06, 0.08, 0.45))
+			var nc := Color(0.55, 0.55, 0.55) if dead else (Color(1, 0.4, 0.35) if down else Color(0.4, 0.85, 1.0))
+			draw_string(font, Vector2(24, y - 1), String(b.name), HORIZONTAL_ALIGNMENT_LEFT, 170, 15, nc)
+			var k3: float = 0.0 if dead else clampf((float(b.dhp) if down else float(b.hp)) / 100.0, 0.0, 1.0)
+			draw_rect(Rect2(24, y + 5, 172, 4), Color(1, 1, 1, 0.15))
+			draw_rect(Rect2(24, y + 5, 172 * k3, 4), Color(0.85, 0.15, 0.12) if down else Color(0.95, 0.95, 0.95))
+			y += 38.0
 	if player.boost > 0.0:
 		draw_rect(Rect2(p + Vector2(0, -7), Vector2(w * player.boost / 100.0, 4)), YEL)
 	# capacete e colete (à esquerda da vida)

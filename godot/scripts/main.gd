@@ -25,6 +25,11 @@ var alive_t := 0.0           # quanto tempo você ficou vivo
 var walked := 0.0            # distância percorrida no chão (m)
 var _last_p := Vector3.INF
 var ended := false
+var mnet: Node3D             # partida online da equipe (match_net.gd)
+var minfo := {}              # dados da partida da equipe (semente, dono, membros, início)
+var _rv_send := 0.0
+var _rev_b = null            # parceiro que estou reanimando
+var _rev_t := 0.0
 var _vic_t := 0.0
 var sun: DirectionalLight3D
 var env: Environment
@@ -80,6 +85,18 @@ func _ready() -> void:
 			seed = int(a.substr(8))
 		if a.begins_with("--loot="):
 			loot_seed = int(a.substr(7))
+	# equipe com amigos: mesma partida para todos (semente do dono)
+	var mi = Game.sel.get("match", {})
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--mi="):                 # teste: --mi=dono,membro,semente,t0
+			var q := a.substr(5).split(",")
+			mi = {"host": q[0], "m": [q[0], q[1]], "seed": int(q[2]), "t0": int(q[3]), "team": "squad", "tab": "br"}
+			Game.sel.tab = "br"
+	if mi is Dictionary and not training and Game.sel.tab == "br" and (mi.get("m", []) as Array).size() > 1 and in_plane:
+		minfo = mi
+		seed = int(mi.seed)
+		loot_seed = int(mi.seed)
+	Game.sel.erase("match")
 	if training:
 		# campo de treino: sem avião, sem bots, sem loot do mapa; itens nas mesas
 		loot.call("setup_empty", player)
@@ -123,9 +140,11 @@ func _ready() -> void:
 		drop = load("res://scripts/drop.gd").new()
 		add_child(drop)
 		drop.call("setup", player, seed)
-		bots.spawn_in_plane(BOTS_N, drop)
+		_teams()
+		bots.spawn_in_plane(BOTS_N + 1 - (minfo.get("m", [1]) as Array).size(), drop, seed if not minfo.is_empty() else -1)
 	else:
 		player.global_position = Vector3(sp.x, world.ground(sp.x, sp.y) + 0.5, sp.y)
+		_teams()
 		bots.spawn(20)
 	# teste no computador: --prone (deita) e --move (anda para a frente)
 	for a in OS.get_cmdline_user_args():
@@ -143,6 +162,10 @@ func _ready() -> void:
 			add_child(load("res://tools/vila_test.gd").new())
 		if a == "--treinoteste":
 			add_child(load("res://tools/training_test.gd").new())
+		if a.begins_with("--tnt="):
+			add_child(load("res://tools/team_net_test.gd").new())
+		if a == "--caido":
+			add_child(load("res://tools/knock_test.gd").new())
 		if a == "--botluta":
 			add_child(load("res://tools/bot_fight_test.gd").new())
 		if a.begins_with("--brteste"):
@@ -164,6 +187,12 @@ func _ready() -> void:
 		bots.zone = zone
 		player.death_cb = _on_dead
 		bots.on_player_kill = func(nm: String): _feed(nm, true)
+		player.knock_cb = func(): return bots.standing_mates() > 0
+		var soc0: Node = Game.tree().root.get_node_or_null("Social")
+		if soc0 == null:
+			load("res://scripts/social.gd").get_or_make()      # partida direto (teste): social ligado também
+		if not minfo.is_empty():
+			_online()
 	hud = DZHud.new()
 	hud.player = player
 	hud.main = self
@@ -256,9 +285,33 @@ func _process(_dt: float) -> void:
 		for mm in world.find_children("*", "MultiMeshInstance3D", true, false):
 			(mm as MultiMeshInstance3D).visible = _props_on
 
+## equipes: dupla/trio/squad; com "completar" ligado os parceiros que faltam são bots
+func _teams() -> void:
+	var S: int = {"solo": 1, "duo": 2, "trio": 3, "squad": 4}.get(String(minfo.get("team", Game.sel.get("team", "solo"))), 1)
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--equipe="):
+			S = int(a.substr(9))
+	var real := (minfo.get("m", [1]) as Array).size()
+	S = maxi(S, real)
+	bots.team_size = S
+	bots.mates_n = (S - real) if (S > 1 and bool(Game.sel.get("fill", true))) else 0
+
+## partida da equipe: liga a rede e acerta o relógio com o dos outros (início combinado)
+func _online() -> void:
+	mnet = load("res://scripts/match_net.gd").new()
+	add_child(mnet)
+	mnet.setup(self, minfo)
+	gun.net = mnet
+	var late := clampf(Time.get_unix_time_from_system() - float(minfo.get("t0", 0)), 0.0, 60.0)
+	if drop:
+		drop.t = late
+	zone.t = late
+	match_t = late
+
 ## partida: zona machuca, conta tempo e distância, vê se acabou (vitória)
 func _match_tick(dt: float) -> void:
 	match_t += dt
+	_revive_tick(dt)
 	if not player.dead:
 		alive_t = match_t
 		if player.air == DZPlayer.Air.NONE:
@@ -272,13 +325,81 @@ func _match_tick(dt: float) -> void:
 			_last_p = p
 		else:
 			_last_p = Vector3.INF
-		# vitória: só você sobrou (depois que todos já saíram do avião)
-		if bots.alive <= 0 and player.air != DZPlayer.Air.PLANE:
+		# vitória: só você (ou sua equipe) sobrou (depois que todos já saíram do avião)
+		var enemies: int = bots.enemy_teams_alive() if bots.team_size > 1 else bots.alive
+		if enemies <= 0 and player.air != DZPlayer.Air.PLANE and not player.downed:
 			_vic_t += dt
 			if _vic_t > 1.2:
 				_end(true)
 
+## parceiro caído perto o bastante para reanimar
+func revive_target():
+	if bots == null or bots.team_size <= 1 or player.dead or player.downed:
+		return null
+	var best = null
+	var bd := 1.9
+	if mnet:
+		var rid: String = mnet.downed_near(player.global_position, bd)
+		if rid != "":
+			return {"rid": rid, "rev_p": 0.0}
+	for b in bots.list:
+		if b.team == 0 and not b.dead and b.st == "down":
+			var d: float = (b.n as Node3D).global_position.distance_to(player.global_position)
+			if d < bd:
+				bd = d
+				best = b
+	return best
+
+func start_revive() -> void:
+	var b = revive_target()
+	if b == null:
+		return
+	_rev_b = b
+	_rev_t = 0.0
+	player.reviving = mnet.peers[b.rid].model if b.has("rid") else b.n
+	player.move_in = Vector2.ZERO
+
+func stop_revive() -> void:
+	if _rev_b != null:
+		_rev_b.rev_p = 0.0
+		if _rev_b.has("rid") and mnet:
+			mnet.send_revive(String(_rev_b.rid), 0.0)
+	_rev_b = null
+	player.reviving = null
+
+func _revive_tick(dt: float) -> void:
+	if _rev_b == null:
+		return
+	var b = _rev_b
+	if b.has("rid"):
+		# parceiro de verdade: mando o progresso; no fim ele levanta lá no aparelho dele
+		var e: Dictionary = mnet.peers.get(String(b.rid), {})
+		if e.is_empty() or e.dead or not e.downed or player.downed or player.dead or (e.pos as Vector3).distance_to(player.global_position) > 2.6:
+			stop_revive()
+			return
+		_rev_t += dt
+		b.rev_p = maxf(_rev_t / bots.REVIVE_T, 0.001)
+		_rv_send -= dt
+		if _rv_send <= 0.0 or b.rev_p >= 1.0:
+			_rv_send = 0.15
+			mnet.send_revive(String(b.rid), minf(b.rev_p, 1.0))
+		if b.rev_p >= 1.0:
+			_rev_b = null
+			player.reviving = null
+		return
+	if b.dead or b.st != "down" or player.downed or player.dead or (b.n as Node3D).global_position.distance_to(player.global_position) > 2.4:
+		stop_revive()
+		return
+	_rev_t += dt
+	b.rev_p = maxf(_rev_t / bots.REVIVE_T, 0.001)
+	if _rev_t >= bots.REVIVE_T:
+		bots.revive(b)
+		stop_revive()
+
 func _on_dead() -> void:
+	stop_revive()
+	if bots:
+		bots._wipe_check(0)             # você caiu de vez: parceiros caídos sem ninguém de pé também
 	if ended:
 		return
 	var k := String(player.killer)
@@ -295,8 +416,11 @@ func _end(win: bool) -> void:
 	if ended:
 		return
 	ended = true
-	var place := 1 if win else bots.alive + 1
-	var st := {"win": win, "place": place, "total": BOTS_N + 1, "kills": bots.kills, "dmg": bots.dmg_by_player,
+	var place := 1 if win else (bots.enemy_teams_alive() + 1 if bots.team_size > 1 else bots.alive + 1)
+	var tot := BOTS_N + 1
+	if bots.team_size > 1:
+		tot = int(ceil(float(BOTS_N + 1) / float(bots.team_size)))
+	var st := {"win": win, "place": place, "total": tot, "kills": bots.kills, "dmg": bots.dmg_by_player,
 		"time": alive_t, "dist": walked, "killer": player.killer}
 	var me = load("res://scripts/match_end.gd").new()
 	add_child(me)

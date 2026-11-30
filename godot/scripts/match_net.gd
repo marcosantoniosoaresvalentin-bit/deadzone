@@ -1,0 +1,285 @@
+## PARTIDA ONLINE DA EQUIPE: os amigos da equipe caem juntos na mesma partida e se veem.
+##  - todos usam a mesma semente (caminho do avião, loot e zona iguais) e o mesmo relógio (início = t0);
+##  - o dono da equipe hospeda os bots: só no aparelho dele eles pensam; os outros recebem as posições,
+##    animações e tiros dos bots 4x por segundo (o tiro de um parceiro num bot vai para o dono aplicar);
+##  - cada jogador manda o próprio estado 10x por segundo (posição, animação, arma, vida, caído, roupa);
+##  - loot pego some para todos; o que cai de um bot (ou que alguém larga) aparece para todos;
+##  - reanimar parceiro de verdade: quem reanima manda o progresso; no fim o caído levanta.
+## Sem dado pessoal: nome do jogo, ID do jogo e números da partida.
+extends Node3D
+
+const MQTT := preload("res://scripts/mqtt.gd")
+const DZItems = preload("res://scripts/items.gd")
+const DZModels = preload("res://scripts/models.gd")
+const DZChute = preload("res://scripts/chute.gd")
+const ROOT := "dz3d/g1/m/"
+const ST := ["plane", "fall", "chute", "ground", "down"]
+
+var main
+var player
+var bots
+var loot
+var gun
+var me := ""
+var host := ""
+var room := ""
+var members: Array = []
+var is_host := false
+var mq
+var peers := {}          # id -> {n, model, ap, tag, hand, pos, tpos, rot, trot, anim, dead, downed, air, stance, last, chute, shirt, shoes}
+var _send_t := 0.0
+var _bot_t := 0.0
+var _anims: Array = []   # nomes das animações (índice no pacote dos bots)
+var _shots := {}         # bot índice -> tiros desde o último pacote
+var _rv := {}            # id caído -> [progresso, último ms]
+
+func setup(m, info: Dictionary) -> void:
+	main = m
+	player = m.player
+	bots = m.bots
+	loot = m.loot
+	gun = m.gun
+	me = String(Game.profile.id)
+	host = String(info.get("host", me))
+	members = info.get("m", [me])
+	is_host = host == me
+	loot.next_id += 1000000 * maxi(0, members.find(me))      # cada um numera o que larga numa faixa própria
+	room = ROOT + host + "_" + str(int(info.get("seed", 0))) + "/"
+	mq = MQTT.new()
+	mq.on_message = _rx
+	mq.on_connected = func(): mq.subscribe(room + "#")
+	add_child(mq)
+	mq.start("dzm_" + me + "_" + str(randi() % 100000))
+	var ap: AnimationPlayer = player.model.get_node_or_null("DZAnim")
+	if ap:
+		_anims = Array(ap.get_animation_list())
+	# ganchos: o que eu faço vai para os outros
+	bots.puppet = not is_host
+	bots.on_remote_hit = func(i: int, d: float, h: bool): _ev({"k": "bh", "i": i, "d": d, "h": h})
+	bots.remote_player = func(id: String): return peers.get(id, {})
+	bots.remote_ids = func(): return peers.keys()
+	bots.on_hit_remote = func(id: String, d: float, h: bool, by: String): _ev({"k": "hit", "to": id, "d": d, "h": h, "by": by})
+	bots.on_kill_remote = func(id: String, nm: String): _ev({"k": "kill", "to": id, "n": nm})
+	bots.on_revive_remote = func(id: String, p: float): _ev({"k": "rv", "to": id, "p": p})
+	bots.on_shot = func(i: int): _shots[i] = int(_shots.get(i, 0)) + 1
+	loot.on_add = func(id: int, it: Dictionary): _ev({"k": "drop", "id": id, "key": it.key, "n": it.n, "p": _v3(it.pos), "r": snappedf(float(it.rot), 0.01), "x": _extra(it)})
+	loot.on_take = func(id: int): _ev({"k": "lt", "id": id})
+
+static func _v3(v: Vector3) -> Array:
+	return [snappedf(v.x, 0.01), snappedf(v.y, 0.01), snappedf(v.z, 0.01)]
+
+static func _extra(it: Dictionary) -> Dictionary:
+	var x := {}
+	for k in ["mag", "att"]:
+		if it.has(k):
+			x[k] = it[k]
+	return x
+
+func _ev(d: Dictionary) -> void:
+	d["from"] = me
+	mq.publish(room + "e", d)
+
+## jogadores de verdade da equipe que estão de pé (para poder cair em vez de morrer)
+func standing() -> int:
+	var n := 0
+	for id in peers:
+		var e: Dictionary = peers[id]
+		if not e.dead and not e.downed:
+			n += 1
+	return n
+
+## parceiro de verdade caído perto de mim (para reanimar)
+func downed_near(p: Vector3, r: float) -> String:
+	for id in peers:
+		var e: Dictionary = peers[id]
+		if e.downed and not e.dead and (e.pos as Vector3).distance_to(p) < r:
+			return id
+	return ""
+
+func send_revive(id: String, p: float) -> void:
+	_ev({"k": "rv", "to": id, "p": p})
+
+# ---------------- receber ----------------
+func _rx(topic: String, d: Dictionary) -> void:
+	var k := topic.substr(room.length())
+	if k.begins_with("s/"):
+		var pid := k.substr(2)
+		if pid != me:
+			_peer_state(pid, d)
+	elif k == "b":
+		if not is_host:
+			bots.apply_snapshot(d, _anims)
+	elif k == "e":
+		if String(d.get("from", "")) == me:
+			return
+		_event(d)
+
+func _event(d: Dictionary) -> void:
+	var to := String(d.get("to", ""))
+	match String(d.get("k", "")):
+		"bh":                                       # parceiro acertou um bot (eu sou o dono)
+			if is_host:
+				var i := int(d.i)
+				if i >= 0 and i < bots.list.size():
+					bots.damage(bots.list[i], float(d.d), bool(d.h), "R:" + String(d.from))
+		"hit":                                      # um bot me acertou
+			if to == me and not player.dead:
+				player.killer = String(d.get("by", ""))
+				player.hurt(float(d.d), bool(d.h))
+		"kill":                                     # derrubei um bot (o dono avisa)
+			if to == me:
+				bots.kills += 1
+				if bots.on_player_kill.is_valid():
+					bots.on_player_kill.call(String(d.n))
+		"rv":                                       # estão me reanimando
+			if to == me and player.downed:
+				player.revive_p = maxf(float(d.p), 0.001)
+				_rv[me] = Time.get_ticks_msec()
+				if float(d.p) >= 1.0:
+					player.revive_up()
+		"drop":
+			if not loot.items.has(int(d.id)):
+				var p: Array = d.p
+				loot.add_id(int(d.id), String(d.key), int(d.n), Vector3(p[0], p[1], p[2]), float(d.r), d.get("x", {}))
+		"lt":
+			loot.remove_silent(int(d.id))
+		"shot":
+			var o: Array = d.o
+			var q: Array = d.p
+			gun._tracer(Vector3(o[0], o[1], o[2]), Vector3(q[0], q[1], q[2]))
+			gun.remote_shot_sound(Vector3(o[0], o[1], o[2]), String(d.get("w", "")))
+
+# ---------------- parceiros de verdade ----------------
+func _peer_state(pid: String, m: Dictionary) -> void:
+	var e: Dictionary = peers.get(pid, {})
+	if e.is_empty():
+		e = _make_peer(pid, m)
+	e.n = String(m.get("n", "Jogador")).substr(0, 18)
+	(e.tag as Label3D).text = e.n
+	e.tpos = Vector3(float(m.x), float(m.y), float(m.z))
+	e.trot = float(m.get("r", 0))
+	e.last = Time.get_ticks_msec()
+	e.dead = bool(m.get("d", false))
+	e.downed = bool(m.get("dn", false))
+	e.air = int(m.get("air", 0))
+	e.stance = int(m.get("st", 0))
+	e.hp = float(m.get("hp", 100))
+	e.dhp = float(m.get("dhp", 0))
+	var anim: String = "Death" if e.dead else String(m.get("a", "Idle"))
+	if anim != e.anim and e.ap and (e.ap as AnimationPlayer).has_animation(anim):
+		e.anim = anim
+		(e.ap as AnimationPlayer).play(anim, 0.2)
+	var w := String(m.get("w", ""))
+	if w != e.wpn:
+		e.wpn = w
+		(e.hand as MeshInstance3D).mesh = DZModels.weapon(w) if DZItems.WEAPONS.has(w) else null
+	var o := "%s|%s" % [m.get("o", ""), m.get("t", "")]
+	if o != e.look:
+		e.look = o
+		var OF = load("res://scripts/outfit.gd")
+		OF.apply(e.model, String(m.get("o", "")))
+		OF.apply_shoes(e.model, String(m.get("t", "")))
+	# paraquedas
+	var chute_on: bool = anim.begins_with("Chute")
+	if chute_on and e.chute == null:
+		var c: Node3D = DZChute.new()
+		c.scale = Vector3.ONE * 0.82
+		add_child(c)
+		c.colors(Color(0.25, 0.55, 0.9), Color(0.95, 0.95, 0.95))
+		c.open(float(e.trot))
+		e.chute = c
+	elif not chute_on and e.chute != null:
+		(e.chute as Node3D).call("collapse")
+		e.chute = null
+
+func _make_peer(pid: String, m: Dictionary) -> Dictionary:
+	var model := DZChar.make()
+	add_child(model)
+	var ap: AnimationPlayer = model.get_node_or_null("DZAnim")
+	var tag := Label3D.new()
+	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	tag.font = Game.font_body
+	tag.font_size = 40
+	tag.pixel_size = 0.005
+	tag.outline_size = 8
+	tag.modulate = Color(0.4, 0.85, 1.0)
+	tag.no_depth_test = true
+	add_child(tag)
+	var hand := MeshInstance3D.new()
+	add_child(hand)
+	var p := Vector3(float(m.get("x", 0)), float(m.get("y", 0)), float(m.get("z", 0)))
+	var e := {"n": "Jogador", "model": model, "ap": ap, "tag": tag, "hand": hand, "pos": p, "tpos": p, "rot": 0.0, "trot": 0.0,
+		"anim": "", "dead": false, "downed": false, "air": 0, "stance": 0, "hp": 100.0, "dhp": 0.0, "last": 0, "wpn": "", "look": "", "chute": null}
+	model.global_position = p
+	peers[pid] = e
+	return e
+
+# ---------------- todo quadro ----------------
+func _process(dt: float) -> void:
+	if mq == null or not mq.connected:
+		return
+	_send_t += dt
+	if _send_t >= 0.1:
+		_send_t = 0.0
+		_send_me()
+	if is_host:
+		_bot_t += dt
+		if _bot_t >= 0.25:
+			_bot_t = 0.0
+			mq.publish(room + "b", bots.snapshot(_anims, _shots))
+			_shots.clear()
+	# reanimação parou de chegar: volta a sangrar
+	if _rv.has(me) and Time.get_ticks_msec() - int(_rv[me]) > 700:
+		_rv.erase(me)
+		player.revive_p = 0.0
+	var now := Time.get_ticks_msec()
+	for pid in peers.keys():
+		var e: Dictionary = peers[pid]
+		e.pos = (e.pos as Vector3).lerp(e.tpos, minf(1.0, dt * 10.0))
+		e.rot = lerp_angle(float(e.rot), float(e.trot), minf(1.0, dt * 10.0))
+		var md: Node3D = e.model
+		md.global_position = e.pos
+		md.rotation.y = e.rot
+		md.visible = int(e.air) != 1                       # dentro do avião não aparece
+		(e.tag as Node3D).global_position = (e.pos as Vector3) + Vector3(0, 1.3 if e.downed else 2.1, 0)
+		(e.tag as Label3D).modulate = Color(1, 0.35, 0.3) if e.downed else Color(0.4, 0.85, 1.0)
+		(e.tag as Node3D).visible = md.visible and not e.dead
+		if e.chute != null:
+			(e.chute as Node3D).call("update", dt, (e.pos as Vector3) + Vector3(0, 1.55, 0), float(e.rot), 0.0, 0.0)
+		var hand: MeshInstance3D = e.hand
+		hand.visible = hand.mesh != null and not e.dead and not e.downed and md.visible and int(e.air) == 0
+		if hand.visible:
+			var sk := DZAnim.find_skeleton(md)
+			var bi := sk.find_bone("RightHand") if sk else -1
+			if bi >= 0:
+				var bx: Transform3D = sk.global_transform * sk.get_bone_global_pose(bi)
+				var fwd := Vector3(sin(float(e.rot)), 0, cos(float(e.rot)))
+				hand.global_transform = Transform3D(Basis.looking_at(-fwd, Vector3.UP), bx.origin)
+		if now - int(e.last) > 15000:
+			e.dead = true                                   # sumiu (saiu do jogo)
+
+func _send_me() -> void:
+	var p: Vector3 = player.global_position
+	var w: Dictionary = player.inv.weapon()
+	var OF = load("res://scripts/outfit.gd")
+	mq.publish(room + "s/" + me, {"n": Game.profile.name, "x": snappedf(p.x, 0.01), "y": snappedf(p.y, 0.01), "z": snappedf(p.z, 0.01),
+		"r": snappedf(player.model.rotation.y, 0.01), "a": player._cur_anim, "d": player.dead, "dn": player.downed, "hp": int(player.hp),
+		"dhp": int(player.down_hp), "air": int(player.air), "st": int(player.stance), "w": w.get("id", ""),
+		"o": OF.equipped(), "t": OF.equipped("shoes")})
+
+# ---------------- tiros dos parceiros (o gun chama como na Vila) ----------------
+func ray_hit(_o: Vector3, _d: Vector3, _maxd: float) -> Dictionary:
+	return {}                                               # sem fogo amigo
+
+func damage(_pid: String, _amount: float, _head: bool) -> void:
+	pass
+
+func shot(o: Vector3, p: Vector3, w: String) -> void:
+	_ev({"k": "shot", "o": _v3(o), "p": _v3(p), "w": w})
+
+func count() -> int:
+	return 1 + peers.size()
+
+func leave() -> void:
+	if mq:
+		mq.close()

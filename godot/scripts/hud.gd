@@ -292,9 +292,10 @@ func _process(dt: float) -> void:
 	var ground := a == DZPlayer.Air.NONE
 	b_leap.visible = a == DZPlayer.Air.PLANE
 	b_chute.visible = a == DZPlayer.Air.FALL and player.air_t > 1.0
-	b_jump.visible = ground
-	b_crouch.visible = ground
-	b_prone.visible = ground
+	var up_ok: bool = ground and not player.downed and player.reviving == null
+	b_jump.visible = up_ok
+	b_crouch.visible = up_ok
+	b_prone.visible = up_ok
 	_light(b_crouch, player.stance == DZPlayer.Stance.CROUCH)
 	_light(b_prone, player.stance == DZPlayer.Stance.PRONE)
 	var active := _stick_id >= 0

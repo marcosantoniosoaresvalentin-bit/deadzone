@@ -13,6 +13,8 @@ const HIDE := 72.0
 var items := {}          # id -> {"key", "n", "pos", "rot", "node", "mag", "att"}
 var grid := {}           # célula -> [ids]
 var next_id := 1
+var on_add: Callable      # partida online: item novo no chão (vai para os outros)
+var on_take: Callable     # partida online: item saiu do chão (some para os outros)
 var player: Node3D
 var _t := 0.0
 var _w_total := 0.0
@@ -78,6 +80,23 @@ func _cell(p: Vector3) -> Vector2i:
 func add(key: String, n: int, pos: Vector3, rot := 0.0, extra := {}) -> int:
 	var id := next_id
 	next_id += 1
+	_put(id, key, n, pos, rot, extra)
+	if on_add.is_valid():
+		on_add.call(id, items[id])
+	return id
+
+## item que veio de outro jogador (mesmo número em todos)
+func add_id(id: int, key: String, n: int, pos: Vector3, rot := 0.0, extra := {}) -> void:
+	if not items.has(id):
+		_put(id, key, n, pos, rot, extra)
+
+func remove_silent(id: int) -> void:
+	var cb := on_take
+	on_take = Callable()
+	remove(id)
+	on_take = cb
+
+func _put(id: int, key: String, n: int, pos: Vector3, rot: float, extra: Dictionary) -> int:
 	var it := {"key": key, "n": n, "pos": pos, "rot": rot, "node": null}
 	for k in extra:
 		it[k] = extra[k]
@@ -93,6 +112,8 @@ func add(key: String, n: int, pos: Vector3, rot := 0.0, extra := {}) -> int:
 func remove(id: int) -> Dictionary:
 	if not items.has(id):
 		return {}
+	if on_take.is_valid():
+		on_take.call(id)
 	var it: Dictionary = items[id]
 	items.erase(id)
 	var c := _cell(it.pos)

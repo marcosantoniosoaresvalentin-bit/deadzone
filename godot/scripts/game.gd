@@ -9,7 +9,8 @@
 class_name Game
 extends RefCounted
 
-const SAVE := "user://perfil.json"
+const SAVE0 := "user://perfil.json"
+static var SAVE := SAVE0     # teste no computador: --perfil=nome usa outro arquivo (dois jogadores na mesma máquina)
 static var profile := {
 	"name": "Jogador", "id": "", "level": 1, "xp": 0, "coins": 25, "pass_level": 1, "pass_xp": 0,
 	"rank_pts": 0, "gift_day": "", "wins": 0, "kills": 0, "matches": 0, "outfit": {"shirt": "", "shoes": "tenis_dz_low"},
@@ -29,6 +30,9 @@ static func init() -> void:
 	if _started:
 		return
 	_started = true
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--perfil="):
+			SAVE = "user://perfil_" + a.substr(9) + ".json"
 	_load()
 	var anton: FontFile = load("res://assets/fonts/Anton-Regular.ttf")
 	font_title = FontVariation.new()

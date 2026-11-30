@@ -47,6 +47,9 @@ func show_result(st: Dictionary) -> void:
 	P.xp = x
 	P.rank_pts = int(P.get("rank_pts", 0)) + maxi(0, 30 - place) + kills * 5 + (50 if win else 0)
 	Game.save()
+	var soc: Node = Game.tree().root.get_node_or_null("Social")
+	if soc:
+		soc.publish_card()                 # amigos veem os números novos da conta
 	_ui(st, xp, coins, lvl0, xp0, lv, x)
 
 static func _need(lv: int) -> int:
