@@ -7,7 +7,7 @@ const SHIRTS := {
 	"camiseta_deadzone": {"name": "Camiseta Deadzone", "desc": "Preta, caveira na frente e DEADZONE nas costas", "print": "res://assets/outfit/camiseta_estampa.png"},
 }
 const SHOES := {
-	"tenis_dz_strike": {"name": "Tênis DZ Strike", "desc": "Couro branco, camurça preta e raio amarelo na lateral"},
+	"tenis_dz_low": {"name": "Tênis DZ Low", "desc": "Cano baixo de couro preto, branco e vermelho, raio vermelho na lateral"},
 }
 const HEM := 88.0          # altura da barra (cm, pose de descanso)
 const SLEEVE := 19.0       # comprimento da manga a partir do ombro (cm)
@@ -31,9 +31,9 @@ static func equipped(slot := "shirt") -> String:
 	var o = Game.profile.get("outfit", {})
 	if not (o is Dictionary):
 		o = {}
-	# perfis antigos não têm a parte do pé: o primeiro tênis já vem calçado
-	if slot == "shoes" and not o.has("shoes"):
-		return "tenis_dz_strike"
+	# perfis antigos não têm a parte do pé (ou têm o modelo que saiu do jogo): o tênis novo já vem calçado
+	if slot == "shoes" and (not o.has("shoes") or String(o.shoes) == "tenis_dz_strike"):
+		return "tenis_dz_low"
 	return String(o.get(slot, ""))
 
 static func set_equipped(id: String, slot := "") -> void:

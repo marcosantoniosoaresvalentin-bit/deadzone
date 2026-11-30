@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://fftat8vn05v3"
-path="res://.godot/imported/tenis_dz_strike_icone.png-88da367385f4c46af21fa7ddda70a4e0.ctex"
+uid="uid://e0vw47j820ch"
+path="res://.godot/imported/tenis_dz_low_icone.png-58ebaa7a3e0155d7beee2b84fadd0327.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/outfit/tenis_dz_strike_icone.png"
-dest_files=["res://.godot/imported/tenis_dz_strike_icone.png-88da367385f4c46af21fa7ddda70a4e0.ctex"]
+source_file="res://assets/outfit/tenis_dz_low_icone.png"
+dest_files=["res://.godot/imported/tenis_dz_low_icone.png-58ebaa7a3e0155d7beee2b84fadd0327.ctex"]
 
 [params]
 

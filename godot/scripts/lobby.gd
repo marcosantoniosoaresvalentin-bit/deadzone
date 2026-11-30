@@ -35,7 +35,7 @@ func _test_args() -> void:
 		if a == "--vestir":
 			Outfit.apply(ch, "camiseta_deadzone")
 		elif a == "--calcar":
-			Outfit.apply_shoes(ch, "tenis_dz_strike")
+			Outfit.apply_shoes(ch, "tenis_dz_low")
 		elif a.begins_with("--pescam="):
 			var v := a.substr(9).split(",")
 			var c1: Camera3D = get_viewport().get_camera_3d()
@@ -62,7 +62,7 @@ func _test_args() -> void:
 		elif a == "--icone_tenis":
 			# foto do item: um tênis de lado, sem corpo, fundo transparente
 			Outfit.apply(ch, "")
-			Outfit.apply_shoes(ch, "tenis_dz_strike")
+			Outfit.apply_shoes(ch, "tenis_dz_low")
 			for n in ch.find_children("*", "MeshInstance3D", true, false):
 				if n.name == "RB_Body":
 					n.visible = false

@@ -1,29 +1,37 @@
-// Tênis DZ Strike: couro branco, camurça preta na biqueira/calcanhar/ilhoses, raio amarelo na lateral, cadarço preto,
-// solado branco com filete amarelo, sola de borracha com cravos, gola acolchoada preta e forro ciano.
-// Posição de descanso do pé (cm): UV2 = (y ao longo do pé: dedos -20 .. calcanhar +9, z altura), UV.x = distância ao meio do pé.
+// Tênis DZ Low: tênis de quadra de cano baixo em couro preto/branco/vermelho.
+// Marcas próprias do jogo: raio vermelho na lateral, mira vermelha na língua e no calcanhar.
+// Coordenadas da forma do tênis (cm): UV2 = (y ao longo do pé: ponta -22 .. calcanhar +10, z altura), UV.x = distância ao meio do pé.
 // COLOR: r = quanto aponta para fora (lateral), g = normal para cima, b = normal para trás.
 shader_type spatial;
 render_mode cull_disabled;
 
 uniform sampler2D malha : filter_linear_mipmap, repeat_enable;
-uniform vec3 c_couro = vec3(0.68, 0.67, 0.64);
-uniform vec3 c_camurca = vec3(0.045, 0.045, 0.05);
-uniform vec3 c_raio = vec3(0.95, 0.66, 0.06);
-uniform vec3 c_forro = vec3(0.08, 0.75, 0.78);
-uniform vec3 c_sola = vec3(0.76, 0.76, 0.74);
-uniform vec3 c_borracha = vec3(0.07, 0.065, 0.06);
+uniform vec3 c_preto = vec3(0.028, 0.028, 0.03);
+uniform vec3 c_branco = vec3(0.78, 0.78, 0.77);
+uniform vec3 c_verm = vec3(0.62, 0.03, 0.05);
+uniform vec3 c_sola = vec3(0.8, 0.8, 0.78);
 
 varying vec3 fp;     // (x ao meio, y, z)
 varying vec3 fn;     // (fora, cima, trás)
 
 float collar(float y) {
-	return 8.4 + 1.6 * smoothstep(2.0, 7.0, y) + 5.4 * smoothstep(-0.5, -4.5, y) - 2.0 * smoothstep(-9.0, -14.0, y);
+	return 8.0 + 1.7 * smoothstep(2.0, 7.0, y) + 4.6 * smoothstep(-0.5, -4.5, y) - 2.0 * smoothstep(-9.0, -14.0, y);
 }
 
 float seg(vec2 p, vec2 a, vec2 b) {
 	vec2 pa = p - a, ba = b - a;
 	float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
 	return length(pa - ba * h);
+}
+
+// mira do jogo (anel + cruz), em coordenadas locais (cm)
+float mira(vec2 p, float r) {
+	float d = abs(length(p) - r);
+	float ring = 1.0 - smoothstep(0.1, 0.17, d);
+	float cx = (1.0 - smoothstep(0.06, 0.12, abs(p.x))) * step(abs(p.y), r * 1.35) * step(r * 0.45, abs(p.y));
+	float cy = (1.0 - smoothstep(0.06, 0.12, abs(p.y))) * step(abs(p.x), r * 1.35) * step(r * 0.45, abs(p.x));
+	float dot0 = 1.0 - smoothstep(0.1, 0.16, length(p));
+	return max(max(ring, dot0), max(cx, cy));
 }
 
 void vertex() {
@@ -37,95 +45,109 @@ void fragment() {
 	float xr = fp.x;
 	float up = fn.y;
 	float outw = fn.x;
-	float grain = texture(malha, vec2(y, z + xr) * 0.11).r;
-	float fine = texture(malha, vec2(y * 0.9 + xr, z) * 0.45).r;
-	vec3 col = c_couro * (0.94 + 0.1 * grain);
-	float rough = 0.62;
-	float h = (grain - 0.5) * 0.02;            // relevo (cm)
 	float cz = collar(y);
-	// --- camurça: biqueira, contraforte do calcanhar, ilhoses ---
-	float toe = smoothstep(-12.6, -13.2, y + 0.35 * (z - 3.0));
-	float heel = smoothstep(4.0, 4.6, y - 0.45 * (z - 3.5)) * (1.0 - smoothstep(cz - 1.3, cz - 1.0, z));
-	float eye = (smoothstep(1.4, 1.7, abs(xr)) - smoothstep(3.2, 3.5, abs(xr))) * step(-12.8, y) * step(y, -0.8) * smoothstep(0.15, 0.35, up);
-	float suede = max(heel, eye) * step(4.0, z);
-	col = mix(col, c_camurca * (0.85 + 0.35 * fine), suede);
-	rough = mix(rough, 0.97, suede);
-	// furinhos de ventilação na biqueira de couro
-	vec2 g = fract(vec2(y, z + xr * 0.5) * 1.45) - 0.5;
-	float holes = (1.0 - smoothstep(0.1, 0.16, length(g))) * smoothstep(-15.5, -16.5, y) * step(4.2, z) * step(z, 6.0) * smoothstep(0.2, 0.5, up);
-	holes = 0.0;
-	// costura em volta das peças de camurça
-	float edgeTo = abs(y + 0.35 * (z - 3.0) + 12.9);
-	float edgeHe = abs(y - 0.45 * (z - 2.5) - 4.3);
-	float st = (1.0 - smoothstep(0.05, 0.11, abs(min(edgeTo, edgeHe) - 0.32))) * step(3.4, z);
-	st *= step(0.45, fract((y + z) * 2.6));
-	col = mix(col, vec3(0.75, 0.74, 0.7), st * 0.85);
-	h -= st * 0.02;
-	// --- raio amarelo na lateral (marca DZ), com borda preta ---
+	// textura do couro (granulado) e relevo
+	float grain = texture(malha, vec2(y, z + xr) * 0.16).r;
+	float fine = texture(malha, vec2(y * 0.9 + xr, z) * 0.5).r;
+	float h = (grain - 0.5) * 0.012;
+	// ---------- painéis do cabedal ----------
+	// fronteiras (vista de lado): ponta branca | painel preto do cadarço | lateral branca | calcanhar preto
+	float yToe = -13.2 - 0.35 * (z - 5.0);
+	float yLace = -6.8 + 0.85 * (z - 5.0);
+	float yHeel = 3.2 - 0.55 * (z - 5.0);
+	float mud = 5.0 + 0.5 * smoothstep(-2.0, 6.0, y);          // faixa preta da base, sobe um pouco atrás
+	float isMud = 1.0 - smoothstep(mud - 0.06, mud + 0.06, z);
+	float isToe = 1.0 - smoothstep(yToe - 0.06, yToe + 0.06, y);
+	float isFront = smoothstep(yToe - 0.06, yToe + 0.06, y) * (1.0 - smoothstep(yLace - 0.06, yLace + 0.06, y));
+	float isHeel = smoothstep(yHeel - 0.06, yHeel + 0.06, y);
+	// em cima do pé (perto do cadarço) é sempre o painel preto
+	float lacePanel = (1.0 - smoothstep(3.3, 3.6, abs(xr))) * smoothstep(0.25, 0.45, up) * step(-14.0, y) * step(y, -1.0);
+	float black = max(max(isMud, isFront), max(isHeel, lacePanel));
+	black *= 1.0 - isToe * (1.0 - isMud) * (1.0 - lacePanel);
+	vec3 col = mix(c_branco * (0.95 + 0.08 * grain), c_preto * (0.85 + 0.4 * grain), black);
+	float rough = mix(0.5, 0.42, black);
+	// furinhos da ponta
+	vec2 g = fract(vec2(y * 1.05, xr * 1.05 + 0.5 * floor(y * 1.05))) - 0.5;
+	float holes = (1.0 - smoothstep(0.1, 0.15, length(g))) * isToe * (1.0 - isMud) * smoothstep(0.35, 0.6, up) * step(y, -15.0);
+	col *= 1.0 - 0.75 * holes;
+	h -= holes * 0.08;
+	// costuras ao longo das bordas dos painéis (pontinhos claros no preto, escuros no branco)
+	float e1 = abs(y - yToe);
+	float e2 = abs(y - yLace);
+	float e3 = abs(y - yHeel);
+	float e4 = abs(z - mud);
+	float ed = min(min(e1, e2), min(e3, e4));
+	float stitch = (1.0 - smoothstep(0.04, 0.09, abs(ed - 0.3))) * step(3.6, z) * step(z, cz - 0.4);
+	stitch *= step(0.5, fract((y + z * 0.7) * 2.8));
+	col = mix(col, mix(vec3(0.18), vec3(0.75), black), stitch * 0.9);
+	h += (1.0 - smoothstep(0.0, 0.2, ed)) * 0.03;           // borda da peça sobreposta
+	// ---------- raio vermelho na lateral (marca DZ) ----------
 	vec2 q = vec2(y, z);
-	float d = min(min(seg(q, vec2(-12.0, 5.0), vec2(-4.6, 8.0)), seg(q, vec2(-4.6, 8.0), vec2(-3.0, 5.6))), seg(q, vec2(-3.0, 5.6), vec2(4.4, 8.4)));
-	float side = smoothstep(0.3, 0.55, abs(outw)) * step(4.2, z) * step(z, cz - 0.6);
-	float bolt = (1.0 - smoothstep(0.55, 0.66, d)) * side;
-	float bord = (1.0 - smoothstep(0.78, 0.9, d)) * side;
-	col = mix(col, c_camurca, bord);
-	col = mix(col, c_raio * (0.92 + 0.12 * grain), bolt);
-	rough = mix(rough, 0.42, bolt);
-	h += bord * 0.05;
-	// --- cadarço: tiras cruzadas sobre a língua ---
-	float lz = step(-12.4, y) * step(y, -2.6) * smoothstep(0.2, 0.4, up);
+	float d = min(min(seg(q, vec2(-5.6, 5.5), vec2(-1.2, 7.7)), seg(q, vec2(-1.2, 7.7), vec2(-1.9, 6.1))), seg(q, vec2(-1.9, 6.1), vec2(2.6, 8.1)));
+	float side = smoothstep(0.35, 0.6, abs(outw)) * step(z, cz - 0.7);
+	float bolt = (1.0 - smoothstep(0.5, 0.58, d)) * side;
+	col = mix(col, c_verm * (0.9 + 0.15 * grain), bolt);
+	rough = mix(rough, 0.38, bolt);
+	h += bolt * 0.07;
+	float bst = (1.0 - smoothstep(0.03, 0.07, abs(d - 0.38))) * side * step(0.5, fract((y + z) * 3.0));
+	col = mix(col, vec3(0.85, 0.75, 0.75), bst * 0.6);
+	// ---------- cadarço preto em X, ilhoses ----------
+	float lz = step(-12.6, y) * step(y, -2.4) * smoothstep(0.25, 0.45, up);
 	float u = abs(xr);
-	// cadarço cruzado em X: duas tiras diagonais, uma por cima da outra
-	float k1 = fract((y + xr * 0.6) / 1.5);
-	float k2 = fract((y - xr * 0.6) / 1.5 + 0.5);
+	float k1 = fract((y + xr * 0.6) / 1.45);
+	float k2 = fract((y - xr * 0.6) / 1.45 + 0.5);
 	float l1 = 1.0 - smoothstep(0.2, 0.3, abs(k1 - 0.5));
 	float l2 = 1.0 - smoothstep(0.2, 0.3, abs(k2 - 0.5));
+	float lace = max(l1, l2) * (1.0 - smoothstep(1.7, 1.85, u)) * lz;
 	float rung = l1 > 0.5 ? k1 : k2;
-	float lace = max(l1, l2) * (1.0 - smoothstep(1.45, 1.6, u)) * lz;
-	float tongue = (1.0 - smoothstep(1.4, 1.6, u)) * lz;
-	col = mix(col, c_camurca * 1.6, tongue * 0.9);
-	col = mix(col, vec3(0.86, 0.85, 0.82) * (0.9 + 0.1 * fine), lace);
-	h += lace * 0.16 * (0.6 + 0.4 * sin(rung * 6.283));
-	col *= 1.0 - (max(l1, l2) - lace) * 0.0;
-	// ilhós (argolinhas metálicas)
-	float ey = fract((y + 12.4) / 1.5) - 0.5;
-	float eyelet = (1.0 - smoothstep(0.16, 0.24, length(vec2(ey * 1.5, abs(xr) - 2.1)))) * lz;
-	col = mix(col, vec3(0.55, 0.56, 0.58), eyelet);
-	rough = mix(rough, 0.3, eyelet);
-	// --- língua (sobe acima do cadarço) com etiqueta amarela ---
-	float tg = smoothstep(-2.2, -3.0, y) * step(cz - 3.6, z) * (1.0 - smoothstep(2.0, 2.4, abs(xr)));
-	col = mix(col, c_camurca * 1.5, tg);
-	float lbl = tg * step(cz - 2.4, z) * step(z, cz - 1.0) * (1.0 - smoothstep(0.7, 0.85, abs(xr)));
-	col = mix(col, c_raio, lbl);
-	// --- gola acolchoada preta e alça amarela no calcanhar ---
-	float pad = smoothstep(cz - 2.2, cz - 1.9, z) * step(-2.2, y);
-	col = mix(col, c_camurca * 1.3, pad);
-	h += pad * 0.06 * sin((cz - z) * 3.0);
-	float tab = step(6.6, y) * smoothstep(cz - 2.6, cz - 2.3, z) * (1.0 - smoothstep(0.9, 1.1, abs(xr)));
-	col = mix(col, c_raio, tab);
-	// vincos de dobra na biqueira (tênis usado) e sombra onde o cabedal encontra o solado
-	float crease = smoothstep(-8.0, -9.5, y) * smoothstep(-12.5, -11.0, y) * smoothstep(0.1, 0.4, up) * (1.0 - lz);
-	float cw = sin(y * 6.0 + xr * 1.3) * 0.5 + 0.5;
-	col *= 1.0 - crease * 0.18 * cw;
-	h -= crease * cw * 0.05;
-	col *= mix(0.72, 1.0, smoothstep(4.1, 5.4, z));
-	// --- solado ---
-	float mid = 1.0 - smoothstep(3.9, 4.15, z);
-	col = mix(col, c_sola * (0.95 + 0.06 * fine), mid);
+	col = mix(col, vec3(0.05, 0.05, 0.055), lace);
+	rough = mix(rough, 0.75, lace);
+	h += lace * 0.06 * (0.55 + 0.45 * sin(rung * 6.283));
+	col *= 1.0 - (1.0 - lace) * (1.0 - smoothstep(1.7, 1.9, u)) * lz * 0.5;     // vão entre as tiras (sombra)
+	float ey = fract((y + 12.6) / 1.45) - 0.5;
+	float eyelet = (1.0 - smoothstep(0.13, 0.2, length(vec2(ey * 1.45, u - 2.3)))) * lz;
+	col = mix(col, vec3(0.0), eyelet);
+	h -= eyelet * 0.03;
+	// ---------- língua preta com a mira vermelha ----------
+	float tg = smoothstep(-2.2, -3.0, y) * step(cz - 3.4, z) * (1.0 - smoothstep(2.1, 2.4, u));
+	col = mix(col, c_preto * (0.9 + 0.3 * fine), tg);
+	float tm = mira(vec2(xr, z - (cz - 1.6)), 0.62) * tg;
+	col = mix(col, c_verm, tm);
+	h += tm * 0.03;
+	// ---------- gola acolchoada: preta, com a parte de trás vermelha ----------
+	float pad = smoothstep(cz - 2.1, cz - 1.8, z) * step(-2.2, y);
+	col = mix(col, c_preto * 1.2, pad);
+	h += pad * 0.06 * sin((cz - z) * 3.2);
+	float redc = pad * smoothstep(2.0, 3.5, y);
+	col = mix(col, c_verm * (0.85 + 0.2 * grain), redc);
+	// ---------- calcanhar: mira vermelha em relevo ----------
+	float hm = mira(vec2(xr, z - 6.4), 0.95) * step(6.5, y) * smoothstep(0.3, 0.6, fn.z) * (1.0 - pad);
+	col = mix(col, c_verm, hm);
+	h += hm * 0.05;
+	// ---------- solado: entressola branca com costura, sola de borracha vermelha com frisos ----------
+	col *= mix(0.78, 1.0, smoothstep(3.4, 4.3, z));            // sombra onde o couro encontra a sola
+	float mid = 1.0 - smoothstep(3.25, 3.45, z);
+	vec3 midc = c_sola * (0.93 + 0.1 * fine);
+	float tex = step(0.5, fract(y * 1.6 + z * 0.4)) * (1.0 - smoothstep(1.6, 1.8, z)) * step(1.2, z);
+	midc *= 1.0 - tex * 0.06;
+	col = mix(col, midc, mid);
 	rough = mix(rough, 0.7, mid);
-	float pin = (1.0 - smoothstep(0.06, 0.12, abs(z - 3.3))) * mid;
-	col = mix(col, c_raio, pin);
-	float ribs = mid * step(1.0, z) * (1.0 - smoothstep(0.15, 0.25, abs(fract(z * 1.8) - 0.5))) * 0.3;
-	col *= 1.0 - ribs * 0.25;
-	h -= ribs * 0.04;
-	float rub = 1.0 - smoothstep(1.0, 1.2, z);
-	vec2 tr = fract(vec2(y * 0.9 + xr * 0.6, xr * 0.9 - y * 0.4) * 1.1) - 0.5;
-	float lug = smoothstep(0.32, 0.22, max(abs(tr.x), abs(tr.y)));
-	col = mix(col, c_borracha * (0.9 + 0.2 * lug), rub);
-	rough = mix(rough, 0.9, rub);
-	h += rub * lug * 0.15 * smoothstep(-0.3, -0.7, up);
-	// por dentro: forro ciano
+	float mst = (1.0 - smoothstep(0.04, 0.08, abs(z - 2.85))) * step(0.5, fract(y * 2.6)) * mid;
+	col = mix(col, vec3(0.45), mst);
+	h -= mst * 0.03;
+	float rub = 1.0 - smoothstep(1.05, 1.2, z);
+	float rib = 1.0 - smoothstep(0.18, 0.28, abs(fract(y * 1.25) - 0.5));
+	col = mix(col, c_verm * (0.75 + 0.25 * rib), rub);
+	rough = mix(rough, 0.85, rub);
+	h += rub * rib * 0.08 * smoothstep(0.3, 0.7, abs(outw) + abs(fn.z));
+	// embaixo: anéis concêntricos (sola de quadra)
+	float bottom = smoothstep(-0.5, -0.8, up);
+	float rings = 1.0 - smoothstep(0.15, 0.3, abs(fract(length(vec2(xr, y + 13.0)) * 0.9) - 0.5));
+	col = mix(col, c_verm * (0.7 + 0.3 * rings), bottom);
+	h += bottom * rings * 0.1;
+	// por dentro: forro preto
 	if (!FRONT_FACING) {
-		col = c_forro * 0.6;
+		col = vec3(0.04);
 		rough = 0.9;
 		h = 0.0;
 	}
@@ -137,8 +159,8 @@ void fragment() {
 	vec3 r2 = cross(NORMAL, dpx);
 	float det = dot(dpx, r1);
 	vec3 grad = sign(det) * (dFdx(hh) * r1 + dFdy(hh) * r2);
-	NORMAL = normalize(abs(det) * NORMAL - grad * 1.6);
+	NORMAL = normalize(abs(det) * NORMAL - grad * 1.1);
 	ALBEDO = col;
 	ROUGHNESS = rough;
-	SPECULAR = 0.3;
+	SPECULAR = 0.35;
 }
