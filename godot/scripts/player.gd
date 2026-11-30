@@ -84,6 +84,11 @@ var emote := ""
 var emote_t := 0.0
 var _emote_len := 0.0
 var _emote_slot := -1
+# veículos e corda (Torre Zênite)
+var veh = null               # buggy/helicóptero onde estou sentado (dirigindo/pilotando)
+var _veh_slot := -1          # arma que estava na mão (volta ao descer)
+var _look_idle := 9.0        # tempo sem mexer a câmera (no veículo ela volta para trás dele sozinha)
+var rope := {}               # subindo/descendo a corda: {a, b, out, face, up, y}
 
 var cam_side := 0.5          # câmera atrás do ombro direito (m para o lado)
 var cam_h := 1.65            # altura da câmera
@@ -186,6 +191,7 @@ func _loop2d(path: String) -> AudioStreamPlayer:
 	_snd["prone_up"] = [load("res://assets/sfx/prone_up.wav")]
 
 func look(dx: float, dy: float) -> void:
+	_look_idle = 0.0
 	var k := 1.0
 	if gun and gun.ads:
 		k = 0.5 / maxf(1.0, gun.zoom() * 0.6)
@@ -277,6 +283,12 @@ func _physics_process(dt: float) -> void:
 		if not is_on_floor():
 			velocity.y -= GRAVITY * dt
 		move_and_slide()
+		return
+	if veh != null:
+		_veh_process(dt)
+		return
+	if not rope.is_empty():
+		_rope_process(dt)
 		return
 	if air != Air.NONE:
 		_air_process(dt)
@@ -831,6 +843,7 @@ func hurt(amount: float, head := false, explosive := false) -> void:
 
 ## cai ferido: larga a arma (fica nas costas), não atira nem cura, se arrasta devagar
 func _knock() -> void:
+	_eject()
 	downed = true
 	knocks += 1
 	down_hp = 100.0
@@ -941,6 +954,161 @@ func _emote_process(dt: float) -> void:
 		stop_emote()
 	_ground_cam(dt, false)
 
+# ---------------- veículos ----------------
+## guarda a arma (fica nas costas) e lembra qual era
+func _holster() -> int:
+	var slot := -1
+	if gun:
+		gun.trigger = false
+		gun.ads = false
+		if gun.has_weapon():
+			slot = int(inv.hand)
+			gun.equip(-1)
+	return slot
+
+func _unholster(slot: int) -> void:
+	if slot >= 0 and gun and not dead and not downed and inv.slots[slot] != null:
+		gun.equip(slot)
+
+## senta no veículo (o gerente de veículos chama)
+func enter_vehicle(v) -> void:
+	if emote != "":
+		stop_emote()
+	cancel_use()
+	if stance != Stance.STAND:
+		stance = Stance.STAND
+		_shape_for(Stance.STAND)
+	sprint = false
+	move_in = Vector2.ZERO
+	_veh_slot = _holster()
+	veh = v
+	col.disabled = true
+	velocity = Vector3.ZERO
+	arm.add_excluded_object(v.get_rid())
+	fp = 0.0
+	_look_idle = 9.0
+	_force_anim(v.anim(), 0.35)
+	_veh_process(0.0)
+
+## desce do veículo em pé no lugar "at" (olhando para "face"); salto de paraquedas se "fall"
+func exit_vehicle(at: Vector3, face: float, fall := false, vel := Vector3.ZERO) -> void:
+	var v = veh
+	veh = null
+	if v:
+		arm.remove_excluded_object(v.get_rid())
+	col.disabled = false
+	model.rotation = Vector3(0, face, 0)
+	global_position = at
+	velocity = vel
+	if fall:
+		air = Air.FALL
+		air_t = 1.1
+		_gh_t = 0.0
+		_force_anim("FreeFall", 0.2)
+		wind.volume_db = -30.0
+		wind.play()
+	else:
+		_force_anim("Idle", 0.3)
+		_unholster(_veh_slot)
+	_veh_slot = -1
+
+## morreu/caiu dentro do veículo: o corpo vai para o lado dele
+func _eject() -> void:
+	if veh != null:
+		var v = veh
+		if v.get("vehicles"):
+			v.vehicles.force_out()
+		else:
+			exit_vehicle(v.exit_point(), model.global_rotation.y)
+	if not rope.is_empty():
+		var at: Vector3 = global_position
+		rope = {}
+		col.disabled = false
+		global_position = at
+
+## sentado: o corpo vai junto com o banco (inclina com o carro/helicóptero), a câmera fica atrás do
+## veículo e volta sozinha para trás dele quando o jogador não está girando a câmera
+func _veh_process(dt: float) -> void:
+	var T: Transform3D = veh.seat()
+	global_position = T.origin
+	model.global_transform = Transform3D(T.basis.orthonormalized() * Basis.from_scale(Vector3.ONE * DZChar.S), T.origin)
+	velocity = Vector3.ZERO
+	_play(veh.anim(), 0.3)
+	_look_idle += dt
+	var vb: Basis = veh.global_transform.basis
+	var vf := vb.z
+	if _look_idle > 1.4 and veh.speed() > 3.0:
+		var want := atan2(vf.x, vf.z) + PI
+		yaw = lerp_angle(yaw, want, minf(1.0, dt * 1.6))
+		pitch = lerpf(pitch, -0.2, minf(1.0, dt * 1.2))
+	var k := minf(1.0, dt * 4.0)
+	cam_side = lerpf(cam_side, 0.0, k)
+	cam_h = lerpf(cam_h, veh.cam_h(), k)
+	arm.spring_length = lerpf(arm.spring_length, veh.cam_len(), k)
+	_place_arm()
+	model.visible = true
+
+# ---------------- corda (Torre Zênite) ----------------
+const ROPE_UP := 2.7          # m/s subindo (mão sobre mão)
+const ROPE_DOWN := 6.5        # m/s descendo (escorregando, freando com as mãos e os pés)
+const ROPE_PULL := 1.9        # m que o corpo sobe a cada ciclo da animação (duas puxadas)
+
+## agarra a corda: "r" = {a: embaixo, b: em cima, out_top, out_bot, face}; up = subir ou descer
+func climb_rope(r: Dictionary, up: bool) -> void:
+	if emote != "":
+		stop_emote()
+	cancel_use()
+	if stance != Stance.STAND:
+		stance = Stance.STAND
+		_shape_for(Stance.STAND)
+	sprint = false
+	move_in = Vector2.ZERO
+	_veh_slot = _holster()
+	rope = r.duplicate()
+	rope.up = up
+	rope.y = (r.a as Vector3).y if up else (r.b as Vector3).y
+	col.disabled = true
+	velocity = Vector3.ZERO
+	model.rotation = Vector3(0, float(r.face), 0)
+	_look_idle = 9.0
+	_force_anim("RopeClimb" if up else "RopeSlide", 0.25)
+
+func _rope_process(dt: float) -> void:
+	var a: Vector3 = rope.a
+	var b: Vector3 = rope.b
+	var up: bool = rope.up
+	var y: float = rope.y
+	y += (ROPE_UP if up else -ROPE_DOWN) * dt
+	rope.y = y
+	# o corpo fica de frente para a corda, as mãos nela (a corda passa na frente do peito)
+	var face: float = rope.face
+	var f := Vector3(sin(face), 0, cos(face))
+	global_position = Vector3(a.x, y, a.z) - f * 0.32
+	model.rotation = Vector3(0, face, 0)
+	if up and ap and _cur_anim == "RopeClimb":
+		ap.speed_scale = ROPE_UP / ROPE_PULL * ap.get_animation("RopeClimb").length
+	# câmera: atrás, um pouco abaixo, olhando para cima (subindo) ou para baixo (descendo)
+	var want := face + PI
+	yaw = lerp_angle(yaw, want, minf(1.0, dt * 2.0))
+	pitch = lerpf(pitch, 0.35 if up else -0.5, minf(1.0, dt * 2.0))
+	var k := minf(1.0, dt * 4.0)
+	cam_side = lerpf(cam_side, 0.25, k)
+	cam_h = lerpf(cam_h, 1.2 if up else 1.9, k)
+	arm.spring_length = lerpf(arm.spring_length, 3.2, k)
+	_place_arm()
+	if (up and y >= b.y) or (not up and y <= a.y):
+		var out: Vector3 = rope.out_top if up else rope.out_bot
+		rope = {}
+		if ap:
+			ap.speed_scale = 1.0
+		col.disabled = false
+		global_position = out
+		velocity = Vector3.ZERO
+		model.rotation = Vector3(0, face + PI, 0)
+		_force_anim("Idle", 0.3)
+		_unholster(_veh_slot)
+		_veh_slot = -1
+
 ## zona: perde vida direto (o colete não segura)
 func zone_hurt(amount: float) -> void:
 	if dead or amount <= 0.0 or immortal:
@@ -975,6 +1143,7 @@ func stunned(k: float) -> void:
 	a.finished.connect(a.queue_free)
 
 func _die() -> void:
+	_eject()
 	downed = false
 	reviving = null
 	dead = true

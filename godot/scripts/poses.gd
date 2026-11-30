@@ -585,6 +585,116 @@ static func chute_hang(ph := 0.0, steer := 0.0, brake := 0.0) -> Dictionary:
 	P.fist = 0.85
 	return P
 
+# ---------------- VEÍCULOS ----------------
+## sentado no banco: quadril no assento, costas um pouco reclinadas, coxas para a frente, joelhos dobrados
+static func _seated() -> Dictionary:
+	var P := stand()
+	P.lay = -9.0
+	P.hip = 0.26
+	P.bend = 4.0
+	P.neck = 4.0
+	P.head = 6.0
+	P.lu = _v(0.16, -0.12, 0.98)
+	P.ll = _v(0.06, -0.88, 0.47)
+	P.lt = _v(0.06, -0.25, 1)
+	P.ru = _v(-0.16, -0.12, 0.98)
+	P.rl = _v(-0.06, -0.88, 0.47)
+	P.rt = _v(-0.06, -0.25, 1)
+	return P
+
+## dirigindo o buggy: mãos no volante "10 e 2"; steer (-1 esquerda .. 1 direita) gira o volante e as mãos
+## vão junto (uma sobe, a outra desce), a cabeça olha para a curva e o corpo pende um pouco para fora
+static func drive(ph := 0.0, steer := 0.0) -> Dictionary:
+	var P := _seated()
+	var b := sin(TAU * ph)
+	P.lay = -9.0 + 0.6 * b
+	P.roll = -4.0 * steer
+	P.hyaw = -16.0 * steer
+	P.la = _v(0.2, -0.62, 0.76)
+	P.lf = _v(-0.3, 0.12 + 0.42 * steer, 0.94)
+	P.lh = _v(-0.25, 0.18 + 0.45 * steer, 0.95)
+	P.ra = _v(-0.2, -0.62, 0.76)
+	P.rf = _v(0.3, 0.12 - 0.42 * steer, 0.94)
+	P.rh = _v(0.25, 0.18 - 0.45 * steer, 0.95)
+	# pé direito no acelerador, esquerdo apoiado
+	P.rl = _v(-0.05, -0.8, 0.6)
+	P.rt = _v(-0.05, -0.05, 1)
+	P.fist = 0.8
+	return P
+
+## pilotando o helicóptero: mão direita no manche entre os joelhos, esquerda na alavanca do lado do banco
+static func pilot(ph := 0.0) -> Dictionary:
+	var P := _seated()
+	var b := sin(TAU * ph)
+	P.lay = -6.0 + 0.5 * b
+	P.head = 2.0
+	P.ra = _v(-0.12, -0.9, 0.42)
+	P.rf = _v(0.12, -0.32, 0.94)
+	P.rh = _v(0.08, -0.55, 0.83)
+	P.la = _v(0.3, -0.93, 0.18)
+	P.lf = _v(0.12, -0.55, 0.83)
+	P.lh = _v(0.05, -0.75, 0.66)
+	P.fist = 0.85
+	return P
+
+## subindo na corda (ph 0..1): uma mão vai lá em cima e agarra, puxa o corpo até o peito enquanto a outra
+## sobe; as pernas dobram e prendem a corda entre os pés (um ciclo = duas puxadas)
+static func rope_climb(ph := 0.0) -> Dictionary:
+	var P := stand()
+	var a := TAU * ph
+	var s := sin(a)
+	var L := 0.5 + 0.5 * s          # mão esquerda em cima
+	var R := 1.0 - L
+	P.lay = -4.0
+	P.bend = 6.0
+	P.neck = -14.0
+	P.head = -18.0
+	P.sway = 5.0 * s
+	P.roll = 3.0 * s
+	# em cima: braço esticado para o alto, mão na corda à frente da cabeça
+	var up_a := _v(0.08, 0.96, 0.26)
+	var up_f := _v(-0.08, 0.97, 0.22)
+	var up_h := _v(-0.06, 0.98, 0.15)
+	# embaixo: cotovelo dobrado, mão na corda na altura do peito
+	var dn_a := _v(0.42, -0.45, 0.78)
+	var dn_f := _v(-0.42, 0.62, 0.66)
+	var dn_h := _v(-0.3, 0.85, 0.43)
+	P.la = dn_a.lerp(up_a, L)
+	P.lf = dn_f.lerp(up_f, L)
+	P.lh = dn_h.lerp(up_h, L)
+	P.ra = Vector3(-dn_a.x, dn_a.y, dn_a.z).lerp(Vector3(-up_a.x, up_a.y, up_a.z), R)
+	P.rf = Vector3(-dn_f.x, dn_f.y, dn_f.z).lerp(Vector3(-up_f.x, up_f.y, up_f.z), R)
+	P.rh = Vector3(-dn_h.x, dn_h.y, dn_h.z).lerp(Vector3(-up_h.x, up_h.y, up_h.z), R)
+	# pernas: joelhos sobem e descem prendendo a corda
+	var k := 0.5 + 0.5 * cos(a * 2.0)
+	P.lu = _v(0.1, -0.75, 0.66).lerp(_v(0.12, -0.35, 0.94), k)
+	P.ll = _v(-0.06, -0.97, -0.2).lerp(_v(-0.1, -0.95, -0.28), k)
+	P.lt = _v(-0.2, -0.45, 0.87)
+	P.ru = _v(-0.1, -0.75, 0.66).lerp(_v(-0.12, -0.35, 0.94), k)
+	P.rl = _v(0.06, -0.97, -0.2).lerp(_v(0.1, -0.95, -0.28), k)
+	P.rt = _v(0.2, -0.45, 0.87)
+	P.fist = 0.9
+	return P
+
+## descendo a corda escorregando: as duas mãos apertando a corda acima da cabeça, pernas enroladas nela
+static func rope_slide(ph := 0.0) -> Dictionary:
+	var P := rope_climb(0.25)
+	var b := sin(TAU * ph * 2.0)
+	P.sway = 2.0 * b
+	P.neck = 10.0
+	P.head = 14.0                     # olha para baixo, para onde vai chegar
+	P.la = _v(0.1, 0.94, 0.3)
+	P.lf = _v(-0.12, 0.96, 0.24)
+	P.lh = _v(-0.06, 0.98, 0.15)
+	P.ra = _v(-0.16, 0.7, 0.68)
+	P.rf = _v(0.2, 0.82, 0.52)
+	P.rh = _v(0.12, 0.95, 0.3)
+	P.lu = _v(0.1, -0.55, 0.83)
+	P.ll = _v(-0.12, -0.96, -0.2)
+	P.ru = _v(-0.1, -0.62, 0.78)
+	P.rl = _v(0.14, -0.95, -0.22)
+	return P
+
 ## morrendo: os joelhos dobram, o corpo tomba para a frente e fica caído de bruços, braços soltos
 static func dead_kneel() -> Dictionary:
 	var P := kneel()
@@ -1008,6 +1118,13 @@ static func build(lib: AnimationLibrary, D, l0t: Dictionary, tgt_base: Quaternio
 	_clip(lib, "ChuteL", 2.6, true, func(u): return chute_hang(u, -1.0), root, skel)
 	_clip(lib, "ChuteR", 2.6, true, func(u): return chute_hang(u, 1.0), root, skel)
 	_clip(lib, "ChuteBrake", 2.6, true, func(u): return chute_hang(u, 0.0, 1.0), root, skel)
+	# veículos: dirigindo (reto, virando para a esquerda/direita), pilotando, subindo na corda
+	_clip(lib, "Drive", 3.0, true, func(u): return drive(u), root, skel)
+	_clip(lib, "DriveL", 3.0, true, func(u): return drive(u, -1.0), root, skel)
+	_clip(lib, "DriveR", 3.0, true, func(u): return drive(u, 1.0), root, skel)
+	_clip(lib, "Pilot", 3.0, true, func(u): return pilot(u), root, skel)
+	_clip(lib, "RopeClimb", 1.2, true, func(u): return rope_climb(u), root, skel)
+	_clip(lib, "RopeSlide", 0.8, true, func(u): return rope_slide(u), root, skel)
 	# andar e correr (substituem os de antes)
 	for nm in GAITS:
 		var G: Dictionary = GAITS[nm]

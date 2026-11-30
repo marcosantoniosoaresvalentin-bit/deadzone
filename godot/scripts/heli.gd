@@ -1,0 +1,272 @@
+## HELICÓPTERO (o único do mapa, no heliponto do topo da Torre Zênite).
+## Ligou: o rotor começa a girar devagar e vai ganhando rotação (o som acompanha, do "tuc... tuc" lento ao
+## ronco cheio); só sai do chão com o rotor na rotação toda. Subir/descer nos botões; o analógico inclina o
+## nariz (frente/trás) e gira para os lados; parado no ar ele fica pairando. Sem piloto, o rotor perde
+## rotação e ele cai. Bater forte, tiro e granada tiram vida; sem vida, explode no ar e cai em chamas.
+extends CharacterBody3D
+
+const Parts = preload("res://scripts/veh_parts.gd")
+const Fx = preload("res://scripts/veh_fx.gd")
+const KIND := "heli"
+const HP := 300.0
+const SPOOL_UP := 7.0        # s do rotor parado até a rotação toda
+const SPOOL_DOWN := 14.0
+const LIFT_AT := 0.93        # rotação mínima para sair do chão
+const V_UP := 7.5
+const V_DOWN := 6.0
+const ACC := 10.0            # aceleração para a frente com o analógico todo
+const MAX_V := 52.0          # 187 km/h
+const YAW_V := 1.15
+const CEIL := 420.0
+const SEAT := Vector3(0.0, 0.52, 4.55)
+const EXIT := Vector3(2.6, 0.0, 3.2)
+const CAM_LEN := 17.0
+const CAM_H := 3.6
+
+var driver = null
+var hp := HP
+var dead := false
+var rpm := 0.0               # 0..1
+var up_in := 0.0             # 1 subir, -1 descer
+var stick := Vector2.ZERO    # x = girar, y = frente/trás
+var engine_on := false
+var _yaw := 0.0
+var _tilt := Vector2.ZERO    # inclinação do corpo (x = nariz, y = lado)
+var _hv := Vector3.ZERO      # velocidade no plano
+var _vy := 0.0
+var _rot_a := 0.0
+var _tail_a := 0.0
+var _v_prev := Vector3.ZERO
+var _smoke: CPUParticles3D
+var _fire: Node3D
+var _air_t := 0.0
+var vis: Node3D              # corpo que inclina (a colisão não inclina)
+var rotor: Node3D
+var tail: Node3D
+var rotor_r := 7.0
+var snd: AudioStreamPlayer3D
+var vehicles
+
+func _ready() -> void:
+	collision_layer = 1
+	collision_mask = 1
+	floor_max_angle = deg_to_rad(30.0)
+	var M := Parts.heli()
+	vis = Node3D.new()
+	add_child(vis)
+	vis.add_child(M.body)
+	rotor = M.rotor
+	tail = M.tail
+	rotor_r = float(M.get("rotor_r", 7.0))
+	# fuselagem (caixa) e disco do rotor (as pás não entram na parede)
+	for b in [[Vector3(2.2, 2.4, 9.6), Vector3(0, 1.3, 1.2)], [Vector3(1.0, 2.4, 5.0), Vector3(0, 2.4, -5.0)]]:
+		var cs := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = b[0]
+		cs.shape = bs
+		cs.position = b[1]
+		add_child(cs)
+	var rc := CollisionShape3D.new()
+	var cy := CylinderShape3D.new()
+	cy.radius = rotor_r * 0.92
+	cy.height = 0.35
+	rc.shape = cy
+	rc.position = Vector3(rotor.position.x, rotor.position.y + 0.1, rotor.position.z)
+	add_child(rc)
+	snd = AudioStreamPlayer3D.new()
+	var st: AudioStream = load("res://assets/sfx/veiculos/heli.ogg")
+	if st is AudioStreamOggVorbis:
+		(st as AudioStreamOggVorbis).loop = true
+	snd.stream = st
+	snd.unit_size = 22.0
+	snd.max_distance = 900.0
+	snd.position = Vector3(0, 2.5, 1.0)
+	add_child(snd)
+	set_meta("on_shot", func(_p, _d):
+		set_meta("shot_by_player", true)
+		damage(7.0))
+	add_to_group("explosivo")
+	add_to_group("veiculo")
+	for mi in find_children("*", "MeshInstance3D", true, false):
+		(mi as GeometryInstance3D).visibility_range_end = 1500.0
+	_yaw = rotation.y
+
+func place(at: Vector3, yaw: float) -> void:
+	global_position = at
+	_yaw = yaw
+	rotation = Vector3(0, yaw, 0)
+
+# ---------------- quem pilota ----------------
+func seat() -> Transform3D:
+	return vis.global_transform * Transform3D(Basis(), SEAT)
+
+func exit_point() -> Vector3:
+	return global_transform * EXIT
+
+func anim() -> String:
+	return "Pilot"
+
+func cam_len() -> float:
+	return CAM_LEN
+
+func cam_h() -> float:
+	return CAM_H
+
+func uses_stick() -> bool:
+	return true
+
+func speed() -> float:
+	return Vector3(_hv.x, _vy, _hv.z).length()
+
+func height() -> float:
+	var q := PhysicsRayQueryParameters3D.create(global_position + Vector3(0, 0.5, 0), global_position - Vector3(0, 600, 0))
+	q.exclude = [get_rid()]
+	var h := get_world_3d().direct_space_state.intersect_ray(q)
+	return global_position.y - ((h.position as Vector3).y if not h.is_empty() else -10.0)
+
+## pousado (ou quase): sai andando; bem alto: salta de paraquedas; no meio do caminho: não dá
+func can_exit() -> bool:
+	if dead:
+		return true
+	var h := height()
+	return (h < 2.2 and speed() < 4.0) or h > 18.0
+
+func get_in(p) -> void:
+	driver = p
+	if not dead:
+		engine_on = true
+
+func get_out() -> void:
+	driver = null
+	up_in = 0.0
+	stick = Vector2.ZERO
+	engine_on = false
+
+# ---------------- voo ----------------
+func _physics_process(dt: float) -> void:
+	# rotor: liga devagar, desliga mais devagar ainda
+	if engine_on and not dead:
+		rpm = minf(1.0, rpm + dt / SPOOL_UP * (0.6 + 0.8 * rpm))
+	else:
+		rpm = maxf(0.0, rpm - dt / SPOOL_DOWN)
+	var lift := rpm >= LIFT_AT and not dead
+	var grounded := is_on_floor()
+	# vertical
+	var tgt_vy := 0.0
+	if lift:
+		tgt_vy = V_UP * up_in if up_in > 0.0 else V_DOWN * up_in
+		if global_position.y > CEIL and tgt_vy > 0.0:
+			tgt_vy = 0.0
+		if grounded and up_in <= 0.0:
+			tgt_vy = -1.0
+		_vy = move_toward(_vy, tgt_vy, dt * 7.0)
+	else:
+		# sem rotação: o pouco de rotor que sobra só segura um pouco a queda
+		_vy -= 9.8 * dt * (1.0 - 0.65 * rpm)
+		if grounded:
+			_vy = maxf(_vy, -0.5)
+	# horizontal: inclina o nariz e vai; solto, freia sozinho (ar)
+	_air_t = _air_t + dt if not grounded else 0.0
+	var fwd := Vector3(sin(_yaw), 0, cos(_yaw))
+	var side := Vector3(cos(_yaw), 0, -sin(_yaw))
+	if lift and not grounded:
+		_hv += fwd * stick.y * ACC * dt
+		_yaw -= stick.x * YAW_V * dt
+		_hv -= _hv * (ACC / MAX_V) * dt * (1.0 if absf(stick.y) > 0.05 else 1.8)
+	elif grounded:
+		_hv = _hv.move_toward(Vector3.ZERO, dt * 12.0)
+		if lift:
+			_yaw -= stick.x * YAW_V * 0.5 * dt        # no chão com o rotor cheio: gira no lugar
+	else:
+		_hv -= _hv * 0.25 * dt
+	rotation = Vector3(0, _yaw, 0)
+	velocity = _hv + Vector3(0, _vy, 0)
+	var before := velocity
+	move_and_slide()
+	# o que a batida tirou de velocidade
+	var after := velocity
+	if get_slide_collision_count() > 0:
+		var loss := (before - after).length()
+		if loss > 7.0 and _air_t > 0.0 or (before.y < -7.0 and is_on_floor()):
+			var hit := maxf(loss, -before.y)
+			damage((hit - 6.0) * 9.0)
+			if driver:
+				driver.hurt((hit - 8.0) * 2.5)
+		_hv = Vector3(after.x, 0, after.z)
+		if is_on_floor() and _vy < 0.0:
+			_vy = 0.0
+	# corpo inclina com o analógico e com a velocidade (o nariz abaixa indo para a frente)
+	var fs := _hv.dot(fwd)
+	var ss := _hv.dot(side)
+	var tt := Vector2(0.0, 0.0)
+	if not grounded:
+		tt = Vector2(stick.y * 0.2 + fs / MAX_V * 0.1, stick.x * 0.22 - ss / MAX_V * 0.15)
+	if dead and not grounded:
+		tt = Vector2(0.35, 0.6)
+	_tilt = _tilt.lerp(tt, minf(1.0, dt * 2.5))
+	vis.rotation = Vector3(_tilt.x, 0, _tilt.y)
+	# pás girando: devagar dá para ver cada pá; rápido viram um borrão
+	_rot_a = fmod(_rot_a + rpm * 30.0 * dt, TAU)
+	_tail_a = fmod(_tail_a + rpm * 120.0 * dt, TAU)
+	if rotor:
+		rotor.rotation.y = _rot_a
+	if tail:
+		tail.rotation.x = _tail_a
+	_sound(dt)
+	_damage_tick(dt)
+	if global_position.y < -12.0 and not dead:
+		damage(9999.0)
+
+func _sound(dt: float) -> void:
+	if rpm < 0.02:
+		if snd.playing:
+			snd.stop()
+		return
+	if not snd.playing:
+		snd.play()
+	# rotação baixa: grave e lento; cheia: o ronco certo; subindo com força: um pouco mais agudo
+	snd.pitch_scale = 0.32 + 0.68 * rpm + 0.04 * maxf(up_in, 0.0) * rpm
+	snd.volume_db = linear_to_db(clampf(pow(rpm, 0.8), 0.001, 1.0)) + 4.0
+
+func damage(d: float) -> void:
+	if dead or d <= 0.0:
+		return
+	hp -= d
+	if hp <= 0.0:
+		_explode()
+
+func on_blast(p: Vector3, R: float) -> void:
+	var d := p.distance_to(global_position + Vector3(0, 1.2, 0))
+	if d < R * 1.4:
+		damage(200.0 * (1.0 - d / (R * 1.4)))
+
+func _damage_tick(dt: float) -> void:
+	if dead:
+		return
+	var k := hp / HP
+	if k < 0.4 and _smoke == null:
+		_smoke = Fx.smoke(vis, Vector3(0, 2.6, -0.5))
+	if k < 0.15:
+		if _fire == null:
+			_fire = Fx.fire(vis, Vector3(0, 2.4, -0.3), 1.0)
+		hp -= dt * 7.0
+		if hp <= 0.0:
+			_explode()
+
+func _explode() -> void:
+	if dead:
+		return
+	dead = true
+	hp = 0.0
+	engine_on = false
+	if vehicles:
+		vehicles.vehicle_died(self)
+	Fx.explode(self, global_position + Vector3(0, 1.6, 0), 1.6, vehicles)
+	Fx.burn_look(vis)
+	if _fire == null:
+		_fire = Fx.fire(vis, Vector3(0, 1.6, 0.5), 1.8)
+	if _smoke == null:
+		_smoke = Fx.smoke(vis, Vector3(0, 2.4, 0))
+	get_tree().create_timer(30.0).timeout.connect(func():
+		if is_instance_valid(_fire):
+			_fire.queue_free())
