@@ -26,6 +26,7 @@ var walked := 0.0            # distância percorrida no chão (m)
 var _last_p := Vector3.INF
 var ended := false
 var mnet: Node3D             # partida online da equipe (match_net.gd)
+var vehicles: Node3D         # buggies, helicóptero e cordas da torre (vehicles.gd)
 var minfo := {}              # dados da partida da equipe (semente, dono, membros, início)
 var _rv_send := 0.0
 var _rev_b = null            # parceiro que estou reanimando
@@ -133,6 +134,9 @@ func _ready() -> void:
 		doors.call("setup", world, player)
 		player.doors = doors
 		gun.doors = doors
+		vehicles = load("res://scripts/vehicles.gd").new()
+		add_child(vehicles)
+		vehicles.call("setup", self)
 	if training:
 		pass
 	elif in_plane:
@@ -166,6 +170,8 @@ func _ready() -> void:
 			add_child(load("res://tools/team_net_test.gd").new())
 		if a.begins_with("--camvista="):
 			add_child(load("res://tools/cam_view.gd").new())
+		if a.begins_with("--vehteste="):
+			add_child(load("res://tools/veh_test.gd").new())
 		if a == "--torre":
 			add_child(load("res://tools/tower_probe.gd").new())
 		if a == "--emoteteste":

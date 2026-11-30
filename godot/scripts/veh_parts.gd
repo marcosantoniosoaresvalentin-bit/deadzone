@@ -2,9 +2,9 @@
 ##  - BUGGY: o modelo vem com as 4 rodas juntas numa peça só; aqui cada roda vira uma peça separada,
 ##    centrada no próprio eixo (para girar de verdade e esterçar), e o volante ganha um pivô na coluna
 ##    de direção (gira com a direção). Medidas em metros, frente em +Z, chão no y = 0.
-##  - HELICÓPTERO: rotor principal e rotor de cauda com pivô no eixo de verdade (encontrado medindo as
-##    pontas das pás), pilotos que vinham no modelo escondidos (o jogador senta no lugar), trem de pouso
-##    no chão (y = 0).
+##  - HELICÓPTERO (modelo enviado pelo dono do jogo, já convertido: 13,5 m, nariz em +Z, esquis no y = 0):
+##    rotor principal e rotor de cauda carenado com pivô no eixo de verdade (encontrado medindo as pontas
+##    das pás).
 ## As malhas das rodas/volante/rotores são calculadas uma vez e reaproveitadas em todos os veículos.
 extends RefCounted
 
@@ -13,7 +13,7 @@ const HELI := "res://assets/vehicles/helicopter.glb"
 const BUGGY_LEN := 3.9
 const WHEEL_PARTS := ["rotor_hub6", "rotor_hub7", "rotor_hub8"]
 const STEER_PART := "rotor_hub3"
-const HELI_HIDE := ["helicopter_pilot_1_12", "helicopter_pilot_2_13", "helmet_glass_1_10", "helmet_glass_2_11"]
+const HELI_HIDE := []
 const HELI_SCALE := 1.0
 
 static var _wheels := []          # [{c: Vector3, parts: [[ArrayMesh, Material]]}] (frente esq, frente dir, trás esq, trás dir)
@@ -262,7 +262,7 @@ static func heli() -> Dictionary:
 		lo = minf(lo, bb.position.y)
 	g.position.y = -lo * HELI_SCALE
 	var out := {"body": body}
-	for k in [["main_rotor", 0, 2, "rotor"], ["back_fan_15", 1, 2, "tail"]]:
+	for k in [["main_rotor", 0, 2, "rotor"], ["back_fan", 1, 2, "tail"]]:
 		var mi: MeshInstance3D = g.find_child(k[0], true, false)
 		if mi == null:
 			out[k[3]] = Node3D.new()

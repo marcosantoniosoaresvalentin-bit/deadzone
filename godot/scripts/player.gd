@@ -1049,7 +1049,7 @@ func _veh_process(dt: float) -> void:
 	model.visible = true
 
 # ---------------- corda (Torre Zênite) ----------------
-const ROPE_UP := 2.7          # m/s subindo (mão sobre mão)
+const ROPE_UP := 3.4          # m/s subindo (mão sobre mão)
 const ROPE_DOWN := 6.5        # m/s descendo (escorregando, freando com as mãos e os pés)
 const ROPE_PULL := 1.9        # m que o corpo sobe a cada ciclo da animação (duas puxadas)
 

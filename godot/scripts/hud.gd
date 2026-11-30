@@ -23,6 +23,7 @@ var _held := {}               # botão com um dedo em cima (fica amarelo enquant
 var _tb: Array = []           # botões de toque (funcionam com vários dedos ao mesmo tempo)
 var _touch := {}              # dedo -> {"e": botão, "p0": onde começou}
 var combat: Control           # HUD de combate (armas, mochila, curas, chão)
+var drive: Control            # botões dos veículos (entrar, dirigir, pilotar, corda)
 var ui_block := false         # mochila aberta: toque fora dos botões não anda nem gira a câmera
 var stick_base: Control
 var stick_knob: Control
@@ -80,6 +81,10 @@ func _ready() -> void:
 		combat = load("res://scripts/hud_combat.gd").new()
 		root.add_child(combat)
 		combat.call("setup", player, self)
+	if main and main.get("vehicles") != null:
+		drive = load("res://scripts/hud_drive.gd").new()
+		root.add_child(drive)
+		drive.call("setup", player, self, main.vehicles)
 
 ## botão de toque: o Godot só aperta botões com o primeiro dedo, então os toques são tratados aqui
 ## (dá para atirar ou pular segurando o analógico). opts: "down" (ao encostar), "up" (ao soltar),
@@ -223,7 +228,7 @@ func _input(e: InputEvent) -> void:
 				return
 			if ui_block:
 				return
-			if t.position.x < half and _stick_id < 0:
+			if t.position.x < half and _stick_id < 0 and _stick_ok():
 				if player.sprint:
 					player.set_sprint(false)      # tocou no analógico de novo: destrava a corrida
 				_stick_id = t.index
@@ -289,7 +294,7 @@ func _process(dt: float) -> void:
 	q_btn.queue_redraw()
 	# botões de cada fase: no avião só saltar; em queda livre só abrir o paraquedas; no chão os de sempre
 	var a: int = player.air
-	var ground := a == DZPlayer.Air.NONE
+	var ground := a == DZPlayer.Air.NONE and player.veh == null and player.rope.is_empty()
 	b_leap.visible = a == DZPlayer.Air.PLANE
 	b_chute.visible = a == DZPlayer.Air.FALL and player.air_t > 1.0
 	var up_ok: bool = ground and not player.downed and player.reviving == null
@@ -307,6 +312,12 @@ func _process(dt: float) -> void:
 	lock_btn.modulate.a = _lock_show
 	if lock_btn.visible:
 		lock_btn.queue_redraw()
+
+## analógico: a pé e no helicóptero; no buggy as setas viram e na corda não anda
+func _stick_ok() -> bool:
+	if not player.rope.is_empty():
+		return false
+	return player.veh == null or player.veh.uses_stick()
 
 func _lock_center() -> Vector2:
 	return _stick_c + Vector2(0, -LOCK_UP)

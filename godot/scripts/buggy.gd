@@ -34,6 +34,7 @@ var _rpm := 0.0
 var _v_prev := Vector3.ZERO
 var _start_t := 0.0
 var _burn := 0.0
+var _flip_t := 0.0
 var _smoke: CPUParticles3D
 var _fire: Node3D
 var _wheels := []
@@ -47,7 +48,7 @@ var vehicles                 # o gerente (vehicles.gd)
 func _ready() -> void:
 	mass = 850.0
 	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
-	center_of_mass = Vector3(0, 0.42, -0.05)
+	center_of_mass = Vector3(0, 0.12, -0.05)      # bem baixo: o buggy é largo e não capota à toa
 	continuous_cd = true
 	can_sleep = true
 	contact_monitor = true
@@ -80,7 +81,7 @@ func _ready() -> void:
 		vw.damping_compression = 1.9
 		vw.damping_relaxation = 2.4
 		vw.wheel_friction_slip = 2.6
-		vw.wheel_roll_influence = 0.12
+		vw.wheel_roll_influence = 0.04
 		vw.use_as_traction = true
 		vw.use_as_steering = c.z > 0.0
 		vw.position = Vector3(c.x, c.y + 0.18, c.z)
@@ -185,7 +186,7 @@ func _physics_process(dt: float) -> void:
 	engine_force = drive
 	brake = br
 	# direção: vira menos quanto mais rápido (não capota à toa)
-	var lim := lerpf(0.55, 0.2, clampf(absf(v) / MAX_V, 0.0, 1.0))
+	var lim := lerpf(0.55, 0.11, clampf(absf(v) / (MAX_V * 0.75), 0.0, 1.0))
 	var tgt := -steer_in * lim
 	_steer = move_toward(_steer, steer_in, dt * 3.0)
 	steering = move_toward(steering, tgt, dt * 1.8)
@@ -196,8 +197,9 @@ func _physics_process(dt: float) -> void:
 	_crash(dt)
 	_damage_tick(dt)
 	_run_over(v)
+	_unflip(dt)
 	# caiu no mar / fora do mapa
-	if global_position.y < -15.0 and not dead:
+	if global_position.y < -2.5 and not dead:
 		damage(9999.0)
 
 ## motor com marchas: a rotação sobe dentro da marcha e cai na troca
@@ -264,6 +266,26 @@ func _run_over(v: float) -> void:
 		if n.global_position.distance_to(fp) < 1.9 and Time.get_ticks_msec() - int(b.get("_ro", 0)) > 500:
 			b["_ro"] = Time.get_ticks_msec()
 			vehicles.bots.damage(b, absf(v) * 7.0, false)
+
+## capotado e parado por 3 s: desvira devagar (como se alguém empurrasse) e assenta nas rodas
+func _unflip(dt: float) -> void:
+	if dead:
+		return
+	var up := global_transform.basis.y
+	if up.y < 0.45 and linear_velocity.length() < 1.5:
+		_flip_t += dt
+	else:
+		_flip_t = 0.0
+	if _flip_t > 3.0:
+		var yaw := atan2(global_transform.basis.z.x, global_transform.basis.z.z)
+		var q0 := global_transform.basis.get_rotation_quaternion()
+		var q1 := Quaternion(Vector3.UP, yaw)
+		var k := minf(1.0, dt * 1.5)
+		global_transform = Transform3D(Basis(q0.slerp(q1, k)), global_position + Vector3(0, dt * 1.2, 0))
+		linear_velocity = Vector3.ZERO
+		angular_velocity = Vector3.ZERO
+		if global_transform.basis.y.y > 0.97:
+			_flip_t = 0.0
 
 func damage(d: float) -> void:
 	if dead or d <= 0.0:

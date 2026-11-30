@@ -2,19 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://i0o6a7jw76n6"
-path="res://.godot/imported/helicopter_13.webp-0ef5e917f7516bf1deb209aba2e03e80.ctex"
+uid="uid://cahmbwemfpgiv"
+path="res://.godot/imported/left.svg-f66df7e8f0352cf7debdd0b34c7fb245.ctex"
 metadata={
 "vram_texture": false
-}
-generator_parameters={
-"md5": "5f4783fd73859eab6071f37f14a439fe"
 }
 
 [deps]
 
-source_file="res://assets/vehicles/helicopter_13.webp"
-dest_files=["res://.godot/imported/helicopter_13.webp-0ef5e917f7516bf1deb209aba2e03e80.ctex"]
+source_file="res://assets/icons/hud/left.svg"
+dest_files=["res://.godot/imported/left.svg-f66df7e8f0352cf7debdd0b34c7fb245.ctex"]
 
 [params]
 
@@ -24,7 +21,7 @@ compress/lossy_quality=0.7
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=true
+mipmaps/generate=false
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""
@@ -35,3 +32,6 @@ process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
 detect_3d/compress_to=1
+svg/scale=2.0
+editor/scale_with_editor_scale=false
+editor/convert_colors_with_editor_theme=false

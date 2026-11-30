@@ -2,25 +2,25 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://ontf5bnio8d2"
-path="res://.godot/imported/helicopter_11.webp-d0d3f65c41a352a79be3ee2ba4072078.ctex"
+uid="uid://cg4tdou5ebaqm"
+path="res://.godot/imported/helicopter_0.jpg-7e8f6a849b411b6099493ba8d8482cf5.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "92c982f13211a17997f80bedbc432bbd"
+"md5": "52eef6b8cdac066545dd2224753ff969"
 }
 
 [deps]
 
-source_file="res://assets/vehicles/helicopter_11.webp"
-dest_files=["res://.godot/imported/helicopter_11.webp-d0d3f65c41a352a79be3ee2ba4072078.ctex"]
+source_file="res://assets/vehicles/helicopter_0.jpg"
+dest_files=["res://.godot/imported/helicopter_0.jpg-7e8f6a849b411b6099493ba8d8482cf5.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=1
 compress/high_quality=false
-compress/lossy_quality=0.7
+compress/lossy_quality=0.82
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0

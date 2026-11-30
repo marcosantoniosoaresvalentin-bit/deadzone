@@ -18,10 +18,10 @@ const ACC := 10.0            # aceleração para a frente com o analógico todo
 const MAX_V := 52.0          # 187 km/h
 const YAW_V := 1.15
 const CEIL := 420.0
-const SEAT := Vector3(0.0, 0.52, 4.55)
-const EXIT := Vector3(2.6, 0.0, 3.2)
-const CAM_LEN := 17.0
-const CAM_H := 3.6
+const SEAT := Vector3(-0.45, 0.68, 3.75)    # piloto: banco da direita da cabine
+const EXIT := Vector3(-2.5, 0.0, 3.4)      # desce pela porta do piloto
+const CAM_LEN := 15.0
+const CAM_H := 3.4
 
 var driver = null
 var hp := HP
@@ -59,7 +59,7 @@ func _ready() -> void:
 	tail = M.tail
 	rotor_r = float(M.get("rotor_r", 7.0))
 	# fuselagem (caixa) e disco do rotor (as pás não entram na parede)
-	for b in [[Vector3(2.2, 2.4, 9.6), Vector3(0, 1.3, 1.2)], [Vector3(1.0, 2.4, 5.0), Vector3(0, 2.4, -5.0)]]:
+	for b in [[Vector3(2.3, 3.2, 7.6), Vector3(0, 1.6, 2.7)], [Vector3(1.1, 2.4, 5.8), Vector3(0, 2.1, -3.9)]]:
 		var cs := CollisionShape3D.new()
 		var bs := BoxShape3D.new()
 		bs.size = b[0]
@@ -189,7 +189,7 @@ func _physics_process(dt: float) -> void:
 		var loss := (before - after).length()
 		if loss > 7.0 and _air_t > 0.0 or (before.y < -7.0 and is_on_floor()):
 			var hit := maxf(loss, -before.y)
-			damage((hit - 6.0) * 9.0)
+			damage((hit - 6.0) * 14.0)
 			if driver:
 				driver.hurt((hit - 8.0) * 2.5)
 		_hv = Vector3(after.x, 0, after.z)
@@ -214,7 +214,8 @@ func _physics_process(dt: float) -> void:
 		tail.rotation.x = _tail_a
 	_sound(dt)
 	_damage_tick(dt)
-	if global_position.y < -12.0 and not dead:
+	# caiu no mar: acabou (o motor afoga e explode)
+	if global_position.y < 0.2 and not dead:
 		damage(9999.0)
 
 func _sound(dt: float) -> void:

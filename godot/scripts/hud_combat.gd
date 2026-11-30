@@ -661,7 +661,7 @@ func _use(key: String) -> void:
 func _process(dt: float) -> void:
 	if player == null:
 		return
-	var ground: bool = player.air == DZPlayer.Air.NONE and not player.dead
+	var ground: bool = player.air == DZPlayer.Air.NONE and not player.dead and player.veh == null and player.rope.is_empty()
 	var has_w: bool = gun.has_weapon()
 	var armed: bool = has_w or gun.throw_key != ""
 	var free: bool = not bag_panel.visible
