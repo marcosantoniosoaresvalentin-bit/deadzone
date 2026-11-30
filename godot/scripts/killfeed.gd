@@ -1,0 +1,68 @@
+## CHAT DE ABATES da partida (Battle Royale clássico e ranqueado): quem derrubou/matou quem e com o quê.
+## Cada linha: foto de quem fez + nome, desenho da arma, caveira (matou) ou boneco deitado (derrubou),
+## foto de quem caiu + nome. Fica fixo embaixo da lista dos parceiros (desenhado pelo minimap.gd);
+## as linhas novas entram em cima e as antigas somem depois de um tempo.
+## Quem: {"n": nome, "pic": foto (0..7), "me": é o jogador, "mate": é parceiro}; sem nome = zona/veículo.
+extends Node
+
+const KEEP := 9.0             # segundos que uma linha fica
+const MAX := 6
+const PICS := 8
+
+var list: Array = []          # [{k, v, w, knock, t}]
+var _pics := {}
+var _sil := {}
+
+## foto de perfil (0..7)
+func pic(i: int) -> Texture2D:
+	i = clampi(i, 0, PICS - 1)
+	if not _pics.has(i):
+		_pics[i] = load("res://assets/ui/fotos/foto_%d.jpg" % i)
+	return _pics[i]
+
+## foto de um bot: sempre a mesma para o mesmo nome
+static func bot_pic(nm: String) -> int:
+	return absi(nm.hash()) % PICS
+
+## desenho branco da arma (só o contorno cheio, como nos jogos de tiro)
+func weapon_icon(w: String) -> Texture2D:
+	if _sil.has(w):
+		return _sil[w]
+	var key := w
+	var tex: Texture2D = null
+	match w:
+		"soco":
+			tex = load("res://assets/icons/hud/fist.svg")
+		"veiculo":
+			tex = load("res://assets/icons/hud/car.svg")
+		"zona":
+			tex = null
+		_:
+			var path := "res://assets/icons/loot/%s.png" % key
+			if ResourceLoader.exists(path):
+				var src: Texture2D = load(path)
+				var img := src.get_image()
+				if img:
+					if img.is_compressed():
+						img.decompress()
+					img.convert(Image.FORMAT_RGBA8)
+					var bb := img.get_used_rect()
+					if bb.size.x > 0:
+						img = img.get_region(bb)
+					for y in img.get_height():
+						for x in img.get_width():
+							var a := img.get_pixel(x, y).a
+							img.set_pixel(x, y, Color(1, 1, 1, a))
+					tex = ImageTexture.create_from_image(img)
+	_sil[w] = tex
+	return tex
+
+func add(k: Dictionary, v: Dictionary, w: String, knock: bool) -> void:
+	list.push_front({"k": k, "v": v, "w": w, "knock": knock, "t": Time.get_ticks_msec()})
+	while list.size() > MAX:
+		list.pop_back()
+
+func _process(_dt: float) -> void:
+	var now := Time.get_ticks_msec()
+	while not list.is_empty() and now - int(list[list.size() - 1].t) > KEEP * 1000.0:
+		list.pop_back()

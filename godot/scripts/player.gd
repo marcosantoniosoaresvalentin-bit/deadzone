@@ -72,6 +72,7 @@ var death_cb: Callable       # partida: morreu (mostra o fim de partida em vez d
 var killer := ""             # quem derrubou: "nome|arma" (bot) ou "zona"
 ## caído (modos em equipe): em vez de morrer cai ferido se ainda tem parceiro de pé; sangra até morrer
 var knock_cb: Callable       # () -> bool: pode cair em vez de morrer?
+var feed_cb: Callable        # (só derrubou?) — chat de abates: o jogador caiu/morreu
 var downed := false
 var down_hp := 100.0
 var knocks := 0              # quantas vezes caiu (cada vez sangra mais rápido)
@@ -844,6 +845,8 @@ func hurt(amount: float, head := false, explosive := false) -> void:
 ## cai ferido: larga a arma (fica nas costas), não atira nem cura, se arrasta devagar
 func _knock() -> void:
 	_eject()
+	if feed_cb.is_valid():
+		feed_cb.call(true)
 	downed = true
 	knocks += 1
 	down_hp = 100.0
@@ -1144,6 +1147,8 @@ func stunned(k: float) -> void:
 
 func _die() -> void:
 	_eject()
+	if feed_cb.is_valid() and not dead:
+		feed_cb.call(false)
 	downed = false
 	reviving = null
 	dead = true

@@ -170,6 +170,7 @@ func _explode() -> void:
 		if cam and player.has_method("shake"):
 			player.call("shake", clampf(1.0 - d / 45.0, 0.0, 1.0) * 0.9)
 	if bots:
+		bots.cause = "granada"
 		for b in bots.list:
 			if b.get("dead", false):
 				continue
@@ -177,6 +178,7 @@ func _explode() -> void:
 			var d2 := bp.distance_to(global_position)
 			if d2 < R and _visible_from(bp):
 				bots.damage(b, 150.0 * pow(1.0 - d2 / R, 1.4), false)
+		bots.cause = ""
 	# outros jogadores (online) perto: mesmo dano que no jogador (parede no meio protege)
 	if net:
 		for pid in net.peers:

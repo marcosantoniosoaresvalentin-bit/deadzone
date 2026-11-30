@@ -27,6 +27,45 @@ var _tap_t := 0
 const DARK := Color(0.04, 0.06, 0.09, 0.72)
 const Outfit := preload("res://scripts/outfit.gd")
 
+var _av_img: TextureRect
+
+## escolher a foto de perfil (8 fotos do personagem): salva, mostra no canto e avisa os amigos
+func _pick_pic() -> void:
+	var m := DZUI.modal(self, "FOTO DE PERFIL")
+	var grid := GridContainer.new()
+	grid.columns = 4
+	grid.add_theme_constant_override("h_separation", 12)
+	grid.add_theme_constant_override("v_separation", 12)
+	(m.list as Control).add_child(grid)
+	var cur := int(Game.profile.get("pic", 0))
+	for i in 8:
+		var cell := Panel.new()
+		cell.custom_minimum_size = Vector2(160, 160)
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(0, 0, 0, 0.3)
+		sb.set_corner_radius_all(8)
+		sb.set_border_width_all(4 if i == cur else 1)
+		sb.border_color = DZUI.YEL if i == cur else Color(1, 1, 1, 0.2)
+		cell.add_theme_stylebox_override("panel", sb)
+		var tr := TextureRect.new()
+		tr.texture = load("res://assets/ui/fotos/foto_%d.jpg" % i)
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		tr.position = Vector2(6, 6)
+		tr.size = Vector2(148, 148)
+		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cell.add_child(tr)
+		grid.add_child(cell)
+		var k := i
+		DZUI.hit(cell, func():
+			Game.profile.pic = k
+			Game.save()
+			_av_img.texture = load("res://assets/ui/fotos/foto_%d.jpg" % k)
+			var soc: Node = get_tree().root.get_node_or_null("Social")
+			if soc:
+				soc.publish_card()
+			(m.layer as Node).queue_free())
+
 func _ready() -> void:
 	Game.init()
 	Game.music.call_deferred("lobby")     # o carregamento some, intervalo, e o tema entra
@@ -319,7 +358,15 @@ func _ui() -> void:
 	# ---- perfil (canto de cima à esquerda) ----
 	var prof := _box(0, Vector2(18, 14), Vector2(300, 76), Color(0.04, 0.06, 0.09, 0.62))
 	var av := DZUI.panel(prof, Vector2(8, 8), Vector2(60, 60), Color(0.13, 0.17, 0.22), 6, DZUI.YEL)
-	DZUI.icon(av, "user", Vector2(10, 10), 40, Color(0.85, 0.9, 0.95))
+	# foto de perfil (aparece no chat de abates e para os amigos); tocar nela troca
+	_av_img = TextureRect.new()
+	_av_img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_av_img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	_av_img.position = Vector2(2, 2)
+	_av_img.size = Vector2(56, 56)
+	_av_img.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_av_img.texture = load("res://assets/ui/fotos/foto_%d.jpg" % clampi(int(Game.profile.get("pic", 0)), 0, 7))
+	av.add_child(_av_img)
 	var lv := DZUI.panel(av, Vector2(-4, 44), Vector2(36, 20), DZUI.YEL, 4, Color(0, 0, 0, 0))
 	lvl_lbl = DZUI.label(lv, "", Vector2(0, -1), 15, Color("1a1405"), false, true)
 	lvl_lbl.size = Vector2(36, 20)
@@ -330,6 +377,11 @@ func _ui() -> void:
 	var xb := DZUI.panel(prof, Vector2(80, 58), Vector2(200, 6), Color(1, 1, 1, 0.15), 3, Color(0, 0, 0, 0))
 	xp_fill = DZUI.panel(xb, Vector2.ZERO, Vector2(0, 6), DZUI.YEL, 3, Color(0, 0, 0, 0))
 	DZUI.hit(prof, func(): DisplayServer.clipboard_set(Game.profile.id))
+	var avh := Control.new()
+	avh.position = Vector2(8, 8)
+	avh.size = Vector2(60, 60)
+	prof.add_child(avh)
+	DZUI.hit(avh, _pick_pic)
 	# ---- moedas + botões (canto de cima à direita) ----
 	var cp := _box(1, Vector2(-430, 18), Vector2(170, 40), Color(0.04, 0.06, 0.09, 0.62), 20)
 	DZUI.icon(cp, "coin", Vector2(6, 5), 30)

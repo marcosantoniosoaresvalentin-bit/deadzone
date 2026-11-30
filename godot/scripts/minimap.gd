@@ -207,7 +207,104 @@ func _draw() -> void:
 		draw_rect(Rect2(POS.x + 34, y + 22, MINI - 44.0, 4), Color(1, 1, 1, 0.15))
 		draw_rect(Rect2(POS.x + 34, y + 22, (MINI - 44.0) * hk, 4), Color(0.85, 0.15, 0.12) if down else Color(0.95, 0.95, 0.95))
 		y += ROW_H
+	_draw_feed(Vector2(POS.x, y + 6.0))
 	_draw_mark3d()
+
+## chat de abates: [foto] quem fez  arma  caveira/derrubado  [foto] quem caiu
+func _draw_feed(at: Vector2) -> void:
+	var F = main.get("feed")
+	if F == null or F.list.is_empty():
+		return
+	if _skull == null:
+		_skull = load("res://assets/icons/hud/skull.svg")
+		_downed = load("res://assets/icons/hud/downed.svg")
+	var now := Time.get_ticks_msec()
+	var y := at.y
+	for e in F.list:
+		var age := float(now - int(e.t)) / 1000.0
+		var a := clampf((F.KEEP - age) / 1.2, 0.0, 1.0) * clampf(age / 0.18, 0.0, 1.0)
+		var k: Dictionary = e.k
+		var v: Dictionary = e.v
+		var mine: bool = k.get("me", false) or v.get("me", false)
+		var team: bool = k.get("mate", false) or v.get("mate", false)
+		var h := 30.0
+		var x := at.x + 6.0
+		var row := Rect2(at.x, y, 0, h)
+		var parts := []      # desenha depois de medir a largura
+		# quem fez
+		if k.has("n"):
+			parts.append(["pic", int(k.pic)])
+			parts.append(["name", String(k.n), _who_col(k)])
+		# arma
+		var wt: Texture2D = F.weapon_icon(String(e.w))
+		if String(e.w) == "zona":
+			parts.append(["zone"])
+		elif wt:
+			parts.append(["tex", wt])
+		parts.append(["icon", _downed if e.knock else _skull, e.knock])
+		parts.append(["pic", int(v.pic)])
+		parts.append(["name", String(v.n), _who_col(v)])
+		var W := 8.0
+		for p in parts:
+			W += _part_w(p) + 6.0
+		row.size.x = W
+		var bg := Color(0.05, 0.06, 0.08, 0.62)
+		draw_rect(row, Color(bg.r, bg.g, bg.b, bg.a * a))
+		var acc := YEL if mine else (Color(0.4, 0.78, 1.0) if team else Color(1, 1, 1, 0.0))
+		if acc.a > 0.0:
+			draw_rect(Rect2(row.position, Vector2(3, h)), Color(acc.r, acc.g, acc.b, a))
+		for p in parts:
+			var pw := _part_w(p)
+			match String(p[0]):
+				"pic":
+					var r := Rect2(x, y + 2, 26, 26)
+					draw_rect(r.grow(1.0), Color(1, 1, 1, 0.55 * a))
+					draw_texture_rect(F.pic(int(p[1])), r, false, Color(1, 1, 1, a))
+				"name":
+					var c: Color = p[2]
+					draw_string(font, Vector2(x, y + 20), String(p[1]), HORIZONTAL_ALIGNMENT_LEFT, pw, 14, Color(c.r, c.g, c.b, a))
+				"tex":
+					var t: Texture2D = p[1]
+					var sz := _tex_sz(t)
+					draw_texture_rect(t, Rect2(Vector2(x, y + (h - sz.y) * 0.5), sz), false, Color(1, 1, 1, 0.95 * a))
+				"zone":
+					draw_arc(Vector2(x + 9, y + h * 0.5), 7.5, 0, TAU, 20, Color(0.3, 0.62, 1.0, a), 2.4, true)
+				"icon":
+					var ic: Texture2D = p[1]
+					var col := Color(1, 0.5, 0.42, a) if p[2] else Color(1, 1, 1, a)
+					if ic:
+						draw_texture_rect(ic, Rect2(x, y + 5, 20, 20), false, col)
+			x += pw + 6.0
+		y += h + 4.0
+
+var _skull: Texture2D
+var _downed: Texture2D
+
+func _who_col(w: Dictionary) -> Color:
+	if w.get("me", false):
+		return YEL
+	if w.get("mate", false):
+		return Color(0.45, 0.8, 1.0)
+	return Color(1, 1, 1, 0.95)
+
+func _tex_sz(t: Texture2D) -> Vector2:
+	var s := Vector2(t.get_width(), t.get_height())
+	var k := minf(18.0 / maxf(1.0, s.y), 54.0 / maxf(1.0, s.x))
+	return s * k
+
+func _part_w(p: Array) -> float:
+	match String(p[0]):
+		"pic":
+			return 26.0
+		"name":
+			return minf(110.0, font.get_string_size(String(p[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x + 2.0)
+		"tex":
+			return _tex_sz(p[1]).x
+		"zone":
+			return 18.0
+		"icon":
+			return 20.0
+	return 0.0
 
 ## marcação no meio do mundo: alfinete em cima do lugar e a distância
 func _draw_mark3d() -> void:

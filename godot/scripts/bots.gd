@@ -46,6 +46,8 @@ var remote_player: Callable      # (id) -> estado do parceiro de verdade
 var remote_ids: Callable         # () -> ids dos parceiros de verdade
 var on_hit_remote: Callable      # (id, dano, cabeça, "nome|arma") — bot acertou um parceiro de verdade
 var on_kill_remote: Callable     # (id, nome do bot) — parceiro de verdade derrubou um bot
+var on_feed: Callable            # (quem fez, bot que caiu, só derrubou?) — chat de abates
+var cause := ""                  # dano de agora veio de granada/veículo (o chat mostra o desenho certo)
 var on_revive_remote: Callable   # (id, progresso) — bot reanimando parceiro de verdade
 var on_shot: Callable            # (índice) — bot atirou (vai no pacote)
 var _wkeys: Array = []
@@ -675,6 +677,8 @@ func standing_mates() -> int:
 	return _standing(0, "P") if team_size > 1 else 0
 
 func _knock(b: Dictionary, by) -> void:
+	if on_feed.is_valid():
+		on_feed.call(by, b, true)
 	b.st = "down"
 	b.dhp = 100.0
 	b.knocker = by
@@ -1055,6 +1059,8 @@ func damage(b: Dictionary, amount: float, head: bool, by = "player") -> int:
 	return 1
 
 func _die(b: Dictionary, by = "player") -> void:
+	if on_feed.is_valid() and not b.dead:
+		on_feed.call(by, b, false)
 	b.dead = true
 	alive -= 1
 	if by is String and by == "player":

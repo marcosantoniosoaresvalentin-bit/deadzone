@@ -114,7 +114,7 @@ func setup(p, h) -> void:
 	hud.tb(b_portal, {"down": _portal_pressed})
 	b_portal.visible = false
 	b_emote = hud._ibtn(self, "emote", 60.0)
-	hud._corner(b_emote, 0, 0.5, Vector2(54, 64))
+	hud._corner(b_emote, 0, 1, Vector2(262, -552))      # em cima do atirar pequeno da esquerda
 	hud.tb(b_emote, {"down": _open_wheel})
 	wheel = load("res://scripts/emote_wheel.gd").new()
 	add_child(wheel)

@@ -265,7 +265,9 @@ func _run_over(v: float) -> void:
 		var n: Node3D = b.n
 		if n.global_position.distance_to(fp) < 1.9 and Time.get_ticks_msec() - int(b.get("_ro", 0)) > 500:
 			b["_ro"] = Time.get_ticks_msec()
+			vehicles.bots.cause = "veiculo"
 			vehicles.bots.damage(b, absf(v) * 7.0, false)
+			vehicles.bots.cause = ""
 
 ## capotado e parado por 3 s: desvira devagar (como se alguém empurrasse) e assenta nas rodas
 func _unflip(dt: float) -> void:

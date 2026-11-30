@@ -27,6 +27,7 @@ var _last_p := Vector3.INF
 var ended := false
 var mnet: Node3D             # partida online da equipe (match_net.gd)
 var vehicles: Node3D         # buggies, helicóptero e cordas da torre (vehicles.gd)
+var feed: Node               # chat de abates (killfeed.gd)
 var minfo := {}              # dados da partida da equipe (semente, dono, membros, início)
 var _rv_send := 0.0
 var _rev_b = null            # parceiro que estou reanimando
@@ -174,6 +175,8 @@ func _ready() -> void:
 			add_child(load("res://tools/veh_test.gd").new())
 		if a.begins_with("--mapafoto="):
 			add_child(load("res://tools/map_shot.gd").new())
+		if a == "--chatteste":
+			add_child(load("res://tools/feed_test.gd").new())
 		if a == "--mapateste":
 			add_child(load("res://tools/map_test.gd").new())
 		if a == "--torre":
@@ -204,8 +207,12 @@ func _ready() -> void:
 		zone.setup(seed if in_plane else -1)
 		bots.zone = zone
 		player.death_cb = _on_dead
-		bots.on_player_kill = func(nm: String): _feed(nm, true)
+		# abates do jogador: vão para o chat de abates (killfeed.gd), embaixo do mapa
 		player.knock_cb = func(): return bots.standing_mates() > 0
+		feed = load("res://scripts/killfeed.gd").new()
+		add_child(feed)
+		bots.on_feed = _feed_bot
+		player.feed_cb = _feed_me
 		var soc0: Node = Game.tree().root.get_node_or_null("Social")
 		if soc0 == null:
 			load("res://scripts/social.gd").get_or_make()      # partida direto (teste): social ligado também
@@ -424,6 +431,50 @@ func _on_dead() -> void:
 	if k != "" and k != "zona":
 		_feed(k.split("|")[0], false)
 	get_tree().create_timer(2.6).timeout.connect(func(): _end(false))
+
+# ---------------- chat de abates ----------------
+func _me_who() -> Dictionary:
+	return {"n": String(Game.profile.name), "pic": int(Game.profile.get("pic", 0)), "me": true}
+
+func _bot_who(b: Dictionary) -> Dictionary:
+	return {"n": String(b.name), "pic": feed.bot_pic(String(b.name)), "mate": bots.team_size > 1 and int(b.team) == 0}
+
+func _my_weapon() -> String:
+	if gun and gun.has_weapon():
+		var it = player.inv.slots[player.inv.hand]
+		if it is Dictionary:
+			return String(it.get("id", ""))
+	return "soco"
+
+## um bot caiu/morreu: quem fez (jogador, outro bot, parceiro online, zona, veículo) e com o quê
+func _feed_bot(by, b: Dictionary, knock: bool) -> void:
+	var k := {}
+	var w := "zona"
+	if by is String and by == "player":
+		k = _me_who()
+		w = bots.cause if bots.cause != "" else _my_weapon()
+	elif by is Dictionary:
+		k = _bot_who(by)
+		w = String(by.get("w", ""))
+	elif by is String and String(by).begins_with("R:"):
+		var pid := String(by).substr(2)
+		var e: Dictionary = mnet.peers.get(pid, {}) if mnet else {}
+		k = {"n": String(e.get("n", pid)), "pic": int(e.get("pic", 0)), "mate": true}
+		w = ""
+	elif by is String and by == "veiculo":
+		w = "veiculo"
+	feed.add(k, _bot_who(b), w, knock)
+
+## o jogador caiu/morreu
+func _feed_me(knock: bool) -> void:
+	var k := {}
+	var w := "zona"
+	var ks := String(player.killer)
+	if ks != "" and ks != "zona":
+		var parts := ks.split("|")
+		k = {"n": parts[0], "pic": feed.bot_pic(parts[0])}
+		w = parts[1] if parts.size() > 1 else ""
+	feed.add(k, _me_who(), w, knock)
 
 func _feed(nm: String, mine: bool) -> void:
 	if hud and hud.combat:

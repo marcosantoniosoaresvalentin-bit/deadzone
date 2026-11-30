@@ -105,6 +105,7 @@ static func explode(src: Node3D, at: Vector3, k: float, vehicles) -> void:
 		if p.has_method("shake"):
 			p.shake(clampf(1.0 - dd / 70.0, 0.0, 1.0))
 	if vehicles.bots:
+		vehicles.bots.cause = "veiculo"
 		for b in vehicles.bots.list:
 			if b.get("dead", false):
 				continue
@@ -112,6 +113,7 @@ static func explode(src: Node3D, at: Vector3, k: float, vehicles) -> void:
 			var d2 := bp.distance_to(at)
 			if d2 < R and _clear(src, at, bp, ex, null):
 				vehicles.bots.damage(b, 170.0 * pow(1.0 - d2 / R, 1.3), false, "player" if vehicles.last_hit_by_player(src) else "veiculo")
+		vehicles.bots.cause = ""
 	# outros veículos perto pegam o tranco
 	for v in src.get_tree().get_nodes_in_group("veiculo"):
 		if v != src and is_instance_valid(v) and (v as Node3D).global_position.distance_to(at) < R * 1.2:
