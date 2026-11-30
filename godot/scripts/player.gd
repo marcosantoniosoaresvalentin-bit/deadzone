@@ -1242,7 +1242,7 @@ func pick(id: int) -> bool:
 				gun.equip(slot)
 			else:
 				gun.refresh()
-	elif key.begins_with("ammo:") or ["heal", "boost", "throw", "att"].has(String(DZItems.ITEMS.get(key, {}).get("type", ""))):
+	elif key.begins_with("ammo:") or ["heal", "boost", "throw", "att", "money"].has(String(DZItems.ITEMS.get(key, {}).get("type", ""))):
 		var it_type := "ammo" if key.begins_with("ammo:") else String(DZItems.ITEMS[key].type)
 		if it_type == "att" and _try_attach(key):
 			loot.remove(id)

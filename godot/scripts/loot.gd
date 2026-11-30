@@ -49,8 +49,22 @@ func _roll(rng: RandomNumberGenerator) -> String:
 			return e[0]
 	return "bandagem"
 
+## quantas moedas vêm num saco (cada saco é diferente)
+static func money_amount(rng: RandomNumberGenerator) -> int:
+	var tot := 0.0
+	for e in DZItems.MONEY_BAGS:
+		tot += float(e[2])
+	var r := rng.randf() * tot
+	for e in DZItems.MONEY_BAGS:
+		r -= float(e[2])
+		if r <= 0.0:
+			return rng.randi_range(int(e[0]), int(e[1]))
+	return 20
+
 ## um ponto de loot: 1 a 3 coisas espalhadas em volta
 func _spot(p: Vector3, rng: RandomNumberGenerator) -> void:
+	if rng.randf() < DZItems.MONEY_CHANCE:
+		add("moedas", money_amount(rng), p + Vector3(rng.randf_range(-0.7, 0.7), 0, rng.randf_range(-0.7, 0.7)), rng.randf() * TAU)
 	var rolls := 1 + (1 if rng.randf() < 0.45 else 0)
 	for k in rolls:
 		var t := _roll(rng)
@@ -145,6 +159,12 @@ func _show(id: int) -> void:
 	if it.node:
 		return
 	var key: String = it.key
+	if key == "moedas":
+		var mb: Node3D = load("res://scripts/money_bag.gd").new()
+		add_child(mb)
+		mb.global_transform = Transform3D(Basis(Vector3.UP, it.rot), it.pos)
+		it.node = mb
+		return
 	var mi := MeshInstance3D.new()
 	mi.mesh = DZModels.item(key)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

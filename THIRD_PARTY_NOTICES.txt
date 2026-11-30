@@ -92,6 +92,7 @@ Música do lobby e da tela de carregamento (versão Godot): "Dead-Zone", criada 
 
 Veículos da versão Godot (godot/assets/vehicles, godot/assets/sfx/veiculos):
 - Helicóptero: modelo enviado pelo dono do jogo (convertido: malha simplificada, rotores separados, texturas menores).
+- Saco de moedas DZ e a moeda DZ: modelo e arte enviados pelo dono do jogo (saco simplificado e recolorido como na arte).
 - Motor do buggy: "Car engine loop 96kHz 4s" — qubodup (https://opengameart.org/content/car-engine-loop-96khz-4s) — CC-BY 3.0
 - Partida do buggy: "Car Engine Start 01" — looneybits (https://opengameart.org/content/car-engine-start-01) — CC0
 - Rotor do helicóptero: "Helicopter Sounds" — aquinn (https://opengameart.org/content/helicopter-sounds) — CC0

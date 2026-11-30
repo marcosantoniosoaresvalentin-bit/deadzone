@@ -1,0 +1,37 @@
+[remap]
+
+importer="texture"
+type="CompressedTexture2D"
+uid="uid://dfaryvq0jtvj8"
+path="res://.godot/imported/saco_moedas_1.jpg-c12b6468ea0c4b4c85ccfad24c48282f.ctex"
+metadata={
+"vram_texture": false
+}
+generator_parameters={
+"md5": "1e6aa6de987343dd9f93953fe6605fc2"
+}
+
+[deps]
+
+source_file="res://assets/items/saco_moedas_1.jpg"
+dest_files=["res://.godot/imported/saco_moedas_1.jpg-c12b6468ea0c4b4c85ccfad24c48282f.ctex"]
+
+[params]
+
+compress/mode=0
+compress/high_quality=false
+compress/lossy_quality=0.7
+compress/hdr_compression=1
+compress/normal_map=0
+compress/channel_pack=0
+mipmaps/generate=true
+mipmaps/limit=-1
+roughness/mode=0
+roughness/src_normal=""
+process/fix_alpha_border=true
+process/premult_alpha=false
+process/normal_map_invert_y=false
+process/hdr_as_srgb=false
+process/hdr_clamp_exposure=false
+process/size_limit=0
+detect_3d/compress_to=1

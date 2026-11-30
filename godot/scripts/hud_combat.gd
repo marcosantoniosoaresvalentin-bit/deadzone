@@ -66,6 +66,7 @@ var _sil: ShaderMaterial
 var _fist := false
 var _door_open := false
 var _tex := {}
+var _coin: Texture2D
 const SLOT_W := [150.0, 150.0, 110.0]
 const SLOT_X := [-213.0, -55.0, 103.0]
 
@@ -528,7 +529,8 @@ func _refresh_bag() -> void:
 		rows.append([ak, ak, "%s  x%d" % [DZItems.label(ak), int(inv.ammo[c])], func(): player.drop_item(ak, box)])
 	for k in inv.items:
 		var kk := String(k)
-		rows.append([kk, kk, "%s  x%d" % [DZItems.label(kk), int(inv.items[k])], func(): player.drop_item(kk, 1)])
+		var dn := int(inv.items[k]) if kk == "moedas" else 1        # o saco de moedas cai inteiro
+		rows.append([kk, kk, "%s  x%d" % [DZItems.label(kk), int(inv.items[k])], func(): player.drop_item(kk, dn)])
 	for r in rows:
 		var rid: String = r[0]
 		var row := _row(r[1], r[2], func(): _select(rid), 392.0, rid == _sel)
@@ -856,6 +858,13 @@ func _draw_counts(vs: Vector2) -> void:
 	var bg := Color(0.05, 0.06, 0.08, 0.5)
 	draw_rect(Rect2(x - 10, y - 20, 96, 40), bg)
 	draw_rect(Rect2(x + 96, y - 20, 96, 40), bg)
+	# moedas DZ (à esquerda dos vivos): a moeda do jogo + quanto tem
+	if _coin == null:
+		_coin = load("res://assets/ui/moeda_dz.png")
+	var cw := 118.0
+	draw_rect(Rect2(x - 16 - cw, y - 20, cw, 40), bg)
+	draw_texture_rect(_coin, Rect2(x - 12 - cw, y - 16, 32, 32), false)
+	draw_string(font, Vector2(x - 12 - cw + 38, y + 9), str(player.inv.count("moedas")), HORIZONTAL_ALIGNMENT_LEFT, cw - 44, 24, YEL)
 	var w := Color(1, 1, 1, 0.95)
 	# vivos: pessoa
 	draw_circle(Vector2(x + 8, y - 8), 5.0, w)

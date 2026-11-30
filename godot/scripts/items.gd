@@ -85,7 +85,12 @@ const ITEMS := {
 	"luneta4": {"type": "att", "name": "Luneta 4x", "size": 5.0, "slot": "scope", "zoom": 4.0},
 	"luneta8": {"type": "att", "name": "Luneta 8x", "size": 5.0, "slot": "scope", "zoom": 8.0},
 	"silenciador": {"type": "att", "name": "Silenciador", "size": 5.0, "slot": "muzzle"},
+	# dinheiro do jogo (Moedas DZ): saco no chão com quantidades diferentes; não ocupa espaço na mochila
+	"moedas": {"type": "money", "name": "Moedas DZ", "size": 0.0, "stack": 999999},
 }
+## sacos de moedas no chão: chance em cada ponto de loot e quantidades (sorteio com peso: saco pequeno é comum)
+const MONEY_CHANCE := 0.11
+const MONEY_BAGS := [[15, 40, 6.0], [40, 90, 4.0], [90, 180, 2.0], [180, 350, 0.6]]
 const ARMOR_CUT := [0.0, 0.3, 0.4, 0.55]     # quanto do dano o capacete/colete segura, por nível
 const BAG_CAP := [150.0, 300.0, 350.0, 400.0] # espaço da mochila (sem mochila, nível 1, 2, 3)
 
