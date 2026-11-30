@@ -446,7 +446,8 @@
         booth(gx - 6, S.z0 + 4, Math.PI / 2); booth(gx + 6, S.z0 + 4, -Math.PI / 2); barrier(gx - 4, S.z0 + 1.3, gx + 3.5);
         // (sem placa com o nome: o nome do lugar aparece só no mapa)
         // torres de vigia nos 4 cantos
-        tower(S.x0 + 6, S.z0 + 6, 0); tower(S.x1 - 6, S.z0 + 6, 0); tower(S.x0 + 6, S.z1 - 6, Math.PI); tower(S.x1 - 6, S.z1 - 6, Math.PI);
+        // (a escada sai para o lado +x local da torre: cada torre virada para a escada descer para DENTRO do muro)
+        tower(S.x0 + 6, S.z0 + 6, 0); tower(S.x1 - 6, S.z0 + 6, Math.PI); tower(S.x0 + 6, S.z1 - 6, 0); tower(S.x1 - 6, S.z1 - 6, Math.PI);
         // 2 hangares, 2 barracões (garagem de viaturas e depósito)
         hangar(-125, 45, 0, 18, 20); hangar(-125, 78, 0, 18, 20);
         shed(-62, 55, -Math.PI / 2, 12, 16, { color: 0x8f9479, roof: 0x6f7a5c, crates: 5 }); shed(-35, 62, -Math.PI / 2, 10, 14, { color: 0x7f8a6a, roof: 0x5f6a4c, crates: 3, door: 6 });
@@ -579,7 +580,7 @@
         wall(S.x0 + 1, S.z0 + 1, gx - gw, S.z0 + 1); wall(gx + gw, S.z0 + 1, S.x1 - 1, S.z0 + 1); wall(S.x0 + 1, S.z1 - 1, S.x1 - 1, S.z1 - 1); wall(S.x0 + 1, S.z0 + 1, S.x0 + 1, S.z1 - 1); wall(S.x1 - 1, S.z0 + 1, S.x1 - 1, S.z1 - 1);
         box(MC, gx - gw - .5, H + 4, S.z0 + .6, gx + gw + .5, H + WH + .4, S.z0 + 1.4, 0x8f8a7e);   // arco do portão
         booth(gx + gw + 3, S.z0 + 4, -Math.PI / 2); barrier(gx - gw + .4, S.z0 + 2.2, gx + gw - .4);
-        tower(S.x0 + 5, S.z0 + 5, 0); tower(S.x1 - 5, S.z0 + 5, 0); tower(S.x0 + 5, S.z1 - 5, Math.PI); tower(S.x1 - 5, S.z1 - 5, Math.PI);
+        tower(S.x0 + 5, S.z0 + 5, 0); tower(S.x1 - 5, S.z0 + 5, Math.PI); tower(S.x0 + 5, S.z1 - 5, 0); tower(S.x1 - 5, S.z1 - 5, Math.PI);
         // pátio do banho de sol (alambrado) entre os blocos de celas e a quadra
         const qx0 = 6, qx1 = 40, qz0 = 4, qz1 = 30; pad(qx0, qz0, qx1, qz1, 0x6f7f8f, MPLAIN); fence(qx0, qz0, qx1, qz0, [[24, 1.5]]); fence(qx0, qz1, qx1, qz1); fence(qx0, qz0, qx0, qz1); fence(qx1, qz0, qx1, qz1);
         for (const [x, z] of [[-40, -30], [40, 32], [-40, 31]]) { box(MWD, x - .6, H, z - .6, x + .6, H + 1.2, z + .6); col(x - .6, z - .6, x + .6, z + .6, H - 1, H + 1.2); }

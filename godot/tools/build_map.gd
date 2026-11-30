@@ -1,7 +1,8 @@
 ## Conversor do mapa (roda no computador, não vai no jogo):
 ## lê o que foi exportado do jogo antigo (alturas, solos, malhas em blocos de 256 m, instâncias, colisões)
 ## e grava as cenas dos blocos em res://map/tiles/ e os materiais em res://map/mats/.
-## uso: godot --headless -s res://tools/build_map.gd -- <pasta mapx> <pasta mapb>
+## uso: godot --headless -s res://tools/build_map.gd -- <pasta mapx> <pasta mapb> [só=x_z,x_z,...]
+##   (com "só=", remonta apenas esses blocos e usa os materiais que já existem em res://map/mats)
 extends SceneTree
 
 const TILE := 256.0
@@ -18,13 +19,20 @@ func _init() -> void:
 	var args := OS.get_cmdline_user_args()
 	SX = args[0]
 	SB = args[1]
+	var only := {}
+	if args.size() > 2 and args[2].begins_with("só="):
+		for k in args[2].substr(3).split(","):
+			only[k] = true
 	DirAccess.make_dir_recursive_absolute("res://map/mats")
 	DirAccess.make_dir_recursive_absolute("res://map/tiles")
 	MATS_JSON = _json(SX + "/mats.json")
 	TERR = _json(SX + "/terr.json")
 	H = FileAccess.get_file_as_bytes(SX + "/terr_h4.bin").to_float32_array()   # alturas finais (já aplainadas), grade de 4 m
 	SPL = FileAccess.get_file_as_bytes(SX + "/terr_spl.bin")
-	_materials()
+	if only.is_empty():
+		_materials()
+	else:
+		_load_materials()
 	var tiles := {}
 	# blocos com malha
 	for f in DirAccess.get_files_at(SB):
@@ -67,7 +75,11 @@ func _init() -> void:
 	var names := []
 	print("chaves ", tiles.size(), " inst ", inst.size(), " col ", cbox.size())
 	var tri := 0
+	if not only.is_empty():
+		names = JSON.parse_string(FileAccess.get_file_as_string("res://map/tiles.json"))
 	for k in tiles.keys():
+		if not only.is_empty() and not only.has(k):
+			continue
 		if names.size() % 20 == 0:
 			print("bloco ", names.size(), " ", k)
 		var root := Node3D.new()
@@ -92,7 +104,8 @@ func _init() -> void:
 		var ps := PackedScene.new()
 		ps.pack(root)
 		ResourceSaver.save(ps, "res://map/tiles/t_" + k + ".scn", ResourceSaver.FLAG_COMPRESS)
-		names.append(k)
+		if not names.has(k):
+			names.append(k)
 		root.free()
 	var fo := FileAccess.open("res://map/tiles.json", FileAccess.WRITE)
 	fo.store_string(JSON.stringify(names))
@@ -101,6 +114,12 @@ func _init() -> void:
 
 func _json(p: String):
 	return JSON.parse_string(FileAccess.get_file_as_string(p))
+
+## materiais já gravados (remontar só alguns blocos sem mudar os outros)
+func _load_materials() -> void:
+	for i in MATS_JSON.size():
+		mats.append(load("res://map/mats/m_%d.tres" % i))
+	terr_mat = load("res://map/mats/terrain.tres")
 
 func _materials() -> void:
 	var i := 0

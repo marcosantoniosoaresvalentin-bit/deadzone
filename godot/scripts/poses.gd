@@ -114,6 +114,91 @@ static func crawl(ph: float) -> Dictionary:
 	P.lt = _v(0.05, -0.55, -0.83).lerp(_v(-0.55, -0.45, -0.7), R)
 	return P
 
+# ---------------- EMOTES ----------------
+## Cada emote é uma função de pose (u 0..1) e um tempo; para criar outro emote: escrever a função e pôr em
+## EMOTE_CLIPS (o resto — roda de emotes, objeto na mão, rede — já funciona sozinho; ver scripts/emotes.gd).
+const EMOTE_CLIPS := {"Emote_UltimoAcordo": [6.0, "ultimo_acordo"]}
+
+static func emote_pose(name: String, u: float) -> Dictionary:
+	match name:
+		"Emote_UltimoAcordo":
+			return ultimo_acordo(u)
+	return stand()
+
+## base do emote: em pé, peso nas duas pernas, braços soltos, dedos relaxados, olhar à frente
+static func _emo_base() -> Dictionary:
+	var P := stand()
+	P.hip = -1.0
+	P["hyaw"] = 0.0
+	P["eyes"] = Vector2.ZERO
+	P["rfg"] = [0.15, 0.2, 0.25, 0.3, 0.35]
+	P["lfg"] = [0.15, 0.2, 0.25, 0.3, 0.35]
+	P["hx"] = 0.0
+	return P
+
+## O ÚLTIMO ACORDO (6 s): mão no bolso, tira a ficha, gira entre os dedos, joga para cima, acompanha com
+## os olhos, pega, guarda e cruza os braços de queixo erguido. (+X = esquerda, +Y = cima, +Z = frente)
+static func ultimo_acordo(u: float) -> Dictionary:
+	var t := u * 6.0
+	var A := _emo_base()                                   # 0,0 s parado
+	var B := _emo_base()                                   # 0,6 s mão indo ao bolso (coxa direita, frente)
+	B.ra = _v(-0.2, -0.95, -0.14); B.rf = _v(0.16, -0.88, 0.42); B.rh = _v(0.14, -0.95, 0.26)
+	B.head = -12.0; B.neck = -4.0; B.hyaw = -14.0; B.eyes = Vector2(-6, -10); B.twist = -5.0; B.roll = -1.5
+	B.rfg = [0.1, 0.1, 0.1, 0.12, 0.15]
+	var C := B.duplicate()                                 # 1,0 s dedos dentro do bolso, pegando a ficha
+	C.ra = _v(-0.2, -0.96, -0.1); C.rf = _v(0.12, -0.93, 0.32); C.rh = _v(0.1, -0.98, 0.14)
+	C.rfg = [0.55, 0.55, 0.65, 0.75, 0.8]
+	var D := _emo_base()                                   # 1,8 s ficha na frente do peito, olhando para ela
+	D.ra = _v(-0.32, -0.88, 0.32); D.rf = _v(0.42, 0.38, 0.82); D.rh = _v(0.25, 0.1, 0.96)
+	D.head = -16.0; D.neck = -6.0; D.hyaw = -10.0; D.eyes = Vector2(-4, -12); D.twist = -6.0
+	D.rfg = [0.55, 0.35, 0.3, 0.45, 0.55]
+	var E := D.duplicate()                                 # 3,0 s fim do giro: polegar por baixo, pronto para jogar
+	E.rf = _v(0.4, 0.3, 0.86); E.rh = _v(0.2, 0.02, 0.98); E.rfg = [0.85, 0.55, 0.6, 0.7, 0.8]
+	var F := E.duplicate()                                 # 3,35 s abaixa um pouco a mão (preparo)
+	F.rf = _v(0.4, 0.18, 0.9); F.rh = _v(0.22, -0.08, 0.97)
+	var G := E.duplicate()                                 # 3,55 s peteleco: polegar estica, mão sobe um pouco
+	G.rf = _v(0.4, 0.42, 0.82); G.rh = _v(0.2, 0.2, 0.96); G.rfg = [0.05, 0.4, 0.5, 0.6, 0.7]
+	G.head = -4.0; G.eyes = Vector2(-2, 4)
+	var H := G.duplicate()                                 # 4,05 s ficha no alto: cabeça e olhos sobem
+	H.head = 16.0; H.neck = 6.0; H.eyes = Vector2(0, 14); H.hyaw = -6.0
+	H.rf = _v(0.38, 0.5, 0.78); H.rh = _v(0.15, 0.45, 0.88); H.rfg = [0.1, 0.15, 0.2, 0.25, 0.3]
+	var I := G.duplicate()                                 # 4,65 s pega: mão fecha na altura do peito
+	I.rf = _v(0.4, 0.45, 0.8); I.rh = _v(0.2, 0.15, 0.97); I.rfg = [0.9, 1.0, 1.0, 1.0, 1.0]
+	I.head = -8.0; I.neck = -2.0; I.eyes = Vector2(-2, -6); I.hyaw = -8.0
+	var J := I.duplicate()                                 # 5,15 s fecho: mão de volta ao bolso
+	J.ra = _v(-0.2, -0.96, -0.1); J.rf = _v(0.12, -0.93, 0.32); J.rh = _v(0.1, -0.98, 0.14)
+	J.head = -6.0; J.eyes = Vector2(0, -4); J.hyaw = -6.0; J.twist = -3.0; J.rfg = [0.6, 0.7, 0.75, 0.8, 0.85]
+	var K := _emo_base()                                   # 5,75 s braços cruzados, queixo erguido, confiança
+	K.la = _v(0.3, -0.55, 0.78); K.lf = _v(-0.95, 0.18, 0.26); K.lh = _v(-0.85, 0.25, 0.45)
+	K.ra = _v(-0.32, -0.5, 0.8); K.rf = _v(0.93, 0.3, 0.22); K.rh = _v(0.75, 0.35, 0.55)
+	K.lfg = [0.3, 0.55, 0.6, 0.65, 0.7]; K.rfg = [0.35, 0.6, 0.65, 0.7, 0.75]
+	K.head = 9.0; K.neck = 3.0; K.bend = -3.0; K.hyaw = 4.0; K.eyes = Vector2(0, -3); K.hx = -0.012; K.roll = 1.5
+	var L := K.duplicate()                                 # 6,0 s segura a pose (respira)
+	L.bend = -2.0; L.head = 10.0
+	var keys := [[0.0, A], [0.1, A], [0.6, B], [1.0, C], [1.25, C], [1.8, D], [3.0, E], [3.35, F], [3.55, G], [4.05, H],
+		[4.65, I], [5.15, J], [5.75, K], [6.0, L]]
+	var P := _seq_t(keys, t)
+	# 1,8–3,0 s: a ficha "anda" pelos nós dos dedos: os dedos sobem e descem em onda, o punho gira de leve
+	if t > 1.8 and t < 3.0:
+		var k := smoothstep(1.8, 2.0, t) * (1.0 - smoothstep(2.85, 3.0, t))
+		var ph := (t - 1.8) * TAU * 1.65
+		var fg: Array = P.rfg
+		for i in range(1, 5):
+			fg[i] = float(fg[i]) + k * 0.28 * sin(ph - float(i) * 0.9)
+		P.rfg = fg
+		P.rh = (P.rh as Vector3) + _v(0.0, 0.06 * k * sin(ph * 0.5), 0.0)
+	return P
+
+## como _seq, mas com tempos em segundos
+static func _seq_t(keys: Array, t: float) -> Dictionary:
+	for i in keys.size() - 1:
+		var a: Array = keys[i]
+		var b: Array = keys[i + 1]
+		if t <= b[0]:
+			var k: float = (t - a[0]) / maxf(0.0001, b[0] - a[0])
+			return _mix(a[1], b[1], smoothstep(0.0, 1.0, k))
+	return keys[keys.size() - 1][1]
+
 # ---------------- caído (ferido) e reanimar ----------------
 ## caído ferido: de joelhos, apoiado na mão esquerda, a direita apertando a barriga, corpo torto para o lado
 ## do ferimento, cabeça baixa; a respiração é curta e pesada (ph 0..1)
@@ -597,8 +682,17 @@ static func land_impact() -> Dictionary:
 static func _mix(A: Dictionary, B: Dictionary, t: float) -> Dictionary:
 	var o := {}
 	for k in A:
-		if A[k] is Vector3:
+		if not B.has(k):
+			o[k] = A[k]
+		elif A[k] is Vector3:
 			o[k] = (A[k] as Vector3).lerp(B[k], t)
+		elif A[k] is Vector2:
+			o[k] = (A[k] as Vector2).lerp(B[k], t)
+		elif A[k] is Array:
+			var arr := []
+			for i in (A[k] as Array).size():
+				arr.append(lerpf(float(A[k][i]), float(B[k][i]), t))
+			o[k] = arr
 		elif k == "hip":
 			# "em pé" (-1) vira a altura de verdade do quadril: a passagem nunca afunda o corpo no chão
 			var ha: float = A[k] if A[k] >= 0.0 else _stand_hip
@@ -627,18 +721,26 @@ static func _apply(P: Dictionary) -> void:
 			var q := Quaternion(side, deg_to_rad(P.bend) / 3.0) * Quaternion(up, deg_to_rad(P.twist) / 3.0)
 			D.set_world(b, (q * D.wrot[b]).normalized())
 	# cabeça erguida, olhando para a frente (gira contra o balanço do quadril)
-	var yaw_fix := Quaternion(Vector3.UP, -deg_to_rad(P.sway) * 0.8 - deg_to_rad(pyaw + P.twist) * 0.9)
+	var yaw_fix := Quaternion(Vector3.UP, -deg_to_rad(P.sway) * 0.8 - deg_to_rad(pyaw + P.twist) * 0.9 + deg_to_rad(P.get("hyaw", 0.0)))
 	if D.wrot.has("Neck"):
 		D.set_world("Neck", (Quaternion(side, -deg_to_rad(P.neck)) * D.wrot["Neck"]).normalized())
 	if D.wrot.has("Head"):
 		D.set_world("Head", (yaw_fix * Quaternion(side, -deg_to_rad(P.head)) * D.wrot["Head"]).normalized())
+	# olhos (emotes): sobem/descem e viram junto com o que a cabeça acompanha
+	if P.has("eyes"):
+		var ev: Vector2 = P.eyes
+		for eb in ["Bip01_LEye", "Bip01_REye"]:
+			if D.wrot.has(eb):
+				D.set_world(eb, (Quaternion(Vector3.UP, deg_to_rad(ev.x)) * Quaternion(side, -deg_to_rad(ev.y)) * D.wrot[eb]).normalized())
 	var yq := Quaternion(Vector3.UP, deg_to_rad(P.sway))
 	for s in ["Left", "Right"]:
 		var k := "l" if s == "Left" else "r"
 		D.aim(s + "Arm", s + "ForeArm", yq * (P[k + "a"] as Vector3))
 		D.aim(s + "ForeArm", s + "Hand", yq * (P[k + "f"] as Vector3))
 		D.aim(s + "Hand", s + "HandMiddle1", yq * (P[k + "h"] as Vector3))
-		if P.get("fist", 0.0) > 0.0:
+		if P.has(k + "fg"):
+			_curl_each(s, P[k + "fg"])           # cada dedo: polegar, indicador, médio, anelar, mínimo
+		elif P.get("fist", 0.0) > 0.0:
 			_curl(s, P.fist)
 		if P.has(k + "foot") and _footref.has(s) and _toe_dir.has(s):
 			# perna calculada: o pé vai para o lugar pedido, apoiado no chão mesmo com o quadril baixo
@@ -721,6 +823,20 @@ static func _curl(s: String, amt: float) -> void:
 		D.lrot[b] = (Quaternion(f[0] as Vector3, ang) * (_l0t[b] as Quaternion)).normalized()
 	D.update()
 
+## dobra cada dedo separado (0 = esticado, 1 = fechado): [polegar, indicador, médio, anelar, mínimo]
+static func _curl_each(s: String, amt: Array) -> void:
+	var D = _D
+	for b in _fing:
+		if not (b as String).begins_with(s):
+			continue
+		var nm: String = b
+		var fi := 0 if nm.contains("Thumb") else (1 if nm.contains("Index") else (2 if nm.contains("Middle") else (3 if nm.contains("Ring") else 4)))
+		var f: Array = _fing[b]
+		var j: int = f[1]
+		var ang: float = (CURL_T[j] if f[2] else CURL[j]) * float(amt[fi])
+		D.lrot[b] = (Quaternion(f[0] as Vector3, ang) * (_l0t[b] as Quaternion)).normalized()
+	D.update()
+
 ## eixo de dobrar de cada dedo, medido na pose de referência: o dedo gira em direção à palma
 static func _finger_axes() -> void:
 	var D = _D
@@ -782,8 +898,11 @@ static func _clip(lib: AnimationLibrary, name: String, length: float, loop: bool
 	var base := str(root.get_path_to(skel)) + ":"
 	var tr := {}
 	var bones: Array = DZAnim.BAKE.duplicate()
-	if (pose_at.call(0.0) as Dictionary).get("fist", 0.0) > 0.0:
+	var P0: Dictionary = pose_at.call(0.0)
+	if P0.get("fist", 0.0) > 0.0 or P0.has("rfg") or P0.has("lfg"):
 		bones.append_array(_fing.keys())
+	if P0.has("eyes"):
+		bones.append_array(["Bip01_LEye", "Bip01_REye"])
 	for b in bones:
 		if _D.parent.has(b):
 			var t := out.add_track(Animation.TYPE_ROTATION_3D)
@@ -867,6 +986,10 @@ static func build(lib: AnimationLibrary, D, l0t: Dictionary, tgt_base: Quaternio
 		P.bend += 1.2 * sin(TAU * u)
 		return P, root, skel)
 	_clip(lib, "CrouchWalk", 0.61, true, func(u): return crouch_walk(u), root, skel)
+	# emotes
+	for en in EMOTE_CLIPS:
+		var nm: String = en
+		_clip(lib, nm, float(EMOTE_CLIPS[nm][0]), false, func(u): return emote_pose(nm, u), root, skel)
 	# caído (ferido), se arrastando, levantando e reanimando o parceiro
 	var gd := [[0.0, stand()], [0.35, kneel()], [1.0, down_idle()]]
 	_clip(lib, "GoDown", 0.8, false, func(u): return _seq(gd, u), root, skel)

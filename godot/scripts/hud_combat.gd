@@ -29,6 +29,9 @@ var b_portal: Button             # treino: passar pela porta para o outro lugar
 var _feed: Array = []            # Vila online: abates (nome, você abateu?, hora)
 var b_arsenal: Button            # treino: abrir a lojinha (Arsenal) perto do balcão
 var b_revive: Button             # perto de parceiro caído: segurar para reanimar
+var b_emote: Button              # segurar: abre a roda de emotes
+var wheel: Control
+var _wheel_finger := -2
 var ars_panel: Panel
 var ars_close: Button
 var ars_tabs: HBoxContainer
@@ -110,6 +113,12 @@ func setup(p, h) -> void:
 	hud._corner(b_portal, 1, 0.5, Vector2(-386, -150))
 	hud.tb(b_portal, {"down": _portal_pressed})
 	b_portal.visible = false
+	b_emote = hud._ibtn(self, "emote", 60.0)
+	hud._corner(b_emote, 0, 0.5, Vector2(54, 64))
+	hud.tb(b_emote, {"down": _open_wheel})
+	wheel = load("res://scripts/emote_wheel.gd").new()
+	add_child(wheel)
+	wheel.on_pick = func(id: String): player.play_emote(id)
 	b_revive = hud._ibtn(self, "revive", 84.0)
 	hud._corner(b_revive, 1, 0.5, Vector2(-392, -40))
 	hud.tb(b_revive, {"down": func(): _mn_call("start_revive"), "up": func(): _mn_call("stop_revive")})
@@ -280,6 +289,26 @@ func _fill_arsenal() -> void:
 		card.set_meta("tap", func(): world.give(k))
 		ars_grid.add_child(card)
 
+## roda de emotes: abre segurando o botão; arrastar acende o emote; soltar escolhe (no meio cancela)
+func _open_wheel() -> void:
+	if player.dead or player.downed or player.air != DZPlayer.Air.NONE:
+		return
+	_wheel_finger = -1
+	for k in hud._touch:
+		if (hud._touch[k] as Dictionary).get("e", {}).get("c") == b_emote:
+			_wheel_finger = k
+	wheel.open(get_viewport_rect().size * 0.5)
+
+func _input(e: InputEvent) -> void:
+	if wheel == null or not wheel.visible:
+		return
+	if e is InputEventScreenDrag:
+		wheel.point(e.position)
+	elif e is InputEventMouseMotion:
+		wheel.point(e.position)
+	elif (e is InputEventScreenTouch and not e.pressed) or (e is InputEventMouseButton and not e.pressed):
+		wheel.pick(e.position)
+
 func _mn_call(f: String) -> void:
 	var mn: Node = player.get_parent()
 	if mn and mn.has_method(f):
@@ -302,6 +331,8 @@ func _fire_off() -> void:
 	gun.press(false)
 
 func _toggle_ads() -> void:
+	if player.emote != "":
+		player.stop_emote()
 	gun.ads = (not gun.ads) and gun.has_weapon()
 
 func _on_hit(killed: bool) -> void:
@@ -646,6 +677,8 @@ func _process(dt: float) -> void:
 	b_portal.visible = ground and free and mn != null and bool(mn.get("training")) and mn.world.portal_near(player.global_position)
 	var nk: bool = ground and mn != null and bool(mn.get("training")) and mn.world.near_kiosk(player.global_position)
 	b_arsenal.visible = nk and not bag_panel.visible
+	b_emote.visible = ground and not player.downed and player.reviving == null and player.stance == DZPlayer.Stance.STAND and mn != null and not bool(mn.get("training"))
+	hud._light(b_emote, wheel.visible or player.emote != "")
 	var rv: bool = mn != null and mn.has_method("revive_target") and not player.downed and mn.revive_target() != null
 	b_revive.visible = rv or player.reviving != null
 	hud._light(b_revive, player.reviving != null)

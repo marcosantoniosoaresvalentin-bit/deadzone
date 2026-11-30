@@ -174,6 +174,8 @@ static func _pt(v) -> Vector3:
 
 ## botão de atirar/socar: apertou (true) ou soltou (false)
 func press(on: bool) -> void:
+	if on and player and player.emote != "":
+		player.stop_emote()               # atirar interrompe o emote
 	trigger = on
 	if on:
 		_pressed = true

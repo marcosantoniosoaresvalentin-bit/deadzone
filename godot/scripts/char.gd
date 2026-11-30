@@ -38,5 +38,6 @@ static func make() -> Node3D:
 	root.scale = Vector3.ONE * S
 	if not OS.get_cmdline_user_args().has("--noanim"):
 		DZAnim.attach(root)
+		root.add_child(load("res://scripts/emote_prop.gd").new())     # objeto dos emotes (ficha etc.)
 	return root
 

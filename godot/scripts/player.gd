@@ -78,6 +78,12 @@ var knocks := 0              # quantas vezes caiu (cada vez sangra mais rápido)
 var revive_p := 0.0          # sendo reanimado (0..1); enquanto isso não sangra
 var reviving: Node3D = null  # estou reanimando alguém (fico parado)
 const DOWN_SPEED := 0.75
+## emote tocando (scripts/emotes.gd): parado, sem arma; mexer o analógico, pular, atirar, mirar, agachar,
+## curar ou levar dano interrompe; no fim volta suave para a pose normal e a arma volta para a mão
+var emote := ""
+var emote_t := 0.0
+var _emote_len := 0.0
+var _emote_slot := -1
 
 var cam_side := 0.5          # câmera atrás do ombro direito (m para o lado)
 var cam_h := 1.65            # altura da câmera
@@ -117,6 +123,8 @@ var _jumped := false
 var _land := 0.0             # tempo da aterrissagem ainda tocando
 
 func _ready() -> void:
+	floor_snap_length = 0.45            # desce escada/rampa colado nos degraus (sem pulinhos)
+	floor_max_angle = deg_to_rad(48.0)
 	col = CollisionShape3D.new()
 	shape = CapsuleShape3D.new()
 	shape.radius = 0.35
@@ -185,6 +193,8 @@ func look(dx: float, dy: float) -> void:
 	pitch = clampf(pitch - dy * 0.0032 * k, -1.1, 0.7)
 
 func jump() -> void:
+	if emote != "":
+		stop_emote()
 	if air == Air.PLANE:
 		leap()
 		return
@@ -206,11 +216,15 @@ func jump() -> void:
 		_footstep(-4.0, 1.0)            # o pé empurra o chão
 
 func toggle_crouch() -> void:
+	if emote != "":
+		stop_emote()
 	if busy > 0.0 or downed:
 		return
 	set_stance(Stance.STAND if stance == Stance.CROUCH else Stance.CROUCH)
 
 func toggle_prone() -> void:
+	if emote != "":
+		stop_emote()
 	if busy > 0.0 or downed:
 		return
 	set_stance(Stance.STAND if stance == Stance.PRONE else Stance.PRONE)
@@ -269,6 +283,9 @@ func _physics_process(dt: float) -> void:
 		return
 	if downed or reviving:
 		_down_process(dt)
+		return
+	if emote != "":
+		_emote_process(dt)
 		return
 	var aiming: bool = gun != null and gun.ads
 	var f := Vector3(sin(yaw), 0, cos(yaw)) * -1.0
@@ -778,6 +795,8 @@ func _combat_tick(dt: float) -> void:
 func hurt(amount: float, head := false, explosive := false) -> void:
 	if dead or amount <= 0.0:
 		return
+	if emote != "":
+		stop_emote()
 	if downed:
 		down_hp -= amount * (1.5 if head else 1.0)
 		if hurt_cb.is_valid():
@@ -874,6 +893,54 @@ func _down_process(dt: float) -> void:
 			_play("DownIdle", 0.3)
 	_ground_cam(dt, false)
 
+# ---------------- emotes ----------------
+## toca um emote (id de scripts/emotes.gd): só parado no chão, em pé, sem estar curando/caído
+func play_emote(id: String) -> bool:
+	var E: Dictionary = load("res://scripts/emotes.gd").LIST.get(id, {})
+	if E.is_empty() or dead or downed or reviving or air != Air.NONE or busy > 0.0 or using != "" or not is_on_floor():
+		return false
+	if ap == null or not ap.has_animation(String(E.clip)):
+		return false
+	if stance != Stance.STAND:
+		set_stance(Stance.STAND)
+		return false
+	sprint = false
+	move_in = Vector2.ZERO
+	_emote_slot = -1
+	if gun:
+		gun.trigger = false
+		gun.ads = false
+		if gun.has_weapon():
+			_emote_slot = int(inv.hand)
+			gun.equip(-1)                     # guarda a arma (volta no fim)
+	emote = id
+	emote_t = 0.0
+	_emote_len = float(E.len)
+	_force_anim(String(E.clip), 0.3)
+	return true
+
+## para o emote (interrompido ou no fim): volta suave para a pose normal e devolve a arma
+func stop_emote() -> void:
+	if emote == "":
+		return
+	emote = ""
+	_force_anim("Idle", 0.45)
+	if _emote_slot >= 0 and gun and not dead and inv.slots[_emote_slot] != null:
+		gun.equip(_emote_slot)
+	_emote_slot = -1
+
+func _emote_process(dt: float) -> void:
+	emote_t += dt
+	velocity.x = 0.0
+	velocity.z = 0.0
+	if not is_on_floor():
+		velocity.y -= GRAVITY * dt
+		stop_emote()
+	move_and_slide()
+	if move_in.length() > 0.25 or emote_t >= _emote_len:
+		stop_emote()
+	_ground_cam(dt, false)
+
 ## zona: perde vida direto (o colete não segura)
 func zone_hurt(amount: float) -> void:
 	if dead or amount <= 0.0 or immortal:
@@ -938,6 +1005,8 @@ func revive(at: Vector3) -> void:
 
 ## usar kit/bebida: leva um tempo (anda devagar enquanto isso); levar dano ou pular cancela
 func use_item(key: String) -> void:
+	if emote != "":
+		stop_emote()
 	if dead or downed or air != Air.NONE or inv.count(key) <= 0 or using == key:
 		return
 	var it: Dictionary = DZItems.ITEMS[key]

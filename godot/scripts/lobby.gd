@@ -21,6 +21,9 @@ var _drag := -1
 var social: Node                 # amigos, equipe, caixa de mensagens (lobby_social.gd)
 var _slots: Array = []           # vagas da equipe (direita)
 var _mail_badge: Panel
+var wheel: Control               # roda de emotes (tocar no próprio personagem)
+var _tap0 := Vector2.ZERO
+var _tap_t := 0
 const DARK := Color(0.04, 0.06, 0.09, 0.72)
 const Outfit := preload("res://scripts/outfit.gd")
 
@@ -29,6 +32,12 @@ func _ready() -> void:
 	Game.music.call_deferred("lobby")     # o carregamento some, intervalo, e o tema entra
 	_scene3d()
 	_ui()
+	var wl := CanvasLayer.new()
+	wl.layer = 18
+	add_child(wl)
+	wheel = load("res://scripts/emote_wheel.gd").new()
+	wl.add_child(wheel)
+	wheel.on_pick = func(id: String): play_emote(id)
 	social = load("res://scripts/lobby_social.gd").new()
 	add_child(social)
 	social.setup(self)
@@ -63,6 +72,23 @@ func _test_args() -> void:
 		elif a.begins_with("--girar="):
 			turn = deg_to_rad(float(a.substr(8)))
 			ch.rotation.y = turn
+		elif a.begins_with("--emote="):
+			var eid := a.substr(8)
+			get_tree().create_timer(2.0).timeout.connect(func(): play_emote(eid))
+		elif a == "--mao":
+			var cm: Camera3D = get_viewport().get_camera_3d()
+			cm.fov = 34.0
+			cm.look_at_from_position(Vector3(-0.2, 1.45, 1.35), Vector3(-0.12, 1.3, 0.1))
+		elif a.begins_with("--fotos="):           # teste: --fotos=prefixo,t1,t2,... (segundos depois de 2 s)
+			var q := a.substr(8).split(",")
+			for k in range(1, q.size()):
+				var tt := float(q[k])
+				var pre := q[0]
+				get_tree().create_timer(2.0 + tt).timeout.connect(func():
+					get_viewport().get_texture().get_image().save_png(pre + "%04.1f.png" % tt))
+			get_tree().create_timer(2.0 + float(q[q.size() - 1]) + 0.5).timeout.connect(func(): get_tree().quit())
+		elif a == "--roda":
+			(func(): wheel.open(get_viewport().get_visible_rect().size * 0.5); wheel.point(get_viewport().get_visible_rect().size * 0.5 + Vector2(0, -160))).call_deferred()
 		elif a.begins_with("--anim="):
 			var apx: AnimationPlayer = ch.get_node_or_null("DZAnim")
 			apx.play(a.substr(7))
@@ -220,14 +246,49 @@ func _scene3d() -> void:
 	if ap and ap.has_animation("Idle"):
 		ap.play("Idle")
 
-# arrastar no meio da tela gira o personagem
+# arrastar no meio da tela gira o personagem; tocar nele abre a roda de emotes
 func _unhandled_input(e: InputEvent) -> void:
+	if wheel and wheel.visible:
+		if (e is InputEventScreenTouch or e is InputEventMouseButton) and e.pressed:
+			wheel.pick(e.position)
+		return
+	if (e is InputEventScreenTouch or e is InputEventMouseButton) and e.pressed:
+		_tap0 = e.position
+		_tap_t = Time.get_ticks_msec()
+	elif (e is InputEventScreenTouch or e is InputEventMouseButton) and not e.pressed:
+		if e.position.distance_to(_tap0) < 18.0 and Time.get_ticks_msec() - _tap_t < 400 and _on_me(e.position):
+			wheel.open(e.position)
 	if e is InputEventScreenTouch:
 		_drag = e.index if e.pressed else -1
 	elif e is InputEventMouseButton:
 		_drag = 0 if e.pressed else -1
 	elif (e is InputEventScreenDrag or e is InputEventMouseMotion) and _drag >= 0:
 		turn += e.relative.x * 0.012
+
+## o toque foi em cima do meu personagem?
+func _on_me(p: Vector2) -> bool:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null or ch == null:
+		return false
+	var feet := cam.unproject_position(ch.global_position)
+	var head := cam.unproject_position(ch.global_position + Vector3(0, 1.85, 0))
+	var w := absf(feet.y - head.y) * 0.24
+	return p.x > feet.x - w and p.x < feet.x + w and p.y > head.y and p.y < feet.y
+
+## emote no lobby: toca no personagem e volta para o parado no fim
+func play_emote(id: String) -> void:
+	var E: Dictionary = load("res://scripts/emotes.gd").LIST.get(id, {})
+	var ap: AnimationPlayer = ch.get_node_or_null("DZAnim")
+	if E.is_empty() or ap == null or not ap.has_animation(String(E.clip)):
+		return
+	ap.play(String(E.clip), 0.3)
+	turn = 0.0
+	if not ap.animation_finished.is_connected(_emote_done):
+		ap.animation_finished.connect(_emote_done)
+
+func _emote_done(n: StringName) -> void:
+	if String(n).begins_with("Emote_"):
+		(ch.get_node("DZAnim") as AnimationPlayer).play("Idle", 0.45)
 
 # ---------------- interface ----------------
 func _place(c: Control, corner: int, pos: Vector2, size: Vector2) -> void:

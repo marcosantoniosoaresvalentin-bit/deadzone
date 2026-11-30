@@ -164,6 +164,12 @@ func _ready() -> void:
 			add_child(load("res://tools/training_test.gd").new())
 		if a.begins_with("--tnt="):
 			add_child(load("res://tools/team_net_test.gd").new())
+		if a.begins_with("--camvista="):
+			add_child(load("res://tools/cam_view.gd").new())
+		if a == "--emoteteste":
+			add_child(load("res://tools/emote_test.gd").new())
+		if a == "--escada":
+			add_child(load("res://tools/stair_test.gd").new())
 		if a == "--caido":
 			add_child(load("res://tools/knock_test.gd").new())
 		if a == "--botluta":
