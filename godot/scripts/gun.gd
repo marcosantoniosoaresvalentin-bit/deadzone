@@ -1093,7 +1093,7 @@ func _pager_pose(dt: float) -> void:
 		return
 	var base: Vector3 = r.global_position
 	# punho embaixo do aparelho, dedos subindo pelas costas dele (não cobre a tela nem os botões)
-	hold.rh = base - cu * 0.065 + cr * 0.085 + cf * 0.05
+	hold.rh = base - cu * 0.085 + cr * 0.085 + cf * 0.05
 	hold.rdir = (cu * 0.55 - cr * 0.8 + cf * 0.1).normalized()
 	hold.racross = (-cr * 0.55 - cu * 0.8).normalized()
 	hold.rpole = (cr * 0.6 - cu).normalized()

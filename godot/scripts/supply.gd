@@ -48,6 +48,15 @@ func setup(m) -> void:
 	main = m
 	player = m.player
 
+## bateria do pager (0..100): descarrega com o relógio da zona (igual em todos os aparelhos) e acaba quando a
+## 4ª zona termina de fechar — o fim da partida é decidido no que cada um juntou, sem pedido de última hora
+const DRAIN_T := 870.0          # segundos de partida até 0% (START + 4 esperas + 4 fechamentos da zona)
+const LOW := 15                 # bateria fraca (aviso)
+func battery() -> int:
+	var z = main.get("zone") if main else null
+	var t: float = float(z.t) if z else 0.0
+	return clampi(int(ceil(100.0 * (1.0 - t / DRAIN_T))), 0, 100)
+
 func price(kind: String) -> int:
 	return int(PRICE.get(kind, 0))
 
@@ -62,6 +71,8 @@ static func available(kind: String) -> bool:
 
 ## pede: devolve "" se o pedido saiu, ou o motivo de não ter saído
 func request(kind: String) -> String:
+	if battery() <= 0:
+		return "SEM BATERIA"
 	if not available(kind):
 		return "INDISPONIVEL"
 	if busy != "":
@@ -105,6 +116,8 @@ func _serve(d: Dictionary) -> void:
 	var out := {}
 	if not available(kind):
 		why = "INDISPONIVEL"
+	elif battery() <= 0:
+		why = "SEM SINAL"                   # (dono) o relógio da zona é o mesmo: pager de todos já acabou
 	elif float(_host_cd.get(from, 0.0)) > now:
 		why = "RECARGA"
 	elif kind == "car":

@@ -8,6 +8,7 @@
 ## A tela é desenhada numa SubViewport pequena que só redesenha quando algo muda (leve no celular).
 extends Node3D
 
+const DZSupply = preload("res://scripts/supply.gd")
 const MODEL := "res://assets/pager/pager.glb"
 const S := 0.17                                     # escala do modelo (fica com ~17 cm de altura)
 const REST := Vector3(0.0, -0.058, -0.228)          # posição na frente da câmera (aberto)
@@ -163,6 +164,11 @@ func _press(k: String) -> void:
 		return
 	flash_t[k] = 0.14
 	(flash[k] as Node3D).visible = true
+	if supply.battery() <= 0:
+		# sem bateria: só o voltar funciona (fecha); o resto não faz nada
+		if k == "back":
+			close()
+		return
 	supply.beep(k != "back")
 	match st:
 		"menu":
@@ -225,6 +231,8 @@ func _reason(why: String) -> void:
 			_msg(["VEÍCULOS", "ESGOTADOS"], false)
 		"SEM SINAL":
 			_msg(["SEM SINAL", "MOEDAS DEVOLVIDAS"], false)
+		"SEM BATERIA":
+			_dirty()
 		"OK_air":
 			_msg(["PEDIDO ACEITO", "AVIÃO A CAMINHO"], true)
 		"OK_car":
@@ -241,7 +249,61 @@ func _dirty() -> void:
 		vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 # ---------------- todo quadro ----------------
+## aviso na tela (ao lado do botão do pager) quando a bateria fica fraca e quando acaba
+var _said := {}
+var _note: Control
+var _note_t := 0.0
+func _battery_tick(dt: float) -> void:
+	var b: int = supply.battery()
+	var k := ""
+	if b <= 0 and not _said.has("0"):
+		k = "0"
+	elif b <= DZSupply.LOW and b > 0 and not _said.has("low"):
+		k = "low"
+	if k != "":
+		_said[k] = true
+		if k == "0":
+			_said["low"] = true
+		_show_note("PAGER SEM BATERIA" if k == "0" else "BATERIA DO PAGER FRACA", b)
+	if _note and _note_t > 0.0:
+		_note_t -= dt
+		_note.modulate.a = clampf(_note_t / 0.5, 0.0, 1.0)
+		_note.visible = _note_t > 0.0
+
+func _show_note(text: String, b: int) -> void:
+	if _note == null:
+		_note = Control.new()
+		_note.size = Vector2(300, 46)
+		_note.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		layer.add_child(_note)
+		hud._corner(_note, 1, 0, Vector2(-290 - 312, 235))
+		var bg := DZUI.panel(_note, Vector2.ZERO, _note.size, Color(0.05, 0.05, 0.06, 0.82), 6, Color(0.95, 0.3, 0.25, 0.9))
+		bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var ic := Control.new()
+		ic.position = Vector2(12, 12)
+		ic.size = Vector2(40, 22)
+		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ic.draw.connect(func():
+			var lv: int = supply.battery()
+			ic.draw_rect(Rect2(0, 0, 36, 22), Color(0.95, 0.3, 0.25), false, 2.5)
+			ic.draw_rect(Rect2(36, 6, 4, 10), Color(0.95, 0.3, 0.25))
+			if lv > 0:
+				ic.draw_rect(Rect2(4, 4, maxf(3.0, 28.0 * lv / 100.0), 14), Color(0.95, 0.3, 0.25)))
+		_note.add_child(ic)
+		var lb := DZUI.label(_note, "", Vector2(62, 10), 18, Color.WHITE, false, true)
+		lb.name = "t"
+		lb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	(_note.get_node("t") as Label).text = text
+	for ch in _note.get_children():
+		(ch as CanvasItem).queue_redraw()
+	_note_t = 5.0
+	_note.visible = true
+	_note.modulate.a = 1.0
+	supply.beep(false)
+	_dirty()
+
 func _process(dt: float) -> void:
+	_battery_tick(dt)
 	if is_open and not can_open():
 		close(not player.dead and not player.downed)
 	if root == null:
@@ -267,7 +329,7 @@ func _process(dt: float) -> void:
 			_dirty()
 	_redraw_t -= dt
 	if _redraw_t <= 0.0 and is_open:
-		_redraw_t = 0.5                             # saldo e recarga mudam sozinhos
+		_redraw_t = 0.2 if supply.battery() <= DZSupply.LOW else 0.5   # saldo, recarga e bateria mudam sozinhos
 		_dirty()
 	# toques: cada botão do aparelho ganha um retângulo na tela
 	var cam: Camera3D = player.cam
@@ -293,6 +355,27 @@ func _process(dt: float) -> void:
 		c.size = r.size
 
 # ---------------- tela ----------------
+## bateria do topo: corpo preto, a carga numa cor transparente por cima e o número (sem %) em branco no meio.
+## Fraca (15 ou menos) a carga pisca.
+func _draw_battery(c: Control, ft: Font, r: Rect2) -> void:
+	var b: int = supply.battery()
+	var dead := b <= 0
+	var edge := Color(0.45, 0.45, 0.42) if dead else INK
+	c.draw_rect(r, Color(0.04, 0.05, 0.04))
+	c.draw_rect(r, edge, false, 3.0)
+	c.draw_rect(Rect2(r.end.x, r.position.y + r.size.y * 0.3, 6, r.size.y * 0.4), edge)
+	var low := b <= DZSupply.LOW
+	var blink := low and (Time.get_ticks_msec() / 400) % 2 == 0
+	if b > 0 and not blink:
+		var inner := r.grow(-5.0)
+		inner.size.x *= float(b) / 100.0
+		var col := Color(1.0, 0.35, 0.3, 0.45) if low else Color(0.75, 0.95, 0.7, 0.38)
+		c.draw_rect(inner, col)
+	var s := str(b)
+	var fs := 32
+	var sw := ft.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	c.draw_string(ft, Vector2(r.position.x + (r.size.x - sw) * 0.5, r.position.y + r.size.y * 0.5 + fs * 0.36), s, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color.WHITE)
+
 static func fmt(n: int) -> String:
 	var s := str(absi(n))
 	var out := ""
@@ -312,6 +395,12 @@ func _draw_lcd() -> void:
 	var H := float(LCD_PX.y)
 	var f: Font = Game.font_body if Game.font_body else ThemeDB.fallback_font
 	var ft: Font = Game.font_title if Game.font_title else f
+	if supply.battery() <= 0:
+		# bateria acabou: liga, mas a tela fica preta e sem sinal
+		c.draw_rect(Rect2(0, 0, W, H), Color(0.02, 0.025, 0.02))
+		c.draw_string(ft, Vector2(0, H * 0.5 + 4), "SEM SINAL", HORIZONTAL_ALIGNMENT_CENTER, W, 52, Color(0.92, 0.92, 0.9))
+		_draw_battery(c, ft, Rect2(W - 146, 9, 108, 44))
+		return
 	c.draw_rect(Rect2(0, 0, W, H), LCD_BG)
 	# leve sombreado de cristal líquido nas bordas
 	for i in 6:
@@ -321,10 +410,8 @@ func _draw_lcd() -> void:
 	c.draw_string(ft, Vector2(60, 44), "DEADZONE", HORIZONTAL_ALIGNMENT_LEFT, -1, 30, INK)
 	for i in 4:
 		var bh := 6.0 + i * 5.0
-		c.draw_rect(Rect2(W - 128 + i * 9, 42 - bh, 6, bh), INK)
-	c.draw_rect(Rect2(W - 78, 22, 44, 22), INK, false, 3.0)
-	c.draw_rect(Rect2(W - 34, 28, 5, 10), INK)
-	c.draw_rect(Rect2(W - 73, 27, 34, 12), INK)
+		c.draw_rect(Rect2(W - 192 + i * 9, 46 - bh, 6, bh), INK)
+	_draw_battery(c, ft, Rect2(W - 146, 9, 108, 44))
 	c.draw_line(Vector2(14, 58), Vector2(W - 14, 58), INK, 2.0)
 	c.draw_string(ft, Vector2(0, 98), "CENTRAL DE SUPRIMENTOS", HORIZONTAL_ALIGNMENT_CENTER, W, 30, INK)
 	var bal: int = supply.coins()
