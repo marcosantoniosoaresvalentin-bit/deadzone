@@ -15,6 +15,10 @@ var mq
 var me := ""
 var cards := {}          # id -> cartão (dados da conta)
 var online := {}         # id -> true/false
+var playing := {}        # id -> true: está numa partida ("Em jogo")
+var chat: Array = []     # conversa da equipe [{from, n, txt, t}]
+var on_chat: Callable    # chegou mensagem no bate-papo
+var _in_game := false
 var inbox: Array = []    # [{k, from, n, tid, t}]
 var team := {}           # {"leader": id, "m": [ids]}
 var prontos := {}          # quem da equipe apertou PRONTO (id -> true); o dono não precisa
@@ -124,13 +128,79 @@ func card(id: String) -> Dictionary:
 # ---------------- conexão ----------------
 func _hello() -> void:
 	mq.subscribe(T + "u/" + me + "/in")
-	mq.publish(T + "u/" + me + "/on", {"on": 1, "t": int(Time.get_unix_time_from_system())}, true)
+	_pub_on()
 	publish_card()
 	_sub.clear()
 	for f in friends():
 		_watch(String(f))
 	_watch_team()
 	_changed()
+
+func _pub_on() -> void:
+	if mq and mq.connected:
+		mq.publish(T + "u/" + me + "/on", {"on": 1, "g": 1 if _in_game else 0, "t": int(Time.get_unix_time_from_system())}, true)
+
+## entrei/saí de uma partida: os amigos veem "Em jogo"
+func set_playing(on: bool) -> void:
+	_in_game = on
+	_pub_on()
+
+## 0 offline · 1 online · 2 em jogo
+func status(id: String) -> int:
+	if id == me:
+		return 2 if _in_game else 1
+	if not bool(online.get(id, false)):
+		return 0
+	return 2 if bool(playing.get(id, false)) else 1
+
+## quem jogou na minha equipe nos últimos 7 dias (mais recente primeiro)
+func recents() -> Array:
+	var R = Game.profile.get("recent", {})
+	if not (R is Dictionary):
+		return []
+	var now := int(Time.get_unix_time_from_system())
+	var ids: Array = (R as Dictionary).keys().filter(func(k): return now - int(R[k].get("t", 0)) < 7 * 86400 and k != me)
+	ids.sort_custom(func(a, b): return int(R[a].t) > int(R[b].t))
+	return ids
+
+func _note_recent() -> void:
+	var R = Game.profile.get("recent", {})
+	if not (R is Dictionary):
+		R = {}
+	var now := int(Time.get_unix_time_from_system())
+	var dirty := false
+	for m in members():
+		var id := String(m)
+		if id == me:
+			continue
+		if not R.has(id) or now - int(R[id].get("t", 0)) > 600:
+			R[id] = {"n": String(card(id).get("n", id)), "t": now}
+			dirty = true
+	if dirty:
+		# só os 7 dias e no máximo 40
+		for k in R.keys():
+			if now - int(R[k].get("t", 0)) > 7 * 86400:
+				R.erase(k)
+		Game.profile["recent"] = R
+		Game.save()
+
+## bate-papo da equipe (vai para todos da equipe)
+func send_chat(txt: String) -> void:
+	txt = txt.strip_edges().substr(0, 120)
+	if txt == "":
+		return
+	_chat_add({"from": me, "n": String(Game.profile.name), "txt": txt})
+	for m in members():
+		if String(m) != me:
+			_send(String(m), {"k": "ch", "txt": txt})
+
+func _chat_add(e: Dictionary) -> void:
+	e["t"] = int(Time.get_unix_time_from_system())
+	chat.append(e)
+	while chat.size() > 40:
+		chat.pop_front()
+	if on_chat.is_valid():
+		on_chat.call(e)
 
 func publish_card() -> void:
 	if mq and mq.connected:
@@ -167,6 +237,7 @@ func _rx(topic: String, d: Dictionary) -> void:
 						friends()[id]["n"] = String(d.get("n", id))
 			"on":
 				online[id] = int(d.get("on", 0)) == 1
+				playing[id] = int(d.get("g", 0)) == 1
 			"in":
 				_msg(d)
 		_changed()
@@ -206,6 +277,9 @@ func _msg(d: Dictionary) -> void:
 			if is_leader() and members().has(from):
 				prontos[from] = bool(d.get("on", false))
 				_pub_roster()
+		"ch":                              # bate-papo da equipe
+			if members().has(from):
+				_chat_add({"from": from, "n": String(d.get("n", from)), "txt": String(d.get("txt", "")).substr(0, 120)})
 		"kick":
 			if String(d.get("tid", "")) == leader():
 				_solo()
@@ -353,5 +427,7 @@ func start_match(info: Dictionary) -> void:
 			_send(String(m), info.duplicate())
 
 func _changed() -> void:
+	if in_team():
+		_note_recent()
 	if on_change.is_valid():
 		on_change.call()

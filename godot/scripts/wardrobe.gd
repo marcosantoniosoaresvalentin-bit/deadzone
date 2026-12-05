@@ -24,16 +24,19 @@ const RAR := {
 const RAR_TABS := [["", "Todos"], ["lendario", "Lendário"], ["epico", "Épico"], ["raro", "Raro"], ["comum", "Comum"]]
 ## [id, nome, ícone, subcategorias]
 const CATS := [
+	["armas", "ARMAS", "rifle", []],
 	["roupas", "ROUPAS", "shirt", [["conj", "CONJUNTOS", "hanger"], ["cima", "CAMISAS", "shirt"], ["calca", "CALÇAS", "pants"], ["pe", "CALÇADOS", "shoe"]]],
 	["acess", "ACESSÓRIOS", "hat", []],
 	["oculos", "ÓCULOS", "glasses", []],
 	["masc", "MÁSCARAS", "mask", []],
 	["pint", "PINTURAS", "paint", []],
 	["gest", "GESTOS", "gesture", []],
+	["pet", "PET", "paw", []],
 	["outros", "OUTROS", "box", [["caixa", "CAIXAS", "box"], ["cartao", "CARTÕES", "card"]]],
 ]
 
 var lobby                      # lobby.gd (personagem, câmera, emotes)
+var cat0 := "roupas"           # categoria que abre primeiro
 var root: Control
 var cat := "roupas"
 var sub := ""
@@ -65,7 +68,7 @@ func _ready() -> void:
 	if lobby:
 		lobby.ui.visible = false
 		_slide_cam(true)
-	show_cat("roupas")
+	show_cat(cat0)
 	root.modulate.a = 0.0
 	create_tween().tween_property(root, "modulate:a", 1.0, 0.18)
 
@@ -214,6 +217,7 @@ func show_cat(id: String) -> void:
 	if id == cat and _grid and _grid.get_child_count() > 0 and sub == "":
 		return
 	cat = id
+	_pet_show(id == "pet")
 	sub = ""
 	sel = ""
 	_revert_preview()
@@ -295,6 +299,10 @@ func items() -> Array:
 		if sub == "" or sub == "pe":
 			for id in Outfit.SHOES:
 				out.append(_cloth(id, "shoes"))
+	elif cat == "pet":
+		out.append({"id": "aguia", "kind": "pet", "name": "Águia de Reconhecimento",
+			"desc": "Voa com você; no reconhecimento marca inimigos a até 100 m por 10 s (recarga de 120 s)",
+			"rar": "lendario", "icon": "res://assets/pet/aguia_icone.png", "on": true})
 	elif cat == "gest":
 		var wh := EM.wheel()
 		for id in EM.owned():
@@ -465,6 +473,9 @@ func _foot_draw() -> void:
 	d.size = Vector2(info.size.x - 140, 24)
 	d.clip_text = true
 	var on: bool = e.on
+	if e.kind == "pet":
+		_big_btn(Vector2(w - 284, 0), Vector2(284, 76), "EQUIPADO", false, func(): pass)
+		return
 	_big_btn(Vector2(w - 284, 0), Vector2(284, 76), "REMOVER" if on else "EQUIPAR", not on, func():
 		var slot: String = e.kind
 		Outfit.set_equipped("" if on else String(e.id), slot)
@@ -558,10 +569,41 @@ func _revert_preview() -> void:
 	if lobby:
 		Outfit.apply_all(lobby.ch)
 
+## no PET a águia aparece pousada do lado do personagem (olhando em volta)
+var _eagle: Node3D
+func _pet_show(on: bool) -> void:
+	if lobby == null:
+		return
+	if not on:
+		if _eagle and is_instance_valid(_eagle):
+			_eagle.queue_free()
+		_eagle = null
+		return
+	if _eagle:
+		return
+	_eagle = load("res://scripts/eagle.gd").new()
+	lobby.add_child(_eagle)
+	_eagle.visible = true
+	_eagle.set_process(false)
+	var E = _eagle
+	E.mat.set_shader_parameter("fold", 1.0)
+	E.mat.set_shader_parameter("leg", E.LEG_UP)
+	E.body.rotation.x = E.STAND
+	_eagle.position = Vector3(0.75, -E._feet_y(E.STAND, E.LEG_UP) * 0.8, 0.35)
+	_eagle.rotation.y = 2.4
+	_eagle.scale = Vector3.ONE * 0.8
+	var tw := _eagle.create_tween().set_loops()
+	var prev := 0.0
+	for a in [0.7, -0.4, 0.2, -0.9, 0.0]:
+		tw.tween_method(func(v): E.mat.set_shader_parameter("head", v), prev, a, 0.25)
+		tw.tween_interval(randf_range(1.0, 2.2))
+		prev = a
+
 func close() -> void:
 	if _closing:
 		return
 	_closing = true
+	_pet_show(false)
 	_revert_preview()
 	if lobby:
 		_slide_cam(false)

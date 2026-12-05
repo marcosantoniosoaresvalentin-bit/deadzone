@@ -28,6 +28,8 @@ const DARK := Color(0.04, 0.06, 0.09, 0.72)
 const Outfit := preload("res://scripts/outfit.gd")
 
 var _av_img: TextureRect
+var chat: Control                # bate-papo da equipe (lobby_chat.gd)
+var invite: CanvasLayer          # painel de convidar amigos (invite_panel.gd)
 
 ## escolher a foto de perfil (8 fotos do personagem): salva, mostra no canto e avisa os amigos
 func _pick_pic() -> void:
@@ -83,6 +85,10 @@ func _ready() -> void:
 	social.setup(self)
 	social.soc.go_cb = func(d: Dictionary): _team_go(d)
 	social.soc.on_mode = func(md: Dictionary): _leader_mode(md)
+	# bate-papo da equipe (embaixo, no meio)
+	chat = load("res://scripts/lobby_chat.gd").new()
+	chat.lobby = self
+	ui.add_child(chat)
 	_refresh()
 	_test_args()
 
@@ -179,7 +185,7 @@ func _test_args() -> void:
 			if ui:
 				ui.visible = false
 		elif a == "--inventario":
-			_inventory.call_deferred()
+			_inventory.call_deferred("roupas")
 		elif a.begins_with("--socialteste="):
 			add_child(load("res://tools/social_test.gd").new())
 		elif a == "--equipar":
@@ -415,19 +421,12 @@ func _ui() -> void:
 			bl.size = Vector2(24, 22)
 			bl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			_mail_badge.visible = false
-	# ---- atalhos da esquerda ----
-	var left := [["gift", "PRESENTE", _gift], ["trophy", "CONQUISTAS", _achievements], ["chart", "RANKING", _ranking], ["target", "TREINO", _training]]
+	# ---- atalhos da esquerda (botões largos com ícone e nome) ----
+	var left := [["shop", "LOJA", _shop], ["missions", "MISSÕES", _missions], ["chart", "RANKING", _ranking],
+		["pass", "PASSE", _pass], ["gift", "PRESENTE", _gift], ["target", "TREINO", _training]]
 	for i in left.size():
 		var it: Array = left[i]
-		var b := _box(0, Vector2(18, 108 + i * 84), Vector2(76, 76), Color(0.04, 0.06, 0.09, 0.55), 8)
-		DZUI.icon(b, it[0], Vector2(22, 8), 32)
-		var l := DZUI.label(b, it[1], Vector2(0, 46), 12, Color.WHITE, false, true)
-		l.size = Vector2(76, 20)
-		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		DZUI.hit(b, it[2])
-		if it[0] == "gift" and Game.profile.gift_day != Time.get_date_string_from_system():
-			var bd := DZUI.panel(b, Vector2(62, -5), Vector2(16, 16), Color("e53935"), 8, Color(0, 0, 0, 0))
-			bd.name = "badge"
+		_side_btn(Vector2(18, 104 + i * 62), it[0], it[1], i == 0, it[2], it[0] == "gift" and Game.profile.gift_day != Time.get_date_string_from_system())
 	# ---- equipe (direita): você + vagas para convidar ----
 	for i in 3:
 		var sl := _box(1, Vector2(-92, 140 + i * 84), Vector2(70, 70), Color(0.04, 0.06, 0.09, 0.5), 35)
@@ -466,15 +465,75 @@ func _ui() -> void:
 	go_lbl.size = Vector2(340, 80)
 	go_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	DZUI.hit(go, _start)
-	# ---- abas de baixo ----
-	var tabs := [["pass", "PASSE", _pass], ["shop", "LOJA", _shop], ["missions", "MISSÕES", _missions], ["bag", "INVENTÁRIO", _inventory]]
+	# ---- botões de baixo à direita: inventário, armas, personagem e pet ----
+	var tabs := [["backpack", "INVENTÁRIO", func(): _inventory("roupas")], ["rifle", "ARMAS", func(): _inventory("armas")],
+		["soldier", "PERSONAGEM", func(): _inventory("roupas")], ["paw", "PET", func(): _inventory("pet")]]
 	for i in tabs.size():
-		var tb := _box(3, Vector2(-4 * 108 - 12 + i * 108, -86), Vector2(100, 72), Color(0.04, 0.06, 0.09, 0.62), 6)
-		DZUI.icon(tb, tabs[i][0], Vector2(34, 8), 32)
-		var l := DZUI.label(tb, tabs[i][1], Vector2(0, 46), 13, Color.WHITE, false, true)
-		l.size = Vector2(100, 20)
-		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		DZUI.hit(tb, tabs[i][2])
+		_tile(Vector2(-4 * 112 - 14 + i * 112, -92), tabs[i][0], tabs[i][1], tabs[i][2])
+
+## botão largo da esquerda: faixa inclinada, ícone num quadrado e o nome (o primeiro em destaque)
+func _side_btn(pos: Vector2, ic: String, text: String, hot: bool, cb: Callable, badge := false) -> void:
+	var b := Panel.new()
+	var sb := StyleBoxFlat.new()
+	if hot:
+		sb.bg_color = Color(DZUI.YEL.r, DZUI.YEL.g, DZUI.YEL.b, 0.92)
+		sb.border_color = Color(1, 0.95, 0.75)
+	else:
+		sb.bg_color = Color(0.03, 0.04, 0.055, 0.78)
+		sb.border_color = Color(1, 1, 1, 0.12)
+	sb.set_border_width_all(1)
+	sb.border_width_left = 4
+	sb.border_color = Color(1, 0.95, 0.75) if hot else DZUI.YEL
+	sb.skew = Vector2(-0.14, 0)
+	sb.shadow_color = Color(0, 0, 0, 0.35)
+	sb.shadow_size = 6
+	b.add_theme_stylebox_override("panel", sb)
+	ui.add_child(b)
+	_place(b, 0, pos, Vector2(220, 54))
+	var c := Color("15110a") if hot else Color.WHITE
+	DZUI.icon(b, ic, Vector2(18, 11), 32, c)
+	var l := DZUI.label(b, text, Vector2(66, 0), 24, c, true)
+	l.size = Vector2(150, 54)
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	if badge:
+		var bd := DZUI.panel(b, Vector2(204, -6), Vector2(18, 18), Color("e53935"), 9, Color(1, 1, 1, 0.8))
+		bd.name = "badge"
+	DZUI.hit(b, cb)
+
+## botão de baixo à direita: ícone grande em cima, nome embaixo, risco amarelo no alto
+func _tile(pos: Vector2, ic: String, text: String, cb: Callable) -> void:
+	var b := Panel.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.03, 0.04, 0.055, 0.8)
+	sb.border_color = Color(1, 1, 1, 0.12)
+	sb.set_border_width_all(1)
+	sb.border_width_top = 3
+	sb.border_color = Color(DZUI.YEL.r, DZUI.YEL.g, DZUI.YEL.b, 0.9)
+	sb.set_corner_radius_all(4)
+	sb.shadow_color = Color(0, 0, 0, 0.35)
+	sb.shadow_size = 6
+	b.add_theme_stylebox_override("panel", sb)
+	ui.add_child(b)
+	_place(b, 3, pos, Vector2(104, 78))
+	var g := TextureRect.new()
+	var gt := GradientTexture2D.new()
+	var gr := Gradient.new()
+	gr.set_color(0, Color(DZUI.YEL.r, DZUI.YEL.g, DZUI.YEL.b, 0.16))
+	gr.set_color(1, Color(DZUI.YEL.r, DZUI.YEL.g, DZUI.YEL.b, 0.0))
+	gt.gradient = gr
+	gt.fill_from = Vector2(0.5, 0)
+	gt.fill_to = Vector2(0.5, 1)
+	g.texture = gt
+	g.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	g.position = Vector2(1, 3)
+	g.size = Vector2(102, 40)
+	g.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(g)
+	DZUI.icon(b, ic, Vector2(33, 8), 38)
+	var l := DZUI.label(b, text, Vector2(0, 50), 15, Color.WHITE, true)
+	l.size = Vector2(104, 24)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	DZUI.hit(b, cb)
 
 func _refresh() -> void:
 	var p: Dictionary = Game.profile
@@ -600,12 +659,6 @@ func _mode_select() -> void:
 	ms.done = func(): _refresh()
 	add_child(ms)
 
-func _achievements() -> void:
-	var m := DZUI.modal(self, "CONQUISTAS")
-	var p: Dictionary = Game.profile
-	for a in [["Chegar ao nível 2", p.level, 2], ["Chegar ao nível 5", p.level, 5], ["Chegar ao nível 10", p.level, 10], ["Juntar 500 de dinheiro", p.coins, 500], ["Vencer 1 partida", p.wins, 1], ["Fazer 10 abates", p.kills, 10], ["Jogar 10 partidas", p.matches, 10]]:
-		DZUI.row(m.list, a[0], "%d/%d" % [mini(int(a[1]), int(a[2])), int(a[2])], int(a[1]) >= int(a[2]))
-
 func _missions() -> void:
 	var m := DZUI.modal(self, "MISSÕES")
 	var p: Dictionary = Game.profile
@@ -625,10 +678,11 @@ func _shop(tab := "dz") -> void:
 	if tab != "dz":
 		sh.call_deferred("show_tab", tab)
 
-func _inventory() -> void:
+func _inventory(cat := "roupas") -> void:
 	# vestuário em tela cheia (scripts/wardrobe.gd): categorias, cartões por raridade e o personagem no meio
 	var wd: CanvasLayer = load("res://scripts/wardrobe.gd").new()
 	wd.set("lobby", self)
+	wd.set("cat0", cat)
 	add_child(wd)
 
 func _root_ctl(layer: CanvasLayer) -> Control:
@@ -638,8 +692,16 @@ func _root_ctl(layer: CanvasLayer) -> Control:
 	layer.add_child(c)
 	return c
 
+## convidar amigos (painel da direita); tocar de novo fecha
 func _friends() -> void:
-	social.open_friends()
+	if invite and is_instance_valid(invite):
+		invite.close()
+		invite = null
+		return
+	invite = load("res://scripts/invite_panel.gd").new()
+	invite.set("lobby", self)
+	invite.set("soc", social.soc)
+	add_child(invite)
 
 func _mail() -> void:
 	social.open_mail()

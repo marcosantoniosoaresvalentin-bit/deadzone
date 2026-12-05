@@ -32,6 +32,7 @@ func setup(l) -> void:
 	soc = load("res://scripts/social.gd").get_or_make()
 	soc.on_change = func(): _refresh()
 	soc.on_toast = func(e): _toast(e)
+	soc.call_deferred("set_playing", false)
 	layer = CanvasLayer.new()
 	layer.layer = 5
 	add_child(layer)

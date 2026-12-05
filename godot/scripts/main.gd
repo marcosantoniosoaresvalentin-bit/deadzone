@@ -251,7 +251,8 @@ func _ready() -> void:
 		player.feed_cb = _feed_me
 		var soc0: Node = Game.tree().root.get_node_or_null("Social")
 		if soc0 == null:
-			load("res://scripts/social.gd").get_or_make()      # partida direto (teste): social ligado também
+			soc0 = load("res://scripts/social.gd").get_or_make()      # partida direto (teste): social ligado também
+		soc0.call_deferred("set_playing", true)               # amigos veem "Em jogo"
 		if not minfo.is_empty():
 			_online()
 	hud = DZHud.new()
