@@ -665,26 +665,32 @@ func _finish_reload() -> void:
 		_play(snd2, "escopeta_bomba", -2.0)
 
 # ---------------- efeitos ----------------
-func _tracer(a: Vector3, b: Vector3) -> void:
+## traçante de a até b; strong = tiro vindo em você (mais grosso e mais lento: dá para ver de onde vem)
+func _tracer(a: Vector3, b: Vector3, strong := false) -> void:
 	var L := a.distance_to(b)
 	if L < 2.0:
 		return
 	var m := MeshInstance3D.new()
 	var bm := BoxMesh.new()
-	bm.size = Vector3(0.018, 0.018, minf(L, 6.0))
+	bm.size = Vector3(0.035, 0.035, minf(L, 9.0)) if strong else Vector3(0.018, 0.018, minf(L, 6.0))
 	m.mesh = bm
 	var mt := StandardMaterial3D.new()
 	mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mt.albedo_color = Color(1.0, 0.85, 0.45)
 	m.material_override = mt
 	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	get_tree().current_scene.add_child(m)
+	# o risco fica atrás da ponta (cauda), começando no cano: nada aparece atrás de quem atirou
+	var seg: float = bm.size.z
+	var holder := Node3D.new()
+	get_tree().current_scene.add_child(holder)
+	holder.add_child(m)
+	m.position = Vector3(0, 0, seg * 0.5)
 	var dir := (b - a).normalized()
-	m.global_transform = Transform3D(Basis.looking_at(dir, Vector3.UP if absf(dir.y) < 0.98 else Vector3.RIGHT), a)
-	var tw := m.create_tween()
-	var t := L / 600.0
-	tw.tween_property(m, "global_position", b, maxf(t, 0.03))
-	tw.tween_callback(m.queue_free)
+	holder.global_transform = Transform3D(Basis.looking_at(dir, Vector3.UP if absf(dir.y) < 0.98 else Vector3.RIGHT), a + dir * minf(seg, L))
+	var tw := holder.create_tween()
+	var t := L / (260.0 if strong else 600.0)
+	tw.tween_property(holder, "global_position", b, maxf(t, 0.08 if strong else 0.03))
+	tw.tween_callback(holder.queue_free)
 
 func _impact(p: Vector3, n: Vector3, blood: bool) -> void:
 	var ps := CPUParticles3D.new()

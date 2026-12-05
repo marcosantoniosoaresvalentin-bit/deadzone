@@ -137,6 +137,7 @@ func _ready() -> void:
 		doors.call("setup", world, player)
 		player.doors = doors
 		gun.doors = doors
+		bots.doors = doors
 		vehicles = load("res://scripts/vehicles.gd").new()
 		add_child(vehicles)
 		vehicles.call("setup", self)

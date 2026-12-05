@@ -900,9 +900,37 @@ func _draw() -> void:
 			draw_rect(Rect2(0, vs.y - e, vs.x, e), hc2)
 			draw_rect(Rect2(0, 0, e, vs.y), hc2)
 			draw_rect(Rect2(vs.x - e, 0, e, vs.y), hc2)
+	_draw_hit_dirs(c)
 	# atordoado: tela branca
 	if player.stun > 0.01:
 		draw_rect(Rect2(Vector2.ZERO, vs), Color(1, 1, 1, clampf(player.stun * 1.25, 0.0, 1.0)))
+
+## de onde vieram os tiros que me acertaram: arco vermelho em volta do centro, apontando para o atirador
+func _draw_hit_dirs(c: Vector2) -> void:
+	if player.hit_from.is_empty():
+		return
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var now := Time.get_ticks_msec() * 0.001
+	var keep := []
+	for e in player.hit_from:
+		var age: float = now - float(e.t)
+		if age > 2.2:
+			continue
+		keep.append(e)
+		var to: Vector3 = (e.p as Vector3) - player.global_position
+		var lc: Vector3 = cam.global_transform.basis.inverse() * to
+		var ang := atan2(lc.x, -lc.z)            # 0 = na frente, + = à direita
+		var a := clampf(1.0 - age / 2.2, 0.0, 1.0)
+		var mid := -PI * 0.5 + ang
+		var R := 150.0
+		draw_arc(c, R, mid - 0.32, mid + 0.32, 20, Color(0.95, 0.08, 0.05, 0.85 * a), 7.0, true)
+		var tip := c + Vector2(cos(mid), sin(mid)) * (R + 22.0)
+		var l := c + Vector2(cos(mid - 0.07), sin(mid - 0.07)) * (R + 6.0)
+		var r := c + Vector2(cos(mid + 0.07), sin(mid + 0.07)) * (R + 6.0)
+		draw_colored_polygon(PackedVector2Array([tip, l, r]), Color(0.95, 0.08, 0.05, 0.9 * a))
+	player.hit_from = keep
 
 func _draw_scope(vs: Vector2, c: Vector2, z: float) -> void:
 	var r := vs.y * 0.47

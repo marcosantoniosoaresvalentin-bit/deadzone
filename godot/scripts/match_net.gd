@@ -61,7 +61,7 @@ func setup(m, info: Dictionary) -> void:
 	bots.on_remote_hit = func(i: int, d: float, h: bool): _ev({"k": "bh", "i": i, "d": d, "h": h})
 	bots.remote_player = func(id: String): return peers.get(id, {})
 	bots.remote_ids = func(): return peers.keys()
-	bots.on_hit_remote = func(id: String, d: float, h: bool, by: String): _ev({"k": "hit", "to": id, "d": d, "h": h, "by": by})
+	bots.on_hit_remote = func(id: String, d: float, h: bool, by: String, src: Vector3): _ev({"k": "hit", "to": id, "d": d, "h": h, "by": by, "sx": src.x, "sy": src.y, "sz": src.z})
 	bots.on_kill_remote = func(id: String, nm: String): _ev({"k": "kill", "to": id, "n": nm})
 	bots.on_revive_remote = func(id: String, p: float): _ev({"k": "rv", "to": id, "p": p})
 	bots.on_shot = func(i: int): _shots[i] = int(_shots.get(i, 0)) + 1
@@ -132,6 +132,8 @@ func _event(d: Dictionary) -> void:
 		"hit":                                      # um bot me acertou
 			if to == me and not player.dead:
 				player.killer = String(d.get("by", ""))
+				if d.has("sx"):
+					player.mark_hit(Vector3(float(d.sx), float(d.sy), float(d.sz)))
 				player.hurt(float(d.d), bool(d.h))
 		"kill":                                     # derrubei um bot (o dono avisa)
 			if to == me:

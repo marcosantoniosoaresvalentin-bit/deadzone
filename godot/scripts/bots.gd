@@ -33,6 +33,7 @@ var kills := 0              # quantos o jogador derrubou
 var alive := 0
 var player                  # o jogador (alvo e quem conta abates)
 var gun                     # armas do jogador (som e traçante dos tiros dos bots)
+var doors                   # portas do mapa (bot abre a porta fechada que está no caminho)
 var zone                    # zona segura (zone.gd)
 var dmg_by_player := 0.0    # dano que o jogador causou (fim de partida)
 var on_player_kill: Callable    # (nome) o jogador derrubou alguém
@@ -302,8 +303,17 @@ func _walk(b: Dictionary, dt: float) -> void:
 	var tgt: Vector2 = b.t
 	var d: Vector2 = (tgt - p).normalized()
 	var sp: float = 5.5 if b.run else 1.6
-	p += d * sp * dt
-	n.position = Vector3(p.x, world.ground(p.x, p.y, n.position.y + 2.0), p.y)
+	var mvd := _move(b, d * sp * dt)
+	if mvd == Vector2.ZERO:
+		# parede no caminho: depois de um tempinho escolhe outro rumo (para um lado livre)
+		b.stuck = float(b.get("stuck", 0.0)) + dt
+		if float(b.stuck) > 0.5:
+			b.stuck = 0.0
+			b.t = _free_spot(b, p)
+		_anim(b, "Idle")
+		return
+	b.stuck = 0.0
+	d = mvd.normalized()
 	n.rotation.y = lerp_angle(n.rotation.y, atan2(d.x, d.y), minf(1.0, dt * 8.0))
 	_anim(b, "Run" if b.run else "Walk")
 	if b.ap:
@@ -409,7 +419,14 @@ func _find_target(b: Dictionary):
 			best = o
 	if best == null:
 		return null
-	if not _sees(p + Vector3(0, 1.5, 0), _tpos(best)):
+	var tpb := _tpos(best)
+	# campo de visão: só nota quem está na frente (perto, ou levando tiro, percebe em volta)
+	if bd > 7.0 and float(b.angry) <= 0.0:
+		var fw := Vector2(sin(n.rotation.y), cos(n.rotation.y))
+		var td := Vector2(tpb.x - p.x, tpb.z - p.z).normalized()
+		if fw.dot(td) < 0.34:
+			return null
+	if not _sees(p + Vector3(0, 1.5, 0), tpb):
 		return null
 	return best
 
@@ -417,7 +434,70 @@ func _sees(a: Vector3, c: Vector3) -> bool:
 	var q := PhysicsRayQueryParameters3D.create(a, c)
 	if player:
 		q.exclude = [player.get_rid()]
-	return get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+	var h := get_world_3d().direct_space_state.intersect_ray(q)
+	return h.is_empty() or (h.position as Vector3).distance_to(c) < 0.25
+
+## anda "step" (x, z) sem atravessar parede: raio na altura do joelho e do peito; encostou na parede,
+## desliza ao longo dela; porta fechada no caminho, abre. Devolve o quanto andou (zero = bloqueado).
+func _move(b: Dictionary, step: Vector2) -> Vector2:
+	var L := step.length()
+	if L < 1e-5:
+		return Vector2.ZERO
+	var n: Node3D = b.n
+	var me := n.global_position
+	var hit := _wall(me, Vector3(step.x, 0, step.y) / L, L + 0.35)
+	if not hit.is_empty():
+		if doors:
+			var id: int = doors.door_of(hit)
+			if id >= 0:
+				doors.open(id, me)
+				return Vector2.ZERO
+		var nn := Vector2(hit.normal.x, hit.normal.z)
+		if nn.length() < 0.1:
+			return Vector2.ZERO
+		nn = nn.normalized()
+		var sl := step - nn * step.dot(nn)
+		var sL := sl.length()
+		if sL < L * 0.2:
+			return Vector2.ZERO
+		sl = sl / sL * L
+		if not _wall(me, Vector3(sl.x, 0, sl.y) / L, L + 0.35).is_empty():
+			return Vector2.ZERO
+		step = sl
+	var q := Vector2(me.x, me.z) + step
+	# chão no novo ponto: de pouco acima do pé (degrau/rampa sobe; teto e andar de cima não contam)
+	var top := Vector3(q.x, me.y + 0.6 + L, q.y)
+	var rq := PhysicsRayQueryParameters3D.create(top, top - Vector3(0, 60, 0), 1)
+	if player:
+		rq.exclude = [player.get_rid()]
+	var g := get_world_3d().direct_space_state.intersect_ray(rq)
+	if g.is_empty():
+		return Vector2.ZERO
+	n.position = Vector3(q.x, (g.position as Vector3).y, q.y)
+	return step
+
+func _wall(me: Vector3, dir: Vector3, dist: float) -> Dictionary:
+	var ss := get_world_3d().direct_space_state
+	for h in [0.55, 1.35]:
+		var a: Vector3 = me + Vector3(0, h, 0)
+		var q := PhysicsRayQueryParameters3D.create(a, a + dir * dist, 1)
+		if player:
+			q.exclude = [player.get_rid()]
+		var r := ss.intersect_ray(q)
+		if not r.is_empty() and absf((r.normal as Vector3).y) < 0.7:
+			return r
+	return {}
+
+## preso: um ponto perto para um lado sem parede
+func _free_spot(b: Dictionary, p: Vector2) -> Vector2:
+	var me: Vector3 = (b.n as Node3D).global_position
+	var a0 := randf() * TAU
+	for k in 8:
+		var a := a0 + k * TAU / 8.0
+		var d := Vector3(sin(a), 0, cos(a))
+		if _wall(me, d, 4.0).is_empty():
+			return p + Vector2(d.x, d.z) * randf_range(5.0, 12.0)
+	return p + Vector2(randf_range(-6, 6), randf_range(-6, 6))
 
 ## luta: vira para o alvo, anda um pouco de lado, atira em rajadas e recarrega
 func _fight(b: Dictionary, dt: float) -> void:
@@ -447,8 +527,9 @@ func _fight(b: Dictionary, dt: float) -> void:
 			var lm := Vector3(cos(n.rotation.y), 0, -sin(n.rotation.y))
 			anim = "AimWalkL" if side.dot(lm) > 0.0 else "AimWalkR"
 	if mv != Vector3.ZERO:
-		var p := Vector2(me.x, me.z) + Vector2(mv.x, mv.z) * dt
-		n.position = Vector3(p.x, world.ground(p.x, p.y, me.y + 2.0), p.y)
+		if _move(b, Vector2(mv.x, mv.z) * dt) == Vector2.ZERO:
+			b.strafe = -float(b.strafe)          # parede do lado: vai para o outro
+			anim = "Idle"
 	_anim(b, anim)
 	# arma
 	if b.rl > 0.0:
@@ -456,6 +537,21 @@ func _fight(b: Dictionary, dt: float) -> void:
 		if b.rl <= 0.0:
 			b.mag = int(W.mag)
 		return
+	# só atira vendo o alvo agora (dos olhos e do cano): atrás de parede, casa ou morro não tem tiro
+	b.vis_t = float(b.get("vis_t", 0.0)) - dt
+	if float(b.vis_t) <= 0.0:
+		b.vis_t = 0.12
+		b.vis = _sees(me + Vector3(0, 1.5, 0), tp) and _sees(me + Vector3(0, 1.45, 0) + (b.aim as Vector3) * 0.75, tp)
+	if not b.vis:
+		b.lost = float(b.get("lost", 0.0)) + dt
+		b.burst = 0
+		if float(b.lost) > 1.2:
+			b.tgt = null                         # perdeu de vista: volta a procurar
+			b.lost = 0.0
+		return
+	if float(b.get("lost", 0.0)) > 0.0:
+		b.lost = 0.0
+		b.react = maxf(float(b.react), randf_range(0.25, 0.5) / float(b.skill))   # reapareceu: tempo para mirar de novo
 	b.react = float(b.react) - dt
 	b.cd = float(b.cd) - dt
 	if b.react > 0.0 or b.cd > 0.0:
@@ -503,7 +599,10 @@ func _shoot(b: Dictionary, W: Dictionary, tp: Vector3, dist: float) -> void:
 		var dp := mz.distance_to(player.global_position)
 		if dp < 420.0:
 			gun.remote_shot_sound(mz, b.w)
-			if dp < 220.0 and randf() < 0.6:
+			# tiro em você: traçante sempre, saindo do cano do atirador (dá para ver de onde vem)
+			if b.tgt is String and b.tgt == "P":
+				gun._tracer(mz, end, true)
+			elif dp < 220.0 and randf() < 0.6:
 				gun._tracer(mz, end)
 	if not hit:
 		return
@@ -513,9 +612,10 @@ func _shoot(b: Dictionary, W: Dictionary, tp: Vector3, dist: float) -> void:
 		dmg *= 2.2
 	if b.tgt is String and String(b.tgt).begins_with("R:"):
 		if on_hit_remote.is_valid():
-			on_hit_remote.call(String(b.tgt).substr(2), dmg * 0.85, head, String(b.name) + "|" + String(b.w))
+			on_hit_remote.call(String(b.tgt).substr(2), dmg * 0.85, head, String(b.name) + "|" + String(b.w), mz)
 	elif b.tgt is String:
 		player.set("killer", String(b.name) + "|" + String(b.w))
+		player.mark_hit(mz)
 		player.hurt(dmg * 0.85, head)
 	else:
 		var t: Dictionary = b.tgt

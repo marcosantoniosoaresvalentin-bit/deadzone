@@ -70,6 +70,19 @@ var stun := 0.0              # atordoado (0..1)
 var immortal := false        # campo de treino: ninguém morre
 var respawn_cb: Callable     # Vila de Treino: renascer em vez de voltar ao lobby
 var hurt_cb: Callable        # HUD: tela vermelha ao levar dano
+var hit_from: Array = []     # HUD: de onde vieram os tiros que me acertaram [{"p": posição do atirador, "t": hora}]
+
+## um tiro me acertou vindo de "src" (o HUD mostra a direção por um tempo)
+func mark_hit(src: Vector3) -> void:
+	var now := Time.get_ticks_msec() * 0.001
+	for e in hit_from:
+		if (e.p as Vector3).distance_to(src) < 3.0:
+			e.p = src
+			e.t = now
+			return
+	hit_from.append({"p": src, "t": now})
+	if hit_from.size() > 6:
+		hit_from.pop_front()
 var death_cb: Callable       # partida: morreu (mostra o fim de partida em vez de voltar direto ao lobby)
 var killer := ""             # quem derrubou: "nome|arma" (bot) ou "zona"
 ## caído (modos em equipe): em vez de morrer cai ferido se ainda tem parceiro de pé; sangra até morrer
