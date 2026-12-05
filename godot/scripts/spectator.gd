@@ -575,7 +575,7 @@ func _build() -> void:
 		_info.add_child(row)
 		DZUI.icon(row, String(d[1]), Vector2(4, 2), 22, Color(1, 0.4, 0.38) if d[0] == "dg" else Color.WHITE)
 		DZUI.label(row, String(d[2]) + ":", Vector2(36, 1), 17, Color(0.9, 0.9, 0.92))
-		var v := DZUI.label(row, "", Vector2(150, 0), 18, Color.WHITE, false, true)
+		var v := DZUI.label(row, "", Vector2(172, 0), 18, Color.WHITE, false, true)
 		_stat_rows[d[0]] = [row, v]
 	# equipe
 	_team_box = _panel(root, Vector2.ZERO, Vector2(330, 60), INK, RED)
