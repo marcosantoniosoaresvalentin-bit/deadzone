@@ -367,6 +367,7 @@ func _physics_process(dt: float) -> void:
 	if not is_on_floor():
 		velocity.y -= GRAVITY * dt
 	var vy := velocity.y
+	_step_up(dt)
 	move_and_slide()
 	# no ar / aterrissagem
 	if is_on_floor():
@@ -1249,6 +1250,34 @@ func _finish_use() -> void:
 		boost = minf(100.0, boost + float(it.boost))
 
 ## onde soltar algo: aos pés, um pouco à frente
+## degraus (entrada das casas, calçadas, escadas): andando contra um degrau baixo, o personagem sobe sozinho
+const STEP_H := 0.42
+func _step_up(dt: float) -> void:
+	if not is_on_floor() or velocity.y > 0.5:
+		return
+	var hv := Vector3(velocity.x, 0, velocity.z)
+	if hv.length() < 0.2:
+		return
+	var ahead := hv.normalized() * maxf(hv.length() * dt, 0.12)
+	var tr := global_transform
+	if not test_move(tr, ahead):
+		return                                   # nada na frente
+	var up := Vector3(0, STEP_H, 0)
+	if test_move(tr, up):
+		return                                   # teto em cima
+	var t2 := tr.translated(up)
+	if test_move(t2, ahead):
+		return                                   # alto demais: é parede, não degrau
+	var t3 := t2.translated(ahead)
+	var col := KinematicCollision3D.new()
+	if not test_move(t3, -up, col):
+		return                                   # não tem chão do outro lado
+	if col.get_normal().y < 0.7:
+		return
+	var rise: float = (t3.origin + col.get_travel()).y - tr.origin.y
+	if rise > 0.02:
+		global_position.y += rise + 0.01
+
 func drop_pos() -> Vector3:
 	var f := Vector3(sin(model.rotation.y), 0, cos(model.rotation.y))
 	var p := global_position + f * 0.6 + Vector3(randf_range(-0.3, 0.3), 0, randf_range(-0.3, 0.3))
