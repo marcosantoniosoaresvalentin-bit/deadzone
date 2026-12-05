@@ -68,6 +68,7 @@ func _pick_pic() -> void:
 
 func _ready() -> void:
 	Game.init()
+	get_viewport().scaling_3d_scale = 1.0     # resolução 3D cheia (a partida não pode deixar reduzida)
 	Game.music.call_deferred("lobby")     # o carregamento some, intervalo, e o tema entra
 	_scene3d()
 	_ui()

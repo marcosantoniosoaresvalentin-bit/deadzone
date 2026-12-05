@@ -536,8 +536,9 @@ func cycle_quality() -> void:
 	apply_quality()
 
 func apply_quality() -> void:
-	var vp := get_viewport()
-	vp.scaling_3d_scale = [0.6, 0.8, 1.0][quality]
+	# resolução 3D sempre cheia: no modo de desenho do celular (Godot 4.3), reduzir a resolução 3D faz
+	# sumirem pedaços dos modelos (camiseta, tênis, olhos e boca do personagem, partes dos veículos)
+	get_viewport().scaling_3d_scale = 1.0
 	sun.shadow_enabled = quality == 2
 	if not _air_view:
 		player.cam.far = [900.0, 1300.0, 1800.0][quality]
