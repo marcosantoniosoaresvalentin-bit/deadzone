@@ -6,6 +6,7 @@ const PG := preload("res://scripts/pings.gd")
 const YEL := Color(1.0, 0.79, 0.2)
 const RAD := 170.0
 var center := Vector2.ZERO
+var pivot := Vector2.INF       # onde o dedo apertou o botão: a direção é contada a partir daqui (girar em volta do botão)
 var hi := -1
 var on_pick: Callable          # (tipo)
 var _tex := {}
@@ -15,7 +16,8 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	visible = false
 
-func open(at: Vector2) -> void:
+func open(at: Vector2, from := Vector2.INF) -> void:
+	pivot = from
 	var vs := get_viewport_rect().size
 	center = Vector2(clampf(at.x, RAD + 80, vs.x - RAD - 80), clampf(at.y, RAD + 60, vs.y - RAD - 60))
 	hi = -1
@@ -33,10 +35,10 @@ func _slot_pos(i: int) -> Vector2:
 	return center + Vector2(cos(a), sin(a)) * RAD
 
 func point(p: Vector2) -> void:
-	var d := p - center
+	var d := p - (center if pivot == Vector2.INF else pivot)
 	var h := -1
 	var n := PG.WHEEL.size()
-	if d.length() > 60.0:
+	if d.length() > (60.0 if pivot == Vector2.INF else 26.0):
 		var a := fposmod(atan2(d.y, d.x) + PI * 0.5 + PI / float(n), TAU)
 		h = int(a / (TAU / float(n))) % n
 	if h != hi:

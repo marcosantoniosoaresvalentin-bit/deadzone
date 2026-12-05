@@ -320,21 +320,46 @@ func _open_wheel() -> void:
 	if player.dead or player.downed or player.air != DZPlayer.Air.NONE:
 		return
 	_wheel_finger = -1
+	var p0 := Vector2.INF
 	for k in hud._touch:
 		if (hud._touch[k] as Dictionary).get("e", {}).get("c") == b_emote:
 			_wheel_finger = k
-	wheel.open(get_viewport_rect().size * 0.5)
+			p0 = hud._touch[k].p0
+	# a roda aparece no meio da tela, mas a escolha segue o dedo girando em volta do botão
+	wheel.open(get_viewport_rect().size * 0.5, p0)
+
+func _finger_idx(btn: Control) -> int:
+	for k in hud._touch:
+		if (hud._touch[k] as Dictionary).get("e", {}).get("c") == btn:
+			return int(k)
+	return -1
+
+## onde o dedo apertou o botão (para a roda de marcar girar em volta dele)
+func _finger_p0(btn: Control) -> Vector2:
+	for k in hud._touch:
+		if (hud._touch[k] as Dictionary).get("e", {}).get("c") == btn:
+			return hud._touch[k].p0
+	return Vector2.INF
 
 func _input(e: InputEvent) -> void:
 	if pwheel and pwheel.visible and (e is InputEventScreenDrag or e is InputEventMouseMotion):
-		pwheel.point(e.position)
+		# só o dedo que segura o botão de marcar gira a roda
+		var pf := _finger_idx(b_ping)
+		if (e is InputEventScreenDrag and (pf < 0 or e.index == pf)) or (e is InputEventMouseMotion and pf < 0):
+			pwheel.point(e.position)
 	if wheel == null or not wheel.visible:
 		return
+	# só o dedo que segura o botão escolhe (o outro pode continuar andando)
 	if e is InputEventScreenDrag:
-		wheel.point(e.position)
+		if _wheel_finger < 0 or e.index == _wheel_finger:
+			wheel.point(e.position)
 	elif e is InputEventMouseMotion:
-		wheel.point(e.position)
-	elif (e is InputEventScreenTouch and not e.pressed) or (e is InputEventMouseButton and not e.pressed):
+		if _wheel_finger < 0:
+			wheel.point(e.position)
+	elif e is InputEventScreenTouch and not e.pressed:
+		if _wheel_finger < 0 or e.index == _wheel_finger:
+			wheel.pick(e.position)
+	elif e is InputEventMouseButton and not e.pressed and _wheel_finger < 0:
 		wheel.pick(e.position)
 
 func _mn_call(f: String) -> void:
@@ -792,7 +817,7 @@ func _process(dt: float) -> void:
 	var pg0 = player.get_parent().get("pings")
 	b_ping.visible = ground and free and pg0 != null and not player.downed
 	if _ping_t >= 0 and not pwheel.visible and Time.get_ticks_msec() - _ping_t > 250:
-		pwheel.open(get_viewport_rect().size * 0.5)
+		pwheel.open(get_viewport_rect().size * 0.5, _finger_p0(b_ping))
 	b_swap.visible = ground and swap_btn_on() and not player.downed and (player.inv.slots[0] != null or player.inv.slots[1] != null or player.inv.slots[2] != null)
 	if not ground and bag_panel.is_open():
 		_open_bag(false)

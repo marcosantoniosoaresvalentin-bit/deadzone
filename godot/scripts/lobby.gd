@@ -287,11 +287,16 @@ func _scene3d() -> void:
 	if ap and ap.has_animation("Idle"):
 		ap.play("Idle")
 
+var _eat_t := 0
 # arrastar no meio da tela gira o personagem; tocar nele abre a roda de emotes
 func _unhandled_input(e: InputEvent) -> void:
 	if wheel and wheel.visible:
 		if (e is InputEventScreenTouch or e is InputEventMouseButton) and e.pressed:
 			wheel.pick(e.position)
+			_eat_t = Time.get_ticks_msec() + 450     # o resto desse toque (soltar, clique repetido) não reabre a roda
+		return
+	if Time.get_ticks_msec() < _eat_t and (e is InputEventScreenTouch or e is InputEventMouseButton):
+		_tap_t = -100000
 		return
 	if (e is InputEventScreenTouch or e is InputEventMouseButton) and e.pressed:
 		_tap0 = e.position

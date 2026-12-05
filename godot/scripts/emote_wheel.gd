@@ -6,6 +6,7 @@ const EM := preload("res://scripts/emotes.gd")
 const YEL := Color(1.0, 0.79, 0.2)
 const RAD := 165.0
 var center := Vector2.ZERO
+var pivot := Vector2.INF       # onde o dedo apertou o botão: a direção é contada a partir daqui (girar em volta do botão)
 var slots: Array = []
 var hi := -1
 var on_pick: Callable          # (id)
@@ -18,7 +19,8 @@ func _ready() -> void:
 	visible = false
 	_font = Game.font_title
 
-func open(at: Vector2) -> void:
+func open(at: Vector2, from := Vector2.INF) -> void:
+	pivot = from
 	slots = EM.wheel()
 	var vs := get_viewport_rect().size
 	center = Vector2(clampf(at.x, RAD + 70, vs.x - RAD - 70), clampf(at.y, RAD + 70, vs.y - RAD - 70))
@@ -38,9 +40,9 @@ func _slot_pos(i: int) -> Vector2:
 
 ## dedo/ponteiro em "p": acende o lugar apontado
 func point(p: Vector2) -> void:
-	var d := p - center
+	var d := p - (center if pivot == Vector2.INF else pivot)
 	var h := -1
-	if d.length() > 55.0:
+	if d.length() > (55.0 if pivot == Vector2.INF else 26.0):
 		var a := fposmod(atan2(d.y, d.x) + PI * 0.5 + PI / float(EM.SLOTS), TAU)
 		h = int(a / (TAU / float(EM.SLOTS))) % EM.SLOTS
 	if h != hi:
