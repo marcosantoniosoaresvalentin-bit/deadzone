@@ -1,4 +1,5 @@
-## teste do modo de troca de arma (só no computador)
+## teste do botão de alternar arma (só no computador): os lugares das armas funcionam sempre
+## (tocar pega, tocar de novo na que está na mão guarda); o botão é só um recurso a mais
 extends Node
 func _shot(nm: String) -> void:
 	for a in OS.get_cmdline_user_args():
@@ -13,29 +14,28 @@ func _ready() -> void:
 	var hc = main.hud.combat
 	p.inv.slots[0] = {"id": "rifle_assault_west", "mag": 30, "att": {}}
 	p.inv.slots[2] = {"id": "pistol_compact_west", "mag": 12, "att": {}}
-	Game.settings.swap_mode = 0
-	await _w(0.3)
+	for on in [1, 0]:
+		Game.settings.swap_btn = on
+		await _w(0.3)
+		var nm := "ATIVADO" if on == 0 else "DESATIVADO"
+		var seq := []
+		for i in [2, 0, 0, 2, 2]:
+			hc._slot_tap(i)
+			await _w(0.5)
+			seq.append(p.inv.hand)
+		print("SW botão %s: visível=%s | toques nos lugares 3,1,1,3,3 -> mão %s (esperado [2, 0, -1, 2, -1])" % [nm, hc.b_swap.visible, seq])
+	p.inv.slots[1] = {"id": "shotgun_pump_west", "mag": 5, "att": {}}
+	var seq2 := []
+	for i in 4:
+		hc.next_weapon()
+		await _w(0.5)
+		seq2.append(p.inv.hand)
+	print("SW botão de alternar (3 armas, começando sem arma): toques -> mão %s" % [seq2])
+	hc._slot_tap(1)
+	await _w(0.5)
+	print("SW depois do botão (arma 1 na mão), tocar no lugar 2 -> mão %d (pega a 2 = 1)" % p.inv.hand)
 	hc._slot_tap(2)
 	await _w(0.6)
-	print("SW manual: botão de trocar visível=%s, tocou no lugar 3 -> mão=%d" % [hc.b_swap.visible, p.inv.hand])
-	Game.settings.swap_mode = 1
-	await _w(0.3)
-	hc._slot_tap(0)
-	await _w(0.4)
-	print("SW automático: botão visível=%s, tocou no ícone do lugar 1 -> mão=%d (não troca)" % [hc.b_swap.visible, p.inv.hand])
-	var seq := []
-	for i in 4:
-		hc.next_weapon()
-		await _w(0.6)
-		seq.append(p.inv.hand)
-	print("SW automático (lugares 1 e 3, lugar 2 vazio): toques -> mão %s" % [seq])
-	p.inv.slots[1] = {"id": "shotgun_pump_west", "mag": 5, "att": {}}
-	seq = []
-	for i in 4:
-		hc.next_weapon()
-		await _w(0.6)
-		seq.append(p.inv.hand)
-	print("SW automático (3 armas): toques -> mão %s" % [seq])
-	_shot("sw_auto")
-	Game.settings.swap_mode = 0
+	_shot("sw_botao")
+	Game.settings.swap_btn = 1
 	get_tree().quit()

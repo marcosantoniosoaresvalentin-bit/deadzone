@@ -14,7 +14,7 @@ const SECTIONS := [["basico", "Básico", "gear"], ["modo", "Modo de Jogo", "targ
 	["grafico", "Gráficos e Som", "volume"], ["idioma", "Idiomas", "globe"], ["conta", "Conta e Avisos", "doc"]]
 ## padrão do jogo de cada parte (o Restaurar volta só a parte que está aberta)
 const DEFAULTS := {
-	"basico0": {"fire_aux": 1, "fire_mode": 0, "run_mode": 1, "crouch_mode": 0, "swap_mode": 0, "interact_mode": 0},
+	"basico0": {"fire_aux": 1, "fire_mode": 0, "run_mode": 1, "crouch_mode": 0, "swap_btn": 1, "interact_mode": 0},
 	"basico1": {"show_fps": true, "fps60": true, "btn_alpha": 0, "auto_pick_on": true, "auto_gear": true, "auto_pick": {}},
 	"controles": {"sens": 70, "sens_rd": 60, "sens_2x": 55, "sens_8x": 40, "sens_eye": 80},
 	"grafico": {"quality": -1, "music": 70, "master": 100},
@@ -25,7 +25,7 @@ const NAMES := {
 	"fire_mode": ["Modo de disparo", ["Apenas atirar", "Focar atirando", "Focar e atirar"]],
 	"run_mode": ["Modo de corrida", ["Manual", "Automático", "Misto"]],
 	"crouch_mode": ["Modo de agachamento", ["Tocar", "Segurar", "Misto"]],
-	"swap_mode": ["Modo de troca de arma", ["Manual", "Automática"]],
+	"swap_btn": ["Botão de alternar arma", ["Ativado", "Desativado"]],
 	"interact_mode": ["Modo de interação", ["Tocar", "Segurar"]],
 	"auto_pick_on": ["Coleta automática", null], "auto_gear": ["Trocar por equipamento melhor", null], "auto_pick": ["Quantidade de cada item", null],
 	"show_fps": ["Mostrar FPS", null], "fps60": ["Taxa de quadros", null], "btn_alpha": ["Transparência dos botões", ["Nenhuma", "Média", "Alta"]],
@@ -164,8 +164,8 @@ func show_section(k: String) -> void:
 				_choice("run", "Modo de corrida", ["Manual", "Automático", "Misto"], clampi(int(S.get("run_mode", 1)), 0, 2), func(i): _put("run_mode", i))
 				# agachar: tocar liga/desliga, segurar agacha só enquanto segura, misto faz os dois
 				_choice("crouch", "Modo de agachamento", ["Tocar", "Segurar", "Misto"], clampi(int(S.get("crouch_mode", 0)), 0, 2), func(i): _put("crouch_mode", i))
-				# troca de arma: tocando no ícone (Manual) ou pelo botão que passa para a próxima (Automática)
-				_choice("swap", "Modo de troca de arma", ["Manual", "Automática"], clampi(int(S.get("swap_mode", 0)), 0, 1), func(i): _put("swap_mode", i))
+				# botão extra que passa para a próxima arma (tocar nos lugares das armas funciona sempre)
+				_choice("swap", "Botão de alternar arma", ["Ativado", "Desativado"], clampi(int(S.get("swap_btn", 1)), 0, 1), func(i): _put("swap_btn", i))
 			else:
 				_head("Configurações Avançadas")
 				_choice("fps", "Mostrar FPS", ["Ligado", "Desligado"], 0 if S.get("show_fps", true) else 1, func(i): _put("show_fps", i == 0))

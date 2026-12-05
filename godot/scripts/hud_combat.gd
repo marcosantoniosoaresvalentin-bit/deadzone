@@ -31,7 +31,7 @@ var b_arsenal: Button            # treino: abrir a lojinha (Arsenal) perto do ba
 var b_revive: Button             # perto de parceiro caído: segurar para reanimar
 var b_emote: Button              # segurar: abre a roda de emotes
 var b_cancel: Button             # X: cancelar o tiro da sniper
-var b_swap: Button               # troca de arma (modo Automático)
+var b_swap: Button               # botão extra de alternar arma (configurações: Ativado)
 var b_ping: Button               # marcar / mensagens táticas
 var pwheel: Control
 var _ping_t := -1
@@ -372,13 +372,15 @@ func _ping_up() -> void:
 	_ping_t = -1
 
 ## modo de troca de arma (configurações): 0 Manual (toca no ícone da arma), 1 Automática (botão de trocar)
-static func swap_mode() -> int:
-	return clampi(int(Game.settings.get("swap_mode", 0)), 0, 1)
+## botão de alternar arma ligado nas configurações (é só um recurso a mais: os lugares das armas
+## continuam funcionando sempre)
+static func swap_btn_on() -> bool:
+	return int(Game.settings.get("swap_btn", 1)) == 0
 
 ## toque no lugar de uma arma: no Manual escolhe essa arma; no Automático os ícones só mostram as armas
+## tocar no lugar de uma arma: pega essa arma; tocar de novo na que está na mão guarda (fica sem arma)
 func _slot_tap(i: int) -> void:
-	if swap_mode() == 0:
-		gun.equip(i)
+	gun.equip(i)
 
 ## botão de trocar: próxima arma na ordem dos lugares (pula os vazios; depois da última volta à primeira)
 func next_weapon() -> void:
@@ -893,7 +895,7 @@ func _process(dt: float) -> void:
 	b_ping.visible = ground and pg0 != null and not player.downed
 	if _ping_t >= 0 and not pwheel.visible and Time.get_ticks_msec() - _ping_t > 250:
 		pwheel.open(get_viewport_rect().size * 0.5)
-	b_swap.visible = ground and swap_mode() == 1 and not player.downed and (player.inv.slots[0] != null or player.inv.slots[1] != null or player.inv.slots[2] != null)
+	b_swap.visible = ground and swap_btn_on() and not player.downed and (player.inv.slots[0] != null or player.inv.slots[1] != null or player.inv.slots[2] != null)
 	if not ground and bag_panel.visible:
 		_open_bag(false)
 	hud._light(b_aim, gun.ads)
