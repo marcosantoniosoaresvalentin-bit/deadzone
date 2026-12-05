@@ -47,6 +47,7 @@ const ISLAND_C := Vector2(-19.0, -31.0)    # centro da ilha
 const ISLAND_R := 1700.0
 const DZPoses = preload("res://scripts/poses.gd")
 const DZSteps = preload("res://scripts/steps.gd")
+const DZAuto = preload("res://scripts/autopick.gd")
 const STEP_MARKS := {"Walk": [0.0, 0.5], "Run": [0.0, 0.5], "CrouchWalk": [0.25, 0.75],
 	"AimWalkF": [0.0, 0.5], "AimWalkL": [0.0, 0.5], "AimWalkR": [0.0, 0.5], "AimWalkB": [0.38, 0.88]}
 const DZItems = preload("res://scripts/items.gd")
@@ -89,6 +90,7 @@ var _emote_slot := -1
 var veh = null               # buggy/helicóptero onde estou sentado (dirigindo/pilotando)
 var _veh_slot := -1          # arma que estava na mão (volta ao descer)
 var _look_idle := 9.0        # tempo sem mexer a câmera (no veículo ela volta para trás dele sozinha)
+var _ap_t := 0.0             # próxima passada da coleta automática
 var rope := {}               # subindo/descendo a corda: {a, b, out, face, up, y}
 
 var cam_side := 0.5          # câmera atrás do ombro direito (m para o lado)
@@ -374,6 +376,11 @@ func _physics_process(dt: float) -> void:
 		_air += dt
 	_animate(moving, dir.length(), dt)
 	_ground_cam(dt, aiming)
+	# coleta automática (configurações → Avançado)
+	_ap_t -= dt
+	if _ap_t <= 0.0:
+		_ap_t = 0.25
+		DZAuto.tick(self)
 	# não deixa cair no mar para sempre
 	if global_position.y < -20:
 		_to_beach()

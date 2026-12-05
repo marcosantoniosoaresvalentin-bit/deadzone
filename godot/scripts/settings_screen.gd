@@ -15,7 +15,7 @@ const SECTIONS := [["basico", "Básico", "gear"], ["modo", "Modo de Jogo", "targ
 ## padrão do jogo de cada parte (o Restaurar volta só a parte que está aberta)
 const DEFAULTS := {
 	"basico0": {"fire_aux": 1, "fire_mode": 0, "run_mode": 1, "crouch_mode": 0, "swap_mode": 0, "interact_mode": 0},
-	"basico1": {"show_fps": true, "fps60": true, "btn_alpha": 0},
+	"basico1": {"show_fps": true, "fps60": true, "btn_alpha": 0, "auto_pick_on": true, "auto_gear": true, "auto_pick": {}},
 	"controles": {"sens": 70, "sens_rd": 60, "sens_2x": 55, "sens_8x": 40, "sens_eye": 80},
 	"grafico": {"quality": -1, "music": 70, "master": 100},
 }
@@ -27,6 +27,7 @@ const NAMES := {
 	"crouch_mode": ["Modo de agachamento", ["Tocar", "Segurar", "Misto"]],
 	"swap_mode": ["Modo de troca de arma", ["Manual", "Automática"]],
 	"interact_mode": ["Modo de interação", ["Tocar", "Segurar"]],
+	"auto_pick_on": ["Coleta automática", null], "auto_gear": ["Trocar por equipamento melhor", null], "auto_pick": ["Quantidade de cada item", null],
 	"show_fps": ["Mostrar FPS", null], "fps60": ["Taxa de quadros", null], "btn_alpha": ["Transparência dos botões", ["Nenhuma", "Média", "Alta"]],
 	"sens": ["Sensibilidade geral", null], "sens_rd": ["Mira holográfica", null], "sens_2x": ["Lunetas 2x e 4x", null],
 	"sens_8x": ["Luneta 8x", null], "sens_eye": ["Olhadinha", null],
@@ -35,6 +36,7 @@ const NAMES := {
 
 var root: Control
 var body: Control
+var bscroll: ScrollContainer
 var sec := "basico"
 var sub := 0                 # Básico/Avançado (só na seção Básico)
 var _menu_btns := {}
@@ -74,10 +76,16 @@ func _ready() -> void:
 	DZUI.icon(close, "close", Vector2(16, 12), 28)
 	DZUI.hit(close, func(): queue_free())
 	_menu(vs)
+	# as opções rolam quando a seção é maior que a tela
+	bscroll = ScrollContainer.new()
+	bscroll.position = Vector2(300, 96)
+	bscroll.size = Vector2(vs.x - 316, vs.y - 104)
+	bscroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	root.add_child(bscroll)
 	body = Control.new()
-	body.position = Vector2(300, 96)
 	body.size = Vector2(vs.x - 330, vs.y - 110)
-	root.add_child(body)
+	body.custom_minimum_size = body.size
+	bscroll.add_child(body)
 	_toast = _panel(root, Vector2((vs.x - 420) * 0.5, vs.y * 0.5 - 50), Vector2(420, 100), Color(0.08, 0.02, 0.03, 0.96), RED)
 	_toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var tl := DZUI.label(_toast, "EM BREVE", Vector2(0, 14), 60, Color.WHITE, true)
@@ -165,6 +173,11 @@ func show_section(k: String) -> void:
 					_put("fps60", i == 1)
 					Engine.max_fps = 60 if i == 1 else 30)
 				_choice("eye", "Transparência dos botões", ["Nenhuma", "Média", "Alta"], int(S.get("btn_alpha", 0)), func(i): _put("btn_alpha", i))
+				_head("Coleta automática")
+				_choice("bag", "Coleta automática", ["Ligado", "Desligado"], 0 if S.get("auto_pick_on", true) else 1, func(i): _put("auto_pick_on", i == 0))
+				_choice("helmet", "Trocar por equipamento melhor", ["Ligado", "Desligado"], 0 if S.get("auto_gear", true) else 1, func(i): _put("auto_gear", i == 0))
+				var ed := _info("bag", "Quantidade de cada item", "Configurar  ›")
+				DZUI.hit(ed, _open_autopick)
 			_reset()
 		"modo":
 			_head("Modo de Jogo")
@@ -203,9 +216,21 @@ func show_section(k: String) -> void:
 			for a in ["Termos de uso", "Política de privacidade", "Fale conosco"]:
 				var r := _info("doc", a, "›")
 				DZUI.hit(r, _soon)
+	_fit_body()
+	bscroll.scroll_vertical = 0
 
 # ---------------- peças ----------------
 ## abas de cima (Básico / Avançado), inclinadas; a escolhida fica vermelha
+func _fit_body() -> void:
+	body.custom_minimum_size = Vector2(body.size.x, maxf(bscroll.size.y, _y + 100.0))
+	_pass_drag(body)
+
+## arrastar o dedo começando em cima de um botão também rola a lista
+static func _pass_drag(n: Node) -> void:
+	for c in n.find_children("*", "Control", true, false):
+		if (c as Control).mouse_filter == Control.MOUSE_FILTER_STOP:
+			(c as Control).mouse_filter = Control.MOUSE_FILTER_PASS
+
 func _subtabs(names: Array) -> void:
 	for i in names.size():
 		var b := Panel.new()
@@ -396,8 +421,10 @@ func _val_txt(k: String, v) -> String:
 		return String(n[1][clampi(int(v), 0, (n[1] as Array).size() - 1)])
 	if k == "fps60":
 		return "60 FPS" if v else "30 FPS"
-	if k == "show_fps":
+	if k in ["show_fps", "auto_pick_on", "auto_gear"]:
 		return "Ligado" if v else "Desligado"
+	if k == "auto_pick":
+		return "Padrão do jogo"
 	if k == "quality":
 		return "Automática"
 	return str(v)
@@ -499,9 +526,133 @@ func _confirm_restore() -> void:
 	tw2.parallel().tween_property(box, "scale", Vector2.ONE, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw2.parallel().tween_property(box, "modulate:a", 1.0, 0.18)
 
+## editor da coleta automática: cada item real do jogo com − quantidade +, em grupos; SALVAR grava,
+## CANCELAR descarta o que foi mexido
+func _open_autopick() -> void:
+	var A = load("res://scripts/autopick.gd")
+	var work: Dictionary = A.limits()
+	var vs := root.get_viewport_rect().size
+	var dim := ColorRect.new()
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.color = Color(0, 0, 0, 0.66)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	root.add_child(dim)
+	var W := minf(900.0, vs.x - 80.0)
+	var H := vs.y - 60.0
+	var box := Panel.new()
+	box.size = Vector2(W, H)
+	box.position = (vs - box.size) * 0.5
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.06, 0.065, 0.08, 0.99)
+	sb.border_color = RED
+	sb.set_border_width_all(2)
+	sb.border_width_top = 6
+	sb.set_corner_radius_all(8)
+	box.add_theme_stylebox_override("panel", sb)
+	dim.add_child(box)
+	DZUI.label(box, "COLETA AUTOMÁTICA", Vector2(28, 16), 38, Color.WHITE, true)
+	var hint := DZUI.label(box, "Quanto de cada item pegar sozinho (0 = não pegar). Respeita o espaço da mochila.", Vector2(30, 70), 18, Color(0.78, 0.8, 0.84))
+	hint.add_theme_font_override("font", font_b)
+	var sc := ScrollContainer.new()
+	sc.position = Vector2(20, 104)
+	sc.size = Vector2(W - 40, H - 104 - 90)
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	box.add_child(sc)
+	var list := VBoxContainer.new()
+	list.custom_minimum_size = Vector2(W - 60, 0)
+	list.add_theme_constant_override("separation", 6)
+	sc.add_child(list)
+	for g in A.GROUPS:
+		var gh := Label.new()
+		gh.text = String(g[0]).to_upper()
+		gh.add_theme_font_override("font", Game.font_title)
+		gh.add_theme_font_size_override("font_size", 24)
+		gh.add_theme_color_override("font_color", Color(1, 0.55, 0.5))
+		list.add_child(gh)
+		for e in g[1]:
+			var key: String = e[0]
+			var step: int = e[1]
+			var mx: int = e[2]
+			var row := Panel.new()
+			row.custom_minimum_size = Vector2(W - 60, 58)
+			var rsb := StyleBoxFlat.new()
+			rsb.bg_color = INK
+			rsb.border_color = LINE
+			rsb.set_border_width_all(1)
+			rsb.set_corner_radius_all(4)
+			row.add_theme_stylebox_override("panel", rsb)
+			list.add_child(row)
+			var ic := TextureRect.new()
+			var ip := "res://assets/icons/loot/%s.png" % key.replace(":", "_")
+			ic.texture = load(ip) if ResourceLoader.exists(ip) else null
+			ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			ic.position = Vector2(10, 5)
+			ic.size = Vector2(60, 48)
+			ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			row.add_child(ic)
+			var nl := Label.new()
+			nl.text = A.name_of(key)
+			nl.position = Vector2(82, 14)
+			nl.add_theme_font_override("font", font_b)
+			nl.add_theme_font_size_override("font_size", 21)
+			nl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			row.add_child(nl)
+			var val := Label.new()
+			val.add_theme_font_override("font", Game.font_title)
+			val.add_theme_font_size_override("font_size", 28)
+			val.add_theme_color_override("font_color", CYAN)
+			val.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			val.position = Vector2(W - 60 - 190, 10)
+			val.size = Vector2(90, 38)
+			val.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			row.add_child(val)
+			var show := func():
+				var v: int = int(work[key])
+				val.text = "não" if v <= 0 else str(v)
+			show.call()
+			for d in [[-1, W - 60 - 250, "−"], [1, W - 60 - 96, "+"]]:
+				var b := Panel.new()
+				b.position = Vector2(d[1], 7)
+				b.size = Vector2(56, 44)
+				var bsb := StyleBoxFlat.new()
+				bsb.bg_color = RED if d[0] > 0 else Color(0.03, 0.035, 0.045)
+				bsb.border_color = Color(1, 1, 1, 0.2)
+				bsb.set_border_width_all(1)
+				bsb.set_corner_radius_all(4)
+				b.add_theme_stylebox_override("panel", bsb)
+				row.add_child(b)
+				var bl := Label.new()
+				bl.text = d[2]
+				bl.size = b.size
+				bl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				bl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+				bl.add_theme_font_size_override("font_size", 30)
+				bl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				b.add_child(bl)
+				var sign: int = d[0]
+				DZUI.hit(b, func():
+					work[key] = clampi(int(work[key]) + sign * step, 0, mx)
+					show.call())
+	_pass_drag(list)
+	var bc := _panel(box, Vector2(W - 432, H - 74), Vector2(196, 56), Color(0.03, 0.035, 0.045, 0.95), Color(1, 1, 1, 0.25))
+	var lc := DZUI.label(bc, "CANCELAR", Vector2(0, 8), 28, Color(0.85, 0.87, 0.9), true)
+	lc.size = Vector2(196, 40)
+	lc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	DZUI.hit(bc, func(): dim.queue_free())
+	var bk := _panel(box, Vector2(W - 222, H - 74), Vector2(196, 56), RED, Color(1, 0.6, 0.55))
+	var lk := DZUI.label(bk, "SALVAR", Vector2(0, 8), 28, Color.WHITE, true)
+	lk.size = Vector2(196, 40)
+	lk.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	DZUI.hit(bk, func():
+		Game.settings["auto_pick"] = work.duplicate()
+		Game.save()
+		dim.queue_free())
+	set_meta("ap_work", work)        # (teste)
+
 func _apply_defaults(D: Dictionary) -> void:
 	for k in D:
-		Game.settings[k] = D[k]
+		Game.settings[k] = D[k].duplicate() if D[k] is Dictionary else D[k]
 	Engine.max_fps = 60 if Game.settings.fps60 else 30
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(0.0001, float(Game.settings.get("master", 100)) / 100.0)))
 	if Game.music:
