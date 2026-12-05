@@ -13,9 +13,9 @@ const ENGINE := 2600.0       # força do motor (N, por roda de tração)
 const BRAKE := 38.0
 const HP := 260.0
 const GEARS := [0.0, 7.5, 13.5, 20.0, 27.0]    # velocidade em que cada marcha termina
-const SEAT := Vector3(0.43, 0.30, -0.62)       # onde fica a origem do personagem sentado (no carro)
-const SEATS := [SEAT, Vector3(-0.43, 0.30, -0.62)]   # motorista e passageiro
-const EXIT := Vector3(1.7, 0.0, -0.4)
+const SEAT := Vector3(0.4, 0.42, -0.2)       # onde fica a origem do personagem sentado (no carro)
+const SEATS := [SEAT, Vector3(-0.4, 0.42, -0.2)]   # motorista e passageiro
+const EXIT := Vector3(1.75, 0.0, -0.2)
 const CAM_LEN := 6.2
 const CAM_H := 1.9
 const ANIM_STEER := 0.35
@@ -66,7 +66,7 @@ func _ready() -> void:
 	add_child(_body_vis)
 	_steer_node = M.steer
 	# carroceria: caixa da lataria + caixa da gaiola (capotar não atravessa o chão)
-	for b in [[Vector3(1.8, 0.62, 3.55), Vector3(0, 0.78, -0.08)], [Vector3(1.45, 0.6, 1.9), Vector3(0, 1.38, -0.45)]]:
+	for b in [[Vector3(1.65, 0.55, 3.7), Vector3(0, 0.76, 0.0)], [Vector3(1.5, 0.62, 2.0), Vector3(0, 1.33, -0.35)]]:
 		var cs := CollisionShape3D.new()
 		var bs := BoxShape3D.new()
 		bs.size = b[0]

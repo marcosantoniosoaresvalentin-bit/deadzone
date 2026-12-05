@@ -31,6 +31,8 @@ func _ready() -> void:
 			seq = [[1.5, "net0"], [1.6, "netmove"], [5.0, "solta_rede"], [5.1, "mede"], [5.5, "mede"], [6.5, "mede"], [7.5, "mede"], [8.0, "fim"]]
 		"troca":
 			seq = [[1.5, "perto_buggy"], [1.9, "shot:tr_botoes"], [2.0, "pas"], [3.0, "shot:tr0_passageiro"], [3.2, "troca"], [3.5, "gas"], [7.0, "solta"], [7.2, "mede"], [7.5, "fim"]]
+		"banco":
+			seq = [[1.5, "perto_buggy"], [2.2, "act"], [4.0, "quadril"], [4.1, "perto_cam"], [4.3, "shot:bn_lado"], [4.4, "perto_cam2"], [4.6, "shot:bn_frente"], [4.7, "fim"]]
 		"lista":
 			seq = [[6.0, "lista"], [6.1, "fim"]]
 		"roda":
@@ -150,6 +152,12 @@ func _process(dt: float) -> void:
 				V._physics_process(0.016)
 				V.enter(V.near_pas)
 				print("VT passageiro: veh=%s banco=%d anim=%s" % [p.veh != null, p.veh_seat, p._cur_anim])
+			"quadril":
+				var sk := DZAnim.find_skeleton(p.model)
+				for bn in ["Hips", "Head", "LeftFoot", "LeftHand", "RightHand"]:
+					var bi := sk.find_bone(bn)
+					var gp: Vector3 = (sk.global_transform * sk.get_bone_global_pose(bi)).origin
+					print("VT osso %s local carro=%s" % [bn, p.veh.global_transform.affine_inverse() * gp])
 			"troca":
 				print("VT pode trocar=%s" % V.can_swap())
 				V.swap_seat()

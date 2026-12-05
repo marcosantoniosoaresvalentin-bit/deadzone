@@ -2,25 +2,25 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dsyras00ouyq"
-path="res://.godot/imported/buggy_1.webp-41b929be9fe76393b4a67c30fcc24f28.ctex"
+uid="uid://bb43pbax35bsq"
+path="res://.godot/imported/buggy_0.jpg-2fe17e41e9fb69506594f2dbdc2b5cd2.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "2a11da435c3f8d6aca056c0a892bb2f1"
+"md5": "898beaef1726dcaf4999ddb79aa22490"
 }
 
 [deps]
 
-source_file="res://assets/vehicles/buggy_1.webp"
-dest_files=["res://.godot/imported/buggy_1.webp-41b929be9fe76393b4a67c30fcc24f28.ctex"]
+source_file="res://assets/vehicles/buggy_0.jpg"
+dest_files=["res://.godot/imported/buggy_0.jpg-2fe17e41e9fb69506594f2dbdc2b5cd2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=1
 compress/high_quality=false
-compress/lossy_quality=0.7
+compress/lossy_quality=0.82
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
