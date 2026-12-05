@@ -17,6 +17,9 @@ var on_add: Callable      # partida online: item novo no chão (vai para os outr
 var on_take: Callable     # partida online: item saiu do chão (some para os outros)
 var player: Node3D
 var _t := 0.0
+var shown := {}          # ids com objeto 3D agora
+var _vis_ids: Array = []  # fila da checagem "a câmera enxerga?"
+var _vis_i := 0
 var _w_total := 0.0
 
 ## sem o loot do mapa (campo de treino: os itens ficam nas mesas)
@@ -130,6 +133,7 @@ func remove(id: int) -> Dictionary:
 		on_take.call(id)
 	var it: Dictionary = items[id]
 	items.erase(id)
+	shown.erase(id)
 	var c := _cell(it.pos)
 	if grid.has(c):
 		(grid[c] as Array).erase(id)
@@ -178,6 +182,48 @@ func _seen(p: Vector3, q: Vector3) -> bool:
 		ex.append(h.rid)          # gente e veículos não escondem o item
 	return true
 
+## a câmera enxerga o item? Atrás de parede, piso, teto ou porta fechada ele nem é desenhado (o que
+## aparece na tela é igual; dentro das casas quase todo o loot fica escondido da rua e pesava muito).
+## Uns itens por quadro (todos em poucos quadros); fora da tela fica ligado (virar a câmera não pisca).
+func _occlude() -> void:
+	if shown.is_empty():
+		return
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	if _vis_i >= _vis_ids.size():
+		_vis_ids = shown.keys()
+		_vis_i = 0
+	var cp := cam.global_position
+	var ss := get_world_3d().direct_space_state
+	var n := clampi(_vis_ids.size() / 5 + 1, 24, 160)
+	var rq := PhysicsRayQueryParameters3D.new()
+	rq.collision_mask = 1
+	if player is CollisionObject3D:
+		rq.exclude = [(player as CollisionObject3D).get_rid()]
+	while n > 0 and _vis_i < _vis_ids.size():
+		var id = _vis_ids[_vis_i]
+		_vis_i += 1
+		n -= 1
+		if not items.has(id):
+			continue
+		var it: Dictionary = items[id]
+		var nd = it.node
+		if nd == null or not is_instance_valid(nd):
+			continue
+		var q: Vector3 = it.pos
+		var see := true
+		if q.distance_to(cp) > 5.0 and cam.is_position_in_frustum(q + Vector3(0, 0.2, 0)):
+			see = false
+			for h in [0.2, 0.55]:
+				rq.from = cp
+				rq.to = q + Vector3(0, h, 0)
+				var r := ss.intersect_ray(rq)
+				if r.is_empty() or (r.position as Vector3).distance_to(rq.to) < 0.35 or not (r.collider is StaticBody3D):
+					see = true
+					break
+		(nd as Node3D).visible = see
+
 func _show(id: int) -> void:
 	var it: Dictionary = items[id]
 	if it.node:
@@ -188,6 +234,7 @@ func _show(id: int) -> void:
 		add_child(mb)
 		mb.global_transform = Transform3D(Basis(Vector3.UP, it.rot), it.pos)
 		it.node = mb
+		shown[id] = true
 		return
 	var mi := MeshInstance3D.new()
 	mi.mesh = DZModels.item(key)
@@ -199,13 +246,24 @@ func _show(id: int) -> void:
 	add_child(mi)
 	mi.global_transform = Transform3D(b, it.pos - Vector3(0, a.position.y - 0.005, 0))
 	it.node = mi
+	shown[id] = true
 
 func _process(dt: float) -> void:
+	if player == null:
+		return
+	_occlude()
 	_t -= dt
-	if _t > 0.0 or player == null:
+	if _t > 0.0:
 		return
 	_t = 0.3
 	var p := player.global_position
+	# longe: some (todos os que estão desenhados, não só os da vizinhança: quem andou/voou deixa para trás)
+	for id in shown.keys():
+		var it: Dictionary = items[id]
+		if (it.pos as Vector3).distance_to(p) > HIDE and it.node:
+			(it.node as Node).queue_free()
+			it.node = null
+			shown.erase(id)
 	if p.y > 250.0:
 		return          # no avião / bem alto: não precisa
 	var c := _cell(p)
@@ -218,9 +276,5 @@ func _process(dt: float) -> void:
 			for id in grid[cc]:
 				var it: Dictionary = items[id]
 				var d := (it.pos as Vector3).distance_to(p)
-				if d < SHOW:
-					if it.node == null:
-						_show(id)
-				elif d > HIDE and it.node:
-					(it.node as Node).queue_free()
-					it.node = null
+				if d < SHOW and it.node == null:
+					_show(id)
