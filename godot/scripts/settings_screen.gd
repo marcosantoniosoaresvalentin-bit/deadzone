@@ -13,7 +13,7 @@ const CYAN := Color(0.25, 0.85, 0.95)
 const SECTIONS := [["basico", "Básico", "gear"], ["modo", "Modo de Jogo", "target"], ["controles", "Controles", "aim"],
 	["grafico", "Gráficos e Som", "volume"], ["idioma", "Idiomas", "globe"], ["conta", "Conta e Avisos", "doc"]]
 const DEFAULTS := {
-	"basico": {"fire_left": true, "show_fps": true, "fps60": true, "btn_alpha": 0},
+	"basico": {"fire_aux": 0, "show_fps": true, "fps60": true, "btn_alpha": 0},
 	"controles": {"sens": 70, "sens_rd": 60, "sens_2x": 55, "sens_8x": 40, "sens_eye": 80},
 	"grafico": {"quality": -1, "music": 70, "master": 100},
 }
@@ -21,6 +21,7 @@ const DEFAULTS := {
 var root: Control
 var body: Control
 var sec := "basico"
+var sub := 0                 # Básico/Avançado (só na seção Básico)
 var _menu_btns := {}
 var _toast: Panel
 var _tw: Tween
@@ -104,6 +105,8 @@ func _menu(vs: Vector2) -> void:
 		y += 74.0
 
 func show_section(k: String) -> void:
+	if k != sec:
+		sub = 0
 	sec = k
 	for kk in _menu_btns:
 		var b: Panel = _menu_btns[kk]
@@ -126,14 +129,19 @@ func show_section(k: String) -> void:
 	_y = 0.0
 	match k:
 		"basico":
-			_head("Configurações Básicas")
+			_subtabs(["Básico", "Avançado"])
 			var S: Dictionary = Game.settings
-			_choice("fire", "Botão de atirar da esquerda", ["Ligado", "Desligado"], 0 if S.get("fire_left", true) else 1, func(i): _put("fire_left", i == 0))
-			_choice("fps", "Mostrar FPS", ["Ligado", "Desligado"], 0 if S.get("show_fps", true) else 1, func(i): _put("show_fps", i == 0))
-			_choice("fps", "Taxa de quadros", ["30 FPS", "60 FPS"], 1 if S.get("fps60", true) else 0, func(i):
-				_put("fps60", i == 1)
-				Engine.max_fps = 60 if i == 1 else 30)
-			_choice("eye", "Transparência dos botões", ["Nenhuma", "Média", "Alta"], int(S.get("btn_alpha", 0)), func(i): _put("btn_alpha", i))
+			if sub == 0:
+				_head("Configurações Básicas")
+				# botão de disparo auxiliar (o pequeno da esquerda): sempre, nunca ou só com a mira aberta
+				_choice("fire", "Botão de disparo auxiliar", ["Ativado", "Desativado", "Ativo ao mirar"], clampi(int(S.get("fire_aux", 0)), 0, 2), func(i): _put("fire_aux", i))
+			else:
+				_head("Configurações Avançadas")
+				_choice("fps", "Mostrar FPS", ["Ligado", "Desligado"], 0 if S.get("show_fps", true) else 1, func(i): _put("show_fps", i == 0))
+				_choice("fps", "Taxa de quadros", ["30 FPS", "60 FPS"], 1 if S.get("fps60", true) else 0, func(i):
+					_put("fps60", i == 1)
+					Engine.max_fps = 60 if i == 1 else 30)
+				_choice("eye", "Transparência dos botões", ["Nenhuma", "Média", "Alta"], int(S.get("btn_alpha", 0)), func(i): _put("btn_alpha", i))
 			_reset()
 		"modo":
 			_head("Modo de Jogo")
@@ -174,6 +182,41 @@ func show_section(k: String) -> void:
 				DZUI.hit(r, _soon)
 
 # ---------------- peças ----------------
+## abas de cima (Básico / Avançado), inclinadas; a escolhida fica vermelha
+func _subtabs(names: Array) -> void:
+	for i in names.size():
+		var b := Panel.new()
+		b.position = Vector2(i * 250.0 + 8.0, _y)
+		b.size = Vector2(244, 54)
+		var sb := StyleBoxFlat.new()
+		sb.skew = Vector2(-0.22, 0)
+		sb.set_border_width_all(2)
+		sb.set_corner_radius_all(3)
+		if i == sub:
+			sb.bg_color = RED
+			sb.border_color = Color(1, 0.6, 0.55)
+			sb.shadow_color = Color(RED.r, RED.g, RED.b, 0.5)
+			sb.shadow_size = 10
+		else:
+			sb.bg_color = Color(0.03, 0.035, 0.045, 0.95)
+			sb.border_color = Color(1, 1, 1, 0.14)
+		b.add_theme_stylebox_override("panel", sb)
+		body.add_child(b)
+		var l := Label.new()
+		l.text = names[i]
+		l.size = b.size
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		l.add_theme_font_override("font", font_b)
+		l.add_theme_font_size_override("font_size", 24)
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(l)
+		var k := i
+		DZUI.hit(b, func():
+			sub = k
+			show_section(sec))
+	_y += 70.0
+
 var _y := 0.0
 
 func _head(txt: String) -> void:
