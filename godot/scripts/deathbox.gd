@@ -128,7 +128,7 @@ func _make(bid: int, nm: String, pos: Vector3, rot: float, list: Array) -> void:
 		var x: Dictionary = e[3] if e.size() > 3 and e[3] is Dictionary else {}
 		_put_entry(bid, iid, String(e[1]), int(e[2]), x, pos)
 		ids.append(iid)
-	boxes[bid] = {"pos": pos, "rot": rot, "nm": nm, "ids": ids, "node": null, "t0": Time.get_ticks_msec(), "empty_t": -1.0}
+	boxes[bid] = {"pos": pos, "rot": rot, "nm": nm, "ids": ids, "node": null, "t0": Time.get_ticks_msec(), "empty_t": -1.0, "touched": false}
 	_changed()
 
 func _put_entry(bid: int, iid: int, key: String, n: int, x: Dictionary, pos: Vector3) -> void:
@@ -246,6 +246,8 @@ func _granted(d: Dictionary) -> void:
 	var left := int(d.get("left", -1))
 	if left >= 0 and loot.items.has(iid):
 		var it: Dictionary = loot.items[iid]
+		if left < int(it.n):
+			_touch(int(it.get("box", -1)))
 		if left <= 0:
 			_drop_entry(iid)
 		else:
@@ -290,6 +292,15 @@ func _put_in(bid: int, iid: int, key: String, n: int, x: Dictionary, pos: Vector
 	else:
 		loot.add_id(iid, key, n, pos + Vector3(randf_range(-0.4, 0.4), 0.02, randf_range(-0.4, 0.4)), randf() * TAU, x)
 	_changed()
+
+## alguém já pegou algo da caixa: a luz apaga (em todos, porque a resposta da autoridade chega em todos)
+func _touch(bid: int) -> void:
+	if not boxes.has(bid) or bool(boxes[bid].touched):
+		return
+	boxes[bid].touched = true
+	var nd = boxes[bid].node
+	if nd and is_instance_valid(nd) and (nd as Node).has_meta("beam"):
+		((nd as Node).get_meta("beam") as Node3D).visible = false
 
 func _drop_entry(iid: int) -> void:
 	var it: Dictionary = loot.items.get(iid, {})
@@ -360,7 +371,7 @@ func _process(dt: float) -> void:
 		if now - int(pending[iid]) > PENDING_MAX:
 			pending.erase(iid)
 
-## o modelo: caixa militar + faixa de luz fraca subindo (vê de longe que tem loot ali) + nome de quem era
+## o modelo: caixa militar + faixa de luz fraca subindo enquanto ninguém pegou nada (sem nome em cima)
 func _node(b: Dictionary) -> Node3D:
 	if _scene == null:
 		_scene = load(MODEL)
@@ -392,19 +403,8 @@ func _node(b: Dictionary) -> Node3D:
 	mat.shader = sh
 	beam.material_override = mat
 	root.add_child(beam)
-	var lb := Label3D.new()
-	lb.text = String(b.nm)
-	lb.font_size = 40
-	lb.pixel_size = 0.004
-	lb.outline_size = 10
-	lb.modulate = Color(1, 0.85, 0.45)
-	lb.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	lb.no_depth_test = false
-	lb.position.y = 1.05
-	lb.visibility_range_end = 22.0
-	if Game.font_title:
-		lb.font = Game.font_title
-	root.add_child(lb)
+	root.set_meta("beam", beam)
+	beam.visible = not bool(b.get("touched", false))
 	return root
 
 func _changed() -> void:
