@@ -412,8 +412,10 @@ func _perfil() -> void:
 	var soc: Node = get_tree().root.get_node_or_null("Social")
 	if soc:
 		nf = soc.friends().size()
-	DZUI.icon(fb, "friends", Vector2(12, 7), 28, YEL)
-	DZUI.label(fb, ("%d amigo" if nf == 1 else "%d amigos") % nf, Vector2(50, 7), 20, Color.WHITE, false, true)
+	DZUI.icon(fb, "friends", Vector2(10, 7), 28, YEL)
+	DZUI.label(fb, str(nf), Vector2(44, 7), 20, Color.WHITE, false, true)
+	DZUI.icon(fb, "thumb", Vector2(120, 6), 28, YEL)
+	DZUI.label(fb, str(int(P.get("likes", 0))), Vector2(154, 7), 20, Color.WHITE, false, true)
 	# ranques e temporada
 	var y := 148.0
 	var cw := (W - 16) / 3.0

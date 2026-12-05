@@ -19,6 +19,8 @@ const NADE = preload("res://scripts/nade.gd")
 
 var player
 var inv
+var shots_fired := 0         # disparos (precisão no fim da partida)
+var shots_hit := 0           # disparos que acertaram alguém
 var bots
 var loot
 var hold
@@ -596,6 +598,9 @@ func _try_fire(W: Dictionary) -> void:
 			_tracer(muzzle, p)
 			if net:
 				net.shot(muzzle, p, String(w.id))
+	shots_fired += 1
+	if hit_any:
+		shots_hit += 1
 	if hit_any and hit_cb.is_valid():
 		hit_cb.call(killed)
 	# clarão, som e recuo

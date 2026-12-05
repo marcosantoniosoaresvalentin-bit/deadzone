@@ -393,6 +393,15 @@ func _match_tick(dt: float) -> void:
 			_vic_t += dt
 			if _vic_t > 1.2:
 				_end(true)
+	elif bots.team_size > 1 and spectating:
+		# você foi eliminado: a equipe decide (todos fora: derrota; inimigos acabaram: vitória da equipe)
+		_spec_tick(dt)
+		if not team_alive():
+			_end(false)
+		elif bots.enemy_teams_alive() <= 0:
+			_vic_t += dt
+			if _vic_t > 1.2:
+				_end(true)
 
 ## parceiro caído perto o bastante para reanimar
 func revive_target():
@@ -467,7 +476,104 @@ func _on_dead() -> void:
 	var k := String(player.killer)
 	if k != "" and k != "zona":
 		_feed(k.split("|")[0], false)
+	publish_result()
+	# equipe: se ainda tem parceiro de pé, você acompanha a equipe até o fim (vitória ou derrota da equipe)
+	if bots and bots.team_size > 1 and team_alive():
+		get_tree().create_timer(2.6).timeout.connect(_spectate)
+		return
 	get_tree().create_timer(2.6).timeout.connect(func(): _end(false))
+
+## algum membro da equipe ainda está na partida (bot parceiro ou jogador de verdade, vivo ou caído)
+func team_alive() -> bool:
+	for b in bots.list:
+		if int(b.team) == 0 and not b.dead:
+			return true
+	if mnet:
+		for id in mnet.peers:
+			var e: Dictionary = mnet.peers[id]
+			if not bool(e.dead) and mnet._present(String(id)):
+				return true
+	return false
+
+## meus números do fim de partida para os parceiros (match_result.gd)
+func publish_result() -> void:
+	if mnet:
+		mnet.publish_result(load("res://scripts/match_result.gd").mine(self))
+		if mnet.is_host:
+			mnet.publish_ai(load("res://scripts/match_result.gd").host_part(self))
+
+# ---------------- acompanhando a equipe (você foi eliminado) ----------------
+var spectating := false
+var _spec_cam: Camera3D
+var _spec_i := 0
+var _spec_ui: CanvasLayer
+var _spec_name: Label
+
+func _spec_targets() -> Array:
+	var out := []
+	for b in bots.list:
+		if int(b.team) == 0 and not b.dead:
+			out.append([b.n, String(b.name)])
+	if mnet:
+		for id in mnet.peers:
+			var e: Dictionary = mnet.peers[id]
+			if not bool(e.dead) and mnet._present(String(id)):
+				out.append([e.model, String(e.get("n", id))])
+	return out
+
+func _spectate() -> void:
+	if ended or not player.dead or spectating:
+		return
+	spectating = true
+	if hud:
+		hud.visible = false
+		hud.set_process_input(false)
+	_spec_cam = Camera3D.new()
+	add_child(_spec_cam)
+	_spec_cam.fov = 70.0
+	_spec_cam.far = player.cam.far
+	_spec_cam.global_transform = player.cam.global_transform
+	_spec_cam.make_current()
+	_spec_ui = CanvasLayer.new()
+	_spec_ui.layer = 12
+	add_child(_spec_ui)
+	var sr := Control.new()
+	sr.set_anchors_preset(Control.PRESET_FULL_RECT)
+	sr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_spec_ui.add_child(sr)
+	var vs := get_viewport().get_visible_rect().size
+	var top := DZUI.panel(sr, Vector2(vs.x * 0.5 - 260, 18), Vector2(520, 70), Color(0.03, 0.03, 0.04, 0.85), 4, Color(0.9, 0.1, 0.12))
+	var t := DZUI.label(top, "ELIMINADO", Vector2(0, 0), 30, Color(1, 0.35, 0.32), true)
+	t.size = Vector2(520, 40)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_spec_name = DZUI.label(top, "", Vector2(0, 38), 18, Color.WHITE, false, true)
+	_spec_name.size = Vector2(520, 26)
+	_spec_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	for i in 2:
+		var b := DZUI.panel(sr, Vector2(vs.x * 0.5 + (-340 if i == 0 else 276), 22), Vector2(64, 62), Color(0.03, 0.03, 0.04, 0.85), 4, Color(1, 1, 1, 0.25))
+		DZUI.icon(b, "back" if i == 0 else "next", Vector2(14, 13), 36)
+		var dir := -1 if i == 0 else 1
+		DZUI.hit(b, func(): _spec_i += dir)
+	# sair antes do fim: resultado de eliminado (a equipe continua jogando)
+	var ex := DZUI.panel(sr, Vector2(vs.x - 110, vs.y - 110), Vector2(86, 86), Color(0.72, 0.04, 0.06, 0.92), 43, Color(1, 0.4, 0.35))
+	DZUI.icon(ex, "hud/exit", Vector2(21, 21), 44)
+	DZUI.hit(ex, func(): _end(false, "out"))
+
+func _spec_tick(dt: float) -> void:
+	var T := _spec_targets()
+	if T.is_empty() or _spec_cam == null:
+		return
+	_spec_i = posmod(_spec_i, T.size())
+	var n: Node3D = T[_spec_i][0]
+	_spec_name.text = "Acompanhando: " + String(T[_spec_i][1])
+	var tp := n.global_position + Vector3(0, 1.5, 0)
+	var back := _spec_cam.global_position - tp
+	back.y = 0.0
+	if back.length() < 0.1:
+		back = Vector3(0, 0, 1)
+	var want := tp + back.normalized() * 4.6 + Vector3(0, 1.4, 0)
+	_spec_cam.global_position = _spec_cam.global_position.lerp(want, minf(1.0, dt * 4.0))
+	_spec_cam.look_at(tp, Vector3.UP)
 
 # ---------------- chat de abates ----------------
 func _me_who() -> Dictionary:
@@ -517,17 +623,26 @@ func _feed(nm: String, mine: bool) -> void:
 	if hud and hud.combat:
 		hud.combat._feed.append([nm, mine, Time.get_ticks_msec()])
 
-## fim de partida: colocação, estatísticas e prêmios; salva no perfil
-func _end(win: bool) -> void:
+## fim de partida: colocação, estatísticas e prêmios; salva no perfil.
+## state "out": você saiu antes do fim (estava eliminado, a equipe ainda jogando) — sem colocação final.
+func _end(win: bool, state := "") -> void:
 	if ended:
 		return
 	ended = true
 	var place := 1 if win else (bots.enemy_teams_alive() + 1 if bots.team_size > 1 else bots.alive + 1)
+	if state == "out":
+		place = 0
 	var tot := BOTS_N + 1
 	if bots.team_size > 1:
 		tot = int(ceil(float(BOTS_N + 1) / float(bots.team_size)))
-	var st := {"win": win, "place": place, "total": tot, "kills": bots.kills, "dmg": bots.dmg_by_player,
-		"time": alive_t, "dist": walked, "killer": player.killer, "hs": bots.hs_kills}
+	if _spec_ui:
+		_spec_ui.queue_free()
+		_spec_ui = null
+	var st := {"win": win, "state": state if state != "" else ("win" if win else "loss"), "place": place, "total": tot,
+		"kills": bots.kills, "dmg": int(bots.dmg_by_player), "time": int(alive_t), "dist": int(walked), "killer": player.killer,
+		"hs": bots.hs_kills, "dur": int(match_t), "tab": String(minfo.get("tab", Game.sel.tab)), "team": String(minfo.get("team", Game.sel.get("team", "solo"))),
+		"map": String(Game.sel.get("map", ""))}
+	publish_result()
 	var me = load("res://scripts/match_end.gd").new()
 	add_child(me)
 	me.show_result(st)

@@ -601,8 +601,7 @@ func _process(dt: float) -> void:
 		searching = false
 		# equipe: o dono avisa todos (mesma partida: avião, zona e loot iguais)
 		var so = social.soc
-		var info := {"seed": randi() % 1000000, "tab": Game.sel.tab, "map": Game.sel.map, "team": Game.sel.team,
-			"m": so.members(), "host": so.me, "t0": int(Time.get_unix_time_from_system()) + 2}
+		var info: Dictionary = so.new_match_info()
 		Game.sel["match"] = info
 		if so.in_team():
 			so.start_match(info)

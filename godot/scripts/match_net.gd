@@ -43,6 +43,8 @@ var epoch := 0           # quantas vezes trocou quem roda os bots
 var _host_seen := 0      # último pacote dos bots (ms)
 var _gone := {}          # quem saiu da partida
 var _elect_t := 0.0
+var results := {}        # fim de partida: id -> números de cada jogador ("ai": assistências e bots parceiros, de quem roda os bots)
+var likes := {}          # curtidas desta partida: id -> {quem curtiu: true}
 
 func setup(m, info: Dictionary) -> void:
 	main = m
@@ -137,10 +139,48 @@ func _rx(topic: String, d: Dictionary) -> void:
 		epoch = ep
 		_host_seen = Time.get_ticks_msec()
 		bots.apply_snapshot(d, _anims)
+	elif k.begins_with("r/"):
+		var rid := k.substr(2)
+		if rid != me and not d.is_empty():
+			results[rid] = d
 	elif k == "e":
 		if String(d.get("from", "")) == me:
 			return
 		_event(d)
+
+# ---------------- fim de partida ----------------
+## identificador desta partida (dono + semente)
+func match_id() -> String:
+	return room.substr(ROOT.length()).trim_suffix("/")
+
+## meus números do fim de partida (guardados no servidor: quem abrir o resultado depois também recebe)
+func publish_result(d: Dictionary) -> void:
+	if mq:
+		mq.publish(room + "r/" + me, d, true)
+
+## quem roda os bots manda as assistências e os números dos bots parceiros
+func publish_ai(d: Dictionary) -> void:
+	if mq and is_host:
+		results["ai"] = d
+		mq.publish(room + "r/ai", d, true)
+
+## curtir um jogador desta partida (uma vez por jogador; não dá para curtir a si mesmo)
+func like(id: String) -> bool:
+	if id == me or id == "" or liked(id):
+		return false
+	if not likes.has(id):
+		likes[id] = {}
+		likes[id][me] = true
+	else:
+		likes[id][me] = true
+	_ev({"k": "like", "to": id})
+	return true
+
+func liked(id: String) -> bool:
+	return (likes.get(id, {}) as Dictionary).has(me)
+
+func like_count(id: String) -> int:
+	return (likes.get(id, {}) as Dictionary).size()
 
 func _event(d: Dictionary) -> void:
 	var to := String(d.get("to", ""))
@@ -185,6 +225,15 @@ func _event(d: Dictionary) -> void:
 			var pt = get_parent().get("pet")
 			if pt:
 				pt.remote(d)
+		"like":                                     # alguém curtiu um jogador da partida
+			var lf := String(d.get("from", ""))
+			if not likes.has(to):
+				likes[to] = {}
+			if lf != "" and lf != to and not (likes[to] as Dictionary).has(lf):
+				likes[to][lf] = true
+				if to == me:
+					Game.profile["likes"] = int(Game.profile.get("likes", 0)) + 1     # fica no perfil
+					Game.save()
 		"bye":                                      # saiu da partida
 			var pid := String(d.get("from", ""))
 			_gone[pid] = true

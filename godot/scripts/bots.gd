@@ -37,6 +37,18 @@ var doors                   # portas do mapa (bot abre a porta fechada que está
 var zone                    # zona segura (zone.gd)
 var dmg_by_player := 0.0    # dano que o jogador causou (fim de partida)
 var hs_kills := 0           # abates do jogador com tiro na cabeça (perfil)
+var assists := {}           # quem ajudou num abate (machucou e outro terminou): "P" você, "b<i>" bot, "R:<id>" parceiro online
+
+## quem atacou, como chave (fim de partida: assistências)
+static func akey(by) -> String:
+	if by is Dictionary:
+		return "b%d" % int(by.i)
+	if by is String:
+		if by == "player":
+			return "P"
+		if String(by).begins_with("R:"):
+			return String(by)
+	return ""
 var on_player_kill: Callable    # (nome) o jogador derrubou alguém
 var team_size := 1          # 1 solo, 2 dupla, 3 trio, 4 squad
 var mates_n := 0            # parceiros bots do jogador (time 0)
@@ -1177,6 +1189,14 @@ func damage(b: Dictionary, amount: float, head: bool, by = "player") -> int:
 		return 1
 	if by is String and team_size > 1 and b.team == 0:
 		return 0                           # parceiro: sem fogo amigo
+	# números do fim de partida: quem machucou este bot e o dano dos bots
+	var ak := akey(by)
+	if ak != "":
+		if not b.has("hb"):
+			b["hb"] = {}
+		b.hb[ak] = true
+	if by is Dictionary:
+		by["sdmg"] = float(by.get("sdmg", 0.0)) + minf(amount, maxf(float(b.hp), 0.0) if b.st != "down" else amount)
 	if b.st == "down":
 		b.dhp = float(b.dhp) - amount
 		if by is String and by == "player":
@@ -1213,6 +1233,13 @@ func _die(b: Dictionary, by = "player") -> void:
 		on_feed.call(by, b, false)
 	b.dead = true
 	alive -= 1
+	b["dt_ms"] = Time.get_ticks_msec()
+	if by is Dictionary:
+		by["sk"] = int(by.get("sk", 0)) + 1
+	var kk := akey(by)
+	for h in b.get("hb", {}):
+		if String(h) != kk:
+			assists[h] = int(assists.get(h, 0)) + 1
 	if by is String and by == "player":
 		kills += 1
 		if on_player_kill.is_valid():

@@ -29,6 +29,10 @@ var on_toast: Callable   # aviso de mensagem nova (convite)
 var go_cb: Callable      # o dono começou a partida (dados da partida)
 var _sub := {}
 var _join_t := -100000   # quando entrei na equipe (a lista antiga guardada no servidor ainda não tem meu nome)
+var on_team_msg: Callable  # aviso da equipe (alguém saiu, ficou offline, novo dono)
+var _off_since := {}     # membro -> quando ficou offline (ms)
+var _chk_t := 0.0
+const OFF_DROP := 30000  # offline por mais que isso: sai da equipe (o dono tira; se for o dono, o próximo assume)
 
 static func get_or_make() -> Node:
 	var root: Window = Game.tree().root
@@ -118,7 +122,7 @@ func my_card() -> Dictionary:
 	var o = P.get("outfit", {})
 	return {"id": me, "n": String(P.name), "lvl": int(P.level), "xp": int(P.xp), "kills": int(P.kills), "wins": int(P.wins),
 		"matches": int(P.matches), "rank": int(P.get("rank_pts", 0)), "pic": int(P.get("pic", 0)),
-		"bio": String(P.get("bio", "")), "hs": int(P.get("hs", 0)), "best": int(P.get("best_kills", 0)),
+		"bio": String(P.get("bio", "")), "hs": int(P.get("hs", 0)), "best": int(P.get("best_kills", 0)), "likes": int(P.get("likes", 0)),
 		"shirt": String(o.get("shirt", "")) if o is Dictionary else "", "shoes": load("res://scripts/outfit.gd").equipped("shoes")}
 
 func card(id: String) -> Dictionary:
@@ -415,6 +419,96 @@ func _roster(tid: String, d: Dictionary) -> void:
 	for x in m:
 		_watch(String(x))
 	_changed()
+
+## dados de uma partida nova (o mesmo para o lobby e para o "jogar novamente" do fim de partida)
+func new_match_info() -> Dictionary:
+	return {"seed": randi() % 1000000, "tab": Game.sel.tab, "map": Game.sel.map, "team": Game.sel.team,
+		"m": members(), "host": me, "t0": int(Time.get_unix_time_from_system()) + 2}
+
+## fim de partida: "jogar novamente" / "pronto" (o dono também confirma; o estado vai para todos pela lista da equipe)
+func set_rematch(on: bool) -> void:
+	if not in_team():
+		return
+	if is_leader():
+		prontos[me] = on
+		_pub_roster()
+	else:
+		set_ready(on)
+
+## quem confirmou a nova partida (no fim de partida o dono também precisa confirmar)
+func rematch_ready(id: String) -> bool:
+	return bool(prontos.get(id, false))
+
+func rematch_all() -> bool:
+	for m in members():
+		if not rematch_ready(String(m)) or not is_online(String(m)):
+			return false
+	return true
+
+func is_online(id: String) -> bool:
+	return id == me or bool(online.get(id, false))
+
+## membro offline há muito tempo não pode travar a equipe: o dono tira da equipe; se quem caiu foi o dono,
+## o próximo da lista (que está online) vira o dono — todos fazem a mesma conta e chegam no mesmo nome
+func _process(dt: float) -> void:
+	_chk_t -= dt
+	if _chk_t > 0.0 or not in_team() or mq == null or not mq.connected:
+		return
+	_chk_t = 2.0
+	var now := Time.get_ticks_msec()
+	for m in members():
+		var id := String(m)
+		if id == me:
+			continue
+		if online.has(id) and not bool(online[id]):
+			if not _off_since.has(id):
+				_off_since[id] = now
+		else:
+			_off_since.erase(id)
+	var ld := leader()
+	if ld != me and _off_since.has(ld) and now - int(_off_since[ld]) > OFF_DROP:
+		_new_leader(ld)
+		return
+	if is_leader():
+		var drop := []
+		for id in _off_since:
+			if members().has(id) and now - int(_off_since[id]) > OFF_DROP:
+				drop.append(id)
+		for id in drop:
+			team.m.erase(id)
+			prontos.erase(id)
+			_off_since.erase(id)
+			_say("%s ficou offline e saiu da equipe" % String(card(id).get("n", id)))
+		if not drop.is_empty():
+			_pub_roster()
+
+func _new_leader(old: String) -> void:
+	var rest: Array = members().filter(func(x): return String(x) != old)
+	var nl := ""
+	for x in rest:
+		if is_online(String(x)):
+			nl = String(x)
+			break
+	_off_since.erase(old)
+	mq.unsubscribe(T + "t/" + old)
+	prontos.clear()
+	if nl == "" or rest.size() <= 1:
+		_solo()
+		_say("A equipe foi desfeita (o dono ficou offline)")
+		return
+	team = {"leader": nl, "m": rest}
+	_say("%s ficou offline. Novo dono: %s" % [String(card(old).get("n", old)), String(card(nl).get("n", nl))])
+	if nl == me:
+		mq.subscribe(T + "t/" + me)
+		_pub_roster()
+	else:
+		_join_t = Time.get_ticks_msec()          # a lista do novo dono chega já
+		mq.subscribe(T + "t/" + nl)
+		_changed()
+
+func _say(txt: String) -> void:
+	if on_team_msg.is_valid():
+		on_team_msg.call(txt)
 
 ## dono começa a partida: avisa todos da equipe
 func start_match(info: Dictionary) -> void:
