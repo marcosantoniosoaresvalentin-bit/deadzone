@@ -80,6 +80,10 @@ func _ev(d: Dictionary) -> void:
 	mq.publish(room + "e", d)
 
 ## jogadores de verdade da equipe que estão de pé (para poder cair em vez de morrer)
+## marcação de item para a equipe (pings.gd)
+func send_ping(d: Dictionary) -> void:
+	_ev(d)
+
 func standing() -> int:
 	var n := 0
 	for id in peers:
@@ -143,6 +147,10 @@ func _event(d: Dictionary) -> void:
 				loot.add_id(int(d.id), String(d.key), int(d.n), Vector3(p[0], p[1], p[2]), float(d.r), d.get("x", {}))
 		"lt":
 			loot.remove_silent(int(d.id))
+		"ping", "unping":
+			var pg = get_parent().get("pings")
+			if pg:
+				pg.remote(d)
 		"shot":
 			var o: Array = d.o
 			var q: Array = d.p

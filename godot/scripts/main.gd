@@ -28,6 +28,7 @@ var ended := false
 var mnet: Node3D             # partida online da equipe (match_net.gd)
 var vehicles: Node3D         # buggies, helicóptero e cordas da torre (vehicles.gd)
 var feed: Node               # chat de abates (killfeed.gd)
+var pings: Node              # itens marcados para a equipe (pings.gd)
 var minfo := {}              # dados da partida da equipe (semente, dono, membros, início)
 var _rv_send := 0.0
 var _rev_b = null            # parceiro que estou reanimando
@@ -178,6 +179,10 @@ func _ready() -> void:
 			add_child(load("res://tools/map_shot.gd").new())
 		if a == "--passos":
 			player.debug_steps = true
+		if a.begins_with("--pnt="):
+			add_child(load("res://tools/ping_net_test.gd").new())
+		if a == "--marcarteste":
+			add_child(load("res://tools/ping_test.gd").new())
 		if a == "--coletateste":
 			add_child(load("res://tools/autopick_test.gd").new())
 		if a == "--trocateste":
@@ -230,6 +235,9 @@ func _ready() -> void:
 		player.knock_cb = func(): return bots.standing_mates() > 0
 		feed = load("res://scripts/killfeed.gd").new()
 		add_child(feed)
+		pings = load("res://scripts/pings.gd").new()
+		add_child(pings)
+		pings.setup(self)
 		bots.on_feed = _feed_bot
 		player.feed_cb = _feed_me
 		var soc0: Node = Game.tree().root.get_node_or_null("Social")

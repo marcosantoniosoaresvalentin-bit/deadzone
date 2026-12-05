@@ -161,6 +161,7 @@ func _draw() -> void:
 	if player == null or big.visible:
 		_draw_mark3d()
 		return
+	_draw_pings3d()
 	var p: Vector3 = player.global_position
 	var r := Rect2(POS, Vector2(MINI, MINI))
 	# pedaço da imagem em volta do jogador
@@ -181,8 +182,13 @@ func _draw() -> void:
 	if mark != Vector3.INF:
 		var mp: Vector2 = to.call(mark.x, mark.z)
 		_draw_pin(mp.clamp(r.position + Vector2(8, 8), r.end - Vector2(8, 8)), 26.0)
-	# parceiros (bolinha com o número)
+	# itens marcados pela equipe (losango na cor de quem marcou)
 	var M := _mates()
+	for pg in _pings():
+		var pp: Vector3 = pg.pos
+		var q0: Vector2 = to.call(pp.x, pp.z)
+		_diamond(q0.clamp(r.position + Vector2(7, 7), r.end - Vector2(7, 7)), 7.0, _ping_col(pg, M))
+	# parceiros (bolinha com o número)
 	for e in M:
 		if e.dead or e.pos == Vector3.INF:
 			continue
@@ -306,6 +312,58 @@ func _part_w(p: Array) -> float:
 			return 20.0
 	return 0.0
 
+# ---------------- itens marcados para a equipe ----------------
+func _pings() -> Array:
+	var P = main.get("pings")
+	return P.list if P else []
+
+## cor de quem marcou: o número dele na equipe (1 = você)
+func _ping_col(pg: Dictionary, M: Array) -> Color:
+	if pg.mine:
+		return NUM_COL[0]
+	for e in M:
+		if String(e.name) == String(pg.by):
+			return NUM_COL[(int(e.n) - 1) % NUM_COL.size()]
+	return NUM_COL[1]
+
+func _diamond(at: Vector2, s: float, col: Color) -> void:
+	var pts := PackedVector2Array([at + Vector2(0, -s), at + Vector2(s, 0), at + Vector2(0, s), at + Vector2(-s, 0)])
+	draw_colored_polygon(pts, col)
+	draw_polyline(pts + PackedVector2Array([pts[0]]), Color(0, 0, 0, 0.7), 1.5, true)
+
+## em cima do item: quadro com o ícone, o nome do item, quem marcou e a distância
+func _draw_pings3d() -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null or player == null:
+		return
+	var F = main.get("feed")
+	var M := _mates()
+	var vs := get_viewport_rect().size
+	for pg in _pings():
+		var pos: Vector3 = pg.pos
+		var w := pos + Vector3(0, 1.1, 0)
+		if cam.is_position_behind(w):
+			continue
+		var sp := cam.unproject_position(w).clamp(Vector2(90, 70), vs - Vector2(90, 120))
+		var col := _ping_col(pg, M)
+		var key := String(pg.key)
+		var ip := "res://assets/icons/loot/%s.png" % key.replace(":", "_")
+		var tex: Texture2D = load(ip) if ResourceLoader.exists(ip) else null
+		var iname: String = load("res://scripts/items.gd").label(key)
+		var d: float = (player.global_position as Vector3).distance_to(pos)
+		var sub := "%s · %s" % ["Você" if pg.mine else String(pg.by), ("%.1f km" % (d / 1000.0)) if d >= 1000.0 else "%d m" % int(d)]
+		var tw := maxf(font.get_string_size(iname, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x, font.get_string_size(sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x)
+		var box := Rect2(sp + Vector2(-(48 + tw) * 0.5 - 6, -50), Vector2(48 + tw + 16, 44))
+		draw_rect(box, Color(0.04, 0.05, 0.06, 0.78))
+		draw_rect(Rect2(box.position, Vector2(4, box.size.y)), col)
+		draw_rect(box, Color(col.r, col.g, col.b, 0.9), false, 1.5)
+		if tex:
+			draw_texture_rect(tex, Rect2(box.position + Vector2(8, 4), Vector2(36, 36)), false)
+		draw_string(font, box.position + Vector2(50, 19), iname, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color.WHITE)
+		draw_string(font, box.position + Vector2(50, 36), sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, col)
+		# pontinha apontando para o item
+		draw_colored_polygon(PackedVector2Array([sp + Vector2(-7, -6), sp + Vector2(7, -6), sp + Vector2(0, 4)]), col)
+
 ## marcação no meio do mundo: alfinete em cima do lugar e a distância
 func _draw_mark3d() -> void:
 	if mark == Vector3.INF or player == null:
@@ -383,6 +441,12 @@ func _draw_big() -> void:
 		var mp: Vector2 = to.call(mark.x, mark.z)
 		if _pin:
 			big.draw_texture_rect(_pin, Rect2(mp - Vector2(17, 34), Vector2(34, 34)), false, YEL)
+	# itens marcados
+	var MM := _mates()
+	for pg in _pings():
+		var q1: Vector2 = to.call((pg.pos as Vector3).x, (pg.pos as Vector3).z)
+		var c1 := _ping_col(pg, MM)
+		big.draw_colored_polygon(PackedVector2Array([q1 + Vector2(0, -9), q1 + Vector2(9, 0), q1 + Vector2(0, 9), q1 + Vector2(-9, 0)]), c1)
 	# parceiros e o jogador
 	for e in _mates():
 		if e.dead or e.pos == Vector3.INF:

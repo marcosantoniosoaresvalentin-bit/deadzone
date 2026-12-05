@@ -193,8 +193,8 @@ func setup(p, h) -> void:
 	# o que está no chão perto (à direita do meio)
 	pick_box = VBoxContainer.new()
 	pick_box.add_theme_constant_override("separation", 6)
-	pick_box.size = Vector2(225, 290)
-	hud._corner(pick_box, 1, 0.5, Vector2(-600, -230))
+	pick_box.size = Vector2(268, 290)
+	hud._corner(pick_box, 1, 0.5, Vector2(-643, -230))
 	pick_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(pick_box)
 	# curas (em cima das armas)
@@ -508,6 +508,35 @@ func _row(key: String, text: String, tap: Callable, w: float, sel := false) -> B
 	b.set_meta("tap", tap)
 	return b
 
+## botãozinho de marcação no fim da linha de um item do chão: marca só aquele item para a equipe
+func _mark_btn(row: Button, id: int) -> void:
+	var pg = player.get_parent().get("pings")
+	if pg == null:
+		return
+	var on: bool = pg.is_marked(id)
+	var w: float = row.custom_minimum_size.x
+	for c in row.get_children():
+		if c is Label:
+			(c as Label).size.x = w - 82.0 - 46.0
+	var m := Button.new()
+	m.focus_mode = Control.FOCUS_NONE
+	m.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	m.size = Vector2(40, 40)
+	m.position = Vector2(w - 46, 6)
+	var sb := _box(YEL if on else Color(0, 0, 0, 0.45), Color(1, 1, 1, 0.55), 20)
+	for st in ["normal", "hover", "focus", "pressed"]:
+		m.add_theme_stylebox_override(st, sb)
+	m.icon = load("res://assets/icons/hud/pin.svg")
+	m.expand_icon = true
+	m.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	m.add_theme_color_override("icon_normal_color", Color(0.1, 0.09, 0.06) if on else Color(1, 1, 1))
+	m.add_theme_constant_override("h_separation", 0)
+	m.set_meta("tap", func():
+		pg.toggle(id)
+		_pick_key = ""
+		_bag_key = "")
+	row.add_child(m)
+
 ## botãozinho de soltar no fim da linha selecionada da mochila
 func _drop_btn(row: Button, cb: Callable) -> void:
 	var d := Button.new()
@@ -617,7 +646,9 @@ func _refresh_bag() -> void:
 		if int(it.n) > 1:
 			txt += "  x%d" % int(it.n)
 		var iid: int = id
-		ground_list.add_child(_row(k, txt, func(): player.pick(iid), 380.0))
+		var grow := _row(k, txt, func(): player.pick(iid), 380.0)
+		_mark_btn(grow, iid)
+		ground_list.add_child(grow)
 	# mochila: equipamento, armas, munição e itens
 	var rows: Array = []
 	if inv.helmet != "":
@@ -720,7 +751,9 @@ func _refresh_pick() -> void:
 		if int(it.n) > 1:
 			txt += "  x%d" % int(it.n)
 		var iid: int = id
-		pick_box.add_child(_row(k, txt, func(): _pick(iid), 225.0))
+		var row := _row(k, txt, func(): _pick(iid), 268.0)
+		_mark_btn(row, iid)
+		pick_box.add_child(row)
 
 func _pick(id: int) -> void:
 	player.pick(id)
