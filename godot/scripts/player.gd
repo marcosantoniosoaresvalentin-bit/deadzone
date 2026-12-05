@@ -193,9 +193,13 @@ func _loop2d(path: String) -> AudioStreamPlayer:
 
 func look(dx: float, dy: float) -> void:
 	_look_idle = 0.0
-	var k := 1.0
+	# sensibilidade das configurações (o padrão de cada uma vale 1x)
+	var S: Dictionary = Game.settings
+	var k := float(S.get("sens", 70)) / 70.0
 	if gun and gun.ads:
-		k = 0.5 / maxf(1.0, gun.zoom() * 0.6)
+		var z: float = gun.zoom()
+		var sk: float = float(S.get("sens_8x", 40)) / 40.0 if z >= 8.0 else (float(S.get("sens_2x", 55)) / 55.0 if z >= 2.0 else float(S.get("sens_rd", 60)) / 60.0)
+		k = 0.5 / maxf(1.0, z * 0.6) * sk
 	yaw -= dx * 0.0042 * k
 	pitch = clampf(pitch - dy * 0.0032 * k, -1.1, 0.7)
 

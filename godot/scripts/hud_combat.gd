@@ -670,7 +670,7 @@ func _process(dt: float) -> void:
 	# sem arma: o botão de atirar vira o de soco (punho)
 	var fists: bool = not armed and player.stance != DZPlayer.Stance.PRONE and player.using == ""
 	b_fire.visible = ground and (armed or fists)
-	b_fire2.visible = ground and (armed or fists) and free
+	b_fire2.visible = ground and (armed or fists) and free and bool(Game.settings.get("fire_left", true))
 	if fists != _fist:
 		_fist = fists
 		b_fire.icon = _tex["fist" if fists else "fire"]

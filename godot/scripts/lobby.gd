@@ -696,51 +696,6 @@ func _gift() -> void:
 		if b:
 			b.visible = false
 
+## configurações em tela cheia (scripts/settings_screen.gd)
 func _settings() -> void:
-	var m := DZUI.modal(self, "CONFIGURAÇÕES")
-	var list: VBoxContainer = m.list
-	var q := OptionButton.new()
-	for n in ["Gráficos: Baixa", "Gráficos: Média", "Gráficos: Alta"]:
-		q.add_item(n)
-	q.selected = Game.quality()
-	q.item_selected.connect(func(i): Game.settings.quality = i; Game.save())
-	list.add_child(q)
-	for s in [["sens", "Sensibilidade geral"], ["sens_rd", "Ponto vermelho"], ["sens_2x", "Mira 2x"], ["sens_8x", "Mira AWM (8x)"], ["sens_eye", "Olhadinha"]]:
-		var hb := HBoxContainer.new()
-		var l := Label.new()
-		l.text = s[1]
-		l.custom_minimum_size = Vector2(230, 0)
-		hb.add_child(l)
-		var sl := HSlider.new()
-		sl.min_value = 0
-		sl.max_value = 100
-		sl.value = float(Game.settings[s[0]])
-		sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var key: String = s[0]
-		sl.value_changed.connect(func(v): Game.settings[key] = int(v); Game.save())
-		hb.add_child(sl)
-		list.add_child(hb)
-	var mh := HBoxContainer.new()
-	var ml := Label.new()
-	ml.text = "Música"
-	ml.custom_minimum_size = Vector2(230, 0)
-	mh.add_child(ml)
-	var ms := HSlider.new()
-	ms.min_value = 0
-	ms.max_value = 100
-	ms.value = float(Game.settings.get("music", 70))
-	ms.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	ms.value_changed.connect(func(v): Game.settings.music = int(v); Game.music.apply_volume(); Game.save())
-	mh.add_child(ms)
-	list.add_child(mh)
-	var fps := CheckButton.new()
-	fps.text = "Mostrar FPS"
-	fps.button_pressed = Game.settings.show_fps
-	fps.toggled.connect(func(v): Game.settings.show_fps = v; Game.save())
-	list.add_child(fps)
-	var f60 := CheckButton.new()
-	f60.text = "60 FPS"
-	f60.button_pressed = Game.settings.fps60
-	f60.toggled.connect(func(v): Game.settings.fps60 = v; Engine.max_fps = 60 if v else 30; Game.save())
-	list.add_child(f60)
-	DZUI.row(list, "Versão do jogo", "%s (%d)" % [str(Game.version.get("name", "?")), int(Game.version.get("build", 0))])
+	add_child(load("res://scripts/settings_screen.gd").new())

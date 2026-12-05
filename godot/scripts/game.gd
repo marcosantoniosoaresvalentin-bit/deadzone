@@ -16,7 +16,7 @@ static var profile := {
 	"rank_pts": 0, "gift_day": "", "wins": 0, "kills": 0, "matches": 0, "outfit": {"shirt": "", "shoes": "tenis_dz_low"}, "pic": 0,
 }
 static var sel := {"tab": "br", "map": "Ilha Zona Morta", "team": "squad", "ranked": true, "fill": true}
-static var settings := {"quality": -1, "sens": 70, "sens_rd": 60, "sens_2x": 55, "sens_8x": 40, "sens_eye": 80, "show_fps": true, "fps60": true, "music": 70}
+static var settings := {"quality": -1, "sens": 70, "sens_rd": 60, "sens_2x": 55, "sens_8x": 40, "sens_eye": 80, "show_fps": true, "fps60": true, "music": 70, "master": 100, "fire_left": true, "btn_alpha": 0}
 static var version := {"build": 0, "name": "?"}
 static var music   # tocador de música (scripts/music.gd), vivo entre as telas
 static var carry := {}    # treino: o que o jogador leva de um lugar para o outro (armas, munição, itens)
@@ -44,6 +44,7 @@ static func init() -> void:
 	th.default_font_size = 18
 	tree().root.theme = th
 	Engine.max_fps = 60 if settings.fps60 else 30
+	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(0.0001, float(settings.get("master", 100)) / 100.0)))
 	var v = JSON.parse_string(FileAccess.get_file_as_string("res://version.json"))
 	if v is Dictionary:
 		version = v

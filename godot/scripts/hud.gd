@@ -44,6 +44,7 @@ func _ready() -> void:
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
+	root.modulate.a = [1.0, 0.78, 0.55][clampi(int(Game.settings.get("btn_alpha", 0)), 0, 2)]   # transparência dos botões
 	b_exit = _ibtn(root, "exit", 58.0)
 	_corner(b_exit, 1, 0, Vector2(-72, 12))
 	tb(b_exit, {"tap": func(): Game.go_lobby()})
