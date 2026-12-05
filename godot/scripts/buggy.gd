@@ -14,12 +14,16 @@ const BRAKE := 38.0
 const HP := 260.0
 const GEARS := [0.0, 7.5, 13.5, 20.0, 27.0]    # velocidade em que cada marcha termina
 const SEAT := Vector3(0.43, 0.30, -0.62)       # onde fica a origem do personagem sentado (no carro)
+const SEATS := [SEAT, Vector3(-0.43, 0.30, -0.62)]   # motorista e passageiro
 const EXIT := Vector3(1.7, 0.0, -0.4)
 const CAM_LEN := 6.2
 const CAM_H := 1.9
 const ANIM_STEER := 0.35
 
-var driver = null            # jogador dirigindo
+var driver = null            # jogador dirigindo (neste aparelho)
+var rdrv := ""               # partida online: ID do parceiro que está dirigindo (o carro segue o que ele manda)
+var _nt := {}                # último estado recebido de quem dirige
+var _nv := Vector3.ZERO
 var hp := HP
 var dead := false
 var gas := 0.0               # 0..1
@@ -113,7 +117,14 @@ func _snd(path: String, unit: float, far: float, loop: bool) -> AudioStreamPlaye
 
 # ---------------- quem dirige ----------------
 func seat() -> Transform3D:
-	return global_transform * Transform3D(Basis(), SEAT)
+	return seat_at(0)
+
+func seat_at(i: int) -> Transform3D:
+	return global_transform * Transform3D(Basis(), SEATS[clampi(i, 0, SEATS.size() - 1)])
+
+## saída do banco i (o passageiro desce pelo outro lado)
+func exit_of(i: int) -> Vector3:
+	return Vector3(EXIT.x * signf((SEATS[clampi(i, 0, SEATS.size() - 1)] as Vector3).x), EXIT.y, EXIT.z)
 
 func exit_point() -> Vector3:
 	return global_transform * EXIT
@@ -137,15 +148,88 @@ func uses_stick() -> bool:
 func can_exit() -> bool:
 	return true
 
+func _lv() -> Vector3:
+	return _nv if rdrv != "" else linear_velocity
+
 func speed() -> float:
-	return linear_velocity.length()
+	return _lv().length()
 
 ## velocidade para a frente (negativa = de ré)
 func fwd_speed() -> float:
-	return linear_velocity.dot(global_transform.basis.z)
+	return _lv().dot(global_transform.basis.z)
+
+# ---------------- partida online ----------------
+## o que vai para os parceiros quando eu dirijo
+func net_state() -> Dictionary:
+	var q := global_transform.basis.get_rotation_quaternion()
+	var p := global_position
+	var lv := linear_velocity
+	return {"vx": [snappedf(p.x, 0.01), snappedf(p.y, 0.01), snappedf(p.z, 0.01), snappedf(q.x, 0.001), snappedf(q.y, 0.001), snappedf(q.z, 0.001), snappedf(q.w, 0.001)],
+		"vl": [snappedf(lv.x, 0.01), snappedf(lv.y, 0.01), snappedf(lv.z, 0.01)], "vs": snappedf(steer_in, 0.01),
+		"vg": snappedf(maxf(gas, rev), 0.01), "ve": engine_on, "vhp": int(ceilf(hp))}
+
+## um parceiro está dirigindo: o carro vai para onde ele manda (sem física própria aqui)
+func net_in(pid: String, m: Dictionary) -> void:
+	if dead:
+		return
+	if rdrv == "":
+		can_sleep = false
+		sleeping = false
+		if not engine_on and bool(m.get("ve", false)):
+			_start_t = 0.9
+			starter.play()
+	rdrv = pid
+	var x: Array = m.vx
+	var l: Array = m.get("vl", [0, 0, 0])
+	_nt = {"p": Vector3(x[0], x[1], x[2]), "q": Quaternion(x[3], x[4], x[5], x[6]).normalized(), "t": Time.get_ticks_msec()}
+	_nv = Vector3(l[0], l[1], l[2])
+	steer_in = float(m.get("vs", 0.0))
+	gas = float(m.get("vg", 0.0))
+	engine_on = bool(m.get("ve", false))
+	var h := float(m.get("vhp", hp))
+	if h < hp:
+		hp = h
+		if hp <= 0.0:
+			_explode()
+
+## o parceiro desceu: o carro volta a ter física aqui, do lugar onde ele deixou
+func net_release() -> void:
+	if rdrv == "":
+		return
+	rdrv = ""
+	can_sleep = true
+	linear_velocity = _nv
+	_nv = Vector3.ZERO
+	gas = 0.0
+	steer_in = 0.0
+	engine_on = false
+
+## segue quem dirige puxando pela velocidade (continua com física: rodas, suspensão e batidas iguais)
+func _net_follow(_dt: float) -> void:
+	if _nt.is_empty():
+		return
+	sleeping = false
+	engine_force = 0.0
+	brake = 0.0
+	var age := minf(0.35, (Time.get_ticks_msec() - int(_nt.t)) / 1000.0)
+	var tp: Vector3 = (_nt.p as Vector3) + _nv * age
+	var q1: Quaternion = _nt.q
+	var err := tp - global_position
+	if err.length() > 6.0:
+		global_transform = Transform3D(Basis(q1), tp)
+		linear_velocity = _nv
+		angular_velocity = Vector3.ZERO
+		return
+	linear_velocity = _nv + err * 5.0
+	var dq := q1 * global_transform.basis.get_rotation_quaternion().inverse()
+	if dq.w < 0.0:
+		dq = -dq
+	var ang := dq.get_angle()
+	angular_velocity = dq.get_axis().normalized() * ang * 6.0 if ang > 0.001 else Vector3.ZERO
 
 func get_in(p) -> void:
 	driver = p
+	can_sleep = false            # com motorista não "dorme" (dormindo, a física ignora o acelerador)
 	sleeping = false
 	if not dead:
 		engine_on = true
@@ -154,6 +238,7 @@ func get_in(p) -> void:
 
 func get_out() -> void:
 	driver = null
+	can_sleep = true
 	gas = 0.0
 	rev = 0.0
 	steer_in = 0.0
@@ -163,10 +248,19 @@ func get_out() -> void:
 # ---------------- física ----------------
 func _physics_process(dt: float) -> void:
 	var v := fwd_speed()
+	if rdrv != "":
+		_net_follow(dt)
+		_steer = move_toward(_steer, steer_in, dt * 3.0)
+		steering = move_toward(steering, -steer_in * lerpf(0.55, 0.11, clampf(absf(v) / (MAX_V * 0.75), 0.0, 1.0)), dt * 1.8)
+		if _steer_node:
+			_steer_node.rotation.z = -steering / 0.55 * 2.4
+		_start_t = maxf(0.0, _start_t - dt)
+		_engine_sound(dt, v)
+		return
 	var drive := 0.0
 	var br := 0.0
 	if dead or driver == null:
-		br = 6.0 if absf(v) < 2.0 else 1.5     # sem motorista: o carro vai parando
+		br = 10.0                              # sem motorista: freio de mão (não desce a ladeira sozinho)
 	else:
 		var run := engine_on and _start_t <= 0.0
 		if brk > 0.0:
@@ -324,6 +418,7 @@ func _explode() -> void:
 	dead = true
 	hp = 0.0
 	engine_on = false
+	rdrv = ""
 	if vehicles:
 		vehicles.vehicle_died(self)
 	Fx.explode(self, global_position + Vector3(0, 0.8, 0), 1.0, vehicles)

@@ -5,6 +5,9 @@
 ##  - cada jogador manda o próprio estado 10x por segundo (posição, animação, arma, vida, caído, roupa);
 ##  - loot pego some para todos; o que cai de um bot (ou que alguém larga) aparece para todos;
 ##  - reanimar parceiro de verdade: quem reanima manda o progresso; no fim o caído levanta.
+##  - veículos: cada um diz em que veículo e banco está; quem dirige manda posição, velocidade, direção e
+##    vida do veículo junto com o próprio estado. Nos outros aparelhos o veículo segue o que ele manda e o
+##    parceiro aparece sentado no banco certo. Explodiu num aparelho, explode em todos.
 ## Sem dado pessoal: nome do jogo, ID do jogo e números da partida.
 extends Node3D
 
@@ -147,6 +150,10 @@ func _event(d: Dictionary) -> void:
 				loot.add_id(int(d.id), String(d.key), int(d.n), Vector3(p[0], p[1], p[2]), float(d.r), d.get("x", {}))
 		"lt":
 			loot.remove_silent(int(d.id))
+		"vboom":
+			var V = get_parent().get("vehicles")
+			if V:
+				V.net_boom(int(d.get("i", -1)))
 		"ping", "unping", "tping":
 			var pg = get_parent().get("pings")
 			if pg:
@@ -172,6 +179,12 @@ func _peer_state(pid: String, m: Dictionary) -> void:
 	e.air = int(m.get("air", 0))
 	e.stance = int(m.get("st", 0))
 	e.hp = float(m.get("hp", 100))
+	e.vh = int(m.get("vh", -1))
+	e.vs = int(m.get("vs", 0))
+	if e.vh >= 0 and e.vs == 0 and not e.dead:
+		var V = get_parent().get("vehicles")
+		if V:
+			V.net_apply(e.vh, pid, m)
 	e.dhp = float(m.get("dhp", 0))
 	var anim: String = "Death" if e.dead else String(m.get("a", "Idle"))
 	if anim != e.anim and e.ap and (e.ap as AnimationPlayer).has_animation(anim):
@@ -217,7 +230,7 @@ func _make_peer(pid: String, m: Dictionary) -> Dictionary:
 	add_child(hand)
 	var p := Vector3(float(m.get("x", 0)), float(m.get("y", 0)), float(m.get("z", 0)))
 	var e := {"n": "Jogador", "model": model, "ap": ap, "tag": tag, "hand": hand, "pos": p, "tpos": p, "rot": 0.0, "trot": 0.0,
-		"anim": "", "dead": false, "downed": false, "air": 0, "stance": 0, "hp": 100.0, "dhp": 0.0, "last": 0, "wpn": "", "look": "", "chute": null}
+		"anim": "", "dead": false, "downed": false, "air": 0, "stance": 0, "hp": 100.0, "dhp": 0.0, "last": 0, "wpn": "", "look": "", "chute": null, "vh": -1, "vs": 0}
 	model.global_position = p
 	peers[pid] = e
 	return e
@@ -241,13 +254,27 @@ func _process(dt: float) -> void:
 		_rv.erase(me)
 		player.revive_p = 0.0
 	var now := Time.get_ticks_msec()
+	var V = get_parent().get("vehicles")
+	var occ := {}
 	for pid in peers.keys():
 		var e: Dictionary = peers[pid]
-		e.pos = (e.pos as Vector3).lerp(e.tpos, minf(1.0, dt * 10.0))
-		e.rot = lerp_angle(float(e.rot), float(e.trot), minf(1.0, dt * 10.0))
 		var md: Node3D = e.model
-		md.global_position = e.pos
-		md.rotation.y = e.rot
+		var sv = null
+		if V and int(e.vh) >= 0 and int(e.vh) < V.list.size() and not e.dead and now - int(e.last) < 3000:
+			sv = V.list[int(e.vh)]
+			if not occ.has(int(e.vh)):
+				occ[int(e.vh)] = {}
+			occ[int(e.vh)][int(e.vs)] = pid
+		if sv != null:
+			# sentado no veículo: o corpo vai junto com o banco
+			var T: Transform3D = sv.seat_at(int(e.vs))
+			e.pos = T.origin
+			e.tpos = T.origin
+			md.global_transform = Transform3D(T.basis.orthonormalized() * Basis.from_scale(Vector3.ONE * DZChar.S), T.origin)
+		else:
+			e.pos = (e.pos as Vector3).lerp(e.tpos, minf(1.0, dt * 10.0))
+			e.rot = lerp_angle(float(e.rot), float(e.trot), minf(1.0, dt * 10.0))
+			md.global_transform = Transform3D(Basis(Vector3.UP, float(e.rot)) * Basis.from_scale(Vector3.ONE * DZChar.S), e.pos)
 		md.visible = int(e.air) != 1                       # dentro do avião não aparece
 		(e.tag as Node3D).global_position = (e.pos as Vector3) + Vector3(0, 1.3 if e.downed else 2.1, 0)
 		(e.tag as Label3D).modulate = Color(1, 0.35, 0.3) if e.downed else Color(0.4, 0.85, 1.0)
@@ -255,7 +282,7 @@ func _process(dt: float) -> void:
 		if e.chute != null:
 			(e.chute as Node3D).call("update", dt, (e.pos as Vector3) + Vector3(0, 1.55, 0), float(e.rot), 0.0, 0.0)
 		var hand: MeshInstance3D = e.hand
-		hand.visible = hand.mesh != null and not e.dead and not e.downed and md.visible and int(e.air) == 0
+		hand.visible = hand.mesh != null and not e.dead and not e.downed and md.visible and int(e.air) == 0 and sv == null
 		if hand.visible:
 			var sk := DZAnim.find_skeleton(md)
 			var bi := sk.find_bone("RightHand") if sk else -1
@@ -265,15 +292,24 @@ func _process(dt: float) -> void:
 				hand.global_transform = Transform3D(Basis.looking_at(-fwd, Vector3.UP), bx.origin)
 		if now - int(e.last) > 15000:
 			e.dead = true                                   # sumiu (saiu do jogo)
+	if V:
+		V.set_occ(occ)
 
 func _send_me() -> void:
 	var p: Vector3 = player.global_position
 	var w: Dictionary = player.inv.weapon()
 	var OF = load("res://scripts/outfit.gd")
-	mq.publish(room + "s/" + me, {"n": Game.profile.name, "x": snappedf(p.x, 0.01), "y": snappedf(p.y, 0.01), "z": snappedf(p.z, 0.01),
+	var st := {"n": Game.profile.name, "x": snappedf(p.x, 0.01), "y": snappedf(p.y, 0.01), "z": snappedf(p.z, 0.01),
 		"r": snappedf(player.model.rotation.y, 0.01), "a": player._cur_anim, "d": player.dead, "dn": player.downed, "hp": int(player.hp),
 		"dhp": int(player.down_hp), "air": int(player.air), "st": int(player.stance), "w": w.get("id", ""),
-		"o": OF.equipped(), "t": OF.equipped("shoes")})
+		"o": OF.equipped(), "t": OF.equipped("shoes")}
+	var V = get_parent().get("vehicles")
+	if V and player.veh != null and not player.dead:
+		st["vh"] = V.list.find(player.veh)
+		st["vs"] = int(player.veh_seat)
+		if player.veh_seat == 0 and player.veh.rdrv == "":
+			st.merge(player.veh.net_state())
+	mq.publish(room + "s/" + me, st)
 
 # ---------------- tiros dos parceiros (o gun chama como na Vila) ----------------
 func ray_hit(_o: Vector3, _d: Vector3, _maxd: float) -> Dictionary:

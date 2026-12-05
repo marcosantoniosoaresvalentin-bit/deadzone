@@ -25,6 +25,12 @@ func _ready() -> void:
 		"corda":
 			seq = [[1.5, "perto_corda"], [2.0, "shot:c0_saguao"], [2.2, "act"], [5.0, "shot:c1_subindo"], [12.0, "shot:c2_subindo"], [33.0, "shot:c3_topo"],
 				[33.5, "perto_heli2"], [34.0, "shot:c4_heliponto"], [34.5, "fim"]]
+		"afunda":
+			seq = [[1.5, "perto_buggy"], [2.2, "act"], [3.5, "gas"], [6.0, "solta"], [6.5, "sair"], [6.6, "mede"], [7.5, "mede"], [8.5, "mede"], [9.0, "act2"], [9.5, "gas"], [10.5, "sair_var"], [10.6, "mede"], [11.5, "mede"], [13.0, "mede"], [14.0, "shot:af_fim"], [14.5, "mede"], [15.0, "fim"]]
+		"rede":
+			seq = [[1.5, "net0"], [1.6, "netmove"], [5.0, "solta_rede"], [5.1, "mede"], [5.5, "mede"], [6.5, "mede"], [7.5, "mede"], [8.0, "fim"]]
+		"troca":
+			seq = [[1.5, "perto_buggy"], [1.9, "shot:tr_botoes"], [2.0, "pas"], [3.0, "shot:tr0_passageiro"], [3.2, "troca"], [3.5, "gas"], [7.0, "solta"], [7.2, "mede"], [7.5, "fim"]]
 		"lista":
 			seq = [[6.0, "lista"], [6.1, "fim"]]
 		"roda":
@@ -65,6 +71,14 @@ func _process(dt: float) -> void:
 		var hc: Camera3D = get_meta("cam")
 		var hp3: Vector3 = V.heli.global_position
 		hc.global_transform = Transform3D(Basis(), hp3 + Vector3(30, 14, 30)).looking_at(hp3 + Vector3(0, 2, 0))
+	if mode == "afunda" and v != null and t > 8.8 and t < 11.6:
+		print("VF t=%.2f y=%.2f hp=%.0f vel=%s ang=%s veh=%s col=%s" % [t, v.global_position.y, v.hp, v.linear_velocity, v.angular_velocity, p.veh != null, p.col.disabled])
+	if has_meta("netmove"):
+		var np: Vector3 = get_meta("np")
+		np += (get_meta("nq") as Quaternion) * Vector3(0, 0, 1) * 6.0 * dt
+		set_meta("np", np)
+		var q: Quaternion = get_meta("nq")
+		v.net_in("X", {"vx": [np.x, np.y, np.z, q.x, q.y, q.z, q.w], "vl": [0, 0, 6], "vs": 0.2, "vg": 1.0, "ve": true, "vhp": 260})
 	while step < seq.size() and t >= seq[step][0]:
 		var a: String = seq[step][1]
 		step += 1
@@ -119,6 +133,50 @@ func _process(dt: float) -> void:
 				print("VT pode sair: ", p.veh.can_exit() if p.veh else "-")
 				V.get_out()
 				print("VT saiu: veh=%s ar=%d pos=%s" % [p.veh, int(p.air), p.global_position])
+			"sair_var":
+				var va := OS.get_environment("VAR")
+				if va == "carro":
+					v.get_out()
+				elif va == "freio":
+					v.gas = 0.0
+				elif va == "pos":
+					var sp: Vector3 = V._free_spot(v)
+					p.global_position = sp
+					print("VT spot ", sp, " carro ", v.global_position)
+				else:
+					V.get_out()
+			"pas":
+				V._t = 0.0
+				V._physics_process(0.016)
+				V.enter(V.near_pas)
+				print("VT passageiro: veh=%s banco=%d anim=%s" % [p.veh != null, p.veh_seat, p._cur_anim])
+			"troca":
+				print("VT pode trocar=%s" % V.can_swap())
+				V.swap_seat()
+				print("VT trocou: banco=%d driver=%s engine=%s" % [p.veh_seat, v.driver != null, v.engine_on])
+			"net0":
+				v = V.list[0]
+				set_meta("np", v.global_position)
+				set_meta("nq", v.global_transform.basis.get_rotation_quaternion())
+			"netmove":
+				set_meta("netmove", true)
+			"solta_rede":
+				remove_meta("netmove")
+				v.net_release()
+				print("VT soltou: pos=%s vel=%s" % [v.global_position, v.linear_velocity])
+			"mede":
+				var ss: PhysicsDirectSpaceState3D = v.get_world_3d().direct_space_state
+				var gp: Vector3 = v.global_position
+				var q := PhysicsRayQueryParameters3D.create(gp + Vector3(0, 30, 0), gp - Vector3(0, 30, 0))
+				q.exclude = [v.get_rid()]
+				var h := ss.intersect_ray(q)
+				print("VT carro y=%.2f chao=%.2f dif=%.2f up=%.2f dormindo=%s pv=%s" % [gp.y, (h.position as Vector3).y if not h.is_empty() else -99.0, gp.y - ((h.position as Vector3).y if not h.is_empty() else 0.0), v.global_transform.basis.y.y, v.sleeping, p.global_position])
+			"act2":
+				p.global_position = v.global_transform * Vector3(2.0, 0.3, -0.6)
+				V._t = 0.0
+				V._physics_process(0.016)
+				V.act()
+				print("VT entrou2: ", p.veh)
 			"explode":
 				v.damage(9999.0)
 			"perto_cam":

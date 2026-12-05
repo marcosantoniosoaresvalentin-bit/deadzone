@@ -20,10 +20,13 @@ const YAW_V := 1.15
 const CEIL := 420.0
 const SEAT := Vector3(-0.45, 0.68, 3.75)    # piloto: banco da direita da cabine
 const EXIT := Vector3(-2.5, 0.0, 3.4)      # desce pela porta do piloto
+const SEATS := [SEAT, Vector3(0.45, 0.68, 3.75)]    # piloto e copiloto (passageiro)
 const CAM_LEN := 15.0
 const CAM_H := 3.4
 
 var driver = null
+var rdrv := ""               # partida online: parceiro pilotando (o helicóptero segue o que ele manda)
+var _nt := {}
 var hp := HP
 var dead := false
 var rpm := 0.0               # 0..1
@@ -98,7 +101,44 @@ func place(at: Vector3, yaw: float) -> void:
 
 # ---------------- quem pilota ----------------
 func seat() -> Transform3D:
-	return vis.global_transform * Transform3D(Basis(), SEAT)
+	return seat_at(0)
+
+func seat_at(i: int) -> Transform3D:
+	return vis.global_transform * Transform3D(Basis(), SEATS[clampi(i, 0, SEATS.size() - 1)])
+
+func exit_of(i: int) -> Vector3:
+	return Vector3(EXIT.x * signf((SEATS[clampi(i, 0, SEATS.size() - 1)] as Vector3).x), EXIT.y, EXIT.z)
+
+# ---------------- partida online ----------------
+func net_state() -> Dictionary:
+	var p := global_position
+	return {"vx": [snappedf(p.x, 0.01), snappedf(p.y, 0.01), snappedf(p.z, 0.01), snappedf(_yaw, 0.001), snappedf(_tilt.x, 0.001), snappedf(_tilt.y, 0.001), snappedf(rpm, 0.001)],
+		"vl": [snappedf(_hv.x, 0.01), snappedf(_vy, 0.01), snappedf(_hv.z, 0.01)], "ve": engine_on, "vhp": int(ceilf(hp))}
+
+func net_in(pid: String, m: Dictionary) -> void:
+	if dead:
+		return
+	rdrv = pid
+	var x: Array = m.vx
+	var l: Array = m.get("vl", [0, 0, 0])
+	_nt = {"p": Vector3(x[0], x[1], x[2]), "yaw": float(x[3]), "tilt": Vector2(x[4], x[5]), "rpm": float(x[6]), "t": Time.get_ticks_msec()}
+	_hv = Vector3(l[0], 0, l[2])
+	_vy = float(l[1])
+	engine_on = bool(m.get("ve", false))
+	var h := float(m.get("vhp", hp))
+	if h < hp:
+		hp = h
+		if hp <= 0.0:
+			_explode()
+
+func net_release() -> void:
+	if rdrv == "":
+		return
+	rdrv = ""
+	if not _nt.is_empty():
+		global_position = _nt.p
+		_yaw = float(_nt.yaw)
+	engine_on = false
 
 func exit_point() -> Vector3:
 	return global_transform * EXIT
@@ -144,6 +184,24 @@ func get_out() -> void:
 
 # ---------------- voo ----------------
 func _physics_process(dt: float) -> void:
+	if rdrv != "" and not _nt.is_empty():
+		var age := minf(0.35, (Time.get_ticks_msec() - int(_nt.t)) / 1000.0)
+		var tp: Vector3 = (_nt.p as Vector3) + (_hv + Vector3(0, _vy, 0)) * age
+		var k := minf(1.0, dt * 10.0)
+		global_position = tp if global_position.distance_to(tp) > 15.0 else global_position.lerp(tp, k)
+		_yaw = lerp_angle(_yaw, float(_nt.yaw), k)
+		rotation = Vector3(0, _yaw, 0)
+		rpm = move_toward(rpm, float(_nt.rpm), dt)
+		_tilt = _tilt.lerp(_nt.tilt as Vector2, k)
+		vis.rotation = Vector3(_tilt.x, 0, _tilt.y)
+		_rot_a = fmod(_rot_a + rpm * 30.0 * dt, TAU)
+		_tail_a = fmod(_tail_a + rpm * 120.0 * dt, TAU)
+		if rotor:
+			rotor.rotation.y = _rot_a
+		if tail:
+			tail.rotation.x = _tail_a
+		_sound(dt)
+		return
 	# rotor: liga devagar, desliga mais devagar ainda
 	if engine_on and not dead:
 		rpm = minf(1.0, rpm + dt / SPOOL_UP * (0.6 + 0.8 * rpm))
@@ -260,6 +318,7 @@ func _explode() -> void:
 	dead = true
 	hp = 0.0
 	engine_on = false
+	rdrv = ""
 	if vehicles:
 		vehicles.vehicle_died(self)
 	Fx.explode(self, global_position + Vector3(0, 1.6, 0), 1.6, vehicles)

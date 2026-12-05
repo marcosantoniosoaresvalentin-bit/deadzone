@@ -87,7 +87,8 @@ var emote_t := 0.0
 var _emote_len := 0.0
 var _emote_slot := -1
 # veículos e corda (Torre Zênite)
-var veh = null               # buggy/helicóptero onde estou sentado (dirigindo/pilotando)
+var veh = null               # buggy/helicóptero onde estou sentado
+var veh_seat := 0            # 0 = motorista/piloto, 1 = passageiro
 var _veh_slot := -1          # arma que estava na mão (volta ao descer)
 var _look_idle := 9.0        # tempo sem mexer a câmera (no veículo ela volta para trás dele sozinha)
 var _ap_t := 0.0             # próxima passada da coleta automática
@@ -989,7 +990,7 @@ func _unholster(slot: int) -> void:
 		gun.equip(slot)
 
 ## senta no veículo (o gerente de veículos chama)
-func enter_vehicle(v) -> void:
+func enter_vehicle(v, seat_i := 0) -> void:
 	if emote != "":
 		stop_emote()
 	cancel_use()
@@ -1000,13 +1001,24 @@ func enter_vehicle(v) -> void:
 	move_in = Vector2.ZERO
 	_veh_slot = _holster()
 	veh = v
+	veh_seat = seat_i
 	col.disabled = true
 	velocity = Vector3.ZERO
 	arm.add_excluded_object(v.get_rid())
+	if v is PhysicsBody3D:
+		add_collision_exception_with(v)
 	fp = 0.0
 	_look_idle = 9.0
-	_force_anim(v.anim(), 0.35)
+	_force_anim(_seat_anim(), 0.35)
 	_veh_process(0.0)
+
+func _seat_anim() -> String:
+	return veh.anim() if veh_seat == 0 else "Ride"
+
+## troca de banco sem descer (motorista <-> passageiro)
+func change_seat(seat_i: int) -> void:
+	veh_seat = seat_i
+	_force_anim(_seat_anim(), 0.3)
 
 ## desce do veículo em pé no lugar "at" (olhando para "face"); salto de paraquedas se "fall"
 func exit_vehicle(at: Vector3, face: float, fall := false, vel := Vector3.ZERO) -> void:
@@ -1014,9 +1026,16 @@ func exit_vehicle(at: Vector3, face: float, fall := false, vel := Vector3.ZERO) 
 	veh = null
 	if v:
 		arm.remove_excluded_object(v.get_rid())
-	col.disabled = false
-	model.rotation = Vector3(0, face, 0)
+	# primeiro vai para o lado do carro e só no passo seguinte volta a ter corpo; o carro fica sem
+	# encostar no jogador por um instante (senão o corpo, ainda no banco, empurra o carro para dentro do chão)
 	global_position = at
+	_col_back.call_deferred()
+	if v is PhysicsBody3D:
+		var vv: PhysicsBody3D = v
+		get_tree().create_timer(0.8).timeout.connect(func():
+			if is_instance_valid(vv) and veh != vv:
+				remove_collision_exception_with(vv))
+	model.rotation = Vector3(0, face, 0)
 	velocity = vel
 	if fall:
 		air = Air.FALL
@@ -1029,6 +1048,10 @@ func exit_vehicle(at: Vector3, face: float, fall := false, vel := Vector3.ZERO) 
 		_force_anim("Idle", 0.3)
 		_unholster(_veh_slot)
 	_veh_slot = -1
+
+func _col_back() -> void:
+	if veh == null and rope.is_empty():
+		col.disabled = false
 
 ## morreu/caiu dentro do veículo: o corpo vai para o lado dele
 func _eject() -> void:
@@ -1047,11 +1070,11 @@ func _eject() -> void:
 ## sentado: o corpo vai junto com o banco (inclina com o carro/helicóptero), a câmera fica atrás do
 ## veículo e volta sozinha para trás dele quando o jogador não está girando a câmera
 func _veh_process(dt: float) -> void:
-	var T: Transform3D = veh.seat()
+	var T: Transform3D = veh.seat_at(veh_seat)
 	global_position = T.origin
 	model.global_transform = Transform3D(T.basis.orthonormalized() * Basis.from_scale(Vector3.ONE * DZChar.S), T.origin)
 	velocity = Vector3.ZERO
-	_play(veh.anim(), 0.3)
+	_play(_seat_anim(), 0.3)
 	_look_idle += dt
 	var vb: Basis = veh.global_transform.basis
 	var vf := vb.z

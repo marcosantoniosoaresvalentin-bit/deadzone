@@ -1,5 +1,7 @@
 ## Botões dos veículos (só ícones):
-##  - a pé, perto de um veículo/corda: botão de entrar no buggy, no helicóptero ou de pegar a corda
+##  - a pé, perto de um veículo/corda: botão de entrar no buggy, no helicóptero ou de pegar a corda, e o
+##    botão de entrar como passageiro (banco); dentro: botão de trocar de banco
+##  - passageiro: só sair e trocar de banco (quem dirige é o parceiro)
 ##  - no BUGGY: setas para virar (esquerda), acelerador, freio e ré (direita), sair
 ##  - no HELICÓPTERO: o analógico inclina para a frente/trás e gira; subir e descer (direita), sair
 ## Os botões funcionam segurando (soltou, para de acelerar/frear/subir) e com vários dedos ao mesmo tempo.
@@ -10,6 +12,8 @@ var hud
 var vehicles
 var b_act: Button
 var b_out: Button
+var b_pas: Button
+var b_seat: Button
 var b_left: Button
 var b_right: Button
 var b_gas: Button
@@ -33,6 +37,12 @@ func setup(p, h, v) -> void:
 	b_act = hud._ibtn(self, "car", 88.0)
 	hud._corner(b_act, 1, 0.5, Vector2(-330, -150))
 	hud.tb(b_act, {"down": func(): vehicles.act()})
+	b_pas = hud._ibtn(self, "seat", 74.0)
+	hud._corner(b_pas, 1, 0.5, Vector2(-432, -143))
+	hud.tb(b_pas, {"down": func(): vehicles.enter(vehicles.near_pas)})
+	b_seat = hud._ibtn(self, "swap", 74.0)
+	hud._corner(b_seat, 1, 0.5, Vector2(-120, -150))
+	hud.tb(b_seat, {"down": func(): vehicles.swap_seat()})
 	b_out = hud._ibtn(self, "veh_exit", 74.0)
 	hud._corner(b_out, 1, 0.5, Vector2(-120, -250))
 	hud.tb(b_out, {"down": func(): vehicles.get_out()})
@@ -68,13 +78,15 @@ func _process(_dt: float) -> void:
 	if player == null or vehicles == null:
 		return
 	var v = player.veh
-	var buggy: bool = v != null and v.KIND == "buggy"
-	var heli: bool = v != null and v.KIND == "heli"
+	var drv: bool = v != null and player.veh_seat == 0 and v.rdrv == ""
+	var buggy: bool = drv and v.KIND == "buggy"
+	var heli: bool = drv and v.KIND == "heli"
 	for b in [b_left, b_right, b_gas, b_brake, b_rev]:
 		(b as Control).visible = buggy
 	b_up.visible = heli
 	b_down.visible = heli
 	b_out.visible = v != null and v.can_exit()
+	b_seat.visible = v != null and vehicles.can_swap()
 	if buggy:
 		v.steer_in = _r - _l
 		hud._light(b_gas, v.gas > 0.0)
@@ -86,11 +98,12 @@ func _process(_dt: float) -> void:
 		hud._light(b_down, v.up_in < 0.0)
 	# botão de entrar / corda
 	var ic := ""
-	if v == null and vehicles.near != null:
+	if v == null and vehicles.near != null and vehicles.near_drv:
 		ic = "heli" if vehicles.near.KIND == "heli" else "car"
 	elif v == null and not vehicles.near_rope.is_empty():
 		ic = "rope"
 	b_act.visible = ic != ""
+	b_pas.visible = v == null and vehicles.near != null and vehicles.near_pas >= 0
 	if ic != "" and ic != _act_icon:
 		_act_icon = ic
 		b_act.icon = _tex[ic]

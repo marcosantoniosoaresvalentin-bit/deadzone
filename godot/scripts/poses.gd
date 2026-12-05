@@ -637,6 +637,21 @@ static func pilot(ph := 0.0) -> Dictionary:
 	P.fist = 0.85
 	return P
 
+## passageiro (buggy e helicóptero): sentado, mãos apoiadas nas coxas, olhando a paisagem de leve
+static func ride(ph := 0.0) -> Dictionary:
+	var P := _seated()
+	var b := sin(TAU * ph)
+	P.lay = -8.0 + 0.6 * b
+	P.hyaw = 10.0 * sin(TAU * ph * 0.5)
+	P.la = _v(0.14, -0.9, 0.4)
+	P.lf = _v(0.02, -0.42, 0.9)
+	P.lh = _v(0.0, -0.62, 0.78)
+	P.ra = _v(-0.14, -0.9, 0.4)
+	P.rf = _v(-0.02, -0.42, 0.9)
+	P.rh = _v(0.0, -0.62, 0.78)
+	P.fist = 0.35
+	return P
+
 ## subindo na corda (ph 0..1): uma mão vai lá em cima e agarra, puxa o corpo até o peito enquanto a outra
 ## sobe; as pernas dobram e prendem a corda entre os pés (um ciclo = duas puxadas)
 static func rope_climb(ph := 0.0) -> Dictionary:
@@ -1123,6 +1138,7 @@ static func build(lib: AnimationLibrary, D, l0t: Dictionary, tgt_base: Quaternio
 	_clip(lib, "DriveL", 3.0, true, func(u): return drive(u, -1.0), root, skel)
 	_clip(lib, "DriveR", 3.0, true, func(u): return drive(u, 1.0), root, skel)
 	_clip(lib, "Pilot", 3.0, true, func(u): return pilot(u), root, skel)
+	_clip(lib, "Ride", 6.0, true, func(u): return ride(u), root, skel)
 	_clip(lib, "RopeClimb", 1.2, true, func(u): return rope_climb(u), root, skel)
 	_clip(lib, "RopeSlide", 0.8, true, func(u): return rope_slide(u), root, skel)
 	# andar e correr (substituem os de antes)

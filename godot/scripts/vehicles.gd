@@ -44,6 +44,9 @@ var list := []
 var heli = null
 var ropes := []              # {a, b, out_top, out_bot, face}
 var near = null              # veículo perto (para entrar)
+var near_drv := false        # o banco do motorista dele está livre
+var near_pas := -1           # banco de passageiro livre (-1 = nenhum)
+var occ := {}                # partida online: índice do veículo -> {banco: ID do parceiro sentado}
 var near_rope := {}          # corda perto: {r, up}
 var _t := 0.0
 
@@ -79,6 +82,94 @@ func setup(m) -> void:
 func vehicle_died(v) -> void:
 	if player and player.veh == v:
 		force_out()
+	# partida online: explodiu aqui (tiro, granada, batida de quem dirige) — explode para todos
+	if not bool(v.get_meta("net_boom", false)):
+		var mn = main.get("mnet") if main else null
+		if mn and mn.has_method("send_ping"):
+			mn.send_ping({"k": "vboom", "i": list.find(v)})
+
+# ---------------- bancos e partida online ----------------
+## banco i do veículo está livre (nem eu nem um parceiro sentado nele)
+func seat_free(v, i: int) -> bool:
+	if v.dead or i >= (v.SEATS as Array).size():
+		return false
+	if player and player.veh == v and player.veh_seat == i:
+		return false
+	return not (occ.get(list.find(v), {}) as Dictionary).has(i)
+
+func pas_free(v) -> int:
+	for i in range(1, (v.SEATS as Array).size()):
+		if seat_free(v, i):
+			return i
+	return -1
+
+## a partida online diz quem está sentado onde (todo quadro)
+func set_occ(o: Dictionary) -> void:
+	occ = o
+	for i in list.size():
+		var v = list[i]
+		var d: Dictionary = occ.get(i, {})
+		if v.rdrv != "" and String(d.get(0, "")) != v.rdrv:
+			v.net_release()
+	# eu e um parceiro entramos no mesmo banco ao mesmo tempo: fica quem tem o menor ID
+	if player and player.veh != null:
+		var me := String(Game.profile.id)
+		var vi := list.find(player.veh)
+		var who := String((occ.get(vi, {}) as Dictionary).get(player.veh_seat, ""))
+		if who != "" and who < me:
+			if player.veh_seat == 0:
+				var ps := pas_free(player.veh)
+				if ps >= 0:
+					_to_seat(ps)
+					return
+			get_out(true)
+
+## estado de quem dirige (vem 10x por segundo)
+func net_apply(i: int, pid: String, m: Dictionary) -> void:
+	if i < 0 or i >= list.size() or not m.has("vx"):
+		return
+	var v = list[i]
+	if player and player.veh == v and player.veh_seat == 0 and String(Game.profile.id) < pid:
+		return                                   # eu é que dirijo (ele vai sair do banco)
+	v.net_in(pid, m)
+
+func net_boom(i: int) -> void:
+	if i < 0 or i >= list.size():
+		return
+	var v = list[i]
+	if not v.dead:
+		v.set_meta("net_boom", true)
+		v.damage(99999.0)
+
+func _to_seat(i: int) -> void:
+	var v = player.veh
+	if v == null or not seat_free(v, i):
+		return
+	if player.veh_seat == 0:
+		v.get_out()
+	if i == 0:
+		v.get_in(player)
+	player.change_seat(i)
+
+## botão de trocar de banco (dentro do veículo)
+func swap_seat() -> void:
+	var v = player.veh
+	if v == null:
+		return
+	if player.veh_seat == 0:
+		var ps := pas_free(v)
+		if ps >= 0:
+			_to_seat(ps)
+	elif seat_free(v, 0) and v.rdrv == "":
+		_to_seat(0)
+
+func can_swap() -> bool:
+	var v = player.veh
+	if v == null or v.dead:
+		return false
+	if player.veh_seat == 0:
+		return pas_free(v) >= 0
+	return seat_free(v, 0) and v.rdrv == ""
 
 func last_hit_by_player(v) -> bool:
 	return v.driver != null or bool(v.get_meta("shot_by_player", false))
@@ -91,13 +182,15 @@ func _physics_process(dt: float) -> void:
 		return
 	_t = 0.1
 	near = null
+	near_drv = false
+	near_pas = -1
 	near_rope = {}
 	if player.dead or player.downed or player.veh != null or not player.rope.is_empty() or player.air != DZPlayer.Air.NONE:
 		return
 	var pp: Vector3 = player.global_position
 	var best := 1e9
 	for v in list:
-		if v.dead or v.driver != null:
+		if v.dead or v.driver != null or (not seat_free(v, 0) and pas_free(v) < 0):
 			continue
 		var vp: Vector3 = (v as Node3D).global_position
 		if v.KIND == "heli":
@@ -112,6 +205,8 @@ func _physics_process(dt: float) -> void:
 				best = dp
 				near = v
 	if near:
+		near_drv = seat_free(near, 0)
+		near_pas = pas_free(near)
 		return
 	for r in ropes:
 		var a: Vector3 = r.a
@@ -125,39 +220,53 @@ func _physics_process(dt: float) -> void:
 			elif absf(pp.y - b.y) < 1.2:
 				near_rope = {"r": r, "up": false}
 
-## botão de ação: entrar no veículo ou pegar a corda
+## botão de ação: entrar no veículo (motorista; se estiver ocupado, passageiro) ou pegar a corda
 func act() -> void:
 	if player.veh != null:
 		get_out()
 		return
 	if near != null and not near.dead:
-		near.get_in(player)
-		player.enter_vehicle(near)
-		near = null
+		if seat_free(near, 0):
+			enter(0)
+		else:
+			enter(pas_free(near))
 		return
 	if not near_rope.is_empty():
 		player.climb_rope(near_rope.r, near_rope.up)
 		near_rope = {}
 
+## entrar no banco i do veículo perto (0 = motorista, 1 = passageiro)
+func enter(i: int) -> void:
+	if near == null or near.dead or i < 0 or not seat_free(near, i):
+		return
+	if i == 0:
+		near.get_in(player)
+	player.enter_vehicle(near, i)
+	near = null
+
 func can_exit() -> bool:
 	return player.veh != null and player.veh.can_exit()
 
 ## sair: pelo lado do motorista; se estiver bloqueado, pelo outro; do helicóptero bem alto, de paraquedas
-func get_out() -> void:
+func get_out(force := false) -> void:
 	var v = player.veh
-	if v == null or not v.can_exit():
+	if v == null or (not force and not v.can_exit()):
 		return
+	var si: int = player.veh_seat
 	var vb: Basis = v.global_transform.basis
 	var face := atan2(vb.z.x, vb.z.z)
 	if v.KIND == "heli" and not v.dead and v.height() > 18.0:
 		var hv: Vector3 = v.velocity
-		var at: Vector3 = v.global_transform * Vector3(-2.5, 0.5, 3.0)
-		v.get_out()
+		var ex: Vector3 = v.exit_of(si)
+		var at: Vector3 = v.global_transform * Vector3(ex.x, 0.5, 3.0)
+		if si == 0:
+			v.get_out()
 		player.exit_vehicle(at, face, true, hv * 0.8 + Vector3(0, -2, 0))
 		return
-	var spot := _free_spot(v)
+	var spot := _free_spot(v, si)
 	var spd: float = v.speed()
-	v.get_out()
+	if si == 0:
+		v.get_out()
 	player.exit_vehicle(spot, face)
 	if spd > 6.0:
 		player.hurt((spd - 6.0) * 4.0)          # pulou com o carro andando
@@ -168,13 +277,15 @@ func force_out() -> void:
 	if v == null:
 		return
 	var vb: Basis = v.global_transform.basis
-	var spot := _free_spot(v)
-	v.get_out()
+	var si: int = player.veh_seat
+	var spot := _free_spot(v, si)
+	if si == 0:
+		v.get_out()
 	player.exit_vehicle(spot, atan2(vb.z.x, vb.z.z))
 
-func _free_spot(v) -> Vector3:
+func _free_spot(v, si := 0) -> Vector3:
 	var ss := get_world_3d().direct_space_state
-	var e: Vector3 = v.EXIT
+	var e: Vector3 = v.exit_of(si)
 	for side in [1.0, -1.0]:
 		var p: Vector3 = v.global_transform * Vector3(e.x * side, 1.0, e.z)
 		var from: Vector3 = v.global_transform * Vector3(0, 1.0, e.z)
