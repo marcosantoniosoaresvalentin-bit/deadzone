@@ -30,6 +30,13 @@ var _feed: Array = []            # Vila online: abates (nome, você abateu?, hor
 var b_arsenal: Button            # treino: abrir a lojinha (Arsenal) perto do balcão
 var b_revive: Button             # perto de parceiro caído: segurar para reanimar
 var b_emote: Button              # segurar: abre a roda de emotes
+var b_cancel: Button             # X: cancelar o tiro da sniper
+var _auto_ads := false           # a mira foi aberta pelo botão de atirar (fecha ao soltar)
+var _wait_fire := false          # "focar e atirar": espera a mira abrir para atirar
+var _snipe := false              # sniper focando (o tiro sai ao soltar)
+var _snipe_cancel := false
+var _wait_t := 0.0
+const ADS_OPEN := 0.3
 var wheel: Control
 var _wheel_finger := -2
 var ars_panel: Panel
@@ -104,7 +111,12 @@ func setup(p, h) -> void:
 	# esquerda: outro atirar (em cima do analógico)
 	b_fire2 = hud._ibtn(self, "fire", 84.0)
 	hud._corner(b_fire2, 0, 1, Vector2(250, -470))
-	hud.tb(b_fire2, {"down": _fire_on, "up": _fire_off})
+	hud.tb(b_fire2, {"down": func(): gun.press(true), "up": func(): gun.press(false)})    # auxiliar: só atira
+	# X para cancelar o tiro da sniper (aparece enquanto segura o botão de atirar no modo focar)
+	b_cancel = hud._ibtn(self, "close", 78.0)
+	hud._corner(b_cancel, 1, 1, Vector2(-372, -520))
+	hud.tb(b_cancel, {"down": _cancel_snipe})
+	b_cancel.visible = false
 	# porta perto: abrir/fechar (o ícone mostra o que o toque faz)
 	b_door = hud._ibtn(self, "door_open", 64.0)
 	hud._corner(b_door, 1, 0.5, Vector2(-374, -72))
@@ -325,11 +337,57 @@ func _door_pressed() -> void:
 	if dr and dr.near_id >= 0:
 		dr.toggle(dr.near_id, player.global_position)
 
+## botão principal de atirar, conforme o "Modo de disparo" das configurações:
+##  0 Apenas atirar: só atira (mira aberta só se o jogador abriu)
+##  1 Focar atirando: abre a mira e já atira junto
+##  2 Focar e atirar: abre a mira e só começa a atirar quando ela termina de abrir
+## Sniper nos modos 1 e 2: segurar só foca; o tiro sai ao soltar; o X cancela.
 func _fire_on() -> void:
-	gun.press(true)
+	var mode := int(Game.settings.get("fire_mode", 0))
+	if mode == 0 or not gun.has_weapon():
+		gun.press(true)
+		return
+	if player.emote != "":
+		player.stop_emote()
+	_auto_ads = not gun.ads
+	gun.ads = true
+	var W: Dictionary = DZItems.WEAPONS.get(String(player.inv.weapon().id), {})
+	if String(W.get("kind", "")) == "sniper":
+		_snipe = true
+		_snipe_cancel = false
+		b_cancel.visible = true
+		return
+	if mode == 1:
+		gun.press(true)
+	else:
+		_wait_fire = true
+		_wait_t = 0.0 if _auto_ads else ADS_OPEN      # a mira já estava aberta: atira na hora
 
 func _fire_off() -> void:
+	_wait_fire = false
+	if _snipe:
+		_snipe = false
+		b_cancel.visible = false
+		var over_x := b_cancel.get_global_rect().grow(10.0).has_point(hud.last_up)
+		if not _snipe_cancel and not over_x and gun.has_weapon():
+			gun.press(true)                   # soltou: o tiro sai
+			gun.press(false)
+		if _auto_ads:
+			_auto_ads = false
+			get_tree().create_timer(0.35).timeout.connect(func():
+				if not _snipe:
+					gun.ads = false)
+		return
 	gun.press(false)
+	if _auto_ads:
+		_auto_ads = false
+		gun.ads = false
+
+## X: desiste do tiro da sniper (a mira continua aberta até soltar)
+func _cancel_snipe() -> void:
+	if _snipe:
+		_snipe_cancel = true
+		b_cancel.visible = false
 
 func _toggle_ads() -> void:
 	if player.emote != "":
@@ -670,6 +728,15 @@ func _process(dt: float) -> void:
 	# sem arma: o botão de atirar vira o de soco (punho)
 	var fists: bool = not armed and player.stance != DZPlayer.Stance.PRONE and player.using == ""
 	b_fire.visible = ground and (armed or fists)
+	if _wait_fire:
+		_wait_t += dt
+		# a câmera leva ~0,3 s para fechar no ombro; luneta (2x+) espera chegar no olho
+		if gun.has_weapon() and gun.ads and _wait_t >= ADS_OPEN and (gun.zoom() < 2.0 or player.fp >= 0.95):
+			_wait_fire = false
+			gun.press(true)                   # mira aberta: começa a atirar
+	if _snipe and (not gun.has_weapon() or not ground):
+		_snipe = false
+		b_cancel.visible = false
 	# botão de disparo auxiliar (configurações): 0 ativado, 1 desativado, 2 só com a mira aberta
 	var aux := int(Game.settings.get("fire_aux", 0))
 	b_fire2.visible = ground and (armed or fists) and free and (aux == 0 or (aux == 2 and gun.ads))

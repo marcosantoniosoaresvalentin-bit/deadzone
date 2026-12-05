@@ -25,6 +25,7 @@ var combat: Control           # HUD de combate (armas, mochila, curas, chão)
 var drive: Control            # botões dos veículos (entrar, dirigir, pilotar, corda)
 var minimap: Control          # minimapa, parceiros numerados e mapa grande com marcação
 var modal: Control            # mapa grande aberto: os toques são só dele
+var last_up := Vector2(-1, -1)
 var ui_block := false         # mochila aberta: toque fora dos botões não anda nem gira a câmera
 var stick_base: Control
 var stick_knob: Control
@@ -245,6 +246,7 @@ func _input(e: InputEvent) -> void:
 				_touch.erase(t.index)
 				var hb: Dictionary = tt.e
 				_hold(hb.c, false)
+				last_up = t.position                 # onde o dedo soltou (cancelar o tiro da sniper arrastando até o X)
 				var upc: Callable = hb.get("up", Callable())
 				if upc.is_valid():
 					upc.call()
