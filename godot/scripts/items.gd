@@ -104,6 +104,26 @@ const LOOT := [
 	["holo", 3], ["luneta2", 2], ["luneta4", 1.2], ["luneta8", 0.5], ["silenciador", 2],
 ]
 
+## o acessório serve nessa arma? (silenciador: tudo menos escopeta; mira e lunetas: fuzil, submetralhadora e
+## sniper; na escopeta só a mira holográfica; pistola só o silenciador)
+static func att_fits(weapon_id: String, key: String) -> bool:
+	if not WEAPONS.has(weapon_id) or not ITEMS.has(key) or String(ITEMS[key].get("type", "")) != "att":
+		return false
+	var kind: String = WEAPONS[weapon_id].kind
+	if String(ITEMS[key].slot) == "muzzle":
+		return kind != "shotgun"
+	return kind in ["rifle", "smg", "sniper"] or (kind == "shotgun" and key == "holo")
+
+## encaixes que a arma tem (na ordem da tela): "scope" (mira/luneta) e "muzzle" (boca do cano)
+static func att_slots(weapon_id: String) -> Array:
+	if not WEAPONS.has(weapon_id):
+		return []
+	var kind: String = WEAPONS[weapon_id].kind
+	match kind:
+		"pistol": return ["muzzle"]
+		"shotgun": return ["scope"]
+	return ["scope", "muzzle"]
+
 static func weapons_of(kind: String) -> Array:
 	var out := []
 	for k in WEAPONS:

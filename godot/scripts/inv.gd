@@ -17,6 +17,9 @@ var vest := ""
 var vest_hp := 0.0
 var bag := 0
 var infinite := false    # treino: munição da bolsa infinita (o pente continua acabando)
+## pilhas da tela da mochila: [{k, n}] na ordem que o jogador arrumou. É só a arrumação: as quantidades
+## de verdade continuam em ammo/items (stacks() acerta as pilhas com o que existe, sem criar nem sumir nada)
+var order: Array = []
 
 func cap() -> float:
 	return DZItems.BAG_CAP[bag]
@@ -102,3 +105,69 @@ func list_type(types: Array) -> Array:
 		if items.has(k) and String(DZItems.ITEMS[k].type) in types:
 			out.append(k)
 	return out
+
+# ---------------- pilhas (arrumação da mochila) ----------------
+## tudo o que fica na lista da mochila: chave -> quantidade
+func totals() -> Dictionary:
+	var t := {}
+	if not infinite:
+		for c in ammo:
+			if int(ammo[c]) > 0:
+				t["ammo:" + String(c)] = int(ammo[c])
+	for k in items:
+		if int(items[k]) > 0:
+			t[String(k)] = int(items[k])
+	return t
+
+## acerta as pilhas com as quantidades reais (chegou item novo: soma na última pilha dele ou abre uma;
+## saiu item: tira das últimas pilhas) e devolve a lista arrumada
+func stacks() -> Array:
+	var t := totals()
+	var have := {}
+	for e in order:
+		have[e.k] = int(have.get(e.k, 0)) + int(e.n)
+	for k in have:
+		var diff: int = int(t.get(k, 0)) - int(have[k])
+		if diff < 0:
+			var i := order.size() - 1
+			while diff < 0 and i >= 0:
+				if order[i].k == k:
+					var cut := mini(int(order[i].n), -diff)
+					order[i].n = int(order[i].n) - cut
+					diff += cut
+				i -= 1
+		elif diff > 0:
+			for i in range(order.size() - 1, -1, -1):
+				if order[i].k == k:
+					order[i].n = int(order[i].n) + diff
+					break
+	for k in t:
+		if not have.has(k):
+			order.append({"k": k, "n": int(t[k])})
+	order = order.filter(func(e): return int(e.n) > 0)
+	return order
+
+## divide a pilha i: separa "a" unidades numa pilha nova logo depois dela
+func split(i: int, a: int) -> bool:
+	stacks()
+	if i < 0 or i >= order.size():
+		return false
+	var n := int(order[i].n)
+	if a <= 0 or a >= n:
+		return false
+	order[i].n = n - a
+	order.insert(i + 1, {"k": order[i].k, "n": a})
+	return true
+
+## arrastar uma pilha para outro lugar da lista (mesmo item em cima de outra pilha: junta as duas)
+func move_stack(from: int, to: int) -> void:
+	stacks()
+	if from < 0 or from >= order.size() or from == to:
+		return
+	var e: Dictionary = order[from]
+	if to >= 0 and to < order.size() and order[to].k == e.k:
+		order[to].n = int(order[to].n) + int(e.n)
+		order.remove_at(from)
+		return
+	order.remove_at(from)
+	order.insert(clampi(to, 0, order.size()), e)       # descendo fica embaixo do alvo, subindo fica em cima

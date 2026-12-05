@@ -12,7 +12,8 @@ const TEX := "res://assets/ui/mapa_ilha.jpg"
 const HALF := 2100.0                       # a imagem cobre de -2100 a 2100 m em x e z (norte = -Z em cima)
 const MINI := 210.0                        # tamanho do minimapa na tela
 const MINI_R := 320.0                      # metros do centro até a borda do minimapa
-const POS := Vector2(16, 12)
+var POS := Vector2(16, 12)                 # canto de cima à direita (calculado com o tamanho da tela)
+const TL := Vector2(16, 72)                # lista da equipe: canto de cima à esquerda, embaixo de vivos/abates
 const ROW_H := 36.0
 const YEL := Color(1.0, 0.79, 0.2)
 const NUM_COL := [Color(1.0, 0.79, 0.2), Color(0.35, 0.7, 1.0), Color(0.45, 0.88, 0.45), Color(1.0, 0.55, 0.25)]
@@ -130,6 +131,8 @@ func _process(_dt: float) -> void:
 	if player == null:
 		return
 	var show: bool = not big.visible
+	POS = Vector2(get_viewport_rect().size.x - 16.0 - MINI, 12.0)
+	mini_hit.position = POS
 	mini_hit.visible = show
 	queue_redraw()
 	if big.visible:
@@ -148,7 +151,8 @@ func _mates() -> Array:
 		for pid in mnt.peers:
 			var e: Dictionary = mnt.peers[pid]
 			var mp: Vector3 = (e.model as Node3D).global_position if e.get("model") else Vector3.INF
-			out.append({"name": e.n, "dead": e.dead, "down": e.downed, "hp": float(e.dhp) if e.downed else float(e.hp), "pos": mp})
+			var off: bool = Time.get_ticks_msec() - int(e.get("last", 0)) > 6000     # sem notícias há 6 s: desconectado
+			out.append({"name": e.n, "dead": e.dead, "down": e.downed, "off": off, "hp": float(e.dhp) if e.downed else float(e.hp), "pos": mp})
 	for b in bt.list:
 		if b.team == 0:
 			var down: bool = b.st == "down"
@@ -201,21 +205,35 @@ func _draw() -> void:
 	draw_rect(r, Color(1, 1, 1, 0.55), false, 2.0)
 	# norte
 	draw_string(font, Vector2(r.get_center().x - 5, r.position.y + 17), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(1, 1, 1, 0.9))
-	# parceiros embaixo do mapa: número, nome e vida
-	var y := r.end.y + 14.0
+	# equipe (canto de cima à esquerda): número, nome, vida e estado (caído em vermelho, morto apagado)
+	var y := TL.y
 	for e in M:
 		var dead: bool = e.dead
 		var down: bool = e.down
-		draw_rect(Rect2(POS.x, y, MINI, ROW_H - 4.0), Color(0.05, 0.06, 0.08, 0.5))
-		_num_dot(Vector2(POS.x + 16, y + (ROW_H - 4.0) * 0.5), int(e.n), 11.0, down, dead)
-		var ncol := Color(0.55, 0.55, 0.55) if dead else (Color(1, 0.45, 0.38) if down else Color(1, 1, 1, 0.95))
-		draw_string(font, Vector2(POS.x + 34, y + 16), String(e.name), HORIZONTAL_ALIGNMENT_LEFT, MINI - 42.0, 15, ncol)
+		draw_rect(Rect2(TL.x, y, MINI, ROW_H - 4.0), Color(0.05, 0.06, 0.08, 0.5))
+		_num_dot(Vector2(TL.x + 16, y + (ROW_H - 4.0) * 0.5), int(e.n), 11.0, down, dead)
+		var off: bool = bool(e.get("off", false)) and not dead
+		var ncol := Color(0.55, 0.55, 0.55) if dead or off else (Color(1, 0.45, 0.38) if down else Color(1, 1, 1, 0.95))
+		draw_string(font, Vector2(TL.x + 34, y + 16), String(e.name), HORIZONTAL_ALIGNMENT_LEFT, MINI - 90.0, 15, ncol)
+		# estado à direita do nome: caído (cruz vermelha), morto (X) ou desconectado (sinal cortado)
+		var sx := TL.x + MINI - 14.0
+		var sy := y + 11.0
+		if dead:
+			draw_line(Vector2(sx - 6, sy - 6), Vector2(sx + 6, sy + 6), Color(0.7, 0.7, 0.7), 2.5)
+			draw_line(Vector2(sx + 6, sy - 6), Vector2(sx - 6, sy + 6), Color(0.7, 0.7, 0.7), 2.5)
+		elif off:
+			for kk in 3:
+				draw_rect(Rect2(sx - 8 + kk * 6, sy + 5 - kk * 4, 4, 2 + kk * 4), Color(0.6, 0.6, 0.6))
+			draw_line(Vector2(sx - 9, sy + 7), Vector2(sx + 9, sy - 8), Color(0.95, 0.3, 0.25), 2.0)
+		elif down:
+			draw_rect(Rect2(sx - 2, sy - 7, 4, 14), Color(0.95, 0.25, 0.2))
+			draw_rect(Rect2(sx - 7, sy - 2, 14, 4), Color(0.95, 0.25, 0.2))
 		var hk: float = 0.0 if dead else clampf(float(e.hp) / 100.0, 0.0, 1.0)
-		draw_rect(Rect2(POS.x + 34, y + 22, MINI - 44.0, 4), Color(1, 1, 1, 0.15))
-		draw_rect(Rect2(POS.x + 34, y + 22, (MINI - 44.0) * hk, 4), Color(0.85, 0.15, 0.12) if down else Color(0.95, 0.95, 0.95))
+		draw_rect(Rect2(TL.x + 34, y + 22, MINI - 44.0, 4), Color(1, 1, 1, 0.15))
+		draw_rect(Rect2(TL.x + 34, y + 22, (MINI - 44.0) * hk, 4), Color(0.85, 0.15, 0.12) if down else Color(0.95, 0.95, 0.95))
 		y += ROW_H
-	var fy := _draw_feed(Vector2(POS.x, y + 6.0))
-	_draw_comms(Vector2(POS.x, fy + 4.0))
+	var fy := _draw_feed(Vector2(TL.x, y + 6.0))
+	_draw_comms(Vector2(TL.x, fy + 4.0))
 	_draw_mark3d()
 
 ## chat de abates: [foto] quem fez  arma  caveira/derrubado  [foto] quem caiu
@@ -438,6 +456,9 @@ func _draw_pin(at: Vector2, s: float) -> void:
 		draw_texture_rect(_pin, Rect2(at - Vector2(s * 0.5, s), Vector2(s, s)), false, YEL)
 	else:
 		draw_circle(at, s * 0.25, YEL)
+
+func num_col(n: int) -> Color:
+	return NUM_COL[(n - 1) % NUM_COL.size()]
 
 func _num_dot(at: Vector2, n: int, rad: float, down := false, dead := false) -> void:
 	var col: Color = NUM_COL[(n - 1) % NUM_COL.size()]

@@ -41,7 +41,7 @@ static func tick(p) -> void:
 	var inv = p.inv
 	var took := false
 	for id in p.loot.nearby(p.global_position, RANGE):
-		if not p.loot.items.has(id):
+		if not p.loot.items.has(id) or p.no_auto.has(id):
 			continue
 		var it: Dictionary = p.loot.items[id]
 		var key: String = it.key

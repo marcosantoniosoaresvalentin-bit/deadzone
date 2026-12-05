@@ -61,6 +61,7 @@ var doors                    # portas do mapa (abrir, fechar, quebrar)
 var hp := 100.0              # vida
 var boost := 0.0             # energia (bebida/analgésico): cura devagar enquanto dura
 var dead := false
+var no_auto := {}            # itens que o próprio jogador soltou: a coleta automática não pega de volta
 var using := ""              # item de cura em uso
 var use_t := 0.0
 var use_len := 1.0
@@ -1273,7 +1274,7 @@ func pick(id: int) -> bool:
 		loot.remove(id)
 		inv.slots[slot] = {"id": key, "mag": int(it.get("mag", 0)), "att": (it.get("att", {}) as Dictionary).duplicate()}
 		if old != null:
-			loot.add(old.id, 1, drop_pos(), randf() * TAU, {"mag": old.mag, "att": old.att})
+			no_auto[loot.add(old.id, 1, drop_pos(), randf() * TAU, {"mag": old.mag, "att": old.att})] = true
 		_auto_attach()
 		if gun:
 			if inv.hand < 0:
@@ -1300,42 +1301,127 @@ func pick(id: int) -> bool:
 		var lv: int = DZItems.ITEMS[key].lv
 		if t == "helmet":
 			if inv.helmet != "":
-				loot.add(inv.helmet, 1, drop_pos(), randf() * TAU)
+				no_auto[loot.add(inv.helmet, 1, drop_pos(), randf() * TAU)] = true
 			inv.helmet = key
 			inv.helmet_hp = DZItems.ITEMS[key].hp
 		elif t == "vest":
 			if inv.vest != "":
-				loot.add(inv.vest, 1, drop_pos(), randf() * TAU)
+				no_auto[loot.add(inv.vest, 1, drop_pos(), randf() * TAU)] = true
 			inv.vest = key
 			inv.vest_hp = DZItems.ITEMS[key].hp
 		elif t == "bag":
 			if inv.bag > 0:
-				loot.add("mochila%d" % inv.bag, 1, drop_pos(), randf() * TAU)
+				no_auto[loot.add("mochila%d" % inv.bag, 1, drop_pos(), randf() * TAU)] = true
 			inv.bag = lv
 	_play_sfx(load("res://assets/sfx/armas/pegar.ogg"), randf_range(-0.05, 0.05), -6.0)
 	return ok
 
 ## encaixa um acessório numa arma que aceita (e que ainda não tem um daquele tipo)
 func _try_attach(key: String) -> bool:
-	var a: Dictionary = DZItems.ITEMS[key]
-	var slot_name: String = a.slot
-	var order := [inv.hand, 0, 1, 2]
-	for i in order:
+	var slot_name: String = DZItems.ITEMS[key].slot
+	for i in [inv.hand, 0, 1, 2]:
 		if i < 0 or inv.slots[i] == null:
 			continue
 		var w: Dictionary = inv.slots[i]
-		var kind: String = DZItems.WEAPONS[w.id].kind
-		var fits := false
-		if slot_name == "muzzle":
-			fits = kind != "shotgun"
-		else:
-			fits = kind in ["rifle", "smg", "sniper"] or (kind == "shotgun" and key == "holo")
-		if fits and not (w.att as Dictionary).has(slot_name):
+		if DZItems.att_fits(w.id, key) and not (w.att as Dictionary).has(slot_name):
 			w.att[slot_name] = key
 			if gun:
 				gun.refresh()
 			return true
 	return false
+
+# ---------------- mochila: acessórios e armas (tela da mochila) ----------------
+## põe um acessório da mochila na arma i (o que estava no encaixe volta para a mochila). false = não serve
+func install_att(i: int, key: String) -> bool:
+	if i < 0 or i > 2 or inv.slots[i] == null or inv.count(key) <= 0:
+		return false
+	var w: Dictionary = inv.slots[i]
+	if not DZItems.att_fits(w.id, key):
+		return false
+	var sn: String = DZItems.ITEMS[key].slot
+	inv.take(key, 1)
+	var old := String((w.att as Dictionary).get(sn, ""))
+	w.att[sn] = key
+	if old != "":
+		inv.add(old, 1)                 # troca: mesmo tamanho, sempre cabe
+	if gun:
+		gun.refresh()
+	return true
+
+## tira o acessório do encaixe e guarda na mochila (sem espaço: cai no chão)
+func remove_att(i: int, sn: String, to_ground := false) -> bool:
+	if i < 0 or i > 2 or inv.slots[i] == null:
+		return false
+	var w: Dictionary = inv.slots[i]
+	var key := String((w.att as Dictionary).get(sn, ""))
+	if key == "":
+		return false
+	w.att.erase(sn)
+	if not to_ground and inv.fits(key, 1) >= 1:
+		inv.add(key, 1)
+	elif loot:
+		no_auto[loot.add(key, 1, drop_pos(), randf() * TAU)] = true
+	if gun:
+		gun.refresh()
+	return true
+
+## passa o acessório do encaixe da arma i para a arma j (se a j já tiver um, os dois trocam)
+func move_att(i: int, sn: String, j: int) -> bool:
+	if i == j or i < 0 or j < 0 or i > 2 or j > 2 or inv.slots[i] == null or inv.slots[j] == null:
+		return false
+	var a: Dictionary = inv.slots[i].att
+	var b: Dictionary = inv.slots[j].att
+	var key := String(a.get(sn, ""))
+	if key == "" or not DZItems.att_fits(inv.slots[j].id, key):
+		return false
+	var other := String(b.get(sn, ""))
+	if other != "" and not DZItems.att_fits(inv.slots[i].id, other):
+		return false
+	b[sn] = key
+	if other != "":
+		a[sn] = other
+	else:
+		a.erase(sn)
+	if gun:
+		gun.refresh()
+	return true
+
+## troca as duas armas principais de lugar (a da mão continua na mão)
+func swap_weapons() -> void:
+	var t = inv.slots[0]
+	inv.slots[0] = inv.slots[1]
+	inv.slots[1] = t
+	if inv.hand == 0:
+		inv.hand = 1
+	elif inv.hand == 1:
+		inv.hand = 0
+	if gun:
+		gun.refresh()
+
+## pegar uma arma do chão direto num lugar (1 ou 2 para as principais, 3 para pistola); a que estava cai no chão
+func pick_weapon_to(id: int, slot: int) -> bool:
+	if loot == null or dead or not loot.items.has(id):
+		return false
+	var it: Dictionary = loot.items[id]
+	var key: String = it.key
+	if not DZItems.WEAPONS.has(key):
+		return false
+	var pistol: bool = DZItems.WEAPONS[key].kind == "pistol"
+	if pistol != (slot == 2):
+		return false
+	var old = inv.slots[slot]
+	loot.remove(id)
+	inv.slots[slot] = {"id": key, "mag": int(it.get("mag", 0)), "att": (it.get("att", {}) as Dictionary).duplicate()}
+	if old != null:
+		no_auto[loot.add(old.id, 1, drop_pos(), randf() * TAU, {"mag": old.mag, "att": old.att})] = true
+	_auto_attach()
+	if gun:
+		if inv.hand < 0:
+			gun.equip(slot)
+		else:
+			gun.refresh()
+	_play_sfx(load("res://assets/sfx/armas/pegar.ogg"), randf_range(-0.05, 0.05), -6.0)
+	return true
 
 ## depois de pegar uma arma: põe nela os acessórios soltos que servirem
 func _auto_attach() -> void:
@@ -1349,14 +1435,14 @@ func drop_item(key: String, n: int) -> void:
 		return
 	var k: int = inv.take(key, n)
 	if k > 0:
-		loot.add(key, k, drop_pos(), randf() * TAU)
+		no_auto[loot.add(key, k, drop_pos(), randf() * TAU)] = true
 
 func drop_weapon(i: int) -> void:
 	if loot == null or inv.slots[i] == null:
 		return
 	var w: Dictionary = inv.slots[i]
 	inv.slots[i] = null
-	loot.add(w.id, 1, drop_pos(), randf() * TAU, {"mag": w.mag, "att": w.att})
+	no_auto[loot.add(w.id, 1, drop_pos(), randf() * TAU, {"mag": w.mag, "att": w.att})] = true
 	if inv.hand == i:
 		inv.hand = -1
 	if gun:
@@ -1366,11 +1452,11 @@ func drop_armor(t: String) -> void:
 	if loot == null:
 		return
 	if t == "helmet" and inv.helmet != "":
-		loot.add(inv.helmet, 1, drop_pos(), randf() * TAU)
+		no_auto[loot.add(inv.helmet, 1, drop_pos(), randf() * TAU)] = true
 		inv.helmet = ""
 	elif t == "vest" and inv.vest != "":
-		loot.add(inv.vest, 1, drop_pos(), randf() * TAU)
+		no_auto[loot.add(inv.vest, 1, drop_pos(), randf() * TAU)] = true
 		inv.vest = ""
 	elif t == "bag" and inv.bag > 0 and inv.used() <= DZItems.BAG_CAP[0]:
-		loot.add("mochila%d" % inv.bag, 1, drop_pos(), randf() * TAU)
+		no_auto[loot.add("mochila%d" % inv.bag, 1, drop_pos(), randf() * TAU)] = true
 		inv.bag = 0

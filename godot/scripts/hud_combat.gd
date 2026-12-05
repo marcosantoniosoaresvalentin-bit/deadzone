@@ -56,18 +56,11 @@ var slot_img: Array = []
 var slot_sb: Array = []
 var pick_box: VBoxContainer
 var heal_box: HBoxContainer
-var bag_panel: Panel
-var bag_close: Button
-var ground_scroll: ScrollContainer
-var ground_list: VBoxContainer
-var bag_scroll: ScrollContainer
-var bag_list: VBoxContainer
-var bag_cap: Label
+var bag_panel: Control
 var _pick_t := 0.0
 var _pick_key := ""
 var _bag_key := ""
 var _heal_key := ""
-var _sel := ""
 var _hit_t := 0.0
 var _hit_kill := false
 var _hurt := 0.0
@@ -114,7 +107,7 @@ func setup(p, h) -> void:
 	hud.tb(b_throw, {"down": _throw_pressed})
 	# esquerda: outro atirar (em cima do analógico)
 	b_fire2 = hud._ibtn(self, "fire", 84.0)
-	hud._corner(b_fire2, 0, 1, Vector2(250, -470))
+	hud._corner(b_fire2, 0, 1, Vector2(336, -470))      # à direita da lista da equipe e do chat de abates
 	hud.tb(b_fire2, {"down": func(): gun.press(true), "up": func(): gun.press(false)})    # auxiliar: só atira
 	# X para cancelar o tiro da sniper (aparece enquanto segura o botão de atirar no modo focar)
 	b_cancel = hud._ibtn(self, "close", 70.0)
@@ -131,7 +124,7 @@ func setup(p, h) -> void:
 	hud.tb(b_portal, {"down": _portal_pressed})
 	b_portal.visible = false
 	b_emote = hud._ibtn(self, "emote", 60.0)
-	hud._corner(b_emote, 0, 1, Vector2(262, -552))      # em cima do atirar pequeno da esquerda
+	hud._corner(b_emote, 0, 1, Vector2(348, -552))      # em cima do atirar pequeno da esquerda
 	hud.tb(b_emote, {"down": _open_wheel})
 	wheel = load("res://scripts/emote_wheel.gd").new()
 	add_child(wheel)
@@ -153,7 +146,7 @@ func setup(p, h) -> void:
 	# embaixo: mochila, armas, cura
 	b_bag = hud._ibtn(self, "bag", 60.0)
 	hud._corner(b_bag, 0.5, 1, Vector2(-285, -94))
-	hud.tb(b_bag, {"down": func(): _open_bag(not bag_panel.visible)})
+	hud.tb(b_bag, {"down": func(): _open_bag(not bag_panel.is_open())})
 	b_heal = hud._ibtn(self, "heal", 60.0)
 	hud._corner(b_heal, 0.5, 1, Vector2(225, -94))
 	hud.tb(b_heal, {"down": func(): heal_box.visible = not heal_box.visible})
@@ -190,7 +183,7 @@ func setup(p, h) -> void:
 		slot_sb.append(sb)
 	# marcar / comunicação tática: tocar marca onde a mira aponta; segurar abre a roda de mensagens
 	b_ping = hud._ibtn(self, "pin", 64.0)
-	hud._corner(b_ping, 1, 0, Vector2(-150, 116))
+	hud._corner(b_ping, 1, 0, Vector2(-290, 78))      # embaixo das configurações, ao lado do minimapa
 	hud.tb(b_ping, {"down": _ping_down, "up": _ping_up})
 	b_ping.visible = false
 	pwheel = load("res://scripts/ping_wheel.gd").new()
@@ -610,107 +603,19 @@ func _throw_pressed() -> void:
 
 # ---------------- mochila ----------------
 func _build_bag() -> void:
-	bag_panel = Panel.new()
-	bag_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var sb := _box(Color(0.04, 0.05, 0.07, 0.9), Color(1, 1, 1, 0.2), 14)
-	bag_panel.add_theme_stylebox_override("panel", sb)
-	bag_panel.size = Vector2(840, 560)
-	hud._corner(bag_panel, 0.5, 0.5, Vector2(-420, -300))
-	bag_panel.visible = false
+	bag_panel = load("res://scripts/bag_ui.gd").new()
 	add_child(bag_panel)
-	var g := _label(bag_panel, 18)
-	g.text = "Chão"
-	g.position = Vector2(22, 16)
-	bag_cap = _label(bag_panel, 18)
-	bag_cap.position = Vector2(428, 16)
-	bag_close = hud._ibtn(bag_panel, "close", 44.0)
-	bag_close.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bag_close.position = Vector2(782, 10)
-	ground_scroll = ScrollContainer.new()
-	ground_scroll.position = Vector2(14, 60)
-	ground_scroll.size = Vector2(392, 486)
-	ground_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	bag_panel.add_child(ground_scroll)
-	ground_list = VBoxContainer.new()
-	ground_list.add_theme_constant_override("separation", 6)
-	ground_scroll.add_child(ground_list)
-	bag_scroll = ScrollContainer.new()
-	bag_scroll.position = Vector2(420, 60)
-	bag_scroll.size = Vector2(406, 486)
-	bag_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	bag_panel.add_child(bag_scroll)
-	bag_list = VBoxContainer.new()
-	bag_list.add_theme_constant_override("separation", 6)
-	bag_scroll.add_child(bag_list)
+	bag_panel.setup(self)
 
+## abre/fecha a mochila: o jogo continua (dá para andar e girar a câmera com ela aberta)
 func _open_bag(on: bool) -> void:
-	bag_panel.visible = on
-	_bag_key = ""
-	_sel = ""
-	hud.ui_block = on
+	if on == bag_panel.is_open():
+		return
+	bag_panel.open(on)
+	hud.ui_block = false
 	if on:
 		heal_box.visible = false
-		gun.trigger = false
-
-func _select(k: String) -> void:
-	_sel = "" if _sel == k else k
-	_bag_key = ""
-
-func _refresh_bag() -> void:
-	var inv = player.inv
-	var near: Array = player.loot.nearby(player.global_position, 3.0) if player.loot else []
-	var key := "%s|%s|%s|%s|%s|%s|%d|%s|%s" % [str(inv.slots), str(inv.ammo), str(inv.items), inv.helmet, inv.vest, str(inv.hand), inv.bag, _sel, str(near)]
-	bag_cap.text = "Mochila   %d / %d" % [int(ceil(inv.used())), int(inv.cap())]
-	if key == _bag_key:
-		return
-	_bag_key = key
-	for c in ground_list.get_children():
-		c.queue_free()
-	for c in bag_list.get_children():
-		c.queue_free()
-	# chão
-	for id in near:
-		var it: Dictionary = player.loot.items[id]
-		var k: String = it.key
-		var txt := DZItems.label(k)
-		if int(it.n) > 1:
-			txt += "  x%d" % int(it.n)
-		var iid: int = id
-		var grow := _row(k, txt, func(): player.pick(iid), 380.0)
-		_mark_btn(grow, iid)
-		ground_list.add_child(grow)
-	# mochila: equipamento, armas, munição e itens
-	var rows: Array = []
-	if inv.helmet != "":
-		rows.append(["eq:helmet", inv.helmet, "%s  %d%%" % [DZItems.label(inv.helmet), _pct(inv.helmet, inv.helmet_hp)], func(): player.drop_armor("helmet")])
-	if inv.vest != "":
-		rows.append(["eq:vest", inv.vest, "%s  %d%%" % [DZItems.label(inv.vest), _pct(inv.vest, inv.vest_hp)], func(): player.drop_armor("vest")])
-	if inv.bag > 0:
-		var bk := "mochila%d" % inv.bag
-		rows.append(["eq:bag", bk, DZItems.label(bk), func(): player.drop_armor("bag")])
-	for i in 3:
-		var w = inv.slots[i]
-		if w == null:
-			continue
-		var idx := i
-		var txt := "%s  %d" % [DZItems.label(w.id), int(w.mag)]
-		for a in (w.att as Dictionary).values():
-			txt += "  +" + DZItems.label(a)
-		rows.append(["w:%d" % i, w.id, txt, func(): player.drop_weapon(idx)])
-	for c in ([] if inv.infinite else inv.ammo):
-		var ak := "ammo:" + String(c)
-		var box: int = DZItems.CAL[c].box
-		rows.append([ak, ak, "%s  x%d" % [DZItems.label(ak), int(inv.ammo[c])], func(): player.drop_item(ak, box)])
-	for k in inv.items:
-		var kk := String(k)
-		var dn := int(inv.items[k]) if kk == "moedas" else 1        # o saco de moedas cai inteiro
-		rows.append([kk, kk, "%s  x%d" % [DZItems.label(kk), int(inv.items[k])], func(): player.drop_item(kk, dn)])
-	for r in rows:
-		var rid: String = r[0]
-		var row := _row(r[1], r[2], func(): _select(rid), 392.0, rid == _sel)
-		if rid == _sel:
-			_drop_btn(row, r[3])
-		bag_list.add_child(row)
+	hud.call("bag_layout", on)
 
 func _pct(key: String, hp: float) -> int:
 	return int(round(100.0 * hp / maxf(1.0, float(DZItems.ITEMS[key].hp))))
@@ -729,16 +634,9 @@ func hit(pos: Vector2) -> Dictionary:
 				return r1
 		if ars_panel.get_global_rect().has_point(pos):
 			return {"c": ars_panel}
-	if bag_panel.visible:
-		if bag_close.get_global_rect().grow(8.0).has_point(pos):
-			return {"c": bag_close, "tap": func(): _open_bag(false)}
-		for sc in [[ground_scroll, ground_list], [bag_scroll, bag_list]]:
-			if (sc[0] as Control).get_global_rect().has_point(pos):
-				var r := _hit_rows(sc[1], pos)
-				if not r.is_empty():
-					return r
-		if bag_panel.get_global_rect().has_point(pos):
-			return {"c": bag_panel}
+	var rb: Dictionary = bag_panel.hit(pos)
+	if not rb.is_empty():
+		return rb
 	if heal_box.visible:
 		var r2 := _hit_rows(heal_box, pos)
 		if not r2.is_empty():
@@ -763,7 +661,7 @@ func _hit_rows(box: Control, pos: Vector2) -> Dictionary:
 
 # ---------------- listas ----------------
 func _refresh_pick() -> void:
-	var show: bool = player.loot != null and player.air == DZPlayer.Air.NONE and not player.dead and not bag_panel.visible
+	var show: bool = player.loot != null and player.air == DZPlayer.Air.NONE and not player.dead and not bag_panel.is_open()
 	var L: Array = player.loot.nearby(player.global_position) if show else []
 	L = L.slice(0, 5)
 	var key := ""
@@ -842,7 +740,7 @@ func _process(dt: float) -> void:
 	var ground: bool = player.air == DZPlayer.Air.NONE and not player.dead and player.veh == null and player.rope.is_empty()
 	var has_w: bool = gun.has_weapon()
 	var armed: bool = has_w or gun.throw_key != ""
-	var free: bool = not bag_panel.visible
+	var free: bool = not bag_panel.is_open()
 	# sem arma: o botão de atirar vira o de soco (punho)
 	var fists: bool = not armed and player.stance != DZPlayer.Stance.PRONE and player.using == ""
 	b_fire.visible = ground and (armed or fists)
@@ -857,7 +755,7 @@ func _process(dt: float) -> void:
 		b_cancel.visible = false
 	# botão de disparo auxiliar (configurações): 0 ativado, 1 desativado, 2 só com a mira aberta
 	var aux := int(Game.settings.get("fire_aux", 1))
-	b_fire2.visible = ground and (armed or fists) and free and (aux == 0 or (aux == 2 and gun.ads))
+	b_fire2.visible = ground and (armed or fists) and (not free or aux == 0 or (aux == 2 and gun.ads))
 	if fists != _fist:
 		_fist = fists
 		b_fire.icon = _tex["fist" if fists else "fire"]
@@ -865,7 +763,7 @@ func _process(dt: float) -> void:
 	var mn: Node = player.get_parent()
 	b_portal.visible = ground and free and mn != null and bool(mn.get("training")) and mn.world.portal_near(player.global_position)
 	var nk: bool = ground and mn != null and bool(mn.get("training")) and mn.world.near_kiosk(player.global_position)
-	b_arsenal.visible = nk and not bag_panel.visible
+	b_arsenal.visible = nk and not bag_panel.is_open()
 	b_emote.visible = ground and not player.downed and player.reviving == null and player.stance == DZPlayer.Stance.STAND and mn != null and not bool(mn.get("training"))
 	hud._light(b_emote, wheel.visible or player.emote != "")
 	var rv: bool = mn != null and mn.has_method("revive_target") and not player.downed and mn.revive_target() != null
@@ -889,24 +787,24 @@ func _process(dt: float) -> void:
 	b_aim.visible = ground and has_w
 	b_reload.visible = ground and has_w
 	b_throw.visible = ground and not player.inv.list_type(["throw"]).is_empty()
-	b_heal.visible = ground and not player.inv.list_type(["heal", "boost"]).is_empty()
+	b_heal.visible = ground and free and not player.inv.list_type(["heal", "boost"]).is_empty()
 	b_bag.visible = ground
 	var pg0 = player.get_parent().get("pings")
-	b_ping.visible = ground and pg0 != null and not player.downed
+	b_ping.visible = ground and free and pg0 != null and not player.downed
 	if _ping_t >= 0 and not pwheel.visible and Time.get_ticks_msec() - _ping_t > 250:
 		pwheel.open(get_viewport_rect().size * 0.5)
 	b_swap.visible = ground and swap_btn_on() and not player.downed and (player.inv.slots[0] != null or player.inv.slots[1] != null or player.inv.slots[2] != null)
-	if not ground and bag_panel.visible:
+	if not ground and bag_panel.is_open():
 		_open_bag(false)
 	hud._light(b_aim, gun.ads)
 	hud._light(b_throw, gun.throw_key != "")
-	hud._light(b_bag, bag_panel.visible)
+	hud._light(b_bag, bag_panel.is_open())
 	if not b_heal.visible:
 		heal_box.visible = false
 	hud._light(b_heal, heal_box.visible)
 	for i in 3:
 		var w = player.inv.slots[i]
-		(slots[i] as Control).visible = ground
+		(slots[i] as Control).visible = ground and free
 		var img: TextureRect = slot_img[i]
 		var lb: Label = slot_lbl[i]
 		if w == null:
@@ -927,8 +825,6 @@ func _process(dt: float) -> void:
 	pick_box.visible = free
 	if heal_box.visible:
 		_refresh_heal()
-	if bag_panel.visible:
-		_refresh_bag()
 	_hit_t -= dt
 	_hurt = move_toward(_hurt, 0.0, dt * 0.8)
 	queue_redraw()
@@ -940,7 +836,7 @@ func _draw() -> void:
 	# luneta (2x, 4x, 8x): tela da luneta com o retículo de cada uma
 	if gun.ads and gun.zoom() >= 2.0 and ground and player.fp > 0.6:
 		_draw_scope(vs, c, gun.zoom())
-	elif ground and gun.has_weapon() and gun.throw_key == "" and not bag_panel.visible:
+	elif ground and gun.has_weapon() and gun.throw_key == "" and not bag_panel.is_open():
 		# mira: 4 tracinhos que abrem com a imprecisão do tiro
 		var W: Dictionary = player.inv.weapon_data()
 		var g := 10.0
@@ -962,7 +858,8 @@ func _draw() -> void:
 			var dv: Vector2 = d
 			draw_line(c + dv * 8.0, c + dv * 17.0, Color(0, 0, 0, 0.4), 4.5)
 			draw_line(c + dv * 8.0, c + dv * 17.0, hc, 2.5)
-	# vivos e abates (no alto, à direita)
+	# bússola (no alto, no meio) e vivos/abates (no alto, à esquerda)
+	_draw_compass(vs)
 	_draw_counts(vs)
 	if ground:
 		_draw_status(vs, c)
@@ -1019,6 +916,81 @@ func _draw_scope(vs: Vector2, c: Vector2, z: float) -> void:
 		draw_line(Vector2(c.x - 8.0 + i, y), Vector2(c.x + 8.0 - i, y), lc, 1.4 if z < 6.0 else 1.0)
 	draw_circle(c, 2.2, Color(0.9, 0.1, 0.1))
 
+## bússola no alto: faixa que corre com a câmera (N, NE, L, SE, S, SO, O, NO, números a cada 15 graus),
+## o rumo em graus embaixo do ponteiro e marcadores de parceiros, marcação do mapa e itens marcados
+func _draw_compass(vs: Vector2) -> void:
+	var mm = hud.get("minimap")
+	if mm and mm.get("big") and mm.big.visible:
+		return
+	var w := clampf(vs.x - 1000.0, 280.0, 460.0)
+	var cx := vs.x * 0.5
+	var top := 8.0
+	var h := 30.0
+	var ppd := 3.2                                   # pixels por grau
+	var head := fposmod(rad_to_deg(-player.yaw), 360.0)
+	var x0 := cx - w * 0.5
+	# fundo com as pontas sumindo
+	var n := 12
+	for i in n:
+		var a0 := float(i) / n
+		var edge: float = minf(a0, 1.0 - a0 - 1.0 / n) * 2.0
+		draw_rect(Rect2(x0 + w * a0, top, w / n + 0.5, h), Color(0.03, 0.035, 0.045, 0.42 * clampf(edge * 2.2 + 0.25, 0.0, 1.0)))
+	var span := w * 0.5 / ppd
+	var d0 := int(floor((head - span) / 5.0)) * 5
+	var names := {0: "N", 45: "NE", 90: "L", 135: "SE", 180: "S", 225: "SO", 270: "O", 315: "NO"}
+	var d := d0
+	while d <= head + span:
+		var x := cx + (float(d) - head) * ppd
+		var dd := posmod(d, 360)
+		var fade := clampf(1.0 - absf(x - cx) / (w * 0.5), 0.0, 1.0)
+		var a := clampf(fade * 1.8, 0.0, 1.0)
+		if names.has(dd):
+			var nm: String = names[dd]
+			var col := Color(0.95, 0.2, 0.18, a) if dd == 0 else Color(1, 1, 1, a)
+			var tw := font.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
+			draw_string(font, Vector2(x - tw * 0.5, top + 21), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, col)
+		elif dd % 15 == 0:
+			var t := str(dd)
+			var tw2 := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+			draw_string(font, Vector2(x - tw2 * 0.5, top + 19), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1, 1, 1, a * 0.75))
+		else:
+			draw_line(Vector2(x, top + h - 9), Vector2(x, top + h - 3), Color(1, 1, 1, a * 0.55), 1.5)
+		d += 5
+	# marcadores: direção de cada coisa a partir do jogador
+	var p: Vector3 = player.global_position
+	var marks := []
+	if mm:
+		if mm.mark != Vector3.INF:
+			marks.append([mm.mark, Color(1.0, 0.82, 0.2), 0])
+		var M: Array = mm._mates()
+		for e in M:
+			if not e.dead and e.pos != Vector3.INF:
+				marks.append([e.pos, mm.num_col(int(e.n)), int(e.n)])
+		for pg in mm._pings():
+			marks.append([pg.pos, Color(0.95, 0.22, 0.2) if String(pg.get("type", "")) == "enemy" else mm._ping_col(pg, M), -1])
+	for mk in marks:
+		var q: Vector3 = mk[0]
+		var v := Vector2(q.x - p.x, q.z - p.z)
+		if v.length() < 1.0:
+			continue
+		var bd := fposmod(rad_to_deg(atan2(v.x, -v.y)), 360.0)
+		var rel := fposmod(bd - head + 180.0, 360.0) - 180.0
+		var mx := clampf(cx + rel * ppd, x0 + 8.0, x0 + w - 8.0)
+		var mc: Color = mk[1]
+		var my := top + h + 7.0
+		if int(mk[2]) > 0:
+			draw_circle(Vector2(mx, my), 6.0, mc)
+			draw_string(font, Vector2(mx - 3.5, my + 4.5), str(mk[2]), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0, 0, 0))
+		else:
+			draw_colored_polygon(PackedVector2Array([Vector2(mx, my - 6), Vector2(mx + 5, my), Vector2(mx, my + 6), Vector2(mx - 5, my)]), mc)
+	# ponteiro e rumo em graus
+	draw_colored_polygon(PackedVector2Array([Vector2(cx - 6, top - 2), Vector2(cx + 6, top - 2), Vector2(cx, top + 6)]), Color(1, 1, 1))
+	var hs := "%d°" % (int(round(head)) % 360)
+	var hw := font.get_string_size(hs, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
+	var hb := Rect2(cx - hw * 0.5 - 8, top + h + 16, hw + 16, 20)
+	draw_rect(hb, Color(0.03, 0.035, 0.045, 0.6))
+	draw_string(font, Vector2(cx - hw * 0.5, hb.position.y + 15), hs, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(1, 1, 1))
+
 ## bonequinho (vivos) e mira (abates) com os números
 func _draw_counts(vs: Vector2) -> void:
 	var par: Node = player.get_parent()
@@ -1045,8 +1017,8 @@ func _draw_counts(vs: Vector2) -> void:
 	else:
 		alive = int(bt.alive) + (0 if player.dead else 1)
 		kills = int(bt.kills)
-	var y := 42.0
-	var x := vs.x - 300.0
+	var y := 34.0
+	var x := 150.0                     # canto de cima à esquerda (moedas, vivos e abates); a equipe fica embaixo
 	var bg := Color(0.05, 0.06, 0.08, 0.5)
 	draw_rect(Rect2(x - 10, y - 20, 96, 40), bg)
 	draw_rect(Rect2(x + 96, y - 20, 96, 40), bg)
@@ -1072,11 +1044,11 @@ func _draw_counts(vs: Vector2) -> void:
 
 ## zona (canto de cima, embaixo dos contadores): círculo azul + tempo; vermelho e com a distância quando está fora
 func _draw_zone(vs: Vector2, z) -> void:
-	var x := vs.x - 310.0
-	var y := 84.0
+	var x := vs.x - 226.0              # embaixo do minimapa
+	var y := 242.0
 	var out: bool = z.outside(player.global_position) and player.air == DZPlayer.Air.NONE
 	var col := Color(1.0, 0.35, 0.3) if out else (YEL if z.closing else Color(1, 1, 1, 0.95))
-	draw_rect(Rect2(x, y - 16, 192, 32), Color(0.05, 0.06, 0.08, 0.5))
+	draw_rect(Rect2(x, y - 16, 210, 32), Color(0.05, 0.06, 0.08, 0.5))
 	var c := Vector2(x + 18, y)
 	draw_arc(c, 10.0, 0, TAU, 28, Color(0.25, 0.6, 1.0), 2.6, true)
 	if z.closing:
@@ -1094,10 +1066,10 @@ func _draw_feed(vs: Vector2) -> void:
 	var now := Time.get_ticks_msec()
 	while not _feed.is_empty() and now - int(_feed[0][2]) > 5000:
 		_feed.pop_front()
-	var y := 130.0
+	var y := 96.0
 	for e in _feed.slice(-4):
 		var col := YEL if e[1] else Color(0.95, 0.3, 0.25)
-		var x := vs.x - 300.0
+		var x := 26.0
 		draw_rect(Rect2(x - 10, y - 18, 290, 26), Color(0.05, 0.06, 0.08, 0.5))
 		var kc := Vector2(x + 4, y - 5)
 		draw_arc(kc, 7.0, 0, TAU, 20, col, 2.0, true)

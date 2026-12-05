@@ -18,6 +18,9 @@ var b_prone: Button
 var b_leap: Button
 var b_chute: Button
 var b_exit: Button
+var b_settings: Button
+var settings_layer: CanvasLayer   # configurações abertas na partida: os toques são só delas
+var _fps0 := []
 var _lit := {}
 var _held := {}               # botão com um dedo em cima (fica amarelo enquanto segura)
 var _tb: Array = []           # botões de toque (funcionam com vários dedos ao mesmo tempo)
@@ -47,9 +50,14 @@ func _ready() -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
 	root.modulate.a = [1.0, 0.78, 0.55][clampi(int(Game.settings.get("btn_alpha", 0)), 0, 2)]   # transparência dos botões
-	b_exit = _ibtn(root, "exit", 58.0)
-	_corner(b_exit, 1, 0, Vector2(-72, 12))
+	# canto de cima à direita: minimapa (minimap.gd) e, à esquerda dele, configurações e sair
+	b_settings = _ibtn(root, "settings", 52.0)
+	_corner(b_settings, 1, 0, Vector2(-288, 14))
+	tb(b_settings, {"tap": open_settings})
+	b_exit = _ibtn(root, "exit", 52.0)
+	_corner(b_exit, 1, 0, Vector2(-350, 14))
 	tb(b_exit, {"tap": func(): Game.go_lobby()})
+	_move_fps(true)
 	stick_base = _circle(root, R * 2, Color(1, 1, 1, 0.12))
 	stick_knob = _circle(root, 56, Color(1, 1, 1, 0.35))
 	stick_base.visible = false
@@ -131,6 +139,63 @@ func _hold(c: Control, on: bool) -> void:
 	_vis(c)
 
 ## prende o botão num canto da tela (ax/ay: 0 = esquerda/topo, 1 = direita/baixo), a "pos" conta a partir do canto
+## configurações (a mesma tela do lobby) por cima da partida; o jogo continua rodando por trás
+func open_settings() -> void:
+	if is_instance_valid(settings_layer):
+		return
+	_touch.clear()
+	_held.clear()
+	_stick_id = -1
+	_look_id = -1
+	player.move_in = Vector2.ZERO
+	stick_base.visible = false
+	stick_knob.visible = false
+	if combat:
+		combat.get("gun").trigger = false
+	settings_layer = load("res://scripts/settings_screen.gd").new()
+	get_parent().add_child(settings_layer)
+
+## marcador de FPS: na partida vai para o lado dos botões de cima (o meio é da bússola); volta ao sair
+func _move_fps(on: bool) -> void:
+	var ov := get_tree().root.get_node_or_null("Overlay")
+	if ov == null or ov.get("pill") == null:
+		return
+	var pl: Control = ov.pill
+	if on:
+		_fps0 = [pl.anchor_left, pl.anchor_right, pl.offset_left, pl.offset_right]
+		pl.anchor_left = 1.0
+		pl.anchor_right = 1.0
+		pl.offset_left = -488.0
+		pl.offset_right = -364.0
+	elif _fps0.size() == 4:
+		pl.anchor_left = _fps0[0]
+		pl.anchor_right = _fps0[1]
+		pl.offset_left = _fps0[2]
+		pl.offset_right = _fps0[3]
+
+func _exit_tree() -> void:
+	_move_fps(false)
+
+## mochila aberta: os botões do canto direito (atirar, mirar, recarregar, pular, agachar...) vão para
+## a esquerda do painel, para dar para lutar e andar com ela aberta; ao fechar voltam para o lugar
+func bag_layout(on: bool) -> void:
+	var vs := get_viewport().get_visible_rect().size
+	var pw := minf(720.0, vs.x - 500.0)
+	var dx := 128.0 - pw if on else 0.0
+	var tw := create_tween().set_parallel(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	for par in [self, combat]:
+		if par == null:
+			continue
+		for ch in (par as Node).get_children():
+			var c := ch as Control
+			if c == null or c.anchor_left != 1.0 or c.anchor_top < 0.5 or c == combat.get("pick_box"):
+				continue
+			if not c.has_meta("ox"):
+				c.set_meta("ox", Vector2(c.offset_left, c.offset_right))
+			var o: Vector2 = c.get_meta("ox")
+			tw.tween_property(c, "offset_left", o.x + dx, 0.22)
+			tw.tween_property(c, "offset_right", o.y + dx, 0.22)
+
 func _corner(c: Control, ax: float, ay: float, pos: Vector2) -> void:
 	var sz := c.size
 	c.anchor_left = ax
@@ -213,6 +278,8 @@ func _circle(parent: Control, d: float, c: Color) -> Panel:
 func _input(e: InputEvent) -> void:
 	if modal != null and modal.visible:
 		return
+	if is_instance_valid(settings_layer):
+		return
 	var half := get_viewport().get_visible_rect().size.x * 0.5
 	if e is InputEventScreenTouch:
 		var t := e as InputEventScreenTouch
@@ -267,6 +334,9 @@ func _input(e: InputEvent) -> void:
 				var upc: Callable = hb.get("up", Callable())
 				if upc.is_valid():
 					upc.call()
+				var upa: Callable = hb.get("up_at", Callable())
+				if upa.is_valid():
+					upa.call(t.position)
 				var tap: Callable = hb.get("tap", Callable())
 				if tap.is_valid() and t.position.distance_to(tt.p0) < 24.0:
 					tap.call()
@@ -287,6 +357,12 @@ func _input(e: InputEvent) -> void:
 				_look_id = -1
 	elif e is InputEventScreenDrag:
 		var d := e as InputEventScreenDrag
+		if _touch.has(d.index):
+			# dedo que começou num painel que segue o arraste (mochila: arrastar item, rolar a lista)
+			var dg: Callable = (_touch[d.index].e as Dictionary).get("drag", Callable())
+			if dg.is_valid():
+				dg.call(d.position)
+				return
 		if d.index == _stick_id:
 			var lc := _lock_center()
 			var dist := d.position.distance_to(lc)
