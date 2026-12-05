@@ -32,6 +32,9 @@ var b_revive: Button             # perto de parceiro caído: segurar para reanim
 var b_emote: Button              # segurar: abre a roda de emotes
 var b_cancel: Button             # X: cancelar o tiro da sniper
 var b_swap: Button               # troca de arma (modo Automático)
+var b_ping: Button               # marcar / mensagens táticas
+var pwheel: Control
+var _ping_t := -1
 var _auto_ads := false           # a mira foi aberta pelo botão de atirar (fecha ao soltar)
 var _wait_fire := false          # "focar e atirar": espera a mira abrir para atirar
 var _snipe := false              # sniper focando (o tiro sai ao soltar)
@@ -185,6 +188,17 @@ func setup(p, h) -> void:
 		slot_img.append(img)
 		slot_lbl.append(lb)
 		slot_sb.append(sb)
+	# marcar / comunicação tática: tocar marca onde a mira aponta; segurar abre a roda de mensagens
+	b_ping = hud._ibtn(self, "pin", 64.0)
+	hud._corner(b_ping, 1, 0, Vector2(-150, 116))
+	hud.tb(b_ping, {"down": _ping_down, "up": _ping_up})
+	b_ping.visible = false
+	pwheel = load("res://scripts/ping_wheel.gd").new()
+	add_child(pwheel)
+	pwheel.on_pick = func(t: String):
+		var pg = player.get_parent().get("pings")
+		if pg:
+			pg.wheel_pick(t)
 	# troca de arma no modo Automático: um botão passa para a próxima arma (em cima das armas)
 	b_swap = hud._ibtn(self, "swap", 64.0)
 	hud._corner(b_swap, 0.5, 1, Vector2(-32, -172))
@@ -319,6 +333,8 @@ func _open_wheel() -> void:
 	wheel.open(get_viewport_rect().size * 0.5)
 
 func _input(e: InputEvent) -> void:
+	if pwheel and pwheel.visible and (e is InputEventScreenDrag or e is InputEventMouseMotion):
+		pwheel.point(e.position)
 	if wheel == null or not wheel.visible:
 		return
 	if e is InputEventScreenDrag:
@@ -342,6 +358,18 @@ func _door_pressed() -> void:
 	var dr = player.doors
 	if dr and dr.near_id >= 0:
 		dr.toggle(dr.near_id, player.global_position)
+
+## botão de marcar: segurou 0,25 s abre a roda; soltou antes disso é a marcação rápida
+func _ping_down() -> void:
+	_ping_t = Time.get_ticks_msec()
+
+func _ping_up() -> void:
+	var pg = player.get_parent().get("pings")
+	if pwheel.visible:
+		pwheel.pick(hud.last_up)
+	elif pg and _ping_t >= 0:
+		pg.quick()
+	_ping_t = -1
 
 ## modo de troca de arma (configurações): 0 Manual (toca no ícone da arma), 1 Automática (botão de trocar)
 static func swap_mode() -> int:
@@ -861,6 +889,10 @@ func _process(dt: float) -> void:
 	b_throw.visible = ground and not player.inv.list_type(["throw"]).is_empty()
 	b_heal.visible = ground and not player.inv.list_type(["heal", "boost"]).is_empty()
 	b_bag.visible = ground
+	var pg0 = player.get_parent().get("pings")
+	b_ping.visible = ground and pg0 != null and not player.downed
+	if _ping_t >= 0 and not pwheel.visible and Time.get_ticks_msec() - _ping_t > 250:
+		pwheel.open(get_viewport_rect().size * 0.5)
 	b_swap.visible = ground and swap_mode() == 1 and not player.downed and (player.inv.slots[0] != null or player.inv.slots[1] != null or player.inv.slots[2] != null)
 	if not ground and bag_panel.visible:
 		_open_bag(false)

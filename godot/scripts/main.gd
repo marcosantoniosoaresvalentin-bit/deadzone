@@ -181,6 +181,8 @@ func _ready() -> void:
 			player.debug_steps = true
 		if a.begins_with("--pnt="):
 			add_child(load("res://tools/ping_net_test.gd").new())
+		if a == "--taticoteste":
+			add_child(load("res://tools/tac_test.gd").new())
 		if a == "--marcarteste":
 			add_child(load("res://tools/ping_test.gd").new())
 		if a == "--coletateste":

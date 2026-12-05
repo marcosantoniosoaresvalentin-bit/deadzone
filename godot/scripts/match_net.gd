@@ -147,7 +147,7 @@ func _event(d: Dictionary) -> void:
 				loot.add_id(int(d.id), String(d.key), int(d.n), Vector3(p[0], p[1], p[2]), float(d.r), d.get("x", {}))
 		"lt":
 			loot.remove_silent(int(d.id))
-		"ping", "unping":
+		"ping", "unping", "tping":
 			var pg = get_parent().get("pings")
 			if pg:
 				pg.remote(d)

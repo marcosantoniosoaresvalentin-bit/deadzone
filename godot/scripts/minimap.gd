@@ -187,7 +187,8 @@ func _draw() -> void:
 	for pg in _pings():
 		var pp: Vector3 = pg.pos
 		var q0: Vector2 = to.call(pp.x, pp.z)
-		_diamond(q0.clamp(r.position + Vector2(7, 7), r.end - Vector2(7, 7)), 7.0, _ping_col(pg, M))
+		var dc := Color(0.95, 0.22, 0.2) if String(pg.get("type", "")) == "enemy" else _ping_col(pg, M)
+		_diamond(q0.clamp(r.position + Vector2(7, 7), r.end - Vector2(7, 7)), 7.0, dc)
 	# parceiros (bolinha com o número)
 	for e in M:
 		if e.dead or e.pos == Vector3.INF:
@@ -213,14 +214,15 @@ func _draw() -> void:
 		draw_rect(Rect2(POS.x + 34, y + 22, MINI - 44.0, 4), Color(1, 1, 1, 0.15))
 		draw_rect(Rect2(POS.x + 34, y + 22, (MINI - 44.0) * hk, 4), Color(0.85, 0.15, 0.12) if down else Color(0.95, 0.95, 0.95))
 		y += ROW_H
-	_draw_feed(Vector2(POS.x, y + 6.0))
+	var fy := _draw_feed(Vector2(POS.x, y + 6.0))
+	_draw_comms(Vector2(POS.x, fy + 4.0))
 	_draw_mark3d()
 
 ## chat de abates: [foto] quem fez  arma  caveira/derrubado  [foto] quem caiu
-func _draw_feed(at: Vector2) -> void:
+func _draw_feed(at: Vector2) -> float:
 	var F = main.get("feed")
 	if F == null or F.list.is_empty():
-		return
+		return at.y
 	if _skull == null:
 		_skull = load("res://assets/icons/hud/skull.svg")
 		_downed = load("res://assets/icons/hud/downed.svg")
@@ -282,6 +284,7 @@ func _draw_feed(at: Vector2) -> void:
 						draw_texture_rect(ic, Rect2(x, y + 5, 20, 20), false, col)
 			x += pw + 6.0
 		y += h + 4.0
+	return y
 
 var _skull: Texture2D
 var _downed: Texture2D
@@ -311,6 +314,45 @@ func _part_w(p: Array) -> float:
 		"icon":
 			return 20.0
 	return 0.0
+
+## recados da equipe (mensagens táticas e marcações): "Nome: Preciso de cura", na cor de quem mandou
+func _draw_comms(at: Vector2) -> void:
+	var P = main.get("pings")
+	if P == null or P.msgs.is_empty():
+		return
+	var M := _mates()
+	var now := Time.get_ticks_msec()
+	var y := at.y
+	for m in P.msgs:
+		var age := float(now - int(m.t)) / 1000.0
+		var a := clampf((7.0 - age) / 1.0, 0.0, 1.0)
+		var col := _ping_col({"mine": m.mine, "by": m.by}, M)
+		var who := "Você" if m.mine else String(m.by)
+		var txt := String(m.text)
+		var tex := _ptex(String(m.get("type", "")))
+		var w := 34.0 + font.get_string_size(who + ": " + txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x + 10.0
+		draw_rect(Rect2(at.x, y, w, 26), Color(0.04, 0.05, 0.07, 0.6 * a))
+		draw_rect(Rect2(at.x, y, 3, 26), Color(col.r, col.g, col.b, a))
+		if tex:
+			draw_texture_rect(tex, Rect2(at.x + 8, y + 3, 20, 20), false, Color(1, 1, 1, a))
+		draw_string(font, Vector2(at.x + 34, y + 18), who + ":", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(col.r, col.g, col.b, a))
+		var ww := font.get_string_size(who + ": ", HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
+		draw_string(font, Vector2(at.x + 34 + ww, y + 18), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1, 1, 1, a))
+		y += 30.0
+
+var _ptexs := {}
+func _ptex(type: String) -> Texture2D:
+	var path := ""
+	if type == "":
+		path = "res://assets/icons/hud/pin.svg"
+	else:
+		var P = main.get("pings")
+		path = String(P.TYPES[type][1]) if P and P.TYPES.has(type) else ""
+	if path == "":
+		return null
+	if not _ptexs.has(path):
+		_ptexs[path] = load(path) if ResourceLoader.exists(path) else null
+	return _ptexs[path]
 
 # ---------------- itens marcados para a equipe ----------------
 func _pings() -> Array:
@@ -347,9 +389,18 @@ func _draw_pings3d() -> void:
 		var sp := cam.unproject_position(w).clamp(Vector2(90, 70), vs - Vector2(90, 120))
 		var col := _ping_col(pg, M)
 		var key := String(pg.key)
-		var ip := "res://assets/icons/loot/%s.png" % key.replace(":", "_")
-		var tex: Texture2D = load(ip) if ResourceLoader.exists(ip) else null
-		var iname: String = load("res://scripts/items.gd").label(key)
+		var ptype := String(pg.get("type", ""))
+		var tex: Texture2D
+		var iname: String
+		if ptype == "":
+			var ip := "res://assets/icons/loot/%s.png" % key.replace(":", "_")
+			tex = load(ip) if ResourceLoader.exists(ip) else null
+			iname = load("res://scripts/items.gd").label(key)
+		else:
+			tex = _ptex(ptype)
+			iname = String(main.pings.TYPES[ptype][0])
+			if ptype == "enemy":
+				col = Color(0.95, 0.22, 0.2)
 		var d: float = (player.global_position as Vector3).distance_to(pos)
 		var sub := "%s · %s" % ["Você" if pg.mine else String(pg.by), ("%.1f km" % (d / 1000.0)) if d >= 1000.0 else "%d m" % int(d)]
 		var tw := maxf(font.get_string_size(iname, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x, font.get_string_size(sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x)
@@ -445,7 +496,7 @@ func _draw_big() -> void:
 	var MM := _mates()
 	for pg in _pings():
 		var q1: Vector2 = to.call((pg.pos as Vector3).x, (pg.pos as Vector3).z)
-		var c1 := _ping_col(pg, MM)
+		var c1 := Color(0.95, 0.22, 0.2) if String(pg.get("type", "")) == "enemy" else _ping_col(pg, MM)
 		big.draw_colored_polygon(PackedVector2Array([q1 + Vector2(0, -9), q1 + Vector2(9, 0), q1 + Vector2(0, 9), q1 + Vector2(-9, 0)]), c1)
 	# parceiros e o jogador
 	for e in _mates():
