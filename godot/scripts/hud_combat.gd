@@ -793,7 +793,7 @@ func _process(dt: float) -> void:
 		_snipe = false
 		b_cancel.visible = false
 	# botão de disparo auxiliar (configurações): 0 ativado, 1 desativado, 2 só com a mira aberta
-	var aux := int(Game.settings.get("fire_aux", 0))
+	var aux := int(Game.settings.get("fire_aux", 1))
 	b_fire2.visible = ground and (armed or fists) and free and (aux == 0 or (aux == 2 and gun.ads))
 	if fists != _fist:
 		_fist = fists

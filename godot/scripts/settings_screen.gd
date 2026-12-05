@@ -12,10 +12,25 @@ const LINE := Color(1, 1, 1, 0.08)
 const CYAN := Color(0.25, 0.85, 0.95)
 const SECTIONS := [["basico", "Básico", "gear"], ["modo", "Modo de Jogo", "target"], ["controles", "Controles", "aim"],
 	["grafico", "Gráficos e Som", "volume"], ["idioma", "Idiomas", "globe"], ["conta", "Conta e Avisos", "doc"]]
+## padrão do jogo de cada parte (o Restaurar volta só a parte que está aberta)
 const DEFAULTS := {
-	"basico": {"fire_aux": 0, "fire_mode": 0, "run_mode": 1, "crouch_mode": 0, "swap_mode": 0, "show_fps": true, "fps60": true, "btn_alpha": 0},
+	"basico0": {"fire_aux": 1, "fire_mode": 0, "run_mode": 1, "crouch_mode": 0, "swap_mode": 0, "interact_mode": 0},
+	"basico1": {"show_fps": true, "fps60": true, "btn_alpha": 0},
 	"controles": {"sens": 70, "sens_rd": 60, "sens_2x": 55, "sens_8x": 40, "sens_eye": 80},
 	"grafico": {"quality": -1, "music": 70, "master": 100},
+}
+## como cada valor padrão aparece na mensagem de confirmação
+const NAMES := {
+	"fire_aux": ["Botão de disparo auxiliar", ["Ativado", "Desativado", "Ativo ao mirar"]],
+	"fire_mode": ["Modo de disparo", ["Apenas atirar", "Focar atirando", "Focar e atirar"]],
+	"run_mode": ["Modo de corrida", ["Manual", "Automático", "Misto"]],
+	"crouch_mode": ["Modo de agachamento", ["Tocar", "Segurar", "Misto"]],
+	"swap_mode": ["Modo de troca de arma", ["Manual", "Automática"]],
+	"interact_mode": ["Modo de interação", ["Tocar", "Segurar"]],
+	"show_fps": ["Mostrar FPS", null], "fps60": ["Taxa de quadros", null], "btn_alpha": ["Transparência dos botões", ["Nenhuma", "Média", "Alta"]],
+	"sens": ["Sensibilidade geral", null], "sens_rd": ["Mira holográfica", null], "sens_2x": ["Lunetas 2x e 4x", null],
+	"sens_8x": ["Luneta 8x", null], "sens_eye": ["Olhadinha", null],
+	"quality": ["Qualidade gráfica", null], "music": ["Música", null], "master": ["Volume geral", null],
 }
 
 var root: Control
@@ -134,7 +149,7 @@ func show_section(k: String) -> void:
 			if sub == 0:
 				_head("Configurações Básicas")
 				# botão de disparo auxiliar (o pequeno da esquerda): sempre, nunca ou só com a mira aberta
-				_choice("fire", "Botão de disparo auxiliar", ["Ativado", "Desativado", "Ativo ao mirar"], clampi(int(S.get("fire_aux", 0)), 0, 2), func(i): _put("fire_aux", i))
+				_choice("fire", "Botão de disparo auxiliar", ["Ativado", "Desativado", "Ativo ao mirar"], clampi(int(S.get("fire_aux", 1)), 0, 2), func(i): _put("fire_aux", i))
 				# modo de disparo do botão principal (o auxiliar sempre só atira)
 				_choice("aim", "Modo de disparo", ["Apenas atirar", "Focar atirando", "Focar e atirar"], clampi(int(S.get("fire_mode", 0)), 0, 2), func(i): _put("fire_mode", i))
 				# corrida: botão separado (Manual), no analógico só arrastando (Automático) ou os dois (Misto)
@@ -357,21 +372,142 @@ func _info(icon: String, txt: String, val: String) -> Panel:
 	p.add_child(l)
 	return p
 
-## Redefinir: a seção volta ao padrão
+## Restaurar: a parte aberta volta ao padrão do jogo (pergunta antes)
 func _reset() -> void:
 	var b := _panel(body, Vector2(0, _y + 14), Vector2(280, 62), Color(0.04, 0.04, 0.05, 0.95), RED)
-	DZUI.icon(b, "back", Vector2(22, 15), 32)
-	DZUI.label(b, "Redefinir", Vector2(78, 10), 30, Color.WHITE, true)
-	DZUI.hit(b, func():
-		var D: Dictionary = DEFAULTS.get(sec, {})
-		for k in D:
-			Game.settings[k] = D[k]
-		Engine.max_fps = 60 if Game.settings.fps60 else 30
-		AudioServer.set_bus_volume_db(0, linear_to_db(maxf(0.0001, float(Game.settings.get("master", 100)) / 100.0)))
-		if Game.music:
-			Game.music.apply_volume()
-		Game.save()
-		show_section(sec))
+	DZUI.icon(b, "restore", Vector2(22, 15), 32)
+	DZUI.label(b, "Restaurar", Vector2(78, 10), 30, Color.WHITE, true)
+	DZUI.hit(b, _confirm_restore)
+
+func _part() -> String:
+	return sec + str(sub) if sec == "basico" else sec
+
+func _part_name() -> String:
+	if sec == "basico":
+		return "Básico" if sub == 0 else "Avançado"
+	for e in SECTIONS:
+		if e[0] == sec:
+			return String(e[1])
+	return sec
+
+func _val_txt(k: String, v) -> String:
+	var n = NAMES.get(k, [k, null])
+	if n[1] is Array:
+		return String(n[1][clampi(int(v), 0, (n[1] as Array).size() - 1)])
+	if k == "fps60":
+		return "60 FPS" if v else "30 FPS"
+	if k == "show_fps":
+		return "Ligado" if v else "Desligado"
+	if k == "quality":
+		return "Automática"
+	return str(v)
+
+## mensagem de confirmação: aviso, o que muda e os botões Cancelar / Continuar
+func _confirm_restore() -> void:
+	var D: Dictionary = DEFAULTS.get(_part(), {})
+	if D.is_empty():
+		return
+	var vs := root.get_viewport_rect().size
+	var dim := ColorRect.new()
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.color = Color(0, 0, 0, 0.0)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	root.add_child(dim)
+	var rows: Array = []
+	for k in D:
+		if NAMES.has(k) and (k != "interact_mode"):
+			rows.append(k)
+	var W := 700.0
+	var H := 300.0 + rows.size() * 34.0
+	var box := Panel.new()
+	box.size = Vector2(W, H)
+	box.position = (vs - box.size) * 0.5
+	box.pivot_offset = box.size * 0.5
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.06, 0.065, 0.08, 0.98)
+	sb.border_color = RED
+	sb.set_border_width_all(2)
+	sb.border_width_top = 6
+	sb.set_corner_radius_all(8)
+	sb.shadow_color = Color(RED.r, RED.g, RED.b, 0.35)
+	sb.shadow_size = 24
+	box.add_theme_stylebox_override("panel", sb)
+	dim.add_child(box)
+	# faixa diagonal decorativa no canto
+	var stripe := Polygon2D.new()
+	stripe.polygon = PackedVector2Array([Vector2(W - 150, 6), Vector2(W - 110, 6), Vector2(W - 170, 60), Vector2(W - 210, 60)])
+	stripe.color = Color(RED.r, RED.g, RED.b, 0.25)
+	box.add_child(stripe)
+	var ic := Panel.new()
+	ic.position = Vector2(26, 26)
+	ic.size = Vector2(64, 64)
+	var isb := StyleBoxFlat.new()
+	isb.bg_color = Color(RED.r, RED.g, RED.b, 0.18)
+	isb.border_color = RED
+	isb.set_border_width_all(2)
+	isb.set_corner_radius_all(32)
+	ic.add_theme_stylebox_override("panel", isb)
+	box.add_child(ic)
+	DZUI.icon(ic, "alert", Vector2(14, 12), 36, Color(1, 0.82, 0.3))
+	DZUI.label(box, "RESTAURAR PADRÃO?", Vector2(108, 22), 40, Color.WHITE, true)
+	var sub_l := DZUI.label(box, "Configurações: " + _part_name(), Vector2(110, 76), 20, Color(1, 0.55, 0.5))
+	sub_l.add_theme_font_override("font", font_b)
+	var warn := Label.new()
+	warn.text = "Tudo o que você ajustou nesta parte volta para o padrão do jogo. Suas escolhas atuais serão perdidas e não dá para desfazer."
+	warn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	warn.position = Vector2(28, 118)
+	warn.size = Vector2(W - 56, 70)
+	warn.add_theme_font_size_override("font_size", 19)
+	warn.add_theme_color_override("font_color", Color(0.86, 0.88, 0.9))
+	box.add_child(warn)
+	var head := DZUI.label(box, "VOLTA PARA:", Vector2(28, 186), 20, Color(1, 0.82, 0.3), true)
+	head.size = Vector2(300, 28)
+	var y := 216.0
+	for k in rows:
+		var rl := DZUI.label(box, String(NAMES[k][0]), Vector2(44, y), 19, Color(0.75, 0.78, 0.82))
+		rl.add_theme_font_override("font", font_b)
+		var vl := DZUI.label(box, "→  " + _val_txt(k, D[k]), Vector2(W - 290, y), 19, Color.WHITE)
+		vl.add_theme_font_override("font", font_b)
+		var dot := ColorRect.new()
+		dot.color = RED
+		dot.position = Vector2(30, y + 11)
+		dot.size = Vector2(6, 6)
+		box.add_child(dot)
+		y += 34.0
+	var close := func():
+		var tw := create_tween()
+		tw.tween_property(dim, "color:a", 0.0, 0.15)
+		tw.parallel().tween_property(box, "scale", Vector2(0.92, 0.92), 0.15)
+		tw.tween_callback(dim.queue_free)
+	var bc := _panel(box, Vector2(W - 412, H - 78), Vector2(186, 56), Color(0.03, 0.035, 0.045, 0.95), Color(1, 1, 1, 0.25))
+	var lc := DZUI.label(bc, "CANCELAR", Vector2(0, 8), 28, Color(0.85, 0.87, 0.9), true)
+	lc.size = Vector2(186, 40)
+	lc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	DZUI.hit(bc, close)
+	var bk := _panel(box, Vector2(W - 212, H - 78), Vector2(186, 56), RED, Color(1, 0.6, 0.55))
+	var lk := DZUI.label(bk, "CONTINUAR", Vector2(0, 8), 28, Color.WHITE, true)
+	lk.size = Vector2(186, 40)
+	lk.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	DZUI.hit(bk, func():
+		_apply_defaults(D)
+		close.call())
+	# entra suave
+	box.scale = Vector2(0.9, 0.9)
+	box.modulate.a = 0.0
+	var tw2 := create_tween()
+	tw2.tween_property(dim, "color:a", 0.62, 0.18)
+	tw2.parallel().tween_property(box, "scale", Vector2.ONE, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw2.parallel().tween_property(box, "modulate:a", 1.0, 0.18)
+
+func _apply_defaults(D: Dictionary) -> void:
+	for k in D:
+		Game.settings[k] = D[k]
+	Engine.max_fps = 60 if Game.settings.fps60 else 30
+	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(0.0001, float(Game.settings.get("master", 100)) / 100.0)))
+	if Game.music:
+		Game.music.apply_volume()
+	Game.save()
+	show_section(sec)
 
 func _put(k: String, v) -> void:
 	Game.settings[k] = v
