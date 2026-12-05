@@ -206,6 +206,7 @@ func _tick(dt: float) -> void:
 	for i in list.size():
 		var b: Dictionary = list[i]
 		if b.dead:
+			_vanish_tick(b)
 			continue
 		var n0: Node3D = b.n
 		var dc := n0.global_position.distance_to(cp)
@@ -1099,7 +1100,10 @@ func _puppet_tick(dt: float) -> void:
 	var cam := get_viewport().get_camera_3d()
 	var cp: Vector3 = cam.global_position if cam else Vector3.ZERO
 	for b in list:
-		if b.dead or b.st == "plane" or not b.has("tp"):
+		if b.dead:
+			_vanish_tick(b)
+			continue
+		if b.st == "plane" or not b.has("tp"):
 			continue
 		var n: Node3D = b.n
 		n.global_position = n.global_position.lerp(b.tp, minf(1.0, dt * 8.0))
@@ -1285,11 +1289,13 @@ func _die(b: Dictionary, by = "player") -> void:
 		loot.add(e, 3 if e == "bandagem" else 1, p + Vector3(0.1, 0.02, -0.6), randf() * TAU)
 
 ## morreu de vez: o corpo some depois da queda (fica só a caixa de loot)
+const VANISH_MS := 1500
 func _vanish(b: Dictionary) -> void:
-	var n: Node3D = b.n
-	get_tree().create_timer(1.5).timeout.connect(func():
-		if is_instance_valid(n) and b.dead:
-			n.visible = false)
+	b["vanish"] = Time.get_ticks_msec() + VANISH_MS
+
+func _vanish_tick(b: Dictionary) -> void:
+	if b.has("vanish") and Time.get_ticks_msec() >= int(b.vanish) and (b.n as Node3D).visible:
+		(b.n as Node3D).visible = false
 
 func _anim(b: Dictionary, a: String) -> void:
 	if b.anim == a or b.ap == null:

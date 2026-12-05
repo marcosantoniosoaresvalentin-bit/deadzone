@@ -3,7 +3,8 @@
 ## calibre, kits, bebidas, granadas, acessórios soltos, capacete e colete (com a condição) e a mochila.
 ##
 ## Os itens da caixa são entradas do loot (loot.gd) marcadas com "box": a mesma função de pegar do jogador
-## (player.receive) serve para o chão e para a caixa. Elas não ficam soltas no chão: só aparecem na tela da caixa.
+## (player.receive) serve para o chão e para a caixa. Perto da caixa, os itens dela aparecem na lista do chão
+## (e na aba Chão da mochila) como qualquer loot; pegar tira da caixa. Nada fica espalhado em volta.
 ##
 ## Partida online (match_net.gd): quem roda os bots é a autoridade da caixa. Retirar um item é um pedido para ela;
 ## ela desconta a quantidade e avisa todo mundo (quanto sobrou e quem levou). Dois pedidos ao mesmo tempo nunca
@@ -14,8 +15,7 @@ extends Node3D
 const DZItems = preload("res://scripts/items.gd")
 const MODEL := "res://assets/items/lootbox.glb"
 const TTL := 300.0              # segundos que a caixa fica no mapa (ajuste aqui)
-const REACH := 2.6              # distância para aparecer o botão ABRIR CAIXA
-const KEEP_OPEN := 3.6          # andou mais que isso com a caixa aberta: fecha
+const KEEP_OPEN := 3.6          # pegar da caixa só até essa distância dela
 const SHOW := 140.0             # desenha a caixa até essa distância da câmera
 const EMPTY_GRACE := 1.2        # caixa vazia some depois disso (dá tempo da troca devolver a arma antiga)
 const PENDING_MAX := 2500       # pedido sem resposta (quem roda a caixa caiu): libera o item na tela (ms)
@@ -141,20 +141,19 @@ func _put_entry(bid: int, iid: int, key: String, n: int, x: Dictionary, pos: Vec
 func is_auth() -> bool:
 	return net == null or bool(net.is_host)
 
-## caixa mais perto (ou -1)
-func near(p: Vector3, r := REACH) -> int:
-	var best := -1
-	var bd := r
+## itens de todas as caixas perto (a mais perto primeiro): aparecem na lista do chão como qualquer loot
+func items_near(p: Vector3, r: float) -> Array:
+	var near := []
 	for bid in boxes:
-		var b: Dictionary = boxes[bid]
-		if (b.ids as Array).is_empty():
-			continue
-		var q: Vector3 = b.pos
+		var q: Vector3 = boxes[bid].pos
 		var d := Vector2(q.x - p.x, q.z - p.z).length()
-		if d < bd and absf(q.y - p.y) < 1.8:
-			bd = d
-			best = int(bid)
-	return best
+		if d < r and absf(q.y - p.y) < 1.8:
+			near.append([d, int(bid)])
+	near.sort_custom(func(a, b): return a[0] < b[0])
+	var out := []
+	for e in near:
+		out.append_array(contents(int(e[1])))
+	return out
 
 func dist(bid: int, p: Vector3) -> float:
 	if not boxes.has(bid):
@@ -176,9 +175,6 @@ func _rank(iid: int) -> int:
 	var c := "w" if DZItems.WEAPONS.has(k) else ("ammo" if k.begins_with("ammo:") else String(DZItems.ITEMS.get(k, {}).get("type", "")))
 	return int(ORDER.get(c, 9)) * 1000000 + (iid % 1000000)
 
-func name_of(bid: int) -> String:
-	return String(boxes[bid].nm) if boxes.has(bid) else ""
-
 func is_pending(iid: int) -> bool:
 	return pending.has(iid) and Time.get_ticks_msec() - int(pending[iid]) < PENDING_MAX
 
@@ -198,7 +194,7 @@ func can_take(it: Dictionary, slot := -1) -> int:
 		return 1
 	return player.inv.fits(k, int(it.n))
 
-## pedido de retirada (o botão Pegar, arrastar para a arma/mochila, Pegar tudo). n < 0 = o máximo que couber
+## pedido de retirada (tocar no item da lista do chão, botão Pegar, arrastar para a arma/mochila). n < 0 = o máximo que couber
 func request(iid: int, slot := -1, n := -1) -> bool:
 	if not loot.items.has(iid) or not loot.items[iid].has("box") or is_pending(iid):
 		return false
@@ -218,49 +214,6 @@ func request(iid: int, slot := -1, n := -1) -> bool:
 		net.box_ev({"k": "btq", "id": iid, "n": want, "s": slot})
 	_changed()
 	return true
-
-## pegar tudo o que couber (armas só em lugar vazio; capacete/colete/mochila só se for melhor ou se não tiver)
-func take_all(bid: int) -> int:
-	var inv = player.inv
-	var room: float = inv.room()
-	var free := [inv.slots[0] == null, inv.slots[1] == null, inv.slots[2] == null]
-	var asked := 0
-	for iid in contents(bid):
-		var it: Dictionary = loot.items[iid]
-		var k := String(it.key)
-		if DZItems.WEAPONS.has(k):
-			var pistol: bool = DZItems.WEAPONS[k].kind == "pistol"
-			var s := -1
-			if pistol and free[2]:
-				s = 2
-			elif not pistol:
-				s = 0 if free[0] else (1 if free[1] else -1)
-			if s >= 0 and request(iid, s):
-				free[s] = false
-				asked += 1
-			continue
-		var tp := "ammo" if k.begins_with("ammo:") else String(DZItems.ITEMS.get(k, {}).get("type", ""))
-		if tp in ["helmet", "vest", "bag"]:
-			var lv := int(DZItems.ITEMS[k].lv)
-			var have := 0
-			if tp == "helmet" and inv.helmet != "":
-				have = int(DZItems.ITEMS[inv.helmet].lv)
-			elif tp == "vest" and inv.vest != "":
-				have = int(DZItems.ITEMS[inv.vest].lv)
-			elif tp == "bag":
-				have = int(inv.bag)
-			if lv > have and request(iid):
-				asked += 1
-				if tp == "bag":
-					room += DZItems.BAG_CAP[lv] - DZItems.BAG_CAP[have]
-			continue
-		# o espaço vai acabando conforme os pedidos (a resposta chega depois): conta aqui
-		var sz := DZItems.AMMO_SIZE if tp == "ammo" else DZItems.size_of(k)
-		var n := int(it.n) if sz <= 0.0 else mini(int(it.n), int(floor((room + 0.001) / sz)))
-		if n > 0 and request(iid, -1, n):
-			room -= sz * n
-			asked += 1
-	return asked
 
 func _me() -> String:
 	return String(net.me) if net else "eu"

@@ -60,11 +60,6 @@ var r_list := Rect2()
 var r_btn: Array = [Rect2(), Rect2(), Rect2()]
 var r_q := {}                   # botões do seletor de quantidade
 var _vs := Vector2.ZERO
-var box_id := -1                # caixa de loot aberta (a aba da direita vira CAIXA); -1 = aba Chão normal
-var r_list_n := Rect2()
-var r_list_b := Rect2()         # lista menor: em cima fica o nome da caixa e o PEGAR TUDO
-var r_bname := Rect2()
-var r_all := Rect2()
 
 func setup(h) -> void:
 	hc = h
@@ -84,7 +79,6 @@ func setup(h) -> void:
 
 # ---------------- abrir / fechar ----------------
 func open(on: bool) -> void:
-	box_id = -1
 	if on:
 		visible = true
 		_closing = false
@@ -98,19 +92,8 @@ func open(on: bool) -> void:
 		qty = {}
 		_act = -1
 
-## abre a caixa de loot (o painel já está aberto): aba CAIXA com o que tem nela
-func set_box(bid: int) -> void:
-	box_id = bid
-	tab = 1
-	scroll = 0.0
-	sel = {}
-	qty = {}
-
 func _boxes():
 	return player.boxes
-
-func _boxed() -> bool:
-	return box_id >= 0 and _boxes() != null and (_boxes().boxes as Dictionary).has(box_id)
 
 func is_open() -> bool:
 	return visible and not _closing
@@ -159,11 +142,7 @@ func _layout() -> void:
 	var cw := x1 - cx
 	r_tabs[0] = Rect2(cx, 262.0, cw * 0.5 - 2.0, 34.0)
 	r_tabs[1] = Rect2(cx + cw * 0.5 + 2.0, 262.0, cw * 0.5 - 2.0, 34.0)
-	r_list_n = Rect2(cx, 300.0, cw, bot - 62.0 - 300.0)
-	r_bname = Rect2(cx, 300.0, cw, 26.0)
-	r_all = Rect2(cx, 328.0, cw, 42.0)
-	r_list_b = Rect2(cx, 376.0, cw, bot - 62.0 - 376.0)
-	r_list = r_list_b if _boxed() else r_list_n
+	r_list = Rect2(cx, 300.0, cw, bot - 62.0 - 300.0)
 	listc.position = r_list.position
 	listc.size = r_list.size
 
@@ -174,9 +153,11 @@ func _inv():
 func _ground() -> Array:
 	if player.loot == null:
 		return []
-	if _boxed():
-		return _boxes().contents(box_id)
-	return player.loot.nearby(player.global_position, 3.0)
+	# itens das caixas de loot perto entram junto com os do chão (pegar = tirar da caixa)
+	var L: Array = player.loot.nearby(player.global_position, 3.0)
+	if _boxes():
+		L.append_array(_boxes().items_near(player.global_position, 3.0))
+	return L
 
 ## linhas da aba aberta: {k, n, i (pilha) | id (chão)}
 func _entries() -> Array:
@@ -250,7 +231,7 @@ func _use_label() -> Array:
 		"eq":
 			return ["Usar", false]
 		"g":
-			if _boxed() and _boxes().is_pending(int(sel.id)):
+			if _boxes() and _boxes().is_pending(int(sel.id)):
 				return ["Pegando", false]
 			return ["Pegar", true]
 	if k.begins_with("ammo:"):
@@ -400,8 +381,6 @@ func _drop_ok(src: Dictionary, tgt: Dictionary) -> bool:
 	var inv = _inv()
 	var k := _key_of(src)
 	var tt := String(tgt.t)
-	if _into_box(src, tgt):
-		return String(src.t) != "eq" or src.e != "bag" or inv.used() <= DZItems.BAG_CAP[0]
 	match String(src.t):
 		"stack":
 			if tt == "ground" or tt == "tabg":
@@ -457,42 +436,10 @@ func _drop_ok(src: Dictionary, tgt: Dictionary) -> bool:
 				return tp2 == String(tgt.e)
 	return false
 
-## caixa aberta: arrastar algo da mochila/arma/equipamento para a aba ou a lista da caixa = guardar nela (trocar loot)
-func _into_box(src: Dictionary, tgt: Dictionary) -> bool:
-	if not _boxed() or not (String(src.get("t", "")) in ["stack", "w", "att", "eq"]):
-		return false
-	var tt := String(tgt.get("t", ""))
-	return tt == "tabg" or (tt == "list" and int(tgt.get("tab", 0)) == 1)
-
-func _store(src: Dictionary) -> void:
-	var bx = _boxes()
-	var bid := box_id
-	var inv = _inv()
-	player.shed_cb = func(k2: String, n2: int, x2: Dictionary): bx.put(bid, k2, n2, x2)
-	match String(src.t):
-		"stack":
-			var st: Array = inv.stacks()
-			var a := int(st[src.i].n)
-			st[src.i].n = 0
-			player.drop_item(String(src.k), a)
-			inv.stacks()
-		"w":
-			player.drop_weapon(int(src.i))
-		"att":
-			player.remove_att(int(src.i), String(src.sn), true)
-		"eq":
-			player.drop_armor(String(src.e))
-	player.shed_cb = Callable()
-	_flash_rect(r_list, true)
-
 func _apply_drop(src: Dictionary, tgt: Dictionary) -> void:
 	var inv = _inv()
 	var k := _key_of(src)
 	var tt := String(tgt.t)
-	if _into_box(src, tgt):
-		_store(src)
-		sel = {}
-		return
 	match String(src.t):
 		"stack":
 			if tt == "ground" or tt == "tabg":
@@ -693,10 +640,6 @@ func _tap(pos: Vector2) -> void:
 	if r_close.grow(6.0).has_point(pos):
 		hc._open_bag(false)
 		return
-	if _boxed() and r_all.has_point(pos):
-		var n: int = _boxes().take_all(box_id)
-		_flash_rect(r_all, n > 0)
-		return
 	for k in 3:
 		if (r_btn[k] as Rect2).has_point(pos):
 			match k:
@@ -738,11 +681,6 @@ func _process(dt: float) -> void:
 	if not visible:
 		return
 	_layout()
-	# caixa aberta: longe dela, morto ou ela sumiu (vazia/tempo) = fecha
-	if box_id >= 0 and not _closing:
-		if not _boxed() or player.dead or _boxes().dist(box_id, player.global_position) > _boxes().KEEP_OPEN:
-			hc._open_bag(false)
-	r_list = r_list_b if _boxed() else r_list_n
 	anim = move_toward(anim, 0.0 if _closing else 1.0, dt * (7.0 if _closing else 6.0))
 	if _closing and anim <= 0.0:
 		visible = false
@@ -880,9 +818,7 @@ func _draw() -> void:
 		_shape(self, g, Color(0, 0, 0, 0.75), RED if not drag.ok else Color(1, 1, 1, 0.8), 8.0, 2.0)
 		if drag.tex:
 			_dtex(self, drag.tex, g.grow(-6.0))
-		if _into_box(drag.src, tgt) and drag.ok:
-			_text(self, g.position + Vector2(0, -6), "Guardar na caixa", 14, TXT, true, g.size.x, HORIZONTAL_ALIGNMENT_CENTER)
-		elif String(tgt.get("t", "")) == "ground" and drag.ok:
+		if String(tgt.get("t", "")) == "ground" and drag.ok:
 			_text(self, g.position + Vector2(0, -6), "Soltar no chão", 14, TXT, true, g.size.x, HORIZONTAL_ALIGNMENT_CENTER)
 
 func _tgt_rect(tgt: Dictionary) -> Rect2:
@@ -1019,38 +955,19 @@ func _draw_equip(inv) -> void:
 
 func _draw_tabs() -> void:
 	var ng := _ground().size()
-	var names := ["MOCHILA", ("CAIXA (%d)" if _boxed() else "CHÃO (%d)") % ng]
+	var names := ["MOCHILA", "CHÃO (%d)" % ng]
 	for k in 2:
 		var r: Rect2 = r_tabs[k]
 		var on := tab == k
 		_shape(self, r, RED if on else Color(1, 1, 1, 0.06), Color(1, 1, 1, 0.3) if on else LINE, 7.0, 1.2)
 		_text(self, r.position + Vector2(0, 23), names[k], 14, TXT if on else DIM, true, r.size.x, HORIZONTAL_ALIGNMENT_CENTER)
-	if _boxed():
-		_draw_box_head()
-
-## caixa: de quem era e o botão PEGAR TUDO (respeita o espaço da mochila)
-func _draw_box_head() -> void:
-	var nm := String(_boxes().name_of(box_id))
-	var r := r_bname
-	draw_rect(Rect2(r.position.x, r.position.y + 6, 3, 16), RED)
-	_text(self, r.position + Vector2(10, 20), ("Caixa de %s" % nm) if nm != "" else "Caixa de loot", 14, TXT, true, r.size.x - 12)
-	var on := not _ground().is_empty()
-	var b := r_all
-	_shape(self, b, RED if on else RED_D, Color(1, 1, 1, 0.35 if on else 0.1), 9.0, 1.3)
-	var c := Vector2(b.position.x + 24, b.get_center().y)
-	var col := Color(1, 1, 1, 1.0 if on else 0.4)
-	# setas para baixo (recolher)
-	draw_line(c + Vector2(0, -10), c + Vector2(0, 6), col, 2.6)
-	draw_polyline(PackedVector2Array([c + Vector2(-7, 0), c + Vector2(0, 7), c + Vector2(7, 0)]), col, 2.6)
-	draw_line(c + Vector2(-9, 11), c + Vector2(9, 11), col, 2.6)
-	_text(self, Vector2(b.position.x + 42, b.get_center().y + 7), "PEGAR TUDO", 17, col, true, b.size.x - 48)
 
 func _draw_list() -> void:
 	var ci: CanvasItem = listc
 	var E := _entries()
 	var w := r_list.size.x
 	if E.is_empty():
-		_text(ci, Vector2(0, 40), "Nada aqui" if tab == 0 else ("Caixa vazia" if _boxed() else "Nada no chão perto"), 14, DIM, false, w, HORIZONTAL_ALIGNMENT_CENTER)
+		_text(ci, Vector2(0, 40), "Nada aqui" if tab == 0 else "Nada no chão perto", 14, DIM, false, w, HORIZONTAL_ALIGNMENT_CENTER)
 		return
 	for i in E.size():
 		var y := i * ROW - scroll
@@ -1071,7 +988,7 @@ func _draw_list() -> void:
 		var nm := DZItems.label(String(e.k))
 		_text(ci, r.position + Vector2(66, 21), nm, 13, Color(TXT.r, TXT.g, TXT.b, a), true, w - 74)
 		var qn := "x%d" % int(e.n) if int(e.n) > 1 or tab == 0 else ""
-		if tab == 1 and _boxed() and _boxes().is_pending(int(e.id)):
+		if tab == 1 and _boxes() and _boxes().is_pending(int(e.id)):
 			qn = "..."
 		_text(ci, r.position + Vector2(66, 42), qn, 15, Color(1, 1, 1, 0.75 * a), true, w - 76, HORIZONTAL_ALIGNMENT_RIGHT)
 		if tab == 1 and player.loot.items.has(int(e.id)):
@@ -1176,7 +1093,7 @@ func _draw_info(inv) -> void:
 	var sub := ""
 	match String(sel.t):
 		"stack": sub = "Quantidade: %d" % n
-		"g": sub = ("Na caixa: %d" if _boxed() else "No chão: %d") % n
+		"g": sub = ("Na caixa de loot: %d" if player.loot.items.has(int(sel.id)) and player.loot.items[int(sel.id)].has("box") else "No chão: %d") % n
 		"w": sub = ["Arma principal 1", "Arma principal 2", "Pistola"][int(sel.i)]
 		"att": sub = "Encaixado na arma %s" % ["1", "2", "P"][int(sel.i)]
 		"eq": sub = "Equipado"

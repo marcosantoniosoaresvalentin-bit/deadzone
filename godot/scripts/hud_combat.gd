@@ -704,11 +704,12 @@ func _hit_rows(box: Control, pos: Vector2) -> Dictionary:
 # ---------------- listas ----------------
 func _refresh_pick() -> void:
 	var show: bool = player.loot != null and player.air == DZPlayer.Air.NONE and not player.dead and not bag_panel.is_open()
-	var L: Array = player.loot.nearby(player.global_position) if show else []
-	# caixa de loot de quem morreu (deathbox.gd) perto: primeira linha é o ABRIR CAIXA
-	var bid: int = player.boxes.near(player.global_position) if show and player.boxes else -1
-	L = L.slice(0, 4 if bid >= 0 else 5)
-	var key := "B%d," % bid
+	# itens das caixas de loot perto aparecem como os do chão (tocar = pegar da caixa); a caixa vem primeiro
+	var L: Array = player.boxes.items_near(player.global_position, 2.6) if show and player.boxes else []
+	if show:
+		L.append_array(player.loot.nearby(player.global_position))
+	L = L.slice(0, 5)
+	var key := ""
 	for id in L:
 		key += "%d:%d," % [id, int(player.loot.items[id].n)]
 	if key == _pick_key:
@@ -716,14 +717,6 @@ func _refresh_pick() -> void:
 	_pick_key = key
 	for c in pick_box.get_children():
 		c.queue_free()
-	if bid >= 0:
-		var bb := bid
-		var brow := _row("lootbox", "ABRIR CAIXA", func(): _open_box(bb), 268.0, true)
-		for c in brow.get_children():
-			if c is Label:
-				(c as Label).add_theme_font_size_override("font_size", 17)
-				(c as Label).add_theme_color_override("font_color", YEL)
-		pick_box.add_child(brow)
 	for id in L:
 		var it: Dictionary = player.loot.items[id]
 		var k: String = it.key
@@ -734,14 +727,6 @@ func _refresh_pick() -> void:
 		var row := _row(k, txt, func(): _pick(iid), 268.0)
 		_mark_btn(row, iid)
 		pick_box.add_child(row)
-
-## abre a mochila já na caixa de loot (lista da caixa no lugar do chão)
-func _open_box(bid: int) -> void:
-	if player.dead or player.boxes == null or not (player.boxes.boxes as Dictionary).has(bid):
-		return
-	_open_bag(true)
-	bag_panel.set_box(bid)
-	_pick_key = ""
 
 func _pick(id: int) -> void:
 	player.pick(id)

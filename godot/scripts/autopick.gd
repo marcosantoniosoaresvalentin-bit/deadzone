@@ -1,4 +1,5 @@
 ## COLETA AUTOMÁTICA (configurações → Avançado): ao passar perto, o jogador pega sozinho os itens do chão
+## (e das caixas de loot de quem morreu, pelo pedido da caixa)
 ## até o limite que escolheu para cada um (munição de cada calibre, curas, energéticos, granadas e
 ## Moedas DZ). Respeita o espaço da mochila e as regras do inventário (pega só o que cabe e só até o
 ## limite; o que sobra fica no chão). Opcional: trocar sozinho por capacete/colete/mochila de nível maior.
@@ -40,7 +41,10 @@ static func tick(p) -> void:
 	var L := limits()
 	var inv = p.inv
 	var took := false
-	for id in p.loot.nearby(p.global_position, RANGE):
+	var ids: Array = p.loot.nearby(p.global_position, RANGE)
+	if p.boxes:
+		ids.append_array(p.boxes.items_near(p.global_position, RANGE))     # caixa de loot: igual ao chão
+	for id in ids:
 		if not p.loot.items.has(id) or p.no_auto.has(id):
 			continue
 		var it: Dictionary = p.loot.items[id]
@@ -51,6 +55,9 @@ static func tick(p) -> void:
 				continue
 			var n: int = inv.fits(key, mini(want, int(it.n)))
 			if n <= 0:
+				continue
+			if it.has("box"):
+				p.boxes.request(id, -1, n)       # da caixa: pedido (a resposta põe na mochila)
 				continue
 			inv.add(key, n)
 			it.n = int(it.n) - n
