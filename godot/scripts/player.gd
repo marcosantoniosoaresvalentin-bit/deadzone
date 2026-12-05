@@ -57,6 +57,9 @@ var move_in := Vector2.ZERO  # joystick (x = lado, y = frente)
 var inv = DZInv.new()        # mochila e equipamento
 var gun                      # armas na mão / costas
 var loot                     # itens do chão
+var boxes                    # caixas de loot de quem morreu (deathbox.gd)
+var shed_cb: Callable        # pegando de uma caixa: o que sai do lugar na troca vai para ela
+var vanished := false        # morreu de vez: o corpo some (fica só a caixa de loot)
 var doors                    # portas do mapa (abrir, fechar, quebrar)
 var hp := 100.0              # vida
 var boost := 0.0             # energia (bebida/analgésico): cura devagar enquanto dura
@@ -430,7 +433,7 @@ func _ground_cam(dt: float, aiming: bool) -> void:
 	cam_h = lerpf(cam_h, ch, k)
 	arm.spring_length = lerpf(arm.spring_length, cl * (1.0 - smoothstep(0.0, 1.0, fp)), minf(1.0, dt * (14.0 if scoped else 6.0)))
 	_place_arm()
-	model.visible = fp < 0.6
+	model.visible = fp < 0.6 and not vanished
 
 ## posição do braço da câmera (sem atraso ao girar): ombro direito, ou o olho com a luneta
 func _place_arm() -> void:
@@ -1300,63 +1303,96 @@ func drop_pos() -> Vector3:
 	return (h.position as Vector3) + Vector3(0, 0.02, 0) if not h.is_empty() else p
 
 ## pegar um item do chão (id do loot). Devolve false se não coube na mochila.
+## Item de caixa de loot (deathbox.gd): vira um pedido para a caixa (ela entrega pelo receive abaixo).
 func pick(id: int) -> bool:
 	if loot == null or dead or not loot.items.has(id):
 		return false
 	var it: Dictionary = loot.items[id]
-	var key: String = it.key
-	var ok := true
-	if DZItems.WEAPONS.has(key):
-		var slot: int = inv.free_slot(key)
-		var old = null
-		if slot < 0:
-			var pistol: bool = DZItems.WEAPONS[key].kind == "pistol"
-			slot = 2 if pistol else (inv.hand if inv.hand in [0, 1] else 0)
-			old = inv.slots[slot]
+	if it.has("box"):
+		return boxes != null and boxes.request(id)
+	var got := receive(it)
+	if got <= 0:
+		return false
+	if got >= int(it.n):
 		loot.remove(id)
+	else:
+		it.n = int(it.n) - got
+	return true
+
+## recebe um item (do chão ou de uma caixa) pelas regras do inventário: arma vai para um lugar (a que estava
+## sai), munição/kits/granadas/acessórios entram até onde cabe, capacete/colete/mochila trocam com o atual.
+## slot = lugar da arma (0, 1 ou 2 para pistola; -1 = escolhe). Devolve quantos entraram (0 = nada).
+func receive(it: Dictionary, slot := -1) -> int:
+	var key: String = it.key
+	var got := 0
+	if DZItems.WEAPONS.has(key):
+		var pistol: bool = DZItems.WEAPONS[key].kind == "pistol"
+		if slot >= 0 and pistol != (slot == 2):
+			return 0
+		if slot < 0:
+			slot = inv.free_slot(key)
+			if slot < 0:
+				slot = 2 if pistol else (inv.hand if inv.hand in [0, 1] else 0)
+		var old = inv.slots[slot]
 		inv.slots[slot] = {"id": key, "mag": int(it.get("mag", 0)), "att": (it.get("att", {}) as Dictionary).duplicate()}
 		if old != null:
-			no_auto[loot.add(old.id, 1, drop_pos(), randf() * TAU, {"mag": old.mag, "att": old.att})] = true
+			_shed(old.id, 1, {"mag": old.mag, "att": old.att})
 		_auto_attach()
 		if gun:
 			if inv.hand < 0:
 				gun.equip(slot)
 			else:
 				gun.refresh()
+		got = 1
 	elif key.begins_with("ammo:") or ["heal", "boost", "throw", "att", "money"].has(String(DZItems.ITEMS.get(key, {}).get("type", ""))):
 		var it_type := "ammo" if key.begins_with("ammo:") else String(DZItems.ITEMS[key].type)
 		if it_type == "att" and _try_attach(key):
-			loot.remove(id)
+			got = 1
 		else:
-			var n: int = inv.fits(key, int(it.n))
-			if n <= 0:
-				return false
-			inv.add(key, n)
-			it.n = int(it.n) - n
-			if int(it.n) <= 0:
-				loot.remove(id)
+			got = inv.fits(key, int(it.n))
+			if got <= 0:
+				return 0
+			inv.add(key, got)
 			if it_type == "ammo" and gun and gun.has_weapon() and int(inv.weapon().mag) == 0:
 				gun.reload()
-	else:
+	elif DZItems.ITEMS.has(key):
 		var t: String = DZItems.ITEMS[key].type
-		loot.remove(id)
 		var lv: int = DZItems.ITEMS[key].lv
 		if t == "helmet":
 			if inv.helmet != "":
-				no_auto[loot.add(inv.helmet, 1, drop_pos(), randf() * TAU)] = true
+				_shed(inv.helmet, 1, {"hp": inv.helmet_hp})
 			inv.helmet = key
-			inv.helmet_hp = DZItems.ITEMS[key].hp
+			inv.helmet_hp = float(it.get("hp", DZItems.ITEMS[key].hp))
 		elif t == "vest":
 			if inv.vest != "":
-				no_auto[loot.add(inv.vest, 1, drop_pos(), randf() * TAU)] = true
+				_shed(inv.vest, 1, {"hp": inv.vest_hp})
 			inv.vest = key
-			inv.vest_hp = DZItems.ITEMS[key].hp
+			inv.vest_hp = float(it.get("hp", DZItems.ITEMS[key].hp))
 		elif t == "bag":
 			if inv.bag > 0:
-				no_auto[loot.add("mochila%d" % inv.bag, 1, drop_pos(), randf() * TAU)] = true
+				_shed("mochila%d" % inv.bag, 1, {})
 			inv.bag = lv
-	_play_sfx(load("res://assets/sfx/armas/pegar.ogg"), randf_range(-0.05, 0.05), -6.0)
-	return ok
+		got = 1
+	if got > 0:
+		_play_sfx(load("res://assets/sfx/armas/pegar.ogg"), randf_range(-0.05, 0.05), -6.0)
+	return got
+
+## o que saiu do lugar numa troca: cai no chão aos pés (ou, pegando de uma caixa, vai para dentro dela)
+func _shed(key: String, n: int, x: Dictionary) -> void:
+	if shed_cb.is_valid():
+		shed_cb.call(key, n, x)
+	elif loot:
+		no_auto[loot.add(key, n, drop_pos(), randf() * TAU, x)] = true
+
+## dá para encaixar esse acessório direto numa arma agora?
+func can_attach(key: String) -> bool:
+	var slot_name := String(DZItems.ITEMS.get(key, {}).get("slot", ""))
+	if slot_name == "":
+		return false
+	for i in [inv.hand, 0, 1, 2]:
+		if i >= 0 and inv.slots[i] != null and DZItems.att_fits(inv.slots[i].id, key) and not (inv.slots[i].att as Dictionary).has(slot_name):
+			return true
+	return false
 
 ## encaixa um acessório numa arma que aceita (e que ainda não tem um daquele tipo)
 func _try_attach(key: String) -> bool:
@@ -1401,8 +1437,8 @@ func remove_att(i: int, sn: String, to_ground := false) -> bool:
 	w.att.erase(sn)
 	if not to_ground and inv.fits(key, 1) >= 1:
 		inv.add(key, 1)
-	elif loot:
-		no_auto[loot.add(key, 1, drop_pos(), randf() * TAU)] = true
+	else:
+		_shed(key, 1, {})
 	if gun:
 		gun.refresh()
 	return true
@@ -1445,24 +1481,15 @@ func pick_weapon_to(id: int, slot: int) -> bool:
 	if loot == null or dead or not loot.items.has(id):
 		return false
 	var it: Dictionary = loot.items[id]
-	var key: String = it.key
-	if not DZItems.WEAPONS.has(key):
+	if not DZItems.WEAPONS.has(String(it.key)):
 		return false
-	var pistol: bool = DZItems.WEAPONS[key].kind == "pistol"
-	if pistol != (slot == 2):
+	if (DZItems.WEAPONS[String(it.key)].kind == "pistol") != (slot == 2):
 		return false
-	var old = inv.slots[slot]
+	if it.has("box"):
+		return boxes != null and boxes.request(id, slot)
+	if receive(it, slot) <= 0:
+		return false
 	loot.remove(id)
-	inv.slots[slot] = {"id": key, "mag": int(it.get("mag", 0)), "att": (it.get("att", {}) as Dictionary).duplicate()}
-	if old != null:
-		no_auto[loot.add(old.id, 1, drop_pos(), randf() * TAU, {"mag": old.mag, "att": old.att})] = true
-	_auto_attach()
-	if gun:
-		if inv.hand < 0:
-			gun.equip(slot)
-		else:
-			gun.refresh()
-	_play_sfx(load("res://assets/sfx/armas/pegar.ogg"), randf_range(-0.05, 0.05), -6.0)
 	return true
 
 ## depois de pegar uma arma: põe nela os acessórios soltos que servirem
@@ -1477,14 +1504,14 @@ func drop_item(key: String, n: int) -> void:
 		return
 	var k: int = inv.take(key, n)
 	if k > 0:
-		no_auto[loot.add(key, k, drop_pos(), randf() * TAU)] = true
+		_shed(key, k, {})
 
 func drop_weapon(i: int) -> void:
 	if loot == null or inv.slots[i] == null:
 		return
 	var w: Dictionary = inv.slots[i]
 	inv.slots[i] = null
-	no_auto[loot.add(w.id, 1, drop_pos(), randf() * TAU, {"mag": w.mag, "att": w.att})] = true
+	_shed(w.id, 1, {"mag": w.mag, "att": w.att})
 	if inv.hand == i:
 		inv.hand = -1
 	if gun:
@@ -1494,11 +1521,11 @@ func drop_armor(t: String) -> void:
 	if loot == null:
 		return
 	if t == "helmet" and inv.helmet != "":
-		no_auto[loot.add(inv.helmet, 1, drop_pos(), randf() * TAU)] = true
+		_shed(inv.helmet, 1, {"hp": inv.helmet_hp})
 		inv.helmet = ""
 	elif t == "vest" and inv.vest != "":
-		no_auto[loot.add(inv.vest, 1, drop_pos(), randf() * TAU)] = true
+		_shed(inv.vest, 1, {"hp": inv.vest_hp})
 		inv.vest = ""
 	elif t == "bag" and inv.bag > 0 and inv.used() <= DZItems.BAG_CAP[0]:
-		no_auto[loot.add("mochila%d" % inv.bag, 1, drop_pos(), randf() * TAU)] = true
+		_shed("mochila%d" % inv.bag, 1, {})
 		inv.bag = 0

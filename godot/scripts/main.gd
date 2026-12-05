@@ -15,6 +15,7 @@ var bots: DZBots
 var hud: DZHud
 var drop: Node3D
 var loot: Node3D             # itens do chão (loot.gd)
+var boxes: Node3D            # caixas de loot de quem morreu (deathbox.gd)
 var gun: Node3D              # armas do jogador (gun.gd)
 var doors: Node3D            # portas do mapa (doors.gd)
 var _air_view := false
@@ -68,6 +69,12 @@ func _ready() -> void:
 	add_child(loot)
 	player.loot = loot
 	bots.loot = loot
+	boxes = load("res://scripts/deathbox.gd").new()
+	add_child(boxes)
+	boxes.loot = loot
+	boxes.player = player
+	player.boxes = boxes
+	bots.boxes = boxes
 	gun = load("res://scripts/gun.gd").new()
 	add_child(gun)
 	# a física precisa de um quadro para conhecer as colisões dos blocos
@@ -364,6 +371,7 @@ func _online() -> void:
 	add_child(mnet)
 	mnet.setup(self, minfo)
 	gun.net = mnet
+	boxes.net = mnet
 	var late := clampf(Time.get_unix_time_from_system() - float(minfo.get("t0", 0)), 0.0, 60.0)
 	if drop:
 		drop.t = late
@@ -469,6 +477,7 @@ func _revive_tick(dt: float) -> void:
 
 func _on_dead() -> void:
 	stop_revive()
+	_drop_box()
 	if bots:
 		bots._wipe_check(0)             # você caiu de vez: parceiros caídos sem ninguém de pé também
 	if ended:
@@ -482,6 +491,22 @@ func _on_dead() -> void:
 		get_tree().create_timer(2.6).timeout.connect(_spectate)
 		return
 	get_tree().create_timer(2.6).timeout.connect(func(): _end(false))
+
+## morreu de vez: tudo o que carregava vai para uma caixa de loot no lugar e o corpo some (fica só a caixa)
+var _boxed := false
+func _drop_box() -> void:
+	if _boxed or boxes == null or player.respawn_cb.is_valid():
+		return
+	_boxed = true
+	var at: Vector3 = player.global_position
+	var L: Array = boxes.take_inventory(player.inv)
+	if gun:
+		gun.refresh()
+	boxes.spawn(String(Game.profile.name), at, L)
+	get_tree().create_timer(1.5).timeout.connect(func():
+		if is_instance_valid(player):
+			player.vanished = true
+			player.model.visible = false)
 
 ## algum membro da equipe ainda está na partida (bot parceiro ou jogador de verdade, vivo ou caído)
 func team_alive() -> bool:

@@ -84,10 +84,14 @@ static func _v3(v: Vector3) -> Array:
 
 static func _extra(it: Dictionary) -> Dictionary:
 	var x := {}
-	for k in ["mag", "att"]:
+	for k in ["mag", "att", "hp"]:
 		if it.has(k):
 			x[k] = it[k]
 	return x
+
+## caixas de loot (deathbox.gd): criar, pedir item, resposta, guardar, sumir
+func box_ev(d: Dictionary) -> void:
+	_ev(d)
 
 func _ev(d: Dictionary) -> void:
 	if mq == null:
@@ -213,6 +217,10 @@ func _event(d: Dictionary) -> void:
 				loot.add_id(int(d.id), String(d.key), int(d.n), Vector3(p[0], p[1], p[2]), float(d.r), d.get("x", {}))
 		"lt":
 			loot.remove_silent(int(d.id))
+		"box", "btq", "bt", "bp", "bx":
+			var bx = get_parent().get("boxes")
+			if bx:
+				bx.net_event(d)
 		"vboom":
 			var V = get_parent().get("vehicles")
 			if V:
@@ -262,6 +270,8 @@ func _peer_state(pid: String, m: Dictionary) -> void:
 	e.trot = float(m.get("r", 0))
 	e.last = Time.get_ticks_msec()
 	e.dead = bool(m.get("d", false))
+	if e.dead and not e.has("dt0"):
+		e["dt0"] = Time.get_ticks_msec()          # morreu de vez: o corpo some depois da queda (fica a caixa)
 	e.downed = bool(m.get("dn", false))
 	e.air = int(m.get("air", 0))
 	e.stance = int(m.get("st", 0))
@@ -367,7 +377,7 @@ func _process(dt: float) -> void:
 			e.pos = (e.pos as Vector3).lerp(e.tpos, minf(1.0, dt * 10.0))
 			e.rot = lerp_angle(float(e.rot), float(e.trot), minf(1.0, dt * 10.0))
 			md.global_transform = Transform3D(Basis(Vector3.UP, float(e.rot)) * Basis.from_scale(Vector3.ONE * DZChar.S), e.pos)
-		md.visible = int(e.air) != 1 and not _gone.has(pid)    # dentro do avião (ou saiu) não aparece
+		md.visible = int(e.air) != 1 and not _gone.has(pid) and not (e.dead and now - int(e.get("dt0", now)) > 1500)    # dentro do avião (ou saiu) não aparece
 		(e.tag as Node3D).global_position = (e.pos as Vector3) + Vector3(0, 1.3 if e.downed else 2.1, 0)
 		(e.tag as Label3D).modulate = Color(1, 0.35, 0.3) if e.downed else Color(0.4, 0.85, 1.0)
 		(e.tag as Node3D).visible = md.visible and not e.dead

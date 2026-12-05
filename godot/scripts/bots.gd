@@ -28,7 +28,8 @@ var world: Node3D
 var center := Vector2.ZERO
 var list: Array = []
 var drop                    # avião (partida começando nele)
-var loot                    # itens do chão (o que o bot deixa ao morrer)
+var loot                    # itens do chão
+var boxes                   # caixas de loot (deathbox.gd): o que o bot carregava fica nela ao morrer
 var kills := 0              # quantos o jogador derrubou
 var alive := 0
 var player                  # o jogador (alvo e quem conta abates)
@@ -1023,6 +1024,8 @@ func apply_snapshot(d: Dictionary, anims: Array) -> void:
 					b.tag = null
 				b.anim = ""
 				_anim(b, "Death")
+				if boxes:
+					_vanish(b)
 			elif int(e[0]) == 1:
 				b.st = "plane"
 				(b.n as Node3D).visible = false
@@ -1263,18 +1266,30 @@ func _die(b: Dictionary, by = "player") -> void:
 		n.position.y = world.ground(n.position.x, n.position.z, n.position.y + 1.0)
 	b.anim = ""
 	_anim(b, "Death")
-	# deixa coisas no chão (arma com munição, kit, granada)
-	if loot:
-		var p := n.global_position
-		var kinds := ["rifle", "smg", "shotgun", "pistol", "sniper"]
-		var L: Array = DZItems.weapons_of(kinds[randi() % kinds.size()])
-		var w: String = String(b.w) if b.w != "" else L[randi() % L.size()]
-		var cal: String = DZItems.WEAPONS[w].cal
+	# o que ele carregava (a arma dele com o pente cheio, munição do calibre e um item) vai para a caixa de loot;
+	# o corpo some logo depois de cair. Sem caixas (campo de treino): fica solto no chão como antes
+	var p := n.global_position
+	var kinds := ["rifle", "smg", "shotgun", "pistol", "sniper"]
+	var L: Array = DZItems.weapons_of(kinds[randi() % kinds.size()])
+	var w: String = String(b.w) if b.w != "" else L[randi() % L.size()]
+	var cal: String = DZItems.WEAPONS[w].cal
+	var extra := ["bandagem", "socorros", "granada", "energetico", "colete1", "capacete1"]
+	var e: String = extra[randi() % extra.size()]
+	if boxes:
+		boxes.spawn(String(b.name), p, [{"key": w, "n": 1, "x": {"mag": int(DZItems.WEAPONS[w].mag), "att": {}}},
+			{"key": "ammo:" + cal, "n": int(DZItems.CAL[cal].box)}, {"key": e, "n": 3 if e == "bandagem" else 1}])
+		_vanish(b)
+	elif loot:
 		loot.add(w, 1, p + Vector3(0.6, 0.02, 0.2), randf() * TAU, {"mag": int(DZItems.WEAPONS[w].mag)})
 		loot.add("ammo:" + cal, int(DZItems.CAL[cal].box), p + Vector3(-0.5, 0.02, 0.4), randf() * TAU)
-		var extra := ["bandagem", "socorros", "granada", "energetico", "colete1", "capacete1"]
-		var e: String = extra[randi() % extra.size()]
 		loot.add(e, 3 if e == "bandagem" else 1, p + Vector3(0.1, 0.02, -0.6), randf() * TAU)
+
+## morreu de vez: o corpo some depois da queda (fica só a caixa de loot)
+func _vanish(b: Dictionary) -> void:
+	var n: Node3D = b.n
+	get_tree().create_timer(1.5).timeout.connect(func():
+		if is_instance_valid(n) and b.dead:
+			n.visible = false)
 
 func _anim(b: Dictionary, a: String) -> void:
 	if b.anim == a or b.ap == null:
