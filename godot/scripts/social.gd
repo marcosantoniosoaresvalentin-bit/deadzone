@@ -17,10 +17,14 @@ var cards := {}          # id -> cartão (dados da conta)
 var online := {}         # id -> true/false
 var inbox: Array = []    # [{k, from, n, tid, t}]
 var team := {}           # {"leader": id, "m": [ids]}
+var prontos := {}          # quem da equipe apertou PRONTO (id -> true); o dono não precisa
+var mode := {}           # modo escolhido pelo dono (tab, team, map, ranked, fill): os outros seguem
+var on_mode: Callable    # o dono mudou o modo (o lobby atualiza o quadro do modo)
 var on_change: Callable  # o lobby redesenha
 var on_toast: Callable   # aviso de mensagem nova (convite)
 var go_cb: Callable      # o dono começou a partida (dados da partida)
 var _sub := {}
+var _join_t := -100000   # quando entrei na equipe (a lista antiga guardada no servidor ainda não tem meu nome)
 
 static func get_or_make() -> Node:
 	var root: Window = Game.tree().root
@@ -67,6 +71,42 @@ func is_leader() -> bool:
 
 func in_team() -> bool:
 	return members().size() > 1
+
+func is_ready(id: String) -> bool:
+	return id == leader() or bool(prontos.get(id, false))
+
+## todos (menos o dono) apertaram PRONTO
+func all_ready() -> bool:
+	for m in members():
+		if not is_ready(String(m)):
+			return false
+	return true
+
+func ready_count() -> Array:
+	var n := 0
+	for m in members():
+		if is_ready(String(m)):
+			n += 1
+	return [n, members().size()]
+
+## eu (não sou o dono) aperto/solto PRONTO: o dono guarda e avisa a equipe
+func set_ready(on: bool) -> void:
+	if is_leader() or not in_team():
+		return
+	prontos[me] = on
+	_send(leader(), {"k": "rd", "on": on})
+	_changed()
+
+## dono mudou o modo: avisa a equipe (só quando muda de verdade)
+func sync_mode() -> void:
+	if not is_leader():
+		return
+	var m := {"tab": Game.sel.tab, "team": Game.sel.team, "map": Game.sel.map, "ranked": Game.sel.ranked, "fill": Game.sel.fill}
+	if m == mode:
+		return
+	mode = m
+	if in_team():
+		_pub_roster()
 
 ## meu cartão: os números da conta
 func my_card() -> Dictionary:
@@ -151,14 +191,20 @@ func _msg(d: Dictionary) -> void:
 			_watch(from)
 		"ti":                              # convite para a equipe
 			_inbox_add({"k": "ti", "from": from, "n": d.get("n", from), "tid": String(d.get("tid", from))})
-		"ta":                              # aceitou entrar na minha equipe
+		"ta":                              # aceitou entrar na minha equipe (entra como "aguardando")
 			if is_leader() and not members().has(from) and members().size() < MAX_TEAM:
 				team.m.append(from)
+				prontos.erase(from)
 				_watch(from)
 				_pub_roster()
 		"tl":                              # saiu da minha equipe
 			if is_leader() and members().has(from):
 				team.m.erase(from)
+				prontos.erase(from)
+				_pub_roster()
+		"rd":                              # alguém da minha equipe apertou/soltou PRONTO
+			if is_leader() and members().has(from):
+				prontos[from] = bool(d.get("on", false))
 				_pub_roster()
 		"kick":
 			if String(d.get("tid", "")) == leader():
@@ -225,6 +271,8 @@ func join_team(tid: String) -> void:
 	leave_team()
 	mq.unsubscribe(T + "t/" + leader())
 	team = {"leader": tid, "m": [tid, me]}
+	prontos.clear()
+	_join_t = Time.get_ticks_msec()
 	_watch(tid)
 	mq.subscribe(T + "t/" + tid)
 	_send(tid, {"k": "ta"})
@@ -234,6 +282,7 @@ func kick(id: String) -> void:
 	if not is_leader() or id == me:
 		return
 	team.m.erase(id)
+	prontos.erase(id)
 	_send(id, {"k": "kick", "tid": me})
 	_pub_roster()
 
@@ -253,12 +302,20 @@ func _solo() -> void:
 	if mq and leader() != me:
 		mq.unsubscribe(T + "t/" + leader())
 	team = {"leader": me, "m": [me]}
+	prontos.clear()
+	mode = {}
 	if mq and mq.connected:
 		mq.subscribe(T + "t/" + me)
 	_changed()
 
 func _pub_roster() -> void:
-	mq.publish(T + "t/" + me, {"m": team.m}, true)
+	var r := {}
+	for m in members():
+		if bool(prontos.get(m, false)):
+			r[m] = true
+	if mode.is_empty():
+		mode = {"tab": Game.sel.tab, "team": Game.sel.team, "map": Game.sel.map, "ranked": Game.sel.ranked, "fill": Game.sel.fill}
+	mq.publish(T + "t/" + me, {"m": team.m, "r": r, "mode": mode}, true)
 	_changed()
 
 func _roster(tid: String, d: Dictionary) -> void:
@@ -268,9 +325,18 @@ func _roster(tid: String, d: Dictionary) -> void:
 		return                                       # eu sou o dono: minha lista é a certa
 	var m: Array = d.get("m", [])
 	if d.is_empty() or not m.has(me):
+		if Time.get_ticks_msec() - _join_t < 8000:
+			return                                   # acabei de entrar: é a lista de antes, a nova vem já
 		_solo()                                      # equipe desfeita ou fui expulso
 		return
 	team.m = m
+	var r = d.get("r", {})
+	prontos = (r as Dictionary).duplicate() if r is Dictionary else {}
+	var md = d.get("mode", {})
+	if md is Dictionary and not md.is_empty() and md != mode:
+		mode = md
+		if on_mode.is_valid():
+			on_mode.call(md)
 	for x in m:
 		_watch(String(x))
 	_changed()
@@ -279,6 +345,9 @@ func _roster(tid: String, d: Dictionary) -> void:
 func start_match(info: Dictionary) -> void:
 	info["k"] = "go"
 	info["tid"] = me
+	prontos.clear()                                    # na volta da partida todos aguardam de novo
+	if in_team():
+		_pub_roster()
 	for m in members():
 		if m != me:
 			_send(String(m), info.duplicate())

@@ -82,6 +82,7 @@ func _ready() -> void:
 	add_child(social)
 	social.setup(self)
 	social.soc.go_cb = func(d: Dictionary): _team_go(d)
+	social.soc.on_mode = func(md: Dictionary): _leader_mode(md)
 	_refresh()
 	_test_args()
 
@@ -382,7 +383,7 @@ func _ui() -> void:
 	avh.position = Vector2(8, 8)
 	avh.size = Vector2(60, 60)
 	prof.add_child(avh)
-	DZUI.hit(avh, _pick_pic)
+	DZUI.hit(avh, func(): social.open_card(social.soc.me))     # minha foto: meu cartão (dados da conta)
 	# ---- dinheiro + botões (canto de cima à direita) ----
 	var cp := _box(1, Vector2(-430, 18), Vector2(170, 40), Color(0.04, 0.06, 0.09, 0.62), 20)
 	var cash := TextureRect.new()                       # dinheiro ganho nas partidas (maço de notas)
@@ -479,16 +480,37 @@ func _refresh() -> void:
 	mode_name.text = Game.sel.map
 	mode_line.text = Game.mode_line()
 	mode_state.text = ""
-	go_lbl.text = "AGUARDANDO" if social and social.soc.in_team() and not social.soc.is_leader() else "INICIAR"
-	go_lbl.add_theme_font_size_override("font_size", 40 if go_lbl.text == "AGUARDANDO" else 56)
+	# equipe: quem não é o dono aperta PRONTO; o dono só inicia quando todos estiverem prontos
+	var so = social.soc if social else null
+	if so and so.in_team():
+		_fit_team()
+		so.sync_mode()
+		mode_line.text = Game.mode_line()
+		var rc: Array = so.ready_count()
+		mode_state.text = "%d/%d PRONTOS" % [rc[0], rc[1]]
+		if not so.is_leader():
+			go_lbl.text = "CANCELAR" if so.is_ready(so.me) else "PRONTO"
+		else:
+			go_lbl.text = "INICIAR" if so.all_ready() else "AGUARDANDO"
+	else:
+		go_lbl.text = "INICIAR"
+	go_lbl.add_theme_font_size_override("font_size", 56 if go_lbl.text in ["INICIAR", "PRONTO"] else 40)
+	if go_lbl.get_parent():
+		var wait: bool = go_lbl.text == "AGUARDANDO"
+		(go_lbl.get_parent() as Control).modulate = Color(0.6, 0.6, 0.6) if wait else Color(1, 1, 1)
 	var img := {"br": "map_br", "sq": "map_sq", "du": "map_du", "tr": "map_tr"}
 	mode_img.texture = load("res://assets/ui/" + str(img.get(Game.sel.tab, "map_br")) + ".jpg")
 
 # ---------------- ações ----------------
 func _start() -> void:
-	# na equipe só o dono começa (os outros entram junto quando ele começar)
-	if social and social.soc.in_team() and not social.soc.is_leader():
+	# na equipe só o dono começa (os outros apertam PRONTO e entram junto quando ele começar)
+	var so = social.soc if social else null
+	if so and so.in_team() and not so.is_leader():
+		so.set_ready(not so.is_ready(so.me))
+		_refresh()
 		return
+	if so and so.in_team() and not so.all_ready() and not searching:
+		return                                     # ainda tem gente aguardando
 	# procurando partida: o cronômetro aparece no quadro do modo; tocar de novo cancela
 	if searching:
 		searching = false
@@ -502,6 +524,10 @@ func _process(dt: float) -> void:
 	if ch:
 		ch.rotation.y = lerp_angle(ch.rotation.y, turn, minf(1.0, dt * 8.0))
 	if not searching:
+		return
+	if social.soc.in_team() and not social.soc.all_ready():
+		searching = false                          # alguém deixou de estar pronto: volta a aguardar
+		_refresh()
 		return
 	search_t += dt
 	var s := int(search_t)
@@ -531,7 +557,40 @@ func _training() -> void:
 	_refresh()
 	_start()
 
+## tamanho da equipe segue quem está nela: Solo com 1 amigo vira Dupla, com 2 vira Trio, com 3 vira Squad
+## (nos outros modos: 3 x 3 -> 4 x 4, 1 x 1 -> 2 x 2). Só aumenta; quem escolhe é o dono.
+const TEAM_SIZE := {"solo": 1, "duo": 2, "trio": 3, "squad": 4, "3v3": 3, "4v4": 4, "1v1": 1, "2v2": 2}
+const TEAM_OPTS := {"br": ["solo", "duo", "trio", "squad"], "sq": ["3v3", "4v4"], "du": ["1v1", "2v2"]}
+
+func _fit_team() -> void:
+	var so = social.soc
+	if not so.is_leader():
+		return
+	var n: int = so.members().size()
+	var opts: Array = TEAM_OPTS.get(Game.sel.tab, [])
+	if opts.is_empty() or int(TEAM_SIZE.get(Game.sel.team, 4)) >= n:
+		return
+	var pick: String = opts[opts.size() - 1]
+	for o in opts:
+		if int(TEAM_SIZE[o]) >= n:
+			pick = o
+			break
+	if pick != Game.sel.team:
+		Game.sel.team = pick
+		Game.save()
+
+## o dono mudou o modo: quem está na equipe dele passa a mostrar o mesmo
+func _leader_mode(md: Dictionary) -> void:
+	for k in ["tab", "team", "map", "ranked", "fill"]:
+		if md.has(k):
+			Game.sel[k] = md[k]
+	Game.save()
+	_refresh()
+
 func _mode_select() -> void:
+	# na equipe só o dono escolhe o modo
+	if social and social.soc.in_team() and not social.soc.is_leader():
+		return
 	var ms: Node = load("res://scripts/mode_select.gd").new()
 	ms.done = func(): _refresh()
 	add_child(ms)
@@ -660,7 +719,8 @@ func social_changed() -> void:
 		var ic: TextureRect = sl.get_node("I")
 		var filled := i < others.size()
 		ic.texture = load("res://assets/icons/" + ("user" if filled else "plus") + ".svg")
-		ic.modulate = DZUI.YEL if filled else Color(1, 1, 1, 0.8)
+		# parceiro pronto em verde; aguardando apagado
+		ic.modulate = (Color(0.3, 0.85, 0.4) if s.is_ready(String(others[i])) else Color(1, 1, 1, 0.55)) if filled else Color(1, 1, 1, 0.8)
 	if _mail_badge:
 		var n: int = s.unread()
 		_mail_badge.visible = n > 0

@@ -86,7 +86,8 @@ func _sync_mates() -> void:
 	_sync_tags()
 
 func _sync_tags() -> void:
-	var ids: Array = [soc.me] + soc.members().filter(func(x): return x != soc.me)
+	# só os parceiros têm etiqueta (o meu cartão abre pela minha foto no canto de cima)
+	var ids: Array = soc.members().filter(func(x): return x != soc.me)
 	for id in tags.keys():
 		if not ids.has(id):
 			(tags[id] as Node).queue_free()
@@ -95,12 +96,12 @@ func _sync_tags() -> void:
 		var c: Dictionary = soc.card(id)
 		if not tags.has(id):
 			var p := Panel.new()
-			p.size = Vector2(170, 34)
+			p.size = Vector2(170, 56)
 			var sb := StyleBoxFlat.new()
 			sb.bg_color = Color(0.04, 0.06, 0.09, 0.72)
 			sb.border_color = YEL if id == soc.leader() else Color(1, 1, 1, 0.22)
 			sb.set_border_width_all(1)
-			sb.set_corner_radius_all(17)
+			sb.set_corner_radius_all(12)
 			p.add_theme_stylebox_override("panel", sb)
 			layer.add_child(p)
 			var lv := DZUI.panel(p, Vector2(4, 4), Vector2(26, 26), YEL, 13, Color(0, 0, 0, 0))
@@ -112,12 +113,27 @@ func _sync_tags() -> void:
 			nl.name = "N"
 			nl.size = Vector2(128, 24)
 			nl.clip_text = true
+			# estado embaixo do nome: PRONTO (verde) ou AGUARDANDO
+			var rl := DZUI.label(p, "", Vector2(0, 33), 13, GREEN, false, true)
+			rl.name = "R"
+			rl.size = Vector2(170, 18)
+			rl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			var cid: String = id
 			DZUI.hit(p, func(): open_card(cid))
 			tags[id] = p
 		var tg: Panel = tags[id]
 		(tg.find_child("L", true, false) as Label).text = str(int(c.get("lvl", 1)))
 		(tg.find_child("N", true, false) as Label).text = String(c.get("n", id))
+		var rdl := tg.find_child("R", true, false) as Label
+		if id == soc.leader():
+			rdl.text = "DONO"
+			rdl.add_theme_color_override("font_color", YEL)
+		elif soc.is_ready(id):
+			rdl.text = "PRONTO"
+			rdl.add_theme_color_override("font_color", GREEN)
+		else:
+			rdl.text = "AGUARDANDO"
+			rdl.add_theme_color_override("font_color", Color(0.8, 0.8, 0.8))
 		var sb2: StyleBoxFlat = tg.get_theme_stylebox("panel")
 		sb2.border_color = YEL if id == soc.leader() else Color(1, 1, 1, 0.22)
 
@@ -165,7 +181,14 @@ func open_card(id: String) -> void:
 	var box := DZUI.panel(dim, Vector2((vp.x - w) * 0.5, (vp.y - h) * 0.5), Vector2(w, h), Color(0.06, 0.09, 0.12, 0.97), 12, Color(1, 0.79, 0.2, 0.45))
 	box.mouse_filter = Control.MOUSE_FILTER_STOP
 	var av := DZUI.panel(box, Vector2(20, 20), Vector2(76, 76), Color(0.13, 0.17, 0.22), 8, YEL)
-	DZUI.icon(av, "user", Vector2(14, 14), 48, Color(0.85, 0.9, 0.95))
+	var pic := TextureRect.new()                      # foto de perfil escolhida pelo jogador
+	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	pic.position = Vector2(3, 3)
+	pic.size = Vector2(70, 70)
+	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pic.texture = load("res://assets/ui/fotos/foto_%d.jpg" % clampi(int(c.get("pic", 0)), 0, 7))
+	av.add_child(pic)
 	var lv := DZUI.panel(av, Vector2(-6, 56), Vector2(40, 22), YEL, 4, Color(0, 0, 0, 0))
 	var ll := DZUI.label(lv, str(int(c.get("lvl", 1))), Vector2(0, 0), 15, Color("1a1405"), false, true)
 	ll.size = Vector2(40, 22)
@@ -202,6 +225,14 @@ func open_card(id: String) -> void:
 		_cbtn(box, Vector2(bx, h - 82), "kick", RED, func():
 			soc.kick(id)
 			close_card())
+		bx += 76.0
+	if id == soc.me:
+		# meu cartão: trocar a foto e copiar o ID
+		_cbtn(box, Vector2(bx, h - 82), "swap", YEL, func():
+			close_card()
+			lobby._pick_pic())
+		bx += 76.0
+		_cbtn(box, Vector2(bx, h - 82), "copy", Color(1, 1, 1, 0.14), func(): DisplayServer.clipboard_set(id))
 		bx += 76.0
 	if id == soc.me and soc.in_team():
 		_cbtn(box, Vector2(bx, h - 82), "back", RED, func():
