@@ -1034,6 +1034,51 @@ func apply_snapshot(d: Dictionary, anims: Array) -> void:
 		b.hp = float(e[12])
 		b.dhp = float(e[13])
 
+## este aparelho passa a rodar os bots (quem rodava saiu): continua do último pacote recebido
+func take_over() -> void:
+	puppet = false
+	alive = 0
+	for b in list:
+		if b.dead:
+			continue
+		alive += 1
+		var n: Node3D = b.n
+		if b.st != "plane" and b.has("tp"):
+			n.global_position = b.tp
+			n.rotation.y = float(b.get("tr", n.rotation.y))
+		match String(b.st):
+			"plane":
+				pass                                   # salto: mesma hora e lugar em todos (semente)
+			"fall", "chute":
+				b.vy = -5.5 if b.st == "chute" else -40.0
+				b.gy = world.ground(b.land.x, b.land.y)
+			"down":
+				b.knocker = null
+			_:
+				b.st = "ground"
+				b.t = Vector2.ZERO
+				b.wait = randf_range(0.0, 0.6)
+		b.tgt = null
+		b.scan = randf() * 0.5
+		b.react = randf_range(0.3, 0.7)
+		b.cd = 0.0
+		b.burst = 0
+		b.rl = 0.0
+		b.acc = 0.0
+		if b.w != "" and DZItems.WEAPONS.has(b.w):
+			b.mag = int(DZItems.WEAPONS[b.w].mag)
+		elif b.w == "":
+			b.arm_t = minf(float(b.arm_t), 4.0)
+		b.shots = 0
+
+## outro aparelho voltou a rodar os bots: aqui só mostra
+func give_up() -> void:
+	puppet = true
+	for b in list:
+		if not b.dead:
+			b["tp"] = (b.n as Node3D).global_position
+			b["tr"] = (b.n as Node3D).rotation.y
+
 func _puppet_tick(dt: float) -> void:
 	var cam := get_viewport().get_camera_3d()
 	var cp: Vector3 = cam.global_position if cam else Vector3.ZERO

@@ -1,7 +1,11 @@
 ## PARTIDA ONLINE DA EQUIPE: os amigos da equipe caem juntos na mesma partida e se veem.
 ##  - todos usam a mesma semente (caminho do avião, loot e zona iguais) e o mesmo relógio (início = t0);
-##  - o dono da equipe hospeda os bots: só no aparelho dele eles pensam; os outros recebem as posições,
-##    animações e tiros dos bots 4x por segundo (o tiro de um parceiro num bot vai para o dono aplicar);
+##  - um aparelho por vez roda os bots (começa no dono da equipe); os outros recebem as posições,
+##    animações e tiros dos bots 4x por segundo (o tiro de um parceiro num bot vai para quem roda aplicar);
+##  - a partida não depende de ninguém: se quem roda os bots sair (ou ficar 4 s sem mandar nada), o próximo
+##    jogador da equipe que ainda está na partida assume na hora, do ponto em que estava (vidas, posições,
+##    paraquedas, caídos). Cada troca tem um número ("época"): vale sempre a mais nova, então quem volta
+##    depois de cair a conexão só passa a receber, sem duas versões dos bots ao mesmo tempo;
 ##  - cada jogador manda o próprio estado 10x por segundo (posição, animação, arma, vida, caído, roupa);
 ##  - loot pego some para todos; o que cai de um bot (ou que alguém larga) aparece para todos;
 ##  - reanimar parceiro de verdade: quem reanima manda o progresso; no fim o caído levanta.
@@ -35,6 +39,10 @@ var _bot_t := 0.0
 var _anims: Array = []   # nomes das animações (índice no pacote dos bots)
 var _shots := {}         # bot índice -> tiros desde o último pacote
 var _rv := {}            # id caído -> [progresso, último ms]
+var epoch := 0           # quantas vezes trocou quem roda os bots
+var _host_seen := 0      # último pacote dos bots (ms)
+var _gone := {}          # quem saiu da partida
+var _elect_t := 0.0
 
 func setup(m, info: Dictionary) -> void:
 	main = m
@@ -46,6 +54,7 @@ func setup(m, info: Dictionary) -> void:
 	host = String(info.get("host", me))
 	members = info.get("m", [me])
 	is_host = host == me
+	_host_seen = Time.get_ticks_msec() + 12000           # carregando: espera antes de achar que o dono sumiu
 	loot.next_id += 1000000 * maxi(0, members.find(me))      # cada um numera o que larga numa faixa própria
 	room = ROOT + host + "_" + str(int(info.get("seed", 0))) + "/"
 	mq = MQTT.new()
@@ -79,6 +88,8 @@ static func _extra(it: Dictionary) -> Dictionary:
 	return x
 
 func _ev(d: Dictionary) -> void:
+	if mq == null:
+		return
 	d["from"] = me
 	mq.publish(room + "e", d)
 
@@ -114,8 +125,18 @@ func _rx(topic: String, d: Dictionary) -> void:
 		if pid != me:
 			_peer_state(pid, d)
 	elif k == "b":
-		if not is_host:
-			bots.apply_snapshot(d, _anims)
+		var hh := String(d.get("h", host))
+		var ep := int(d.get("ep", 0))
+		if hh == me:
+			return
+		if ep < epoch or (ep == epoch and hh != host and _rank(hh) > _rank(host)):
+			return                                          # versão velha (quem voltou depois de cair)
+		if is_host:
+			_step_down()
+		host = hh
+		epoch = ep
+		_host_seen = Time.get_ticks_msec()
+		bots.apply_snapshot(d, _anims)
 	elif k == "e":
 		if String(d.get("from", "")) == me:
 			return
@@ -160,6 +181,15 @@ func _event(d: Dictionary) -> void:
 			var pg = get_parent().get("pings")
 			if pg:
 				pg.remote(d)
+		"bye":                                      # saiu da partida
+			var pid := String(d.get("from", ""))
+			_gone[pid] = true
+			if peers.has(pid):
+				peers[pid].dead = true
+				peers[pid].last = 0
+			if pid == host and not is_host:
+				_host_seen = 0                              # quem rodava os bots saiu: troca já
+				_elect()
 		"shot":
 			var o: Array = d.o
 			var q: Array = d.p
@@ -168,6 +198,8 @@ func _event(d: Dictionary) -> void:
 
 # ---------------- parceiros de verdade ----------------
 func _peer_state(pid: String, m: Dictionary) -> void:
+	if _gone.has(pid):
+		return
 	var e: Dictionary = peers.get(pid, {})
 	if e.is_empty():
 		e = _make_peer(pid, m)
@@ -249,8 +281,12 @@ func _process(dt: float) -> void:
 		_bot_t += dt
 		if _bot_t >= 0.25:
 			_bot_t = 0.0
-			mq.publish(room + "b", bots.snapshot(_anims, _shots))
-			_shots.clear()
+			_publish_bots()
+	else:
+		_elect_t += dt
+		if _elect_t >= 0.5:
+			_elect_t = 0.0
+			_elect()
 	# reanimação parou de chegar: volta a sangrar
 	if _rv.has(me) and Time.get_ticks_msec() - int(_rv[me]) > 700:
 		_rv.erase(me)
@@ -277,7 +313,7 @@ func _process(dt: float) -> void:
 			e.pos = (e.pos as Vector3).lerp(e.tpos, minf(1.0, dt * 10.0))
 			e.rot = lerp_angle(float(e.rot), float(e.trot), minf(1.0, dt * 10.0))
 			md.global_transform = Transform3D(Basis(Vector3.UP, float(e.rot)) * Basis.from_scale(Vector3.ONE * DZChar.S), e.pos)
-		md.visible = int(e.air) != 1                       # dentro do avião não aparece
+		md.visible = int(e.air) != 1 and not _gone.has(pid)    # dentro do avião (ou saiu) não aparece
 		(e.tag as Node3D).global_position = (e.pos as Vector3) + Vector3(0, 1.3 if e.downed else 2.1, 0)
 		(e.tag as Label3D).modulate = Color(1, 0.35, 0.3) if e.downed else Color(0.4, 0.85, 1.0)
 		(e.tag as Node3D).visible = md.visible and not e.dead
@@ -328,4 +364,61 @@ func count() -> int:
 
 func leave() -> void:
 	if mq:
+		if mq.connected:
+			_ev({"k": "bye"})
 		mq.close()
+		mq = null
+
+func _exit_tree() -> void:
+	leave()
+
+# ---------------- quem roda os bots ----------------
+func _publish_bots() -> void:
+	var s: Dictionary = bots.snapshot(_anims, _shots)
+	s["h"] = me
+	s["ep"] = epoch
+	mq.publish(room + "b", s)
+	_shots.clear()
+
+## ordem da equipe (o dono primeiro)
+func _rank(id: String) -> int:
+	var i := members.find(id)
+	return i if i >= 0 else 999
+
+## ainda está na partida (manda o próprio estado, vivo ou não)
+func _present(id: String) -> bool:
+	if id == me:
+		return true
+	if _gone.has(id) or not peers.has(id):
+		return false
+	return Time.get_ticks_msec() - int(peers[id].last) < 3500
+
+## quem roda os bots sumiu: o primeiro da equipe que ainda está aqui assume (todos chegam na mesma conta)
+func _elect() -> void:
+	if is_host:
+		return
+	if Time.get_ticks_msec() - _host_seen < 4000 and not _gone.has(host):
+		return
+	var order := members.duplicate()
+	for id in peers:
+		if not order.has(id):
+			order.append(id)
+	for id in order:
+		if String(id) == host:
+			continue
+		if _present(String(id)):
+			if String(id) == me:
+				_take_over()
+			return
+
+func _take_over() -> void:
+	is_host = true
+	host = me
+	epoch += 1
+	bots.take_over()
+	_bot_t = 0.0
+	_publish_bots()
+
+func _step_down() -> void:
+	is_host = false
+	bots.give_up()
