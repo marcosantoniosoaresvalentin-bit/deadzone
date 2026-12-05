@@ -178,6 +178,8 @@ func _ready() -> void:
 			add_child(load("res://tools/map_shot.gd").new())
 		if a == "--passos":
 			player.debug_steps = true
+		if a == "--agacharteste":
+			add_child(load("res://tools/crouch_test.gd").new())
 		if a == "--sniperteste":
 			add_child(load("res://tools/snipe_test.gd").new())
 		if a == "--corridateste":

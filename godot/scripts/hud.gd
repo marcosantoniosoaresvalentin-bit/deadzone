@@ -70,7 +70,7 @@ func _ready() -> void:
 	tb(b_jump, {"down": func(): player.jump()})
 	b_crouch = _ibtn(root, "crouch", 82.0)
 	_corner(b_crouch, 1, 1, Vector2(-262, -112))
-	tb(b_crouch, {"down": func(): player.toggle_crouch()})
+	tb(b_crouch, {"down": _crouch_down, "up": _crouch_up})
 	b_prone = _ibtn(root, "prone", 82.0)
 	_corner(b_prone, 1, 1, Vector2(-236, -214))
 	tb(b_prone, {"down": func(): player.toggle_prone()})
@@ -343,6 +343,31 @@ func _process(dt: float) -> void:
 	lock_btn.modulate.a = _lock_show
 	if lock_btn.visible:
 		lock_btn.queue_redraw()
+
+## modo de agachamento (configurações): 0 Tocar (liga/desliga), 1 Segurar (agachado só enquanto segura),
+## 2 Misto (toque rápido liga/desliga; segurar agacha e soltar levanta)
+const CROUCH_HOLD := 0.3
+var _cr_t := 0
+var _cr_was := false
+func _crouch_down() -> void:
+	var m := clampi(int(Game.settings.get("crouch_mode", 0)), 0, 2)
+	_cr_t = Time.get_ticks_msec()
+	_cr_was = player.stance == DZPlayer.Stance.CROUCH
+	if m == 0:
+		player.toggle_crouch()
+	elif not _cr_was:
+		player.toggle_crouch()               # Segurar / Misto: agacha ao encostar
+
+func _crouch_up() -> void:
+	var m := clampi(int(Game.settings.get("crouch_mode", 0)), 0, 2)
+	var held := (Time.get_ticks_msec() - _cr_t) / 1000.0 >= CROUCH_HOLD
+	var crouched := player.stance == DZPlayer.Stance.CROUCH
+	if m == 1:
+		if crouched:
+			player.toggle_crouch()           # soltou: levanta
+	elif m == 2 and crouched:
+		if _cr_was or held:
+			player.toggle_crouch()           # estava agachado (toque levanta) ou segurou (soltou levanta)
 
 ## modo de corrida (configurações): 0 Manual, 1 Automático, 2 Misto
 func run_mode() -> int:
