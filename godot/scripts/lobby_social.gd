@@ -5,7 +5,8 @@
 extends Node
 
 const Outfit := preload("res://scripts/outfit.gd")
-const SPOTS := [Vector3(-1.05, 0, -0.55), Vector3(1.05, 0, -0.55), Vector3(-2.05, 0, -1.2)]
+## parceiros atrás de mim (eu sempre na frente, no meio): 1 à esquerda, 2 à direita, 3 mais atrás à direita
+const SPOTS := [Vector3(-1.2, 0, -1.7), Vector3(1.4, 0, -1.7), Vector3(2.6, 0, -2.5)]
 const YEL := Color("ffc933")
 const GREEN := Color(0.3, 0.85, 0.4)
 const RED := Color(0.9, 0.3, 0.27)
@@ -70,7 +71,7 @@ func _sync_mates() -> void:
 			var ch: Node3D = DZChar.make()
 			lobby.add_child(ch)
 			ch.position = SPOTS[i]
-			ch.rotation.y = -0.25 * signf(SPOTS[i].x)
+			ch.rotation.y = -0.22 * signf(SPOTS[i].x)
 			var ap: AnimationPlayer = ch.get_node_or_null("DZAnim")
 			if ap and ap.has_animation("Idle"):
 				ap.play("Idle")
@@ -86,8 +87,9 @@ func _sync_mates() -> void:
 			Outfit.apply_shoes(chn, String(c.get("shoes", "")))
 	_sync_tags()
 
+## placa embaixo dos pés de cada parceiro (a minha não aparece): foto do perfil, nome, situação na equipe
+## e o + de adicionar amigo. Tocar na foto ou no nome abre a janelinha do perfil dele.
 func _sync_tags() -> void:
-	# só os parceiros têm etiqueta (o meu cartão abre pela minha foto no canto de cima)
 	var ids: Array = soc.members().filter(func(x): return x != soc.me)
 	for id in tags.keys():
 		if not ids.has(id):
@@ -96,47 +98,81 @@ func _sync_tags() -> void:
 	for id in ids:
 		var c: Dictionary = soc.card(id)
 		if not tags.has(id):
-			var p := Panel.new()
-			p.size = Vector2(170, 56)
-			var sb := StyleBoxFlat.new()
-			sb.bg_color = Color(0.04, 0.06, 0.09, 0.72)
-			sb.border_color = YEL if id == soc.leader() else Color(1, 1, 1, 0.22)
-			sb.set_border_width_all(1)
-			sb.set_corner_radius_all(12)
-			p.add_theme_stylebox_override("panel", sb)
-			layer.add_child(p)
-			var lv := DZUI.panel(p, Vector2(4, 4), Vector2(26, 26), YEL, 13, Color(0, 0, 0, 0))
-			var ll := DZUI.label(lv, "", Vector2(0, 1), 13, Color("1a1405"), false, true)
-			ll.name = "L"
-			ll.size = Vector2(26, 24)
-			ll.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			var nl := DZUI.label(p, "", Vector2(36, 5), 16, Color.WHITE, false, true)
-			nl.name = "N"
-			nl.size = Vector2(128, 24)
-			nl.clip_text = true
-			# estado embaixo do nome: PRONTO (verde) ou AGUARDANDO
-			var rl := DZUI.label(p, "", Vector2(0, 33), 13, GREEN, false, true)
-			rl.name = "R"
-			rl.size = Vector2(170, 18)
-			rl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			var cid: String = id
-			DZUI.hit(p, func(): open_card(cid))
-			tags[id] = p
+			tags[id] = _plate(String(id))
 		var tg: Panel = tags[id]
-		(tg.find_child("L", true, false) as Label).text = str(int(c.get("lvl", 1)))
 		(tg.find_child("N", true, false) as Label).text = String(c.get("n", id))
+		(tg.find_child("P", true, false) as TextureRect).texture = load("res://assets/ui/fotos/foto_%d.jpg" % clampi(int(c.get("pic", 0)), 0, 7))
 		var rdl := tg.find_child("R", true, false) as Label
 		if id == soc.leader():
-			rdl.text = "DONO"
+			rdl.text = "DONO  ·  Nv. %d" % int(c.get("lvl", 1))
 			rdl.add_theme_color_override("font_color", YEL)
 		elif soc.is_ready(id):
-			rdl.text = "PRONTO"
+			rdl.text = "PRONTO  ·  Nv. %d" % int(c.get("lvl", 1))
 			rdl.add_theme_color_override("font_color", GREEN)
 		else:
-			rdl.text = "AGUARDANDO"
-			rdl.add_theme_color_override("font_color", Color(0.8, 0.8, 0.8))
+			rdl.text = "AGUARDANDO  ·  Nv. %d" % int(c.get("lvl", 1))
+			rdl.add_theme_color_override("font_color", Color(0.78, 0.8, 0.82))
 		var sb2: StyleBoxFlat = tg.get_theme_stylebox("panel")
-		sb2.border_color = YEL if id == soc.leader() else Color(1, 1, 1, 0.22)
+		sb2.border_color = YEL if id == soc.leader() else Color(1, 1, 1, 0.5)
+		var add: Control = tg.find_child("A", true, false)
+		var fr: bool = soc.is_friend(id)
+		(add.find_child("I", true, false) as TextureRect).texture = load("res://assets/icons/%s.svg" % ("check" if fr or add.has_meta("sent") else "plus"))
+		add.modulate = Color(1, 1, 1, 0.45) if fr or add.has_meta("sent") else Color.WHITE
+
+func _plate(id: String) -> Panel:
+	var p := Panel.new()
+	p.size = Vector2(250, 60)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.03, 0.04, 0.055, 0.82)
+	sb.border_color = Color(1, 1, 1, 0.5)
+	sb.border_width_left = 4
+	sb.border_width_bottom = 1
+	sb.skew = Vector2(-0.12, 0)
+	sb.shadow_color = Color(0, 0, 0, 0.4)
+	sb.shadow_size = 8
+	p.add_theme_stylebox_override("panel", sb)
+	layer.add_child(p)
+	var fr := DZUI.panel(p, Vector2(8, 5), Vector2(50, 50), Color(0.12, 0.15, 0.19), 3, Color(1, 1, 1, 0.35))
+	var pic := TextureRect.new()
+	pic.name = "P"
+	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	pic.position = Vector2(2, 2)
+	pic.size = Vector2(46, 46)
+	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fr.add_child(pic)
+	var nl := DZUI.label(p, "", Vector2(68, 4), 22, Color.WHITE, true)
+	nl.name = "N"
+	nl.size = Vector2(124, 30)
+	nl.clip_text = true
+	var rl := DZUI.label(p, "", Vector2(69, 34), 12, GREEN, false, true)
+	rl.name = "R"
+	rl.size = Vector2(134, 18)
+	rl.clip_text = true
+	var hit := Control.new()
+	hit.size = Vector2(194, 60)
+	p.add_child(hit)
+	DZUI.hit(hit, func(): open_card(id, p))
+	# + adicionar amigo
+	var a := Panel.new()
+	a.name = "A"
+	a.position = Vector2(200, 11)
+	a.size = Vector2(40, 38)
+	var asb := StyleBoxFlat.new()
+	asb.bg_color = Color(1, 1, 1, 0.08)
+	asb.border_color = Color(1, 1, 1, 0.3)
+	asb.set_border_width_all(1)
+	asb.set_corner_radius_all(4)
+	a.add_theme_stylebox_override("panel", asb)
+	p.add_child(a)
+	var ai := DZUI.icon(a, "plus", Vector2(9, 8), 22)
+	ai.name = "I"
+	DZUI.hit(a, func():
+		if not soc.is_friend(id) and not a.has_meta("sent"):
+			soc.add_friend(id)
+			a.set_meta("sent", true)
+			_sync_tags())
+	return p
 
 func _process(_dt: float) -> void:
 	var cam: Camera3D = lobby.get_viewport().get_camera_3d() if is_instance_valid(lobby) else null
@@ -146,9 +182,9 @@ func _process(_dt: float) -> void:
 		var n: Node3D = lobby.ch if id == soc.me else mates.get(id)
 		if n == null or not is_instance_valid(n):
 			continue
-		var sp: Vector2 = cam.unproject_position(n.global_position + Vector3(0, -0.02, 0.15))
+		var sp: Vector2 = cam.unproject_position(n.global_position + Vector3(0, -0.02, 0.25))
 		var tg: Control = tags[id]
-		tg.position = sp - Vector2(tg.size.x * 0.5, -4)
+		tg.position = sp - Vector2(tg.size.x * 0.5, 0)
 		tg.visible = not cam.is_position_behind(n.global_position)
 
 # ---------------- cartão do jogador ----------------
@@ -165,21 +201,31 @@ static func rank_name(pts: int) -> String:
 		return "Diamante"
 	return "Mestre"
 
-func open_card(id: String) -> void:
+func open_card(id: String, near: Control = null) -> void:
 	close_card()
 	var c: Dictionary = soc.card(id)
 	card_layer = CanvasLayer.new()
 	card_layer.layer = 22
 	add_child(card_layer)
-	var dim := ColorRect.new()
-	dim.color = Color(0, 0, 0, 0.45)
+	var dim := Control.new()                         # tocar fora fecha (sem escurecer a tela)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	card_layer.add_child(dim)
 	DZUI.hit(dim, close_card)
 	var vp: Vector2 = lobby.get_viewport().get_visible_rect().size
 	var w := 460.0
 	var h := 400.0
-	var box := DZUI.panel(dim, Vector2((vp.x - w) * 0.5, (vp.y - h) * 0.5), Vector2(w, h), Color(0.06, 0.09, 0.12, 0.97), 12, Color(1, 0.79, 0.2, 0.45))
+	var at := Vector2((vp.x - w) * 0.5, (vp.y - h) * 0.5)
+	if near and is_instance_valid(near):
+		# em cima da placa do parceiro
+		at = Vector2(clampf(near.position.x + near.size.x * 0.5 - w * 0.5, 12, vp.x - w - 12), clampf(near.position.y - h - 12, 70, vp.y - h - 12))
+	var box := DZUI.panel(dim, at, Vector2(w, h), Color(0.05, 0.07, 0.09, 0.97), 6, Color(1, 0.79, 0.2, 0.7))
+	var bsb: StyleBoxFlat = box.get_theme_stylebox("panel")
+	bsb.border_width_top = 3
+	bsb.shadow_color = Color(0, 0, 0, 0.55)
+	bsb.shadow_size = 18
+	box.scale = Vector2(0.92, 0.92)
+	box.pivot_offset = Vector2(w * 0.5, h)
+	box.create_tween().tween_property(box, "scale", Vector2.ONE, 0.12)
 	box.mouse_filter = Control.MOUSE_FILTER_STOP
 	var av := DZUI.panel(box, Vector2(20, 20), Vector2(76, 76), Color(0.13, 0.17, 0.22), 8, YEL)
 	var pic := TextureRect.new()                      # foto de perfil escolhida pelo jogador
