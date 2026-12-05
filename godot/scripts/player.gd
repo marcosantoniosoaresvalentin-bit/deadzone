@@ -310,7 +310,11 @@ func _physics_process(dt: float) -> void:
 	var running := sprint and stance == Stance.STAND
 	var dir := (r * move_in.x + f * move_in.y)
 	if running:
-		dir = f                          # corrida travada: corre para onde a câmera olha
+		# corrida travada: corre para onde a câmera olha; no modo Manual o analógico ainda escolhe a direção
+		if int(Game.settings.get("run_mode", 1)) == 0 and move_in.length() > 0.2:
+			dir = (r * move_in.x + f * move_in.y).normalized()
+		else:
+			dir = f
 	if dir.length() > 1.0:
 		dir = dir.normalized()
 	busy = maxf(0.0, busy - dt)
@@ -378,7 +382,7 @@ func _physics_process(dt: float) -> void:
 func intent_dir() -> Vector3:
 	var f := Vector3(-sin(yaw), 0, -cos(yaw))
 	var r := Vector3(cos(yaw), 0, -sin(yaw))
-	if sprint:
+	if sprint and not (int(Game.settings.get("run_mode", 1)) == 0 and move_in.length() > 0.2):
 		return f
 	return r * move_in.x + f * move_in.y
 

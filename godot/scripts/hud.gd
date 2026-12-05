@@ -12,6 +12,7 @@ extends CanvasLayer
 var player: DZPlayer
 var main: Node
 var b_jump: Button
+var b_run: Button             # corrida (modo Manual)
 var b_crouch: Button
 var b_prone: Button
 var b_leap: Button
@@ -59,6 +60,11 @@ func _ready() -> void:
 	lock_btn.visible = false
 	lock_btn.draw.connect(_draw_lock)
 	root.add_child(lock_btn)
+	# corrida no modo Manual: botão separado do analógico
+	b_run = _ibtn(root, "run", 84.0)
+	_corner(b_run, 0, 1, Vector2(40, -318))
+	tb(b_run, {"down": func(): player.set_sprint(not player.sprint)})
+	b_run.visible = false
 	b_jump = _ibtn(root, "jump", 108.0)
 	_corner(b_jump, 1, 1, Vector2(-146, -160))
 	tb(b_jump, {"down": func(): player.jump()})
@@ -225,8 +231,19 @@ func _input(e: InputEvent) -> void:
 				return
 			if ui_block:
 				return
-			if t.position.x < half and _stick_id < 0 and _stick_ok():
+			var rm := run_mode()
+			if rm == 2 and _stick_id < 0 and lock_btn.visible and t.position.distance_to(_lock_center()) < LOCK_R + 12.0 and _stick_ok():
+				# Misto: tocar direto no botão de correr liga/desliga a corrida travada
+				player.set_sprint(not player.sprint)
 				if player.sprint:
+					stick_base.visible = true
+					stick_knob.visible = true
+					stick_base.modulate.a = 0.5
+					stick_base.position = _stick_c - stick_base.size * 0.5
+					stick_knob.position = _lock_center() - stick_knob.size * 0.5
+				return
+			if t.position.x < half and _stick_id < 0 and _stick_ok():
+				if player.sprint and rm != 0:
 					player.set_sprint(false)      # tocou no analógico de novo: destrava a corrida
 				_stick_id = t.index
 				_stick_c = t.position
@@ -259,7 +276,7 @@ func _input(e: InputEvent) -> void:
 			if t.index == _stick_id:
 				_stick_id = -1
 				player.move_in = Vector2.ZERO
-				if player.sprint:
+				if player.sprint and run_mode() != 0:
 					# corrida travada: o analógico fica parado com o botão de correr aceso
 					stick_base.modulate.a = 0.5
 					stick_knob.position = _lock_center() - stick_knob.size * 0.5
@@ -273,13 +290,14 @@ func _input(e: InputEvent) -> void:
 		if d.index == _stick_id:
 			var lc := _lock_center()
 			var dist := d.position.distance_to(lc)
-			if dist < LOCK_R + 12.0:
+			var integrated := run_mode() != 0
+			if integrated and dist < LOCK_R + 12.0:
 				player.set_sprint(true)           # chegou no botão de correr: trava a corrida
-			elif player.sprint and dist > LOCK_R + 46.0:
+			elif integrated and player.sprint and dist > LOCK_R + 46.0:
 				player.set_sprint(false)          # voltou o dedo: destrava
 			var v := (d.position - _stick_c).limit_length(R)
 			_push_up = clampf(-(d.position.y - _stick_c.y) / LOCK_UP, 0.0, 1.0)
-			if player.sprint:
+			if player.sprint and integrated:
 				stick_knob.position = lc - stick_knob.size * 0.5
 			else:
 				stick_knob.position = _stick_c + v - stick_knob.size * 0.5
@@ -301,14 +319,30 @@ func _process(dt: float) -> void:
 	_light(b_crouch, player.stance == DZPlayer.Stance.CROUCH)
 	_light(b_prone, player.stance == DZPlayer.Stance.PRONE)
 	var active := _stick_id >= 0
-	if not active and not player.sprint and stick_base.visible:
+	var rm := run_mode()
+	if not active and (not player.sprint or rm == 0) and stick_base.visible:
 		stick_base.visible = false          # a corrida foi destravada (agachou/deitou)
 		stick_knob.visible = false
-	_lock_show = move_toward(_lock_show, 1.0 if ((active and ground) or player.sprint) else 0.0, dt * 6.0)
+	b_run.visible = rm == 0 and up_ok and _stick_ok()
+	_light(b_run, player.sprint)
+	# Misto: o botão de correr fica sempre na tela (em cima do lugar do analógico quando ele está solto)
+	if rm == 2 and not active and not player.sprint:
+		_stick_c = Vector2(200, get_viewport().get_visible_rect().size.y - 175)
+		_place_lock()
+	var want := 0.0
+	if rm == 1:
+		want = 1.0 if ((active and ground) or player.sprint) else 0.0
+	elif rm == 2:
+		want = 1.0 if (ground and _stick_ok()) else 0.0
+	_lock_show = move_toward(_lock_show, want, dt * 6.0)
 	lock_btn.visible = _lock_show > 0.01
 	lock_btn.modulate.a = _lock_show
 	if lock_btn.visible:
 		lock_btn.queue_redraw()
+
+## modo de corrida (configurações): 0 Manual, 1 Automático, 2 Misto
+func run_mode() -> int:
+	return clampi(int(Game.settings.get("run_mode", 1)), 0, 2)
 
 ## analógico: a pé e no helicóptero; no buggy as setas viram e na corda não anda
 func _stick_ok() -> bool:

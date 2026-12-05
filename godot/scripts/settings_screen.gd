@@ -13,7 +13,7 @@ const CYAN := Color(0.25, 0.85, 0.95)
 const SECTIONS := [["basico", "Básico", "gear"], ["modo", "Modo de Jogo", "target"], ["controles", "Controles", "aim"],
 	["grafico", "Gráficos e Som", "volume"], ["idioma", "Idiomas", "globe"], ["conta", "Conta e Avisos", "doc"]]
 const DEFAULTS := {
-	"basico": {"fire_aux": 0, "fire_mode": 0, "show_fps": true, "fps60": true, "btn_alpha": 0},
+	"basico": {"fire_aux": 0, "fire_mode": 0, "run_mode": 1, "show_fps": true, "fps60": true, "btn_alpha": 0},
 	"controles": {"sens": 70, "sens_rd": 60, "sens_2x": 55, "sens_8x": 40, "sens_eye": 80},
 	"grafico": {"quality": -1, "music": 70, "master": 100},
 }
@@ -137,6 +137,8 @@ func show_section(k: String) -> void:
 				_choice("fire", "Botão de disparo auxiliar", ["Ativado", "Desativado", "Ativo ao mirar"], clampi(int(S.get("fire_aux", 0)), 0, 2), func(i): _put("fire_aux", i))
 				# modo de disparo do botão principal (o auxiliar sempre só atira)
 				_choice("aim", "Modo de disparo", ["Apenas atirar", "Focar atirando", "Focar e atirar"], clampi(int(S.get("fire_mode", 0)), 0, 2), func(i): _put("fire_mode", i))
+				# corrida: botão separado (Manual), no analógico só arrastando (Automático) ou os dois (Misto)
+				_choice("run", "Modo de corrida", ["Manual", "Automático", "Misto"], clampi(int(S.get("run_mode", 1)), 0, 2), func(i): _put("run_mode", i))
 			else:
 				_head("Configurações Avançadas")
 				_choice("fps", "Mostrar FPS", ["Ligado", "Desligado"], 0 if S.get("show_fps", true) else 1, func(i): _put("show_fps", i == 0))
