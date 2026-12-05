@@ -181,6 +181,10 @@ func _event(d: Dictionary) -> void:
 			var pg = get_parent().get("pings")
 			if pg:
 				pg.remote(d)
+		"egm":                                      # a águia de um parceiro viu inimigos
+			var pt = get_parent().get("pet")
+			if pt:
+				pt.remote(d)
 		"bye":                                      # saiu da partida
 			var pid := String(d.get("from", ""))
 			_gone[pid] = true
@@ -220,6 +224,7 @@ func _peer_state(pid: String, m: Dictionary) -> void:
 		if V:
 			V.net_apply(e.vh, pid, m)
 	e.dhp = float(m.get("dhp", 0))
+	e.eg = bool(m.get("eg", false))                 # águia dele em reconhecimento
 	var anim: String = "Death" if e.dead else String(m.get("a", "Idle"))
 	if anim != e.anim and e.ap and (e.ap as AnimationPlayer).has_animation(anim):
 		e.anim = anim
@@ -341,6 +346,9 @@ func _send_me() -> void:
 		"r": snappedf(player.model.rotation.y, 0.01), "a": player._cur_anim, "d": player.dead, "dn": player.downed, "hp": int(player.hp),
 		"dhp": int(player.down_hp), "air": int(player.air), "st": int(player.stance), "w": w.get("id", ""),
 		"o": OF.equipped(), "t": OF.equipped("shoes")}
+	var pt = get_parent().get("pet")
+	if pt and pt.recon_left() > 0.0:
+		st["eg"] = true
 	var V = get_parent().get("vehicles")
 	if V and player.veh != null and not player.dead:
 		st["vh"] = V.list.find(player.veh)

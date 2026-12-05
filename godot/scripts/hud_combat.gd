@@ -33,6 +33,8 @@ var b_emote: Button              # segurar: abre a roda de emotes
 var b_cancel: Button             # X: cancelar o tiro da sniper
 var b_swap: Button               # botão extra de alternar arma (configurações: Ativado)
 var b_ping: Button               # marcar / mensagens táticas
+var b_eagle: Button              # águia: reconhecimento (mostra a recarga)
+var _eagle_lb: Label
 var pwheel: Control
 var _ping_t := -1
 var _auto_ads := false           # a mira foi aberta pelo botão de atirar (fecha ao soltar)
@@ -186,6 +188,21 @@ func setup(p, h) -> void:
 	hud._corner(b_ping, 1, 0, Vector2(-290, 78))      # embaixo das configurações, ao lado do minimapa
 	hud.tb(b_ping, {"down": _ping_down, "up": _ping_up})
 	b_ping.visible = false
+	# águia de reconhecimento: embaixo do botão de marcar; na recarga fica apagado com os segundos
+	b_eagle = hud._ibtn(self, "eagle", 64.0)
+	hud._corner(b_eagle, 1, 0, Vector2(-290, 152))
+	hud.tb(b_eagle, {"down": func():
+		var pt = player.get_parent().get("pet")
+		if pt:
+			pt.recon()})
+	_eagle_lb = _label(b_eagle, 22)
+	_eagle_lb.position = Vector2(0, 0)
+	_eagle_lb.size = b_eagle.size
+	_eagle_lb.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_eagle_lb.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_eagle_lb.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	_eagle_lb.add_theme_constant_override("outline_size", 6)
+	b_eagle.visible = false
 	pwheel = load("res://scripts/ping_wheel.gd").new()
 	add_child(pwheel)
 	pwheel.on_pick = func(t: String):
@@ -816,6 +833,20 @@ func _process(dt: float) -> void:
 	b_bag.visible = ground
 	var pg0 = player.get_parent().get("pings")
 	b_ping.visible = ground and free and pg0 != null and not player.downed
+	var pt0 = player.get_parent().get("pet")
+	b_eagle.visible = pt0 != null and not player.dead and not player.downed and player.air == DZPlayer.Air.NONE and free
+	if b_eagle.visible:
+		var cd: float = pt0.cooldown_left()
+		var on: bool = pt0.recon_left() > 0.0
+		_eagle_lb.text = str(int(ceil(cd))) if cd > 0.0 else ""
+		if (cd > 0.0) != b_eagle.has_meta("cd"):
+			if cd > 0.0:
+				b_eagle.set_meta("cd", true)
+			else:
+				b_eagle.remove_meta("cd")
+			for k in ["icon_normal_color", "icon_disabled_color", "icon_pressed_color", "icon_hover_color"]:
+				b_eagle.add_theme_color_override(k, Color(1, 1, 1, 0.28) if cd > 0.0 else Color(1, 1, 1))
+		hud._light(b_eagle, on)
 	if _ping_t >= 0 and not pwheel.visible and Time.get_ticks_msec() - _ping_t > 250:
 		pwheel.open(get_viewport_rect().size * 0.5, _finger_p0(b_ping))
 	b_swap.visible = ground and swap_btn_on() and not player.downed and (player.inv.slots[0] != null or player.inv.slots[1] != null or player.inv.slots[2] != null)

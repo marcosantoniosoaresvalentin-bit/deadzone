@@ -29,6 +29,7 @@ var mnet: Node3D             # partida online da equipe (match_net.gd)
 var vehicles: Node3D         # buggies, helicóptero e cordas da torre (vehicles.gd)
 var feed: Node               # chat de abates (killfeed.gd)
 var pings: Node              # itens marcados para a equipe (pings.gd)
+var pet: Node3D              # águia de reconhecimento (pet.gd)
 var minfo := {}              # dados da partida da equipe (semente, dono, membros, início)
 var _rv_send := 0.0
 var _rev_b = null            # parceiro que estou reanimando
@@ -243,6 +244,9 @@ func _ready() -> void:
 		pings = load("res://scripts/pings.gd").new()
 		add_child(pings)
 		pings.setup(self)
+		pet = load("res://scripts/pet.gd").new()
+		add_child(pet)
+		pet.setup(self)
 		bots.on_feed = _feed_bot
 		player.feed_cb = _feed_me
 		var soc0: Node = Game.tree().root.get_node_or_null("Social")
