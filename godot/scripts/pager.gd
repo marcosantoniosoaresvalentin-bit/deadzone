@@ -1,5 +1,6 @@
 ## Pager da Central de Suprimentos (modelo 3D enviado pelo dono do jogo). Botão do pager no HUD:
-##  - o personagem guarda a arma, a câmera vai para a 1ª pessoa e o pager sobe na mão dele (luva) até a frente
+##  - o personagem guarda a arma, a câmera vai para a 1ª pessoa e o pager sobe na mão direita dele (o braço
+##    do próprio personagem, gun.gd _pager_pose) até a frente
 ##    da câmera; a tela de cristal líquido mostra DEADZONE, CENTRAL DE SUPRIMENTOS, os pedidos com preço e o saldo.
 ##  - os botões do próprio aparelho são tocáveis: seta para cima, seta para baixo, OK e voltar (o vermelho).
 ##    Voltar no menu fecha o pager; na confirmação, desiste.
@@ -51,6 +52,7 @@ func setup(p, sup, h, lay: Control) -> void:
 	supply = sup
 	hud = h
 	layer = lay
+	player.pager_node = self
 	supply.on_result = _on_result
 	for k in ICONS:
 		_icons[k] = load("res://assets/icons/hud/%s.svg" % ICONS[k])
@@ -153,53 +155,9 @@ func _build() -> void:
 		var key: String = k
 		hud.tb(c, {"down": func(): _press(key)})
 		touch[k] = c
-	_hand()
 	root.position = HIDE
 	root.visible = false
 
-## mão com luva tática segurando o pager por baixo (o polegar na lateral esquerda, os dedos na direita)
-func _hand() -> void:
-	var glove := StandardMaterial3D.new()
-	glove.albedo_color = Color(0.1, 0.1, 0.09)
-	glove.roughness = 0.92
-	var knuckle := StandardMaterial3D.new()
-	knuckle.albedo_color = Color(0.16, 0.16, 0.14)
-	knuckle.roughness = 0.85
-	var sleeve := StandardMaterial3D.new()
-	sleeve.albedo_color = Color(0.25, 0.27, 0.2)
-	sleeve.roughness = 0.95
-	var h := Node3D.new()
-	model.add_child(h)
-	# palma atrás do aparelho, na metade de baixo
-	_cap(h, glove, Vector3(-0.2, -0.28, 0.02), Vector3(0, 0, PI * 0.5), 0.14, 0.42, Vector3(1, 1, 1.5))
-	# dedos dobrados na lateral direita (z negativo), as pontas aparecendo na frente, na beirada
-	for i in 4:
-		var y := -0.08 - i * 0.105
-		_cap(h, glove, Vector3(-0.02, y, -0.355), Vector3(0, 0, PI * 0.5), 0.05, 0.3, Vector3.ONE)
-		_cap(h, knuckle, Vector3(0.1, y, -0.32), Vector3(PI * 0.5, 0, 0), 0.046, 0.12, Vector3.ONE)
-	# polegar subindo pela lateral esquerda
-	_cap(h, glove, Vector3(0.02, -0.2, 0.36), Vector3(0.35, 0, 0), 0.055, 0.32, Vector3.ONE)
-	_cap(h, knuckle, Vector3(0.08, -0.05, 0.345), Vector3(0.2, 0, 0), 0.05, 0.14, Vector3.ONE)
-	# punho e manga descendo para fora da tela
-	_cap(h, glove, Vector3(-0.22, -0.62, 0.02), Vector3(0.25, 0, 0), 0.17, 0.5, Vector3(1, 1, 1.15))
-	_cap(h, sleeve, Vector3(-0.3, -1.05, 0.06), Vector3(0.35, 0, 0), 0.22, 0.75, Vector3.ONE)
-
-func _cap(par: Node3D, mat: Material, pos: Vector3, rot: Vector3, r: float, ht: float, sc: Vector3) -> void:
-	var mi := MeshInstance3D.new()
-	var cm := CapsuleMesh.new()
-	cm.radius = r
-	cm.height = maxf(ht, r * 2.0)
-	cm.radial_segments = 10
-	cm.rings = 3
-	mi.mesh = cm
-	mi.material_override = mat
-	mi.position = pos
-	mi.rotation = rot
-	mi.scale = sc
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	par.add_child(mi)
-
-# ---------------- botões ----------------
 func _press(k: String) -> void:
 	if not is_open or anim < 0.6:
 		return

@@ -64,7 +64,7 @@ const AMMO_SIZE := 0.5      # espaço de cada bala na mochila
 ## itens: tipo (cura, bebida, granada, capacete, colete, mochila, acessório), nome e números
 const ITEMS := {
 	"bandagem": {"type": "heal", "name": "Bandagem", "size": 2.0, "stack": 5, "time": 4.0, "hp": 10.0, "cap": 75.0},
-	"socorros": {"type": "heal", "name": "Kit de primeiros socorros", "size": 10.0, "stack": 1, "time": 6.0, "hp": 75.0, "cap": 75.0},
+	"socorros": {"type": "heal", "name": "Primeiro Socorros", "size": 10.0, "stack": 1, "time": 6.0, "hp": 75.0, "cap": 75.0},
 	"kit_medico": {"type": "heal", "name": "Kit médico", "size": 20.0, "stack": 1, "time": 8.0, "hp": 100.0, "cap": 100.0},
 	"energetico": {"type": "boost", "name": "Energético", "size": 4.0, "stack": 1, "time": 4.0, "boost": 40.0},
 	"analgesico": {"type": "boost", "name": "Analgésicos", "size": 10.0, "stack": 1, "time": 6.0, "boost": 60.0},

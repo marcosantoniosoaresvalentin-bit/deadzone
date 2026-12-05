@@ -195,7 +195,16 @@ static func _ammo(cal: String) -> ArrayMesh:
 			K.mesh_from(src, Transform3D(Basis.from_scale(Vector3.ONE * s), p), fix)
 	return K.done()
 
+const KIT_GLB := "res://assets/items/primeiro_socorros.glb"   # Primeiro Socorros (modelo do dono do jogo)
+const KIT_W := 0.27                                               # largura real (m)
+
 static func _thing(key: String) -> ArrayMesh:
+	if key == "socorros" and ResourceLoader.exists(KIT_GLB):
+		var kn := _scene(KIT_GLB)
+		var ks := KIT_W / 1.9                                     # o modelo tem 1,9 de largura, centrado na origem
+		var km := merge(kn, Callable(), Transform3D(Basis.from_scale(Vector3.ONE * ks), Vector3(0, 0.56 * ks, 0)))
+		kn.free()
+		return km
 	var K := Kit.new()
 	var it: Dictionary = DZItems.ITEMS.get(key, {})
 	var t: String = it.get("type", "")

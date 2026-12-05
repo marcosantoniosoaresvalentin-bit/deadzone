@@ -20,6 +20,7 @@ var lacross := Vector3.BACK
 var rcurl := 1.0                  # dedos fechados na arma (0 = soltos)
 var lcurl := 1.0
 var trigger_finger := true        # indicador direito esticado no gatilho
+var hide_head := false            # 1ª pessoa com as mãos: a cabeça encolhe (a câmera fica no lugar dela)
 var _ids := {}
 const CURL := [0.0, 1.0, 1.3, 0.85]        # dobra de cada junta (rad), dedos
 const CURL_T := [0.0, 0.35, 0.55, 0.45]    # polegar
@@ -31,7 +32,13 @@ func _bone(sk: Skeleton3D, n: String) -> int:
 
 func _process_modification() -> void:
 	var sk := get_skeleton()
-	if sk == null or amount <= 0.001:
+	if sk == null:
+		return
+	if hide_head:
+		var hi := _bone(sk, "Head")
+		if hi >= 0:
+			sk.set_bone_pose_scale(hi, Vector3.ONE * 0.001)
+	if amount <= 0.001:
 		return
 	var inv := sk.global_transform.affine_inverse()
 	var ib := inv.basis.orthonormalized()

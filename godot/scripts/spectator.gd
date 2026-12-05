@@ -66,6 +66,7 @@ func open(m) -> void:
 		_select(String(T[0].id), false)
 
 func close() -> void:
+	_tag(null)
 	if is_instance_valid(cam):
 		cam.queue_free()
 	queue_free()
@@ -137,8 +138,21 @@ func select_id(id: String) -> void:
 	if not mm.is_empty() and not mm.me:
 		_say("%s não pode ser assistido agora" % String(mm.n))
 
+## o nome 3D do jogador assistido some (o marcador do espectador já mostra o nome; não fica repetido)
+var _hid_tag: Label3D
+func _tag(t: Label3D) -> void:
+	if _hid_tag == t:
+		return
+	if _hid_tag != null and is_instance_valid(_hid_tag):
+		_hid_tag.visible = true
+	_hid_tag = t
+	if t != null:
+		t.visible = false
+
 func _select(id: String, smooth := true) -> void:
 	cur = id
+	var e: Dictionary = m_peer(id)
+	_tag(e.tag if e.get("tag") is Label3D else null)
 	_fresh = 1.0 if smooth else 0.0
 	if not smooth:
 		_cam_p = Vector3.INF
@@ -146,6 +160,12 @@ func _select(id: String, smooth := true) -> void:
 	if m.has("node") and m.node is Node3D:
 		_yaw = (m.node as Node3D).global_rotation.y
 	_refresh(true)
+
+func m_peer(id: String) -> Dictionary:
+	var mn = main.get("mnet") if main else null
+	if mn == null:
+		return {}
+	return mn.peers.get(id, {})
 
 # ---------------- todo quadro ----------------
 func _process(dt: float) -> void:

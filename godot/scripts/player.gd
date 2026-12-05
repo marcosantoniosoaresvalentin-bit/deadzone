@@ -115,6 +115,7 @@ var cam_side := 0.5          # câmera atrás do ombro direito (m para o lado)
 var cam_h := 1.65            # altura da câmera
 var fp := 0.0                # 1 = câmera no olho (mirando com luneta)
 var pager_on := false        # pager na mão (pager.gd): câmera em 1ª pessoa, sem atirar
+var pager_node: Node3D       # pager.gd (a mão direita do personagem segura ele)
 var _skel: Skeleton3D
 var sprint := false          # corrida travada (botão de correr do analógico)
 var air := Air.NONE          # no avião, em queda livre ou de paraquedas
@@ -373,6 +374,8 @@ func _physics_process(dt: float) -> void:
 	var moving := dir.length() > 0.1
 	# com a arma apontada o corpo fica virado para a mira (anda de lado/de costas sem girar o corpo)
 	var aim_face: bool = gun != null and gun.aim_w > 0.4 and stance != Stance.PRONE and (gun.has_weapon() or gun.throw_key != "" or gun.punching())
+	if hands_fp() and stance != Stance.PRONE:
+		aim_face = true                      # 1ª pessoa com o item: o corpo acompanha para onde se olha
 	if moving and not aim_face:
 		var target := atan2(dir.x, dir.z)
 		if stance == Stance.PRONE:
@@ -432,14 +435,19 @@ func _ground_cam(dt: float, aiming: bool) -> void:
 		cl *= 0.56
 		ch += 0.05
 		side = 0.68
-	var scoped: bool = (aiming and gun.zoom() >= 2.0) or pager_on
+	var scoped: bool = (aiming and gun.zoom() >= 2.0) or hands_fp()
 	fp = move_toward(fp, 1.0 if scoped else 0.0, dt * 6.0)
 	var k := minf(1.0, dt * 6.0)
 	cam_side = lerpf(cam_side, side, k)
 	cam_h = lerpf(cam_h, ch, k)
 	arm.spring_length = lerpf(arm.spring_length, cl * (1.0 - smoothstep(0.0, 1.0, fp)), minf(1.0, dt * (14.0 if scoped else 6.0)))
 	_place_arm()
-	model.visible = fp < 0.6 and not vanished
+	# curando/pager: câmera no olho, mas o corpo continua (as mãos do próprio personagem aparecem na frente)
+	model.visible = (fp < 0.6 or hands_fp()) and not vanished
+
+## usando um consumível ou com o pager na mão: 1ª pessoa com os braços do personagem
+func hands_fp() -> bool:
+	return (pager_on or using != "") and veh == null and air == Air.NONE and not downed and not dead
 
 ## posição do braço da câmera (sem atraso ao girar): ombro direito, ou o olho com a luneta
 func _place_arm() -> void:
@@ -459,7 +467,8 @@ func _eye_local() -> Vector3:
 		var i := _skel.find_bone("Head")
 		if i >= 0:
 			var hp3: Vector3 = _skel.global_transform * _skel.get_bone_global_pose(i).origin
-			return hp3 - global_position + fwd * 0.16 + Vector3(0, 0.07, 0)
+			# com o item nas mãos a câmera fica no lugar da cabeça (encolhida em hold.gd): os braços alcançam a frente
+			return hp3 - global_position + fwd * (0.03 if hands_fp() else 0.16) + Vector3(0, 0.07, 0)
 	return Vector3(0, [1.6, 1.15, 0.45][stance], 0) + fwd * 0.2
 
 # ---------------- avião, queda livre e paraquedas ----------------

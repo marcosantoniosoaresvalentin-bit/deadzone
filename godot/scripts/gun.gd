@@ -352,8 +352,13 @@ func _process(dt: float) -> void:
 	if stow != _stowed:
 		_stowed = stow
 		refresh()
-	if stow and not prone:
+	hold.hide_head = player.hands_fp() and player.fp > 0.3
+	if _aux != null and _aux.visible and not (stow and player.hands_fp()):
+		_aux.visible = false
+	if stow and (not prone or player.hands_fp()):
 		_heal_pose(dt)
+	elif player.pager_on and player.pager_node != null and player.hands_fp():
+		_pager_pose(dt)
 	elif fists and (punch_t >= 0.0 or _guard > 0.0):
 		_punch_pose(dt)
 	else:
@@ -860,6 +865,9 @@ func _punch_pose(dt: float) -> void:
 ## braços usando o item: bandagem (a mão direita dá voltas no antebraço esquerdo), kit (as duas mãos
 ## no kit e depois a injeção no braço), energético (bebe a lata), analgésico (comprimido na boca)
 func _heal_pose(dt: float) -> void:
+	if player.hands_fp() and player.fp > 0.05:
+		_heal_pose_fp(dt)
+		return
 	var key: String = player.using
 	var model: Node3D = player.model
 	var sh := _bone_world("RightArm")
@@ -916,6 +924,186 @@ func _heal_pose(dt: float) -> void:
 	hold.pitch = 0.0
 	hold.side = rt
 	hold.amount = move_toward(hold.amount, 1.0, dt * 6.0)
+
+## 1ª pessoa: tudo acontece na frente da câmera, com os braços do próprio personagem (pele e roupa dele)
+## c(x, y, z): ponto no espaço da câmera (x direita, y cima, z para a frente), em metros
+func _cam_pt(x: float, y: float, z: float) -> Vector3:
+	var c: Transform3D = player.cam.global_transform
+	return c.origin + c.basis.x * x + c.basis.y * y - c.basis.z * z
+
+## mão direita: palma = rdir x racross; mão esquerda: palma = lacross x ldir (hold.gd)
+var _aux: MeshInstance3D                                 # segundo objeto na mão (gaze tirada do kit, comprimido)
+func _aux_show(key: String, at: Transform3D) -> void:
+	if _aux == null:
+		_aux = MeshInstance3D.new()
+		_aux.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		player.get_parent().add_child(_aux)
+	if key == "":
+		_aux.visible = false
+		return
+	_aux.mesh = DZModels.item(key)
+	_aux.global_transform = at
+	_aux.visible = true
+
+## atadura na 1ª pessoa: só o rolo (cilindro branco), centrado no wnode
+var _roll_mesh: CylinderMesh
+func _roll(on: bool) -> void:
+	if on:
+		if _roll_mesh == null:
+			_roll_mesh = CylinderMesh.new()
+			_roll_mesh.top_radius = 0.028
+			_roll_mesh.bottom_radius = 0.028
+			_roll_mesh.height = 0.06
+			_roll_mesh.radial_segments = 20
+			var m := StandardMaterial3D.new()
+			m.albedo_color = Color("f1efe8")
+			m.roughness = 0.95
+			_roll_mesh.material = m
+		if wmesh.mesh != _roll_mesh:
+			wmesh.mesh = _roll_mesh
+			wmesh.position = Vector3.ZERO
+	elif wmesh.mesh == _roll_mesh:
+		refresh()
+
+func _heal_pose_fp(dt: float) -> void:
+	var key: String = player.using
+	var c: Transform3D = player.cam.global_transform
+	var cr := c.basis.x.normalized()
+	var cu := c.basis.y.normalized()
+	var cf := -c.basis.z.normalized()
+	var face := Basis(cr, cu, -cf)                        # item de frente para a câmera
+	var u: float = clampf(player.use_t / maxf(0.01, player.use_len), 0.0, 1.0)
+	var lift := smoothstep(0.0, 0.14, u) * (1.0 - smoothstep(0.93, 1.0, u))   # sobe para a frente dos olhos e desce no fim
+	var low := -cu * 0.22 * (1.0 - lift)
+	var lh := _cam_pt(-0.12, -0.2, 0.28)
+	var rh := _cam_pt(0.12, -0.2, 0.26)
+	var rdir := cf
+	var racross := -cu
+	var ldir := cf
+	var lacross := -cu
+	var left := true
+	var ipos := Vector3.ZERO
+	var ibas := face
+	var rcurl := 0.8
+	var lcurl := 0.8
+	var aux := ""
+	var aux_t := Transform3D()
+	var roll := false
+	match key:
+		"bandagem":
+			# antebraço esquerdo atravessado na frente (palma para baixo); a direita dá voltas com o rolo em volta dele
+			lh = _cam_pt(-0.01, -0.105, 0.3)
+			ldir = (cr + cf * 0.3).normalized()
+			lacross = cf
+			lcurl = 0.3
+			var w := lh - ldir * 0.08
+			var a := u * TAU * 4.0
+			var o := (cu * cos(a) + cf * sin(a)).normalized()
+			rh = w + o * 0.065 + cr * 0.11
+			rdir = (-cr + o * -0.2).normalized()
+			racross = o.cross(cr).normalized()
+			# rolo de atadura (na 1ª pessoa sem a tira solta, que tampava a tela)
+			ipos = w + o * 0.035
+			ibas = Basis(o, cr, o.cross(cr))
+			roll = true
+			rcurl = 0.9
+		"socorros", "kit_medico":
+			# as duas mãos seguram a bolsa pelos lados; depois a esquerda abaixa a bolsa e a direita tira a gaze e aplica
+			var big := 0.27 if key == "socorros" else 0.34 * 0.65
+			var half := big * 0.5
+			var ctr := _cam_pt(0.0, -0.09, 0.31) if key == "socorros" else _cam_pt(0.0, -0.1, 0.33)
+			var inj := smoothstep(0.35, 0.47, u) * (1.0 - smoothstep(0.8, 0.9, u))
+			ctr = ctr.lerp(_cam_pt(-0.1, -0.26, 0.32), inj)
+			ipos = ctr - cu * 0.075
+			ibas = face.rotated(cu, 0.25 * inj)
+			if key == "kit_medico":
+				ibas = ibas.scaled(Vector3.ONE * 0.65)
+				ipos = ctr - cu * 0.052
+			lh = ctr - cr * (half + 0.015) - cf * 0.06
+			rh = ctr + cr * (half + 0.015) - cf * 0.06
+			rdir = (cf + cu * 0.15).normalized()
+			ldir = (cf + cu * 0.15).normalized()
+			if inj > 0.0:
+				# gaze na mão direita, apertada no ombro/peito com toques
+				var tap := sin(clampf((u - 0.47) / 0.33, 0.0, 1.0) * PI * 4.0) * 0.02
+				var press := _cam_pt(0.07, -0.15 + tap, 0.2)
+				rh = rh.lerp(press, inj)
+				rdir = rdir.lerp(cu, inj).normalized()
+				racross = racross.lerp(-cr, inj).normalized()
+				rcurl = lerpf(0.8, 0.5, inj)
+				if inj > 0.5:
+					aux = "bandagem"
+					aux_t = Transform3D(Basis(cr, cf, -cu).scaled(Vector3.ONE * 0.8), rh + cu * 0.07 + cf * 0.03)
+		"energetico":
+			# lata na mão direita (palma para a esquerda, dedos em volta); leva à boca e inclina para beber
+			left = false
+			var k2 := smoothstep(0.32, 0.48, u) * (1.0 - smoothstep(0.82, 0.95, u))
+			var tilt := Basis(cr, k2 * 0.9)
+			rh = _cam_pt(0.1, -0.17, 0.25).lerp(_cam_pt(0.05, -0.13, 0.2), k2)
+			rdir = tilt * (cf - cr * 0.35).normalized()
+			racross = tilt * -cu
+			ipos = rh + tilt * (cf * 0.075 - cr * 0.03 - cu * 0.05)
+			ibas = tilt * face
+			rcurl = 1.0
+		"analgesico":
+			# frasco na mão esquerda; a direita pega o comprimido e leva à boca
+			lh = _cam_pt(-0.1, -0.19, 0.29)
+			ldir = (cf + cr * 0.3).normalized()
+			lacross = -cu
+			ipos = lh + cf * 0.075 + cr * 0.03 - cu * 0.04
+			lcurl = 1.0
+			var k3 := smoothstep(0.3, 0.45, u) * (1.0 - smoothstep(0.72, 0.85, u))
+			var take := _cam_pt(-0.03, -0.12, 0.3)
+			rh = _cam_pt(0.11, -0.2, 0.25).lerp(take, smoothstep(0.15, 0.3, u)).lerp(_cam_pt(0.04, -0.14, 0.18), k3)
+			rdir = cu.lerp((cu - cf * 0.5).normalized(), k3).normalized()
+			racross = -cr
+			rcurl = 1.15
+	ipos += low
+	lh += low
+	rh += low
+	wnode.global_transform = Transform3D(ibas, ipos)
+	_roll(roll)
+	_aux_show(aux, Transform3D(aux_t.basis, aux_t.origin + low) if aux != "" else aux_t)
+	hold.rh = rh
+	hold.rdir = rdir
+	hold.rpole = (cr * 0.7 - cu).normalized()
+	hold.lh = lh
+	hold.ldir = ldir
+	hold.lpole = (-cr * 0.7 - cu).normalized()
+	hold.racross = racross
+	hold.lacross = lacross
+	hold.trigger_finger = false
+	hold.rcurl = rcurl
+	hold.lcurl = lcurl
+	hold.right_on = true
+	hold.left_on = left
+	hold.pitch = clampf(player.pitch * 0.5, -0.4, 0.4)
+	hold.side = cr
+	hold.amount = move_toward(hold.amount, 1.0, dt * 8.0)
+
+## pager: a mão direita do personagem segura o aparelho por baixo, o polegar perto dos botões
+func _pager_pose(dt: float) -> void:
+	var pg: Node3D = player.pager_node
+	var c: Transform3D = player.cam.global_transform
+	var cr := c.basis.x.normalized()
+	var cu := c.basis.y.normalized()
+	var cf := -c.basis.z.normalized()
+	var r: Node3D = pg.get("root")
+	if r == null:
+		return
+	var base: Vector3 = r.global_position
+	# punho embaixo do aparelho, dedos subindo pelas costas dele (não cobre a tela nem os botões)
+	hold.rh = base - cu * 0.065 + cr * 0.085 + cf * 0.05
+	hold.rdir = (cu * 0.55 - cr * 0.8 + cf * 0.1).normalized()
+	hold.racross = (-cr * 0.55 - cu * 0.8).normalized()
+	hold.rpole = (cr * 0.6 - cu).normalized()
+	hold.rcurl = 0.3
+	hold.trigger_finger = false
+	hold.right_on = true
+	hold.left_on = false
+	hold.pitch = clampf(player.pitch * 0.5, -0.4, 0.4)
+	hold.side = cr
+	hold.amount = move_toward(hold.amount, 1.0, dt * 8.0)
 
 # ---------------- granadas ----------------
 var _aiming_throw := false
