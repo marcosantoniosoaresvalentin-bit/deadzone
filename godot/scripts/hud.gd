@@ -303,6 +303,10 @@ func _input(e: InputEvent) -> void:
 				stick_knob.position = _stick_c + v - stick_knob.size * 0.5
 			player.move_in = Vector2(v.x / R, -v.y / R)
 		elif d.index == _look_id:
+			# sniper focando: arrastar o dedo até o X não gira a câmera (o X acende)
+			if combat and combat.call("snipe_drag", d.position):
+				_look_last = d.position
+				return
 			player.look(d.position.x - _look_last.x, d.position.y - _look_last.y)
 			_look_last = d.position
 

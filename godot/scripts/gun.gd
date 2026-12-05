@@ -296,6 +296,8 @@ func _update_aim() -> void:
 	aim_point = (h.position as Vector3) if not h.is_empty() else o + f * 400.0
 
 func _process(dt: float) -> void:
+	if reloading and ads:
+		ads = false                       # recarregando: a mira fecha e só abre de novo depois
 	if player == null or skel == null:
 		return
 	# os sons da arma saem de onde o jogador está (antes ficavam parados no centro do mapa e ninguém ouvia)

@@ -113,8 +113,8 @@ func setup(p, h) -> void:
 	hud._corner(b_fire2, 0, 1, Vector2(250, -470))
 	hud.tb(b_fire2, {"down": func(): gun.press(true), "up": func(): gun.press(false)})    # auxiliar: só atira
 	# X para cancelar o tiro da sniper (aparece enquanto segura o botão de atirar no modo focar)
-	b_cancel = hud._ibtn(self, "close", 78.0)
-	hud._corner(b_cancel, 1, 1, Vector2(-372, -520))
+	b_cancel = hud._ibtn(self, "close", 70.0)
+	hud._corner(b_cancel, 1, 1, Vector2(-245, -470))      # grudado em cima do botão de atirar
 	hud.tb(b_cancel, {"down": _cancel_snipe})
 	b_cancel.visible = false
 	# porta perto: abrir/fechar (o ícone mostra o que o toque faz)
@@ -349,6 +349,9 @@ func _fire_on() -> void:
 		return
 	if player.emote != "":
 		player.stop_emote()
+	if gun.reloading:
+		gun.press(true)                       # recarregando: não abre a mira
+		return
 	_auto_ads = not gun.ads
 	gun.ads = true
 	var W: Dictionary = DZItems.WEAPONS.get(String(player.inv.weapon().id), {})
@@ -368,8 +371,13 @@ func _fire_off() -> void:
 	if _snipe:
 		_snipe = false
 		b_cancel.visible = false
-		var over_x := b_cancel.get_global_rect().grow(10.0).has_point(hud.last_up)
-		if not _snipe_cancel and not over_x and gun.has_weapon():
+		var over_x := b_cancel.get_global_rect().grow(14.0).has_point(hud.last_up)
+		hud._light(b_cancel, false)
+		if _snipe_cancel or over_x:
+			_auto_ads = false
+			gun.ads = false                   # cancelou: sem tiro e a mira fecha
+			return
+		if gun.has_weapon():
 			gun.press(true)                   # soltou: o tiro sai
 			gun.press(false)
 		if _auto_ads:
@@ -388,10 +396,21 @@ func _cancel_snipe() -> void:
 	if _snipe:
 		_snipe_cancel = true
 		b_cancel.visible = false
+		gun.ads = false                       # cancelou com outro dedo: a mira fecha na hora
+
+## arrastando o dedo do botão de atirar até o X (sniper focando): acende o X e não gira a câmera
+func snipe_drag(pos: Vector2) -> bool:
+	if not _snipe or not b_cancel.visible:
+		return false
+	var over := b_cancel.get_global_rect().grow(14.0).has_point(pos)
+	hud._light(b_cancel, over)
+	return over
 
 func _toggle_ads() -> void:
 	if player.emote != "":
 		player.stop_emote()
+	if gun.reloading and not gun.ads:
+		return                                # recarregando: a mira só abre depois
 	gun.ads = (not gun.ads) and gun.has_weapon()
 
 func _on_hit(killed: bool) -> void:
