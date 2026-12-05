@@ -31,6 +31,7 @@ var b_arsenal: Button            # treino: abrir a lojinha (Arsenal) perto do ba
 var b_revive: Button             # perto de parceiro caído: segurar para reanimar
 var b_emote: Button              # segurar: abre a roda de emotes
 var b_cancel: Button             # X: cancelar o tiro da sniper
+var b_swap: Button               # troca de arma (modo Automático)
 var _auto_ads := false           # a mira foi aberta pelo botão de atirar (fecha ao soltar)
 var _wait_fire := false          # "focar e atirar": espera a mira abrir para atirar
 var _snipe := false              # sniper focando (o tiro sai ao soltar)
@@ -179,11 +180,16 @@ func setup(p, h) -> void:
 		lb.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		add_child(b)
 		var idx := i
-		hud.tb(b, {"down": func(): gun.equip(idx)})
+		hud.tb(b, {"down": func(): _slot_tap(idx)})
 		slots.append(b)
 		slot_img.append(img)
 		slot_lbl.append(lb)
 		slot_sb.append(sb)
+	# troca de arma no modo Automático: um botão passa para a próxima arma (em cima das armas)
+	b_swap = hud._ibtn(self, "swap", 64.0)
+	hud._corner(b_swap, 0.5, 1, Vector2(-32, -172))
+	hud.tb(b_swap, {"down": next_weapon})
+	b_swap.visible = false
 	# o que está no chão perto (à direita do meio)
 	pick_box = VBoxContainer.new()
 	pick_box.add_theme_constant_override("separation", 6)
@@ -336,6 +342,36 @@ func _door_pressed() -> void:
 	var dr = player.doors
 	if dr and dr.near_id >= 0:
 		dr.toggle(dr.near_id, player.global_position)
+
+## modo de troca de arma (configurações): 0 Manual (toca no ícone da arma), 1 Automática (botão de trocar)
+static func swap_mode() -> int:
+	return clampi(int(Game.settings.get("swap_mode", 0)), 0, 1)
+
+## toque no lugar de uma arma: no Manual escolhe essa arma; no Automático os ícones só mostram as armas
+func _slot_tap(i: int) -> void:
+	if swap_mode() == 0:
+		gun.equip(i)
+
+## botão de trocar: próxima arma na ordem dos lugares (pula os vazios; depois da última volta à primeira)
+func next_weapon() -> void:
+	var inv = player.inv
+	var have := []
+	for i in 3:
+		if inv.slots[i] != null:
+			have.append(i)
+	if have.is_empty():
+		return
+	var cur: int = inv.hand
+	var nxt: int = have[0]
+	for i in have:
+		if i > cur:
+			nxt = i
+			break
+	if nxt == cur:
+		return                                # só uma arma e ela já está na mão
+	if gun.ads:
+		gun.ads = false
+	gun.equip(nxt)
 
 ## botão principal de atirar, conforme o "Modo de disparo" das configurações:
 ##  0 Apenas atirar: só atira (mira aberta só se o jogador abriu)
@@ -792,6 +828,7 @@ func _process(dt: float) -> void:
 	b_throw.visible = ground and not player.inv.list_type(["throw"]).is_empty()
 	b_heal.visible = ground and not player.inv.list_type(["heal", "boost"]).is_empty()
 	b_bag.visible = ground
+	b_swap.visible = ground and swap_mode() == 1 and not player.downed and (player.inv.slots[0] != null or player.inv.slots[1] != null or player.inv.slots[2] != null)
 	if not ground and bag_panel.visible:
 		_open_bag(false)
 	hud._light(b_aim, gun.ads)
