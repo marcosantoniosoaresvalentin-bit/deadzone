@@ -41,6 +41,7 @@ var _shots := {}         # bot índice -> tiros desde o último pacote
 var _rv := {}            # id caído -> [progresso, último ms]
 var epoch := 0           # quantas vezes trocou quem roda os bots
 var _host_seen := 0      # último pacote dos bots (ms)
+var _ai_t := 0.0
 var _gone := {}          # quem saiu da partida
 var _elect_t := 0.0
 var results := {}        # fim de partida: id -> números de cada jogador ("ai": assistências e bots parceiros, de quem roda os bots)
@@ -287,6 +288,10 @@ func _peer_state(pid: String, m: Dictionary) -> void:
 		if V:
 			V.net_apply(e.vh, pid, m)
 	e.dhp = float(m.get("dhp", 0))
+	e["k"] = int(m.get("k", -1))
+	e["dg"] = int(m.get("dg", -1))
+	e["tm"] = int(m.get("tm", -1))
+	e["pic"] = int(m.get("pic", 0))
 	e.eg = bool(m.get("eg", false))                 # águia dele em reconhecimento
 	var anim: String = "Death" if e.dead else String(m.get("a", "Idle"))
 	if anim != e.anim and e.ap and (e.ap as AnimationPlayer).has_animation(anim):
@@ -350,6 +355,11 @@ func _process(dt: float) -> void:
 		if _bot_t >= 0.25:
 			_bot_t = 0.0
 			_publish_bots()
+		# assistências e números dos bots parceiros (o espectador dos outros aparelhos mostra ao vivo)
+		_ai_t += dt
+		if _ai_t >= 3.0 and int(bots.team_size) > 1:
+			_ai_t = 0.0
+			publish_ai(load("res://scripts/match_result.gd").host_part(get_parent()))
 	else:
 		_elect_t += dt
 		if _elect_t >= 0.5:
@@ -408,7 +418,9 @@ func _send_me() -> void:
 	var st := {"n": Game.profile.name, "x": snappedf(p.x, 0.01), "y": snappedf(p.y, 0.01), "z": snappedf(p.z, 0.01),
 		"r": snappedf(player.model.rotation.y, 0.01), "a": player._cur_anim, "d": player.dead, "dn": player.downed, "hp": int(player.hp),
 		"dhp": int(player.down_hp), "air": int(player.air), "st": int(player.stance), "w": w.get("id", ""),
-		"o": OF.equipped(), "t": OF.equipped("shoes")}
+		"o": OF.equipped(), "t": OF.equipped("shoes"),
+		# números ao vivo para quem está assistindo (espectador.gd): abates, dano, tempo vivo e foto
+		"k": int(bots.kills), "dg": int(bots.dmg_by_player), "tm": int(get_parent().get("alive_t")), "pic": int(Game.profile.get("pic", 0))}
 	var pt = get_parent().get("pet")
 	if pt and pt.recon_left() > 0.0:
 		st["eg"] = true

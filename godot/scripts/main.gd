@@ -534,78 +534,53 @@ func publish_result() -> void:
 		if mnet.is_host:
 			mnet.publish_ai(load("res://scripts/match_result.gd").host_part(self))
 
-# ---------------- acompanhando a equipe (você foi eliminado) ----------------
+# ---------------- acompanhando a equipe (você foi eliminado): modo espectador ----------------
 var spectating := false
-var _spec_cam: Camera3D
-var _spec_i := 0
-var _spec_ui: CanvasLayer
-var _spec_name: Label
-
-func _spec_targets() -> Array:
-	var out := []
-	for b in bots.list:
-		if int(b.team) == 0 and not b.dead:
-			out.append([b.n, String(b.name)])
-	if mnet:
-		for id in mnet.peers:
-			var e: Dictionary = mnet.peers[id]
-			if not bool(e.dead) and mnet._present(String(id)):
-				out.append([e.model, String(e.get("n", id))])
-	return out
+var spec: CanvasLayer           # spectator.gd
 
 func _spectate() -> void:
-	if ended or not player.dead or spectating:
+	if ended or not player.dead or spectating or spec != null:
 		return
 	spectating = true
 	if hud:
 		hud.visible = false
 		hud.set_process_input(false)
-	_spec_cam = Camera3D.new()
-	add_child(_spec_cam)
-	_spec_cam.fov = 70.0
-	_spec_cam.far = player.cam.far
-	_spec_cam.global_transform = player.cam.global_transform
-	_spec_cam.make_current()
-	_spec_ui = CanvasLayer.new()
-	_spec_ui.layer = 12
-	add_child(_spec_ui)
-	var sr := Control.new()
-	sr.set_anchors_preset(Control.PRESET_FULL_RECT)
-	sr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_spec_ui.add_child(sr)
-	var vs := get_viewport().get_visible_rect().size
-	var top := DZUI.panel(sr, Vector2(vs.x * 0.5 - 260, 18), Vector2(520, 70), Color(0.03, 0.03, 0.04, 0.85), 4, Color(0.9, 0.1, 0.12))
-	var t := DZUI.label(top, "ELIMINADO", Vector2(0, 0), 30, Color(1, 0.35, 0.32), true)
-	t.size = Vector2(520, 40)
-	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_spec_name = DZUI.label(top, "", Vector2(0, 38), 18, Color.WHITE, false, true)
-	_spec_name.size = Vector2(520, 26)
-	_spec_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	for i in 2:
-		var b := DZUI.panel(sr, Vector2(vs.x * 0.5 + (-340 if i == 0 else 276), 22), Vector2(64, 62), Color(0.03, 0.03, 0.04, 0.85), 4, Color(1, 1, 1, 0.25))
-		DZUI.icon(b, "back" if i == 0 else "next", Vector2(14, 13), 36)
-		var dir := -1 if i == 0 else 1
-		DZUI.hit(b, func(): _spec_i += dir)
-	# sair antes do fim: resultado de eliminado (a equipe continua jogando)
-	var ex := DZUI.panel(sr, Vector2(vs.x - 110, vs.y - 110), Vector2(86, 86), Color(0.72, 0.04, 0.06, 0.92), 43, Color(1, 0.4, 0.35))
-	DZUI.icon(ex, "hud/exit", Vector2(21, 21), 44)
-	DZUI.hit(ex, func(): _end(false, "out"))
+	spec = load("res://scripts/spectator.gd").new()
+	add_child(spec)
+	spec.open(self)
 
-func _spec_tick(dt: float) -> void:
-	var T := _spec_targets()
-	if T.is_empty() or _spec_cam == null:
+func _spec_tick(_dt: float) -> void:
+	pass                          # spectator.gd anda sozinho; aqui main.gd só decide o fim (_match_tick)
+
+## eliminado, saindo antes do fim: guarda a partida no perfil (como "eliminado") e volta ao lobby.
+## A equipe continua jogando; quem roda os bots passa para outro parceiro (match_net.gd).
+func leave_to_lobby() -> void:
+	if ended:
 		return
-	_spec_i = posmod(_spec_i, T.size())
-	var n: Node3D = T[_spec_i][0]
-	_spec_name.text = "Acompanhando: " + String(T[_spec_i][1])
-	var tp := n.global_position + Vector3(0, 1.5, 0)
-	var back := _spec_cam.global_position - tp
-	back.y = 0.0
-	if back.length() < 0.1:
-		back = Vector3(0, 0, 1)
-	var want := tp + back.normalized() * 4.6 + Vector3(0, 1.4, 0)
-	_spec_cam.global_position = _spec_cam.global_position.lerp(want, minf(1.0, dt * 4.0))
-	_spec_cam.look_at(tp, Vector3.UP)
+	ended = true
+	var tot := BOTS_N + 1
+	if bots.team_size > 1:
+		tot = int(ceil(float(BOTS_N + 1) / float(bots.team_size)))
+	var st := {"win": false, "state": "out", "place": 0, "total": tot, "kills": bots.kills, "dmg": int(bots.dmg_by_player),
+		"time": int(alive_t), "dist": int(walked), "killer": player.killer, "hs": bots.hs_kills, "dur": int(match_t),
+		"tab": String(minfo.get("tab", Game.sel.tab)), "team": String(minfo.get("team", Game.sel.get("team", "solo"))),
+		"map": String(Game.sel.get("map", ""))}
+	publish_result()
+	var ME = load("res://scripts/match_end.gd").new()
+	ME.win = false
+	ME._save_profile(st)
+	ME.free()
+	var soc: Node = Game.tree().root.get_node_or_null("Social")
+	if soc:
+		soc.publish_card()
+		if soc.in_team() and soc.rematch_ready(soc.me):
+			soc.set_rematch(false)
+	if spec:
+		spec.close()
+		spec = null
+	if mnet:
+		mnet.leave()
+	Game.go_lobby()
 
 # ---------------- chat de abates ----------------
 func _me_who() -> Dictionary:
@@ -667,9 +642,9 @@ func _end(win: bool, state := "") -> void:
 	var tot := BOTS_N + 1
 	if bots.team_size > 1:
 		tot = int(ceil(float(BOTS_N + 1) / float(bots.team_size)))
-	if _spec_ui:
-		_spec_ui.queue_free()
-		_spec_ui = null
+	if spec:
+		spec.close()
+		spec = null
 	var st := {"win": win, "state": state if state != "" else ("win" if win else "loss"), "place": place, "total": tot,
 		"kills": bots.kills, "dmg": int(bots.dmg_by_player), "time": int(alive_t), "dist": int(walked), "killer": player.killer,
 		"hs": bots.hs_kills, "dur": int(match_t), "tab": String(minfo.get("tab", Game.sel.tab)), "team": String(minfo.get("team", Game.sel.get("team", "solo"))),
