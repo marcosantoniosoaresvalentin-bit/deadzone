@@ -314,7 +314,7 @@ func _process(dt: float) -> void:
 			if tt >= FREE_FALL and a.chute.state == 0:
 				a.chute.open(yaw)
 			a.chute.update(dt, p + Vector3(0, 0.75, 0), yaw, 0.15 * sin(tt * 0.6), 0.0)
-			if tt >= float(a.t_land):
+			if t >= float(a.t_land):           # t_land conta desde o pedido (já inclui o voo até a soltura)
 				_landed(a)
 		else:
 			_after_land(a, t)
@@ -397,7 +397,7 @@ func _crate_node() -> Node3D:
 
 ## fumaça vermelha de sinalização saindo da caixa (barata: poucas partículas grandes)
 func _red_smoke(at: Vector3) -> CPUParticles3D:
-	var ps := _smoke(26, 9.0, Color(0.86, 0.2, 0.14), Vector2(1.6, 3.4), 0.75)
+	var ps := _smoke(44, 10.0, Color(0.86, 0.2, 0.14), Vector2(1.1, 2.4), 0.6)
 	ps.initial_velocity_min = 1.6
 	ps.initial_velocity_max = 2.6
 	ps.gravity = Vector3(0.35, 0.55, 0.2)          # sobe e o vento leva de lado
