@@ -1,0 +1,37 @@
+[remap]
+
+importer="texture"
+type="CompressedTexture2D"
+uid="uid://7x5do6fgo31o"
+path="res://.godot/imported/pager_pager_0.jpg-b92e6d9fc276849f45962c86794029d7.ctex"
+metadata={
+"vram_texture": false
+}
+generator_parameters={
+"md5": "a451c06b790190e712fdb51141808f1e"
+}
+
+[deps]
+
+source_file="res://assets/pager/pager_pager_0.jpg"
+dest_files=["res://.godot/imported/pager_pager_0.jpg-b92e6d9fc276849f45962c86794029d7.ctex"]
+
+[params]
+
+compress/mode=1
+compress/high_quality=false
+compress/lossy_quality=0.7
+compress/hdr_compression=1
+compress/normal_map=0
+compress/channel_pack=0
+mipmaps/generate=true
+mipmaps/limit=-1
+roughness/mode=0
+roughness/src_normal=""
+process/fix_alpha_border=true
+process/premult_alpha=false
+process/normal_map_invert_y=false
+process/hdr_as_srgb=false
+process/hdr_clamp_exposure=false
+process/size_limit=0
+detect_3d/compress_to=1

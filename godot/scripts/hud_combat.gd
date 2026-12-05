@@ -34,6 +34,8 @@ var b_cancel: Button             # X: cancelar o tiro da sniper
 var b_swap: Button               # botão extra de alternar arma (configurações: Ativado)
 var b_ping: Button               # marcar / mensagens táticas
 var b_eagle: Button              # águia: reconhecimento (mostra a recarga)
+var b_pager: Button              # pager da Central de Suprimentos (pager.gd)
+var pager                        # pager.gd (null no treino)
 var _eagle_lb: Label
 var pwheel: Control
 var _ping_t := -1
@@ -203,6 +205,16 @@ func setup(p, h) -> void:
 	_eagle_lb.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
 	_eagle_lb.add_theme_constant_override("outline_size", 6)
 	b_eagle.visible = false
+	# pager: embaixo da águia; abre a Central de Suprimentos (airdrop e veículo)
+	var sup = player.get_parent().get("supply")
+	b_pager = hud._ibtn(self, "pager", 64.0)
+	hud._corner(b_pager, 1, 0, Vector2(-290, 226))
+	hud.tb(b_pager, {"down": func(): pager.toggle()})
+	b_pager.visible = false
+	if sup:
+		pager = load("res://scripts/pager.gd").new()
+		add_child(pager)
+		pager.setup(player, sup, hud, self)
 	pwheel = load("res://scripts/ping_wheel.gd").new()
 	add_child(pwheel)
 	pwheel.on_pick = func(t: String):
@@ -877,11 +889,22 @@ func _process(dt: float) -> void:
 		var on: bool = i == player.inv.hand and gun.throw_key == ""
 		sb.border_color = Color(YEL.r, YEL.g, YEL.b, 0.95) if on else Color(1, 1, 1, 0.3)
 		sb.bg_color = Color(0.2, 0.17, 0.08, 0.6) if on else Color(0.07, 0.09, 0.11, 0.5)
+	# pager na mão: só ele (e andar); arma, mochila, cura e granada somem até fechar
+	b_pager.visible = pager != null and ground and free and not player.downed and (pager.is_open or pager.can_open())
+	hud._light(b_pager, pager != null and pager.is_open)
+	if pager != null and pager.is_open:
+		if bag_panel.is_open():
+			_open_bag(false)
+		heal_box.visible = false
+		for bb in [b_fire, b_fire2, b_aim, b_reload, b_throw, b_heal, b_bag, b_door, b_portal, b_arsenal, b_emote, b_swap, b_cancel, b_revive]:
+			(bb as Control).visible = false
+		for sl in slots:
+			(sl as Control).visible = false
 	_pick_t -= dt
 	if _pick_t <= 0.0:
 		_pick_t = 0.2
 		_refresh_pick()
-	pick_box.visible = free
+	pick_box.visible = free and not (pager != null and pager.is_open)
 	if heal_box.visible:
 		_refresh_heal()
 	_hit_t -= dt

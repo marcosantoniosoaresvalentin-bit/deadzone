@@ -21,6 +21,7 @@ var props: Array = []
 var engine: AudioStreamPlayer3D
 var player
 var player_in := false
+var alt := ALT                           # altura do voo (o airdrop passa mais baixo)
 
 ## sorteia o caminho e põe o jogador dentro
 func setup(p, seed := -1) -> void:
@@ -40,11 +41,19 @@ func setup(p, seed := -1) -> void:
 		player_in = true
 		player.board(self)
 
+## airdrop (supply.gd): o mesmo avião, sem ninguém dentro, numa reta escolhida e mais baixo
+func cargo(st: Vector2, d: Vector2, a: float, length: float) -> void:
+	start = st
+	dir = d
+	alt = a
+	total = length
+	_build()
+
 func pos() -> Vector3:
 	return pos_at(t)
 
 func pos_at(tt: float) -> Vector3:
-	return Vector3(start.x + dir.x * SPEED * tt, ALT, start.y + dir.y * SPEED * tt)
+	return Vector3(start.x + dir.x * SPEED * tt, alt, start.y + dir.y * SPEED * tt)
 
 func forward() -> Vector3:
 	return Vector3(dir.x, 0, dir.y)

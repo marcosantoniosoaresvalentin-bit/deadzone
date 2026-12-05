@@ -78,6 +78,14 @@ func setup(m) -> void:
 			"out_bot": Vector3(ROPE_X, ROPE_Y0 + 0.05, z + sg * 2.2), "out_top": Vector3(ROPE_X, ROPE_Y1 + 0.05, z + sg * 1.2),
 			"face": atan2(0.0, -sg), "sg": sg})
 
+## buggy pedido pelo pager (supply.gd): entra no fim da lista em todos os aparelhos, na mesma ordem
+func add_buggy(p: Vector3, yaw: float) -> void:
+	var b: VehicleBody3D = load("res://scripts/buggy.gd").new()
+	b.vehicles = self
+	add_child(b)
+	b.global_transform = Transform3D(Basis(Vector3.UP, yaw), p + Vector3(0, 0.35, 0))
+	list.append(b)
+
 ## veículo morreu: quem estava dentro sai (a explosão já machucou)
 func vehicle_died(v) -> void:
 	if player and player.veh == v:

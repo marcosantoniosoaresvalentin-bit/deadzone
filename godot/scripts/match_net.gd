@@ -189,6 +189,10 @@ func like_count(id: String) -> int:
 func _event(d: Dictionary) -> void:
 	var to := String(d.get("to", ""))
 	match String(d.get("k", "")):
+		"sq", "sa", "sd":                           # pedidos do pager (supply.gd)
+			var sp = get_parent().get("supply")
+			if sp:
+				sp.net_event(d)
 		"bh":                                       # parceiro acertou um bot (eu sou o dono)
 			if is_host:
 				var i := int(d.i)

@@ -1,0 +1,484 @@
+## Central de Suprimentos (pedidos feitos pelo pager): AIRDROP e VEÍCULO pagos com as Moedas DZ da partida.
+##  - Quem pede reserva as moedas (saem do saldo) e manda o pedido. Quem roda a partida (o dono, ou o próprio
+##    aparelho fora do online) confere recarga, limite e lugar livre e responde: aceito = as moedas reservadas
+##    ficam gastas; recusado ou sem resposta = as moedas voltam. Cada pedido tem um número: resposta repetida
+##    não cobra duas vezes e o mesmo pedido não é entregue duas vezes.
+##  - AIRDROP: o mesmo C-130 do começo da partida passa baixo por cima de onde o jogador estava e solta a caixa
+##    com paraquedas. Tudo segue o relógio do pedido (todos os aparelhos veem o avião e a caixa no mesmo lugar).
+##    Ao tocar o chão o paraquedas murcha e some, a caixa vira uma caixa de loot como a de quem morreu
+##    (itens na lista do chão, para todos) e solta fumaça vermelha até ser esvaziada.
+##  - VEÍCULO: o buggy da partida aparece num lugar livre perto do jogador (chão plano, céu aberto, sem parede).
+##  - MOTOCICLETA: não existe moto no jogo ainda; aparece no pager como indisponível.
+extends Node3D
+
+const DZDrop = preload("res://scripts/drop.gd")
+const DZChute = preload("res://scripts/chute.gd")
+const DZItems = preload("res://scripts/items.gd")
+
+const PRICE := {"air": 2000, "car": 1200, "moto": 900}   # preços (Moedas DZ da partida)
+const COOLDOWN := 90.0          # segundos entre um pedido aceito e o próximo (por jogador)
+const MAX_CARS := 6             # veículos pedidos por partida (todos juntos)
+const MAX_AIR := 2              # airdrops no ar ao mesmo tempo
+const WAIT := 8.0               # pedido sem resposta: as moedas voltam (s)
+const APPROACH := 1500.0        # o avião vem de 1,5 km de distância
+const HEIGHT := 230.0           # altura do voo do airdrop acima de onde cai
+const LEAD := 60.0              # a caixa ainda anda para a frente depois de solta (m)
+const FREE_FALL := 1.3          # segundos em queda livre antes do paraquedas abrir
+const SINK := 7.0               # velocidade de descida com o paraquedas (m/s)
+
+var main
+var player
+var net                         # match_net.gd (null = fora do online)
+var on_result: Callable         # pager: (ok: bool, motivo: String)
+var busy := ""                  # pedido esperando resposta ("air" / "car")
+var rid := 0                    # número do pedido em espera
+var held := 0                   # moedas reservadas
+var sent_ms := 0
+var cd_until := 0.0             # minha recarga (relógio do sistema)
+var drops := []                 # airdrops em andamento
+var _late := {}                 # pedidos que passaram do tempo: rid -> preço (se o aceite chegar depois, cobra)
+var _seen := {}                 # entregas já feitas (id)
+var _served := {}               # (dono) respostas já dadas: "id" -> resposta
+var _host_cd := {}              # (dono) recarga de cada jogador
+var _cars := 0
+var _crate: PackedScene
+var _beep: AudioStreamWAV
+
+func setup(m) -> void:
+	main = m
+	player = m.player
+
+func price(kind: String) -> int:
+	return int(PRICE.get(kind, 0))
+
+func coins() -> int:
+	return player.inv.count("moedas") if player else 0
+
+func cooldown_left() -> float:
+	return maxf(0.0, cd_until - Time.get_unix_time_from_system())
+
+static func available(kind: String) -> bool:
+	return kind in ["air", "car"]
+
+## pede: devolve "" se o pedido saiu, ou o motivo de não ter saído
+func request(kind: String) -> String:
+	if not available(kind):
+		return "INDISPONIVEL"
+	if busy != "":
+		return "AGUARDE"
+	if cooldown_left() > 0.0:
+		return "RECARGA"
+	var pr := price(kind)
+	if coins() < pr:
+		return "SALDO"
+	held = player.inv.take("moedas", pr)
+	busy = kind
+	rid = randi() % 1000000000
+	sent_ms = Time.get_ticks_msec()
+	var p: Vector3 = player.global_position
+	var d := {"k": "sq", "kind": kind, "rid": rid, "p": [snappedf(p.x, 0.01), snappedf(p.y, 0.01), snappedf(p.z, 0.01)], "nm": String(Game.profile.name)}
+	if _auth():
+		d["from"] = _me()
+		_serve(d)
+	else:
+		net.send_ping(d)
+	return ""
+
+func _auth() -> bool:
+	return net == null or bool(net.is_host)
+
+func _me() -> String:
+	return String(Game.profile.id)
+
+# ---------------- dono da partida ----------------
+func _serve(d: Dictionary) -> void:
+	var from := String(d.get("from", ""))
+	var key := "%s:%d" % [from, int(d.get("rid", 0))]
+	if _served.has(key):
+		_answer(_served[key])               # pedido repetido: mesma resposta, nada novo
+		return
+	var kind := String(d.get("kind", ""))
+	var pa: Array = d.get("p", [0, 0, 0])
+	var p := Vector3(pa[0], pa[1], pa[2])
+	var now := Time.get_unix_time_from_system()
+	var why := ""
+	var out := {}
+	if not available(kind):
+		why = "INDISPONIVEL"
+	elif float(_host_cd.get(from, 0.0)) > now:
+		why = "RECARGA"
+	elif kind == "car":
+		if _cars >= MAX_CARS:
+			why = "ESGOTADO"
+		else:
+			var s := _car_spot(p)
+			if s.is_empty():
+				why = "SEM LUGAR"
+			else:
+				var v = main.get("vehicles")
+				out = {"k": "sd", "kind": "car", "id": key, "p": s[0], "r": s[1], "i": (v.list as Array).size() if v else -1}
+	elif kind == "air":
+		var n := 0
+		for a in drops:
+			if not a.landed:
+				n += 1
+		if n >= MAX_AIR:
+			why = "AGUARDE"
+		else:
+			var land := _air_spot(p)
+			var ang := randf() * TAU
+			out = {"k": "sd", "kind": "air", "id": key, "p": [snappedf(land.x, 0.01), snappedf(land.y, 0.01), snappedf(land.z, 0.01)],
+				"a": snappedf(ang, 0.001), "t0": snappedf(now, 0.01), "nm": String(d.get("nm", ""))}
+	var ans := {"k": "sa", "to": from, "rid": int(d.get("rid", 0)), "ok": why == "", "why": why, "kind": kind}
+	if why == "":
+		_host_cd[from] = now + COOLDOWN
+		if kind == "car":
+			_cars += 1
+	_served[key] = ans
+	if net:
+		net.send_ping(ans.duplicate())
+		if not out.is_empty():
+			net.send_ping(out.duplicate())
+	_answer(ans)
+	if not out.is_empty():
+		_deliver(out)
+
+## buggy: lugar plano, livre e a céu aberto perto do jogador (de frente para fora)
+func _car_spot(p: Vector3) -> Array:
+	var ss := get_world_3d().direct_space_state
+	var ex := [player.get_rid()] if player else []
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(2.4, 1.5, 4.2)
+	var a0 := randf() * TAU
+	for ring in [5.5, 8.0, 11.0, 15.0, 20.0]:
+		for k in 12:
+			var a := a0 + k * TAU / 12.0
+			var c: Vector3 = p + Vector3(sin(a), 0, cos(a)) * ring
+			var q := PhysicsRayQueryParameters3D.create(c + Vector3(0, 25, 0), c - Vector3(0, 30, 0))
+			q.exclude = ex
+			var h := ss.intersect_ray(q)
+			if h.is_empty():
+				continue
+			var g: Vector3 = h.position
+			if absf(g.y - p.y) > 3.5 or (h.normal as Vector3).y < 0.9:
+				continue                     # telhado, buraco ou ladeira
+			if g.y < 0.6:
+				continue                     # água
+			# a céu aberto (o raio de cima bateu no chão, não num telhado: confere de novo de baixo para cima)
+			var up := PhysicsRayQueryParameters3D.create(g + Vector3(0, 0.4, 0), g + Vector3(0, 18, 0))
+			up.exclude = ex
+			if not ss.intersect_ray(up).is_empty():
+				continue
+			var yaw := a                     # de frente para fora (o jogador fica atrás)
+			var sq := PhysicsShapeQueryParameters3D.new()
+			sq.shape = shape
+			sq.exclude = ex
+			sq.transform = Transform3D(Basis(Vector3.UP, yaw), g + Vector3(0, 1.0, 0))
+			if not ss.intersect_shape(sq, 1).is_empty():
+				continue
+			# caminho livre até lá (não fica do outro lado de um muro)
+			var lq := PhysicsRayQueryParameters3D.create(p + Vector3(0, 1.0, 0), g + Vector3(0, 1.0, 0))
+			lq.exclude = ex
+			if not ss.intersect_ray(lq).is_empty():
+				continue
+			return [[snappedf(g.x, 0.01), snappedf(g.y, 0.01), snappedf(g.z, 0.01)], snappedf(yaw, 0.001)]
+	return []
+
+## airdrop: cai a céu aberto perto do jogador (não em cima de um telhado se der para evitar)
+func _air_spot(p: Vector3) -> Vector3:
+	var ss := get_world_3d().direct_space_state
+	var ex := [player.get_rid()] if player else []
+	var a0 := randf() * TAU
+	var first := Vector3.INF
+	for ring in [0.0, 6.0, 12.0, 20.0, 30.0]:
+		for k in (1 if ring == 0.0 else 8):
+			var a := a0 + k * TAU / 8.0
+			var c: Vector3 = p + Vector3(sin(a), 0, cos(a)) * ring
+			var q := PhysicsRayQueryParameters3D.create(c + Vector3(0, 300, 0), c - Vector3(0, 40, 0))
+			q.exclude = ex
+			var h := ss.intersect_ray(q)
+			if h.is_empty():
+				continue
+			var g: Vector3 = h.position
+			if first == Vector3.INF:
+				first = g
+			if absf(g.y - p.y) < 2.5 and (h.normal as Vector3).y > 0.8 and g.y > 0.6:
+				return g
+	return first if first != Vector3.INF else p
+
+# ---------------- respostas e entregas ----------------
+func _answer(d: Dictionary) -> void:
+	if String(d.get("to", "")) != _me():
+		return
+	var r := int(d.get("rid", 0))
+	var ok := bool(d.get("ok", false))
+	if busy != "" and r == rid:
+		if ok:
+			held = 0                             # as moedas reservadas foram gastas
+			cd_until = Time.get_unix_time_from_system() + COOLDOWN
+		else:
+			player.inv.add("moedas", held)       # recusado: devolve
+			held = 0
+		busy = ""
+		_result(ok, "OK_" + String(d.get("kind", "")) if ok else String(d.get("why", "")))
+	elif _late.has(r):
+		# a resposta chegou depois do tempo (as moedas já tinham voltado): aceito = cobra agora
+		if ok:
+			player.inv.take("moedas", int(_late[r]))
+			cd_until = Time.get_unix_time_from_system() + COOLDOWN
+			_result(true, "OK_" + String(d.get("kind", "")))
+		_late.erase(r)
+
+func _result(ok: bool, why: String) -> void:
+	if on_result.is_valid():
+		on_result.call(ok, why)
+
+func _deliver(d: Dictionary) -> void:
+	var id := String(d.get("id", ""))
+	if id == "" or _seen.has(id):
+		return
+	_seen[id] = true
+	var pa: Array = d.get("p", [0, 0, 0])
+	var p := Vector3(pa[0], pa[1], pa[2])
+	match String(d.get("kind", "")):
+		"car":
+			var v = main.get("vehicles")
+			if v and v.has_method("add_buggy"):
+				v.add_buggy(p, float(d.get("r", 0.0)))
+				_puff(p)
+		"air":
+			_start_air(p, float(d.get("a", 0.0)), float(d.get("t0", Time.get_unix_time_from_system())))
+
+func net_event(d: Dictionary) -> void:
+	match String(d.get("k", "")):
+		"sq":
+			if _auth():
+				_serve(d)
+		"sa":
+			_answer(d)
+		"sd":
+			_deliver(d)
+
+# ---------------- airdrop ----------------
+func _start_air(land: Vector3, ang: float, t0: float) -> void:
+	var dir := Vector2(sin(ang), cos(ang))
+	var rel := Vector2(land.x, land.z) - dir * LEAD
+	var alt := land.y + HEIGHT
+	var plane = DZDrop.new()
+	add_child(plane)
+	plane.cargo(rel - dir * APPROACH, dir, alt, 2.0 * APPROACH / DZDrop.SPEED)
+	var a := {"land": land, "dir": dir, "rel": rel, "alt": alt, "t0": t0, "t_rel": APPROACH / DZDrop.SPEED,
+		"plane": plane, "crate": null, "chute": null, "smoke": null, "landed": false, "land_t": 0.0, "seen_box": false,
+		"spawned": false, "done": false}
+	a["t_land"] = float(a.t_rel) + FREE_FALL + maxf(0.0, alt - 0.5 * 9.8 * FREE_FALL * FREE_FALL - land.y) / SINK
+	drops.append(a)
+
+## posição da caixa no tempo tt depois de solta
+func _crate_at(a: Dictionary, tt: float) -> Vector3:
+	var dir: Vector2 = a.dir
+	var h := Vector2(a.rel) + dir * LEAD * (1.0 - exp(-tt * DZDrop.SPEED / LEAD))
+	var y: float = a.alt
+	if tt < FREE_FALL:
+		y -= 0.5 * 9.8 * tt * tt
+	else:
+		y -= 0.5 * 9.8 * FREE_FALL * FREE_FALL + (tt - FREE_FALL) * SINK
+	return Vector3(h.x, maxf(y, (a.land as Vector3).y), h.y)
+
+func _process(dt: float) -> void:
+	if busy != "" and Time.get_ticks_msec() - sent_ms > int(WAIT * 1000.0):
+		player.inv.add("moedas", held)           # sem resposta: devolve e lembra (se o aceite chegar depois, cobra)
+		_late[rid] = held
+		held = 0
+		busy = ""
+		_result(false, "SEM SINAL")
+	if drops.is_empty():
+		return
+	var now := Time.get_unix_time_from_system()
+	for a in drops.duplicate():
+		var t: float = now - float(a.t0)
+		if is_instance_valid(a.plane):
+			(a.plane as Node3D).set("t", t)
+		var tt: float = t - float(a.t_rel)
+		if tt < 0.0:
+			continue
+		if not a.landed:
+			if a.crate == null:
+				a.crate = _crate_node()
+				a.chute = DZChute.new()
+				add_child(a.chute)
+				a.chute.colors(Color(0.85, 0.16, 0.1), Color(0.92, 0.9, 0.86))
+				a.chute.scale = Vector3.ONE * 1.15
+			var p := _crate_at(a, tt)
+			var yaw := atan2(-(a.dir as Vector2).x, -(a.dir as Vector2).y)
+			(a.crate as Node3D).global_transform = Transform3D(Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, 0.05 * sin(tt * 1.7)), p)
+			if tt >= FREE_FALL and a.chute.state == 0:
+				a.chute.open(yaw)
+			a.chute.update(dt, p + Vector3(0, 0.75, 0), yaw, 0.15 * sin(tt * 0.6), 0.0)
+			if tt >= float(a.t_land):
+				_landed(a)
+		else:
+			_after_land(a, t)
+	for a in drops.duplicate():
+		if a.done:
+			drops.erase(a)
+
+func _landed(a: Dictionary) -> void:
+	a.landed = true
+	a.land_t = Time.get_unix_time_from_system()
+	if a.chute:
+		a.chute.collapse()
+		get_tree().create_timer(2.0).timeout.connect((a.chute as Node).queue_free)
+	var land: Vector3 = a.land
+	(a.crate as Node3D).global_position = land
+	a.smoke = _red_smoke(land)
+	var bx = main.get("boxes")
+	if bx and bx.is_auth() and not a.spawned:
+		a.spawned = true
+		bx.spawn("AIRDROP", land, _loot())
+
+## no chão: a caixa caindo dá lugar à caixa de loot (quando ela aparece aqui); a fumaça vai até a caixa sumir
+func _after_land(a: Dictionary, t: float) -> void:
+	var bx = main.get("boxes")
+	var has := false
+	if bx:
+		for bid in bx.boxes:
+			if (bx.boxes[bid].pos as Vector3).distance_to(a.land) < 3.5 and String(bx.boxes[bid].nm) == "AIRDROP":
+				has = true
+				break
+	var since: float = Time.get_unix_time_from_system() - float(a.land_t)
+	if has:
+		a.seen_box = true
+	if a.crate and (has or since > 5.0):
+		(a.crate as Node).queue_free()
+		a.crate = null
+	# o dono caiu bem na hora: quem assumiu a partida põe a caixa
+	if not has and not a.seen_box and since > 3.0 and not a.spawned and bx and bx.is_auth():
+		a.spawned = true
+		bx.spawn("AIRDROP", a.land, _loot())
+	if (a.seen_box and not has) or since > 330.0:
+		if a.smoke and is_instance_valid(a.smoke):
+			(a.smoke as CPUParticles3D).emitting = false
+			get_tree().create_timer(9.0).timeout.connect((a.smoke as Node).queue_free)
+		a.smoke = null
+		if a.crate:
+			(a.crate as Node).queue_free()
+		a.done = true
+
+## loot do airdrop: melhor que o do chão (arma forte com luneta, munição, nível 3, kit médico)
+func _loot() -> Array:
+	var pool := [["sniper_rifle_west", "luneta8"], ["sniper_rifle_east", "luneta8"], ["sniper_material_west", "luneta8"],
+		["sniper_material_east", "luneta8"], ["rifle_battle_west", "luneta4"], ["rifle_assault_east", "luneta4"]]
+	var pick: Array = pool[randi() % pool.size()]
+	var W: Dictionary = DZItems.WEAPONS[pick[0]]
+	var att := {"scope": pick[1]}
+	if randf() < 0.6:
+		att["muzzle"] = "silenciador"
+	var out := [{"key": pick[0], "n": 1, "x": {"mag": int(W.mag), "att": att}}]
+	var box := int((DZItems.CAL.get(String(W.cal), {}) as Dictionary).get("box", 30))
+	out.append({"key": "ammo:" + String(W.cal), "n": box * 3})
+	out.append({"key": "capacete3", "n": 1, "x": {"hp": 230.0}})
+	out.append({"key": "colete3", "n": 1, "x": {"hp": 250.0}})
+	if randf() < 0.5:
+		out.append({"key": "mochila3", "n": 1})
+	out.append({"key": "kit_medico", "n": 1})
+	out.append({"key": "energetico", "n": 2})
+	out.append({"key": "granada", "n": 2})
+	return out
+
+func _crate_node() -> Node3D:
+	if _crate == null:
+		_crate = load("res://assets/items/lootbox.glb")
+	var root := Node3D.new()
+	add_child(root)
+	var m: Node3D = _crate.instantiate()
+	m.position.y = 0.33
+	root.add_child(m)
+	return root
+
+## fumaça vermelha de sinalização saindo da caixa (barata: poucas partículas grandes)
+func _red_smoke(at: Vector3) -> CPUParticles3D:
+	var ps := _smoke(26, 9.0, Color(0.86, 0.2, 0.14), Vector2(1.6, 3.4), 0.75)
+	ps.initial_velocity_min = 1.6
+	ps.initial_velocity_max = 2.6
+	ps.gravity = Vector3(0.35, 0.55, 0.2)          # sobe e o vento leva de lado
+	ps.global_position = at + Vector3(0, 0.8, 0)
+	return ps
+
+## poeira quando o veículo aparece
+func _puff(at: Vector3) -> void:
+	var ps := _smoke(18, 2.4, Color(0.7, 0.66, 0.6), Vector2(1.2, 2.4), 0.55)
+	ps.one_shot = true
+	ps.explosiveness = 0.9
+	ps.initial_velocity_min = 2.0
+	ps.initial_velocity_max = 4.0
+	ps.global_position = at + Vector3(0, 0.6, 0)
+	get_tree().create_timer(3.5).timeout.connect(ps.queue_free)
+
+func _smoke(n: int, life: float, col: Color, size: Vector2, alpha: float) -> CPUParticles3D:
+	var ps := CPUParticles3D.new()
+	ps.amount = n
+	ps.lifetime = life
+	ps.direction = Vector3.UP
+	ps.spread = 18.0
+	ps.damping_min = 0.3
+	ps.damping_max = 0.6
+	ps.scale_amount_min = size.x
+	ps.scale_amount_max = size.y
+	ps.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	ps.emission_sphere_radius = 0.25
+	ps.angle_max = 360.0
+	ps.mesh = QuadMesh.new()
+	var m := StandardMaterial3D.new()
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	m.billboard_keep_scale = true
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.vertex_color_use_as_albedo = true
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.disable_receive_shadows = true
+	var gt := GradientTexture2D.new()
+	gt.fill = GradientTexture2D.FILL_RADIAL
+	gt.fill_from = Vector2(0.5, 0.5)
+	gt.fill_to = Vector2(1.0, 0.5)
+	var gr := Gradient.new()
+	gr.set_color(0, Color(1, 1, 1, 1))
+	gr.add_point(0.55, Color(1, 1, 1, 0.7))
+	gr.set_color(gr.get_point_count() - 1, Color(1, 1, 1, 0))
+	gt.gradient = gr
+	m.albedo_texture = gt
+	ps.material_override = m
+	var cr := Gradient.new()
+	cr.set_color(0, Color(col.r, col.g, col.b, 0.0))
+	cr.add_point(0.08, Color(col.r, col.g, col.b, alpha))
+	cr.add_point(0.6, Color(lerpf(col.r, 0.8, 0.5), lerpf(col.g, 0.78, 0.5), lerpf(col.b, 0.78, 0.5), alpha * 0.7))
+	cr.set_color(cr.get_point_count() - 1, Color(0.8, 0.78, 0.78, 0.0))
+	ps.color_ramp = cr
+	var sc := Curve.new()
+	sc.add_point(Vector2(0, 0.35))
+	sc.add_point(Vector2(0.3, 0.9))
+	sc.add_point(Vector2(1, 1.6))
+	ps.scale_amount_curve = sc
+	add_child(ps)
+	ps.emitting = true
+	return ps
+
+## bipe curto do pager (gerado aqui, sem arquivo de som)
+func beep(hi := true) -> void:
+	if _beep == null:
+		_beep = AudioStreamWAV.new()
+		_beep.format = AudioStreamWAV.FORMAT_8_BITS
+		_beep.mix_rate = 22050
+		var n := int(22050 * 0.06)
+		var data := PackedByteArray()
+		data.resize(n)
+		for i in n:
+			var env := minf(1.0, float(n - i) / 200.0) * minf(1.0, float(i) / 40.0)
+			var s := (1.0 if fmod(float(i) * 2900.0 / 22050.0, 1.0) < 0.5 else -1.0) * env * 0.35
+			data[i] = int(clampf(s, -1.0, 1.0) * 127.0) & 0xFF
+		_beep.data = data
+	var ap := AudioStreamPlayer.new()
+	ap.stream = _beep
+	ap.pitch_scale = 1.0 if hi else 0.7
+	ap.volume_db = -10.0
+	add_child(ap)
+	ap.play()
+	ap.finished.connect(ap.queue_free)

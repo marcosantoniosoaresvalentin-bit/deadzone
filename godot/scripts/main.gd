@@ -16,6 +16,7 @@ var hud: DZHud
 var drop: Node3D
 var loot: Node3D             # itens do chão (loot.gd)
 var boxes: Node3D            # caixas de loot de quem morreu (deathbox.gd)
+var supply: Node3D           # pedidos do pager: airdrop e veículo (supply.gd)
 var gun: Node3D              # armas do jogador (gun.gd)
 var doors: Node3D            # portas do mapa (doors.gd)
 var _air_view := false
@@ -149,6 +150,10 @@ func _ready() -> void:
 		vehicles = load("res://scripts/vehicles.gd").new()
 		add_child(vehicles)
 		vehicles.call("setup", self)
+		if not training:
+			supply = load("res://scripts/supply.gd").new()
+			add_child(supply)
+			supply.setup(self)
 	if training:
 		pass
 	elif in_plane:
@@ -372,6 +377,8 @@ func _online() -> void:
 	mnet.setup(self, minfo)
 	gun.net = mnet
 	boxes.net = mnet
+	if supply:
+		supply.net = mnet
 	var late := clampf(Time.get_unix_time_from_system() - float(minfo.get("t0", 0)), 0.0, 60.0)
 	if drop:
 		drop.t = late

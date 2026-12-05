@@ -114,6 +114,7 @@ var rope := {}               # subindo/descendo a corda: {a, b, out, face, up, y
 var cam_side := 0.5          # câmera atrás do ombro direito (m para o lado)
 var cam_h := 1.65            # altura da câmera
 var fp := 0.0                # 1 = câmera no olho (mirando com luneta)
+var pager_on := false        # pager na mão (pager.gd): câmera em 1ª pessoa, sem atirar
 var _skel: Skeleton3D
 var sprint := false          # corrida travada (botão de correr do analógico)
 var air := Air.NONE          # no avião, em queda livre ou de paraquedas
@@ -351,6 +352,11 @@ func _physics_process(dt: float) -> void:
 			dir = dir.normalized()
 	if busy > 0.0:
 		dir = Vector3.ZERO
+	if pager_on:
+		sp = minf(sp, WALK_MAX * 0.6)                                   # mexendo no pager: só anda devagar
+		if running:
+			set_sprint(false)
+			running = false
 	if using != "" or aiming:
 		if using != "":
 			sp = minf(sp, WALK_MAX * 0.55)                              # curando: só anda devagar
@@ -426,7 +432,7 @@ func _ground_cam(dt: float, aiming: bool) -> void:
 		cl *= 0.56
 		ch += 0.05
 		side = 0.68
-	var scoped: bool = aiming and gun.zoom() >= 2.0
+	var scoped: bool = (aiming and gun.zoom() >= 2.0) or pager_on
 	fp = move_toward(fp, 1.0 if scoped else 0.0, dt * 6.0)
 	var k := minf(1.0, dt * 6.0)
 	cam_side = lerpf(cam_side, side, k)
