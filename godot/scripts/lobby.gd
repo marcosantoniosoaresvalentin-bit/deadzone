@@ -626,32 +626,10 @@ func _shop(tab := "dz") -> void:
 		sh.call_deferred("show_tab", tab)
 
 func _inventory() -> void:
-	# painel do lado esquerdo: o personagem continua à vista e veste/tira na hora
-	var layer := CanvasLayer.new()
-	layer.layer = 20
-	add_child(layer)
-	var vp := get_viewport().get_visible_rect().size
-	var h := minf(560.0, vp.y - 60.0)
-	var box := DZUI.panel(_root_ctl(layer), Vector2(24, (vp.y - h) * 0.5), Vector2(540, h), Color(0.07, 0.1, 0.13, 0.95), 10, Color(1, 0.79, 0.2, 0.4))
-	DZUI.label(box, "INVENTÁRIO", Vector2(22, 12), 30, Color.WHITE, true)
-	var x := DZUI.panel(box, Vector2(540 - 56, 12), Vector2(42, 42), Color(1, 1, 1, 0.08), 21, Color(1, 1, 1, 0.2))
-	DZUI.icon(x, "close", Vector2(11, 11), 20)
-	DZUI.hit(x, func(): layer.queue_free())
-	var tab := DZUI.panel(box, Vector2(22, 62), Vector2(110, 34), Color(1, 0.79, 0.2, 0.9), 6, Color(1, 1, 1, 0.2))
-	var tl := DZUI.label(tab, "ROUPAS", Vector2(0, 4), 18, Color(0.08, 0.08, 0.06), true)
-	tl.size = Vector2(110, 26)
-	tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var sc := ScrollContainer.new()
-	sc.position = Vector2(16, 108)
-	sc.size = Vector2(508, h - 124)
-	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	box.add_child(sc)
-	var list := VBoxContainer.new()
-	list.custom_minimum_size = Vector2(500, 0)
-	list.add_theme_constant_override("separation", 10)
-	sc.add_child(list)
-	for id in Outfit.owned():
-		_outfit_card(list, String(id))
+	# vestuário em tela cheia (scripts/wardrobe.gd): categorias, cartões por raridade e o personagem no meio
+	var wd: CanvasLayer = load("res://scripts/wardrobe.gd").new()
+	wd.set("lobby", self)
+	add_child(wd)
 
 func _root_ctl(layer: CanvasLayer) -> Control:
 	var c := Control.new()
@@ -659,47 +637,6 @@ func _root_ctl(layer: CanvasLayer) -> Control:
 	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(c)
 	return c
-
-func _outfit_card(list: VBoxContainer, id: String, at := -1) -> void:
-	var it: Dictionary = Outfit.info(id)
-	var slot := Outfit.slot_of(id)
-	var card := Panel.new()
-	card.custom_minimum_size = Vector2(500, 170)
-	var on := Outfit.equipped(slot) == id
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(1, 1, 1, 0.06)
-	sb.border_color = DZUI.YEL if on else Color(1, 1, 1, 0.12)
-	sb.set_border_width_all(2 if on else 1)
-	sb.set_corner_radius_all(8)
-	card.add_theme_stylebox_override("panel", sb)
-	list.add_child(card)
-	if at >= 0:
-		list.move_child(card, at)
-	var img := TextureRect.new()
-	img.texture = load("res://assets/outfit/%s_icone.png" % id)
-	img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	img.position = Vector2(8, 10)
-	img.size = Vector2(150, 150)
-	img.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	card.add_child(img)
-	DZUI.label(card, String(it.name), Vector2(170, 16), 24, Color.WHITE, true)
-	var d := DZUI.label(card, String(it.desc), Vector2(170, 52), 15, Color(1, 1, 1, 0.7))
-	d.autowrap_mode = TextServer.AUTOWRAP_WORD
-	d.custom_minimum_size = Vector2(316, 0)
-	d.size = Vector2(316, 44)
-	if on:
-		DZUI.label(card, "EQUIPADA", Vector2(170, 132), 14, DZUI.YEL, true)
-	var bt := DZUI.panel(card, Vector2(330, 112), Vector2(156, 46), Color(1, 1, 1, 0.1) if on else DZUI.YEL, 8, Color(1, 1, 1, 0.25))
-	var bl := DZUI.label(bt, "REMOVER" if on else "EQUIPAR", Vector2(0, 6), 22, Color.WHITE if on else Color(0.08, 0.08, 0.06), true)
-	bl.size = Vector2(156, 34)
-	bl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	DZUI.hit(bt, func():
-		Outfit.set_equipped("" if on else id, slot)
-		Outfit.apply_all(ch)
-		var i := card.get_index()
-		card.queue_free()
-		_outfit_card(list, id, i))
 
 func _friends() -> void:
 	social.open_friends()

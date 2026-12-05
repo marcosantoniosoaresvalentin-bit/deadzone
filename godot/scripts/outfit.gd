@@ -4,10 +4,10 @@
 extends RefCounted
 
 const SHIRTS := {
-	"camiseta_deadzone": {"name": "Camiseta Deadzone", "desc": "Preta, caveira na frente e DEADZONE nas costas", "print": "res://assets/outfit/camiseta_estampa.png"},
+	"camiseta_deadzone": {"name": "Camiseta Deadzone", "desc": "Preta, caveira na frente e DEADZONE nas costas", "print": "res://assets/outfit/camiseta_estampa.png", "rar": "epico"},
 }
 const SHOES := {
-	"tenis_dz_low": {"name": "Tênis DZ Low", "desc": "Cano baixo de couro preto, branco e vermelho, raio vermelho na lateral"},
+	"tenis_dz_low": {"name": "Tênis DZ Low", "desc": "Cano baixo de couro preto, branco e vermelho, raio vermelho na lateral", "rar": "raro"},
 }
 const HEM := 88.0          # altura da barra (cm, pose de descanso)
 const SLEEVE := 19.0       # comprimento da manga a partir do ombro (cm)

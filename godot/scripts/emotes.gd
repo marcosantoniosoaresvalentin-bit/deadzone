@@ -5,7 +5,7 @@
 extends RefCounted
 
 const LIST := {
-	"ultimo_acordo": {"name": "O Último Acordo", "clip": "Emote_UltimoAcordo", "len": 6.0, "icon": "res://assets/emotes/ultimo_acordo.png"},
+	"ultimo_acordo": {"name": "O Último Acordo", "clip": "Emote_UltimoAcordo", "len": 6.0, "icon": "res://assets/emotes/ultimo_acordo.png", "rar": "lendario"},
 }
 const SLOTS := 8
 
