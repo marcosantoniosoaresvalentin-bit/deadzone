@@ -116,7 +116,7 @@ func aim_target() -> Dictionary:
 	# item do chão no ponto da mira
 	var item := -1
 	if main.loot:
-		var near: Array = main.loot.nearby(hit, 1.3)
+		var near: Array = main.loot.nearby(hit, 1.3, false)
 		if not near.is_empty():
 			item = int(near[0])
 	return {"pos": hit, "enemy": null, "item": item}

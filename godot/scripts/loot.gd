@@ -1,5 +1,5 @@
 ## Loot no chão: armas, munição, kits, bebidas, granadas, capacetes, coletes, mochilas e acessórios
-## espalhados pelos pisos de casas e prédios (6.975 pontos medidos no mapa). Cada partida sorteia o que
+## espalhados pelos pisos de casas e prédios (4.835 pontos medidos no mapa, só onde tem teto em cima). Cada partida sorteia o que
 ## nasce em cada ponto (nem todo ponto tem algo; arma sempre vem com munição do calibre dela do lado).
 ## Só os itens perto do jogador viram objetos 3D (o resto fica só nos dados): leve no celular.
 extends Node3D
@@ -37,7 +37,7 @@ func setup(p: Node3D, seed := -1) -> void:
 	for e in DZItems.LOOT:
 		_w_total += float(e[1])
 	for i in range(0, pts.size(), 3):
-		if rng.randf() > 0.72:
+		if rng.randf() > 0.95:
 			continue
 		_spot(Vector3(pts[i], pts[i + 1], pts[i + 2]), rng)
 
@@ -137,8 +137,9 @@ func remove(id: int) -> Dictionary:
 		(it.node as Node).queue_free()
 	return it
 
-## itens perto de um ponto (mesmo andar), do mais perto para o mais longe
-func nearby(p: Vector3, r := 2.4) -> Array:
+## itens perto de um ponto (mesmo andar e à vista: parede, piso e porta fechada no meio escondem),
+## do mais perto para o mais longe
+func nearby(p: Vector3, r := 2.4, los := true) -> Array:
 	var out := []
 	var c := _cell(p)
 	for dx in range(-1, 2):
@@ -150,9 +151,32 @@ func nearby(p: Vector3, r := 2.4) -> Array:
 				var it: Dictionary = items[id]
 				var q: Vector3 = it.pos
 				if absf(q.y - p.y) < 1.5 and Vector2(q.x - p.x, q.z - p.z).length() < r:
+					if los and not _seen(p, q):
+						continue
 					out.append(id)
 	out.sort_custom(func(a, b): return (items[a].pos as Vector3).distance_to(p) < (items[b].pos as Vector3).distance_to(p))
 	return out
+
+## linha livre do peito do jogador até o item (só cenário: paredes, pisos, tetos, portas)
+func _seen(p: Vector3, q: Vector3) -> bool:
+	var w := get_world_3d()
+	if w == null:
+		return true
+	var a := p + Vector3(0, 1.1, 0)
+	var b := q + Vector3(0, 0.25, 0)
+	var rq := PhysicsRayQueryParameters3D.create(a, b, 1)
+	var ex: Array[RID] = []
+	if player is CollisionObject3D:
+		ex.append((player as CollisionObject3D).get_rid())
+	for i in 4:
+		rq.exclude = ex
+		var h := w.direct_space_state.intersect_ray(rq)
+		if h.is_empty() or (h.position as Vector3).distance_to(b) < 0.3:
+			return true
+		if h.collider is StaticBody3D:
+			return false
+		ex.append(h.rid)          # gente e veículos não escondem o item
+	return true
 
 func _show(id: int) -> void:
 	var it: Dictionary = items[id]
