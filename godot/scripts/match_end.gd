@@ -46,6 +46,19 @@ func show_result(st: Dictionary) -> void:
 	P.level = lv
 	P.xp = x
 	P.rank_pts = int(P.get("rank_pts", 0)) + maxi(0, 30 - place) + kills * 5 + (50 if win else 0)
+	# números do perfil (Estatísticas e Histórico)
+	if place <= 10:
+		P["top10"] = int(P.get("top10", 0)) + 1
+	P["best_kills"] = maxi(int(P.get("best_kills", 0)), kills)
+	P["hs"] = int(P.get("hs", 0)) + int(st.get("hs", 0))
+	P["dmg_total"] = int(P.get("dmg_total", 0)) + int(st.get("dmg", 0))
+	P["time_total"] = int(P.get("time_total", 0)) + int(st.get("time", 0))
+	P["dist_total"] = int(P.get("dist_total", 0)) + int(st.get("dist", 0))
+	var H: Array = P.get("history", []) if P.get("history", []) is Array else []
+	H.push_front({"t": int(Time.get_unix_time_from_system()), "tab": String(Game.sel.get("tab", "br")), "team": String(Game.sel.get("team", "squad")),
+		"map": String(Game.sel.get("map", "")), "place": place, "total": total, "kills": kills, "dmg": int(st.get("dmg", 0)),
+		"time": int(st.get("time", 0)), "win": win})
+	P["history"] = H.slice(0, 20)
 	Game.save()
 	var soc: Node = Game.tree().root.get_node_or_null("Social")
 	if soc:

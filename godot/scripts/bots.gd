@@ -36,6 +36,7 @@ var gun                     # armas do jogador (som e traçante dos tiros dos bo
 var doors                   # portas do mapa (bot abre a porta fechada que está no caminho)
 var zone                    # zona segura (zone.gd)
 var dmg_by_player := 0.0    # dano que o jogador causou (fim de partida)
+var hs_kills := 0           # abates do jogador com tiro na cabeça (perfil)
 var on_player_kill: Callable    # (nome) o jogador derrubou alguém
 var team_size := 1          # 1 solo, 2 dupla, 3 trio, 4 squad
 var mates_n := 0            # parceiros bots do jogador (time 0)
@@ -1181,6 +1182,8 @@ func damage(b: Dictionary, amount: float, head: bool, by = "player") -> int:
 		if by is String and by == "player":
 			dmg_by_player += amount
 		if b.dhp <= 0.0:
+			if head and by is String and by == "player":
+				hs_kills += 1
 			_die(b, by)
 			_wipe_check(int(b.team))
 			return 2
@@ -1197,6 +1200,8 @@ func damage(b: Dictionary, amount: float, head: bool, by = "player") -> int:
 		if team_size > 1 and _standing(int(b.team), b) > 0:
 			_knock(b, by)
 			return 2
+		if head and by is String and by == "player":
+			hs_kills += 1
 		_die(b, by)
 		_wipe_check(int(b.team))
 		return 2

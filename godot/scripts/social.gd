@@ -118,6 +118,7 @@ func my_card() -> Dictionary:
 	var o = P.get("outfit", {})
 	return {"id": me, "n": String(P.name), "lvl": int(P.level), "xp": int(P.xp), "kills": int(P.kills), "wins": int(P.wins),
 		"matches": int(P.matches), "rank": int(P.get("rank_pts", 0)), "pic": int(P.get("pic", 0)),
+		"bio": String(P.get("bio", "")), "hs": int(P.get("hs", 0)), "best": int(P.get("best_kills", 0)),
 		"shirt": String(o.get("shirt", "")) if o is Dictionary else "", "shoes": load("res://scripts/outfit.gd").equipped("shoes")}
 
 func card(id: String) -> Dictionary:

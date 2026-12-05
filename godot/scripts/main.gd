@@ -527,7 +527,7 @@ func _end(win: bool) -> void:
 	if bots.team_size > 1:
 		tot = int(ceil(float(BOTS_N + 1) / float(bots.team_size)))
 	var st := {"win": win, "place": place, "total": tot, "kills": bots.kills, "dmg": bots.dmg_by_player,
-		"time": alive_t, "dist": walked, "killer": player.killer}
+		"time": alive_t, "dist": walked, "killer": player.killer, "hs": bots.hs_kills}
 	var me = load("res://scripts/match_end.gd").new()
 	add_child(me)
 	me.show_result(st)

@@ -389,12 +389,12 @@ func _ui() -> void:
 	DZUI.icon(prof, "copy", Vector2(80 + idl.get_minimum_size().x + 8, 36), 15, Color(0.75, 0.8, 0.85))
 	var xb := DZUI.panel(prof, Vector2(80, 58), Vector2(200, 6), Color(1, 1, 1, 0.15), 3, Color(0, 0, 0, 0))
 	xp_fill = DZUI.panel(xb, Vector2.ZERO, Vector2(0, 6), DZUI.YEL, 3, Color(0, 0, 0, 0))
-	DZUI.hit(prof, func(): DisplayServer.clipboard_set(Game.profile.id))
+	DZUI.hit(prof, _profile)
 	var avh := Control.new()
 	avh.position = Vector2(8, 8)
 	avh.size = Vector2(60, 60)
 	prof.add_child(avh)
-	DZUI.hit(avh, func(): social.open_card(social.soc.me))     # minha foto: meu cartão (dados da conta)
+	DZUI.hit(avh, _profile)     # minha foto: o meu perfil completo
 	# ---- dinheiro + botões (canto de cima à direita) ----
 	var cp := _box(1, Vector2(-430, 18), Vector2(170, 40), Color(0.04, 0.06, 0.09, 0.62), 20)
 	var cash := TextureRect.new()                       # dinheiro ganho nas partidas (maço de notas)
@@ -702,6 +702,12 @@ func _friends() -> void:
 	invite.set("lobby", self)
 	invite.set("soc", social.soc)
 	add_child(invite)
+
+## PERFIL DO JOGADOR em tela cheia (scripts/profile_screen.gd); só o próprio jogador abre o dele
+func _profile() -> void:
+	var ps: CanvasLayer = load("res://scripts/profile_screen.gd").new()
+	ps.set("lobby", self)
+	add_child(ps)
 
 func _mail() -> void:
 	social.open_mail()

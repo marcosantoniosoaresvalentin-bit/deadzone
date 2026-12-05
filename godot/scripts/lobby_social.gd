@@ -245,6 +245,11 @@ func open_card(id: String, near: Control = null) -> void:
 	var on: bool = id == soc.me or bool(soc.online.get(id, false))
 	var st := DZUI.label(box, ("Dono da equipe  ·  " if id == soc.leader() and soc.in_team() else "") + ("Online" if on else "Offline"), Vector2(114, 78), 14, GREEN if on else Color(0.6, 0.6, 0.6))
 	st.size = Vector2(320, 20)
+	var bio := String(c.get("bio", ""))
+	if bio != "":
+		var bl := DZUI.label(box, "\"" + bio + "\"", Vector2(114, 96), 14, Color(1, 1, 1, 0.75))
+		bl.size = Vector2(w - 134, 18)
+		bl.clip_text = true
 	var x := DZUI.panel(box, Vector2(w - 54, 12), Vector2(42, 42), Color(1, 1, 1, 0.08), 21, Color(1, 1, 1, 0.2))
 	DZUI.icon(x, "close", Vector2(11, 11), 20)
 	DZUI.hit(x, close_card)
@@ -253,11 +258,11 @@ func open_card(id: String, near: Control = null) -> void:
 	var m := int(c.get("matches", 0))
 	var wins := int(c.get("wins", 0))
 	var deaths := maxi(1, m - wins)
-	var stats := [["Patente", rank_name(int(c.get("rank", 0)))], ["Partidas", str(m)], ["Vitórias", str(wins)],
+	var stats := [["Patente", load("res://scripts/profile_screen.gd").tier_text(int(c.get("rank", 0)))], ["Partidas", str(m)], ["Vitórias", str(wins)],
 		["Abates", str(kills)], ["Abates/Morte", "%.2f" % (float(kills) / float(deaths))], ["Taxa de vitória", "%d%%" % (int(100.0 * wins / m) if m > 0 else 0)]]
 	for i in stats.size():
 		var cell := DZUI.panel(box, Vector2(20 + (i % 3) * 142, 116 + (i / 3) * 86), Vector2(134, 76), Color(1, 1, 1, 0.06), 8, Color(1, 1, 1, 0.1))
-		var v := DZUI.label(cell, stats[i][1], Vector2(10, 6), 26, Color.WHITE, true)
+		var v := DZUI.label(cell, stats[i][1], Vector2(10, 6 if i > 0 else 10), 26 if i > 0 else 21, Color.WHITE, true)
 		v.size = Vector2(118, 36)
 		v.clip_text = true
 		DZUI.label(cell, stats[i][0], Vector2(11, 46), 13, Color(0.72, 0.76, 0.8))
