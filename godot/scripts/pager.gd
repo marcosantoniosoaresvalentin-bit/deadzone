@@ -9,11 +9,11 @@ extends Node3D
 
 const MODEL := "res://assets/pager/pager.glb"
 const S := 0.17                                     # escala do modelo (fica com ~17 cm de altura)
-const REST := Vector3(0.0, -0.072, -0.262)          # posição na frente da câmera (aberto)
+const REST := Vector3(0.0, -0.058, -0.228)          # posição na frente da câmera (aberto)
 const HIDE := Vector3(0.07, -0.36, -0.22)           # guardado (embaixo da tela)
 const TILT := -0.17                                 # topo um pouco para longe (como quem segura para ler)
-const LCD_C := Vector3(0.0875, 0.0137, 0.0)         # centro da tela no modelo (frente = +X)
-const LCD_SZ := Vector2(0.473, 0.38)
+const LCD_C := Vector3(0.0935, 0.0137, 0.0)         # centro da tela no modelo (frente = +X)
+const LCD_SZ := Vector2(0.468, 0.376)
 const LCD_PX := Vector2i(512, 412)
 ## botões no modelo: [y, z, largura, altura] (z positivo = esquerda de quem olha)
 const BTN := {"up": [-0.264, 0.1485, 0.1, 0.066], "down": [-0.338, 0.1485, 0.1, 0.066], "ok": [-0.267, -0.0055, 0.13, 0.07], "back": [-0.267, -0.165, 0.1, 0.07]}
@@ -229,10 +229,9 @@ func _press(k: String) -> void:
 		"confirm":
 			match k:
 				"ok":
+					st = "wait"                      # a resposta pode chegar na hora (fora do online ou sendo o dono)
 					var why: String = supply.request(KINDS[sel])
-					if why == "":
-						st = "wait"
-					else:
+					if why != "":
 						_reason(why)
 				"back":
 					st = "menu"
@@ -390,7 +389,7 @@ func _draw_lcd() -> void:
 				c.draw_string(f, Vector2(W - 210, y + 42), ps, HORIZONTAL_ALIGNMENT_RIGHT, 150, 28, ink)
 				_coin(c, Vector2(W - 40, y + 31), 13.0, ink)
 			else:
-				c.draw_string(f, Vector2(W - 230, y + 40), "INDISPONÍVEL", HORIZONTAL_ALIGNMENT_RIGHT, 205, 19, ink)
+				c.draw_string(f, Vector2(W - 230, y + 40), "INDISPONÍVEL", HORIZONTAL_ALIGNMENT_RIGHT, 205, 22, ink)
 	else:
 		var lines: Array = []
 		var big := true
