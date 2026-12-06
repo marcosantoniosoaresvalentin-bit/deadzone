@@ -46,7 +46,8 @@ func _refresh() -> void:
 		return
 	_sync_mates()
 	# o aviso some se o convite já foi respondido (pela caixa de mensagens)
-	if toast and is_instance_valid(toast) and not soc.inbox.has(toast.get_meta("e", {})):
+	var te: Dictionary = toast.get_meta("e", {}) if toast and is_instance_valid(toast) else {}
+	if toast and is_instance_valid(toast) and not (soc.inbox.has(te) or (String(te.get("k", "")) == "fr" and soc.has_request(String(te.get("from", ""))))):
 		toast.queue_free()
 		toast = null
 	if lobby.has_method("social_changed"):
@@ -320,7 +321,10 @@ func _fill_mail() -> void:
 		return
 	for e in soc.inbox:
 		var ev: Dictionary = e
-		var txt := String(ev.n) + (" quer ser seu amigo" if ev.k == "fr" else " te convidou para a equipe")
+		if ev.k == "nt":                          # aviso do jogo: só dispensar
+			_action_row(_mail_list, ev.from, String(ev.get("txt", "")), Callable(), func(): soc.dismiss(ev))
+			continue
+		var txt := String(ev.n) + " te convidou para a equipe"
 		_action_row(_mail_list, ev.from, txt, func(): soc.accept(ev), func(): soc.refuse(ev))
 
 func _action_row(list: Control, id: String, txt: String, ok: Callable, no: Callable) -> void:
@@ -337,11 +341,12 @@ func _action_row(list: Control, id: String, txt: String, ok: Callable, no: Calla
 	var l := DZUI.label(p, txt, Vector2(70, 20), 17, Color.WHITE)
 	l.size = Vector2(420, 26)
 	l.clip_text = true
-	var a := DZUI.panel(p, Vector2(0, 9), Vector2(48, 48), GREEN, 24, Color(1, 1, 1, 0.3))
-	a.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	a.position = Vector2(-118, 9)
-	DZUI.icon(a, "check", Vector2(10, 10), 28)
-	DZUI.hit(a, ok)
+	if ok.is_valid():
+		var a := DZUI.panel(p, Vector2(0, 9), Vector2(48, 48), GREEN, 24, Color(1, 1, 1, 0.3))
+		a.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+		a.position = Vector2(-118, 9)
+		DZUI.icon(a, "check", Vector2(10, 10), 28)
+		DZUI.hit(a, ok)
 	var r := DZUI.panel(p, Vector2(0, 9), Vector2(48, 48), RED, 24, Color(1, 1, 1, 0.3))
 	r.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	r.position = Vector2(-62, 9)

@@ -2,7 +2,8 @@
 ##  - cartão da conta (nome, nível, abates, vitórias, partidas, patente, roupa) publicado e guardado no servidor:
 ##    quem abre o seu cartão vê os seus números de verdade;
 ##  - online/offline: ao entrar publica "online"; se o jogo fechar ou a conexão cair o servidor avisa "offline";
-##  - caixa de mensagens: pedido de amizade e convite para equipe (aceitar/recusar); chegam na hora;
+##  - pedidos de amizade (recebidos e enviados), amigos, bloqueados e "visto por último": tela de AMIGOS (friends_screen.gd);
+##  - caixa de mensagens (cartinha): só avisos do jogo e convite para equipe (aceitar/recusar); chegam na hora;
 ##  - equipe (até 4): o dono convida, quem aceita entra; todos veem todos; o dono pode expulsar; sair a qualquer hora.
 ## Só vai para o servidor o que aparece no jogo (nome, ID do jogo e números da conta). Nada pessoal.
 extends Node
@@ -10,6 +11,7 @@ extends Node
 const T := "dz3d/g1/soc/"
 const MAX_TEAM := 4
 const MQTT := preload("res://scripts/mqtt.gd")
+const RT := "dz3d/g1/rank/u/"   # lista pública dos jogadores (nome, foto, patente, visto por último): busca por nome
 
 var mq
 var me := ""
@@ -19,7 +21,12 @@ var playing := {}        # id -> true: está numa partida ("Em jogo")
 var chat: Array = []     # conversa da equipe [{from, n, txt, t}]
 var on_chat: Callable    # chegou mensagem no bate-papo
 var _in_game := false
-var inbox: Array = []    # [{k, from, n, tid, t}]
+var inbox: Array = []    # avisos do jogo e convites de equipe [{k: "ti"|"nt", from, n, tid, txt, t}]
+var requests: Array = [] # pedidos de amizade recebidos [{from, n, t}]
+var dir := {}            # jogadores do servidor (busca): id -> {n, pic, lvl, t}
+var seen := {}           # id -> quando esteve online por último (segundos unix)
+var _dir_on := false
+var _beat := 0.0
 var team := {}           # {"leader": id, "m": [ids]}
 var prontos := {}          # quem da equipe apertou PRONTO (id -> true); o dono não precisa
 var mode := {}           # modo escolhido pelo dono (tab, team, map, ranked, fill): os outros seguem
@@ -52,6 +59,17 @@ func start() -> void:
 		Game.profile["friends"] = {}
 	if Game.profile.has("inbox") and Game.profile.inbox is Array:
 		inbox = Game.profile.inbox
+	if Game.profile.has("freq") and Game.profile.freq is Array:
+		requests = Game.profile.freq
+	# versões antigas guardavam o pedido de amizade na caixa de mensagens: passa para os pedidos
+	for e in inbox.duplicate():
+		if String(e.get("k", "")) == "fr":
+			inbox.erase(e)
+			if not requests.any(func(x): return x.from == e.from):
+				requests.append({"from": String(e.from), "n": String(e.get("n", e.from)), "t": int(e.get("t", 0))})
+	for k in ["fsent", "blocked", "soc_cfg"]:
+		if not (Game.profile.get(k, null) is Dictionary):
+			Game.profile[k] = {}
 	team = {"leader": me, "m": [me]}
 	mq = MQTT.new()
 	mq.name = "MQ"
@@ -67,6 +85,69 @@ func friends() -> Dictionary:
 
 func is_friend(id: String) -> bool:
 	return friends().has(id)
+
+func blocked() -> Dictionary:
+	return Game.profile.blocked
+
+func is_blocked(id: String) -> bool:
+	return blocked().has(id)
+
+## pedidos que eu mandei e ainda não responderam: id -> {n, t}
+func sent() -> Dictionary:
+	return Game.profile.fsent
+
+## configurações da parte social: "req" (aceita pedidos de amizade), "inv" (convite de equipe: 0 todos, 1 só amigos)
+func cfg(k: String, def):
+	return Game.profile.soc_cfg.get(k, def)
+
+func set_cfg(k: String, v) -> void:
+	Game.profile.soc_cfg[k] = v
+	Game.save()
+	_changed()
+
+func has_request(id: String) -> bool:
+	return requests.any(func(x): return String(x.from) == id)
+
+## quando esteve online por último (segundos unix; 0 = não sei). Online agora = agora.
+func last_seen(id: String) -> int:
+	if id == me or is_online(id):
+		return int(Time.get_unix_time_from_system())
+	var t := int(seen.get(id, 0))
+	t = maxi(t, int(friends().get(id, {}).get("seen", 0)))
+	t = maxi(t, int(dir.get(id, {}).get("t", 0)))
+	return t
+
+## texto de "visto por último" (online, em jogo, há 5 min, há 3 h, há 2 dias, há mais de um mês)
+func seen_text(id: String) -> String:
+	var st := status(id)
+	if st == 2:
+		return "Em jogo"
+	if st == 1:
+		return "Online agora"
+	var t := last_seen(id)
+	if t <= 0:
+		return "Offline"
+	var d := maxi(0, int(Time.get_unix_time_from_system()) - t)
+	if d < 120:
+		return "Último online: agora há pouco"
+	if d < 3600:
+		return "Último online: %d min atrás" % (d / 60)
+	if d < 86400:
+		return "Último online: %dh atrás" % (d / 3600)
+	if d < 30 * 86400:
+		var n := d / 86400
+		return "Último online: %d %s atrás" % [n, "dia" if n == 1 else "dias"]
+	if d < 365 * 86400:
+		var m := d / (30 * 86400)
+		return "Último online: %d %s atrás" % [m, "mês" if m == 1 else "meses"]
+	return "Último online: mais de um ano atrás"
+
+## abre a lista pública de jogadores (para buscar pelo nome)
+func dir_open() -> void:
+	if _dir_on or mq == null or not mq.connected:
+		return
+	_dir_on = true
+	mq.subscribe(RT + "+")
 
 func leader() -> String:
 	return String(team.get("leader", me))
@@ -138,7 +219,14 @@ func _hello() -> void:
 	_sub.clear()
 	for f in friends():
 		_watch(String(f))
+	for e in requests:
+		_watch(String(e.from))
+	for id in sent():
+		_watch(String(id))
 	_watch_team()
+	if _dir_on:
+		_dir_on = false
+		dir_open()
 	_changed()
 
 func _pub_on() -> void:
@@ -216,8 +304,8 @@ func publish_card() -> void:
 func publish_rank() -> void:
 	if mq and mq.connected:
 		var P: Dictionary = Game.profile
-		mq.publish("dz3d/g1/rank/u/" + me, {"n": String(P.name), "p": int(P.get("rank_pts", 0)), "pic": int(P.get("pic", 0)),
-			"t": int(Time.get_unix_time_from_system())}, true)
+		mq.publish(RT + me, {"n": String(P.name), "p": int(P.get("rank_pts", 0)), "pic": int(P.get("pic", 0)),
+			"lvl": int(P.get("level", 1)), "t": int(Time.get_unix_time_from_system())}, true)
 
 func _watch(id: String) -> void:
 	if id == me or _sub.has(id) or mq == null:
@@ -225,6 +313,7 @@ func _watch(id: String) -> void:
 	_sub[id] = true
 	mq.subscribe(T + "u/" + id + "/card")
 	mq.subscribe(T + "u/" + id + "/on")
+	mq.subscribe(RT + id)
 
 func _watch_team() -> void:
 	mq.subscribe(T + "t/" + leader())
@@ -238,6 +327,14 @@ func _send(to: String, msg: Dictionary) -> void:
 	mq.publish(T + "u/" + to + "/in", msg)
 
 func _rx(topic: String, d: Dictionary) -> void:
+	if topic.begins_with(RT):
+		var rid := topic.substr(RT.length())
+		if rid != "" and not d.is_empty():
+			dir[rid] = {"n": String(d.get("n", "Jogador")).substr(0, 18), "pic": int(d.get("pic", 0)), "lvl": int(d.get("lvl", 0)),
+				"t": int(d.get("t", 0))}
+			_note_seen(rid, int(d.get("t", 0)))
+			_changed()
+		return
 	var k := topic.substr(T.length())
 	var parts := k.split("/")
 	if parts[0] == "u" and parts.size() >= 3:
@@ -249,31 +346,75 @@ func _rx(topic: String, d: Dictionary) -> void:
 					if is_friend(id):
 						friends()[id]["n"] = String(d.get("n", id))
 			"on":
+				var was: bool = bool(online.get(id, false))
 				online[id] = int(d.get("on", 0)) == 1
 				playing[id] = int(d.get("g", 0)) == 1
+				if online[id]:
+					_note_seen(id, int(Time.get_unix_time_from_system()))
+				elif was:
+					_note_seen(id, int(Time.get_unix_time_from_system()))     # acabou de sair
 			"in":
 				_msg(d)
 		_changed()
 	elif parts[0] == "t" and parts.size() >= 2:
 		_roster(parts[1], d)
 
+func _note_seen(id: String, t: int) -> void:
+	if t <= int(seen.get(id, 0)):
+		return
+	seen[id] = t
+	if is_friend(id) and t > int(friends()[id].get("seen", 0)) + 300:
+		friends()[id]["seen"] = t                     # guardado: aparece mesmo sem internet
+		Game.save()
+
 # ---------------- mensagens ----------------
 func _msg(d: Dictionary) -> void:
 	var kind := String(d.get("k", ""))
 	var from := String(d.get("from", ""))
-	if from == "" or from == me:
-		return
+	if from == "" or from == me or is_blocked(from):
+		return                                         # bloqueado: nada dele chega
 	match kind:
 		"fr":                              # pedido de amizade
 			if is_friend(from):
 				_send(from, {"k": "fa"})
 				return
-			_inbox_add({"k": "fr", "from": from, "n": d.get("n", from)})
-		"fa":                              # aceitou meu pedido
-			friends()[from] = {"n": String(d.get("n", from))}
-			Game.save()
+			if sent().has(from):                   # os dois pediram: viram amigos
+				_make_friend(from, String(d.get("n", from)))
+				_send(from, {"k": "fa"})
+				return
+			if not bool(cfg("req", true)):
+				return                             # não aceita pedidos de amizade
+			for x in requests:
+				if String(x.from) == from:
+					requests.erase(x)
+					break
+			requests.push_front({"from": from, "n": String(d.get("n", from)), "t": int(Time.get_unix_time_from_system())})
+			while requests.size() > 50:
+				requests.pop_back()
+			_save_req()
 			_watch(from)
+			if on_toast.is_valid():
+				on_toast.call({"k": "fr", "from": from, "n": String(d.get("n", from))})
+		"fa":                              # aceitou meu pedido
+			var had := sent().has(from) or not is_friend(from)
+			_make_friend(from, String(d.get("n", from)))
+			if had:
+				_notice(from, "%s aceitou seu pedido de amizade" % String(d.get("n", from)))
+		"fc":                              # cancelou o pedido que tinha me mandado
+			for x in requests:
+				if String(x.from) == from:
+					requests.erase(x)
+					_save_req()
+					break
+		"fd":                              # recusou o meu pedido
+			sent().erase(from)
+			Game.save()
+		"fx":                              # me tirou dos amigos
+			friends().erase(from)
+			Game.save()
 		"ti":                              # convite para a equipe
+			if int(cfg("inv", 0)) == 1 and not is_friend(from):
+				return                             # só aceita convite de amigos
 			_inbox_add({"k": "ti", "from": from, "n": d.get("n", from), "tid": String(d.get("tid", from))})
 		"ta":                              # aceitou entrar na minha equipe (entra como "aguardando")
 			if is_leader() and not members().has(from) and members().size() < MAX_TEAM:
@@ -309,41 +450,134 @@ func _inbox_add(e: Dictionary) -> void:
 	inbox.push_front(e)
 	while inbox.size() > 30:
 		inbox.pop_back()
-	Game.profile["inbox"] = inbox.filter(func(x): return x.k == "fr")    # convite de equipe não fica guardado
+	Game.profile["inbox"] = inbox.filter(func(x): return x.k == "nt")    # convite de equipe não fica guardado
 	Game.save()
-	if on_toast.is_valid():
+	if on_toast.is_valid() and e.k == "ti":
 		on_toast.call(e)
+
+## aviso do jogo na caixa de mensagens (cartinha)
+func _notice(from: String, txt: String) -> void:
+	_inbox_add({"k": "nt", "from": from, "n": String(card(from).get("n", from)), "txt": txt})
+
+func dismiss(e: Dictionary) -> void:
+	inbox.erase(e)
+	Game.profile["inbox"] = inbox.filter(func(x): return x.k == "nt")
+	Game.save()
+	_changed()
+
+func _save_req() -> void:
+	Game.profile["freq"] = requests
+	Game.save()
+	_changed()
+
+func _make_friend(id: String, n: String) -> void:
+	friends()[id] = {"n": n, "since": int(Time.get_unix_time_from_system())}
+	sent().erase(id)
+	for x in requests:
+		if String(x.from) == id:
+			requests.erase(x)
+			break
+	Game.profile["freq"] = requests
+	Game.save()
+	_watch(id)
+	_changed()
 
 func unread() -> int:
 	return inbox.size()
 
 # ---------------- ações (botões) ----------------
-func add_friend(id: String) -> void:
+func add_friend(id: String, n := "") -> void:
 	id = id.strip_edges().to_upper()
 	if id == "" or id == me or is_friend(id):
 		return
+	if has_request(id):                       # ele já tinha me pedido: aceita
+		accept_req(id)
+		return
+	if is_blocked(id):
+		unblock(id)
+	if n == "":
+		n = String(dir.get(id, card(id)).get("n", id))
+	sent()[id] = {"n": n, "t": int(Time.get_unix_time_from_system())}
+	Game.save()
+	_watch(id)
 	_send(id, {"k": "fr"})
+	_changed()
 
+func cancel_req(id: String) -> void:
+	sent().erase(id)
+	Game.save()
+	_send(id, {"k": "fc"})
+	_changed()
+
+func accept_req(id: String) -> void:
+	var n := id
+	for x in requests:
+		if String(x.from) == id:
+			n = String(x.n)
+	_make_friend(id, n)
+	_send(id, {"k": "fa"})
+
+func refuse_req(id: String) -> void:
+	for x in requests:
+		if String(x.from) == id:
+			requests.erase(x)
+			break
+	_send(id, {"k": "fd"})
+	_save_req()
+
+## convite de equipe (caixa de mensagens / aviso do canto); pedido de amizade vai para accept_req
 func accept(e: Dictionary) -> void:
-	inbox.erase(e)
 	if e.k == "fr":
-		friends()[e.from] = {"n": String(e.n)}
-		_send(e.from, {"k": "fa"})
-		_watch(e.from)
-	elif e.k == "ti":
+		accept_req(String(e.from))
+		return
+	inbox.erase(e)
+	if e.k == "ti":
 		join_team(String(e.tid))
-	Game.profile["inbox"] = inbox.filter(func(x): return x.k == "fr")
+	Game.profile["inbox"] = inbox.filter(func(x): return x.k == "nt")
 	Game.save()
 	_changed()
 
 func refuse(e: Dictionary) -> void:
+	if e.k == "fr":
+		refuse_req(String(e.from))
+		return
 	inbox.erase(e)
-	Game.profile["inbox"] = inbox.filter(func(x): return x.k == "fr")
+	Game.profile["inbox"] = inbox.filter(func(x): return x.k == "nt")
 	Game.save()
 	_changed()
 
+## excluir amigo: sai da lista dos dois
 func remove_friend(id: String) -> void:
 	friends().erase(id)
+	Game.save()
+	if mq and mq.connected:
+		_send(id, {"k": "fx"})
+	_changed()
+
+## bloquear: deixa de ser amigo, some dos pedidos e nada dele chega mais (pedido, convite, mensagem)
+func block(id: String, n := "") -> void:
+	if id == "" or id == me:
+		return
+	if n == "":
+		n = String(card(id).get("n", dir.get(id, {}).get("n", id)))
+	if is_friend(id):
+		remove_friend(id)
+	sent().erase(id)
+	for x in requests.duplicate():
+		if String(x.from) == id:
+			requests.erase(x)
+	Game.profile["freq"] = requests
+	for x in inbox.duplicate():
+		if String(x.get("from", "")) == id:
+			inbox.erase(x)
+	blocked()[id] = {"n": n, "t": int(Time.get_unix_time_from_system())}
+	Game.save()
+	if members().has(id) and is_leader():
+		kick(id)
+	_changed()
+
+func unblock(id: String) -> void:
+	blocked().erase(id)
 	Game.save()
 	_changed()
 
@@ -459,6 +693,10 @@ func is_online(id: String) -> bool:
 ## membro offline há muito tempo não pode travar a equipe: o dono tira da equipe; se quem caiu foi o dono,
 ## o próximo da lista (que está online) vira o dono — todos fazem a mesma conta e chegam no mesmo nome
 func _process(dt: float) -> void:
+	_beat -= dt
+	if _beat <= 0.0 and mq and mq.connected:
+		_beat = 120.0
+		publish_rank()                               # "visto por último" dos outros sobre mim
 	_chk_t -= dt
 	if _chk_t > 0.0 or not in_team() or mq == null or not mq.connected:
 		return

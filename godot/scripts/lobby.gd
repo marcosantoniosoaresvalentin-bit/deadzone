@@ -33,7 +33,8 @@ const RANKS := preload("res://scripts/ranks.gd")
 
 var _av_img: TextureRect
 var chat: Control                # bate-papo da equipe (lobby_chat.gd)
-var invite: CanvasLayer          # painel de convidar amigos (invite_panel.gd)
+var invite: CanvasLayer          # tela de AMIGOS (friends_screen.gd)
+var _fr_badge: Panel
 
 ## escolher a foto de perfil (8 fotos do personagem): salva, mostra no canto e avisa os amigos
 func _pick_pic() -> void:
@@ -428,6 +429,13 @@ func _ui() -> void:
 			bl.size = Vector2(24, 22)
 			bl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			_mail_badge.visible = false
+		elif i == 1:
+			_fr_badge = DZUI.panel(tb, Vector2(46, -6), Vector2(24, 22), Color("e53935"), 11, Color(0, 0, 0, 0))
+			var fl := DZUI.label(_fr_badge, "", Vector2(0, 0), 13, Color.WHITE, false, true)
+			fl.name = "N"
+			fl.size = Vector2(24, 22)
+			fl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			_fr_badge.visible = false
 	# ---- atalhos da esquerda (botões largos com ícone e nome) ----
 	var left := [["shop", "LOJA", _shop], ["missions", "MISSÕES", _missions], ["chart", "RANKING", _ranking],
 		["pass", "PASSE", _pass], ["gift", "PRESENTE", _gift], ["target", "TREINO", _training]]
@@ -722,15 +730,17 @@ func _root_ctl(layer: CanvasLayer) -> Control:
 	layer.add_child(c)
 	return c
 
-## convidar amigos (painel da direita); tocar de novo fecha
-func _friends() -> void:
+## AMIGOS em tela cheia (convidar para a equipe, amigos, pedidos, adicionar, bloqueados...)
+func _friends(tab := "") -> void:
 	if invite and is_instance_valid(invite):
 		invite.close()
-		invite = null
-		return
-	invite = load("res://scripts/invite_panel.gd").new()
+	invite = load("res://scripts/friends_screen.gd").new()
 	invite.set("lobby", self)
 	invite.set("soc", social.soc)
+	if tab == "" and social.soc.requests.size() > 0 and not social.soc.in_team():
+		tab = "pedidos"                       # tem pedido novo esperando: abre nos pedidos
+	if tab != "":
+		invite.set("tab", tab)
 	add_child(invite)
 
 ## PERFIL DO JOGADOR em tela cheia (scripts/profile_screen.gd); só o próprio jogador abre o dele
@@ -748,7 +758,7 @@ func _slot_tap(i: int) -> void:
 	if i < others.size():
 		social.open_card(String(others[i]))
 	else:
-		_friends()
+		_friends("convidar")
 
 ## social mudou: vagas da equipe, aviso de mensagens e botão de iniciar
 func social_changed() -> void:
@@ -765,6 +775,10 @@ func social_changed() -> void:
 		var n: int = s.unread()
 		_mail_badge.visible = n > 0
 		(_mail_badge.get_node("N") as Label).text = str(mini(n, 9))
+	if _fr_badge:
+		var nr: int = s.requests.size()
+		_fr_badge.visible = nr > 0
+		(_fr_badge.get_node("N") as Label).text = str(mini(nr, 9))
 	_refresh()
 
 ## o dono da equipe começou: todo mundo entra junto

@@ -53,6 +53,9 @@ func _process(dt: float) -> void:
 				s.add_friend(other)
 				print("ST b pediu amizade a %s" % other)
 			"aceita":
+				for e in s.requests.duplicate():
+					s.accept_req(String(e.from))
+					print("ST %s aceitou amizade de %s" % [who, e.n])
 				for e in s.inbox.duplicate():
 					s.accept(e)
 					print("ST %s aceitou %s de %s" % [who, e.k, e.n])
