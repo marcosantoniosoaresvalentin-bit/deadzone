@@ -157,6 +157,13 @@ func show_tab(k: String) -> void:
 		b.add_theme_stylebox_override("panel", sb)
 	for c in content.get_children():
 		c.queue_free()
+	if k == "pass":
+		# passe de batalha: abre a tela dele por cima da loja (battle_pass_screen.gd)
+		var bp: CanvasLayer = load("res://scripts/battle_pass_screen.gd").new()
+		bp.set("layer_at", layer + 1)
+		add_child(bp)
+		show_tab("dz")
+		return
 	if k == "dz":
 		_packs(DZ_PACKS, "dz", " DZ")
 	elif k == "din":

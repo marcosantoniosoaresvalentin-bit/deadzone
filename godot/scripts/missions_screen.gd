@@ -438,7 +438,7 @@ func _go() -> void:
 func _claim_mission(i: int) -> void:
 	if MS.claim_mission(tab, i):
 		var st := MS.stars(tab)
-		_say("+ %d ESTRELAS" % int(MS.missions(tab)[i].stars))
+		_say("+ %d ESTRELAS  ·  + %d XP DO PASSE" % [int(MS.missions(tab)[i].stars), int(load("res://scripts/battle_pass.gd").XP_MISSION.get(tab, 0))])
 		_build()
 		for k in 5:
 			if MS.box_state(tab, k) == 1 and st >= MS.BOX_AT[k] and st - int(MS.missions(tab)[i].stars) < MS.BOX_AT[k]:

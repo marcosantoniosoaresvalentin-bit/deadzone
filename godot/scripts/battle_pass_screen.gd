@@ -1,0 +1,694 @@
+## PASSE DE BATALHA (tela cheia, por cima do lobby). Regras em battle_pass.gd, itens em battle_pass_seasons.gd.
+##  - topo: temporada, tempo até acabar, Moedas DZ, nível atual e X;
+##  - ZONE PASS (grátis, ciano) em cima e DEAD PASS (pago, dourado e vermelho) embaixo: uma fileira de
+##    cartões cada (só os níveis que têm prêmio), arrastando para os lados; tocar num cartão liberado coleta;
+##  - à esquerda do Dead Pass: COMPRAR (Moedas DZ) e, no nível 100 com o Zone Pass todo coletado, ATUALIZAR;
+##  - embaixo: nível, barra de XP, comprar nível, coletar tudo e a próxima recompensa.
+## Subindo de nível (partidas, missões ou compra) a tela mostra o NÍVEL novo com animação.
+extends CanvasLayer
+
+const BP := preload("res://scripts/battle_pass.gd")
+const BG := Color(0.035, 0.04, 0.045)
+const METAL := Color(0.085, 0.092, 0.1)
+const METAL2 := Color(0.12, 0.13, 0.14)
+const EDGE := Color(0.27, 0.29, 0.31)
+const CYAN := Color(0.2, 0.85, 0.95)
+const GOLD := Color(1.0, 0.74, 0.22)
+const RED := Color(0.86, 0.16, 0.12)
+const INK := Color(0.06, 0.05, 0.03)
+const CW := 128.0
+const CH := 196.0
+const GAP := 10.0
+
+var lobby
+var layer_at := 19
+var root: Control
+var _vs := Vector2(1280, 720)
+var S: Dictionary                 # temporada
+var _rows := {}                   # "zone"/"dead" -> {clip, content, scroll, cards: [{lv, c, ...}]}
+var _drag := {}                   # linha sendo arrastada
+var _time_lb: Label
+var _lv_lb: Label
+var _dz_lb: Label
+var _big_lv: Label
+var _xp_lb: Label
+var _bar: Panel
+var _bar_w := 0.0
+var _next_ic: Control
+var _next_lb: Label
+var _dead_box: Control
+var _all_btn: Button
+var _buy_btn: Button
+var _toast: Panel
+var _t := 0.0
+var _sec := 0.0
+var _ov: Control                  # janela por cima (confirmação / nível novo)
+
+func _ready() -> void:
+	layer = layer_at
+	_vs = get_viewport().get_visible_rect().size
+	S = BP.season()
+	root = Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(root)
+	if lobby:
+		lobby.ui.visible = false
+		if lobby.social and lobby.social.layer:
+			lobby.social.layer.visible = false
+		if lobby.chat:
+			lobby.chat.visible = false
+	_build()
+	_refresh()
+	_jump_rows()
+	var B := BP.data()
+	if BP.level() > int(B.get("seen", 1)):
+		_level_up(BP.level())
+
+func close() -> void:
+	if lobby:
+		lobby.ui.visible = true
+		if lobby.social and lobby.social.layer:
+			lobby.social.layer.visible = true
+		if lobby.chat:
+			lobby.chat.visible = true
+		lobby._refresh()
+	queue_free()
+
+# ---------------- peças ----------------
+func _sb(col: Color, r := 6, border := Color(0, 0, 0, 0), bw := 0) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = col
+	sb.set_corner_radius_all(r)
+	sb.border_color = border
+	sb.set_border_width_all(bw)
+	sb.anti_aliasing = true
+	return sb
+
+func _metal(parent: Control, pos: Vector2, sz: Vector2, border := EDGE, bw := 2) -> Panel:
+	var p := _panel(parent, pos, sz, _sb(METAL, 8, border, bw))
+	(p.get_theme_stylebox("panel") as StyleBoxFlat).shadow_color = Color(0, 0, 0, 0.5)
+	(p.get_theme_stylebox("panel") as StyleBoxFlat).shadow_size = 6
+	# brilho de metal escovado em cima
+	_panel(p, Vector2(bw, bw), Vector2(sz.x - bw * 2, minf(28.0, sz.y * 0.3)), _sb(Color(1, 1, 1, 0.025), 6))
+	return p
+
+func _panel(parent: Control, pos: Vector2, sz: Vector2, sb: StyleBox) -> Panel:
+	var p := Panel.new()
+	p.position = pos
+	p.size = sz
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_theme_stylebox_override("panel", sb)
+	parent.add_child(p)
+	return p
+
+func _label(parent: Control, t: String, pos: Vector2, sz: int, col := Color.WHITE, title := true) -> Label:
+	var l := Label.new()
+	l.text = t
+	l.add_theme_font_override("font", Game.font_title if title else Game.font_body)
+	l.add_theme_font_size_override("font_size", sz)
+	l.add_theme_color_override("font_color", col)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	l.position = pos
+	parent.add_child(l)
+	return l
+
+func _tex(parent: Control, tex: Texture2D, pos: Vector2, sz: Vector2, col := Color.WHITE) -> TextureRect:
+	var t := TextureRect.new()
+	t.texture = tex
+	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	t.position = pos
+	t.size = sz
+	t.modulate = col
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(t)
+	return t
+
+func _button(parent: Control, pos: Vector2, sz: Vector2, txt: String, col: Color, fg: Color, cb: Callable, fs := 20) -> Button:
+	var b := Button.new()
+	b.focus_mode = Control.FOCUS_NONE
+	b.position = pos
+	b.size = sz
+	var n := _sb(col, 6, col.lightened(0.25), 2)
+	for s in ["normal", "hover", "focus", "disabled"]:
+		b.add_theme_stylebox_override(s, n)
+	b.add_theme_stylebox_override("pressed", _sb(col.lightened(0.15), 6, col.lightened(0.4), 2))
+	b.pressed.connect(cb)
+	parent.add_child(b)
+	var l := _label(b, txt, Vector2.ZERO, fs, fg)
+	l.size = sz
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.name = "L"
+	return b
+
+func _diamond(parent: Control, c: Vector2, r: float, col: Color) -> void:
+	var p := Polygon2D.new()
+	p.polygon = PackedVector2Array([c + Vector2(0, -r), c + Vector2(r, 0), c + Vector2(0, r), c + Vector2(-r, 0)])
+	p.color = col
+	parent.add_child(p)
+	var q := Polygon2D.new()
+	var r2 := r * 0.45
+	q.polygon = PackedVector2Array([c + Vector2(0, -r2), c + Vector2(r2, 0), c + Vector2(0, r2), c + Vector2(-r2, 0)])
+	q.color = BG
+	parent.add_child(q)
+
+## ícone de cada prêmio
+static func icon_of(R: Dictionary) -> Array:
+	var t := String(R.t)
+	match t:
+		"din":
+			return [load("res://assets/ui/loja/din_%d.png" % clampi(int(log(float(R.n) / 400.0) / log(2.0)), 0, 4)), Color.WHITE]
+		"dz":
+			return [load("res://assets/ui/loja/dz_%d.png" % clampi(int(log(float(R.n) / 8.0) / log(2.0)), 0, 4)), Color.WHITE]
+		"caixa":
+			return [load("res://assets/ui/missoes/caixa_%d.png" % {"comum": 0, "raro": 2, "epico": 3, "lendario": 4}[String(R.id)]), Color.WHITE]
+		"capacete":
+			return [load("res://assets/icons/loot/capacete3.png"), BP.RAR_COL[R.rar].lightened(0.35)]
+		"colete":
+			return [load("res://assets/icons/loot/colete3.png"), BP.RAR_COL[R.rar].lightened(0.35)]
+		"mochila":
+			return [load("res://assets/icons/loot/mochila3.png"), BP.RAR_COL[R.rar].lightened(0.35)]
+	var svg: String = {"xp": "star", "titulo": "id", "emblema": "medal", "chaveiro": "rarity", "spray": "paint",
+		"gesto": "gesture", "skin": "soldier", "mascara": "mask", "paraquedas": "burst", "pintura": "car"}.get(t, "gift")
+	var col: Color = CYAN if t == "xp" else BP.RAR_COL[R.rar].lightened(0.2)
+	return [load("res://assets/icons/%s.svg" % svg), col]
+
+static func sub_of(R: Dictionary) -> String:
+	match String(R.t):
+		"din", "dz", "xp":
+			return BP.TYPE_NAME[R.t] if String(R.t) == "xp" else ""
+		"caixa":
+			return BP.RAR_NAME[R.rar]
+	return "%s %s" % [BP.TYPE_NAME[R.t], BP.RAR_NAME[R.rar]]
+
+# ---------------- montagem ----------------
+func _build() -> void:
+	var W := _vs.x
+	var H := _vs.y
+	var bg := ColorRect.new()
+	bg.color = BG
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(bg)
+	# listras diagonais bem fracas (chapa de metal)
+	var stripes := Control.new()
+	stripes.set_anchors_preset(Control.PRESET_FULL_RECT)
+	stripes.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stripes.draw.connect(func():
+		for i in range(-20, int(W / 40.0) + 20):
+			stripes.draw_line(Vector2(i * 40.0, 0), Vector2(i * 40.0 + H, H), Color(1, 1, 1, 0.012), 14.0))
+	root.add_child(stripes)
+	var top_h := 64.0
+	var bot_h := 128.0
+	var row_h := (H - top_h - bot_h - 16.0 - 3 * 10.0) / 2.0
+	# ---- topo ----
+	var tb := _metal(root, Vector2(8, 8), Vector2(W - 16, top_h))
+	var tt := _label(tb, "TEMPORADA %d: %s" % [int(S.n), String(S.name)], Vector2(22, 12), 32)
+	var tw := Game.font_title.get_string_size(tt.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 32).x
+	var xb := _button(tb, Vector2(W - 16 - 66, 6), Vector2(58, 52), "", METAL2, Color.WHITE, close)
+	_tex(xb, load("res://assets/icons/close.svg"), Vector2(15, 12), Vector2(28, 28))
+	_lv_lb = _label(tb, "NÍV. 1", Vector2(W - 16 - 230, 12), 32)
+	_lv_lb.size = Vector2(140, 40)
+	_lv_lb.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_panel(tb, Vector2(W - 16 - 78, 12), Vector2(2, 40), _sb(EDGE, 0))
+	_panel(tb, Vector2(22 + tw + 22, 14), Vector2(2, 36), _sb(EDGE, 0))
+	_tex(tb, load("res://assets/icons/clock.svg"), Vector2(22 + tw + 40, 20), Vector2(24, 24), Color(0.8, 0.82, 0.85))
+	_time_lb = _label(tb, "", Vector2(22 + tw + 72, 18), 20, Color(0.8, 0.82, 0.85))
+	# ---- trilhas ----
+	var y := 8.0 + top_h + 10.0
+	_track_panel("zone", Vector2(8, y), Vector2(W - 16, row_h))
+	_track_panel("dead", Vector2(8, y + row_h + 10.0), Vector2(W - 16, row_h))
+	# ---- barra embaixo ----
+	var bb := _metal(root, Vector2(8, H - bot_h - 8), Vector2(W - 16, bot_h))
+	_label(bb, "NÍVEL", Vector2(26, 14), 20, Color(0.7, 0.72, 0.75))
+	_big_lv = _label(bb, "1", Vector2(24, 34), 64)
+	_panel(bb, Vector2(150, 16), Vector2(2, bot_h - 32), _sb(EDGE, 0))
+	var bx := 176.0
+	_bar_w = W - 16 - bx - 380.0
+	_xp_lb = _label(bb, "", Vector2(bx, 14), 24)
+	_panel(bb, Vector2(bx, 50), Vector2(_bar_w, 26), _sb(Color(0.02, 0.025, 0.03), 4, EDGE, 2))
+	_bar = _panel(bb, Vector2(bx + 3, 53), Vector2(10, 20), _sb(CYAN.darkened(0.25), 3))
+	_buy_btn = _button(bb, Vector2(bx, 84), Vector2(190, 34), "", METAL2, Color.WHITE, _ask_level, 17)
+	_all_btn = _button(bb, Vector2(bx + 200, 84), Vector2(190, 34), "", CYAN.darkened(0.35), Color.WHITE, _claim_all, 17)
+	var mb := _button(bb, Vector2(bx + 400, 84), Vector2(150, 34), "MISSÕES", METAL2, Color.WHITE, _missions, 17)
+	mb.get_node("L").position.x = 12
+	_tex(mb, load("res://assets/icons/missions.svg"), Vector2(10, 6), Vector2(22, 22), CYAN)
+	var dzb := _panel(bb, Vector2(bx + _bar_w - 150, 8), Vector2(150, 36), _sb(Color(0, 0, 0, 0.4), 18, Color(1, 1, 1, 0.15), 2))
+	_tex(dzb, load("res://assets/ui/moeda_dz.png"), Vector2(6, 3), Vector2(30, 30))
+	_dz_lb = _label(dzb, "0", Vector2(42, 3), 22, GOLD)
+	var nx := W - 16 - 330.0
+	_panel(bb, Vector2(nx - 16, 16), Vector2(2, bot_h - 32), _sb(EDGE, 0))
+	_label(bb, "PRÓXIMA RECOMPENSA", Vector2(nx, 26), 20, Color(0.8, 0.82, 0.85))
+	_next_lb = _label(bb, "", Vector2(nx, 56), 18, CYAN)
+	_next_lb.size = Vector2(196, 50)
+	_next_lb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_next_ic = _panel(bb, Vector2(W - 16 - 124, 12), Vector2(108, bot_h - 24), _sb(METAL2, 6, EDGE, 2))
+	# aviso de prêmio
+	_toast = _panel(root, Vector2(W * 0.5 - 220, H - bot_h - 74), Vector2(440, 54), _sb(Color(0.03, 0.035, 0.04, 0.96), 8, CYAN, 2))
+	var tl := _label(_toast, "", Vector2(64, 0), 20)
+	tl.name = "L"
+	tl.size = Vector2(366, 54)
+	tl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	tl.clip_text = true
+	var ti := _tex(_toast, null, Vector2(10, 5), Vector2(44, 44))
+	ti.name = "I"
+	_toast.visible = false
+
+func _track_panel(tr: String, pos: Vector2, sz: Vector2) -> void:
+	var dead := tr == "dead"
+	var acc := GOLD if dead else CYAN
+	var p := _metal(root, pos, sz, acc.darkened(0.55), 2)
+	# faixa de cor na borda esquerda
+	_panel(p, Vector2(2, 10), Vector2(4, sz.y - 20), _sb(RED if dead else CYAN, 2))
+	_label(p, "DEAD PASS" if dead else "ZONE PASS", Vector2(22, 10), 34, acc)
+	_diamond(p, Vector2(34, 72), 11, acc)
+	_label(p, "TRILHA PREMIUM" if dead else "TRILHA GRATUITA", Vector2(52, 60), 18, acc.lightened(0.2))
+	var cnt := _label(p, "", Vector2(22, 90), 16, Color(0.7, 0.72, 0.75), false)
+	cnt.name = "Cnt"
+	if dead:
+		_dead_box = Control.new()
+		_dead_box.position = Vector2(18, sz.y - 84)
+		_dead_box.size = Vector2(176, 72)
+		_dead_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		p.add_child(_dead_box)
+	else:
+		_label(p, "NÍVEIS 1 A 100", Vector2(22, sz.y - 36), 16, Color(0.6, 0.62, 0.65), false)
+	var clip := Control.new()
+	clip.position = Vector2(206, (sz.y - CH) * 0.5)
+	clip.size = Vector2(sz.x - 206 - 14, CH)
+	clip.clip_contents = true
+	clip.mouse_filter = Control.MOUSE_FILTER_STOP
+	p.add_child(clip)
+	var content := Control.new()
+	content.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	clip.add_child(content)
+	var keys: Array = (S[tr] as Dictionary).keys()
+	keys.sort()
+	var cards := []
+	for i in keys.size():
+		cards.append(_card(content, tr, int(keys[i]), Vector2(i * (CW + GAP), 0)))
+	content.size = Vector2(keys.size() * (CW + GAP), CH)
+	var R := {"clip": clip, "content": content, "scroll": 0.0, "vel": 0.0, "cards": cards, "panel": p,
+		"max": maxf(0.0, content.size.x - clip.size.x)}
+	_rows[tr] = R
+	clip.gui_input.connect(func(ev): _row_input(tr, ev))
+
+func _card(parent: Control, tr: String, lv: int, pos: Vector2) -> Dictionary:
+	var dead := tr == "dead"
+	var acc := GOLD if dead else CYAN
+	var R: Dictionary = S[tr][lv]
+	var c := _panel(parent, pos, Vector2(CW, CH), _sb(METAL2, 6, EDGE, 2))
+	var head := _panel(c, Vector2(2, 2), Vector2(CW - 4, 30), _sb(Color(0, 0, 0, 0.35), 4))
+	var hl := _label(head, str(lv), Vector2(0, 0), 24, acc)
+	hl.size = Vector2(CW - 4, 30)
+	hl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_panel(c, Vector2(2, 32), Vector2(CW - 4, 2), _sb(EDGE, 0))
+	# fundo do ícone na cor da raridade
+	var rc: Color = BP.RAR_COL[R.rar]
+	_panel(c, Vector2(8, 40), Vector2(CW - 16, 86), _sb(Color(rc.r, rc.g, rc.b, 0.1), 6))
+	var IC: Array = icon_of(R)
+	var ic := _tex(c, IC[0], Vector2(20, 44), Vector2(CW - 40, 78), IC[1])
+	var nm := _label(c, String(R.name).to_upper(), Vector2(4, 128), 14)
+	nm.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	nm.custom_minimum_size = Vector2(CW - 8, 38)
+	nm.size = Vector2(CW - 8, 38)
+	nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	nm.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	nm.add_theme_constant_override("line_spacing", -4)
+	var sb := _label(c, sub_of(R), Vector2(4, 166), 13, rc.lightened(0.25))
+	sb.size = Vector2(CW - 8, 22)
+	sb.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	# estados
+	var lock := _tex(c, load("res://assets/icons/lock.svg"), Vector2(CW * 0.5 - 20, 62), Vector2(40, 40))
+	var shade := _panel(c, Vector2.ZERO, Vector2(CW, CH), _sb(Color(0, 0, 0, 0.55), 6))
+	var chk := _panel(c, Vector2(CW - 34, 38), Vector2(28, 28), _sb(Color(0.3, 0.8, 0.35), 14))
+	_tex(chk, load("res://assets/icons/check.svg"), Vector2(5, 5), Vector2(18, 18), INK)
+	var strip := _panel(c, Vector2(2, CH - 30), Vector2(CW - 4, 28), _sb(acc, 4))
+	var stl := _label(strip, "COLETAR", Vector2.ZERO, 17, INK)
+	stl.size = Vector2(CW - 4, 28)
+	stl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	stl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	return {"lv": lv, "tr": tr, "c": c, "ic": ic, "lock": lock, "shade": shade, "chk": chk, "strip": strip, "sub": sb}
+
+# ---------------- estado ----------------
+func _refresh() -> void:
+	var B := BP.data()
+	var li := BP.level_info()
+	var lv := int(li[0])
+	_lv_lb.text = "NÍV. %d" % lv
+	_big_lv.text = str(lv)
+	_dz_lb.text = BP._num(int(Game.profile.get("dz", 0)))
+	var maxed := lv >= BP.cap()
+	_xp_lb.text = ("NÍVEL MÁXIMO" if lv >= BP.MAX_LV else ("%s / %s XP" % [BP._num(int(li[1])), BP._num(int(li[2]))])) if not maxed or lv >= BP.MAX_LV else "NÍVEL 100  ·  ATUALIZE PARA O DEAD PASS"
+	var k := 1.0 if maxed else clampf(float(li[1]) / float(li[2]), 0.0, 1.0)
+	_bar.size.x = maxf(6.0, (_bar_w - 6.0) * k)
+	(_bar.get_theme_stylebox("panel") as StyleBoxFlat).bg_color = (GOLD if lv > BP.MAX_ZONE else CYAN).darkened(0.2)
+	for tr in _rows:
+		var got := 0
+		for cd in _rows[tr].cards:
+			var st := BP.state(tr, int(cd.lv))
+			(cd.lock as Control).visible = st == 0 or st == 3
+			(cd.ic as Control).modulate.a = 0.35 if st == 0 or st == 3 else 1.0
+			(cd.shade as Control).visible = st == 2
+			(cd.chk as Control).visible = st == 2
+			(cd.strip as Control).visible = st == 1
+			(cd.sub as Control).visible = st != 1
+			if st == 2:
+				got += 1
+		var cn: Label = (_rows[tr].panel as Control).get_node("Cnt")
+		cn.text = "%d de %d coletados" % [got, (_rows[tr].cards as Array).size()]
+	# Dead Pass: comprar / atualizar / ativo
+	for ch in _dead_box.get_children():
+		ch.queue_free()
+	if not bool(B.dead):
+		var b := _button(_dead_box, Vector2(0, 14), Vector2(176, 56), "", RED.darkened(0.15), Color.WHITE, _ask_dead)
+		b.get_node("L").text = "COMPRAR"
+		b.get_node("L").position.y = -9
+		var pr := _label(b, BP._num(BP.DEAD_PRICE), Vector2(70, 26), 18, GOLD)
+		pr.size = Vector2(60, 24)
+		_tex(b, load("res://assets/ui/moeda_dz.png"), Vector2(44, 28), Vector2(22, 22))
+	elif BP.can_upgrade():
+		var b2 := _button(_dead_box, Vector2(0, 14), Vector2(176, 56), "ATUALIZAR", GOLD, INK, _upgrade, 24)
+		b2.set_meta("pulse", true)
+	elif not bool(B.upg):
+		_label(_dead_box, "ATIVO", Vector2(0, 14), 22, GOLD)
+		var l := _label(_dead_box, "Libera no nível 100", Vector2(0, 42), 15, Color(0.7, 0.72, 0.75), false)
+		l.size = Vector2(176, 22)
+	else:
+		_label(_dead_box, "ATIVO", Vector2(0, 14), 22, GOLD)
+		_label(_dead_box, "NÍVEIS 101 A 200", Vector2(0, 44), 16, Color(0.7, 0.72, 0.75), false)
+	# botões de baixo
+	var can_lv := lv < BP.cap()
+	_buy_btn.get_node("L").text = "+1 NÍVEL  ·  %d DZ" % BP.LEVEL_PRICE
+	_buy_btn.disabled = not can_lv
+	_buy_btn.modulate.a = 1.0 if can_lv else 0.4
+	var n := BP.claimable()
+	_all_btn.get_node("L").text = "COLETAR TUDO (%d)" % n
+	_all_btn.disabled = n == 0
+	_all_btn.modulate.a = 1.0 if n > 0 else 0.4
+	# próxima recompensa
+	for ch in _next_ic.get_children():
+		ch.queue_free()
+	var nxt := _next_reward(lv)
+	if nxt.is_empty():
+		_next_lb.text = "TUDO LIBERADO"
+	else:
+		var tr2 := String(nxt.tr)
+		_next_lb.text = "%s NÍV. %d\n%s" % ["DEAD PASS" if tr2 == "dead" else "ZONE PASS", int(nxt.lv), String(nxt.r.name)]
+		_next_lb.add_theme_color_override("font_color", GOLD if tr2 == "dead" else CYAN)
+		var IC: Array = icon_of(nxt.r)
+		_tex(_next_ic, IC[0], Vector2(8, 8), _next_ic.size - Vector2(16, 16), IC[1])
+	_time_lb.text = "TERMINA EM %s" % BP.left_text()
+
+func _next_reward(lv: int) -> Dictionary:
+	for tr in ["zone", "dead"]:
+		var keys: Array = (S[tr] as Dictionary).keys()
+		keys.sort()
+		for l in keys:
+			if int(l) > lv:
+				return {"tr": tr, "lv": int(l), "r": S[tr][l]}
+	return {}
+
+## cada fileira começa no primeiro prêmio que ainda falta coletar
+func _jump_rows() -> void:
+	for tr in _rows:
+		var R: Dictionary = _rows[tr]
+		var i := 0
+		for j in (R.cards as Array).size():
+			if BP.state(tr, int(R.cards[j].lv)) != 2:
+				i = j
+				break
+		R.scroll = clampf(maxf(0, i - 1) * (CW + GAP), 0.0, float(R.max))
+
+func _process(dt: float) -> void:
+	_t += dt
+	_sec += dt
+	if _sec > 1.0:
+		_sec = 0.0
+		_time_lb.text = "TERMINA EM %s" % BP.left_text()
+	for tr in _rows:
+		var R: Dictionary = _rows[tr]
+		if not _drag.has(tr) and absf(float(R.vel)) > 1.0:
+			R.scroll = clampf(float(R.scroll) + float(R.vel) * dt, 0.0, float(R.max))
+			R.vel = float(R.vel) * pow(0.04, dt)
+		(R.content as Control).position.x = -float(R.scroll)
+		# cartões liberados piscam a borda
+		var a := 0.55 + 0.45 * sin(_t * 5.0)
+		for cd in R.cards:
+			var sb: StyleBoxFlat = (cd.c as Panel).get_theme_stylebox("panel")
+			if (cd.strip as Control).visible:
+				var acc := GOLD if tr == "dead" else CYAN
+				sb.border_color = Color(acc.r, acc.g, acc.b, a)
+				sb.set_border_width_all(3)
+			else:
+				sb.border_color = EDGE
+				sb.set_border_width_all(2)
+	for b in _dead_box.get_children():
+		if b.has_meta("pulse"):
+			b.modulate = Color(1, 1, 1).lerp(Color(1.2, 1.1, 0.9), 0.5 + 0.5 * sin(_t * 4.0))
+
+# ---------------- toque: arrastar rola, tocar coleta ----------------
+func _row_input(tr: String, ev: InputEvent) -> void:
+	var R: Dictionary = _rows[tr]
+	if ev is InputEventMouseButton and (ev as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
+		var mb := ev as InputEventMouseButton
+		if mb.pressed:
+			_drag[tr] = {"p0": mb.position.x, "s0": float(R.scroll), "moved": false, "last": mb.position.x}
+			R.vel = 0.0
+		elif _drag.has(tr):
+			var d: Dictionary = _drag[tr]
+			_drag.erase(tr)
+			if not bool(d.moved):
+				_tap(tr, mb.position.x + float(R.scroll))
+	elif ev is InputEventMouseButton and (ev as InputEventMouseButton).pressed:
+		var bi := (ev as InputEventMouseButton).button_index
+		if bi == MOUSE_BUTTON_WHEEL_DOWN or bi == MOUSE_BUTTON_WHEEL_UP:
+			R.scroll = clampf(float(R.scroll) + (140.0 if bi == MOUSE_BUTTON_WHEEL_DOWN else -140.0), 0.0, float(R.max))
+	elif ev is InputEventMouseMotion and _drag.has(tr):
+		var mm := ev as InputEventMouseMotion
+		var d2: Dictionary = _drag[tr]
+		if not bool(d2.moved) and absf(mm.position.x - float(d2.p0)) > 14.0:
+			d2.moved = true
+		if bool(d2.moved):
+			R.scroll = clampf(float(d2.s0) - (mm.position.x - float(d2.p0)), 0.0, float(R.max))
+			R.vel = lerpf(float(R.vel), -(mm.position.x - float(d2.last)) / maxf(get_process_delta_time(), 0.008), 0.5)
+		d2.last = mm.position.x
+
+func _tap(tr: String, x: float) -> void:
+	var i := int(x / (CW + GAP))
+	var cards: Array = _rows[tr].cards
+	if i < 0 or i >= cards.size() or fmod(x, CW + GAP) > CW:
+		return
+	var cd: Dictionary = cards[i]
+	var st := BP.state(tr, int(cd.lv))
+	if st == 3:
+		_ask_dead()
+		return
+	if st != 1:
+		return
+	var r := BP.claim(tr, int(cd.lv))
+	if r.is_empty():
+		return
+	var c: Control = cd.c
+	c.pivot_offset = c.size * 0.5
+	var tw := create_tween()
+	tw.tween_property(c, "scale", Vector2(1.12, 1.12), 0.08)
+	tw.tween_property(c, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_show_toast([r])
+	var lv0 := int(BP.data().get("seen", 1))
+	_refresh()
+	if BP.level() > lv0:
+		_level_up(BP.level())
+
+func _claim_all() -> void:
+	var lv0 := BP.level()
+	var got := BP.claim_all()
+	if got.is_empty():
+		return
+	_show_toast(got)
+	_refresh()
+	if BP.level() > lv0:
+		_level_up(BP.level())
+
+func _reward_text(r: Dictionary) -> String:
+	match String(r.t):
+		"din":
+			return "+%s Dinheiro" % BP._num(int(r.n))
+		"dz":
+			return "+%d Moedas DZ" % int(r.n)
+		"xp":
+			return "+%s XP do passe" % BP._num(int(r.n))
+		"caixa":
+			var s := "%s: +%s Dinheiro" % [String(r.name), BP._num(int(r.get("din", 0)))]
+			if int(r.get("dz", 0)) > 0:
+				s += " e +%d DZ" % int(r.dz)
+			return s
+	return "%s: %s" % [BP.TYPE_NAME[r.t].capitalize(), String(r.name)]
+
+func _show_toast(list: Array) -> void:
+	var l: Label = _toast.get_node("L")
+	var ic: TextureRect = _toast.get_node("I")
+	if list.size() == 1:
+		l.text = _reward_text(list[0])
+	else:
+		var din := 0
+		var dz := 0
+		for r in list:
+			if String(r.t) == "din":
+				din += int(r.n)
+			elif String(r.t) == "dz":
+				dz += int(r.n)
+			din += int(r.get("din", 0))
+			dz += int(r.get("dz", 0)) if String(r.t) != "dz" else 0
+		l.text = "%d prêmios coletados" % list.size() + (("  ·  +%s Dinheiro" % BP._num(din)) if din > 0 else "")
+	var IC: Array = icon_of(list[0])
+	ic.texture = IC[0]
+	ic.modulate = IC[1]
+	_toast.visible = true
+	_toast.modulate.a = 1.0
+	if _toast.has_meta("tw"):
+		var old: Tween = _toast.get_meta("tw")
+		if old and old.is_valid():
+			old.kill()
+	var tw := create_tween()
+	tw.tween_interval(2.2)
+	tw.tween_property(_toast, "modulate:a", 0.0, 0.4)
+	tw.tween_callback(func(): _toast.visible = false)
+	_toast.set_meta("tw", tw)
+
+# ---------------- compras ----------------
+func _ask_dead() -> void:
+	var B := BP.data()
+	if bool(B.dead):
+		return
+	_confirm("DEAD PASS", "Libera a trilha premium da Temporada %d: mais 100 níveis (101 a 200) e todos os prêmios do Dead Pass." % int(S.n),
+		BP.DEAD_PRICE, func():
+			if BP.buy_dead():
+				_refresh()
+			else:
+				_no_dz())
+
+func _ask_level() -> void:
+	if BP.level() >= BP.cap():
+		return
+	_confirm("COMPRAR NÍVEL", "Sobe do nível %d para o %d agora." % [BP.level(), BP.level() + 1], BP.LEVEL_PRICE, func():
+		var lv0 := BP.level()
+		if BP.buy_levels(1):
+			_refresh()
+			if BP.level() > lv0:
+				_level_up(BP.level())
+		else:
+			_no_dz())
+
+func _upgrade() -> void:
+	if BP.upgrade():
+		_refresh()
+		_level_up(BP.level(), true)
+
+func _no_dz() -> void:
+	_confirm("MOEDAS DZ INSUFICIENTES", "Você não tem Moedas DZ suficientes.", 0, func():
+		var sh: CanvasLayer = load("res://scripts/shop.gd").new()
+		add_child(sh)
+		sh.tree_exited.connect(func():
+			if is_inside_tree():
+				_refresh()), "LOJA")
+
+func _missions() -> void:
+	var ms: CanvasLayer = load("res://scripts/missions_screen.gd").new()
+	add_child(ms)
+	ms.layer = layer + 2
+	ms.tree_exited.connect(func():
+		if is_inside_tree():
+			_refresh())
+
+## janela de confirmação (preço em Moedas DZ; 0 = sem preço)
+func _confirm(title: String, txt: String, price: int, ok: Callable, ok_txt := "CONFIRMAR") -> void:
+	if _ov:
+		_ov.queue_free()
+	_ov = ColorRect.new()
+	(_ov as ColorRect).color = Color(0, 0, 0, 0.72)
+	_ov.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_ov.mouse_filter = Control.MOUSE_FILTER_STOP
+	root.add_child(_ov)
+	var w := 560.0
+	var h := 300.0
+	var p := _metal(_ov, (_vs - Vector2(w, h)) * 0.5, Vector2(w, h), GOLD.darkened(0.4), 2)
+	var tl := _label(p, title, Vector2(0, 18), 32, GOLD)
+	tl.size = Vector2(w, 40)
+	tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var bl := _label(p, txt, Vector2(40, 70), 20, Color(0.85, 0.87, 0.9), false)
+	bl.size = Vector2(w - 80, 90)
+	bl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	bl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if price > 0:
+		var pr := _label(p, BP._num(price), Vector2(w * 0.5 - 10, 166), 30, GOLD)
+		_tex(p, load("res://assets/ui/moeda_dz.png"), Vector2(w * 0.5 - 52, 168), Vector2(36, 36))
+		pr.size = Vector2(120, 40)
+	var ov := _ov
+	_button(p, Vector2(40, h - 74), Vector2(220, 54), "CANCELAR", METAL2, Color.WHITE, func():
+		ov.queue_free()
+		_ov = null, 22)
+	_button(p, Vector2(w - 260, h - 74), Vector2(220, 54), ok_txt, GOLD, INK, func():
+		ov.queue_free()
+		_ov = null
+		ok.call(), 22)
+
+## animação de nível novo (some sozinha ou com um toque)
+func _level_up(lv: int, dead_open := false) -> void:
+	BP.data()["seen"] = lv
+	Game.save()
+	var ov := ColorRect.new()
+	ov.color = Color(0, 0, 0, 0.0)
+	ov.set_anchors_preset(Control.PRESET_FULL_RECT)
+	ov.mouse_filter = Control.MOUSE_FILTER_STOP
+	root.add_child(ov)
+	var acc := GOLD if lv > BP.MAX_ZONE or dead_open else CYAN
+	var c := _vs * 0.5
+	var rays := Control.new()
+	rays.position = c
+	rays.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rays.draw.connect(func():
+		for i in 16:
+			var a := TAU * i / 16.0
+			var pts := PackedVector2Array([Vector2.ZERO, Vector2(cos(a - 0.08), sin(a - 0.08)) * 520.0, Vector2(cos(a + 0.08), sin(a + 0.08)) * 520.0])
+			rays.draw_colored_polygon(pts, Color(acc.r, acc.g, acc.b, 0.08)))
+	ov.add_child(rays)
+	var box := Control.new()
+	box.position = c - Vector2(300, 150)
+	box.size = Vector2(600, 300)
+	box.pivot_offset = Vector2(300, 150)
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ov.add_child(box)
+	_diamond(box, Vector2(300, 150), 130, Color(acc.r, acc.g, acc.b, 0.25))
+	var t1 := _label(box, "DEAD PASS LIBERADO" if dead_open else "NÍVEL", Vector2(0, 0), 30, acc)
+	t1.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+	t1.add_theme_constant_override("outline_size", 8)
+	t1.size = Vector2(600, 40)
+	t1.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var t2 := _label(box, str(lv), Vector2(0, 58), 130, Color.WHITE)
+	t2.size = Vector2(600, 170)
+	t2.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	t2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	t2.add_theme_color_override("font_outline_color", acc.darkened(0.4))
+	t2.add_theme_constant_override("outline_size", 10)
+	var t3 := _label(box, "ZONE PASS" if lv <= BP.MAX_ZONE and not dead_open else "DEAD PASS", Vector2(0, 262), 22, Color(0.8, 0.82, 0.85))
+	t3.size = Vector2(600, 30)
+	t3.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.scale = Vector2(0.3, 0.3)
+	box.modulate.a = 0.0
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(ov, "color:a", 0.75, 0.25)
+	tw.tween_property(box, "scale", Vector2.ONE, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(box, "modulate:a", 1.0, 0.25)
+	tw.tween_property(rays, "rotation", 0.6, 2.2)
+	var done := func():
+		if is_instance_valid(ov):
+			var t := create_tween()
+			t.tween_property(ov, "modulate:a", 0.0, 0.3)
+			t.tween_callback(ov.queue_free)
+	ov.gui_input.connect(func(ev):
+		if ev is InputEventMouseButton and ev.pressed:
+			done.call())
+	get_tree().create_timer(2.2).timeout.connect(done)

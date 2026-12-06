@@ -1,0 +1,269 @@
+## PASSE DE BATALHA: regras, XP e progresso (sem tela). A tela fica em battle_pass_screen.gd e as
+## temporadas (itens de cada uma) em battle_pass_seasons.gd.
+##  - 200 níveis por temporada: ZONE PASS (1 a 100, grátis) e DEAD PASS (101 a 200, pago com Moedas DZ).
+##    Chegando ao nível 100 com todos os prêmios do Zone Pass coletados, quem tem o Dead Pass ATUALIZA e
+##    continua subindo até o 200. Os prêmios do Dead Pass só saem para quem comprou.
+##  - XP progressivo: cada nível pede um pouco mais que o anterior; os do Dead Pass pedem bem mais.
+##  - XP vem das partidas (record_match, chamado pelo fim de partida) e das missões recebidas
+##    (missions.gd: diárias, semanais e desafios). Dá também para comprar níveis.
+##  - Temporada: 8 semanas, contadas a partir de EPOCH; virou a temporada, o progresso zera e os prêmios mudam.
+##  - Progresso em Game.profile["bp"]: {season, xp, dead (comprou), upg (atualizou), gz/gd (níveis coletados), seen}.
+extends RefCounted
+
+const SEASONS_DATA := preload("res://scripts/battle_pass_seasons.gd")
+const EPOCH := 1796083200            # 01/12/2026 00:00 (UTC); a temporada vira à meia-noite do aparelho
+const SEASON_DAYS := 56
+const MAX_ZONE := 100
+const MAX_LV := 200
+const DEAD_PRICE := 600              # Moedas DZ
+const LEVEL_PRICE := 100             # Moedas DZ por nível comprado
+const XP_MISSION := {"d": 500, "w": 2000, "c": 4000}
+const XP_CARD := 1500                # cartão de XP (prêmio)
+const GAPS := [3, 4, 5, 3, 5, 4, 4, 3, 5]     # níveis entre um prêmio e o próximo
+const RAR_COL := {"comum": Color(0.62, 0.66, 0.7), "raro": Color(0.25, 0.6, 1.0), "epico": Color(0.68, 0.35, 1.0),
+	"lendario": Color(1.0, 0.62, 0.15)}
+const RAR_NAME := {"comum": "COMUM", "raro": "RARO", "epico": "ÉPICO", "lendario": "LENDÁRIO"}
+const TYPE_NAME := {"skin": "TRAJE", "mascara": "MÁSCARA", "capacete": "CAPACETE", "mochila": "MOCHILA", "colete": "COLETE",
+	"paraquedas": "PARAQUEDAS", "gesto": "GESTO", "chaveiro": "CHAVEIRO", "spray": "SPRAY", "emblema": "EMBLEMA",
+	"titulo": "TÍTULO", "pintura": "PINTURA", "din": "DINHEIRO", "dz": "MOEDAS DZ", "caixa": "CAIXA", "xp": "CARTÃO DE XP"}
+## caixas: [nome, dinheiro mínimo, dinheiro máximo, Moedas DZ]
+const BOXES := {"comum": ["Caixa de Suprimentos", 300, 600, 0], "raro": ["Caixa Tática", 800, 1500, 5],
+	"epico": ["Caixa de Elite", 1800, 2600, 15], "lendario": ["Caixa Lendária", 4000, 6000, 50]}
+
+# ---------------- tempo e temporada ----------------
+static func _local() -> int:
+	return int(Time.get_unix_time_from_system()) + int(Time.get_time_zone_from_system().get("bias", 0)) * 60
+
+static func season_index() -> int:
+	return maxi(0, int(floor((_local() - EPOCH) / float(SEASON_DAYS * 86400))))
+
+## dados da temporada atual: número, nome, cor e as duas trilhas montadas
+static func season() -> Dictionary:
+	var i := season_index()
+	var D: Dictionary = SEASONS_DATA.SEASONS[i % SEASONS_DATA.SEASONS.size()]
+	return {"n": i + 1, "name": String(D.name), "col": D.col, "zone": _track(D.zone, 1, MAX_ZONE, i * 2 + 1),
+		"dead": _track(D.dead, MAX_ZONE + 1, MAX_LV, i * 2 + 2)}
+
+static func left() -> int:
+	return (EPOCH + (season_index() + 1) * SEASON_DAYS * 86400) - _local()
+
+static func left_text() -> String:
+	var s := maxi(0, left())
+	return "%dD %dH %02dMIN" % [s / 86400, (s % 86400) / 3600, (s % 3600) / 60]
+
+## trilha: {nível: prêmio}. Níveis com prêmio a cada 3-5 níveis (sempre o primeiro e o último);
+## os itens especiais vão espalhados (o último no fim) e o resto é recheio (dinheiro, DZ, caixas, XP).
+static func _track(items: Array, a: int, b: int, salt: int) -> Dictionary:
+	var lv := [a]
+	var gi := salt % GAPS.size()
+	while true:
+		var nx: int = lv[-1] + int(GAPS[gi % GAPS.size()])
+		gi += 1
+		if nx >= b - 1:
+			break
+		lv.append(nx)
+	if lv[-1] != b:
+		lv.append(b)
+	var out := {}
+	var n := lv.size()
+	var k := items.size()
+	var spots := {}
+	for j in k:
+		# espalha os especiais: o último fica no último nível
+		spots[int(round(float(j + 1) / k * (n - 1)))] = items[j]
+	var dead := a > MAX_ZONE
+	var fill := 0
+	for j in n:
+		if spots.has(j):
+			out[lv[j]] = (spots[j] as Dictionary).duplicate()
+			continue
+		var t := fill % 5
+		fill += 1
+		var tier := clampi(int(float(lv[j] - a) / (b - a) * 3.0), 0, 2)
+		match t:
+			0, 3:
+				var v: int = [500, 1000, 2000][tier] * (2 if dead else 1)
+				out[lv[j]] = {"t": "din", "n": v, "name": "%s Dinheiro" % _num(v), "rar": "comum"}
+			1:
+				var v2: int = [10, 20, 40][tier] * (2 if dead else 1)
+				out[lv[j]] = {"t": "dz", "n": v2, "name": "%d Moedas DZ" % v2, "rar": "raro"}
+			2:
+				var r: String = (["raro", "epico", "lendario"] if dead else ["comum", "raro", "epico"])[tier]
+				out[lv[j]] = {"t": "caixa", "id": r, "name": String(BOXES[r][0]), "rar": r}
+			4:
+				out[lv[j]] = {"t": "xp", "n": XP_CARD, "name": "Cartão de XP", "rar": "raro"}
+	return out
+
+static func _num(v: int) -> String:
+	var s := str(v)
+	var out := ""
+	while s.length() > 3:
+		out = "." + s.substr(s.length() - 3) + out
+		s = s.substr(0, s.length() - 3)
+	return s + out
+
+# ---------------- XP ----------------
+## XP para passar do nível lv para o lv + 1
+static func need(lv: int) -> int:
+	if lv < MAX_ZONE:
+		return 200 + 20 * lv
+	return 1800 + 12 * (lv - MAX_ZONE)
+
+# ---------------- dados do jogador ----------------
+static func data() -> Dictionary:
+	var P: Dictionary = Game.profile
+	var sid := season_index()
+	if not (P.get("bp") is Dictionary) or int(P["bp"].get("season", -1)) != sid:
+		# temporada nova (ou primeira vez): tudo do zero
+		P["bp"] = {"season": sid, "xp": 0, "dead": false, "upg": false, "gz": [], "gd": [], "seen": 1}
+	return P["bp"]
+
+## nível máximo que dá para alcançar agora (100 até atualizar para o Dead Pass)
+static func cap() -> int:
+	var B := data()
+	return MAX_LV if bool(B.upg) else MAX_ZONE
+
+## [nível, XP dentro do nível, XP do nível] (o XP que passa do limite fica guardado para depois de atualizar)
+static func level_info() -> Array:
+	var x := int(data().xp)
+	var lv := 1
+	var c := cap()
+	while lv < c and x >= need(lv):
+		x -= need(lv)
+		lv += 1
+	if lv >= c:
+		return [c, need(c), need(c)]
+	return [lv, x, need(lv)]
+
+static func level() -> int:
+	return int(level_info()[0])
+
+static func add_xp(v: int) -> void:
+	if v <= 0:
+		return
+	var B := data()
+	B.xp = int(B.xp) + v
+	Game.profile["pass_level"] = level()
+
+## XP de uma partida (fim de partida)
+static func record_match(st: Dictionary, win: bool) -> int:
+	var place := int(st.get("place", 0))
+	var total := maxi(1, int(st.get("total", 100)))
+	var v := 120 + int(st.get("kills", 0)) * 60 + int(st.get("time", 0)) / 60 * 15
+	if place > 0:
+		v += int(300.0 * float(total - place) / float(total))
+	if win:
+		v += 400
+	add_xp(v)
+	return v
+
+# ---------------- prêmios ----------------
+## estado de um prêmio: 0 bloqueado, 1 pode coletar, 2 coletado, 3 bloqueado por não ter o Dead Pass
+static func state(track: String, lv: int) -> int:
+	var B := data()
+	var got: Array = B.gz if track == "zone" else B.gd
+	if got.has(lv):
+		return 2
+	if track == "dead" and not bool(B.dead):
+		return 3
+	return 1 if level() >= lv else 0
+
+static func zone_done() -> bool:
+	var S := season()
+	for lv in S.zone:
+		if state("zone", int(lv)) != 2:
+			return false
+	return true
+
+## dá para atualizar para o Dead Pass (nível 100 e todo o Zone Pass coletado)
+static func can_upgrade() -> bool:
+	var B := data()
+	return not bool(B.upg) and level() >= MAX_ZONE and zone_done()
+
+static func buy_dead() -> bool:
+	var P: Dictionary = Game.profile
+	var B := data()
+	if bool(B.dead) or int(P.get("dz", 0)) < DEAD_PRICE:
+		return false
+	P["dz"] = int(P.get("dz", 0)) - DEAD_PRICE
+	B.dead = true
+	Game.save()
+	return true
+
+static func upgrade() -> bool:
+	var B := data()
+	if not bool(B.dead) or not can_upgrade():
+		return false
+	B.upg = true
+	Game.save()
+	return true
+
+## compra n níveis (o XP que falta até o nível seguinte, n vezes)
+static func buy_levels(n: int) -> bool:
+	var P: Dictionary = Game.profile
+	var li := level_info()
+	n = mini(n, cap() - int(li[0]))
+	if n <= 0 or int(P.get("dz", 0)) < LEVEL_PRICE * n:
+		return false
+	P["dz"] = int(P.get("dz", 0)) - LEVEL_PRICE * n
+	var v := int(li[2]) - int(li[1])
+	for i in range(1, n):
+		v += need(int(li[0]) + i)
+	add_xp(v)
+	Game.save()
+	return true
+
+## coleta o prêmio; devolve o que foi dado ({} se não pode): {name, t, n?, din?, dz?}
+static func claim(track: String, lv: int) -> Dictionary:
+	if state(track, lv) != 1:
+		return {}
+	var S := season()
+	var R: Dictionary = S[track][lv]
+	var B := data()
+	(B.gz if track == "zone" else B.gd).append(lv)
+	var P: Dictionary = Game.profile
+	var out := R.duplicate()
+	match String(R.t):
+		"din":
+			P.coins = int(P.coins) + int(R.n)
+		"dz":
+			P["dz"] = int(P.get("dz", 0)) + int(R.n)
+		"xp":
+			add_xp(int(R.n))
+		"caixa":
+			var bx: Array = BOXES[String(R.id)]
+			var din := randi_range(int(bx[1]), int(bx[2])) / 10 * 10
+			P.coins = int(P.coins) + din
+			P["dz"] = int(P.get("dz", 0)) + int(bx[3])
+			out["din"] = din
+			out["dz"] = int(bx[3])
+		_:
+			# item da conta: fica guardado no inventário do passe
+			if not (P.get("bp_items") is Array):
+				P["bp_items"] = []
+			(P["bp_items"] as Array).append({"id": String(R.id), "t": String(R.t), "name": String(R.name),
+				"rar": String(R.rar), "season": int(S.n)})
+	Game.save()
+	return out
+
+## coleta tudo o que dá; devolve a lista do que saiu
+static func claim_all() -> Array:
+	var S := season()
+	var got := []
+	for tr in ["zone", "dead"]:
+		var keys: Array = (S[tr] as Dictionary).keys()
+		keys.sort()
+		for lv in keys:
+			var r := claim(tr, int(lv))
+			if not r.is_empty():
+				got.append(r)
+	return got
+
+static func claimable() -> int:
+	var S := season()
+	var n := 0
+	for tr in ["zone", "dead"]:
+		for lv in S[tr]:
+			if state(tr, int(lv)) == 1:
+				n += 1
+	return n

@@ -197,6 +197,9 @@ static func claim_mission(tab: String, i: int) -> bool:
 	if not (T.get("got") is Array):
 		T["got"] = []
 	(T["got"] as Array).append(i)
+	# cada missão recebida dá XP do Passe de Batalha (battle_pass.gd)
+	var BP = load("res://scripts/battle_pass.gd")
+	BP.add_xp(int(BP.XP_MISSION.get(tab, 0)))
 	Game.save()
 	return true
 

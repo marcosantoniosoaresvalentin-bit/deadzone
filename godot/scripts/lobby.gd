@@ -773,10 +773,11 @@ func _team_go(d: Dictionary) -> void:
 	Game.save()
 	Game.go_match()
 
+## PASSE DE BATALHA em tela cheia (scripts/battle_pass_screen.gd)
 func _pass() -> void:
-	var m := DZUI.modal(self, "PASSE DE BATALHA")
-	for i in range(1, 11):
-		DZUI.row(m.list, "Nível %d" % i, "Recompensa", Game.profile.pass_level >= i)
+	var bp: CanvasLayer = load("res://scripts/battle_pass_screen.gd").new()
+	bp.lobby = self
+	add_child(bp)
 
 func _gift() -> void:
 	var today := Time.get_date_string_from_system()

@@ -1,0 +1,100 @@
+## TEMPORADAS DO PASSE DE BATALHA (só dados). Para uma temporada nova basta acrescentar um bloco em SEASONS:
+##  - name: nome da temporada; col: cor de destaque do fundo;
+##  - zone: itens especiais do ZONE PASS (níveis 1 a 100, grátis), em ordem — o último é o do nível 100;
+##  - dead: itens especiais do DEAD PASS (níveis 101 a 200, pago), em ordem — o último é o do nível 200.
+## Os níveis com recompensa e os prêmios de recheio (dinheiro, Moedas DZ, caixas, cartões de XP) são montados
+## por battle_pass.gd; os itens especiais entram espalhados entre eles. Nem todo nível tem prêmio (3 a 5 níveis
+## entre um e outro). Quando a lista acaba, as temporadas recomeçam com o número seguinte (Temporada 4 usa a 1...).
+## Item: {"t": tipo, "id": identificador, "name": nome, "rar": comum/raro/epico/lendario}
+## Tipos: skin, mascara, capacete, mochila, colete, paraquedas, gesto, chaveiro, spray, emblema, titulo, pintura.
+extends RefCounted
+
+const SEASONS := [
+	{
+		"name": "MARCO ZERO", "col": Color(0.2, 0.85, 0.95),
+		"zone": [
+			{"t": "titulo", "id": "s1_t_recruta", "name": "Recruta da Zona", "rar": "comum"},
+			{"t": "spray", "id": "s1_sp_caveira", "name": "Spray Caveira", "rar": "comum"},
+			{"t": "chaveiro", "id": "s1_ch_placa", "name": "Chaveiro Placa", "rar": "raro"},
+			{"t": "emblema", "id": "s1_em_marco", "name": "Emblema Marco Zero", "rar": "raro"},
+			{"t": "capacete", "id": "s1_cap_campo", "name": "Capacete de Campo", "rar": "raro"},
+			{"t": "gesto", "id": "s1_ge_continencia", "name": "Continência", "rar": "raro"},
+			{"t": "mochila", "id": "s1_mo_patrulha", "name": "Mochila Patrulha", "rar": "epico"},
+			{"t": "pintura", "id": "s1_pi_buggy", "name": "Buggy Areia", "rar": "epico"},
+			{"t": "colete", "id": "s1_co_operador", "name": "Colete Operador", "rar": "epico"},
+			{"t": "skin", "id": "s1_sk_batedor", "name": "Batedor da Zona", "rar": "epico"},
+		],
+		"dead": [
+			{"t": "titulo", "id": "s1_t_morto", "name": "Sobrevivente Morto-Vivo", "rar": "raro"},
+			{"t": "spray", "id": "s1_sp_deadzone", "name": "Spray Deadzone", "rar": "raro"},
+			{"t": "chaveiro", "id": "s1_ch_granada", "name": "Chaveiro Granada", "rar": "epico"},
+			{"t": "emblema", "id": "s1_em_cranio", "name": "Emblema Crânio de Aço", "rar": "epico"},
+			{"t": "mascara", "id": "s1_ma_gas", "name": "Máscara de Gás", "rar": "epico"},
+			{"t": "gesto", "id": "s1_ge_sinal", "name": "Sinal de Avanço", "rar": "epico"},
+			{"t": "mochila", "id": "s1_mo_fantasma", "name": "Mochila Fantasma", "rar": "epico"},
+			{"t": "paraquedas", "id": "s1_pq_noturno", "name": "Paraquedas Noturno", "rar": "lendario"},
+			{"t": "pintura", "id": "s1_pi_heli", "name": "Helicóptero Sombra", "rar": "lendario"},
+			{"t": "colete", "id": "s1_co_blindado", "name": "Colete Blindado Ouro", "rar": "lendario"},
+			{"t": "capacete", "id": "s1_cap_ceifador", "name": "Capacete Ceifador", "rar": "lendario"},
+			{"t": "skin", "id": "s1_sk_operador", "name": "Operador Fantasma", "rar": "lendario"},
+		],
+	},
+	{
+		"name": "NOITE FECHADA", "col": Color(0.62, 0.45, 1.0),
+		"zone": [
+			{"t": "titulo", "id": "s2_t_vigia", "name": "Vigia Noturno", "rar": "comum"},
+			{"t": "spray", "id": "s2_sp_lua", "name": "Spray Lua Fria", "rar": "comum"},
+			{"t": "chaveiro", "id": "s2_ch_lanterna", "name": "Chaveiro Lanterna", "rar": "raro"},
+			{"t": "emblema", "id": "s2_em_coruja", "name": "Emblema Coruja", "rar": "raro"},
+			{"t": "gesto", "id": "s2_ge_silencio", "name": "Silêncio", "rar": "raro"},
+			{"t": "capacete", "id": "s2_cap_visao", "name": "Capacete Visão Noturna", "rar": "raro"},
+			{"t": "mochila", "id": "s2_mo_escuro", "name": "Mochila Breu", "rar": "epico"},
+			{"t": "pintura", "id": "s2_pi_buggy", "name": "Buggy Meia-Noite", "rar": "epico"},
+			{"t": "colete", "id": "s2_co_tatico", "name": "Colete Tático Grafite", "rar": "epico"},
+			{"t": "skin", "id": "s2_sk_sentinela", "name": "Sentinela", "rar": "epico"},
+		],
+		"dead": [
+			{"t": "titulo", "id": "s2_t_cacador", "name": "Caçador da Noite", "rar": "raro"},
+			{"t": "spray", "id": "s2_sp_olhos", "name": "Spray Olhos no Escuro", "rar": "raro"},
+			{"t": "chaveiro", "id": "s2_ch_faca", "name": "Chaveiro Faca", "rar": "epico"},
+			{"t": "emblema", "id": "s2_em_eclipse", "name": "Emblema Eclipse", "rar": "epico"},
+			{"t": "mascara", "id": "s2_ma_capuz", "name": "Capuz Fantasma", "rar": "epico"},
+			{"t": "gesto", "id": "s2_ge_sumir", "name": "Sumir na Fumaça", "rar": "epico"},
+			{"t": "mochila", "id": "s2_mo_corvo", "name": "Mochila Corvo", "rar": "epico"},
+			{"t": "paraquedas", "id": "s2_pq_eclipse", "name": "Paraquedas Eclipse", "rar": "lendario"},
+			{"t": "pintura", "id": "s2_pi_heli", "name": "Helicóptero Breu", "rar": "lendario"},
+			{"t": "colete", "id": "s2_co_noite", "name": "Colete Noite Fechada", "rar": "lendario"},
+			{"t": "capacete", "id": "s2_cap_corvo", "name": "Capacete Corvo", "rar": "lendario"},
+			{"t": "skin", "id": "s2_sk_espectro", "name": "Espectro Noturno", "rar": "lendario"},
+		],
+	},
+	{
+		"name": "TEMPESTADE DE AÇO", "col": Color(1.0, 0.55, 0.2),
+		"zone": [
+			{"t": "titulo", "id": "s3_t_ferreiro", "name": "Ferreiro de Guerra", "rar": "comum"},
+			{"t": "spray", "id": "s3_sp_raio", "name": "Spray Raio", "rar": "comum"},
+			{"t": "chaveiro", "id": "s3_ch_engrenagem", "name": "Chaveiro Engrenagem", "rar": "raro"},
+			{"t": "emblema", "id": "s3_em_bigorna", "name": "Emblema Bigorna", "rar": "raro"},
+			{"t": "gesto", "id": "s3_ge_punho", "name": "Punho de Aço", "rar": "raro"},
+			{"t": "capacete", "id": "s3_cap_rebite", "name": "Capacete Rebitado", "rar": "raro"},
+			{"t": "mochila", "id": "s3_mo_sucata", "name": "Mochila Sucata", "rar": "epico"},
+			{"t": "pintura", "id": "s3_pi_buggy", "name": "Buggy Ferrugem", "rar": "epico"},
+			{"t": "colete", "id": "s3_co_placas", "name": "Colete de Placas", "rar": "epico"},
+			{"t": "skin", "id": "s3_sk_soldador", "name": "Soldador", "rar": "epico"},
+		],
+		"dead": [
+			{"t": "titulo", "id": "s3_t_tempestade", "name": "Olho da Tempestade", "rar": "raro"},
+			{"t": "spray", "id": "s3_sp_trovao", "name": "Spray Trovão", "rar": "raro"},
+			{"t": "chaveiro", "id": "s3_ch_bala", "name": "Chaveiro Bala de Ouro", "rar": "epico"},
+			{"t": "emblema", "id": "s3_em_aco", "name": "Emblema Aço Vivo", "rar": "epico"},
+			{"t": "mascara", "id": "s3_ma_ferro", "name": "Máscara de Ferro", "rar": "epico"},
+			{"t": "gesto", "id": "s3_ge_martelo", "name": "Martelada", "rar": "epico"},
+			{"t": "mochila", "id": "s3_mo_blindada", "name": "Mochila Blindada", "rar": "epico"},
+			{"t": "paraquedas", "id": "s3_pq_trovao", "name": "Paraquedas Trovão", "rar": "lendario"},
+			{"t": "pintura", "id": "s3_pi_heli", "name": "Helicóptero Cromado", "rar": "lendario"},
+			{"t": "colete", "id": "s3_co_titanio", "name": "Colete Titânio", "rar": "lendario"},
+			{"t": "capacete", "id": "s3_cap_tita", "name": "Capacete Titã", "rar": "lendario"},
+			{"t": "skin", "id": "s3_sk_tita", "name": "Titã de Aço", "rar": "lendario"},
+		],
+	},
+]

@@ -123,6 +123,7 @@ func _save_profile(st: Dictionary) -> Dictionary:
 		"time": int(st.get("time", 0)), "win": win, "rp": rp})
 	P["history"] = H.slice(0, 20)
 	load("res://scripts/missions.gd").record(st, win)
+	load("res://scripts/battle_pass.gd").record_match(st, win)      # XP do Passe de Batalha
 	Game.save()
 	return {"xp": xp, "coins": coins, "lvl0": lvl0, "lv": lv}
 
