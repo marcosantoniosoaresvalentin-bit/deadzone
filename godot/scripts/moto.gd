@@ -1,0 +1,527 @@
+## MOTO: moto de trilha com física (VehicleBody3D) para dois (piloto e garupa). Acelera, freia e dá ré (a
+## ré é o piloto empurrando com os pés, devagar). Inclina nas curvas (só o desenho: a física fica em pé, como
+## se o piloto equilibrasse). Segurando o botão de empinar ela levanta a frente; segurando demais passa do
+## ponto e capota para trás (quem está em cima cai). Batida forte também derruba quem está nela. Leva dano
+## de tiro, granada e batida; muito dano: fumaça, fogo e explosão. Atropela como o buggy.
+## Por baixo são 4 rodas de física bem juntas (duas na frente, duas atrás) para ela não tombar parada; as
+## rodas que aparecem são as do modelo, que giram conforme anda e acompanham a suspensão.
+extends VehicleBody3D
+
+const Parts = preload("res://scripts/veh_parts.gd")
+const Fx = preload("res://scripts/veh_fx.gd")
+const KIND := "moto"
+const MAX_V := 31.0          # m/s (112 km/h)
+const MAX_R := 1.6           # ré (empurrando com os pés)
+const ENGINE := 820.0        # força por roda de tração (as duas de trás)
+const BRAKE := 14.0
+const HP := 150.0
+const GEARS := [0.0, 6.0, 12.0, 18.0, 25.0, 31.0]
+const SEATS := [Vector3(0, 0.5, -0.22), Vector3(0, 0.56, -0.62)]    # piloto e garupa
+const EXIT := Vector3(1.05, 0.0, -0.3)
+const CAM_LEN := 4.6
+const CAM_H := 1.7
+const ANIM_STEER := 0.35
+const LEAN := 0.5            # inclinação máxima nas curvas (rad)
+const WHEELIE := 900.0       # força para levantar a frente (N·m)
+const TRACK := 0.13          # meia distância entre as rodas de física de cada lado
+
+var driver = null
+var out_ms := 0
+var rdrv := ""
+var _nt := {}
+var _nv := Vector3.ZERO
+var hp := HP
+var dead := false
+var gas := 0.0
+var brk := 0.0
+var rev := 0.0
+var wheelie := 0.0           # 0..1 (botão de empinar)
+var steer_in := 0.0
+var engine_on := false
+var _steer := 0.0
+var _lean_a := 0.0
+var _gear := 1
+var _shift := 0.0
+var _rpm := 0.0
+var _v_prev := Vector3.ZERO
+var _start_t := 0.0
+var _flip_t := 0.0
+var _fall_t := 0.0
+var _wh_t := 0.0             # há quanto tempo está segurando o empinar
+var _smoke: CPUParticles3D
+var _fire: Node3D
+var _wheels := []            # VehicleWheel3D (frente esq, frente dir, trás esq, trás dir)
+var _vis_w := []             # {node, c, r, spin}
+var _lean: Node3D            # pivô da inclinação (no chão, embaixo do meio da moto)
+var _body_vis: Node3D
+var motor: AudioStreamPlayer3D
+var starter: AudioStreamPlayer3D
+var bump: AudioStreamPlayer3D
+var vehicles
+
+func _ready() -> void:
+	mass = 220.0
+	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
+	center_of_mass = Vector3(0, 0.42, -0.08)
+	inertia = Vector3(150.0, 130.0, 40.0)     # giro para a frente/trás bem mais pesado que o de uma caixa
+	continuous_cd = true
+	can_sleep = true
+	contact_monitor = true
+	max_contacts_reported = 4
+	linear_damp = 0.05
+	angular_damp = 0.8
+	collision_layer = 1
+	collision_mask = 1
+	var M := Parts.moto()
+	_lean = Node3D.new()
+	add_child(_lean)
+	_body_vis = M.body
+	_lean.add_child(_body_vis)
+	for w in M.wheels:
+		var wn: Node3D = w.node
+		wn.position = w.c
+		_lean.add_child(wn)
+		_vis_w.append({"node": wn, "c": w.c, "r": w.r, "spin": 0.0})
+	# corpo: caixa comprida (do farol à rabeta) e uma menor no guidão
+	for b in [[Vector3(0.42, 0.55, 1.75), Vector3(0, 0.68, -0.05)], [Vector3(0.7, 0.2, 0.25), Vector3(0, 1.02, 0.36)]]:
+		var cs := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = b[0]
+		cs.shape = bs
+		cs.position = b[1]
+		add_child(cs)
+	for i in 4:
+		var front := i < 2
+		var vw0: Dictionary = _vis_w[0 if front else 1]
+		var c: Vector3 = vw0.c
+		var vw := VehicleWheel3D.new()
+		vw.wheel_radius = float(vw0.r)
+		vw.suspension_travel = 0.14
+		vw.wheel_rest_length = 0.16
+		vw.suspension_stiffness = 40.0
+		vw.suspension_max_force = 6000.0
+		vw.damping_compression = 2.2
+		vw.damping_relaxation = 2.8
+		vw.wheel_friction_slip = 2.4
+		vw.wheel_roll_influence = 0.0
+		vw.use_as_traction = not front
+		vw.use_as_steering = front
+		vw.position = Vector3(TRACK if i % 2 == 0 else -TRACK, c.y + 0.12, c.z)
+		add_child(vw)
+		_wheels.append(vw)
+	motor = _snd("res://assets/sfx/veiculos/motor.ogg", 8.0, 200.0, true)
+	starter = _snd("res://assets/sfx/veiculos/partida.ogg", 7.0, 100.0, false)
+	bump = _snd("res://assets/sfx/land_0.wav", 6.0, 60.0, false)
+	set_meta("on_shot", func(_p, _d):
+		set_meta("shot_by_player", true)
+		damage(10.0))
+	add_to_group("explosivo")
+	add_to_group("veiculo")
+	for mi in find_children("*", "MeshInstance3D", true, false):
+		(mi as GeometryInstance3D).visibility_range_end = 600.0
+
+func _snd(path: String, unit: float, far: float, loop: bool) -> AudioStreamPlayer3D:
+	var a := AudioStreamPlayer3D.new()
+	var st: AudioStream = load(path)
+	if loop and st is AudioStreamOggVorbis:
+		(st as AudioStreamOggVorbis).loop = true
+	a.stream = st
+	a.unit_size = unit
+	a.max_distance = far
+	a.position = Vector3(0, 0.5, -0.4)
+	add_child(a)
+	return a
+
+# ---------------- quem pilota ----------------
+func seat() -> Transform3D:
+	return seat_at(0)
+
+## banco i já com a inclinação da curva (o corpo inclina junto com a moto)
+func seat_at(i: int) -> Transform3D:
+	return global_transform * _lean.transform * Transform3D(Basis(), SEATS[clampi(i, 0, SEATS.size() - 1)])
+
+func exit_of(i: int) -> Vector3:
+	return Vector3(EXIT.x, EXIT.y, (SEATS[clampi(i, 0, SEATS.size() - 1)] as Vector3).z)
+
+func exit_point() -> Vector3:
+	return global_transform * EXIT
+
+func anim() -> String:
+	if rev > 0.0 and fwd_speed() < 0.6:
+		return "MotoPush"
+	if _steer > ANIM_STEER:
+		return "MotoR"
+	if _steer < -ANIM_STEER:
+		return "MotoL"
+	return "Moto"
+
+func pas_anim() -> String:
+	return "MotoPas"
+
+func cam_len() -> float:
+	return CAM_LEN
+
+func cam_h() -> float:
+	return CAM_H
+
+func uses_stick() -> bool:
+	return false
+
+func can_exit() -> bool:
+	return true
+
+func _lv() -> Vector3:
+	return _nv if rdrv != "" else linear_velocity
+
+func speed() -> float:
+	return _lv().length()
+
+func fwd_speed() -> float:
+	return _lv().dot(global_transform.basis.z)
+
+# ---------------- partida online ----------------
+func net_state() -> Dictionary:
+	var q := global_transform.basis.get_rotation_quaternion()
+	var p := global_position
+	var lv := linear_velocity
+	return {"vx": [snappedf(p.x, 0.01), snappedf(p.y, 0.01), snappedf(p.z, 0.01), snappedf(q.x, 0.001), snappedf(q.y, 0.001), snappedf(q.z, 0.001), snappedf(q.w, 0.001)],
+		"vl": [snappedf(lv.x, 0.01), snappedf(lv.y, 0.01), snappedf(lv.z, 0.01)], "vs": snappedf(steer_in, 0.01),
+		"vg": snappedf(maxf(gas, rev), 0.01), "ve": engine_on, "vhp": int(ceilf(hp)), "vr": rev > 0.0}
+
+func net_in(pid: String, m: Dictionary) -> void:
+	if dead:
+		return
+	if rdrv == "":
+		can_sleep = false
+		sleeping = false
+		if not engine_on and bool(m.get("ve", false)):
+			_start_t = 0.6
+			starter.play()
+	rdrv = pid
+	var x: Array = m.vx
+	var l: Array = m.get("vl", [0, 0, 0])
+	_nt = {"p": Vector3(x[0], x[1], x[2]), "q": Quaternion(x[3], x[4], x[5], x[6]).normalized(), "t": Time.get_ticks_msec()}
+	_nv = Vector3(l[0], l[1], l[2])
+	steer_in = float(m.get("vs", 0.0))
+	gas = float(m.get("vg", 0.0))
+	rev = 1.0 if bool(m.get("vr", false)) else 0.0
+	engine_on = bool(m.get("ve", false))
+	var h := float(m.get("vhp", hp))
+	if h < hp:
+		hp = h
+		if hp <= 0.0:
+			_explode()
+
+func net_release() -> void:
+	if rdrv == "":
+		return
+	rdrv = ""
+	can_sleep = true
+	linear_velocity = _nv
+	_nv = Vector3.ZERO
+	gas = 0.0
+	rev = 0.0
+	steer_in = 0.0
+	engine_on = false
+
+func _net_follow(_dt: float) -> void:
+	if _nt.is_empty():
+		return
+	sleeping = false
+	engine_force = 0.0
+	brake = 0.0
+	var age := minf(0.35, (Time.get_ticks_msec() - int(_nt.t)) / 1000.0)
+	var tp: Vector3 = (_nt.p as Vector3) + _nv * age
+	var q1: Quaternion = _nt.q
+	var err := tp - global_position
+	if err.length() > 6.0:
+		global_transform = Transform3D(Basis(q1), tp)
+		linear_velocity = _nv
+		angular_velocity = Vector3.ZERO
+		return
+	linear_velocity = _nv + err * 5.0
+	var dq := q1 * global_transform.basis.get_rotation_quaternion().inverse()
+	if dq.w < 0.0:
+		dq = -dq
+	var ang := dq.get_angle()
+	angular_velocity = dq.get_axis().normalized() * ang * 6.0 if ang > 0.001 else Vector3.ZERO
+
+func get_in(p) -> void:
+	driver = p
+	can_sleep = false
+	sleeping = false
+	if not dead:
+		engine_on = true
+		_start_t = 0.6
+		starter.play()
+
+func get_out() -> void:
+	if driver != null:
+		out_ms = Time.get_ticks_msec()
+	driver = null
+	can_sleep = true
+	gas = 0.0
+	rev = 0.0
+	brk = 0.0
+	wheelie = 0.0
+	steer_in = 0.0
+	engine_on = false
+
+# ---------------- física ----------------
+func _physics_process(dt: float) -> void:
+	var v := fwd_speed()
+	_visuals(dt, v)
+	if rdrv != "":
+		_net_follow(dt)
+		_steer = move_toward(_steer, steer_in, dt * 3.0)
+		_start_t = maxf(0.0, _start_t - dt)
+		_engine_sound(dt, v)
+		return
+	var drive := 0.0
+	var br := 0.0
+	if dead or driver == null:
+		br = 6.0
+	else:
+		var run := engine_on and _start_t <= 0.0
+		if brk > 0.0:
+			br = BRAKE * brk
+			if absf(v) < 0.6:
+				br = 6.0
+		if run and gas > 0.0:
+			if v < -0.5:
+				br = maxf(br, BRAKE)
+			else:
+				drive = ENGINE * gas * clampf(1.0 - v / MAX_V, 0.0, 1.0) * (0.3 if _shift > 0.0 else 1.0)
+		elif rev > 0.0:
+			# ré: o piloto empurra com os pés (devagar, nem precisa do motor)
+			if v > 1.0:
+				br = maxf(br, BRAKE)
+			else:
+				drive = -ENGINE * 0.22 * rev * clampf(1.0 + v / MAX_R, 0.0, 1.0)
+		elif gas <= 0.0:
+			br = maxf(br, 0.6)
+	engine_force = drive
+	brake = br
+	var lim := lerpf(0.5, 0.06, clampf(absf(v) / (MAX_V * 0.55), 0.0, 1.0))
+	_steer = move_toward(_steer, steer_in, dt * 3.0)
+	steering = move_toward(steering, -steer_in * lim, dt * 2.2)
+	_upright(dt)
+	_wheelie(dt, v)
+	_start_t = maxf(0.0, _start_t - dt)
+	_engine_sound(dt, v)
+	_crash(dt)
+	_damage_tick(dt)
+	_run_over()
+	_unflip(dt)
+	if global_position.y < -2.5 and not dead:
+		damage(9999.0)
+
+## a física não tomba de lado (o piloto equilibra): segura o giro em volta do comprimento da moto.
+## Para a frente/trás fica livre (empinar, capotar). Destruída, cai de lado.
+func _upright(dt: float) -> void:
+	if dead:
+		return
+	var B := global_transform.basis
+	if B.y.y < 0.1:
+		return                                   # de cabeça para baixo: deixa cair
+	# tira o giro de lado e devolve para em pé (direto na velocidade de giro: firme até em curva rápida)
+	var roll := asin(clampf(B.x.y, -1.0, 1.0))
+	var w := angular_velocity.dot(B.z)
+	angular_velocity += B.z * (-roll * 10.0 - w) * minf(1.0, dt * 30.0)
+
+## empinar: segurando o botão (andando ou acelerando) a frente sobe aos poucos (quanto mais tempo segura, mais
+## alto); soltou, ela desce. Segurando demais passa do ponto e capota para trás.
+func _wheelie(dt: float, v: float) -> void:
+	if dead or driver == null:
+		_wh_t = 0.0
+		return
+	var B := global_transform.basis
+	var pitch := asin(clampf(B.z.y, -1.0, 1.0))
+	var held := wheelie > 0.0
+	var rear_on: bool = (_wheels[2] as VehicleWheel3D).is_in_contact() or (_wheels[3] as VehicleWheel3D).is_in_contact()
+	if held and (v > 1.5 or gas > 0.0) and (rear_on or _wh_t > 0.0):
+		_wh_t += dt
+	else:
+		_wh_t = 0.0
+	if pitch > 1.3:
+		if held:
+			apply_torque(-B.x * 700.0)           # passou do ponto: vai para trás
+		return
+	var rate := angular_velocity.dot(-B.x)
+	if _wh_t > 0.0:
+		# a frente sobe uns 20 graus por segundo segurando; passou de uns 75 graus, capota
+		var target := minf(0.12 + _wh_t * 0.36, 1.55)
+		var grav := mass * 9.8 * 0.45 * cos(pitch)
+		apply_torque(-B.x * clampf(grav + (target - pitch) * 2400.0 - rate * 700.0, -1600.0, 2600.0))
+	elif pitch > 0.06:
+		# soltou: o piloto joga o peso para a frente e a roda da frente desce (sem bater seco)
+		apply_torque(-B.x * clampf(-pitch * 1100.0 - rate * 600.0, -1300.0, 0.0))
+		engine_force *= 0.3                      # e alivia o acelerador até a frente encostar
+
+## desenho: rodas giram e acompanham a suspensão; a moto inclina na curva conforme a velocidade
+func _visuals(dt: float, v: float) -> void:
+	var sp := clampf(absf(v) / 14.0, 0.0, 1.0)
+	var want := _steer * LEAN * sp if not dead else 0.0
+	_lean_a = lerpf(_lean_a, want, minf(1.0, dt * 4.0))
+	_lean.rotation.z = _lean_a
+	for i in 2:
+		var w: Dictionary = _vis_w[i]
+		w.spin = fmod(float(w.spin) + v / float(w.r) * dt, TAU)
+		var a: VehicleWheel3D = _wheels[i * 2]
+		var b: VehicleWheel3D = _wheels[i * 2 + 1]
+		var hub := to_local((a.global_position + b.global_position) * 0.5)
+		var c: Vector3 = w.c
+		var n: Node3D = w.node
+		n.position = Vector3(0.0, clampf(hub.y, c.y - 0.1, c.y + 0.1), c.z)
+		n.rotation = Vector3(float(w.spin), 0.0, 0.0)
+
+func _engine_sound(dt: float, v: float) -> void:
+	if not engine_on or dead:
+		if motor.playing:
+			motor.volume_db = move_toward(motor.volume_db, -50.0, dt * 40.0)
+			if motor.volume_db <= -49.0:
+				motor.stop()
+		return
+	if _start_t > 0.25:
+		return
+	if not motor.playing:
+		motor.volume_db = -30.0
+		motor.play()
+	var s := absf(v)
+	var g := 1
+	while g < GEARS.size() - 1 and s > GEARS[g]:
+		g += 1
+	if g != _gear:
+		if g > _gear:
+			_shift = 0.18
+		_gear = g
+	_shift = maxf(0.0, _shift - dt)
+	var lo: float = GEARS[_gear - 1]
+	var hi: float = GEARS[_gear]
+	var in_gear := clampf((s - lo) / maxf(0.1, hi - lo), 0.0, 1.0)
+	var load_k := gas
+	var tgt := 0.2 + 0.75 * in_gear + 0.12 * load_k
+	if s < 0.5:
+		tgt = 0.14 + 0.45 * load_k
+	if _shift > 0.0:
+		tgt *= 0.7
+	_rpm = lerpf(_rpm, tgt, minf(1.0, dt * (8.0 if tgt > _rpm else 5.0)))
+	# moto: ronco mais fino que o do buggy
+	motor.pitch_scale = 1.05 + _rpm * 1.25
+	var vol := lerpf(-12.0, -2.0, clampf(_rpm + load_k * 0.3, 0.0, 1.0))
+	motor.volume_db = move_toward(motor.volume_db, vol, dt * 30.0)
+
+## batida forte: dano na moto e quem está nela é jogado longe; capotou (empinou demais, caiu de lado): cai
+func _crash(dt: float) -> void:
+	var lv := linear_velocity
+	var dv := (lv - _v_prev).length()
+	var vprev := _v_prev
+	_v_prev = lv
+	if dt <= 0.0:
+		return
+	var acc := dv / dt
+	if acc > 140.0 and dv > 5.0:
+		bump.pitch_scale = randf_range(0.7, 0.9)
+		bump.volume_db = clampf(dv - 8.0, -6.0, 8.0)
+		bump.play()
+		damage((dv - 5.0) * 5.0)
+		if dv > 8.0:
+			_throw_riders(vprev * 0.55 + Vector3(0, 3.0, 0), (dv - 8.0) * 3.0 + 5.0)
+	# virada (de costas ou de lado) com gente em cima: todo mundo cai
+	var up := global_transform.basis.y
+	if up.y < 0.35:
+		_fall_t += dt
+		if _fall_t > 0.25:
+			_throw_riders(lv * 0.5 + Vector3(0, 2.5, 0), 8.0)
+	else:
+		_fall_t = 0.0
+
+## quem está nesta moto (neste aparelho) cai dela
+func _throw_riders(v: Vector3, dmg: float) -> void:
+	if vehicles == null:
+		return
+	var p = vehicles.player
+	if p and p.veh == self:
+		vehicles.force_out()
+		p.fling(v, dmg, "")
+
+func _run_over() -> void:
+	if dead or vehicles == null or linear_velocity.length() < 3.5:
+		return
+	var inv := global_transform.affine_inverse()
+	vehicles.crush(self, func(c: Vector3) -> bool:
+		var q := inv * c
+		return absf(q.x) < 0.65 and absf(q.z) < 1.25 and q.y > -1.3 and q.y < 2.2, true)
+
+func hit_vel() -> Vector3:
+	return linear_velocity
+
+## caída e parada por 3 s (sem ninguém): levanta sozinha e fica em pé
+func _unflip(dt: float) -> void:
+	if dead:
+		return
+	var up := global_transform.basis.y
+	if up.y < 0.6 and linear_velocity.length() < 1.5:
+		_flip_t += dt
+	else:
+		_flip_t = 0.0
+	if _flip_t > 3.0:
+		var fz := global_transform.basis.z
+		var yaw := atan2(fz.x, fz.z)
+		var q0 := global_transform.basis.get_rotation_quaternion()
+		var q1 := Quaternion(Vector3.UP, yaw)
+		var k := minf(1.0, dt * 1.5)
+		global_transform = Transform3D(Basis(q0.slerp(q1, k)), global_position + Vector3(0, dt * 0.8, 0))
+		linear_velocity = Vector3.ZERO
+		angular_velocity = Vector3.ZERO
+		if global_transform.basis.y.y > 0.97:
+			_flip_t = 0.0
+
+func damage(d: float) -> void:
+	if dead or d <= 0.0:
+		return
+	hp -= d
+	if hp <= 0.0:
+		_explode()
+
+func on_blast(p: Vector3, R: float) -> void:
+	var d := p.distance_to(global_position + Vector3(0, 0.6, 0))
+	if d < R * 1.3:
+		damage(160.0 * (1.0 - d / (R * 1.3)))
+		apply_central_impulse((global_position - p).normalized() * 900.0 * (1.0 - d / (R * 1.3)) + Vector3(0, 500, 0))
+
+func _damage_tick(dt: float) -> void:
+	if dead:
+		return
+	var k := hp / HP
+	if k < 0.4 and _smoke == null:
+		_smoke = Fx.smoke(self, Vector3(0, 0.7, 0.1))
+	if k < 0.15:
+		if _fire == null:
+			_fire = Fx.fire(self, Vector3(0, 0.7, 0.1), 0.5)
+		hp -= dt * 9.0
+		if driver:
+			driver.hurt(dt * 3.0)
+		if hp <= 0.0:
+			_explode()
+
+func _explode() -> void:
+	if dead:
+		return
+	dead = true
+	hp = 0.0
+	engine_on = false
+	rdrv = ""
+	if vehicles:
+		vehicles.vehicle_died(self)
+	Fx.explode(self, global_position + Vector3(0, 0.6, 0), 0.7, vehicles)
+	Fx.burn_look(_lean)
+	if _fire == null:
+		_fire = Fx.fire(self, Vector3(0, 0.6, 0.0), 0.8)
+	if _smoke == null:
+		_smoke = Fx.smoke(self, Vector3(0, 0.9, 0.0))
+	apply_central_impulse(Vector3(randf_range(-150, 150), 1300.0, randf_range(-150, 150)))
+	apply_torque_impulse(Vector3(randf_range(-120, 120), 0, randf_range(-220, 220)))
+	get_tree().create_timer(22.0).timeout.connect(func():
+		if is_instance_valid(_fire):
+			_fire.queue_free())

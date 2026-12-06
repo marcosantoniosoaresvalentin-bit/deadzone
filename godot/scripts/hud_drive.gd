@@ -3,6 +3,7 @@
 ##    botão de entrar como passageiro (banco); dentro: botão de trocar de banco
 ##  - passageiro: só sair e trocar de banco (quem dirige é o parceiro)
 ##  - no BUGGY: setas para virar (esquerda), acelerador, freio e ré (direita), sair
+##  - na MOTO: os mesmos do buggy (a ré é o piloto empurrando com os pés) e o botão de empinar (segurar)
 ##  - no HELICÓPTERO: o analógico inclina para a frente/trás e gira; subir e descer (direita), sair
 ## Os botões funcionam segurando (soltou, para de acelerar/frear/subir) e com vários dedos ao mesmo tempo.
 extends Control
@@ -21,6 +22,7 @@ var b_brake: Button
 var b_rev: Button
 var b_up: Button
 var b_down: Button
+var b_wheelie: Button
 var _act_icon := ""
 var _tex := {}
 var _l := 0.0
@@ -32,7 +34,7 @@ func setup(p, h, v) -> void:
 	vehicles = v
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for k in ["car", "heli", "rope"]:
+	for k in ["car", "heli", "rope", "moto"]:
 		_tex[k] = load("res://assets/icons/hud/%s.svg" % k)
 	b_act = hud._ibtn(self, "car", 88.0)
 	hud._corner(b_act, 1, 0.5, Vector2(-330, -150))
@@ -67,6 +69,10 @@ func setup(p, h, v) -> void:
 	hud.img(b_brake, "freio")
 	hud._corner(b_brake, 1, 1, Vector2(-300, -330))
 	hud.tb(b_brake, {"down": func(): _vset("brk", 1.0), "up": func(): _vset("brk", 0.0)})
+	# moto: empinar (segurando), em cima do acelerador
+	b_wheelie = hud._ibtn(self, "wheelie", 96.0)
+	hud._corner(b_wheelie, 1, 1, Vector2(-140, -360))
+	hud.tb(b_wheelie, {"down": func(): _vset("wheelie", 1.0), "up": func(): _vset("wheelie", 0.0)})
 	# helicóptero
 	b_up = hud._ibtn(self, "up", 112.0)
 	hud._corner(b_up, 1, 1, Vector2(-160, -330))
@@ -84,10 +90,12 @@ func _process(_dt: float) -> void:
 		return
 	var v = player.veh
 	var drv: bool = v != null and player.veh_seat == 0 and v.rdrv == ""
-	var buggy: bool = drv and v.KIND == "buggy"
+	var buggy: bool = drv and (v.KIND == "buggy" or v.KIND == "moto")
+	var moto: bool = drv and v.KIND == "moto"
 	var heli: bool = drv and v.KIND == "heli"
 	for b in [b_left, b_right, b_gas, b_brake, b_rev]:
 		(b as Control).visible = buggy
+	b_wheelie.visible = moto
 	b_up.visible = heli
 	b_down.visible = heli
 	b_out.visible = v != null and v.can_exit()
@@ -97,6 +105,8 @@ func _process(_dt: float) -> void:
 		hud._light(b_gas, v.gas > 0.0)
 		hud._light(b_brake, v.brk > 0.0)
 		hud._light(b_rev, v.rev > 0.0)
+		if moto:
+			hud._light(b_wheelie, v.wheelie > 0.0)
 	elif heli:
 		v.stick = player.move_in
 		hud._light(b_up, v.up_in > 0.0)
@@ -104,7 +114,7 @@ func _process(_dt: float) -> void:
 	# botão de entrar / corda
 	var ic := ""
 	if v == null and vehicles.near != null and vehicles.near_drv:
-		ic = "heli" if vehicles.near.KIND == "heli" else "car"
+		ic = "heli" if vehicles.near.KIND == "heli" else ("moto" if vehicles.near.KIND == "moto" else "car")
 	elif v == null and not vehicles.near_rope.is_empty():
 		ic = "rope"
 	b_act.visible = ic != ""

@@ -652,6 +652,72 @@ static func ride(ph := 0.0) -> Dictionary:
 	P.fist = 0.35
 	return P
 
+## na moto: montado (pernas abertas apertando o tanque, pés nas pedaleiras um pouco atrás dos joelhos), tronco
+## inclinado para a frente e as mãos no guidão; steer (-1..1): o guidão vira, uma mão vai à frente e a outra
+## volta, a cabeça olha a curva
+static func moto(ph := 0.0, steer := 0.0) -> Dictionary:
+	var P := _seated()
+	var b := sin(TAU * ph)
+	P.lay = 14.0 + 0.6 * b
+	P.neck = -8.0
+	P.head = -10.0
+	P.hyaw = -12.0 * steer
+	P.roll = -3.0 * steer
+	P.la = _v(0.22, -0.5, 0.83)
+	P.lf = _v(0.04, -0.28 - 0.05 * steer, 0.96)
+	P.lh = _v(0.0, -0.3, 0.95)
+	P.ra = _v(-0.22, -0.5, 0.83)
+	P.rf = _v(-0.04, -0.28 + 0.05 * steer, 0.96)
+	P.rh = _v(0.0, -0.3, 0.95)
+	P.la = P.la.lerp(_v(0.2, -0.45, 0.6), maxf(0.0, -steer) * 0.4).normalized()
+	P.ra = P.ra.lerp(_v(-0.2, -0.45, 0.6), maxf(0.0, steer) * 0.4).normalized()
+	P.lu = _v(0.2, -0.42, 0.88)
+	P.ll = _v(0.05, -0.93, -0.36)
+	P.lt = _v(0.05, -0.2, 1)
+	P.ru = _v(-0.2, -0.42, 0.88)
+	P.rl = _v(-0.05, -0.93, -0.36)
+	P.rt = _v(-0.05, -0.2, 1)
+	P.fist = 0.85
+	return P
+
+## moto de ré: o piloto sentado, mãos no guidão e as pernas esticadas até o chão, empurrando com os pés
+## (um pé de cada vez vai para trás apoiado e empurra para a frente)
+static func moto_push(ph := 0.0) -> Dictionary:
+	var P := moto(ph)
+	P.lay = 6.0
+	var a := TAU * ph
+	for sd in [1.0, -1.0]:
+		var s := sin(a + (0.0 if sd > 0.0 else PI))
+		var up := maxf(0.0, cos(a + (0.0 if sd > 0.0 else PI))) * 0.18      # o pé sobe ao voltar
+		var thigh := _v(0.32 * sd, -0.72 + up * 0.5, 0.4 + 0.25 * s)
+		var shin := _v(0.12 * sd, -0.98, -0.05 + 0.35 * s - up)
+		if sd > 0.0:
+			P.lu = thigh
+			P.ll = shin
+			P.lt = _v(0.1, -0.3, 1)
+		else:
+			P.ru = thigh
+			P.rl = shin
+			P.rt = _v(-0.1, -0.3, 1)
+	return P
+
+## garupa da moto: montado atrás do piloto, pernas como as dele, mãos na cintura do piloto
+static func moto_pas(ph := 0.0) -> Dictionary:
+	var P := moto(ph)
+	var b := sin(TAU * ph)
+	P.lay = 8.0 + 0.6 * b
+	P.neck = 0.0
+	P.head = 2.0
+	P.hyaw = 8.0 * sin(TAU * ph * 0.5)
+	P.la = _v(0.18, -0.95, 0.25)
+	P.lf = _v(-0.12, -0.45, 0.88)
+	P.lh = _v(-0.2, -0.55, 0.8)
+	P.ra = _v(-0.18, -0.95, 0.25)
+	P.rf = _v(0.12, -0.45, 0.88)
+	P.rh = _v(0.2, -0.55, 0.8)
+	P.fist = 0.4
+	return P
+
 ## subindo na corda (ph 0..1): uma mão vai lá em cima e agarra, puxa o corpo até o peito enquanto a outra
 ## sobe; as pernas dobram e prendem a corda entre os pés (um ciclo = duas puxadas)
 static func rope_climb(ph := 0.0) -> Dictionary:
@@ -1213,6 +1279,11 @@ static func build(lib: AnimationLibrary, D, l0t: Dictionary, tgt_base: Quaternio
 	_clip(lib, "DriveR", 3.0, true, func(u): return drive(u, 1.0), root, skel)
 	_clip(lib, "Pilot", 3.0, true, func(u): return pilot(u), root, skel)
 	_clip(lib, "Ride", 6.0, true, func(u): return ride(u), root, skel)
+	_clip(lib, "Moto", 3.0, true, func(u): return moto(u), root, skel)
+	_clip(lib, "MotoL", 3.0, true, func(u): return moto(u, -1.0), root, skel)
+	_clip(lib, "MotoR", 3.0, true, func(u): return moto(u, 1.0), root, skel)
+	_clip(lib, "MotoPush", 1.1, true, func(u): return moto_push(u), root, skel)
+	_clip(lib, "MotoPas", 6.0, true, func(u): return moto_pas(u), root, skel)
 	_clip(lib, "RopeClimb", 1.2, true, func(u): return rope_climb(u), root, skel)
 	_clip(lib, "RopeSlide", 0.8, true, func(u): return rope_slide(u), root, skel)
 	# andar e correr (substituem os de antes)

@@ -9,6 +9,13 @@ extends RefCounted
 
 const BUGGY := "res://assets/vehicles/buggy.glb"
 const HELI := "res://assets/vehicles/helicopter.glb"
+## moto (modelo enviado pelo dono do jogo, convertido por tools/build_moto.gd: 2,1 m, frente em +Z, pneus no
+## y = 0): corpo e as duas rodas separadas com a origem no eixo
+const MOTO_BODY := "res://assets/vehicles/moto_body.res"
+const MOTO_WF := "res://assets/vehicles/moto_rf.res"
+const MOTO_WR := "res://assets/vehicles/moto_rt.res"
+const MOTO_HUBS := [Vector3(0, 0.322, 0.7634), Vector3(0, 0.3239, -0.7634)]   # dianteira, traseira
+const MOTO_R := [0.322, 0.313]
 const HELI_HIDE := []
 const HELI_SCALE := 1.0
 
@@ -118,6 +125,21 @@ static func buggy() -> Dictionary:
 			wn.add_child(mi)
 		W.append({"c": w.c, "r": w.r, "node": wn})
 	return {"body": body, "wheels": W, "steer": null}
+
+## moto: {"body": Node3D (corpo), "wheels": [{c, r, node}] (dianteira, traseira; giram em X)}
+static func moto() -> Dictionary:
+	var body := Node3D.new()
+	var mb := MeshInstance3D.new()
+	mb.mesh = load(MOTO_BODY)
+	body.add_child(mb)
+	var W := []
+	for i in 2:
+		var wn := Node3D.new()
+		var mi := MeshInstance3D.new()
+		mi.mesh = load(MOTO_WF if i == 0 else MOTO_WR)
+		wn.add_child(mi)
+		W.append({"c": MOTO_HUBS[i], "r": MOTO_R[i], "node": wn})
+	return {"body": body, "wheels": W}
 
 ## helicóptero: {"body": Node3D, "rotor": Node3D (gira em Y), "tail": Node3D (gira em X), "rotor_r": raio das pás}
 static func heli() -> Dictionary:

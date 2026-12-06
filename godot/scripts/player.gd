@@ -1260,7 +1260,9 @@ func enter_vehicle(v, seat_i := 0) -> void:
 	_veh_process(0.0)
 
 func _seat_anim() -> String:
-	return veh.anim() if veh_seat == 0 else "Ride"
+	if veh_seat == 0:
+		return veh.anim()
+	return veh.pas_anim() if veh.has_method("pas_anim") else "Ride"
 
 ## troca de banco sem descer (motorista <-> passageiro)
 func change_seat(seat_i: int) -> void:

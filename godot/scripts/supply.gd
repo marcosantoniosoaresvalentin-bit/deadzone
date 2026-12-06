@@ -8,7 +8,7 @@
 ##    Ao tocar o chão o paraquedas murcha e some, a caixa vira uma caixa de loot como a de quem morreu
 ##    (itens na lista do chão, para todos) e solta fumaça vermelha até ser esvaziada.
 ##  - VEÍCULO: o buggy da partida aparece num lugar livre perto do jogador (chão plano, céu aberto, sem parede).
-##  - MOTOCICLETA: não existe moto no jogo ainda; aparece no pager como indisponível.
+##  - MOTOCICLETA: a moto aparece do mesmo jeito (conta no mesmo limite de veículos pedidos).
 extends Node3D
 
 const DZDrop = preload("res://scripts/drop.gd")
@@ -76,7 +76,7 @@ func cooldown_left() -> float:
 	return maxf(0.0, cd_until - Time.get_unix_time_from_system())
 
 static func available(kind: String) -> bool:
-	return kind in ["air", "car"]
+	return kind in ["air", "car", "moto"]
 
 ## salvamentos de um parceiro: quantos já, preço do próximo (-1 = acabou) e quanto falta de espera
 func rev_count(id: String) -> int:
@@ -171,7 +171,7 @@ func _serve(d: Dictionary) -> void:
 		why = "SEM SINAL"                   # (dono) o relógio da zona é o mesmo: pager de todos já acabou
 	elif float(_host_cd.get(from, 0.0)) > now:
 		why = "RECARGA"
-	elif kind == "car":
+	elif kind == "car" or kind == "moto":
 		if _cars >= MAX_CARS:
 			why = "ESGOTADO"
 		else:
@@ -180,7 +180,7 @@ func _serve(d: Dictionary) -> void:
 				why = "SEM LUGAR"
 			else:
 				var v = main.get("vehicles")
-				out = {"k": "sd", "kind": "car", "id": key, "p": s[0], "r": s[1], "i": (v.list as Array).size() if v else -1}
+				out = {"k": "sd", "kind": kind, "id": key, "p": s[0], "r": s[1], "i": (v.list as Array).size() if v else -1}
 	elif kind == "air":
 		var n := 0
 		for a in drops:
@@ -196,7 +196,7 @@ func _serve(d: Dictionary) -> void:
 	var ans := {"k": "sa", "to": from, "rid": int(d.get("rid", 0)), "ok": why == "", "why": why, "kind": kind}
 	if why == "" and kind != "rev":
 		_host_cd[from] = now + COOLDOWN
-		if kind == "car":
+		if kind == "car" or kind == "moto":
 			_cars += 1
 	_served[key] = ans
 	if net:
@@ -311,6 +311,11 @@ func _deliver(d: Dictionary) -> void:
 			var v = main.get("vehicles")
 			if v and v.has_method("add_buggy"):
 				v.add_buggy(p, float(d.get("r", 0.0)))
+				_puff(p)
+		"moto":
+			var vm = main.get("vehicles")
+			if vm and vm.has_method("add_moto"):
+				vm.add_moto(p, float(d.get("r", 0.0)))
 				_puff(p)
 		"air":
 			_start_air(p, float(d.get("a", 0.0)), float(d.get("t0", Time.get_unix_time_from_system())))

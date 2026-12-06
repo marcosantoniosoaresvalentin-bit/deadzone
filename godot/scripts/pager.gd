@@ -303,6 +303,8 @@ func _reason(why: String) -> void:
 			_msg(["PEDIDO ACEITO", "AVIÃO A CAMINHO"], true)
 		"OK_car":
 			_msg(["PEDIDO ACEITO", "VEÍCULO ENTREGUE"], true)
+		"OK_moto":
+			_msg(["PEDIDO ACEITO", "MOTO ENTREGUE"], true)
 		_:
 			_msg(["PEDIDO RECUSADO", ""], false)
 

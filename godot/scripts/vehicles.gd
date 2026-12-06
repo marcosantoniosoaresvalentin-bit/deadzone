@@ -3,6 +3,7 @@
 ##    nos locais afastados (Base Militar, Presídio, Pedreira, Usina, Porto, Fazenda) e na Ilha Zênite perto
 ##    da ponte (para sair da ilha). Estacionados no acostamento, de frente para fora da cidade. Nem demais
 ##    nem de menos: vão chegar outros tipos de veículo depois.
+##  - MOTOS: uma ao lado do buggy em metade desses pontos (um ponto sim, outro não), uns 3,5 m para o lado.
 ##  - HELICÓPTERO: só um, no heliponto do topo da Torre Zênite. Só dá para entrar estando lá em cima
 ##    (perto dele e na altura da laje); lá embaixo do prédio não aparece nada.
 ##  - CORDAS: nos dois poços do saguão da torre; segura e sobe até a casinha do topo (ou desce).
@@ -66,6 +67,19 @@ func setup(m) -> void:
 		add_child(b)
 		b.global_transform = Transform3D(Basis(Vector3.UP, float(s[2])), Vector3(x, y + 0.35, z))
 		list.append(b)
+	var mi := 0
+	for s in BUGGY:
+		mi += 1
+		if mi % 2 == 0:
+			continue
+		var yaw: float = s[2]
+		var side := Basis(Vector3.UP, yaw) * Vector3(-3.5, 0, 0.5)
+		var x: float = float(s[0]) + side.x
+		var z: float = float(s[1]) + side.z
+		var q := PhysicsRayQueryParameters3D.create(Vector3(x, 400, z), Vector3(x, -50, z))
+		var h := ss.intersect_ray(q)
+		var y: float = (h.position as Vector3).y if not h.is_empty() else 0.0
+		add_moto(Vector3(x, y, z), yaw)
 	heli = load("res://scripts/heli.gd").new()
 	heli.vehicles = self
 	add_child(heli)
@@ -84,6 +98,14 @@ func add_buggy(p: Vector3, yaw: float) -> void:
 	b.vehicles = self
 	add_child(b)
 	b.global_transform = Transform3D(Basis(Vector3.UP, yaw), p + Vector3(0, 0.35, 0))
+	list.append(b)
+
+## moto (do mapa ou pedida pelo pager): entra no fim da lista, na mesma ordem em todos os aparelhos
+func add_moto(p: Vector3, yaw: float) -> void:
+	var b: VehicleBody3D = load("res://scripts/moto.gd").new()
+	b.vehicles = self
+	add_child(b)
+	b.global_transform = Transform3D(Basis(Vector3.UP, yaw), p + Vector3(0, 0.2, 0))
 	list.append(b)
 
 ## veículo morreu: quem estava dentro sai (a explosão já machucou)
