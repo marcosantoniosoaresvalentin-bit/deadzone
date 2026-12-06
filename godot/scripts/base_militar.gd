@@ -1,10 +1,13 @@
-## Base Militar: destroços do avião (o mesmo do salto) no heliponto, só de enfeite (com colisão), e os
-## portões abertos onde as duas estradas chegam na cerca.
+## Base Militar: destroços do helicóptero do jogo no heliponto, só de enfeite (com colisão), os portões
+## abertos onde as duas estradas chegam na cerca e uma cancela (levantada) em cada entrada.
 extends Node3D
+
+const Parts = preload("res://scripts/veh_parts.gd")
+const Fx = preload("res://scripts/veh_fx.gd")
 
 const FLOOR_Y := 22.27
 const WRECK_AT := Vector3(-108.0, FLOOR_Y, -991.0)
-const WRECK_YAW := -90.0          # nariz para o leste
+const WRECK_YAW := -62.0
 ## portões: dobradiça A, dobradiça B (nas pontas da abertura), lado para onde as folhas abrem (para fora)
 const GATES := [
 	[Vector3(-192.3, FLOOR_Y, -972.0), Vector3(-183.0, FLOOR_Y, -972.0), Vector3(0, 0, 1)],
@@ -25,14 +28,35 @@ func _ready() -> void:
 	_wreck()
 	for g in GATES:
 		_gate(g[0], g[1], g[2])
+		_cancela(g[0], g[1], g[2])
 
 func _wreck() -> void:
-	var ps: PackedScene = load("res://assets/vehicles/plane_wreck.scn")
-	if ps == null:
-		return
-	var w: Node3D = ps.instantiate()
+	var M := Parts.heli()
+	var w := Node3D.new()
+	w.name = "heli_destruido"
 	add_child(w)
-	w.global_transform = Transform3D(Basis(Vector3.UP, deg_to_rad(WRECK_YAW)), WRECK_AT)
+	# caído de lado, com o esqui quebrado: tombado e de nariz baixo
+	w.global_transform = Transform3D(Basis(Vector3.UP, deg_to_rad(WRECK_YAW)) * Basis.from_euler(Vector3(deg_to_rad(4.0), 0.0, deg_to_rad(11.0))), WRECK_AT + Vector3(0, -0.12, 0))
+	var body: Node3D = M.body
+	w.add_child(body)
+	var rotor: Node3D = M.rotor
+	if rotor:
+		# rotor torto, caído para um lado
+		rotor.rotation = Vector3(deg_to_rad(-9.0), deg_to_rad(37.0), deg_to_rad(14.0))
+	var tail: Node3D = M.tail
+	if tail:
+		tail.rotation = Vector3(deg_to_rad(25.0), deg_to_rad(18.0), 0.0)
+	Fx.burn_look(w)
+	var col := StaticBody3D.new()
+	w.add_child(col)
+	for b in [[Vector3(2.3, 3.0, 7.6), Vector3(0, 1.5, 2.7)], [Vector3(1.1, 2.2, 5.8), Vector3(0, 2.0, -3.9)]]:
+		var cs := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = b[0]
+		cs.shape = bs
+		cs.position = b[1]
+		col.add_child(cs)
+	Fx.fire(w, Vector3(0, 1.4, 1.5), 0.7)
 	# chão queimado em volta
 	var tex := GradientTexture2D.new()
 	tex.fill = GradientTexture2D.FILL_RADIAL
@@ -155,3 +179,42 @@ func _box(p: Vector3, size: Vector3, B: Basis, mat: Material, col: bool) -> void
 		cs.shape = bs
 		_body.add_child(cs)
 		cs.global_transform = Transform3D(B, p)
+
+## cancela de entrada: duas bases listradas (uma em cada ponta da abertura, um pouco para dentro) com o
+## braço listrado de vermelho e branco levantado, deixando a passagem livre
+func _cancela(a: Vector3, b: Vector3, out: Vector3) -> void:
+	var yel := StandardMaterial3D.new()
+	yel.albedo_color = Color(0.85, 0.68, 0.1)
+	yel.roughness = 0.6
+	var blk := StandardMaterial3D.new()
+	blk.albedo_color = Color(0.06, 0.06, 0.06)
+	var red := StandardMaterial3D.new()
+	red.albedo_color = Color(0.75, 0.07, 0.06)
+	var wht := StandardMaterial3D.new()
+	wht.albedo_color = Color(0.92, 0.92, 0.9)
+	var span := a.distance_to(b)
+	var arm := span * 0.5 - 0.5
+	for side in [[a, (b - a).normalized()], [b, (a - b).normalized()]]:
+		var u: Vector3 = side[1]
+		var p: Vector3 = side[0] + u * 0.55 - out * 3.0
+		var B := Basis(u, Vector3.UP, u.cross(Vector3.UP))
+		# base com faixas amarelas e pretas
+		for i in 4:
+			_box(p + Vector3(0, 0.15 + i * 0.27, 0), Vector3(0.42, 0.27, 0.42), B, yel if i % 2 == 0 else blk, false)
+		var cs := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = Vector3(0.42, 1.1, 0.42)
+		cs.shape = bs
+		_body.add_child(cs)
+		cs.global_transform = Transform3D(B, p + Vector3(0, 0.55, 0))
+		# caixa do motor
+		_box(p + Vector3(0, 1.22, 0), Vector3(0.5, 0.26, 0.55), B, yel, false)
+		# braço levantado (80 graus), em gomos vermelhos e brancos
+		var ang := deg_to_rad(80.0)
+		var d := (u * cos(ang) + Vector3.UP * sin(ang)).normalized()
+		var BA := Basis(d, B.z.cross(d), B.z)
+		var seg := 0.5
+		var n := int(ceil(arm / seg))
+		for i in n:
+			var l := minf(seg, arm - i * seg)
+			_box(p + Vector3(0, 1.32, 0) + d * (i * seg + l * 0.5), Vector3(l, 0.09, 0.09), BA, red if i % 2 == 0 else wht, false)
