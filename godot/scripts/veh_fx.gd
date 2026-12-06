@@ -120,6 +120,8 @@ static func explode(src: Node3D, at: Vector3, k: float, vehicles) -> void:
 			v.call("on_blast", at, R)
 	if vehicles.main and vehicles.main.doors:
 		vehicles.main.doors.blast(at, R * 0.8, 300.0)
+	if vehicles.main and vehicles.main.glass:
+		vehicles.main.glass.blast(at, R)
 
 static func _clear(src: Node3D, a: Vector3, b: Vector3, ex: Array[RID], p) -> bool:
 	var q := PhysicsRayQueryParameters3D.create(a + Vector3(0, 0.6, 0), b)

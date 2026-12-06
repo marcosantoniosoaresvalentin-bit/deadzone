@@ -396,6 +396,54 @@ func door_of(hit: Dictionary) -> int:
 		return int((nd as Object).get_meta("door"))
 	return -1
 
+## folha de porta ABERTA (ou abrindo) no caminho de um raio: a porta aberta não tem colisão, então o tiro
+## é testado contra a caixa da folha onde ela está. Devolve {id, t, pos} ou {}.
+func ray_leaf(o: Vector3, d: Vector3, maxd: float) -> Dictionary:
+	var best := {}
+	var bt := minf(maxd, 250.0)
+	var seen := {}
+	var s := 0.0
+	while s <= bt + CELL:
+		var c := _cell(o + d * s)
+		for dx in range(-1, 2):
+			for dz in range(-1, 2):
+				var cc := c + Vector2i(dx, dz)
+				if seen.has(cc) or not grid.has(cc):
+					continue
+				seen[cc] = true
+				for id in grid[cc]:
+					if broken[id] or absf(ang[id]) < 0.05:
+						continue
+					var xi := _xf(id).affine_inverse()
+					var lo := xi * o
+					var ld := xi.basis * d
+					var t := _slab(lo, ld, Vector3(0.0, 0.0, -0.06), Vector3(wid[id], H, 0.06))
+					if t >= 0.0 and t < bt:
+						bt = t
+						best = {"id": id, "t": t, "pos": o + d * t}
+		s += CELL * 0.5
+	return best
+
+static func _slab(o: Vector3, d: Vector3, a: Vector3, b: Vector3) -> float:
+	var t0 := 0.0
+	var t1 := 1e9
+	for k in 3:
+		if absf(d[k]) < 1e-6:
+			if o[k] < a[k] or o[k] > b[k]:
+				return -1.0
+			continue
+		var ta := (a[k] - o[k]) / d[k]
+		var tb := (b[k] - o[k]) / d[k]
+		if ta > tb:
+			var x := ta
+			ta = tb
+			tb = x
+		t0 = maxf(t0, ta)
+		t1 = minf(t1, tb)
+		if t0 > t1:
+			return -1.0
+	return t0
+
 ## dano na porta (tiro/soco): marca, lascas, som; sem vida, quebra
 func damage(id: int, amount: float, at: Vector3, dir: Vector3, mark := true, snd := "") -> void:
 	if id < 0 or broken[id]:

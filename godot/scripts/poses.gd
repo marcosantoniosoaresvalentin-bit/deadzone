@@ -785,6 +785,80 @@ static func jump_air(ph := 0.0) -> Dictionary:
 	P.rt = _v(-0.05, -0.65, 0.75)
 	return P
 
+## PULAR OBSTÁCULO (mureta, janela): "drop" = quanto o quadril desce no corpo (m), o mesmo que
+## player.gd usa para levar o corpo por cima do obstáculo
+static func _vhip(drop: float) -> float:
+	return _stand_hip * (1.0 - drop / 0.95)
+
+## estica os braços para a frente e para baixo, mãos indo para o topo do obstáculo
+static func vault_reach() -> Dictionary:
+	var P := stand()
+	P.lay = 34.0
+	P.hip = _vhip(0.04)
+	P.bend = 4.0
+	P.neck = 12.0
+	P.head = 18.0
+	P.la = _v(0.26, -0.5, 0.82)
+	P.lf = _v(0.12, -0.78, 0.6)
+	P.lh = _v(0.06, -0.95, 0.3)
+	P.ra = _v(-0.26, -0.5, 0.82)
+	P.rf = _v(-0.12, -0.78, 0.6)
+	P.rh = _v(-0.06, -0.95, 0.3)
+	P.lu = _v(0.06, -1, 0.2)
+	P.ll = _v(0.04, -1, -0.2)
+	P.lt = _v(0.05, -0.5, 0.86)
+	P.ru = _v(-0.06, -1, -0.05)
+	P.rl = _v(-0.04, -0.95, -0.3)
+	P.rt = _v(-0.05, -0.6, 0.8)
+	return P
+
+## mãos apoiadas em cima, braços esticados empurrando, quadril de lado e pernas encolhidas passando
+static func vault_tuck() -> Dictionary:
+	var P := stand()
+	P.lay = 22.0
+	P.hip = _vhip(0.30)
+	P.sway = 32.0
+	P.roll = 10.0
+	P.bend = 8.0
+	P.neck = 10.0
+	P.head = 18.0
+	P.twist = -18.0
+	P.la = _v(0.34, -0.9, 0.28)
+	P.lf = _v(0.12, -0.97, 0.18)
+	P.lh = _v(0.05, -1, 0.15)
+	P.ra = _v(-0.34, -0.9, 0.28)
+	P.rf = _v(-0.12, -0.97, 0.18)
+	P.rh = _v(-0.05, -1, 0.15)
+	P.lu = _v(0.42, 0.12, 0.9)
+	P.ll = _v(0.12, -0.82, -0.55)
+	P.lt = _v(0.1, -0.55, 0.82)
+	P.ru = _v(0.12, 0.02, 0.99)
+	P.rl = _v(-0.05, -0.78, -0.62)
+	P.rt = _v(-0.05, -0.6, 0.8)
+	return P
+
+## passou: solta as mãos, braços abrem para equilibrar e as pernas descem para a chegada
+static func vault_over() -> Dictionary:
+	var P := stand()
+	P.lay = 10.0
+	P.hip = _vhip(0.16)
+	P.sway = 10.0
+	P.bend = 4.0
+	P.head = 10.0
+	P.la = _v(0.6, -0.72, 0.3)
+	P.lf = _v(0.4, -0.5, 0.75)
+	P.lh = _v(0.3, -0.5, 0.8)
+	P.ra = _v(-0.6, -0.72, 0.3)
+	P.rf = _v(-0.4, -0.5, 0.75)
+	P.rh = _v(-0.3, -0.5, 0.8)
+	P.lu = _v(0.08, -0.9, 0.38)
+	P.ll = _v(0.05, -0.97, 0.05)
+	P.lt = _v(0.05, -0.5, 0.86)
+	P.ru = _v(-0.08, -0.96, 0.12)
+	P.rl = _v(-0.05, -0.97, -0.18)
+	P.rt = _v(-0.05, -0.55, 0.83)
+	return P
+
 ## aterrissagem: o corpo amortece (quadril desce, joelhos dobram, braços à frente) com os pés no chão
 static func land_impact() -> Dictionary:
 	var P := crouch()
@@ -1160,3 +1234,5 @@ static func build(lib: AnimationLibrary, D, l0t: Dictionary, tgt_base: Quaternio
 	_clip(lib, "JumpAir", 1.2, true, func(u): return jump_air(u), root, skel)
 	var ld := [[0.0, land_impact()], [0.22, land_impact()], [1.0, stand_ik()]]
 	_clip(lib, "Land", 0.45, false, func(u): return _seq(ld, u), root, skel)
+	var vk := [[0.0, stand()], [0.22, vault_reach()], [0.45, vault_tuck()], [0.62, vault_tuck()], [0.82, vault_over()], [1.0, stand()]]
+	_clip(lib, "Vault", 0.85, false, func(u): return _seq(vk, u), root, skel)

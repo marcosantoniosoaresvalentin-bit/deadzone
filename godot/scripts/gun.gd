@@ -63,6 +63,7 @@ var _fx: Array = []
 var _stowed := false            # curando: a arma da mão vai para as costas
 var _shown_body := true
 var doors                       # portas do mapa (tiro e soco quebram)
+var glass                       # vidro das janelas (tiro e soco quebram)
 var net                         # Vila de Treino online: os outros jogadores
 var punch_t := -1.0             # soco em andamento (s); -1 = parado
 var _punch_cd := 0.0
@@ -326,7 +327,7 @@ func _process(dt: float) -> void:
 	if _flash_t <= 0.0:
 		flash.visible = false
 		flash_light.light_energy = 0.0
-	var on_ground: bool = player.air == DZPlayer.Air.NONE and not player.dead and not player.downed and player.reviving == null
+	var on_ground: bool = player.air == DZPlayer.Air.NONE and not player.dead and not player.downed and player.reviving == null and not player.vaulting()
 	var prone: bool = player.stance == DZPlayer.Stance.PRONE
 	var crawling: bool = prone and Vector2(player.velocity.x, player.velocity.z).length() > 0.2
 	var healing: bool = player.using != ""
@@ -362,7 +363,9 @@ func _process(dt: float) -> void:
 		_stowed = stow
 		refresh()
 	iron_w = move_toward(iron_w, 1.0 if iron() and on_ground and not stow else 0.0, dt * 7.0)
-	hold.hide_head = (player.hands_fp() or iron_w > 0.01) and player.fp > 0.3
+	# cabeça some com a câmera no olho, ou com a câmera passando perto dela (abrindo a mira, encostada na parede):
+	# o cabelo comprido da personagem feminina não atravessa a tela
+	hold.hide_head = ((player.hands_fp() or iron_w > 0.01) and player.fp > 0.3) or player.cam_near_head()
 	if _aux != null and _aux.visible and not (stow and player.hands_fp()):
 		_aux.visible = false
 	if stow and (not prone or player.hands_fp()):
@@ -618,12 +621,23 @@ func _try_fire(W: Dictionary) -> void:
 			p = h.position
 			n = h.normal
 			dist = o.distance_to(p)
+		# porta aberta no caminho (não tem colisão): a bala para nela
+		var lf: Dictionary = doors.ray_leaf(o, d, dist) if doors else {}
+		if not lf.is_empty():
+			dist = float(lf.t)
+			p = lf.pos
+			h = {}
+		# vidro no caminho: quebra e a bala segue
+		if glass:
+			glass.shoot(o, d, dist)
 		var dmg: float = W.dmg / float(pellets) * (1.25 if pellets > 1 else 1.0)
 		# queda do dano com a distância
 		dmg *= lerpf(1.0, 0.55, clampf(dist / rng, 0.0, 1.0))
 		var bh: Dictionary = bots.ray_hit(o, d, dist) if bots else {}
 		var nh: Dictionary = net.ray_hit(o, d, dist) if net else {}
 		var did: int = doors.door_of(h) if doors and bh.is_empty() else -1
+		if not lf.is_empty() and bh.is_empty():
+			did = int(lf.id)
 		if not nh.is_empty():
 			# outro jogador (online): manda o dano para ele
 			p = nh.point
@@ -855,9 +869,20 @@ func _punch_hit_test() -> void:
 		if hit_cb.is_valid():
 			hit_cb.call(res == 2)
 		return
+	if glass:
+		var gr: Array = glass.ray(chest, dir, reach if h.is_empty() else chest.distance_to(h.position))
+		if int(gr[0]) >= 0:
+			glass.break_pane(int(gr[0]), dir, chest + dir * float(gr[1]))
+			_play(snd2, "soco_corpo", -6.0, 1.3)
+			return
 	var did: int = doors.door_of(h) if doors else -1
+	var hpos: Vector3 = h.position if not h.is_empty() else chest + dir * reach
+	var lf: Dictionary = doors.ray_leaf(chest, dir, chest.distance_to(hpos)) if doors else {}
+	if not lf.is_empty():
+		did = int(lf.id)
+		hpos = lf.pos
 	if did >= 0:
-		doors.damage(did, 34.0, h.position, dir, false, "soco_porta")
+		doors.damage(did, 34.0, hpos, dir, false, "soco_porta")
 		return
 	if not h.is_empty() and (h.collider as Object).has_meta("on_shot"):
 		((h.collider as Object).get_meta("on_shot") as Callable).call(h.position, dir)
@@ -1225,6 +1250,7 @@ func _throw() -> void:
 	n.player = player
 	n.bots = bots
 	n.doors = doors
+	n.glass = glass
 	n.net = net
 	get_tree().current_scene.add_child(n)
 	n.global_position = wnode.global_position

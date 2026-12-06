@@ -41,6 +41,9 @@ const FALL_V := 45.0        # m/s caindo de barriga
 const DIVE_V := 68.0        # mergulhando de cabeça
 const FALL_H := 26.0        # deslocamento de lado no ar
 const CHUTE_AT := 150.0     # o paraquedas abre sozinho a esta altura do chão
+const FALL_SAFE := 4.0      # queda (m) que não machuca
+const FALL_KILL := 16.0     # queda (m) que mata sem colete (dano cresce mais rápido perto do fim)
+const LEDGE_CHUTE := 11.0   # caindo de um lugar alto: com mais que isso até o chão aparece o paraquedas
 const CHUTE_V := 5.5        # descendo de paraquedas
 const CHUTE_H := 11.0
 const ISLAND_C := Vector2(-19.0, -31.0)    # centro da ilha
@@ -61,6 +64,7 @@ var boxes                    # caixas de loot de quem morreu (deathbox.gd)
 var shed_cb: Callable        # pegando de uma caixa: o que sai do lugar na troca vai para ela
 var vanished := false        # morreu de vez: o corpo some (fica só a caixa de loot)
 var doors                    # portas do mapa (abrir, fechar, quebrar)
+var glass                    # vidro das janelas (quebra pulando pela janela)
 var hp := 100.0              # vida
 var boost := 0.0             # energia (bebida/analgésico): cura devagar enquanto dura
 var dead := false
@@ -123,6 +127,9 @@ var air := Air.NONE          # no avião, em queda livre ou de paraquedas
 var drop                     # o avião (enquanto está dentro dele)
 var chute: Node3D
 var air_t := 0.0             # tempo desde que saltou / abriu o paraquedas
+var ledge := false           # queda livre saindo de um lugar alto (não do avião): sem abrir, machuca ou mata
+var _fall_v := 0.0           # velocidade de queda antes de tocar o chão (no ar)
+var vlt := {}                # pulando um obstáculo (mureta, janela): caminho e tempo; vazio = não
 var _gh := -1000.0           # altura do chão embaixo (medida de vez em quando)
 var _gh_t := 0.0
 var wind: AudioStreamPlayer
@@ -252,6 +259,8 @@ func jump() -> void:
 	if stance != Stance.STAND:
 		set_stance(Stance.STAND)      # pular agachado/deitado = levantar
 		return
+	if is_on_floor() and _try_vault():
+		return
 	if is_on_floor():
 		velocity.y = JUMP
 		_jumped = true
@@ -333,6 +342,9 @@ func _physics_process(dt: float) -> void:
 		return
 	if not rope.is_empty():
 		_rope_process(dt)
+		return
+	if not vlt.is_empty():
+		_vault_process(dt)
 		return
 	if air != Air.NONE:
 		_air_process(dt)
@@ -419,6 +431,9 @@ func _physics_process(dt: float) -> void:
 		_jumped = false
 	else:
 		_air += dt
+		if velocity.y < -6.0 and stance != Stance.PRONE and _ledge_height() > LEDGE_CHUTE:
+			_ledge_fall()
+			return
 	_animate(moving, dir.length(), dt)
 	_ground_cam(dt, aiming)
 	# coleta automática (configurações → Avançado)
@@ -463,6 +478,18 @@ func _ground_cam(dt: float, aiming: bool) -> void:
 	var irons: bool = gun != null and (gun.iron() or gun.iron_w > 0.01)
 	model.visible = (fp < 0.6 or hands_fp() or irons) and not vanished
 	cam.near = 0.02 if irons or hands_fp() else 0.05
+
+## câmera a menos de 45 cm da cabeça (o cabelo ficaria na frente da tela)
+func cam_near_head() -> bool:
+	if _skel == null:
+		_skel = DZAnim.find_skeleton(model)
+	if _skel == null or cam == null or not model.visible:
+		return false
+	var i := _skel.find_bone("Head")
+	if i < 0:
+		return false
+	var hp3: Vector3 = _skel.global_transform * _skel.get_bone_global_pose(i).origin
+	return cam.global_position.distance_to(hp3 + Vector3(0, 0.1, 0)) < 0.45
 
 ## usando um consumível ou com o pager na mão: 1ª pessoa com os braços do personagem
 func hands_fp() -> bool:
@@ -543,6 +570,166 @@ func open_chute() -> void:
 	flutter.volume_db = -30.0
 	flutter.play()
 
+# ---------------- pular obstáculo (mureta baixa, janela, parapeito) ----------------
+## com o botão de pulo perto de um obstáculo de 45 cm a 1,35 m: apoia as mãos em cima, encolhe as pernas,
+## passa por cima e cai do outro lado (o vidro da janela quebra com o corpo passando).
+const VLT_T := 0.85
+const VLT_KEYS := [[0.0, 0.0], [0.22, 0.04], [0.45, 0.30], [0.62, 0.30], [0.82, 0.16], [1.0, 0.0]]   # quanto o quadril desce no corpo (m)
+
+func vaulting() -> bool:
+	return not vlt.is_empty()
+
+func _vray(a: Vector3, b: Vector3) -> Dictionary:
+	var q := PhysicsRayQueryParameters3D.create(a, b)
+	q.exclude = [get_rid()]
+	return get_world_3d().direct_space_state.intersect_ray(q)
+
+func _try_vault() -> bool:
+	if stance != Stance.STAND or air != Air.NONE or veh != null:
+		return false
+	var p := global_position
+	var f := intent_dir()
+	if f.length() < 0.2:
+		f = Vector3(sin(model.rotation.y), 0, cos(model.rotation.y))
+	f = Vector3(f.x, 0, f.z).normalized()
+	# 1) obstáculo logo à frente, na altura da cintura
+	var d0 := -1.0
+	for hh in [0.4, 0.62]:
+		var h := _vray(p + Vector3(0, hh, 0), p + Vector3(0, hh, 0) + f * 1.3)
+		if not h.is_empty() and absf((h.normal as Vector3).y) < 0.5:
+			var dd := Vector2((h.position as Vector3).x - p.x, (h.position as Vector3).z - p.z).length()
+			if d0 < 0.0 or dd < d0:
+				d0 = dd
+	if d0 < 0.0:
+		return false
+	# 2) altura do topo (raio de cima para baixo logo depois da borda)
+	var e := p + f * (d0 + 0.12)
+	var ht := _vray(Vector3(e.x, p.y + 1.6, e.z), Vector3(e.x, p.y + 0.2, e.z))
+	if ht.is_empty():
+		return false
+	var top: float = (ht.position as Vector3).y
+	var hgt := top - p.y
+	if hgt < 0.45 or hgt > 1.35:
+		return false
+	# 3) espaço livre em cima do obstáculo para o corpo encolhido passar
+	if not _vray(Vector3(e.x, top + 0.05, e.z), Vector3(e.x, top + 0.95, e.z)).is_empty():
+		return false
+	# 4) onde o obstáculo acaba (espessura até 1,5 m)
+	var d1 := -1.0
+	var dd2 := d0 + 0.2
+	while dd2 < d0 + 1.6:
+		var q2 := p + f * dd2
+		var hb := _vray(Vector3(q2.x, top + 0.3, q2.z), Vector3(q2.x, top - 0.3, q2.z))
+		if hb.is_empty() or (hb.position as Vector3).y < top - 0.25:
+			d1 = dd2
+			break
+		dd2 += 0.1
+	if d1 < 0.0:
+		return false
+	for hh in [0.18, 0.5, 0.85]:
+		var a := Vector3(p.x, top + hh, p.z)
+		if not _vray(a, a + f * (d1 + 0.7)).is_empty():
+			return false
+	# 5) chegada do outro lado: chão (se for alto, termina na altura do obstáculo e cai)
+	var land := p + f * (d1 + 0.5)
+	var hg := _vray(Vector3(land.x, top + 0.5, land.z), Vector3(land.x, top - 6.0, land.z))
+	var ye := top
+	if not hg.is_empty() and (hg.position as Vector3).y >= top - 1.6:
+		ye = (hg.position as Vector3).y
+	var cap := CapsuleShape3D.new()
+	cap.radius = 0.3
+	cap.height = 1.6
+	var sq := PhysicsShapeQueryParameters3D.new()
+	sq.shape = cap
+	sq.transform = Transform3D(Basis(), Vector3(land.x, ye + 0.9, land.z))
+	sq.exclude = [get_rid()]
+	if not get_world_3d().direct_space_state.intersect_shape(sq, 1).is_empty():
+		return false
+	vlt = {"p0": p, "end": Vector3(land.x, ye, land.z), "top": top, "f": f, "t": 0.0}
+	cancel_use()
+	if emote != "":
+		stop_emote()
+	col.disabled = true
+	velocity = Vector3.ZERO
+	model.rotation.y = atan2(f.x, f.z)
+	_force_anim("Vault", 0.08)
+	_sound("jump", -4.0)
+	_footstep(-4.0, 1.0)
+	return true
+
+func _vault_process(dt: float) -> void:
+	var V := vlt
+	V.t = minf(1.0, float(V.t) + dt / VLT_T)
+	var u: float = V.t
+	var p0: Vector3 = V.p0
+	var pe: Vector3 = V.end
+	var top: float = V.top
+	# anda devagar enquanto sobe apoiando, passa por cima e desce do outro lado
+	var sh := 0.2 * smoothstep(0.0, 1.0, u / 0.3) if u < 0.3 else 0.2 + 0.8 * smoothstep(0.0, 1.0, (u - 0.3) / 0.7)
+	var hp := _vlt_hip(p0.y + 0.95, top + 0.3, pe.y + 0.95, u)
+	var drop := 0.0
+	for i in VLT_KEYS.size() - 1:
+		var a: Array = VLT_KEYS[i]
+		var b: Array = VLT_KEYS[i + 1]
+		if u <= float(b[0]):
+			drop = lerpf(float(a[1]), float(b[1]), smoothstep(0.0, 1.0, (u - float(a[0])) / (float(b[0]) - float(a[0]))))
+			break
+	var np := Vector3(lerpf(p0.x, pe.x, sh), hp - 0.95 + drop, lerpf(p0.z, pe.z, sh))
+	global_position = np
+	velocity = Vector3.ZERO
+	var f: Vector3 = V.f
+	model.rotation.y = atan2(f.x, f.z)
+	if glass:
+		glass.touch(np + f * 0.3, f, 1.5, 0.6)
+	_ground_cam(dt, false)
+	if u >= 1.0:
+		vlt = {}
+		col.disabled = false
+		global_position = pe + Vector3(0, 0.02, 0)
+		velocity = f * 2.0
+		_air = 0.0
+		_jumped = pe.y > top - 0.05     # terminou no alto (caindo do outro lado): segue a queda
+		_landed(3.0)
+
+## altura do quadril no mundo: sobe até a borda, passa rente por cima, desce do outro lado
+func _vlt_hip(a: float, b: float, c: float, u: float) -> float:
+	if u < 0.3:
+		return a + (b - a) * smoothstep(0.0, 1.0, u / 0.3)
+	if u < 0.65:
+		return b + 0.04 * sin((u - 0.3) / 0.35 * PI)
+	return b + (c - b) * smoothstep(0.0, 1.0, (u - 0.65) / 0.35)
+
+## dano de queda pela velocidade ao bater no chão (altura equivalente v²/2g): até FALL_SAFE nada;
+## FALL_KILL mata quem está sem colete (o colete não segura queda)
+func fall_damage(speed: float) -> void:
+	var h := speed * speed / (2.0 * GRAVITY)
+	if h <= FALL_SAFE or dead:
+		return
+	var dmg := 100.0 * pow((h - FALL_SAFE) / (FALL_KILL - FALL_SAFE), 1.5)
+	hurt(dmg, false, false, true)
+
+## altura até o chão logo embaixo (raio curto), para saber se a queda é alta
+func _ledge_height() -> float:
+	var q := PhysicsRayQueryParameters3D.create(global_position, global_position - Vector3(0, 60, 0))
+	q.exclude = [get_rid()]
+	var h := get_world_3d().direct_space_state.intersect_ray(q)
+	return global_position.y - (h.position as Vector3).y if not h.is_empty() else 60.0
+
+## caindo de um prédio/torre/morro alto: vira queda livre com o botão do paraquedas (o mesmo do salto)
+func _ledge_fall() -> void:
+	cancel_use()
+	if emote != "":
+		stop_emote()
+	air = Air.FALL
+	ledge = true
+	air_t = 1.01
+	_gh_t = 0.0
+	_jumped = false
+	_air = 0.0
+	_force_anim("FreeFall", 0.3)
+	wind.volume_db = -30.0
+	wind.play()
+
 ## altura até o chão embaixo (raio para baixo, medido de vez em quando)
 func _height_above_ground(dt: float) -> float:
 	_gh_t -= dt
@@ -579,8 +766,12 @@ func _air_process(dt: float) -> void:
 		var k := minf(1.0, dt * 2.0)
 		velocity.x = lerpf(velocity.x, tgt.x, k)
 		velocity.z = lerpf(velocity.z, tgt.z, k)
-		velocity.y = lerpf(velocity.y, -(FALL_V + (DIVE_V - FALL_V) * fw - 10.0 * bk), minf(1.0, dt * 1.6))
+		if ledge:
+			velocity.y = maxf(velocity.y - GRAVITY * dt, -FALL_V)      # caiu de um lugar alto: gravidade de verdade
+		else:
+			velocity.y = lerpf(velocity.y, -(FALL_V + (DIVE_V - FALL_V) * fw - 10.0 * bk), minf(1.0, dt * 1.6))
 		_keep_off_sea()
+		_fall_v = -velocity.y
 		move_and_slide()
 		# corpo de cabeça para onde a câmera olha
 		model.rotation.y = lerp_angle(model.rotation.y, atan2(f.x, f.z), minf(1.0, dt * 3.0))
@@ -588,7 +779,7 @@ func _air_process(dt: float) -> void:
 		var spd := velocity.length()
 		wind.volume_db = lerpf(wind.volume_db, lerpf(-26.0, -3.0, clampf(spd / 70.0, 0.0, 1.0)), minf(1.0, dt * 3.0))
 		wind.pitch_scale = lerpf(0.85, 1.15, clampf((spd - 30.0) / 40.0, 0.0, 1.0))
-		if _height_above_ground(dt) < CHUTE_AT:
+		if _height_above_ground(dt) < CHUTE_AT and not ledge:
 			open_chute()
 		if is_on_floor():
 			_touchdown()
@@ -603,6 +794,7 @@ func _air_process(dt: float) -> void:
 		# o tranco da abertura segura a queda em pouco mais de um segundo
 		velocity.y = lerpf(velocity.y, -(CHUTE_V + 7.0 * fw - 2.5 * bk), minf(1.0, dt * (2.6 if air_t > 0.25 else 1.2)))
 		_keep_off_sea()
+		_fall_v = -velocity.y
 		move_and_slide()
 		var hv := Vector2(velocity.x, velocity.z)
 		if hv.length() > 0.8:
@@ -659,7 +851,7 @@ func _to_beach() -> void:
 
 ## tocou o chão: o paraquedas murcha e o corpo amortece
 func _touchdown() -> void:
-	var v := -velocity.y
+	var v := maxf(-velocity.y, _fall_v)
 	air = Air.NONE
 	air_t = 0.0
 	if chute:
@@ -667,10 +859,13 @@ func _touchdown() -> void:
 	wind.stop()
 	flutter.stop()
 	velocity = Vector3.ZERO
-	_landed(maxf(v, 6.0))
+	var was_ledge := ledge
+	ledge = false
+	_landed(v if was_ledge else minf(maxf(v, 6.0), 8.0))
 
 ## tocou o chão depois de pular/cair: o corpo amortece e o som acompanha a força da queda
 func _landed(speed: float) -> void:
+	fall_damage(speed)
 	var keep_running := sprint and _moving_fast()      # correndo: a corrida continua sem parar para amortecer
 	_land = 0.0 if keep_running else 0.32
 	if stance == Stance.STAND and not keep_running:
@@ -873,7 +1068,7 @@ func _combat_tick(dt: float) -> void:
 	stun = move_toward(stun, 0.0, dt * 0.28)
 
 ## leva dano (cabeça: capacete segura parte; corpo/explosão: colete segura parte)
-func hurt(amount: float, head := false, explosive := false) -> void:
+func hurt(amount: float, head := false, explosive := false, pure := false) -> void:
 	if dead or amount <= 0.0:
 		return
 	if emote != "":
@@ -885,8 +1080,8 @@ func hurt(amount: float, head := false, explosive := false) -> void:
 		if down_hp <= 0.0:
 			_die()
 		return
-	var cut: float = inv.armor_cut(head)
-	if explosive and inv.vest != "":
+	var cut: float = 0.0 if pure else inv.armor_cut(head)
+	if explosive and inv.vest != "" and not pure:
 		cut = inv.armor_cut(false) * 0.8
 	var absorbed := amount * cut
 	if head and inv.helmet != "":

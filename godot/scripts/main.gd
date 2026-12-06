@@ -21,6 +21,7 @@ var boxes: Node3D            # caixas de loot de quem morreu (deathbox.gd)
 var supply: Node3D           # pedidos do pager: airdrop e veículo (supply.gd)
 var gun: Node3D              # armas do jogador (gun.gd)
 var doors: Node3D            # portas do mapa (doors.gd)
+var glass: Node3D            # vidro das janelas (glass.gd)
 var _air_view := false
 var zone: Node3D             # zona segura (zone.gd)
 const BOTS_N := 99           # 99 bots + você = 100
@@ -171,6 +172,12 @@ func _ready() -> void:
 		player.doors = doors
 		gun.doors = doors
 		bots.doors = doors
+		# vidro das janelas: tiro, soco, explosão e o corpo passando quebram
+		glass = load("res://scripts/glass.gd").new()
+		add_child(glass)
+		glass.call("setup", world, player)
+		player.glass = glass
+		gun.glass = glass
 		if not cs:
 			vehicles = load("res://scripts/vehicles.gd").new()
 			add_child(vehicles)

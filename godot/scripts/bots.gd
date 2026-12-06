@@ -641,6 +641,10 @@ func _shoot(b: Dictionary, W: Dictionary, tp: Vector3, dist: float) -> void:
 				gun._tracer(mz, end, true)
 			elif dp < 220.0 and randf() < 0.6:
 				gun._tracer(mz, end)
+			# bala passando pela janela perto do jogador: quebra o vidro
+			if dp < 120.0 and gun.glass:
+				var sd := end - mz
+				gun.glass.shoot(mz, sd.normalized(), minf(sd.length(), dist + 1.0))
 	if not hit:
 		return
 	var head := randf() < 0.14
