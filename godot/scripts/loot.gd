@@ -196,7 +196,7 @@ func _occlude() -> void:
 		_vis_i = 0
 	var cp := cam.global_position
 	var ss := get_world_3d().direct_space_state
-	var n := clampi(_vis_ids.size() / 5 + 1, 24, 160)
+	var n := clampi(_vis_ids.size() / 12 + 1, 12, 48)
 	var rq := PhysicsRayQueryParameters3D.new()
 	rq.collision_mask = 1
 	if player is CollisionObject3D:

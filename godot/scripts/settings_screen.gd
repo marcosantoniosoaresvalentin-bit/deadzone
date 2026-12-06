@@ -28,7 +28,7 @@ const NAMES := {
 	"swap_btn": ["Botão de alternar arma", ["Ativado", "Desativado"]],
 	"interact_mode": ["Modo de interação", ["Tocar", "Segurar"]],
 	"auto_pick_on": ["Coleta automática", null], "auto_gear": ["Trocar por equipamento melhor", null], "auto_pick": ["Quantidade de cada item", null],
-	"show_fps": ["Mostrar FPS", null], "fps60": ["Taxa de quadros", null], "btn_alpha": ["Transparência dos botões", ["Nenhuma", "Média", "Alta"]],
+	"show_fps": ["Mostrar FPS", null], "fps60": ["Taxa de quadros", null], "fps_max": ["Taxa de quadros", null], "btn_alpha": ["Transparência dos botões", ["Nenhuma", "Média", "Alta"]],
 	"sens": ["Sensibilidade geral", null], "sens_rd": ["Mira holográfica", null], "sens_2x": ["Lunetas 2x e 4x", null],
 	"sens_8x": ["Luneta 8x", null], "sens_eye": ["Olhadinha", null],
 	"quality": ["Qualidade gráfica", null], "music": ["Música", null], "master": ["Volume geral", null],
@@ -169,9 +169,10 @@ func show_section(k: String) -> void:
 			else:
 				_head("Configurações Avançadas")
 				_choice("fps", "Mostrar FPS", ["Ligado", "Desligado"], 0 if S.get("show_fps", true) else 1, func(i): _put("show_fps", i == 0))
-				_choice("fps", "Taxa de quadros", ["30 FPS", "60 FPS"], 1 if S.get("fps60", true) else 0, func(i):
-					_put("fps60", i == 1)
-					Engine.max_fps = 60 if i == 1 else 30)
+				_choice("fps", "Taxa de quadros", ["30 FPS", "60 FPS", "90 FPS", "120 FPS"], clampi(Game.fps_cap() / 30 - 1, 0, 3), func(i):
+					_put("fps_max", (i + 1) * 30)
+					_put("fps60", i >= 1)
+					Game.apply_fps())
 				_choice("eye", "Transparência dos botões", ["Nenhuma", "Média", "Alta"], int(S.get("btn_alpha", 0)), func(i): _put("btn_alpha", i))
 				_head("Coleta automática")
 				_choice("bag", "Coleta automática", ["Ligado", "Desligado"], 0 if S.get("auto_pick_on", true) else 1, func(i): _put("auto_pick_on", i == 0))
@@ -421,6 +422,8 @@ func _val_txt(k: String, v) -> String:
 		return String(n[1][clampi(int(v), 0, (n[1] as Array).size() - 1)])
 	if k == "fps60":
 		return "60 FPS" if v else "30 FPS"
+	if k == "fps_max":
+		return "%d FPS" % int(v)
 	if k in ["show_fps", "auto_pick_on", "auto_gear"]:
 		return "Ligado" if v else "Desligado"
 	if k == "auto_pick":
@@ -653,7 +656,9 @@ func _open_autopick() -> void:
 func _apply_defaults(D: Dictionary) -> void:
 	for k in D:
 		Game.settings[k] = D[k].duplicate() if D[k] is Dictionary else D[k]
-	Engine.max_fps = 60 if Game.settings.fps60 else 30
+	if D.has("fps60"):
+		Game.settings["fps_max"] = 60 if Game.settings.fps60 else 30
+	Game.apply_fps()
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(0.0001, float(Game.settings.get("master", 100)) / 100.0)))
 	if Game.music:
 		Game.music.apply_volume()

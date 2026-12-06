@@ -74,6 +74,12 @@ var _down_teams := {}
 var _frame := 0
 ## até onde os bots aparecem (antes sumiam aos 160 m)
 const VIS_END := 450.0
+## personagem feminina de longe: a malha completa tem 80 mil triângulos (a do masculino tem 7 mil); a partir
+## desta distância (contando o zoom da mira) ela troca pela versão leve (8 mil, mesmas texturas e ossos),
+## que nesse tamanho na tela fica igual
+const FEM_LOD_D := 28.0
+const FEM_LOD := "res://assets/lod/female_lod.glb"
+static var _fem_low := {}        # nome da malha -> malha leve
 var prof_us := 0.0          # tempo gasto pelos bots por quadro (média, microssegundos)
 
 var _made := 0              # quantos bots já foram montados (a ordem é a mesma em todos os aparelhos)
@@ -88,6 +94,7 @@ func _make(rng: RandomNumberGenerator) -> Dictionary:
 		var gi := mi as GeometryInstance3D
 		gi.visibility_range_end = VIS_END
 		gi.lod_bias = 4.0      # de longe (e na luneta) mantém o modelo com todos os detalhes
+	var lods := _fem_lod(b) if kind == "f" else []
 	var ap: AnimationPlayer = b.get_node_or_null("DZAnim")
 	var d := {"n": b, "ap": ap, "t": Vector2.ZERO, "wait": rng.randf_range(0, 3), "run": rng.randf() < 0.5, "anim": "",
 		"st": "ground", "home": center, "vy": 0.0, "chute": null, "open_h": 160.0, "tj": 0.0, "land": Vector2.ZERO, "gy": 0.0,
@@ -98,8 +105,43 @@ func _make(rng: RandomNumberGenerator) -> Dictionary:
 		"dhp": 0.0, "knocker": null, "rev_t": 0.0, "rev_p": 0.0, "tag": null}
 	alive += 1
 	d["i"] = list.size()
+	if not lods.is_empty():
+		d["lod"] = lods
 	list.append(d)
 	return d
+
+## põe ao lado de cada malha da feminina a versão leve (escondida); devolve [[completa, leve], ...]
+func _fem_lod(b: Node3D) -> Array:
+	if _fem_low.is_empty():
+		var ps = load(FEM_LOD)
+		if ps == null:
+			return []
+		var tmp: Node = ps.instantiate()
+		for mi in tmp.find_children("*", "MeshInstance3D", true, false):
+			_fem_low[String(mi.name)] = (mi as MeshInstance3D).mesh
+		tmp.free()
+	var out := []
+	for mi in b.find_children("*", "MeshInstance3D", true, false):
+		var hi := mi as MeshInstance3D
+		var low: Mesh = _fem_low.get(String(hi.name))
+		if low == null or hi.mesh == null or hi.skin == null:
+			continue
+		var lo := MeshInstance3D.new()
+		lo.name = String(hi.name) + "_longe"
+		lo.mesh = low
+		lo.skin = hi.skin
+		for i in mini(low.get_surface_count(), hi.mesh.get_surface_count()):
+			var m: Material = hi.get_surface_override_material(i)
+			lo.set_surface_override_material(i, m if m else hi.mesh.surface_get_material(i))
+		lo.material_override = hi.material_override
+		lo.cast_shadow = hi.cast_shadow
+		lo.visibility_range_end = VIS_END
+		lo.transform = hi.transform
+		lo.visible = false
+		hi.get_parent().add_child(lo)
+		lo.skeleton = lo.get_path_to(hi.get_node(hi.skeleton))
+		out.append([hi, lo])
+	return out
 
 ## bots já no chão (teste sem avião)
 func spawn(n: int) -> void:
@@ -216,6 +258,10 @@ func _tick(dt: float) -> void:
 					_down_teams[_rteam(e)] = true
 	var cam := get_viewport().get_camera_3d()
 	var cp: Vector3 = cam.global_position if cam else Vector3.ZERO
+	# zoom da mira: com a luneta o inimigo longe aparece grande, então conta como se estivesse mais perto
+	var zoom := 1.0
+	if cam and cam.projection == Camera3D.PROJECTION_PERSPECTIVE:
+		zoom = maxf(1.0, tan(deg_to_rad(37.5)) / tan(deg_to_rad(maxf(1.0, cam.fov) * 0.5)))
 	for i in list.size():
 		var b: Dictionary = list[i]
 		if b.has("fl"):
@@ -231,6 +277,13 @@ func _tick(dt: float) -> void:
 		var seen := dc < 180.0 or (dc < VIS_END and cam != null and cam.is_position_in_frustum(n0.global_position))
 		if b.ap:
 			(b.ap as AnimationPlayer).active = seen or b.st != "ground"
+		if b.has("lod"):
+			var far := dc > FEM_LOD_D * zoom
+			if far != bool(b.get("far", false)):
+				b.far = far
+				for pr in b.lod:
+					(pr[0] as Node3D).visible = not far
+					(pr[1] as Node3D).visible = far
 		if b.st == "ground" or b.st == "walk" or b.st == "down":
 			b.acc = float(b.acc) + dt
 			if not seen and dc > 220.0 and (_frame + i) % 4 != 0:

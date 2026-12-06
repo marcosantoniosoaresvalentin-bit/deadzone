@@ -43,7 +43,7 @@ static func init() -> void:
 	th.default_font = font_body
 	th.default_font_size = 18
 	tree().root.theme = th
-	Engine.max_fps = 60 if settings.fps60 else 30
+	apply_fps()
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(0.0001, float(settings.get("master", 100)) / 100.0)))
 	var v = JSON.parse_string(FileAccess.get_file_as_string("res://version.json"))
 	if v is Dictionary:
@@ -114,3 +114,16 @@ static func mode_line() -> String:
 	if sel.tab == "br":
 		s += " · " + ("Ranqueada" if sel.ranked else "Normal")
 	return s
+
+## limite de quadros escolhido nas configurações (30, 60, 90 ou 120; o celular para no que a tela dele aguenta).
+## A física roda no máximo 3 passos por quadro: num quadro lento o jogo não entra na espiral de ficar
+## calculando física atrasada (o que derrubava ainda mais o FPS).
+static func fps_cap() -> int:
+	var v = settings.get("fps_max", null)
+	if v == null:
+		return 60 if settings.get("fps60", true) else 30
+	return int(v)
+
+static func apply_fps() -> void:
+	Engine.max_fps = fps_cap()
+	Engine.max_physics_steps_per_frame = 3

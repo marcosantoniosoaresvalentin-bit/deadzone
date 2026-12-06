@@ -379,6 +379,9 @@ func _environment() -> void:
 	sun.rotation_degrees = Vector3(-50, -35, 0)
 	sun.light_energy = 1.15
 	sun.directional_shadow_max_distance = 80.0
+	# sombra em 2 faixas (perto nítida, longe mais suave) em vez de 4: metade das passadas de sombra
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_blend_splits = true
 	add_child(sun)
 
 ## no ar a câmera enxerga a ilha inteira (longe e quase sem neblina); no chão volta ao normal.
