@@ -305,3 +305,53 @@ func _free_spot(v, si := 0) -> Vector3:
 			var h := ss.intersect_ray(dq)
 			return ((h.position as Vector3) + Vector3(0, 0.05, 0)) if not h.is_empty() else p
 	return (v as Node3D).global_position + Vector3(0, 2.5, 0)    # cercado: sai por cima
+
+# ---------------- atropelar / esmagar ----------------
+## Mata quem estiver dentro da área perigosa do veículo (inside(ponto do meio do corpo) -> bool):
+## bots (até caídos: passa direto do "caído" para morto) e jogadores de verdade inimigos.
+## air_too: pega também quem está caindo/de paraquedas (hélice e corpo do helicóptero).
+## Quem guiou (ou largou o veículo há pouco) leva o abate; sem ninguém, o abate é do "veículo".
+func crush(src, inside: Callable, air_too: bool) -> void:
+	if bots == null:
+		return
+	var now := Time.get_ticks_msec()
+	var out_ms := int(src.get("out_ms"))
+	var mine: bool = src.driver != null or (out_ms > 0 and now - out_ms < 8000)
+	var by := "player" if mine else "veiculo"
+	for b in bots.list:
+		if b.dead or b.st == "plane" or ((b.st == "fall" or b.st == "chute") and not air_too):
+			continue
+		var n: Node3D = b.n
+		var c := n.global_position + Vector3(0, 0.35 if b.st == "down" else 0.9, 0)
+		if now - int(b.get("_ro", 0)) < 300 or not inside.call(c):
+			continue
+		b["_ro"] = now
+		bots.cause = "veiculo"
+		bots.damage(b, 9999.0, false, by)
+		if not b.dead:
+			bots.damage(b, 9999.0, false, by)       # tinha caído em vez de morrer: morre de vez
+		bots.cause = ""
+	# jogadores de verdade (inimigos) que eu atropelei: o aparelho deles recebe o golpe
+	if mine and bots.remote_ids.is_valid() and bots.on_hit_remote.is_valid():
+		var nm := String(Game.profile.get("name", "Jogador")) + "|veiculo"
+		for rid in bots.remote_ids.call():
+			var e: Dictionary = bots.remote_player.call(rid)
+			if e.is_empty() or e.dead or int(e.get("vh", -1)) >= 0 or int(e.air) == 1 or (int(e.air) != 0 and not air_too):
+				continue
+			if bots.team_size > 1 and bots._rteam(e) == 0:
+				continue                                # parceiro: sem fogo amigo
+			var c: Vector3 = (e.pos as Vector3) + Vector3(0, 0.35 if e.downed else 0.9, 0)
+			if now - int(e.get("_ro", 0)) < 400 or not inside.call(c):
+				continue
+			e["_ro"] = now
+			bots.on_hit_remote.call(String(rid), 9999.0, false, nm, src.global_position)
+			bots.on_hit_remote.call(String(rid), 9999.0, false, nm, src.global_position)
+	# eu, a pé, embaixo de um veículo sem ninguém (ex.: helicóptero largado caindo em cima)
+	if player and not player.dead and player.veh == null and src.driver == null and now - out_ms > 1500:
+		if player.air != DZPlayer.Air.PLANE and (player.air == DZPlayer.Air.NONE or air_too):
+			var c: Vector3 = player.global_position + Vector3(0, 0.35 if player.downed else 0.9, 0)
+			if inside.call(c):
+				player.killer = "|veiculo"
+				player.hurt(9999.0)
+				if not player.dead:
+					player.hurt(9999.0)

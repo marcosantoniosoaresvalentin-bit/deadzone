@@ -21,6 +21,7 @@ const CAM_H := 1.9
 const ANIM_STEER := 0.35
 
 var driver = null            # jogador dirigindo (neste aparelho)
+var out_ms := 0              # quando o motorista daqui saiu (abate de quem largou o carro andando)
 var rdrv := ""               # partida online: ID do parceiro que está dirigindo (o carro segue o que ele manda)
 var _nt := {}                # último estado recebido de quem dirige
 var _nv := Vector3.ZERO
@@ -237,6 +238,8 @@ func get_in(p) -> void:
 		starter.play()
 
 func get_out() -> void:
+	if driver != null:
+		out_ms = Time.get_ticks_msec()
 	driver = null
 	can_sleep = true
 	gas = 0.0
@@ -350,20 +353,14 @@ func _crash(dt: float) -> void:
 		if driver and dv > 11.0:
 			driver.hurt((dv - 11.0) * 3.0)
 
-## atropelar: inimigo na frente do carro andando rápido
-func _run_over(v: float) -> void:
-	if absf(v) < 6.0 or vehicles == null or vehicles.bots == null:
+## atropelar: quem encostar na lataria com o carro andando (frente, ré ou de lado) morre na hora
+func _run_over(_v: float) -> void:
+	if dead or vehicles == null or linear_velocity.length() < 3.5:
 		return
-	var fp := global_transform * Vector3(0, 0.6, signf(v) * 1.6)
-	for b in vehicles.bots.list:
-		if b.get("dead", false) or b.get("air", false):
-			continue
-		var n: Node3D = b.n
-		if n.global_position.distance_to(fp) < 1.9 and Time.get_ticks_msec() - int(b.get("_ro", 0)) > 500:
-			b["_ro"] = Time.get_ticks_msec()
-			vehicles.bots.cause = "veiculo"
-			vehicles.bots.damage(b, absf(v) * 7.0, false)
-			vehicles.bots.cause = ""
+	var inv := global_transform.affine_inverse()
+	vehicles.crush(self, func(c: Vector3) -> bool:
+		var q := inv * c
+		return absf(q.x) < 1.35 and absf(q.z) < 2.45 and q.y > -1.3 and q.y < 2.3, true)
 
 ## capotado e parado por 3 s: desvira devagar (como se alguém empurrasse) e assenta nas rodas
 func _unflip(dt: float) -> void:

@@ -25,6 +25,7 @@ const CAM_LEN := 15.0
 const CAM_H := 3.4
 
 var driver = null
+var out_ms := 0              # quando o piloto daqui saiu (quem largou o helicóptero leva o abate)
 var rdrv := ""               # partida online: parceiro pilotando (o helicóptero segue o que ele manda)
 var _nt := {}
 var hp := HP
@@ -43,6 +44,7 @@ var _v_prev := Vector3.ZERO
 var _smoke: CPUParticles3D
 var _fire: Node3D
 var _air_t := 0.0
+var _pre_v := Vector3.ZERO     # velocidade antes de bater (o que esmaga quem está embaixo)
 var vis: Node3D              # corpo que inclina (a colisão não inclina)
 var rotor: Node3D
 var tail: Node3D
@@ -177,6 +179,8 @@ func get_in(p) -> void:
 		engine_on = true
 
 func get_out() -> void:
+	if driver != null:
+		out_ms = Time.get_ticks_msec()
 	driver = null
 	up_in = 0.0
 	stick = Vector2.ZERO
@@ -240,6 +244,7 @@ func _physics_process(dt: float) -> void:
 	rotation = Vector3(0, _yaw, 0)
 	velocity = _hv + Vector3(0, _vy, 0)
 	var before := velocity
+	_pre_v = before
 	move_and_slide()
 	# o que a batida tirou de velocidade
 	var after := velocity
@@ -272,9 +277,32 @@ func _physics_process(dt: float) -> void:
 		tail.rotation.x = _tail_a
 	_sound(dt)
 	_damage_tick(dt)
+	_crush()
 	# caiu no mar: acabou (o motor afoga e explode)
 	if global_position.y < 0.2 and not dead:
 		damage(9999.0)
+
+## hélice girando pega quem passar por ela (até caindo ou de paraquedas); o corpo andando, caindo ou
+## batendo esmaga quem estiver no caminho
+func _crush() -> void:
+	if vehicles == null:
+		return
+	var spin := rpm > 0.3
+	var moving := _pre_v.length() > 3.0
+	if not spin and not moving:
+		return
+	var inv := global_transform.affine_inverse()
+	var rc := rotor.position if rotor else Vector3(0, 3.6, 0)
+	var rr := rotor_r
+	vehicles.crush(self, func(c: Vector3) -> bool:
+		var q := inv * c
+		if spin and q.y > rc.y - 1.4 and q.y < rc.y + 1.0 and Vector2(q.x - rc.x, q.z - rc.z).length() < rr:
+			return true
+		if not moving:
+			return false
+		if absf(q.x) < 1.75 and q.y > -2.2 and q.y < 3.7 and q.z > -1.6 and q.z < 7.1:
+			return true
+		return absf(q.x) < 1.15 and q.y > -1.2 and q.y < 3.8 and q.z > -7.4 and q.z < -1.0, true)
 
 func _sound(dt: float) -> void:
 	if rpm < 0.02:

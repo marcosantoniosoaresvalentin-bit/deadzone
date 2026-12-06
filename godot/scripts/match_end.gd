@@ -613,10 +613,14 @@ func _sub_text(sub: RichTextLabel) -> void:
 		var k := String(res.get("killer", ""))
 		if k == "zona":
 			s = "Eliminado [color=#ff3b3b]pela zona[/color]"
+		elif k == "|veiculo":
+			s = "Eliminado [color=#ff3b3b]por um veículo[/color]"
 		elif k != "":
 			var parts := k.split("|")
 			var wn := ""
-			if parts.size() > 1:
+			if parts.size() > 1 and parts[1] == "veiculo":
+				wn = "atropelado"
+			elif parts.size() > 1:
 				wn = String(load("res://scripts/items.gd").WEAPONS.get(parts[1], {}).get("name", ""))
 			s = "Eliminado por [color=#ff3b3b]%s[/color]%s" % [parts[0].replace("[", "("), ("  ·  " + wn) if wn != "" else ""]
 		else:
