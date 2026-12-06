@@ -84,6 +84,35 @@ static func _scene(path: String) -> Node:
 
 ## armas com modelo próprio do Deadzone (texturizado): id da arma -> arquivo
 const OWN_GUNS := {"rifle_assault_west": "m4a1_dz"}
+## miras de ferro do modelo próprio que se rebatem com mira acoplada: [y mínimo, z0, z1, z0, z1...] (m)
+const OWN_CUT := {"rifle_assault_west": [0.047, 0.045, 0.11, -0.29, -0.232]}
+
+## tira os triângulos acima de y nas faixas de z (miras rebatidas)
+static func _cut(src: ArrayMesh, c: Array) -> ArrayMesh:
+	if c.is_empty():
+		return src
+	var out := ArrayMesh.new()
+	for si in src.get_surface_count():
+		var a := src.surface_get_arrays(si)
+		var V: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		var I: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+		var keep := PackedInt32Array()
+		for t in range(0, I.size(), 3):
+			var drop := true
+			for j in 3:
+				var v := V[I[t + j]]
+				var inz := false
+				for w in range(1, c.size(), 2):
+					if v.z >= float(c[w]) and v.z <= float(c[w + 1]):
+						inz = true
+				if v.y < float(c[0]) or not inz:
+					drop = false
+			if not drop:
+				keep.append(I[t]); keep.append(I[t + 1]); keep.append(I[t + 2])
+		a[Mesh.ARRAY_INDEX] = keep
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+		out.surface_set_material(si, src.surface_get_material(si))
+	return out
 ## miras de ferro das armas da coleção (medidas no perfil de cima de cada modelo, cm): [alça x, massa x, topo y].
 ## A mira modelada de cada uma já fica na mesma altura; por cima vão as peças exatas (anel/entalhe e poste)
 ## com a linha de mira um pouco acima do topo original (o desenho original não tampa o furo)
@@ -120,13 +149,14 @@ static func weapon(id: String, irons := true) -> ArrayMesh:
 		return _cache.get("w0:" + id, _cache[k])
 	if not _cache.has(k):
 		var base: ArrayMesh
-		var rail := -1.0
 		if OWN_GUNS.has(id):
+			# modelo próprio: mantém as texturas e as miras de ferro que já vêm nele
 			var n0 := _scene("res://assets/weapons/%s.glb" % OWN_GUNS[id])
-			base = merge(n0, Callable())               # modelo próprio: mantém a textura
+			base = merge(n0, Callable())
 			n0.free()
-			const DZItems = preload("res://scripts/items.gd")
-			rail = float(DZItems.WEAPONS[id].get("RT", 3.9)) / 100.0
+			_cache[k] = base
+			_cache["w0:" + id] = _cut(base, OWN_CUT.get(id, []))
+			return base
 		else:
 			var n := _scene("res://assets/weapons/%s.glb" % id)
 			base = merge(n, func(m): return _gun_mat(m))
@@ -138,8 +168,7 @@ static func weapon(id: String, irons := true) -> ArrayMesh:
 		else:
 			var kit := Kit.new()
 			kit.mesh_from(base, Transform3D.IDENTITY, Callable())
-			var b0: float = rail if rail >= 0.0 else float(L.base) - 0.01
-			_iron(kit, L, b0, b0 if rail >= 0.0 else float(L.base) - 0.008)
+			_iron(kit, L, float(L.base) - 0.01, float(L.base) - 0.008)
 			_cache[k] = kit.done()
 	return _cache[k]
 
