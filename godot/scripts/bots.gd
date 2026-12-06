@@ -72,6 +72,8 @@ var on_fling_remote: Callable    # (id, velocidade, dano, "nome|veiculo") — at
 var _wkeys: Array = []
 var _down_teams := {}
 var _frame := 0
+## até onde os bots aparecem (antes sumiam aos 160 m)
+const VIS_END := 450.0
 var prof_us := 0.0          # tempo gasto pelos bots por quadro (média, microssegundos)
 
 var _made := 0              # quantos bots já foram montados (a ordem é a mesma em todos os aparelhos)
@@ -83,7 +85,9 @@ func _make(rng: RandomNumberGenerator) -> Dictionary:
 	var b := DZChar.make(kind)
 	add_child(b)
 	for mi in b.find_children("*", "GeometryInstance3D", true, false):
-		(mi as GeometryInstance3D).visibility_range_end = 160.0
+		var gi := mi as GeometryInstance3D
+		gi.visibility_range_end = VIS_END
+		gi.lod_bias = 4.0      # de longe (e na luneta) mantém o modelo com todos os detalhes
 	var ap: AnimationPlayer = b.get_node_or_null("DZAnim")
 	var d := {"n": b, "ap": ap, "t": Vector2.ZERO, "wait": rng.randf_range(0, 3), "run": rng.randf() < 0.5, "anim": "",
 		"st": "ground", "home": center, "vy": 0.0, "chute": null, "open_h": 160.0, "tj": 0.0, "land": Vector2.ZERO, "gy": 0.0,
@@ -222,12 +226,14 @@ func _tick(dt: float) -> void:
 			continue
 		var n0: Node3D = b.n
 		var dc := n0.global_position.distance_to(cp)
-		# longe da câmera: sem animação (não aparece) e pensa a cada 4 quadros
+		# na tela (até onde aparece) anima e anda todo quadro, para não ficar tremido de longe;
+		# fora da tela e longe: sem animação e pensa a cada 4 quadros
+		var seen := dc < 180.0 or (dc < VIS_END and cam != null and cam.is_position_in_frustum(n0.global_position))
 		if b.ap:
-			(b.ap as AnimationPlayer).active = dc < 180.0 or b.st != "ground"
+			(b.ap as AnimationPlayer).active = seen or b.st != "ground"
 		if b.st == "ground" or b.st == "walk" or b.st == "down":
 			b.acc = float(b.acc) + dt
-			if dc > 220.0 and (_frame + i) % 4 != 0:
+			if not seen and dc > 220.0 and (_frame + i) % 4 != 0:
 				continue
 			var bdt: float = b.acc
 			b.acc = 0.0
