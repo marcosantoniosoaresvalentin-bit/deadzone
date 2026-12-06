@@ -57,5 +57,9 @@ static func make(kind := "m") -> Node3D:
 	if not OS.get_cmdline_user_args().has("--noanim"):
 		DZAnim.attach(root)
 		root.add_child(load("res://scripts/emote_prop.gd").new())     # objeto dos emotes (ficha etc.)
+		if kind == "f":     # cabelo e tiras da calça com física
+			var sk := DZAnim.find_skeleton(m)
+			if sk:
+				sk.add_child(load("res://scripts/softbones.gd").new())
 	return root
 
