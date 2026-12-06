@@ -220,12 +220,19 @@ func setup(p, h) -> void:
 	hud.img(b_pager, "pager")
 	b_pager.visible = false
 	# Contra Squad: carrinho da loja no mesmo lugar (sem pager nesse modo)
-	b_cart = hud._ibtn(self, "cart", 64.0)
-	hud._corner(b_cart, 1, 0, Vector2(-290, 226))
+	# Battle Royale: o mesmo carrinho abre a lojinha do mapa quando está perto dela (map_shops.gd)
+	var is_cs: bool = player.get_parent().get("cs") == true
+	b_cart = hud._ibtn(self, "cart", 64.0 if is_cs else 76.0)
+	hud._corner(b_cart, 1, 0, Vector2(-290, 226) if is_cs else Vector2(-400, 250))
+	hud.img(b_cart, "carrinho")
 	hud.tb(b_cart, {"down": func():
 		var ct = player.get_parent().get("contra")
 		if ct and ct.shop:
-			ct.shop.toggle()})
+			ct.shop.toggle()
+			return
+		var ms = player.get_parent().get("shops")
+		if ms:
+			ms.toggle()})
 	b_cart.visible = false
 	if sup:
 		pager = load("res://scripts/pager.gd").new()
@@ -907,8 +914,13 @@ func _process(dt: float) -> void:
 		sb.border_color = Color(YEL.r, YEL.g, YEL.b, 0.95) if on else Color(1, 1, 1, 0.3)
 		sb.bg_color = Color(0.2, 0.17, 0.08, 0.6) if on else Color(0.07, 0.09, 0.11, 0.5)
 	var ct = player.get_parent().get("contra")
-	b_cart.visible = ct != null and ground and free and (ct.shop.is_open() or ct.can_buy())
-	hud._light(b_cart, ct != null and ct.shop.is_open())
+	var msh = player.get_parent().get("shops")
+	if ct != null:
+		b_cart.visible = ground and free and (ct.shop.is_open() or ct.can_buy())
+		hud._light(b_cart, ct.shop.is_open())
+	else:
+		b_cart.visible = msh != null and ground and free and not player.downed and (msh.is_open() or msh.near() >= 0)
+		hud._light(b_cart, msh != null and msh.is_open())
 	# pager na mão: só ele (e andar); arma, mochila, cura e granada somem até fechar
 	b_pager.visible = pager != null and ground and free and not player.downed and (pager.is_open or pager.can_open())
 	hud._light(b_pager, pager != null and pager.is_open)

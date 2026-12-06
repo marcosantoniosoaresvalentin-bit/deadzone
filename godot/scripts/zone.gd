@@ -21,6 +21,7 @@ var closing := false
 var left := 0.0              # segundos até a próxima mudança (espera ou fechamento)
 var final_pt := CENTER
 var _centers: Array = []     # centro de cada fase (0 = começo)
+var mseed := 0               # semente usada (lojas do mapa, map_shops.gd)
 var _wall: MeshInstance3D
 var _mat: ShaderMaterial
 
@@ -30,6 +31,7 @@ func setup(seed := -1) -> void:
 		rng.seed = seed
 	else:
 		rng.randomize()
+	mseed = int(rng.seed & 0x3fffffff)
 	# zona final em terra, longe da beira: sorteia até achar chão
 	for tries in 200:
 		var a := rng.randf() * TAU

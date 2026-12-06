@@ -34,6 +34,7 @@ var big: Control                           # mapa grande
 var b_close: Button
 var b_trash: Button
 var _pin: Texture2D
+var _cart: Texture2D                       # lojinhas do mapa (map_shops.gd)
 var mini_hit: Control                      # área de toque do minimapa
 
 func setup(p, m, h) -> void:
@@ -44,6 +45,7 @@ func setup(p, m, h) -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tex = load(TEX)
 	_pin = load("res://assets/icons/hud/pin.svg")
+	_cart = load("res://assets/icons/btn/carrinho.png")
 	font = Game.font_body if Game.font_body else ThemeDB.fallback_font
 	mini_hit = Control.new()
 	mini_hit.position = POS
@@ -182,6 +184,11 @@ func _draw() -> void:
 		_clip_circle(r, to.call(zn.center.x, zn.center.y), float(zn.radius) * k, Color(0.3, 0.62, 1.0, 0.95), 2.5)
 		var nc: Vector2 = zn.next_center()
 		_clip_circle(r, to.call(nc.x, nc.y), zn.next_radius() * k, Color(1, 1, 1, 0.9), 1.5)
+	# lojinhas (carrinho) que estão dentro do minimapa
+	for sp in _shop_pts():
+		var qs: Vector2 = to.call(sp.x, sp.z)
+		if r.grow(-9.0).has_point(qs):
+			draw_texture_rect(_cart, Rect2(qs - Vector2(10, 10), Vector2(20, 20)), false)
 	# marcação
 	if mark != Vector3.INF:
 		var mp: Vector2 = to.call(mark.x, mark.z)
@@ -488,6 +495,10 @@ func _clip_circle(r: Rect2, c: Vector2, rad: float, col: Color, w: float) -> voi
 			draw_line(prev, q, col, w, true)
 		prev = q
 
+func _shop_pts() -> Array:
+	var ms = main.get("shops") if main else null
+	return ms.points() if ms else []
+
 # ---------------- mapa grande ----------------
 func _draw_big() -> void:
 	var vs := get_viewport_rect().size
@@ -508,6 +519,10 @@ func _draw_big() -> void:
 		big.draw_arc(to.call(zn.center.x, zn.center.y), float(zn.radius) * k, 0, TAU, 128, Color(0.3, 0.62, 1.0, 0.95), 2.5, true)
 		var nc: Vector2 = zn.next_center()
 		big.draw_arc(to.call(nc.x, nc.y), zn.next_radius() * k, 0, TAU, 128, Color(1, 1, 1, 0.9), 1.5, true)
+	# lojinhas
+	for sp in _shop_pts():
+		var qs: Vector2 = to.call(sp.x, sp.z)
+		big.draw_texture_rect(_cart, Rect2(qs - Vector2(15, 15), Vector2(30, 30)), false)
 	# marcação
 	if mark != Vector3.INF:
 		var mp: Vector2 = to.call(mark.x, mark.z)

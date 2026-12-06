@@ -37,6 +37,7 @@ var vehicles: Node3D         # buggies, helicóptero e cordas da torre (vehicles
 var feed: Node               # chat de abates (killfeed.gd)
 var pings: Node              # itens marcados para a equipe (pings.gd)
 var pet: Node3D              # águia de reconhecimento (pet.gd)
+var shops: Node3D            # lojinhas do mapa (map_shops.gd), só no Battle Royale
 var minfo := {}              # dados da partida da equipe (semente, dono, membros, início)
 var _rv_send := 0.0
 var _rev_b = null            # parceiro que estou reanimando
@@ -286,6 +287,9 @@ func _ready() -> void:
 		add_child(pings)
 		pings.setup(self)
 		if not cs:
+			shops = load("res://scripts/map_shops.gd").new()
+			add_child(shops)
+			shops.setup(self, zone.mseed)
 			pet = load("res://scripts/pet.gd").new()
 			add_child(pet)
 			pet.setup(self)
