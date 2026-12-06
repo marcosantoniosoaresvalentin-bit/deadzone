@@ -918,6 +918,11 @@ func _draw() -> void:
 	# luneta (2x, 4x, 8x): tela da luneta com o retículo de cada uma
 	if gun.ads and gun.zoom() >= 2.0 and ground and player.fp > 0.6:
 		_draw_scope(vs, c, gun.zoom())
+	elif ground and gun.iron_w > 0.5 and player.fp > 0.6:
+		# mira de ferro: sem tracinhos, só a alça e a massa da arma (a holográfica tem o ponto vermelho)
+		if gun.zoom() > 1.1:
+			draw_circle(c, 3.6, Color(1.0, 0.2, 0.12, 0.35))
+			draw_circle(c, 2.4, Color(1.0, 0.15, 0.1))
 	elif ground and gun.has_weapon() and gun.throw_key == "" and not bag_panel.is_open():
 		# mira: 4 tracinhos que abrem com a imprecisão do tiro
 		var W: Dictionary = player.inv.weapon_data()

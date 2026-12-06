@@ -84,54 +84,95 @@ static func _scene(path: String) -> Node:
 
 ## armas com modelo próprio do Deadzone (texturizado): id da arma -> arquivo
 const OWN_GUNS := {"rifle_assault_west": "m4a1_dz"}
+## miras de ferro das armas da coleção (medidas no perfil de cima de cada modelo, cm): [alça x, massa x, topo y].
+## A mira modelada de cada uma já fica na mesma altura; por cima vão as peças exatas (anel/entalhe e poste)
+## com a linha de mira um pouco acima do topo original (o desenho original não tampa o furo)
+const SIGHTS := {
+	"rifle_assault_east": [-12, 28, 7.3], "rifle_battle_west": [-11, 30, 10.1], "rifle_battle_east": [-14, 23, 7.8],
+	"smg_full_west": [-12, 18, 6.8], "smg_full_east": [-10, 19, 7.4], "smg_compact_east": [-13, 16.5, 6.2],
+	"smg_compact_west": [-6, 15, 4.2], "shotgun_pump_east": [-9, 46, 7.3], "shotgun_pump_west": [-2, 27, 5.3],
+	"shotgun_auto_east": [-11, 26, 9.8], "shotgun_auto_west": [-15, 28, 11.5], "pistol_compact_east": [-3, 10, 3.5],
+	"pistol_compact_west": [-3, 10, 4.2], "pistol_full_east": [-6, 11, 3.8], "pistol_full_west": [-3, 13, 3.9],
+	"sniper_rifle_west": [-11, 39, 10.3], "sniper_rifle_east": [-18, 31, 7.2], "sniper_material_west": [-24, 37, 10.8],
+	"sniper_material_east": [-8.5, 27, 7.5]}
+
+## linha da mira de ferro no espaço do modelo (cano para -Z): {"rear": olho na abertura, "front": ponta da massa}
+static func sight_line(id: String) -> Dictionary:
+	const DZItems = preload("res://scripts/items.gd")
+	var W: Dictionary = DZItems.WEAPONS.get(id, {})
+	if W.has("SR"):
+		return {"rear": Vector3(0, float(W.SR[1]) / 100.0, -float(W.SR[0]) / 100.0),
+			"front": Vector3(0, float(W.SF[1]) / 100.0, -float(W.SF[0]) / 100.0), "notch": false}
+	if not SIGHTS.has(id):
+		return {}
+	var S: Array = SIGHTS[id]
+	var notch := String(W.get("kind", "")) == "pistol"
+	var y := (float(S[2]) + (0.25 if notch else 0.6)) / 100.0
+	return {"rear": Vector3(0, y, -float(S[0]) / 100.0), "front": Vector3(0, y, -float(S[1]) / 100.0), "notch": notch,
+		"base": float(S[2]) / 100.0}
 
 ## arma (cano para -Z, tamanho real, origem do modelo)
-static func weapon(id: String) -> ArrayMesh:
+## irons = false: sem as miras de ferro (rebatidas quando há uma mira acoplada)
+static func weapon(id: String, irons := true) -> ArrayMesh:
 	var k := "w:" + id
+	if not irons:
+		weapon(id)
+		return _cache.get("w0:" + id, _cache[k])
 	if not _cache.has(k):
+		var base: ArrayMesh
+		var rail := -1.0
 		if OWN_GUNS.has(id):
-			_cache[k] = _own_gun(id)
+			var n0 := _scene("res://assets/weapons/%s.glb" % OWN_GUNS[id])
+			base = merge(n0, Callable())               # modelo próprio: mantém a textura
+			n0.free()
+			const DZItems = preload("res://scripts/items.gd")
+			rail = float(DZItems.WEAPONS[id].get("RT", 3.9)) / 100.0
 		else:
 			var n := _scene("res://assets/weapons/%s.glb" % id)
-			_cache[k] = merge(n, func(m): return _gun_mat(m))
+			base = merge(n, func(m): return _gun_mat(m))
 			n.free()
+		var L := sight_line(id)
+		_cache["w0:" + id] = base
+		if L.is_empty():
+			_cache[k] = base
+		else:
+			var kit := Kit.new()
+			kit.mesh_from(base, Transform3D.IDENTITY, Callable())
+			var b0: float = rail if rail >= 0.0 else float(L.base) - 0.01
+			_iron(kit, L, b0, b0 if rail >= 0.0 else float(L.base) - 0.008)
+			_cache[k] = kit.done()
 	return _cache[k]
 
-## modelo próprio: mantém a textura e põe as miras de ferro como peças exatas no trilho. A abertura da alça
-## (atrás) e a ponta da massa (na frente) ficam na mesma altura, em linha reta paralela ao cano, nos pontos
-## SR e SF da arma (items.gd) — a mira de 1ª pessoa usa essa linha.
-static func _own_gun(id: String) -> ArrayMesh:
-	const DZItems = preload("res://scripts/items.gd")
-	var n := _scene("res://assets/weapons/%s.glb" % OWN_GUNS[id])
-	var base := merge(n, Callable())
-	n.free()
-	var W: Dictionary = DZItems.WEAPONS[id]
-	if not W.has("SR"):
-		return base
-	var kit := Kit.new()
-	kit.mesh_from(base, Transform3D.IDENTITY, Callable())
+## miras de ferro exatas: a abertura da alça (anel; na pistola, entalhe) e a ponta da massa na mesma altura,
+## numa linha reta paralela ao cano. b_r/b_f: de onde sobem (trilho ou topo da mira original)
+static func _iron(kit: Kit, L: Dictionary, b_r: float, b_f: float) -> void:
 	var mat := _mat(Color("16181a"), 0.5, 0.55)
-	var rail := float(W.get("RT", 3.9)) / 100.0          # topo do trilho
-	var rz := -float(W.SR[0]) / 100.0
-	var fz := -float(W.SF[0]) / 100.0
-	var sy := float(W.SR[1]) / 100.0                      # altura da linha de mira
-	# alça (atrás): base presa no trilho, duas orelhas e o anel com o furo no meio
-	kit.box(mat, Vector3(0.020, 0.008, 0.030), Vector3(0, rail + 0.004, rz))
-	kit.box(mat, Vector3(0.012, sy - rail - 0.006, 0.006), Vector3(0, (rail + sy - 0.006) * 0.5 + 0.002, rz))
+	var sy: float = (L.rear as Vector3).y
+	var rz: float = (L.rear as Vector3).z
+	var fz: float = (L.front as Vector3).z
+	if bool(L.notch):
+		# pistola: bloco da alça com entalhe no meio (dois dentes) e lâmina fina na frente
+		kit.box(mat, Vector3(0.016, sy - b_r - 0.003, 0.007), Vector3(0, (b_r + sy - 0.003) * 0.5, rz))
+		for sx in [-1.0, 1.0]:
+			kit.box(mat, Vector3(0.0045, 0.0045, 0.007), Vector3(sx * 0.0058, sy - 0.00025, rz))
+		kit.box(mat, Vector3(0.0028, sy - b_f, 0.006), Vector3(0, (b_f + sy) * 0.5, fz))
+		return
+	# alça: base, haste, orelhas e o anel com o furo
+	kit.box(mat, Vector3(0.020, 0.008, 0.030), Vector3(0, b_r + 0.004, rz))
+	kit.box(mat, Vector3(0.012, maxf(0.002, sy - b_r - 0.006), 0.006), Vector3(0, (b_r + sy - 0.006) * 0.5 + 0.002, rz))
 	for sx in [-1.0, 1.0]:
-		kit.box(mat, Vector3(0.003, sy - rail + 0.008, 0.012), Vector3(sx * 0.0095, (rail + sy + 0.008) * 0.5, rz))
+		kit.box(mat, Vector3(0.003, sy - b_r + 0.008, 0.012), Vector3(sx * 0.0095, (b_r + sy + 0.008) * 0.5, rz))
 	var ring := TorusMesh.new()
 	ring.inner_radius = 0.0024
 	ring.outer_radius = 0.0068
 	ring.rings = 16
 	ring.ring_segments = 8
 	kit._add(mat, ring, Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, sy, rz)))
-	# massa (na frente): base no trilho, orelhas de proteção e o poste fino com a ponta na linha de mira
-	kit.box(mat, Vector3(0.020, 0.008, 0.026), Vector3(0, rail + 0.004, fz))
+	# massa: base, orelhas de proteção e o poste com a ponta na linha de mira
+	kit.box(mat, Vector3(0.020, 0.008, 0.026), Vector3(0, b_f + 0.004, fz))
 	for sx in [-1.0, 1.0]:
-		kit.box(mat, Vector3(0.0032, sy - rail + 0.004, 0.010), Vector3(sx * 0.0085, (rail + sy + 0.004) * 0.5, fz), Vector3(0, 0, sx * -0.12))
-	kit.box(mat, Vector3(0.0026, sy - rail - 0.006, 0.0032), Vector3(0, (rail + 0.008 + sy) * 0.5, fz))
-	return kit.done()
+		kit.box(mat, Vector3(0.0032, sy - b_f + 0.004, 0.010), Vector3(sx * 0.0085, (b_f + sy + 0.004) * 0.5, fz), Vector3(0, 0, sx * -0.12))
+	kit.box(mat, Vector3(0.0026, sy - b_f - 0.006, 0.0032), Vector3(0, (b_f + 0.008 + sy) * 0.5, fz))
 
 ## peças simples (caixa, cilindro, esfera) juntas numa malha
 class Kit:
@@ -345,7 +386,14 @@ static func _thing(key: String) -> ArrayMesh:
 				K.box(blk, Vector3(0.005, 0.05, 0.03), Vector3(0.024, 0.035, 0.012))
 				K.box(blk, Vector3(0.005, 0.05, 0.03), Vector3(-0.024, 0.035, 0.012))
 				K.box(blk, Vector3(0.053, 0.005, 0.03), Vector3(0, 0.061, 0.012))
-				K.box(_mat(Color(0.6, 0.85, 1.0), 0.0, 0.05, Color(0.05, 0.08, 0.1)), Vector3(0.043, 0.05, 0.002), Vector3(0, 0.035, 0.012))
+				# vidro: dá para ver através (o ponto vermelho aparece no meio quando se mira)
+				var gl := StandardMaterial3D.new()
+				gl.albedo_color = Color(0.55, 0.8, 1.0, 0.16)
+				gl.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+				gl.metallic_specular = 0.9
+				gl.roughness = 0.05
+				gl.cull_mode = BaseMaterial3D.CULL_DISABLED
+				K.box(gl, Vector3(0.043, 0.05, 0.002), Vector3(0, 0.035, 0.012))
 			elif key.begins_with("luneta"):
 				var f := "att_scope_3" if key == "luneta2" else "att_scope_2"
 				var n := _scene("res://assets/items/%s.glb" % f)

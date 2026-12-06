@@ -42,6 +42,8 @@ var ready_t := 9.0
 var draw_t := 0.0
 var aim_w := 0.0
 var kick := 0.0
+var iron_w := 0.0                # 1 = mirando pela mira de ferro (ou holográfica) no olho
+var _holo_top := -1.0
 var aim_point := Vector3.ZERO
 var throw_key := ""            # granada na mão
 var _trig_was := false
@@ -193,7 +195,14 @@ func zoom() -> float:
 		return float(DZItems.ITEMS[att.scope].zoom)
 	return 1.0
 
+## mirando sem luneta: a arma sobe até o olho e mira pela alça e massa (ou pela holográfica)
+func iron() -> bool:
+	return ads and not reloading and throw_key == "" and has_weapon() and zoom() < 2.0 \
+		and not DZModels.sight_line(inv.weapon().id).is_empty()
+
 func ads_fov() -> float:
+	if iron():
+		return 52.0 / zoom()            # mira de ferro/holográfica: um leve zoom
 	return clampf(60.0 / zoom(), 7.0, 60.0)
 
 func has_weapon() -> bool:
@@ -248,9 +257,9 @@ func refresh() -> void:
 	elif not w.is_empty():
 		var id: String = w.id
 		var W: Dictionary = DZItems.WEAPONS[id]
-		wmesh.mesh = DZModels.weapon(id)
-		wmesh.position = -_pt(W.G)
 		var att: Dictionary = w.get("att", {})
+		wmesh.mesh = DZModels.weapon(id, not att.has("scope"))
+		wmesh.position = -_pt(W.G)
 		att_scope.mesh = DZModels.item(att.scope) if att.has("scope") else null
 		if att.has("scope"):
 			var R := _pt(W.R)
@@ -352,7 +361,8 @@ func _process(dt: float) -> void:
 	if stow != _stowed:
 		_stowed = stow
 		refresh()
-	hold.hide_head = player.hands_fp() and player.fp > 0.3
+	iron_w = move_toward(iron_w, 1.0 if iron() and on_ground and not stow else 0.0, dt * 7.0)
+	hold.hide_head = (player.hands_fp() or iron_w > 0.01) and player.fp > 0.3
 	if _aux != null and _aux.visible and not (stow and player.hands_fp()):
 		_aux.visible = false
 	if stow and (not prone or player.hands_fp()):
@@ -449,6 +459,14 @@ func _place(dt: float, armed: bool) -> void:
 	# sacando: a arma vem de baixo
 	if draw_t > 0.0:
 		grip -= up * draw_t * 0.6
+	if iron_w > 0.001:
+		var IB := _iron_pose(w.id, W, G)
+		if not IB.is_empty():
+			var s := smoothstep(0.0, 1.0, iron_w)
+			B = Basis(B.get_rotation_quaternion().slerp((IB.b as Basis).get_rotation_quaternion(), s))
+			grip = grip.lerp(IB.o, s)
+			dir = dir.slerp(-(IB.b as Basis).z, s).normalized()
+			right = (IB.b as Basis).x.lerp(right, 1.0 - s).normalized()
 	wnode.global_transform = Transform3D(B, grip)
 	# mão direita na empunhadura: pulso atrás e um pouco acima, dedos para a frente/baixo envolvendo,
 	# indicador em cima (no gatilho) e mindinho embaixo
@@ -489,11 +507,39 @@ func _place(dt: float, armed: bool) -> void:
 		hold.ldir = B * Vector3(0.45, -0.6, -0.65).normalized()
 		hold.lacross = B * Vector3(0.0, -0.9, 0.4).normalized()
 	hold.lpole = -right * 0.5 - up
+	if iron_w > 0.001 and W.kind == "pistol":
+		# pistola na mira de ferro: as mãos um pouco abaixo, deixando ver a arma e as miras
+		var dn := B.y * 0.028 * smoothstep(0.0, 1.0, iron_w)
+		hold.rh -= dn
+		hold.lh -= dn
 	hold.right_on = true
 	hold.left_on = true
 	hold.pitch = asin(clampf(dir.y, -1.0, 1.0)) * aim_w
 	hold.side = right
 	hold.amount = move_toward(hold.amount, 1.0, dt * 8.0)
+
+## mira de ferro: o olho fica atrás da alça, com a alça, a massa e o centro da tela na mesma linha
+## (com a holográfica, o olho fica atrás da janela dela). Devolve a base e a posição da empunhadura.
+func _iron_pose(id: String, W: Dictionary, G: Vector3) -> Dictionary:
+	var L := DZModels.sight_line(id)
+	if L.is_empty() or player.cam == null:
+		return {}
+	var ct: Transform3D = player.cam.global_transform
+	var Bc := ct.basis.orthonormalized()
+	var pistol: bool = W.kind == "pistol"
+	var eye: Vector3 = L.rear
+	eye.z += 0.44 if pistol else 0.17
+	if zoom() > 1.01 and W.R != null:
+		var ab: AABB = att_scope.mesh.get_aabb() if att_scope.mesh else AABB()
+		_holo_top = ab.position.y + ab.size.y * 0.62
+		var R := _pt(W.R)
+		eye = Vector3(0.0, R.y + 0.004 + _holo_top, maxf(eye.z, R.z + 0.14))
+	# coice: a arma recua e sobe um pouco
+	var kb := Bc.rotated(Bc.x, kick * 0.6)
+	var o := ct.origin - kb * (eye - G) + Bc.z * kick * 0.5
+	if draw_t > 0.0:
+		o -= Bc.y * draw_t * 0.6
+	return {"b": kb, "o": o}
 
 ## armas guardadas: as duas principais cruzadas nas costas, a pistola no coldre da coxa direita
 func _place_backs() -> void:
