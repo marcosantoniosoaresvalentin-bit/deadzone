@@ -108,7 +108,8 @@ func _save_profile(st: Dictionary) -> Dictionary:
 	P.level = lv
 	P.xp = x
 	var pl := place if place > 0 else total
-	P.rank_pts = int(P.get("rank_pts", 0)) + maxi(0, 30 - pl) + kills * 5 + (50 if win else 0)
+	var rp := maxi(0, 30 - pl) + kills * 5 + (50 if win else 0)
+	P.rank_pts = int(P.get("rank_pts", 0)) + rp
 	if place > 0 and place <= 10:
 		P["top10"] = int(P.get("top10", 0)) + 1
 	P["best_kills"] = maxi(int(P.get("best_kills", 0)), kills)
@@ -119,7 +120,7 @@ func _save_profile(st: Dictionary) -> Dictionary:
 	var H: Array = P.get("history", []) if P.get("history", []) is Array else []
 	H.push_front({"t": int(Time.get_unix_time_from_system()), "tab": String(st.get("tab", "br")), "team": String(st.get("team", "squad")),
 		"map": String(st.get("map", "")), "place": place, "total": total, "kills": kills, "dmg": int(st.get("dmg", 0)),
-		"time": int(st.get("time", 0)), "win": win})
+		"time": int(st.get("time", 0)), "win": win, "rp": rp})
 	P["history"] = H.slice(0, 20)
 	Game.save()
 	return {"xp": xp, "coins": coins, "lvl0": lvl0, "lv": lv}

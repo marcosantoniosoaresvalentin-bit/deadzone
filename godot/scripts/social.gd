@@ -210,6 +210,14 @@ func _chat_add(e: Dictionary) -> void:
 func publish_card() -> void:
 	if mq and mq.connected:
 		mq.publish(T + "u/" + me + "/card", my_card(), true)
+	publish_rank()
+
+## RANKING MUNDIAL (ranking.gd): meus pontos ficam guardados no servidor para todos verem
+func publish_rank() -> void:
+	if mq and mq.connected:
+		var P: Dictionary = Game.profile
+		mq.publish("dz3d/g1/rank/u/" + me, {"n": String(P.name), "p": int(P.get("rank_pts", 0)), "pic": int(P.get("pic", 0)),
+			"t": int(Time.get_unix_time_from_system())}, true)
 
 func _watch(id: String) -> void:
 	if id == me or _sub.has(id) or mq == null:

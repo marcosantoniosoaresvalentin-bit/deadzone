@@ -691,11 +691,11 @@ func _missions() -> void:
 	for a in [["Jogue 1 partida", p.matches, 1], ["Faça 3 abates", p.kills, 3], ["Fique entre os 10 últimos", 0, 1]]:
 		DZUI.row(m.list, a[0], "%d/%d" % [mini(int(a[1]), int(a[2])), int(a[2])], int(a[1]) >= int(a[2]))
 
+## RANKING MUNDIAL em tela cheia (scripts/ranking.gd)
 func _ranking() -> void:
-	var m := DZUI.modal(self, "RANKING")
-	DZUI.row(m.list, "Sua patente: Bronze", "%d pts" % int(Game.profile.rank_pts))
-	DZUI.row(m.list, "Vitórias", str(Game.profile.wins))
-	DZUI.row(m.list, "Abates", str(Game.profile.kills))
+	var rk: CanvasLayer = load("res://scripts/ranking.gd").new()
+	rk.lobby = self
+	add_child(rk)
 
 ## loja em tela cheia (scripts/shop.gd); "tab" abre direto numa seção
 func _shop(tab := "dz") -> void:
