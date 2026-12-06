@@ -29,6 +29,7 @@ var _tap0 := Vector2.ZERO
 var _tap_t := 0
 const DARK := Color(0.04, 0.06, 0.09, 0.72)
 const Outfit := preload("res://scripts/outfit.gd")
+const NewsCards := preload("res://scripts/news_cards.gd")
 const RANKS := preload("res://scripts/ranks.gd")
 
 var _av_img: TextureRect
@@ -96,6 +97,10 @@ func _ready() -> void:
 	ui.add_child(chat)
 	_refresh()
 	_test_args()
+	# NOVIDADES: os cards aparecem uma vez por abertura do jogo, logo que o lobby entra
+	if not NewsCards.seen and not OS.get_cmdline_user_args().has("--semnovidades"):
+		NewsCards.seen = true
+		get_tree().create_timer(0.7).timeout.connect(news)
 
 ## só no computador (fotos de teste): --vestir, --girar=graus, --inventario, --actshot=arquivo.png
 func _test_args() -> void:
@@ -811,6 +816,12 @@ func _team_go(d: Dictionary) -> void:
 	Game.sel["match"] = d
 	Game.save()
 	Game.go_match()
+
+## NOVIDADES (cards da atualização; dados em scripts/news.gd)
+func news() -> void:
+	var nc: CanvasLayer = NewsCards.new()
+	nc.set("lobby", self)
+	add_child(nc)
 
 ## PASSE DE BATALHA em tela cheia (scripts/battle_pass_screen.gd)
 func _pass() -> void:
