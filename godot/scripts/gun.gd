@@ -406,6 +406,14 @@ func _place(dt: float, armed: bool) -> void:
 	var aiming := ads or trigger or ready_t < 2.5 or reloading
 	aim_w = move_toward(aim_w, 1.0 if aiming else 0.0, dt * (6.0 if aiming else 2.5))
 	var aim_dir := (aim_point - sh).normalized()
+	# mirando muito para baixo, o ponto no chão fica atrás do ombro: mantém a direção para a frente
+	# do boneco e limita o ângulo, para ele só se curvar um pouco em vez de tombar para trás
+	var hz := Vector3(aim_dir.x, 0.0, aim_dir.z)
+	var yaw_d := fwd_m
+	if hz.length() > 0.05 and hz.normalized().dot(fwd_m) > 0.3:
+		yaw_d = hz.normalized()
+	var el := clampf(atan2(aim_dir.y, maxf(hz.dot(yaw_d), 0.0)), -1.0, 1.45)
+	aim_dir = (yaw_d * cos(el) + up * sin(el)).normalized()
 	var low_dir := (fwd_m * cos(0.65) - up * sin(0.65)).normalized()
 	var dir := low_dir.slerp(aim_dir, aim_w).normalized()
 	var right := dir.cross(up).normalized()
@@ -518,6 +526,8 @@ func _place(dt: float, armed: bool) -> void:
 	hold.right_on = true
 	hold.left_on = true
 	hold.pitch = asin(clampf(dir.y, -1.0, 1.0)) * aim_w
+	if hold.pitch < 0.0:
+		hold.pitch *= 0.6             # para baixo: só uma leve curvatura
 	hold.side = right
 	hold.amount = move_toward(hold.amount, 1.0, dt * 8.0)
 
