@@ -42,7 +42,7 @@ static func mine(main) -> Dictionary:
 		acc = snappedf(100.0 * float(G.shots_hit) / float(G.shots_fired), 0.1)
 	return {"id": String(Game.profile.id), "n": String(Game.profile.name), "pic": int(Game.profile.get("pic", 0)), "lvl": int(Game.profile.level),
 		"bot": false, "kills": int(B.kills), "as": -1, "dmg": int(B.dmg_by_player), "acc": acc, "time": int(main.alive_t),
-		"dist": int(main.walked), "hs": int(B.hs_kills), "alive": not P.dead, "o": OF.equipped(), "t": OF.equipped("shoes")}
+		"dist": int(main.walked), "hs": int(B.hs_kills), "alive": not P.dead, "o": OF.equipped(), "t": OF.equipped("shoes"), "c": DZChar.mine()}
 
 ## quem roda os bots: assistências de cada jogador de verdade e os números dos bots parceiros
 static func host_part(main) -> Dictionary:
@@ -65,7 +65,8 @@ static func host_part(main) -> Dictionary:
 				t = float(main.match_t) - float(Time.get_ticks_msec() - int(b.dt_ms)) / 1000.0
 			ai.append({"id": "b%d" % int(b.i), "n": String(b.name), "bot": true, "kills": int(b.get("sk", 0)),
 				"as": int(B.assists.get("b%d" % int(b.i), 0)), "dmg": int(float(b.get("sdmg", 0.0))), "acc": -1.0,
-				"time": int(maxf(0.0, t)), "dist": -1, "alive": not b.dead, "lvl": 0, "pic": -1})
+				"time": int(maxf(0.0, t)), "dist": -1, "alive": not b.dead, "lvl": 0, "pic": -1,
+				"c": String((b.n as Node).get_meta("ch", "m")) if is_instance_valid(b.n) else "m"})
 	return {"as": asm, "ai": ai}
 
 ## todos os membros da equipe com os números que já chegaram (quem ainda não mandou vem com "wait")

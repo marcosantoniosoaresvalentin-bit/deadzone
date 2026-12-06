@@ -508,7 +508,8 @@ func _character_view() -> void:
 func _set_char(m: Dictionary) -> void:
 	if _char and is_instance_valid(_char):
 		_char.queue_free()
-	_char = DZChar.make()
+	var mine_ := String(m.get("id", "")) == String(Game.profile.id)
+	_char = DZChar.make(DZChar.mine() if mine_ else String(m.get("c", "m")))
 	_char_vp.add_child(_char)
 	_char.rotation.y = 0.18
 	if String(m.get("id", "")) == String(Game.profile.id):

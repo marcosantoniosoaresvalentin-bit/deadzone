@@ -291,8 +291,23 @@ func _scene3d() -> void:
 	heli.position = HELI_AT
 	heli.rotation.y = HELI_YAW
 	add_child(heli)
-	ch = DZChar.make()
+	ch = DZChar.make("f" if OS.get_cmdline_user_args().has("--fem") else DZChar.mine())
 	add_child(ch)
+	Outfit.apply_all(ch)
+	var ap: AnimationPlayer = ch.get_node_or_null("DZAnim")
+	if ap and ap.has_animation("Idle"):
+		ap.play("Idle")
+
+## troca o personagem do lobby (tela PERSONAGENS): mesmo lugar e giro, já parado em pé
+func set_char(kind: String) -> void:
+	if ch and is_instance_valid(ch) and String(ch.get_meta("ch", "m")) == kind:
+		return
+	var rot := ch.rotation.y if ch else 0.0
+	if ch:
+		ch.queue_free()
+	ch = DZChar.make(kind)
+	add_child(ch)
+	ch.rotation.y = rot
 	Outfit.apply_all(ch)
 	var ap: AnimationPlayer = ch.get_node_or_null("DZAnim")
 	if ap and ap.has_animation("Idle"):
@@ -482,7 +497,7 @@ func _ui() -> void:
 	DZUI.hit(go, _start)
 	# ---- botões de baixo à direita: inventário, armas, personagem e pet ----
 	var tabs := [["backpack", "INVENTÁRIO", func(): _inventory("roupas")], ["rifle", "ARMAS", func(): _inventory("armas")],
-		["soldier", "PERSONAGEM", func(): _inventory("roupas")], ["paw", "PET", func(): _inventory("pet")]]
+		["soldier", "PERSONAGEM", func(): _characters()], ["paw", "PET", func(): _inventory("pet")]]
 	for i in tabs.size():
 		_tile(Vector2(-4 * 112 - 14 + i * 112, -92), tabs[i][0], tabs[i][1], tabs[i][2])
 
@@ -715,6 +730,12 @@ func _shop(tab := "dz") -> void:
 	add_child(sh)
 	if tab != "dz":
 		sh.call_deferred("show_tab", tab)
+
+## PERSONAGENS em tela cheia (scripts/char_select.gd): escolher com qual personagem jogar
+func _characters() -> void:
+	var cs: CanvasLayer = load("res://scripts/char_select.gd").new()
+	cs.set("lobby", self)
+	add_child(cs)
 
 func _inventory(cat := "roupas") -> void:
 	# vestuário em tela cheia (scripts/wardrobe.gd): categorias, cartões por raridade e o personagem no meio

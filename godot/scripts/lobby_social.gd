@@ -69,8 +69,12 @@ func _sync_mates() -> void:
 		if i >= SPOTS.size():
 			break
 		var c: Dictionary = soc.card(id)
+		var kind := String(c.get("ch", "m"))
+		if mates.has(id) and String((mates[id] as Node).get_meta("ch", "m")) != kind:
+			(mates[id] as Node).queue_free()       # trocou de personagem: monta de novo
+			mates.erase(id)
 		if not mates.has(id):
-			var ch: Node3D = DZChar.make()
+			var ch: Node3D = DZChar.make(kind)
 			lobby.add_child(ch)
 			ch.position = SPOTS[i]
 			ch.rotation.y = -0.22 * signf(SPOTS[i].x)

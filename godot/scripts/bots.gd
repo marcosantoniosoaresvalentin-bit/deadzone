@@ -74,8 +74,13 @@ var _down_teams := {}
 var _frame := 0
 var prof_us := 0.0          # tempo gasto pelos bots por quadro (média, microssegundos)
 
+var _made := 0              # quantos bots já foram montados (a ordem é a mesma em todos os aparelhos)
+
 func _make(rng: RandomNumberGenerator) -> Dictionary:
-	var b := DZChar.make()
+	# 1 em cada 3 bots é a personagem feminina (pela ordem de criação: igual para todos no online)
+	var kind := "f" if _made % 3 == 1 else "m"
+	_made += 1
+	var b := DZChar.make(kind)
 	add_child(b)
 	for mi in b.find_children("*", "GeometryInstance3D", true, false):
 		(mi as GeometryInstance3D).visibility_range_end = 160.0

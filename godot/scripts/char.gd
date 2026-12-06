@@ -4,13 +4,31 @@ extends RefCounted
 
 static var S := 1.0
 static var _scene: PackedScene = null
+static var _fem: PackedScene = null
 static var _scale_ok := false
 
-static func make() -> Node3D:
+## personagens disponíveis: "m" (masculino) e "f" (feminina)
+const KINDS := ["m", "f"]
+
+## personagem escolhido no perfil
+static func mine() -> String:
+	var k := String(Game.profile.get("char", "m"))
+	return k if k in KINDS else "m"
+
+static func make(kind := "m") -> Node3D:
+	if kind == "f" and not _scale_ok:
+		make("m").free()      # a escala vem sempre do masculino (os dois estão em centímetros)
 	if _scene == null:
 		_scene = load("res://assets/human.glb")
 	var root := Node3D.new()
-	var m: Node3D = _scene.instantiate()
+	var m: Node3D
+	if kind == "f":
+		if _fem == null:
+			_fem = load("res://assets/female.glb")
+		m = _fem.instantiate()
+		root.set_meta("ch", "f")
+	else:
+		m = _scene.instantiate()
 	root.add_child(m)
 	if not _scale_ok:
 		_scale_ok = true

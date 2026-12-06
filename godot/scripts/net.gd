@@ -189,7 +189,7 @@ func _rx(k: String, m: Dictionary) -> void:
 			on_killed.call(String(m.get("n", "Jogador")), true)
 
 func _make_peer(pid: String, m: Dictionary) -> Dictionary:
-	var model := DZChar.make()
+	var model := DZChar.make(String(m.get("c", "m")))
 	add_child(model)
 	var ap: AnimationPlayer = model.get_node_or_null("DZAnim")
 	var tag := Label3D.new()
@@ -281,7 +281,7 @@ func _process(dt: float) -> void:
 			var p: Vector3 = player.global_position
 			var w: Dictionary = player.inv.weapon()
 			_pub(room + "/s/" + id, {"n": Game.profile.name, "x": snappedf(p.x, 0.01), "y": snappedf(p.y, 0.01), "z": snappedf(p.z, 0.01),
-				"r": snappedf(player.model.rotation.y, 0.01), "a": player._cur_anim, "d": player.dead, "hp": int(player.hp), "w": w.get("id", ""), "o": load("res://scripts/outfit.gd").equipped(), "t": load("res://scripts/outfit.gd").equipped("shoes")})
+				"r": snappedf(player.model.rotation.y, 0.01), "a": player._cur_anim, "d": player.dead, "hp": int(player.hp), "w": w.get("id", ""), "o": load("res://scripts/outfit.gd").equipped(), "t": load("res://scripts/outfit.gd").equipped("shoes"), "c": DZChar.mine()})
 	# os outros: andam suave até a última posição recebida
 	var now := Time.get_ticks_msec()
 	for pid in peers.keys():

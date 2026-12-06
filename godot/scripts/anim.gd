@@ -11,7 +11,7 @@ const BAKE := ["Hips", "Spine", "Spine1", "Spine2", "Neck", "Head", "LeftShoulde
 const FRAMES := 30
 const DZPoses = preload("res://scripts/poses.gd")
 
-static var _lib: AnimationLibrary = null
+static var _libs := {}     # personagem -> biblioteca (cada esqueleto tem suas medidas)
 
 ## esqueleto genérico: rotação/posição local de cada osso, pai e giro da base
 class Rig:
@@ -75,8 +75,10 @@ static func attach(model_root: Node3D) -> AnimationPlayer:
 	# o repouso dos ossos veio vazio na importação: usa a pose real como repouso
 	for i in skel.get_bone_count():
 		skel.set_bone_rest(i, Transform3D(Basis(skel.get_bone_pose_rotation(i)).scaled(skel.get_bone_pose_scale(i)), skel.get_bone_pose_position(i)))
-	if _lib == null:
-		_lib = _build(model_root, skel)
+	var kind := String(model_root.get_meta("ch", "m"))
+	if not _libs.has(kind):
+		_libs[kind] = _build(model_root, skel)
+	var _lib: AnimationLibrary = _libs[kind]
 	var ap := AnimationPlayer.new()
 	ap.name = "DZAnim"
 	model_root.add_child(ap)

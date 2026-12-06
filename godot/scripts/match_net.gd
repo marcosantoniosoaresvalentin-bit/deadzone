@@ -335,7 +335,7 @@ func _peer_state(pid: String, m: Dictionary) -> void:
 		e.chute = null
 
 func _make_peer(pid: String, m: Dictionary) -> Dictionary:
-	var model := DZChar.make()
+	var model := DZChar.make(String(m.get("c", "m")))
 	add_child(model)
 	var ap: AnimationPlayer = model.get_node_or_null("DZAnim")
 	var tag := Label3D.new()
@@ -436,7 +436,7 @@ func _send_me() -> void:
 	var st := {"n": Game.profile.name, "x": snappedf(p.x, 0.01), "y": snappedf(p.y, 0.01), "z": snappedf(p.z, 0.01),
 		"r": snappedf(player.model.rotation.y, 0.01), "a": player._cur_anim, "d": player.dead, "dn": player.downed, "hp": int(player.hp),
 		"dhp": int(player.down_hp), "fl": player.fling_t > 0.0, "air": int(player.air), "st": int(player.stance), "w": w.get("id", ""),
-		"o": OF.equipped(), "t": OF.equipped("shoes"),
+		"o": OF.equipped(), "t": OF.equipped("shoes"), "c": DZChar.mine(),
 		# números ao vivo para quem está assistindo (espectador.gd): abates, dano, tempo vivo e foto
 		"k": int(bots.kills), "dg": int(bots.dmg_by_player), "tm": int(get_parent().get("alive_t")), "pic": int(Game.profile.get("pic", 0))}
 	var pt = get_parent().get("pet")

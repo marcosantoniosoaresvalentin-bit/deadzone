@@ -172,7 +172,7 @@ func _ready() -> void:
 	col.shape = shape
 	col.position.y = 0.9
 	add_child(col)
-	model = DZChar.make()
+	model = DZChar.make(DZChar.mine())
 	add_child(model)
 	load("res://scripts/outfit.gd").apply_all(model)
 	ap = model.get_node_or_null("DZAnim")

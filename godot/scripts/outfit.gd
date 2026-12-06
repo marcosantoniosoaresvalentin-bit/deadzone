@@ -109,6 +109,8 @@ static func apply(root: Node3D, id: String) -> void:
 	root.add_child(cl)
 
 static func _body(root: Node) -> MeshInstance3D:
+	if root.get_meta("ch", "m") == "f":
+		return null      # a personagem feminina já vem vestida (roupa faz parte do modelo)
 	for n in root.find_children("*", "MeshInstance3D", true, false):
 		if n.name == "RB_Body":
 			return n
