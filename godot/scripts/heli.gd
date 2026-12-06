@@ -198,8 +198,8 @@ func _physics_process(dt: float) -> void:
 		rpm = move_toward(rpm, float(_nt.rpm), dt)
 		_tilt = _tilt.lerp(_nt.tilt as Vector2, k)
 		vis.rotation = Vector3(_tilt.x, 0, _tilt.y)
-		_rot_a = fmod(_rot_a + rpm * 30.0 * dt, TAU)
-		_tail_a = fmod(_tail_a + rpm * 120.0 * dt, TAU)
+		_rot_a = fmod(_rot_a + _blade_step(rpm * 30.0 * dt), TAU)
+		_tail_a = fmod(_tail_a + _blade_step(rpm * 120.0 * dt), TAU)
 		if rotor:
 			rotor.rotation.y = _rot_a
 		if tail:
@@ -269,8 +269,8 @@ func _physics_process(dt: float) -> void:
 	_tilt = _tilt.lerp(tt, minf(1.0, dt * 2.5))
 	vis.rotation = Vector3(_tilt.x, 0, _tilt.y)
 	# pás girando: devagar dá para ver cada pá; rápido viram um borrão
-	_rot_a = fmod(_rot_a + rpm * 30.0 * dt, TAU)
-	_tail_a = fmod(_tail_a + rpm * 120.0 * dt, TAU)
+	_rot_a = fmod(_rot_a + _blade_step(rpm * 30.0 * dt), TAU)
+	_tail_a = fmod(_tail_a + _blade_step(rpm * 120.0 * dt), TAU)
 	if rotor:
 		rotor.rotation.y = _rot_a
 	if tail:
@@ -361,3 +361,9 @@ func _explode() -> void:
 	get_tree().create_timer(30.0).timeout.connect(func():
 		if is_instance_valid(_fire):
 			_fire.queue_free())
+
+## quanto as pás andam neste quadro. Com o FPS baixo, a volta inteira por quadro passava perto de 90° (uma pá
+## caía quase no lugar da outra) e o olho via as pás quase paradas ou girando para trás enquanto o miolo
+## girava rápido (parecia solto das pás). Limitado a ~31° por quadro: sempre gira para a frente e rápido.
+static func _blade_step(a: float) -> float:
+	return minf(a, 0.55)
