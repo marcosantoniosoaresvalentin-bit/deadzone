@@ -685,11 +685,11 @@ func _mode_select() -> void:
 	ms.done = func(): _refresh()
 	add_child(ms)
 
+## MISSÕES em tela cheia (scripts/missions_screen.gd; regras em scripts/missions.gd)
 func _missions() -> void:
-	var m := DZUI.modal(self, "MISSÕES")
-	var p: Dictionary = Game.profile
-	for a in [["Jogue 1 partida", p.matches, 1], ["Faça 3 abates", p.kills, 3], ["Fique entre os 10 últimos", 0, 1]]:
-		DZUI.row(m.list, a[0], "%d/%d" % [mini(int(a[1]), int(a[2])), int(a[2])], int(a[1]) >= int(a[2]))
+	var ms: CanvasLayer = load("res://scripts/missions_screen.gd").new()
+	ms.lobby = self
+	add_child(ms)
 
 ## RANKING MUNDIAL em tela cheia (scripts/ranking.gd)
 func _ranking() -> void:

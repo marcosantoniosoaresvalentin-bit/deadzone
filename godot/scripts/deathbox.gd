@@ -26,6 +26,7 @@ var player                      # o jogador deste aparelho
 var net                         # match_net.gd (null = sem rede)
 var boxes := {}                 # id -> {pos, rot, nm, ids: [], node, t0, empty_t}
 var pending := {}               # id do item -> quando pedi (ms)
+var looted := {}                 # caixas de onde peguei algo (missões): id -> nome
 var on_change: Callable         # alguma caixa mudou (a tela da caixa se redesenha)
 var _scene: PackedScene
 var _t := 0.0
@@ -268,6 +269,8 @@ func _give(bid: int, key: String, g: int, x: Dictionary, slot: int) -> void:
 	player.shed_cb = func(k2: String, n2: int, x2: Dictionary): put(bid, k2, n2, x2)
 	var got: int = player.receive(tmp, slot)
 	player.shed_cb = Callable()
+	if got > 0:
+		looted[bid] = String(boxes[bid].nm) if boxes.has(bid) else ""     # missões: caixas saqueadas
 	if got < g:
 		put(bid, key, g - got, x)
 

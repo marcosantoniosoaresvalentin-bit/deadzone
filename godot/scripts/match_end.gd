@@ -122,6 +122,7 @@ func _save_profile(st: Dictionary) -> Dictionary:
 		"map": String(st.get("map", "")), "place": place, "total": total, "kills": kills, "dmg": int(st.get("dmg", 0)),
 		"time": int(st.get("time", 0)), "win": win, "rp": rp})
 	P["history"] = H.slice(0, 20)
+	load("res://scripts/missions.gd").record(st, win)
 	Game.save()
 	return {"xp": xp, "coins": coins, "lvl0": lvl0, "lv": lv}
 

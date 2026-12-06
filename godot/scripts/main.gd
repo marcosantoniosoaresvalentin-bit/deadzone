@@ -26,6 +26,9 @@ var zone: Node3D             # zona segura (zone.gd)
 const BOTS_N := 99           # 99 bots + você = 100
 var match_t := 0.0           # tempo de partida
 var alive_t := 0.0           # quanto tempo você ficou vivo
+var driven := 0.0            # distância dirigindo/pilotando (missões)
+var revived := 0             # parceiros que reanimei (missões)
+var _drv_p := Vector3.INF
 var walked := 0.0            # distância percorrida no chão (m)
 var _last_p := Vector3.INF
 var ended := false
@@ -478,6 +481,16 @@ func _match_tick(dt: float) -> void:
 			_last_p = p
 		else:
 			_last_p = Vector3.INF
+		var pv = player.get("veh")
+		if pv != null and is_instance_valid(pv) and pv is Node3D:
+			var q := (pv as Node3D).global_position
+			if _drv_p != Vector3.INF:
+				var dd := q.distance_to(_drv_p)
+				if dd < 40.0:
+					driven += dd
+			_drv_p = q
+		else:
+			_drv_p = Vector3.INF
 		# vitória: só você (ou sua equipe) sobrou (depois que todos já saíram do avião)
 		var enemies: int = bots.enemy_teams_alive() if bots.team_size > 1 else bots.alive
 		if enemies <= 0 and player.air != DZPlayer.Air.PLANE and not player.downed:
@@ -555,6 +568,7 @@ func _revive_tick(dt: float) -> void:
 	_rev_t += dt
 	b.rev_p = maxf(_rev_t / bots.REVIVE_T, 0.001)
 	if _rev_t >= bots.REVIVE_T:
+		revived += 1
 		bots.revive(b)
 		stop_revive()
 
@@ -704,7 +718,7 @@ func leave_to_lobby() -> void:
 	var st := {"win": false, "state": "out", "place": 0, "total": tot, "kills": bots.kills, "dmg": int(bots.dmg_by_player),
 		"time": int(alive_t), "dist": int(walked), "killer": player.killer, "hs": bots.hs_kills, "dur": int(match_t),
 		"tab": String(minfo.get("tab", Game.sel.tab)), "team": String(minfo.get("team", Game.sel.get("team", "solo"))),
-		"map": String(Game.sel.get("map", ""))}
+		"map": String(Game.sel.get("map", "")), "mis": _mis_stats()}
 	publish_result()
 	var ME = load("res://scripts/match_end.gd").new()
 	ME.win = false
@@ -788,11 +802,23 @@ func _end(win: bool, state := "") -> void:
 	var st := {"win": win, "state": state if state != "" else ("win" if win else "loss"), "place": place, "total": tot,
 		"kills": bots.kills, "dmg": int(bots.dmg_by_player), "time": int(alive_t), "dist": int(walked), "killer": player.killer,
 		"hs": bots.hs_kills, "dur": int(match_t), "tab": String(minfo.get("tab", Game.sel.tab)), "team": String(minfo.get("team", Game.sel.get("team", "solo"))),
-		"map": String(Game.sel.get("map", ""))}
+		"map": String(Game.sel.get("map", "")), "mis": _mis_stats()}
 	publish_result()
 	var me = load("res://scripts/match_end.gd").new()
 	add_child(me)
 	me.show_result(st)
+
+## números da partida para as missões (scripts/missions.gd)
+func _mis_stats() -> Dictionary:
+	var heals := 0
+	for k in ["bandagem", "socorros", "kit_medico", "analgesico", "energetico"]:
+		heals += int(player.used.get(k, 0))
+	var air := 0
+	for bid in (boxes.looted if boxes else {}):
+		if String(boxes.looted[bid]) == "AIRDROP":
+			air += 1
+	return {"drive": int(driven), "rev": revived, "heal": heals, "medkit": int(player.used.get("kit_medico", 0)) + int(player.used.get("socorros", 0)),
+		"box": boxes.looted.size() if boxes else 0, "air": air}
 
 func quality_name() -> String:
 	return QN[quality]
@@ -843,7 +869,7 @@ func cs_over(win: bool) -> void:
 	var st := {"win": win, "state": "win" if win else "loss", "place": 1 if win else 2, "total": 2,
 		"kills": bots.kills, "dmg": int(bots.dmg_by_player), "time": int(alive_t), "dist": int(walked), "killer": player.killer,
 		"hs": bots.hs_kills, "dur": int(match_t), "tab": "sq", "team": String(Game.sel.get("team", "squad")),
-		"map": String(Game.sel.get("map", ""))}
+		"map": String(Game.sel.get("map", "")), "mis": _mis_stats()}
 	var me = load("res://scripts/match_end.gd").new()
 	add_child(me)
 	me.show_result(st)

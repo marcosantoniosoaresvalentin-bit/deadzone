@@ -104,6 +104,7 @@ var emote_t := 0.0
 var _emote_len := 0.0
 var _emote_slot := -1
 # veículos e corda (Torre Zênite)
+var used := {}                # itens usados na partida (missões)
 var veh = null               # buggy/helicóptero onde estou sentado
 var veh_seat := 0            # 0 = motorista/piloto, 1 = passageiro
 var _veh_slot := -1          # arma que estava na mão (volta ao descer)
@@ -1305,6 +1306,7 @@ func _finish_use() -> void:
 	if inv.take(key, 1) <= 0:
 		return
 	var it: Dictionary = DZItems.ITEMS[key]
+	used[key] = int(used.get(key, 0)) + 1      # missões
 	if it.type == "heal":
 		hp = minf(float(it.cap), hp + float(it.hp)) if key == "bandagem" else maxf(hp, minf(float(it.cap), float(it.hp)))
 	else:
