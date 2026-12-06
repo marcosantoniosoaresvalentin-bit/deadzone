@@ -73,7 +73,9 @@ var using := ""              # item de cura em uso
 var use_t := 0.0
 var use_len := 1.0
 var _shake := 0.0
-var stun := 0.0              # atordoado (0..1)
+var stun := 0.0              # atordoado (0..1): quanto da tela está branca (scripts/flash_fx.gd)
+const FLASH_FX = preload("res://scripts/flash_fx.gd")
+var _flash: CanvasLayer
 var immortal := false        # campo de treino: ninguém morre
 var respawn_cb: Callable     # Vila de Treino: renascer em vez de voltar ao lobby
 var hurt_cb: Callable        # HUD: tela vermelha ao levar dano
@@ -170,6 +172,7 @@ var _jumped := false
 var _land := 0.0             # tempo da aterrissagem ainda tocando
 
 func _ready() -> void:
+	call_deferred("_flash_make")
 	floor_snap_length = 0.45            # desce escada/rampa colado nos degraus (sem pulinhos)
 	floor_max_angle = deg_to_rad(48.0)
 	col = CollisionShape3D.new()
@@ -1065,7 +1068,6 @@ func _combat_tick(dt: float) -> void:
 	_shake = move_toward(_shake, 0.0, dt * 1.6)
 	cam.h_offset = randf_range(-1.0, 1.0) * _shake * 0.12
 	cam.v_offset = randf_range(-1.0, 1.0) * _shake * 0.12
-	stun = move_toward(stun, 0.0, dt * 0.28)
 
 ## leva dano (cabeça: capacete segura parte; corpo/explosão: colete segura parte)
 func hurt(amount: float, head := false, explosive := false, pure := false) -> void:
@@ -1423,14 +1425,21 @@ func zone_hurt(amount: float) -> void:
 func shake(k: float) -> void:
 	_shake = maxf(_shake, k)
 
+## já na partida: os sons do jogo passam a ir pelo barramento que a atordoante abafa
+func _flash_make() -> void:
+	if _flash == null:
+		_flash = FLASH_FX.new()
+		_flash.player = self
+		add_child(_flash)
+
 func stunned(k: float) -> void:
-	stun = maxf(stun, k)
-	var a := AudioStreamPlayer.new()
-	a.stream = load("res://assets/sfx/armas/zumbido.ogg")
-	a.volume_db = linear_to_db(maxf(0.05, k))
-	add_child(a)
-	a.play()
-	a.finished.connect(a.queue_free)
+	flashed(1.0 + 5.0 * k, 2.0 + 7.0 * k)
+
+## granada atordoante: cego por bt s e surdo (só o zumbido, depois os sons voltando) por dt s
+func flashed(bt: float, dt: float) -> void:
+	_flash_make()
+	_flash.hit(bt, dt)
+	shake(0.5)
 
 func _die() -> void:
 	_eject()
@@ -1525,6 +1534,8 @@ func sky_revive(at: Vector3) -> void:
 	knocks = 0
 	boost = 0.0
 	stun = 0.0
+	if _flash:
+		_flash.clear()
 	killer = ""
 	reviving = null
 	revive_p = 0.0
@@ -1549,6 +1560,8 @@ func revive(at: Vector3) -> void:
 	hp = 100.0
 	boost = 0.0
 	stun = 0.0
+	if _flash:
+		_flash.clear()
 	global_position = at
 	velocity = Vector3.ZERO
 	set_stance(Stance.STAND)

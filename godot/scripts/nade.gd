@@ -4,7 +4,7 @@
 ##  - fragmentação: explosão com bola de fogo, fumaça e terra subindo, clarão, estrondo (perto) ou
 ##    ronco abafado (longe), tremor da câmera e dano até 9 m (menor com a distância; parede no meio
 ##    protege; o colete segura parte);
-##  - fumaça: solta uma nuvem grossa que cresce e fica uns 25 s, com o chiado no começo;
+##  - fumaça: solta uma nuvem grossa (~9 m de raio) que cresce e fica uns 30 s, com o chiado enquanto jorra;
 ##  - atordoante: estalo e clarão muito forte; quem está perto e olhando fica cego e com o ouvido
 ##    zumbindo por alguns segundos;
 ##  - molotov: a garrafa (com o pano em chamas) quebra quando bate em alguma coisa (ou no fim do tempo) e o
@@ -20,6 +20,8 @@ var doors                       # portas do mapa (a explosão quebra/escancara)
 var glass                       # vidro das janelas (a explosão quebra)
 var net                         # Vila de Treino online: a explosão fere os outros jogadores
 const FUSE := 10.0
+const BLIND_R := 18.0           # atordoante: até onde cega
+const DEAF_R := 24.0            # atordoante: até onde ensurdece
 var _t := 0.0                  # tempo desde que o pino foi puxado (a mão já conta)
 var _done := false
 var _air := 0.0
@@ -160,7 +162,9 @@ func _boom_sound() -> void:
 	a.finished.connect(a.queue_free)
 
 func _visible_from(p: Vector3) -> bool:
-	var q := PhysicsRayQueryParameters3D.create(global_position + Vector3(0, 0.3, 0), p)
+	# para 0,4 m antes do olho (não bate no corpo de quem está olhando)
+	var from := global_position + Vector3(0, 0.3, 0)
+	var q := PhysicsRayQueryParameters3D.create(from, p + (from - p).normalized() * 0.4)
 	var ex: Array[RID] = [get_rid()]
 	if player:
 		ex.append(player.get_rid())
@@ -217,37 +221,138 @@ func _explode() -> void:
 	get_tree().create_timer(4.0).timeout.connect(queue_free)
 
 func _smoke() -> void:
-	_sound("fumaca", -4.0)
-	# nuvem grossa: um estouro inicial que se espalha rápido (vira uma parede em ~3 s) e depois a lata
-	# continua soltando fumaça por 16 s; tudo some devagar
-	var burst := _smoke_ps(36, 14.0, 0.9, 3.4, Vector2(2.4, 3.6), 0.85)
-	burst.explosiveness = 0.85
-	var keep := _smoke_ps(40, 10.0, 0.4, 1.6, Vector2(2.8, 4.6), 0.8)
-	keep.explosiveness = 0.0
-	get_tree().create_timer(16.0).timeout.connect(func(): keep.emitting = false)
-	get_tree().create_timer(28.0).timeout.connect(burst.queue_free)
-	get_tree().create_timer(28.0).timeout.connect(keep.queue_free)
-	get_tree().create_timer(29.0).timeout.connect(queue_free)
+	# chiado da lata soltando fumaça: dura enquanto ela jorra forte (~7 s) e some aos poucos (nunca fica repetindo)
+	var hs: AudioStream = load("res://assets/sfx/armas/fumaca.ogg")
+	if hs is AudioStreamOggVorbis:
+		hs = hs.duplicate()
+		(hs as AudioStreamOggVorbis).loop = true
+	_snd.stream = hs
+	_snd.volume_db = -5.0
+	_snd.pitch_scale = 0.85
+	_snd.play()
+	var tw := _snd.create_tween()
+	tw.tween_interval(5.0)
+	tw.tween_property(_snd, "volume_db", -40.0, 3.5)
+	tw.tween_callback(_snd.stop)
+	# nuvem grossa e grande (~9 m de raio, ~5 m de altura): a lata jorra forte no começo, a fumaça rola pelo
+	# chão e sobe em rolos; fica cheia uns 20 s e vai se desfazendo até os 32 s
+	var at := global_position
+	var burst := _smoke_ps(at, 56, 16.0, 0.8, 2.2, Vector2(4.4, 6.0), 0.97, 3.7)
+	burst.explosiveness = 0.75
+	var fill := _smoke_ps(at, 46, 13.0, 0.5, 1.6, Vector2(4.6, 6.4), 0.95, 3.1)
+	fill.explosiveness = 0.0
+	var top := _smoke_ps(at + Vector3(0, 1.2, 0), 16, 12.0, 0.4, 1.2, Vector2(4.5, 6.5), 0.75, 2.4)
+	top.explosiveness = 0.0
+	top.gravity = Vector3(0.1, 0.08, 0.05)
+	_smoke_ps_list = [burst, fill, top]
+	get_tree().create_timer(4.0).timeout.connect(func(): if is_instance_valid(burst): burst.emitting = false)
+	get_tree().create_timer(19.0).timeout.connect(func():
+		for ps in [fill, top]:
+			if is_instance_valid(ps): ps.emitting = false)
+	_smoke_at = at
+	_smoke_t = 0.0
+	set_process(true)
+	get_tree().create_timer(34.0).timeout.connect(func():
+		for ps in _smoke_ps_list:
+			if is_instance_valid(ps): ps.queue_free()
+		if is_instance_valid(_veil): _veil.queue_free()
+		queue_free())
 
-func _smoke_ps(n: int, life: float, vmin: float, vmax: float, size: Vector2, alpha: float) -> CPUParticles3D:
+var _smoke_ps_list := []
+var _smoke_at := Vector3.INF
+var _smoke_t := -1.0
+var _veil: CanvasLayer
+var _veil_rect: ColorRect
+static var _puff_tex: Texture2D
+
+## dentro da nuvem as partículas passam da câmera e somem: cobre a tela de branco-acinzentado conforme
+## a câmera está mais para o meio da fumaça
+func _process(dt: float) -> void:
+	if _smoke_t < 0.0:
+		return
+	_smoke_t += dt
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	# densidade da nuvem no tempo: cresce em ~3 s, cheia até 20 s, some até 32 s
+	var dens := clampf(_smoke_t / 3.0, 0.0, 1.0) * clampf((32.0 - _smoke_t) / 12.0, 0.0, 1.0)
+	var rad := lerpf(3.0, 9.0, clampf(_smoke_t / 4.0, 0.0, 1.0))
+	var d: Vector3 = cam.global_position - _smoke_at
+	var hd := Vector2(d.x, d.z).length() / rad
+	var vd := clampf((d.y - 0.5) / 5.0, 0.0, 1.5)
+	var k := clampf(1.15 - sqrt(hd * hd + vd * vd), 0.0, 1.0) * dens
+	if k <= 0.01:
+		if _veil:
+			_veil.visible = false
+		return
+	if _veil == null:
+		_veil = CanvasLayer.new()
+		_veil.layer = -1           # por cima do 3D, por baixo do HUD
+		_veil_rect = ColorRect.new()
+		_veil_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+		_veil_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_veil.add_child(_veil_rect)
+		get_tree().current_scene.add_child(_veil)
+	_veil.visible = true
+	_veil_rect.color = Color(0.8, 0.81, 0.82, minf(0.97, k * 1.6))
+
+## textura de um rolo de fumaça: ruído em camadas com a borda se desfazendo (feita uma vez)
+static func _puff() -> Texture2D:
+	if _puff_tex:
+		return _puff_tex
+	var N := 128
+	var fn := FastNoiseLite.new()
+	fn.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	fn.fractal_type = FastNoiseLite.FRACTAL_FBM
+	fn.fractal_octaves = 4
+	fn.frequency = 0.035
+	fn.seed = 7
+	var img := Image.create(N, N, false, Image.FORMAT_LA8)
+	for y in N:
+		for x in N:
+			var u := (x + 0.5) / N * 2.0 - 1.0
+			var v := (y + 0.5) / N * 2.0 - 1.0
+			var r := sqrt(u * u + v * v)
+			var nz := fn.get_noise_2d(x, y) * 0.5 + 0.5
+			# miolo cheio, borda recortada pelo ruído (aspecto de algodão/rolo)
+			var a := clampf((1.0 - r) * 1.6 + (nz - 0.5) * 1.3, 0.0, 1.0)
+			a = a * a * (3.0 - 2.0 * a)
+			var l := clampf(0.78 + (nz - 0.5) * 0.45 - v * 0.08, 0.0, 1.0)   # sombreado: mais escuro embaixo
+			img.set_pixel(x, y, Color(l, l, l, a))
+	img.generate_mipmaps()
+	_puff_tex = ImageTexture.create_from_image(img)
+	return _puff_tex
+
+## push: empurrão para fora (m/s²) no começo da vida de cada rolo, que espalha a nuvem para os lados
+func _smoke_ps(at: Vector3, n: int, life: float, vmin: float, vmax: float, size: Vector2, alpha: float, push: float) -> CPUParticles3D:
 	var ps := CPUParticles3D.new()
 	ps.amount = n
 	ps.lifetime = life
 	ps.one_shot = false
+	ps.local_coords = false
+	ps.draw_order = CPUParticles3D.DRAW_ORDER_VIEW_DEPTH
 	ps.direction = Vector3.UP
-	ps.spread = 180.0
-	ps.flatness = 0.55
+	ps.spread = 80.0                   # só para os lados e para cima (nada entra no chão)
+	ps.radial_accel_min = push * 0.6
+	ps.radial_accel_max = push
+	var rc := Curve.new()
+	rc.add_point(Vector2(0, 1))
+	rc.add_point(Vector2(0.22, 0))
+	rc.add_point(Vector2(1, 0))
+	ps.radial_accel_curve = rc
 	ps.initial_velocity_min = vmin
 	ps.initial_velocity_max = vmax
-	ps.gravity = Vector3(0, 0.1, 0)
-	ps.damping_min = 0.6
-	ps.damping_max = 1.0
+	ps.gravity = Vector3(0.1, 0.03, 0.0)
+	ps.damping_min = 1.2                # freia: a nuvem fica num lugar só (~9 m), sem bolas voando longe
+	ps.damping_max = 1.4
 	ps.scale_amount_min = size.x
 	ps.scale_amount_max = size.y
-	ps.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
-	ps.emission_sphere_radius = 0.8
+	ps.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	ps.emission_box_extents = Vector3(1.2, 0.3, 1.2)
 	ps.angle_min = 0.0
 	ps.angle_max = 360.0
+	ps.angular_velocity_min = -8.0
+	ps.angular_velocity_max = 8.0
 	var q := QuadMesh.new()
 	ps.mesh = q
 	var m := StandardMaterial3D.new()
@@ -257,30 +362,27 @@ func _smoke_ps(n: int, life: float, vmin: float, vmax: float, size: Vector2, alp
 	m.vertex_color_use_as_albedo = true
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.disable_receive_shadows = true
-	var gt := GradientTexture2D.new()
-	gt.fill = GradientTexture2D.FILL_RADIAL
-	gt.fill_from = Vector2(0.5, 0.5)
-	gt.fill_to = Vector2(1.0, 0.5)
-	var gr := Gradient.new()
-	gr.set_color(0, Color(1, 1, 1, 1.0))
-	gr.add_point(0.55, Color(1, 1, 1, 0.75))
-	gr.set_color(gr.get_point_count() - 1, Color(1, 1, 1, 0))
-	gt.gradient = gr
-	m.albedo_texture = gt
+	m.albedo_texture = _puff()
 	ps.material_override = m
+	ps.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var cr := Gradient.new()
-	cr.set_color(0, Color(0.86, 0.87, 0.88, 0.0))
-	cr.add_point(0.06, Color(0.88, 0.89, 0.9, alpha))
-	cr.add_point(0.75, Color(0.82, 0.83, 0.85, alpha * 0.95))
-	cr.set_color(cr.get_point_count() - 1, Color(0.8, 0.81, 0.83, 0.0))
+	cr.set_color(0, Color(0.9, 0.9, 0.91, 0.0))
+	cr.add_point(0.05, Color(0.93, 0.93, 0.94, alpha))
+	cr.add_point(0.7, Color(0.86, 0.87, 0.88, alpha * 0.92))
+	cr.set_color(cr.get_point_count() - 1, Color(0.82, 0.83, 0.85, 0.0))
 	ps.color_ramp = cr
+	# tons um pouco diferentes entre os rolos
+	var ci := Gradient.new()
+	ci.set_color(0, Color(0.86, 0.86, 0.87))
+	ci.set_color(ci.get_point_count() - 1, Color(1.0, 1.0, 1.0))
+	ps.color_initial_ramp = ci
 	var sc := Curve.new()
-	sc.add_point(Vector2(0, 0.3))
-	sc.add_point(Vector2(0.25, 0.85))
-	sc.add_point(Vector2(1, 1.25))
+	sc.add_point(Vector2(0, 0.35))
+	sc.add_point(Vector2(0.2, 0.9))
+	sc.add_point(Vector2(1, 1.5))
 	ps.scale_amount_curve = sc
 	get_tree().current_scene.add_child(ps)
-	ps.global_position = global_position + Vector3(0, 0.9, 0)
+	ps.global_position = at + Vector3(0, 0.7, 0)
 	ps.emitting = true
 	return ps
 
@@ -294,21 +396,37 @@ func _stun() -> void:
 	a.max_distance = 600.0
 	a.volume_db = 4.0
 	get_tree().current_scene.add_child(a)
+	a.bus = &"Master"            # o estouro em si se ouve inteiro (a surdez vem logo depois)
 	a.global_position = global_position
 	a.play()
 	a.finished.connect(a.queue_free)
-	if player:
+	# quem está perto fica cego (precisa ver o clarão; de costas pega bem menos) e surdo (parede só abafa);
+	# perto: até ~7 s cego e ~10 s surdo; de longe quase nada; a partir de ~18/24 m não pega
+	if player and not player.dead:
 		var eye: Vector3 = player.cam.global_position
 		var d := eye.distance_to(global_position)
-		if d < 16.0 and _visible_from(eye):
-			var look: float = (-player.cam.global_transform.basis.z).dot((global_position - eye).normalized())
-			var k: float = clampf(1.0 - d / 16.0, 0.0, 1.0) * (1.0 if look > 0.3 or d < 4.0 else 0.35)
-			if k > 0.05:
-				player.call("stunned", k)
+		var sees := _visible_from(eye)
+		var look: float = (-player.cam.global_transform.basis.z).dot((global_position - eye).normalized())
+		var kb := clampf(1.0 - d / BLIND_R, 0.0, 1.0) * (1.0 if look > 0.3 or d < 4.0 else 0.35) * (1.0 if sees else 0.0)
+		var kd := clampf(1.0 - d / DEAF_R, 0.0, 1.0) * (1.0 if sees else 0.6)
+		var bt := (1.0 + 6.0 * pow(kb, 0.8)) if kb > 0.04 else 0.0
+		var dt := (1.5 + 8.5 * kd) if kd > 0.04 else 0.0
+		if bt > 0.0 or dt > 0.0:
+			player.call("flashed", bt, dt)
 	if bots:
 		for b in bots.list:
-			if not b.get("dead", false) and (b.n as Node3D).global_position.distance_to(global_position) < 10.0:
-				b.wait = 3.5
+			if b.get("dead", false):
+				continue
+			var bn: Node3D = b.n
+			var head: Vector3 = bn.global_position + Vector3(0, 1.6, 0)
+			var d := head.distance_to(global_position)
+			if d >= BLIND_R or not _visible_from(head):
+				continue
+			var fw := Vector3(sin(bn.rotation.y), 0, cos(bn.rotation.y))
+			var look := fw.dot((global_position - head).normalized())
+			var kb := clampf(1.0 - d / BLIND_R, 0.0, 1.0) * (1.0 if look > 0.3 or d < 4.0 else 0.35)
+			if kb > 0.04:
+				bots.flash(b, 1.0 + 6.0 * pow(kb, 0.8))
 	get_tree().create_timer(3.0).timeout.connect(queue_free)
 
 # ---------------- molotov ----------------

@@ -366,6 +366,16 @@ func _think(b: Dictionary, dt: float, dc: float) -> void:
 		b.aim = Vector3(sin(n.rotation.y), -0.55, cos(n.rotation.y)).normalized()
 		_hold(b, dt, dc, false)
 		return
+	# cego (granada atordoante): não acha ninguém nem atira; fica parado, virando sem rumo, até passar
+	if float(b.get("blind", 0.0)) > 0.0:
+		b.blind = float(b.blind) - dt
+		b.tgt = null
+		b.scan = maxf(float(b.scan), 0.3)
+		_anim(b, "Idle")
+		n.rotation.y += sin(float(b.blind) * 2.3) * dt * 0.8
+		b.aim = Vector3(sin(n.rotation.y), -0.55, cos(n.rotation.y)).normalized()
+		_hold(b, dt, dc, false)
+		return
 	# zona: fora dela perde vida
 	if zone and zone.outside(n.global_position):
 		b.hp = float(b.hp) - zone.dps() * dt
@@ -425,6 +435,11 @@ func _tpos(t) -> Vector3:
 	return (t.n as Node3D).global_position + Vector3(0, 0.6 if t.st == "down" else 1.25, 0)
 
 ## inimigo mais perto que dá para ver (raio no mapa sem parede no meio)
+## granada atordoante: cego por t segundos (soma com o que ainda falta)
+func flash(b: Dictionary, t: float) -> void:
+	b.blind = maxf(float(b.get("blind", 0.0)), t)
+	b.tgt = null
+
 func _find_target(b: Dictionary):
 	var n: Node3D = b.n
 	var p := n.global_position

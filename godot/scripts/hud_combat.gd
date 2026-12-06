@@ -1118,9 +1118,6 @@ func _draw() -> void:
 			draw_rect(Rect2(0, 0, e, vs.y), hc2)
 			draw_rect(Rect2(vs.x - e, 0, e, vs.y), hc2)
 	_draw_hit_dirs(c)
-	# atordoado: tela branca
-	if player.stun > 0.01:
-		draw_rect(Rect2(Vector2.ZERO, vs), Color(1, 1, 1, clampf(player.stun * 1.25, 0.0, 1.0)))
 
 ## de onde vieram os tiros que me acertaram: arco vermelho em volta do centro, apontando para o atirador
 func _draw_hit_dirs(c: Vector2) -> void:

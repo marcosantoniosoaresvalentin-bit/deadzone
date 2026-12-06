@@ -161,6 +161,8 @@ static func fire(parent: Node3D, off: Vector3, k: float) -> Node3D:
 	var a := AudioStreamPlayer3D.new()
 	var st: AudioStream = load("res://assets/sfx/armas/fumaca.ogg") if ResourceLoader.exists("res://assets/sfx/armas/fumaca.ogg") else null
 	if st:
+		# cópia: o mesmo som (em cache) é o chiado da granada de fumaça, que não pode ficar repetindo
+		st = st.duplicate()
 		if st is AudioStreamOggVorbis:
 			(st as AudioStreamOggVorbis).loop = true
 		a.stream = st
