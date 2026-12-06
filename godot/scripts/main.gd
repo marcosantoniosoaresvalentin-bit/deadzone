@@ -113,7 +113,16 @@ func _ready() -> void:
 			var q := a.substr(5).split(",")
 			mi = {"host": q[0], "m": [q[0], q[1]], "seed": int(q[2]), "t0": int(q[3]), "team": "squad", "tab": "br"}
 			Game.sel.tab = "br"
-	if mi is Dictionary and not training and Game.sel.tab == "br" and (mi.get("m", []) as Array).size() > 1 and in_plane:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--csmi="):               # teste: --csmi=dono,outro,semente[,lado do outro]
+			var q := a.substr(7).split(",")
+			mi = {"host": q[0], "m": [q[0], q[1]], "seed": int(q[2]), "t0": 0, "team": "squad", "tab": "sq",
+				"side": {q[0]: 0, q[1]: int(q[3]) if q.size() > 3 else 1}}
+	if mi is Dictionary and not training and cs and String(mi.get("tab", "sq")) == "sq" and (mi.get("m", []) as Array).size() > 1:
+		minfo = mi                                 # Contra Squad online (amigos e/ou inimigos de verdade)
+		if mi.has("team"):
+			Game.sel.team = String(mi.team)
+	elif mi is Dictionary and not training and Game.sel.tab == "br" and (mi.get("m", []) as Array).size() > 1 and in_plane:
 		minfo = mi
 		seed = int(mi.seed)
 		loot_seed = int(mi.seed)
@@ -179,8 +188,7 @@ func _ready() -> void:
 		bots.spawn_in_plane(BOTS_N + 1 - (minfo.get("m", [1]) as Array).size(), drop, seed if not minfo.is_empty() else -1)
 	elif cs:
 		player.global_position = Vector3(sp.x, world.ground(sp.x, sp.y) + 0.5, sp.y)
-		_teams()
-		bots.spawn(bots.mates_n + bots.team_size)     # seus parceiros + a equipe amarela
+		_cs_teams()
 	else:
 		player.global_position = Vector3(sp.x, world.ground(sp.x, sp.y) + 0.5, sp.y)
 		_teams()
@@ -397,11 +405,45 @@ func _teams() -> void:
 	if cs:
 		bots.mates_n = S - 1          # Contra Squad: sempre completa com bots
 
+## Contra Squad: cada lado com S jogadores; o que faltar de gente de verdade vira bot.
+## Os bots são criados na mesma ordem em todos os aparelhos (lado 0 primeiro); "team" é do ponto de vista
+## deste aparelho (0 = a minha equipe, 1 = a outra) e "side" é o lado de verdade.
+func _cs_teams() -> void:
+	var S: int = {"trio": 3, "squad": 4, "3v3": 3, "4v4": 4}.get(String(minfo.get("team", Game.sel.get("team", "squad"))), 4)
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--equipe="):
+			S = clampi(int(a.substr(9)), 1, 4)
+	bots.team_size = maxi(S, 2)
+	var me := String(Game.profile.id)
+	var sd: Dictionary = minfo.get("side", {})
+	var my := int(sd.get(me, 0))
+	var reals := [0, 0]
+	if minfo.is_empty():
+		reals[0] = 1
+	else:
+		for id in minfo.get("m", [me]):
+			reals[int(sd.get(String(id), 0))] += 1
+	var nb := [maxi(0, S - reals[0]), maxi(0, S - reals[1])]
+	bots.mates_n = 0
+	bots.spawn(nb[0] + nb[1])
+	for i in bots.list.size():
+		var b: Dictionary = bots.list[i]
+		var sdb := 0 if i < nb[0] else 1
+		b["side"] = sdb
+		b.team = 0 if sdb == my else 1
+		if b.team == 0 and b.tag == null:
+			bots._tag(b)
+	bots.mates_n = nb[my]
+
 ## partida da equipe: liga a rede e acerta o relógio com o dos outros (início combinado)
 func _online() -> void:
-	mnet = load("res://scripts/match_net.gd").new()
+	mnet = load("res://scripts/contra_net.gd" if cs else "res://scripts/match_net.gd").new()
 	add_child(mnet)
 	mnet.setup(self, minfo)
+	if cs:
+		gun.net = mnet
+		boxes.net = mnet
+		return                     # Contra Squad: o relógio é o das rodadas (contra.gd)
 	gun.net = mnet
 	boxes.net = mnet
 	if supply:
@@ -529,7 +571,7 @@ func _on_dead() -> void:
 			if is_instance_valid(player):
 				player.vanished = true
 				player.model.visible = false
-			if player.dead and contra and contra.state == "fight" and team_alive():
+			if player.dead and contra and contra.state == "fight" and contra.alive(0) > 0:
 				_spectate())
 		return
 	_drop_box()

@@ -202,7 +202,7 @@ func _tick(dt: float) -> void:
 			for rid in remote_ids.call():
 				var e: Dictionary = remote_player.call(rid)
 				if not e.is_empty() and e.downed and not e.dead:
-					_down_teams[0] = true
+					_down_teams[_rteam(e)] = true
 	var cam := get_viewport().get_camera_3d()
 	var cp: Vector3 = cam.global_position if cam else Vector3.ZERO
 	for i in list.size():
@@ -421,10 +421,12 @@ func _find_target(b: Dictionary):
 		if d0 < bd:
 			bd = d0
 			best = "P"
-	if remote_ids.is_valid() and not (team_size > 1 and b.team == 0):
+	if remote_ids.is_valid():
 		for rid in remote_ids.call():
 			var e: Dictionary = remote_player.call(rid)
 			if e.is_empty() or e.dead or int(e.air) != 0:
+				continue
+			if team_size > 1 and _rteam(e) == int(b.team):
 				continue
 			var dr := p.distance_to(e.pos)
 			if dr < bd:
@@ -779,6 +781,15 @@ func _nearest_enemy(b: Dictionary, p: Vector2) -> Vector2:
 	if player and not player.dead and player.air == DZPlayer.Air.NONE and not (team_size > 1 and b.team == 0):
 		best = Vector2(player.global_position.x, player.global_position.z)
 		bd = p.distance_to(best)
+	if remote_ids.is_valid():
+		for rid in remote_ids.call():
+			var e: Dictionary = remote_player.call(rid)
+			if e.is_empty() or e.dead or int(e.air) != 0 or _rteam(e) == int(b.team):
+				continue
+			var rq := Vector2((e.pos as Vector3).x, (e.pos as Vector3).z)
+			if p.distance_to(rq) < bd:
+				bd = p.distance_to(rq)
+				best = rq
 	for o in list:
 		if o == b or o.dead or o.st != "ground":
 			continue
@@ -800,12 +811,16 @@ func _standing(team: int, except) -> int:
 			n += 1
 	if team == 0 and player and not player.dead and not player.downed and not (except is String):
 		n += 1
-	if team == 0 and remote_ids.is_valid():
+	if remote_ids.is_valid():
 		for rid in remote_ids.call():
 			var e: Dictionary = remote_player.call(rid)
-			if not e.is_empty() and not e.dead and not e.downed:
+			if not e.is_empty() and not e.dead and not e.downed and _rteam(e) == team:
 				n += 1
 	return n
+
+## time de um jogador de verdade (do ponto de vista deste aparelho): 0 = parceiro, 1 = inimigo (Contra Squad online)
+static func _rteam(e: Dictionary) -> int:
+	return int(e.get("team", 0))
 
 ## parceiros bots do jogador de pé (para o jogador poder cair em vez de morrer)
 func standing_mates() -> int:
@@ -905,10 +920,10 @@ func _revive_tick(b: Dictionary, dt: float) -> bool:
 			bd = p.distance_to(pq)
 			who = "P"
 			wp = pq
-	if b.team == 0 and remote_ids.is_valid():
+	if remote_ids.is_valid():
 		for rid in remote_ids.call():
 			var e: Dictionary = remote_player.call(rid)
-			if e.is_empty() or e.dead or not e.downed:
+			if e.is_empty() or e.dead or not e.downed or _rteam(e) != int(b.team):
 				continue
 			var rq := Vector2((e.pos as Vector3).x, (e.pos as Vector3).z)
 			if p.distance_to(rq) < bd:
@@ -1138,10 +1153,12 @@ func apply_snapshot(d: Dictionary, anims: Array) -> void:
 			b.dead = false
 			alive += 1
 			b.erase("vanish")
-			b.anim = ""
+			b.anim = "Idle"
 			n.global_position = Vector3(e[0], e[1], e[2])
 			if b.ap:
 				(b.ap as AnimationPlayer).active = true
+				if (b.ap as AnimationPlayer).has_animation("Idle"):
+					(b.ap as AnimationPlayer).play("Idle", 0.0)     # levanta na hora (sem misturar com a queda)
 			if b.team == 0 and b.tag == null:
 				_tag(b)
 		if b.st == "plane":

@@ -1,0 +1,206 @@
+## CONTRA SQUAD ONLINE: a partida da equipe (match_net.gd) com os dois lados.
+##  - todo mundo da partida (os dois lados) fica na mesma sala; "side" diz o lado de cada um
+##    (0 = lado de quem criou a partida, 1 = o outro). Neste aparelho a minha equipe é sempre a vermelha;
+##  - parceiros de verdade ficam em "peers" (como no Battle Royale: minimapa, espectador, reanimar);
+##    inimigos de verdade ficam em "foes" (aparecem, levam tiro, matam, sem nome em cima da cabeça);
+##  - um aparelho roda os bots e as rodadas (cidade, quadrados, compra, luta, placar); os outros seguem.
+##    Se ele sair, o próximo da partida (na ordem de "all_ids", igual em todos) assume do ponto em que estava;
+##  - tiro em inimigo de verdade: quem atira manda o dano para ele; quem morre avisa quem matou (abate e dinheiro).
+## Sem dado pessoal: nome do jogo, ID do jogo e números da partida.
+extends "res://scripts/match_net.gd"
+
+var side := {}           # id -> 0/1
+var my_side := 0
+var all_ids: Array = []  # todos da partida (dos dois lados), na ordem combinada
+var foes := {}           # inimigos de verdade (mesmo formato de peers)
+var contra               # contra.gd (rodadas)
+var _hit_by := ""        # último inimigo de verdade que me acertou
+var _hit_ms := 0
+var _was_dead := false
+
+func setup(m, info: Dictionary) -> void:
+	side = (info.get("side", {}) as Dictionary).duplicate()
+	all_ids = (info.get("m", []) as Array).duplicate()
+	var my_id := String(Game.profile.id)
+	my_side = int(side.get(my_id, 0))
+	var mine := []
+	for id in all_ids:
+		if int(side.get(String(id), 0)) == my_side:
+			mine.append(String(id))
+	var inf := info.duplicate()
+	inf["m"] = mine                   # "members" = só a minha equipe (ranking, espectador, minimapa)
+	super.setup(m, inf)
+	bots.remote_player = func(id: String): return peers.get(id, foes.get(id, {}))
+	bots.remote_ids = func(): return peers.keys() + foes.keys()
+
+func is_foe(id: String) -> bool:
+	return int(side.get(id, my_side)) != my_side
+
+## ordem de quem assume os bots e as rodadas: a mesma em todos os aparelhos
+func _rank(id: String) -> int:
+	var i := all_ids.find(id)
+	return i if i >= 0 else 999
+
+func _present(id: String) -> bool:
+	if id == me:
+		return true
+	if _gone.has(id):
+		return false
+	var e: Dictionary = peers.get(id, foes.get(id, {}))
+	return not e.is_empty() and Time.get_ticks_msec() - int(e.last) < 3500
+
+func _elect() -> void:
+	if is_host:
+		return
+	if Time.get_ticks_msec() - _host_seen < 4000 and not _gone.has(host):
+		return
+	for id in all_ids:
+		if String(id) == host:
+			continue
+		if _present(String(id)):
+			if String(id) == me:
+				_take_over()
+			return
+
+# ---------------- receber ----------------
+func _rx(topic: String, d: Dictionary) -> void:
+	if topic == room + "cs":
+		if String(d.get("h", "")) != me and contra:
+			if String(d.get("h", "")) != host and not is_host:
+				host = String(d.h)
+			contra.net_apply(d)
+		return
+	super._rx(topic, d)
+
+func _peer_state(pid: String, m: Dictionary) -> void:
+	if is_foe(pid):
+		_foe_state(pid, m)
+		return
+	super._peer_state(pid, m)
+	if peers.has(pid):
+		peers[pid]["team"] = 0
+
+func _foe_state(pid: String, m: Dictionary) -> void:
+	if _gone.has(pid):
+		return
+	var e: Dictionary = foes.get(pid, {})
+	if e.is_empty():
+		e = _make_peer(pid, m)
+		peers.erase(pid)
+		foes[pid] = e
+		e["team"] = 1
+		(e.tag as Node3D).visible = false
+	e.n = String(m.get("n", "Jogador")).substr(0, 18)
+	e.tpos = Vector3(float(m.x), float(m.y), float(m.z))
+	e.trot = float(m.get("r", 0))
+	e.last = Time.get_ticks_msec()
+	var dead := bool(m.get("d", false))
+	if dead and not e.dead:
+		e["dt0"] = Time.get_ticks_msec()
+	elif not dead:
+		e.erase("dt0")
+		if e.dead:
+			e.pos = e.tpos                       # voltou na rodada nova: aparece direto no quadrado
+	e.dead = dead
+	e.downed = bool(m.get("dn", false))
+	e.air = int(m.get("air", 0))
+	e.stance = int(m.get("st", 0))
+	e.hp = float(m.get("hp", 100))
+	e.dhp = float(m.get("dhp", 0))
+	var anim: String = "Death" if e.dead else String(m.get("a", "Idle"))
+	if anim != e.anim and e.ap and (e.ap as AnimationPlayer).has_animation(anim):
+		e.anim = anim
+		(e.ap as AnimationPlayer).play(anim, 0.2)
+	var w := String(m.get("w", ""))
+	if w != e.wpn:
+		e.wpn = w
+		(e.hand as MeshInstance3D).mesh = DZModels.weapon(w) if DZItems.WEAPONS.has(w) else null
+	var o := "%s|%s" % [m.get("o", ""), m.get("t", "")]
+	if o != e.look:
+		e.look = o
+		var OF = load("res://scripts/outfit.gd")
+		OF.apply(e.model, String(m.get("o", "")))
+		OF.apply_shoes(e.model, String(m.get("t", "")))
+
+func _event(d: Dictionary) -> void:
+	var to := String(d.get("to", ""))
+	match String(d.get("k", "")):
+		"pvp":                                      # um inimigo de verdade me acertou
+			if to == me and not player.dead:
+				player.killer = String(d.get("by", ""))
+				_hit_by = String(d.get("from", ""))
+				_hit_ms = Time.get_ticks_msec()
+				if d.has("sx"):
+					player.mark_hit(Vector3(float(d.sx), float(d.sy), float(d.sz)))
+				player.hurt(float(d.d), bool(d.h))
+		"pk":                                       # matei um inimigo de verdade (ele avisa)
+			if to == me:
+				bots.kills += 1
+				if bots.on_player_kill.is_valid():
+					bots.on_player_kill.call(String(d.get("n", "")))
+				var fd = main.get("feed")
+				if fd:
+					fd.add(main._me_who(), {"n": String(d.get("n", "")), "pic": int(d.get("pic", 0))}, String(d.get("w", "")), false)
+		_:
+			super._event(d)
+
+# ---------------- todo quadro ----------------
+func _process(dt: float) -> void:
+	super._process(dt)
+	if mq == null:
+		return
+	var now := Time.get_ticks_msec()
+	for pid in foes.keys():
+		var e: Dictionary = foes[pid]
+		var md: Node3D = e.model
+		e.pos = (e.pos as Vector3).lerp(e.tpos, minf(1.0, dt * 10.0))
+		e.rot = lerp_angle(float(e.rot), float(e.trot), minf(1.0, dt * 10.0))
+		md.global_transform = Transform3D(Basis(Vector3.UP, float(e.rot)) * Basis.from_scale(Vector3.ONE * DZChar.S), e.pos)
+		md.visible = not _gone.has(pid) and not (e.dead and now - int(e.get("dt0", now)) > 1500) and now - int(e.last) < 15000
+		var hand: MeshInstance3D = e.hand
+		hand.visible = hand.mesh != null and not e.dead and not e.downed and md.visible
+		if hand.visible:
+			var sk := DZAnim.find_skeleton(md)
+			var bi := sk.find_bone("RightHand") if sk else -1
+			if bi >= 0:
+				var bx: Transform3D = sk.global_transform * sk.get_bone_global_pose(bi)
+				var fwd := Vector3(sin(float(e.rot)), 0, cos(float(e.rot)))
+				hand.global_transform = Transform3D(Basis.looking_at(-fwd, Vector3.UP), bx.origin)
+		if now - int(e.last) > 15000:
+			e.dead = true
+	# morri: se foi um inimigo de verdade, ele fica com o abate
+	if player.dead and not _was_dead and _hit_by != "" and now - _hit_ms < 10000:
+		var ks := String(player.killer).split("|")
+		_ev({"k": "pk", "to": _hit_by, "n": String(Game.profile.name), "pic": int(Game.profile.get("pic", 0)), "w": ks[1] if ks.size() > 1 else ""})
+		_hit_by = ""
+	_was_dead = player.dead
+
+## rodadas (só quem roda: contra.gd chama)
+func cs_send(d: Dictionary) -> void:
+	if mq and mq.connected:
+		d["h"] = me
+		mq.publish(room + "cs", d)
+
+# ---------------- tiros em inimigos de verdade (gun.gd) ----------------
+func ray_hit(o: Vector3, d: Vector3, maxd: float) -> Dictionary:
+	var best := {}
+	var bd := maxd
+	var now := Time.get_ticks_msec()
+	for pid in foes:
+		var e: Dictionary = foes[pid]
+		if e.dead or now - int(e.last) > 3500:
+			continue
+		var base: Vector3 = (e.model as Node3D).global_position
+		var top: float = 0.75 if e.downed else [1.58, 1.15, 0.45][clampi(int(e.stance), 0, 2)]
+		var t: float = DZBots._ray_capsule(o, d, base + Vector3(0, 0.25 if top > 0.6 else 0.1, 0), base + Vector3(0, top, 0), 0.3)
+		if t >= 0.0 and t < bd:
+			bd = t
+			var p := o + d * t
+			best = {"id": pid, "point": p, "head": p.y > base.y + top - 0.11 and int(e.stance) == 0 and not e.downed}
+	return best
+
+func damage(pid: String, amount: float, head: bool) -> void:
+	var w: Dictionary = player.inv.weapon()
+	var p: Vector3 = player.global_position
+	_ev({"k": "pvp", "to": pid, "d": amount, "h": head, "by": "%s|%s" % [Game.profile.name, w.get("id", "soco")],
+		"sx": snappedf(p.x, 0.01), "sy": snappedf(p.y + 1.4, 0.01), "sz": snappedf(p.z, 0.01)})

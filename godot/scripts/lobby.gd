@@ -8,6 +8,9 @@ var ch: Node3D
 var turn := 0.0
 var searching := false
 var search_t := 0.0
+var _queue: Node                # Contra Squad: procurando outra equipe online (cs_queue.gd)
+var _q_info := {}               # partida combinada com a outra equipe
+const CS_WAIT := 30.0           # sem adversário nesse tempo: começa com bots no lugar deles
 var go_lbl: Label
 var mode_name: Label
 var mode_line: Label
@@ -578,11 +581,31 @@ func _start() -> void:
 	# procurando partida: o cronômetro aparece no quadro do modo; tocar de novo cancela
 	if searching:
 		searching = false
+		_stop_queue()
 		_refresh()
 		return
 	searching = true
 	search_t = 0.0
+	if Game.sel.tab == "sq":
+		# Contra Squad: procura outra equipe de verdade (qualquer rede); quem faltar vira bot
+		_q_info = {}
+		_queue = load("res://scripts/cs_queue.gd").new()
+		add_child(_queue)
+		var mem: Array = so.members() if so and so.in_team() else [String(Game.profile.id)]
+		var base: Dictionary = so.new_match_info() if so else {}
+		_queue.on_match = func(info: Dictionary): _q_info = info
+		var tk: String = {"3v3": "trio", "4v4": "squad"}.get(String(Game.sel.team), String(Game.sel.team))
+		if tk != "trio":
+			tk = "squad"
+		Game.sel.team = tk
+		base["team"] = tk
+		_queue.start(tk, mem, base)
 	_refresh()
+
+func _stop_queue() -> void:
+	if _queue and is_instance_valid(_queue):
+		_queue.stop()
+	_queue = null
 
 func _process(dt: float) -> void:
 	if ch:
@@ -591,17 +614,21 @@ func _process(dt: float) -> void:
 		return
 	if social.soc.in_team() and not social.soc.all_ready():
 		searching = false                          # alguém deixou de estar pronto: volta a aguardar
+		_stop_queue()
 		_refresh()
 		return
 	search_t += dt
 	var s := int(search_t)
 	go_lbl.text = "CANCELAR"
 	mode_state.text = "PROCURANDO PARTIDA  %02d:%02d" % [s / 60, s % 60]
+	if Game.sel.tab == "sq" and _q_info.is_empty() and search_t < CS_WAIT:
+		return                                     # Contra Squad: ainda procurando a outra equipe
 	if search_t > 3.0:
 		searching = false
 		# equipe: o dono avisa todos (mesma partida: avião, zona e loot iguais)
 		var so = social.soc
-		var info: Dictionary = so.new_match_info()
+		var info: Dictionary = so.new_match_info() if _q_info.is_empty() else _q_info
+		_stop_queue()
 		Game.sel["match"] = info
 		if so.in_team():
 			so.start_match(info)

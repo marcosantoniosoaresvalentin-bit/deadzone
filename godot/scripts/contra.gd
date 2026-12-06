@@ -58,6 +58,8 @@ var _fire_m: Array = []         # material das chamas de cada quadrado
 var _fire_t := -1.0             # tempo desde que as chamas subiram (-1 apagadas)
 var hidden_score := 0           # linhas de visão bloqueadas entre os quadrados (teste)
 var shop                        # contra_shop.gd
+var net                         # contra_net.gd (partida online) ou null
+var _send_t := 0.0
 var _fire_sh: Shader
 var _glow_sh: Shader
 
@@ -80,7 +82,95 @@ func setup(m) -> void:
 	shop = load("res://scripts/contra_shop.gd").new()
 	add_child(shop)
 	shop.setup(self)
-	_start_round()
+	net = m.get("mnet")
+	if net:
+		net.contra = self
+	if auth():
+		_start_round()
+	else:
+		state = "wait"              # online: espera quem roda as rodadas mandar a primeira
+		bots.frozen = true
+		zone.set_process(false)
+
+# ---------------- online ----------------
+## este aparelho decide as rodadas? (offline sempre; online quem roda os bots)
+func auth() -> bool:
+	return net == null or bool(net.is_host)
+
+## lado absoluto <-> equipe deste aparelho (0 = a minha). Online, o lado 0 é o de quem criou a partida.
+func _ab(tm: int) -> int:
+	return 1 - tm if net != null and int(net.my_side) == 1 else tm
+
+## jogadores de verdade de uma equipe (ids na ordem combinada); eles ficam com os primeiros lugares do quadrado
+func _reals(tm: int) -> Array:
+	if net == null:
+		return [String(Game.profile.id)] if tm == 0 else []
+	var out := []
+	for id in net.all_ids:
+		if int(net.side.get(String(id), 0)) == _ab(tm):
+			out.append(String(id))
+	if tm == 0 and out.is_empty():
+		out.append(String(net.me))
+	return out
+
+func _my_i() -> int:
+	return maxi(0, _reals(0).find(String(Game.profile.id)))
+
+## quem roda manda o estado das rodadas (lados absolutos)
+func _send_state() -> void:
+	if net == null or not net.is_host:
+		return
+	var P := []
+	var D := []
+	for a in 2:
+		var v: Vector3 = pads[_ab(a)]
+		var dv: Vector2 = dirs[_ab(a)]
+		P.append([snappedf(v.x, 0.01), snappedf(v.y, 0.01), snappedf(v.z, 0.01)])
+		D.append([snappedf(dv.x, 0.001), snappedf(dv.y, 0.001)])
+	net.cs_send({"r": round_n, "c": city, "st": state, "t": snappedf(t, 0.01), "pl": prep_len, "s": [score[_ab(0)], score[_ab(1)]],
+		"lw": _ab(last_win) if last_win >= 0 else -1, "p": P, "dr": D, "ce": [snappedf(center.x, 0.01), snappedf(center.y, 0.01)]})
+
+## (os outros) chegou o estado das rodadas
+func net_apply(d: Dictionary) -> void:
+	if state == "over" or auth():
+		return
+	var r := int(d.get("r", 0))
+	if r != round_n:
+		round_n = r
+		city = int(d.get("c", 0))
+		var ce: Array = d.ce
+		center = Vector2(float(ce[0]), float(ce[1]))
+		for a in 2:
+			var P: Array = d.p[_ab(a)]
+			var D: Array = d.dr[_ab(a)]
+			pads[a] = Vector3(float(P[0]), float(P[1]), float(P[2]))
+			dirs[a] = Vector2(float(D[0]), float(D[1]))
+		prep_len = float(d.get("pl", PREP))
+		_build_fx()
+		_reset_player(_slot(0, _my_i()))
+		zone.arena(center, GAS_R0, GAS_RADII.duplicate(), GAS_WAIT.duplicate(), GAS_SHRINK.duplicate(), GAS_DPS.duplicate())
+		zone.set_process(false)
+		_show_pads(true)
+		state = "prep"
+		t = 0.0
+	var sc: Array = d.get("s", [0, 0])
+	score = [int(sc[_ab(0)]), int(sc[_ab(1)])]
+	var st := String(d.get("st", state))
+	if st != state:
+		match st:
+			"fight":
+				_go_fight()
+			"end":
+				var lw := int(d.get("lw", -1))
+				last_win = _ab(lw) if lw >= 0 else -1
+				_end_local()
+			"over":
+				state = "over"
+				main.call("cs_over", score[0] >= WIN)
+				return
+		state = st
+	if absf(t - float(d.get("t", t))) > 0.4:
+		t = float(d.get("t", t))
 
 # ---------------- rodadas ----------------
 func _start_round() -> void:
@@ -94,10 +184,9 @@ func _start_round() -> void:
 		tries += 1
 	_place_arena(CITIES[city][1])
 	prep_len = PREP_FIRST if round_n == 1 else PREP
-	# todo mundo de volta, cada equipe no seu quadrado
-	var k := [0, 0]
-	_reset_player(_slot(0, 0))
-	k[0] = 1
+	# todo mundo de volta, cada equipe no seu quadrado (jogadores de verdade nos primeiros lugares)
+	var k := [_reals(0).size(), _reals(1).size()]
+	_reset_player(_slot(0, _my_i()))
 	for b in bots.list:
 		var tm := 0 if int(b.team) == 0 else 1
 		var w: String = String(b.w)
@@ -112,6 +201,7 @@ func _start_round() -> void:
 	_show_pads(true)
 	state = "prep"
 	t = 0.0
+	_send_state()
 
 ## um lugar dentro do quadrado da equipe (até 4 por quadrado, nos cantos)
 func _slot(tm: int, i: int) -> Vector3:
@@ -320,36 +410,53 @@ func _build_fx() -> void:
 
 # ---------------- a cada quadro ----------------
 func _process(dt: float) -> void:
-	if state == "over":
+	if state == "over" or state == "wait":
 		return
 	t += dt
 	_fire_tick(dt)
+	if state == "prep":
+		_hold_in_pad()
+	if state == "fight" and t > BUY_AFTER and shop and shop.is_open():
+		shop.close()
+	if not auth():
+		return                            # online: as mudanças de rodada chegam de quem roda (net_apply)
+	bots.frozen = state != "fight"
+	_send_t -= dt
+	if _send_t <= 0.0:
+		_send_t = 0.25
+		_send_state()
 	match state:
 		"prep":
-			_hold_in_pad()
 			if t >= prep_len:
-				state = "fight"
-				t = 0.0
-				bots.frozen = false
-				zone.set_process(true)
-				_show_pads(false)
-				_fire_t = 0.0                 # liberou: o fogo sobe
+				_go_fight()
+				_send_state()
 		"fight":
-			if t > BUY_AFTER and shop and shop.is_open():
-				shop.close()
 			var a := alive(0)
 			var b := alive(1)
-			if a == 0 or b == 0:
+			if t > 1.0 and (a == 0 or b == 0):
 				_round_over(-1 if a == b else (0 if b == 0 else 1))
+				_send_state()
 		"end":
 			if t >= END_T:
 				if score[0] >= WIN or score[1] >= WIN:
 					state = "over"
+					_send_state()
 					main.call("cs_over", score[0] >= WIN)
 				else:
 					_start_round()
 
-## preparação: só o chão colorido marca o quadrado (sem fogo); na luta o chão some
+## a luta foi liberada: o chão colorido some e o fogo sobe
+func _go_fight() -> void:
+	state = "fight"
+	t = 0.0
+	bots.frozen = false
+	zone.set_process(true)
+	_show_pads(false)
+	_fire_t = 0.0
+
+## preparação: o fogo da equipe queima em volta do quadrado e o chão colorido marca a borda;
+## na luta o chão some (o fogo sobe e depois apaga: _fire_tick)
+const FIRE_PREP := 0.6          # altura do fogo na preparação (1 = a chama alta da largada)
 func _show_pads(prep: bool) -> void:
 	for f in _fx:
 		(f as Node3D).visible = true
@@ -358,9 +465,11 @@ func _show_pads(prep: bool) -> void:
 	if prep:
 		_fire_t = -1.0
 		for m in _fire:
-			(m as Node3D).visible = false
+			(m as Node3D).visible = true
+		for fm in _fire_m:
+			(fm as ShaderMaterial).set_shader_parameter("alto", FIRE_PREP)
 
-## chamas: sobem rápido na hora que libera, queimam um pouco e baixam até sumir
+## chamas: na largada sobem rápido, queimam um pouco e baixam até sumir
 const FIRE_UP := 0.35
 const FIRE_HOLD := 2.6
 const FIRE_DOWN := 1.2
@@ -370,7 +479,7 @@ func _fire_tick(dt: float) -> void:
 	_fire_t += dt
 	var k := 1.0
 	if _fire_t < FIRE_UP:
-		k = ease(_fire_t / FIRE_UP, 0.4)
+		k = lerpf(FIRE_PREP, 1.0, ease(_fire_t / FIRE_UP, 0.4))
 	elif _fire_t > FIRE_UP + FIRE_HOLD:
 		k = 1.0 - (_fire_t - FIRE_UP - FIRE_HOLD) / FIRE_DOWN
 	k = clampf(k, 0.0, 1.0)
@@ -402,13 +511,37 @@ func _round_over(w: int) -> void:
 	last_win = w
 	if w >= 0:
 		score[w] += 1
-	cash += CASH_WIN if w == 0 else CASH_LOSS
+	_end_local()
+
+## fim da rodada neste aparelho: dinheiro, gás para, todos param
+func _end_local() -> void:
+	cash += CASH_WIN if last_win == 0 else CASH_LOSS
 	state = "end"
 	t = 0.0
 	zone.set_process(false)
 	bots.frozen = true
 	if shop and shop.is_open():
 		shop.close()
+
+## jogadores de verdade (online) de uma equipe, sem contar eu: [{"st"}] — 0 de pé, 1 caído, 2 fora
+func _remote_st(tm: int) -> Array:
+	var out := []
+	if net == null:
+		return out
+	var me := String(Game.profile.id)
+	for id in _reals(tm):
+		if id == me:
+			continue
+		var e: Dictionary = net.peers.get(id, net.foes.get(id, {}))
+		var st := 0
+		if e.is_empty():
+			st = 0 if float(main.match_t) < 25.0 else 2      # ainda carregando: conta como de pé no começo
+		elif bool(e.dead) or not net._present(id):
+			st = 2
+		elif bool(e.downed):
+			st = 1
+		out.append(st)
+	return out
 
 ## quantos ainda estão na rodada (vivos ou caídos) em cada equipe
 func alive(tm: int) -> int:
@@ -418,6 +551,9 @@ func alive(tm: int) -> int:
 			n += 1
 	if tm == 0 and not player.dead:
 		n += 1
+	for st in _remote_st(tm):
+		if int(st) < 2:
+			n += 1
 	return n
 
 ## estado de cada um da equipe para o placar: [{"me", "st"}] — st: 0 de pé, 1 caído, 2 fora
@@ -425,6 +561,8 @@ func roster(tm: int) -> Array:
 	var out := []
 	if tm == 0:
 		out.append({"me": true, "st": 2 if player.dead else (1 if player.downed else 0)})
+	for st in _remote_st(tm):
+		out.append({"me": false, "st": int(st)})
 	for b in bots.list:
 		if (0 if int(b.team) == 0 else 1) != tm:
 			continue

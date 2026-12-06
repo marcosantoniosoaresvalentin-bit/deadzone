@@ -452,6 +452,9 @@ func leave() -> void:
 		if mq.connected:
 			_ev({"k": "bye"})
 		mq.close()
+		mq.on_connected = Callable()
+		mq.on_message = Callable()
+		mq.queue_free()
 		mq = null
 
 func _exit_tree() -> void:
