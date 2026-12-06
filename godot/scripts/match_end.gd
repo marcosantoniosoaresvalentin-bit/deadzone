@@ -455,7 +455,7 @@ func _character_view() -> void:
 	_char_vp = SubViewport.new()
 	_char_vp.own_world_3d = true
 	_char_vp.transparent_bg = true
-	_char_vp.msaa_3d = Viewport.MSAA_2X
+	_char_vp.msaa_3d = Viewport.MSAA_DISABLED   # MSAA estraga rosto e cabelo no celular
 	svc.add_child(_char_vp)
 	var we := WorldEnvironment.new()
 	var e := Environment.new()

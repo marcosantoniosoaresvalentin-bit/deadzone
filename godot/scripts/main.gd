@@ -845,8 +845,8 @@ func apply_quality() -> void:
 	# resolução 3D sempre cheia: no modo de desenho do celular (Godot 4.3), reduzir a resolução 3D faz
 	# sumirem pedaços dos modelos (camiseta, tênis, olhos e boca do personagem, partes dos veículos)
 	get_viewport().scaling_3d_scale = 1.0
-	# anti-serrilhado: sem ele, pessoas de longe (braços e pernas finos) piscam e tremem na tela
-	get_viewport().msaa_3d = [Viewport.MSAA_2X, Viewport.MSAA_4X, Viewport.MSAA_4X][quality]
+	# sem MSAA: no modo de desenho do celular ele estraga o rosto (olhos e boca pretos) e o cabelo
+	get_viewport().msaa_3d = Viewport.MSAA_DISABLED
 	sun.shadow_enabled = quality == 2
 	if not _air_view:
 		player.cam.far = [900.0, 1300.0, 1800.0][quality]
