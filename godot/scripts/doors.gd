@@ -21,6 +21,8 @@ const CELL := 16.0
 const H := 2.2              # altura da folha
 const T := 0.05             # espessura da folha
 const MAX_DEBRIS := 48
+const LEAF_POOL := 32        # folhas abertas com colisão ao mesmo tempo (as perto do jogador)
+const LEAF_NEAR := 30.0
 
 var n := 0
 var cen := PackedVector3Array()    # centro do vão, no chão
@@ -57,6 +59,9 @@ var _debris: Array = []
 var m_door: Material
 var m_knob: Material
 var m_hole: StandardMaterial3D
+var _leaf_body: StaticBody3D
+var _leaf_free: Array = []          # colisões de folha livres
+var _leaf_of := {}                  # porta -> colisão da folha aberta
 
 func setup(world: Node3D, p) -> void:
 	var t0 := Time.get_ticks_msec()
@@ -104,6 +109,7 @@ func setup(world: Node3D, p) -> void:
 		keys[_key(cen[i] + Vector3(0, H * 0.5, 0))] = i
 	_take_over(world, keys)
 	_far_build(nfar)
+	_leaf_pool()
 	setup_ms = Time.get_ticks_msec() - t0
 
 ## desenho: as entradas todas num MultiMesh (sempre); as de dentro noutro, só as perto
@@ -310,6 +316,7 @@ func open(id: int, from: Vector3, hard := false) -> void:
 	moving[id] = true
 	pending_close.erase(id)
 	_collide(id, false)
+	_leaf_off(id)
 	if not hard:
 		_sound(cen[id], "porta_abre_%d" % (1 + randi() % 2), -2.0)
 
@@ -318,6 +325,7 @@ func close(id: int) -> void:
 		return
 	tgt[id] = 0.0
 	moving[id] = true
+	_leaf_off(id)
 
 func _collide(id: int, on: bool) -> void:
 	var cs = shapes[id]
@@ -347,6 +355,8 @@ func _animate(id: int, dt: float) -> void:
 		if absf(t) < 0.001:
 			_sound(cen[id], "porta_fecha_%d" % (1 + randi() % 2), -2.0)
 			pending_close[id] = true
+		elif player and (cen[id] as Vector3).distance_to(player.global_position) < LEAF_NEAR:
+			_leaf_on(id)
 
 func _auto_open() -> void:
 	if not auto or near_id < 0 or player.air != DZPlayer.Air.NONE or player.dead or is_open(near_id):
@@ -368,6 +378,7 @@ func _process(dt: float) -> void:
 	if _t <= 0.0:
 		_t = 0.25
 		_stream()
+		_leaf_stream()
 	_near_t -= dt
 	if _near_t <= 0.0:
 		_near_t = 0.1
@@ -381,6 +392,63 @@ func _process(dt: float) -> void:
 		elif not _blocked(id):
 			_collide(id, true)
 			pending_close.erase(id)
+
+# ---------------- folha aberta com colisão ----------------
+## a caixa da porta fechada fica desligada com ela aberta: a folha aberta ganha a sua própria colisão
+## (só nas portas perto do jogador e só parada; abrindo/fechando ela não empurra ninguém)
+func _leaf_pool() -> void:
+	_leaf_body = StaticBody3D.new()
+	_leaf_body.name = "folhas_abertas"
+	add_child(_leaf_body)
+	for i in LEAF_POOL:
+		var cs := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = Vector3(1, H, 0.1)
+		cs.shape = bs
+		cs.disabled = true
+		_leaf_body.add_child(cs)
+		_leaf_free.append(cs)
+
+func _leaf_off(id: int) -> void:
+	var cs = _leaf_of.get(id)
+	if cs == null:
+		return
+	_leaf_of.erase(id)
+	(cs as CollisionShape3D).set_deferred("disabled", true)
+	(cs as CollisionShape3D).remove_meta("door")
+	_leaf_free.append(cs)
+
+func _leaf_on(id: int) -> void:
+	if _leaf_of.has(id) or _leaf_free.is_empty():
+		return
+	var xf := _xf(id)
+	# o jogador em cima da folha: espera ele sair (senão a colisão nasce dentro dele)
+	var lp: Vector3 = xf.affine_inverse() * player.global_position
+	if lp.x > -0.4 and lp.x < wid[id] + 0.4 and absf(lp.z) < 0.45 and lp.y > -1.0 and lp.y < H:
+		return
+	var cs: CollisionShape3D = _leaf_free.pop_back()
+	(cs.shape as BoxShape3D).size = Vector3(wid[id] - 0.04, H, 0.1)
+	cs.global_transform = xf * Transform3D(Basis(), Vector3(wid[id] * 0.5, H * 0.5, 0))
+	cs.set_meta("door", id)
+	cs.set_deferred("disabled", false)
+	_leaf_of[id] = cs
+
+func _leaf_stream() -> void:
+	var p: Vector3 = player.global_position
+	for id in _leaf_of.keys():
+		if broken[id] or not is_open(id) or moving.has(id) or (cen[id] as Vector3).distance_to(p) > LEAF_NEAR + 5.0:
+			_leaf_off(id)
+	var c := _cell(p)
+	var r := int(ceil(LEAF_NEAR / CELL))
+	for dx in range(-r, r + 1):
+		for dz in range(-r, r + 1):
+			var cc := c + Vector2i(dx, dz)
+			if not grid.has(cc):
+				continue
+			for id in grid[cc]:
+				if not broken[id] and is_open(id) and not moving.has(id) and not _leaf_of.has(id) \
+						and (cen[id] as Vector3).distance_to(p) < LEAF_NEAR:
+					_leaf_on(id)
 
 # ---------------- tiro, granada, soco ----------------
 ## porta atingida por um raio (resultado de intersect_ray), ou -1
@@ -499,6 +567,7 @@ func _break(id: int, dir: Vector3, strong: bool) -> void:
 	moving.erase(id)
 	pending_close.erase(id)
 	_collide(id, false)
+	_leaf_off(id)
 	var xf := _xf(id)
 	_draw(id)
 	_release(id)
