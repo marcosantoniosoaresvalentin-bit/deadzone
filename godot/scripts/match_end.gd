@@ -89,32 +89,45 @@ func show_result(st: Dictionary) -> void:
 	if int(rw.lv) > int(rw.lvl0):
 		get_tree().create_timer(0.9).timeout.connect(_rank_up.bind(int(rw.lv)))
 
-## promoção de patente: o brasão novo entra girando com brilho; toque (ou 3,5 s) fecha
+## promoção de patente: o brasão surge grande, perto da tela, e vem rápido até o lugar dele e BATE
+## (tremor, onda de luz, raios). O som (assets/sfx/ui/promo_patente.ogg) acompanha: aparece, vem chegando, bate.
+const PROMO_HIT := 0.55          # momento da batida (igual ao do som)
 func _rank_up(lv: int) -> void:
 	var vs := get_viewport().get_visible_rect().size
 	var ov := Control.new()
 	ov.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(ov)
 	var dim := ColorRect.new()
-	dim.color = Color(0, 0, 0, 0.72)
+	dim.color = Color(0, 0, 0, 0.78)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ov.add_child(dim)
 	var col: Color = RANKS.color(lv)
 	var c := vs * 0.5 + Vector2(0, -30)
-	var glow := Control.new()                       # raios atrás do brasão
+	var stage := Control.new()                      # tudo o que treme na batida
+	stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stage.size = vs
+	ov.add_child(stage)
+	var glow := Control.new()                       # raios atrás do brasão (aparecem na batida)
 	glow.position = c
 	glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	ov.add_child(glow)
+	stage.add_child(glow)
 	glow.draw.connect(func():
 		for k in 16:
 			var a := k * TAU / 16.0
 			var w := 0.07
-			glow.draw_colored_polygon(PackedVector2Array([Vector2.ZERO, Vector2.from_angle(a - w) * 330.0,
-				Vector2.from_angle(a + w) * 330.0]), Color(col, 0.13))
-		glow.draw_circle(Vector2.ZERO, 120.0, Color(col, 0.16)))
-	var gt := glow.create_tween().set_loops()
-	gt.tween_property(glow, "rotation", TAU, 14.0).from(0.0)
+			glow.draw_colored_polygon(PackedVector2Array([Vector2.ZERO, Vector2.from_angle(a - w) * 360.0,
+				Vector2.from_angle(a + w) * 360.0]), Color(col, 0.13))
+		glow.draw_circle(Vector2.ZERO, 125.0, Color(col, 0.16)))
+	glow.modulate.a = 0.0
+	glow.scale = Vector2(0.6, 0.6)
+	var ring := Control.new()                       # onda de luz da batida
+	ring.position = c
+	ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stage.add_child(ring)
+	ring.draw.connect(func():
+		ring.draw_arc(Vector2.ZERO, 120.0, 0, TAU, 64, Color(col.lightened(0.4), 0.9), 10.0, true))
+	ring.modulate.a = 0.0
 	var im := TextureRect.new()
 	im.texture = RANKS.icon(lv)
 	im.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -123,20 +136,56 @@ func _rank_up(lv: int) -> void:
 	im.position = c - im.size * 0.5
 	im.pivot_offset = im.size * 0.5
 	im.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	ov.add_child(im)
-	var t1 := DZUI.label(ov, "NOVA PATENTE", Vector2(0, c.y + 122), 22, GOLD, false, true)
-	var t2 := DZUI.label(ov, RANKS.title(lv).to_upper(), Vector2(0, c.y + 148), 46, col, true)
+	stage.add_child(im)
+	var flash := ColorRect.new()                    # clarão da batida
+	flash.color = Color(1, 1, 1, 0)
+	flash.set_anchors_preset(Control.PRESET_FULL_RECT)
+	flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ov.add_child(flash)
+	var t1 := DZUI.label(stage, "NOVA PATENTE", Vector2(0, c.y + 122), 22, GOLD, false, true)
+	var t2 := DZUI.label(stage, RANKS.title(lv).to_upper(), Vector2(0, c.y + 148), 46, col, true)
 	for l in [t1, t2]:
 		l.size.x = vs.x
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	ov.modulate.a = 0.0
-	im.scale = Vector2(0.2, 0.2)
-	im.rotation = -0.5
+		l.modulate.a = 0.0
+	# som
+	var snd := AudioStreamPlayer.new()
+	snd.stream = load("res://assets/sfx/ui/promo_patente.ogg")
+	snd.volume_db = -2.0
+	ov.add_child(snd)
+	snd.play()
+	# 1) surge grande, colado na tela
+	im.scale = Vector2(3.4, 3.4)
+	im.modulate.a = 0.0
+	im.rotation = 0.12
 	var tw := ov.create_tween()
-	tw.tween_property(ov, "modulate:a", 1.0, 0.2)
-	tw.parallel().tween_property(im, "scale", Vector2(1.08, 1.08), 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.parallel().tween_property(im, "rotation", 0.0, 0.45).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	tw.tween_property(im, "scale", Vector2.ONE, 0.2)
+	tw.tween_property(im, "modulate:a", 1.0, 0.08)
+	# 2) vem rápido até o lugar (acelerando)
+	tw.parallel().tween_property(im, "scale", Vector2(0.94, 0.94), PROMO_HIT).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_IN)
+	tw.parallel().tween_property(im, "rotation", 0.0, PROMO_HIT).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_IN)
+	# 3) BATE: quica, clarão, onda, raios, tremor, nome
+	tw.tween_property(im, "scale", Vector2(1.06, 1.06), 0.07).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(flash, "color:a", 0.35, 0.03)
+	tw.parallel().tween_property(ring, "modulate:a", 1.0, 0.02)
+	tw.parallel().tween_property(glow, "modulate:a", 1.0, 0.12)
+	tw.parallel().tween_property(glow, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(im, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
+	tw.parallel().tween_property(flash, "color:a", 0.0, 0.3)
+	tw.parallel().tween_property(ring, "scale", Vector2(2.6, 2.6), 0.45).from(Vector2(0.9, 0.9)).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(ring, "modulate:a", 0.0, 0.45)
+	tw.parallel().tween_property(t1, "modulate:a", 1.0, 0.2)
+	tw.parallel().tween_property(t2, "modulate:a", 1.0, 0.2)
+	tw.parallel().tween_property(t2, "position:y", t2.position.y, 0.25).from(t2.position.y + 18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	get_tree().create_timer(PROMO_HIT).timeout.connect(func():
+		if not is_instance_valid(stage):
+			return
+		var sh := stage.create_tween()             # tremor curto que vai parando
+		for k in 8:
+			var amp := 16.0 * (1.0 - k / 8.0)
+			sh.tween_property(stage, "position", Vector2(randf_range(-amp, amp), randf_range(-amp, amp)), 0.03)
+		sh.tween_property(stage, "position", Vector2.ZERO, 0.04)
+		var gt := glow.create_tween().set_loops()
+		gt.tween_property(glow, "rotation", TAU, 14.0).from(0.0))
 	var shut := func():
 		if is_instance_valid(ov) and not ov.has_meta("bye"):
 			ov.set_meta("bye", true)
@@ -144,7 +193,7 @@ func _rank_up(lv: int) -> void:
 			t.tween_property(ov, "modulate:a", 0.0, 0.25)
 			t.tween_callback(ov.queue_free)
 	DZUI.hit(ov, shut)
-	get_tree().create_timer(3.5).timeout.connect(shut)
+	get_tree().create_timer(3.6).timeout.connect(shut)
 
 # ---------------- perfil (uma vez) ----------------
 func _save_profile(st: Dictionary) -> Dictionary:
