@@ -77,6 +77,8 @@ func setup(m, info: Dictionary) -> void:
 	bots.on_kill_remote = func(id: String, nm: String): _ev({"k": "kill", "to": id, "n": nm})
 	bots.on_revive_remote = func(id: String, p: float): _ev({"k": "rv", "to": id, "p": p})
 	bots.on_shot = func(i: int): _shots[i] = int(_shots.get(i, 0)) + 1
+	bots.on_fling = func(i: int, v: Vector3): _ev({"k": "bfl", "i": i, "v": _v3(v)})
+	bots.on_fling_remote = func(id: String, v: Vector3, d: float, by: String): _ev({"k": "pfl", "to": id, "v": _v3(v), "d": d, "by": by})
 	loot.on_add = func(id: int, it: Dictionary): _ev({"k": "drop", "id": id, "key": it.key, "n": it.n, "p": _v3(it.pos), "r": snappedf(float(it.rot), 0.01), "x": _extra(it)})
 	loot.on_take = func(id: int): _ev({"k": "lt", "id": id})
 
@@ -205,6 +207,15 @@ func _event(d: Dictionary) -> void:
 				if d.has("sx"):
 					player.mark_hit(Vector3(float(d.sx), float(d.sy), float(d.sz)))
 				player.hurt(float(d.d), bool(d.h))
+		"bfl":                                      # um parceiro atropelou um bot: aqui ele voa igual
+			var i := int(d.i)
+			if i >= 0 and i < bots.list.size():
+				var v: Array = d.v
+				bots.fling(bots.list[i], Vector3(v[0], v[1], v[2]))
+		"pfl":                                      # fui atropelado: voo, caio e levo o golpe
+			if to == me and not player.dead:
+				var v: Array = d.v
+				player.fling(Vector3(v[0], v[1], v[2]), float(d.get("d", 0.0)), String(d.get("by", "")))
 		"kill":                                     # derrubei um bot (o dono avisa)
 			if to == me:
 				bots.kills += 1
@@ -280,6 +291,7 @@ func _peer_state(pid: String, m: Dictionary) -> void:
 	elif not e.dead:
 		e.erase("dt0")                               # salvo pelo pager: voltou caindo do céu
 	e.downed = bool(m.get("dn", false))
+	e["fl"] = bool(m.get("fl", false))              # atropelado, voando
 	e.air = int(m.get("air", 0))
 	e.stance = int(m.get("st", 0))
 	e.hp = float(m.get("hp", 100))
@@ -295,7 +307,7 @@ func _peer_state(pid: String, m: Dictionary) -> void:
 	e["tm"] = int(m.get("tm", -1))
 	e["pic"] = int(m.get("pic", 0))
 	e.eg = bool(m.get("eg", false))                 # águia dele em reconhecimento
-	var anim: String = "Death" if e.dead else String(m.get("a", "Idle"))
+	var anim: String = "FreeFall" if e.fl else ("Death" if e.dead else String(m.get("a", "Idle")))
 	if anim != e.anim and e.ap and (e.ap as AnimationPlayer).has_animation(anim):
 		e.anim = anim
 		(e.ap as AnimationPlayer).play(anim, 0.2)
@@ -392,7 +404,11 @@ func _process(dt: float) -> void:
 		else:
 			e.pos = (e.pos as Vector3).lerp(e.tpos, minf(1.0, dt * 10.0))
 			e.rot = lerp_angle(float(e.rot), float(e.trot), minf(1.0, dt * 10.0))
-			md.global_transform = Transform3D(Basis(Vector3.UP, float(e.rot)) * Basis.from_scale(Vector3.ONE * DZChar.S), e.pos)
+			# atropelado: o corpo gira no ar (em volta da cintura) até cair
+			e["tum"] = float(e.get("tum", 0.0)) + dt * 9.0 if bool(e.get("fl", false)) else 0.0
+			var R := Basis(Vector3.UP, float(e.rot)) * Basis(Vector3.RIGHT, float(e.tum))
+			var o: Vector3 = (e.pos as Vector3) + Vector3(0, 0.9, 0) - R * Vector3(0, 0.9, 0)
+			md.global_transform = Transform3D(R * Basis.from_scale(Vector3.ONE * DZChar.S), o)
 		md.visible = int(e.air) != 1 and not _gone.has(pid) and not (e.dead and now - int(e.get("dt0", now)) > 1500)    # dentro do avião (ou saiu) não aparece
 		(e.tag as Node3D).global_position = (e.pos as Vector3) + Vector3(0, 1.3 if e.downed else 2.1, 0)
 		(e.tag as Label3D).modulate = Color(1, 0.35, 0.3) if e.downed else Color(0.4, 0.85, 1.0)
@@ -419,7 +435,7 @@ func _send_me() -> void:
 	var OF = load("res://scripts/outfit.gd")
 	var st := {"n": Game.profile.name, "x": snappedf(p.x, 0.01), "y": snappedf(p.y, 0.01), "z": snappedf(p.z, 0.01),
 		"r": snappedf(player.model.rotation.y, 0.01), "a": player._cur_anim, "d": player.dead, "dn": player.downed, "hp": int(player.hp),
-		"dhp": int(player.down_hp), "air": int(player.air), "st": int(player.stance), "w": w.get("id", ""),
+		"dhp": int(player.down_hp), "fl": player.fling_t > 0.0, "air": int(player.air), "st": int(player.stance), "w": w.get("id", ""),
 		"o": OF.equipped(), "t": OF.equipped("shoes"),
 		# números ao vivo para quem está assistindo (espectador.gd): abates, dano, tempo vivo e foto
 		"k": int(bots.kills), "dg": int(bots.dmg_by_player), "tm": int(get_parent().get("alive_t")), "pic": int(Game.profile.get("pic", 0))}

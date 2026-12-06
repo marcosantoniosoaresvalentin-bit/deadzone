@@ -362,6 +362,10 @@ func _run_over(_v: float) -> void:
 		var q := inv * c
 		return absf(q.x) < 1.35 and absf(q.z) < 2.45 and q.y > -1.3 and q.y < 2.3, true)
 
+## velocidade de quem o carro atropela (arremesso)
+func hit_vel() -> Vector3:
+	return linear_velocity
+
 ## capotado e parado por 3 s: desvira devagar (como se alguém empurrasse) e assenta nas rodas
 func _unflip(dt: float) -> void:
 	if dead:

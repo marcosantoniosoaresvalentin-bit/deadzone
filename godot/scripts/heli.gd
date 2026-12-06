@@ -304,6 +304,9 @@ func _crush() -> void:
 			return true
 		return absf(q.x) < 1.15 and q.y > -1.2 and q.y < 3.8 and q.z > -7.4 and q.z < -1.0, true)
 
+func hit_vel() -> Vector3:
+	return _pre_v
+
 func _sound(dt: float) -> void:
 	if rpm < 0.02:
 		if snd.playing:

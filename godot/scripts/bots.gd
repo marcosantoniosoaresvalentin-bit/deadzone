@@ -67,6 +67,8 @@ var on_feed: Callable            # (quem fez, bot que caiu, só derrubou?) — c
 var cause := ""                  # dano de agora veio de granada/veículo (o chat mostra o desenho certo)
 var on_revive_remote: Callable   # (id, progresso) — bot reanimando parceiro de verdade
 var on_shot: Callable            # (índice) — bot atirou (vai no pacote)
+var on_fling: Callable           # (índice, velocidade) — atropelei um bot: os outros aparelhos veem ele voar
+var on_fling_remote: Callable    # (id, velocidade, dano, "nome|veiculo") — atropelei um jogador de verdade
 var _wkeys: Array = []
 var _down_teams := {}
 var _frame := 0
@@ -207,6 +209,9 @@ func _tick(dt: float) -> void:
 	var cp: Vector3 = cam.global_position if cam else Vector3.ZERO
 	for i in list.size():
 		var b: Dictionary = list[i]
+		if b.has("fl"):
+			_fling_tick(b, dt)
+			continue
 		if b.dead:
 			_vanish_tick(b)
 			continue
@@ -1229,6 +1234,9 @@ func _puppet_tick(dt: float) -> void:
 	var cam := get_viewport().get_camera_3d()
 	var cp: Vector3 = cam.global_position if cam else Vector3.ZERO
 	for b in list:
+		if b.has("fl"):
+			_fling_tick(b, dt)
+			continue
 		if b.dead:
 			_vanish_tick(b)
 			continue
@@ -1424,6 +1432,91 @@ func _die(b: Dictionary, by = "player") -> void:
 const VANISH_MS := 1500
 func _vanish(b: Dictionary) -> void:
 	b["vanish"] = Time.get_ticks_msec() + VANISH_MS
+
+# ---------------- atropelado ----------------
+## o corpo voa (velocidade v) girando, quica e cai; o dano entra quando ele bate no chão
+## (quem atropelou aplica; nos outros aparelhos é só a animação). A caixa de loot sai onde ele parou.
+func fling(b: Dictionary, v: Vector3, dmg := 0.0, by = "veiculo") -> void:
+	if b.dead or b.has("fl") or b.st == "plane":
+		return
+	var n: Node3D = b.n
+	if b.chute:
+		(b.chute as Node3D).call("collapse")
+		b.chute = null
+	# chão e paredes sem contar os veículos (o corpo passa por cima do capô em vez de "pousar" nele)
+	var ex := []
+	for o in get_tree().get_nodes_in_group("veiculo"):
+		if o is CollisionObject3D:
+			ex.append((o as CollisionObject3D).get_rid())
+	b["fl"] = {"p": n.global_position, "v": v, "a": 0.0, "dmg": dmg, "by": by, "t": 0.0, "bn": 0, "ex": ex}
+	_hold(b, 0.0, 1e9, false)
+	if b.ap:
+		(b.ap as AnimationPlayer).active = true
+	b.anim = ""
+	_anim(b, "FreeFall")
+
+func _fling_tick(b: Dictionary, dt: float) -> void:
+	var f: Dictionary = b.fl
+	var n: Node3D = b.n
+	f.t = float(f.t) + dt
+	var v: Vector3 = f.v
+	v.y -= 20.0 * dt
+	v.x *= 1.0 - 0.35 * dt
+	v.z *= 1.0 - 0.35 * dt
+	var p0: Vector3 = f.p
+	var p := p0 + v * dt
+	# parede no caminho: bate e escorrega para baixo
+	var ss := n.get_world_3d().direct_space_state
+	var h := ss.intersect_ray(PhysicsRayQueryParameters3D.create(p0 + Vector3(0, 0.9, 0), p + Vector3(0, 0.9, 0), 1, f.ex))
+	if not h.is_empty() and absf((h.normal as Vector3).y) < 0.5:
+		p = Vector3(p0.x, p.y, p0.z)
+		v.x *= -0.15
+		v.z *= -0.15
+	var top := maxf(p.y, p0.y) + 1.5
+	var gh := ss.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(p.x, top, p.z), Vector3(p.x, top - 300.0, p.z), 1, f.ex))
+	var g: float = (gh.position as Vector3).y if not gh.is_empty() else world.ground(p.x, p.z, top)
+	if p.y <= g and v.y < 0.0:
+		p.y = g
+		if int(f.bn) == 0 and Vector2(v.x, v.z).length() > 4.0:
+			f.bn = 1                                     # quica uma vez e rola
+			v = Vector3(v.x * 0.45, absf(v.y) * 0.22 + 1.2, v.z * 0.45)
+		else:
+			f.p = p
+			_fling_end(b)
+			return
+	f.v = v
+	f.p = p
+	f.a = float(f.a) + clampf(v.length(), 4.0, 13.0) * dt
+	var R := Basis.from_euler(Vector3(float(f.a), n.rotation.y, 0.0))
+	n.rotation.x = float(f.a)
+	n.global_position = p + Vector3(0, 0.9, 0) - R * Vector3(0, 0.9, 0)
+	_anim(b, "FreeFall")
+	if float(f.t) > 5.0:
+		_fling_end(b)
+
+func _fling_end(b: Dictionary) -> void:
+	var f: Dictionary = b.fl
+	b.erase("fl")
+	var n: Node3D = b.n
+	n.rotation.x = 0.0
+	n.global_position = f.p
+	b["tp"] = f.p
+	b["_ro"] = Time.get_ticks_msec() + 700                # um instante caído antes de poder ser atropelado de novo
+	if b.st == "fall" or b.st == "chute":
+		b.st = "ground"
+	b.anim = ""
+	if b.dead:
+		_anim(b, "Death")
+		if b.has("vanish"):
+			b.vanish = Time.get_ticks_msec() + VANISH_MS
+	elif b.st == "down":
+		_anim(b, "DownIdle")
+	else:
+		_anim(b, "Idle")
+	if float(f.dmg) > 0.0:
+		cause = "veiculo"
+		damage(b, float(f.dmg), false, f.by)
+		cause = ""
 
 func _vanish_tick(b: Dictionary) -> void:
 	if b.has("vanish") and Time.get_ticks_msec() >= int(b.vanish) and (b.n as Node3D).visible:

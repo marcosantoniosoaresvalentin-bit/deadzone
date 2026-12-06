@@ -147,6 +147,14 @@ var gear: AudioStreamPlayer3D      # roupa balançando na corrida
 var _step_anim := ""
 var _step_ph := 0.0
 var _cur_anim := ""
+var fling_t := 0.0           # atropelado: voando (s desde a batida); 0 = não
+var fling_v := Vector3.ZERO
+var fling_end_ms := 0
+var _fl_dmg := 0.0
+var _fl_by := ""
+var _fl_bn := 0
+var _tumble := 0.0
+var _mpos := Vector3.ZERO
 var _snd := {}
 var _last_ph := 0.0
 var _last_crawl := -1
@@ -310,6 +318,9 @@ func _physics_process(dt: float) -> void:
 		free_yaw = move_toward(free_yaw, 0.0, dt * 5.0)     # soltou: volta para a frente
 	arm.rotation = Vector3(pitch, yaw + free_yaw, 0)
 	_combat_tick(dt)
+	if fling_t > 0.0:
+		_fling_process(dt)
+		return
 	if dead:
 		velocity.x = 0.0
 		velocity.z = 0.0
@@ -1244,6 +1255,74 @@ func _die() -> void:
 		death_cb.call()
 	else:
 		get_tree().create_timer(5.0).timeout.connect(func(): Game.go_lobby())
+
+# ---------------- atropelado ----------------
+## o corpo voa girando (velocidade v), quica e cai; o dano entra quando bate no chão (cai derrubado ou morre)
+func fling(v: Vector3, dmg := 0.0, by := "") -> void:
+	if dead or veh != null or fling_t > 0.0:
+		return
+	if air != Air.NONE or not rope.is_empty():
+		if dmg > 0.0:
+			killer = by
+			hurt(dmg)
+		return
+	if emote != "":
+		stop_emote()
+	cancel_use()
+	sprint = false
+	if gun:
+		gun.trigger = false
+		gun.ads = false
+	fling_v = v
+	fling_t = 0.001
+	_fl_dmg = dmg
+	_fl_by = by
+	_fl_bn = 0
+	_tumble = 0.0
+	_mpos = model.position
+	_force_anim("FreeFall", 0.1)
+
+func _fling_process(dt: float) -> void:
+	fling_t += dt
+	fling_v.y -= GRAVITY * dt
+	fling_v.x *= 1.0 - 0.35 * dt
+	fling_v.z *= 1.0 - 0.35 * dt
+	velocity = fling_v
+	move_and_slide()
+	if is_on_wall():
+		fling_v.x *= 0.2
+		fling_v.z *= 0.2
+	_tumble += clampf(fling_v.length(), 4.0, 13.0) * dt
+	var R := Basis.from_euler(Vector3(_tumble, model.rotation.y, 0.0))
+	model.rotation.x = _tumble
+	model.position = _mpos + Vector3(0, 0.9, 0) - R * Vector3(0, 0.9, 0)
+	if _cur_anim != "FreeFall":
+		_force_anim("FreeFall", 0.1)
+	if (is_on_floor() and fling_t > 0.12 and fling_v.y <= 0.0) or fling_t > 5.0:
+		if _fl_bn == 0 and Vector2(fling_v.x, fling_v.z).length() > 4.0 and fling_t <= 5.0:
+			_fl_bn = 1                                   # quica uma vez e rola
+			fling_v = Vector3(fling_v.x * 0.45, absf(fling_v.y) * 0.22 + 1.2, fling_v.z * 0.45)
+		else:
+			_fling_end()
+
+func _fling_end() -> void:
+	fling_t = 0.0
+	fling_end_ms = Time.get_ticks_msec()
+	model.rotation.x = 0.0
+	model.position = _mpos
+	velocity = Vector3.ZERO
+	_cur_anim = ""
+	if _fl_dmg > 0.0 and not dead:
+		killer = _fl_by
+		hurt(_fl_dmg)
+	_fl_dmg = 0.0
+	if dead:
+		_force_anim("Death", 0.12)
+	elif downed:
+		_force_anim("GoDown", 0.12)
+		busy = 0.8
+	else:
+		_force_anim("Idle", 0.2)
 
 ## salvo por um parceiro (pager): volta à partida caindo do céu, na altura do avião, em cima de quem salvou
 func sky_revive(at: Vector3) -> void:
