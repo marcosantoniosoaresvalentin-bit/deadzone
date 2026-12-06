@@ -23,11 +23,11 @@ const PRICE := {
 	"pistol_compact_east": 200, "pistol_compact_west": 300, "pistol_full_east": 400, "pistol_full_west": 350,
 	"colete1": 300, "colete2": 650, "colete3": 1100, "capacete1": 250, "capacete2": 550, "capacete3": 950,
 	"bandagem": 150, "socorros": 450, "kit_medico": 800, "energetico": 300, "analgesico": 450, "granada": 350,
-	"fumaca": 200, "atordoante": 250, "holo": 300, "luneta2": 400, "silenciador": 350,
+	"fumaca": 200, "atordoante": 250, "molotov": 300, "holo": 300, "luneta2": 400, "silenciador": 350,
 }
 const CS_EQUIP := ["colete1", "colete2", "colete3", "capacete1", "capacete2", "capacete3"]
 const CS_CONS := ["bandagem", "socorros", "kit_medico", "energetico", "analgesico"]
-const CS_SPEC := ["granada", "fumaca", "atordoante", "holo", "luneta2", "silenciador"]
+const CS_SPEC := ["granada", "fumaca", "atordoante", "molotov", "holo", "luneta2", "silenciador"]
 const PACK := {"bandagem": 5}          # quantos vêm de uma vez
 const AMMO_PRICE := 120                # Contra Squad: uma caixa de munição
 const KIND_ORDER := ["rifle", "smg", "shotgun", "sniper", "pistol"]

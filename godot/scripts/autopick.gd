@@ -13,12 +13,12 @@ const GROUPS := [
 	["Munição", [["ammo:a556", 10, 300], ["ammo:a545", 10, 300], ["ammo:a762", 10, 300], ["ammo:a9", 10, 300], ["ammo:a45", 10, 300], ["ammo:a12", 5, 100], ["ammo:a50", 5, 100]]],
 	["Cura", [["bandagem", 1, 30], ["socorros", 1, 10], ["kit_medico", 1, 5]]],
 	["Energia", [["energetico", 1, 10], ["analgesico", 1, 10]]],
-	["Granadas", [["granada", 1, 10], ["fumaca", 1, 10], ["atordoante", 1, 10]]],
+	["Granadas", [["granada", 1, 10], ["fumaca", 1, 10], ["atordoante", 1, 10], ["molotov", 1, 10]]],
 ]
 ## Moedas DZ da partida: sem limite (não aparecem nas configurações; não pesam na mochila)
 const MONEY_MAX := 999999
 const DEFAULT := {"ammo:a556": 180, "ammo:a545": 150, "ammo:a762": 150, "ammo:a9": 120, "ammo:a45": 100, "ammo:a12": 40, "ammo:a50": 20,
-	"bandagem": 15, "socorros": 3, "kit_medico": 1, "energetico": 4, "analgesico": 2, "granada": 3, "fumaca": 2, "atordoante": 2, "moedas": MONEY_MAX}
+	"bandagem": 15, "socorros": 3, "kit_medico": 1, "energetico": 4, "analgesico": 2, "granada": 3, "fumaca": 2, "atordoante": 2, "molotov": 2, "moedas": MONEY_MAX}
 
 static func limits() -> Dictionary:
 	var L = Game.settings.get("auto_pick", {})

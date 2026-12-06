@@ -16,6 +16,8 @@ const DZItems = preload("res://scripts/items.gd")
 const DZModels = preload("res://scripts/models.gd")
 const HOLD = preload("res://scripts/hold.gd")
 const NADE = preload("res://scripts/nade.gd")
+const FIRE = preload("res://scripts/fire.gd")
+const LIGHT_T := 0.5            # molotov: tempo para acender o pano com o isqueiro
 
 var player
 var inv
@@ -46,6 +48,11 @@ var iron_w := 0.0                # 1 = mirando pela mira de ferro (ou holográfi
 var _holo_top := -1.0
 var aim_point := Vector3.ZERO
 var throw_key := ""            # granada na mão
+var cook_t := -1.0             # pino puxado (ou pano aceso) há quanto tempo; -1 = ainda não
+var _lit_t := 0.0              # molotov: acendendo o pano
+var _hand_fire: Node3D         # molotov: chama no pano na mão
+var _lighter: Node3D           # molotov: chaminha do isqueiro enquanto acende
+var _pend_throw := false       # molotov: soltou o botão antes de acender (joga assim que acender)
 var _trig_was := false
 var _shown_id := ""
 var _stock := {}
@@ -159,7 +166,10 @@ func setup(p, b, l) -> void:
 
 func _snd(name: String) -> AudioStream:
 	if not _sounds.has(name):
-		_sounds[name] = load(("res://assets/sfx/%s.ogg" if name.contains("/") else "res://assets/sfx/armas/%s.ogg") % name)
+		if name.ends_with(".wav"):
+			_sounds[name] = load("res://assets/sfx/armas/" + name)
+		else:
+			_sounds[name] = load(("res://assets/sfx/%s.ogg" if name.contains("/") else "res://assets/sfx/armas/%s.ogg") % name)
 	return _sounds[name]
 
 func _play(p: AudioStreamPlayer3D, name: String, vol := 0.0, pitch := 1.0) -> void:
@@ -216,6 +226,8 @@ func busy() -> bool:
 func equip(i: int) -> void:
 	if i >= 0 and inv.slots[i] == null and throw_key == "":
 		return                       # lugar vazio: não faz nada
+	if cook_t >= 0.0:
+		_throw(2)                    # pino já puxado: a granada cai viva no chão
 	throw_key = ""
 	if i < 0 or inv.slots[i] == null or inv.hand == i:
 		inv.hand = -1
@@ -230,6 +242,10 @@ func equip(i: int) -> void:
 func equip_throw(key: String) -> void:
 	if inv.count(key) <= 0:
 		return
+	if cook_t >= 0.0:
+		if key == throw_key:
+			return
+		_throw(2)
 	throw_key = key
 	inv.hand = -1
 	reloading = false
@@ -391,7 +407,7 @@ func _process(dt: float) -> void:
 func _place(dt: float, armed: bool) -> void:
 	if hold == null:
 		return
-	if not armed:
+	if not armed or (throw_key == "" and not has_weapon()):
 		hold.amount = move_toward(hold.amount, 0.0, dt * 6.0)
 		wnode.visible = false if hold.amount < 0.05 else wnode.visible
 		return
@@ -436,6 +452,11 @@ func _place(dt: float, armed: bool) -> void:
 		hold.rpole = (rt - up * 0.6).lerp(rt * 0.6 - up, 1.0 - cock)
 		hold.lh = (chest + hd * 0.32 - up * 0.1 - rt * 0.12).lerp(chest + hd * 0.55 + up * 0.18 - rt * 0.14, cock)
 		hold.ldir = hd
+		if throw_key == "molotov" and cook_t >= 0.0 and _lit_t < LIGHT_T:
+			# acendendo: garrafa na frente do peito, a outra mão com o isqueiro embaixo do pano
+			var k := sin(clampf(_lit_t / LIGHT_T, 0.0, 1.0) * PI)
+			hold.lh = grip + up * (0.12 + 0.03 * k) - rt * 0.07 + hd * 0.03
+			hold.ldir = rt
 		hold.lpole = -rt - up
 		hold.racross = -hd
 		hold.lacross = up
@@ -1206,18 +1227,55 @@ func _throw_vel() -> Vector3:
 	return (f + Vector3.UP * 0.32).normalized() * 17.0
 
 func _throw_tick(dt: float, armed: bool) -> void:
-	_cock = move_toward(_cock, 1.0 if (_aiming_throw and armed) else 0.0, dt * 5.0)
+	var lighting: bool = throw_key == "molotov" and cook_t >= 0.0 and _lit_t < LIGHT_T
+	_cock = move_toward(_cock, 1.0 if (_aiming_throw and armed and not lighting) else 0.0, dt * 5.0)
+	if cook_t >= 0.0:
+		cook_t += dt
+		if throw_key == "molotov":
+			_lit_t += dt
+			if _lit_t > 0.12 and _lit_t < LIGHT_T and not is_instance_valid(_lighter):
+				_lighter = FIRE.flame(wnode, Vector3(-0.05, 0.15, 0.02), 0.18)
+			if _lit_t >= LIGHT_T and not is_instance_valid(_hand_fire):
+				_hand_fire = FIRE.flame(wnode, Vector3(0, 0.21, 0), 0.8)
+				if is_instance_valid(_lighter):
+					_lighter.queue_free()
+		if cook_t >= NADE.FUSE:
+			# segurou os 10 s: estoura na mão
+			_aiming_throw = false
+			arc.visible = false
+			arc_mark.visible = false
+			_throw(1)
+			return
 	if not armed:
 		arc.visible = false
 		arc_mark.visible = false
+		if cook_t >= 0.0 and (player.dead or player.downed or player.veh != null or player.air != DZPlayer.Air.NONE):
+			_aiming_throw = false
+			_throw(2)
+		return
+	if _pend_throw:
+		if _lit_t >= LIGHT_T:
+			_pend_throw = false
+			_throw()
 		return
 	if trigger and draw_t <= 0.0:
+		if cook_t < 0.0:
+			# apertou: puxa o pino (molotov: acende o pano com o isqueiro); daqui são 10 s
+			cook_t = 0.0
+			_lit_t = 0.0
+			if throw_key == "molotov":
+				_play(snd2, "isqueiro.wav", -4.0)
+			else:
+				_play(snd2, "pino", -6.0)
 		_aiming_throw = true
 		_draw_arc()
 	elif _aiming_throw and not trigger:
 		_aiming_throw = false
 		arc.visible = false
 		arc_mark.visible = false
+		if throw_key == "molotov" and _lit_t < LIGHT_T:
+			_pend_throw = true
+			return
 		_throw()
 
 ## curva do arremesso: uma fita virada para a câmera (bem visível) até onde a granada bate primeiro
@@ -1263,11 +1321,23 @@ func _draw_arc() -> void:
 	arc_mark.global_basis = Basis(Quaternion(Vector3.UP, hitn.normalized())) if hitn.length() > 0.5 else Basis()
 	arc_mark.visible = true
 
-func _throw() -> void:
+## mode 0: arremesso; 1: estourou na mão; 2: caiu viva no chão (trocou de arma, entrou no carro, caiu)
+func _throw(mode := 0) -> void:
+	var t0 := maxf(cook_t, 0.0)
+	cook_t = -1.0
+	_pend_throw = false
+	if is_instance_valid(_hand_fire):
+		_hand_fire.queue_free()
+	_hand_fire = null
+	if is_instance_valid(_lighter):
+		_lighter.queue_free()
 	if throw_key == "" or inv.take(throw_key, 1) <= 0:
 		return
 	var n: RigidBody3D = NADE.new()
 	n.kind = throw_key
+	n._t = t0
+	if mode == 1:
+		n._t = NADE.FUSE
 	n.player = player
 	n.bots = bots
 	n.doors = doors
@@ -1275,9 +1345,14 @@ func _throw() -> void:
 	n.net = net
 	get_tree().current_scene.add_child(n)
 	n.global_position = wnode.global_position
-	n.linear_velocity = _throw_vel() + Vector3(player.velocity.x, 0, player.velocity.z) * 0.5
-	n.angular_velocity = Vector3(randf_range(-8, 8), randf_range(-8, 8), randf_range(-8, 8))
-	_play(snd2, "pino", -6.0)
+	if mode == 0:
+		n.linear_velocity = _throw_vel() + Vector3(player.velocity.x, 0, player.velocity.z) * 0.5
+		n.angular_velocity = Vector3(randf_range(-8, 8), randf_range(-8, 8), randf_range(-8, 8))
+		_play(snd2, "soco_vento", -10.0, 0.8)
+	else:
+		n.linear_velocity = Vector3(player.velocity.x, -1.0, player.velocity.z) * 0.3
+		if mode == 2:
+			n._air = 0.0
 	ready_t = 0.0
 	# acabou essa granada: volta para a arma
 	if inv.count(throw_key) <= 0:

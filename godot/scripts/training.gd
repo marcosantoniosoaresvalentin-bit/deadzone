@@ -428,7 +428,7 @@ func near_kiosk(p: Vector3) -> bool:
 static func catalog(cat: String) -> Array:
 	if cat == "item":
 		return ["holo", "luneta2", "luneta4", "luneta8", "silenciador", "bandagem", "socorros", "kit_medico", "energetico", "analgesico",
-			"granada", "fumaca", "atordoante", "capacete3", "colete3", "mochila3"]
+			"granada", "fumaca", "atordoante", "molotov", "capacete3", "colete3", "mochila3"]
 	return DZItems.weapons_of(cat)
 
 ## pegar no Arsenal: arma vai para a mão (troca a do mesmo lugar); item vai para a mochila/corpo

@@ -1048,7 +1048,7 @@ func _desc(k: String) -> String:
 		"boost":
 			return "Enche %d da energia (recupera vida aos poucos e corre mais). Leva %d s." % [int(it.boost), int(it.time)]
 		"throw":
-			return {"granada": "Explode depois de alguns segundos.", "fumaca": "Faz uma nuvem de fumaça para se esconder.", "atordoante": "Clarão que deixa a tela branca de quem está perto."}.get(k, "")
+			return {"granada": "Explode depois de alguns segundos.", "fumaca": "Faz uma nuvem de fumaça para se esconder.", "atordoante": "Clarão que deixa a tela branca de quem está perto.", "molotov": "Garrafa que quebra e põe fogo no chão em volta."}.get(k, "")
 		"helmet", "vest":
 			return "Segura %d%% do dano %s. Condição %s." % [int(DZItems.ARMOR_CUT[int(it.lv)] * 100.0), "na cabeça" if it.type == "helmet" else "no corpo", "%d%%" % _armor_pct(k)]
 		"bag":

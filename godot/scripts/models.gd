@@ -326,7 +326,19 @@ const NADE_GLB := "res://assets/items/granada_explosiva.glb"   # granada explosi
 const NADE_H := 0.16                                              # altura real (m)
 const STUN_GLB := "res://assets/items/granada_atordoante.glb"   # granada atordoante (modelo do dono do jogo)
 
+const MOLO_RES := "res://assets/items/molotov.res"   # coquetel molotov (pano do modelo do dono do jogo, vidro refeito)
+const MOLO_H := 0.26                                    # altura real (m)
+
 static func _thing(key: String) -> ArrayMesh:
+	if key == "molotov" and ResourceLoader.exists(MOLO_RES):
+		var holder := Node3D.new()
+		var mm := MeshInstance3D.new()
+		mm.mesh = load(MOLO_RES)
+		holder.add_child(mm)
+		var ms := MOLO_H / 1.9
+		var mres := merge(holder, Callable(), Transform3D(Basis.from_scale(Vector3.ONE * ms), Vector3(0, 0.95 * ms, 0)))
+		holder.free()
+		return mres
 	var nade_glb := NADE_GLB if key == "granada" else (STUN_GLB if key == "atordoante" else "")
 	if nade_glb != "" and ResourceLoader.exists(nade_glb):
 		var gn := _scene(nade_glb)

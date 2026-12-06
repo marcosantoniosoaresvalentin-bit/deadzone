@@ -1,21 +1,28 @@
-## Granada jogada: quica no chão e nas paredes (física de verdade) e depois do tempo do pino:
-##  - fragmentação (4 s): explosão com bola de fogo, fumaça e terra subindo, clarão, estrondo (perto) ou
+## Granada jogada: quica no chão e nas paredes (física de verdade). O pino é puxado quando o jogador aperta
+## o botão: dali são 10 s até estourar, contando o tempo que ficou na mão (dá para "esquentar" e jogar no
+## momento certo; segurando os 10 s inteiros ela estoura na mão). Ao estourar:
+##  - fragmentação: explosão com bola de fogo, fumaça e terra subindo, clarão, estrondo (perto) ou
 ##    ronco abafado (longe), tremor da câmera e dano até 9 m (menor com a distância; parede no meio
 ##    protege; o colete segura parte);
-##  - fumaça (2 s): solta uma nuvem grossa que cresce e fica uns 25 s, com o chiado no começo;
-##  - atordoante (2,5 s): estalo e clarão muito forte; quem está perto e olhando fica cego e com o
-##    ouvido zumbindo por alguns segundos.
+##  - fumaça: solta uma nuvem grossa que cresce e fica uns 25 s, com o chiado no começo;
+##  - atordoante: estalo e clarão muito forte; quem está perto e olhando fica cego e com o ouvido
+##    zumbindo por alguns segundos;
+##  - molotov: a garrafa (com o pano em chamas) quebra quando bate em alguma coisa (ou no fim do tempo) e o
+##    combustível pega fogo no chão em volta (uns 3,5 m) por 9 s; quem pisa no fogo se queima.
 extends RigidBody3D
 
 const DZModels = preload("res://scripts/models.gd")
+const Fire = preload("res://scripts/fire.gd")
 var kind := "granada"
 var player
 var bots
 var doors                       # portas do mapa (a explosão quebra/escancara)
 var glass                       # vidro das janelas (a explosão quebra)
 var net                         # Vila de Treino online: a explosão fere os outros jogadores
-var _t := 0.0
+const FUSE := 10.0
+var _t := 0.0                  # tempo desde que o pino foi puxado (a mão já conta)
 var _done := false
+var _air := 0.0
 var _snd: AudioStreamPlayer3D
 
 func _ready() -> void:
@@ -43,23 +50,34 @@ func _ready() -> void:
 	add_child(_snd)
 	if player:
 		add_collision_exception_with(player)
-
-func _fuse() -> float:
-	return {"granada": 4.0, "fumaca": 2.0, "atordoante": 2.5}.get(kind, 4.0)
+	if kind == "molotov":
+		contact_monitor = true
+		max_contacts_reported = 2
+		body_entered.connect(func(_b): if _air > 0.04: _go())
+		Fire.flame(self, Vector3(0, 0.2, 0), 0.6)
 
 func _physics_process(dt: float) -> void:
 	if _done:
 		return
 	_t += dt
-	if _t >= _fuse():
-		_done = true
-		match kind:
-			"granada":
-				_explode()
-			"fumaca":
-				_smoke()
-			_:
-				_stun()
+	_air += dt
+	if _t >= FUSE:
+		_go()
+
+func _go() -> void:
+	if _done:
+		return
+	_done = true
+	match kind:
+		"granada":
+			_explode()
+		"fumaca":
+			_smoke()
+		"molotov":
+			_molotov()
+		_:
+			_stun()
+
 
 func _sound(name: String, vol := 0.0) -> void:
 	var st: AudioStream = load("res://assets/sfx/armas/%s.ogg" % name)
@@ -292,3 +310,34 @@ func _stun() -> void:
 			if not b.get("dead", false) and (b.n as Node3D).global_position.distance_to(global_position) < 10.0:
 				b.wait = 3.5
 	get_tree().create_timer(3.0).timeout.connect(queue_free)
+
+# ---------------- molotov ----------------
+func _molotov() -> void:
+	freeze = true
+	visible = false
+	var at := global_position
+	var w := _wav("res://assets/sfx/vidro/quebra_%d.wav" % (randi() % 3), at, -2.0, 18.0)
+	w.pitch_scale = 1.15
+	_wav("res://assets/sfx/armas/fogo_acende.wav", at, 2.0, 22.0)
+	# cacos de vidro voando
+	_particles(16, 0.7, 2.0, 5.0, Color(0.35, 0.6, 0.4, 0.9), Vector2(0.03, 0.07), -9.8, 70.0)
+	_particles(10, 0.35, 1.0, 4.0, Color(1.0, 0.7, 0.25, 0.9), Vector2(0.8, 1.6), 2.0, 80.0)        # labareda
+	var f: Node3D = Fire.new()
+	f.player = player
+	f.bots = bots
+	f.net = net
+	get_tree().current_scene.add_child(f)
+	f.start(at, self)
+	get_tree().create_timer(0.5).timeout.connect(queue_free)
+
+func _wav(path: String, at: Vector3, vol: float, unit: float) -> AudioStreamPlayer3D:
+	var a := AudioStreamPlayer3D.new()
+	a.stream = load(path)
+	a.volume_db = vol
+	a.unit_size = unit
+	a.max_distance = 300.0
+	get_tree().current_scene.add_child(a)
+	a.global_position = at
+	a.play()
+	a.finished.connect(a.queue_free)
+	return a

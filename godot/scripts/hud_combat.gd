@@ -21,8 +21,9 @@ var b_fire: Button
 var b_fire2: Button
 var b_aim: Button
 var b_reload: Button
-var b_throw: Button
-var b_heal: Button
+var sel_heal: Dictionary         # seletor de cura (esquerda das armas): quadrado com o item escolhido + setinha
+var sel_throw: Dictionary        # seletor de granada (direita das armas)
+const SEL_W := 72.0
 var b_bag: Button
 var b_door: Button               # abrir/fechar a porta perto
 var b_portal: Button             # treino: passar pela porta para o outro lugar
@@ -60,12 +61,10 @@ var slot_lbl: Array = []
 var slot_img: Array = []
 var slot_sb: Array = []
 var pick_box: VBoxContainer
-var heal_box: HBoxContainer
 var bag_panel: Control
 var _pick_t := 0.0
 var _pick_key := ""
 var _bag_key := ""
-var _heal_key := ""
 var _hit_t := 0.0
 var _hit_kill := false
 var _hurt := 0.0
@@ -108,9 +107,6 @@ func setup(p, h) -> void:
 	b_reload = hud._ibtn(self, "reload", 66.0)
 	hud._corner(b_reload, 1, 1, Vector2(-373, -283))
 	hud.tb(b_reload, {"down": func(): gun.reload()})
-	b_throw = hud._ibtn(self, "throw", 66.0)
-	hud._corner(b_throw, 1, 1, Vector2(-383, -173))
-	hud.tb(b_throw, {"down": _throw_pressed})
 	# esquerda: outro atirar (em cima do analógico)
 	b_fire2 = hud._ibtn(self, "fire", 84.0)
 	hud._corner(b_fire2, 0, 1, Vector2(336, -470))      # à direita da lista da equipe e do chat de abates
@@ -155,12 +151,11 @@ func setup(p, h) -> void:
 		_tex[k] = hud.img_tex(k)
 	# embaixo: mochila, armas, cura
 	b_bag = hud._ibtn(self, "bag", 60.0)
-	hud._corner(b_bag, 0.5, 1, Vector2(-285, -94))
+	hud._corner(b_bag, 0.5, 1, Vector2(SLOT_X[0] - 8.0 - SEL_W - 10.0 - 60.0, -94))
 	hud.tb(b_bag, {"down": func(): _open_bag(not bag_panel.is_open())})
 	hud.img(b_bag, "mochila")
-	b_heal = hud._ibtn(self, "heal", 60.0)
-	hud._corner(b_heal, 0.5, 1, Vector2(225, -94))
-	hud.tb(b_heal, {"down": func(): heal_box.visible = not heal_box.visible})
+	sel_heal = _sel_build(SLOT_X[0] - 8.0 - SEL_W, ["heal", "boost"], "heal")
+	sel_throw = _sel_build(SLOT_X[2] + SLOT_W[2] + 8.0, ["throw"], "throw")
 	for i in 3:
 		var b := Button.new()
 		b.focus_mode = Control.FOCUS_NONE
@@ -257,12 +252,6 @@ func setup(p, h) -> void:
 	hud._corner(pick_box, 1, 0.5, Vector2(-643, -230))
 	pick_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(pick_box)
-	# curas (em cima das armas)
-	heal_box = HBoxContainer.new()
-	heal_box.add_theme_constant_override("separation", 8)
-	heal_box.visible = false
-	heal_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(heal_box)
 	_build_bag()
 	gun.hit_cb = _on_hit
 	player.hurt_cb = _on_hurt
@@ -305,7 +294,8 @@ func _open_arsenal(on: bool) -> void:
 	hud.ui_block = on
 	if on:
 		gun.trigger = false
-		heal_box.visible = false
+		_sel_open(sel_heal, false)
+		_sel_open(sel_throw, false)
 		_fill_arsenal()
 
 func _fill_arsenal() -> void:
@@ -660,24 +650,199 @@ func _drop_btn(row: Button, cb: Callable) -> void:
 	row.add_child(d)
 	(row.get_child(1) as Control).size.x -= 50.0
 
-func _throw_pressed() -> void:
-	var L: Array = player.inv.list_type(["throw"])
-	if L.is_empty():
+# ---------------- seletores de cura e de granada (estilo lista que abre para cima) ----------------
+## quadrado principal (mostra o item escolhido e a quantidade; tocar usa a cura / pega a granada) com a
+## setinha em cima; tocar a setinha abre a coluna com todos os itens do tipo (quadrados iguais, um em
+## cima do outro); escolher um fecha a coluna
+func _sel_build(x: float, types: Array, icon: String) -> Dictionary:
+	var S := {"types": types, "key": "", "open": false, "sig": "", "icon": icon}
+	var b := Button.new()
+	b.focus_mode = Control.FOCUS_NONE
+	b.size = Vector2(SEL_W, 64)
+	var sb := _box(Color(0.07, 0.09, 0.11, 0.5), Color(1, 1, 1, 0.3), 10)
+	var sp := _box(Color(YEL.r, YEL.g, YEL.b, 0.55), Color(1, 1, 1, 0.8), 10)
+	for st in ["normal", "hover", "pressed", "hover_pressed", "focus"]:
+		b.add_theme_stylebox_override(st, sb)
+	b.set_meta("sb", sb)
+	b.set_meta("sp", sp)
+	hud._corner(b, 0.5, 1, Vector2(x, -96))
+	var img := TextureRect.new()
+	img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	img.position = Vector2(6, 4)
+	img.size = Vector2(SEL_W - 12, 42)
+	img.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(img)
+	var lb := _label(b, 14)
+	lb.position = Vector2(4, 44)
+	lb.size = Vector2(SEL_W - 8, 18)
+	lb.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	# segundos que faltam para a granada estourar (só com o pino puxado)
+	var cd := _label(b, 26)
+	cd.position = Vector2(0, 8)
+	cd.size = Vector2(SEL_W, 34)
+	cd.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cd.add_theme_color_override("font_color", Color(1, 0.35, 0.25))
+	cd.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	cd.add_theme_constant_override("outline_size", 6)
+	cd.visible = false
+	add_child(b)
+	var ar := Button.new()
+	ar.focus_mode = Control.FOCUS_NONE
+	ar.size = Vector2(SEL_W, 26)
+	ar.icon = load("res://assets/icons/hud/up.svg")
+	ar.expand_icon = true
+	ar.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var asb := _box(Color(0.07, 0.09, 0.11, 0.5), Color(1, 1, 1, 0.3), 8)
+	asb.set_content_margin_all(3)
+	var asp := _box(Color(YEL.r, YEL.g, YEL.b, 0.7), Color(1, 1, 1, 0.8), 8)
+	asp.set_content_margin_all(3)
+	for st in ["normal", "hover", "pressed", "hover_pressed", "focus"]:
+		ar.add_theme_stylebox_override(st, asb)
+	ar.set_meta("sb", asb)
+	ar.set_meta("sp", asp)
+	hud._corner(ar, 0.5, 1, Vector2(x, -96 - 6 - 26))
+	add_child(ar)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 6)
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.visible = false
+	add_child(col)
+	S.main = b
+	S.img = img
+	S.lb = lb
+	S.cd = cd
+	S.arrow = ar
+	S.col = col
+	S.x = x
+	hud.tb(b, {"down": func(): _sel_main(S)})
+	hud.tb(ar, {"down": func(): _sel_open(S, not S.open)})
+	return S
+
+func _sel_list(S: Dictionary) -> Array:
+	return player.inv.list_type(S.types)
+
+func _sel_open(S: Dictionary, on: bool) -> void:
+	S.open = on and not _sel_list(S).is_empty()
+	if S.open:
+		var other: Dictionary = sel_throw if S == sel_heal else sel_heal
+		if not other.is_empty():
+			_sel_open(other, false)
+		S.sig = ""
+		_sel_fill(S)
+	(S.col as Control).visible = S.open
+	(S.arrow as Button).icon = load("res://assets/icons/hud/%s.svg" % ("down" if S.open else "up"))
+
+## o item escolhido continua valendo enquanto tiver; acabou, passa para o primeiro que tiver
+func _sel_key(S: Dictionary) -> String:
+	var L := _sel_list(S)
+	if S == sel_throw and gun.throw_key != "" and L.has(gun.throw_key):
+		S.key = gun.throw_key
+	if not L.has(S.key):
+		S.key = L[0] if not L.is_empty() else ""
+	return S.key
+
+func _sel_main(S: Dictionary) -> void:
+	var k := _sel_key(S)
+	if k == "":
 		return
-	if gun.throw_key == "":
-		gun.equip_throw(L[0])
+	_sel_open(S, false)
+	if S == sel_heal:
+		player.use_item(k)
 		return
-	var i := L.find(gun.throw_key)
-	if i >= 0 and i + 1 < L.size():
-		gun.equip_throw(L[i + 1])
+	if gun.throw_key == k:
+		# tocar de novo com a granada na mão: volta para a arma
+		gun.throw_key = ""
+		gun.equip(-1)
+		for i in 3:
+			if player.inv.slots[i] != null:
+				gun.equip(i)
+				break
+	else:
+		gun.equip_throw(k)
+
+func _sel_pick(S: Dictionary, k: String) -> void:
+	S.key = k
+	_sel_open(S, false)
+	# com outra granada na mão, troca para a escolhida
+	if S == sel_throw and gun.throw_key != "" and gun.throw_key != k:
+		gun.equip_throw(k)
+
+func _sel_fill(S: Dictionary) -> void:
+	var L := _sel_list(S)
+	var k0 := _sel_key(S)
+	var sig := str(L) + k0
+	for k in L:
+		sig += ",%d" % player.inv.count(k)
+	if sig != S.sig:
+		S.sig = sig
+		var col: VBoxContainer = S.col
+		for c in col.get_children():
+			col.remove_child(c)
+			c.queue_free()
+		# o escolhido fica embaixo (perto da setinha), os outros vão subindo
+		var order: Array = L.duplicate()
+		order.reverse()
+		for k in order:
+			col.add_child(_sel_sq(S, k, player.inv.count(k), k == k0))
+	var vs := get_viewport_rect().size
+	var n: int = (S.col as Control).get_child_count()
+	var h := n * (SEL_W + 6.0) - 6.0
+	(S.col as Control).position = Vector2(vs.x * 0.5 + float(S.x), vs.y - 96.0 - 6.0 - 26.0 - 8.0 - h)
+	(S.col as Control).size = Vector2(SEL_W, h)
+
+func _sel_sq(S: Dictionary, key: String, n: int, on: bool) -> Button:
+	var b := Button.new()
+	b.focus_mode = Control.FOCUS_NONE
+	b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.custom_minimum_size = Vector2(SEL_W, SEL_W)
+	var sb := _box(Color(0.2, 0.17, 0.08, 0.75) if on else Color(0.06, 0.08, 0.1, 0.75), Color(YEL.r, YEL.g, YEL.b, 0.95) if on else Color(1, 1, 1, 0.25), 10)
+	var sp := _box(Color(YEL.r, YEL.g, YEL.b, 0.6), Color(1, 1, 1, 0.6), 10)
+	for st in ["normal", "hover", "focus"]:
+		b.add_theme_stylebox_override(st, sb)
+	b.set_meta("sb", sb)
+	b.set_meta("sp", sp)
+	var img := TextureRect.new()
+	img.texture = _icon(key)
+	img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	img.position = Vector2(6, 4)
+	img.size = Vector2(SEL_W - 12, 48)
+	img.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(img)
+	var lb := _label(b, 14)
+	lb.text = str(n)
+	lb.position = Vector2(0, SEL_W - 21)
+	lb.size = Vector2(SEL_W, 18)
+	lb.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var kk := key
+	b.set_meta("tap", func(): _sel_pick(S, kk))
+	return b
+
+## todo quadro: mostra o item escolhido, a quantidade, a contagem da granada e esconde quando não dá
+func _sel_tick(S: Dictionary, show: bool) -> void:
+	var k := _sel_key(S) if show else ""
+	show = show and k != ""
+	(S.main as Control).visible = show
+	(S.arrow as Control).visible = show
+	if not show:
+		if S.open:
+			_sel_open(S, false)
 		return
-	# passou do último tipo: volta para a arma
-	gun.throw_key = ""
-	gun.equip(-1)
-	for k in 3:
-		if player.inv.slots[k] != null:
-			gun.equip(k)
-			break
+	var img: TextureRect = S.img
+	img.texture = _icon(k)
+	(S.lb as Label).text = str(player.inv.count(k))
+	var on: bool = (S == sel_throw and gun.throw_key != "") or (S == sel_heal and player.using != "")
+	hud._light(S.main, on)
+	hud._light(S.arrow, S.open)
+	var cd: Label = S.cd
+	var cooking: bool = S == sel_throw and gun.cook_t >= 0.0
+	cd.visible = cooking
+	if cooking:
+		cd.text = str(int(ceil(gun.NADE.FUSE - gun.cook_t)))
+	img.modulate = Color(1, 1, 1, 0.35) if cooking else Color(1, 1, 1)
+	if S.open:
+		_sel_fill(S)
 
 # ---------------- mochila ----------------
 func _build_bag() -> void:
@@ -692,7 +857,8 @@ func _open_bag(on: bool) -> void:
 	bag_panel.open(on)
 	hud.ui_block = false
 	if on:
-		heal_box.visible = false
+		_sel_open(sel_heal, false)
+		_sel_open(sel_throw, false)
 	hud.call("bag_layout", on)
 
 func _pct(key: String, hp: float) -> int:
@@ -715,10 +881,11 @@ func hit(pos: Vector2) -> Dictionary:
 	var rb: Dictionary = bag_panel.hit(pos)
 	if not rb.is_empty():
 		return rb
-	if heal_box.visible:
-		var r2 := _hit_rows(heal_box, pos)
-		if not r2.is_empty():
-			return r2
+	for S in [sel_heal, sel_throw]:
+		if S.open:
+			var r2 := _hit_rows(S.col, pos)
+			if not r2.is_empty():
+				return r2
 	if pick_box.visible:
 		var r3 := _hit_rows(pick_box, pos)
 		if not r3.is_empty():
@@ -769,50 +936,8 @@ func _pick(id: int) -> void:
 	_pick_key = ""
 	_pick_t = 0.0
 
-func _refresh_heal() -> void:
-	var L: Array = player.inv.list_type(["heal", "boost"])
-	var key := str(L) + str(player.inv.items)
-	if key != _heal_key:
-		_heal_key = key
-		for c in heal_box.get_children():
-			c.queue_free()
-		for k in L:
-			heal_box.add_child(_tile(k, player.inv.count(k)))
-	var w := L.size() * 78.0 - 8.0
-	var vs := get_viewport_rect().size
-	heal_box.position = Vector2(vs.x * 0.5 - w * 0.5, vs.y - 186.0)
-
-func _tile(key: String, n: int) -> Button:
-	var b := Button.new()
-	b.focus_mode = Control.FOCUS_NONE
-	b.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	b.custom_minimum_size = Vector2(70, 78)
-	var sb := _box(Color(0.06, 0.08, 0.1, 0.7), Color(1, 1, 1, 0.25), 10)
-	var sp := _box(Color(YEL.r, YEL.g, YEL.b, 0.6), Color(1, 1, 1, 0.6), 10)
-	for st in ["normal", "hover", "focus"]:
-		b.add_theme_stylebox_override(st, sb)
-	b.set_meta("sb", sb)
-	b.set_meta("sp", sp)
-	var img := TextureRect.new()
-	img.texture = _icon(key)
-	img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	img.position = Vector2(5, 4)
-	img.size = Vector2(60, 50)
-	img.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	b.add_child(img)
-	var lb := _label(b, 15)
-	lb.text = str(n)
-	lb.position = Vector2(0, 54)
-	lb.size = Vector2(70, 20)
-	lb.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var kk := key
-	b.set_meta("tap", func(): _use(kk))
-	return b
-
 func _use(key: String) -> void:
 	player.use_item(key)
-	heal_box.visible = false
 
 # ---------------- todo quadro ----------------
 func _process(dt: float) -> void:
@@ -852,7 +977,7 @@ func _process(dt: float) -> void:
 	hud._light(b_revive, player.reviving != null)
 	# caído: sem atirar, pular, agachar, curar nem mochila
 	if player.downed:
-		for bb in [b_fire, b_fire2, b_aim, b_reload, b_throw, b_heal, b_bag, b_door, b_portal, b_arsenal]:
+		for bb in [b_fire, b_fire2, b_aim, b_reload, b_bag, b_door, b_portal, b_arsenal]:
 			(bb as Control).visible = false
 	hud._light(b_arsenal, ars_panel.visible)
 	if ars_panel.visible and not nk:
@@ -867,8 +992,9 @@ func _process(dt: float) -> void:
 			b_door.icon = _tex["door_close" if op else "door_open"]
 	b_aim.visible = ground and has_w
 	b_reload.visible = ground and has_w
-	b_throw.visible = ground and not player.inv.list_type(["throw"]).is_empty()
-	b_heal.visible = ground and free and not player.inv.list_type(["heal", "boost"]).is_empty()
+	var no_pager: bool = not (pager != null and pager.is_open)
+	_sel_tick(sel_throw, ground and free and not player.downed and no_pager)
+	_sel_tick(sel_heal, ground and free and not player.downed and no_pager)
 	b_bag.visible = ground
 	var pg0 = player.get_parent().get("pings")
 	b_ping.visible = ground and free and pg0 != null and not player.downed
@@ -892,11 +1018,7 @@ func _process(dt: float) -> void:
 	if not ground and bag_panel.is_open():
 		_open_bag(false)
 	hud._light(b_aim, gun.ads)
-	hud._light(b_throw, gun.throw_key != "")
 	hud._light(b_bag, bag_panel.is_open())
-	if not b_heal.visible:
-		heal_box.visible = false
-	hud._light(b_heal, heal_box.visible)
 	for i in 3:
 		var w = player.inv.slots[i]
 		(slots[i] as Control).visible = ground and free
@@ -927,8 +1049,7 @@ func _process(dt: float) -> void:
 	if pager != null and pager.is_open:
 		if bag_panel.is_open():
 			_open_bag(false)
-		heal_box.visible = false
-		for bb in [b_fire, b_fire2, b_aim, b_reload, b_throw, b_heal, b_bag, b_door, b_portal, b_arsenal, b_emote, b_swap, b_cancel, b_revive]:
+		for bb in [b_fire, b_fire2, b_aim, b_reload, b_bag, b_door, b_portal, b_arsenal, b_emote, b_swap, b_cancel, b_revive]:
 			(bb as Control).visible = false
 		for sl in slots:
 			(sl as Control).visible = false
@@ -937,8 +1058,6 @@ func _process(dt: float) -> void:
 		_pick_t = 0.2
 		_refresh_pick()
 	pick_box.visible = free and not (pager != null and pager.is_open)
-	if heal_box.visible:
-		_refresh_heal()
 	_hit_t -= dt
 	_hurt = move_toward(_hurt, 0.0, dt * 0.8)
 	queue_redraw()
