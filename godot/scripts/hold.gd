@@ -43,11 +43,13 @@ func _process_modification() -> void:
 	var inv := sk.global_transform.affine_inverse()
 	var ib := inv.basis.orthonormalized()
 	if absf(pitch) > 0.001:
+		# o tronco inclina para trás mirando para cima (para a frente mirando para baixo) e o pescoço e a
+		# cabeça completam: o olhar acompanha a mira e os braços não precisam torcer
 		var ax := (ib * side).normalized()
-		for b in ["Spine1", "Spine2"]:
-			var i := _bone(sk, b)
+		for bw in [["Spine", 0.16], ["Spine1", 0.2], ["Spine2", 0.22], ["Neck", 0.14], ["Head", 0.2]]:
+			var i := _bone(sk, String(bw[0]))
 			if i >= 0:
-				_rot_global(sk, i, Quaternion(ax, -pitch * 0.35))
+				_rot_global(sk, i, Quaternion(ax, pitch * float(bw[1])))
 	if right_on:
 		_arm(sk, "Right", inv * rh, ib * rdir, ib * rpole, ib * racross)
 		_curl(sk, "Right", rcurl, trigger_finger)
