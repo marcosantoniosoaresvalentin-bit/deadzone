@@ -128,6 +128,9 @@ var _gh_t := 0.0
 var wind: AudioStreamPlayer
 var flutter: AudioStreamPlayer
 var yaw := 0.0
+var free_yaw := 0.0          # olhadinha: a câmera vira para o lado sem virar o personagem (limite: não olha para trás)
+var free_on := false
+const FREE_MAX := 1.75
 var pitch := -0.18
 var stance := Stance.STAND
 var crouch := false          # (compatibilidade)
@@ -303,7 +306,9 @@ func _shape_for(s: Stance) -> void:
 	col.position.y = shape.height * 0.5
 
 func _physics_process(dt: float) -> void:
-	arm.rotation = Vector3(pitch, yaw, 0)
+	if not free_on and free_yaw != 0.0:
+		free_yaw = move_toward(free_yaw, 0.0, dt * 5.0)     # soltou: volta para a frente
+	arm.rotation = Vector3(pitch, yaw + free_yaw, 0)
 	_combat_tick(dt)
 	if dead:
 		velocity.x = 0.0

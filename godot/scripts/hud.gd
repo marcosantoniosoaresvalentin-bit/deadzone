@@ -17,6 +17,9 @@ var b_crouch: Button
 var b_prone: Button
 var b_leap: Button
 var b_chute: Button
+var b_eye: Button            # olhadinha: segura e arrasta para os lados (só a câmera vira)
+var _eye_p0 := Vector2.INF
+var _eye_y0 := 0.0
 var b_exit: Button
 var b_settings: Button
 var settings_layer: CanvasLayer   # configurações abertas na partida: os toques são só delas
@@ -72,23 +75,41 @@ func _ready() -> void:
 	b_run = _ibtn(root, "run", 84.0)
 	_corner(b_run, 0, 1, Vector2(40, -318))
 	tb(b_run, {"down": func(): player.set_sprint(not player.sprint)})
+	img(b_run, "correr")
 	b_run.visible = false
 	b_jump = _ibtn(root, "jump", 108.0)
 	_corner(b_jump, 1, 1, Vector2(-146, -160))
 	tb(b_jump, {"down": func(): player.jump()})
+	img(b_jump, "pulo")
 	b_crouch = _ibtn(root, "crouch", 82.0)
 	_corner(b_crouch, 1, 1, Vector2(-262, -112))
 	tb(b_crouch, {"down": _crouch_down, "up": _crouch_up})
+	img(b_crouch, "agachar")
 	b_prone = _ibtn(root, "prone", 82.0)
 	_corner(b_prone, 1, 1, Vector2(-236, -214))
 	tb(b_prone, {"down": func(): player.toggle_prone()})
+	img(b_prone, "deitar")
 	# no avião e em queda livre o botão grande vira saltar / abrir o paraquedas
 	b_leap = _ibtn(root, "leap", 118.0)
 	_corner(b_leap, 1, 1, Vector2(-156, -170))
 	tb(b_leap, {"down": func(): player.leap()})
+	img(b_leap, "salto")
 	b_chute = _ibtn(root, "chute", 118.0)
 	_corner(b_chute, 1, 1, Vector2(-156, -170))
 	tb(b_chute, {"down": func(): player.open_chute()})
+	img(b_chute, "paraquedas")
+	b_eye = _ibtn(root, "aim", 74.0)
+	img(b_eye, "olhadinha")
+	_corner(b_eye, 1, 0, Vector2(-120, 300))
+	tb(b_eye, {"down": func():
+		_eye_p0 = Vector2.INF
+		player.free_on = true,
+		"drag": func(p: Vector2):
+		if _eye_p0 == Vector2.INF:
+			_eye_p0 = p
+			_eye_y0 = player.free_yaw
+		player.free_yaw = clampf(_eye_y0 - (p.x - _eye_p0.x) * 0.0075, -DZPlayer.FREE_MAX, DZPlayer.FREE_MAX),
+		"up": func(): player.free_on = false})
 	# armas, mochila, curas e o que está no chão
 	if player.gun:
 		combat = load("res://scripts/hud_combat.gd").new()
@@ -241,6 +262,45 @@ func _ibtn(parent: Control, icon: String, d: float) -> Button:
 	parent.add_child(b)
 	return b
 
+## botões desenhados do jogo (assets/icons/btn/*.png): a imagem é o botão inteiro (círculo branco, borda preta).
+## Apertado/aceso: anel amarelo em volta e a imagem fica amarelada. "sz" para os que não são redondos (pedais)
+static func img_tex(name: String) -> Texture2D:
+	return load("res://assets/icons/btn/%s.png" % name)
+
+func img(b: Button, name: String, sz := Vector2.ZERO) -> void:
+	b.icon = img_tex(name)
+	b.set_meta("img", name)
+	var round := sz == Vector2.ZERO
+	if not round:
+		var c := b.position + b.size * 0.5
+		b.size = sz
+		b.position = c - sz * 0.5
+		b.remove_meta("round")
+	var d := maxf(b.size.x, b.size.y)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0, 0, 0, 0)
+	sb.set_content_margin_all(0)
+	var sp := StyleBoxFlat.new()
+	sp.bg_color = Color(1.0, 0.79, 0.2, 0.25)
+	sp.border_color = Color(1.0, 0.79, 0.2, 0.95)
+	sp.set_border_width_all(4)
+	sp.set_corner_radius_all(int(d) if round else 14)
+	sp.set_expand_margin_all(4)
+	sp.set_content_margin_all(0)
+	sp.anti_aliasing = true
+	b.set_meta("sb", sb)
+	b.set_meta("sp", sp)
+	b.add_theme_stylebox_override("normal", sb)
+	b.add_theme_stylebox_override("hover", sb)
+	b.add_theme_stylebox_override("focus", sb)
+	b.add_theme_stylebox_override("pressed", sp)
+	b.add_theme_stylebox_override("hover_pressed", sp)
+	b.add_theme_color_override("icon_normal_color", Color(1, 1, 1, 0.94))
+	b.add_theme_color_override("icon_hover_color", Color(1, 1, 1, 0.94))
+	b.add_theme_color_override("icon_pressed_color", Color(1.0, 0.86, 0.45))
+	b.add_theme_color_override("icon_hover_pressed_color", Color(1.0, 0.86, 0.45))
+	b.remove_meta("shown")
+
 ## botão aceso (postura ativa, mira ligada): fica amarelo como se estivesse apertado
 func _light(b: Control, on: bool) -> void:
 	if bool(_lit.get(b, false)) == on:
@@ -261,6 +321,8 @@ func _vis(c: Control) -> void:
 	c.add_theme_stylebox_override("hover", st)
 	if c is Button:
 		var ic := Color(0.1, 0.09, 0.06) if on else Color(1, 1, 1, 0.95)
+		if c.has_meta("img"):
+			ic = Color(1.0, 0.86, 0.45) if on else Color(1, 1, 1, 0.94)     # botão desenhado: só esquenta a cor
 		c.add_theme_color_override("icon_normal_color", ic)
 		c.add_theme_color_override("icon_hover_color", ic)
 
@@ -396,6 +458,9 @@ func _process(dt: float) -> void:
 	b_jump.visible = up_ok
 	b_crouch.visible = up_ok
 	b_prone.visible = up_ok
+	b_eye.visible = not player.dead
+	if not b_eye.visible:
+		player.free_on = false
 	_light(b_crouch, player.stance == DZPlayer.Stance.CROUCH)
 	_light(b_prone, player.stance == DZPlayer.Stance.PRONE)
 	var active := _stick_id >= 0

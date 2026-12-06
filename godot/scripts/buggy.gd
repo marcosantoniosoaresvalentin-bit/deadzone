@@ -265,6 +265,8 @@ func _physics_process(dt: float) -> void:
 		var run := engine_on and _start_t <= 0.0
 		if brk > 0.0:
 			br = BRAKE * brk
+			if absf(v) < 0.6:
+				br = 10.0                         # freio: quase parado segura de vez (não desce nem anda)
 		if run and gas > 0.0:
 			if v < -1.0:
 				br = maxf(br, BRAKE)          # estava de ré: freia antes de ir para a frente
