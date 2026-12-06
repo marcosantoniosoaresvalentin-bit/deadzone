@@ -1462,7 +1462,10 @@ func fling(b: Dictionary, v: Vector3, dmg := 0.0, by = "veiculo") -> void:
 	if b.ap:
 		(b.ap as AnimationPlayer).active = true
 	b.anim = ""
-	_anim(b, "FreeFall")
+	# de costas para o lado para onde é empurrado: cai para trás, deitado
+	if Vector2(v.x, v.z).length() > 0.1:
+		n.rotation.y = atan2(-v.x, -v.z)
+	_anim(b, "Death")
 
 func _fling_tick(b: Dictionary, dt: float) -> void:
 	var f: Dictionary = b.fl
@@ -1486,21 +1489,13 @@ func _fling_tick(b: Dictionary, dt: float) -> void:
 	var g: float = (gh.position as Vector3).y if not gh.is_empty() else world.ground(p.x, p.z, top)
 	if p.y <= g and v.y < 0.0:
 		p.y = g
-		if int(f.bn) == 0 and Vector2(v.x, v.z).length() > 4.0:
-			f.bn = 1                                     # quica uma vez e rola
-			v = Vector3(v.x * 0.45, absf(v.y) * 0.22 + 1.2, v.z * 0.45)
-		else:
-			f.p = p
-			_fling_end(b)
-			return
+		f.p = p
+		_fling_end(b)
+		return
 	f.v = v
 	f.p = p
-	f.a = float(f.a) + clampf(v.length(), 4.0, 13.0) * dt
-	var R := Basis.from_euler(Vector3(float(f.a), n.rotation.y, 0.0))
-	n.rotation.x = float(f.a)
-	n.global_position = p + Vector3(0, 0.9, 0) - R * Vector3(0, 0.9, 0)
-	_anim(b, "FreeFall")
-	if float(f.t) > 5.0:
+	n.global_position = p
+	if float(f.t) > 3.0:
 		_fling_end(b)
 
 func _fling_end(b: Dictionary) -> void:
@@ -1513,19 +1508,19 @@ func _fling_end(b: Dictionary) -> void:
 	b["_ro"] = Time.get_ticks_msec() + 700                # um instante caído antes de poder ser atropelado de novo
 	if b.st == "fall" or b.st == "chute":
 		b.st = "ground"
-	b.anim = ""
+	# o golpe entra primeiro: a pose final já é a certa (morto deitado, caído deitado ou de pé)
+	if float(f.dmg) > 0.0:
+		cause = "veiculo"
+		damage(b, float(f.dmg), false, f.by)
+		cause = ""
 	if b.dead:
-		_anim(b, "Death")
+		_anim(b, "Death")                                 # já está caindo para trás: não recomeça
 		if b.has("vanish"):
 			b.vanish = Time.get_ticks_msec() + VANISH_MS
 	elif b.st == "down":
 		_anim(b, "DownIdle")
 	else:
 		_anim(b, "Idle")
-	if float(f.dmg) > 0.0:
-		cause = "veiculo"
-		damage(b, float(f.dmg), false, f.by)
-		cause = ""
 
 func _vanish_tick(b: Dictionary) -> void:
 	if b.has("vanish") and Time.get_ticks_msec() >= int(b.vanish) and (b.n as Node3D).visible:

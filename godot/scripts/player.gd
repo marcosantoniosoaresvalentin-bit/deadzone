@@ -1443,7 +1443,8 @@ func _die() -> void:
 		gun.trigger = false
 		gun.ads = false
 		gun.equip(-1)
-	_force_anim("Death", 0.15)
+	if _cur_anim != "Death":                             # atropelado já caiu para trás
+		_force_anim("Death", 0.15)
 	if respawn_cb.is_valid():
 		get_tree().create_timer(3.0).timeout.connect(respawn_cb)     # Vila de Treino: volta em 3 s
 	elif death_cb.is_valid():
@@ -1475,7 +1476,10 @@ func fling(v: Vector3, dmg := 0.0, by := "") -> void:
 	_fl_bn = 0
 	_tumble = 0.0
 	_mpos = model.position
-	_force_anim("FreeFall", 0.1)
+	# de costas para o lado para onde é empurrado: cai para trás, deitado
+	if Vector2(v.x, v.z).length() > 0.1:
+		model.rotation.y = atan2(-v.x, -v.z)
+	_force_anim("Death", 0.08)
 
 func _fling_process(dt: float) -> void:
 	fling_t += dt
@@ -1487,18 +1491,8 @@ func _fling_process(dt: float) -> void:
 	if is_on_wall():
 		fling_v.x *= 0.2
 		fling_v.z *= 0.2
-	_tumble += clampf(fling_v.length(), 4.0, 13.0) * dt
-	var R := Basis.from_euler(Vector3(_tumble, model.rotation.y, 0.0))
-	model.rotation.x = _tumble
-	model.position = _mpos + Vector3(0, 0.9, 0) - R * Vector3(0, 0.9, 0)
-	if _cur_anim != "FreeFall":
-		_force_anim("FreeFall", 0.1)
-	if (is_on_floor() and fling_t > 0.12 and fling_v.y <= 0.0) or fling_t > 5.0:
-		if _fl_bn == 0 and Vector2(fling_v.x, fling_v.z).length() > 4.0 and fling_t <= 5.0:
-			_fl_bn = 1                                   # quica uma vez e rola
-			fling_v = Vector3(fling_v.x * 0.45, absf(fling_v.y) * 0.22 + 1.2, fling_v.z * 0.45)
-		else:
-			_fling_end()
+	if (is_on_floor() and fling_t > 0.12 and fling_v.y <= 0.0) or fling_t > 3.0:
+		_fling_end()
 
 func _fling_end() -> void:
 	fling_t = 0.0
@@ -1506,18 +1500,18 @@ func _fling_end() -> void:
 	model.rotation.x = 0.0
 	model.position = _mpos
 	velocity = Vector3.ZERO
-	_cur_anim = ""
 	if _fl_dmg > 0.0 and not dead:
 		killer = _fl_by
 		hurt(_fl_dmg)
 	_fl_dmg = 0.0
 	if dead:
-		_force_anim("Death", 0.12)
+		if _cur_anim != "Death":                         # já está caindo para trás: não recomeça
+			_force_anim("Death", 0.12)
 	elif downed:
-		_force_anim("GoDown", 0.12)
+		_force_anim("DownIdle", 0.35)
 		busy = 0.8
 	else:
-		_force_anim("Idle", 0.2)
+		_force_anim("Idle", 0.4)
 
 ## salvo por um parceiro (pager): volta à partida caindo do céu, na altura do avião, em cima de quem salvou
 func sky_revive(at: Vector3) -> void:

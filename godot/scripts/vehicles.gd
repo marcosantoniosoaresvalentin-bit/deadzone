@@ -360,20 +360,16 @@ func crush(src, inside: Callable, air_too: bool) -> void:
 			if inside.call(c):
 				player.fling(_throw(sv, sc, side, c), 9999.0, "|veiculo")
 
-## para onde o corpo voa: na direção do veículo, um pouco para fora do lado em que bateu e para cima;
-## mais rápido, mais longe. Parado (só a hélice): joga para fora da hélice.
+## para onde o corpo vai: batida de verdade, sem voo maluco. Empurrado para a frente do veículo (e um pouco
+## para fora do lado em que bateu), sobe só um pouco e cai deitado a uns 2–3 m. Parado (só a hélice): sai da hélice.
 static func _throw(sv: Vector3, center: Vector3, side: Vector3, c: Vector3) -> Vector3:
 	var away := c - center
 	away.y = 0.0
 	away = away.normalized() if away.length() > 0.01 else Vector3(side.x, 0, side.z).normalized()
-	var sp := sv.length()
-	var lat := Vector3(side.x, 0, side.z).normalized()
-	if lat.dot(away) < 0.0:
-		lat = -lat
-	var v := Vector3(sv.x, 0, sv.z) * 0.9 + lat * (1.0 + sp * 0.3) + away * 2.0
-	v.y = 3.5 + sp * 0.38 + maxf(0.0, sv.y * 0.3)
-	if sp < 5.0:
-		v += away * 8.0 + Vector3(0, 3.0, 0)
-	if v.length() > 32.0:
-		v = v.normalized() * 32.0
+	var hv := Vector3(sv.x, 0, sv.z)
+	var sp := hv.length()
+	var dir := (hv.normalized() * 0.8 + away * 0.45).normalized() if sp > 1.0 else away
+	var push := clampf(4.0 + sp * 0.2, 4.0, 7.5)
+	var v := dir * push
+	v.y = clampf(3.0 + sp * 0.05, 3.0, 4.0)
 	return v
