@@ -322,7 +322,16 @@ static func _ammo(cal: String) -> ArrayMesh:
 const KIT_GLB := "res://assets/items/primeiro_socorros.glb"   # Primeiro Socorros (modelo do dono do jogo)
 const KIT_W := 0.27                                               # largura real (m)
 
+const NADE_GLB := "res://assets/items/granada_explosiva.glb"   # granada explosiva (modelo do dono do jogo)
+const NADE_H := 0.16                                              # altura real (m)
+
 static func _thing(key: String) -> ArrayMesh:
+	if key == "granada" and ResourceLoader.exists(NADE_GLB):
+		var gn := _scene(NADE_GLB)
+		var gs := NADE_H / 1.9                                    # o modelo tem 1,9 de altura, centrado na origem
+		var gm := merge(gn, Callable(), Transform3D(Basis.from_scale(Vector3.ONE * gs), Vector3(0, 0.95 * gs, 0)))
+		gn.free()
+		return gm
 	if key == "socorros" and ResourceLoader.exists(KIT_GLB):
 		var kn := _scene(KIT_GLB)
 		var ks := KIT_W / 1.9                                     # o modelo tem 1,9 de largura, centrado na origem
