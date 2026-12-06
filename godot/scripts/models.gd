@@ -324,10 +324,12 @@ const KIT_W := 0.27                                               # largura real
 
 const NADE_GLB := "res://assets/items/granada_explosiva.glb"   # granada explosiva (modelo do dono do jogo)
 const NADE_H := 0.16                                              # altura real (m)
+const STUN_GLB := "res://assets/items/granada_atordoante.glb"   # granada atordoante (modelo do dono do jogo)
 
 static func _thing(key: String) -> ArrayMesh:
-	if key == "granada" and ResourceLoader.exists(NADE_GLB):
-		var gn := _scene(NADE_GLB)
+	var nade_glb := NADE_GLB if key == "granada" else (STUN_GLB if key == "atordoante" else "")
+	if nade_glb != "" and ResourceLoader.exists(nade_glb):
+		var gn := _scene(nade_glb)
 		var gs := NADE_H / 1.9                                    # o modelo tem 1,9 de altura, centrado na origem
 		var gm := merge(gn, Callable(), Transform3D(Basis.from_scale(Vector3.ONE * gs), Vector3(0, 0.95 * gs, 0)))
 		gn.free()
