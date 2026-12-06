@@ -9,7 +9,7 @@ const TIERS := ["Recruta", "Combatente", "Operador", "Veterano", "Especialista",
 const ROMAN := ["I", "II", "III", "IV", "V"]
 ## cor de cada patente (para textos e barras)
 const COLS := [Color("c9a06a"), Color("8fd14f"), Color("4fb3e8"), Color("e8c24f"), Color("a678ff"), Color("ff4d4d"),
-	Color("3fe0c8"), Color("ffae3a"), Color("ff5ad8"), Color("e01a1a")]
+	Color("5b9bff"), Color("3fd08a"), Color("b070ff"), Color("ffc23a")]
 ## XP para passar do nível n para o n + 1 (índice n - 1)
 const NEED := [150, 200, 250, 300, 400, 500, 600, 700, 800, 1000, 1200, 1400, 1600, 1800, 2200, 2500, 2800, 3100, 3500,
 	4000, 4500, 5000, 5500, 6000, 7000, 8000, 9000, 10000, 11000, 13000, 15000, 17000, 19000, 21000, 25000, 28000, 31000,
