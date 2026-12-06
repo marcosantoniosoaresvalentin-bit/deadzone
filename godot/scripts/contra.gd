@@ -51,7 +51,12 @@ var pads := [Vector3.ZERO, Vector3.ZERO]
 var dirs := [Vector2.ZERO, Vector2.ZERO]   # para onde cada quadrado olha (o centro da arena)
 var cash := CASH0
 var last_win := -1              # quem venceu a última rodada (-1 empate)
-var _fx: Array = []             # quadrados de fogo
+var _fx: Array = []             # quadrados de cada equipe
+var _glow: Array = []           # chão colorido (some quando a luta começa)
+var _fire: Array = []           # chamas (sobem quando a luta é liberada)
+var _fire_m: Array = []         # material das chamas de cada quadrado
+var _fire_t := -1.0             # tempo desde que as chamas subiram (-1 apagadas)
+var hidden_score := 0           # linhas de visão bloqueadas entre os quadrados (teste)
 var shop                        # contra_shop.gd
 var _fire_sh: Shader
 var _glow_sh: Shader
@@ -104,8 +109,7 @@ func _start_round() -> void:
 	bots.frozen = true
 	zone.arena(center, GAS_R0, GAS_RADII.duplicate(), GAS_WAIT.duplicate(), GAS_SHRINK.duplicate(), GAS_DPS.duplicate())
 	zone.set_process(false)
-	for f in _fx:
-		(f as Node3D).visible = true
+	_show_pads(true)
 	state = "prep"
 	t = 0.0
 
@@ -169,28 +173,70 @@ func _reset_player(pos: Vector3) -> void:
 		gun.refresh()
 	main.call("cs_back")
 
-## arena da rodada: dois quadrados em lados opostos, em chão aberto (rua/praça), e o gás em volta
+## arena da rodada: dois quadrados em chão aberto, de lados opostos, onde uma equipe NÃO vê a outra
+## (prédios/morro no meio: testa a linha de visão entre os quadrados); o gás em volta dos dois
 func _place_arena(c0: Vector2) -> void:
-	var best := []
+	var cands: Array = []
 	var a0 := randf() * TAU
-	for k in 16:
-		var a := a0 + TAU * float(k) / 16.0
-		var d := Vector2(cos(a), sin(a))
-		var p1 := _open_near(c0 + d * PAD_D)
-		var p2 := _open_near(c0 - d * PAD_D)
-		if p1 != Vector2.INF and p2 != Vector2.INF:
+	for r in [24.0, 32.0, 40.0, 48.0]:
+		for k in 20:
+			var a: float = a0 + TAU * float(k) / 20.0 + float(r) * 0.07
+			var p: Vector2 = c0 + Vector2(cos(a), sin(a)) * float(r)
+			if _open(p):
+				cands.append(p)
+	cands.shuffle()
+	var best := []
+	var bs := -1
+	for i in cands.size():
+		for j in range(i + 1, cands.size()):
+			var p1: Vector2 = cands[i]
+			var p2: Vector2 = cands[j]
 			var L := p1.distance_to(p2)
-			if L > 50.0 and L < 95.0:
+			if L < 55.0 or L > 98.0:
+				continue
+			var sc := _hidden(p1, p2)
+			if sc > bs:
+				bs = sc
 				best = [p1, p2]
+			if bs >= 10:
 				break
+		if bs >= 10:
+			break
 	if best.is_empty():
 		best = [c0 + Vector2(PAD_D, 0), c0 - Vector2(PAD_D, 0)]
+	hidden_score = bs
 	center = ((best[0] as Vector2) + (best[1] as Vector2)) * 0.5
 	for i in 2:
 		var p: Vector2 = best[i]
 		pads[i] = Vector3(p.x, world.ground(p.x, p.y), p.y)
 		dirs[i] = (center - p).normalized()
 	_build_fx()
+
+## quantas linhas de visão entre os dois quadrados estão bloqueadas (de 10): cantos e meio, na altura dos olhos
+func _hidden(p1: Vector2, p2: Vector2) -> int:
+	var ss: PhysicsDirectSpaceState3D = world.get_world_3d().direct_space_state
+	var d := (p2 - p1).normalized()
+	var r := Vector2(-d.y, d.x) * PAD
+	var y1: float = world.ground(p1.x, p1.y)
+	var y2: float = world.ground(p2.x, p2.y)
+	var n := 0
+	var tests := []
+	for a in [-1.0, 0.0, 1.0]:
+		for b in [-1.0, 0.0, 1.0]:
+			tests.append([a, b, 1.7])
+	tests.push_front([0.0, 0.0, 2.6])
+	for k in tests.size():
+		var e: Array = tests[k]
+		var q1: Vector2 = p1 + r * float(e[0])
+		var q2: Vector2 = p2 + r * float(e[1])
+		var h := float(e[2])
+		var rq := PhysicsRayQueryParameters3D.create(Vector3(q1.x, y1 + h, q1.y), Vector3(q2.x, y2 + h, q2.y))
+		rq.exclude = [player.get_rid()]
+		if not ss.intersect_ray(rq).is_empty():
+			n += 1
+		elif k == 0:
+			return 0          # o do meio, mais alto, já enxerga: nem testa o resto
+	return n
 
 ## o chão aberto mais perto (sem parede, sem telhado, fora d'água) — busca em espiral até 26 m
 func _open_near(p: Vector2) -> Vector2:
@@ -226,6 +272,9 @@ func _build_fx() -> void:
 	for f in _fx:
 		(f as Node).queue_free()
 	_fx.clear()
+	_glow.clear()
+	_fire.clear()
+	_fire_m.clear()
 	for i in 2:
 		var n := Node3D.new()
 		add_child(n)
@@ -235,6 +284,8 @@ func _build_fx() -> void:
 		var fm := ShaderMaterial.new()
 		fm.shader = _fire_sh
 		fm.set_shader_parameter("cor", COLS[i])
+		fm.set_shader_parameter("alto", 0.0)
+		_fire_m.append(fm)
 		var gm := ShaderMaterial.new()
 		gm.shader = _glow_sh
 		gm.set_shader_parameter("cor", COLS[i])
@@ -245,13 +296,15 @@ func _build_fx() -> void:
 			# chamas: uma faixa vertical em cada lado
 			var mi := MeshInstance3D.new()
 			var qm := QuadMesh.new()
-			qm.size = Vector2(L, 1.3)
+			qm.size = Vector2(L, 2.2)
 			mi.mesh = qm
 			mi.material_override = fm
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			n.add_child(mi)
-			mi.position = side + Vector3(0, 0.62, 0)
+			mi.position = side + Vector3(0, 1.08, 0)
 			mi.rotation.y = a
+			mi.visible = false
+			_fire.append(mi)
 			# brilho no chão ao longo da borda
 			var gi := MeshInstance3D.new()
 			var gq := QuadMesh.new()
@@ -262,6 +315,7 @@ func _build_fx() -> void:
 			n.add_child(gi)
 			gi.position = side * 0.98 + Vector3(0, 0.06, 0)
 			gi.rotation = Vector3(-PI * 0.5, a, 0)
+			_glow.append(gi)
 		_fx.append(n)
 
 # ---------------- a cada quadro ----------------
@@ -269,6 +323,7 @@ func _process(dt: float) -> void:
 	if state == "over":
 		return
 	t += dt
+	_fire_tick(dt)
 	match state:
 		"prep":
 			_hold_in_pad()
@@ -277,12 +332,11 @@ func _process(dt: float) -> void:
 				t = 0.0
 				bots.frozen = false
 				zone.set_process(true)
+				_show_pads(false)
+				_fire_t = 0.0                 # liberou: o fogo sobe
 		"fight":
-			if t > BUY_AFTER:
-				for f in _fx:
-					(f as Node3D).visible = false
-				if shop and shop.is_open():
-					shop.close()
+			if t > BUY_AFTER and shop and shop.is_open():
+				shop.close()
 			var a := alive(0)
 			var b := alive(1)
 			if a == 0 or b == 0:
@@ -294,6 +348,38 @@ func _process(dt: float) -> void:
 					main.call("cs_over", score[0] >= WIN)
 				else:
 					_start_round()
+
+## preparação: só o chão colorido marca o quadrado (sem fogo); na luta o chão some
+func _show_pads(prep: bool) -> void:
+	for f in _fx:
+		(f as Node3D).visible = true
+	for g in _glow:
+		(g as Node3D).visible = prep
+	if prep:
+		_fire_t = -1.0
+		for m in _fire:
+			(m as Node3D).visible = false
+
+## chamas: sobem rápido na hora que libera, queimam um pouco e baixam até sumir
+const FIRE_UP := 0.35
+const FIRE_HOLD := 2.6
+const FIRE_DOWN := 1.2
+func _fire_tick(dt: float) -> void:
+	if _fire_t < 0.0:
+		return
+	_fire_t += dt
+	var k := 1.0
+	if _fire_t < FIRE_UP:
+		k = ease(_fire_t / FIRE_UP, 0.4)
+	elif _fire_t > FIRE_UP + FIRE_HOLD:
+		k = 1.0 - (_fire_t - FIRE_UP - FIRE_HOLD) / FIRE_DOWN
+	k = clampf(k, 0.0, 1.0)
+	for m in _fire:
+		(m as Node3D).visible = k > 0.0
+	for fm in _fire_m:
+		(fm as ShaderMaterial).set_shader_parameter("alto", k)
+	if _fire_t > FIRE_UP + FIRE_HOLD + FIRE_DOWN:
+		_fire_t = -1.0
 
 ## hora da compra: o jogador não sai do quadrado
 func _hold_in_pad() -> void:
