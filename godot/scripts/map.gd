@@ -22,6 +22,7 @@ func build() -> void:
 			add_child(ps.instantiate())
 	_sea()
 	_ramps()
+	add_child(load("res://scripts/base_militar.gd").new())
 
 ## ESCADAS: cada rampa do jogo antigo vira uma cunha sólida (do chão do lance até o degrau de cima):
 ## dá para subir andando (inclinação menor que o limite do personagem) e não sobra vão embaixo/atrás da
