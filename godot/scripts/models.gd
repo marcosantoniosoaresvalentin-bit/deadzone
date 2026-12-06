@@ -87,6 +87,18 @@ const OWN_GUNS := {"rifle_assault_west": "m4a1_dz"}
 ## miras de ferro do modelo próprio que se rebatem com mira acoplada: [y mínimo, z0, z1, z0, z1...] (m)
 const OWN_CUT := {"rifle_assault_west": [0.047, 0.045, 0.11, -0.29, -0.232]}
 
+## metal fosco com granulado (assets/weapons/gun_metal.gdshader) usando as texturas do próprio modelo
+static func _own_mat(m: Material) -> Material:
+	if not (m is BaseMaterial3D):
+		return m
+	var b: BaseMaterial3D = m
+	var sm := ShaderMaterial.new()
+	sm.shader = load("res://assets/weapons/gun_metal.gdshader")
+	sm.set_shader_parameter("tex_cor", b.albedo_texture)
+	sm.set_shader_parameter("tex_orm", b.roughness_texture if b.roughness_texture else b.metallic_texture)
+	sm.set_shader_parameter("tex_rel", b.normal_texture)
+	return sm
+
 ## tira os triângulos acima de y nas faixas de z (miras rebatidas)
 static func _cut(src: ArrayMesh, c: Array) -> ArrayMesh:
 	if c.is_empty():
@@ -152,7 +164,7 @@ static func weapon(id: String, irons := true) -> ArrayMesh:
 		if OWN_GUNS.has(id):
 			# modelo próprio: mantém as texturas e as miras de ferro que já vêm nele
 			var n0 := _scene("res://assets/weapons/%s.glb" % OWN_GUNS[id])
-			base = merge(n0, Callable())
+			base = merge(n0, func(m): return _own_mat(m))
 			n0.free()
 			_cache[k] = base
 			_cache["w0:" + id] = _cut(base, OWN_CUT.get(id, []))
