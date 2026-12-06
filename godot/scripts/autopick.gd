@@ -1,7 +1,7 @@
 ## COLETA AUTOMÁTICA (configurações → Avançado): ao passar perto, o jogador pega sozinho os itens do chão
 ## (e das caixas de loot de quem morreu, pelo pedido da caixa)
 ## até o limite que escolheu para cada um (munição de cada calibre, curas, energéticos, granadas e
-## Moedas DZ). Respeita o espaço da mochila e as regras do inventário (pega só o que cabe e só até o
+## Moedas DZ, sem limite). Respeita o espaço da mochila e as regras do inventário (pega só o que cabe e só até o
 ## limite; o que sobra fica no chão). Opcional: trocar sozinho por capacete/colete/mochila de nível maior.
 ## Só itens que existem no jogo (items.gd); a escolha fica salva em Game.settings.
 extends RefCounted
@@ -14,17 +14,18 @@ const GROUPS := [
 	["Cura", [["bandagem", 1, 30], ["socorros", 1, 10], ["kit_medico", 1, 5]]],
 	["Energia", [["energetico", 1, 10], ["analgesico", 1, 10]]],
 	["Granadas", [["granada", 1, 10], ["fumaca", 1, 10], ["atordoante", 1, 10]]],
-	["Dinheiro da partida", [["moedas", 100, 9900]]],
 ]
+## Moedas DZ da partida: sem limite (não aparecem nas configurações; não pesam na mochila)
+const MONEY_MAX := 999999
 const DEFAULT := {"ammo:a556": 180, "ammo:a545": 150, "ammo:a762": 150, "ammo:a9": 120, "ammo:a45": 100, "ammo:a12": 40, "ammo:a50": 20,
-	"bandagem": 15, "socorros": 3, "kit_medico": 1, "energetico": 4, "analgesico": 2, "granada": 3, "fumaca": 2, "atordoante": 2, "moedas": 9900}
+	"bandagem": 15, "socorros": 3, "kit_medico": 1, "energetico": 4, "analgesico": 2, "granada": 3, "fumaca": 2, "atordoante": 2, "moedas": MONEY_MAX}
 
 static func limits() -> Dictionary:
 	var L = Game.settings.get("auto_pick", {})
 	var out := DEFAULT.duplicate()
 	if L is Dictionary:
 		for k in L:
-			if out.has(k):
+			if out.has(k) and k != "moedas":
 				out[k] = int(L[k])
 	return out
 

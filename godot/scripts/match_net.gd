@@ -277,6 +277,8 @@ func _peer_state(pid: String, m: Dictionary) -> void:
 	e.dead = bool(m.get("d", false))
 	if e.dead and not e.has("dt0"):
 		e["dt0"] = Time.get_ticks_msec()          # morreu de vez: o corpo some depois da queda (fica a caixa)
+	elif not e.dead:
+		e.erase("dt0")                               # salvo pelo pager: voltou caindo do céu
 	e.downed = bool(m.get("dn", false))
 	e.air = int(m.get("air", 0))
 	e.stance = int(m.get("st", 0))

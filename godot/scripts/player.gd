@@ -1237,6 +1237,34 @@ func _die() -> void:
 	else:
 		get_tree().create_timer(5.0).timeout.connect(func(): Game.go_lobby())
 
+## salvo por um parceiro (pager): volta à partida caindo do céu, na altura do avião, em cima de quem salvou
+func sky_revive(at: Vector3) -> void:
+	dead = false
+	downed = false
+	vanished = false
+	hp = 100.0
+	down_hp = 100.0
+	knocks = 0
+	boost = 0.0
+	stun = 0.0
+	killer = ""
+	reviving = null
+	revive_p = 0.0
+	busy = 0.0
+	set_stance(Stance.STAND)
+	global_position = at
+	velocity = Vector3(0, -3.0, 0)
+	if drop:
+		drop = null
+	air = Air.FALL
+	air_t = 0.0
+	_gh_t = 0.0
+	col.disabled = false
+	model.visible = true
+	_force_anim("FreeFall", 0.2)
+	wind.volume_db = -30.0
+	wind.play()
+
 ## volta a viver (Vila de Treino) num ponto
 func revive(at: Vector3) -> void:
 	dead = false

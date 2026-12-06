@@ -25,6 +25,12 @@ const HEIGHT := 230.0           # altura do voo do airdrop acima de onde cai
 const LEAD := 60.0              # a caixa ainda anda para a frente depois de solta (m)
 const FREE_FALL := 1.3          # segundos em queda livre antes do paraquedas abrir
 const SINK := 7.0               # velocidade de descida com o paraquedas (m/s)
+## SALVAR parceiro eliminado: até 2 vezes por parceiro na partida (a 1ª custa 2.000, a 2ª 5.000), com um tempo
+## de espera entre a 1ª e a 2ª; ele volta caindo do céu (altura do avião) em cima de quem salvou
+const REV_PRICE := [2000, 5000]
+const REV_MAX := 2
+const REV_WAIT := 120.0         # segundos depois do 1º salvamento até poder salvar o mesmo parceiro de novo
+const REV_ALT := 700.0          # altura do avião da partida (drop.gd ALT)
 
 var main
 var player
@@ -41,6 +47,9 @@ var _seen := {}                 # entregas já feitas (id)
 var _served := {}               # (dono) respostas já dadas: "id" -> resposta
 var _host_cd := {}              # (dono) recarga de cada jogador
 var _cars := 0
+var revs := {}                  # salvamentos da partida: id do parceiro -> {"n": vezes, "t": hora do último}
+var on_revive: Callable         # main.gd: (id do parceiro, posição no céu) — entrega de um salvamento
+var on_dead_mate: Callable      # main.gd (dono): (id) -> é parceiro da equipe, eliminado e ainda na partida?
 var _crate: PackedScene
 var _beep: AudioStreamWAV
 
@@ -69,17 +78,43 @@ func cooldown_left() -> float:
 static func available(kind: String) -> bool:
 	return kind in ["air", "car"]
 
-## pede: devolve "" se o pedido saiu, ou o motivo de não ter saído
-func request(kind: String) -> String:
+## salvamentos de um parceiro: quantos já, preço do próximo (-1 = acabou) e quanto falta de espera
+func rev_count(id: String) -> int:
+	return int((revs.get(id, {}) as Dictionary).get("n", 0))
+
+func rev_price(id: String) -> int:
+	var n := rev_count(id)
+	return int(REV_PRICE[n]) if n < REV_MAX else -1
+
+func rev_wait(id: String) -> float:
+	var e: Dictionary = revs.get(id, {})
+	if e.is_empty():
+		return 0.0
+	return maxf(0.0, float(e.t) + REV_WAIT - Time.get_unix_time_from_system())
+
+## por que este parceiro não pode ser salvo agora ("" = pode)
+func rev_block(id: String) -> String:
+	if rev_count(id) >= REV_MAX:
+		return "LIMITE"
+	if rev_wait(id) > 0.0:
+		return "ESPERA"
+	return ""
+
+## pede: devolve "" se o pedido saiu, ou o motivo de não ter saído (salvar: kind "rev" e o id do parceiro)
+func request(kind: String, target := "") -> String:
 	if battery() <= 0:
 		return "SEM BATERIA"
-	if not available(kind):
+	if kind != "rev" and not available(kind):
 		return "INDISPONIVEL"
 	if busy != "":
 		return "AGUARDE"
-	if cooldown_left() > 0.0:
+	if kind == "rev":
+		var why := rev_block(target)
+		if why != "":
+			return why
+	elif cooldown_left() > 0.0:
 		return "RECARGA"
-	var pr := price(kind)
+	var pr := rev_price(target) if kind == "rev" else price(kind)
 	if coins() < pr:
 		return "SALDO"
 	held = player.inv.take("moedas", pr)
@@ -88,6 +123,9 @@ func request(kind: String) -> String:
 	sent_ms = Time.get_ticks_msec()
 	var p: Vector3 = player.global_position
 	var d := {"k": "sq", "kind": kind, "rid": rid, "p": [snappedf(p.x, 0.01), snappedf(p.y, 0.01), snappedf(p.z, 0.01)], "nm": String(Game.profile.name)}
+	if kind == "rev":
+		d["tg"] = target
+		d["pr"] = pr
 	if _auth():
 		d["from"] = _me()
 		_serve(d)
@@ -114,7 +152,20 @@ func _serve(d: Dictionary) -> void:
 	var now := Time.get_unix_time_from_system()
 	var why := ""
 	var out := {}
-	if not available(kind):
+	if kind == "rev":
+		var tg := String(d.get("tg", ""))
+		if battery() <= 0:
+			why = "SEM SINAL"
+		elif rev_block(tg) != "":
+			why = rev_block(tg)
+		elif int(d.get("pr", -1)) != rev_price(tg):
+			why = "PRECO"                   # o preço mudou (outro parceiro salvou antes): as moedas voltam
+		elif not (on_dead_mate.is_valid() and bool(on_dead_mate.call(tg))):
+			why = "VIVO"                    # já voltou, saiu da partida ou não é da equipe
+		else:
+			out = {"k": "sd", "kind": "rev", "id": key, "tg": tg, "p": [snappedf(p.x, 0.01), snappedf(maxf(REV_ALT, p.y + 300.0), 0.01), snappedf(p.z, 0.01)],
+				"c": rev_count(tg) + 1, "t": snappedf(now, 0.01), "nm": String(d.get("nm", ""))}
+	elif not available(kind):
 		why = "INDISPONIVEL"
 	elif battery() <= 0:
 		why = "SEM SINAL"                   # (dono) o relógio da zona é o mesmo: pager de todos já acabou
@@ -143,7 +194,7 @@ func _serve(d: Dictionary) -> void:
 			out = {"k": "sd", "kind": "air", "id": key, "p": [snappedf(land.x, 0.01), snappedf(land.y, 0.01), snappedf(land.z, 0.01)],
 				"a": snappedf(ang, 0.001), "t0": snappedf(now, 0.01), "nm": String(d.get("nm", ""))}
 	var ans := {"k": "sa", "to": from, "rid": int(d.get("rid", 0)), "ok": why == "", "why": why, "kind": kind}
-	if why == "":
+	if why == "" and kind != "rev":
 		_host_cd[from] = now + COOLDOWN
 		if kind == "car":
 			_cars += 1
@@ -228,7 +279,8 @@ func _answer(d: Dictionary) -> void:
 	if busy != "" and r == rid:
 		if ok:
 			held = 0                             # as moedas reservadas foram gastas
-			cd_until = Time.get_unix_time_from_system() + COOLDOWN
+			if String(d.get("kind", "")) != "rev":
+				cd_until = Time.get_unix_time_from_system() + COOLDOWN
 		else:
 			player.inv.add("moedas", held)       # recusado: devolve
 			held = 0
@@ -238,7 +290,8 @@ func _answer(d: Dictionary) -> void:
 		# a resposta chegou depois do tempo (as moedas já tinham voltado): aceito = cobra agora
 		if ok:
 			player.inv.take("moedas", int(_late[r]))
-			cd_until = Time.get_unix_time_from_system() + COOLDOWN
+			if String(d.get("kind", "")) != "rev":
+				cd_until = Time.get_unix_time_from_system() + COOLDOWN
 			_result(true, "OK_" + String(d.get("kind", "")))
 		_late.erase(r)
 
@@ -261,6 +314,11 @@ func _deliver(d: Dictionary) -> void:
 				_puff(p)
 		"air":
 			_start_air(p, float(d.get("a", 0.0)), float(d.get("t0", Time.get_unix_time_from_system())))
+		"rev":
+			var tg := String(d.get("tg", ""))
+			revs[tg] = {"n": maxi(rev_count(tg), int(d.get("c", 1))), "t": float(d.get("t", Time.get_unix_time_from_system()))}
+			if on_revive.is_valid():
+				on_revive.call(tg, p, String(d.get("nm", "")))
 
 func net_event(d: Dictionary) -> void:
 	match String(d.get("k", "")):

@@ -261,7 +261,8 @@ func _fall(b: Dictionary, dt: float) -> void:
 		var c: Node3D = DZChute.new()
 		c.scale = Vector3.ONE * 0.82
 		add_child(c)
-		c.colors(b.chute_col[0], b.chute_col[1])
+		var cc: Array = b.get("chute_col", CHUTE_COLORS[int(b.i) % CHUTE_COLORS.size()])
+		c.colors(cc[0], cc[1])
 		c.open(n.rotation.y)
 		b.chute = c
 		_anim(b, "ChuteHang")
@@ -288,11 +289,12 @@ func _glide(b: Dictionary, dt: float) -> void:
 			(b.chute as Node3D).call("collapse")
 		b.st = "ground"
 		b.wait = randf_range(0.5, 2.0)
+		b.erase("rev_land")
 		_anim(b, "Land")
 
 ## parceiro no ar: vai pousar perto de onde o jogador vai/está
 func _follow_land(b: Dictionary) -> void:
-	if b.team != 0 or player == null:
+	if b.team != 0 or player == null or b.has("rev_land"):
 		return
 	var pp: Vector3 = player.global_position
 	b.land = Vector2(pp.x, pp.z) + (b.off as Vector2) * 1.6
@@ -971,6 +973,45 @@ func revive(b: Dictionary) -> void:
 		(b.tag as Label3D).modulate = Color(0.4, 0.85, 1.0)
 
 ## times inimigos com alguém vivo (fim de partida em equipe)
+## parceiro eliminado salvo pelo pager: volta à partida caindo do céu em cima de quem salvou (sem nada,
+## como no começo: pega arma e itens no chão). Pousa perto de onde caiu, não segue o jogador deste aparelho.
+func sky_revive(b: Dictionary, at: Vector3) -> void:
+	if not b.dead:
+		return
+	b.dead = false
+	alive += 1
+	b.erase("vanish")
+	b.erase("dt_ms")
+	b.hp = 100.0
+	b.dhp = 0.0
+	b.knocker = null
+	b.rev_t = 0.0
+	b.rev_p = 0.0
+	b.tgt = null
+	b.w = ""
+	b.mag = 0
+	b.arm_t = randf_range(3.0, 7.0)
+	b["hb"] = {}
+	if b.chute and is_instance_valid(b.chute):
+		(b.chute as Node).queue_free()
+	b.chute = null
+	var n: Node3D = b.n
+	n.visible = true
+	n.global_position = at
+	b.vy = -3.0
+	b.st = "fall"
+	b["rev_land"] = true
+	b.land = Vector2(at.x, at.z) + (b.off as Vector2) * 0.4
+	b.home = b.land
+	b.gy = world.ground(b.land.x, b.land.y)
+	b.open_h = randf_range(120.0, 180.0)
+	if b.ap:
+		(b.ap as AnimationPlayer).active = true
+	if b.team == 0 and b.tag == null:
+		_tag(b)
+	b.anim = ""
+	_anim(b, "FreeFall")
+
 func enemy_teams_alive() -> int:
 	var t := {}
 	for o in list:
@@ -1032,6 +1073,17 @@ func apply_snapshot(d: Dictionary, anims: Array) -> void:
 				(b.n as Node3D).visible = false
 			continue
 		var n: Node3D = b.n
+		if b.dead:
+			# voltou (salvo pelo pager de um parceiro): aparece de novo onde o dono diz
+			b.dead = false
+			alive += 1
+			b.erase("vanish")
+			b.anim = ""
+			n.global_position = Vector3(e[0], e[1], e[2])
+			if b.ap:
+				(b.ap as AnimationPlayer).active = true
+			if b.team == 0 and b.tag == null:
+				_tag(b)
 		if b.st == "plane":
 			n.global_position = Vector3(e[0], e[1], e[2])
 		n.visible = true

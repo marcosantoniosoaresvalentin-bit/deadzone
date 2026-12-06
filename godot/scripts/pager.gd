@@ -20,9 +20,9 @@ const LCD_PX := Vector2i(512, 412)
 ## botões no modelo: [y, z, largura, altura] (z positivo = esquerda de quem olha)
 const BTN := {"up": [-0.264, 0.1485, 0.1, 0.066], "down": [-0.338, 0.1485, 0.1, 0.066], "ok": [-0.267, -0.0055, 0.13, 0.07], "back": [-0.267, -0.165, 0.1, 0.07]}
 const BTN_X := 0.119
-const KINDS := ["air", "car", "moto"]
-const NAMES := {"air": "AIRDROP", "car": "VEÍCULO", "moto": "MOTOCICLETA"}
-const ICONS := {"air": "chute", "car": "car", "moto": "moto"}
+const KINDS := ["air", "car", "moto", "rev"]
+const NAMES := {"air": "AIRDROP", "car": "VEÍCULO", "moto": "MOTOCICLETA", "rev": "SALVAR"}
+const ICONS := {"air": "chute", "car": "car", "moto": "moto", "rev": "revive"}
 const INK := Color(0.07, 0.15, 0.08)
 const LCD_BG := Color(0.6, 0.76, 0.52)
 
@@ -39,7 +39,10 @@ var lcd: Control
 var touch := {}                    # nome do botão -> Control invisível em cima dele na tela
 var flash := {}                    # nome -> MeshInstance3D (sombra do botão apertado)
 var flash_t := {}
-var st := "menu"                   # menu, confirm, wait, msg
+var st := "menu"                   # menu, confirm, wait, msg; salvar: rev (lista), rconfirm
+var rsel := 0                      # parceiro escolhido na lista do SALVAR
+var rtg := {}                      # parceiro do salvamento sendo confirmado/pedido {id, n}
+var msg_back := "menu"             # para onde a mensagem volta
 var sel := 0
 var msg: Array = []
 var msg_t := 0.0
@@ -47,6 +50,7 @@ var msg_ok := false
 var prev := -1                     # arma que estava na mão
 var _redraw_t := 0.0
 var _icons := {}
+var _coin_tex: Texture2D
 
 func setup(p, sup, h, lay: Control) -> void:
 	player = p
@@ -57,6 +61,7 @@ func setup(p, sup, h, lay: Control) -> void:
 	supply.on_result = _on_result
 	for k in ICONS:
 		_icons[k] = load("res://assets/icons/hud/%s.svg" % ICONS[k])
+	_coin_tex = load("res://assets/ui/moeda_dz.png")
 
 func can_open() -> bool:
 	return player != null and not player.dead and not player.downed and player.veh == null and player.rope.is_empty() \
@@ -90,7 +95,7 @@ func close(restore := true) -> void:
 		return
 	is_open = false
 	player.pager_on = false
-	if st == "confirm":
+	if st in ["confirm", "rev", "rconfirm"]:
 		st = "menu"
 	for k in touch:
 		(touch[k] as Control).visible = false
@@ -179,7 +184,13 @@ func _press(k: String) -> void:
 					sel = (sel + 1) % KINDS.size()
 				"ok":
 					var kind: String = KINDS[sel]
-					if not supply.available(kind):
+					if kind == "rev":
+						if _dead().is_empty():
+							_msg(["NENHUM PARCEIRO", "ELIMINADO"], false)
+						else:
+							st = "rev"
+							rsel = 0
+					elif not supply.available(kind):
 						_msg(["MOTOCICLETA", "INDISPONÍVEL"], false)
 					elif supply.cooldown_left() > 0.0:
 						_msg(["RECARGA", ""], false)
@@ -199,9 +210,46 @@ func _press(k: String) -> void:
 						_reason(why)
 				"back":
 					st = "menu"
+		"rev":
+			var D := _dead()
+			match k:
+				"up":
+					if not D.is_empty():
+						rsel = (rsel + D.size() - 1) % D.size()
+				"down":
+					if not D.is_empty():
+						rsel = (rsel + 1) % D.size()
+				"ok":
+					if D.is_empty():
+						_msg(["NENHUM PARCEIRO", "ELIMINADO"], false)
+					else:
+						var m: Dictionary = D[clampi(rsel, 0, D.size() - 1)]
+						var why: String = supply.rev_block(String(m.id))
+						if why != "":
+							rtg = m
+							_reason(why)
+							msg_back = "rev"
+						elif supply.coins() < supply.rev_price(String(m.id)):
+							_msg(["SALDO", "INSUFICIENTE"], false)
+							msg_back = "rev"
+						else:
+							rtg = m
+							st = "rconfirm"
+				"back":
+					st = "menu"
+		"rconfirm":
+			match k:
+				"ok":
+					st = "wait"
+					var why2: String = supply.request("rev", String(rtg.get("id", "")))
+					if why2 != "":
+						_reason(why2)
+						msg_back = "rev"
+				"back":
+					st = "rev"
 		"msg":
 			if k == "back" or k == "ok":
-				st = "menu"
+				st = msg_back if msg_back != "rev" or not _dead().is_empty() else "menu"
 		"wait":
 			if k == "back":
 				close()
@@ -213,7 +261,15 @@ func _msg(lines: Array, ok: bool) -> void:
 	msg_ok = ok
 	msg_t = 2.6
 	st = "msg"
+	msg_back = "menu"
 	_dirty()
+
+## parceiros eliminados que dá para salvar (main.gd), sempre na mesma ordem
+func _dead() -> Array:
+	var m = supply.main if supply else null
+	if m == null or not m.has_method("dead_mates"):
+		return []
+	return m.dead_mates()
 
 func _reason(why: String) -> void:
 	match why:
@@ -233,6 +289,16 @@ func _reason(why: String) -> void:
 			_msg(["SEM SINAL", "MOEDAS DEVOLVIDAS"], false)
 		"SEM BATERIA":
 			_dirty()
+		"LIMITE":
+			_msg(["LIMITE DE", "SALVAMENTOS"], false)
+		"ESPERA":
+			_msg(["AGUARDE", ""], false)
+		"VIVO":
+			_msg(["PARCEIRO NÃO ESTÁ", "MAIS ELIMINADO"], false)
+		"PRECO":
+			_msg(["PREÇO MUDOU", "MOEDAS DEVOLVIDAS"], false)
+		"OK_rev":
+			_msg(["PARCEIRO SALVO", "CAINDO DO CÉU"], true)
 		"OK_air":
 			_msg(["PEDIDO ACEITO", "AVIÃO A CAMINHO"], true)
 		"OK_car":
@@ -325,7 +391,7 @@ func _process(dt: float) -> void:
 	if st == "msg":
 		msg_t -= dt
 		if msg_t <= 0.0:
-			st = "menu"
+			st = msg_back if msg_back != "rev" or not _dead().is_empty() else "menu"
 			_dirty()
 	_redraw_t -= dt
 	if _redraw_t <= 0.0 and is_open:
@@ -384,10 +450,12 @@ static func fmt(n: int) -> String:
 		s = s.substr(0, s.length() - 3)
 	return ("-" if n < 0 else "") + s + out
 
+## a moeda DZ do jogo (a mesma do HUD e da loja)
 func _coin(c: Control, at: Vector2, r: float, ink: Color) -> void:
-	c.draw_circle(at, r, ink)
-	c.draw_circle(at, r * 0.72, LCD_BG if ink == INK else Color(0, 0, 0, 0))
-	c.draw_arc(at, r * 0.4, 0.0, TAU, 14, ink, 2.0)
+	if _coin_tex == null:
+		_coin_tex = load("res://assets/ui/moeda_dz.png")
+	var rr := r * 1.25
+	c.draw_texture_rect(_coin_tex, Rect2(at - Vector2(rr, rr), Vector2(rr, rr) * 2.0), false, Color(1, 1, 1, ink.a))
 
 func _draw_lcd() -> void:
 	var c := lcd
@@ -413,28 +481,37 @@ func _draw_lcd() -> void:
 		c.draw_rect(Rect2(W - 192 + i * 9, 46 - bh, 6, bh), INK)
 	_draw_battery(c, ft, Rect2(W - 146, 9, 108, 44))
 	c.draw_line(Vector2(14, 58), Vector2(W - 14, 58), INK, 2.0)
-	c.draw_string(ft, Vector2(0, 98), "CENTRAL DE SUPRIMENTOS", HORIZONTAL_ALIGNMENT_CENTER, W, 30, INK)
+	c.draw_string(ft, Vector2(0, 98), "SALVAR PARCEIRO" if st in ["rev", "rconfirm"] or (st == "msg" and msg_back == "rev") else "CENTRAL DE SUPRIMENTOS", HORIZONTAL_ALIGNMENT_CENTER, W, 30, INK)
 	var bal: int = supply.coins()
 	if st == "menu":
 		for i in KINDS.size():
 			var kind: String = KINDS[i]
-			var y := 118.0 + i * 70.0
+			var y := 112.0 + i * 56.0
 			var on := i == sel
-			var ok: bool = supply.available(kind)
+			var ok: bool = kind == "rev" or supply.available(kind)
 			var ink := INK if ok else Color(INK.r, INK.g, INK.b, 0.45)
 			if on:
-				c.draw_rect(Rect2(14, y, W - 28, 60), INK, false, 3.0)
-				c.draw_rect(Rect2(14, y, W - 28, 60), Color(0.1, 0.2, 0.1, 0.12))
+				c.draw_rect(Rect2(14, y, W - 28, 52), INK, false, 3.0)
+				c.draw_rect(Rect2(14, y, W - 28, 52), Color(0.1, 0.2, 0.1, 0.12))
 			var ic: Texture2D = _icons.get(kind)
 			if ic:
-				c.draw_texture_rect(ic, Rect2(24, y + 8, 46, 46), false, ink)
-			c.draw_string(f, Vector2(80, y + 42), "%d. %s" % [i + 1, NAMES[kind]], HORIZONTAL_ALIGNMENT_LEFT, -1, 28, ink)
-			if ok:
+				c.draw_texture_rect(ic, Rect2(26, y + 8, 38, 38), false, ink)
+			c.draw_string(f, Vector2(76, y + 36), "%d. %s" % [i + 1, NAMES[kind]], HORIZONTAL_ALIGNMENT_LEFT, -1, 25, ink)
+			if kind == "rev":
+				# quantos parceiros eliminados e a seta de abrir a lista
+				var nd := _dead().size()
+				if nd > 0:
+					c.draw_string(f, Vector2(W - 210, y + 36), str(nd), HORIZONTAL_ALIGNMENT_RIGHT, 168, 25, ink)
+				var ax := W - 22.0
+				c.draw_polyline(PackedVector2Array([Vector2(ax - 8, y + 16), Vector2(ax, y + 26), Vector2(ax - 8, y + 36)]), ink, 3.0)
+			elif ok:
 				var ps := fmt(supply.price(kind))
-				c.draw_string(f, Vector2(W - 210, y + 42), ps, HORIZONTAL_ALIGNMENT_RIGHT, 150, 28, ink)
-				_coin(c, Vector2(W - 40, y + 31), 13.0, ink)
+				c.draw_string(f, Vector2(W - 210, y + 36), ps, HORIZONTAL_ALIGNMENT_RIGHT, 150, 25, ink)
+				_coin(c, Vector2(W - 40, y + 27), 13.0, ink)
 			else:
-				c.draw_string(f, Vector2(W - 230, y + 40), "INDISPONÍVEL", HORIZONTAL_ALIGNMENT_RIGHT, 205, 22, ink)
+				c.draw_string(f, Vector2(W - 230, y + 34), "INDISPONÍVEL", HORIZONTAL_ALIGNMENT_RIGHT, 205, 20, ink)
+	elif st == "rev":
+		_draw_rev(c, f, W)
 	else:
 		var lines: Array = []
 		var big := true
@@ -442,16 +519,20 @@ func _draw_lcd() -> void:
 			"confirm":
 				var kind2: String = KINDS[sel]
 				lines = ["CONFIRMAR PEDIDO?", "%s  %s" % [NAMES[kind2], fmt(supply.price(kind2))]]
+			"rconfirm":
+				lines = ["SALVAR %s?" % String(rtg.get("n", "")).to_upper(), "VALOR  %s" % fmt(maxi(0, supply.rev_price(String(rtg.get("id", "")))))]
 			"wait":
 				lines = ["ENVIANDO PEDIDO", "AGUARDE..."]
 			"msg":
 				lines = msg.duplicate()
 				if String(lines[0]) == "RECARGA":
 					lines[1] = "AGUARDE %d s" % int(ceil(supply.cooldown_left()))
+				elif String(lines[0]) == "AGUARDE" and not rtg.is_empty():
+					lines[1] = "PARA SALVAR DE NOVO  %s" % clock(supply.rev_wait(String(rtg.id)))
 		for i in lines.size():
 			c.draw_string(f, Vector2(0, 170 + i * 54), String(lines[i]), HORIZONTAL_ALIGNMENT_CENTER, W, 34 if (big and i == 0) else 28, INK)
-		if st == "confirm":
-			_coin(c, Vector2(W * 0.5 + f.get_string_size("%s  %s" % [NAMES[KINDS[sel]], fmt(supply.price(KINDS[sel]))], HORIZONTAL_ALIGNMENT_LEFT, -1, 28).x * 0.5 + 22, 214), 12.0, INK)
+		if st == "confirm" or st == "rconfirm":
+			_coin(c, Vector2(W * 0.5 + f.get_string_size(String(lines[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, 28).x * 0.5 + 22, 214), 12.0, INK)
 		if st == "wait":
 			var tt := Time.get_ticks_msec() / 250
 			for i in 3:
@@ -462,3 +543,47 @@ func _draw_lcd() -> void:
 	var sw := f.get_string_size(sv, HORIZONTAL_ALIGNMENT_LEFT, -1, 30).x
 	c.draw_string(f, Vector2((W - sw) * 0.5 - 16, H - 26), sv, HORIZONTAL_ALIGNMENT_LEFT, -1, 30, INK)
 	_coin(c, Vector2((W + sw) * 0.5 + 6, H - 36), 14.0, INK)
+
+static func clock(sec: float) -> String:
+	var t := int(ceil(sec))
+	return "%d:%02d" % [t / 60, t % 60]
+
+## lista do SALVAR: cada parceiro eliminado com o preço do próximo salvamento (2.000 o 1º, 5.000 o 2º),
+## a espera entre os dois ou ESGOTADO, e as duas bolinhas de quantas vezes já foi salvo
+func _draw_rev(c: Control, f: Font, W: float) -> void:
+	var D := _dead()
+	if D.is_empty():
+		c.draw_string(f, Vector2(0, 200), "NENHUM PARCEIRO", HORIZONTAL_ALIGNMENT_CENTER, W, 30, INK)
+		c.draw_string(f, Vector2(0, 244), "ELIMINADO", HORIZONTAL_ALIGNMENT_CENTER, W, 30, INK)
+		return
+	rsel = clampi(rsel, 0, D.size() - 1)
+	var first := clampi(rsel - 3, 0, maxi(0, D.size() - 4))
+	for j in mini(4, D.size() - first):
+		var i := first + j
+		var m: Dictionary = D[i]
+		var id := String(m.id)
+		var y := 112.0 + j * 56.0
+		var why: String = supply.rev_block(id)
+		var ink := INK if why == "" else Color(INK.r, INK.g, INK.b, 0.5)
+		if i == rsel:
+			c.draw_rect(Rect2(14, y, W - 28, 52), INK, false, 3.0)
+			c.draw_rect(Rect2(14, y, W - 28, 52), Color(0.1, 0.2, 0.1, 0.12))
+		# vezes já salvo (2 bolinhas)
+		var n: int = supply.rev_count(id)
+		for q in 2:
+			var cp := Vector2(32 + q * 18, y + 26)
+			if q < n:
+				c.draw_circle(cp, 6.0, ink)
+			else:
+				c.draw_arc(cp, 6.0, 0.0, TAU, 14, ink, 2.0)
+		var nm := String(m.n)
+		if nm.length() > 12:
+			nm = nm.substr(0, 12)
+		c.draw_string(f, Vector2(70, y + 36), nm, HORIZONTAL_ALIGNMENT_LEFT, 220, 25, ink)
+		if why == "LIMITE":
+			c.draw_string(f, Vector2(W - 230, y + 34), "ESGOTADO", HORIZONTAL_ALIGNMENT_RIGHT, 205, 22, ink)
+		elif why == "ESPERA":
+			c.draw_string(f, Vector2(W - 230, y + 35), clock(supply.rev_wait(id)), HORIZONTAL_ALIGNMENT_RIGHT, 205, 25, ink)
+		else:
+			c.draw_string(f, Vector2(W - 210, y + 36), fmt(supply.rev_price(id)), HORIZONTAL_ALIGNMENT_RIGHT, 150, 25, ink)
+			_coin(c, Vector2(W - 40, y + 27), 13.0, ink)

@@ -154,6 +154,8 @@ func _ready() -> void:
 			supply = load("res://scripts/supply.gd").new()
 			add_child(supply)
 			supply.setup(self)
+			supply.on_revive = _sky_revive
+			supply.on_dead_mate = _dead_mate
 	if training:
 		pass
 	elif in_plane:
@@ -514,6 +516,56 @@ func _drop_box() -> void:
 		if is_instance_valid(player):
 			player.vanished = true
 			player.model.visible = false)
+
+## SALVAR (pager): parceiros eliminados que ainda estão na partida — [{id, n, bot}] (eu não entro: quem pede está vivo)
+func dead_mates() -> Array:
+	var out := []
+	if bots == null or int(bots.team_size) <= 1:
+		return out
+	var me := String(Game.profile.id)
+	if mnet:
+		for id in mnet.members:
+			var pid := String(id)
+			if pid == me or not mnet.peers.has(pid) or not mnet._present(pid):
+				continue
+			var e: Dictionary = mnet.peers[pid]
+			if bool(e.dead):
+				out.append({"id": pid, "n": String(e.get("n", pid)), "bot": false})
+	for b in bots.list:
+		if int(b.team) == 0 and b.dead:
+			out.append({"id": "b%d" % int(b.i), "n": String(b.name), "bot": true})
+	return out
+
+## (quem roda a partida) este id é de um parceiro eliminado? Inclui eu mesmo, se for o dono e estiver eliminado
+func _dead_mate(id: String) -> bool:
+	if id == String(Game.profile.id):
+		return player.dead and not ended
+	for m in dead_mates():
+		if String(m.id) == id:
+			return true
+	return false
+
+## um salvamento foi entregue: se fui eu, volto caindo do céu; bot parceiro volta (aqui, se este aparelho roda os bots)
+func _sky_revive(id: String, at: Vector3, by: String) -> void:
+	if id == String(Game.profile.id):
+		if not player.dead or ended:
+			return
+		_boxed = false
+		_vic_t = 0.0
+		if spec:
+			spec.close()
+			spec = null
+		spectating = false
+		player.sky_revive(at)
+		player.cam.make_current()
+		if hud:
+			hud.visible = true
+			hud.set_process_input(true)
+		return
+	if id.begins_with("b") and bots and not bots.puppet:
+		var i := int(id.substr(1))
+		if i >= 0 and i < bots.list.size():
+			bots.sky_revive(bots.list[i], at)
 
 ## algum membro da equipe ainda está na partida (bot parceiro ou jogador de verdade, vivo ou caído)
 func team_alive() -> bool:
