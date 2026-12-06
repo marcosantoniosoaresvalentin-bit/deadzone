@@ -675,9 +675,9 @@ func _try_fire(W: Dictionary) -> void:
 			# alvo do campo de treino
 			((h.collider as Object).get_meta("on_shot") as Callable).call(p, d)
 			hit_any = true
-			_impact(p, n, false)
+			_impact(p, n, false, h.collider as Node)
 		elif not h.is_empty():
-			_impact(p, n, false)
+			_impact(p, n, false, h.collider as Node)
 		if i < 2:
 			_tracer(muzzle, p)
 			if net:
@@ -781,7 +781,7 @@ func _tracer(a: Vector3, b: Vector3, strong := false) -> void:
 	tw.tween_property(holder, "global_position", b, maxf(t, 0.08 if strong else 0.03))
 	tw.tween_callback(holder.queue_free)
 
-func _impact(p: Vector3, n: Vector3, blood: bool) -> void:
+func _impact(p: Vector3, n: Vector3, blood: bool, on: Node = null) -> void:
 	var ps := CPUParticles3D.new()
 	ps.one_shot = true
 	ps.emitting = false
@@ -828,12 +828,16 @@ func _impact(p: Vector3, n: Vector3, blood: bool) -> void:
 		hm.albedo_texture = gt
 		hole.material_override = hm
 		hole.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		get_tree().current_scene.add_child(hole)
+		# preso no objeto atingido: alvo que cai, carro que anda... o furo vai junto
+		var host: Node = on if on is Node3D and is_instance_valid(on) else get_tree().current_scene
+		host.add_child(hole)
 		var up := Vector3.UP if absf(n.y) < 0.95 else Vector3.FORWARD
 		hole.global_transform = Transform3D(Basis.looking_at(-n, up), p + n * 0.01)
 		_holes.append(hole)
-		if _holes.size() > 40:
-			(_holes.pop_front() as Node).queue_free()
+		while _holes.size() > 40:
+			var old: Variant = _holes.pop_front()
+			if is_instance_valid(old):
+				(old as Node).queue_free()
 
 # ---------------- soco (sem arma) ----------------
 func punching() -> bool:
