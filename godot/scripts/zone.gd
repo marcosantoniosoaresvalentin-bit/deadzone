@@ -5,12 +5,13 @@ extends Node3D
 
 const DZSteps = preload("res://scripts/steps.gd")
 const CENTER := Vector2(-19.0, -31.0)        # centro da ilha
-const R0 := 1790.0                            # antes de começar: cobre a ilha toda
-const RADII := [1210.0, 770.0, 440.0, 220.0, 76.0, 0.0]
-const WAIT := [150.0, 120.0, 100.0, 80.0, 60.0, 45.0]     # espera antes de fechar (s)
-const SHRINK := [100.0, 80.0, 65.0, 55.0, 45.0, 60.0]     # tempo fechando (s); a última fecha até sumir
-const START := 120.0                          # a 1ª espera começa 2 min depois do início da partida
-const DPS := [1.5, 2.7, 3.9, 5.1, 6.3, 8.0, 10.0]   # vida por segundo fora da zona, por fase
+## valores do Battle Royale (o Contra Squad troca por uma arena pequena: arena())
+var R0 := 1790.0                              # antes de começar: cobre a ilha toda
+var RADII := [1210.0, 770.0, 440.0, 220.0, 76.0, 0.0]
+var WAIT := [150.0, 120.0, 100.0, 80.0, 60.0, 45.0]       # espera antes de fechar (s)
+var SHRINK := [100.0, 80.0, 65.0, 55.0, 45.0, 60.0]       # tempo fechando (s); a última fecha até sumir
+var START := 120.0                            # a 1ª espera começa 2 min depois do início da partida
+var DPS := [1.5, 2.7, 3.9, 5.1, 6.3, 8.0, 10.0]           # vida por segundo fora da zona, por fase
 
 var t := 0.0
 var radius := R0
@@ -112,6 +113,21 @@ func _update() -> void:
 	if _wall:
 		_wall.position = Vector3(center.x, 110.0, center.y)
 		_wall.scale = Vector3(radius, 1.0, radius)
+
+## Contra Squad: arena pequena em volta de c (raio r0) que fecha em etapas até sumir, sempre no mesmo centro
+func arena(c: Vector2, r0: float, radii: Array, waits: Array, shrinks: Array, dps: Array) -> void:
+	R0 = r0
+	RADII = radii
+	WAIT = waits
+	SHRINK = shrinks
+	DPS = dps
+	START = 0.0
+	final_pt = c
+	_centers = [c]
+	for r in RADII:
+		_centers.append(c)
+	t = 0.0
+	_update()
 
 func outside(p: Vector3) -> bool:
 	return Vector2(p.x - center.x, p.z - center.y).length() > radius

@@ -12,7 +12,7 @@ var body: Control
 
 const TABS := [
 	["br", "Battle Royale", [["Ilha Zona Morta", "4 km × 4 km", "50 jogadores · cidades, vilas, porto, presídio, hospital e a Ilha Zênite", "map_br"]], [["solo", "Solo"], ["duo", "Dupla"], ["trio", "Trio"], ["squad", "Squad"]]],
-	["sq", "Contra Squad", [["Armazéns do Porto", "120 m × 120 m", "Equipe contra equipe · renascimento rápido", "map_sq"]], [["3v3", "3 x 3"], ["4v4", "4 x 4"]]],
+	["sq", "Contra Squad", [["Arenas da Ilha", "5 cidades", "Vermelho contra amarelo · arena sorteada a cada rodada · loja · quem vencer 5 rodadas leva", "map_sq"]], [["trio", "Trio"], ["squad", "Squad"]]],
 	["du", "Duelo", [["Pátio de Containers", "30 m × 70 m", "Mano a mano entre os contêineres", "map_du"]], [["1v1", "1 x 1"], ["2v2", "2 x 2"]]],
 	["tr", "Treinamento", [["Campo de Treino", "80 m × 244 m", "Mesas com todas as armas e itens · alvos de 10 a 200 m", "map_tr"]], []],
 ]

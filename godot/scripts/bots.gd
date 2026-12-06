@@ -53,6 +53,8 @@ static func akey(by) -> String:
 var on_player_kill: Callable    # (nome) o jogador derrubou alguém
 var team_size := 1          # 1 solo, 2 dupla, 3 trio, 4 squad
 var mates_n := 0            # parceiros bots do jogador (time 0)
+var arena := false          # Contra Squad: sem loot ao morrer, vão atrás do inimigo, param na hora da compra
+var frozen := false         # Contra Squad: hora da compra (todos parados no quadrado da equipe)
 const REVIVE_T := 6.0       # segundos para reanimar
 # partida online da equipe (match_net.gd): no dono os bots pensam; nos outros só repetem o que o dono manda
 var puppet := false
@@ -341,6 +343,12 @@ func _think(b: Dictionary, dt: float, dc: float) -> void:
 	var n: Node3D = b.n
 	if b.st == "down":
 		_down_tick(b, dt, dc)
+		return
+	if frozen:
+		_anim(b, "Idle")
+		b.tgt = null
+		b.aim = Vector3(sin(n.rotation.y), -0.55, cos(n.rotation.y)).normalized()
+		_hold(b, dt, dc, false)
 		return
 	# zona: fora dela perde vida
 	if zone and zone.outside(n.global_position):
@@ -732,6 +740,14 @@ func _next_spot(b: Dictionary, p: Vector2) -> Vector2:
 	if b.team == 0 and player and not player.dead and player.air == DZPlayer.Air.NONE:
 		var pp: Vector3 = player.global_position
 		return Vector2(pp.x, pp.z) + (b.off as Vector2)
+	# Contra Squad: arena pequena, todo mundo vai atrás do inimigo mais perto (em passos curtos)
+	if arena:
+		var e0 := _nearest_enemy(b, p)
+		if e0 != Vector2.INF:
+			var tg := p + (e0 - p).limit_length(18.0) + Vector2(randf_range(-4, 4), randf_range(-4, 4))
+			if zone and Vector2(tg.x - zone.center.x, tg.y - zone.center.y).length() > zone.radius * 0.85:
+				tg = zone.center + (tg - zone.center).normalized() * zone.radius * 0.7
+			return tg
 	# reta final: vai atrás do inimigo mais perto (a partida não fica parada)
 	if b.w != "" and zone and (zone.phase >= 3 or alive <= 6):
 		var e := _nearest_enemy(b, p)
@@ -760,11 +776,13 @@ func _next_spot(b: Dictionary, p: Vector2) -> Vector2:
 func _nearest_enemy(b: Dictionary, p: Vector2) -> Vector2:
 	var best := Vector2.INF
 	var bd := 1e9
-	if player and not player.dead and player.air == DZPlayer.Air.NONE:
+	if player and not player.dead and player.air == DZPlayer.Air.NONE and not (team_size > 1 and b.team == 0):
 		best = Vector2(player.global_position.x, player.global_position.z)
 		bd = p.distance_to(best)
 	for o in list:
 		if o == b or o.dead or o.st != "ground":
+			continue
+		if team_size > 1 and o.team == b.team:
 			continue
 		var q := Vector2((o.n as Node3D).global_position.x, (o.n as Node3D).global_position.z)
 		var d := p.distance_to(q)
@@ -1011,6 +1029,48 @@ func sky_revive(b: Dictionary, at: Vector3) -> void:
 		_tag(b)
 	b.anim = ""
 	_anim(b, "FreeFall")
+
+## Contra Squad: começo de rodada — volta vivo, com vida cheia, de pé no quadrado da equipe (arma "w")
+func cs_reset(b: Dictionary, pos: Vector3, face: float, w: String) -> void:
+	if b.dead:
+		alive += 1
+	b.dead = false
+	b.erase("vanish")
+	b.erase("dt_ms")
+	b.erase("rev_land")
+	b.hp = 100.0
+	b.dhp = 0.0
+	b.knocker = null
+	b.rev_t = 0.0
+	b.rev_p = 0.0
+	b.tgt = null
+	b.angry = 0.0
+	b.t = Vector2.ZERO
+	b.wait = 0.0
+	b.st = "ground"
+	b.w = w
+	b.mag = int(DZItems.WEAPONS[w].mag) if w != "" else 0
+	b.rl = 0.0
+	b.cd = 0.0
+	b.burst = 0
+	b["hb"] = {}
+	b.home = Vector2(pos.x, pos.z)
+	var n: Node3D = b.n
+	n.visible = true
+	n.global_position = pos
+	n.rotation = Vector3(0, face, 0)
+	if b.ap:
+		(b.ap as AnimationPlayer).active = true
+	if b.team == 0 and b.tag == null:
+		_tag(b)
+	if b.tag != null:
+		(b.tag as Label3D).modulate = Color(0.4, 0.85, 1.0)
+	b.anim = ""
+	_anim(b, "Idle")
+
+## quantos de pé neste time (o jogador conta no time 0)
+func standing(team: int) -> int:
+	return _standing(team, null)
 
 func enemy_teams_alive() -> int:
 	var t := {}
@@ -1325,6 +1385,9 @@ func _die(b: Dictionary, by = "player") -> void:
 	# o que ele carregava (a arma dele com o pente cheio, munição do calibre e um item) vai para a caixa de loot;
 	# o corpo some logo depois de cair. Sem caixas (campo de treino): fica solto no chão como antes
 	var p := n.global_position
+	if arena:
+		_vanish(b)                       # Contra Squad: nada cai no chão
+		return
 	var kinds := ["rifle", "smg", "shotgun", "pistol", "sniper"]
 	var L: Array = DZItems.weapons_of(kinds[randi() % kinds.size()])
 	var w: String = String(b.w) if b.w != "" else L[randi() % L.size()]

@@ -623,7 +623,7 @@ func _training() -> void:
 ## tamanho da equipe segue quem está nela: Solo com 1 amigo vira Dupla, com 2 vira Trio, com 3 vira Squad
 ## (nos outros modos: 3 x 3 -> 4 x 4, 1 x 1 -> 2 x 2). Só aumenta; quem escolhe é o dono.
 const TEAM_SIZE := {"solo": 1, "duo": 2, "trio": 3, "squad": 4, "3v3": 3, "4v4": 4, "1v1": 1, "2v2": 2}
-const TEAM_OPTS := {"br": ["solo", "duo", "trio", "squad"], "sq": ["3v3", "4v4"], "du": ["1v1", "2v2"]}
+const TEAM_OPTS := {"br": ["solo", "duo", "trio", "squad"], "sq": ["trio", "squad"], "du": ["1v1", "2v2"]}
 
 func _fit_team() -> void:
 	var so = social.soc

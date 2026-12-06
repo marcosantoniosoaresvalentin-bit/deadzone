@@ -8,6 +8,8 @@ extends Node3D
 
 var world                    # a ilha (DZMap) ou o campo de treino (training.gd)
 var training := false
+var cs := false               # Contra Squad (contra.gd)
+var contra: Node3D
 var net                      # Vila de Treino online (net.gd)
 const SPAWN := Vector2(250, -400)   # Nova Esperança
 var player: DZPlayer
@@ -48,6 +50,10 @@ func _ready() -> void:
 		Game.music.stop()     # a partida começou: a música some devagar
 	_environment()
 	training = Game.sel.tab == "tr" or "--treino" in OS.get_cmdline_user_args()
+	cs = not training and (Game.sel.tab == "sq" or "--contra" in OS.get_cmdline_user_args())
+	if cs:
+		Game.sel.tab = "sq"
+		Game.sel.map = "Arenas da Ilha"
 	load("res://scripts/steps.gd").arena = training      # passos: no treino o chão é concreto (não água)
 	if training:
 		world = load("res://scripts/training.gd").new()
@@ -98,6 +104,8 @@ func _ready() -> void:
 			seed = int(a.substr(8))
 		if a.begins_with("--loot="):
 			loot_seed = int(a.substr(7))
+	if cs:
+		in_plane = false
 	# equipe com amigos: mesma partida para todos (semente do dono)
 	var mi = Game.sel.get("match", {})
 	for a in OS.get_cmdline_user_args():
@@ -137,7 +145,10 @@ func _ready() -> void:
 		player.pitch = -0.05
 		in_plane = false
 	else:
-		loot.call("setup", player, loot_seed)
+		if cs:
+			loot.call("setup_empty", player)        # Contra Squad: nada no chão, tudo vem da loja
+		else:
+			loot.call("setup", player, loot_seed)
 		gun.call("setup", player, bots, loot)
 		player.gun = gun
 		# portas: abrem, fecham e quebram
@@ -147,10 +158,11 @@ func _ready() -> void:
 		player.doors = doors
 		gun.doors = doors
 		bots.doors = doors
-		vehicles = load("res://scripts/vehicles.gd").new()
-		add_child(vehicles)
-		vehicles.call("setup", self)
-		if not training:
+		if not cs:
+			vehicles = load("res://scripts/vehicles.gd").new()
+			add_child(vehicles)
+			vehicles.call("setup", self)
+		if not cs:
 			supply = load("res://scripts/supply.gd").new()
 			add_child(supply)
 			supply.setup(self)
@@ -165,6 +177,10 @@ func _ready() -> void:
 		drop.call("setup", player, seed)
 		_teams()
 		bots.spawn_in_plane(BOTS_N + 1 - (minfo.get("m", [1]) as Array).size(), drop, seed if not minfo.is_empty() else -1)
+	elif cs:
+		player.global_position = Vector3(sp.x, world.ground(sp.x, sp.y) + 0.5, sp.y)
+		_teams()
+		bots.spawn(bots.mates_n + bots.team_size)     # seus parceiros + a equipe amarela
 	else:
 		player.global_position = Vector3(sp.x, world.ground(sp.x, sp.y) + 0.5, sp.y)
 		_teams()
@@ -258,9 +274,10 @@ func _ready() -> void:
 		pings = load("res://scripts/pings.gd").new()
 		add_child(pings)
 		pings.setup(self)
-		pet = load("res://scripts/pet.gd").new()
-		add_child(pet)
-		pet.setup(self)
+		if not cs:
+			pet = load("res://scripts/pet.gd").new()
+			add_child(pet)
+			pet.setup(self)
 		bots.on_feed = _feed_bot
 		player.feed_cb = _feed_me
 		var soc0: Node = Game.tree().root.get_node_or_null("Social")
@@ -275,6 +292,10 @@ func _ready() -> void:
 	add_child(hud)
 	quality = Game.quality()
 	apply_quality()
+	if cs:
+		contra = load("res://scripts/contra.gd").new()
+		add_child(contra)
+		contra.setup(self)
 
 ## treino: o que o jogador tinha volta com ele (armas, munição, itens, equipamento)
 func _carry_in() -> void:
@@ -363,7 +384,9 @@ func _process(_dt: float) -> void:
 
 ## equipes: dupla/trio/squad; com "completar" ligado os parceiros que faltam são bots
 func _teams() -> void:
-	var S: int = {"solo": 1, "duo": 2, "trio": 3, "squad": 4}.get(String(minfo.get("team", Game.sel.get("team", "solo"))), 1)
+	var S: int = {"solo": 1, "duo": 2, "trio": 3, "squad": 4, "3v3": 3, "4v4": 4}.get(String(minfo.get("team", Game.sel.get("team", "solo"))), 1)
+	if cs and S < 3:
+		S = 4
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--equipe="):
 			S = int(a.substr(9))
@@ -371,6 +394,8 @@ func _teams() -> void:
 	S = maxi(S, real)
 	bots.team_size = S
 	bots.mates_n = (S - real) if (S > 1 and bool(Game.sel.get("fill", true))) else 0
+	if cs:
+		bots.mates_n = S - 1          # Contra Squad: sempre completa com bots
 
 ## partida da equipe: liga a rede e acerta o relógio com o dos outros (início combinado)
 func _online() -> void:
@@ -391,6 +416,13 @@ func _online() -> void:
 func _match_tick(dt: float) -> void:
 	match_t += dt
 	_revive_tick(dt)
+	if cs:
+		# Contra Squad: as rodadas, o placar e o fim ficam com contra.gd; aqui só o gás e os números
+		if not player.dead:
+			alive_t = match_t
+			if zone.outside(player.global_position):
+				player.zone_hurt(zone.dps() * dt)
+		return
 	if not player.dead:
 		alive_t = match_t
 		if player.air == DZPlayer.Air.NONE:
@@ -486,6 +518,20 @@ func _revive_tick(dt: float) -> void:
 
 func _on_dead() -> void:
 	stop_revive()
+	if cs:
+		# Contra Squad: sem caixa; acompanha a equipe até a próxima rodada (contra.gd decide o resto)
+		if bots:
+			bots._wipe_check(0)
+		var k0 := String(player.killer)
+		if k0 != "" and k0 != "zona":
+			_feed(k0.split("|")[0], false)
+		get_tree().create_timer(2.0).timeout.connect(func():
+			if is_instance_valid(player):
+				player.vanished = true
+				player.model.visible = false
+			if player.dead and contra and contra.state == "fight" and team_alive():
+				_spectate())
+		return
 	_drop_box()
 	if bots:
 		bots._wipe_check(0)             # você caiu de vez: parceiros caídos sem ninguém de pé também
@@ -724,3 +770,38 @@ func apply_quality() -> void:
 		player.cam.far = [900.0, 1300.0, 1800.0][quality]
 		env.fog_density = [0.0018, 0.0012, 0.0008][quality]
 
+
+# ---------------- Contra Squad (contra.gd) ----------------
+## começo de rodada: quem estava acompanhando a equipe volta a jogar
+func cs_back() -> void:
+	if spec:
+		spec.close()
+		spec = null
+	spectating = false
+	_boxed = false
+	_vic_t = 0.0
+	stop_revive()
+	player.cam.make_current()
+	if hud:
+		hud.visible = true
+		hud.set_process_input(true)
+
+## fim do Contra Squad (alguém chegou a 5 rodadas)
+func cs_over(win: bool) -> void:
+	if ended:
+		return
+	ended = true
+	if spec:
+		spec.close()
+		spec = null
+	spectating = false
+	if hud:
+		hud.visible = false
+		hud.set_process_input(false)
+	var st := {"win": win, "state": "win" if win else "loss", "place": 1 if win else 2, "total": 2,
+		"kills": bots.kills, "dmg": int(bots.dmg_by_player), "time": int(alive_t), "dist": int(walked), "killer": player.killer,
+		"hs": bots.hs_kills, "dur": int(match_t), "tab": "sq", "team": String(Game.sel.get("team", "squad")),
+		"map": String(Game.sel.get("map", ""))}
+	var me = load("res://scripts/match_end.gd").new()
+	add_child(me)
+	me.show_result(st)

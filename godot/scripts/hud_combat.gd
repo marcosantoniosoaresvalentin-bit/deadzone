@@ -36,6 +36,7 @@ var b_ping: Button               # marcar / mensagens táticas
 var b_eagle: Button              # águia: reconhecimento (mostra a recarga)
 var b_pager: Button              # pager da Central de Suprimentos (pager.gd)
 var pager                        # pager.gd (null no treino)
+var b_cart: Button               # Contra Squad: abre a loja (contra_shop.gd)
 var _eagle_lb: Label
 var pwheel: Control
 var _ping_t := -1
@@ -211,6 +212,14 @@ func setup(p, h) -> void:
 	hud._corner(b_pager, 1, 0, Vector2(-290, 226))
 	hud.tb(b_pager, {"down": func(): pager.toggle()})
 	b_pager.visible = false
+	# Contra Squad: carrinho da loja no mesmo lugar (sem pager nesse modo)
+	b_cart = hud._ibtn(self, "cart", 64.0)
+	hud._corner(b_cart, 1, 0, Vector2(-290, 226))
+	hud.tb(b_cart, {"down": func():
+		var ct = player.get_parent().get("contra")
+		if ct and ct.shop:
+			ct.shop.toggle()})
+	b_cart.visible = false
 	if sup:
 		pager = load("res://scripts/pager.gd").new()
 		add_child(pager)
@@ -889,6 +898,9 @@ func _process(dt: float) -> void:
 		var on: bool = i == player.inv.hand and gun.throw_key == ""
 		sb.border_color = Color(YEL.r, YEL.g, YEL.b, 0.95) if on else Color(1, 1, 1, 0.3)
 		sb.bg_color = Color(0.2, 0.17, 0.08, 0.6) if on else Color(0.07, 0.09, 0.11, 0.5)
+	var ct = player.get_parent().get("contra")
+	b_cart.visible = ct != null and ground and free and (ct.shop.is_open() or ct.can_buy())
+	hud._light(b_cart, ct != null and ct.shop.is_open())
 	# pager na mão: só ele (e andar); arma, mochila, cura e granada somem até fechar
 	b_pager.visible = pager != null and ground and free and not player.downed and (pager.is_open or pager.can_open())
 	hud._light(b_pager, pager != null and pager.is_open)
@@ -946,8 +958,12 @@ func _draw() -> void:
 			draw_line(c + dv * 8.0, c + dv * 17.0, Color(0, 0, 0, 0.4), 4.5)
 			draw_line(c + dv * 8.0, c + dv * 17.0, hc, 2.5)
 	# bússola (no alto, no meio) e vivos/abates (no alto, à esquerda)
-	_draw_compass(vs)
-	_draw_counts(vs)
+	var ct = player.get_parent().get("contra")
+	if ct:
+		_draw_cs(vs, ct)
+	else:
+		_draw_compass(vs)
+		_draw_counts(vs)
 	if ground:
 		_draw_status(vs, c)
 	# dano: bordas vermelhas
@@ -1244,3 +1260,54 @@ func _draw_status(vs: Vector2, c: Vector2) -> void:
 		var tex2 := _icon(player.using)
 		if tex2:
 			draw_texture_rect(tex2, Rect2(uc - Vector2(24, 20), Vector2(48, 40)), false)
+
+# ---------------- Contra Squad: placar no alto ----------------
+## [placar vermelho] rodada + tempo [placar amarelo]; embaixo de cada um, uma bolinha por jogador
+## (cheia = de pé, vazada = caído, apagada = fora); você tem um anel branco
+func _draw_cs(vs: Vector2, ct) -> void:
+	_draw_feed(vs)
+	if ct.state == "fight":
+		_draw_zone(vs, ct.zone)
+	var cx := vs.x * 0.5
+	var top := 8.0
+	var bw := 78.0
+	var mw := 124.0
+	var h := 50.0
+	var dark := Color(0.04, 0.05, 0.07, 0.72)
+	draw_rect(Rect2(cx - mw * 0.5, top, mw, h), dark)
+	for i in 2:
+		var col: Color = ct.COLS[i]
+		var x: float = cx - mw * 0.5 - bw if i == 0 else cx + mw * 0.5
+		draw_rect(Rect2(x, top, bw, h), Color(col.r * 0.85, col.g * 0.85, col.b * 0.85, 0.9))
+		var sc := str(int(ct.score[i]))
+		draw_string(font, Vector2(x, top + 38), sc, HORIZONTAL_ALIGNMENT_CENTER, bw, 36, Color(0.08, 0.06, 0.05) if i == 1 else Color.WHITE)
+		# jogadores
+		var R: Array = ct.roster(i)
+		var n := R.size()
+		var gap := 22.0
+		var x0: float = x + bw * 0.5 - gap * float(n - 1) * 0.5
+		for k in n:
+			var e: Dictionary = R[k]
+			var p := Vector2(x0 + gap * k, top + h + 16)
+			var stt := int(e.st)
+			if stt == 0:
+				draw_circle(p, 7.0, col)
+			elif stt == 1:
+				draw_arc(p, 6.0, 0, TAU, 20, col, 2.4, true)
+			else:
+				draw_circle(p, 7.0, Color(0.3, 0.3, 0.32, 0.7))
+			if bool(e.me):
+				draw_arc(p, 10.0, 0, TAU, 24, Color(1, 1, 1, 0.95), 2.0, true)
+	# meio: rodada e relógio (compra = amarelo, luta = branco)
+	draw_string(font, Vector2(cx - mw * 0.5, top + 20), "R%d" % int(ct.round_n), HORIZONTAL_ALIGNMENT_CENTER, mw, 18, Color(1, 1, 1, 0.7))
+	var s := int(ceil(ct.clock()))
+	var tc: Color = YEL if ct.state == "prep" else Color.WHITE
+	draw_string(font, Vector2(cx - mw * 0.5, top + 45), "%d:%02d" % [s / 60, s % 60], HORIZONTAL_ALIGNMENT_CENTER, mw, 26, tc)
+	# dinheiro da partida (canto de cima à esquerda)
+	if _coin == null:
+		_coin = load("res://assets/ui/moeda_dz.png")
+	var cw := 150.0
+	var x2 := 24.0
+	draw_rect(Rect2(x2, top + 6, cw, 40), Color(0.05, 0.06, 0.08, 0.5))
+	draw_texture_rect(_coin, Rect2(x2 + 4, top + 10, 32, 32), false)
+	draw_string(font, Vector2(x2 + 42, top + 35), str(int(ct.cash)), HORIZONTAL_ALIGNMENT_LEFT, cw - 46, 24, YEL)
