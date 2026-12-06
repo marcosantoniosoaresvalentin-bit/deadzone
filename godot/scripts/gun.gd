@@ -558,7 +558,14 @@ func _iron_pose(id: String, W: Dictionary, G: Vector3) -> Dictionary:
 func _place_backs() -> void:
 	var chest := _bone_xform("Spine2")
 	var model: Node3D = player.model
-	var mb := model.global_transform.basis.orthonormalized()
+	var mm := model.global_transform.basis.orthonormalized()
+	# base do tronco (segue o corpo: em pé, agachado ou deitado as armas ficam rente às costas)
+	var sy := _bone_world("Neck") - _bone_world("Hips")
+	var mb := mm
+	if sy.length() > 0.05:
+		var y := sy.normalized()
+		var x := (mm.x - y * mm.x.dot(y)).normalized()
+		mb = Basis(x, y, x.cross(y))
 	var back := chest.origin - mb.z * 0.17
 	for i in 2:
 		var m: MeshInstance3D = backs[i]
