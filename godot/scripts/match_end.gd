@@ -15,6 +15,7 @@ extends CanvasLayer
 const MR := preload("res://scripts/match_result.gd")
 const PS := preload("res://scripts/profile_screen.gd")
 const Outfit := preload("res://scripts/outfit.gd")
+const RANKS := preload("res://scripts/ranks.gd")
 const RED := Color(0.9, 0.1, 0.12)
 const RED_D := Color(0.38, 0.03, 0.05)
 const GOLD := Color(1.0, 0.78, 0.25)
@@ -85,6 +86,65 @@ func show_result(st: Dictionary) -> void:
 		_roster = _soc.members().duplicate()
 	_world_bg()
 	_ui(rw)
+	if int(rw.lv) > int(rw.lvl0):
+		get_tree().create_timer(0.9).timeout.connect(_rank_up.bind(int(rw.lv)))
+
+## promoção de patente: o brasão novo entra girando com brilho; toque (ou 3,5 s) fecha
+func _rank_up(lv: int) -> void:
+	var vs := get_viewport().get_visible_rect().size
+	var ov := Control.new()
+	ov.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(ov)
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.72)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ov.add_child(dim)
+	var col: Color = RANKS.color(lv)
+	var c := vs * 0.5 + Vector2(0, -30)
+	var glow := Control.new()                       # raios atrás do brasão
+	glow.position = c
+	glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ov.add_child(glow)
+	glow.draw.connect(func():
+		for k in 16:
+			var a := k * TAU / 16.0
+			var w := 0.07
+			glow.draw_colored_polygon(PackedVector2Array([Vector2.ZERO, Vector2.from_angle(a - w) * 330.0,
+				Vector2.from_angle(a + w) * 330.0]), Color(col, 0.13))
+		glow.draw_circle(Vector2.ZERO, 120.0, Color(col, 0.16)))
+	var gt := glow.create_tween().set_loops()
+	gt.tween_property(glow, "rotation", TAU, 14.0).from(0.0)
+	var im := TextureRect.new()
+	im.texture = RANKS.icon(lv)
+	im.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	im.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	im.size = Vector2(230, 230)
+	im.position = c - im.size * 0.5
+	im.pivot_offset = im.size * 0.5
+	im.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ov.add_child(im)
+	var t1 := DZUI.label(ov, "NOVA PATENTE", Vector2(0, c.y + 122), 22, GOLD, false, true)
+	var t2 := DZUI.label(ov, RANKS.title(lv).to_upper(), Vector2(0, c.y + 148), 46, col, true)
+	for l in [t1, t2]:
+		l.size.x = vs.x
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	ov.modulate.a = 0.0
+	im.scale = Vector2(0.2, 0.2)
+	im.rotation = -0.5
+	var tw := ov.create_tween()
+	tw.tween_property(ov, "modulate:a", 1.0, 0.2)
+	tw.parallel().tween_property(im, "scale", Vector2(1.08, 1.08), 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(im, "rotation", 0.0, 0.45).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(im, "scale", Vector2.ONE, 0.2)
+	var shut := func():
+		if is_instance_valid(ov) and not ov.has_meta("bye"):
+			ov.set_meta("bye", true)
+			var t := ov.create_tween()
+			t.tween_property(ov, "modulate:a", 0.0, 0.25)
+			t.tween_callback(ov.queue_free)
+	DZUI.hit(ov, shut)
+	get_tree().create_timer(3.5).timeout.connect(shut)
 
 # ---------------- perfil (uma vez) ----------------
 func _save_profile(st: Dictionary) -> Dictionary:
@@ -100,13 +160,7 @@ func _save_profile(st: Dictionary) -> Dictionary:
 	if win:
 		P.wins = int(P.wins) + 1
 	P.coins = int(P.coins) + coins
-	var lv := lvl0
-	var x := int(P.xp) + xp
-	while x >= _need(lv):
-		x -= _need(lv)
-		lv += 1
-	P.level = lv
-	P.xp = x
+	var lv: int = RANKS.add_xp(P, xp)      # patentes (Recruta I a Dead Lord V)
 	var pl := place if place > 0 else total
 	var rp := maxi(0, 30 - pl) + kills * 5 + (50 if win else 0)
 	P.rank_pts = int(P.get("rank_pts", 0)) + rp
@@ -126,9 +180,6 @@ func _save_profile(st: Dictionary) -> Dictionary:
 	load("res://scripts/battle_pass.gd").record_match(st, win)      # XP do Passe de Batalha
 	Game.save()
 	return {"xp": xp, "coins": coins, "lvl0": lvl0, "lv": lv}
-
-static func _need(lv: int) -> int:
-	return 100 + 50 * lv
 
 # ---------------- fundo: a ilha da partida ----------------
 func _world_bg() -> void:
@@ -838,7 +889,7 @@ func _banner(rw: Dictionary) -> void:
 		DZUI.label(box, "Você foi o MVP da equipe com a melhor performance da partida.", Vector2(98, 42), 15, GREY, false, true)
 	else:
 		DZUI.label(box, "RECOMPENSAS", Vector2(98, 6), 26, Color.WHITE, true)
-	var rl := DZUI.label(box, "+%d XP   ·   +%d moedas   ·   Nível %d" % [int(rw.xp), int(rw.coins), int(rw.lv)] + ("  (subiu!)" if int(rw.lv) > int(rw.lvl0) else ""), Vector2(98, 62), 16, GOLD, false, true)
+	var rl := DZUI.label(box, "+%d XP   ·   +%d moedas   ·   %s" % [int(rw.xp), int(rw.coins), RANKS.title(int(rw.lv))] + ("  (subiu!)" if int(rw.lv) > int(rw.lvl0) else ""), Vector2(98, 62), 16, GOLD, false, true)
 	rl.size = Vector2(X0, 22)
 
 # ---------------- botões ----------------

@@ -10,6 +10,8 @@ extends CanvasLayer
 
 const Outfit := preload("res://scripts/outfit.gd")
 const EM := preload("res://scripts/emotes.gd")
+const RANKS := preload("res://scripts/ranks.gd")
+const RANKS_SCREEN := preload("res://scripts/ranks_screen.gd")
 const YEL := Color("ffc933")
 const INK := Color(0.035, 0.04, 0.05, 0.94)
 const CARD := Color(0.06, 0.065, 0.075, 0.92)
@@ -377,9 +379,14 @@ func _perfil() -> void:
 	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pic.texture = load("res://assets/ui/fotos/foto_%d.jpg" % clampi(int(P.get("pic", 0)), 0, 7))
 	av.add_child(pic)
-	var lv := DZUI.panel(av, Vector2(-2, 90), Vector2(70, 28), YEL, 3, Color(0, 0, 0, 0))
-	var lvl := _center(lv, "Nv. %d" % int(P.level), 0, 70, 18, Color("15110a"), false, true)
-	lvl.size.y = 28
+	var rk := TextureRect.new()                    # patente no canto da foto
+	rk.texture = RANKS.icon(int(P.level))
+	rk.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	rk.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	rk.position = Vector2(-18, 60)
+	rk.size = Vector2(70, 70)
+	rk.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	av.add_child(rk)
 	DZUI.hit(av, func():
 		if lobby:
 			lobby._pick_pic())
@@ -399,14 +406,27 @@ func _perfil() -> void:
 	DZUI.icon(bio, "edit", Vector2(bio.size.x - 28, 5), 20, Color(1, 1, 1, 0.6))
 	DZUI.hit(bio, _edit_bio)
 	# nível e amigos (direita, por cima das faixas)
+	# patente da conta: tocar abre a lista das 50 patentes
 	var nb := DZUI.panel(hd, Vector2(W - 250, 12), Vector2(234, 58), Color(0.03, 0.035, 0.045, 0.88), 4, Color(1, 1, 1, 0.12))
-	var need := 100 + 50 * int(P.level)
-	DZUI.label(nb, "NÍVEL %d" % int(P.level), Vector2(12, 4), 22, YEL, true)
-	var xl := DZUI.label(nb, "%d/%d XP" % [int(P.xp), need], Vector2(110, 9), 14, GREY, false, true)
-	xl.size = Vector2(112, 20)
+	var plv := int(P.level)
+	var pr := RANKS.progress(P)
+	var ri := TextureRect.new()
+	ri.texture = RANKS.icon(plv)
+	ri.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ri.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	ri.position = Vector2(2, 2)
+	ri.size = Vector2(54, 54)
+	ri.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	nb.add_child(ri)
+	var rn := DZUI.label(nb, RANKS.title(plv).to_upper(), Vector2(60, 2), 20, RANKS.color(plv), true)
+	rn.size = Vector2(166, 28)
+	rn.clip_text = true
+	var xl := DZUI.label(nb, "MÁXIMA" if plv >= RANKS.MAX else "%d/%d XP" % [int(pr[0]), int(pr[1])], Vector2(60, 26), 13, GREY, false, true)
+	xl.size = Vector2(164, 18)
 	xl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	var xb := DZUI.panel(nb, Vector2(12, 38), Vector2(210, 8), Color(1, 1, 1, 0.14), 4, Color(0, 0, 0, 0))
-	DZUI.panel(xb, Vector2.ZERO, Vector2(210.0 * clampf(float(P.xp) / need, 0, 1), 8), YEL, 4, Color(0, 0, 0, 0))
+	var xb := DZUI.panel(nb, Vector2(60, 44), Vector2(164, 7), Color(1, 1, 1, 0.14), 4, Color(0, 0, 0, 0))
+	DZUI.panel(xb, Vector2.ZERO, Vector2(164.0 * float(pr[2]), 7), RANKS.color(plv), 4, Color(0, 0, 0, 0))
+	DZUI.hit(nb, func(): add_child(RANKS_SCREEN.new()))
 	var fb := DZUI.panel(hd, Vector2(W - 250, 78), Vector2(234, 42), Color(0.03, 0.035, 0.045, 0.88), 4, Color(1, 1, 1, 0.12))
 	var nf := 0
 	var soc: Node = get_tree().root.get_node_or_null("Social")
@@ -514,7 +534,7 @@ func _perfil() -> void:
 	DZUI.icon(sh, "send", Vector2(18, 10), 28, Color("15110a"))
 	DZUI.label(sh, "Compartilhar Perfil", Vector2(56, 8), 22, Color("15110a"), true)
 	DZUI.hit(sh, func():
-		DisplayServer.clipboard_set("Deadzone — %s (ID %s) · %s · Nível %d" % [String(P.name), String(P.id), tier_text(pts), int(P.level)])
+		DisplayServer.clipboard_set("Deadzone — %s (ID %s) · %s · %s" % [String(P.name), String(P.id), tier_text(pts), RANKS.title(int(P.level))])
 		_say("Perfil copiado"))
 
 ## janela pequena com um campo de texto (nome / frase)
@@ -594,7 +614,7 @@ func _stats() -> void:
 		["fire", "Recorde de abates", str(int(P.get("best_kills", 0)))], ["gun", "Dano total", _num(dmg)],
 		["gun", "Dano por partida", str(dmg / m if m > 0 else 0)], ["target", "Abates por partida", "%.1f" % (float(k) / m if m > 0 else 0.0)],
 		["clock", "Tempo sobrevivido", "%dh %02dm" % [tt / 3600, (tt % 3600) / 60]], ["run", "Distância a pé", "%.1f km" % (dist / 1000.0)],
-		["pass", "Pontos de ranque", str(int(P.get("rank_pts", 0)))], ["user", "Nível", str(int(P.level))],
+		["pass", "Pontos de ranque", str(int(P.get("rank_pts", 0)))], ["user", "Patente", RANKS.title(int(P.level))],
 	]
 	var cols := 4
 	var cw := (W - (cols - 1) * 8) / cols

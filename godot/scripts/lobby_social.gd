@@ -5,6 +5,7 @@
 extends Node
 
 const Outfit := preload("res://scripts/outfit.gd")
+const RANKS := preload("res://scripts/ranks.gd")
 ## parceiros atrás de mim (eu sempre na frente, no meio): 1 à esquerda, 2 à direita, 3 mais atrás à direita
 const SPOTS := [Vector3(-1.2, 0, -1.7), Vector3(1.4, 0, -1.7), Vector3(2.6, 0, -2.5)]
 const YEL := Color("ffc933")
@@ -104,13 +105,13 @@ func _sync_tags() -> void:
 		(tg.find_child("P", true, false) as TextureRect).texture = load("res://assets/ui/fotos/foto_%d.jpg" % clampi(int(c.get("pic", 0)), 0, 7))
 		var rdl := tg.find_child("R", true, false) as Label
 		if id == soc.leader():
-			rdl.text = "DONO  ·  Nv. %d" % int(c.get("lvl", 1))
+			rdl.text = "DONO  ·  %s" % RANKS.title(int(c.get("lvl", 1)))
 			rdl.add_theme_color_override("font_color", YEL)
 		elif soc.is_ready(id):
-			rdl.text = "PRONTO  ·  Nv. %d" % int(c.get("lvl", 1))
+			rdl.text = "PRONTO  ·  %s" % RANKS.title(int(c.get("lvl", 1)))
 			rdl.add_theme_color_override("font_color", GREEN)
 		else:
-			rdl.text = "AGUARDANDO  ·  Nv. %d" % int(c.get("lvl", 1))
+			rdl.text = "AGUARDANDO  ·  %s" % RANKS.title(int(c.get("lvl", 1)))
 			rdl.add_theme_color_override("font_color", Color(0.78, 0.8, 0.82))
 		var sb2: StyleBoxFlat = tg.get_theme_stylebox("panel")
 		sb2.border_color = YEL if id == soc.leader() else Color(1, 1, 1, 0.5)
@@ -236,10 +237,14 @@ func open_card(id: String, near: Control = null) -> void:
 	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pic.texture = load("res://assets/ui/fotos/foto_%d.jpg" % clampi(int(c.get("pic", 0)), 0, 7))
 	av.add_child(pic)
-	var lv := DZUI.panel(av, Vector2(-6, 56), Vector2(40, 22), YEL, 4, Color(0, 0, 0, 0))
-	var ll := DZUI.label(lv, str(int(c.get("lvl", 1))), Vector2(0, 0), 15, Color("1a1405"), false, true)
-	ll.size = Vector2(40, 22)
-	ll.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var rk := TextureRect.new()                    # patente
+	rk.texture = RANKS.icon(int(c.get("lvl", 1)))
+	rk.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	rk.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	rk.position = Vector2(-14, 40)
+	rk.size = Vector2(46, 46)
+	rk.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	av.add_child(rk)
 	DZUI.label(box, String(c.get("n", id)), Vector2(112, 18), 28, Color.WHITE, true)
 	DZUI.label(box, "ID " + id, Vector2(114, 58), 14, Color(0.7, 0.75, 0.8))
 	var on: bool = id == soc.me or bool(soc.online.get(id, false))
@@ -406,7 +411,7 @@ func _fill_friends() -> void:
 		var nl := DZUI.label(p, String(c.get("n", fid)), Vector2(70, 8), 18, Color.WHITE if on else Color(0.65, 0.65, 0.65), false, true)
 		nl.size = Vector2(300, 24)
 		nl.clip_text = true
-		DZUI.label(p, ("Nível %d  ·  " % int(c.get("lvl", 1))) + ("Online" if on else "Offline"), Vector2(70, 34), 13, GREEN if on else Color(0.55, 0.55, 0.55))
+		DZUI.label(p, (RANKS.title(int(c.get("lvl", 1))) + "  ·  ") + ("Online" if on else "Offline"), Vector2(70, 34), 13, GREEN if on else Color(0.55, 0.55, 0.55))
 		var hit := Control.new()
 		hit.position = Vector2(0, 0)
 		hit.size = Vector2(360, 62)

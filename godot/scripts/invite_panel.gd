@@ -273,7 +273,7 @@ func _row(id: String) -> void:
 	DZUI.panel(r, Vector2(87, 50), Vector2(10, 10), col, 5, Color(0, 0, 0, 0))
 	DZUI.label(r, stxt, Vector2(104, 40), 18, col, false, true)
 	if int(c.get("lvl", 0)) > 0:
-		DZUI.label(r, "Nv. %d" % int(c.lvl), Vector2(104 + (78 if st != 1 else 66), 41), 15, Color(1, 1, 1, 0.45))
+		DZUI.label(r, load("res://scripts/ranks.gd").title(int(c.lvl)), Vector2(104 + (78 if st != 1 else 66), 41), 15, Color(1, 1, 1, 0.45))
 	# toque na foto/nome: cartão do jogador
 	var hit := Control.new()
 	hit.size = Vector2(w - 150, 78)

@@ -18,7 +18,7 @@ var mode_state: Label
 var mode_img: TextureRect
 var coins_lbl: Label
 var name_lbl: Label
-var lvl_lbl: Label
+var rank_img: TextureRect     # patente da conta (canto da foto)
 var xp_fill: Panel
 var _drag := -1
 var social: Node                 # amigos, equipe, caixa de mensagens (lobby_social.gd)
@@ -29,6 +29,7 @@ var _tap0 := Vector2.ZERO
 var _tap_t := 0
 const DARK := Color(0.04, 0.06, 0.09, 0.72)
 const Outfit := preload("res://scripts/outfit.gd")
+const RANKS := preload("res://scripts/ranks.gd")
 
 var _av_img: TextureRect
 var chat: Control                # bate-papo da equipe (lobby_chat.gd)
@@ -383,10 +384,13 @@ func _ui() -> void:
 	_av_img.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_av_img.texture = load("res://assets/ui/fotos/foto_%d.jpg" % clampi(int(Game.profile.get("pic", 0)), 0, 7))
 	av.add_child(_av_img)
-	var lv := DZUI.panel(av, Vector2(-4, 44), Vector2(36, 20), DZUI.YEL, 4, Color(0, 0, 0, 0))
-	lvl_lbl = DZUI.label(lv, "", Vector2(0, -1), 15, Color("1a1405"), false, true)
-	lvl_lbl.size = Vector2(36, 20)
-	lvl_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	rank_img = TextureRect.new()
+	rank_img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	rank_img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	rank_img.position = Vector2(-16, 22)
+	rank_img.size = Vector2(50, 50)
+	rank_img.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	av.add_child(rank_img)
 	name_lbl = DZUI.label(prof, "", Vector2(80, 6), 22, Color.WHITE, false, true)
 	var idl := DZUI.label(prof, "ID " + str(Game.profile.id), Vector2(80, 34), 14, Color(0.75, 0.8, 0.85))
 	DZUI.icon(prof, "copy", Vector2(80 + idl.get_minimum_size().x + 8, 36), 15, Color(0.75, 0.8, 0.85))
@@ -541,8 +545,8 @@ func _tile(pos: Vector2, ic: String, text: String, cb: Callable) -> void:
 func _refresh() -> void:
 	var p: Dictionary = Game.profile
 	name_lbl.text = str(p.name)
-	lvl_lbl.text = str(p.level)
-	xp_fill.size.x = 200.0 * clampf(float(p.xp) / (100.0 + 50.0 * float(p.level)), 0, 1)
+	rank_img.texture = RANKS.icon(int(p.level))
+	xp_fill.size.x = 200.0 * float(RANKS.progress(p)[2])
 	coins_lbl.text = str(p.coins)
 	mode_name.text = Game.sel.map
 	mode_line.text = Game.mode_line()

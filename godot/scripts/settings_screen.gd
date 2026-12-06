@@ -210,7 +210,7 @@ func show_section(k: String) -> void:
 			_info("user", "Nome", String(Game.profile.name))
 			var idrow := _info("copy", "ID do jogador (tocar copia)", String(Game.profile.id))
 			DZUI.hit(idrow, func(): DisplayServer.clipboard_set(String(Game.profile.id)))
-			_info("medal", "Nível", str(int(Game.profile.level)))
+			_info("medal", "Patente", load("res://scripts/ranks.gd").title(int(Game.profile.level)))
 			_info("check", "Versão do jogo", "%s (%d)" % [str(Game.version.get("name", "?")), int(Game.version.get("build", 0))])
 			_head("Avisos")
 			for a in ["Termos de uso", "Política de privacidade", "Fale conosco"]:
