@@ -247,6 +247,8 @@ func look(dx: float, dy: float) -> void:
 	yaw -= dx * 0.0042 * k
 	pitch = clampf(pitch - dy * 0.0032 * k, -1.1, 0.7)
 
+var _jump_buf := 0.0
+
 func jump() -> void:
 	if emote != "":
 		stop_emote()
@@ -264,7 +266,11 @@ func jump() -> void:
 		return
 	if is_on_floor() and _try_vault():
 		return
+	if not is_on_floor():
+		_jump_buf = 0.18          # tocou num instante em que o pé saiu do chão (degrau, rampa): pula ao encostar
+		return
 	if is_on_floor():
+		_jump_buf = 0.0
 		velocity.y = JUMP
 		_jumped = true
 		_land = 0.0
@@ -329,6 +335,11 @@ func _physics_process(dt: float) -> void:
 	if not free_on and free_yaw != 0.0:
 		free_yaw = move_toward(free_yaw, 0.0, dt * 5.0)     # soltou: volta para a frente
 	arm.rotation = Vector3(pitch, yaw + free_yaw, 0)
+	if _jump_buf > 0.0:
+		_jump_buf -= dt
+		if is_on_floor() and air == Air.NONE:
+			_jump_buf = 0.0
+			jump()
 	_combat_tick(dt)
 	if fling_t > 0.0:
 		_fling_process(dt)

@@ -7,6 +7,15 @@ var dot: Panel
 var num: Label
 var _acc := 0.0
 var _frames := 0
+## tocar no marcador de FPS mostra (ou esconde) os detalhes do desempenho embaixo dele: tempo do processador
+## (scripts e animação), da física, da placa de vídeo, quantos desenhos e triângulos por quadro
+var info: Label
+var _cpu := 0.0
+var _phy := 0.0
+var _gpu := 0.0
+var _rcpu := 0.0
+var _worst := 0.0
+var _tap_ms := -1000
 
 func _ready() -> void:
 	layer = 100
@@ -54,6 +63,19 @@ func _ready() -> void:
 	num.add_theme_constant_override("outline_size", 4)
 	num.text = "-- FPS"
 	pill.add_child(num)
+	info = Label.new()
+	info.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	info.anchor_left = 0.5
+	info.anchor_right = 0.5
+	info.offset_left = -60
+	info.offset_right = 420
+	info.offset_top = pill.offset_bottom + 4
+	info.add_theme_font_size_override("font_size", 15)
+	info.add_theme_color_override("font_color", Color.WHITE)
+	info.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	info.add_theme_constant_override("outline_size", 4)
+	info.visible = false
+	root.add_child(info)
 
 ## distância do topo que o recorte da câmera/arredondado da tela ocupa
 func _safe_top() -> float:
@@ -64,10 +86,40 @@ func _safe_top() -> float:
 	var vp := get_viewport().get_visible_rect().size
 	return float(safe.position.y) * vp.y / float(scr.y)
 
+func _input(e: InputEvent) -> void:
+	if not pill.visible:
+		return
+	var at := Vector2(-1, -1)
+	if e is InputEventScreenTouch and (e as InputEventScreenTouch).pressed:
+		at = (e as InputEventScreenTouch).position
+	elif e is InputEventMouseButton and (e as InputEventMouseButton).pressed and (e as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
+		at = (e as InputEventMouseButton).position
+	# o mesmo toque pode chegar também como clique (toque imitando mouse): conta uma vez só
+	if at.x >= 0.0 and pill.get_global_rect().grow(10.0).has_point(at) and Time.get_ticks_msec() - _tap_ms > 250:
+		_tap_ms = Time.get_ticks_msec()
+		info.visible = not info.visible
+		RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), info.visible)
+
 func _process(dt: float) -> void:
 	pill.visible = bool(Game.settings.get("show_fps", true))
+	info.visible = info.visible and pill.visible
 	_acc += dt
 	_frames += 1
+	if info.visible:
+		var vr := get_viewport().get_viewport_rid()
+		_cpu += Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0
+		_phy += Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0
+		_gpu += RenderingServer.viewport_get_measured_render_time_gpu(vr)
+		_rcpu += RenderingServer.viewport_get_measured_render_time_cpu(vr)
+		_worst = maxf(_worst, dt * 1000.0)
+	if _acc >= 0.5 and info.visible:
+		var n := float(maxi(1, _frames))
+		info.text = "quadro %.0f ms (pior %.0f) | processo %.1f | física %.1f x%d | desenho %.1f | vídeo %.1f\n%d desenhos | %d mil triângulos | %d objetos | qualidade %s" % [
+			_acc * 1000.0 / n, _worst, _cpu / n, _phy / n, Engine.physics_ticks_per_second / maxi(1, roundi(n / _acc)) if _acc > 0.0 else 0,
+			_rcpu / n, _gpu / n,
+			Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000.0),
+			Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME), ["Baixa", "Média", "Alta", "?"][clampi(int(get_tree().current_scene.get("quality")) if get_tree().current_scene and get_tree().current_scene.get("quality") != null else 3, 0, 3)]]
+		_cpu = 0.0; _phy = 0.0; _gpu = 0.0; _rcpu = 0.0; _worst = 0.0
 	if _acc >= 0.5:
 		var fps := roundi(_frames / _acc)
 		_acc = 0.0

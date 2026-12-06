@@ -50,6 +50,11 @@ var near_pas := -1           # banco de passageiro livre (-1 = nenhum)
 var occ := {}                # partida online: índice do veículo -> {banco: ID do parceiro sentado}
 var near_rope := {}          # corda perto: {r, up}
 var _t := 0.0
+var _park_t := 0.0
+## carro/moto parado, sem ninguém e longe da câmera fica congelado na física (a física dos 24 veículos
+## parados custava quase metade do tempo de física de cada quadro); chegando perto volta ao normal
+const PARK_FAR := 90.0
+const PARK_NEAR := 70.0
 
 func setup(m) -> void:
 	main = m
@@ -207,6 +212,10 @@ func last_hit_by_player(v) -> bool:
 func _physics_process(dt: float) -> void:
 	if player == null:
 		return
+	_park_t -= dt
+	if _park_t <= 0.0:
+		_park_t = 0.5
+		_park()
 	_t -= dt
 	if _t > 0.0:
 		return
@@ -249,6 +258,37 @@ func _physics_process(dt: float) -> void:
 				near_rope = {"r": r, "up": true}
 			elif absf(pp.y - b.y) < 1.2:
 				near_rope = {"r": r, "up": false}
+
+func _park() -> void:
+	var cam := get_viewport().get_camera_3d()
+	var cp: Vector3 = cam.global_position if cam else (player as Node3D).global_position
+	for i in list.size():
+		var v = list[i]
+		if not is_instance_valid(v):
+			continue
+		if v is CharacterBody3D:          # helicóptero: só desliga o script dele (parado lá no topo da torre)
+			var hb := v as CharacterBody3D
+			var hbusy: bool = v.dead or v.driver != null or String(v.rdrv) != "" or occ.has(i) or player.veh == v
+			var hd := cp.distance_to(hb.global_position)
+			if hbusy or hd < PARK_NEAR:
+				hb.set_physics_process(true)
+			elif hd > PARK_FAR and hb.velocity.length() < 0.2 and hb.is_on_floor():
+				hb.set_physics_process(false)
+			continue
+		if not (v is VehicleBody3D):
+			continue
+		var vb := v as VehicleBody3D
+		var d := cp.distance_to(vb.global_position)
+		var busy: bool = v.dead or v.driver != null or String(v.rdrv) != "" or occ.has(i) or player.veh == v
+		if vb.freeze:
+			if busy or d < PARK_NEAR:
+				vb.freeze = false
+				vb.sleeping = false
+				vb.set_physics_process(true)
+		elif not busy and d > PARK_FAR and vb.sleeping:
+			vb.freeze_mode = RigidBody3D.FREEZE_MODE_STATIC
+			vb.freeze = true
+			vb.set_physics_process(false)
 
 ## botão de ação: entrar no veículo (motorista; se estiver ocupado, passageiro) ou pegar a corda
 func act() -> void:

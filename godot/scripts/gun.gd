@@ -34,6 +34,7 @@ var att_muzzle: MeshInstance3D
 var backs: Array = []
 var trigger := false
 var _pressed := false           # toque rápido no botão (mesmo que solte antes do próximo quadro)
+var _fire_buf := 0.0            # tocou para atirar enquanto a arma ainda não podia: atira assim que puder (até 0,15 s)
 var ads := false
 var reloading := false
 var rl_t := 0.0
@@ -133,6 +134,11 @@ func setup(p, b, l) -> void:
 	snd2.max_polyphony = 3
 	snd2.unit_size = 4.0
 	add_child(snd2)
+	# sons das armas carregados já na entrada da partida (antes o primeiro tiro de cada arma lia o arquivo
+	# na hora e o som saía atrasado, com uma travadinha)
+	for nm in ["ak", "ar", "auto12", "bersa", "cd12", "m1911", "mosin", "nova", "ppq", "pump", "savage", "sks", "smg762", "smg9", "tikka",
+			"sacar", "vazio", "recarga_pistola", "recarga_sniper", "escopeta_cartucho", "recarga_fuzil", "escopeta_bomba", "soco_corpo", "soco_vento", "pino"]:
+		_snd(nm)
 	# curva do arremesso da granada
 	arc = MeshInstance3D.new()
 	arc.mesh = ImmediateMesh.new()
@@ -196,6 +202,7 @@ func press(on: bool) -> void:
 	trigger = on
 	if on:
 		_pressed = true
+		_fire_buf = 0.15
 
 ## aproximação da mira da arma na mão (1 = sem luneta)
 func zoom() -> float:
@@ -337,6 +344,7 @@ func _process(dt: float) -> void:
 	draw_t = maxf(0.0, draw_t - dt)
 	cd -= dt
 	ready_t += dt
+	_fire_buf -= dt
 	kick = move_toward(kick, 0.0, dt * 0.6)
 	bloom = move_toward(bloom, 0.0, dt * 2.5)
 	_flash_t -= dt
@@ -363,7 +371,7 @@ func _process(dt: float) -> void:
 	elif armed and has_weapon():
 		var W: Dictionary = inv.weapon_data()
 		var auto: bool = W.auto
-		if (trigger or _pressed) and (auto or not _trig_was or _pressed):
+		if (trigger or _pressed or _fire_buf > 0.0) and (auto or not _trig_was or _pressed or _fire_buf > 0.0):
 			_try_fire(W)
 		_trig_was = trigger
 	elif fists:
@@ -626,6 +634,7 @@ func _jitter(f: Vector3, ang: float) -> Vector3:
 func _try_fire(W: Dictionary) -> void:
 	if cd > 0.0 or busy():
 		return
+	_fire_buf = 0.0
 	var w: Dictionary = inv.weapon()
 	if int(w.mag) <= 0:
 		_play(snd2, "vazio", -4.0)
