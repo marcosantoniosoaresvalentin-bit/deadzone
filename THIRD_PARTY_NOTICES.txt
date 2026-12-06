@@ -97,6 +97,7 @@ Veículos da versão Godot (godot/assets/vehicles, godot/assets/sfx/veiculos):
 - Caixa de loot (fica no lugar de quem morreu): modelo 3D enviado pelo dono do jogo (texturas reduzidas para 1024 px).
 - Pager da Central de Suprimentos: modelo 3D enviado pelo dono do jogo (texturas reduzidas para 1024 px).
 - Kit "Primeiro Socorros": modelo 3D enviado pelo dono do jogo (malha simplificada de 2,9 milhões para cerca de 10 mil triângulos, texturas reduzidas para 1024 px).
+- Fuzil "M4A1" (modelo próprio do Deadzone): criado pelo dono do jogo com Tripo AI (tripo3d.ai), imagem e modelo 3D gerados na conta dele; malha simplificada para cerca de 10 mil triângulos, texturas em 1024 px, miras de ferro refeitas no jogo.
 - Motor do buggy: "Car engine loop 96kHz 4s" — qubodup (https://opengameart.org/content/car-engine-loop-96khz-4s) — CC-BY 3.0
 - Partida do buggy: "Car Engine Start 01" — looneybits (https://opengameart.org/content/car-engine-start-01) — CC0
 - Rotor do helicóptero: "Helicopter Sounds" — aquinn (https://opengameart.org/content/helicopter-sounds) — CC0

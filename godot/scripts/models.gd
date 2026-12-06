@@ -82,14 +82,56 @@ static func _scene(path: String) -> Node:
 	var ps: PackedScene = load(path)
 	return ps.instantiate() if ps else Node3D.new()
 
+## armas com modelo próprio do Deadzone (texturizado): id da arma -> arquivo
+const OWN_GUNS := {"rifle_assault_west": "m4a1_dz"}
+
 ## arma (cano para -Z, tamanho real, origem do modelo)
 static func weapon(id: String) -> ArrayMesh:
 	var k := "w:" + id
 	if not _cache.has(k):
-		var n := _scene("res://assets/weapons/%s.glb" % id)
-		_cache[k] = merge(n, func(m): return _gun_mat(m))
-		n.free()
+		if OWN_GUNS.has(id):
+			_cache[k] = _own_gun(id)
+		else:
+			var n := _scene("res://assets/weapons/%s.glb" % id)
+			_cache[k] = merge(n, func(m): return _gun_mat(m))
+			n.free()
 	return _cache[k]
+
+## modelo próprio: mantém a textura e põe as miras de ferro como peças exatas no trilho. A abertura da alça
+## (atrás) e a ponta da massa (na frente) ficam na mesma altura, em linha reta paralela ao cano, nos pontos
+## SR e SF da arma (items.gd) — a mira de 1ª pessoa usa essa linha.
+static func _own_gun(id: String) -> ArrayMesh:
+	const DZItems = preload("res://scripts/items.gd")
+	var n := _scene("res://assets/weapons/%s.glb" % OWN_GUNS[id])
+	var base := merge(n, Callable())
+	n.free()
+	var W: Dictionary = DZItems.WEAPONS[id]
+	if not W.has("SR"):
+		return base
+	var kit := Kit.new()
+	kit.mesh_from(base, Transform3D.IDENTITY, Callable())
+	var mat := _mat(Color("16181a"), 0.5, 0.55)
+	var rail := float(W.get("RT", 3.9)) / 100.0          # topo do trilho
+	var rz := -float(W.SR[0]) / 100.0
+	var fz := -float(W.SF[0]) / 100.0
+	var sy := float(W.SR[1]) / 100.0                      # altura da linha de mira
+	# alça (atrás): base presa no trilho, duas orelhas e o anel com o furo no meio
+	kit.box(mat, Vector3(0.020, 0.008, 0.030), Vector3(0, rail + 0.004, rz))
+	kit.box(mat, Vector3(0.012, sy - rail - 0.006, 0.006), Vector3(0, (rail + sy - 0.006) * 0.5 + 0.002, rz))
+	for sx in [-1.0, 1.0]:
+		kit.box(mat, Vector3(0.003, sy - rail + 0.008, 0.012), Vector3(sx * 0.0095, (rail + sy + 0.008) * 0.5, rz))
+	var ring := TorusMesh.new()
+	ring.inner_radius = 0.0024
+	ring.outer_radius = 0.0068
+	ring.rings = 16
+	ring.ring_segments = 8
+	kit._add(mat, ring, Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, sy, rz)))
+	# massa (na frente): base no trilho, orelhas de proteção e o poste fino com a ponta na linha de mira
+	kit.box(mat, Vector3(0.020, 0.008, 0.026), Vector3(0, rail + 0.004, fz))
+	for sx in [-1.0, 1.0]:
+		kit.box(mat, Vector3(0.0032, sy - rail + 0.004, 0.010), Vector3(sx * 0.0085, (rail + sy + 0.004) * 0.5, fz), Vector3(0, 0, sx * -0.12))
+	kit.box(mat, Vector3(0.0026, sy - rail - 0.006, 0.0032), Vector3(0, (rail + 0.008 + sy) * 0.5, fz))
+	return kit.done()
 
 ## peças simples (caixa, cilindro, esfera) juntas numa malha
 class Kit:
