@@ -1,5 +1,6 @@
 ## PATENTES DA CONTA: 50 níveis (10 patentes com I a V). Game.profile.level vai de 1 (Recruta I) a 50 (Dead Lord V).
-## O XP para subir vem do fim de partida (match_end.gd). Imagens em assets/ui/patentes/p_01..p_50.png.
+## O XP para subir vem do fim de partida (match_end.gd). Imagens (as do autor, só recortadas) em
+## assets/ui/patentes/p_01..p_50.png; a patente sem imagem aparece só com o nome.
 extends RefCounted
 
 const MAX := 50
@@ -31,8 +32,10 @@ static func title(lv: int) -> String:
 static func color(lv: int) -> Color:
 	return COLS[tier(lv)]
 
+## imagem da patente (null enquanto a imagem dela ainda não foi colocada no jogo)
 static func icon(lv: int) -> Texture2D:
-	return load("res://assets/ui/patentes/p_%02d.png" % clamp_lv(lv))
+	var p := "res://assets/ui/patentes/p_%02d.png" % clamp_lv(lv)
+	return load(p) if ResourceLoader.exists(p) else null
 
 ## soma XP ao perfil e sobe as patentes; devolve o nível novo
 static func add_xp(P: Dictionary, v: int) -> int:
@@ -53,5 +56,5 @@ static func progress(P: Dictionary) -> Array:
 	if lv >= MAX:
 		return [0, 0, 1.0]
 	var n := need(lv)
-	var x := int(P.get("xp", 0))
+	var x := clampi(int(P.get("xp", 0)), 0, n)
 	return [x, n, clampf(float(x) / n, 0, 1)]
