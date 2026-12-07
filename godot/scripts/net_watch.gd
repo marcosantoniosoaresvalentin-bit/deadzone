@@ -1,9 +1,10 @@
 ## Vigia da internet (fica ligado o jogo todo, criado em Game.init): a cada EVERY s pergunta a um endereço de
-## teste do Google (e, se falhar, ao servidor das atualizações). Se a internet cair (FAILS falhas seguidas):
-##  - no lobby: volta para a tela de carregamento, que mostra "SEM CONEXÃO" e só entra de novo quando a
-##    internet voltar (start.gd);
-##  - na partida: cobre a tela com "SEM CONEXÃO" (net_cover.gd) sem parar a partida; quando a internet volta,
-##    o jogador escolhe continuar ou desistir (ou vê a tela final, se a partida acabou para ele).
+## teste do Google (e, se falhar, ao servidor das atualizações). Os avisos ficam em net_ui.gd:
+##  - primeira falha, ou resposta que demorou mais de SLOW ms: Wi-Fi vermelho piscando no meio da tela
+##    (internet ficando ruim), sem atrapalhar o jogo;
+##  - FAILS falhas seguidas (uns 10 s sem internet): "SEM CONEXÃO" por cima de tudo, com REINICIAR; na partida
+##    o jogo continua rodando por baixo e, se a internet voltar, o jogador escolhe CONTINUAR ou DESISTIR
+##    (ou vê a tela final, se a partida acabou para ele); no lobby o aviso some sozinho.
 ## Ao voltar do segundo plano (celular bloqueado, outro app) zera a contagem: a primeira pergunta pode falhar
 ## só porque o aparelho ainda está religando a rede.
 extends Node
@@ -11,18 +12,17 @@ extends Node
 var URLS := ["http://connectivitycheck.gstatic.com/generate_204",
 	"https://github.com/marcosantoniosoaresvalentin-bit/deadzone/releases/download/godot-teste/godot-version.json"]
 const EVERY := 6.0
-const FAILS := 2
-const WATCH := ["res://scenes/Lobby.tscn"]
-const START := "res://scenes/Start.tscn"
-const MATCH := "res://scenes/Match.tscn"
+const FAILS := 4
+const SLOW := 2500
+const SKIP := ["res://scenes/Boot.tscn", "res://scenes/Start.tscn"]   # essas telas cuidam da internet sozinhas
 
 var http: HTTPRequest
+var ui: CanvasLayer
 var _t := EVERY
 var _busy := false
 var _try := 0
 var _fails := 0
-var _off := false
-var _cover: Node = null
+var _asked := 0
 var _sim := -1.0        # teste no computador: --queda-internet=N[,M] simula a internet caindo depois de N s
 var _sim_back := -1.0   # (e voltando depois de M s)
 var _urls0: Array
@@ -36,6 +36,8 @@ func _ready() -> void:
 	http.timeout = 4.0
 	add_child(http)
 	http.request_completed.connect(_done)
+	ui = load("res://scripts/net_ui.gd").new()
+	add_child(ui)
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--queda-internet="):
 			var q := a.substr(17).split(",")
@@ -58,13 +60,12 @@ func _process(dt: float) -> void:
 		_sim_back -= dt
 		if _sim_back <= 0.0:
 			URLS = _urls0
-	if _off:
-		_kick()
 	if _busy:
 		return
 	_t -= dt
 	if _t <= 0.0:
 		_t = EVERY
+		_asked = Time.get_ticks_msec()
 		_ask(0)
 
 func _ask(i: int) -> void:
@@ -77,38 +78,23 @@ func _done(result: int, code: int, _h: PackedStringArray, _b: PackedByteArray) -
 	if result == HTTPRequest.RESULT_SUCCESS and code > 0:
 		_busy = false
 		_fails = 0
-		_off = false
-		if is_instance_valid(_cover):
-			_cover.net_back()
+		if Time.get_ticks_msec() - _asked > SLOW and not _skip():
+			ui.weak()                 # respondeu, mas devagar: internet ruim
+		ui.ok()
 		return
 	if _try + 1 < URLS.size():
 		_ask(_try + 1)
 		return
 	_busy = false
 	_fails += 1
-	_t = 1.5              # falhou: confere de novo logo
+	_t = 2.5                  # falhou: confere de novo logo
+	if _skip():
+		return
 	if _fails >= FAILS:
-		_off = true
+		ui.down()
+	else:
+		ui.weak()
 
-## sem internet: se estiver numa tela vigiada, volta para o carregamento (ele segura até a conexão voltar)
-func _kick() -> void:
+func _skip() -> bool:
 	var cs := get_tree().current_scene
-	if cs != null and cs.scene_file_path == MATCH:
-		_cover_match(cs)
-		return
-	if cs == null or not WATCH.has(cs.scene_file_path):
-		return
-	_off = false
-	_fails = 0
-	get_tree().paused = false
-	get_tree().change_scene_to_file(START)
-
-## na partida: capa "SEM CONEXÃO" por cima (a partida continua rodando por baixo)
-func _cover_match(m: Node) -> void:
-	if not is_instance_valid(_cover):
-		if bool(m.get("ended")):
-			return                         # já está na tela final: deixa
-		_cover = load("res://scripts/net_cover.gd").new()
-		m.add_child(_cover)
-		_cover.setup(m)
-	_cover.net_lost()
+	return cs == null or SKIP.has(cs.scene_file_path)
