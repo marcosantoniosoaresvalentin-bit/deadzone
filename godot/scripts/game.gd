@@ -88,6 +88,31 @@ static func _load() -> void:
 			s += c[randi() % c.length()]
 		profile.id = "DZ-" + s
 		save()
+	_grants()
+
+## itens liberados à mão para contas específicas (pelo ID do jogador); entram uma vez só no inventário do passe
+const GRANTS := {
+	"DZ-ZCTVNP": [{"id": "s1_pq_marco", "t": "paraquedas", "name": "Paraquedas Marco Zero", "rar": "raro", "season": 1}],
+}
+static func _grants() -> void:
+	var L: Array = GRANTS.get(String(profile.id).to_upper(), [])
+	if L.is_empty():
+		return
+	if not (profile.get("bp_items") is Array):
+		profile["bp_items"] = []
+	var B: Array = profile["bp_items"]
+	var changed := false
+	for it in L:
+		var has := false
+		for b in B:
+			if b is Dictionary and String((b as Dictionary).get("id", "")) == String(it.id):
+				has = true
+				break
+		if not has:
+			B.append((it as Dictionary).duplicate())
+			changed = true
+	if changed:
+		save()
 
 static func save() -> void:
 	var f := FileAccess.open(SAVE, FileAccess.WRITE)
