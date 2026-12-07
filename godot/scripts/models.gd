@@ -440,10 +440,10 @@ static func _thing(key: String) -> ArrayMesh:
 				K.box(dark, Vector3(0.07, 0.02, 0.16), Vector3(0.15, 0.055, -0.27))
 				K.box(dark, Vector3(0.07, 0.02, 0.16), Vector3(-0.15, 0.055, -0.27))
 			elif t == "bag":
-				# mochila feita do zero (tools/build_mochila.gd), em pé com o encosto para trás; centrada
-				var lv: int = it.lv
-				var s: float = [1.0, 1.08, 1.15][lv - 1]
-				K.mesh_from(load("res://scripts/mochila.gd").mesh(lv), Transform3D(Basis.from_scale(Vector3.ONE * s), Vector3(0, 0, -0.11 * s)), Callable())
+				# mochilas feitas do zero (tools/build_mochila.gd), em pé com o encosto para trás; centradas
+				var bm: ArrayMesh = load("res://scripts/mochila.gd").mesh(int(it.lv))
+				var bb := bm.get_aabb()
+				K.mesh_from(bm, Transform3D(Basis.IDENTITY, Vector3(-bb.get_center().x, -bb.position.y, -bb.get_center().z)), Callable())
 			elif key == "silenciador":
 				var n := _scene("res://assets/items/att_silencer_1.glb")
 				var src := merge(n, func(m): return _mat(Color("202326"), 0.55, 0.42))
