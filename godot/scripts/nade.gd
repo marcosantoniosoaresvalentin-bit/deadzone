@@ -204,8 +204,10 @@ func _explode() -> void:
 		bots.cause = ""
 	# outros jogadores (online) perto: mesmo dano que no jogador (parede no meio protege)
 	if net:
-		for pid in net.peers:
-			var e: Dictionary = net.peers[pid]
+		# com equipes (Contra Squad / Battle Royale online) só os inimigos de verdade; na Vila todo mundo
+		var tg: Dictionary = net.get("foes") if net.get("foes") != null else net.peers
+		for pid in tg:
+			var e: Dictionary = tg[pid]
 			if e.dead:
 				continue
 			var ep: Vector3 = (e.model as Node3D).global_position + Vector3(0, 1.0, 0)

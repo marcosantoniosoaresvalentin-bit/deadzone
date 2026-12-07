@@ -9,12 +9,16 @@ const TIPS := ["Abaixe atrás de muros e carros para recarregar com segurança."
 	"A zona de loot melhor aparece em amarelo no mapa.",
 	"No avião, toque em Seguir para pular junto com o parceiro."]
 const SCENE := "res://scenes/Match.tscn"
+const ISLAND := "res://scenes/Espera.tscn"
 var bar: Panel
+var island := false          # Battle Royale: primeiro a ilha de espera (a partida continua carregando por trás)
 var pc: Label
 var shown := 0.0
 
 func _ready() -> void:
 	Game.init()
+	island = Game.sel.tab == "br" and not Game.sel.has("island_done")
+	Game.sel.erase("island_done")
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	var bg := TextureRect.new()
 	bg.texture = load("res://assets/ui/" + IMGS[randi() % IMGS.size()] + ".jpg")
@@ -53,11 +57,26 @@ func _ready() -> void:
 	pc.size = Vector2(60, 24)
 	pc.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	ResourceLoader.load_threaded_request(SCENE)
+	if island:
+		ResourceLoader.load_threaded_request(ISLAND)
 	if Game.sel.tab != "tr":          # o campo de treino não usa os blocos da ilha
 		for tp in DZMap.tile_paths():
 			ResourceLoader.load_threaded_request(tp)
 
 func _process(dt: float) -> void:
+	if island:
+		var ip := []
+		var ist := ResourceLoader.load_threaded_get_status(ISLAND, ip)
+		shown = move_toward(shown, 0.3 + 0.7 * (ip[0] if ip.size() > 0 else 0.0), dt * 1.5)
+		bar.size.x = get_viewport().get_visible_rect().size.x * shown
+		pc.text = "%d%%" % int(shown * 100)
+		if ist == ResourceLoader.THREAD_LOAD_LOADED and shown >= 0.999:
+			set_process(false)
+			get_tree().change_scene_to_packed(ResourceLoader.load_threaded_get(ISLAND))
+		elif ist == ResourceLoader.THREAD_LOAD_FAILED or ist == ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
+			set_process(false)
+			get_tree().change_scene_to_file(ISLAND)
+		return
 	var prog := []
 	var st := ResourceLoader.load_threaded_get_status(SCENE, prog)
 	var target: float = (prog[0] if prog.size() > 0 else 0.0) * 0.2

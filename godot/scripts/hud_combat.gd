@@ -1281,6 +1281,8 @@ func _draw_counts(vs: Vector2) -> void:
 			for pid in mnt.peers:
 				if not mnt.peers[pid].dead:
 					alive += 1
+			if mnt.has_method("foes_alive"):
+				alive += mnt.foes_alive()
 		kills = int(bt.kills)
 	elif bt == null or (bt.list as Array).is_empty():
 		return                         # Campo de Treino: sem vivos/abates

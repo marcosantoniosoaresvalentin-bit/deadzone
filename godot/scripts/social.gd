@@ -305,8 +305,11 @@ func publish_card() -> void:
 func publish_rank() -> void:
 	if mq and mq.connected:
 		var P: Dictionary = Game.profile
+		# personagem e roupa (o pódio do Top 3 na ilha de espera mostra cada um com a skin que está usando)
+		var OF = load("res://scripts/outfit.gd")
 		mq.publish(RT + me, {"n": String(P.name), "p": int(P.get("rank_pts", 0)), "pic": int(P.get("pic", 0)),
-			"lvl": int(P.get("level", 1)), "t": int(Time.get_unix_time_from_system())}, true)
+			"lvl": int(P.get("level", 1)), "t": int(Time.get_unix_time_from_system()),
+			"c": DZChar.mine(), "o": OF.equipped(), "pa": OF.equipped("pants"), "sh": OF.equipped("shoes")}, true)
 
 func _watch(id: String) -> void:
 	if id == me or _sub.has(id) or mq == null:

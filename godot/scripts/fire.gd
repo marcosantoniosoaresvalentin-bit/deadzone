@@ -168,8 +168,9 @@ func _process(dt: float) -> void:
 				bots.damage(b, dmg, false)
 		bots.cause = ""
 	if net:
-		for pid in net.peers:
-			var e: Dictionary = net.peers[pid]
+		var tg: Dictionary = net.get("foes") if net.get("foes") != null else net.peers
+		for pid in tg:
+			var e: Dictionary = tg[pid]
 			if e.dead:
 				continue
 			if _inside((e.model as Node3D).global_position):

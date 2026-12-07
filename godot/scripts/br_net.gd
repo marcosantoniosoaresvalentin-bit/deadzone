@@ -1,0 +1,174 @@
+## BATTLE ROYALE ONLINE COM VÁRIAS EQUIPES DE VERDADE: a partida da equipe (match_net.gd) com inimigos de verdade.
+##  - todos os jogadores reais que se juntaram na ilha de espera (espera.gd) ficam na mesma sala; "side" diz a
+##    equipe de cada um (0, 1, 2...). Os bots completam os 100 jogadores;
+##  - parceiros de verdade ficam em "peers" (como antes: minimapa, espectador, reanimar, marcações);
+##    inimigos de verdade ficam em "foes" (aparecem no avião/paraquedas/chão/veículos, levam tiro e matam,
+##    sem nome em cima da cabeça). Marcações, águia e reanimar de outra equipe não chegam aqui;
+##  - um aparelho roda os bots; se ele sair, o próximo da partida (na ordem de "all_ids", igual em todos) assume;
+##  - tiro em inimigo de verdade: quem atira manda o dano para ele; quem morre avisa quem matou (abate).
+## Sem dado pessoal: nome do jogo, ID do jogo e números da partida.
+extends "res://scripts/match_net.gd"
+
+const FOE_T := 1000         # time dos inimigos de verdade para os bots (longe dos números das equipes de bots)
+
+var side := {}           # id -> equipe (0, 1, 2...)
+var my_side := 0
+var all_ids: Array = []
+var foes := {}
+var _hit_by := ""
+var _hit_ms := 0
+var _was_dead := false
+const TEAM_ONLY := ["ping", "unping", "tping", "egm", "rv", "sq", "sa", "sd"]
+
+func setup(m, info: Dictionary) -> void:
+	side = (info.get("side", {}) as Dictionary).duplicate()
+	all_ids = (info.get("m", []) as Array).duplicate()
+	var my_id := String(Game.profile.id)
+	my_side = int(side.get(my_id, 0))
+	var mine := []
+	for id in all_ids:
+		if int(side.get(String(id), 0)) == my_side:
+			mine.append(String(id))
+	var inf := info.duplicate()
+	inf["m"] = mine                   # "members" = só a minha equipe (espectador, minimapa, resultado)
+	super.setup(m, inf)
+	bots.remote_player = func(id: String): return peers.get(id, foes.get(id, {}))
+	bots.remote_ids = func(): return peers.keys() + foes.keys()
+
+func is_foe(id: String) -> bool:
+	return int(side.get(id, my_side)) != my_side
+
+## equipes inimigas de verdade que ainda têm alguém (vivo ou caído) na partida
+func foe_teams_alive() -> int:
+	var t := {}
+	var now := Time.get_ticks_msec()
+	for pid in foes:
+		var e: Dictionary = foes[pid]
+		if not e.dead and not _gone.has(pid) and now - int(e.last) < 15000:
+			t[int(side.get(String(pid), -1))] = true
+	return t.size()
+
+func foes_alive() -> int:
+	var n := 0
+	for pid in foes:
+		if not foes[pid].dead and not _gone.has(pid):
+			n += 1
+	return n
+
+func _rank(id: String) -> int:
+	var i := all_ids.find(id)
+	return i if i >= 0 else 999
+
+func _present(id: String) -> bool:
+	if id == me:
+		return true
+	if _gone.has(id):
+		return false
+	var e: Dictionary = peers.get(id, foes.get(id, {}))
+	return not e.is_empty() and Time.get_ticks_msec() - int(e.last) < 3500
+
+func _elect() -> void:
+	if is_host:
+		return
+	if Time.get_ticks_msec() - _host_seen < 4000 and not _gone.has(host):
+		return
+	for id in all_ids:
+		if String(id) == host:
+			continue
+		if _present(String(id)):
+			if String(id) == me:
+				_take_over()
+			return
+
+# ---------------- receber ----------------
+func _peer_state(pid: String, m: Dictionary) -> void:
+	if not is_foe(pid):
+		super._peer_state(pid, m)
+		if peers.has(pid):
+			peers[pid]["team"] = 0
+		return
+	# inimigo: usa o mesmo caminho dos parceiros (avião, paraquedas, veículo, roupa) e guarda à parte
+	if foes.has(pid):
+		peers[pid] = foes[pid]
+	super._peer_state(pid, m)
+	if peers.has(pid):
+		var e: Dictionary = peers[pid]
+		peers.erase(pid)
+		foes[pid] = e
+		e["team"] = FOE_T + int(side.get(pid, 0))
+		e["foe"] = true
+
+func _event(d: Dictionary) -> void:
+	var k := String(d.get("k", ""))
+	var from := String(d.get("from", ""))
+	if k in TEAM_ONLY and is_foe(from):
+		return                                      # coisa de equipe (marcação, águia, reanimar, pager) de outra equipe
+	var to := String(d.get("to", ""))
+	match k:
+		"pvp":                                      # um inimigo de verdade me acertou
+			if to == me and not player.dead:
+				player.killer = String(d.get("by", ""))
+				_hit_by = from
+				_hit_ms = Time.get_ticks_msec()
+				if d.has("sx"):
+					player.mark_hit(Vector3(float(d.sx), float(d.sy), float(d.sz)))
+				player.hurt(float(d.d), bool(d.h))
+		"pk":                                       # derrubei de vez um inimigo de verdade (ele avisa)
+			if to == me:
+				bots.kills += 1
+				if bots.on_player_kill.is_valid():
+					bots.on_player_kill.call(String(d.get("n", "")))
+				var fd = main.get("feed")
+				if fd:
+					fd.add(main._me_who(), {"n": String(d.get("n", "")), "pic": int(d.get("pic", 0))}, String(d.get("w", "")), false)
+		_:
+			super._event(d)
+
+# ---------------- todo quadro ----------------
+func _process(dt: float) -> void:
+	# os inimigos andam/aparecem pelo mesmo código dos parceiros, só sem o nome em cima da cabeça
+	var mine := peers
+	var all := peers.duplicate()
+	all.merge(foes)
+	peers = all
+	super._process(dt)
+	peers = mine
+	for pid in foes:
+		var e: Dictionary = foes[pid]
+		(e.tag as Node3D).visible = false
+	if mq == null:
+		return
+	# morri: se foi um inimigo de verdade, ele fica com o abate
+	var now := Time.get_ticks_msec()
+	if player.dead and not _was_dead and _hit_by != "" and now - _hit_ms < 10000:
+		var ks := String(player.killer).split("|")
+		_ev({"k": "pk", "to": _hit_by, "n": String(Game.profile.name), "pic": int(Game.profile.get("pic", 0)), "w": ks[1] if ks.size() > 1 else ""})
+		_hit_by = ""
+	_was_dead = player.dead
+
+# ---------------- tiros em inimigos de verdade (gun.gd) ----------------
+func ray_hit(o: Vector3, d: Vector3, maxd: float) -> Dictionary:
+	var best := {}
+	var bd := maxd
+	var now := Time.get_ticks_msec()
+	for pid in foes:
+		var e: Dictionary = foes[pid]
+		if e.dead or now - int(e.last) > 3500 or int(e.air) == 1 or not (e.model as Node3D).visible:
+			continue
+		var base: Vector3 = (e.model as Node3D).global_position
+		var top: float = 0.75 if e.downed else [1.58, 1.15, 0.45][clampi(int(e.stance), 0, 2)]
+		var t: float = DZBots._ray_capsule(o, d, base + Vector3(0, 0.25 if top > 0.6 else 0.1, 0), base + Vector3(0, top, 0), 0.3)
+		if t >= 0.0 and t < bd:
+			bd = t
+			var p := o + d * t
+			best = {"id": pid, "point": p, "head": p.y > base.y + top - 0.11 and int(e.stance) == 0 and not e.downed}
+	return best
+
+func damage(pid: String, amount: float, head: bool) -> void:
+	var w: Dictionary = player.inv.weapon()
+	var p: Vector3 = player.global_position
+	_ev({"k": "pvp", "to": pid, "d": amount, "h": head, "by": "%s|%s" % [Game.profile.name, w.get("id", "soco")],
+		"sx": snappedf(p.x, 0.01), "sy": snappedf(p.y + 1.4, 0.01), "sz": snappedf(p.z, 0.01)})
+
+func count() -> int:
+	return 1 + peers.size() + foes.size()

@@ -475,11 +475,39 @@ func _teams() -> void:
 		if a.begins_with("--equipe="):
 			S = int(a.substr(9))
 	var real := (minfo.get("m", [1]) as Array).size()
+	if multi_br():
+		# várias equipes de verdade (ilha de espera): conta só a minha; sem bots parceiros (eles seriam do
+		# ponto de vista de quem roda os bots, e lá eu sou inimigo)
+		var sd: Dictionary = minfo.get("side", {})
+		var my := int(sd.get(String(Game.profile.id), 0))
+		real = 0
+		for id in minfo.get("m", []):
+			if int(sd.get(String(id), -1)) == my:
+				real += 1
+		bots.team_size = maxi(S, real)
+		bots.mates_n = 0
+		return
 	S = maxi(S, real)
 	bots.team_size = S
 	bots.mates_n = (S - real) if (S > 1 and bool(Game.sel.get("fill", true))) else 0
 	if cs:
 		bots.mates_n = S - 1          # Contra Squad: sempre completa com bots
+
+## Battle Royale com mais de uma equipe de verdade (todos que se juntaram na ilha de espera)
+func multi_br() -> bool:
+	if cs or minfo.is_empty():
+		return false
+	var t := {}
+	for v in (minfo.get("side", {}) as Dictionary).values():
+		t[int(v)] = true
+	return t.size() > 1
+
+## inimigos que faltam derrubar: equipes de bots + equipes de verdade (no solo, cada um)
+func enemies_left() -> int:
+	var n: int = bots.enemy_teams_alive() if bots.team_size > 1 else bots.alive
+	if mnet and mnet.has_method("foe_teams_alive"):
+		n += mnet.foe_teams_alive()
+	return n
 
 ## Contra Squad: cada lado com S jogadores; o que faltar de gente de verdade vira bot.
 ## Os bots são criados na mesma ordem em todos os aparelhos (lado 0 primeiro); "team" é do ponto de vista
@@ -513,7 +541,7 @@ func _cs_teams() -> void:
 
 ## partida da equipe: liga a rede e acerta o relógio com o dos outros (início combinado)
 func _online() -> void:
-	mnet = load("res://scripts/contra_net.gd" if cs else "res://scripts/match_net.gd").new()
+	mnet = load("res://scripts/contra_net.gd" if cs else ("res://scripts/br_net.gd" if multi_br() else "res://scripts/match_net.gd")).new()
 	add_child(mnet)
 	mnet.setup(self, minfo)
 	if cs:
@@ -565,7 +593,7 @@ func _match_tick(dt: float) -> void:
 		else:
 			_drv_p = Vector3.INF
 		# vitória: só você (ou sua equipe) sobrou (depois que todos já saíram do avião)
-		var enemies: int = bots.enemy_teams_alive() if bots.team_size > 1 else bots.alive
+		var enemies: int = enemies_left()
 		if enemies <= 0 and player.air != DZPlayer.Air.PLANE and not player.downed:
 			_vic_t += dt
 			if _vic_t > 1.2:
@@ -575,7 +603,7 @@ func _match_tick(dt: float) -> void:
 		_spec_tick(dt)
 		if not team_alive():
 			_end(false)
-		elif bots.enemy_teams_alive() <= 0:
+		elif enemies_left() <= 0:
 			_vic_t += dt
 			if _vic_t > 1.2:
 				_end(true)
@@ -873,7 +901,7 @@ func _end(win: bool, state := "") -> void:
 		_park_later = _end.bind(win, state)     # roda quando a partida voltar (tela final)
 		return
 	ended = true
-	var place := 1 if win else (bots.enemy_teams_alive() + 1 if bots.team_size > 1 else bots.alive + 1)
+	var place := 1 if win else enemies_left() + 1
 	if state == "out":
 		place = 0
 	var tot := BOTS_N + 1
