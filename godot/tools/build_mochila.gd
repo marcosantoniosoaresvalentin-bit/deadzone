@@ -2,8 +2,8 @@
 ##  - nível 1: bolsinha pequena (uns 10 litros) cor areia: zíper, bolso da frente, elástico cruzado e uma fita de cada lado;
 ##  - nível 2: mochila tática verde-oliva (uns 25 litros): bolso da frente com etiqueta, painel de fitas (MOLLE),
 ##    bolsos de tela, duas fitas de compressão de cada lado e alça de mão;
-##  - nível 3: cargueira grande (uns 50 litros) verde escuro: tampa com bolso e fitas, bolso grande na frente,
-##    bolsos laterais altos, isolante enrolado embaixo e duas fitas de compressão de cada lado.
+##  - nível 3: mochila tática grande (uns 35 litros) verde escuro, no estilo da nível 2 e um pouco maior: bolso da frente
+##    maior, bolsinho de zíper em cima, painel de fitas, bolsos de tela e duas fitas de compressão de cada lado.
 ## Cada nível grava (metros; fundo em y = 0, encosto em z = 0, frente da mochila para +z):
 ##  - mochilaN.res        mochila do chão (alças deitadas no encosto, pontas das fitas penduradas)
 ##  - mochilaN_corpo.res  só o corpo, que balança nas costas (scripts/mochila_fis.gd)
@@ -14,7 +14,7 @@ extends SceneTree
 
 const TEX := "res://assets/items/mochila_tecido.png"
 ## altura do fundo de cada nível nas costas do personagem masculino (m) e onde fica o encosto (z)
-const Y0 := [1.16, 1.02, 0.86]
+const Y0 := [1.16, 1.02, 0.95]
 const ZB := -0.112
 const PIVOT_Y := 1.4         # as alças saem do encosto nessa altura (m, personagem)
 ## caminho das alças no personagem masculino (x, y, z; de frente para +z): do encosto, por cima do ombro, até o peito
@@ -44,7 +44,7 @@ func _init() -> void:
 		var corpo := _mesh()
 		corpo.set_meta("tails", body_tails)
 		corpo.set_meta("pivot", PIVOT_Y - Y0[lv - 1])
-		corpo.set_meta("base", 0.06 if lv < 3 else 0.2)
+		corpo.set_meta("base", [0.06, 0.06, 0.07][lv - 1])
 		corpo.set_meta("box", _box_of(corpo))
 		corpo.set_meta("y0", Y0[lv - 1])
 		_save(corpo, "res://assets/items/mochila%d_corpo.res" % lv)
@@ -76,7 +76,6 @@ func _colors(lv: int) -> void:
 	_mat("metal", Color(0.42, 0.42, 0.4), 0.35, 0.0, 0.8)
 	_mat("etiq", Color(0.55, 0.47, 0.33) if lv != 1 else Color(0.32, 0.35, 0.23), 0.9, 30.0)
 	_mat("cordao", Color(0.08, 0.08, 0.08), 0.6, 0.0)
-	_mat("rolo", Color(0.5, 0.42, 0.28), 0.8, 6.0)
 
 func _mat(nm: String, c: Color, rough: float, sc: float, metal := 0.0) -> void:
 	var m := StandardMaterial3D.new()
@@ -431,68 +430,42 @@ func _body2() -> void:
 		_compress(-0.05, side, -8.0, 62.0, 52.0, 0.03, 0.11)
 		_compress(0.55, side, -8.0, 62.0, 52.0, 0.0, 0.11)
 
-## nível 3: cargueira grande com tampa e isolante enrolado embaixo
+## nível 3: mochila tática grande, no mesmo estilo da nível 2 e um pouco maior: bolso da frente maior com um bolsinho
+## de zíper em cima, painel de fitas, bolsos de tela mais altos e fitas de compressão dos dois lados
 func _body3() -> void:
-	BC = Vector3(0.0, 0.43, 0.105)
-	BH = Vector3(0.172, 0.29, 0.1)
-	BE = 0.3
-	TAPER = 0.08
+	BC = Vector3(0.0, 0.25, 0.092)
+	BH = Vector3(0.17, 0.25, 0.092)
+	BE = 0.31
+	TAPER = 0.1
 	BULGE = 0.026
-	DROP = 0.1
-	blob("lona", BC, BH, BE, body_map, 44, 32)
-	blob("fundo", Vector3(0, 0.165, 0.103), Vector3(0.17, 0.032, 0.096), 0.3, Callable(), 28, 12)
+	DROP = 0.17
+	blob("lona", BC, BH, BE, body_map, 44, 30)
+	blob("fundo", Vector3(0, 0.034, 0.09), Vector3(0.168, 0.036, 0.086), 0.3, Callable(), 28, 12)
 	for sx in [-1.0, 1.0]:
-		blob("acolch", Vector3(sx * 0.072, 0.45, 0.006), Vector3(0.052, 0.19, 0.02), 0.45, Callable(), 18, 16)
-	blob("acolch", Vector3(0, 0.22, 0.004), Vector3(0.14, 0.05, 0.02), 0.45, Callable(), 20, 10)
-	# tampa (com bolso e zíper na frente)
-	var lc := Vector3(0, 0.712, 0.112)
-	var lh := Vector3(0.162, 0.048, 0.112)
-	blob("lona", lc, lh, 0.35, func(u: Vector3) -> Vector3:
-		var y := lh.y * u.y + (0.012 * maxf(0.0, 1.0 - u.x * u.x) * maxf(0.0, 1.0 - u.z * u.z) if u.y > 0.0 else 0.0)
-		return lc + Vector3(lh.x * u.x, y, lh.z * u.z), 36, 18)
-	var lz := []
-	for i in 21:
-		lz.append(ring_pt(lc, lh, 0.35, -0.05, lerpf(25.0, 155.0, i / 20.0)) + Vector3(0, 0, 0.002))
-	band("fita", lz, 0.012, 0.005, func(p): return Vector3(0, p.y, lc.z), 1)
-	box("metal", (lz[13] as Vector3) + Vector3(0, -0.008, 0.006), Vector3(1, 0, 0), Vector3(0, 1, 0.3), Vector3(0.006, 0.012, 0.0025))
-	# fitas da tampa: descem pela frente até as fivelas
+		blob("acolch", Vector3(sx * 0.074, 0.29, 0.006), Vector3(0.054, 0.165, 0.02), 0.45, Callable(), 18, 14)
+	blob("acolch", Vector3(0, 0.085, 0.004), Vector3(0.136, 0.046, 0.02), 0.45, Callable(), 20, 10)
+	_pocket(Vector3(0, 0.14, 0.192), Vector3(0.128, 0.105, 0.04), 0.013, Vector2(0.056, 0.032))
+	_molle([0.12, 0.26, 0.4], 32.0, 148.0)
+	_main_zip(0.56, 0.015, [13, 19])
+	# bolsinho de zíper em cima, na frente (só o zíper com puxador, como um compartimento de acesso rápido)
+	var tz := []
+	for i in 13:
+		tz.append(front_pt(lerpf(-0.085, 0.085, i / 12.0), 0.41) + Vector3(0, 0, 0.003))
+	band("fita", tz, 0.012, 0.004, func(p): return Vector3(0, p.y, 0), 1)
+	box("metal", (tz[9] as Vector3) + Vector3(0, -0.012, 0.005), Vector3(1, 0, 0), Vector3(0, 1, 0.3), Vector3(0.006, 0.013, 0.0025))
+	_handle(0.497, 0.02, 0.05, 0.026)
 	for sx in [-1.0, 1.0]:
-		var x: float = sx * 0.085
-		var top := ring_pt(lc, lh, 0.35, 0.6, 90.0)
-		var pts := [Vector3(x, top.y + 0.004, lc.z + 0.02), Vector3(x, lc.y + 0.01, lc.z + lh.z + 0.004), Vector3(x, lc.y - 0.035, lc.z + lh.z - 0.004)]
-		for y in [0.66, 0.63, 0.6]:
-			pts.append(front_pt(x, y) + Vector3(0, 0, 0.004))
-		band("fita", pts, 0.022, 0.004, func(p): return Vector3(p.x, p.y - 0.05, BC.z - 0.05), 3)
-		var bp := front_pt(x, 0.585) + Vector3(0, 0, 0.008)
-		box("plast", bp, Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0.015, 0.016, 0.005))
-		band("fita", [front_pt(x, 0.57) + Vector3(0, 0, 0.004), front_pt(x, 0.54) + Vector3(0, 0, 0.004)], 0.022, 0.004, func(p): return Vector3(p.x, p.y, 0), 1)
-		tails.append({"a": bp + Vector3(0, -0.016, 0.006), "wd": Vector3(1, 0, 0), "w": 0.022, "len": 0.12, "n": 4})
-	_pocket(Vector3(0, 0.33, 0.232), Vector3(0.138, 0.13, 0.04), 0.013, Vector2(0.055, 0.032))
-	_molle([0.22, 0.37], 40.0, 140.0)
-	for sx in [-1.0, 1.0]:
-		_mesh_pocket(Vector3(sx * 0.172, 0.33, 0.11), Vector3(0.034, 0.14, 0.07), sx)
+		_mesh_pocket(Vector3(sx * 0.17, 0.14, 0.098), Vector3(0.032, 0.105, 0.064), sx)
 	for side in [1, -1]:
-		_compress(-0.28, side, -8.0, 62.0, 52.0, 0.034, 0.13)
-		_compress(0.42, side, -8.0, 62.0, 52.0, 0.0, 0.13)
-	# isolante enrolado embaixo, preso com duas fitas
-	var rc := Vector3(0, 0.07, 0.112)
-	band("rolo", [rc + Vector3(-0.2, 0, 0), rc + Vector3(0.2, 0, 0)], 0.136, 0.136, func(p): return p + Vector3.DOWN, 1, 1.0)
-	for sx in [-1.0, 1.0]:
-		var loop := []
-		for i in 25:
-			var a := TAU * i / 24.0
-			loop.append(rc + Vector3(sx * 0.12, sin(a) * 0.072, cos(a) * 0.072))
-		band("fita", loop, 0.022, 0.004, func(p): return Vector3(p.x, rc.y, rc.z), 1)
-		band("fita", [rc + Vector3(sx * 0.12, 0.068, -0.02), Vector3(sx * 0.12, 0.165, 0.03)], 0.022, 0.004, func(p): return Vector3(p.x, p.y, 0.2), 1)
-		box("plast", rc + Vector3(sx * 0.12, -0.02, 0.076), Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0.015, 0.016, 0.005))
-		tails.append({"a": rc + Vector3(sx * 0.12, -0.04, 0.08), "wd": Vector3(1, 0, 0), "w": 0.022, "len": 0.1, "n": 4})
+		_compress(-0.05, side, -8.0, 62.0, 52.0, 0.034, 0.12)
+		_compress(0.55, side, -8.0, 62.0, 52.0, 0.0, 0.12)
 
 # ---------------- alças ----------------
 
 ## no chão: alças acolchoadas deitadas no encosto, da raiz até os cantos de baixo
 func _straps_ground(lv: int) -> void:
 	var root_y: float = PIVOT_Y - Y0[lv - 1]
-	var low: float = [0.03, 0.06, 0.2][lv - 1]
+	var low: float = [0.03, 0.06, 0.07][lv - 1]
 	var hx: float = BH.x
 	var w: float = [0.045, 0.058, 0.066][lv - 1]
 	for sx in [-1.0, 1.0]:
@@ -511,7 +484,7 @@ static func _c2p(c: Vector3, y0: float) -> Vector3:
 func _harness(lv: int) -> void:
 	var y0: float = Y0[lv - 1]
 	var w: float = [0.046, 0.056, 0.064][lv - 1]
-	var low: float = [0.03, 0.06, 0.2][lv - 1]
+	var low: float = [0.03, 0.06, 0.07][lv - 1]
 	var hx: float = [0.105, 0.148, 0.168][lv - 1]
 	var torso := func(p: Vector3) -> Vector3: return Vector3(signf(p.x) * 0.05, 0.3 + (1.32 - y0 - 0.3), -0.12)
 	for sx in [-1.0, 1.0]:
