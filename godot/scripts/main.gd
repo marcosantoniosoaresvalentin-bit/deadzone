@@ -194,6 +194,7 @@ func _ready() -> void:
 	elif in_plane:
 		# todo mundo no avião
 		drop = load("res://scripts/drop.gd").new()
+		drop.set("skin", _plane_skin())
 		add_child(drop)
 		drop.call("setup", player, seed)
 		_teams()
@@ -412,6 +413,31 @@ func _process_dz(_dt: float) -> void:
 		_props_on = not high
 		for mm in world.find_children("*", "MultiMeshInstance3D", true, false):
 			(mm as MultiMeshInstance3D).visible = _props_on
+
+## skin do avião da partida: a do jogador de maior nível entre os da equipe online (empate: o menor id,
+## para todos escolherem o mesmo); sozinho, a minha. Quem não informa usa a padrão (por enquanto todas as
+## contas têm a "aurora").
+func _plane_skin() -> String:
+	var VS = load("res://scripts/veh_skin.gd")
+	var P: Dictionary = Game.profile
+	var best_lv := int(P.get("level", 1))
+	var skin := String(P.get("plane_skin", VS.PLANE_DEFAULT))
+	var soc: Node = Game.tree().root.get_node_or_null("Social")
+	if soc == null or minfo.is_empty():
+		return skin
+	var me := String(soc.get("me"))
+	var best_id := me
+	for id in (minfo.get("m", []) as Array):
+		var sid := String(id)
+		if sid == me:
+			continue
+		var c: Dictionary = soc.call("card", sid)
+		var lv := int(c.get("lvl", 1))
+		if lv > best_lv or (lv == best_lv and sid < best_id):
+			best_lv = lv
+			best_id = sid
+			skin = String(c.get("plane", VS.PLANE_DEFAULT))
+	return skin
 
 ## equipes: dupla/trio/squad; com "completar" ligado os parceiros que faltam são bots
 func _teams() -> void:

@@ -22,6 +22,7 @@ var engine: AudioStreamPlayer3D
 var player
 var player_in := false
 var alt := ALT                           # altura do voo (o airdrop passa mais baixo)
+var skin := ""                           # skin do avião (veh_skin.gd); vazio = pintura original
 
 ## sorteia o caminho e põe o jogador dentro
 func setup(p, seed := -1) -> void:
@@ -73,6 +74,8 @@ func _build() -> void:
 		model.add_child(m)
 		# nariz para -Z (a "frente" de um Node3D); centro da fuselagem na origem
 		m.position = Vector3(-0.06, -2.81, -3.29)
+		if skin != "":
+			load("res://scripts/veh_skin.gd").apply_plane(m, skin)
 		for mi in m.find_children("*", "GeometryInstance3D", true, false):
 			(mi as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		# hélices: cada uma ganha um pivô no centro para girar
