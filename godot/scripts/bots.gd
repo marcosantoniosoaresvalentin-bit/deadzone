@@ -1000,8 +1000,7 @@ func _down_tick(b: Dictionary, dt: float, dc: float) -> void:
 	var mate := _nearest_mate(b, p)
 	if float(b.rev_p) <= 0.0 and mate != Vector2.INF and p.distance_to(mate) > 2.5:
 		var d := (mate - p).normalized()
-		p += d * 0.6 * dt
-		n.position = Vector3(p.x, world.ground(p.x, p.y, n.position.y + 2.0), p.y)
+		_move(b, d * 0.6 * dt)          # se arrasta sem atravessar parede
 		n.rotation.y = lerp_angle(n.rotation.y, atan2(d.x, d.y), minf(1.0, dt * 3.0))
 		_anim(b, "DownCrawl")
 	else:
@@ -1066,8 +1065,18 @@ func _revive_tick(b: Dictionary, dt: float) -> bool:
 		_stop_revive(b)
 		var d := (wp - p).normalized()
 		var sp := 5.5 if bd > 6.0 else 1.6
-		p += d * sp * dt
-		n.position = Vector3(p.x, world.ground(p.x, p.y, n.position.y + 2.0), p.y)
+		# vai até o caído sem atravessar parede; parede no caminho: contorna por um lado livre
+		var mvd := _move(b, d * sp * dt)
+		if mvd == Vector2.ZERO:
+			if float(b.get("rv_side", 0.0)) == 0.0:
+				b.rv_side = 1.0 if randf() < 0.5 else -1.0
+			var sd := Vector2(-d.y, d.x) * float(b.rv_side)
+			mvd = _move(b, sd * sp * dt)
+			if mvd == Vector2.ZERO:
+				b.rv_side = -float(b.rv_side)     # desse lado também tem parede: tenta o outro
+				_anim(b, "Idle")
+				return true
+		d = mvd.normalized()
 		n.rotation.y = lerp_angle(n.rotation.y, atan2(d.x, d.y), minf(1.0, dt * 8.0))
 		_anim(b, "Run" if sp > 3.0 else "Walk")
 		if b.ap:
