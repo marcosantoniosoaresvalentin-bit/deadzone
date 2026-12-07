@@ -157,8 +157,21 @@ static func fps_cap() -> int:
 		return 60 if settings.get("fps60", true) else 30
 	return int(v)
 
+## Dois limitadores juntos (o limite de FPS do Godot dormindo até a hora do quadro + a sincronia vertical
+## esperando a tela) brigavam: qualquer atraso no sono perdia a batida da tela e o quadro esperava a próxima,
+## e o FPS caía para a metade (60 virava 30). Agora só um manda: limite igual ou acima do que a tela mostra =
+## só a sincronia da tela; limite abaixo = só o limite do jogo (o Android não rasga a imagem sem a sincronia).
 static func apply_fps() -> void:
-	Engine.max_fps = fps_cap()
+	var cap := fps_cap()
+	var hz := roundi(DisplayServer.screen_get_refresh_rate())
+	if hz <= 0:
+		hz = 60
+	if cap >= hz - 2:
+		Engine.max_fps = 0
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED)
+	else:
+		Engine.max_fps = cap
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	Engine.max_physics_steps_per_frame = 3
 
 ## Godot 4.7: as malhas com ossos dos modelos importados (.glb) chegam com o caminho do esqueleto vazio e
