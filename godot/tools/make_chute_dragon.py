@@ -144,11 +144,17 @@ def wing(side):
 
 wings = [wing(-1), wing(1)]
 
-# patas (vistas de cima, saindo do corpo) com 3 garras
+# patas articuladas (vistas de cima): ombro/quadril -> cotovelo/joelho -> pulso/tornozelo, e a mão/pé
 legs = []
 for sx in (-1, 1):
-    legs.append(bez([(CX + sx * 30, SH[1] + 8), (CX + sx * 70, SH[1] - 10), (CX + sx * 92, SH[1] - 44)], 14))
-    legs.append(bez([(CX + sx * 30, HP[1] - 6), (CX + sx * 78, HP[1] + 10), (CX + sx * 100, HP[1] + 46)], 14))
+    legs.append(bez([(CX + sx * 38, SH[1] + 34), (CX + sx * 90, SH[1] + 50), (CX + sx * 110, SH[1] + 12)], 16))
+    legs.append(bez([(CX + sx * 34, HP[1] + 2), (CX + sx * 92, HP[1] - 14), (CX + sx * 112, HP[1] + 38)], 16))
+
+# braço da asa: sai das costas (escápula) por cima do corpo e vai até o cotovelo da asa
+arms = []
+for w, sx in zip(wings, (-1, 1)):
+    el = w[1][1][0]
+    arms.append(bez([(CX + sx * 8, SH[1] + 4), (CX + sx * 46, SH[1] - 22), (CX + sx * 120, 214), el], 20))
 
 # chifres
 horns = []
@@ -158,19 +164,50 @@ for sx in (-1, 1):
 
 # ---------------- máscaras ----------------
 m_body = arr(mask(lambda d: d.polygon(body_poly, fill=255)))
+def _limb_end(l):
+    x, y = l[-1]
+    return x, y, math.atan2(y - l[-4][1], x - l[-4][0])
+
+
 def draw_legs(d):
     for l in legs:
-        d.polygon([S(p) for p in tube(l, 24, 12)], fill=255)
+        d.polygon([S(p) for p in tube(l, 30, 16)], fill=255)
+        x, y, a = _limb_end(l)
+        # palma / pé
+        px, py = x + math.cos(a) * 6, y + math.sin(a) * 6
+        d.ellipse([S((px - 13, py - 13)), S((px + 13, py + 13))], fill=255)
+        # dedos abertos
+        for da in (-0.75, -0.25, 0.25, 0.75):
+            b = a + da
+            f0 = (px + math.cos(b) * 8, py + math.sin(b) * 8)
+            fm = (px + math.cos(b) * 20 + math.cos(b + 1.57) * da * 3, py + math.sin(b) * 20 + math.sin(b + 1.57) * da * 3)
+            f1 = (px + math.cos(b) * 30, py + math.sin(b) * 30)
+            d.polygon([S(p) for p in tube(bez([f0, fm, f1], 6), 9, 5)], fill=255)
+
+
 def draw_claws(d):
     for l in legs:
-        x, y = l[-1]
-        a = math.atan2(y - l[-3][1], x - l[-3][0])
-        for da in (-0.55, 0, 0.55):
+        x, y, a = _limb_end(l)
+        px, py = x + math.cos(a) * 6, y + math.sin(a) * 6
+        for da in (-0.75, -0.25, 0.25, 0.75):
             b = a + da
-            tip = (x + math.cos(b) * 16, y + math.sin(b) * 16)
-            p0 = (x + math.cos(b + 1.57) * 3, y + math.sin(b + 1.57) * 3)
-            p1 = (x - math.cos(b + 1.57) * 3, y - math.sin(b + 1.57) * 3)
+            bx, by = px + math.cos(b) * 28, py + math.sin(b) * 28
+            c = b + da * 0.35
+            tip = (bx + math.cos(c) * 15, by + math.sin(c) * 15)
+            p0 = (bx + math.cos(c + 1.57) * 3.2, by + math.sin(c + 1.57) * 3.2)
+            p1 = (bx - math.cos(c + 1.57) * 3.2, by - math.sin(c + 1.57) * 3.2)
             d.polygon([S(p0), S(tip), S(p1)], fill=255)
+
+
+def draw_arms(d):
+    for l in arms:
+        d.polygon([S(p) for p in tube(l, 0, 0, lambda t: 34 - 16 * t if t > 0.12 else 22 + 100 * t)], fill=255)
+        # músculo do ombro
+        x, y = l[5]
+        d.ellipse([S((x - 26, y - 18)), S((x + 26, y + 18))], fill=255)
+
+
+m_arm = arr(mask(draw_arms))
 m_legs = arr(mask(draw_legs))
 m_claw = arr(mask(draw_claws))
 m_horn = arr(mask(lambda d: [d.polygon([S(p) for p in tube(h, 14, 2)], fill=255) for h in horns]))
@@ -228,8 +265,7 @@ def draw_spikes(d):
 
 m_spk = arr(mask(draw_spikes))
 
-solid = np.clip(m_body + m_legs + m_horn, 0, 1)
-m_horn = np.clip(m_horn + m_claw, 0, 1)
+solid = np.clip(m_body + m_legs + m_horn + m_arm, 0, 1)
 solid = np.clip(solid + m_claw, 0, 1)
 allm = np.clip(solid + m_wing + m_bone, 0, 1)
 
@@ -261,6 +297,8 @@ membrane_sag = 1.0 - blur(m_bone, 26) * 2.2
 h_wing = m_wing * (0.12 + 0.08 * blur(m_wing, 10) - 0.06 * np.clip(membrane_sag, 0, 1))
 Hh = np.maximum(h_body * 1.0 + scale * 0.06 * solid, h_wing + h_bone * 0.45 + m_vein * 0.025)
 Hh = Hh + m_spk * 0.25 + blur(m_spk, 1) * 0.15
+limbs = np.clip(m_arm + m_legs, 0, 1)
+Hh = Hh + (blur(m_arm, 5) * m_arm) * 0.35 + (blur(m_legs, 3) * m_legs) * 0.2
 
 gy, gx = np.gradient(blur(Hh, 0.6))
 k = 70.0
@@ -306,6 +344,7 @@ base = base * (1 - bm) + col_bone * bm
 base = np.where(solid[..., None] > 0.5, col_body, base)
 tipk = np.clip(1 - blur(m_body, 10) * 3, 0, 1)[..., None]
 base = np.where(m_horn[..., None] > 0.5, (col_horn * (1 - tipk) + C(40, 30, 24) * tipk), base)
+base = base * (1 - m_claw[..., None]) + C(38, 28, 22) * m_claw[..., None]
 base = base * (1 - m_spk[..., None]) + col_spk * m_spk[..., None]
 
 metal = np.clip(solid + bm[..., 0] * 0.7, 0, 1)
@@ -320,6 +359,9 @@ nost = arr(mask(lambda d: [d.ellipse([S((CX + sx * 7 - 3, 108))[0], S((0, 108))[
 lit = lit * (1 - 0.8 * nost[..., None])
 # contorno escuro fino
 outline = np.clip(blur(allm, 1.2) - allm * 0.0, 0, 1) * (1 - allm)
+# sombra de contato onde o braço da asa e as patas passam por cima do corpo
+occ = blur(limbs, 4) * (1 - limbs) * solid
+lit = lit * (1 - 0.7 * occ[..., None])
 lit = np.clip(lit, 0, 1)
 
 # ---------------- fundo ----------------
