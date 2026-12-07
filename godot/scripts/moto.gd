@@ -324,10 +324,11 @@ func _upright(dt: float) -> void:
 	var B := global_transform.basis
 	if B.y.y < 0.1:
 		return                                   # de cabeça para baixo: deixa cair
-	# tira o giro de lado e devolve para em pé (direto na velocidade de giro: firme até em curva rápida)
+	# tira o giro de lado e devolve para em pé, com força só no eixo do comprimento. (No Godot 4.7 mexer
+	# direto na velocidade de giro apagava também a curva das rodas: a moto só andava reto.)
 	var roll := asin(clampf(B.x.y, -1.0, 1.0))
 	var w := angular_velocity.dot(B.z)
-	angular_velocity += B.z * (-roll * 10.0 - w) * minf(1.0, dt * 30.0)
+	apply_torque(B.z * inertia.z * (-roll * 10.0 - w) * minf(1.0, dt * 30.0) / maxf(dt, 0.001))
 
 ## empinar: segurando o botão (andando ou acelerando) a frente sobe aos poucos (quanto mais tempo segura, mais
 ## alto); soltou, ela desce. Segurando demais passa do ponto e capota para trás.
