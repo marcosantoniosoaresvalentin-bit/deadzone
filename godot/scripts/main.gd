@@ -739,6 +739,9 @@ var spectating := false
 var spec: CanvasLayer           # spectator.gd
 
 func _spectate() -> void:
+	if parked:
+		_park_later = _spectate
+		return
 	if ended or not player.dead or spectating or spec != null:
 		return
 	spectating = true
@@ -754,7 +757,7 @@ func _spec_tick(_dt: float) -> void:
 
 ## eliminado, saindo antes do fim: guarda a partida no perfil (como "eliminado") e volta ao lobby.
 ## A equipe continua jogando; quem roda os bots passa para outro parceiro (match_net.gd).
-func leave_to_lobby() -> void:
+func leave_to_lobby(go := true) -> void:
 	if ended:
 		return
 	ended = true
@@ -780,7 +783,8 @@ func leave_to_lobby() -> void:
 		spec = null
 	if mnet:
 		mnet.leave()
-	Game.go_lobby()
+	if go:
+		Game.go_lobby()
 
 # ---------------- chat de abates ----------------
 func _me_who() -> Dictionary:
@@ -835,6 +839,9 @@ func _feed(nm: String, mine: bool) -> void:
 ## state "out": você saiu antes do fim (estava eliminado, a equipe ainda jogando) — sem colocação final.
 func _end(win: bool, state := "") -> void:
 	if ended:
+		return
+	if parked:
+		_park_later = _end.bind(win, state)     # roda quando a partida voltar (tela final)
 		return
 	ended = true
 	var place := 1 if win else (bots.enemy_teams_alive() + 1 if bots.team_size > 1 else bots.alive + 1)
@@ -927,3 +934,80 @@ func _process(dt: float) -> void:
 	var t0 := Time.get_ticks_usec()
 	_process_dz(dt)
 	preload("res://scripts/perf.gd").add("partida", t0)
+
+
+# ---------------- partida guardada (internet caiu e o jogador apertou REINICIAR, net_ui.gd) ----------------
+## O jogo recarrega (tela de carregamento -> lobby) com a partida guardada fora da tela: parada, escondida,
+## fora da física e sem som. No lobby, depois das novidades, o jogador escolhe CONTINUAR (ela volta do ponto
+## em que parou) ou DESISTIR. O que estava agendado para esse meio tempo (tela final, assistir a equipe)
+## fica para quando ela voltar.
+var parked := false
+var _park_vis := []
+var _park_env: Environment
+var _park_cam: Camera3D
+var _park_later := Callable()
+
+func park() -> void:
+	if parked:
+		return
+	parked = true
+	_park_cam = get_viewport().get_camera_3d()
+	process_mode = Node.PROCESS_MODE_DISABLED
+	visible = false
+	_park_vis.clear()
+	_hide_2d(self)
+	for w in find_children("*", "WorldEnvironment", true, false):
+		_park_env = (w as WorldEnvironment).environment
+		(w as WorldEnvironment).environment = null
+	if hud:
+		hud.release_all()
+		hud._move_fps(false)
+	if player and player.get("_flash"):
+		player._flash.queue_free()            # som abafado do clarão não pode ficar no lobby
+		player._flash = null
+
+func _hide_2d(n: Node) -> void:
+	for c in n.get_children():
+		if c is CanvasLayer or c is CanvasItem:
+			if c.visible:
+				_park_vis.append(c)
+				c.visible = false
+		else:
+			_hide_2d(c)
+
+func unpark() -> void:
+	if not parked:
+		return
+	parked = false
+	var tree := get_tree()
+	var old := tree.current_scene
+	tree.current_scene = self
+	if old and old != self:
+		old.queue_free()
+	process_mode = Node.PROCESS_MODE_INHERIT
+	visible = true
+	for c in _park_vis:
+		if is_instance_valid(c):
+			c.visible = true
+	_park_vis.clear()
+	for w in find_children("*", "WorldEnvironment", true, false):
+		(w as WorldEnvironment).environment = _park_env
+	if is_instance_valid(_park_cam):
+		_park_cam.make_current()
+	apply_quality()
+	if Game.music:
+		Game.music.stop()
+	if hud:
+		hud.release_all()
+		if not spectating:
+			hud._move_fps(true)
+	if _park_later.is_valid():
+		var f := _park_later
+		_park_later = Callable()
+		f.call()
+
+## desistiu da partida guardada: conta como saída (igual ao DESISTIR da partida) e some sem trocar de tela
+func drop_parked() -> void:
+	if not ended:
+		leave_to_lobby(false)
+	queue_free()

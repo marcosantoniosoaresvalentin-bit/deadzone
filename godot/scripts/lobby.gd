@@ -103,6 +103,8 @@ func _ready() -> void:
 	if not NewsCards.seen and not OS.get_cmdline_user_args().has("--semnovidades"):
 		NewsCards.seen = true
 		get_tree().create_timer(0.7).timeout.connect(news)
+	else:
+		get_tree().create_timer(0.7).timeout.connect(_after_news)
 
 ## só no computador (fotos de teste): --vestir, --girar=graus, --inventario, --actshot=arquivo.png
 func _test_args() -> void:
@@ -842,6 +844,15 @@ func news() -> void:
 	var nc: CanvasLayer = NewsCards.new()
 	nc.set("lobby", self)
 	add_child(nc)
+	nc.tree_exited.connect(func(): if bool(nc.get("_closing")): _after_news())   # fechou pelo X
+
+## novidades fechadas (X): se a internet caiu numa partida e o jogo foi reiniciado, pergunta se continua
+func _after_news() -> void:
+	if not is_inside_tree() or is_queued_for_deletion() or get_tree().current_scene != self:
+		return
+	var w := get_tree().root.get_node_or_null("VigiaInternet")
+	if w and w.get("ui") and w.ui.has_method("offer"):
+		w.ui.offer()
 
 ## PASSE DE BATALHA em tela cheia (scripts/battle_pass_screen.gd)
 func _pass() -> void:

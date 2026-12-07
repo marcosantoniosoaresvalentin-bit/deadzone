@@ -18,14 +18,16 @@ var online := false
 var cap: Label
 var http: HTTPRequest
 var _try := 0
+static var _goto_done := false
 var _net_wait := -1.0
 
 func _ready() -> void:
 	Game.init()
 	Game.music.call_deferred("loading")    # música da tela de carregamento
 	for a in OS.get_cmdline_user_args():
-		if a.begins_with("--goto="):
-			NEXT = a.substr(7)     # teste no computador: abre outra tela direto
+		if a.begins_with("--goto=") and not _goto_done:
+			NEXT = a.substr(7)     # teste no computador: abre outra tela direto (só na primeira vez)
+			_goto_done = true
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	var bg := TextureRect.new()
 	bg.texture = load("res://assets/ui/load0.jpg")

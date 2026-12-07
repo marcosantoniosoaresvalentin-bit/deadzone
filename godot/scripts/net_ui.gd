@@ -3,7 +3,8 @@
 ##    bloqueia nada (o jogo segue normal). Aparece na primeira falha ou quando a resposta demora.
 ##  - CAIU: escurece a tela por cima (o jogo continua rodando por baixo: bots, zona, parceiros), Wi-Fi
 ##    vermelho cortado, "SEM CONEXÃO" e REINICIAR (recarrega o jogo: tela de carregamento, que só entra com
-##    internet). Bloqueia os toques e solta os controles (o personagem fica parado).
+##    internet; a partida fica guardada e, no lobby, depois de fechar as novidades, o jogador escolhe
+##    CONTINUAR ou DESISTIR). Bloqueia os toques e solta os controles (o personagem fica parado).
 ##  - VOLTOU: no lobby o aviso some sozinho. Na partida:
 ##      partida já acabou para o jogador (morreu sozinho, equipe venceu/perdeu) -> some (fica a tela final);
 ##      ainda vivo, ou em equipe com parceiro vivo (mesmo caído/morto) -> CONTINUAR ou DESISTIR;
@@ -37,7 +38,7 @@ class WifiIcon extends Control:
 			draw_line(a, b, Color(0, 0, 0, 0.6), s * 0.13, true)
 			draw_line(a, b, col, s * 0.08, true)
 
-var state := "ok"            # ok, weak, down, back
+var state := "ok"            # ok, weak, down, back, back_wait, parked (pergunta no lobby)
 var root: Control
 var dim: ColorRect
 var card: Panel
@@ -113,18 +114,18 @@ func _layout() -> void:
 func _show(st: String) -> void:
 	state = st
 	visible = st != "ok"
-	dim.visible = st == "down" or st == "back"
+	dim.visible = st == "down" or st == "back" or st == "parked"
 	icon.cut = st == "down"
-	icon.lit = 3.0 if st == "back" else (0.0 if st == "down" else icon.lit)
-	icon.col = Color(0.4, 0.9, 0.5) if st == "back" else RED
+	icon.lit = 3.0 if st == "back" or st == "parked" else (0.0 if st == "down" else icon.lit)
+	icon.col = Color(0.4, 0.9, 0.5) if st == "back" or st == "parked" else RED
 	var sb = card.get_theme_stylebox("panel")
 	if sb is StyleBoxFlat:
-		(sb as StyleBoxFlat).border_color = Color(0.4, 0.9, 0.5, 0.55) if st == "back" else Color(1, 0.3, 0.25, 0.55)
-	title.text = {"down": "SEM CONEXÃO", "back": "PARTIDA EM ANDAMENTO"}.get(st, "")
-	sub.text = {"down": "Verifique o Wi-Fi ou os dados móveis", "back": "A conexão voltou"}.get(st, "")
+		(sb as StyleBoxFlat).border_color = Color(0.4, 0.9, 0.5, 0.55) if st == "back" or st == "parked" else Color(1, 0.3, 0.25, 0.55)
+	title.text = {"down": "SEM CONEXÃO", "back": "PARTIDA EM ANDAMENTO", "parked": "PARTIDA EM ANDAMENTO"}.get(st, "")
+	sub.text = {"down": "Verifique o Wi-Fi ou os dados móveis", "back": "A conexão voltou", "parked": "Sua partida ficou guardada"}.get(st, "")
 	b_restart.visible = st == "down"
-	b_quit.visible = st == "back"
-	b_cont.visible = st == "back"
+	b_quit.visible = st == "back" or st == "parked"
+	b_cont.visible = st == "back" or st == "parked"
 	if st == "down":
 		_hold()
 	_layout()
@@ -151,7 +152,8 @@ func ok() -> void:
 		"down":
 			var m := _match()
 			if m == null:
-				_show("ok")                       # lobby e outras telas: segue normal
+				# lobby e outras telas: segue normal (ou volta a pergunta da partida guardada)
+				_show("parked" if _offered and _parked_ok() else "ok")
 			elif bool(m.get("ended")):
 				_show("ok")                       # a tela final já está por baixo
 			else:
@@ -164,6 +166,12 @@ func _match() -> Node:
 func _process(dt: float) -> void:
 	_t += dt
 	_weak_hold -= dt
+	if parked != null:
+		var cs := get_tree().current_scene
+		if cs != null and cs != parked and cs.scene_file_path == MATCH:
+			_drop_parked()                    # entrou em outra partida: a guardada conta como desistência
+			if state == "parked":
+				_show("ok")
 	match state:
 		"weak":
 			# ondas apagando uma por uma e voltando, piscando
@@ -210,21 +218,74 @@ func _hold() -> void:
 	if p:
 		p.move_in = Vector2.ZERO
 
+## REINICIAR: recarrega o jogo (tela de carregamento, que só passa com internet -> lobby). A partida em
+## andamento não acaba: fica guardada (main.gd park) e, no lobby, depois que o jogador fecha as novidades,
+## aparece CONTINUAR / DESISTIR (offer); morto sozinho, ela volta direto para mostrar a tela final.
 func _restart() -> void:
 	_show("ok")
 	get_tree().paused = false
+	load("res://scripts/news_cards.gd").seen = false      # recarregou: as novidades aparecem de novo
+	if get_parent() and get_parent().get("_fails") != null:
+		get_parent()._fails = 0                # recomeça a contagem (a tela de carregamento já exige internet)
 	var m := _match()
-	if m and not bool(m.get("ended")) and m.has_method("leave_to_lobby"):
-		var mn = m.get("mnet")
-		if mn:
-			mn.leave()
+	if m and not bool(m.get("ended")) and m.has_method("park"):
+		_drop_parked()
+		m.park()
+		parked = m
+		var ph := Node.new()                  # a troca de tela libera esta no lugar da partida
+		get_tree().root.add_child(ph)
+		get_tree().current_scene = ph
 	get_tree().change_scene_to_file(START)
 
 func _resume() -> void:
+	if state == "parked" and _parked_ok():
+		var m := parked
+		parked = null
+		_show("ok")
+		m.unpark()
+		return
 	_show("ok")
 
 func _give_up() -> void:
+	if state == "parked":
+		_drop_parked()
+		_show("ok")
+		return
 	_show("ok")
 	var m := _match()
 	if m:
 		m.leave_to_lobby()
+
+# ---------------- partida guardada ----------------
+var parked: Node = null
+var _offered := false
+
+func _parked_ok() -> bool:
+	if parked != null and not is_instance_valid(parked):
+		parked = null
+	return parked != null
+
+func _drop_parked() -> void:
+	if _parked_ok():
+		parked.drop_parked()
+	parked = null
+	_offered = false
+
+## o lobby chama quando as novidades fecham (ou logo que entra, se não tiver novidades)
+func offer() -> void:
+	if not _parked_ok():
+		return
+	var m := parked
+	if bool(m.get("ended")):
+		_drop_parked()
+		return
+	var p = m.get("player")
+	var b = m.get("bots")
+	var can: bool = (p != null and not p.dead) or (b != null and int(b.team_size) > 1 and m.team_alive())
+	if not can:
+		parked = null                         # morto sozinho / equipe sem ninguém: direto para a tela final
+		m.unpark()
+		return
+	_offered = true
+	if state == "ok" or state == "weak":
+		_show("parked")
