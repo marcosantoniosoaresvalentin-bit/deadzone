@@ -1950,6 +1950,6 @@ func _physics_process(dt: float) -> void:
 	var t0 := Time.get_ticks_usec()
 	if int(inv.bag) != _bag_on:
 		_bag_on = int(inv.bag)
-		preload("res://scripts/mochila.gd").wear(model, _bag_on)
+		preload("res://scripts/mochila.gd").wear(model, _bag_on, load("res://scripts/outfit.gd").bag_skin(_bag_on))
 	_physics_process_dz(dt)
 	preload("res://scripts/perf.gd").add("jogador(f)", t0)

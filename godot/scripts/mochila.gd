@@ -7,6 +7,41 @@ const FIT := {"m": [0.0, -0.112, 1.0], "f": [-0.055, -0.098, 0.94]}
 
 static var _cache := {}
 
+## skins de mochila: só mudam a cor/estampa de cada parte (nome da superfície da malha). Ficam na loja como roupa
+## (outfit.gd, BAGS) e vestidas em Game.profile.outfit["bag1"/"bag2"/"bag3"]
+const SKINS := {
+	"pixel_rubro": {"lona": "shader:res://assets/items/mochila_pixel.gdshader", "fundo": Color(0.04, 0.04, 0.045),
+		"fita": Color(0.6, 0.06, 0.07), "etiq": Color(0.9, 0.66, 0.2), "metal": Color(0.95, 0.72, 0.25), "tela": Color(0.08, 0.08, 0.09)},
+}
+
+## aplica a skin nas superfícies de uma malha de mochila (mi); "" = original
+static func paint(mi: MeshInstance3D, skin: String) -> void:
+	var S: Dictionary = SKINS.get(skin, {})
+	for i in mi.mesh.get_surface_count():
+		mi.set_surface_override_material(i, null)
+		var nm := String(mi.mesh.surface_get_name(i))
+		if not S.has(nm):
+			continue
+		var src := mi.mesh.surface_get_material(i) as StandardMaterial3D
+		if S[nm] is String and String(S[nm]).begins_with("shader:"):
+			var sm := ShaderMaterial.new()
+			sm.shader = load(String(S[nm]).substr(7))
+			if src and src.albedo_texture:
+				sm.set_shader_parameter("tecido", src.albedo_texture)
+			mi.set_surface_override_material(i, sm)
+		elif src:
+			var m := src.duplicate() as StandardMaterial3D
+			m.albedo_color = S[nm]
+			if nm == "metal" or nm == "etiq":
+				m.metallic = 0.85
+				m.roughness = 0.3
+			mi.set_surface_override_material(i, m)
+
+## cor da fita solta (pontas que balançam) com a skin
+static func strap_color(skin: String, base: Color) -> Color:
+	var S: Dictionary = SKINS.get(skin, {})
+	return S.get("fita", base)
+
 ## part: "" = mochila do chão, "_corpo" = corpo que balança nas costas, "_alcas" = alças nos ombros
 static func mesh(lv: int, part := "") -> ArrayMesh:
 	var key := "%d%s" % [clampi(lv, 1, 3), part]
@@ -14,8 +49,8 @@ static func mesh(lv: int, part := "") -> ArrayMesh:
 		_cache[key] = load("res://assets/items/mochila%s.res" % key)
 	return _cache[key]
 
-## põe (lv > 0) ou tira (lv = 0) a mochila das costas do personagem feito por DZChar.make
-static func wear(model: Node3D, lv: int) -> void:
+## põe (lv > 0) ou tira (lv = 0) a mochila das costas do personagem feito por DZChar.make; skin = skin daquele nível
+static func wear(model: Node3D, lv: int, skin := "") -> void:
 	if model == null:
 		return
 	var sk: Skeleton3D = DZAnim.find_skeleton(model)
@@ -31,3 +66,8 @@ static func wear(model: Node3D, lv: int) -> void:
 	f.name = "Mochila"
 	f.setup(model, sk, clampi(lv, 1, 3), FIT.get(String(model.get_meta("ch", "m")), FIT["m"]))
 	sk.add_child(f)
+	if skin != "" and SKINS.has(skin) and f.corpo:
+		paint(f.corpo, skin)
+		paint(f.alcas, skin)
+		if f.mat:
+			f.mat.albedo_color = strap_color(skin, f.mat.albedo_color)

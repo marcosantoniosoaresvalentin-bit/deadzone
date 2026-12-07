@@ -39,6 +39,11 @@ const SETS := {
 ## calçados: nenhum no momento (o Tênis DZ Low saiu do jogo); o lugar fica para os próximos
 const SHOES := {}
 ## calças: "bp" = só tem quem pegou no passe (fica em Game.profile.bp_items)
+## skins de mochila (só a aparência; o nível da mochila continua vindo do jogo). "lv" = nível, "skin" = mochila.gd SKINS
+const BAGS := {
+	"mochila1_pixel_rubro": {"name": "Mochila Pixel Rubro", "desc": "Mochila nível 1: camuflagem digital vermelha, preta e grafite, fitas vermelhas e detalhes dourados",
+		"rar": "epico", "price": 1200, "lv": 1, "skin": "pixel_rubro"},
+}
 ## Parâmetros: tex (tecido), esc, sat, dark, joelho, cargo, cinto, vivo (cor + largura), punho, cuff (barra, cm), solta (folga embaixo)
 const PANTS := {
 	"calca_exercito": {"name": "Calça Mata Fechada", "desc": "Camuflada de mata, cinto tático, bolsos laterais e joelho reforçado", "rar": "epico", "bp": "s1_ca_exercito"},
@@ -90,12 +95,12 @@ static func has(id: String) -> bool:
 	return false
 
 static func owned() -> Array:
-	return (SETS.keys() + SHIRTS.keys() + PANTS.keys() + SHOES.keys()).filter(func(id): return has(String(id)) and not info(String(id)).has("set"))
+	return (SETS.keys() + SHIRTS.keys() + PANTS.keys() + SHOES.keys() + BAGS.keys()).filter(func(id): return has(String(id)) and not info(String(id)).has("set"))
 
 ## à venda na loja (conjuntos primeiro)
 static func for_sale() -> Array:
 	var out := []
-	for D in [SETS, SHIRTS, PANTS, SHOES]:
+	for D in [SETS, SHIRTS, PANTS, SHOES, BAGS]:
 		for id in D:
 			if (D[id] as Dictionary).has("price") or (D[id] as Dictionary).has("dz"):
 				out.append(String(id))
@@ -125,6 +130,8 @@ static func buy(id: String) -> bool:
 	return true
 
 static func slot_of(id: String) -> String:
+	if BAGS.has(id):
+		return "bag%d" % int(BAGS[id].lv)
 	if SETS.has(id):
 		return "set"
 	if SHOES.has(id):
@@ -132,6 +139,8 @@ static func slot_of(id: String) -> String:
 	return "pants" if PANTS.has(id) else "shirt"
 
 static func info(id: String) -> Dictionary:
+	if BAGS.has(id):
+		return BAGS[id]
 	if SETS.has(id):
 		return SETS[id]
 	if SHOES.has(id):
@@ -172,6 +181,11 @@ static func set_equipped(id: String, slot := "") -> void:
 		o["set"] = ""                 # vestir camisa ou calça avulsa tira o conjunto
 	Game.profile["outfit"] = o
 	Game.save()
+
+## skin da mochila daquele nível que o jogador vestiu ("" = original)
+static func bag_skin(lv: int) -> String:
+	var id := equipped("bag%d" % lv)
+	return String(BAGS[id].skin) if BAGS.has(id) else ""
 
 ## veste tudo o que está no perfil
 static func apply_all(root: Node3D) -> void:

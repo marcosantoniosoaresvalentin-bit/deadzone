@@ -30,7 +30,7 @@ const RAR_TABS := [["", "Todos"], ["lendario", "Lendário"], ["epico", "Épico"]
 const CATS := [
 	["armas", "ARMAS", "rifle", []],
 	["roupas", "ROUPAS", "shirt", [["conj", "CONJUNTOS", "hanger"], ["cima", "CAMISAS", "shirt"], ["calca", "CALÇAS", "pants"], ["pe", "CALÇADOS", "shoe"]]],
-	["acess", "ACESSÓRIOS", "hat", []],
+	["acess", "ACESSÓRIOS", "hat", [["mochila", "MOCHILAS", "bag"]]],
 	["oculos", "ÓCULOS", "glasses", []],
 	["masc", "MÁSCARAS", "mask", []],
 	["veic", "VEÍCULOS", "car", [["aviao", "AVIÃO", "plane"], ["heli", "HELICÓPTERO", "heli"], ["moto", "MOTO", "moto"],
@@ -320,6 +320,11 @@ func items() -> Array:
 			for id in Outfit.SHOES:
 				if Outfit.has(id):
 					out.append(_cloth(id, "shoes"))
+	elif cat == "acess":
+		if sub == "" or sub == "mochila":
+			for id in Outfit.BAGS:
+				if Outfit.has(id):
+					out.append(_cloth(id, Outfit.slot_of(id)))
 	elif cat == "veic":
 		for K in VS.KINDS:
 			var k := String(K[0])
@@ -469,6 +474,9 @@ func _pick(e: Dictionary) -> void:
 			Outfit.apply_shoes(show.ch, String(e.id))
 		elif e.kind == "pants":
 			Outfit.apply_pants(show.ch, String(e.id))
+		elif String(e.kind).begins_with("bag"):
+			var B: Dictionary = Outfit.BAGS[String(e.id)]
+			preload("res://scripts/mochila.gd").wear(show.ch, int(B.lv), String(B.skin))
 		elif e.kind == "set":
 			var st: Dictionary = Outfit.SETS[String(e.id)]
 			Outfit.apply(show.ch, String(st.top))

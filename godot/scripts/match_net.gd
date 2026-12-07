@@ -327,10 +327,12 @@ func _peer_state(pid: String, m: Dictionary) -> void:
 		OF.apply(e.model, String(m.get("o", "")))
 		OF.apply_pants(e.model, String(m.get("p", "")))
 		OF.apply_shoes(e.model, String(m.get("t", "")))
-	var bag := int(m.get("b", 0))     # mochila nas costas (mochila.gd)
-	if bag != int(e.get("bag", 0)):
+	var bag := int(m.get("b", 0))     # mochila nas costas (mochila.gd) e a skin dela
+	var bs := String(m.get("bs", ""))
+	if bag != int(e.get("bag", 0)) or bs != String(e.get("bs", "")):
 		e["bag"] = bag
-		preload("res://scripts/mochila.gd").wear(e.model, bag)
+		e["bs"] = bs
+		preload("res://scripts/mochila.gd").wear(e.model, bag, bs)
 	# paraquedas
 	var chute_on: bool = anim.begins_with("Chute")
 	if chute_on and e.chute == null:
@@ -447,7 +449,7 @@ func _send_me() -> void:
 	var st := {"n": Game.profile.name, "x": snappedf(p.x, 0.01), "y": snappedf(p.y, 0.01), "z": snappedf(p.z, 0.01),
 		"r": snappedf(player.model.rotation.y, 0.01), "a": player._cur_anim, "d": player.dead, "dn": player.downed, "hp": int(player.hp),
 		"dhp": int(player.down_hp), "fl": player.fling_t > 0.0, "air": int(player.air), "st": int(player.stance), "w": w.get("id", ""),
-		"o": OF.equipped(), "t": OF.equipped("shoes"), "p": OF.equipped("pants"), "c": DZChar.mine(), "b": int(player.inv.bag),
+		"o": OF.equipped(), "t": OF.equipped("shoes"), "p": OF.equipped("pants"), "c": DZChar.mine(), "b": int(player.inv.bag), "bs": OF.bag_skin(int(player.inv.bag)),
 		# números ao vivo para quem está assistindo (espectador.gd): abates, dano, tempo vivo e foto
 		"k": int(bots.kills), "dg": int(bots.dmg_by_player), "tm": int(get_parent().get("alive_t")), "pic": int(Game.profile.get("pic", 0))}
 	if int(player.air) != 0:
