@@ -92,45 +92,105 @@ def sparkle(d, cx, cy, r, col):
     d.polygon(pts, fill=col + (255,))
 
 
+def _bez(p0, p1, p2, p3, n):
+    out = []
+    for i in range(n + 1):
+        t = i / n
+        u = 1 - t
+        out.append((u ** 3 * p0[0] + 3 * u * u * t * p1[0] + 3 * u * t * t * p2[0] + t ** 3 * p3[0],
+                    u ** 3 * p0[1] + 3 * u * u * t * p1[1] + 3 * u * t * t * p2[1] + t ** 3 * p3[1]))
+    return out
+
+
 def shark(img):
-    """boca de tubarão aberta no nariz (direita da imagem) e olho bravo acima"""
-    d = ImageDraw.Draw(img, "RGBA")
-    xa, ya = px(-6.0, 1.35)          # canto de trás da boca
-    xt, yt = px(-10.9, 1.9)          # ponta da frente (de cima)
-    xb, yb = px(-10.5, 0.55)         # ponta da frente (de baixo)
-    up = [(xa, ya)]
-    lo = [(xa, ya)]
-    for i in range(1, 21):
-        f = i / 20
-        up.append((xa + (xt - xa) * f, ya + (yt - ya) * f - math.sin(f * math.pi) * 34))
-        lo.append((xa + (xb - xa) * f, ya + (yb - ya) * f + math.sin(f * math.pi) * 52))
+    """boca de tubarão clássica de avião: sorriso comprido que afina no canto de trás e abre na frente (nariz,
+    direita da imagem), fileiras de dentes que diminuem perto do canto, garganta em degradê, contorno preto com
+    friso branco, e olho amendoado com sobrancelha brava. Desenhado em 4x e reduzido (bordas lisas)."""
+    S = 4
+    big = Image.new("RGBA", (W * S, H * S), (0, 0, 0, 0))
+    d = ImageDraw.Draw(big, "RGBA")
+
+    def P(z, y):
+        x, yy = px(z, y)
+        return (x * S, yy * S)
+    # canto (trás) e as duas bordas até o nariz
+    c = P(-5.6, 1.75)
+    up = _bez(c, P(-7.2, 1.55), P(-9.4, 1.62), P(-11.15, 2.05), 60)
+    lo = _bez(c, P(-7.0, 1.05), P(-9.2, 0.3), P(-10.95, 0.6), 60)
     mouth = up + lo[::-1]
-    d.polygon([(x + 6, y + 8) for x, y in mouth], fill=(0, 0, 0, 140))
-    d.polygon(mouth, fill=BLACK + (255,))
-    inner = [(x + (xa - x) * 0.0, y) for x, y in mouth]
-    # garganta vermelha escura com degradê para o fundo
+    # friso branco por fora, contorno preto e a garganta
+    def grow(pts, k):
+        cx = sum(p[0] for p in pts) / len(pts)
+        cy = sum(p[1] for p in pts) / len(pts)
+        return [(cx + (x - cx) * k, cy + (y - cy) * k) for x, y in pts]
+    d.polygon([(x + 10 * S, y + 12 * S) for x, y in grow(mouth, 1.0)], fill=(0, 0, 0, 120))
+    d.polygon(grow(mouth, 1.10), fill=WHITE + (255,))
+    d.polygon(grow(mouth, 1.05), fill=BLACK + (255,))
+    # garganta: vermelho nas bordas escurecendo suave para o fundo (mancha borrada recortada na boca)
+    throat = Image.new("RGBA", big.size, (185, 16, 38, 255))
+    dark = Image.new("RGBA", big.size, (0, 0, 0, 0))
     cx = sum(p[0] for p in mouth) / len(mouth)
     cy = sum(p[1] for p in mouth) / len(mouth)
-    sh = [(cx + (x - cx) * 0.9, cy + (y - cy) * 0.86) for x, y in mouth]
-    d.polygon(sh, fill=(150, 0, 30, 255))
-    sh2 = [(cx + (x - cx) * 0.55 + 10, cy + (y - cy) * 0.5) for x, y in mouth]
-    d.polygon(sh2, fill=(70, 0, 20, 255))
-    # dentes: triângulos brancos nas duas bordas
-    for edge, sgn in ((up, 1), (lo, -1)):
-        for i in range(2, len(edge) - 1, 2):
-            (x0, y0), (x1, y1) = edge[i - 1], edge[i + 1]
+    ImageDraw.Draw(dark).polygon([(cx + (x - cx) * 0.55 + 40 * S, cy + (y - cy) * 0.45) for x, y in mouth], fill=(40, 0, 10, 255))
+    throat.alpha_composite(dark.filter(ImageFilter.GaussianBlur(22 * S)))
+    mm = Image.new("L", big.size, 0)
+    ImageDraw.Draw(mm).polygon(mouth, fill=255)
+    big.paste(throat, (0, 0), mm)
+    d = ImageDraw.Draw(big, "RGBA")
+    # dentes: espaçados pelo comprimento da borda, tamanho pela abertura da boca naquele ponto
+    def teeth(edge, other, sgn):
+        L = [0.0]
+        for i in range(1, len(edge)):
+            L.append(L[-1] + math.dist(edge[i], edge[i - 1]))
+        tot = L[-1]
+        n = 13
+        for k in range(n):
+            f0 = 0.10 + 0.88 * k / n
+            f1 = 0.10 + 0.88 * (k + 1) / n
+            def at(f):
+                t = f * tot
+                j = next(i for i in range(1, len(L)) if L[i] >= t)
+                a = (t - L[j - 1]) / max(1e-6, L[j] - L[j - 1])
+                return (edge[j - 1][0] + (edge[j][0] - edge[j - 1][0]) * a, edge[j - 1][1] + (edge[j][1] - edge[j - 1][1]) * a), j
+            (x0, y0), _ = at(f0)
+            (x1, y1), j = at(f1)
             mx, my = (x0 + x1) / 2, (y0 + y1) / 2
-            ln = 26 + 10 * math.sin(i / len(edge) * math.pi)
-            tri = [(x0, y0 + sgn * 3), (x1, y1 + sgn * 3), (mx + 2, my + sgn * ln)]
-            d.polygon(tri, fill=WHITE + (255,), outline=BLACK + (255,), width=3)
-    # olho bravo
-    ex, ey = px(-8.6, 2.75)
-    d.polygon([(ex - 52, ey - 6), (ex + 50, ey - 30), (ex + 58, ey + 18), (ex - 40, ey + 24)], fill=BLACK + (255,))
-    d.ellipse((ex - 36, ey - 18, ex + 44, ey + 22), fill=WHITE + (255,), outline=BLACK + (255,), width=5)
-    d.ellipse((ex - 4, ey - 12, ex + 26, ey + 18), fill=(255, 120, 0, 255))
-    d.ellipse((ex + 4, ey - 4, ex + 18, ey + 10), fill=BLACK + (255,))
-    d.ellipse((ex + 12, ey - 8, ex + 18, ey - 2), fill=(255, 255, 255, 255))
-    d.polygon([(ex - 56, ey - 22), (ex + 60, ey - 50), (ex + 62, ey - 30), (ex - 50, ey - 8)], fill=BLACK + (255,))
+            gap = abs(other[min(j, len(other) - 1)][1] - edge[j][1])
+            ln = gap * 0.42
+            tip = (mx + (x1 - x0) * 0.12, my + sgn * ln)
+            tri = [(x0, y0), (x1, y1), tip]
+            d.polygon(tri, fill=(236, 232, 220, 255), outline=BLACK + (255,), width=2 * S)
+            # sombra no lado de trás do dente
+            d.polygon([(mx, my), (x1, y1), tip], fill=(196, 190, 178, 255))
+            d.line([(x0, y0), (x1, y1)], fill=BLACK + (255,), width=3 * S)
+    teeth(up, lo, 1)
+    teeth(lo, up, -1)
+    # reforça a linha da boca por cima das raízes dos dentes
+    d.line(up, fill=BLACK + (255,), width=7 * S, joint="curve")
+    d.line(lo, fill=BLACK + (255,), width=7 * S, joint="curve")
+    # olho amendoado com íris amarela, pupila de fenda e sobrancelha brava
+    ex, ey = P(-8.7, 2.85)
+    r = 30 * S
+    eye = _bez((ex - r * 1.6, ey + r * 0.15), (ex - r * 0.6, ey - r * 1.0), (ex + r * 0.8, ey - r * 0.9), (ex + r * 1.5, ey - r * 0.1), 30) + \
+        _bez((ex + r * 1.5, ey - r * 0.1), (ex + r * 0.8, ey + r * 0.9), (ex - r * 0.6, ey + r * 0.8), (ex - r * 1.6, ey + r * 0.15), 30)
+    d.polygon(grow(eye, 1.22), fill=BLACK + (255,))
+    d.polygon(eye, fill=WHITE + (255,))
+    d.ellipse((ex - r * 0.75, ey - r * 0.75, ex + r * 0.75, ey + r * 0.75), fill=(255, 200, 20, 255))
+    d.ellipse((ex - r * 0.5, ey - r * 0.5, ex + r * 0.5, ey + r * 0.5), fill=(255, 120, 0, 255))
+    d.ellipse((ex - r * 0.16, ey - r * 0.62, ex + r * 0.16, ey + r * 0.62), fill=BLACK + (255,))
+    d.ellipse((ex + r * 0.18, ey - r * 0.45, ex + r * 0.42, ey - r * 0.2), fill=(255, 255, 255, 230))
+    # pálpebra de cima (corta o olho, cara de bravo) e sobrancelha
+    lid = [(ex - r * 1.9, ey - r * 0.25), (ex + r * 1.8, ey - r * 0.75), (ex + r * 1.8, ey - r * 1.6), (ex - r * 1.9, ey - r * 1.6)]
+    d.polygon(lid, fill=(0, 0, 0, 0))
+    m = Image.new("L", big.size, 0)
+    ImageDraw.Draw(m).polygon(lid, fill=255)
+    big.paste((0, 0, 0, 0), (0, 0), m)
+    d = ImageDraw.Draw(big, "RGBA")
+    d.line([(ex - r * 1.9, ey - r * 0.25), (ex + r * 1.8, ey - r * 0.75)], fill=BLACK + (255,), width=6 * S)
+    d.polygon([(ex - r * 2.1, ey - r * 0.75), (ex + r * 2.0, ey - r * 1.45), (ex + r * 2.1, ey - r * 1.0), (ex - r * 1.9, ey - r * 0.35)],
+              fill=BLACK + (255,))
+    small = big.resize((W, H), Image.LANCZOS)
+    img.alpha_composite(small)
 
 
 def main():
