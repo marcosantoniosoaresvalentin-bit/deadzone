@@ -209,10 +209,7 @@ func _header() -> void:
 		DZUI.hit(p, func(): _open_shop(tb))
 
 func _open_shop(tab: String) -> void:
-	var sh: CanvasLayer = load("res://scripts/shop.gd").new()
-	add_child(sh)
-	if tab != "dz":
-		sh.call_deferred("show_tab", tab)
+	preload("res://scripts/shop.gd").open_recarga(self, tab)
 
 # ---------------- temporada ----------------
 ## temporada = mês do calendário (a 1ª é dezembro de 2026)

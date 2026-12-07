@@ -235,10 +235,7 @@ func _header() -> void:
 		DZUI.hit(p, func(): _open_shop(tb))
 
 func _open_shop(t: String) -> void:
-	var sh: CanvasLayer = load("res://scripts/shop.gd").new()
-	add_child(sh)
-	if t != "dz":
-		sh.call_deferred("show_tab", t)
+	preload("res://scripts/shop.gd").open_recarga(self, t)
 
 ## abas da esquerda
 func _side() -> void:

@@ -734,10 +734,13 @@ func _ranking() -> void:
 	add_child(rk)
 
 ## loja em tela cheia (scripts/shop.gd); "tab" abre direto numa seção
-func _shop(tab := "dz") -> void:
+func _shop(tab := "skin") -> void:
+	if tab == "dz" or tab == "din":
+		preload("res://scripts/shop.gd").open_recarga(self, tab)      # moedas e dinheiro: tela de RECARGA
+		return
 	var sh: CanvasLayer = load("res://scripts/shop.gd").new()
 	add_child(sh)
-	if tab != "dz":
+	if tab != "skin":
 		sh.call_deferred("show_tab", tab)
 
 ## PERSONAGENS em tela cheia (scripts/char_select.gd): escolher com qual personagem jogar

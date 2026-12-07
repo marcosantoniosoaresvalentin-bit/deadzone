@@ -1,7 +1,6 @@
-## LOJA (tela cheia, por cima do lobby): nome DEADZONE no canto de cima à esquerda, saldo das duas moedas
-## no canto de cima à direita, menu de seções na esquerda e os pacotes no meio.
-##  - MOEDAS DZ: pacotes de moedas DZ (100 a 10.000, com bônus nos maiores)
-##  - DINHEIRO: pacotes de dinheiro (o maço de notas), mesma lógica
+## LOJA DE ITENS (tela cheia, por cima do lobby): nome DEADZONE no canto de cima à esquerda, saldo das duas moedas
+## no canto de cima à direita, menu de seções na esquerda e os itens no meio. Comprar moedas e dinheiro fica na
+## RECARGA, uma tela separada (recarga.gd, aberta pelo + do saldo); os pacotes são desenhados aqui (_packs).
 ##  - SKINS: roupas (camisetas, shorts, calças e conjuntos) compradas com o dinheiro (as notas); vão para o inventário
 ##  - as outras seções ainda não têm itens
 ## Pacotes de moedas e de dinheiro ainda não são vendidos de verdade: tocar em comprar mostra "EM BREVE".
@@ -12,7 +11,7 @@ const RED2 := Color(0.55, 0.05, 0.06)
 const YEL := Color(1.0, 0.79, 0.2)
 const DZ_PACKS := [[100, 0, "4,99"], [500, 10, "19,99"], [1000, 20, "34,99"], [5000, 35, "99,99"], [10000, 50, "199,99"]]
 const CASH_PACKS := [[1000, 0, "2,99"], [5000, 10, "9,99"], [12000, 20, "19,99"], [30000, 35, "49,99"], [75000, 50, "99,99"]]
-const TABS := [["dz", "MOEDAS DZ", ""], ["din", "DINHEIRO", ""], ["of", "OFERTAS", "star"], ["pass", "PASSE DE BATALHA", "pass"],
+const TABS := [["of", "OFERTAS", "star"], ["pass", "PASSE DE BATALHA", "pass"],
 	["pac", "PACOTES", "box"], ["skin", "SKINS", "shirt"], ["arma", "ARMAS", "gun"], ["veic", "VEÍCULOS", "car"], ["item", "ITENS", "bag"]]
 
 var root: Control
@@ -92,7 +91,19 @@ func _ready() -> void:
 	tl.size = Vector2(560, 100)
 	tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_toast_l = tl
-	show_tab("dz")
+	show_tab(first_tab())
+
+func first_tab() -> String:
+	return "skin"
+
+## + do saldo: abre a RECARGA (tela separada)
+func _plus(tb: String) -> void:
+	open_recarga(get_parent(), tb)
+
+static func open_recarga(parent: Node, tb := "dz") -> void:
+	var r: CanvasLayer = load("res://scripts/recarga.gd").new()
+	r.set("start", tb)
+	parent.add_child(r)
 
 ## nome do jogo: DEAD branco + ZONE vermelho, com a coroa em cima
 func _logo(at: Vector2) -> void:
@@ -131,7 +142,7 @@ func _wallet(vs: Vector2) -> void:
 		var plus := DZUI.panel(p, Vector2(206, 10), Vector2(36, 36), YEL, 8, Color(0, 0, 0, 0))
 		DZUI.icon(plus, "plus", Vector2(8, 8), 20, Color("1a1405"))
 		var tb: String = e[2]
-		DZUI.hit(p, func(): show_tab(tb))
+		DZUI.hit(p, func(): _plus(tb))
 
 func _menu() -> void:
 	var y := 112.0
@@ -152,7 +163,7 @@ func _menu() -> void:
 		var lb := DZUI.label(b, e[1], Vector2(66, 10), 22 if String(e[1]).length() < 12 else 18, Color.WHITE, true)
 		lb.size = Vector2(190, 32)
 		if k == "of":
-			var nv := DZUI.panel(b, Vector2(200, -6), Vector2(56, 20), RED, 4, Color(0, 0, 0, 0))
+			var nv := DZUI.panel(b, Vector2(198, 4), Vector2(56, 20), RED, 4, Color(0, 0, 0, 0))
 			var nl := DZUI.label(nv, "NOVO", Vector2(8, -1), 15, Color.WHITE, true)
 			nl.size = Vector2(44, 20)
 		DZUI.hit(b, func(): show_tab(k))
@@ -180,7 +191,11 @@ func show_tab(k: String) -> void:
 		var bp: CanvasLayer = load("res://scripts/battle_pass_screen.gd").new()
 		bp.set("layer_at", layer + 1)
 		add_child(bp)
-		show_tab("dz")
+		show_tab(first_tab())
+		return
+	if (k == "dz" or k == "din") and not has_method("is_recarga"):
+		open_recarga(get_parent(), k)      # moedas e dinheiro: na recarga
+		show_tab(first_tab())
 		return
 	if k == "dz":
 		_packs(DZ_PACKS, "dz", " DZ")
