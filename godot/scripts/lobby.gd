@@ -111,8 +111,6 @@ func _test_args() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a == "--vestir":
 			Outfit.apply(ch, "camiseta_deadzone")
-		elif a == "--calcar":
-			Outfit.apply_shoes(ch, "tenis_dz_low")
 		elif a.begins_with("--pescam="):
 			var v := a.substr(9).split(",")
 			var c1: Camera3D = get_viewport().get_camera_3d()
@@ -159,25 +157,6 @@ func _test_args() -> void:
 		elif a == "--perto":
 			var c: Camera3D = get_viewport().get_camera_3d()
 			c.look_at_from_position(Vector3(0, 1.32, 1.25), Vector3(0, 1.2, 0))
-		elif a == "--icone_tenis":
-			# foto do item: um tênis de lado, sem corpo, fundo transparente
-			Outfit.apply(ch, "")
-			Outfit.apply_shoes(ch, "tenis_dz_low")
-			for n in ch.find_children("*", "MeshInstance3D", true, false):
-				if n.name == "RB_Body":
-					n.visible = false
-			for c in get_children():
-				if c is CanvasLayer or c is Control:
-					c.visible = false
-				elif c is Node3D and c != ch and not (c is Light3D) and not (c is Camera3D):
-					c.visible = false
-			var we2: WorldEnvironment = find_children("*", "WorldEnvironment", false, false)[0]
-			we2.environment.background_mode = Environment.BG_CLEAR_COLOR
-			we2.environment.ambient_light_color = Color(0.9, 0.88, 0.85)
-			we2.environment.ambient_light_energy = 0.9
-			get_viewport().transparent_bg = true
-			if ui:
-				ui.visible = false
 		elif a == "--icone":
 			# foto do item: só a camiseta, sem corpo, fundo transparente
 			Outfit.apply(ch, "camiseta_deadzone")

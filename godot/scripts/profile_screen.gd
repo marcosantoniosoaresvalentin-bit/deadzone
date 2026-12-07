@@ -751,10 +751,10 @@ func _colec() -> void:
 	var W := _rw
 	_section(body, Vector2(0, 4), "COLEÇÃO")
 	var items := []
-	for id in Outfit.SHIRTS:
-		items.append(["Camisas", Outfit.SHIRTS[id].name, String(Outfit.SHIRTS[id].get("rar", "comum")), "res://assets/outfit/%s_icone.png" % id])
-	for id in Outfit.SHOES:
-		items.append(["Calçados", Outfit.SHOES[id].name, String(Outfit.SHOES[id].get("rar", "comum")), "res://assets/outfit/%s_icone.png" % id])
+	for id in Outfit.owned():
+		var it: Dictionary = Outfit.info(String(id))
+		var grp := {"shirt": "Camisas", "pants": "Calças", "shoes": "Calçados"}.get(Outfit.slot_of(String(id)), "Roupas")
+		items.append([grp, it.name, String(it.get("rar", "comum")), "res://assets/outfit/%s_icone.png" % id])
 	for id in EM.owned():
 		items.append(["Gestos", EM.LIST[id].name, String(EM.LIST[id].get("rar", "comum")), EM.LIST[id].icon])
 	items.append(["Pet", "Águia de Reconhecimento", "lendario", "res://assets/pet/aguia_icone.png"])

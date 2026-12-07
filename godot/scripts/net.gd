@@ -163,7 +163,7 @@ func _rx(k: String, m: Dictionary) -> void:
 			load("res://scripts/outfit.gd").apply(e.model, shirt)
 		var shoes := String(m.get("t", ""))
 		if shoes != String(e.get("shoes", "")):
-			e["shoes"] = shoes                 # tênis que o outro jogador calçou
+			e["shoes"] = shoes                 # calçado que o outro jogador calçou
 			load("res://scripts/outfit.gd").apply_shoes(e.model, shoes)
 		var pants := String(m.get("p", ""))
 		if pants != String(e.get("pants", "")):

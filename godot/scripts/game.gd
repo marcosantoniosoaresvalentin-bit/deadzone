@@ -13,7 +13,7 @@ const SAVE0 := "user://perfil.json"
 static var SAVE := SAVE0     # teste no computador: --perfil=nome usa outro arquivo (dois jogadores na mesma máquina)
 static var profile := {
 	"name": "Jogador", "id": "", "level": 1, "xp": 0, "coins": 25, "pass_level": 1, "pass_xp": 0,
-	"rank_pts": 0, "gift_day": "", "wins": 0, "kills": 0, "matches": 0, "outfit": {"shirt": "", "shoes": "tenis_dz_low"}, "pic": 0,
+	"rank_pts": 0, "gift_day": "", "wins": 0, "kills": 0, "matches": 0, "outfit": {"shirt": ""}, "pic": 0,
 }
 static var sel := {"tab": "br", "map": "Ilha Zona Morta", "team": "squad", "ranked": true, "fill": true}
 static var settings := {"quality": -1, "sens": 70, "sens_rd": 60, "sens_2x": 55, "sens_8x": 40, "sens_eye": 80, "show_fps": true, "fps60": true, "music": 70, "master": 100, "fire_aux": 1, "fire_mode": 0, "run_mode": 1, "crouch_mode": 0, "swap_btn": 1, "interact_mode": 0, "btn_alpha": 0, "auto_pick_on": true, "auto_gear": true, "auto_pick": {}}

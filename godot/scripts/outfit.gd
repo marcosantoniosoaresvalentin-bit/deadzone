@@ -6,22 +6,20 @@ extends RefCounted
 const SHIRTS := {
 	"camiseta_deadzone": {"name": "Camiseta Deadzone", "desc": "Preta, caveira na frente e DEADZONE nas costas", "print": "res://assets/outfit/camiseta_estampa.png", "rar": "epico", "bp": "s1_cm_caveira"},
 }
-const SHOES := {
-	"tenis_dz_low": {"name": "Tênis DZ Low", "desc": "Cano baixo de couro preto, branco e vermelho, raio vermelho na lateral", "rar": "raro"},
-}
+## calçados: nenhum no momento (o Tênis DZ Low saiu do jogo); o lugar fica para os próximos
+const SHOES := {}
 ## calças: "bp" = só tem quem pegou no passe (fica em Game.profile.bp_items)
 const PANTS := {
 	"calca_exercito": {"name": "Calça do Exército", "desc": "Camuflada woodland, cinto tático, bolsos laterais e joelho reforçado", "rar": "epico", "bp": "s1_ca_exercito"},
 }
 const WAIST := 101.0       # altura do cós da calça (cm, pose de descanso): cobre a cueca
-const CUFF := 9.5          # barra da calça (cai por cima do tênis)
+const CUFF := 9.5          # barra da calça (logo acima do tornozelo)
 const HEM := 88.0          # altura da barra (cm, pose de descanso)
 const SLEEVE := 19.0       # comprimento da manga a partir do ombro (cm)
 
 static var _mesh: ArrayMesh = null
 static var _shader: Shader = null
 
-static var _shoe_shader: Shader = null
 static var _pants_mesh: ArrayMesh = null
 static var _pants_shader: Shader = null
 
@@ -67,9 +65,7 @@ static func equipped(slot := "shirt") -> String:
 	var o = Game.profile.get("outfit", {})
 	if not (o is Dictionary):
 		o = {}
-	# perfis antigos não têm a parte do pé (ou têm o modelo que saiu do jogo): o tênis novo já vem calçado
-	if slot == "shoes" and (not o.has("shoes") or String(o.shoes) == "tenis_dz_strike"):
-		return "tenis_dz_low"
+	# roupa que saiu do jogo (ou do passe e ainda não coletada) não fica vestida
 	var id := String(o.get(slot, ""))
 	return id if id == "" or has(id) else ""
 
@@ -129,7 +125,7 @@ static func _pants_fn(p: Vector3, bname: String, legs: Dictionary) -> PackedFloa
 		off *= 0.6                      # entreperna: menos solta para uma perna não entrar na outra
 	return PackedFloat32Array([f, off, 0.0, 0.0])
 
-## tênis (id "" tira)
+## calçado (id "" tira). Não há calçado no jogo agora: só tira o que estiver no boneco
 static func apply_shoes(root: Node3D, id: String) -> void:
 	var body: MeshInstance3D = _body(root)
 	if body == null:
@@ -138,20 +134,6 @@ static func apply_shoes(root: Node3D, id: String) -> void:
 	if old:
 		old.get_parent().remove_child(old)
 		old.queue_free()
-	if id == "" or not SHOES.has(id):
-		return
-	var mi := MeshInstance3D.new()
-	mi.name = "Tenis"
-	mi.mesh = load("res://scripts/outfit_shoe.gd").mesh(body)
-	mi.skin = body.skin
-	body.get_parent().add_child(mi)
-	mi.skeleton = mi.get_path_to(skel(body))
-	var mat := ShaderMaterial.new()
-	if _shoe_shader == null:
-		_shoe_shader = load("res://assets/outfit/tenis.gdshader")
-	mat.shader = _shoe_shader
-	mat.set_shader_parameter("malha", load("res://assets/outfit/malha.png"))
-	mi.material_override = mat
 
 ## veste (id "" tira) — root é o nó que DZChar.make() devolve
 static func apply(root: Node3D, id: String) -> void:

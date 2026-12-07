@@ -39,7 +39,7 @@ func _process(dt: float) -> void:
 				Game.profile.matches = 20 if who == "a" else 9
 				Game.profile.level = 7 if who == "a" else 3
 				Game.profile.rank_pts = 420 if who == "a" else 60
-				Game.profile["outfit"] = {"shirt": "camiseta_deadzone" if who == "b" else "", "shoes": "tenis_dz_low"}
+				Game.profile["outfit"] = {"shirt": "camiseta_deadzone" if who == "b" else ""}
 				Game.save()
 				s.publish_card()
 				lobby._refresh()
