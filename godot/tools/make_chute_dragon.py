@@ -1,261 +1,367 @@
 """Ferramenta (roda no computador, não vai no jogo): arte da skin de paraquedas "Fúria do Dragão".
 Velame visto de cima, esticado: x = envergadura (ponta esquerda -> direita), y = corda (bordo de ataque em
-cima). Fundo preto que vai para vermelho escuro nas pontas e no bordo de fuga, costuras das células, e um
-dragão dourado comprido (corpo em onda pela asa inteira, escamas, espinhos vermelhos, quatro patas com
-garras, chifres, bigodes) cuspindo fogo para a ponta direita.
-Gera assets/vehicles/skins/chute_dragao.png (2048 x 576).
+cima). Fundo preto que vai para vermelho escuro nas pontas e no bordo de fuga, com as costuras das células.
+Dragão visto de cima, de asas abertas acompanhando a asa do paraquedas: cabeça para a frente, cauda enrolada
+atrás. Pintado com relevo: as formas viram um mapa de altura (desfoques em camadas), daí sai a direção da
+superfície e a luz (difusa + brilho metálico no dourado), escamas em fileiras, ossos das asas em relevo,
+membranas vermelhas com veias e mais claras no meio dos painéis, sombra no tecido e contorno escuro.
+Gera assets/vehicles/skins/chute_dragao.png (2048 x 576). Só usa numpy e PIL.
 uso: python3 tools/make_chute_dragon.py
 """
 import math
-from PIL import Image, ImageDraw, ImageFilter, ImageChops
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter
 
 SS = 2
-W, H = 2048 * SS, 576 * SS
+W0, H0 = 2048, 576
+W, H = W0 * SS, H0 * SS
 OUT = "assets/vehicles/skins/chute_dragao.png"
-
-GOLD = (236, 178, 52)
-GOLD_HI = (255, 226, 120)
-GOLD_DK = (150, 92, 18)
-OUTL = (28, 12, 6)
-RED = (196, 28, 22)
-RED_DK = (110, 10, 12)
+CX = W0 / 2
 
 
-def lerp(a, b, t):
-    return a + (b - a) * t
+def S(p):
+    return (p[0] * SS, p[1] * SS)
 
 
-def lerpc(a, b, t):
-    return tuple(int(lerp(a[i], b[i], t)) for i in range(3))
+def bez(pts, n=60):
+    """curva suave (Catmull-Rom) pelos pontos"""
+    out = []
+    P = [pts[0]] + list(pts) + [pts[-1]]
+    for i in range(1, len(P) - 2):
+        p0, p1, p2, p3 = P[i - 1], P[i], P[i + 1], P[i + 2]
+        for k in range(n):
+            t = k / n
+            t2, t3 = t * t, t * t * t
+            out.append(tuple(0.5 * ((2 * p1[j]) + (-p0[j] + p2[j]) * t + (2 * p0[j] - 5 * p1[j] + 4 * p2[j] - p3[j]) * t2
+                                    + (-p0[j] + 3 * p1[j] - 3 * p2[j] + p3[j]) * t3) for j in range(2)))
+    out.append(pts[-1])
+    return out
 
+
+def tube(path, w0, w1, prof=None):
+    """polígono de um tubo ao longo do caminho com largura de w0 a w1"""
+    L, R = [], []
+    n = len(path)
+    for i, p in enumerate(path):
+        a = path[max(0, i - 1)]
+        b = path[min(n - 1, i + 1)]
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        ln = math.hypot(dx, dy) or 1
+        nx, ny = -dy / ln, dx / ln
+        t = i / (n - 1)
+        w = (prof(t) if prof else (w0 + (w1 - w0) * t)) * 0.5
+        L.append((p[0] + nx * w, p[1] + ny * w))
+        R.append((p[0] - nx * w, p[1] - ny * w))
+    return L + R[::-1]
+
+
+def mask(draw_fn):
+    im = Image.new("L", (W, H), 0)
+    draw_fn(ImageDraw.Draw(im))
+    return im
+
+
+def arr(im):
+    return np.asarray(im, dtype=np.float32) / 255.0
+
+
+def _box(a, r, ax):
+    if r < 1:
+        return a
+    c = np.cumsum(np.pad(a, [(r + 1, r) if i == ax else (0, 0) for i in range(2)], mode="edge"), axis=ax, dtype=np.float64)
+    n = a.shape[ax]
+    hi = np.take(c, np.arange(2 * r + 1, 2 * r + 1 + n), axis=ax)
+    lo = np.take(c, np.arange(0, n), axis=ax)
+    return ((hi - lo) / (2 * r + 1)).astype(np.float32)
+
+
+def blur(a, r):
+    """desfoque quase gaussiano (3 caixas) em ponto flutuante, sem degraus"""
+    b = max(1, int(round(r * SS * 1.15)))
+    for _ in range(3):
+        a = _box(_box(a, b, 0), b, 1)
+    return a
+
+
+# ---------------- formas (coordenadas da imagem final 2048 x 576) ----------------
+MOUTH = 104
+spine = bez([(CX, MOUTH), (CX, 150), (CX + 2, 200), (CX - 2, 250), (CX, 310), (CX + 2, 370), (CX + 10, 420),
+             (CX + 45, 478), (CX + 110, 522), (CX + 190, 534), (CX + 245, 505), (CX + 258, 460), (CX + 232, 432)], 24)
+NSP = len(spine)
+
+
+def body_w(t):
+    # focinho fino, cabeça, pescoço, peito largo, quadril, cauda afinando
+    keys = [(0.0, 26), (0.03, 44), (0.065, 62), (0.095, 74), (0.13, 46), (0.2, 50), (0.29, 86), (0.37, 104),
+            (0.45, 94), (0.53, 76), (0.62, 54), (0.75, 30), (0.88, 14), (1.0, 4)]
+    for (a, wa), (b, wb) in zip(keys, keys[1:]):
+        if a <= t <= b:
+            k = (t - a) / (b - a)
+            k = k * k * (3 - 2 * k)
+            return wa + (wb - wa) * k
+    return 4
+
+
+body_poly = [S(p) for p in tube(spine, 0, 0, body_w)]
+
+
+def sp_at(t):
+    return spine[min(NSP - 1, int(t * (NSP - 1)))]
+
+
+SH = sp_at(0.35)          # ombros
+HP = sp_at(0.55)          # quadril
+
+
+def wing(side):
+    sx = side
+    sh = (CX + sx * 34, SH[1] - 6)
+    elbow = (CX + sx * 225, 175)
+    wrist = (CX + sx * 480, 112)
+    tips = [(CX + sx * 1004, 70), (CX + sx * 940, 300), (CX + sx * 775, 458), (CX + sx * 565, 524)]
+    root = (CX + sx * 44, HP[1] - 4)
+    # membrana: braço na frente, pontas dos dedos e bordas recortadas (côncavas) entre elas
+    edge = [sh, (CX + sx * 125, 196), elbow, (CX + sx * 350, 126), wrist, (CX + sx * 770, 76), tips[0]]
+    pts = list(edge)
+    prev = tips[0]
+    for tp in tips[1:] + [root]:
+        mid = ((prev[0] + tp[0]) / 2, (prev[1] + tp[1]) / 2)
+        # puxa o meio da borda para dentro (em direção ao pulso)
+        pull = 0.22 if tp != root else 0.12
+        ctrl = (mid[0] + (wrist[0] - mid[0]) * pull, mid[1] + (wrist[1] - mid[1]) * pull)
+        for k in range(1, 13):
+            t = k / 12
+            x = (1 - t) ** 2 * prev[0] + 2 * (1 - t) * t * ctrl[0] + t * t * tp[0]
+            y = (1 - t) ** 2 * prev[1] + 2 * (1 - t) * t * ctrl[1] + t * t * tp[1]
+            pts.append((x, y))
+        prev = tp
+    bones = [bez([sh, (CX + sx * 125, 200), elbow], 20), bez([elbow, (CX + sx * 350, 132), wrist], 20)]
+    for tp in tips:
+        mid = ((wrist[0] + tp[0]) / 2, (wrist[1] + tp[1]) / 2 - 10)
+        bones.append(bez([wrist, mid, tp], 24))
+    return pts, bones, wrist, tips
+
+
+wings = [wing(-1), wing(1)]
+
+# patas (vistas de cima, saindo do corpo) com 3 garras
+legs = []
+for sx in (-1, 1):
+    legs.append(bez([(CX + sx * 30, SH[1] + 8), (CX + sx * 70, SH[1] - 10), (CX + sx * 92, SH[1] - 44)], 14))
+    legs.append(bez([(CX + sx * 30, HP[1] - 6), (CX + sx * 78, HP[1] + 10), (CX + sx * 100, HP[1] + 46)], 14))
+
+# chifres
+horns = []
+for sx in (-1, 1):
+    horns.append(bez([(CX + sx * 24, 138), (CX + sx * 44, 158), (CX + sx * 58, 188), (CX + sx * 60, 218)], 14))
+    horns.append(bez([(CX + sx * 30, 128), (CX + sx * 58, 140), (CX + sx * 76, 160)], 10))
+
+# ---------------- máscaras ----------------
+m_body = arr(mask(lambda d: d.polygon(body_poly, fill=255)))
+def draw_legs(d):
+    for l in legs:
+        d.polygon([S(p) for p in tube(l, 24, 12)], fill=255)
+def draw_claws(d):
+    for l in legs:
+        x, y = l[-1]
+        a = math.atan2(y - l[-3][1], x - l[-3][0])
+        for da in (-0.55, 0, 0.55):
+            b = a + da
+            tip = (x + math.cos(b) * 16, y + math.sin(b) * 16)
+            p0 = (x + math.cos(b + 1.57) * 3, y + math.sin(b + 1.57) * 3)
+            p1 = (x - math.cos(b + 1.57) * 3, y - math.sin(b + 1.57) * 3)
+            d.polygon([S(p0), S(tip), S(p1)], fill=255)
+m_legs = arr(mask(draw_legs))
+m_claw = arr(mask(draw_claws))
+m_horn = arr(mask(lambda d: [d.polygon([S(p) for p in tube(h, 14, 2)], fill=255) for h in horns]))
+m_wing = arr(mask(lambda d: [d.polygon([S(p) for p in w[0]], fill=255) for w in wings]))
+
+
+def draw_bones(d):
+    for w in wings:
+        for i, b in enumerate(w[1]):
+            w0 = 20 if i < 2 else 13
+            w1 = 13 if i < 2 else 3
+            d.polygon([S(p) for p in tube(b, w0, w1)], fill=255)
+
+
+m_bone = arr(mask(draw_bones))
+
+
+# veias: galhos finos saindo dos ossos dos dedos para a borda
+def draw_veins(d):
+    rng = np.random.default_rng(7)
+    for w in wings:
+        for b in w[1][2:]:
+            for k in range(3, len(b) - 2, 3):
+                x, y = b[k]
+                ang = math.atan2(b[k + 1][1] - y, b[k + 1][0] - x)
+                for sgn in (-1, 1):
+                    a = ang + sgn * (0.7 + rng.random() * 0.5)
+                    ln = 30 + rng.random() * 55
+                    pts = [(x, y)]
+                    cx, cy = x, y
+                    for j in range(6):
+                        a += (rng.random() - 0.5) * 0.5
+                        cx += math.cos(a) * ln / 6
+                        cy += math.sin(a) * ln / 6
+                        pts.append((cx, cy))
+                    d.line([S(p) for p in pts], fill=200, width=int(1.6 * SS))
+
+
+m_vein = arr(mask(draw_veins)) * m_wing
+
+# espinhos das costas (fileira no meio, do pescoço até a cauda)
+def draw_spikes(d):
+    for i in range(int(NSP * 0.1), NSP - 6, 4):
+        t = i / (NSP - 1)
+        x, y = spine[i]
+        a = spine[i + 1]
+        ang = math.atan2(a[1] - y, a[0] - x)
+        ln = 9 + 9 * math.sin(min(1.0, t * 1.6) * math.pi) + 4
+        wd = ln * 0.45
+        tip = (x - math.cos(ang) * ln, y - math.sin(ang) * ln)
+        p0 = (x + math.sin(ang) * wd, y - math.cos(ang) * wd)
+        p1 = (x - math.sin(ang) * wd, y + math.cos(ang) * wd)
+        d.polygon([S(p0), S(tip), S(p1)], fill=255)
+
+
+m_spk = arr(mask(draw_spikes))
+
+solid = np.clip(m_body + m_legs + m_horn, 0, 1)
+m_horn = np.clip(m_horn + m_claw, 0, 1)
+solid = np.clip(solid + m_claw, 0, 1)
+allm = np.clip(solid + m_wing + m_bone, 0, 1)
+
+# ---------------- relevo ----------------
+yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+# escamas: fileiras de "telhas" redondas (mais altas no meio de cada uma)
+sc = 9.0 * SS
+R = 0.78 * sc
+scale = np.zeros((H, W), np.float32)
+tint = np.zeros((H, W), np.float32)
+ry = np.floor(yy / sc)
+for kk in (2, 1, 0, -1):
+    r = ry + kk
+    off = (r % 2) * 0.5 * sc
+    col = np.round((xx - off) / sc)
+    cxs = col * sc + off
+    d = np.sqrt((xx - cxs) ** 2 + ((yy - r * sc) * 1.15) ** 2)
+    inside = d < R
+    # telha: mais alta perto da ponta (embaixo), borda escura
+    hgt = np.clip(1 - d / R, 0, 1) ** 0.6 * (0.6 + 0.4 * np.clip((yy - r * sc) / R + 0.5, 0, 1))
+    scale = np.where(inside, hgt, scale)
+    hs = np.sin(r * 12.9898 + col * 78.233) * 43758.5453
+    tint = np.where(inside, hs - np.floor(hs), tint)
+h_body = (blur(solid, 3) * 0.25 + blur(solid, 8) * 0.35 + blur(solid, 18) * 0.4) * solid
+h_body = h_body / max(1e-3, h_body.max())
+h_body = np.sqrt(np.clip(h_body, 0, 1))
+h_bone = (blur(m_bone, 1.5) * 0.5 + blur(m_bone, 4) * 0.5) * m_bone
+membrane_sag = 1.0 - blur(m_bone, 26) * 2.2
+h_wing = m_wing * (0.12 + 0.08 * blur(m_wing, 10) - 0.06 * np.clip(membrane_sag, 0, 1))
+Hh = np.maximum(h_body * 1.0 + scale * 0.06 * solid, h_wing + h_bone * 0.45 + m_vein * 0.025)
+Hh = Hh + m_spk * 0.25 + blur(m_spk, 1) * 0.15
+
+gy, gx = np.gradient(blur(Hh, 0.6))
+k = 70.0
+nx, ny, nz = -gx * k, -gy * k, np.ones_like(gx)
+nl = np.sqrt(nx * nx + ny * ny + nz * nz)
+nx, ny, nz = nx / nl, ny / nl, nz / nl
+L = np.array([-0.45, -0.6, 0.66])
+L = L / np.linalg.norm(L)
+diff = np.clip(nx * L[0] + ny * L[1] + nz * L[2], 0, 1)
+Hv = L + np.array([0, 0, 1.0])
+Hv = Hv / np.linalg.norm(Hv)
+spec = np.clip(nx * Hv[0] + ny * Hv[1] + nz * Hv[2], 0, 1) ** 28
+
+# ---------------- cores ----------------
+def C(r, g, b):
+    return np.array([r, g, b], np.float32) / 255.0
+
+
+gold_dk, gold, gold_hi = C(92, 52, 12), C(200, 142, 40), C(255, 222, 130)
+# dourado: escuro nos vãos das escamas, claro no meio delas, mais escuro nas bordas do corpo
+g = np.clip(0.25 + 0.75 * scale + (tint - 0.5) * 0.35, 0, 1)[..., None]
+edge_dark = np.clip(h_body * 1.6, 0, 1)[..., None]
+col_body = (gold_dk * (1 - g) + gold * g) * (0.55 + 0.45 * edge_dark)
+# faixa mais escura e avermelhada no meio das costas
+mid = blur(arr(mask(lambda d: d.line([S(p) for p in spine], fill=255, width=int(16 * SS)))), 5)
+col_body = col_body * (1 - 0.45 * mid[..., None]) + C(70, 30, 10) * 0.45 * mid[..., None]
+# membranas: vermelho escuro perto dos ossos, mais claro e "transparente" no meio dos painéis
+near_bone = np.clip(blur(m_bone, 22) * 2.0, 0, 1)[..., None]
+wn = arr(Image.effect_noise((W // 48, H // 48), 40).resize((W, H), Image.BICUBIC))
+inner = np.clip(blur(m_wing, 30) * 1.3, 0, 1)[..., None]
+col_wing = C(70, 8, 10) * (1 - inner) + C(160, 30, 20) * inner
+col_wing = col_wing * (0.93 + 0.14 * wn[..., None])
+col_wing = col_wing * (1 - near_bone * 0.6) + C(50, 6, 8) * near_bone * 0.6
+col_wing = col_wing * (1 - 0.55 * m_vein[..., None]) + C(40, 4, 6) * 0.55 * m_vein[..., None]
+col_bone = C(170, 112, 34)
+col_spk = C(70, 22, 10)
+col_horn = C(230, 214, 176)
+
+base = np.zeros((H, W, 3), np.float32)
+base = np.where(m_wing[..., None] > 0.5, col_wing, base)
+bm = np.clip(h_bone * 3, 0, 1)[..., None]
+base = base * (1 - bm) + col_bone * bm
+base = np.where(solid[..., None] > 0.5, col_body, base)
+tipk = np.clip(1 - blur(m_body, 10) * 3, 0, 1)[..., None]
+base = np.where(m_horn[..., None] > 0.5, (col_horn * (1 - tipk) + C(40, 30, 24) * tipk), base)
+base = base * (1 - m_spk[..., None]) + col_spk * m_spk[..., None]
+
+metal = np.clip(solid + bm[..., 0] * 0.7, 0, 1)
+lit = base * (0.32 + 0.9 * diff[..., None]) + (spec * (0.55 * metal + 0.12))[..., None] * C(255, 236, 170)
+# olhos vermelhos brilhando e narinas
+eyes = mask(lambda d: [d.ellipse([S((CX + sx * 21 - 6, 126))[0], S((0, 126))[1], S((CX + sx * 21 + 6, 0))[0], S((0, 132))[1]], fill=255) for sx in (-1, 1)])
+e = blur(arr(eyes), 0.6)
+lit = lit * (1 - e[..., None]) + C(255, 170, 30) * e[..., None] + blur(arr(eyes), 3)[..., None] * C(255, 120, 20) * 0.5
+slit = arr(mask(lambda d: [d.line([S((CX + sx * 21, 126)), S((CX + sx * 21, 132))], fill=255, width=SS * 2) for sx in (-1, 1)]))
+lit = lit * (1 - 0.85 * slit[..., None])
+nost = arr(mask(lambda d: [d.ellipse([S((CX + sx * 7 - 3, 108))[0], S((0, 108))[1], S((CX + sx * 7 + 3, 0))[0], S((0, 116))[1]], fill=255) for sx in (-1, 1)]))
+lit = lit * (1 - 0.8 * nost[..., None])
+# contorno escuro fino
+outline = np.clip(blur(allm, 1.2) - allm * 0.0, 0, 1) * (1 - allm)
+lit = np.clip(lit, 0, 1)
 
 # ---------------- fundo ----------------
-bg = Image.new("RGB", (W, H))
-px = bg.load()
-for y in range(H):
-    for x in range(0, W):
-        u = x / (W - 1)
-        v = y / (H - 1)
-        edge = max(0.0, abs(u - 0.5) * 2.0 - 0.45) / 0.55       # pontas da asa
-        trail = max(0.0, v - 0.55) / 0.45                         # bordo de fuga
-        k = min(1.0, edge * edge * 0.9 + trail * trail * 0.55)
-        c = lerpc((14, 10, 12), (120, 14, 16), k)
-        px[x, y] = c
-d = ImageDraw.Draw(bg)
-# costuras das células (linhas finas ao longo da corda) e faixa no bordo de ataque
+u = xx / (W - 1)
+v = yy / (H - 1)
+edge = np.clip(np.abs(u - 0.5) * 2.0 - 0.45, 0, None) / 0.55
+trail = np.clip(v - 0.55, 0, None) / 0.45
+kbg = np.clip(edge * edge * 0.9 + trail * trail * 0.55, 0, 1)[..., None]
+bg = C(14, 10, 12) * (1 - kbg) + C(120, 14, 16) * kbg
+seam = np.zeros((H, W), np.float32)
 for i in range(1, 24):
     x = int(W * i / 24)
-    d.line([(x, 0), (x, H)], fill=(0, 0, 0), width=3 * SS)
-d.rectangle([0, 0, W, 10 * SS], fill=(150, 18, 18))
-d.rectangle([0, H - 8 * SS, W, H], fill=(60, 6, 8))
+    seam[:, max(0, x - 2):x + 2] = 1
+bg = bg * (1 - 0.6 * seam[..., None])
+bg[: 10 * SS] = C(150, 18, 18)
+noise = arr(Image.effect_noise((W // 4, H // 4), 30).resize((W, H), Image.BILINEAR))
+bg = bg * (0.92 + 0.16 * noise[..., None])
+# sombra do dragão no tecido (deslocada para baixo e para a direita)
+shadow = blur(np.roll(np.roll(allm, 14 * SS, axis=0), 10 * SS, axis=1), 9)
+bg = bg * (1 - 0.65 * shadow[..., None])
+# brilho quente em volta (o dragão "acende" o tecido)
+glow = blur(allm, 28) * 0.35
+bg = bg + glow[..., None] * C(255, 110, 30) * 0.5
+bg = bg * (1 - 0.85 * outline[..., None])
 
-# ---------------- dragão ----------------
-# espinha: da cauda (esquerda) até a nuca (direita), em onda
-def spine(t):
-    x = lerp(0.07, 0.68, t) * W
-    y = H * (0.52 + 0.24 * math.sin(t * math.pi * 2.6 + 0.6) * (0.55 + 0.45 * t))
-    return x, y
-
-
-N = 400
-pts = [spine(i / (N - 1)) for i in range(N)]
-
-
-def normal(i):
-    a = pts[max(0, i - 1)]
-    b = pts[min(N - 1, i + 1)]
-    dx, dy = b[0] - a[0], b[1] - a[1]
-    ln = math.hypot(dx, dy) or 1.0
-    return -dy / ln, dx / ln, dx / ln, dy / ln
-
-
-def thick(t):
-    return SS * lerp(6.0, 46.0, min(1.0, t * 1.25) ** 0.8)
-
-
-lay = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-ld = ImageDraw.Draw(lay)
-
-# chamas que saem da boca (desenhadas antes da cabeça)
-hx, hy = pts[-1]
-
-
-def flame(ox, oy, ang, ln, wd, cols):
-    for k, c in enumerate(cols):
-        s = 1.0 - k * 0.24
-        poly = []
-        for j in range(25):
-            t = j / 24
-            r = wd * s * math.sin(math.pi * min(1.0, t * 1.15)) * (1.0 - t * 0.6)
-            wob = math.sin(t * 9 + k) * wd * 0.18 * t
-            ax = ox + math.cos(ang) * ln * s * t
-            ay = oy + math.sin(ang) * ln * s * t
-            poly.append((ax - math.sin(ang) * (r + wob), ay + math.cos(ang) * (r + wob)))
-        for j in range(24, -1, -1):
-            t = j / 24
-            r = wd * s * math.sin(math.pi * min(1.0, t * 1.15)) * (1.0 - t * 0.6)
-            wob = math.sin(t * 7 + k * 2) * wd * 0.18 * t
-            ax = ox + math.cos(ang) * ln * s * t
-            ay = oy + math.sin(ang) * ln * s * t
-            poly.append((ax + math.sin(ang) * (r - wob), ay - math.cos(ang) * (r - wob)))
-        ld.polygon(poly, fill=c)
-
-
-mouth = (hx + 120 * SS * 1.6, hy + 18 * SS * 1.6)
-for a, ln, wd in [(-0.18, 330, 70), (0.12, 380, 80), (0.32, 300, 60), (-0.4, 240, 46)]:
-    flame(mouth[0], mouth[1], a, ln * SS, wd * SS, [(200, 40, 10, 235), (245, 110, 20, 240), (255, 190, 50, 245), (255, 245, 190, 250)])
-
-# espinhos vermelhos nas costas (lado de cima do corpo)
-for i in range(12, N - 10, 9):
-    t = i / (N - 1)
-    nx, ny, tx, ty = normal(i)
-    if ny > 0:
-        nx, ny = -nx, -ny
-    x, y = pts[i]
-    r = thick(t)
-    hgt = r * 0.9 + 6 * SS
-    base = r * 0.45
-    p0 = (x + nx * r * 0.8 - tx * base, y + ny * r * 0.8 - ty * base)
-    p1 = (x + nx * r * 0.8 + tx * base, y + ny * r * 0.8 + ty * base)
-    tip = (x + nx * (r + hgt) - tx * base * 1.2, y + ny * (r + hgt) - ty * base * 1.2)
-    ld.polygon([p0, tip, p1], fill=OUTL)
-    sh = 0.72
-    ld.polygon([(lerp(p0[0], tip[0], 0.1), lerp(p0[1], tip[1], 0.1) + 2), (lerp(p0[0], tip[0], sh) + 0, lerp(p0[1], tip[1], sh)),
-                (lerp(p1[0], tip[0], 0.2), lerp(p1[1], tip[1], 0.2))], fill=RED)
-
-
-# patas com garras (duas da frente e duas de trás)
-def leg(i, side, reach):
-    t = i / (N - 1)
-    nx, ny, tx, ty = normal(i)
-    if ny * side < 0:
-        nx, ny = -nx, -ny
-    x, y = pts[i]
-    r = thick(t)
-    kx, ky = x + nx * (r + reach * 0.55) + tx * reach * 0.25, y + ny * (r + reach * 0.55) + ty * reach * 0.25
-    fx, fy = kx + nx * reach * 0.45 + tx * reach * 0.5, ky + ny * reach * 0.45 + ty * reach * 0.5
-    w = r * 0.55
-    for (a, b, ww) in [((x, y), (kx, ky), w), ((kx, ky), (fx, fy), w * 0.75)]:
-        ld.line([a, b], fill=OUTL, width=int(ww * 2 + 6 * SS))
-        ld.line([a, b], fill=GOLD, width=int(ww * 2))
-        ld.ellipse([b[0] - ww, b[1] - ww, b[0] + ww, b[1] + ww], fill=GOLD, outline=OUTL, width=3 * SS)
-    # garras
-    for g in (-0.6, 0.0, 0.6):
-        ang = math.atan2(fy - ky, fx - kx) + g
-        cx, cy = fx + math.cos(ang) * w * 1.6, fy + math.sin(ang) * w * 1.6
-        ld.line([(fx, fy), (cx, cy)], fill=OUTL, width=int(w * 0.7 + 4 * SS))
-        ld.polygon([(cx - math.sin(ang) * w * 0.3, cy + math.cos(ang) * w * 0.3),
-                    (cx + math.cos(ang + 0.5) * w * 0.9, cy + math.sin(ang + 0.5) * w * 0.9),
-                    (cx + math.sin(ang) * w * 0.3, cy - math.cos(ang) * w * 0.3)], fill=(245, 240, 225))
-
-
-for (i, s, rc) in [(int(N * 0.83), 1, 46), (int(N * 0.74), -1, 46), (int(N * 0.42), 1, 38), (int(N * 0.34), -1, 36)]:
-    leg(i, s, rc * SS)
-
-# corpo: contorno escuro, dourado, faixa da barriga clara e escamas
-for i in range(N):
-    t = i / (N - 1)
-    x, y = pts[i]
-    r = thick(t) + 4 * SS
-    ld.ellipse([x - r, y - r, x + r, y + r], fill=OUTL)
-for i in range(N):
-    t = i / (N - 1)
-    x, y = pts[i]
-    r = thick(t)
-    ld.ellipse([x - r, y - r, x + r, y + r], fill=GOLD_DK)
-for i in range(N):
-    t = i / (N - 1)
-    x, y = pts[i]
-    nx, ny, tx, ty = normal(i)
-    if ny > 0:
-        nx, ny = -nx, -ny
-    r = thick(t) * 0.78
-    ox, oy = x + nx * thick(t) * 0.18, y + ny * thick(t) * 0.18
-    ld.ellipse([ox - r, oy - r, ox + r, oy + r], fill=GOLD)
-# barriga (lado de baixo): placas claras
-for i in range(10, N, 6):
-    t = i / (N - 1)
-    x, y = pts[i]
-    nx, ny, tx, ty = normal(i)
-    if ny < 0:
-        nx, ny = -nx, -ny
-    r = thick(t)
-    cx, cy = x + nx * r * 0.55, y + ny * r * 0.55
-    a = r * 0.42
-    ld.ellipse([cx - a, cy - a * 0.7, cx + a, cy + a * 0.7], fill=(250, 214, 140), outline=GOLD_DK, width=2 * SS)
-# escamas: arcos em fileiras ao longo do corpo
-for i in range(6, N - 4, 5):
-    t = i / (N - 1)
-    x, y = pts[i]
-    nx, ny, tx, ty = normal(i)
-    r = thick(t)
-    for row in (-0.45, 0.0, 0.42):
-        cx, cy = x + nx * r * row, y + ny * r * row
-        s = r * 0.32
-        ang = math.degrees(math.atan2(ty, tx))
-        ld.arc([cx - s, cy - s, cx + s, cy + s], ang + 90, ang + 270, fill=GOLD_DK, width=max(2, int(SS * 2.2)))
-        ld.arc([cx - s + SS, cy - s + SS, cx + s - SS, cy + s - SS], ang + 120, ang + 200, fill=GOLD_HI, width=SS)
-
-# ponta da cauda: tufo de fogo
-tx0, ty0 = pts[0]
-flame(tx0 + 4 * SS, ty0, math.pi + 0.35, 110 * SS, 30 * SS, [(170, 20, 10, 255), (230, 80, 20, 255), (255, 170, 50, 255)])
-flame(tx0 + 4 * SS, ty0, math.pi - 0.45, 90 * SS, 24 * SS, [(170, 20, 10, 255), (230, 80, 20, 255), (255, 170, 50, 255)])
-
-# ---------------- cabeça (de perfil, olhando para a direita) ----------------
-HS = 1.6                 # tamanho da cabeça
-
-
-def P(x, y):
-    return (hx + x * SS * HS, hy + y * SS * HS)
-
-
-# chifres para trás
-for (a, b, c) in [((-10, -36), (-120, -96), (-30, -22)), ((-2, -30), (-90, -112), (-18, -16))]:
-    ld.polygon([P(*a), P(*b), P(*c)], fill=OUTL)
-    ld.polygon([P(a[0] - 2, a[1] + 3), P(b[0] + 8, b[1] + 6), P(c[0] - 2, c[1] - 2)], fill=(235, 225, 200))
-# juba vermelha atrás da cabeça
-for k in range(9):
-    ang = math.pi * (0.5 + k * 0.125)
-    ld.polygon([P(-30, 0), P(-30 + math.cos(ang) * 120, math.sin(ang) * 95 - 8), P(-10 + math.cos(ang + 0.3) * 40, math.sin(ang + 0.3) * 40)],
-               fill=RED if k % 2 else RED_DK, outline=OUTL)
-# crânio + focinho + mandíbula de cima
-head = [P(-40, -34), P(0, -46), P(48, -40), P(98, -26), P(132, -14), P(138, 2), P(120, 8), P(70, 8), P(30, 18), P(-30, 30), P(-48, 6)]
-ld.polygon(head, fill=GOLD, outline=OUTL, width=4 * SS)
-# mandíbula de baixo (boca aberta)
-jaw = [P(-20, 26), P(30, 22), P(76, 30), P(118, 48), P(110, 60), P(60, 52), P(6, 46)]
-ld.polygon(jaw, fill=GOLD_DK, outline=OUTL, width=4 * SS)
-# boca por dentro e dentes
-ld.polygon([P(30, 18), P(120, 8), P(118, 46), P(76, 30), P(30, 22)], fill=(90, 8, 10))
-for k in range(6):
-    x0 = 44 + k * 14
-    ld.polygon([P(x0, 9 - k * 0.6), P(x0 + 6, 22), P(x0 + 11, 8 - k * 0.6)], fill=(250, 248, 236))
-    ld.polygon([P(x0 - 4, 30 + k * 2.4), P(x0 + 2, 18 + k * 2.4), P(x0 + 8, 31 + k * 2.4)], fill=(250, 248, 236))
-# placas de cima do focinho e narina
-ld.line([P(10, -36), P(60, -32), P(112, -18)], fill=GOLD_HI, width=4 * SS)
-ld.ellipse([P(118, -16)[0], P(118, -16)[1], P(128, -8)[0], P(128, -8)[1]], fill=OUTL)
-# sobrancelha e olho vermelho brilhando
-ld.polygon([P(-6, -30), P(40, -42), P(30, -26)], fill=GOLD_DK, outline=OUTL)
-ld.ellipse([P(10, -30)[0], P(10, -30)[1], P(32, -18)[0], P(32, -18)[1]], fill=(255, 40, 20), outline=OUTL, width=2 * SS)
-ld.ellipse([P(20, -27)[0], P(20, -27)[1], P(25, -21)[0], P(25, -21)[1]], fill=(255, 235, 120))
-# bigodes longos ondulando para trás
-for side, base in [(-1, (110, -6)), (1, (104, 4))]:
-    w_pts = []
-    for j in range(40):
-        t = j / 39
-        w_pts.append(P(base[0] - t * 210, base[1] + side * (14 + t * 40) + math.sin(t * 7) * 18))
-    ld.line(w_pts, fill=OUTL, width=7 * SS)
-    ld.line(w_pts, fill=GOLD_HI, width=3 * SS)
-
-# brilho em volta do dragão (dourado suave) e composição
-alpha = lay.split()[3]
-glow = Image.new("RGBA", (W, H), (255, 140, 30, 0))
-glow.putalpha(alpha.filter(ImageFilter.GaussianBlur(18 * SS)).point(lambda a: int(a * 0.55)))
-out = bg.convert("RGBA")
-out = Image.alpha_composite(out, glow)
-out = Image.alpha_composite(out, lay)
-# textura de tecido bem leve
-noise = Image.effect_noise((W // 4, H // 4), 18).resize((W, H)).convert("RGB")
-out = ImageChops.multiply(out.convert("RGB"), Image.blend(Image.new("RGB", (W, H), (255, 255, 255)), noise, 0.08))
-out = out.resize((W // SS, H // SS), Image.LANCZOS)
-out.save(OUT)
-print("ok", OUT, out.size)
+out = bg * (1 - allm[..., None]) + lit * allm[..., None]
+# fogo saindo da boca para a frente (cone que abre até o bordo de ataque), turbulento
+fy0 = MOUTH * SS
+tt = np.clip((fy0 - yy) / fy0, 0, 1)
+n1 = arr(Image.effect_noise((W // 24, H // 24), 60).resize((W, H), Image.BICUBIC))
+n2 = arr(Image.effect_noise((W // 8, H // 8), 60).resize((W, H), Image.BICUBIC))
+wob = (n1 - 0.5) * 60 * SS * tt + (n2 - 0.5) * 18 * SS * tt
+half = (10 + 230 * tt ** 1.3) * SS
+dx = np.abs(xx - CX * SS + wob)
+fire = np.clip(1 - dx / half, 0, 1) * (yy < fy0) * (0.55 + 0.6 * n2) * (1 - 0.35 * tt)
+fire = blur(np.clip(fire * 1.6, 0, 1), 3)
+core = np.clip(fire * 1.8 - 0.8, 0, 1)
+fcol = C(190, 30, 8) * (1 - fire[..., None]) + C(255, 140, 20) * fire[..., None]
+fcol = fcol * (1 - core[..., None]) + C(255, 245, 190) * core[..., None]
+fa = np.clip(fire * 1.4, 0, 1)[..., None]
+out = out * (1 - fa) + fcol * fa + blur(fire, 20)[..., None] * C(255, 90, 10) * 0.35
+img = Image.fromarray((np.clip(out, 0, 1) * 255).astype(np.uint8))
+img = img.resize((W0, H0), Image.LANCZOS)
+img.save(OUT)
+print("ok", OUT, img.size)
