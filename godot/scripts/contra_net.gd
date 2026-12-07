@@ -122,6 +122,10 @@ func _foe_state(pid: String, m: Dictionary) -> void:
 		OF.apply(e.model, String(m.get("o", "")))
 		OF.apply_pants(e.model, String(m.get("p", "")))
 		OF.apply_shoes(e.model, String(m.get("t", "")))
+	var bag := int(m.get("b", 0))     # mochila nas costas (mochila.gd)
+	if bag != int(e.get("bag", 0)):
+		e["bag"] = bag
+		preload("res://scripts/mochila.gd").wear(e.model, bag)
 
 func _event(d: Dictionary) -> void:
 	var to := String(d.get("to", ""))

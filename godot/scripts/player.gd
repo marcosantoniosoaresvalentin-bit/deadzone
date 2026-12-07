@@ -125,6 +125,7 @@ var fp := 0.0                # 1 = câmera no olho (mirando com luneta)
 var pager_on := false        # pager na mão (pager.gd): câmera em 1ª pessoa, sem atirar
 var pager_node: Node3D       # pager.gd (a mão direita do personagem segura ele)
 var _skel: Skeleton3D
+var _bag_on := 0             # nível da mochila que está nas costas do modelo (mochila.gd)
 var sprint := false          # corrida travada (botão de correr do analógico)
 var air := Air.NONE          # no avião, em queda livre ou de paraquedas
 var drop                     # o avião (enquanto está dentro dele)
@@ -1947,5 +1948,8 @@ func drop_armor(t: String) -> void:
 
 func _physics_process(dt: float) -> void:
 	var t0 := Time.get_ticks_usec()
+	if int(inv.bag) != _bag_on:
+		_bag_on = int(inv.bag)
+		preload("res://scripts/mochila.gd").wear(model, _bag_on)
 	_physics_process_dz(dt)
 	preload("res://scripts/perf.gd").add("jogador(f)", t0)

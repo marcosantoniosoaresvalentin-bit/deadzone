@@ -4,7 +4,7 @@
 ##  - Munição: caixa de papelão aberta com os cartuchos em pé (cartucho do Kenney, CC0), cor e tamanho
 ##    por calibre; calibre 12 com cartuchos vermelhos.
 ##  - Granadas (Kenney, CC0) com cores militares; kits de cura, bebidas, capacete e colete feitos aqui;
-##    mochila (modelo do jogo); lunetas e silenciador (Quaternius, CC0); mira holográfica feita aqui.
+##    mochila feita aqui (tools/build_mochila.gd); lunetas e silenciador (Quaternius, CC0); mira holográfica feita aqui.
 extends RefCounted
 
 const DZItems = preload("res://scripts/items.gd")
@@ -440,19 +440,10 @@ static func _thing(key: String) -> ArrayMesh:
 				K.box(dark, Vector3(0.07, 0.02, 0.16), Vector3(0.15, 0.055, -0.27))
 				K.box(dark, Vector3(0.07, 0.02, 0.16), Vector3(-0.15, 0.055, -0.27))
 			elif t == "bag":
+				# mochila feita do zero (tools/build_mochila.gd), em pé com o encosto para trás; centrada
 				var lv: int = it.lv
-				var n := _scene("res://assets/items/backpack1.glb")
-				var tint: Color = [Color(1, 1, 1), Color(0.75, 0.82, 0.7), Color(0.45, 0.45, 0.45)][lv - 1]
-				var fix := func(m: Material) -> Material:
-					if m is BaseMaterial3D and lv > 1:
-						var c := (m as BaseMaterial3D).duplicate() as BaseMaterial3D
-						c.albedo_color = c.albedo_color * tint
-						return c
-					return m
-				var s: float = [0.42, 0.48, 0.54][lv - 1]
-				var src := merge(n, fix, Transform3D(Basis.from_scale(Vector3.ONE * s), Vector3(0, 0.035, 0)))
-				n.free()
-				K.mesh_from(src, Transform3D.IDENTITY, Callable())
+				var s: float = [1.0, 1.08, 1.15][lv - 1]
+				K.mesh_from(load("res://scripts/mochila.gd").mesh(lv), Transform3D(Basis.from_scale(Vector3.ONE * s), Vector3(0, 0, -0.11 * s)), Callable())
 			elif key == "silenciador":
 				var n := _scene("res://assets/items/att_silencer_1.glb")
 				var src := merge(n, func(m): return _mat(Color("202326"), 0.55, 0.42))
