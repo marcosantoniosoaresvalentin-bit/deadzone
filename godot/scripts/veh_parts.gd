@@ -181,6 +181,7 @@ static func heli() -> Dictionary:
 		piv.position = c
 		g.add_child(piv)
 		mi.get_parent().remove_child(mi)
+		mi.owner = null                    # sai da cena do .glb (sem isso o Godot avisa que o dono fica inconsistente)
 		piv.add_child(mi)
 		mi.transform = Transform3D(mi.transform.basis, mi.transform.origin - c)
 		out[k[3]] = piv

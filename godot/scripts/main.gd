@@ -380,6 +380,7 @@ func _environment() -> void:
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.72, 0.8, 0.9)
 	env.fog_density = 0.0035
+	env.fog_sky_affect = 0.0          # a neblina não cobre o céu (Godot 4.5+ cobre por padrão)
 	we.environment = env
 	add_child(we)
 	sun = DirectionalLight3D.new()

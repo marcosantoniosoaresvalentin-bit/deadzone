@@ -20,18 +20,52 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  android:
+  # A chave que assina o APK tem de ser sempre a mesma, senão o Android não instala por cima (e desinstalar
+  # apaga o perfil salvo no celular). Os APKs saíram assinados com a chave de teste da imagem 4.3, e cada
+  # imagem do godot-ci gera a sua: este passo copia a da 4.3 para assinar os APKs feitos com o Godot novo.
+  chave:
     runs-on: ubuntu-latest
     container:
       image: barichello/godot-ci:4.3
     steps:
+      - name: Copia a chave de assinatura da imagem 4.3
+        run: |
+          KS=$(grep -o 'debug_keystore = "[^"]*"' /root/.config/godot/editor_settings-4.3.tres | sed 's/.*= "\(.*\)"/\1/')
+          echo "chave: $KS"
+          mkdir -p chave
+          cp "$KS" chave/debug.keystore
+          keytool -list -v -keystore chave/debug.keystore -storepass android 2>/dev/null | grep -E "Alias|SHA256" || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chave-debug
+          path: chave/debug.keystore
+          retention-days: 1
+
+  android:
+    needs: chave
+    runs-on: ubuntu-latest
+    container:
+      image: barichello/godot-ci:4.7.2
+    steps:
       - uses: actions/checkout@v4
-      - name: Prepara o Godot (modelos de exportação e SDK do Android)
+      - uses: actions/download-artifact@v4
+        with:
+          name: chave-debug
+          path: /tmp/chave
+      - name: Prepara o Godot (modelos de exportação, SDK do Android e chave)
         run: |
           mkdir -v -p ~/.local/share/godot/export_templates/ ~/.config/
           cp -r /root/.config/godot ~/.config/godot || true
-          cp -r /root/.local/share/godot/export_templates/4.3.stable ~/.local/share/godot/export_templates/4.3.stable
-          echo 'export/android/android_sdk_path = "/usr/lib/android-sdk"' >> ~/.config/godot/editor_settings-4.3.tres
+          cp -r /root/.local/share/godot/export_templates/4.7.2.stable ~/.local/share/godot/export_templates/4.7.2.stable
+          ES=$(ls ~/.config/godot/editor_settings-4*.tres | sort -V | tail -1)
+          echo "configuração do editor: $ES"
+          ls ~/.config/godot/
+          sed -i '/export\/android\/android_sdk_path/d; /export\/android\/debug_keystore/d' $ES
+          echo 'export/android/android_sdk_path = "/usr/lib/android-sdk"' >> $ES
+          echo 'export/android/debug_keystore = "/tmp/chave/debug.keystore"' >> $ES
+          echo 'export/android/debug_keystore_user = "androiddebugkey"' >> $ES
+          echo 'export/android/debug_keystore_pass = "android"' >> $ES
+          grep "export/android" $ES
       - name: Importa os modelos
         run: cd godot && timeout 600 godot --headless --import || true
       - name: Versão
@@ -58,8 +92,10 @@ jobs:
           cd godot
           godot --headless --verbose --export-debug "Android" "$GITHUB_WORKSPACE/build/Deadzone-Godot.apk" 2>&1 | tail -40
           test -f "$GITHUB_WORKSPACE/build/Deadzone-Godot.apk"
+          unzip -o -q "$GITHUB_WORKSPACE/build/Deadzone-Godot.apk" 'META-INF/*.RSA' -d /tmp/sig && keytool -printcert -file /tmp/sig/META-INF/*.RSA | grep -E "Owner|SHA256" || true
           godot --headless -s res://tools/pack_tool.gd -- manifest "$GITHUB_WORKSPACE/build/full.pck" "$GITHUB_WORKSPACE/build/godot-base-manifest.json"
-          printf '{"build": %s, "name": "%s", "base": %s, "file": "", "size": 0, "sha256": ""}\n' "${{ steps.v.outputs.build }}" "${{ steps.v.outputs.name }}" "${{ steps.v.outputs.base }}" > "$GITHUB_WORKSPACE/build/godot-version.json"
+          # "file" preenchido: o aplicativo antigo vê base > a dele e avisa para instalar o APK novo
+          printf '{"build": %s, "name": "%s", "base": %s, "file": "Deadzone-Godot.apk", "size": 0, "sha256": ""}\n' "${{ steps.v.outputs.build }}" "${{ steps.v.outputs.name }}" "${{ steps.v.outputs.base }}" > "$GITHUB_WORKSPACE/build/godot-version.json"
           cat "$GITHUB_WORKSPACE/build/godot-version.json"
       - name: Atualização (só o que mudou desde o APK base)
         if: steps.v.outputs.kind == 'update'

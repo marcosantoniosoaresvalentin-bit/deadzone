@@ -29,7 +29,7 @@ func _init() -> void:
 		print("uso: list|manifest|delta ...")
 	quit(code)
 
-## lê o índice do pacote do Godot (formato 2): caminho, posição, tamanho e md5 de cada arquivo
+## lê o índice do pacote do Godot (formato 2 até o 4.4, formato 3 depois): caminho, posição, tamanho e md5 de cada arquivo
 func _read(path: String) -> Array:
 	var out := []
 	var f := FileAccess.open(path, FileAccess.READ)
@@ -45,11 +45,16 @@ func _read(path: String) -> Array:
 	f.get_32()
 	var flags := 0
 	var base := 0
+	var dir := 0
 	if fmt >= 2:
 		flags = f.get_32()
 		base = f.get_64()
+	if fmt >= 3:
+		dir = f.get_64()      # formato 3 (Godot 4.5+): o índice fica no fim do pacote
 	for i in 16:
 		f.get_32()
+	if fmt >= 3:
+		f.seek(dir)
 	var n := f.get_32()
 	for i in n:
 		var sl := f.get_32()
