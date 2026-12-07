@@ -184,7 +184,7 @@ func _on_version(result: int, code: int, _h: PackedStringArray, body: PackedByte
 
 func _offline() -> void:
 	status.text = "SEM CONEXÃO"
-	info.text = "Entrando com a versão instalada"
+	info.text = ""          # a tela de carregamento (start.gd) não deixa entrar sem internet
 	_go(1.2)
 
 func _go(delay: float) -> void:
