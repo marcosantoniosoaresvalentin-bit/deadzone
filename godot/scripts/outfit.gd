@@ -39,11 +39,12 @@ const SETS := {
 ## calçados: nenhum no momento (o Tênis DZ Low saiu do jogo); o lugar fica para os próximos
 const SHOES := {}
 ## calças: "bp" = só tem quem pegou no passe (fica em Game.profile.bp_items)
-## skins de mochila (só a aparência; o nível da mochila continua vindo do jogo). "lv" = nível, "skin" = mochila.gd SKINS
+## skins de mochila (só a aparência; o nível da mochila continua vindo do jogo). Servem nos 3 níveis (uma vestida por vez);
+## "lv" = nível mostrado no vestuário, "skin" = mochila.gd SKINS
 const BAGS := {
-	"mochila1_pixel_rubro": {"name": "Mochila Pixel Rubro", "desc": "Mochila nível 1: camuflagem digital vermelha, preta e grafite, fitas vermelhas e detalhes dourados",
+	"mochila1_pixel_rubro": {"name": "Mochila Pixel Rubro", "desc": "Serve nas mochilas nível 1, 2 e 3: camuflagem digital vermelha, preta e grafite, fitas vermelhas e detalhes dourados",
 		"rar": "epico", "price": 1200, "lv": 1, "skin": "pixel_rubro"},
-	"mochila2_magma": {"name": "Mochila Magma", "desc": "Mochila nível 2: lona preta como rocha vulcânica, com rachaduras de lava que brilham e pulsam",
+	"mochila2_magma": {"name": "Mochila Magma", "desc": "Serve nas mochilas nível 1, 2 e 3: lona preta como rocha vulcânica, com rachaduras de lava que brilham e pulsam",
 		"rar": "epico", "price": 1500, "lv": 2, "skin": "magma"},
 }
 ## Parâmetros: tex (tecido), esc, sat, dark, joelho, cargo, cinto, vivo (cor + largura), punho, cuff (barra, cm), solta (folga embaixo)
@@ -133,7 +134,7 @@ static func buy(id: String) -> bool:
 
 static func slot_of(id: String) -> String:
 	if BAGS.has(id):
-		return "bag%d" % int(BAGS[id].lv)
+		return "bag"
 	if SETS.has(id):
 		return "set"
 	if SHOES.has(id):
@@ -169,6 +170,11 @@ static func equipped(slot := "shirt") -> String:
 		var st := String(o.get("set", ""))
 		if st != "" and SETS.has(st) and has(st):
 			return String(SETS[st].top if slot == "shirt" else SETS[st].bottom)
+	# antes cada nível tinha a sua skin ("bag1"/"bag2"/"bag3"): fica a primeira que estava vestida
+	if slot == "bag" and not o.has("bag"):
+		for k in ["bag1", "bag2", "bag3"]:
+			if String(o.get(k, "")) != "" and has(String(o[k])):
+				return String(o[k])
 	# roupa que saiu do jogo (ou do passe e ainda não coletada) não fica vestida
 	var id := String(o.get(slot, ""))
 	return id if id == "" or has(id) else ""
@@ -184,9 +190,9 @@ static func set_equipped(id: String, slot := "") -> void:
 	Game.profile["outfit"] = o
 	Game.save()
 
-## skin da mochila daquele nível que o jogador vestiu ("" = original)
-static func bag_skin(lv: int) -> String:
-	var id := equipped("bag%d" % lv)
+## skin de mochila que o jogador vestiu ("" = original); vale para qualquer nível
+static func bag_skin(_lv := 0) -> String:
+	var id := equipped("bag")
 	return String(BAGS[id].skin) if BAGS.has(id) else ""
 
 ## veste tudo o que está no perfil

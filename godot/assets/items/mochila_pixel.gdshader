@@ -8,6 +8,7 @@ uniform vec3 c1 = vec3(0.55, 0.05, 0.06);
 uniform vec3 c2 = vec3(0.2, 0.2, 0.22);
 uniform vec3 c3 = vec3(0.85, 0.12, 0.1);
 uniform float px = 0.009;          // tamanho do quadradinho (m)
+uniform float esc = 1.0;           // tamanho desta mochila / tamanho da mochila em que a estampa foi desenhada
 
 varying vec3 lp;
 varying vec3 ln;
@@ -45,7 +46,8 @@ vec3 camo(vec2 p) {
 void fragment() {
 	vec3 w = pow(abs(ln), vec3(4.0));
 	w /= (w.x + w.y + w.z);
-	vec3 col = camo(lp.zy) * w.x + camo(lp.xy) * w.z + camo(lp.xz) * w.y;
+	vec3 q = lp / esc;                 // a estampa acompanha o tamanho da mochila (cabe igual nos 3 níveis)
+	vec3 col = camo(q.zy) * w.x + camo(q.xy) * w.z + camo(q.xz) * w.y;
 	float t = texture(tecido, lp.xy * 16.0).r * w.z + texture(tecido, lp.zy * 16.0).r * w.x + texture(tecido, lp.xz * 16.0).r * w.y;
 	ALBEDO = col * (0.75 + 0.5 * t);
 	ROUGHNESS = 0.85;

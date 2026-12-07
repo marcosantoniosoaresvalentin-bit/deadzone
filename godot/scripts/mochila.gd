@@ -8,17 +8,21 @@ const FIT := {"m": [0.0, -0.112, 1.0], "f": [-0.055, -0.098, 0.94]}
 static var _cache := {}
 
 ## skins de mochila: só mudam a cor/estampa de cada parte (nome da superfície da malha). Ficam na loja como roupa
-## (outfit.gd, BAGS) e vestidas em Game.profile.outfit["bag1"/"bag2"/"bag3"]
+## (outfit.gd, BAGS) e vestidas em Game.profile.outfit["bag"]. Servem em qualquer nível: "ref" = nível em que a estampa
+## foi desenhada; nos outros ela é redimensionada pela largura da mochila, então encaixa do mesmo jeito.
 const SKINS := {
-	"pixel_rubro": {"lona": "shader:res://assets/items/mochila_pixel.gdshader", "fundo": Color(0.04, 0.04, 0.045),
+	"pixel_rubro": {"ref": 1, "lona": "shader:res://assets/items/mochila_pixel.gdshader", "fundo": Color(0.04, 0.04, 0.045),
 		"fita": Color(0.6, 0.06, 0.07), "etiq": Color(0.9, 0.66, 0.2), "metal": Color(0.95, 0.72, 0.25), "tela": Color(0.08, 0.08, 0.09)},
-	"magma": {"lona": "shader:res://assets/items/mochila_magma.gdshader", "fundo": Color(0.03, 0.028, 0.028),
+	"magma": {"ref": 2, "lona": "shader:res://assets/items/mochila_magma.gdshader", "fundo": Color(0.03, 0.028, 0.028),
 		"fita": Color(0.07, 0.06, 0.06), "etiq": Color(1.0, 0.45, 0.08), "metal": Color(0.35, 0.33, 0.32), "tela": Color(0.06, 0.05, 0.05)},
 }
 
 ## aplica a skin nas superfícies de uma malha de mochila (mi); "" = original
-static func paint(mi: MeshInstance3D, skin: String) -> void:
+static func paint(mi: MeshInstance3D, skin: String, lv := 0) -> void:
 	var S: Dictionary = SKINS.get(skin, {})
+	var esc := 1.0
+	if lv > 0 and S.has("ref"):
+		esc = _width(lv) / _width(int(S.ref))
 	for i in mi.mesh.get_surface_count():
 		mi.set_surface_override_material(i, null)
 		var nm := String(mi.mesh.surface_get_name(i))
@@ -30,6 +34,7 @@ static func paint(mi: MeshInstance3D, skin: String) -> void:
 			sm.shader = load(String(S[nm]).substr(7))
 			if src and src.albedo_texture:
 				sm.set_shader_parameter("tecido", src.albedo_texture)
+			sm.set_shader_parameter("esc", esc)
 			mi.set_surface_override_material(i, sm)
 		elif src:
 			var m := src.duplicate() as StandardMaterial3D
@@ -38,6 +43,11 @@ static func paint(mi: MeshInstance3D, skin: String) -> void:
 				m.metallic = 0.85
 				m.roughness = 0.3
 			mi.set_surface_override_material(i, m)
+
+## largura + profundidade da mochila daquele nível (a estampa escala por ela)
+static func _width(lv: int) -> float:
+	var sz := mesh(lv).get_aabb().size
+	return sz.x + sz.z
 
 ## cor da fita solta (pontas que balançam) com a skin
 static func strap_color(skin: String, base: Color) -> Color:
@@ -69,7 +79,7 @@ static func wear(model: Node3D, lv: int, skin := "") -> void:
 	f.setup(model, sk, clampi(lv, 1, 3), FIT.get(String(model.get_meta("ch", "m")), FIT["m"]))
 	sk.add_child(f)
 	if skin != "" and SKINS.has(skin) and f.corpo:
-		paint(f.corpo, skin)
-		paint(f.alcas, skin)
+		paint(f.corpo, skin, clampi(lv, 1, 3))
+		paint(f.alcas, skin, clampi(lv, 1, 3))
 		if f.mat:
 			f.mat.albedo_color = strap_color(skin, f.mat.albedo_color)
