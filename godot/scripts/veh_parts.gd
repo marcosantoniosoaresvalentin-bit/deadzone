@@ -8,6 +8,7 @@
 extends RefCounted
 
 const BUGGY := "res://assets/vehicles/buggy.glb"
+const VEH_SKIN := preload("res://scripts/veh_skin.gd")
 const HELI := "res://assets/vehicles/helicopter.glb"
 ## moto (modelo enviado pelo dono do jogo, convertido por tools/build_moto.gd: 2,1 m, frente em +Z, pneus no
 ## y = 0): corpo e as duas rodas separadas com a origem no eixo
@@ -116,6 +117,7 @@ static func buggy() -> Dictionary:
 		var n := g.find_child(nm, true, false)
 		if n:
 			n.free()
+	VEH_SKIN.apply_buggy(g)
 	var W := []
 	for w in _wheels:
 		var wn := Node3D.new()

@@ -294,6 +294,7 @@ func _scene3d() -> void:
 	blob.position = Vector3(0, 0.005, 0)
 	add_child(blob)
 	var bug := DZLobbyScene.vehicle("res://assets/vehicles/buggy.glb", 3.9)
+	preload("res://scripts/veh_skin.gd").apply_buggy(bug)
 	bug.position = BUGGY_AT
 	bug.rotation.y = BUGGY_YAW
 	add_child(bug)
