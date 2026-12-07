@@ -11,7 +11,7 @@ const RED2 := Color(0.55, 0.05, 0.06)
 const YEL := Color(1.0, 0.79, 0.2)
 const DZ_PACKS := [[100, 0, "4,99"], [500, 10, "19,99"], [1000, 20, "34,99"], [5000, 35, "99,99"], [10000, 50, "199,99"]]
 const CASH_PACKS := [[1000, 0, "2,99"], [5000, 10, "9,99"], [12000, 20, "19,99"], [30000, 35, "49,99"], [75000, 50, "99,99"]]
-const TABS := [["of", "OFERTAS", "star"], ["pass", "PASSE DE BATALHA", "pass"],
+const TABS := [["pass", "PASSE DE BATALHA", "pass"],
 	["pac", "PACOTES", "box"], ["skin", "SKINS", "shirt"], ["arma", "ARMAS", "gun"], ["veic", "VEÍCULOS", "car"], ["item", "ITENS", "bag"]]
 
 var root: Control
@@ -203,6 +203,8 @@ func show_tab(k: String) -> void:
 		_packs(CASH_PACKS, "din", "")
 	elif k == "skin":
 		_clothes()
+	elif k == "of" and has_method("_offers"):
+		call("_offers")
 	else:
 		var p := _btn(content, Vector2(0, 0), content.size - Vector2(0, 70), Color(0.05, 0.04, 0.05, 0.75), RED2)
 		var l := DZUI.label(p, "EM BREVE", Vector2(0, p.size.y * 0.5 - 50), 72, Color.WHITE, true)
