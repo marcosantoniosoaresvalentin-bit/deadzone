@@ -1677,8 +1677,8 @@ func use_item(key: String) -> void:
 	if gun:
 		gun.ads = false
 		gun.trigger = false
-	var snd := {"bandagem": "bandagem", "socorros": "ziper", "kit_medico": "ziper", "energetico": "pegar", "analgesico": "comprimidos"}.get(key, "pegar") as String
-	_play_sfx(load("res://assets/sfx/armas/%s.ogg" % snd), 0.0, -9.0 if key == "energetico" else -3.0)
+	var snd := {"bandagem": "bandagem", "socorros": "ziper", "kit_medico": "ziper", "energetico": "pegar", "analgesico": "remedio_pegar"}.get(key, "pegar") as String
+	_play_sfx(load("res://assets/sfx/armas/%s.ogg" % snd), 0.0, {"energetico": -9.0, "analgesico": -8.0}.get(key, -3.0))
 
 func cancel_use() -> void:
 	using = ""

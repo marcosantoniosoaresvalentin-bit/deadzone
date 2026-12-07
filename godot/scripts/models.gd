@@ -398,10 +398,9 @@ static func _thing(key: String) -> ArrayMesh:
 			# na origem, 7,8 cm x 16,7 cm
 			K.mesh_from(load("res://assets/items/lata_energetico.res"), Transform3D.IDENTITY, Callable())
 		"analgesico":
-			var bottle := _mat(Color("e07b1f"), 0.0, 0.25)
-			K.cyl(bottle, 0.028, 0.08, Vector3(0, 0.04, 0), Vector3.ZERO, 16)
-			K.cyl(_mat(Color("f4f4f0"), 0.0, 0.6), 0.03, 0.022, Vector3(0, 0.09, 0), Vector3.ZERO, 16)
-			K.cyl(_mat(Color("fafafa"), 0.0, 0.8), 0.0285, 0.035, Vector3(0, 0.04, 0), Vector3.ZERO, 16)
+			# frasco de remédio (modelo do dono do jogo, refeito por tools/build_remedio.gd): vidro transparente com os
+			# comprimidos dentro e a tampa fechada; base na origem, 4,6 cm x 7,2 cm
+			K.mesh_from(load("res://assets/items/remedio_loot.res"), Transform3D.IDENTITY, Callable())
 		"granada", "fumaca", "atordoante":
 			var n := _scene("res://assets/items/%s.glb" % it.model)
 			var olive := _mat(Color("4d5a36"), 0.15, 0.6)

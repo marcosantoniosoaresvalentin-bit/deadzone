@@ -1,19 +1,31 @@
-## Lata vazia do energético jogada no chão. Quica e rola com física de verdade; quem passa andando ou
-## correndo perto chuta (o jogador, os bots e os jogadores online); carro, moto, helicóptero ou planador
-## passando por cima amassa e arremessa (vehicles.gd avisa em crush()). Fica LIFE segundos e some
-## encolhendo. No máximo MAX latas no mapa (a mais velha some antes).
+## Lata vazia do energético jogada no chão (e o frasco de vidro do analgésico e a tampa dele: kind). Quica e
+## rola com física de verdade; quem passa andando ou correndo perto chuta (o jogador, os bots e os jogadores
+## online); carro, moto, helicóptero ou planador passando por cima amassa a lata, estoura o frasco em caquinhos
+## e arremessa (vehicles.gd avisa em crush()). Fica LIFE segundos e some encolhendo. No máximo MAX no mapa (o
+## mais velho some antes).
 extends RigidBody3D
 
 const DZModels = preload("res://scripts/models.gd")
 const SND_CHAO = preload("res://assets/sfx/armas/lata_chao.ogg")
 const SND_AMASSAR = preload("res://assets/sfx/armas/lata_amassar.ogg")
+const SND_VIDRO = preload("res://assets/sfx/armas/remedio_vidro.ogg")
+const SND_TAMPA = preload("res://assets/sfx/armas/remedio_tampa_chao.ogg")
+const SND_QUEBRAR = preload("res://assets/sfx/armas/vidro_quebrar.ogg")
 const LIFE := 60.0
 const MAX := 14
 const R := 0.0394                # raio da lata (m)
 const H := 0.167                 # altura (m)
 const PEN := 0.009               # a física deixa afundar quase 1 cm: a forma é um pouco maior que o desenho
 const KICK_R := 0.42             # do pé de quem passa até a lata (m)
+## frasco do analgésico (de vidro, aberto, com comprimidos dentro) e a tampa dele: raio, altura, meio do desenho
+## (altura no modelo), massa, quique
+const KINDS := {
+	"lata": [R, H, H * 0.5, 0.05, 0.38],
+	"frasco": [0.0228, 0.0709, 0.0709 * 0.5, 0.1, 0.25],
+	"tampa": [0.0204, 0.0127, 0.0657, 0.006, 0.45],
+}
 static var all: Array = []
+var kind := "lata"
 var main                         # a partida: jogador, bots, jogadores online
 var thrower: Node3D = null       # quem jogou (não esbarra nela logo que sai da mão)
 var _t := 0.0
@@ -47,9 +59,10 @@ static func furo() -> MeshInstance3D:
 	return f
 
 func _ready() -> void:
-	mass = 0.05
+	var K: Array = KINDS.get(kind, KINDS.lata)
+	mass = K[3]
 	var pm := PhysicsMaterial.new()
-	pm.bounce = 0.38
+	pm.bounce = K[4]
 	pm.friction = 0.6
 	physics_material_override = pm
 	continuous_cd = true
@@ -63,15 +76,22 @@ func _ready() -> void:
 	body_entered.connect(_on_body)
 	_shape = CollisionShape3D.new()
 	var cy := CylinderShape3D.new()
-	cy.radius = R + PEN
-	cy.height = H + PEN * 2.0
+	cy.radius = float(K[0]) + PEN
+	cy.height = float(K[1]) + PEN * 2.0
 	_shape.shape = cy
 	add_child(_shape)
 	_mesh = MeshInstance3D.new()
-	_mesh.mesh = DZModels.item("energetico")
-	_mesh.position = Vector3(0, -H * 0.5, 0)
+	match kind:
+		"frasco":
+			_mesh.mesh = load("res://assets/items/remedio_frasco.res")
+		"tampa":
+			_mesh.mesh = load("res://assets/items/remedio_tampa.res")
+		_:
+			_mesh.mesh = DZModels.item("energetico")
+	_mesh.position = Vector3(0, -float(K[2]), 0)
 	add_child(_mesh)
-	_mesh.add_child(furo())
+	if kind == "lata":
+		_mesh.add_child(furo())
 	_snd = AudioStreamPlayer3D.new()
 	_snd.unit_size = 4.0
 	_snd.max_distance = 45.0
@@ -102,7 +122,8 @@ func _physics_process(dt: float) -> void:
 		if k >= 1.0 or global_position.y < -60.0:
 			queue_free()
 		return
-	_kicks(dt)
+	if not _broken:
+		_kicks(dt)
 	_vprev = linear_velocity
 
 # ---------------- chutes ----------------
@@ -182,12 +203,15 @@ func _foot(id: String, fp: Vector3, v: Vector3) -> void:
 ## ou dentro dele; sv é a velocidade do veículo
 func run_over(src: Node3D, inside: Callable, sv: Vector3) -> void:
 	var now := Time.get_ticks_msec()
-	if now - _ro < 350 or global_position.distance_squared_to(src.global_position) > 30.0:
+	if _broken or now - _ro < 350 or global_position.distance_squared_to(src.global_position) > 30.0:
 		return
 	if not inside.call(global_position + Vector3(0, 0.45, 0)):
 		return
 	_ro = now
-	if sv.length() > 2.0 and not _crushed:
+	if sv.length() > 2.0 and kind == "frasco":
+		_shatter()
+		return
+	if sv.length() > 2.0 and not _crushed and kind == "lata":
 		_crush()
 	var lx := (src.global_transform.affine_inverse() * global_position).x
 	var side := src.global_transform.basis.x * (signf(lx) if absf(lx) > 0.02 else (1.0 if randf() < 0.5 else -1.0))
@@ -228,10 +252,100 @@ func _on_body(_b: Node) -> void:
 		_clank(clampf(s / 6.0, 0.12, 1.0))
 
 func _clank(k: float) -> void:
-	if _snd_cd > 0.0:
+	if _snd_cd > 0.0 or _broken:
 		return
 	_snd_cd = 0.07
-	_snd.stream = SND_CHAO
-	_snd.volume_db = linear_to_db(k) - 5.0
+	match kind:
+		"frasco":
+			_snd.stream = SND_VIDRO
+			_snd.volume_db = linear_to_db(k) - 6.0
+		"tampa":
+			_snd.stream = SND_TAMPA
+			_snd.volume_db = linear_to_db(k) - 9.0
+		_:
+			_snd.stream = SND_CHAO
+			_snd.volume_db = linear_to_db(k) - 5.0
 	_snd.pitch_scale = randf_range(0.9, 1.15) * (0.8 if _crushed else 1.0)
 	_snd.play()
+
+# ---------------- frasco estourado ----------------
+var _broken := false
+## frasco de vidro esmagado: vira caquinhos de vidro, pedaços do rótulo e comprimidos espalhados no chão
+## (param ali e somem com o tempo, como a lata)
+func _shatter() -> void:
+	_broken = true
+	_crushed = true
+	_snd.stream = SND_QUEBRAR
+	_snd.volume_db = -2.0
+	_snd.pitch_scale = randf_range(0.92, 1.08)
+	_snd.play()
+	var g := global_position
+	var q := PhysicsRayQueryParameters3D.create(g + Vector3.UP * 0.4, g + Vector3.DOWN * 2.0, 1)
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if not hit.is_empty():
+		g = hit.position
+	set_deferred("freeze", true)
+	collision_mask = 0
+	linear_velocity = Vector3.ZERO
+	angular_velocity = Vector3.ZERO
+	global_transform = Transform3D(Basis(Vector3.UP, randf() * TAU), g + Vector3.UP * 0.002)
+	_mesh.mesh = _shards()
+	_mesh.position = Vector3.ZERO
+	_mesh.scale = Vector3.ONE
+	_scale = Vector3.ONE
+
+static var _shards_mesh: ArrayMesh
+## caquinhos (um desenho só para todos os frascos estourados): triângulos de vidro quase deitados, uns pedaços
+## do rótulo e os comprimidos que estavam dentro
+static func _shards() -> ArrayMesh:
+	if _shards_mesh != null:
+		return _shards_mesh
+	var src: ArrayMesh = load("res://assets/items/remedio_frasco.res")
+	var mats := {}
+	for i in src.get_surface_count():
+		mats[src.surface_get_name(i)] = src.surface_get_material(i)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 77
+	var out := ArrayMesh.new()
+	var gl := SurfaceTool.new()
+	gl.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var lab := SurfaceTool.new()
+	lab.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for n in 26:
+		var paper := n < 5
+		var ang := rng.randf() * TAU
+		var r := sqrt(rng.randf()) * (0.05 if paper else 0.09)
+		var c := Vector3(cos(ang) * r, 0.0015 + rng.randf() * 0.002, sin(ang) * r)
+		var sz := rng.randf_range(0.006, 0.016)
+		var b := Basis(Vector3.UP, rng.randf() * TAU) * Basis(Vector3.RIGHT, rng.randf_range(-0.3, 0.3))
+		var pts: Array = []
+		var k := 4 if paper else 3
+		for j in k:
+			var a2 := TAU * j / k + rng.randf_range(-0.4, 0.4)
+			pts.append(c + b * Vector3(cos(a2), 0, sin(a2)) * sz * rng.randf_range(0.6, 1.2))
+		var st := lab if paper else gl
+		var uv0 := Vector2(rng.randf_range(0.1, 0.8), rng.randf_range(0.1, 0.8))
+		for tri in ([[0, 1, 2], [0, 2, 3]] if paper else [[0, 1, 2]]):
+			for side in [[2, 1, 0], [0, 1, 2]]:              # os dois lados (vidro e papel finos)
+				var nrm := (b * Vector3.UP) * (1.0 if side[0] == 0 else -1.0)   # horário visto de cima = de frente
+				for e in side:
+					var p: Vector3 = pts[tri[e]]
+					st.set_normal(nrm)
+					st.set_uv(uv0 + Vector2(p.x - c.x, p.z - c.z) * 6.0)
+					st.add_vertex(p)
+	gl.commit(out)
+	out.surface_set_material(out.get_surface_count() - 1, mats.get("vidro"))
+	lab.commit(out)
+	out.surface_set_material(out.get_surface_count() - 1, mats.get("rotulo"))
+	var ps := SurfaceTool.new()
+	ps.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var pill: ArrayMesh = load("res://assets/items/remedio_comprimido.res")
+	for n in 14:
+		var ang := rng.randf() * TAU
+		var r := sqrt(rng.randf()) * 0.12
+		var b := Basis(Vector3.UP, rng.randf() * TAU) * Basis(Vector3.RIGHT, rng.randf_range(-0.15, 0.15))
+		ps.append_from(pill, 0, Transform3D(b, Vector3(cos(ang) * r, 0.0021, sin(ang) * r)))
+	ps.commit(out)
+	out.surface_set_material(out.get_surface_count() - 1, pill.surface_get_material(0))
+	_shards_mesh = out
+	return out

@@ -38,6 +38,12 @@ var lfingers: Array = []          # curvatura de cada dedo da esquerda [polegar,
 const TWIST_SHARE := 0.55         # parte do giro da mão que vai para o antebraço (o punho não torce)
 var ltip_local := Vector3.ZERO    # ponta do indicador esquerdo, no espaço da lata (puxar o lacre)
 var ltip_on := 0.0                # 0 = mão esquerda livre, 1 = ponta do indicador exatamente em ltip_local
+## palma esquerda presa no objeto da mão direita (tampa do remédio): alvo da palma no espaço do objeto
+## (origem = meio da palma na pele, X = do mindinho para o indicador, Y = para onde a palma olha, Z = dedos)
+var lgrip_local := Transform3D.IDENTITY
+var lgrip_on := 0.0               # 0 = alvos de lh/ldir/lpalm, 1 = palma exatamente em lgrip_local
+var lpalm_node: Node3D = null     # recebe onde ficou a palma esquerda (mesmos eixos): tampa e comprimidos na mão
+var rweight := 1.0                # braço direito: 0 = só a animação, 1 = no alvo (mistura osso a osso)
 var hand_len := 0.09              # do punho até a junta do dedo médio (m), medido nos ossos
 const GRIP_PALM := 0.016          # da linha dos ossos até a pele da palma (m)
 const GRIP_AT := 0.6              # o meio da palma: fração do punho até a junta do dedo médio
@@ -77,12 +83,19 @@ func _process_modification() -> void:
 			var i := _bone(sk, String(bw[0]))
 			if i >= 0:
 				_rot_global(sk, i, Quaternion(ax2, head_tilt * float(bw[1])))
-	if right_on:
+	if right_on and rweight > 0.001:
+		var rch := _chain(sk, "Right") if rweight < 0.999 else []
+		var rkeep: Array = []
+		for i in rch:
+			rkeep.append(sk.get_bone_pose_rotation(i))
 		_arm(sk, "Right", inv * rh, ib * rdir, ib * rpole, ib * racross)
 		if grip_node != null:
 			_grip(sk)
 		else:
 			_curl(sk, "Right", rcurl, trigger_finger)
+		for n in rch.size():
+			var i: int = rch[n]
+			sk.set_bone_pose_rotation(i, (rkeep[n] as Quaternion).slerp(sk.get_bone_pose_rotation(i), rweight))
 	if left_on and lbend >= 0.0:
 		_left_soft(sk, inv, ib)
 	elif left_on:
@@ -105,9 +118,27 @@ func _left_soft(sk: Skeleton3D, inv: Transform3D, ib: Basis) -> void:
 	var pole := ib * lpole
 	var palm := ib * lpalm
 	var hd := ib * ldir
+	var gon := clampf(lgrip_on, 0.0, 1.0) if grip_node != null else 0.0
+	var gt := Transform3D.IDENTITY
+	if gon > 0.001:
+		# alvo da palma no objeto já no lugar (a mão direita acabou de pôr o frasco na palma dela)
+		gt = grip_node.global_transform * lgrip_local
+		var gb := gt.basis.orthonormalized()
+		var wr := gt.origin - gb.y * GRIP_PALM - gb.z * hand_len * GRIP_AT
+		w = w.lerp(inv * wr, gon)
+		hd = hd.lerp(ib * gb.z, gon).normalized()
+		palm = palm.lerp(ib * gb.y, gon).normalized()
 	_arm_soft(sk, "Left", w, pole, hd, lbend, palm)
 	_curl(sk, "Left", lcurl, false, lfingers)
-	if ltip_on > 0.001 and grip_node != null:
+	if gon > 0.001:
+		# o punho anda até o meio da palma ficar no alvo (a mão acompanha o antebraço: repete até assentar)
+		for k in 4:
+			var fix := (gt.origin - (_lpalm(sk) as Transform3D).origin) * gon
+			if fix.length() < 0.0008:
+				break
+			w += inv.basis * fix
+			_arm_soft(sk, "Left", w, pole, hd, lbend, palm)
+	elif ltip_on > 0.001 and grip_node != null:
 		# a mão já tem o formato: move o punho até a ponta do indicador chegar no lacre (a mão acompanha o
 		# antebraço, então repete umas vezes até assentar)
 		var tgt := inv * (grip_node.global_transform * ltip_local)
@@ -122,20 +153,39 @@ func _left_soft(sk: Skeleton3D, inv: Transform3D, ib: Basis) -> void:
 		for n in chain.size():
 			var i: int = chain[n]
 			sk.set_bone_pose_rotation(i, (keep[n] as Quaternion).slerp(sk.get_bone_pose_rotation(i), lw))
+	if lpalm_node != null:
+		lpalm_node.global_transform = _lpalm(sk)
 
-var _lch: Array = []
+## palma esquerda (mundo): origem no meio da palma, na pele; X do mindinho para o indicador, Y para onde a palma
+## olha, Z para os dedos
+func _lpalm(sk: Skeleton3D) -> Transform3D:
+	var H := _gpos(sk, "LeftHand")
+	var M := _gpos(sk, "LeftHandMiddle1")
+	var along := (M - H).normalized()
+	var across := _gpos(sk, "LeftHandIndex1") - _gpos(sk, "LeftHandPinky1")
+	across = (across - along * across.dot(along)).normalized()
+	var palm := along.cross(across).normalized()
+	return Transform3D(Basis(across, palm, along), H + along * H.distance_to(M) * GRIP_AT + palm * GRIP_PALM)
+
 func _lchain(sk: Skeleton3D) -> Array:
-	if _lch.is_empty():
-		for n in ["LeftArm", "LeftForeArm", "LeftHand"]:
-			var i := _bone(sk, n)
+	return _chain(sk, "Left")
+
+## ossos de um braço (ombro, cotovelo, punho e dedos), para misturar com a animação
+var _chains := {}
+func _chain(sk: Skeleton3D, s: String) -> Array:
+	if not _chains.has(s):
+		var out: Array = []
+		for n in ["Arm", "ForeArm", "Hand"]:
+			var i := _bone(sk, s + n)
 			if i >= 0:
-				_lch.append(i)
+				out.append(i)
 		for fg in ["Thumb", "Index", "Middle", "Ring", "Pinky"]:
 			for j in [1, 2, 3, 4]:
-				var i := _bone(sk, "LeftHand%s%d" % [fg, j])
+				var i := _bone(sk, "%sHand%s%d" % [s, fg, j])
 				if i >= 0:
-					_lch.append(i)
-	return _lch
+					out.append(i)
+		_chains[s] = out
+	return _chains[s]
 
 ## braço até "target" (cotovelo para "pole"); a mão aponta para "hdir" mas o punho dobra no máximo "maxb" (rad)
 ## em relação ao antebraço, e a palma vira para "palm"; parte do giro vai para o antebraço (TWIST_SHARE)

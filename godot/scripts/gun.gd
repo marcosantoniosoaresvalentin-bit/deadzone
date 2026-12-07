@@ -292,11 +292,11 @@ func refresh() -> void:
 	if _stowed and (player.using != "" or player.toss_t >= 0.0):
 		# na mão: o item da cura (jogando a lata fora: a lata até soltar, depois a mão vazia)
 		var uk: String = player.using if player.using != "" else "energetico"
-		wmesh.mesh = DZModels.item(uk)
+		wmesh.mesh = _rem_parts()[0] if uk == "analgesico" else DZModels.item(uk)
 		wmesh.position = Vector3.ZERO
 		att_scope.mesh = null
 		att_muzzle.mesh = null
-		wnode.visible = player.using != "" or not player.tossed
+		wnode.visible = (player.using != "" or not player.tossed) and not (uk == "analgesico" and _rem_u >= REM_REL)
 		_shown_id = "u:" + uk + ("" if wnode.visible else ":vazia")
 	elif throw_key == "escudo":
 		wnode.visible = false            # escudo: não vai na mão (as mãos ficam livres até montar)
@@ -447,7 +447,15 @@ func _process_dz(dt: float) -> void:
 	hold.lweight = 1.0
 	hold.lbend = -1.0
 	hold.lfingers = NO_FINGERS
+	hold.lgrip_on = 0.0
+	hold.lpalm_node = null
+	hold.rweight = 1.0
+	hold.grip_r = 0.0394
+	hold.grip_h = CAN_H
+	hold.grip_y = 0.072
 	_furo_show(false)
+	_rem_hide()
+	_med_tick()                     # analgésico: sons, a tampa caindo, o frasco jogado (mesmo deitado)
 	if player.using == "energetico":
 		_drink_sfx(clampf(player.use_t / maxf(0.01, player.use_len), 0.0, 1.0))     # abrir e goles (mesmo deitado)
 	if stow and (not prone or player.hands_fp()):
@@ -1054,6 +1062,9 @@ func _heal_pose(dt: float) -> void:
 	if player.using == "":
 		_toss_pose(dt)
 		return
+	if player.using == "analgesico":
+		_med_pose(dt, player.hands_fp() and player.fp > 0.05)
+		return
 	if player.hands_fp() and player.fp > 0.05:
 		_heal_pose_fp(dt)
 		return
@@ -1062,7 +1073,6 @@ func _heal_pose(dt: float) -> void:
 	var sh := _bone_world("RightArm")
 	var shl := _bone_world("LeftArm")
 	var chest := (sh + shl) * 0.5
-	var head := _bone_world("Head")
 	var fwd := Vector3(sin(model.rotation.y), 0, cos(model.rotation.y))
 	var up := Vector3.UP
 	var rt := fwd.cross(up).normalized()
@@ -1091,15 +1101,6 @@ func _heal_pose(dt: float) -> void:
 			rh = E.rh; rdir = E.rdir; racross = E.racross
 			lh = E.lh
 			can_t = E.can
-		"analgesico":
-			lh = chest + fwd * 0.28 - up * 0.18 - rt * 0.06
-			var mouth := head + fwd * 0.13 - up * 0.07
-			var low := chest + fwd * 0.3 - up * 0.2 + rt * 0.08
-			var k2 := 0.0
-			if u > 0.3 and u < 0.85:
-				k2 = smoothstep(0.3, 0.45, u) * (1.0 - smoothstep(0.7, 0.85, u))
-			rh = low.lerp(mouth, k2)
-			rdir = up.lerp(-fwd, k2 * 0.6).normalized()
 	wnode.global_transform = can_t if key == "energetico" else Transform3D(Basis(rt, up, rt.cross(up)), rh - up * 0.03)
 	hold.rh = rh
 	hold.rdir = rdir
@@ -1416,15 +1417,380 @@ func toss_release(drop: bool) -> void:
 		net.can_toss(at, lv, av)
 	refresh()
 
-## lata no chão (minha ou de outro jogador, pela rede)
-func spawn_can(at: Transform3D, lv: Vector3, av: Vector3, thrower: Node3D = null) -> void:
+## lata no chão (minha ou de outro jogador, pela rede); kind: lata, frasco ou tampa (lata_chao.gd)
+func spawn_can(at: Transform3D, lv: Vector3, av: Vector3, thrower: Node3D = null, kind := "lata") -> void:
 	var c: RigidBody3D = LATA.new()
+	c.kind = kind
 	c.main = get_tree().current_scene
 	c.thrower = thrower
 	get_tree().current_scene.add_child(c)
 	c.global_transform = at
 	c.linear_velocity = lv
 	c.angular_velocity = av
+
+# ---------------- analgésico ----------------
+## frasco de vidro do remédio (modelo do dono do jogo, tools/build_remedio.gd): fundo na origem, eixo +Y e o
+## rótulo na frente (+Z). A tampa de rosca é outra peça (gira, sai e cai no chão) e os comprimidos de dentro
+## também (escorregam para a boca quando o frasco deita)
+const REM_FRASCO = preload("res://assets/items/remedio_frasco.res")
+const REM_TAMPA = preload("res://assets/items/remedio_tampa.res")
+const REM_COMP = preload("res://assets/items/remedio_comprimido.res")
+const REM_H := 0.0709            # do fundo até a boca (m)
+const REM_CAP_Y := 0.0657        # meio da tampa (altura no frasco)
+const REM_TW := [[0.125, 0.2], [0.26, 0.335]]   # os dois giros da tampa; no meio a mão solta e volta sem ela
+const REM_TURN := 1.15           # quanto a mão gira em cada giro (rad)
+const REM_OFF := 0.375           # a tampa sai da rosca (subiu com a mão)
+const REM_DROP := 0.4            # a mão esquerda solta a tampa (cai no chão)
+const REM_SHAKE := [0.535, 0.575, 0.615]   # chacoalhadas: caem comprimidos na palma
+const REM_FALL := [2, 1, 1]      # quantos caem em cada uma
+const REM_REL := 0.735           # o frasco sai da mão (jogado para a frente, como a lata)
+const REM_EAT := 0.875           # os comprimidos entram na boca
+const REM_GULP := 0.915          # engole
+## cada comprimido na palma esquerda (x do mindinho ao indicador, y para fora da palma, z dedos; w = giro); a pele
+## no meio da palma fica uns 11 mm acima do ponto da palma de hold.gd
+const REM_SLOTS := [Vector4(0.006, 0.0125, 0.004, 0.3), Vector4(-0.005, 0.0125, 0.0, 1.2),
+	Vector4(0.001, 0.0125, -0.007, 2.0), Vector4(0.0, 0.0165, -0.001, 2.7)]
+## posições [x direita, y cima, z frente] a partir do peito (3ª pessoa) ou do olho (1ª pessoa); tilt = o frasco
+## em pé inclina para o rosto
+const REM_AT := {
+	"tp": {"low": Vector3(0.17, -0.52, 0.2), "hold": Vector3(0.03, -0.27, 0.28), "cup": Vector3(-0.07, -0.32, 0.3),
+		"k0": Vector3(0.19, -0.4, 0.24), "k1": Vector3(0.24, -0.66, -0.14), "k2": Vector3(0.21, -0.5, 0.3),
+		"k3": Vector3(0.19, -0.32, 0.42), "tilt": -0.06},
+	"fp": {"low": Vector3(0.17, -0.42, 0.24), "hold": Vector3(0.035, -0.15, 0.31), "cup": Vector3(-0.04, -0.17, 0.29),
+		"k0": Vector3(0.15, -0.27, 0.29), "k1": Vector3(0.21, -0.52, 0.1), "k2": Vector3(0.19, -0.32, 0.42),
+		"k3": Vector3(0.17, -0.22, 0.5), "tilt": 0.05},
+}
+const REM_OPEN := [0.3, 0.2, 0.2, 0.25, 0.3]       # dedos da esquerda: chegando aberta
+const REM_GRIP := [0.85, 0.7, 0.75, 0.8, 0.85]     # fechada na tampa
+const REM_LOOSE := [0.5, 0.35, 0.4, 0.45, 0.5]     # solta (voltando a mão sem a tampa)
+const REM_CUP := [0.25, 0.16, 0.18, 0.22, 0.27]    # concha (comprimidos na palma)
+var _rem := {}                    # tampa, palma esquerda, comprimidos de dentro e os da mão, som da palma
+var _rem_u := -1.0                # onde a animação estava (eventos e sons); -1 = sem remédio na mão
+var _rem_ms := 0                  # quando a pose do remédio rodou por último (os nós estão no lugar?)
+
+static var _rem_mesh: Array = []
+## frasco da mão: vidro e rótulo numa malha, os comprimidos de dentro em outra (escorregam quando deita)
+static func _rem_parts() -> Array:
+	if _rem_mesh.is_empty():
+		var src: ArrayMesh = REM_FRASCO
+		var body := ArrayMesh.new()
+		var pile := ArrayMesh.new()
+		for i in src.get_surface_count():
+			var dst := pile if src.surface_get_name(i) == "comprimidos" else body
+			dst.add_surface_from_arrays(src.surface_get_primitive_type(i), src.surface_get_arrays(i))
+			dst.surface_set_material(dst.get_surface_count() - 1, src.surface_get_material(i))
+			dst.surface_set_name(dst.get_surface_count() - 1, src.surface_get_name(i))
+		_rem_mesh = [body, pile]
+	return _rem_mesh
+
+func _rem_nodes() -> Dictionary:
+	if _rem.is_empty():
+		var palm := Node3D.new()
+		add_child(palm)
+		var cap := MeshInstance3D.new()
+		cap.mesh = REM_TAMPA
+		wnode.add_child(cap)
+		var pile := MeshInstance3D.new()
+		pile.mesh = _rem_parts()[1]
+		wnode.add_child(pile)
+		var pills: Array = []
+		for i in REM_SLOTS.size():
+			var m := MeshInstance3D.new()
+			m.mesh = REM_COMP
+			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			palm.add_child(m)
+			pills.append(m)
+		var ps := AudioStreamPlayer3D.new()
+		ps.unit_size = 3.0
+		ps.max_polyphony = 3
+		palm.add_child(ps)
+		_rem = {"palm": palm, "cap": cap, "pile": pile, "pills": pills, "snd": ps}
+		_rem_hide()
+	return _rem
+
+## esconde tampa e comprimidos a cada quadro (a pose do remédio mostra o que precisa)
+func _rem_hide() -> void:
+	if _rem.is_empty():
+		return
+	(_rem.cap as Node3D).visible = false
+	(_rem.pile as Node3D).visible = false
+	for m in _rem.pills:
+		(m as Node3D).visible = false
+
+static func _at(F: Array, p: Vector3) -> Vector3:
+	return (F[0] as Vector3) + (F[1] as Vector3) * p.x + (F[2] as Vector3) * p.y + (F[3] as Vector3) * p.z
+
+## frasco deitado sobre a palma: a boca em "mouth" e o fundo para cima e para a direita; th = quanto deita para a
+## esquerda (rad). A mão direita vira junto (fica por cima do frasco, a palma para baixo)
+static func _rem_pour(mouth: Vector3, th: float, F: Array) -> Array:
+	var R := Basis(F[3] as Vector3, -th)
+	var a: Vector3 = R * (F[2] as Vector3)
+	return [mouth - a * REM_H, a, R * -(F[1] as Vector3)]
+
+## base do frasco como hold.gd põe na mão (eixo "a", palma "pm", rótulo girado "turn")
+static func _rem_basis(a: Vector3, pm: Vector3, turn: float) -> Basis:
+	a = a.normalized()
+	var z := (-pm - a * (-pm).dot(a)).normalized().rotated(a, turn)
+	return Basis(a.cross(z).normalized(), a, z)
+
+## palma esquerda na tampa (espaço do frasco): por cima, a palma para baixo, os dedos para a direita e para a
+## frente e a tampa embaixo do meio da mão; psi = giro da mão em volta do frasco, dy = quanto a mão subiu
+static func _rem_lgrip(psi: float, dy: float) -> Transform3D:
+	var z := Vector3(-0.92, 0.0, 0.38).normalized()
+	var y := Vector3(0, -1, 0)
+	return Transform3D(Basis(Vector3.UP, psi), Vector3.ZERO) * Transform3D(Basis(y.cross(z), y, z), Vector3(0, 0.0725 + dy, 0) - z * 0.012)
+
+static func _mixf(a: Array, b: Array, t: float) -> Array:
+	var o: Array = []
+	for i in a.size():
+		o.append(lerpf(float(a[i]), float(b[i]), clampf(t, 0.0, 1.0)))
+	return o
+
+## analgésico (3ª e 1ª pessoa: a mesma conta, medida pelo peito ou pelo olho):
+##  0-0,08 a direita tira o frasco do bolso; 0,05-0,125 a esquerda vem por cima e pega a tampa;
+##  2 giros (REM_TW): gira, solta e volta a mão sem a tampa, pega e gira de novo; a tampa sobe e sai (REM_OFF)
+##  e cai da mão (REM_DROP); a esquerda vira a palma para cima embaixo do frasco, que deita sobre ela e chacoalha
+##  3 vezes (caem comprimidos na palma); o frasco volta e é jogado para a frente (REM_REL, como a lata); a
+##  esquerda leva os comprimidos à boca (REM_EAT), a cabeça vai para trás e engole (REM_GULP)
+func _med_pose(dt: float, fpv: bool) -> void:
+	var u: float = clampf(player.use_t / maxf(0.01, player.use_len), 0.0, 1.0)
+	var N := _rem_nodes()
+	_rem_ms = Time.get_ticks_msec()
+	_aux_show("", Transform3D())
+	var F: Array
+	if fpv:
+		var c: Transform3D = player.cam.global_transform
+		F = [c.origin, c.basis.x.normalized(), c.basis.y.normalized(), -c.basis.z.normalized()]
+		hold.pitch = clampf(player.pitch * 0.5, -0.4, 0.4)
+	else:
+		var model: Node3D = player.model
+		var f := Vector3(sin(model.rotation.y), 0, cos(model.rotation.y))
+		F = [(_bone_world("RightArm") + _bone_world("LeftArm")) * 0.5, f.cross(Vector3.UP).normalized(), Vector3.UP, f]
+		hold.pitch = 0.0
+	var sd: Vector3 = F[1]
+	var upv: Vector3 = F[2]
+	var fw: Vector3 = F[3]
+	var A: Dictionary = REM_AT["fp" if fpv else "tp"]
+	# ---- tampa: giros (psi = mão, theta = tampa), a mão solta no meio (loose) e a tampa sobe e sai (lift)
+	var t0a: float = REM_TW[0][0]
+	var t0b: float = REM_TW[0][1]
+	var t1a: float = REM_TW[1][0]
+	var t1b: float = REM_TW[1][1]
+	var s0 := smoothstep(t0a, t0b, u)
+	var s1 := smoothstep(t1a, t1b, u)
+	var back := smoothstep(t0b + 0.012, t1a - 0.008, u)
+	var psi := REM_TURN * (s0 - back + s1)
+	var theta := REM_TURN * (s0 + s1)
+	var loose := smoothstep(t0b, t0b + 0.012, u) - smoothstep(t1a - 0.014, t1a, u)
+	var lift := smoothstep(t1b, REM_OFF, u)
+	var rise := 0.0034 * theta / TAU + 0.016 * lift                 # a rosca sobe a tampa um pouquinho
+	# a direita gira o frasco um pouco ao contrário em cada giro (as duas mãos fazem força)
+	var beta := -0.12 * ((s0 - smoothstep(t0b, t0b + 0.04, u)) + (s1 - smoothstep(t1b, t1b + 0.04, u)))
+	# ---- frasco na mão direita [fundo, eixo, palma]
+	var pm := -sd
+	var low := [_at(F, A.low), upv, pm]
+	var hold_c := [_at(F, A.hold), (upv + fw * float(A.tilt)).normalized(), pm]
+	var cup: Vector3 = _at(F, A.cup)
+	var tilt1 := _rem_pour(cup + upv * 0.1 + sd * 0.05, deg_to_rad(55.0), F)
+	var pour := _rem_pour(cup + upv * 0.05 + sd * 0.012, deg_to_rad(118.0), F)
+	var k0 := [_at(F, A.k0), (upv + sd * 0.1).normalized(), pm]
+	var k1 := [_at(F, A.k1), (upv - fw * 0.3).normalized(), pm]
+	var k2 := [_at(F, A.k2), (upv + fw * 0.8).normalized(), pm]
+	var k3 := [_at(F, A.k3), (upv + fw * 1.2).normalized(), pm]
+	var C: Array
+	if u < 0.4:
+		C = _can_seq([[0.0, low], [0.08, hold_c]], u)
+	elif u < 0.64:
+		C = _can_seq([[0.4, hold_c], [0.46, tilt1], [0.52, pour]], u)
+	else:
+		C = _can_seq([[0.64, pour], [0.69, k0], [0.715, k1], [REM_REL, k2], [0.765, k3]], u)
+	C = C.duplicate()
+	var jk := 0.0                                                   # chacoalhadas (trancos para a boca)
+	for s in REM_SHAKE:
+		jk += _bump(u, float(s), 0.007)
+	C[0] = (C[0] as Vector3) + (C[1] as Vector3) * 0.014 * jk - upv * 0.008 * (smoothstep(t1b, 0.36, u) - smoothstep(REM_OFF, 0.41, u))
+	hold.grip_r = 0.0228
+	hold.grip_h = REM_H
+	hold.grip_y = 0.026
+	hold.grip_turn = PI * 0.5 + beta
+	var H := _can_hand(C[0], C[1], C[2])
+	hold.rh = H[0]
+	hold.rdir = H[1]
+	hold.racross = H[2]
+	hold.rpole = (sd * 0.9 - upv * 0.6).normalized()
+	hold.trigger_finger = false
+	hold.right_on = true
+	var thrown := u >= REM_REL
+	if thrown:
+		hold.rcurl = lerpf(hold.rcurl, 0.25, minf(1.0, dt * 14.0))   # mão abre
+		hold.rweight = 1.0 - smoothstep(0.77, 0.85, u)
+		wnode.visible = false
+	else:
+		hold.grip_node = wnode
+		hold.rcurl = 0.8
+		wnode.global_transform = Transform3D(_rem_basis(C[1], C[2], hold.grip_turn), C[0])
+	# ---- mão esquerda: [meio da palma, dedos, palma] fora da tampa; na tampa vai pela pegada (lgrip)
+	var BT := Transform3D(_rem_basis(C[1], C[2], hold.grip_turn), C[0])     # onde o frasco vai ficar
+	var LG := _rem_lgrip(psi, rise + 0.004 * loose)
+	var gw: Transform3D = BT * LG
+	var gon := smoothstep(0.085, 0.125, u) * (1.0 - smoothstep(REM_OFF, REM_OFF + 0.014, u))
+	var pre := [gw.origin + upv * 0.05 - sd * 0.04 - fw * 0.01, gw.basis.z, gw.basis.y]
+	var on_cap := [gw.origin, gw.basis.z, gw.basis.y]
+	var capw: Vector3 = BT * Vector3(0, REM_CAP_Y + rise, 0)
+	var aside := [capw - sd * 0.07 + upv * 0.03, gw.basis.z, -upv]
+	var cupk := [cup, (fw * 0.85 + sd * 0.45).normalized(), upv]
+	var turnk := [(aside[0] as Vector3).lerp(cup, 0.5) - sd * 0.02, (fw * 0.8 + sd * 0.3 + upv * 0.2).normalized(), sd]
+	var tilt := 0.0
+	var ma: Array
+	var mb: Array
+	if fpv:
+		ma = [_at(F, Vector3(-0.01, -0.1, 0.2)), (fw * 0.6 + upv * 0.5 + sd * 0.3).normalized(), (upv * 0.6 - fw * 0.8).normalized()]
+		mb = [_at(F, Vector3(0.0, -0.21, 0.09)), (fw * 0.4 + upv * 0.8 + sd * 0.3).normalized(), (-fw * 0.9 + upv * 0.3).normalized()]
+	else:
+		# boca: a cabeça vai para trás na hora de pôr os comprimidos e engolir
+		tilt = 0.3 * smoothstep(0.84, REM_EAT, u) * (1.0 - smoothstep(0.935, 0.98, u)) + 0.06 * _bump(u, REM_GULP, 0.012)
+		var neck := _bone_world("Neck")
+		var lip := neck + Basis(sd, tilt) * (_bone_world("Head") + fw * 0.11 - upv * 0.05 - neck)
+		ma = [lip + fw * 0.08 - upv * 0.05, (fw * 0.7 + upv * 0.55 + sd * 0.3).normalized(), (upv * 0.85 - fw * 0.5).normalized()]
+		mb = [lip + fw * 0.045 - upv * 0.01, (upv * 0.85 + fw * 0.35 + sd * 0.3).normalized(), (-fw * 0.85 + upv * 0.45).normalized()]
+	hold.head_tilt = tilt
+	var L: Array
+	if u < REM_OFF:
+		L = pre
+	else:
+		L = _can_seq([[REM_OFF, on_cap], [0.395, aside], [0.425, turnk], [0.46, cupk], [0.79, cupk], [0.845, ma], [REM_EAT, mb]], u)
+	var Ld: Vector3 = (L[1] as Vector3).normalized()
+	var Lm: Vector3 = L[2]
+	Lm = (Lm - Ld * Lm.dot(Ld)).normalized()
+	hold.lh = (L[0] as Vector3) - Ld * hold.hand_len * hold.GRIP_AT - Lm * hold.GRIP_PALM
+	hold.ldir = Ld
+	hold.lpalm = Lm
+	hold.lbend = lerpf(0.65, 1.0, smoothstep(0.4, 0.46, u))           # palma para cima: o punho dobra mais
+	hold.lcurl = 1.0
+	hold.lpole = (-upv * 0.7 - sd * 0.6 - fw * 0.2).normalized()
+	hold.lweight = smoothstep(0.035, 0.1, u) * (1.0 - smoothstep(0.9, 0.97, u))
+	hold.lgrip_local = LG
+	hold.lgrip_on = gon
+	hold.lpalm_node = N.palm
+	hold.ltip_on = 0.0
+	var fg: Array
+	if u < REM_OFF:
+		fg = _mixf(_mixf(REM_OPEN, REM_GRIP, smoothstep(0.1, 0.125, u)), REM_LOOSE, loose)
+	elif u < 0.46:
+		fg = _mixf(REM_GRIP, REM_OPEN, smoothstep(REM_DROP - 0.006, REM_DROP + 0.01, u))
+		fg = _mixf(fg, REM_CUP, smoothstep(0.425, 0.46, u))
+	else:
+		fg = REM_CUP
+	hold.lfingers = fg
+	hold.left_on = true
+	hold.side = sd
+	hold.amount = move_toward(hold.amount, 1.0, dt * 6.0)
+	# ---- tampa: na rosca (gira e sobe com o frasco) e depois na palma, até cair
+	var cap: MeshInstance3D = N.cap
+	if u < REM_OFF:
+		if cap.get_parent() != wnode:
+			cap.reparent(wnode, false)
+		cap.transform = Transform3D(Basis(Vector3.UP, theta), Vector3(0, rise, 0))
+		cap.visible = not thrown
+	elif u < REM_DROP:
+		if cap.get_parent() != N.palm:
+			cap.reparent(N.palm, true)          # fica onde estava em relação à palma
+		cap.visible = true
+	# ---- comprimidos de dentro: com a boca para baixo escorregam até o ombro do frasco (e pulam nos trancos)
+	var pile: MeshInstance3D = N.pile
+	var down := 1.0 - smoothstep(-0.45, 0.15, (C[1] as Vector3).dot(Vector3.UP))
+	pile.position = Vector3(0, (0.023 + 0.003 * jk) * down, 0)
+	pile.visible = not thrown
+	pile.layers = wmesh.layers
+	cap.layers = wmesh.layers
+	# ---- comprimidos que caem na palma: saem da boca do frasco (onde estava no último quadro) e assentam
+	var mouthw: Vector3 = wnode.global_transform * Vector3(0, REM_H - 0.004, 0)
+	var pinv: Transform3D = (N.palm as Node3D).global_transform.affine_inverse()
+	var k := 0
+	for si in REM_SHAKE.size():
+		for j in int(REM_FALL[si]):
+			var m: MeshInstance3D = N.pills[k]
+			var sl: Vector4 = REM_SLOTS[k]
+			var ts: float = float(REM_SHAKE[si]) + 0.004 + j * 0.006
+			k += 1
+			if u < ts or u >= REM_EAT:
+				continue
+			m.visible = true
+			m.layers = wmesh.layers
+			var slot := Transform3D(Basis(Vector3.UP, sl.w), Vector3(sl.x, sl.y, sl.z))
+			var f := clampf((u - ts) / 0.016, 0.0, 1.0)
+			if f < 1.0 and not thrown:
+				var spin := Basis.from_euler(Vector3(2.2, 1.3, 0.7) * (1.0 - f) + Vector3(0, sl.w, 0))
+				m.transform = Transform3D(spin.slerp(slot.basis, f), (pinv * mouthw).lerp(slot.origin, f * f))
+			else:
+				m.transform = Transform3D(slot.basis, slot.origin + Vector3(0, 0.0012 * _bump(u, ts + 0.02, 0.004), 0))
+
+## eventos do analgésico conforme a animação anda (roda até deitado, sem a pose): sons, a tampa caindo, o
+## frasco jogado. Interrompido no meio (dano, pulo, tiro...), o frasco aberto e a tampa caem da mão
+func _med_tick() -> void:
+	if player.using != "analgesico":
+		if _rem_u >= 0.0:
+			if _rem_u >= REM_OFF and _rem_u < REM_DROP:
+				_rem_drop("tampa", true)
+			if _rem_u >= REM_OFF and _rem_u < REM_REL:
+				_rem_drop("frasco", true)
+			_rem_u = -1.0
+		return
+	var u: float = clampf(player.use_t / maxf(0.01, player.use_len), 0.0, 1.0)
+	var u0 := _rem_u
+	if u0 < 0.0 or u < u0 - 0.2:
+		u0 = 0.0                        # começou agora
+		_rem_u = 0.0
+	var ps: AudioStreamPlayer3D = _rem_nodes().snd
+	for tw in REM_TW:
+		if u0 < float(tw[0]) and u >= float(tw[0]):
+			_play(snd2, "remedio_tampa", -9.0, randf_range(0.95, 1.05))
+	if u0 < REM_OFF - 0.012 and u >= REM_OFF - 0.012:
+		_play(snd2, "remedio_destampa", -8.0, randf_range(0.96, 1.04))
+	if u0 < REM_DROP and u >= REM_DROP:
+		_rem_drop("tampa", false)
+	for s in REM_SHAKE:
+		if u0 < float(s) - 0.004 and u >= float(s) - 0.004:
+			_play(snd2, "remedio_chacoalhar", -7.0, randf_range(0.94, 1.06))
+		if u0 < float(s) + 0.02 and u >= float(s) + 0.02:
+			_play(ps, "remedio_palma", -10.0, randf_range(0.92, 1.08))
+	if u0 < REM_REL and u >= REM_REL:
+		_rem_drop("frasco", false)
+	if u0 < REM_GULP and u >= REM_GULP:
+		_play(snd2, "lata_gole", -16.0, randf_range(0.92, 1.06))
+	_rem_u = u
+
+## a tampa ou o frasco aberto saem da mão para o chão (a física faz o resto; os outros jogadores também veem).
+## drop = caiu da mão (interrompido); senão foi jogado (o frasco para a frente, a tampa para o lado)
+func _rem_drop(kind: String, drop: bool) -> void:
+	var N := _rem_nodes()
+	var m: Node3D = player.model
+	var f := Vector3(sin(m.rotation.y), 0, cos(m.rotation.y))
+	var sdv := f.cross(Vector3.UP).normalized()
+	var t: Transform3D
+	if Time.get_ticks_msec() - _rem_ms < 200 and m.visible:
+		t = (N.cap as Node3D).global_transform if kind == "tampa" else wnode.global_transform
+		t.origin = t * Vector3(0, REM_CAP_Y if kind == "tampa" else REM_H * 0.5, 0)
+	else:
+		# a mão não estava aparecendo (deitado, no veículo...): sai do lado do corpo
+		t = Transform3D(Basis(), player.global_position + Vector3(0, 1.0, 0) + f * 0.3 + sdv * (0.25 if kind == "frasco" else -0.15))
+	var b := t.basis.orthonormalized()
+	var lv: Vector3 = Vector3(player.velocity.x, 0, player.velocity.z) * 0.8
+	var av := Vector3(randf_range(-4, 4), randf_range(-4, 4), randf_range(-4, 4))
+	if drop:
+		lv += Vector3(randf_range(-0.4, 0.4), -0.5, randf_range(-0.4, 0.4))
+	elif kind == "tampa":
+		lv += -sdv * 0.5 + f * 0.2 + Vector3.UP * 0.3
+	else:
+		lv += f * 2.6 + sdv * 0.6 + Vector3.UP * 2.0
+		av = b.x * randf_range(-14.0, -9.0) + Vector3(randf_range(-3, 3), randf_range(-3, 3), randf_range(-3, 3))
+		_play(snd2, "soco_vento", -18.0, 1.4)
+	var at := Transform3D(b, t.origin)
+	spawn_can(at, lv, av, player, kind)
+	if net and net.has_method("can_toss"):
+		net.can_toss(at, lv, av, kind)
+	if kind == "frasco" and not drop:
+		wnode.visible = false
 
 func _heal_pose_fp(dt: float) -> void:
 	var key: String = player.using
@@ -1503,19 +1869,6 @@ func _heal_pose_fp(dt: float) -> void:
 			ipos = E.can.origin - low
 			ibas = E.can.basis
 			_drink = E
-		"analgesico":
-			# frasco na mão esquerda; a direita pega o comprimido e leva à boca
-			lh = _cam_pt(-0.1, -0.19, 0.29)
-			ldir = (cf + cr * 0.3).normalized()
-			lacross = -cu
-			ipos = lh + cf * 0.075 + cr * 0.03 - cu * 0.04
-			lcurl = 1.0
-			var k3 := smoothstep(0.3, 0.45, u) * (1.0 - smoothstep(0.72, 0.85, u))
-			var take := _cam_pt(-0.03, -0.12, 0.3)
-			rh = _cam_pt(0.11, -0.2, 0.25).lerp(take, smoothstep(0.15, 0.3, u)).lerp(_cam_pt(0.04, -0.14, 0.18), k3)
-			rdir = cu.lerp((cu - cf * 0.5).normalized(), k3).normalized()
-			racross = -cr
-			rcurl = 1.15
 	ipos += low
 	lh += low
 	rh += low
