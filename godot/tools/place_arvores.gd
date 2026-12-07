@@ -6,13 +6,13 @@
 ##  - o solo em volta é grama (estrada de terra, rocha e areia ficam livres)
 ##  - não encosta em nada sólido: casa, muro, cerca, poste, rampa, pedra (tronco e copa testados separados)
 ##  - longe de onde aparecem os veículos e o helicóptero
-## Bosques mais fechados e campos mais abertos (ruído), uma distância mínima entre os pés, tamanho e giro
+## Bosques e campos abertos (ruído), ~3800 pés (9300 pesava demais no celular), distância mínima, tamanho e giro
 ## sorteados. Grava res://map/arvores.json: [x, y, z, giro, escala, ...] (lido por scripts/arvores.gd).
 extends SceneTree
 
 const OUT := "res://map/arvores.json"
 const STEP := 7.0          # grade dos pontos testados (com sorteio dentro de cada casa)
-const MIN_D := 8.5         # distância mínima entre dois pés
+const MIN_D := 14.0         # distância mínima entre dois pés
 const SEED := 4417
 
 var ss: PhysicsDirectSpaceState3D
@@ -58,7 +58,7 @@ func _init() -> void:
 			var p := Vector2(x + rng.randf() * STEP, z + rng.randf() * STEP)
 			z += STEP
 			var dens := clampf((noise.get_noise_2d(p.x, p.y) + 0.12) / 0.5, 0.0, 1.0)
-			dens = 0.035 + 0.6 * dens * dens
+			dens = 0.012 + 0.3 * dens * dens
 			if rng.randf() > dens:
 				continue
 			tried += 1

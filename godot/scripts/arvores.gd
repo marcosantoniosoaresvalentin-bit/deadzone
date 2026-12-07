@@ -9,9 +9,9 @@ extends Node3D
 
 const DATA := "res://map/arvores.json"
 const DIR := "res://assets/props/arvore/"
-const R_PERTO := 38.0
-const R_MEIO := 110.0
-const R_LONGE := 1100.0
+const R_PERTO := 26.0
+const R_MEIO := 75.0
+const R_LONGE := 750.0
 ## tamanho do quadrado de cada nível (perto, meio, longe)
 const CELL := [32.0, 64.0, 256.0]
 
@@ -24,7 +24,7 @@ func _ready() -> void:
 		return
 	var L: Array = JSON.parse_string(FileAccess.get_file_as_string(DATA))
 	# qualidade Baixa: o nível mais pesado só bem perto
-	var rp := R_PERTO if Game.quality() > 0 else 22.0
+	var rp := R_PERTO if Game.quality() > 0 else 16.0
 	var ranges := [[0.0, rp], [rp, R_MEIO], [R_MEIO, R_LONGE]]
 	var names := ["perto", "meio", "longe"]
 	for lv in 3:
