@@ -34,6 +34,7 @@ var kills := 0              # quantos o jogador derrubou
 var alive := 0
 var player                  # o jogador (alvo e quem conta abates)
 var gun                     # armas do jogador (som e traçante dos tiros dos bots)
+var shields                 # escudos de campo (shield.gd): seguram a bala dos bots
 var doors                   # portas do mapa (bot abre a porta fechada que está no caminho)
 var zone                    # zona segura (zone.gd)
 var dmg_by_player := 0.0    # dano que o jogador causou (fim de partida)
@@ -744,6 +745,13 @@ func _shoot(b: Dictionary, W: Dictionary, tp: Vector3, dist: float) -> void:
 			if dp < 120.0 and gun.glass:
 				var sd := end - mz
 				gun.glass.shoot(mz, sd.normalized(), minf(sd.length(), dist + 1.0))
+	# escudo de campo no caminho: a bala para no aço (e marca / arranca pedaço)
+	if shields and not shields.list.is_empty():
+		var sq := PhysicsRayQueryParameters3D.create(mz, end)
+		var sh := get_world_3d().direct_space_state.intersect_ray(sq)
+		if shields.is_hit(sh):
+			shields.shot(sh, (end - mz).normalized(), float(W.dmg) * (2.2 if W.kind == "shotgun" else 1.0))
+			return
 	if not hit:
 		return
 	var head := randf() < 0.14

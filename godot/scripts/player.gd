@@ -144,6 +144,7 @@ var pitch := -0.18
 var stance := Stance.STAND
 var crouch := false          # (compatibilidade)
 var busy := 0.0              # deitando/levantando: não anda
+var mount_t := 0.0           # montando o escudo de campo (1ª pessoa, parado)
 var model: Node3D
 var ap: AnimationPlayer
 var cam: Camera3D
@@ -335,6 +336,7 @@ func _physics_process_dz(dt: float) -> void:
 	if not free_on and free_yaw != 0.0:
 		free_yaw = move_toward(free_yaw, 0.0, dt * 5.0)     # soltou: volta para a frente
 	arm.rotation = Vector3(pitch, yaw + free_yaw, 0)
+	mount_t = maxf(0.0, mount_t - dt)
 	if _jump_buf > 0.0:
 		_jump_buf -= dt
 		if is_on_floor() and air == Air.NONE:
@@ -507,7 +509,7 @@ func cam_near_head() -> bool:
 
 ## usando um consumível ou com o pager na mão: 1ª pessoa com os braços do personagem
 func hands_fp() -> bool:
-	return (pager_on or using != "") and veh == null and air == Air.NONE and not downed and not dead
+	return (pager_on or using != "" or mount_t > 0.0) and veh == null and air == Air.NONE and not downed and not dead
 
 ## posição do braço da câmera (sem atraso ao girar): ombro direito, ou o olho com a luneta
 func _place_arm() -> void:
@@ -1690,7 +1692,7 @@ func receive(it: Dictionary, slot := -1) -> int:
 			else:
 				gun.refresh()
 		got = 1
-	elif key.begins_with("ammo:") or ["heal", "boost", "throw", "att", "money"].has(String(DZItems.ITEMS.get(key, {}).get("type", ""))):
+	elif key.begins_with("ammo:") or ["heal", "boost", "throw", "shield", "att", "money"].has(String(DZItems.ITEMS.get(key, {}).get("type", ""))):
 		var it_type := "ammo" if key.begins_with("ammo:") else String(DZItems.ITEMS[key].type)
 		if it_type == "att" and _try_attach(key):
 			got = 1

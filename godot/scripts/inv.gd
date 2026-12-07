@@ -37,6 +37,9 @@ func room() -> float:
 
 ## quantos desse item cabem (n no máximo)
 func fits(key: String, n: int) -> int:
+	var mx := int(DZItems.ITEMS.get(key, {}).get("max", 0))
+	if mx > 0:
+		n = mini(n, maxi(0, mx - count(key)))     # escudo: só um por jogador
 	var s := DZItems.size_of(key)
 	if s <= 0.0:
 		return n

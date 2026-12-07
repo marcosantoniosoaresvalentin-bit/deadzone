@@ -31,7 +31,7 @@ const BASE := {
 	"mochila1": 70, "mochila2": 190, "mochila3": 430,
 	"bandagem": 45, "socorros": 120, "kit_medico": 260, "energetico": 80, "analgesico": 140,
 	"granada": 110, "fumaca": 60, "atordoante": 85, "molotov": 95, "holo": 90, "luneta2": 140, "luneta4": 270,
-	"luneta8": 720, "silenciador": 180,
+	"luneta8": 720, "silenciador": 180, "escudo": 650,
 	"ammo:a556": 45, "ammo:a545": 45, "ammo:a762": 60, "ammo:a9": 35, "ammo:a45": 35, "ammo:a12": 40, "ammo:a50": 90,
 }
 const GUNS := ["rifle_assault_west", "rifle_assault_east", "rifle_battle_west", "rifle_battle_east",
@@ -47,6 +47,7 @@ const SPEC := [["granada", 4.0], ["fumaca", 3.0], ["atordoante", 3.0], ["molotov
 	["luneta4", 1.2], ["silenciador", 1.5]]
 const SNIPER_CHANCE := 0.22        # partida com uma sniper à venda
 const SCOPE8_CHANCE := 0.25        # partida com luneta 8x (as duas juntas: ~5%)
+const SHIELD_CHANCE := 0.35         # chance de cada loja ter escudo de campo
 
 var main
 var shops: Array = []              # [{pos: Vector3, fwd: Vector3, stock: [{key, price, n}]}]
@@ -159,6 +160,10 @@ func _stock(rng: RandomNumberGenerator) -> void:
 	if shops.size() > 0 and rng.randf() < SCOPE8_CHANCE:
 		var s2: Dictionary = shops[rng.randi() % shops.size()]
 		(s2.stock as Array).append({"key": "luneta8", "price": _price(rng, "luneta8"), "n": 1})
+	# escudo de campo: cada loja pode ter (ou não) um ou dois
+	for s3 in shops:
+		if rng.randf() < SHIELD_CHANCE:
+			(s3.stock as Array).append({"key": "escudo", "price": _price(rng, "escudo"), "n": rng.randi_range(1, 2)})
 
 # ---------------- perto da loja ----------------
 ## índice da loja perto do jogador (-1 = nenhuma)

@@ -237,6 +237,10 @@ func _event(d: Dictionary) -> void:
 			var bx = get_parent().get("boxes")
 			if bx:
 				bx.net_event(d)
+		"shd":                                      # escudo de campo de um parceiro (montou / perdeu um pedaço)
+			var sh = get_parent().get("shields")
+			if sh:
+				sh.net_event(d)
 		"vboom":
 			var V = get_parent().get("vehicles")
 			if V:

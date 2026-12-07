@@ -330,6 +330,8 @@ const MOLO_RES := "res://assets/items/molotov.res"   # coquetel molotov (pano do
 const MOLO_H := 0.26                                    # altura real (m)
 
 static func _thing(key: String) -> ArrayMesh:
+	if key == "escudo":
+		return load("res://scripts/shield.gd").folded_mesh()
 	if key == "molotov" and ResourceLoader.exists(MOLO_RES):
 		var holder := Node3D.new()
 		var mm := MeshInstance3D.new()

@@ -74,6 +74,8 @@ const ITEMS := {
 	"fumaca": {"type": "throw", "name": "Granada de fumaça", "size": 14.0, "stack": 1, "model": "grenadesmoke"},
 	"atordoante": {"type": "throw", "name": "Granada atordoante", "size": 12.0, "stack": 1, "model": "grenadeflash"},
 	"molotov": {"type": "throw", "name": "Coquetel molotov", "size": 16.0, "stack": 1, "model": "molotov"},
+	# escudo de campo (shield.gd): pesado, um por jogador; só nas lojinhas do mapa do Battle Royale
+	"escudo": {"type": "shield", "name": "Escudo de campo", "size": 60.0, "stack": 1, "max": 1},
 	"capacete1": {"type": "helmet", "name": "Capacete nível 1", "lv": 1, "hp": 80.0},
 	"capacete2": {"type": "helmet", "name": "Capacete nível 2", "lv": 2, "hp": 150.0},
 	"capacete3": {"type": "helmet", "name": "Capacete nível 3", "lv": 3, "hp": 230.0},

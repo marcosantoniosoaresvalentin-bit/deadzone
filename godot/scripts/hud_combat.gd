@@ -155,7 +155,7 @@ func setup(p, h) -> void:
 	hud.tb(b_bag, {"down": func(): _open_bag(not bag_panel.is_open())})
 	hud.img(b_bag, "mochila")
 	sel_heal = _sel_build(SLOT_X[0] - 8.0 - SEL_W, ["heal", "boost"], "heal")
-	sel_throw = _sel_build(SLOT_X[2] + SLOT_W[2] + 8.0, ["throw"], "throw")
+	sel_throw = _sel_build(SLOT_X[2] + SLOT_W[2] + 8.0, ["throw", "shield"], "throw")
 	for i in 3:
 		var b := Button.new()
 		b.focus_mode = Control.FOCUS_NONE

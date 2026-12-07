@@ -241,7 +241,7 @@ func _use_label() -> Array:
 	match tp:
 		"heal", "boost":
 			return ["Usar", player.using == "" and not player.downed]
-		"throw":
+		"throw", "shield":
 			return ["Equipar", gun.throw_key != k]
 		"att":
 			return ["Instalar", _best_weapon_for(k) >= 0]
@@ -287,7 +287,7 @@ func _do_use() -> void:
 					if player.using == before:
 						_flash_rect(r_btn[2], false)     # vida cheia (ou não deu para usar agora)
 						return
-				elif tp == "throw":
+				elif tp == "throw" or tp == "shield":
 					gun.equip_throw(k)
 				elif tp == "att":
 					var wi := _best_weapon_for(k)
@@ -424,7 +424,7 @@ func _drop_ok(src: Dictionary, tgt: Dictionary) -> bool:
 				if DZItems.WEAPONS.has(k):
 					return true
 				var tp := String(DZItems.ITEMS.get(k, {}).get("type", ""))
-				return tp in ["helmet", "vest", "bag"] or k.begins_with("ammo:") and inv.fits(k, 1) >= 1 or (tp in ["heal", "boost", "throw", "att", "money"] and inv.fits(k, 1) >= 1)
+				return tp in ["helmet", "vest", "bag"] or k.begins_with("ammo:") and inv.fits(k, 1) >= 1 or (tp in ["heal", "boost", "throw", "shield", "att", "money"] and inv.fits(k, 1) >= 1)
 			if tt == "w":
 				if DZItems.WEAPONS.has(k):
 					return (DZItems.WEAPONS[k].kind == "pistol") == (int(tgt.i) == 2)
@@ -1049,6 +1049,8 @@ func _desc(k: String) -> String:
 			return "Enche %d da energia (recupera vida aos poucos e corre mais). Leva %d s." % [int(it.boost), int(it.time)]
 		"throw":
 			return {"granada": "Explode depois de alguns segundos.", "fumaca": "Faz uma nuvem de fumaça para se esconder.", "atordoante": "Clarão que deixa a tela branca de quem está perto.", "molotov": "Garrafa que quebra e põe fogo no chão em volta."}.get(k, "")
+		"shield":
+			return "Escudo de aço que se monta no chão e cobre você inteiro (janela no meio para atirar). Leva %.1f s para montar. Só cabe um na mochila." % 1.5
 		"helmet", "vest":
 			return "Segura %d%% do dano %s. Condição %s." % [int(DZItems.ARMOR_CUT[int(it.lv)] * 100.0), "na cabeça" if it.type == "helmet" else "no corpo", "%d%%" % _armor_pct(k)]
 		"bag":

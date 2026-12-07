@@ -20,6 +20,9 @@ func _ready() -> void:
 		keys.append("ammo:" + c)
 	for k in DZItems.ITEMS:
 		keys.append(k)
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--only="):
+			keys = Array(a.substr(7).split(","))
 	vp = SubViewport.new()
 	vp.size = Vector2i(160, 160)
 	vp.transparent_bg = true

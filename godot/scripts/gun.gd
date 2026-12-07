@@ -17,6 +17,7 @@ const DZModels = preload("res://scripts/models.gd")
 const HOLD = preload("res://scripts/hold.gd")
 const NADE = preload("res://scripts/nade.gd")
 const FIRE = preload("res://scripts/fire.gd")
+const SHIELD = preload("res://scripts/shield.gd")
 const LIGHT_T := 0.5            # molotov: tempo para acender o pano com o isqueiro
 
 var player
@@ -72,6 +73,8 @@ var _stowed := false            # curando: a arma da mão vai para as costas
 var _shown_body := true
 var doors                       # portas do mapa (tiro e soco quebram)
 var glass                       # vidro das janelas (tiro e soco quebram)
+var shields                     # escudos de campo (shield.gd): a bala para no aço e arranca pedaço
+var _mounting := false          # montando o escudo: quando termina, volta para a arma
 var net                         # Vila de Treino online: os outros jogadores
 var punch_t := -1.0             # soco em andamento (s); -1 = parado
 var _punch_cd := 0.0
@@ -193,6 +196,28 @@ static func _pt(v) -> Vector3:
 		return Vector3.ZERO
 	return Vector3(0, float(v[1]) / 100.0, -float(v[0]) / 100.0)
 
+## monta o escudo de campo (shield.gd) na frente; a câmera vai para a 1ª pessoa enquanto monta
+func _mount_shield() -> void:
+	if shields == null or inv.count("escudo") <= 0 or float(player.get("mount_t")) > 0.0:
+		return
+	if not shields.deploy_mine(player, float(player.yaw)):
+		_play(snd2, "vazio", -6.0)          # sem lugar (parede na frente, degrau, outro escudo)
+		return
+	inv.take("escudo", 1)
+	player.mount_t = shields.MOUNT_T
+	player.busy = maxf(float(player.busy), shields.MOUNT_T)
+	throw_key = ""
+	_mounting = true
+	refresh()
+
+func _back_to_weapon() -> void:
+	if throw_key != "" or inv.hand >= 0:
+		return
+	for i in 3:
+		if inv.slots[i] != null:
+			equip(i)
+			return
+
 ## botão de atirar/socar: apertou (true) ou soltou (false)
 func press(on: bool) -> void:
 	if on and player and player.get("pager_on"):
@@ -227,7 +252,7 @@ func has_weapon() -> bool:
 	return inv.hand >= 0 and inv.slots[inv.hand] != null
 
 func busy() -> bool:
-	return reloading or draw_t > 0.0
+	return reloading or draw_t > 0.0 or float(player.get("mount_t")) > 0.0
 
 ## troca de arma: tocar no lugar da arma; tocar de novo na mesma guarda
 func equip(i: int) -> void:
@@ -271,6 +296,9 @@ func refresh() -> void:
 		att_muzzle.mesh = null
 		wnode.visible = true
 		_shown_id = "u:" + player.using
+	elif throw_key == "escudo":
+		wnode.visible = false            # escudo: não vai na mão (as mãos ficam livres até montar)
+		_shown_id = "t:escudo"
 	elif throw_key != "":
 		wmesh.mesh = DZModels.item(throw_key)
 		wmesh.position = Vector3(0, -0.06, 0)
@@ -366,7 +394,16 @@ func _process_dz(dt: float) -> void:
 			_finish_reload()
 	# sem arma na mão: soco
 	var fists: bool = not has_weapon() and throw_key == "" and on_ground and not prone and not healing
-	if throw_key != "":
+	if _mounting and float(player.get("mount_t")) <= 0.0:
+		_mounting = false
+		_back_to_weapon()
+	if throw_key == "escudo":
+		# escudo escolhido: tocar em atirar monta ele no chão, na frente
+		if armed and not prone and (_pressed or _fire_buf > 0.0 or (trigger and not _trig_was)):
+			_fire_buf = 0.0
+			_mount_shield()
+		_trig_was = trigger
+	elif throw_key != "":
 		_throw_tick(dt, armed and not prone)
 	elif armed and has_weapon():
 		var W: Dictionary = inv.weapon_data()
@@ -415,7 +452,7 @@ func _process_dz(dt: float) -> void:
 func _place(dt: float, armed: bool) -> void:
 	if hold == null:
 		return
-	if not armed or (throw_key == "" and not has_weapon()):
+	if not armed or (throw_key == "" and not has_weapon()) or throw_key == "escudo":
 		hold.amount = move_toward(hold.amount, 0.0, dt * 6.0)
 		wnode.visible = false if hold.amount < 0.05 else wnode.visible
 		return
@@ -698,6 +735,10 @@ func _try_fire(W: Dictionary) -> void:
 			killed = killed or res == 2
 			hit_any = true
 			_impact(p, -d, true)
+		elif shields and SHIELD.is_hit(h):
+			# escudo de campo: a bala para no aço, marca e (vários tiros no mesmo lugar) arranca o pedaço
+			shields.shot(h, d, dmg * (1.6 if pellets > 1 else 1.0))
+			_impact(p, n, false, null)
 		elif did >= 0:
 			# porta: a bala lasca a madeira e tira vida dela (sem vida, quebra)
 			doors.damage(did, dmg * (1.6 if pellets > 1 else 1.0), p, d)

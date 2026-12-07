@@ -37,7 +37,7 @@ const BADGE := {
 	"pistol": ["PISTOLA", Color(0.95, 0.55, 0.2)], "vest": ["COLETE", Color(0.3, 0.62, 1.0)],
 	"helmet": ["CAPACETE", Color(0.3, 0.62, 1.0)], "bag": ["MOCHILA", Color(0.3, 0.62, 1.0)],
 	"heal": ["CURA", Color(0.4, 0.85, 0.4)], "boost": ["BEBIDA", Color(0.4, 0.85, 0.4)],
-	"ammo": ["MUNIÇÃO", Color(0.85, 0.8, 0.5)], "throw": ["GRANADA", Color(0.95, 0.35, 0.3)],
+	"ammo": ["MUNIÇÃO", Color(0.85, 0.8, 0.5)], "throw": ["GRANADA", Color(0.95, 0.35, 0.3)], "shield": ["ESCUDO", Color(0.6, 0.66, 0.72)],
 	"att": ["ACESSÓRIO", Color(0.85, 0.35, 1.0)],
 }
 
@@ -159,7 +159,10 @@ func _list(t: String) -> Array:
 		var st: Array = ms.shops[ms.current].stock
 		for e in st:
 			if _tab_of(String(e.key)) == t:
-				out.append({"key": String(e.key), "price": int(e.price), "max": int(e.n)})
+				var mx := int(e.n)
+				if String(e.key) == "escudo" and _player():
+					mx = mini(mx, maxi(0, 1 - int(_player().inv.count("escudo"))))     # um escudo por jogador
+				out.append({"key": String(e.key), "price": int(e.price), "max": mx})
 		out.sort_custom(func(a, b): return _order(a.key) < _order(b.key))
 		return out
 	var keys := []
@@ -207,7 +210,7 @@ static func _tab_of(k: String) -> String:
 static func _order(k: String) -> String:
 	var t := _type(k)
 	var i := KIND_ORDER.find(t)
-	return "%02d%s" % [i if i >= 0 else 20 + ["vest", "helmet", "bag", "heal", "boost", "ammo", "throw", "att"].find(t), k]
+	return "%02d%s" % [i if i >= 0 else 20 + ["vest", "helmet", "bag", "heal", "boost", "ammo", "throw", "shield", "att"].find(t), k]
 
 func _name(k: String) -> String:
 	if k.begins_with("ammo:"):
@@ -236,6 +239,8 @@ func _sub(k: String) -> String:
 			return "Energia +%d" % int(it.boost)
 		"throw":
 			return "Arremessável"
+		"shield":
+			return "Monta no chão  ·  um por jogador"
 		"att":
 			if it.has("zoom") and float(it.zoom) >= 2.0:
 				return "Aproximação %dx" % int(it.zoom)
