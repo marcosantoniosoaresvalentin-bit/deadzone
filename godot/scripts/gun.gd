@@ -444,6 +444,9 @@ func _process_dz(dt: float) -> void:
 	hold.grip_node = null
 	hold.head_tilt = 0.0
 	hold.ltip_on = 0.0
+	hold.lweight = 1.0
+	hold.lbend = -1.0
+	hold.lfingers = NO_FINGERS
 	_furo_show(false)
 	if player.using == "energetico":
 		_drink_sfx(clampf(player.use_t / maxf(0.01, player.use_len), 0.0, 1.0))     # abrir e goles (mesmo deitado)
@@ -1110,15 +1113,10 @@ func _heal_pose(dt: float) -> void:
 	hold.rcurl = 0.7
 	hold.lcurl = 0.5
 	if key == "energetico":
-		hold.ldir = _drink.ldir
-		hold.lacross = _drink.lacross
-		hold.lcurl = _drink.lcurl
-		hold.lpole = (-rt * 0.6 - up).normalized()
+		_drink_left(rt, up, fwd)
 		hold.rpole = (rt * 0.9 - up * 0.6).normalized()
 		hold.head_tilt = _drink.tilt
 		hold.grip_node = wnode
-		hold.ltip_local = _drink.ltip
-		hold.ltip_on = _drink.lon
 		hold.grip_turn = -PI * 0.5
 		_furo_show(u >= OPEN_U)
 	hold.right_on = true
@@ -1217,14 +1215,43 @@ func _can_at_mouth(lip: Vector3, th: float, sd: Vector3, fw: Vector3, upv: Vecto
 	var top: Vector3 = lip + rot * fw * hold.grip_r
 	return [top - ax * CAN_H, ax, pm]
 
+## caminho da mão esquerda para abrir a lata: sai da animação perto do quadril (rest), sobe pela esquerda até
+## em cima e atrás da lata (pre), desce até o lacre, puxa e volta pelo mesmo caminho. Devolve
+## [alvo do punho, peso do braço (lon), puxão (pull), indicador no lacre (ldown)]
+static func _left_path(u: float, rest: Vector3, top: Vector3, app: Vector3, upv: Vector3) -> Array:
+	var lon := smoothstep(0.08, 0.115, u) * (1.0 - smoothstep(0.32, 0.355, u))
+	var rise := smoothstep(0.1, 0.155, u) * (1.0 - smoothstep(0.295, 0.335, u))
+	var ldown := smoothstep(0.15, 0.185, u) * (1.0 - smoothstep(0.27, 0.3, u))
+	var pull := smoothstep(0.19, 0.225, u) * (1.0 - smoothstep(0.25, 0.29, u))
+	var pre := top + upv * 0.1 - app * 0.16
+	var at := rest.lerp(pre, rise).lerp(top + upv * 0.06 - app * 0.09, ldown)
+	return [at, lon, pull, ldown]
+
+## mão esquerda abrindo a lata (hold.gd, _left_soft): sai da animação e vem por cima da lata com a palma para
+## baixo e o punho quase reto; o indicador faz o gancho no anel do lacre e os outros dedos ficam recolhidos;
+## puxando, o indicador fecha e o punho levanta um pouco. sd/upv/fw: direita, cima e frente (corpo ou câmera)
+const NO_FINGERS := []
+func _drink_left(sd: Vector3, upv: Vector3, fw: Vector3) -> void:
+	var lon: float = _drink.get("lon", 0.0)
+	var pull: float = _drink.get("pull", 0.0)
+	hold.lweight = lon
+	hold.ldir = (sd * 0.62 + fw * 0.62 - upv * (0.3 + 0.12 * pull)).normalized()   # dedos para a frente e à direita
+	hold.lbend = 0.5
+	hold.lpalm = -upv
+	hold.lcurl = 1.0
+	hold.lfingers = [0.8, 0.45 + 0.2 * pull, 1.05, 1.15, 1.22]
+	hold.lpole = (-upv * 0.7 - sd * 0.6 - fw * 0.2).normalized()
+	hold.ltip_local = _drink.get("ltip", Vector3.ZERO)
+	hold.ltip_on = _drink.get("ldown", 0.0)
+
 ## onde a ponta do indicador esquerdo fica no anel do lacre (espaço da lata): pull 0 encostado, 1 levantado
 static func _ring(pull: float) -> Vector3:
-	return Vector3(0.0, 0.164 + 0.008 * pull, -0.018 + 0.006 * pull)
+	return Vector3(0.0, 0.164 + 0.013 * pull, -0.018 + 0.006 * pull)
 
 ## goles: 3 empurrõezinhos da lata (e da cabeça) enquanto bebe; som de cada gole
 const GULPS := [0.5, 0.6, 0.7]
 const OPEN_U := 0.215
-var _drink := {"tilt": 0.0, "ldir": Vector3.DOWN, "lacross": Vector3.BACK, "lcurl": 0.4}
+var _drink := {"tilt": 0.0, "lon": 0.0, "pull": 0.0, "ltip": Vector3.ZERO}
 var _drink_u := 0.0
 static func _bump(u: float, at: float, w := 0.035) -> float:
 	return exp(-pow((u - at) / w, 2.0))
@@ -1268,16 +1295,12 @@ func _drink_tp(u: float, chest: Vector3, fwd: Vector3, rt: Vector3, up: Vector3)
 	else:
 		C = _can_seq([[0.8, m2], [0.9, down], [1.0, side]], u)
 	var H := _can_hand(C[0], C[1], C[2])
-	# mão esquerda: solta ao lado do corpo; de 0,12 a 0,32 vem por cima da lata e puxa o lacre com o indicador
+	# mão esquerda: fica com a animação; de 0,1 a 0,34 vem por cima da lata e puxa o lacre com o indicador
 	var top: Vector3 = (C[0] as Vector3) + (C[1] as Vector3) * CAN_H
-	var ldir := (rt * 0.85 + fwd * 0.3 - up * 0.35).normalized()
-	var lrest := chest - rt * 0.16 + fwd * 0.1 - up * 0.42
-	var lon := smoothstep(0.1, 0.17, u) * (1.0 - smoothstep(0.27, 0.34, u))
-	var pull := smoothstep(0.19, 0.225, u) * (1.0 - smoothstep(0.25, 0.29, u))
-	var lop := top + up * (0.05 + 0.025 * pull) - Vector3(ldir.x, 0, ldir.z).normalized() * 0.105
-	_drink = {"tilt": tilt, "lon": lon, "ltip": _ring(pull), "ldir": (-up * 0.8 + fwd * 0.3).normalized().lerp(ldir, lon).normalized(),
-		"lacross": (-fwd).lerp(fwd, lon).normalized(), "lcurl": lerpf(0.35, 0.5 + 0.18 * pull, lon)}
-	return {"rh": H[0], "rdir": H[1], "racross": H[2], "lh": lrest.lerp(lop, lon),
+	var app := (rt * 0.7 + fwd * 0.55).normalized()        # a mão vem de trás e da esquerda da lata
+	var L := _left_path(u, chest - rt * 0.22 + fwd * 0.1 - up * 0.46, top, app, up)
+	_drink = {"tilt": tilt, "lon": L[1], "pull": L[2], "ltip": _ring(L[2]), "ldown": L[3]}
+	return {"rh": H[0], "rdir": H[1], "racross": H[2], "lh": L[0],
 		"can": Transform3D(_can_basis(C[1], C[2]), C[0])}
 
 ## 1ª pessoa: o mesmo, medido pela câmera (cr direita, cu cima, cf frente). Na boca a lata tampa um pedaço
@@ -1304,15 +1327,10 @@ func _drink_fp(u: float, cr: Vector3, cu: Vector3, cf: Vector3) -> Dictionary:
 		C = _can_seq([[0.8, m2], [0.9, down], [1.0, side]], u)
 	var H := _can_hand(C[0], C[1], C[2])
 	var top: Vector3 = (C[0] as Vector3) + (C[1] as Vector3) * CAN_H
-	var ldir := (cr * 0.85 + cf * 0.3 - cu * 0.35).normalized()
-	var lrest := _cam_pt(-0.2, -0.55, 0.2)
-	var lon := smoothstep(0.1, 0.17, u) * (1.0 - smoothstep(0.27, 0.34, u))
-	var pull := smoothstep(0.19, 0.225, u) * (1.0 - smoothstep(0.25, 0.29, u))
-	var flat := (ldir - cu * ldir.dot(cu)).normalized()
-	var lop := top + cu * (0.05 + 0.025 * pull) - flat * 0.105
-	return {"rh": H[0], "rdir": H[1], "racross": H[2], "lh": lrest.lerp(lop, lon),
-		"ldir": (-cu * 0.8 + cf * 0.3).normalized().lerp(ldir, lon).normalized(), "lacross": (-cf).lerp(cf, lon).normalized(),
-		"lcurl": lerpf(0.35, 0.5 + 0.18 * pull, lon), "lon": lon, "ltip": _ring(pull),
+	var app := (cr * 0.85 + cf * 0.3).normalized()           # na 1ª pessoa vem mais de lado (longe da câmera)
+	var L := _left_path(u, _cam_pt(-0.22, -0.52, 0.3), top, app, cu * 0.6)
+	return {"rh": H[0], "rdir": H[1], "racross": H[2], "lh": L[0],
+		"lon": L[1], "pull": L[2], "ltip": _ring(L[2]), "ldown": L[3],
 		"can": Transform3D(_can_basis(C[1], C[2]), C[0])}
 
 ## depois de beber: leva a lata um pouco para trás e joga no chão para a frente e para o lado (a lata sai da
@@ -1481,7 +1499,7 @@ func _heal_pose_fp(dt: float) -> void:
 			# na 1ª pessoa tudo é medido pela câmera; a lata sobe sem o "low" das outras curas
 			var E := _drink_fp(u, cr, cu, cf)
 			rh = E.rh - low; rdir = E.rdir; racross = E.racross
-			lh = E.lh - low; ldir = E.ldir; lacross = E.lacross; lcurl = E.lcurl
+			lh = E.lh - low
 			ipos = E.can.origin - low
 			ibas = E.can.basis
 			_drink = E
@@ -1522,11 +1540,9 @@ func _heal_pose_fp(dt: float) -> void:
 	hold.amount = move_toward(hold.amount, 1.0, dt * 8.0)
 	if key == "energetico":
 		hold.grip_node = wnode
-		hold.ltip_local = _drink.ltip
-		hold.ltip_on = _drink.lon
 		hold.grip_turn = -PI * 0.5
 		_furo_show(u >= OPEN_U)
-		hold.lpole = (-cr * 0.6 - cu).normalized()
+		_drink_left(cr, cu, cf)
 		hold.rpole = (cr * 0.9 - cu * 0.6).normalized()
 
 ## pager: a mão direita do personagem segura o aparelho por baixo, o polegar perto dos botões

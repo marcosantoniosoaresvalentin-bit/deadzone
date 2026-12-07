@@ -29,6 +29,13 @@ var grip_r := 0.0394              # raio (m)
 var grip_h := 0.167               # altura (m)
 var grip_y := 0.072               # altura da lata (a partir do fundo) onde fica o meio da palma
 var grip_turn := 0.0              # gira a lata no próprio eixo (rad): o rótulo para onde se quer
+## mão esquerda "solta" (abrir a lata): segue o antebraço com o punho pouco dobrado, o giro da mão é dividido
+## com o antebraço e cada dedo tem a sua curvatura; o braço inteiro se mistura com a animação por "lweight"
+var lweight := 1.0                # 0 = braço esquerdo só da animação, 1 = no alvo
+var lbend := -1.0                 # >= 0: a mão esquerda aponta para ldir, mas o punho dobra no máximo isso (rad)
+var lpalm := Vector3.DOWN         # com lbend: para onde a palma da mão esquerda vira (mundo)
+var lfingers: Array = []          # curvatura de cada dedo da esquerda [polegar, indicador, médio, anelar, mindinho]
+const TWIST_SHARE := 0.55         # parte do giro da mão que vai para o antebraço (o punho não torce)
 var ltip_local := Vector3.ZERO    # ponta do indicador esquerdo, no espaço da lata (puxar o lacre)
 var ltip_on := 0.0                # 0 = mão esquerda livre, 1 = ponta do indicador exatamente em ltip_local
 var hand_len := 0.09              # do punho até a junta do dedo médio (m), medido nos ossos
@@ -76,14 +83,99 @@ func _process_modification() -> void:
 			_grip(sk)
 		else:
 			_curl(sk, "Right", rcurl, trigger_finger)
-	if left_on:
+	if left_on and lbend >= 0.0:
+		_left_soft(sk, inv, ib)
+	elif left_on:
 		_arm(sk, "Left", inv * lh, ib * ldir, ib * lpole, ib * lacross)
 		_curl(sk, "Left", lcurl, false)
-		if ltip_on > 0.001 and grip_node != null:
-			# a mão já tem o formato (dedos dobrados): move o braço até a ponta do indicador chegar no lacre
-			var fix := (inv * (grip_node.global_transform * ltip_local) - _tip(sk, "LeftHandIndex")) * ltip_on
-			if fix.length() > 0.0005:
-				_arm(sk, "Left", inv * lh + fix, ib * ldir, ib * lpole, ib * lacross)
+
+## braço esquerdo abrindo a lata: resolve tudo por inteiro (braço, punho, dedos, ponta do indicador no lacre)
+## e no fim mistura cada osso com a pose da animação (lweight): a mão chega e sai sem girar de repente
+func _left_soft(sk: Skeleton3D, inv: Transform3D, ib: Basis) -> void:
+	var lw := clampf(lweight, 0.0, 1.0) * amount
+	if lw <= 0.001:
+		return
+	var chain := _lchain(sk)
+	var keep: Array = []
+	for i in chain:
+		keep.append(sk.get_bone_pose_rotation(i))
+	var a0 := amount
+	amount = 1.0
+	var w := inv * lh
+	var pole := ib * lpole
+	var palm := ib * lpalm
+	var hd := ib * ldir
+	_arm_soft(sk, "Left", w, pole, hd, lbend, palm)
+	_curl(sk, "Left", lcurl, false, lfingers)
+	if ltip_on > 0.001 and grip_node != null:
+		# a mão já tem o formato: move o punho até a ponta do indicador chegar no lacre (a mão acompanha o
+		# antebraço, então repete umas vezes até assentar)
+		var tgt := inv * (grip_node.global_transform * ltip_local)
+		for k in 4:
+			var fix := (tgt - _tip(sk, "LeftHandIndex")) * ltip_on
+			if fix.length() < 0.02:
+				break
+			w += fix
+			_arm_soft(sk, "Left", w, pole, hd, lbend, palm)
+	amount = a0
+	if lw < 0.999:
+		for n in chain.size():
+			var i: int = chain[n]
+			sk.set_bone_pose_rotation(i, (keep[n] as Quaternion).slerp(sk.get_bone_pose_rotation(i), lw))
+
+var _lch: Array = []
+func _lchain(sk: Skeleton3D) -> Array:
+	if _lch.is_empty():
+		for n in ["LeftArm", "LeftForeArm", "LeftHand"]:
+			var i := _bone(sk, n)
+			if i >= 0:
+				_lch.append(i)
+		for fg in ["Thumb", "Index", "Middle", "Ring", "Pinky"]:
+			for j in [1, 2, 3, 4]:
+				var i := _bone(sk, "LeftHand%s%d" % [fg, j])
+				if i >= 0:
+					_lch.append(i)
+	return _lch
+
+## braço até "target" (cotovelo para "pole"); a mão aponta para "hdir" mas o punho dobra no máximo "maxb" (rad)
+## em relação ao antebraço, e a palma vira para "palm"; parte do giro vai para o antebraço (TWIST_SHARE)
+func _arm_soft(sk: Skeleton3D, s: String, target: Vector3, pole: Vector3, hdir: Vector3, maxb: float, palm: Vector3) -> void:
+	if not _ik2(sk, s, target, pole):
+		return
+	var ie := _bone(sk, s + "ForeArm")
+	var ih := _bone(sk, s + "Hand")
+	var im := _bone(sk, s + "HandMiddle1")
+	var ii := _bone(sk, s + "HandIndex1")
+	var ip := _bone(sk, s + "HandPinky1")
+	if im < 0 or ii < 0 or ip < 0:
+		return
+	for step in 2:
+		var E := sk.get_bone_global_pose(ie).origin
+		var W := sk.get_bone_global_pose(ih).origin
+		var f := (W - E).normalized()
+		var hd := hdir.normalized()
+		var ang0 := f.angle_to(hd)
+		if ang0 > maxb and ang0 > 1e-4:
+			var axb := f.cross(hd)
+			if axb.length() > 1e-5:
+				hd = f.rotated(axb.normalized(), maxb)
+		var pl := palm - hd * palm.dot(hd)
+		if pl.length() < 1e-4:
+			return
+		pl = pl.normalized()
+		var across := hd.cross(pl) if s == "Left" else pl.cross(hd)
+		_aim_bone(sk, ih, sk.get_bone_global_pose(im).origin - W, hd)
+		var ax := (sk.get_bone_global_pose(im).origin - W).normalized()
+		var cur := sk.get_bone_global_pose(ip).origin - sk.get_bone_global_pose(ii).origin
+		cur -= ax * cur.dot(ax)
+		var want := across - ax * across.dot(ax)
+		if cur.length() < 1e-4 or want.length() < 1e-4:
+			return
+		var ang := cur.normalized().signed_angle_to(want.normalized(), ax)
+		if step == 0:
+			_rot_global(sk, ie, Quaternion(f, ang * TWIST_SHARE))      # o antebraço gira junto (rádio e ulna)
+		else:
+			_rot_global(sk, ih, Quaternion(ax, ang))
 
 ## gira um osso no espaço do esqueleto (q aplicado por cima da rotação atual), misturando com "amount"
 func _rot_global(sk: Skeleton3D, i: int, q: Quaternion) -> void:
@@ -99,12 +191,13 @@ func _aim_bone(sk: Skeleton3D, i: int, cur: Vector3, want: Vector3) -> void:
 		return
 	_rot_global(sk, i, Quaternion(cur.normalized(), want.normalized()))
 
-func _arm(sk: Skeleton3D, s: String, target: Vector3, hdir: Vector3, pole: Vector3, across: Vector3) -> void:
+## ombro e cotovelo: o punho vai para "target" e o cotovelo dobra para o lado de "pole" (cálculo de 2 ossos)
+func _ik2(sk: Skeleton3D, s: String, target: Vector3, pole: Vector3) -> bool:
 	var ia := _bone(sk, s + "Arm")
 	var ie := _bone(sk, s + "ForeArm")
 	var ih := _bone(sk, s + "Hand")
 	if ia < 0 or ie < 0 or ih < 0:
-		return
+		return false
 	var A := sk.get_bone_global_pose(ia).origin
 	var B := sk.get_bone_global_pose(ie).origin
 	var C := sk.get_bone_global_pose(ih).origin
@@ -124,6 +217,12 @@ func _arm(sk: Skeleton3D, s: String, target: Vector3, hdir: Vector3, pole: Vecto
 	var B2 := sk.get_bone_global_pose(ie).origin
 	var C2 := sk.get_bone_global_pose(ih).origin
 	_aim_bone(sk, ie, C2 - B2, (A + vn * d) - B2)
+	return true
+
+func _arm(sk: Skeleton3D, s: String, target: Vector3, hdir: Vector3, pole: Vector3, across: Vector3) -> void:
+	if not _ik2(sk, s, target, pole):
+		return
+	var ih := _bone(sk, s + "Hand")
 	var im := _bone(sk, s + "HandMiddle1")
 	if im >= 0:
 		var H := sk.get_bone_global_pose(ih).origin
@@ -141,7 +240,7 @@ func _arm(sk: Skeleton3D, s: String, target: Vector3, hdir: Vector3, pole: Vecto
 				_rot_global(sk, ih, Quaternion(ax, cur.normalized().signed_angle_to(want.normalized(), ax)))
 
 ## fecha os dedos em volta da arma (cada junta gira em direção à palma)
-func _curl(sk: Skeleton3D, s: String, amt: float, trig: bool) -> void:
+func _curl(sk: Skeleton3D, s: String, amt: float, trig: bool, per: Array = []) -> void:
 	if amt <= 0.01:
 		return
 	var ih := _bone(sk, s + "Hand")
@@ -153,25 +252,36 @@ func _curl(sk: Skeleton3D, s: String, amt: float, trig: bool) -> void:
 	var across := sk.get_bone_global_pose(ii).origin - sk.get_bone_global_pose(ip).origin
 	var along := sk.get_bone_global_pose(im).origin - sk.get_bone_global_pose(ih).origin
 	var palm := across.cross(along).normalized() * (-1.0 if s == "Left" else 1.0)
-	for fg in ["Thumb", "Index", "Middle", "Ring", "Pinky"]:
+	# com "per" (mão esquerda abrindo a lata) o eixo de dobra de cada dedo (a dobradiça) sai da 1ª junta e vale
+	# para as outras: recalcular em cada junta vira o eixo ao contrário quando o dedo passa de 90° e a ponta
+	# dobra para trás (mão em garra). Sem "per" (armas, soco) fica o cálculo de sempre, junta por junta.
+	var fixed := per.size() == 5
+	for fi in 5:
+		var fg: String = ["Thumb", "Index", "Middle", "Ring", "Pinky"][fi]
+		var fm: float = float(per[fi]) if fixed else 1.0
+		var hinge := Vector3.ZERO
 		for j in [1, 2, 3]:
 			var b := _bone(sk, "%sHand%s%d" % [s, fg, j])
 			if b < 0:
 				continue
-			var c := _bone(sk, "%sHand%s%d" % [s, fg, j + 1])
-			var b0 := sk.get_bone_global_pose(b).origin
-			var dir: Vector3
-			if c >= 0:
-				dir = sk.get_bone_global_pose(c).origin - b0
-			else:
-				dir = b0 - sk.get_bone_global_pose(sk.get_bone_parent(b)).origin
-			var ax := dir.cross(palm)
-			if ax.length() < 1e-5:
-				continue
-			var ang: float = (CURL_T[j] if fg == "Thumb" else CURL[j]) * amt
+			if hinge == Vector3.ZERO or not fixed:
+				var c := _bone(sk, "%sHand%s%d" % [s, fg, j + 1])
+				var b0 := sk.get_bone_global_pose(b).origin
+				var dir: Vector3
+				if c >= 0:
+					dir = sk.get_bone_global_pose(c).origin - b0
+				else:
+					dir = b0 - sk.get_bone_global_pose(sk.get_bone_parent(b)).origin
+				var ax := dir.cross(palm)
+				if ax.length() < 1e-5:
+					if fixed:
+						break
+					continue
+				hinge = ax.normalized()
+			var ang: float = (CURL_T[j] if fg == "Thumb" else CURL[j]) * amt * fm
 			if fg == "Index" and trig:
 				ang *= 0.3
-			_rot_global(sk, b, Quaternion(ax.normalized(), ang))
+			_rot_global(sk, b, Quaternion(hinge, ang))
 
 ## ponta do dedo (espaço do esqueleto): o osso 4 se existir, senão a 3ª falange esticada
 func _tip(sk: Skeleton3D, f: String) -> Vector3:
