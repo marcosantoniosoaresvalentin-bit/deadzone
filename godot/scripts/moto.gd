@@ -268,7 +268,7 @@ func get_out() -> void:
 	engine_on = false
 
 # ---------------- física ----------------
-func _physics_process(dt: float) -> void:
+func _physics_process_dz(dt: float) -> void:
 	var v := fwd_speed()
 	_visuals(dt, v)
 	if rdrv != "":
@@ -525,3 +525,8 @@ func _explode() -> void:
 	get_tree().create_timer(22.0).timeout.connect(func():
 		if is_instance_valid(_fire):
 			_fire.queue_free())
+
+func _physics_process(dt: float) -> void:
+	var t0 := Time.get_ticks_usec()
+	_physics_process_dz(dt)
+	preload("res://scripts/perf.gd").add("veiculos(f)", t0)

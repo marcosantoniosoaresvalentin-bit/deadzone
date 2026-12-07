@@ -388,7 +388,7 @@ func _environment() -> void:
 ## Lá no alto (acima de 300 m) as árvores e objetos pequenos não são desenhados (de lá são pontinhos
 ## e pesariam no celular); aparecem de novo na descida.
 var _props_on := true
-func _process(_dt: float) -> void:
+func _process_dz(_dt: float) -> void:
 	if player == null:
 		return
 	if zone and not ended:
@@ -890,3 +890,8 @@ func cs_over(win: bool) -> void:
 	var me = load("res://scripts/match_end.gd").new()
 	add_child(me)
 	me.show_result(st)
+
+func _process(dt: float) -> void:
+	var t0 := Time.get_ticks_usec()
+	_process_dz(dt)
+	preload("res://scripts/perf.gd").add("partida", t0)

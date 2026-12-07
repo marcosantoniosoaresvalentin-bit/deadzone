@@ -448,7 +448,7 @@ func _input(e: InputEvent) -> void:
 			player.look(d.position.x - _look_last.x, d.position.y - _look_last.y)
 			_look_last = d.position
 
-func _process(dt: float) -> void:
+func _process_dz(dt: float) -> void:
 	# botões de cada fase: no avião só saltar; em queda livre só abrir o paraquedas; no chão os de sempre
 	var a: int = player.air
 	var ground := a == DZPlayer.Air.NONE and player.veh == null and player.rope.is_empty()
@@ -553,3 +553,8 @@ func _runner(c: Vector2, s: float, col: Color) -> void:
 		lock_btn.draw_line(c + (pts[seg[0]] as Vector2) * s, c + (pts[seg[1]] as Vector2) * s, col, w, true)
 	for k in ["sh", "hip", "e1", "e2", "k1", "k2", "h1", "h2", "f1", "f2"]:
 		lock_btn.draw_circle(c + (pts[k] as Vector2) * s, w * 0.5, col)
+
+func _process(dt: float) -> void:
+	var t0 := Time.get_ticks_usec()
+	_process_dz(dt)
+	preload("res://scripts/perf.gd").add("hud", t0)

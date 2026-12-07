@@ -331,7 +331,7 @@ func _shape_for(s: Stance) -> void:
 	shape.height = maxf(h, r * 2.0)
 	col.position.y = shape.height * 0.5
 
-func _physics_process(dt: float) -> void:
+func _physics_process_dz(dt: float) -> void:
 	if not free_on and free_yaw != 0.0:
 		free_yaw = move_toward(free_yaw, 0.0, dt * 5.0)     # soltou: volta para a frente
 	arm.rotation = Vector3(pitch, yaw + free_yaw, 0)
@@ -1875,3 +1875,8 @@ func drop_armor(t: String) -> void:
 	elif t == "bag" and inv.bag > 0 and inv.used() <= DZItems.BAG_CAP[0]:
 		_shed("mochila%d" % inv.bag, 1, {})
 		inv.bag = 0
+
+func _physics_process(dt: float) -> void:
+	var t0 := Time.get_ticks_usec()
+	_physics_process_dz(dt)
+	preload("res://scripts/perf.gd").add("jogador(f)", t0)

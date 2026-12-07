@@ -69,7 +69,7 @@ func _build_wall() -> void:
 	_wall.extra_cull_margin = 16384.0
 	add_child(_wall)
 
-func _process(dt: float) -> void:
+func _process_dz(dt: float) -> void:
 	t += dt
 	_update()
 	var cam := get_viewport().get_camera_3d()
@@ -146,3 +146,8 @@ func next_center() -> Vector2:
 
 func next_radius() -> float:
 	return RADII[mini(phase, RADII.size() - 1)]
+
+func _process(dt: float) -> void:
+	var t0 := Time.get_ticks_usec()
+	_process_dz(dt)
+	preload("res://scripts/perf.gd").add("zona", t0)

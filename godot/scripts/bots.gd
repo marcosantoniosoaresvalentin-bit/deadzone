@@ -110,6 +110,25 @@ func _make(rng: RandomNumberGenerator) -> Dictionary:
 	list.append(d)
 	return d
 
+## anima o boneco a cada "step" quadros (com o tempo somado, então o ritmo é o mesmo)
+func _anim_rate(b: Dictionary, step: int, dt: float, i: int) -> void:
+	var ap := b.ap as AnimationPlayer
+	if ap == null:
+		return
+	if step <= 1:
+		if ap.callback_mode_process != AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE:
+			ap.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE
+			b.adt = 0.0
+		return
+	if ap.callback_mode_process != AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL:
+		ap.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+		b.adt = 0.0
+	b.adt = float(b.get("adt", 0.0)) + dt
+	if (_frame + i) % step == 0:
+		if ap.active:
+			ap.advance(float(b.adt))
+		b.adt = 0.0
+
 ## põe ao lado de cada malha da feminina a versão leve (escondida); devolve [[completa, leve], ...]
 func _fem_lod(b: Node3D) -> Array:
 	if _fem_low.is_empty():
@@ -233,7 +252,7 @@ func _tag(b: Dictionary) -> void:
 	(b.n as Node3D).add_child(l)
 	b.tag = l
 
-func _process(dt: float) -> void:
+func _process_dz(dt: float) -> void:
 	var t0 := Time.get_ticks_usec()
 	_tick(dt)
 	prof_us = lerpf(prof_us, float(Time.get_ticks_usec() - t0), 0.05)
@@ -265,13 +284,19 @@ func _tick(dt: float) -> void:
 	for i in list.size():
 		var b: Dictionary = list[i]
 		if b.has("fl"):
+			_anim_rate(b, 1, dt, i)
 			_fling_tick(b, dt)
 			continue
 		if b.dead:
+			_anim_rate(b, 1, dt, i)
 			_vanish_tick(b)
 			continue
 		var n0: Node3D = b.n
 		var dc := n0.global_position.distance_to(cp)
+		# animação dos bonecos longe a cada 2 ou 3 quadros (a animação é o que mais pesa no processador do
+		# celular); perto (ou grande na luneta) anima todo quadro
+		var de := dc / zoom
+		_anim_rate(b, 1 if de < 45.0 else (2 if de < 110.0 else 3), dt, i)
 		# na tela (até onde aparece) anima e anda todo quadro, para não ficar tremido de longe;
 		# fora da tela e longe: sem animação e pensa a cada 4 quadros
 		var seen := dc < 180.0 or (dc < VIS_END and cam != null and cam.is_position_in_frustum(n0.global_position))
@@ -1607,3 +1632,8 @@ func _anim(b: Dictionary, a: String) -> void:
 	if (b.ap as AnimationPlayer).has_animation(a):
 		(b.ap as AnimationPlayer).speed_scale = 1.0
 		(b.ap as AnimationPlayer).play(a, 0.3)
+
+func _process(dt: float) -> void:
+	var t0 := Time.get_ticks_usec()
+	_process_dz(dt)
+	preload("res://scripts/perf.gd").add("bots", t0)

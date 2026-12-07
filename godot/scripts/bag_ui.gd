@@ -677,7 +677,7 @@ func _clamp_scroll() -> void:
 	scroll = clampf(scroll, 0.0, maxf(0.0, total - r_list.size.y))
 
 # ---------------- todo quadro ----------------
-func _process(dt: float) -> void:
+func _process_dz(dt: float) -> void:
 	if not visible:
 		return
 	_layout()
@@ -775,7 +775,7 @@ func _fit(t: Texture2D, r: Rect2) -> Rect2:
 func _sel_is(s: Dictionary) -> bool:
 	return _same(sel, s)
 
-func _draw() -> void:
+func _draw_dz() -> void:
 	if not visible:
 		return
 	var inv = _inv()
@@ -1192,3 +1192,13 @@ func _btn_glyph(kind: String, c: Vector2, col: Color) -> void:
 			draw_line(c + Vector2(-1, 0), c + Vector2(2, 0), col, 2.0)
 		_:
 			draw_polyline(PackedVector2Array([c + Vector2(-10, 0), c + Vector2(-3, 8), c + Vector2(11, -9)]), col, 3.5, true)
+
+func _process(dt: float) -> void:
+	var t0 := Time.get_ticks_usec()
+	_process_dz(dt)
+	preload("res://scripts/perf.gd").add("mochila", t0)
+
+func _draw() -> void:
+	var t0 := Time.get_ticks_usec()
+	_draw_dz()
+	preload("res://scripts/perf.gd").add("mochila desenho", t0)

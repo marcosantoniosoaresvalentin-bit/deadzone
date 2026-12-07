@@ -360,7 +360,7 @@ func _crate_at(a: Dictionary, tt: float) -> Vector3:
 		y -= 0.5 * 9.8 * FREE_FALL * FREE_FALL + (tt - FREE_FALL) * SINK
 	return Vector3(h.x, maxf(y, (a.land as Vector3).y), h.y)
 
-func _process(dt: float) -> void:
+func _process_dz(dt: float) -> void:
 	if busy != "" and Time.get_ticks_msec() - sent_ms > int(WAIT * 1000.0):
 		player.inv.add("moedas", held)           # sem resposta: devolve e lembra (se o aceite chegar depois, cobra)
 		_late[rid] = held
@@ -558,3 +558,8 @@ func beep(hi := true) -> void:
 	add_child(ap)
 	ap.play()
 	ap.finished.connect(ap.queue_free)
+
+func _process(dt: float) -> void:
+	var t0 := Time.get_ticks_usec()
+	_process_dz(dt)
+	preload("res://scripts/perf.gd").add("suprimentos", t0)

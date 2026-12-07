@@ -186,7 +186,7 @@ func _send(d: Dictionary) -> void:
 	if mn and mn.has_method("send_ping"):
 		mn.send_ping(d)
 
-func _process(_dt: float) -> void:
+func _process_dz(_dt: float) -> void:
 	var now := Time.get_ticks_msec()
 	var L = main.loot
 	for e in list.duplicate():
@@ -196,3 +196,8 @@ func _process(_dt: float) -> void:
 			list.erase(e)
 	while not msgs.is_empty() and now - int(msgs[msgs.size() - 1].t) > 7000:
 		msgs.pop_back()
+
+func _process(dt: float) -> void:
+	var t0 := Time.get_ticks_usec()
+	_process_dz(dt)
+	preload("res://scripts/perf.gd").add("hud", t0)

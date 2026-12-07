@@ -526,7 +526,7 @@ func _refresh() -> void:
 	b_clear.modulate = Color(1, 1, 1, 1.0 if tot > 0 else 0.4)
 	cash_lb.text = _money(m)
 
-func _process(dt: float) -> void:
+func _process_dz(dt: float) -> void:
 	if root == null or not root.visible:
 		return
 	if mode == "cs":
@@ -708,3 +708,8 @@ func _give_cs(k: String) -> void:
 					inv.add(k, 1)
 			_:
 				inv.add(k, int(PACK.get(k, 1)))
+
+func _process(dt: float) -> void:
+	var t0 := Time.get_ticks_usec()
+	_process_dz(dt)
+	preload("res://scripts/perf.gd").add("lojas", t0)

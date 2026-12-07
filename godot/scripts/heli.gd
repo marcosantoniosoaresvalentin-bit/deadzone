@@ -187,7 +187,7 @@ func get_out() -> void:
 	engine_on = false
 
 # ---------------- voo ----------------
-func _physics_process(dt: float) -> void:
+func _physics_process_dz(dt: float) -> void:
 	if rdrv != "" and not _nt.is_empty():
 		var age := minf(0.35, (Time.get_ticks_msec() - int(_nt.t)) / 1000.0)
 		var tp: Vector3 = (_nt.p as Vector3) + (_hv + Vector3(0, _vy, 0)) * age
@@ -367,3 +367,8 @@ func _explode() -> void:
 ## girava rápido (parecia solto das pás). Limitado a ~31° por quadro: sempre gira para a frente e rápido.
 static func _blade_step(a: float) -> float:
 	return minf(a, 0.55)
+
+func _physics_process(dt: float) -> void:
+	var t0 := Time.get_ticks_usec()
+	_physics_process_dz(dt)
+	preload("res://scripts/perf.gd").add("veiculos(f)", t0)

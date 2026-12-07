@@ -68,7 +68,7 @@ func recon() -> void:
 	_last.clear()
 
 # ---------------- todo quadro ----------------
-func _process(dt: float) -> void:
+func _process_dz(dt: float) -> void:
 	_remote_eagles()
 	if recon_left() > 0.0:
 		_scan_t -= dt
@@ -263,3 +263,8 @@ func _peer_src(pid: String) -> Dictionary:
 	var gone: bool = mn._gone.has(pid) or Time.get_ticks_msec() - int(e.last) > 5000
 	var mode := 0 if gone or int(e.air) != 0 else 1
 	return {"pos": e.pos, "mode": mode, "yaw": float(e.rot) + PI}
+
+func _process(dt: float) -> void:
+	var t0 := Time.get_ticks_usec()
+	_process_dz(dt)
+	preload("res://scripts/perf.gd").add("pet", t0)

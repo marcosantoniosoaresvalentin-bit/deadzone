@@ -112,7 +112,7 @@ func start_recon() -> void:
 	elif st != St.TAKEOFF and st != St.HIDDEN:
 		st = St.RECON
 
-func _process(dt: float) -> void:
+func _process_dz(dt: float) -> void:
 	if not src.is_valid():
 		return
 	var o: Dictionary = src.call()
@@ -439,3 +439,8 @@ func _animate(dt: float) -> void:
 		_wing.volume_db = -14.0 + amp * 6.0
 		_wing.play()
 	_last_sin = s
+
+func _process(dt: float) -> void:
+	var t0 := Time.get_ticks_usec()
+	_process_dz(dt)
+	preload("res://scripts/perf.gd").add("aguia", t0)

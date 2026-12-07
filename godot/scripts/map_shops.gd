@@ -187,7 +187,7 @@ func toggle() -> void:
 	current = i
 	ui.open()
 
-func _process(_dt: float) -> void:
+func _process_dz(_dt: float) -> void:
 	if is_open() and near() != current:
 		ui.close()
 
@@ -197,3 +197,8 @@ func points() -> Array:
 	for s in shops:
 		out.append(s.pos)
 	return out
+
+func _process(dt: float) -> void:
+	var t0 := Time.get_ticks_usec()
+	_process_dz(dt)
+	preload("res://scripts/perf.gd").add("lojas", t0)

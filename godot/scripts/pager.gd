@@ -370,7 +370,7 @@ func _show_note(text: String, b: int) -> void:
 	supply.beep(false)
 	_dirty()
 
-func _process(dt: float) -> void:
+func _process_dz(dt: float) -> void:
 	_battery_tick(dt)
 	if is_open and not can_open():
 		close(not player.dead and not player.downed)
@@ -589,3 +589,8 @@ func _draw_rev(c: Control, f: Font, W: float) -> void:
 		else:
 			c.draw_string(f, Vector2(W - 210, y + 36), fmt(supply.rev_price(id)), HORIZONTAL_ALIGNMENT_RIGHT, 150, 25, ink)
 			_coin(c, Vector2(W - 40, y + 27), 13.0, ink)
+
+func _process(dt: float) -> void:
+	var t0 := Time.get_ticks_usec()
+	_process_dz(dt)
+	preload("res://scripts/perf.gd").add("pager", t0)

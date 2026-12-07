@@ -343,7 +343,7 @@ func net_event(d: Dictionary) -> void:
 			remove_box(int(d.b))
 
 # ---------------- todo quadro ----------------
-func _process(dt: float) -> void:
+func _process_dz(dt: float) -> void:
 	_t -= dt
 	if _t > 0.0:
 		return
@@ -413,3 +413,8 @@ func _node(b: Dictionary) -> Node3D:
 func _changed() -> void:
 	if on_change.is_valid():
 		on_change.call()
+
+func _process(dt: float) -> void:
+	var t0 := Time.get_ticks_usec()
+	_process_dz(dt)
+	preload("res://scripts/perf.gd").add("caixas", t0)

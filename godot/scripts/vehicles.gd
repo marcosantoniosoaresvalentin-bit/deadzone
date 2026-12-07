@@ -209,7 +209,7 @@ func can_swap() -> bool:
 func last_hit_by_player(v) -> bool:
 	return v.driver != null or bool(v.get_meta("shot_by_player", false))
 
-func _physics_process(dt: float) -> void:
+func _physics_process_dz(dt: float) -> void:
 	if player == null:
 		return
 	_park_t -= dt
@@ -435,3 +435,8 @@ static func _throw(sv: Vector3, center: Vector3, side: Vector3, c: Vector3) -> V
 	var v := dir * push
 	v.y = clampf(3.0 + sp * 0.05, 3.0, 4.0)
 	return v
+
+func _physics_process(dt: float) -> void:
+	var t0 := Time.get_ticks_usec()
+	_physics_process_dz(dt)
+	preload("res://scripts/perf.gd").add("veiculos(f)", t0)

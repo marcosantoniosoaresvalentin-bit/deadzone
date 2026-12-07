@@ -337,7 +337,7 @@ func _shards(i: int, dir: Vector3, at: Vector3) -> void:
 	_fx += 1
 	_flying.append({"mi": mi, "mm": mm, "p": P, "v": Vv, "r": R, "w": W, "s": S, "t": 0.0, "fy": floor_y})
 
-func _process(dt: float) -> void:
+func _process_dz(dt: float) -> void:
 	if _flying.is_empty():
 		return
 	for e in _flying.duplicate():
@@ -387,3 +387,8 @@ func _sound(p: Vector3) -> void:
 	a.global_position = p
 	a.play()
 	a.finished.connect(a.queue_free)
+
+func _process(dt: float) -> void:
+	var t0 := Time.get_ticks_usec()
+	_process_dz(dt)
+	preload("res://scripts/perf.gd").add("vidros", t0)

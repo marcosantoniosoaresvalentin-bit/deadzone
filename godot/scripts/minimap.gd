@@ -129,7 +129,7 @@ func tap_big(pos: Vector2) -> void:
 		set_mark(Vector3(x, y, z))
 
 # ---------------- todo quadro ----------------
-func _process(_dt: float) -> void:
+func _process_dz(_dt: float) -> void:
 	if player == null:
 		return
 	var show: bool = not big.visible
@@ -163,7 +163,7 @@ func _mates() -> Array:
 		out[i]["n"] = i + 2
 	return out
 
-func _draw() -> void:
+func _draw_dz() -> void:
 	if player == null or big.visible:
 		_draw_mark3d()
 		return
@@ -552,3 +552,13 @@ func _draw_big() -> void:
 	big.draw_colored_polygon(pts, YEL)
 	big.draw_polyline(pts + PackedVector2Array([pts[0]]), Color(0, 0, 0, 0.8), 1.5, true)
 	big.draw_rect(r, Color(1, 1, 1, 0.5), false, 2.0)
+
+func _process(dt: float) -> void:
+	var t0 := Time.get_ticks_usec()
+	_process_dz(dt)
+	preload("res://scripts/perf.gd").add("minimapa", t0)
+
+func _draw() -> void:
+	var t0 := Time.get_ticks_usec()
+	_draw_dz()
+	preload("res://scripts/perf.gd").add("minimapa desenho", t0)

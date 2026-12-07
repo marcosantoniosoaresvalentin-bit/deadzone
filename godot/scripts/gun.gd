@@ -332,7 +332,7 @@ func _update_aim() -> void:
 	var h := get_world_3d().direct_space_state.intersect_ray(q)
 	aim_point = (h.position as Vector3) if not h.is_empty() else o + f * 400.0
 
-func _process(dt: float) -> void:
+func _process_dz(dt: float) -> void:
 	if reloading and ads:
 		ads = false                       # recarregando: a mira fecha e só abre de novo depois
 	if player == null or skel == null:
@@ -1372,3 +1372,8 @@ func _throw(mode := 0) -> void:
 				break
 	draw_t = 0.4
 	refresh()
+
+func _process(dt: float) -> void:
+	var t0 := Time.get_ticks_usec()
+	_process_dz(dt)
+	preload("res://scripts/perf.gd").add("arma", t0)

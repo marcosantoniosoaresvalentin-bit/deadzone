@@ -248,7 +248,7 @@ func _show(id: int) -> void:
 	it.node = mi
 	shown[id] = true
 
-func _process(dt: float) -> void:
+func _process_dz(dt: float) -> void:
 	if player == null:
 		return
 	_occlude()
@@ -278,3 +278,8 @@ func _process(dt: float) -> void:
 				var d := (it.pos as Vector3).distance_to(p)
 				if d < SHOW and it.node == null:
 					_show(id)
+
+func _process(dt: float) -> void:
+	var t0 := Time.get_ticks_usec()
+	_process_dz(dt)
+	preload("res://scripts/perf.gd").add("loot", t0)

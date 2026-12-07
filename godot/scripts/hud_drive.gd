@@ -85,7 +85,7 @@ func _vset(k: String, val: float) -> void:
 	if player.veh != null:
 		player.veh.set(k, val)
 
-func _process(_dt: float) -> void:
+func _process_dz(_dt: float) -> void:
 	if player == null or vehicles == null:
 		return
 	var v = player.veh
@@ -122,3 +122,8 @@ func _process(_dt: float) -> void:
 	if ic != "" and ic != _act_icon:
 		_act_icon = ic
 		b_act.icon = _tex[ic]
+
+func _process(dt: float) -> void:
+	var t0 := Time.get_ticks_usec()
+	_process_dz(dt)
+	preload("res://scripts/perf.gd").add("hud", t0)

@@ -940,7 +940,7 @@ func _use(key: String) -> void:
 	player.use_item(key)
 
 # ---------------- todo quadro ----------------
-func _process(dt: float) -> void:
+func _process_dz(dt: float) -> void:
 	if player == null:
 		return
 	var ground: bool = player.air == DZPlayer.Air.NONE and not player.dead and player.veh == null and player.rope.is_empty()
@@ -1062,7 +1062,7 @@ func _process(dt: float) -> void:
 	_hurt = move_toward(_hurt, 0.0, dt * 0.8)
 	queue_redraw()
 
-func _draw() -> void:
+func _draw_dz() -> void:
 	var vs := get_viewport_rect().size
 	var c := vs * 0.5
 	var ground: bool = player.air == DZPlayer.Air.NONE and not player.dead
@@ -1447,3 +1447,13 @@ func _draw_cs(vs: Vector2, ct) -> void:
 	draw_rect(Rect2(x2, top + 6, cw, 40), Color(0.05, 0.06, 0.08, 0.5))
 	draw_texture_rect(_coin, Rect2(x2 + 4, top + 10, 32, 32), false)
 	draw_string(font, Vector2(x2 + 42, top + 35), str(int(ct.cash)), HORIZONTAL_ALIGNMENT_LEFT, cw - 46, 24, YEL)
+
+func _process(dt: float) -> void:
+	var t0 := Time.get_ticks_usec()
+	_process_dz(dt)
+	preload("res://scripts/perf.gd").add("hud", t0)
+
+func _draw() -> void:
+	var t0 := Time.get_ticks_usec()
+	_draw_dz()
+	preload("res://scripts/perf.gd").add("hud desenho", t0)

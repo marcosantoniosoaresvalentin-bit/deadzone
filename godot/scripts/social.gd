@@ -693,7 +693,7 @@ func is_online(id: String) -> bool:
 
 ## membro offline há muito tempo não pode travar a equipe: o dono tira da equipe; se quem caiu foi o dono,
 ## o próximo da lista (que está online) vira o dono — todos fazem a mesma conta e chegam no mesmo nome
-func _process(dt: float) -> void:
+func _process_dz(dt: float) -> void:
 	_beat -= dt
 	if _beat <= 0.0 and mq and mq.connected:
 		_beat = 120.0
@@ -773,3 +773,8 @@ func _changed() -> void:
 		_note_recent()
 	if on_change.is_valid():
 		on_change.call()
+
+func _process(dt: float) -> void:
+	var t0 := Time.get_ticks_usec()
+	_process_dz(dt)
+	preload("res://scripts/perf.gd").add("social", t0)

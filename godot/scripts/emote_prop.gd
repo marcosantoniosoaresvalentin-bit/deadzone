@@ -38,7 +38,7 @@ func _b(n: String) -> Vector3:
 	var i: int = _ids[n]
 	return sk.global_transform * sk.get_bone_global_pose(i).origin if i >= 0 else sk.global_position
 
-func _process(_dt: float) -> void:
+func _process_dz(_dt: float) -> void:
 	if ap == null or sk == null:
 		return
 	if ap.current_animation != "Emote_UltimoAcordo" or not get_parent().visible:
@@ -104,3 +104,8 @@ func _acordo(t: float) -> void:
 		var hb: Vector3 = h.back
 		var p: Vector3 = hh.lerp(hm, 0.55) - hb * 0.012
 		_put(p, h.across)
+
+func _process(dt: float) -> void:
+	var t0 := Time.get_ticks_usec()
+	_process_dz(dt)
+	preload("res://scripts/perf.gd").add("bonecos", t0)

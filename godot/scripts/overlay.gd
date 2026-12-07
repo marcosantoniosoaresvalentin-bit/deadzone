@@ -16,6 +16,7 @@ var _gpu := 0.0
 var _rcpu := 0.0
 var _worst := 0.0
 var _tap_ms := -1000
+const PERF = preload("res://scripts/perf.gd")
 
 func _ready() -> void:
 	layer = 100
@@ -99,6 +100,8 @@ func _input(e: InputEvent) -> void:
 		_tap_ms = Time.get_ticks_msec()
 		info.visible = not info.visible
 		RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), info.visible)
+		PERF.on = info.visible
+		PERF.acc.clear()
 
 func _process(dt: float) -> void:
 	pill.visible = bool(Game.settings.get("show_fps", true))
@@ -119,6 +122,19 @@ func _process(dt: float) -> void:
 			_rcpu / n, _gpu / n,
 			Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000.0),
 			Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME), ["Baixa", "Média", "Alta", "?"][clampi(int(get_tree().current_scene.get("quality")) if get_tree().current_scene and get_tree().current_scene.get("quality") != null else 3, 0, 3)]]
+		# sistemas que mais pesam (ms por quadro); "resto" é o motor: animação dos bonecos, interface, etc.
+		var ks: Array = PERF.acc.keys()
+		ks.sort_custom(func(a, b): return PERF.acc[a] > PERF.acc[b])
+		var line := ""
+		var sum := 0.0
+		for k in ks:
+			var ms := float(PERF.acc[k]) / 1000.0 / n
+			if not String(k).ends_with("(f)"):
+				sum += ms
+		for k in ks.slice(0, 7):
+			line += "%s %.1f | " % [k, float(PERF.acc[k]) / 1000.0 / n]
+		info.text += "\n" + line + "resto %.1f" % maxf(0.0, _cpu / n - sum)
+		PERF.acc.clear()
 		_cpu = 0.0; _phy = 0.0; _gpu = 0.0; _rcpu = 0.0; _worst = 0.0
 	if _acc >= 0.5:
 		var fps := roundi(_frames / _acc)

@@ -371,7 +371,7 @@ func _auto_open() -> void:
 	if to.normalized().dot(dir.normalized()) > 0.5:
 		open(near_id, player.global_position)
 
-func _process(dt: float) -> void:
+func _process_dz(dt: float) -> void:
 	if n == 0 or player == null:
 		return
 	_t -= dt
@@ -754,3 +754,8 @@ func _sound(p: Vector3, name: String, vol := 0.0) -> void:
 	a.global_position = p
 	a.play()
 	a.finished.connect(a.queue_free)
+
+func _process(dt: float) -> void:
+	var t0 := Time.get_ticks_usec()
+	_process_dz(dt)
+	preload("res://scripts/perf.gd").add("portas", t0)

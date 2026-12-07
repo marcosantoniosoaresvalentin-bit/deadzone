@@ -94,7 +94,7 @@ func play(name: String) -> void:
 	p.play()
 	_cur = nxt
 
-func _process(dt: float) -> void:
+func _process_dz(dt: float) -> void:
 	if _pending != "":
 		_wait -= dt
 		if _wait <= 0.0:
@@ -111,3 +111,8 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_RESUMED:
 		for p in _p:
 			(p as AudioStreamPlayer).stream_paused = what == NOTIFICATION_APPLICATION_PAUSED
+
+func _process(dt: float) -> void:
+	var t0 := Time.get_ticks_usec()
+	_process_dz(dt)
+	preload("res://scripts/perf.gd").add("musica", t0)

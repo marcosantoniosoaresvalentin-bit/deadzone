@@ -62,7 +62,12 @@ func add(k: Dictionary, v: Dictionary, w: String, knock: bool) -> void:
 	while list.size() > MAX:
 		list.pop_back()
 
-func _process(_dt: float) -> void:
+func _process_dz(_dt: float) -> void:
 	var now := Time.get_ticks_msec()
 	while not list.is_empty() and now - int(list[list.size() - 1].t) > KEEP * 1000.0:
 		list.pop_back()
+
+func _process(dt: float) -> void:
+	var t0 := Time.get_ticks_usec()
+	_process_dz(dt)
+	preload("res://scripts/perf.gd").add("hud", t0)
