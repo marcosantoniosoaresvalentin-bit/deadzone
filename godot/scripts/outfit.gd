@@ -46,6 +46,8 @@ const BAGS := {
 		"rar": "epico", "price": 1200, "lv": 1, "skin": "pixel_rubro"},
 	"mochila2_magma": {"name": "Mochila Magma", "desc": "Serve nas mochilas nível 1, 2 e 3: lona preta como rocha vulcânica, com rachaduras de lava que brilham e pulsam",
 		"rar": "epico", "price": 1500, "lv": 2, "skin": "magma"},
+	"mochila_nebulosa": {"name": "Mochila Nebulosa Imperial", "desc": "Lendária, serve nas mochilas nível 1, 2 e 3: um pedaço do espaço em movimento, onda de energia dourada, ferragens de ouro e estrelas soltando pelo caminho",
+		"rar": "lendario", "dz": 1000, "lv": 2, "skin": "nebulosa"},
 }
 ## Parâmetros: tex (tecido), esc, sat, dark, joelho, cargo, cinto, vivo (cor + largura), punho, cuff (barra, cm), solta (folga embaixo)
 const PANTS := {
