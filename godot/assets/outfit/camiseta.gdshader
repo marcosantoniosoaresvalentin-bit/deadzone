@@ -13,7 +13,8 @@ uniform vec3 fr = vec3(0.0, 144.0, 29.0);
 uniform vec3 br = vec3(0.0, 145.0, 32.0);
 uniform vec4 faixa = vec4(0.0);      // faixa diagonal: cor + largura (cm); 0 = sem
 uniform float sleeve = 19.0;         // comprimento da manga (cm)
-uniform float brilho = 0.0;          // o vermelho da estampa acende (conjunto Ceifador)
+uniform float brilho = 0.0;
+uniform vec4 listras = vec4(0.0);    // listras horizontais: cor + altura de cada faixa (cm); 0 = sem          // o vermelho da estampa acende (conjunto Ceifador)
 
 varying vec3 rp;
 varying float ny;
@@ -63,6 +64,10 @@ void fragment() {
 	float side = clamp(sd * 1.4 - 0.2, 0.0, 1.0);
 	float k = knit(rp, side);
 	vec3 base = cor * (0.78 + 0.45 * k);
+	if (listras.a > 0.0) {
+		float lf = smoothstep(0.46, 0.54, abs(fract(rp.z / (listras.a * 2.0)) - 0.5) * 2.0);
+		base = mix(base, listras.rgb * (0.78 + 0.45 * k), lf);
+	}
 	// estampa: frente (caveira, 29 cm) e costas (DEADZONE, 32 cm)
 	float pa = 0.0;
 	vec3 pc = vec3(0.0);

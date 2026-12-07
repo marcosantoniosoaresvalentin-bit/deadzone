@@ -13,6 +13,16 @@ const SHIRTS := {
 	"camiseta_coroa": {"name": "Camiseta Rei Partido", "desc": "Branca gelo, coroa no peito e a coroa partida REI DA ZONA nas costas",
 		"print": "res://assets/outfit/coroa_estampa.png", "rar": "raro", "price": 1100, "cor": Color(0.8, 0.79, 0.75),
 		"fr": Vector3(0.0, 147.0, 30.0), "br": Vector3(0.0, 151.0, 36.0)},
+	# lote comum
+	"camiseta_neblina": {"name": "Camiseta Neblina", "desc": "Cinza mescla, DZ pequeno no peito e DEAD ZONE nas costas",
+		"print": "res://assets/outfit/neblina_estampa.png", "rar": "comum", "price": 700, "cor": Color(0.4, 0.41, 0.43),
+		"fr": Vector3(0.0, 146.0, 29.0), "br": Vector3(0.0, 152.0, 34.0)},
+	"camiseta_mare": {"name": "Camiseta Maré Alta", "desc": "Listrada azul-marinho e branco, escudo das ondas no peito e 17 nas costas",
+		"print": "res://assets/outfit/mare_estampa.png", "rar": "comum", "price": 750, "cor": Color(0.06, 0.1, 0.22),
+		"listras": Color(0.82, 0.82, 0.8, 2.6), "fr": Vector3(0.0, 147.0, 29.0), "br": Vector3(0.0, 150.0, 34.0)},
+	"camiseta_tinta": {"name": "Camiseta Tinta Fresca", "desc": "Branca com respingos de tinta colorida na frente e um nas costas",
+		"print": "res://assets/outfit/tinta_estampa.png", "rar": "comum", "price": 800, "cor": Color(0.84, 0.84, 0.82),
+		"fr": Vector3(0.0, 147.0, 32.0), "br": Vector3(0.0, 152.0, 34.0)},
 	"ceifador_top": {"name": "Ossário Rubro", "desc": "", "print": "res://assets/outfit/ceifador_estampa.png", "rar": "lendario", "set": "conjunto_ceifador",
 		"cor": Color(0.018, 0.018, 0.02), "sleeve": 51.0, "brilho": 2.5, "fr": Vector3(0.0, 152.0, 38.0), "br": Vector3(0.0, 157.0, 48.0)},
 	"vortice_top": {"name": "Vórtice Zero", "desc": "", "rar": "lendario", "set": "conjunto_vortice", "sleeve": 51.0,
@@ -21,7 +31,7 @@ const SHIRTS := {
 ## conjuntos: uma peça só com parte de cima e de baixo; vestido, ocupa a camisa e a calça (não dá para separar)
 const SETS := {
 	"conjunto_ceifador": {"name": "Conjunto Ossário Rubro", "desc": "Preto inteiro, ossos pintados no corpo e nas pernas com contorno vermelho que brilha",
-		"rar": "lendario", "price": 7500, "top": "ceifador_top", "bottom": "ceifador_calca"},
+		"rar": "lendario", "dz": 1200, "top": "ceifador_top", "bottom": "ceifador_calca"},
 	# Dead Pass da Temporada 1 (nível 195): traje tático de carbono com veias de energia animadas e núcleo no peito
 	"conjunto_vortice": {"name": "Conjunto Vórtice Zero", "desc": "Dead Pass da Temporada 1 (nível 195). Traje de carbono com placas, veias de energia que mudam de cor e núcleo que pulsa no peito",
 		"rar": "lendario", "bp": "s1_cj_vortice", "top": "vortice_top", "bottom": "vortice_calca"},
@@ -37,6 +47,13 @@ const PANTS := {
 	"calca_jogger_preta": {"name": "Calça Sombra Veloz", "desc": "Preta, cós de elástico com cordão, filete vermelho na lateral e punho canelado",
 		"rar": "raro", "price": 1300, "tex": "res://assets/outfit/tecido_preto.png", "esc": 30.0, "sat": 1.0, "dark": 1.0,
 		"joelho": 0.0, "cargo": 0.0, "cinto": 0.0, "punho": 1.0, "vivo": Color(0.78, 0.06, 0.06, 0.6), "solta": 0.25},
+	# lote comum
+	"bermuda_asfalto": {"name": "Bermuda Asfalto", "desc": "Cinza-chumbo, cós de elástico com cordão, acima do joelho", "rar": "comum", "price": 600,
+		"tex": "res://assets/outfit/tecido_asfalto.png", "esc": 30.0, "sat": 1.0, "dark": 1.0, "joelho": 0.0, "cargo": 0.0, "cinto": 0.0, "cuff": 52.0},
+	"calca_trilha": {"name": "Calça Trilha", "desc": "Lona verde-oliva, bolsos laterais e cinto", "rar": "comum", "price": 800,
+		"tex": "res://assets/outfit/tecido_oliva.png", "esc": 30.0, "sat": 1.0, "dark": 1.0, "joelho": 0.0},
+	"calca_indigo": {"name": "Calça Índigo", "desc": "Azul índigo de sarja grossa, cinto preto e costura reforçada", "rar": "comum", "price": 850,
+		"tex": "res://assets/outfit/tecido_jeans.png", "esc": 24.0, "sat": 1.0, "dark": 1.0, "joelho": 0.0, "cargo": 0.0},
 	"ceifador_calca": {"name": "Ossário Rubro", "desc": "", "rar": "lendario", "set": "conjunto_ceifador",
 		"tex": "res://assets/outfit/tecido_ceifador.png", "esc": 30.0, "sat": 1.0, "dark": 1.0, "joelho": 0.0, "cargo": 0.0, "ossos": true, "brilho": 2.5},
 	"vortice_calca": {"name": "Vórtice Zero", "desc": "", "rar": "lendario", "set": "conjunto_vortice", "solta": 0.6,
@@ -60,7 +77,7 @@ static func has(id: String) -> bool:
 		return false
 	if it.has("set"):
 		return has(String(it.set))
-	if it.has("price"):
+	if it.has("price") or it.has("dz"):
 		var C = Game.profile.get("clothes", [])
 		return C is Array and (C as Array).has(id)
 	if not it.has("bp"):
@@ -80,16 +97,25 @@ static func for_sale() -> Array:
 	var out := []
 	for D in [SETS, SHIRTS, PANTS, SHOES]:
 		for id in D:
-			if (D[id] as Dictionary).has("price"):
+			if (D[id] as Dictionary).has("price") or (D[id] as Dictionary).has("dz"):
 				out.append(String(id))
 	return out
 
-## compra com o dinheiro (as notas); false se não tiver dinheiro ou já tiver a roupa
+## compra: com dinheiro (as notas, "price") ou com Moedas DZ ("dz", as lendárias); false se não der ou já tiver
 static func buy(id: String) -> bool:
 	var it := info(id)
-	if not it.has("price") or has(id) or int(Game.profile.coins) < int(it.price):
+	if has(id):
 		return false
-	Game.profile.coins = int(Game.profile.coins) - int(it.price)
+	if it.has("dz"):
+		if int(Game.profile.get("dz", 0)) < int(it.dz):
+			return false
+		Game.profile["dz"] = int(Game.profile.get("dz", 0)) - int(it.dz)
+	elif it.has("price"):
+		if int(Game.profile.coins) < int(it.price):
+			return false
+		Game.profile.coins = int(Game.profile.coins) - int(it.price)
+	else:
+		return false
 	var C = Game.profile.get("clothes", [])
 	if not (C is Array):
 		C = []
@@ -258,6 +284,9 @@ static func apply(root: Node3D, id: String) -> void:
 	for k in ["fr", "br"]:
 		if it.has(k):
 			mat.set_shader_parameter(k, it[k])
+	if it.has("listras"):
+		var ls: Color = it.listras
+		mat.set_shader_parameter("listras", Vector4(ls.r, ls.g, ls.b, ls.a))
 	if it.has("faixa"):
 		var fx: Color = it.faixa
 		mat.set_shader_parameter("faixa", Vector4(fx.r, fx.g, fx.b, fx.a))

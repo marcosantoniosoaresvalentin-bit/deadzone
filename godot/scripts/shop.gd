@@ -256,14 +256,33 @@ func _clothes() -> void:
 	sc.size = content.size - Vector2(0, 0)
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	content.add_child(sc)
-	var gr := GridContainer.new()
-	gr.columns = 4
-	gr.add_theme_constant_override("h_separation", 14)
-	gr.add_theme_constant_override("v_separation", 14)
-	sc.add_child(gr)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 12)
+	vb.custom_minimum_size = Vector2(content.size.x - 10, 0)
+	sc.add_child(vb)
 	var cw := (content.size.x - 3 * 14.0 - 10.0) / 4.0
-	for id in Outfit.for_sale():
-		_cloth_card(gr, String(id), Vector2(cw, cw * 1.25))
+	# duas seções separadas: as lendárias com Moedas DZ e as outras com dinheiro
+	for dz in [true, false]:
+		var ids := Outfit.for_sale().filter(func(i): return Outfit.info(String(i)).has("dz") == dz)
+		if ids.is_empty():
+			continue
+		var hd := Control.new()
+		hd.custom_minimum_size = Vector2(0, 46)
+		vb.add_child(hd)
+		var ic := TextureRect.new()
+		ic.texture = load("res://assets/ui/moeda_dz_loja.png" if dz else "res://assets/ui/dinheiro.png")
+		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ic.size = Vector2(42, 42)
+		hd.add_child(ic)
+		DZUI.label(hd, "LENDÁRIOS · MOEDAS DZ" if dz else "ROUPAS · DINHEIRO", Vector2(52, 4), 28, YEL if dz else GREEN, true)
+		var gr := GridContainer.new()
+		gr.columns = 4
+		gr.add_theme_constant_override("h_separation", 14)
+		gr.add_theme_constant_override("v_separation", 14)
+		vb.add_child(gr)
+		for id in ids:
+			_cloth_card(gr, String(id), Vector2(cw, cw * 1.25))
 
 func _cloth_card(parent: Control, id: String, sz: Vector2) -> void:
 	var it: Dictionary = Outfit.info(id)
@@ -292,26 +311,28 @@ func _cloth_card(parent: Control, id: String, sz: Vector2) -> void:
 	nm.size = Vector2(sz.x - 20, 26)
 	nm.clip_text = true
 	DZUI.label(c, String(RAR.get(String(it.get("rar", "comum")), RAR.comum)[0]), Vector2(10, sz.y - 76), 13, col, false, true)
-	var pb := _btn(c, Vector2(10, sz.y - 52), Vector2(sz.x - 20, 42), Color(0.1, 0.25, 0.08, 0.95) if not own else Color(0.12, 0.12, 0.14, 0.9),
-		Color(0.55, 1.0, 0.45, 0.6) if not own else Color(1, 1, 1, 0.15))
+	var dzp: bool = it.has("dz")
+	var pb := _btn(c, Vector2(10, sz.y - 52), Vector2(sz.x - 20, 42),
+		(Color(0.28, 0.2, 0.04, 0.95) if dzp else Color(0.1, 0.25, 0.08, 0.95)) if not own else Color(0.12, 0.12, 0.14, 0.9),
+		(Color(1.0, 0.8, 0.3, 0.7) if dzp else Color(0.55, 1.0, 0.45, 0.6)) if not own else Color(1, 1, 1, 0.15))
 	if own:
 		var l := DZUI.label(pb, "ADQUIRIDO", Vector2(0, 6), 22, Color(1, 1, 1, 0.6), true)
 		l.size = Vector2(pb.size.x, 30)
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	else:
-		_price(pb, int(it.price), 24)
+		_price(pb, int(it.dz if dzp else it.price), 24, dzp)
 		DZUI.hit(c, func(): _ask_buy(id))
 
 ## preço com o maço de notas, centralizado no botão
-func _price(pb: Control, n: int, fs: int) -> void:
+func _price(pb: Control, n: int, fs: int, dz := false) -> void:
 	var t := TextureRect.new()
-	t.texture = load("res://assets/ui/dinheiro.png")
+	t.texture = load("res://assets/ui/moeda_dz_loja.png" if dz else "res://assets/ui/dinheiro.png")
 	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	t.size = Vector2(fs + 12, fs + 12)
 	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pb.add_child(t)
-	var l := DZUI.label(pb, _fmt(n), Vector2.ZERO, fs, GREEN, true)
+	var l := DZUI.label(pb, _fmt(n) + (" DZ" if dz else ""), Vector2.ZERO, fs, YEL if dz else GREEN, true)
 	var w := t.size.x + 6 + l.get_minimum_size().x
 	t.position = Vector2((pb.size.x - w) * 0.5, (pb.size.y - t.size.y) * 0.5)
 	l.position = Vector2(t.position.x + t.size.x + 6, (pb.size.y - l.get_minimum_size().y) * 0.5)
@@ -351,7 +372,7 @@ func _ask_buy(id: String) -> void:
 	pr.position = Vector2(280, 270)
 	pr.size = Vector2(W - 300, 50)
 	box.add_child(pr)
-	_price(pr, int(it.price), 34)
+	_price(pr, int(it.dz if it.has("dz") else it.price), 34, it.has("dz"))
 	var cancel := _btn(box, Vector2(20, H - 96), Vector2(280, 74), Color(0.12, 0.12, 0.14, 0.95), Color(1, 1, 1, 0.2))
 	var cl := DZUI.label(cancel, "CANCELAR", Vector2(0, 16), 30, Color.WHITE, true)
 	cl.size = Vector2(280, 40)
@@ -371,7 +392,7 @@ func _ask_buy(id: String) -> void:
 			show_tab("skin")
 			_say("COMPRADO")
 		else:
-			_say("SEM DINHEIRO"))
+			_say("SEM MOEDAS DZ" if it.has("dz") else "SEM DINHEIRO"))
 
 func _say(t: String) -> void:
 	_toast_l.text = t
