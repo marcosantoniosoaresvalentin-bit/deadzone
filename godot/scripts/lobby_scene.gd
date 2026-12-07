@@ -28,5 +28,8 @@ static func vehicle(path: String, length: float) -> Node3D:
 	var s := length / L if L > 0.001 else 1.0
 	m.scale = Vector3.ONE * s
 	m.position = -Vector3(box.get_center().x, box.position.y, box.get_center().z) * s
+	# veículos de enfeite não fazem sombra (a sombra desenhava os dois modelos inteiros de novo)
+	for g in m.find_children("*", "GeometryInstance3D", true, false):
+		(g as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return root
 

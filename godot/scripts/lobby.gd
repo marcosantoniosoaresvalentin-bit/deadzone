@@ -251,6 +251,9 @@ func _scene3d() -> void:
 	key.light_color = Color(1.0, 0.84, 0.7)
 	key.light_energy = 0.75
 	key.shadow_enabled = true
+	# sombra só do personagem: um mapa só (sem as 4 divisões) e curto — cada divisão desenhava a cena toda de novo
+	key.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	key.directional_shadow_max_distance = 6.0
 	add_child(key)
 	key.look_at_from_position(Vector3(3, 5, 6), Vector3(0, 0, 0))
 	var cam := Camera3D.new()
