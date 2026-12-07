@@ -6,6 +6,7 @@ extends Node3D
 
 const DZItems = preload("res://scripts/items.gd")
 const DZModels = preload("res://scripts/models.gd")
+const MONEY = preload("res://scripts/money_bag.gd")
 const CELL := 24.0
 const SHOW := 55.0
 const HIDE := 72.0
@@ -230,7 +231,7 @@ func _show(id: int) -> void:
 		return
 	var key: String = it.key
 	if key == "moedas":
-		var mb: Node3D = load("res://scripts/money_bag.gd").new()
+		var mb: Node3D = MONEY.new()
 		add_child(mb)
 		mb.global_transform = Transform3D(Basis(Vector3.UP, it.rot), it.pos)
 		it.node = mb
@@ -248,9 +249,30 @@ func _show(id: int) -> void:
 	it.node = mi
 	shown[id] = true
 
+## os modelos dos itens são montados aos poucos enquanto o jogador está no avião / caindo (poucos
+## milissegundos por quadro). Montar na hora que o item aparecia travava o jogo ao pousar (até 300 ms).
+var _warm: Array = []
+var _warm_on := false
+func _warm_step() -> void:
+	if not _warm_on:
+		_warm_on = true
+		var seen := {}
+		for id in items:
+			seen[String(items[id].key)] = true
+		for k in DZItems.WEAPONS:
+			seen[String(k)] = true
+		_warm = seen.keys()
+		_warm.erase("moedas")
+		MONEY.warm()
+	var t0 := Time.get_ticks_usec()
+	while not _warm.is_empty() and Time.get_ticks_usec() - t0 < 3000:
+		DZModels.item(String(_warm.pop_back()))
+
 func _process_dz(dt: float) -> void:
 	if player == null:
 		return
+	if not _warm_on or not _warm.is_empty():
+		_warm_step()
 	_occlude()
 	_t -= dt
 	if _t > 0.0:

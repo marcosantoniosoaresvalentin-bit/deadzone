@@ -532,6 +532,9 @@ func _explode() -> void:
 			_fire.queue_free())
 
 func _physics_process(dt: float) -> void:
+	# estacionado e parado (a física pôs para dormir), sem ninguém e motor desligado: nada para calcular
+	if sleeping and driver == null and rdrv == "" and not engine_on and not dead:
+		return
 	var t0 := Time.get_ticks_usec()
 	_physics_process_dz(dt)
 	preload("res://scripts/perf.gd").add("veiculos(f)", t0)

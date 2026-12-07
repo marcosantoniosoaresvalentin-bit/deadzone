@@ -427,8 +427,10 @@ func _process_dz(_dt: float) -> void:
 	var high: bool = a and player.cam.global_position.y > (280.0 if not _props_on else 320.0)
 	if high == _props_on:
 		_props_on = not high
-		for mm in world.find_children("*", "MultiMeshInstance3D", true, false):
-			(mm as MultiMeshInstance3D).visible = _props_on
+		_map_ranges()
+		for mm in _map_nodes.get("mm", []):
+			if is_instance_valid(mm):
+				(mm as MultiMeshInstance3D).visible = _props_on
 
 ## skin do avião da partida: a do jogador de maior nível entre os da equipe online (empate: o menor id,
 ## para todos escolherem o mesmo); sozinho, a minha. Quem não informa usa a padrão (por enquanto todas as
@@ -961,9 +963,12 @@ func _map_ranges() -> void:
 	if world == null:
 		return
 	if _map_nodes.is_empty():
-		_map_nodes = {"predios": [], "predios_det": [], "interior": []}
+		# uma busca só na árvore do mapa (dezenas de milhares de nós: cada busca custa ~100 ms no celular)
+		_map_nodes = {"predios": [], "predios_det": [], "interior": [], "mm": []}
 		for n in world.find_children("*", "GeometryInstance3D", true, false):
-			if _map_nodes.has(String(n.name)):
+			if n is MultiMeshInstance3D:
+				_map_nodes.mm.append(n)
+			elif _map_nodes.has(String(n.name)):
 				_map_nodes[String(n.name)].append(n)
 	for n in _map_nodes.predios:
 		(n as GeometryInstance3D).visibility_range_end = 1500.0 if _air_view else Q_PRED[quality]

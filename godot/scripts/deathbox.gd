@@ -343,6 +343,12 @@ func net_event(d: Dictionary) -> void:
 			remove_box(int(d.b))
 
 # ---------------- todo quadro ----------------
+## o modelo da caixa é carregado na entrada da partida: carregar na hora da primeira morte travava o jogo
+func _ready() -> void:
+	if _scene == null:
+		_scene = load(MODEL)
+	_beam_mat()
+
 func _process_dz(dt: float) -> void:
 	_t -= dt
 	if _t > 0.0:
@@ -400,15 +406,22 @@ func _node(b: Dictionary) -> Node3D:
 	beam.mesh = cy
 	beam.position.y = 0.6 + 3.5
 	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var sh := Shader.new()
-	sh.code = "shader_type spatial;\nrender_mode unshaded, blend_add, cull_disabled, depth_draw_never;\nvarying float hy;\nvoid vertex() { hy = VERTEX.y / 7.0 + 0.5; }\nvoid fragment() {\n\tfloat f = (1.0 - hy) * (1.0 - hy) * 0.4;\n\tfloat edge = pow(1.0 - abs(dot(NORMAL, VIEW)), 1.5);\n\tALBEDO = vec3(1.0, 0.72, 0.2);\n\tALPHA = f * (0.35 + 0.65 * (1.0 - edge));\n}\n"
-	var mat := ShaderMaterial.new()
-	mat.shader = sh
-	beam.material_override = mat
+	beam.material_override = _beam_mat()
 	root.add_child(beam)
 	root.set_meta("beam", beam)
 	beam.visible = not bool(b.get("touched", false))
 	return root
+
+## um material só para todas as faixas de luz: criar um shader novo por caixa obrigava o celular a
+## compilar o shader de novo a cada caixa que aparecia (travada na hora que alguém morria)
+static var _beam: ShaderMaterial
+static func _beam_mat() -> ShaderMaterial:
+	if _beam == null:
+		var sh := Shader.new()
+		sh.code = "shader_type spatial;\nrender_mode unshaded, blend_add, cull_disabled, depth_draw_never;\nvarying float hy;\nvoid vertex() { hy = VERTEX.y / 7.0 + 0.5; }\nvoid fragment() {\n\tfloat f = (1.0 - hy) * (1.0 - hy) * 0.4;\n\tfloat edge = pow(1.0 - abs(dot(NORMAL, VIEW)), 1.5);\n\tALBEDO = vec3(1.0, 0.72, 0.2);\n\tALPHA = f * (0.35 + 0.65 * (1.0 - edge));\n}\n"
+		_beam = ShaderMaterial.new()
+		_beam.shader = sh
+	return _beam
 
 func _changed() -> void:
 	if on_change.is_valid():

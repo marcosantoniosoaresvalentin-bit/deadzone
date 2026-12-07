@@ -6,8 +6,18 @@ extends Node3D
 const MODEL := "res://assets/items/saco_moedas.glb"
 const SCALE := 0.78
 static var _mats := {}
+static var _scene: PackedScene      # guardado: sem isso o modelo era lido do disco de novo a cada saco (travada)
+static var _texs := {}
+
+static func warm() -> void:
+	if _scene == null:
+		_scene = load(MODEL)
+	_soft_tex(true)
+	_soft_tex(false)
 
 static func _soft_tex(ring: bool) -> GradientTexture2D:
+	if _texs.has(ring):
+		return _texs[ring]
 	var gt := GradientTexture2D.new()
 	gt.width = 128
 	gt.height = 128
@@ -22,6 +32,7 @@ static func _soft_tex(ring: bool) -> GradientTexture2D:
 		gr.set_color(0, Color(1, 1, 1, 1))
 		gr.set_color(1, Color(1, 1, 1, 0))
 	gt.gradient = gr
+	_texs[ring] = gt
 	return gt
 
 static func _add_mat(key: String, col: Color, tex: Texture2D, billboard: int) -> StandardMaterial3D:
@@ -42,7 +53,8 @@ static func _add_mat(key: String, col: Color, tex: Texture2D, billboard: int) ->
 	return m
 
 func _ready() -> void:
-	var ps: PackedScene = load(MODEL)
+	warm()
+	var ps: PackedScene = _scene
 	if ps:
 		var m: Node3D = ps.instantiate()
 		m.scale = Vector3.ONE * SCALE
