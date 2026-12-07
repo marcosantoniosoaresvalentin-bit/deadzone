@@ -439,7 +439,10 @@ func _msg(d: Dictionary) -> void:
 			if String(d.get("tid", "")) == leader():
 				_solo()
 		"go":                              # o dono começou a partida
-			if String(d.get("tid", "")) == leader() and go_cb.is_valid():
+			# também vale se a lista da equipe aqui ficou para trás (internet oscilou): o dono me pôs na partida
+			var gm = d.get("m", [])
+			var mine: bool = String(d.get("tid", "")) == leader() or (not in_team() and gm is Array and gm.has(me))
+			if mine and go_cb.is_valid():
 				go_cb.call(d)
 
 func _inbox_add(e: Dictionary) -> void:

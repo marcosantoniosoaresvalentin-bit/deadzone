@@ -55,6 +55,12 @@ func _ready() -> void:
 	if Game.music:
 		Game.music.stop()     # a partida começou: a música some devagar
 	_environment()
+	# partida da equipe: o modo é o que o dono escolheu (mesmo que aqui o lobby ainda mostrasse outro)
+	var mi0 = Game.sel.get("match", {})
+	if mi0 is Dictionary and mi0.has("tab") and (mi0.get("m", []) as Array).size() > 1:
+		for k in ["tab", "team", "map"]:
+			if mi0.has(k):
+				Game.sel[k] = String(mi0[k])
 	training = Game.sel.tab == "tr" or "--treino" in OS.get_cmdline_user_args()
 	cs = not training and (Game.sel.tab == "sq" or "--contra" in OS.get_cmdline_user_args())
 	if cs:
