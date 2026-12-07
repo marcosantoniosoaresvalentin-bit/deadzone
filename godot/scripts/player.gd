@@ -72,6 +72,10 @@ var no_auto := {}            # itens que o próprio jogador soltou: a coleta aut
 var using := ""              # item de cura em uso
 var use_t := 0.0
 var use_len := 1.0
+var toss_t := -1.0           # depois do energético: jogando a lata vazia no chão (s); -1 = não
+var tossed := false          # a lata já saiu da mão
+const TOSS_LEN := 0.6
+const TOSS_REL := 0.33       # quando a lata sai da mão
 var _shake := 0.0
 var stun := 0.0              # atordoado (0..1): quanto da tela está branca (scripts/flash_fx.gd)
 const FLASH_FX = preload("res://scripts/flash_fx.gd")
@@ -1095,6 +1099,14 @@ func _combat_tick(dt: float) -> void:
 		use_t += dt
 		if use_t >= use_len:
 			_finish_use()
+	if toss_t >= 0.0:
+		toss_t += dt
+		if not tossed and toss_t >= TOSS_REL:
+			tossed = true
+			if gun:
+				gun.toss_release(false)
+		if toss_t >= TOSS_LEN:
+			toss_t = -1.0
 	var fov := 70.0
 	if gun and gun.ads:
 		fov = gun.ads_fov()
@@ -1654,6 +1666,8 @@ func use_item(key: String) -> void:
 		stop_emote()
 	if dead or downed or air != Air.NONE or inv.count(key) <= 0 or using == key:
 		return
+	if toss_t >= 0.0:
+		cancel_use()                 # ainda jogando a lata: ela cai da mão
 	var it: Dictionary = DZItems.ITEMS[key]
 	if it.type == "heal" and hp >= float(it.cap) - 0.5:
 		return
@@ -1663,11 +1677,18 @@ func use_item(key: String) -> void:
 	if gun:
 		gun.ads = false
 		gun.trigger = false
-	var snd := {"bandagem": "bandagem", "socorros": "ziper", "kit_medico": "ziper", "energetico": "lata", "analgesico": "comprimidos"}.get(key, "pegar") as String
-	_play_sfx(load("res://assets/sfx/armas/%s.ogg" % snd), 0.0, -3.0)
+	var snd := {"bandagem": "bandagem", "socorros": "ziper", "kit_medico": "ziper", "energetico": "pegar", "analgesico": "comprimidos"}.get(key, "pegar") as String
+	_play_sfx(load("res://assets/sfx/armas/%s.ogg" % snd), 0.0, -9.0 if key == "energetico" else -3.0)
 
 func cancel_use() -> void:
 	using = ""
+	if toss_t >= 0.0:
+		# interrompeu a jogada (atirou, entrou no carro, caiu...): a lata cai da mão ali mesmo
+		toss_t = -1.0
+		if not tossed:
+			tossed = true
+			if gun:
+				gun.toss_release(true)
 
 func _finish_use() -> void:
 	var key := using
@@ -1676,6 +1697,9 @@ func _finish_use() -> void:
 		return
 	var it: Dictionary = DZItems.ITEMS[key]
 	used[key] = int(used.get(key, 0)) + 1      # missões
+	if key == "energetico" and not dead:
+		toss_t = 0.0                 # e joga a lata vazia no chão
+		tossed = false
 	if it.type == "heal":
 		hp = minf(float(it.cap), hp + float(it.hp)) if key == "bandagem" else maxf(hp, minf(float(it.cap), float(it.hp)))
 	else:

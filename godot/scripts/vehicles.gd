@@ -11,6 +11,7 @@
 ## tela para o veículo.
 extends Node3D
 
+const LATA = preload("res://scripts/lata_chao.gd")
 const BUGGY := [
 	[310.2, -328.0, 0.594],    # Nova Esperança (norte)
 	[363.1, -441.0, 1.772],    # Nova Esperança (leste)
@@ -443,6 +444,9 @@ func _free_spot(v, si := 0) -> Vector3:
 ## air_too: pega também quem está caindo/de paraquedas (hélice e corpo do helicóptero).
 ## Quem guiou (ou largou o veículo há pouco) leva o abate; sem ninguém, o abate é do "veículo".
 func crush(src, inside: Callable, air_too: bool) -> void:
+	for lt in LATA.all:
+		if is_instance_valid(lt):
+			lt.run_over(src, inside, src.hit_vel())
 	if bots == null:
 		return
 	var now := Time.get_ticks_msec()

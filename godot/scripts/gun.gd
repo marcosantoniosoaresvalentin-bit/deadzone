@@ -16,6 +16,7 @@ const DZItems = preload("res://scripts/items.gd")
 const DZModels = preload("res://scripts/models.gd")
 const HOLD = preload("res://scripts/hold.gd")
 const NADE = preload("res://scripts/nade.gd")
+const LATA = preload("res://scripts/lata_chao.gd")
 const FIRE = preload("res://scripts/fire.gd")
 const SHIELD = preload("res://scripts/shield.gd")
 const LIGHT_T := 0.5            # molotov: tempo para acender o pano com o isqueiro
@@ -288,14 +289,15 @@ func equip_throw(key: String) -> void:
 ## monta o que aparece: arma na mão (com acessórios) e as que estão guardadas (costas/coxa)
 func refresh() -> void:
 	var w: Dictionary = inv.weapon()
-	if _stowed and player.using != "":
-		# na mão: o item da cura
-		wmesh.mesh = DZModels.item(player.using)
+	if _stowed and (player.using != "" or player.toss_t >= 0.0):
+		# na mão: o item da cura (jogando a lata fora: a lata até soltar, depois a mão vazia)
+		var uk: String = player.using if player.using != "" else "energetico"
+		wmesh.mesh = DZModels.item(uk)
 		wmesh.position = Vector3.ZERO
 		att_scope.mesh = null
 		att_muzzle.mesh = null
-		wnode.visible = true
-		_shown_id = "u:" + player.using
+		wnode.visible = player.using != "" or not player.tossed
+		_shown_id = "u:" + uk + ("" if wnode.visible else ":vazia")
 	elif throw_key == "escudo":
 		wnode.visible = false            # escudo: não vai na mão (as mãos ficam livres até montar)
 		_shown_id = "t:escudo"
@@ -392,7 +394,7 @@ func _process_dz(dt: float) -> void:
 		and (player.veh == null or int(player.veh_seat) > 0)
 	var prone: bool = player.stance == DZPlayer.Stance.PRONE
 	var crawling: bool = prone and Vector2(player.velocity.x, player.velocity.z).length() > 0.2
-	var healing: bool = player.using != ""
+	var healing: bool = player.using != "" or player.toss_t >= 0.0
 	# deitado atira parado (rastejando a arma vai junto do corpo); curando, a arma vai para as costas
 	var armed: bool = (has_weapon() or throw_key != "") and on_ground and not crawling and not healing
 	if healing and trigger and not _trig_was:
@@ -439,6 +441,12 @@ func _process_dz(dt: float) -> void:
 	hold.hide_head = ((player.hands_fp() or iron_w > 0.01) and player.fp > 0.3) or player.cam_near_head()
 	if _aux != null and _aux.visible and not (stow and player.hands_fp()):
 		_aux.visible = false
+	hold.grip_node = null
+	hold.head_tilt = 0.0
+	hold.ltip_on = 0.0
+	_furo_show(false)
+	if player.using == "energetico":
+		_drink_sfx(clampf(player.use_t / maxf(0.01, player.use_len), 0.0, 1.0))     # abrir e goles (mesmo deitado)
 	if stow and (not prone or player.hands_fp()):
 		_heal_pose(dt)
 	elif player.pager_on and player.pager_node != null and player.hands_fp():
@@ -1040,6 +1048,9 @@ const CAN_H := 0.167      # altura da lata do energético (models.gd)
 ## braços usando o item: bandagem (a mão direita dá voltas no antebraço esquerdo), kit (as duas mãos
 ## no kit e depois a injeção no braço), energético (bebe a lata), analgésico (comprimido na boca)
 func _heal_pose(dt: float) -> void:
+	if player.using == "":
+		_toss_pose(dt)
+		return
 	if player.hands_fp() and player.fp > 0.05:
 		_heal_pose_fp(dt)
 		return
@@ -1073,18 +1084,10 @@ func _heal_pose(dt: float) -> void:
 				rh = rh.lerp(shl + fwd * 0.08 - up * 0.14 + rt * 0.04, k)
 			rdir = fwd
 		"energetico":
-			# leva a borda da lata até a boca e vira a lata (gole): a mão segura na parte de baixo da lata
-			left = false
-			lh = chest + fwd * 0.28 - up * 0.18 - rt * 0.06
-			var k2 := smoothstep(0.2, 0.36, u) * (1.0 - smoothstep(0.82, 0.95, u))
-			var tilt := Basis(rt, k2 * 1.85)
-			var grip := fwd * 0.06 - rt * 0.03 - up * 0.065      # da mão até a base da lata (lata em pé)
-			var mouth := head + fwd * 0.12 - up * 0.02
-			var low := chest + fwd * 0.3 - up * 0.2 + rt * 0.08
-			rh = low.lerp(mouth - tilt * (up * CAN_H + grip), k2)
-			rdir = tilt * (fwd - rt * 0.35).normalized()
-			racross = tilt * -up
-			can_t = Transform3D(tilt * Basis(rt, up, rt.cross(up)), rh + tilt * grip)
+			var E := _drink_tp(u, chest, fwd, rt, up)
+			rh = E.rh; rdir = E.rdir; racross = E.racross
+			lh = E.lh
+			can_t = E.can
 		"analgesico":
 			lh = chest + fwd * 0.28 - up * 0.18 - rt * 0.06
 			var mouth := head + fwd * 0.13 - up * 0.07
@@ -1106,6 +1109,18 @@ func _heal_pose(dt: float) -> void:
 	hold.trigger_finger = false
 	hold.rcurl = 0.7
 	hold.lcurl = 0.5
+	if key == "energetico":
+		hold.ldir = _drink.ldir
+		hold.lacross = _drink.lacross
+		hold.lcurl = _drink.lcurl
+		hold.lpole = (-rt * 0.6 - up).normalized()
+		hold.rpole = (rt * 0.9 - up * 0.6).normalized()
+		hold.head_tilt = _drink.tilt
+		hold.grip_node = wnode
+		hold.ltip_local = _drink.ltip
+		hold.ltip_on = _drink.lon
+		hold.grip_turn = -PI * 0.5
+		_furo_show(u >= OPEN_U)
 	hold.right_on = true
 	hold.left_on = left
 	hold.pitch = 0.0
@@ -1151,6 +1166,247 @@ func _roll(on: bool) -> void:
 			wmesh.position = Vector3.ZERO
 	elif wmesh.mesh == _roll_mesh:
 		refresh()
+
+# ---------------- energético ----------------
+## lata na mão direita: fundo em "b", eixo "a" (do fundo para a boca), palma virada para "pm" (da mão para a
+## lata). Devolve o punho, a direção dos dedos e indicador->mindinho para hold.gd, que põe a lata na palma
+## pelos ossos e fecha os dedos em volta dela.
+func _can_hand(b: Vector3, a: Vector3, pm: Vector3) -> Array:
+	a = a.normalized()
+	pm = (pm - a * pm.dot(a)).normalized()
+	var along := pm.cross(a)
+	var pc: Vector3 = b + a * hold.grip_y
+	return [pc - pm * (hold.GRIP_PALM + hold.grip_r) - along * hold.hand_len * hold.GRIP_AT, along, -a]
+
+## base da lata: Y = eixo, o furo da tampa (+Z do modelo) virado para o rosto, o lacre para fora
+static func _can_basis(a: Vector3, pm: Vector3) -> Basis:
+	a = a.normalized()
+	var x := (-pm - a * (-pm).dot(a)).normalized()
+	return Basis(x, a, x.cross(a).normalized())
+
+## furo aberto na tampa (aparece depois que puxa o lacre)
+var _furo: MeshInstance3D
+func _furo_show(on: bool) -> void:
+	if not on:
+		if _furo:
+			_furo.visible = false
+		return
+	if _furo == null:
+		_furo = LATA.furo()
+		_furo.layers = wmesh.layers
+		wnode.add_child(_furo)
+	_furo.visible = true
+
+## mistura de duas posições da lata [fundo, eixo, palma]
+static func _can_mix(A: Array, B: Array, t: float) -> Array:
+	t = smoothstep(0.0, 1.0, clampf(t, 0.0, 1.0))
+	return [(A[0] as Vector3).lerp(B[0], t), (A[1] as Vector3).lerp(B[1], t).normalized(), (A[2] as Vector3).lerp(B[2], t).normalized()]
+
+static func _can_seq(keys: Array, u: float) -> Array:
+	for i in keys.size() - 1:
+		if u <= float(keys[i + 1][0]):
+			var a: Array = keys[i]
+			var b: Array = keys[i + 1]
+			return _can_mix(a[1], b[1], (u - float(a[0])) / maxf(0.0001, float(b[0]) - float(a[0])))
+	return keys[-1][1]
+
+## lata virada na boca: o lábio de baixo encosta na borda; th = quanto a lata deita (rad, 0 = em pé)
+func _can_at_mouth(lip: Vector3, th: float, sd: Vector3, fw: Vector3, upv: Vector3, pm: Vector3) -> Array:
+	var rot := Basis(sd, th)
+	var ax := rot * upv
+	var top: Vector3 = lip + rot * fw * hold.grip_r
+	return [top - ax * CAN_H, ax, pm]
+
+## onde a ponta do indicador esquerdo fica no anel do lacre (espaço da lata): pull 0 encostado, 1 levantado
+static func _ring(pull: float) -> Vector3:
+	return Vector3(0.0, 0.164 + 0.008 * pull, -0.018 + 0.006 * pull)
+
+## goles: 3 empurrõezinhos da lata (e da cabeça) enquanto bebe; som de cada gole
+const GULPS := [0.5, 0.6, 0.7]
+const OPEN_U := 0.215
+var _drink := {"tilt": 0.0, "ldir": Vector3.DOWN, "lacross": Vector3.BACK, "lcurl": 0.4}
+var _drink_u := 0.0
+static func _bump(u: float, at: float, w := 0.035) -> float:
+	return exp(-pow((u - at) / w, 2.0))
+
+## sons da lata conforme a animação avança (abrir, goles)
+func _drink_sfx(u: float) -> void:
+	if u < _drink_u - 0.2:
+		_drink_u = 0.0                  # bebida nova
+	if _drink_u < OPEN_U and u >= OPEN_U:
+		_play(snd2, "lata_abrir", -6.0, randf_range(0.96, 1.04))
+	for g in GULPS:
+		if _drink_u < float(g) and u >= float(g):
+			_play(snd2, "lata_gole", -16.0, randf_range(0.92, 1.06))
+	_drink_u = u
+
+## 3ª pessoa. u: 0 tira a lata do bolso, 0,09 lata na frente do peito, 0,15-0,3 a esquerda abre o lacre,
+## 0,4 lata na boca, 0,4-0,8 bebe (3 goles, a lata vai deitando e a cabeça vai para trás), 0,9 abaixa
+func _drink_tp(u: float, chest: Vector3, fwd: Vector3, rt: Vector3, up: Vector3) -> Dictionary:
+	var pm := -rt
+	var neck := _bone_world("Neck")
+	var head := _bone_world("Head")
+	var dk := smoothstep(0.34, 0.44, u) * (1.0 - smoothstep(0.8, 0.88, u))
+	var gul := 0.0
+	for g in GULPS:
+		gul += _bump(u, float(g))
+	var tilt := dk * (0.1 + 0.16 * smoothstep(0.44, 0.8, u) + 0.04 * gul)
+	var lip0 := head + fwd * 0.112 - up * 0.045
+	var lip := neck + Basis(rt, tilt) * (lip0 - neck)
+	var low := [chest + fwd * 0.2 + rt * 0.17 - up * 0.52, up, pm]
+	var hold_c := [chest + fwd * 0.27 + rt * 0.05 - up * 0.31, (up - fwd * 0.08).normalized(), pm]
+	var m1 := _can_at_mouth(lip, deg_to_rad(68.0), rt, fwd, up, pm)
+	var th := lerpf(78.0, 116.0, smoothstep(0.44, 0.8, u)) + 7.0 * gul
+	var m2 := _can_at_mouth(lip, deg_to_rad(th), rt, fwd, up, pm)
+	var down := [chest + fwd * 0.3 + rt * 0.1 - up * 0.33, up, pm]
+	var side := [chest + fwd * 0.24 + rt * 0.19 - up * 0.4, (up + rt * 0.1).normalized(), pm]
+	var C: Array
+	if u < 0.42:
+		C = _can_seq([[0.0, low], [0.09, hold_c], [0.3, hold_c], [0.42, m1]], u)
+	elif u < 0.8:
+		C = _can_mix(m1, m2, (u - 0.42) / 0.06) if u < 0.48 else m2
+	else:
+		C = _can_seq([[0.8, m2], [0.9, down], [1.0, side]], u)
+	var H := _can_hand(C[0], C[1], C[2])
+	# mão esquerda: solta ao lado do corpo; de 0,12 a 0,32 vem por cima da lata e puxa o lacre com o indicador
+	var top: Vector3 = (C[0] as Vector3) + (C[1] as Vector3) * CAN_H
+	var ldir := (rt * 0.85 + fwd * 0.3 - up * 0.35).normalized()
+	var lrest := chest - rt * 0.16 + fwd * 0.1 - up * 0.42
+	var lon := smoothstep(0.1, 0.17, u) * (1.0 - smoothstep(0.27, 0.34, u))
+	var pull := smoothstep(0.19, 0.225, u) * (1.0 - smoothstep(0.25, 0.29, u))
+	var lop := top + up * (0.05 + 0.025 * pull) - Vector3(ldir.x, 0, ldir.z).normalized() * 0.105
+	_drink = {"tilt": tilt, "lon": lon, "ltip": _ring(pull), "ldir": (-up * 0.8 + fwd * 0.3).normalized().lerp(ldir, lon).normalized(),
+		"lacross": (-fwd).lerp(fwd, lon).normalized(), "lcurl": lerpf(0.35, 0.5 + 0.18 * pull, lon)}
+	return {"rh": H[0], "rdir": H[1], "racross": H[2], "lh": lrest.lerp(lop, lon),
+		"can": Transform3D(_can_basis(C[1], C[2]), C[0])}
+
+## 1ª pessoa: o mesmo, medido pela câmera (cr direita, cu cima, cf frente). Na boca a lata tampa um pedaço
+## da tela e aparece o fundo subindo, como de verdade
+func _drink_fp(u: float, cr: Vector3, cu: Vector3, cf: Vector3) -> Dictionary:
+	var pm := -cr
+	var gul := 0.0
+	for g in GULPS:
+		gul += _bump(u, float(g))
+	var lip := _cam_pt(0.0, -0.125, 0.07)
+	var low := [_cam_pt(0.17, -0.46, 0.24), cu, pm]
+	var hold_c := [_cam_pt(0.07, -0.25, 0.31), (cu - cf * 0.28).normalized(), pm]
+	var m1 := _can_at_mouth(lip, deg_to_rad(65.0), cr, cf, cu, pm)
+	var th := lerpf(76.0, 112.0, smoothstep(0.44, 0.8, u)) + 6.0 * gul
+	var m2 := _can_at_mouth(lip, deg_to_rad(th), cr, cf, cu, pm)
+	var down := [_cam_pt(0.08, -0.28, 0.31), (cu - cf * 0.15).normalized(), pm]
+	var side := [_cam_pt(0.16, -0.36, 0.28), (cu + cr * 0.1).normalized(), pm]
+	var C: Array
+	if u < 0.42:
+		C = _can_seq([[0.0, low], [0.09, hold_c], [0.3, hold_c], [0.42, m1]], u)
+	elif u < 0.8:
+		C = _can_mix(m1, m2, (u - 0.42) / 0.06) if u < 0.48 else m2
+	else:
+		C = _can_seq([[0.8, m2], [0.9, down], [1.0, side]], u)
+	var H := _can_hand(C[0], C[1], C[2])
+	var top: Vector3 = (C[0] as Vector3) + (C[1] as Vector3) * CAN_H
+	var ldir := (cr * 0.85 + cf * 0.3 - cu * 0.35).normalized()
+	var lrest := _cam_pt(-0.2, -0.55, 0.2)
+	var lon := smoothstep(0.1, 0.17, u) * (1.0 - smoothstep(0.27, 0.34, u))
+	var pull := smoothstep(0.19, 0.225, u) * (1.0 - smoothstep(0.25, 0.29, u))
+	var flat := (ldir - cu * ldir.dot(cu)).normalized()
+	var lop := top + cu * (0.05 + 0.025 * pull) - flat * 0.105
+	return {"rh": H[0], "rdir": H[1], "racross": H[2], "lh": lrest.lerp(lop, lon),
+		"ldir": (-cu * 0.8 + cf * 0.3).normalized().lerp(ldir, lon).normalized(), "lacross": (-cf).lerp(cf, lon).normalized(),
+		"lcurl": lerpf(0.35, 0.5 + 0.18 * pull, lon), "lon": lon, "ltip": _ring(pull),
+		"can": Transform3D(_can_basis(C[1], C[2]), C[0])}
+
+## depois de beber: leva a lata um pouco para trás e joga no chão para a frente e para o lado (a lata sai da
+## mão em TOSS_REL); na 1ª pessoa o mesmo, pela câmera
+var _toss_v := Vector3.ZERO      # velocidade da lata quando sai da mão
+func _toss_pose(dt: float) -> void:
+	var s: float = clampf(player.toss_t / player.TOSS_LEN, 0.0, 1.0)
+	var rel: float = player.TOSS_REL / player.TOSS_LEN
+	var fpv: bool = player.hands_fp() and player.fp > 0.05
+	var k0: Array
+	var k1: Array
+	var k2: Array
+	var k3: Array
+	var sd: Vector3
+	var fw: Vector3
+	var upv: Vector3
+	if fpv:
+		var c: Transform3D = player.cam.global_transform
+		sd = c.basis.x.normalized()
+		upv = c.basis.y.normalized()
+		fw = -c.basis.z.normalized()
+		k0 = [_cam_pt(0.16, -0.36, 0.28), (upv + sd * 0.1).normalized(), -sd]
+		k1 = [_cam_pt(0.22, -0.62, 0.08), (upv - fw * 0.3).normalized(), -sd]
+		k2 = [_cam_pt(0.2, -0.4, 0.4), (upv + fw * 0.8).normalized(), -sd]
+		k3 = [_cam_pt(0.18, -0.26, 0.46), (upv + fw * 1.2).normalized(), -sd]
+		hold.pitch = clampf(player.pitch * 0.5, -0.4, 0.4)
+	else:
+		var sh := _bone_world("RightArm")
+		var chest := (sh + _bone_world("LeftArm")) * 0.5
+		var model: Node3D = player.model
+		fw = Vector3(sin(model.rotation.y), 0, cos(model.rotation.y))
+		upv = Vector3.UP
+		sd = fw.cross(upv).normalized()
+		k0 = [chest + fw * 0.24 + sd * 0.19 - upv * 0.4, (upv + sd * 0.1).normalized(), -sd]
+		k1 = [chest - fw * 0.14 + sd * 0.24 - upv * 0.66, (upv - fw * 0.3).normalized(), -sd]
+		k2 = [chest + fw * 0.3 + sd * 0.21 - upv * 0.5, (upv + fw * 0.8).normalized(), -sd]
+		k3 = [chest + fw * 0.42 + sd * 0.19 - upv * 0.32, (upv + fw * 1.2).normalized(), -sd]
+		hold.pitch = 0.0
+	var C := _can_seq([[0.0, k0], [rel * 0.6, k1], [rel, k2], [0.85, k3], [1.0, k3]], s)
+	var H := _can_hand(C[0], C[1], C[2])
+	hold.rh = H[0]
+	hold.rdir = H[1]
+	hold.racross = H[2]
+	hold.rpole = (sd * 0.9 - upv * 0.6).normalized()
+	hold.trigger_finger = false
+	hold.right_on = true
+	hold.left_on = false
+	hold.side = sd
+	# a lata sai para a frente, um pouco para o lado e para cima, girando
+	var flat := Vector3(fw.x, 0, fw.z).normalized()
+	var sflat := Vector3(sd.x, 0, sd.z).normalized()
+	_toss_v = flat * 2.6 + sflat * 0.6 + Vector3.UP * 2.0
+	if not player.tossed:
+		wnode.global_transform = Transform3D(_can_basis(C[1], C[2]), C[0])
+		hold.grip_node = wnode
+		hold.grip_turn = -PI * 0.5
+		_furo_show(true)
+	else:
+		hold.rcurl = lerpf(hold.rcurl, 0.2, minf(1.0, dt * 14.0))      # mão abre
+	hold.amount = move_toward(hold.amount, 1.0 - smoothstep(0.8, 1.0, s), dt * 8.0)
+
+## solta a lata vazia: voando (fim da jogada) ou caindo da mão (drop: jogada interrompida)
+func toss_release(drop: bool) -> void:
+	var t := wnode.global_transform
+	if not (wnode.visible and _stowed and wmesh.mesh != null):
+		# a lata não estava aparecendo (no veículo, no ar...): sai do lado do corpo
+		var m: Node3D = player.model
+		var f := Vector3(sin(m.rotation.y), 0, cos(m.rotation.y))
+		t = Transform3D(Basis(), player.global_position + Vector3(0, 1.0, 0) + f * 0.3 + f.cross(Vector3.UP) * 0.25)
+	var b := t.basis.orthonormalized()
+	var lv: Vector3 = Vector3(player.velocity.x, 0, player.velocity.z) * 0.8
+	var av := Vector3.ZERO
+	if drop:
+		lv += Vector3(randf_range(-0.4, 0.4), -0.5, randf_range(-0.4, 0.4))
+		av = Vector3(randf_range(-3, 3), randf_range(-3, 3), randf_range(-3, 3))
+	else:
+		lv += _toss_v
+		av = b.x * randf_range(-14.0, -9.0) + Vector3(randf_range(-3, 3), randf_range(-3, 3), randf_range(-3, 3))
+		_play(snd2, "soco_vento", -18.0, 1.3)
+	var at := Transform3D(b, t.origin + b.y * LATA.H * 0.5)
+	spawn_can(at, lv, av, player)
+	if net and net.has_method("can_toss"):
+		net.can_toss(at, lv, av)
+	refresh()
+
+## lata no chão (minha ou de outro jogador, pela rede)
+func spawn_can(at: Transform3D, lv: Vector3, av: Vector3, thrower: Node3D = null) -> void:
+	var c: RigidBody3D = LATA.new()
+	c.main = get_tree().current_scene
+	c.thrower = thrower
+	get_tree().current_scene.add_child(c)
+	c.global_transform = at
+	c.linear_velocity = lv
+	c.angular_velocity = av
 
 func _heal_pose_fp(dt: float) -> void:
 	var key: String = player.using
@@ -1222,19 +1478,13 @@ func _heal_pose_fp(dt: float) -> void:
 					aux = "bandagem"
 					aux_t = Transform3D(Basis(cr, cf, -cu).scaled(Vector3.ONE * 0.8), rh + cu * 0.07 + cf * 0.03)
 		"energetico":
-			# lata na mão direita (palma para a esquerda, dedos em volta); leva a borda até a boca (logo abaixo
-			# do olho) e vira a lata até quase de ponta-cabeça: de frente aparece o fundo da lata subindo
-			left = false
-			var k2 := smoothstep(0.32, 0.48, u) * (1.0 - smoothstep(0.82, 0.95, u))
-			var tilt := Basis(cr, k2 * 1.7) * Basis(cf, -k2 * 0.25)
-			var grip := cf * 0.075 - cr * 0.03 - cu * 0.065        # da mão até a base da lata (lata em pé)
-			var drink := _cam_pt(0.035, -0.1, 0.05) - tilt * (cu * CAN_H + grip)
-			rh = _cam_pt(0.1, -0.17, 0.25).lerp(drink, k2)
-			rdir = tilt * (cf - cr * 0.35).normalized()
-			racross = tilt * -cu
-			ipos = rh + tilt * grip
-			ibas = tilt * face
-			rcurl = 1.0
+			# na 1ª pessoa tudo é medido pela câmera; a lata sobe sem o "low" das outras curas
+			var E := _drink_fp(u, cr, cu, cf)
+			rh = E.rh - low; rdir = E.rdir; racross = E.racross
+			lh = E.lh - low; ldir = E.ldir; lacross = E.lacross; lcurl = E.lcurl
+			ipos = E.can.origin - low
+			ibas = E.can.basis
+			_drink = E
 		"analgesico":
 			# frasco na mão esquerda; a direita pega o comprimido e leva à boca
 			lh = _cam_pt(-0.1, -0.19, 0.29)
@@ -1270,6 +1520,14 @@ func _heal_pose_fp(dt: float) -> void:
 	hold.pitch = clampf(player.pitch * 0.5, -0.4, 0.4)
 	hold.side = cr
 	hold.amount = move_toward(hold.amount, 1.0, dt * 8.0)
+	if key == "energetico":
+		hold.grip_node = wnode
+		hold.ltip_local = _drink.ltip
+		hold.ltip_on = _drink.lon
+		hold.grip_turn = -PI * 0.5
+		_furo_show(u >= OPEN_U)
+		hold.lpole = (-cr * 0.6 - cu).normalized()
+		hold.rpole = (cr * 0.9 - cu * 0.6).normalized()
 
 ## pager: a mão direita do personagem segura o aparelho por baixo, o polegar perto dos botões
 func _pager_pose(dt: float) -> void:

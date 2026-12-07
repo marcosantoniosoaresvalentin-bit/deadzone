@@ -107,6 +107,12 @@ func _ev(d: Dictionary) -> void:
 func send_ping(d: Dictionary) -> void:
 	_ev(d)
 
+## joguei a lata vazia do energético no chão: os outros também veem ela caindo (cada aparelho faz a física)
+func can_toss(at: Transform3D, lv: Vector3, av: Vector3) -> void:
+	var q := at.basis.get_rotation_quaternion()
+	_ev({"k": "lata", "p": _v3(at.origin), "q": [snappedf(q.x, 0.001), snappedf(q.y, 0.001), snappedf(q.z, 0.001), snappedf(q.w, 0.001)],
+		"v": _v3(lv), "a": _v3(av)})
+
 func standing() -> int:
 	var n := 0
 	for id in peers:
@@ -233,6 +239,14 @@ func _event(d: Dictionary) -> void:
 				loot.add_id(int(d.id), String(d.key), int(d.n), Vector3(p[0], p[1], p[2]), float(d.r), d.get("x", {}))
 		"lt":
 			loot.remove_silent(int(d.id))
+		"lata":                                     # alguém jogou a lata vazia do energético no chão
+			if gun and d.has("p"):
+				var p: Array = d.p
+				var q: Array = d.get("q", [0, 0, 0, 1])
+				var v: Array = d.get("v", [0, 0, 0])
+				var a: Array = d.get("a", [0, 0, 0])
+				var b := Basis(Quaternion(float(q[0]), float(q[1]), float(q[2]), float(q[3])).normalized())
+				gun.spawn_can(Transform3D(b, Vector3(p[0], p[1], p[2])), Vector3(v[0], v[1], v[2]), Vector3(a[0], a[1], a[2]))
 		"box", "btq", "bt", "bp", "bx":
 			var bx = get_parent().get("boxes")
 			if bx:
