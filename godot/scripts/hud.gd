@@ -164,6 +164,12 @@ func _hold(c: Control, on: bool) -> void:
 func open_settings() -> void:
 	if is_instance_valid(settings_layer):
 		return
+	release_all()
+	settings_layer = load("res://scripts/settings_screen.gd").new()
+	get_parent().add_child(settings_layer)
+
+## solta tudo o que estava apertado (andar, olhar, atirar): o jogador fica parado
+func release_all() -> void:
 	_touch.clear()
 	_held.clear()
 	_stick_id = -1
@@ -173,8 +179,6 @@ func open_settings() -> void:
 	stick_knob.visible = false
 	if combat:
 		combat.get("gun").trigger = false
-	settings_layer = load("res://scripts/settings_screen.gd").new()
-	get_parent().add_child(settings_layer)
 
 ## marcador de FPS: na partida vai para o lado dos botões de cima (o meio é da bússola); volta ao sair
 func _move_fps(on: bool) -> void:
