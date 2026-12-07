@@ -354,9 +354,13 @@ func _wheelie(dt: float, v: float) -> void:
 		var grav := mass * 9.8 * 0.45 * cos(pitch)
 		apply_torque(-B.x * clampf(grav + (target - pitch) * 2400.0 - rate * 700.0, -1600.0, 2600.0))
 	elif pitch > 0.06:
-		# soltou: o piloto joga o peso para a frente e a roda da frente desce (sem bater seco)
-		apply_torque(-B.x * clampf(-pitch * 1100.0 - rate * 600.0, -1300.0, 0.0))
+		# soltou: o piloto joga o peso para a frente e a roda da frente desce (sem bater seco: freia a descida
+		# perto do chão, senão passava do ponto e a moto ficava de nariz no chão com a traseira para cima)
+		apply_torque(-B.x * clampf(-pitch * 1100.0 - rate * 600.0, -1300.0, 700.0))
 		engine_force *= 0.3                      # e alivia o acelerador até a frente encostar
+	elif pitch < -0.08:
+		# de nariz para baixo (traseira levantada): o piloto joga o peso para trás e a traseira volta ao chão
+		apply_torque(-B.x * clampf(-pitch * 1500.0 - rate * 500.0, 0.0, 2000.0))
 
 ## desenho: rodas giram e acompanham a suspensão; a moto inclina na curva conforme a velocidade
 func _visuals(dt: float, v: float) -> void:
@@ -461,11 +465,12 @@ func _unflip(dt: float) -> void:
 	if dead:
 		return
 	var up := global_transform.basis.y
-	if up.y < 0.6 and linear_velocity.length() < 1.5:
+	# caída ou parada inclinada para a frente/trás (mais de 35 graus) e quase parada: volta a ficar em pé
+	if up.y < 0.82 and linear_velocity.length() < 1.5 and _wh_t <= 0.0:
 		_flip_t += dt
 	else:
 		_flip_t = 0.0
-	if _flip_t > 3.0:
+	if _flip_t > (1.0 if driver != null else 3.0):
 		var fz := global_transform.basis.z
 		var yaw := atan2(fz.x, fz.z)
 		var q0 := global_transform.basis.get_rotation_quaternion()
