@@ -5,7 +5,7 @@
 ##  - no BUGGY: setas para virar (esquerda), acelerador, freio e ré (direita), sair
 ##  - na MOTO: os mesmos do buggy (a ré é o piloto empurrando com os pés) e o botão de empinar (segurar)
 ##  - no HELICÓPTERO: o analógico inclina para a frente/trás e gira; subir e descer (direita), sair
-##  - no ULTRALEVE: o analógico acelera (frente), freia (trás) e vira; subir e descer levantam/abaixam o nariz
+##  - no ULTRALEVE: os pedais do buggy (acelerador e freio/ré); o analógico levanta/abaixa o nariz e vira
 ## Os botões funcionam segurando (soltou, para de acelerar/frear/subir) e com vários dedos ao mesmo tempo.
 extends Control
 
@@ -95,11 +95,13 @@ func _process_dz(_dt: float) -> void:
 	var moto: bool = drv and v.KIND == "moto"
 	var heli: bool = drv and v.KIND == "heli"
 	var glider: bool = drv and v.KIND == "glider"
-	for b in [b_left, b_right, b_gas, b_brake, b_rev]:
+	for b in [b_left, b_right, b_brake]:
 		(b as Control).visible = buggy
+	b_gas.visible = buggy or glider
+	b_rev.visible = buggy or glider
 	b_wheelie.visible = moto
-	b_up.visible = heli or glider
-	b_down.visible = heli or glider
+	b_up.visible = heli
+	b_down.visible = heli
 	b_out.visible = v != null and v.can_exit()
 	b_seat.visible = v != null and vehicles.can_swap()
 	if buggy:
@@ -109,7 +111,11 @@ func _process_dz(_dt: float) -> void:
 		hud._light(b_rev, v.rev > 0.0)
 		if moto:
 			hud._light(b_wheelie, v.wheelie > 0.0)
-	elif heli or glider:
+	elif glider:
+		v.stick = player.move_in
+		hud._light(b_gas, v.gas > 0.0)
+		hud._light(b_rev, v.rev > 0.0)
+	elif heli:
 		v.stick = player.move_in
 		hud._light(b_up, v.up_in > 0.0)
 		hud._light(b_down, v.up_in < 0.0)

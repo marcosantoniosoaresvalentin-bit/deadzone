@@ -1,8 +1,10 @@
 ## ULTRALEVE (planador a motor, dois lugares em fila: piloto na frente, passageiro atrás).
-## Comandos do piloto: o analógico para a frente acelera (a hélice de trás gira mais rápido) e para trás freia;
-## para os lados vira (no chão esterça a roda da frente; no ar inclina a asa). Os botões SUBIR e DESCER
-## levantam e abaixam o nariz. Decola correndo no chão até ganhar velocidade e apertando SUBIR; sem motor
-## (soltou o analógico) ele plana, descendo devagar; devagar demais no ar perde a sustentação e cai.
+## Comandos do piloto (os mesmos pedais do buggy): o ACELERADOR (segurar) acelera a hélice de trás; o pedal de
+## FREIO/RÉ no chão freia e, parado, dá ré; no ar segura o ultraleve (perde velocidade e vai descendo).
+## O analógico pilota: para cima levanta o nariz, para baixo abaixa, para os lados vira (no chão esterça a roda
+## da frente; no ar inclina a asa). Decolar: acelerar até ganhar velocidade e puxar o analógico para cima; ele
+## vai saindo do chão aos poucos. Pousar: frear devagar e abaixar o nariz, e perto do chão segurar o freio.
+## Sem motor (soltou o acelerador) ele plana, descendo devagar; devagar demais no ar perde a sustentação.
 ## Sem piloto o motor para e ele plana até o chão. Bater forte, tiro e granada tiram vida; sem vida explode.
 ## O passageiro pode atirar (player.gd / gun.gd); o piloto não.
 extends CharacterBody3D
@@ -18,6 +20,9 @@ const ACC := 6.0
 const CLIMB := 5.5
 const DIVE := 9.0
 const SINK := 1.8            # planando sem motor: desce devagar
+const REV_V := 4.0           # ré no chão
+const ROT := 1.1             # decolando: quão rápido a subida cresce (m/s por segundo)
+const CLIMB_R := 1.6         # no ar: quão rápido a subida/descida muda (nariz responde devagar)
 const YAW_AIR := 0.7
 const YAW_GND := 1.2
 const CEIL := 380.0
@@ -35,8 +40,10 @@ var dead := false
 var engine_on := false
 var rpm := 0.0               # 0..1 (hélice)
 var thr := 0.0               # acelerador (0..1)
-var up_in := 0.0             # 1 subir, -1 descer
-var stick := Vector2.ZERO    # x = virar, y = acelerar (+) / frear (-)
+var gas := 0.0               # pedal do acelerador
+var rev := 0.0               # pedal de freio/ré
+var brk := 0.0               # (o freio de mão do buggy; aqui faz o mesmo que o pedal de freio)
+var stick := Vector2.ZERO    # x = virar, y = nariz para cima (+) / para baixo (-)
 var _yaw := 0.0
 var _v := 0.0                # velocidade para a frente
 var _vy := 0.0
@@ -149,7 +156,9 @@ func get_out() -> void:
 	if driver != null:
 		out_ms = Time.get_ticks_msec()
 	driver = null
-	up_in = 0.0
+	gas = 0.0
+	rev = 0.0
+	brk = 0.0
 	stick = Vector2.ZERO
 	engine_on = false
 
@@ -202,44 +211,68 @@ func _physics_process_dz(dt: float) -> void:
 		_sound()
 		return
 	var grounded := is_on_floor()
+	var alive := engine_on and not dead
 	# motor: o acelerador sobe e desce devagar; a hélice acompanha
-	var gas := maxf(stick.y, 0.0) if engine_on and not dead else 0.0
-	var brk := maxf(-stick.y, 0.0)
-	thr = move_toward(thr, gas, dt * 1.4)
-	rpm = move_toward(rpm, (0.3 + 0.7 * thr) if engine_on and not dead else 0.0, dt * (0.8 if engine_on else 0.35))
+	var g := gas if alive else 0.0
+	var br := maxf(rev, brk) if driver != null else 0.0
+	var pitch := clampf(stick.y, -1.0, 1.0) if alive else 0.0
+	thr = move_toward(thr, g, dt * 1.4)
+	rpm = move_toward(rpm, (0.3 + 0.7 * thr) if alive else 0.0, dt * (0.8 if engine_on else 0.35))
 	var fwd := Vector3(sin(_yaw), 0, cos(_yaw))
 	# velocidade: o motor empurra, o ar segura (equilibra na velocidade máxima com o motor todo)
 	var drag := ACC * pow(maxf(_v, 0.0) / MAX_V, 2.0)
 	_v += (thr * rpm * ACC - drag) * dt
 	if grounded:
-		_v = move_toward(_v, 0.0, dt * (0.8 + brk * 7.0))
+		if br > 0.0 and _v > 0.5:
+			_v = move_toward(_v, 0.0, dt * 7.0 * br)            # freia
+		elif br > 0.0 and g <= 0.0:
+			_v = move_toward(_v, -REV_V, dt * 2.5)              # parado: dá ré
+		elif _v < 0.0:
+			_v = move_toward(_v, 0.0, dt * (3.0 + 6.0 * thr))   # soltou a ré / acelerou
+		else:
+			_v = move_toward(_v, 0.0, dt * 0.8)
 	else:
-		_v -= brk * 2.0 * dt
+		_v -= br * 3.0 * dt                        # freio no ar: perde velocidade
 		_v -= _vy * 0.3 * dt                       # subindo perde velocidade, mergulhando ganha
-	_v = clampf(_v, 0.0, MAX_V * 1.3)
+	_v = clampf(_v, -REV_V if grounded else 0.0, MAX_V * 1.3)
 	var lift := clampf((_v - STALL) / (LIFT_V - STALL), 0.0, 1.0)
+	var glue := false
 	_air_t = _air_t + dt if not grounded else 0.0
 	if grounded:
-		# no chão: esterça a roda da frente (precisa estar andando)
-		_yaw -= stick.x * YAW_GND * clampf(_v / 5.0, 0.0, 1.0) * dt
-		if lift >= 1.0 and up_in > 0.0 and not dead:
-			_vy = CLIMB * 0.7                      # decolou
+		# no chão: esterça a roda da frente (precisa estar andando; de ré vira ao contrário)
+		_yaw -= stick.x * YAW_GND * clampf(_v / 5.0, -1.0, 1.0) * dt
+		# decolando: com velocidade e o analógico puxado para cima a asa vai levantando o ultraleve aos poucos
+		var rise := maxf(pitch, 0.0) * lift * CLIMB * 0.6 * (0.4 + 0.6 * thr)
+		if rise > 0.0 and not dead:
+			_vy = move_toward(maxf(_vy, 0.0), rise, dt * ROT)
+			if _vy < 0.3:
+				glue = true                    # ainda colado no chão: só o nariz levanta
 		else:
 			_vy = -1.0
 	else:
 		_yaw -= stick.x * YAW_AIR * (0.4 + 0.6 * lift) * dt
 		var tgt := 0.0
-		if up_in > 0.0:
-			tgt = up_in * CLIMB * (0.35 + 0.65 * thr)
-		elif up_in < 0.0:
-			tgt = up_in * DIVE
+		if pitch > 0.0:
+			tgt = pitch * CLIMB * (0.35 + 0.65 * thr)
+		elif pitch < 0.0:
+			tgt = pitch * (3.0 + 3.0 * thr)       # abaixando o nariz: desce devagar (mais rápido com motor)
 		tgt -= SINK * (1.0 - thr)
+		tgt -= br * 1.5                            # freando: vai baixando
 		if global_position.y > CEIL and tgt > 0.0:
 			tgt = 0.0
-		tgt = lerpf(-16.0, tgt, lift)               # devagar demais: cai
-		_vy = move_toward(_vy, tgt, dt * (5.0 if lift > 0.5 else 9.0))
+		tgt = lerpf(-9.0, tgt, lift)                # devagar demais: perde a sustentação e afunda
+		var rate := CLIMB_R if tgt > _vy else (CLIMB_R * 1.5 if lift > 0.5 else 4.0)
+		# perto do chão o ar embaixo da asa amortece: pousando freado ele encosta devagar
+		if _vy < -2.0 and not dead:
+			var h := height()
+			if h < 9.0:
+				var soft := -(1.2 + h * 0.4)
+				if tgt < soft:
+					tgt = soft
+					rate = 6.0
+		_vy = move_toward(_vy, tgt, dt * rate)
 	rotation = Vector3(0, _yaw, 0)
-	velocity = fwd * _v + Vector3(0, _vy, 0)
+	velocity = fwd * _v + Vector3(0, -1.0 if glue else _vy, 0)
 	var before := velocity
 	_pre_v = before
 	move_and_slide()
@@ -251,11 +284,14 @@ func _physics_process_dz(dt: float) -> void:
 			damage((hit - 6.0) * 13.0)
 			if driver:
 				driver.hurt((hit - 8.0) * 2.5)
-		_v = maxf(0.0, Vector3(after.x, 0, after.z).dot(fwd))
-		if is_on_floor() and _vy < 0.0:
+		var vf := Vector3(after.x, 0, after.z).dot(fwd)
+		_v = clampf(vf, 0.0, _v) if _v > 0.0 else clampf(vf, _v, 0.0)
+		if is_on_floor() and _vy < 0.0 and not glue:
 			_vy = 0.0
 	# corpo: nariz sobe subindo e desce mergulhando; a asa inclina para o lado da curva
 	var tt := Vector2.ZERO
+	if grounded and _vy > 0.0:
+		tt.x = -0.14 * clampf(_vy / 0.8, 0.0, 1.0)  # rodando para decolar: nariz em cima
 	if not grounded:
 		tt.x = -atan2(_vy, maxf(_v, 6.0)) * 0.85
 		tt.y = stick.x * 0.5 * lift
