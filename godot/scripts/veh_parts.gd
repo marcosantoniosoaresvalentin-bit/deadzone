@@ -205,6 +205,10 @@ const GLIDER_BODY := "res://assets/vehicles/glider_body.res"
 const GLIDER_PROP := "res://assets/vehicles/glider_prop.res"
 const GLIDER_K := 0.82
 const GLIDER_HUB := Vector3(0.0017, 1.9443, -2.5139)     # eixo da hélice na malha (escala 4)
+## centro de giro da hélice (7 pás) dentro da malha dela: medido pela simetria das pás (o meio da caixa ficava
+## ~6 cm fora e a hélice girava ovalada)
+const GLIDER_PROP_C := Vector3(0.022, 0.058, 0.0)
+const GLIDER_PROP_N := Vector3(0.00116, -0.01383, 0.9999)   # disco das pás um pouco inclinado: endireita
 
 ## ultraleve: {"body": Node3D, "prop": Node3D (gira em Z), "prop_c": centro da hélice, "prop_r": raio}
 static func glider() -> Dictionary:
@@ -216,9 +220,11 @@ static func glider() -> Dictionary:
 	mb.mesh = load(GLIDER_BODY)
 	g.add_child(mb)
 	var piv := Node3D.new()
-	piv.position = GLIDER_HUB
+	piv.position = GLIDER_HUB + GLIDER_PROP_C
 	g.add_child(piv)
 	var mp := MeshInstance3D.new()
 	mp.mesh = load(GLIDER_PROP)
+	mp.basis = Basis(Quaternion(GLIDER_PROP_N.normalized(), Vector3(0, 0, 1)))
+	mp.position = -(mp.basis * GLIDER_PROP_C)
 	piv.add_child(mp)
-	return {"body": body, "prop": piv, "prop_c": GLIDER_HUB * GLIDER_K, "prop_r": 0.94 * GLIDER_K}
+	return {"body": body, "prop": piv, "prop_c": (GLIDER_HUB + GLIDER_PROP_C) * GLIDER_K, "prop_r": 0.94 * GLIDER_K}

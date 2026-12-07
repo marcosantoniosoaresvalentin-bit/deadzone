@@ -87,7 +87,7 @@ func _build() -> void:
 				if c is MeshInstance3D:
 					var mi := c as MeshInstance3D
 					var gt := _xform(mi, model)
-					var center: Vector3 = gt * _hub(mi.mesh)
+					var center: Vector3 = _hub(mi.mesh, gt)
 					var pivot := Node3D.new()
 					model.add_child(pivot)
 					pivot.position = center
@@ -109,17 +109,43 @@ func _build() -> void:
 	engine.play()
 	_place()
 
-## eixo da hélice: média dos vértices (as pás são iguais e simétricas em volta do eixo). O centro da
-## caixa (AABB) não serve: com as pás inclinadas ela fica torta e a hélice gira fora do motor.
-func _hub(mesh: Mesh) -> Vector3:
-	var acc := Vector3.ZERO
-	var n := 0
+## eixo da hélice (no espaço do avião, girando em Z): centro do círculo que passa pelas pontas das pás.
+## A média dos vértices ficava ~3,5 cm fora (o miolo não é simétrico) e a hélice girava torta; o centro da
+## caixa (AABB) é pior ainda (3 pás não fazem uma caixa centrada).
+func _hub(mesh: Mesh, xf: Transform3D) -> Vector3:
+	var P := PackedVector3Array()
 	for si in mesh.get_surface_count():
-		var v: PackedVector3Array = mesh.surface_get_arrays(si)[Mesh.ARRAY_VERTEX]
-		for p in v:
-			acc += p
-		n += v.size()
-	return acc / float(n) if n > 0 else mesh.get_aabb().get_center()
+		for p in mesh.surface_get_arrays(si)[Mesh.ARRAY_VERTEX] as PackedVector3Array:
+			P.append(xf * p)
+	if P.is_empty():
+		return xf * mesh.get_aabb().get_center()
+	var bb := AABB(P[0], Vector3.ZERO)
+	var zs := 0.0
+	for p in P:
+		bb = bb.expand(p)
+		zs += p.z
+	var c := Vector2(bb.get_center().x, bb.get_center().y)
+	for it in 5:
+		# pontas: os pontos mais longe do centro atual; círculo pelos mínimos quadrados (2cx·x + 2cy·y + k = x² + y²)
+		var rmax := 0.0
+		for p in P:
+			rmax = maxf(rmax, Vector2(p.x, p.y).distance_to(c))
+		var s := [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]   # sxx sxy sx syy sy n bx by b1
+		for p in P:
+			var q := Vector2(p.x, p.y)
+			if q.distance_to(c) < rmax * 0.88:
+				continue
+			var x := 2.0 * q.x
+			var y := 2.0 * q.y
+			var b := q.length_squared()
+			s[0] += x * x; s[1] += x * y; s[2] += x; s[3] += y * y; s[4] += y; s[5] += 1.0
+			s[6] += x * b; s[7] += y * b; s[8] += b
+		var M := Basis(Vector3(s[0], s[1], s[2]), Vector3(s[1], s[3], s[4]), Vector3(s[2], s[4], s[5]))
+		if absf(M.determinant()) < 1e-12:
+			break
+		var sol: Vector3 = M.inverse() * Vector3(s[6], s[7], s[8])
+		c = Vector2(sol.x, sol.y)
+	return Vector3(c.x, c.y, zs / P.size())
 
 ## transformação de um nó em relação a um ancestral (sem depender da árvore estar pronta)
 func _xform(n: Node, anc: Node) -> Transform3D:
