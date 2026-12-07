@@ -43,6 +43,8 @@ const SHOES := {}
 const BAGS := {
 	"mochila1_pixel_rubro": {"name": "Mochila Pixel Rubro", "desc": "Mochila nível 1: camuflagem digital vermelha, preta e grafite, fitas vermelhas e detalhes dourados",
 		"rar": "epico", "price": 1200, "lv": 1, "skin": "pixel_rubro"},
+	"mochila2_magma": {"name": "Mochila Magma", "desc": "Mochila nível 2: lona preta como rocha vulcânica, com rachaduras de lava que brilham e pulsam",
+		"rar": "epico", "price": 1500, "lv": 2, "skin": "magma"},
 }
 ## Parâmetros: tex (tecido), esc, sat, dark, joelho, cargo, cinto, vivo (cor + largura), punho, cuff (barra, cm), solta (folga embaixo)
 const PANTS := {

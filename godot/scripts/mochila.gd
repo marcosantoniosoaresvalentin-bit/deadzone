@@ -12,6 +12,8 @@ static var _cache := {}
 const SKINS := {
 	"pixel_rubro": {"lona": "shader:res://assets/items/mochila_pixel.gdshader", "fundo": Color(0.04, 0.04, 0.045),
 		"fita": Color(0.6, 0.06, 0.07), "etiq": Color(0.9, 0.66, 0.2), "metal": Color(0.95, 0.72, 0.25), "tela": Color(0.08, 0.08, 0.09)},
+	"magma": {"lona": "shader:res://assets/items/mochila_magma.gdshader", "fundo": Color(0.03, 0.028, 0.028),
+		"fita": Color(0.07, 0.06, 0.06), "etiq": Color(1.0, 0.45, 0.08), "metal": Color(0.35, 0.33, 0.32), "tela": Color(0.06, 0.05, 0.05)},
 }
 
 ## aplica a skin nas superfícies de uma malha de mochila (mi); "" = original

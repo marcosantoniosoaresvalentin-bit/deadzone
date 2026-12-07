@@ -143,7 +143,7 @@ static func _renames() -> void:
 ## roupas da loja liberadas à mão (para testar): entram em Game.profile.clothes uma vez só
 const CLOTHES_GRANTS := {
 	"DZ-ZCTVNP": ["conjunto_ceifador", "camiseta_zona_vermelha", "camiseta_coroa", "short_cargo_areia", "calca_jogger_preta",
-		"camiseta_neblina", "camiseta_mare", "camiseta_tinta", "bermuda_asfalto", "calca_trilha", "calca_indigo", "mochila1_pixel_rubro"],
+		"camiseta_neblina", "camiseta_mare", "camiseta_tinta", "bermuda_asfalto", "calca_trilha", "calca_indigo", "mochila1_pixel_rubro", "mochila2_magma"],
 }
 static func _grant_clothes() -> void:
 	var L: Array = CLOTHES_GRANTS.get(String(profile.id).to_upper(), [])

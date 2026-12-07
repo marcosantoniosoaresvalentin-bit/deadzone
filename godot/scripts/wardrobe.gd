@@ -527,6 +527,8 @@ func _foot_draw() -> void:
 	var d := DZUI.label(info, String(e.desc), Vector2(130, 42), 14, Color(1, 1, 1, 0.6))
 	d.size = Vector2(info.size.x - 140, 24)
 	d.clip_text = true
+	d.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	info.clip_contents = true
 	var on: bool = e.on
 	if e.kind == "pet" or (e.kind == "veh" and on):
 		_big_btn(Vector2(w - 284, 0), Vector2(284, 76), "EQUIPADO", false, func(): pass)
