@@ -2,7 +2,9 @@
 ##  - esquerda: categorias — ROUPAS (abre: Conjuntos, Camisas, Calças, Calçados), ACESSÓRIOS, ÓCULOS,
 ##    MÁSCARAS, VEÍCULOS (skins de Avião, Helicóptero, Moto, Carro e Planador: o veículo aparece no meio,
 ##    girando, no lugar do personagem), GESTOS (emotes da roda) e OUTROS (Caixas, Cartões);
-##  - meio: o personagem do lobby (a câmera desliza para ele ficar entre os painéis; arrastar gira);
+##  - meio: a VITRINE (showroom.gd), um cenário separado do lobby (pátio de aeroporto com hangar): só o
+##    personagem com a roupa, ou só o veículo inteiro com a skin; arrastar gira. O lobby por trás não é
+##    desenhado enquanto o inventário está aberto;
 ##  - direita: filtro por raridade (Todos, Lendário, Épico, Raro, Comum) e os cartões dos itens.
 ##    Tocar num cartão mostra o item no personagem (prova); EQUIPAR guarda; fechar desfaz a prova.
 ##  - gestos: tocar num gesto faz o personagem dançar; embaixo ficam os 8 lugares da roda: escolha o gesto
@@ -53,8 +55,9 @@ var _foot: Control
 var _rtabs := {}
 var _vs := Vector2.ZERO
 var _px := 0.0                 # começo do painel da direita
-var _cam_off := 0.0
 var _closing := false
+var show                       # showroom.gd (vitrine)
+var _drag := -1
 
 func _ready() -> void:
 	layer = 19
@@ -64,13 +67,17 @@ func _ready() -> void:
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
+	show = load("res://scripts/showroom.gd").new()
+	root.add_child(show)
+	show.setup(_vs, LEFT_W, _px)
 	_backdrop()
 	_header()
 	_build_left()
 	_build_right()
 	if lobby:
 		lobby.ui.visible = false
-		_slide_cam(true)
+		lobby.set_process_input(false)          # o lobby não gira o personagem dele nem abre a roda
+	get_viewport().disable_3d = true            # o cenário do lobby não é desenhado por trás
 	show_cat(cat0)
 	root.modulate.a = 0.0
 	create_tween().tween_property(root, "modulate:a", 1.0, 0.18)
@@ -445,11 +452,11 @@ func _pick(e: Dictionary) -> void:
 	sel = e.id
 	if lobby:
 		if e.kind == "emote":
-			lobby.play_emote(String(e.id))
+			show.play_emote(String(e.id))
 		elif e.kind == "shirt":
-			Outfit.apply(lobby.ch, String(e.id))
+			Outfit.apply(show.ch, String(e.id))
 		elif e.kind == "shoes":
-			Outfit.apply_shoes(lobby.ch, String(e.id))
+			Outfit.apply_shoes(show.ch, String(e.id))
 		elif e.kind == "veh":
 			_veh_show(String(e.vk), String(e.skin))
 	_refresh_cards()
@@ -511,6 +518,7 @@ func _foot_draw() -> void:
 	_big_btn(Vector2(w - 284, 0), Vector2(284, 76), "REMOVER" if on else "EQUIPAR", not on, func():
 		var slot: String = e.kind
 		Outfit.set_equipped("" if on else String(e.id), slot)
+		Outfit.apply_all(show.ch)
 		if lobby:
 			Outfit.apply_all(lobby.ch)
 		_refresh_cards()
@@ -585,26 +593,15 @@ func _set_slot(i: int) -> void:
 	_foot_draw()
 
 # ---------------- câmera, prova e fechar ----------------
-## a câmera do lobby desliza para o personagem ficar no meio do espaço livre (entre os painéis)
-func _slide_cam(open: bool) -> void:
-	var cam: Camera3D = lobby.get_viewport().get_camera_3d()
-	if cam == null:
-		return
-	var target := (LEFT_W + _px) * 0.5
-	var d := cam.global_position.distance_to(lobby.ch.global_position + Vector3(0, 0.9, 0))
-	var ppm := (_vs.y * 0.5) / (d * tan(deg_to_rad(cam.fov * 0.5)))
-	_cam_off = (_vs.x * 0.5 - target) / ppm
-	create_tween().tween_property(cam, "h_offset", _cam_off if open else 0.0, 0.35).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-
 ## volta a roupa que está guardada (desfaz a prova)
 func _revert_preview() -> void:
-	if lobby:
-		Outfit.apply_all(lobby.ch)
+	if show:
+		Outfit.apply_all(show.ch)
 
 ## no PET a águia aparece pousada do lado do personagem (olhando em volta)
 var _eagle: Node3D
 func _pet_show(on: bool) -> void:
-	if lobby == null:
+	if show == null:
 		return
 	if not on:
 		if _eagle and is_instance_valid(_eagle):
@@ -614,7 +611,7 @@ func _pet_show(on: bool) -> void:
 	if _eagle:
 		return
 	_eagle = load("res://scripts/eagle.gd").new()
-	lobby.add_child(_eagle)
+	show.stage.add_child(_eagle)
 	_eagle.visible = true
 	_eagle.set_process(false)
 	var E = _eagle
@@ -631,44 +628,35 @@ func _pet_show(on: bool) -> void:
 		tw.tween_interval(randf_range(1.0, 2.2))
 		prev = a
 
-## VEÍCULOS: o veículo escolhido aparece no lugar do personagem, girando devagar (kind "" = tira)
-var _veh: Node3D
+## VEÍCULOS: o veículo escolhido aparece sozinho na vitrine (kind "" = volta o personagem)
 var _veh_key := ""
 func _veh_show(kind: String, skin: String) -> void:
-	if lobby == null:
+	if show == null:
 		return
 	var key := kind + ":" + skin
-	if kind != "" and key == _veh_key and _veh and is_instance_valid(_veh):
-		return
-	if _veh and is_instance_valid(_veh):
-		_veh.queue_free()
-	_veh = null
-	_veh_key = ""
-	lobby.ch.visible = kind == ""
-	if kind == "":
+	if key == _veh_key:
 		return
 	_veh_key = key
-	var m: Node3D = VS.showcase(kind)
-	if skin != "":
-		VS.apply(kind, m, skin)
-	var bb: AABB = VS.bounds(m)
-	# cabe no espaço livre entre os painéis (na distância do personagem: uns 1,2 m de largura)
-	var cam: Camera3D = lobby.get_viewport().get_camera_3d()
-	var dist := cam.global_position.distance_to(lobby.ch.global_position + Vector3(0, 0.9, 0)) if cam else 3.0
-	var vis_h := 2.0 * dist * tan(deg_to_rad((cam.fov if cam else 38.0) * 0.5))
-	var free_w := vis_h * (_px - LEFT_W) / _vs.y
-	var big := maxf(maxf(bb.size.x, bb.size.z), bb.size.y * 1.6)
-	var k := minf(free_w * 0.85, vis_h * 0.75) / maxf(big, 0.01)
-	var holder := Node3D.new()
-	m.scale = Vector3.ONE * k
-	m.position = -bb.get_center() * k
-	holder.add_child(m)
-	holder.position = lobby.ch.position + Vector3(0, 0.88, 0)
-	holder.rotation.y = 0.6
-	lobby.add_child(holder)
-	_veh = holder
-	var tw := holder.create_tween().set_loops()
-	tw.tween_property(holder, "rotation:y", 0.6 + TAU, 14.0).from(0.6)
+	if kind == "":
+		show.show_char()
+	else:
+		show.show_vehicle(kind, skin)
+
+## arrastar no meio da tela (fora dos painéis) gira o que está na vitrine
+func _unhandled_input(e: InputEvent) -> void:
+	if e is InputEventScreenTouch or e is InputEventMouseButton:
+		if e is InputEventMouseButton and (e as InputEventMouseButton).button_index != MOUSE_BUTTON_LEFT:
+			return
+		var on: bool = e.pressed and e.position.x > LEFT_W and e.position.x < _px and e.position.y > 80.0
+		var idx: int = e.index if e is InputEventScreenTouch else 0
+		if on:
+			_drag = idx
+		elif idx == _drag:
+			_drag = -1
+	elif (e is InputEventScreenDrag or e is InputEventMouseMotion) and _drag >= 0:
+		if e is InputEventScreenDrag and (e as InputEventScreenDrag).index != _drag:
+			return
+		show.turn(e.relative.x)
 
 func close() -> void:
 	if _closing:
@@ -676,10 +664,10 @@ func close() -> void:
 	_closing = true
 	_pet_show(false)
 	_veh_show("", "")
-	_revert_preview()
 	if lobby:
-		_slide_cam(false)
 		lobby.ui.visible = true
+		lobby.set_process_input(true)
+	get_viewport().disable_3d = false
 	var tw := create_tween()
 	tw.tween_property(root, "modulate:a", 0.0, 0.15)
 	tw.tween_callback(queue_free)
