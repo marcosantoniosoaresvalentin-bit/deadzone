@@ -66,7 +66,7 @@ func _process(_d: float) -> bool:
 		if J[0] == "aviao":
 			dir = Vector3(-1.0, 0.55, -1.1)
 		elif J[0] == "paraquedas":
-			dir = Vector3(0.6, -0.15, 1.0)
+			dir = Vector3(0.35, 1.0, 0.55)       # de cima: mostra o desenho do velame
 		var r := bb.size.length() * (0.36 if J[0] in ["aviao", "heli"] else 0.5)
 		cam.position = c + dir.normalized() * r / sin(deg_to_rad(cam.fov * 0.5)) * 0.92
 		cam.look_at(c, Vector3.UP)

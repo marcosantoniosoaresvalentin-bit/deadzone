@@ -596,6 +596,7 @@ func open_chute() -> void:
 		chute = DZChute.new()
 		chute.scale = Vector3.ONE * 0.82
 		get_parent().add_child(chute)
+		chute.skin(preload("res://scripts/veh_skin.gd").equipped("paraquedas"))
 	chute.open(model.rotation.y)
 	_force_anim("ChuteHang", 0.45)
 	var st: AudioStream = load("res://assets/sfx/ar/abre_paraquedas.ogg")

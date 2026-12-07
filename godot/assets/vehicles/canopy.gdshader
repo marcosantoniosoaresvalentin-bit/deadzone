@@ -16,6 +16,11 @@ uniform float uDive = 0.0;
 uniform vec3 colA : source_color = vec3(0.91, 0.455, 0.176);
 uniform vec3 colB : source_color = vec3(0.95, 0.95, 0.95);
 uniform bool lines = false;
+// skin (inventário): arte do velame visto de cima, esticada na envergadura (u) e na corda (v = 0 no bordo de ataque)
+uniform sampler2D skin_tex : source_color, filter_linear_mipmap;
+uniform bool skinned = false;
+uniform vec3 line_col : source_color = vec3(0.0);
+varying vec2 cuv;
 
 const float H = 6.6;
 const float SP = 4.6;
@@ -24,6 +29,7 @@ const vec3 C = vec3(-0.196, -6.485, 0.0);
 void vertex() {
 	vec3 m = VERTEX - C;
 	vec3 p = vec3(m.z, m.y, -m.x);
+	cuv = vec2(p.x / (SP * 2.0) + 0.5, (1.09 - p.z) / 2.59);
 	float wy = clamp(p.y / H, 0.0, 1.0);
 	float w = wy * wy;
 	float sx = clamp(p.x / SP, -1.0, 1.0);
@@ -50,8 +56,14 @@ void fragment() {
 		float orange = smoothstep(0.25, 0.45, t.g) * step(0.3, sat);
 		col = mix(colB, mix(colA, colA * 0.78 + colB * 0.12, orange), smoothstep(0.2, 0.45, sat));
 	}
+	if (skinned) {
+		col = lines ? mix(t, line_col, 0.85) : texture(skin_tex, cuv).rgb;
+	}
 	ALBEDO = col;
 	ROUGHNESS = 0.85;
 	SPECULAR = 0.05;                                  // tecido fosco: não espelha o céu
 	BACKLIGHT = lines ? vec3(0.0) : col * 0.55;     // o tecido deixa passar luz (visto de baixo, contra o sol)
+	if (skinned && !lines) {
+		EMISSION = col * col * 0.9;                 // skin: o desenho claro (dragão, fogo) brilha até visto de baixo
+	}
 }

@@ -63,6 +63,18 @@ func colors(a: Color, b: Color) -> void:
 		(m as ShaderMaterial).set_shader_parameter("colA", a)
 		(m as ShaderMaterial).set_shader_parameter("colB", b)
 
+## skin do inventário (veh_skin.gd, tipo "paraquedas"); "" = cores normais
+func skin(id: String) -> void:
+	var tex: Texture2D = null
+	var lc := Color(0, 0, 0)
+	if id == "dragao":
+		tex = load("res://assets/vehicles/skins/chute_dragao.png")
+		lc = Color(0.85, 0.62, 0.2)                # linhas douradas
+	for m in mats:
+		(m as ShaderMaterial).set_shader_parameter("skinned", tex != null)
+		(m as ShaderMaterial).set_shader_parameter("skin_tex", tex)
+		(m as ShaderMaterial).set_shader_parameter("line_col", lc)
+
 func _param(n: String, v: float) -> void:
 	for m in mats:
 		(m as ShaderMaterial).set_shader_parameter(n, v)

@@ -15,7 +15,7 @@ const SKINS := {
 	"moto": [],
 	"carro": [["inferno", "Inferno", "epico", "Vermelho candy que vira roxo, com o grafite DEADZONE"]],
 	"planador": [],
-	"paraquedas": [],
+	"paraquedas": [["dragao", "Fúria do Dragão", "lendario", "Dragão dourado cuspindo fogo no velame preto e vermelho"]],
 }
 const ICONS := "res://assets/vehicles/skins/icones/%s_%s.png"    # tipo, skin ("padrao" = original)
 
@@ -33,10 +33,33 @@ static func equipped(kind: String) -> String:
 static func apply(kind: String, model: Node3D, skin: String) -> void:
 	for mi in model.find_children("*", "MeshInstance3D", true, false):
 		(mi as MeshInstance3D).material_override = null
+		if kind == "paraquedas" and (mi as MeshInstance3D).mesh:
+			for i in (mi as MeshInstance3D).mesh.get_surface_count():
+				(mi as MeshInstance3D).set_surface_override_material(i, null)
 	match kind:
 		"aviao": apply_plane(model, skin)
 		"heli": apply_heli(model, skin)
 		"carro": apply_buggy(model, skin)
+		"paraquedas": apply_chute(model, skin)
+
+## paraquedas da vitrine/ícone (o modelo do .glb aberto): o mesmo tecido do jogo (canopy.gdshader) com a skin
+static func apply_chute(model: Node3D, skin: String) -> void:
+	if skin == "":
+		return
+	var tex: Texture2D = load("res://assets/vehicles/skins/chute_%s.png" % skin)
+	for mi in model.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		for i in m.mesh.get_surface_count():
+			var src := m.mesh.surface_get_material(i)
+			var sm := ShaderMaterial.new()
+			sm.shader = preload("res://assets/vehicles/canopy.gdshader")
+			if src is BaseMaterial3D:
+				sm.set_shader_parameter("tex", (src as BaseMaterial3D).albedo_texture)
+			sm.set_shader_parameter("lines", i > 0)
+			sm.set_shader_parameter("skinned", tex != null)
+			sm.set_shader_parameter("skin_tex", tex)
+			sm.set_shader_parameter("line_col", Color(0.85, 0.62, 0.2))
+			m.set_surface_override_material(i, sm)
 
 ## modelo do veículo para vitrine (inventário) e ícones: sem física, só a malha
 static func showcase(kind: String) -> Node3D:
