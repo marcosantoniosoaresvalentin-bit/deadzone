@@ -6,6 +6,7 @@ uniform sampler2D t_grass : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D t_dirt : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D t_rock : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D t_sand : source_color, filter_linear_mipmap, repeat_enable;
+uniform bool lite = false;     // qualidade Baixa: 4 leituras de textura por pixel em vez de 10
 varying vec3 wp;
 varying vec3 wn;
 void vertex() {
@@ -15,15 +16,24 @@ void vertex() {
 void fragment() {
 	vec2 p = wp.xz;
 	float mn = sin(p.x * 0.021 + sin(p.y * 0.017) * 1.7) * 0.5 + sin(p.y * 0.026 + sin(p.x * 0.013) * 2.0) * 0.5;
-	vec3 g1 = texture(t_grass, p * 0.10).rgb, g2 = texture(t_grass, p * 0.031 + vec2(0.37, 0.11)).rgb;
-	vec3 grass = mix(g1, g2, 0.5 + 0.25 * mn) * mix(vec3(0.98, 0.92, 0.7), vec3(0.72, 0.84, 0.66), 0.5 + 0.5 * mn);
+	vec3 grass, dirt, sand, rock;
+	float nz = 0.0;
+	if (lite) {
+		grass = texture(t_grass, p * 0.10).rgb * mix(vec3(0.98, 0.92, 0.7), vec3(0.72, 0.84, 0.66), 0.5 + 0.5 * mn);
+		dirt = texture(t_dirt, p * 0.11).rgb;
+		sand = texture(t_sand, p * 0.09).rgb * 0.86;
+		rock = texture(t_rock, p * 0.06).rgb * 0.78;
+	} else {
+		vec3 g1 = texture(t_grass, p * 0.10).rgb, g2 = texture(t_grass, p * 0.031 + vec2(0.37, 0.11)).rgb;
+		grass = mix(g1, g2, 0.5 + 0.25 * mn) * mix(vec3(0.98, 0.92, 0.7), vec3(0.72, 0.84, 0.66), 0.5 + 0.5 * mn);
+		dirt = mix(texture(t_dirt, p * 0.11).rgb, texture(t_dirt, p * 0.037 + 0.3).rgb, 0.4);
+		sand = mix(texture(t_sand, p * 0.09).rgb, texture(t_sand, p * 0.029 + 0.6).rgb, 0.35) * 0.86;
+		vec3 an = abs(wn); an /= (an.x + an.y + an.z);
+		rock = (texture(t_rock, wp.zy * 0.06).rgb * an.x + texture(t_rock, wp.xy * 0.06).rgb * an.z + texture(t_rock, p * 0.06).rgb * an.y) * 0.78;
+		nz = texture(t_dirt, p * 0.017).r - 0.4;
+	}
 	float gl = dot(grass, vec3(0.33));
 	grass = mix(vec3(gl), grass, 0.82);
-	vec3 dirt = mix(texture(t_dirt, p * 0.11).rgb, texture(t_dirt, p * 0.037 + 0.3).rgb, 0.4);
-	vec3 sand = mix(texture(t_sand, p * 0.09).rgb, texture(t_sand, p * 0.029 + 0.6).rgb, 0.35) * 0.86;
-	vec3 an = abs(wn); an /= (an.x + an.y + an.z);
-	vec3 rock = (texture(t_rock, wp.zy * 0.06).rgb * an.x + texture(t_rock, wp.xy * 0.06).rgb * an.z + texture(t_rock, p * 0.06).rgb * an.y) * 0.78;
-	float nz = texture(t_dirt, p * 0.017).r - 0.4;
 	vec4 w = COLOR;
 	w.y = clamp(w.y + nz * 0.6 * w.y * (1.0 - w.y) * 4.0, 0.0, 1.0);
 	w.z = clamp(w.z + nz * 0.5 * w.z * (1.0 - w.z) * 4.0, 0.0, 1.0);

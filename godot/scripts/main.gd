@@ -405,8 +405,9 @@ func _process_dz(_dt: float) -> void:
 	if a != _air_view:
 		_air_view = a
 		if a:
-			player.cam.far = 3800.0
-			env.fog_density = 0.00022
+			player.cam.far = Q_AIR_FAR[quality]
+			env.fog_density = 0.00022 if quality > 0 else 0.0009
+			_map_ranges()
 		else:
 			apply_quality()
 	var high: bool = a and player.cam.global_position.y > (280.0 if not _props_on else 320.0)
@@ -886,16 +887,52 @@ func cycle_quality() -> void:
 	Game.save()
 	apply_quality()
 
+## Qualidade gráfica. Baixa = celular bem fraco: resolução 3D menor, enxerga menos longe (a neblina esconde o
+## corte), versões simples dos modelos mais cedo, detalhes e interiores dos prédios só de perto, terreno com
+## menos texturas e sem sombra do sol. Alta = celular forte: tudo cheio e com sombra.
+##                     Baixa    Média    Alta
+const Q_SCALE := [0.7, 0.85, 1.0]           # resolução 3D (a interface fica sempre cheia)
+const Q_FAR := [560.0, 1000.0, 1800.0]       # até onde a câmera desenha (no chão)
+const Q_FOG := [0.0042, 0.0016, 0.0008]      # neblina (na Baixa fecha antes do fim da visão)
+const Q_LOD := [6.0, 2.0, 1.0]               # troca para a versão simples dos modelos mais cedo
+const Q_PRED := [700.0, 1500.0, 1500.0]      # prédios por fora
+const Q_DET := [90.0, 160.0, 200.0]          # detalhes dos prédios (molduras, grades, beiradas)
+const Q_INT := [45.0, 70.0, 70.0]            # interiores dos prédios
+const Q_AIR_FAR := [2400.0, 3800.0, 3800.0]  # no avião / caindo
+var _map_nodes := {}
+
 func apply_quality() -> void:
-	# resolução 3D sempre cheia: no modo de desenho do celular (Godot 4.3), reduzir a resolução 3D faz
-	# sumirem pedaços dos modelos (camiseta, tênis, olhos e boca do personagem, partes dos veículos)
-	get_viewport().scaling_3d_scale = 1.0
+	var vp := get_viewport()
+	# no Godot 4.7 a resolução 3D reduzida não some mais com pedaços dos modelos (no 4.3 sumia)
+	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+	vp.scaling_3d_scale = Q_SCALE[quality]
+	vp.mesh_lod_threshold = Q_LOD[quality]
 	# sem MSAA: no modo de desenho do celular ele estraga o rosto (olhos e boca pretos) e o cabelo
-	get_viewport().msaa_3d = Viewport.MSAA_DISABLED
+	vp.msaa_3d = Viewport.MSAA_DISABLED
 	sun.shadow_enabled = quality == 2
+	var terr = load("res://map/mats/terrain.tres")
+	if terr is ShaderMaterial:
+		(terr as ShaderMaterial).set_shader_parameter("lite", quality == 0)
+	_map_ranges()
 	if not _air_view:
-		player.cam.far = [900.0, 1300.0, 1800.0][quality]
-		env.fog_density = [0.0018, 0.0012, 0.0008][quality]
+		player.cam.far = Q_FAR[quality]
+		env.fog_density = Q_FOG[quality]
+
+## alcance dos prédios conforme a qualidade (no ar os prédios de fora voltam ao normal para ver as cidades)
+func _map_ranges() -> void:
+	if world == null:
+		return
+	if _map_nodes.is_empty():
+		_map_nodes = {"predios": [], "predios_det": [], "interior": []}
+		for n in world.find_children("*", "GeometryInstance3D", true, false):
+			if _map_nodes.has(String(n.name)):
+				_map_nodes[String(n.name)].append(n)
+	for n in _map_nodes.predios:
+		(n as GeometryInstance3D).visibility_range_end = 1500.0 if _air_view else Q_PRED[quality]
+	for n in _map_nodes.predios_det:
+		(n as GeometryInstance3D).visibility_range_end = Q_DET[quality]
+	for n in _map_nodes.interior:
+		(n as GeometryInstance3D).visibility_range_end = Q_INT[quality]
 
 
 # ---------------- Contra Squad (contra.gd) ----------------
