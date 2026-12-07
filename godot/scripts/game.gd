@@ -90,12 +90,13 @@ static func _load() -> void:
 		save()
 	_grants()
 	_grant_clothes()
+	_renames()
 
 ## itens liberados à mão para contas específicas (pelo ID do jogador); entram uma vez só no inventário do passe
 const GRANTS := {
 	"DZ-ZCTVNP": [{"id": "s1_pq_marco", "t": "paraquedas", "name": "Paraquedas Marco Zero", "rar": "raro", "season": 1},
-		{"id": "s1_cm_caveira", "t": "camiseta", "name": "Camiseta Caveira", "rar": "epico", "season": 1},
-		{"id": "s1_ca_exercito", "t": "calca", "name": "Calça do Exército", "rar": "epico", "season": 1},
+		{"id": "s1_cm_caveira", "t": "camiseta", "name": "Camiseta Mira Mortal", "rar": "epico", "season": 1},
+		{"id": "s1_ca_exercito", "t": "calca", "name": "Calça Mata Fechada", "rar": "epico", "season": 1},
 		{"id": "s1_pi_inferno", "t": "pintura", "name": "Buggy Inferno", "rar": "epico", "season": 1},
 		{"id": "s1_pi_aurora", "t": "pintura", "name": "Avião Aurora", "rar": "lendario", "season": 1}],
 }
@@ -112,10 +113,29 @@ static func _grants() -> void:
 		for b in B:
 			if b is Dictionary and String((b as Dictionary).get("id", "")) == String(it.id):
 				has = true
+				if String((b as Dictionary).get("name", "")) != String(it.name):
+					(b as Dictionary)["name"] = String(it.name)      # nome novo do item
+					changed = true
 				break
 		if not has:
 			B.append((it as Dictionary).duplicate())
 			changed = true
+	if changed:
+		save()
+
+## itens guardados no inventário do passe com o nome antigo
+const RENAMES := {"s1_cm_caveira": "Camiseta Mira Mortal", "s1_ca_exercito": "Calça Mata Fechada"}
+static func _renames() -> void:
+	var B = profile.get("bp_items", [])
+	if not (B is Array):
+		return
+	var changed := false
+	for b in B:
+		if b is Dictionary and RENAMES.has(String((b as Dictionary).get("id", ""))):
+			var nm: String = RENAMES[String(b.id)]
+			if String((b as Dictionary).get("name", "")) != nm:
+				(b as Dictionary)["name"] = nm
+				changed = true
 	if changed:
 		save()
 

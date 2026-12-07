@@ -26,8 +26,8 @@ const SEASONS := [
 			{"t": "colete", "id": "s1_co_operador", "name": "Colete Operador", "rar": "epico"},
 			{"t": "skin", "id": "s1_sk_batedor", "name": "Batedor da Zona", "rar": "epico"},
 			# fora da ordem: nível fixo (os outros prêmios não mudam de lugar); só existem nesta temporada
-			{"t": "camiseta", "id": "s1_cm_caveira", "name": "Camiseta Caveira", "rar": "epico", "at": 40},
-			{"t": "calca", "id": "s1_ca_exercito", "name": "Calça do Exército", "rar": "epico", "at": 70},
+			{"t": "camiseta", "id": "s1_cm_caveira", "name": "Camiseta Mira Mortal", "rar": "epico", "at": 40},
+			{"t": "calca", "id": "s1_ca_exercito", "name": "Calça Mata Fechada", "rar": "epico", "at": 70},
 			{"t": "paraquedas", "id": "s1_pq_marco", "name": "Paraquedas Marco Zero", "rar": "raro", "at": 90},
 		],
 		"dead": [

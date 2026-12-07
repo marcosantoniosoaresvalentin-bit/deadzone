@@ -6,19 +6,19 @@ extends RefCounted
 ## "price" = vendida na loja por dinheiro (fica em Game.profile.clothes); "set" = parte de um conjunto (não aparece sozinha).
 ## Parâmetros do pano: cor, fr/br (área da estampa na frente/costas: centro x, topo z, tamanho em cm), faixa, sleeve, brilho.
 const SHIRTS := {
-	"camiseta_deadzone": {"name": "Camiseta Deadzone", "desc": "Preta, caveira na frente e DEADZONE nas costas", "print": "res://assets/outfit/camiseta_estampa.png", "rar": "epico", "bp": "s1_cm_caveira"},
-	"camiseta_zona_vermelha": {"name": "Camiseta Zona Vermelha", "desc": "Preta com faixa diagonal vermelha, DZ no peito e 00 nas costas",
+	"camiseta_deadzone": {"name": "Camiseta Mira Mortal", "desc": "Preta, caveira na mira na frente e DEADZONE nas costas", "print": "res://assets/outfit/camiseta_estampa.png", "rar": "epico", "bp": "s1_cm_caveira"},
+	"camiseta_zona_vermelha": {"name": "Camiseta Corte Rubro", "desc": "Preta com faixa diagonal vermelha, DZ no peito e 00 nas costas",
 		"print": "res://assets/outfit/zona_vermelha_estampa.png", "rar": "epico", "price": 1500,
 		"faixa": Color(0.62, 0.04, 0.05, 4.5), "fr": Vector3(0.0, 143.0, 29.0), "br": Vector3(0.0, 150.0, 34.0)},
-	"camiseta_coroa": {"name": "Camiseta Coroa Rachada", "desc": "Off-white, coroa no peito e a coroa rachada REI DA ZONA nas costas",
+	"camiseta_coroa": {"name": "Camiseta Rei Partido", "desc": "Branca gelo, coroa no peito e a coroa partida REI DA ZONA nas costas",
 		"print": "res://assets/outfit/coroa_estampa.png", "rar": "raro", "price": 1100, "cor": Color(0.8, 0.79, 0.75),
 		"fr": Vector3(0.0, 147.0, 30.0), "br": Vector3(0.0, 151.0, 36.0)},
-	"ceifador_top": {"name": "Ceifador", "desc": "", "print": "res://assets/outfit/ceifador_estampa.png", "rar": "lendario", "set": "conjunto_ceifador",
+	"ceifador_top": {"name": "Ossário Rubro", "desc": "", "print": "res://assets/outfit/ceifador_estampa.png", "rar": "lendario", "set": "conjunto_ceifador",
 		"cor": Color(0.018, 0.018, 0.02), "sleeve": 51.0, "brilho": 2.5, "fr": Vector3(0.0, 152.0, 38.0), "br": Vector3(0.0, 157.0, 48.0)},
 }
 ## conjuntos: uma peça só com parte de cima e de baixo; vestido, ocupa a camisa e a calça (não dá para separar)
 const SETS := {
-	"conjunto_ceifador": {"name": "Conjunto Ceifador", "desc": "Preto inteiro, ossos pintados no corpo e nas pernas com contorno vermelho que brilha",
+	"conjunto_ceifador": {"name": "Conjunto Ossário Rubro", "desc": "Preto inteiro, ossos pintados no corpo e nas pernas com contorno vermelho que brilha",
 		"rar": "lendario", "price": 7500, "top": "ceifador_top", "bottom": "ceifador_calca"},
 }
 ## calçados: nenhum no momento (o Tênis DZ Low saiu do jogo); o lugar fica para os próximos
@@ -26,13 +26,13 @@ const SHOES := {}
 ## calças: "bp" = só tem quem pegou no passe (fica em Game.profile.bp_items)
 ## Parâmetros: tex (tecido), esc, sat, dark, joelho, cargo, cinto, vivo (cor + largura), punho, cuff (barra, cm), solta (folga embaixo)
 const PANTS := {
-	"calca_exercito": {"name": "Calça do Exército", "desc": "Camuflada woodland, cinto tático, bolsos laterais e joelho reforçado", "rar": "epico", "bp": "s1_ca_exercito"},
-	"short_cargo_areia": {"name": "Short Cargo Areia", "desc": "Cor areia, acima do joelho, bolsos cargo e cinto tático", "rar": "raro", "price": 1000,
+	"calca_exercito": {"name": "Calça Mata Fechada", "desc": "Camuflada de mata, cinto tático, bolsos laterais e joelho reforçado", "rar": "epico", "bp": "s1_ca_exercito"},
+	"short_cargo_areia": {"name": "Bermuda Duna Seca", "desc": "Cor de areia, acima do joelho, bolsos laterais e cinto tático", "rar": "raro", "price": 1000,
 		"tex": "res://assets/outfit/tecido_areia.png", "esc": 30.0, "sat": 1.0, "dark": 0.95, "joelho": 0.0, "cuff": 54.0},
-	"calca_jogger_preta": {"name": "Calça Jogger Preta", "desc": "Preta, cós de elástico com cordão, filete vermelho na lateral e punho canelado",
+	"calca_jogger_preta": {"name": "Calça Sombra Veloz", "desc": "Preta, cós de elástico com cordão, filete vermelho na lateral e punho canelado",
 		"rar": "raro", "price": 1300, "tex": "res://assets/outfit/tecido_preto.png", "esc": 30.0, "sat": 1.0, "dark": 1.0,
 		"joelho": 0.0, "cargo": 0.0, "cinto": 0.0, "punho": 1.0, "vivo": Color(0.78, 0.06, 0.06, 0.6), "solta": 0.25},
-	"ceifador_calca": {"name": "Ceifador", "desc": "", "rar": "lendario", "set": "conjunto_ceifador",
+	"ceifador_calca": {"name": "Ossário Rubro", "desc": "", "rar": "lendario", "set": "conjunto_ceifador",
 		"tex": "res://assets/outfit/tecido_ceifador.png", "esc": 30.0, "sat": 1.0, "dark": 1.0, "joelho": 0.0, "cargo": 0.0, "ossos": true, "brilho": 2.5},
 }
 const WAIST := 101.0       # altura do cós da calça (cm, pose de descanso): cobre a cueca
