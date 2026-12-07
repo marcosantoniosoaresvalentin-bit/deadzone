@@ -65,6 +65,11 @@ static func _track(items: Array, a: int, b: int, salt: int) -> Dictionary:
 	if lv[-1] != b:
 		lv.append(b)
 	var out := {}
+	var fixed := []
+	var spread := []
+	for it in items:
+		(fixed if (it as Dictionary).has("at") else spread).append(it)
+	items = spread
 	var n := lv.size()
 	var k := items.size()
 	var spots := {}
@@ -92,6 +97,8 @@ static func _track(items: Array, a: int, b: int, salt: int) -> Dictionary:
 				out[lv[j]] = {"t": "caixa", "id": r, "name": String(BOXES[r][0]), "rar": r}
 			4:
 				out[lv[j]] = {"t": "xp", "n": XP_CARD, "name": "Cartão de XP", "rar": "raro"}
+	for it in fixed:
+		out[int(it.at)] = (it as Dictionary).duplicate()
 	return out
 
 static func _num(v: int) -> String:

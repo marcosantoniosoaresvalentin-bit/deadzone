@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dyofa4auiaibl"
-path="res://.godot/imported/paraquedas_grafite.png-1bad61e3bc0ef8920ffb1c05f41b612a.ctex"
+uid="uid://bv7cjmvkdt6vd"
+path="res://.godot/imported/paraquedas_marco.png-e66c3df9cb3a6bc5241ca28b1156ec95.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/vehicles/skins/icones/paraquedas_grafite.png"
-dest_files=["res://.godot/imported/paraquedas_grafite.png-1bad61e3bc0ef8920ffb1c05f41b612a.ctex"]
+source_file="res://assets/vehicles/skins/icones/paraquedas_marco.png"
+dest_files=["res://.godot/imported/paraquedas_marco.png-e66c3df9cb3a6bc5241ca28b1156ec95.ctex"]
 
 [params]
 

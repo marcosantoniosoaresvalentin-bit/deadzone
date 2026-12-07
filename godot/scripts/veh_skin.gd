@@ -8,14 +8,15 @@ extends RefCounted
 ## [id, nome, ícone, modelo usado na vitrine]
 const KINDS := [["aviao", "AVIÃO", "plane"], ["heli", "HELICÓPTERO", "heli"], ["moto", "MOTO", "moto"],
 	["carro", "CARRO", "car"], ["planador", "PLANADOR", "ultralight"], ["paraquedas", "PARAQUEDAS", "glider"]]
-## skins que o jogador tem, por veículo: [id, nome, raridade, descrição]. "" = pintura original (sempre tem)
+## skins de cada veículo: [id, nome, raridade, descrição, (prêmio do passe)]. "" = pintura original (sempre tem).
+## Com o 5º campo, só tem quem pegou aquele item no passe de batalha (fica em Game.profile.bp_items).
 const SKINS := {
 	"aviao": [["aurora", "Aurora", "lendario", "Grafite neon, estrelas e boca de tubarão"]],
 	"heli": [["soberano", "Soberano do Caos", "lendario", "Preto com rajadas vermelhas e a caveira coroada"]],
 	"moto": [],
 	"carro": [["inferno", "Inferno", "epico", "Vermelho candy que vira roxo, com o grafite DEADZONE"]],
 	"planador": [],
-	"paraquedas": [["grafite", "Marco Zero", "raro", "Grafite da Temporada 1: DEADZONE amarelo e laranja no velame chumbo"]],
+	"paraquedas": [["marco", "Marco Zero", "raro", "Passe grátis da Temporada 1. Grafite MARCO ZERO e brasões T1: só quem esteve desde o começo", "s1_pq_marco"]],
 }
 const ICONS := "res://assets/vehicles/skins/icones/%s_%s.png"    # tipo, skin ("padrao" = original)
 
@@ -26,21 +27,43 @@ static func equipped(kind: String) -> String:
 		return String(E[kind])
 	if kind == "aviao" and Game.profile.has("plane_skin"):
 		return String(Game.profile.plane_skin)
-	var L: Array = SKINS.get(kind, [])
+	var L: Array = owned(kind)
 	return String(L[0][0]) if L.size() > 0 else ""
+
+## skins que o jogador tem daquele veículo (as do passe só depois de coletadas)
+static func owned(kind: String) -> Array:
+	var got := {}
+	var B = Game.profile.get("bp_items", [])
+	if B is Array:
+		for it in B:
+			if it is Dictionary:
+				got[String((it as Dictionary).get("id", ""))] = true
+	var out := []
+	for s in SKINS.get(kind, []):
+		if (s as Array).size() < 5 or got.has(String(s[4])):
+			out.append(s)
+	return out
+
+## ícone de uma skin de veículo que é prêmio do passe (para a tela do passe); "" se não for
+static func bp_icon(bp_id: String) -> String:
+	for k in SKINS:
+		for s in SKINS[k]:
+			if (s as Array).size() >= 5 and String(s[4]) == bp_id:
+				return ICONS % [k, String(s[0])]
+	return ""
 
 ## o jogador tem essa skin? ("" = pintura original; uma skin que saiu do jogo não vale mais)
 static func has_skin(kind: String, id: String) -> bool:
 	if id == "":
 		return true
-	for s in SKINS.get(kind, []):
+	for s in owned(kind):
 		if String(s[0]) == id:
 			return true
 	return false
 
 ## cores de cada skin de paraquedas: linhas, embaixo do velame no meio e nas pontas
 const CHUTE := {
-	"grafite": [Color(0.62, 0.95, 0.2), Color(0.12, 0.12, 0.15), Color(0.05, 0.3, 0.33)],
+	"marco": [Color(0.62, 0.95, 0.2), Color(0.12, 0.12, 0.15), Color(0.05, 0.3, 0.33)],
 }
 
 ## pinta (ou volta à pintura original) o modelo do veículo daquele tipo
@@ -58,7 +81,7 @@ static func apply(kind: String, model: Node3D, skin: String) -> void:
 
 ## paraquedas da vitrine/ícone (o modelo do .glb aberto): o mesmo tecido do jogo (canopy.gdshader) com a skin
 static func apply_chute(model: Node3D, skin: String) -> void:
-	if skin == "" or not has_skin("paraquedas", skin):
+	if not CHUTE.has(skin):
 		return
 	var tex: Texture2D = load("res://assets/vehicles/skins/chute_%s.png" % skin)
 	for mi in model.find_children("*", "MeshInstance3D", true, false):

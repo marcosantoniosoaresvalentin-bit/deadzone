@@ -318,7 +318,7 @@ func items() -> Array:
 			var eq := VS.equipped(k)
 			out.append({"id": k + ":", "kind": "veh", "vk": k, "skin": "", "name": "Original · " + String(K[1]).capitalize(),
 				"desc": "Pintura original", "rar": "comum", "icon": VS.ICONS % [k, "padrao"], "on": eq == ""})
-			for S in VS.SKINS[k]:
+			for S in VS.owned(k):
 				out.append({"id": k + ":" + String(S[0]), "kind": "veh", "vk": k, "skin": String(S[0]), "name": String(S[1]),
 					"desc": String(S[3]), "rar": String(S[2]), "icon": VS.ICONS % [k, String(S[0])], "on": eq == String(S[0])})
 	elif cat == "pet":

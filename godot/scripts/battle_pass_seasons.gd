@@ -6,6 +6,7 @@
 ## por battle_pass.gd; os itens especiais entram espalhados entre eles. Nem todo nível tem prêmio (3 a 5 níveis
 ## entre um e outro). Quando a lista acaba, as temporadas recomeçam com o número seguinte (Temporada 4 usa a 1...).
 ## Item: {"t": tipo, "id": identificador, "name": nome, "rar": comum/raro/epico/lendario}
+## "at": nível (opcional) — o item fica naquele nível exato e não entra na distribuição dos outros.
 ## Tipos: skin, mascara, capacete, mochila, colete, paraquedas, gesto, chaveiro, spray, emblema, titulo, pintura.
 extends RefCounted
 
@@ -23,6 +24,8 @@ const SEASONS := [
 			{"t": "pintura", "id": "s1_pi_buggy", "name": "Buggy Areia", "rar": "epico"},
 			{"t": "colete", "id": "s1_co_operador", "name": "Colete Operador", "rar": "epico"},
 			{"t": "skin", "id": "s1_sk_batedor", "name": "Batedor da Zona", "rar": "epico"},
+			# fora da ordem: nível fixo (os outros prêmios não mudam de lugar); só existe nesta temporada
+			{"t": "paraquedas", "id": "s1_pq_marco", "name": "Paraquedas Marco Zero", "rar": "raro", "at": 90},
 		],
 		"dead": [
 			{"t": "titulo", "id": "s1_t_morto", "name": "Sobrevivente Morto-Vivo", "rar": "raro"},

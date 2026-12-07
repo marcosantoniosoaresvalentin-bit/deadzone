@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c7iy4mudaku0m"
-path="res://.godot/imported/chute_grafite.png-9bb466e72b7d46a1349d6a78827db82f.ctex"
+uid="uid://w73aswpsfl56"
+path="res://.godot/imported/chute_marco.png-7c45bce9f7dbe2993809db3bc4fe0ce4.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/vehicles/skins/chute_grafite.png"
-dest_files=["res://.godot/imported/chute_grafite.png-9bb466e72b7d46a1349d6a78827db82f.ctex"]
+source_file="res://assets/vehicles/skins/chute_marco.png"
+dest_files=["res://.godot/imported/chute_marco.png-7c45bce9f7dbe2993809db3bc4fe0ce4.ctex"]
 
 [params]
 

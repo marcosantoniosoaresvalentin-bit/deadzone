@@ -69,7 +69,7 @@ func skin(id: String) -> void:
 	var lc := Color(0, 0, 0)
 	var VS = preload("res://scripts/veh_skin.gd")
 	var cc: Array = VS.CHUTE.get(id, [])
-	if id != "" and VS.has_skin("paraquedas", id) and cc.size() > 0:
+	if cc.size() > 0:
 		tex = load("res://assets/vehicles/skins/chute_%s.png" % id)
 		lc = cc[0]
 	for m in mats:

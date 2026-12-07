@@ -170,6 +170,10 @@ static func icon_of(R: Dictionary) -> Array:
 			return [load("res://assets/icons/loot/colete3.png"), BP.RAR_COL[R.rar].lightened(0.35)]
 		"mochila":
 			return [load("res://assets/icons/loot/mochila3.png"), BP.RAR_COL[R.rar].lightened(0.35)]
+		"paraquedas", "pintura":
+			var ic: String = preload("res://scripts/veh_skin.gd").bp_icon(String(R.get("id", "")))
+			if ic != "" and ResourceLoader.exists(ic):
+				return [load(ic), Color.WHITE]
 	var svg: String = {"xp": "star", "titulo": "id", "emblema": "medal", "chaveiro": "rarity", "spray": "paint",
 		"gesto": "gesture", "skin": "soldier", "mascara": "mask", "paraquedas": "burst", "pintura": "car"}.get(t, "gift")
 	var col: Color = CYAN if t == "xp" else BP.RAR_COL[R.rar].lightened(0.2)
