@@ -1,6 +1,6 @@
 """Grafite das laterais do buggy (skin "Inferno Candy") — roda no computador, não vai no jogo.
 
-Gera res://assets/vehicles/skins/buggy_grafite.png (1024 x 320, fundo transparente): DEADZONE pichado
+Gera res://assets/vehicles/skins/buggy_grafite.png (800 x 260, fundo transparente): DEADZONE pichado
 (DEAD branco, ZONE dourado, contorno preto, sombra 3D, escorridos), com nuvem de spray ciano e magenta
 atrás e respingos. O jogo projeta essa imagem nas duas laterais da carroceria (scripts/veh_skin.gd).
 uso: python3 tools/make_buggy_skin.py
@@ -72,6 +72,8 @@ def main():
             d.rounded_rectangle((xx - w / 2, ybot - 4, xx + w / 2, ybot + ln), radius=w / 2, fill=c + (240,))
             d.ellipse((xx - w * 0.8, ybot + ln - w * 0.6, xx + w * 0.8, ybot + ln + w), fill=c + (240,))
     os.makedirs(OUT, exist_ok=True)
+    # recorte justo no nome: a lateral lisa do buggy (abaixo da abertura da porta) é baixa e comprida
+    img = img.crop((95, 30, 895, 290))
     img.save(os.path.join(OUT, "buggy_grafite.png"), optimize=True)
     print("ok")
 

@@ -9,7 +9,7 @@ const SHADER := """
 shader_type spatial;
 uniform sampler2D base_tex : source_color, filter_linear_mipmap;
 uniform sampler2D graf : source_color, filter_linear_mipmap, repeat_disable;
-uniform vec4 decal = vec4(-0.95, 0.46, 0.85, 1.06);
+uniform vec4 decal = vec4(-0.6, 0.52, 0.7, 0.875);
 varying vec3 P;
 varying vec3 N;
 void vertex() { P = VERTEX; N = NORMAL; }
