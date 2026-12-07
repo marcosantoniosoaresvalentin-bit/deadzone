@@ -30,6 +30,8 @@ const SEATS := [Vector3(0, 0.5, 0.3), Vector3(0, 0.66, -0.5)]    # piloto (frent
 const EXIT := Vector3(-1.6, 0.0, 0.0)
 const CAM_LEN := 11.0
 const CAM_H := 3.0
+## onde as três rodas tocam o chão (frente e as duas de trás), para deitar o ultraleve no morro
+const WHEELS := [Vector3(0.0, 0.0, 2.05), Vector3(1.43, 0.0, -1.23), Vector3(-1.43, 0.0, -1.23)]
 
 var driver = null
 var out_ms := 0
@@ -72,14 +74,21 @@ func _ready() -> void:
 	prop = M.prop
 	prop_c = M.prop_c
 	prop_r = M.prop_r
-	# armação com os bancos e o motor; asa em cima (fina)
-	for b in [[Vector3(1.5, 1.6, 4.1), Vector3(0, 0.85, -0.1)], [Vector3(6.0, 0.35, 2.0), Vector3(0, 2.85, -0.3)]]:
+	# armação com os bancos e o motor (levantada do chão, para não bater no morro) e a asa em cima (fina);
+	# quem encosta no chão é uma bola embaixo do meio, e o corpo deita sobre as três rodas (_ground_tilt)
+	for b in [[Vector3(1.5, 1.1, 3.7), Vector3(0, 1.2, -0.1)], [Vector3(6.0, 0.35, 2.0), Vector3(0, 2.85, -0.3)]]:
 		var cs := CollisionShape3D.new()
 		var bs := BoxShape3D.new()
 		bs.size = b[0]
 		cs.shape = bs
 		cs.position = b[1]
 		add_child(cs)
+	var fc := CollisionShape3D.new()
+	var sp := SphereShape3D.new()
+	sp.radius = 0.4
+	fc.shape = sp
+	fc.position = Vector3(0, 0.4, 0)
+	add_child(fc)
 	snd = AudioStreamPlayer3D.new()
 	var st: AudioStream = load("res://assets/sfx/veiculos/motor.ogg")
 	if st is AudioStreamOggVorbis:
@@ -290,21 +299,48 @@ func _physics_process_dz(dt: float) -> void:
 			_vy = 0.0
 	# corpo: nariz sobe subindo e desce mergulhando; a asa inclina para o lado da curva
 	var tt := Vector2.ZERO
-	if grounded and _vy > 0.0:
-		tt.x = -0.14 * clampf(_vy / 0.8, 0.0, 1.0)  # rodando para decolar: nariz em cima
-	if not grounded:
+	var gy := 0.0
+	var on_gnd := is_on_floor()
+	if on_gnd:
+		var gt := _ground_tilt()               # deitado no chão: as três rodas encostadas, mesmo no morro
+		tt = Vector2(gt.x, gt.y)
+		gy = gt.z
+		if _vy > 0.0:
+			tt.x -= 0.14 * clampf(_vy / 0.8, 0.0, 1.0)  # rodando para decolar: nariz em cima
+	if not on_gnd:
 		tt.x = -atan2(_vy, maxf(_v, 6.0)) * 0.85
 		tt.y = stick.x * 0.5 * lift
 	if dead and not grounded:
 		tt = Vector2(0.45, 0.7)
-	_tilt = _tilt.lerp(tt, minf(1.0, dt * 2.5))
+	_tilt = _tilt.lerp(tt, minf(1.0, dt * (9.0 if on_gnd else 2.5)))
 	vis.rotation = Vector3(_tilt.x, 0, _tilt.y)
+	vis.position.y = lerpf(vis.position.y, gy, minf(1.0, dt * 9.0))
 	_spin(dt)
 	_sound()
 	_damage_tick(dt)
 	_crush()
 	if global_position.y < 0.2 and not dead:
 		damage(9999.0)                             # caiu no mar
+
+## inclinação do chão embaixo das três rodas: x = nariz (para baixo +), y = asa (lado +X para cima +),
+## z = quanto o corpo sobe/desce para as rodas ficarem encostadas
+func _ground_tilt() -> Vector3:
+	var ss := get_world_3d().direct_space_state
+	var h := []
+	for w in WHEELS:
+		var p: Vector3 = global_transform * (w as Vector3)
+		var q := PhysicsRayQueryParameters3D.create(p + Vector3(0, 1.2, 0), p - Vector3(0, 1.6, 0))
+		q.exclude = [get_rid()]
+		var r := ss.intersect_ray(q)
+		h.append(((r.position as Vector3).y if not r.is_empty() else p.y) - global_position.y)
+	var back := (float(h[1]) + float(h[2])) * 0.5
+	var lz: float = (WHEELS[0] as Vector3).z - (WHEELS[1] as Vector3).z
+	var pitch := -atan2(float(h[0]) - back, lz)
+	var roll := atan2(float(h[1]) - float(h[2]), (WHEELS[1] as Vector3).x * 2.0)
+	# altura do plano das rodas embaixo do centro (o centro fica entre a roda da frente e as de trás)
+	var k := -(WHEELS[1] as Vector3).z / lz
+	var y0 := lerpf(back, float(h[0]), k)
+	return Vector3(clampf(pitch, -0.6, 0.6), clampf(roll, -0.6, 0.6), clampf(y0, -0.6, 0.3))
 
 func _spin(dt: float) -> void:
 	_prop_a = fmod(_prop_a + minf(rpm * 50.0 * dt, 0.55), TAU)
