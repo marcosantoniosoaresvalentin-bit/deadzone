@@ -32,9 +32,9 @@ const SHIRTS := {
 const SETS := {
 	"conjunto_ceifador": {"name": "Conjunto Ossário Rubro", "desc": "Preto inteiro, ossos pintados no corpo e nas pernas com contorno vermelho que brilha",
 		"rar": "lendario", "dz": 1200, "top": "ceifador_top", "bottom": "ceifador_calca"},
-	# Dead Pass da Temporada 1 (nível 195): traje tático de carbono com veias de energia animadas e núcleo no peito
-	"conjunto_vortice": {"name": "Conjunto Vórtice Zero", "desc": "Dead Pass da Temporada 1 (nível 195). Traje de carbono com placas, veias de energia que mudam de cor e núcleo que pulsa no peito",
-		"rar": "lendario", "bp": "s1_cj_vortice", "top": "vortice_top", "bottom": "vortice_calca"},
+	# Dead Pass da Temporada 1 (nível 195) e também na loja por 1.500 DZ: traje tático de carbono com veias de energia animadas e núcleo no peito
+	"conjunto_vortice": {"name": "Conjunto Vórtice Zero", "desc": "Traje de carbono com placas, veias de energia que mudam de cor e núcleo que pulsa no peito. Também no Dead Pass da Temporada 1 (nível 195)",
+		"rar": "lendario", "dz": 1500, "bp": "s1_cj_vortice", "top": "vortice_top", "bottom": "vortice_calca"},
 }
 ## calçados: nenhum no momento (o Tênis DZ Low saiu do jogo); o lugar fica para os próximos
 const SHOES := {}
@@ -89,7 +89,10 @@ static func has(id: String) -> bool:
 		return has(String(it.set))
 	if it.has("price") or it.has("dz"):
 		var C = Game.profile.get("clothes", [])
-		return C is Array and (C as Array).has(id)
+		if C is Array and (C as Array).has(id):
+			return true
+		if not it.has("bp"):          # só da loja; o que é da loja e do passe também vale coletado no passe
+			return false
 	if not it.has("bp"):
 		return true
 	var B = Game.profile.get("bp_items", [])
