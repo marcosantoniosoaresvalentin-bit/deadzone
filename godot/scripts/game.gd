@@ -52,6 +52,9 @@ static func init() -> void:
 	var ov: Node = load("res://scripts/overlay.gd").new()
 	ov.name = "Overlay"
 	tree().root.add_child.call_deferred(ov)
+	var nw: Node = load("res://scripts/net_watch.gd").new()
+	nw.name = "VigiaInternet"
+	tree().root.add_child.call_deferred(nw)
 	music = load("res://scripts/music.gd").new()
 	music.name = "Musica"
 	tree().root.add_child.call_deferred(music)
