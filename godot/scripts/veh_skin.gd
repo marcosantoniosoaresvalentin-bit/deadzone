@@ -4,6 +4,80 @@
 ## modelo) e não pelo UV; a luminância da textura original é mantida para não perder os detalhes.
 extends RefCounted
 
+## ---------------- inventário: skins por veículo (aba VEÍCULOS do inventário, wardrobe.gd) ----------------
+## [id, nome, ícone, modelo usado na vitrine]
+const KINDS := [["aviao", "AVIÃO", "plane"], ["heli", "HELICÓPTERO", "heli"], ["moto", "MOTO", "moto"],
+	["carro", "CARRO", "car"], ["planador", "PLANADOR", "glider"]]
+## skins que o jogador tem, por veículo: [id, nome, raridade, descrição]. "" = pintura original (sempre tem)
+const SKINS := {
+	"aviao": [["aurora", "Aurora", "lendario", "Grafite neon, estrelas e boca de tubarão"]],
+	"heli": [["soberano", "Soberano do Caos", "lendario", "Preto com rajadas vermelhas e a caveira coroada"]],
+	"moto": [],
+	"carro": [["inferno", "Inferno", "epico", "Vermelho candy que vira roxo, com o grafite DEADZONE"]],
+	"planador": [],
+}
+const ICONS := "res://assets/vehicles/skins/icones/%s_%s.png"    # tipo, skin ("padrao" = original)
+
+## skin equipada no veículo (sem escolha guardada: a primeira que o jogador tem)
+static func equipped(kind: String) -> String:
+	var E = Game.profile.get("veh_skins", {})
+	if E is Dictionary and (E as Dictionary).has(kind):
+		return String(E[kind])
+	if kind == "aviao" and Game.profile.has("plane_skin"):
+		return String(Game.profile.plane_skin)
+	var L: Array = SKINS.get(kind, [])
+	return String(L[0][0]) if L.size() > 0 else ""
+
+## pinta (ou volta à pintura original) o modelo do veículo daquele tipo
+static func apply(kind: String, model: Node3D, skin: String) -> void:
+	for mi in model.find_children("*", "MeshInstance3D", true, false):
+		(mi as MeshInstance3D).material_override = null
+	match kind:
+		"aviao": apply_plane(model, skin)
+		"heli": apply_heli(model, skin)
+		"carro": apply_buggy(model, skin)
+
+## modelo do veículo para vitrine (inventário) e ícones: sem física, só a malha
+static func showcase(kind: String) -> Node3D:
+	var r := Node3D.new()
+	match kind:
+		"aviao": r.add_child((load("res://assets/vehicles/plane.glb") as PackedScene).instantiate())
+		"heli": r.add_child((load("res://assets/vehicles/helicopter.glb") as PackedScene).instantiate())
+		"carro": r.add_child((load("res://assets/vehicles/buggy.glb") as PackedScene).instantiate())
+		"planador": r.add_child((load("res://assets/vehicles/parachute.glb") as PackedScene).instantiate())
+		"moto":
+			var M: Dictionary = load("res://scripts/veh_parts.gd").moto()
+			r.add_child(M.body)
+			for w in M.wheels:
+				(w.node as Node3D).position = w.c
+				r.add_child(w.node)
+	return r
+
+## caixa do modelo no espaço da raiz r (r ainda pode estar fora da árvore)
+static func bounds(r: Node3D) -> AABB:
+	var box := AABB()
+	var first := true
+	for mi in r.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		if m.mesh == null:
+			continue
+		var tr := Transform3D()
+		var n: Node = m
+		while n != null and n != r:
+			tr = (n as Node3D).transform * tr
+			n = n.get_parent()
+		var bb: AABB = tr * m.mesh.get_aabb()
+		box = bb if first else box.merge(bb)
+		first = false
+	return box
+
+static func set_equipped(kind: String, id: String) -> void:
+	var E = Game.profile.get("veh_skins", {})
+	var D: Dictionary = (E as Dictionary).duplicate() if E is Dictionary else {}
+	D[kind] = id
+	Game.profile["veh_skins"] = D
+	Game.save()
+
 const GRAF := "res://assets/vehicles/skins/buggy_grafite.png"
 const SHADER := """
 shader_type spatial;
@@ -150,6 +224,8 @@ static func buggy_mat(base: Material, skin := "inferno") -> Material:
 
 ## aplica a skin no modelo do buggy (nó com o filho "corpo")
 static func apply_buggy(model: Node, skin := "inferno") -> void:
+	if skin != "inferno":
+		return
 	var c: MeshInstance3D = model.find_child("corpo", true, false) as MeshInstance3D
 	if c == null or c.mesh == null:
 		return
@@ -187,4 +263,116 @@ static func apply_plane(model: Node3D, skin := PLANE_DEFAULT) -> void:
 		sm.set_shader_parameter("glass", 1.0 if nm == "Glass" else 0.0)
 		sm.set_shader_parameter("xf", Projection(tr))
 		sm.set_shader_parameter("body", 1.0 if nm == "Main" else 0.0)
+		m.material_override = sm
+
+## helicóptero "soberano" (Soberano do Caos): preto brilhante com rajadas vermelhas e brancas em ângulo, a
+## caveira com coroa nas duas laterais (atrás das portas, embaixo do motor), coroa no leme, nariz com presas
+## vermelhas, aro do rotor de cauda vermelho, esquis com faixas e pás com as pontas vermelha e branca.
+## O helicóptero é uma malha só com atlas de fotogrametria: pinta pela posição em metros (nariz em +Z, z -7..7,
+## esquis no y 0); vidros são achados pela cor da textura (azulados e escuros) e ficam como estão.
+const HELI_DEFAULT := "soberano"
+const HELI_SKULL := "res://assets/vehicles/skins/heli_caveira.png"
+const HELI_FIN := "res://assets/vehicles/skins/heli_coroa.png"
+const HELI_MURAL := "res://assets/vehicles/skins/heli_rajadas.png"
+const HELI_SHADER := """
+shader_type spatial;
+uniform sampler2D base_tex : source_color, filter_linear_mipmap;
+uniform sampler2D skull_tex : source_color, filter_linear_mipmap, repeat_disable;
+uniform sampler2D fin_tex : source_color, filter_linear_mipmap, repeat_disable;
+uniform sampler2D mural : source_color, filter_linear_mipmap, repeat_disable;
+uniform float part = 0.0;     // 0 corpo, 1 rotor principal, 2 rotor de cauda
+uniform vec4 skull = vec4(0.55, 1.9, 2.0, 2.25);   // centro z, centro y, largura, altura (m)
+uniform vec4 fin = vec4(-6.35, 3.45, 0.95, 0.71);
+uniform vec3 fan = vec3(-5.74, 2.15, 0.0);
+varying vec3 P;
+varying vec3 N;
+void vertex() { P = VERTEX; N = NORMAL; }
+vec4 decal(sampler2D tx, vec4 b, float s) {
+	float u = (s > 0.0 ? (b.x + b.z * 0.5 - P.z) : (P.z - b.x + b.z * 0.5)) / b.z;
+	float v = (b.y + b.w * 0.5 - P.y) / b.w;
+	if (u < 0.0 || u > 1.0 || v < 0.0 || v > 1.0) return vec4(0.0);
+	return texture(tx, vec2(u, v));
+}
+void fragment() {
+	vec3 t = texture(base_tex, UV).rgb;
+	float l = dot(t, vec3(0.3, 0.59, 0.11));
+	vec3 RED = vec3(0.78, 0.02, 0.04);
+	float ax = abs(P.x);
+	float met = 0.55;
+	float rou = 0.32;
+	vec3 col = vec3(0.025, 0.025, 0.03) + t * 0.22;      // preto brilhante (detalhes da textura por baixo)
+	if (part > 1.5) {
+		// rotor de cauda: pás pretas com a borda vermelha
+		float r = length(P.yz - fan.xy * vec2(0.0, 0.0) - vec2(2.15, -5.74));
+		col = mix(col, RED * (0.6 + l * 1.4), smoothstep(0.36, 0.40, r));
+	} else if (part > 0.5) {
+		// rotor principal: pás pretas, ponta vermelha com faixa branca
+		float r = length(P.xz - vec2(0.0, 1.724));
+		col = mix(col, RED * (0.7 + l), step(5.35, r));
+		col = mix(col, vec3(0.92) * (0.6 + l * 0.6), step(4.85, r) * (1.0 - step(5.15, r)));
+	} else {
+		float gl = smoothstep(0.02, 0.06, t.b - t.r);       // vidro (azulado na textura): fica como está
+		float sx = sign(P.x);
+		float side = smoothstep(0.3, 0.5, abs(N.x));
+		// rajadas nas laterais
+		vec2 mu = vec2((7.2 - P.z) / 14.4, (4.3 - P.y) / 4.3);
+		vec4 m = texture(mural, mu) * side;
+		// e em cima (as mesmas, deitadas)
+		float top = smoothstep(0.45, 0.7, N.y) * (1.0 - side);
+		vec4 mt = texture(mural, vec2(mu.x, 0.35 + P.x * 0.22)) * top;
+		m = m.a > mt.a ? m : mt;
+		col = mix(col, m.rgb * (0.62 + l * 1.3), m.a);
+		// nariz: presas vermelhas em V
+		float fr = smoothstep(0.35, 0.6, N.z) * step(4.9, P.z);
+		float y0 = 0.86 + 0.62 * ax;
+		float vs = (1.0 - smoothstep(0.05, 0.075, abs(P.y - y0))) * step(0.07, ax);
+		float vw = (1.0 - smoothstep(0.018, 0.03, abs(P.y - y0 - 0.17))) * step(0.12, ax);
+		col = mix(col, RED * (0.7 + l * 1.2), vs * fr);
+		col = mix(col, vec3(0.95) * (0.6 + l * 0.6), vw * fr);
+		// aro do rotor de cauda (duto) vermelho
+		float rr = length(vec2(P.z - fan.x, P.y - fan.y));
+		float ring = step(P.z, -5.0) * (smoothstep(0.5, 0.53, rr) - smoothstep(0.66, 0.69, rr));
+		col = mix(col, RED * (0.7 + l * 1.2), ring);
+		// esquis: faixas vermelhas
+		float sk = step(P.y, 0.26) * step(1.15, ax) * step(fract(P.z * 0.8), 0.3);
+		col = mix(col, RED * (0.7 + l * 1.2), sk);
+		// caveira com coroa (laterais) e coroa no leme
+		vec4 d = decal(skull_tex, skull, sx) * side;
+		col = mix(col, d.rgb * (0.7 + l * 0.8), d.a);
+		vec4 c = decal(fin_tex, fin, sx) * side * step(P.z, -5.2);
+		col = mix(col, c.rgb * (0.7 + l * 0.8), c.a);
+		met = mix(met, 0.15, max(d.a, c.a));
+		rou = mix(rou, 0.5, max(d.a, c.a));
+		col = mix(col, t, gl);
+		met = mix(met, 0.3, gl);
+		rou = mix(rou, 0.15, gl);
+	}
+	ALBEDO = col;
+	METALLIC = met;
+	ROUGHNESS = rou;
+	SPECULAR = 0.6;
+}
+"""
+static var _heli_sh: Shader
+
+## aplica a skin no helicóptero (raiz do helicopter.glb instanciado; vale antes ou depois dos pivôs dos rotores)
+static func apply_heli(model: Node3D, skin := HELI_DEFAULT) -> void:
+	if skin != "soberano":
+		return
+	if _heli_sh == null:
+		_heli_sh = Shader.new()
+		_heli_sh.code = HELI_SHADER
+	for nm in [["corpo", 0.0], ["main_rotor", 1.0], ["back_fan", 2.0]]:
+		var m := model.find_child(nm[0], true, false) as MeshInstance3D
+		if m == null or m.mesh == null:
+			continue
+		var base := m.mesh.surface_get_material(0)
+		var sm := ShaderMaterial.new()
+		sm.shader = _heli_sh
+		if base is BaseMaterial3D:
+			sm.set_shader_parameter("base_tex", (base as BaseMaterial3D).albedo_texture)
+		sm.set_shader_parameter("skull_tex", load(HELI_SKULL))
+		sm.set_shader_parameter("fin_tex", load(HELI_FIN))
+		sm.set_shader_parameter("mural", load(HELI_MURAL))
+		sm.set_shader_parameter("part", nm[1])
 		m.material_override = sm

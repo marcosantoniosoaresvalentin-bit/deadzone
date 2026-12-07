@@ -421,7 +421,7 @@ func _plane_skin() -> String:
 	var VS = load("res://scripts/veh_skin.gd")
 	var P: Dictionary = Game.profile
 	var best_lv := int(P.get("level", 1))
-	var skin := String(P.get("plane_skin", VS.PLANE_DEFAULT))
+	var skin := String(VS.equipped("aviao"))
 	var soc: Node = Game.tree().root.get_node_or_null("Social")
 	if soc == null or minfo.is_empty():
 		return skin

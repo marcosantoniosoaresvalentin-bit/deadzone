@@ -117,7 +117,7 @@ static func buggy() -> Dictionary:
 		var n := g.find_child(nm, true, false)
 		if n:
 			n.free()
-	VEH_SKIN.apply_buggy(g)
+	VEH_SKIN.apply_buggy(g, VEH_SKIN.equipped("carro"))
 	var W := []
 	for w in _wheels:
 		var wn := Node3D.new()
@@ -149,6 +149,7 @@ static func heli() -> Dictionary:
 	var g: Node3D = (load(HELI) as PackedScene).instantiate()
 	g.scale = Vector3.ONE * HELI_SCALE
 	body.add_child(g)
+	VEH_SKIN.apply_heli(g, VEH_SKIN.equipped("heli"))
 	for nm in HELI_HIDE:
 		var n := g.find_child(nm, true, false)
 		if n:

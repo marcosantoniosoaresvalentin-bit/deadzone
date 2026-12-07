@@ -205,7 +205,7 @@ func my_card() -> Dictionary:
 		"matches": int(P.matches), "rank": int(P.get("rank_pts", 0)), "pic": int(P.get("pic", 0)),
 		"bio": String(P.get("bio", "")), "hs": int(P.get("hs", 0)), "best": int(P.get("best_kills", 0)), "likes": int(P.get("likes", 0)),
 		"shirt": String(o.get("shirt", "")) if o is Dictionary else "", "shoes": load("res://scripts/outfit.gd").equipped("shoes"),
-		"ch": DZChar.mine(), "plane": String(P.get("plane_skin", load("res://scripts/veh_skin.gd").PLANE_DEFAULT))}
+		"ch": DZChar.mine(), "plane": String(load("res://scripts/veh_skin.gd").equipped("aviao"))}
 
 func card(id: String) -> Dictionary:
 	if id == me:

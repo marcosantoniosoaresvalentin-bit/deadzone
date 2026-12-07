@@ -1,6 +1,7 @@
 ## VESTUÁRIO / INVENTÁRIO DA CONTA (aba INVENTÁRIO do lobby): tudo o que o jogador tem.
 ##  - esquerda: categorias — ROUPAS (abre: Conjuntos, Camisas, Calças, Calçados), ACESSÓRIOS, ÓCULOS,
-##    MÁSCARAS, PINTURAS (dos veículos), GESTOS (emotes da roda) e OUTROS (Caixas, Cartões);
+##    MÁSCARAS, VEÍCULOS (skins de Avião, Helicóptero, Moto, Carro e Planador: o veículo aparece no meio,
+##    girando, no lugar do personagem), GESTOS (emotes da roda) e OUTROS (Caixas, Cartões);
 ##  - meio: o personagem do lobby (a câmera desliza para ele ficar entre os painéis; arrastar gira);
 ##  - direita: filtro por raridade (Todos, Lendário, Épico, Raro, Comum) e os cartões dos itens.
 ##    Tocar num cartão mostra o item no personagem (prova); EQUIPAR guarda; fechar desfaz a prova.
@@ -10,6 +11,7 @@ extends CanvasLayer
 
 const Outfit := preload("res://scripts/outfit.gd")
 const EM := preload("res://scripts/emotes.gd")
+const VS := preload("res://scripts/veh_skin.gd")
 const RED := Color(0.86, 0.12, 0.12)
 const INK := Color(0.035, 0.04, 0.05, 0.94)
 const LINE := Color(1, 1, 1, 0.1)
@@ -29,7 +31,8 @@ const CATS := [
 	["acess", "ACESSÓRIOS", "hat", []],
 	["oculos", "ÓCULOS", "glasses", []],
 	["masc", "MÁSCARAS", "mask", []],
-	["pint", "PINTURAS", "paint", []],
+	["veic", "VEÍCULOS", "car", [["aviao", "AVIÃO", "plane"], ["heli", "HELICÓPTERO", "heli"], ["moto", "MOTO", "moto"],
+		["carro", "CARRO", "car"], ["planador", "PLANADOR", "glider"]]],
 	["gest", "GESTOS", "gesture", []],
 	["pet", "PET", "paw", []],
 	["outros", "OUTROS", "box", [["caixa", "CAIXAS", "box"], ["cartao", "CARTÕES", "card"]]],
@@ -218,6 +221,7 @@ func show_cat(id: String) -> void:
 		return
 	cat = id
 	_pet_show(id == "pet")
+	_veh_show("", "")
 	sub = ""
 	sel = ""
 	_revert_preview()
@@ -299,6 +303,17 @@ func items() -> Array:
 		if sub == "" or sub == "pe":
 			for id in Outfit.SHOES:
 				out.append(_cloth(id, "shoes"))
+	elif cat == "veic":
+		for K in VS.KINDS:
+			var k := String(K[0])
+			if sub != "" and sub != k:
+				continue
+			var eq := VS.equipped(k)
+			out.append({"id": k + ":", "kind": "veh", "vk": k, "skin": "", "name": "Original · " + String(K[1]).capitalize(),
+				"desc": "Pintura original", "rar": "comum", "icon": VS.ICONS % [k, "padrao"], "on": eq == ""})
+			for S in VS.SKINS[k]:
+				out.append({"id": k + ":" + String(S[0]), "kind": "veh", "vk": k, "skin": String(S[0]), "name": String(S[1]),
+					"desc": String(S[3]), "rar": String(S[2]), "icon": VS.ICONS % [k, String(S[0])], "on": eq == String(S[0])})
 	elif cat == "pet":
 		out.append({"id": "aguia", "kind": "pet", "name": "Águia de Reconhecimento",
 			"desc": "Voa com você; no reconhecimento marca inimigos a até 100 m por 10 s (recarga de 120 s)",
@@ -346,6 +361,13 @@ func _fill() -> void:
 			if e.on:
 				sel = e.id
 				break
+	if cat == "veic":
+		var e := _cur()
+		if e.is_empty() and not L.is_empty():
+			sel = L[0].id
+			e = L[0]
+		if not e.is_empty():
+			_veh_show(String(e.vk), String(e.skin))
 	_foot_draw()
 
 func _card(e: Dictionary, size: Vector2) -> void:
@@ -428,6 +450,8 @@ func _pick(e: Dictionary) -> void:
 			Outfit.apply(lobby.ch, String(e.id))
 		elif e.kind == "shoes":
 			Outfit.apply_shoes(lobby.ch, String(e.id))
+		elif e.kind == "veh":
+			_veh_show(String(e.vk), String(e.skin))
 	_refresh_cards()
 	_foot_draw()
 
@@ -473,8 +497,16 @@ func _foot_draw() -> void:
 	d.size = Vector2(info.size.x - 140, 24)
 	d.clip_text = true
 	var on: bool = e.on
-	if e.kind == "pet":
+	if e.kind == "pet" or (e.kind == "veh" and on):
 		_big_btn(Vector2(w - 284, 0), Vector2(284, 76), "EQUIPADO", false, func(): pass)
+		return
+	if e.kind == "veh":
+		_big_btn(Vector2(w - 284, 0), Vector2(284, 76), "EQUIPAR", true, func():
+			VS.set_equipped(String(e.vk), String(e.skin))
+			if lobby and lobby.has_method("veh_skins_changed"):
+				lobby.veh_skins_changed()
+			_refresh_cards()
+			_foot_draw())
 		return
 	_big_btn(Vector2(w - 284, 0), Vector2(284, 76), "REMOVER" if on else "EQUIPAR", not on, func():
 		var slot: String = e.kind
@@ -599,11 +631,51 @@ func _pet_show(on: bool) -> void:
 		tw.tween_interval(randf_range(1.0, 2.2))
 		prev = a
 
+## VEÍCULOS: o veículo escolhido aparece no lugar do personagem, girando devagar (kind "" = tira)
+var _veh: Node3D
+var _veh_key := ""
+func _veh_show(kind: String, skin: String) -> void:
+	if lobby == null:
+		return
+	var key := kind + ":" + skin
+	if kind != "" and key == _veh_key and _veh and is_instance_valid(_veh):
+		return
+	if _veh and is_instance_valid(_veh):
+		_veh.queue_free()
+	_veh = null
+	_veh_key = ""
+	lobby.ch.visible = kind == ""
+	if kind == "":
+		return
+	_veh_key = key
+	var m: Node3D = VS.showcase(kind)
+	if skin != "":
+		VS.apply(kind, m, skin)
+	var bb: AABB = VS.bounds(m)
+	# cabe no espaço livre entre os painéis (na distância do personagem: uns 1,2 m de largura)
+	var cam: Camera3D = lobby.get_viewport().get_camera_3d()
+	var dist := cam.global_position.distance_to(lobby.ch.global_position + Vector3(0, 0.9, 0)) if cam else 3.0
+	var vis_h := 2.0 * dist * tan(deg_to_rad((cam.fov if cam else 38.0) * 0.5))
+	var free_w := vis_h * (_px - LEFT_W) / _vs.y
+	var big := maxf(maxf(bb.size.x, bb.size.z), bb.size.y * 1.6)
+	var k := minf(free_w * 0.85, vis_h * 0.75) / maxf(big, 0.01)
+	var holder := Node3D.new()
+	m.scale = Vector3.ONE * k
+	m.position = -bb.get_center() * k
+	holder.add_child(m)
+	holder.position = lobby.ch.position + Vector3(0, 0.88, 0)
+	holder.rotation.y = 0.6
+	lobby.add_child(holder)
+	_veh = holder
+	var tw := holder.create_tween().set_loops()
+	tw.tween_property(holder, "rotation:y", 0.6 + TAU, 14.0).from(0.6)
+
 func close() -> void:
 	if _closing:
 		return
 	_closing = true
 	_pet_show(false)
+	_veh_show("", "")
 	_revert_preview()
 	if lobby:
 		_slide_cam(false)

@@ -296,7 +296,8 @@ func _scene3d() -> void:
 	blob.position = Vector3(0, 0.005, 0)
 	add_child(blob)
 	var bug := DZLobbyScene.vehicle("res://assets/vehicles/buggy.glb", 3.9)
-	preload("res://scripts/veh_skin.gd").apply_buggy(bug)
+	preload("res://scripts/veh_skin.gd").apply_buggy(bug, preload("res://scripts/veh_skin.gd").equipped("carro"))
+	_veh["carro"] = bug
 	bug.position = BUGGY_AT
 	bug.rotation.y = BUGGY_YAW
 	add_child(bug)
@@ -304,6 +305,8 @@ func _scene3d() -> void:
 	heli.position = HELI_AT
 	heli.rotation.y = HELI_YAW
 	add_child(heli)
+	preload("res://scripts/veh_skin.gd").apply_heli(heli, preload("res://scripts/veh_skin.gd").equipped("heli"))
+	_veh["heli"] = heli
 	ch = DZChar.make("f" if OS.get_cmdline_user_args().has("--fem") else DZChar.mine())
 	add_child(ch)
 	Outfit.apply_all(ch)
@@ -838,6 +841,14 @@ func _team_go(d: Dictionary) -> void:
 	Game.sel["match"] = d
 	Game.save()
 	Game.go_match()
+
+## veículos do cenário (buggy, helicóptero): trocou a skin no inventário -> pinta de novo
+var _veh := {}
+func veh_skins_changed() -> void:
+	var VS = preload("res://scripts/veh_skin.gd")
+	for k in _veh:
+		if is_instance_valid(_veh[k]):
+			VS.apply(String(k), _veh[k], VS.equipped(String(k)))
 
 ## NOVIDADES (cards da atualização; dados em scripts/news.gd)
 func news() -> void:
