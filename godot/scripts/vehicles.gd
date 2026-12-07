@@ -283,6 +283,7 @@ func _physics_process_dz(dt: float) -> void:
 	if _park_t <= 0.0:
 		_park_t = 0.5
 		_park()
+		_skins()
 	_t -= dt
 	if _t > 0.0:
 		return
@@ -502,6 +503,41 @@ static func _throw(sv: Vector3, center: Vector3, side: Vector3, c: Vector3) -> V
 	var v := dir * push
 	v.y = clampf(3.0 + sp * 0.05, 3.0, 4.0)
 	return v
+
+## ---------------- skins: o veículo do mapa é sempre o original; quem dirige mostra a skin dele ----------------
+const SKIN_KIND := {"buggy": "carro", "heli": "heli", "moto": "moto", "glider": "planador"}
+
+static func kind_of(v) -> String:
+	return String(SKIN_KIND.get(String(v.KIND), ""))
+
+## skin que o motorista daquele veículo mostra ("" = ninguém dirigindo / sem skin)
+func _want_skin(v) -> String:
+	if v.dead:
+		return String(v.get_meta("skin", ""))
+	if v.driver != null:
+		return preload("res://scripts/veh_skin.gd").equipped(kind_of(v))
+	if String(v.rdrv) != "":
+		return String(v.get_meta("rskin", ""))
+	return ""
+
+## parceiro/inimigo dirigindo avisa a skin dele (match_net.gd)
+func net_skin(i: int, skin: String) -> void:
+	if i >= 0 and i < list.size():
+		list[i].set_meta("rskin", skin)
+
+func _skins() -> void:
+	for v in list:
+		var s := _want_skin(v)
+		if s == String(v.get_meta("skin", "")):
+			continue
+		v.set_meta("skin", s)
+		var g = null
+		for c in v.find_children("*", "Node3D", true, false):
+			if c.has_meta("skin_g"):
+				g = c.get_meta("skin_g")
+				break
+		if g != null and is_instance_valid(g):
+			preload("res://scripts/veh_skin.gd").apply(kind_of(v), g, s)
 
 func _physics_process(dt: float) -> void:
 	var t0 := Time.get_ticks_usec()

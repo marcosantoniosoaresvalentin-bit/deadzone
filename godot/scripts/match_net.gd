@@ -305,6 +305,7 @@ func _peer_state(pid: String, m: Dictionary) -> void:
 		var V = get_parent().get("vehicles")
 		if V:
 			V.net_apply(e.vh, pid, m)
+			V.net_skin(e.vh, String(m.get("vk", "")))
 	e.dhp = float(m.get("dhp", 0))
 	e["k"] = int(m.get("k", -1))
 	e["dg"] = int(m.get("dg", -1))
@@ -337,6 +338,7 @@ func _peer_state(pid: String, m: Dictionary) -> void:
 		c.scale = Vector3.ONE * 0.82
 		add_child(c)
 		c.colors(Color(0.25, 0.55, 0.9), Color(0.95, 0.95, 0.95))
+		c.skin(String(m.get("pq", "")))           # paraquedas com a skin de quem está caindo
 		c.open(float(e.trot))
 		e.chute = c
 	elif not chute_on and e.chute != null:
@@ -448,6 +450,10 @@ func _send_me() -> void:
 		"o": OF.equipped(), "t": OF.equipped("shoes"), "p": OF.equipped("pants"), "c": DZChar.mine(), "b": int(player.inv.bag),
 		# números ao vivo para quem está assistindo (espectador.gd): abates, dano, tempo vivo e foto
 		"k": int(bots.kills), "dg": int(bots.dmg_by_player), "tm": int(get_parent().get("alive_t")), "pic": int(Game.profile.get("pic", 0))}
+	if int(player.air) != 0:
+		var pq: String = preload("res://scripts/veh_skin.gd").equipped("paraquedas")
+		if pq != "":
+			st["pq"] = pq
 	var pt = get_parent().get("pet")
 	if pt and pt.recon_left() > 0.0:
 		st["eg"] = true
@@ -457,6 +463,9 @@ func _send_me() -> void:
 		st["vs"] = int(player.veh_seat)
 		if player.veh_seat == 0 and player.veh.rdrv == "":
 			st.merge(player.veh.net_state())
+			var vk: String = preload("res://scripts/veh_skin.gd").equipped(V.kind_of(player.veh))
+			if vk != "":
+				st["vk"] = vk
 	mq.publish(room + "s/" + me, st)
 
 # ---------------- tiros dos parceiros (o gun chama como na Vila) ----------------
