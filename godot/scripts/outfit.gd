@@ -65,7 +65,7 @@ static func apply_shoes(root: Node3D, id: String) -> void:
 	mi.mesh = load("res://scripts/outfit_shoe.gd").mesh(body)
 	mi.skin = body.skin
 	body.get_parent().add_child(mi)
-	mi.skeleton = mi.get_path_to(body.get_node(body.skeleton))
+	mi.skeleton = mi.get_path_to(skel(body))
 	var mat := ShaderMaterial.new()
 	if _shoe_shader == null:
 		_shoe_shader = load("res://assets/outfit/tenis.gdshader")
@@ -93,7 +93,7 @@ static func apply(root: Node3D, id: String) -> void:
 	mi.mesh = shirt_mesh(body)
 	mi.skin = body.skin
 	body.get_parent().add_child(mi)
-	mi.skeleton = mi.get_path_to(body.get_node(body.skeleton))
+	mi.skeleton = mi.get_path_to(skel(body))
 	var mat := ShaderMaterial.new()
 	if _shader == null:
 		_shader = load("res://assets/outfit/camiseta.gdshader")
@@ -172,7 +172,7 @@ static func _part(a: Array, body: MeshInstance3D, torso: Dictionary, o: Dictiona
 	var I: PackedInt32Array = a[Mesh.ARRAY_INDEX]
 	var nb: int = B.size() / V.size()
 	var sk: Skin = body.skin
-	var skel: Skeleton3D = body.get_node(body.skeleton)
+	var sk3: Skeleton3D = skel(body)
 	# normal média por posição (vértices repetidos nas costuras da textura recebem o mesmo deslocamento: sem rasgos)
 	var nsum := {}
 	for i in V.size():
@@ -201,7 +201,7 @@ static func _part(a: Array, body: MeshInstance3D, torso: Dictionary, o: Dictiona
 				bi = B[i * nb + k]
 		var bname: String = sk.get_bind_name(bi)
 		if bname == "":
-			bname = skel.get_bone_name(sk.get_bind_bone(bi))
+			bname = sk3.get_bone_name(sk.get_bind_bone(bi))
 		var p: Vector3 = V[i]
 		var is_arm := bname.ends_with("Arm") and not bname.ends_with("ForeArm")
 		if not is_arm and not torso.has(bname):
@@ -295,3 +295,15 @@ static func _part(a: Array, body: MeshInstance3D, torso: Dictionary, o: Dictiona
 			tri = [a1, a2, a0]
 	o.V = oV; o.N = oN; o.B = oB; o.W = oW; o.UV = oUV; o.UV2 = oUV2; o.C = oC; o.I = oI
 	return nb
+
+## esqueleto de uma malha com ossos. No Godot 4.7 o caminho "skeleton" dos modelos importados vem vazio
+## (vale o Skeleton3D pai); no 4.3 vinha preenchido. Funciona nos dois casos.
+static func skel(mi: MeshInstance3D) -> Skeleton3D:
+	if not mi.skeleton.is_empty() and mi.has_node(mi.skeleton):
+		var s = mi.get_node(mi.skeleton)
+		if s is Skeleton3D:
+			return s
+	var n: Node = mi.get_parent()
+	while n != null and not (n is Skeleton3D):
+		n = n.get_parent()
+	return n as Skeleton3D

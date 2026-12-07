@@ -159,7 +159,7 @@ func _fem_lod(b: Node3D) -> Array:
 		lo.transform = hi.transform
 		lo.visible = false
 		hi.get_parent().add_child(lo)
-		lo.skeleton = lo.get_path_to(hi.get_node(hi.skeleton))
+		lo.skeleton = lo.get_path_to(preload("res://scripts/outfit.gd").skel(hi))
 		out.append([hi, lo])
 	return out
 

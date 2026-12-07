@@ -27,6 +27,7 @@ static var _started := false
 
 ## chamado uma vez, logo depois da atualização (tela Start)
 static func init() -> void:
+	_hook_skins()
 	if _started:
 		return
 	_started = true
@@ -130,3 +131,18 @@ static func fps_cap() -> int:
 static func apply_fps() -> void:
 	Engine.max_fps = fps_cap()
 	Engine.max_physics_steps_per_frame = 3
+
+## Godot 4.7: as malhas com ossos dos modelos importados (.glb) chegam com o caminho do esqueleto vazio e
+## aí ficam paradas na pose de modelagem (o 4.3 preenchia ".."). Toda malha com ossos que entra na cena
+## direto embaixo de um Skeleton3D ganha o caminho certo: personagem, bots, roupas, animais.
+static func _hook_skins() -> void:
+	var t := Engine.get_main_loop() as SceneTree
+	if t and not t.node_added.is_connected(_skin_fix):
+		t.node_added.connect(_skin_fix)
+
+static func _skin_fix(n: Node) -> void:
+	var m := n as MeshInstance3D
+	if m == null or not m.skeleton.is_empty() or not (m.get_parent() is Skeleton3D):
+		return
+	if m.skin != null or (m.mesh != null and m.mesh.get_surface_count() > 0 and (m.mesh.surface_get_format(0) & Mesh.ARRAY_FORMAT_BONES) != 0):
+		m.skeleton = NodePath("..")

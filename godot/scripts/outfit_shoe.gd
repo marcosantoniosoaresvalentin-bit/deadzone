@@ -60,7 +60,7 @@ static func mesh(body: MeshInstance3D) -> ArrayMesh:
 	var I: PackedInt32Array = a[Mesh.ARRAY_INDEX]
 	var nb: int = B.size() / V.size()
 	var sk: Skin = body.skin
-	var skel: Skeleton3D = body.get_node(body.skeleton)
+	var skel: Skeleton3D = _skel(body)
 	var nsum := {}
 	for i in V.size():
 		var k := Vector3i((V[i] * 20.0).round())
@@ -303,3 +303,15 @@ static func mesh(body: MeshInstance3D) -> ArrayMesh:
 	_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], {}, Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS if nb == 8 else 0)
 	print("tênis: %d vértices, %d triângulos" % [cnt, tri.size() / 3])
 	return _mesh
+
+## esqueleto de uma malha com ossos. No Godot 4.7 o caminho "skeleton" dos modelos importados vem vazio
+## (vale o Skeleton3D pai); no 4.3 vinha preenchido. Funciona nos dois casos.
+static func _skel(mi: MeshInstance3D) -> Skeleton3D:
+	if not mi.skeleton.is_empty() and mi.has_node(mi.skeleton):
+		var s = mi.get_node(mi.skeleton)
+		if s is Skeleton3D:
+			return s
+	var n: Node = mi.get_parent()
+	while n != null and not (n is Skeleton3D):
+		n = n.get_parent()
+	return n as Skeleton3D
