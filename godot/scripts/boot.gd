@@ -152,11 +152,13 @@ func _mount_installed() -> void:
 
 func _check() -> void:
 	_phase = "check"
+	if http:
+		http.queue_free()
 	http = HTTPRequest.new()
 	http.timeout = 8.0
 	add_child(http)
 	http.request_completed.connect(_on_version)
-	if http.request(base_url + VFILE) != OK:
+	if http.request(base_url + VFILE + "?t=%d" % Time.get_unix_time_from_system()) != OK:
 		_offline()
 
 func _on_version(result: int, code: int, _h: PackedStringArray, body: PackedByteArray) -> void:
@@ -340,10 +342,13 @@ func _install() -> void:
 	var part := DIR + "/dl.part"
 	var want := str(remote.get("sha256", ""))
 	if want != "" and FileAccess.get_sha256(part) != want:
-		DirAccess.remove_absolute(part)      # arquivo estragado: baixa de novo
+		# arquivo estragado ou trocado no servidor no meio do download (saiu uma versão mais nova):
+		# apaga e pergunta de novo qual é a versão atual antes de baixar outra vez
+		DirAccess.remove_absolute(part)
+		DirAccess.remove_absolute(DIR + "/dl.json")
 		status.text = "ARQUIVO COM ERRO"
 		info.text = "Baixando de novo"
-		_phase = "retry"
+		_phase = "recheck"
 		_wait = 2.0
 		return
 	var fname := "game_%d.pck" % int(remote.build)
@@ -386,12 +391,12 @@ func _process(dt: float) -> void:
 				_th.wait_to_finish()
 				status.text = "CONEXÃO PERDIDA"
 				info.text = "Tentando de novo..."
-				_phase = "retry"
+				_phase = "recheck"      # pode ter saído versão nova enquanto baixava
 				_wait = 3.0
-		"retry":
+		"recheck":
 			_wait -= dt
 			if _wait <= 0.0:
-				_start_download()
+				_check()
 		"go":
 			_wait -= dt
 			if _wait <= 0.0:
