@@ -1,5 +1,5 @@
 ## Mapa real do Deadzone (4 × 4 km), convertido do jogo antigo em blocos de 256 m (res://map/tiles):
-## terreno com os 4 solos, prédios por fora (vistos de longe) e por dentro (só de perto), árvores e objetos
+## terreno com os 4 solos, prédios por fora (vistos de longe) e por dentro (só de perto), objetos
 ## repetidos em MultiMesh, colisões (paredes, muros, pisos e chão), mar.
 class_name DZMap
 extends Node3D
@@ -15,7 +15,8 @@ static func tile_paths() -> Array:
 		out.append("res://map/tiles/t_%s.scn" % k)
 	return out
 
-func build() -> void:
+## trees: árvores (scripts/arvores.gd) só no clássico/ranqueado; o Contra Squad usa o mapa sem elas
+func build(trees := true) -> void:
 	for p in tile_paths():
 		var ps: PackedScene = ResourceLoader.load_threaded_get(p) if ResourceLoader.load_threaded_get_status(p) == ResourceLoader.THREAD_LOAD_LOADED else load(p)
 		if ps:
@@ -23,6 +24,10 @@ func build() -> void:
 	_sea()
 	_ramps()
 	add_child(load("res://scripts/base_militar.gd").new())
+	if trees and Game.sel.get("tab", "br") != "sq":
+		var t: Node3D = load("res://scripts/arvores.gd").new()
+		t.name = "Arvores"
+		add_child(t)
 
 ## ESCADAS: cada rampa do jogo antigo vira uma cunha sólida (do chão do lance até o degrau de cima):
 ## dá para subir andando (inclinação menor que o limite do personagem) e não sobra vão embaixo/atrás da
