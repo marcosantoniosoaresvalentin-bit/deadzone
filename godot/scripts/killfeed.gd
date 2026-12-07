@@ -35,7 +35,7 @@ func weapon_icon(w: String) -> Texture2D:
 			tex = load("res://assets/icons/hud/fist.svg")
 		"veiculo":
 			tex = load("res://assets/icons/hud/car.svg")
-		"zona":
+		"zona", "agua":
 			tex = null
 		_:
 			var path := "res://assets/icons/loot/%s.png" % key

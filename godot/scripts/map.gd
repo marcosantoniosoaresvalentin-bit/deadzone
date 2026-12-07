@@ -65,27 +65,60 @@ func _ramps() -> void:
 		cs.position = c
 		body.add_child(cs)
 
+## MAR: a água animada (ondinhas, brilho) só no quadrado em volta do gás do começo da partida (onde dá para
+## nadar, swim.gd); para fora dele, até o horizonte, uma água lisa e barata (sem efeito por pixel), para não
+## pesar quando a tela está cheia de mar (avião, paraquedas). Embaixo, o fundo do mar (y -14) com piso
+## invisível, para quem mergulha não cair onde o terreno do mapa acaba.
+const SEA_C := Vector2(-19.0, -31.0)
+const SEA_IN := 3700.0          # lado do quadrado com a água animada (o gás começa com raio 1790)
+const SEA_OUT := 12000.0
 func _sea() -> void:
 	var sea := MeshInstance3D.new()
 	var pm := PlaneMesh.new()
-	pm.size = Vector2(12000, 12000)
-	pm.subdivide_width = 0
+	pm.size = Vector2(SEA_IN, SEA_IN)
 	sea.mesh = pm
 	var wm := ShaderMaterial.new()
 	wm.shader = load("res://map/shaders/water.gdshader")
 	sea.material_override = wm
 	sea.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	sea.position = Vector3(SEA_C.x, 0, SEA_C.y)
 	add_child(sea)
+	# para fora: 4 faixas lisas em volta do quadrado
+	var om := StandardMaterial3D.new()
+	om.albedo_color = Color(0.13, 0.33, 0.47)
+	om.roughness = 0.35
+	om.metallic = 0.2
+	om.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX
+	var h := SEA_IN * 0.5
+	var far := SEA_OUT * 0.5
+	for r in [[0.0, -(h + far) * 0.5, SEA_OUT, far - h], [0.0, (h + far) * 0.5, SEA_OUT, far - h],
+			[-(h + far) * 0.5, 0.0, far - h, SEA_IN], [(h + far) * 0.5, 0.0, far - h, SEA_IN]]:
+		var mi := MeshInstance3D.new()
+		var q := PlaneMesh.new()
+		q.size = Vector2(r[2], r[3])
+		mi.mesh = q
+		mi.material_override = om
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.position = Vector3(SEA_C.x + r[0], 0, SEA_C.y + r[1])
+		add_child(mi)
 	var deep := MeshInstance3D.new()
 	var dm := PlaneMesh.new()
-	dm.size = Vector2(12000, 12000)
+	dm.size = Vector2(SEA_IN, SEA_IN)
 	deep.mesh = dm
 	var mm := StandardMaterial3D.new()
 	mm.albedo_color = Color("0d3550")
 	mm.roughness = 0.97
+	mm.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX
 	deep.material_override = mm
-	deep.position.y = -14.05
+	deep.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	deep.position = Vector3(SEA_C.x, -14.05, SEA_C.y)
 	add_child(deep)
+	var floor := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	cs.shape = WorldBoundaryShape3D.new()
+	floor.add_child(cs)
+	floor.position.y = -14.05
+	add_child(floor)
 
 ## altura do chão (terreno, rua, telhado) num ponto: raio de cima para baixo
 func ground(x: float, z: float, from_y := 400.0) -> float:

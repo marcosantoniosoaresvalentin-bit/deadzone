@@ -218,6 +218,15 @@ func _ready() -> void:
 	add_child(gear)
 	wind = _loop2d("res://assets/sfx/ar/vento.ogg")
 	flutter = _loop2d("res://assets/sfx/ar/velame.ogg")
+	swim = load("res://scripts/swim.gd").new()
+	swim.name = "Nado"
+	swim.p = self
+	add_child(swim)
+
+## natação (swim.gd)
+var swim: Node
+func swimming() -> bool:
+	return swim != null and swim.active
 
 func _loop2d(path: String) -> AudioStreamPlayer:
 	var p := AudioStreamPlayer.new()
@@ -261,6 +270,9 @@ func jump() -> void:
 		return
 	if air != Air.NONE or busy > 0.0 or dead or downed or reviving:
 		return
+	if swimming():
+		swim.jump()
+		return
 	cancel_use()
 	if stance != Stance.STAND:
 		set_stance(Stance.STAND)      # pular agachado/deitado = levantar
@@ -282,14 +294,14 @@ func jump() -> void:
 func toggle_crouch() -> void:
 	if emote != "":
 		stop_emote()
-	if busy > 0.0 or downed:
+	if busy > 0.0 or downed or swimming():
 		return
 	set_stance(Stance.STAND if stance == Stance.CROUCH else Stance.CROUCH)
 
 func toggle_prone() -> void:
 	if emote != "":
 		stop_emote()
-	if busy > 0.0 or downed:
+	if busy > 0.0 or downed or swimming():
 		return
 	set_stance(Stance.STAND if stance == Stance.PRONE else Stance.PRONE)
 
@@ -370,6 +382,10 @@ func _physics_process_dz(dt: float) -> void:
 		return
 	if emote != "":
 		_emote_process(dt)
+		return
+	if swim and swim.check():
+		swim.process(dt)
+		_ground_cam(dt, false)
 		return
 	var aiming: bool = gun != null and gun.ads
 	var f := Vector3(sin(yaw), 0, cos(yaw)) * -1.0
@@ -848,8 +864,10 @@ func _keep_off_sea() -> void:
 		var k := clampf(1.0 - p.y / 160.0, 0.15, 1.0) if not far else 1.0
 		velocity.x = lerpf(velocity.x, to.x * 16.0, 0.06 * k)
 		velocity.z = lerpf(velocity.z, to.z * 16.0, 0.06 * k)
-	if p.y < -2.0:
-		_to_beach()
+	if p.y < -0.4 and not DZSteps.arena:
+		_fall_v = 0.0                 # caiu na água: sem dano de queda, vai nadar
+		velocity.y = 0.0
+		_touchdown()
 
 func _to_beach() -> void:
 	var p := Vector2(global_position.x, global_position.z)
@@ -1253,6 +1271,8 @@ func _unholster(slot: int) -> void:
 
 ## senta no veículo (o gerente de veículos chama)
 func enter_vehicle(v, seat_i := 0) -> void:
+	if swim:
+		swim.reset()
 	if emote != "":
 		stop_emote()
 	cancel_use()
@@ -1415,6 +1435,18 @@ func _rope_process(dt: float) -> void:
 		_veh_slot = -1
 
 ## zona: perde vida direto (o colete não segura)
+## sem fôlego embaixo d'água (swim.gd)
+func drown_hurt(amount: float) -> void:
+	if dead or amount <= 0.0 or immortal:
+		return
+	hp -= amount
+	if hurt_cb.is_valid():
+		hurt_cb.call(amount * 0.35)
+	if hp <= 0.0:
+		hp = 0.0
+		killer = "agua"
+		_die()
+
 func zone_hurt(amount: float) -> void:
 	if dead or amount <= 0.0 or immortal:
 		return
@@ -1455,6 +1487,8 @@ func flashed(bt: float, dt: float) -> void:
 	shake(0.5)
 
 func _die() -> void:
+	if swim:
+		swim.reset()
 	_eject()
 	if feed_cb.is_valid() and not dead:
 		feed_cb.call(false)

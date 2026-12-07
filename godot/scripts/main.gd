@@ -625,7 +625,7 @@ func _on_dead() -> void:
 		if bots:
 			bots._wipe_check(0)
 		var k0 := String(player.killer)
-		if k0 != "" and k0 != "zona" and k0.split("|")[0] != "":
+		if k0 != "" and k0 != "zona" and k0 != "agua" and k0.split("|")[0] != "":
 			_feed(k0.split("|")[0], false)
 		get_tree().create_timer(2.0).timeout.connect(func():
 			if is_instance_valid(player):
@@ -640,7 +640,7 @@ func _on_dead() -> void:
 	if ended:
 		return
 	var k := String(player.killer)
-	if k != "" and k != "zona" and k.split("|")[0] != "":
+	if k != "" and k != "zona" and k != "agua" and k.split("|")[0] != "":
 		_feed(k.split("|")[0], false)
 	publish_result()
 	# equipe: se ainda tem parceiro de pé, você acompanha a equipe até o fim (vitória ou derrota da equipe)
@@ -824,7 +824,9 @@ func _feed_me(knock: bool) -> void:
 	var k := {}
 	var w := "zona"
 	var ks := String(player.killer)
-	if ks != "" and ks != "zona":
+	if ks == "agua":
+		w = "agua"
+	elif ks != "" and ks != "zona":
 		var parts := ks.split("|")
 		if parts[0] != "":
 			k = {"n": parts[0], "pic": feed.bot_pic(parts[0])}

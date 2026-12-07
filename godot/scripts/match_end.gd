@@ -614,6 +614,8 @@ func _sub_text(sub: RichTextLabel) -> void:
 		var k := String(res.get("killer", ""))
 		if k == "zona":
 			s = "Eliminado [color=#ff3b3b]pela zona[/color]"
+		elif k == "agua":
+			s = "Eliminado [color=#ff3b3b]afogado[/color]"
 		elif k == "|veiculo":
 			s = "Eliminado [color=#ff3b3b]por um veículo[/color]"
 		elif k != "":

@@ -281,8 +281,8 @@ uniform sampler2D skull_tex : source_color, filter_linear_mipmap, repeat_disable
 uniform sampler2D fin_tex : source_color, filter_linear_mipmap, repeat_disable;
 uniform sampler2D mural : source_color, filter_linear_mipmap, repeat_disable;
 uniform float part = 0.0;     // 0 corpo, 1 rotor principal, 2 rotor de cauda
-uniform vec4 skull = vec4(0.55, 1.9, 2.0, 2.25);   // centro z, centro y, largura, altura (m)
-uniform vec4 fin = vec4(-6.35, 3.45, 0.95, 0.71);
+uniform vec4 skull = vec4(0.72, 1.98, 1.6, 1.8);   // centro z, centro y, largura, altura (m)
+uniform vec4 fin = vec4(-5.98, 3.46, 0.66, 0.495);
 uniform vec3 fan = vec3(-5.74, 2.15, 0.0);
 varying vec3 P;
 varying vec3 N;

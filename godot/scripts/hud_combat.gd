@@ -943,7 +943,7 @@ func _use(key: String) -> void:
 func _process_dz(dt: float) -> void:
 	if player == null:
 		return
-	var ground: bool = player.air == DZPlayer.Air.NONE and not player.dead and player.veh == null and player.rope.is_empty()
+	var ground: bool = player.air == DZPlayer.Air.NONE and not player.dead and player.veh == null and player.rope.is_empty() and not player.swimming()
 	var has_w: bool = gun.has_weapon()
 	var armed: bool = has_w or gun.throw_key != ""
 	var free: bool = not bag_panel.is_open()
@@ -1373,6 +1373,12 @@ func _draw_status(vs: Vector2, c: Vector2) -> void:
 		draw_rect(Rect2(cx - Vector2(9, 3), Vector2(18, 6)), Color.WHITE)
 	if player.boost > 0.0:
 		draw_rect(Rect2(p + Vector2(0, -7), Vector2(w * player.boost / 100.0, 4)), YEL)
+	# fôlego (nadando embaixo d'água): barra azul em cima da vida; acabando, fica vermelha
+	if player.swim and (player.swim.active or player.swim.breath < 0.999) and player.swim.breath < 0.999:
+		var bk: float = player.swim.breath
+		var bp := p + Vector2(w * 0.25, -20)
+		draw_rect(Rect2(bp - Vector2(2, 2), Vector2(w * 0.5 + 4, 10)), Color(0, 0, 0, 0.45))
+		draw_rect(Rect2(bp, Vector2(w * 0.5 * bk, 6)), Color(0.35, 0.8, 1.0) if bk > 0.25 else Color(0.95, 0.3, 0.25))
 	# capacete e colete (à esquerda da vida)
 	var ix := p.x - 70.0
 	for e in [[player.inv.helmet, player.inv.helmet_hp], [player.inv.vest, player.inv.vest_hp]]:

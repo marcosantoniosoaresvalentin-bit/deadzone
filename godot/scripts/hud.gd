@@ -15,6 +15,8 @@ var b_jump: Button
 var b_run: Button             # corrida (modo Manual)
 var b_crouch: Button
 var b_prone: Button
+var b_swim_up: Button         # natação: subir / mergulhar (segurar)
+var b_swim_dn: Button
 var b_leap: Button
 var b_chute: Button
 var b_eye: Button            # olhadinha: segura e arrasta para os lados (só a câmera vira)
@@ -85,6 +87,17 @@ func _ready() -> void:
 	_corner(b_crouch, 1, 1, Vector2(-262, -112))
 	tb(b_crouch, {"down": _crouch_down, "up": _crouch_up})
 	img(b_crouch, "agachar")
+	# natação: segurar para subir (lugar do pulo) e para mergulhar (lugar do agachar)
+	b_swim_up = _ibtn(root, "jump", 108.0)
+	_corner(b_swim_up, 1, 1, Vector2(-146, -160))
+	tb(b_swim_up, {"down": func(): _swim_hold(true, true), "up": func(): _swim_hold(true, false)})
+	img(b_swim_up, "subir")
+	b_swim_dn = _ibtn(root, "crouch", 96.0)
+	_corner(b_swim_dn, 1, 1, Vector2(-268, -118))
+	tb(b_swim_dn, {"down": func(): _swim_hold(false, true), "up": func(): _swim_hold(false, false)})
+	img(b_swim_dn, "descer")
+	b_swim_up.visible = false
+	b_swim_dn.visible = false
 	b_prone = _ibtn(root, "prone", 82.0)
 	_corner(b_prone, 1, 1, Vector2(-236, -214))
 	tb(b_prone, {"down": func(): player.toggle_prone()})
@@ -169,7 +182,18 @@ func open_settings() -> void:
 	get_parent().add_child(settings_layer)
 
 ## solta tudo o que estava apertado (andar, olhar, atirar): o jogador fica parado
+func _swim_hold(up: bool, on: bool) -> void:
+	if player.swim == null:
+		return
+	if up:
+		player.swim.up_held = on
+	else:
+		player.swim.down_held = on
+
 func release_all() -> void:
+	if player and player.swim:
+		player.swim.up_held = false
+		player.swim.down_held = false
 	_touch.clear()
 	_held.clear()
 	_stick_id = -1
@@ -459,9 +483,15 @@ func _process_dz(dt: float) -> void:
 	b_leap.visible = a == DZPlayer.Air.PLANE
 	b_chute.visible = a == DZPlayer.Air.FALL and player.air_t > 1.0
 	var up_ok: bool = ground and not player.downed and player.reviving == null
-	b_jump.visible = up_ok
-	b_crouch.visible = up_ok
-	b_prone.visible = up_ok
+	var sw: bool = player.swimming()
+	b_jump.visible = up_ok and not sw
+	b_crouch.visible = up_ok and not sw
+	b_prone.visible = up_ok and not sw
+	b_swim_up.visible = up_ok and sw
+	b_swim_dn.visible = up_ok and sw
+	if sw:
+		_light(b_swim_up, player.swim.up_held)
+		_light(b_swim_dn, player.swim.down_held)
 	b_eye.visible = not player.dead
 	if not b_eye.visible:
 		player.free_on = false

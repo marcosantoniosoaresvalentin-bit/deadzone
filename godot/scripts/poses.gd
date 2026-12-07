@@ -18,7 +18,8 @@
 ## ProneCrawl (rastejar: cotovelo e joelho opostos puxam o corpo), GetUp (levanta),
 ## CrouchIdle / CrouchWalk (agachado parado / andando), JumpUp (impulso), JumpAir (no ar), Land (aterrissagem),
 ## Walk / Run (andar / correr, com os pés presos no chão; substituem os de animação pronta),
-## FreeFall / FreeDive (queda livre de barriga / mergulho), ChuteHang / ChuteL / ChuteR / ChuteBrake (no paraquedas).
+## FreeFall / FreeDive (queda livre de barriga / mergulho), ChuteHang / ChuteL / ChuteR / ChuteBrake (no paraquedas),
+## SwimIdle / Swim / SwimUnder / SwimDown / SwimUp (boiando, crawl, nado de peito embaixo d'água, mergulhando, subindo).
 extends RefCounted
 
 const FPS := 30.0
@@ -1156,6 +1157,135 @@ static func _key(out: Animation, tr: Dictionary, hp: int, t: float, P: Dictionar
 	var hy: float = _hipref if P.hip < 0.0 else _ground + P.hip * _H
 	out.position_track_insert_key(hp, t, _hips0 + _skel_rot.inverse() * Vector3(P.get("hx", 0.0) * _H, hy - _hipref, 0))
 
+# ---------------- natação (swim.gd) ----------------
+## direção (normalizada) de x, y, z
+static func _n(x: float, y: float, z: float) -> Vector3:
+	return Vector3(x, y, z).normalized()
+
+## BOIANDO parado: em pé na água, cabeça para fora, braços abertos na frente "remando" de lado e pernas
+## pedalando devagar (uma de cada vez)
+static func swim_idle(ph := 0.0) -> Dictionary:
+	var P := stand()
+	var a := TAU * ph
+	P.lay = 10.0 + 2.0 * sin(a * 2.0)
+	P.neck = -6.0
+	P.head = -4.0
+	var sc := sin(a * 2.0)
+	P.la = _n(0.75, -0.32, 0.45 + 0.25 * sc)
+	P.lf = _n(0.35 + 0.35 * sc, -0.22, 0.9)
+	P.lh = _n(0.3 + 0.45 * sc, -0.3, 0.85)
+	P.ra = _n(-0.75, -0.32, 0.45 + 0.25 * sc)
+	P.rf = _n(-0.35 - 0.35 * sc, -0.22, 0.9)
+	P.rh = _n(-0.3 - 0.45 * sc, -0.3, 0.85)
+	for sd in [1.0, -1.0]:
+		var k := "l" if sd > 0.0 else "r"
+		var c := a + (0.0 if sd > 0.0 else PI)
+		P[k + "u"] = _n(sd * 0.16, -0.85, 0.35 + 0.3 * sin(c))
+		P[k + "l"] = _n(sd * 0.08, -0.95, -0.25 + 0.3 * cos(c))
+		P[k + "t"] = _n(sd * 0.05, -0.6, -0.8)
+	return P
+
+## CRAWL na superfície: de barriga, cabeça para a frente, um braço passa por cima da água enquanto o outro
+## puxa por baixo do corpo; o corpo gira um pouco com cada braçada e as pernas batem rápido
+static func swim_crawl(ph := 0.0) -> Dictionary:
+	var P := stand()
+	var a := TAU * ph
+	P.lay = 80.0
+	P.bend = -6.0
+	P.neck = 26.0
+	P.head = 14.0
+	P.roll = 22.0 * sin(a)
+	P.twist = -8.0 * sin(a)
+	for sd in [1.0, -1.0]:
+		var k := "l" if sd > 0.0 else "r"
+		var t := a + (0.0 if sd > 0.0 else PI)
+		# t = 0: braço esticado na frente; 90: puxando embaixo; 180: junto do quadril; 270: voltando por cima
+		var arm := _n(sd * (0.18 + 0.2 * maxf(0.0, -sin(t))), -sin(t) * 0.95, cos(t))
+		var bendk := maxf(0.0, sin(t))                    # puxando: cotovelo dobra um pouco
+		var hi := maxf(0.0, -sin(t))                      # voltando por cima: cotovelo alto, mão solta
+		P[k + "a"] = arm
+		P[k + "f"] = _n(arm.x * 0.6, arm.y - 0.5 * bendk - 0.6 * hi, arm.z + 0.35 * bendk)
+		P[k + "h"] = _n(arm.x * 0.5, arm.y - 0.6 * bendk - 0.9 * hi, arm.z + 0.4 * bendk)
+		var kick := sin(a * 3.0 + (0.0 if sd > 0.0 else PI))
+		P[k + "u"] = _n(sd * 0.07, -0.08 + 0.22 * kick, -1.0)
+		P[k + "l"] = _n(sd * 0.05, -0.02 + 0.32 * kick, -1.0)
+		P[k + "t"] = _n(sd * 0.03, 0.25, -1.0)
+	P.fist = 0.05
+	return P
+
+## NADO DE PEITO embaixo d'água: corpo deitado, braços abrem para os lados, recolhem no peito e esticam de
+## novo para a frente; as pernas dobram para os lados e chutam para trás juntas
+static func swim_under(ph := 0.0) -> Dictionary:
+	var P := stand()
+	P.lay = 88.0
+	P.neck = 18.0
+	P.head = 8.0
+	var u := ph
+	for sd in [1.0, -1.0]:
+		var k := "l" if sd > 0.0 else "r"
+		var fwd := _n(sd * 0.12, 0.05, 1.0)
+		var out := _n(sd * 0.95, -0.25, 0.15)
+		var chest := _n(sd * 0.35, -0.9, 0.2)
+		var arm: Vector3
+		var fore: Vector3
+		if u < 0.35:
+			var t := smoothstep(0.0, 0.35, u)
+			arm = fwd.slerp(out, t)
+			fore = fwd.slerp(_n(sd * 0.5, -0.7, 0.4), t)
+		elif u < 0.55:
+			var t := smoothstep(0.35, 0.55, u)
+			arm = out.slerp(chest, t)
+			fore = _n(sd * 0.5, -0.7, 0.4).slerp(_n(-sd * 0.4, -0.2, 0.9), t)
+		else:
+			var t := smoothstep(0.55, 0.9, u)
+			arm = chest.slerp(fwd, t)
+			fore = _n(-sd * 0.4, -0.2, 0.9).slerp(fwd, t)
+		P[k + "a"] = arm
+		P[k + "f"] = fore
+		P[k + "h"] = fore
+		# pernas: esticadas -> dobram abrindo (0.45..0.65) -> chutam para trás (0.65..0.85)
+		var bend := smoothstep(0.4, 0.62, u) * (1.0 - smoothstep(0.66, 0.85, u))
+		P[k + "u"] = _n(sd * (0.06 + 0.35 * bend), -0.5 * bend - 0.05, -1.0 + 0.5 * bend)
+		P[k + "l"] = _n(sd * (0.04 + 0.45 * bend), 0.45 * bend, -1.0)
+		P[k + "t"] = _n(sd * (0.03 + 0.4 * bend), 0.3, -1.0)
+	return P
+
+## MERGULHANDO: de cabeça para baixo, braços esticados na direção da cabeça fazendo braçada de peito curta,
+## pernas juntas batendo como golfinho
+static func swim_down(ph := 0.0) -> Dictionary:
+	var P := swim_under(ph)
+	P.lay = 138.0 + 4.0 * sin(TAU * ph)
+	P.neck = 6.0
+	P.head = 4.0
+	var w := sin(TAU * ph * 2.0)
+	for sd in [1.0, -1.0]:
+		var k := "l" if sd > 0.0 else "r"
+		P[k + "u"] = _n(sd * 0.05, 0.62 + 0.18 * w, -0.78)
+		P[k + "l"] = _n(sd * 0.04, 0.68 + 0.3 * w, -0.72)
+		P[k + "t"] = _n(sd * 0.03, 0.85, -0.5)
+	return P
+
+## SUBINDO para a superfície: em pé, olhando para cima, braços puxam a água de cima para baixo pelos lados
+## e as pernas batem
+static func swim_up(ph := 0.0) -> Dictionary:
+	var P := stand()
+	var a := TAU * ph
+	P.lay = -4.0
+	P.neck = -18.0
+	P.head = -16.0
+	var t := 0.5 + 0.5 * sin(a)          # 1 = braços em cima, 0 = puxou até embaixo
+	for sd in [1.0, -1.0]:
+		var k := "l" if sd > 0.0 else "r"
+		var arm := _n(sd * (0.35 + 0.5 * (1.0 - absf(t * 2.0 - 1.0))), -1.0 + 1.9 * t, 0.15)
+		P[k + "a"] = arm
+		P[k + "f"] = _n(arm.x * 0.8, arm.y + 0.2, 0.35)
+		P[k + "h"] = _n(arm.x * 0.7, arm.y + 0.1, 0.4)
+		var kick := sin(a * 2.0 + (0.0 if sd > 0.0 else PI))
+		P[k + "u"] = _n(sd * 0.08, -1.0, 0.25 * kick)
+		P[k + "l"] = _n(sd * 0.05, -1.0, -0.1 + 0.35 * kick)
+		P[k + "t"] = _n(sd * 0.03, -0.75, -0.6)
+	return P
+
 static func _clip(lib: AnimationLibrary, name: String, length: float, loop: bool, pose_at: Callable, root: Node3D, skel: Skeleton3D) -> void:
 	var out := Animation.new()
 	out.length = length
@@ -1268,6 +1398,11 @@ static func build(lib: AnimationLibrary, D, l0t: Dictionary, tgt_base: Quaternio
 	_clip(lib, "Death", 1.15, false, func(u): return _seq(dk, u), root, skel)
 	# no ar: queda livre, mergulho e paraquedas
 	_clip(lib, "FreeFall", 1.6, true, func(u): return free_fall(u), root, skel)
+	_clip(lib, "SwimIdle", 2.2, true, func(u): return swim_idle(u), root, skel)
+	_clip(lib, "Swim", 1.5, true, func(u): return swim_crawl(u), root, skel)
+	_clip(lib, "SwimUnder", 1.7, true, func(u): return swim_under(u), root, skel)
+	_clip(lib, "SwimDown", 1.5, true, func(u): return swim_down(u), root, skel)
+	_clip(lib, "SwimUp", 1.2, true, func(u): return swim_up(u), root, skel)
 	_clip(lib, "FreeDive", 1.6, true, func(u): return free_dive(u), root, skel)
 	_clip(lib, "ChuteHang", 2.6, true, func(u): return chute_hang(u), root, skel)
 	_clip(lib, "ChuteL", 2.6, true, func(u): return chute_hang(u, -1.0), root, skel)
