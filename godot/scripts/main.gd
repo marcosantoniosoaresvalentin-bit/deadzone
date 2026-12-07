@@ -916,6 +916,7 @@ const Q_DET := [90.0, 180.0, 280.0]          # detalhes dos prédios (molduras, 
 const Q_INT := [45.0, 70.0, 100.0]            # interiores dos prédios
 const Q_AIR_FAR := [2400.0, 3800.0, 3800.0]  # no avião / caindo
 var _map_nodes := {}
+var _shadow_q := -1
 
 func apply_quality() -> void:
 	var vp := get_viewport()
@@ -934,12 +935,14 @@ func apply_quality() -> void:
 		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 		sun.directional_shadow_max_distance = 110.0
 	# Alta: sombras com borda suave e mapa de sombra maior (mais nítido), texturas nítidas de lado,
-	# bordas lisas (FXAA, que não estraga o rosto como o MSAA), brilho do sol e cores mais vivas
+	# brilho do sol e cores mais vivas
 	var hi := quality == 2
-	RenderingServer.directional_shadow_atlas_set_size(4096 if hi else 2048, true)
-	RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_LOW if hi else RenderingServer.SHADOW_QUALITY_HARD)
+	# o mapa de sombra só é refeito quando a qualidade muda (refazer a cada pouso travava o jogo)
+	if _shadow_q != quality:
+		_shadow_q = quality
+		RenderingServer.directional_shadow_atlas_set_size(4096 if hi else 2048, true)
+		RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_LOW if hi else RenderingServer.SHADOW_QUALITY_HARD)
 	vp.anisotropic_filtering_level = Viewport.ANISOTROPY_8X if hi else (Viewport.ANISOTROPY_2X if quality == 1 else Viewport.ANISOTROPY_DISABLED)
-	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if hi else Viewport.SCREEN_SPACE_AA_DISABLED
 	env.glow_enabled = hi
 	env.glow_intensity = 0.35
 	env.glow_bloom = 0.04
@@ -947,8 +950,8 @@ func apply_quality() -> void:
 	env.adjustment_enabled = hi
 	env.adjustment_contrast = 1.06
 	env.adjustment_saturation = 1.08
-	if sky_mat:
-		sky_mat.set_shader_parameter("nuvens", quality)
+	if sky_mat and sky_mat.get_shader_parameter("nuvens") != quality:
+		sky_mat.set_shader_parameter("nuvens", quality)     # mudar o céu refaz a luz ambiente: só quando muda
 	var terr = load("res://map/mats/terrain.tres")
 	if terr is ShaderMaterial:
 		(terr as ShaderMaterial).set_shader_parameter("lite", quality == 0)

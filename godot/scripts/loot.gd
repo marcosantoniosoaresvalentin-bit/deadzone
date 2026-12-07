@@ -26,6 +26,7 @@ var _w_total := 0.0
 ## sem o loot do mapa (campo de treino: os itens ficam nas mesas)
 func setup_empty(p: Node3D) -> void:
 	player = p
+	_warm_all()
 
 func setup(p: Node3D, seed := -1) -> void:
 	player = p
@@ -44,6 +45,7 @@ func setup(p: Node3D, seed := -1) -> void:
 		if rng.randf() > 0.95:
 			continue
 		_spot(Vector3(pts[i], pts[i + 1], pts[i + 2]), rng)
+	_warm_all()
 
 func _roll(rng: RandomNumberGenerator) -> String:
 	var r := rng.randf() * _w_total
@@ -249,30 +251,22 @@ func _show(id: int) -> void:
 	it.node = mi
 	shown[id] = true
 
-## os modelos dos itens são montados aos poucos enquanto o jogador está no avião / caindo (poucos
-## milissegundos por quadro). Montar na hora que o item aparecia travava o jogo ao pousar (até 300 ms).
-var _warm: Array = []
-var _warm_on := false
-func _warm_step() -> void:
-	if not _warm_on:
-		_warm_on = true
-		var seen := {}
-		for id in items:
-			seen[String(items[id].key)] = true
-		for k in DZItems.WEAPONS:
-			seen[String(k)] = true
-		_warm = seen.keys()
-		_warm.erase("moedas")
-		MONEY.warm()
-	var t0 := Time.get_ticks_usec()
-	while not _warm.is_empty() and Time.get_ticks_usec() - t0 < 3000:
-		DZModels.item(String(_warm.pop_back()))
+## os modelos das armas e itens são preparados no carregamento da partida (os prontos de assets/baked):
+## preparar na hora que o item aparecia travava o jogo ao pousar, e preparar no avião travava o voo no celular
+func _warm_all() -> void:
+	var seen := {}
+	for id in items:
+		seen[String(items[id].key)] = true
+	for k in DZItems.WEAPONS:
+		seen[String(k)] = true
+	seen.erase("moedas")
+	for k in seen:
+		DZModels.item(String(k))
+	MONEY.warm()
 
 func _process_dz(dt: float) -> void:
 	if player == null:
 		return
-	if not _warm_on or not _warm.is_empty():
-		_warm_step()
 	_occlude()
 	_t -= dt
 	if _t > 0.0:

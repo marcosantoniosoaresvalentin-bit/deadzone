@@ -9,6 +9,14 @@ extends RefCounted
 
 const DZItems = preload("res://scripts/items.gd")
 static var _cache := {}
+static var no_baked := false     # a ferramenta que monta os prontos (tools/bake_models.gd) liga isto
+
+## modelo já montado no computador (assets/baked): carregar é rápido; montar no celular travava
+static func _baked(nm: String) -> ArrayMesh:
+	if no_baked:
+		return null
+	var p := "res://assets/baked/%s.res" % nm
+	return load(p) as ArrayMesh if ResourceLoader.exists(p) else null
 static var _mats := {}
 
 static func _mat(c: Color, metal: float, rough: float, emit := Color(0, 0, 0)) -> StandardMaterial3D:
@@ -160,6 +168,12 @@ static func weapon(id: String, irons := true) -> ArrayMesh:
 		weapon(id)
 		return _cache.get("w0:" + id, _cache[k])
 	if not _cache.has(k):
+		var bk := _baked("w_" + id)
+		if bk:
+			_cache[k] = bk
+			var b0 := _baked("w0_" + id)
+			_cache["w0:" + id] = b0 if b0 else bk
+			return bk
 		var base: ArrayMesh
 		if OWN_GUNS.has(id):
 			# modelo próprio: mantém as texturas e as miras de ferro que já vêm nele
@@ -271,10 +285,10 @@ static func item(key: String) -> ArrayMesh:
 	var out: ArrayMesh
 	if DZItems.WEAPONS.has(key):
 		out = weapon(key)
-	elif key.begins_with("ammo:"):
-		out = _ammo(key.substr(5))
 	else:
-		out = _thing(key)
+		out = _baked("i_" + key.replace(":", "_"))
+		if out == null:
+			out = _ammo(key.substr(5)) if key.begins_with("ammo:") else _thing(key)
 	_cache[key] = out
 	return out
 
