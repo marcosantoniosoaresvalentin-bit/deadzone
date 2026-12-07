@@ -7,6 +7,7 @@ uniform sampler2D t_dirt : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D t_rock : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D t_sand : source_color, filter_linear_mipmap, repeat_enable;
 uniform bool lite = false;     // qualidade Baixa: 4 leituras de textura por pixel em vez de 10
+uniform bool hi = false;       // qualidade Alta: detalhe fino extra no chão perto da câmera
 varying vec3 wp;
 varying vec3 wn;
 void vertex() {
@@ -31,9 +32,20 @@ void fragment() {
 		vec3 an = abs(wn); an /= (an.x + an.y + an.z);
 		rock = (texture(t_rock, wp.zy * 0.06).rgb * an.x + texture(t_rock, wp.xy * 0.06).rgb * an.z + texture(t_rock, p * 0.06).rgb * an.y) * 0.78;
 		nz = texture(t_dirt, p * 0.017).r - 0.4;
+		if (hi) {
+			// perto da câmera: grão miúdo da grama e da terra por cima (o chão não fica borrado de perto)
+			float fade = 1.0 - smoothstep(8.0, 40.0, distance(wp, CAMERA_POSITION_WORLD));
+			if (fade > 0.0) {
+				float d1 = dot(texture(t_grass, p * 0.43 + vec2(0.13, 0.71)).rgb, vec3(0.33));
+				float l1 = dot(g1, vec3(0.33)) + 0.02;
+				grass *= mix(1.0, clamp(d1 / l1, 0.6, 1.5), fade * 0.45);
+				float d2 = dot(texture(t_dirt, p * 0.47 + vec2(0.5, 0.2)).rgb, vec3(0.33));
+				dirt *= mix(1.0, clamp(d2 / (dot(dirt, vec3(0.33)) + 0.02), 0.6, 1.5), fade * 0.4);
+			}
+		}
 	}
 	float gl = dot(grass, vec3(0.33));
-	grass = mix(vec3(gl), grass, 0.82);
+	grass = mix(vec3(gl), grass, hi ? 0.95 : 0.82);
 	vec4 w = COLOR;
 	w.y = clamp(w.y + nz * 0.6 * w.y * (1.0 - w.y) * 4.0, 0.0, 1.0);
 	w.z = clamp(w.z + nz * 0.5 * w.z * (1.0 - w.z) * 4.0, 0.0, 1.0);

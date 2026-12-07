@@ -360,16 +360,30 @@ func go_zone(z: String) -> void:
 		net.leave()
 	Game.go_match()
 
+var sky_mat: ShaderMaterial
 func _environment() -> void:
 	var we := WorldEnvironment.new()
 	env = Environment.new()
 	var sky := Sky.new()
-	var sm := ProceduralSkyMaterial.new()
-	sm.sky_top_color = Color(0.32, 0.52, 0.82)
-	sm.sky_horizon_color = Color(0.72, 0.8, 0.9)
-	sm.ground_horizon_color = Color(0.62, 0.74, 0.84)
-	sm.ground_bottom_color = Color(0.11, 0.3, 0.45)      # de cima do avião, além do mar, o "chão" do céu é mar
-	sm.ground_curve = 0.08
+	# céu com nuvens (o detalhe das nuvens muda com a qualidade, em apply_quality)
+	var sm := ShaderMaterial.new()
+	sm.shader = preload("res://map/shaders/sky.gdshader")
+	sm.set_shader_parameter("top_color", Color(0.3, 0.5, 0.82))
+	sm.set_shader_parameter("horizon_color", Color(0.72, 0.8, 0.9))
+	sm.set_shader_parameter("ground_horizon", Color(0.62, 0.74, 0.84))
+	sm.set_shader_parameter("ground_bottom", Color(0.11, 0.3, 0.45))   # de cima do avião, além do mar, o "chão" do céu é mar
+	var nz := FastNoiseLite.new()
+	nz.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	nz.frequency = 0.012
+	nz.fractal_type = FastNoiseLite.FRACTAL_NONE
+	var nt := NoiseTexture2D.new()
+	nt.width = 256
+	nt.height = 256
+	nt.seamless = true
+	nt.generate_mipmaps = true
+	nt.noise = nz
+	sm.set_shader_parameter("noise", nt)
+	sky_mat = sm
 	sky.sky_material = sm
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
@@ -892,12 +906,12 @@ func cycle_quality() -> void:
 ## menos texturas e sem sombra do sol. Alta = celular forte: tudo cheio e com sombra.
 ##                     Baixa    Média    Alta
 const Q_SCALE := [0.7, 0.9, 1.0]           # resolução 3D (a interface fica sempre cheia)
-const Q_FAR := [560.0, 1200.0, 1800.0]       # até onde a câmera desenha (no chão)
-const Q_FOG := [0.0042, 0.0013, 0.0008]      # neblina (na Baixa fecha antes do fim da visão)
-const Q_LOD := [6.0, 2.0, 1.0]               # troca para a versão simples dos modelos mais cedo
+const Q_FAR := [560.0, 1200.0, 2200.0]       # até onde a câmera desenha (no chão)
+const Q_FOG := [0.0042, 0.0013, 0.0006]      # neblina (na Baixa fecha antes do fim da visão)
+const Q_LOD := [6.0, 2.0, 0.7]               # troca para a versão simples dos modelos mais cedo
 const Q_PRED := [700.0, 1500.0, 1500.0]      # prédios por fora
-const Q_DET := [90.0, 180.0, 200.0]          # detalhes dos prédios (molduras, grades, beiradas)
-const Q_INT := [45.0, 70.0, 70.0]            # interiores dos prédios
+const Q_DET := [90.0, 180.0, 280.0]          # detalhes dos prédios (molduras, grades, beiradas)
+const Q_INT := [45.0, 70.0, 100.0]            # interiores dos prédios
 const Q_AIR_FAR := [2400.0, 3800.0, 3800.0]  # no avião / caindo
 var _map_nodes := {}
 
@@ -916,10 +930,27 @@ func apply_quality() -> void:
 		sun.directional_shadow_max_distance = 45.0
 	else:
 		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-		sun.directional_shadow_max_distance = 80.0
+		sun.directional_shadow_max_distance = 110.0
+	# Alta: sombras com borda suave e mapa de sombra maior (mais nítido), texturas nítidas de lado,
+	# bordas lisas (FXAA, que não estraga o rosto como o MSAA), brilho do sol e cores mais vivas
+	var hi := quality == 2
+	RenderingServer.directional_shadow_atlas_set_size(4096 if hi else 2048, true)
+	RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_LOW if hi else RenderingServer.SHADOW_QUALITY_HARD)
+	vp.anisotropic_filtering_level = Viewport.ANISOTROPY_8X if hi else (Viewport.ANISOTROPY_2X if quality == 1 else Viewport.ANISOTROPY_DISABLED)
+	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if hi else Viewport.SCREEN_SPACE_AA_DISABLED
+	env.glow_enabled = hi
+	env.glow_intensity = 0.35
+	env.glow_bloom = 0.04
+	env.glow_hdr_threshold = 1.1
+	env.adjustment_enabled = hi
+	env.adjustment_contrast = 1.06
+	env.adjustment_saturation = 1.08
+	if sky_mat:
+		sky_mat.set_shader_parameter("nuvens", quality)
 	var terr = load("res://map/mats/terrain.tres")
 	if terr is ShaderMaterial:
 		(terr as ShaderMaterial).set_shader_parameter("lite", quality == 0)
+		(terr as ShaderMaterial).set_shader_parameter("hi", quality == 2)
 	_map_ranges()
 	if not _air_view:
 		player.cam.far = Q_FAR[quality]
