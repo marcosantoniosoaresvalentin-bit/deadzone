@@ -174,13 +174,13 @@ static func icon_of(R: Dictionary) -> Array:
 			var ic: String = preload("res://scripts/veh_skin.gd").bp_icon(String(R.get("id", "")))
 			if ic != "" and ResourceLoader.exists(ic):
 				return [load(ic), Color.WHITE]
-		"camiseta", "calca":
+		"camiseta", "calca", "conjunto":
 			var oid: String = preload("res://scripts/outfit.gd").by_bp(String(R.get("id", "")))
 			var oic := "res://assets/outfit/%s_icone.png" % oid
 			if oid != "" and ResourceLoader.exists(oic):
 				return [load(oic), Color.WHITE]
 	var svg: String = {"xp": "star", "titulo": "id", "emblema": "medal", "chaveiro": "rarity", "spray": "paint",
-		"gesto": "gesture", "skin": "soldier", "mascara": "mask", "paraquedas": "burst", "pintura": "car", "camiseta": "shirt", "calca": "pants"}.get(t, "gift")
+		"gesto": "gesture", "skin": "soldier", "mascara": "mask", "paraquedas": "burst", "pintura": "car", "camiseta": "shirt", "calca": "pants", "conjunto": "hanger"}.get(t, "gift")
 	var col: Color = CYAN if t == "xp" else BP.RAR_COL[R.rar].lightened(0.2)
 	return [load("res://assets/icons/%s.svg" % svg), col]
 

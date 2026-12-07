@@ -15,11 +15,16 @@ const SHIRTS := {
 		"fr": Vector3(0.0, 147.0, 30.0), "br": Vector3(0.0, 151.0, 36.0)},
 	"ceifador_top": {"name": "Ossário Rubro", "desc": "", "print": "res://assets/outfit/ceifador_estampa.png", "rar": "lendario", "set": "conjunto_ceifador",
 		"cor": Color(0.018, 0.018, 0.02), "sleeve": 51.0, "brilho": 2.5, "fr": Vector3(0.0, 152.0, 38.0), "br": Vector3(0.0, 157.0, 48.0)},
+	"vortice_top": {"name": "Vórtice Zero", "desc": "", "rar": "lendario", "set": "conjunto_vortice", "sleeve": 51.0,
+		"shader": "res://assets/outfit/vortice.gdshader"},
 }
 ## conjuntos: uma peça só com parte de cima e de baixo; vestido, ocupa a camisa e a calça (não dá para separar)
 const SETS := {
 	"conjunto_ceifador": {"name": "Conjunto Ossário Rubro", "desc": "Preto inteiro, ossos pintados no corpo e nas pernas com contorno vermelho que brilha",
 		"rar": "lendario", "price": 7500, "top": "ceifador_top", "bottom": "ceifador_calca"},
+	# Dead Pass da Temporada 1 (nível 195): traje tático de carbono com veias de energia animadas e núcleo no peito
+	"conjunto_vortice": {"name": "Conjunto Vórtice Zero", "desc": "Dead Pass da Temporada 1 (nível 195). Traje de carbono com placas, veias de energia que mudam de cor e núcleo que pulsa no peito",
+		"rar": "lendario", "bp": "s1_cj_vortice", "top": "vortice_top", "bottom": "vortice_calca"},
 }
 ## calçados: nenhum no momento (o Tênis DZ Low saiu do jogo); o lugar fica para os próximos
 const SHOES := {}
@@ -34,6 +39,8 @@ const PANTS := {
 		"joelho": 0.0, "cargo": 0.0, "cinto": 0.0, "punho": 1.0, "vivo": Color(0.78, 0.06, 0.06, 0.6), "solta": 0.25},
 	"ceifador_calca": {"name": "Ossário Rubro", "desc": "", "rar": "lendario", "set": "conjunto_ceifador",
 		"tex": "res://assets/outfit/tecido_ceifador.png", "esc": 30.0, "sat": 1.0, "dark": 1.0, "joelho": 0.0, "cargo": 0.0, "ossos": true, "brilho": 2.5},
+	"vortice_calca": {"name": "Vórtice Zero", "desc": "", "rar": "lendario", "set": "conjunto_vortice", "solta": 0.6,
+		"shader": "res://assets/outfit/vortice.gdshader"},
 }
 const WAIST := 101.0       # altura do cós da calça (cm, pose de descanso): cobre a cueca
 const CUFF := 9.5          # barra da calça (logo acima do tornozelo)
@@ -109,7 +116,7 @@ static func info(id: String) -> Dictionary:
 
 ## roupa do passe pelo id do prêmio ("" se não for roupa)
 static func by_bp(bp_id: String) -> String:
-	for D in [SHIRTS, PANTS, SHOES]:
+	for D in [SETS, SHIRTS, PANTS, SHOES]:
 		for id in D:
 			if String((D[id] as Dictionary).get("bp", "")) == bp_id:
 				return String(id)
@@ -175,7 +182,8 @@ static func apply_pants(root: Node3D, id: String) -> void:
 	var mat := ShaderMaterial.new()
 	if _pants_shader == null:
 		_pants_shader = load("res://assets/outfit/calca.gdshader")
-	mat.shader = _pants_shader
+	mat.shader = load(String(it.shader)) if it.has("shader") else _pants_shader
+	mat.set_shader_parameter("parte", 1.0)
 	mat.set_shader_parameter("camo", load(String(it.get("tex", "res://assets/outfit/camuflado.png"))))
 	mat.set_shader_parameter("malha", load("res://assets/outfit/malha.png"))
 	mat.set_shader_parameter("cuff", cuff)
@@ -239,8 +247,9 @@ static func apply(root: Node3D, id: String) -> void:
 	var mat := ShaderMaterial.new()
 	if _shader == null:
 		_shader = load("res://assets/outfit/camiseta.gdshader")
-	mat.shader = _shader
-	mat.set_shader_parameter("estampa", load(String(it.print)))
+	mat.shader = load(String(it.shader)) if it.has("shader") else _shader
+	if it.has("print"):
+		mat.set_shader_parameter("estampa", load(String(it.print)))
 	mat.set_shader_parameter("malha", load("res://assets/outfit/malha.png"))
 	mat.set_shader_parameter("sleeve", float(it.get("sleeve", SLEEVE)))
 	if it.has("cor"):

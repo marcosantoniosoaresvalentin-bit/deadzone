@@ -25,7 +25,7 @@ const RAR_COL := {"comum": Color(0.62, 0.66, 0.7), "raro": Color(0.25, 0.6, 1.0)
 const RAR_NAME := {"comum": "COMUM", "raro": "RARO", "epico": "ÉPICO", "lendario": "LENDÁRIO"}
 const TYPE_NAME := {"skin": "TRAJE", "mascara": "MÁSCARA", "capacete": "CAPACETE", "mochila": "MOCHILA", "colete": "COLETE",
 	"paraquedas": "PARAQUEDAS", "gesto": "GESTO", "chaveiro": "CHAVEIRO", "spray": "SPRAY", "emblema": "EMBLEMA",
-	"titulo": "TÍTULO", "pintura": "PINTURA", "camiseta": "CAMISETA", "calca": "CALÇA", "din": "DINHEIRO", "dz": "MOEDAS DZ", "caixa": "CAIXA", "xp": "CARTÃO DE XP"}
+	"titulo": "TÍTULO", "pintura": "PINTURA", "camiseta": "CAMISETA", "calca": "CALÇA", "conjunto": "CONJUNTO", "din": "DINHEIRO", "dz": "MOEDAS DZ", "caixa": "CAIXA", "xp": "CARTÃO DE XP"}
 ## caixas: [nome, dinheiro mínimo, dinheiro máximo, Moedas DZ]
 const BOXES := {"comum": ["Caixa de Suprimentos", 300, 600, 0], "raro": ["Caixa Tática", 800, 1500, 5],
 	"epico": ["Caixa de Elite", 1800, 2600, 15], "lendario": ["Caixa Lendária", 4000, 6000, 50]}
