@@ -4,11 +4,17 @@
 extends RefCounted
 
 const SHIRTS := {
-	"camiseta_deadzone": {"name": "Camiseta Deadzone", "desc": "Preta, caveira na frente e DEADZONE nas costas", "print": "res://assets/outfit/camiseta_estampa.png", "rar": "epico"},
+	"camiseta_deadzone": {"name": "Camiseta Deadzone", "desc": "Preta, caveira na frente e DEADZONE nas costas", "print": "res://assets/outfit/camiseta_estampa.png", "rar": "epico", "bp": "s1_cm_caveira"},
 }
 const SHOES := {
 	"tenis_dz_low": {"name": "Tênis DZ Low", "desc": "Cano baixo de couro preto, branco e vermelho, raio vermelho na lateral", "rar": "raro"},
 }
+## calças: "bp" = só tem quem pegou no passe (fica em Game.profile.bp_items)
+const PANTS := {
+	"calca_exercito": {"name": "Calça do Exército", "desc": "Camuflada woodland, cinto tático, bolsos laterais e joelho reforçado", "rar": "epico", "bp": "s1_ca_exercito"},
+}
+const WAIST := 101.0       # altura do cós da calça (cm, pose de descanso): cobre a cueca
+const CUFF := 9.5          # barra da calça (cai por cima do tênis)
 const HEM := 88.0          # altura da barra (cm, pose de descanso)
 const SLEEVE := 19.0       # comprimento da manga a partir do ombro (cm)
 
@@ -16,15 +22,45 @@ static var _mesh: ArrayMesh = null
 static var _shader: Shader = null
 
 static var _shoe_shader: Shader = null
+static var _pants_mesh: ArrayMesh = null
+static var _pants_shader: Shader = null
+
+## roupa que é prêmio do passe só vale depois de coletada
+static func has(id: String) -> bool:
+	var it := info(id)
+	if it.is_empty():
+		return false
+	if not it.has("bp"):
+		return true
+	var B = Game.profile.get("bp_items", [])
+	if B is Array:
+		for x in B:
+			if x is Dictionary and String((x as Dictionary).get("id", "")) == String(it.bp):
+				return true
+	return false
 
 static func owned() -> Array:
-	return SHIRTS.keys() + SHOES.keys()
+	return (SHIRTS.keys() + PANTS.keys() + SHOES.keys()).filter(func(id): return has(String(id)))
 
 static func slot_of(id: String) -> String:
-	return "shoes" if SHOES.has(id) else "shirt"
+	if SHOES.has(id):
+		return "shoes"
+	return "pants" if PANTS.has(id) else "shirt"
 
 static func info(id: String) -> Dictionary:
-	return SHOES[id] if SHOES.has(id) else SHIRTS.get(id, {})
+	if SHOES.has(id):
+		return SHOES[id]
+	if PANTS.has(id):
+		return PANTS[id]
+	return SHIRTS.get(id, {})
+
+## roupa do passe pelo id do prêmio ("" se não for roupa)
+static func by_bp(bp_id: String) -> String:
+	for D in [SHIRTS, PANTS, SHOES]:
+		for id in D:
+			if String((D[id] as Dictionary).get("bp", "")) == bp_id:
+				return String(id)
+	return ""
 
 ## o que está vestido em cada parte ("shirt", "shoes")
 static func equipped(slot := "shirt") -> String:
@@ -34,7 +70,8 @@ static func equipped(slot := "shirt") -> String:
 	# perfis antigos não têm a parte do pé (ou têm o modelo que saiu do jogo): o tênis novo já vem calçado
 	if slot == "shoes" and (not o.has("shoes") or String(o.shoes) == "tenis_dz_strike"):
 		return "tenis_dz_low"
-	return String(o.get(slot, ""))
+	var id := String(o.get(slot, ""))
+	return id if id == "" or has(id) else ""
 
 static func set_equipped(id: String, slot := "") -> void:
 	var o = Game.profile.get("outfit", {})
@@ -47,7 +84,50 @@ static func set_equipped(id: String, slot := "") -> void:
 ## veste tudo o que está no perfil
 static func apply_all(root: Node3D) -> void:
 	apply(root, equipped("shirt"))
+	apply_pants(root, equipped("pants"))
 	apply_shoes(root, equipped("shoes"))
+
+## calça (id "" tira)
+static func apply_pants(root: Node3D, id: String) -> void:
+	var body: MeshInstance3D = _body(root)
+	if body == null:
+		return
+	var old: Node = body.get_parent().get_node_or_null("Calca")
+	if old:
+		old.get_parent().remove_child(old)
+		old.queue_free()
+	if id == "" or not PANTS.has(id):
+		return
+	if _pants_mesh == null:
+		var legs := {}
+		for nm in ["Hips", "Spine", "LeftUpLeg", "RightUpLeg", "LeftLeg", "RightLeg"]:
+			legs[nm] = true
+		_pants_mesh = _cut_mesh(body, _pants_fn.bind(legs))
+	var mi := MeshInstance3D.new()
+	mi.name = "Calca"
+	mi.mesh = _pants_mesh
+	mi.skin = body.skin
+	body.get_parent().add_child(mi)
+	mi.skeleton = mi.get_path_to(skel(body))
+	var mat := ShaderMaterial.new()
+	if _pants_shader == null:
+		_pants_shader = load("res://assets/outfit/calca.gdshader")
+	mat.shader = _pants_shader
+	mat.set_shader_parameter("camo", load("res://assets/outfit/camuflado.png"))
+	mat.set_shader_parameter("malha", load("res://assets/outfit/malha.png"))
+	mi.material_override = mat
+
+## calça: do cós (WAIST) até a barra (CUFF); fica mais solta da coxa para baixo e abre um pouco na barra
+static func _pants_fn(p: Vector3, bname: String, legs: Dictionary) -> PackedFloat32Array:
+	if not legs.has(bname):
+		return PackedFloat32Array()
+	# o cós sobe um pouco atrás (cobre a cueca nas costas)
+	var f := minf(WAIST + 2.5 * smoothstep(0.0, 8.0, p.y) - p.z, p.z - CUFF)
+	# calça larga de combate: justa no cós, solta na coxa, mais ainda do joelho para baixo
+	var off := 0.7 + 1.5 * smoothstep(96.0, 84.0, p.z) + 0.4 * smoothstep(52.0, 44.0, p.z) + 0.9 * smoothstep(32.0, CUFF, p.z)
+	if absf(p.x) < 5.0 and p.z < 88.0 and p.z > 60.0:
+		off *= 0.6                      # entreperna: menos solta para uma perna não entrar na outra
+	return PackedFloat32Array([f, off, 0.0, 0.0])
 
 ## tênis (id "" tira)
 static func apply_shoes(root: Node3D, id: String) -> void:
@@ -123,40 +203,63 @@ static func shirt_mesh(body: MeshInstance3D) -> ArrayMesh:
 	var torso := {}
 	for nm in ["Hips", "Spine", "Spine1", "Spine2", "Neck", "LeftShoulder", "RightShoulder", "LeftArm", "RightArm"]:
 		torso[nm] = true
+	_mesh = _cut_mesh(body, _shirt_fn.bind(torso))
+	return _mesh
+
+## recorta a pele do boneco (as duas malhas: o peito de cima e o pescoço estão na da cabeça) com a função fn
+## (posição de descanso, osso) -> [dentro (> 0), afastamento, balanço, aux] e devolve a malha da roupa
+static func _cut_mesh(body: MeshInstance3D, fn: Callable) -> ArrayMesh:
 	var o := {"V": PackedVector3Array(), "N": PackedVector3Array(), "B": PackedInt32Array(), "W": PackedFloat32Array(),
 		"UV": PackedVector2Array(), "UV2": PackedVector2Array(), "C": PackedColorArray(), "I": PackedInt32Array()}
 	var nb := 4
-	# o peito de cima e o pescoço estão na malha da cabeça (superfície 1): as duas entram no corte
 	for si in body.mesh.get_surface_count():
 		var a: Array = body.mesh.surface_get_arrays(si)
-		nb = _part(a, body, torso, o)
-	var oV: PackedVector3Array = o.V
-	var oN: PackedVector3Array = o.N
-	var oB: PackedInt32Array = o.B
-	var oW: PackedFloat32Array = o.W
-	var oUV: PackedVector2Array = o.UV
-	var oUV2: PackedVector2Array = o.UV2
-	var oC: PackedColorArray = o.C
-	var oI: PackedInt32Array = o.I
+		nb = _part(a, body, o, fn)
 	var arr := []
 	arr.resize(Mesh.ARRAY_MAX)
-	arr[Mesh.ARRAY_VERTEX] = oV
-	arr[Mesh.ARRAY_NORMAL] = oN
-	arr[Mesh.ARRAY_BONES] = oB
-	arr[Mesh.ARRAY_WEIGHTS] = oW
-	arr[Mesh.ARRAY_TEX_UV] = oUV
-	arr[Mesh.ARRAY_TEX_UV2] = oUV2
-	arr[Mesh.ARRAY_COLOR] = oC
-	arr[Mesh.ARRAY_INDEX] = oI
-	_mesh = ArrayMesh.new()
+	arr[Mesh.ARRAY_VERTEX] = o.V
+	arr[Mesh.ARRAY_NORMAL] = o.N
+	arr[Mesh.ARRAY_BONES] = o.B
+	arr[Mesh.ARRAY_WEIGHTS] = o.W
+	arr[Mesh.ARRAY_TEX_UV] = o.UV
+	arr[Mesh.ARRAY_TEX_UV2] = o.UV2
+	arr[Mesh.ARRAY_COLOR] = o.C
+	arr[Mesh.ARRAY_INDEX] = o.I
+	var m := ArrayMesh.new()
 	var fl := 0
 	if nb == 8:
 		fl = Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS
-	_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], {}, fl)
-	print("camiseta: %d vértices, %d triângulos" % [oV.size(), oI.size() / 3])
-	return _mesh
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], {}, fl)
+	return m
 
-static func _part(a: Array, body: MeshInstance3D, torso: Dictionary, o: Dictionary) -> int:
+## camiseta: [dentro (> 0), afastamento do corpo, balanço, posição na manga]; vazio = osso fora da camiseta
+static func _shirt_fn(p: Vector3, bname: String, torso: Dictionary) -> PackedFloat32Array:
+	var is_arm := bname.ends_with("Arm") and not bname.ends_with("ForeArm")
+	if not is_arm and not torso.has(bname):
+		return PackedFloat32Array()
+	var sgn := signf(p.x) if p.x != 0.0 else 1.0
+	# manga: distância ao longo do braço a partir do ombro
+	var t := (p - Vector3(19.0 * sgn, 1.0, 141.0)).dot(Vector3(21.0 * sgn, -1.0, -20.0).normalized())
+	var sleeve := is_arm or (absf(p.x) > 17.0 and p.z > 128.0)
+	# gola careca: mais baixa na frente, sobe rápido para os ombros
+	var collar := 150.2 + 0.085 * p.x * p.x - 2.6 * smoothstep(-2.0, -9.0, p.y)
+	var f := minf(p.z - HEM, collar - p.z)
+	var t2 := 0.0
+	if sleeve:
+		f = minf(f, SLEEVE - t)
+		t2 = clampf(t / SLEEVE, 0.0, 1.0)
+	var off: float
+	var sway: float
+	if sleeve and t > 0.0:
+		off = 0.9 + 1.0 * smoothstep(0.3, 1.0, t2)                  # manga abre na ponta
+		sway = 0.45 * smoothstep(0.35, 1.0, t2)
+	else:
+		off = 0.85 + 1.5 * smoothstep(128.0, 100.0, p.z) + 0.9 * smoothstep(97.0, HEM, p.z)
+		sway = smoothstep(126.0, HEM, p.z)
+		sway *= sway
+	return PackedFloat32Array([f, off, sway, t2])
+
+static func _part(a: Array, body: MeshInstance3D, o: Dictionary, fn: Callable) -> int:
 	var oV: PackedVector3Array = o.V
 	var oN: PackedVector3Array = o.N
 	var oB: PackedInt32Array = o.B
@@ -203,37 +306,17 @@ static func _part(a: Array, body: MeshInstance3D, torso: Dictionary, o: Dictiona
 		if bname == "":
 			bname = sk3.get_bone_name(sk.get_bind_bone(bi))
 		var p: Vector3 = V[i]
-		var is_arm := bname.ends_with("Arm") and not bname.ends_with("ForeArm")
-		if not is_arm and not torso.has(bname):
+		var r: PackedFloat32Array = fn.call(p, bname)
+		if r.is_empty():
 			F[i] = -4.0
 			continue
-		var sgn := signf(p.x) if p.x != 0.0 else 1.0
-		# manga: distância ao longo do braço a partir do ombro
-		var t := (p - Vector3(19.0 * sgn, 1.0, 141.0)).dot(Vector3(21.0 * sgn, -1.0, -20.0).normalized())
-		var sleeve := is_arm or (absf(p.x) > 17.0 and p.z > 128.0)
-		# gola careca: mais baixa na frente, sobe rápido para os ombros
-		var collar := 150.2 + 0.085 * p.x * p.x - 2.6 * smoothstep(-2.0, -9.0, p.y)
-		var f := minf(p.z - HEM, collar - p.z)
-		var t2 := 0.0
-		if sleeve:
-			f = minf(f, SLEEVE - t)
-			t2 = clampf(t / SLEEVE, 0.0, 1.0)
-		F[i] = f
+		F[i] = r[0]
 		var n: Vector3 = (nsum[Vector3i((p * 20.0).round())] as Vector3).normalized()
-		var off: float
-		var sway: float
-		if sleeve and t > 0.0:
-			off = 0.9 + 1.0 * smoothstep(0.3, 1.0, t2)                  # manga abre na ponta
-			sway = 0.45 * smoothstep(0.35, 1.0, t2)
-		else:
-			off = 0.85 + 1.5 * smoothstep(128.0, 100.0, p.z) + 0.9 * smoothstep(97.0, HEM, p.z)
-			sway = smoothstep(126.0, HEM, p.z)
-			sway *= sway
-		P[i] = p + n * off
+		P[i] = p + n * r[1]
 		NN[i] = n
-		U1[i] = Vector2(p.y, t2)
+		U1[i] = Vector2(p.y, r[3])
 		U2[i] = Vector2(p.x, p.z)
-		CC[i] = Color(sway, n.y * 0.5 + 0.5, absf(n.x), 1.0)
+		CC[i] = Color(r[2], n.y * 0.5 + 0.5, absf(n.x), 1.0)
 	var vid := {}         # vértice de origem -> índice novo
 	var eid := {}         # aresta cortada -> índice novo
 	var put := func(i: int) -> int:

@@ -11,10 +11,10 @@ const KINDS := [["aviao", "AVIÃO", "plane"], ["heli", "HELICÓPTERO", "heli"], 
 ## skins de cada veículo: [id, nome, raridade, descrição, (prêmio do passe)]. "" = pintura original (sempre tem).
 ## Com o 5º campo, só tem quem pegou aquele item no passe de batalha (fica em Game.profile.bp_items).
 const SKINS := {
-	"aviao": [["aurora", "Aurora", "lendario", "Grafite neon, estrelas e boca de tubarão"]],
+	"aviao": [["aurora", "Aurora", "lendario", "Dead Pass da Temporada 1 (nível 200). Grafite neon, estrelas e boca de tubarão", "s1_pi_aurora"]],
 	"heli": [["soberano", "Soberano do Caos", "lendario", "Preto com rajadas vermelhas e a caveira coroada"]],
 	"moto": [],
-	"carro": [["inferno", "Inferno", "epico", "Vermelho candy que vira roxo, com o grafite DEADZONE"]],
+	"carro": [["inferno", "Inferno", "epico", "Dead Pass da Temporada 1 (nível 150). Vermelho candy que vira roxo, com o grafite DEADZONE", "s1_pi_inferno"]],
 	"planador": [],
 	"paraquedas": [["marco", "Marco Zero", "raro", "Passe grátis da Temporada 1. Grafite MARCO ZERO e brasões T1: só quem esteve desde o começo", "s1_pq_marco"]],
 }
@@ -25,7 +25,7 @@ static func equipped(kind: String) -> String:
 	var E = Game.profile.get("veh_skins", {})
 	if E is Dictionary and (E as Dictionary).has(kind) and has_skin(kind, String(E[kind])):
 		return String(E[kind])
-	if kind == "aviao" and Game.profile.has("plane_skin"):
+	if kind == "aviao" and Game.profile.has("plane_skin") and has_skin(kind, String(Game.profile.plane_skin)):
 		return String(Game.profile.plane_skin)
 	var L: Array = owned(kind)
 	return String(L[0][0]) if L.size() > 0 else ""

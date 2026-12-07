@@ -463,7 +463,7 @@ func _plane_skin() -> String:
 		if lv > best_lv or (lv == best_lv and sid < best_id):
 			best_lv = lv
 			best_id = sid
-			skin = String(c.get("plane", VS.PLANE_DEFAULT))
+			skin = String(c.get("plane", ""))
 	return skin
 
 ## equipes: dupla/trio/squad; com "completar" ligado os parceiros que faltam são bots

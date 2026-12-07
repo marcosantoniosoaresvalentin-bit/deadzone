@@ -92,7 +92,11 @@ static func _load() -> void:
 
 ## itens liberados à mão para contas específicas (pelo ID do jogador); entram uma vez só no inventário do passe
 const GRANTS := {
-	"DZ-ZCTVNP": [{"id": "s1_pq_marco", "t": "paraquedas", "name": "Paraquedas Marco Zero", "rar": "raro", "season": 1}],
+	"DZ-ZCTVNP": [{"id": "s1_pq_marco", "t": "paraquedas", "name": "Paraquedas Marco Zero", "rar": "raro", "season": 1},
+		{"id": "s1_cm_caveira", "t": "camiseta", "name": "Camiseta Caveira", "rar": "epico", "season": 1},
+		{"id": "s1_ca_exercito", "t": "calca", "name": "Calça do Exército", "rar": "epico", "season": 1},
+		{"id": "s1_pi_inferno", "t": "pintura", "name": "Buggy Inferno", "rar": "epico", "season": 1},
+		{"id": "s1_pi_aurora", "t": "pintura", "name": "Avião Aurora", "rar": "lendario", "season": 1}],
 }
 static func _grants() -> void:
 	var L: Array = GRANTS.get(String(profile.id).to_upper(), [])

@@ -7,7 +7,8 @@
 ## entre um e outro). Quando a lista acaba, as temporadas recomeçam com o número seguinte (Temporada 4 usa a 1...).
 ## Item: {"t": tipo, "id": identificador, "name": nome, "rar": comum/raro/epico/lendario}
 ## "at": nível (opcional) — o item fica naquele nível exato e não entra na distribuição dos outros.
-## Tipos: skin, mascara, capacete, mochila, colete, paraquedas, gesto, chaveiro, spray, emblema, titulo, pintura.
+## Tipos: skin, mascara, capacete, mochila, colete, paraquedas, gesto, chaveiro, spray, emblema, titulo, pintura,
+## camiseta, calca (roupas de verdade: scripts/outfit.gd, campo "bp"; pintura/paraquedas de verdade: veh_skin.gd, 5º campo).
 extends RefCounted
 
 const SEASONS := [
@@ -24,7 +25,9 @@ const SEASONS := [
 			{"t": "pintura", "id": "s1_pi_buggy", "name": "Buggy Areia", "rar": "epico"},
 			{"t": "colete", "id": "s1_co_operador", "name": "Colete Operador", "rar": "epico"},
 			{"t": "skin", "id": "s1_sk_batedor", "name": "Batedor da Zona", "rar": "epico"},
-			# fora da ordem: nível fixo (os outros prêmios não mudam de lugar); só existe nesta temporada
+			# fora da ordem: nível fixo (os outros prêmios não mudam de lugar); só existem nesta temporada
+			{"t": "camiseta", "id": "s1_cm_caveira", "name": "Camiseta Caveira", "rar": "epico", "at": 40},
+			{"t": "calca", "id": "s1_ca_exercito", "name": "Calça do Exército", "rar": "epico", "at": 70},
 			{"t": "paraquedas", "id": "s1_pq_marco", "name": "Paraquedas Marco Zero", "rar": "raro", "at": 90},
 		],
 		"dead": [
@@ -40,6 +43,8 @@ const SEASONS := [
 			{"t": "colete", "id": "s1_co_blindado", "name": "Colete Blindado Ouro", "rar": "lendario"},
 			{"t": "capacete", "id": "s1_cap_ceifador", "name": "Capacete Ceifador", "rar": "lendario"},
 			{"t": "skin", "id": "s1_sk_operador", "name": "Operador Fantasma", "rar": "lendario"},
+			{"t": "pintura", "id": "s1_pi_inferno", "name": "Buggy Inferno", "rar": "epico", "at": 150},
+			{"t": "pintura", "id": "s1_pi_aurora", "name": "Avião Aurora", "rar": "lendario", "at": 200},
 		],
 	},
 	{

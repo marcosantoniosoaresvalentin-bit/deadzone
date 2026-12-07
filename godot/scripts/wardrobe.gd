@@ -306,10 +306,16 @@ func items() -> Array:
 	if cat == "roupas":
 		if sub == "" or sub == "cima":
 			for id in Outfit.SHIRTS:
-				out.append(_cloth(id, "shirt"))
+				if Outfit.has(id):
+					out.append(_cloth(id, "shirt"))
+		if sub == "" or sub == "calca":
+			for id in Outfit.PANTS:
+				if Outfit.has(id):
+					out.append(_cloth(id, "pants"))
 		if sub == "" or sub == "pe":
 			for id in Outfit.SHOES:
-				out.append(_cloth(id, "shoes"))
+				if Outfit.has(id):
+					out.append(_cloth(id, "shoes"))
 	elif cat == "veic":
 		for K in VS.KINDS:
 			var k := String(K[0])
@@ -457,6 +463,8 @@ func _pick(e: Dictionary) -> void:
 			Outfit.apply(show.ch, String(e.id))
 		elif e.kind == "shoes":
 			Outfit.apply_shoes(show.ch, String(e.id))
+		elif e.kind == "pants":
+			Outfit.apply_pants(show.ch, String(e.id))
 		elif e.kind == "veh":
 			_veh_show(String(e.vk), String(e.skin))
 	_refresh_cards()

@@ -86,10 +86,11 @@ func _sync_mates() -> void:
 			ch.set_meta("look", "")
 		var chn: Node3D = mates[id]
 		chn.position = SPOTS[i]
-		var look := String(c.get("shirt", "")) + "|" + String(c.get("shoes", ""))
+		var look := String(c.get("shirt", "")) + "|" + String(c.get("shoes", "")) + "|" + String(c.get("pants", ""))
 		if String(chn.get_meta("look")) != look:
 			chn.set_meta("look", look)
 			Outfit.apply(chn, String(c.get("shirt", "")))
+			Outfit.apply_pants(chn, String(c.get("pants", "")))
 			Outfit.apply_shoes(chn, String(c.get("shoes", "")))
 	_sync_tags()
 

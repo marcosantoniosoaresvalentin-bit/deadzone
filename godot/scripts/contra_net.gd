@@ -115,11 +115,12 @@ func _foe_state(pid: String, m: Dictionary) -> void:
 	if w != e.wpn:
 		e.wpn = w
 		(e.hand as MeshInstance3D).mesh = DZModels.weapon(w) if DZItems.WEAPONS.has(w) else null
-	var o := "%s|%s" % [m.get("o", ""), m.get("t", "")]
+	var o := "%s|%s|%s" % [m.get("o", ""), m.get("t", ""), m.get("p", "")]
 	if o != e.look:
 		e.look = o
 		var OF = load("res://scripts/outfit.gd")
 		OF.apply(e.model, String(m.get("o", "")))
+		OF.apply_pants(e.model, String(m.get("p", "")))
 		OF.apply_shoes(e.model, String(m.get("t", "")))
 
 func _event(d: Dictionary) -> void:

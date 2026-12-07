@@ -516,6 +516,7 @@ func _set_char(m: Dictionary) -> void:
 		Outfit.apply_all(_char)
 	else:
 		Outfit.apply(_char, String(m.get("o", "")))
+		Outfit.apply_pants(_char, String(m.get("p", "")))
 		if String(m.get("t", "")) != "":
 			Outfit.apply_shoes(_char, String(m.get("t", "")))
 	var ap: AnimationPlayer = _char.get_node_or_null("DZAnim")

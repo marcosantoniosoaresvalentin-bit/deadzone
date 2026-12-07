@@ -42,7 +42,7 @@ static func mine(main) -> Dictionary:
 		acc = snappedf(100.0 * float(G.shots_hit) / float(G.shots_fired), 0.1)
 	return {"id": String(Game.profile.id), "n": String(Game.profile.name), "pic": int(Game.profile.get("pic", 0)), "lvl": int(Game.profile.level),
 		"bot": false, "kills": int(B.kills), "as": -1, "dmg": int(B.dmg_by_player), "acc": acc, "time": int(main.alive_t),
-		"dist": int(main.walked), "hs": int(B.hs_kills), "alive": not P.dead, "o": OF.equipped(), "t": OF.equipped("shoes"), "c": DZChar.mine()}
+		"dist": int(main.walked), "hs": int(B.hs_kills), "alive": not P.dead, "o": OF.equipped(), "t": OF.equipped("shoes"), "p": OF.equipped("pants"), "c": DZChar.mine()}
 
 ## quem roda os bots: assistências de cada jogador de verdade e os números dos bots parceiros
 static func host_part(main) -> Dictionary:

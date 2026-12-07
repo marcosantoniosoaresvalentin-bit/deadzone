@@ -25,7 +25,7 @@ const RAR_COL := {"comum": Color(0.62, 0.66, 0.7), "raro": Color(0.25, 0.6, 1.0)
 const RAR_NAME := {"comum": "COMUM", "raro": "RARO", "epico": "ÉPICO", "lendario": "LENDÁRIO"}
 const TYPE_NAME := {"skin": "TRAJE", "mascara": "MÁSCARA", "capacete": "CAPACETE", "mochila": "MOCHILA", "colete": "COLETE",
 	"paraquedas": "PARAQUEDAS", "gesto": "GESTO", "chaveiro": "CHAVEIRO", "spray": "SPRAY", "emblema": "EMBLEMA",
-	"titulo": "TÍTULO", "pintura": "PINTURA", "din": "DINHEIRO", "dz": "MOEDAS DZ", "caixa": "CAIXA", "xp": "CARTÃO DE XP"}
+	"titulo": "TÍTULO", "pintura": "PINTURA", "camiseta": "CAMISETA", "calca": "CALÇA", "din": "DINHEIRO", "dz": "MOEDAS DZ", "caixa": "CAIXA", "xp": "CARTÃO DE XP"}
 ## caixas: [nome, dinheiro mínimo, dinheiro máximo, Moedas DZ]
 const BOXES := {"comum": ["Caixa de Suprimentos", 300, 600, 0], "raro": ["Caixa Tática", 800, 1500, 5],
 	"epico": ["Caixa de Elite", 1800, 2600, 15], "lendario": ["Caixa Lendária", 4000, 6000, 50]}
@@ -67,15 +67,27 @@ static func _track(items: Array, a: int, b: int, salt: int) -> Dictionary:
 	var out := {}
 	var fixed := []
 	var spread := []
+	var fixed_lv := {}
 	for it in items:
 		(fixed if (it as Dictionary).has("at") else spread).append(it)
+		if (it as Dictionary).has("at"):
+			fixed_lv[int(it.at)] = true
 	items = spread
+	# nível fixo vira nível com prêmio, e os especiais espalhados só vão para os outros (ninguém sai do lugar por cima)
+	for f in fixed_lv:
+		if f >= a and f <= b and not lv.has(f):
+			lv.append(f)
+	lv.sort()
+	var free := []
+	for j in lv.size():
+		if not fixed_lv.has(lv[j]):
+			free.append(j)
 	var n := lv.size()
 	var k := items.size()
 	var spots := {}
 	for j in k:
-		# espalha os especiais: o último fica no último nível
-		spots[int(round(float(j + 1) / k * (n - 1)))] = items[j]
+		# espalha os especiais: o último fica no último nível livre
+		spots[free[int(round(float(j + 1) / k * (free.size() - 1)))]] = items[j]
 	var dead := a > MAX_ZONE
 	var fill := 0
 	for j in n:

@@ -319,11 +319,12 @@ func _peer_state(pid: String, m: Dictionary) -> void:
 	if w != e.wpn:
 		e.wpn = w
 		(e.hand as MeshInstance3D).mesh = DZModels.weapon(w) if DZItems.WEAPONS.has(w) else null
-	var o := "%s|%s" % [m.get("o", ""), m.get("t", "")]
+	var o := "%s|%s|%s" % [m.get("o", ""), m.get("t", ""), m.get("p", "")]
 	if o != e.look:
 		e.look = o
 		var OF = load("res://scripts/outfit.gd")
 		OF.apply(e.model, String(m.get("o", "")))
+		OF.apply_pants(e.model, String(m.get("p", "")))
 		OF.apply_shoes(e.model, String(m.get("t", "")))
 	# paraquedas
 	var chute_on: bool = anim.begins_with("Chute")
@@ -440,7 +441,7 @@ func _send_me() -> void:
 	var st := {"n": Game.profile.name, "x": snappedf(p.x, 0.01), "y": snappedf(p.y, 0.01), "z": snappedf(p.z, 0.01),
 		"r": snappedf(player.model.rotation.y, 0.01), "a": player._cur_anim, "d": player.dead, "dn": player.downed, "hp": int(player.hp),
 		"dhp": int(player.down_hp), "fl": player.fling_t > 0.0, "air": int(player.air), "st": int(player.stance), "w": w.get("id", ""),
-		"o": OF.equipped(), "t": OF.equipped("shoes"), "c": DZChar.mine(),
+		"o": OF.equipped(), "t": OF.equipped("shoes"), "p": OF.equipped("pants"), "c": DZChar.mine(),
 		# números ao vivo para quem está assistindo (espectador.gd): abates, dano, tempo vivo e foto
 		"k": int(bots.kills), "dg": int(bots.dmg_by_player), "tm": int(get_parent().get("alive_t")), "pic": int(Game.profile.get("pic", 0))}
 	var pt = get_parent().get("pet")
