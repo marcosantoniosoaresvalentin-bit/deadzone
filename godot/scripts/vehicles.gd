@@ -504,21 +504,24 @@ static func _throw(sv: Vector3, center: Vector3, side: Vector3, c: Vector3) -> V
 	v.y = clampf(3.0 + sp * 0.05, 3.0, 4.0)
 	return v
 
-## ---------------- skins: o veículo do mapa é sempre o original; quem dirige mostra a skin dele ----------------
+## ---------------- skins: o veículo começa original; fica com a skin do último motorista que tinha uma ----------------
 const SKIN_KIND := {"buggy": "carro", "heli": "heli", "moto": "moto", "glider": "planador"}
 
 static func kind_of(v) -> String:
 	return String(SKIN_KIND.get(String(v.KIND), ""))
 
-## skin que o motorista daquele veículo mostra ("" = ninguém dirigindo / sem skin)
+## skin que o veículo mostra: a do último motorista que tinha skin. Ela fica no veículo depois que ele sai;
+## só troca quando outro motorista com skin pega o volante (quem só tem a original não muda nada)
 func _want_skin(v) -> String:
+	var cur := String(v.get_meta("skin", ""))
 	if v.dead:
-		return String(v.get_meta("skin", ""))
+		return cur
+	var s := ""
 	if v.driver != null:
-		return preload("res://scripts/veh_skin.gd").equipped(kind_of(v))
-	if String(v.rdrv) != "":
-		return String(v.get_meta("rskin", ""))
-	return ""
+		s = preload("res://scripts/veh_skin.gd").equipped(kind_of(v))
+	elif String(v.rdrv) != "":
+		s = String(v.get_meta("rskin", ""))
+	return s if s != "" else cur
 
 ## parceiro/inimigo dirigindo avisa a skin dele (match_net.gd)
 func net_skin(i: int, skin: String) -> void:
