@@ -222,7 +222,7 @@ func _header() -> void:
 	DZUI.hit(back, close)
 	_box(root, Vector2(84, 16), Vector2(5, 42), YEL, 2)
 	DZUI.label(root, "MISSÕES", Vector2(100, 6), 44, Color.WHITE, true)
-	var items := [["res://assets/ui/moeda_dz.png", "dz"], ["res://assets/ui/dinheiro.png", "din"]]
+	var items := [["res://assets/ui/moeda_dz_loja.png", "dz"], ["res://assets/ui/dinheiro.png", "din"]]
 	for i in items.size():
 		var e: Array = items[i]
 		var p := _box(root, Vector2(_vs.x - 470 + i * 232, 14), Vector2(216, 46), Color(0.03, 0.03, 0.04, 0.8), 23, Color(1, 1, 1, 0.16), 1)

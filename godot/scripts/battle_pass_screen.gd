@@ -236,7 +236,7 @@ func _build() -> void:
 	mb.get_node("L").position.x = 12
 	_tex(mb, load("res://assets/icons/missions.svg"), Vector2(10, 6), Vector2(22, 22), CYAN)
 	var dzb := _panel(bb, Vector2(bx + _bar_w - 150, 8), Vector2(150, 36), _sb(Color(0, 0, 0, 0.4), 18, Color(1, 1, 1, 0.15), 2))
-	_tex(dzb, load("res://assets/ui/moeda_dz.png"), Vector2(6, 3), Vector2(30, 30))
+	_tex(dzb, load("res://assets/ui/moeda_dz_loja.png"), Vector2(6, 3), Vector2(30, 30))
 	_dz_lb = _label(dzb, "0", Vector2(42, 3), 22, GOLD)
 	var nx := W - 16 - 330.0
 	_panel(bb, Vector2(nx - 16, 16), Vector2(2, bot_h - 32), _sb(EDGE, 0))
@@ -368,7 +368,7 @@ func _refresh() -> void:
 		b.get_node("L").position.y = -9
 		var pr := _label(b, BP._num(BP.DEAD_PRICE), Vector2(70, 26), 18, GOLD)
 		pr.size = Vector2(60, 24)
-		_tex(b, load("res://assets/ui/moeda_dz.png"), Vector2(44, 28), Vector2(22, 22))
+		_tex(b, load("res://assets/ui/moeda_dz_loja.png"), Vector2(44, 28), Vector2(22, 22))
 	elif BP.can_upgrade():
 		var b2 := _button(_dead_box, Vector2(0, 14), Vector2(176, 56), "ATUALIZAR", GOLD, INK, _upgrade, 24)
 		b2.set_meta("pulse", true)
@@ -624,7 +624,7 @@ func _confirm(title: String, txt: String, price: int, ok: Callable, ok_txt := "C
 	bl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	if price > 0:
 		var pr := _label(p, BP._num(price), Vector2(w * 0.5 - 10, 166), 30, GOLD)
-		_tex(p, load("res://assets/ui/moeda_dz.png"), Vector2(w * 0.5 - 52, 168), Vector2(36, 36))
+		_tex(p, load("res://assets/ui/moeda_dz_loja.png"), Vector2(w * 0.5 - 52, 168), Vector2(36, 36))
 		pr.size = Vector2(120, 40)
 	var ov := _ov
 	_button(p, Vector2(40, h - 74), Vector2(220, 54), "CANCELAR", METAL2, Color.WHITE, func():

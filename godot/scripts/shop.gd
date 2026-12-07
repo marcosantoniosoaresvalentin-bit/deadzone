@@ -97,7 +97,7 @@ func _logo(at: Vector2) -> void:
 
 ## saldo (moedas DZ e dinheiro) com o botão de mais
 func _wallet(vs: Vector2) -> void:
-	var items := [["res://assets/ui/moeda_dz.png", int(Game.profile.get("dz", 0)), "dz"], ["res://assets/ui/dinheiro.png", int(Game.profile.coins), "din"]]
+	var items := [["res://assets/ui/moeda_dz_loja.png", int(Game.profile.get("dz", 0)), "dz"], ["res://assets/ui/dinheiro.png", int(Game.profile.coins), "din"]]
 	for i in items.size():
 		var e: Array = items[i]
 		var p := _btn(root, Vector2(vs.x - 560 + i * 272, 18), Vector2(252, 56), Color(0.04, 0.04, 0.06, 0.85), Color(1, 1, 1, 0.18))
@@ -124,7 +124,7 @@ func _menu() -> void:
 			DZUI.icon(b, e[2], Vector2(16, 10), 32)
 		else:
 			var t := TextureRect.new()
-			t.texture = load("res://assets/ui/moeda_dz.png" if k == "dz" else "res://assets/ui/dinheiro.png")
+			t.texture = load("res://assets/ui/moeda_dz_loja.png" if k == "dz" else "res://assets/ui/dinheiro.png")
 			t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 			t.position = Vector2(10, 4)

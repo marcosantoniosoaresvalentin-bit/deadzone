@@ -189,7 +189,7 @@ func _header() -> void:
 	q.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	DZUI.hit(help, _rules)
 	# saldo: moedas DZ e dinheiro (o "+" abre a loja)
-	var items := [["res://assets/ui/moeda_dz.png", "dz"], ["res://assets/ui/dinheiro.png", "din"]]
+	var items := [["res://assets/ui/moeda_dz_loja.png", "dz"], ["res://assets/ui/dinheiro.png", "din"]]
 	for i in items.size():
 		var e: Array = items[i]
 		var p := _box(root, Vector2(_vs.x - 470 + i * 232, 14), Vector2(216, 46), Color(0.03, 0.03, 0.04, 0.8), 23, Color(1, 1, 1, 0.16), 1)

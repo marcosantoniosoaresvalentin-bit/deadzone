@@ -17,6 +17,7 @@ var mode_line: Label
 var mode_state: Label
 var mode_img: TextureRect
 var coins_lbl: Label
+var dz_lbl: Label
 var name_lbl: Label
 var rank_img: TextureRect     # patente da conta (canto da foto)
 var xp_fill: Panel
@@ -424,8 +425,21 @@ func _ui() -> void:
 	avh.size = Vector2(60, 60)
 	prof.add_child(avh)
 	DZUI.hit(avh, _profile)     # minha foto: o meu perfil completo
-	# ---- dinheiro + botões (canto de cima à direita) ----
-	var cp := _box(1, Vector2(-430, 18), Vector2(170, 40), Color(0.04, 0.06, 0.09, 0.62), 20)
+	# ---- moedas DZ (compradas na loja) + dinheiro + botões (canto de cima à direita) ----
+	var dp := _box(1, Vector2(-880, 18), Vector2(170, 40), Color(0.04, 0.06, 0.09, 0.62), 20)
+	var dzi := TextureRect.new()
+	dzi.texture = load("res://assets/ui/moeda_dz_loja.png")
+	dzi.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	dzi.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	dzi.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dzi.position = Vector2(3, 2)
+	dzi.size = Vector2(36, 36)
+	dp.add_child(dzi)
+	dz_lbl = DZUI.label(dp, "", Vector2(44, 7), 19, Color.WHITE, false, true)
+	var dplus := DZUI.panel(dp, Vector2(134, 6), Vector2(28, 28), DZUI.YEL, 14, Color(0, 0, 0, 0))
+	DZUI.icon(dplus, "plus", Vector2(6, 6), 16, Color("1a1405"))
+	DZUI.hit(dp, func(): _shop("dz"))
+	var cp := _box(1, Vector2(-690, 18), Vector2(170, 40), Color(0.04, 0.06, 0.09, 0.62), 20)
 	var cash := TextureRect.new()                       # dinheiro ganho nas partidas (maço de notas)
 	cash.texture = load("res://assets/ui/dinheiro.png")
 	cash.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -577,6 +591,7 @@ func _refresh() -> void:
 	rank_img.texture = RANKS.icon(int(p.level))
 	xp_fill.size.x = 200.0 * float(RANKS.progress(p)[2])
 	coins_lbl.text = str(p.coins)
+	dz_lbl.text = str(int(p.get("dz", 0)))
 	mode_name.text = Game.sel.map
 	mode_line.text = Game.mode_line()
 	mode_state.text = ""

@@ -452,7 +452,7 @@ static func fmt(n: int) -> String:
 		s = s.substr(0, s.length() - 3)
 	return ("-" if n < 0 else "") + s + out
 
-## a moeda DZ do jogo (a mesma do HUD e da loja)
+## a moeda DZ da partida (a mesma do HUD; a da loja é outra)
 func _coin(c: Control, at: Vector2, r: float, ink: Color) -> void:
 	if _coin_tex == null:
 		_coin_tex = load("res://assets/ui/moeda_dz.png")
