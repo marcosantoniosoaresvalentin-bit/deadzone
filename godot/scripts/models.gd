@@ -3,7 +3,8 @@
 ##  - Armas: os 20 modelos reais com materiais de metal, polímero e madeira (o modelo vem quase preto e fosco).
 ##  - Munição: caixa de papelão aberta com os cartuchos em pé (cartucho do Kenney, CC0), cor e tamanho
 ##    por calibre; calibre 12 com cartuchos vermelhos.
-##  - Granadas (Kenney, CC0) com cores militares; kits de cura, bebidas, capacete e colete feitos aqui;
+##  - Granadas (Kenney, CC0) com cores militares; lata do energético (modelo do dono do jogo); kits de cura,
+##    capacete e colete feitos aqui;
 ##    mochila feita aqui (tools/build_mochila.gd); lunetas e silenciador (Quaternius, CC0); mira holográfica feita aqui.
 extends RefCounted
 
@@ -393,10 +394,9 @@ static func _thing(key: String) -> ArrayMesh:
 			K.box(_mat(Color("1d1d1f"), 0.3, 0.5), Vector3(0.3, 0.008, 0.008), Vector3(0, 0.16, 0.06))
 			K.box(_mat(Color("222222"), 0.0, 0.8), Vector3(0.16, 0.02, 0.025), Vector3(0, 0.19, 0), Vector3(0, 0, 0))
 		"energetico":
-			var can := _mat(Color("1b5e20"), 0.75, 0.3)
-			K.cyl(can, 0.033, 0.12, Vector3(0, 0.06, 0), Vector3.ZERO, 18)
-			K.cyl(_mat(Color("c0c4c8"), 0.9, 0.25), 0.028, 0.01, Vector3(0, 0.125, 0), Vector3.ZERO, 18)
-			K.cyl(_mat(Color("f9c80e"), 0.4, 0.4), 0.0335, 0.035, Vector3(0, 0.06, 0), Vector3.ZERO, 18)
+			# lata Energect Zone 750 ml (modelo do dono do jogo, reduzido por tools/build_lata.gd): em pé, base
+			# na origem, 7,8 cm x 16,7 cm
+			K.mesh_from(load("res://assets/items/lata_energetico.res"), Transform3D.IDENTITY, Callable())
 		"analgesico":
 			var bottle := _mat(Color("e07b1f"), 0.0, 0.25)
 			K.cyl(bottle, 0.028, 0.08, Vector3(0, 0.04, 0), Vector3.ZERO, 16)

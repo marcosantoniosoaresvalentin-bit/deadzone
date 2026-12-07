@@ -1035,6 +1035,8 @@ func _punch_pose(dt: float) -> void:
 	hold.amount = move_toward(hold.amount, 1.0 if (punch_t >= 0.0 or _guard > 0.3) else 0.0, dt * 10.0)
 
 # ---------------- cura ----------------
+const CAN_H := 0.167      # altura da lata do energético (models.gd)
+
 ## braços usando o item: bandagem (a mão direita dá voltas no antebraço esquerdo), kit (as duas mãos
 ## no kit e depois a injeção no braço), energético (bebe a lata), analgésico (comprimido na boca)
 func _heal_pose(dt: float) -> void:
@@ -1054,6 +1056,8 @@ func _heal_pose(dt: float) -> void:
 	var lh := chest + fwd * 0.3 - up * 0.16 - rt * 0.05
 	var rh := chest + fwd * 0.3 - up * 0.16 + rt * 0.1
 	var rdir := -rt
+	var racross := -up
+	var can_t := Transform3D.IDENTITY
 	var left := true
 	match key:
 		"bandagem":
@@ -1068,26 +1072,36 @@ func _heal_pose(dt: float) -> void:
 				var k := sin((u - 0.45) / 0.35 * PI)
 				rh = rh.lerp(shl + fwd * 0.08 - up * 0.14 + rt * 0.04, k)
 			rdir = fwd
-		"energetico", "analgesico":
-			left = key == "analgesico"
+		"energetico":
+			# leva a borda da lata até a boca e vira a lata (gole): a mão segura na parte de baixo da lata
+			left = false
+			lh = chest + fwd * 0.28 - up * 0.18 - rt * 0.06
+			var k2 := smoothstep(0.2, 0.36, u) * (1.0 - smoothstep(0.82, 0.95, u))
+			var tilt := Basis(rt, k2 * 1.85)
+			var grip := fwd * 0.06 - rt * 0.03 - up * 0.065      # da mão até a base da lata (lata em pé)
+			var mouth := head + fwd * 0.12 - up * 0.02
+			var low := chest + fwd * 0.3 - up * 0.2 + rt * 0.08
+			rh = low.lerp(mouth - tilt * (up * CAN_H + grip), k2)
+			rdir = tilt * (fwd - rt * 0.35).normalized()
+			racross = tilt * -up
+			can_t = Transform3D(tilt * Basis(rt, up, rt.cross(up)), rh + tilt * grip)
+		"analgesico":
 			lh = chest + fwd * 0.28 - up * 0.18 - rt * 0.06
 			var mouth := head + fwd * 0.13 - up * 0.07
 			var low := chest + fwd * 0.3 - up * 0.2 + rt * 0.08
-			var t0 := 0.2 if key == "energetico" else 0.45
-			var t1 := 0.85 if key == "energetico" else 0.7
 			var k2 := 0.0
-			if u > t0 - 0.15 and u < t1 + 0.15:
-				k2 = smoothstep(t0 - 0.15, t0, u) * (1.0 - smoothstep(t1, t1 + 0.15, u))
+			if u > 0.3 and u < 0.85:
+				k2 = smoothstep(0.3, 0.45, u) * (1.0 - smoothstep(0.7, 0.85, u))
 			rh = low.lerp(mouth, k2)
 			rdir = up.lerp(-fwd, k2 * 0.6).normalized()
-	wnode.global_transform = Transform3D(Basis(rt, up, rt.cross(up)), rh - up * 0.03)
+	wnode.global_transform = can_t if key == "energetico" else Transform3D(Basis(rt, up, rt.cross(up)), rh - up * 0.03)
 	hold.rh = rh
 	hold.rdir = rdir
 	hold.rpole = rt * 0.8 - up
 	hold.lh = lh
 	hold.ldir = (fwd + rt * 0.4).normalized()
 	hold.lpole = -rt * 0.8 - up
-	hold.racross = -up
+	hold.racross = racross
 	hold.lacross = -fwd
 	hold.trigger_finger = false
 	hold.rcurl = 0.7
@@ -1208,14 +1222,17 @@ func _heal_pose_fp(dt: float) -> void:
 					aux = "bandagem"
 					aux_t = Transform3D(Basis(cr, cf, -cu).scaled(Vector3.ONE * 0.8), rh + cu * 0.07 + cf * 0.03)
 		"energetico":
-			# lata na mão direita (palma para a esquerda, dedos em volta); leva à boca e inclina para beber
+			# lata na mão direita (palma para a esquerda, dedos em volta); leva a borda até a boca (logo abaixo
+			# do olho) e vira a lata até quase de ponta-cabeça: de frente aparece o fundo da lata subindo
 			left = false
 			var k2 := smoothstep(0.32, 0.48, u) * (1.0 - smoothstep(0.82, 0.95, u))
-			var tilt := Basis(cr, k2 * 0.9)
-			rh = _cam_pt(0.1, -0.17, 0.25).lerp(_cam_pt(0.05, -0.13, 0.2), k2)
+			var tilt := Basis(cr, k2 * 1.7) * Basis(cf, -k2 * 0.25)
+			var grip := cf * 0.075 - cr * 0.03 - cu * 0.065        # da mão até a base da lata (lata em pé)
+			var drink := _cam_pt(0.035, -0.1, 0.05) - tilt * (cu * CAN_H + grip)
+			rh = _cam_pt(0.1, -0.17, 0.25).lerp(drink, k2)
 			rdir = tilt * (cf - cr * 0.35).normalized()
 			racross = tilt * -cu
-			ipos = rh + tilt * (cf * 0.075 - cr * 0.03 - cu * 0.05)
+			ipos = rh + tilt * grip
 			ibas = tilt * face
 			rcurl = 1.0
 		"analgesico":
