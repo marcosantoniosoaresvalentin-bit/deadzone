@@ -65,7 +65,7 @@ func _process(_d: float) -> bool:
 		var dir := Vector3(-1.0, 0.5, 1.1)
 		if J[0] == "aviao":
 			dir = Vector3(-1.0, 0.55, -1.1)
-		elif J[0] == "planador":
+		elif J[0] == "paraquedas":
 			dir = Vector3(0.6, -0.15, 1.0)
 		var r := bb.size.length() * (0.36 if J[0] in ["aviao", "heli"] else 0.5)
 		cam.position = c + dir.normalized() * r / sin(deg_to_rad(cam.fov * 0.5)) * 0.92

@@ -347,6 +347,14 @@ func _bone_xform(n: String) -> Transform3D:
 		return player.global_transform
 	return skel.global_transform * skel.get_bone_global_pose(i)
 
+## o que o tiro atravessa: o próprio corpo e, de dentro de um veículo, o veículo
+func _excl() -> Array:
+	var e := [player.get_rid()]
+	var v = player.get("veh")
+	if v != null and v is CollisionObject3D:
+		e.append((v as CollisionObject3D).get_rid())
+	return e
+
 ## ponto que está no centro da tela (onde o tiro vai)
 func _update_aim() -> void:
 	var ct: Transform3D = player.cam.global_transform
@@ -356,7 +364,7 @@ func _update_aim() -> void:
 	var skip := maxf(0.0, (player.global_position + Vector3(0, 1.4, 0) - o).dot(f))
 	o += f * skip
 	var q := PhysicsRayQueryParameters3D.create(o, o + f * 400.0)
-	q.exclude = [player.get_rid()]
+	q.exclude = _excl()
 	var h := get_world_3d().direct_space_state.intersect_ray(q)
 	aim_point = (h.position as Vector3) if not h.is_empty() else o + f * 400.0
 
@@ -379,7 +387,9 @@ func _process_dz(dt: float) -> void:
 	if _flash_t <= 0.0:
 		flash.visible = false
 		flash_light.light_energy = 0.0
-	var on_ground: bool = player.air == DZPlayer.Air.NONE and not player.dead and not player.downed and player.reviving == null and not player.vaulting()
+	# no veículo só o passageiro usa a arma (o motorista está com as mãos no volante)
+	var on_ground: bool = player.air == DZPlayer.Air.NONE and not player.dead and not player.downed and player.reviving == null and not player.vaulting() \
+		and (player.veh == null or int(player.veh_seat) > 0)
 	var prone: bool = player.stance == DZPlayer.Stance.PRONE
 	var crawling: bool = prone and Vector2(player.velocity.x, player.velocity.z).length() > 0.2
 	var healing: bool = player.using != ""
@@ -393,7 +403,7 @@ func _process_dz(dt: float) -> void:
 		if rl_t >= rl_len:
 			_finish_reload()
 	# sem arma na mão: soco
-	var fists: bool = not has_weapon() and throw_key == "" and on_ground and not prone and not healing
+	var fists: bool = not has_weapon() and throw_key == "" and on_ground and not prone and not healing and player.veh == null
 	if _mounting and float(player.get("mount_t")) <= 0.0:
 		_mounting = false
 		_back_to_weapon()
@@ -404,7 +414,7 @@ func _process_dz(dt: float) -> void:
 			_mount_shield()
 		_trig_was = trigger
 	elif throw_key != "":
-		_throw_tick(dt, armed and not prone)
+		_throw_tick(dt, armed and not prone and player.veh == null)
 	elif armed and has_weapon():
 		var W: Dictionary = inv.weapon_data()
 		var auto: bool = W.auto
@@ -696,7 +706,7 @@ func _try_fire(W: Dictionary) -> void:
 		var d := _jitter(f, spread)
 		var rng: float = W.range
 		var q := PhysicsRayQueryParameters3D.create(o, o + d * rng)
-		q.exclude = [player.get_rid()]
+		q.exclude = _excl()
 		var h := get_world_3d().direct_space_state.intersect_ray(q)
 		var dist := rng
 		var p := o + d * rng

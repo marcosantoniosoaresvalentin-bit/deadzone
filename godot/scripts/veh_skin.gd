@@ -7,7 +7,7 @@ extends RefCounted
 ## ---------------- inventário: skins por veículo (aba VEÍCULOS do inventário, wardrobe.gd) ----------------
 ## [id, nome, ícone, modelo usado na vitrine]
 const KINDS := [["aviao", "AVIÃO", "plane"], ["heli", "HELICÓPTERO", "heli"], ["moto", "MOTO", "moto"],
-	["carro", "CARRO", "car"], ["planador", "PLANADOR", "glider"]]
+	["carro", "CARRO", "car"], ["planador", "PLANADOR", "ultralight"], ["paraquedas", "PARAQUEDAS", "glider"]]
 ## skins que o jogador tem, por veículo: [id, nome, raridade, descrição]. "" = pintura original (sempre tem)
 const SKINS := {
 	"aviao": [["aurora", "Aurora", "lendario", "Grafite neon, estrelas e boca de tubarão"]],
@@ -15,6 +15,7 @@ const SKINS := {
 	"moto": [],
 	"carro": [["inferno", "Inferno", "epico", "Vermelho candy que vira roxo, com o grafite DEADZONE"]],
 	"planador": [],
+	"paraquedas": [],
 }
 const ICONS := "res://assets/vehicles/skins/icones/%s_%s.png"    # tipo, skin ("padrao" = original)
 
@@ -44,7 +45,8 @@ static func showcase(kind: String) -> Node3D:
 		"aviao": r.add_child((load("res://assets/vehicles/plane.glb") as PackedScene).instantiate())
 		"heli": r.add_child((load("res://assets/vehicles/helicopter.glb") as PackedScene).instantiate())
 		"carro": r.add_child((load("res://assets/vehicles/buggy.glb") as PackedScene).instantiate())
-		"planador": r.add_child((load("res://assets/vehicles/parachute.glb") as PackedScene).instantiate())
+		"planador": r.add_child(load("res://scripts/veh_parts.gd").glider().body)
+		"paraquedas": r.add_child((load("res://assets/vehicles/parachute.glb") as PackedScene).instantiate())
 		"moto":
 			var M: Dictionary = load("res://scripts/veh_parts.gd").moto()
 			r.add_child(M.body)

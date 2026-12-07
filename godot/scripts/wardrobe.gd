@@ -34,7 +34,7 @@ const CATS := [
 	["oculos", "ÓCULOS", "glasses", []],
 	["masc", "MÁSCARAS", "mask", []],
 	["veic", "VEÍCULOS", "car", [["aviao", "AVIÃO", "plane"], ["heli", "HELICÓPTERO", "heli"], ["moto", "MOTO", "moto"],
-		["carro", "CARRO", "car"], ["planador", "PLANADOR", "glider"]]],
+		["carro", "CARRO", "car"], ["planador", "PLANADOR", "ultralight"], ["paraquedas", "PARAQUEDAS", "glider"]]],
 	["gest", "GESTOS", "gesture", []],
 	["pet", "PET", "paw", []],
 	["outros", "OUTROS", "box", [["caixa", "CAIXAS", "box"], ["cartao", "CARTÕES", "card"]]],

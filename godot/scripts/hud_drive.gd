@@ -5,6 +5,7 @@
 ##  - no BUGGY: setas para virar (esquerda), acelerador, freio e ré (direita), sair
 ##  - na MOTO: os mesmos do buggy (a ré é o piloto empurrando com os pés) e o botão de empinar (segurar)
 ##  - no HELICÓPTERO: o analógico inclina para a frente/trás e gira; subir e descer (direita), sair
+##  - no ULTRALEVE: o analógico acelera (frente), freia (trás) e vira; subir e descer levantam/abaixam o nariz
 ## Os botões funcionam segurando (soltou, para de acelerar/frear/subir) e com vários dedos ao mesmo tempo.
 extends Control
 
@@ -34,7 +35,7 @@ func setup(p, h, v) -> void:
 	vehicles = v
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for k in ["car", "heli", "rope", "moto"]:
+	for k in ["car", "heli", "rope", "moto", "ultralight"]:
 		_tex[k] = load("res://assets/icons/hud/%s.svg" % k)
 	b_act = hud._ibtn(self, "car", 88.0)
 	hud._corner(b_act, 1, 0.5, Vector2(-330, -150))
@@ -93,11 +94,12 @@ func _process_dz(_dt: float) -> void:
 	var buggy: bool = drv and (v.KIND == "buggy" or v.KIND == "moto")
 	var moto: bool = drv and v.KIND == "moto"
 	var heli: bool = drv and v.KIND == "heli"
+	var glider: bool = drv and v.KIND == "glider"
 	for b in [b_left, b_right, b_gas, b_brake, b_rev]:
 		(b as Control).visible = buggy
 	b_wheelie.visible = moto
-	b_up.visible = heli
-	b_down.visible = heli
+	b_up.visible = heli or glider
+	b_down.visible = heli or glider
 	b_out.visible = v != null and v.can_exit()
 	b_seat.visible = v != null and vehicles.can_swap()
 	if buggy:
@@ -107,14 +109,14 @@ func _process_dz(_dt: float) -> void:
 		hud._light(b_rev, v.rev > 0.0)
 		if moto:
 			hud._light(b_wheelie, v.wheelie > 0.0)
-	elif heli:
+	elif heli or glider:
 		v.stick = player.move_in
 		hud._light(b_up, v.up_in > 0.0)
 		hud._light(b_down, v.up_in < 0.0)
 	# botão de entrar / corda
 	var ic := ""
 	if v == null and vehicles.near != null and vehicles.near_drv:
-		ic = "heli" if vehicles.near.KIND == "heli" else ("moto" if vehicles.near.KIND == "moto" else "car")
+		ic = {"heli": "heli", "moto": "moto", "glider": "ultralight"}.get(vehicles.near.KIND, "car")
 	elif v == null and not vehicles.near_rope.is_empty():
 		ic = "rope"
 	b_act.visible = ic != ""

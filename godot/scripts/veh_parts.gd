@@ -185,3 +185,28 @@ static func heli() -> Dictionary:
 		mi.transform = Transform3D(mi.transform.basis, mi.transform.origin - c)
 		out[k[3]] = piv
 	return out
+
+## ULTRALEVE (planador a motor: modelo enviado pelo dono do jogo, convertido por tools/build_glider.gd:
+## nariz em +Z, pneus no y = 0). A malha vem em escala 4 e entra aqui com GLIDER_K (6,2 m de asa, 3,1 m de
+## altura: cabem os dois bancos em fila). As pás da hélice (atrás, dentro da gaiola) giram em Z no eixo dela.
+const GLIDER_BODY := "res://assets/vehicles/glider_body.res"
+const GLIDER_PROP := "res://assets/vehicles/glider_prop.res"
+const GLIDER_K := 0.82
+const GLIDER_HUB := Vector3(0.0017, 1.9443, -2.5139)     # eixo da hélice na malha (escala 4)
+
+## ultraleve: {"body": Node3D, "prop": Node3D (gira em Z), "prop_c": centro da hélice, "prop_r": raio}
+static func glider() -> Dictionary:
+	var body := Node3D.new()
+	var g := Node3D.new()
+	g.scale = Vector3.ONE * GLIDER_K
+	body.add_child(g)
+	var mb := MeshInstance3D.new()
+	mb.mesh = load(GLIDER_BODY)
+	g.add_child(mb)
+	var piv := Node3D.new()
+	piv.position = GLIDER_HUB
+	g.add_child(piv)
+	var mp := MeshInstance3D.new()
+	mp.mesh = load(GLIDER_PROP)
+	piv.add_child(mp)
+	return {"body": body, "prop": piv, "prop_c": GLIDER_HUB * GLIDER_K, "prop_r": 0.94 * GLIDER_K}

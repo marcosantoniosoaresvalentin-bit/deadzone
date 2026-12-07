@@ -113,6 +113,7 @@ var _emote_slot := -1
 var used := {}                # itens usados na partida (missões)
 var veh = null               # buggy/helicóptero onde estou sentado
 var veh_seat := 0            # 0 = motorista/piloto, 1 = passageiro
+var _pas_turn := 0.0          # passageiro armado: quanto girou no banco (mirando)
 var _veh_slot := -1          # arma que estava na mão (volta ao descer)
 var _look_idle := 9.0        # tempo sem mexer a câmera (no veículo ela volta para trás dele sozinha)
 var _ap_t := 0.0             # próxima passada da coleta automática
@@ -1281,7 +1282,8 @@ func enter_vehicle(v, seat_i := 0) -> void:
 		_shape_for(Stance.STAND)
 	sprint = false
 	move_in = Vector2.ZERO
-	_veh_slot = _holster()
+	# motorista guarda a arma; passageiro fica com ela na mão (pode atirar)
+	_veh_slot = _holster() if seat_i == 0 else -1
 	veh = v
 	veh_seat = seat_i
 	col.disabled = true
@@ -1301,8 +1303,17 @@ func _seat_anim() -> String:
 
 ## troca de banco sem descer (motorista <-> passageiro)
 func change_seat(seat_i: int) -> void:
+	if seat_i == 0 and veh_seat != 0:
+		_veh_slot = _holster()               # foi para o volante: guarda a arma
+	elif seat_i != 0 and veh_seat == 0:
+		_unholster(_veh_slot)                # foi para o banco de passageiro: pega a arma de novo
+		_veh_slot = -1
 	veh_seat = seat_i
 	_force_anim(_seat_anim(), 0.3)
+
+## passageiro com arma na mão: pode atirar de dentro do veículo
+func pas_armed() -> bool:
+	return veh != null and veh_seat > 0 and gun != null and gun.has_weapon() and gun.throw_key == ""
 
 ## desce do veículo em pé no lugar "at" (olhando para "face"); salto de paraquedas se "fall"
 func exit_vehicle(at: Vector3, face: float, fall := false, vel := Vector3.ZERO) -> void:
@@ -1356,22 +1367,43 @@ func _eject() -> void:
 func _veh_process(dt: float) -> void:
 	var T: Transform3D = veh.seat_at(veh_seat)
 	global_position = T.origin
-	model.global_transform = Transform3D(T.basis.orthonormalized() * Basis.from_scale(Vector3.ONE * DZChar.S), T.origin)
+	var SB: Basis = T.basis.orthonormalized()
+	var armed := pas_armed()
+	if armed:
+		# passageiro armado: gira no banco para onde a câmera olha (a mira)
+		var sf := SB.z
+		var d := wrapf(yaw + PI - atan2(sf.x, sf.z), -PI, PI)
+		_pas_turn = lerp_angle(_pas_turn, d, minf(1.0, dt * 12.0))
+		SB = Basis(SB.y.normalized(), _pas_turn) * SB
+	else:
+		_pas_turn = lerp_angle(_pas_turn, 0.0, minf(1.0, dt * 6.0))
+		SB = Basis(SB.y.normalized(), _pas_turn) * SB
+	model.global_transform = Transform3D(SB * Basis.from_scale(Vector3.ONE * DZChar.S), T.origin)
 	velocity = Vector3.ZERO
 	_play(_seat_anim(), 0.3)
 	_look_idle += dt
 	var vb: Basis = veh.global_transform.basis
 	var vf := vb.z
-	if _look_idle > 1.4 and veh.speed() > 3.0:
+	if _look_idle > 1.4 and veh.speed() > 3.0 and not armed:
 		var want := atan2(vf.x, vf.z) + PI
 		yaw = lerp_angle(yaw, want, minf(1.0, dt * 1.6))
 		pitch = lerpf(pitch, -0.2, minf(1.0, dt * 1.2))
 	var k := minf(1.0, dt * 4.0)
-	cam_side = lerpf(cam_side, 0.0, k)
+	# passageiro mirando: a câmera vai para o olho (mira da arma / luneta), como a pé
+	var scoped: bool = armed and gun.ads and (gun.zoom() >= 2.0 or gun.iron())
+	fp = move_toward(fp, 1.0 if scoped else 0.0, dt * 6.0)
+	var cl: float = veh.cam_len()
+	if armed and veh.KIND != "heli":
+		cl = minf(cl, 5.5)                   # armado: câmera mais perto, por cima do ombro (no helicóptero ficaria dentro da cabine)
+	if armed and gun.ads and not scoped:
+		cl = minf(cl, 4.0) * 0.56
+	cam_side = lerpf(cam_side, 0.5 if armed else 0.0, k)
 	cam_h = lerpf(cam_h, veh.cam_h(), k)
-	arm.spring_length = lerpf(arm.spring_length, veh.cam_len(), k)
+	arm.spring_length = lerpf(arm.spring_length, cl * (1.0 - smoothstep(0.0, 1.0, fp)), minf(1.0, dt * (14.0 if scoped else 4.0)))
 	_place_arm()
-	model.visible = true
+	var irons: bool = gun != null and (gun.iron() or gun.iron_w > 0.01)
+	model.visible = fp < 0.6 or irons
+	cam.near = 0.02 if irons else 0.05
 
 # ---------------- corda (Torre Zênite) ----------------
 const ROPE_UP := 3.4          # m/s subindo (mão sobre mão)

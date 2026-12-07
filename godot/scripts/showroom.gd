@@ -1,7 +1,7 @@
 ## VITRINE do inventário (wardrobe.gd): um mundo 3D separado do lobby, desenhado atrás dos painéis.
 ## Pátio de aeroporto no fim da tarde: pista de concreto com faixas, hangar grande de teto curvo ao fundo,
 ## torre de controle, luzes de pista, e no meio uma plataforma giratória com o item escolhido sozinho
-## (o personagem com a roupa, ou o veículo inteiro com a skin: carro, moto, helicóptero, avião, planador).
+## (o personagem com a roupa, ou o veículo inteiro com a skin: carro, moto, helicóptero, avião, planador, paraquedas).
 ## A câmera se afasta conforme o tamanho do item, para ele caber inteiro no espaço livre entre os painéis;
 ## arrastar o dedo gira o item (veículo parado gira devagar sozinho até alguém arrastar).
 extends SubViewportContainer
@@ -302,14 +302,14 @@ func show_vehicle(k: String, skin: String) -> void:
 	# assentado na plataforma, centrado no eixo de giro
 	var c := bb.get_center()
 	m.position = Vector3(-c.x, -bb.position.y + 0.07, -c.z)
-	if k == "planador":
+	if k == "paraquedas":
 		m.position.y += 1.5                       # o velame fica um pouco acima do chão
 	holder.add_child(m)
 	stage.add_child(holder)
 	item = holder
 	_auto = true
 	var rad := Vector2(bb.size.x, bb.size.z).length() * 0.5
-	_frame(Vector3(0, bb.size.y * 0.5 + 0.07 + (1.5 if k == "planador" else 0.0), 0), rad, bb.size.y, rad)
+	_frame(Vector3(0, bb.size.y * 0.5 + 0.07 + (1.5 if k == "paraquedas" else 0.0), 0), rad, bb.size.y, rad)
 
 ## câmera: o item (raio r no chão, altura h) inteiro no espaço livre entre os painéis
 func _frame(center: Vector3, r: float, h: float, plat_r: float) -> void:

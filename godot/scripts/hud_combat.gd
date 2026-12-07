@@ -949,7 +949,10 @@ func _process_dz(dt: float) -> void:
 	var free: bool = not bag_panel.is_open()
 	# sem arma: o botão de atirar vira o de soco (punho)
 	var fists: bool = not armed and player.stance != DZPlayer.Stance.PRONE and player.using == ""
-	b_fire.visible = ground and (armed or fists)
+	# passageiro de veículo: atira, mira, recarrega e troca de arma (o motorista não)
+	var pas: bool = player.veh != null and int(player.veh_seat) > 0 and not player.dead and not player.downed
+	var pas_w: bool = pas and has_w and gun.throw_key == ""
+	b_fire.visible = (ground and (armed or fists)) or pas_w
 	if _wait_fire:
 		_wait_t += dt
 		# a câmera leva ~0,3 s para fechar no ombro; luneta (2x+) espera chegar no olho
@@ -961,7 +964,7 @@ func _process_dz(dt: float) -> void:
 		b_cancel.visible = false
 	# botão de disparo auxiliar (configurações): 0 ativado, 1 desativado, 2 só com a mira aberta
 	var aux := int(Game.settings.get("fire_aux", 1))
-	b_fire2.visible = ground and (armed or fists) and (not free or aux == 0 or (aux == 2 and gun.ads))
+	b_fire2.visible = ((ground and (armed or fists)) or pas_w) and (not free or aux == 0 or (aux == 2 and gun.ads))
 	if fists != _fist:
 		_fist = fists
 		b_fire.icon = _tex["soco" if fists else "tiro"]
@@ -990,8 +993,8 @@ func _process_dz(dt: float) -> void:
 		if op != _door_open:
 			_door_open = op
 			b_door.icon = _tex["door_close" if op else "door_open"]
-	b_aim.visible = ground and has_w
-	b_reload.visible = ground and has_w
+	b_aim.visible = (ground or pas) and has_w
+	b_reload.visible = (ground or pas) and has_w
 	var no_pager: bool = not (pager != null and pager.is_open)
 	_sel_tick(sel_throw, ground and free and not player.downed and no_pager)
 	_sel_tick(sel_heal, ground and free and not player.downed and no_pager)
@@ -1014,14 +1017,14 @@ func _process_dz(dt: float) -> void:
 		hud._light(b_eagle, on)
 	if _ping_t >= 0 and not pwheel.visible and Time.get_ticks_msec() - _ping_t > 250:
 		pwheel.open(get_viewport_rect().size * 0.5, _finger_p0(b_ping))
-	b_swap.visible = ground and swap_btn_on() and not player.downed and (player.inv.slots[0] != null or player.inv.slots[1] != null or player.inv.slots[2] != null)
+	b_swap.visible = (ground or pas) and swap_btn_on() and not player.downed and (player.inv.slots[0] != null or player.inv.slots[1] != null or player.inv.slots[2] != null)
 	if not ground and bag_panel.is_open():
 		_open_bag(false)
 	hud._light(b_aim, gun.ads)
 	hud._light(b_bag, bag_panel.is_open())
 	for i in 3:
 		var w = player.inv.slots[i]
-		(slots[i] as Control).visible = ground and free
+		(slots[i] as Control).visible = (ground or pas) and free
 		var img: TextureRect = slot_img[i]
 		var lb: Label = slot_lbl[i]
 		if w == null:

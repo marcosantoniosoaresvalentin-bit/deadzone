@@ -35,6 +35,9 @@ const ROPE_X := -1534.6
 const ROPE_Y0 := 6.13                           # piso do saguão
 const ROPE_Y1 := 84.06                          # laje do topo
 const ROPES := [[410.0, 1.0], [430.0, -1.0]]    # z da corda, lado aberto do poço (para o centro)
+## ULTRALEVES: perto de 6 locais afastados, num pedaço de chão plano e livre com espaço para correr e decolar
+## (procura em volta do ponto até 150 m, sempre igual em todos os aparelhos)
+const GLIDERS := [[-203.1, -955.3], [-857.6, -688.1], [-523.0, 835.3], [1027.3, 361.1], [414.5, 1253.8], [-661.7, -117.9]]
 const REACH := 3.4                              # distância para entrar no buggy
 const HELI_REACH := 5.5
 
@@ -85,6 +88,15 @@ func setup(m) -> void:
 		var h := ss.intersect_ray(q)
 		var y: float = (h.position as Vector3).y if not h.is_empty() else 0.0
 		add_moto(Vector3(x, y, z), yaw)
+	for gp in GLIDERS:
+		var spot := _runway(ss, Vector2(gp[0], gp[1]))
+		if spot.is_empty():
+			continue
+		var gl: CharacterBody3D = load("res://scripts/glider.gd").new()
+		gl.vehicles = self
+		add_child(gl)
+		gl.place(spot.p + Vector3(0, 0.05, 0), float(spot.yaw))
+		list.append(gl)
 	heli = load("res://scripts/heli.gd").new()
 	heli.vehicles = self
 	add_child(heli)
@@ -96,6 +108,61 @@ func setup(m) -> void:
 		ropes.append({"a": Vector3(ROPE_X, ROPE_Y0, z), "b": Vector3(ROPE_X, ROPE_Y1, z),
 			"out_bot": Vector3(ROPE_X, ROPE_Y0 + 0.05, z + sg * 2.2), "out_top": Vector3(ROPE_X, ROPE_Y1 + 0.05, z + sg * 1.2),
 			"face": atan2(0.0, -sg), "sg": sg})
+
+## chão plano e livre perto de c (até 150 m): 7 m em volta parados e 60 m de pista para a frente sem nada no
+## caminho. Devolve {p, yaw} (vazio se não achou)
+func _runway(ss: PhysicsDirectSpaceState3D, c: Vector2) -> Dictionary:
+	for ring in 26:
+		var r := ring * 6.0
+		var n := maxi(1, ring * 6)
+		for k in n:
+			var a := TAU * float(k) / float(n)
+			var p := c + Vector2(cos(a), sin(a)) * r
+			var h0 := _ground(ss, p)
+			if h0.is_empty() or (h0.n as Vector3).y < 0.96 or (h0.p as Vector3).y < 1.0:
+				continue
+			var y0: float = (h0.p as Vector3).y
+			var ok := true
+			for q in [Vector2(3.5, 0), Vector2(-3.5, 0), Vector2(0, 3.5), Vector2(0, -3.5), Vector2(2.5, 2.5), Vector2(-2.5, -2.5)]:
+				var h := _ground(ss, p + q)
+				if h.is_empty() or absf((h.p as Vector3).y - y0) > 0.45:
+					ok = false
+					break
+			if not ok:
+				continue
+			# pista: 8 direções, a primeira com 60 m livres (do tamanho do ultraleve, asa inteira) e sem subir muito
+			for d in 8:
+				var yaw := TAU * float(d) / 8.0
+				var f := Vector2(sin(yaw), cos(yaw))
+				var free := true
+				for st in range(0, 11):
+					var sp := p + f * (st * 6.0)
+					var hp := _ground(ss, sp)
+					if hp.is_empty() or absf((hp.p as Vector3).y - y0) > 1.6 or (hp.n as Vector3).y < 0.9 \
+							or not _clear(ss, Vector3(sp.x, (hp.p as Vector3).y, sp.y), yaw):
+						free = false
+						break
+				if free:
+					return {"p": Vector3(p.x, y0, p.y), "yaw": yaw}
+	return {}
+
+## nada (cerca, poste, casa, árvore, carro) no lugar do ultraleve: caixa da asa e do corpo, um pouco acima do chão
+var _box: BoxShape3D
+func _clear(ss: PhysicsDirectSpaceState3D, at: Vector3, yaw: float) -> bool:
+	if _box == null:
+		_box = BoxShape3D.new()
+		_box.size = Vector3(7.5, 3.2, 5.0)
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = _box
+	q.transform = Transform3D(Basis(Vector3.UP, yaw), at + Vector3(0, 2.3, 0))
+	return ss.intersect_shape(q, 1).is_empty()
+
+func _ground(ss: PhysicsDirectSpaceState3D, p: Vector2) -> Dictionary:
+	var q := PhysicsRayQueryParameters3D.create(Vector3(p.x, 400, p.y), Vector3(p.x, -50, p.y))
+	var h := ss.intersect_ray(q)
+	if h.is_empty():
+		return {}
+	return {"p": h.position, "n": h.normal}
 
 ## buggy pedido pelo pager (supply.gd): entra no fim da lista em todos os aparelhos, na mesma ordem
 func add_buggy(p: Vector3, yaw: float) -> void:
@@ -325,7 +392,7 @@ func get_out(force := false) -> void:
 	var si: int = player.veh_seat
 	var vb: Basis = v.global_transform.basis
 	var face := atan2(vb.z.x, vb.z.z)
-	if v.KIND == "heli" and not v.dead and v.height() > 18.0:
+	if (v.KIND == "heli" or v.KIND == "glider") and not v.dead and v.height() > 18.0:
 		var hv: Vector3 = v.velocity
 		var ex: Vector3 = v.exit_of(si)
 		var at: Vector3 = v.global_transform * Vector3(ex.x, 0.5, 3.0)
