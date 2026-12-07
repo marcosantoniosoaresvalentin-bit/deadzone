@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c67fw4xbmhddl"
-path="res://.godot/imported/chute_dragao.png-c9fb9132783fac219d0ae7ab03317619.ctex"
+uid="uid://dyofa4auiaibl"
+path="res://.godot/imported/paraquedas_grafite.png-1bad61e3bc0ef8920ffb1c05f41b612a.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/vehicles/skins/chute_dragao.png"
-dest_files=["res://.godot/imported/chute_dragao.png-c9fb9132783fac219d0ae7ab03317619.ctex"]
+source_file="res://assets/vehicles/skins/icones/paraquedas_grafite.png"
+dest_files=["res://.godot/imported/paraquedas_grafite.png-1bad61e3bc0ef8920ffb1c05f41b612a.ctex"]
 
 [params]
 

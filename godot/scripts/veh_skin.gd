@@ -15,19 +15,33 @@ const SKINS := {
 	"moto": [],
 	"carro": [["inferno", "Inferno", "epico", "Vermelho candy que vira roxo, com o grafite DEADZONE"]],
 	"planador": [],
-	"paraquedas": [["dragao", "Fúria do Dragão", "lendario", "Dragão dourado cuspindo fogo no velame preto e vermelho"]],
+	"paraquedas": [["grafite", "Marco Zero", "raro", "Grafite da Temporada 1: DEADZONE amarelo e laranja no velame chumbo"]],
 }
 const ICONS := "res://assets/vehicles/skins/icones/%s_%s.png"    # tipo, skin ("padrao" = original)
 
 ## skin equipada no veículo (sem escolha guardada: a primeira que o jogador tem)
 static func equipped(kind: String) -> String:
 	var E = Game.profile.get("veh_skins", {})
-	if E is Dictionary and (E as Dictionary).has(kind):
+	if E is Dictionary and (E as Dictionary).has(kind) and has_skin(kind, String(E[kind])):
 		return String(E[kind])
 	if kind == "aviao" and Game.profile.has("plane_skin"):
 		return String(Game.profile.plane_skin)
 	var L: Array = SKINS.get(kind, [])
 	return String(L[0][0]) if L.size() > 0 else ""
+
+## o jogador tem essa skin? ("" = pintura original; uma skin que saiu do jogo não vale mais)
+static func has_skin(kind: String, id: String) -> bool:
+	if id == "":
+		return true
+	for s in SKINS.get(kind, []):
+		if String(s[0]) == id:
+			return true
+	return false
+
+## cores de cada skin de paraquedas: linhas, embaixo do velame no meio e nas pontas
+const CHUTE := {
+	"grafite": [Color(0.62, 0.95, 0.2), Color(0.12, 0.12, 0.15), Color(0.05, 0.3, 0.33)],
+}
 
 ## pinta (ou volta à pintura original) o modelo do veículo daquele tipo
 static func apply(kind: String, model: Node3D, skin: String) -> void:
@@ -44,7 +58,7 @@ static func apply(kind: String, model: Node3D, skin: String) -> void:
 
 ## paraquedas da vitrine/ícone (o modelo do .glb aberto): o mesmo tecido do jogo (canopy.gdshader) com a skin
 static func apply_chute(model: Node3D, skin: String) -> void:
-	if skin == "":
+	if skin == "" or not has_skin("paraquedas", skin):
 		return
 	var tex: Texture2D = load("res://assets/vehicles/skins/chute_%s.png" % skin)
 	for mi in model.find_children("*", "MeshInstance3D", true, false):
@@ -58,7 +72,10 @@ static func apply_chute(model: Node3D, skin: String) -> void:
 			sm.set_shader_parameter("lines", i > 0)
 			sm.set_shader_parameter("skinned", tex != null)
 			sm.set_shader_parameter("skin_tex", tex)
-			sm.set_shader_parameter("line_col", Color(0.85, 0.62, 0.2))
+			var cc: Array = CHUTE.get(skin, [Color(0.85, 0.62, 0.2), Color(0.06, 0.05, 0.05), Color(0.4, 0.06, 0.06)])
+			sm.set_shader_parameter("line_col", cc[0])
+			sm.set_shader_parameter("under_mid", cc[1])
+			sm.set_shader_parameter("under_edge", cc[2])
 			m.set_surface_override_material(i, sm)
 
 ## modelo do veículo para vitrine (inventário) e ícones: sem física, só a malha

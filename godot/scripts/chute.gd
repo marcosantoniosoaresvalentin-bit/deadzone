@@ -67,10 +67,15 @@ func colors(a: Color, b: Color) -> void:
 func skin(id: String) -> void:
 	var tex: Texture2D = null
 	var lc := Color(0, 0, 0)
-	if id == "dragao":
-		tex = load("res://assets/vehicles/skins/chute_dragao.png")
-		lc = Color(0.85, 0.62, 0.2)                # linhas douradas
+	var VS = preload("res://scripts/veh_skin.gd")
+	var cc: Array = VS.CHUTE.get(id, [])
+	if id != "" and VS.has_skin("paraquedas", id) and cc.size() > 0:
+		tex = load("res://assets/vehicles/skins/chute_%s.png" % id)
+		lc = cc[0]
 	for m in mats:
+		if cc.size() > 0:
+			(m as ShaderMaterial).set_shader_parameter("under_mid", cc[1])
+			(m as ShaderMaterial).set_shader_parameter("under_edge", cc[2])
 		(m as ShaderMaterial).set_shader_parameter("skinned", tex != null)
 		(m as ShaderMaterial).set_shader_parameter("skin_tex", tex)
 		(m as ShaderMaterial).set_shader_parameter("line_col", lc)
