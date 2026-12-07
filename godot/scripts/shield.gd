@@ -9,9 +9,10 @@
 ## Cada placa é feita de pedacinhos de aço (15 cm) com vida: cada tiro deixa uma marca e escurece o pedaço; tiros
 ## demais no mesmo lugar arrancam o pedaço (ele voa) e fica um buraco. O resto continua segurando bala.
 ## Partida da equipe: os outros jogadores veem o escudo montar e os pedaços que caem.
-## SKINS: "padrao" (aço gasto com faixa amarela) e "dz" (DZ Dourada: aço preto escamado, bordas, rebites e
-## faixa dourados, moldura da janela dourada e o medalhão da moeda DZ na placa do meio). O escudo usa a skin de
-## quem montou (Game.profile.shield_skin; por enquanto todas as contas têm a DZ Dourada).
+## SKINS: "padrao" (aço gasto com faixa amarela) e "grafite" (mural pichado com DEADZONE, coroa e respingos nas
+## cores do jogo, só do lado de fora; por dentro só pintura vermelho-escura; arte em res://assets/shield, feita por
+## tools/make_shield_skin.py). O escudo usa a skin de quem montou (Game.profile.shield_skin; por enquanto todas as
+## contas têm a Grafite).
 extends Node3D
 
 const PW := 0.9            # largura de cada placa
@@ -28,8 +29,9 @@ const MAX_MARKS := 14      # marcas de tiro por pedaço
 
 static var _steel: StandardMaterial3D
 static var _dark: StandardMaterial3D
-static var _skins := {}     # skin -> {c: placa do meio, s: placas laterais, d: pés/moldura}
-const SKIN_DEFAULT := "dz"
+static var _skins := {}     # skin -> {p: material de cada placa, s: placa lisa, d: pés/moldura}
+static var _two_shader: Shader
+const SKIN_DEFAULT := "grafite"
 static var _shape: BoxShape3D
 static var _snd := {}
 
@@ -134,7 +136,7 @@ func _plate(S: Dictionary, parent: Node3D, cx: float, center: bool) -> Dictionar
 			var band := 0 if center else iy * 3 / NY
 			P.cells.append({"r": r, "hp": CELL_HP, "alive": not hole, "z": band * 0.014, "marks": []})
 	var mi := MeshInstance3D.new()
-	mi.material_override = S.K.c if center else S.K.s
+	mi.material_override = (S.K.p as Array)[(S.plates as Array).size()]
 	parent.add_child(mi)
 	P.mi = mi
 	_rebuild(P)
@@ -356,154 +358,65 @@ static func _quad(st: SurfaceTool, p: Vector3, r: float, s: float, col: Color) -
 		st.set_uv(Vector2(0.5, 0.5))
 		st.add_vertex(P[idx])
 
-## materiais de uma skin (feitos uma vez)
+## materiais de uma skin (feitos uma vez): "p" = um por placa (0 meio, 1-2 lado -x, 3-4 lado +x),
+## "s" = placa lisa (pedaços que voam e o escudo dobrado), "d" = pés e moldura da janela
 static func skin_mats(skin: String) -> Dictionary:
 	_mats()
-	if skin != "dz":
-		return {"c": _steel, "s": _steel, "d": _dark}
+	if skin != "grafite":
+		return {"p": [_steel, _steel, _steel, _steel, _steel], "s": _steel, "d": _dark}
 	if not _skins.has(skin):
-		var side := _dz_img(false)
-		var mid := _dz_img(true)
-		var gold := StandardMaterial3D.new()
-		gold.albedo_color = Color(0.86, 0.64, 0.16)
-		gold.metallic = 0.85
-		gold.roughness = 0.32
-		gold.cull_mode = BaseMaterial3D.CULL_DISABLED
-		var smat := _dz_mat(side)
-		_skins[skin] = {"c": _dz_front(mid, smat.albedo_texture), "s": smat, "d": gold}
+		var fr: Texture2D = load("res://assets/shield/grafite_frente.png")
+		var bk: Texture2D = load("res://assets/shield/grafite_costas.png")
+		var img := fr.get_image()
+		if img.is_compressed():
+			img.decompress()
+		var pw := img.get_width() / 5
+		# quem está na frente vê, da esquerda para a direita: ponta +x, placa +x, meio, placa -x, ponta -x
+		var slot := [2, 3, 4, 1, 0]
+		var mats := []
+		for i in 5:
+			var part := img.get_region(Rect2i(slot[i] * pw, 0, pw, img.get_height()))
+			part.flip_x()      # a face da frente usa a textura espelhada
+			part.generate_mipmaps()
+			mats.append(_two_sided(ImageTexture.create_from_image(part), bk))
+		var plain := StandardMaterial3D.new()
+		plain.albedo_texture = bk
+		plain.vertex_color_use_as_albedo = true
+		plain.metallic = 0.35
+		plain.roughness = 0.6
+		plain.cull_mode = BaseMaterial3D.CULL_DISABLED
+		plain.disable_receive_shadows = true
+		var frame := StandardMaterial3D.new()
+		frame.albedo_color = Color(0.1, 0.09, 0.1)
+		frame.metallic = 0.5
+		frame.roughness = 0.5
+		frame.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_skins[skin] = {"p": mats, "s": plain, "d": frame}
 	return _skins[skin]
 
-static func _dz_mat(img: Image) -> StandardMaterial3D:
-	img.generate_mipmaps()
-	var m := StandardMaterial3D.new()
-	m.albedo_texture = ImageTexture.create_from_image(img)
-	m.vertex_color_use_as_albedo = true
-	m.metallic = 0.7
-	m.roughness = 0.38
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	return m
-
-## placa do meio: a arte (com o medalhão) só no lado de fora (-z, de frente para o inimigo); por dentro, aço liso
-static func _dz_front(img: Image, plain: Texture2D) -> ShaderMaterial:
-	img.generate_mipmaps()
-	var sh := Shader.new()
-	sh.code = """shader_type spatial;
-render_mode cull_disabled;
+## placa pintada: o desenho só do lado de fora (-z, virado para o inimigo); por dentro, onde o jogador se
+## esconde, só a pintura lisa
+static func _two_sided(art: Texture2D, plain: Texture2D) -> ShaderMaterial:
+	if _two_shader == null:
+		_two_shader = Shader.new()
+		_two_shader.code = """shader_type spatial;
+render_mode cull_disabled, shadows_disabled;
 uniform sampler2D art : source_color, filter_linear_mipmap;
 uniform sampler2D plain : source_color, filter_linear_mipmap;
 varying float side;
 void vertex() { side = NORMAL.z; }
 void fragment() {
-	vec3 c = side > 0.0 ? texture(plain, UV).rgb : texture(art, UV).rgb;
+	vec3 c = side < -0.5 ? texture(art, UV).rgb : texture(plain, UV).rgb;
 	ALBEDO = c * COLOR.rgb;
-	METALLIC = 0.7;
-	ROUGHNESS = 0.38;
+	METALLIC = 0.35;
+	ROUGHNESS = 0.6;
 }
 """
 	var m := ShaderMaterial.new()
-	m.shader = sh
-	m.set_shader_parameter("art", ImageTexture.create_from_image(img))
+	m.shader = _two_shader
+	m.set_shader_parameter("art", art)
 	m.set_shader_parameter("plain", plain)
 	return m
-
-## DZ Dourada: aço preto com escamas (como o fundo da moeda), borda dourada com brilho, rebites dourados,
-## faixa dourada e preta embaixo; a placa do meio leva o medalhão da moeda DZ abaixo da janela
-static func _dz_img(center: bool) -> Image:
-	var w := 256
-	var hh := 512
-	var img := Image.create(w, hh, false, Image.FORMAT_RGB8)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 11
-	# escamas: grade de hexágonos escuros com a borda um pouco mais clara
-	var R := 9.0
-	for y in hh:
-		for x in w:
-			var q := Vector2(x, y * 1.15)
-			var cell := Vector2(roundf(q.x / (R * 1.5)), 0.0)
-			var off := fmod(cell.x, 2.0) * R * 0.87
-			cell.y = roundf((q.y - off) / (R * 1.74))
-			var cc := Vector2(cell.x * R * 1.5, cell.y * R * 1.74 + off)
-			var dd := (q - cc).length() / R
-			var v := 34.0 + 12.0 * clampf(1.0 - dd, 0.0, 1.0) + (14.0 if dd > 0.78 and dd < 0.95 else 0.0)
-			v += rng.randf_range(-3.0, 3.0)
-			img.set_pixel(x, y, Color8(int(v), int(v), int(v + 2.0)))
-	# riscos finos claros
-	for i in 40:
-		var x := rng.randi_range(0, w - 1)
-		var y := rng.randi_range(0, hh - 1)
-		var dx := rng.randf_range(-1, 1)
-		var dy := rng.randf_range(-0.25, 0.25)
-		for k in rng.randi_range(8, 40):
-			var px := clampi(x + int(dx * k), 0, w - 1)
-			var py := clampi(y + int(dy * k), 0, hh - 1)
-			img.set_pixel(px, py, img.get_pixel(px, py).lerp(Color8(120, 120, 125), 0.3))
-	# borda dourada (com faixa de brilho no meio e linha escura por dentro)
-	var B := 12
-	for y in hh:
-		for x in w:
-			var e := mini(mini(x, w - 1 - x), mini(y, hh - 1 - y))
-			if e < B:
-				img.set_pixel(x, y, _gold(float(e) / B, x + y))
-			elif e < B + 2:
-				img.set_pixel(x, y, Color8(10, 8, 4))
-	# rebites dourados (em cima e em cima da faixa)
-	for ry in [22, hh - 66]:
-		for rx in range(22, w - 10, 42):
-			for y in range(ry - 5, ry + 6):
-				for x in range(rx - 5, rx + 6):
-					var dv := Vector2(x - rx, y - ry)
-					if dv.length() <= 5.2:
-						var hl := clampf(1.0 - Vector2(x - rx + 2, y - ry + 2).length() / 5.0, 0.0, 1.0)
-						img.set_pixel(x, y, Color8(150, 104, 18).lerp(Color8(255, 226, 120), hl) if dv.length() < 4.4 else Color8(40, 28, 6))
-	# faixa de aviso dourada e preta embaixo
-	for y in range(hh - 54, hh - 14):
-		for x in range(14, w - 14):
-			var band := int(floor((x + (y - (hh - 54)) * 0.6) / 13.0)) % 2
-			img.set_pixel(x, y, _gold(0.5, x * 2 + y) if band == 0 else Color8(14, 12, 10))
-	if center:
-		_medal(img, Vector2(w * 0.5, 250.0), 82.0)
-	return img
-
-## tom de ouro: t = 0 na beirada, 0,5 brilho, 1 dentro; k varia o brilho
-static func _gold(t: float, k: int) -> Color:
-	var base := Color8(176, 124, 22)
-	var hi := Color8(255, 222, 110)
-	var g := 1.0 - absf(t - 0.45) * 2.0
-	var c := base.lerp(hi, clampf(g, 0.0, 1.0) * 0.85)
-	return c.lerp(Color8(120, 80, 12), 0.15 * sin(float(k) * 0.07) + 0.15)
-
-## medalhão: a moeda DZ (coroa + DZ) colada na placa, com sombra embaixo
-static func _medal(img: Image, at: Vector2, r: float) -> void:
-	var t: Texture2D = load("res://assets/ui/moeda_dz_loja.png")
-	if t == null:
-		return
-	var coin := t.get_image()
-	if coin.is_compressed():
-		coin.decompress()
-	coin.convert(Image.FORMAT_RGBA8)
-	var d := int(r * 2.0)
-	coin.resize(d, d, Image.INTERPOLATE_LANCZOS)
-	coin.flip_x()       # o lado de fora usa a textura espelhada: assim o DZ fica certo para quem olha de frente
-	var x0 := int(at.x - r)
-	var y0 := int(at.y - r)
-	for y in d:
-		for x in d:
-			var px := x0 + x
-			var py := y0 + y
-			if px < 0 or py < 0 or px >= img.get_width() or py >= img.get_height():
-				continue
-			# sombra deslocada
-			var sx := x - 3
-			var sy := y - 4
-			if sx >= 0 and sy >= 0 and coin.get_pixel(sx, sy).a > 0.5:
-				img.set_pixel(px, py, img.get_pixel(px, py).darkened(0.55))
-	for y in d:
-		for x in d:
-			var c := coin.get_pixel(x, y)
-			var px := x0 + x
-			var py := y0 + y
-			if c.a > 0.01 and px >= 0 and py >= 0 and px < img.get_width() and py < img.get_height():
-				img.set_pixel(px, py, img.get_pixel(px, py).lerp(Color(c.r, c.g, c.b), c.a))
 
 # ---------------- materiais (aço gasto com rebites e faixa de aviso embaixo) ----------------
 static func _mats() -> void:
