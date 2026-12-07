@@ -148,7 +148,7 @@ const SHADER := """
 shader_type spatial;
 uniform sampler2D base_tex : source_color, filter_linear_mipmap;
 uniform sampler2D graf : source_color, filter_linear_mipmap, repeat_disable;
-uniform vec4 decal = vec4(-0.6, 0.52, 0.7, 0.875);
+uniform vec4 decal = vec4(-0.52, 0.51, 0.62, 0.88);   // z de trás, y de baixo, z da frente, y de cima (mesma proporção da imagem, 800 x 260)
 varying vec3 P;
 varying vec3 N;
 void vertex() { P = VERTEX; N = NORMAL; }
