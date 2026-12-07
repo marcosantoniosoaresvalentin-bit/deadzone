@@ -13,6 +13,9 @@
 ## cores do jogo, só do lado de fora; por dentro só pintura vermelho-escura; arte em res://assets/shield, feita por
 ## tools/make_shield_skin.py). O escudo usa a skin de quem montou (Game.profile.shield_skin; por enquanto todas as
 ## contas têm a Grafite).
+## "fenix" (Fênix Infernal, premium): pedra vulcânica com rachaduras de magma que brilham e pulsam, asas de fogo de
+## ponta a ponta e um rubi com moldura de ouro (tools/make_shield_phoenix.py); por dentro, pedra com rachaduras
+## fracas. Por enquanto é a que todas as contas usam.
 extends Node3D
 
 const PW := 0.9            # largura de cada placa
@@ -31,7 +34,11 @@ static var _steel: StandardMaterial3D
 static var _dark: StandardMaterial3D
 static var _skins := {}     # skin -> {p: material de cada placa, s: placa lisa, d: pés/moldura}
 static var _two_shader: Shader
-const SKIN_DEFAULT := "grafite"
+static var _glow_shader: Shader
+## skins com arte própria: chave -> prefixo dos arquivos em res://assets/shield (_frente, _costas e, se brilhar,
+## _frente_luz e _costas_luz)
+const SKINS := {"grafite": "grafite", "fenix": "fenix"}
+const SKIN_DEFAULT := "fenix"
 static var _shape: BoxShape3D
 static var _snd := {}
 
@@ -362,11 +369,18 @@ static func _quad(st: SurfaceTool, p: Vector3, r: float, s: float, col: Color) -
 ## "s" = placa lisa (pedaços que voam e o escudo dobrado), "d" = pés e moldura da janela
 static func skin_mats(skin: String) -> Dictionary:
 	_mats()
-	if skin != "grafite":
+	if not SKINS.has(skin):
 		return {"p": [_steel, _steel, _steel, _steel, _steel], "s": _steel, "d": _dark}
 	if not _skins.has(skin):
-		var fr: Texture2D = load("res://assets/shield/grafite_frente.png")
-		var bk: Texture2D = load("res://assets/shield/grafite_costas.png")
+		var base := "res://assets/shield/" + String(SKINS[skin])
+		var glow := ResourceLoader.exists(base + "_frente_luz.png")
+		var fr: Texture2D = load(base + "_frente.png")
+		var bk: Texture2D = load(base + "_costas.png")
+		var fl: Image = null
+		if glow:
+			fl = (load(base + "_frente_luz.png") as Texture2D).get_image()
+			if fl.is_compressed():
+				fl.decompress()
 		var img := fr.get_image()
 		if img.is_compressed():
 			img.decompress()
@@ -378,7 +392,14 @@ static func skin_mats(skin: String) -> Dictionary:
 			var part := img.get_region(Rect2i(slot[i] * pw, 0, pw, img.get_height()))
 			part.flip_x()      # a face da frente usa a textura espelhada
 			part.generate_mipmaps()
-			mats.append(_two_sided(ImageTexture.create_from_image(part), bk))
+			var m := _two_sided(ImageTexture.create_from_image(part), bk, glow)
+			if glow:
+				var gp := fl.get_region(Rect2i(slot[i] * pw, 0, pw, fl.get_height()))
+				gp.flip_x()
+				gp.generate_mipmaps()
+				m.set_shader_parameter("art_glow", ImageTexture.create_from_image(gp))
+				m.set_shader_parameter("plain_glow", load(base + "_costas_luz.png"))
+			mats.append(m)
 		var plain := StandardMaterial3D.new()
 		plain.albedo_texture = bk
 		plain.vertex_color_use_as_albedo = true
@@ -387,16 +408,51 @@ static func skin_mats(skin: String) -> Dictionary:
 		plain.cull_mode = BaseMaterial3D.CULL_DISABLED
 		plain.disable_receive_shadows = true
 		var frame := StandardMaterial3D.new()
-		frame.albedo_color = Color(0.1, 0.09, 0.1)
+		frame.albedo_color = Color(0.86, 0.62, 0.18) if skin == "fenix" else Color(0.1, 0.09, 0.1)
 		frame.metallic = 0.5
 		frame.roughness = 0.5
 		frame.cull_mode = BaseMaterial3D.CULL_DISABLED
+		if skin == "fenix":
+			frame.metallic = 0.85
+			frame.roughness = 0.3
+			frame.emission_enabled = true
+			frame.emission = Color(0.5, 0.3, 0.05)
+			frame.emission_energy_multiplier = 0.35
 		_skins[skin] = {"p": mats, "s": plain, "d": frame}
 	return _skins[skin]
 
 ## placa pintada: o desenho só do lado de fora (-z, virado para o inimigo); por dentro, onde o jogador se
 ## esconde, só a pintura lisa
-static func _two_sided(art: Texture2D, plain: Texture2D) -> ShaderMaterial:
+static func _two_sided(art: Texture2D, plain: Texture2D, glow := false) -> ShaderMaterial:
+	if glow:
+		if _glow_shader == null:
+			_glow_shader = Shader.new()
+			_glow_shader.code = """shader_type spatial;
+render_mode cull_disabled, shadows_disabled;
+uniform sampler2D art : source_color, filter_linear_mipmap;
+uniform sampler2D plain : source_color, filter_linear_mipmap;
+uniform sampler2D art_glow : filter_linear_mipmap;
+uniform sampler2D plain_glow : filter_linear_mipmap;
+varying float side;
+void vertex() { side = NORMAL.z; }
+void fragment() {
+	bool fr = side < -0.5;
+	vec3 c = fr ? texture(art, UV).rgb : texture(plain, UV).rgb;
+	float e = fr ? texture(art_glow, UV).r : texture(plain_glow, UV).r;
+	// o magma pulsa e corre pelas rachaduras (ondas subindo)
+	float flow = 0.6 + 0.4 * sin(TIME * 2.4 - UV.y * 10.0 + UV.x * 4.0);
+	float beat = 0.85 + 0.15 * sin(TIME * 5.3);
+	ALBEDO = c * COLOR.rgb;
+	EMISSION = vec3(1.0, 0.38, 0.06) * e * e * 2.4 * flow * beat * COLOR.r;
+	METALLIC = 0.3;
+	ROUGHNESS = 0.55;
+}
+"""
+		var gm := ShaderMaterial.new()
+		gm.shader = _glow_shader
+		gm.set_shader_parameter("art", art)
+		gm.set_shader_parameter("plain", plain)
+		return gm
 	if _two_shader == null:
 		_two_shader = Shader.new()
 		_two_shader.code = """shader_type spatial;
