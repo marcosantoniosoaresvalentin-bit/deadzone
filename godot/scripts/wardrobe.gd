@@ -304,13 +304,17 @@ func _paint_rtabs() -> void:
 func items() -> Array:
 	var out := []
 	if cat == "roupas":
+		if sub == "" or sub == "conj":
+			for id in Outfit.SETS:
+				if Outfit.has(id):
+					out.append(_cloth(id, "set"))
 		if sub == "" or sub == "cima":
 			for id in Outfit.SHIRTS:
-				if Outfit.has(id):
+				if Outfit.has(id) and not Outfit.SHIRTS[id].has("set"):
 					out.append(_cloth(id, "shirt"))
 		if sub == "" or sub == "calca":
 			for id in Outfit.PANTS:
-				if Outfit.has(id):
+				if Outfit.has(id) and not Outfit.PANTS[id].has("set"):
 					out.append(_cloth(id, "pants"))
 		if sub == "" or sub == "pe":
 			for id in Outfit.SHOES:
@@ -465,6 +469,10 @@ func _pick(e: Dictionary) -> void:
 			Outfit.apply_shoes(show.ch, String(e.id))
 		elif e.kind == "pants":
 			Outfit.apply_pants(show.ch, String(e.id))
+		elif e.kind == "set":
+			var st: Dictionary = Outfit.SETS[String(e.id)]
+			Outfit.apply(show.ch, String(st.top))
+			Outfit.apply_pants(show.ch, String(st.bottom))
 		elif e.kind == "veh":
 			_veh_show(String(e.vk), String(e.skin))
 	_refresh_cards()

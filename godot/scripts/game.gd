@@ -89,6 +89,7 @@ static func _load() -> void:
 		profile.id = "DZ-" + s
 		save()
 	_grants()
+	_grant_clothes()
 
 ## itens liberados à mão para contas específicas (pelo ID do jogador); entram uma vez só no inventário do passe
 const GRANTS := {
@@ -116,6 +117,26 @@ static func _grants() -> void:
 			B.append((it as Dictionary).duplicate())
 			changed = true
 	if changed:
+		save()
+
+## roupas da loja liberadas à mão (para testar): entram em Game.profile.clothes uma vez só
+const CLOTHES_GRANTS := {
+	"DZ-ZCTVNP": ["conjunto_ceifador", "camiseta_zona_vermelha", "camiseta_coroa", "short_cargo_areia", "calca_jogger_preta"],
+}
+static func _grant_clothes() -> void:
+	var L: Array = CLOTHES_GRANTS.get(String(profile.id).to_upper(), [])
+	if L.is_empty():
+		return
+	var C = profile.get("clothes", [])
+	if not (C is Array):
+		C = []
+	var changed := false
+	for id in L:
+		if not (C as Array).has(id):
+			(C as Array).append(id)
+			changed = true
+	if changed:
+		profile["clothes"] = C
 		save()
 
 static func save() -> void:

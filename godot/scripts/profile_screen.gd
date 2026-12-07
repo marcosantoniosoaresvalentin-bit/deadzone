@@ -753,7 +753,7 @@ func _colec() -> void:
 	var items := []
 	for id in Outfit.owned():
 		var it: Dictionary = Outfit.info(String(id))
-		var grp: String = {"shirt": "Camisas", "pants": "Calças", "shoes": "Calçados"}.get(Outfit.slot_of(String(id)), "Roupas")
+		var grp: String = {"set": "Conjuntos", "shirt": "Camisas", "pants": "Calças", "shoes": "Calçados"}.get(Outfit.slot_of(String(id)), "Roupas")
 		items.append([grp, it.name, String(it.get("rar", "comum")), "res://assets/outfit/%s_icone.png" % id])
 	for id in EM.owned():
 		items.append(["Gestos", EM.LIST[id].name, String(EM.LIST[id].get("rar", "comum")), EM.LIST[id].icon])

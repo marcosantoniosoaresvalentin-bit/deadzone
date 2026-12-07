@@ -2,8 +2,9 @@
 ## no canto de cima à direita, menu de seções na esquerda e os pacotes no meio.
 ##  - MOEDAS DZ: pacotes de moedas DZ (100 a 10.000, com bônus nos maiores)
 ##  - DINHEIRO: pacotes de dinheiro (o maço de notas), mesma lógica
+##  - SKINS: roupas (camisetas, shorts, calças e conjuntos) compradas com o dinheiro (as notas); vão para o inventário
 ##  - as outras seções ainda não têm itens
-## Por enquanto nada é vendido de verdade: tocar em comprar mostra "EM BREVE".
+## Pacotes de moedas e de dinheiro ainda não são vendidos de verdade: tocar em comprar mostra "EM BREVE".
 extends CanvasLayer
 
 const RED := Color(0.86, 0.12, 0.12)
@@ -19,7 +20,18 @@ var content: Control
 var tab := "dz"
 var _tab_btns := {}
 var _toast: Panel
+var _toast_l: Label
 var _toast_tw: Tween
+var _wal: Array = []
+var _buy: Control = null
+const Outfit := preload("res://scripts/outfit.gd")
+const RAR := {
+	"lendario": ["LENDÁRIO", Color(1.0, 0.6, 0.12)],
+	"epico": ["ÉPICO", Color(0.66, 0.32, 1.0)],
+	"raro": ["RARO", Color(0.22, 0.58, 1.0)],
+	"comum": ["COMUM", Color(0.6, 0.65, 0.68)],
+}
+const GREEN := Color(0.55, 1.0, 0.45)
 
 func _ready() -> void:
 	layer = 25
@@ -79,6 +91,7 @@ func _ready() -> void:
 	var tl := DZUI.label(_toast, "EM BREVE", Vector2(0, 14), 76, Color.WHITE, true)
 	tl.size = Vector2(560, 100)
 	tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_toast_l = tl
 	show_tab("dz")
 
 ## nome do jogo: DEAD branco + ZONE vermelho, com a coroa em cima
@@ -97,10 +110,15 @@ func _logo(at: Vector2) -> void:
 
 ## saldo (moedas DZ e dinheiro) com o botão de mais
 func _wallet(vs: Vector2) -> void:
+	for w in _wal:
+		if is_instance_valid(w):
+			w.queue_free()
+	_wal.clear()
 	var items := [["res://assets/ui/moeda_dz_loja.png", int(Game.profile.get("dz", 0)), "dz"], ["res://assets/ui/dinheiro.png", int(Game.profile.coins), "din"]]
 	for i in items.size():
 		var e: Array = items[i]
 		var p := _btn(root, Vector2(vs.x - 560 + i * 272, 18), Vector2(252, 56), Color(0.04, 0.04, 0.06, 0.85), Color(1, 1, 1, 0.18))
+		_wal.append(p)
 		var t := TextureRect.new()
 		t.texture = load(e[0])
 		t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -168,6 +186,8 @@ func show_tab(k: String) -> void:
 		_packs(DZ_PACKS, "dz", " DZ")
 	elif k == "din":
 		_packs(CASH_PACKS, "din", "")
+	elif k == "skin":
+		_clothes()
 	else:
 		var p := _btn(content, Vector2(0, 0), content.size - Vector2(0, 70), Color(0.05, 0.04, 0.05, 0.75), RED2)
 		var l := DZUI.label(p, "EM BREVE", Vector2(0, p.size.y * 0.5 - 50), 72, Color.WHITE, true)
@@ -230,8 +250,140 @@ func _card(pos: Vector2, sz: Vector2, amount: int, bonus: int, price: String, ar
 	pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	DZUI.hit(c, _soon)
 
+# ---------------- SKINS: roupas à venda ----------------
+func _clothes() -> void:
+	var sc := ScrollContainer.new()
+	sc.size = content.size - Vector2(0, 0)
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	content.add_child(sc)
+	var gr := GridContainer.new()
+	gr.columns = 4
+	gr.add_theme_constant_override("h_separation", 14)
+	gr.add_theme_constant_override("v_separation", 14)
+	sc.add_child(gr)
+	var cw := (content.size.x - 3 * 14.0 - 10.0) / 4.0
+	for id in Outfit.for_sale():
+		_cloth_card(gr, String(id), Vector2(cw, cw * 1.25))
+
+func _cloth_card(parent: Control, id: String, sz: Vector2) -> void:
+	var it: Dictionary = Outfit.info(id)
+	var col: Color = RAR.get(String(it.get("rar", "comum")), RAR.comum)[1]
+	var own := Outfit.has(id)
+	var c := Panel.new()
+	c.custom_minimum_size = sz
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(col.r * 0.22, col.g * 0.22, col.b * 0.22, 0.92)
+	sb.border_color = Color(col.r, col.g, col.b, 0.7)
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(6)
+	c.add_theme_stylebox_override("panel", sb)
+	parent.add_child(c)
+	var glow := DZUI.icon(c, "rarity", Vector2(sz.x * 0.15, sz.y * 0.06), sz.x * 0.7, Color(col.r, col.g, col.b, 0.14))
+	glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var img := TextureRect.new()
+	img.texture = load("res://assets/outfit/%s_icone.png" % id)
+	img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	img.position = Vector2(10, 8)
+	img.size = Vector2(sz.x - 20, sz.y - 112)
+	img.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.add_child(img)
+	var nm := DZUI.label(c, String(it.name), Vector2(10, sz.y - 102), 17, Color.WHITE, true)
+	nm.size = Vector2(sz.x - 20, 26)
+	nm.clip_text = true
+	DZUI.label(c, String(RAR.get(String(it.get("rar", "comum")), RAR.comum)[0]), Vector2(10, sz.y - 76), 13, col, false, true)
+	var pb := _btn(c, Vector2(10, sz.y - 52), Vector2(sz.x - 20, 42), Color(0.1, 0.25, 0.08, 0.95) if not own else Color(0.12, 0.12, 0.14, 0.9),
+		Color(0.55, 1.0, 0.45, 0.6) if not own else Color(1, 1, 1, 0.15))
+	if own:
+		var l := DZUI.label(pb, "ADQUIRIDO", Vector2(0, 6), 22, Color(1, 1, 1, 0.6), true)
+		l.size = Vector2(pb.size.x, 30)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	else:
+		_price(pb, int(it.price), 24)
+		DZUI.hit(c, func(): _ask_buy(id))
+
+## preço com o maço de notas, centralizado no botão
+func _price(pb: Control, n: int, fs: int) -> void:
+	var t := TextureRect.new()
+	t.texture = load("res://assets/ui/dinheiro.png")
+	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	t.size = Vector2(fs + 12, fs + 12)
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pb.add_child(t)
+	var l := DZUI.label(pb, _fmt(n), Vector2.ZERO, fs, GREEN, true)
+	var w := t.size.x + 6 + l.get_minimum_size().x
+	t.position = Vector2((pb.size.x - w) * 0.5, (pb.size.y - t.size.y) * 0.5)
+	l.position = Vector2(t.position.x + t.size.x + 6, (pb.size.y - l.get_minimum_size().y) * 0.5)
+
+## confirmar a compra: a roupa grande, o preço e COMPRAR / CANCELAR
+func _ask_buy(id: String) -> void:
+	if _buy:
+		_buy.queue_free()
+	var vs := root.get_viewport_rect().size
+	var it: Dictionary = Outfit.info(id)
+	var col: Color = RAR.get(String(it.get("rar", "comum")), RAR.comum)[1]
+	_buy = Control.new()
+	_buy.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_buy.mouse_filter = Control.MOUSE_FILTER_STOP
+	root.add_child(_buy)
+	var dim := ColorRect.new()
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.color = Color(0, 0, 0, 0.65)
+	_buy.add_child(dim)
+	var W := 620.0
+	var H := 470.0
+	var box := _btn(_buy, Vector2((vs.x - W) * 0.5, (vs.y - H) * 0.5), Vector2(W, H), Color(0.06, 0.05, 0.06, 0.98), col)
+	var img := TextureRect.new()
+	img.texture = load("res://assets/outfit/%s_icone.png" % id)
+	img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	img.position = Vector2(20, 20)
+	img.size = Vector2(240, 300)
+	box.add_child(img)
+	DZUI.label(box, String(it.name), Vector2(280, 30), 30, Color.WHITE, true)
+	DZUI.label(box, String(RAR.get(String(it.get("rar", "comum")), RAR.comum)[0]), Vector2(280, 76), 18, col, false, true)
+	var d := DZUI.label(box, String(it.desc), Vector2(280, 110), 18, Color(1, 1, 1, 0.75))
+	d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	d.custom_minimum_size = Vector2(W - 300, 0)
+	d.size = Vector2(W - 300, 150)
+	var pr := Control.new()
+	pr.position = Vector2(280, 270)
+	pr.size = Vector2(W - 300, 50)
+	box.add_child(pr)
+	_price(pr, int(it.price), 34)
+	var cancel := _btn(box, Vector2(20, H - 96), Vector2(280, 74), Color(0.12, 0.12, 0.14, 0.95), Color(1, 1, 1, 0.2))
+	var cl := DZUI.label(cancel, "CANCELAR", Vector2(0, 16), 30, Color.WHITE, true)
+	cl.size = Vector2(280, 40)
+	cl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	DZUI.hit(cancel, func():
+		_buy.queue_free()
+		_buy = null)
+	var ok := _btn(box, Vector2(W - 300, H - 96), Vector2(280, 74), RED, Color(1, 0.6, 0.55, 0.9))
+	var ol := DZUI.label(ok, "COMPRAR", Vector2(0, 16), 30, Color.WHITE, true)
+	ol.size = Vector2(280, 40)
+	ol.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	DZUI.hit(ok, func():
+		if Outfit.buy(id):
+			_buy.queue_free()
+			_buy = null
+			_wallet(root.get_viewport_rect().size)
+			show_tab("skin")
+			_say("COMPRADO")
+		else:
+			_say("SEM DINHEIRO"))
+
+func _say(t: String) -> void:
+	_toast_l.text = t
+	_soon_show()
+
 ## comprar: por enquanto só "EM BREVE"
 func _soon() -> void:
+	_toast_l.text = "EM BREVE"
+	_soon_show()
+
+func _soon_show() -> void:
+	_toast.move_to_front()
 	if _toast_tw:
 		_toast_tw.kill()
 	_toast.modulate.a = 1.0

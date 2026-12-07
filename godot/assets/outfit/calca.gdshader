@@ -8,6 +8,17 @@ uniform sampler2D camo : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D malha : filter_linear_mipmap, repeat_enable;
 uniform float waist = 101.0;
 uniform float cuff = 9.5;
+uniform float esc = 40.0;            // tamanho da repetição do tecido (cm)
+uniform float sat = 0.72;            // sarja lavada: saturação e escurecimento
+uniform float dark = 0.72;
+uniform float joelho = 1.0;          // joelho reforçado
+uniform float cargo = 1.0;           // bolsos cargo nas coxas
+uniform float cinto = 1.0;           // 1 = cinto tático; 0 = cós de elástico com cordão
+uniform vec4 vivo = vec4(0.0);       // filete na lateral: cor + largura (cm)
+uniform float punho = 0.0;           // barra de elástico canelado (jogger)
+uniform sampler2D ossos : source_color, filter_linear_mipmap;
+uniform float usa_ossos = 0.0;       // ossos das pernas na frente (conjunto Ceifador)
+uniform float brilho = 0.0;
 
 varying vec3 rp;
 varying float ny;
@@ -36,14 +47,14 @@ void fragment() {
 	float side = smoothstep(0.6, 0.7, sd);
 	float wz = waist + 2.5 * smoothstep(0.0, 8.0, rp.y);     // cós (mais alto atrás)
 	// tecido: estampa projetada de frente/de trás e de lado (40 cm por repetição)
-	vec3 cf = texture(camo, vec2(rp.x, -rp.z) / 40.0).rgb;
-	vec3 cs = texture(camo, vec2(rp.y, -rp.z) / 40.0 + vec2(0.37, 0.11)).rgb;
+	vec3 cf = texture(camo, vec2(rp.x, -rp.z) / esc).rgb;
+	vec3 cs = texture(camo, vec2(rp.y, -rp.z) / esc + vec2(0.37, 0.11)).rgb;
 	vec3 col = mix(cf, cs, side);
 	// partes viradas para cima/baixo (virilha, dobra do bumbum): projeção de cima, sem esticar a estampa
 	float nz = sqrt(max(0.0, 1.0 - ny * ny - sd * sd));
-	col = mix(col, texture(camo, rp.xy / 40.0 + vec2(0.61, 0.23)).rgb, smoothstep(0.62, 0.72, nz));
+	col = mix(col, texture(camo, rp.xy / esc + vec2(0.61, 0.23)).rgb, smoothstep(0.62, 0.72, nz));
 	// sarja lavada: menos saturada e mais escura que a estampa
-	col = mix(vec3(dot(col, vec3(0.3, 0.59, 0.11))), col, 0.72) * 0.72;
+	col = mix(vec3(dot(col, vec3(0.3, 0.59, 0.11))), col, sat) * dark;
 	float k = mix(texture(malha, vec2(rp.x + rp.z * 0.5, rp.z) * 0.11).r, texture(malha, vec2(rp.y + rp.z * 0.5, rp.z) * 0.11).r, side);
 	col *= 0.86 + 0.24 * k;
 	float ax = abs(rp.x);
@@ -55,15 +66,15 @@ void fragment() {
 	float shade = 1.0;       // sombra de dobra e de borda
 	// joelho reforçado (frente): pano dobrado, um pouco mais escuro, costura em volta
 	float dk = box(vec2(ax, rp.z), vec2(6.0, 41.0), vec2(15.0, 55.0));
-	if (front > 0.0 && dk < 0.0) {
+	if (joelho > 0.5 && front > 0.0 && dk < 0.0) {
 		shade *= mix(1.0, 0.86, front);
 		h += 0.12 * front;
 	}
-	sti += stitch(dk, 0.45, rp) * front;
+	sti += stitch(dk, 0.45, rp) * front * joelho;
 	// bolso cargo na lateral da coxa: caixa com lapela por cima
 	float dp = box(vec2(rp.y, rp.z), vec2(-6.5, 54.0), vec2(4.5, 70.0));
 	float dfl = box(vec2(rp.y, rp.z), vec2(-7.0, 66.0), vec2(5.0, 71.0));
-	if (outer > 0.0) {
+	if (cargo > 0.5 && outer > 0.0) {
 		if (dp < 0.0) {
 			h += 0.35 * outer;
 			shade *= 1.0 - 0.18 * outer * (1.0 - smoothstep(0.0, 1.2, -dp));   // borda do bolso
@@ -107,13 +118,13 @@ void fragment() {
 	sti += (1.0 - smoothstep(0.05, 0.12, abs(dh - 2.1))) * step(0.45, fract((rp.x + rp.y) * 1.5));
 	shade *= 0.8 + 0.2 * smoothstep(0.0, 0.8, dh);
 	// dobras: pano amontoado na barra, atrás do joelho, na virilha e no quadril
-	h += smoothstep(26.0, cuff + 2.0, rp.z) * sin(rp.z * 1.25 + sin(rp.x * 0.5 + rp.y * 0.4) * 1.6) * 0.35;
+	h += smoothstep(cuff + 17.0, cuff + 2.0, rp.z) * sin(rp.z * 1.25 + sin(rp.x * 0.5 + rp.y * 0.4) * 1.6) * 0.35;
 	h += back * smoothstep(5.0, 0.0, abs(rp.z - 48.0)) * sin(rp.z * 1.9 + rp.x * 0.3) * 0.3;
 	h += front * smoothstep(9.0, 0.0, abs(rp.z - 83.0)) * smoothstep(12.0, 3.0, ax) * sin((rp.z + ax * 1.3) * 0.9) * 0.3;
 	h += sin(rp.z * 0.45 + rp.x * 0.2) * 0.05;
 	col *= shade;
 	// cinto tático: fita preta com fivela de metal na frente e passadores camuflados por cima
-	if (rp.z > wz - 3.7) {
+	if (cinto > 0.5 && rp.z > wz - 3.7) {
 		vec3 web = vec3(0.05, 0.05, 0.05) * (0.8 + 0.5 * texture(malha, vec2(rp.x * 2.0, rp.z) * 0.2).r);
 		float loop = (1.0 - step(0.6, abs(ax - 8.5))) + (1.0 - step(0.6, abs(ax - 15.0))) + back * (1.0 - step(0.6, ax));
 		col = mix(web, col, clamp(loop, 0.0, 1.0));
@@ -122,6 +133,37 @@ void fragment() {
 		if (front > 0.3 && bk < 0.0) {
 			col = vec3(0.32, 0.32, 0.3) * (0.7 + 0.6 * smoothstep(-0.8, 0.0, bk));
 			h += 0.4;
+		}
+	}
+	// cós de elástico (sem cinto): faixa canelada com cordão na frente
+	if (cinto < 0.5 && rp.z > wz - 4.0) {
+		col *= 0.8 + 0.25 * (0.5 + 0.5 * sin(rp.x * 5.0 + rp.y * 5.0));
+		h += 0.2;
+		float cd = front * (1.0 - smoothstep(0.25, 0.45, abs(rp.z - (wz - 2.0) + 0.0) + max(0.0, ax - 2.5) * 0.8));
+		col = mix(col, vec3(0.85, 0.83, 0.8), cd * step(ax, 4.5));
+		col = mix(col, vec3(0.85, 0.83, 0.8), front * step(ax, 2.8) * step(abs(ax - 1.8), 0.35) * step(wz - 10.0, rp.z) * step(rp.z, wz - 2.0));
+	}
+	// barra de elástico canelado (jogger)
+	if (punho > 0.0 && rp.z < cuff + 5.0) {
+		col *= 0.78 + 0.3 * (0.5 + 0.5 * sin((rp.x + rp.y) * 4.5));
+		h += 0.15;
+	}
+	// filete na lateral (do cós até a barra)
+	if (vivo.a > 0.0) {
+		float vb = smoothstep(0.75, 0.85, sd) * step(cuff + (punho > 0.0 ? 5.0 : 0.0), rp.z) * step(rp.z, wz - 4.0);
+		float vy = abs(rp.y + 0.5);
+		col = mix(col, vivo.rgb, vb * (1.0 - smoothstep(vivo.a - 0.2, vivo.a + 0.2, vy)));
+	}
+	// ossos das pernas (frente): fêmur, patela, tíbia; o contorno vermelho acende
+	vec3 em = vec3(0.0);
+	if (usa_ossos > 0.5 && front > 0.0) {
+		float lc = mix(11.0, 9.0, smoothstep(48.0, 85.0, rp.z));
+		vec2 u = vec2((ax - lc) / 32.0 + 0.5, (100.0 - rp.z) / 100.0);
+		if (u.x > 0.0 && u.x < 1.0 && u.y > 0.0 && u.y < 1.0) {
+			vec4 o = texture(ossos, u);
+			float oa = o.a * front;
+			col = mix(col, o.rgb, oa);
+			em = brilho * oa * max(o.r - o.g * 1.5, 0.0) * vec3(1.0, 0.08, 0.04);
 		}
 	}
 	col = mix(col, col * 0.55 + vec3(0.02), clamp(sti, 0.0, 1.0) * 0.6);
@@ -139,6 +181,7 @@ void fragment() {
 	vec3 grad = sign(det) * (dhx * r1 + dhy * r2);
 	NORMAL = normalize(abs(det) * NORMAL - grad * 1.6);
 	ALBEDO = col;
+	EMISSION = em;
 	ROUGHNESS = 0.9;
 	SPECULAR = 0.25;
 	RIM = 0.25;

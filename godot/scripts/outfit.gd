@@ -3,31 +3,59 @@
 ## O balanço do tecido é uma mola por personagem (scripts/outfit_cloth.gd) que o shader aplica mais na barra e nas mangas.
 extends RefCounted
 
+## "price" = vendida na loja por dinheiro (fica em Game.profile.clothes); "set" = parte de um conjunto (não aparece sozinha).
+## Parâmetros do pano: cor, fr/br (área da estampa na frente/costas: centro x, topo z, tamanho em cm), faixa, sleeve, brilho.
 const SHIRTS := {
 	"camiseta_deadzone": {"name": "Camiseta Deadzone", "desc": "Preta, caveira na frente e DEADZONE nas costas", "print": "res://assets/outfit/camiseta_estampa.png", "rar": "epico", "bp": "s1_cm_caveira"},
+	"camiseta_zona_vermelha": {"name": "Camiseta Zona Vermelha", "desc": "Preta com faixa diagonal vermelha, DZ no peito e 00 nas costas",
+		"print": "res://assets/outfit/zona_vermelha_estampa.png", "rar": "epico", "price": 1500,
+		"faixa": Color(0.62, 0.04, 0.05, 4.5), "fr": Vector3(0.0, 143.0, 29.0), "br": Vector3(0.0, 150.0, 34.0)},
+	"camiseta_coroa": {"name": "Camiseta Coroa Rachada", "desc": "Off-white, coroa no peito e a coroa rachada REI DA ZONA nas costas",
+		"print": "res://assets/outfit/coroa_estampa.png", "rar": "raro", "price": 1100, "cor": Color(0.8, 0.79, 0.75),
+		"fr": Vector3(0.0, 147.0, 30.0), "br": Vector3(0.0, 151.0, 36.0)},
+	"ceifador_top": {"name": "Ceifador", "desc": "", "print": "res://assets/outfit/ceifador_estampa.png", "rar": "lendario", "set": "conjunto_ceifador",
+		"cor": Color(0.018, 0.018, 0.02), "sleeve": 51.0, "brilho": 2.5, "fr": Vector3(0.0, 152.0, 38.0), "br": Vector3(0.0, 157.0, 48.0)},
+}
+## conjuntos: uma peça só com parte de cima e de baixo; vestido, ocupa a camisa e a calça (não dá para separar)
+const SETS := {
+	"conjunto_ceifador": {"name": "Conjunto Ceifador", "desc": "Preto inteiro, ossos pintados no corpo e nas pernas com contorno vermelho que brilha",
+		"rar": "lendario", "price": 7500, "top": "ceifador_top", "bottom": "ceifador_calca"},
 }
 ## calçados: nenhum no momento (o Tênis DZ Low saiu do jogo); o lugar fica para os próximos
 const SHOES := {}
 ## calças: "bp" = só tem quem pegou no passe (fica em Game.profile.bp_items)
+## Parâmetros: tex (tecido), esc, sat, dark, joelho, cargo, cinto, vivo (cor + largura), punho, cuff (barra, cm), solta (folga embaixo)
 const PANTS := {
 	"calca_exercito": {"name": "Calça do Exército", "desc": "Camuflada woodland, cinto tático, bolsos laterais e joelho reforçado", "rar": "epico", "bp": "s1_ca_exercito"},
+	"short_cargo_areia": {"name": "Short Cargo Areia", "desc": "Cor areia, acima do joelho, bolsos cargo e cinto tático", "rar": "raro", "price": 1000,
+		"tex": "res://assets/outfit/tecido_areia.png", "esc": 30.0, "sat": 1.0, "dark": 0.95, "joelho": 0.0, "cuff": 54.0},
+	"calca_jogger_preta": {"name": "Calça Jogger Preta", "desc": "Preta, cós de elástico com cordão, filete vermelho na lateral e punho canelado",
+		"rar": "raro", "price": 1300, "tex": "res://assets/outfit/tecido_preto.png", "esc": 30.0, "sat": 1.0, "dark": 1.0,
+		"joelho": 0.0, "cargo": 0.0, "cinto": 0.0, "punho": 1.0, "vivo": Color(0.78, 0.06, 0.06, 0.6), "solta": 0.25},
+	"ceifador_calca": {"name": "Ceifador", "desc": "", "rar": "lendario", "set": "conjunto_ceifador",
+		"tex": "res://assets/outfit/tecido_ceifador.png", "esc": 30.0, "sat": 1.0, "dark": 1.0, "joelho": 0.0, "cargo": 0.0, "ossos": true, "brilho": 2.5},
 }
 const WAIST := 101.0       # altura do cós da calça (cm, pose de descanso): cobre a cueca
 const CUFF := 9.5          # barra da calça (logo acima do tornozelo)
 const HEM := 88.0          # altura da barra (cm, pose de descanso)
 const SLEEVE := 19.0       # comprimento da manga a partir do ombro (cm)
 
-static var _mesh: ArrayMesh = null
+static var _mesh := {}            # manga (cm) -> malha da camiseta
 static var _shader: Shader = null
 
-static var _pants_mesh: ArrayMesh = null
+static var _pants_mesh := {}      # corte -> malha da calça
 static var _pants_shader: Shader = null
 
-## roupa que é prêmio do passe só vale depois de coletada
+## roupa que é prêmio do passe só vale depois de coletada; a da loja, depois de comprada
 static func has(id: String) -> bool:
 	var it := info(id)
 	if it.is_empty():
 		return false
+	if it.has("set"):
+		return has(String(it.set))
+	if it.has("price"):
+		var C = Game.profile.get("clothes", [])
+		return C is Array and (C as Array).has(id)
 	if not it.has("bp"):
 		return true
 	var B = Game.profile.get("bp_items", [])
@@ -38,14 +66,41 @@ static func has(id: String) -> bool:
 	return false
 
 static func owned() -> Array:
-	return (SHIRTS.keys() + PANTS.keys() + SHOES.keys()).filter(func(id): return has(String(id)))
+	return (SETS.keys() + SHIRTS.keys() + PANTS.keys() + SHOES.keys()).filter(func(id): return has(String(id)) and not info(String(id)).has("set"))
+
+## à venda na loja (conjuntos primeiro)
+static func for_sale() -> Array:
+	var out := []
+	for D in [SETS, SHIRTS, PANTS, SHOES]:
+		for id in D:
+			if (D[id] as Dictionary).has("price"):
+				out.append(String(id))
+	return out
+
+## compra com o dinheiro (as notas); false se não tiver dinheiro ou já tiver a roupa
+static func buy(id: String) -> bool:
+	var it := info(id)
+	if not it.has("price") or has(id) or int(Game.profile.coins) < int(it.price):
+		return false
+	Game.profile.coins = int(Game.profile.coins) - int(it.price)
+	var C = Game.profile.get("clothes", [])
+	if not (C is Array):
+		C = []
+	(C as Array).append(id)
+	Game.profile["clothes"] = C
+	Game.save()
+	return true
 
 static func slot_of(id: String) -> String:
+	if SETS.has(id):
+		return "set"
 	if SHOES.has(id):
 		return "shoes"
 	return "pants" if PANTS.has(id) else "shirt"
 
 static func info(id: String) -> Dictionary:
+	if SETS.has(id):
+		return SETS[id]
 	if SHOES.has(id):
 		return SHOES[id]
 	if PANTS.has(id):
@@ -60,11 +115,16 @@ static func by_bp(bp_id: String) -> String:
 				return String(id)
 	return ""
 
-## o que está vestido em cada parte ("shirt", "shoes")
+## o que está vestido em cada parte ("shirt", "pants", "shoes", "set"). Com um conjunto vestido, a camisa e a calça
+## são as partes dele (assim a rede, o pódio e o espectador já mostram o conjunto sem nada a mais)
 static func equipped(slot := "shirt") -> String:
 	var o = Game.profile.get("outfit", {})
 	if not (o is Dictionary):
 		o = {}
+	if slot == "shirt" or slot == "pants":
+		var st := String(o.get("set", ""))
+		if st != "" and SETS.has(st) and has(st):
+			return String(SETS[st].top if slot == "shirt" else SETS[st].bottom)
 	# roupa que saiu do jogo (ou do passe e ainda não coletada) não fica vestida
 	var id := String(o.get(slot, ""))
 	return id if id == "" or has(id) else ""
@@ -73,7 +133,10 @@ static func set_equipped(id: String, slot := "") -> void:
 	var o = Game.profile.get("outfit", {})
 	if not (o is Dictionary):
 		o = {}
-	o[slot if slot != "" else slot_of(id)] = id
+	var sl := slot if slot != "" else slot_of(id)
+	o[sl] = id
+	if id != "" and (sl == "shirt" or sl == "pants"):
+		o["set"] = ""                 # vestir camisa ou calça avulsa tira o conjunto
 	Game.profile["outfit"] = o
 	Game.save()
 
@@ -94,14 +157,18 @@ static func apply_pants(root: Node3D, id: String) -> void:
 		old.queue_free()
 	if id == "" or not PANTS.has(id):
 		return
-	if _pants_mesh == null:
+	var it: Dictionary = PANTS[id]
+	var cuff := float(it.get("cuff", CUFF))
+	var solta := float(it.get("solta", 1.0))
+	var key := "%.1f|%.2f" % [cuff, solta]
+	if not _pants_mesh.has(key):
 		var legs := {}
 		for nm in ["Hips", "Spine", "LeftUpLeg", "RightUpLeg", "LeftLeg", "RightLeg"]:
 			legs[nm] = true
-		_pants_mesh = _cut_mesh(body, _pants_fn.bind(legs))
+		_pants_mesh[key] = _cut_mesh(body, _pants_fn.bind(legs, cuff, solta))
 	var mi := MeshInstance3D.new()
 	mi.name = "Calca"
-	mi.mesh = _pants_mesh
+	mi.mesh = _pants_mesh[key]
 	mi.skin = body.skin
 	body.get_parent().add_child(mi)
 	mi.skeleton = mi.get_path_to(skel(body))
@@ -109,18 +176,30 @@ static func apply_pants(root: Node3D, id: String) -> void:
 	if _pants_shader == null:
 		_pants_shader = load("res://assets/outfit/calca.gdshader")
 	mat.shader = _pants_shader
-	mat.set_shader_parameter("camo", load("res://assets/outfit/camuflado.png"))
+	mat.set_shader_parameter("camo", load(String(it.get("tex", "res://assets/outfit/camuflado.png"))))
 	mat.set_shader_parameter("malha", load("res://assets/outfit/malha.png"))
+	mat.set_shader_parameter("cuff", cuff)
+	for k in ["esc", "sat", "dark", "joelho", "cargo", "cinto", "punho", "brilho"]:
+		if it.has(k):
+			mat.set_shader_parameter(k, float(it[k]))
+	if it.has("vivo"):
+		var v: Color = it.vivo
+		mat.set_shader_parameter("vivo", Vector4(v.r, v.g, v.b, v.a))
+	if it.get("ossos", false):
+		mat.set_shader_parameter("ossos", load("res://assets/outfit/ceifador_pernas.png"))
+		mat.set_shader_parameter("usa_ossos", 1.0)
 	mi.material_override = mat
 
 ## calça: do cós (WAIST) até a barra (CUFF); fica mais solta da coxa para baixo e abre um pouco na barra
-static func _pants_fn(p: Vector3, bname: String, legs: Dictionary) -> PackedFloat32Array:
+static func _pants_fn(p: Vector3, bname: String, legs: Dictionary, cuff := CUFF, solta := 1.0) -> PackedFloat32Array:
 	if not legs.has(bname):
 		return PackedFloat32Array()
 	# o cós sobe um pouco atrás (cobre a cueca nas costas)
-	var f := minf(WAIST + 2.5 * smoothstep(0.0, 8.0, p.y) - p.z, p.z - CUFF)
-	# calça larga de combate: justa no cós, solta na coxa, mais ainda do joelho para baixo
-	var off := 0.7 + 1.5 * smoothstep(96.0, 84.0, p.z) + 0.4 * smoothstep(52.0, 44.0, p.z) + 0.9 * smoothstep(32.0, CUFF, p.z)
+	var f := minf(WAIST + 2.5 * smoothstep(0.0, 8.0, p.y) - p.z, p.z - cuff)
+	# calça larga de combate: justa no cós, solta na coxa, mais ainda do joelho para baixo (jogger: fecha no tornozelo)
+	var off := 0.7 + 1.5 * smoothstep(96.0, 84.0, p.z) + 0.4 * solta * smoothstep(52.0, 44.0, p.z) + 0.9 * solta * smoothstep(32.0, cuff, p.z)
+	if cuff > 30.0:
+		off += 0.5 * smoothstep(cuff + 10.0, cuff, p.z)      # short: a barra abre um pouco
 	if absf(p.x) < 5.0 and p.z < 88.0 and p.z > 60.0:
 		off *= 0.6                      # entreperna: menos solta para uma perna não entrar na outra
 	return PackedFloat32Array([f, off, 0.0, 0.0])
@@ -150,9 +229,10 @@ static func apply(root: Node3D, id: String) -> void:
 		oc.queue_free()
 	if id == "" or not SHIRTS.has(id):
 		return
+	var it: Dictionary = SHIRTS[id]
 	var mi := MeshInstance3D.new()
 	mi.name = "Camiseta"
-	mi.mesh = shirt_mesh(body)
+	mi.mesh = shirt_mesh(body, float(it.get("sleeve", SLEEVE)))
 	mi.skin = body.skin
 	body.get_parent().add_child(mi)
 	mi.skeleton = mi.get_path_to(skel(body))
@@ -160,8 +240,19 @@ static func apply(root: Node3D, id: String) -> void:
 	if _shader == null:
 		_shader = load("res://assets/outfit/camiseta.gdshader")
 	mat.shader = _shader
-	mat.set_shader_parameter("estampa", load(String(SHIRTS[id].print)))
+	mat.set_shader_parameter("estampa", load(String(it.print)))
 	mat.set_shader_parameter("malha", load("res://assets/outfit/malha.png"))
+	mat.set_shader_parameter("sleeve", float(it.get("sleeve", SLEEVE)))
+	if it.has("cor"):
+		var c: Color = it.cor
+		mat.set_shader_parameter("cor", Vector3(c.r, c.g, c.b))
+	for k in ["fr", "br"]:
+		if it.has(k):
+			mat.set_shader_parameter(k, it[k])
+	if it.has("faixa"):
+		var fx: Color = it.faixa
+		mat.set_shader_parameter("faixa", Vector4(fx.r, fx.g, fx.b, fx.a))
+	mat.set_shader_parameter("brilho", float(it.get("brilho", 0.0)))
 	mi.material_override = mat
 	var cl: Node = load("res://scripts/outfit_cloth.gd").new()
 	cl.name = "Tecido"
@@ -179,14 +270,14 @@ static func _body(root: Node) -> MeshInstance3D:
 	return null
 
 ## malha da camiseta (feita uma vez e reaproveitada por todos)
-static func shirt_mesh(body: MeshInstance3D) -> ArrayMesh:
-	if _mesh != null:
-		return _mesh
+static func shirt_mesh(body: MeshInstance3D, sleeve := SLEEVE) -> ArrayMesh:
+	if _mesh.has(sleeve):
+		return _mesh[sleeve]
 	var torso := {}
 	for nm in ["Hips", "Spine", "Spine1", "Spine2", "Neck", "LeftShoulder", "RightShoulder", "LeftArm", "RightArm"]:
 		torso[nm] = true
-	_mesh = _cut_mesh(body, _shirt_fn.bind(torso))
-	return _mesh
+	_mesh[sleeve] = _cut_mesh(body, _shirt_fn.bind(torso, sleeve))
+	return _mesh[sleeve]
 
 ## recorta a pele do boneco (as duas malhas: o peito de cima e o pescoço estão na da cabeça) com a função fn
 ## (posição de descanso, osso) -> [dentro (> 0), afastamento, balanço, aux] e devolve a malha da roupa
@@ -215,8 +306,8 @@ static func _cut_mesh(body: MeshInstance3D, fn: Callable) -> ArrayMesh:
 	return m
 
 ## camiseta: [dentro (> 0), afastamento do corpo, balanço, posição na manga]; vazio = osso fora da camiseta
-static func _shirt_fn(p: Vector3, bname: String, torso: Dictionary) -> PackedFloat32Array:
-	var is_arm := bname.ends_with("Arm") and not bname.ends_with("ForeArm")
+static func _shirt_fn(p: Vector3, bname: String, torso: Dictionary, slv := SLEEVE) -> PackedFloat32Array:
+	var is_arm := bname.ends_with("Arm") and (slv > 30.0 or not bname.ends_with("ForeArm"))
 	if not is_arm and not torso.has(bname):
 		return PackedFloat32Array()
 	var sgn := signf(p.x) if p.x != 0.0 else 1.0
@@ -228,12 +319,12 @@ static func _shirt_fn(p: Vector3, bname: String, torso: Dictionary) -> PackedFlo
 	var f := minf(p.z - HEM, collar - p.z)
 	var t2 := 0.0
 	if sleeve:
-		f = minf(f, SLEEVE - t)
-		t2 = clampf(t / SLEEVE, 0.0, 1.0)
+		f = minf(f, slv - t)
+		t2 = clampf(t / slv, 0.0, 1.0)
 	var off: float
 	var sway: float
 	if sleeve and t > 0.0:
-		off = 0.9 + 1.0 * smoothstep(0.3, 1.0, t2)                  # manga abre na ponta
+		off = 0.9 + (1.0 if slv < 30.0 else 0.35) * smoothstep(0.3, 1.0, t2)   # manga abre na ponta (a comprida, pouco)
 		sway = 0.45 * smoothstep(0.35, 1.0, t2)
 	else:
 		off = 0.85 + 1.5 * smoothstep(128.0, 100.0, p.z) + 0.9 * smoothstep(97.0, HEM, p.z)

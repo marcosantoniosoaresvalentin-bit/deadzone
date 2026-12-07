@@ -8,6 +8,12 @@ uniform sampler2D malha : filter_linear_mipmap, repeat_enable;
 uniform vec3 sway = vec3(0.0);       // deslocamento da barra (espaço do modelo, cm)
 uniform float flutter = 0.0;         // vento: 0 parado, 1 correndo, mais na queda livre
 uniform vec3 cor = vec3(0.03, 0.03, 0.034);
+// área da estampa (cm): centro x, topo z, tamanho, frente/costas
+uniform vec3 fr = vec3(0.0, 144.0, 29.0);
+uniform vec3 br = vec3(0.0, 145.0, 32.0);
+uniform vec4 faixa = vec4(0.0);      // faixa diagonal: cor + largura (cm); 0 = sem
+uniform float sleeve = 19.0;         // comprimento da manga (cm)
+uniform float brilho = 0.0;          // o vermelho da estampa acende (conjunto Ceifador)
 
 varying vec3 rp;
 varying float ny;
@@ -61,14 +67,14 @@ void fragment() {
 	float pa = 0.0;
 	vec3 pc = vec3(0.0);
 	if (ny < -0.2) {
-		vec2 u = vec2((rp.x + 14.5) / 29.0, (144.0 - rp.z) / 29.0);
+		vec2 u = vec2((rp.x - fr.x) / fr.z + 0.5, (fr.y - rp.z) / fr.z);
 		if (u.x > 0.0 && u.x < 1.0 && u.y > 0.0 && u.y < 1.0) {
 			vec4 s = texture(estampa, vec2(u.x * 0.5, u.y));
 			pa = s.a * smoothstep(-0.2, -0.45, ny);
 			pc = s.rgb;
 		}
 	} else if (ny > 0.2) {
-		vec2 u = vec2((16.0 - rp.x) / 32.0, (145.0 - rp.z) / 32.0);
+		vec2 u = vec2((br.x - rp.x) / br.z + 0.5, (br.y - rp.z) / br.z);
 		if (u.x > 0.0 && u.x < 1.0 && u.y > 0.0 && u.y < 1.0) {
 			vec4 s = texture(estampa, vec2(0.5 + u.x * 0.5, u.y));
 			pa = s.a * smoothstep(0.2, 0.45, ny);
@@ -78,7 +84,13 @@ void fragment() {
 	// gola canelada, barra e mangas com costura dupla (distâncias em cm até cada borda)
 	float dcol = 150.2 + 0.085 * rp.x * rp.x - 2.6 * smoothstep(-2.0, -9.0, rp.y) - rp.z;
 	float dhem = rp.z - 88.0;
-	float dslv = t2v > 0.01 ? (1.0 - t2v) * 19.0 : 99.0;
+	float dslv = t2v > 0.01 ? (1.0 - t2v) * sleeve : 99.0;
+	// faixa diagonal (frente e costas, passa pelo ombro direito até o quadril esquerdo)
+	if (faixa.a > 0.0) {
+		float dd = abs(rp.x * 0.8 + (rp.z - 118.0) * (ny < 0.0 ? 1.0 : -1.0));
+		float fb = 1.0 - smoothstep(faixa.a - 0.25, faixa.a + 0.25, dd);
+		base = mix(base, faixa.rgb * (0.82 + 0.3 * k), fb * step(t2v, 0.01));
+	}
 	float rib = 1.0 - smoothstep(1.7, 2.1, dcol);
 	float band = max(rib, max(1.0 - smoothstep(2.2, 2.5, dhem), 1.0 - smoothstep(2.0, 2.3, dslv)));
 	float edge = min(dcol, min(dhem, dslv));
@@ -105,6 +117,7 @@ void fragment() {
 	vec3 grad = sign(det) * (dhx * r1 + dhy * r2);
 	NORMAL = normalize(abs(det) * NORMAL - grad * 1.6);
 	ALBEDO = col;
+	EMISSION = brilho * pa * max(pc.r - pc.g * 1.5, 0.0) * vec3(1.0, 0.08, 0.04);
 	ROUGHNESS = mix(0.93, 0.62, pa);
 	SPECULAR = mix(0.25, 0.4, pa);
 	// brilho de algodão na borda (luz rasante)
