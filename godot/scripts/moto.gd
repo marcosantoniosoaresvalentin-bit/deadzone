@@ -52,6 +52,8 @@ var _smoke: CPUParticles3D
 var _fire: Node3D
 var _wheels := []            # VehicleWheel3D (frente esq, frente dir, trás esq, trás dir)
 var _vis_w := []             # {node, c, r, spin}
+var _fork: Node3D            # frente que vira com o guidão (garfo, farol, guidão, espelhos)
+var _fork_a := 0.0
 var _lean: Node3D            # pivô da inclinação (no chão, embaixo do meio da moto)
 var _body_vis: Node3D
 var motor: AudioStreamPlayer3D
@@ -77,6 +79,7 @@ func _ready() -> void:
 	add_child(_lean)
 	_body_vis = M.body
 	_lean.add_child(_body_vis)
+	_fork = M.get("steer")
 	for w in M.wheels:
 		var wn: Node3D = w.node
 		wn.position = w.c
@@ -369,16 +372,30 @@ func _visuals(dt: float, v: float) -> void:
 	var want := _steer * LEAN * sp if not dead else 0.0
 	_lean_a = lerpf(_lean_a, want, minf(1.0, dt * 4.0))
 	_lean.rotation.z = _lean_a
+	# guidão: vira junto com a direção (bem visível parado e devagar, menos em alta velocidade)
+	var fa := -_steer * lerpf(0.45, 0.2, sp) if not dead else _fork_a
+	_fork_a = lerpf(_fork_a, fa, minf(1.0, dt * 10.0))
+	var FB := Basis(Parts.MOTO_STEER_A, _fork_a)
+	if _fork:
+		_fork.basis = FB
 	for i in 2:
 		var w: Dictionary = _vis_w[i]
-		w.spin = fmod(float(w.spin) + v / float(w.r) * dt, TAU)
+		# giro desenhado com limite: rápido demais (6 voltas por segundo a 50 km/h) parece parado na tela
+		var wr := clampf(v / float(w.r), -9.0, 9.0)
+		w.spin = fmod(float(w.spin) + wr * dt, TAU)
 		var a: VehicleWheel3D = _wheels[i * 2]
 		var b: VehicleWheel3D = _wheels[i * 2 + 1]
 		var hub := to_local((a.global_position + b.global_position) * 0.5)
 		var c: Vector3 = w.c
 		var n: Node3D = w.node
-		n.position = Vector3(0.0, clampf(hub.y, c.y - 0.1, c.y + 0.1), c.z)
-		n.rotation = Vector3(float(w.spin), 0.0, 0.0)
+		var hp := Vector3(0.0, clampf(hub.y, c.y - 0.1, c.y + 0.1), c.z)
+		if i == 0:
+			# roda da frente: vira com o garfo em volta do eixo da direção
+			hp = Parts.MOTO_STEER_P + FB * (hp - Parts.MOTO_STEER_P)
+			n.transform = Transform3D(FB * Basis(Vector3.RIGHT, float(w.spin)), hp)
+		else:
+			n.position = hp
+			n.rotation = Vector3(float(w.spin), 0.0, 0.0)
 
 func _engine_sound(dt: float, v: float) -> void:
 	if not engine_on or dead:

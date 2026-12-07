@@ -370,8 +370,10 @@ func _environment() -> void:
 	sm.shader = preload("res://map/shaders/sky.gdshader")
 	sm.set_shader_parameter("top_color", Color(0.3, 0.5, 0.82))
 	sm.set_shader_parameter("horizon_color", Color(0.72, 0.8, 0.9))
-	sm.set_shader_parameter("ground_horizon", Color(0.62, 0.74, 0.84))
-	sm.set_shader_parameter("ground_bottom", Color(0.11, 0.3, 0.45))   # de cima do avião, além do mar, o "chão" do céu é mar
+	# embaixo do horizonte (o que aparece depois do fim da visão, lá do alto) é da cor da neblina: antes era
+	# azul-escuro e fazia uma faixa que andava junto com a câmera
+	sm.set_shader_parameter("ground_horizon", Color(0.72, 0.8, 0.9))
+	sm.set_shader_parameter("ground_bottom", Color(0.66, 0.75, 0.85))
 	var nz := FastNoiseLite.new()
 	nz.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 	nz.frequency = 0.012
@@ -420,7 +422,8 @@ func _process_dz(_dt: float) -> void:
 		_air_view = a
 		if a:
 			player.cam.far = Q_AIR_FAR[quality]
-			env.fog_density = 0.00022 if quality > 0 else 0.0009
+			# neblina que fecha perto do fim da visão: o mapa some suave na neblina, sem borda
+			env.fog_density = 0.0006 if quality > 0 else 0.001
 			_map_ranges()
 		else:
 			apply_quality()

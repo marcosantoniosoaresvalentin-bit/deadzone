@@ -11,6 +11,7 @@ const BAKE := ["Hips", "Spine", "Spine1", "Spine2", "Neck", "Head", "LeftShoulde
 const FRAMES := 30
 const DZPoses = preload("res://scripts/poses.gd")
 
+static var no_baked := false   # tools/bake_anims.gd liga para montar de novo
 static var _libs := {}     # personagem -> biblioteca (cada esqueleto tem suas medidas)
 
 ## esqueleto genérico: rotação/posição local de cada osso, pai e giro da base
@@ -77,7 +78,12 @@ static func attach(model_root: Node3D) -> AnimationPlayer:
 		skel.set_bone_rest(i, Transform3D(Basis(skel.get_bone_pose_rotation(i)).scaled(skel.get_bone_pose_scale(i)), skel.get_bone_pose_position(i)))
 	var kind := String(model_root.get_meta("ch", "m"))
 	if not _libs.has(kind):
-		_libs[kind] = _build(model_root, skel)
+		# prontas (tools/bake_anims.gd): montar aqui levava ~10 s no celular no começo da partida
+		var bp := "res://assets/anim_lib_%s.res" % kind
+		if not no_baked and ResourceLoader.exists(bp):
+			_libs[kind] = load(bp)
+		else:
+			_libs[kind] = _build(model_root, skel)
 	var _lib: AnimationLibrary = _libs[kind]
 	var ap := AnimationPlayer.new()
 	ap.name = "DZAnim"

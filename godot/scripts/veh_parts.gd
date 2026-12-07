@@ -17,6 +17,9 @@ const MOTO_WF := "res://assets/vehicles/moto_rf.res"
 const MOTO_WR := "res://assets/vehicles/moto_rt.res"
 const MOTO_HUBS := [Vector3(0, 0.322, 0.7634), Vector3(0, 0.3239, -0.7634)]   # dianteira, traseira
 const MOTO_R := [0.322, 0.313]
+const MOTO_STEER := "res://assets/vehicles/moto_steer.res"      # garfo, farol e guidão (tools/split_moto_steer.gd)
+const MOTO_STEER_P := Vector3(0, 0.9, 0.451)                       # ponto no eixo da direção
+const MOTO_STEER_A := Vector3(0, 0.8988, -0.4386)                  # eixo da direção (inclinado ~26 graus)
 const HELI_HIDE := []
 const HELI_SCALE := 1.0
 
@@ -141,7 +144,15 @@ static func moto() -> Dictionary:
 		mi.mesh = load(MOTO_WF if i == 0 else MOTO_WR)
 		wn.add_child(mi)
 		W.append({"c": MOTO_HUBS[i], "r": MOTO_R[i], "node": wn})
-	return {"body": body, "wheels": W}
+	# a frente que vira com o guidão (gira em volta do eixo da direção)
+	var st := Node3D.new()
+	st.position = MOTO_STEER_P
+	if ResourceLoader.exists(MOTO_STEER):
+		var ms := MeshInstance3D.new()
+		ms.mesh = load(MOTO_STEER)
+		st.add_child(ms)
+	body.add_child(st)
+	return {"body": body, "wheels": W, "steer": st}
 
 ## helicóptero: {"body": Node3D, "rotor": Node3D (gira em Y), "tail": Node3D (gira em X), "rotor_r": raio das pás}
 static func heli() -> Dictionary:
