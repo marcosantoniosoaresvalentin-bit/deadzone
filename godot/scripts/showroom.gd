@@ -54,8 +54,8 @@ func setup(screen: Vector2, l: float, r: float) -> void:
 	Outfit.apply_all(ch)
 	stage.add_child(ch)
 	var ap: AnimationPlayer = ch.get_node_or_null("DZAnim")
-	if ap and ap.has_animation("Idle"):
-		ap.play("Idle")
+	if ap and ap.has_animation("IdleLobby"):
+		ap.play("IdleLobby")
 	show_char()
 
 # ---------------- o cenário ----------------
@@ -350,7 +350,7 @@ func play_emote(id: String) -> void:
 
 func _emote_done(n: StringName) -> void:
 	if String(n).begins_with("Emote_"):
-		(ch.get_node("DZAnim") as AnimationPlayer).play("Idle", 0.45)
+		(ch.get_node("DZAnim") as AnimationPlayer).play("IdleLobby", 0.45)
 
 func _process(dt: float) -> void:
 	if stage == null:

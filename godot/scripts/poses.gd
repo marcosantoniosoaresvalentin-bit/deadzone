@@ -200,6 +200,90 @@ static func _seq_t(keys: Array, t: float) -> Dictionary:
 			return _mix(a[1], b[1], smoothstep(0.0, 1.0, k))
 	return keys[keys.size() - 1][1]
 
+# ---------------- parado ----------------
+## parado em pé (base): coluna reta e peito aberto sem ficar duro, joelhos soltos, pés um pouco afastados com as
+## pontas para fora, braços soltos ao lado do corpo com o cotovelo levemente dobrado e os dedos meio fechados
+static func idle_base() -> Dictionary:
+	var P := stand_ik()
+	P.bend = -2.5
+	P.neck = -1.0
+	P.head = 1.0
+	P["hyaw"] = 0.0
+	P["hx"] = 0.0
+	P.hip = _stand_hip - 0.006                    # joelhos soltos (nada travado)
+	P.la = _v(0.17, -1, 0.06); P.lf = _v(0.04, -1, 0.3); P.lh = _v(-0.01, -1, 0.26)
+	P.ra = _v(-0.17, -1, 0.06); P.rf = _v(-0.04, -1, 0.3); P.rh = _v(0.01, -1, 0.26)
+	P["lfg"] = [0.2, 0.25, 0.32, 0.38, 0.45]
+	P["rfg"] = [0.2, 0.25, 0.32, 0.38, 0.45]
+	P.lfoot = _v(0.036, 0.0, 0.014)
+	P.rfoot = _v(-0.034, 0.0, -0.01)
+	return P
+
+## o que mexe sozinho em cima de qualquer pose parada (t em segundos; ciclo de 6 s):
+## respiração (peito sobe e desce, ombros acompanham), o peso passa de uma perna para a outra,
+## a cabeça olha um pouco em volta e os dedos se mexem
+static func _alive(P: Dictionary, t: float) -> Dictionary:
+	var b := sin(TAU * t / 3.0)                   # respiração (3 s)
+	var w := sin(TAU * t / 6.0)                   # peso de um lado para o outro (6 s)
+	P.bend = float(P.bend) - 0.9 * b
+	P.neck = float(P.neck) + 0.4 * b
+	P.hx = float(P.get("hx", 0.0)) + 0.016 * w
+	P.roll = float(P.roll) - 1.5 * w
+	P.hyaw = float(P.get("hyaw", 0.0)) + 4.0 * sin(TAU * t / 6.0 + 1.3)
+	P.head = float(P.head) + 1.2 * sin(TAU * t / 3.0 + 0.6)
+	for k in ["la", "ra"]:
+		var sd := 1.0 if k == "la" else -1.0
+		P[k] = (P[k] as Vector3) + _v(sd * 0.012 * b, 0.0, 0.0)
+	for k in ["lfg", "rfg"]:
+		if P.has(k):
+			var fg: Array = (P[k] as Array).duplicate()
+			for i in fg.size():
+				fg[i] = float(fg[i]) + 0.05 * sin(TAU * t / 6.0 * 2.0 + float(i) * 0.7 + (0.0 if k == "lfg" else 2.0))
+			P[k] = fg
+	return P
+
+## parado na partida (6 s, repete)
+static func idle(u: float) -> Dictionary:
+	return _alive(idle_base(), u * 6.0)
+
+## parado no lobby (16 s, repete): além de respirar e mudar o peso, olha em volta, confere o relógio,
+## esfrega as mãos e solta os ombros, sempre voltando à pose base
+static func idle_lobby(u: float) -> Dictionary:
+	var t := u * 16.0
+	var A := idle_base()
+	var LL := A.duplicate()                       # olha para a esquerda
+	LL.hyaw = 28.0; LL.head = 3.0; LL.twist = 4.0
+	var LR := A.duplicate()                       # olha para a direita
+	LR.hyaw = -24.0; LR.head = 0.0; LR.twist = -3.0
+	var W := A.duplicate()                        # confere o relógio no pulso esquerdo
+	W.la = _v(0.3, -0.7, 0.65); W.lf = _v(-0.62, 0.3, 0.72); W.lh = _v(-0.7, 0.25, 0.66)
+	W.lfg = [0.3, 0.35, 0.45, 0.5, 0.55]
+	W.head = -16.0; W.neck = -5.0; W.hyaw = 14.0; W.twist = 3.0
+	var R := A.duplicate()                        # mãos juntas na frente da barriga (esfregando)
+	R.la = _v(0.18, -0.8, 0.58); R.lf = _v(-0.45, 0.0, 0.89); R.lh = _v(-0.4, 0.05, 0.91)
+	R.ra = _v(-0.18, -0.8, 0.58); R.rf = _v(0.45, 0.0, 0.89); R.rh = _v(0.4, 0.05, 0.91)
+	R.lfg = [0.15, 0.1, 0.12, 0.15, 0.2]; R.rfg = [0.15, 0.1, 0.12, 0.15, 0.2]
+	R.head = -6.0
+	var S1 := A.duplicate()                       # solta os ombros: gira o tronco para um lado...
+	S1.twist = 9.0; S1.bend = -4.0; S1.head = 4.0
+	var S2 := A.duplicate()                       # ...e para o outro
+	S2.twist = -9.0; S2.bend = -4.0; S2.head = 4.0
+	var keys := [[0.0, A], [1.8, A], [2.6, LL], [3.4, LL], [4.4, LR], [5.1, LR], [5.9, A],
+		[6.6, A], [7.4, W], [8.4, W], [9.1, A],
+		[9.6, A], [10.3, R], [11.9, R], [12.6, A],
+		[13.0, A], [13.7, S1], [14.4, S2], [15.1, A], [16.0, A]]
+	var P := _seq_t(keys, t)
+	# esfregando as mãos: os antebraços vão e voltam rápido, em sentidos contrários
+	if t > 10.3 and t < 11.9:
+		var k := smoothstep(10.3, 10.6, t) * (1.0 - smoothstep(11.6, 11.9, t))
+		var r := sin((t - 10.3) * TAU * 2.2) * k
+		P.lf = (P.lf as Vector3) + _v(0.0, 0.1 * r, 0.0)
+		P.rf = (P.rf as Vector3) + _v(0.0, -0.1 * r, 0.0)
+	# relógio: o punho gira um pouco enquanto olha
+	if t > 7.4 and t < 8.4:
+		P.lh = (P.lh as Vector3) + _v(0.0, 0.05 * sin((t - 7.4) * TAU), 0.0)
+	return _alive(P, t)
+
 # ---------------- caído (ferido) e reanimar ----------------
 ## caído ferido: de joelhos, apoiado na mão esquerda, a direita apertando a barriga, corpo torto para o lado
 ## do ferimento, cabeça baixa; a respiração é curta e pesada (ph 0..1)
@@ -1364,6 +1448,11 @@ static func build(lib: AnimationLibrary, D, l0t: Dictionary, tgt_base: Quaternio
 			sc *= (nd as Node3D).scale.x
 		nd = nd.get_parent()
 	_unit = sc * root.scale.x
+	# parado: substitui o "Idle" de animação pronta (que era curvado, de joelho dobrado e braços abertos)
+	if lib.has_animation("Idle"):
+		lib.remove_animation("Idle")
+	_clip(lib, "Idle", 6.0, true, func(u): return idle(u), root, skel)
+	_clip(lib, "IdleLobby", 16.0, true, func(u): return idle_lobby(u), root, skel)
 	var go := [[0.0, stand()], [0.3, kneel()], [0.62, hands()], [1.0, prone()]]
 	var up := [[0.0, prone()], [0.35, hands()], [0.68, kneel()], [1.0, stand()]]
 	_clip(lib, "GoProne", 1.0, false, func(u): return _seq(go, u), root, skel)

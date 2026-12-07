@@ -290,8 +290,8 @@ func _scene3d() -> void:
 	add_child(ch)
 	Outfit.apply_all(ch)
 	var ap: AnimationPlayer = ch.get_node_or_null("DZAnim")
-	if ap and ap.has_animation("Idle"):
-		ap.play("Idle")
+	if ap and ap.has_animation("IdleLobby"):
+		ap.play("IdleLobby")
 
 ## troca o personagem do lobby (tela PERSONAGENS): mesmo lugar e giro, já parado em pé
 func set_char(kind: String) -> void:
@@ -305,8 +305,8 @@ func set_char(kind: String) -> void:
 	ch.rotation.y = rot
 	Outfit.apply_all(ch)
 	var ap: AnimationPlayer = ch.get_node_or_null("DZAnim")
-	if ap and ap.has_animation("Idle"):
-		ap.play("Idle")
+	if ap and ap.has_animation("IdleLobby"):
+		ap.play("IdleLobby")
 
 var _eat_t := 0
 # arrastar no meio da tela gira o personagem; tocar nele abre a roda de emotes
@@ -355,7 +355,7 @@ func play_emote(id: String) -> void:
 
 func _emote_done(n: StringName) -> void:
 	if String(n).begins_with("Emote_"):
-		(ch.get_node("DZAnim") as AnimationPlayer).play("Idle", 0.45)
+		(ch.get_node("DZAnim") as AnimationPlayer).play("IdleLobby", 0.45)
 
 # ---------------- interface ----------------
 func _place(c: Control, corner: int, pos: Vector2, size: Vector2) -> void:

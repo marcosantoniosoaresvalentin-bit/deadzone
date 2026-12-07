@@ -79,8 +79,8 @@ func _sync_mates() -> void:
 			ch.position = SPOTS[i]
 			ch.rotation.y = -0.22 * signf(SPOTS[i].x)
 			var ap: AnimationPlayer = ch.get_node_or_null("DZAnim")
-			if ap and ap.has_animation("Idle"):
-				ap.play("Idle")
+			if ap and ap.has_animation("IdleLobby"):
+				ap.play("IdleLobby")
 				ap.seek(randf() * 2.0, true)
 			mates[id] = ch
 			ch.set_meta("look", "")
