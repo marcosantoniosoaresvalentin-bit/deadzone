@@ -1,11 +1,16 @@
 ## Versões simplificadas de longe (LOD) para os blocos do mapa (roda no computador, não vai no jogo):
 ## em cada res://map/tiles/t_*.scn, as malhas grandes (terreno, prédios, interiores, objetos) ganham
 ## níveis de detalhe automáticos; o Godot troca sozinho pela versão leve conforme o tamanho na tela.
-## Rodar de novo depois de tools/build_map.gd (que grava os blocos sem LOD).
+## Os prédios por fora também são divididos em duas malhas: paredes/telhados (vistos de longe) e os
+## detalhes finos (molduras das janelas, beiradas, grades, peças por dentro), que só aparecem até
+## DET_RANGE metros — de longe eles somem na tela mas custavam mais da metade dos triângulos do mapa.
+## Rodar de novo depois de tools/build_map.gd (que grava os blocos sem LOD e sem a divisão).
 ## uso: godot --headless --path . -s res://tools/lod_tiles.gd [-- só=x_z,x_z]
 extends SceneTree
 
 const MIN_TRIS := 600
+const DET_MATS := ["m_2.tres", "m_5.tres", "m_8.tres", "m_9.tres"]
+const DET_RANGE := 200.0
 const KEEP_FLAGS := (1 << 29) | (0xFFF << 13)     # atributos comprimidos + formatos dos canais extras
 
 func _init() -> void:
@@ -21,6 +26,8 @@ func _init() -> void:
 			continue
 		var p := "res://map/tiles/" + f
 		var root: Node = load(p).instantiate()
+		for g in root.find_children("predios*", "MeshInstance3D", true, false):
+			_split(g as MeshInstance3D, root)
 		var done := {}
 		for g in root.find_children("*", "GeometryInstance3D", true, false):
 			var mi: MeshInstance3D = g as MeshInstance3D
@@ -51,6 +58,29 @@ func _init() -> void:
 		print("bloco ", f, " ok")
 	print("LOD em ", meshes, " malhas (", before, " triângulos no detalhe máximo)")
 	quit()
+
+## prédios: tira as superfícies de detalhe para um irmão "predios_det" com alcance curto
+func _split(mi: MeshInstance3D, root: Node) -> void:
+	var am: ArrayMesh = mi.mesh
+	var keep := ArrayMesh.new()
+	var det := ArrayMesh.new()
+	for s in am.get_surface_count():
+		var mat := am.surface_get_material(s)
+		var to: ArrayMesh = det if mat and DET_MATS.has(mat.resource_path.get_file()) else keep
+		to.add_surface_from_arrays(am.surface_get_primitive_type(s), am.surface_get_arrays(s), [], {}, am.surface_get_format(s) & KEEP_FLAGS)
+		to.surface_set_material(to.get_surface_count() - 1, mat)
+	if det.get_surface_count() == 0:
+		return
+	mi.mesh = keep
+	var d := MeshInstance3D.new()
+	d.name = "predios_det"
+	d.mesh = det
+	d.transform = mi.transform
+	d.cast_shadow = mi.cast_shadow
+	d.visibility_range_end = DET_RANGE
+	d.visibility_range_end_margin = 20.0
+	mi.get_parent().add_child(d)
+	d.owner = root
 
 func _assign(g: GeometryInstance3D, m: ArrayMesh) -> void:
 	if g is MeshInstance3D:

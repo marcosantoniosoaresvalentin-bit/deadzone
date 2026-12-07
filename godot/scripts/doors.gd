@@ -166,7 +166,7 @@ func _take_over(world: Node3D, keys: Dictionary) -> void:
 	_hidden.shader = sh
 	for tile in world.get_children():
 		for c in tile.get_children():
-			if c is MeshInstance3D and (c.name == "predios" or c.name == "interior"):
+			if c is MeshInstance3D and (c.name == "predios" or c.name == "predios_det" or c.name == "interior"):
 				var mi := c as MeshInstance3D
 				var m := mi.mesh
 				if m == null:
