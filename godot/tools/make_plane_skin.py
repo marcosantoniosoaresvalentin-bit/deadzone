@@ -5,6 +5,7 @@ boca de tubarão com dentes e olho no nariz (lado direito da imagem) e três fai
 magenta e dourado) que saem da boca e correm até a cauda, com contorno preto, brilho, escorridos, nuvens de
 spray, estrelas e respingos. O jogo projeta a imagem nas duas laterais da fuselagem (scripts/veh_skin.gd):
 1 m de avião = ~71 px; a imagem cobre z 17,6 (cauda, esquerda) até -11,2 (nariz, direita) e y 6,0 a 0,2 m.
+Gera também aviao_boca_frente.png (1024 x 606): a boca vista de frente, para fechar o bico (projeção de frente).
 uso: python3 tools/make_plane_skin.py
 """
 import math
@@ -102,78 +103,79 @@ def _bez(p0, p1, p2, p3, n):
     return out
 
 
-def shark(img):
-    """boca de tubarão clássica de avião: sorriso comprido que afina no canto de trás e abre na frente (nariz,
-    direita da imagem), fileiras de dentes que diminuem perto do canto, garganta em degradê, contorno preto com
-    friso branco, e olho amendoado com sobrancelha brava. Desenhado em 4x e reduzido (bordas lisas)."""
-    S = 4
-    big = Image.new("RGBA", (W * S, H * S), (0, 0, 0, 0))
-    d = ImageDraw.Draw(big, "RGBA")
+def _grow(pts, k):
+    cx = sum(p[0] for p in pts) / len(pts)
+    cy = sum(p[1] for p in pts) / len(pts)
+    return [(cx + (x - cx) * k, cy + (y - cy) * k) for x, y in pts]
 
-    def P(z, y):
-        x, yy = px(z, y)
-        return (x * S, yy * S)
-    # canto (trás) e as duas bordas até o nariz
-    c = P(-5.6, 1.75)
-    up = _bez(c, P(-7.2, 1.55), P(-9.4, 1.62), P(-11.15, 2.05), 60)
-    lo = _bez(c, P(-7.0, 1.05), P(-9.2, 0.3), P(-10.95, 0.6), 60)
+
+def draw_mouth(big, up, lo, S, n_teeth, start, dark_dx):
+    """boca entre a borda de cima (up) e a de baixo (lo), as duas na mesma direção: garganta em degradê,
+    friso branco e contorno preto, dentes brancos nas duas bordas (do ponto `start` em diante)"""
+    d = ImageDraw.Draw(big, "RGBA")
     mouth = up + lo[::-1]
-    # friso branco por fora, contorno preto e a garganta
-    def grow(pts, k):
-        cx = sum(p[0] for p in pts) / len(pts)
-        cy = sum(p[1] for p in pts) / len(pts)
-        return [(cx + (x - cx) * k, cy + (y - cy) * k) for x, y in pts]
-    d.polygon([(x + 10 * S, y + 12 * S) for x, y in grow(mouth, 1.0)], fill=(0, 0, 0, 120))
-    d.polygon(grow(mouth, 1.10), fill=WHITE + (255,))
-    d.polygon(grow(mouth, 1.05), fill=BLACK + (255,))
-    # garganta: vermelho nas bordas escurecendo suave para o fundo (mancha borrada recortada na boca)
+    d.polygon([(x + 10 * S, y + 12 * S) for x, y in mouth], fill=(0, 0, 0, 110))
+    d.polygon(_grow(mouth, 1.08), fill=WHITE + (255,))
+    d.polygon(_grow(mouth, 1.04), fill=BLACK + (255,))
     throat = Image.new("RGBA", big.size, (185, 16, 38, 255))
     dark = Image.new("RGBA", big.size, (0, 0, 0, 0))
     cx = sum(p[0] for p in mouth) / len(mouth)
     cy = sum(p[1] for p in mouth) / len(mouth)
-    ImageDraw.Draw(dark).polygon([(cx + (x - cx) * 0.55 + 40 * S, cy + (y - cy) * 0.45) for x, y in mouth], fill=(40, 0, 10, 255))
+    ImageDraw.Draw(dark).polygon([(cx + (x - cx) * 0.55 + dark_dx * S, cy + (y - cy) * 0.45) for x, y in mouth], fill=(40, 0, 10, 255))
     throat.alpha_composite(dark.filter(ImageFilter.GaussianBlur(22 * S)))
     mm = Image.new("L", big.size, 0)
     ImageDraw.Draw(mm).polygon(mouth, fill=255)
     big.paste(throat, (0, 0), mm)
     d = ImageDraw.Draw(big, "RGBA")
-    # dentes: espaçados pelo comprimento da borda, tamanho pela abertura da boca naquele ponto
+
     def teeth(edge, other, sgn):
         L = [0.0]
         for i in range(1, len(edge)):
             L.append(L[-1] + math.dist(edge[i], edge[i - 1]))
         tot = L[-1]
-        n = 13
-        for k in range(n):
-            f0 = 0.10 + 0.88 * k / n
-            f1 = 0.10 + 0.88 * (k + 1) / n
-            def at(f):
-                t = f * tot
-                j = next(i for i in range(1, len(L)) if L[i] >= t)
-                a = (t - L[j - 1]) / max(1e-6, L[j] - L[j - 1])
-                return (edge[j - 1][0] + (edge[j][0] - edge[j - 1][0]) * a, edge[j - 1][1] + (edge[j][1] - edge[j - 1][1]) * a), j
+
+        def at(f):
+            t = f * tot
+            j = next(i for i in range(1, len(L)) if L[i] >= t - 1e-6)
+            a = (t - L[j - 1]) / max(1e-6, L[j] - L[j - 1])
+            return (edge[j - 1][0] + (edge[j][0] - edge[j - 1][0]) * a, edge[j - 1][1] + (edge[j][1] - edge[j - 1][1]) * a), j
+        for k in range(n_teeth):
+            f0 = start + (1 - start) * k / n_teeth
+            f1 = start + (1 - start) * (k + 1) / n_teeth
             (x0, y0), _ = at(f0)
-            (x1, y1), j = at(f1)
+            (x1, y1), j = at(min(f1, 0.9999))
             mx, my = (x0 + x1) / 2, (y0 + y1) / 2
             gap = abs(other[min(j, len(other) - 1)][1] - edge[j][1])
-            ln = gap * 0.42
-            tip = (mx + (x1 - x0) * 0.12, my + sgn * ln)
-            tri = [(x0, y0), (x1, y1), tip]
-            d.polygon(tri, fill=(236, 232, 220, 255), outline=BLACK + (255,), width=2 * S)
-            # sombra no lado de trás do dente
+            tip = (mx + (x1 - x0) * 0.12, my + sgn * gap * 0.42)
+            d.polygon([(x0, y0), (x1, y1), tip], fill=(236, 232, 220, 255), outline=BLACK + (255,), width=2 * S)
             d.polygon([(mx, my), (x1, y1), tip], fill=(196, 190, 178, 255))
             d.line([(x0, y0), (x1, y1)], fill=BLACK + (255,), width=3 * S)
     teeth(up, lo, 1)
     teeth(lo, up, -1)
-    # reforça a linha da boca por cima das raízes dos dentes
     d.line(up, fill=BLACK + (255,), width=7 * S, joint="curve")
     d.line(lo, fill=BLACK + (255,), width=7 * S, joint="curve")
-    # olho amendoado com íris amarela, pupila de fenda e sobrancelha brava
-    ex, ey = P(-8.7, 2.85)
+
+
+def shark(img):
+    """boca de tubarão clássica de avião na lateral: sorriso comprido que afina no canto de trás (antes da
+    primeira janelinha da cabine, z -6,2) e abre no nariz (direita da imagem), e o olho amendoado com
+    sobrancelha brava entre a boca e o para-brisa (que vai até z -9,0). Desenhado em 4x e reduzido."""
+    S = 4
+    big = Image.new("RGBA", (W * S, H * S), (0, 0, 0, 0))
+
+    def P(z, y):
+        x, yy = px(z, y)
+        return (x * S, yy * S)
+    c = P(-6.6, 1.75)
+    up = _bez(c, P(-8.0, 1.55), P(-9.8, 1.62), P(-11.2, 1.98), 60)
+    lo = _bez(c, P(-7.9, 1.05), P(-9.7, 0.3), P(-11.0, 0.55), 60)
+    draw_mouth(big, up, lo, S, 11, 0.10, 60)
+    d = ImageDraw.Draw(big, "RGBA")
+    ex, ey = P(-7.9, 2.5)
     r = 30 * S
     eye = _bez((ex - r * 1.6, ey + r * 0.15), (ex - r * 0.6, ey - r * 1.0), (ex + r * 0.8, ey - r * 0.9), (ex + r * 1.5, ey - r * 0.1), 30) + \
         _bez((ex + r * 1.5, ey - r * 0.1), (ex + r * 0.8, ey + r * 0.9), (ex - r * 0.6, ey + r * 0.8), (ex - r * 1.6, ey + r * 0.15), 30)
-    d.polygon(grow(eye, 1.22), fill=BLACK + (255,))
+    d.polygon(_grow(eye, 1.22), fill=BLACK + (255,))
     d.polygon(eye, fill=WHITE + (255,))
     d.ellipse((ex - r * 0.75, ey - r * 0.75, ex + r * 0.75, ey + r * 0.75), fill=(255, 200, 20, 255))
     d.ellipse((ex - r * 0.5, ey - r * 0.5, ex + r * 0.5, ey + r * 0.5), fill=(255, 120, 0, 255))
@@ -181,7 +183,6 @@ def shark(img):
     d.ellipse((ex + r * 0.18, ey - r * 0.45, ex + r * 0.42, ey - r * 0.2), fill=(255, 255, 255, 230))
     # pálpebra de cima (corta o olho, cara de bravo) e sobrancelha
     lid = [(ex - r * 1.9, ey - r * 0.25), (ex + r * 1.8, ey - r * 0.75), (ex + r * 1.8, ey - r * 1.6), (ex - r * 1.9, ey - r * 1.6)]
-    d.polygon(lid, fill=(0, 0, 0, 0))
     m = Image.new("L", big.size, 0)
     ImageDraw.Draw(m).polygon(lid, fill=255)
     big.paste((0, 0, 0, 0), (0, 0), m)
@@ -189,8 +190,26 @@ def shark(img):
     d.line([(ex - r * 1.9, ey - r * 0.25), (ex + r * 1.8, ey - r * 0.75)], fill=BLACK + (255,), width=6 * S)
     d.polygon([(ex - r * 2.1, ey - r * 0.75), (ex + r * 2.0, ey - r * 1.45), (ex + r * 2.1, ey - r * 1.0), (ex - r * 1.9, ey - r * 0.35)],
               fill=BLACK + (255,))
-    small = big.resize((W, H), Image.LANCZOS)
-    img.alpha_composite(small)
+    img.alpha_composite(big.resize((W, H), Image.LANCZOS))
+
+
+# frente do bico: a boca continua de um lado ao outro (projeção de frente, x -2,2..2,2 e y 2,8..0,2)
+FW, FH = 1024, 606
+FX, FY1, FY0 = 2.2, 2.8, 0.2
+
+
+def front_mouth():
+    S = 4
+    big = Image.new("RGBA", (FW * S, FH * S), (0, 0, 0, 0))
+
+    def P(x, y):
+        return ((FX - x) / (2 * FX) * FW * S, (FY1 - y) / (FY1 - FY0) * FH * S)
+    n = 80
+    up = [P(-FX + 2 * FX * i / n, 1.86 + 0.1 * (1 - ((-FX + 2 * FX * i / n) / FX) ** 2)) for i in range(n + 1)]
+    lo = [P(-FX + 2 * FX * i / n, 0.52 + 0.22 * (1 - ((-FX + 2 * FX * i / n) / FX) ** 2)) for i in range(n + 1)]
+    draw_mouth(big, up, lo, S, 12, 0.0, 0)
+    out = big.resize((FW, FH), Image.LANCZOS)
+    out.save(os.path.join(OUT, "aviao_boca_frente.png"), optimize=True)
 
 
 def main():
@@ -216,6 +235,7 @@ def main():
         sparkle(d, x, y, r, rng.choice([CYAN, MAG, WHITE]))
     shark(img)
     os.makedirs(OUT, exist_ok=True)
+    front_mouth()
     img.save(os.path.join(OUT, "aviao_grafite.png"), optimize=True)
     print("ok")
 

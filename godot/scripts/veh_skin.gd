@@ -45,13 +45,16 @@ void fragment() {
 ## grafite (boca de tubarão, faixas de tinta neon, estrelas) nas duas laterais. Posições em metros no espaço
 ## do modelo plane.glb: nariz em z -11,2, cauda em z 17,8, asa em x -19,8..19,9, leme de y 5,5 a 11,6.
 const PLANE_GRAF := "res://assets/vehicles/skins/aviao_grafite.png"
+const PLANE_FRONT := "res://assets/vehicles/skins/aviao_boca_frente.png"
 const PLANE_DEFAULT := "aurora"
 const PLANE_SHADER := """
 shader_type spatial;
 uniform sampler2D base_tex : source_color, filter_linear_mipmap;
 uniform sampler2D graf : source_color, filter_linear_mipmap, repeat_disable;
+uniform sampler2D graf_front : source_color, filter_linear_mipmap, repeat_disable;
 uniform mat4 xf;
 uniform float body = 1.0;
+uniform float glass = 0.0;
 varying vec3 P;
 varying vec3 N;
 void vertex() { P = (xf * vec4(VERTEX, 1.0)).xyz; N = normalize(mat3(xf) * NORMAL); }
@@ -64,12 +67,12 @@ void fragment() {
 	vec3 c_mid = vec3(0.04, 0.10, 0.48);
 	vec3 c_tail = vec3(0.0, 0.48, 0.58);
 	vec3 paint = zf < 0.45 ? mix(c_nose, c_mid, smoothstep(0.0, 0.45, zf)) : mix(c_mid, c_tail, smoothstep(0.45, 1.0, zf));
-	float fus0 = body > 0.5 || (abs(P.x) < 3.2 && P.y < 2.8) ? 1.0 : 0.0;
+	float fus0 = body > 0.5 || glass > 0.5 || (abs(P.x) < 3.2 && P.y < 2.8) ? 1.0 : 0.0;
 	paint = mix(paint, vec3(0.03, 0.03, 0.07), smoothstep(-0.1, -0.6, N.y) * fus0);
 	float ax = abs(P.x);
 	float gold = 0.0;
 	// carenagens do trem de pouso (peças de asa coladas na fuselagem, embaixo) seguem a pintura da fuselagem
-	float fus = body > 0.5 || (ax < 3.2 && P.y < 2.8) ? 1.0 : 0.0;
+	float fus = body > 0.5 || glass > 0.5 || (ax < 3.2 && P.y < 2.8) ? 1.0 : 0.0;
 	if (fus < 0.5) {
 		// asa: degradê até a ponta, faixas neon em V perto da ponta e friso dourado na borda da frente
 		float wf = clamp((ax - 2.5) / 12.0, 0.0, 1.0);
@@ -105,15 +108,25 @@ void fragment() {
 	paint = mix(paint, dc, dotm * (1.0 - smoothstep(-0.1, -0.5, N.y)));
 	vec3 col = mix(paint * sh, vec3(1.0, 0.75, 0.2) * sh, gold);
 	vec4 g = vec4(0.0);
-	if (fus > 0.5 && abs(N.x) > 0.4 && P.y < 4.7) {
-		float u = (17.6 - P.z) / 28.8;
-		float v = (6.0 - P.y) / 5.8;
-		if (u > 0.0 && u < 1.0 && v > 0.0 && v < 1.0) g = texture(graf, vec2(u, v));
+	// lateral (projeção de lado) e bico (projeção de frente: a boca fecha de um lado ao outro)
+	float ws = smoothstep(0.25, 0.5, abs(N.x));
+	float wf = smoothstep(0.15, 0.45, -N.z) * (1.0 - step(-8.8, P.z));
+	if (fus > 0.5 && P.y < 4.7) {
+		if (ws >= wf && abs(N.x) > 0.3) {
+			float u = (17.6 - P.z) / 28.8;
+			float v = (6.0 - P.y) / 5.8;
+			if (u > 0.0 && u < 1.0 && v > 0.0 && v < 1.0) g = texture(graf, vec2(u, v));
+		} else if (wf > 0.0) {
+			vec2 fu = vec2((2.2 - P.x) / 4.4, (2.8 - P.y) / 2.6);
+			if (fu.x > 0.0 && fu.x < 1.0 && fu.y > 0.0 && fu.y < 1.0) g = texture(graf_front, fu);
+		}
 	}
 	col = mix(col, g.rgb * (0.85 + (l - 0.4) * 0.3), g.a);
-	ALBEDO = col;
-	METALLIC = mix(0.55, 0.15, g.a);
-	ROUGHNESS = mix(0.32, 0.5, g.a);
+	// vidros: as duas janelinhas de baixo do bico (dentro da boca) viram pintura; o resto é vidro escuro
+	float is_glass = glass * (P.y < 2.5 && P.z < -9.5 ? 0.0 : 1.0);
+	ALBEDO = mix(col, vec3(0.03, 0.05, 0.08), is_glass);
+	METALLIC = mix(mix(0.55, 0.15, g.a), 0.9, is_glass);
+	ROUGHNESS = mix(mix(0.32, 0.5, g.a), 0.08, is_glass);
 	SPECULAR = 0.6;
 }
 """
@@ -151,13 +164,14 @@ static func apply_plane(model: Node3D, skin := PLANE_DEFAULT) -> void:
 		_plane_sh = Shader.new()
 		_plane_sh.code = PLANE_SHADER
 	var gtex: Texture2D = load(PLANE_GRAF)
+	var ftex: Texture2D = load(PLANE_FRONT)
 	for mi in model.find_children("*", "MeshInstance3D", true, false):
 		var m := mi as MeshInstance3D
 		if m.mesh == null:
 			continue
 		var base := m.mesh.surface_get_material(0)
 		var nm := base.resource_name if base else ""
-		if nm == "Glass" or nm == "Interior":
+		if nm == "Interior":
 			continue
 		var tr := Transform3D()
 		var n: Node = m
@@ -169,6 +183,8 @@ static func apply_plane(model: Node3D, skin := PLANE_DEFAULT) -> void:
 		if base is BaseMaterial3D:
 			sm.set_shader_parameter("base_tex", (base as BaseMaterial3D).albedo_texture)
 		sm.set_shader_parameter("graf", gtex)
+		sm.set_shader_parameter("graf_front", ftex)
+		sm.set_shader_parameter("glass", 1.0 if nm == "Glass" else 0.0)
 		sm.set_shader_parameter("xf", Projection(tr))
 		sm.set_shader_parameter("body", 1.0 if nm == "Main" else 0.0)
 		m.material_override = sm
