@@ -30,7 +30,12 @@ const WEAPONS := {
 		"GI": [-8.77, -4.7, -0.8], "GT": [-12.75, -4.3, -2.3],
 		"HG": [5.62, 27.15, -0.55, 2.2], "HK": [-3.3, 1.5], "HP": 20.0, "HF": 25.0, "HT": [4.0, 0.3, -2.9]},
 	"rifle_battle_west": {"kind": "rifle", "name": "SCAR-H", "snd": "sks", "pitch": 1.0, "cal": "a762", "mag": 20, "dmg": 30.0, "rate": 0.15, "range": 180.0, "reload": 2.5, "auto": true, "recoil": 0.95,
-		"G": [-14, -9], "F": [18, -2], "S": [-11, 8.5], "R": [-5, 5], "M": [40, 0.5]},
+		"G": [-15.79, -7.0], "F": [14.5, -2.9], "S": [-13.29, 6.4], "R": [-7.0, 3.47], "M": [48.6, 0.0],
+		# modelo próprio (tools/build_scar.gd): centro da abertura sextavada da alça SR e ponto amarelo da massa SF
+		"SR": [-13.29, 6.4], "SF": [25.9, 6.4], "RT": 3.47, "ER": 7.0, "IF": 44.0, "MS": 6.0,
+		"GA": [-15.3, -5.0, -17.15, -12.6], "GW": [2.18, 1.5], "GC": -7.6, "GK": [0.8, 3.0], "GP": 0.0,
+		"GI": [-9.7, -5.0, -0.8], "GT": [-13.1, -4.3, -2.3],
+		"HG": [5.2, 24.4, -0.45, 2.3], "HK": [-3.15, 1.6], "HP": 20.0, "HF": 25.0, "HT": [4.0, 0.3, -2.75]},
 	"rifle_battle_east": {"kind": "rifle", "name": "Galil ACE", "snd": "ak", "pitch": 0.9, "cal": "a556", "mag": 35, "dmg": 24.0, "rate": 0.115, "range": 160.0, "reload": 2.4, "auto": true, "recoil": 0.65,
 		"G": [-16, -9], "F": [20, -2.5], "S": [-15, 6], "R": [-5, 4.5], "M": [35, 0]},
 	"smg_full_west": {"kind": "smg", "name": "MPX", "snd": "smg9", "pitch": 1.0, "cal": "a9", "mag": 30, "dmg": 18.0, "rate": 0.085, "range": 100.0, "reload": 1.9, "auto": true, "recoil": 0.35,
