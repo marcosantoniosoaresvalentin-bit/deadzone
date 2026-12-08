@@ -620,6 +620,13 @@ func _place(dt: float, armed: bool) -> void:
 		hold.ldir = B * Vector3(0.45, -0.6, -0.65).normalized()
 		hold.lacross = B * Vector3(0.0, -0.9, 0.4).normalized()
 	hold.lpole = -right * 0.5 - up
+	# armas com o formato do punho e do guarda-mão em items.gd: as mãos agarram de verdade (palma encostada,
+	# dedos fechando até encostar na arma); recarregando, a mão esquerda fica com o movimento de trocar o pente
+	if W.has("GA"):
+		var lpos: Vector3 = hold.lh
+		hold.weapon_grip(wnode.global_transform, W, not reloading)
+		if reloading:
+			hold.lh = lpos
 	if iron_w > 0.001 and W.kind == "pistol":
 		# pistola na mira de ferro: as mãos um pouco abaixo, deixando ver a arma e as miras
 		var dn := B.y * 0.028 * smoothstep(0.0, 1.0, iron_w)

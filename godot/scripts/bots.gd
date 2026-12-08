@@ -873,6 +873,10 @@ func _hold(b: Dictionary, dt: float, dc: float, aiming: bool) -> void:
 		h.ldir = Bm * Vector3(0.45, -0.6, -0.65).normalized()
 		h.lacross = Bm * Vector3(0.0, -0.9, 0.4).normalized()
 	h.lpole = -right * 0.5 - up
+	# mesma pegada de verdade do jogador (armas com o formato do punho em items.gd); longe, dedos com a curva fixa
+	h.contact = dc < 9.0
+	if W.has("GA"):
+		h.weapon_grip((wm as Node3D).global_transform, W, true)
 	h.right_on = true
 	h.left_on = true
 	h.pitch = asin(clampf(dir.y, -1.0, 1.0)) if aiming else 0.0

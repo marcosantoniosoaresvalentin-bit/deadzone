@@ -45,6 +45,18 @@ var lgrip_on := 0.0               # 0 = alvos de lh/ldir/lpalm, 1 = palma exatam
 var lpalm_node: Node3D = null     # recebe onde ficou a palma esquerda (mesmos eixos): tampa e comprimidos na mão
 var rweight := 1.0                # braço direito: 0 = só a animação, 1 = no alvo (mistura osso a osso)
 var hand_len := 0.09              # do punho até a junta do dedo médio (m), medido nos ossos
+# arma com pegada por contato (armas com "GA" em items.gd): o que cada mão agarra, no mundo. Cilindro elíptico:
+# {o: centro da base, ax: eixo (unitário), len: comprimento, ref: direção do semi-eixo a, a, b (m)}. Vazio = dedos
+# com a curvatura fixa de sempre
+var rshape := {}
+var lshape := {}
+var contact := true               # dedos fecham até encostar (bots longe: curvatura fixa, mais leve)
+var rtrig := Vector3.ZERO          # ponta do indicador direito no gatilho (mundo; zero = sem ponto)
+var rthumb := Vector3.ZERO         # ponta do polegar direito (lado esquerdo do punho)
+var lthumb := Vector3.ZERO         # ponta do polegar esquerdo (lado esquerdo do guarda-mão)
+var _shape_f := -10               # quadro em que as formas foram postas (outra pose na mão = formas velhas)
+var dbg_w := {}                   # testes: onde os punhos chegaram (mundo), ângulos dos dedos, custo
+static var dbg := false           # testes ligam (o jogo no celular também roda como "debug": não dá para usar isso)
 ## bots: "skip" = neste quadro nada mudou (a animação dele não avançou): não recalcula e o esqueleto fica com a
 ## última pose ajustada; "fingers" = dedos fechando na arma (longe ninguém vê os dedos)
 var skip := false
@@ -108,8 +120,12 @@ func _process_modification() -> void:
 		for i in rch:
 			rkeep.append(sk.get_bone_pose_rotation(i))
 		_arm(sk, "Right", inv * rh, ib * rdir, ib * rpole, ib * racross)
+		if dbg:
+			dbg_w["r"] = _gpos(sk, "RightHand")
 		if grip_node != null:
 			_grip(sk)
+		elif contact and not rshape.is_empty() and Engine.get_process_frames() - _shape_f <= 1:
+			_wrap_shape(sk, "Right", rshape, trigger_finger, rthumb, rtrig if trigger_finger else Vector3.ZERO)
 		else:
 			_curl(sk, "Right", rcurl, trigger_finger)
 		for n in rch.size():
@@ -118,8 +134,21 @@ func _process_modification() -> void:
 	if left_on and lbend >= 0.0:
 		_left_soft(sk, inv, ib)
 	elif left_on:
-		_arm(sk, "Left", inv * lh, ib * ldir, ib * lpole, ib * lacross)
-		_curl(sk, "Left", lcurl, false)
+		var lt := inv * lh
+		var lfresh := not lshape.is_empty() and Engine.get_process_frames() - _shape_f <= 1
+		var lmove := Vector3.ZERO
+		if lfresh:
+			var lt0 := lt
+			_protract(sk, lt, 0.42)
+			lt = _slide(sk, lt, (ib * (lshape.ax as Vector3)).normalized(), float(lshape.get("slide", 0.0)) / sk.global_transform.basis.get_scale().x)
+			lmove = sk.global_transform.basis * (lt - lt0)
+		_arm(sk, "Left", lt, ib * ldir, ib * lpole, ib * lacross)
+		if dbg:
+			dbg_w["l"] = _gpos(sk, "LeftHand")
+		if lfresh and contact:
+			_wrap_shape(sk, "Left", lshape, false, lthumb + lmove if lthumb != Vector3.ZERO else Vector3.ZERO)
+		else:
+			_curl(sk, "Left", lcurl, false)
 
 ## braço esquerdo abrindo a lata: resolve tudo por inteiro (braço, punho, dedos, ponta do indicador no lacre)
 ## e no fim mistura cada osso com a pose da animação (lweight): a mão chega e sai sem girar de repente
@@ -429,3 +458,366 @@ func _wrap(sk: Skeleton3D, fg: String, base: Vector3, ax: Vector3, palm: Vector3
 			a += step
 		if best > 0.0:
 			_rot_global(sk, b, Quaternion((ib * rax).normalized(), best))
+
+# ---------------- arma: pegada por contato ----------------
+static func _ptv(v: Array) -> Vector3:
+	return Vector3(0.0, float(v[1]) / 100.0, -float(v[0]) / 100.0)
+
+## testes: valores que substituem os de items.gd na pegada (calibrar sem mexer na tabela)
+static var tune := {}
+
+## alvos das mãos numa arma com o formato do punho ("GA", "GW") e do guarda-mão ("HG") em items.gd.
+## As juntas dos dedos (nós) vão para um ponto escolhido ao lado da peça ("GK", "HK") e a mão aponta para
+## "GP"/"HP"/"HF"; o punho do braço fica atrás, a um comprimento de mão. Pontas do indicador no gatilho ("GI") e dos
+## polegares ("GT", "HT"). T = arma no mundo (origem no ponto G, cano para -Z).
+## left = mão esquerda no guarda-mão (recarregando: livre). Devolve false se a arma não tem esses dados.
+func weapon_grip(T: Transform3D, W0: Dictionary, left := true) -> bool:
+	_shape_f = Engine.get_process_frames()
+	if not W0.has("GA"):
+		rshape = {}
+		lshape = {}
+		return false
+	var W := W0
+	if not tune.is_empty():
+		W = W0.duplicate()
+		W.merge(tune, true)
+	var B := T.basis.orthonormalized()
+	var G := _ptv(W.G)
+	var rt := B.x
+	var fw := -B.z
+	# mão direita: nós dos dedos do lado direito do punho, dedos dando a volta pela frente, mindinho embaixo
+	var ga: Array = W.GA
+	var top := T * (_ptv([ga[0], ga[1]]) - G)
+	var bot := T * (_ptv([ga[2], ga[3]]) - G)
+	var u := (top - bot).normalized()                        # do mindinho para o indicador
+	var fp := (fw - u * fw.dot(u)).normalized()               # frente do punho
+	var gw: Array = W.GW
+	var t := (float(W.get("GC", (float(ga[1]) + float(ga[3])) * 0.5)) - float(ga[3])) / (float(ga[1]) - float(ga[3]))
+	var C := bot.lerp(top, t)
+	var gk: Array = W.get("GK", [0.5, 2.8])
+	var K := C + fp * float(gk[0]) / 100.0 + rt * float(gk[1]) / 100.0
+	var phi := deg_to_rad(float(W.get("GP", 12.0)))
+	var l := (fp * cos(phi) + rt * sin(phi)).normalized()
+	rh = K - l * hand_len
+	rdir = l
+	racross = -u
+	rshape = {"o": bot, "ax": u, "len": top.distance_to(bot), "ref": fp, "a": float(gw[0]) / 100.0, "b": float(gw[1]) / 100.0}
+	# ponta do indicador no gatilho e do polegar no lado esquerdo do punho ([x, y, lado] em cm, como G)
+	var gi: Array = W.get("GI", [])
+	rtrig = T * (_ptv(gi) - G + Vector3(float(gi[2]) / 100.0, 0.0, 0.0)) if gi.size() == 3 else Vector3.ZERO
+	var gt: Array = W.get("GT", [])
+	rthumb = T * (_ptv(gt) - G + Vector3(float(gt[2]) / 100.0, 0.0, 0.0)) if gt.size() == 3 else Vector3.ZERO
+	if dbg:
+		dbg_w["K"] = K
+	lshape = {}
+	if left and W.has("HG"):
+		# mão esquerda embaixo do guarda-mão: palma para cima, indicador para a frente, dedos subindo pelo lado direito
+		var hg: Array = W.HG
+		var c0 := T * (_ptv([hg[0], hg[2]]) - G)
+		var c1 := T * (_ptv([hg[1], hg[2]]) - G)
+		var ax := (c1 - c0).normalized()
+		var r := float(hg[3]) / 100.0
+		var CL := T * (_ptv([W.F[0], hg[2]]) - G)
+		var hk: Array = W.get("HK", [-3.4, 0.8])
+		var KL := CL + B.y * float(hk[0]) / 100.0 + rt * float(hk[1]) / 100.0
+		var th := deg_to_rad(float(W.get("HP", 10.0)))
+		var ps := deg_to_rad(float(W.get("HF", 0.0)))
+		var ll := (rt * cos(th) * cos(ps) + B.y * sin(th) + fw * cos(th) * sin(ps))
+		ll = (ll - ax * ll.dot(ax)).normalized()
+		lh = KL - ll * hand_len
+		ldir = ll
+		lacross = -ax
+		# polegar esquerdo pelo lado esquerdo do guarda-mão, apontando para a frente ([frente, cima, lado] em cm
+		# a partir do eixo em F)
+		var ht: Array = W.get("HT", [])
+		lthumb = CL + fw * float(ht[0]) / 100.0 + B.y * float(ht[1]) / 100.0 + rt * float(ht[2]) / 100.0 if ht.size() == 3 else Vector3.ZERO
+		lshape = {"o": c0, "ax": ax, "len": c0.distance_to(c1), "ref": B.y, "a": r, "b": r,
+			"slide": maxf(0.0, (float(W.F[0]) - float(hg[0])) / 100.0 - 0.03)}
+		if dbg:
+			dbg_w["KL"] = KL
+	return true
+
+## forma que os dedos estão agarrando agora: copiada do dicionário uma vez por cálculo (a busca mede a distância
+## centenas de vezes)
+var _so := Vector3.ZERO
+var _sax := Vector3.UP
+var _se1 := Vector3.RIGHT
+var _se2 := Vector3.BACK
+var _slen := 0.0
+var _sia := 1.0
+var _sib := 1.0
+var _smin := 0.0
+
+func _use_shape(sh: Dictionary) -> void:
+	_so = sh.o
+	_sax = sh.ax
+	_se1 = sh.ref
+	_se2 = _sax.cross(_se1)
+	_slen = float(sh.len)
+	_sia = 1.0 / float(sh.a)
+	_sib = 1.0 / float(sh.b)
+	_smin = minf(float(sh.a), float(sh.b))
+
+## distância de um ponto até a superfície do cilindro elíptico (negativo = dentro); fora do comprimento não encosta
+func _shape_gap(p: Vector3) -> float:
+	var v := p - _so
+	var h := v.dot(_sax)
+	if h < -0.012 or h > _slen + 0.012:
+		return 1.0
+	var r := v - _sax * h
+	var qu := r.dot(_se1) * _sia
+	var qw := r.dot(_se2) * _sib
+	var q := sqrt(qu * qu + qw * qw)
+	if q < 1e-6:
+		return -_smin
+	var rl := r.length()
+	return rl - rl / q
+
+## fecha os dedos de uma mão em volta da peça (cada dedo dobra sempre em volta da mesma dobradiça). A mão fica
+## sempre no mesmo lugar da arma, então o formato vale por uns quadros: só é refeito a cada FING_EVERY (no meio
+## só copia as rotações guardadas) e cada junta começa do ângulo da última vez (quase sempre ainda serve)
+var _fcache := {}
+var _fang := {}                    # último ângulo de cada junta (pelo número do osso)
+const FING_EVERY := 5
+const WRAP_LIM := [1.6, 1.7, 1.3]  # dobra máxima de cada junta (rad)
+
+func _wrap_shape(sk: Skeleton3D, s: String, sh: Dictionary, trig: bool, thumb_t := Vector3.ZERO, trig_t := Vector3.ZERO) -> void:
+	if not fingers:
+		return
+	var fr := Engine.get_process_frames()
+	var key := s + ("t" if trig else "")
+	var c: Dictionary = _fcache.get(key, {})
+	if amount > 0.999 and not c.is_empty() and fr - int(c.f) >= 0 and fr - int(c.f) < FING_EVERY:
+		var qs: Array = c.q
+		for e in qs:
+			sk.set_bone_pose_rotation(e[0], e[1])
+		return
+	var t0 := Time.get_ticks_usec() if dbg else 0
+	_use_shape(sh)
+	var F := _fingers(sk, s)
+	var ih := _bone(sk, s + "Hand")
+	var ii: int = F[1][0]
+	var im: int = F[2][0]
+	var ip: int = F[4][0]
+	if ih < 0 or ii < 0 or im < 0 or ip < 0:
+		return
+	var X := sk.global_transform
+	var H := X * sk.get_bone_global_pose(ih).origin
+	var M := X * sk.get_bone_global_pose(im).origin
+	if s == "Right":
+		hand_len = H.distance_to(M)
+	var along := (M - H).normalized()
+	var across := X * sk.get_bone_global_pose(ii).origin - X * sk.get_bone_global_pose(ip).origin
+	across = (across - along * across.dot(along)).normalized()
+	var palm := across.cross(along).normalized() * (-1.0 if s == "Left" else 1.0)
+	var ib := X.basis.orthonormalized().inverse()
+	for fi in 5:
+		var row: Array = F[fi]
+		if fi == 0:
+			if thumb_t != Vector3.ZERO:
+				_reach_f(sk, row, palm, ib, thumb_t, 1.0, 0.8, 1.2)
+			else:
+				_fix_f(sk, row, palm, ib, [0.6, 0.6, 0.5])
+		elif fi == 1 and trig:
+			# indicador no gatilho
+			if trig_t != Vector3.ZERO:
+				_reach_f(sk, row, palm, ib, trig_t, 1.0, 0.7, 1.6)
+			else:
+				_fix_f(sk, row, palm, ib, [0.22, 0.55, 0.35])
+		else:
+			_wrap_f(sk, row, palm, ib)
+	var q := []
+	for row in F:
+		for b in row:
+			if int(b) >= 0:
+				q.append([int(b), sk.get_bone_pose_rotation(int(b))])
+	_fcache[key] = {"f": fr, "q": q}
+	if dbg:
+		dbg_w["us"] = int(dbg_w.get("us", 0)) + Time.get_ticks_usec() - t0
+		dbg_w["n"] = int(dbg_w.get("n", 0)) + 1
+		dbg_w["tip" + s] = X * _tip_row(sk, F[1])
+		dbg_w["thumb" + s] = X * _tip_row(sk, F[0])
+
+## ponta do dedo (espaço do esqueleto) pelos números dos ossos [junta 1, 2, 3, 4]
+func _tip_row(sk: Skeleton3D, row: Array) -> Vector3:
+	if int(row[3]) >= 0:
+		return sk.get_bone_global_pose(row[3]).origin
+	var b3 := sk.get_bone_global_pose(row[2]).origin
+	return b3 + (b3 - sk.get_bone_global_pose(row[1]).origin) * 0.8
+
+## um dedo: cada junta fecha até a ponta da falange encostar na peça (já encostando: abre até soltar)
+func _wrap_f(sk: Skeleton3D, row: Array, palm: Vector3, ib: Basis) -> void:
+	var X := sk.global_transform
+	var hinge := Vector3.ZERO
+	var hs := Vector3.ZERO
+	for j in 3:
+		var bi: int = row[j]
+		if bi < 0:
+			return
+		var b0 := X * sk.get_bone_global_pose(bi).origin
+		var tip: Vector3
+		if j < 2:
+			if int(row[j + 1]) < 0:
+				return
+			tip = X * sk.get_bone_global_pose(row[j + 1]).origin
+		else:
+			tip = b0 + (b0 - X * sk.get_bone_global_pose(row[1]).origin) * 0.8
+		var seg := tip - b0
+		if seg.length() < 1e-4:
+			return
+		if hinge == Vector3.ZERO:
+			var hx := seg.cross(palm)
+			if hx.length() < 1e-5:
+				return
+			hinge = hx.normalized()
+			hs = (ib * hinge).normalized()
+		var amax: float = WRAP_LIM[j]
+		var ok := 0.0
+		var prev: float = _fang.get(bi, 9.0)
+		if prev < 8.0 and not _touch(b0, seg.rotated(hinge, prev)) and (prev >= amax - 0.001 or _touch(b0, seg.rotated(hinge, minf(prev + 0.06, amax)))):
+			ok = prev                      # o ângulo da última vez ainda encosta certinho
+		elif _touch(b0, seg):
+			while ok > -0.5:
+				ok -= 0.05
+				if not _touch(b0, seg.rotated(hinge, ok)):
+					break
+		else:
+			# fecha em passos até encostar e acerta o ponto entre o último solto e o primeiro encostado
+			var lo := 0.0
+			var hi := -1.0
+			while lo < amax:
+				var a2 := minf(lo + 0.2, amax)
+				if _touch(b0, seg.rotated(hinge, a2)):
+					hi = a2
+					break
+				lo = a2
+			if hi > 0.0:
+				for it in 4:
+					var md := (lo + hi) * 0.5
+					if _touch(b0, seg.rotated(hinge, md)):
+						hi = md
+					else:
+						lo = md
+			ok = lo
+		_fang[bi] = ok
+		if dbg:
+			dbg_w[String(sk.get_bone_name(bi))] = [snappedf(ok, 0.01), snappedf(_shape_gap(b0) * 100.0, 0.1), snappedf(_shape_gap(b0 + seg) * 100.0, 0.1)]
+		if absf(ok) > 0.001:
+			_rot_global(sk, bi, Quaternion(hs, ok))
+
+## a falange encosta na peça: a ponta dela chega na grossura do dedo (ou o meio afunda demais: falange longa
+## numa peça fina)
+func _touch(b0: Vector3, seg: Vector3) -> bool:
+	return _shape_gap(b0 + seg) < FINGER_R or _shape_gap(b0 + seg * 0.5) < FINGER_R * 0.3
+
+## dedo com curvatura fixa (rad em cada junta), dobrando na direção da palma
+func _fix_f(sk: Skeleton3D, row: Array, palm: Vector3, ib: Basis, ang: Array) -> void:
+	var i1: int = row[0]
+	var i2: int = row[1]
+	if i1 < 0 or i2 < 0:
+		return
+	var hx := (sk.get_bone_global_pose(i2).origin - sk.get_bone_global_pose(i1).origin)
+	hx = (sk.global_transform.basis * hx).cross(palm)
+	if hx.length() < 1e-5:
+		return
+	var hs := (ib * hx.normalized()).normalized()
+	for j in 3:
+		var bi: int = row[j]
+		if bi < 0:
+			return
+		_rot_global(sk, bi, Quaternion(hs, float(ang[j])))
+
+## mão esquerda no guarda-mão: se o braço não alcança o ponto, a mão escorrega pelo guarda-mão para trás
+## (eixo "ax", no máximo "most") até o braço alcançar com o cotovelo ainda um pouco dobrado
+func _slide(sk: Skeleton3D, t: Vector3, ax: Vector3, most: float) -> Vector3:
+	var ia := _bone(sk, "LeftArm")
+	var ie := _bone(sk, "LeftForeArm")
+	var ih := _bone(sk, "LeftHand")
+	if ia < 0 or ie < 0 or ih < 0 or most <= 0.0:
+		return t
+	var A := sk.get_bone_global_pose(ia).origin
+	var E := sk.get_bone_global_pose(ie).origin
+	var R := (A.distance_to(E) + E.distance_to(sk.get_bone_global_pose(ih).origin)) * 0.985
+	var d := t - A
+	if d.length() <= R:
+		return t
+	var b := d.dot(ax)
+	var disc := b * b - d.length_squared() + R * R
+	var sl := b - sqrt(disc) if disc >= 0.0 else b
+	sl = clampf(sl, 0.0, most)
+	if dbg:
+		dbg_w["slide"] = sl * sk.global_transform.basis.get_scale().x
+	return t - ax * sl
+
+## dedo com a ponta num ponto da arma (indicador no gatilho, polegar do lado da peça): fecha as juntas 2 e 3
+## (na proporção k) até a ponta ficar à mesma distância da junta 1 que o ponto, depois gira a junta 1 para a
+## ponta chegar nele
+func _reach_f(sk: Skeleton3D, row: Array, palm: Vector3, ib: Basis, tgt: Vector3, k0: float, k1: float, amax: float) -> void:
+	var i1: int = row[0]
+	var i2: int = row[1]
+	var i3: int = row[2]
+	if i1 < 0 or i2 < 0 or i3 < 0:
+		return
+	var X := sk.global_transform
+	var b1 := X * sk.get_bone_global_pose(i1).origin
+	var b2 := X * sk.get_bone_global_pose(i2).origin
+	var b3 := X * sk.get_bone_global_pose(i3).origin
+	var tp := X * _tip_row(sk, row)
+	var hx := (b2 - b1).cross(palm)
+	if hx.length() < 1e-5:
+		return
+	var h := hx.normalized()
+	var want := b1.distance_to(tgt)
+	var v23 := b3 - b2
+	var v3t := tp - b3
+	# as juntas 2 e 3 giram na mesma dobradiça: a ponta sai na conta, sem mexer no esqueleto a cada tentativa
+	var lo := 0.0
+	var hi := amax
+	for it in 7:
+		var md := (lo + hi) * 0.5
+		var e3 := b2 + v23.rotated(h, md * k0)
+		var et := e3 + v3t.rotated(h, md * (k0 + k1))
+		if b1.distance_to(et) > want:
+			lo = md
+		else:
+			hi = md
+	var hs := (ib * h).normalized()
+	_rot_global(sk, i2, Quaternion(hs, lo * k0))
+	_rot_global(sk, i3, Quaternion(hs, lo * k1))
+	var tip := X * _tip_row(sk, row)
+	_aim_bone(sk, i1, ib * (tip - b1), ib * (tgt - b1))
+
+## o ombro esquerdo vai para a frente (a clavícula gira, no máximo "most" rad) quando o braço não alcança o
+## ponto: como uma pessoa esticando o braço para segurar o guarda-mão
+func _protract(sk: Skeleton3D, t: Vector3, most: float) -> void:
+	var ic := _bone(sk, "LeftShoulder")
+	var ia := _bone(sk, "LeftArm")
+	var ie := _bone(sk, "LeftForeArm")
+	var ih := _bone(sk, "LeftHand")
+	if ic < 0 or ia < 0 or ie < 0 or ih < 0:
+		return
+	var C := sk.get_bone_global_pose(ic).origin
+	var A := sk.get_bone_global_pose(ia).origin
+	var E := sk.get_bone_global_pose(ie).origin
+	var R := (A.distance_to(E) + E.distance_to(sk.get_bone_global_pose(ih).origin)) * 0.985
+	if A.distance_to(t) <= R:
+		return
+	var ax := (A - C).cross(t - C)
+	if ax.length() < 1e-6:
+		return
+	ax = ax.normalized()
+	var lo := 0.0
+	var hi := most
+	if (C + (A - C).rotated(ax, most)).distance_to(t) > R:
+		lo = most
+	else:
+		for it in 7:
+			var md := (lo + hi) * 0.5
+			if (C + (A - C).rotated(ax, md)).distance_to(t) > R:
+				lo = md
+			else:
+				hi = md
+		lo = hi
+	if dbg:
+		dbg_w["prot"] = rad_to_deg(lo)
+	_rot_global(sk, ic, Quaternion(ax, lo))
