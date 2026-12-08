@@ -13,12 +13,14 @@ const ISLAND := "res://scenes/Espera.tscn"
 const KEEP = preload("res://scripts/keep.gd")
 var bar: Panel
 var island := false          # Battle Royale: primeiro a ilha de espera (a partida continua carregando por trás)
+var visit := false           # Treinamento > Ilha de Espera: só a ilha, para passear (nenhuma partida por trás)
 var pc: Label
 var shown := 0.0
 
 func _ready() -> void:
 	Game.init()
-	island = Game.sel.tab == "br" and not Game.sel.has("island_done")
+	visit = Game.island_visit()
+	island = visit or (Game.sel.tab == "br" and not Game.sel.has("island_done"))
 	Game.sel.erase("island_done")
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	var bg := TextureRect.new()
@@ -57,8 +59,9 @@ func _ready() -> void:
 	pc = DZUI.label(self, "0%", Vector2(vp.x - 100, vp.y - 40), 18, Color.WHITE, false, true)
 	pc.size = Vector2(60, 24)
 	pc.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	ResourceLoader.load_threaded_request(SCENE)
-	KEEP.request()
+	if not visit:
+		ResourceLoader.load_threaded_request(SCENE)
+		KEEP.request()
 	if island:
 		ResourceLoader.load_threaded_request(ISLAND)
 	if Game.sel.tab != "tr":          # o campo de treino não usa os blocos da ilha

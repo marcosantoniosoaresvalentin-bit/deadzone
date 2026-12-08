@@ -180,6 +180,11 @@ static func go_match() -> void:
 		music.loading()       # passa para o trecho instrumental da tela de carregamento
 	tree().change_scene_to_file("res://scenes/Loading.tscn")
 
+## Treinamento > Ilha de Espera: abre só a ilha para passear, sem fila e sem relógio
+const ILHA_MAP := "Ilha de Espera"
+static func island_visit() -> bool:
+	return sel.tab == "tr" and String(sel.get("map", "")) == ILHA_MAP
+
 # ---------- textos usados no lobby ----------
 const TEAM_N := {"solo": "Solo", "duo": "Dupla", "trio": "Trio", "squad": "Squad", "3v3": "3 x 3", "4v4": "4 x 4", "1v1": "1 x 1", "2v2": "2 x 2"}
 const TAB_N := {"br": "Battle Royale", "sq": "Contra Squad", "du": "Duelo", "tr": "Treinamento"}

@@ -602,7 +602,8 @@ func _refresh() -> void:
 		var wait: bool = go_lbl.text == "AGUARDANDO"
 		(go_lbl.get_parent() as Control).modulate = Color(0.6, 0.6, 0.6) if wait else Color(1, 1, 1)
 	var img := {"br": "map_br", "sq": "map_sq", "du": "map_du", "tr": "map_tr"}
-	mode_img.texture = load("res://assets/ui/" + str(img.get(Game.sel.tab, "map_br")) + ".jpg")
+	var mk: String = "map_ilha" if Game.island_visit() else str(img.get(Game.sel.tab, "map_br"))
+	mode_img.texture = load("res://assets/ui/" + mk + ".jpg")
 
 # ---------------- ações ----------------
 func _start() -> void:
@@ -668,7 +669,7 @@ func _process(dt: float) -> void:
 		Game.sel["match"] = info
 		if so.in_team():
 			so.start_match(info)
-		if Game.sel.tab == "tr":
+		if Game.sel.tab == "tr" and not Game.island_visit():
 			Game.sel["train_zone"] = "campo"      # treino começa no Campo, de mãos vazias
 			Game.sel.map = "Campo de Treino"
 			Game.carry = {}

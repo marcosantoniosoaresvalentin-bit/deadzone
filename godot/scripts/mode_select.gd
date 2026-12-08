@@ -1,5 +1,6 @@
 ## Tela de escolha de MODO (igual à do jogo): abas Battle Royale · Contra Squad · Duelo · Treinamento,
 ## mapas com foto, tamanho da equipe, Ranqueada/Normal (só no Battle Royale), completar equipe e CONFIRMAR.
+## O Treinamento tem dois mapas: o Campo de Treino e a Ilha de Espera (passeio livre, sem relógio).
 extends CanvasLayer
 
 var done: Callable
@@ -7,6 +8,7 @@ var tab := "br"
 var team := "squad"
 var ranked := true
 var fill := true
+var map_i := 0               # mapa escolhido dentro da aba
 var root: Control
 var body: Control
 
@@ -14,7 +16,8 @@ const TABS := [
 	["br", "Battle Royale", [["Ilha Zona Morta", "4 km × 4 km", "50 jogadores · cidades, vilas, porto, presídio, hospital e a Ilha Zênite", "map_br"]], [["solo", "Solo"], ["duo", "Dupla"], ["trio", "Trio"], ["squad", "Squad"]]],
 	["sq", "Contra Squad", [["Arenas da Ilha", "5 cidades", "Vermelho contra amarelo · arena sorteada a cada rodada · loja · quem vencer 5 rodadas leva", "map_sq"]], [["trio", "Trio"], ["squad", "Squad"]]],
 	["du", "Duelo", [["Pátio de Containers", "30 m × 70 m", "Mano a mano entre os contêineres", "map_du"]], [["1v1", "1 x 1"], ["2v2", "2 x 2"]]],
-	["tr", "Treinamento", [["Campo de Treino", "80 m × 244 m", "Mesas com todas as armas e itens · alvos de 10 a 200 m", "map_tr"]], []],
+	["tr", "Treinamento", [["Campo de Treino", "80 m × 244 m", "Mesas com todas as armas e itens · alvos de 10 a 200 m", "map_tr"],
+		["Ilha de Espera", "160 m × 160 m", "Passeio livre, sem relógio · farol, cachoeira, praia, camas elásticas e o pódio do Top 3", "map_ilha"]], []],
 ]
 
 func _ready() -> void:
@@ -23,6 +26,7 @@ func _ready() -> void:
 	team = Game.sel.team
 	ranked = Game.sel.ranked
 	fill = Game.sel.fill
+	map_i = _map_index(String(Game.sel.get("map", "")))
 	root = ColorRect.new()
 	(root as ColorRect).color = Color(0.03, 0.05, 0.07, 0.96)
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -55,7 +59,7 @@ func _paint() -> void:
 		x += 194
 	var T := _tab()
 	# cartão do mapa
-	var m: Array = T[2][0]
+	var m: Array = T[2][clampi(map_i, 0, T[2].size() - 1)]
 	var card := DZUI.panel(root, Vector2(24, 80), Vector2(vp.x - 330, vp.y - 190), Color(0, 0, 0, 0.4), 10, DZUI.YEL)
 	var im := TextureRect.new()
 	im.texture = load("res://assets/ui/" + m[3] + ".jpg")
@@ -83,6 +87,20 @@ func _paint() -> void:
 			rb.pressed.connect(func(): ranked = v; _paint())
 			side.add_child(rb)
 		DZUI.label(side, "Ranqueada vale pontos de patente.\nNormal não mexe na patente.", Vector2(18, 170), 14, Color(0.7, 0.75, 0.8))
+	elif T[2].size() > 1:
+		# mais de um mapa na aba (Treinamento): escolhe aqui
+		DZUI.label(side, "MAPA", Vector2(18, 14), 18, Color(0.8, 0.85, 0.9), false, true)
+		for i in T[2].size():
+			var mb := Button.new()
+			mb.text = T[2][i][0]
+			mb.toggle_mode = true
+			mb.button_pressed = i == map_i
+			mb.position = Vector2(16, 48 + i * 58)
+			mb.size = Vector2(234, 50)
+			mb.focus_mode = Control.FOCUS_NONE
+			var v: int = i
+			mb.pressed.connect(func(): map_i = v; _paint())
+			side.add_child(mb)
 	else:
 		DZUI.label(side, T[1], Vector2(18, 14), 22, Color.WHITE, true)
 	# barra de baixo: equipe, completar, confirmar
@@ -130,8 +148,17 @@ func _tab() -> Array:
 			return t
 	return TABS[0]
 
+## posição do mapa salvo na aba atual (outro mapa ou outra aba: o primeiro)
+func _map_index(name: String) -> int:
+	var ms: Array = _tab()[2]
+	for i in ms.size():
+		if String(ms[i][0]) == name:
+			return i
+	return 0
+
 func _set_tab(k: String) -> void:
 	tab = k
+	map_i = _map_index(String(Game.sel.get("map", "")))
 	var T := _tab()
 	var ok := false
 	for o in T[3]:
@@ -146,7 +173,8 @@ func _confirm() -> void:
 	Game.sel.team = team
 	Game.sel.ranked = ranked
 	Game.sel.fill = fill
-	Game.sel.map = _tab()[2][0][0]
+	var ms: Array = _tab()[2]
+	Game.sel.map = ms[clampi(map_i, 0, ms.size() - 1)][0]
 	Game.save()
 	if done.is_valid():
 		done.call()

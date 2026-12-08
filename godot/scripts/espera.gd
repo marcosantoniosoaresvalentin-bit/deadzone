@@ -13,6 +13,7 @@
 ## mostra quanto falta. Acabou: vai para a partida (Loading -> Match), que já estava carregando por trás.
 ## O personagem e os botões são os mesmos da partida (DZPlayer + DZHud): analógico do jeito configurado (corrida
 ## Manual/Automática/Mista), pular, agachar, deitar, olhadinha, nadar e os passos com o som do chão de cada lugar.
+## Pelo Treinamento (mapa Ilha de Espera) a ilha abre só para passear: sem fila, sem relógio; sair volta ao lobby.
 extends Node3D
 
 const NET := preload("res://scripts/espera_net.gd")
@@ -29,6 +30,9 @@ var net
 var player: DZPlayer
 var hud: DZHud
 var island := true           # o HUD vê que é a ilha (sem minimapa; sair = sair da fila)
+var visit := false           # passeio pelo Treinamento: sem fila e sem relógio
+var _net_args := []          # Battle Royale: a fila (e o relógio) começa quando a ilha já está na tela
+var _frames := 0
 var _kb := false             # teclado (teste no computador) mexendo o personagem
 var time_lbl: Label
 var count_lbl: Label
@@ -63,6 +67,7 @@ var _snd := {}
 
 func _ready() -> void:
 	Game.init()
+	visit = Game.sel.tab != "br"          # a fila é só do Battle Royale
 	STEPS.arena = false
 	STEPS.kind_fn = _ground_kind
 	_environment()
@@ -72,18 +77,26 @@ func _ready() -> void:
 	_ui()
 	_sounds()
 	_rank_net()
+	if visit:
+		return
 	var mi = Game.sel.get("match", {})
 	var team: Array = [String(Game.profile.id)]
 	var lead := String(Game.profile.id)
 	if mi is Dictionary and (mi.get("m", []) as Array).size() > 0:
 		team = (mi.m as Array).duplicate()
 		lead = String(mi.get("host", lead))
+	var S: int = {"solo": 1, "duo": 2, "trio": 3, "squad": 4}.get(String(Game.sel.get("team", "solo")), 1)
+	_net_args = [team, lead, S]
+
+## a fila só começa (e o relógio só anda) depois que a ilha já foi desenhada: no celular os primeiros quadros
+## (shaders, texturas e sombras da ilha) levam alguns segundos, que antes saíam dos 25 de espera
+func _start_net() -> void:
 	net = NET.new()
 	add_child(net)
 	net.get_state = _my_state
 	net.on_go = _go
-	var S: int = {"solo": 1, "duo": 2, "trio": 3, "squad": 4}.get(String(Game.sel.get("team", "solo")), 1)
-	net.start(team, lead, S)
+	net.start(_net_args[0], _net_args[1], _net_args[2])
+	_net_args = []
 
 # ---------------- ambiente ----------------
 ## céu azul com nuvens, sol da tarde vindo de lado (a ilha foi feita para essa luz) e névoa leve no horizonte
@@ -346,6 +359,10 @@ func _floor_body() -> Node:
 	return h.collider as Node if not h.is_empty() else null
 
 func _process(dt: float) -> void:
+	if not _net_args.is_empty() and not _leaving:
+		_frames += 1
+		if _frames >= 3:              # dois quadros da ilha já desenhados
+			_start_net()
 	if player == null:
 		return
 	_t += dt
@@ -553,6 +570,8 @@ func _ambiente(dt: float) -> void:
 
 ## outros jogadores na ilha (da mesma sala): aparecem andando com a roupa deles e o nome em cima
 func _avatars(dt: float) -> void:
+	if net == null:
+		return
 	var want := {}
 	for id in net.visible_ids():
 		want[id] = true
@@ -611,7 +630,16 @@ func _ui() -> void:
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(root)
-	# relógio em cima (placa escura com pontas vermelhas)
+	if not visit:
+		_clock(root)
+	# analógico, botões (pular, agachar, deitar, olhadinha), configurações e sair: o HUD da partida
+	hud = DZHud.new()
+	hud.player = player
+	hud.main = self
+	add_child(hud)
+
+## relógio em cima (placa escura com pontas vermelhas) e quantos jogadores já estão na sala
+func _clock(root: Control) -> void:
 	var top := Control.new()
 	top.anchor_left = 0.5
 	top.anchor_right = 0.5
@@ -631,7 +659,7 @@ func _ui() -> void:
 	var t1 := DZUI.label(top, "A PARTIDA VAI COMEÇAR EM:", Vector2(0, 8), 20, Color(0.93, 0.95, 0.97), false, true)
 	t1.size = Vector2(460, 28)
 	t1.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	time_lbl = DZUI.label(top, "00:25", Vector2(0, 30), 50, DZUI.YEL, true)
+	time_lbl = DZUI.label(top, "00:%02d" % int(NET.WAIT0), Vector2(0, 30), 50, DZUI.YEL, true)
 	time_lbl.size = Vector2(460, 60)
 	time_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	count_lbl = DZUI.label(root, "", Vector2(0, 0), 15, Color(0.85, 0.9, 0.95), false, true)
@@ -642,11 +670,6 @@ func _ui() -> void:
 	count_lbl.offset_top = 112
 	count_lbl.offset_bottom = 134
 	count_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	# analógico, botões (pular, agachar, deitar, olhadinha), configurações e sair: o HUD da partida
-	hud = DZHud.new()
-	hud.player = player
-	hud.main = self
-	add_child(hud)
 
 # ---------------- sair / começar ----------------
 ## botão de sair do HUD: sai da fila e volta ao lobby
