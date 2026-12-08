@@ -91,15 +91,16 @@ static func _scene(path: String) -> Node:
 	var ps: PackedScene = load(path)
 	return ps.instantiate() if ps else Node3D.new()
 
-## armas com modelo próprio do Deadzone, montadas em código (tools/build_m4.gd):
+## armas com modelo próprio do Deadzone, montadas em código (tools/build_m4.gd e tools/build_ak.gd):
 ## id -> [com as miras de ferro levantadas, com as miras rebatidas (quando há mira acoplada)]
-const OWN_GUNS := {"rifle_assault_west": ["res://assets/weapons/m4dz.res", "res://assets/weapons/m4dz_f.res"]}
+const OWN_GUNS := {"rifle_assault_west": ["res://assets/weapons/m4dz.res", "res://assets/weapons/m4dz_f.res"],
+	"rifle_assault_east": ["res://assets/weapons/akdz.res", "res://assets/weapons/akdz_f.res"]}
 
 ## miras de ferro das armas da coleção (medidas no perfil de cima de cada modelo, cm): [alça x, massa x, topo y].
 ## A mira modelada de cada uma já fica na mesma altura; por cima vão as peças exatas (anel/entalhe e poste)
 ## com a linha de mira um pouco acima do topo original (o desenho original não tampa o furo)
 const SIGHTS := {
-	"rifle_assault_east": [-12, 28, 7.3], "rifle_battle_west": [-11, 30, 10.1], "rifle_battle_east": [-14, 23, 7.8],
+	"rifle_battle_west": [-11, 30, 10.1], "rifle_battle_east": [-14, 23, 7.8],
 	"smg_full_west": [-12, 18, 6.8], "smg_full_east": [-10, 19, 7.4], "smg_compact_east": [-13, 16.5, 6.2],
 	"smg_compact_west": [-6, 15, 4.2], "shotgun_pump_east": [-9, 46, 7.3], "shotgun_pump_west": [-2, 27, 5.3],
 	"shotgun_auto_east": [-11, 26, 9.8], "shotgun_auto_west": [-15, 28, 11.5], "pistol_compact_east": [-3, 10, 3.5],

@@ -330,7 +330,8 @@ func refresh() -> void:
 			att_scope.rotation = Vector3(0, PI * 0.5 if String(att.scope).begins_with("luneta") else 0.0, 0)
 		att_muzzle.mesh = DZModels.item("silenciador") if att.has("muzzle") else null
 		if att.has("muzzle"):
-			att_muzzle.position = _pt(W.M) - _pt(W.G) + Vector3(0, -0.025, -0.09)
+			# MS: o silenciador entra por cima do freio de boca (cm para trás a partir da boca do cano)
+			att_muzzle.position = _pt(W.M) - _pt(W.G) + Vector3(0, -0.025, -0.09 + float(W.get("MS", 0.0)) / 100.0)
 			att_muzzle.rotation = Vector3(0, PI * 0.5, 0)
 		wnode.visible = true
 		_shown_id = id
@@ -704,7 +705,8 @@ func _iron_pose(id: String, W: Dictionary, G: Vector3) -> Dictionary:
 		var ab: AABB = att_scope.mesh.get_aabb() if att_scope.mesh else AABB()
 		_holo_top = ab.position.y + ab.size.y * 0.62
 		var R := _pt(W.R)
-		eye = Vector3(0.0, R.y + 0.004 + _holo_top, maxf((L.rear as Vector3).z + (0.44 if pistol else 0.17), R.z + 0.14))
+		# EH: distância do olho atrás da base da holográfica (cm), para a janela ficar do mesmo tamanho em todas as armas
+		eye = Vector3(0.0, R.y + 0.004 + _holo_top, maxf((L.rear as Vector3).z + (0.44 if pistol else 0.17), R.z + float(W.get("EH", 14.0)) / 100.0))
 	# coice: a arma recua e sobe um pouco
 	var kb := Bc.rotated(Bc.x, kick * 0.6)
 	var o := ct.origin - kb * (eye - G) + Bc.z * kick * 0.5
