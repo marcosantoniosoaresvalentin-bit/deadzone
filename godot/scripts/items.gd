@@ -44,7 +44,12 @@ const WEAPONS := {
 		"GI": [-10.24, -5.0, -0.8], "GT": [-13.6, -4.3, -2.35],
 		"HG": [6.2, 22.2, -0.35, 2.45], "HK": [-3.15, 1.6], "HP": 20.0, "HF": 25.0, "HT": [4.0, 0.3, -2.75]},
 	"smg_full_west": {"kind": "smg", "name": "MPX", "snd": "smg9", "pitch": 1.0, "cal": "a9", "mag": 30, "dmg": 18.0, "rate": 0.085, "range": 100.0, "reload": 1.9, "auto": true, "recoil": 0.35,
-		"G": [-13, -8], "F": [12, -3.5], "S": [-13, 6.5], "R": [-5, 5.5], "M": [23, 1]},
+		"G": [-12.36, -7.0], "F": [13.0, -2.55], "S": [-11.4, 6.0], "R": [-5.0, 3.45], "M": [29.2, 0.0],
+		# modelo próprio (tools/build_mpx.gd): centro do furo da alça de losango SR e ponto verde da massa SF
+		"SR": [-11.4, 6.0], "SF": [17.85, 6.0], "RT": 3.45, "ER": 6.5, "IF": 44.0, "MS": 4.8,
+		"GA": [-11.76, -5.0, -14.02, -12.6], "GW": [2.3, 1.5], "GC": -7.6, "GK": [0.8, 3.0], "GP": 0.0,
+		"GI": [-6.24, -5.0, -0.8], "GT": [-9.6, -4.3, -2.35],
+		"HG": [7.1, 17.6, -0.05, 2.2], "HK": [-2.9, 1.45], "HP": 20.0, "HF": 25.0, "HT": [4.0, 0.3, -2.5]},
 	"smg_full_east": {"kind": "smg", "name": "PP-19", "snd": "smg762", "pitch": 1.0, "cal": "a9", "mag": 53, "dmg": 17.0, "rate": 0.08, "range": 90.0, "reload": 2.1, "auto": true, "recoil": 0.35,
 		"G": [-12, -7], "F": [14, -1.5], "S": [-12, 5], "R": [-5, 4.5], "M": [22, 0.5]},
 	"smg_compact_east": {"kind": "smg", "name": "Micro UZI", "snd": "smg9", "pitch": 1.12, "cal": "a45", "mag": 25, "dmg": 14.0, "rate": 0.06, "range": 70.0, "reload": 1.7, "auto": true, "recoil": 0.3,
