@@ -458,7 +458,13 @@ func _process_dz(dt: float) -> void:
 	_med_tick()                     # analgésico: sons, a tampa caindo, o frasco jogado (mesmo deitado)
 	if player.using == "energetico":
 		_drink_sfx(clampf(player.use_t / maxf(0.01, player.use_len), 0.0, 1.0))     # abrir e goles (mesmo deitado)
-	if stow and (not prone or player.hands_fp()):
+	# deitado na 3ª pessoa (energético/remédio): a animação da 1ª pessoa, feita de um olho na cabeça do personagem
+	_eye_v = stow and prone and not player.hands_fp() and (player.using in player.USE_TP or (player.using == "" and player.toss_t >= 0.0))
+	if _eye_v:
+		var mm: Node3D = player.model
+		var ef := Vector3(sin(mm.rotation.y), 0, cos(mm.rotation.y))
+		_eye_t = Transform3D(Basis.looking_at(ef, Vector3.UP), _bone_world("Head") + ef * 0.042 + Vector3.UP * 0.08)
+	if stow and (not prone or player.hands_fp() or _eye_v):
 		_heal_pose(dt)
 	elif player.pager_on and player.pager_node != null and player.hands_fp():
 		_pager_pose(dt)
@@ -1062,10 +1068,11 @@ func _heal_pose(dt: float) -> void:
 	if player.using == "":
 		_toss_pose(dt)
 		return
+	var fpv: bool = (player.hands_fp() and player.fp > 0.05) or _eye_v
 	if player.using == "analgesico":
-		_med_pose(dt, player.hands_fp() and player.fp > 0.05)
+		_med_pose(dt, fpv)
 		return
-	if player.hands_fp() and player.fp > 0.05:
+	if fpv:
 		_heal_pose_fp(dt)
 		return
 	var key: String = player.using
@@ -1126,10 +1133,21 @@ func _heal_pose(dt: float) -> void:
 	hold.side = rt
 	hold.amount = move_toward(hold.amount, 1.0, dt * 6.0)
 
+## de onde a animação de 1ª pessoa é medida: a câmera; deitado na 3ª pessoa, um olho na cabeça do personagem
+## olhando para a frente dele (_eye_v): as mãos levam o item à boca do mesmo jeito
+var _eye_v := false
+var _eye_t := Transform3D()
+func _view() -> Transform3D:
+	return _eye_t if _eye_v else player.cam.global_transform
+
+## o peito acompanha a câmera para cima/baixo (com o olho de mentira, não)
+func _view_pitch() -> float:
+	return 0.0 if _eye_v else clampf(player.pitch * 0.5, -0.4, 0.4)
+
 ## 1ª pessoa: tudo acontece na frente da câmera, com os braços do próprio personagem (pele e roupa dele)
 ## c(x, y, z): ponto no espaço da câmera (x direita, y cima, z para a frente), em metros
 func _cam_pt(x: float, y: float, z: float) -> Vector3:
-	var c: Transform3D = player.cam.global_transform
+	var c: Transform3D = _view()
 	return c.origin + c.basis.x * x + c.basis.y * y - c.basis.z * z
 
 ## mão direita: palma = rdir x racross; mão esquerda: palma = lacross x ldir (hold.gd)
@@ -1340,7 +1358,7 @@ var _toss_v := Vector3.ZERO      # velocidade da lata quando sai da mão
 func _toss_pose(dt: float) -> void:
 	var s: float = clampf(player.toss_t / player.TOSS_LEN, 0.0, 1.0)
 	var rel: float = player.TOSS_REL / player.TOSS_LEN
-	var fpv: bool = player.hands_fp() and player.fp > 0.05
+	var fpv: bool = (player.hands_fp() and player.fp > 0.05) or _eye_v
 	var k0: Array
 	var k1: Array
 	var k2: Array
@@ -1349,7 +1367,7 @@ func _toss_pose(dt: float) -> void:
 	var fw: Vector3
 	var upv: Vector3
 	if fpv:
-		var c: Transform3D = player.cam.global_transform
+		var c: Transform3D = _view()
 		sd = c.basis.x.normalized()
 		upv = c.basis.y.normalized()
 		fw = -c.basis.z.normalized()
@@ -1357,7 +1375,7 @@ func _toss_pose(dt: float) -> void:
 		k1 = [_cam_pt(0.22, -0.62, 0.08), (upv - fw * 0.3).normalized(), -sd]
 		k2 = [_cam_pt(0.2, -0.4, 0.4), (upv + fw * 0.8).normalized(), -sd]
 		k3 = [_cam_pt(0.18, -0.26, 0.46), (upv + fw * 1.2).normalized(), -sd]
-		hold.pitch = clampf(player.pitch * 0.5, -0.4, 0.4)
+		hold.pitch = _view_pitch()
 	else:
 		var sh := _bone_world("RightArm")
 		var chest := (sh + _bone_world("LeftArm")) * 0.5
@@ -1559,9 +1577,9 @@ func _med_pose(dt: float, fpv: bool) -> void:
 	_aux_show("", Transform3D())
 	var F: Array
 	if fpv:
-		var c: Transform3D = player.cam.global_transform
+		var c: Transform3D = _view()
 		F = [c.origin, c.basis.x.normalized(), c.basis.y.normalized(), -c.basis.z.normalized()]
-		hold.pitch = clampf(player.pitch * 0.5, -0.4, 0.4)
+		hold.pitch = _view_pitch()
 	else:
 		var model: Node3D = player.model
 		var f := Vector3(sin(model.rotation.y), 0, cos(model.rotation.y))
@@ -1643,7 +1661,7 @@ func _med_pose(dt: float, fpv: bool) -> void:
 	var tilt := 0.0
 	var ma: Array
 	var mb: Array
-	if fpv:
+	if fpv and not _eye_v:            # olho de mentira (deitado): a boca de verdade
 		ma = [_at(F, Vector3(-0.01, -0.1, 0.2)), (fw * 0.6 + upv * 0.5 + sd * 0.3).normalized(), (upv * 0.6 - fw * 0.8).normalized()]
 		mb = [_at(F, Vector3(0.0, -0.21, 0.09)), (fw * 0.4 + upv * 0.8 + sd * 0.3).normalized(), (-fw * 0.9 + upv * 0.3).normalized()]
 	else:
@@ -1794,7 +1812,7 @@ func _rem_drop(kind: String, drop: bool) -> void:
 
 func _heal_pose_fp(dt: float) -> void:
 	var key: String = player.using
-	var c: Transform3D = player.cam.global_transform
+	var c: Transform3D = _view()
 	var cr := c.basis.x.normalized()
 	var cu := c.basis.y.normalized()
 	var cf := -c.basis.z.normalized()
@@ -1888,7 +1906,7 @@ func _heal_pose_fp(dt: float) -> void:
 	hold.lcurl = lcurl
 	hold.right_on = true
 	hold.left_on = left
-	hold.pitch = clampf(player.pitch * 0.5, -0.4, 0.4)
+	hold.pitch = _view_pitch()
 	hold.side = cr
 	hold.amount = move_toward(hold.amount, 1.0, dt * 8.0)
 	if key == "energetico":

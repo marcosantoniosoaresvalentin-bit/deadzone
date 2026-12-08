@@ -45,6 +45,10 @@ var lgrip_on := 0.0               # 0 = alvos de lh/ldir/lpalm, 1 = palma exatam
 var lpalm_node: Node3D = null     # recebe onde ficou a palma esquerda (mesmos eixos): tampa e comprimidos na mão
 var rweight := 1.0                # braço direito: 0 = só a animação, 1 = no alvo (mistura osso a osso)
 var hand_len := 0.09              # do punho até a junta do dedo médio (m), medido nos ossos
+## bots: "skip" = neste quadro nada mudou (a animação dele não avançou): não recalcula e o esqueleto fica com a
+## última pose ajustada; "fingers" = dedos fechando na arma (longe ninguém vê os dedos)
+var skip := false
+var fingers := true
 const GRIP_PALM := 0.016          # da linha dos ossos até a pele da palma (m)
 const GRIP_AT := 0.6              # o meio da palma: fração do punho até a junta do dedo médio
 const FINGER_R := 0.0085          # meia grossura do dedo (m)
@@ -57,7 +61,22 @@ func _bone(sk: Skeleton3D, n: String) -> int:
 		_ids[n] = sk.find_bone(n)
 	return _ids[n]
 
+## ossos dos dedos de um lado, guardados: [[junta 1, 2, 3, 4] do polegar ao mindinho] (-1 = não tem)
+var _fing := {}
+func _fingers(sk: Skeleton3D, s: String) -> Array:
+	if not _fing.has(s):
+		var out := []
+		for fg in ["Thumb", "Index", "Middle", "Ring", "Pinky"]:
+			var row := []
+			for j in [1, 2, 3, 4]:
+				row.append(_bone(sk, "%sHand%s%d" % [s, fg, j]))
+			out.append(row)
+		_fing[s] = out
+	return _fing[s]
+
 func _process_modification() -> void:
+	if skip:
+		return
 	var sk := get_skeleton()
 	if sk == null:
 		return
@@ -291,7 +310,7 @@ func _arm(sk: Skeleton3D, s: String, target: Vector3, hdir: Vector3, pole: Vecto
 
 ## fecha os dedos em volta da arma (cada junta gira em direção à palma)
 func _curl(sk: Skeleton3D, s: String, amt: float, trig: bool, per: Array = []) -> void:
-	if amt <= 0.01:
+	if amt <= 0.01 or not fingers:
 		return
 	var ih := _bone(sk, s + "Hand")
 	var ii := _bone(sk, s + "HandIndex1")
@@ -306,16 +325,17 @@ func _curl(sk: Skeleton3D, s: String, amt: float, trig: bool, per: Array = []) -
 	# para as outras: recalcular em cada junta vira o eixo ao contrário quando o dedo passa de 90° e a ponta
 	# dobra para trás (mão em garra). Sem "per" (armas, soco) fica o cálculo de sempre, junta por junta.
 	var fixed := per.size() == 5
+	var F := _fingers(sk, s)
 	for fi in 5:
-		var fg: String = ["Thumb", "Index", "Middle", "Ring", "Pinky"][fi]
+		var row: Array = F[fi]
 		var fm: float = float(per[fi]) if fixed else 1.0
 		var hinge := Vector3.ZERO
 		for j in [1, 2, 3]:
-			var b := _bone(sk, "%sHand%s%d" % [s, fg, j])
+			var b: int = row[j - 1]
 			if b < 0:
 				continue
 			if hinge == Vector3.ZERO or not fixed:
-				var c := _bone(sk, "%sHand%s%d" % [s, fg, j + 1])
+				var c: int = row[j]
 				var b0 := sk.get_bone_global_pose(b).origin
 				var dir: Vector3
 				if c >= 0:
@@ -328,8 +348,8 @@ func _curl(sk: Skeleton3D, s: String, amt: float, trig: bool, per: Array = []) -
 						break
 					continue
 				hinge = ax.normalized()
-			var ang: float = (CURL_T[j] if fg == "Thumb" else CURL[j]) * amt * fm
-			if fg == "Index" and trig:
+			var ang: float = (CURL_T[j] if fi == 0 else CURL[j]) * amt * fm
+			if fi == 1 and trig:
 				ang *= 0.3
 			_rot_global(sk, b, Quaternion(hinge, ang))
 

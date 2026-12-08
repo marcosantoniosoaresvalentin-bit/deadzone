@@ -55,9 +55,13 @@ var occ := {}                # partida online: índice do veículo -> {banco: ID
 var near_rope := {}          # corda perto: {r, up}
 var _t := 0.0
 var _park_t := 0.0
-## carro/moto parado, sem ninguém e longe da câmera fica congelado na física (a física dos 24 veículos
-## parados custava quase metade do tempo de física de cada quadro); chegando perto volta ao normal
-const PARK_FAR := 90.0
+## carro/moto parado e sem ninguém fica congelado na física assim que assenta no chão (a física dos 24 veículos
+## parados custava quase metade do tempo de física de cada quadro; o carro em cima das molas quase nunca
+## "dorme" sozinho). Volta ao normal com o jogador a poucos metros (para entrar), com um veículo andando perto
+## (para levar a batida), pegando fogo, explodindo ou levando o empurrão de uma explosão.
+const AWAKE_NEAR := 12.0      # jogador a menos disso: física normal
+const AWAKE_GAP := 16.0       # congela só com o jogador além disso (não fica liga/desliga na divisa)
+const PARK_FAR := 90.0        # helicóptero: desliga o script dele além disso (parado no topo da torre)
 const PARK_NEAR := 70.0
 
 func setup(m) -> void:
@@ -183,6 +187,7 @@ func add_moto(p: Vector3, yaw: float) -> void:
 
 ## veículo morreu: quem estava dentro sai (a explosão já machucou)
 func vehicle_died(v) -> void:
+	(v as Node).set_meta("dead_ms", Time.get_ticks_msec())
 	if player and player.veh == v:
 		force_out()
 	# partida online: explodiu aqui (tiro, granada, batida de quem dirige) — explode para todos
@@ -347,17 +352,44 @@ func _park() -> void:
 		if not (v is VehicleBody3D):
 			continue
 		var vb := v as VehicleBody3D
-		var d := cp.distance_to(vb.global_position)
-		var busy: bool = v.dead or v.driver != null or String(v.rdrv) != "" or occ.has(i) or player.veh == v
+		var d := minf(cp.distance_to(vb.global_position), (player as Node3D).global_position.distance_to(vb.global_position))
+		var busy: bool = v.driver != null or String(v.rdrv) != "" or occ.has(i) or player.veh == v
+		# pegando fogo (explode sozinho daqui a pouco) ou acabou de explodir (voando): física normal
+		var hot: bool = busy or (not v.dead and float(v.hp) < float(v.HP) * 0.15) or \
+			(v.dead and Time.get_ticks_msec() - int(v.get_meta("dead_ms", 0)) < 15000) or _driven_near(vb)
 		if vb.freeze:
-			if busy or d < PARK_NEAR:
-				vb.freeze = false
-				vb.sleeping = false
-				vb.set_physics_process(true)
-		elif not busy and d > PARK_FAR and vb.sleeping:
+			if hot or d < AWAKE_NEAR:
+				wake(vb)
+			continue
+		var calm: bool = vb.sleeping or (vb.linear_velocity.length() < 0.15 and vb.angular_velocity.length() < 0.2)
+		var n_calm: int = int(vb.get_meta("calm", 0)) + 1 if calm else 0
+		vb.set_meta("calm", n_calm)
+		if not hot and d > AWAKE_GAP and n_calm >= 2:
 			vb.freeze_mode = RigidBody3D.FREEZE_MODE_STATIC
 			vb.freeze = true
 			vb.set_physics_process(false)
+
+## volta um veículo congelado para a física (antes de levar empurrão, ou alguém chegando)
+static func wake(vb: VehicleBody3D) -> void:
+	if vb.freeze:
+		vb.freeze = false
+		vb.sleeping = false
+		vb.set_physics_process(true)
+		vb.set_meta("calm", 0)
+
+## algum veículo com motorista andando perto (vai bater neste?): quanto mais rápido, de mais longe
+func _driven_near(vb: VehicleBody3D) -> bool:
+	for o in list:
+		if o == vb or not is_instance_valid(o) or not (o is Node3D):
+			continue
+		if o.driver == null and String(o.get("rdrv")) == "":
+			continue
+		var sp: float = (o as RigidBody3D).linear_velocity.length() if o is RigidBody3D else 15.0
+		if String(o.get("rdrv")) != "":
+			sp = maxf(sp, 20.0)      # outro jogador dirigindo (a posição chega pela rede): conta como rápido
+		if (o as Node3D).global_position.distance_to(vb.global_position) < 10.0 + sp * 1.2:
+			return true
+	return false
 
 ## botão de ação: entrar no veículo (motorista; se estiver ocupado, passageiro) ou pegar a corda
 func act() -> void:
@@ -378,6 +410,8 @@ func act() -> void:
 func enter(i: int) -> void:
 	if near == null or near.dead or i < 0 or not seat_free(near, i):
 		return
+	if near is VehicleBody3D:
+		wake(near)                   # estava congelado (estacionado): já sai andando
 	if i == 0:
 		near.get_in(player)
 	player.enter_vehicle(near, i)

@@ -142,8 +142,20 @@ func _process_dz(_dt: float) -> void:
 		if player.dead:
 			open(false)
 
-## parceiros: [{n, name, pos, dead, down, hp}] (o número 1 é o jogador)
+## parceiros: [{n, name, pos, dead, down, hp}] (o número 1 é o jogador). Feito uma vez por quadro (o minimapa,
+## os recados, as marcações e a bússola pedem a mesma lista)
+var _mates_f := -1
+var _mates_c: Array = []
+var _mb: Array = []           # bots da minha equipe (refeito só quando a lista de bots muda de tamanho)
+var _mb_n := -1
 func _mates() -> Array:
+	var f := Engine.get_process_frames()
+	if f != _mates_f:
+		_mates_f = f
+		_mates_c = _mates_calc()
+	return _mates_c
+
+func _mates_calc() -> Array:
 	var out := []
 	var bt = main.get("bots")
 	if bt == null or int(bt.team_size) <= 1:
@@ -155,10 +167,13 @@ func _mates() -> Array:
 			var mp: Vector3 = (e.model as Node3D).global_position if e.get("model") else Vector3.INF
 			var off: bool = Time.get_ticks_msec() - int(e.get("last", 0)) > 6000     # sem notícias há 6 s: desconectado
 			out.append({"name": e.n, "dead": e.dead, "down": e.downed, "off": off, "hp": float(e.dhp) if e.downed else float(e.hp), "pos": mp})
-	for b in bt.list:
-		if b.team == 0:
-			var down: bool = b.st == "down"
-			out.append({"name": b.name, "dead": b.dead, "down": down, "hp": float(b.dhp) if down else float(b.hp), "pos": (b.n as Node3D).global_position})
+	var bl: Array = bt.list
+	if bl.size() != _mb_n:
+		_mb_n = bl.size()
+		_mb = bl.filter(func(b): return b.team == 0)
+	for b in _mb:
+		var down: bool = b.st == "down"
+		out.append({"name": b.name, "dead": b.dead, "down": down, "hp": float(b.dhp) if down else float(b.hp), "pos": (b.n as Node3D).global_position})
 	for i in out.size():
 		out[i]["n"] = i + 2
 	return out
@@ -263,31 +278,34 @@ func _draw_feed(at: Vector2) -> float:
 		var h := 30.0
 		var x := at.x + 6.0
 		var row := Rect2(at.x, y, 0, h)
-		var parts := []      # desenha depois de medir a largura
-		# quem fez
-		if k.has("n"):
-			parts.append(["pic", int(k.pic)])
-			parts.append(["name", String(k.n), _who_col(k)])
-		# arma
-		var wt: Texture2D = F.weapon_icon(String(e.w))
-		if String(e.w) == "zona":
-			parts.append(["zone"])
-		elif wt:
-			parts.append(["tex", wt])
-		parts.append(["icon", _downed if e.knock else _skull, e.knock])
-		parts.append(["pic", int(v.pic)])
-		parts.append(["name", String(v.n), _who_col(v)])
-		var W := 8.0
-		for p in parts:
-			W += _part_w(p) + 6.0
-		row.size.x = W
+		# partes da linha e as larguras: montadas uma vez (a linha não muda; só vai sumindo)
+		if not e.has("lay"):
+			var ps := []
+			if k.has("n"):
+				ps.append(["pic", int(k.pic)])
+				ps.append(["name", String(k.n), _who_col(k)])
+			var wt: Texture2D = F.weapon_icon(String(e.w))
+			if String(e.w) == "zona":
+				ps.append(["zone"])
+			elif wt:
+				ps.append(["tex", wt])
+			ps.append(["icon", _downed if e.knock else _skull, e.knock])
+			ps.append(["pic", int(v.pic)])
+			ps.append(["name", String(v.n), _who_col(v)])
+			var W0 := 8.0
+			for p in ps:
+				p.append(_part_w(p))
+				W0 += float(p[p.size() - 1]) + 6.0
+			e["lay"] = [ps, W0]
+		var parts: Array = e.lay[0]
+		row.size.x = float(e.lay[1])
 		var bg := Color(0.05, 0.06, 0.08, 0.62)
 		draw_rect(row, Color(bg.r, bg.g, bg.b, bg.a * a))
 		var acc := YEL if mine else (Color(0.4, 0.78, 1.0) if team else Color(1, 1, 1, 0.0))
 		if acc.a > 0.0:
 			draw_rect(Rect2(row.position, Vector2(3, h)), Color(acc.r, acc.g, acc.b, a))
 		for p in parts:
-			var pw := _part_w(p)
+			var pw: float = p[p.size() - 1]
 			match String(p[0]):
 				"pic":
 					var r := Rect2(x, y + 2, 26, 26)
@@ -314,6 +332,21 @@ func _draw_feed(at: Vector2) -> float:
 var _skull: Texture2D
 var _downed: Texture2D
 
+## largura de um texto (medir a fonte a cada quadro pesava; os textos se repetem)
+var _tws := {}
+func _tw(t: String, sz: int) -> float:
+	var d: Dictionary
+	if _tws.has(sz):
+		d = _tws[sz]
+	else:
+		d = {}
+		_tws[sz] = d
+	var w = d.get(t)
+	if w == null:
+		w = font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x
+		d[t] = w
+	return w
+
 func _who_col(w: Dictionary) -> Color:
 	if w.get("me", false):
 		return YEL
@@ -331,7 +364,7 @@ func _part_w(p: Array) -> float:
 		"pic":
 			return 26.0
 		"name":
-			return minf(110.0, font.get_string_size(String(p[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x + 2.0)
+			return minf(110.0, _tw(String(p[1]), 14) + 2.0)
 		"tex":
 			return _tex_sz(p[1]).x
 		"zone":
@@ -355,13 +388,13 @@ func _draw_comms(at: Vector2) -> void:
 		var who := "Você" if m.mine else String(m.by)
 		var txt := String(m.text)
 		var tex := _ptex(String(m.get("type", "")))
-		var w := 34.0 + font.get_string_size(who + ": " + txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x + 10.0
+		var w := 34.0 + _tw(who + ": " + txt, 14) + 10.0
 		draw_rect(Rect2(at.x, y, w, 26), Color(0.04, 0.05, 0.07, 0.6 * a))
 		draw_rect(Rect2(at.x, y, 3, 26), Color(col.r, col.g, col.b, a))
 		if tex:
 			draw_texture_rect(tex, Rect2(at.x + 8, y + 3, 20, 20), false, Color(1, 1, 1, a))
 		draw_string(font, Vector2(at.x + 34, y + 18), who + ":", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(col.r, col.g, col.b, a))
-		var ww := font.get_string_size(who + ": ", HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
+		var ww := _tw(who + ": ", 14)
 		draw_string(font, Vector2(at.x + 34 + ww, y + 18), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1, 1, 1, a))
 		y += 30.0
 

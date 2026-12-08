@@ -60,6 +60,7 @@ var slots: Array = []
 var slot_lbl: Array = []
 var slot_img: Array = []
 var slot_sb: Array = []
+var _slot_st := [[null, null, null], [null, null, null], [null, null, null]]     # o que cada quadro de arma mostra agora
 var pick_box: VBoxContainer
 var bag_panel: Control
 var _pick_t := 0.0
@@ -1022,22 +1023,29 @@ func _process_dz(dt: float) -> void:
 		_open_bag(false)
 	hud._light(b_aim, gun.ads)
 	hud._light(b_bag, bag_panel.is_open())
+	# armas (3 quadros): só mexe no que mudou (trocar a cor do quadro a cada quadro redesenhava os três)
 	for i in 3:
 		var w = player.inv.slots[i]
 		(slots[i] as Control).visible = (ground or pas) and free
-		var img: TextureRect = slot_img[i]
-		var lb: Label = slot_lbl[i]
-		if w == null:
-			img.texture = null
-			lb.text = ""
-		else:
-			img.texture = _icon(w.id)
-			var cal: String = DZItems.WEAPONS[w.id].cal
-			lb.text = ("%d / \u221e" % int(w.mag)) if player.inv.infinite else "%d / %d" % [int(w.mag), player.inv.count("ammo:" + cal)]
-		var sb: StyleBoxFlat = slot_sb[i]
+		var id := ""
+		var txt := ""
+		if w != null:
+			id = String(w.id)
+			var cal: String = DZItems.WEAPONS[id].cal
+			txt = ("%d / \u221e" % int(w.mag)) if player.inv.infinite else "%d / %d" % [int(w.mag), player.inv.count("ammo:" + cal)]
 		var on: bool = i == player.inv.hand and gun.throw_key == ""
-		sb.border_color = Color(YEL.r, YEL.g, YEL.b, 0.95) if on else Color(1, 1, 1, 0.3)
-		sb.bg_color = Color(0.2, 0.17, 0.08, 0.6) if on else Color(0.07, 0.09, 0.11, 0.5)
+		var st: Array = _slot_st[i]
+		if st[0] != id:
+			st[0] = id
+			(slot_img[i] as TextureRect).texture = _icon(id) if id != "" else null
+		if st[1] != txt:
+			st[1] = txt
+			(slot_lbl[i] as Label).text = txt
+		if st[2] != on:
+			st[2] = on
+			var sb: StyleBoxFlat = slot_sb[i]
+			sb.border_color = Color(YEL.r, YEL.g, YEL.b, 0.95) if on else Color(1, 1, 1, 0.3)
+			sb.bg_color = Color(0.2, 0.17, 0.08, 0.6) if on else Color(0.07, 0.09, 0.11, 0.5)
 	var ct = player.get_parent().get("contra")
 	var msh = player.get_parent().get("shops")
 	if ct != null:
@@ -1207,7 +1215,7 @@ func _draw_compass(vs: Vector2) -> void:
 		draw_rect(Rect2(x0 + w * a0, top, w / n + 0.5, h), Color(0.03, 0.035, 0.045, 0.42 * clampf(edge * 2.2 + 0.25, 0.0, 1.0)))
 	var span := w * 0.5 / ppd
 	var d0 := int(floor((head - span) / 5.0)) * 5
-	var names := {0: "N", 45: "NE", 90: "L", 135: "SE", 180: "S", 225: "SO", 270: "O", 315: "NO"}
+	var names := COMPASS_NAMES
 	var d := d0
 	while d <= head + span:
 		var x := cx + (float(d) - head) * ppd
@@ -1217,11 +1225,11 @@ func _draw_compass(vs: Vector2) -> void:
 		if names.has(dd):
 			var nm: String = names[dd]
 			var col := Color(0.95, 0.2, 0.18, a) if dd == 0 else Color(1, 1, 1, a)
-			var tw := font.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
+			var tw := _tw(nm, 18)
 			draw_string(font, Vector2(x - tw * 0.5, top + 21), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, col)
 		elif dd % 15 == 0:
-			var t := str(dd)
-			var tw2 := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+			var t := _deg_s(dd)
+			var tw2 := _tw(t, 12)
 			draw_string(font, Vector2(x - tw2 * 0.5, top + 19), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1, 1, 1, a * 0.75))
 		else:
 			draw_line(Vector2(x, top + h - 9), Vector2(x, top + h - 3), Color(1, 1, 1, a * 0.55), 1.5)
@@ -1256,10 +1264,34 @@ func _draw_compass(vs: Vector2) -> void:
 	# ponteiro e rumo em graus
 	draw_colored_polygon(PackedVector2Array([Vector2(cx - 6, top - 2), Vector2(cx + 6, top - 2), Vector2(cx, top + 6)]), Color(1, 1, 1))
 	var hs := "%d°" % (int(round(head)) % 360)
-	var hw := font.get_string_size(hs, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
+	var hw := _tw(hs, 15)
 	var hb := Rect2(cx - hw * 0.5 - 8, top + h + 16, hw + 16, 20)
 	draw_rect(hb, Color(0.03, 0.035, 0.045, 0.6))
 	draw_string(font, Vector2(cx - hw * 0.5, hb.position.y + 15), hs, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(1, 1, 1))
+
+const COMPASS_NAMES := {0: "N", 45: "NE", 90: "L", 135: "SE", 180: "S", 225: "SO", 270: "O", 315: "NO"}
+var _degs := {}
+func _deg_s(d: int) -> String:
+	var t = _degs.get(d)
+	if t == null:
+		t = str(d)
+		_degs[d] = t
+	return t
+
+## largura de um texto (medir a fonte a cada quadro pesava; os textos se repetem)
+var _tws := {}
+func _tw(t: String, sz: int) -> float:
+	var dd: Dictionary
+	if _tws.has(sz):
+		dd = _tws[sz]
+	else:
+		dd = {}
+		_tws[sz] = dd
+	var w = dd.get(t)
+	if w == null:
+		w = font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x
+		dd[t] = w
+	return w
 
 ## bonequinho (vivos) e mira (abates) com os números
 func _draw_counts(vs: Vector2) -> void:

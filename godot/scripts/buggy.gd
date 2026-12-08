@@ -396,6 +396,7 @@ func damage(d: float) -> void:
 func on_blast(p: Vector3, R: float) -> void:
 	var d := p.distance_to(global_position + Vector3(0, 0.6, 0))
 	if d < R * 1.3:
+		load("res://scripts/vehicles.gd").wake(self)     # estacionado e congelado: volta para a física antes do empurrão
 		damage(180.0 * (1.0 - d / (R * 1.3)))
 		apply_central_impulse((global_position - p).normalized() * 3000.0 * (1.0 - d / (R * 1.3)) + Vector3(0, 2000, 0))
 
@@ -418,6 +419,7 @@ func _damage_tick(dt: float) -> void:
 func _explode() -> void:
 	if dead:
 		return
+	load("res://scripts/vehicles.gd").wake(self)
 	dead = true
 	hp = 0.0
 	engine_on = false

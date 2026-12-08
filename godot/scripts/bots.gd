@@ -287,19 +287,23 @@ func _tick(dt: float) -> void:
 		if b.has("fl"):
 			_anim_rate(b, 1, dt, i)
 			_fling_tick(b, dt)
+			_hold_skip(b, false)
 			continue
 		if b.dead:
 			_anim_rate(b, 1, dt, i)
 			_vanish_tick(b)
+			_hold_skip(b, false)
 			continue
 		var n0: Node3D = b.n
 		var dc := n0.global_position.distance_to(cp)
 		# animação dos bonecos longe a cada 2 ou 3 quadros (a animação é o que mais pesa no processador do
 		# celular); perto (ou grande na luneta) anima todo quadro
 		var de := dc / zoom
-		_anim_rate(b, 1 if de < 45.0 else (2 if de < 110.0 else 3), dt, i)
-		# na tela (até onde aparece) anima e anda todo quadro, para não ficar tremido de longe;
-		# fora da tela e longe: sem animação e pensa a cada 4 quadros
+		var step := 1 if de < 45.0 else (2 if de < 110.0 else 3)
+		if dbg_step > 0:
+			step = dbg_step
+		_anim_rate(b, step, dt, i)
+		# na tela (até onde aparece) anima; fora da tela e longe: sem animação
 		var seen := dc < 180.0 or (dc < VIS_END and cam != null and cam.is_position_in_frustum(n0.global_position))
 		if b.ap:
 			(b.ap as AnimationPlayer).active = seen or b.st != "ground"
@@ -312,12 +316,22 @@ func _tick(dt: float) -> void:
 					(pr[1] as Node3D).visible = far
 		if b.st == "ground" or b.st == "walk" or b.st == "down":
 			b.acc = float(b.acc) + dt
-			if not seen and dc > 220.0 and (_frame + i) % 4 != 0:
+			# pensa, anda e acerta os braços no mesmo quadro em que a animação dele avança (longe: a cada 2 ou 3
+			# quadros); nos outros quadros o boneco fica como está e o esqueleto não é recalculado (os braços na
+			# arma só são refeitos quando a animação mexe). Fora da tela: a cada 2 quadros, ou 4 bem longe
+			var every := step if seen else (4 if dc > 220.0 else maxi(step, 2))
+			var ap := b.ap as AnimationPlayer
+			var adv: bool = ap != null and ap.active and (step == 1 or (_frame + i) % step == 0)
+			var st0 := int(b.get("stp", step))
+			b.stp = step
+			_hold_skip(b, not adv and st0 == step)
+			if (_frame + i) % every != 0:
 				continue
 			var bdt: float = b.acc
 			b.acc = 0.0
 			_think(b, bdt, dc)
 			continue
+		_hold_skip(b, false)
 		match b.st:
 			"plane":
 				if drop == null or not is_instance_valid(drop):
@@ -568,11 +582,21 @@ func _find_target(b: Dictionary):
 	return best
 
 func _sees(a: Vector3, c: Vector3) -> bool:
-	var q := PhysicsRayQueryParameters3D.create(a, c)
-	if player:
-		q.exclude = [player.get_rid()]
-	var h := get_world_3d().direct_space_state.intersect_ray(q)
+	var h := _ray(a, c, 0xFFFFFFFF)
 	return h.is_empty() or (h.position as Vector3).distance_to(c) < 0.25
+
+## raio no mapa com uma consulta só, reaproveitada (criar uma por raio, centenas por quadro, pesava no celular);
+## o jogador fica de fora (os bots não se enxergam através dele)
+var _rq := PhysicsRayQueryParameters3D.new()
+var _rq_me := RID()
+func _ray(a: Vector3, c: Vector3, mask: int) -> Dictionary:
+	if player and _rq_me != player.get_rid():
+		_rq_me = player.get_rid()
+		_rq.exclude = [_rq_me]
+	_rq.from = a
+	_rq.to = c
+	_rq.collision_mask = mask
+	return get_world_3d().direct_space_state.intersect_ray(_rq)
 
 ## anda "step" (x, z) sem atravessar parede: raio na altura do joelho e do peito; encostou na parede,
 ## desliza ao longo dela; porta fechada no caminho, abre. Devolve o quanto andou (zero = bloqueado).
@@ -604,23 +628,16 @@ func _move(b: Dictionary, step: Vector2) -> Vector2:
 	var q := Vector2(me.x, me.z) + step
 	# chão no novo ponto: de pouco acima do pé (degrau/rampa sobe; teto e andar de cima não contam)
 	var top := Vector3(q.x, me.y + 0.6 + L, q.y)
-	var rq := PhysicsRayQueryParameters3D.create(top, top - Vector3(0, 60, 0), 1)
-	if player:
-		rq.exclude = [player.get_rid()]
-	var g := get_world_3d().direct_space_state.intersect_ray(rq)
+	var g := _ray(top, top - Vector3(0, 60, 0), 1)
 	if g.is_empty():
 		return Vector2.ZERO
 	n.position = Vector3(q.x, (g.position as Vector3).y, q.y)
 	return step
 
 func _wall(me: Vector3, dir: Vector3, dist: float) -> Dictionary:
-	var ss := get_world_3d().direct_space_state
 	for h in [0.55, 1.35]:
 		var a: Vector3 = me + Vector3(0, h, 0)
-		var q := PhysicsRayQueryParameters3D.create(a, a + dir * dist, 1)
-		if player:
-			q.exclude = [player.get_rid()]
-		var r := ss.intersect_ray(q)
+		var r := _ray(a, a + dir * dist, 1)
 		if not r.is_empty() and absf((r.normal as Vector3).y) < 0.7:
 			return r
 	return {}
@@ -773,6 +790,15 @@ func _shoot(b: Dictionary, W: Dictionary, tp: Vector3, dist: float) -> void:
 			t.react = randf_range(0.3, 0.8)
 		damage(t, dmg, head, b)
 
+## braços na arma (hold.gd): pula o recálculo quando a animação do boneco não mexeu neste quadro
+static var dbg_step := 0     # testes: força o passo da animação de todos os bots (0 = normal)
+func _hold_skip(b: Dictionary, on: bool) -> void:
+	var h = b.get("hold")
+	if h != null:
+		h.skip = on
+
+const FINGERS_D := 30.0      # até essa distância os dedos fecham na arma (longe não aparecem)
+
 ## braços na arma e arma na mão (só perto da câmera)
 func _hold(b: Dictionary, dt: float, dc: float, aiming: bool) -> void:
 	var show: bool = dc < NEAR and b.w != ""
@@ -784,7 +810,11 @@ func _hold(b: Dictionary, dt: float, dc: float, aiming: bool) -> void:
 			(b.hold as Node).set("amount", 0.0)
 		return
 	var n: Node3D = b.n
-	var sk: Skeleton3D = DZAnim.find_skeleton(n)
+	# esqueleto guardado (procurar nos filhos do modelo a cada quadro pesava)
+	var sk = b.get("skel")
+	if sk == null or not is_instance_valid(sk) or not (sk as Node).is_inside_tree():
+		sk = DZAnim.find_skeleton(n)
+		b.skel = sk
 	if sk == null:
 		return
 	if b.hold == null:
@@ -847,6 +877,7 @@ func _hold(b: Dictionary, dt: float, dc: float, aiming: bool) -> void:
 	h.left_on = true
 	h.pitch = asin(clampf(dir.y, -1.0, 1.0)) if aiming else 0.0
 	h.side = right
+	h.fingers = dc < FINGERS_D
 	h.amount = move_toward(float(h.amount), 1.0, dt * 6.0)
 
 static func _pt(v) -> Vector3:

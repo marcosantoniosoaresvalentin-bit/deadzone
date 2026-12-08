@@ -529,9 +529,12 @@ func cam_near_head() -> bool:
 	var hp3: Vector3 = _skel.global_transform * _skel.get_bone_global_pose(i).origin
 	return cam.global_position.distance_to(hp3 + Vector3(0, 0.1, 0)) < 0.45
 
-## usando um consumível ou com o pager na mão: 1ª pessoa com os braços do personagem
+## usando um consumível ou com o pager na mão: 1ª pessoa com os braços do personagem.
+## Energético e analgésico ficam na 3ª pessoa (a animação deles também existe na 1ª, para quando o jogo
+## ganhar a câmera de 1ª pessoa)
+const USE_TP := ["energetico", "analgesico"]
 func hands_fp() -> bool:
-	return (pager_on or using != "" or mount_t > 0.0) and veh == null and air == Air.NONE and not downed and not dead
+	return (pager_on or (using != "" and not (using in USE_TP)) or mount_t > 0.0) and veh == null and air == Air.NONE and not downed and not dead
 
 ## posição do braço da câmera (sem atraso ao girar): ombro direito, ou o olho com a luneta
 func _place_arm() -> void:
