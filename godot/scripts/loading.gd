@@ -13,7 +13,7 @@ const ISLAND := "res://scenes/Espera.tscn"
 const KEEP = preload("res://scripts/keep.gd")
 var bar: Panel
 var island := false          # Battle Royale: primeiro a ilha de espera (a partida continua carregando por trás)
-var visit := false           # Treinamento > Ilha de Espera: só a ilha, para passear (nenhuma partida por trás)
+var visit := false           # Treinamento > Ilha de Passeio: só a ilha, para passear (nenhuma partida por trás)
 var pc: Label
 var shown := 0.0
 

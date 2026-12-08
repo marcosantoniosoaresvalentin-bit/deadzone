@@ -13,10 +13,32 @@
 ## mostra quanto falta. Acabou: vai para a partida (Loading -> Match), que já estava carregando por trás.
 ## O personagem e os botões são os mesmos da partida (DZPlayer + DZHud): analógico do jeito configurado (corrida
 ## Manual/Automática/Mista), pular, agachar, deitar, olhadinha, nadar e os passos com o som do chão de cada lugar.
-## Pelo Treinamento (mapa Ilha de Espera) a ilha abre só para passear: sem fila, sem relógio; sair volta ao lobby.
+## Pelo Treinamento (mapa Ilha de Passeio) a ilha abre só para passear e conversar: sem fila, sem relógio; quem
+## está passeando ao mesmo tempo aparece na ilha (passeio_net.gd) e o que cada um escreve no chat aparece num
+## balão em cima da cabeça (some sozinho; escreveu de novo, troca). Na ilha do Battle Royale não tem chat.
+## Nas duas: perto de um banco (ou dos troncos da fogueira) aparece o botão de sentar (dois lugares em cada);
+## perto da luneta do mirante, o de olhar: pela luneta dá para ver lá longe a ilhota com a placa do jogo.
+## Sair volta ao lobby.
 extends Node3D
 
 const NET := preload("res://scripts/espera_net.gd")
+const PNET := preload("res://scripts/passeio_net.gd")
+const BUBBLE_T := 6.0         # quanto tempo a mensagem fica em cima da cabeça
+const TELE_FOV := 6.0         # luneta: aumento (campo de visão em graus)
+## máscara da luneta: tudo preto menos os dois círculos das lentes (borda macia e um pouco escura por dentro)
+const TELE_SH := """shader_type canvas_item;
+uniform vec2 size = vec2(1280.0, 720.0);
+void fragment() {
+	vec2 p = UV * size;
+	float r = size.y * 0.47;
+	vec2 c1 = vec2(size.x * 0.5 - r * 0.6, size.y * 0.5);
+	vec2 c2 = vec2(size.x * 0.5 + r * 0.6, size.y * 0.5);
+	float d = min(length(p - c1), length(p - c2)) - r;
+	float a = smoothstep(-r * 0.05, r * 0.015, d);
+	float v = smoothstep(-r * 0.32, 0.0, d) * 0.35;
+	COLOR = vec4(0.0, 0.0, 0.0, max(a, v));
+}
+"""
 const MQTT := preload("res://scripts/mqtt.gd")
 const ILHA := preload("res://assets/ilha/ilha.scn")
 const STEPS := preload("res://scripts/steps.gd")
@@ -43,6 +65,23 @@ var rmq
 var _rank_t := 0.0
 var _rank_dirty := false
 var _leaving := false
+var passeio := false         # Ilha de Passeio (Treinamento): outros jogadores passeando e chat
+var seats := []              # lugares nos bancos: {at: Transform3D (pé do corpo e para onde olha), out: onde levanta}
+var _seat_near := -1
+var _sat_icon := false
+var _luneta: Node3D
+var _placa: Node3D
+var _alvo: Node3D
+var _env: Environment
+var _hud_root: Control
+var b_seat: Button
+var b_tele: Button
+var b_chat: Button
+var _tele := {}              # olhando pela luneta: {cam, layer, root, mask, fog, yaw, pitch, y0, p0}
+var _chat := {}              # chat aberto: {layer, panel, edit}
+var _bubbles := {}           # id ("" = eu) -> {box, lbl, tail, t}
+var _bub_layer: CanvasLayer
+var _bub_root: Control
 # peças da ilha que mexem
 var ilha: Node3D
 var _kind_img: Image
@@ -68,16 +107,19 @@ var _snd := {}
 func _ready() -> void:
 	Game.init()
 	visit = Game.sel.tab != "br"          # a fila é só do Battle Royale
+	passeio = visit
 	STEPS.arena = false
 	STEPS.kind_fn = _ground_kind
 	_environment()
 	_build()
+	_seats()
 	_podium()
 	_player()
 	_ui()
 	_sounds()
 	_rank_net()
 	if visit:
+		_net_args = ["passeio"]           # a conexão do passeio também só começa com a ilha já na tela
 		return
 	var mi = Game.sel.get("match", {})
 	var team: Array = [String(Game.profile.id)]
@@ -91,6 +133,14 @@ func _ready() -> void:
 ## a fila só começa (e o relógio só anda) depois que a ilha já foi desenhada: no celular os primeiros quadros
 ## (shaders, texturas e sombras da ilha) levam alguns segundos, que antes saíam dos 25 de espera
 func _start_net() -> void:
+	if passeio:
+		net = PNET.new()
+		add_child(net)
+		net.get_state = _my_state
+		net.on_chat = _bubble
+		net.start()
+		_net_args = []
+		return
 	net = NET.new()
 	add_child(net)
 	net.get_state = _my_state
@@ -138,6 +188,7 @@ func _environment() -> void:
 	env.fog_sky_affect = 0.0
 	we.environment = env
 	add_child(we)
+	_env = env
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-42, 30, 0)
 	sun.light_energy = 1.15
@@ -176,6 +227,28 @@ func _build() -> void:
 	_bola = ilha.get_node_or_null("Bola") as RigidBody3D
 	if _bola:
 		_bola_casa = _bola.global_position
+
+## lugares para sentar: cada marcador do nó "Bancos" (feito em tools/ilha_obras.gd) vira dois lugares, um de
+## cada lado do meio do assento; a pessoa fica virada para a frente do banco
+func _seats() -> void:
+	var bn := ilha.get_node_or_null("Bancos")
+	if bn:
+		for c in bn.get_children():
+			var m := c as Node3D
+			if m == null:
+				continue
+			var B := m.global_transform.basis.orthonormalized()
+			var w := float(m.get_meta("w", 0.45))
+			var back := float(m.get_meta("back", 0.0))
+			var dy := float(m.get_meta("dy", 0.0))
+			var sai := float(m.get_meta("sai", 1.0))
+			var face := Basis(Vector3.UP, m.global_rotation.y + PI)
+			for sx: float in [-1.0, 1.0]:
+				var o := m.global_position + B.x * (sx * w) + B.z * back + Vector3(0, dy, 0)
+				seats.append({"at": Transform3D(face, o), "out": o - B.z * (0.75 * sai) + Vector3(0, 0.3, 0)})
+	_luneta = ilha.get_node_or_null("Luneta") as Node3D
+	_placa = ilha.get_node_or_null("IlhaPlaca") as Node3D
+	_alvo = ilha.get_node_or_null("IlhaPlaca/Alvo") as Node3D
 
 func _kids(path: String) -> Array:
 	var n := ilha.get_node_or_null(path)
@@ -387,6 +460,8 @@ func _process(dt: float) -> void:
 		_rank_dirty = false
 		_update_podium()
 	_avatars(dt)
+	_seat_tick()
+	_bubbles_tick(dt)
 	if net and time_lbl:
 		var s := int(ceilf(net.left()))
 		time_lbl.text = "%02d:%02d" % [s / 60, s % 60]
@@ -615,9 +690,9 @@ func _avatars(dt: float) -> void:
 		var tag: Label3D = e.tag
 		tag.text = String(st.get("n", "Jogador")).substr(0, 18)
 		# parceiro de equipe em azul, os outros em branco
-		tag.modulate = Color(0.4, 0.85, 1.0) if String(st.get("L", "")) == net.lead else Color(1, 1, 1)
-		tag.global_position = (e.pos as Vector3) + Vector3(0, 2.1, 0)
+		tag.modulate = Color(0.4, 0.85, 1.0) if net.lead != "" and String(st.get("L", "")) == net.lead else Color(1, 1, 1)
 		var an := String(st.get("a", "Idle"))
+		tag.global_position = (e.pos as Vector3) + Vector3(0, 1.6 if an == "Sit" else 2.1, 0)
 		if an != String(e.anim) and e.ap and (e.ap as AnimationPlayer).has_animation(an):
 			e.anim = an
 			(e.ap as AnimationPlayer).play(an, 0.2)
@@ -625,6 +700,7 @@ func _avatars(dt: float) -> void:
 # ---------------- tela ----------------
 func _ui() -> void:
 	var layer := CanvasLayer.new()
+	layer.layer = 4                       # o relógio fica por cima até da luneta
 	add_child(layer)
 	var root := Control.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -637,6 +713,31 @@ func _ui() -> void:
 	hud.player = player
 	hud.main = self
 	add_child(hud)
+	_hud_root = hud.get_child(0) as Control
+	# sentar/levantar (perto de um banco livre) e olhar (perto da luneta): no lugar do botão de entrar no carro
+	b_seat = hud._ibtn(_hud_root, "seat", 88.0)
+	hud.img(b_seat, "sentar")
+	hud._corner(b_seat, 1, 0.5, Vector2(-330, -150))
+	hud.tb(b_seat, {"tap": _seat_btn})
+	b_seat.visible = false
+	b_tele = hud._ibtn(_hud_root, "seat", 88.0)
+	hud.img(b_tele, "luneta")
+	hud._corner(b_tele, 1, 0.5, Vector2(-330, -150))
+	hud.tb(b_tele, {"tap": _tele_open})
+	b_tele.visible = false
+	# chat só na Ilha de Passeio
+	if passeio:
+		b_chat = hud._ibtn(_hud_root, "seat", 74.0)
+		hud.img(b_chat, "conversar")
+		hud._corner(b_chat, 0, 0, Vector2(24, 96))
+		hud.tb(b_chat, {"tap": _chat_open})
+		_bub_layer = CanvasLayer.new()
+		_bub_layer.layer = 0                  # balões embaixo dos botões
+		add_child(_bub_layer)
+		_bub_root = Control.new()
+		_bub_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+		_bub_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_bub_layer.add_child(_bub_root)
 
 ## relógio em cima (placa escura com pontas vermelhas) e quantos jogadores já estão na sala
 func _clock(root: Control) -> void:
@@ -670,6 +771,308 @@ func _clock(root: Control) -> void:
 	count_lbl.offset_top = 112
 	count_lbl.offset_bottom = 134
 	count_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+# ---------------- bancos ----------------
+## lugar ocupado: alguém (de outro aparelho) sentado nele
+func _seat_taken(i: int) -> bool:
+	if net == null:
+		return false
+	var o: Vector3 = (seats[i].at as Transform3D).origin
+	for id in net.players:
+		var st: Dictionary = net.players[id].st
+		if String(st.get("a", "")) == "Sit" and st.has("x"):
+			if Vector3(float(st.x), float(st.y), float(st.z)).distance_to(o) < 0.4:
+				return true
+	return false
+
+## botão de sentar: aparece perto de um lugar livre; sentado vira o de levantar
+func _seat_tick() -> void:
+	var sat := not player.seat.is_empty()
+	var best := -1
+	if not sat and _tele.is_empty() and _chat.is_empty() and player.is_on_floor() and player.air == DZPlayer.Air.NONE \
+			and player.veh == null and not player.swimming() and not player.dead:
+		var p := player.global_position
+		var bd := 1.6
+		for i in seats.size():
+			var o: Vector3 = (seats[i].at as Transform3D).origin
+			if absf(o.y - p.y) > 1.0:
+				continue
+			var d := Vector2(o.x - p.x, o.z - p.z).length()
+			if d < bd and not _seat_taken(i):
+				bd = d
+				best = i
+	_seat_near = best
+	b_seat.visible = (best >= 0 or sat) and _tele.is_empty() and _chat.is_empty()
+	if sat != _sat_icon:
+		_sat_icon = sat
+		hud.img(b_seat, "levantar" if sat else "sentar")
+	b_tele.visible = not sat and _tele.is_empty() and _chat.is_empty() and _luneta != null and _alvo != null \
+			and player.is_on_floor() and player.global_position.distance_to(_luneta.global_position) < 2.0
+
+func _seat_btn() -> void:
+	if not player.seat.is_empty():
+		player.stand_up()
+		return
+	if _seat_near < 0 or _seat_near >= seats.size() or _seat_taken(_seat_near):
+		return
+	var st: Dictionary = seats[_seat_near]
+	player.sit(st.at, st.out)
+
+# ---------------- luneta ----------------
+## olhar pela luneta: a câmera vai para a frente da lente com bastante aumento, apontada para a ilhota da placa
+## (que só aparece aqui); arrastar o dedo gira um pouco; o X fecha
+func _tele_open() -> void:
+	if not _tele.is_empty() or _luneta == null or _alvo == null:
+		return
+	hud.release_all()
+	player.move_in = Vector2.ZERO
+	var eye := _luneta.global_position + Vector3(0, 1.25, 0.45)
+	var cam := Camera3D.new()
+	cam.near = 3.0                       # longe: precisão de profundidade para as letras não sumirem na faixa
+	cam.far = 1600.0
+	cam.fov = TELE_FOV
+	add_child(cam)
+	cam.look_at_from_position(eye, _alvo.global_position)
+	cam.make_current()
+	if _placa:
+		_placa.visible = true
+	var fog := _env.fog_density
+	var adj := [_env.adjustment_enabled, _env.adjustment_contrast, _env.adjustment_saturation]
+	_env.fog_density = 0.0                 # a luneta enxerga longe: sem a névoa do horizonte e com cor mais viva
+	_env.adjustment_enabled = true
+	_env.adjustment_contrast = 1.06
+	_env.adjustment_saturation = 1.15
+	player.model.rotation.y = 0.0          # de frente para a luneta, de costas para a câmera de fora
+	var layer := CanvasLayer.new()
+	layer.layer = 3
+	add_child(layer)
+	var root := Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(root)
+	var mask := ColorRect.new()
+	mask.set_anchors_preset(Control.PRESET_FULL_RECT)
+	mask.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sh := Shader.new()
+	sh.code = TELE_SH
+	var sm := ShaderMaterial.new()
+	sm.shader = sh
+	sm.set_shader_parameter("size", get_viewport().get_visible_rect().size)
+	mask.material = sm
+	root.add_child(mask)
+	var x := hud._ibtn(root, "close", 64.0)
+	x.anchor_left = 1.0
+	x.anchor_right = 1.0
+	x.offset_left = -96.0
+	x.offset_right = -32.0
+	x.offset_top = 28.0
+	x.offset_bottom = 92.0
+	x.mouse_filter = Control.MOUSE_FILTER_STOP
+	x.pressed.connect(_tele_close)
+	hud.visible = false
+	hud.modal = root
+	if _bub_layer:
+		_bub_layer.visible = false
+	_tele = {"cam": cam, "layer": layer, "root": root, "mask": sm, "fog": fog, "adj": adj, "yaw": cam.rotation.y, "pitch": cam.rotation.x,
+		"y0": cam.rotation.y, "p0": cam.rotation.x}
+
+func _tele_close() -> void:
+	if _tele.is_empty():
+		return
+	(_tele.cam as Camera3D).queue_free()
+	(_tele.layer as CanvasLayer).queue_free()
+	_env.fog_density = float(_tele.fog)
+	_env.adjustment_enabled = bool(_tele.adj[0])
+	_env.adjustment_contrast = float(_tele.adj[1])
+	_env.adjustment_saturation = float(_tele.adj[2])
+	if _placa:
+		_placa.visible = false
+	_tele = {}
+	player.cam.make_current()
+	hud.modal = null
+	hud.visible = true
+	hud.release_all()
+	if _bub_layer:
+		_bub_layer.visible = true
+
+func _input(e: InputEvent) -> void:
+	if _tele.is_empty():
+		return
+	if e is InputEventScreenDrag:
+		var d := e as InputEventScreenDrag
+		# gira para o lado do dedo, como a câmera do jogo, mas devagar (com o aumento da luneta um arrasto
+		# curto já anda bastante) e só em volta da ilhota
+		var k := deg_to_rad(TELE_FOV) / maxf(1.0, get_viewport().get_visible_rect().size.y)
+		_tele.yaw = clampf(float(_tele.yaw) - d.relative.x * k, float(_tele.y0) - 0.1, float(_tele.y0) + 0.1)
+		_tele.pitch = clampf(float(_tele.pitch) - d.relative.y * k, float(_tele.p0) - 0.04, float(_tele.p0) + 0.035)
+		(_tele.cam as Camera3D).rotation = Vector3(float(_tele.pitch), float(_tele.yaw), 0)
+	elif e is InputEventKey and (e as InputEventKey).pressed and (e as InputEventKey).keycode == KEY_ESCAPE:
+		_tele_close()
+
+# ---------------- chat (só na Ilha de Passeio) ----------------
+## abre a barra de escrever em cima (o teclado do celular cobre a parte de baixo da tela)
+func _chat_open() -> void:
+	if not _chat.is_empty() or not _tele.is_empty():
+		return
+	hud.release_all()
+	player.move_in = Vector2.ZERO
+	var vs := get_viewport().get_visible_rect().size
+	var layer := CanvasLayer.new()
+	layer.layer = 3
+	add_child(layer)
+	var w := minf(700.0, vs.x - 260.0)
+	var root := Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(root)
+	var panel := DZUI.panel(root, Vector2((vs.x - w) * 0.5, 48), Vector2(w, 64), Color(0.03, 0.04, 0.055, 0.9), 10, Color(1, 1, 1, 0.18))
+	var edit := LineEdit.new()
+	edit.position = Vector2(10, 10)
+	edit.size = Vector2(w - 150, 44)
+	edit.max_length = PNET.MSG_MAX
+	edit.add_theme_font_size_override("font_size", 20)
+	edit.text_submitted.connect(func(_t): _chat_send())
+	panel.add_child(edit)
+	var sd := Button.new()
+	sd.focus_mode = Control.FOCUS_NONE
+	sd.position = Vector2(w - 132, 4)
+	sd.size = Vector2(56, 56)
+	sd.flat = true
+	sd.icon = DZHud.img_tex("enviar")
+	sd.expand_icon = true
+	sd.pressed.connect(_chat_send)
+	panel.add_child(sd)
+	var x := Button.new()
+	x.focus_mode = Control.FOCUS_NONE
+	x.position = Vector2(w - 68, 6)
+	x.size = Vector2(52, 52)
+	x.flat = true
+	x.icon = load("res://assets/icons/hud/close.svg")
+	x.expand_icon = true
+	x.pressed.connect(_chat_close)
+	panel.add_child(x)
+	b_chat.visible = false
+	hud.modal = panel
+	_chat = {"layer": layer, "panel": panel, "edit": edit}
+	edit.grab_focus.call_deferred()
+
+func _chat_send() -> void:
+	if _chat.is_empty():
+		return
+	var edit: LineEdit = _chat.edit
+	var txt: String = net.send_chat(edit.text) if net else edit.text.strip_edges().substr(0, PNET.MSG_MAX)
+	if txt != "":
+		_bubble("", txt)
+	edit.text = ""
+	edit.grab_focus.call_deferred()
+
+func _chat_close() -> void:
+	if _chat.is_empty():
+		return
+	(_chat.layer as CanvasLayer).queue_free()
+	_chat = {}
+	DisplayServer.virtual_keyboard_hide()
+	hud.modal = null
+	hud.release_all()
+	b_chat.visible = true
+
+## balão com a mensagem em cima da cabeça ("" = a minha); escreveu de novo enquanto o balão está lá: troca
+func _bubble(id: String, txt: String) -> void:
+	if _bub_root == null:
+		return
+	var b: Dictionary = _bubbles.get(id, {})
+	if b.is_empty():
+		var box := PanelContainer.new()
+		box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(1, 1, 1, 0.94)
+		sb.set_corner_radius_all(14)
+		sb.content_margin_left = 14
+		sb.content_margin_right = 14
+		sb.content_margin_top = 8
+		sb.content_margin_bottom = 9
+		sb.shadow_color = Color(0, 0, 0, 0.25)
+		sb.shadow_size = 4
+		box.add_theme_stylebox_override("panel", sb)
+		var lbl := Label.new()
+		lbl.add_theme_font_override("font", Game.font_body)
+		lbl.add_theme_font_size_override("font_size", 19)
+		lbl.add_theme_color_override("font_color", Color(0.08, 0.09, 0.11))
+		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		box.add_child(lbl)
+		var tail := Polygon2D.new()
+		tail.color = Color(1, 1, 1, 0.94)
+		tail.polygon = PackedVector2Array([Vector2(-9, 0), Vector2(9, 0), Vector2(0, 12)])
+		_bub_root.add_child(box)
+		_bub_root.add_child(tail)
+		b = {"box": box, "lbl": lbl, "tail": tail, "t": 0.0}
+		_bubbles[id] = b
+	var l: Label = b.lbl
+	l.text = _wrap(txt, 19, 300.0)
+	(b.box as PanelContainer).reset_size()
+	b.t = BUBBLE_T
+
+## quebra o texto em linhas de até maxw px aqui mesmo (o Label com quebra automática só acerta a altura no
+## quadro seguinte e o balão ficava enorme)
+func _wrap(txt: String, fs: int, maxw: float) -> String:
+	var f: Font = Game.font_body
+	var lines := PackedStringArray()
+	var cur := ""
+	for w in txt.split(" ", false):
+		var t := w if cur == "" else cur + " " + w
+		if f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x <= maxw:
+			cur = t
+			continue
+		if cur != "":
+			lines.append(cur)
+		cur = w
+		# palavra maior que a linha: corta no meio
+		while cur.length() > 1 and f.get_string_size(cur, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > maxw:
+			var n := cur.length() - 1
+			while n > 1 and f.get_string_size(cur.substr(0, n), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > maxw:
+				n -= 1
+			lines.append(cur.substr(0, n))
+			cur = cur.substr(n)
+	if cur != "":
+		lines.append(cur)
+	return "\n".join(lines)
+
+func _bubbles_tick(dt: float) -> void:
+	if _bubbles.is_empty():
+		return
+	var cam := get_viewport().get_camera_3d()
+	for id in _bubbles.keys():
+		var b: Dictionary = _bubbles[id]
+		b.t = float(b.t) - dt
+		var box: PanelContainer = b.box
+		var tail: Polygon2D = b.tail
+		if float(b.t) <= 0.0:
+			box.queue_free()
+			tail.queue_free()
+			_bubbles.erase(id)
+			continue
+		var head := Vector3.INF
+		if id == "":
+			head = player.global_position + Vector3(0, 1.75 if not player.seat.is_empty() else 2.2, 0)
+		elif avatars.has(id):
+			var e: Dictionary = avatars[id]
+			head = (e.pos as Vector3) + Vector3(0, 2.0 if String(e.anim) == "Sit" else 2.5, 0)
+		var show := head != Vector3.INF and cam != null and not cam.is_position_behind(head) and cam.global_position.distance_to(head) < 45.0
+		box.visible = show
+		tail.visible = show
+		if not show:
+			continue
+		var sp := cam.unproject_position(head)
+		var dist := cam.global_position.distance_to(head)
+		var k := clampf(12.0 / maxf(dist, 0.1), 0.62, 1.0)
+		var a := clampf(float(b.t) / 0.4, 0.0, 1.0)
+		box.scale = Vector2.ONE * k
+		box.modulate.a = a
+		tail.modulate.a = a
+		var sz := box.size * k
+		box.position = sp - Vector2(sz.x * 0.5, sz.y + 10.0 * k)
+		tail.position = sp - Vector2(0, 10.0 * k + 1.0)
+		tail.scale = Vector2.ONE * k
 
 # ---------------- sair / começar ----------------
 ## botão de sair do HUD: sai da fila e volta ao lobby

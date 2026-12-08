@@ -81,6 +81,9 @@ static func _load() -> void:
 			if settings.has("swap_mode"):
 				settings["swap_btn"] = 0 if int(settings.swap_mode) == 1 else 1
 				settings.erase("swap_mode")
+			# a Ilha de Espera do Treinamento virou a Ilha de Passeio
+			if String(sel.get("map", "")) == "Ilha de Espera":
+				sel["map"] = ILHA_MAP
 	if profile.id == "":
 		var c := "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 		var s := ""
@@ -180,9 +183,12 @@ static func go_match() -> void:
 		music.loading()       # passa para o trecho instrumental da tela de carregamento
 	tree().change_scene_to_file("res://scenes/Loading.tscn")
 
-## Treinamento > Ilha de Espera: abre só a ilha para passear, sem fila e sem relógio
-const ILHA_MAP := "Ilha de Espera"
+## Treinamento > Ilha de Passeio: abre só a ilha para passear e conversar com quem está nela, sem fila e sem
+## relógio (o nome antigo, Ilha de Espera, ainda vale para quem tinha escolhido antes)
+const ILHA_MAP := "Ilha de Passeio"
 static func island_visit() -> bool:
+	if String(sel.get("map", "")) == "Ilha de Espera":
+		sel["map"] = ILHA_MAP
 	return sel.tab == "tr" and String(sel.get("map", "")) == ILHA_MAP
 
 # ---------- textos usados no lobby ----------

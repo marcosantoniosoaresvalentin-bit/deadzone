@@ -123,6 +123,7 @@ var _veh_slot := -1          # arma que estava na mão (volta ao descer)
 var _look_idle := 9.0        # tempo sem mexer a câmera (no veículo ela volta para trás dele sozinha)
 var _ap_t := 0.0             # próxima passada da coleta automática
 var rope := {}               # subindo/descendo a corda: {a, b, out, face, up, y}
+var seat := {}               # sentado num banco da ilha: {at: Transform3D (pé do corpo, virado para a frente), out: onde levanta}
 
 var cam_side := 0.5          # câmera atrás do ombro direito (m para o lado)
 var cam_h := 1.65            # altura da câmera
@@ -269,6 +270,9 @@ func look(dx: float, dy: float) -> void:
 var _jump_buf := 0.0
 
 func jump() -> void:
+	if not seat.is_empty():
+		stand_up()                    # sentado: pular = levantar
+		return
 	if emote != "":
 		stop_emote()
 	if air == Air.PLANE:
@@ -301,6 +305,8 @@ func jump() -> void:
 		_footstep(-4.0, 1.0)            # o pé empurra o chão
 
 func toggle_crouch() -> void:
+	if not seat.is_empty():
+		return
 	if emote != "":
 		stop_emote()
 	if busy > 0.0 or downed or swimming():
@@ -308,6 +314,8 @@ func toggle_crouch() -> void:
 	set_stance(Stance.STAND if stance == Stance.CROUCH else Stance.CROUCH)
 
 func toggle_prone() -> void:
+	if not seat.is_empty():
+		return
 	if emote != "":
 		stop_emote()
 	if busy > 0.0 or downed or swimming():
@@ -316,7 +324,7 @@ func toggle_prone() -> void:
 
 ## trava/destrava a corrida (botão de correr do analógico); agachado ou deitado, levanta para correr
 func set_sprint(on: bool) -> void:
-	if on == sprint or (on and (air != Air.NONE or downed)):
+	if on == sprint or (on and (air != Air.NONE or downed or not seat.is_empty())):
 		return
 	sprint = on
 	if on and stance != Stance.STAND:
@@ -373,6 +381,9 @@ func _physics_process_dz(dt: float) -> void:
 		if not is_on_floor():
 			velocity.y -= GRAVITY * dt
 		move_and_slide()
+		return
+	if not seat.is_empty():
+		_seat_process(dt)
 		return
 	if veh != null:
 		_veh_process(dt)
@@ -1229,6 +1240,8 @@ func _down_process(dt: float) -> void:
 # ---------------- emotes ----------------
 ## toca um emote (id de scripts/emotes.gd): só parado no chão, em pé, sem estar curando/caído
 func play_emote(id: String) -> bool:
+	if not seat.is_empty():
+		return false
 	var E: Dictionary = load("res://scripts/emotes.gd").LIST.get(id, {})
 	if E.is_empty() or dead or downed or reviving or air != Air.NONE or busy > 0.0 or using != "" or not is_on_floor():
 		return false
@@ -1424,6 +1437,56 @@ func _veh_process(dt: float) -> void:
 	var irons: bool = gun != null and (gun.iron() or gun.iron_w > 0.01)
 	model.visible = fp < 0.6 or irons
 	cam.near = 0.02 if irons else 0.05
+
+# ---------------- banco da ilha ----------------
+## senta no banco: o corpo vai para o assento (sem colisão, parado) e a câmera desce um pouco.
+## "at" = onde fica o pé do corpo sentado e para onde ele olha; "out" = onde fica em pé ao levantar
+func sit(at: Transform3D, out: Vector3) -> void:
+	if emote != "":
+		stop_emote()
+	cancel_use()
+	if stance != Stance.STAND:
+		stance = Stance.STAND
+		_shape_for(Stance.STAND)
+	sprint = false
+	move_in = Vector2.ZERO
+	_jump_buf = 0.0
+	seat = {"at": at, "out": out}
+	col.disabled = true
+	velocity = Vector3.ZERO
+	_force_anim("Sit", 0.4)
+	_seat_process(0.0)
+
+## levanta do banco: fica em pé na frente do assento, virado para o mesmo lado
+func stand_up() -> void:
+	if seat.is_empty():
+		return
+	var T: Transform3D = seat.at
+	var out: Vector3 = seat.out
+	seat = {}
+	global_position = out
+	model.rotation = Vector3(0, T.basis.get_euler().y, 0)
+	velocity = Vector3.ZERO
+	col.disabled = false
+	_force_anim("Idle", 0.35)
+
+func _seat_process(dt: float) -> void:
+	var T: Transform3D = seat.at
+	global_position = T.origin
+	model.global_transform = Transform3D(T.basis.orthonormalized() * Basis.from_scale(Vector3.ONE * DZChar.S), T.origin)
+	velocity = Vector3.ZERO
+	_play("Sit", 0.4)
+	if move_in.length() > 0.55:
+		stand_up()                    # empurrou o analógico: levanta
+		return
+	var k := minf(1.0, dt * 5.0)
+	cam_side = lerpf(cam_side, 0.45, k)
+	cam_h = lerpf(cam_h, 1.3, k)
+	fp = move_toward(fp, 0.0, dt * 6.0)
+	arm.spring_length = lerpf(arm.spring_length, 3.0, minf(1.0, dt * 6.0))
+	_place_arm()
+	model.visible = not vanished
+	cam.near = 0.05
 
 # ---------------- corda (Torre Zênite) ----------------
 const ROPE_UP := 3.4          # m/s subindo (mão sobre mão)

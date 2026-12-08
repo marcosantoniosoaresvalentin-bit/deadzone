@@ -486,9 +486,10 @@ func _process_dz(dt: float) -> void:
 	b_chute.visible = a == DZPlayer.Air.FALL and player.air_t > 1.0
 	var up_ok: bool = ground and not player.downed and player.reviving == null
 	var sw: bool = player.swimming()
+	var sat: bool = not player.seat.is_empty()        # sentado no banco da ilha: só pular (levanta)
 	b_jump.visible = up_ok and not sw
-	b_crouch.visible = up_ok and not sw
-	b_prone.visible = up_ok and not sw
+	b_crouch.visible = up_ok and not sw and not sat
+	b_prone.visible = up_ok and not sw and not sat
 	b_swim_up.visible = up_ok and sw
 	b_swim_dn.visible = up_ok and sw
 	if sw:

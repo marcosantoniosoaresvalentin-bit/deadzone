@@ -1,6 +1,6 @@
 ## Tela de escolha de MODO (igual à do jogo): abas Battle Royale · Contra Squad · Duelo · Treinamento,
 ## mapas com foto, tamanho da equipe, Ranqueada/Normal (só no Battle Royale), completar equipe e CONFIRMAR.
-## O Treinamento tem dois mapas: o Campo de Treino e a Ilha de Espera (passeio livre, sem relógio).
+## O Treinamento tem dois mapas: o Campo de Treino e a Ilha de Passeio (passeio livre com quem estiver nela, chat).
 extends CanvasLayer
 
 var done: Callable
@@ -17,7 +17,7 @@ const TABS := [
 	["sq", "Contra Squad", [["Arenas da Ilha", "5 cidades", "Vermelho contra amarelo · arena sorteada a cada rodada · loja · quem vencer 5 rodadas leva", "map_sq"]], [["trio", "Trio"], ["squad", "Squad"]]],
 	["du", "Duelo", [["Pátio de Containers", "30 m × 70 m", "Mano a mano entre os contêineres", "map_du"]], [["1v1", "1 x 1"], ["2v2", "2 x 2"]]],
 	["tr", "Treinamento", [["Campo de Treino", "80 m × 244 m", "Mesas com todas as armas e itens · alvos de 10 a 200 m", "map_tr"],
-		["Ilha de Espera", "160 m × 160 m", "Passeio livre, sem relógio · farol, cachoeira, praia, camas elásticas e o pódio do Top 3", "map_ilha"]], []],
+		["Ilha de Passeio", "160 m × 160 m", "Passeio livre com quem estiver na ilha · chat, bancos, luneta, farol, cachoeira e praia", "map_ilha"]], []],
 ]
 
 func _ready() -> void:

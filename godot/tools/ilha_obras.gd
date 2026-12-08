@@ -360,6 +360,25 @@ func _banco(p: Vector3, yaw: float) -> void:
 	for i in 3:
 		g.box("madeira", Transform3D(bk, p + bs * Vector3(0, 0.6 + i * 0.135, 0.3 + i * 0.036)), Vector3(L, 0.1, 0.03), C_MAD, Vector2(3.2, 0.8))
 	b.col_box("madeira", Transform3D(bs, p + bs * Vector3(0, 0.25, 0)), Vector3(L, 0.5, 0.52))
+	_assento(p, yaw, 0.45, 0.05, 0.0)
+
+## lugar para sentar (o jogo lê o nó "Bancos"): marcador no chão embaixo do meio do assento, olhando para
+## onde a pessoa olha sentada (-Z local); dois lugares, um de cada lado (w); "back" puxa o quadril para o
+## encosto; "dy" acerta a altura do corpo quando o assento não tem a altura de um banco de praça
+var _bancos: Node3D
+func _assento(p: Vector3, yaw: float, w: float, back: float, dy: float, sai := 1.0) -> void:
+	if _bancos == null:
+		_bancos = Node3D.new()
+		_bancos.name = "Bancos"
+		b.isle.add_child(_bancos)
+	var mk := Marker3D.new()
+	mk.name = "Banco%d" % _bancos.get_child_count()
+	mk.transform = Transform3D(Basis(Vector3.UP, yaw), p)
+	mk.set_meta("w", w)
+	mk.set_meta("back", back)
+	mk.set_meta("dy", dy)
+	mk.set_meta("sai", sai)           # para que lado levanta: 1 = na frente, -1 = atrás (troncos da fogueira)
+	_bancos.add_child(mk)
 
 ## floreira redonda de pedra cheia de flores
 func _floreira(p: Vector3, r: float, cell := -1) -> void:
@@ -695,7 +714,7 @@ func _casa_faroleiro() -> void:
 	_janela(Vector3(c.x - W * 0.5, y0 + 1.45, c.z + 0.6), Basis(Vector3.UP, -PI * 0.5), 0.8, 1.0)
 	b.col_box("duro", Transform3D(Basis(), Vector3(c.x, y0 + Hw * 0.5 - 0.2, c.z)), Vector3(W, Hw + 0.4, D))
 	# banco na frente, barris e caixotes
-	_banco(Vector3(c.x + 1.7, y0 - 0.05, fz + 1.1), PI)
+	_banco(Vector3(c.x + 1.7, c.y, fz + 1.1), PI)            # no chão, na frente da soleira
 	for p in [Vector3(c.x - 3.4, y0 - 0.1, c.z + 1.8), Vector3(c.x - 3.5, y0 - 0.1, c.z + 0.9)]:
 		_barril(p)
 	blk("madeira", Vector3(c.x - 3.3, y0 - 0.1, c.z - 0.6), Vector3(0.7, 0.6, 0.7), 0.3, C_MAD_ESC, Vector2(1.6, 0.4), {"rot": true})
@@ -1208,6 +1227,9 @@ func _fogueira() -> void:
 		var pts := PackedVector3Array([a0, a1])
 		g.tube("tronco", pts, PackedFloat32Array([0.22, 0.22]), 10, Color(0.75, 0.62, 0.5), Vector2(0.6, 0.8), {"cap0": true, "cap1": true})
 		b.col_capsule("madeira", a0, a1, 0.22)
+		var to := c - m
+		var top := (a0.y + a1.y) * 0.5 + 0.22
+		_assento(Vector3(m.x, top - 0.4875 + 0.02, m.z), atan2(-to.x, -to.z), 0.42, -0.02, 0.0, -1.0)
 
 func _rede_dormir() -> void:
 	var c: Vector2 = beach.rede
@@ -1544,6 +1566,10 @@ func _mirante() -> void:
 	for s: float in [-1.0, 1.0]:
 		g.cyl("metal", Transform3D(lb * Basis(Vector3.RIGHT, PI * 0.5), lp + Vector3(s * 0.09, 1.17, 0.25)), 0.07, 0.07, 0.2, 10, Color(0.1, 0.1, 0.1), Vector2.ONE, 3)
 	b.col_cyl("metal", lp, 0.15, 1.3)
+	var lu := Marker3D.new()
+	lu.name = "Luneta"                # o jogo põe aqui o botão de olhar (a pessoa fica atrás, olhando para +Z)
+	lu.position = lp
+	b.isle.add_child(lu)
 	_banco(Vector3(c.x - 1.0, top, z1 + 0.6), PI)
 	var mk := Marker3D.new()
 	mk.name = "Mirante"

@@ -737,6 +737,32 @@ static func ride(ph := 0.0) -> Dictionary:
 	P.fist = 0.35
 	return P
 
+## sentado num banco (ilha): quadril na altura de um banco de praça, coxas retas para a frente, canelas descendo
+## até o chão com os pés apoiados, mãos descansando nas coxas; respira e olha a paisagem devagar
+static func bench(ph := 0.0) -> Dictionary:
+	var P := _seated()
+	var b := sin(TAU * ph)
+	P.hip = 0.338
+	P.lay = -7.0 + 0.7 * b
+	P.bend = 3.0
+	P.neck = 3.0
+	P.head = 4.0 + 1.5 * sin(TAU * ph * 0.5 + 1.0)
+	P.hyaw = 16.0 * sin(TAU * ph * 0.5)
+	P.lu = _v(0.17, -0.04, 0.99)
+	P.ll = _v(0.05, -0.99, 0.12)
+	P.lt = _v(0.07, -0.12, 1)
+	P.ru = _v(-0.17, -0.04, 0.99)
+	P.rl = _v(-0.05, -0.99, 0.12)
+	P.rt = _v(-0.07, -0.12, 1)
+	P.la = _v(0.2, -0.9, 0.38)
+	P.lf = _v(-0.06, -0.38, 0.92)
+	P.lh = _v(-0.04, -0.6, 0.8)
+	P.ra = _v(-0.2, -0.9, 0.38)
+	P.rf = _v(0.06, -0.38, 0.92)
+	P.rh = _v(0.04, -0.6, 0.8)
+	P.fist = 0.3
+	return P
+
 ## na moto: montado (pernas abertas apertando o tanque, pés nas pedaleiras um pouco atrás dos joelhos), tronco
 ## inclinado para a frente e as mãos no guidão; steer (-1..1): o guidão vira, uma mão vai à frente e a outra
 ## volta, a cabeça olha a curva
@@ -1503,6 +1529,7 @@ static func build(lib: AnimationLibrary, D, l0t: Dictionary, tgt_base: Quaternio
 	_clip(lib, "DriveR", 3.0, true, func(u): return drive(u, 1.0), root, skel)
 	_clip(lib, "Pilot", 3.0, true, func(u): return pilot(u), root, skel)
 	_clip(lib, "Ride", 6.0, true, func(u): return ride(u), root, skel)
+	_clip(lib, "Sit", 6.0, true, func(u): return bench(u), root, skel)
 	_clip(lib, "Moto", 3.0, true, func(u): return moto(u), root, skel)
 	_clip(lib, "MotoL", 3.0, true, func(u): return moto(u, -1.0), root, skel)
 	_clip(lib, "MotoR", 3.0, true, func(u): return moto(u, 1.0), root, skel)

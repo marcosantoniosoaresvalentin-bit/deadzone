@@ -34,6 +34,8 @@ var ramps: Array = []              # [{p, y, w, blend}] trilhas cortadas no chã
 var holes: Array = []              # [Vector3(x, z, r)]: o terreno não é desenhado embaixo (piso por cima)
 var excl: Array = []               # [Vector3(x, z, r)]: não nasce planta
 var rocks: Array = []              # pedras: {xf: Transform3D, v: int, r: float}
+var terr_mat: ShaderMaterial       # material do chão (a ilhota da placa usa o mesmo)
+var palm_meshes: Array = []        # malhas dos dois coqueiros (a ilhota da placa usa as mesmas)
 var kind_img: Image
 var mats := {}
 var bodies := {}                   # tipo de chão -> StaticBody3D
@@ -73,6 +75,7 @@ func _init() -> void:
 	_bushes()
 	_grass()
 	_far()
+	load("res://tools/ilha_placa.gd").new().build(self)      # ilhota com a placa, só aparece na luneta
 	_commit()
 	_save()
 	print("pronto em ", Time.get_ticks_msec() - t0, " ms  ", stats)
@@ -183,10 +186,12 @@ func h_raw(x: float, z: float) -> float:
 		var q := _ramp_at(Vector2(x, z), r)
 		if q.x < float(r.w) + float(r.blend):
 			h = lerpf(h, q.y, 1.0 - ss(float(r.w), float(r.w) + float(r.blend), q.x))
-	# riacho no alto do morro até a beirada da cachoeira
-	var cd := seg_dist(Vector2(x, z), PackedVector2Array([Vector2(-3, -57), Vector2(-3, -49.2)]))
-	if cd < 3.4 and z < -48.5:
-		h -= 0.75 * (1.0 - ss(1.5, 3.2, cd))
+	# riacho no alto do morro: sai de baixo das pedras da nascente e desce num leito cavado até a beirada da
+	# cachoeira (a água fica sempre dentro do leito, sem boiar por cima da grama)
+	var cd := seg_dist(Vector2(x, z), PackedVector2Array([Vector2(-3, -59.3), Vector2(-3, -49.2)]))
+	if cd < 3.6 and z < -48.5:
+		var bed := stream_y(z) - 0.22 + 0.9 * ss(1.0, 2.6, cd)
+		h = minf(h, lerpf(h, bed, (1.0 - ss(2.6, 3.6, cd)) * ss(-60.3, -59.3, z)))
 	# lagoa (mesmo nível do mar) e o poço fundo onde a água cai
 	var e := sqrt(pow((x - LAGOA.x) / 19.0, 2.0) + pow((z - LAGOA.y) / 11.0, 2.0))
 	var lg := lerpf(-3.0, 0.25, ss(0.3, 1.0, e)) if e < 1.0 else 0.25 + (e - 1.0) * 9.0
@@ -201,6 +206,10 @@ func h_raw(x: float, z: float) -> float:
 	cut += maxf(0.0, zc + 1.0 - z) * 6.0 * ss(-30.0, -18.0, x)     # não come o paredão da cachoeira
 	h = minf(h, cut)
 	return h
+
+## altura da água do riacho do alto do morro (desce da nascente, embaixo das pedras, até a beirada da cachoeira)
+static func stream_y(z: float) -> float:
+	return 18.45 - 0.2685 * (z + 59.0)
 
 ## distância até a trilha (x) e a altura dela no ponto mais perto (y)
 func _ramp_at(p: Vector2, r: Dictionary) -> Vector2:
@@ -416,6 +425,7 @@ func _terrain() -> void:
 	var sh := load(DIR + "terreno.gdshader")
 	var tm := ShaderMaterial.new()
 	tm.shader = sh
+	terr_mat = tm
 	for k in ["sand:areia", "grass:grama", "rock:rocha", "dirt:terra"]:
 		var p: PackedStringArray = k.split(":")
 		tm.set_shader_parameter("t_" + p[0], tex(p[1] + "_c.jpg"))
@@ -575,8 +585,17 @@ func _rocks() -> void:
 		if _blocked(x, FALL.y - 0.9, s):
 			continue
 		rock(Vector3(x, ground(x, FALL.y - 1.2) + s * 0.1, FALL.y - 0.9), Vector3(s * 1.2, s, s * 1.3), float(d[2]))
-	rock(Vector3(FALL.x - 1.8, ground(FALL.x, -56.5) - 0.3, -57.0), Vector3(1.6, 1.3, 1.5), 2.2)
-	rock(Vector3(FALL.x + 1.9, ground(FALL.x, -56.5) - 0.3, -56.6), Vector3(1.4, 1.2, 1.6), 0.9)
+	# nascente: uma pedra grande deitada por cima do começo do riacho (a água sai do buraco escuro embaixo
+	# dela), duas nas margens fechando os lados, uma pequena em cima e pedrinhas dentro d'água mais abaixo
+	rock(Vector3(FALL.x - 0.1, stream_y(-59.0) + 0.95, -59.0), Vector3(2.4, 1.05, 1.45), 0.12, -0.1, 2)
+	rock(Vector3(FALL.x - 2.7, ground(FALL.x - 2.7, -57.8) + 0.05, -57.8), Vector3(1.3, 1.0, 1.15), 2.2, 0.0, 0)
+	rock(Vector3(FALL.x + 2.5, ground(FALL.x + 2.5, -57.5), -57.5), Vector3(1.2, 0.9, 1.25), 0.9, 0.0, 3)
+	rock(Vector3(FALL.x + 1.2, ground(FALL.x + 1.2, -60.6) + 0.1, -60.6), Vector3(0.9, 0.6, 0.8), 1.7, 0.1, 1)
+	for d in [[0.8, -55.6, 0.36], [-0.9, -53.9, 0.3], [0.5, -52.2, 0.26]]:
+		var sx: float = FALL.x + float(d[0])
+		var sz: float = d[1]
+		var r: float = d[2]
+		rock(Vector3(sx, stream_y(sz) - 0.1, sz), Vector3(r * 1.3, r * 0.8, r), rng.randf() * TAU, 0.0, 4)
 	# beira da lagoa
 	for k in 9:
 		var a := TAU * k / 9.0 + rng.randf_range(-0.2, 0.2)
@@ -813,13 +832,14 @@ func _waterfall() -> void:
 	var UV2 := PackedVector2Array()
 	var I2 := PackedInt32Array()
 	var C2 := PackedColorArray()
-	var rs := 10
+	var rs := 12
 	for k in rs + 1:
 		var t := float(k) / rs
-		var z := lerpf(-57.0, FALL.y + 0.15, t)
-		var y := ground(FALL.x, z) + 0.28
+		var z := lerpf(-59.2, FALL.y + 0.15, t)
+		var y := ground(FALL.x, z) + 0.22
+		var hw := lerpf(1.75, 2.1, ss(-51.0, -49.3, z))
 		for sx in [-1.0, 1.0]:
-			V2.append(Vector3(FALL.x + sx * 2.1, y, z))
+			V2.append(Vector3(FALL.x + sx * hw, y, z))
 			N2.append(Vector3.UP)
 			UV2.append(Vector2(0.0 if sx < 0.0 else 1.0, t * 1.6 - 1.6))
 			C2.append(Color(1, 1, 1, 0.55))
@@ -840,6 +860,32 @@ func _waterfall() -> void:
 	mi.mesh = am
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.add_child(mi)
+	# boca da nascente: o escuro embaixo da pedra grande, de onde a água sai
+	var bz := -59.15
+	var by := stream_y(bz) - 0.03
+	var VB := PackedVector3Array([Vector3(FALL.x, by, bz)])
+	for k in 13:
+		var a := PI * float(k) / 12.0
+		VB.append(Vector3(FALL.x + cos(a) * 1.75, by + sin(a) * 0.75, bz))
+	var IB := PackedInt32Array()
+	for k in 12:
+		IB.append_array([0, k + 2, k + 1])
+	var arr3 := []
+	arr3.resize(Mesh.ARRAY_MAX)
+	arr3[Mesh.ARRAY_VERTEX] = VB
+	arr3[Mesh.ARRAY_INDEX] = IB
+	var bam := ArrayMesh.new()
+	bam.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr3)
+	var bm := StandardMaterial3D.new()
+	bm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	bm.albedo_color = Color(0.015, 0.02, 0.018)
+	bm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	bam.surface_set_material(0, bm)
+	var boca := MeshInstance3D.new()
+	boca.name = "Boca"
+	boca.mesh = bam
+	boca.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.add_child(boca)
 	# névoa subindo onde a água bate
 	var pt := CPUParticles3D.new()
 	pt.name = "Nevoa"
@@ -992,6 +1038,7 @@ func _palms() -> void:
 		if not _blocked(p.x, p.y, 2.0):
 			palm(Vector3(p.x, ground(p.x, p.y) - 0.05, p.y), atan2(LAGOA.x - p.x, LAGOA.y - p.y), 1, 0.9)
 	var meshes := [_palm_mesh(3, 8.8, 2.3, 12), _palm_mesh(8, 6.6, 1.1, 11)]
+	palm_meshes = meshes
 	for v in 2:
 		var list := palm_spots.filter(func(e): return int(e[2]) == v)
 		var mm := MultiMesh.new()
