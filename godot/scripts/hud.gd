@@ -56,12 +56,14 @@ func _ready() -> void:
 	add_child(root)
 	root.modulate.a = [1.0, 0.78, 0.55][clampi(int(Game.settings.get("btn_alpha", 0)), 0, 2)]   # transparência dos botões
 	# canto de cima à direita: minimapa (minimap.gd) e, à esquerda dele, configurações e sair
+	# (na ilha de espera não tem minimapa: os dois vão para o canto e sair = sair da fila)
+	var isl: bool = main != null and main.get("island") == true
 	b_settings = _ibtn(root, "settings", 52.0)
-	_corner(b_settings, 1, 0, Vector2(-288, 14))
+	_corner(b_settings, 1, 0, Vector2(-72 if isl else -288, 14))
 	tb(b_settings, {"tap": open_settings})
 	b_exit = _ibtn(root, "exit", 52.0)
-	_corner(b_exit, 1, 0, Vector2(-350, 14))
-	tb(b_exit, {"tap": func(): Game.go_lobby()})
+	_corner(b_exit, 1, 0, Vector2(-134 if isl else -350, 14))
+	tb(b_exit, {"tap": func(): main.call("leave") if isl else Game.go_lobby()})
 	_move_fps(true)
 	stick_base = _circle(root, R * 2, Color(1, 1, 1, 0.12))
 	stick_knob = _circle(root, 56, Color(1, 1, 1, 0.35))
@@ -128,7 +130,7 @@ func _ready() -> void:
 		combat = load("res://scripts/hud_combat.gd").new()
 		root.add_child(combat)
 		combat.call("setup", player, self)
-	if main and not bool(main.get("training")):
+	if main and main.get("training") != true and not isl:
 		minimap = load("res://scripts/minimap.gd").new()
 		root.add_child(minimap)
 		minimap.call("setup", player, main, self)

@@ -15,6 +15,7 @@ const COUNT := {"duro": 9, "piso": 9, "madeira": 9, "metal": 8, "grama": 9, "ter
 	"areia": 8, "agua": 7, "roupa": 3}
 static var _img: Image
 static var arena := false     # campo/Vila de Treino: chão de concreto no y = 0 (lá não tem mar nem o mapa da ilha)
+static var kind_fn: Callable  # ilha de espera: ela mesma diz o chão (space, pé, exclude) -> tipo
 static var _snd := {}
 static var _last := {}
 
@@ -53,6 +54,8 @@ static func code_at(x: float, z: float) -> int:
 
 ## tipo de chão embaixo do ponto "p" (pés do personagem)
 static func kind_at(space: PhysicsDirectSpaceState3D, p: Vector3, exclude: Array) -> String:
+	if kind_fn.is_valid():
+		return String(kind_fn.call(space, p, exclude))
 	if arena:
 		return "duro"             # treino: concreto, asfalto e pisos (bota no duro)
 	if p.y < 0.04:

@@ -6,6 +6,8 @@
 ## um com o personagem e a roupa que o jogador está usando, parado respirando, com o nome em cima da cabeça.
 ## Quem está procurando partida no mesmo modo aparece andando na ilha (espera_net.gd); o relógio em cima
 ## mostra quanto falta. Acabou: vai para a partida (Loading -> Match), que já estava carregando por trás.
+## O personagem e os botões são os mesmos da partida (DZPlayer + DZHud): analógico do jeito configurado (corrida
+## Manual/Automática/Mista), pular, agachar, deitar, olhadinha e os passos com o som do chão de cada lugar.
 extends Node3D
 
 const NET := preload("res://scripts/espera_net.gd")
@@ -17,26 +19,14 @@ const GOLD := Color(1.0, 0.79, 0.2)
 const SILVER := Color(0.78, 0.86, 0.95)
 const BRONZE := Color(0.86, 0.52, 0.27)
 const FLOOR_Y := 0.2
-const WALK := 2.4
-const RUN := 5.6
 const PODIUM := Vector3(0, 0, -11)
+const STEPS := preload("res://scripts/steps.gd")
 
 var net
-var body: CharacterBody3D
-var model: Node3D
-var ap: AnimationPlayer
-var cam: Camera3D
-var cam_yaw := 0.0
-var cam_pitch := -0.2
-var move := Vector2.ZERO
-var _anim := ""
-var _vy := 0.0
-var _touch_move := -2
-var _touch_look := -2
-var _stick_c := Vector2.ZERO
-var _stick_p := Vector2.ZERO
-var _look_last := Vector2.ZERO
-var stick_ui: Control
+var player: DZPlayer
+var hud: DZHud
+var island := true           # o HUD vê que é a ilha (sem minimapa; sair = sair da fila)
+var _kb := false             # teclado (teste no computador) mexendo o personagem
 var time_lbl: Label
 var count_lbl: Label
 var avatars := {}            # id -> {model, ap, tag, pos, tpos, rot, trot, anim, look}
@@ -51,6 +41,8 @@ var _tree_mats: Array[ShaderMaterial] = []
 
 func _ready() -> void:
 	Game.init()
+	STEPS.arena = false
+	STEPS.kind_fn = _ground_kind
 	_environment()
 	_build()
 	_podium()
@@ -369,6 +361,7 @@ func _build() -> void:
 	gs.shape = gsh
 	gs.position = Vector3(0, -1.0, 0)
 	ground.add_child(gs)
+	ground.set_meta("piso", "grama")
 	add_child(ground)
 	# borda invisível: ninguém cai no mar
 	for i in 24:
@@ -602,7 +595,7 @@ func _hill_mast(at: Vector3) -> void:
 func _container(at: Vector3, rot: float, col: Color) -> void:
 	var m := _mat("metal").duplicate() as StandardMaterial3D
 	m.albedo_color = col * 1.6
-	_box(Vector3(6.1, 2.6, 2.44), at + Vector3(0, 1.3, 0), m, true, rot)
+	_box(Vector3(6.1, 2.6, 2.44), at + Vector3(0, 1.3, 0), m, true, rot).set_meta("piso", "metal")
 
 func _barrier(at: Vector3, rot: float) -> void:
 	_box(Vector3(2.0, 0.5, 0.7), at + Vector3(0, 0.25, 0), _mat("concreto"), true, rot)
@@ -779,83 +772,50 @@ func _update_podium() -> void:
 		slot.node = m
 
 # ---------------- meu personagem ----------------
+## o mesmo personagem da partida (andar, correr, pular, agachar, deitar, pular mureta, passos)
 func _player() -> void:
-	body = CharacterBody3D.new()
-	var cs := CollisionShape3D.new()
-	var cap := CapsuleShape3D.new()
-	cap.radius = 0.35
-	cap.height = 1.8
-	cs.shape = cap
-	cs.position = Vector3(0, 0.9, 0)
-	body.add_child(cs)
-	add_child(body)
-	body.position = Vector3(randf_range(-8, 8), FLOOR_Y + 0.05, randf_range(12, 20))
-	model = DZChar.make(DZChar.mine())
-	body.add_child(model)
-	var OF = load("res://scripts/outfit.gd")
-	OF.apply(model, OF.equipped())
-	OF.apply_pants(model, OF.equipped("pants"))
-	OF.apply_shoes(model, OF.equipped("shoes"))
-	preload("res://scripts/mochila.gd").wear(model, 0)
-	ap = model.get_node_or_null("DZAnim")
-	model.rotation.y = PI                       # de frente para a torre
-	cam = Camera3D.new()
-	cam.fov = 70
-	cam.far = 1500
-	add_child(cam)
-	cam.current = true
-	_play("Idle")
-
-func _play(a: String) -> void:
-	if a == _anim or ap == null or not ap.has_animation(a):
-		return
-	_anim = a
-	ap.play(a, 0.2)
+	player = DZPlayer.new()
+	player.immortal = true
+	add_child(player)
+	player.global_position = Vector3(randf_range(-8, 8), FLOOR_Y + 0.05, randf_range(12, 20))
+	player.yaw = 0.0                              # olhando para a torre
+	player.pitch = -0.12
+	player.model.rotation.y = PI
 
 func _my_state() -> Dictionary:
-	var p := body.global_position
-	return {"x": snappedf(p.x, 0.01), "y": snappedf(p.y, 0.01), "z": snappedf(p.z, 0.01), "r": snappedf(model.rotation.y, 0.01), "a": _anim}
+	var p := player.global_position
+	var a := String(player.get("_cur_anim"))
+	return {"x": snappedf(p.x, 0.01), "y": snappedf(p.y, 0.01), "z": snappedf(p.z, 0.01), "r": snappedf(player.model.rotation.y, 0.01), "a": a if a != "" else "Idle"}
 
-func _physics_process(dt: float) -> void:
-	if body == null:
-		return
-	var mv := move
-	# teclado (teste no computador)
-	var kb := Vector2(Input.get_axis("ui_left", "ui_right"), Input.get_axis("ui_down", "ui_up"))
-	if kb.length() > 0.1:
-		mv = kb.limit_length(1.0)
-	var fwd := Vector3(-sin(cam_yaw), 0, -cos(cam_yaw))
-	var right := Vector3(cos(cam_yaw), 0, -sin(cam_yaw))
-	var dir := right * mv.x + fwd * mv.y
-	var amt := minf(mv.length(), 1.0)
-	var sp := RUN if amt > 0.7 else WALK
-	if amt > 0.05:
-		dir = dir.normalized()
-		model.rotation.y = lerp_angle(model.rotation.y, atan2(dir.x, dir.z), minf(1.0, dt * 12.0))
-		_play("Run" if amt > 0.7 else "Walk")
-	else:
-		_play("Idle")
-	_vy = 0.0 if body.is_on_floor() else _vy - 20.0 * dt
-	body.velocity = dir * sp * (1.0 if amt > 0.05 else 0.0) + Vector3(0, _vy, 0)
-	body.move_and_slide()
-	if body.global_position.y < -5.0:
-		body.global_position = Vector3(0, FLOOR_Y + 0.5, 16)
+## tipo de chão embaixo do pé (som do passo): cada peça da ilha diz o seu ("piso"); sem marca é concreto
+func _ground_kind(space: PhysicsDirectSpaceState3D, p: Vector3, exclude: Array) -> String:
+	var q := PhysicsRayQueryParameters3D.create(p + Vector3(0, 0.5, 0), p - Vector3(0, 1.0, 0))
+	q.exclude = exclude
+	var h := space.intersect_ray(q)
+	if h.is_empty():
+		return "duro"
+	var c: Object = h.collider
+	var n: Node = c as Node
+	while n != null and n != self:
+		if n.has_meta("piso"):
+			return String(n.get_meta("piso"))
+		n = n.get_parent()
+	return "duro"
 
 func _process(dt: float) -> void:
-	if body == null:
+	if player == null:
 		return
-	# câmera atrás do ombro, sem entrar na parede
-	var tgt := body.global_position + Vector3(0, 1.65, 0)
-	var back := Vector3(sin(cam_yaw) * cos(cam_pitch), -sin(cam_pitch), cos(cam_yaw) * cos(cam_pitch))
-	var right := Vector3(cos(cam_yaw), 0, -sin(cam_yaw))
-	var want := tgt + back * 4.3 + right * 0.55
-	var q := PhysicsRayQueryParameters3D.create(tgt, want)
-	q.exclude = [body.get_rid()]
-	var h := get_world_3d().direct_space_state.intersect_ray(q)
-	if not h.is_empty():
-		want = (h.position as Vector3) - (want - tgt).normalized() * 0.25
-	cam.global_position = want
-	cam.look_at(tgt + right * 0.55, Vector3.UP)
+	# teclado (teste no computador): setas andam
+	var kb := Vector2(Input.get_axis("ui_left", "ui_right"), Input.get_axis("ui_down", "ui_up"))
+	if kb.length() > 0.1:
+		player.move_in = kb.limit_length(1.0)
+		_kb = true
+	elif _kb:
+		player.move_in = Vector2.ZERO
+		_kb = false
+	if player.global_position.y < -5.0:
+		player.global_position = Vector3(0, FLOOR_Y + 0.5, 16)
+		player.velocity = Vector3.ZERO
 	# anéis do pódio girando
 	for s in podium:
 		(s.ring as Node3D).rotation.y += dt * 0.8
@@ -871,8 +831,6 @@ func _process(dt: float) -> void:
 		time_lbl.text = "%02d:%02d" % [s / 60, s % 60]
 		var n: int = net.count()
 		count_lbl.text = "%d JOGADOR%s" % [n, "" if n == 1 else "ES"]
-	if stick_ui:
-		stick_ui.queue_redraw()
 
 ## outros jogadores na ilha (da mesma sala): aparecem andando com a roupa deles e o nome em cima
 func _avatars(dt: float) -> void:
@@ -965,60 +923,17 @@ func _ui() -> void:
 	count_lbl.offset_top = 112
 	count_lbl.offset_bottom = 134
 	count_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	# sair (volta ao lobby)
-	var back := DZUI.panel(root, Vector2(18, 16), Vector2(54, 54), Color(0.04, 0.06, 0.09, 0.62), 10)
-	DZUI.icon(back, "back", Vector2(11, 11), 32)
-	DZUI.hit(back, _leave)
-	# analógico desenhado onde o dedo encostou
-	stick_ui = Control.new()
-	stick_ui.set_anchors_preset(Control.PRESET_FULL_RECT)
-	stick_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	stick_ui.draw.connect(func():
-		if _touch_move == -2:
-			return
-		stick_ui.draw_circle(_stick_c, 92.0, Color(1, 1, 1, 0.12))
-		stick_ui.draw_arc(_stick_c, 92.0, 0, TAU, 48, Color(1, 1, 1, 0.35), 3.0)
-		stick_ui.draw_circle(_stick_c + (_stick_p - _stick_c).limit_length(92.0), 38.0, Color(1, 1, 1, 0.55)))
-	root.add_child(stick_ui)
-	root.move_child(stick_ui, 0)
-
-func _input(ev: InputEvent) -> void:
-	var vw := get_viewport().get_visible_rect().size.x
-	if ev is InputEventScreenTouch:
-		var t := ev as InputEventScreenTouch
-		if t.pressed:
-			if t.position.x < vw * 0.45 and _touch_move == -2:
-				_touch_move = t.index
-				_stick_c = t.position
-				_stick_p = t.position
-			elif t.position.x >= vw * 0.45 and _touch_look == -2:
-				_touch_look = t.index
-				_look_last = t.position
-		else:
-			if t.index == _touch_move:
-				_touch_move = -2
-				move = Vector2.ZERO
-			if t.index == _touch_look:
-				_touch_look = -2
-	elif ev is InputEventScreenDrag:
-		var d := ev as InputEventScreenDrag
-		if d.index == _touch_move:
-			_stick_p = d.position
-			var v := (_stick_p - _stick_c) / 92.0
-			move = Vector2(v.x, -v.y).limit_length(1.0)
-		elif d.index == _touch_look:
-			var dl := d.position - _look_last
-			_look_last = d.position
-			_turn(dl)
-	elif ev is InputEventMouseMotion and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
-		_turn((ev as InputEventMouseMotion).relative)
-
-func _turn(dl: Vector2) -> void:
-	var k := 0.0045 * float(Game.settings.get("sens", 70)) / 70.0
-	cam_yaw -= dl.x * k
-	cam_pitch = clampf(cam_pitch - dl.y * k, -0.9, 0.35)
+	# analógico, botões (pular, agachar, deitar, olhadinha), configurações e sair: o HUD da partida
+	hud = DZHud.new()
+	hud.player = player
+	hud.main = self
+	add_child(hud)
 
 # ---------------- sair / começar ----------------
+## botão de sair do HUD: sai da fila e volta ao lobby
+func leave() -> void:
+	_leave()
+
 func _leave() -> void:
 	if _leaving:
 		return
@@ -1041,3 +956,5 @@ func _go(info: Dictionary) -> void:
 func _exit_tree() -> void:
 	if rmq:
 		rmq.close()
+	if STEPS.kind_fn.is_valid() and STEPS.kind_fn.get_object() == self:
+		STEPS.kind_fn = Callable()

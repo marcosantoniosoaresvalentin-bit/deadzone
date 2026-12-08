@@ -68,6 +68,7 @@ func _ready() -> void:
 		Game.sel.tab = "sq"
 		Game.sel.map = "Arenas da Ilha"
 	load("res://scripts/steps.gd").arena = training      # passos: no treino o chão é concreto (não água)
+	load("res://scripts/steps.gd").kind_fn = Callable()  # (o chão da ilha de espera não vale aqui)
 	if training:
 		world = load("res://scripts/training.gd").new()
 		world.zone = String(Game.sel.get("train_zone", "campo"))

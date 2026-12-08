@@ -228,6 +228,15 @@ func _ready() -> void:
 	swim.name = "Nado"
 	swim.p = self
 	add_child(swim)
+	# sons do corpo: rastejar, agachar/levantar, pular, aterrissar, deitar/levantar (ficavam depois de um "return"
+	# e nunca carregavam: o pulo e a aterrissagem ficavam mudos e rastejar dava erro a cada puxada)
+	for s in [["crawl", 6], ["crouch_down", 2], ["crouch_up", 2], ["jump", 2], ["land", 3]]:
+		var L := []
+		for i in s[1]:
+			L.append(load("res://assets/sfx/%s_%d.wav" % [s[0], i]))
+		_snd[s[0]] = L
+	_snd["prone_down"] = [load("res://assets/sfx/prone_down.wav")]
+	_snd["prone_up"] = [load("res://assets/sfx/prone_up.wav")]
 
 ## natação (swim.gd)
 var swim: Node
@@ -243,13 +252,6 @@ func _loop2d(path: String) -> AudioStreamPlayer:
 	p.volume_db = -80.0
 	add_child(p)
 	return p
-	for s in [["crawl", 6], ["crouch_down", 2], ["crouch_up", 2], ["jump", 2], ["land", 3]]:
-		var L := []
-		for i in s[1]:
-			L.append(load("res://assets/sfx/%s_%d.wav" % [s[0], i]))
-		_snd[s[0]] = L
-	_snd["prone_down"] = [load("res://assets/sfx/prone_down.wav")]
-	_snd["prone_up"] = [load("res://assets/sfx/prone_up.wav")]
 
 func look(dx: float, dy: float) -> void:
 	_look_idle = 0.0
