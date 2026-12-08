@@ -52,6 +52,7 @@ const QN := ["Baixa", "Média", "Alta"]
 
 func _ready() -> void:
 	Game.init()
+	get_viewport().disable_3d = false             # a partida sempre desenha o 3D (uma tela do lobby pode ter deixado desligado)
 	preload("res://scripts/keep.gd").ensure()     # sons, ícones, telas: já vêm da tela de carregamento (aqui só confere)
 	if Game.music:
 		Game.music.stop()     # a partida começou: a música some devagar

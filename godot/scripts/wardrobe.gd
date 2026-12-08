@@ -753,3 +753,10 @@ func close() -> void:
 	var tw := create_tween()
 	tw.tween_property(root, "modulate:a", 0.0, 0.15)
 	tw.tween_callback(queue_free)
+
+## saiu da árvore sem fechar (a fila achou a partida com o vestuário aberto e o lobby trocou de tela):
+## o desenho 3D volta a ser ligado, senão a próxima tela (partida, ilha) ficava toda cinza, só com o HUD
+func _exit_tree() -> void:
+	var vp := get_viewport()
+	if vp:
+		vp.disable_3d = false

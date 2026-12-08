@@ -131,10 +131,9 @@ func _cover() -> void:
 	get_tree().root.add_child(cl)
 	for n in get_children():
 		n.reparent(c, false)
-	# se a partida não tirar (deu erro no meio), some sozinha
-	get_tree().create_timer(40.0).timeout.connect(func():
-		if is_instance_valid(cl):
-			cl.queue_free())
+	# se a partida não tirar (deu erro no meio), some sozinha (ligado direto na capa: se ela já saiu, a ligação
+	# some junto e o relógio não chama nada)
+	get_tree().create_timer(40.0).timeout.connect(cl.queue_free)
 
 static func uncover() -> void:
 	var cl: Node = (Engine.get_main_loop() as SceneTree).root.get_node_or_null(COVER)

@@ -106,6 +106,7 @@ var _snd := {}
 
 func _ready() -> void:
 	Game.init()
+	get_viewport().disable_3d = false     # a ilha sempre desenha o 3D (uma tela do lobby pode ter deixado desligado)
 	visit = Game.sel.tab != "br"          # a fila é só do Battle Royale
 	passeio = visit
 	STEPS.arena = false
