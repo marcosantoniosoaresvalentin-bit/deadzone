@@ -20,7 +20,9 @@ func build(trees := true) -> void:
 	for p in tile_paths():
 		var ps: PackedScene = ResourceLoader.load_threaded_get(p) if ResourceLoader.load_threaded_get_status(p) == ResourceLoader.THREAD_LOAD_LOADED else load(p)
 		if ps:
-			add_child(ps.instantiate())
+			var t := ps.instantiate()
+			_two_sided(t)
+			add_child(t)
 	_sea()
 	_ramps()
 	add_child(load("res://scripts/base_militar.gd").new())
@@ -29,9 +31,28 @@ func build(trees := true) -> void:
 		t.name = "Arvores"
 		add_child(t)
 
+## colisão em malha dos prédios (telhados e formas que as caixas não cobrem) e dos pisos: bate dos dois lados.
+## Só de um lado, o que vinha de dentro da casa (a câmera, principalmente) passava pelo telhado e por algumas
+## paredes e mostrava o lado de fora / o miolo delas.
+static func _two_sided(t: Node) -> void:
+	for nm in ["predios_col", "pisos_col"]:
+		var b := t.get_node_or_null(nm)
+		if b == null:
+			continue
+		for c in b.get_children():
+			if c is CollisionShape3D and (c as CollisionShape3D).shape is ConcavePolygonShape3D:
+				var sh := (c as CollisionShape3D).shape as ConcavePolygonShape3D
+				if not sh.backface_collision:
+					sh.backface_collision = true
+
 ## ESCADAS: cada rampa do jogo antigo vira uma cunha sólida (do chão do lance até o degrau de cima):
 ## dá para subir andando (inclinação menor que o limite do personagem) e não sobra vão embaixo/atrás da
 ## escada para entrar ou se esconder. res://map/ramps.json: [x0, x1, z0, z1, eixo(0=x,1=z), a0, a1, y0, y1]
+## Escada mais estreita que RAMP_NARROW (só a escadinha da torre de salva-vidas, 0,8 m e 47°): o corpo (0,7 m)
+## mal cabia; com o analógico na diagonal ele pendurava na beirada ou pegava na quina das pernas da torre e
+## parava no meio. Ganha duas guias invisíveis dos lados (como corrimão): o corpo sobe sempre no meio dela.
+const RAMP_NARROW := 1.0
+const GUIDE_GAP := 0.41      # da linha do meio da escada até a face de dentro da guia (corpo: raio 0,35)
 func _ramps() -> void:
 	const RAMPS := "res://map/ramps.json"
 	if not FileAccess.file_exists(RAMPS):
@@ -63,6 +84,37 @@ func _ramps() -> void:
 				var y := lerpf(y0, y1, t)
 				pts.append(Vector3(xa, y, za) - c)
 				pts.append(Vector3(xa, lo, za) - c)
+		var sh := ConvexPolygonShape3D.new()
+		sh.points = pts
+		var cs := CollisionShape3D.new()
+		cs.shape = sh
+		cs.position = c
+		body.add_child(cs)
+		var wide: float = (z1 - z0) if ax == 0 else (x1 - x0)
+		if wide < RAMP_NARROW and absf(a1 - a0) > 0.5:
+			_ladder_guides(body, ax, ((z0 + z1) if ax == 0 else (x0 + x1)) * 0.5, a0, a1, y0, y1)
+
+## guias da escada estreita: duas placas finas em pé, uma de cada lado, acompanhando a inclinação (de 0,1 m a
+## 2 m acima dos degraus); começam 0,45 m depois do pé da escada, para dar para entrar nela de qualquer lado
+static func _ladder_guides(body: StaticBody3D, ax: int, mid: float, a0: float, a1: float, y0: float, y1: float) -> void:
+	var s := signf(a1 - a0)
+	var ga := a0 + s * 0.45
+	var gb := a1 - s * 0.05
+	for side in [-1.0, 1.0]:
+		var l_in: float = mid + side * GUIDE_GAP
+		var l_out: float = mid + side * (GUIDE_GAP + 0.08)
+		var pts := PackedVector3Array()
+		for a in [ga, gb]:
+			var y := lerpf(y0, y1, (a - a0) / (a1 - a0))
+			for l in [l_in, l_out]:
+				for h in [0.1, 2.0]:
+					pts.append(Vector3(a, y + h, l) if ax == 0 else Vector3(l, y + h, a))
+		var c := Vector3.ZERO
+		for q in pts:
+			c += q
+		c /= float(pts.size())
+		for i in pts.size():
+			pts[i] -= c
 		var sh := ConvexPolygonShape3D.new()
 		sh.points = pts
 		var cs := CollisionShape3D.new()

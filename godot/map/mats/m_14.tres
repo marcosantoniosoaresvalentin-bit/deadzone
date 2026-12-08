@@ -1,9 +1,13 @@
-[gd_resource type="StandardMaterial3D" load_steps=2 format=3]
+[gd_resource type="ShaderMaterial" load_steps=3 format=3]
 
-[ext_resource type="Texture2D" path="res://map/tex/tex_7.png" id="1_3xw6v"]
+[ext_resource type="Shader" path="res://map/shaders/camada.gdshader" id="1_sh"]
+[ext_resource type="Texture2D" path="res://map/tex/tex_7.png" id="2_tx"]
 
 [resource]
-albedo_color = Color(0.996078, 0.996078, 0.996078, 1)
-albedo_texture = ExtResource("1_3xw6v")
-roughness = 0.95
-texture_filter = 5
+render_priority = 0
+shader = ExtResource("1_sh")
+shader_parameter/albedo = Color(0.996078, 0.996078, 0.996078, 1)
+shader_parameter/tex = ExtResource("2_tx")
+shader_parameter/use_vcol = false
+shader_parameter/roughness = 0.95
+shader_parameter/degraus = 2.0

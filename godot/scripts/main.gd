@@ -954,7 +954,10 @@ const Q_FAR := [560.0, 1200.0, 2200.0]       # até onde a câmera desenha (no c
 const Q_FOG := [0.0042, 0.0013, 0.0006]      # neblina (na Baixa fecha antes do fim da visão)
 const Q_LOD := [6.0, 2.0, 0.7]               # troca para a versão simples dos modelos mais cedo
 const Q_PRED := [700.0, 1500.0, 1500.0]      # prédios por fora
-const Q_DET := [90.0, 180.0, 280.0]          # detalhes dos prédios (molduras, grades, beiradas)
+# o Godot mede o alcance até o CENTRO da caixa de cada malha: os detalhes e as paredes de dentro ficam em
+# pedaços de 64 m (predios_det_X_Z / predios_par_X_Z), então tudo a menos de "alcance - 45 m" aparece sempre
+const Q_DET := [120.0, 200.0, 300.0]         # detalhes dos prédios (molduras, grades, beiradas)
+const Q_PAR := [260.0, 420.0, 600.0]         # paredes de dentro das casas (têm colisão: não podem sumir)
 const Q_INT := [45.0, 70.0, 100.0]            # interiores dos prédios
 const Q_AIR_FAR := [2400.0, 3800.0, 3800.0]  # no avião / caindo
 var _map_nodes := {}
@@ -1009,16 +1012,24 @@ func _map_ranges() -> void:
 		return
 	if _map_nodes.is_empty():
 		# uma busca só na árvore do mapa (dezenas de milhares de nós: cada busca custa ~100 ms no celular)
-		_map_nodes = {"predios": [], "predios_det": [], "interior": [], "mm": []}
+		_map_nodes = {"predios": [], "predios_det": [], "predios_par": [], "interior": [], "mm": []}
 		for n in world.find_children("*", "GeometryInstance3D", true, false):
 			if n is MultiMeshInstance3D:
 				_map_nodes.mm.append(n)
-			elif _map_nodes.has(String(n.name)):
-				_map_nodes[String(n.name)].append(n)
+				continue
+			var nm := String(n.name)
+			if nm.begins_with("predios_det"):
+				nm = "predios_det"
+			elif nm.begins_with("predios_par"):
+				nm = "predios_par"
+			if _map_nodes.has(nm):
+				_map_nodes[nm].append(n)
 	for n in _map_nodes.predios:
 		(n as GeometryInstance3D).visibility_range_end = 1500.0 if _air_view else Q_PRED[quality]
 	for n in _map_nodes.predios_det:
 		(n as GeometryInstance3D).visibility_range_end = Q_DET[quality]
+	for n in _map_nodes.predios_par:
+		(n as GeometryInstance3D).visibility_range_end = Q_PAR[quality]
 	for n in _map_nodes.interior:
 		(n as GeometryInstance3D).visibility_range_end = Q_INT[quality]
 

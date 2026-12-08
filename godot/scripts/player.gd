@@ -44,8 +44,14 @@ const CHUTE_AT := 150.0     # o paraquedas abre sozinho a esta altura do chão
 const FALL_SAFE := 4.0      # queda (m) que não machuca
 const FALL_KILL := 16.0     # queda (m) que mata sem colete (dano cresce mais rápido perto do fim)
 const LEDGE_CHUTE := 11.0   # caindo de um lugar alto: com mais que isso até o chão aparece o paraquedas
-const CHUTE_V := 5.5        # descendo de paraquedas
-const CHUTE_H := 11.0
+const LEDGE_G := 12.0       # caindo de prédio/torre/morro: gravidade de queda de verdade (dá tempo de abrir o paraquedas)
+const LEDGE_V := 30.0       # e a velocidade máxima dessa queda
+const CHUTE_V := 6.5        # descendo de paraquedas com o analógico solto
+const CHUTE_DIVE := 15.0    # analógico para a frente: mergulha (desce e anda bem mais rápido)
+const CHUTE_SLOW := 3.5     # analógico para trás: freia (desce devagar, quase parado)
+const CHUTE_H := 10.0       # andando para a frente de paraquedas com o analógico solto
+const CHUTE_FAST := 22.0    # analógico para a frente
+const CHUTE_BRAKE := 3.5    # analógico para trás
 const ISLAND_C := Vector2(-19.0, -31.0)    # centro da ilha
 const ISLAND_R := 1700.0
 const DZPoses = preload("res://scripts/poses.gd")
@@ -554,10 +560,52 @@ func hands_fp() -> bool:
 func _place_arm() -> void:
 	var rr := Vector3(cos(yaw), 0, -sin(yaw))
 	var shoulder := Vector3(rr.x * cam_side, cam_h, rr.z * cam_side)
-	if fp <= 0.001:
-		arm.position = shoulder
+	var p := shoulder if fp <= 0.001 else shoulder.lerp(_eye_local(), smoothstep(0.0, 1.0, fp))
+	arm.position = _cam_keep_out(p)
+	_cam_ray_clamp()
+
+## O braço da câmera sai do ombro (meio metro para o lado): encostado numa parede, o ombro passava para
+## dentro dela (ou para o outro lado de uma parede fina) e a câmera mostrava o outro lado / o miolo da parede.
+## Um raio do meio do corpo (que nunca entra na parede) até o ombro diz quanto espaço tem: o ombro chega
+## mais para perto do corpo na hora e volta devagar quando a parede sai.
+const CAM_PAD := 0.28
+var _cam_room := 9.0
+func _cam_keep_out(p: Vector3) -> Vector3:
+	var c := Vector3(0.0, p.y, 0.0)
+	var off := Vector3(p.x, 0.0, p.z)
+	var d := off.length()
+	if d < 0.02 or not is_inside_tree():
+		_cam_room = 9.0
+		return p
+	var a := to_global(c)
+	var q := PhysicsRayQueryParameters3D.create(a, to_global(c + off * ((d + CAM_PAD) / d)))
+	q.exclude = _cam_ex()
+	var h := get_world_3d().direct_space_state.intersect_ray(q)
+	var room := d
+	if not h.is_empty():
+		room = maxf(0.0, a.distance_to(h.position as Vector3) - CAM_PAD)
+	if room < _cam_room:
+		_cam_room = room
+	else:
+		_cam_room = minf(room, _cam_room + get_process_delta_time() * 1.5)
+	return p if _cam_room >= d else c + off * (_cam_room / d)
+
+func _cam_ex() -> Array:
+	return [get_rid()] if veh == null or not veh.has_method("get_rid") else [get_rid(), veh.get_rid()]
+
+## E do ombro para trás: um raio até onde a câmera ficaria encurta o braço antes de ela passar para o outro
+## lado de uma parede ou telhado. (O teste do SpringArm3D ignora a malha inteira do prédio quando a câmera
+## começa encostada em qualquer face dela, e aí atravessava o telhado em sótão e debaixo de escada.)
+func _cam_ray_clamp() -> void:
+	if arm.spring_length < 0.3 or not is_inside_tree():
 		return
-	arm.position = shoulder.lerp(_eye_local(), smoothstep(0.0, 1.0, fp))
+	var a := arm.global_position
+	var back := arm.global_basis.z.normalized()
+	var q := PhysicsRayQueryParameters3D.create(a, a + back * (arm.spring_length + CAM_PAD))
+	q.exclude = _cam_ex()
+	var h := get_world_3d().direct_space_state.intersect_ray(q)
+	if not h.is_empty():
+		arm.spring_length = maxf(0.0, a.distance_to(h.position as Vector3) - CAM_PAD)
 
 ## olho do personagem (um pouco à frente da cabeça), no espaço do jogador
 func _eye_local() -> Vector3:
@@ -782,7 +830,7 @@ func _ledge_fall() -> void:
 	_gh_t = 0.0
 	_jumped = false
 	_air = 0.0
-	_force_anim("FreeFall", 0.3)
+	_force_anim("JumpAir", 0.3)
 	wind.volume_db = -30.0
 	wind.play()
 
@@ -818,20 +866,32 @@ func _air_process(dt: float) -> void:
 	var sd := move_in.x
 	var fc := fw + 0.6 * bk
 	if air == Air.FALL:
-		var tgt := (f * fc + r * sd) * FALL_H * (1.0 + 0.5 * fw)
-		var k := minf(1.0, dt * 2.0)
-		velocity.x = lerpf(velocity.x, tgt.x, k)
-		velocity.z = lerpf(velocity.z, tgt.z, k)
 		if ledge:
-			velocity.y = maxf(velocity.y - GRAVITY * dt, -FALL_V)      # caiu de um lugar alto: gravidade de verdade
+			# caiu de um prédio/torre/morro: cai em pé (não é o salto do avião), com o embalo que tinha e só
+			# um pouco de controle; a gravidade é a de uma queda de verdade e o botão do paraquedas aparece
+			var tl := (f * fw + r * sd) * 4.0
+			var kl := minf(1.0, dt * 1.0)
+			velocity.x = lerpf(velocity.x, tl.x, kl)
+			velocity.z = lerpf(velocity.z, tl.z, kl)
+			velocity.y = maxf(velocity.y - LEDGE_G * dt, -LEDGE_V)
 		else:
+			var tgt := (f * fc + r * sd) * FALL_H * (1.0 + 0.5 * fw)
+			var k := minf(1.0, dt * 2.0)
+			velocity.x = lerpf(velocity.x, tgt.x, k)
+			velocity.z = lerpf(velocity.z, tgt.z, k)
 			velocity.y = lerpf(velocity.y, -(FALL_V + (DIVE_V - FALL_V) * fw - 10.0 * bk), minf(1.0, dt * 1.6))
 		_keep_off_sea()
 		_fall_v = -velocity.y
 		move_and_slide()
-		# corpo de cabeça para onde a câmera olha
-		model.rotation.y = lerp_angle(model.rotation.y, atan2(f.x, f.z), minf(1.0, dt * 3.0))
-		_play("FreeDive" if fw > 0.5 else "FreeFall", 0.35)
+		if ledge:
+			var hvl := Vector2(velocity.x, velocity.z)
+			if hvl.length() > 1.0:
+				model.rotation.y = lerp_angle(model.rotation.y, atan2(hvl.x, hvl.y), minf(1.0, dt * 2.0))
+			_play("JumpAir", 0.3)
+		else:
+			# corpo de cabeça para onde a câmera olha
+			model.rotation.y = lerp_angle(model.rotation.y, atan2(f.x, f.z), minf(1.0, dt * 3.0))
+			_play("FreeDive" if fw > 0.5 else "FreeFall", 0.35)
 		var spd := velocity.length()
 		wind.volume_db = lerpf(wind.volume_db, lerpf(-26.0, -3.0, clampf(spd / 70.0, 0.0, 1.0)), minf(1.0, dt * 3.0))
 		wind.pitch_scale = lerpf(0.85, 1.15, clampf((spd - 30.0) / 40.0, 0.0, 1.0))
@@ -842,13 +902,24 @@ func _air_process(dt: float) -> void:
 		cam_h = lerpf(cam_h, 1.2, minf(1.0, dt * 2.5))
 		arm.spring_length = lerpf(arm.spring_length, 6.5, minf(1.0, dt * 2.5))
 	else:
+		# solto: o paraquedas plana para a frente (para onde o corpo está virado); para a frente: mergulha
+		# para onde a câmera olha, descendo e andando bem mais rápido; para trás: freia (desce devagar,
+		# quase parado); para os lados: faz a curva
 		var hd := Vector3(sin(model.rotation.y), 0, cos(model.rotation.y))
-		var tgt := (f * fc + r * sd) * CHUTE_H * (1.0 + 0.5 * fw) + hd * 3.0 * (1.0 - fw)
-		var kh := minf(1.0, dt * (1.2 if air_t > 1.5 else 0.7))
+		var want := f * fw + r * sd
+		var wl := minf(want.length(), 1.0)
+		var dirh := hd
+		if wl > 0.05:
+			dirh = (hd * (1.0 - wl) + want.normalized() * wl).normalized()
+		var spd := lerpf(lerpf(CHUTE_H, CHUTE_FAST, fw), CHUTE_BRAKE, bk)
+		var tgt := dirh * spd
+		var kh := minf(1.0, dt * (2.2 if air_t > 1.0 else 1.0))
 		velocity.x = lerpf(velocity.x, tgt.x, kh)
 		velocity.z = lerpf(velocity.z, tgt.z, kh)
-		# o tranco da abertura segura a queda em pouco mais de um segundo
-		velocity.y = lerpf(velocity.y, -(CHUTE_V + 7.0 * fw - 2.5 * bk), minf(1.0, dt * (2.6 if air_t > 0.25 else 1.2)))
+		# o tranco da abertura segura a queda em pouco mais de um segundo (saindo de um prédio, bem mais
+		# rápido: a altura é pouca)
+		var kv := 5.0 if ledge else (2.6 if air_t > 0.25 else 1.2)
+		velocity.y = lerpf(velocity.y, -lerpf(lerpf(CHUTE_V, CHUTE_DIVE, fw), CHUTE_SLOW, bk), minf(1.0, dt * kv))
 		_keep_off_sea()
 		_fall_v = -velocity.y
 		move_and_slide()
@@ -1791,8 +1862,19 @@ func _step_up(dt: float) -> void:
 	if test_move(tr, up):
 		return                                   # teto em cima
 	var t2 := tr.translated(up)
-	if test_move(t2, ahead):
-		return                                   # alto demais: é parede, não degrau
+	var hit := KinematicCollision3D.new()
+	if test_move(t2, ahead, hit):
+		# andando na diagonal encostado numa parede (escada com parede do lado): o degrau está na frente e a
+		# parede do lado; escorrega pela parede e tenta de novo só com o que sobra para a frente
+		var n := hit.get_normal()
+		n.y = 0.0
+		if n.length() < 0.5:
+			return
+		n = n.normalized()
+		var slid := ahead - n * ahead.dot(n)
+		if slid.length() < 0.04 or test_move(t2, slid):
+			return                               # alto demais: é parede, não degrau
+		ahead = slid
 	var t3 := t2.translated(ahead)
 	var col := KinematicCollision3D.new()
 	if not test_move(t3, -up, col):

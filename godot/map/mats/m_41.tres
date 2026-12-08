@@ -1,7 +1,11 @@
-[gd_resource type="StandardMaterial3D" format=3]
+[gd_resource type="ShaderMaterial" load_steps=2 format=3]
+
+[ext_resource type="Shader" path="res://map/shaders/camada_2l.gdshader" id="1_sh"]
 
 [resource]
-cull_mode = 2
-vertex_color_use_as_albedo = true
-albedo_color = Color(0.996078, 0.996078, 0.996078, 1)
-roughness = 0.8
+render_priority = 0
+shader = ExtResource("1_sh")
+shader_parameter/albedo = Color(0.996078, 0.996078, 0.996078, 1)
+shader_parameter/use_vcol = true
+shader_parameter/roughness = 0.8
+shader_parameter/degraus = 6.0

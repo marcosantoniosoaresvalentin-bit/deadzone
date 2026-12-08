@@ -171,10 +171,14 @@ func _take_over(world: Node3D, keys: Dictionary) -> void:
 				var m := mi.mesh
 				if m == null:
 					continue
+				var hid := 0
 				for s in m.get_surface_count():
 					var mat := m.surface_get_material(s)
 					if mat == m_door or mat == m_knob:
 						mi.set_surface_override_material(s, _hidden)
+						hid += 1
+				if hid == m.get_surface_count():
+					mi.visible = false          # só tinha folha e maçaneta: nem desenha (menos chamadas de desenho)
 			elif c is StaticBody3D and c.name == "colisao":
 				for cs in c.get_children():
 					var col := cs as CollisionShape3D

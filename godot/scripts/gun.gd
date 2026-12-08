@@ -42,6 +42,12 @@ var ads := false
 var reloading := false
 var rl_t := 0.0
 var rl_len := 1.0
+var rl_in := 0.75               # quando o pente encaixa (a munição entra aqui, não no fim)
+var rl_done := false            # munição já entrou nesta recarga
+var rl_snd := ""                # som desta recarga (tocado em duas partes, junto com a mão)
+var rl_cut := -1.0              # fim da 1ª parte do som (tirando o pente)
+var rl_p2 := -1.0               # quando começa a 2ª parte (colocando o pente)
+var rl_w = null                 # arma que está sendo recarregada
 var cd := 0.0
 var bloom := 0.0
 var ready_t := 9.0
@@ -275,7 +281,7 @@ func equip(i: int) -> void:
 		inv.hand = i
 		draw_t = 0.35
 		_play(snd2, "sacar", -6.0)
-	reloading = false
+	_cancel_reload()
 	ads = false
 	refresh()
 
@@ -288,7 +294,7 @@ func equip_throw(key: String) -> void:
 		_throw(2)
 	throw_key = key
 	inv.hand = -1
-	reloading = false
+	_cancel_reload()
 	ads = false
 	draw_t = 0.3
 	refresh()
@@ -451,8 +457,7 @@ func _process_dz(dt: float) -> void:
 	_update_aim()
 	if reloading:
 		rl_t += dt
-		if rl_t >= rl_len:
-			_finish_reload()
+		_reload_tick()
 	# sem arma na mão: soco
 	var fists: bool = not has_weapon() and throw_key == "" and on_ground and not prone and not healing and player.veh == null
 	if _mounting and float(player.get("mount_t")) <= 0.0:
@@ -885,6 +890,15 @@ func remote_shot_sound(at: Vector3, wid: String) -> void:
 	a.play()
 	a.finished.connect(a.queue_free)
 
+## som da recarga em duas partes, no ritmo da mão: [fim da 1ª parte (pente saindo), começo da 2ª parte,
+## estalo do pente encaixando] (segundos no arquivo de som)
+const RL_SND := {
+	"recarga_fuzil": [0.5, 0.80, 0.90],
+	"recarga_pistola": [0.75, 0.86, 0.96],
+	"recarga_sniper": [0.6, 1.12, 1.22],
+}
+const RL_IN := 0.75             # a mão encaixa o pente em 75% da recarga (igual à animação da mão)
+
 func reload() -> void:
 	if not has_weapon() or reloading or draw_t > 0.0:
 		return
@@ -895,28 +909,79 @@ func reload() -> void:
 	reloading = true
 	rl_t = 0.0
 	rl_len = W.reload
+	rl_w = w
+	rl_done = false
+	rl_cut = -1.0
+	rl_p2 = -1.0
 	ads = false
 	match String(W.kind):
 		"pistol":
-			_play(snd2, "recarga_pistola", -2.0)
+			rl_snd = "recarga_pistola"
 		"sniper":
-			_play(snd2, "recarga_sniper", -2.0)
+			rl_snd = "recarga_sniper"
 		"shotgun":
-			_play(snd2, "escopeta_cartucho", -2.0)
+			rl_snd = "escopeta_cartucho"
 		_:
-			_play(snd2, "recarga_fuzil", -2.0)
+			rl_snd = "recarga_fuzil"
+	# escopeta: cartuchos entram um por um e a munição conta na bombada do fim
+	rl_in = rl_len if W.kind == "shotgun" else rl_len * RL_IN
+	_play(snd2, rl_snd, -2.0)
+	if RL_SND.has(rl_snd):
+		var sp: Array = RL_SND[rl_snd]
+		rl_cut = float(sp[0])
+		rl_p2 = maxf(rl_cut, rl_in - (float(sp[2]) - float(sp[1])))
 
-func _finish_reload() -> void:
-	reloading = false
-	if not has_weapon():
+## recarga andando: corta o som do pente saindo, toca o do pente entrando na hora em que a mão encaixa,
+## e a munição entra no estalo (trocar de arma depois disso não perde a recarga)
+func _reload_tick() -> void:
+	var st := _snd(rl_snd)
+	if rl_cut >= 0.0 and rl_t >= rl_cut:
+		rl_cut = -1.0
+		if snd2.stream == st:
+			snd2.stop()
+	if rl_p2 >= 0.0 and rl_t >= rl_p2:
+		var late := rl_t - rl_p2           # o quadro passou do ponto: começa o som um pouco adiante
+		rl_p2 = -1.0
+		snd2.stream = st
+		snd2.volume_db = -2.0
+		snd2.pitch_scale = 1.0
+		snd2.play(float(RL_SND[rl_snd][1]) + late)
+	if not rl_done and rl_t >= rl_in:
+		_commit_reload()
+	if rl_t >= rl_len:
+		_finish_reload()
+
+## munição do bolso para o pente
+func _commit_reload() -> void:
+	rl_done = true
+	if not has_weapon() or not is_same(inv.weapon(), rl_w):
 		return
 	var w: Dictionary = inv.weapon()
 	var W: Dictionary = DZItems.WEAPONS[w.id]
 	var need: int = int(W.mag) - int(w.mag)
 	var got: int = inv.take("ammo:" + String(W.cal), need)
 	w.mag = int(w.mag) + got
+
+func _finish_reload() -> void:
+	if reloading and not rl_done:
+		_commit_reload()
+	reloading = false
+	rl_w = null
+	if not has_weapon():
+		return
+	var W: Dictionary = DZItems.WEAPONS[inv.weapon().id]
 	if W.kind == "shotgun":
 		_play(snd2, "escopeta_bomba", -2.0)
+
+## trocou de arma (ou guardou) no meio da recarga: se o pente ainda não encaixou, a recarga se perde
+## e o som dela para (senão tocaria o pente entrando sem a munição entrar)
+func _cancel_reload() -> void:
+	if reloading and not rl_done and rl_snd != "" and snd2.stream == _snd(rl_snd):
+		snd2.stop()
+	reloading = false
+	rl_w = null
+	rl_cut = -1.0
+	rl_p2 = -1.0
 
 # ---------------- efeitos ----------------
 ## traçante de a até b; strong = tiro vindo em você (mais grosso e mais lento: dá para ver de onde vem)

@@ -13,6 +13,14 @@ varying vec3 wn;
 void vertex() {
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	// 1 passo do buffer de profundidade para trás: estrada, calçada e piso que encostam no chão ficam
+	// sempre na frente (sem piscar). A imagem não muda, só a profundidade (camada.gdshaderinc).
+	vec4 v = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
+	if (PROJECTION_MATRIX[3][3] < 0.5) {
+		float n = abs(PROJECTION_MATRIX[3][2]) / (abs(PROJECTION_MATRIX[2][2]) + 1.0);
+		v.xyz *= 1.0 + min(max(-v.z, 0.001) / (max(n, 0.001) * 16777216.0), 0.02);
+	}
+	POSITION = PROJECTION_MATRIX * v;
 }
 void fragment() {
 	vec2 p = wp.xz;
