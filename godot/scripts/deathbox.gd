@@ -357,6 +357,7 @@ func _process_dz(dt: float) -> void:
 	var now := Time.get_ticks_msec()
 	var cam := get_viewport().get_camera_3d()
 	var cp: Vector3 = cam.global_position if cam else Vector3.ZERO
+	var made := 0
 	for bid in boxes.keys():
 		var b: Dictionary = boxes[bid]
 		var age := float(now - int(b.t0)) / 1000.0
@@ -372,7 +373,11 @@ func _process_dz(dt: float) -> void:
 			continue
 		var d := (b.pos as Vector3).distance_to(cp)
 		if d < SHOW and b.node == null:
-			b.node = _node(b)
+			if made < 1:
+				b.node = _node(b)      # uma caixa nova por quadro (várias de uma vez travavam o quadro)
+				made += 1
+			else:
+				_t = 0.0               # faltou alguma: continua no próximo quadro
 		elif d > SHOW + 20.0 and b.node != null:
 			(b.node as Node).queue_free()
 			b.node = null

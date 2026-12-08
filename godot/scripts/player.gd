@@ -1973,10 +1973,14 @@ func drop_armor(t: String) -> void:
 		_shed("mochila%d" % inv.bag, 1, {})
 		inv.bag = 0
 
-func _physics_process(dt: float) -> void:
+## O jogador (e a câmera presa nele) anda a cada quadro desenhado, não no passo fixo da física (60 por segundo):
+## com o celular desenhando 45 ou 50 quadros por segundo, uns quadros tinham 2 passos de física e outros 1, e o
+## personagem e a câmera andavam aos trancos (o mesmo acima de 60: quadro sem passo = imagem parada). O tempo de
+## um quadro lento conta no máximo 50 ms (como antes: no máximo 3 passos de física por quadro).
+func _process(dt: float) -> void:
 	var t0 := Time.get_ticks_usec()
 	if int(inv.bag) != _bag_on:
 		_bag_on = int(inv.bag)
 		preload("res://scripts/mochila.gd").wear(model, _bag_on, load("res://scripts/outfit.gd").bag_skin(_bag_on))
-	_physics_process_dz(dt)
-	preload("res://scripts/perf.gd").add("jogador(f)", t0)
+	_physics_process_dz(minf(dt, 0.05))
+	preload("res://scripts/perf.gd").add("jogador", t0)

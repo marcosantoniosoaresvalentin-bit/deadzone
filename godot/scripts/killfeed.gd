@@ -49,13 +49,20 @@ func weapon_icon(w: String) -> Texture2D:
 					var bb := img.get_used_rect()
 					if bb.size.x > 0:
 						img = img.get_region(bb)
-					for y in img.get_height():
-						for x in img.get_width():
-							var a := img.get_pixel(x, y).a
-							img.set_pixel(x, y, Color(1, 1, 1, a))
+					# tudo branco mantendo a transparência (contraste zero = cinza, depois o brilho em dobro = branco),
+					# feito pelo motor de uma vez (pixel por pixel no script travava o quadro do primeiro abate)
+					img.adjust_bcs(1.0, 0.0, 1.0)
+					img.adjust_bcs(2.1, 1.0, 1.0)
 					tex = ImageTexture.create_from_image(img)
 	_sil[w] = tex
 	return tex
+
+## na entrada da partida: fotos e desenhos de todas as armas prontos (o primeiro abate com cada arma não monta nada)
+func warm() -> void:
+	for i in PICS:
+		pic(i)
+	for w in ["soco", "veiculo"] + preload("res://scripts/items.gd").WEAPONS.keys():
+		weapon_icon(String(w))
 
 func add(k: Dictionary, v: Dictionary, w: String, knock: bool) -> void:
 	list.push_front({"k": k, "v": v, "w": w, "knock": knock, "t": Time.get_ticks_msec()})

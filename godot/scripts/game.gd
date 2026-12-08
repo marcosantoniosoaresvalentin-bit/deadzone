@@ -200,22 +200,69 @@ static func fps_cap() -> int:
 		return 60 if settings.get("fps60", true) else 30
 	return int(v)
 
-## Dois limitadores juntos (o limite de FPS do Godot dormindo até a hora do quadro + a sincronia vertical
-## esperando a tela) brigavam: qualquer atraso no sono perdia a batida da tela e o quadro esperava a próxima,
-## e o FPS caía para a metade (60 virava 30). Agora só um manda: limite igual ou acima do que a tela mostra =
-## só a sincronia da tela; limite abaixo = só o limite do jogo (o Android não rasga a imagem sem a sincronia).
+## RITMO DOS QUADROS. Dois limitadores juntos (o limite de FPS do Godot dormindo até a hora do quadro + a sincronia
+## vertical esperando a tela) brigavam: qualquer atraso no sono perdia a batida da tela e o quadro esperava a próxima.
+## No computador: limite igual ou acima do que a tela mostra = só a sincronia da tela; abaixo = só o limite do jogo.
+## No Android (modo gráfico do jogo) a sincronia com a tela fica SEMPRE ligada (o Godot só consegue desligar no
+## Vulkan): numa tela de 90 Hz com limite de 60 cada quadro aparecia por 1 ou 2 batidas da tela (11 e 22 ms,
+## alternando) e a imagem dava trancos mesmo com 60 no marcador. Agora o jogo pede ao Android a taxa da tela igual
+## ao limite (60 Hz para 60 FPS, como os outros jogos fazem; o sistema troca a tela enquanto o jogo está aberto) e,
+## com a tela já na taxa certa, só a sincronia da tela manda (cada quadro exatamente uma batida).
+static var screen_hz := 0          # taxa da tela agora (o painel de desempenho mostra)
+static var _hz_t := 0
 static func apply_fps() -> void:
+	_ask_hz(fps_cap())
+	_pace()
+	Engine.max_physics_steps_per_frame = 3
+
+static func _pace() -> void:
 	var cap := fps_cap()
 	var hz := roundi(DisplayServer.screen_get_refresh_rate())
 	if hz <= 0:
 		hz = 60
+	screen_hz = hz
 	if cap >= hz - 2:
 		Engine.max_fps = 0
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED)
 	else:
 		Engine.max_fps = cap
-		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
-	Engine.max_physics_steps_per_frame = 3
+		if OS.get_name() != "Android":
+			DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+
+## a tela troca de taxa um pouco depois do pedido (e o sistema pode mudar sozinho): confere de vez em quando
+static func pace_tick() -> void:
+	var now := Time.get_ticks_msec()
+	if now - _hz_t < 1000:
+		return
+	_hz_t = now
+	if roundi(DisplayServer.screen_get_refresh_rate()) != screen_hz:
+		_pace()
+
+## pede ao Android a taxa da tela (Surface.setFrameRate, Android 11+): 30 e 60 FPS = 60 Hz; 90/120 = o próprio
+## valor. Sem o recurso (Android antigo, computador) não faz nada; erro do lado do Java não derruba o jogo.
+static func _ask_hz(cap: int) -> void:
+	if OS.get_name() != "Android" or not Engine.has_singleton("AndroidRuntime"):
+		return
+	var rt = Engine.get_singleton("AndroidRuntime")
+	var act = rt.call("getActivity")
+	if act == null or not act.call("has_java_method", "getGodot"):
+		return
+	var gd = act.call("getGodot")
+	if gd == null or not gd.call("has_java_method", "getRenderView"):
+		return
+	var rv = gd.call("getRenderView")
+	if rv == null or not rv.call("has_java_method", "getView"):
+		return
+	var sv = rv.call("getView")
+	if sv == null or not sv.call("has_java_method", "getHolder"):
+		return
+	var sh = sv.call("getHolder")
+	if sh == null or not sh.call("has_java_method", "getSurface"):
+		return
+	var sf = sh.call("getSurface")
+	if sf == null or not sf.call("has_java_method", "setFrameRate") or not bool(sf.call("isValid")):
+		return
+	sf.call("setFrameRate", float(60 if cap <= 60 else cap), 0)      # 0 = FRAME_RATE_COMPATIBILITY_DEFAULT
 
 ## Godot 4.7: as malhas com ossos dos modelos importados (.glb) chegam com o caminho do esqueleto vazio e
 ## aí ficam paradas na pose de modelagem (o 4.3 preenchia ".."). Toda malha com ossos que entra na cena

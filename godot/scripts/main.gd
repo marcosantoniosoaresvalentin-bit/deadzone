@@ -52,6 +52,7 @@ const QN := ["Baixa", "Média", "Alta"]
 
 func _ready() -> void:
 	Game.init()
+	preload("res://scripts/keep.gd").ensure()     # sons, ícones, telas: já vêm da tela de carregamento (aqui só confere)
 	if Game.music:
 		Game.music.stop()     # a partida começou: a música some devagar
 	_environment()
@@ -298,6 +299,7 @@ func _ready() -> void:
 		player.knock_cb = func(): return bots.standing_mates() > 0
 		feed = load("res://scripts/killfeed.gd").new()
 		add_child(feed)
+		feed.warm()
 		pings = load("res://scripts/pings.gd").new()
 		add_child(pings)
 		pings.setup(self)

@@ -16,6 +16,9 @@ var _gpu := 0.0
 var _rcpu := 0.0
 var _worst := 0.0
 var _tap_ms := -1000
+var _ema := 16.7          # tempo médio do quadro (ms), para achar os engasgos
+var _hitch := 0           # quadros bem mais lentos que a média (desde a última atualização do painel)
+var _reask := 0           # voltou de segundo plano: pede de novo a taxa da tela daqui a uns quadros
 const PERF = preload("res://scripts/perf.gd")
 
 func _ready() -> void:
@@ -103,11 +106,25 @@ func _input(e: InputEvent) -> void:
 		PERF.on = info.visible
 		PERF.acc.clear()
 
+## voltou do segundo plano: a tela do jogo é recriada e o pedido da taxa da tela se perde
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_RESUMED or what == NOTIFICATION_APPLICATION_FOCUS_IN:
+		_reask = 30
+
 func _process(dt: float) -> void:
 	pill.visible = bool(Game.settings.get("show_fps", true))
 	info.visible = info.visible and pill.visible
 	_acc += dt
 	_frames += 1
+	Game.pace_tick()
+	if _reask > 0:
+		_reask -= 1
+		if _reask == 0:
+			Game.apply_fps()
+	var fms := dt * 1000.0
+	if fms > maxf(_ema * 1.8, _ema + 8.0):
+		_hitch += 1
+	_ema = lerpf(_ema, minf(fms, 100.0), 0.05)
 	if info.visible:
 		var vr := get_viewport().get_viewport_rid()
 		_cpu += Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0
@@ -117,11 +134,11 @@ func _process(dt: float) -> void:
 		_worst = maxf(_worst, dt * 1000.0)
 	if _acc >= 0.5 and info.visible:
 		var n := float(maxi(1, _frames))
-		info.text = "quadro %.0f ms (pior %.0f) | processo %.1f | física %.1f x%d | desenho %.1f | vídeo %.1f\n%d desenhos | %d mil triângulos | %d objetos | qualidade %s" % [
-			_acc * 1000.0 / n, _worst, _cpu / n, _phy / n, Engine.physics_ticks_per_second / maxi(1, roundi(n / _acc)) if _acc > 0.0 else 0,
+		info.text = "quadro %.0f ms (pior %.0f) | engasgos %d | processo %.1f | física %.1f x%d | desenho %.1f | vídeo %.1f\n%d desenhos | %d mil triângulos | %d objetos | qualidade %s | tela %d Hz" % [
+			_acc * 1000.0 / n, _worst, _hitch, _cpu / n, _phy / n, Engine.physics_ticks_per_second / maxi(1, roundi(n / _acc)) if _acc > 0.0 else 0,
 			_rcpu / n, _gpu / n,
 			Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000.0),
-			Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME), ["Baixa", "Média", "Alta", "?"][clampi(int(get_tree().current_scene.get("quality")) if get_tree().current_scene and get_tree().current_scene.get("quality") != null else 3, 0, 3)]]
+			Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME), ["Baixa", "Média", "Alta", "?"][clampi(int(get_tree().current_scene.get("quality")) if get_tree().current_scene and get_tree().current_scene.get("quality") != null else 3, 0, 3)], Game.screen_hz]
 		# sistemas que mais pesam (ms por quadro); "resto" é o motor: animação dos bonecos, interface, etc.
 		var ks: Array = PERF.acc.keys()
 		ks.sort_custom(func(a, b): return PERF.acc[a] > PERF.acc[b])
@@ -135,11 +152,12 @@ func _process(dt: float) -> void:
 			line += "%s %.1f | " % [k, float(PERF.acc[k]) / 1000.0 / n]
 		info.text += "\n" + line + "resto %.1f" % maxf(0.0, _cpu / n - sum)
 		PERF.acc.clear()
-		_cpu = 0.0; _phy = 0.0; _gpu = 0.0; _rcpu = 0.0; _worst = 0.0
+		_cpu = 0.0; _phy = 0.0; _gpu = 0.0; _rcpu = 0.0; _worst = 0.0; _hitch = 0
 	if _acc >= 0.5:
 		var fps := roundi(_frames / _acc)
 		_acc = 0.0
 		_frames = 0
+		_hitch = 0
 		num.text = "%d FPS" % fps
 		var c := Color("3ddc84") if fps >= 50 else (Color("ffc933") if fps >= 30 else Color("ff4d4d"))
 		(dot.get_theme_stylebox("panel") as StyleBoxFlat).bg_color = c

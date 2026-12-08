@@ -1,0 +1,83 @@
+## O QUE A PARTIDA USA, CARREGADO ANTES DE ELA COMEÇAR: sons (tiro, granada, porta, passos, vidro, veículos, águia),
+## ícones do HUD e do loot, fotos do chat de abates, escudo, modelos de itens e os scripts das telas que abrem no meio do
+## jogo (mochila, emotes, fim). Antes cada um era lido do disco na primeira vez que aparecia, e no celular cada leitura
+## dessas era um engasgo no meio da partida. Agora tudo vai junto com os blocos do mapa na tela de carregamento (em
+## segundo plano) e fica guardado na memória até o jogo fechar; o load() de depois só acha pronto.
+extends RefCounted
+
+## pastas inteiras (com subpastas)
+const DIRS := ["res://assets/sfx", "res://assets/icons/hud", "res://assets/icons/loot", "res://assets/ui/fotos",
+	"res://assets/shield", "res://assets/emotes", "res://assets/fx"]
+## arquivos soltos; terminando em "_" = todos da pasta que começam assim
+const FILES := ["res://assets/ui/moeda_dz.png", "res://assets/items/remedio_frasco.res", "res://assets/items/remedio_tampa.res",
+	"res://assets/items/remedio_comprimido.res", "res://assets/items/lata_energetico.res", "res://assets/items/lootbox.glb",
+	"res://assets/items/mochila1.res", "res://assets/items/mochila2.res", "res://assets/items/mochila3.res",
+	"res://assets/pet/aguia.glb", "res://assets/pet/aguia.gdshader", "res://assets/pet/aguia_aguia_0.jpg",
+	"res://assets/pet/aguia_aguia_1.jpg", "res://assets/pet/aguia_aguia_2.jpg", "res://assets/vehicles/canopy.gdshader",
+	"res://assets/vehicles/skins/chute_",
+	# scripts que a partida só abria na hora: fim da partida, assistir depois de morrer, configurações pelo HUD,
+	# física da mochila nas costas e tecido das roupas
+	"res://scripts/match_end.gd", "res://scripts/match_result.gd", "res://scripts/spectator.gd",
+	"res://scripts/settings_screen.gd", "res://scripts/mochila_fis.gd", "res://scripts/outfit_cloth.gd"]
+const EXT := ["ogg", "wav", "png", "jpg", "jpeg", "svg", "webp", "res", "tres", "glb", "gd", "gdshader"]
+
+static var keep := {}          # caminho -> recurso (segura na memória)
+static var _list := PackedStringArray()
+static var _asked := false
+
+static func paths() -> PackedStringArray:
+	if _list.is_empty():
+		var out := PackedStringArray()
+		for d in DIRS:
+			_walk(d, out)
+		for f in FILES:
+			if f.ends_with("_"):
+				var dir: String = f.get_base_dir()
+				for n in ResourceLoader.list_directory(dir):
+					if n.begins_with(f.get_file()) and n.get_extension().to_lower() in EXT:
+						out.append(dir.path_join(n))
+			elif ResourceLoader.exists(f):
+				out.append(f)
+		_list = out
+	return _list
+
+static func _walk(d: String, out: PackedStringArray) -> void:
+	for n in ResourceLoader.list_directory(d):
+		if n.ends_with("/"):
+			_walk(d.path_join(n.trim_suffix("/")), out)
+		elif n.get_extension().to_lower() in EXT:
+			out.append(d.path_join(n))
+
+## pede tudo em segundo plano (vai junto com os blocos do mapa)
+static func request() -> void:
+	if _asked:
+		return
+	_asked = true
+	for p in paths():
+		if not keep.has(p):
+			ResourceLoader.load_threaded_request(p)
+
+## guarda o que já terminou; devolve quanto já está pronto (0..1)
+static func collect() -> float:
+	var ps := paths()
+	if ps.is_empty():
+		return 1.0
+	var n := 0
+	for p in ps:
+		if keep.has(p):
+			n += 1
+			continue
+		var st := ResourceLoader.load_threaded_get_status(p)
+		if st == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			continue
+		keep[p] = ResourceLoader.load_threaded_get(p) if st == ResourceLoader.THREAD_LOAD_LOADED else null
+		n += 1
+	return float(n) / ps.size()
+
+## partida aberta sem a tela de carregamento (testes, reabrir): carrega agora o que faltar
+static func ensure() -> void:
+	if _asked:
+		collect()
+	for p in paths():
+		if not keep.has(p):
+			keep[p] = load(p)

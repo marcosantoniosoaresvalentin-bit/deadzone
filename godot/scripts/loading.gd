@@ -10,6 +10,7 @@ const TIPS := ["Abaixe atrás de muros e carros para recarregar com segurança."
 	"No avião, toque em Seguir para pular junto com o parceiro."]
 const SCENE := "res://scenes/Match.tscn"
 const ISLAND := "res://scenes/Espera.tscn"
+const KEEP = preload("res://scripts/keep.gd")
 var bar: Panel
 var island := false          # Battle Royale: primeiro a ilha de espera (a partida continua carregando por trás)
 var pc: Label
@@ -57,6 +58,7 @@ func _ready() -> void:
 	pc.size = Vector2(60, 24)
 	pc.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	ResourceLoader.load_threaded_request(SCENE)
+	KEEP.request()
 	if island:
 		ResourceLoader.load_threaded_request(ISLAND)
 	if Game.sel.tab != "tr":          # o campo de treino não usa os blocos da ilha
@@ -91,7 +93,12 @@ func _process(dt: float) -> void:
 		if s2 == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
 			all = false
 	if paths.size() > 0:
-		target += 0.78 * done / paths.size()
+		target += 0.72 * done / paths.size()
+	# sons, ícones e o resto que a partida usa (keep.gd): tudo pronto antes de entrar
+	var kd := KEEP.collect()
+	target += 0.06 * kd
+	if kd < 1.0:
+		all = false
 	if st == ResourceLoader.THREAD_LOAD_LOADED and all:
 		target = 1.0
 	shown = move_toward(shown, target, dt * 0.9)

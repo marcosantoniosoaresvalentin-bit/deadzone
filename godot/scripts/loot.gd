@@ -22,6 +22,11 @@ var shown := {}          # ids com objeto 3D agora
 var _vis_ids: Array = []  # fila da checagem "a câmera enxerga?"
 var _vis_i := 0
 var _w_total := 0.0
+## criar dezenas de objetos 3D de uma vez (pousar numa cidade) travava o quadro: os itens que entram no raio vão para
+## uma fila (os mais perto primeiro) e saem poucos por quadro; os que somem de longe ficam guardados para reaproveitar
+const PER_FRAME := 6
+var _pend: Array = []        # [distância, id], o mais perto no fim
+var _pool: Array = []        # objetos 3D de itens que sumiram (escondidos, prontos para outro item)
 
 ## sem o loot do mapa (campo de treino: os itens ficam nas mesas)
 func setup_empty(p: Node3D) -> void:
@@ -141,8 +146,16 @@ func remove(id: int) -> Dictionary:
 	if grid.has(c):
 		(grid[c] as Array).erase(id)
 	if it.node and is_instance_valid(it.node):
-		(it.node as Node).queue_free()
+		_drop_node(it.node)
 	return it
+
+## objeto 3D que saiu: guarda (escondido) para o próximo item; o saco de moedas é outro tipo e vai embora
+func _drop_node(nd: Node) -> void:
+	if nd is MeshInstance3D and _pool.size() < 96:
+		(nd as MeshInstance3D).visible = false
+		_pool.append(nd)
+	else:
+		nd.queue_free()
 
 ## itens perto de um ponto (mesmo andar e à vista: parede, piso e porta fechada no meio escondem),
 ## do mais perto para o mais longe
@@ -239,15 +252,22 @@ func _show(id: int) -> void:
 		it.node = mb
 		shown[id] = true
 		return
-	var mi := MeshInstance3D.new()
+	var mi: MeshInstance3D = null
+	while mi == null and not _pool.is_empty():
+		mi = _pool.pop_back()
+		if not is_instance_valid(mi):
+			mi = null
+	if mi == null:
+		mi = MeshInstance3D.new()
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mi)
 	mi.mesh = DZModels.item(key)
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var b := Basis(Vector3.UP, it.rot)
 	if DZItems.WEAPONS.has(key):
 		b = b * Basis(Vector3(0, 0, 1), PI * 0.5)    # arma deitada de lado
 	var a: AABB = Transform3D(b, Vector3.ZERO) * mi.mesh.get_aabb()
-	add_child(mi)
 	mi.global_transform = Transform3D(b, it.pos - Vector3(0, a.position.y - 0.005, 0))
+	mi.visible = true
 	it.node = mi
 	shown[id] = true
 
@@ -268,6 +288,13 @@ func _process_dz(dt: float) -> void:
 	if player == null:
 		return
 	_occlude()
+	var k := PER_FRAME
+	while k > 0 and not _pend.is_empty():
+		var e: Array = _pend.pop_back()
+		var pid: int = e[1]
+		if items.has(pid) and items[pid].node == null:
+			_show(pid)
+			k -= 1
 	_t -= dt
 	if _t > 0.0:
 		return
@@ -277,9 +304,10 @@ func _process_dz(dt: float) -> void:
 	for id in shown.keys():
 		var it: Dictionary = items[id]
 		if (it.pos as Vector3).distance_to(p) > HIDE and it.node:
-			(it.node as Node).queue_free()
+			_drop_node(it.node)
 			it.node = null
 			shown.erase(id)
+	_pend.clear()
 	if p.y > 250.0:
 		return          # no avião / bem alto: não precisa
 	var c := _cell(p)
@@ -293,7 +321,8 @@ func _process_dz(dt: float) -> void:
 				var it: Dictionary = items[id]
 				var d := (it.pos as Vector3).distance_to(p)
 				if d < SHOW and it.node == null:
-					_show(id)
+					_pend.append([d, id])
+	_pend.sort_custom(func(x, y): return x[0] > y[0])
 
 func _process(dt: float) -> void:
 	var t0 := Time.get_ticks_usec()
