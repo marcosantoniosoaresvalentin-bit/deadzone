@@ -1,0 +1,85 @@
+// Material único da PP-19 do Deadzone (montada por tools/build_pp19.gd). Cada vértice traz:
+//  COLOR.r = peça: 0 aço estampado preto fosfatizado, 1 latão dos cartuchos, 2 polímero ameixa pontilhado,
+//            3 aço fosfatizado, 4 aço polido, 5 borracha, 6 ponto ciano da massa, 7 furo escuro, 8 polímero ameixa,
+//            9 aço preto
+//  COLOR.g = quina (ali o acabamento gasta: aço claro debaixo do fosfato, polímero desbotado)
+//  COLOR.b = oclusão dos cantos (feita no computador)
+// Texturas de detalhe (as da M4, repetem a cada 5 cm): tex_n = relevo fino (RG) e pontilhado (BA);
+// tex_v = manchas (R), desgaste (G), variação da rugosidade (B) e riscos finos (A).
+shader_type spatial;
+render_mode cull_back;
+
+uniform sampler2D tex_n : filter_linear_mipmap, repeat_enable;
+uniform sampler2D tex_v : filter_linear_mipmap, repeat_enable;
+uniform float clarear : hint_range(0.5, 4.0) = 1.35;
+
+const vec3 COR[10] = vec3[10](
+	vec3(0.040, 0.040, 0.043),
+	vec3(0.55, 0.38, 0.14),
+	vec3(0.070, 0.015, 0.022),
+	vec3(0.050, 0.051, 0.053),
+	vec3(0.48, 0.49, 0.51),
+	vec3(0.024, 0.024, 0.025),
+	vec3(0.10, 0.85, 1.0),
+	vec3(0.005, 0.005, 0.005),
+	vec3(0.088, 0.019, 0.028),
+	vec3(0.030, 0.031, 0.034)
+);
+// rugosidade, metal, quanto a quina gasta
+const vec3 PAR[10] = vec3[10](
+	vec3(0.50, 0.45, 0.7),
+	vec3(0.35, 1.0, 0.0),
+	vec3(0.86, 0.0, 0.1),
+	vec3(0.38, 0.75, 0.85),
+	vec3(0.22, 1.0, 0.0),
+	vec3(0.88, 0.0, 0.0),
+	vec3(0.50, 0.0, 0.0),
+	vec3(0.95, 0.0, 0.0),
+	vec3(0.60, 0.0, 0.3),
+	vec3(0.50, 0.35, 0.6)
+);
+// cor da quina gasta (rgb) e se ali aparece metal (a)
+const vec4 GASTO[10] = vec4[10](
+	vec4(0.38, 0.38, 0.40, 1.0),
+	vec4(0.55, 0.38, 0.14, 1.0),
+	vec4(0.11, 0.05, 0.055, 0.0),
+	vec4(0.36, 0.37, 0.39, 1.0),
+	vec4(0.48, 0.49, 0.51, 1.0),
+	vec4(0.03, 0.03, 0.03, 0.0),
+	vec4(0.10, 0.85, 1.0, 0.0),
+	vec4(0.005, 0.005, 0.005, 0.0),
+	vec4(0.14, 0.06, 0.065, 0.0),
+	vec4(0.40, 0.40, 0.42, 1.0)
+);
+
+void fragment() {
+	int id = clamp(int(COLOR.r * 15.0 + 0.5), 0, 9);
+	vec4 dn = texture(tex_n, UV);
+	vec4 dv = texture(tex_v, UV);
+	vec3 par = PAR[id];
+	vec4 gw = GASTO[id];
+	// ícone do inventário (clarear alto): o preto vira um cinza que lê no fundo escuro; a ameixa clareia menos e
+	// perde um pouco da cor (clareada inteira ficava vermelha)
+	float icon = smoothstep(2.0, 3.0, clarear);
+	bool plum = id == 2 || id == 8;
+	float cl = plum ? mix(clarear, 1.35 + (clarear - 1.35) * 0.35, icon) : clarear * (1.0 + 0.45 * icon);
+	vec3 c = COR[id] * cl * (1.0 + (dv.r - 0.5) * 0.22);
+	if (plum) {
+		c = mix(c, vec3(dot(c, vec3(0.3, 0.59, 0.11))), 0.25 * icon);
+	}
+	float w = COLOR.g * par.z * smoothstep(0.40, 0.62, dv.g);
+	float k = max(w, dv.a * par.z * 0.35);
+	c = mix(c, gw.rgb * cl, k);
+	ALBEDO = c;
+	ROUGHNESS = clamp(mix(par.x + (dv.b - 0.5) * 0.18, 0.35, k * gw.a), 0.12, 1.0);
+	METALLIC = mix(par.y, gw.a, k);
+	SPECULAR = 0.5;
+	AO = COLOR.b;
+	AO_LIGHT_AFFECT = 0.3;
+	vec2 g = id == 2 ? dn.ba : dn.rg;
+	NORMAL_MAP = vec3((g - 0.5) * (id == 2 ? 0.75 : 0.4) + 0.5, 1.0);
+	if (id == 6) {
+		ALBEDO = COR[6] * 0.25;
+		EMISSION = COR[6] * 0.9;
+	}
+}

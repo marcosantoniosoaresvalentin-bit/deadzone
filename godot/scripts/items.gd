@@ -51,7 +51,13 @@ const WEAPONS := {
 		"GI": [-6.24, -5.0, -0.8], "GT": [-9.6, -4.3, -2.35],
 		"HG": [7.1, 17.6, -0.05, 2.2], "HK": [-2.9, 1.45], "HP": 20.0, "HF": 25.0, "HT": [4.0, 0.3, -2.5]},
 	"smg_full_east": {"kind": "smg", "name": "PP-19", "snd": "smg762", "pitch": 1.0, "cal": "a9", "mag": 53, "dmg": 17.0, "rate": 0.08, "range": 90.0, "reload": 2.1, "auto": true, "recoil": 0.35,
-		"G": [-12, -7], "F": [14, -1.5], "S": [-12, 5], "R": [-5, 4.5], "M": [22, 0.5]},
+		"G": [-12.36, -7.0], "F": [14.5, -7.7], "S": [-11.3, 6.0], "R": [-5.0, 3.5], "M": [30.0, 0.0],
+		# modelo próprio (tools/build_pp19.gd): centro do furo da alça sextavada SR e ponto ciano da massa de aro SF;
+		# a mão esquerda segura o carregador helicoidal embaixo do cano (HG: eixo e raio dele)
+		"SR": [-11.3, 6.0], "SF": [22.7, 6.0], "RT": 3.5, "ER": 6.5, "IF": 44.0, "MS": 5.5,
+		"GA": [-11.76, -5.0, -14.02, -12.6], "GW": [2.3, 1.5], "GC": -7.6, "GK": [0.8, 3.0], "GP": 0.0,
+		"GI": [-6.24, -5.0, -0.8], "GT": [-9.6, -4.3, -2.35],
+		"HG": [6.0, 21.0, -5.0, 2.85], "HK": [-3.5, 1.75], "HP": 20.0, "HF": 25.0, "HT": [4.0, 0.6, -3.2]},
 	"smg_compact_east": {"kind": "smg", "name": "Micro UZI", "snd": "smg9", "pitch": 1.12, "cal": "a45", "mag": 25, "dmg": 14.0, "rate": 0.06, "range": 70.0, "reload": 1.7, "auto": true, "recoil": 0.3,
 		"G": [0.5, -6], "F": [10, -1.5], "S": [-10, 5], "R": [0, 4.5], "M": [19, 1]},
 	"smg_compact_west": {"kind": "smg", "name": "MP9", "snd": "smg9", "pitch": 1.06, "cal": "a9", "mag": 30, "dmg": 15.0, "rate": 0.07, "range": 80.0, "reload": 1.8, "auto": true, "recoil": 0.3,
