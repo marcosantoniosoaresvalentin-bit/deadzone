@@ -1,26 +1,29 @@
 ## ILHA DE ESPERA do Battle Royale: um mapinha separado (não fica no mapa da partida) onde os jogadores de
-## verdade esperam a partida começar. Tudo feito aqui no código (nada baixado): pátio de concreto com faixas,
-## barracão em arco, torre de controle com bandeiras vermelhas da coroa, placa grande com o nome do jogo,
-## contêineres, barreiras, cerca, morro com torre de rádio, árvores do jogo e o mar em volta.
-## Na frente da torre fica o PÓDIO do Top 3 do Ranking Mundial: três pedestais (o 1º no meio, mais alto), cada
-## um com o personagem e a roupa que o jogador está usando, parado respirando, com o nome em cima da cabeça.
+## verdade esperam a partida começar. A ilha é uma cena pronta (assets/ilha/ilha.scn, montada por
+## tools/build_ilha.gd + tools/ilha_obras.gd, tudo feito em código): praça de pedra com rosa dos ventos,
+## palco do Top 3 com arco de flores na frente da cachoeira, farol listrado com escada em caracol, casa do
+## faroleiro, píer com barcos, quiosque de palha, praia com vôlei, guarda-sóis, fogueira e rede, área de
+## diversão (camas elásticas, torre de pular, troncos), balões, mirante no alto do morro, gaivotas e golfinhos.
+## Aqui ela ganha vida: o facho do farol gira, os balões voam em volta, os barcos balançam, as gaivotas
+## circulam, os golfinhos saltam, a cama elástica joga para cima, a bola da praia pode ser chutada; e os sons
+## (mar, cachoeira, fogueira, gaivotas) também são feitos em código (tools/gen_sons_ilha.py).
+## No palco fica o PÓDIO do Top 3 do Ranking Mundial: cada pedestal com o personagem e a roupa que o jogador
+## está usando, parado respirando, com o nome em cima da cabeça.
 ## Quem está procurando partida no mesmo modo aparece andando na ilha (espera_net.gd); o relógio em cima
 ## mostra quanto falta. Acabou: vai para a partida (Loading -> Match), que já estava carregando por trás.
 ## O personagem e os botões são os mesmos da partida (DZPlayer + DZHud): analógico do jeito configurado (corrida
-## Manual/Automática/Mista), pular, agachar, deitar, olhadinha e os passos com o som do chão de cada lugar.
+## Manual/Automática/Mista), pular, agachar, deitar, olhadinha, nadar e os passos com o som do chão de cada lugar.
 extends Node3D
 
 const NET := preload("res://scripts/espera_net.gd")
 const MQTT := preload("res://scripts/mqtt.gd")
+const ILHA := preload("res://assets/ilha/ilha.scn")
+const STEPS := preload("res://scripts/steps.gd")
 const RT := "dz3d/g1/rank/u/"
 const RED := Color(0.78, 0.07, 0.09)
-const RED_D := Color(0.35, 0.02, 0.03)
-const GOLD := Color(1.0, 0.79, 0.2)
-const SILVER := Color(0.78, 0.86, 0.95)
-const BRONZE := Color(0.86, 0.52, 0.27)
-const FLOOR_Y := 0.2
-const PODIUM := Vector3(0, 0, -11)
-const STEPS := preload("res://scripts/steps.gd")
+const SND := "res://assets/sfx/ilha/"
+const SPAWN_Y := 2.3          # praça (piso em y = 2.02)
+const KIND_HALF := 128        # mapa de chão da ilha: 1 pixel por metro, de -128 a +128
 
 var net
 var player: DZPlayer
@@ -30,14 +33,33 @@ var _kb := false             # teclado (teste no computador) mexendo o personage
 var time_lbl: Label
 var count_lbl: Label
 var avatars := {}            # id -> {model, ap, tag, pos, tpos, rot, trot, anim, look}
-var podium := []             # 3 pedestais: {top, node, tag, num, id, look}
+var podium := []             # 3 pedestais: {top, node, tag, id, look}
 var rank := {}               # id -> dados do ranking (nome, pontos, roupa)
 var rmq
 var _rank_t := 0.0
 var _rank_dirty := false
 var _leaving := false
-var _mats := {}
-var _tree_mats: Array[ShaderMaterial] = []
+# peças da ilha que mexem
+var ilha: Node3D
+var _kind_img: Image
+var _facho: Node3D
+var _facho_giro := 0.55
+var _baloes := []            # {node, voo (Array) ou preso}
+var _barcos := []            # {node, boia, y, fase}
+var _bandos := []            # {node, giro}
+var _golfinhos := []         # {node, salto, u, fx}
+var _bola: RigidBody3D
+var _bola_casa := Vector3.ZERO
+var _bola_agua := 0.0
+var _chute_t := 0.0
+var _cama_t := 0.0
+var _gaivota_t := 3.0
+var _t := 0.0
+# sons
+var _ondas: AudioStreamPlayer
+var _pool: Array[AudioStreamPlayer3D] = []
+var _pool_i := 0
+var _snd := {}
 
 func _ready() -> void:
 	Game.init()
@@ -48,6 +70,7 @@ func _ready() -> void:
 	_podium()
 	_player()
 	_ui()
+	_sounds()
 	_rank_net()
 	var mi = Game.sel.get("match", {})
 	var team: Array = [String(Game.profile.id)]
@@ -63,16 +86,18 @@ func _ready() -> void:
 	net.start(team, lead, S)
 
 # ---------------- ambiente ----------------
+## céu azul com nuvens, sol da tarde vindo de lado (a ilha foi feita para essa luz) e névoa leve no horizonte
 func _environment() -> void:
 	var we := WorldEnvironment.new()
 	var env := Environment.new()
 	var sky := Sky.new()
 	var sm := ShaderMaterial.new()
 	sm.shader = preload("res://map/shaders/sky.gdshader")
-	sm.set_shader_parameter("top_color", Color(0.28, 0.5, 0.86))
-	sm.set_shader_parameter("horizon_color", Color(0.74, 0.83, 0.93))
-	sm.set_shader_parameter("ground_horizon", Color(0.74, 0.83, 0.93))
-	sm.set_shader_parameter("ground_bottom", Color(0.66, 0.75, 0.85))
+	sm.set_shader_parameter("top_color", Color(0.2, 0.45, 0.85))
+	sm.set_shader_parameter("horizon_color", Color(0.72, 0.84, 0.95))
+	sm.set_shader_parameter("ground_horizon", Color(0.72, 0.84, 0.95))
+	sm.set_shader_parameter("ground_bottom", Color(0.3, 0.5, 0.65))
+	sm.set_shader_parameter("cobertura", 0.36)
 	var nz := FastNoiseLite.new()
 	nz.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 	nz.frequency = 0.012
@@ -87,640 +112,139 @@ func _environment() -> void:
 	sky.sky_material = sm
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
-	# luz ambiente neutra e sem reflexo do céu (com o céu o concreto e a grama ficavam azulados e estourados)
+	# luz ambiente neutra e sem reflexo do céu (com o céu a pedra e a grama ficavam azuladas e estouradas)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.62, 0.66, 0.72)
-	env.ambient_light_energy = 0.55
+	env.ambient_light_color = Color(0.66, 0.7, 0.76)
+	env.ambient_light_energy = 0.62
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.tonemap_white = 6.0
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.74, 0.83, 0.93)
-	env.fog_density = 0.0025
+	env.fog_light_color = Color(0.74, 0.85, 0.95)
+	env.fog_density = 0.0016
 	env.fog_sky_affect = 0.0
 	we.environment = env
 	add_child(we)
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-48, -40, 0)
-	sun.light_energy = 1.05
+	sun.rotation_degrees = Vector3(-42, 30, 0)
+	sun.light_energy = 1.15
+	sun.light_color = Color(1.0, 0.96, 0.88)
 	sun.shadow_enabled = Game.quality() > 0
 	sun.directional_shadow_max_distance = 70.0
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	add_child(sun)
 
-# ---------------- materiais (texturas feitas aqui) ----------------
-func _noise_tex(freq: float, c0: Color, c1: Color, size := 128) -> ImageTexture:
-	var nz := FastNoiseLite.new()
-	nz.noise_type = FastNoiseLite.TYPE_SIMPLEX
-	nz.frequency = freq
-	nz.fractal_octaves = 4
-	nz.seed = int(freq * 1000.0)
-	var src := nz.get_seamless_image(size, size)
-	var img := Image.create(size, size, false, Image.FORMAT_RGB8)
-	for y in size:
-		for x in size:
-			img.set_pixel(x, y, c0.lerp(c1, clampf(src.get_pixel(x, y).r, 0.0, 1.0)))
-	img.generate_mipmaps()
-	return ImageTexture.create_from_image(img)
-
-func _mat(k: String) -> StandardMaterial3D:
-	if _mats.has(k):
-		return _mats[k]
-	var m := StandardMaterial3D.new()
-	match k:
-		"concreto":
-			m.albedo_texture = _noise_tex(0.05, Color(0.27, 0.265, 0.255), Color(0.43, 0.42, 0.4))
-			m.uv1_triplanar = true
-			m.uv1_scale = Vector3(0.12, 0.12, 0.12)
-			m.roughness = 0.95
-		"concreto_esc":
-			m.albedo_texture = _noise_tex(0.07, Color(0.27, 0.265, 0.26), Color(0.44, 0.43, 0.41))
-			m.uv1_triplanar = true
-			m.uv1_scale = Vector3(0.25, 0.25, 0.25)
-			m.roughness = 0.92
-		"grama":
-			m.albedo_texture = _noise_tex(0.045, Color(0.15, 0.27, 0.08), Color(0.3, 0.43, 0.14))
-			m.uv1_triplanar = true
-			m.uv1_scale = Vector3(0.08, 0.08, 0.08)
-			m.roughness = 1.0
-		"areia":
-			m.albedo_texture = _noise_tex(0.06, Color(0.66, 0.58, 0.42), Color(0.8, 0.73, 0.56))
-			m.uv1_triplanar = true
-			m.uv1_scale = Vector3(0.1, 0.1, 0.1)
-			m.roughness = 1.0
-		"rocha":
-			m.albedo_texture = _noise_tex(0.05, Color(0.3, 0.29, 0.26), Color(0.48, 0.46, 0.42))
-			m.uv1_triplanar = true
-			m.uv1_scale = Vector3(0.06, 0.06, 0.06)
-			m.roughness = 1.0
-		"metal":
-			m.albedo_texture = _ribs(Color(0.5, 0.52, 0.5), Color(0.66, 0.68, 0.66))
-			m.uv1_triplanar = true
-			m.uv1_scale = Vector3(0.6, 0.6, 0.6)
-			m.metallic = 0.55
-			m.roughness = 0.5
-		"aco":
-			m.albedo_color = Color(0.2, 0.21, 0.22)
-			m.metallic = 0.7
-			m.roughness = 0.45
-		"aco_claro":
-			m.albedo_color = Color(0.62, 0.62, 0.6)
-			m.metallic = 0.6
-			m.roughness = 0.45
-		"vidro":
-			m.albedo_color = Color(0.15, 0.28, 0.36, 0.55)
-			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			m.metallic = 0.6
-			m.roughness = 0.08
-		"escuro":
-			m.albedo_color = Color(0.06, 0.06, 0.07)
-			m.roughness = 0.8
-		"amarelo":
-			m.albedo_color = Color(0.95, 0.72, 0.1)
-			m.roughness = 0.8
-		"faixa":
-			m.albedo_texture = _stripes()
-			m.uv1_triplanar = true
-			m.uv1_scale = Vector3(0.7, 0.7, 0.7)
-			m.roughness = 0.8
-		"podio":
-			m.albedo_color = Color(0.08, 0.09, 0.11)
-			m.metallic = 0.8
-			m.roughness = 0.3
-	_mats[k] = m
-	return m
-
-func _ribs(a: Color, b: Color) -> ImageTexture:
-	var img := Image.create(32, 4, false, Image.FORMAT_RGB8)
-	for x in 32:
-		var k := 0.5 + 0.5 * sin(float(x) / 32.0 * TAU * 2.0)
-		for y in 4:
-			img.set_pixel(x, y, a.lerp(b, k))
-	img.generate_mipmaps()
-	return ImageTexture.create_from_image(img)
-
-func _stripes() -> ImageTexture:
-	var img := Image.create(32, 32, false, Image.FORMAT_RGB8)
-	for x in 32:
-		for y in 32:
-			var on := int(floor(float(x + y) / 8.0)) % 2 == 0
-			img.set_pixel(x, y, Color(0.95, 0.72, 0.1) if on else Color(0.06, 0.06, 0.06))
-	img.generate_mipmaps()
-	return ImageTexture.create_from_image(img)
-
-func _cmat(c: Color, emis := 0.0, metal := 0.0) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.albedo_color = c
-	m.metallic = metal
-	m.roughness = 0.5
-	if emis > 0.0:
-		m.emission_enabled = true
-		m.emission = c
-		m.emission_energy_multiplier = emis
-	return m
-
-## bandeira/emblema: fundo vermelho escuro com faixas pretas e a coroa do jogo no meio (desenhada aqui)
-func _emblem_img(w: int, h: int, banner: bool) -> Image:
-	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
-	for y in h:
-		for x in w:
-			var c: Color
-			if banner:
-				var k := float(y) / float(h)
-				c = RED.lerp(RED_D, k * 0.8)
-				if x < w * 0.06 or x > w * 0.94 or y < h * 0.03:
-					c = Color(0.05, 0.05, 0.05)
-			else:
-				c = Color(0, 0, 0, 0)
-			img.set_pixel(x, y, c)
-	# coroa: base, três pontas e as bolinhas em cima
-	var cx := w * 0.5
-	var cy := h * (0.42 if banner else 0.5)
-	var s := w * 0.36
-	var crown := PackedVector2Array([
-		Vector2(-1.0, 0.55), Vector2(-1.0, -0.35), Vector2(-0.5, 0.1), Vector2(0.0, -0.75),
-		Vector2(0.5, 0.1), Vector2(1.0, -0.35), Vector2(1.0, 0.55)])
-	var band := PackedVector2Array([Vector2(-1.0, 0.62), Vector2(1.0, 0.62), Vector2(1.0, 0.85), Vector2(-1.0, 0.85)])
-	var col := Color(0.97, 0.95, 0.92) if banner else RED
-	for y in h:
-		for x in w:
-			var p := Vector2((x - cx) / s, (y - cy) / s)
-			if Geometry2D.is_point_in_polygon(p, crown) or Geometry2D.is_point_in_polygon(p, band):
-				img.set_pixel(x, y, col)
-			for b in [Vector2(-1.0, -0.47), Vector2(0.0, -0.88), Vector2(1.0, -0.47)]:
-				if p.distance_to(b) < 0.14:
-					img.set_pixel(x, y, col)
-			# "V" de asas embaixo da coroa (só na bandeira)
-			if banner:
-				var q := Vector2(p.x, p.y - 1.35)
-				if absf(q.y - absf(q.x) * 0.55) < 0.09 and absf(q.x) < 0.95:
-					img.set_pixel(x, y, Color(0.05, 0.05, 0.05))
-	img.generate_mipmaps()
-	return img
-
-func _banner_mat() -> StandardMaterial3D:
-	if _mats.has("bandeira"):
-		return _mats["bandeira"]
-	var m := StandardMaterial3D.new()
-	m.albedo_texture = ImageTexture.create_from_image(_emblem_img(96, 256, true))
-	m.roughness = 0.9
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_mats["bandeira"] = m
-	return m
-
-# ---------------- peças ----------------
-func _box(size: Vector3, pos: Vector3, mat: Material, collide := true, rot := 0.0, parent: Node3D = null) -> MeshInstance3D:
-	var mi := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = size
-	mi.mesh = bm
-	mi.material_override = mat
-	mi.position = pos
-	mi.rotation.y = rot
-	(parent if parent else self).add_child(mi)
-	if collide:
-		var sb := StaticBody3D.new()
-		var cs := CollisionShape3D.new()
-		var sh := BoxShape3D.new()
-		sh.size = size
-		cs.shape = sh
-		sb.add_child(cs)
-		mi.add_child(sb)
-	return mi
-
-func _cyl(r_top: float, r_bot: float, h: float, pos: Vector3, mat: Material, seg := 32, collide := true) -> MeshInstance3D:
-	var mi := MeshInstance3D.new()
-	var cm := CylinderMesh.new()
-	cm.top_radius = r_top
-	cm.bottom_radius = r_bot
-	cm.height = h
-	cm.radial_segments = seg
-	mi.mesh = cm
-	mi.material_override = mat
-	mi.position = pos
-	add_child(mi)
-	if collide:
-		var sb := StaticBody3D.new()
-		var cs := CollisionShape3D.new()
-		var sh := CylinderShape3D.new()
-		sh.radius = maxf(r_top, r_bot)
-		sh.height = h
-		cs.shape = sh
-		sb.add_child(cs)
-		mi.add_child(sb)
-	return mi
-
-## viga entre dois pontos (torre de rádio, andaime da placa)
-func _beam(a: Vector3, b: Vector3, w: float, mat: Material) -> void:
-	var mi := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(w, w, a.distance_to(b))
-	mi.mesh = bm
-	mi.material_override = mat
-	add_child(mi)
-	var mid := (a + b) * 0.5
-	var up := Vector3.UP if absf((b - a).normalized().dot(Vector3.UP)) < 0.98 else Vector3.RIGHT
-	mi.global_transform = Transform3D(Basis.looking_at(b - a, up), mid)
-
-func _label(text: String, pos: Vector3, size: int, col: Color, title := true, rot := 0.0, parent: Node3D = null) -> Label3D:
-	var l := Label3D.new()
-	l.text = text
-	l.font = Game.font_title if title else Game.font_body
-	l.font_size = size
-	l.pixel_size = 0.01
-	l.modulate = col
-	l.outline_size = 0
-	l.position = pos
-	l.rotation.y = rot
-	l.double_sided = false
-	(parent if parent else self).add_child(l)
-	return l
-
 # ---------------- a ilha ----------------
 func _build() -> void:
-	# mar
-	var sea := MeshInstance3D.new()
-	var pm := PlaneMesh.new()
-	pm.size = Vector2(1600, 1600)
-	pm.subdivide_width = 0
-	sea.mesh = pm
-	var wm := ShaderMaterial.new()
-	wm.shader = load("res://map/shaders/water.gdshader")
-	sea.material_override = wm
-	sea.position = Vector3(0, -1.4, 0)
-	sea.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(sea)
-	# praia e chão de grama
-	_cyl(102, 112, 3.0, Vector3(0, -2.6, 0), _mat("areia"), 48, false)
-	_cyl(88, 100, 2.2, Vector3(0, -1.1, 0), _mat("grama"), 48, false)
-	var ground := StaticBody3D.new()
-	var gs := CollisionShape3D.new()
-	var gsh := CylinderShape3D.new()
-	gsh.radius = 98
-	gsh.height = 2.0
-	gs.shape = gsh
-	gs.position = Vector3(0, -1.0, 0)
-	ground.add_child(gs)
-	ground.set_meta("piso", "grama")
-	add_child(ground)
-	# borda invisível: ninguém cai no mar
-	for i in 24:
-		var a := TAU * i / 24.0
-		var w := StaticBody3D.new()
-		var cs := CollisionShape3D.new()
-		var bs := BoxShape3D.new()
-		bs.size = Vector3(26, 8, 1)
-		cs.shape = bs
-		w.add_child(cs)
-		w.position = Vector3(sin(a) * 84, 3, cos(a) * 84)
-		w.rotation.y = a
-		add_child(w)
-	# pátio de concreto com faixas amarelas
-	_box(Vector3(78, 0.4, 66), Vector3(0, 0.0, 0), _mat("concreto"))
-	for x in [-30.0, 30.0]:
-		_box(Vector3(0.35, 0.02, 60), Vector3(x, FLOOR_Y + 0.01, 0), _mat("amarelo"), false)
-	for k in 9:
-		_box(Vector3(0.3, 0.02, 3.2), Vector3(0, FLOOR_Y + 0.01, 26 - k * 6.0), _mat("amarelo"), false)
-	_box(Vector3(22, 0.02, 0.3), Vector3(-14, FLOOR_Y + 0.01, 10), _mat("amarelo"), false)
-	_box(Vector3(14, 0.02, 0.3), Vector3(20, FLOOR_Y + 0.01, 22), _mat("amarelo"), false)
-	for k in 6:
-		_box(Vector3(0.25, 0.02, 2.0), Vector3(14 + k * 2.4, FLOOR_Y + 0.01, 24), _mat("amarelo"), false, 0.6)
-	_tower(Vector3(0, FLOOR_Y, -26))
-	_hangar(Vector3(25, FLOOR_Y, -14))
-	_billboard(Vector3(-25, FLOOR_Y, -12), 0.35)
-	_hill_mast(Vector3(-48, 0, -60))
-	# contêineres (empilhados) e barreiras
-	_container(Vector3(-13, FLOOR_Y, -22), 0.0, Color(0.55, 0.13, 0.1))
-	_container(Vector3(-13, FLOOR_Y + 2.6, -22), 0.0, Color(0.15, 0.27, 0.42))
-	_container(Vector3(-20, FLOOR_Y, -24), 1.2, Color(0.2, 0.36, 0.22))
-	_container(Vector3(12, FLOOR_Y, -27), 0.0, Color(0.42, 0.35, 0.25))
-	_container(Vector3(33, FLOOR_Y, 14), 1.57, Color(0.55, 0.13, 0.1))
-	for b in [[Vector3(30, 0, 24), 0.0], [Vector3(32.2, 0, 24), 0.0], [Vector3(-32, 0, 20), 1.57], [Vector3(-32, 0, 22.2), 1.57],
-			[Vector3(8, 0, 27), 0.0], [Vector3(-8, 0, 27), 0.0]]:
-		_barrier(b[0] + Vector3(0, FLOOR_Y, 0), float(b[1]))
-	_fence()
-	_trees()
+	ilha = ILHA.instantiate()
+	add_child(ilha)
+	var chao := ilha.get_node_or_null("Terreno/ChaoColisao")
+	if chao and chao.has_meta("kind"):
+		_kind_img = chao.get_meta("kind")
+	_facho = ilha.get_node_or_null("Farol/Facho")
+	if _facho:
+		_facho_giro = float(_facho.get_meta("giro", 0.55))
+	for n in _kids("Baloes"):
+		if n.has_meta("voo"):
+			_baloes.append({"node": n, "voo": n.get_meta("voo")})
+			# lá no alto a sombra viraria uma mancha escura andando pela ilha
+			(n as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		elif n.has_meta("preso"):
+			_baloes.append({"node": n, "voo": []})
+	for n in _kids("Barcos"):
+		if n.has_meta("boia"):
+			_barcos.append({"node": n, "boia": n.get_meta("boia"), "y": n.position.y, "fase": randf() * TAU})
+	for n in _kids("Gaivotas"):
+		_bandos.append({"node": n, "giro": float(n.get_meta("giro", 0.3))})
+	for n in _kids("Golfinhos"):
+		if n.has_meta("salto"):
+			(n as Node3D).visible = false
+			_golfinhos.append({"node": n, "salto": n.get_meta("salto"), "u": -1.0, "fx": _respingo()})
+	_bola = ilha.get_node_or_null("Bola") as RigidBody3D
+	if _bola:
+		_bola_casa = _bola.global_position
 
-func _tower(at: Vector3) -> void:
-	_box(Vector3(6, 16, 6), at + Vector3(0, 8, 0), _mat("concreto_esc"))
-	_box(Vector3(2.0, 2.8, 0.1), at + Vector3(0, 1.4, 3.02), _mat("escuro"), false)          # porta
-	for x in [-1.5, 1.5]:
-		var bn := MeshInstance3D.new()
-		var q := QuadMesh.new()
-		q.size = Vector2(1.9, 5.2)
-		bn.mesh = q
-		bn.material_override = _banner_mat()
-		bn.position = at + Vector3(x, 10.3, 3.03)
-		add_child(bn)
-	# cabine com vidro, sacada com grade, teto e antena
-	_box(Vector3(9.4, 0.5, 9.4), at + Vector3(0, 16.25, 0), _mat("concreto_esc"))
-	_box(Vector3(7.6, 3.0, 7.6), at + Vector3(0, 18.0, 0), _mat("vidro"), false)
-	for c in [Vector3(-3.8, 0, -3.8), Vector3(3.8, 0, -3.8), Vector3(-3.8, 0, 3.8), Vector3(3.8, 0, 3.8)]:
-		_box(Vector3(0.3, 3.0, 0.3), at + c + Vector3(0, 18.0, 0), _mat("aco"), false)
-	_box(Vector3(8.4, 0.5, 8.4), at + Vector3(0, 19.75, 0), _mat("concreto_esc"), false)
-	_box(Vector3(0.12, 4.0, 0.12), at + Vector3(1.5, 22.0, 1.5), _mat("aco"), false)
-	for s in 4:
-		var a := s * PI * 0.5
-		var d := Vector3(sin(a), 0, cos(a))
-		var r := Vector3(cos(a), 0, -sin(a))
-		_box(Vector3(9.4, 0.08, 0.08) if s % 2 == 1 else Vector3(9.4, 0.08, 0.08), at + d * 4.6 + Vector3(0, 17.5, 0), _mat("aco_claro"), false, a + PI * 0.5)
-		for k in 7:
-			_box(Vector3(0.06, 1.0, 0.06), at + d * 4.6 + r * (-4.5 + k * 1.5) + Vector3(0, 17.0, 0), _mat("aco_claro"), false)
-	# letreiro da torre
-	_label("DEAD ZONE", at + Vector3(0, 14.6, 3.05), 110, Color(0.95, 0.95, 0.95))
+func _kids(path: String) -> Array:
+	var n := ilha.get_node_or_null(path)
+	return n.get_children() if n else []
 
-## barracão em arco (chapa ondulada), aberto na frente com o portão grande
-func _hangar(at: Vector3) -> void:
-	var R := 10.0
-	var L := 24.0
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var N := 40
-	for i in N:
-		var a0 := PI * i / N
-		var a1 := PI * (i + 1) / N
-		var p0 := Vector3(cos(a0) * R, sin(a0) * R, 0)
-		var p1 := Vector3(cos(a1) * R, sin(a1) * R, 0)
-		var n0 := Vector3(cos(a0), sin(a0), 0)
-		var n1 := Vector3(cos(a1), sin(a1), 0)
-		var zf := Vector3(0, 0, L * 0.5)
-		var zb := Vector3(0, 0, -L * 0.5)
-		var u0 := a0 * R * 0.5
-		var u1 := a1 * R * 0.5
-		for tri in [[p0 + zb, n0, Vector2(u0, 0)], [p1 + zb, n1, Vector2(u1, 0)], [p1 + zf, n1, Vector2(u1, L * 0.5)],
-				[p0 + zb, n0, Vector2(u0, 0)], [p1 + zf, n1, Vector2(u1, L * 0.5)], [p0 + zf, n0, Vector2(u0, L * 0.5)]]:
-			st.set_normal(tri[1])
-			st.set_uv(tri[2])
-			st.add_vertex(tri[0])
-	var shell := MeshInstance3D.new()
-	shell.mesh = st.commit()
-	var mm := _mat("metal").duplicate() as StandardMaterial3D
-	mm.uv1_triplanar = false
-	mm.uv1_scale = Vector3(1, 1, 1)
-	mm.cull_mode = BaseMaterial3D.CULL_DISABLED
-	shell.material_override = mm
-	shell.position = at
-	add_child(shell)
-	var sb := StaticBody3D.new()
-	var cs := CollisionShape3D.new()
-	var cps := shell.mesh.create_trimesh_shape() as ConcavePolygonShape3D
-	cps.backface_collision = true
-	cs.shape = cps
-	sb.add_child(cs)
-	shell.add_child(sb)
-	# paredes da frente (com o vão do portão) e do fundo
-	for z in [L * 0.5, -L * 0.5]:
-		var outline := PackedVector2Array()
-		if z > 0.0:
-			outline.append_array([Vector2(-R, 0), Vector2(-6, 0), Vector2(-6, 7), Vector2(6, 7), Vector2(6, 0), Vector2(R, 0)])
-		else:
-			outline.append_array([Vector2(-R, 0), Vector2(R, 0)])
-		for i in range(1, N):
-			var a := PI * i / N
-			outline.append(Vector2(cos(a) * R, sin(a) * R))
-		var idx := Geometry2D.triangulate_polygon(outline)
-		var ws := SurfaceTool.new()
-		ws.begin(Mesh.PRIMITIVE_TRIANGLES)
-		for i in idx:
-			var v := outline[i]
-			ws.set_normal(Vector3(0, 0, 1 if z > 0.0 else -1))
-			ws.set_uv(Vector2(v.x, v.y) * 0.5)
-			ws.add_vertex(Vector3(v.x, v.y, z))
-		var wall := MeshInstance3D.new()
-		wall.mesh = ws.commit()
-		wall.material_override = mm
-		wall.position = at
-		add_child(wall)
-		var wb := StaticBody3D.new()
-		var wcs := CollisionShape3D.new()
-		var wsh := wall.mesh.create_trimesh_shape() as ConcavePolygonShape3D
-		wsh.backface_collision = true
-		wcs.shape = wsh
-		wb.add_child(wcs)
-		wall.add_child(wb)
-	# portão aberto (folhas recolhidas dos lados), bandeiras e o emblema em cima do portão
-	_box(Vector3(0.3, 7.2, 0.3), at + Vector3(-6.1, 3.6, L * 0.5 + 0.1), _mat("aco"), false)
-	_box(Vector3(0.3, 7.2, 0.3), at + Vector3(6.1, 3.6, L * 0.5 + 0.1), _mat("aco"), false)
-	_box(Vector3(12.5, 0.35, 0.3), at + Vector3(0, 7.1, L * 0.5 + 0.1), _mat("aco"), false)
-	for x in [-8.2, 8.2]:
-		var bn := MeshInstance3D.new()
-		var q := QuadMesh.new()
-		q.size = Vector2(1.8, 4.6)
-		bn.mesh = q
-		bn.material_override = _banner_mat()
-		bn.position = at + Vector3(x, 3.6, L * 0.5 + 0.05)
-		add_child(bn)
-	var em := MeshInstance3D.new()
-	var eq := QuadMesh.new()
-	eq.size = Vector2(1.7, 1.7)
-	em.mesh = eq
-	em.material_override = _banner_mat()
-	em.position = at + Vector3(0, 8.4, L * 0.5 + 0.05)
-	add_child(em)
-	# caixas dentro
-	for c in [Vector3(-4, 0.6, -6), Vector3(-2.6, 0.6, -6.2), Vector3(-3.4, 1.8, -6), Vector3(4, 0.6, -2), Vector3(5.2, 0.6, -2.4)]:
-		_box(Vector3(1.2, 1.2, 1.2), at + c, _cmat(Color(0.45, 0.36, 0.22)))
+## respingo d'água (golfinho entrando/saindo): gotinhas brancas que sobem e caem
+func _respingo() -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	p.emitting = false
+	p.one_shot = true
+	p.amount = 26
+	p.lifetime = 1.1
+	p.explosiveness = 0.92
+	p.direction = Vector3.UP
+	p.spread = 28.0
+	p.initial_velocity_min = 2.5
+	p.initial_velocity_max = 5.5
+	p.gravity = Vector3(0, -9.8, 0)
+	p.scale_amount_min = 0.1
+	p.scale_amount_max = 0.24
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	p.emission_sphere_radius = 0.5
+	var qm := QuadMesh.new()
+	qm.size = Vector2.ONE
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.vertex_color_use_as_albedo = true
+	var gt := GradientTexture2D.new()
+	gt.width = 32
+	gt.height = 32
+	gt.fill = GradientTexture2D.FILL_RADIAL
+	gt.fill_from = Vector2(0.5, 0.5)
+	gt.fill_to = Vector2(1.0, 0.5)
+	var gr := Gradient.new()
+	gr.set_color(0, Color(1, 1, 1, 0.95))
+	gr.set_color(1, Color(1, 1, 1, 0.0))
+	gt.gradient = gr
+	m.albedo_texture = gt
+	qm.material = m
+	p.mesh = qm
+	var cr := Gradient.new()
+	cr.set_color(0, Color(0.95, 0.98, 1.0, 0.9))
+	cr.set_color(1, Color(0.9, 0.95, 1.0, 0.0))
+	p.color_ramp = cr
+	add_child(p)
+	return p
 
-## placa grande com o nome do jogo (em cima de um andaime)
-func _billboard(at: Vector3, rot: float) -> void:
-	var root := Node3D.new()
-	root.position = at
-	root.rotation.y = rot
-	add_child(root)
-	for x in [-5.0, 5.0]:
-		_box(Vector3(0.45, 7.5, 0.45), Vector3(x, 3.75, 0), _mat("aco"), true, 0.0, root)
-		_box(Vector3(0.25, 0.25, 3.0), Vector3(x, 0.4, 0), _mat("aco"), false, 0.0, root)
-	_box(Vector3(13.4, 6.8, 0.4), Vector3(0, 9.6, 0), _mat("aco"), false, 0.0, root)
-	_box(Vector3(12.8, 6.2, 0.05), Vector3(0, 9.6, 0.21), _cmat(Color(0.07, 0.06, 0.07)), false, 0.0, root)
-	_box(Vector3(12.8, 0.35, 0.06), Vector3(0, 6.75, 0.22), _cmat(RED, 0.6), false, 0.0, root)
-	_box(Vector3(12.8, 0.35, 0.06), Vector3(0, 12.45, 0.22), _cmat(RED, 0.6), false, 0.0, root)
-	# passarela embaixo da placa
-	_box(Vector3(13.0, 0.2, 1.4), Vector3(0, 6.0, 0.9), _mat("aco"), false, 0.0, root)
-	var crown := MeshInstance3D.new()
-	var q := QuadMesh.new()
-	q.size = Vector2(2.6, 2.6)
-	crown.mesh = q
-	var cm := StandardMaterial3D.new()
-	cm.albedo_texture = ImageTexture.create_from_image(_emblem_img(128, 128, false))
-	cm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-	cm.emission_enabled = true
-	cm.emission = RED
-	cm.emission_energy_multiplier = 0.5
-	crown.material_override = cm
-	crown.position = Vector3(0, 11.2, 0.25)
-	root.add_child(crown)
-	_label("DEAD ZONE", Vector3(0, 9.2, 0.26), 150, Color(0.97, 0.97, 0.97), true, 0.0, root)
-	_label("BATTLE ROYALE", Vector3(0, 7.6, 0.26), 90, Color(0.92, 0.12, 0.13), true, 0.0, root)
-
-## morro atrás da ilha com a torre de rádio de treliça
-func _hill_mast(at: Vector3) -> void:
-	var hill := MeshInstance3D.new()
-	var sm := SphereMesh.new()
-	sm.radius = 30
-	sm.height = 34
-	hill.mesh = sm
-	hill.material_override = _mat("rocha")
-	hill.position = at + Vector3(0, -4, 0)
-	hill.scale = Vector3(1, 0.75, 1)
-	add_child(hill)
-	var top := at + Vector3(0, 8.6, 0)
-	var H := 26.0
-	var legs := []
-	for k in 4:
-		var a := PI * 0.25 + k * PI * 0.5
-		legs.append([Vector3(cos(a), 0, sin(a)) * 2.4, Vector3(cos(a), 0, sin(a)) * 0.35])
-	for k in 4:
-		var b0: Vector3 = top + legs[k][0]
-		var t0: Vector3 = top + legs[k][1] + Vector3(0, H, 0)
-		_beam(b0, t0, 0.14, _mat("aco_claro"))
-		var nk := (k + 1) % 4
-		for s in 6:
-			var f0 := float(s) / 6.0
-			var f1 := float(s + 1) / 6.0
-			var a0: Vector3 = top + (legs[k][0] as Vector3).lerp(legs[k][1], f0) + Vector3(0, H * f0, 0)
-			var a1: Vector3 = top + (legs[nk][0] as Vector3).lerp(legs[nk][1], f1) + Vector3(0, H * f1, 0)
-			var c0: Vector3 = top + (legs[nk][0] as Vector3).lerp(legs[nk][1], f0) + Vector3(0, H * f0, 0)
-			_beam(a0, a1, 0.07, _mat("aco_claro"))
-			_beam(a0, c0, 0.07, _mat("aco_claro"))
-	_beam(top + Vector3(0, H, 0), top + Vector3(0, H + 5, 0), 0.1, _mat("aco_claro"))
-	var lamp := MeshInstance3D.new()
-	var lm := SphereMesh.new()
-	lm.radius = 0.25
-	lm.height = 0.5
-	lamp.mesh = lm
-	lamp.material_override = _cmat(Color(1, 0.15, 0.1), 3.0)
-	lamp.position = top + Vector3(0, H + 5.2, 0)
-	add_child(lamp)
-
-func _container(at: Vector3, rot: float, col: Color) -> void:
-	var m := _mat("metal").duplicate() as StandardMaterial3D
-	m.albedo_color = col * 1.6
-	_box(Vector3(6.1, 2.6, 2.44), at + Vector3(0, 1.3, 0), m, true, rot).set_meta("piso", "metal")
-
-func _barrier(at: Vector3, rot: float) -> void:
-	_box(Vector3(2.0, 0.5, 0.7), at + Vector3(0, 0.25, 0), _mat("concreto"), true, rot)
-	_box(Vector3(2.0, 0.55, 0.42), at + Vector3(0, 0.77, 0), _mat("faixa"), true, rot)
-
-func _fence() -> void:
-	var post := _mat("aco")
-	var net_m := StandardMaterial3D.new()
-	var img := Image.create(16, 16, false, Image.FORMAT_RGBA8)
-	for x in 16:
-		for y in 16:
-			var on := (x + y) % 8 == 0 or (x - y + 16) % 8 == 0
-			img.set_pixel(x, y, Color(0.6, 0.62, 0.6, 0.9) if on else Color(0, 0, 0, 0))
-	img.generate_mipmaps()
-	net_m.albedo_texture = ImageTexture.create_from_image(img)
-	net_m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-	net_m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	net_m.uv1_scale = Vector3(6, 1.2, 1)
-	for side in [-1.0, 1.0]:
-		for k in 6:
-			var z := -30.0 + k * 9.0
-			var x: float = side * 39.5
-			_box(Vector3(0.12, 2.4, 0.12), Vector3(x, FLOOR_Y + 1.2, z), post, false)
-			var mi := MeshInstance3D.new()
-			var q := QuadMesh.new()
-			q.size = Vector2(9.0, 2.2)
-			mi.mesh = q
-			mi.material_override = net_m
-			mi.position = Vector3(x, FLOOR_Y + 1.15, z + 4.5)
-			mi.rotation.y = PI * 0.5
-			add_child(mi)
-
-## árvores do jogo (as mesmas do mapa) em volta do pátio
-func _trees() -> void:
-	var src: ArrayMesh = load("res://assets/props/arvore/perto.res")
-	if src == null:
-		return
-	var mesh := ArrayMesh.new()
-	for s in src.get_surface_count():
-		mesh.add_surface_from_arrays(src.surface_get_primitive_type(s), src.surface_get_arrays(s))
-		var m := (src.surface_get_material(s) as ShaderMaterial).duplicate() as ShaderMaterial
-		m.set_shader_parameter("rmin", 0.0)
-		m.set_shader_parameter("rmax", 100000.0)
-		m.set_shader_parameter("cam", Vector3.ZERO)
-		mesh.surface_set_material(s, m)
-		_tree_mats.append(m)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 77
-	var pts := []
-	while pts.size() < 34:
-		var a := rng.randf() * TAU
-		var r := rng.randf_range(46.0, 80.0)
-		var p := Vector3(sin(a) * r, 0.0, cos(a) * r)
-		if Vector2(p.x + 48, p.z + 60).length() < 32.0:
-			continue                                      # não no morro
-		var ok := true
-		for q in pts:
-			if (q as Vector3).distance_to(p) < 9.0:
-				ok = false
-		if ok:
-			pts.append(p)
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = mesh
-	mm.instance_count = pts.size()
-	for i in pts.size():
-		var s := rng.randf_range(0.9, 1.25)
-		mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * s), pts[i]))
-		var sb := StaticBody3D.new()
-		var cs := CollisionShape3D.new()
-		var cy := CylinderShape3D.new()
-		cy.radius = 0.42 * s
-		cy.height = 5.0 * s
-		cs.shape = cy
-		sb.add_child(cs)
-		sb.position = (pts[i] as Vector3) + Vector3(0, 2.3 * s, 0)
-		add_child(sb)
-	var mi := MultiMeshInstance3D.new()
-	mi.multimesh = mm
-	add_child(mi)
-
-# ---------------- pódio do Top 3 ----------------
+# ---------------- pódio do Top 3 (no palco) ----------------
 func _podium() -> void:
-	# base: plataforma escura com borda vermelha acesa
-	_cyl(7.0, 7.4, 0.3, PODIUM + Vector3(0, FLOOR_Y + 0.15, 0), _mat("podio"), 6)
-	_cyl(7.42, 7.42, 0.06, PODIUM + Vector3(0, FLOOR_Y + 0.2, 0), _cmat(RED, 2.0), 6, false)      # só a borda aparece
-	var defs := [[Vector3(0, 0, 0), 2.0, GOLD, "1"], [Vector3(-3.6, 0, 0.6), 1.35, SILVER, "2"], [Vector3(3.6, 0, 0.6), 0.9, BRONZE, "3"]]
-	for d in defs:
-		var base: Vector3 = PODIUM + (d[0] as Vector3) + Vector3(0, FLOOR_Y + 0.3, 0)
-		var h: float = d[1]
-		var col: Color = d[2]
-		# pedestal de seis lados com uma face reta virada para a frente (onde fica o número)
-		_cyl(1.35, 1.5, h, base + Vector3(0, h * 0.5, 0), _mat("podio"), 6).rotation.y = PI / 6.0
-		# anéis acesos (tecnológico) em cima e no meio
-		_cyl(1.37, 1.37, 0.07, base + Vector3(0, h - 0.04, 0), _cmat(col, 2.5), 6, false).rotation.y = PI / 6.0
-		_cyl(1.47, 1.47, 0.04, base + Vector3(0, h * 0.45, 0), _cmat(Color(0.2, 0.85, 1.0), 2.0), 6, false).rotation.y = PI / 6.0
-		# degrau na frente
-		_box(Vector3(1.6, 0.22, 0.6), base + Vector3(0, 0.11, 1.45), _mat("podio"))
-		# número grande na frente
-		var num := _label(String(d[3]), base + Vector3(0, 0.22 + (h - 0.22) * 0.5, 1.24), clampi(int((h - 0.3) * 80.0), 45, 110), col)
-		num.outline_size = 0
-		# anel de holograma girando em cima
-		var ring := MeshInstance3D.new()
-		var tm := TorusMesh.new()
-		tm.inner_radius = 0.82
-		tm.outer_radius = 0.9
-		tm.rings = 32
-		ring.mesh = tm
-		var rm := _cmat(col, 3.0)
-		rm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		rm.albedo_color = Color(col.r, col.g, col.b, 0.6)
-		ring.material_override = rm
-		ring.position = base + Vector3(0, h + 0.05, 0)
-		add_child(ring)
+	var palco := ilha.get_node_or_null("Palco")
+	for i in 3:
+		var mk: Node3D = palco.get_node_or_null("Podio%d" % (i + 1)) if palco else null
+		var top: Vector3 = mk.global_position if mk else Vector3([0.0, -3.1, 3.1][i], 3.5, -15.3)
+		var h := float(mk.get_meta("h", 1.0)) if mk else 1.0
+		var r := float(mk.get_meta("r", 1.0)) if mk else 1.0
+		var col: Color = mk.get_meta("cor", Color.WHITE) if mk else Color.WHITE
+		# número grande na parte lisa da frente do pedestal (virado para a praça)
+		var nm: Vector2 = mk.get_meta("num", Vector2(-h * 0.52, h * 0.6)) if mk else Vector2(-0.5, 0.5)
+		var num := Label3D.new()
+		num.text = str(i + 1)
+		num.font = Game.font_title
+		num.font_size = clampi(int(nm.y * 268.0), 56, 210)
+		num.pixel_size = 0.004
+		num.modulate = col
+		num.outline_size = 12
+		num.outline_modulate = Color(0.16, 0.12, 0.06, 0.85)
+		num.double_sided = false
+		num.position = top + Vector3(0, nm.x, r + 0.04)
+		add_child(num)
 		var tag := Label3D.new()
 		tag.font = Game.font_body
 		tag.font_size = 56
 		tag.pixel_size = 0.008
 		tag.outline_size = 14
-		tag.modulate = col.lightened(0.2)
+		tag.modulate = col.lightened(0.25)
 		tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		tag.position = base + Vector3(0, h + 2.15, 0)
+		tag.position = top + Vector3(0, 2.15, 0)
 		tag.text = ""
 		add_child(tag)
-		podium.append({"top": base + Vector3(0, h, 0), "node": null, "tag": tag, "ring": ring, "id": "", "look": ""})
+		podium.append({"top": top, "node": null, "tag": tag, "id": "", "look": ""})
 
 ## o pódio mostra quem está em 1º, 2º e 3º no Ranking Mundial agora (troca quando muda)
 func _rank_net() -> void:
@@ -772,14 +296,15 @@ func _update_podium() -> void:
 		slot.node = m
 
 # ---------------- meu personagem ----------------
-## o mesmo personagem da partida (andar, correr, pular, agachar, deitar, pular mureta, passos)
+## o mesmo personagem da partida (andar, correr, pular, agachar, deitar, pular mureta, nadar, passos)
 func _player() -> void:
 	player = DZPlayer.new()
 	player.immortal = true
+	player.sem_queda = true
 	add_child(player)
-	player.global_position = Vector3(randf_range(-8, 8), FLOOR_Y + 0.05, randf_range(12, 20))
-	player.yaw = 0.0                              # olhando para a torre
-	player.pitch = -0.12
+	player.global_position = Vector3(randf_range(-6, 6), SPAWN_Y, randf_range(3, 9))
+	player.yaw = 0.0                              # olhando para o palco e a cachoeira
+	player.pitch = -0.08
 	player.model.rotation.y = PI
 
 func _my_state() -> Dictionary:
@@ -787,24 +312,43 @@ func _my_state() -> Dictionary:
 	var a := String(player.get("_cur_anim"))
 	return {"x": snappedf(p.x, 0.01), "y": snappedf(p.y, 0.01), "z": snappedf(p.z, 0.01), "r": snappedf(player.model.rotation.y, 0.01), "a": a if a != "" else "Idle"}
 
-## tipo de chão embaixo do pé (som do passo): cada peça da ilha diz o seu ("piso"); sem marca é concreto
+## tipo de chão embaixo do pé (som do passo): o terreno tem um mapa (areia, grama, terra, pedra) e cada
+## obra diz o seu ("piso": madeira, metal, pedra...); dentro d'água rasa é água
 func _ground_kind(space: PhysicsDirectSpaceState3D, p: Vector3, exclude: Array) -> String:
+	if p.y < 0.05:
+		return "agua"
 	var q := PhysicsRayQueryParameters3D.create(p + Vector3(0, 0.5, 0), p - Vector3(0, 1.0, 0))
 	q.exclude = exclude
 	var h := space.intersect_ray(q)
 	if h.is_empty():
-		return "duro"
-	var c: Object = h.collider
-	var n: Node = c as Node
+		return "grama"
+	var n: Node = h.collider as Node
 	while n != null and n != self:
+		if n.has_meta("kind") and _kind_img != null:
+			return _kind_at(h.position)
 		if n.has_meta("piso"):
-			return String(n.get_meta("piso"))
+			var k := String(n.get_meta("piso"))
+			return "roupa" if k == "cama" else k
 		n = n.get_parent()
 	return "duro"
+
+func _kind_at(p: Vector3) -> String:
+	var i := clampi(int(floor(p.x)) + KIND_HALF, 0, _kind_img.get_width() - 1)
+	var j := clampi(int(floor(p.z)) + KIND_HALF, 0, _kind_img.get_height() - 1)
+	return String(STEPS.NAMES.get(_kind_img.get_pixel(i, j).r8, "grama"))
+
+## corpo embaixo do pé (cama elástica)
+func _floor_body() -> Node:
+	var p := player.global_position
+	var q := PhysicsRayQueryParameters3D.create(p + Vector3(0, 0.3, 0), p - Vector3(0, 0.35, 0))
+	q.exclude = [player.get_rid()]
+	var h := get_world_3d().direct_space_state.intersect_ray(q)
+	return h.collider as Node if not h.is_empty() else null
 
 func _process(dt: float) -> void:
 	if player == null:
 		return
+	_t += dt
 	# teclado (teste no computador): setas andam
 	var kb := Vector2(Input.get_axis("ui_left", "ui_right"), Input.get_axis("ui_down", "ui_up"))
 	if kb.length() > 0.1:
@@ -813,13 +357,13 @@ func _process(dt: float) -> void:
 	elif _kb:
 		player.move_in = Vector2.ZERO
 		_kb = false
-	if player.global_position.y < -5.0:
-		player.global_position = Vector3(0, FLOOR_Y + 0.5, 16)
+	if player.global_position.y < -15.0:
+		player.global_position = Vector3(randf_range(-4, 4), SPAWN_Y + 0.3, randf_range(3, 8))
 		player.velocity = Vector3.ZERO
-	# anéis do pódio girando
-	for s in podium:
-		(s.ring as Node3D).rotation.y += dt * 0.8
-		(s.ring as Node3D).position.y = (s.top as Vector3).y + 0.05 + sin(Time.get_ticks_msec() * 0.002) * 0.04
+	_cama(dt)
+	_bola_proc(dt)
+	_anima(dt)
+	_ambiente(dt)
 	_rank_t -= dt
 	if _rank_dirty and _rank_t <= 0.0:
 		_rank_t = 1.0
@@ -831,6 +375,181 @@ func _process(dt: float) -> void:
 		time_lbl.text = "%02d:%02d" % [s / 60, s % 60]
 		var n: int = net.count()
 		count_lbl.text = "%d JOGADOR%s" % [n, "" if n == 1 else "ES"]
+
+## cama elástica: caiu nela, volta lá para cima (agachado para de pular)
+func _cama(dt: float) -> void:
+	_cama_t -= dt
+	if _cama_t > 0.0 or not player.is_on_floor() or player.velocity.y > 0.5 or player.swimming():
+		return
+	if player.air != DZPlayer.Air.NONE or player.stance != DZPlayer.Stance.STAND:
+		return
+	var c := _floor_body()
+	if c == null or not c.has_meta("pulo"):
+		return
+	player.velocity.y = float(c.get_meta("pulo")) * randf_range(0.96, 1.03)
+	player.set("_jumped", true)
+	player.set("_land", 0.0)
+	_cama_t = 0.3
+	_sfx("cama", player.global_position, -3.0, 6.0, randf_range(0.93, 1.07))
+
+## bola da praia: encostou nela andando, ela sai rolando (correndo vai mais longe); na água ela boia
+func _bola_proc(dt: float) -> void:
+	if _bola == null:
+		return
+	_chute_t -= dt
+	var bp := _bola.global_position
+	var pp := player.global_position
+	var d := Vector2(bp.x - pp.x, bp.z - pp.z)
+	var dy := bp.y - pp.y
+	if _chute_t <= 0.0 and d.length() < 0.72 and dy > -0.5 and dy < 1.2 and not player.swimming():
+		var hv := Vector3(player.velocity.x, 0, player.velocity.z)
+		var spd := hv.length()
+		var dir := Vector3(d.x, 0, d.y).normalized() if d.length() > 0.05 else Vector3(-sin(player.yaw), 0, -cos(player.yaw))
+		if spd > 0.5:
+			dir = (dir + hv.normalized() * 1.5).normalized()
+		_bola.sleeping = false
+		_bola.linear_velocity = dir * clampf(2.2 + spd * 1.1, 2.2, 9.0) + Vector3(0, 1.2 + spd * 0.45, 0)
+		_bola.angular_velocity = Vector3(dir.z, 0, -dir.x) * 8.0
+		_chute_t = 0.35
+		_sfx("chute", bp, -4.0, 5.0, randf_range(0.92, 1.08))
+	# boia: dentro d'água o peso vira empuxo e a água segura
+	var dentro := bp.y < -0.06
+	_bola.gravity_scale = -0.7 if dentro else 1.0
+	_bola.linear_damp = 2.5 if bp.y < 0.1 else 0.3
+	_bola_agua = _bola_agua + dt if bp.y < 0.1 else 0.0
+	# foi para o fundo do mar, longe demais ou ficou boiando muito tempo: volta para a areia
+	if bp.y < -6.0 or Vector2(bp.x, bp.z).length() > 99.0 or _bola_agua > 40.0:
+		_bola.global_position = _bola_casa
+		_bola.linear_velocity = Vector3.ZERO
+		_bola.angular_velocity = Vector3.ZERO
+		_bola_agua = 0.0
+
+## o que mexe sozinho: facho do farol, balões, barcos, gaivotas e golfinhos
+func _anima(dt: float) -> void:
+	if _facho:
+		_facho.rotation.y += _facho_giro * dt
+	for b in _baloes:
+		var n: Node3D = b.node
+		var v: Array = b.voo
+		if v.is_empty():
+			# preso no campo: só balança de leve na corda
+			n.rotation = Vector3(sin(_t * 0.37 + 1.0) * 0.012, 0.0, sin(_t * 0.45) * 0.016)
+			continue
+		var a := float(v[4]) + float(v[3]) * _t
+		var c: Vector3 = v[0]
+		n.position = c + Vector3(sin(a) * float(v[1]), float(v[2]) + sin(_t * 0.23 + float(v[4])) * 1.8, cos(a) * float(v[1]))
+		n.rotation.y = a * 0.4
+	for b in _barcos:
+		var n: Node3D = b.node
+		var bo: Vector3 = b.boia                   # (sobe e desce em m, balanço em rad, ritmo)
+		var ph: float = b.fase
+		n.position.y = float(b.y) + sin(_t * bo.z + ph) * bo.x
+		n.rotation.z = sin(_t * bo.z * 0.8 + ph + 1.0) * bo.y
+		n.rotation.x = sin(_t * bo.z * 0.6 + ph) * bo.y * 0.5
+	for g in _bandos:
+		(g.node as Node3D).rotation.y += float(g.giro) * dt
+	_golfinhos_proc()
+
+## golfinhos: de tempos em tempos saltam (sai da água, arco no ar, mergulha) com respingo e som
+func _golfinhos_proc() -> void:
+	const J := 1.35           # tempo do salto (s)
+	const D := 6.5            # distância andada no salto (m)
+	const H := 2.9            # altura do arco (m)
+	const Y0 := -0.7
+	var u_in := asin(-Y0 / H) / PI     # instante em que o arco cruza a água subindo
+	for e in _golfinhos:
+		var n: Node3D = e.node
+		var s: Array = e.salto
+		var tc := fposmod(_t + float(s[3]), float(s[2]))
+		var prev: float = e.u
+		if tc > J:
+			if n.visible:
+				n.visible = false
+			e.u = -1.0
+			continue
+		var u := tc / J
+		var hd := float(s[1])
+		var dir := Vector3(sin(hd), 0, cos(hd))
+		var pos: Vector3 = (s[0] as Vector3) + dir * (u - 0.5) * D
+		pos.y = Y0 + H * sin(PI * u)
+		n.visible = true
+		n.position = pos
+		n.rotation = Vector3(atan2(H * PI * cos(PI * u) / J, D / J), hd + PI, 0.0)
+		for cross: float in [u_in, 1.0 - u_in]:
+			if prev < cross and u >= cross:
+				var at := Vector3(pos.x, 0.05, pos.z)
+				var fx: CPUParticles3D = e.fx
+				fx.global_position = at
+				fx.restart()
+				_sfx("espirro", at, -4.0, 9.0, randf_range(0.9, 1.1))
+		e.u = u
+
+# ---------------- sons ----------------
+func _sounds() -> void:
+	_ondas = AudioStreamPlayer.new()
+	_ondas.stream = _loop("ondas")
+	_ondas.volume_db = -18.0
+	add_child(_ondas)
+	_ondas.play()
+	var cach := ilha.get_node_or_null("Cachoeira")
+	if cach:
+		_loop3d("cachoeira", cach.get_meta("som", Vector3(-3, 2, -47)), 1.0, 11.0, 90.0)
+	var fog := ilha.get_node_or_null("Fogos/SomFogueira") as Node3D
+	if fog:
+		_loop3d("fogueira", fog.global_position, -1.0, 2.8, 26.0)
+	for i in 5:
+		var a := AudioStreamPlayer3D.new()
+		a.max_distance = 150.0
+		add_child(a)
+		_pool.append(a)
+
+func _stream(name: String) -> AudioStream:
+	if not _snd.has(name):
+		_snd[name] = load(SND + name + ".ogg")
+	return _snd[name]
+
+func _loop(name: String) -> AudioStream:
+	var st := _stream(name)
+	if st is AudioStreamOggVorbis:
+		(st as AudioStreamOggVorbis).loop = true
+	return st
+
+func _loop3d(name: String, at: Vector3, vol: float, unit: float, maxd: float) -> void:
+	var a := AudioStreamPlayer3D.new()
+	a.stream = _loop(name)
+	a.volume_db = vol
+	a.unit_size = unit
+	a.max_distance = maxd
+	add_child(a)
+	a.global_position = at
+	a.play(randf() * 4.0)
+
+## som solto num ponto do mundo (vários tocando juntos sem cortar um ao outro)
+func _sfx(name: String, at: Vector3, vol: float, unit: float, pitch := 1.0) -> void:
+	if _pool.is_empty() or at.distance_to(player.global_position) > 120.0:
+		return
+	var a: AudioStreamPlayer3D = _pool[_pool_i]
+	_pool_i = (_pool_i + 1) % _pool.size()
+	a.stream = _stream(name)
+	a.volume_db = vol
+	a.unit_size = unit
+	a.pitch_scale = pitch
+	a.global_position = at
+	a.play()
+
+## mar mais alto perto da praia; gaivotas gritando de vez em quando de um dos bandos
+func _ambiente(dt: float) -> void:
+	if _ondas:
+		var r := Vector2(player.global_position.x, player.global_position.z).length()
+		var want := lerpf(-24.0, -11.0, smoothstep(30.0, 82.0, r))
+		_ondas.volume_db = move_toward(_ondas.volume_db, want, dt * 6.0)
+	_gaivota_t -= dt
+	if _gaivota_t <= 0.0 and not _bandos.is_empty():
+		_gaivota_t = randf_range(6.0, 15.0)
+		var g: Node3D = (_bandos[randi() % _bandos.size()] as Dictionary).node
+		var a := randf() * TAU
+		var at := g.global_position + Vector3(sin(a) * 10.0, randf_range(-2.0, 2.0), cos(a) * 10.0)
+		_sfx("gaivota_%d" % (randi() % 3), at, 2.0, 22.0, randf_range(0.94, 1.08))
 
 ## outros jogadores na ilha (da mesma sala): aparecem andando com a roupa deles e o nome em cima
 func _avatars(dt: float) -> void:

@@ -81,6 +81,7 @@ var stun := 0.0              # atordoado (0..1): quanto da tela está branca (sc
 const FLASH_FX = preload("res://scripts/flash_fx.gd")
 var _flash: CanvasLayer
 var immortal := false        # campo de treino: ninguém morre
+var sem_queda := false       # ilha de espera: cair de qualquer altura não machuca (cama elástica, farol, mirante)
 var respawn_cb: Callable     # Vila de Treino: renascer em vez de voltar ao lobby
 var hurt_cb: Callable        # HUD: tela vermelha ao levar dano
 var hit_from: Array = []     # HUD: de onde vieram os tiros que me acertaram [{"p": posição do atirador, "t": hora}]
@@ -747,7 +748,7 @@ func _vlt_hip(a: float, b: float, c: float, u: float) -> float:
 ## FALL_KILL mata quem está sem colete (o colete não segura queda)
 func fall_damage(speed: float) -> void:
 	var h := speed * speed / (2.0 * GRAVITY)
-	if h <= FALL_SAFE or dead:
+	if h <= FALL_SAFE or dead or sem_queda:
 		return
 	var dmg := 100.0 * pow((h - FALL_SAFE) / (FALL_KILL - FALL_SAFE), 1.5)
 	hurt(dmg, false, false, true)
