@@ -93,6 +93,7 @@ static func _load() -> void:
 		save()
 	_grants()
 	_grant_clothes()
+	_grant_gun_skins()
 	_renames()
 
 ## itens liberados à mão para contas específicas (pelo ID do jogador); entram uma vez só no inventário do passe
@@ -162,6 +163,36 @@ static func _grant_clothes() -> void:
 			changed = true
 	if changed:
 		profile["clothes"] = C
+		save()
+
+## skins de arma liberadas à mão (para testar): entram em Game.profile.gun_skins uma vez só (para sempre, como se
+## tivesse comprado na loja) e, nessa hora, já ficam equipadas na arma se ela estava sem skin
+const GUN_SKIN_GRANTS := {
+	"DZ-ZCTVNP": ["m4_labareda"],
+}
+static func _grant_gun_skins() -> void:
+	var L: Array = GUN_SKIN_GRANTS.get(String(profile.id).to_upper(), [])
+	if L.is_empty():
+		return
+	var S: Dictionary = load("res://scripts/gun_skin.gd").SKINS
+	var G = profile.get("gun_skins", [])
+	if not (G is Array):
+		G = []
+	var E = profile.get("gun_skin", {})
+	if not (E is Dictionary):
+		E = {}
+	var changed := false
+	for id in L:
+		if not S.has(id) or (G as Array).has(id):
+			continue
+		(G as Array).append(id)
+		var w := String(S[id].w)
+		if String((E as Dictionary).get(w, "")) == "":
+			(E as Dictionary)[w] = id
+		changed = true
+	if changed:
+		profile["gun_skins"] = G
+		profile["gun_skin"] = E
 		save()
 
 static func save() -> void:
