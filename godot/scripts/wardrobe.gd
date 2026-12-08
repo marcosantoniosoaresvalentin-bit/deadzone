@@ -1,5 +1,6 @@
 ## VESTUÁRIO / INVENTÁRIO DA CONTA (aba INVENTÁRIO do lobby): tudo o que o jogador tem.
-##  - esquerda: categorias — ROUPAS (abre: Conjuntos, Camisas, Calças, Calçados), ACESSÓRIOS, ÓCULOS,
+##  - esquerda: categorias — ARMAS (skins de arma: gun_skin.gd; a arma aparece grande no meio, com as chamas),
+##    ROUPAS (abre: Conjuntos, Camisas, Calças, Calçados), ACESSÓRIOS, ÓCULOS,
 ##    MÁSCARAS, VEÍCULOS (skins de Avião, Helicóptero, Moto, Carro e Planador: o veículo aparece no meio,
 ##    girando, no lugar do personagem), GESTOS (emotes da roda) e OUTROS (Caixas, Cartões);
 ##  - meio: a VITRINE (showroom.gd), um cenário separado do lobby (pátio de aeroporto com hangar): só o
@@ -14,6 +15,8 @@ extends CanvasLayer
 const Outfit := preload("res://scripts/outfit.gd")
 const EM := preload("res://scripts/emotes.gd")
 const VS := preload("res://scripts/veh_skin.gd")
+const GunSkin := preload("res://scripts/gun_skin.gd")
+const DZItems := preload("res://scripts/items.gd")
 const RED := Color(0.86, 0.12, 0.12)
 const INK := Color(0.035, 0.04, 0.05, 0.94)
 const LINE := Color(1, 1, 1, 0.1)
@@ -336,6 +339,25 @@ func items() -> Array:
 			for S in VS.owned(k):
 				out.append({"id": k + ":" + String(S[0]), "kind": "veh", "vk": k, "skin": String(S[0]), "name": String(S[1]),
 					"desc": String(S[3]), "rar": String(S[2]), "icon": VS.ICONS % [k, String(S[0])], "on": eq == String(S[0])})
+	elif cat == "armas":
+		var ws := []
+		for k in GunSkin.SKINS:
+			if not ws.has(String(GunSkin.SKINS[k].w)):
+				ws.append(String(GunSkin.SKINS[k].w))
+		for w in ws:
+			var eq := GunSkin.equipped(w)
+			out.append({"id": w + ":", "kind": "gun", "gw": w, "skin": "", "name": "Original · " + String(DZItems.WEAPONS[w].name),
+				"desc": "Visual original", "rar": "comum", "icon": "res://assets/icons/loot/%s.png" % w, "on": eq == ""})
+			for k in GunSkin.for_weapon(w):
+				if not GunSkin.owned(k):
+					continue
+				var it: Dictionary = GunSkin.info(k)
+				var e := {"id": w + ":" + k, "kind": "gun", "gw": w, "skin": k, "name": String(it.name), "desc": String(it.desc),
+					"rar": String(it.rar), "icon": String(it.icon), "on": eq == k}
+				if not GunSkin.bought(k):
+					e["tmp"] = GunSkin.left_text(k)
+					e["desc"] = "Temporária: some em %s. %s" % [GunSkin.left_text(k), String(it.desc)]
+				out.append(e)
 	elif cat == "pet":
 		out.append({"id": "aguia", "kind": "pet", "name": "Águia de Reconhecimento",
 			"desc": "Voa com você; no reconhecimento marca inimigos a até 100 m por 10 s (recarga de 120 s)",
@@ -383,13 +405,16 @@ func _fill() -> void:
 			if e.on:
 				sel = e.id
 				break
-	if cat == "veic":
+	if cat == "veic" or cat == "armas":
 		var e := _cur()
 		if e.is_empty() and not L.is_empty():
 			sel = L[0].id
 			e = L[0]
 		if not e.is_empty():
-			_veh_show(String(e.vk), String(e.skin))
+			if cat == "armas":
+				_gun_show(String(e.gw), String(e.skin))
+			else:
+				_veh_show(String(e.vk), String(e.skin))
 	_foot_draw()
 
 func _card(e: Dictionary, size: Vector2) -> void:
@@ -453,6 +478,16 @@ func _card(e: Dictionary, size: Vector2) -> void:
 	sb.shadow_size = 8 if picked else 0
 	fr.add_theme_stylebox_override("panel", sb)
 	c.add_child(fr)
+	# temporária: quanto tempo falta, no canto de cima
+	if e.has("tmp"):
+		var tb := ColorRect.new()
+		tb.color = Color(0, 0, 0, 0.6)
+		tb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		c.add_child(tb)
+		DZUI.icon(tb, "clock", Vector2(4, 3), 16, YEL)
+		var tl := DZUI.label(tb, String(e.tmp), Vector2(24, 0), 14, YEL, true)
+		tb.size = Vector2(tl.get_minimum_size().x + 30, 22)
+		tb.position = Vector2(size.x - tb.size.x - 4, 4)
 	# equipado: canto com a marca
 	if e.on:
 		var tri := Polygon2D.new()
@@ -483,6 +518,8 @@ func _pick(e: Dictionary) -> void:
 			Outfit.apply_pants(show.ch, String(st.bottom))
 		elif e.kind == "veh":
 			_veh_show(String(e.vk), String(e.skin))
+		elif e.kind == "gun":
+			_gun_show(String(e.gw), String(e.skin))
 	_refresh_cards()
 	_foot_draw()
 
@@ -532,6 +569,15 @@ func _foot_draw() -> void:
 	var on: bool = e.on
 	if e.kind == "pet" or (e.kind == "veh" and on):
 		_big_btn(Vector2(w - 284, 0), Vector2(284, 76), "EQUIPADO", false, func(): pass)
+		return
+	if e.kind == "gun":
+		if on:
+			_big_btn(Vector2(w - 284, 0), Vector2(284, 76), "EQUIPADO", false, func(): pass)
+			return
+		_big_btn(Vector2(w - 284, 0), Vector2(284, 76), "EQUIPAR", true, func():
+			GunSkin.equip(String(e.gw), String(e.skin))
+			_refresh_cards()
+			_foot_draw())
 		return
 	if e.kind == "veh":
 		_big_btn(Vector2(w - 284, 0), Vector2(284, 76), "EQUIPAR", true, func():
@@ -667,6 +713,16 @@ func _veh_show(kind: String, skin: String) -> void:
 		show.show_char()
 	else:
 		show.show_vehicle(kind, skin)
+
+## ARMAS: a arma com a skin escolhida na vitrine
+func _gun_show(w: String, skin: String) -> void:
+	if show == null:
+		return
+	var key := "arma:" + w + ":" + skin
+	if key == _veh_key:
+		return
+	_veh_key = key
+	show.show_weapon(w, skin)
 
 ## arrastar no meio da tela (fora dos painéis) gira o que está na vitrine
 func _unhandled_input(e: InputEvent) -> void:

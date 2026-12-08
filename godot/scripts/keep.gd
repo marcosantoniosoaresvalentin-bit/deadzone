@@ -15,6 +15,8 @@ const FILES := ["res://assets/ui/moeda_dz.png", "res://assets/items/remedio_fras
 	"res://assets/pet/aguia.glb", "res://assets/pet/aguia.gdshader", "res://assets/pet/aguia_aguia_0.jpg",
 	"res://assets/pet/aguia_aguia_1.jpg", "res://assets/pet/aguia_aguia_2.jpg", "res://assets/vehicles/canopy.gdshader",
 	"res://assets/vehicles/skins/chute_",
+	# skins de arma (gun_skin.gd): modelos, texturas e shaders
+	"res://assets/weapons/m4lab.res", "res://assets/weapons/m4lab.gdshader", "res://assets/weapons/m4lab_",
 	# scripts que a partida só abria na hora: fim da partida, assistir depois de morrer, configurações pelo HUD,
 	# física da mochila nas costas e tecido das roupas
 	"res://scripts/match_end.gd", "res://scripts/match_result.gd", "res://scripts/spectator.gd",

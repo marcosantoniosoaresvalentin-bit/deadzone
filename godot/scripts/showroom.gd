@@ -1,13 +1,15 @@
 ## VITRINE do inventário (wardrobe.gd): um mundo 3D separado do lobby, desenhado atrás dos painéis.
 ## Pátio de aeroporto no fim da tarde: pista de concreto com faixas, hangar grande de teto curvo ao fundo,
 ## torre de controle, luzes de pista, e no meio uma plataforma giratória com o item escolhido sozinho
-## (o personagem com a roupa, ou o veículo inteiro com a skin: carro, moto, helicóptero, avião, planador, paraquedas).
+## (o personagem com a roupa, o veículo inteiro com a skin: carro, moto, helicóptero, avião, planador, paraquedas,
+## ou a arma com a skin, grande e flutuando em cima da plataforma, com as chamas da skin acesas).
 ## A câmera se afasta conforme o tamanho do item, para ele caber inteiro no espaço livre entre os painéis;
 ## arrastar o dedo gira o item (veículo parado gira devagar sozinho até alguém arrastar).
 extends SubViewportContainer
 
 const VS := preload("res://scripts/veh_skin.gd")
 const Outfit := preload("res://scripts/outfit.gd")
+const GunSkin := preload("res://scripts/gun_skin.gd")
 
 var vp: SubViewport
 var stage: Node3D          # o que fica em cima da plataforma (gira)
@@ -310,6 +312,36 @@ func show_vehicle(k: String, skin: String) -> void:
 	_auto = true
 	var rad := Vector2(bb.size.x, bb.size.z).length() * 0.5
 	_frame(Vector3(0, bb.size.y * 0.5 + 0.07 + (1.5 if k == "paraquedas" else 0.0), 0), rad, bb.size.y, rad)
+
+## ARMAS: a arma (com a skin) grande, de lado, flutuando em cima da plataforma e girando devagar
+func show_weapon(w: String, skin: String) -> void:
+	if item and is_instance_valid(item):
+		item.queue_free()
+	kind = "arma"
+	ch.visible = false
+	var mi := MeshInstance3D.new()
+	mi.mesh = GunSkin.weapon_mesh(w, skin, true)
+	var f := GunSkin.fx(skin) if skin != "" else null
+	if f:
+		mi.add_child(f)
+	var bb: AABB = mi.mesh.get_aabb()
+	var sc := 1.9 / maxf(0.3, bb.size.z)
+	var holder := Node3D.new()
+	var piv := Node3D.new()
+	piv.rotation.y = PI * 0.5                    # de lado para a câmera
+	piv.scale = Vector3.ONE * sc
+	var c := bb.get_center()
+	mi.position = -c
+	piv.position = Vector3(0, bb.size.y * 0.5 * sc + 0.45, 0)
+	piv.add_child(mi)
+	holder.add_child(piv)
+	stage.add_child(holder)
+	item = holder
+	_auto = true
+	_spin = 0.0
+	stage.rotation.y = 0.0
+	var rad := bb.size.z * sc * 0.5
+	_frame(Vector3(0, piv.position.y, 0), rad, bb.size.y * sc + 0.45, rad)
 
 ## câmera: o item (raio r no chão, altura h) inteiro no espaço livre entre os painéis
 func _frame(center: Vector3, r: float, h: float, plat_r: float) -> void:

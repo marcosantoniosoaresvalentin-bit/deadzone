@@ -337,9 +337,11 @@ func _peer_state(pid: String, m: Dictionary) -> void:
 		e.anim = anim
 		(e.ap as AnimationPlayer).play(anim, 0.2)
 	var w := String(m.get("w", ""))
-	if w != e.wpn:
+	var ws := String(m.get("ws", ""))         # skin da arma (gun_skin.gd)
+	if w != e.wpn or ws != String(e.get("ws", "")):
 		e.wpn = w
-		(e.hand as MeshInstance3D).mesh = DZModels.weapon(w) if DZItems.WEAPONS.has(w) else null
+		e["ws"] = ws
+		preload("res://scripts/gun_skin.gd").apply_remote(e.hand, w, ws)
 	var o := "%s|%s|%s" % [m.get("o", ""), m.get("t", ""), m.get("p", "")]
 	if o != e.look:
 		e.look = o
@@ -472,6 +474,9 @@ func _send_me() -> void:
 		"o": OF.equipped(), "t": OF.equipped("shoes"), "p": OF.equipped("pants"), "c": DZChar.mine(), "b": int(player.inv.bag), "bs": OF.bag_skin(int(player.inv.bag)),
 		# números ao vivo para quem está assistindo (espectador.gd): abates, dano, tempo vivo e foto
 		"k": int(bots.kills), "dg": int(bots.dmg_by_player), "tm": int(get_parent().get("alive_t")), "pic": int(Game.profile.get("pic", 0))}
+	var ws: String = preload("res://scripts/gun_skin.gd").equipped(String(w.get("id", ""))) if not w.is_empty() else ""
+	if ws != "":
+		st["ws"] = ws
 	if int(player.air) != 0:
 		var pq: String = preload("res://scripts/veh_skin.gd").equipped("paraquedas")
 		if pq != "":

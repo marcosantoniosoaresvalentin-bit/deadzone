@@ -19,6 +19,7 @@ const NADE = preload("res://scripts/nade.gd")
 const LATA = preload("res://scripts/lata_chao.gd")
 const FIRE = preload("res://scripts/fire.gd")
 const SHIELD = preload("res://scripts/shield.gd")
+const GunSkin = preload("res://scripts/gun_skin.gd")
 const LIGHT_T := 0.5            # molotov: tempo para acender o pano com o isqueiro
 
 var player
@@ -58,6 +59,9 @@ var _lighter: Node3D           # molotov: chaminha do isqueiro enquanto acende
 var _pend_throw := false       # molotov: soltou o botão antes de acender (joga assim que acender)
 var _trig_was := false
 var _shown_id := ""
+var _skin_on := ""                # skin da arma na mão (gun_skin.gd) com as chamas e a mira especial montadas
+var _skin_fx: MeshInstance3D
+var _skin_mira: MeshInstance3D
 var _stock := {}
 var flash: MeshInstance3D
 var flash_light: OmniLight3D
@@ -173,6 +177,8 @@ func setup(p, b, l) -> void:
 	pm.visible = false
 	add_child(pm)
 	backs.append(pm)
+	# shaders das skins de arma prontos já no carregamento (gun_skin.gd)
+	get_tree().process_frame.connect(func(): GunSkin.warm(self), CONNECT_ONE_SHOT)
 
 func _snd(name: String) -> AudioStream:
 	if not _sounds.has(name):
@@ -313,8 +319,10 @@ func refresh() -> void:
 		var id: String = w.id
 		var W: Dictionary = DZItems.WEAPONS[id]
 		var att: Dictionary = w.get("att", {})
-		wmesh.mesh = DZModels.weapon(id, not att.has("scope"))
+		var sk := GunSkin.equipped(id)
+		wmesh.mesh = GunSkin.weapon_mesh(id, sk, not att.has("scope"))
 		wmesh.position = -_pt(W.G)
+		_skin_nodes(sk, not att.has("scope"))
 		att_scope.mesh = DZModels.item(att.scope) if att.has("scope") else null
 		if att.has("scope"):
 			var R := _pt(W.R)
@@ -335,8 +343,47 @@ func refresh() -> void:
 		if s == null or (i == inv.hand and not _stowed):
 			m.visible = false
 		else:
-			m.mesh = DZModels.weapon(s.id)
+			m.mesh = GunSkin.weapon_mesh(s.id, GunSkin.equipped(s.id))
 			m.visible = true
+	if _shown_id == "" or _shown_id.contains(":") or wmesh.mesh == null or not wnode.visible:
+		_skin_nodes("", false)
+
+## chamas e mira especial da skin da arma na mão (filhos do modelo da arma)
+func _skin_nodes(sk: String, irons: bool) -> void:
+	var key := "" if sk == "" else sk + ("|i" if irons else "|f")
+	if key == _skin_on:
+		return
+	_skin_on = key
+	for n in [_skin_fx, _skin_mira]:
+		if n != null and is_instance_valid(n):
+			if n.get_parent():
+				n.get_parent().remove_child(n)      # sai já (o nome fica livre para o novo)
+			n.queue_free()
+	_skin_fx = null
+	_skin_mira = null
+	if sk == "":
+		return
+	_skin_fx = GunSkin.fx(sk, true)
+	if _skin_fx:
+		_skin_fx.layers = wmesh.layers
+		(_skin_fx.material_override as ShaderMaterial).set_shader_parameter("brasa", 1.0 if irons else 0.0)
+		wmesh.add_child(_skin_fx)
+	if irons:
+		_skin_mira = GunSkin.reticle(sk)
+		if _skin_mira:
+			_skin_mira.layers = wmesh.layers
+			wmesh.add_child(_skin_mira)
+
+## mirando: as chamas baixam e a mira especial acende
+func _skin_tick() -> void:
+	var s := smoothstep(0.0, 1.0, iron_w)
+	if _skin_fx:
+		var m := _skin_fx.material_override as ShaderMaterial
+		m.set_shader_parameter("altura", lerpf(1.0, 0.45, s))
+		m.set_shader_parameter("forca", lerpf(1.0, 0.65, s))
+	if _skin_mira:
+		_skin_mira.visible = s > 0.02
+		(_skin_mira.material_override as ShaderMaterial).set_shader_parameter("alpha", s)
 
 func _bone_world(n: String) -> Vector3:
 	var i := skel.find_bone(n)
@@ -437,6 +484,8 @@ func _process_dz(dt: float) -> void:
 		_stowed = stow
 		refresh()
 	iron_w = move_toward(iron_w, 1.0 if iron() and on_ground and not stow else 0.0, dt * 7.0)
+	if _skin_on != "":
+		_skin_tick()
 	# cabeça some com a câmera no olho, ou com a câmera passando perto dela (abrindo a mira, encostada na parede):
 	# o cabelo comprido da personagem feminina não atravessa a tela
 	hold.hide_head = ((player.hands_fp() or iron_w > 0.01) and player.fp > 0.3) or player.cam_near_head()
@@ -1189,6 +1238,7 @@ func _roll(on: bool) -> void:
 		if wmesh.mesh != _roll_mesh:
 			wmesh.mesh = _roll_mesh
 			wmesh.position = Vector3.ZERO
+			_skin_nodes("", false)
 	elif wmesh.mesh == _roll_mesh:
 		refresh()
 

@@ -318,15 +318,27 @@ func _build(nb: Control, C: Dictionary) -> void:
 	DZUI.icon(nb, "skull", Vector2(tx0 + tw * 0.5 - 17, y + 1), 34, GOLD)
 	y += 52.0
 	# descrição
-	var ds := DZUI.label(nb, String(C.text).to_upper(), Vector2(tx0 + 20, y), int(clampf(s.y * 0.036, 17.0, 25.0)), Color(0.86, 0.9, 0.92), false, true)
+	var bh := clampf(s.y * 0.14, 64.0, 92.0)
+	var fs := int(clampf(s.y * 0.036, 17.0, 25.0))
+	var ds := DZUI.label(nb, String(C.text).to_upper(), Vector2(tx0 + 20, y), fs, Color(0.86, 0.9, 0.92), false, true)
 	ds.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	ds.custom_minimum_size = Vector2(tw - 40, 0)
 	ds.size = Vector2(tw - 40, s.y * 0.22)
 	ds.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	ds.add_theme_constant_override("line_spacing", 4)
+	# texto comprido: a letra diminui até caber em cima do botão
+	var avail := (s.y - bh - 92.0) - 16.0 - y
+	var fnt := ds.get_theme_font("font")
+	while fs > 14 and fnt:
+		var lh := fnt.get_height(fs)
+		var th := fnt.get_multiline_string_size(ds.text, HORIZONTAL_ALIGNMENT_CENTER, tw - 40, fs).y
+		var nl := maxi(1, roundi(th / lh))
+		if th + float(nl - 1) * 4.0 <= avail:
+			break
+		fs -= 1
+	ds.add_theme_font_size_override("font_size", fs)
 	# botão dourado
 	var bw := minf(tw * 0.78, 480.0)
-	var bh := clampf(s.y * 0.14, 64.0, 92.0)
 	var bt := Control.new()
 	bt.size = Vector2(bw, bh)
 	bt.position = Vector2(tx0 + (tw - bw) * 0.5, s.y - bh - 92.0)

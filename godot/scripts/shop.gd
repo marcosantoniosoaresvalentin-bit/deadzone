@@ -24,6 +24,7 @@ var _toast_tw: Tween
 var _wal: Array = []
 var _buy: Control = null
 const Outfit := preload("res://scripts/outfit.gd")
+const GunSkin := preload("res://scripts/gun_skin.gd")
 const RAR := {
 	"lendario": ["LENDÁRIO", Color(1.0, 0.6, 0.12)],
 	"epico": ["ÉPICO", Color(0.66, 0.32, 1.0)],
@@ -203,6 +204,8 @@ func show_tab(k: String) -> void:
 		_packs(CASH_PACKS, "din", "")
 	elif k == "skin":
 		_clothes()
+	elif k == "arma":
+		_guns()
 	elif k == "of" and has_method("_offers"):
 		call("_offers")
 	else:
@@ -356,10 +359,13 @@ func _price(pb: Control, n: int, fs: int, dz := false) -> void:
 
 ## confirmar a compra: a roupa grande, o preço e COMPRAR / CANCELAR
 func _ask_buy(id: String) -> void:
+	_buy_box(Outfit.info(id), "res://assets/outfit/%s_icone.png" % id, func(): return Outfit.buy(id), "skin")
+
+## caixa de compra: imagem, nome, raridade, descrição, preço e COMPRAR / CANCELAR (buy devolve se comprou)
+func _buy_box(it: Dictionary, icon: String, buy: Callable, back_tab: String, wide := false) -> void:
 	if _buy:
 		_buy.queue_free()
 	var vs := root.get_viewport_rect().size
-	var it: Dictionary = Outfit.info(id)
 	var col: Color = RAR.get(String(it.get("rar", "comum")), RAR.comum)[1]
 	_buy = Control.new()
 	_buy.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -369,25 +375,28 @@ func _ask_buy(id: String) -> void:
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	dim.color = Color(0, 0, 0, 0.65)
 	_buy.add_child(dim)
-	var W := 620.0
+	var W := 620.0 if not wide else 760.0
 	var H := 470.0
+	var IW := 240.0 if not wide else 0.0
 	var box := _btn(_buy, Vector2((vs.x - W) * 0.5, (vs.y - H) * 0.5), Vector2(W, H), Color(0.06, 0.05, 0.06, 0.98), col)
 	var img := TextureRect.new()
-	img.texture = load("res://assets/outfit/%s_icone.png" % id)
+	img.texture = load(icon)
 	img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	img.position = Vector2(20, 20)
-	img.size = Vector2(240, 300)
+	img.size = Vector2(240, 300) if not wide else Vector2(W - 40, 170)
 	box.add_child(img)
-	DZUI.label(box, String(it.name), Vector2(280, 30), 30, Color.WHITE, true)
-	DZUI.label(box, String(RAR.get(String(it.get("rar", "comum")), RAR.comum)[0]), Vector2(280, 76), 18, col, false, true)
-	var d := DZUI.label(box, String(it.desc), Vector2(280, 110), 18, Color(1, 1, 1, 0.75))
+	var tx := 280.0 if not wide else 24.0
+	var ty := 30.0 if not wide else 196.0
+	DZUI.label(box, String(it.name), Vector2(tx, ty), 30, Color.WHITE, true)
+	DZUI.label(box, String(RAR.get(String(it.get("rar", "comum")), RAR.comum)[0]), Vector2(tx, ty + 46), 18, col, false, true)
+	var d := DZUI.label(box, String(it.desc), Vector2(tx, ty + 80), 18 if not wide else 16, Color(1, 1, 1, 0.75))
 	d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	d.custom_minimum_size = Vector2(W - 300, 0)
-	d.size = Vector2(W - 300, 150)
+	d.custom_minimum_size = Vector2(W - tx - 20, 0)
+	d.size = Vector2(W - tx - 20, 150 if not wide else 70)
 	var pr := Control.new()
-	pr.position = Vector2(280, 270)
-	pr.size = Vector2(W - 300, 50)
+	pr.position = Vector2(280, 270) if not wide else Vector2(W - 300, ty + 4)
+	pr.size = Vector2(W - 300, 50) if not wide else Vector2(280, 44)
 	box.add_child(pr)
 	_price(pr, int(it.dz if it.has("dz") else it.price), 34, it.has("dz"))
 	var cancel := _btn(box, Vector2(20, H - 96), Vector2(280, 74), Color(0.12, 0.12, 0.14, 0.95), Color(1, 1, 1, 0.2))
@@ -402,14 +411,82 @@ func _ask_buy(id: String) -> void:
 	ol.size = Vector2(280, 40)
 	ol.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	DZUI.hit(ok, func():
-		if Outfit.buy(id):
+		if buy.call():
 			_buy.queue_free()
 			_buy = null
 			_wallet(root.get_viewport_rect().size)
-			show_tab("skin")
+			show_tab(back_tab)
 			_say("COMPRADO")
 		else:
 			_say("SEM MOEDAS DZ" if it.has("dz") else "SEM DINHEIRO"))
+
+# ---------------- ARMAS: skins de arma à venda (gun_skin.gd) ----------------
+func _guns() -> void:
+	var sc := ScrollContainer.new()
+	sc.size = content.size
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	content.add_child(sc)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 12)
+	vb.custom_minimum_size = Vector2(content.size.x - 10, 0)
+	sc.add_child(vb)
+	var hd := Control.new()
+	hd.custom_minimum_size = Vector2(0, 46)
+	vb.add_child(hd)
+	var ic := TextureRect.new()
+	ic.texture = load("res://assets/ui/moeda_dz_loja.png")
+	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	ic.size = Vector2(42, 42)
+	hd.add_child(ic)
+	DZUI.label(hd, "LENDÁRIAS · MOEDAS DZ", Vector2(52, 4), 28, YEL, true)
+	var gr := GridContainer.new()
+	gr.columns = 2
+	gr.add_theme_constant_override("h_separation", 14)
+	gr.add_theme_constant_override("v_separation", 14)
+	vb.add_child(gr)
+	var cw := (content.size.x - 14.0 - 10.0) / 2.0
+	for id in GunSkin.SKINS:
+		_gun_card(gr, String(id), Vector2(cw, minf(cw * 0.62, content.size.y - 70.0)))
+
+func _gun_card(parent: Control, id: String, sz: Vector2) -> void:
+	var it: Dictionary = GunSkin.info(id)
+	var col: Color = RAR.get(String(it.rar), RAR.comum)[1]
+	var own := GunSkin.bought(id)
+	var c := Panel.new()
+	c.custom_minimum_size = sz
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(col.r * 0.22, col.g * 0.22, col.b * 0.22, 0.92)
+	sb.border_color = Color(col.r, col.g, col.b, 0.7)
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(6)
+	c.add_theme_stylebox_override("panel", sb)
+	parent.add_child(c)
+	var glow := DZUI.icon(c, "rarity", Vector2(sz.x * 0.3, 0), sz.y * 0.8, Color(col.r, col.g, col.b, 0.14))
+	glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var img := TextureRect.new()
+	img.texture = load(String(it.icon))
+	img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	img.position = Vector2(10, 6)
+	img.size = Vector2(sz.x - 20, sz.y - 104)
+	img.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.add_child(img)
+	var nm := DZUI.label(c, String(it.name), Vector2(14, sz.y - 94), 24, Color.WHITE, true)
+	nm.size = Vector2(sz.x * 0.5, 32)
+	DZUI.label(c, String(RAR.get(String(it.rar), RAR.comum)[0]), Vector2(14, sz.y - 60), 15, col, false, true)
+	if not own and GunSkin.owned(id):
+		var tl := DZUI.label(c, "TEMPORÁRIA · " + GunSkin.left_text(id), Vector2(14, sz.y - 36), 15, YEL, true)
+		tl.size = Vector2(sz.x * 0.5, 24)
+	var pb := _btn(c, Vector2(sz.x * 0.52, sz.y - 62), Vector2(sz.x * 0.48 - 12, 50),
+		Color(0.28, 0.2, 0.04, 0.95) if not own else Color(0.12, 0.12, 0.14, 0.9), Color(1.0, 0.8, 0.3, 0.7) if not own else Color(1, 1, 1, 0.15))
+	if own:
+		var l := DZUI.label(pb, "ADQUIRIDO", Vector2(0, 8), 24, Color(1, 1, 1, 0.6), true)
+		l.size = Vector2(pb.size.x, 32)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	else:
+		_price(pb, int(it.dz), 26, true)
+		DZUI.hit(c, func(): _buy_box(it, String(it.icon), func(): return GunSkin.buy(id), "arma", true))
 
 func _say(t: String) -> void:
 	_toast_l.text = t

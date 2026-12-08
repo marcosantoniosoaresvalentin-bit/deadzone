@@ -156,7 +156,7 @@ func _rx(k: String, m: Dictionary) -> void:
 			e.anim = anim
 			(e.ap as AnimationPlayer).play(anim, 0.2)
 		e.dead = dead
-		_set_weapon(e, String(m.get("w", "")))
+		_set_weapon(e, String(m.get("w", "")), String(m.get("ws", "")))
 		var shirt := String(m.get("o", ""))
 		if shirt != String(e.get("shirt", "")):
 			e["shirt"] = shirt                 # roupa que o outro jogador vestiu no lobby
@@ -216,15 +216,13 @@ func _make_peer(pid: String, m: Dictionary) -> Dictionary:
 	return e
 
 ## arma do outro jogador: presa na mão direita dele
-func _set_weapon(e: Dictionary, w: String) -> void:
-	if w == e.wpn:
+func _set_weapon(e: Dictionary, w: String, ws := "") -> void:
+	if w == e.wpn and ws == String(e.get("ws", "")):
 		return
 	e.wpn = w
-	var hand: MeshInstance3D = e.hand
-	hand.mesh = DZModels.weapon(w) if DZItems_has(w) else null
-
-static func DZItems_has(w: String) -> bool:
-	return w != "" and preload("res://scripts/items.gd").WEAPONS.has(w)
+	e["ws"] = ws
+	# com a skin da arma e as chamas; sem arma, tira o modelo e as chamas juntos
+	preload("res://scripts/gun_skin.gd").apply_remote(e.hand, w, ws)
 
 func _drop(pid: String) -> void:
 	var e: Dictionary = peers.get(pid, {})
@@ -285,7 +283,7 @@ func _process(dt: float) -> void:
 			var p: Vector3 = player.global_position
 			var w: Dictionary = player.inv.weapon()
 			_pub(room + "/s/" + id, {"n": Game.profile.name, "x": snappedf(p.x, 0.01), "y": snappedf(p.y, 0.01), "z": snappedf(p.z, 0.01),
-				"r": snappedf(player.model.rotation.y, 0.01), "a": player._cur_anim, "d": player.dead, "hp": int(player.hp), "w": w.get("id", ""), "o": load("res://scripts/outfit.gd").equipped(), "t": load("res://scripts/outfit.gd").equipped("shoes"), "p": load("res://scripts/outfit.gd").equipped("pants"), "c": DZChar.mine()})
+				"r": snappedf(player.model.rotation.y, 0.01), "a": player._cur_anim, "d": player.dead, "hp": int(player.hp), "w": w.get("id", ""), "ws": preload("res://scripts/gun_skin.gd").equipped(String(w.get("id", ""))) if not w.is_empty() else "", "o": load("res://scripts/outfit.gd").equipped(), "t": load("res://scripts/outfit.gd").equipped("shoes"), "p": load("res://scripts/outfit.gd").equipped("pants"), "c": DZChar.mine()})
 	# os outros: andam suave até a última posição recebida
 	var now := Time.get_ticks_msec()
 	for pid in peers.keys():

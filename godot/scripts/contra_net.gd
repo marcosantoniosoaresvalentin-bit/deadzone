@@ -112,9 +112,11 @@ func _foe_state(pid: String, m: Dictionary) -> void:
 		e.anim = anim
 		(e.ap as AnimationPlayer).play(anim, 0.2)
 	var w := String(m.get("w", ""))
-	if w != e.wpn:
+	var ws := String(m.get("ws", ""))         # skin da arma (gun_skin.gd)
+	if w != e.wpn or ws != String(e.get("ws", "")):
 		e.wpn = w
-		(e.hand as MeshInstance3D).mesh = DZModels.weapon(w) if DZItems.WEAPONS.has(w) else null
+		e["ws"] = ws
+		preload("res://scripts/gun_skin.gd").apply_remote(e.hand, w, ws)
 	var o := "%s|%s|%s" % [m.get("o", ""), m.get("t", ""), m.get("p", "")]
 	if o != e.look:
 		e.look = o

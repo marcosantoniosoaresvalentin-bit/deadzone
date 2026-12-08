@@ -25,7 +25,7 @@ const RAR_COL := {"comum": Color(0.62, 0.66, 0.7), "raro": Color(0.25, 0.6, 1.0)
 const RAR_NAME := {"comum": "COMUM", "raro": "RARO", "epico": "ÉPICO", "lendario": "LENDÁRIO"}
 const TYPE_NAME := {"skin": "TRAJE", "mascara": "MÁSCARA", "capacete": "CAPACETE", "mochila": "MOCHILA", "colete": "COLETE",
 	"paraquedas": "PARAQUEDAS", "gesto": "GESTO", "chaveiro": "CHAVEIRO", "spray": "SPRAY", "emblema": "EMBLEMA",
-	"titulo": "TÍTULO", "pintura": "PINTURA", "camiseta": "CAMISETA", "calca": "CALÇA", "conjunto": "CONJUNTO", "din": "DINHEIRO", "dz": "MOEDAS DZ", "caixa": "CAIXA", "xp": "CARTÃO DE XP"}
+	"titulo": "TÍTULO", "pintura": "PINTURA", "camiseta": "CAMISETA", "calca": "CALÇA", "conjunto": "CONJUNTO", "arma": "SKIN DE ARMA", "din": "DINHEIRO", "dz": "MOEDAS DZ", "caixa": "CAIXA", "xp": "CARTÃO DE XP"}
 ## caixas: [nome, dinheiro mínimo, dinheiro máximo, Moedas DZ]
 const BOXES := {"comum": ["Caixa de Suprimentos", 300, 600, 0], "raro": ["Caixa Tática", 800, 1500, 5],
 	"epico": ["Caixa de Elite", 1800, 2600, 15], "lendario": ["Caixa Lendária", 4000, 6000, 50]}
@@ -260,8 +260,10 @@ static func claim(track: String, lv: int) -> Dictionary:
 			# item da conta: fica guardado no inventário do passe
 			if not (P.get("bp_items") is Array):
 				P["bp_items"] = []
-			(P["bp_items"] as Array).append({"id": String(R.id), "t": String(R.t), "name": String(R.name),
-				"rar": String(R.rar), "season": int(S.n)})
+			var it := {"id": String(R.id), "t": String(R.t), "name": String(R.name), "rar": String(R.rar), "season": int(S.n)}
+			if String(R.t) == "arma":
+				preload("res://scripts/gun_skin.gd").on_claim(it)      # temporária: guarda até quando vale e equipa
+			(P["bp_items"] as Array).append(it)
 	Game.save()
 	return out
 

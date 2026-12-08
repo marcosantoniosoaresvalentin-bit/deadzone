@@ -2,6 +2,8 @@
 ## peça por peça: receptores, guarda-mão vazado, cano, compensador, coronha, punho, pente e miras de ferro.
 ##   godot --headless --path . -s res://tools/build_m4.gd
 ## Saída: assets/weapons/m4dz.res (miras de ferro em pé) e m4dz_f.res (miras rebatidas, com luneta/holográfica).
+## Com --skin=labareda: a M4 LABAREDA (skin de fogo) em m4lab.res (miras rebatidas e o braseiro da mira especial no
+## trilho) e m4lab_f.res (sem o braseiro, para a luneta), com a coroa de chamas no lugar do compensador.
 ## Desenho em cm: x para a frente (0 = traseira do receptor de cima), y para cima (0 = eixo do cano), s para a direita.
 ## Modelo: metros, cano para -Z, origem no eixo do cano em x = X0.
 ## Cada vértice leva: COLOR.r = material, COLOR.g = quina (desgaste), COLOR.b = oclusão dos cantos.
@@ -24,11 +26,15 @@ const RUBBER := 5
 const GLOW := 6
 const DARK := 7
 const MAGP := 8
+const GOLD := 9
+const LAVA := 10
+const LENS := 11
 const E := 16
 
 enum {SIDE, TOP, FRONT, LOCAL}
 
 var no_ao := false
+var skin := ""
 
 class Part:
 	var v := PackedVector3Array()
@@ -531,6 +537,47 @@ func muzzle() -> Part:
 		cuts.append(prism(PackedVector2Array([Vector2(52.25, -1.5), Vector2(53.0, -1.5), Vector2(53.0, 1.5), Vector2(52.25, 1.5)]), 0.92 * sd, 1.6 * sd, 0.0, STEEL))
 	return await csg([body], cuts, "compensador")
 
+## M4 LABAREDA: compensador em coroa de chamas (corpo de ouro com respiros de brasa e seis pontas de obsidiana)
+func crown() -> Part:
+	var body := lathe(PackedVector2Array([Vector2(52.0, 0.42), Vector2(52.0, 0.98), Vector2(52.15, 1.13), Vector2(55.15, 1.13), Vector2(55.35, 0.98), Vector2(55.35, 0.42)]),
+		24, GOLD, [false, true, false, true, false, false], true, [GOLD, GOLD, GOLD, GOLD, LAVA, DARK])
+	var cuts := []
+	for xc in [53.0, 53.75, 54.5]:
+		cuts.append(prism(rrect(xc - 0.16, 0.3, xc + 0.16, 1.6, 0.08), -0.38, 0.38, 0.0, LAVA))
+	for sd in [-1.0, 1.0]:
+		for x0 in [52.7, 53.9]:
+			cuts.append(prism(PackedVector2Array([Vector2(x0, -0.3), Vector2(x0 + 0.6, -0.3), Vector2(x0 + 0.85, 0.3), Vector2(x0 + 0.25, 0.3)]), 0.6 * sd, 1.6 * sd, 0.0, LAVA))
+	var c: Part = await csg([body], cuts, "coroa")
+	for k in 6:
+		var tip := 58.55 if k % 2 == 0 else 57.8
+		var f := (tip - 55.0) / 3.55
+		var pr := PackedVector2Array([Vector2(55.0, 0.6), Vector2(55.0, 1.08), Vector2(55.0 + 1.1 * f, 1.23), Vector2(55.0 + 1.55 * f, 1.33),
+			Vector2(55.0 + 1.72 * f, 1.21), Vector2(55.0 + 2.35 * f, 1.14), Vector2(55.0 + 3.0 * f, 0.98), Vector2(tip, 0.8),
+			Vector2(55.0 + 2.75 * f, 0.66), Vector2(55.0 + 1.8 * f, 0.63), Vector2(55.0 + 0.9 * f, 0.6)])
+		var p := prism(pr, -0.17, 0.17, 0.05, ALU, 1)
+		c.add(p.xf(Transform3D(Basis(Vector3(1, 0, 0), PI / 6.0 + float(k) * PI / 3.0), Vector3.ZERO)))
+	return c
+
+## M4 LABAREDA: braseiro da mira especial no trilho, atrás da massa (a holografia da mira aparece em cima dele)
+func brazier() -> Part:
+	var p := prism(rrect(40.3, 2.98, 44.1, 3.62, 0.14), -1.12, 1.12, 0.1, ALU, 1)
+	for sd in [-1.0, 1.0]:
+		p.add(prism(PackedVector2Array([Vector2(40.6, 2.5), Vector2(43.8, 2.5), Vector2(43.8, 3.3), Vector2(40.6, 3.3)]), 1.0 * sd, 1.3 * sd, 0.05, ALU, 1))
+	# taça (perfil altura, raio girado em volta de um eixo de pé) com as brasas por dentro
+	var bowl := lathe(PackedVector2Array([Vector2(0.0, 0.0), Vector2(0.0, 0.55), Vector2(0.25, 0.7), Vector2(0.75, 0.98), Vector2(1.0, 1.06),
+		Vector2(1.08, 1.0), Vector2(0.9, 0.84), Vector2(0.78, 0.0)]), 24, ALU, [false, false, false, true, true, false, false], false,
+		[ALU, ALU, ALU, GOLD, GOLD, LAVA, LAVA])
+	p.add(bowl.xf(Transform3D(Basis(Vector3(0, 1, 0), Vector3(1, 0, 0), Vector3(0, 0, 1)), Vector3(42.2, 3.55, 0.0))))
+	# quatro pétalas de fogo em volta das brasas, abrindo para fora
+	var pet := PackedVector2Array([Vector2(-0.2, 0.0), Vector2(0.2, 0.0), Vector2(0.26, 0.42), Vector2(0.15, 0.82), Vector2(-0.06, 1.2),
+		Vector2(0.0, 0.74), Vector2(-0.17, 0.5)])
+	for k in 4:
+		var a := PI * 0.25 + float(k) * PI * 0.5
+		var pp := prism(pet, -0.055, 0.055, 0.02, GOLD, 1)
+		var b := Basis(Vector3(0, 1, 0), PI * 0.5 - a) * Basis(Vector3(1, 0, 0), -0.38)
+		p.add(pp.xf(Transform3D(b, Vector3(42.2 + cos(a) * 0.92, 4.35, sin(a) * 0.92))))
+	return p
+
 func lower() -> Part:
 	var body := prism(PackedVector2Array([Vector2(-0.5, -4.3), Vector2(16.9, -4.3), Vector2(16.9, -2.9), Vector2(17.25, -2.55), Vector2(17.25, -1.5), Vector2(0.3, -1.5), Vector2(-0.5, -2.1)]), -1.2, 1.2, 0.12, ALU, 1)
 	var well := prism(PackedVector2Array([Vector2(9.05, -6.3), Vector2(9.65, -6.6), Vector2(17.15, -7.1), Vector2(17.5, -6.6), Vector2(17.3, -3.0), Vector2(16.95, -2.45), Vector2(9.05, -2.45)]), -1.68, 1.68, 0.2, ALU, 2)
@@ -815,17 +862,22 @@ func finish(p: Part, mat: Material) -> ArrayMesh:
 
 func material() -> ShaderMaterial:
 	var sm := ShaderMaterial.new()
-	sm.shader = load(SHADER)
+	sm.shader = load(SHADER if skin == "" else "res://assets/weapons/m4lab.gdshader")
 	if ResourceLoader.exists(TEX_N):
 		sm.set_shader_parameter("tex_n", load(TEX_N))
 	if ResourceLoader.exists(TEX_V):
 		sm.set_shader_parameter("tex_v", load(TEX_V))
+	if skin != "":
+		sm.set_shader_parameter("tex_d", load("res://assets/weapons/m4lab_d.png"))
+		sm.set_shader_parameter("tex_t", load("res://assets/weapons/m4lab_t.png"))
 	return sm
 
 func _initialize() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a == "--no-ao":
 			no_ao = true
+		if a.begins_with("--skin="):
+			skin = a.substr(7)
 	_run()
 
 func _run() -> void:
@@ -835,7 +887,10 @@ func _run() -> void:
 	common.add(await upper())
 	common.add(await handguard())
 	common.add(barrel())
-	common.add(await muzzle())
+	if skin == "labareda":
+		common.add(await crown())
+	else:
+		common.add(await muzzle())
 	common.add(await lower())
 	common.add(grip())
 	common.add(mag())
@@ -848,8 +903,10 @@ func _run() -> void:
 	print("peças prontas em ", Time.get_ticks_msec() - t0, " ms")
 	var up := Part.new()
 	up.add(common)
-	up.add(rear_sight(false))
-	up.add(front_sight(false))
+	up.add(rear_sight(skin != ""))
+	up.add(front_sight(skin != ""))
+	if skin == "labareda":
+		up.add(brazier())
 	var fo := Part.new()
 	fo.add(common)
 	fo.add(rear_sight(true))
@@ -857,7 +914,7 @@ func _run() -> void:
 	var mat := material()
 	var m1: ArrayMesh = await finish(up, mat)
 	var m2: ArrayMesh = await finish(fo, mat)
-	ResourceSaver.save(m1, OUT, ResourceSaver.FLAG_COMPRESS)
-	ResourceSaver.save(m2, OUT_F, ResourceSaver.FLAG_COMPRESS)
+	ResourceSaver.save(m1, OUT if skin == "" else "res://assets/weapons/m4lab.res", ResourceSaver.FLAG_COMPRESS)
+	ResourceSaver.save(m2, OUT_F if skin == "" else "res://assets/weapons/m4lab_f.res", ResourceSaver.FLAG_COMPRESS)
 	print("M4 pronta: ", m1.get_aabb(), " em ", Time.get_ticks_msec() - t0, " ms")
 	quit()

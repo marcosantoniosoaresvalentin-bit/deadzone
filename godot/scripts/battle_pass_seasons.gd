@@ -8,7 +8,8 @@
 ## Item: {"t": tipo, "id": identificador, "name": nome, "rar": comum/raro/epico/lendario}
 ## "at": nível (opcional) — o item fica naquele nível exato e não entra na distribuição dos outros.
 ## Tipos: skin, mascara, capacete, mochila, colete, paraquedas, gesto, chaveiro, spray, emblema, titulo, pintura,
-## camiseta, calca, conjunto (roupas de verdade: scripts/outfit.gd, campo "bp"; pintura/paraquedas de verdade: veh_skin.gd, 5º campo).
+## camiseta, calca, conjunto (roupas de verdade: scripts/outfit.gd, campo "bp"; pintura/paraquedas de verdade: veh_skin.gd, 5º campo),
+## arma (skin de arma de verdade: scripts/gun_skin.gd, campo "bp"; temporária, conta os dias a partir da coleta).
 extends RefCounted
 
 const SEASONS := [
@@ -45,6 +46,8 @@ const SEASONS := [
 			{"t": "skin", "id": "s1_sk_operador", "name": "Operador Fantasma", "rar": "lendario"},
 			{"t": "pintura", "id": "s1_pi_inferno", "name": "Buggy Inferno", "rar": "epico", "at": 150},
 			{"t": "conjunto", "id": "s1_cj_vortice", "name": "Conjunto Vórtice Zero", "rar": "lendario", "at": 195},
+			# skin de arma temporária (some 10 dias depois de coletar: gun_skin.gd); no 198 nenhum outro prêmio muda de lugar
+			{"t": "arma", "id": "s1_ar_m4_labareda", "name": "M4 Labareda (10 dias)", "rar": "lendario", "at": 198},
 			{"t": "pintura", "id": "s1_pi_aurora", "name": "Avião Aurora", "rar": "lendario", "at": 200},
 		],
 	},
