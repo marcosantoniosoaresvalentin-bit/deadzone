@@ -37,7 +37,12 @@ const WEAPONS := {
 		"GI": [-9.7, -5.0, -0.8], "GT": [-13.1, -4.3, -2.3],
 		"HG": [5.2, 24.4, -0.45, 2.3], "HK": [-3.15, 1.6], "HP": 20.0, "HF": 25.0, "HT": [4.0, 0.3, -2.75]},
 	"rifle_battle_east": {"kind": "rifle", "name": "Galil ACE", "snd": "ak", "pitch": 0.9, "cal": "a556", "mag": 35, "dmg": 24.0, "rate": 0.115, "range": 160.0, "reload": 2.4, "auto": true, "recoil": 0.65,
-		"G": [-16, -9], "F": [20, -2.5], "S": [-15, 6], "R": [-5, 4.5], "M": [35, 0]},
+		"G": [-16.36, -7.0], "F": [14.2, -3.0], "S": [-14.85, 6.6], "R": [-8.5, 3.87], "M": [43.6, 0.0],
+		# modelo próprio (tools/build_galil.gd): centro do anel da alça SR e ponto vermelho da massa SF
+		"SR": [-14.85, 6.6], "SF": [27.4, 6.6], "RT": 3.87, "ER": 6.5, "IF": 44.0, "MS": 6.0,
+		"GA": [-15.76, -5.0, -18.09, -12.6], "GW": [2.3, 1.5], "GC": -7.6, "GK": [0.8, 3.0], "GP": 0.0,
+		"GI": [-10.24, -5.0, -0.8], "GT": [-13.6, -4.3, -2.35],
+		"HG": [6.2, 22.2, -0.35, 2.45], "HK": [-3.15, 1.6], "HP": 20.0, "HF": 25.0, "HT": [4.0, 0.3, -2.75]},
 	"smg_full_west": {"kind": "smg", "name": "MPX", "snd": "smg9", "pitch": 1.0, "cal": "a9", "mag": 30, "dmg": 18.0, "rate": 0.085, "range": 100.0, "reload": 1.9, "auto": true, "recoil": 0.35,
 		"G": [-13, -8], "F": [12, -3.5], "S": [-13, 6.5], "R": [-5, 5.5], "M": [23, 1]},
 	"smg_full_east": {"kind": "smg", "name": "PP-19", "snd": "smg762", "pitch": 1.0, "cal": "a9", "mag": 53, "dmg": 17.0, "rate": 0.08, "range": 90.0, "reload": 2.1, "auto": true, "recoil": 0.35,
