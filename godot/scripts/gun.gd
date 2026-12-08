@@ -246,7 +246,8 @@ func iron() -> bool:
 
 func ads_fov() -> float:
 	if iron():
-		return 52.0 / zoom()            # mira de ferro/holográfica: um leve zoom
+		# mira de ferro (campo de visão da própria arma) ou holográfica: um leve zoom
+		return (52.0 if zoom() > 1.01 else float(inv.weapon_data().get("IF", 52.0))) / zoom()
 	return clampf(60.0 / zoom(), 7.0, 60.0)
 
 func has_weapon() -> bool:
@@ -642,12 +643,12 @@ func _iron_pose(id: String, W: Dictionary, G: Vector3) -> Dictionary:
 	var Bc := ct.basis.orthonormalized()
 	var pistol: bool = W.kind == "pistol"
 	var eye: Vector3 = L.rear
-	eye.z += 0.44 if pistol else 0.17
+	eye.z += float(W.get("ER", 44.0 if pistol else 17.0)) / 100.0
 	if zoom() > 1.01 and W.R != null:
 		var ab: AABB = att_scope.mesh.get_aabb() if att_scope.mesh else AABB()
 		_holo_top = ab.position.y + ab.size.y * 0.62
 		var R := _pt(W.R)
-		eye = Vector3(0.0, R.y + 0.004 + _holo_top, maxf(eye.z, R.z + 0.14))
+		eye = Vector3(0.0, R.y + 0.004 + _holo_top, maxf((L.rear as Vector3).z + (0.44 if pistol else 0.17), R.z + 0.14))
 	# coice: a arma recua e sobe um pouco
 	var kb := Bc.rotated(Bc.x, kick * 0.6)
 	var o := ct.origin - kb * (eye - G) + Bc.z * kick * 0.5

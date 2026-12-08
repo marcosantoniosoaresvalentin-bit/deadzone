@@ -14,6 +14,8 @@ func _init() -> void:
 	M.no_baked = true
 	var n := 0
 	for id in DZItems.WEAPONS:
+		if M.OWN_GUNS.has(id):
+			continue
 		M.weapon(String(id))
 		n += _save(M._cache["w:" + id], "w_" + id)
 		n += _save(M._cache["w0:" + id], "w0_" + id)

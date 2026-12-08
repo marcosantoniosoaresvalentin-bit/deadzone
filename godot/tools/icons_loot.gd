@@ -56,6 +56,12 @@ func _ready() -> void:
 func _show() -> void:
 	var k: String = keys[i]
 	mi.mesh = DZModels.item(k)
+	mi.material_override = null
+	if DZModels.OWN_GUNS.has(k) and mi.mesh.surface_get_material(0) is ShaderMaterial:
+		# arma própria (preta): mais clara no ícone para ler bem no fundo escuro do inventário
+		var sm: ShaderMaterial = mi.mesh.surface_get_material(0).duplicate()
+		sm.set_shader_parameter("clarear", 3.6)
+		mi.material_override = sm
 	var a := mi.mesh.get_aabb()
 	# armas de lado (cano para a direita); o resto visto de cima em diagonal
 	if DZItems.WEAPONS.has(k):

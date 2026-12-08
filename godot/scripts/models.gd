@@ -91,49 +91,10 @@ static func _scene(path: String) -> Node:
 	var ps: PackedScene = load(path)
 	return ps.instantiate() if ps else Node3D.new()
 
-## armas com modelo próprio do Deadzone (texturizado): id da arma -> arquivo
-const OWN_GUNS := {"rifle_assault_west": "m4a1_dz"}
-## miras de ferro do modelo próprio que se rebatem com mira acoplada: [y mínimo, z0, z1, z0, z1...] (m)
-const OWN_CUT := {"rifle_assault_west": [0.047, 0.045, 0.11, -0.29, -0.232]}
+## armas com modelo próprio do Deadzone, montadas em código (tools/build_m4.gd):
+## id -> [com as miras de ferro levantadas, com as miras rebatidas (quando há mira acoplada)]
+const OWN_GUNS := {"rifle_assault_west": ["res://assets/weapons/m4dz.res", "res://assets/weapons/m4dz_f.res"]}
 
-## metal fosco com granulado (assets/weapons/gun_metal.gdshader) usando as texturas do próprio modelo
-static func _own_mat(m: Material) -> Material:
-	if not (m is BaseMaterial3D):
-		return m
-	var b: BaseMaterial3D = m
-	var sm := ShaderMaterial.new()
-	sm.shader = load("res://assets/weapons/gun_metal.gdshader")
-	sm.set_shader_parameter("tex_cor", b.albedo_texture)
-	sm.set_shader_parameter("tex_orm", b.roughness_texture if b.roughness_texture else b.metallic_texture)
-	sm.set_shader_parameter("tex_rel", b.normal_texture)
-	return sm
-
-## tira os triângulos acima de y nas faixas de z (miras rebatidas)
-static func _cut(src: ArrayMesh, c: Array) -> ArrayMesh:
-	if c.is_empty():
-		return src
-	var out := ArrayMesh.new()
-	for si in src.get_surface_count():
-		var a := src.surface_get_arrays(si)
-		var V: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
-		var I: PackedInt32Array = a[Mesh.ARRAY_INDEX]
-		var keep := PackedInt32Array()
-		for t in range(0, I.size(), 3):
-			var drop := true
-			for j in 3:
-				var v := V[I[t + j]]
-				var inz := false
-				for w in range(1, c.size(), 2):
-					if v.z >= float(c[w]) and v.z <= float(c[w + 1]):
-						inz = true
-				if v.y < float(c[0]) or not inz:
-					drop = false
-			if not drop:
-				keep.append(I[t]); keep.append(I[t + 1]); keep.append(I[t + 2])
-		a[Mesh.ARRAY_INDEX] = keep
-		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
-		out.surface_set_material(si, src.surface_get_material(si))
-	return out
 ## miras de ferro das armas da coleção (medidas no perfil de cima de cada modelo, cm): [alça x, massa x, topo y].
 ## A mira modelada de cada uma já fica na mesma altura; por cima vão as peças exatas (anel/entalhe e poste)
 ## com a linha de mira um pouco acima do topo original (o desenho original não tampa o furo)
@@ -169,25 +130,20 @@ static func weapon(id: String, irons := true) -> ArrayMesh:
 		weapon(id)
 		return _cache.get("w0:" + id, _cache[k])
 	if not _cache.has(k):
+		if OWN_GUNS.has(id):
+			var f: Array = OWN_GUNS[id]
+			_cache[k] = load(f[0])
+			_cache["w0:" + id] = load(f[1])
+			return _cache[k]
 		var bk := _baked("w_" + id)
 		if bk:
 			_cache[k] = bk
 			var b0 := _baked("w0_" + id)
 			_cache["w0:" + id] = b0 if b0 else bk
 			return bk
-		var base: ArrayMesh
-		if OWN_GUNS.has(id):
-			# modelo próprio: mantém as texturas e as miras de ferro que já vêm nele
-			var n0 := _scene("res://assets/weapons/%s.glb" % OWN_GUNS[id])
-			base = merge(n0, func(m): return _own_mat(m))
-			n0.free()
-			_cache[k] = base
-			_cache["w0:" + id] = _cut(base, OWN_CUT.get(id, []))
-			return base
-		else:
-			var n := _scene("res://assets/weapons/%s.glb" % id)
-			base = merge(n, func(m): return _gun_mat(m))
-			n.free()
+		var n := _scene("res://assets/weapons/%s.glb" % id)
+		var base := merge(n, func(m): return _gun_mat(m))
+		n.free()
 		var L := sight_line(id)
 		_cache["w0:" + id] = base
 		if L.is_empty():

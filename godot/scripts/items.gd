@@ -8,9 +8,10 @@ extends RefCounted
 
 const WEAPONS := {
 	"rifle_assault_west": {"kind": "rifle", "name": "M4A1", "snd": "ar", "pitch": 1.0, "cal": "a556", "mag": 30, "dmg": 22.0, "rate": 0.11, "range": 160.0, "reload": 2.2, "auto": true, "recoil": 0.55,
-		"G": [-11, -7.5], "F": [18, -1.5], "S": [-7.4, 7.2], "R": [-1, 3.9], "M": [42.2, 1.0],
-		# miras de ferro (modelo próprio): abertura da alça SR e ponta da massa SF na mesma altura; RT topo do trilho
-		"SR": [-7.4, 7.36], "SF": [26.2, 7.36], "RT": 3.9},
+		"G": [-13.7, -7.0], "F": [17.0, -2.5], "S": [-11.88, 6.6], "R": [-4.0, 3.05], "M": [42.55, 0.0],
+		# miras de ferro (modelo próprio): centro do anel da alça SR e ponta da massa SF na mesma altura; RT topo do trilho;
+		# ER olho atrás da alça (cm) e IF campo de visão mirando pelas miras de ferro
+		"SR": [-11.88, 6.6], "SF": [32.2, 6.6], "RT": 3.05, "ER": 6.0, "IF": 46.0},
 	"rifle_assault_east": {"kind": "rifle", "name": "AK-12", "snd": "ak", "pitch": 1.0, "cal": "a545", "mag": 30, "dmg": 26.0, "rate": 0.125, "range": 160.0, "reload": 2.3, "auto": true, "recoil": 0.75,
 		"G": [-14.5, -7], "F": [18, -3], "S": [-12, 6], "R": [-5, 5], "M": [34, 0.5]},
 	"rifle_battle_west": {"kind": "rifle", "name": "SCAR-H", "snd": "sks", "pitch": 1.0, "cal": "a762", "mag": 20, "dmg": 30.0, "rate": 0.15, "range": 180.0, "reload": 2.5, "auto": true, "recoil": 0.95,
