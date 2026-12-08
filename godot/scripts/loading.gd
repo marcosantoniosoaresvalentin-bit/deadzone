@@ -106,7 +106,38 @@ func _process(dt: float) -> void:
 	pc.text = "%d%%" % int(shown * 100)
 	if st == ResourceLoader.THREAD_LOAD_LOADED and all and shown >= 0.999:
 		set_process(false)
+		_cover()
 		get_tree().change_scene_to_packed(ResourceLoader.load_threaded_get(SCENE))
 	elif st == ResourceLoader.THREAD_LOAD_FAILED or st == ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
 		set_process(false)
+		_cover()
 		get_tree().change_scene_to_file(SCENE)
+
+## a tela de carregamento fica por cima até a partida montar tudo (avião, bots, HUD): sem ela aparecia por alguns
+## segundos a cidade vista de cima, no meio da neblina, enquanto a partida terminava de montar. A partida tira
+## a capa (uncover) quando o primeiro quadro já é o avião.
+const COVER := "CapaCarregando"
+func _cover() -> void:
+	var cl := CanvasLayer.new()
+	cl.layer = 120
+	cl.name = COVER
+	var c := Control.new()
+	c.set_anchors_preset(Control.PRESET_FULL_RECT)
+	c.mouse_filter = Control.MOUSE_FILTER_STOP
+	cl.add_child(c)
+	get_tree().root.add_child(cl)
+	for n in get_children():
+		n.reparent(c, false)
+	# se a partida não tirar (deu erro no meio), some sozinha
+	get_tree().create_timer(40.0).timeout.connect(func():
+		if is_instance_valid(cl):
+			cl.queue_free())
+
+static func uncover() -> void:
+	var cl: Node = (Engine.get_main_loop() as SceneTree).root.get_node_or_null(COVER)
+	if cl == null:
+		return
+	cl.name = COVER + "_saindo"
+	var tw := cl.create_tween()
+	tw.tween_property(cl.get_child(0), "modulate:a", 0.0, 0.22)
+	tw.tween_callback(cl.queue_free)

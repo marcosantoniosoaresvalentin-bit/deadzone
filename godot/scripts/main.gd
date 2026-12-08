@@ -333,6 +333,7 @@ func _ready() -> void:
 		contra = load("res://scripts/contra.gd").new()
 		add_child(contra)
 		contra.setup(self)
+	load("res://scripts/loading.gd").uncover()     # tudo pronto: sai a tela de carregamento e o 1º quadro já é o avião
 
 ## treino: o que o jogador tinha volta com ele (armas, munição, itens, equipamento)
 func _carry_in() -> void:
