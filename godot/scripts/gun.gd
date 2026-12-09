@@ -645,9 +645,11 @@ func _place(dt: float, armed: bool) -> void:
 	hold.trigger_finger = true
 	hold.rcurl = 1.0
 	hold.lcurl = 1.0
+	# punho vertical na frente ("VG"): o punho esquerdo fica atrás dele, com a palma virada para a direita
+	var vg: bool = W.has("VG")
 	if W.F != null:
 		var F := _pt(W.F) - G
-		var lp := F + Vector3(-0.025, -0.05, 0.045)
+		var lp := F + (Vector3(-0.028, 0.0, 0.082) if vg else Vector3(-0.025, -0.05, 0.045))
 		# recarregando: a mão esquerda vai ao pente, desce (tira), volta (põe) e volta ao guarda-mão
 		if reloading:
 			var u := clampf(rl_t / rl_len, 0.0, 1.0)
@@ -664,9 +666,13 @@ func _place(dt: float, armed: bool) -> void:
 				tgt = mag.lerp(lp, (u - 0.75) / 0.25)
 			lp = tgt
 		hold.lh = wnode.global_transform * lp
-		# mão de apoio embaixo do guarda-mão: palma para cima, dedos subindo pelo lado direito
-		hold.ldir = B * Vector3(0.55, 0.55, -0.6).normalized()
-		hold.lacross = B * Vector3(0.0, 0.0, 1.0)
+		if vg:
+			hold.ldir = B * Vector3(0.0, 0.0, -1.0)
+			hold.lacross = B * Vector3(0.0, -1.0, 0.0)
+		else:
+			# mão de apoio embaixo do guarda-mão: palma para cima, dedos subindo pelo lado direito
+			hold.ldir = B * Vector3(0.55, 0.55, -0.6).normalized()
+			hold.lacross = B * Vector3(0.0, 0.0, 1.0)
 		if reloading:
 			hold.lcurl = 0.4
 	else:

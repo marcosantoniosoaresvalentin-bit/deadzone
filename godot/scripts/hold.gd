@@ -510,7 +510,32 @@ func weapon_grip(T: Transform3D, W0: Dictionary, left := true) -> bool:
 	if dbg:
 		dbg_w["K"] = K
 	lshape = {}
-	if left and W.has("HG"):
+	if left and W.has("VG"):
+		# mão esquerda no punho vertical da frente ("VG": eixo dele [x, y em cima, x, y embaixo], "VW" semi-eixos
+		# [frente, lado]): espelho da direita no punho de trás. Nós dos dedos do lado esquerdo ("VK" [frente, lado
+		# esquerdo] a partir do eixo na altura "VC"), dedos dando a volta pela frente, indicador em cima e mindinho
+		# embaixo; "VP" gira a mão para a esquerda (graus) e "VT" é a ponta do polegar [x, y, lado], como "GT"
+		var vg: Array = W.VG
+		var vtop := T * (_ptv([vg[0], vg[1]]) - G)
+		var vbot := T * (_ptv([vg[2], vg[3]]) - G)
+		var vu := (vtop - vbot).normalized()
+		var vfp := (fw - vu * fw.dot(vu)).normalized()
+		var vw: Array = W.get("VW", [1.6, 1.35])
+		var vc := (float(W.get("VC", (float(vg[1]) + float(vg[3])) * 0.5)) - float(vg[3])) / (float(vg[1]) - float(vg[3]))
+		var VCp := vbot.lerp(vtop, vc)
+		var vk: Array = W.get("VK", [0.6, 2.85])
+		var KV := VCp + vfp * float(vk[0]) / 100.0 - rt * float(vk[1]) / 100.0
+		var vph := deg_to_rad(float(W.get("VP", 0.0)))
+		var lv := (vfp * cos(vph) - rt * sin(vph)).normalized()
+		lh = KV - lv * hand_len
+		ldir = lv
+		lacross = -vu
+		var vth: Array = W.get("VT", [])
+		lthumb = T * (_ptv(vth) - G + Vector3(float(vth[2]) / 100.0, 0.0, 0.0)) if vth.size() == 3 else Vector3.ZERO
+		lshape = {"o": vbot, "ax": vu, "len": vtop.distance_to(vbot), "ref": vfp, "a": float(vw[0]) / 100.0, "b": float(vw[1]) / 100.0}
+		if dbg:
+			dbg_w["KL"] = KV
+	elif left and W.has("HG"):
 		# mão esquerda embaixo do guarda-mão: palma para cima, indicador para a frente, dedos subindo pelo lado direito
 		var hg: Array = W.HG
 		var c0 := T * (_ptv([hg[0], hg[2]]) - G)

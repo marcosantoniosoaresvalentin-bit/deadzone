@@ -67,7 +67,14 @@ const WEAPONS := {
 		"GI": [7.01, -3.9, -0.8], "GT": [3.8, -3.2, -2.4],
 		"HG": [9.9, 18.2, -2.5, 1.86], "HK": [-2.55, 1.2], "HP": 20.0, "HF": 25.0, "HT": [3.8, 0.3, -2.2]},
 	"smg_compact_west": {"kind": "smg", "name": "MP9", "snd": "smg9", "pitch": 1.06, "cal": "a9", "mag": 30, "dmg": 15.0, "rate": 0.07, "range": 80.0, "reload": 1.8, "auto": true, "recoil": 0.3,
-		"G": [-1, -7], "F": [8, -4], "S": [-7, 4.8], "R": [0, 5], "M": [22, 2]},
+		"G": [0.875, -6.2], "F": [13.4, -6.8], "S": [-2.8, 5.4], "R": [3.5, 3.3], "M": [25.4, 0.0],
+		# modelo próprio (tools/build_mp9.gd): centro do furo da alça trapezoidal SR e ponto violeta da massa em tenda SF;
+		# o pente fica dentro do punho e a mão esquerda segura o punho vertical da frente (VG: eixo dele, VW: semi-eixos
+		# [frente, lado], VC altura dos nós, VK nós [frente, lado esquerdo], VP giro da mão e VT ponta do polegar)
+		"SR": [-2.8, 5.4], "SF": [18.8, 5.4], "RT": 3.3, "ER": 6.5, "IF": 44.0, "MS": 4.0,
+		"GA": [1.375, -4.2, -0.525, -11.8], "GW": [2.3, 1.5], "GC": -6.8, "GK": [0.8, 3.0], "GP": 0.0,
+		"GI": [6.36, -4.2, -0.8], "GT": [3.435, -3.5, -2.3],
+		"VG": [13.4, -3.3, 13.4, -10.8], "VW": [1.62, 1.37], "VC": -6.8, "VK": [0.6, 2.85], "VP": 0.0, "VT": [15.3, -2.7, -2.25]},
 	"shotgun_pump_east": {"kind": "shotgun", "name": "M870", "snd": "pump", "pitch": 1.0, "cal": "a12", "mag": 5, "dmg": 80.0, "rate": 0.95, "range": 35.0, "reload": 3.0, "auto": false, "recoil": 3.2, "pellets": 9,
 		"G": [-12, -1], "F": [17, -1], "S": [0, 5.5], "R": [-3, 6], "M": [45, 2]},
 	"shotgun_pump_west": {"kind": "shotgun", "name": "Serrada", "snd": "nova", "pitch": 1.0, "cal": "a12", "mag": 2, "dmg": 90.0, "rate": 0.35, "range": 22.0, "reload": 2.4, "auto": false, "recoil": 3.8, "pellets": 9,
