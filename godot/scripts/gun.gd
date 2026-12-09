@@ -499,6 +499,8 @@ func _process_dz(dt: float) -> void:
 		_aux.visible = false
 	hold.grip_node = null
 	hold.head_tilt = 0.0
+	hold.twist = 0.0
+	hold.lslide = 0.0
 	hold.ltip_on = 0.0
 	hold.lweight = 1.0
 	hold.lbend = -1.0
@@ -688,9 +690,18 @@ func _place(dt: float, armed: bool) -> void:
 		B = Basis(right, wup, -dir)
 		grip = chest + dir * lerpf(0.34, 0.47, aim_w) - wup * 0.06 + right * 0.02
 	else:
-		var pocket := sh - right * 0.06 - wup * 0.04
+		# arma longa baixa: a boca vai para a frente e para a esquerda, cruzando o corpo (a mão de apoio chega no
+		# guarda-mão); levantada, aponta para a mira. O tronco fica de lado (hold.gd, twist)
+		var low_l := (fwd_m.rotated(up, HOLD.LOW_YAW) * cos(0.65) - up * sin(0.65)).normalized()
+		dir = low_l.slerp(aim_dir, aim_w).normalized()
+		right = dir.cross(up).normalized()
+		wup = right.cross(dir).normalized()
+		B = Basis(right, wup, -dir)
+		# coronha no ombro já girado (o ombro direito vai para trás com o giro do tronco)
+		var pocket := HOLD.twisted(skel, sh, HOLD.TWIST * hold.amount) - right * 0.06 - wup * 0.04 + dir * HOLD.BUTT_FWD
 		grip = pocket + dir * clampf(stock, 0.12, 0.45)
-		grip += -up * 0.1 * (1.0 - aim_w)
+		grip += -up * HOLD.LOW_DROP * (1.0 - aim_w)
+		hold.twist = HOLD.TWIST
 	grip -= dir * kick
 	# sacando: a arma vem de baixo
 	if draw_t > 0.0:
@@ -743,6 +754,10 @@ func _place(dt: float, armed: bool) -> void:
 			hold.lacross = B * Vector3(0.0, 0.0, 1.0)
 		if reloading:
 			hold.lcurl = 0.4
+		elif not W.has("GA"):
+			# sem a forma do guarda-mão: a mão pode escorregar para trás pela arma até uns 16 cm da mão direita
+			hold.lslide_ax = B * Vector3(0.0, 0.0, -1.0)
+			hold.lslide = maxf(0.0, (float(W.F[0]) - float(W.G[0])) / 100.0 - 0.16)
 	else:
 		# pistola: a mão esquerda abraça a direita pelo lado esquerdo
 		hold.lh = wnode.global_transform * Vector3(-0.05, -0.015, 0.06)

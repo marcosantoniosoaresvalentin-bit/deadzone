@@ -842,6 +842,9 @@ func _hold(b: Dictionary, dt: float, dc: float, aiming: bool) -> void:
 	var up := Vector3.UP
 	var fwd := Vector3(sin(n.rotation.y), 0, cos(n.rotation.y))
 	var low := (fwd * cos(0.65) - up * sin(0.65)).normalized()
+	if String(DZItems.WEAPONS[b.w].kind) != "pistol":
+		# arma longa baixa cruzando o corpo, como a do jogador (gun.gd)
+		low = (fwd.rotated(up, HOLD.LOW_YAW) * cos(0.65) - up * sin(0.65)).normalized()
 	var av: Vector3 = b.aim
 	if av.length() < 0.01 or not av.is_finite():
 		av = low
@@ -857,17 +860,23 @@ func _hold(b: Dictionary, dt: float, dc: float, aiming: bool) -> void:
 	if W.kind == "pistol":
 		grip = (sh + shl) * 0.5 + dir * 0.44 - wup * 0.06 + right * 0.02
 	else:
-		grip = sh - right * 0.06 - wup * 0.04 + dir * stock - up * (0.0 if aiming else 0.1)
+		var pocket := HOLD.twisted(sk, sh, HOLD.TWIST * float(b.hold.amount)) - right * 0.06 - wup * 0.04
+		grip = pocket + dir * (stock + HOLD.BUTT_FWD) - up * (0.0 if aiming else HOLD.LOW_DROP)
 	(wm as Node3D).global_transform = Transform3D(Bm, grip)
 	var h = b.hold
 	h.rh = (wm as Node3D).global_transform * Vector3(0.022, 0.032, 0.07)
 	h.rdir = Bm * Vector3(-0.15, -0.45, -0.88).normalized()
 	h.racross = Bm * Vector3(0.0, -0.95, 0.3).normalized()
 	h.rpole = right * 0.7 - up
+	h.lslide = 0.0
 	if W.F != null:
 		h.lh = (wm as Node3D).global_transform * (_pt(W.F) - G + Vector3(-0.025, -0.05, 0.045))
 		h.ldir = Bm * Vector3(0.55, 0.55, -0.6).normalized()
 		h.lacross = Bm * Vector3(0.0, 0.0, 1.0)
+		if not W.has("GA"):
+			# sem a forma do guarda-mão: escorrega para trás pela arma se o braço não alcança (como o jogador)
+			h.lslide_ax = Bm * Vector3(0.0, 0.0, -1.0)
+			h.lslide = maxf(0.0, (float(W.F[0]) - float(W.G[0])) / 100.0 - 0.16)
 	else:
 		h.lh = (wm as Node3D).global_transform * Vector3(-0.05, -0.015, 0.06)
 		h.ldir = Bm * Vector3(0.45, -0.6, -0.65).normalized()
@@ -881,6 +890,7 @@ func _hold(b: Dictionary, dt: float, dc: float, aiming: bool) -> void:
 	h.left_on = true
 	h.pitch = asin(clampf(dir.y, -1.0, 1.0)) if aiming else 0.0
 	h.side = right
+	h.twist = HOLD.TWIST if W.kind != "pistol" else 0.0
 	h.fingers = dc < FINGERS_D
 	h.amount = move_toward(float(h.amount), 1.0, dt * 6.0)
 

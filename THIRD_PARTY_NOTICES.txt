@@ -3,7 +3,7 @@ Avisos de licença de terceiros (exigidos pelas licenças MIT e CC-BY)
 three.js — Copyright (c) 2010-2021 three.js authors — MIT License
 MQTT.js — Copyright (c) 2015-2016 MQTT.js contributors — MIT License
 Microsoft Rocketbox — Copyright (c) 2020 Microsoft — MIT License
-Personagem masculino — modelo do dono do jogo criado com Meshy (meshy.ai) — modificado (malha leve, esqueleto, mãos e texturas para celular)
+Personagem masculino — modelo do dono do jogo criado com Tripo (tripo3d.ai) — modificado (esqueleto, animações e texturas para celular)
 Deltaplan — Copyright (c) 2026 Grigory Latyshev — MIT License
 "YC-130 (Prototype of C-130)" por KOG_THORNS (Sketchfab) — CC-BY 4.0 — modificado
 

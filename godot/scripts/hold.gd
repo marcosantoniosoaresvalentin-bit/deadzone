@@ -22,6 +22,34 @@ var lcurl := 1.0
 var trigger_finger := true        # indicador direito esticado no gatilho
 var hide_head := false            # 1ª pessoa com as mãos: a cabeça encolhe (a câmera fica no lugar dela)
 var head_tilt := 0.0              # só pescoço e cabeça para trás (rad, + = queixo para cima): bebendo
+## postura de atirador com arma longa: o tronco gira com o ombro esquerdo para a frente (rad); o pescoço e a cabeça
+## voltam, então o olhar continua para onde se mira. Quem tem ombro largo e braço curto alcança o guarda-mão
+var twist := 0.0
+const TWIST := 0.5                # arma longa na mão
+const LOW_YAW := 0.45             # arma longa baixa: a boca vai para a esquerda, cruzando o corpo (rad)
+const LOW_DROP := 0.04            # arma longa baixa: um pouco abaixo do ombro (m); a mão de apoio alcança o guarda-mão
+## quanto do giro cada osso leva (a coluna vai, o pescoço e a cabeça voltam)
+const TWIST_BONES := [["Spine", 0.3], ["Spine1", 0.35], ["Spine2", 0.35], ["Neck", -0.45], ["Head", -0.55]]
+const BUTT_FWD := 0.075           # chapa da coronha à frente do centro do ombro (m): encosta na roupa sem entrar
+
+## ponto do peito (ombro) depois do giro do tronco: cada osso da coluna gira em volta da própria junta, no eixo
+## de baixo. "sk" na pose da animação (como em _process, antes dos modificadores): a arma segue o ombro girado
+static func twisted(sk: Skeleton3D, p: Vector3, tw: float) -> Vector3:
+	var os: Array[Vector3] = []
+	var ws: Array[float] = []
+	for bw in TWIST_BONES:
+		var w := float(bw[1])
+		var i := sk.find_bone(String(bw[0]))
+		if w > 0.0 and i >= 0:
+			os.append(sk.global_transform * sk.get_bone_global_pose(i).origin)
+			ws.append(w)
+	for k in os.size():
+		var o := os[k]
+		var q := tw * ws[k]
+		p = o + (p - o).rotated(Vector3.DOWN, q)
+		for j in range(k + 1, os.size()):
+			os[j] = o + (os[j] - o).rotated(Vector3.DOWN, q)
+	return p
 ## objeto cilíndrico na mão direita (lata): fica na palma, a partir dos ossos da mão já no lugar, e cada
 ## junta dos dedos fecha até encostar nele (não atravessa a lata nem a lata atravessa a mão)
 var grip_node: Node3D = null      # null = nada na mão
@@ -50,6 +78,10 @@ var hand_len := 0.09              # do punho até a junta do dedo médio (m), me
 # com a curvatura fixa de sempre
 var rshape := {}
 var lshape := {}
+## arma sem a forma do guarda-mão (sem "GA"): se o braço esquerdo não alcança, a mão escorrega para trás pela arma
+## (eixo da frente da arma no mundo, no máximo "lslide" m), ainda embaixo dela
+var lslide_ax := Vector3.ZERO
+var lslide := 0.0
 var contact := true               # dedos fecham até encostar (bots longe: curvatura fixa, mais leve)
 var rtrig := Vector3.ZERO          # ponta do indicador direito no gatilho (mundo; zero = sem ponto)
 var rthumb := Vector3.ZERO         # ponta do polegar direito (lado esquerdo do punho)
@@ -114,6 +146,13 @@ func _process_modification() -> void:
 			var i := _bone(sk, String(bw[0]))
 			if i >= 0:
 				_rot_global(sk, i, Quaternion(ax2, head_tilt * float(bw[1])))
+	if absf(twist) > 0.001:
+		# girando em volta do eixo de baixo o ombro esquerdo vai para a frente (o lado esquerdo é cima x frente)
+		var tax := (ib * Vector3.DOWN).normalized()
+		for bw in TWIST_BONES:
+			var i := _bone(sk, String(bw[0]))
+			if i >= 0:
+				_rot_global(sk, i, Quaternion(tax, twist * float(bw[1])))
 	if right_on and rweight > 0.001:
 		var rch := _chain(sk, "Right") if rweight < 0.999 else []
 		var rkeep: Array = []
@@ -142,6 +181,9 @@ func _process_modification() -> void:
 			_protract(sk, lt, 0.42)
 			lt = _slide(sk, lt, (ib * (lshape.ax as Vector3)).normalized(), float(lshape.get("slide", 0.0)) / sk.global_transform.basis.get_scale().x)
 			lmove = sk.global_transform.basis * (lt - lt0)
+		elif lslide > 0.0 and lslide_ax != Vector3.ZERO:
+			_protract(sk, lt, 0.42)
+			lt = _slide(sk, lt, (ib * lslide_ax).normalized(), lslide / sk.global_transform.basis.get_scale().x)
 		_arm(sk, "Left", lt, ib * ldir, ib * lpole, ib * lacross)
 		if dbg:
 			dbg_w["l"] = _gpos(sk, "LeftHand")
