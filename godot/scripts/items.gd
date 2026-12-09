@@ -59,7 +59,13 @@ const WEAPONS := {
 		"GI": [-6.24, -5.0, -0.8], "GT": [-9.6, -4.3, -2.35],
 		"HG": [6.0, 21.0, -5.0, 2.85], "HK": [-3.5, 1.75], "HP": 20.0, "HF": 25.0, "HT": [4.0, 0.6, -3.2]},
 	"smg_compact_east": {"kind": "smg", "name": "Micro UZI", "snd": "smg9", "pitch": 1.12, "cal": "a45", "mag": 25, "dmg": 14.0, "rate": 0.06, "range": 70.0, "reload": 1.7, "auto": true, "recoil": 0.3,
-		"G": [0.5, -6], "F": [10, -1.5], "S": [-10, 5], "R": [0, 4.5], "M": [19, 1]},
+		"G": [1.39, -5.9], "F": [14.2, -4.55], "S": [-2.7, 5.5], "R": [3.6, 3.4], "M": [26.4, 0.0],
+		# modelo próprio (tools/build_uzi.gd): centro do furo da alça em arco SR e ponto magenta da massa de ferradura SF;
+		# o pente fica dentro do punho e a mão esquerda segura o guarda-mão curto embaixo da caixa (HG: eixo e raio dele)
+		"SR": [-2.7, 5.5], "SF": [16.7, 5.5], "RT": 3.4, "ER": 6.5, "IF": 44.0, "MS": 4.0,
+		"GA": [1.74, -3.9, 0.4, -11.5], "GW": [2.3, 1.5], "GC": -6.5, "GK": [0.8, 3.0], "GP": 0.0,
+		"GI": [7.01, -3.9, -0.8], "GT": [3.8, -3.2, -2.4],
+		"HG": [9.9, 18.2, -2.5, 1.86], "HK": [-2.55, 1.2], "HP": 20.0, "HF": 25.0, "HT": [3.8, 0.3, -2.2]},
 	"smg_compact_west": {"kind": "smg", "name": "MP9", "snd": "smg9", "pitch": 1.06, "cal": "a9", "mag": 30, "dmg": 15.0, "rate": 0.07, "range": 80.0, "reload": 1.8, "auto": true, "recoil": 0.3,
 		"G": [-1, -7], "F": [8, -4], "S": [-7, 4.8], "R": [0, 5], "M": [22, 2]},
 	"shotgun_pump_east": {"kind": "shotgun", "name": "M870", "snd": "pump", "pitch": 1.0, "cal": "a12", "mag": 5, "dmg": 80.0, "rate": 0.95, "range": 35.0, "reload": 3.0, "auto": false, "recoil": 3.2, "pellets": 9,

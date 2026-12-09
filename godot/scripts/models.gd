@@ -91,20 +91,20 @@ static func _scene(path: String) -> Node:
 	var ps: PackedScene = load(path)
 	return ps.instantiate() if ps else Node3D.new()
 
-## armas com modelo próprio do Deadzone, montadas em código (tools/build_m4.gd, build_ak.gd, build_scar.gd, build_galil.gd, build_mpx.gd e build_pp19.gd):
+## armas com modelo próprio do Deadzone, montadas em código (tools/build_m4.gd, build_ak.gd, build_scar.gd, build_galil.gd, build_mpx.gd, build_pp19.gd e build_uzi.gd):
 ## id -> [com as miras de ferro levantadas, com as miras rebatidas (quando há mira acoplada)]
 const OWN_GUNS := {"rifle_assault_west": ["res://assets/weapons/m4dz.res", "res://assets/weapons/m4dz_f.res"],
 	"rifle_assault_east": ["res://assets/weapons/akdz.res", "res://assets/weapons/akdz_f.res"],
 	"rifle_battle_west": ["res://assets/weapons/scardz.res", "res://assets/weapons/scardz_f.res"],
 	"rifle_battle_east": ["res://assets/weapons/galildz.res", "res://assets/weapons/galildz_f.res"],
 	"smg_full_west": ["res://assets/weapons/mpxdz.res", "res://assets/weapons/mpxdz_f.res"],
-	"smg_full_east": ["res://assets/weapons/pp19dz.res", "res://assets/weapons/pp19dz_f.res"]}
+	"smg_full_east": ["res://assets/weapons/pp19dz.res", "res://assets/weapons/pp19dz_f.res"],
+	"smg_compact_east": ["res://assets/weapons/uzidz.res", "res://assets/weapons/uzidz_f.res"]}
 
 ## miras de ferro das armas da coleção (medidas no perfil de cima de cada modelo, cm): [alça x, massa x, topo y].
 ## A mira modelada de cada uma já fica na mesma altura; por cima vão as peças exatas (anel/entalhe e poste)
 ## com a linha de mira um pouco acima do topo original (o desenho original não tampa o furo)
 const SIGHTS := {
-	"smg_compact_east": [-13, 16.5, 6.2],
 	"smg_compact_west": [-6, 15, 4.2], "shotgun_pump_east": [-9, 46, 7.3], "shotgun_pump_west": [-2, 27, 5.3],
 	"shotgun_auto_east": [-11, 26, 9.8], "shotgun_auto_west": [-15, 28, 11.5], "pistol_compact_east": [-3, 10, 3.5],
 	"pistol_compact_west": [-3, 10, 4.2], "pistol_full_east": [-6, 11, 3.8], "pistol_full_west": [-3, 13, 3.9],
