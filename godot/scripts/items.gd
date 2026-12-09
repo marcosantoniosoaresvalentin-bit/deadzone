@@ -92,7 +92,12 @@ const WEAPONS := {
 	"pistol_full_west": {"kind": "pistol", "name": "M9", "snd": "ppq", "pitch": 0.94, "cal": "a9", "mag": 15, "dmg": 18.0, "rate": 0.27, "range": 70.0, "reload": 1.7, "auto": false, "recoil": 1.0,
 		"G": [-5, -5], "F": null, "S": [-4, 3.8], "R": [0, 3.5], "M": [13, 1.5]},
 	"sniper_rifle_west": {"kind": "sniper", "name": "M110", "snd": "tikka", "pitch": 0.96, "cal": "a762", "mag": 10, "dmg": 62.0, "rate": 0.45, "range": 380.0, "reload": 2.9, "auto": false, "recoil": 2.6,
-		"G": [-17, -8], "F": [30, -1], "S": [-20, 7.5], "R": [-10, 4.5], "M": [52, 0.5]},
+		"G": [-18.5, -7.0], "F": [12.5, -3.0], "S": [-17.7, 6.3], "R": [-7.5, 3.5], "M": [58.2, 0.0],
+		# modelo próprio (tools/build_m110.gd): centro do furo da alça dióptrica SR e ponto âmbar da massa de túnel SF
+		"SR": [-17.7, 6.3], "SF": [32.9, 6.3], "RT": 3.5, "ER": 7.0, "IF": 36.0, "MS": 6.8,
+		"GA": [-17.93, -5.0, -20.03, -12.0], "GW": [2.2, 1.5], "GC": -7.6, "GK": [0.8, 3.0], "GP": 0.0,
+		"GI": [-10.45, -4.8, -0.8], "GT": [-15.6, -4.3, -2.35],
+		"HG": [2.7, 35.0, -0.1, 2.35], "HK": [-3.3, 1.65], "HP": 20.0, "HF": 25.0, "HT": [4.0, 0.3, -2.9]},
 	"sniper_rifle_east": {"kind": "sniper", "name": "SVD", "snd": "mosin", "pitch": 1.0, "cal": "a762", "mag": 10, "dmg": 66.0, "rate": 0.5, "range": 380.0, "reload": 3.0, "auto": false, "recoil": 2.8,
 		"G": [-16.5, -7], "F": [25, -1], "S": [-17, 6.5], "R": [-10, 5], "M": [40, 0.5]},
 	"sniper_material_west": {"kind": "sniper", "name": "M82", "snd": "savage", "pitch": 1.0, "cal": "a50", "mag": 5, "dmg": 120.0, "rate": 1.25, "range": 500.0, "reload": 3.6, "auto": false, "recoil": 4.5,
