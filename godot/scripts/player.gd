@@ -268,7 +268,8 @@ func look(dx: float, dy: float) -> void:
 	var k := float(S.get("sens", 70)) / 70.0
 	if gun and gun.ads:
 		var z: float = gun.zoom()
-		var sk: float = float(S.get("sens_8x", 40)) / 40.0 if z >= 8.0 else (float(S.get("sens_2x", 55)) / 55.0 if z >= 2.0 else float(S.get("sens_rd", 60)) / 60.0)
+		# lunetas 6x e 8x numa sensibilidade, 2x, 3x e 4x em outra, holográfica na dela
+		var sk: float = float(S.get("sens_8x", 40)) / 40.0 if z >= 6.0 else (float(S.get("sens_2x", 55)) / 55.0 if z >= 2.0 else float(S.get("sens_rd", 60)) / 60.0)
 		k = 0.5 / maxf(1.0, z * 0.6) * sk
 	yaw -= dx * 0.0042 * k
 	pitch = clampf(pitch - dy * 0.0032 * k, -1.1, 0.7)
@@ -2085,7 +2086,7 @@ func pick_weapon_to(id: int, slot: int) -> bool:
 
 ## depois de pegar uma arma: põe nela os acessórios soltos que servirem
 func _auto_attach() -> void:
-	for k in ["luneta8", "luneta4", "luneta2", "holo", "silenciador"]:
+	for k in ["luneta8", "luneta6", "luneta4", "luneta3", "luneta2", "holo", "silenciador"]:
 		if inv.count(k) > 0 and _try_attach(k):
 			inv.take(k, 1)
 

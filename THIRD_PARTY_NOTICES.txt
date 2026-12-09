@@ -63,8 +63,9 @@ Armas, itens e sons de combate da versão Godot (godot/assets/weapons, godot/ass
 - Armas: "Flat Guns West" e "Flat Guns East" (https://opengameart.org/content/cc0-flat-guns-west e
   https://opengameart.org/content/cc0-flat-guns-east) — CC0 — com os pontos de empunhadura, mira e cano medidos por nós
 - Munição e granadas: "Weapon Pack" — Kenney (www.kenney.nl) — CC0 — granadas recoloridas
-- Lunetas e silenciador: "Ultimate Gun Pack" — Quaternius (https://quaternius.com/packs/ultimategun.html) — CC0
-- Kits de cura, bandagem, capacetes, coletes, mira holográfica e caixas de munição: feitos no código do jogo
+- Silenciador: "Ultimate Gun Pack" — Quaternius (https://quaternius.com/packs/ultimategun.html) — CC0
+- Kits de cura, bandagem, capacetes, coletes, mira holográfica, lunetas (2x, 3x, 4x, 6x e 8x) e caixas de munição:
+  feitos no código do jogo
 - Lata do energético e frasco do analgésico: modelos 3D enviados pelo dono do jogo (lata simplificada; frasco refeito no
   jogo com vidro transparente, tampa de rosca separada e comprimidos dentro, usando o rótulo do modelo original)
 - Tiros: "The Free Firearm Sound Library" (listada acima) — CC0

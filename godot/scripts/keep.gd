@@ -19,6 +19,10 @@ const FILES := ["res://assets/ui/moeda_dz.png", "res://assets/items/remedio_fras
 	"res://assets/weapons/m4lab.res", "res://assets/weapons/m4lab.gdshader", "res://assets/weapons/m4lab_",
 	# mira holográfica 1x (tools/build_holo.gd): modelo, vidro e retículo
 	"res://assets/items/holodz.res", "res://assets/items/holo_vidro.gdshader", "res://assets/items/holo_reticulo.gdshader",
+	# lunetas 2x, 3x, 4x, 6x e 8x (tools/build_lunetas.gd) e a volta da luneta na visão de mira
+	"res://assets/items/luneta2dz.res", "res://assets/items/luneta3dz.res", "res://assets/items/luneta4dz.res",
+	"res://assets/items/luneta6dz.res", "res://assets/items/luneta8dz.res", "res://assets/ui/luneta_volta.gdshader",
+	"res://assets/ui/luneta_volta_leve.gdshader",
 	# scripts que a partida só abria na hora: fim da partida, assistir depois de morrer, configurações pelo HUD,
 	# física da mochila nas costas e tecido das roupas
 	"res://scripts/match_end.gd", "res://scripts/match_result.gd", "res://scripts/spectator.gd",

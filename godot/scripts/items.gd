@@ -142,7 +142,9 @@ const ITEMS := {
 	"mochila3": {"type": "bag", "name": "Mochila nível 3", "lv": 3},
 	"holo": {"type": "att", "name": "Mira holográfica", "size": 5.0, "slot": "scope", "zoom": 1.25},
 	"luneta2": {"type": "att", "name": "Luneta 2x", "size": 5.0, "slot": "scope", "zoom": 2.0},
+	"luneta3": {"type": "att", "name": "Luneta 3x", "size": 5.0, "slot": "scope", "zoom": 3.0},
 	"luneta4": {"type": "att", "name": "Luneta 4x", "size": 5.0, "slot": "scope", "zoom": 4.0},
+	"luneta6": {"type": "att", "name": "Luneta 6x", "size": 5.0, "slot": "scope", "zoom": 6.0},
 	"luneta8": {"type": "att", "name": "Luneta 8x", "size": 5.0, "slot": "scope", "zoom": 8.0},
 	"silenciador": {"type": "att", "name": "Silenciador", "size": 5.0, "slot": "muzzle"},
 	# dinheiro do jogo (Moedas DZ): saco no chão com quantidades diferentes; não ocupa espaço na mochila
@@ -161,7 +163,8 @@ const LOOT := [
 	["granada", 5], ["fumaca", 4], ["atordoante", 3], ["molotov", 3.5],
 	["capacete1", 4], ["capacete2", 2], ["capacete3", 0.5], ["colete1", 4], ["colete2", 2], ["colete3", 0.5],
 	["mochila1", 4], ["mochila2", 2], ["mochila3", 0.6],
-	["holo", 3], ["luneta2", 2], ["luneta4", 1.2], ["luneta8", 0.5], ["silenciador", 2],
+	["holo", 3], ["luneta2", 2], ["luneta3", 1.6], ["luneta4", 1.2], ["luneta6", 0.8], ["luneta8", 0.5],
+	["silenciador", 2],
 ]
 
 ## o acessório serve nessa arma? (silenciador: tudo menos escopeta; mira e lunetas: fuzil, submetralhadora e

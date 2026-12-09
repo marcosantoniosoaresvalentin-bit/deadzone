@@ -59,8 +59,9 @@ func _show() -> void:
 	mi.material_override = null
 	for si in mi.get_surface_override_material_count():
 		mi.set_surface_override_material(si, null)
-	if (DZModels.OWN_GUNS.has(k) or k == "holo") and mi.mesh.surface_get_material(0) is ShaderMaterial:
-		# arma própria (preta) e a holográfica: mais claras no ícone para ler bem no fundo escuro do inventário
+	var lun := k.begins_with("luneta")
+	if (DZModels.OWN_GUNS.has(k) or k == "holo" or lun) and mi.mesh.surface_get_material(0) is ShaderMaterial:
+		# arma própria (preta), a holográfica e as lunetas: mais claras no ícone para ler bem no fundo escuro do inventário
 		var sm: ShaderMaterial = mi.mesh.surface_get_material(0).duplicate()
 		sm.set_shader_parameter("clarear", 3.6)
 		if k == "holo":
@@ -73,6 +74,11 @@ func _show() -> void:
 		mi.rotation = Vector3(0, -PI * 0.5, 0)
 		cam.position = Vector3(0, 0, 5)
 		cam.rotation = Vector3.ZERO
+	elif lun:
+		# lunetas de lado (objetiva para a direita), vistas um pouco de cima e de trás
+		mi.rotation = Vector3(0, -PI * 0.5 + 0.42, 0)
+		cam.position = Vector3(0, 1.7, 5)
+		cam.rotation = Vector3(-0.33, 0, 0)
 	else:
 		mi.rotation = Vector3(0, -0.6, 0)
 		cam.position = Vector3(0, 3.2, 3.2)
@@ -81,7 +87,7 @@ func _show() -> void:
 	cam.position += c
 	var r := a.size.length()
 	# armas ocupam a foto de ponta a ponta; o resto um pouco mais solto
-	cam.size = maxf(a.size.z, a.size.y * 1.5) * 1.08 if DZItems.WEAPONS.has(k) else r * 1.0
+	cam.size = maxf(a.size.z, a.size.y * 1.5) * 1.08 if DZItems.WEAPONS.has(k) else (a.size.z * 0.98 if lun else r * 1.0)
 	wait = 3
 
 func _process(_dt: float) -> void:

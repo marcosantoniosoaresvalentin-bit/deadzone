@@ -30,8 +30,8 @@ const BASE := {
 	"colete1": 90, "colete2": 230, "colete3": 540, "capacete1": 80, "capacete2": 210, "capacete3": 490,
 	"mochila1": 70, "mochila2": 190, "mochila3": 430,
 	"bandagem": 45, "socorros": 120, "kit_medico": 260, "energetico": 80, "analgesico": 140,
-	"granada": 110, "fumaca": 60, "atordoante": 85, "molotov": 95, "holo": 90, "luneta2": 140, "luneta4": 270,
-	"luneta8": 720, "silenciador": 180, "escudo": 650,
+	"granada": 110, "fumaca": 60, "atordoante": 85, "molotov": 95, "holo": 90, "luneta2": 140, "luneta3": 200,
+	"luneta4": 270, "luneta6": 450, "luneta8": 720, "silenciador": 180, "escudo": 650,
 	"ammo:a556": 45, "ammo:a545": 45, "ammo:a762": 60, "ammo:a9": 35, "ammo:a45": 35, "ammo:a12": 40, "ammo:a50": 90,
 }
 const GUNS := ["rifle_assault_west", "rifle_assault_east", "rifle_battle_west", "rifle_battle_east",
@@ -44,7 +44,7 @@ const GEAR := [["colete1", 5.0], ["colete2", 3.0], ["colete3", 0.8], ["capacete1
 const CONS := ["bandagem", "socorros", "kit_medico", "energetico", "analgesico"]
 const AMMO := ["ammo:a556", "ammo:a545", "ammo:a762", "ammo:a9", "ammo:a45", "ammo:a12"]
 const SPEC := [["granada", 4.0], ["fumaca", 3.0], ["atordoante", 3.0], ["molotov", 3.0], ["holo", 3.0], ["luneta2", 2.5],
-	["luneta4", 1.2], ["silenciador", 1.5]]
+	["luneta3", 1.8], ["luneta4", 1.2], ["luneta6", 0.7], ["silenciador", 1.5]]
 const SNIPER_CHANCE := 0.22        # partida com uma sniper à venda
 const SCOPE8_CHANCE := 0.25        # partida com luneta 8x (as duas juntas: ~5%)
 const SHIELD_CHANCE := 0.35         # chance de cada loja ter escudo de campo

@@ -29,8 +29,8 @@ const NAMES := {
 	"interact_mode": ["Modo de interação", ["Tocar", "Segurar"]],
 	"auto_pick_on": ["Coleta automática", null], "auto_gear": ["Trocar por equipamento melhor", null], "auto_pick": ["Quantidade de cada item", null],
 	"show_fps": ["Mostrar FPS", null], "fps60": ["Taxa de quadros", null], "fps_max": ["Taxa de quadros", null], "btn_alpha": ["Transparência dos botões", ["Nenhuma", "Média", "Alta"]],
-	"sens": ["Sensibilidade geral", null], "sens_rd": ["Mira holográfica", null], "sens_2x": ["Lunetas 2x e 4x", null],
-	"sens_8x": ["Luneta 8x", null], "sens_eye": ["Olhadinha", null],
+	"sens": ["Sensibilidade geral", null], "sens_rd": ["Mira holográfica", null], "sens_2x": ["Lunetas 2x, 3x e 4x", null],
+	"sens_8x": ["Lunetas 6x e 8x", null], "sens_eye": ["Olhadinha", null],
 	"quality": ["Qualidade gráfica", null], "music": ["Música", null], "master": ["Volume geral", null],
 }
 
@@ -188,7 +188,7 @@ func show_section(k: String) -> void:
 			_choice("trophy", "Partida ranqueada", ["Ligado", "Desligado"], 0 if Game.sel.get("ranked", true) else 1, func(i): _sel("ranked", i == 0))
 		"controles":
 			_head("Sensibilidade da câmera")
-			for s in [["sens", "Geral (sem mira)"], ["sens_rd", "Mira holográfica"], ["sens_2x", "Luneta 2x e 4x"], ["sens_8x", "Luneta 8x"], ["sens_eye", "Olhadinha"]]:
+			for s in [["sens", "Geral (sem mira)"], ["sens_rd", "Mira holográfica"], ["sens_2x", "Lunetas 2x, 3x e 4x"], ["sens_8x", "Lunetas 6x e 8x"], ["sens_eye", "Olhadinha"]]:
 				_slider("aim", s[1], s[0], Game.settings)
 			_reset()
 		"grafico":

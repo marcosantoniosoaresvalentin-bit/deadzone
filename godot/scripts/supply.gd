@@ -443,7 +443,7 @@ func _after_land(a: Dictionary, t: float) -> void:
 ## loot do airdrop: melhor que o do chão (arma forte com luneta, munição, nível 3, kit médico)
 func _loot() -> Array:
 	var pool := [["sniper_rifle_west", "luneta8"], ["sniper_rifle_east", "luneta8"], ["sniper_material_west", "luneta8"],
-		["sniper_material_east", "luneta8"], ["rifle_battle_west", "luneta4"], ["rifle_assault_east", "luneta4"]]
+		["sniper_material_east", "luneta8"], ["rifle_battle_west", "luneta6"], ["rifle_assault_east", "luneta4"]]
 	var pick: Array = pool[randi() % pool.size()]
 	var W: Dictionary = DZItems.WEAPONS[pick[0]]
 	var att := {"scope": pick[1]}

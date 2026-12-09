@@ -8,8 +8,8 @@
 ##  - à direita do meio: o que está no chão perto (foto, nome e quantidade; tocar = pegar);
 ##  - mochila aberta: o chão de um lado e a mochila do outro (equipamento, armas, munição e itens,
 ##    com o espaço ocupado); tocar num item da mochila mostra o botão de soltar;
-##  - no alto: vivos e abates; luneta 4x/8x mirando: tela da luneta; dano: bordas vermelhas;
-##    atordoado: tela branca.
+##  - no alto: vivos e abates; luneta (2x a 8x) mirando: retículo de cada uma na lente e a volta da luneta (o mundo
+##    continua aparecendo em volta, sem tela preta); dano: bordas vermelhas; atordoado: tela branca.
 extends Control
 
 const DZItems = preload("res://scripts/items.gd")
@@ -72,6 +72,12 @@ var _hurt := 0.0
 var font: Font
 var _icons := {}
 var _sil: ShaderMaterial
+var _scope_fx: ColorRect          # volta da luneta (assets/ui/luneta_volta.gdshader)
+var _scope_mat: ShaderMaterial
+var _scope_warm := 1.0            # segundos com o shader da volta da luneta desenhado (2 px) para já ficar pronto
+var _scope_q := -1                 # qual volta está no material: 0 = leve (gráfico Baixo), 1 = com desfoque
+## volta da luneta: leve (sem copiar a tela) no gráfico Baixo; com o mundo desfocado no Médio e no Alto
+const SCOPE_FX := ["res://assets/ui/luneta_volta_leve.gdshader", "res://assets/ui/luneta_volta.gdshader"]
 var _fist := false
 var _door_open := false
 var _tex := {}
@@ -97,6 +103,19 @@ func setup(p, h) -> void:
 	sh.code = "shader_type canvas_item;\nvoid fragment() { COLOR = vec4(1.0, 1.0, 1.0, texture(TEXTURE, UV).a * 0.92); }"
 	_sil = ShaderMaterial.new()
 	_sil.shader = sh
+	# volta da luneta (2x ou mais): fora da ocular o mundo desfocado, na borda da lente a sombra; por cima do 3D e
+	# por baixo do HUD. No começo fica 2 px na tela (transparente) para o shader ficar pronto antes da primeira mira.
+	var sl := CanvasLayer.new()
+	sl.layer = -1
+	add_child(sl)
+	_scope_fx = ColorRect.new()
+	_scope_fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_scope_mat = ShaderMaterial.new()
+	_scope_shader()
+	_scope_mat.set_shader_parameter("forca", 0.0)
+	_scope_fx.material = _scope_mat
+	_scope_fx.size = Vector2(2, 2)
+	sl.add_child(_scope_fx)
 	# direita: atirar, mirar, recarregar, granada
 	b_fire = hud._ibtn(self, "fire", 116.0)
 	hud._corner(b_fire, 1, 1, Vector2(-268, -388))
@@ -944,6 +963,7 @@ func _use(key: String) -> void:
 func _process_dz(dt: float) -> void:
 	if player == null:
 		return
+	_scope_tick(dt)
 	var ground: bool = player.air == DZPlayer.Air.NONE and not player.dead and player.veh == null and player.rope.is_empty() and not player.swimming()
 	var has_w: bool = gun.has_weapon()
 	var armed: bool = has_w or gun.throw_key != ""
@@ -1077,9 +1097,9 @@ func _draw_dz() -> void:
 	var vs := get_viewport_rect().size
 	var c := vs * 0.5
 	var ground: bool = player.air == DZPlayer.Air.NONE and not player.dead
-	# luneta (2x, 4x, 8x): tela da luneta com o retículo de cada uma
-	if gun.ads and gun.zoom() >= 2.0 and ground and player.fp > 0.6:
-		_draw_scope(vs, c, gun.zoom())
+	# luneta (2x ou mais): retículo de cada uma na lente (a ocular é 3D, gun.gd; a volta é o shader da volta)
+	if not gun.scope_lens.is_empty():
+		_draw_scope(gun.scope_lens)
 	elif ground and gun.iron_w > 0.5 and player.fp > 0.6:
 		pass    # mira de ferro ou holográfica: sem tracinhos (o retículo da holográfica é dela mesma, em 3D)
 	elif ground and gun.has_weapon() and gun.throw_key == "" and not bag_panel.is_open():
@@ -1154,42 +1174,174 @@ func _draw_hit_dirs(c: Vector2) -> void:
 		draw_colored_polygon(PackedVector2Array([tip, l, r]), Color(0.95, 0.08, 0.05, 0.9 * a))
 	player.hit_from = keep
 
-func _draw_scope(vs: Vector2, c: Vector2, z: float) -> void:
-	var r := vs.y * 0.47
-	var black := Color(0, 0, 0, 1)
-	draw_rect(Rect2(0, 0, c.x - r + 1.0, vs.y), black)
-	draw_rect(Rect2(c.x + r - 1.0, 0, vs.x - c.x - r + 1.0, vs.y), black)
-	var n := 48
-	for i in n:
-		var a0 := TAU * i / n
-		var a1 := TAU * (i + 1) / n
-		var p0 := Vector2(cos(a0), sin(a0))
-		var p1 := Vector2(cos(a1), sin(a1))
-		draw_colored_polygon(PackedVector2Array([c + p0 * r, c + p0 * (r * 1.5), c + p1 * (r * 1.5), c + p1 * r]), black)
-	# sombra na borda da lente
-	for i in 5:
-		draw_arc(c, r - i * 5.0, 0, TAU, 96, Color(0, 0, 0, 0.35 - i * 0.06), 6.0, true)
-	var lc := Color(0, 0, 0, 0.9)
-	if z < 3.0:
-		# 2x: divisa vermelha com ponto
-		var rc := Color(0.95, 0.12, 0.08)
-		draw_line(c + Vector2(-9, 9), c, rc, 2.4)
-		draw_line(c, c + Vector2(9, 9), rc, 2.4)
-		draw_line(c + Vector2(0, 14), c + Vector2(0, r * 0.25), Color(0, 0, 0, 0.7), 1.6)
-		draw_circle(c, 1.8, rc)
+## volta da luneta: segue a lente e a ocular da arma (gun.scope_lens); sem luneta fica escondida (depois do primeiro
+## segundo, em que fica desenhada com 2 px e transparente só para o shader já ficar pronto)
+func _scope_tick(dt: float) -> void:
+	var L: Dictionary = gun.scope_lens
+	if L.is_empty():
+		_scope_warm -= dt
+		_scope_fx.visible = _scope_warm > 0.0
+		if _scope_fx.visible:
+			_scope_fx.position = Vector2.ZERO
+			_scope_fx.size = Vector2(2, 2)
+			_scope_mat.set_shader_parameter("forca", 0.0)
 		return
-	draw_line(c - Vector2(r, 0), c - Vector2(r * 0.12, 0), lc, 3.0)
-	draw_line(c + Vector2(r * 0.12, 0), c + Vector2(r, 0), lc, 3.0)
-	draw_line(c + Vector2(0, r * 0.12), c + Vector2(0, r), lc, 3.0)
-	draw_line(c - Vector2(0, r * 0.12), c - Vector2(0, r), lc, 1.4)
-	draw_line(c - Vector2(r * 0.12, 0), c + Vector2(r * 0.12, 0), lc, 1.2)
-	draw_line(c - Vector2(0, r * 0.12), c + Vector2(0, r * 0.12), lc, 1.2)
-	# marcas de distância embaixo do centro (a 8x tem mais e mais finas)
-	var n2 := 4 if z < 6.0 else 7
-	for i in range(1, n2 + 1):
-		var y := c.y + r * 0.12 * float(i) * (0.5 if z < 6.0 else 0.3)
-		draw_line(Vector2(c.x - 8.0 + i, y), Vector2(c.x + 8.0 - i, y), lc, 1.4 if z < 6.0 else 1.0)
-	draw_circle(c, 2.2, Color(0.9, 0.1, 0.1))
+	var vs := get_viewport_rect().size
+	_scope_shader()
+	_scope_fx.visible = true
+	_scope_fx.position = Vector2.ZERO
+	_scope_fx.size = vs
+	_scope_mat.set_shader_parameter("tam", vs)
+	_scope_mat.set_shader_parameter("centro", L.c)
+	_scope_mat.set_shader_parameter("r_lente", L.r)
+	_scope_mat.set_shader_parameter("r_ocular", L.ro)
+	_scope_mat.set_shader_parameter("sombra", float(L.get("sh", 0.15)))
+	_scope_mat.set_shader_parameter("forca", clampf(float(L.w) * 1.4 - 0.2, 0.0, 1.0))
+
+## troca a volta da luneta quando a qualidade gráfica muda (também no meio da partida, pelas configurações)
+func _scope_shader() -> void:
+	var q := 1 if Game.quality() > 0 else 0
+	if q != _scope_q:
+		_scope_q = q
+		_scope_mat.shader = load(SCOPE_FX[q])
+
+## retículo da luneta na lente (centro c, raio r em px): linhas pretas finas gravadas no vidro e o centro vermelho
+## aceso; cada luneta tem o seu, desenhado do zero (não copia luneta de verdade nem de jogo)
+func _draw_scope(L: Dictionary) -> void:
+	var c: Vector2 = L.c
+	var r: float = L.r
+	var a := clampf(float(L.w) * 2.0 - 1.0, 0.0, 1.0)
+	if a <= 0.0 or r < 8.0:
+		return
+	match String(L.key):
+		"luneta2":
+			_ret_2x(c, r, a)
+		"luneta3":
+			_ret_3x(c, r, a)
+		"luneta4":
+			_ret_4x(c, r, a)
+		"luneta6":
+			_ret_6x(c, r, a)
+		_:
+			_ret_8x(c, r, a)
+
+const RET_INK := Color(0.0, 0.0, 0.0, 0.88)
+const RET_RED := Color(1.0, 0.16, 0.08)
+
+## poste grosso do retículo: de r0 (largura w0) até r1 (largura w1) na direção dir
+func _post(c: Vector2, dir: Vector2, r0: float, r1: float, w0: float, w1: float, col: Color) -> void:
+	var n := Vector2(-dir.y, dir.x)
+	draw_colored_polygon(PackedVector2Array([c + dir * r0 + n * w0 * 0.5, c + dir * r1 + n * w1 * 0.5,
+		c + dir * r1 - n * w1 * 0.5, c + dir * r0 - n * w0 * 0.5]), col)
+
+func _red_dot(c: Vector2, rad: float, a: float) -> void:
+	draw_circle(c, rad * 2.6, Color(RET_RED.r, RET_RED.g * 1.3, RET_RED.b, 0.16 * a))
+	draw_circle(c, rad, Color(RET_RED.r, RET_RED.g, RET_RED.b, a))
+
+## 2x: três cantos vermelhos de um triângulo em volta do ponto; linhas finas dos lados e embaixo, que engrossam na borda
+func _ret_2x(c: Vector2, r: float, a: float) -> void:
+	var k := Color(RET_INK.r, RET_INK.g, RET_INK.b, RET_INK.a * a)
+	var red := Color(RET_RED.r, RET_RED.g, RET_RED.b, a)
+	var fw := maxf(1.3, r * 0.0045)
+	for d in [Vector2(-1, 0), Vector2(1, 0), Vector2(0, 1)]:
+		var dv: Vector2 = d
+		draw_line(c + dv * r * (0.3 if dv.y > 0.0 else 0.34), c + dv * r * 0.62, k, fw, true)
+		_post(c, dv, r * 0.62, r * 0.995, fw, r * 0.021, k)
+	var R := r * 0.13
+	var lw := maxf(1.8, r * 0.0095)
+	for i in 3:
+		var ang := -PI * 0.5 + TAU * float(i) / 3.0
+		var v := c + Vector2(cos(ang), sin(ang)) * R
+		for sd in [-1.0, 1.0]:
+			var a2: float = ang + PI + float(sd) * PI / 6.0
+			draw_line(v, v + Vector2(cos(a2), sin(a2)) * R * 0.46, red, lw, true)
+	_red_dot(c, maxf(1.8, r * 0.009), a)
+
+## 3x: losango vermelho vazado no centro; embaixo três barras de distância (cada vez mais curtas, com as pontas
+## redondas); dos lados linha fina e depois poste; em cima aberto
+func _ret_3x(c: Vector2, r: float, a: float) -> void:
+	var k := Color(RET_INK.r, RET_INK.g, RET_INK.b, RET_INK.a * a)
+	var red := Color(RET_RED.r, RET_RED.g, RET_RED.b, a)
+	var fw := maxf(1.3, r * 0.0045)
+	for d in [Vector2(-1, 0), Vector2(1, 0), Vector2(0, 1)]:
+		var dv: Vector2 = d
+		draw_line(c + dv * r * (0.1 if dv.y > 0.0 else 0.16), c + dv * r * 0.6, k, fw, true)
+		_post(c, dv, r * 0.6, r * 0.995, fw * 1.2, r * 0.024, k)
+	for i in 3:
+		var y := c.y + r * (0.17 + 0.11 * float(i))
+		var hw := r * (0.075 - 0.017 * float(i))
+		draw_line(Vector2(c.x - hw, y), Vector2(c.x + hw, y), k, fw, true)
+		draw_circle(Vector2(c.x - hw, y), fw * 0.95, k)
+		draw_circle(Vector2(c.x + hw, y), fw * 0.95, k)
+	var dd := r * 0.034
+	var lw := maxf(1.5, r * 0.006)
+	var P := [c + Vector2(0, -dd), c + Vector2(dd, 0), c + Vector2(0, dd), c + Vector2(-dd, 0)]
+	for i in 4:
+		draw_line(P[i], P[(i + 1) % 4], red, lw, true)
+	_red_dot(c, maxf(1.3, r * 0.005), a)
+
+## 4x: três postes grossos (lados e embaixo) que afinam até perto do meio, em cima só a linha fina; na linha de baixo
+## as marcas de 200, 400 e 600 m com o número; no centro um anelzinho vermelho com o ponto
+func _ret_4x(c: Vector2, r: float, a: float) -> void:
+	var k := Color(RET_INK.r, RET_INK.g, RET_INK.b, RET_INK.a * a)
+	var red := Color(RET_RED.r, RET_RED.g, RET_RED.b, a)
+	var fw := maxf(1.2, r * 0.004)
+	for d in [Vector2(-1, 0), Vector2(1, 0), Vector2(0, 1)]:
+		var dv: Vector2 = d
+		draw_line(c + dv * r * 0.06, c + dv * r * 0.46, k, fw, true)
+		_post(c, dv, r * 0.46, r * 0.995, fw * 1.4, r * 0.032, k)
+	draw_line(c + Vector2(0, -r * 0.06), c + Vector2(0, -r * 0.99), k, fw, true)
+	var fs := int(maxf(9.0, r * 0.036))
+	for i in 3:
+		var y := c.y + r * (0.13 + 0.09 * float(i))
+		var hw := r * 0.03
+		draw_line(Vector2(c.x - hw, y), Vector2(c.x + hw, y), k, fw, true)
+		draw_string(font, Vector2(c.x + hw + r * 0.014, y + fs * 0.36), str(2 + 2 * i), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, k)
+	draw_arc(c, r * 0.024, 0.0, TAU, 32, red, maxf(1.4, r * 0.0055), true)
+	_red_dot(c, maxf(1.3, r * 0.0048), a)
+
+## 6x: cruz fina com o meio aberto e postes grossos perto da borda; pontinhos de vento na horizontal; embaixo a escada
+## de queda (traço curto e comprido alternando, números 2 a 8 nos compridos); ponto vermelho bem pequeno
+func _ret_6x(c: Vector2, r: float, a: float) -> void:
+	var k := Color(RET_INK.r, RET_INK.g, RET_INK.b, RET_INK.a * a)
+	var fw := maxf(1.1, r * 0.0035)
+	for d in [Vector2(-1, 0), Vector2(1, 0), Vector2(0, 1), Vector2(0, -1)]:
+		var dv: Vector2 = d
+		draw_line(c + dv * r * 0.035, c + dv * r * 0.7, k, fw, true)
+		_post(c, dv, r * 0.7, r * 0.995, fw * 1.4, r * 0.028, k)
+	for i in range(1, 5):
+		for sd in [-1.0, 1.0]:
+			draw_circle(c + Vector2(float(sd) * r * 0.08 * float(i), 0.0), fw * 1.35, k)
+	var fs := int(maxf(9.0, r * 0.032))
+	for i in range(1, 9):
+		var y := c.y + r * 0.065 * float(i)
+		var hw := r * (0.016 if i % 2 == 1 else 0.034)
+		draw_line(Vector2(c.x - hw, y), Vector2(c.x + hw, y), k, fw, true)
+		if i % 2 == 0:
+			draw_string(font, Vector2(c.x + hw + r * 0.012, y + fs * 0.36), str(i), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, k)
+	_red_dot(c, maxf(1.2, r * 0.0042), a)
+
+## 8x: cruz bem fina com postes perto da borda; anéis vazados a cada marca nas quatro linhas; no centro quatro
+## cantinhos vermelhos em volta do ponto
+func _ret_8x(c: Vector2, r: float, a: float) -> void:
+	var k := Color(RET_INK.r, RET_INK.g, RET_INK.b, RET_INK.a * a)
+	var red := Color(RET_RED.r, RET_RED.g, RET_RED.b, a)
+	var fw := maxf(1.0, r * 0.003)
+	for d in [Vector2(-1, 0), Vector2(1, 0), Vector2(0, 1), Vector2(0, -1)]:
+		var dv: Vector2 = d
+		draw_line(c + dv * r * 0.045, c + dv * r * 0.65, k, fw, true)
+		_post(c, dv, r * 0.65, r * 0.995, fw * 1.3, r * 0.026, k)
+		for i in range(1, 10):
+			draw_arc(c + dv * r * 0.06 * float(i), maxf(1.8, r * 0.0075), 0.0, TAU, 12, k, fw * 0.9, true)
+	var q := r * 0.03
+	var t := r * 0.016
+	var lw := maxf(1.3, r * 0.0045)
+	for sx in [-1.0, 1.0]:
+		for sy in [-1.0, 1.0]:
+			var p := c + Vector2(float(sx) * q, float(sy) * q)
+			draw_line(p, p - Vector2(float(sx) * t, 0.0), red, lw, true)
+			draw_line(p, p - Vector2(0.0, float(sy) * t), red, lw, true)
+	_red_dot(c, maxf(1.2, r * 0.0042), a)
 
 ## bússola no alto: faixa que corre com a câmera (N, NE, L, SE, S, SO, O, NO, números a cada 15 graus),
 ## o rumo em graus embaixo do ponteiro e marcadores de parceiros, marcação do mapa e itens marcados

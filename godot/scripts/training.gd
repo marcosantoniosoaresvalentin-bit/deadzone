@@ -427,7 +427,7 @@ func near_kiosk(p: Vector3) -> bool:
 ## o que o Arsenal dá (abas: fuzis, submetralhadoras, escopetas, snipers, pistolas, itens)
 static func catalog(cat: String) -> Array:
 	if cat == "item":
-		return ["holo", "luneta2", "luneta4", "luneta8", "silenciador", "bandagem", "socorros", "kit_medico", "energetico", "analgesico",
+		return ["holo", "luneta2", "luneta3", "luneta4", "luneta6", "luneta8", "silenciador", "bandagem", "socorros", "kit_medico", "energetico", "analgesico",
 			"granada", "fumaca", "atordoante", "molotov", "capacete3", "colete3", "mochila3"]
 	return DZItems.weapons_of(cat)
 

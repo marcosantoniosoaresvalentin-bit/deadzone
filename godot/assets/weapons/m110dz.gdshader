@@ -1,7 +1,7 @@
 // Material único da M110 do Deadzone (montada por tools/build_m110.gd). Cada vértice traz:
 //  COLOR.r = peça: 0 cerâmica cinza-azulada, 1 polímero verde-oliva, 2 polímero verde-oliva áspero, 3 aço fosfatizado,
 //            4 aço polido, 5 borracha, 6 ponto âmbar da massa, 7 furo escuro, 8 polímero preto do pente,
-//            9 alumínio anodizado preto
+//            9 alumínio anodizado preto, 10 tinta branca das marcações, 11 vidro de lente (lunetas)
 //  COLOR.g = quina (ali o acabamento gasta: alumínio claro debaixo da cerâmica e do preto, polímero desbotado)
 //  COLOR.b = oclusão dos cantos (feita no computador)
 // Texturas de detalhe (as da M4, repetem a cada 5 cm): tex_n = relevo fino (RG) e pontilhado (BA);
@@ -13,7 +13,7 @@ uniform sampler2D tex_n : filter_linear_mipmap, repeat_enable;
 uniform sampler2D tex_v : filter_linear_mipmap, repeat_enable;
 uniform float clarear : hint_range(0.5, 4.0) = 1.35;
 
-const vec3 COR[10] = vec3[10](
+const vec3 COR[12] = vec3[12](
 	vec3(0.060, 0.068, 0.080),
 	vec3(0.052, 0.066, 0.038),
 	vec3(0.046, 0.059, 0.034),
@@ -23,10 +23,12 @@ const vec3 COR[10] = vec3[10](
 	vec3(1.0, 0.5, 0.06),
 	vec3(0.005, 0.005, 0.005),
 	vec3(0.028, 0.029, 0.031),
-	vec3(0.030, 0.031, 0.034)
+	vec3(0.030, 0.031, 0.034),
+	vec3(0.62, 0.62, 0.58),
+	vec3(0.006, 0.010, 0.012)
 );
 // rugosidade, metal, quanto a quina gasta
-const vec3 PAR[10] = vec3[10](
+const vec3 PAR[12] = vec3[12](
 	vec3(0.52, 0.2, 0.3),
 	vec3(0.62, 0.0, 0.22),
 	vec3(0.86, 0.0, 0.1),
@@ -36,10 +38,12 @@ const vec3 PAR[10] = vec3[10](
 	vec3(0.50, 0.0, 0.0),
 	vec3(0.95, 0.0, 0.0),
 	vec3(0.62, 0.0, 0.15),
-	vec3(0.50, 0.35, 0.6)
+	vec3(0.50, 0.35, 0.6),
+	vec3(0.70, 0.0, 0.0),
+	vec3(0.04, 0.0, 0.0)
 );
 // cor da quina gasta (rgb) e se ali aparece metal (a)
-const vec4 GASTO[10] = vec4[10](
+const vec4 GASTO[12] = vec4[12](
 	vec4(0.36, 0.37, 0.39, 1.0),
 	vec4(0.09, 0.105, 0.07, 0.0),
 	vec4(0.08, 0.095, 0.062, 0.0),
@@ -49,11 +53,13 @@ const vec4 GASTO[10] = vec4[10](
 	vec4(1.0, 0.5, 0.06, 0.0),
 	vec4(0.005, 0.005, 0.005, 0.0),
 	vec4(0.06, 0.06, 0.065, 0.0),
-	vec4(0.40, 0.40, 0.42, 1.0)
+	vec4(0.40, 0.40, 0.42, 1.0),
+	vec4(0.62, 0.62, 0.58, 0.0),
+	vec4(0.006, 0.010, 0.012, 0.0)
 );
 
 void fragment() {
-	int id = clamp(int(COLOR.r * 15.0 + 0.5), 0, 9);
+	int id = clamp(int(COLOR.r * 15.0 + 0.5), 0, 11);
 	vec4 dn = texture(tex_n, UV);
 	vec4 dv = texture(tex_v, UV);
 	vec3 par = PAR[id];
@@ -81,5 +87,13 @@ void fragment() {
 	if (id == 6) {
 		ALBEDO = COR[6] * 0.25;
 		EMISSION = COR[6] * 0.9;
+	}
+	if (id == 11) {
+		// vidro da lente: liso (sem o relevo fino), quase preto, com o reflexo do tratamento esverdeado nas bordas
+		NORMAL_MAP = vec3(0.5, 0.5, 1.0);
+		METALLIC = 0.0;
+		SPECULAR = 0.9;
+		float fr = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.0);
+		EMISSION = vec3(0.012, 0.035, 0.028) * (0.35 + fr * 1.6) * cl;
 	}
 }

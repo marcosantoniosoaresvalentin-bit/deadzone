@@ -5,7 +5,7 @@
 ##    por calibre; calibre 12 com cartuchos vermelhos.
 ##  - Granadas (Kenney, CC0) com cores militares; lata do energético (modelo do dono do jogo); kits de cura,
 ##    capacete e colete feitos aqui;
-##    mochila feita aqui (tools/build_mochila.gd); lunetas e silenciador (Quaternius, CC0); mira holográfica feita aqui.
+##    mochila feita aqui (tools/build_mochila.gd); silenciador (Quaternius, CC0); mira holográfica e lunetas feitas aqui.
 extends RefCounted
 
 const DZItems = preload("res://scripts/items.gd")
@@ -243,6 +243,8 @@ class Kit:
 
 ## mira holográfica 1x feita do zero (tools/build_holo.gd): corpo, vidros e o retículo (anel com ponto) no infinito
 const HOLO_RES := "res://assets/items/holodz.res"
+## lunetas feitas do zero (tools/build_lunetas.gd): o modelo inteiro e, na meta "ocular", a parte de trás vista do olho
+const LUNETA_RES := "res://assets/items/%sdz.res"
 
 ## modelo de um item do chão / da mochila (chave do catálogo ou "ammo:calibre")
 static func item(key: String) -> ArrayMesh:
@@ -253,6 +255,8 @@ static func item(key: String) -> ArrayMesh:
 		out = weapon(key)
 	elif key == "holo" and ResourceLoader.exists(HOLO_RES):
 		out = load(HOLO_RES)
+	elif key.begins_with("luneta") and ResourceLoader.exists(LUNETA_RES % key):
+		out = load(LUNETA_RES % key)
 	else:
 		out = _baked("i_" + key.replace(":", "_"))
 		if out == null:
@@ -417,15 +421,6 @@ static func _thing(key: String) -> ArrayMesh:
 				var a := src.get_aabb()
 				var s := 0.19 / maxf(a.size.x, 0.001)
 				K.mesh_from(src, Transform3D(Basis.from_scale(Vector3.ONE * s), -a.get_center() * s + Vector3(0, 0.025, 0)), Callable())
-			elif key.begins_with("luneta"):
-				var f := "att_scope_3" if key == "luneta2" else "att_scope_2"
-				var n := _scene("res://assets/items/%s.glb" % f)
-				var src := merge(n, func(m): return _mat(Color("202326"), 0.55, 0.42))
-				n.free()
-				var a := src.get_aabb()
-				var L: float = {"luneta2": 0.2, "luneta4": 0.28, "luneta8": 0.36}[key]
-				var s := L / maxf(a.size.x, 0.001)
-				K.mesh_from(src, Transform3D(Basis.from_scale(Vector3.ONE * s), -a.get_center() * s + Vector3(0, a.size.y * s * 0.5, 0)), Callable())
 			else:
 				K.box(_mat(Color("6b7a3a"), 0.0, 0.8), Vector3(0.2, 0.12, 0.15), Vector3(0, 0.06, 0))
 	return K.done()

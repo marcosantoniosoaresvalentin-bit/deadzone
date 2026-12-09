@@ -6,7 +6,8 @@ extends SceneTree
 
 const M = preload("res://scripts/models.gd")
 const DZItems = preload("res://scripts/items.gd")
-const SKIP := ["escudo", "moedas", "holo"]     # holo: já vem pronta de tools/build_holo.gd
+## holo e lunetas: já vêm prontas de tools/build_holo.gd e tools/build_lunetas.gd
+const SKIP := ["escudo", "moedas", "holo", "luneta2", "luneta3", "luneta4", "luneta6", "luneta8"]
 
 func _init() -> void:
 	var dir := "res://assets/baked"
