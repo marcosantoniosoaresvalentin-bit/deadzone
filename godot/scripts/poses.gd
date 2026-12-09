@@ -246,10 +246,11 @@ static func _alive(P: Dictionary, t: float) -> Dictionary:
 static func idle(u: float) -> Dictionary:
 	return _alive(idle_base(), u * 6.0)
 
-## parado no lobby (16 s, repete): além de respirar e mudar o peso, olha em volta, confere o relógio,
-## esfrega as mãos e solta os ombros, sempre voltando à pose base
-static func idle_lobby(u: float) -> Dictionary:
-	var t := u * 16.0
+## parado no lobby (repete): além de respirar e mudar o peso, olha em volta, confere o relógio e solta os
+## ombros, sempre voltando à pose base. maos: também esfrega as mãos (ciclo de 16 s, feminino); sem isso o
+## ciclo tem 12 s (masculino; múltiplo dos 6 s da respiração e do peso, então a volta emenda sem tranco)
+static func idle_lobby(u: float, maos := true) -> Dictionary:
+	var t := u * (16.0 if maos else 12.0)
 	var A := idle_base()
 	var LL := A.duplicate()                       # olha para a esquerda
 	LL.hyaw = 28.0; LL.head = 3.0; LL.twist = 4.0
@@ -269,12 +270,15 @@ static func idle_lobby(u: float) -> Dictionary:
 	var S2 := A.duplicate()                       # ...e para o outro
 	S2.twist = -9.0; S2.bend = -4.0; S2.head = 4.0
 	var keys := [[0.0, A], [1.8, A], [2.6, LL], [3.4, LL], [4.4, LR], [5.1, LR], [5.9, A],
-		[6.6, A], [7.4, W], [8.4, W], [9.1, A],
-		[9.6, A], [10.3, R], [11.9, R], [12.6, A],
-		[13.0, A], [13.7, S1], [14.4, S2], [15.1, A], [16.0, A]]
+		[6.6, A], [7.4, W], [8.4, W], [9.1, A]]
+	if maos:
+		keys.append_array([[9.6, A], [10.3, R], [11.9, R], [12.6, A],
+			[13.0, A], [13.7, S1], [14.4, S2], [15.1, A], [16.0, A]])
+	else:
+		keys.append_array([[9.6, A], [10.25, S1], [10.9, S2], [11.55, A], [12.0, A]])
 	var P := _seq_t(keys, t)
 	# esfregando as mãos: os antebraços vão e voltam rápido, em sentidos contrários
-	if t > 10.3 and t < 11.9:
+	if maos and t > 10.3 and t < 11.9:
 		var k := smoothstep(10.3, 10.6, t) * (1.0 - smoothstep(11.6, 11.9, t))
 		var r := sin((t - 10.3) * TAU * 2.2) * k
 		P.lf = (P.lf as Vector3) + _v(0.0, 0.1 * r, 0.0)
@@ -1478,7 +1482,11 @@ static func build(lib: AnimationLibrary, D, l0t: Dictionary, tgt_base: Quaternio
 	if lib.has_animation("Idle"):
 		lib.remove_animation("Idle")
 	_clip(lib, "Idle", 6.0, true, func(u): return idle(u), root, skel)
-	_clip(lib, "IdleLobby", 16.0, true, func(u): return idle_lobby(u), root, skel)
+	# lobby: o masculino não esfrega as mãos (ciclo de 12 s); o feminino continua como era
+	if String(root.get_meta("ch", "m")) == "f":
+		_clip(lib, "IdleLobby", 16.0, true, func(u): return idle_lobby(u), root, skel)
+	else:
+		_clip(lib, "IdleLobby", 12.0, true, func(u): return idle_lobby(u, false), root, skel)
 	var go := [[0.0, stand()], [0.3, kneel()], [0.62, hands()], [1.0, prone()]]
 	var up := [[0.0, prone()], [0.35, hands()], [0.68, kneel()], [1.0, stand()]]
 	_clip(lib, "GoProne", 1.0, false, func(u): return _seq(go, u), root, skel)
