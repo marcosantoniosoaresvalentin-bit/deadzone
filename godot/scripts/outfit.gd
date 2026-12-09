@@ -109,7 +109,10 @@ static var _shader: Shader = null
 static var _pants_mesh := {}      # corte -> malha da calça
 static var _pants_shader: Shader = null
 static var _shoe_mat := {}        # calçado -> material
-static var _sem_pe := {}          # malha do corpo sem a pele que fica dentro do calçado
+static var _sem_pe := {}          # malha do corpo sem a pele que fica dentro das peças vestidas
+static var _adiar := false        # apply_all: corta a pele uma vez só, no fim
+## malhas prontas das roupas do personagem masculino (tools/make_roupas.py + tools/build_roupas.gd)
+const MALHAS := "res://assets/outfit/malhas"
 
 ## roupa que é prêmio do passe só vale depois de coletada; a da loja, depois de comprada
 static func has(id: String) -> bool:
@@ -233,9 +236,14 @@ static func bag_skin(_lv := 0) -> String:
 
 ## veste tudo o que está no perfil (o calçado antes da calça: com coturno a calça vai por dentro do cano)
 static func apply_all(root: Node3D) -> void:
+	_adiar = true
 	apply(root, equipped("shirt"))
 	apply_shoes(root, equipped("shoes"))
 	apply_pants(root, equipped("pants"))
+	_adiar = false
+	var body := _body(root)
+	if body:
+		_pele(body)
 
 ## calça (id "" tira)
 static func apply_pants(root: Node3D, id: String) -> void:
@@ -248,6 +256,7 @@ static func apply_pants(root: Node3D, id: String) -> void:
 		old.queue_free()
 	root.set_meta("calca", id if PANTS.has(id) else "")
 	if id == "" or not PANTS.has(id):
+		_pele(body)
 		return
 	var it: Dictionary = PANTS[id]
 	var cuff := float(it.get("cuff", CUFF))
@@ -257,6 +266,9 @@ static func apply_pants(root: Node3D, id: String) -> void:
 	if dentro:
 		cuff = 17.0
 	var key := "%.1f|%.2f|%d" % [cuff, solta, int(dentro)]
+	var pronta := "%s/calca_%.1f_%.2f_%d.res" % [MALHAS, cuff, solta, int(dentro)]
+	if not _pants_mesh.has(key) and ResourceLoader.exists(pronta):
+		_pants_mesh[key] = load(pronta)
 	if not _pants_mesh.has(key):
 		var legs := {}
 		for nm in ["Hips", "Spine", "Spine1", "LeftUpLeg", "RightUpLeg", "LeftLeg", "RightLeg"]:
@@ -287,6 +299,7 @@ static func apply_pants(root: Node3D, id: String) -> void:
 		mat.set_shader_parameter("ossos", load("res://assets/outfit/ceifador_pernas.png"))
 		mat.set_shader_parameter("usa_ossos", 1.0)
 	mi.material_override = mat
+	_pele(body)
 
 ## calça: do cós (WAIST) até a barra (CUFF); fica mais solta da coxa para baixo e abre um pouco na barra
 static func _pants_fn(p: Vector3, bname: String, legs: Dictionary, cuff := CUFF, solta := 1.0, dentro := false) -> PackedFloat32Array:
@@ -320,7 +333,6 @@ static func apply_shoes(root: Node3D, id: String) -> void:
 	var was := String(root.get_meta("calcado", "")) != ""
 	root.set_meta("calcado", id if on else "")
 	var m: ArrayMesh = load(String(SHOES[id].mesh)) if on else null
-	_feet(body, m)
 	if on:
 		var mi := MeshInstance3D.new()
 		mi.name = "Calcado"
@@ -331,6 +343,8 @@ static func apply_shoes(root: Node3D, id: String) -> void:
 		mi.material_override = _shoe_material(id)
 	if on != was and String(root.get_meta("calca", "")) != "":
 		apply_pants(root, String(root.get_meta("calca")))
+	else:
+		_pele(body)
 
 static func _shoe_material(id: String) -> Material:
 	if _shoe_mat.has(id):
@@ -345,28 +359,40 @@ static func _shoe_material(id: String) -> Material:
 	_shoe_mat[id] = mat
 	return mat
 
-## troca a malha do corpo pela mesma sem a pele escondida dentro do calçado (shoe null devolve a original)
-static func _feet(body: MeshInstance3D, shoe: ArrayMesh) -> void:
+## troca a malha do corpo pela mesma sem a pele que fica escondida dentro das peças vestidas (camiseta, calça e calçado:
+## nada atravessa o pano quando o corpo dobra e o celular desenha menos); sem nenhuma volta a original
+static func _pele(body: MeshInstance3D) -> void:
+	if _adiar:
+		return
 	var orig: Mesh = body.get_meta("malha_orig", body.mesh)
-	if shoe == null or not shoe.has_meta("pele_dentro"):
+	var masks := []
+	var key := str(orig.get_instance_id())
+	for nm in ["Camiseta", "Calca", "Calcado"]:
+		var n := body.get_parent().get_node_or_null(nm) as MeshInstance3D
+		if n == null or n.mesh == null or not n.mesh.has_meta("pele_dentro"):
+			continue
+		masks.append(n.mesh.get_meta("pele_dentro"))
+		key += "|" + (n.mesh.resource_path if n.mesh.resource_path != "" else str(n.mesh.get_instance_id()))
+	if masks.is_empty():
 		if body.mesh != orig:
 			body.mesh = orig
 		return
 	body.set_meta("malha_orig", orig)
-	var key := "%d|%s" % [orig.get_instance_id(), shoe.resource_path]
 	if not _sem_pe.has(key):
-		_sem_pe[key] = _cut_feet(orig, shoe.get_meta("pele_dentro"))
+		_sem_pe[key] = _cut_feet(orig, masks)
 	body.mesh = _sem_pe[key]
 
-## cópia da malha do corpo sem os triângulos que têm os três vértices dentro do calçado (também nos níveis de detalhe)
+## cópia da malha do corpo sem os triângulos que têm os três vértices dentro de alguma peça (também nos níveis de
+## detalhe); masks = uma lista por peça, cada uma com os vértices escondidos de cada superfície
 static func _cut_feet(orig: ArrayMesh, masks: Array) -> ArrayMesh:
 	var out := ArrayMesh.new()
 	for si in orig.get_surface_count():
 		var a: Array = orig.surface_get_arrays(si)
 		var esc := {}
-		if si < masks.size():
-			for v in (masks[si] as PackedInt32Array):
-				esc[v] = true
+		for mk in masks:
+			if si < (mk as Array).size():
+				for v in (mk[si] as PackedInt32Array):
+					esc[v] = true
 		var fica := func(I: PackedInt32Array) -> PackedInt32Array:
 			var o := PackedInt32Array()
 			for f in range(0, I.size(), 3):
@@ -410,6 +436,7 @@ static func apply(root: Node3D, id: String) -> void:
 		root.remove_child(oc)
 		oc.queue_free()
 	if id == "" or not SHIRTS.has(id):
+		_pele(body)
 		return
 	var it: Dictionary = SHIRTS[id]
 	var mi := MeshInstance3D.new()
@@ -446,6 +473,7 @@ static func apply(root: Node3D, id: String) -> void:
 	cl.mi = mi
 	cl.mat = mat
 	root.add_child(cl)
+	_pele(body)
 
 static func _body(root: Node) -> MeshInstance3D:
 	if root.get_meta("ch", "m") == "f":
@@ -459,6 +487,10 @@ static func _body(root: Node) -> MeshInstance3D:
 static func shirt_mesh(body: MeshInstance3D, sleeve := SLEEVE) -> ArrayMesh:
 	if _mesh.has(sleeve):
 		return _mesh[sleeve]
+	var pronta := "%s/camiseta_%d.res" % [MALHAS, int(sleeve)]
+	if ResourceLoader.exists(pronta):
+		_mesh[sleeve] = load(pronta)
+		return _mesh[sleeve]
 	var torso := {}
 	# as coxas entram também: a barra (HEM) é que corta; sem elas a camiseta descia em "V" no meio do quadril
 	for nm in ["Hips", "Spine", "Spine1", "Spine2", "Neck", "LeftShoulder", "RightShoulder", "LeftArm", "RightArm", "LeftUpLeg", "RightUpLeg"]:
@@ -468,14 +500,16 @@ static func shirt_mesh(body: MeshInstance3D, sleeve := SLEEVE) -> ArrayMesh:
 
 ## recorta a pele do boneco (as duas malhas: o peito de cima e o pescoço estão na da cabeça) com a função fn
 ## (posição de descanso, osso) -> [dentro (> 0), afastamento, balanço, aux] e devolve a malha da roupa
-static func _cut_mesh(body: MeshInstance3D, fn: Callable) -> ArrayMesh:
+## pano (opcional, por superfície [deslocamento, normal] de cada vértice): o caimento já calculado por tools/make_roupas.py
+## em vez do afastamento simples pela normal
+static func _cut_mesh(body: MeshInstance3D, fn: Callable, pano: Array = []) -> ArrayMesh:
 	var o := {"V": PackedVector3Array(), "N": PackedVector3Array(), "B": PackedInt32Array(), "W": PackedFloat32Array(),
 		"UV": PackedVector2Array(), "UV2": PackedVector2Array(), "C": PackedColorArray(), "I": PackedInt32Array()}
 	var nb := 4
 	var src: Mesh = body.get_meta("malha_orig", body.mesh)       # sempre a malha inteira (com calçado ela vem sem os pés)
 	for si in src.get_surface_count():
 		var a: Array = src.surface_get_arrays(si)
-		nb = _part(a, body, o, fn)
+		nb = _part(a, body, o, fn, pano[si] if si < pano.size() else [])
 	var arr := []
 	arr.resize(Mesh.ARRAY_MAX)
 	arr[Mesh.ARRAY_VERTEX] = o.V
@@ -554,7 +588,7 @@ static func _ref_xf(body: MeshInstance3D) -> Array:
 		out.append([R, jn[b], REF_J[b]])
 	return out
 
-static func _part(a: Array, body: MeshInstance3D, o: Dictionary, fn: Callable) -> int:
+static func _part(a: Array, body: MeshInstance3D, o: Dictionary, fn: Callable, pano: Array = []) -> int:
 	var oV: PackedVector3Array = o.V
 	var oN: PackedVector3Array = o.N
 	var oB: PackedInt32Array = o.B
@@ -571,6 +605,9 @@ static func _part(a: Array, body: MeshInstance3D, o: Dictionary, fn: Callable) -
 	var nb: int = B.size() / V.size()
 	var sk: Skin = body.skin
 	var sk3: Skeleton3D = skel(body)
+	var pd: PackedVector3Array = pano[0] if pano.size() == 2 else PackedVector3Array()
+	var pn: PackedVector3Array = pano[1] if pano.size() == 2 else PackedVector3Array()
+	var pronto := pd.size() == V.size() and pn.size() == V.size()
 	# normal média por posição (vértices repetidos nas costuras da textura recebem o mesmo deslocamento: sem rasgos)
 	var nsum := {}
 	for i in V.size():
@@ -637,8 +674,12 @@ static func _part(a: Array, body: MeshInstance3D, o: Dictionary, fn: Callable) -
 			var rad := Vector3(p.x, p.y, 0.0)
 			rad = rad.normalized() if rad.length() > 0.01 else Vector3(n.x, n.y, 0.0).normalized()
 			d = Vector3(n.x, n.y, n.z * (1.0 - hz)).lerp(rad, hz * hz).normalized()
-		P[i] = p + d * r[1]
-		NN[i] = n
+		if pronto:
+			P[i] = p + pd[i]
+			NN[i] = pn[i]
+		else:
+			P[i] = p + d * r[1]
+			NN[i] = n
 		U1[i] = Vector2(q.y, r[3])
 		U2[i] = Vector2(q.x, q.z)
 		var nq: Vector3 = NR[i]

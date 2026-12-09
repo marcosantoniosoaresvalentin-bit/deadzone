@@ -1,0 +1,581 @@
+#!/usr/bin/env python3
+"""Caimento das roupas do personagem masculino (roda no computador, não vai no jogo).
+
+Entrada: a pele do personagem exportada por tools/export_corpo.gd (posição/normal de descanso em cm, osso principal e
+posição nas medidas de referência do outfit.gd). Saída: para cada peça (camiseta de manga curta e comprida, cada corte de
+calça) a posição do pano em cima de cada vértice da pele (deslocamento + normal do pano) e a lista dos vértices da pele que
+ficam escondidos dentro da peça. tools/build_roupas.gd transforma isso nas malhas prontas (res://assets/outfit/malhas/).
+
+O pano não copia a pele:
+  1. sai da pele pela normal (folga), mas nunca mais que metade do vão até a parte do corpo da frente (axila, entre as
+     coxas, rego), para um lado do pano não entrar no outro;
+  2. em cada fatia do tronco (ou de cada braço/perna, em volta do osso) passa por fora do corpo como um elástico que
+     atravessa os vãos estreitos (gomos da barriga, peito, coluna, bumbum) e cai do peito/das costas/da coxa para baixo
+     como pano pendurado (só pode fechar um pouco por centímetro que desce);
+  3. esse empurrão para fora só vale onde o pano fica pendurado ou atravessa um vão: em cima dos ombros o pano está
+     apoiado, e se o caminho para fora passa pelo braço ou pela outra perna ele para antes;
+  4. a camiseta fica sempre por fora de todas as calças e tudo é alisado.
+
+    python3 tools/make_roupas.py corpo.json caimento.json
+"""
+import json
+import sys
+
+import numpy as np
+
+HEM = 88.0          # barra da camiseta (cm, medidas de referência)
+WAIST = 110.0       # cós da calça
+CUFF = 9.5          # barra da calça
+SLEEVE = 19.0       # manga curta
+OFF_N = 0.45        # afastamento mínimo do pano (cm, na direção da normal da pele)
+
+TORSO = {"Hips", "Spine", "Spine1", "Spine2", "Neck", "LeftShoulder", "RightShoulder", "LeftArm", "RightArm",
+         "LeftUpLeg", "RightUpLeg"}
+LEGS = {"Hips", "Spine", "Spine1", "LeftUpLeg", "RightUpLeg", "LeftLeg", "RightLeg"}
+
+
+def ss(a, b, x):
+    t = np.clip((np.asarray(x, dtype=float) - a) / (b - a), 0.0, 1.0)
+    return t * t * (3.0 - 2.0 * t)
+
+
+def nz(v):
+    n = np.linalg.norm(v, axis=-1, keepdims=True)
+    return v / np.maximum(n, 1e-9)
+
+
+def limb(b):
+    """0 tronco/cabeça, 1/2 braço esquerdo/direito, 3/4 perna esquerda/direita"""
+    side = 0 if b.startswith("Left") else (1 if b.startswith("Right") else -1)
+    if side < 0:
+        return 0
+    if "Arm" in b or "Hand" in b:
+        return 1 + side
+    if "Leg" in b or "Foot" in b or "Toe" in b:
+        return 3 + side
+    return 0
+
+
+# ---------------------------------------------------------------- corpo
+class Corpo:
+    def __init__(self, path):
+        d = json.load(open(path))
+        self.names = d["names"]
+        self.J = {k: np.array(v, dtype=float) for k, v in d["joints"].items()}
+        S = d["surfaces"]
+        self.counts = [len(s["pos"]) // 3 for s in S]
+        self.P = np.concatenate([np.array(s["pos"], float).reshape(-1, 3) for s in S])
+        self.N = np.concatenate([np.array(s["nrm"], float).reshape(-1, 3) for s in S])
+        self.Q = np.concatenate([np.array(s["ref"], float).reshape(-1, 3) for s in S])
+        self.dom = np.concatenate([np.array(s["dom"], int) for s in S])
+        tris = []
+        o = 0
+        for s, c in zip(S, self.counts):
+            tris.append(np.array(s["idx"], int).reshape(-1, 3) + o)
+            o += c
+        self.tri = np.concatenate(tris)
+        self.bname = np.array([self.names[b] for b in self.dom])
+        # solda por posição (a mesma chave do outfit.gd): vértices repetidos nas costuras da textura viram um nó só
+        keys = np.round(self.P * 20.0).astype(np.int64)
+        _, first, inv = np.unique(keys, axis=0, return_index=True, return_inverse=True)
+        self.node = inv.ravel()
+        self.nn = len(first)
+        self.NP = self.P[first]
+        self.NQ = self.Q[first]
+        self.Nbone = self.bname[first]
+        self.limb = np.array([limb(b) for b in self.Nbone])
+        nsum = np.zeros((self.nn, 3))
+        np.add.at(nsum, self.node, self.N)
+        self.NN = nz(nsum)
+        t = self.node[self.tri]
+        t = t[(t[:, 0] != t[:, 1]) & (t[:, 1] != t[:, 2]) & (t[:, 2] != t[:, 0])]
+        self.ntri = t                        # triângulos nos nós (com o sentido original)
+        e = np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]])
+        e = np.unique(np.sort(e, axis=1), axis=0)
+        self.edges = e
+        V0 = self.NP[t[:, 0]]
+        V1 = self.NP[t[:, 1]]
+        V2 = self.NP[t[:, 2]]
+        self._v0 = V0
+        self._e1 = V1 - V0
+        self._e2 = V2 - V0
+        self._bmin = np.minimum(np.minimum(V0, V1), V2)
+        self._bmax = np.maximum(np.maximum(V0, V1), V2)
+
+    def raycast(self, O, D, tmax, tmin=0.05, chunk=64):
+        """distância até a primeira pele que o raio O + t·D cruza em (tmin, tmax); inf se nenhuma"""
+        n = len(O)
+        out = np.full(n, np.inf)
+        if n == 0:
+            return out
+        tmax = np.broadcast_to(np.asarray(tmax, float), (n,))
+        order = np.argsort(O[:, 2])
+        for s in range(0, n, chunk):
+            idx = order[s:s + chunk]
+            o = O[idx]
+            d = D[idx]
+            tm = tmax[idx]
+            e = o + d * tm[:, None]
+            lo = np.minimum(o, e).min(0) - 0.05
+            hi = np.maximum(o, e).max(0) + 0.05
+            m = np.all(self._bmax >= lo, 1) & np.all(self._bmin <= hi, 1)
+            if not m.any():
+                continue
+            v0 = self._v0[m]
+            e1 = self._e1[m]
+            e2 = self._e2[m]
+            p = np.cross(d[:, None, :], e2[None, :, :])
+            det = np.einsum("tk,rtk->rt", e1, p)
+            ok = np.abs(det) > 1e-9
+            inv = np.where(ok, 1.0 / np.where(ok, det, 1.0), 0.0)
+            tv = o[:, None, :] - v0[None, :, :]
+            u = np.einsum("rtk,rtk->rt", tv, p) * inv
+            q = np.cross(tv, e1[None, :, :])
+            v = np.einsum("rk,rtk->rt", d, q) * inv
+            t = np.einsum("tk,rtk->rt", e2, q) * inv
+            hit = ok & (u >= 0.0) & (v >= 0.0) & (u + v <= 1.0) & (t > tmin) & (t < tm[:, None])
+            out[idx] = np.where(hit, t, np.inf).min(1)
+        return out
+
+
+# ---------------------------------------------------------------- geometria
+def blur1(a, sig, axis, wrap):
+    if sig <= 0:
+        return a
+    k = int(np.ceil(sig * 3))
+    x = np.arange(-k, k + 1)
+    w = np.exp(-0.5 * (x / sig) ** 2)
+    w /= w.sum()
+    out = np.zeros_like(a)
+    n = a.shape[axis]
+    for i, wi in zip(x, w):
+        if wrap:
+            out += wi * np.roll(a, i, axis=axis)
+        else:
+            idx = np.clip(np.arange(n) - i, 0, n - 1)
+            out += wi * np.take(a, idx, axis=axis)
+    return out
+
+
+def local_hull(G, Lmax):
+    """raio do contorno de cada fatia (linhas de G, em volta do eixo) com as pontes de até Lmax cm: um elástico que
+    atravessa os vãos estreitos (entre os gomos, o rego) mas entra nos largos (entre as pernas)"""
+    na, n = G.shape
+    phis = np.arange(n) / n * 2 * np.pi - np.pi
+    c = np.cos(phis)
+    s = np.sin(phis)
+    x = G * c
+    y = G * s
+    R = G.copy()
+    rmin = max(float(G.min()), 0.5)
+    th = 2.0 * np.arcsin(min(1.0, Lmax / (2.0 * rmin)))
+    kmax = min(n // 2 - 1, int(np.ceil(th / (2 * np.pi / n))) + 1)
+    for k in range(2, kmax + 1):
+        xj = np.roll(x, -k, axis=1)
+        yj = np.roll(y, -k, axis=1)
+        dx = xj - x
+        dy = yj - y
+        ok = dx * dx + dy * dy <= Lmax * Lmax
+        if not ok.any():
+            continue
+        cr = x * yj - y * xj
+        for m in range(1, k):
+            cm = np.roll(c, -m)
+            sm = np.roll(s, -m)
+            den = cm[None, :] * dy - sm[None, :] * dx
+            with np.errstate(divide="ignore", invalid="ignore"):
+                t = cr / den
+            t = np.where(ok & (np.abs(den) > 1e-9) & (t > 0), t, 0.0)
+            R = np.maximum(R, np.roll(t, m, axis=1))
+    return R
+
+
+def drape(P1, sel, src, p0, u, fwd, a_min, a_max, fall, Lmax, nphi=144, sig_phi=2.0, sig_a=2.0, da=0.5):
+    """casca de pano em volta de um eixo (p0 + a·u, a cresce para baixo / para a ponta do membro).
+    P1: pele já afastada pela normal; src: nós que formam o contorno; sel: nós que recebem o resultado.
+    fall = quanto o pano pode fechar por cm que desce (pano pendurado). Devolve, para os nós sel, quanto o pano fica
+    para fora deles na direção radial (cm) e essa direção."""
+    u = u / np.linalg.norm(u)
+    e1 = fwd - np.dot(fwd, u) * u
+    e1 /= np.linalg.norm(e1)
+    e2 = np.cross(u, e1)
+
+    def polar(X):
+        X = X - p0
+        a = X @ u
+        R3 = X - a[:, None] * u
+        rho = np.linalg.norm(R3, axis=1)
+        phi = np.arctan2(R3 @ e2, R3 @ e1)
+        return a, rho, phi
+
+    a, rho, phi = polar(P1[src])
+    na = int(np.ceil((a_max - a_min) / da)) + 1
+    ia = np.clip(np.round((a - a_min) / da).astype(int), 0, na - 1)
+    ip = np.round((phi + np.pi) / (2 * np.pi) * nphi).astype(int) % nphi
+    G = np.full((na, nphi), -np.inf)
+    np.maximum.at(G, (ia, ip), rho)
+    valid_row = np.zeros(na, bool)
+    for r in range(na):
+        ok = np.isfinite(G[r])
+        if ok.sum() >= max(6, nphi // 12):
+            xs = np.where(ok)[0]
+            G[r] = np.interp(np.arange(nphi), np.concatenate([xs - nphi, xs, xs + nphi]),
+                             np.concatenate([G[r, xs]] * 3))
+            valid_row[r] = True
+    a_s, rho_s, phi_s = polar(P1[sel])
+    if not valid_row.any():
+        return np.zeros((len(a_s), 2)), np.zeros((len(a_s), 3))
+    rows = np.where(valid_row)[0]
+    for r in range(na):
+        if not valid_row[r]:
+            G[r] = G[rows[np.argmin(np.abs(rows - r))]]
+    H = local_hull(G, Lmax)
+    R = H.copy()
+    if np.ndim(fall) > 0:       # (frente, costas): o pano pode cair diferente na frente e atrás
+        phis = np.arange(nphi) / nphi * 2 * np.pi - np.pi
+        fall = fall[1] + (fall[0] - fall[1]) * 0.5 * (1.0 + np.cos(phis))
+    if np.any(np.asarray(fall) > 0):
+        for r in range(1, na):
+            R[r] = np.maximum(R[r], R[r - 1] - fall * da)
+    R = blur1(blur1(R, sig_phi, 1, True), sig_a, 0, False)
+    R = np.maximum(R, H)
+    Hb = np.maximum(blur1(blur1(H, sig_phi, 1, True), sig_a, 0, False), H)
+    fa = np.clip((a_s - a_min) / da, 0, na - 1.001)
+    a0 = np.floor(fa).astype(int)
+    ta = fa - a0
+    fp = (phi_s + np.pi) / (2 * np.pi) * nphi
+    p0i = np.floor(fp).astype(int) % nphi
+    tp = fp - np.floor(fp)
+    p1i = (p0i + 1) % nphi
+    def bil(M):
+        return ((1 - ta) * ((1 - tp) * M[a0, p0i] + tp * M[a0, p1i]) + ta * ((1 - tp) * M[a0 + 1, p0i] + tp * M[a0 + 1, p1i]))
+    Rv = bil(R)
+    Hv = np.maximum(bil(Hb), rho_s)
+    dirr = (np.cos(phi_s)[:, None] * e1 + np.sin(phi_s)[:, None] * e2)
+    return np.stack([Hv - rho_s, np.maximum(0.0, Rv - Hv)], 1), dirr
+
+
+DBG = {}
+
+
+def push_out(c, P1, sel, ex2, dirr, up, cap):
+    """aplica o empurrão radial (ponte sobre os vãos + pano pendurado, este no máximo cap cm): não em cima de superfícies
+    viradas para cima (o pano está apoiado) e parando antes de chegar em outra parte do corpo"""
+    DBG.setdefault("raw", np.zeros(c.nn))[sel] = ex2.sum(1)
+    if np.ndim(cap) > 0:        # (frente, costas)
+        k = 0.5 * (1.0 - dirr[:, 1])
+        cap = cap[1] + (cap[0] - cap[1]) * k
+    nup = c.NN[sel] @ up
+    extra = (ex2[:, 0] + np.minimum(ex2[:, 1], cap)) * (1.0 - ss(0.3, 0.65, nup))
+    need = extra > 0.2
+    if need.any():
+        O = P1[sel][need]
+        t = c.raycast(O, dirr[need], extra[need] + 0.3)
+        lim = np.where(np.isfinite(t), np.maximum(0.0, 0.5 * t - 0.15), np.inf)
+        ex = extra[need]
+        extra[need] = np.minimum(ex, lim)
+    DBG.setdefault("ext", np.zeros(c.nn))[sel] = extra
+    return P1[sel] + dirr * extra[:, None]
+
+
+def smooth_disp(c, D, region, it=10, lam=0.5, off_min=OFF_N):
+    """alisa o deslocamento (emendas entre tronco e manga, coxa e quadril) sem deixar o pano entrar na pele"""
+    e = c.edges
+    m = region[e[:, 0]] & region[e[:, 1]]
+    e = e[m]
+    deg = np.zeros(c.nn)
+    np.add.at(deg, e[:, 0], 1)
+    np.add.at(deg, e[:, 1], 1)
+    has = deg > 0
+    off_min = np.broadcast_to(np.asarray(off_min, float), (c.nn,))
+    for _ in range(it):
+        s = np.zeros_like(D)
+        np.add.at(s, e[:, 0], D[e[:, 1]])
+        np.add.at(s, e[:, 1], D[e[:, 0]])
+        avg = np.where(has[:, None], s / np.maximum(deg, 1)[:, None], D)
+        Dn = np.where(region[:, None], (1 - lam) * D + lam * avg, D)
+        d = np.einsum("ij,ij->i", Dn, c.NN)
+        push = np.where(region, np.maximum(0.0, off_min - d), 0.0)
+        D = Dn + push[:, None] * c.NN
+    return D
+
+
+def axis_fit(pts):
+    """reta pelos centros das fatias (tronco): ponto e direção apontando para baixo"""
+    cc = pts.mean(0)
+    _, _, vt = np.linalg.svd(pts - cc)
+    u = vt[0]
+    if u[2] > 0:
+        u = -u
+    return cc, u
+
+
+def cloth_normals(c, X):
+    """normais do pano (da própria superfície deslocada: a luz não mostra os músculos de baixo)"""
+    T = c.ntri
+    fnr = np.cross(X[T[:, 1]] - X[T[:, 0]], X[T[:, 2]] - X[T[:, 0]])
+    acc = np.zeros((c.nn, 3))
+    for k in range(3):
+        np.add.at(acc, T[:, k], fnr)
+    N = nz(acc)
+    if np.sum(np.einsum("ij,ij->i", N, c.NN)) < 0:
+        N = -N
+    bad = np.einsum("ij,ij->i", N, c.NN) < 0.05
+    N[bad] = c.NN[bad]
+    # alisa um pouco (sem quina de luz onde o pano muda de curva)
+    e = c.edges
+    deg = np.zeros(c.nn)
+    np.add.at(deg, e[:, 0], 1)
+    np.add.at(deg, e[:, 1], 1)
+    for _ in range(3):
+        sm = np.zeros_like(N)
+        np.add.at(sm, e[:, 0], N[e[:, 1]])
+        np.add.at(sm, e[:, 1], N[e[:, 0]])
+        N = nz(N + sm / np.maximum(deg, 1)[:, None])
+    return N
+
+
+# ---------------------------------------------------------------- camiseta
+def shirt_fn(q, b, slv):
+    """igual ao outfit.gd _shirt_fn: (dentro, posição na manga, é manga, gola) ou None fora da camiseta"""
+    is_arm = b.endswith("Arm") and (slv > 30.0 or not b.endswith("ForeArm"))
+    if not is_arm and b not in TORSO:
+        return None
+    sgn = np.sign(q[0]) if q[0] != 0 else 1.0
+    d = np.array([21.0 * sgn, -1.0, -20.0])
+    t = float(np.dot(q - np.array([19.0 * sgn, 1.0, 141.0]), d / np.linalg.norm(d)))
+    sleeve = is_arm or (abs(q[0]) > 17.0 and q[2] > 128.0)
+    collar = 150.2 + 0.085 * q[0] * q[0] - 2.6 * float(ss(-2.0, -9.0, q[1]))
+    f = min(q[2] - HEM, collar - q[2])
+    if sleeve:
+        f = min(f, slv - t)
+    return f, t, sleeve, collar
+
+
+def camiseta(c, slv, gap, under):
+    """under: afastamento (pela normal) que a camiseta precisa vencer em cada nó (calças por baixo)"""
+    n = c.nn
+    F = np.full(n, -9.0)
+    hide = np.zeros(n, bool)
+    part = np.full(n, -1)          # 0 tronco, 1 manga esquerda (x > 0), 2 manga direita
+    off = np.zeros(n)
+    for i in range(n):
+        r = shirt_fn(c.NQ[i], c.Nbone[i], slv)
+        if r is None:
+            continue
+        f, t, sleeve, collar = r
+        F[i] = f
+        q = c.NQ[i]
+        lb = c.limb[i]
+        if lb in (1, 2) or (abs(q[0]) > 17.0 and q[2] > 128.0):
+            part[i] = 1 if c.NP[i, 0] > 0 else 2
+            # manga: abre para a ponta (a comprida fecha no punho)
+            tt = max(t, 0.0)
+            o = 0.55 + 0.6 * float(ss(0.0, min(slv, 22.0), tt))
+            if slv > 30.0:
+                o -= 0.55 * float(ss(slv - 8.0, slv, tt))
+            off[i] = o
+        else:
+            part[i] = 0
+            z = q[2]
+            off[i] = 0.5 + 0.15 * float(ss(146.0, 132.0, z)) + 0.15 * float(ss(120.0, 100.0, z)) + 0.15 * float(ss(96.0, 88.0, z))
+        # pele escondida: bem por dentro da camiseta (a barra pode subir com o balanço: margem maior)
+        fh = min(q[2] - HEM - 6.0, collar - q[2] - 3.0)
+        if sleeve:
+            fh = min(fh, slv - t - 4.0)
+        hide[i] = fh > 0.0
+    region = part >= 0
+    lim = np.minimum(OFF_N, 0.45 * gap)
+    under = np.minimum(under, np.maximum(0.45 * gap, lim))
+    off = np.maximum(np.minimum(off, 0.45 * gap), under)
+    P1 = c.NP + c.NN * off[:, None]
+    NEW = P1.copy()
+    # tronco: eixo pelos centros das fatias
+    ti = np.where(part == 0)[0]
+    cen = []
+    for z in np.arange(95.0, 145.0, 5.0):
+        m = (np.abs(P1[ti, 2] - z) < 1.0) & (np.abs(P1[ti, 0]) < 14.0)
+        if m.sum() > 6:
+            pp = P1[ti[m]]
+            cen.append([0.0, 0.5 * (pp[:, 1].min() + pp[:, 1].max()), z])
+    p0, u = axis_fit(np.array(cen))
+    p0 = p0 + u * ((160.0 - p0[2]) / u[2])        # a = 0 em z = 160 (acima do pescoço)
+    sel = part == 0
+    ex, dr = drape(P1, sel, sel, p0, u, np.array([0.0, -1.0, 0.0]), 0.0, 95.0, (0.24, 0.08), 9.0, nphi=180,
+                   sig_phi=2.5, sig_a=6.0)
+    NEW[sel] = push_out(c, P1, sel, ex, dr, -u, (2.0, 5.5))
+    # mangas: em volta do braço (e do antebraço na comprida), do ombro para a ponta
+    for side, pre in ((1, "Left"), (2, "Right")):
+        J0 = c.J[pre + "Arm"]
+        J1 = c.J[pre + "ForeArm"]
+        J2 = c.J[pre + "Hand"]
+        bn = c.Nbone.astype(str)
+        fore = np.char.endswith(bn, "ForeArm") | (np.char.find(bn, "Hand") >= 0)
+        up = (part == side) & ~fore
+        fo = (part == side) & fore
+        L1 = np.linalg.norm(J1 - J0)
+        if up.any():
+            uu = (J1 - J0) / L1
+            ex, dr = drape(P1, up, up, J0, uu, np.array([0.0, -1.0, 0.0]), -12.0, L1 + 4.0, 0.25, 5.0, nphi=72,
+                           sig_phi=1.5, sig_a=2.0)
+            NEW[up] = push_out(c, P1, up, ex, dr, -uu, 2.5)
+        if fo.any():
+            uf = (J2 - J1) / np.linalg.norm(J2 - J1)
+            ex, dr = drape(P1, fo, fo | up, J1, uf, np.array([0.0, -1.0, 0.0]), -6.0, 30.0, 0.2, 5.0, nphi=72,
+                           sig_phi=1.5, sig_a=2.0)
+            NEW[fo] = push_out(c, P1, fo, ex, dr, -uf, 2.0)
+    D = np.where(region[:, None], NEW - c.NP, 0.0)
+    D = smooth_disp(c, D, region, it=24, off_min=np.maximum(lim, under))
+    return D, F, hide, region
+
+
+# ---------------------------------------------------------------- calça
+def pants_fn(q, b, cuff):
+    if b not in LEGS:
+        return None
+    return min(WAIST + 2.5 * float(ss(0.0, 8.0, q[1])) - q[2], q[2] - cuff)
+
+
+def calca(c, cuff, solta, dentro, gap):
+    n = c.nn
+    F = np.full(n, -9.0)
+    hide = np.zeros(n, bool)
+    region = np.zeros(n, bool)
+    off = np.zeros(n)
+    for i in range(n):
+        f = pants_fn(c.NQ[i], c.Nbone[i], cuff)
+        if f is None:
+            continue
+        F[i] = f
+        region[i] = True
+        q = c.NQ[i]
+        z = q[2]
+        fh = min(WAIST - z - 4.0, z - cuff - (5.0 if cuff < 30.0 else 6.0))
+        hide[i] = fh > 0.0
+        o = 0.5 + 0.3 * float(ss(104.0, 92.0, z)) + 0.25 * float(ss(92.0, 76.0, z))
+        o += 0.35 * solta * float(ss(52.0, 44.0, z)) + 0.6 * solta * float(ss(32.0, cuff + 2.0, z))
+        if cuff > 30.0:
+            o += 0.4 * float(ss(cuff + 10.0, cuff, z))          # bermuda: a barra abre um pouco
+        if solta < 0.5:
+            o += (0.45 - o) * float(ss(cuff + 7.0, cuff + 2.0, z))   # jogger: punho fecha no tornozelo
+        if dentro:
+            # por dentro do coturno: um pouco estufada logo acima do cano e justa dentro dele
+            o += 0.5 * float(ss(31.0, 24.0, z))
+            o += (0.3 - o) * float(ss(23.5, 20.5, z))
+        off[i] = o
+    lim = np.minimum(OFF_N, 0.45 * gap)
+    if dentro:
+        lim = np.where(region & (c.NQ[:, 2] < 23.5), np.minimum(lim, 0.3), lim)
+    off = np.minimum(off, 0.45 * gap)
+    P1 = c.NP + c.NN * off[:, None]
+    NEW = P1.copy()
+    zc = 80.0           # abaixo disto as pernas se separam (posição de descanso)
+    leg = (c.limb == 3) | (c.limb == 4)
+    pel = region & ((~leg) | (c.NP[:, 2] > zc + 2.0))
+    # quadril: um tubo só (atravessa o rego e a frente da cueca)
+    ti = np.where(pel)[0]
+    cen = []
+    for z in np.arange(84.0, 108.0, 4.0):
+        m = np.abs(P1[ti, 2] - z) < 1.0
+        if m.sum() > 6:
+            pp = P1[ti[m]]
+            cen.append([0.5 * (pp[:, 0].min() + pp[:, 0].max()), 0.5 * (pp[:, 1].min() + pp[:, 1].max()), z])
+    cen = np.array(cen)
+    p0 = np.array([0.0, cen[:, 1].mean(), 112.0])
+    up = np.array([0.0, 0.0, 1.0])
+    ex, dr = drape(P1, pel, pel, p0, -up, np.array([0.0, -1.0, 0.0]), 0.0, 36.0, 0.12, 7.0, nphi=180,
+                   sig_phi=3.0, sig_a=2.5)
+    ex[:, 1] *= ss(WAIST - 2.0, WAIST - 9.0, c.NQ[pel, 2])        # cós justo: o pano só cai do bumbum para baixo
+    NEW[pel] = push_out(c, P1, pel, ex, dr, up, 3.0)
+    # pernas: um tubo em volta da linha quadril -> tornozelo, de cada lado (o bumbum e a virilha daquele lado entram no
+    # contorno: o pano que cai do bumbum continua caindo pela coxa)
+    for pre, sgn, lb in (("Left", 1.0, 3), ("Right", -1.0, 4)):
+        sel = region & ~pel & (c.limb == lb)
+        if not sel.any():
+            continue
+        src = sel | (pel & (np.sign(c.NP[:, 0]) == sgn) & (np.abs(c.NP[:, 0]) > 2.0) & (c.NP[:, 2] < 96.0))
+        J0 = c.J[pre + "UpLeg"]
+        J2 = c.J[pre + "Foot"]
+        ul = (J2 - J0) / np.linalg.norm(J2 - J0)
+        L = np.linalg.norm(J2 - J0)
+        ex, dr = drape(P1, sel, src, J0, ul, np.array([0.0, -1.0, 0.0]), -10.0, L + 4.0, 0.14, 5.0, nphi=96,
+                       sig_phi=1.8, sig_a=2.5)
+        if dentro:
+            ex = ex * (1.0 - ss(23.5, 20.5, c.NQ[sel, 2]))[:, None]
+        NEW[sel] = push_out(c, P1, sel, ex, dr, -ul, 3.0)
+    D = np.where(region[:, None], NEW - c.NP, 0.0)
+    D = smooth_disp(c, D, region, it=12, off_min=lim)
+    return D, F, hide, region
+
+
+# ---------------------------------------------------------------- saída
+def per_vertex(c, D, hide):
+    """deslocamento, normal do pano e lista de escondidos por superfície (índices de vértice da malha do corpo)"""
+    N = cloth_normals(c, c.NP + D)
+    out = []
+    o = 0
+    for cnt in c.counts:
+        nodes = c.node[o:o + cnt]
+        h = np.where(hide[nodes])[0]
+        out.append({"disp": np.round(D[nodes], 4).ravel().tolist(), "nrm": np.round(N[nodes], 4).ravel().tolist(),
+                    "hide": h.tolist()})
+        o += cnt
+    return out
+
+
+PANTS_CUTS = [  # (cuff, solta, dentro) de todas as calças do outfit.gd (com e sem coturno)
+    (9.5, 1.0, False), (17.0, 1.0, True), (54.0, 1.0, False), (52.0, 1.0, False),
+    (9.5, 0.25, False), (17.0, 0.25, True), (9.5, 0.6, False), (17.0, 0.6, True),
+]
+
+
+def stats(name, D, region, hide):
+    mag = np.linalg.norm(D[region], axis=1)
+    print("%s: nós %d, afastamento médio %.2f cm, máx %.2f, pele escondida %d" % (name, region.sum(), mag.mean(), mag.max(),
+                                                                                hide.sum()))
+
+
+def main():
+    c = Corpo(sys.argv[1])
+    # vão na frente de cada nó da pele (até a próxima pele na direção da normal)
+    gap = c.raycast(c.NP + c.NN * 0.02, c.NN, np.full(c.nn, 12.0))
+    gap = np.where(np.isfinite(gap), gap, 99.0)
+    res = {}
+    under = np.zeros(c.nn)
+    for cuff, solta, dentro in PANTS_CUTS:
+        D, F, hide, region = calca(c, cuff, solta, dentro, gap)
+        key = "calca_%.1f_%.2f_%d" % (cuff, solta, int(dentro))
+        stats(key, D, region, hide)
+        res[key] = per_vertex(c, D, hide)
+        # a camiseta passa por fora da calça (mais 0,6 cm) onde as duas se encontram
+        dn = np.einsum("ij,ij->i", D, c.NN)
+        under = np.where(region & (F > -4.0), np.maximum(under, dn + 0.6), under)
+    # e vai saindo de cima da calça aos poucos (sem degrau no cós)
+    e = c.edges
+    deg = np.zeros(c.nn)
+    np.add.at(deg, e[:, 0], 1)
+    np.add.at(deg, e[:, 1], 1)
+    u0 = under.copy()
+    for _ in range(8):
+        sm = np.zeros(c.nn)
+        np.add.at(sm, e[:, 0], under[e[:, 1]])
+        np.add.at(sm, e[:, 1], under[e[:, 0]])
+        under = np.maximum(u0, 0.85 * sm / np.maximum(deg, 1))
+    # sem copiar as quinas da calça (cós, rego): alisado, no máximo 0,3 cm mais perto que o limite
+    u1 = under.copy()
+    for _ in range(12):
+        sm = np.zeros(c.nn)
+        np.add.at(sm, e[:, 0], under[e[:, 1]])
+        np.add.at(sm, e[:, 1], under[e[:, 0]])
+        under = 0.5 * under + 0.5 * sm / np.maximum(deg, 1)
+    under = np.maximum(under, u1 - 0.3)
+    for slv in (19.0, 51.0):
+        D, F, hide, region = camiseta(c, slv, gap, under)
+        key = "camiseta_%d" % int(slv)
+        stats(key, D, region, hide)
+        res[key] = per_vertex(c, D, hide)
+    json.dump(res, open(sys.argv[2], "w"))
+
+
+if __name__ == "__main__":
+    main()
