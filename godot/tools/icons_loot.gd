@@ -57,11 +57,16 @@ func _show() -> void:
 	var k: String = keys[i]
 	mi.mesh = DZModels.item(k)
 	mi.material_override = null
-	if DZModels.OWN_GUNS.has(k) and mi.mesh.surface_get_material(0) is ShaderMaterial:
-		# arma própria (preta): mais clara no ícone para ler bem no fundo escuro do inventário
+	for si in mi.get_surface_override_material_count():
+		mi.set_surface_override_material(si, null)
+	if (DZModels.OWN_GUNS.has(k) or k == "holo") and mi.mesh.surface_get_material(0) is ShaderMaterial:
+		# arma própria (preta) e a holográfica: mais claras no ícone para ler bem no fundo escuro do inventário
 		var sm: ShaderMaterial = mi.mesh.surface_get_material(0).duplicate()
 		sm.set_shader_parameter("clarear", 3.6)
-		mi.material_override = sm
+		if k == "holo":
+			mi.set_surface_override_material(0, sm)     # só o corpo: o vidro e o retículo ficam como são
+		else:
+			mi.material_override = sm
 	var a := mi.mesh.get_aabb()
 	# armas de lado (cano para a direita); o resto visto de cima em diagonal
 	if DZItems.WEAPONS.has(k):

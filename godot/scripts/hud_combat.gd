@@ -1081,10 +1081,7 @@ func _draw_dz() -> void:
 	if gun.ads and gun.zoom() >= 2.0 and ground and player.fp > 0.6:
 		_draw_scope(vs, c, gun.zoom())
 	elif ground and gun.iron_w > 0.5 and player.fp > 0.6:
-		# mira de ferro: sem tracinhos, só a alça e a massa da arma (a holográfica tem o ponto vermelho)
-		if gun.zoom() > 1.1:
-			draw_circle(c, 3.6, Color(1.0, 0.2, 0.12, 0.35))
-			draw_circle(c, 2.4, Color(1.0, 0.15, 0.1))
+		pass    # mira de ferro ou holográfica: sem tracinhos (o retículo da holográfica é dela mesma, em 3D)
 	elif ground and gun.has_weapon() and gun.throw_key == "" and not bag_panel.is_open():
 		# mira: 4 tracinhos que abrem com a imprecisão do tiro
 		var W: Dictionary = player.inv.weapon_data()

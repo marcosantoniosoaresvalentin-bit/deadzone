@@ -241,6 +241,9 @@ class Kit:
 			out.surface_set_material(out.get_surface_count() - 1, mat)
 		return out
 
+## mira holográfica 1x feita do zero (tools/build_holo.gd): corpo, vidros e o retículo (anel com ponto) no infinito
+const HOLO_RES := "res://assets/items/holodz.res"
+
 ## modelo de um item do chão / da mochila (chave do catálogo ou "ammo:calibre")
 static func item(key: String) -> ArrayMesh:
 	if _cache.has(key):
@@ -248,6 +251,8 @@ static func item(key: String) -> ArrayMesh:
 	var out: ArrayMesh
 	if DZItems.WEAPONS.has(key):
 		out = weapon(key)
+	elif key == "holo" and ResourceLoader.exists(HOLO_RES):
+		out = load(HOLO_RES)
 	else:
 		out = _baked("i_" + key.replace(":", "_"))
 		if out == null:
@@ -412,20 +417,6 @@ static func _thing(key: String) -> ArrayMesh:
 				var a := src.get_aabb()
 				var s := 0.19 / maxf(a.size.x, 0.001)
 				K.mesh_from(src, Transform3D(Basis.from_scale(Vector3.ONE * s), -a.get_center() * s + Vector3(0, 0.025, 0)), Callable())
-			elif key == "holo":
-				var blk := _mat(Color("1d1f22"), 0.5, 0.42)
-				K.box(blk, Vector3(0.044, 0.01, 0.06), Vector3(0, 0.005, 0))
-				K.box(blk, Vector3(0.005, 0.05, 0.03), Vector3(0.024, 0.035, 0.012))
-				K.box(blk, Vector3(0.005, 0.05, 0.03), Vector3(-0.024, 0.035, 0.012))
-				K.box(blk, Vector3(0.053, 0.005, 0.03), Vector3(0, 0.061, 0.012))
-				# vidro: dá para ver através (o ponto vermelho aparece no meio quando se mira)
-				var gl := StandardMaterial3D.new()
-				gl.albedo_color = Color(0.55, 0.8, 1.0, 0.16)
-				gl.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-				gl.metallic_specular = 0.9
-				gl.roughness = 0.05
-				gl.cull_mode = BaseMaterial3D.CULL_DISABLED
-				K.box(gl, Vector3(0.043, 0.05, 0.002), Vector3(0, 0.035, 0.012))
 			elif key.begins_with("luneta"):
 				var f := "att_scope_3" if key == "luneta2" else "att_scope_2"
 				var n := _scene("res://assets/items/%s.glb" % f)

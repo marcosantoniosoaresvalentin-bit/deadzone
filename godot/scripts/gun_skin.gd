@@ -198,8 +198,8 @@ static func reticle(id: String) -> MeshInstance3D:
 	mi.visible = false
 	return mi
 
-## começo da partida: desenha cada skin uma vez, minúscula, na frente da câmera (meio segundo). Assim o celular
-## monta os shaders dela no carregamento, e não na hora em que alguém aparece com ela no meio de uma briga.
+## começo da partida: desenha cada skin (e a holográfica) uma vez, minúscula, na frente da câmera (meio segundo). Assim o
+## celular monta os shaders no carregamento, e não na hora em que alguém aparece com ela no meio de uma briga.
 static func warm(host: Node) -> void:
 	if not host.is_inside_tree():
 		return
@@ -224,6 +224,15 @@ static func warm(host: Node) -> void:
 			a.add_child(r)
 		cam.add_child(n)
 		cam.get_tree().create_timer(0.5).timeout.connect(n.queue_free)
+	# holográfica 1x: o vidro e o retículo têm shaders próprios (montados aqui, não na primeira vez que alguém mira)
+	var h := MeshInstance3D.new()
+	h.name = "AquecerHolo"
+	h.mesh = DZModels.item("holo")
+	h.position = Vector3(0, 0, -0.6)
+	h.scale = Vector3.ONE * 0.0004
+	h.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	cam.add_child(h)
+	cam.get_tree().create_timer(0.5).timeout.connect(h.queue_free)
 
 ## arma na mão de outro jogador: modelo da skin (se for daquela arma) e as chamas
 static func apply_remote(hand: MeshInstance3D, w: String, id: String) -> void:

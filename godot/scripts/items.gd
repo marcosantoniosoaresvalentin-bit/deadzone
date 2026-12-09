@@ -24,8 +24,8 @@ const WEAPONS := {
 	"rifle_assault_east": {"kind": "rifle", "name": "AK-47", "snd": "ak", "pitch": 1.0, "cal": "a545", "mag": 30, "dmg": 26.0, "rate": 0.125, "range": 160.0, "reload": 2.3, "auto": true, "recoil": 0.75,
 		"G": [-15.42, -7.0], "F": [14.0, -2.6], "S": [6.15, 5.3], "R": [-12.7, 3.85], "M": [47.1, 0.0],
 		# modelo próprio (tools/build_ak.gd): pontos verdes da alça SR e ponto laranja da massa SF na mesma altura;
-		# EH olho atrás da base da holográfica e MS silenciador por cima do freio de boca (cm)
-		"SR": [6.15, 5.3], "SF": [40.85, 5.3], "RT": 3.85, "ER": 19.0, "IF": 37.0, "EH": 24.0, "MS": 4.65,
+		# MS silenciador por cima do freio de boca (cm)
+		"SR": [6.15, 5.3], "SF": [40.85, 5.3], "RT": 3.85, "ER": 19.0, "IF": 37.0, "MS": 4.65,
 		"GA": [-14.62, -5.0, -17.4, -12.6], "GW": [2.15, 1.5], "GC": -7.4, "GK": [0.8, 3.0], "GP": 0.0,
 		"GI": [-8.77, -4.7, -0.8], "GT": [-12.75, -4.3, -2.3],
 		"HG": [5.62, 27.15, -0.55, 2.2], "HK": [-3.3, 1.5], "HP": 20.0, "HF": 25.0, "HT": [4.0, 0.3, -2.9]},

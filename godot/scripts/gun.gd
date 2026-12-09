@@ -55,7 +55,6 @@ var draw_t := 0.0
 var aim_w := 0.0
 var kick := 0.0
 var iron_w := 0.0                # 1 = mirando pela mira de ferro (ou holográfica) no olho
-var _holo_top := -1.0
 var aim_point := Vector3.ZERO
 var throw_key := ""            # granada na mão
 var cook_t := -1.0             # pino puxado (ou pano aceso) há quanto tempo; -1 = ainda não
@@ -713,11 +712,13 @@ func _iron_pose(id: String, W: Dictionary, G: Vector3) -> Dictionary:
 	var eye: Vector3 = L.rear
 	eye.z += float(W.get("ER", 44.0 if pistol else 17.0)) / 100.0
 	if zoom() > 1.01 and W.R != null:
-		var ab: AABB = att_scope.mesh.get_aabb() if att_scope.mesh else AABB()
-		_holo_top = ab.position.y + ab.size.y * 0.62
+		# holográfica: o olho no meio da janela e sempre à mesma distância atrás dela (a janela fica do mesmo tamanho em
+		# todas as armas); a altura e a distância vêm do próprio modelo (tools/build_holo.gd)
+		var hm: Mesh = att_scope.mesh
 		var R := _pt(W.R)
-		# EH: distância do olho atrás da base da holográfica (cm), para a janela ficar do mesmo tamanho em todas as armas
-		eye = Vector3(0.0, R.y + 0.004 + _holo_top, maxf((L.rear as Vector3).z + (0.44 if pistol else 0.17), R.z + float(W.get("EH", 14.0)) / 100.0))
+		var ey: float = float(hm.get_meta("eye_y", 0.034)) if hm else 0.034
+		var ez: float = float(hm.get_meta("eye_z", 0.17)) if hm else 0.17
+		eye = Vector3(0.0, R.y + 0.004 + ey, R.z + ez)
 	# coice: a arma recua e sobe um pouco
 	var kb := Bc.rotated(Bc.x, kick * 0.6)
 	var o := ct.origin - kb * (eye - G) + Bc.z * kick * 0.5
