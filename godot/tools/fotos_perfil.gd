@@ -25,7 +25,7 @@ const FOTOS := [
 	{"bg": "res://assets/ui/load2.jpg", "rc": [0.40, 0.05, 0.34, 0.6], "an": "IdleLobby", "t": 0.5, "giro": 30.0,
 		"cam": [20.0, -0.03, 1.55], "key": [-40.0, -35.0, Color(1.0, 0.96, 0.9), 1.6], "rim": [Color(0.8, 0.9, 1.0), 0.8],
 		"amb": [Color(0.66, 0.76, 0.9), 0.55]},
-	{"bg": "res://assets/ui/load3.jpg", "rc": [0.30, 0.0, 0.34, 0.6], "an": "Emote_UltimoAcordo", "t": 2.5, "giro": 0.0,
+	{"bg": "res://assets/ui/load3.jpg", "rc": [0.30, 0.0, 0.34, 0.6], "an": "Idle", "t": 2.5, "giro": 0.0,
 		"cam": [-8.0, -0.04, 1.6], "key": [30.0, -40.0, Color(1.0, 0.97, 0.9), 1.6], "rim": [Color(0.85, 0.92, 1.0), 0.8],
 		"amb": [Color(0.66, 0.78, 0.86), 0.55]},
 	{"bg": "res://assets/ui/map_br.jpg", "rc": [0.30, 0.0, 0.45, 0.7], "an": "IdleLobby", "t": 11.0, "giro": -12.0,
@@ -34,7 +34,7 @@ const FOTOS := [
 	{"bg": "res://assets/ui/map_ilha.jpg", "rc": [0.05, 0.0, 0.5, 0.9], "an": "Run", "t": 0.1, "giro": -35.0,
 		"cam": [-28.0, -0.04, 1.55], "key": [45.0, -30.0, Color(1.0, 0.95, 0.88), 1.5], "rim": [Color(0.9, 0.95, 1.0), 0.9],
 		"amb": [Color(0.66, 0.8, 0.9), 0.55]},
-	{"bg": "res://assets/ui/map_du.jpg", "rc": [0.20, 0.0, 0.5, 0.9], "an": "Emote_UltimoAcordo", "t": 4.5, "giro": 25.0,
+	{"bg": "res://assets/ui/map_du.jpg", "rc": [0.20, 0.0, 0.5, 0.9], "an": "IdleLobby", "t": 6.0, "giro": 25.0,
 		"cam": [24.0, -0.04, 1.55], "key": [-35.0, -30.0, Color(1.0, 0.96, 0.9), 1.5], "rim": [Color(0.85, 0.9, 1.0), 0.9],
 		"amb": [Color(0.7, 0.76, 0.86), 0.55]},
 ]

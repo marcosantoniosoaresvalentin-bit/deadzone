@@ -26,7 +26,7 @@ const FILES := ["res://assets/ui/moeda_dz.png", "res://assets/items/remedio_fras
 	# scripts que a partida só abria na hora: fim da partida, assistir depois de morrer, configurações pelo HUD,
 	# física da mochila nas costas e tecido das roupas
 	"res://scripts/match_end.gd", "res://scripts/match_result.gd", "res://scripts/spectator.gd",
-	"res://scripts/settings_screen.gd", "res://scripts/mochila_fis.gd", "res://scripts/outfit_cloth.gd"]
+	"res://scripts/settings_screen.gd", "res://scripts/mochila_fis.gd", "res://scripts/pano.gd"]
 const EXT := ["ogg", "wav", "png", "jpg", "jpeg", "svg", "webp", "res", "tres", "glb", "gd", "gdshader"]
 
 static var keep := {}          # caminho -> recurso (segura na memória)

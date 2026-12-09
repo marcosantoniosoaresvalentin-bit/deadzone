@@ -58,7 +58,8 @@ static func strap_color(skin: String, base: Color) -> Color:
 	var S: Dictionary = SKINS.get(skin, {})
 	return S.get("fita", base)
 
-## part: "" = mochila do chão, "_corpo" = corpo que balança nas costas, "_alcas" = alças nos ombros
+## part: "" = mochila do chão, "_corpo" = corpo que balança nas costas, "_alcas" = alças nos ombros (feminino),
+## "_alcas_m" = alças nos ombros (masculino)
 static func mesh(lv: int, part := "") -> ArrayMesh:
 	var key := "%d%s" % [clampi(lv, 1, 3), part]
 	if not _cache.has(key):

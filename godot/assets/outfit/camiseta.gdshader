@@ -16,6 +16,46 @@ uniform float sleeve = 19.0;         // comprimento da manga (cm)
 uniform float brilho = 0.0;
 uniform vec4 listras = vec4(0.0);    // listras horizontais: cor + altura de cada faixa (cm); 0 = sem          // o vermelho da estampa acende (conjunto Ceifador)
 
+// membros que empurram o pano para fora (scripts/pano.gd põe a cada quadro; espaço do modelo, cm): cilindro de a até b
+// (pontas retas; a.w negativo: meia esfera em a; a = b: esfera) com raio de |a.w| até b.w. Cada vértice traz a distância dele até cada
+// cilindro parado (CUSTOM0, CUSTOM1) e o raio nunca passa disso: parado nada se mexe; a pele que vem por dentro (coxa que
+// sobe, braço, canela) não atravessa a roupa
+uniform vec4 cap_a[8];
+uniform vec4 cap_b[8];
+uniform int ncap = 0;
+
+vec3 empurra(vec3 v, vec4 l0, vec4 l1) {
+	float lim[8] = float[8](l0.x, l0.y, l0.z, l0.w, l1.x, l1.y, l1.z, l1.w);
+	for (int i = 0; i < ncap; i++) {
+		vec3 a = cap_a[i].xyz;
+		vec3 ab = cap_b[i].xyz - a;
+		float ra = abs(cap_a[i].w);
+		float t = dot(v - a, ab) / max(dot(ab, ab), 1e-4);
+		if (t > 1.0 || (t < 0.0 && cap_a[i].w > 0.0)) {
+			continue;
+		}
+		t = max(t, 0.0);
+		vec3 q = a + ab * t;
+		vec3 d = v - q;
+		float r = min(mix(ra, cap_b[i].w, t), lim[i]);
+		float l = length(d);
+		if (l < r && l > 1e-3) {
+			v = q + d * (r / l);
+		}
+	}
+	return v;
+}
+
+// da cintura para baixo o pano ganha da calça por 1 cm na profundidade (a mesma posição na tela, só mais perto da
+// câmera): a calça que encosta por dentro quando a coxa sobe ou o tronco gira não aparece em pintas pela camiseta.
+// Só na câmera: a sombra do sol é ortogonal e lá nada muda (senão a camiseta se sombrearia)
+vec4 sobre_calca(mat4 mv, mat4 pr, vec3 v, float z) {
+	vec4 vp = mv * vec4(v, 1.0);
+	float k = smoothstep(124.0, 116.0, z) * step(0.5, abs(pr[2][3]));
+	vp.xyz -= normalize(vp.xyz) * (k * length(mv[0].xyz));
+	return pr * vp;
+}
+
 varying vec3 rp;
 varying float ny;
 varying float sd;
@@ -38,9 +78,10 @@ void vertex() {
 	if (inw < 0.0) {
 		d -= NORMAL * inw * 0.9;
 	}
-	VERTEX += d;
+	VERTEX = empurra(VERTEX + d, CUSTOM0, CUSTOM1);
 	// dobra o sombreado junto com a onda
 	NORMAL = normalize(NORMAL + (TANGENT * cos(ph)) * flutter * sw * 0.35);
+	POSITION = sobre_calca(MODELVIEW_MATRIX, PROJECTION_MATRIX, VERTEX, rp.z);
 }
 
 // dobras do pano (cm): horizontais na barriga e na barra, diagonais nos lados, anéis nas mangas; mexem com o balanço

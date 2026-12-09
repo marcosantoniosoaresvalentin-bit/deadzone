@@ -167,15 +167,16 @@ func _draw_left() -> void:
 	var small := 46.0
 	var room := _left.size.y
 	var n_subs := 0
-	for C in CATS:
+	var cats := CATS.filter(func(C): return C[0] != "gest" or not EM.LIST.is_empty())   # sem emote: sem a aba
+	for C in cats:
 		if C[0] == cat:
 			n_subs = (C[3] as Array).size()
-	var need := CATS.size() * (big + 6) + n_subs * (small + 4)
+	var need := cats.size() * (big + 6) + n_subs * (small + 4)
 	if need > room:
 		var k := room / need
 		big *= k
 		small *= k
-	for C in CATS:
+	for C in cats:
 		var on: bool = C[0] == cat
 		_cat_row(Vector2(0, y), Vector2(LEFT_W - (0 if on else 14), big), String(C[1]), String(C[2]), on and sub == "", on, func(): show_cat(String(C[0])))
 		y += big + 6

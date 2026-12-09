@@ -271,8 +271,6 @@ func _ready() -> void:
 			add_child(load("res://tools/map_test.gd").new())
 		if a == "--torre":
 			add_child(load("res://tools/tower_probe.gd").new())
-		if a == "--emoteteste":
-			add_child(load("res://tools/emote_test.gd").new())
 		if a == "--escada":
 			add_child(load("res://tools/stair_test.gd").new())
 		if a == "--caido":

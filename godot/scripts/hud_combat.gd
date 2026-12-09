@@ -13,6 +13,7 @@
 extends Control
 
 const DZItems = preload("res://scripts/items.gd")
+const EMO := preload("res://scripts/emotes.gd")
 const YEL := Color(1.0, 0.79, 0.2)
 var player
 var gun
@@ -994,7 +995,7 @@ func _process_dz(dt: float) -> void:
 	b_portal.visible = ground and free and mn != null and bool(mn.get("training")) and mn.world.portal_near(player.global_position)
 	var nk: bool = ground and mn != null and bool(mn.get("training")) and mn.world.near_kiosk(player.global_position)
 	b_arsenal.visible = nk and not bag_panel.is_open()
-	b_emote.visible = ground and not player.downed and player.reviving == null and player.stance == DZPlayer.Stance.STAND and mn != null and not bool(mn.get("training"))
+	b_emote.visible = not EMO.LIST.is_empty() and ground and not player.downed and player.reviving == null and player.stance == DZPlayer.Stance.STAND and mn != null and not bool(mn.get("training"))
 	hud._light(b_emote, wheel.visible or player.emote != "")
 	var rv: bool = mn != null and mn.has_method("revive_target") and not player.downed and mn.revive_target() != null
 	b_revive.visible = rv or player.reviving != null

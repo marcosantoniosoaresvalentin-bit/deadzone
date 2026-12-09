@@ -7,7 +7,8 @@
 ## Cada nível grava (metros; fundo em y = 0, encosto em z = 0, frente da mochila para +z):
 ##  - mochilaN.res        mochila do chão (alças deitadas no encosto, pontas das fitas penduradas)
 ##  - mochilaN_corpo.res  só o corpo, que balança nas costas (scripts/mochila_fis.gd)
-##  - mochilaN_alcas.res  alças que passam pelos ombros até o peito (presas ao tronco)
+##  - mochilaN_alcas.res  alças que passam pelos ombros até o peito (presas ao tronco), na personagem feminina
+##  - mochilaN_alcas_m.res as mesmas alças no corpo masculino
 ## O corpo e as alças levam em metadados os pontos de encaixe e as pontas soltas das fitas (que a física balança).
 ## uso: godot --headless --path . -s res://tools/build_mochila.gd
 extends SceneTree
@@ -17,9 +18,16 @@ const TEX := "res://assets/items/mochila_tecido.png"
 const Y0 := [1.16, 1.02, 0.95]
 const ZB := -0.112
 const PIVOT_Y := 1.4         # as alças saem do encosto nessa altura (m, personagem)
-## caminho das alças no personagem masculino (x, y, z; de frente para +z): do encosto, por cima do ombro, até o peito
+## caminho das alças (x, y, z; de frente para +z, na medida do masculino: scripts/mochila.gd leva cada personagem até
+## ela pelo encaixe): do encosto, por cima do ombro, até o peito. HARN: personagem feminina
 const HARN := [Vector3(0.06, 1.4, -0.112), Vector3(0.07, 1.465, -0.092), Vector3(0.08, 1.498, -0.037), Vector3(0.088, 1.49, 0.038),
 	Vector3(0.096, 1.45, 0.106), Vector3(0.104, 1.38, 0.146), Vector3(0.11, 1.29, 0.156), Vector3(0.118, 1.22, 0.148)]
+## HARN_M: corpo masculino, medido na pele com a camiseta (o meio da alça 9 mm por fora dela): sai de dentro do encosto,
+## sobe rente às costas, passa pelo trapézio e desce pelo peitoral; embaixo do peitoral vai reta, esticada, até a fivela
+const HARN_M := [Vector3(0.064, 1.37, -0.143), Vector3(0.072, 1.4, -0.137), Vector3(0.075, 1.435, -0.127),
+	Vector3(0.078, 1.471, -0.113), Vector3(0.081, 1.506, -0.09), Vector3(0.084, 1.521, -0.051), Vector3(0.087, 1.512, -0.01),
+	Vector3(0.09, 1.495, 0.023), Vector3(0.094, 1.472, 0.063), Vector3(0.099, 1.441, 0.097), Vector3(0.102, 1.403, 0.123),
+	Vector3(0.106, 1.36, 0.143), Vector3(0.11, 1.315, 0.154), Vector3(0.115, 1.267, 0.137), Vector3(0.12, 1.22, 0.123)]
 const CHEST_Y := 1.35
 
 var BC := Vector3.ZERO       # corpo: centro, meia-medida, arredondamento, afinar em cima, estufar a frente, descer a frente no topo
@@ -57,10 +65,12 @@ func _init() -> void:
 		_save(_mesh(), "res://assets/items/mochila%d.res" % lv)
 		# alças nas costas
 		sts.clear(); tails.clear()
-		_harness(lv)
-		var al := _mesh()
-		al.set_meta("tails", tails.duplicate(true))
-		_save(al, "res://assets/items/mochila%d_alcas.res" % lv)
+		for masc in [false, true]:
+			sts.clear(); tails.clear()
+			_harness(lv, masc)
+			var al := _mesh()
+			al.set_meta("tails", tails.duplicate(true))
+			_save(al, "res://assets/items/mochila%d_alcas%s.res" % [lv, "_m" if masc else ""])
 	quit()
 
 func _colors(lv: int) -> void:
@@ -481,7 +491,7 @@ static func _c2p(c: Vector3, y0: float) -> Vector3:
 
 ## nas costas: alças do encosto, por cima dos ombros, até o peito; fita do peito com fivela;
 ## regulagem da ponta da alça até o canto de baixo da mochila (por baixo do braço), com a ponta solta pendurada
-func _harness(lv: int) -> void:
+func _harness(lv: int, masc: bool) -> void:
 	var y0: float = Y0[lv - 1]
 	var w: float = [0.046, 0.056, 0.064][lv - 1]
 	var low: float = [0.03, 0.06, 0.07][lv - 1]
@@ -489,20 +499,29 @@ func _harness(lv: int) -> void:
 	var torso := func(p: Vector3) -> Vector3: return Vector3(signf(p.x) * 0.05, 0.3 + (1.32 - y0 - 0.3), -0.12)
 	for sx in [-1.0, 1.0]:
 		var pts := []
-		for c: Vector3 in HARN:
+		for c: Vector3 in (HARN_M if masc else HARN):
 			pts.append(_c2p(Vector3(c.x * sx, c.y, c.z), y0))
 		band("acolch", pts, w, 0.016, torso, 5)
 		var end: Vector3 = pts[-1]
 		var corner := Vector3(sx * hx * 0.93, low, 0.0)
+		# rente ao lado do tronco (no masculino um pouco mais para fora: a camiseta solta na cintura)
+		var lx: Array = [0.16, 0.168] if masc else [0.158, 0.165]
 		var lw := [end + Vector3(0, 0, -0.002), end + Vector3(sx * 0.012, -0.04, 0.012),
-			Vector3(sx * 0.158, lerpf(end.y, corner.y, 0.45), -0.17), Vector3(sx * 0.165, lerpf(end.y, corner.y, 0.75), -0.08), corner]
+			Vector3(sx * lx[0], lerpf(end.y, corner.y, 0.45), -0.17), Vector3(sx * lx[1], lerpf(end.y, corner.y, 0.75), -0.08), corner]
 		band("fita", lw, 0.022, 0.004, func(p): return Vector3(0, p.y, -0.12), 4)
 		var bk := end + Vector3(sx * 0.002, -0.005, -0.01)
 		box("plast", bk, Vector3(1, 0, 0.2 * sx), Vector3(0, 1, 0), Vector3(0.016, 0.012, 0.005))
 		tails.append({"a": bk + Vector3(0, -0.012, -0.004), "wd": Vector3(1, 0, 0), "w": 0.02, "len": [0.07, 0.1, 0.12][lv - 1], "n": 4,
 			"zmax": end.z + 0.004})
-	# fita do peito com fivela no meio
+	# fita do peito com fivela no meio (no masculino esticada por cima das alças e dos peitorais)
 	var cy := CHEST_Y - y0
+	if masc:
+		var ce := ZB - 0.155
+		var cm := ZB - 0.157
+		band("fita", [Vector3(-0.106, cy, ce), Vector3(-0.045, cy, cm), Vector3(0.0, cy, cm), Vector3(0.045, cy, cm), Vector3(0.106, cy, ce)],
+			0.016, 0.004, func(p): return Vector3(0, cy, -0.12), 4)
+		box("plast", Vector3(0, cy, cm - 0.005), Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0.022, 0.012, 0.005))
+		return
 	var cz := ZB - 0.16
 	band("fita", [Vector3(-0.106, cy, cz), Vector3(0.0, cy, cz - 0.016), Vector3(0.106, cy, cz)], 0.016, 0.004, func(p): return Vector3(0, cy, -0.12), 4)
 	box("plast", Vector3(0, cy, cz - 0.021), Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0.022, 0.012, 0.005))

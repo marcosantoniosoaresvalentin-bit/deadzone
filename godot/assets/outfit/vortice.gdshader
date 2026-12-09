@@ -7,7 +7,7 @@ shader_type spatial;
 render_mode cull_disabled;
 
 uniform float parte = 0.0;               // 0 = parte de cima, 1 = calça
-uniform vec3 sway = vec3(0.0);           // balanço da barra (outfit_cloth.gd)
+uniform vec3 sway = vec3(0.0);           // balanço da barra (sem uso: o pano balança com os ossos de pano)
 uniform float flutter = 0.0;
 uniform float sleeve = 51.0;
 uniform float waist = 101.0;
@@ -16,6 +16,36 @@ uniform vec3 cor_a = vec3(0.1, 0.92, 1.0);    // ciano
 uniform vec3 cor_b = vec3(0.62, 0.25, 1.0);   // violeta
 uniform vec3 ouro = vec3(0.95, 0.68, 0.22);
 uniform float forca = 3.2;                    // intensidade do brilho
+
+// membros que empurram o pano para fora (scripts/pano.gd põe a cada quadro; espaço do modelo, cm): cilindro de a até b
+// (pontas retas; a.w negativo: meia esfera em a) com raio de |a.w| até b.w. Cada vértice traz a distância dele até cada
+// cilindro parado (CUSTOM0, CUSTOM1) e o raio nunca passa disso: parado nada se mexe; a pele que vem por dentro (coxa que
+// sobe, braço, canela) não atravessa a roupa
+uniform vec4 cap_a[8];
+uniform vec4 cap_b[8];
+uniform int ncap = 0;
+
+vec3 empurra(vec3 v, vec4 l0, vec4 l1) {
+	float lim[8] = float[8](l0.x, l0.y, l0.z, l0.w, l1.x, l1.y, l1.z, l1.w);
+	for (int i = 0; i < ncap; i++) {
+		vec3 a = cap_a[i].xyz;
+		vec3 ab = cap_b[i].xyz - a;
+		float ra = abs(cap_a[i].w);
+		float t = dot(v - a, ab) / max(dot(ab, ab), 1e-4);
+		if (t > 1.0 || (t < 0.0 && cap_a[i].w > 0.0)) {
+			continue;
+		}
+		t = max(t, 0.0);
+		vec3 q = a + ab * t;
+		vec3 d = v - q;
+		float r = min(mix(ra, cap_b[i].w, t), lim[i]);
+		float l = length(d);
+		if (l < r && l > 1e-3) {
+			v = q + d * (r / l);
+		}
+	}
+	return v;
+}
 
 varying vec3 rp;
 varying float ny;
@@ -37,7 +67,15 @@ void vertex() {
 		if (inw < 0.0) {
 			d -= NORMAL * inw * 0.9;
 		}
-		VERTEX += d;
+		VERTEX = empurra(VERTEX + d, CUSTOM0, CUSTOM1);
+		// da cintura para baixo a parte de cima ganha da calça por 1 cm na profundidade (como na camiseta); só na câmera
+		vec4 vp = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
+		float k = smoothstep(124.0, 116.0, rp.z) * step(0.5, abs(PROJECTION_MATRIX[2][3]));
+		vp.xyz -= normalize(vp.xyz) * (k * length(MODELVIEW_MATRIX[0].xyz));
+		POSITION = PROJECTION_MATRIX * vp;
+	} else {
+		VERTEX = empurra(VERTEX, CUSTOM0, CUSTOM1);
+		POSITION = PROJECTION_MATRIX * (MODELVIEW_MATRIX * vec4(VERTEX, 1.0));
 	}
 }
 

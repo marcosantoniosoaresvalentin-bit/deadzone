@@ -1,11 +1,13 @@
 ## Ferramenta (roda no computador, não vai no jogo): monta as malhas prontas das roupas do personagem masculino a partir
 ## do caimento calculado por tools/make_roupas.py (posição e normal do pano em cima de cada vértice da pele) e grava em
 ## res://assets/outfit/malhas/<peça>.res com a lista da pele que fica escondida dentro dela (meta "pele_dentro").
-## O jogo só carrega essas malhas: nada de recortar a pele na hora de vestir.
+## O jogo só carrega essas malhas: nada de recortar a pele na hora de vestir. Cada malha leva também a física do pano
+## (tools/pano_rig.gd: ossos, correntes e colisores que scripts/pano.gd monta no personagem).
 ##   godot --headless --path . -s res://tools/build_roupas.gd -- --in=/tmp/caimento.json
 extends SceneTree
 
 const DIR := "res://assets/outfit/malhas"
+const RIG := preload("res://tools/pano_rig.gd")
 
 func _init() -> void:
 	var inp := ""
@@ -29,7 +31,11 @@ func _init() -> void:
 	var legs := {}
 	for nm in ["Hips", "Spine", "Spine1", "LeftUpLeg", "RightUpLeg", "LeftLeg", "RightLeg"]:
 		legs[nm] = true
-	for key in data:
+	# calças primeiro: a camiseta mede nelas o raio das coxas que a empurram (tools/pano_rig.gd)
+	var keys := data.keys()
+	keys.sort_custom(func(x, y): return String(x).begins_with("calca") and not String(y).begins_with("calca"))
+	RIG.CALCA_V = PackedVector3Array()
+	for key in keys:
 		var parts: PackedStringArray = String(key).split("_")
 		var fn: Callable
 		if parts[0] == "camiseta":
@@ -51,7 +57,10 @@ func _init() -> void:
 			pano.append([pd, pn])
 			masks.append(PackedInt32Array(s["hide"]))
 		var m: ArrayMesh = OF._cut_mesh(body, fn, pano)
+		if parts[0] == "calca":
+			RIG.CALCA_V.append_array(m.surface_get_arrays(0)[Mesh.ARRAY_VERTEX])
 		m.set_meta("pele_dentro", masks)
+		m = RIG.rig(m, String(key), body)          # ossos de pano onde o tecido fica solto (scripts/pano.gd)
 		var path := "%s/%s.res" % [DIR, key]
 		var err := ResourceSaver.save(m, path, ResourceSaver.FLAG_COMPRESS)
 		print(path, ": ", m.surface_get_array_len(0), " vértices, ", m.surface_get_array_index_len(0) / 3, " triângulos, erro ", err)

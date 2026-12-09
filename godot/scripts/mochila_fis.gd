@@ -48,7 +48,7 @@ func setup(m: Node3D, sk: Skeleton3D, level: int, f: Array) -> void:
 	lv = level
 	fit = f
 	var cm: ArrayMesh = load("res://scripts/mochila.gd").mesh(lv, "_corpo")
-	var am: ArrayMesh = load("res://scripts/mochila.gd").mesh(lv, "_alcas")
+	var am: ArrayMesh = load("res://scripts/mochila.gd").mesh(lv, "_alcas_m" if String(m.get_meta("ch", "m")) == "m" else "_alcas")
 	pivot_y = float(cm.get_meta("pivot", 0.38))
 	base_y = float(cm.get_meta("base", 0.06))
 	box = cm.get_meta("box", box)

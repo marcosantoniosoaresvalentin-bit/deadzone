@@ -1,6 +1,7 @@
 ## Roupas do personagem. A camiseta é feita a partir da própria pele do tronco e dos braços do boneco (mesmos ossos e pesos),
 ## afastada do corpo e um pouco mais solta na barriga e na barra, então dobra junto em qualquer animação sem atravessar.
-## O balanço do tecido é uma mola por personagem (scripts/outfit_cloth.gd) que o shader aplica mais na barra e nas mangas.
+## O pano balança de verdade: barra e mangas da camiseta, canelas da calça e barra da bermuda têm ossos de pano com mola,
+## inércia e colisão no corpo (scripts/pano.gd, montado com os dados que vêm em cada malha pronta).
 extends RefCounted
 
 ## "price" = vendida na loja por dinheiro (fica em Game.profile.clothes); "set" = parte de um conjunto (não aparece sozinha).
@@ -113,6 +114,7 @@ static var _sem_pe := {}          # malha do corpo sem a pele que fica dentro da
 static var _adiar := false        # apply_all: corta a pele uma vez só, no fim
 ## malhas prontas das roupas do personagem masculino (tools/make_roupas.py + tools/build_roupas.gd)
 const MALHAS := "res://assets/outfit/malhas"
+const PANO := preload("res://scripts/pano.gd")
 
 ## roupa que é prêmio do passe só vale depois de coletada; a da loja, depois de comprada
 static func has(id: String) -> bool:
@@ -254,6 +256,7 @@ static func apply_pants(root: Node3D, id: String) -> void:
 	if old:
 		old.get_parent().remove_child(old)
 		old.queue_free()
+	PANO.tirar(root, "cal")
 	root.set_meta("calca", id if PANTS.has(id) else "")
 	if id == "" or not PANTS.has(id):
 		_pele(body)
@@ -299,6 +302,7 @@ static func apply_pants(root: Node3D, id: String) -> void:
 		mat.set_shader_parameter("ossos", load("res://assets/outfit/ceifador_pernas.png"))
 		mat.set_shader_parameter("usa_ossos", 1.0)
 	mi.material_override = mat
+	PANO.vestir(root, mi, "cal", mat)
 	_pele(body)
 
 ## calça: do cós (WAIST) até a barra (CUFF); fica mais solta da coxa para baixo e abre um pouco na barra
@@ -382,7 +386,7 @@ static func _pele(body: MeshInstance3D) -> void:
 		_sem_pe[key] = _cut_feet(orig, masks)
 	body.mesh = _sem_pe[key]
 
-## cópia da malha do corpo sem os triângulos que têm os três vértices dentro de alguma peça (também nos níveis de
+## cópia da malha do corpo sem os triângulos que têm dois ou três vértices dentro de alguma peça (também nos níveis de
 ## detalhe); masks = uma lista por peça, cada uma com os vértices escondidos de cada superfície
 static func _cut_feet(orig: ArrayMesh, masks: Array) -> ArrayMesh:
 	var out := ArrayMesh.new()
@@ -393,10 +397,12 @@ static func _cut_feet(orig: ArrayMesh, masks: Array) -> ArrayMesh:
 			if si < (mk as Array).size():
 				for v in (mk[si] as PackedInt32Array):
 					esc[v] = true
+		# sai o triângulo com dois ou três cantos escondidos (a malha do corpo tem triângulos compridos: um canto de fora
+		# deixava uma lasca de pele lá dentro da roupa, que aparecia quando o pano balança)
 		var fica := func(I: PackedInt32Array) -> PackedInt32Array:
 			var o := PackedInt32Array()
 			for f in range(0, I.size(), 3):
-				if esc.has(I[f]) and esc.has(I[f + 1]) and esc.has(I[f + 2]):
+				if int(esc.has(I[f])) + int(esc.has(I[f + 1])) + int(esc.has(I[f + 2])) >= 2:
 					continue
 				o.append(I[f]); o.append(I[f + 1]); o.append(I[f + 2])
 			return o
@@ -431,10 +437,7 @@ static func apply(root: Node3D, id: String) -> void:
 	if old:
 		old.get_parent().remove_child(old)
 		old.queue_free()
-	var oc: Node = root.get_node_or_null("Tecido")
-	if oc:
-		root.remove_child(oc)
-		oc.queue_free()
+	PANO.tirar(root, "cam")
 	if id == "" or not SHIRTS.has(id):
 		_pele(body)
 		return
@@ -467,12 +470,7 @@ static func apply(root: Node3D, id: String) -> void:
 		mat.set_shader_parameter("faixa", Vector4(fx.r, fx.g, fx.b, fx.a))
 	mat.set_shader_parameter("brilho", float(it.get("brilho", 0.0)))
 	mi.material_override = mat
-	var cl: Node = load("res://scripts/outfit_cloth.gd").new()
-	cl.name = "Tecido"
-	cl.root = root
-	cl.mi = mi
-	cl.mat = mat
-	root.add_child(cl)
+	PANO.vestir(root, mi, "cam", mat)
 	_pele(body)
 
 static func _body(root: Node) -> MeshInstance3D:
@@ -538,7 +536,7 @@ static func _shirt_fn(p: Vector3, bname: String, torso: Dictionary, slv := SLEEV
 	var sleeve := is_arm or (absf(p.x) > 17.0 and p.z > 128.0)
 	# gola careca: mais baixa na frente, sobe rápido para os ombros
 	var collar := 150.2 + 0.085 * p.x * p.x - 2.6 * smoothstep(-2.0, -9.0, p.y)
-	var f := minf(p.z - HEM, collar - p.z)
+	var f := minf(p.z - HEM - _hem_rego(p), collar - p.z)
 	var t2 := 0.0
 	if sleeve:
 		f = minf(f, slv - t)
@@ -555,6 +553,11 @@ static func _shirt_fn(p: Vector3, bname: String, torso: Dictionary, slv := SLEEV
 	# perto da barra o pano cai reto: não entra por baixo da barriga nem acompanha o volume da cueca
 	var cai := 0.0 if sleeve and t > 0.0 else smoothstep(106.0, 94.0, p.z)
 	return PackedFloat32Array([f, off, sway, t2, cai])
+
+## a barra sobe um pouco no meio das costas: não passa na altura do períneo, onde as nádegas se separam (ali o pano fica
+## por cima do rego; tools/make_roupas.py usa a mesma conta)
+static func _hem_rego(p: Vector3) -> float:
+	return 2.5 * smoothstep(-1.0, 3.0, p.y) * exp(-pow(p.x / 3.0, 2.0))
 
 ## por índice da pele: [giro, junta do corpo, junta de referência] (osso sem medida própria usa a do primeiro pai que tem)
 static func _ref_xf(body: MeshInstance3D) -> Array:

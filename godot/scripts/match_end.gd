@@ -522,12 +522,7 @@ func _set_char(m: Dictionary) -> void:
 	var ap: AnimationPlayer = _char.get_node_or_null("DZAnim")
 	if ap == null:
 		return
-	if win and ap.has_animation("Emote_UltimoAcordo"):
-		ap.play("Emote_UltimoAcordo")
-		ap.animation_finished.connect(func(_n):
-			if is_instance_valid(ap) and ap.has_animation("Idle"):
-				ap.play("Idle", 0.4), CONNECT_ONE_SHOT)
-	elif not win and ap.has_animation("CrouchIdle"):
+	if not win and ap.has_animation("CrouchIdle"):
 		ap.play("CrouchIdle")
 	elif ap.has_animation("Idle"):
 		ap.play("Idle")

@@ -13,7 +13,8 @@ extends SceneTree
 const OUT := "res://assets/outfit/coturno.res"
 const SIGMA := 1.6          # raio (cm) da mistura de pesos copiados da pele
 const Z_PELE := 16.0        # acima disso a pele continua (fica dentro do cano, mas aparece pela folga do colarinho)
-const FOLGA := 0.6          # pele até esta distância (cm) fora do coturno também é escondida
+const FOLGA := 1.2          # pele até esta distância (cm) fora do coturno também é escondida (o pé novo é um pouco
+                            # mais largo do lado de fora, perto do dedo mínimo: o coturno cobre)
 
 var sdf: PackedFloat32Array
 var s_min := Vector3.ZERO

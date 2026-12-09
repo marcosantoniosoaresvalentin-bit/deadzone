@@ -324,7 +324,8 @@ func _unhandled_input(e: InputEvent) -> void:
 		_tap0 = e.position
 		_tap_t = Time.get_ticks_msec()
 	elif (e is InputEventScreenTouch or e is InputEventMouseButton) and not e.pressed:
-		if e.position.distance_to(_tap0) < 18.0 and Time.get_ticks_msec() - _tap_t < 400 and _on_me(e.position):
+		if e.position.distance_to(_tap0) < 18.0 and Time.get_ticks_msec() - _tap_t < 400 and _on_me(e.position) \
+				and not load("res://scripts/emotes.gd").LIST.is_empty():
 			wheel.open(e.position)
 	if e is InputEventScreenTouch:
 		_drag = e.index if e.pressed else -1

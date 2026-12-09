@@ -1,0 +1,230 @@
+## Física do pano das roupas (camiseta, mangas, calça e bermuda do personagem masculino).
+## A malha pronta da peça (tools/build_roupas.gd + tools/pano_rig.gd) traz correntes de "ossos de pano" penduradas no
+## corpo onde o tecido fica solto; aqui elas viram ossos do esqueleto e um SpringBoneSimulator3D (inércia, mola que volta,
+## colisão com planos e cápsulas presos no corpo: o pano balança mas não entra na pele nem a pele entra nele; e esferas
+## "por dentro" que não deixam a ponta se afastar demais).
+## Este nó (um por personagem) liga e desliga a simulação pela distância da câmera e empurra o pano com a gravidade,
+## o vento, o ar contra o movimento (correndo, caindo) e a inércia de quem acelera.
+## Espaço da simulação: o do esqueleto (cm), por isso as forças vão giradas para ele e em cm/s.
+extends Node
+
+const PERTO := 22.0          # metros até a câmera para simular
+const GRAV := 90.0           # puxa o pano para o chão de verdade (deitado ele cai para baixo)
+const AR := 6.0              # vento contra o movimento (por m/s)
+const AR_MAX := 22.0         # m/s
+const INERCIA := 2.4         # por m/s²
+const VENTO := 12.0
+
+var root: Node3D
+var sk: Skeleton3D
+var sims := {}               # peça -> SpringBoneSimulator3D
+var mats := {}               # peça -> ShaderMaterial (ondinhas do vento no shader)
+var emp := {}                # peça -> [[osso, ponta a, ponta b (no espaço do osso), raio a, raio b]] (membros que empurram;
+                             # o raio vale até a distância de descanso de cada vértice, que a malha traz em CUSTOM0/CUSTOM1)
+var _on := true
+var _first := true
+var _lp := Vector3.ZERO
+var _lv := Vector3.ZERO
+var _flut := 0.0
+var _ph := randf() * TAU
+
+static var _wt := 0.0
+static var _wframe := -1
+
+## veste a física de uma peça (tag "cam" ou "cal") já posta em mi; sem dados de pano só tira a antiga
+static func vestir(root: Node3D, mi: MeshInstance3D, tag: String, mat: ShaderMaterial = null) -> void:
+	tirar(root, tag)
+	var mesh: Mesh = mi.mesh
+	if mesh == null or not mesh.has_meta("pano"):
+		return
+	var sk3: Skeleton3D = DZAnim.find_skeleton(root)
+	if sk3 == null:
+		return
+	var P: Dictionary = mesh.get_meta("pano")
+	for o in P.ossos:
+		var nm: String = o[0]
+		var bi := sk3.find_bone(nm)
+		if bi < 0:
+			bi = sk3.add_bone(nm)
+		var pi := sk3.find_bone(String(o[1]))
+		if sk3.get_bone_parent(bi) != pi:
+			sk3.set_bone_parent(bi, pi)          # a bermuda pendura na coxa, a calça comprida na canela
+		var G: Transform3D = o[2]
+		sk3.set_bone_rest(bi, sk3.get_bone_global_rest(pi).affine_inverse() * G)
+		sk3.reset_bone_pose(bi)
+	mi.skin = mesh.get_meta("pano_skin")
+	var sim := SpringBoneSimulator3D.new()
+	sim.name = "Pano_" + tag
+	sk3.add_child(sim)
+	var esc: float = sk3.global_transform.basis.get_scale().x if sk3.is_inside_tree() else root.scale.x
+	for c in P.colisores:
+		var cn: Node
+		if c.tipo == "capsula":
+			var cap := SpringBoneCollisionCapsule3D.new()
+			cap.radius = c.raio
+			cap.height = c.altura
+			cap.inside = c.get("dentro", false)
+			cn = cap
+		elif c.tipo == "esfera":
+			var es := SpringBoneCollisionSphere3D.new()
+			es.radius = c.raio
+			es.inside = c.get("dentro", false)          # prende a ponta do pano dentro dela
+			cn = es
+		else:
+			cn = SpringBoneCollisionPlane3D.new()
+		cn.name = String(c.nome)
+		sim.add_child(cn)
+		cn.bone_name = String(c.osso)
+		cn.position_offset = (c.pos as Vector3) * esc       # o simulador soma o deslocamento sem a escala do esqueleto
+		cn.rotation_offset = c.rot
+	var cads: Array = P.cadeias
+	sim.setting_count = cads.size()
+	# O simulador junta todas as mudanças numa única atualização adiada e quem pede primeiro decide se ela recomeça
+	# o pano. Por isso o primeiro pedido de cada corrente é um que recomeça (set_extend_end_bone); se fosse o raio ou
+	# a rigidez, as correntes nunca ganhariam estado e o pano ficaria duro.
+	for i in cads.size():
+		sim.set_extend_end_bone(i, float(cads[i].fim) > 0.0)
+	for i in cads.size():
+		var c: Dictionary = cads[i]
+		var ob: Array = c.ossos
+		sim.set_root_bone_name(i, String(ob[0]))
+		sim.set_end_bone_name(i, String(ob[ob.size() - 1]))
+		if float(c.fim) > 0.0:          # o último osso da corrente continua além da junta (a ponta do pano)
+			sim.set_end_bone_direction(i, SpringBoneSimulator3D.BONE_DIRECTION_PLUS_Y)
+			sim.set_end_bone_length(i, float(c.fim))
+		sim.set_center_from(i, SpringBoneSimulator3D.CENTER_FROM_NODE)
+		sim.set_center_node(i, NodePath(".."))
+		sim.set_radius(i, float(c.raio))
+		sim.set_stiffness(i, float(c.rigidez))
+		sim.set_drag(i, float(c.arrasto))
+		sim.set_gravity(i, 0.0)
+		sim.set_enable_all_child_collisions(i, false)
+		var cl: Array = c.col
+		sim.set_collision_count(i, cl.size())
+		for j in cl.size():
+			sim.set_collision_path(i, j, NodePath(String(cl[j])))
+	var ctl = root.get_node_or_null("Pano")
+	if ctl == null:
+		ctl = load("res://scripts/pano.gd").new()
+		ctl.name = "Pano"
+		ctl.root = root
+		ctl.sk = sk3
+		root.add_child(ctl)
+		sk3.child_entered_tree.connect(ctl._ordem.unbind(1))
+		sk3.skeleton_updated.connect(ctl._caps)
+	ctl.sims[tag] = sim
+	if mat:
+		ctl.mats[tag] = mat
+		var l := []
+		for e in P.get("empurra", []):
+			# a ordem conta (cada vértice traz um canal por cápsula): osso que falta vira cápsula de raio 0
+			var bi := sk3.find_bone(String(e.osso))
+			var ok := 1.0 if bi >= 0 else 0.0
+			# raio negativo em a: meia esfera nessa ponta (no shader)
+			var sa := -1.0 if e.get("esf", false) else 1.0
+			l.append([maxi(bi, 0), e.a, e.b, float(e.ra) * ok * sa, float(e.rb) * ok])
+		ctl.emp[tag] = l
+		mat.set_shader_parameter("ncap", 0)
+	sim.active = ctl._on
+	ctl._ordem()
+
+static func tirar(root: Node3D, tag: String) -> void:
+	var ctl = root.get_node_or_null("Pano")
+	if ctl == null:
+		return
+	var s = ctl.sims.get(tag)
+	if s != null and is_instance_valid(s):
+		s.get_parent().remove_child(s)
+		s.queue_free()
+	ctl.sims.erase(tag)
+	ctl.mats.erase(tag)
+	ctl.emp.erase(tag)
+
+## o pano simula depois dos outros (braços na arma, mochila): fica sempre por último no esqueleto
+func _ordem() -> void:
+	if sk == null or not is_instance_valid(sk):
+		return
+	var n := sk.get_child_count()
+	var k := 0
+	for t in sims:
+		var s = sims[t]
+		if s != null and is_instance_valid(s) and s.get_parent() == sk:
+			k += 1
+			if s.get_index() < n - k:
+				sk.move_child.call_deferred(s, -1)
+
+## depois da pose final do quadro (animação, mãos na arma): as cápsulas dos membros vão para o shader da peça, que empurra
+## para fora delas o que ficaria dentro (a coxa que sobe levanta a barra, o braço que vai para trás não passa pela camiseta)
+func _caps() -> void:
+	for t in emp:
+		var m = mats.get(t)
+		if m == null:
+			continue
+		var l: Array = emp[t]
+		if not _on or l.is_empty():
+			m.set_shader_parameter("ncap", 0)
+			continue
+		var A := PackedVector4Array()
+		var B := PackedVector4Array()
+		for e in l:
+			var g := sk.get_bone_global_pose(e[0])
+			var a: Vector3 = g * (e[1] as Vector3)
+			var b: Vector3 = g * (e[2] as Vector3)
+			A.append(Vector4(a.x, a.y, a.z, e[3]))
+			B.append(Vector4(b.x, b.y, b.z, e[4]))
+		m.set_shader_parameter("cap_a", A)
+		m.set_shader_parameter("cap_b", B)
+		m.set_shader_parameter("ncap", l.size())
+
+static func _wind(dt: float) -> Vector3:
+	var f := Engine.get_process_frames()
+	if f != _wframe:
+		_wframe = f
+		_wt += dt
+	var t := _wt
+	var d := Vector3(sin(t * 0.13), 0.0, cos(t * 0.11)).normalized()
+	var g := 0.55 + 0.45 * sin(t * 0.9) + 0.25 * sin(t * 2.3 + 1.0) + 0.15 * sin(t * 5.1)
+	return d * maxf(g, 0.0)
+
+func _process(dt: float) -> void:
+	if root == null or sk == null or dt <= 0.0 or sims.is_empty():
+		return
+	dt = minf(dt, 0.05)
+	var p: Vector3 = root.global_position
+	var cam := get_viewport().get_camera_3d()
+	var on := cam == null or cam.global_position.distance_to(p) < PERTO
+	if on != _on:
+		_on = on
+		for t in sims:
+			if is_instance_valid(sims[t]):
+				sims[t].active = on          # ligar de novo começa do pano parado (reset)
+		_first = true
+	if not on:
+		return
+	if _first:
+		_first = false
+		_lp = p
+		_lv = Vector3.ZERO
+	var v := (p - _lp) / dt
+	if (p - _lp).length() > 3.0:            # teleporte (renasceu, entrou no avião): pano parado de novo
+		v = Vector3.ZERO
+		_lv = Vector3.ZERO
+		for t in sims:
+			if is_instance_valid(sims[t]):
+				sims[t].reset()
+	var acc := ((v - _lv) / dt).limit_length(25.0)
+	_lp = p
+	_lv = v
+	var w := _wind(dt)
+	var gust := 0.75 + 0.25 * sin(_wt * 3.7 + _ph)
+	var F := Vector3(0.0, -GRAV, 0.0) - v.limit_length(AR_MAX) * AR - acc * INERCIA + w * VENTO * gust
+	var R: Basis = sk.global_transform.basis.orthonormalized().inverse()
+	var fs: Vector3 = R * F
+	for t in sims:
+		if is_instance_valid(sims[t]):
+			sims[t].external_force = fs
+	_flut = lerpf(_flut, clampf(v.length() / 7.0, 0.0, 1.6), minf(1.0, dt * 3.0))
+	for t in mats:
+		var m = mats[t]
+		if m != null:
+			m.set_shader_parameter("flutter", _flut)

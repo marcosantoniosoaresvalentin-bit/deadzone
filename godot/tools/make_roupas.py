@@ -102,8 +102,9 @@ class Corpo:
         self._bmin = np.minimum(np.minimum(V0, V1), V2)
         self._bmax = np.maximum(np.maximum(V0, V1), V2)
 
-    def raycast(self, O, D, tmax, tmin=0.05, chunk=64):
-        """distância até a primeira pele que o raio O + t·D cruza em (tmin, tmax); inf se nenhuma"""
+    def raycast(self, O, D, tmax, tmin=0.05, chunk=64, skip=None):
+        """distância até a primeira pele que o raio O + t·D cruza em (tmin, tmax); inf se nenhuma.
+        skip: triângulos (de ntri) que o raio atravessa sem parar"""
         n = len(O)
         out = np.full(n, np.inf)
         if n == 0:
@@ -119,6 +120,8 @@ class Corpo:
             lo = np.minimum(o, e).min(0) - 0.05
             hi = np.maximum(o, e).max(0) + 0.05
             m = np.all(self._bmax >= lo, 1) & np.all(self._bmin <= hi, 1)
+            if skip is not None:
+                m &= ~skip
             if not m.any():
                 continue
             v0 = self._v0[m]
@@ -256,25 +259,32 @@ def drape(P1, sel, src, p0, u, fwd, a_min, a_max, fall, Lmax, nphi=144, sig_phi=
 
 
 DBG = {}
+HULL = {}           # contorno guardado por push_out (keep=nome): nós, ponto mínimo do pano e direção
 
 
-def push_out(c, P1, sel, ex2, dirr, up, cap):
+def push_out(c, P1, sel, ex2, dirr, up, cap, keep=None):
     """aplica o empurrão radial (ponte sobre os vãos + pano pendurado, este no máximo cap cm): não em cima de superfícies
-    viradas para cima (o pano está apoiado) e parando antes de chegar em outra parte do corpo"""
+    viradas para cima (o pano está apoiado) e parando antes de chegar em outra parte do corpo. A pele do mesmo contorno
+    (sel) não segura: o elástico já passa por cima dela (o lado de dentro de uma nádega não prende o pano no rego)"""
     DBG.setdefault("raw", np.zeros(c.nn))[sel] = ex2.sum(1)
     if np.ndim(cap) > 0:        # (frente, costas)
         k = 0.5 * (1.0 - dirr[:, 1])
         cap = cap[1] + (cap[0] - cap[1]) * k
     nup = c.NN[sel] @ up
-    extra = (ex2[:, 0] + np.minimum(ex2[:, 1], cap)) * (1.0 - ss(0.3, 0.65, nup))
+    k_up = 1.0 - ss(0.3, 0.65, nup)
+    extra = (ex2[:, 0] + np.minimum(ex2[:, 1], cap)) * k_up
+    ponte = ex2[:, 0] * k_up
     need = extra > 0.2
     if need.any():
         O = P1[sel][need]
-        t = c.raycast(O, dirr[need], extra[need] + 0.3)
+        t = c.raycast(O, dirr[need], extra[need] + 0.3, skip=sel[c.ntri].all(1))
         lim = np.where(np.isfinite(t), np.maximum(0.0, 0.5 * t - 0.15), np.inf)
         ex = extra[need]
         extra[need] = np.minimum(ex, lim)
+        ponte[need] = np.minimum(ponte[need], lim)
     DBG.setdefault("ext", np.zeros(c.nn))[sel] = extra
+    if keep:
+        HULL[keep] = (np.where(sel)[0], P1[sel] + dirr * ponte[:, None], dirr)
     return P1[sel] + dirr * extra[:, None]
 
 
@@ -297,6 +307,24 @@ def smooth_disp(c, D, region, it=10, lam=0.5, off_min=OFF_N):
         d = np.einsum("ij,ij->i", Dn, c.NN)
         push = np.where(region, np.maximum(0.0, off_min - d), 0.0)
         D = Dn + push[:, None] * c.NN
+    return D
+
+
+def keep_hull(c, D, nome, zmax=None, costas=False):
+    """depois de alisar: o pano volta a passar por cima dos vãos estreitos (o alisamento puxava o pano para dentro do
+    rego). Só nos nós do contorno guardado abaixo de zmax (medidas de referência); costas: só atrás e empurrando para
+    trás (perto do eixo, no períneo, a direção do empurrão não vale nada)"""
+    idx, tgt, dirr = HULL[nome]
+    m = np.ones(len(idx), bool)
+    if zmax is not None:
+        m &= c.NQ[idx, 2] < zmax
+    if costas:
+        m &= (c.NP[idx, 1] > 0.5) & (dirr[:, 1] > 0.5)
+    idx, tgt, dirr = idx[m], tgt[m], dirr[m]
+    s = np.einsum("ij,ij->i", c.NP[idx] + D[idx] - tgt, dirr)
+    D = D.copy()
+    D[idx] += dirr * np.maximum(0.0, -s)[:, None]
+    DBG["ponte_" + nome] = float(np.maximum(0.0, -s).max()) if len(s) else 0.0
     return D
 
 
@@ -346,10 +374,16 @@ def shirt_fn(q, b, slv):
     t = float(np.dot(q - np.array([19.0 * sgn, 1.0, 141.0]), d / np.linalg.norm(d)))
     sleeve = is_arm or (abs(q[0]) > 17.0 and q[2] > 128.0)
     collar = 150.2 + 0.085 * q[0] * q[0] - 2.6 * float(ss(-2.0, -9.0, q[1]))
-    f = min(q[2] - HEM, collar - q[2])
+    f = min(q[2] - HEM - hem_rego(q), collar - q[2])
     if sleeve:
         f = min(f, slv - t)
     return f, t, sleeve, collar
+
+
+def hem_rego(q):
+    """igual ao outfit.gd _hem_rego: a barra sobe um pouco no meio das costas (não passa na altura do períneo, onde as
+    nádegas se separam; ali o pano fica por cima do rego)"""
+    return 2.5 * float(ss(-1.0, 3.0, q[1])) * float(np.exp(-(q[0] / 3.0) ** 2))
 
 
 def camiseta(c, slv, gap, under):
@@ -379,10 +413,26 @@ def camiseta(c, slv, gap, under):
             part[i] = 0
             z = q[2]
             off[i] = 0.5 + 0.15 * float(ss(146.0, 132.0, z)) + 0.15 * float(ss(120.0, 100.0, z)) + 0.15 * float(ss(96.0, 88.0, z))
-        # pele escondida: bem por dentro da camiseta (a barra pode subir com o balanço: margem maior)
-        fh = min(q[2] - HEM - 6.0, collar - q[2] - 3.0)
-        if sleeve:
+            # perto da gola um pouco mais solta: o pescoço que dobra (agachado, olhando para baixo) não passa por ela
+            off[i] += 0.6 * float(ss(collar - 8.0, collar - 1.5, z))
+        # pele escondida: bem por dentro da camiseta. Onde o pano balança (barra e ponta da manga curta, com ossos de pano
+        # em tools/pano_rig.gd) a pele fica: o pano se afasta e não pode aparecer buraco por baixo. Até 8 cm da gola também
+        # fica: pela abertura da gola a pele escondida apareceria como buracos (dentes) no pescoço e no peito
+        fh = min(q[2] - HEM - hem_rego(q) - 6.0, collar - q[2] - 8.0)
+        sg = 1.0 if q[0] >= 0 else -1.0
+        dd = q - np.array([19.0 * sg, 1.0, 141.0])
+        da = np.array([21.0 * sg, -1.0, -20.0]) / np.linalg.norm([21.0, -1.0, -20.0])
+        rperp = float(np.linalg.norm(dd - da * float(np.dot(dd, da))))
+        if sleeve and (slv > 30.0 or rperp < 6.5 or lb in (1, 2)):
             fh = min(fh, slv - t - 4.0)
+            # manga curta: a ponta balança, então por baixo dela a pele fica (sem buraco quando ela abre)
+            if slv < 30.0:
+                fh = min(fh, 0.35 * slv - 1.0 - t)
+        else:
+            # tronco (e o lado do tronco debaixo da manga, no sovaco): a barra balança, então só bem acima dela
+            fh = min(fh, q[2] - 108.0)
+        # e nunca fora da camiseta (o braço depois da manga fica sempre); perto da gola fica a faixa de 8 cm de cima
+        fh = min(fh, f - (8.0 if f >= collar - q[2] - 1e-6 else 3.0))
         hide[i] = fh > 0.0
     region = part >= 0
     lim = np.minimum(OFF_N, 0.45 * gap)
@@ -403,7 +453,7 @@ def camiseta(c, slv, gap, under):
     sel = part == 0
     ex, dr = drape(P1, sel, sel, p0, u, np.array([0.0, -1.0, 0.0]), 0.0, 95.0, (0.24, 0.08), 9.0, nphi=180,
                    sig_phi=2.5, sig_a=6.0)
-    NEW[sel] = push_out(c, P1, sel, ex, dr, -u, (2.0, 5.5))
+    NEW[sel] = push_out(c, P1, sel, ex, dr, -u, (2.0, 5.5), keep="tronco")
     # mangas: em volta do braço (e do antebraço na comprida), do ombro para a ponta
     for side, pre in ((1, "Left"), (2, "Right")):
         J0 = c.J[pre + "Arm"]
@@ -426,6 +476,7 @@ def camiseta(c, slv, gap, under):
             NEW[fo] = push_out(c, P1, fo, ex, dr, -uf, 2.0)
     D = np.where(region[:, None], NEW - c.NP, 0.0)
     D = smooth_disp(c, D, region, it=24, off_min=np.maximum(lim, under))
+    D = keep_hull(c, D, "tronco", zmax=100.0, costas=True)     # barra de trás por cima do rego
     return D, F, hide, region
 
 
@@ -451,6 +502,8 @@ def calca(c, cuff, solta, dentro, gap):
         q = c.NQ[i]
         z = q[2]
         fh = min(WAIST - z - 4.0, z - cuff - (5.0 if cuff < 30.0 else 6.0))
+        if cuff > 30.0:
+            fh = min(fh, z - 72.0)          # bermuda: a barra balança (ossos de pano), a coxa fica por baixo
         hide[i] = fh > 0.0
         o = 0.5 + 0.3 * float(ss(104.0, 92.0, z)) + 0.25 * float(ss(92.0, 76.0, z))
         o += 0.35 * solta * float(ss(52.0, 44.0, z)) + 0.6 * solta * float(ss(32.0, cuff + 2.0, z))

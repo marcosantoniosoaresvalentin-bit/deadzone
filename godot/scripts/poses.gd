@@ -118,12 +118,9 @@ static func crawl(ph: float) -> Dictionary:
 # ---------------- EMOTES ----------------
 ## Cada emote é uma função de pose (u 0..1) e um tempo; para criar outro emote: escrever a função e pôr em
 ## EMOTE_CLIPS (o resto — roda de emotes, objeto na mão, rede — já funciona sozinho; ver scripts/emotes.gd).
-const EMOTE_CLIPS := {"Emote_UltimoAcordo": [6.0, "ultimo_acordo"]}
+const EMOTE_CLIPS := {}
 
-static func emote_pose(name: String, u: float) -> Dictionary:
-	match name:
-		"Emote_UltimoAcordo":
-			return ultimo_acordo(u)
+static func emote_pose(_name: String, _u: float) -> Dictionary:
 	return stand()
 
 ## base do emote: em pé, peso nas duas pernas, braços soltos, dedos relaxados, olhar à frente
@@ -135,59 +132,6 @@ static func _emo_base() -> Dictionary:
 	P["rfg"] = [0.15, 0.2, 0.25, 0.3, 0.35]
 	P["lfg"] = [0.15, 0.2, 0.25, 0.3, 0.35]
 	P["hx"] = 0.0
-	return P
-
-## O ÚLTIMO ACORDO (6 s): mão no bolso, tira a ficha, gira entre os dedos, joga para cima, acompanha com
-## os olhos, pega, guarda e cruza os braços de queixo erguido. (+X = esquerda, +Y = cima, +Z = frente)
-static func ultimo_acordo(u: float) -> Dictionary:
-	var t := u * 6.0
-	var A := _emo_base()                                   # 0,0 s parado
-	var B := _emo_base()                                   # 0,6 s mão indo ao bolso (coxa direita, frente)
-	B.ra = _v(-0.2, -0.95, -0.14); B.rf = _v(0.16, -0.88, 0.42); B.rh = _v(0.14, -0.95, 0.26)
-	B.head = -12.0; B.neck = -4.0; B.hyaw = -14.0; B.eyes = Vector2(-6, -10); B.twist = -5.0; B.roll = -1.5
-	B.rfg = [0.1, 0.1, 0.1, 0.12, 0.15]
-	var C := B.duplicate()                                 # 1,0 s dedos dentro do bolso, pegando a ficha
-	C.ra = _v(-0.2, -0.96, -0.1); C.rf = _v(0.12, -0.93, 0.32); C.rh = _v(0.1, -0.98, 0.14)
-	C.rfg = [0.55, 0.55, 0.65, 0.75, 0.8]
-	var D := _emo_base()                                   # 1,8 s ficha na frente do peito, olhando para ela
-	D.ra = _v(-0.32, -0.88, 0.32); D.rf = _v(0.42, 0.38, 0.82); D.rh = _v(0.25, 0.1, 0.96)
-	D.head = -16.0; D.neck = -6.0; D.hyaw = -10.0; D.eyes = Vector2(-4, -12); D.twist = -6.0
-	D.rfg = [0.55, 0.35, 0.3, 0.45, 0.55]
-	var E := D.duplicate()                                 # 3,0 s fim do giro: polegar por baixo, pronto para jogar
-	E.rf = _v(0.4, 0.3, 0.86); E.rh = _v(0.2, 0.02, 0.98); E.rfg = [0.85, 0.55, 0.6, 0.7, 0.8]
-	var F := E.duplicate()                                 # 3,35 s abaixa um pouco a mão (preparo)
-	F.rf = _v(0.4, 0.18, 0.9); F.rh = _v(0.22, -0.08, 0.97)
-	var G := E.duplicate()                                 # 3,55 s peteleco: polegar estica, mão sobe um pouco
-	G.rf = _v(0.4, 0.42, 0.82); G.rh = _v(0.2, 0.2, 0.96); G.rfg = [0.05, 0.4, 0.5, 0.6, 0.7]
-	G.head = -4.0; G.eyes = Vector2(-2, 4)
-	var H := G.duplicate()                                 # 4,05 s ficha no alto: cabeça e olhos sobem
-	H.head = 16.0; H.neck = 6.0; H.eyes = Vector2(0, 14); H.hyaw = -6.0
-	H.rf = _v(0.38, 0.5, 0.78); H.rh = _v(0.15, 0.45, 0.88); H.rfg = [0.1, 0.15, 0.2, 0.25, 0.3]
-	var I := G.duplicate()                                 # 4,65 s pega: mão fecha na altura do peito
-	I.rf = _v(0.4, 0.45, 0.8); I.rh = _v(0.2, 0.15, 0.97); I.rfg = [0.9, 1.0, 1.0, 1.0, 1.0]
-	I.head = -8.0; I.neck = -2.0; I.eyes = Vector2(-2, -6); I.hyaw = -8.0
-	var J := I.duplicate()                                 # 5,15 s fecho: mão de volta ao bolso
-	J.ra = _v(-0.2, -0.96, -0.1); J.rf = _v(0.12, -0.93, 0.32); J.rh = _v(0.1, -0.98, 0.14)
-	J.head = -6.0; J.eyes = Vector2(0, -4); J.hyaw = -6.0; J.twist = -3.0; J.rfg = [0.6, 0.7, 0.75, 0.8, 0.85]
-	var K := _emo_base()                                   # 5,75 s braços cruzados, queixo erguido, confiança
-	K.la = _v(0.3, -0.55, 0.78); K.lf = _v(-0.95, 0.18, 0.26); K.lh = _v(-0.85, 0.25, 0.45)
-	K.ra = _v(-0.32, -0.5, 0.8); K.rf = _v(0.93, 0.3, 0.22); K.rh = _v(0.75, 0.35, 0.55)
-	K.lfg = [0.3, 0.55, 0.6, 0.65, 0.7]; K.rfg = [0.35, 0.6, 0.65, 0.7, 0.75]
-	K.head = 9.0; K.neck = 3.0; K.bend = -3.0; K.hyaw = 4.0; K.eyes = Vector2(0, -3); K.hx = -0.012; K.roll = 1.5
-	var L := K.duplicate()                                 # 6,0 s segura a pose (respira)
-	L.bend = -2.0; L.head = 10.0
-	var keys := [[0.0, A], [0.1, A], [0.6, B], [1.0, C], [1.25, C], [1.8, D], [3.0, E], [3.35, F], [3.55, G], [4.05, H],
-		[4.65, I], [5.15, J], [5.75, K], [6.0, L]]
-	var P := _seq_t(keys, t)
-	# 1,8–3,0 s: a ficha "anda" pelos nós dos dedos: os dedos sobem e descem em onda, o punho gira de leve
-	if t > 1.8 and t < 3.0:
-		var k := smoothstep(1.8, 2.0, t) * (1.0 - smoothstep(2.85, 3.0, t))
-		var ph := (t - 1.8) * TAU * 1.65
-		var fg: Array = P.rfg
-		for i in range(1, 5):
-			fg[i] = float(fg[i]) + k * 0.28 * sin(ph - float(i) * 0.9)
-		P.rfg = fg
-		P.rh = (P.rh as Vector3) + _v(0.0, 0.06 * k * sin(ph * 0.5), 0.0)
 	return P
 
 ## como _seq, mas com tempos em segundos

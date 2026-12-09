@@ -20,6 +20,36 @@ uniform sampler2D ossos : source_color, filter_linear_mipmap;
 uniform float usa_ossos = 0.0;       // ossos das pernas na frente (conjunto Ceifador)
 uniform float brilho = 0.0;
 
+// membros que empurram o pano para fora (scripts/pano.gd põe a cada quadro; espaço do modelo, cm): cilindro de a até b
+// (pontas retas; a.w negativo: meia esfera em a) com raio de |a.w| até b.w. Cada vértice traz a distância dele até cada
+// cilindro parado (CUSTOM0, CUSTOM1) e o raio nunca passa disso: parado nada se mexe; a pele que vem por dentro (coxa que
+// sobe, braço, canela) não atravessa a roupa
+uniform vec4 cap_a[8];
+uniform vec4 cap_b[8];
+uniform int ncap = 0;
+
+vec3 empurra(vec3 v, vec4 l0, vec4 l1) {
+	float lim[8] = float[8](l0.x, l0.y, l0.z, l0.w, l1.x, l1.y, l1.z, l1.w);
+	for (int i = 0; i < ncap; i++) {
+		vec3 a = cap_a[i].xyz;
+		vec3 ab = cap_b[i].xyz - a;
+		float ra = abs(cap_a[i].w);
+		float t = dot(v - a, ab) / max(dot(ab, ab), 1e-4);
+		if (t > 1.0 || (t < 0.0 && cap_a[i].w > 0.0)) {
+			continue;
+		}
+		t = max(t, 0.0);
+		vec3 q = a + ab * t;
+		vec3 d = v - q;
+		float r = min(mix(ra, cap_b[i].w, t), lim[i]);
+		float l = length(d);
+		if (l < r && l > 1e-3) {
+			v = q + d * (r / l);
+		}
+	}
+	return v;
+}
+
 varying vec3 rp;
 varying float ny;
 varying float sd;
@@ -28,6 +58,7 @@ void vertex() {
 	rp = vec3(UV2.x, UV.x, UV2.y);
 	ny = COLOR.g * 2.0 - 1.0;
 	sd = COLOR.b;
+	VERTEX = empurra(VERTEX, CUSTOM0, CUSTOM1);
 }
 
 // distância de um ponto até a borda de uma caixa (negativo dentro)
