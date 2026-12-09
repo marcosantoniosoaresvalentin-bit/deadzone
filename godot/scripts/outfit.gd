@@ -69,10 +69,34 @@ const PANTS := {
 	"vortice_calca": {"name": "Vórtice Zero", "desc": "", "rar": "lendario", "set": "conjunto_vortice", "solta": 0.6,
 		"shader": "res://assets/outfit/vortice.gdshader"},
 }
-const WAIST := 101.0       # altura do cós da calça (cm, pose de descanso): cobre a cueca
+const WAIST := 110.0       # altura do cós da calça (cm, medidas de referência): cobre a cueca do personagem
 const CUFF := 9.5          # barra da calça (logo acima do tornozelo)
 const HEM := 88.0          # altura da barra (cm, pose de descanso)
 const SLEEVE := 19.0       # comprimento da manga a partir do ombro (cm)
+
+## Medidas de referência (cm, posição de descanso): as roupas (cortes, estampas, bolsos, joelheiras) foram desenhadas nelas.
+## O corpo do personagem é levado para essas medidas osso por osso (a junta no lugar da de referência e o osso na mesma
+## direção) só para calcular onde ficam os cortes e os desenhos; a malha da roupa continua em cima do corpo de verdade.
+const REF_J := {
+	"Hips": Vector3(0.0, 0.0, 89.52), "Spine": Vector3(0.0, 0.16, 101.54), "Spine1": Vector3(0.0, 0.86, 116.85),
+	"Spine2": Vector3(0.0, 1.97, 132.12), "Neck": Vector3(0.0, 1.22, 152.08), "Head": Vector3(0.0, -0.81, 158.71),
+	"LeftShoulder": Vector3(7.28, 2.36, 145.94), "LeftArm": Vector3(21.04, 2.54, 142.81), "LeftForeArm": Vector3(41.61, 1.92, 122.99),
+	"LeftHand": Vector3(58.76, -8.09, 104.56), "LeftHandMiddle1": Vector3(64.64, -11.12, 97.65),
+	"LeftUpLeg": Vector3(8.84, 0.0, 89.52), "LeftLeg": Vector3(10.95, -1.63, 49.7), "LeftFoot": Vector3(11.7, 1.45, 10.16),
+	"LeftToeBase": Vector3(15.11, -11.93, 0.24),
+	"RightShoulder": Vector3(-7.28, 2.36, 145.94), "RightArm": Vector3(-21.04, 2.54, 142.81), "RightForeArm": Vector3(-41.61, 1.92, 122.99),
+	"RightHand": Vector3(-58.76, -8.09, 104.56), "RightHandMiddle1": Vector3(-64.64, -11.12, 97.65),
+	"RightUpLeg": Vector3(-8.84, 0.0, 89.52), "RightLeg": Vector3(-10.95, -1.63, 49.7), "RightFoot": Vector3(-11.7, 1.45, 10.16),
+	"RightToeBase": Vector3(-15.11, -11.93, 0.24),
+}
+## osso -> filho que dá a direção do osso
+const REF_CHILD := {
+	"Hips": "Spine", "Spine": "Spine1", "Spine1": "Spine2", "Spine2": "Neck", "Neck": "Head",
+	"LeftShoulder": "LeftArm", "LeftArm": "LeftForeArm", "LeftForeArm": "LeftHand", "LeftHand": "LeftHandMiddle1",
+	"LeftUpLeg": "LeftLeg", "LeftLeg": "LeftFoot", "LeftFoot": "LeftToeBase",
+	"RightShoulder": "RightArm", "RightArm": "RightForeArm", "RightForeArm": "RightHand", "RightHand": "RightHandMiddle1",
+	"RightUpLeg": "RightLeg", "RightLeg": "RightFoot", "RightFoot": "RightToeBase",
+}
 
 static var _mesh := {}            # manga (cm) -> malha da camiseta
 static var _shader: Shader = null
@@ -223,7 +247,7 @@ static func apply_pants(root: Node3D, id: String) -> void:
 	var key := "%.1f|%.2f" % [cuff, solta]
 	if not _pants_mesh.has(key):
 		var legs := {}
-		for nm in ["Hips", "Spine", "LeftUpLeg", "RightUpLeg", "LeftLeg", "RightLeg"]:
+		for nm in ["Hips", "Spine", "Spine1", "LeftUpLeg", "RightUpLeg", "LeftLeg", "RightLeg"]:
 			legs[nm] = true
 		_pants_mesh[key] = _cut_mesh(body, _pants_fn.bind(legs, cuff, solta))
 	var mi := MeshInstance3D.new()
@@ -240,6 +264,7 @@ static func apply_pants(root: Node3D, id: String) -> void:
 	mat.set_shader_parameter("camo", load(String(it.get("tex", "res://assets/outfit/camuflado.png"))))
 	mat.set_shader_parameter("malha", load("res://assets/outfit/malha.png"))
 	mat.set_shader_parameter("cuff", cuff)
+	mat.set_shader_parameter("waist", WAIST)
 	for k in ["esc", "sat", "dark", "joelho", "cargo", "cinto", "punho", "brilho"]:
 		if it.has(k):
 			mat.set_shader_parameter(k, float(it[k]))
@@ -339,7 +364,8 @@ static func shirt_mesh(body: MeshInstance3D, sleeve := SLEEVE) -> ArrayMesh:
 	if _mesh.has(sleeve):
 		return _mesh[sleeve]
 	var torso := {}
-	for nm in ["Hips", "Spine", "Spine1", "Spine2", "Neck", "LeftShoulder", "RightShoulder", "LeftArm", "RightArm"]:
+	# as coxas entram também: a barra (HEM) é que corta; sem elas a camiseta descia em "V" no meio do quadril
+	for nm in ["Hips", "Spine", "Spine1", "Spine2", "Neck", "LeftShoulder", "RightShoulder", "LeftArm", "RightArm", "LeftUpLeg", "RightUpLeg"]:
 		torso[nm] = true
 	_mesh[sleeve] = _cut_mesh(body, _shirt_fn.bind(torso, sleeve))
 	return _mesh[sleeve]
@@ -370,7 +396,7 @@ static func _cut_mesh(body: MeshInstance3D, fn: Callable) -> ArrayMesh:
 	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], {}, fl)
 	return m
 
-## camiseta: [dentro (> 0), afastamento do corpo, balanço, posição na manga]; vazio = osso fora da camiseta
+## camiseta: [dentro (> 0), afastamento do corpo, balanço, posição na manga, quanto cai reto]; vazio = osso fora da camiseta
 static func _shirt_fn(p: Vector3, bname: String, torso: Dictionary, slv := SLEEVE) -> PackedFloat32Array:
 	var is_arm := bname.ends_with("Arm") and (slv > 30.0 or not bname.ends_with("ForeArm"))
 	if not is_arm and not torso.has(bname):
@@ -395,7 +421,41 @@ static func _shirt_fn(p: Vector3, bname: String, torso: Dictionary, slv := SLEEV
 		off = 0.85 + 1.5 * smoothstep(128.0, 100.0, p.z) + 0.9 * smoothstep(97.0, HEM, p.z)
 		sway = smoothstep(126.0, HEM, p.z)
 		sway *= sway
-	return PackedFloat32Array([f, off, sway, t2])
+	# perto da barra o pano cai reto: não entra por baixo da barriga nem acompanha o volume da cueca
+	var cai := 0.0 if sleeve and t > 0.0 else smoothstep(106.0, 94.0, p.z)
+	return PackedFloat32Array([f, off, sway, t2, cai])
+
+## por índice da pele: [giro, junta do corpo, junta de referência] (osso sem medida própria usa a do primeiro pai que tem)
+static func _ref_xf(body: MeshInstance3D) -> Array:
+	var sk: Skin = body.skin
+	var sk3: Skeleton3D = skel(body)
+	var jn := {}
+	var names := []
+	for i in sk.get_bind_count():
+		var nm := String(sk.get_bind_name(i))
+		if nm == "":
+			nm = sk3.get_bone_name(sk.get_bind_bone(i))
+		names.append(nm)
+		jn[nm] = sk.get_bind_pose(i).affine_inverse().origin
+	var out := []
+	for nm in names:
+		var b: String = nm
+		var bi := sk3.find_bone(b)
+		while not REF_J.has(b) and bi >= 0:
+			bi = sk3.get_bone_parent(bi)
+			b = sk3.get_bone_name(bi) if bi >= 0 else ""
+		if not REF_J.has(b) or not jn.has(b):
+			out.append([Basis(), Vector3.ZERO, Vector3.ZERO])
+			continue
+		var R := Basis()
+		var c: String = REF_CHILD.get(b, "")
+		if c != "" and jn.has(c):
+			var d0: Vector3 = ((jn[c] as Vector3) - (jn[b] as Vector3)).normalized()
+			var d1: Vector3 = ((REF_J[c] as Vector3) - (REF_J[b] as Vector3)).normalized()
+			if d0.dot(d1) > -0.999:
+				R = Basis(Quaternion(d0, d1))
+		out.append([R, jn[b], REF_J[b]])
+	return out
 
 static func _part(a: Array, body: MeshInstance3D, o: Dictionary, fn: Callable) -> int:
 	var oV: PackedVector3Array = o.V
@@ -419,6 +479,28 @@ static func _part(a: Array, body: MeshInstance3D, o: Dictionary, fn: Callable) -
 	for i in V.size():
 		var k: Vector3i = Vector3i((V[i] * 20.0).round())
 		nsum[k] = nsum.get(k, Vector3.ZERO) + N[i]
+	# posição e normal nas medidas de referência (mistura dos ossos com os pesos da pele)
+	var xf := _ref_xf(body)
+	var PR := PackedVector3Array()
+	PR.resize(V.size())
+	var NR := PackedVector3Array()
+	NR.resize(V.size())
+	for i in V.size():
+		var pr := Vector3.ZERO
+		var nr := Vector3.ZERO
+		var ws := 0.0
+		var n0: Vector3 = (nsum[Vector3i((V[i] * 20.0).round())] as Vector3).normalized()
+		for k in nb:
+			var w := float(W[i * nb + k])
+			if w <= 0.0:
+				continue
+			var x: Array = xf[int(B[i * nb + k])]
+			var rb: Basis = x[0]
+			pr += w * (rb * (V[i] - (x[1] as Vector3)) + (x[2] as Vector3))
+			nr += w * (rb * n0)
+			ws += w
+		PR[i] = pr / ws if ws > 0.0 else V[i]
+		NR[i] = nr.normalized() if ws > 0.0 else n0
 	# campo "dentro da camiseta" (> 0 dentro): barra, gola e ponta da manga. Os triângulos que cruzam a costura são cortados
 	# exatamente em f = 0, então as bordas saem lisas mesmo com a malha do corpo sendo grossa.
 	var F := PackedFloat32Array()
@@ -444,17 +526,26 @@ static func _part(a: Array, body: MeshInstance3D, o: Dictionary, fn: Callable) -
 		if bname == "":
 			bname = sk3.get_bone_name(sk.get_bind_bone(bi))
 		var p: Vector3 = V[i]
-		var r: PackedFloat32Array = fn.call(p, bname)
+		var q: Vector3 = PR[i]
+		var r: PackedFloat32Array = fn.call(q, bname)
 		if r.is_empty():
 			F[i] = -4.0
 			continue
 		F[i] = r[0]
 		var n: Vector3 = (nsum[Vector3i((p * 20.0).round())] as Vector3).normalized()
-		P[i] = p + n * r[1]
+		var d := n
+		if r.size() > 4 and r[4] > 0.0 and n.z < 0.0:
+			# pano que cai reto: a parte da normal que aponta para baixo vira para fora (a partir do eixo do corpo)
+			var hz := minf(-n.z, 1.0) * r[4]
+			var rad := Vector3(p.x, p.y, 0.0)
+			rad = rad.normalized() if rad.length() > 0.01 else Vector3(n.x, n.y, 0.0).normalized()
+			d = Vector3(n.x, n.y, n.z * (1.0 - hz)).lerp(rad, hz * hz).normalized()
+		P[i] = p + d * r[1]
 		NN[i] = n
-		U1[i] = Vector2(p.y, r[3])
-		U2[i] = Vector2(p.x, p.z)
-		CC[i] = Color(r[2], n.y * 0.5 + 0.5, absf(n.x), 1.0)
+		U1[i] = Vector2(q.y, r[3])
+		U2[i] = Vector2(q.x, q.z)
+		var nq: Vector3 = NR[i]
+		CC[i] = Color(r[2], nq.y * 0.5 + 0.5, absf(nq.x), 1.0)
 	var vid := {}         # vértice de origem -> índice novo
 	var eid := {}         # aresta cortada -> índice novo
 	var put := func(i: int) -> int:
@@ -473,10 +564,10 @@ static func _part(a: Array, body: MeshInstance3D, o: Dictionary, fn: Callable) -
 		var s := F[i] / (F[i] - F[j])
 		var ni := oV.size()
 		eid[key] = ni
-		# o vértice de fora pode não ter atributos (osso fora da camiseta): usa a posição do corpo afastada como a do de dentro
-		var pj: Vector3 = P[j] if F[j] > -4.0 else V[j] + NN[i] * (P[i] - V[i]).length()
+		# o vértice de fora pode não ter atributos (osso fora da camiseta): leva o mesmo afastamento do de dentro
+		var pj: Vector3 = P[j] if F[j] > -4.0 else V[j] + (P[i] - V[i])
 		var nj: Vector3 = NN[j] if F[j] > -4.0 else NN[i]
-		var vj := V[j]
+		var vj := PR[j]
 		oV.append(P[i].lerp(pj, s)); oN.append(NN[i].lerp(nj, s).normalized())
 		oUV.append(Vector2(lerpf(U1[i].x, vj.y, s), U1[i].y if F[j] <= -4.0 else lerpf(U1[i].y, U1[j].y, s)))
 		oUV2.append(U2[i].lerp(Vector2(vj.x, vj.z), s))

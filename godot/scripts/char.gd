@@ -6,6 +6,7 @@ static var S := 1.0
 static var _scene: PackedScene = null
 static var _fem: PackedScene = null
 static var _scale_ok := false
+static var _pele_ok := false
 
 ## personagens disponíveis: "m" (masculino) e "f" (feminina)
 const KINDS := ["m", "f"]
@@ -29,6 +30,8 @@ static func make(kind := "m") -> Node3D:
 		root.set_meta("ch", "f")
 	else:
 		m = _scene.instantiate()
+		if not _pele_ok:
+			_pele(m)
 	root.add_child(m)
 	if not _scale_ok:
 		_scale_ok = true
@@ -63,3 +66,23 @@ static func make(kind := "m") -> Node3D:
 				sk.add_child(load("res://scripts/softbones.gd").new())
 	return root
 
+
+## pele do masculino com o shader próprio (assets/pele.gdshader): a tangente do relevo acompanha a animação.
+## Troca o material das superfícies da malha compartilhada uma vez só (vale para todos os bonecos).
+static func _pele(m: Node) -> void:
+	_pele_ok = true
+	var sh: Shader = load("res://assets/pele.gdshader")
+	for n in m.find_children("*", "MeshInstance3D", true, false):
+		if n.name != "RB_Body":
+			continue
+		var mesh: Mesh = (n as MeshInstance3D).mesh
+		for i in mesh.get_surface_count():
+			var sm := mesh.surface_get_material(i) as StandardMaterial3D
+			if sm == null:
+				continue
+			var mat := ShaderMaterial.new()
+			mat.shader = sh
+			mat.set_shader_parameter("tex_cor", sm.albedo_texture)
+			mat.set_shader_parameter("tex_relevo", sm.normal_texture)
+			mat.set_shader_parameter("tex_aspereza", sm.roughness_texture)
+			mesh.surface_set_material(i, mat)

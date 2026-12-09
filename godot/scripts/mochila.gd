@@ -3,7 +3,7 @@
 extends RefCounted
 
 ## encaixe por personagem: quanto sobe/desce em relação ao masculino, onde fica o encosto (z) e a escala
-const FIT := {"m": [0.0, -0.112, 1.0], "f": [-0.055, -0.098, 0.94]}
+const FIT := {"m": [0.025, -0.145, 1.0], "f": [-0.055, -0.098, 0.94]}
 
 static var _cache := {}
 
