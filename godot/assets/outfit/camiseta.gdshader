@@ -3,7 +3,7 @@
 shader_type spatial;
 render_mode cull_disabled;
 
-uniform sampler2D estampa : source_color, filter_linear_mipmap;
+uniform sampler2D estampa : source_color, filter_linear_mipmap, hint_default_transparent;   // sem estampa: nada
 uniform sampler2D malha : filter_linear_mipmap, repeat_enable;
 uniform vec3 sway = vec3(0.0);       // deslocamento da barra (espaço do modelo, cm)
 uniform float flutter = 0.0;         // vento: 0 parado, 1 correndo, mais na queda livre
@@ -15,6 +15,11 @@ uniform vec4 faixa = vec4(0.0);      // faixa diagonal: cor + largura (cm); 0 = 
 uniform float sleeve = 19.0;         // comprimento da manga (cm)
 uniform float brilho = 0.0;
 uniform vec4 listras = vec4(0.0);    // listras horizontais: cor + altura de cada faixa (cm); 0 = sem          // o vermelho da estampa acende (conjunto Ceifador)
+// estampa corrida (o pano inteiro: tie-dye, xadrez, camuflado, pichação): imagem que se repete a cada pesc cm, vista de
+// frente/de trás, de lado e de cima (no lugar da cor lisa); 0 = sem
+uniform sampler2D padrao : source_color, filter_linear_mipmap, repeat_enable;
+uniform float pesc = 0.0;
+uniform vec4 manga = vec4(0.0);      // mangas de outra cor: cor + 1; 0 = da cor do resto
 
 // membros que empurram o pano para fora (scripts/pano.gd põe a cada quadro; espaço do modelo, cm): cilindro de a até b
 // (pontas retas; a.w negativo: meia esfera em a; a = b: esfera) com raio de |a.w| até b.w. Cada vértice traz a distância dele até cada
@@ -132,11 +137,56 @@ float rim_pano(float nv, float rough) {
 	return e > 2.5 ? 1.0 : alvo / max(rl, 1e-12);
 }
 
+// cava da manga (cm, > 0 = manga): linha limpa do alto do ombro até o sovaco, como a costura de verdade (a marca de
+// manga que vem da malha, t2v, nasce no meio dos triângulos e deixava a borda serrilhada)
+float cava(vec3 p) {
+	return abs(p.x) - (20.5 + 0.114 * (p.z - 147.0));
+}
+
+// padrão corrido na manga: o tubo do braço desenrolado (braço e antebraço, medidas de referência), a emenda embaixo,
+// virada para o corpo; desenho em pé ao longo do braço e sem espelhar nos dois lados
+vec2 manga_uv(vec3 p) {
+	float s = p.x < 0.0 ? -1.0 : 1.0;
+	vec3 omb = vec3(19.0 * s, 1.0, 141.0);
+	vec3 cot = vec3(41.61 * s, 1.92, 122.99);
+	vec3 eixo = normalize(cot - omb);
+	float l1 = length(cot - omb);
+	vec3 o = omb;
+	float al = dot(p - omb, eixo);
+	if (al > l1) {
+		eixo = normalize(vec3(58.76 * s, -8.09, 104.56) - cot);
+		o = cot;
+		al = l1 + dot(p - cot, eixo);
+	}
+	vec3 r = (p - o) - dot(p - o, eixo) * eixo;
+	vec3 b1 = normalize(vec3(0.0, 1.0, 0.0) - eixo.y * eixo);
+	vec3 b2 = cross(eixo, b1) * s;
+	return vec2(atan(dot(r, b1), dot(r, b2)) * 6.0 * s, al);
+}
+
 void fragment() {
 	float px = max(length(dFdx(rp)), length(dFdy(rp)));
 	float side = clamp(sd * 1.4 - 0.2, 0.0, 1.0);
 	float k = knit(rp, side);
-	vec3 base = cor * (0.78 + 0.45 * k);
+	vec3 pano = cor;
+	// 1 = manga (a barriga e o quadril nunca entram, só a manga comprida desce tanto)
+	float msl = (rp.z > 120.0 || t2v > 0.3) ? smoothstep(-px, px, cava(rp)) : 0.0;
+	if (pesc > 0.0) {
+		// corpo: projeção de frente (de trás sem espelhar), de lado (dos dois lados sem espelhar) e de cima, misturadas
+		// pela normal de descanso; as costuras entre elas ficam nas quinas do corpo. As leituras ficam fora de "if" que
+		// muda de pixel para pixel: o nível do mipmap sai das derivadas, que em GPU de celular vêm erradas dentro deles
+		float nz = sqrt(max(0.0, 1.0 - ny * ny - sd * sd));
+		vec3 wv = pow(vec3(abs(ny), sd, nz), vec3(4.0));
+		wv /= max(wv.x + wv.y + wv.z, 1e-4);
+		vec3 a = wv.x * texture(padrao, vec2(ny > 0.0 ? -rp.x : rp.x, -rp.z) / pesc).rgb
+			+ wv.y * texture(padrao, vec2(rp.x < 0.0 ? -rp.y : rp.y, -rp.z) / pesc + vec2(0.37, 0.11)).rgb
+			+ wv.z * texture(padrao, rp.xy / pesc + vec2(0.61, 0.23)).rgb;
+		pano = mix(a, texture(padrao, manga_uv(rp) / pesc + vec2(0.13, 0.71)).rgb, msl);
+	}
+	if (manga.a > 0.0) {
+		pano = mix(pano, manga.rgb, msl);
+	}
+	vec3 base = pano * (0.78 + 0.45 * k);
 	if (listras.a > 0.0) {
 		// borda da listra com um pixel de largura; com a listra mais fina que uns dois pixels (personagem longe) vira a
 		// mistura das duas cores (antes as listras piscavam em faixas tortas)

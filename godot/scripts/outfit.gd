@@ -5,7 +5,9 @@
 extends RefCounted
 
 ## "price" = vendida na loja por dinheiro (fica em Game.profile.clothes); "set" = parte de um conjunto (não aparece sozinha).
-## Parâmetros do pano: cor, fr/br (área da estampa na frente/costas: centro x, topo z, tamanho em cm), faixa, sleeve, brilho.
+## Parâmetros do pano: cor (linear), fr/br (área da estampa na frente/costas: centro x, topo z, tamanho em cm), faixa, sleeve, brilho,
+## padrao + pesc (estampa corrida na camiseta inteira, repete a cada pesc cm; "cor" = a média dela, para o lado de dentro),
+## manga (mangas de outra cor).
 const SHIRTS := {
 	"camiseta_deadzone": {"name": "Camiseta Mira Mortal", "desc": "Preta, caveira na mira na frente e DEADZONE nas costas", "print": "res://assets/outfit/camiseta_estampa.png", "rar": "epico", "bp": "s1_cm_caveira"},
 	"camiseta_zona_vermelha": {"name": "Camiseta Corte Rubro", "desc": "Preta com faixa diagonal vermelha, DZ no peito e 00 nas costas",
@@ -24,6 +26,42 @@ const SHIRTS := {
 	"camiseta_tinta": {"name": "Camiseta Tinta Fresca", "desc": "Branca com respingos de tinta colorida na frente e um nas costas",
 		"print": "res://assets/outfit/tinta_estampa.png", "rar": "comum", "price": 800, "cor": Color(0.84, 0.84, 0.82),
 		"fr": Vector3(0.0, 147.0, 32.0), "br": Vector3(0.0, 152.0, 34.0)},
+	# lote 2 comum (tools/make_roupas_lote2.py)
+	"camiseta_spray_neon": {"name": "Camiseta Spray Neon", "desc": "Preta, ZONA em letras gordas de grafite verde-limão escorrendo, coroa e respingos neon",
+		"print": "res://assets/outfit/spray_neon_estampa.png", "rar": "comum", "price": 850,
+		"fr": Vector3(0.0, 146.5, 31.0), "br": Vector3(0.0, 148.0, 30.0)},
+	"camiseta_gato_espaco": {"name": "Camiseta Gato Astronauta", "desc": "Azul-marinho, gatinho laranja de capacete flutuando entre estrelas e um planeta",
+		"print": "res://assets/outfit/gato_espaco_estampa.png", "rar": "comum", "price": 800, "cor": Color(0.012, 0.018, 0.076),
+		"fr": Vector3(0.0, 146.0, 30.0), "br": Vector3(0.0, 148.0, 30.0)},
+	"camiseta_por_do_sol": {"name": "Camiseta Verão Eterno", "desc": "Verde-mar, sol listrado de pôr do sol entre dois coqueiros e VERÃO ETERNO",
+		"print": "res://assets/outfit/por_do_sol_estampa.png", "rar": "comum", "price": 750, "cor": Color(0.051, 0.305, 0.305),
+		"fr": Vector3(0.0, 146.0, 30.0), "br": Vector3(0.0, 148.0, 30.0)},
+	"camiseta_pizza": {"name": "Camiseta Pizza Voadora", "desc": "Azul-céu, fatia de pizza com asas e queijo derretendo",
+		"print": "res://assets/outfit/pizza_estampa.png", "rar": "comum", "price": 750, "cor": Color(0.223, 0.515, 0.871),
+		"fr": Vector3(0.0, 146.0, 30.0), "br": Vector3(0.0, 148.0, 30.0)},
+	"camiseta_dino": {"name": "Camiseta Dino Skatista", "desc": "Laranja, dinossauro de boné virado andando de skate",
+		"print": "res://assets/outfit/dino_estampa.png", "rar": "comum", "price": 800, "cor": Color(0.913, 0.262, 0.021),
+		"fr": Vector3(0.0, 146.0, 30.0), "br": Vector3(0.0, 148.0, 30.0)},
+	"camiseta_raio": {"name": "Camiseta Raio", "desc": "Grafite, raio amarelo enorme soltando faíscas",
+		"print": "res://assets/outfit/raio_estampa.png", "rar": "comum", "price": 700, "cor": Color(0.16, 0.165, 0.19),
+		"fr": Vector3(0.0, 146.0, 30.0), "br": Vector3(0.0, 148.0, 30.0)},
+	"camiseta_olho": {"name": "Camiseta Olho que Pinga", "desc": "Branca, olho roxo de grafite com névoa verde e tinta escorrendo",
+		"print": "res://assets/outfit/olho_estampa.png", "rar": "comum", "price": 800, "cor": Color(0.776, 0.776, 0.745),
+		"fr": Vector3(0.0, 146.0, 30.0), "br": Vector3(0.0, 148.0, 30.0)},
+	"camiseta_k7": {"name": "Camiseta Fita K7", "desc": "Vinho, fita cassete MIXTAPE com a fita solta e LADO B nas costas",
+		"print": "res://assets/outfit/k7_estampa.png", "rar": "comum", "price": 750, "cor": Color(0.262, 0.018, 0.042),
+		"fr": Vector3(0.0, 146.0, 30.0), "br": Vector3(0.0, 148.0, 30.0)},
+	"camiseta_bora": {"name": "Camiseta Bora!", "desc": "Turquesa de mangas amarelas, balão de fala BORA! com estrelas",
+		"print": "res://assets/outfit/bora_estampa.png", "rar": "comum", "price": 700, "cor": Color(0.021, 0.515, 0.515),
+		"manga": Color(0.956, 0.617, 0.021), "fr": Vector3(0.0, 146.0, 30.0)},
+	"camiseta_pichada": {"name": "Camiseta Muro Pichado", "desc": "Inteira pichada: letras, assinaturas, respingos e rabiscos coloridos",
+		"rar": "comum", "price": 900, "padrao": "res://assets/outfit/padrao_pichado.png", "pesc": 55.0, "cor": Color(0.743, 0.673, 0.621)},
+	"camiseta_tiedye": {"name": "Camiseta Tie-Dye Doce", "desc": "Tingida à mão nas cores do arco-íris, com veias brancas das amarrações",
+		"rar": "comum", "price": 850, "padrao": "res://assets/outfit/padrao_tiedye.png", "pesc": 45.0, "cor": Color(0.654, 0.487, 0.42)},
+	"camiseta_xadrez": {"name": "Camisa Xadrez Lenhador", "desc": "Manga comprida, flanela xadrez vermelha e preta",
+		"rar": "comum", "price": 900, "padrao": "res://assets/outfit/padrao_xadrez.png", "pesc": 16.0, "cor": Color(0.176, 0.007, 0.01), "sleeve": 51.0},
+	"camiseta_camo_rosa": {"name": "Camiseta Camuflada Chiclete", "desc": "Camuflado rosa-chiclete, lilás e roxo",
+		"rar": "comum", "price": 850, "padrao": "res://assets/outfit/padrao_camo_rosa.png", "pesc": 40.0, "cor": Color(0.642, 0.207, 0.489)},
 	"ceifador_top": {"name": "Ossário Rubro", "desc": "", "print": "res://assets/outfit/ceifador_estampa.png", "rar": "lendario", "set": "conjunto_ceifador",
 		"cor": Color(0.018, 0.018, 0.02), "sleeve": 51.0, "brilho": 2.5, "fr": Vector3(0.0, 152.0, 38.0), "br": Vector3(0.0, 157.0, 48.0)},
 	"vortice_top": {"name": "Vórtice Zero", "desc": "", "rar": "lendario", "set": "conjunto_vortice", "sleeve": 51.0,
@@ -70,6 +108,25 @@ const PANTS := {
 		"tex": "res://assets/outfit/tecido_oliva.png", "esc": 30.0, "sat": 1.0, "dark": 1.0, "joelho": 0.0},
 	"calca_indigo": {"name": "Calça Índigo", "desc": "Azul índigo de sarja grossa, cinto preto e costura reforçada", "rar": "comum", "price": 850,
 		"tex": "res://assets/outfit/tecido_jeans.png", "esc": 24.0, "sat": 1.0, "dark": 1.0, "joelho": 0.0, "cargo": 0.0},
+	# lote 2 comum (tools/make_roupas_lote2.py)
+	"bermuda_respingo": {"name": "Bermuda Respingada", "desc": "Jeans claro acima do joelho, cheio de respingos de tinta colorida", "rar": "comum", "price": 650,
+		"tex": "res://assets/outfit/tecido_respingo.png", "esc": 34.0, "sat": 1.0, "dark": 1.0, "joelho": 0.0, "cargo": 0.0, "cuff": 52.0},
+	"calca_camo_urbana": {"name": "Calça Camuflada Urbana", "desc": "Camuflado cinza da cidade, bolsos laterais e cinto", "rar": "comum", "price": 850,
+		"tex": "res://assets/outfit/tecido_camo_urbano.png", "esc": 40.0, "sat": 1.0, "dark": 1.0, "joelho": 0.0},
+	"bermuda_xadrez": {"name": "Bermuda Xadrez", "desc": "Xadrez colorido de azul, vermelho, verde e amarelo, cós de elástico", "rar": "comum", "price": 650,
+		"tex": "res://assets/outfit/tecido_xadrez_madras.png", "esc": 26.0, "sat": 1.0, "dark": 1.0, "joelho": 0.0, "cargo": 0.0, "cinto": 0.0, "cuff": 52.0},
+	"calca_agasalho_vermelha": {"name": "Calça Agasalho Vermelha", "desc": "Moletom vermelho, filete branco na lateral, cós de elástico e punho", "rar": "comum", "price": 750,
+		"tex": "res://assets/outfit/tecido_vermelho.png", "esc": 30.0, "sat": 1.0, "dark": 1.0, "joelho": 0.0, "cargo": 0.0, "cinto": 0.0,
+		"punho": 1.0, "vivo": Color(0.86, 0.86, 0.84, 0.9), "solta": 0.25},
+	"bermuda_tiedye": {"name": "Bermuda Tie-Dye", "desc": "Tie-dye azul, roxo e turquesa, cós de elástico com cordão", "rar": "comum", "price": 700,
+		"tex": "res://assets/outfit/tecido_tiedye_azul.png", "esc": 40.0, "sat": 1.0, "dark": 1.0, "joelho": 0.0, "cargo": 0.0, "cinto": 0.0, "cuff": 54.0},
+	"calca_jeans_clara": {"name": "Calça Jeans Lavada", "desc": "Jeans azul-claro desbotado e cinto", "rar": "comum", "price": 800,
+		"tex": "res://assets/outfit/tecido_jeans_claro.png", "esc": 24.0, "sat": 1.0, "dark": 1.0, "joelho": 0.0, "cargo": 0.0},
+	"calca_pichada": {"name": "Calça Pichada", "desc": "Jeans preto todo pichado de branco, com respingos neon", "rar": "comum", "price": 900,
+		"tex": "res://assets/outfit/tecido_pichado.png", "esc": 55.0, "sat": 1.0, "dark": 1.0, "joelho": 0.0, "cargo": 0.0},
+	"bermuda_limao": {"name": "Bermuda Limão", "desc": "Verde-limão, filete preto na lateral e cós de elástico", "rar": "comum", "price": 600,
+		"tex": "res://assets/outfit/tecido_limao.png", "esc": 30.0, "sat": 1.0, "dark": 1.0, "joelho": 0.0, "cargo": 0.0, "cinto": 0.0,
+		"vivo": Color(0.02, 0.02, 0.025, 0.7), "cuff": 52.0},
 	"ceifador_calca": {"name": "Ossário Rubro", "desc": "", "rar": "lendario", "set": "conjunto_ceifador",
 		"tex": "res://assets/outfit/tecido_ceifador.png", "esc": 30.0, "sat": 1.0, "dark": 1.0, "joelho": 0.0, "cargo": 0.0, "ossos": true, "brilho": 2.5},
 	"vortice_calca": {"name": "Vórtice Zero", "desc": "", "rar": "lendario", "set": "conjunto_vortice", "solta": 0.6,
@@ -479,6 +536,12 @@ static func apply(root: Node3D, id: String) -> void:
 	if it.has("faixa"):
 		var fx: Color = it.faixa
 		mat.set_shader_parameter("faixa", Vector4(fx.r, fx.g, fx.b, fx.a))
+	if it.has("padrao"):
+		mat.set_shader_parameter("padrao", load(String(it.padrao)))
+		mat.set_shader_parameter("pesc", float(it.get("pesc", 40.0)))
+	if it.has("manga"):
+		var mg: Color = it.manga
+		mat.set_shader_parameter("manga", Vector4(mg.r, mg.g, mg.b, 1.0))
 	mat.set_shader_parameter("brilho", float(it.get("brilho", 0.0)))
 	mi.material_override = mat
 	PANO.vestir(root, mi, "cam", mat)
