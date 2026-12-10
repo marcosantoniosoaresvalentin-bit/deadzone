@@ -93,6 +93,66 @@ const BAGS := {
 	"mochila_nebulosa": {"name": "Mochila Nebulosa Imperial", "desc": "Lendária, serve nas mochilas nível 1, 2 e 3: um pedaço do espaço em movimento, onda de energia dourada, ferragens de ouro e estrelas soltando pelo caminho",
 		"rar": "lendario", "dz": 1000, "lv": 2, "skin": "nebulosa"},
 }
+## acessórios do rosto (tools/make_acessorios.py + tools/build_acessorios.gd): óculos e máscaras feitos sob medida para
+## cada personagem, presos no osso da cabeça (somem com ela na 1ª pessoa). Um de cada lugar ("slot": "oculos" ou
+## "mascara") por vez; com os dois, os óculos ficam apoiados por cima da máscara. "modelo" = malha em
+## assets/outfit/acess/<modelo>_<m|f>.res; "mat" = cada superfície da malha (cores em sRGB):
+##   peças opacas (acess.gdshader): cor, rug, metal, spec, tex + tex_cm (estampa), malha_cm (trama), borda (cor + largura
+##   em cm, na beira de baixo), borda_pt (pontinhos na barra: cor + distância em cm), brilho (neon), pano (1 = tecido);
+##   lente (lente.gdshader): cima e baixo (cor + opacidade), esp_ceu e esp_chao (reflexo), espelho, reflexo
+const ACESS := {
+	# lote comum
+	"oculos_redondo_cobre": {"name": "Óculos Redondo Cobre", "desc": "Armação fina de metal cor de cobre, lentes redondas cor de âmbar e plaquetas no nariz",
+		"rar": "comum", "price": 550, "slot": "oculos", "modelo": "oculos_redondo",
+		"mat": {"armacao": {"cor": Color(0.8, 0.47, 0.31), "metal": 1.0, "rug": 0.3},
+			"ponteira": {"cor": Color(0.55, 0.47, 0.4), "rug": 0.25},
+			"lente": {"cima": Color(0.78, 0.42, 0.06, 0.6), "baixo": Color(0.9, 0.64, 0.22, 0.38), "reflexo": 0.3}}},
+	"oculos_quadrado_grosso": {"name": "Óculos Quadrado Grosso", "desc": "Armação quadrada de acetato preto bem grossa e lentes transparentes",
+		"rar": "comum", "price": 500, "slot": "oculos", "modelo": "oculos_quadrado",
+		"mat": {"armacao": {"cor": Color(0.03, 0.03, 0.035), "rug": 0.16, "spec": 0.65},
+			"lente": {"cima": Color(0.85, 0.9, 0.95, 0.08), "baixo": Color(0.85, 0.9, 0.95, 0.06), "reflexo": 0.4}}},
+	"oculos_esportivo_espelhado": {"name": "Óculos Esportivo Espelhado", "desc": "Lente única que abraça o rosto, espelhada de azul para roxo, com barra e hastes brancas",
+		"rar": "comum", "price": 700, "slot": "oculos", "modelo": "oculos_esportivo",
+		"mat": {"armacao": {"cor": Color(0.93, 0.93, 0.91), "rug": 0.3, "spec": 0.55},
+			"ponteira": {"cor": Color(0.16, 0.16, 0.17), "rug": 0.8},
+			"lente": {"cima": Color(0.08, 0.16, 0.36, 0.92), "baixo": Color(0.24, 0.07, 0.32, 0.9), "espelho": 1.0,
+				"esp_ceu": Color(0.45, 0.78, 1.0), "esp_chao": Color(0.42, 0.12, 0.62)}}},
+	"oculos_hexagonal_dourado": {"name": "Óculos Hexagonal Dourado", "desc": "Armação fina dourada de seis lados, ponte dupla e lentes verde-escuras",
+		"rar": "comum", "price": 650, "slot": "oculos", "modelo": "oculos_hexagonal",
+		"mat": {"armacao": {"cor": Color(0.96, 0.77, 0.38), "metal": 1.0, "rug": 0.25},
+			"ponteira": {"cor": Color(0.6, 0.53, 0.4), "rug": 0.25},
+			"lente": {"cima": Color(0.06, 0.2, 0.11, 0.84), "baixo": Color(0.1, 0.28, 0.15, 0.7), "reflexo": 0.3}}},
+	"oculos_neon_festa": {"name": "Óculos Neon Festa", "desc": "Armação rosa-neon que acende, cantos puxados para cima e lentes escuras que clareiam embaixo",
+		"rar": "comum", "price": 600, "slot": "oculos", "modelo": "oculos_festa",
+		"mat": {"armacao": {"cor": Color(1.0, 0.18, 0.62), "rug": 0.35, "brilho": 0.3},
+			"lente": {"cima": Color(0.05, 0.04, 0.06, 0.9), "baixo": Color(0.42, 0.14, 0.32, 0.45), "reflexo": 0.3}}},
+	"oculos_tartaruga_oval": {"name": "Óculos Tartaruga Oval", "desc": "Acetato casco de tartaruga mel e marrom, lentes ovais cor de caramelo",
+		"rar": "comum", "price": 600, "slot": "oculos", "modelo": "oculos_oval",
+		"mat": {"armacao": {"cor": Color(1, 1, 1), "tex": "res://assets/outfit/acess/tartaruga.png", "tex_cm": 3.5, "rug": 0.18, "spec": 0.6},
+			"lente": {"cima": Color(0.34, 0.18, 0.07, 0.78), "baixo": Color(0.62, 0.4, 0.15, 0.5), "reflexo": 0.3}}},
+	"mascara_pano_preta": {"name": "Máscara de Pano Preta", "desc": "Algodão preto com costura no meio, arame no nariz e elástico nas orelhas",
+		"rar": "comum", "price": 450, "slot": "mascara", "modelo": "mascara_pano",
+		"mat": {"pano": {"cor": Color(0.07, 0.07, 0.08), "malha_cm": 1.1, "pano": 1.0, "rug": 0.92, "spec": 0.3},
+			"elastico": {"cor": Color(0.05, 0.05, 0.055), "rug": 0.75}}},
+	"mascara_camuflada_selva": {"name": "Máscara Camuflada Selva", "desc": "Algodão com listras de camuflagem verde, marrom e preta, elástico verde-oliva",
+		"rar": "comum", "price": 550, "slot": "mascara", "modelo": "mascara_pano",
+		"mat": {"pano": {"cor": Color(1, 1, 1), "tex": "res://assets/outfit/acess/camo_tigre.png", "tex_cm": 20.0, "malha_cm": 1.1, "pano": 1.0, "rug": 0.92, "spec": 0.3},
+			"elastico": {"cor": Color(0.24, 0.26, 0.15), "rug": 0.75}}},
+	"bandana_rubra": {"name": "Bandana Rubra", "desc": "Lenço vermelho amarrado atrás da cabeça: losangos de pontinhos brancos, estrelas e barra preta",
+		"rar": "comum", "price": 500, "slot": "mascara", "modelo": "bandana",
+		"mat": {"pano": {"cor": Color(1, 1, 1), "tex": "res://assets/outfit/acess/bandana_rubra.png", "tex_cm": 12.0, "malha_cm": 1.3, "pano": 1.0,
+			"rug": 0.9, "spec": 0.3, "borda": Color(0.05, 0.045, 0.045, 1.5), "borda_pt": Color(0.95, 0.93, 0.88, 0.9)}}},
+	"bandana_grafite": {"name": "Bandana Grafite", "desc": "Lenço preto todo pichado de tinta neon e branca, amarrado atrás da cabeça",
+		"rar": "comum", "price": 600, "slot": "mascara", "modelo": "bandana",
+		"mat": {"pano": {"cor": Color(1, 1, 1), "tex": "res://assets/outfit/acess/bandana_grafite.png", "tex_cm": 32.0, "malha_cm": 1.3, "pano": 1.0,
+			"rug": 0.9, "spec": 0.3, "borda": Color(1.0, 0.26, 0.67, 0.45)}}},
+	"respirador_tatico": {"name": "Respirador Tático", "desc": "Meia máscara de borracha com dois filtros verde-oliva, válvula na frente e duas tiras atrás da cabeça",
+		"rar": "comum", "price": 750, "slot": "mascara", "modelo": "respirador",
+		"mat": {"borracha": {"cor": Color(0.1, 0.105, 0.11), "rug": 0.72, "spec": 0.35},
+			"filtro": {"cor": Color(0.36, 0.39, 0.24), "rug": 0.55},
+			"detalhe": {"cor": Color(0.07, 0.07, 0.07), "metal": 0.6, "rug": 0.4},
+			"tira": {"cor": Color(0.09, 0.09, 0.09), "malha_cm": 0.8, "pano": 1.0, "rug": 0.85}}},
+}
 ## Parâmetros: tex (tecido), esc, sat, dark, joelho, cargo, cinto, vivo (cor + largura), punho, cuff (barra, cm), solta (folga embaixo)
 const PANTS := {
 	"calca_exercito": {"name": "Calça Mata Fechada", "desc": "Camuflada de mata, cinto tático, bolsos laterais e joelho reforçado", "rar": "epico", "bp": "s1_ca_exercito"},
@@ -196,12 +256,12 @@ static func has(id: String) -> bool:
 	return false
 
 static func owned() -> Array:
-	return (SETS.keys() + SHIRTS.keys() + PANTS.keys() + SHOES.keys() + BAGS.keys()).filter(func(id): return has(String(id)) and not info(String(id)).has("set"))
+	return (SETS.keys() + SHIRTS.keys() + PANTS.keys() + SHOES.keys() + BAGS.keys() + ACESS.keys()).filter(func(id): return has(String(id)) and not info(String(id)).has("set"))
 
 ## à venda na loja (conjuntos primeiro)
 static func for_sale() -> Array:
 	var out := []
-	for D in [SETS, SHIRTS, PANTS, SHOES, BAGS]:
+	for D in [SETS, SHIRTS, PANTS, SHOES, BAGS, ACESS]:
 		for id in D:
 			if (D[id] as Dictionary).has("price") or (D[id] as Dictionary).has("dz"):
 				out.append(String(id))
@@ -231,6 +291,8 @@ static func buy(id: String) -> bool:
 	return true
 
 static func slot_of(id: String) -> String:
+	if ACESS.has(id):
+		return String(ACESS[id].slot)
 	if BAGS.has(id):
 		return "bag"
 	if SETS.has(id):
@@ -240,6 +302,8 @@ static func slot_of(id: String) -> String:
 	return "pants" if PANTS.has(id) else "shirt"
 
 static func info(id: String) -> Dictionary:
+	if ACESS.has(id):
+		return ACESS[id]
 	if BAGS.has(id):
 		return BAGS[id]
 	if SETS.has(id):
@@ -303,6 +367,135 @@ static func apply_all(root: Node3D) -> void:
 	var body := _body(root)
 	if body:
 		_pele(body)
+	apply_acc_code(root, acc_code())
+
+# ---------------- acessórios do rosto (óculos e máscara) ----------------
+static var _acc_mats := {}        # "id/superfície" -> material (um só para todos que usam)
+
+## o que está no rosto, para mandar pela rede: "óculos|máscara" (ids; vazio = nada)
+static func acc_code() -> String:
+	return equipped("oculos") + "|" + equipped("mascara")
+
+## veste os acessórios de um código de acc_code() (de outro jogador); só troca o que mudou
+static func apply_acc_code(root: Node3D, code: String) -> void:
+	var p := code.split("|")
+	for i in 2:
+		var slot := "oculos" if i == 0 else "mascara"
+		var id := p[i] if i < p.size() else ""
+		if String(root.get_meta("ac_" + slot, "-")) != id:
+			apply_acc(root, slot, id)
+
+## acessório no lugar dele ("oculos" ou "mascara"; id "" tira). Malha própria presa só no osso da cabeça: vira com
+## ela e some junto na 1ª pessoa. Sem sombra (peça pequena: o celular desenha menos)
+static func apply_acc(root: Node3D, slot: String, id: String) -> void:
+	var body := _corpo(root)
+	if body == null:
+		return
+	var nm := "Oculos" if slot == "oculos" else "Mascara"
+	var old: Node = body.get_parent().get_node_or_null(nm)
+	if old:
+		old.get_parent().remove_child(old)
+		old.queue_free()
+	var on := id != "" and ACESS.has(id) and String(ACESS[id].slot) == slot
+	root.set_meta("ac_" + slot, id if on else "")
+	if on:
+		var it: Dictionary = ACESS[id]
+		var mi := MeshInstance3D.new()
+		mi.name = nm
+		mi.mesh = load("res://assets/outfit/acess/%s_%s.res" % [it.modelo, "f" if String(root.get_meta("ch", "m")) == "f" else "m"])
+		mi.set_meta("modelo", String(it.modelo))
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.skin = _skin_cabeca(body, Vector3.ZERO)
+		body.get_parent().add_child(mi)
+		mi.skeleton = mi.get_path_to(skel(body))
+		for si in mi.mesh.get_surface_count():
+			mi.set_surface_override_material(si, _acc_mat(id, mi.mesh.surface_get_name(si)))
+	_assenta(body)
+
+## óculos com máscara: anda o quanto a máscara pede para esse óculos (fica apoiado por cima do pano); sem máscara volta
+static func _assenta(body: MeshInstance3D) -> void:
+	var oc := body.get_parent().get_node_or_null("Oculos") as MeshInstance3D
+	if oc == null:
+		return
+	var off := Vector3.ZERO
+	var ms := body.get_parent().get_node_or_null("Mascara") as MeshInstance3D
+	if ms and ms.mesh and ms.mesh.has_meta("sobre"):
+		off = (ms.mesh.get_meta("sobre") as Dictionary).get(String(oc.get_meta("modelo", "")), Vector3.ZERO)
+	if not oc.has_meta("off") or Vector3(oc.get_meta("off")) != off:
+		oc.set_meta("off", off)
+		oc.skin = _skin_cabeca(body, off)
+
+## Skin do acessório: um osso só, o da cabeça, com a mesma pose de ligação do corpo (e o deslocamento off, cm no espaço
+## da malha, antes de ir para o osso)
+static func _skin_cabeca(body: MeshInstance3D, off: Vector3) -> Skin:
+	var bs: Skin = body.skin
+	var s3 := skel(body)
+	var hi := s3.find_bone("Head") if s3 else -1
+	var pose := Transform3D()
+	if bs:
+		for i in bs.get_bind_count():
+			var bn := String(bs.get_bind_name(i))
+			if (bn != "" and bn == "Head") or (bn == "" and bs.get_bind_bone(i) == hi):
+				pose = bs.get_bind_pose(i)
+				break
+	var sk := Skin.new()
+	sk.add_bind(hi, pose * Transform3D(Basis(), off))
+	return sk
+
+## material de uma superfície do acessório (cores do catálogo em sRGB; o shader recebe linear)
+static func _acc_mat(id: String, sname: String) -> Material:
+	var key := id + "/" + sname
+	if _acc_mats.has(key):
+		return _acc_mats[key]
+	var M: Dictionary = (ACESS[id].mat as Dictionary).get(sname, {})
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://assets/outfit/lente.gdshader" if sname == "lente" else "res://assets/outfit/acess.gdshader")
+	for k in M:
+		var v = M[k]
+		if v is Color:
+			var c: Color = v
+			var l := c.srgb_to_linear()
+			if k in ["cima", "baixo"]:
+				v = Vector4(l.r, l.g, l.b, c.a)              # opacidade da lente
+			elif k in ["borda", "borda_pt"]:
+				v = Vector4(l.r, l.g, l.b, c.a)              # largura ou distância (cm)
+			else:
+				v = Vector3(l.r, l.g, l.b)
+		elif k == "tex":
+			v = load(String(v))
+		mat.set_shader_parameter(k, v)
+	if M.has("malha_cm"):
+		mat.set_shader_parameter("malha", load("res://assets/outfit/malha.png"))
+	_acc_mats[key] = mat
+	return mat
+
+## começo da partida: desenha os dois shaders dos acessórios (armação/pano e lente) uma vez, minúsculos, na frente da
+## câmera (meio segundo). Assim o celular monta os shaders no carregamento, e não na hora em que aparece alguém de
+## óculos ou máscara no meio de uma briga. Os materiais ficam guardados em _acc_mats (o shader montado não se perde)
+static func warm_acc(host: Node) -> void:
+	if not host.is_inside_tree():
+		return
+	var cam := host.get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	for sname in ["armacao", "lente"]:
+		var q := QuadMesh.new()
+		q.size = Vector2.ONE * 0.0004
+		var mi := MeshInstance3D.new()
+		mi.name = "AquecerAcess_" + sname
+		mi.mesh = q
+		mi.material_override = _acc_mat("oculos_esportivo_espelhado", sname)
+		mi.position = Vector3(0, 0, -0.6)
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		cam.add_child(mi)
+		cam.get_tree().create_timer(0.5).timeout.connect(mi.queue_free)
+
+## malha do corpo de qualquer personagem (para os acessórios: a personagem feminina também usa)
+static func _corpo(root: Node) -> MeshInstance3D:
+	for n in root.find_children("*", "MeshInstance3D", true, false):
+		if n.name == "RB_Body":
+			return n
+	return null
 
 ## calça (id "" tira)
 static func apply_pants(root: Node3D, id: String) -> void:

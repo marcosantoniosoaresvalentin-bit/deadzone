@@ -316,6 +316,19 @@ func show_char() -> void:
 	_auto = false
 	_frame(Vector3(0, 0.92, 0), 0.55, 1.95, 1.4)
 
+## óculos e máscaras: a câmera chega no rosto do personagem (false volta o corpo inteiro)
+func show_face(on: bool) -> void:
+	if kind != "" or not ch.visible:
+		return
+	if not on:
+		_frame(Vector3(0, 0.92, 0), 0.55, 1.95, 1.4)
+		return
+	var s3: Skeleton3D = DZAnim.find_skeleton(ch)
+	var y := 1.62
+	if s3 and s3.find_bone("Head") >= 0:
+		y = (s3.global_transform * s3.get_bone_global_pose(s3.find_bone("Head"))).origin.y - ch.global_position.y + 0.07
+	_frame(Vector3(0, y, 0), 0.17, 0.32, 1.4)
+
 func show_vehicle(k: String, skin: String) -> void:
 	_unarm(true)
 	if item and is_instance_valid(item):

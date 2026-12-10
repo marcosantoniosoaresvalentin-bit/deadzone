@@ -344,13 +344,14 @@ func _peer_state(pid: String, m: Dictionary) -> void:
 		e.wpn = w
 		e["ws"] = ws
 		preload("res://scripts/gun_skin.gd").apply_remote(e.hand, w, ws)
-	var o := "%s|%s|%s" % [m.get("o", ""), m.get("t", ""), m.get("p", "")]
+	var o := "%s|%s|%s|%s" % [m.get("o", ""), m.get("t", ""), m.get("p", ""), m.get("ac", "")]
 	if o != e.look:
 		e.look = o
 		var OF = load("res://scripts/outfit.gd")
 		OF.apply(e.model, String(m.get("o", "")))
 		OF.apply_pants(e.model, String(m.get("p", "")))
 		OF.apply_shoes(e.model, String(m.get("t", "")))
+		OF.apply_acc_code(e.model, String(m.get("ac", "")))      # óculos e máscara
 	var bag := int(m.get("b", 0))     # mochila nas costas (mochila.gd) e a skin dela
 	var bs := String(m.get("bs", ""))
 	if bag != int(e.get("bag", 0)) or bs != String(e.get("bs", "")):
@@ -473,7 +474,7 @@ func _send_me() -> void:
 	var st := {"n": Game.profile.name, "x": snappedf(p.x, 0.01), "y": snappedf(p.y, 0.01), "z": snappedf(p.z, 0.01),
 		"r": snappedf(player.model.rotation.y, 0.01), "a": player._cur_anim, "d": player.dead, "dn": player.downed, "hp": int(player.hp),
 		"dhp": int(player.down_hp), "fl": player.fling_t > 0.0, "air": int(player.air), "st": int(player.stance), "w": w.get("id", ""),
-		"o": OF.equipped(), "t": OF.equipped("shoes"), "p": OF.equipped("pants"), "c": DZChar.mine(), "b": int(player.inv.bag), "bs": OF.bag_skin(int(player.inv.bag)),
+		"o": OF.equipped(), "t": OF.equipped("shoes"), "p": OF.equipped("pants"), "ac": OF.acc_code(), "c": DZChar.mine(), "b": int(player.inv.bag), "bs": OF.bag_skin(int(player.inv.bag)),
 		# números ao vivo para quem está assistindo (espectador.gd): abates, dano, tempo vivo e foto
 		"k": int(bots.kills), "dg": int(bots.dmg_by_player), "tm": int(get_parent().get("alive_t")), "pic": int(Game.profile.get("pic", 0))}
 	var ws: String = preload("res://scripts/gun_skin.gd").equipped(String(w.get("id", ""))) if not w.is_empty() else ""

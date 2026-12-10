@@ -205,7 +205,7 @@ func my_card() -> Dictionary:
 		"matches": int(P.matches), "rank": int(P.get("rank_pts", 0)), "pic": int(P.get("pic", 0)),
 		"bio": String(P.get("bio", "")), "hs": int(P.get("hs", 0)), "best": int(P.get("best_kills", 0)), "likes": int(P.get("likes", 0)),
 		"shirt": String(o.get("shirt", "")) if o is Dictionary else "", "shoes": load("res://scripts/outfit.gd").equipped("shoes"), "pants": load("res://scripts/outfit.gd").equipped("pants"),
-		"ch": DZChar.mine(), "plane": String(load("res://scripts/veh_skin.gd").equipped("aviao"))}
+		"ac": load("res://scripts/outfit.gd").acc_code(), "ch": DZChar.mine(), "plane": String(load("res://scripts/veh_skin.gd").equipped("aviao"))}
 
 func card(id: String) -> Dictionary:
 	if id == me:
@@ -309,7 +309,7 @@ func publish_rank() -> void:
 		var OF = load("res://scripts/outfit.gd")
 		mq.publish(RT + me, {"n": String(P.name), "p": int(P.get("rank_pts", 0)), "pic": int(P.get("pic", 0)),
 			"lvl": int(P.get("level", 1)), "t": int(Time.get_unix_time_from_system()),
-			"c": DZChar.mine(), "o": OF.equipped(), "pa": OF.equipped("pants"), "sh": OF.equipped("shoes")}, true)
+			"c": DZChar.mine(), "o": OF.equipped(), "pa": OF.equipped("pants"), "sh": OF.equipped("shoes"), "ac": OF.acc_code()}, true)
 
 func _watch(id: String) -> void:
 	if id == me or _sub.has(id) or mq == null:

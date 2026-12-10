@@ -86,12 +86,13 @@ func _sync_mates() -> void:
 			ch.set_meta("look", "")
 		var chn: Node3D = mates[id]
 		chn.position = SPOTS[i]
-		var look := String(c.get("shirt", "")) + "|" + String(c.get("shoes", "")) + "|" + String(c.get("pants", ""))
+		var look := String(c.get("shirt", "")) + "|" + String(c.get("shoes", "")) + "|" + String(c.get("pants", "")) + "|" + String(c.get("ac", ""))
 		if String(chn.get_meta("look")) != look:
 			chn.set_meta("look", look)
 			Outfit.apply(chn, String(c.get("shirt", "")))
 			Outfit.apply_pants(chn, String(c.get("pants", "")))
 			Outfit.apply_shoes(chn, String(c.get("shoes", "")))
+			Outfit.apply_acc_code(chn, String(c.get("ac", "")))
 	_sync_tags()
 
 ## placa embaixo dos pés de cada parceiro (a minha não aparece): foto do perfil, nome, situação na equipe

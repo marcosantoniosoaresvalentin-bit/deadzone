@@ -305,8 +305,10 @@ func setup(p, b, l) -> void:
 	pm.visible = false
 	add_child(pm)
 	backs.append(pm)
-	# shaders das skins de arma prontos já no carregamento (gun_skin.gd)
-	get_tree().process_frame.connect(func(): GunSkin.warm(self), CONNECT_ONE_SHOT)
+	# shaders das skins de arma (gun_skin.gd) e dos acessórios, óculos e máscaras (outfit.gd), prontos já no carregamento
+	get_tree().process_frame.connect(func():
+		GunSkin.warm(self)
+		load("res://scripts/outfit.gd").warm_acc(self), CONNECT_ONE_SHOT)
 
 func _snd(name: String) -> AudioStream:
 	if not _sounds.has(name):

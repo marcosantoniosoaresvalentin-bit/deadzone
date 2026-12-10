@@ -123,6 +123,7 @@ func _send_state() -> void:
 	st["o"] = OF.equipped()
 	st["pa"] = OF.equipped("pants")
 	st["sh"] = OF.equipped("shoes")
+	st["ac"] = OF.acc_code()
 	mq.publish(_k("s/") + me, st)
 
 func _pick_visible() -> void:

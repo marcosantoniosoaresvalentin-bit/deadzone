@@ -281,9 +281,11 @@ func _clothes() -> void:
 	vb.custom_minimum_size = Vector2(content.size.x - 10, 0)
 	sc.add_child(vb)
 	var cw := (content.size.x - 3 * 14.0 - 10.0) / 4.0
-	# duas seções separadas: as lendárias com Moedas DZ e as outras com dinheiro
-	for dz in [true, false]:
-		var ids := Outfit.for_sale().filter(func(i): return Outfit.info(String(i)).has("dz") == dz)
+	# seções separadas: as lendárias com Moedas DZ, as roupas com dinheiro e os acessórios (óculos e máscaras) com dinheiro
+	for S in [[true, false, "LENDÁRIOS · MOEDAS DZ"], [false, false, "ROUPAS · DINHEIRO"], [false, true, "ACESSÓRIOS · DINHEIRO"]]:
+		var dz: bool = S[0]
+		var ac: bool = S[1]
+		var ids := Outfit.for_sale().filter(func(i): return Outfit.info(String(i)).has("dz") == dz and Outfit.ACESS.has(String(i)) == ac)
 		if ids.is_empty():
 			continue
 		var hd := Control.new()
@@ -295,7 +297,7 @@ func _clothes() -> void:
 		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		ic.size = Vector2(42, 42)
 		hd.add_child(ic)
-		DZUI.label(hd, "LENDÁRIOS · MOEDAS DZ" if dz else "ROUPAS · DINHEIRO", Vector2(52, 4), 28, YEL if dz else GREEN, true)
+		DZUI.label(hd, String(S[2]), Vector2(52, 4), 28, YEL if dz else GREEN, true)
 		var gr := GridContainer.new()
 		gr.columns = 4
 		gr.add_theme_constant_override("h_separation", 14)

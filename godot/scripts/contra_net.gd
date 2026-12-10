@@ -117,13 +117,14 @@ func _foe_state(pid: String, m: Dictionary) -> void:
 		e.wpn = w
 		e["ws"] = ws
 		preload("res://scripts/gun_skin.gd").apply_remote(e.hand, w, ws)
-	var o := "%s|%s|%s" % [m.get("o", ""), m.get("t", ""), m.get("p", "")]
+	var o := "%s|%s|%s|%s" % [m.get("o", ""), m.get("t", ""), m.get("p", ""), m.get("ac", "")]
 	if o != e.look:
 		e.look = o
 		var OF = load("res://scripts/outfit.gd")
 		OF.apply(e.model, String(m.get("o", "")))
 		OF.apply_pants(e.model, String(m.get("p", "")))
 		OF.apply_shoes(e.model, String(m.get("t", "")))
+		OF.apply_acc_code(e.model, String(m.get("ac", "")))      # óculos e máscara
 	var bag := int(m.get("b", 0))     # mochila nas costas (mochila.gd) e a skin dela
 	var bs := String(m.get("bs", ""))
 	if bag != int(e.get("bag", 0)) or bs != String(e.get("bs", "")):

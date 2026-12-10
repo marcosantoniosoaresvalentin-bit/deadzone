@@ -230,6 +230,8 @@ func show_cat(id: String) -> void:
 	cat = id
 	_pet_show(id == "pet")
 	_veh_show("", "")
+	if show:
+		show.show_face(id == "oculos" or id == "masc")     # óculos e máscaras: a câmera chega no rosto
 	sub = ""
 	sel = ""
 	_revert_preview()
@@ -326,6 +328,11 @@ func items() -> Array:
 			for id in Outfit.BAGS:
 				if Outfit.has(id):
 					out.append(_cloth(id, Outfit.slot_of(id)))
+	elif cat == "oculos" or cat == "masc":
+		var sl := "oculos" if cat == "oculos" else "mascara"
+		for id in Outfit.ACESS:
+			if String(Outfit.ACESS[id].slot) == sl and Outfit.has(id):
+				out.append(_cloth(id, sl))
 	elif cat == "veic":
 		for K in VS.KINDS:
 			var k := String(K[0])
@@ -485,6 +492,8 @@ func _pick(e: Dictionary) -> void:
 			Outfit.apply_shoes(show.ch, String(e.id))
 		elif e.kind == "pants":
 			Outfit.apply_pants(show.ch, String(e.id))
+		elif e.kind == "oculos" or e.kind == "mascara":
+			Outfit.apply_acc(show.ch, String(e.kind), String(e.id))
 		elif String(e.kind).begins_with("bag"):
 			var B: Dictionary = Outfit.BAGS[String(e.id)]
 			preload("res://scripts/mochila.gd").wear(show.ch, int(B.lv), String(B.skin))

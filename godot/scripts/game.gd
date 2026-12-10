@@ -152,7 +152,9 @@ const CLOTHES_GRANTS := {
 		"camiseta_spray_neon", "camiseta_gato_espaco", "camiseta_por_do_sol", "camiseta_pizza", "camiseta_dino", "camiseta_raio",
 		"camiseta_olho", "camiseta_k7", "camiseta_bora", "camiseta_pichada", "camiseta_tiedye", "camiseta_xadrez", "camiseta_camo_rosa",
 		"bermuda_respingo", "calca_camo_urbana", "bermuda_xadrez", "calca_agasalho_vermelha", "bermuda_tiedye", "calca_jeans_clara",
-		"calca_pichada", "bermuda_limao"],
+		"calca_pichada", "bermuda_limao",
+		"oculos_redondo_cobre", "oculos_quadrado_grosso", "oculos_esportivo_espelhado", "oculos_hexagonal_dourado", "oculos_neon_festa",
+		"oculos_tartaruga_oval", "mascara_pano_preta", "mascara_camuflada_selva", "bandana_rubra", "bandana_grafite", "respirador_tatico"],
 }
 static func _grant_clothes() -> void:
 	var L: Array = CLOTHES_GRANTS.get(String(profile.id).to_upper(), [])

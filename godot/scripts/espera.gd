@@ -357,7 +357,7 @@ func _update_podium() -> void:
 		var slot: Dictionary = podium[i]
 		var id := String(ids[i]) if i < ids.size() else ""
 		var d: Dictionary = rank.get(id, {})
-		var look := "%s|%s|%s|%s|%s" % [id, d.get("c", "m"), d.get("o", ""), d.get("pa", ""), d.get("sh", "")]
+		var look := "%s|%s|%s|%s|%s|%s" % [id, d.get("c", "m"), d.get("o", ""), d.get("pa", ""), d.get("sh", ""), d.get("ac", "")]
 		(slot.tag as Label3D).text = String(d.get("n", "")).substr(0, 18) if id != "" else ""
 		if look == String(slot.look):
 			continue
@@ -374,6 +374,7 @@ func _update_podium() -> void:
 		OF.apply(m, String(d.get("o", "")))
 		OF.apply_pants(m, String(d.get("pa", "")))
 		OF.apply_shoes(m, String(d.get("sh", "")))
+		OF.apply_acc_code(m, String(d.get("ac", "")))
 		m.global_position = slot.top
 		m.rotation.y = 0.0
 		var a: AnimationPlayer = m.get_node_or_null("DZAnim")
@@ -661,7 +662,7 @@ func _avatars(dt: float) -> void:
 		if not st.has("x"):
 			continue
 		var e: Dictionary = avatars.get(id, {})
-		var look := "%s|%s|%s|%s" % [st.get("c", "m"), st.get("o", ""), st.get("pa", ""), st.get("sh", "")]
+		var look := "%s|%s|%s|%s|%s" % [st.get("c", "m"), st.get("o", ""), st.get("pa", ""), st.get("sh", ""), st.get("ac", "")]
 		if e.is_empty() or String(e.look) != look:
 			if not e.is_empty():
 				(e.model as Node3D).queue_free()
@@ -673,6 +674,7 @@ func _avatars(dt: float) -> void:
 			OF.apply(m, String(st.get("o", "")))
 			OF.apply_pants(m, String(st.get("pa", "")))
 			OF.apply_shoes(m, String(st.get("sh", "")))
+			OF.apply_acc_code(m, String(st.get("ac", "")))
 			var tag := Label3D.new()
 			tag.font = Game.font_body
 			tag.font_size = 40

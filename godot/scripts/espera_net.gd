@@ -229,6 +229,7 @@ func _send_state() -> void:
 	st["o"] = OF.equipped()
 	st["pa"] = OF.equipped("pants")
 	st["sh"] = OF.equipped("shoes")
+	st["ac"] = OF.acc_code()
 	st["L"] = lead
 	mq.publish(key + "s/" + me, st)
 

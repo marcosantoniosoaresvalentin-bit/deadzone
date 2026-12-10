@@ -1,5 +1,5 @@
 extends SceneTree
-## Fotos das roupas (scripts/outfit.gd) no personagem masculino.
+## Fotos das roupas (scripts/outfit.gd) no personagem masculino (e dos acessórios do rosto: óculos e máscaras).
 ## Ícones da loja e do vestuário (assets/outfit/<id>_icone.png, 256 x 256, fundo transparente): só a peça (o corpo some),
 ## de frente, câmera ortográfica, o pano assentado na pose parada.
 ##   godot --path . --resolution 512x512 -s res://tools/fotos_roupas.gd -- [--ids=id1,id2] [--todos]
@@ -15,6 +15,10 @@ const ANIM := "Idle"
 const T := 0.5
 const QUADROS_PANO := 40           # quadros para o pano assentar antes da foto
 const GIRO := 0.35                 # o personagem um pouco virado (rad): a peça ganha volume no ícone
+## óculos e máscaras: quanto o personagem vira (rad) e a câmera olhando um pouco de cima (rad): as hastes e o nó
+## ficam encurtados atrás da peça
+const GIRO_ROSTO := {"oculos": -0.12, "mascara": 0.42}
+const CIMA_ROSTO := {"oculos": 0.24, "mascara": 0.12}
 
 var vp: SubViewport
 var cam: Camera3D
@@ -66,7 +70,7 @@ func _initialize() -> void:
 		_corpo.call_deferred(corpo.split(","), out)
 		return
 	if ids.is_empty():
-		for D in [OF.SHIRTS, OF.PANTS, OF.SETS]:
+		for D in [OF.SHIRTS, OF.PANTS, OF.SETS, OF.ACESS]:
 			for id in D:
 				var it: Dictionary = D[id]
 				if not (it.has("price") or it.has("dz")) or it.has("set"):
@@ -87,6 +91,11 @@ func _pose() -> void:
 func _vestir(id: String) -> String:
 	OF.apply(ch, "")
 	OF.apply_pants(ch, "")
+	OF.apply_acc(ch, "oculos", "")
+	OF.apply_acc(ch, "mascara", "")
+	if OF.ACESS.has(id):
+		OF.apply_acc(ch, String(OF.ACESS[id].slot), id)
+		return String(OF.ACESS[id].slot)
 	if OF.SHIRTS.has(id):
 		OF.apply(ch, id)
 		return "shirt"
@@ -124,12 +133,15 @@ func _icones(ids: Array[String]) -> void:
 			continue
 		_pose()
 		for n in ch.find_children("*", "MeshInstance3D", true, false):
-			n.visible = n.name in ["Camiseta", "Calca"]
+			n.visible = n.name in ["Camiseta", "Calca", "Oculos", "Mascara"]
+		# acessório do rosto: mais virado (aparecem as hastes, o nó da bandana, os filtros)
+		ch.rotation.y = float(GIRO_ROSTO.get(tipo, GIRO))
 		# altura do centro e tamanho do quadro (m) por tipo de peça, com folga: a foto é recortada na peça depois
-		var hy: Array = {"shirt": [1.25, 0.9], "pants": [0.6, 1.35], "set": [0.9, 1.95]}[tipo]
+		var hy: Array = {"shirt": [1.25, 0.9], "pants": [0.6, 1.35], "set": [0.9, 1.95], "oculos": [1.66, 0.34], "mascara": [1.6, 0.4]}[tipo]
 		cam.size = float(hy[1])
-		cam.position = Vector3(0.0, float(hy[0]), 3.0)
-		cam.rotation = Vector3.ZERO
+		var cima := float(CIMA_ROSTO.get(tipo, 0.0))
+		cam.position = Vector3(0.0, float(hy[0]) + 3.0 * sin(cima), 3.0 * cos(cima))
+		cam.rotation = Vector3(-cima, 0.0, 0.0)
 		for i in QUADROS_PANO:
 			await process_frame
 		var img := vp.get_texture().get_image()

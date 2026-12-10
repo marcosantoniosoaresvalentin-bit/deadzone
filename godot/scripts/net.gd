@@ -169,6 +169,10 @@ func _rx(k: String, m: Dictionary) -> void:
 		if pants != String(e.get("pants", "")):
 			e["pants"] = pants                 # calça que o outro jogador vestiu
 			load("res://scripts/outfit.gd").apply_pants(e.model, pants)
+		var ac := String(m.get("ac", ""))
+		if ac != String(e.get("ac", "")):
+			e["ac"] = ac                       # óculos e máscara
+			load("res://scripts/outfit.gd").apply_acc_code(e.model, ac)
 	elif k.begins_with(rp + "f/"):
 		var e2: Dictionary = peers.get(k.substr(rp.length() + 2), {})
 		if e2.is_empty():
@@ -285,7 +289,7 @@ func _process(dt: float) -> void:
 			var p: Vector3 = player.global_position
 			var w: Dictionary = player.inv.weapon()
 			_pub(room + "/s/" + id, {"n": Game.profile.name, "x": snappedf(p.x, 0.01), "y": snappedf(p.y, 0.01), "z": snappedf(p.z, 0.01),
-				"r": snappedf(player.model.rotation.y, 0.01), "a": player._cur_anim, "d": player.dead, "hp": int(player.hp), "w": w.get("id", ""), "ws": preload("res://scripts/gun_skin.gd").equipped(String(w.get("id", ""))) if not w.is_empty() else "", "o": load("res://scripts/outfit.gd").equipped(), "t": load("res://scripts/outfit.gd").equipped("shoes"), "p": load("res://scripts/outfit.gd").equipped("pants"), "c": DZChar.mine()})
+				"r": snappedf(player.model.rotation.y, 0.01), "a": player._cur_anim, "d": player.dead, "hp": int(player.hp), "w": w.get("id", ""), "ws": preload("res://scripts/gun_skin.gd").equipped(String(w.get("id", ""))) if not w.is_empty() else "", "o": load("res://scripts/outfit.gd").equipped(), "t": load("res://scripts/outfit.gd").equipped("shoes"), "p": load("res://scripts/outfit.gd").equipped("pants"), "ac": load("res://scripts/outfit.gd").acc_code(), "c": DZChar.mine()})
 	# os outros: andam suave até a última posição recebida
 	var now := Time.get_ticks_msec()
 	for pid in peers.keys():
