@@ -3,7 +3,8 @@
 ## das armas novas (tools/build_m110.gd) e da holográfica (tools/build_holo.gd). Os montadores fazem
 ## `extends "res://tools/dz_kit.gd"`.
 ## Desenho em cm: x para a frente, y para cima, s para a direita. Modelo: metros, frente para -Z, origem em (ox, oy).
-## Cada vértice leva: COLOR.r = material, COLOR.g = quina (desgaste), COLOR.b = oclusão dos cantos.
+## Cada vértice leva: COLOR.r = material, COLOR.g = quina (desgaste), COLOR.b = oclusão dos cantos, COLOR.a = 0 nas peças
+## que andam (MOV).
 extends SceneTree
 
 const SHADER := "res://assets/weapons/m110dz.gdshader"      # mesmo material das armas novas (já montado no celular)
@@ -22,6 +23,7 @@ const MAGS := 8       # polímero preto
 const BLK := 9        # alumínio anodizado preto
 const PAINT := 10     # tinta branca das marcações
 const E := 16
+const MOV := 32       # peça que anda (telha da escopeta, barras de ação, ferrolho): COLOR.a = 0 para o shader empurrar
 
 var no_ao := false
 var ox := 0.0
@@ -655,7 +657,7 @@ func finish(p: Part, mat: Material, uvs := 32.0, wear := 0.35) -> ArrayMesh:
 			var c: int = i * 3 + k
 			var q3 := P[c]
 			var uv := Vector2(q3.z, q3.y) if (ax >= ay and ax >= az) else (Vector2(q3.x, q3.z) if ay >= az else Vector2(q3.x, q3.y))
-			st.set_color(Color(float(code & 15) / 15.0, wear if (code & E) != 0 else 0.0, AO[c], 1.0))
+			st.set_color(Color(float(code & 15) / 15.0, wear if (code & E) != 0 else 0.0, AO[c], 0.0 if (code & MOV) != 0 else 1.0))
 			st.set_normal(N[c])
 			st.set_uv(uv * uvs)
 			st.add_vertex(q3)

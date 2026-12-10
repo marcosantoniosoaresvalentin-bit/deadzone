@@ -54,6 +54,15 @@ var ready_t := 9.0
 var draw_t := 0.0
 var aim_w := 0.0
 var kick := 0.0
+## escopeta de bomba ("PU" em items.gd): depois do tiro e no fim da recarga a telha vai para trás e volta, com o som
+## da bombada e a mão esquerda junto; o shader da arma (m870dz.gdshader) empurra as peças com COLOR.a = 0
+const PUMP_T0 := 0.12            # espera depois do tiro (o coice assenta)
+const PUMP_IN := 0.12            # puxando para trás (o 1º estalo do som)
+const PUMP_STAY := 0.03          # parada lá atrás
+const PUMP_OUT := 0.12           # empurrando para a frente (o 2º estalo)
+var _pump_t := -1.0              # tempo desde o tiro; -1 = parada
+var _pump_snd := false           # o som ainda vai tocar quando a telha começar a andar
+var _pump_m: ShaderMaterial = null   # material da arma na mão (cópia com a "bomba")
 var iron_w := 0.0                # 1 = mirando pela mira de ferro (ou holográfica) no olho
 var aim_point := Vector3.ZERO
 var throw_key := ""            # granada na mão
@@ -306,6 +315,7 @@ func refresh() -> void:
 		var uk: String = player.using if player.using != "" else "energetico"
 		wmesh.mesh = _rem_parts()[0] if uk == "analgesico" else DZModels.item(uk)
 		wmesh.position = Vector3.ZERO
+		wmesh.material_override = null
 		att_scope.mesh = null
 		att_muzzle.mesh = null
 		wnode.visible = (player.using != "" or not player.tossed) and not (uk == "analgesico" and _rem_u >= REM_REL)
@@ -316,6 +326,7 @@ func refresh() -> void:
 	elif throw_key != "":
 		wmesh.mesh = DZModels.item(throw_key)
 		wmesh.position = Vector3(0, -0.06, 0)
+		wmesh.material_override = null
 		att_scope.mesh = null
 		att_muzzle.mesh = null
 		wnode.visible = true
@@ -327,6 +338,17 @@ func refresh() -> void:
 		var sk := GunSkin.equipped(id)
 		wmesh.mesh = GunSkin.weapon_mesh(id, sk, not att.has("scope"))
 		wmesh.position = -_pt(W.G)
+		# escopeta de bomba: o modelo na mão usa uma cópia do material (a telha anda com "bomba")
+		var wm: Material = wmesh.mesh.surface_get_material(0) if wmesh.mesh else null
+		if W.has("PU") and wm is ShaderMaterial:
+			if _pump_m == null or _pump_m.shader != (wm as ShaderMaterial).shader:
+				_pump_m = (wm as ShaderMaterial).duplicate() as ShaderMaterial
+			wmesh.material_override = _pump_m
+		else:
+			wmesh.material_override = null
+		if _shown_id != id:
+			_pump_t = -1.0
+		_pump_set()
 		_skin_nodes(sk, not att.has("scope"))
 		att_scope.mesh = DZModels.item(att.scope) if att.has("scope") else null
 		if att.has("scope"):
@@ -457,6 +479,7 @@ func _process_dz(dt: float) -> void:
 	if reloading:
 		rl_t += dt
 		_reload_tick()
+	_pump_tick(dt)
 	# sem arma na mão: soco
 	var fists: bool = not has_weapon() and throw_key == "" and on_ground and not prone and not healing and player.veh == null
 	if _mounting and float(player.get("mount_t")) <= 0.0:
@@ -905,6 +928,15 @@ func _place(dt: float, armed: bool) -> void:
 		hold.weapon_grip(wnode.global_transform, W, not reloading)
 		if reloading:
 			hold.lh = lpos
+	var pb := _pump_off()
+	if pb > 0.0 and not reloading:
+		# bombeando: a mão esquerda vai junto com a telha
+		var dz := wnode.global_transform.basis * Vector3(0.0, 0.0, pb)
+		hold.lh += dz
+		if hold.lthumb != Vector3.ZERO:
+			hold.lthumb += dz
+		if not hold.lshape.is_empty():
+			hold.lshape["o"] = (hold.lshape["o"] as Vector3) + dz
 	if iron_w > 0.001 and W.kind == "pistol":
 		# pistola na mira de ferro: as mãos um pouco abaixo, deixando ver a arma e as miras
 		var dn := B.y * 0.028 * smoothstep(0.0, 1.0, iron_w)
@@ -1091,6 +1123,9 @@ func _try_fire(W: Dictionary) -> void:
 		flash_light.light_energy = 2.2
 		_flash_t = 0.045
 	_play(snd, String(W.snd), (-12.0 if sil else 0.0), float(W.pitch) * randf_range(0.97, 1.03) * (1.25 if sil else 1.0))
+	if W.has("PU"):
+		_pump_t = 0.0
+		_pump_snd = true
 	var rc: float = W.recoil * (0.55 if ads else 1.0) * (0.75 if player.stance == DZPlayer.Stance.CROUCH else 1.0)
 	player.pitch = clampf(player.pitch + deg_to_rad(rc), -1.1, 0.7)
 	player.yaw += deg_to_rad(randf_range(-0.35, 0.35) * rc)
@@ -1124,6 +1159,40 @@ const RL_SND := {
 }
 const RL_IN := 0.75             # a mão encaixa o pente em 75% da recarga (igual à animação da mão)
 
+## escopeta de bomba: quanto a telha anda agora (0 parada na frente, 1 toda para trás)
+func _pump_u() -> float:
+	if _pump_t < PUMP_T0:
+		return 0.0
+	var t := _pump_t - PUMP_T0
+	if t < PUMP_IN:
+		return smoothstep(0.0, 1.0, t / PUMP_IN)
+	t -= PUMP_IN
+	if t < PUMP_STAY:
+		return 1.0
+	return 1.0 - smoothstep(0.0, 1.0, (t - PUMP_STAY) / PUMP_OUT)
+
+## quanto a telha está para trás agora (m, no modelo da arma)
+func _pump_off() -> float:
+	if _pump_t < 0.0 or not has_weapon():
+		return 0.0
+	return _pump_u() * float(DZItems.WEAPONS[inv.weapon().id].get("PU", 0.0)) / 100.0
+
+func _pump_tick(dt: float) -> void:
+	if _pump_t < 0.0:
+		return
+	var was := _pump_t
+	_pump_t += dt
+	if _pump_snd and was < PUMP_T0 and _pump_t >= PUMP_T0:
+		_pump_snd = false
+		_play(snd2, "escopeta_bomba", -2.0)
+	if _pump_t >= PUMP_T0 + PUMP_IN + PUMP_STAY + PUMP_OUT:
+		_pump_t = -1.0
+	_pump_set()
+
+func _pump_set() -> void:
+	if _pump_m:
+		_pump_m.set_shader_parameter("bomba", _pump_off())
+
 func reload() -> void:
 	if not has_weapon() or reloading or draw_t > 0.0:
 		return
@@ -1133,6 +1202,8 @@ func reload() -> void:
 		return
 	reloading = true
 	rl_t = 0.0
+	_pump_t = -1.0
+	_pump_set()
 	rl_len = W.reload
 	rl_w = w
 	rl_done = false
@@ -1197,6 +1268,9 @@ func _finish_reload() -> void:
 	var W: Dictionary = DZItems.WEAPONS[inv.weapon().id]
 	if W.kind == "shotgun":
 		_play(snd2, "escopeta_bomba", -2.0)
+		if W.has("PU"):
+			_pump_t = PUMP_T0
+			_pump_snd = false
 
 ## trocou de arma (ou guardou) no meio da recarga: se o pente ainda não encaixou, a recarga se perde
 ## e o som dela para (senão tocaria o pente entrando sem a munição entrar)

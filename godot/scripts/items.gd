@@ -76,7 +76,13 @@ const WEAPONS := {
 		"GI": [6.36, -4.2, -0.8], "GT": [3.435, -3.5, -2.3],
 		"VG": [13.4, -3.3, 13.4, -10.8], "VW": [1.62, 1.37], "VC": -6.8, "VK": [0.6, 2.85], "VP": 0.0, "VT": [15.3, -2.7, -2.25]},
 	"shotgun_pump_east": {"kind": "shotgun", "name": "M870", "snd": "pump", "pitch": 1.0, "cal": "a12", "mag": 5, "dmg": 80.0, "rate": 0.95, "range": 35.0, "reload": 3.0, "auto": false, "recoil": 3.2, "pellets": 9,
-		"G": [-12, -1], "F": [17, -1], "S": [0, 5.5], "R": [-3, 6], "M": [45, 2]},
+		"G": [-20.18, -7.0], "F": [18.2, -5.0], "S": [-19.35, 4.7], "R": [-9.5, 3.0], "M": [47.0, 0.0],
+		# modelo próprio (tools/build_m870.gd): centro do anel da alça SR e ponto amarelo da massa SF; a mão esquerda
+		# segura a telha (HG: eixo do tubo e meia largura dela), que anda PU cm para trás na bombada
+		"SR": [-19.35, 4.7], "SF": [41.3, 4.7], "RT": 3.0, "ER": 10.0, "IF": 46.0, "PU": 8.2,
+		"GA": [-19.53, -5.0, -21.8, -12.0], "GW": [2.2, 1.45], "GC": -7.6, "GK": [0.8, 3.0], "GP": 0.0,
+		"GI": [-12.95, -5.8, -0.8], "GT": [-17.2, -4.3, -2.35],
+		"HG": [9.9, 26.4, -2.75, 2.4], "HK": [-3.3, 1.65], "HP": 20.0, "HF": 25.0, "HT": [4.0, 0.3, -2.9]},
 	"shotgun_pump_west": {"kind": "shotgun", "name": "Serrada", "snd": "nova", "pitch": 1.0, "cal": "a12", "mag": 2, "dmg": 90.0, "rate": 0.35, "range": 22.0, "reload": 2.4, "auto": false, "recoil": 3.8, "pellets": 9,
 		"G": [-18, -3], "F": [20, -2], "S": [0, 5], "R": [-3, 5.5], "M": [28, 2]},
 	"shotgun_auto_east": {"kind": "shotgun", "name": "Saiga-12", "snd": "auto12", "pitch": 1.0, "cal": "a12", "mag": 8, "dmg": 60.0, "rate": 0.45, "range": 30.0, "reload": 2.8, "auto": false, "recoil": 2.6, "pellets": 9,
