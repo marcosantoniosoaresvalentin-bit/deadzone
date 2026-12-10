@@ -338,8 +338,10 @@ def axis_fit(pts):
     return cc, u
 
 
-def cloth_normals(c, X):
-    """normais do pano (da própria superfície deslocada: a luz não mostra os músculos de baixo)"""
+def cloth_normals(c, X, extra=None):
+    """normais do pano (da própria superfície deslocada: a luz não mostra os músculos de baixo). extra: quanto cada nó
+    alisa a mais (0 a 1): na barra da camiseta o pano passa por cima do volume da cueca do modelo e a luz de borda
+    desenhava esse contorno"""
     T = c.ntri
     fnr = np.cross(X[T[:, 1]] - X[T[:, 0]], X[T[:, 2]] - X[T[:, 0]])
     acc = np.zeros((c.nn, 3))
@@ -360,6 +362,13 @@ def cloth_normals(c, X):
         np.add.at(sm, e[:, 0], N[e[:, 1]])
         np.add.at(sm, e[:, 1], N[e[:, 0]])
         N = nz(N + sm / np.maximum(deg, 1)[:, None])
+    if extra is not None:
+        for _ in range(24):
+            sm = np.zeros_like(N)
+            np.add.at(sm, e[:, 0], N[e[:, 1]])
+            np.add.at(sm, e[:, 1], N[e[:, 0]])
+            avg = nz(sm / np.maximum(deg, 1)[:, None])
+            N = nz(N + (0.8 * extra)[:, None] * (avg - N))
     return N
 
 
@@ -562,9 +571,9 @@ def calca(c, cuff, solta, dentro, gap):
 
 
 # ---------------------------------------------------------------- saída
-def per_vertex(c, D, hide):
+def per_vertex(c, D, hide, nsm=None):
     """deslocamento, normal do pano e lista de escondidos por superfície (índices de vértice da malha do corpo)"""
-    N = cloth_normals(c, c.NP + D)
+    N = cloth_normals(c, c.NP + D, nsm)
     out = []
     o = 0
     for cnt in c.counts:
@@ -626,7 +635,7 @@ def main():
         D, F, hide, region = camiseta(c, slv, gap, under)
         key = "camiseta_%d" % int(slv)
         stats(key, D, region, hide)
-        res[key] = per_vertex(c, D, hide)
+        res[key] = per_vertex(c, D, hide, ss(114.0, 104.0, c.NQ[:, 2]))
     json.dump(res, open(sys.argv[2], "w"))
 
 

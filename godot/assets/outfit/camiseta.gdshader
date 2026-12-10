@@ -101,12 +101,46 @@ float knit(vec3 p, float side) {
 	return mix(a, b, side);
 }
 
+// linha de largura w (cm) a d cm do meio dela, sem serrilhado (px = tamanho de um pixel da tela no pano, cm): com o
+// pixel maior que a linha ela fica mais larga e mais fraca (a mesma quantidade de cor). Sem isso a costura e a gola
+// viram pontinhos claros que piscam e parecem furos no pano
+float linha_aa(float d, float w, float px) {
+	float e = max(px, 1e-3);
+	return (1.0 - smoothstep(0.5 * (w - e), 0.5 * (w + e), abs(d))) * clamp(w / e, 0.0, 1.0);
+}
+
+// pontos da costura (tracejado de período 1 em s; ps = um pixel na mesma medida): de longe vira a média
+float pontos(float s, float ps) {
+	return mix(step(0.5, fract(s)), 0.5, smoothstep(0.3, 0.6, ps));
+}
+
+// brilho de borda do pano. A Godot soma RIM * (1 - N.V)^((1 - aspereza) * 16) * luz, sem sombra e sem N.L: com o pano
+// quase de frente para a câmera cada curva pequena (dobras, barriga, cós e frente da cueca do modelo por baixo) clareava
+// ou escurecia, e o contorno do corpo e as dobras viravam riscos claros. Aqui todo o pano de frente recebe o mesmo tanto
+// (a média de antes) e só a borda cresce como antes. Devolve o fator do RIM
+float rim_pano(float nv, float rough) {
+	nv = clamp(nv, 1e-4, 1.0);
+	float e = max(0.0, (1.0 - rough) * 16.0);
+	float rl = pow(max(1e-4, 1.0 - nv), e);
+	// média do que a Godot daria de N.V = 0,75 até 1
+	float alvo = mix(pow(0.25, e) / (e + 1.0), rl, smoothstep(0.75, 0.45, nv));
+	// a conta é a mesma da Godot, então a divisão é exata (rl nunca fica abaixo de 1e-4^e). Pano liso (metal): a borda da
+	// Godot já é estreita e fica como está
+	return e > 2.5 ? 1.0 : alvo / max(rl, 1e-12);
+}
+
 void fragment() {
+	float px = max(length(dFdx(rp)), length(dFdy(rp)));
 	float side = clamp(sd * 1.4 - 0.2, 0.0, 1.0);
 	float k = knit(rp, side);
 	vec3 base = cor * (0.78 + 0.45 * k);
 	if (listras.a > 0.0) {
-		float lf = smoothstep(0.46, 0.54, abs(fract(rp.z / (listras.a * 2.0)) - 0.5) * 2.0);
+		// borda da listra com um pixel de largura; com a listra mais fina que uns dois pixels (personagem longe) vira a
+		// mistura das duas cores (antes as listras piscavam em faixas tortas)
+		float per = listras.a * 2.0;
+		float lw = max(0.04, px / per);
+		float lf = smoothstep(0.5 - lw, 0.5 + lw, abs(fract(rp.z / per) - 0.5) * 2.0);
+		lf = mix(lf, 0.5, smoothstep(0.25, 0.5, px / per));
 		base = mix(base, listras.rgb * (0.78 + 0.45 * k), lf);
 	}
 	// estampa: frente (caveira, 29 cm) e costas (DEADZONE, 32 cm)
@@ -140,10 +174,14 @@ void fragment() {
 	float rib = 1.0 - smoothstep(1.7, 2.1, dcol);
 	float band = max(rib, max(1.0 - smoothstep(2.2, 2.5, dhem), 1.0 - smoothstep(2.0, 2.3, dslv)));
 	float edge = min(dcol, min(dhem, dslv));
-	float stitch = (1.0 - smoothstep(0.08, 0.16, abs(edge - 2.35))) + (1.0 - smoothstep(0.06, 0.13, abs(edge - 2.75))) * (1.0 - rib);
-	stitch *= step(0.5, fract((rp.x + rp.y + rp.z) * 1.6));
-	float ribs = rib * (0.5 + 0.5 * sin((rp.x * 1.0 + rp.y * 0.6) * 9.0));
-	base *= 1.0 + 0.35 * ribs - 0.25 * band * (1.0 - rib) + 0.9 * stitch;
+	float stitch = linha_aa(edge - 2.35, 0.24, px) + linha_aa(edge - 2.75, 0.19, px) * (1.0 - rib);
+	stitch *= pontos((rp.x + rp.y + rp.z) * 1.6, px * 2.2);
+	// canelado da gola: as listras somem quando ficam mais finas que dois pixels
+	float ribs = rib * (0.5 + 0.5 * sin((rp.x * 1.0 + rp.y * 0.6) * 9.0) * (1.0 - smoothstep(0.25, 0.5, px * 1.7)));
+	base *= 1.0 + 0.35 * ribs - 0.12 * band * (1.0 - rib);
+	// fio da costura: um tom mais claro no pano escuro e mais escuro no pano claro (nunca brilha como um furo)
+	vec3 fio = mix(base * 1.8 + vec3(0.015), base * 0.7, smoothstep(0.15, 0.45, dot(base, vec3(0.3, 0.59, 0.11))));
+	base = mix(base, fio, clamp(stitch, 0.0, 1.0) * 0.75);
 	// tinta de silk segue a trama do tecido
 	pa *= smoothstep(0.05, 0.35, k + 0.25);
 	vec3 col = mix(base, pc * (0.86 + 0.16 * k), pa);
@@ -161,12 +199,24 @@ void fragment() {
 	vec3 r2 = cross(NORMAL, dpx);
 	float det = dot(dpx, r1);
 	vec3 grad = sign(det) * (dhx * r1 + dhy * r2);
-	NORMAL = normalize(abs(det) * NORMAL - grad * 1.6);
+	// pano quase de lado para a câmera (borda da silhueta): o relevo pela tela vira ruído claro, então some. Também numa
+	// quina da malha (pano passando por cima do cós, barra dobrada): lá a face de verdade do triângulo fica longe da normal
+	// lisa, a conta acima dividia por quase zero e acendia pontinhos claros ao longo da quina. A inclinação do relevo
+	// nunca passa de uns 30 graus
+	vec3 fn = cross(dpx, dpy);
+	float fl = length(fn);
+	fn = fl > 1e-14 ? fn / fl : NORMAL;
+	grad *= smoothstep(0.08, 0.35, abs(dot(NORMAL, VIEW))) * smoothstep(0.08, 0.35, abs(dot(fn, VIEW)))
+		* smoothstep(0.55, 0.85, abs(dot(fn, NORMAL)));
+	vec3 tilt = grad * 1.6 / max(abs(det), 1e-14);
+	tilt *= min(1.0, 0.6 / max(length(tilt), 1e-6));
+	NORMAL = normalize(NORMAL - tilt);
 	ALBEDO = col;
 	EMISSION = brilho * pa * max(pc.r - pc.g * 1.5, 0.0) * vec3(1.0, 0.08, 0.04);
-	ROUGHNESS = mix(0.93, 0.62, pa);
+	float rough = mix(0.93, 0.62, pa);
+	ROUGHNESS = rough;
 	SPECULAR = mix(0.25, 0.4, pa);
 	// brilho de algodão na borda (luz rasante)
-	RIM = 0.35 * (1.0 - pa);
+	RIM = 0.35 * (1.0 - pa) * rim_pano(dot(NORMAL, VIEW), rough);
 	RIM_TINT = 0.7;
 }

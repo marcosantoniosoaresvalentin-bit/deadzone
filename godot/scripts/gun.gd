@@ -702,6 +702,11 @@ func _place(dt: float, armed: bool) -> void:
 		grip = pocket + dir * clampf(stock, 0.12, 0.45)
 		grip += -up * HOLD.LOW_DROP * (1.0 - aim_w)
 		hold.twist = HOLD.TWIST
+		# corpo largo (barriga, peito): a mão na empunhadura e o pulso ficam na frente da roupa; a arma vai para a frente
+		# o que faltar
+		var cl: Array = HOLD.body_clear(skel, String(model.get_meta("ch", "m")), HOLD.TWIST * hold.amount,
+			[grip, Transform3D(B, grip) * HOLD.RH_AT], [3.5, 3.0])
+		grip += (cl[1] as Vector3) * float(cl[0])
 	grip -= dir * kick
 	# sacando: a arma vem de baixo
 	if draw_t > 0.0:
@@ -717,7 +722,7 @@ func _place(dt: float, armed: bool) -> void:
 	wnode.global_transform = Transform3D(B, grip)
 	# mão direita na empunhadura: pulso atrás e um pouco acima, dedos para a frente/baixo envolvendo,
 	# indicador em cima (no gatilho) e mindinho embaixo
-	hold.rh = wnode.global_transform * Vector3(0.022, 0.032, 0.07)
+	hold.rh = wnode.global_transform * HOLD.RH_AT
 	hold.rdir = B * Vector3(-0.15, -0.45, -0.88).normalized()
 	hold.racross = B * Vector3(0.0, -0.95, 0.3).normalized()
 	hold.rpole = right * 0.7 - up

@@ -50,6 +50,60 @@ static func twisted(sk: Skeleton3D, p: Vector3, tw: float) -> Vector3:
 		for j in range(k + 1, os.size()):
 			os[j] = o + (os[j] - o).rotated(Vector3.DOWN, q)
 	return p
+
+## frente do tronco de cada personagem (tabela presa no Spine1, feita por tools/tronco_frente.gd)
+const TRONCO := preload("res://scripts/tronco_frente.gd")
+const ROUPA := 2.5                # cm: roupa por cima da pele (camiseta solta, colete)
+const RH_AT := Vector3(0.022, 0.032, 0.07)   # pulso direito no espaço da arma longa: atrás e acima da empunhadura (m)
+
+## frente do tronco (cm) no lado x e na altura y da tabela: a maior das quatro células em volta; -99 = fora do tronco
+static func _frente(z: Array, x: float, y: float) -> float:
+	var i0 := int(floor((x - TRONCO.X0) / TRONCO.DX))
+	var j0 := int(floor((y - TRONCO.Y0) / TRONCO.DY))
+	var best := -99.0
+	for j in range(j0, j0 + 2):
+		if j < 0 or j >= TRONCO.NY:
+			continue
+		var row: Array = z[j]
+		for i in range(i0, i0 + 2):
+			if i >= 0 and i < TRONCO.NX:
+				best = maxf(best, float(row[i]))
+	return best
+
+## a arma não entra no corpo: quanto (m) empurrar pela frente do peito para os pontos ps (raios rs, cm) ficarem na frente
+## do tronco e da roupa; devolve [m, direção]. tw = giro do tronco que este hold ainda vai aplicar (os ossos estão na
+## pose da animação, como em twisted)
+static func body_clear(sk: Skeleton3D, ch: String, tw: float, ps: Array, rs: Array) -> Array:
+	var D: Dictionary = TRONCO.DATA.get(ch, TRONCO.DATA["m"])
+	var i1 := sk.find_bone("Spine1")
+	if i1 < 0:
+		return [0.0, Vector3.ZERO]
+	var G := sk.global_transform * sk.get_bone_global_pose(i1)
+	var O := G.origin
+	var R := (G.basis * (D.r as Vector3)).normalized()
+	var U := (G.basis * (D.u as Vector3)).normalized()
+	var F := (G.basis * (D.f as Vector3)).normalized()
+	if absf(tw) > 0.001:
+		# o Spine1 gira em volta do Spine e dele mesmo
+		var i0 := sk.find_bone("Spine")
+		if i0 >= 0:
+			var o0 := sk.global_transform * sk.get_bone_global_pose(i0).origin
+			O = o0 + (O - o0).rotated(Vector3.DOWN, tw * float(TWIST_BONES[0][1]))
+		var q := tw * (float(TWIST_BONES[0][1]) + float(TWIST_BONES[1][1]))
+		R = R.rotated(Vector3.DOWN, q)
+		U = U.rotated(Vector3.DOWN, q)
+		F = F.rotated(Vector3.DOWN, q)
+	var z: Array = D.z
+	var need := 0.0
+	for k in ps.size():
+		var d: Vector3 = ((ps[k] as Vector3) - O) * 100.0
+		var x := d.dot(R)
+		var y := d.dot(U)
+		var r := float(rs[k])
+		var fr := maxf(maxf(_frente(z, x, y), _frente(z, x - r, y)), maxf(_frente(z, x + r, y), maxf(_frente(z, x, y - r), _frente(z, x, y + r))))
+		if fr > -90.0:
+			need = maxf(need, fr + ROUPA + r - d.dot(F))
+	return [need * 0.01, F]
 ## objeto cilíndrico na mão direita (lata): fica na palma, a partir dos ossos da mão já no lugar, e cada
 ## junta dos dedos fecha até encostar nele (não atravessa a lata nem a lata atravessa a mão)
 var grip_node: Node3D = null      # null = nada na mão

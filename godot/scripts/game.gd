@@ -147,7 +147,8 @@ static func _renames() -> void:
 ## roupas da loja liberadas à mão (para testar): entram em Game.profile.clothes uma vez só
 const CLOTHES_GRANTS := {
 	"DZ-ZCTVNP": ["conjunto_ceifador", "camiseta_zona_vermelha", "camiseta_coroa", "short_cargo_areia", "calca_jogger_preta",
-		"camiseta_neblina", "camiseta_mare", "camiseta_tinta", "bermuda_asfalto", "calca_trilha", "calca_indigo", "mochila1_pixel_rubro", "mochila2_magma", "mochila_nebulosa"],
+		"camiseta_neblina", "camiseta_mare", "camiseta_tinta", "bermuda_asfalto", "calca_trilha", "calca_indigo", "mochila1_pixel_rubro", "mochila2_magma", "mochila_nebulosa",
+		"coturno_mata_fechada"],
 }
 static func _grant_clothes() -> void:
 	var L: Array = CLOTHES_GRANTS.get(String(profile.id).to_upper(), [])
@@ -156,14 +157,24 @@ static func _grant_clothes() -> void:
 	var C = profile.get("clothes", [])
 	if not (C is Array):
 		C = []
-	var changed := false
+	var novos := []
 	for id in L:
 		if not (C as Array).has(id):
 			(C as Array).append(id)
-			changed = true
-	if changed:
-		profile["clothes"] = C
-		save()
+			novos.append(id)
+	if novos.is_empty():
+		return
+	profile["clothes"] = C
+	# calçado liberado agora já vai no pé de quem estava descalço (aparece na hora; dá para tirar no vestuário)
+	var o = profile.get("outfit", {})
+	if o is Dictionary and String((o as Dictionary).get("shoes", "")) == "":
+		var SH: Dictionary = load("res://scripts/outfit.gd").SHOES
+		for id in novos:
+			if SH.has(String(id)):
+				(o as Dictionary)["shoes"] = String(id)
+				profile["outfit"] = o
+				break
+	save()
 
 ## skins de arma liberadas à mão (para testar): entram em Game.profile.gun_skins uma vez só (para sempre, como se
 ## tivesse comprado na loja) e, nessa hora, já ficam equipadas na arma se ela estava sem skin

@@ -862,9 +862,13 @@ func _hold(b: Dictionary, dt: float, dc: float, aiming: bool) -> void:
 	else:
 		var pocket := HOLD.twisted(sk, sh, HOLD.TWIST * float(b.hold.amount)) - right * 0.06 - wup * 0.04
 		grip = pocket + dir * (stock + HOLD.BUTT_FWD) - up * (0.0 if aiming else HOLD.LOW_DROP)
+		# corpo largo: mão e pulso na frente da roupa (como o jogador, gun.gd)
+		var cl: Array = HOLD.body_clear(sk, String(n.get_meta("ch", "m")), HOLD.TWIST * float(b.hold.amount),
+			[grip, Transform3D(Bm, grip) * HOLD.RH_AT], [3.5, 3.0])
+		grip += (cl[1] as Vector3) * float(cl[0])
 	(wm as Node3D).global_transform = Transform3D(Bm, grip)
 	var h = b.hold
-	h.rh = (wm as Node3D).global_transform * Vector3(0.022, 0.032, 0.07)
+	h.rh = (wm as Node3D).global_transform * HOLD.RH_AT
 	h.rdir = Bm * Vector3(-0.15, -0.45, -0.88).normalized()
 	h.racross = Bm * Vector3(0.0, -0.95, 0.3).normalized()
 	h.rpole = right * 0.7 - up

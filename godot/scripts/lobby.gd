@@ -28,10 +28,12 @@ var _mail_badge: Panel
 var wheel: Control               # roda de emotes (tocar no próprio personagem)
 var _tap0 := Vector2.ZERO
 var _tap_t := 0
+var _warm_t := 0.0             # tempo no saguão (o carregamento das telas em segundo plano começa depois)
 const DARK := Color(0.04, 0.06, 0.09, 0.72)
 const Outfit := preload("res://scripts/outfit.gd")
 const NewsCards := preload("res://scripts/news_cards.gd")
 const RANKS := preload("res://scripts/ranks.gd")
+const LKEEP := preload("res://scripts/lobby_keep.gd")
 
 var _av_img: TextureRect
 var chat: Control                # bate-papo da equipe (lobby_chat.gd)
@@ -324,8 +326,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		_tap0 = e.position
 		_tap_t = Time.get_ticks_msec()
 	elif (e is InputEventScreenTouch or e is InputEventMouseButton) and not e.pressed:
-		if e.position.distance_to(_tap0) < 18.0 and Time.get_ticks_msec() - _tap_t < 400 and _on_me(e.position) \
-				and not load("res://scripts/emotes.gd").LIST.is_empty():
+		if e.position.distance_to(_tap0) < 18.0 and Time.get_ticks_msec() - _tap_t < 400 and _on_me(e.position):
 			wheel.open(e.position)
 	if e is InputEventScreenTouch:
 		_drag = e.index if e.pressed else -1
@@ -641,6 +642,9 @@ func _start() -> void:
 		_queue.start(tk, mem, base)
 	_refresh()
 
+func _exit_tree() -> void:
+	LKEEP.release()          # a partida usa a memória das imagens das telas
+
 func _stop_queue() -> void:
 	if _queue and is_instance_valid(_queue):
 		_queue.stop()
@@ -649,6 +653,10 @@ func _stop_queue() -> void:
 func _process(dt: float) -> void:
 	if ch:
 		ch.rotation.y = lerp_angle(ch.rotation.y, turn, minf(1.0, dt * 8.0))
+	# telas e imagens do saguão carregando em segundo plano (depois que o saguão já apareceu)
+	_warm_t += dt
+	if _warm_t > 1.5:
+		LKEEP.step()
 	if not searching:
 		return
 	if social.soc.in_team() and not social.soc.all_ready():

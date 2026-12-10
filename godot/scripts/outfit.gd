@@ -303,7 +303,17 @@ static func apply_pants(root: Node3D, id: String) -> void:
 		mat.set_shader_parameter("usa_ossos", 1.0)
 	mi.material_override = mat
 	PANO.vestir(root, mi, "cal", mat)
+	_sob(body)
 	_pele(body)
+
+## calça por baixo da camiseta: perde dela na profundidade da barra para cima ("sob" em calca.gdshader e
+## vortice.gdshader); sem camiseta fica como é
+static func _sob(body: MeshInstance3D) -> void:
+	var cal := body.get_parent().get_node_or_null("Calca") as MeshInstance3D
+	if cal == null or not (cal.material_override is ShaderMaterial):
+		return
+	var cam := body.get_parent().get_node_or_null("Camiseta")
+	(cal.material_override as ShaderMaterial).set_shader_parameter("sob", 1.0 if cam != null else 0.0)
 
 ## calça: do cós (WAIST) até a barra (CUFF); fica mais solta da coxa para baixo e abre um pouco na barra
 static func _pants_fn(p: Vector3, bname: String, legs: Dictionary, cuff := CUFF, solta := 1.0, dentro := false) -> PackedFloat32Array:
@@ -439,6 +449,7 @@ static func apply(root: Node3D, id: String) -> void:
 		old.queue_free()
 	PANO.tirar(root, "cam")
 	if id == "" or not SHIRTS.has(id):
+		_sob(body)
 		_pele(body)
 		return
 	var it: Dictionary = SHIRTS[id]
@@ -471,6 +482,7 @@ static func apply(root: Node3D, id: String) -> void:
 	mat.set_shader_parameter("brilho", float(it.get("brilho", 0.0)))
 	mi.material_override = mat
 	PANO.vestir(root, mi, "cam", mat)
+	_sob(body)
 	_pele(body)
 
 static func _body(root: Node) -> MeshInstance3D:
@@ -627,16 +639,24 @@ static func _part(a: Array, body: MeshInstance3D, o: Dictionary, fn: Callable, p
 		var nr := Vector3.ZERO
 		var ws := 0.0
 		var n0: Vector3 = (nsum[Vector3i((V[i] * 20.0).round())] as Vector3).normalized()
+		# com o caimento pronto, cortes e desenho do pano (dobras, trama, barra, costuras, bolsos, estampa, frente/lado)
+		# seguem a posição e a normal do próprio pano, que são lisas. Pela pele, onde o pano passa por cima de um vinco
+		# (cós e frente da cueca do modelo, umbigo) vários pontos da pele caem quase no mesmo lugar do pano: o desenho se
+		# espremia ali e o contorno do corpo aparecia pela roupa, como um risco transparente
+		var vv: Vector3 = V[i]
+		if pronto:
+			n0 = pn[i]
+			vv = V[i] + pd[i]
 		for k in nb:
 			var w := float(W[i * nb + k])
 			if w <= 0.0:
 				continue
 			var x: Array = xf[int(B[i * nb + k])]
 			var rb: Basis = x[0]
-			pr += w * (rb * (V[i] - (x[1] as Vector3)) + (x[2] as Vector3))
+			pr += w * (rb * (vv - (x[1] as Vector3)) + (x[2] as Vector3))
 			nr += w * (rb * n0)
 			ws += w
-		PR[i] = pr / ws if ws > 0.0 else V[i]
+		PR[i] = pr / ws if ws > 0.0 else vv
 		NR[i] = nr.normalized() if ws > 0.0 else n0
 	# campo "dentro da camiseta" (> 0 dentro): barra, gola e ponta da manga. Os triângulos que cruzam a costura são cortados
 	# exatamente em f = 0, então as bordas saem lisas mesmo com a malha do corpo sendo grossa.

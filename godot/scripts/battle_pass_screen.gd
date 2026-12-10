@@ -61,6 +61,8 @@ func _ready() -> void:
 	_build()
 	_refresh()
 	_jump_rows()
+	for tr in _rows:
+		_near(tr)
 	var B := BP.data()
 	if BP.level() > int(B.get("seen", 1)):
 		_level_up(BP.level())
@@ -299,9 +301,10 @@ func _track_panel(tr: String, pos: Vector2, sz: Vector2) -> void:
 	clip.add_child(content)
 	var keys: Array = (S[tr] as Dictionary).keys()
 	keys.sort()
+	# cada cartão só é montado quando chega perto da parte visível da fileira (_near): abrir a tela não monta os 200
 	var cards := []
 	for i in keys.size():
-		cards.append(_card(content, tr, int(keys[i]), Vector2(i * (CW + GAP), 0)))
+		cards.append({"lv": int(keys[i]), "tr": tr, "i": i, "st": -1})
 	content.size = Vector2(keys.size() * (CW + GAP), CH)
 	var R := {"clip": clip, "content": content, "scroll": 0.0, "vel": 0.0, "cards": cards, "panel": p,
 		"max": maxf(0.0, content.size.x - clip.size.x)}
@@ -361,14 +364,8 @@ func _refresh() -> void:
 	for tr in _rows:
 		var got := 0
 		for cd in _rows[tr].cards:
-			var st := BP.state(tr, int(cd.lv))
-			(cd.lock as Control).visible = st == 0 or st == 3
-			(cd.ic as Control).modulate.a = 0.35 if st == 0 or st == 3 else 1.0
-			(cd.shade as Control).visible = st == 2
-			(cd.chk as Control).visible = st == 2
-			(cd.strip as Control).visible = st == 1
-			(cd.sub as Control).visible = st != 1
-			if st == 2:
+			_state(cd)
+			if int(cd.st) == 2:
 				got += 1
 		var cn: Label = (_rows[tr].panel as Control).get_node("Cnt")
 		cn.text = "%d de %d coletados" % [got, (_rows[tr].cards as Array).size()]
@@ -415,6 +412,40 @@ func _refresh() -> void:
 		_tex(_next_ic, IC[0], Vector2(8, 8), _next_ic.size - Vector2(16, 16), IC[1])
 	_time_lb.text = "TERMINA EM %s" % BP.left_text()
 
+## estado do cartão (bloqueado / liberado para coletar / coletado) e o visual dele, se já foi montado
+func _state(cd: Dictionary) -> void:
+	var st := BP.state(String(cd.tr), int(cd.lv))
+	cd.st = st
+	if not cd.has("c"):
+		return
+	(cd.lock as Control).visible = st == 0 or st == 3
+	(cd.ic as Control).modulate.a = 0.35 if st == 0 or st == 3 else 1.0
+	(cd.shade as Control).visible = st == 2
+	(cd.chk as Control).visible = st == 2
+	(cd.strip as Control).visible = st == 1
+	(cd.sub as Control).visible = st != 1
+	if st != 1:
+		var sb: StyleBoxFlat = (cd.c as Panel).get_theme_stylebox("panel")
+		sb.border_color = EDGE
+		sb.set_border_width_all(2)
+
+## monta os cartões que estão na parte visível da fileira (e um de cada lado)
+func _near(tr: String) -> void:
+	var R: Dictionary = _rows[tr]
+	var cards: Array = R.cards
+	if cards.is_empty():
+		return
+	var step := CW + GAP
+	var w: float = (R.clip as Control).size.x
+	var i0 := maxi(0, int(floor(float(R.scroll) / step)) - 1)
+	var i1 := mini(cards.size() - 1, int(ceil((float(R.scroll) + w) / step)) + 1)
+	for i in range(i0, i1 + 1):
+		var cd: Dictionary = cards[i]
+		if cd.has("c"):
+			continue
+		cd.merge(_card(R.content, tr, int(cd.lv), Vector2(i * step, 0)))
+		_state(cd)
+
 func _next_reward(lv: int) -> Dictionary:
 	for tr in ["zone", "dead"]:
 		var keys: Array = (S[tr] as Dictionary).keys()
@@ -447,17 +478,15 @@ func _process(dt: float) -> void:
 			R.scroll = clampf(float(R.scroll) + float(R.vel) * dt, 0.0, float(R.max))
 			R.vel = float(R.vel) * pow(0.04, dt)
 		(R.content as Control).position.x = -float(R.scroll)
-		# cartões liberados piscam a borda
+		_near(tr)
+		# cartões liberados piscam a borda (só eles: mexer no estilo de todos a cada quadro redesenhava a fileira inteira)
 		var a := 0.55 + 0.45 * sin(_t * 5.0)
+		var acc := GOLD if tr == "dead" else CYAN
 		for cd in R.cards:
-			var sb: StyleBoxFlat = (cd.c as Panel).get_theme_stylebox("panel")
-			if (cd.strip as Control).visible:
-				var acc := GOLD if tr == "dead" else CYAN
+			if int(cd.st) == 1 and cd.has("c"):
+				var sb: StyleBoxFlat = (cd.c as Panel).get_theme_stylebox("panel")
 				sb.border_color = Color(acc.r, acc.g, acc.b, a)
 				sb.set_border_width_all(3)
-			else:
-				sb.border_color = EDGE
-				sb.set_border_width_all(2)
 	for b in _dead_box.get_children():
 		if b.has_meta("pulse"):
 			b.modulate = Color(1, 1, 1).lerp(Color(1.2, 1.1, 0.9), 0.5 + 0.5 * sin(_t * 4.0))
@@ -504,11 +533,12 @@ func _tap(tr: String, x: float) -> void:
 	var r := BP.claim(tr, int(cd.lv))
 	if r.is_empty():
 		return
-	var c: Control = cd.c
-	c.pivot_offset = c.size * 0.5
-	var tw := create_tween()
-	tw.tween_property(c, "scale", Vector2(1.12, 1.12), 0.08)
-	tw.tween_property(c, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	if cd.has("c"):
+		var c: Control = cd.c
+		c.pivot_offset = c.size * 0.5
+		var tw := create_tween()
+		tw.tween_property(c, "scale", Vector2(1.12, 1.12), 0.08)
+		tw.tween_property(c, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	_show_toast([r])
 	var lv0 := int(BP.data().get("seen", 1))
 	_refresh()

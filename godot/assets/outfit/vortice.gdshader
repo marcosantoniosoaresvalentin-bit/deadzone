@@ -16,6 +16,7 @@ uniform vec3 cor_a = vec3(0.1, 0.92, 1.0);    // ciano
 uniform vec3 cor_b = vec3(0.62, 0.25, 1.0);   // violeta
 uniform vec3 ouro = vec3(0.95, 0.68, 0.22);
 uniform float forca = 3.2;                    // intensidade do brilho
+uniform float sob = 0.0;                      // calça por baixo de uma camiseta (scripts/outfit.gd)
 
 // membros que empurram o pano para fora (scripts/pano.gd põe a cada quadro; espaço do modelo, cm): cilindro de a até b
 // (pontas retas; a.w negativo: meia esfera em a) com raio de |a.w| até b.w. Cada vértice traz a distância dele até cada
@@ -75,7 +76,11 @@ void vertex() {
 		POSITION = PROJECTION_MATRIX * vp;
 	} else {
 		VERTEX = empurra(VERTEX, CUSTOM0, CUSTOM1);
-		POSITION = PROJECTION_MATRIX * (MODELVIEW_MATRIX * vec4(VERTEX, 1.0));
+		// por baixo da parte de cima a calça perde por mais 1,2 cm na profundidade (como em calca.gdshader); só na câmera
+		vec4 vp = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
+		float kb = sob * smoothstep(87.0, 89.5, rp.z) * step(0.5, abs(PROJECTION_MATRIX[2][3]));
+		vp.xyz += normalize(vp.xyz) * (kb * 1.2 * length(MODELVIEW_MATRIX[0].xyz));
+		POSITION = PROJECTION_MATRIX * vp;
 	}
 }
 
@@ -93,9 +98,11 @@ float boxd(vec2 p, vec2 a, vec2 b, float r) {
 	return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - r;
 }
 
-// linha fina (d = distância em cm): 1 no meio, some em w
-float line(float d, float w) {
-	return 1.0 - smoothstep(w * 0.5, w, d);
+// linha fina (d = distância em cm): 1 no meio, some em w. px = tamanho de um pixel da tela no pano (cm): com o pixel
+// maior que a linha ela fica mais larga e mais fraca (a mesma quantidade de cor) em vez de virar pontinhos que piscam
+float line(float d, float w, float px) {
+	float e = max(px, 1e-3);
+	return (1.0 - smoothstep(w * 0.5, w + e, d)) * clamp(1.5 * w / e, 0.0, 1.0);
 }
 
 // trama de carbono em hexágonos (p em cm): 0 no meio da célula, 1 na borda
@@ -117,7 +124,23 @@ float hexd(vec2 p, float r) {
 	return max(dot(p, vec2(0.8660254, 0.5)), p.y) - r;
 }
 
+// brilho de borda do pano. A Godot soma RIM * (1 - N.V)^((1 - aspereza) * 16) * luz, sem sombra e sem N.L: com o pano
+// quase de frente para a câmera cada curva pequena (dobras, barriga, cós e frente da cueca do modelo por baixo) clareava
+// ou escurecia, e o contorno do corpo e as dobras viravam riscos claros. Aqui todo o pano de frente recebe o mesmo tanto
+// (a média de antes) e só a borda cresce como antes. Devolve o fator do RIM
+float rim_pano(float nv, float rough) {
+	nv = clamp(nv, 1e-4, 1.0);
+	float e = max(0.0, (1.0 - rough) * 16.0);
+	float rl = pow(max(1e-4, 1.0 - nv), e);
+	// média do que a Godot daria de N.V = 0,75 até 1
+	float alvo = mix(pow(0.25, e) / (e + 1.0), rl, smoothstep(0.75, 0.45, nv));
+	// a conta é a mesma da Godot, então a divisão é exata (rl nunca fica abaixo de 1e-4^e). Pano liso (metal): a borda da
+	// Godot já é estreita e fica como está
+	return e > 2.5 ? 1.0 : alvo / max(rl, 1e-12);
+}
+
 void fragment() {
+	float px = max(length(dFdx(rp)), length(dFdy(rp)));
 	float side = clamp(sd * 1.4 - 0.2, 0.0, 1.0);
 	float front = smoothstep(-0.2, -0.45, ny);
 	float back = smoothstep(0.2, 0.45, ny);
@@ -126,7 +149,8 @@ void fragment() {
 
 	// ---- tecido: carbono escuro com a trama aparecendo na luz ----
 	vec2 tp = mix(vec2(rp.x, rp.z), vec2(rp.y, rp.z), side);
-	float hw = hexw(tp);
+	// de longe os hexágonos (1,15 cm) ficam menores que um pixel e piscam: vira a média da trama
+	float hw = mix(hexw(tp), 0.3, smoothstep(0.12, 0.4, px));
 	vec3 col = vec3(0.035, 0.038, 0.048) * (0.85 + 0.5 * hw);
 	float h = hw * 0.04;
 	float rough = 0.62 + 0.2 * hw;
@@ -147,19 +171,19 @@ void fragment() {
 				// placa do peito e placas do abdômen
 				float pc = boxd(q, vec2(-15.0, 118.0), vec2(15.0, 147.0), 3.0);
 				plate += front * step(pc, 0.0);
-				seam += front * line(abs(pc), 0.45);
-				gold += front * line(abs(pc + 0.6), 0.35);
+				seam += front * line(abs(pc), 0.45, px);
+				gold += front * line(abs(pc + 0.6), 0.35, px);
 				for (int i = 0; i < 3; i++) {
 					float z0 = 112.5 - float(i) * 7.0;
 					float pa = boxd(q, vec2(-10.5, z0 - 6.0), vec2(10.5, z0), 1.2);
 					plate += front * step(pa, 0.0) * 0.7;
-					seam += front * line(abs(pa), 0.4);
+					seam += front * line(abs(pa), 0.4, px);
 				}
 				// núcleo (o vórtice): moldura hexagonal dourada, três braços de energia girando e o centro que bate
 				vec2 c = q - vec2(0.0, 134.0);
 				float rr = length(c);
 				float frame = abs(hexd(c, 5.6));
-				gold += front * line(frame, 0.8);
+				gold += front * line(frame, 0.8, px);
 				plate += front * step(hexd(c, 5.6), 0.0);
 				float ang = atan(c.y, c.x);
 				float spiral = sin(ang * 3.0 + rr * 0.9 - TIME * 3.0);
@@ -172,24 +196,24 @@ void fragment() {
 					float fs = float(s);
 					float v = min(seg(q, vec2(fs * 5.6, 136.5), vec2(fs * 9.5, 141.0)), seg(q, vec2(fs * 9.5, 141.0), vec2(fs * 17.0, 145.5)));
 					v = min(v, min(seg(q, vec2(fs * 4.6, 130.0), vec2(fs * 11.5, 121.0)), seg(q, vec2(fs * 11.5, 121.0), vec2(fs * 12.5, 88.0))));
-					glow += front * line(v, 0.5) * (0.8 + 2.4 * flow);
+					glow += front * line(v, 0.5, px) * (0.8 + 2.4 * flow);
 					// nós nas curvas das veias
-					glow += front * (line(length(q - vec2(fs * 9.5, 141.0)), 0.9) + line(length(q - vec2(fs * 11.5, 121.0)), 0.9)) * 1.2;
+					glow += front * (line(length(q - vec2(fs * 9.5, 141.0)), 0.9, px) + line(length(q - vec2(fs * 11.5, 121.0)), 0.9, px)) * 1.2;
 				}
 			}
 			if (back > 0.0) {
 				vec2 q = vec2(rp.x, rp.z);
 				// coluna de energia com vértebras e duas saídas de ar nas omoplatas
 				float sp = seg(q, vec2(0.0, 150.0), vec2(0.0, 91.0));
-				glow += back * line(sp, 0.55) * (0.8 + 2.4 * flow);
+				glow += back * line(sp, 0.55, px) * (0.8 + 2.4 * flow);
 				float vt = abs(fract(rp.z / 7.0) - 0.5) * 7.0;
-				glow += back * line(max(abs(rp.x) - 1.4, vt - 0.6), 0.5) * step(91.0, rp.z) * step(rp.z, 150.0) * 1.4;
+				glow += back * line(max(abs(rp.x) - 1.4, vt - 0.6), 0.5, px) * step(91.0, rp.z) * step(rp.z, 150.0) * 1.4;
 				for (int s = -1; s <= 1; s += 2) {
 					float fs = float(s);
 					float vb = boxd(vec2(q.x - fs * (q.y - 124.0) * 0.18, q.y), vec2(fs * 7.5 - 3.0, 124.0), vec2(fs * 7.5 + 3.0, 143.0), 1.5);
 					plate += back * step(vb, 0.0);
-					seam += back * line(abs(vb), 0.45);
-					float slats = line(abs(fract(rp.z / 2.2) - 0.5) * 2.2, 0.5) * step(vb, -0.6);
+					seam += back * line(abs(vb), 0.45, px);
+					float slats = line(abs(fract(rp.z / 2.2) - 0.5) * 2.2, 0.5, px) * step(vb, -0.6);
 					glow += back * slats * (0.6 + 1.2 * beat);
 				}
 			}
@@ -199,18 +223,18 @@ void fragment() {
 			// barra: faixa escura com filete de energia
 			float dh = rp.z - 88.0;
 			col *= 0.7 + 0.3 * smoothstep(2.0, 2.4, dh);
-			glow += line(abs(dh - 2.9), 0.35) * 0.9;
+			glow += line(abs(dh - 2.9), 0.35, px) * 0.9;
 			// lateral: veia que desce da axila
-			glow += smoothstep(0.65, 0.85, sd) * line(abs(rp.y + 0.5), 0.45) * step(90.0, rp.z) * step(rp.z, 128.0) * (0.6 + 2.0 * flow);
+			glow += smoothstep(0.65, 0.85, sd) * line(abs(rp.y + 0.5), 0.45, px) * step(90.0, rp.z) * step(rp.z, 128.0) * (0.6 + 2.0 * flow);
 		} else {
 			// mangas: ombreira (placa), dois anéis de energia, punho dourado
 			float L = t2v * sleeve;
 			plate += 1.0 - smoothstep(13.0, 13.4, L);
-			seam += line(abs(L - 13.2), 0.45);
-			gold += line(abs(L - 12.5), 0.35);
-			glow += (line(abs(L - 20.0), 0.45) + line(abs(L - 36.0), 0.45)) * (0.9 + 1.6 * beat);
+			seam += line(abs(L - 13.2), 0.45, px);
+			gold += line(abs(L - 12.5), 0.35, px);
+			glow += (line(abs(L - 20.0), 0.45, px) + line(abs(L - 36.0), 0.45, px)) * (0.9 + 1.6 * beat);
 			gold += 1.0 - smoothstep(1.4, 1.7, sleeve - L);
-			glow += line(abs(sleeve - L - 2.4), 0.35) * 1.2;
+			glow += line(abs(sleeve - L - 2.4), 0.35, px) * 1.2;
 		}
 	} else {
 		float wz = waist + 2.5 * smoothstep(0.0, 8.0, rp.y);
@@ -219,7 +243,7 @@ void fragment() {
 		// cinto: carbono com fivela dourada e filete de energia
 		if (rp.z > wz - 4.0) {
 			col = vec3(0.02, 0.02, 0.025);
-			glow += line(abs(rp.z - (wz - 2.0)), 0.35) * 1.1;
+			glow += line(abs(rp.z - (wz - 2.0)), 0.35, px) * 1.1;
 			float bk = boxd(vec2(rp.x, rp.z), vec2(-3.2, wz - 3.8), vec2(3.2, wz - 0.2), 0.6);
 			gold += front * step(bk, 0.0);
 			glow += front * (1.0 - smoothstep(-0.2, 0.3, hexd(vec2(rp.x, rp.z - (wz - 2.0)), 0.9))) * (1.5 + 2.0 * beat);
@@ -229,28 +253,28 @@ void fragment() {
 				// coxa: placa; joelho: anel de energia; canela: placa com veia no meio
 				float th = boxd(vec2(lx, rp.z), vec2(-5.0, 60.0), vec2(5.0, 84.0), 2.0);
 				plate += front * step(th, 0.0);
-				seam += front * line(abs(th), 0.45);
+				seam += front * line(abs(th), 0.45, px);
 				float kn = length(vec2(lx, rp.z - 49.0));
 				plate += front * step(kn, 4.2);
-				gold += front * line(abs(kn - 5.0), 0.35);
-				glow += front * line(abs(kn - 4.2), 0.6) * (1.0 + 2.0 * beat);
+				gold += front * line(abs(kn - 5.0), 0.35, px);
+				glow += front * line(abs(kn - 4.2), 0.6, px) * (1.0 + 2.0 * beat);
 				glow += front * (1.0 - smoothstep(1.0, 1.6, kn)) * 1.6;
 				float sh = boxd(vec2(lx, rp.z), vec2(-4.0, 16.0), vec2(4.0, 42.0), 2.0);
 				plate += front * step(sh, 0.0);
-				seam += front * line(abs(sh), 0.45);
-				glow += front * line(seg(vec2(lx, rp.z), vec2(0.0, 19.0), vec2(0.0, 40.0)), 0.5) * (0.8 + 2.4 * flow);
-				glow += front * line(seg(vec2(lx, rp.z), vec2(0.0, 63.0), vec2(0.0, 81.0)), 0.5) * (0.8 + 2.4 * flow);
+				seam += front * line(abs(sh), 0.45, px);
+				glow += front * line(seg(vec2(lx, rp.z), vec2(0.0, 19.0), vec2(0.0, 40.0)), 0.5, px) * (0.8 + 2.4 * flow);
+				glow += front * line(seg(vec2(lx, rp.z), vec2(0.0, 63.0), vec2(0.0, 81.0)), 0.5, px) * (0.8 + 2.4 * flow);
 			}
 			// veia na lateral, do cinto até a barra, com nós
 			float out_ = smoothstep(0.65, 0.85, sd) * step(9.0, ax);
-			glow += out_ * line(abs(rp.y + 0.5), 0.45) * step(cuff + 3.0, rp.z) * (0.7 + 2.4 * flow);
-			glow += out_ * line(length(vec2(rp.y + 0.5, mod(rp.z, 16.0) - 8.0)), 0.9) * 1.1;
+			glow += out_ * line(abs(rp.y + 0.5), 0.45, px) * step(cuff + 3.0, rp.z) * (0.7 + 2.4 * flow);
+			glow += out_ * line(length(vec2(rp.y + 0.5, mod(rp.z, 16.0) - 8.0)), 0.9, px) * 1.1;
 			// atrás do joelho e da panturrilha: vincos
-			seam += back * line(abs(rp.z - 48.0), 0.4);
+			seam += back * line(abs(rp.z - 48.0), 0.4, px);
 		}
 		// barra dourada
 		gold += 1.0 - smoothstep(1.6, 1.9, rp.z - cuff);
-		glow += line(abs(rp.z - cuff - 2.6), 0.35) * 1.0;
+		glow += line(abs(rp.z - cuff - 2.6), 0.35, px) * 1.0;
 	}
 
 	plate = clamp(plate, 0.0, 1.0);
@@ -264,7 +288,7 @@ void fragment() {
 	h += plate * 0.25 - seam * 0.35;
 	col *= 1.0 - seam * 0.6;
 	// dourado escovado
-	col = mix(col, ouro * (0.75 + 0.35 * sin(rp.x * 2.0 + rp.z * 3.0) * 0.5 + 0.2 * hw), gold);
+	col = mix(col, ouro * (0.75 + 0.35 * sin(rp.x * 2.0 + rp.z * 3.0) * 0.5 * (1.0 - smoothstep(0.4, 0.9, px)) + 0.2 * hw), gold);
 	metal = mix(metal, 0.9, gold);
 	rough = mix(rough, 0.3, gold);
 	// energia: ciano que vira violeta, a cor anda pelo corpo
@@ -283,11 +307,22 @@ void fragment() {
 	vec3 r2 = cross(NORMAL, dpx);
 	float det = dot(dpx, r1);
 	vec3 grad = sign(det) * (dhx * r1 + dhy * r2);
-	NORMAL = normalize(abs(det) * NORMAL - grad * 1.6);
+	// pano quase de lado para a câmera (borda da silhueta): o relevo pela tela vira ruído claro, então some. Também numa
+	// quina da malha (pano passando por cima do cós, barra dobrada): lá a face de verdade do triângulo fica longe da normal
+	// lisa, a conta acima dividia por quase zero e acendia pontinhos claros ao longo da quina. A inclinação do relevo
+	// nunca passa de uns 30 graus
+	vec3 fn = cross(dpx, dpy);
+	float fl = length(fn);
+	fn = fl > 1e-14 ? fn / fl : NORMAL;
+	grad *= smoothstep(0.08, 0.35, abs(dot(NORMAL, VIEW))) * smoothstep(0.08, 0.35, abs(dot(fn, VIEW)))
+		* smoothstep(0.55, 0.85, abs(dot(fn, NORMAL)));
+	vec3 tilt = grad * 1.6 / max(abs(det), 1e-14);
+	tilt *= min(1.0, 0.6 / max(length(tilt), 1e-6));
+	NORMAL = normalize(NORMAL - tilt);
 	ALBEDO = col;
 	METALLIC = metal;
 	ROUGHNESS = rough;
 	EMISSION = en * glow * forca * 0.5;
-	RIM = 0.3;
+	RIM = 0.3 * rim_pano(dot(NORMAL, VIEW), rough);
 	RIM_TINT = 0.5;
 }

@@ -1,0 +1,81 @@
+## O QUE AS TELAS DO SAGUÃO ABREM, CARREGADO EM SEGUNDO PLANO LOGO DEPOIS QUE O SAGUÃO APARECE: os scripts das telas
+## (loja, missões, passe, ranking, inventário, perfil, configurações, modos, amigos) e as imagens delas (fundos, cartões
+## da loja, caixas das missões, patentes, ícones das roupas e dos veículos). Antes cada tela lia tudo isso do disco no
+## toque: no celular a primeira abertura passava de meio segundo e o fundo das missões era lido de novo a cada vez.
+## Poucos arquivos por vez (o saguão continua leve). As imagens são soltas quando a partida começa (memória para ela) e
+## voltam a ser carregadas no saguão seguinte; os scripts ficam.
+extends RefCounted
+
+## pastas (só os arquivos de dentro, sem subpastas)
+const DIRS := ["res://assets/ui/missoes", "res://assets/ui/loja", "res://assets/ui/personagens", "res://assets/ui/armas",
+	"res://assets/ui/patentes", "res://assets/vehicles/skins/icones", "res://assets/icons"]
+## arquivos soltos; terminando em "_" = todos da pasta que começam assim
+const FILES := ["res://assets/ui/load1.jpg", "res://assets/ui/load0.jpg", "res://assets/ui/load2.jpg",
+	"res://assets/ui/moeda_dz_loja.png", "res://assets/ui/dinheiro.png", "res://assets/ui/moeda_dz.png",
+	"res://assets/outfit/coturno_mata_fechada_icone.png", "res://assets/pet/aguia_icone.png",
+	"res://scripts/missions_screen.gd", "res://scripts/battle_pass_screen.gd", "res://scripts/ranking.gd",
+	"res://scripts/ranks_screen.gd", "res://scripts/shop.gd", "res://scripts/recarga.gd", "res://scripts/wardrobe.gd",
+	"res://scripts/showroom.gd", "res://scripts/char_select.gd", "res://scripts/profile_screen.gd",
+	"res://scripts/settings_screen.gd", "res://scripts/mode_select.gd", "res://scripts/friends_screen.gd",
+	"res://scripts/eagle.gd", "res://scripts/autopick.gd"]
+## ícones das roupas (todos os *_icone.png da pasta)
+const ICONES := "res://assets/outfit"
+const EXT := ["png", "jpg", "jpeg", "svg", "webp", "gd"]
+const JUNTOS := 3              # carregando ao mesmo tempo
+
+static var keep := {}          # caminho -> recurso (segura na memória)
+static var _list := PackedStringArray()
+static var _next := 0
+static var _flying := PackedStringArray()
+
+static func paths() -> PackedStringArray:
+	if _list.is_empty():
+		var out := PackedStringArray()
+		# scripts primeiro (são as telas), depois as imagens
+		for f in FILES:
+			if f.ends_with(".gd") and ResourceLoader.exists(f):
+				out.append(f)
+		for f in FILES:
+			if not f.ends_with(".gd") and ResourceLoader.exists(f):
+				out.append(f)
+		for d in DIRS:
+			for n in ResourceLoader.list_directory(d):
+				if not n.ends_with("/") and n.get_extension().to_lower() in EXT:
+					out.append(d.path_join(n))
+		for n in ResourceLoader.list_directory(ICONES):
+			if n.ends_with("_icone.png"):
+				out.append(ICONES.path_join(n))
+		_list = out
+	return _list
+
+## a cada quadro do saguão: guarda o que ficou pronto e pede mais alguns (quando termina, não faz mais nada)
+static func step() -> void:
+	var ps := paths()
+	if _next >= ps.size() and _flying.is_empty():
+		return
+	var i := 0
+	while i < _flying.size():
+		var p := _flying[i]
+		var st := ResourceLoader.load_threaded_get_status(p)
+		if st == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			i += 1
+			continue
+		keep[p] = ResourceLoader.load_threaded_get(p) if st == ResourceLoader.THREAD_LOAD_LOADED else null
+		_flying.remove_at(i)
+	while _flying.size() < JUNTOS and _next < ps.size():
+		var p := ps[_next]
+		_next += 1
+		if keep.has(p):
+			continue
+		if ResourceLoader.has_cached(p):
+			keep[p] = load(p)          # já está na memória: só segura
+			continue
+		if ResourceLoader.load_threaded_request(p) == OK:
+			_flying.append(p)
+
+## a partida vai começar: solta as imagens (os scripts ficam); o próximo saguão carrega de novo
+static func release() -> void:
+	for p in keep.keys():
+		if not String(p).ends_with(".gd"):
+			keep.erase(p)
+	_next = 0

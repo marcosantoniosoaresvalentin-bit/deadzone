@@ -19,6 +19,7 @@ uniform float punho = 0.0;           // barra de elástico canelado (jogger)
 uniform sampler2D ossos : source_color, filter_linear_mipmap;
 uniform float usa_ossos = 0.0;       // ossos das pernas na frente (conjunto Ceifador)
 uniform float brilho = 0.0;
+uniform float sob = 0.0;             // 1 = está por baixo de uma camiseta (scripts/outfit.gd)
 
 // membros que empurram o pano para fora (scripts/pano.gd põe a cada quadro; espaço do modelo, cm): cilindro de a até b
 // (pontas retas; a.w negativo: meia esfera em a) com raio de |a.w| até b.w. Cada vértice traz a distância dele até cada
@@ -59,6 +60,13 @@ void vertex() {
 	ny = COLOR.g * 2.0 - 1.0;
 	sd = COLOR.b;
 	VERTEX = empurra(VERTEX, CUSTOM0, CUSTOM1);
+	// por baixo da camiseta (da barra dela para cima) a calça perde por mais 1,2 cm na profundidade: a mesma posição
+	// na tela, só mais longe da câmera. O quadril da bermuda passa até 1,6 cm para fora do pano da camiseta, e o cós e
+	// o cinto apareciam em riscos escuros por ela. Só na câmera (na sombra do sol nada muda)
+	vec4 vp = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
+	float kb = sob * smoothstep(87.0, 89.5, rp.z) * step(0.5, abs(PROJECTION_MATRIX[2][3]));
+	vp.xyz += normalize(vp.xyz) * (kb * 1.2 * length(MODELVIEW_MATRIX[0].xyz));
+	POSITION = PROJECTION_MATRIX * vp;
 }
 
 // distância de um ponto até a borda de uma caixa (negativo dentro)
@@ -69,12 +77,41 @@ float box(vec2 p, vec2 a, vec2 b) {
 	return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0);
 }
 
+// linha de largura w (cm) a d cm do meio dela, sem serrilhado (px = tamanho de um pixel da tela no pano, cm): com o
+// pixel maior que a linha ela fica mais larga e mais fraca (a mesma quantidade de cor), em vez de virar pontinhos
+// que piscam
+float linha_aa(float d, float w, float px) {
+	float e = max(px, 1e-3);
+	return (1.0 - smoothstep(0.5 * (w - e), 0.5 * (w + e), abs(d))) * clamp(w / e, 0.0, 1.0);
+}
+
+// pontos da costura (tracejado de período 1 em s; ps = um pixel na mesma medida): de longe vira a média
+float pontos(float s, float ps) {
+	return mix(step(0.45, fract(s)), 0.55, smoothstep(0.3, 0.6, ps));
+}
+
 // costura pontilhada a "at" cm de uma borda (d = distância até a borda, negativa dentro)
-float stitch(float d, float at, vec3 p) {
-	return (1.0 - smoothstep(0.05, 0.12, abs(d + at))) * step(0.45, fract((p.x + p.y + p.z) * 1.5));
+float stitch(float d, float at, vec3 p, float px) {
+	return linha_aa(d + at, 0.17, px) * pontos((p.x + p.y + p.z) * 1.5, px * 2.1);
+}
+
+// brilho de borda do pano. A Godot soma RIM * (1 - N.V)^((1 - aspereza) * 16) * luz, sem sombra e sem N.L: com o pano
+// quase de frente para a câmera cada curva pequena (dobras, barriga, cós e frente da cueca do modelo por baixo) clareava
+// ou escurecia, e o contorno do corpo e as dobras viravam riscos claros. Aqui todo o pano de frente recebe o mesmo tanto
+// (a média de antes) e só a borda cresce como antes. Devolve o fator do RIM
+float rim_pano(float nv, float rough) {
+	nv = clamp(nv, 1e-4, 1.0);
+	float e = max(0.0, (1.0 - rough) * 16.0);
+	float rl = pow(max(1e-4, 1.0 - nv), e);
+	// média do que a Godot daria de N.V = 0,75 até 1
+	float alvo = mix(pow(0.25, e) / (e + 1.0), rl, smoothstep(0.75, 0.45, nv));
+	// a conta é a mesma da Godot, então a divisão é exata (rl nunca fica abaixo de 1e-4^e). Pano liso (metal): a borda da
+	// Godot já é estreita e fica como está
+	return e > 2.5 ? 1.0 : alvo / max(rl, 1e-12);
 }
 
 void fragment() {
+	float px = max(length(dFdx(rp)), length(dFdy(rp)));
 	float side = smoothstep(0.6, 0.7, sd);
 	float wz = waist + 2.5 * smoothstep(0.0, 8.0, rp.y);     // cós (mais alto atrás)
 	// tecido: estampa projetada de frente/de trás e de lado (40 cm por repetição)
@@ -101,7 +138,7 @@ void fragment() {
 		shade *= mix(1.0, 0.86, front);
 		h += 0.12 * front;
 	}
-	sti += stitch(dk, 0.45, rp) * front * joelho;
+	sti += stitch(dk, 0.45, rp, px) * front * joelho;
 	// bolso cargo na lateral da coxa: caixa com lapela por cima
 	float dp = box(vec2(rp.y, rp.z), vec2(-6.5, 54.0), vec2(4.5, 70.0));
 	float dfl = box(vec2(rp.y, rp.z), vec2(-7.0, 66.0), vec2(5.0, 71.0));
@@ -114,7 +151,7 @@ void fragment() {
 			h += 0.25 * outer;
 			shade *= 1.0 - 0.3 * outer * smoothstep(-1.0, 0.0, -abs(rp.z - 66.0) + 0.6);  // sombra embaixo da lapela
 		}
-		sti += (stitch(dp, 0.4, rp) + stitch(dfl, 0.4, rp)) * outer;
+		sti += (stitch(dp, 0.4, rp, px) + stitch(dfl, 0.4, rp, px)) * outer;
 		// botão de pressão da lapela
 		float bt = length(vec2(rp.y + 1.0, rp.z - 67.2));
 		if (bt < 0.55) {
@@ -126,10 +163,10 @@ void fragment() {
 	float lp = dot(vec2(ax - 9.0, rp.z - 96.0), normalize(vec2(10.0, 5.0)));
 	if (front > 0.0 && rp.z > 85.0 && rp.z < wz - 3.6 && ax > 8.0 && ax < 15.5) {
 		shade *= 1.0 - 0.22 * front * (1.0 - smoothstep(0.0, 0.25, abs(lp)));
-		sti += stitch(-abs(lp), 0.5, rp) * front;
+		sti += stitch(-abs(lp), 0.5, rp, px) * front;
 	}
 	if (rp.z > 81.0 && rp.z < wz - 3.6) {
-		sti += (1.0 - smoothstep(0.05, 0.12, abs(rp.x - 2.9))) * step(0.45, fract(rp.z * 1.5)) * front * step(rp.z, 96.0);
+		sti += linha_aa(rp.x - 2.9, 0.17, px) * pontos(rp.z * 1.5, px * 1.5) * front * step(rp.z, 96.0);
 		shade *= 1.0 - 0.25 * front * (1.0 - smoothstep(0.0, 0.2, abs(rp.x))) ;
 	}
 	// bolsos de trás com lapela
@@ -141,23 +178,23 @@ void fragment() {
 			h += 0.2 * back;
 			shade *= 1.0 - 0.28 * back * smoothstep(-1.0, 0.0, -abs(rp.z - 89.0) + 0.6);
 		}
-		sti += (stitch(db, 0.4, rp) + stitch(dbf, 0.4, rp)) * back;
+		sti += (stitch(db, 0.4, rp, px) + stitch(dbf, 0.4, rp, px)) * back;
 	}
 	// barra: costura dupla
 	float dh = rp.z - cuff;
-	sti += (1.0 - smoothstep(0.05, 0.12, abs(dh - 1.6))) * step(0.45, fract((rp.x + rp.y) * 1.5));
-	sti += (1.0 - smoothstep(0.05, 0.12, abs(dh - 2.1))) * step(0.45, fract((rp.x + rp.y) * 1.5));
+	sti += (linha_aa(dh - 1.6, 0.17, px) + linha_aa(dh - 2.1, 0.17, px)) * pontos((rp.x + rp.y) * 1.5, px * 2.1);
 	shade *= 0.8 + 0.2 * smoothstep(0.0, 0.8, dh);
-	// dobras: pano amontoado na barra, atrás do joelho, na virilha e no quadril
-	h += smoothstep(cuff + 17.0, cuff + 2.0, rp.z) * sin(rp.z * 1.25 + sin(rp.x * 0.5 + rp.y * 0.4) * 1.6) * 0.35;
+	// dobras: pano amontoado na barra (calça comprida; na bermuda a barra fica solta e quase lisa: as dobras viravam
+	// listras claras atravessadas na perna), atrás do joelho, na virilha e no quadril
+	h += smoothstep(cuff + 17.0, cuff + 2.0, rp.z) * sin(rp.z * 1.25 + sin(rp.x * 0.5 + rp.y * 0.4) * 1.6) * mix(0.3, 0.06, smoothstep(20.0, 35.0, cuff));
 	h += back * smoothstep(5.0, 0.0, abs(rp.z - 48.0)) * sin(rp.z * 1.9 + rp.x * 0.3) * 0.3;
-	h += front * smoothstep(9.0, 0.0, abs(rp.z - 83.0)) * smoothstep(12.0, 3.0, ax) * sin((rp.z + ax * 1.3) * 0.9) * 0.3;
+	h += front * smoothstep(9.0, 0.0, abs(rp.z - 83.0)) * smoothstep(12.0, 3.0, ax) * sin((rp.z + ax * 1.3) * 0.9) * 0.14;
 	h += sin(rp.z * 0.45 + rp.x * 0.2) * 0.05;
 	col *= shade;
 	// cinto tático: fita preta com fivela de metal na frente e passadores camuflados por cima
 	if (cinto > 0.5 && rp.z > wz - 3.7) {
 		vec3 web = vec3(0.05, 0.05, 0.05) * (0.8 + 0.5 * texture(malha, vec2(rp.x * 2.0, rp.z) * 0.2).r);
-		float loop = (1.0 - step(0.6, abs(ax - 8.5))) + (1.0 - step(0.6, abs(ax - 15.0))) + back * (1.0 - step(0.6, ax));
+		float loop = linha_aa(ax - 8.5, 1.2, px) + linha_aa(ax - 15.0, 1.2, px) + back * linha_aa(ax, 1.2, px);
 		col = mix(web, col, clamp(loop, 0.0, 1.0));
 		h += 0.25 + 0.15 * clamp(loop, 0.0, 1.0);
 		float bk = box(vec2(rp.x, rp.z), vec2(-3.3, wz - 3.9), vec2(3.3, wz + 0.2));
@@ -168,22 +205,27 @@ void fragment() {
 	}
 	// cós de elástico (sem cinto): faixa canelada com cordão na frente
 	if (cinto < 0.5 && rp.z > wz - 4.0) {
-		col *= 0.8 + 0.25 * (0.5 + 0.5 * sin(rp.x * 5.0 + rp.y * 5.0));
+		// canelado (período de 0,9 cm): de longe vira a média, senão pisca em listras
+		col *= 0.8 + 0.25 * (0.5 + 0.5 * sin(rp.x * 5.0 + rp.y * 5.0) * (1.0 - smoothstep(0.2, 0.4, px)));
 		h += 0.2;
-		float cd = front * (1.0 - smoothstep(0.25, 0.45, abs(rp.z - (wz - 2.0) + 0.0) + max(0.0, ax - 2.5) * 0.8));
+		float ec = max(px, 0.2);
+		float cd = front * (1.0 - smoothstep(0.35 - 0.5 * ec, 0.35 + 0.5 * ec, abs(rp.z - (wz - 2.0) + 0.0) + max(0.0, ax - 2.5) * 0.8))
+			* clamp(0.7 / ec, 0.0, 1.0);
 		col = mix(col, vec3(0.85, 0.83, 0.8), cd * step(ax, 4.5));
-		col = mix(col, vec3(0.85, 0.83, 0.8), front * step(ax, 2.8) * step(abs(ax - 1.8), 0.35) * step(wz - 10.0, rp.z) * step(rp.z, wz - 2.0));
+		col = mix(col, vec3(0.85, 0.83, 0.8), front * linha_aa(ax - 1.8, 0.7, px) * step(wz - 10.0, rp.z) * step(rp.z, wz - 2.0));
 	}
 	// barra de elástico canelado (jogger)
 	if (punho > 0.0 && rp.z < cuff + 5.0) {
-		col *= 0.78 + 0.3 * (0.5 + 0.5 * sin((rp.x + rp.y) * 4.5));
+		col *= 0.78 + 0.3 * (0.5 + 0.5 * sin((rp.x + rp.y) * 4.5) * (1.0 - smoothstep(0.22, 0.45, px)));
 		h += 0.15;
 	}
 	// filete na lateral (do cós até a barra)
 	if (vivo.a > 0.0) {
 		float vb = smoothstep(0.75, 0.85, sd) * step(cuff + (punho > 0.0 ? 5.0 : 0.0), rp.z) * step(rp.z, wz - 4.0);
 		float vy = abs(rp.y + 0.5);
-		col = mix(col, vivo.rgb, vb * (1.0 - smoothstep(vivo.a - 0.2, vivo.a + 0.2, vy)));
+		// mais fino que um pixel: fica mais largo e mais fraco (a mesma quantidade de cor), sem virar pontinhos
+		float ev = max(px, 0.4);
+		col = mix(col, vivo.rgb, vb * (1.0 - smoothstep(vivo.a - 0.5 * ev, vivo.a + 0.5 * ev, vy)) * clamp(2.0 * vivo.a / ev, 0.0, 1.0));
 	}
 	// ossos das pernas (frente): fêmur, patela, tíbia; o contorno vermelho acende
 	vec3 em = vec3(0.0);
@@ -210,11 +252,22 @@ void fragment() {
 	vec3 r2 = cross(NORMAL, dpx);
 	float det = dot(dpx, r1);
 	vec3 grad = sign(det) * (dhx * r1 + dhy * r2);
-	NORMAL = normalize(abs(det) * NORMAL - grad * 1.6);
+	// pano quase de lado para a câmera (borda da silhueta): o relevo pela tela vira ruído claro, então some. Também numa
+	// quina da malha (pano passando por cima do cós, barra dobrada): lá a face de verdade do triângulo fica longe da normal
+	// lisa, a conta acima dividia por quase zero e acendia pontinhos claros ao longo da quina. A inclinação do relevo
+	// nunca passa de uns 30 graus
+	vec3 fn = cross(dpx, dpy);
+	float fl = length(fn);
+	fn = fl > 1e-14 ? fn / fl : NORMAL;
+	grad *= smoothstep(0.08, 0.35, abs(dot(NORMAL, VIEW))) * smoothstep(0.08, 0.35, abs(dot(fn, VIEW)))
+		* smoothstep(0.55, 0.85, abs(dot(fn, NORMAL)));
+	vec3 tilt = grad * 1.6 / max(abs(det), 1e-14);
+	tilt *= min(1.0, 0.6 / max(length(tilt), 1e-6));
+	NORMAL = normalize(NORMAL - tilt);
 	ALBEDO = col;
 	EMISSION = em;
 	ROUGHNESS = 0.9;
 	SPECULAR = 0.25;
-	RIM = 0.25;
+	RIM = 0.25 * rim_pano(dot(NORMAL, VIEW), 0.9);
 	RIM_TINT = 0.6;
 }
