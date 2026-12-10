@@ -228,6 +228,8 @@ func _event(d: Dictionary) -> void:
 				player.fling(Vector3(v[0], v[1], v[2]), float(d.get("d", 0.0)), String(d.get("by", "")))
 		"kill":                                     # derrubei um bot (o dono avisa)
 			if to == me:
+				if gun:
+					gun.kill_confirmed("b:" + String(d.get("n", "")))
 				bots.kills += 1
 				if bots.on_player_kill.is_valid():
 					bots.on_player_kill.call(String(d.n))

@@ -184,11 +184,13 @@ func _rx(k: String, m: Dictionary) -> void:
 		var hp0: float = player.hp
 		player.hurt(float(m.get("d", 0)), bool(m.get("h", false)))
 		if player.dead and hp0 > 0.0:
-			_pub("k/" + String(m.get("from", "")), {"n": Game.profile.name})
+			_pub("k/" + String(m.get("from", "")), {"n": Game.profile.name, "id": id})
 			if on_killed.is_valid():
 				on_killed.call(String(m.get("n", "Jogador")), false)
 	elif k == "k/" + id:                  # derrubei alguém
 		kills += 1
+		if gun and m.has("id"):
+			gun.kill_confirmed("p:" + String(m.id))
 		if on_killed.is_valid():
 			on_killed.call(String(m.get("n", "Jogador")), true)
 

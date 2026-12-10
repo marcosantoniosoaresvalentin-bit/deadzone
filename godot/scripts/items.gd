@@ -196,14 +196,14 @@ const WEAPONS := {
 			[-1.12, 0.47, 1.53], [1.12, -0.81, -1.45], [-1.12, -0.81, -1.45], [0.0, 0.42, -1.7]],
 		"BO": 3.8, "CH": [-1.2, 3.2, 0.0], "EJ": [4.3, 2.1, 1.42],
 		"CT": "res://assets/weapons/estojo9dz.res", "CS": "estojo_chao"},
-	"sniper_rifle_west": {"kind": "sniper", "name": "M110", "snd": "tikka", "pitch": 0.96, "cal": "a762", "mag": 10, "dmg": 62.0, "rate": 0.45, "range": 380.0, "reload": 2.9, "auto": false, "recoil": 2.6,
+	"sniper_rifle_west": {"kind": "sniper", "name": "M110", "snd": "tikka", "pitch": 0.96, "cal": "a762", "mag": 10, "dmg": 62.0, "rate": 0.45, "range": 380.0, "VEL": 800.0, "reload": 2.9, "auto": false, "recoil": 2.6,
 		"G": [-18.5, -7.0], "F": [12.5, -3.0], "S": [-17.7, 6.3], "R": [-7.5, 3.5], "M": [58.2, 0.0],
 		# modelo próprio (tools/build_m110.gd): centro do furo da alça dióptrica SR e ponto âmbar da massa de túnel SF
 		"SR": [-17.7, 6.3], "SF": [32.9, 6.3], "RT": 3.5, "ER": 7.0, "IF": 36.0, "MS": 6.8,
 		"GA": [-17.93, -5.0, -20.03, -12.0], "GW": [2.2, 1.5], "GC": -7.6, "GK": [0.8, 3.0], "GP": 0.0,
 		"GI": [-10.45, -4.8, -0.8], "GT": [-15.6, -4.3, -2.35],
 		"HG": [2.7, 35.0, -0.1, 2.35], "HK": [-3.3, 1.65], "HP": 20.0, "HF": 25.0, "HT": [4.0, 0.3, -2.9]},
-	"sniper_rifle_east": {"kind": "sniper", "name": "SVD", "snd": "mosin", "pitch": 1.0, "cal": "a762", "mag": 10, "dmg": 66.0, "rate": 0.5, "range": 380.0, "reload": 3.0, "auto": false, "recoil": 2.8,
+	"sniper_rifle_east": {"kind": "sniper", "name": "SVD", "snd": "mosin", "pitch": 1.0, "cal": "a762", "mag": 10, "dmg": 66.0, "rate": 0.5, "range": 380.0, "VEL": 820.0, "reload": 3.0, "auto": false, "recoil": 2.8,
 		"G": [-27.12, -7.0], "F": [14.5, -2.0], "S": [-3.3, 5.8], "R": [-15.1, 4.05], "M": [60.7, 0.0],
 		# modelo próprio (tools/build_svd.gd): entalhe em U da alça SR (na frente da caixa) e ponto âmbar da massa de
 		# anel SF; o punho fica dentro da coronha esqueleto (GA) e a mão esquerda segura o guarda-mão laminado (HG).
@@ -220,7 +220,7 @@ const WEAPONS := {
 		"GA": [-26.18, -4.4, -28.87, -11.8], "GW": [2.05, 1.4], "GC": -7.0, "GK": [0.8, 3.0], "GP": 0.0,
 		"GI": [-19.25, -4.75, -0.8], "GT": [-26.27, -4.1, -2.35],
 		"HG": [3.5, 23.8, 0.65, 2.15], "HK": [-3.4, 1.7], "HP": 20.0, "HF": 25.0, "HT": [4.0, 0.3, -2.75]},
-	"sniper_material_west": {"kind": "sniper", "name": "M82", "snd": "savage", "pitch": 1.0, "cal": "a50", "mag": 5, "dmg": 120.0, "rate": 1.25, "range": 500.0, "reload": 3.6, "auto": false, "recoil": 4.5,
+	"sniper_material_west": {"kind": "sniper", "name": "M82", "snd": "savage", "pitch": 1.0, "cal": "a50", "mag": 5, "dmg": 120.0, "rate": 1.25, "range": 500.0, "VEL": 880.0, "reload": 3.6, "auto": false, "recoil": 4.5,
 		"G": [-31.28, -8.0], "F": [9.0, -2.85], "S": [-33.2, 6.55], "R": [-18.5, 3.95], "M": [60.0, 0.0],
 		# modelo próprio (tools/build_m82.gd): centro do losango da alça SR (perto do olho) e ponto âmbar da massa SF;
 		# a mão esquerda segura o guarda-mão de treliça (HG). Pente de 5 separado (MP, boca em MG inclinada MK graus):
@@ -237,7 +237,7 @@ const WEAPONS := {
 		"GA": [-30.7, -5.0, -32.63, -12.4], "GW": [2.2, 1.5], "GC": -8.4, "GK": [0.8, 3.0], "GP": 0.0,
 		"GI": [-25.58, -6.0, -0.8], "GT": [-28.16, -5.2, -2.35],
 		"HG": [2.5, 23.5, 0.07, 2.7], "HK": [-3.5, 1.7], "HP": 20.0, "HF": 25.0, "HT": [4.0, 0.3, -2.85]},
-	"sniper_material_east": {"kind": "sniper", "name": "KSVK", "snd": "tikka", "pitch": 0.9, "cal": "a50", "mag": 5, "dmg": 110.0, "rate": 1.3, "range": 480.0, "reload": 3.5, "auto": false, "recoil": 4.2,
+	"sniper_material_east": {"kind": "sniper", "name": "KSVK", "snd": "tikka", "pitch": 0.9, "cal": "a50", "mag": 5, "dmg": 110.0, "rate": 1.3, "range": 480.0, "VEL": 860.0, "reload": 3.5, "auto": false, "recoil": 4.2,
 		"G": [-11.86, -8.0], "F": [19.0, -4.2], "S": [-20.4, 9.0], "R": [-10.0, 6.4], "M": [78.0, 0.0],
 		# modelo próprio (tools/build_ksvk.gd): bullpup, o pente fica atrás do punho. Alça de abertura quadrada com
 		# capuz SR e massa de anel SF; a mão esquerda segura o guarda-mão (HG). Ferrolho de manejo: a cada tiro a mão

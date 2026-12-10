@@ -144,6 +144,8 @@ func _event(d: Dictionary) -> void:
 				player.hurt(float(d.d), bool(d.h))
 		"pk":                                       # matei um inimigo de verdade (ele avisa)
 			if to == me:
+				if gun:
+					gun.kill_confirmed("p:" + String(d.get("from", "")))
 				bots.kills += 1
 				if bots.on_player_kill.is_valid():
 					bots.on_player_kill.call(String(d.get("n", "")))

@@ -14,11 +14,12 @@
 extends Node3D
 
 const HW := 40.0            # meia largura
-const HD := 122.0           # meio comprimento
+const HD := 122.0           # da linha do meio até o muro da frente (atrás da linha de tiro)
+const HB := 330.0           # da linha do meio até o muro do fundo (os alvos de 300 e 400 m: sniper com queda de bala)
 const FL := 96.0            # linha de tiro (os alvos ficam para -Z)
 const TH := 0.95            # altura das mesas
 const KIOSK := Vector3(-12, 0, FL + 12)
-const DIST := [10, 25, 50, 100, 150, 200]
+const DIST := [10, 25, 50, 100, 150, 200, 300, 400]
 const DZItems = preload("res://scripts/items.gd")
 const DZModels = preload("res://scripts/models.gd")
 
@@ -113,19 +114,22 @@ func build() -> void:
 	var MY := _mat(Color8(224, 176, 32), 0.6)
 	var MR := _mat(Color8(154, 58, 42), 0.8)
 	# chão de concreto
-	var floor_m := _mat(Color8(142, 139, 132), 0.95, 0.0, _concrete(), Vector3((HW * 2 + 4) / 8.0, (HD * 2 + 4) / 8.0, 1))
+	var L := HD + HB
+	var zc := (HD - HB) * 0.5
+	var floor_m := _mat(Color8(142, 139, 132), 0.95, 0.0, _concrete(), Vector3((HW * 2 + 4) / 8.0, (L + 4) / 8.0, 1))
 	var fl := MeshInstance3D.new()
 	var pm := PlaneMesh.new()
-	pm.size = Vector2(HW * 2 + 4, HD * 2 + 4)
+	pm.size = Vector2(HW * 2 + 4, L + 4)
 	pm.material = floor_m
 	fl.mesh = pm
+	fl.position.z = zc
 	add_child(fl)
 	var fb := StaticBody3D.new()
 	var fcs := CollisionShape3D.new()
 	var fbs := BoxShape3D.new()
-	fbs.size = Vector3(HW * 2 + 40, 1, HD * 2 + 40)
+	fbs.size = Vector3(HW * 2 + 40, 1, L + 40)
 	fcs.shape = fbs
-	fcs.position = Vector3(0, -0.5, 0)
+	fcs.position = Vector3(0, -0.5, zc)
 	fb.add_child(fcs)
 	add_child(fb)
 	# grama em volta (de cima do muro se vê o campo)
@@ -138,11 +142,11 @@ func build() -> void:
 	add_child(gr)
 	# muros (o do fundo mais alto) e talude de terra atrás dos alvos
 	var W := 3.2
-	_box(MW, Vector3(-HW - 0.3, 0, -HD), Vector3(-HW + 0.3, W, HD))
-	_box(MW, Vector3(HW - 0.3, 0, -HD), Vector3(HW + 0.3, W, HD))
+	_box(MW, Vector3(-HW - 0.3, 0, -HB), Vector3(-HW + 0.3, W, HD))
+	_box(MW, Vector3(HW - 0.3, 0, -HB), Vector3(HW + 0.3, W, HD))
 	_box(MW, Vector3(-HW, 0, HD - 0.3), Vector3(HW, W, HD + 0.3))
-	_box(MW, Vector3(-HW, 0, -HD - 0.3), Vector3(HW, 8, -HD + 0.3))
-	_box(_mat(Color8(122, 106, 76), 1.0), Vector3(-HW, 0, -HD + 0.3), Vector3(HW, 6, -HD + 6))
+	_box(MW, Vector3(-HW, 0, -HB - 0.3), Vector3(HW, 8, -HB + 0.3))
+	_box(_mat(Color8(122, 106, 76), 1.0), Vector3(-HW, 0, -HB + 0.3), Vector3(HW, 6, -HB + 6))
 	# bancada da linha de tiro (dá para apoiar) com faixa amarela e as divisórias das baias
 	_box(MWD, Vector3(-30, 0, FL - 0.3), Vector3(30, 1.0, FL + 0.5))
 	_box(MY, Vector3(-30, 1.0, FL - 0.3), Vector3(30, 1.04, FL + 0.5), false)
@@ -163,9 +167,11 @@ func build() -> void:
 	var MT := _mat(Color.WHITE, 0.5, 0.4, tex)
 	var MH := _mat(Color8(232, 228, 218), 0.5, 0.4)
 	for i in DIST.size():
-		var x := -20.0 + i * 8.0
+		var x := -28.0 + i * 8.0
 		_target(Vector3(x, 0, FL - DIST[i]), false, MS, MT, MH)
 		_sign(Vector3(x, 0.03, FL - DIST[i] + 2.2), "%d m" % DIST[i])
+		if DIST[i] >= 100:
+			_board(Vector3(x, 0, FL - DIST[i]), "%d m" % DIST[i], MS)
 	_target(Vector3(0, 0, FL - 40), true, MS, MT, MH)
 	_sign(Vector3(-30, 0.03, FL - 38), "40 m")
 	# porta para a Vila de Treino (muro da direita, perto das mesas)
@@ -312,6 +318,20 @@ func _sign(p: Vector3, txt: String) -> void:
 	l.position = p
 	add_child(l)
 
+## placa em pé do lado do alvo, virada para a linha de tiro (de longe, na luneta, dá para ler a distância)
+func _board(p: Vector3, txt: String, MS: Material) -> void:
+	_box(MS, p + Vector3(0.95, 0, -0.04), p + Vector3(1.03, 2.0, 0.04), false)
+	_box(_mat(Color8(38, 40, 44), 0.8), p + Vector3(0.35, 2.0, -0.03), p + Vector3(1.65, 2.62, 0.03), false)
+	var l := Label3D.new()
+	l.text = txt
+	l.font = Game.font_title if Game.font_title else null
+	l.font_size = 96
+	l.pixel_size = 0.0055
+	l.modulate = Color(1.0, 0.86, 0.3)
+	l.outline_size = 0
+	l.position = p + Vector3(1.0, 2.31, 0.045)
+	add_child(l)
+
 func _target(p: Vector3, mov: bool, MS: Material, MT: Material, MH: Material) -> void:
 	var g := Node3D.new()
 	add_child(g)
@@ -358,6 +378,7 @@ func _target(p: Vector3, mov: bool, MS: Material, MT: Material, MH: Material) ->
 		piv.add_child(sb)
 		(T.shapes as Array).append(cs)
 		sb.set_meta("on_shot", _on_shot.bind(T, part[1]))
+		sb.set_meta("alvo", true)                       # a sniper mostra a distância quando derruba
 	targets.append(T)
 
 ## acerto num alvo: cai para trás com o som de metal (mais agudo na cabeça)

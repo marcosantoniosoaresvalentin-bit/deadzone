@@ -171,6 +171,7 @@ var _sounds := {}
 var arc: MeshInstance3D
 var arc_mark: MeshInstance3D
 var hit_cb: Callable            # HUD: marcador de acerto (morto?)
+var kill_cb: Callable           # HUD: acerto de sniper que derrubou alguém (distância em m, "abate"/"cabeca"/"derrubou"/"alvo")
 var _holes: Array = []
 var _fx: Array = []
 var _stowed := false            # curando: a arma da mão vai para as costas
@@ -525,10 +526,13 @@ func _excl() -> Array:
 		e.append((v as CollisionObject3D).get_rid())
 	return e
 
-## ponto que está no centro da tela (onde o tiro vai)
+## ponto que está no centro da tela (onde o tiro vai). Sniper com a luneta no olho: onde está a cruz da luneta (a lente
+## balança um tiquinho com a respiração; de longe esse tiquinho vira meio metro, então o tiro vai para a cruz)
 func _update_aim() -> void:
 	var ct: Transform3D = player.cam.global_transform
 	var f := -ct.basis.z
+	if scope_w > 0.98 and not scope_lens.is_empty() and float(inv.weapon_data().get("VEL", 0.0)) > 0.0:
+		f = player.cam.project_ray_normal(scope_lens.c)
 	var o := ct.origin
 	# começa na altura do jogador (não acerta nada que está atrás dele, entre ele e a câmera)
 	var skip := maxf(0.0, (player.global_position + Vector3(0, 1.4, 0) - o).dot(f))
@@ -568,6 +572,8 @@ func _process_dz(dt: float) -> void:
 	if healing and trigger and not _trig_was:
 		player.cancel_use()          # atirar cancela a cura
 	_update_aim()
+	if not _bullets.is_empty():
+		_bullets_tick(dt)
 	if reloading:
 		rl_t += dt
 		_reload_tick()
@@ -1147,6 +1153,8 @@ func _spread(W: Dictionary) -> float:
 	var k := 1.0 + clampf(mv / 3.0, 0.0, 1.5)
 	if ads:
 		k *= 0.35 if W.kind != "shotgun" else 0.75
+		if W.kind == "sniper":
+			k *= 0.08       # sniper mirando parado: a bala vai onde a mira manda (de longe quem erra é a queda, não o sorteio)
 	if player.stance == DZPlayer.Stance.CROUCH:
 		k *= 0.8
 	return deg_to_rad(base * k + bloom)
@@ -1186,8 +1194,14 @@ func _try_fire(W: Dictionary) -> void:
 	var spread := _spread(W)
 	var killed := false
 	var hit_any := false
+	var vel := float(W.get("VEL", 0.0))
 	for i in pellets:
 		var d := _jitter(f, spread)
+		if vel > 0.0:
+			# sniper: a bala voa com a velocidade da arma e vai caindo (de longe tem que mirar mais alto);
+			# o acerto acontece quando ela chega (_bullets_tick)
+			_bullet_fire(o, d * vel, muzzle, W, String(w.id))
+			continue
 		var rng: float = W.range
 		var q := PhysicsRayQueryParameters3D.create(o, o + d * rng)
 		q.exclude = _excl()
@@ -1213,36 +1227,13 @@ func _try_fire(W: Dictionary) -> void:
 		dmg *= lerpf(1.0, 0.55, clampf(dist / rng, 0.0, 1.0))
 		var bh: Dictionary = bots.ray_hit(o, d, dist) if bots else {}
 		var nh: Dictionary = net.ray_hit(o, d, dist) if net else {}
-		var did: int = doors.door_of(h) if doors and bh.is_empty() else -1
-		if not lf.is_empty() and bh.is_empty():
-			did = int(lf.id)
-		if not nh.is_empty():
-			# outro jogador (online): manda o dano para ele
-			p = nh.point
-			net.damage(nh.id, dmg * (2.0 if nh.head else 1.0), nh.head)
+		var r := _shot_apply(h, lf, bh, nh, p, n, d, dmg, pellets)
+		p = r.p
+		if r.hit:
 			hit_any = true
-			_impact(p, -d, true)
-		elif not bh.is_empty():
-			p = bh.point
-			var head: bool = bh.head
-			var res: int = bots.damage(bh.bot, dmg * (2.0 if head else 1.0), head)
-			killed = killed or res == 2
-			hit_any = true
-			_impact(p, -d, true)
-		elif shields and SHIELD.is_hit(h):
-			# escudo de campo: a bala para no aço, marca e (vários tiros no mesmo lugar) arranca o pedaço
-			shields.shot(h, d, dmg * (1.6 if pellets > 1 else 1.0))
-			_impact(p, n, false, null)
-		elif did >= 0:
-			# porta: a bala lasca a madeira e tira vida dela (sem vida, quebra)
-			doors.damage(did, dmg * (1.6 if pellets > 1 else 1.0), p, d)
-		elif not h.is_empty() and (h.collider as Object).has_meta("on_shot"):
-			# alvo do campo de treino
-			((h.collider as Object).get_meta("on_shot") as Callable).call(p, d)
-			hit_any = true
-			_impact(p, n, false, h.collider as Node)
-		elif not h.is_empty():
-			_impact(p, n, false, h.collider as Node)
+		if int(r.res) == 2:
+			killed = true
+		_note_hit(r, o.distance_to(p), false)
 		if i < 2:
 			_tracer(muzzle, p)
 			if net:
@@ -1277,6 +1268,299 @@ func _try_fire(W: Dictionary) -> void:
 	bloom = minf(bloom + 0.35 * rc, 6.0)
 	if int(w.mag) <= 0 and inv.count("ammo:" + String(W.cal)) > 0:
 		get_tree().create_timer(0.25).timeout.connect(reload)
+
+## o que o tiro acertou (jogador de verdade, bot, escudo, porta, alvo ou parede): aplica o dano e os efeitos.
+## Devolve {"p": onde acertou, "hit": acertou alguém ou um alvo, "res": 2 = derrubou, "key": em quem ("b:nome" bot,
+## "p:id" jogador; o abate pode ser confirmado depois pela rede), "head": cabeça, "dead": morreu de vez, "alvo": alvo do treino}
+func _shot_apply(h: Dictionary, lf: Dictionary, bh: Dictionary, nh: Dictionary, p: Vector3, n: Vector3, d: Vector3,
+		dmg: float, pellets: int) -> Dictionary:
+	var r := {"p": p, "hit": false, "res": 0, "key": "", "head": false, "dead": false, "alvo": false}
+	var did: int = doors.door_of(h) if doors and bh.is_empty() else -1
+	if not lf.is_empty() and bh.is_empty():
+		did = int(lf.id)
+	if not nh.is_empty():
+		# outro jogador (online): manda o dano para ele
+		r.p = nh.point
+		net.damage(nh.id, dmg * (2.0 if nh.head else 1.0), nh.head)
+		r.hit = true
+		r.res = 1
+		r.key = "p:" + String(nh.id)
+		r.head = bool(nh.head)
+		_impact(r.p, -d, true)
+	elif not bh.is_empty():
+		r.p = bh.point
+		var head: bool = bh.head
+		r.res = bots.damage(bh.bot, dmg * (2.0 if head else 1.0), head)
+		r.hit = true
+		r.key = "b:" + String(bh.bot.name)
+		r.head = head
+		r.dead = bool(bh.bot.dead)
+		_impact(r.p, -d, true)
+	elif shields and SHIELD.is_hit(h):
+		# escudo de campo: a bala para no aço, marca e (vários tiros no mesmo lugar) arranca o pedaço
+		shields.shot(h, d, dmg * (1.6 if pellets > 1 else 1.0))
+		_impact(p, n, false, null)
+	elif did >= 0:
+		# porta: a bala lasca a madeira e tira vida dela (sem vida, quebra)
+		doors.damage(did, dmg * (1.6 if pellets > 1 else 1.0), p, d)
+	elif not h.is_empty() and (h.collider as Object).has_meta("on_shot"):
+		# alvo do campo de treino (ou veículo)
+		((h.collider as Object).get_meta("on_shot") as Callable).call(p, d)
+		r.hit = true
+		r.alvo = (h.collider as Object).has_meta("alvo")
+		_impact(p, n, false, h.collider as Node)
+	elif not h.is_empty():
+		_impact(p, n, false, h.collider as Node)
+	return r
+
+# ---------------- bala que voa e cai (snipers) ----------------
+# A bala sai na linha da mira com a velocidade da arma ("VEL", m/s) e a gravidade puxa para baixo: perto quase não
+# muda, de longe ela chega bem abaixo de onde a mira estava (quem atira tem que mirar mais alto). Ela leva um tempo
+# para chegar: o acerto, o dano e o marcador só acontecem quando ela bate em alguma coisa.
+const BALA_G := 18.0            # quanto a bala cai (m/s²): ~0,5 m a 200 m, ~1,2 m a 300 m, ~2 m a 400 m
+const BALA_T := 2.2             # voando isso (s) sem bater em nada, some
+const BALA_PASSO := 1.0 / 30.0  # trecho máximo de cada passo (s): quadro lento não deixa a curva virar reta
+const BALA_RISCO := 7.0         # comprimento do risco do traçante (m)
+var _bullets: Array = []        # balas voando: {p, v, o, mz, t, W, vis}
+var _bullet_mat: StandardMaterial3D
+var _last_hit := {}             # último acerto em cada bot/jogador: {sn: foi sniper, d: distância, h: cabeça, ms}
+
+## luneta: quanto (ângulo, rad) a bala da arma na mão cai abaixo da linha da mira a D metros; -1 = arma sem queda
+func drop_angle(D: float) -> float:
+	if not has_weapon():
+		return -1.0
+	var v := float(inv.weapon_data().get("VEL", 0.0))
+	if v <= 0.0:
+		return -1.0
+	return BALA_G * D / (2.0 * v * v)
+
+func _bullet_fire(o: Vector3, v: Vector3, muzzle: Vector3, W: Dictionary, wid: String) -> void:
+	var B := {"p": o, "v": v, "o": o, "mz": muzzle - o, "t": 0.0, "W": W, "vis": null}
+	# os outros jogadores veem o traçante até onde a bala vai parar no cenário
+	if net:
+		net.shot(muzzle, _bullet_land(o, v), wid)
+	# o primeiro pedaço já sai agora: de perto o acerto é na hora (risco curto, igual às outras armas)
+	if _bullet_step(B, 1.0 / 60.0):
+		_tracer(muzzle, B.p)
+		return
+	B.vis = _bullet_vis()
+	_bullet_vis_at(B)
+	_bullets.append(B)
+
+func _bullets_tick(dt: float) -> void:
+	var n := maxi(1, ceili(dt / BALA_PASSO))
+	var h := dt / float(n)
+	var i := 0
+	while i < _bullets.size():
+		var B: Dictionary = _bullets[i]
+		var done := false
+		for k in n:
+			if _bullet_step(B, h):
+				done = true
+				break
+		if done:
+			if is_instance_valid(B.vis):
+				(B.vis as Node).queue_free()
+			_bullets.remove_at(i)
+		else:
+			_bullet_vis_at(B)
+			i += 1
+
+## anda a bala dt segundos (reta entre o antes e o depois; a curva vem dos passos). true = acabou (bateu ou cansou)
+func _bullet_step(B: Dictionary, dt: float) -> bool:
+	var p: Vector3 = B.p
+	var v: Vector3 = B.v
+	var p1 := p + v * dt + Vector3(0.0, -0.5 * BALA_G * dt * dt, 0.0)
+	B.v = v + Vector3(0.0, -BALA_G * dt, 0.0)
+	B.t = float(B.t) + dt
+	var r := _bullet_seg(B, p, p1)
+	if r.is_empty():
+		B.p = p1
+		return float(B.t) >= BALA_T or p1.y < -60.0
+	B.p = r.p
+	var dist := (B.o as Vector3).distance_to(r.p)
+	if not r.hit:
+		_far_puff(r.p)
+	if r.hit:
+		shots_hit += 1
+		if hit_cb.is_valid():
+			hit_cb.call(int(r.res) == 2)
+	_note_hit(r, dist, true)
+	if int(r.res) == 2:
+		_last_hit.erase(r.key)
+		_kill_show(dist, "derrubou" if not r.dead else ("cabeca" if r.head else "abate"))
+	elif r.alvo:
+		_kill_show(dist, "alvo")
+	return true
+
+## um trecho da bala, de a até b: o que ela acerta primeiro. {} = passou sem bater em nada
+func _bullet_seg(B: Dictionary, a: Vector3, b: Vector3) -> Dictionary:
+	var L := a.distance_to(b)
+	if L < 0.0001:
+		return {}
+	var d := (b - a) / L
+	var q := PhysicsRayQueryParameters3D.create(a, b)
+	q.exclude = _excl()
+	var h := get_world_3d().direct_space_state.intersect_ray(q)
+	var dist := L
+	var p := b
+	var n := Vector3.UP
+	if not h.is_empty():
+		p = h.position
+		n = h.normal
+		dist = a.distance_to(p)
+	var lf: Dictionary = doors.ray_leaf(a, d, dist) if doors else {}
+	if not lf.is_empty():
+		dist = float(lf.t)
+		p = lf.pos
+		h = {}
+	if glass:
+		glass.shoot(a, d, dist)
+	var bh: Dictionary = bots.ray_hit(a, d, dist) if bots else {}
+	var nh: Dictionary = net.ray_hit(a, d, dist) if net else {}
+	if not bh.is_empty() and not nh.is_empty():
+		if a.distance_to(bh.point) < a.distance_to(nh.point):
+			nh = {}
+		else:
+			bh = {}
+	if h.is_empty() and lf.is_empty() and bh.is_empty() and nh.is_empty():
+		return {}
+	# o dano cai com a distância de verdade: de onde a bala saiu até onde ela bateu
+	var hp: Vector3 = nh.point if not nh.is_empty() else (bh.point if not bh.is_empty() else p)
+	var W: Dictionary = B.W
+	var dmg: float = float(W.dmg) * lerpf(1.0, 0.55, clampf((B.o as Vector3).distance_to(hp) / float(W.range), 0.0, 1.0))
+	return _shot_apply(h, lf, bh, nh, p, n, d, dmg, 1)
+
+## de longe a poeirinha normal do impacto some: a bala da sniper levanta uma nuvem do tamanho certo para ver na
+## luneta onde ela caiu (e corrigir o próximo tiro)
+var _puff_mat: StandardMaterial3D
+var _puff_ramp: Gradient
+func _far_puff(p: Vector3) -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var dc := p.distance_to(cam.global_position)
+	if dc < 50.0:
+		return
+	var k := dc / 50.0
+	if _puff_mat == null:
+		_puff_mat = StandardMaterial3D.new()
+		_puff_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_puff_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_puff_mat.vertex_color_use_as_albedo = true
+		_puff_ramp = Gradient.new()
+		_puff_ramp.set_color(0, Color(0.62, 0.57, 0.48, 0.85))
+		_puff_ramp.set_color(1, Color(0.62, 0.57, 0.48, 0.0))
+	var ps := CPUParticles3D.new()
+	ps.one_shot = true
+	ps.emitting = false
+	ps.amount = 9
+	ps.lifetime = 1.1
+	ps.explosiveness = 0.92
+	ps.direction = Vector3.UP
+	ps.spread = 55.0
+	ps.initial_velocity_min = 0.5 * k
+	ps.initial_velocity_max = 1.4 * k
+	ps.gravity = Vector3(0.0, -1.2 * k, 0.0)
+	ps.damping_min = 0.8 * k
+	ps.damping_max = 1.2 * k
+	ps.scale_amount_min = 0.1 * k
+	ps.scale_amount_max = 0.2 * k
+	ps.color_ramp = _puff_ramp
+	var sm := SphereMesh.new()
+	sm.radius = 0.5
+	sm.height = 1.0
+	sm.radial_segments = 6
+	sm.rings = 3
+	ps.mesh = sm
+	ps.material_override = _puff_mat
+	ps.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	get_tree().current_scene.add_child(ps)
+	ps.global_position = p + Vector3.UP * 0.05 * k
+	ps.emitting = true
+	get_tree().create_timer(1.6).timeout.connect(ps.queue_free)
+
+## onde a bala vai parar no cenário (sem contar gente): o fim do traçante que os outros jogadores veem
+func _bullet_land(o: Vector3, v: Vector3) -> Vector3:
+	var ss := get_world_3d().direct_space_state
+	var ex := _excl()
+	var p := o
+	var dt := 0.05
+	var t := 0.0
+	while t < BALA_T:
+		var p1 := p + v * dt + Vector3(0.0, -0.5 * BALA_G * dt * dt, 0.0)
+		v.y -= BALA_G * dt
+		var q := PhysicsRayQueryParameters3D.create(p, p1)
+		q.exclude = ex
+		var h := ss.intersect_ray(q)
+		if not h.is_empty():
+			return h.position
+		p = p1
+		t += dt
+	return p
+
+## traçante da bala voando: risco atrás da ponta, que vai seguindo a curva
+func _bullet_vis() -> Node3D:
+	if _bullet_mat == null:
+		_bullet_mat = StandardMaterial3D.new()
+		_bullet_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_bullet_mat.albedo_color = Color(1.0, 0.85, 0.45)
+	var holder := Node3D.new()
+	var m := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3.ONE
+	m.mesh = bm
+	m.material_override = _bullet_mat
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	holder.add_child(m)
+	get_tree().current_scene.add_child(holder)
+	return holder
+
+func _bullet_vis_at(B: Dictionary) -> void:
+	if not is_instance_valid(B.vis):
+		return
+	var hd := B.vis as Node3D
+	var s := (B.o as Vector3).distance_to(B.p)
+	# perto da arma o risco sai do cano e vai encontrando o caminho da bala (que sai na linha da mira)
+	var pos: Vector3 = (B.p as Vector3) + (B.mz as Vector3) * (1.0 - smoothstep(0.0, 30.0, s))
+	var dir: Vector3 = (B.v as Vector3).normalized()
+	# grossura: no mínimo uns 2 pixels na tela (de longe, e na luneta, a bala ainda aparece caindo)
+	var th := 0.02
+	var cam := get_viewport().get_camera_3d()
+	if cam:
+		var px := 2.0 * pos.distance_to(cam.global_position) * tan(deg_to_rad(cam.fov) * 0.5) \
+			/ maxf(1.0, get_viewport().get_visible_rect().size.y)
+		th = maxf(th, 2.0 * px)
+	var ln := clampf(s, 0.05, BALA_RISCO)
+	var m := hd.get_child(0) as MeshInstance3D
+	m.scale = Vector3(th, th, ln)
+	m.position = Vector3(0.0, 0.0, ln * 0.5)
+	hd.global_transform = Transform3D(Basis.looking_at(dir, Vector3.UP if absf(dir.y) < 0.98 else Vector3.RIGHT), pos)
+
+## guarda o último acerto em cada um (para o abate que a rede confirma depois)
+func _note_hit(r: Dictionary, dist: float, sniper: bool) -> void:
+	var k := String(r.key)
+	if k == "":
+		return
+	_last_hit[k] = {"sn": sniper, "d": dist, "h": bool(r.head), "ms": Time.get_ticks_msec()}
+	if _last_hit.size() > 80:
+		var now := Time.get_ticks_msec()
+		for kk in _last_hit.keys():
+			if now - int(_last_hit[kk].ms) > 15000:
+				_last_hit.erase(kk)
+
+## abate confirmado depois (jogador de verdade, ou bot de quem roda os bots): o último tiro nele foi de sniper?
+## Então mostra a distância. key = "p:id" ou "b:nome"
+func kill_confirmed(key: String) -> void:
+	var e: Dictionary = _last_hit.get(key, {})
+	_last_hit.erase(key)
+	if e.is_empty() or not bool(e.sn) or Time.get_ticks_msec() - int(e.ms) > 8000:
+		return
+	_kill_show(float(e.d), "cabeca" if bool(e.h) else "abate")
+
+func _kill_show(dist: float, kind: String) -> void:
+	if kill_cb.is_valid():
+		kill_cb.call(dist, kind)
 
 ## tiro de outro jogador (online): o som da arma dele vindo de onde ele está
 func remote_shot_sound(at: Vector3, wid: String) -> void:

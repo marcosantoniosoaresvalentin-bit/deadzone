@@ -286,6 +286,7 @@ func setup(p, h) -> void:
 	add_child(pick_box)
 	_build_bag()
 	gun.hit_cb = _on_hit
+	gun.kill_cb = _on_snipe_kill
 	player.hurt_cb = _on_hurt
 
 # ---------------- Arsenal (treino) ----------------
@@ -575,6 +576,49 @@ func _toggle_ads() -> void:
 func _on_hit(killed: bool) -> void:
 	_hit_t = 0.2
 	_hit_kill = killed
+
+## sniper: derrubou alguém (ou um alvo do treino) → a distância do tiro aparece embaixo da mira por uns segundos
+const KD_T := 3.2
+const KD_TXT := {"abate": "ABATE", "cabeca": "ABATE NA CABEÇA", "derrubou": "DERRUBOU", "alvo": "ACERTOU"}
+var _kd := {}
+var _kd_sb: StyleBoxFlat
+
+func _on_snipe_kill(dist: float, kind: String) -> void:
+	_kd = {"d": dist, "k": kind, "t": Time.get_ticks_msec() * 0.001}
+
+func _draw_kill_dist(vs: Vector2, c: Vector2) -> void:
+	var age := Time.get_ticks_msec() * 0.001 - float(_kd.t)
+	if age > KD_T or age < 0.0:
+		_kd = {}
+		return
+	var a := clampf((KD_T - age) / 0.45, 0.0, 1.0) * clampf(age / 0.06, 0.0, 1.0)
+	var pop := 1.0 + 0.3 * (1.0 - smoothstep(0.0, 0.16, age))    # entra um pouco maior e assenta
+	var kind := String(_kd.k)
+	var top: String = KD_TXT.get(kind, "ABATE")
+	var num := "%d m" % roundi(float(_kd.d))
+	var ft: Font = Game.font_title if Game.font_title else font
+	var fs1 := 16
+	var fs2 := 38
+	var w1 := font.get_string_size(top, HORIZONTAL_ALIGNMENT_LEFT, -1, fs1).x
+	var w2 := ft.get_string_size(num, HORIZONTAL_ALIGNMENT_LEFT, -1, fs2).x
+	var bw := maxf(w1, w2) + 44.0
+	var bh := float(fs1 + fs2) + 24.0
+	if _kd_sb == null:
+		_kd_sb = StyleBoxFlat.new()
+		_kd_sb.set_corner_radius_all(8)
+		_kd_sb.border_width_top = 3
+	var accent := Color(0.95, 0.2, 0.12) if kind == "cabeca" else YEL
+	_kd_sb.bg_color = Color(0.03, 0.035, 0.045, 0.62 * a)
+	_kd_sb.border_color = Color(accent.r, accent.g, accent.b, a)
+	draw_set_transform(Vector2(c.x, c.y + vs.y * 0.17 + bh * 0.5), 0.0, Vector2(pop, pop))
+	var R := Rect2(-bw * 0.5, -bh * 0.5, bw, bh)
+	draw_style_box(_kd_sb, R)
+	draw_string(font, Vector2(-w1 * 0.5, R.position.y + 9.0 + fs1 * 0.8), top, HORIZONTAL_ALIGNMENT_LEFT, -1, fs1,
+		Color(accent.r, accent.g, accent.b, a))
+	var bp := Vector2(-w2 * 0.5, R.end.y - 11.0)
+	draw_string_outline(ft, bp, num, HORIZONTAL_ALIGNMENT_LEFT, -1, fs2, 5, Color(0, 0, 0, 0.55 * a))
+	draw_string(ft, bp, num, HORIZONTAL_ALIGNMENT_LEFT, -1, fs2, Color(1, 1, 1, a))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 func _on_hurt(amount: float) -> void:
 	_hurt = minf(1.0, _hurt + amount / 35.0)
@@ -1136,6 +1180,9 @@ func _draw_dz() -> void:
 			var dv: Vector2 = d
 			draw_line(c + dv * 8.0, c + dv * 17.0, Color(0, 0, 0, 0.4), 4.5)
 			draw_line(c + dv * 8.0, c + dv * 17.0, hc, 2.5)
+	# sniper derrubou: a distância do tiro embaixo da mira
+	if not _kd.is_empty():
+		_draw_kill_dist(vs, c)
 	# bússola (no alto, no meio) e vivos/abates (no alto, à esquerda)
 	var ct = player.get_parent().get("contra")
 	if ct:
@@ -1251,6 +1298,15 @@ func _draw_scope(L: Dictionary) -> void:
 			_ret_8x(c, r, a)
 
 const RET_INK := Color(0.0, 0.0, 0.0, 0.88)
+
+## sniper (bala que cai): quantos pixels abaixo do centro fica a marca de D metros, para a marca bater com a queda de
+## verdade (mira nela, acerta naquela distância). Arma sem queda de bala: -1 (as marcas ficam no lugar de sempre)
+func _bdc(D: float) -> float:
+	var ang: float = gun.drop_angle(D)
+	var cam := get_viewport().get_camera_3d()
+	if ang < 0.0 or cam == null:
+		return -1.0
+	return tan(ang) * get_viewport_rect().size.y * 0.5 / tan(deg_to_rad(cam.fov) * 0.5)
 const RET_RED := Color(1.0, 0.16, 0.08)
 
 ## poste grosso do retículo: de r0 (largura w0) até r1 (largura w1) na direção dir
@@ -1318,10 +1374,14 @@ func _ret_4x(c: Vector2, r: float, a: float) -> void:
 	draw_line(c + Vector2(0, -r * 0.06), c + Vector2(0, -r * 0.99), k, fw, true)
 	var fs := int(maxf(9.0, r * 0.036))
 	for i in 3:
-		var y := c.y + r * (0.13 + 0.09 * float(i))
+		var dy := _bdc(200.0 * float(i + 1))
+		var y := c.y + (dy if dy > 0.0 else r * (0.13 + 0.09 * float(i)))
 		var hw := r * 0.03
 		draw_line(Vector2(c.x - hw, y), Vector2(c.x + hw, y), k, fw, true)
-		draw_string(font, Vector2(c.x + hw + r * 0.014, y + fs * 0.36), str(2 + 2 * i), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, k)
+		# sniper: as marcas ficam juntas, então os números alternam de lado
+		var lb := str(2 + 2 * i)
+		var lx := c.x + hw + r * 0.014 if (dy <= 0.0 or i % 2 == 0) else c.x - hw - r * 0.014 - _tw(lb, fs)
+		draw_string(font, Vector2(lx, y + fs * 0.36), lb, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, k)
 	draw_arc(c, r * 0.024, 0.0, TAU, 32, red, maxf(1.4, r * 0.0055), true)
 	_red_dot(c, maxf(1.3, r * 0.0048), a)
 
@@ -1339,7 +1399,8 @@ func _ret_6x(c: Vector2, r: float, a: float) -> void:
 			draw_circle(c + Vector2(float(sd) * r * 0.08 * float(i), 0.0), fw * 1.35, k)
 	var fs := int(maxf(9.0, r * 0.032))
 	for i in range(1, 9):
-		var y := c.y + r * 0.065 * float(i)
+		var dy := _bdc(100.0 * float(i))           # sniper: uma marca a cada 100 m de queda
+		var y := c.y + (dy if dy > 0.0 else r * 0.065 * float(i))
 		var hw := r * (0.016 if i % 2 == 1 else 0.034)
 		draw_line(Vector2(c.x - hw, y), Vector2(c.x + hw, y), k, fw, true)
 		if i % 2 == 0:
@@ -1352,12 +1413,21 @@ func _ret_8x(c: Vector2, r: float, a: float) -> void:
 	var k := Color(RET_INK.r, RET_INK.g, RET_INK.b, RET_INK.a * a)
 	var red := Color(RET_RED.r, RET_RED.g, RET_RED.b, a)
 	var fw := maxf(1.0, r * 0.003)
+	var st := _bdc(100.0)                      # sniper: na linha de baixo os anéis ficam a cada 100 m de queda da bala
+	var fs := int(maxf(9.0, r * 0.03))
 	for d in [Vector2(-1, 0), Vector2(1, 0), Vector2(0, 1), Vector2(0, -1)]:
 		var dv: Vector2 = d
 		draw_line(c + dv * r * 0.045, c + dv * r * 0.65, k, fw, true)
 		_post(c, dv, r * 0.65, r * 0.995, fw * 1.3, r * 0.026, k)
+		var bdc := st > 0.0 and dv.y > 0.0
+		var step := st if bdc else r * 0.06
 		for i in range(1, 10):
-			draw_arc(c + dv * r * 0.06 * float(i), maxf(1.8, r * 0.0075), 0.0, TAU, 12, k, fw * 0.9, true)
+			# 200, 400, 600 e 800 m: anel um pouco maior com o número do lado
+			var big := bdc and i % 2 == 0
+			draw_arc(c + dv * step * float(i), maxf(1.8, r * 0.0075) * (1.3 if big else 1.0), 0.0, TAU, 12, k, fw * 0.9, true)
+			if big:
+				draw_string(font, Vector2(c.x + r * 0.028, c.y + step * float(i) + fs * 0.36), str(i),
+					HORIZONTAL_ALIGNMENT_LEFT, -1, fs, k)
 	var q := r * 0.03
 	var t := r * 0.016
 	var lw := maxf(1.3, r * 0.0045)
