@@ -204,7 +204,22 @@ const WEAPONS := {
 		"GI": [-10.45, -4.8, -0.8], "GT": [-15.6, -4.3, -2.35],
 		"HG": [2.7, 35.0, -0.1, 2.35], "HK": [-3.3, 1.65], "HP": 20.0, "HF": 25.0, "HT": [4.0, 0.3, -2.9]},
 	"sniper_rifle_east": {"kind": "sniper", "name": "SVD", "snd": "mosin", "pitch": 1.0, "cal": "a762", "mag": 10, "dmg": 66.0, "rate": 0.5, "range": 380.0, "reload": 3.0, "auto": false, "recoil": 2.8,
-		"G": [-16.5, -7], "F": [25, -1], "S": [-17, 6.5], "R": [-10, 5], "M": [40, 0.5]},
+		"G": [-27.12, -7.0], "F": [14.5, -2.0], "S": [-3.3, 5.8], "R": [-15.1, 4.05], "M": [60.7, 0.0],
+		# modelo próprio (tools/build_svd.gd): entalhe em U da alça SR (na frente da caixa) e ponto âmbar da massa de
+		# anel SF; o punho fica dentro da coronha esqueleto (GA) e a mão esquerda segura o guarda-mão laminado (HG).
+		# Pente de 10 separado (MP, boca em MG inclinada MK graus): bascula em volta da quina da frente do poço e sai
+		# (MR) como o da Saiga, 30% mais devagar (MT); vazio, cai deitado de lado (ML, pontas MB) e a mão puxa a
+		# manivela do lado esquerdo (CH). Ferrolho anda BO cm a cada tiro e o estojo de aro (CT) sai pela janela EJ
+		"SR": [-3.3, 5.8], "SF": [51.1, 5.8], "RT": 4.05, "ER": 19.0, "IF": 36.0, "MS": 7.0,
+		"MP": "res://assets/weapons/svddz_pente.res", "MG": [-10.6, -1.25], "MK": 8.0, "MR": [4.5, -2.27, 13.0, 9.0],
+		"MH": [-0.4, -6.0, -1.47], "MT": 1.3, "ML": [0, 1.48],
+		"MB": [[1.48, -10.57, -6.33], [-1.48, -10.57, -6.33], [1.48, -11.9, 3.09], [-1.48, -11.9, 3.09], [0.7, 0.64, -4.88],
+			[-0.7, 0.64, -4.88], [1.32, -0.63, 4.46], [-1.32, -0.63, 4.46], [0.0, -0.4, -3.94]],
+		"BO": 9.0, "CH": [-2.95, 0.45, -3.25], "EJ": [-10.3, 0.2, 1.85],
+		"CT": "res://assets/weapons/estojo762dz.res", "CS": "estojo_chao",
+		"GA": [-26.18, -4.4, -28.87, -11.8], "GW": [2.05, 1.4], "GC": -7.0, "GK": [0.8, 3.0], "GP": 0.0,
+		"GI": [-19.25, -4.75, -0.8], "GT": [-26.27, -4.1, -2.35],
+		"HG": [3.5, 23.8, 0.65, 2.15], "HK": [-3.4, 1.7], "HP": 20.0, "HF": 25.0, "HT": [4.0, 0.3, -2.75]},
 	"sniper_material_west": {"kind": "sniper", "name": "M82", "snd": "savage", "pitch": 1.0, "cal": "a50", "mag": 5, "dmg": 120.0, "rate": 1.25, "range": 500.0, "reload": 3.6, "auto": false, "recoil": 4.5,
 		"G": [-16, -7], "F": [30, -2.5], "S": [-20, 8.5], "R": [-15, 5], "M": [63, 0.5]},
 	"sniper_material_east": {"kind": "sniper", "name": "KSVK", "snd": "tikka", "pitch": 0.9, "cal": "a50", "mag": 5, "dmg": 110.0, "rate": 1.3, "range": 480.0, "reload": 3.5, "auto": false, "recoil": 4.2,
