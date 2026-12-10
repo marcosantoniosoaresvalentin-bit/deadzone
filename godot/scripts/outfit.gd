@@ -77,7 +77,7 @@ const PANTS := {
 }
 const WAIST := 110.0       # altura do cós da calça (cm, medidas de referência): cobre a cueca do personagem
 const CUFF := 9.5          # barra da calça (logo acima do tornozelo)
-const HEM := 88.0          # altura da barra (cm, pose de descanso)
+const HEM := 93.0          # altura da barra (cm, pose de descanso; tools/make_roupas.py e os shaders usam a mesma)
 const SLEEVE := 19.0       # comprimento da manga a partir do ombro (cm)
 
 ## Medidas de referência (cm, posição de descanso): as roupas (cortes, estampas, bolsos, joelheiras) foram desenhadas nelas.
@@ -559,11 +559,11 @@ static func _shirt_fn(p: Vector3, bname: String, torso: Dictionary, slv := SLEEV
 		off = 0.9 + (1.0 if slv < 30.0 else 0.35) * smoothstep(0.3, 1.0, t2)   # manga abre na ponta (a comprida, pouco)
 		sway = 0.45 * smoothstep(0.35, 1.0, t2)
 	else:
-		off = 0.85 + 1.5 * smoothstep(128.0, 100.0, p.z) + 0.9 * smoothstep(97.0, HEM, p.z)
+		off = 0.85 + 1.5 * smoothstep(128.0, 100.0, p.z) + 0.9 * smoothstep(HEM + 9.0, HEM, p.z)
 		sway = smoothstep(126.0, HEM, p.z)
 		sway *= sway
 	# perto da barra o pano cai reto: não entra por baixo da barriga nem acompanha o volume da cueca
-	var cai := 0.0 if sleeve and t > 0.0 else smoothstep(106.0, 94.0, p.z)
+	var cai := 0.0 if sleeve and t > 0.0 else smoothstep(HEM + 18.0, HEM + 6.0, p.z)
 	return PackedFloat32Array([f, off, sway, t2, cai])
 
 ## a barra sobe um pouco no meio das costas: não passa na altura do períneo, onde as nádegas se separam (ali o pano fica

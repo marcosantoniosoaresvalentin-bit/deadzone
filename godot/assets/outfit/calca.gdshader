@@ -64,7 +64,7 @@ void vertex() {
 	// na tela, só mais longe da câmera. O quadril da bermuda passa até 1,6 cm para fora do pano da camiseta, e o cós e
 	// o cinto apareciam em riscos escuros por ela. Só na câmera (na sombra do sol nada muda)
 	vec4 vp = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
-	float kb = sob * smoothstep(87.0, 89.5, rp.z) * step(0.5, abs(PROJECTION_MATRIX[2][3]));
+	float kb = sob * smoothstep(92.0, 94.5, rp.z) * step(0.5, abs(PROJECTION_MATRIX[2][3]));
 	vp.xyz += normalize(vp.xyz) * (kb * 1.2 * length(MODELVIEW_MATRIX[0].xyz));
 	POSITION = PROJECTION_MATRIX * vp;
 }

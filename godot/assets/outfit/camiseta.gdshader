@@ -163,7 +163,7 @@ void fragment() {
 	}
 	// gola canelada, barra e mangas com costura dupla (distâncias em cm até cada borda)
 	float dcol = 150.2 + 0.085 * rp.x * rp.x - 2.6 * smoothstep(-2.0, -9.0, rp.y) - rp.z;
-	float dhem = rp.z - 88.0;
+	float dhem = rp.z - 93.0;   // barra (scripts/outfit.gd HEM)
 	float dslv = t2v > 0.01 ? (1.0 - t2v) * sleeve : 99.0;
 	// faixa diagonal (frente e costas, passa pelo ombro direito até o quadril esquerdo)
 	if (faixa.a > 0.0) {

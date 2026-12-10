@@ -78,7 +78,7 @@ void vertex() {
 		VERTEX = empurra(VERTEX, CUSTOM0, CUSTOM1);
 		// por baixo da parte de cima a calça perde por mais 1,2 cm na profundidade (como em calca.gdshader); só na câmera
 		vec4 vp = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
-		float kb = sob * smoothstep(87.0, 89.5, rp.z) * step(0.5, abs(PROJECTION_MATRIX[2][3]));
+		float kb = sob * smoothstep(92.0, 94.5, rp.z) * step(0.5, abs(PROJECTION_MATRIX[2][3]));
 		vp.xyz += normalize(vp.xyz) * (kb * 1.2 * length(MODELVIEW_MATRIX[0].xyz));
 		POSITION = PROJECTION_MATRIX * vp;
 	}
@@ -195,7 +195,7 @@ void fragment() {
 				for (int s = -1; s <= 1; s += 2) {
 					float fs = float(s);
 					float v = min(seg(q, vec2(fs * 5.6, 136.5), vec2(fs * 9.5, 141.0)), seg(q, vec2(fs * 9.5, 141.0), vec2(fs * 17.0, 145.5)));
-					v = min(v, min(seg(q, vec2(fs * 4.6, 130.0), vec2(fs * 11.5, 121.0)), seg(q, vec2(fs * 11.5, 121.0), vec2(fs * 12.5, 88.0))));
+					v = min(v, min(seg(q, vec2(fs * 4.6, 130.0), vec2(fs * 11.5, 121.0)), seg(q, vec2(fs * 11.5, 121.0), vec2(fs * 12.5, 93.0))));
 					glow += front * line(v, 0.5, px) * (0.8 + 2.4 * flow);
 					// nós nas curvas das veias
 					glow += front * (line(length(q - vec2(fs * 9.5, 141.0)), 0.9, px) + line(length(q - vec2(fs * 11.5, 121.0)), 0.9, px)) * 1.2;
@@ -204,10 +204,10 @@ void fragment() {
 			if (back > 0.0) {
 				vec2 q = vec2(rp.x, rp.z);
 				// coluna de energia com vértebras e duas saídas de ar nas omoplatas
-				float sp = seg(q, vec2(0.0, 150.0), vec2(0.0, 91.0));
+				float sp = seg(q, vec2(0.0, 150.0), vec2(0.0, 96.0));
 				glow += back * line(sp, 0.55, px) * (0.8 + 2.4 * flow);
 				float vt = abs(fract(rp.z / 7.0) - 0.5) * 7.0;
-				glow += back * line(max(abs(rp.x) - 1.4, vt - 0.6), 0.5, px) * step(91.0, rp.z) * step(rp.z, 150.0) * 1.4;
+				glow += back * line(max(abs(rp.x) - 1.4, vt - 0.6), 0.5, px) * step(96.0, rp.z) * step(rp.z, 150.0) * 1.4;
 				for (int s = -1; s <= 1; s += 2) {
 					float fs = float(s);
 					float vb = boxd(vec2(q.x - fs * (q.y - 124.0) * 0.18, q.y), vec2(fs * 7.5 - 3.0, 124.0), vec2(fs * 7.5 + 3.0, 143.0), 1.5);
@@ -221,11 +221,11 @@ void fragment() {
 			float dcol = 150.2 + 0.085 * rp.x * rp.x - 2.6 * smoothstep(-2.0, -9.0, rp.y) - rp.z;
 			gold += 1.0 - smoothstep(1.2, 1.5, dcol);
 			// barra: faixa escura com filete de energia
-			float dh = rp.z - 88.0;
+			float dh = rp.z - 93.0;   // barra (scripts/outfit.gd HEM)
 			col *= 0.7 + 0.3 * smoothstep(2.0, 2.4, dh);
 			glow += line(abs(dh - 2.9), 0.35, px) * 0.9;
 			// lateral: veia que desce da axila
-			glow += smoothstep(0.65, 0.85, sd) * line(abs(rp.y + 0.5), 0.45, px) * step(90.0, rp.z) * step(rp.z, 128.0) * (0.6 + 2.0 * flow);
+			glow += smoothstep(0.65, 0.85, sd) * line(abs(rp.y + 0.5), 0.45, px) * step(95.0, rp.z) * step(rp.z, 128.0) * (0.6 + 2.0 * flow);
 		} else {
 			// mangas: ombreira (placa), dois anéis de energia, punho dourado
 			float L = t2v * sleeve;

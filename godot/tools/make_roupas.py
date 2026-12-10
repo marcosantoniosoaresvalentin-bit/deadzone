@@ -23,7 +23,7 @@ import sys
 
 import numpy as np
 
-HEM = 88.0          # barra da camiseta (cm, medidas de referência)
+HEM = 93.0          # barra da camiseta (cm, medidas de referência; no corpo novo 88 deixava a camiseta comprida)
 WAIST = 110.0       # cós da calça
 CUFF = 9.5          # barra da calça
 SLEEVE = 19.0       # manga curta
@@ -421,7 +421,7 @@ def camiseta(c, slv, gap, under):
         else:
             part[i] = 0
             z = q[2]
-            off[i] = 0.5 + 0.15 * float(ss(146.0, 132.0, z)) + 0.15 * float(ss(120.0, 100.0, z)) + 0.15 * float(ss(96.0, 88.0, z))
+            off[i] = 0.5 + 0.15 * float(ss(146.0, 132.0, z)) + 0.15 * float(ss(120.0, 100.0, z)) + 0.15 * float(ss(HEM + 8.0, HEM, z))
             # perto da gola um pouco mais solta: o pescoço que dobra (agachado, olhando para baixo) não passa por ela
             off[i] += 0.6 * float(ss(collar - 8.0, collar - 1.5, z))
         # pele escondida: bem por dentro da camiseta. Onde o pano balança (barra e ponta da manga curta, com ossos de pano
