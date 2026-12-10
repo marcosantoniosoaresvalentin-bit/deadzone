@@ -221,7 +221,22 @@ const WEAPONS := {
 		"GI": [-19.25, -4.75, -0.8], "GT": [-26.27, -4.1, -2.35],
 		"HG": [3.5, 23.8, 0.65, 2.15], "HK": [-3.4, 1.7], "HP": 20.0, "HF": 25.0, "HT": [4.0, 0.3, -2.75]},
 	"sniper_material_west": {"kind": "sniper", "name": "M82", "snd": "savage", "pitch": 1.0, "cal": "a50", "mag": 5, "dmg": 120.0, "rate": 1.25, "range": 500.0, "reload": 3.6, "auto": false, "recoil": 4.5,
-		"G": [-16, -7], "F": [30, -2.5], "S": [-20, 8.5], "R": [-15, 5], "M": [63, 0.5]},
+		"G": [-31.28, -8.0], "F": [9.0, -2.85], "S": [-33.2, 6.55], "R": [-18.5, 3.95], "M": [60.0, 0.0],
+		# modelo próprio (tools/build_m82.gd): centro do losango da alça SR (perto do olho) e ponto âmbar da massa SF;
+		# a mão esquerda segura o guarda-mão de treliça (HG). Pente de 5 separado (MP, boca em MG inclinada MK graus):
+		# bascula um pouco em volta da quina da frente do poço e sai (MR), 57% mais devagar que a Saiga (MT); vazio, cai
+		# deitado de lado (ML, pontas MB) e a mão puxa a pá da manivela do lado esquerdo (CH). Ferrolho anda BO cm a
+		# cada tiro e o estojo de .50 (CT) sai pela janela EJ
+		"SR": [-33.2, 6.55], "SF": [25.4, 6.55], "RT": 3.95, "ER": 9.0, "IF": 36.0, "MS": 1.0,
+		"MP": "res://assets/weapons/m82dz_pente.res", "MG": [-10.8, -1.7], "MK": 2.0, "MR": [7.3, -4.7, 4.0, 10.0],
+		"MH": [-0.4, -7.5, -2.01], "MT": 1.57, "ML": [0, 2.06],
+		"MB": [[2.06, -12.56, -8.49], [-2.06, -12.56, -8.49], [2.06, -13.11, 7.1], [-2.06, -13.11, 7.1], [1.86, 0.25, -7.3],
+			[-1.86, 0.25, -7.3], [0.6, -1.97, 7.59], [-0.6, -1.97, 7.59], [0.0, -0.96, -6.94]],
+		"BO": 12.0, "CH": [-4.5, 0.8, -3.75], "EJ": [-16.8, 0.4, 2.55],
+		"CT": "res://assets/weapons/estojo50dz.res", "CS": "estojo_chao",
+		"GA": [-30.7, -5.0, -32.63, -12.4], "GW": [2.2, 1.5], "GC": -8.4, "GK": [0.8, 3.0], "GP": 0.0,
+		"GI": [-25.58, -6.0, -0.8], "GT": [-28.16, -5.2, -2.35],
+		"HG": [2.5, 23.5, 0.07, 2.7], "HK": [-3.5, 1.7], "HP": 20.0, "HF": 25.0, "HT": [4.0, 0.3, -2.85]},
 	"sniper_material_east": {"kind": "sniper", "name": "KSVK", "snd": "tikka", "pitch": 0.9, "cal": "a50", "mag": 5, "dmg": 110.0, "rate": 1.3, "range": 480.0, "reload": 3.5, "auto": false, "recoil": 4.2,
 		"G": [-6, -6], "F": [22, -2.5], "S": [-10, 5.5], "R": [-15, 5], "M": [60, 1]},
 }
