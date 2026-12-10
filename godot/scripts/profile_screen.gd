@@ -753,7 +753,7 @@ func _colec() -> void:
 	var items := []
 	for id in Outfit.owned():
 		var it: Dictionary = Outfit.info(String(id))
-		var grp: String = {"set": "Conjuntos", "shirt": "Camisas", "pants": "Calças", "shoes": "Calçados", "oculos": "Óculos", "mascara": "Máscaras"}.get(Outfit.slot_of(String(id)), "Roupas")
+		var grp: String = {"set": "Conjuntos", "shirt": "Camisas", "pants": "Calças", "shoes": "Calçados", "oculos": "Óculos", "mascara": "Máscaras", "bag": "Mochilas"}.get(Outfit.slot_of(String(id)), "Roupas")
 		items.append([grp, it.name, String(it.get("rar", "comum")), "res://assets/outfit/%s_icone.png" % id])
 	for id in EM.owned():
 		items.append(["Gestos", EM.LIST[id].name, String(EM.LIST[id].get("rar", "comum")), EM.LIST[id].icon])
@@ -814,7 +814,9 @@ func _colec() -> void:
 		var nl := _center(c, e[1], cw * 1.2 - 34, cw - 8, 14, Color.WHITE, false, true)
 		nl.position.x = 4
 		DZUI.hit(c, func():
-			var catk := {"Camisas": "roupas", "Calçados": "roupas", "Óculos": "oculos", "Máscaras": "masc", "Gestos": "gest", "Pet": "pet"}
+			# abre o inventário direto na seção do item (wardrobe.gd: ids das seções)
+			var catk := {"Conjuntos": "conj", "Camisas": "cima", "Calças": "calca", "Calçados": "pe", "Óculos": "oculos",
+				"Máscaras": "masc", "Mochilas": "mochila", "Gestos": "gest", "Pet": "pet"}
 			var lb = lobby
 			var cat := String(catk.get(e[0], "roupas"))
 			close()

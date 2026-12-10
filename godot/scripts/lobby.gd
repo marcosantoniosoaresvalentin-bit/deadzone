@@ -761,7 +761,8 @@ func _characters() -> void:
 	add_child(cs)
 
 func _inventory(cat := "roupas") -> void:
-	# vestuário em tela cheia (scripts/wardrobe.gd): categorias, cartões por raridade e o personagem no meio
+	# vestuário em tela cheia (scripts/wardrobe.gd): categorias, cartões por raridade e o personagem no meio.
+	# cat: categoria (só abre a lista de seções dela) ou seção (já abre com os itens: "cima", "oculos", "pet"...)
 	var wd: CanvasLayer = load("res://scripts/wardrobe.gd").new()
 	wd.set("lobby", self)
 	wd.set("cat0", cat)

@@ -1,12 +1,15 @@
 ## VESTUÁRIO / INVENTÁRIO DA CONTA (aba INVENTÁRIO do lobby): tudo o que o jogador tem, menos as skins das armas
 ## (essas ficam na tela própria do botão ARMAS, armas_screen.gd).
-##  - esquerda: categorias — ROUPAS (abre: Conjuntos, Camisas, Calças, Calçados), ACESSÓRIOS, ÓCULOS,
-##    MÁSCARAS, VEÍCULOS (skins de Avião, Helicóptero, Moto, Carro e Planador: o veículo aparece no meio,
-##    girando, no lugar do personagem), GESTOS (emotes da roda) e OUTROS (Caixas, Cartões);
+##  - esquerda: categorias em sanfona — ROUPAS (Conjuntos, Camisas, Calças, Calçados), ACESSÓRIOS (Óculos,
+##    Máscaras, Mochilas), VEÍCULOS (skins de Avião, Helicóptero, Moto, Carro, Planador e Paraquedas: o veículo
+##    aparece no meio, girando, no lugar do personagem) e OUTROS (Caixas, Cartões). Tocar numa delas só abre embaixo
+##    a lista das seções (uma aberta por vez: abrir outra fecha a que estava; tocar de novo fecha). Os itens só
+##    aparecem à direita depois de escolher a seção, e só os dela. GESTOS (emotes da roda) e PET não têm seções:
+##    abrem direto;
 ##  - meio: a VITRINE (showroom.gd), um cenário separado do lobby (pátio de aeroporto com hangar): só o
 ##    personagem com a roupa, ou só o veículo inteiro com a skin; arrastar gira. O lobby por trás não é
 ##    desenhado enquanto o inventário está aberto;
-##  - direita: filtro por raridade (Todos, Lendário, Épico, Raro, Comum) e os cartões dos itens.
+##  - direita (só com uma seção escolhida): filtro por raridade (Todos, Lendário, Épico, Raro, Comum) e os cartões.
 ##    Tocar num cartão mostra o item no personagem (prova); EQUIPAR guarda; fechar desfaz a prova.
 ##  - gestos: tocar num gesto faz o personagem dançar; embaixo ficam os 8 lugares da roda: escolha o gesto
 ##    e toque num lugar para pôr ali (tocar num lugar ocupado sem gesto escolhido esvazia).
@@ -27,12 +30,10 @@ const RAR := {
 	"comum": ["COMUM", Color(0.6, 0.65, 0.68)],
 }
 const RAR_TABS := [["", "Todos"], ["lendario", "Lendário"], ["epico", "Épico"], ["raro", "Raro"], ["comum", "Comum"]]
-## [id, nome, ícone, subcategorias]
+## [id, nome, ícone, seções]; os ids das seções não se repetem (abrir direto numa seção: show_cat, lobby._inventory)
 const CATS := [
 	["roupas", "ROUPAS", "shirt", [["conj", "CONJUNTOS", "hanger"], ["cima", "CAMISAS", "shirt"], ["calca", "CALÇAS", "pants"], ["pe", "CALÇADOS", "shoe"]]],
-	["acess", "ACESSÓRIOS", "hat", [["mochila", "MOCHILAS", "bag"]]],
-	["oculos", "ÓCULOS", "glasses", []],
-	["masc", "MÁSCARAS", "mask", []],
+	["acess", "ACESSÓRIOS", "hat", [["oculos", "ÓCULOS", "glasses"], ["masc", "MÁSCARAS", "mask"], ["mochila", "MOCHILAS", "bag"]]],
 	["veic", "VEÍCULOS", "car", [["aviao", "AVIÃO", "plane"], ["heli", "HELICÓPTERO", "heli"], ["moto", "MOTO", "moto"],
 		["carro", "CARRO", "car"], ["planador", "PLANADOR", "ultralight"], ["paraquedas", "PARAQUEDAS", "glider"]]],
 	["gest", "GESTOS", "gesture", []],
@@ -41,13 +42,15 @@ const CATS := [
 ]
 
 var lobby                      # lobby.gd (personagem, câmera, emotes)
-var cat0 := "roupas"           # categoria que abre primeiro
+var cat0 := "roupas"           # o que abre primeiro: categoria (só abre a lista) ou seção (já escolhida)
 var root: Control
-var cat := "roupas"
-var sub := ""
+var open_cat := ""             # categoria com a lista de seções aberta embaixo (uma por vez)
+var cat := ""                  # seção escolhida: a categoria dela ("" = nenhuma, a direita fica fechada)
+var sub := ""                  # ... e a seção ("" nas categorias sem seções: GESTOS e PET)
 var rar := ""
 var sel := ""                  # item escolhido (prova)
 var _left: Control
+var _frame: Panel               # painel da direita (abas de raridade e cartões)
 var _grid: GridContainer
 var _scroll: ScrollContainer
 var _empty: Control
@@ -156,41 +159,49 @@ func _build_left() -> void:
 	_left.size = Vector2(LEFT_W, _vs.y - 110)
 	root.add_child(_left)
 
-func _draw_left() -> void:
+## anim: a lista que acabou de abrir desce (cada linha aparece um pouco depois da de cima)
+func _draw_left(anim := false) -> void:
 	for c in _left.get_children():
 		c.queue_free()
 	var y := 0.0
 	var big := 60.0
 	var small := 46.0
 	var room := _left.size.y
-	var n_subs := 0
 	var cats := CATS.filter(func(C): return C[0] != "gest" or not EM.LIST.is_empty())   # sem emote: sem a aba
-	for C in cats:
-		if C[0] == cat:
-			n_subs = (C[3] as Array).size()
-	var need := cats.size() * (big + 6) + n_subs * (small + 4)
+	var need := cats.size() * (big + 6) + _subs(open_cat).size() * (small + 4)
 	if need > room:
 		var k := room / need
 		big *= k
 		small *= k
 	for C in cats:
-		var on: bool = C[0] == cat
-		_cat_row(Vector2(0, y), Vector2(LEFT_W - (0 if on else 14), big), String(C[1]), String(C[2]), on and sub == "", on, func(): show_cat(String(C[0])))
+		var c := String(C[0])
+		var subs: Array = C[3]
+		var aberta := c == open_cat and not subs.is_empty()
+		var tem := c == cat                    # a seção escolhida é desta categoria (ou é ela: GESTOS, PET)
+		# vermelho forte: lista aberta sem seção escolhida, ou GESTOS/PET escolhidos; vermelho escuro: tem a seção
+		_cat_row(Vector2(0, y), Vector2(LEFT_W - (0 if aberta or tem else 14), big), String(C[1]), String(C[2]),
+			(aberta and not tem) or (tem and subs.is_empty()), tem and not subs.is_empty(), func(): show_cat(c))
 		y += big + 6
-		if on:
-			for S in C[3]:
-				_sub_row(Vector2(14, y), Vector2(LEFT_W - 28, small), String(S[1]), String(S[2]), sub == S[0], func():
-					sub = String(S[0]) if sub != String(S[0]) else ""
-					_draw_left()
-					_fill())
-				y += small + 4
+		if not aberta:
+			continue
+		for i in subs.size():
+			var S: Array = subs[i]
+			var s := String(S[0])
+			var p := _sub_row(Vector2(14, y), Vector2(LEFT_W - 28, small), String(S[1]), String(S[2]), tem and sub == s, func(): show_cat(s))
+			if anim:
+				p.modulate.a = 0.0
+				p.position.y = y - 10.0
+				var tw := p.create_tween().set_parallel()
+				tw.tween_property(p, "modulate:a", 1.0, 0.14).set_delay(i * 0.03)
+				tw.tween_property(p, "position:y", y, 0.16).set_delay(i * 0.03).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			y += small + 4
 
-func _cat_row(pos: Vector2, size: Vector2, text: String, ic: String, lit: bool, open: bool, cb: Callable) -> void:
+func _cat_row(pos: Vector2, size: Vector2, text: String, ic: String, lit: bool, dim: bool, cb: Callable) -> void:
 	var p := Panel.new()
 	p.position = pos
 	p.size = size
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = RED if lit else (Color(0.3, 0.05, 0.06, 0.9) if open else INK)
+	sb.bg_color = RED if lit else (Color(0.3, 0.05, 0.06, 0.9) if dim else INK)
 	sb.skew = Vector2(-0.12, 0)
 	sb.border_color = Color(1, 0.4, 0.35, 0.8) if lit else LINE
 	sb.border_width_right = 4 if lit else 1
@@ -206,7 +217,7 @@ func _cat_row(pos: Vector2, size: Vector2, text: String, ic: String, lit: bool, 
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	DZUI.hit(p, cb)
 
-func _sub_row(pos: Vector2, size: Vector2, text: String, ic: String, lit: bool, cb: Callable) -> void:
+func _sub_row(pos: Vector2, size: Vector2, text: String, ic: String, lit: bool, cb: Callable) -> Panel:
 	var p := Panel.new()
 	p.position = pos
 	p.size = size
@@ -223,20 +234,65 @@ func _sub_row(pos: Vector2, size: Vector2, text: String, ic: String, lit: bool, 
 	l.size = Vector2(size.x - s - 36, size.y)
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	DZUI.hit(p, cb)
+	return p
 
+## toque no menu da esquerda (ou abrir direto: lobby._inventory): id de uma categoria ou de uma seção.
+## Categoria com seções só abre/fecha a lista embaixo; abrir outra fecha a que estava e, se a seção escolhida era de
+## outra categoria, a direita fecha até escolher uma seção desta. GESTOS, PET e as seções mostram os itens à direita
 func show_cat(id: String) -> void:
-	if id == cat and _grid and _grid.get_child_count() > 0 and sub == "":
+	var W := _where(id)
+	var c: String = W[0]
+	var s: String = W[1]
+	if s != "" or _subs(c).is_empty():
+		var anim := s != "" and open_cat != c
+		open_cat = c if s != "" else ""
+		_section(c, s, anim)
 		return
-	cat = id
-	_pet_show(id == "pet")
-	_veh_show("", "")
-	if show:
-		show.show_face(id == "oculos" or id == "masc")     # óculos e máscaras: a câmera chega no rosto
-	sub = ""
+	if open_cat == c:
+		open_cat = ""                  # tocou na que já estava aberta: fecha a lista (a seção continua à direita)
+		_draw_left()
+		return
+	open_cat = c
+	if cat != c:
+		_section("", "", true)
+	else:
+		_draw_left(true)
+
+## escolhe a seção (c = "": nenhuma, a direita fecha). Trocar de categoria desfaz a prova; óculos e máscaras: a
+## câmera chega no rosto; veículos: o escolhido aparece no lugar do personagem (_fill)
+func _section(c: String, s: String, anim := false) -> void:
+	if c == cat and s == sub and _frame.visible == (c != ""):
+		_draw_left(anim)
+		return
+	var outra := c != cat
+	cat = c
+	sub = s
 	sel = ""
-	_revert_preview()
-	_draw_left()
+	_pet_show(c == "pet")
+	if c != "veic":
+		_veh_show("", "")
+	if show:
+		show.show_face(s == "oculos" or s == "masc")
+	if outra:
+		_revert_preview()
+	_draw_left(anim)
 	_fill()
+
+## [categoria, seção] de um id do menu (seção "" = a própria categoria)
+func _where(id: String) -> Array:
+	for C in CATS:
+		if C[0] == id:
+			return [id, ""]
+		for S in C[3]:
+			if S[0] == id:
+				return [String(C[0]), id]
+	return ["roupas", ""]
+
+func _subs(c: String) -> Array:
+	for C in CATS:
+		if C[0] == c:
+			return C[3]
+	return []
 
 # ---------------- direita: raridade, cartões e o botão ----------------
 func _build_right() -> void:
@@ -251,6 +307,7 @@ func _build_right() -> void:
 	sb.border_width_top = 0
 	frame.add_theme_stylebox_override("panel", sb)
 	root.add_child(frame)
+	_frame = frame
 	# abas de raridade (paralelogramos)
 	var tw := w / float(RAR_TABS.size())
 	for i in RAR_TABS.size():
@@ -307,36 +364,36 @@ func _paint_rtabs() -> void:
 func items() -> Array:
 	var out := []
 	if cat == "roupas":
-		if sub == "" or sub == "conj":
+		if sub == "conj":
 			for id in Outfit.SETS:
 				if Outfit.has(id):
 					out.append(_cloth(id, "set"))
-		if sub == "" or sub == "cima":
+		elif sub == "cima":
 			for id in Outfit.SHIRTS:
 				if Outfit.has(id) and not Outfit.SHIRTS[id].has("set"):
 					out.append(_cloth(id, "shirt"))
-		if sub == "" or sub == "calca":
+		elif sub == "calca":
 			for id in Outfit.PANTS:
 				if Outfit.has(id) and not Outfit.PANTS[id].has("set"):
 					out.append(_cloth(id, "pants"))
-		if sub == "" or sub == "pe":
+		elif sub == "pe":
 			for id in Outfit.SHOES:
 				if Outfit.has(id):
 					out.append(_cloth(id, "shoes"))
 	elif cat == "acess":
-		if sub == "" or sub == "mochila":
+		if sub == "oculos" or sub == "masc":
+			var sl := "oculos" if sub == "oculos" else "mascara"
+			for id in Outfit.ACESS:
+				if String(Outfit.ACESS[id].slot) == sl and Outfit.has(id):
+					out.append(_cloth(id, sl))
+		elif sub == "mochila":
 			for id in Outfit.BAGS:
 				if Outfit.has(id):
 					out.append(_cloth(id, Outfit.slot_of(id)))
-	elif cat == "oculos" or cat == "masc":
-		var sl := "oculos" if cat == "oculos" else "mascara"
-		for id in Outfit.ACESS:
-			if String(Outfit.ACESS[id].slot) == sl and Outfit.has(id):
-				out.append(_cloth(id, sl))
 	elif cat == "veic":
 		for K in VS.KINDS:
 			var k := String(K[0])
-			if sub != "" and sub != k:
+			if sub != k:
 				continue
 			var eq := VS.equipped(k)
 			out.append({"id": k + ":", "kind": "veh", "vk": k, "skin": "", "name": "Original · " + String(K[1]).capitalize(),
@@ -369,6 +426,10 @@ func _fill() -> void:
 		c.queue_free()
 	for c in _empty.get_children():
 		c.queue_free()
+	_right_show(cat != "")
+	if cat == "":
+		_foot_draw()
+		return
 	var L := items()
 	var cw := (_scroll.size.x - 3 * 10.0 - 8.0) / 4.0
 	for e in L:
@@ -399,6 +460,17 @@ func _fill() -> void:
 		if not e.is_empty():
 			_veh_show(String(e.vk), String(e.skin))
 	_foot_draw()
+
+## painel da direita (abas de raridade, cartões e o rodapé): só com uma seção escolhida; aparece com um esmaecer curto
+func _right_show(on: bool) -> void:
+	if _frame.visible == on:
+		return
+	_frame.visible = on
+	_foot.visible = on
+	if on:
+		for n: Control in [_frame, _foot]:
+			n.modulate.a = 0.0
+			n.create_tween().tween_property(n, "modulate:a", 1.0, 0.14)
 
 func _card(e: Dictionary, size: Vector2) -> void:
 	var col: Color = RAR[e.rar][1]
@@ -693,7 +765,7 @@ func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventScreenTouch or e is InputEventMouseButton:
 		if e is InputEventMouseButton and (e as InputEventMouseButton).button_index != MOUSE_BUTTON_LEFT:
 			return
-		var on: bool = e.pressed and e.position.x > LEFT_W and e.position.x < _px and e.position.y > 80.0
+		var on: bool = e.pressed and e.position.x > LEFT_W and e.position.x < (_px if _frame.visible else _vs.x) and e.position.y > 80.0
 		var idx: int = e.index if e is InputEventScreenTouch else 0
 		if on:
 			_drag = idx
