@@ -373,8 +373,9 @@ def cloth_normals(c, X, extra=None):
 
 
 # ---------------------------------------------------------------- camiseta
-def shirt_fn(q, b, slv):
-    """igual ao outfit.gd _shirt_fn: (dentro, posição na manga, é manga, gola) ou None fora da camiseta"""
+def shirt_fn(q, b, slv, rec=False):
+    """igual ao outfit.gd _shirt_fn: (dentro, posição na manga, é manga, gola) ou None fora da camiseta; rec: com o
+    recorte no meio da barra de trás"""
     is_arm = b.endswith("Arm") and (slv > 30.0 or not b.endswith("ForeArm"))
     if not is_arm and b not in TORSO:
         return None
@@ -383,27 +384,27 @@ def shirt_fn(q, b, slv):
     t = float(np.dot(q - np.array([19.0 * sgn, 1.0, 141.0]), d / np.linalg.norm(d)))
     sleeve = is_arm or (abs(q[0]) > 17.0 and q[2] > 128.0)
     collar = 150.2 + 0.085 * q[0] * q[0] - 2.6 * float(ss(-2.0, -9.0, q[1]))
-    f = min(q[2] - HEM - hem_rego(q), collar - q[2])
+    f = min(q[2] - HEM - (hem_rego(q) if rec else 0.0), collar - q[2])
     if sleeve:
         f = min(f, slv - t)
     return f, t, sleeve, collar
 
 
 def hem_rego(q):
-    """igual ao outfit.gd _hem_rego: a barra sobe um pouco no meio das costas (não passa na altura do períneo, onde as
-    nádegas se separam; ali o pano fica por cima do rego)"""
+    """igual ao outfit.gd _hem_rego, só nas camisetas com recorte: a barra sobe num arco no meio das costas"""
     return 2.5 * float(ss(-1.0, 3.0, q[1])) * float(np.exp(-(q[0] / 3.0) ** 2))
 
 
-def camiseta(c, slv, gap, under):
-    """under: afastamento (pela normal) que a camiseta precisa vencer em cada nó (calças por baixo)"""
+def camiseta(c, slv, gap, under, rec=False):
+    """under: afastamento (pela normal) que a camiseta precisa vencer em cada nó (calças por baixo); rec: com o recorte
+    no meio da barra de trás"""
     n = c.nn
     F = np.full(n, -9.0)
     hide = np.zeros(n, bool)
     part = np.full(n, -1)          # 0 tronco, 1 manga esquerda (x > 0), 2 manga direita
     off = np.zeros(n)
     for i in range(n):
-        r = shirt_fn(c.NQ[i], c.Nbone[i], slv)
+        r = shirt_fn(c.NQ[i], c.Nbone[i], slv, rec)
         if r is None:
             continue
         f, t, sleeve, collar = r
@@ -427,7 +428,7 @@ def camiseta(c, slv, gap, under):
         # pele escondida: bem por dentro da camiseta. Onde o pano balança (barra e ponta da manga curta, com ossos de pano
         # em tools/pano_rig.gd) a pele fica: o pano se afasta e não pode aparecer buraco por baixo. Até 8 cm da gola também
         # fica: pela abertura da gola a pele escondida apareceria como buracos (dentes) no pescoço e no peito
-        fh = min(q[2] - HEM - hem_rego(q) - 6.0, collar - q[2] - 8.0)
+        fh = min(q[2] - HEM - (hem_rego(q) if rec else 0.0) - 6.0, collar - q[2] - 8.0)
         sg = 1.0 if q[0] >= 0 else -1.0
         dd = q - np.array([19.0 * sg, 1.0, 141.0])
         da = np.array([21.0 * sg, -1.0, -20.0]) / np.linalg.norm([21.0, -1.0, -20.0])
@@ -631,11 +632,13 @@ def main():
         np.add.at(sm, e[:, 1], under[e[:, 0]])
         under = 0.5 * under + 0.5 * sm / np.maximum(deg, 1)
     under = np.maximum(under, u1 - 0.3)
+    # cada manga sem e com o recorte no meio da barra de trás ("recorte" no outfit.gd: só algumas camisetas)
     for slv in (19.0, 51.0):
-        D, F, hide, region = camiseta(c, slv, gap, under)
-        key = "camiseta_%d" % int(slv)
-        stats(key, D, region, hide)
-        res[key] = per_vertex(c, D, hide, ss(114.0, 104.0, c.NQ[:, 2]))
+        for rec in (False, True):
+            D, F, hide, region = camiseta(c, slv, gap, under, rec)
+            key = "camiseta_%d%s" % (int(slv), "_recorte" if rec else "")
+            stats(key, D, region, hide)
+            res[key] = per_vertex(c, D, hide, ss(114.0, 104.0, c.NQ[:, 2]))
     json.dump(res, open(sys.argv[2], "w"))
 
 

@@ -165,6 +165,14 @@ vec2 manga_uv(vec3 p) {
 }
 
 void fragment() {
+	// dobra do pano virada de costas para a câmera no meio do pano de fora (o rego no meio da barra de trás, sovaco): a
+	// Godot vira a normal das faces de trás e o sol acendia essa lasca como um risco claro. Se a normal virada aponta para
+	// longe da câmera é dobra (o lado de dentro de verdade, visto pela gola, pela manga ou por baixo da barra, aponta para
+	// ela): volta a ser pano de fora, com a mesma luz do pano em volta
+	bool dentro = !FRONT_FACING && dot(NORMAL, VIEW) > 0.0;
+	if (!FRONT_FACING && !dentro) {
+		NORMAL = -NORMAL;
+	}
 	float px = max(length(dFdx(rp)), length(dFdy(rp)));
 	float side = clamp(sd * 1.4 - 0.2, 0.0, 1.0);
 	float k = knit(rp, side);
@@ -238,7 +246,7 @@ void fragment() {
 	// tinta de silk segue a trama do tecido
 	pa *= smoothstep(0.05, 0.35, k + 0.25);
 	vec3 col = mix(base, pc * (0.86 + 0.16 * k), pa);
-	if (!FRONT_FACING) {
+	if (dentro) {
 		col = cor * 0.55;
 		pa = 0.0;
 	}

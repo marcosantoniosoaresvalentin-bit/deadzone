@@ -7,10 +7,10 @@ extends RefCounted
 ## "price" = vendida na loja por dinheiro (fica em Game.profile.clothes); "set" = parte de um conjunto (não aparece sozinha).
 ## Parâmetros do pano: cor (linear), fr/br (área da estampa na frente/costas: centro x, topo z, tamanho em cm), faixa, sleeve, brilho,
 ## padrao + pesc (estampa corrida na camiseta inteira, repete a cada pesc cm; "cor" = a média dela, para o lado de dentro),
-## manga (mangas de outra cor).
+## manga (mangas de outra cor), recorte (true: arco no meio da barra de trás; sem ele a barra é reta).
 const SHIRTS := {
 	"camiseta_deadzone": {"name": "Camiseta Mira Mortal", "desc": "Preta, caveira na mira na frente e DEADZONE nas costas", "print": "res://assets/outfit/camiseta_estampa.png", "rar": "epico", "bp": "s1_cm_caveira"},
-	"camiseta_zona_vermelha": {"name": "Camiseta Corte Rubro", "desc": "Preta com faixa diagonal vermelha, DZ no peito e 00 nas costas",
+	"camiseta_zona_vermelha": {"name": "Camiseta Corte Rubro", "recorte": true, "desc": "Preta com faixa diagonal vermelha, DZ no peito e 00 nas costas",
 		"print": "res://assets/outfit/zona_vermelha_estampa.png", "rar": "epico", "price": 1500,
 		"faixa": Color(0.62, 0.04, 0.05, 4.5), "fr": Vector3(0.0, 143.0, 29.0), "br": Vector3(0.0, 150.0, 34.0)},
 	"camiseta_coroa": {"name": "Camiseta Rei Partido", "desc": "Branca gelo, coroa no peito e a coroa partida REI DA ZONA nas costas",
@@ -27,7 +27,7 @@ const SHIRTS := {
 		"print": "res://assets/outfit/tinta_estampa.png", "rar": "comum", "price": 800, "cor": Color(0.84, 0.84, 0.82),
 		"fr": Vector3(0.0, 147.0, 32.0), "br": Vector3(0.0, 152.0, 34.0)},
 	# lote 2 comum (tools/make_roupas_lote2.py)
-	"camiseta_spray_neon": {"name": "Camiseta Spray Neon", "desc": "Preta, ZONA em letras gordas de grafite verde-limão escorrendo, coroa e respingos neon",
+	"camiseta_spray_neon": {"name": "Camiseta Spray Neon", "recorte": true, "desc": "Preta, ZONA em letras gordas de grafite verde-limão escorrendo, coroa e respingos neon",
 		"print": "res://assets/outfit/spray_neon_estampa.png", "rar": "comum", "price": 850,
 		"fr": Vector3(0.0, 146.5, 31.0), "br": Vector3(0.0, 148.0, 30.0)},
 	"camiseta_gato_espaco": {"name": "Camiseta Gato Astronauta", "desc": "Azul-marinho, gatinho laranja de capacete flutuando entre estrelas e um planeta",
@@ -62,7 +62,7 @@ const SHIRTS := {
 		"rar": "comum", "price": 900, "padrao": "res://assets/outfit/padrao_xadrez.png", "pesc": 16.0, "cor": Color(0.176, 0.007, 0.01), "sleeve": 51.0},
 	"camiseta_camo_rosa": {"name": "Camiseta Camuflada Chiclete", "desc": "Camuflado rosa-chiclete, lilás e roxo",
 		"rar": "comum", "price": 850, "padrao": "res://assets/outfit/padrao_camo_rosa.png", "pesc": 40.0, "cor": Color(0.642, 0.207, 0.489)},
-	"ceifador_top": {"name": "Ossário Rubro", "desc": "", "print": "res://assets/outfit/ceifador_estampa.png", "rar": "lendario", "set": "conjunto_ceifador",
+	"ceifador_top": {"name": "Ossário Rubro", "recorte": true, "desc": "", "print": "res://assets/outfit/ceifador_estampa.png", "rar": "lendario", "set": "conjunto_ceifador",
 		"cor": Color(0.018, 0.018, 0.02), "sleeve": 51.0, "brilho": 2.5, "fr": Vector3(0.0, 152.0, 38.0), "br": Vector3(0.0, 157.0, 48.0)},
 	"vortice_top": {"name": "Vórtice Zero", "desc": "", "rar": "lendario", "set": "conjunto_vortice", "sleeve": 51.0,
 		"shader": "res://assets/outfit/vortice.gdshader"},
@@ -161,7 +161,7 @@ const REF_CHILD := {
 	"RightUpLeg": "RightLeg", "RightLeg": "RightFoot", "RightFoot": "RightToeBase",
 }
 
-static var _mesh := {}            # manga (cm) -> malha da camiseta
+static var _mesh := {}            # "manga[_recorte]" -> malha da camiseta
 static var _shader: Shader = null
 
 static var _pants_mesh := {}      # corte -> malha da calça
@@ -512,7 +512,7 @@ static func apply(root: Node3D, id: String) -> void:
 	var it: Dictionary = SHIRTS[id]
 	var mi := MeshInstance3D.new()
 	mi.name = "Camiseta"
-	mi.mesh = shirt_mesh(body, float(it.get("sleeve", SLEEVE)))
+	mi.mesh = shirt_mesh(body, float(it.get("sleeve", SLEEVE)), bool(it.get("recorte", false)))
 	mi.skin = body.skin
 	body.get_parent().add_child(mi)
 	mi.skeleton = mi.get_path_to(skel(body))
@@ -557,19 +557,21 @@ static func _body(root: Node) -> MeshInstance3D:
 	return null
 
 ## malha da camiseta (feita uma vez e reaproveitada por todos)
-static func shirt_mesh(body: MeshInstance3D, sleeve := SLEEVE) -> ArrayMesh:
-	if _mesh.has(sleeve):
-		return _mesh[sleeve]
-	var pronta := "%s/camiseta_%d.res" % [MALHAS, int(sleeve)]
+## recorte: com o arco no meio da barra de trás (só as camisetas com "recorte" no catálogo; as outras têm a barra reta)
+static func shirt_mesh(body: MeshInstance3D, sleeve := SLEEVE, recorte := false) -> ArrayMesh:
+	var key := "%d%s" % [int(sleeve), "_recorte" if recorte else ""]
+	if _mesh.has(key):
+		return _mesh[key]
+	var pronta := "%s/camiseta_%s.res" % [MALHAS, key]
 	if ResourceLoader.exists(pronta):
-		_mesh[sleeve] = load(pronta)
-		return _mesh[sleeve]
+		_mesh[key] = load(pronta)
+		return _mesh[key]
 	var torso := {}
 	# as coxas entram também: a barra (HEM) é que corta; sem elas a camiseta descia em "V" no meio do quadril
 	for nm in ["Hips", "Spine", "Spine1", "Spine2", "Neck", "LeftShoulder", "RightShoulder", "LeftArm", "RightArm", "LeftUpLeg", "RightUpLeg"]:
 		torso[nm] = true
-	_mesh[sleeve] = _cut_mesh(body, _shirt_fn.bind(torso, sleeve))
-	return _mesh[sleeve]
+	_mesh[key] = _cut_mesh(body, _shirt_fn.bind(torso, sleeve, recorte))
+	return _mesh[key]
 
 ## recorta a pele do boneco (as duas malhas: o peito de cima e o pescoço estão na da cabeça) com a função fn
 ## (posição de descanso, osso) -> [dentro (> 0), afastamento, balanço, aux] e devolve a malha da roupa
@@ -601,7 +603,7 @@ static func _cut_mesh(body: MeshInstance3D, fn: Callable, pano: Array = []) -> A
 	return m
 
 ## camiseta: [dentro (> 0), afastamento do corpo, balanço, posição na manga, quanto cai reto]; vazio = osso fora da camiseta
-static func _shirt_fn(p: Vector3, bname: String, torso: Dictionary, slv := SLEEVE) -> PackedFloat32Array:
+static func _shirt_fn(p: Vector3, bname: String, torso: Dictionary, slv := SLEEVE, recorte := false) -> PackedFloat32Array:
 	var is_arm := bname.ends_with("Arm") and (slv > 30.0 or not bname.ends_with("ForeArm"))
 	if not is_arm and not torso.has(bname):
 		return PackedFloat32Array()
@@ -611,7 +613,7 @@ static func _shirt_fn(p: Vector3, bname: String, torso: Dictionary, slv := SLEEV
 	var sleeve := is_arm or (absf(p.x) > 17.0 and p.z > 128.0)
 	# gola careca: mais baixa na frente, sobe rápido para os ombros
 	var collar := 150.2 + 0.085 * p.x * p.x - 2.6 * smoothstep(-2.0, -9.0, p.y)
-	var f := minf(p.z - HEM - _hem_rego(p), collar - p.z)
+	var f := minf(p.z - HEM - (_hem_rego(p) if recorte else 0.0), collar - p.z)
 	var t2 := 0.0
 	if sleeve:
 		f = minf(f, slv - t)
@@ -629,8 +631,8 @@ static func _shirt_fn(p: Vector3, bname: String, torso: Dictionary, slv := SLEEV
 	var cai := 0.0 if sleeve and t > 0.0 else smoothstep(HEM + 18.0, HEM + 6.0, p.z)
 	return PackedFloat32Array([f, off, sway, t2, cai])
 
-## a barra sobe um pouco no meio das costas: não passa na altura do períneo, onde as nádegas se separam (ali o pano fica
-## por cima do rego; tools/make_roupas.py usa a mesma conta)
+## recorte (só nas camisetas com "recorte"): a barra sobe num arco no meio das costas (tools/make_roupas.py usa a mesma
+## conta)
 static func _hem_rego(p: Vector3) -> float:
 	return 2.5 * smoothstep(-1.0, 3.0, p.y) * exp(-pow(p.x / 3.0, 2.0))
 

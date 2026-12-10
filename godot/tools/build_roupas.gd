@@ -39,7 +39,7 @@ func _init() -> void:
 		var parts: PackedStringArray = String(key).split("_")
 		var fn: Callable
 		if parts[0] == "camiseta":
-			fn = OF._shirt_fn.bind(torso, float(parts[1]))
+			fn = OF._shirt_fn.bind(torso, float(parts[1]), parts.size() > 2 and parts[2] == "recorte")
 		else:
 			fn = OF._pants_fn.bind(legs, float(parts[1]), float(parts[2]), parts[3] == "1")
 		var pano := []
