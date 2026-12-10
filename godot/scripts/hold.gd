@@ -670,6 +670,11 @@ func weapon_grip(T: Transform3D, W0: Dictionary, left := true) -> bool:
 		var vg: Array = W.VG
 		var vtop := T * (_ptv([vg[0], vg[1]]) - G)
 		var vbot := T * (_ptv([vg[2], vg[3]]) - G)
+		# "VS": eixo deslocado para a direita (cm). Pistola: o "punho" da esquerda é a mão direita fechada no punho
+		# (a palma esquerda encosta na placa e os dedos abraçam os da direita pela frente)
+		if W.has("VS"):
+			vtop += rt * float(W.VS) / 100.0
+			vbot += rt * float(W.VS) / 100.0
 		var vu := (vtop - vbot).normalized()
 		var vfp := (fw - vu * fw.dot(vu)).normalized()
 		var vw: Array = W.get("VW", [1.6, 1.35])

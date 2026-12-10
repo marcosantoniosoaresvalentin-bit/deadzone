@@ -131,7 +131,26 @@ const WEAPONS := {
 	"pistol_full_east": {"kind": "pistol", "name": "CZ 75", "snd": "m1911", "pitch": 1.04, "cal": "a9", "mag": 16, "dmg": 20.0, "rate": 0.28, "range": 70.0, "reload": 1.7, "auto": false, "recoil": 1.1,
 		"G": [-5, -5], "F": null, "S": [-6, 3.8], "R": [0, 3.5], "M": [12.5, 1.5]},
 	"pistol_full_west": {"kind": "pistol", "name": "M9", "snd": "ppq", "pitch": 0.94, "cal": "a9", "mag": 15, "dmg": 18.0, "rate": 0.27, "range": 70.0, "reload": 1.7, "auto": false, "recoil": 1.0,
-		"G": [-5, -5], "F": null, "S": [-4, 3.8], "R": [0, 3.5], "M": [13, 1.5]},
+		"G": [-1.22, -4.0], "F": null, "S": [-3.95, 3.65], "R": [-2.0, 3.15], "M": [15.05, 1.5],
+		# modelo próprio (tools/build_m9.gd, origem na boca do pente): pontos brancos da alça SR e ponto verde da massa SF
+		"SR": [-3.95, 3.65], "SF": [13.75, 3.65], "ER": 44.0, "IF": 46.0, "MS": -0.4,
+		"GA": [-0.35, -1.15, -3.36, -11.0], "GW": [2.7, 1.68], "GC": -5.5, "GK": [0.9, 3.2], "GP": 0.0,
+		"GI": [3.45, -2.7, -0.5], "GT": [3.6, -0.55, -2.25],
+		# mão esquerda abraçando a direita (VG: eixo do "punho" que a mão direita fechada forma, inclinado para a frente;
+		# VS: deslocado para a direita), polegar esquerdo para a frente pela armação (VT)
+		"VG": [1.9, -1.87, -3.52, -9.07], "VS": 0.5, "VW": [3.4, 2.7], "VC": -5.5, "VK": [1.0, 4.2], "VP": 0.0,
+		"VT": [8.5, -1.6, -1.95],
+		# pente separado (MP, boca na origem): o polegar direito aperta o botão (MRB) e ele cai sozinho (MD, MX); a mão
+		# esquerda pega outro no porta-pentes de cabeça para baixo (MQ) com a palma embaixo da base (MO, MH), traz por
+		# baixo (MR: [0, 0, 0, cm abaixo da boca]) e bate com a palma. Vazia, o ferrolho fica travado atrás (SL) até a
+		# palma pegar em cima dele (CH) e soltar. Cai no chão de lado (ML, pontas MB). Estojo de 9 mm (CT) pela janela EJ
+		"MP": "res://assets/weapons/m9dz_pente.res", "MG": [0.0, 0.0], "MK": -17.0, "MR": [0.0, 0.0, 0.0, 13.0],
+		"MH": [-0.8, -12.75, 0.0], "MO": true, "MD": true, "MX": true, "SL": true, "SN": "pistola",
+		"MQ": [0.08, 0.1, 0.09], "MRB": [0.95, -2.5, -1.95], "ML": [0, 1.3],
+		"MB": [[1.3, -12.76, 1.55], [-1.3, -12.76, 1.55], [1.3, -11.56, 5.47], [-1.3, -11.56, 5.47], [1.12, 0.47, 1.53],
+			[-1.12, 0.47, 1.53], [1.12, -0.81, -1.45], [-1.12, -0.81, -1.45], [0.0, 0.42, -1.7]],
+		"BO": 3.8, "CH": [-1.2, 3.2, 0.0], "EJ": [4.3, 2.1, 1.42],
+		"CT": "res://assets/weapons/estojo9dz.res", "CS": "estojo_chao"},
 	"sniper_rifle_west": {"kind": "sniper", "name": "M110", "snd": "tikka", "pitch": 0.96, "cal": "a762", "mag": 10, "dmg": 62.0, "rate": 0.45, "range": 380.0, "reload": 2.9, "auto": false, "recoil": 2.6,
 		"G": [-18.5, -7.0], "F": [12.5, -3.0], "S": [-17.7, 6.3], "R": [-7.5, 3.5], "M": [58.2, 0.0],
 		# modelo próprio (tools/build_m110.gd): centro do furo da alça dióptrica SR e ponto âmbar da massa de túnel SF

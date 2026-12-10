@@ -630,8 +630,8 @@ func _armed(dt: float) -> void:
 	h.lpole = -right * 0.5 - up
 	if W.has("GA"):
 		h.weapon_grip(T, W, true)
-	if sight and pistol:
-		var dn := B.y * 0.028                     # pistola na mira: as mãos um pouco abaixo, deixando ver as miras
+	if sight and pistol and not W.has("GA"):
+		var dn := B.y * 0.028                     # pistola antiga na mira: as mãos um pouco abaixo, deixando ver as miras
 		h.rh -= dn
 		h.lh -= dn
 	h.right_on = true

@@ -103,6 +103,20 @@ const MAG_TE := {"reach": 0.26, "rock": 0.36, "out": 0.45, "up": 0.78, "in": 0.8
 const MAG_TX := {"reach": 0.26, "rock": 0.36, "out": 0.45, "up": 0.78, "in": 0.86, "new": 0.86, "up2": 0.98,
 	"under": 1.32, "seat": 1.46, "click": 1.56, "leave": 1.62, "end": 1.94}
 const MAG_PK := [0.11, 0.07, 0.03]          # bolso do pente: da junta do quadril esquerdo [frente, fora, cima] (m)
+## pistola ("MD": o pente cai sozinho): o polegar direito aperta o retém em "reach" e o pente velho escorrega do punho
+## caindo até "out" (aí solta no ar); a mão esquerda já vai direto ao porta-pentes ("up" a "in"), pega o novo de cabeça
+## para baixo ("new"), gira trazendo ele em pé por baixo do punho ("under"), enfia até quase o fim ("seat") e bate com a
+## palma ("click": a munição entra). Vazia, o ferrolho está travado atrás ("SL"): a mão passa por cima, a palma pega a
+## traseira do ferrolho ("hdl"), puxa um pouco ("rack") e solta: ele bate na frente ("slam")
+const MAG_TP := {"reach": 0.06, "rock": 0.06, "out": 0.24, "up": 0.30, "in": 0.40, "new": 0.47, "up2": 0.55,
+	"under": 0.84, "seat": 0.98, "click": 1.06, "leave": 1.12, "end": 1.42}
+const MAG_TPE := {"reach": 0.06, "rock": 0.06, "out": 0.24, "up": 0.30, "in": 0.40, "new": 0.47, "up2": 0.55,
+	"under": 0.84, "seat": 0.98, "click": 1.06, "leave": 1.12, "hdl": 1.36, "rack": 1.46, "slam": 1.49, "end": 1.82}
+const MD_G := 9.0                           # o pente velho escorregando do punho (m/s²)
+const MD_SEAT := 0.012                      # quanto falta para o pente novo encaixar quando a palma bate (m)
+const SL_PULL := 0.004                      # a mão puxa o ferrolho travado mais um pouco antes de soltar (m)
+const MAG_PF := [0.35, 0.5, 0.72, 0.8, 0.86]       # pistola: palma embaixo da base, dedos subindo pela frente do pente
+const MAG_PUSH := [0.12, 0.18, 0.24, 0.3, 0.36]    # pistola: palma aberta empurrando a base (os dedos por fora do punho)
 const MAG_GRAB := [0.3, 0.62, 0.68, 0.72, 0.78]    # dedos dando a volta na frente do pente
 const MAG_OPEN := [0.25, 0.25, 0.3, 0.35, 0.4]     # mão vazia (soltou o pente vazio)
 const MAG_RACK := [0.95, 0.8, 0.85, 1.05, 1.15]    # pinça na pá da manivela
@@ -921,6 +935,12 @@ func _place(dt: float, armed: bool) -> void:
 		wup = right.cross(dir).normalized()
 		B = Basis(right, wup, -dir)
 		grip = chest + dir * lerpf(0.34, 0.47, aim_w) - wup * 0.06 + right * 0.02
+		if reloading and W.has("MD"):
+			# trocando o pente: a arma vem um pouco para perto do peito, a boca sobe e o topo gira para a direita (o
+			# poço do pente fica de frente para a mão esquerda que vem de baixo)
+			var rk := smoothstep(0.0, 0.18, rl_t) * (1.0 - smoothstep(rl_len - 0.3, rl_len, rl_t))
+			grip += -dir * 0.08 * rk - wup * 0.02 * rk
+			B = Basis(dir, 0.3 * rk) * Basis(right, 0.22 * rk) * B
 	else:
 		# arma longa baixa: a boca vai para a frente e para a esquerda, cruzando o corpo (a mão de apoio chega no
 		# guarda-mão); levantada, aponta para a mira. O tronco fica de lado (hold.gd, twist)
@@ -1014,7 +1034,9 @@ func _place(dt: float, armed: bool) -> void:
 		var brk: bool = reloading and W.has("AB")
 		var mgr: bool = reloading and W.has("MP")
 		hold.weapon_grip(wnode.global_transform, W, not reloading or brk or mgr)
-		if mgr:
+		if mgr and W.has("MD"):
+			_pmag_hand(W, G, fwd_m)
+		elif mgr:
 			_mag_hand(W, G, fwd_m)
 		elif brk:
 			_brk_hand(W, G, _bone_world("LeftUpLeg") + fwd_m * 0.1 - up * 0.07 + up.cross(fwd_m) * 0.03)
@@ -1031,8 +1053,9 @@ func _place(dt: float, armed: bool) -> void:
 			hold.lthumb += dz
 		if not hold.lshape.is_empty():
 			hold.lshape["o"] = (hold.lshape["o"] as Vector3) + dz
-	if iron_w > 0.001 and W.kind == "pistol":
-		# pistola na mira de ferro: as mãos um pouco abaixo, deixando ver a arma e as miras
+	if iron_w > 0.001 and W.kind == "pistol" and not W.has("GA"):
+		# pistola antiga na mira de ferro: as mãos um pouco abaixo, deixando ver a arma e as miras (as novas têm a
+		# pegada de verdade, a mão fica no punho)
 		var dn := B.y * 0.028 * smoothstep(0.0, 1.0, iron_w)
 		hold.rh -= dn
 		hold.lh -= dn
@@ -1297,7 +1320,10 @@ func _pump_set() -> void:
 		# escopeta de pente: o ferrolho anda com o tiro (e com a manivela puxada), o pente some enquanto está fora
 		# e a janela dele mostra os cartuchos que restam
 		var hm := _mag_handle(W)
-		_pump_m.set_shader_parameter("ferrolho", maxf(_bolt_u() * float(W.BO) / 100.0, hm))
+		var bu := _bolt_u()
+		if W.has("SL") and not reloading and int(inv.weapon().mag) <= 0 and (_bolt_t < 0.0 or _bolt_t >= BOLT_BACK):
+			bu = 1.0                    # pistola vazia: o ferrolho fica travado atrás
+		_pump_m.set_shader_parameter("ferrolho", maxf(bu * float(W.BO) / 100.0, hm))
 		_pump_m.set_shader_parameter("manivela", hm)
 		_pump_m.set_shader_parameter("pente", 0.0 if _mag_out() else 1.0)
 		_pump_m.set_shader_parameter("cartuchos", float(int(inv.weapon().mag)))
@@ -1442,7 +1468,12 @@ func _mag_grip(W: Dictionary) -> Transform3D:
 	var ax := Vector3(0.0, cos(k), sin(k))
 	var fw := Vector3(0.0, sin(k), -cos(k))
 	var mh: Array = W.MH
-	return Transform3D(Basis(ax, Vector3.RIGHT, fw), fw * float(mh[0]) / 100.0 + ax * float(mh[1]) / 100.0 + Vector3(float(mh[2]) / 100.0, 0.0, 0.0))
+	var o := fw * float(mh[0]) / 100.0 + ax * float(mh[1]) / 100.0 + Vector3(float(mh[2]) / 100.0, 0.0, 0.0)
+	if W.has("MO"):
+		# pistola: a palma embaixo da base (virada para cima, para dentro do pente), dedos para a frente subindo pela
+		# frente dele, indicador do lado esquerdo
+		return Transform3D(Basis(Vector3.LEFT, ax, fw), o)
+	return Transform3D(Basis(ax, Vector3.RIGHT, fw), o)
 
 ## punho esquerdo e giro da mão para a palma ficar em P (mundo; eixos de hold._lpalm): [punho, quaternion de _hand_q]
 func _wrist_of(P: Transform3D) -> Array:
@@ -1490,6 +1521,14 @@ func _mag_handle(W: Dictionary) -> float:
 		return 0.0
 	var t := rl_t
 	var bo := float(W.get("BO", 8.0)) / 100.0
+	if W.has("SL"):
+		# pistola vazia: o ferrolho está travado atrás; a mão puxa mais um pouco e solta, ele bate na frente
+		if t < float(_mag_S.hdl):
+			return bo
+		if t < float(_mag_S.rack):
+			return bo + SL_PULL * smoothstep(_mag_S.hdl, _mag_S.rack, t)
+		var xs: float = (t - float(_mag_S.rack)) / maxf(float(_mag_S.slam) - float(_mag_S.rack), 0.01)
+		return (bo + SL_PULL) * (1.0 - xs * xs) if xs < 1.0 else 0.0
 	if t < float(_mag_S.hdl):
 		return 0.0
 	if t < float(_mag_S.rack):
@@ -1658,6 +1697,166 @@ func _mag_hand(W: Dictionary, G: Vector3, fwd_m: Vector3) -> void:
 	hold.lmag_fix = MF
 	hold.lmag_mix = mix
 
+## quadro da palma (eixos de hold._lpalm) que deixa o punho em lh com a mão girada em q (o contrário de _wrist_of)
+func _palm_of(lh: Vector3, q: Quaternion) -> Transform3D:
+	var hb := Basis(q)
+	var bz := hb.x
+	var bx := -hb.y
+	var by := bz.cross(bx).normalized()
+	return Transform3D(Basis(bx, by, bz), lh + by * HOLD.GRIP_PALM + bz * float(hold.hand_len) * HOLD.GRIP_AT)
+
+## pistola ("MD"): o pente velho cai sozinho, a mão esquerda busca o novo no porta-pentes da cintura (de cabeça para
+## baixo: a palma pega por cima da base), gira trazendo ele em pé por baixo do punho, enfia e bate com a palma. Vazia
+## ("SL"), passa por cima da arma, a palma pega a traseira do ferrolho travado ("CH": [x, y, lado] cm, o ponto da palma
+## em cima dele), puxa e solta. Chamado depois de hold.weapon_grip (a mão de apoio: de onde sai e para onde volta)
+func _pmag_hand(W: Dictionary, G: Vector3, fwd_m: Vector3) -> void:
+	_mag_seen = true
+	var T := wnode.global_transform
+	var Bo := T.basis.orthonormalized()
+	var S: Dictionary = _mag_S
+	var t := rl_t
+	var up := Vector3.UP
+	var left := up.cross(fwd_m).normalized()
+	var pull := float((W.MR as Array)[3]) / 100.0
+	var grab: Array = W.get("MF", MAG_PF)
+	var gl := _mag_grip(W)
+	var m := _mag_node(W)
+	var hg_lh: Vector3 = hold.lh
+	var hg_q := _hand_q(hold.ldir, hold.lacross)
+	var hg_shape: Dictionary = hold.lshape
+	var hg_thumb: Vector3 = hold.lthumb
+	var P_hg := _palm_of(hg_lh, hg_q)
+	# o pente: o velho escorregando para fora (caindo) até "out"; o novo subindo pelo punho de "under" até o estalo
+	var p := 0.0
+	if t < S.out:
+		var a := maxf(0.0, t - float(S.reach))
+		p = minf(0.5 * MD_G * a * a, pull)
+	elif t >= S.under and t < S.click:
+		if t < S.seat:
+			p = lerpf(pull, MD_SEAT, smoothstep(S.under, S.seat, t))
+		else:
+			var c := clampf((t - S.seat) / (S.click - S.seat), 0.0, 1.0)
+			p = MD_SEAT * (1.0 - c * c)             # a palma acelera o pente até o estalo
+	var MF := T * _mag_local(W, G, 0.0, p)
+	# porta-pentes na cintura ("MQ"): o pente de cabeça para baixo, a frente para a frente; a palma em cima da base
+	var pk: Array = W.get("MQ", MAG_PK)
+	var pk_o := _bone_world("LeftUpLeg") + fwd_m * float(pk[0]) + left * float(pk[1]) + up * float(pk[2])
+	var PK := Transform3D(Basis(-left, -up, fwd_m), pk_o)
+	var PK_up := PK.translated(up * 0.07)
+	var P_under := T * _mag_local(W, G, 0.0, pull) * gl
+	var P := P_hg
+	var vis := false
+	var mix := 1.0
+	var palm_on := 0.0
+	var pinch_on := 0.0
+	var fing: Array = MAG_OPEN
+	var pole_k := 0.0
+	var keep_hg := false
+	var l0 := 0.03                                   # a mão sai do punho logo depois do polegar no retém
+	if t < S.out:
+		# o pente velho escorregando do punho (fora da mão)
+		vis = true
+		mix = 0.0
+	if t < l0:
+		keep_hg = true
+	elif t < S.in:
+		# até o porta-pentes (por fora do corpo)
+		var mid := P_hg.interpolate_with(PK_up, 0.5).translated(left * 0.07 + fwd_m * 0.05 - up * 0.02)
+		P = _path_xf([[l0, P_hg], [(l0 + S.up) * 0.5, mid], [S.up, PK_up], [S.in, PK]], t)
+		pole_k = smoothstep(l0, S.up, t)
+		fing = _fing_mix(MAG_OPEN, grab, smoothstep(S.up, S.in, t) * 0.6)
+		if t >= S.out:
+			vis = false
+	elif t < S.under:
+		# pega o novo, tira do porta-pentes e traz girando até ficar em pé embaixo do punho
+		vis = true
+		mix = 1.0
+		if t < S.new:
+			P = PK
+			fing = _fing_mix(_fing_mix(MAG_OPEN, grab, 0.6), grab, smoothstep(S.in, S.new, t))
+		else:
+			var mid2 := P_under.interpolate_with(PK_up, 0.5).translated(left * 0.06 + fwd_m * 0.05)
+			P = _path_xf([[S.new, PK], [S.up2, PK_up], [(S.up2 + S.under) * 0.5, mid2], [S.under, P_under]], t)
+			fing = grab
+		pole_k = 1.0 - smoothstep(S.under - 0.16, S.under, t)
+		palm_on = 1.0
+	elif t < S.click:
+		# enfiando: a mão vai com o pente (a palma embaixo da base); os dedos abrem quando o pente entra no punho
+		vis = true
+		mix = 0.0
+		P = MF * gl
+		palm_on = 1.0
+		fing = _fing_mix(grab, MAG_PUSH, smoothstep(S.under, S.seat, t))
+	else:
+		var P_seat := T * _mag_local(W, G, 0.0, 0.0) * gl
+		if t < S.leave:
+			P = P_seat
+			palm_on = 1.0 - smoothstep(S.click, S.leave, t)
+			fing = _fing_mix(MAG_PUSH, MAG_OPEN, smoothstep(S.click, S.leave, t))
+		elif _mag_empty:
+			# por cima da arma até a traseira do ferrolho travado: a palma em cima, os dedos descendo pela direita
+			var ch: Array = W.CH
+			var hm := _mag_handle(W)
+			var Bp := Basis(Vector3(0.0, 0.0, 1.0), Vector3(0.0, -1.0, 0.0), Vector3(0.9, -0.44, 0.0).normalized())
+			var P_sl := T * Transform3D(Bp, _pt(ch) - G + Vector3(float(ch[2]) / 100.0, 0.0, hm))
+			var P_sl0 := T * Transform3D(Bp, _pt(ch) - G + Vector3(float(ch[2]) / 100.0, 0.0, float(W.BO) / 100.0))
+			if t < S.hdl:
+				var midr := P_seat.interpolate_with(P_sl0, 0.5).translated(-Bo.x * 0.06 + Bo.y * 0.04)
+				P = _path_xf([[S.leave, P_seat], [(S.leave + S.hdl) * 0.5, midr], [S.hdl, P_sl0]], t)
+				palm_on = smoothstep(S.hdl - 0.1, S.hdl, t)
+				fing = _fing_mix(MAG_OPEN, MAG_RACK, smoothstep(S.hdl - 0.1, S.hdl, t))
+			elif t < S.rack:
+				P = P_sl
+				palm_on = 1.0
+				fing = MAG_RACK
+			else:
+				# soltou: o ferrolho bate na frente e a mão volta para o punho
+				var P_rel := T * Transform3D(Bp, _pt(ch) - G + Vector3(float(ch[2]) / 100.0, 0.0, float(W.BO) / 100.0 + SL_PULL))
+				var k := smoothstep(S.rack, S.end, t)
+				P = P_rel.interpolate_with(P_hg, k).translated(Bo.y * 0.03 * sin(PI * k))
+				fing = _fing_mix(MAG_RACK, MAG_OPEN, smoothstep(S.rack, S.slam, t))
+				keep_hg = k > 0.85
+		else:
+			# pente no lugar: a mão volta para o punho
+			var k := smoothstep(S.leave, S.end, t)
+			P = P_seat.interpolate_with(P_hg, k).translated(-Bo.y * 0.02 * sin(PI * k))
+			fing = _fing_mix(MAG_OPEN, grab, 0.3 * sin(PI * k))
+			keep_hg = k > 0.85
+	m.visible = vis
+	if vis and _mag_m:
+		_mag_m.set_shader_parameter("cartuchos", float(_mag_n0 if t < S.in else _mag_n1))
+	var w := _wrist_of(P)
+	var hb := Basis(w[1] as Quaternion)
+	if keep_hg:
+		hold.lh = hg_lh
+		hold.ldir = hg_q * Vector3.RIGHT
+		hold.lacross = hg_q * Vector3.UP
+		hold.lshape = hg_shape
+		hold.lthumb = hg_thumb
+	else:
+		hold.lh = w[0]
+		hold.ldir = hb.x
+		hold.lacross = hb.y
+		hold.lshape = {}
+		hold.lthumb = Vector3.ZERO
+		hold.lcurl = 1.0
+		hold.lfingers = fing
+	hold.lpalm_t = P
+	hold.lpalm_on = palm_on
+	hold.lpinch_on = pinch_on
+	if pole_k > 0.0:
+		hold.lpole = (hold.lpole as Vector3).lerp(left * 0.8 - fwd_m * 0.35 - up * 0.4, pole_k)
+	hold.lmag = m
+	hold.lmag_local = gl.affine_inverse()
+	hold.lmag_fix = MF
+	hold.lmag_mix = mix
+	# polegar direito no botão do pente ("MRB": [x, y, lado] cm) enquanto o pente velho sai
+	if W.has("MRB") and hold.rthumb != Vector3.ZERO:
+		var kb := smoothstep(0.0, float(S.reach), t) * (1.0 - smoothstep(float(S.out), float(S.out) + 0.12, t))
+		if kb > 0.0:
+			var mb: Array = W.MRB
+			hold.rthumb = (hold.rthumb as Vector3).lerp(T * (_pt(mb) - G + Vector3(float(mb[2]) / 100.0, 0.0, 0.0)), kb)
+
 ## dedos: de a para b (0 a 1), um por um
 func _fing_mix(a: Array, b: Array, k: float) -> Array:
 	var f: Array = []
@@ -1668,6 +1867,8 @@ func _fing_mix(a: Array, b: Array, k: float) -> Array:
 ## tempos da troca de pente desta recarga: os da Saiga esticados por "MT" (o tambor pesa: tudo mais devagar)
 func _mag_tl(W: Dictionary) -> Dictionary:
 	var base: Dictionary = MAG_TE if _mag_empty else (MAG_TX if _mag_dump else MAG_T)
+	if W.has("MD"):
+		base = MAG_TPE if _mag_empty else MAG_TP
 	var k := float(W.get("MT", 1.0))
 	var S := {}
 	for key in base:
@@ -1708,7 +1909,9 @@ func _mag_drop(W: Dictionary) -> void:
 	var T := wnode.global_transform
 	var Bo := T.basis.orthonormalized()
 	var mr: Array = W.MR
-	var xf := T * _mag_local(W, G, 1.0, float(mr[3]) / 100.0 * 0.55)
+	var md: bool = W.has("MD")
+	# pistola: o pente já saiu inteiro do punho escorregando (e continua caindo)
+	var xf := T * _mag_local(W, G, 0.0 if md else 1.0, float(mr[3]) / 100.0 * (1.0 if md else 0.55))
 	var k := deg_to_rad(float(W.get("MK", 0.0)))
 	var ax := Bo * Vector3(0.0, cos(k), sin(k))
 	var gy := _ground_y(xf.origin)
@@ -1750,8 +1953,13 @@ func _mag_drop(W: Dictionary) -> void:
 	e[6] = W.get("ML", [0, 2.4])
 	n0.global_transform = xf
 	n0.visible = true
-	e[1] = (player.velocity as Vector3) - ax * 0.35 + Bo.x * randf_range(-0.12, 0.12)
-	e[2] = Bo.x * randf_range(1.5, 3.0) + ax * randf_range(-1.2, 1.2)
+	if md:
+		var v0 := MD_G * maxf(float(_mag_S.get("out", 0.2)) - float(_mag_S.get("reach", 0.0)), 0.05)
+		e[1] = (player.velocity as Vector3) - ax * v0 + Bo.x * randf_range(-0.08, 0.08)
+		e[2] = Bo.x * randf_range(0.6, 1.6) + ax * randf_range(-0.8, 0.8)
+	else:
+		e[1] = (player.velocity as Vector3) - ax * 0.35 + Bo.x * randf_range(-0.12, 0.12)
+		e[2] = Bo.x * randf_range(1.5, 3.0) + ax * randf_range(-1.2, 1.2)
 	e[3] = 0.0
 	e[4] = gy
 
@@ -1847,10 +2055,10 @@ func _bolt_eject(W: Dictionary) -> void:
 	var from := T * (_pt(ej) - _pt(W.G) + Vector3(float(ej[2]) / 100.0, 0.0, 0.0))
 	var vel: Vector3 = (player.velocity as Vector3) + Bo.x * randf_range(2.0, 2.7) + Bo.y * randf_range(1.0, 1.5) + Bo.z * randf_range(0.3, 0.7)
 	var spin := Bo.y * randf_range(-20.0, -14.0) + Bo.z * randf_range(-5.0, 5.0)
-	_ej_spawn(path, Transform3D(Bo, from), vel, spin, _ground_y(from))
+	_ej_spawn(path, Transform3D(Bo, from), vel, spin, _ground_y(from), String(W.get("CS", "serrada_vazio")))
 
 ## um cartucho vazio voando (com os EJ_MAX em uso, reaproveita um deles)
-func _ej_spawn(path: String, xf: Transform3D, vel: Vector3, spin: Vector3, gy: float) -> void:
+func _ej_spawn(path: String, xf: Transform3D, vel: Vector3, spin: Vector3, gy: float, sn := "serrada_vazio") -> void:
 	var i := 0
 	while i < _ej.size():
 		if not is_instance_valid(_ej[i][0]):
@@ -1872,7 +2080,7 @@ func _ej_spawn(path: String, xf: Transform3D, vel: Vector3, spin: Vector3, gy: f
 			a.max_polyphony = 2
 			n.add_child(a)
 			get_tree().current_scene.add_child(n)
-			e = [n, Vector3.ZERO, Vector3.ZERO, 0.0, 0.0]
+			e = [n, Vector3.ZERO, Vector3.ZERO, 0.0, 0.0, 0.011]
 			_ej.append(e)
 		else:
 			_ej_i = (_ej_i + 1) % _ej.size()
@@ -1881,6 +2089,13 @@ func _ej_spawn(path: String, xf: Transform3D, vel: Vector3, spin: Vector3, gy: f
 	var m: Mesh = load(path)
 	if n0.mesh != m:
 		n0.mesh = m
+		# deitado no chão: o eixo (z) na horizontal, o meio a um raio do chão
+		var ab := m.get_aabb()
+		e[5] = (ab.size.x + ab.size.y) * 0.25
+	var a0 := n0.get_child(0) as AudioStreamPlayer3D
+	var st := _snd(sn)
+	if a0.stream != st:
+		a0.stream = st
 	n0.global_transform = xf
 	n0.visible = true
 	e[1] = vel
@@ -1957,7 +2172,7 @@ func _ej_tick(dt: float) -> void:
 		var wv: Vector3 = e[2]
 		if wv.length() > 0.01:
 			xf.basis = Basis(wv.normalized(), wv.length() * dt) * xf.basis
-		var floor_y: float = float(e[4]) + 0.011
+		var floor_y: float = float(e[4]) + float(e[5])
 		if xf.origin.y < floor_y:
 			xf.origin.y = floor_y
 			if v.y < -0.6 and n.get_child_count() > 0:
