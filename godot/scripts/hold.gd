@@ -107,6 +107,13 @@ static func body_clear(sk: Skeleton3D, ch: String, tw: float, ps: Array, rs: Arr
 ## objeto cilíndrico na mão direita (lata): fica na palma, a partir dos ossos da mão já no lugar, e cada
 ## junta dos dedos fecha até encostar nele (não atravessa a lata nem a lata atravessa a mão)
 var grip_node: Node3D = null      # null = nada na mão
+var lobj: Node3D = null            # preso na pinça da mão esquerda (cartuchos da escopeta de dobradiça); só quando visível
+var lobj_dir := Vector3.FORWARD    # para onde a ponta dele aponta (mundo)
+var lobj_across := Vector3.ZERO    # o X dele (mundo; zero = do polegar para o indicador): o 2º cartucho fica para o lado do mindinho
+## pinça esquerda num ponto: depois de pôr o braço, o punho anda até o meio das pontas do polegar e do indicador
+## chegar em "lpinch" (mundo); a mão mantém o formato (os dedos são filhos dela). 0 = só o alvo do punho (lh)
+var lpinch := Vector3.ZERO
+var lpinch_on := 0.0
 var grip_r := 0.0394              # raio (m)
 var grip_h := 0.167               # altura (m)
 var grip_y := 0.072               # altura da lata (a partir do fundo) onde fica o meio da palma
@@ -244,7 +251,17 @@ func _process_modification() -> void:
 		if lfresh and contact:
 			_wrap_shape(sk, "Left", lshape, false, lthumb + lmove if lthumb != Vector3.ZERO else Vector3.ZERO)
 		else:
-			_curl(sk, "Left", lcurl, false)
+			_curl(sk, "Left", lcurl, false, lfingers)
+		if lpinch_on > 0.001 and _bone(sk, "LeftHandThumb3") >= 0 and _bone(sk, "LeftHandIndex3") >= 0:
+			var tgt := inv * lpinch
+			for k in 3:
+				var fix := (tgt - (_tip(sk, "LeftHandThumb") + _tip(sk, "LeftHandIndex")) * 0.5) * clampf(lpinch_on, 0.0, 1.0)
+				if fix.length() < 0.0015:
+					break
+				lt += fix
+				_arm(sk, "Left", lt, ib * ldir, ib * lpole, ib * lacross)
+		if lobj != null and lobj.visible:
+			_pinch(sk)
 
 ## braço esquerdo abrindo a lata: resolve tudo por inteiro (braço, punho, dedos, ponta do indicador no lacre)
 ## e no fim mistura cada osso com a pose da animação (lweight): a mão chega e sai sem girar de repente
@@ -511,6 +528,20 @@ func _grip(sk: Skeleton3D) -> void:
 	var ib := sk.global_transform.basis.orthonormalized().inverse()
 	for fg in ["Thumb", "Index", "Middle", "Ring", "Pinky"]:
 		_wrap(sk, fg, base, across, palm, ib)
+
+## objeto na pinça da mão esquerda (entre as pontas do polegar e do indicador), apontando para lobj_dir (-Z dele)
+func _pinch(sk: Skeleton3D) -> void:
+	if _bone(sk, "LeftHandThumb3") < 0 or _bone(sk, "LeftHandIndex3") < 0:
+		return
+	var th := sk.global_transform * _tip(sk, "LeftHandThumb")
+	var ix := sk.global_transform * _tip(sk, "LeftHandIndex")
+	var z := -lobj_dir.normalized()
+	var x := ix - th if lobj_across == Vector3.ZERO else lobj_across
+	x -= z * x.dot(z)
+	if x.length() < 1e-4:
+		x = z.cross(Vector3.UP)
+	x = x.normalized()
+	lobj.global_transform = Transform3D(Basis(x, z.cross(x), z), (th + ix) * 0.5)
 
 ## distância de um ponto até a superfície da lata (negativo = dentro); fora da altura dela não encosta
 func _can_gap(p: Vector3, base: Vector3, ax: Vector3) -> float:

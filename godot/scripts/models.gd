@@ -91,7 +91,7 @@ static func _scene(path: String) -> Node:
 	var ps: PackedScene = load(path)
 	return ps.instantiate() if ps else Node3D.new()
 
-## armas com modelo próprio do Deadzone, montadas em código (tools/build_m4.gd, build_ak.gd, build_scar.gd, build_galil.gd, build_mpx.gd, build_pp19.gd, build_uzi.gd, build_mp9.gd, build_m110.gd e build_m870.gd):
+## armas com modelo próprio do Deadzone, montadas em código (tools/build_m4.gd, build_ak.gd, build_scar.gd, build_galil.gd, build_mpx.gd, build_pp19.gd, build_uzi.gd, build_mp9.gd, build_m110.gd, build_m870.gd e build_serrada.gd):
 ## id -> [com as miras de ferro levantadas, com as miras rebatidas (quando há mira acoplada)]
 const OWN_GUNS := {"rifle_assault_west": ["res://assets/weapons/m4dz.res", "res://assets/weapons/m4dz_f.res"],
 	"rifle_assault_east": ["res://assets/weapons/akdz.res", "res://assets/weapons/akdz_f.res"],
@@ -102,13 +102,13 @@ const OWN_GUNS := {"rifle_assault_west": ["res://assets/weapons/m4dz.res", "res:
 	"smg_compact_east": ["res://assets/weapons/uzidz.res", "res://assets/weapons/uzidz_f.res"],
 	"smg_compact_west": ["res://assets/weapons/mp9dz.res", "res://assets/weapons/mp9dz_f.res"],
 	"sniper_rifle_west": ["res://assets/weapons/m110dz.res", "res://assets/weapons/m110dz_f.res"],
-	"shotgun_pump_east": ["res://assets/weapons/m870dz.res", "res://assets/weapons/m870dz_f.res"]}
+	"shotgun_pump_east": ["res://assets/weapons/m870dz.res", "res://assets/weapons/m870dz_f.res"],
+	"shotgun_pump_west": ["res://assets/weapons/serradadz.res", "res://assets/weapons/serradadz_f.res"]}
 
 ## miras de ferro das armas da coleção (medidas no perfil de cima de cada modelo, cm): [alça x, massa x, topo y].
 ## A mira modelada de cada uma já fica na mesma altura; por cima vão as peças exatas (anel/entalhe e poste)
 ## com a linha de mira um pouco acima do topo original (o desenho original não tampa o furo)
 const SIGHTS := {
-	"shotgun_pump_west": [-2, 27, 5.3],
 	"shotgun_auto_east": [-11, 26, 9.8], "shotgun_auto_west": [-15, 28, 11.5], "pistol_compact_east": [-3, 10, 3.5],
 	"pistol_compact_west": [-3, 10, 4.2], "pistol_full_east": [-6, 11, 3.8], "pistol_full_west": [-3, 13, 3.9],
 	"sniper_rifle_east": [-18, 31, 7.2], "sniper_material_west": [-24, 37, 10.8],

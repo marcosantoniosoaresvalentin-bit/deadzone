@@ -84,7 +84,15 @@ const WEAPONS := {
 		"GI": [-12.95, -5.8, -0.8], "GT": [-17.2, -4.3, -2.35],
 		"HG": [9.9, 26.4, -2.75, 2.4], "HK": [-3.3, 1.65], "HP": 20.0, "HF": 25.0, "HT": [4.0, 0.3, -2.9]},
 	"shotgun_pump_west": {"kind": "shotgun", "name": "Serrada", "snd": "nova", "pitch": 1.0, "cal": "a12", "mag": 2, "dmg": 90.0, "rate": 0.35, "range": 22.0, "reload": 2.4, "auto": false, "recoil": 3.8, "pellets": 9,
-		"G": [-18, -3], "F": [20, -2], "S": [0, 5], "R": [-3, 5.5], "M": [28, 2]},
+		"G": [-9.45, -7.0], "F": [12.5, -1.6], "S": [-10.55, 3.1], "R": [-4.6, 2.35], "M": [31.0, 0.0],
+		# modelo próprio (tools/build_serrada.gd): dois canos lado a lado que abrem na dobradiça para recarregar (AH:
+		# pino [x, y], AB: ângulo aberto em graus, CT: cartucho na mão esquerda); entalhe da alça SR e ponto vermelho
+		# da massa SF; a mão esquerda segura a telha (HG: eixo e meia largura dela)
+		"SR": [-10.55, 3.1], "SF": [28.75, 3.1], "RT": 2.35, "ER": 26.0, "IF": 46.0, "AB": 38.0, "AH": [4.6, -2.3],
+		"CT": "res://assets/weapons/serradadz_cart.res",
+		"GA": [-8.36, -4.4, -11.13, -11.0], "GW": [2.15, 1.45], "GC": -6.9, "GK": [0.8, 3.0], "GP": 0.0,
+		"GI": [-2.55, -4.8, -0.7], "GT": [-6.3, -2.6, -2.75],
+		"HG": [7.3, 17.7, -1.1, 2.35], "HK": [-3.0, 1.9], "HP": 20.0, "HF": 25.0, "HT": [4.0, 0.3, -2.95]},
 	"shotgun_auto_east": {"kind": "shotgun", "name": "Saiga-12", "snd": "auto12", "pitch": 1.0, "cal": "a12", "mag": 8, "dmg": 60.0, "rate": 0.45, "range": 30.0, "reload": 2.8, "auto": false, "recoil": 2.6, "pellets": 9,
 		"G": [-14, -7], "F": [22, -0.5], "S": [-14, 8], "R": [-5, 8], "M": [32, 3.5]},
 	"shotgun_auto_west": {"kind": "shotgun", "name": "AA-12", "snd": "cd12", "pitch": 1.0, "cal": "a12", "mag": 20, "dmg": 48.0, "rate": 0.3, "range": 26.0, "reload": 3.0, "auto": true, "recoil": 2.2, "pellets": 9,

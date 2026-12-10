@@ -62,7 +62,27 @@ const PUMP_STAY := 0.03          # parada lá atrás
 const PUMP_OUT := 0.12           # empurrando para a frente (o 2º estalo)
 var _pump_t := -1.0              # tempo desde o tiro; -1 = parada
 var _pump_snd := false           # o som ainda vai tocar quando a telha começar a andar
-var _pump_m: ShaderMaterial = null   # material da arma na mão (cópia com a "bomba")
+var _pump_m: ShaderMaterial = null   # material da arma na mão (cópia com a "bomba" ou o "abre")
+## escopeta de dobradiça ("AB" = ângulo dos canos abertos, graus; "AH" = pino da dobradiça [x, y] cm, em items.gd):
+## na recarga a trava abre e os canos descem com a mão esquerda na telha; a mão vai ao colete, põe um cartucho em
+## cada cano, volta para a telha e levanta os canos até fechar. O shader da arma (serradadz.gdshader) gira as peças
+## com COLOR.a = 0 em volta do pino ("abre"); a munição entra no estalo de fechar
+const BRK_OPEN := 0.20           # canos descendo (o batente do som serrada_abre)
+const BRK_EJ := 0.26             # o extrator joga os dois cartuchos vazios para trás
+const BRK_LEAVE := 0.30          # a mão sai da telha
+const BRK_POCKET := 0.58         # a mão chega no bolso da frente (começa o som serrada_carrega)
+const BRK_OUT := 0.84            # sai do bolso com dois cartuchos lado a lado na pinça
+const BRK_PRE := 1.14            # as pontas dos dois na boca das câmaras
+const BRK_SEAT := 1.32           # empurrou os dois de uma vez: as bases encostam na culatra
+const BRK_SHUT := 0.45           # o som de fechar começa esse tanto antes do fim da recarga
+const BRK_SNAP := 0.17           # no som de fechar: o estalo (os canos acabaram de subir)
+const BRK_CLOSE := 0.16          # canos subindo
+const BRK_GAP := 0.024           # entre os eixos dos dois canos (m)
+const BRK_PINCH := [0.95, 0.8, 0.85, 1.05, 1.15]  # dedos da esquerda segurando os cartuchos pela base (pontas para baixo)
+const BRK_REACH := [0.55, 0.45, 0.5, 0.6, 0.7]    # entrando no bolso: dedos meio abertos
+var _brk_snd := 0                # recarga andando: 1 = vazios jogados, 2 = som dos cartuchos, 3 = som de fechar
+var _shell: Node3D = null        # os dois cartuchos na mão esquerda ("CT" em items.gd), postos na pinça pelo hold.gd
+var _ej: Array = []              # cartuchos vazios voando ou no chão: [nó, velocidade, giro (eixo * rad/s), tempo, chão (y)]
 var iron_w := 0.0                # 1 = mirando pela mira de ferro (ou holográfica) no olho
 var aim_point := Vector3.ZERO
 var throw_key := ""            # granada na mão
@@ -338,9 +358,10 @@ func refresh() -> void:
 		var sk := GunSkin.equipped(id)
 		wmesh.mesh = GunSkin.weapon_mesh(id, sk, not att.has("scope"))
 		wmesh.position = -_pt(W.G)
-		# escopeta de bomba: o modelo na mão usa uma cópia do material (a telha anda com "bomba")
+		# escopeta de bomba ou de dobradiça: o modelo na mão usa uma cópia do material (a telha anda com "bomba",
+		# os canos giram com "abre")
 		var wm: Material = wmesh.mesh.surface_get_material(0) if wmesh.mesh else null
-		if W.has("PU") and wm is ShaderMaterial:
+		if (W.has("PU") or W.has("AB")) and wm is ShaderMaterial:
 			if _pump_m == null or _pump_m.shader != (wm as ShaderMaterial).shader:
 				_pump_m = (wm as ShaderMaterial).duplicate() as ShaderMaterial
 			wmesh.material_override = _pump_m
@@ -479,7 +500,11 @@ func _process_dz(dt: float) -> void:
 	if reloading:
 		rl_t += dt
 		_reload_tick()
+		if _pump_m:
+			_pump_set()
 	_pump_tick(dt)
+	if not _ej.is_empty():
+		_ej_tick(dt)
 	# sem arma na mão: soco
 	var fists: bool = not has_weapon() and throw_key == "" and on_ground and not prone and not healing and player.veh == null
 	if _mounting and float(player.get("mount_t")) <= 0.0:
@@ -527,6 +552,8 @@ func _process_dz(dt: float) -> void:
 	hold.lweight = 1.0
 	hold.lbend = -1.0
 	hold.lfingers = NO_FINGERS
+	hold.lpinch_on = 0.0
+	hold.lobj_across = Vector3.ZERO
 	hold.lgrip_on = 0.0
 	hold.lpalm_node = null
 	hold.rweight = 1.0
@@ -778,6 +805,8 @@ func _place(dt: float, armed: bool) -> void:
 	var fwd_m := Vector3(sin(model.rotation.y), 0, cos(model.rotation.y))
 	var up := Vector3.UP
 	var aiming := ads or trigger or ready_t < 2.5 or reloading
+	if reloading and has_weapon() and DZItems.WEAPONS[inv.weapon().id].has("AB"):
+		aiming = false               # escopeta de dobradiça: recarrega com a arma baixa, os canos pendurados
 	aim_w = move_toward(aim_w, 1.0 if aiming else 0.0, dt * (6.0 if aiming else 2.5))
 	var aim_dir := (aim_point - sh).normalized()
 	# mirando muito para baixo, o ponto no chão fica atrás do ombro: mantém a direção para a frente
@@ -830,6 +859,8 @@ func _place(dt: float, armed: bool) -> void:
 	var w: Dictionary = inv.weapon()
 	var W: Dictionary = DZItems.WEAPONS[w.id]
 	var G := _pt(W.G)
+	if _shell:
+		_shell.visible = false
 	if not _stock.has(w.id):
 		_stock[w.id] = DZModels.weapon(w.id).get_aabb().end.z - G.z
 	var stock: float = _stock[w.id]
@@ -863,6 +894,12 @@ func _place(dt: float, armed: bool) -> void:
 	# sacando: a arma vem de baixo
 	if draw_t > 0.0:
 		grip -= up * draw_t * 0.6
+	# escopeta de dobradiça recarregando: a boca desce um pouco e a arma vai um pouco para a frente (o braço esquerdo
+	# passa na frente da barriga até a culatra)
+	var bt := _brk_tilt(W)
+	if bt > 0.0:
+		B = Basis(right, -0.1 * bt) * B
+		grip += (-up * 0.04 + fwd_m * 0.07) * bt
 	if iron_w > 0.001:
 		var IB := _iron_pose(w.id, W, G)
 		if not IB.is_empty():
@@ -925,8 +962,13 @@ func _place(dt: float, armed: bool) -> void:
 	# dedos fechando até encostar na arma); recarregando, a mão esquerda fica com o movimento de trocar o pente
 	if W.has("GA"):
 		var lpos: Vector3 = hold.lh
-		hold.weapon_grip(wnode.global_transform, W, not reloading)
-		if reloading:
+		var brk: bool = reloading and W.has("AB")
+		hold.weapon_grip(wnode.global_transform, W, not reloading or brk)
+		if brk:
+			_brk_hand(W, G, _bone_world("LeftUpLeg") + fwd_m * 0.1 - up * 0.07 + up.cross(fwd_m) * 0.03)
+			# fora da telha: o cotovelo esquerdo vai para o lado e para a frente (não entra na barriga)
+			hold.lpole = (hold.lpole as Vector3).lerp(up.cross(fwd_m) * 0.8 + fwd_m * 0.5 - up * 0.3, float(hold.lpinch_on))
+		elif reloading:
 			hold.lh = lpos
 	var pb := _pump_off()
 	if pb > 0.0 and not reloading:
@@ -1190,8 +1232,249 @@ func _pump_tick(dt: float) -> void:
 	_pump_set()
 
 func _pump_set() -> void:
-	if _pump_m:
+	if _pump_m == null or not has_weapon():
+		return
+	var W: Dictionary = DZItems.WEAPONS[inv.weapon().id]
+	if W.has("AB"):
+		_pump_m.set_shader_parameter("abre", _brk_u() * deg_to_rad(float(W.AB)))
+		_pump_m.set_shader_parameter("carga", _brk_carga())
+	else:
 		_pump_m.set_shader_parameter("bomba", _pump_off())
+
+## escopeta de dobradiça: quanto os canos estão abertos agora (0 fechada, 1 toda aberta)
+func _brk_u() -> float:
+	if not reloading:
+		return 0.0
+	var t := rl_t
+	var t1 := _brk_shut_t()
+	if t >= t1:
+		return 0.0
+	if t > t1 - BRK_CLOSE:
+		# subindo: a mão acelera os canos até o estalo
+		var c := (t - (t1 - BRK_CLOSE)) / BRK_CLOSE
+		return 1.0 - c * c
+	if t < BRK_OPEN:
+		# caindo com o peso até o batente
+		var o := t / BRK_OPEN
+		return o * o
+	# o batente devolve um pouquinho
+	var b := (t - BRK_OPEN) / 0.16
+	return 1.0 - 0.06 * sin(PI * b) if b < 1.0 else 1.0
+
+## escopeta de dobradiça: as bases dos cartuchos nas câmaras (0 = vazias: do extrator até os novos entrarem)
+func _brk_carga() -> float:
+	return 0.0 if reloading and rl_t >= BRK_EJ and rl_t < BRK_SEAT else 1.0
+
+## quando os canos acabam de fechar (s desde o começo da recarga)
+func _brk_shut_t() -> float:
+	return rl_len - BRK_SHUT + BRK_SNAP
+
+## escopeta de dobradiça recarregando: a boca desce um pouco (0 a 1) enquanto está aberta
+func _brk_tilt(W: Dictionary) -> float:
+	if not reloading or not W.has("AB"):
+		return 0.0
+	return smoothstep(0.0, 0.32, rl_t) * (1.0 - smoothstep(_brk_shut_t() - 0.12, rl_len, rl_t))
+
+## mão esquerda na recarga da escopeta de dobradiça. Chamado depois de hold.weapon_grip (mão na telha fechada):
+## gira a mão junto com os canos; no meio da recarga vai ao bolso da frente ("pocket", mundo), volta com dois
+## cartuchos lado a lado na pinça (um para cada cano) e empurra os dois de uma vez
+func _brk_hand(W: Dictionary, G: Vector3, pocket: Vector3) -> void:
+	var T := wnode.global_transform
+	var Bo := T.basis.orthonormalized()
+	var a := deg_to_rad(float(W.AB))
+	var H := T * (_pt(W.AH) - G)
+	var R := Basis(Bo.x, -_brk_u() * a)
+	hold.lh = H + R * (hold.lh - H)
+	hold.ldir = R * hold.ldir
+	hold.lacross = R * hold.lacross
+	if hold.lthumb != Vector3.ZERO:
+		hold.lthumb = H + R * (hold.lthumb - H)
+	if not hold.lshape.is_empty():
+		var sh: Dictionary = hold.lshape
+		sh["o"] = H + R * ((sh.o as Vector3) - H)
+		sh["ax"] = R * (sh.ax as Vector3)
+		sh["ref"] = R * (sh.ref as Vector3)
+	var t := rl_t
+	var t_back := _brk_shut_t() - BRK_CLOSE - 0.05      # mão de volta na telha antes de levantar os canos
+	if t <= BRK_LEAVE or t >= t_back:
+		return
+	# fora da telha: caminho da pinça em coordenadas da arma (a partir da empunhadura), com os canos todos abertos
+	var Ti := T.affine_inverse()
+	var Bi := Bo.inverse()
+	var on: Vector3 = Ti * (hold.lh as Vector3)
+	var Ra := Basis(Vector3.RIGHT, -a)
+	var Hl := _pt(W.AH) - G
+	var bd := Ra * Vector3(0.0, 0.0, -1.0)               # direção do cano aberto (para a boca)
+	var nb := Ra * Vector3.UP                            # em cima dos canos abertos (a faixa)
+	# pinça (origem do cartucho do cano da direita) com os dois todo dentro: as bases na culatra
+	var seat := Hl + Ra * (Vector3(BRK_GAP * 0.5, 0.0, 0.0) - G - Hl)
+	var pre := seat - bd * 0.075                         # pontas dos dois na boca das câmaras
+	var pk: Vector3 = Ti * pocket
+	var pk_up: Vector3 = Ti * (pocket + Vector3.UP * 0.09)
+	var reach := float(hold.hand_len) * 1.25             # do punho até a pinça (aprox.: o hold.gd acerta o resto)
+	# como a mão fica (dedos, do indicador ao mindinho): na telha; no bolso (dedos para baixo, palma para o corpo);
+	# pondo os cartuchos (palma para baixo em cima das câmaras, dedos para a direita da arma, pontas segurando
+	# os cartuchos pendurados)
+	var q_on := _hand_q(Bi * (hold.ldir as Vector3), Bi * (hold.lacross as Vector3))
+	var q_pk := _hand_q(bd, Vector3.LEFT)
+	var hd := (Vector3.RIGHT * 0.75 + nb * 0.65).normalized()
+	var q_in := _hand_q(hd, hd.cross(bd))
+	var t_ret := BRK_SEAT + 0.1
+	var q: Quaternion
+	if t < BRK_OUT:
+		q = q_on.slerp(q_pk, smoothstep(BRK_LEAVE, BRK_LEAVE + 0.2, t))
+	elif t < t_ret:
+		q = q_pk.slerp(q_in, smoothstep(BRK_OUT - 0.02, BRK_PRE - 0.08, t))
+	else:
+		q = q_in.slerp(q_on, smoothstep(t_ret, t_back - 0.04, t))
+	var hb := Basis(q)
+	var ld := hb.x
+	var on_p := on + (Bi * (hold.ldir as Vector3)).normalized() * reach
+	# [até, ponto]: a pinça chega em cada ponto no tempo dado (suave entre eles)
+	var path: Array = [[BRK_LEAVE, on_p], [BRK_POCKET - 0.08, pk_up], [BRK_POCKET, pk], [BRK_OUT - 0.12, pk],
+		[BRK_OUT, pk_up], [BRK_PRE, pre], [BRK_SEAT, seat], [BRK_SEAT + 0.04, seat],
+		[t_ret + 0.08, seat - bd * 0.06 - nb * 0.02], [t_back, on_p]]
+	var lp := on_p
+	for i in range(1, path.size()):
+		var t0: float = path[i - 1][0]
+		var t1: float = path[i][0]
+		if t <= t1:
+			lp = (path[i - 1][1] as Vector3).lerp(path[i][1] as Vector3, smoothstep(t0, t1, t))
+			break
+	hold.ldir = Bo * ld
+	hold.lacross = Bo * hb.y
+	hold.lh = T * (lp - ld * reach)
+	hold.lpinch = T * lp
+	hold.lpinch_on = smoothstep(BRK_LEAVE, BRK_LEAVE + 0.16, t) * (1.0 - smoothstep(t_back - 0.2, t_back, t))
+	hold.lshape = {}
+	hold.lthumb = Vector3.ZERO
+	hold.lcurl = 1.0
+	# dedos: da pegada da telha meio abertos para o bolso, fecham na pinça com os cartuchos e voltam para a telha
+	var g_in := smoothstep(BRK_LEAVE, BRK_LEAVE + 0.16, t) * (1.0 - smoothstep(t_back - 0.16, t_back, t))
+	var g_pin := smoothstep(BRK_OUT - 0.16, BRK_OUT - 0.06, t) * (1.0 - smoothstep(t_ret, t_ret + 0.14, t) * 0.5)
+	var f: Array = []
+	for k in 5:
+		var fk := lerpf(float(BRK_REACH[k]), float(BRK_PINCH[k]), g_pin)
+		f.append(lerpf(1.0, fk, g_in))
+	hold.lfingers = f
+	# os dois cartuchos na pinça: aparecem saindo do bolso e ficam nas câmaras quando as bases encostam
+	if t > BRK_OUT - 0.06 and t < BRK_SEAT + 0.02:
+		_brk_shell(W, Bo * bd, Bo * Vector3.LEFT)
+
+## mão como quaternion: x = para onde os dedos apontam, y = do indicador ao mindinho (perpendicular)
+func _hand_q(dir: Vector3, across: Vector3) -> Quaternion:
+	var x := dir.normalized()
+	var y := across - x * across.dot(x)
+	y = y.normalized() if y.length() > 1e-4 else x.cross(Vector3.UP).normalized()
+	return Basis(x, y, x.cross(y)).get_rotation_quaternion()
+
+## mostra os dois cartuchos na mão esquerda apontando para dir, o 2º para o lado "across" (o hold.gd põe o 1º
+## entre as pontas do polegar e do indicador)
+func _brk_shell(W: Dictionary, dir: Vector3, across: Vector3) -> void:
+	if _shell == null:
+		var path := String(W.get("CT", ""))
+		if path == "":
+			return
+		var m: Mesh = load(path)
+		_shell = Node3D.new()
+		_shell.top_level = true
+		for k in 2:
+			var c := MeshInstance3D.new()
+			c.mesh = m
+			c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			c.position = Vector3(BRK_GAP * k, 0.0, 0.0)
+			_shell.add_child(c)
+		wnode.add_child(_shell)
+	hold.lobj = _shell
+	hold.lobj_dir = dir
+	hold.lobj_across = across
+	_shell.visible = true
+
+## o extrator joga os dois cartuchos vazios para trás (por cima do ombro); eles quicam e ficam um tempo no chão
+func _brk_eject(W: Dictionary) -> void:
+	var path := String(W.get("CT", ""))
+	if path == "" or not wnode.is_inside_tree():
+		return
+	var T := wnode.global_transform
+	var Bo := T.basis.orthonormalized()
+	var G := _pt(W.G)
+	var Hl := _pt(W.AH) - G
+	var R := Basis(Vector3.RIGHT, -_brk_u() * deg_to_rad(float(W.AB)))
+	var bd := Bo * (R * Vector3(0.0, 0.0, -1.0))
+	var pv: Vector3 = player.velocity
+	var from := T * (Hl + R * (Vector3(0.0, 0.0, -0.006) - G - Hl))
+	# chão embaixo da arma (um raio só por recarga)
+	var gy: float = (player.global_position as Vector3).y
+	var q := PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 3.0)
+	q.exclude = [player.get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if not hit.is_empty():
+		gy = (hit.position as Vector3).y
+	for k in 2:
+		while _ej.size() > k and not is_instance_valid(_ej[k][0]):
+			_ej.remove_at(k)
+		if _ej.size() <= k:
+			var n := MeshInstance3D.new()
+			n.mesh = load(path)
+			n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var a := AudioStreamPlayer3D.new()
+			a.stream = _snd("serrada_vazio")
+			a.unit_size = 3.0
+			a.max_polyphony = 2
+			n.add_child(a)
+			get_tree().current_scene.add_child(n)
+			_ej.append([n, Vector3.ZERO, Vector3.ZERO, 0.0, 0.0])
+		var e: Array = _ej[k]
+		var sd := 1.0 if k == 0 else -1.0
+		var c := T * (Hl + R * (Vector3(BRK_GAP * 0.5 * sd, 0.0, -0.006) - G - Hl))
+		var z := -bd
+		(e[0] as MeshInstance3D).global_transform = Transform3D(Basis(Bo.x, z.cross(Bo.x), z), c)
+		(e[0] as MeshInstance3D).visible = true
+		e[1] = pv + z * (2.3 + 0.25 * k) + Vector3.UP * 0.7 + Bo.x * (0.35 * sd)
+		e[2] = Bo.x * (11.0 + 4.0 * k) + bd * (2.0 * sd)
+		e[3] = 0.0
+		e[4] = gy
+
+## cartuchos vazios: caem girando, quicam e deitam no chão; somem depois de uns segundos
+func _ej_tick(dt: float) -> void:
+	for e in _ej:
+		var n: MeshInstance3D = e[0]
+		if not is_instance_valid(n) or not n.visible:
+			continue
+		e[3] = float(e[3]) + dt
+		if float(e[3]) > 6.0:
+			n.visible = false
+			continue
+		var v: Vector3 = e[1]
+		if v == Vector3.ZERO:
+			continue
+		v.y -= 9.8 * dt
+		var xf := n.global_transform
+		xf.origin += v * dt
+		var wv: Vector3 = e[2]
+		if wv.length() > 0.01:
+			xf.basis = Basis(wv.normalized(), wv.length() * dt) * xf.basis
+		var floor_y: float = float(e[4]) + 0.011
+		if xf.origin.y < floor_y:
+			xf.origin.y = floor_y
+			if v.y < -0.6 and n.get_child_count() > 0:
+				# batendo no chão: o som do plástico e do latão (mais fraco a cada quique)
+				var a := n.get_child(0) as AudioStreamPlayer3D
+				a.volume_db = linear_to_db(clampf(-v.y / 4.5, 0.12, 1.0)) - 3.0
+				a.pitch_scale = randf_range(0.9, 1.12)
+				a.play()
+			if v.y < -1.0:
+				v = Vector3(v.x * 0.4, -v.y * 0.25, v.z * 0.4)
+				e[2] = wv * 0.35
+			else:
+				# deitado: o eixo do cartucho na horizontal
+				v = Vector3.ZERO
+				var ax := xf.basis.z
+				ax.y = 0.0
+				ax = ax.normalized() if ax.length() > 0.01 else Vector3.FORWARD
+				xf.basis = Basis(Vector3.UP.cross(ax), Vector3.UP, ax)
+		e[1] = v
+		n.global_transform = xf
 
 func reload() -> void:
 	if not has_weapon() or reloading or draw_t > 0.0:
@@ -1216,11 +1499,14 @@ func reload() -> void:
 		"sniper":
 			rl_snd = "recarga_sniper"
 		"shotgun":
-			rl_snd = "escopeta_cartucho"
+			rl_snd = "serrada_abre" if W.has("AB") else "escopeta_cartucho"
 		_:
 			rl_snd = "recarga_fuzil"
 	# escopeta: cartuchos entram um por um e a munição conta na bombada do fim
 	rl_in = rl_len if W.kind == "shotgun" else rl_len * RL_IN
+	if W.has("AB"):
+		rl_in = _brk_shut_t()
+		_brk_snd = 0
 	_play(snd2, rl_snd, -2.0)
 	if RL_SND.has(rl_snd):
 		var sp: Array = RL_SND[rl_snd]
@@ -1242,6 +1528,17 @@ func _reload_tick() -> void:
 		snd2.volume_db = -2.0
 		snd2.pitch_scale = 1.0
 		snd2.play(float(RL_SND[rl_snd][1]) + late)
+	if _brk_snd < 3 and rl_snd == "serrada_abre":
+		if _brk_snd == 0 and rl_t >= BRK_EJ:
+			_brk_snd = 1
+			if has_weapon():
+				_brk_eject(DZItems.WEAPONS[inv.weapon().id])
+		elif _brk_snd == 1 and rl_t >= BRK_POCKET:
+			_brk_snd = 2
+			_play(snd2, "serrada_carrega", -2.0)
+		elif _brk_snd == 2 and rl_t >= rl_len - BRK_SHUT:
+			_brk_snd = 3
+			_play(snd2, "serrada_fecha", -1.0)
 	if not rl_done and rl_t >= rl_in:
 		_commit_reload()
 	if rl_t >= rl_len:
@@ -1266,7 +1563,7 @@ func _finish_reload() -> void:
 	if not has_weapon():
 		return
 	var W: Dictionary = DZItems.WEAPONS[inv.weapon().id]
-	if W.kind == "shotgun":
+	if W.kind == "shotgun" and not W.has("AB"):
 		_play(snd2, "escopeta_bomba", -2.0)
 		if W.has("PU"):
 			_pump_t = PUMP_T0
@@ -1275,12 +1572,17 @@ func _finish_reload() -> void:
 ## trocou de arma (ou guardou) no meio da recarga: se o pente ainda não encaixou, a recarga se perde
 ## e o som dela para (senão tocaria o pente entrando sem a munição entrar)
 func _cancel_reload() -> void:
-	if reloading and not rl_done and rl_snd != "" and snd2.stream == _snd(rl_snd):
+	if _shell:
+		_shell.visible = false
+	if reloading and not rl_done and rl_snd != "" and (snd2.stream == _snd(rl_snd)
+			or (rl_snd == "serrada_abre" and _brk_snd > 1)):
 		snd2.stop()
 	reloading = false
 	rl_w = null
 	rl_cut = -1.0
 	rl_p2 = -1.0
+	if _pump_m:
+		_pump_set()             # canos fechados e câmaras cheias de novo
 
 # ---------------- efeitos ----------------
 ## traçante de a até b; strong = tiro vindo em você (mais grosso e mais lento: dá para ver de onde vem)
