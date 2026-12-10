@@ -507,7 +507,7 @@ func _ui() -> void:
 	go_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	DZUI.hit(go, _start)
 	# ---- botões de baixo à direita: inventário, armas, personagem e pet ----
-	var tabs := [["backpack", "INVENTÁRIO", func(): _inventory("roupas")], ["rifle", "ARMAS", func(): _inventory("armas")],
+	var tabs := [["backpack", "INVENTÁRIO", func(): _inventory("roupas")], ["rifle", "ARMAS", func(): _weapons()],
 		["soldier", "PERSONAGEM", func(): _characters()], ["paw", "PET", func(): _inventory("pet")]]
 	for i in tabs.size():
 		_tile(Vector2(-4 * 112 - 14 + i * 112, -92), tabs[i][0], tabs[i][1], tabs[i][2])
@@ -766,6 +766,12 @@ func _inventory(cat := "roupas") -> void:
 	wd.set("lobby", self)
 	wd.set("cat0", cat)
 	add_child(wd)
+
+## ARMAS em tela cheia (scripts/armas_screen.gd): categorias, as armas de cada uma e as skins de cada arma
+func _weapons() -> void:
+	var a: CanvasLayer = load("res://scripts/armas_screen.gd").new()
+	a.set("lobby", self)
+	add_child(a)
 
 func _root_ctl(layer: CanvasLayer) -> Control:
 	var c := Control.new()

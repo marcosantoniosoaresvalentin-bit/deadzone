@@ -5,11 +5,17 @@
 ## ou a arma com a skin, grande e flutuando em cima da plataforma, com as chamas da skin acesas).
 ## A câmera se afasta conforme o tamanho do item, para ele caber inteiro no espaço livre entre os painéis;
 ## arrastar o dedo gira o item (veículo parado gira devagar sozinho até alguém arrastar).
+## Tela ARMAS (armas_screen.gd): além da arma sozinha, o personagem do jogador segurando a arma (a mesma pegada da
+## partida, hold.gd) e a vista pela mira (a câmera no olho atrás da alça, como mirando na partida, com alvos de tiro
+## na frente): só a arma, ou o personagem mirando (as mãos dele aparecem na arma).
 extends SubViewportContainer
 
 const VS := preload("res://scripts/veh_skin.gd")
 const Outfit := preload("res://scripts/outfit.gd")
 const GunSkin := preload("res://scripts/gun_skin.gd")
+const HOLD := preload("res://scripts/hold.gd")
+const DZItems := preload("res://scripts/items.gd")
+const DZModels := preload("res://scripts/models.gd")
 
 var vp: SubViewport
 var stage: Node3D          # o que fica em cima da plataforma (gira)
@@ -26,6 +32,24 @@ var _ring: MeshInstance3D
 var _cam_to := Transform3D()
 var _off_to := 0.0
 var _first := true
+# tela ARMAS: personagem com a arma e vista pela mira
+var sight := false                 # olhando pela mira (só a arma, ou o personagem mirando)
+var gun_w := ""                    # arma da vitrine (items.gd)
+var gun_skin := ""
+var _gn: Node3D                    # arma em tamanho real, origem na empunhadura: na mão ou na frente do olho
+var _gm: MeshInstance3D
+var _gfx: MeshInstance3D           # chamas da skin (material próprio: baixam na mira, como na partida)
+var _gret: MeshInstance3D          # mira especial da skin (acesa só na mira)
+var _gkey := ""
+var _stock := 0.0                  # da empunhadura até a chapa da coronha (m)
+var _hold                          # hold.gd no esqueleto do personagem
+var _sk: Skeleton3D
+var _alvo: Node3D                  # alvos de tiro (só na vista pela mira)
+var _look := Vector2.ZERO          # mira: olhar em volta arrastando [para o lado, para cima] (rad)
+var _spin_keep := 0.0              # giro do personagem antes de mirar (volta igual)
+var _fading := false
+const EYE := Vector3(0.0, 1.55, 1.0)     # olho na mira só da arma (em cima da plataforma, olhando para os alvos)
+const ALVO_Y := 1.55                      # altura do miolo dos alvos
 
 func setup(screen: Vector2, l: float, r: float) -> void:
 	free_l = l
@@ -283,6 +307,7 @@ func _tower(at: Vector3) -> void:
 
 # ---------------- o que aparece ----------------
 func show_char() -> void:
+	_unarm(true)
 	kind = ""
 	if item and is_instance_valid(item):
 		item.queue_free()
@@ -292,6 +317,7 @@ func show_char() -> void:
 	_frame(Vector3(0, 0.92, 0), 0.55, 1.95, 1.4)
 
 func show_vehicle(k: String, skin: String) -> void:
+	_unarm(true)
 	if item and is_instance_valid(item):
 		item.queue_free()
 	kind = k
@@ -315,10 +341,15 @@ func show_vehicle(k: String, skin: String) -> void:
 
 ## ARMAS: a arma (com a skin) grande, de lado, flutuando em cima da plataforma e girando devagar
 func show_weapon(w: String, skin: String) -> void:
+	_unarm(false)
 	if item and is_instance_valid(item):
 		item.queue_free()
 	kind = "arma"
 	ch.visible = false
+	gun_w = w
+	gun_skin = skin
+	if sight:
+		_gun(w, skin)                             # na mira: a arma em tamanho real na frente do olho
 	var mi := MeshInstance3D.new()
 	mi.mesh = GunSkin.weapon_mesh(w, skin, true)
 	var f := GunSkin.fx(skin) if skin != "" else null
@@ -336,12 +367,370 @@ func show_weapon(w: String, skin: String) -> void:
 	piv.add_child(mi)
 	holder.add_child(piv)
 	stage.add_child(holder)
+	holder.visible = not sight
 	item = holder
 	_auto = true
 	_spin = 0.0
 	stage.rotation.y = 0.0
 	var rad := bb.size.z * sc * 0.5
 	_frame(Vector3(0, piv.position.y, 0), rad, bb.size.y * sc + 0.45, rad)
+
+## TELA ARMAS: o personagem do jogador segurando a arma (com a skin): arma baixa cruzando o corpo, como parado na
+## partida; arrastar gira. Na mira (set_sight) a câmera vai para o olho dele e ele mira pela alça e massa.
+func show_armed(w: String, skin: String) -> void:
+	if item and is_instance_valid(item):
+		item.queue_free()
+	item = null
+	var was := kind == "armado"
+	kind = "armado"
+	ch.visible = true
+	_anim("Idle")
+	if _sk == null:
+		_sk = DZAnim.find_skeleton(ch)
+	if _hold == null and _sk:
+		_hold = HOLD.new()
+		_sk.add_child(_hold)
+	if _hold:
+		_hold.amount = 1.0                        # já com a arma na mão (sem os braços subindo)
+	_gun(w, skin)
+	_auto = false
+	if not was:
+		_spin = 0.45                              # um pouco de lado: o lado direito (o da arma) para a câmera
+		stage.rotation.y = _spin
+	_frame(Vector3(0, 0.95, 0), 0.7, 1.95, 1.4)
+
+## olhar pela mira (true) ou voltar (false): escurece um instante, troca a câmera e clareia
+func set_sight(on: bool) -> void:
+	if on == sight or gun_w == "" or kind not in ["arma", "armado"]:
+		return
+	fade(func(): _sight_apply(on))
+
+## escurece a vitrine, troca o que aparece (cb) e clareia de novo (a câmera não passa por dentro de nada)
+func fade(cb: Callable) -> void:
+	if _fading:
+		return
+	_fading = true
+	var tw := create_tween()
+	tw.tween_property(self, "modulate", Color.BLACK, 0.1)
+	tw.tween_callback(cb)
+	tw.tween_interval(0.06)
+	tw.tween_property(self, "modulate", Color.WHITE, 0.16)
+	tw.tween_callback(func(): _fading = false)
+
+func busy() -> bool:
+	return _fading
+
+## sai da mira na hora (quem chama já escureceu a vitrine com fade)
+func sight_off() -> void:
+	if sight:
+		_sight_apply(false)
+
+## arrastar: gira o que está na vitrine; na mira, olha um pouco em volta
+func drag(rel: Vector2) -> void:
+	if sight:
+		_look.x = clampf(_look.x - rel.x * 0.003, -0.4, 0.4)
+		_look.y = clampf(_look.y - rel.y * 0.003, -0.2, 0.25)
+	else:
+		turn(rel.x)
+
+func _sight_apply(on: bool) -> void:
+	sight = on
+	_look = Vector2.ZERO
+	if _alvo == null:
+		_alvos()
+	_alvo.visible = on
+	if on:
+		_gun(gun_w, gun_skin)
+		if item and is_instance_valid(item):
+			item.visible = false                  # a arma grande da plataforma sai; fica a de verdade no olho
+		var ey := EYE.y
+		if kind == "armado":
+			_spin_keep = _spin
+			stage.rotation.y = PI                 # de costas para a câmera, de frente para os alvos
+			_spin = PI
+			if _sk:
+				ey = _bw("Head").y + 0.07
+		_alvo.position.y = ey - ALVO_Y            # o miolo do primeiro alvo na altura do olho
+		_sight_cam()
+	else:
+		cam.projection = Camera3D.PROJECTION_PERSPECTIVE
+		cam.near = 0.1
+		cam.transform = _cam_to
+		cam.h_offset = _off_to
+		if kind == "arma":
+			if item and is_instance_valid(item):
+				item.visible = true
+			if _gn:
+				_gn.visible = false
+		elif kind == "armado":
+			_spin = _spin_keep
+			stage.rotation.y = _spin
+	if _hold:
+		_hold.hide_head = on and kind == "armado"
+	_skin_aim()
+	_pose(0.0)
+
+## câmera da mira: campo de visão da mira de ferro da arma (o mesmo da partida) e a linha de mira no meio do
+## espaço livre (projeção deslocada: a câmera continua no olho, só a imagem anda para o lado)
+func _sight_cam() -> void:
+	var W: Dictionary = DZItems.WEAPONS.get(gun_w, {})
+	var fov := float(W.get("IF", 52.0))
+	cam.near = 0.02
+	cam.projection = Camera3D.PROJECTION_FRUSTUM
+	var vs := Vector2(vp.size)
+	var s := 2.0 * cam.near * tan(deg_to_rad(fov) * 0.5)
+	cam.size = s
+	cam.frustum_offset = Vector2((vs.x * 0.5 - (free_l + free_r) * 0.5) * s / vs.y, 0.0)
+	cam.h_offset = 0.0
+
+## arma em tamanho real (na mão do personagem ou na frente do olho), com as chamas e a mira especial da skin
+func _gun(w: String, skin: String) -> void:
+	gun_w = w
+	gun_skin = skin
+	if _gn == null:
+		_gn = Node3D.new()
+		vp.add_child(_gn)
+		_gm = MeshInstance3D.new()
+		_gn.add_child(_gm)
+	_gn.visible = true
+	var key := w + ":" + skin
+	if key != _gkey:
+		_gkey = key
+		var W: Dictionary = DZItems.WEAPONS[w]
+		_gm.mesh = GunSkin.weapon_mesh(w, skin, true)
+		_gm.position = -_pt(W.G)
+		_stock = DZModels.weapon(w).get_aabb().end.z - _pt(W.G).z
+		for n in [_gfx, _gret]:
+			if n != null and is_instance_valid(n):
+				if n.get_parent():
+					n.get_parent().remove_child(n)
+				n.queue_free()
+		_gfx = GunSkin.fx(skin, true) if skin != "" else null
+		if _gfx:
+			(_gfx.material_override as ShaderMaterial).set_shader_parameter("brasa", 1.0)
+			_gm.add_child(_gfx)
+		_gret = GunSkin.reticle(skin) if skin != "" else null
+		if _gret:
+			_gm.add_child(_gret)
+		if sight:
+			_sight_cam()                          # outra arma: outro campo de visão
+	_skin_aim()
+
+## na mira as chamas baixam e a mira especial acende (gun.gd _skin_tick)
+func _skin_aim() -> void:
+	if _gfx:
+		var m := _gfx.material_override as ShaderMaterial
+		m.set_shader_parameter("altura", 0.45 if sight else 1.0)
+		m.set_shader_parameter("forca", 0.65 if sight else 1.0)
+	if _gret:
+		_gret.visible = sight
+		(_gret.material_override as ShaderMaterial).set_shader_parameter("alpha", 1.0)
+
+## tira a arma da mão (a vitrine mostra outra coisa); hard = também sai da mira
+func _unarm(hard: bool) -> void:
+	if hard and sight:
+		_sight_apply(false)
+	if _hold:
+		_hold.amount = 0.0
+		_hold.hide_head = false
+	if _gn and not sight:
+		_gn.visible = false
+	var ap: AnimationPlayer = ch.get_node_or_null("DZAnim") if ch else null
+	if ap and ap.current_animation == "Idle":
+		ap.play("IdleLobby", 0.2)
+
+func _anim(n: String) -> void:
+	var ap: AnimationPlayer = ch.get_node_or_null("DZAnim")
+	if ap and ap.has_animation(n) and ap.current_animation != n:
+		ap.play(n, 0.2)
+
+## a arma e os braços neste quadro
+func _pose(dt: float) -> void:
+	if kind == "armado":
+		_armed(dt)
+	elif kind == "arma" and sight and _gn:
+		var cb := _look_basis(Vector3.FORWARD, true)
+		cam.global_transform = Transform3D(cb, EYE)
+		var IB := _iron(cb, EYE)
+		_gn.global_transform = Transform3D(IB.b as Basis, IB.o as Vector3)
+
+## pose do personagem com a arma (a mesma conta da partida, gun.gd _place): baixa cruzando o corpo, ou na mira
+## com a câmera no olho (a cabeça encolhe) e a arma com a alça e a massa na linha do centro da vista
+func _armed(dt: float) -> void:
+	if _sk == null or _hold == null or _gn == null or gun_w == "":
+		return
+	var W: Dictionary = DZItems.WEAPONS[gun_w]
+	var h = _hold
+	var up := Vector3.UP
+	var fwd := ch.global_basis.z
+	fwd.y = 0.0
+	fwd = fwd.normalized()
+	var pistol: bool = W.kind == "pistol"
+	var G := _pt(W.G)
+	var B: Basis
+	var grip: Vector3
+	var dir: Vector3
+	var right: Vector3
+	if sight:
+		var eye := _bw("Head") + fwd * 0.03 + up * 0.07
+		var cb := _look_basis(fwd, false)
+		cam.global_transform = Transform3D(cb, eye)
+		var IB := _iron(cb, eye)
+		B = IB.b
+		grip = IB.o
+		dir = -B.z
+		right = B.x
+	else:
+		var sh := _bw("RightArm")
+		var chest := (sh + _bw("LeftArm")) * 0.5
+		if pistol:
+			dir = (fwd * cos(0.42) - up * sin(0.42)).normalized()
+		else:
+			dir = (fwd.rotated(up, HOLD.LOW_YAW) * cos(0.65) - up * sin(0.65)).normalized()
+		right = dir.cross(up).normalized()
+		var wup := right.cross(dir).normalized()
+		B = Basis(right, wup, -dir)
+		if pistol:
+			grip = chest + dir * 0.34 - wup * 0.06 + right * 0.02
+		else:
+			# coronha no ombro já girado; corpo largo: a mão e o pulso na frente da roupa
+			var pocket := HOLD.twisted(_sk, sh, HOLD.TWIST * float(h.amount)) - right * 0.06 - wup * 0.04 + dir * HOLD.BUTT_FWD
+			grip = pocket + dir * clampf(_stock, 0.12, 0.45) - up * HOLD.LOW_DROP
+			var cl: Array = HOLD.body_clear(_sk, String(ch.get_meta("ch", "m")), HOLD.TWIST * float(h.amount),
+				[grip, Transform3D(B, grip) * HOLD.RH_AT], [3.5, 3.0])
+			grip += (cl[1] as Vector3) * float(cl[0])
+	_gn.global_transform = Transform3D(B, grip)
+	var T := _gn.global_transform
+	h.twist = HOLD.TWIST if not pistol else 0.0
+	h.rh = T * HOLD.RH_AT
+	h.rdir = B * Vector3(-0.15, -0.45, -0.88).normalized()
+	h.racross = B * Vector3(0.0, -0.95, 0.3).normalized()
+	h.rpole = right * 0.7 - up
+	h.trigger_finger = true
+	h.rcurl = 1.0
+	h.lcurl = 1.0
+	h.lslide = 0.0
+	if W.F != null:
+		var vg: bool = W.has("VG")
+		var F := _pt(W.F) - G
+		h.lh = T * (F + (Vector3(-0.028, 0.0, 0.082) if vg else Vector3(-0.025, -0.05, 0.045)))
+		if vg:
+			h.ldir = B * Vector3(0.0, 0.0, -1.0)
+			h.lacross = B * Vector3(0.0, -1.0, 0.0)
+		else:
+			h.ldir = B * Vector3(0.55, 0.55, -0.6).normalized()
+			h.lacross = B * Vector3(0.0, 0.0, 1.0)
+			if not W.has("GA"):
+				h.lslide_ax = B * Vector3(0.0, 0.0, -1.0)
+				h.lslide = maxf(0.0, (float(W.F[0]) - float(W.G[0])) / 100.0 - 0.16)
+	else:
+		h.lh = T * Vector3(-0.05, -0.015, 0.06)
+		h.ldir = B * Vector3(0.45, -0.6, -0.65).normalized()
+		h.lacross = B * Vector3(0.0, -0.9, 0.4).normalized()
+	h.lpole = -right * 0.5 - up
+	if W.has("GA"):
+		h.weapon_grip(T, W, true)
+	if sight and pistol:
+		var dn := B.y * 0.028                     # pistola na mira: as mãos um pouco abaixo, deixando ver as miras
+		h.rh -= dn
+		h.lh -= dn
+	h.right_on = true
+	h.left_on = true
+	h.pitch = asin(clampf(dir.y, -1.0, 1.0)) if sight else 0.0
+	if h.pitch < 0.0:
+		h.pitch *= 0.6
+	h.side = right
+	h.hide_head = sight
+	h.amount = move_toward(float(h.amount), 1.0, dt * 8.0)
+
+## mira de ferro (gun.gd _iron_pose): o olho atrás da alça, com a alça, a massa e o centro da vista na mesma linha
+func _iron(cb: Basis, eye: Vector3) -> Dictionary:
+	var W: Dictionary = DZItems.WEAPONS[gun_w]
+	var L := DZModels.sight_line(gun_w)
+	var e: Vector3 = (L.rear as Vector3) if not L.is_empty() else _pt(W.S)
+	e.z += float(W.get("ER", 44.0 if W.kind == "pistol" else 17.0)) / 100.0
+	return {"b": cb, "o": eye - cb * (e - _pt(W.G))}
+
+## para onde a câmera da mira olha: a frente (fwd) mais o olhar em volta (yaw = também para o lado)
+func _look_basis(fwd: Vector3, yaw: bool) -> Basis:
+	var d := fwd.rotated(Vector3.UP, _look.x) if yaw else fwd
+	var r := d.cross(Vector3.UP).normalized()
+	d = d.rotated(r, _look.y)
+	return Basis.looking_at(d, Vector3.UP)
+
+func _bw(n: String) -> Vector3:
+	var i := _sk.find_bone(n)
+	return _sk.global_transform * _sk.get_bone_global_pose(i).origin if i >= 0 else ch.global_position + Vector3(0, 1.4, 0)
+
+## pontos medidos no modelo (cm; z para a frente do cano) -> espaço do modelo (m; cano para -Z)
+static func _pt(v) -> Vector3:
+	if v == null:
+		return Vector3.ZERO
+	return Vector3(0, float(v[1]) / 100.0, -float(v[0]) / 100.0)
+
+## alvos de tiro na frente da plataforma (só aparecem na mira): placas redondas de papel em cavaletes de madeira
+func _alvos() -> void:
+	_alvo = Node3D.new()
+	vp.add_child(_alvo)
+	var wood := StandardMaterial3D.new()
+	wood.albedo_color = Color(0.45, 0.32, 0.2)
+	wood.roughness = 0.85
+	var face := ShaderMaterial.new()
+	var sh := Shader.new()
+	sh.code = ALVO
+	face.shader = sh
+	# [onde, tamanho]: o primeiro bem na frente, os outros mais longe e para os lados
+	for A in [[Vector3(0.0, 0.0, -14.0), 1.0], [Vector3(4.5, 0.0, -30.0), 1.2], [Vector3(-7.0, 0.0, -46.0), 1.4]]:
+		var at: Vector3 = A[0]
+		var s: float = A[1]
+		var cy := ALVO_Y if at.z > -20.0 else ALVO_Y - 0.15 * s
+		var board := MeshInstance3D.new()
+		var q := QuadMesh.new()
+		q.size = Vector2(1.0, 1.0) * s
+		board.mesh = q
+		board.material_override = face
+		board.position = at + Vector3(0, cy, 0.03)
+		_alvo.add_child(board)
+		var back := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(1.04 * s, 1.04 * s, 0.05)
+		back.mesh = bm
+		back.material_override = wood
+		back.position = at + Vector3(0, cy, 0.0)
+		_alvo.add_child(back)
+		for sx in [-1.0, 1.0]:
+			var leg := MeshInstance3D.new()
+			var lm := BoxMesh.new()
+			lm.size = Vector3(0.07, cy, 0.07)
+			leg.mesh = lm
+			leg.material_override = wood
+			leg.position = at + Vector3(sx * 0.42 * s, cy * 0.5, -0.06)
+			_alvo.add_child(leg)
+	_alvo.visible = false
+
+const ALVO := """
+shader_type spatial;
+void fragment() {
+	vec2 p = UV * 2.0 - 1.0;
+	float r = length(p);
+	float w = fwidth(r) * 1.2;
+	vec3 paper = vec3(0.9, 0.88, 0.82);
+	// miolo preto (anéis de 6 a 10) e o resto do papel claro
+	float blk = 1.0 - smoothstep(0.6 - w, 0.6 + w, r);
+	vec3 col = mix(paper, vec3(0.07), blk);
+	// linhas dos anéis (10 anéis), clara no preto e escura no papel
+	float k = r * 10.0;
+	float d = abs(k - round(k)) / 10.0;
+	float ln = (1.0 - smoothstep(0.004, 0.004 + w, d)) * step(0.15, r);
+	col = mix(col, mix(vec3(0.08), paper, blk), ln);
+	// ponto do meio laranja
+	col = mix(col, vec3(0.95, 0.38, 0.08), 1.0 - smoothstep(0.1 - w, 0.1 + w, r));
+	// fora do círculo: o papelão
+	col = mix(col, vec3(0.6, 0.5, 0.36), smoothstep(0.98 - w, 0.98 + w, r));
+	ALBEDO = col;
+	ROUGHNESS = 0.9;
+}
+"""
 
 ## câmera: o item (raio r no chão, altura h) inteiro no espaço livre entre os painéis
 func _frame(center: Vector3, r: float, h: float, plat_r: float) -> void:
@@ -387,9 +776,17 @@ func _emote_done(n: StringName) -> void:
 func _process(dt: float) -> void:
 	if stage == null:
 		return
-	if _auto:
-		_spin += dt * 0.35
-	stage.rotation.y = lerp_angle(stage.rotation.y, _spin, minf(1.0, dt * 10.0))
+	if sight and kind == "armado":
+		# mirando: o personagem vira junto com o olhar (de frente para os alvos)
+		stage.rotation.y = PI + _look.x
+		_spin = stage.rotation.y
+	else:
+		if _auto:
+			_spin += dt * 0.35
+		stage.rotation.y = lerp_angle(stage.rotation.y, _spin, minf(1.0, dt * 10.0))
+	_pose(dt)
+	if sight:
+		return                                    # na mira a câmera fica no olho (_pose)
 	var k := minf(1.0, dt * 4.0)
 	cam.transform = cam.transform.interpolate_with(_cam_to, k)
 	cam.h_offset = lerpf(cam.h_offset, _off_to, k)

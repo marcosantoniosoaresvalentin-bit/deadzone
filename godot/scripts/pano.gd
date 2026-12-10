@@ -151,7 +151,12 @@ func _ordem() -> void:
 		if s != null and is_instance_valid(s) and s.get_parent() == sk:
 			k += 1
 			if s.get_index() < n - k:
-				sk.move_child.call_deferred(s, -1)
+				_por_ultimo.call_deferred(s)
+
+## no fim do quadro a peça pode já ter saído do esqueleto (troca de roupa no inventário): só move se ainda estiver nele
+func _por_ultimo(s) -> void:
+	if is_instance_valid(sk) and is_instance_valid(s) and s.get_parent() == sk:
+		sk.move_child(s, -1)
 
 ## depois da pose final do quadro (animação, mãos na arma): as cápsulas dos membros vão para o shader da peça, que empurra
 ## para fora delas o que ficaria dentro (a coxa que sobe levanta a barra, o braço que vai para trás não passa pela camiseta)

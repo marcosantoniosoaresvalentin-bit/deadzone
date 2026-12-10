@@ -15,7 +15,7 @@ const FILES := ["res://assets/ui/load1.jpg", "res://assets/ui/load0.jpg", "res:/
 	"res://assets/outfit/coturno_mata_fechada_icone.png", "res://assets/pet/aguia_icone.png",
 	"res://scripts/missions_screen.gd", "res://scripts/battle_pass_screen.gd", "res://scripts/ranking.gd",
 	"res://scripts/ranks_screen.gd", "res://scripts/shop.gd", "res://scripts/recarga.gd", "res://scripts/wardrobe.gd",
-	"res://scripts/showroom.gd", "res://scripts/char_select.gd", "res://scripts/profile_screen.gd",
+	"res://scripts/showroom.gd", "res://scripts/armas_screen.gd", "res://scripts/char_select.gd", "res://scripts/profile_screen.gd",
 	"res://scripts/settings_screen.gd", "res://scripts/mode_select.gd", "res://scripts/friends_screen.gd",
 	"res://scripts/eagle.gd", "res://scripts/autopick.gd"]
 ## ícones das roupas (todos os *_icone.png da pasta)
