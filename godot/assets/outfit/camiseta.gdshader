@@ -26,7 +26,10 @@ uniform int ncap = 0;
 
 vec3 empurra(vec3 v, vec4 l0, vec4 l1) {
 	float lim[8] = float[8](l0.x, l0.y, l0.z, l0.w, l1.x, l1.y, l1.z, l1.w);
-	for (int i = 0; i < ncap; i++) {
+	for (int i = 0; i < 8; i++) {      // limite fixo (o compilador do celular desenrola); para em ncap
+		if (i >= ncap) {
+			break;
+		}
 		vec3 a = cap_a[i].xyz;
 		vec3 ab = cap_b[i].xyz - a;
 		float ra = abs(cap_a[i].w);

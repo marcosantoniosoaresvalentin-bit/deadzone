@@ -137,7 +137,6 @@ func setup(p, b, l) -> void:
 	flash_light.light_color = Color(1.0, 0.75, 0.4)
 	flash_light.omni_range = 5.0
 	flash_light.light_energy = 0.0
-	flash_light.light_cull_mask = 0xFFFFF & ~SCOPE_LAYER     # o clarão do tiro não acende a ocular da luneta por dentro
 	add_child(flash_light)
 	snd = AudioStreamPlayer3D.new()
 	snd.max_polyphony = 6
@@ -543,71 +542,201 @@ func _process_dz(dt: float) -> void:
 	_scope_view(dt)
 
 # ---------------- luneta (2x ou mais) no olho ----------------
-## Com a luneta a câmera aproxima o mundo inteiro (ads_fov) e a ocular da luneta aparece em 3D na frente do olho,
-## sempre do mesmo tamanho na tela: ela é filha da câmera e fica "apertada" dos lados na mesma proporção em que o
-## campo de visão fechou, então sai desenhada como se a câmera estivesse com o campo de visão SCOPE_VM_FOV. Pela
-## lente aparece o mundo aproximado; fora da ocular o mundo continua aparecendo (desfocado e um pouco mais escuro,
-## em hud_combat.gd), sem tela preta. O retículo e a sombra na borda da lente também ficam no HUD.
-## A ocular é a malha "ocular" guardada no modelo da luneta (tools/build_lunetas.gd): origem no centro da lente de
-## trás, frente para -Z. Metas da luneta (m): "lens_r" = raio da lente, "eye_d" = olho atrás da lente,
-## "ring_r" = raio da borda de borracha, "ring_b" = quanto ela fica atrás da lente e "shadow" = sombra na lente.
-const SCOPE_VM_FOV := 40.0
-const SCOPE_GROW := 2.5
-const SCOPE_LAYER := 1 << 19      # camada só da ocular (a luz do clarão do tiro não pega nela)
-var scope_eye: MeshInstance3D
+## Com a luneta a câmera aproxima o mundo inteiro (ads_fov) e a arma, com a luneta montada, aparece por cima num quadro
+## 3D só dela (scope_vp: SubViewport com mundo próprio e fundo transparente, que o HUD desenha por cima do mundo
+## desfocado): a ocular em volta da lente, o corpo e as torres da luneta, a trava no trilho e a arma embaixo, nítidos,
+## presos na arma e sem entrar nas paredes. Pela lente (o HUD abre ali um furo redondo no quadro) aparece o mundo
+## aproximado; o retículo, a sombra na borda da lente e o desfoque em volta ficam no HUD (hud_combat.gd).
+## O olho fica SCOPE_EYE vezes mais para trás que o "eye_d" da luneta (dali aparecem as torres e a trava descendo para
+## o trilho) e a câmera do quadro fecha o campo de visão na mesma conta: a lente sai com raio de SCOPE_LENS_H da altura
+## da tela. A luneta fica SCOPE_TILT graus de bico para baixo (o olho um tiquinho acima do eixo: aparece o topo do
+## corpo). A câmera do quadro olha para o mesmo lado que a câmera do jogo e a luz do quadro é a do sol, então a arma
+## fica iluminada como no mundo. Sem mirar, o quadro fica com 2 px (não segura memória de vídeo).
+## Metas da luneta (m): "eye_y" = eixo acima do trilho, "lens_r" = raio da lente, "eye_d" = olho atrás da lente,
+## "shadow" = sombra na borda da lente.
+const SCOPE_EYE := 3.0
+const SCOPE_LENS_H := 0.26
+const SCOPE_TILT := 3.0
+## centro da lente de trás no modelo inteiro de cada luneta (m para trás da origem; tools/build_lunetas.gd: xm - xl)
+const SCOPE_LENS_Z := {"luneta2": 0.0348, "luneta3": 0.0785, "luneta4": 0.051, "luneta6": 0.088, "luneta8": 0.121}
+var scope_vp: SubViewport         # quadro da arma com a luneta (o HUD desenha); feito quando a partida começa
 var scope_w := 0.0                # 0 → 1: a luneta subindo até o olho
-var scope_lens := {}              # para o HUD: "c" centro, "r" lente, "ro" fora da ocular (px na tela), "key", "w",
-                                  # "sh" = largura da sombra na borda da lente (meta "shadow" de cada luneta)
+var scope_lens := {}              # para o HUD: "c" centro e "r" raio da lente (px na tela), "key", "w", "sh" = sombra
+                                  # na borda da lente (meta "shadow" de cada luneta), "vp" = o quadro
 var _scope_t := 0.0
+var _svm_cam: Camera3D
+var _svm_rig: Node3D              # a arma inteira presa na câmera do quadro, com o centro da lente de trás na origem
+var _svm_gun: MeshInstance3D
+var _svm_scope: MeshInstance3D
+var _svm_muzzle: MeshInstance3D
+var _svm_sun: DirectionalLight3D
+var _svm_warm := 0                # quadros de aquecimento que faltam (o shader do quadro fica pronto antes da 1ª mira)
+var _svm_tmp: Array = []
 
 ## olhando pela luneta agora (a câmera já está no olho)
 func scoped_view() -> bool:
 	return ads and zoom() >= 2.0 and has_weapon() and throw_key == "" and player.fp > 0.5 \
 		and player.air == DZPlayer.Air.NONE and not player.dead
 
+## monta o quadro da luneta: mundo próprio só com a arma, a luz do sol e um céu parado (luz ambiente e brilho do metal)
+func _svm_make() -> void:
+	scope_vp = SubViewport.new()
+	scope_vp.name = "QuadroLuneta"
+	scope_vp.transparent_bg = true
+	scope_vp.gui_disable_input = true
+	scope_vp.positional_shadow_atlas_size = 0
+	scope_vp.size = Vector2i(4, 4)
+	scope_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	var w := World3D.new()
+	w.environment = _svm_env()
+	scope_vp.world_3d = w
+	_svm_cam = Camera3D.new()
+	_svm_cam.near = 0.01
+	_svm_cam.far = 4.0
+	_svm_cam.current = true
+	scope_vp.add_child(_svm_cam)
+	_svm_rig = Node3D.new()
+	_svm_cam.add_child(_svm_rig)
+	_svm_gun = MeshInstance3D.new()
+	_svm_scope = MeshInstance3D.new()
+	_svm_muzzle = MeshInstance3D.new()
+	for m in [_svm_gun, _svm_scope, _svm_muzzle]:
+		(m as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_svm_rig.add_child(m)
+	_svm_sun = DirectionalLight3D.new()
+	_svm_sun.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
+	_svm_sun.rotation_degrees = Vector3(-50, -35, 0)
+	_svm_sun.light_energy = 1.15
+	scope_vp.add_child(_svm_sun)
+	add_child(scope_vp)
+
+## céu do quadro: o degradê do céu do mapa, parado (a luz que ele dá é calculada uma vez só e não mexe no céu do mapa)
+static func _svm_env() -> Environment:
+	var img := Image.create(4, 64, false, Image.FORMAT_RGB8)
+	var top := Color(0.3, 0.5, 0.82)
+	var hor := Color(0.72, 0.8, 0.9)
+	var low := Color(0.66, 0.75, 0.85)
+	for y in 64:
+		var v := (float(y) + 0.5) / 64.0          # 0 = em cima, 0,5 = horizonte, 1 = embaixo
+		var c := top.lerp(hor, pow(v / 0.5, 1.6)) if v < 0.5 else hor.lerp(low, (v - 0.5) / 0.5)
+		for x in 4:
+			img.set_pixel(x, y, c)
+	var ps := PanoramaSkyMaterial.new()
+	ps.panorama = ImageTexture.create_from_image(img)
+	var sky := Sky.new()
+	sky.sky_material = ps
+	sky.radiance_size = Sky.RADIANCE_SIZE_32
+	var e := Environment.new()
+	e.background_mode = Environment.BG_CLEAR_COLOR
+	e.sky = sky
+	e.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	e.ambient_light_energy = 0.45
+	e.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	e.tonemap_white = 6.0
+	return e
+
+## o quadro com o mesmo acerto de cor do mapa (contraste e saturação no gráfico Alto)
+func _svm_look() -> void:
+	var cs := get_tree().current_scene
+	var me = cs.get("env") if cs else null
+	var e := scope_vp.world_3d.environment
+	if me is Environment:
+		e.adjustment_enabled = (me as Environment).adjustment_enabled
+		e.adjustment_contrast = (me as Environment).adjustment_contrast
+		e.adjustment_saturation = (me as Environment).adjustment_saturation
+
+## começo da partida: desenha num quadro de 4 px a arma comum, a luneta, o silenciador e as armas com skin equipada,
+## para os shaders do quadro já ficarem prontos (sem travar na primeira mira)
+func _svm_warmup() -> void:
+	if _svm_tmp.is_empty():
+		var ms: Array = [DZModels.weapon("rifle_assault_west", false), DZModels.item("luneta4"), DZModels.item("silenciador")]
+		for id in DZItems.WEAPONS:
+			var sk := GunSkin.equipped(id)
+			if sk != "":
+				ms.append(GunSkin.weapon_mesh(id, sk, false))
+		for m in ms:
+			if m == null:
+				continue
+			var mi := MeshInstance3D.new()
+			mi.mesh = m
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mi.position = Vector3(0, 0, -0.6)
+			_svm_cam.add_child(mi)
+			_svm_tmp.append(mi)
+		_svm_cam.fov = 70.0
+		scope_vp.size = Vector2i(4, 4)
+		scope_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	_svm_warm -= 1
+	if _svm_warm <= 0:
+		for mi in _svm_tmp:
+			(mi as Node).queue_free()
+		_svm_tmp.clear()
+		scope_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		scope_vp.size = Vector2i(2, 2)
+
 func _scope_view(dt: float) -> void:
 	var on := scoped_view()
 	scope_w = move_toward(scope_w, 1.0 if on else 0.0, dt * (7.0 if on else 12.0))
 	var sm: Mesh = att_scope.mesh if has_weapon() else null
-	var oc: Mesh = sm.get_meta("ocular", null) if sm else null
 	var cam: Camera3D = player.cam
-	if scope_eye != null and not is_instance_valid(scope_eye):
-		scope_eye = null                  # saiu junto com uma câmera que não existe mais
-	if scope_w <= 0.001 or oc == null or cam == null:
-		if scope_eye:
-			scope_eye.visible = false
+	if cam != null and scope_vp == null:
+		_svm_make()
+		_svm_warm = 4
+	if _svm_warm > 0:
+		_svm_warmup()
 		scope_lens = {}
 		return
-	if scope_eye == null or scope_eye.get_parent() != cam:
-		if scope_eye:
-			scope_eye.queue_free()
-		scope_eye = MeshInstance3D.new()
-		scope_eye.name = "Ocular"
-		scope_eye.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		scope_eye.layers = SCOPE_LAYER
-		cam.add_child(scope_eye)
-	scope_eye.mesh = oc
-	scope_eye.visible = true
+	if scope_w <= 0.001 or sm == null or cam == null or not is_instance_valid(cam) or not sm.has_meta("eye_d"):
+		scope_lens = {}
+		if scope_vp and scope_vp.render_target_update_mode != SubViewport.UPDATE_DISABLED:
+			scope_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+			scope_vp.size = Vector2i(2, 2)
+			_svm_gun.mesh = null
+			_svm_scope.mesh = null
+			_svm_muzzle.mesh = null
+		return
+	if scope_vp.render_target_update_mode != SubViewport.UPDATE_ALWAYS:
+		scope_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		_svm_look()
+	# o quadro do tamanho da tela, na resolução 3D do jogo
+	var vp := get_viewport()
+	var px := Vector2(vp.size) * vp.scaling_3d_scale
+	var want := Vector2i(maxi(roundi(px.x), 2), maxi(roundi(px.y), 2))
+	if scope_vp.size != want:
+		scope_vp.size = want
+	# a arma como está na mão (skin, luneta e silenciador), com o centro da lente de trás na origem do conjunto
+	var key := String(inv.weapon().get("att", {}).get("scope", ""))
+	var lens := att_scope.position + Vector3(0.0, float(sm.get_meta("eye_y", 0.045)), float(SCOPE_LENS_Z.get(key, 0.05)))
+	_svm_gun.mesh = wmesh.mesh
+	_svm_gun.position = wmesh.position - lens
+	_svm_scope.mesh = sm
+	_svm_scope.position = att_scope.position - lens
+	_svm_muzzle.mesh = att_muzzle.mesh
+	_svm_muzzle.transform = Transform3D(att_muzzle.basis, att_muzzle.position - lens)
 	_scope_t += dt
-	var d: float = float(sm.get_meta("eye_d", 0.08))
-	var u := 1.0 - smoothstep(0.0, 1.0, scope_w)         # 1 = ainda embaixo, subindo
-	# respiração bem de leve e o coice (a ocular chega um tiquinho para trás e inclina)
-	var br := Vector2(sin(_scope_t * 1.1) * 0.0003, sin(_scope_t * 2.3 + 0.7) * 0.0002)
-	var pos := Vector3(br.x, br.y - 0.05 * u - kick * 0.03, -(d + 0.04 * u - kick * 0.12))
-	var rot := Basis.from_euler(Vector3(kick * 0.35 + 0.35 * u, 0.0, 0.0))
-	var k := tan(deg_to_rad(cam.fov) * 0.5) / tan(deg_to_rad(SCOPE_VM_FOV) * 0.5)
-	# SCOPE_GROW: a ocular sai 2,5 vezes maior e 2,5 vezes mais longe (na tela fica igual): a borracha, a poucos cm do
-	# olho, não é cortada pelo plano da frente da câmera (5 cm)
-	scope_eye.transform = Transform3D(Basis.from_scale(Vector3(k, k, 1.0) * SCOPE_GROW), Vector3.ZERO) * Transform3D(rot, pos)
-	# onde a lente e a ocular aparecem na tela (para o HUD)
-	var gt := scope_eye.global_transform
-	var c2 := cam.unproject_position(gt.origin)
 	var lr: float = float(sm.get_meta("lens_r", 0.018))
-	var rr: float = float(sm.get_meta("ring_r", 0.024))
-	var rb: float = float(sm.get_meta("ring_b", 0.01))
-	scope_lens = {"c": c2, "r": c2.distance_to(cam.unproject_position(gt * Vector3(lr, 0.0, 0.0))),
-		"ro": c2.distance_to(cam.unproject_position(gt * Vector3(rr, 0.0, rb))),
-		"key": String(inv.weapon().get("att", {}).get("scope", "")), "w": scope_w, "sh": float(sm.get_meta("shadow", 0.15))}
+	var d: float = float(sm.get_meta("eye_d", 0.08)) * SCOPE_EYE
+	var u := 1.0 - smoothstep(0.0, 1.0, scope_w)         # 1 = ainda embaixo, subindo
+	# respiração bem de leve e o coice (a arma chega um tiquinho para trás e a boca sobe)
+	var br := Vector2(sin(_scope_t * 1.1) * 0.0003, sin(_scope_t * 2.3 + 0.7) * 0.0002) * SCOPE_EYE
+	var pos := Vector3(br.x, br.y - (0.05 * u + kick * 0.03) * SCOPE_EYE, -(d + (0.04 * u - kick * 0.12) * SCOPE_EYE))
+	_svm_rig.transform = Transform3D(Basis.from_euler(Vector3(kick * 0.35 + 0.35 * u - deg_to_rad(SCOPE_TILT), 0.0, 0.0)), pos)
+	_svm_cam.fov = rad_to_deg(2.0 * atan(lr / d / (2.0 * SCOPE_LENS_H)))
+	_svm_cam.basis = cam.global_basis
+	var cs := get_tree().current_scene
+	var sun = cs.get("sun") if cs else null
+	if sun is DirectionalLight3D and is_instance_valid(sun):
+		_svm_sun.basis = (sun as DirectionalLight3D).global_basis
+		_svm_sun.light_energy = (sun as DirectionalLight3D).light_energy
+		_svm_sun.light_color = (sun as DirectionalLight3D).light_color
+	# onde a lente aparece na tela (para o HUD)
+	var f := vp.get_visible_rect().size / Vector2(scope_vp.size)
+	var gt := _svm_rig.global_transform
+	var c2 := _svm_cam.unproject_position(gt.origin) * f
+	var r2 := c2.distance_to(_svm_cam.unproject_position(gt * Vector3(lr, 0.0, 0.0)) * f)
+	scope_lens = {"c": c2, "r": r2, "ro": r2, "key": key, "w": scope_w, "sh": float(sm.get_meta("shadow", 0.15)),
+		"vp": scope_vp}
 
 ## posição da arma e dos braços
 func _place(dt: float, armed: bool) -> void:

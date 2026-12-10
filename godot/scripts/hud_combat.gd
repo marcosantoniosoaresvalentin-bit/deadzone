@@ -76,6 +76,8 @@ var _scope_fx: ColorRect          # volta da luneta (assets/ui/luneta_volta.gdsh
 var _scope_mat: ShaderMaterial
 var _scope_warm := 1.0            # segundos com o shader da volta da luneta desenhado (2 px) para já ficar pronto
 var _scope_q := -1                 # qual volta está no material: 0 = leve (gráfico Baixo), 1 = com desfoque
+var _scope_vm: TextureRect        # a arma com a luneta montada (quadro 3D de gun.gd), com o furo da lente
+var _scope_vm_mat: ShaderMaterial
 ## volta da luneta: leve (sem copiar a tela) no gráfico Baixo; com o mundo desfocado no Médio e no Alto
 const SCOPE_FX := ["res://assets/ui/luneta_volta_leve.gdshader", "res://assets/ui/luneta_volta.gdshader"]
 var _fist := false
@@ -116,6 +118,16 @@ func setup(p, h) -> void:
 	_scope_fx.material = _scope_mat
 	_scope_fx.size = Vector2(2, 2)
 	sl.add_child(_scope_fx)
+	# por cima do desfoque: a arma com a luneta montada (nítida), com o furo redondo na lente
+	_scope_vm = TextureRect.new()
+	_scope_vm.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_scope_vm.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_scope_vm.stretch_mode = TextureRect.STRETCH_SCALE
+	_scope_vm_mat = ShaderMaterial.new()
+	_scope_vm_mat.shader = load("res://assets/ui/luneta_quadro.gdshader")
+	_scope_vm.material = _scope_vm_mat
+	_scope_vm.visible = false
+	sl.add_child(_scope_vm)
 	# direita: atirar, mirar, recarregar, granada
 	b_fire = hud._ibtn(self, "fire", 116.0)
 	hud._corner(b_fire, 1, 1, Vector2(-268, -388))
@@ -1179,6 +1191,7 @@ func _draw_hit_dirs(c: Vector2) -> void:
 func _scope_tick(dt: float) -> void:
 	var L: Dictionary = gun.scope_lens
 	if L.is_empty():
+		_scope_vm.visible = false
 		_scope_warm -= dt
 		_scope_fx.visible = _scope_warm > 0.0
 		if _scope_fx.visible:
@@ -1197,6 +1210,18 @@ func _scope_tick(dt: float) -> void:
 	_scope_mat.set_shader_parameter("r_ocular", L.ro)
 	_scope_mat.set_shader_parameter("sombra", float(L.get("sh", 0.15)))
 	_scope_mat.set_shader_parameter("forca", clampf(float(L.w) * 1.4 - 0.2, 0.0, 1.0))
+	var vp = L.get("vp")
+	_scope_vm.visible = vp is SubViewport and is_instance_valid(vp)
+	if _scope_vm.visible:
+		var tx: Texture2D = (vp as SubViewport).get_texture()
+		if _scope_vm.texture != tx:
+			_scope_vm.texture = tx
+		_scope_vm.position = Vector2.ZERO
+		_scope_vm.size = vs
+		_scope_vm_mat.set_shader_parameter("forca", clampf(float(L.w) * 3.0, 0.0, 1.0))
+		_scope_vm_mat.set_shader_parameter("tam", vs)
+		_scope_vm_mat.set_shader_parameter("centro", L.c)
+		_scope_vm_mat.set_shader_parameter("r_lente", L.r)
 
 ## troca a volta da luneta quando a qualidade gráfica muda (também no meio da partida, pelas configurações)
 func _scope_shader() -> void:

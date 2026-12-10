@@ -116,7 +116,7 @@ static func vestir(root: Node3D, mi: MeshInstance3D, tag: String, mat: ShaderMat
 	if mat:
 		ctl.mats[tag] = mat
 		var l := []
-		for e in P.get("empurra", []):
+		for e in P.get("empurra", []).slice(0, 8):      # o shader tem lugar para 8
 			# a ordem conta (cada vértice traz um canal por cápsula): osso que falta vira cápsula de raio 0
 			var bi := sk3.find_bone(String(e.osso))
 			var ok := 1.0 if bi >= 0 else 0.0
