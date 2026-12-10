@@ -125,7 +125,22 @@ const WEAPONS := {
 		"GI": [-22.45, -5.5, -0.8], "GT": [-26.13, -3.5, -2.55],
 		"HG": [1.2, 18.1, 0.15, 2.45], "HK": [-3.6, 1.85], "HP": 20.0, "HF": 25.0, "HT": [4.0, 0.3, -3.05]},
 	"pistol_compact_east": {"kind": "pistol", "name": "Makarov", "snd": "ppq", "pitch": 1.05, "cal": "a9", "mag": 8, "dmg": 16.0, "rate": 0.28, "range": 60.0, "reload": 1.6, "auto": false, "recoil": 1.0,
-		"G": [-3, -4], "F": null, "S": [-4, 3.3], "R": [0, 3], "M": [10.5, 1.5]},
+		"G": [-1.22, -4.0], "F": null, "S": [-4.4, 3.55], "R": [-1.5, 3.05], "M": [11.05, 1.5],
+		# modelo próprio (tools/build_makarov.gd, origem na boca do pente; o punho tem a inclinação e a grossura do da
+		# M9, só que mais curto, então a pegada das duas mãos é a mesma): traço branco da alça SR e tinta vermelha da massa SF
+		"SR": [-4.4, 3.55], "SF": [9.45, 3.55], "ER": 44.0, "IF": 46.0, "MS": -0.4,
+		"GA": [-0.35, -1.15, -3.36, -11.0], "GW": [2.7, 1.68], "GC": -5.5, "GK": [0.9, 3.2], "GP": 0.0,
+		"GI": [3.45, -2.7, -0.5], "GT": [3.6, -0.55, -2.25],
+		"VG": [1.9, -1.87, -3.52, -9.07], "VS": 0.5, "VW": [3.4, 2.7], "VC": -5.5, "VK": [1.0, 4.2], "VP": 0.0,
+		"VT": [8.5, -1.6, -1.95],
+		# pente de 8 em uma fileira (MP) que cai solto do punho; ferrolho trava aberto vazio (SL)
+		"MP": "res://assets/weapons/mkdz_pente.res", "MG": [0.0, 0.0], "MK": -17.0, "MR": [0.0, 0.0, 0.0, 10.45],
+		"MH": [-0.8, -10.2, 0.0], "MO": true, "MD": true, "MX": true, "SL": true, "SN": "pistola",
+		"MQ": [0.08, 0.1, 0.09], "MRB": [0.95, -2.5, -1.95], "ML": [0, 0.76],
+		"MB": [[0.76, -10.23, 1.09], [-0.76, -10.23, 1.09], [0.76, -9.1, 4.77], [-0.76, -9.1, 4.77], [0.62, -0.42, -1.39],
+			[-0.62, -0.42, -1.39], [0.62, 0.14, 1.47], [-0.62, 0.14, 1.47], [0.0, 0.43, -1.62]],
+		"BO": 3.0, "CH": [-1.5, 3.05, 0.0], "EJ": [3.25, 2.1, 1.25],
+		"CT": "res://assets/weapons/estojo9dz.res", "CS": "estojo_chao"},
 	"pistol_compact_west": {"kind": "pistol", "name": "P320", "snd": "bersa", "pitch": 1.0, "cal": "a45", "mag": 10, "dmg": 19.0, "rate": 0.3, "range": 65.0, "reload": 1.7, "auto": false, "recoil": 1.2,
 		"G": [-1.22, -4.0], "F": null, "S": [-4.15, 3.7], "R": [0.1, 3.25], "M": [13.05, 1.5],
 		# modelo próprio (tools/build_p320.gd, origem na boca do pente; o punho tem a inclinação e a grossura do da M9,

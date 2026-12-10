@@ -26,9 +26,10 @@ const FILES := ["res://assets/ui/moeda_dz.png", "res://assets/items/remedio_fras
 	# escopetas: cartucho vazio que sai voando (Serrada, Saiga e AA-12), o pente da Saiga e o tambor da AA-12 na mão e
 	# caindo no chão
 	"res://assets/weapons/serradadz_cart.res", "res://assets/weapons/saigadz_pente.res", "res://assets/weapons/aa12dz_tambor.res",
-	# pistolas: os pentes da M9, da CZ 75 e da P320 (caem soltos do punho) e os estojos de 9 mm e de .45 que saem voando
+	# pistolas: os pentes da M9, da CZ 75, da P320 e da Makarov (caem soltos do punho) e os estojos de 9 mm e de .45 que
+	# saem voando
 	"res://assets/weapons/m9dz_pente.res", "res://assets/weapons/estojo9dz.res", "res://assets/weapons/cz75dz_pente.res",
-	"res://assets/weapons/p320dz_pente.res", "res://assets/weapons/estojo45dz.res",
+	"res://assets/weapons/p320dz_pente.res", "res://assets/weapons/estojo45dz.res", "res://assets/weapons/mkdz_pente.res",
 	# scripts que a partida só abria na hora: fim da partida, assistir depois de morrer, configurações pelo HUD,
 	# física da mochila nas costas e tecido das roupas
 	"res://scripts/match_end.gd", "res://scripts/match_result.gd", "res://scripts/spectator.gd",

@@ -108,13 +108,13 @@ const OWN_GUNS := {"rifle_assault_west": ["res://assets/weapons/m4dz.res", "res:
 	"shotgun_auto_west": ["res://assets/weapons/aa12dz.res", "res://assets/weapons/aa12dz_f.res"],
 	"pistol_full_west": ["res://assets/weapons/m9dz.res", "res://assets/weapons/m9dz.res"],
 	"pistol_full_east": ["res://assets/weapons/cz75dz.res", "res://assets/weapons/cz75dz.res"],
-	"pistol_compact_west": ["res://assets/weapons/p320dz.res", "res://assets/weapons/p320dz.res"]}
+	"pistol_compact_west": ["res://assets/weapons/p320dz.res", "res://assets/weapons/p320dz.res"],
+	"pistol_compact_east": ["res://assets/weapons/mkdz.res", "res://assets/weapons/mkdz.res"]}
 
 ## miras de ferro das armas da coleção (medidas no perfil de cima de cada modelo, cm): [alça x, massa x, topo y].
 ## A mira modelada de cada uma já fica na mesma altura; por cima vão as peças exatas (anel/entalhe e poste)
 ## com a linha de mira um pouco acima do topo original (o desenho original não tampa o furo)
 const SIGHTS := {
-	"pistol_compact_east": [-3, 10, 3.5],
 	"sniper_rifle_east": [-18, 31, 7.2], "sniper_material_west": [-24, 37, 10.8],
 	"sniper_material_east": [-8.5, 27, 7.5]}
 
