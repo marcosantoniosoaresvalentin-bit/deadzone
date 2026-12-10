@@ -91,7 +91,7 @@ static func _scene(path: String) -> Node:
 	var ps: PackedScene = load(path)
 	return ps.instantiate() if ps else Node3D.new()
 
-## armas com modelo próprio do Deadzone, montadas em código (tools/build_m4.gd, build_ak.gd, build_scar.gd, build_galil.gd, build_mpx.gd, build_pp19.gd, build_uzi.gd, build_mp9.gd, build_m110.gd, build_svd.gd, build_m82.gd, build_m870.gd, build_serrada.gd, build_saiga.gd, build_aa12.gd e das pistolas):
+## armas com modelo próprio do Deadzone, montadas em código (tools/build_m4.gd, build_ak.gd, build_scar.gd, build_galil.gd, build_mpx.gd, build_pp19.gd, build_uzi.gd, build_mp9.gd, build_m110.gd, build_svd.gd, build_m82.gd, build_ksvk.gd, build_m870.gd, build_serrada.gd, build_saiga.gd, build_aa12.gd e das pistolas):
 ## id -> [com as miras de ferro levantadas, com as miras rebatidas (quando há mira acoplada)]
 const OWN_GUNS := {"rifle_assault_west": ["res://assets/weapons/m4dz.res", "res://assets/weapons/m4dz_f.res"],
 	"rifle_assault_east": ["res://assets/weapons/akdz.res", "res://assets/weapons/akdz_f.res"],
@@ -104,6 +104,7 @@ const OWN_GUNS := {"rifle_assault_west": ["res://assets/weapons/m4dz.res", "res:
 	"sniper_rifle_west": ["res://assets/weapons/m110dz.res", "res://assets/weapons/m110dz_f.res"],
 	"sniper_rifle_east": ["res://assets/weapons/svddz.res", "res://assets/weapons/svddz_f.res"],
 	"sniper_material_west": ["res://assets/weapons/m82dz.res", "res://assets/weapons/m82dz_f.res"],
+	"sniper_material_east": ["res://assets/weapons/ksvkdz.res", "res://assets/weapons/ksvkdz_f.res"],
 	"shotgun_pump_east": ["res://assets/weapons/m870dz.res", "res://assets/weapons/m870dz_f.res"],
 	"shotgun_pump_west": ["res://assets/weapons/serradadz.res", "res://assets/weapons/serradadz_f.res"],
 	"shotgun_auto_east": ["res://assets/weapons/saigadz.res", "res://assets/weapons/saigadz_f.res"],
@@ -116,8 +117,7 @@ const OWN_GUNS := {"rifle_assault_west": ["res://assets/weapons/m4dz.res", "res:
 ## miras de ferro das armas da coleção (medidas no perfil de cima de cada modelo, cm): [alça x, massa x, topo y].
 ## A mira modelada de cada uma já fica na mesma altura; por cima vão as peças exatas (anel/entalhe e poste)
 ## com a linha de mira um pouco acima do topo original (o desenho original não tampa o furo)
-const SIGHTS := {
-	"sniper_material_east": [-8.5, 27, 7.5]}
+const SIGHTS := {}
 
 ## linha da mira de ferro no espaço do modelo (cano para -Z): {"rear": olho na abertura, "front": ponta da massa}
 static func sight_line(id: String) -> Dictionary:

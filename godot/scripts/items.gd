@@ -238,7 +238,22 @@ const WEAPONS := {
 		"GI": [-25.58, -6.0, -0.8], "GT": [-28.16, -5.2, -2.35],
 		"HG": [2.5, 23.5, 0.07, 2.7], "HK": [-3.5, 1.7], "HP": 20.0, "HF": 25.0, "HT": [4.0, 0.3, -2.85]},
 	"sniper_material_east": {"kind": "sniper", "name": "KSVK", "snd": "tikka", "pitch": 0.9, "cal": "a50", "mag": 5, "dmg": 110.0, "rate": 1.3, "range": 480.0, "reload": 3.5, "auto": false, "recoil": 4.2,
-		"G": [-6, -6], "F": [22, -2.5], "S": [-10, 5.5], "R": [-15, 5], "M": [60, 1]},
+		"G": [-11.86, -8.0], "F": [19.0, -4.2], "S": [-20.4, 9.0], "R": [-10.0, 6.4], "M": [78.0, 0.0],
+		# modelo próprio (tools/build_ksvk.gd): bullpup, o pente fica atrás do punho. Alça de abertura quadrada com
+		# capuz SR e massa de anel SF; a mão esquerda segura o guarda-mão (HG). Ferrolho de manejo: a cada tiro a mão
+		# esquerda levanta a alavanca BA graus em volta da haste (BH = [y, lado] cm), puxa o ferrolho BO cm e o estojo de
+		# .50 (CT) sai pela janela EJ; CH é a bola da alavanca abaixada. Pente de 5 (MP) como o da M82 (vazio, cai no
+		# chão e a mão maneja o ferrolho no fim)
+		"SR": [-20.4, 9.0], "SF": [28.4, 9.0], "RT": 6.4, "ER": 8.5, "IF": 36.0, "MS": 1.0, "MZ": 1.3,
+		"MP": "res://assets/weapons/ksvkdz_pente.res", "MG": [-27.0, -1.6], "MK": 0.0, "MR": [7.2, -4.6, 4.0, 10.0],
+		"MH": [-0.4, -7.5, -2.01], "MT": 1.57, "ML": [0, 2.06],
+		"MB": [[2.06, -12.85, -7.5], [-2.06, -12.85, -7.5], [0.85, -12.75, 8.3], [-0.85, -12.75, 8.3], [1.86, 0.0, -7.2],
+			[-1.86, 0.0, -7.2], [0.6, -1.7, -7.55], [-0.6, -1.7, -7.55], [0.0, -1.2, -6.9]],
+		"BO": 15.0, "BA": 65.0, "BH": [1.4, -2.3], "CH": [-4.0, -0.35, -4.75], "EJ": [-29.0, 0.3, 2.8],
+		"CT": "res://assets/weapons/estojo50dz.res", "CS": "estojo_chao",
+		"GA": [-11.39, -4.7, -12.92, -12.0], "GW": [2.2, 1.5], "GC": -8.1, "GK": [0.8, 3.0], "GP": 0.0,
+		"GI": [-5.38, -5.7, -0.8], "GT": [-8.84, -4.9, -2.35],
+		"HG": [0.5, 25.4, -1.9, 2.45], "HK": [-3.3, 1.7], "HP": 20.0, "HF": 25.0, "HT": [4.0, 0.3, -2.8]},
 }
 
 ## calibres: nome e quantas balas vêm numa caixa

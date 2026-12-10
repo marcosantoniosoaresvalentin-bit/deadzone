@@ -136,6 +136,18 @@ const BOLT_STAY := 0.012
 const BOLT_FWD := 0.07
 const BOLT_EJ := 0.02            # o cartucho vazio sai aqui
 var _bolt_t := -1.0              # tempo desde o tiro; -1 = parado
+## fuzil de ferrolho de manejo ("BA" = graus que a alavanca levanta, "BH" = eixo da haste [y, lado] cm e "CH" = bola da
+## alavanca abaixada [x, y, lado] cm, em items.gd; KSVK): depois de cada tiro (e no fim da troca do pente vazio) a mão
+## esquerda sai do guarda-mão, pega a bola da alavanca, levanta, puxa o ferrolho até o fim (o estojo vazio sai pela
+## janela da direita, "EJ"), empurra de volta, abaixa a alavanca, solta e volta ao guarda-mão. O shader da arma
+## (ksvkdz.gdshader) gira a alavanca em volta da haste ("giro") e anda com ela e com o ferrolho ("ferrolho"); o som
+## ferrolho_manejo começa quando a mão pega a alavanca ("grab")
+const BA_T := {"go": 0.06, "grab": 0.28, "lift": 0.38, "back": 0.54, "hold": 0.58, "fwd": 0.72, "shut": 0.80, "free": 0.86,
+	"end": 1.08}
+const BA_GRIP := [0.9, 0.85, 0.9, 1.05, 1.15]     # pinça na bola da alavanca
+var _ba_t := -1.0                # tempo desde o começo do manejo; -1 = parado
+var _ba_after := false           # a troca de pente começou com o pente vazio: maneja quando acabar
+var _ba_rl := false              # pediu a recarga no meio do manejo: recarrega quando acabar
 var iron_w := 0.0                # 1 = mirando pela mira de ferro (ou holográfica) no olho
 var aim_point := Vector3.ZERO
 var throw_key := ""            # granada na mão
@@ -423,6 +435,8 @@ func refresh() -> void:
 		if _shown_id != id:
 			_pump_t = -1.0
 			_bolt_t = -1.0
+			_ba_t = -1.0
+			_ba_rl = false
 		_pump_set()
 		_skin_nodes(sk, not att.has("scope"))
 		att_scope.mesh = DZModels.item(att.scope) if att.has("scope") else null
@@ -432,9 +446,12 @@ func refresh() -> void:
 			att_scope.rotation = Vector3.ZERO      # holo e lunetas feitas aqui já olham para a frente (-Z)
 		att_muzzle.mesh = DZModels.item("silenciador") if att.has("muzzle") else null
 		if att.has("muzzle"):
-			# MS: o silenciador entra por cima do freio de boca (cm para trás a partir da boca do cano)
-			att_muzzle.position = _pt(W.M) - _pt(W.G) + Vector3(0, -0.025, -0.09 + float(W.get("MS", 0.0)) / 100.0)
+			# MS: o silenciador entra por cima do freio de boca (cm para trás a partir da boca do cano); MZ: mais grosso
+			# (freio de boca largo, .50)
+			var mz := float(W.get("MZ", 1.0))
+			att_muzzle.position = _pt(W.M) - _pt(W.G) + Vector3(0, -0.025 * mz, -0.09 + float(W.get("MS", 0.0)) / 100.0)
 			att_muzzle.rotation = Vector3(0, PI * 0.5, 0)
+			att_muzzle.scale = Vector3(1.0, mz, mz)
 		wnode.visible = true
 		_shown_id = id
 	else:
@@ -559,6 +576,8 @@ func _process_dz(dt: float) -> void:
 	_pump_tick(dt)
 	if _bolt_t >= 0.0:
 		_bolt_tick(dt)
+	if _ba_t >= 0.0:
+		_ba_tick(dt)
 	if not _ej.is_empty():
 		_ej_tick(dt)
 	if not _mdrop.is_empty():
@@ -1044,6 +1063,8 @@ func _place(dt: float, armed: bool) -> void:
 			hold.lpole = (hold.lpole as Vector3).lerp(up.cross(fwd_m) * 0.8 + fwd_m * 0.5 - up * 0.3, float(hold.lpinch_on))
 		elif reloading:
 			hold.lh = lpos
+		elif _ba_t >= 0.0 and W.has("BA"):
+			_ba_hand(W, G)
 	var pb := _pump_off()
 	if pb > 0.0 and not reloading:
 		# bombeando: a mão esquerda vai junto com a telha
@@ -1142,7 +1163,7 @@ func _jitter(f: Vector3, ang: float) -> Vector3:
 	return (f + (r * cos(a) + u * sin(a)) * tan(m)).normalized()
 
 func _try_fire(W: Dictionary) -> void:
-	if cd > 0.0 or busy():
+	if cd > 0.0 or busy() or _ba_t >= 0.0:
 		return
 	_fire_buf = 0.0
 	var w: Dictionary = inv.weapon()
@@ -1243,7 +1264,10 @@ func _try_fire(W: Dictionary) -> void:
 	if W.has("PU"):
 		_pump_t = 0.0
 		_pump_snd = true
-	if W.has("BO"):
+	if W.has("BA"):
+		if int(w.mag) > 0:
+			_ba_t = 0.0
+	elif W.has("BO"):
 		_bolt_t = 0.0
 		_pump_set()
 	var rc: float = W.recoil * (0.55 if ads else 1.0) * (0.75 if player.stance == DZPlayer.Stance.CROUCH else 1.0)
@@ -1313,7 +1337,14 @@ func _pump_set() -> void:
 	if _pump_m == null or not has_weapon():
 		return
 	var W: Dictionary = DZItems.WEAPONS[inv.weapon().id]
-	if W.has("AB"):
+	if W.has("BA"):
+		# ferrolho de manejo: a alavanca gira e anda com o ferrolho; o pente some enquanto está fora
+		var u := _ba_uv()
+		_pump_m.set_shader_parameter("giro", u.x * deg_to_rad(float(W.BA)))
+		_pump_m.set_shader_parameter("ferrolho", u.y * float(W.BO) / 100.0)
+		_pump_m.set_shader_parameter("pente", 0.0 if _mag_out() else 1.0)
+		_pump_m.set_shader_parameter("cartuchos", float(int(inv.weapon().mag)))
+	elif W.has("AB"):
 		_pump_m.set_shader_parameter("abre", _brk_u() * deg_to_rad(float(W.AB)))
 		_pump_m.set_shader_parameter("carga", _brk_carga())
 	elif W.has("BO"):
@@ -2057,6 +2088,89 @@ func _bolt_eject(W: Dictionary) -> void:
 	var spin := Bo.y * randf_range(-20.0, -14.0) + Bo.z * randf_range(-5.0, 5.0)
 	_ej_spawn(path, Transform3D(Bo, from), vel, spin, _ground_y(from), String(W.get("CS", "serrada_vazio")))
 
+## ferrolho de manejo agora: x = quanto a alavanca levantou (0 a 1), y = quanto o ferrolho foi para trás (0 a 1)
+func _ba_uv() -> Vector2:
+	var t := _ba_t
+	if t < 0.0:
+		return Vector2.ZERO
+	var S := BA_T
+	if t < S.grab:
+		return Vector2.ZERO
+	if t < S.lift:
+		return Vector2(smoothstep(S.grab, S.lift, t), 0.0)
+	if t < S.back:
+		var x := (t - float(S.lift)) / (float(S.back) - float(S.lift))
+		return Vector2(1.0, x * x * (2.0 - x))      # arranca e chega rápido no fim (bate atrás)
+	if t < S.hold:
+		return Vector2(1.0, 1.0)
+	if t < S.fwd:
+		return Vector2(1.0, 1.0 - smoothstep(S.hold, S.fwd, t))
+	if t < S.shut:
+		return Vector2(1.0 - smoothstep(S.fwd, S.shut, t), 0.0)
+	return Vector2.ZERO
+
+func _ba_tick(dt: float) -> void:
+	var was := _ba_t
+	_ba_t += dt
+	var S := BA_T
+	if was < S.grab and _ba_t >= S.grab:
+		_play(snd2, "ferrolho_manejo", -2.0)
+	if was < S.back - 0.02 and _ba_t >= S.back - 0.02 and has_weapon():
+		_bolt_eject(DZItems.WEAPONS[inv.weapon().id])
+	if _ba_t >= S.end:
+		_ba_t = -1.0
+		_pump_set()
+		if _ba_rl:
+			_ba_rl = false
+			reload()
+		return
+	_pump_set()
+
+## mão esquerda no manejo do ferrolho: sai do guarda-mão por baixo, a pinça (polegar e indicador) pega a bola da
+## alavanca por baixo, levanta, puxa, empurra, abaixa, solta e volta. Chamado depois de hold.weapon_grip (a mão já
+## está no guarda-mão: de onde sai e para onde volta)
+func _ba_hand(W: Dictionary, G: Vector3) -> void:
+	var T := wnode.global_transform
+	var Bo := T.basis.orthonormalized()
+	var S := BA_T
+	var t := _ba_t
+	var u := _ba_uv()
+	var ang := u.x * deg_to_rad(float(W.BA))
+	var ch: Array = W.CH
+	var bh: Array = W.BH
+	# bola da alavanca agora (modelo): gira em volta da haste e anda para trás com o ferrolho
+	var hinge := Vector2(float(bh[1]), float(bh[0])) / 100.0
+	var k0 := Vector2(float(ch[2]), float(ch[1])) / 100.0
+	var kr := hinge + (k0 - hinge).rotated(-ang)
+	var C := T * (Vector3(kr.x, kr.y, -float(ch[0]) / 100.0 + u.y * float(W.BO) / 100.0) - G)
+	# dedos para a frente e um pouco para cima, palma virada para cima e para a arma: pega a bola por baixo
+	var rd := Bo * Vector3(0.3, 0.25, -0.92).normalized()
+	var ra := Bo * Vector3(0.7, -0.7, 0.05).normalized()
+	var lh_c := C - rd * float(hold.hand_len) * 1.25
+	var q_c := _hand_q(rd, ra)
+	var hg_lh: Vector3 = hold.lh
+	var hg_q := _hand_q(hold.ldir, hold.lacross)
+	var k := 1.0
+	if t < S.grab:
+		k = smoothstep(S.go, S.grab - 0.02, t)
+	elif t > S.free:
+		k = 1.0 - smoothstep(S.free, S.end, t)
+	var lh := hg_lh.lerp(lh_c, k)
+	if t < S.grab or t > S.free:
+		lh -= Bo.y * 0.035 * sin(PI * k)          # passa por baixo da arma
+	var hb := Basis(hg_q.slerp(q_c, k))
+	hold.lh = lh
+	hold.ldir = hb.x
+	hold.lacross = hb.y
+	var pin := smoothstep(S.grab - 0.1, S.grab, t) * (1.0 - smoothstep(S.shut, S.free, t))
+	hold.lpinch = C
+	hold.lpinch_on = pin
+	if k > 0.15:
+		hold.lshape = {}
+		hold.lthumb = Vector3.ZERO
+		hold.lcurl = 1.0
+		hold.lfingers = _fing_mix(MAG_OPEN, BA_GRIP, pin)
+
 ## um cartucho vazio voando (com os EJ_MAX em uso, reaproveita um deles)
 func _ej_spawn(path: String, xf: Transform3D, vel: Vector3, spin: Vector3, gy: float, sn := "serrada_vazio") -> void:
 	var i := 0
@@ -2197,6 +2311,9 @@ func _ej_tick(dt: float) -> void:
 func reload() -> void:
 	if not has_weapon() or reloading or draw_t > 0.0:
 		return
+	if _ba_t >= 0.0:
+		_ba_rl = true
+		return
 	var w: Dictionary = inv.weapon()
 	var W: Dictionary = DZItems.WEAPONS[w.id]
 	if int(w.mag) >= int(W.mag) or inv.count("ammo:" + String(W.cal)) <= 0:
@@ -2229,6 +2346,10 @@ func reload() -> void:
 		# escopeta de pente: a mão troca o pente (_mag_hand); os sons vão junto com ela (_mag_events)
 		_mag_empty = int(w.mag) <= 0
 		_mag_dump = _mag_empty or bool(W.get("MX", false))
+		if W.has("BA"):
+			# ferrolho de manejo: sem manivela; o pente vazio cai e o manejo vem depois da troca
+			_ba_after = _mag_empty
+			_mag_empty = false
 		_mag_S = _mag_tl(W)
 		rl_len = float(_mag_S.end)
 		rl_in = float(_mag_S.click)
@@ -2300,6 +2421,9 @@ func _finish_reload() -> void:
 	if not has_weapon():
 		return
 	var W: Dictionary = DZItems.WEAPONS[inv.weapon().id]
+	if W.has("BA") and _ba_after:
+		_ba_t = 0.0                 # o estojo do último tiro ainda está na câmara: maneja
+	_ba_after = false
 	if W.has("BO"):
 		_pump_set()                 # pente de volta no modelo da arma
 	if W.kind == "shotgun" and not W.has("AB") and not W.has("MP"):
@@ -2324,6 +2448,7 @@ func _cancel_reload() -> void:
 	rl_w = null
 	rl_cut = -1.0
 	rl_p2 = -1.0
+	_ba_after = false
 	if _pump_m:
 		_pump_set()             # canos fechados e câmaras cheias de novo
 
