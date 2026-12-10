@@ -26,6 +26,7 @@ const BASE := {
 	"smg_full_west": 300, "smg_full_east": 320, "smg_compact_east": 240, "smg_compact_west": 260,
 	"shotgun_pump_east": 260, "shotgun_pump_west": 180, "shotgun_auto_east": 360, "shotgun_auto_west": 480,
 	"sniper_rifle_west": 950, "sniper_rifle_east": 1000, "sniper_material_west": 1450, "sniper_material_east": 1350,
+	"sniper_bolt_west": 1150,
 	"pistol_compact_east": 60, "pistol_compact_west": 80, "pistol_full_east": 110, "pistol_full_west": 95,
 	"colete1": 90, "colete2": 230, "colete3": 540, "capacete1": 80, "capacete2": 210, "capacete3": 490,
 	"mochila1": 70, "mochila2": 190, "mochila3": 430,
@@ -38,7 +39,8 @@ const GUNS := ["rifle_assault_west", "rifle_assault_east", "rifle_battle_west", 
 	"smg_full_west", "smg_full_east", "smg_compact_east", "smg_compact_west",
 	"shotgun_pump_east", "shotgun_pump_west", "shotgun_auto_east", "shotgun_auto_west",
 	"pistol_compact_east", "pistol_compact_west", "pistol_full_east", "pistol_full_west"]
-const SNIPERS := ["sniper_rifle_west", "sniper_rifle_east", "sniper_material_west", "sniper_material_east"]
+const SNIPERS := ["sniper_rifle_west", "sniper_rifle_east", "sniper_material_west", "sniper_material_east",
+	"sniper_bolt_west"]
 const GEAR := [["colete1", 5.0], ["colete2", 3.0], ["colete3", 0.8], ["capacete1", 5.0], ["capacete2", 3.0],
 	["capacete3", 0.8], ["mochila1", 4.0], ["mochila2", 2.5], ["mochila3", 0.7]]
 const CONS := ["bandagem", "socorros", "kit_medico", "energetico", "analgesico"]

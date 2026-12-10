@@ -254,6 +254,23 @@ const WEAPONS := {
 		"GA": [-11.39, -4.7, -12.92, -12.0], "GW": [2.2, 1.5], "GC": -8.1, "GK": [0.8, 3.0], "GP": 0.0,
 		"GI": [-5.38, -5.7, -0.8], "GT": [-8.84, -4.9, -2.35],
 		"HG": [0.5, 25.4, -1.9, 2.45], "HK": [-3.3, 1.7], "HP": 20.0, "HF": 25.0, "HT": [4.0, 0.3, -2.8]},
+	"sniper_bolt_west": {"kind": "sniper", "name": "Kar98", "snd": "mosin", "pitch": 0.94, "cal": "a762", "mag": 5, "dmg": 88.0, "rate": 1.15, "range": 420.0, "VEL": 760.0, "reload": 2.8, "auto": false, "recoil": 3.4,
+		"G": [-27.6, -7.5], "F": [1.0, -2.5], "S": [6.35, 3.36], "R": [-8.2, 4.4], "M": [57.0, 0.0],
+		# modelo próprio (tools/build_kar98.gd): fuzil antigo de ferrolho com coronha inteiriça de nogueira. Alça de folha
+		# com o entalhe em U (SR) no meio do cano e o poste da massa dentro do capuz (SF); o olho fica longe da alça (ER).
+		# Ferrolho de manejo pela mão direita (BR): a cada tiro a mão sai do punho, levanta a alavanca BA graus em volta
+		# do eixo do cano (BH), puxa o ferrolho BO cm (o estojo CT sai pela janela EJ), empurra, abaixa e volta; CH é a
+		# bola da alavanca abaixada. Recarga com o carregador de 5 (CM) encaixado na guia (CL): o polegar empurra os
+		# cartuchos para o depósito e o carregador vazio (CV) pula fora quando o ferrolho fecha; com luneta os cartuchos
+		# (CR) entram um por um pela janela (CB)
+		"SR": [6.35, 3.36], "SF": [54.45, 3.36], "RT": 4.4, "ER": 28.0, "IF": 30.0, "MS": 0.0,
+		"BO": 9.0, "BA": -90.0, "BH": [0.0, 0.0], "BR": true, "CH": [-17.67, -3.1, 4.95], "EJ": [-9.0, 1.3, 0.9],
+		"CT": "res://assets/weapons/kar98dz_estojo.res", "CS": "estojo_chao",
+		"CL": [-13.45, 1.55], "CB": [-8.65, -1.98], "CM": "res://assets/weapons/kar98dz_clip.res",
+		"CV": "res://assets/weapons/kar98dz_clipv.res", "CR": "res://assets/weapons/kar98dz_bala.res",
+		"GA": [-24.4, -3.5, -30.4, -11.0], "GW": [2.0, 2.3], "GC": -7.5, "GK": [0.8, 3.0], "GP": 0.0,
+		"GI": [-19.3, -7.3, -0.8], "GT": [-24.0, -2.2, -2.4],
+		"HG": [-6.0, 26.0, -1.8, 2.5], "HK": [-3.3, 1.7], "HP": 20.0, "HF": 25.0, "HT": [4.0, 0.3, -2.9]},
 }
 
 ## calibres: nome e quantas balas vêm numa caixa

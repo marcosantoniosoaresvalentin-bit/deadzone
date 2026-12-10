@@ -5,9 +5,10 @@ extends Node3D
 
 const DZItems = preload("res://scripts/items.gd")
 const DZModels = preload("res://scripts/models.gd")
-# quanto clarear as armas próprias (pretas) na foto; a Saiga já é cinza-grafite e fica branca com o normal
+# quanto clarear as armas próprias (pretas) na foto; a Saiga já é cinza-grafite e fica branca com o normal (a Kar98,
+# de aço gasto claro, quase não clareia)
 const CLAREAR := {"shotgun_auto_east": 2.0, "pistol_full_west": 2.2, "pistol_full_east": 2.2, "pistol_compact_west": 2.2,
-	"pistol_compact_east": 2.2}
+	"pistol_compact_east": 2.2, "sniper_bolt_west": 1.7}
 var keys := []
 var i := 0
 var vp: SubViewport

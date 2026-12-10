@@ -148,6 +148,34 @@ const BA_GRIP := [0.9, 0.85, 0.9, 1.05, 1.15]     # pinça na bola da alavanca
 var _ba_t := -1.0                # tempo desde o começo do manejo; -1 = parado
 var _ba_after := false           # a troca de pente começou com o pente vazio: maneja quando acabar
 var _ba_rl := false              # pediu a recarga no meio do manejo: recarrega quando acabar
+## Kar98 ("BR" em items.gd): o manejo é da mão direita (a bola da alavanca fica na direita, logo acima do punho) e a
+## esquerda fica no guarda-mão. "CL" = base do carregador encaixado na guia [x, y] cm: a recarga abre o ferrolho, pega
+## um carregador ("CM") na bolsa da frente do cinto, encaixa na guia, o polegar empurra os cartuchos para o depósito (um
+## estalo por cartucho, a munição entra um por um), fecha o ferrolho (o carregador vazio "CV" pula fora) e volta ao
+## punho. Com luneta a montagem tampa a guia: os cartuchos ("CR") entram um por um pela janela ("CB" = [x, y] cm do meio
+## do cartucho de cima do depósito); atirar no meio para depois do cartucho que está na mão
+const BR_GRIP := [0.9, 0.8, 0.95, 1.1, 1.2]       # pinça direita na bola da alavanca
+const BR_FIST := [1.0, 1.0, 1.0, 1.0, 1.0]        # dedos fechados no punho
+const CL_HOLD := [0.85, 0.7, 1.0, 1.15, 1.25]     # carregador (ou cartucho) na pinça
+const CL_PUSH := [0.05, 0.95, 1.15, 1.25, 1.35]   # polegar esticado empurrando os cartuchos, dedos fechados
+const CL_ONE := 0.62                              # com luneta: cada cartucho (bolso, janela, empurra)
+const CLIP_Y1 := 0.0072                           # carregador (o mesmo do kar98dz.gdshader): eixo do cartucho de baixo
+const CLIP_P := 0.012                             # entre um cartucho e o próximo
+const CLIP_BOCA := -0.004                         # o cartucho entra no depósito quando o eixo passa daqui
+const CLIP_H := 0.064
+const CLIP_PINCH := Vector3(0.0, 0.055, -0.004)   # onde a pinça segura o carregador (espaço dele)
+const RND_PINCH := Vector3(0.0, 0.0, 0.025)       # onde a pinça segura o cartucho (perto da base)
+var _clip: MeshInstance3D = null                  # carregador na mão e na guia (cópia do material: "desce", "cartuchos")
+var _clip_m: ShaderMaterial = null
+var _rnd: MeshInstance3D = null                   # cartucho na pinça (recarga com luneta)
+var _cl_S := {}                                   # tempos desta recarga
+var _cl_n := 0                                    # cartuchos desta recarga
+var _cl_in := 0                                   # quantos já entraram no depósito
+var _cl_snd := 0                                  # estalos de cartucho já tocados
+var _cl_pk := 0                                   # idas ao bolso já tocadas (um por um)
+var _cl_one := false                              # um por um (luneta)
+var _cl_ev := 0                                   # sons, estojo e carregador vazio já feitos
+var _cl_spent := false                            # o estojo do último tiro está na câmara (sai quando o ferrolho abre)
 var iron_w := 0.0                # 1 = mirando pela mira de ferro (ou holográfica) no olho
 var aim_point := Vector3.ZERO
 var throw_key := ""            # granada na mão
@@ -636,6 +664,9 @@ func _process_dz(dt: float) -> void:
 	hold.lbend = -1.0
 	hold.lfingers = NO_FINGERS
 	hold.lpinch_on = 0.0
+	hold.rfingers = NO_FINGERS
+	hold.rpinch_on = 0.0
+	hold.rpinch_thumb = false
 	hold.lobj_across = Vector3.ZERO
 	hold.lgrip_on = 0.0
 	hold.lpalm_node = null
@@ -665,8 +696,13 @@ func _process_dz(dt: float) -> void:
 		_punch_pose(dt)
 	else:
 		_place(dt, armed and not (throw_key != "" and prone))
-	if not _mag_seen and _mag != null and _mag.visible:
-		_mag.visible = false
+	if not _mag_seen:
+		if _mag != null and _mag.visible:
+			_mag.visible = false
+		if _clip != null and _clip.visible:
+			_clip.visible = false
+		if _rnd != null and _rnd.visible:
+			_rnd.visible = false
 	_place_backs()
 	# câmera no olho (luneta) ou corpo escondido (avião): nada de arma aparecendo na frente
 	var show: bool = player.model.visible
@@ -994,6 +1030,12 @@ func _place(dt: float, armed: bool) -> void:
 	if bt > 0.0:
 		B = Basis(right, -0.1 * bt) * B
 		grip += (-up * 0.04 + fwd_m * 0.07) * bt
+	# Kar98 carregando (carregador ou um por um): a arma desce um pouco e o topo gira para a direita, com a culatra
+	# aberta de frente para a mão direita (o braço não precisa subir até a altura do ombro)
+	var ct := _cl_tilt()
+	if ct > 0.0:
+		B = Basis(dir, 0.32 * ct) * B
+		grip += (-up * 0.07 + right * 0.02) * ct
 	if iron_w > 0.001:
 		var IB := _iron_pose(w.id, W, G)
 		if not IB.is_empty():
@@ -1058,7 +1100,8 @@ func _place(dt: float, armed: bool) -> void:
 		var lpos: Vector3 = hold.lh
 		var brk: bool = reloading and W.has("AB")
 		var mgr: bool = reloading and W.has("MP")
-		hold.weapon_grip(wnode.global_transform, W, not reloading or brk or mgr)
+		var clr: bool = reloading and W.has("CL")
+		hold.weapon_grip(wnode.global_transform, W, not reloading or brk or mgr or clr)
 		if mgr and W.has("MD"):
 			_pmag_hand(W, G, fwd_m)
 		elif mgr:
@@ -1067,10 +1110,15 @@ func _place(dt: float, armed: bool) -> void:
 			_brk_hand(W, G, _bone_world("LeftUpLeg") + fwd_m * 0.1 - up * 0.07 + up.cross(fwd_m) * 0.03)
 			# fora da telha: o cotovelo esquerdo vai para o lado e para a frente (não entra na barriga)
 			hold.lpole = (hold.lpole as Vector3).lerp(up.cross(fwd_m) * 0.8 + fwd_m * 0.5 - up * 0.3, float(hold.lpinch_on))
+		elif clr:
+			_cl_hand(W, G, fwd_m, up)
 		elif reloading:
 			hold.lh = lpos
 		elif _ba_t >= 0.0 and W.has("BA"):
-			_ba_hand(W, G)
+			if W.has("BR"):
+				_ba_rhand(W, G)
+			else:
+				_ba_hand(W, G)
 	var pb := _pump_off()
 	if pb > 0.0 and not reloading:
 		# bombeando: a mão esquerda vai junto com a telha
@@ -1096,6 +1144,13 @@ func _place(dt: float, armed: bool) -> void:
 
 ## mira de ferro: o olho fica atrás da alça, com a alça, a massa e o centro da tela na mesma linha
 ## (com a holográfica, o olho fica atrás da janela dela). Devolve a base e a posição da empunhadura.
+## Kar98 na mira de ferro: quanto o rosto sai da coronha enquanto a mão direita maneja o ferrolho (0 a 1)
+func _ba_dip(W: Dictionary) -> float:
+	if _ba_t < 0.0 or not W.has("BR"):
+		return 0.0
+	var S := BA_T
+	return smoothstep(float(S.go), float(S.grab), _ba_t) * (1.0 - smoothstep(float(S.shut), float(S.end), _ba_t))
+
 func _iron_pose(id: String, W: Dictionary, G: Vector3) -> Dictionary:
 	var L := DZModels.sight_line(id)
 	if L.is_empty() or player.cam == null:
@@ -1115,6 +1170,12 @@ func _iron_pose(id: String, W: Dictionary, G: Vector3) -> Dictionary:
 		eye = Vector3(0.0, R.y + 0.004 + ey, R.z + ez)
 	# coice: a arma recua e sobe um pouco
 	var kb := Bc.rotated(Bc.x, kick * 0.6)
+	# Kar98 manejando o ferrolho com a mão direita: o rosto sai um pouco da coronha (a arma desce, vai para a frente e
+	# o topo inclina para a direita), e a alavanca levantada passa embaixo do olho em vez de cruzar a tela
+	var bd := _ba_dip(W)
+	if bd > 0.0:
+		eye += Vector3(0.0, 0.05, 0.05) * bd
+		kb = kb.rotated(Bc.z, -0.1 * bd)
 	var o := ct.origin - kb * (eye - G) + Bc.z * kick * 0.5
 	if draw_t > 0.0:
 		o -= Bc.y * draw_t * 0.6
@@ -1623,7 +1684,7 @@ func _pump_set() -> void:
 	var W: Dictionary = DZItems.WEAPONS[inv.weapon().id]
 	if W.has("BA"):
 		# ferrolho de manejo: a alavanca gira e anda com o ferrolho; o pente some enquanto está fora
-		var u := _ba_uv()
+		var u := _cl_uv() if reloading and W.has("CL") else _ba_uv()
 		_pump_m.set_shader_parameter("giro", u.x * deg_to_rad(float(W.BA)))
 		_pump_m.set_shader_parameter("ferrolho", u.y * float(W.BO) / 100.0)
 		_pump_m.set_shader_parameter("pente", 0.0 if _mag_out() else 1.0)
@@ -1674,6 +1735,16 @@ func _brk_shut_t() -> float:
 	return rl_len - BRK_SHUT + BRK_SNAP
 
 ## escopeta de dobradiça recarregando: a boca desce um pouco (0 a 1) enquanto está aberta
+## Kar98: quanto a arma desce e gira na recarga (0 a 1): depois de abrir o ferrolho até o último cartucho entrar
+func _cl_tilt() -> float:
+	if not reloading or _cl_S.is_empty() or not has_weapon() or not is_same(inv.weapon(), rl_w) \
+			or not DZItems.WEAPONS[inv.weapon().id].has("CL"):
+		return 0.0
+	var S := _cl_S
+	var a := float(S.back) - 0.12
+	var b := float(S.push1) if S.has("push1") else float(S.r0) + CL_ONE * float(_cl_n)
+	return smoothstep(a, float(S.back) + 0.12, rl_t) * (1.0 - smoothstep(b, float(S.knob) + 0.05, rl_t))
+
 func _brk_tilt(W: Dictionary) -> float:
 	if not reloading or not W.has("AB"):
 		return 0.0
@@ -2455,8 +2526,373 @@ func _ba_hand(W: Dictionary, G: Vector3) -> void:
 		hold.lcurl = 1.0
 		hold.lfingers = _fing_mix(MAG_OPEN, BA_GRIP, pin)
 
+## bola da alavanca no mundo com o ferrolho em u (x = quanto levantou, y = quanto foi para trás; _ba_uv/_cl_uv)
+func _knob_at(W: Dictionary, G: Vector3, u: Vector2) -> Vector3:
+	var ang := u.x * deg_to_rad(float(W.BA))
+	var ch: Array = W.CH
+	var bh: Array = W.BH
+	var hinge := Vector2(float(bh[1]), float(bh[0])) / 100.0
+	var k0 := Vector2(float(ch[2]), float(ch[1])) / 100.0
+	var kr := hinge + (k0 - hinge).rotated(-ang)
+	return wnode.global_transform * (Vector3(kr.x, kr.y, -float(ch[0]) / 100.0 + u.y * float(W.BO) / 100.0) - G)
+
+## pose da mão direita (Kar98): punho "w", giro "q" (_hand_q), ponto da pinça "p" e quanto ela puxa "pin", curvatura
+## dos dedos "f" e "th" = só a ponta do polegar vai ao ponto; "side" põe o punho para o lado do mindinho (o polegar fica
+## no ponto)
+func _rp(p: Vector3, d: Vector3, palm: Vector3, f: Array, back: float, th := false, side := 0.0) -> Dictionary:
+	var dn := d.normalized()
+	var pm := (palm - dn * palm.dot(dn)).normalized()
+	var ac := pm.cross(dn)
+	return {"w": p - dn * float(hold.hand_len) * back + ac * float(hold.hand_len) * side, "q": _hand_q(dn, ac), "p": p, "f": f,
+		"th": th, "pin": 1.0}
+
+## a mão direita no punho, como hold.weapon_grip acabou de pôr
+func _rp_grip() -> Dictionary:
+	return {"w": hold.rh, "q": _hand_q(hold.rdir, hold.racross), "p": hold.rh, "f": BR_FIST, "th": false, "pin": 0.0,
+		"grip": true}
+
+## pinça na bola da alavanca por baixo: dedos para a frente e um pouco para cima, palma para cima e para a arma
+func _rp_knob(C: Vector3, Bo: Basis) -> Dictionary:
+	return _rp(C, Bo * Vector3(-0.3, 0.25, -0.92), Bo * Vector3(-0.63, 0.66, 0.38), BR_GRIP, 1.25)
+
+## segurando o carregador (ou o cartucho) por cima: dedos para a frente e para baixo, palma para baixo; X = onde ele
+## está (mundo), at = ponto da pinça no espaço dele
+func _rp_obj(X: Transform3D, at: Vector3) -> Dictionary:
+	var b := X.basis
+	return _rp(X * at, b * Vector3(-0.1, -0.4, -0.91), b * Vector3(-0.2, -1.0, 0.1), CL_HOLD, 1.2)
+
+## o mesmo objeto em cima da arma, com a mão vindo pela direita: palma para baixo, dedos para a esquerda por cima da
+## caixa e o polegar para trás (o cotovelo fica baixo, ao lado do corpo)
+func _rp_top(X: Transform3D, at: Vector3) -> Dictionary:
+	var b := X.basis
+	return _rp(X * at, b * Vector3(-0.85, -0.2, -0.3), b * Vector3(-0.3, -0.95, 0.1), CL_HOLD, 0.8, false, 0.08)
+
+## polegar em cima do cartucho de cima do carregador encaixado (X), empurrando para baixo: a mão vem pela direita com a
+## palma para baixo, os dedos fechados por cima da caixa e pelo lado esquerdo, o polegar para trás no cartucho
+func _rp_push(X: Transform3D, desce: float) -> Dictionary:
+	var b := X.basis
+	var P := X * Vector3(0.0, CLIP_Y1 + float(_cl_n - 1) * CLIP_P + 0.006 - desce, -0.012)
+	return _rp(P, b * Vector3(-0.85, 0.15, -0.35), b * Vector3(-0.35, -0.93, 0.0), CL_PUSH, 0.55, true, 0.3)
+
+## põe a mão direita entre as poses A e B (0 = A, 1 = B); "off" desvia o punho no caminho (mundo). A pinça solta no
+## começo do caminho e pega no fim; perto do punho a mão continua agarrando a empunhadura (hold.rshape)
+func _rhand_set(A: Dictionary, B: Dictionary, k: float, off := Vector3.ZERO, keep := false) -> void:
+	hold.rh = (A.w as Vector3).lerp(B.w, k) + off
+	var hb := Basis((A.q as Quaternion).slerp(B.q, k))
+	hold.rdir = hb.x
+	hold.racross = hb.y
+	hold.rpinch = A.p if k < 0.5 else B.p
+	hold.rpinch_on = float(A.pin) * (1.0 - smoothstep(0.0, 0.35, k)) + float(B.pin) * smoothstep(0.65, 1.0, k)
+	if keep:
+		hold.rpinch = (A.p as Vector3).lerp(B.p, k)    # objeto na mão: a pinça não solta no caminho
+		hold.rpinch_on = 1.0
+	hold.rpinch_thumb = bool(A.th if k < 0.5 else B.th)
+	if (A.has("grip") and k < 0.15) or (B.has("grip") and k > 0.85):
+		return                                       # ainda (ou já) no punho: a pegada de sempre
+	hold.rshape = {}
+	hold.trigger_finger = false
+	hold.rthumb = Vector3.ZERO
+	hold.rtrig = Vector3.ZERO
+	hold.rcurl = 1.0
+	hold.rfingers = _fing_mix(A.f, B.f, k)
+
+## Kar98: o manejo do ferrolho pela mão direita (chamado depois de hold.weapon_grip: a mão sai do punho e volta para
+## ele); o caminho vai um pouco para fora, longe da coronha
+func _ba_rhand(W: Dictionary, G: Vector3) -> void:
+	var S := BA_T
+	var t := _ba_t
+	var Bo := wnode.global_transform.basis.orthonormalized()
+	var knob := _rp_knob(_knob_at(W, G, _ba_uv()), Bo)
+	if t < S.grab:
+		var k := smoothstep(S.go, S.grab - 0.02, t)
+		_rhand_set(_rp_grip(), knob, k, Bo.x * 0.025 * sin(PI * k))
+	elif t > S.free:
+		var k2 := smoothstep(S.free, S.end, t)
+		_rhand_set(knob, _rp_grip(), k2, Bo.x * 0.025 * sin(PI * k2))
+	else:
+		_rhand_set(knob, knob, 1.0)
+
+## tempos da recarga da Kar98 (s): abre o ferrolho, n cartuchos (carregador ou um por um) e fecha
+func _cl_tl(n: int, one: bool) -> Dictionary:
+	var S := {"grab": 0.2, "lift": 0.3, "back": 0.46}
+	var t := 0.46
+	if one:
+		S["r0"] = t
+		t += CL_ONE * float(n)
+	else:
+		S["pocket"] = 0.74
+		S["leave"] = 0.86
+		S["over"] = 1.12
+		S["seat"] = 1.22
+		S["push0"] = 1.32
+		S["push1"] = 1.42 + 0.13 * float(n)
+		t = float(S.push1)
+	S["knob"] = t + 0.2
+	S["fwd"] = float(S.knob) + 0.14
+	S["shut"] = float(S.fwd) + 0.1
+	S["free"] = float(S.shut) + 0.06
+	S["end"] = float(S.free) + 0.26
+	return S
+
+## ferrolho na recarga da Kar98: x = quanto a alavanca levantou, y = quanto o ferrolho foi para trás (0 a 1)
+func _cl_uv() -> Vector2:
+	var S := _cl_S
+	if not reloading or S.is_empty():
+		return Vector2.ZERO
+	var t := rl_t
+	if t < float(S.grab):
+		return Vector2.ZERO
+	if t < float(S.lift):
+		return Vector2(smoothstep(S.grab, S.lift, t), 0.0)
+	if t < float(S.back):
+		var x := (t - float(S.lift)) / (float(S.back) - float(S.lift))
+		return Vector2(1.0, x * x * (2.0 - x))
+	if t < float(S.knob):
+		return Vector2(1.0, 1.0)
+	if t < float(S.fwd):
+		return Vector2(1.0, 1.0 - smoothstep(S.knob, S.fwd, t))
+	if t < float(S.shut):
+		return Vector2(1.0 - smoothstep(S.fwd, S.shut, t), 0.0)
+	return Vector2.ZERO
+
+## carregador: quanto a pilha já desceu (m) no instante t
+func _cl_desce(t: float) -> float:
+	var S := _cl_S
+	if _cl_one or S.is_empty() or t <= float(S.push0):
+		return 0.0
+	return smoothstep(S.push0, S.push1, t) * (CLIP_Y1 - CLIP_BOCA + float(_cl_n - 1) * CLIP_P + 0.003)
+
+## quantos cartuchos do carregador já passaram da boca com a pilha descida d
+func _cl_past(d: float) -> int:
+	if d <= 0.0:
+		return 0
+	return clampi(int(floor((d - (CLIP_Y1 - CLIP_BOCA)) / CLIP_P)) + 1, 0, _cl_n)
+
+## um por um: quantos cartuchos já passaram (entraram no depósito) no instante t
+func _cl_one_past(t: float) -> int:
+	if not _cl_one or _cl_S.is_empty():
+		return 0
+	var r := t - float(_cl_S.r0)
+	if r < 0.0:
+		return 0
+	return clampi(int(floor(r / CL_ONE)) + (1 if fposmod(r, CL_ONE) >= 0.58 else 0), 0, _cl_n)
+
+## um cartucho do bolso para o depósito
+func _cl_commit() -> void:
+	_cl_in += 1
+	if _cl_in >= _cl_n:
+		rl_done = true
+	if not has_weapon() or not is_same(inv.weapon(), rl_w):
+		return
+	var w: Dictionary = inv.weapon()
+	var W: Dictionary = DZItems.WEAPONS[w.id]
+	if int(w.mag) < int(W.mag):
+		w.mag = int(w.mag) + inv.take("ammo:" + String(W.cal), 1)
+
+## sons, o estojo, a munição entrando e o carregador vazio pulando fora, na hora certa da recarga da Kar98
+func _cl_events(W: Dictionary) -> void:
+	var S := _cl_S
+	var t := rl_t
+	if _cl_one and trigger and _cl_in >= 1 and _cl_n > _cl_in:
+		# atirou no meio: termina o cartucho que está na mão e fecha
+		var n := clampi(int(floor((t - float(S.r0)) / CL_ONE)) + 1, _cl_in, _cl_n)
+		if n < _cl_n:
+			_cl_n = n
+			_cl_S = _cl_tl(n, true)
+			S = _cl_S
+			rl_len = float(S.end)
+			rl_in = rl_len + 1.0
+			if _cl_in >= _cl_n:
+				rl_done = true
+	if _cl_ev == 0 and t >= float(S.grab):
+		_cl_ev = 1
+		_play(snd2, "kar_abre", -2.0)
+	if _cl_ev == 1 and t >= float(S.back) - 0.02:
+		_cl_ev = 2 if not _cl_one else 4
+		if _cl_spent:
+			_bolt_eject(W)
+	if _cl_ev == 2 and t >= float(S.pocket) - 0.06:
+		_cl_ev = 3
+		_play(snd2, "kar_bolso", -4.0)
+	if _cl_ev == 3 and t >= float(S.seat) - 0.09:
+		_cl_ev = 4
+		_play(snd2, "kar_clip", -2.0)
+	var got := 0
+	var heard := 0
+	if _cl_one:
+		got = _cl_one_past(t)
+		heard = _cl_one_past(t + 0.07)
+		var r := t - float(S.r0) - 0.14
+		var pk := clampi(int(floor(r / CL_ONE)) + 1, 0, _cl_n) if r >= 0.0 else 0
+		while _cl_pk < pk:
+			_cl_pk += 1
+			_play(snd2, "kar_bolso", -9.0, randf_range(1.0, 1.1))
+	else:
+		got = _cl_past(_cl_desce(t))
+		heard = _cl_past(_cl_desce(minf(t + 0.07, float(S.push1))))
+	while _cl_snd < heard:
+		_cl_snd += 1
+		_play(snd2, "kar_cartucho", -3.0, randf_range(0.96, 1.05))
+	while _cl_in < got:
+		_cl_commit()
+	if _cl_ev == 4 and t >= float(S.knob) - 0.03:
+		_cl_ev = 5
+		_play(snd2, "kar_fecha", -1.0)
+	if _cl_ev == 5 and t >= float(S.knob) + 0.03:
+		_cl_ev = 6
+		if not _cl_one:
+			_clip_eject(W)
+
+## o ferrolho fechando empurra o carregador vazio para fora da guia: pula para cima e para a direita, gira e cai
+func _clip_eject(W: Dictionary) -> void:
+	if _clip:
+		_clip.visible = false
+	var path := String(W.get("CV", ""))
+	if path == "" or not wnode.is_inside_tree() or not wnode.visible:
+		return
+	var T := wnode.global_transform
+	var Bo := T.basis.orthonormalized()
+	var c := T * (_pt(W.CL) - _pt(W.G)) + Bo.y * (CLIP_H * 0.5)
+	var vel: Vector3 = (player.velocity as Vector3) + Bo.y * randf_range(1.6, 2.1) + Bo.x * randf_range(0.6, 0.9) \
+		+ Bo.z * randf_range(0.1, 0.3)
+	var spin := Bo.z * randf_range(-9.0, -6.0) + Bo.x * randf_range(-3.0, 3.0)
+	_ej_spawn(path, Transform3D(Basis(Bo.x, -Bo.z, Bo.y), c), vel, spin, _ground_y(c), "kar_clip_chao", 0.0013)
+
+func _cl_hide() -> void:
+	if _clip:
+		_clip.visible = false
+	if _rnd:
+		_rnd.visible = false
+
+## o carregador (cópia do material: "desce" e "cartuchos") ou o cartucho solto da recarga da Kar98 (na 1ª vez)
+func _cl_node(W: Dictionary, one: bool) -> MeshInstance3D:
+	var n: MeshInstance3D = _rnd if one else _clip
+	if n == null or not is_instance_valid(n):
+		n = MeshInstance3D.new()
+		n.top_level = true
+		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		n.visible = false
+		wnode.add_child(n)
+		var m: Mesh = load(String(W.CR if one else W.CM))
+		n.mesh = m
+		if one:
+			_rnd = n
+		else:
+			_clip = n
+			_clip_m = (m.surface_get_material(0) as ShaderMaterial).duplicate() as ShaderMaterial
+			_clip.material_override = _clip_m
+	return n
+
+## mão direita na recarga da Kar98 (chamado depois de hold.weapon_grip: a direita está no punho, a esquerda no
+## guarda-mão). Bolsa do carregador: na frente do cinto, do lado direito
+func _cl_hand(W: Dictionary, G: Vector3, fwd_m: Vector3, up: Vector3) -> void:
+	_mag_seen = true
+	var S := _cl_S
+	if S.is_empty():
+		return
+	var t := rl_t
+	var T := wnode.global_transform
+	var Bo := T.basis.orthonormalized()
+	var rt := fwd_m.cross(up).normalized()
+	var knob := _rp_knob(_knob_at(W, G, _cl_uv()), Bo)
+	var pouch := _bone_world("RightUpLeg") + fwd_m * 0.13 + up * 0.07 + rt * 0.02
+	var PB := Basis(rt, up, -fwd_m)                  # carregador (ou cartucho) saindo da bolsa: em pé, para a frente
+	var obj: MeshInstance3D = null
+	var OX := Transform3D()
+	if t < float(S.grab):
+		var k := smoothstep(0.02, float(S.grab) - 0.02, t)
+		_rhand_set(_rp_grip(), knob, k, Bo.x * 0.025 * sin(PI * k))
+	elif t < float(S.back):
+		_rhand_set(knob, knob, 1.0)
+	elif _cl_one and t < float(S.knob):
+		# um por um: bolso, janela, empurra para dentro do depósito
+		var cb: Array = W.CB
+		var XI := Transform3D(Bo, T * (_pt(cb) - G) + Bo.y * 0.006)
+		var XO := Transform3D(Bo, XI.origin + Bo.x * 0.016 + Bo.y * 0.022)
+		var XP := Transform3D(PB, pouch - PB * RND_PINCH)
+		var r := t - float(S.r0)
+		var j := int(floor(r / CL_ONE))
+		var tau := r - float(j) * CL_ONE
+		if j >= _cl_n:
+			var k := smoothstep(float(S.r0) + CL_ONE * float(_cl_n), float(S.knob), t)
+			_rhand_set(_rp_top(XI, RND_PINCH), knob, k, up * 0.03 * sin(PI * k))
+		elif tau < 0.2:
+			var A := knob if j == 0 else _rp_top(XI, RND_PINCH)
+			var k := smoothstep(0.0, 0.2, tau)
+			_rhand_set(A, _rp_obj(XP, RND_PINCH), k, rt * 0.04 * sin(PI * k))
+		elif tau < 0.28:
+			var dip := Transform3D(PB, XP.origin - up * 0.03 * sin(PI * (tau - 0.2) / 0.08))
+			_rhand_set(_rp_obj(dip, RND_PINCH), _rp_obj(dip, RND_PINCH), 1.0)
+			if tau >= 0.22:
+				obj = _cl_node(W, true)
+				OX = dip
+		elif tau < 0.5:
+			var XM := XP.interpolate_with(XO, 0.5)
+			XM.origin += rt * 0.05 + up * 0.03
+			OX = _path_xf([[0.28, XP], [0.39, XM], [0.5, XO]], tau)
+			obj = _cl_node(W, true)
+			_rhand_set(_rp_obj(OX, RND_PINCH), _rp_top(OX, RND_PINCH), smoothstep(0.28, 0.5, tau), Vector3.ZERO, true)
+		else:
+			OX = XO.interpolate_with(XI, smoothstep(0.5, 0.58, tau))
+			if tau < 0.58:
+				obj = _cl_node(W, true)
+			_rhand_set(_rp_top(OX, RND_PINCH), _rp_top(OX, RND_PINCH), 1.0)
+	elif not _cl_one and t < float(S.knob):
+		# carregador: bolsa, guia, polegar empurrando os cartuchos
+		var XS := Transform3D(Bo, T * (_pt(W.CL) - G))
+		var XA := Transform3D(Bo, XS.origin + Bo.y * 0.022 + Bo.z * 0.004)
+		var XP := Transform3D(PB, pouch - PB * CLIP_PINCH)
+		var d := _cl_desce(t)
+		if t < float(S.pocket):
+			var k := smoothstep(float(S.back), float(S.pocket), t)
+			_rhand_set(knob, _rp_obj(XP, CLIP_PINCH), k, rt * 0.06 * sin(PI * k))
+		elif t < float(S.leave):
+			OX = Transform3D(PB, XP.origin - up * 0.035 * sin(PI * (t - float(S.pocket)) / (float(S.leave) - float(S.pocket))))
+			_rhand_set(_rp_obj(OX, CLIP_PINCH), _rp_obj(OX, CLIP_PINCH), 1.0)
+			if t >= float(S.pocket) + 0.05:
+				obj = _cl_node(W, false)
+		elif t < float(S.seat):
+			if t < float(S.over):
+				var XM := XP.interpolate_with(XA, 0.5)
+				XM.origin += rt * 0.05 + up * 0.04
+				OX = _path_xf([[float(S.leave), XP], [(float(S.leave) + float(S.over)) * 0.5, XM], [float(S.over), XA]], t)
+			else:
+				OX = XA.interpolate_with(XS, smoothstep(S.over, S.seat, t))
+			obj = _cl_node(W, false)
+			_rhand_set(_rp_obj(OX, CLIP_PINCH), _rp_top(OX, CLIP_PINCH), smoothstep(float(S.leave), float(S.over), t), Vector3.ZERO, true)
+		elif t < float(S.push0):
+			OX = XS
+			obj = _cl_node(W, false)
+			_rhand_set(_rp_top(XS, CLIP_PINCH), _rp_push(XS, 0.0), smoothstep(S.seat, S.push0, t))
+		elif t < float(S.push1):
+			OX = XS
+			obj = _cl_node(W, false)
+			_rhand_set(_rp_push(XS, d), _rp_push(XS, d), 1.0)
+		else:
+			OX = XS
+			obj = _cl_node(W, false)
+			var k := smoothstep(S.push1, S.knob, t)
+			_rhand_set(_rp_push(XS, d), knob, k, up * 0.03 * sin(PI * k))
+		if obj != null:
+			_clip_m.set_shader_parameter("desce", d)
+			_clip_m.set_shader_parameter("cartuchos", float(_cl_n))
+	elif t < float(S.free):
+		if not _cl_one and _cl_ev < 6 and _clip != null:
+			obj = _clip
+			OX = Transform3D(Bo, T * (_pt(W.CL) - G))
+		_rhand_set(knob, knob, 1.0)
+	else:
+		var k := smoothstep(float(S.free), float(S.end), t)
+		_rhand_set(knob, _rp_grip(), k, Bo.x * 0.025 * sin(PI * k))
+	for n in [_clip, _rnd]:
+		if n != null and n != obj and (n as MeshInstance3D).visible:
+			(n as MeshInstance3D).visible = false
+	if obj != null:
+		obj.global_transform = OX
+		obj.visible = true
+
 ## um cartucho vazio voando (com os EJ_MAX em uso, reaproveita um deles)
-func _ej_spawn(path: String, xf: Transform3D, vel: Vector3, spin: Vector3, gy: float, sn := "serrada_vazio") -> void:
+func _ej_spawn(path: String, xf: Transform3D, vel: Vector3, spin: Vector3, gy: float, sn := "serrada_vazio", rest := -1.0) -> void:
 	var i := 0
 	while i < _ej.size():
 		if not is_instance_valid(_ej[i][0]):
@@ -2490,6 +2926,8 @@ func _ej_spawn(path: String, xf: Transform3D, vel: Vector3, spin: Vector3, gy: f
 		# deitado no chão: o eixo (z) na horizontal, o meio a um raio do chão
 		var ab := m.get_aabb()
 		e[5] = (ab.size.x + ab.size.y) * 0.25
+	if rest >= 0.0:
+		e[5] = rest                                  # chato (o carregador): a altura do meio deitado
 	var a0 := n0.get_child(0) as AudioStreamPlayer3D
 	var st := _snd(sn)
 	if a0.stream != st:
@@ -2643,6 +3081,20 @@ func reload() -> void:
 		_mag_n1 = mini(int(W.mag), int(w.mag) + inv.count("ammo:" + String(W.cal)))
 		_bolt_t = -1.0
 		_pump_set()
+	if W.has("CL"):
+		# Kar98: a mão direita abre o ferrolho, põe o carregador (com luneta, um cartucho de cada vez) e fecha; a
+		# munição entra cartucho por cartucho (_cl_events)
+		_cl_one = (w.get("att", {}) as Dictionary).has("scope")
+		_cl_n = mini(int(W.mag) - int(w.mag), inv.count("ammo:" + String(W.cal)))
+		_cl_in = 0
+		_cl_snd = 0
+		_cl_pk = 0
+		_cl_ev = 0
+		_cl_spent = int(w.mag) <= 0
+		_cl_S = _cl_tl(_cl_n, _cl_one)
+		rl_len = float(_cl_S.end)
+		rl_in = rl_len + 1.0
+		rl_snd = ""
 	if rl_snd != "":
 		_play(snd2, rl_snd, -2.0)
 	if RL_SND.has(rl_snd):
@@ -2668,6 +3120,8 @@ func _reload_tick() -> void:
 			snd2.play(float(RL_SND[rl_snd][1]) + late)
 	if has_weapon() and is_same(inv.weapon(), rl_w) and DZItems.WEAPONS[inv.weapon().id].has("MP"):
 		_mag_events(DZItems.WEAPONS[inv.weapon().id])
+	if has_weapon() and is_same(inv.weapon(), rl_w) and DZItems.WEAPONS[inv.weapon().id].has("CL"):
+		_cl_events(DZItems.WEAPONS[inv.weapon().id])
 	if _brk_snd < 3 and rl_snd == "serrada_abre":
 		if _brk_snd == 0 and rl_t >= BRK_EJ:
 			_brk_snd = 1
@@ -2702,6 +3156,7 @@ func _finish_reload() -> void:
 	rl_w = null
 	if _mag:
 		_mag.visible = false
+	_cl_hide()
 	if not has_weapon():
 		return
 	var W: Dictionary = DZItems.WEAPONS[inv.weapon().id]
@@ -2723,6 +3178,7 @@ func _cancel_reload() -> void:
 		_shell.visible = false
 	if _mag:
 		_mag.visible = false
+	_cl_hide()
 	if reloading and not rl_done and _mag_ev > 0 and rl_snd == "":
 		snd2.stop()
 	if reloading and not rl_done and rl_snd != "" and (snd2.stream == _snd(rl_snd)

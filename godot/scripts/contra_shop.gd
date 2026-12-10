@@ -20,6 +20,7 @@ const PRICE := {
 	"smg_full_west": 1100, "smg_full_east": 1150, "smg_compact_east": 900, "smg_compact_west": 950,
 	"shotgun_pump_east": 1000, "shotgun_pump_west": 800, "shotgun_auto_east": 1400, "shotgun_auto_west": 1800,
 	"sniper_rifle_west": 2000, "sniper_rifle_east": 2100, "sniper_material_west": 3200, "sniper_material_east": 3000,
+	"sniper_bolt_west": 2500,
 	"pistol_compact_east": 200, "pistol_compact_west": 300, "pistol_full_east": 400, "pistol_full_west": 350,
 	"colete1": 300, "colete2": 650, "colete3": 1100, "capacete1": 250, "capacete2": 550, "capacete3": 950,
 	"bandagem": 150, "socorros": 450, "kit_medico": 800, "energetico": 300, "analgesico": 450, "granada": 350,

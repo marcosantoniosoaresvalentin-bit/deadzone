@@ -114,6 +114,12 @@ var lobj_across := Vector3.ZERO    # o X dele (mundo; zero = do polegar para o i
 ## chegar em "lpinch" (mundo); a mão mantém o formato (os dedos são filhos dela). 0 = só o alvo do punho (lh)
 var lpinch := Vector3.ZERO
 var lpinch_on := 0.0
+## pinça direita num ponto (a mão direita manejando o ferrolho da Kar98): igual à esquerda; "rfingers" = curvatura de
+## cada dedo da direita [polegar, indicador, médio, anelar, mindinho] (vazio = rcurl em todos)
+var rpinch := Vector3.ZERO
+var rpinch_on := 0.0
+var rfingers: Array = []
+var rpinch_thumb := false         # só a ponta do polegar vai ao ponto (empurrando os cartuchos do carregador)
 ## palma esquerda num lugar (segurando o pente na recarga): depois de pôr o braço, o punho anda até o meio da palma
 ## (na pele) chegar em lpalm_t (mundo; a direção da mão continua vindo de ldir/lacross). 0 = só o alvo do punho (lh)
 var lpalm_on := 0.0
@@ -237,7 +243,18 @@ func _process_modification() -> void:
 		elif contact and not rshape.is_empty() and Engine.get_process_frames() - _shape_f <= 1:
 			_wrap_shape(sk, "Right", rshape, trigger_finger, rthumb, rtrig if trigger_finger else Vector3.ZERO)
 		else:
-			_curl(sk, "Right", rcurl, trigger_finger)
+			_curl(sk, "Right", rcurl, trigger_finger, rfingers)
+		if rpinch_on > 0.001 and _bone(sk, "RightHandThumb3") >= 0 and _bone(sk, "RightHandIndex3") >= 0:
+			# o punho anda até o meio das pontas do polegar e do indicador chegar no ponto (a mão mantém o formato)
+			var rt := inv * rh
+			var tgt := inv * rpinch
+			for k in 3:
+				var tip := _tip(sk, "RightHandThumb") if rpinch_thumb else (_tip(sk, "RightHandThumb") + _tip(sk, "RightHandIndex")) * 0.5
+				var fix := (tgt - tip) * clampf(rpinch_on, 0.0, 1.0)
+				if fix.length() < 0.0015:
+					break
+				rt += fix
+				_arm(sk, "Right", rt, ib * rdir, ib * rpole, ib * racross)
 		for n in rch.size():
 			var i: int = rch[n]
 			sk.set_bone_pose_rotation(i, (rkeep[n] as Quaternion).slerp(sk.get_bone_pose_rotation(i), rweight))

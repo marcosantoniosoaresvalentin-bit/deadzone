@@ -34,6 +34,9 @@ const FILES := ["res://assets/ui/moeda_dz.png", "res://assets/items/remedio_fras
 	"res://assets/weapons/svddz_pente.res", "res://assets/weapons/estojo762dz.res",
 	# M82 e KSVK: os pentes de 5 na mão e caindo no chão e o estojo de .50 que sai voando
 	"res://assets/weapons/m82dz_pente.res", "res://assets/weapons/estojo50dz.res", "res://assets/weapons/ksvkdz_pente.res",
+	# Kar98: o carregador de 5 na mão e o vazio que pula fora, o cartucho solto (recarga com luneta) e o estojo
+	"res://assets/weapons/kar98dz_clip.res", "res://assets/weapons/kar98dz_clipv.res", "res://assets/weapons/kar98dz_bala.res",
+	"res://assets/weapons/kar98dz_estojo.res",
 	# scripts que a partida só abria na hora: fim da partida, assistir depois de morrer, configurações pelo HUD,
 	# física da mochila nas costas e tecido das roupas
 	"res://scripts/match_end.gd", "res://scripts/match_result.gd", "res://scripts/spectator.gd",
