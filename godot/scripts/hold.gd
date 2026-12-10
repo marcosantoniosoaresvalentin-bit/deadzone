@@ -114,6 +114,16 @@ var lobj_across := Vector3.ZERO    # o X dele (mundo; zero = do polegar para o i
 ## chegar em "lpinch" (mundo); a mão mantém o formato (os dedos são filhos dela). 0 = só o alvo do punho (lh)
 var lpinch := Vector3.ZERO
 var lpinch_on := 0.0
+## palma esquerda num lugar (segurando o pente na recarga): depois de pôr o braço, o punho anda até o meio da palma
+## (na pele) chegar em lpalm_t (mundo; a direção da mão continua vindo de ldir/lacross). 0 = só o alvo do punho (lh)
+var lpalm_on := 0.0
+var lpalm_t := Transform3D.IDENTITY
+## objeto preso na palma esquerda (o pente): lmag_local = onde ele fica no espaço da palma (eixos de _lpalm);
+## lmag_mix 0 = fica em lmag_fix (mundo: preso na arma), 1 = vai junto com a palma
+var lmag: Node3D = null
+var lmag_local := Transform3D.IDENTITY
+var lmag_fix := Transform3D.IDENTITY
+var lmag_mix := 0.0
 var grip_r := 0.0394              # raio (m)
 var grip_h := 0.167               # altura (m)
 var grip_y := 0.072               # altura da lata (a partir do fundo) onde fica o meio da palma
@@ -246,6 +256,19 @@ func _process_modification() -> void:
 			_protract(sk, lt, 0.42)
 			lt = _slide(sk, lt, (ib * lslide_ax).normalized(), lslide / sk.global_transform.basis.get_scale().x)
 		_arm(sk, "Left", lt, ib * ldir, ib * lpole, ib * lacross)
+		if lpalm_on > 0.001 and _bone(sk, "LeftHandMiddle1") >= 0 and _bone(sk, "LeftHandIndex1") >= 0 and _bone(sk, "LeftHandPinky1") >= 0:
+			# o punho anda até o meio da palma chegar no alvo (a mão acompanha o antebraço: repete até assentar);
+			# com lpalm_on < 1 só essa parte da correção (a mão chegando ou saindo)
+			var lt0 := lt
+			for k in 4:
+				var fix: Vector3 = lpalm_t.origin - _lpalm(sk).origin
+				if fix.length() < 0.0008:
+					break
+				lt += inv.basis * fix
+				_arm(sk, "Left", lt, ib * ldir, ib * lpole, ib * lacross)
+			if lpalm_on < 0.999:
+				lt = lt0.lerp(lt, lpalm_on)
+				_arm(sk, "Left", lt, ib * ldir, ib * lpole, ib * lacross)
 		if dbg:
 			dbg_w["l"] = _gpos(sk, "LeftHand")
 		if lfresh and contact:
@@ -262,6 +285,8 @@ func _process_modification() -> void:
 				_arm(sk, "Left", lt, ib * ldir, ib * lpole, ib * lacross)
 		if lobj != null and lobj.visible:
 			_pinch(sk)
+		if lmag != null and lmag.visible and _bone(sk, "LeftHandMiddle1") >= 0:
+			lmag.global_transform = lmag_fix.interpolate_with(_lpalm(sk) * lmag_local, clampf(lmag_mix, 0.0, 1.0))
 
 ## braço esquerdo abrindo a lata: resolve tudo por inteiro (braço, punho, dedos, ponta do indicador no lacre)
 ## e no fim mistura cada osso com a pose da animação (lweight): a mão chega e sai sem girar de repente

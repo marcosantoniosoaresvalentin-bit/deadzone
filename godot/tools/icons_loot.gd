@@ -5,6 +5,8 @@ extends Node3D
 
 const DZItems = preload("res://scripts/items.gd")
 const DZModels = preload("res://scripts/models.gd")
+# quanto clarear as armas próprias (pretas) na foto; a Saiga já é cinza-grafite e fica branca com o normal
+const CLAREAR := {"shotgun_auto_east": 2.0}
 var keys := []
 var i := 0
 var vp: SubViewport
@@ -63,7 +65,7 @@ func _show() -> void:
 	if (DZModels.OWN_GUNS.has(k) or k == "holo" or lun) and mi.mesh.surface_get_material(0) is ShaderMaterial:
 		# arma própria (preta), a holográfica e as lunetas: mais claras no ícone para ler bem no fundo escuro do inventário
 		var sm: ShaderMaterial = mi.mesh.surface_get_material(0).duplicate()
-		sm.set_shader_parameter("clarear", 3.6)
+		sm.set_shader_parameter("clarear", float(CLAREAR.get(k, 3.6)))
 		if k == "holo":
 			mi.set_surface_override_material(0, sm)     # só o corpo: o vidro e o retículo ficam como são
 		else:

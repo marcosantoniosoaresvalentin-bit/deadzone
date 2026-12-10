@@ -23,6 +23,8 @@ const FILES := ["res://assets/ui/moeda_dz.png", "res://assets/items/remedio_fras
 	"res://assets/items/luneta2dz.res", "res://assets/items/luneta3dz.res", "res://assets/items/luneta4dz.res",
 	"res://assets/items/luneta6dz.res", "res://assets/items/luneta8dz.res", "res://assets/ui/luneta_volta.gdshader",
 	"res://assets/ui/luneta_volta_leve.gdshader",
+	# escopetas: cartucho vazio que sai voando (Serrada e Saiga) e o pente da Saiga na mão e caindo no chão
+	"res://assets/weapons/serradadz_cart.res", "res://assets/weapons/saigadz_pente.res",
 	# scripts que a partida só abria na hora: fim da partida, assistir depois de morrer, configurações pelo HUD,
 	# física da mochila nas costas e tecido das roupas
 	"res://scripts/match_end.gd", "res://scripts/match_result.gd", "res://scripts/spectator.gd",

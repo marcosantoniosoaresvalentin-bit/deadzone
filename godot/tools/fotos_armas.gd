@@ -8,6 +8,8 @@ extends SceneTree
 
 const DZItems = preload("res://scripts/items.gd")
 const DZModels = preload("res://scripts/models.gd")
+# quanto clarear as armas próprias (pretas) na foto; a Saiga já é cinza-grafite e fica branca com o normal
+const CLAREAR := {"shotgun_auto_east": 2.0}
 const SIZE := Vector2i(384, 168)
 
 func _initialize() -> void:
@@ -58,7 +60,7 @@ func _run(vp: SubViewport, mi: MeshInstance3D, cam: Camera3D, keys: Array) -> vo
 		mi.material_override = null
 		if DZModels.OWN_GUNS.has(id) and mi.mesh.surface_get_material(0) is ShaderMaterial:
 			var sm: ShaderMaterial = mi.mesh.surface_get_material(0).duplicate()
-			sm.set_shader_parameter("clarear", 3.6)
+			sm.set_shader_parameter("clarear", float(CLAREAR.get(id, 3.6)))
 			mi.material_override = sm
 		var a: AABB = mi.mesh.get_aabb()
 		var c: Vector3 = mi.transform * a.get_center()

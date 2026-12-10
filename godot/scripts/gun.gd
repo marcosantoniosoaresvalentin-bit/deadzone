@@ -83,6 +83,38 @@ const BRK_REACH := [0.55, 0.45, 0.5, 0.6, 0.7]    # entrando no bolso: dedos mei
 var _brk_snd := 0                # recarga andando: 1 = vazios jogados, 2 = som dos cartuchos, 3 = som de fechar
 var _shell: Node3D = null        # os dois cartuchos na mão esquerda ("CT" em items.gd), postos na pinça pelo hold.gd
 var _ej: Array = []              # cartuchos vazios voando ou no chão: [nó, velocidade, giro (eixo * rad/s), tempo, chão (y)]
+var _ej_i := 0                   # próximo a ser reaproveitado quando todos estão em uso
+const EJ_MAX := 8
+## escopeta de pente ("MP" em items.gd = o pente sozinho, com a origem no meio da boca dele; Saiga): na recarga a mão
+## esquerda pega o pente pelo lado esquerdo ("MH": palma [frente, eixo, lado] cm a partir da boca do pente), aperta o
+## retém e o pente bascula para a frente em volta da quina da frente do poço e sai para baixo ("MR": [frente, eixo]
+## da quina, graus basculando, cm saindo). Com cartuchos, a mão leva o pente até a cintura e volta com outro; vazio,
+## a mão solta e ele cai no chão. O novo entra inclinado pela boca do poço, bascula para trás até o estalo (a munição
+## entra aí); se estava vazio, a mão ainda puxa a manivela ("CH": pá [x, y, lado] cm) até o fim e solta. A cada tiro
+## o ferrolho ("BO" = curso, cm) vai para trás e volta e um cartucho vazio ("CT") sai pela janela da direita ("EJ")
+const MAG_T := {"reach": 0.28, "rock": 0.40, "out": 0.58, "up": 0.98, "in": 1.08, "new": 1.16, "up2": 1.26,
+	"under": 1.62, "seat": 1.78, "click": 1.90, "leave": 1.98, "end": 2.30}
+const MAG_TE := {"reach": 0.26, "rock": 0.36, "out": 0.45, "up": 0.78, "in": 0.86, "new": 0.86, "up2": 0.98,
+	"under": 1.32, "seat": 1.46, "click": 1.56, "leave": 1.62, "hdl": 1.86, "rack": 2.02, "slam": 2.06, "end": 2.42}
+const MAG_PK := [0.11, 0.07, 0.03]          # bolso do pente: da junta do quadril esquerdo [frente, fora, cima] (m)
+const MAG_GRAB := [0.3, 0.62, 0.68, 0.72, 0.78]    # dedos dando a volta na frente do pente
+const MAG_OPEN := [0.25, 0.25, 0.3, 0.35, 0.4]     # mão vazia (soltou o pente vazio)
+const MAG_RACK := [0.95, 0.8, 0.85, 1.05, 1.15]    # pinça na pá da manivela
+const MAG_ENC := 0.24            # no som saiga_encaixa: o estalo
+const MAG_LIE := 0.024           # pente deitado de lado no chão: do meio da boca até o chão (m)
+var _mag: MeshInstance3D = null  # o pente na mão (cópia do material: quantos cartuchos aparecem)
+var _mag_m: ShaderMaterial = null
+var _mag_empty := false          # esta recarga começou com o pente vazio
+var _mag_n0 := 0                 # cartuchos no pente velho / no novo
+var _mag_n1 := 0
+var _mag_ev := 0                 # sons e queda já feitos nesta recarga
+var _mag_seen := false           # a mão mexeu no pente neste quadro (senão ele some)
+var _mdrop: Array = []           # pentes vazios caindo ou no chão: [nó, velocidade, giro, tempo, chão (y)]
+const BOLT_BACK := 0.035         # ferrolho indo para trás depois do tiro (s)
+const BOLT_STAY := 0.012
+const BOLT_FWD := 0.07
+const BOLT_EJ := 0.02            # o cartucho vazio sai aqui
+var _bolt_t := -1.0              # tempo desde o tiro; -1 = parado
 var iron_w := 0.0                # 1 = mirando pela mira de ferro (ou holográfica) no olho
 var aim_point := Vector3.ZERO
 var throw_key := ""            # granada na mão
@@ -358,10 +390,10 @@ func refresh() -> void:
 		var sk := GunSkin.equipped(id)
 		wmesh.mesh = GunSkin.weapon_mesh(id, sk, not att.has("scope"))
 		wmesh.position = -_pt(W.G)
-		# escopeta de bomba ou de dobradiça: o modelo na mão usa uma cópia do material (a telha anda com "bomba",
-		# os canos giram com "abre")
+		# escopeta de bomba, de dobradiça ou de pente: o modelo na mão usa uma cópia do material (a telha anda com
+		# "bomba", os canos giram com "abre", o ferrolho e a manivela andam e o pente some na recarga)
 		var wm: Material = wmesh.mesh.surface_get_material(0) if wmesh.mesh else null
-		if (W.has("PU") or W.has("AB")) and wm is ShaderMaterial:
+		if (W.has("PU") or W.has("AB") or W.has("BO")) and wm is ShaderMaterial:
 			if _pump_m == null or _pump_m.shader != (wm as ShaderMaterial).shader:
 				_pump_m = (wm as ShaderMaterial).duplicate() as ShaderMaterial
 			wmesh.material_override = _pump_m
@@ -369,6 +401,7 @@ func refresh() -> void:
 			wmesh.material_override = null
 		if _shown_id != id:
 			_pump_t = -1.0
+			_bolt_t = -1.0
 		_pump_set()
 		_skin_nodes(sk, not att.has("scope"))
 		att_scope.mesh = DZModels.item(att.scope) if att.has("scope") else null
@@ -503,8 +536,12 @@ func _process_dz(dt: float) -> void:
 		if _pump_m:
 			_pump_set()
 	_pump_tick(dt)
+	if _bolt_t >= 0.0:
+		_bolt_tick(dt)
 	if not _ej.is_empty():
 		_ej_tick(dt)
+	if not _mdrop.is_empty():
+		_mdrop_tick(dt)
 	# sem arma na mão: soco
 	var fists: bool = not has_weapon() and throw_key == "" and on_ground and not prone and not healing and player.veh == null
 	if _mounting and float(player.get("mount_t")) <= 0.0:
@@ -556,6 +593,8 @@ func _process_dz(dt: float) -> void:
 	hold.lobj_across = Vector3.ZERO
 	hold.lgrip_on = 0.0
 	hold.lpalm_node = null
+	hold.lpalm_on = 0.0
+	hold.lmag = null
 	hold.rweight = 1.0
 	hold.grip_r = 0.0394
 	hold.grip_h = CAN_H
@@ -571,6 +610,7 @@ func _process_dz(dt: float) -> void:
 		var mm: Node3D = player.model
 		var ef := Vector3(sin(mm.rotation.y), 0, cos(mm.rotation.y))
 		_eye_t = Transform3D(Basis.looking_at(ef, Vector3.UP), _bone_world("Head") + ef * 0.042 + Vector3.UP * 0.08)
+	_mag_seen = false
 	if stow and (not prone or player.hands_fp() or _eye_v):
 		_heal_pose(dt)
 	elif player.pager_on and player.pager_node != null and player.hands_fp():
@@ -579,6 +619,8 @@ func _process_dz(dt: float) -> void:
 		_punch_pose(dt)
 	else:
 		_place(dt, armed and not (throw_key != "" and prone))
+	if not _mag_seen and _mag != null and _mag.visible:
+		_mag.visible = false
 	_place_backs()
 	# câmera no olho (luneta) ou corpo escondido (avião): nada de arma aparecendo na frente
 	var show: bool = player.model.visible
@@ -963,8 +1005,11 @@ func _place(dt: float, armed: bool) -> void:
 	if W.has("GA"):
 		var lpos: Vector3 = hold.lh
 		var brk: bool = reloading and W.has("AB")
-		hold.weapon_grip(wnode.global_transform, W, not reloading or brk)
-		if brk:
+		var mgr: bool = reloading and W.has("MP")
+		hold.weapon_grip(wnode.global_transform, W, not reloading or brk or mgr)
+		if mgr:
+			_mag_hand(W, G, fwd_m)
+		elif brk:
 			_brk_hand(W, G, _bone_world("LeftUpLeg") + fwd_m * 0.1 - up * 0.07 + up.cross(fwd_m) * 0.03)
 			# fora da telha: o cotovelo esquerdo vai para o lado e para a frente (não entra na barriga)
 			hold.lpole = (hold.lpole as Vector3).lerp(up.cross(fwd_m) * 0.8 + fwd_m * 0.5 - up * 0.3, float(hold.lpinch_on))
@@ -1168,6 +1213,9 @@ func _try_fire(W: Dictionary) -> void:
 	if W.has("PU"):
 		_pump_t = 0.0
 		_pump_snd = true
+	if W.has("BO"):
+		_bolt_t = 0.0
+		_pump_set()
 	var rc: float = W.recoil * (0.55 if ads else 1.0) * (0.75 if player.stance == DZPlayer.Stance.CROUCH else 1.0)
 	player.pitch = clampf(player.pitch + deg_to_rad(rc), -1.1, 0.7)
 	player.yaw += deg_to_rad(randf_range(-0.35, 0.35) * rc)
@@ -1238,6 +1286,14 @@ func _pump_set() -> void:
 	if W.has("AB"):
 		_pump_m.set_shader_parameter("abre", _brk_u() * deg_to_rad(float(W.AB)))
 		_pump_m.set_shader_parameter("carga", _brk_carga())
+	elif W.has("BO"):
+		# escopeta de pente: o ferrolho anda com o tiro (e com a manivela puxada), o pente some enquanto está fora
+		# e a janela dele mostra os cartuchos que restam
+		var hm := _mag_handle(W)
+		_pump_m.set_shader_parameter("ferrolho", maxf(_bolt_u() * float(W.BO) / 100.0, hm))
+		_pump_m.set_shader_parameter("manivela", hm)
+		_pump_m.set_shader_parameter("pente", 0.0 if _mag_out() else 1.0)
+		_pump_m.set_shader_parameter("cartuchos", float(int(inv.weapon().mag)))
 	else:
 		_pump_m.set_shader_parameter("bomba", _pump_off())
 
@@ -1361,6 +1417,442 @@ func _brk_hand(W: Dictionary, G: Vector3, pocket: Vector3) -> void:
 	if t > BRK_OUT - 0.06 and t < BRK_SEAT + 0.02:
 		_brk_shell(W, Bo * bd, Bo * Vector3.LEFT)
 
+## pose do pente na arma (espaço da arma, a partir da empunhadura): r = quanto basculou (0 encaixado, 1 = MR[2] graus
+## para a frente em volta da quina da frente da boca do poço), p = quanto desceu pelo próprio eixo (m)
+func _mag_local(W: Dictionary, G: Vector3, r: float, p: float) -> Transform3D:
+	var mr: Array = W.MR
+	var k := deg_to_rad(float(W.get("MK", 0.0)))
+	var ax := Vector3(0.0, cos(k), sin(k))                    # eixo do pente (para cima)
+	var fw := Vector3(0.0, sin(k), -cos(k))                   # frente do pente
+	var pv := fw * float(mr[0]) / 100.0 + ax * float(mr[1]) / 100.0
+	var R := Basis(Vector3.RIGHT, deg_to_rad(float(mr[2])) * r)
+	return Transform3D(Basis(), _pt(W.MG) - G) * Transform3D(R, pv - R * pv) * Transform3D(Basis(), -ax * p)
+
+## palma esquerda segurando o pente (espaço do pente; eixos de hold._lpalm): no lado esquerdo, virada para ele, dedos
+## para a frente dando a volta na frente do pente, indicador em cima
+func _mag_grip(W: Dictionary) -> Transform3D:
+	var k := deg_to_rad(float(W.get("MK", 0.0)))
+	var ax := Vector3(0.0, cos(k), sin(k))
+	var fw := Vector3(0.0, sin(k), -cos(k))
+	var mh: Array = W.MH
+	return Transform3D(Basis(ax, Vector3.RIGHT, fw), fw * float(mh[0]) / 100.0 + ax * float(mh[1]) / 100.0 + Vector3(float(mh[2]) / 100.0, 0.0, 0.0))
+
+## punho esquerdo e giro da mão para a palma ficar em P (mundo; eixos de hold._lpalm): [punho, quaternion de _hand_q]
+func _wrist_of(P: Transform3D) -> Array:
+	var b := P.basis.orthonormalized()
+	return [P.origin - b.y * HOLD.GRIP_PALM - b.z * float(hold.hand_len) * HOLD.GRIP_AT, _hand_q(b.z, -b.x)]
+
+## caminho suave por poses [[t, Transform3D]...]: posições numa curva que passa por todas (Catmull-Rom), giro de uma
+## pose para a outra; sai e chega parado
+func _path_xf(pts: Array, t: float) -> Transform3D:
+	var n := pts.size()
+	var t0: float = pts[0][0]
+	var t1: float = pts[n - 1][0]
+	var tt := t0 + smoothstep(t0, t1, t) * (t1 - t0)
+	for i in range(1, n):
+		var tb: float = pts[i][0]
+		if tt <= tb or i == n - 1:
+			var ta: float = pts[i - 1][0]
+			var u := clampf((tt - ta) / maxf(tb - ta, 1e-4), 0.0, 1.0)
+			var A: Transform3D = pts[i - 1][1]
+			var B: Transform3D = pts[i][1]
+			var pa: Vector3 = (pts[maxi(i - 2, 0)][1] as Transform3D).origin
+			var pb: Vector3 = (pts[mini(i + 1, n - 1)][1] as Transform3D).origin
+			var q := A.basis.get_rotation_quaternion().slerp(B.basis.get_rotation_quaternion(), u)
+			return Transform3D(Basis(q), A.origin.cubic_interpolate(B.origin, pa, pb, u))
+	return pts[n - 1][1]
+
+## o pente na mão (criado na 1ª recarga; cópia do material para mostrar os cartuchos dele)
+func _mag_node(W: Dictionary) -> MeshInstance3D:
+	if _mag == null or not is_instance_valid(_mag):
+		_mag = MeshInstance3D.new()
+		_mag.top_level = true
+		_mag.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_mag.visible = false
+		wnode.add_child(_mag)
+	var m: Mesh = load(String(W.MP))
+	if _mag.mesh != m:
+		_mag.mesh = m
+		_mag_m = (m.surface_get_material(0) as ShaderMaterial).duplicate() as ShaderMaterial
+		_mag.material_override = _mag_m
+	return _mag
+
+## manivela puxada agora (m; recarga com o pente vazio): até o fim com a mão e volta batendo quando ela solta
+func _mag_handle(W: Dictionary) -> float:
+	if not reloading or not _mag_empty or not W.has("MP"):
+		return 0.0
+	var t := rl_t
+	var bo := float(W.get("BO", 8.0)) / 100.0
+	if t < MAG_TE.hdl:
+		return 0.0
+	if t < MAG_TE.rack:
+		return bo * smoothstep(MAG_TE.hdl, MAG_TE.rack, t)
+	var x: float = (t - float(MAG_TE.rack)) / 0.035
+	return bo * (1.0 - x * x) if x < 1.0 else 0.0
+
+## o pente está fora da arma (o modelo da arma esconde o dele e o pente da mão aparece)
+func _mag_out() -> bool:
+	if not reloading or not has_weapon():
+		return false
+	var W: Dictionary = DZItems.WEAPONS[inv.weapon().id]
+	return W.has("MP") and rl_t < float((MAG_TE if _mag_empty else MAG_T).click)
+
+## mão esquerda e pente na recarga da escopeta de pente. Chamado depois de hold.weapon_grip (mão na telha: de onde a
+## mão sai e para onde volta)
+func _mag_hand(W: Dictionary, G: Vector3, fwd_m: Vector3) -> void:
+	_mag_seen = true
+	var T := wnode.global_transform
+	var Bo := T.basis.orthonormalized()
+	var S: Dictionary = MAG_TE if _mag_empty else MAG_T
+	var t := rl_t
+	var up := Vector3.UP
+	var left := up.cross(fwd_m).normalized()
+	var mr: Array = W.MR
+	var out_full := float(mr[3]) / 100.0
+	var out_e := out_full * 0.55 if _mag_empty else out_full       # vazio: a mão só tira um pouco e solta
+	var gl := _mag_grip(W)
+	var m := _mag_node(W)
+	var hg_lh: Vector3 = hold.lh
+	var hg_q := _hand_q(hold.ldir, hold.lacross)
+	var hg_shape: Dictionary = hold.lshape
+	var hg_thumb: Vector3 = hold.lthumb
+	# pente na arma: basculando e saindo, ou entrando e basculando de volta até o estalo
+	var r := 0.0
+	var p := 0.0
+	if t >= S.reach and t < S.click:
+		if t < S.rock:
+			r = smoothstep(S.reach, S.rock, t)
+		elif t < S.under:
+			r = 1.0
+			p = out_e * smoothstep(S.rock, S.out, t)
+		elif t < S.seat:
+			r = 1.0
+			p = out_full * (1.0 - smoothstep(S.under, S.seat, t))
+		else:
+			var c := clampf((t - S.seat) / (S.click - S.seat), 0.0, 1.0)
+			r = 1.0 - c * c                     # a mão acelera o pente até o estalo
+	var MF := T * _mag_local(W, G, r, p)
+	var P_on := MF * gl
+	# bolso do pente na cintura (lado esquerdo, na frente): pente em pé, a frente dele para a frente do corpo
+	var pk_o := _bone_world("LeftUpLeg") + fwd_m * float(MAG_PK[0]) + left * float(MAG_PK[1]) + up * float(MAG_PK[2])
+	var PK := Transform3D(Basis(up, -left, fwd_m), pk_o)
+	var PK_up := PK.translated(up * 0.075)
+	var vis: bool = t < float(S.click)
+	var mix := 0.0
+	var P := P_on
+	var w_on := _wrist_of(P_on)
+	var lh: Vector3 = w_on[0]
+	var q: Quaternion = w_on[1]
+	var palm_on := 1.0
+	var pinch_on := 0.0
+	var fing: Array = MAG_GRAB
+	var pole_k := 0.0
+	var keep_hg := false
+	if t < S.reach:
+		# saindo da telha: a mão desce um pouco por baixo da arma e abre antes de chegar no pente
+		var k := smoothstep(0.0, S.reach, t)
+		lh = hg_lh.lerp(lh, k) - Bo.y * 0.03 * sin(PI * k)
+		q = hg_q.slerp(q, k)
+		palm_on = k
+		keep_hg = k < 0.2
+		fing = _fing_mix(MAG_OPEN, MAG_GRAB, smoothstep(0.6, 1.0, k))
+	elif t >= S.out and t < S.under:
+		# pente fora da arma: vai com a mão até o bolso da cintura e volta com outro
+		mix = 1.0 - smoothstep(S.under - 0.05, S.under, t)
+		pole_k = smoothstep(S.out, S.out + 0.12, t) * (1.0 - smoothstep(S.under - 0.16, S.under, t))
+		var P_out := T * _mag_local(W, G, 1.0, out_e) * gl
+		var P_under := T * _mag_local(W, G, 1.0, out_full) * gl
+		if t < S.in:
+			var mid := P_out.interpolate_with(PK_up, 0.5).translated(left * 0.05 + fwd_m * 0.04)
+			P = _path_xf([[S.out, P_out], [(S.out + S.up) * 0.5, mid], [S.up, PK_up], [S.in, PK]], t)
+		elif t < S.new:
+			P = PK
+		else:
+			var mid2 := P_under.interpolate_with(PK_up, 0.5).translated(left * 0.05 + fwd_m * 0.04)
+			P = _path_xf([[S.new, PK], [S.up2, PK_up], [(S.up2 + S.under) * 0.5, mid2], [S.under, P_under]], t)
+		var w := _wrist_of(P)
+		lh = w[0]
+		q = w[1]
+		if _mag_empty:
+			# soltou o pente vazio: mão aberta até pegar o novo no bolso
+			vis = t >= S.in
+			fing = _fing_mix(MAG_OPEN, MAG_GRAB, smoothstep(S.in - 0.06, S.in, t))
+		elif t >= S.in and t < S.new:
+			# guardou o velho e pega o novo: a mão abre e fecha dentro do bolso
+			vis = false
+			fing = _fing_mix(MAG_GRAB, MAG_OPEN, sin(PI * (t - S.in) / (S.new - S.in)))
+	elif t >= S.leave:
+		var w_hg := [hg_lh, hg_q]
+		if _mag_empty and t < S.end - 0.36:
+			# pente vazio: a mão vai até a pá da manivela, puxa até o fim e solta
+			var bo := float(W.get("BO", 8.0)) / 100.0
+			var ch: Array = W.CH
+			var man := bo * smoothstep(S.hdl, S.rack, t) if t < S.rack else bo
+			var C := T * (_pt(ch) - G + Vector3(float(ch[2]) / 100.0, 0.0, man))
+			var rd := Bo * Vector3(0.0, 0.5, -0.85).normalized()
+			var ra := Bo * Vector3(0.0, -0.85, -0.5).normalized()
+			var lh_c := C - rd * float(hold.hand_len) * 1.25
+			var q_c := _hand_q(rd, ra)
+			var k := smoothstep(S.leave, S.hdl - 0.04, t)
+			lh = lh.lerp(lh_c, k)
+			q = q.slerp(q_c, k)
+			palm_on = 1.0 - smoothstep(S.leave, S.leave + 0.1, t)
+			pinch_on = smoothstep(S.hdl - 0.12, S.hdl - 0.02, t)
+			hold.lpinch = C
+			fing = _fing_mix(_fing_mix(MAG_GRAB, MAG_OPEN, smoothstep(S.leave, S.leave + 0.1, t)), MAG_RACK, smoothstep(S.hdl - 0.1, S.hdl, t))
+			if t >= S.rack:
+				fing = _fing_mix(MAG_RACK, MAG_OPEN, smoothstep(S.rack, S.slam, t))
+				pinch_on *= 1.0 - smoothstep(S.rack, S.slam, t)
+		elif _mag_empty:
+			# de volta para a telha (de onde soltou a manivela)
+			var bo := float(W.get("BO", 8.0)) / 100.0
+			var ch: Array = W.CH
+			var C := T * (_pt(ch) - G + Vector3(float(ch[2]) / 100.0, 0.0, bo))
+			var rd := Bo * Vector3(0.0, 0.5, -0.85).normalized()
+			var k := smoothstep(S.end - 0.36, S.end, t)
+			lh = (C - rd * float(hold.hand_len) * 1.25).lerp(hg_lh, k)
+			q = _hand_q(rd, Bo * Vector3(0.0, -0.85, -0.5).normalized()).slerp(hg_q, k)
+			palm_on = 0.0
+			keep_hg = k > 0.8
+			fing = MAG_OPEN
+		else:
+			# pente no lugar: a mão volta para a telha
+			var k := smoothstep(S.leave, S.end, t)
+			lh = lh.lerp(hg_lh, k) - Bo.y * 0.025 * sin(PI * k)
+			q = q.slerp(w_hg[1] as Quaternion, k)
+			palm_on = 1.0 - k
+			keep_hg = k > 0.8
+			fing = _fing_mix(MAG_GRAB, MAG_OPEN, smoothstep(0.0, 0.5, k))
+	m.visible = vis
+	if vis and _mag_m:
+		_mag_m.set_shader_parameter("cartuchos", float(_mag_n0 if t < S.new else _mag_n1))
+	var hb := Basis(q)
+	hold.lh = lh
+	hold.ldir = hb.x
+	hold.lacross = hb.y
+	hold.lpalm_t = P
+	hold.lpalm_on = palm_on
+	hold.lpinch_on = pinch_on
+	if pole_k > 0.0:
+		hold.lpole = (hold.lpole as Vector3).lerp(left * 0.8 - fwd_m * 0.35 - up * 0.4, pole_k)
+	if keep_hg:
+		hold.lshape = hg_shape
+		hold.lthumb = hg_thumb
+	else:
+		hold.lshape = {}
+		hold.lthumb = Vector3.ZERO
+		hold.lcurl = 1.0
+		hold.lfingers = fing
+	hold.lmag = m
+	hold.lmag_local = gl.affine_inverse()
+	hold.lmag_fix = MF
+	hold.lmag_mix = mix
+
+## dedos: de a para b (0 a 1), um por um
+func _fing_mix(a: Array, b: Array, k: float) -> Array:
+	var f: Array = []
+	for i in 5:
+		f.append(lerpf(float(a[i]), float(b[i]), k))
+	return f
+
+## sons e a queda do pente vazio, na hora certa da recarga da escopeta de pente
+func _mag_events(W: Dictionary) -> void:
+	var S: Dictionary = MAG_TE if _mag_empty else MAG_T
+	var t := rl_t
+	if _mag_ev == 0 and t >= S.reach:
+		_mag_ev = 1
+		_play(snd2, "saiga_solta", -2.0)
+	elif _mag_ev == 1 and t >= S.out:
+		_mag_ev = 2
+		if _mag_empty:
+			_mag_drop(W)
+	elif _mag_ev == 2 and t >= S.up - (0.0 if _mag_empty else 0.04):
+		_mag_ev = 3
+		_play(snd2, "saiga_bolsa", -4.0)
+	elif _mag_ev == 3 and t >= S.click - MAG_ENC:
+		_mag_ev = 4
+		_play(snd2, "saiga_encaixa", -2.0)
+	elif _mag_ev == 4 and _mag_empty and t >= S.hdl - 0.02:
+		_mag_ev = 5
+		_play(snd2, "saiga_manivela", -1.0)
+
+## o pente vazio cai da mão: some da mão e um igual cai girando, quica e fica deitado no chão um tempo
+func _mag_drop(W: Dictionary) -> void:
+	if not wnode.is_inside_tree() or not wnode.visible:
+		return
+	var G := _pt(W.G)
+	var T := wnode.global_transform
+	var Bo := T.basis.orthonormalized()
+	var mr: Array = W.MR
+	var xf := T * _mag_local(W, G, 1.0, float(mr[3]) / 100.0 * 0.55)
+	var k := deg_to_rad(float(W.get("MK", 0.0)))
+	var ax := Bo * Vector3(0.0, cos(k), sin(k))
+	var gy := _ground_y(xf.origin)
+	var e: Array = []
+	var i := 0
+	while i < _mdrop.size():
+		if not is_instance_valid(_mdrop[i][0]):
+			_mdrop.remove_at(i)
+		else:
+			i += 1
+	for x in _mdrop:
+		if not (x[0] as Node3D).visible:
+			e = x
+			break
+	if e.is_empty():
+		if _mdrop.size() < 2:
+			var n := MeshInstance3D.new()
+			var mm: Mesh = load(String(W.MP))
+			n.mesh = mm
+			var mat := (mm.surface_get_material(0) as ShaderMaterial).duplicate() as ShaderMaterial
+			mat.set_shader_parameter("cartuchos", 0.0)
+			n.material_override = mat
+			n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var a := AudioStreamPlayer3D.new()
+			a.stream = _snd("saiga_pente_chao")
+			a.unit_size = 4.0
+			a.max_polyphony = 2
+			n.add_child(a)
+			get_tree().current_scene.add_child(n)
+			e = [n, Vector3.ZERO, Vector3.ZERO, 0.0, 0.0]
+			_mdrop.append(e)
+		else:
+			e = _mdrop.pop_front()
+			_mdrop.append(e)
+	var n0: MeshInstance3D = e[0]
+	n0.global_transform = xf
+	n0.visible = true
+	e[1] = (player.velocity as Vector3) - ax * 0.35 + Bo.x * randf_range(-0.12, 0.12)
+	e[2] = Bo.x * randf_range(1.5, 3.0) + ax * randf_range(-1.2, 1.2)
+	e[3] = 0.0
+	e[4] = gy
+
+## altura do chão embaixo de um ponto (um raio; sem chão perto: os pés do jogador)
+func _ground_y(from: Vector3) -> float:
+	var q := PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 3.0)
+	q.exclude = [player.get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	return (hit.position as Vector3).y if not hit.is_empty() else (player.global_position as Vector3).y
+
+## pentes caídos: caem girando, quicam e deitam de lado; somem depois de um tempo
+func _mdrop_tick(dt: float) -> void:
+	for e in _mdrop:
+		var n: MeshInstance3D = e[0]
+		if not is_instance_valid(n) or not n.visible:
+			continue
+		e[3] = float(e[3]) + dt
+		if float(e[3]) > 15.0:
+			n.visible = false
+			continue
+		var v: Vector3 = e[1]
+		if v == Vector3.ZERO:
+			continue
+		v.y -= 9.8 * dt
+		var xf := n.global_transform
+		xf.origin += v * dt
+		var wv: Vector3 = e[2]
+		if wv.length() > 0.01:
+			xf.basis = Basis(wv.normalized(), wv.length() * dt) * xf.basis
+		# o ponto mais baixo: a boca ou o fundo (o pente tem uns 13 cm)
+		var bot := xf.origin - xf.basis.y * 0.13
+		var low := minf(xf.origin.y, bot.y)
+		var fl: float = float(e[4]) + 0.02
+		if low < fl:
+			xf.origin.y += fl - low
+			if v.y < -0.7 and n.get_child_count() > 0:
+				var a := n.get_child(0) as AudioStreamPlayer3D
+				a.volume_db = linear_to_db(clampf(-v.y / 4.0, 0.15, 1.0)) - 2.0
+				a.pitch_scale = randf_range(0.92, 1.08)
+				a.play()
+			if v.y < -1.4:
+				v = Vector3(v.x * 0.35, -v.y * 0.22, v.z * 0.35)
+				e[2] = wv * 0.3 + xf.basis.z * 3.0
+			else:
+				# deitado de lado: o eixo do pente na horizontal, a janela para cima ou para baixo
+				v = Vector3.ZERO
+				var ax := xf.basis.y
+				ax.y = 0.0
+				ax = ax.normalized() if ax.length() > 0.01 else Vector3.FORWARD
+				var sx := Vector3.UP if xf.basis.x.y >= 0.0 else Vector3.DOWN
+				xf.basis = Basis(sx, ax, sx.cross(ax))
+				xf.origin.y = float(e[4]) + MAG_LIE
+		e[1] = v
+		n.global_transform = xf
+
+## escopeta de pente: quanto o ferrolho está para trás agora depois do tiro (0 a 1)
+func _bolt_u() -> float:
+	if _bolt_t < 0.0:
+		return 0.0
+	if _bolt_t < BOLT_BACK:
+		return smoothstep(0.0, 1.0, _bolt_t / BOLT_BACK)
+	var t := _bolt_t - BOLT_BACK
+	if t < BOLT_STAY:
+		return 1.0
+	var x := clampf((t - BOLT_STAY) / BOLT_FWD, 0.0, 1.0)
+	return 1.0 - x * x
+
+func _bolt_tick(dt: float) -> void:
+	var was := _bolt_t
+	_bolt_t += dt
+	if was < BOLT_EJ and _bolt_t >= BOLT_EJ and has_weapon():
+		_bolt_eject(DZItems.WEAPONS[inv.weapon().id])
+	if _bolt_t >= BOLT_BACK + BOLT_STAY + BOLT_FWD:
+		_bolt_t = -1.0
+	_pump_set()
+
+## tiro da escopeta de pente: o cartucho vazio sai pela janela da direita ("EJ"), girando para a direita, para cima e
+## um pouco para trás
+func _bolt_eject(W: Dictionary) -> void:
+	var path := String(W.get("CT", ""))
+	if path == "" or not W.has("EJ") or not wnode.is_inside_tree() or not wnode.visible:
+		return
+	var T := wnode.global_transform
+	var Bo := T.basis.orthonormalized()
+	var ej: Array = W.EJ
+	var from := T * (_pt(ej) - _pt(W.G) + Vector3(float(ej[2]) / 100.0, 0.0, 0.0))
+	var vel: Vector3 = (player.velocity as Vector3) + Bo.x * randf_range(2.0, 2.7) + Bo.y * randf_range(1.0, 1.5) + Bo.z * randf_range(0.3, 0.7)
+	var spin := Bo.y * randf_range(-20.0, -14.0) + Bo.z * randf_range(-5.0, 5.0)
+	_ej_spawn(path, Transform3D(Bo, from), vel, spin, _ground_y(from))
+
+## um cartucho vazio voando (com os EJ_MAX em uso, reaproveita um deles)
+func _ej_spawn(path: String, xf: Transform3D, vel: Vector3, spin: Vector3, gy: float) -> void:
+	var i := 0
+	while i < _ej.size():
+		if not is_instance_valid(_ej[i][0]):
+			_ej.remove_at(i)
+		else:
+			i += 1
+	var e: Array = []
+	for x in _ej:
+		if not (x[0] as Node3D).visible:
+			e = x
+			break
+	if e.is_empty():
+		if _ej.size() < EJ_MAX:
+			var n := MeshInstance3D.new()
+			n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var a := AudioStreamPlayer3D.new()
+			a.stream = _snd("serrada_vazio")
+			a.unit_size = 3.0
+			a.max_polyphony = 2
+			n.add_child(a)
+			get_tree().current_scene.add_child(n)
+			e = [n, Vector3.ZERO, Vector3.ZERO, 0.0, 0.0]
+			_ej.append(e)
+		else:
+			_ej_i = (_ej_i + 1) % _ej.size()
+			e = _ej[_ej_i]
+	var n0: MeshInstance3D = e[0]
+	var m: Mesh = load(path)
+	if n0.mesh != m:
+		n0.mesh = m
+	n0.global_transform = xf
+	n0.visible = true
+	e[1] = vel
+	e[2] = spin
+	e[3] = 0.0
+	e[4] = gy
+
 ## mão como quaternion: x = para onde os dedos apontam, y = do indicador ao mindinho (perpendicular)
 func _hand_q(dir: Vector3, across: Vector3) -> Quaternion:
 	var x := dir.normalized()
@@ -1403,37 +1895,13 @@ func _brk_eject(W: Dictionary) -> void:
 	var bd := Bo * (R * Vector3(0.0, 0.0, -1.0))
 	var pv: Vector3 = player.velocity
 	var from := T * (Hl + R * (Vector3(0.0, 0.0, -0.006) - G - Hl))
-	# chão embaixo da arma (um raio só por recarga)
-	var gy: float = (player.global_position as Vector3).y
-	var q := PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 3.0)
-	q.exclude = [player.get_rid()]
-	var hit := get_world_3d().direct_space_state.intersect_ray(q)
-	if not hit.is_empty():
-		gy = (hit.position as Vector3).y
+	var gy := _ground_y(from)                       # chão embaixo da arma (um raio só por recarga)
 	for k in 2:
-		while _ej.size() > k and not is_instance_valid(_ej[k][0]):
-			_ej.remove_at(k)
-		if _ej.size() <= k:
-			var n := MeshInstance3D.new()
-			n.mesh = load(path)
-			n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			var a := AudioStreamPlayer3D.new()
-			a.stream = _snd("serrada_vazio")
-			a.unit_size = 3.0
-			a.max_polyphony = 2
-			n.add_child(a)
-			get_tree().current_scene.add_child(n)
-			_ej.append([n, Vector3.ZERO, Vector3.ZERO, 0.0, 0.0])
-		var e: Array = _ej[k]
 		var sd := 1.0 if k == 0 else -1.0
 		var c := T * (Hl + R * (Vector3(BRK_GAP * 0.5 * sd, 0.0, -0.006) - G - Hl))
 		var z := -bd
-		(e[0] as MeshInstance3D).global_transform = Transform3D(Basis(Bo.x, z.cross(Bo.x), z), c)
-		(e[0] as MeshInstance3D).visible = true
-		e[1] = pv + z * (2.3 + 0.25 * k) + Vector3.UP * 0.7 + Bo.x * (0.35 * sd)
-		e[2] = Bo.x * (11.0 + 4.0 * k) + bd * (2.0 * sd)
-		e[3] = 0.0
-		e[4] = gy
+		_ej_spawn(path, Transform3D(Basis(Bo.x, z.cross(Bo.x), z), c), pv + z * (2.3 + 0.25 * k) + Vector3.UP * 0.7 + Bo.x * (0.35 * sd),
+			Bo.x * (11.0 + 4.0 * k) + bd * (2.0 * sd), gy)
 
 ## cartuchos vazios: caem girando, quicam e deitam no chão; somem depois de uns segundos
 func _ej_tick(dt: float) -> void:
@@ -1507,7 +1975,20 @@ func reload() -> void:
 	if W.has("AB"):
 		rl_in = _brk_shut_t()
 		_brk_snd = 0
-	_play(snd2, rl_snd, -2.0)
+	if W.has("MP"):
+		# escopeta de pente: a mão troca o pente (_mag_hand); os sons vão junto com ela (_mag_events)
+		_mag_empty = int(w.mag) <= 0
+		var S: Dictionary = MAG_TE if _mag_empty else MAG_T
+		rl_len = float(S.end)
+		rl_in = float(S.click)
+		rl_snd = ""
+		_mag_ev = 0
+		_mag_n0 = int(w.mag)
+		_mag_n1 = mini(int(W.mag), int(w.mag) + inv.count("ammo:" + String(W.cal)))
+		_bolt_t = -1.0
+		_pump_set()
+	if rl_snd != "":
+		_play(snd2, rl_snd, -2.0)
 	if RL_SND.has(rl_snd):
 		var sp: Array = RL_SND[rl_snd]
 		rl_cut = float(sp[0])
@@ -1516,18 +1997,21 @@ func reload() -> void:
 ## recarga andando: corta o som do pente saindo, toca o do pente entrando na hora em que a mão encaixa,
 ## e a munição entra no estalo (trocar de arma depois disso não perde a recarga)
 func _reload_tick() -> void:
-	var st := _snd(rl_snd)
-	if rl_cut >= 0.0 and rl_t >= rl_cut:
-		rl_cut = -1.0
-		if snd2.stream == st:
-			snd2.stop()
-	if rl_p2 >= 0.0 and rl_t >= rl_p2:
-		var late := rl_t - rl_p2           # o quadro passou do ponto: começa o som um pouco adiante
-		rl_p2 = -1.0
-		snd2.stream = st
-		snd2.volume_db = -2.0
-		snd2.pitch_scale = 1.0
-		snd2.play(float(RL_SND[rl_snd][1]) + late)
+	if rl_snd != "":
+		var st := _snd(rl_snd)
+		if rl_cut >= 0.0 and rl_t >= rl_cut:
+			rl_cut = -1.0
+			if snd2.stream == st:
+				snd2.stop()
+		if rl_p2 >= 0.0 and rl_t >= rl_p2:
+			var late := rl_t - rl_p2           # o quadro passou do ponto: começa o som um pouco adiante
+			rl_p2 = -1.0
+			snd2.stream = st
+			snd2.volume_db = -2.0
+			snd2.pitch_scale = 1.0
+			snd2.play(float(RL_SND[rl_snd][1]) + late)
+	if has_weapon() and is_same(inv.weapon(), rl_w) and DZItems.WEAPONS[inv.weapon().id].has("MP"):
+		_mag_events(DZItems.WEAPONS[inv.weapon().id])
 	if _brk_snd < 3 and rl_snd == "serrada_abre":
 		if _brk_snd == 0 and rl_t >= BRK_EJ:
 			_brk_snd = 1
@@ -1560,10 +2044,14 @@ func _finish_reload() -> void:
 		_commit_reload()
 	reloading = false
 	rl_w = null
+	if _mag:
+		_mag.visible = false
 	if not has_weapon():
 		return
 	var W: Dictionary = DZItems.WEAPONS[inv.weapon().id]
-	if W.kind == "shotgun" and not W.has("AB"):
+	if W.has("BO"):
+		_pump_set()                 # pente de volta no modelo da arma
+	if W.kind == "shotgun" and not W.has("AB") and not W.has("MP"):
 		_play(snd2, "escopeta_bomba", -2.0)
 		if W.has("PU"):
 			_pump_t = PUMP_T0
@@ -1574,6 +2062,10 @@ func _finish_reload() -> void:
 func _cancel_reload() -> void:
 	if _shell:
 		_shell.visible = false
+	if _mag:
+		_mag.visible = false
+	if reloading and not rl_done and _mag_ev > 0 and rl_snd == "":
+		snd2.stop()
 	if reloading and not rl_done and rl_snd != "" and (snd2.stream == _snd(rl_snd)
 			or (rl_snd == "serrada_abre" and _brk_snd > 1)):
 		snd2.stop()

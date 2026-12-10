@@ -24,6 +24,10 @@ const BLK := 9        # alumínio anodizado preto
 const PAINT := 10     # tinta branca das marcações
 const E := 16
 const MOV := 32       # peça que anda (telha da escopeta, barras de ação, ferrolho): COLOR.a = 0 para o shader empurrar
+const HNDL := 64      # manivela que só anda quando a mão puxa (não volta com o tiro): COLOR.a = 1/3
+const MAGF := 128     # peça do pente (o shader esconde quando o pente sai da arma): COLOR.a = 2/3
+const SLOT := 256     # código + SLOT * n: n-ésima posição dentro do pente (1 = cartucho de cima; 15 = transportador).
+                      # Quando alguma peça tem, a malha leva UV2.x = n em todos os vértices (0 = fora do pente)
 
 var no_ao := false
 var ox := 0.0
@@ -644,6 +648,11 @@ func finish(p: Part, mat: Material, uvs := 32.0, wear := 0.35) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var used := 0
+	var slots := false
+	for code in p.m:
+		if code >= SLOT:
+			slots = true
+			break
 	for i in nt:
 		if ok[i] == 0:
 			continue
@@ -657,9 +666,12 @@ func finish(p: Part, mat: Material, uvs := 32.0, wear := 0.35) -> ArrayMesh:
 			var c: int = i * 3 + k
 			var q3 := P[c]
 			var uv := Vector2(q3.z, q3.y) if (ax >= ay and ax >= az) else (Vector2(q3.x, q3.z) if ay >= az else Vector2(q3.x, q3.y))
-			st.set_color(Color(float(code & 15) / 15.0, wear if (code & E) != 0 else 0.0, AO[c], 0.0 if (code & MOV) != 0 else 1.0))
+			var ca := 0.0 if (code & MOV) != 0 else (1.0 / 3.0 if (code & HNDL) != 0 else (2.0 / 3.0 if (code & MAGF) != 0 else 1.0))
+			st.set_color(Color(float(code & 15) / 15.0, wear if (code & E) != 0 else 0.0, AO[c], ca))
 			st.set_normal(N[c])
 			st.set_uv(uv * uvs)
+			if slots:
+				st.set_uv2(Vector2(float(code / SLOT), 0.0))
 			st.add_vertex(q3)
 	st.index()
 	st.generate_tangents()

@@ -93,8 +93,19 @@ const WEAPONS := {
 		"GA": [-8.36, -4.4, -11.13, -11.0], "GW": [2.15, 1.45], "GC": -6.9, "GK": [0.8, 3.0], "GP": 0.0,
 		"GI": [-2.55, -4.8, -0.7], "GT": [-6.3, -2.6, -2.75],
 		"HG": [7.3, 17.7, -1.1, 2.35], "HK": [-3.0, 1.9], "HP": 20.0, "HF": 25.0, "HT": [4.0, 0.3, -2.95]},
-	"shotgun_auto_east": {"kind": "shotgun", "name": "Saiga-12", "snd": "auto12", "pitch": 1.0, "cal": "a12", "mag": 8, "dmg": 60.0, "rate": 0.45, "range": 30.0, "reload": 2.8, "auto": false, "recoil": 2.6, "pellets": 9,
-		"G": [-14, -7], "F": [22, -0.5], "S": [-14, 8], "R": [-5, 8], "M": [32, 3.5]},
+	"shotgun_auto_east": {"kind": "shotgun", "name": "Saiga-12", "snd": "auto12", "pitch": 1.0, "cal": "a12", "mag": 8, "dmg": 60.0, "rate": 0.45, "range": 30.0, "reload": 2.3, "auto": false, "recoil": 2.6, "pellets": 9,
+		"G": [-21.59, -7.0], "F": [15.0, -2.0], "S": [-23.4, 5.4], "R": [-13.0, 3.95], "M": [45.6, 0.0],
+		# modelo próprio (tools/build_saiga.gd): janela redonda da alça SR e ponto verde da massa SF; a mão esquerda segura
+		# o guarda-mão (HG: eixo e meia largura). Pente separado (MP, boca em MG inclinada MK graus): na recarga a mão
+		# pega o pente (MH), ele bascula em volta da quina da frente e sai (MR) e entra outro; vazio, cai no chão e a mão
+		# puxa a manivela (CH). Ferrolho anda BO cm a cada tiro e o cartucho vazio (CT) sai pela janela EJ
+		"SR": [-23.4, 5.4], "SF": [24.15, 5.4], "RT": 3.95, "ER": 12.0, "IF": 46.0, "MS": 4.5,
+		"MP": "res://assets/weapons/saigadz_pente.res", "MG": [-7.5, -2.4], "MK": 6.0, "MR": [3.7, -2.85, 12.0, 7.0],
+		"MH": [-0.6, -6.5, -2.3], "BO": 8.0, "CH": [-1.5, 0.68, -3.5], "EJ": [-8.0, 0.2, 1.9],
+		"CT": "res://assets/weapons/serradadz_cart.res",
+		"GA": [-20.81, -4.4, -23.03, -11.8], "GW": [2.15, 1.45], "GC": -7.0, "GK": [0.8, 3.0], "GP": 0.0,
+		"GI": [-14.75, -4.75, -0.8], "GT": [-18.6, -4.1, -2.35],
+		"HG": [1.2, 20.3, 0.5, 2.35], "HK": [-3.4, 1.8], "HP": 20.0, "HF": 25.0, "HT": [4.0, 0.3, -2.95]},
 	"shotgun_auto_west": {"kind": "shotgun", "name": "AA-12", "snd": "cd12", "pitch": 1.0, "cal": "a12", "mag": 20, "dmg": 48.0, "rate": 0.3, "range": 26.0, "reload": 3.0, "auto": true, "recoil": 2.2, "pellets": 9,
 		"G": [-17, -9], "F": [18, -2.5], "S": [-17, 10.5], "R": [-5, 10], "M": [37, 1.5]},
 	"pistol_compact_east": {"kind": "pistol", "name": "Makarov", "snd": "ppq", "pitch": 1.05, "cal": "a9", "mag": 8, "dmg": 16.0, "rate": 0.28, "range": 60.0, "reload": 1.6, "auto": false, "recoil": 1.0,
