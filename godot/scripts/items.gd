@@ -127,7 +127,22 @@ const WEAPONS := {
 	"pistol_compact_east": {"kind": "pistol", "name": "Makarov", "snd": "ppq", "pitch": 1.05, "cal": "a9", "mag": 8, "dmg": 16.0, "rate": 0.28, "range": 60.0, "reload": 1.6, "auto": false, "recoil": 1.0,
 		"G": [-3, -4], "F": null, "S": [-4, 3.3], "R": [0, 3], "M": [10.5, 1.5]},
 	"pistol_compact_west": {"kind": "pistol", "name": "P320", "snd": "bersa", "pitch": 1.0, "cal": "a45", "mag": 10, "dmg": 19.0, "rate": 0.3, "range": 65.0, "reload": 1.7, "auto": false, "recoil": 1.2,
-		"G": [-4, -4.5], "F": null, "S": [-5, 4.2], "R": [0, 4], "M": [11, 2]},
+		"G": [-1.22, -4.0], "F": null, "S": [-4.15, 3.7], "R": [0.1, 3.25], "M": [13.05, 1.5],
+		# modelo próprio (tools/build_p320.gd, origem na boca do pente; o punho tem a inclinação e a grossura do da M9,
+		# só que mais curto, então a pegada das duas mãos é a mesma): pontos verdes da alça SR e da massa SF
+		"SR": [-4.15, 3.7], "SF": [12.0, 3.7], "ER": 44.0, "IF": 46.0, "MS": -0.4,
+		"GA": [-0.35, -1.15, -3.36, -11.0], "GW": [2.7, 1.68], "GC": -5.5, "GK": [0.9, 3.2], "GP": 0.0,
+		"GI": [3.45, -2.7, -0.5], "GT": [3.6, -0.55, -2.25],
+		"VG": [1.9, -1.87, -3.52, -9.07], "VS": 0.5, "VW": [3.4, 2.7], "VC": -5.5, "VK": [1.0, 4.2], "VP": 0.0,
+		"VT": [8.5, -1.6, -1.95],
+		# pente de 10 de .45 (MP) com base de polímero, cai solto do punho; ferrolho trava aberto vazio (SL)
+		"MP": "res://assets/weapons/p320dz_pente.res", "MG": [0.0, 0.0], "MK": -17.0, "MR": [0.0, 0.0, 0.0, 11.3],
+		"MH": [-0.8, -11.05, 0.0], "MO": true, "MD": true, "MX": true, "SL": true, "SN": "pistola",
+		"MQ": [0.08, 0.1, 0.09], "MRB": [0.95, -2.5, -1.95], "ML": [0, 1.34],
+		"MB": [[1.34, -11.2, 0.81], [-1.34, -11.2, 0.81], [1.34, -9.83, 5.31], [-1.34, -9.83, 5.31], [1.15, -0.5, -1.64],
+			[-1.15, -0.5, -1.64], [1.15, 0.16, 1.73], [-1.15, 0.16, 1.73], [0.0, 0.57, -1.78]],
+		"BO": 3.4, "CH": [-1.2, 3.25, 0.0], "EJ": [4.65, 2.1, 1.48],
+		"CT": "res://assets/weapons/estojo45dz.res", "CS": "estojo_chao"},
 	"pistol_full_east": {"kind": "pistol", "name": "CZ 75", "snd": "m1911", "pitch": 1.04, "cal": "a9", "mag": 16, "dmg": 20.0, "rate": 0.28, "range": 70.0, "reload": 1.7, "auto": false, "recoil": 1.1,
 		"G": [-1.22, -4.0], "F": null, "S": [-4.15, 3.45], "R": [-2.0, 3.0], "M": [14.52, 1.5],
 		# modelo próprio (tools/build_cz75.gd, origem na boca do pente; o punho tem as medidas do da M9, então a pegada
