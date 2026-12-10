@@ -107,7 +107,23 @@ const WEAPONS := {
 		"GI": [-14.75, -4.75, -0.8], "GT": [-18.6, -4.1, -2.35],
 		"HG": [1.2, 20.3, 0.5, 2.35], "HK": [-3.4, 1.8], "HP": 20.0, "HF": 25.0, "HT": [4.0, 0.3, -2.95]},
 	"shotgun_auto_west": {"kind": "shotgun", "name": "AA-12", "snd": "cd12", "pitch": 1.0, "cal": "a12", "mag": 20, "dmg": 48.0, "rate": 0.3, "range": 26.0, "reload": 3.0, "auto": true, "recoil": 2.2, "pellets": 9,
-		"G": [-17, -9], "F": [18, -2.5], "S": [-17, 10.5], "R": [-5, 10], "M": [37, 1.5]},
+		"G": [-29.49, -7.7], "F": [12.0, -2.6], "S": [-30.9, 6.3], "R": [-20.0, 4.6], "M": [37.6, 0.0],
+		# modelo próprio (tools/build_aa12.gd): anel da alça SR e fibra laranja da massa SF; a mão esquerda segura o
+		# guarda-mão (HG). Tambor separado (MP, boca em MG): na recarga a mão pega o tambor pelo lado esquerdo (MH), ele
+		# bascula um pouco em volta da frente da boca e sai para baixo (MR) e cai no chão mesmo com munição (MX; deita
+		# com a face de trás no chão: ML, pontas MB); outro vem da frente da cintura (MQ) e entra; vazio, a mão ainda
+		# puxa a manivela (CH). Tudo 30% mais devagar que a Saiga (MT) e os sons são os aa12_* (SN). Ferrolho anda BO
+		# cm a cada tiro e o cartucho vazio (CT) sai pela janela EJ
+		"SR": [-30.9, 6.3], "SF": [21.8, 6.3], "RT": 4.6, "ER": 10.0, "IF": 46.0,
+		"MP": "res://assets/weapons/aa12dz_tambor.res", "MG": [-13.5, -1.9], "MK": 0.0, "MR": [4.2, 0.0, 5.0, 6.5],
+		"MH": [0.0, -13.2, -9.9], "MT": 1.3, "SN": "aa12", "MX": true, "MQ": [0.19, 0.08, 0.0], "ML": [2, 4.65],
+		"MB": [[0, 0, 0], [0, -22.1, 0], [8.9, -13.2, 0], [-8.9, -13.2, 0], [0, -13.2, 4.65], [0, -13.2, -5.9],
+			[6.3, -19.5, 4.3], [-6.3, -19.5, 4.3], [6.3, -19.5, -4.3], [-6.3, -19.5, -4.3]],
+		"BO": 9.0, "CH": [-4.55, 2.3, -3.7], "EJ": [-17.2, 0.4, 2.15],
+		"CT": "res://assets/weapons/serradadz_cart.res",
+		"GA": [-28.68, -5.0, -30.96, -12.6], "GW": [2.2, 1.5], "GC": -7.6, "GK": [0.8, 3.0], "GP": 0.0,
+		"GI": [-22.45, -5.5, -0.8], "GT": [-26.13, -3.5, -2.55],
+		"HG": [1.2, 18.1, 0.15, 2.45], "HK": [-3.6, 1.85], "HP": 20.0, "HF": 25.0, "HT": [4.0, 0.3, -3.05]},
 	"pistol_compact_east": {"kind": "pistol", "name": "Makarov", "snd": "ppq", "pitch": 1.05, "cal": "a9", "mag": 8, "dmg": 16.0, "rate": 0.28, "range": 60.0, "reload": 1.6, "auto": false, "recoil": 1.0,
 		"G": [-3, -4], "F": null, "S": [-4, 3.3], "R": [0, 3], "M": [10.5, 1.5]},
 	"pistol_compact_west": {"kind": "pistol", "name": "P320", "snd": "bersa", "pitch": 1.0, "cal": "a45", "mag": 10, "dmg": 19.0, "rate": 0.3, "range": 65.0, "reload": 1.7, "auto": false, "recoil": 1.2,

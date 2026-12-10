@@ -91,25 +91,32 @@ const EJ_MAX := 8
 ## da quina, graus basculando, cm saindo). Com cartuchos, a mão leva o pente até a cintura e volta com outro; vazio,
 ## a mão solta e ele cai no chão. O novo entra inclinado pela boca do poço, bascula para trás até o estalo (a munição
 ## entra aí); se estava vazio, a mão ainda puxa a manivela ("CH": pá [x, y, lado] cm) até o fim e solta. A cada tiro
-## o ferrolho ("BO" = curso, cm) vai para trás e volta e um cartucho vazio ("CT") sai pela janela da direita ("EJ")
+## o ferrolho ("BO" = curso, cm) vai para trás e volta e um cartucho vazio ("CT") sai pela janela da direita ("EJ").
+## Por arma: "MT" estica os tempos, "SN" é o começo do nome dos sons, "MX" solta no chão até o pente com munição (o
+## tambor), "MQ" muda o bolso [frente, fora, cima] (m), "MF" a pegada dos dedos, "MB" as pontas que batem no chão e
+## "ML" como ele deita lá (ver _mag_drop)
 const MAG_T := {"reach": 0.28, "rock": 0.40, "out": 0.58, "up": 0.98, "in": 1.08, "new": 1.16, "up2": 1.26,
 	"under": 1.62, "seat": 1.78, "click": 1.90, "leave": 1.98, "end": 2.30}
 const MAG_TE := {"reach": 0.26, "rock": 0.36, "out": 0.45, "up": 0.78, "in": 0.86, "new": 0.86, "up2": 0.98,
 	"under": 1.32, "seat": 1.46, "click": 1.56, "leave": 1.62, "hdl": 1.86, "rack": 2.02, "slam": 2.06, "end": 2.42}
+# solta no chão o pente que ainda tem munição ("MX": o tambor não cabe no bolso) e pega outro: como o vazio, sem a manivela
+const MAG_TX := {"reach": 0.26, "rock": 0.36, "out": 0.45, "up": 0.78, "in": 0.86, "new": 0.86, "up2": 0.98,
+	"under": 1.32, "seat": 1.46, "click": 1.56, "leave": 1.62, "end": 1.94}
 const MAG_PK := [0.11, 0.07, 0.03]          # bolso do pente: da junta do quadril esquerdo [frente, fora, cima] (m)
 const MAG_GRAB := [0.3, 0.62, 0.68, 0.72, 0.78]    # dedos dando a volta na frente do pente
 const MAG_OPEN := [0.25, 0.25, 0.3, 0.35, 0.4]     # mão vazia (soltou o pente vazio)
 const MAG_RACK := [0.95, 0.8, 0.85, 1.05, 1.15]    # pinça na pá da manivela
-const MAG_ENC := 0.24            # no som saiga_encaixa: o estalo
-const MAG_LIE := 0.024           # pente deitado de lado no chão: do meio da boca até o chão (m)
+const MAG_ENC := 0.24            # no som <SN>_encaixa: o estalo
 var _mag: MeshInstance3D = null  # o pente na mão (cópia do material: quantos cartuchos aparecem)
 var _mag_m: ShaderMaterial = null
 var _mag_empty := false          # esta recarga começou com o pente vazio
+var _mag_dump := false           # o pente velho cai no chão (vazio, ou "MX")
+var _mag_S: Dictionary = {}      # os tempos desta recarga (_mag_tl)
 var _mag_n0 := 0                 # cartuchos no pente velho / no novo
 var _mag_n1 := 0
 var _mag_ev := 0                 # sons e queda já feitos nesta recarga
 var _mag_seen := false           # a mão mexeu no pente neste quadro (senão ele some)
-var _mdrop: Array = []           # pentes vazios caindo ou no chão: [nó, velocidade, giro, tempo, chão (y)]
+var _mdrop: Array = []           # pentes soltos caindo ou no chão: [nó, velocidade, giro, tempo, chão (y), pontas, deitado]
 const BOLT_BACK := 0.035         # ferrolho indo para trás depois do tiro (s)
 const BOLT_STAY := 0.012
 const BOLT_FWD := 0.07
@@ -1483,11 +1490,11 @@ func _mag_handle(W: Dictionary) -> float:
 		return 0.0
 	var t := rl_t
 	var bo := float(W.get("BO", 8.0)) / 100.0
-	if t < MAG_TE.hdl:
+	if t < float(_mag_S.hdl):
 		return 0.0
-	if t < MAG_TE.rack:
-		return bo * smoothstep(MAG_TE.hdl, MAG_TE.rack, t)
-	var x: float = (t - float(MAG_TE.rack)) / 0.035
+	if t < float(_mag_S.rack):
+		return bo * smoothstep(_mag_S.hdl, _mag_S.rack, t)
+	var x: float = (t - float(_mag_S.rack)) / 0.035
 	return bo * (1.0 - x * x) if x < 1.0 else 0.0
 
 ## o pente está fora da arma (o modelo da arma esconde o dele e o pente da mão aparece)
@@ -1495,7 +1502,7 @@ func _mag_out() -> bool:
 	if not reloading or not has_weapon():
 		return false
 	var W: Dictionary = DZItems.WEAPONS[inv.weapon().id]
-	return W.has("MP") and rl_t < float((MAG_TE if _mag_empty else MAG_T).click)
+	return W.has("MP") and not _mag_S.is_empty() and rl_t < float(_mag_S.click)
 
 ## mão esquerda e pente na recarga da escopeta de pente. Chamado depois de hold.weapon_grip (mão na telha: de onde a
 ## mão sai e para onde volta)
@@ -1503,13 +1510,14 @@ func _mag_hand(W: Dictionary, G: Vector3, fwd_m: Vector3) -> void:
 	_mag_seen = true
 	var T := wnode.global_transform
 	var Bo := T.basis.orthonormalized()
-	var S: Dictionary = MAG_TE if _mag_empty else MAG_T
+	var S: Dictionary = _mag_S
 	var t := rl_t
 	var up := Vector3.UP
 	var left := up.cross(fwd_m).normalized()
 	var mr: Array = W.MR
 	var out_full := float(mr[3]) / 100.0
-	var out_e := out_full * 0.55 if _mag_empty else out_full       # vazio: a mão só tira um pouco e solta
+	var out_e := out_full * 0.55 if _mag_dump else out_full        # vai cair: a mão só tira um pouco e solta
+	var grab: Array = W.get("MF", MAG_GRAB)
 	var gl := _mag_grip(W)
 	var m := _mag_node(W)
 	var hg_lh: Vector3 = hold.lh
@@ -1533,8 +1541,10 @@ func _mag_hand(W: Dictionary, G: Vector3, fwd_m: Vector3) -> void:
 			r = 1.0 - c * c                     # a mão acelera o pente até o estalo
 	var MF := T * _mag_local(W, G, r, p)
 	var P_on := MF * gl
-	# bolso do pente na cintura (lado esquerdo, na frente): pente em pé, a frente dele para a frente do corpo
-	var pk_o := _bone_world("LeftUpLeg") + fwd_m * float(MAG_PK[0]) + left * float(MAG_PK[1]) + up * float(MAG_PK[2])
+	# bolso do pente na cintura (lado esquerdo, na frente; "MQ" muda o lugar): pente em pé, a frente dele para a frente
+	# do corpo
+	var pk: Array = W.get("MQ", MAG_PK)
+	var pk_o := _bone_world("LeftUpLeg") + fwd_m * float(pk[0]) + left * float(pk[1]) + up * float(pk[2])
 	var PK := Transform3D(Basis(up, -left, fwd_m), pk_o)
 	var PK_up := PK.translated(up * 0.075)
 	var vis: bool = t < float(S.click)
@@ -1545,7 +1555,7 @@ func _mag_hand(W: Dictionary, G: Vector3, fwd_m: Vector3) -> void:
 	var q: Quaternion = w_on[1]
 	var palm_on := 1.0
 	var pinch_on := 0.0
-	var fing: Array = MAG_GRAB
+	var fing: Array = grab
 	var pole_k := 0.0
 	var keep_hg := false
 	if t < S.reach:
@@ -1555,7 +1565,7 @@ func _mag_hand(W: Dictionary, G: Vector3, fwd_m: Vector3) -> void:
 		q = hg_q.slerp(q, k)
 		palm_on = k
 		keep_hg = k < 0.2
-		fing = _fing_mix(MAG_OPEN, MAG_GRAB, smoothstep(0.6, 1.0, k))
+		fing = _fing_mix(MAG_OPEN, grab, smoothstep(0.6, 1.0, k))
 	elif t >= S.out and t < S.under:
 		# pente fora da arma: vai com a mão até o bolso da cintura e volta com outro
 		mix = 1.0 - smoothstep(S.under - 0.05, S.under, t)
@@ -1573,14 +1583,14 @@ func _mag_hand(W: Dictionary, G: Vector3, fwd_m: Vector3) -> void:
 		var w := _wrist_of(P)
 		lh = w[0]
 		q = w[1]
-		if _mag_empty:
-			# soltou o pente vazio: mão aberta até pegar o novo no bolso
+		if _mag_dump:
+			# soltou o pente velho: mão aberta até pegar o novo no bolso
 			vis = t >= S.in
-			fing = _fing_mix(MAG_OPEN, MAG_GRAB, smoothstep(S.in - 0.06, S.in, t))
+			fing = _fing_mix(MAG_OPEN, grab, smoothstep(S.in - 0.06, S.in, t))
 		elif t >= S.in and t < S.new:
 			# guardou o velho e pega o novo: a mão abre e fecha dentro do bolso
 			vis = false
-			fing = _fing_mix(MAG_GRAB, MAG_OPEN, sin(PI * (t - S.in) / (S.new - S.in)))
+			fing = _fing_mix(grab, MAG_OPEN, sin(PI * (t - S.in) / (S.new - S.in)))
 	elif t >= S.leave:
 		var w_hg := [hg_lh, hg_q]
 		if _mag_empty and t < S.end - 0.36:
@@ -1599,7 +1609,7 @@ func _mag_hand(W: Dictionary, G: Vector3, fwd_m: Vector3) -> void:
 			palm_on = 1.0 - smoothstep(S.leave, S.leave + 0.1, t)
 			pinch_on = smoothstep(S.hdl - 0.12, S.hdl - 0.02, t)
 			hold.lpinch = C
-			fing = _fing_mix(_fing_mix(MAG_GRAB, MAG_OPEN, smoothstep(S.leave, S.leave + 0.1, t)), MAG_RACK, smoothstep(S.hdl - 0.1, S.hdl, t))
+			fing = _fing_mix(_fing_mix(grab, MAG_OPEN, smoothstep(S.leave, S.leave + 0.1, t)), MAG_RACK, smoothstep(S.hdl - 0.1, S.hdl, t))
 			if t >= S.rack:
 				fing = _fing_mix(MAG_RACK, MAG_OPEN, smoothstep(S.rack, S.slam, t))
 				pinch_on *= 1.0 - smoothstep(S.rack, S.slam, t)
@@ -1622,7 +1632,7 @@ func _mag_hand(W: Dictionary, G: Vector3, fwd_m: Vector3) -> void:
 			q = q.slerp(w_hg[1] as Quaternion, k)
 			palm_on = 1.0 - k
 			keep_hg = k > 0.8
-			fing = _fing_mix(MAG_GRAB, MAG_OPEN, smoothstep(0.0, 0.5, k))
+			fing = _fing_mix(grab, MAG_OPEN, smoothstep(0.0, 0.5, k))
 	m.visible = vis
 	if vis and _mag_m:
 		_mag_m.set_shader_parameter("cartuchos", float(_mag_n0 if t < S.new else _mag_n1))
@@ -1655,28 +1665,42 @@ func _fing_mix(a: Array, b: Array, k: float) -> Array:
 		f.append(lerpf(float(a[i]), float(b[i]), k))
 	return f
 
-## sons e a queda do pente vazio, na hora certa da recarga da escopeta de pente
+## tempos da troca de pente desta recarga: os da Saiga esticados por "MT" (o tambor pesa: tudo mais devagar)
+func _mag_tl(W: Dictionary) -> Dictionary:
+	var base: Dictionary = MAG_TE if _mag_empty else (MAG_TX if _mag_dump else MAG_T)
+	var k := float(W.get("MT", 1.0))
+	var S := {}
+	for key in base:
+		S[key] = float(base[key]) * k
+	return S
+
+## nome dos sons da troca de pente da arma ("SN" + "_solta", "_bolsa", "_encaixa", "_manivela", "_pente_chao")
+static func _mag_sn(W: Dictionary) -> String:
+	return String(W.get("SN", "saiga"))
+
+## sons e a queda do pente solto, na hora certa da recarga da escopeta de pente
 func _mag_events(W: Dictionary) -> void:
-	var S: Dictionary = MAG_TE if _mag_empty else MAG_T
+	var S: Dictionary = _mag_S
 	var t := rl_t
+	var sn := _mag_sn(W)
 	if _mag_ev == 0 and t >= S.reach:
 		_mag_ev = 1
-		_play(snd2, "saiga_solta", -2.0)
+		_play(snd2, sn + "_solta", -2.0)
 	elif _mag_ev == 1 and t >= S.out:
 		_mag_ev = 2
-		if _mag_empty:
+		if _mag_dump:
 			_mag_drop(W)
-	elif _mag_ev == 2 and t >= S.up - (0.0 if _mag_empty else 0.04):
+	elif _mag_ev == 2 and t >= S.up - (0.0 if _mag_dump else 0.04):
 		_mag_ev = 3
-		_play(snd2, "saiga_bolsa", -4.0)
+		_play(snd2, sn + "_bolsa", -4.0)
 	elif _mag_ev == 3 and t >= S.click - MAG_ENC:
 		_mag_ev = 4
-		_play(snd2, "saiga_encaixa", -2.0)
+		_play(snd2, sn + "_encaixa", -2.0)
 	elif _mag_ev == 4 and _mag_empty and t >= S.hdl - 0.02:
 		_mag_ev = 5
-		_play(snd2, "saiga_manivela", -1.0)
+		_play(snd2, sn + "_manivela", -1.0)
 
-## o pente vazio cai da mão: some da mão e um igual cai girando, quica e fica deitado no chão um tempo
+## o pente solto cai da mão: some da mão e um igual cai girando, quica e fica deitado no chão um tempo
 func _mag_drop(W: Dictionary) -> void:
 	if not wnode.is_inside_tree() or not wnode.visible:
 		return
@@ -1702,24 +1726,28 @@ func _mag_drop(W: Dictionary) -> void:
 	if e.is_empty():
 		if _mdrop.size() < 2:
 			var n := MeshInstance3D.new()
-			var mm: Mesh = load(String(W.MP))
-			n.mesh = mm
-			var mat := (mm.surface_get_material(0) as ShaderMaterial).duplicate() as ShaderMaterial
-			mat.set_shader_parameter("cartuchos", 0.0)
-			n.material_override = mat
 			n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			var a := AudioStreamPlayer3D.new()
-			a.stream = _snd("saiga_pente_chao")
 			a.unit_size = 4.0
 			a.max_polyphony = 2
 			n.add_child(a)
 			get_tree().current_scene.add_child(n)
-			e = [n, Vector3.ZERO, Vector3.ZERO, 0.0, 0.0]
+			e = [n, Vector3.ZERO, Vector3.ZERO, 0.0, 0.0, [], []]
 			_mdrop.append(e)
 		else:
 			e = _mdrop.pop_front()
 			_mdrop.append(e)
 	var n0: MeshInstance3D = e[0]
+	# o mesmo nó serve para o pente de qualquer arma: troca o modelo e o som se mudou
+	var mm: Mesh = load(String(W.MP))
+	if n0.mesh != mm:
+		n0.mesh = mm
+		n0.material_override = (mm.surface_get_material(0) as ShaderMaterial).duplicate() as ShaderMaterial
+		(n0.get_child(0) as AudioStreamPlayer3D).stream = _snd(_mag_sn(W) + "_pente_chao")
+	(n0.material_override as ShaderMaterial).set_shader_parameter("cartuchos", float(_mag_n0))
+	# pontas que encostam no chão ("MB", cm no espaço do pente) e como ele deita ("ML": [0 de lado / 2 numa face, altura cm])
+	e[5] = W.get("MB", [[0.0, 0.0, 0.0], [0.0, -13.0, 0.0]])
+	e[6] = W.get("ML", [0, 2.4])
 	n0.global_transform = xf
 	n0.visible = true
 	e[1] = (player.velocity as Vector3) - ax * 0.35 + Bo.x * randf_range(-0.12, 0.12)
@@ -1734,7 +1762,7 @@ func _ground_y(from: Vector3) -> float:
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
 	return (hit.position as Vector3).y if not hit.is_empty() else (player.global_position as Vector3).y
 
-## pentes caídos: caem girando, quicam e deitam de lado; somem depois de um tempo
+## pentes caídos: caem girando, quicam e deitam (de lado, ou o tambor numa face); somem depois de um tempo
 func _mdrop_tick(dt: float) -> void:
 	for e in _mdrop:
 		var n: MeshInstance3D = e[0]
@@ -1753,9 +1781,12 @@ func _mdrop_tick(dt: float) -> void:
 		var wv: Vector3 = e[2]
 		if wv.length() > 0.01:
 			xf.basis = Basis(wv.normalized(), wv.length() * dt) * xf.basis
-		# o ponto mais baixo: a boca ou o fundo (o pente tem uns 13 cm)
-		var bot := xf.origin - xf.basis.y * 0.13
-		var low := minf(xf.origin.y, bot.y)
+		# o ponto mais baixo entre as pontas do pente
+		var low := INF
+		for b in (e[5] as Array):
+			low = minf(low, (xf * (Vector3(float(b[0]), float(b[1]), float(b[2])) / 100.0)).y)
+		var ml: Array = e[6]
+		var face := int(ml[0]) == 2
 		var fl: float = float(e[4]) + 0.02
 		if low < fl:
 			xf.origin.y += fl - low
@@ -1766,16 +1797,20 @@ func _mdrop_tick(dt: float) -> void:
 				a.play()
 			if v.y < -1.4:
 				v = Vector3(v.x * 0.35, -v.y * 0.22, v.z * 0.35)
-				e[2] = wv * 0.3 + xf.basis.z * 3.0
+				e[2] = wv * 0.3 + (xf.basis.x if face else xf.basis.z) * 3.0
 			else:
-				# deitado de lado: o eixo do pente na horizontal, a janela para cima ou para baixo
+				# deitado: o eixo do pente na horizontal; de lado (a janela para cima ou para baixo) ou, o tambor, com a
+				# face de trás no chão
 				v = Vector3.ZERO
 				var ax := xf.basis.y
 				ax.y = 0.0
 				ax = ax.normalized() if ax.length() > 0.01 else Vector3.FORWARD
-				var sx := Vector3.UP if xf.basis.x.y >= 0.0 else Vector3.DOWN
-				xf.basis = Basis(sx, ax, sx.cross(ax))
-				xf.origin.y = float(e[4]) + MAG_LIE
+				if face:
+					xf.basis = Basis(ax.cross(Vector3.DOWN), ax, Vector3.DOWN)
+				else:
+					var sx := Vector3.UP if xf.basis.x.y >= 0.0 else Vector3.DOWN
+					xf.basis = Basis(sx, ax, sx.cross(ax))
+				xf.origin.y = float(e[4]) + float(ml[1]) / 100.0
 		e[1] = v
 		n.global_transform = xf
 
@@ -1978,9 +2013,10 @@ func reload() -> void:
 	if W.has("MP"):
 		# escopeta de pente: a mão troca o pente (_mag_hand); os sons vão junto com ela (_mag_events)
 		_mag_empty = int(w.mag) <= 0
-		var S: Dictionary = MAG_TE if _mag_empty else MAG_T
-		rl_len = float(S.end)
-		rl_in = float(S.click)
+		_mag_dump = _mag_empty or bool(W.get("MX", false))
+		_mag_S = _mag_tl(W)
+		rl_len = float(_mag_S.end)
+		rl_in = float(_mag_S.click)
 		rl_snd = ""
 		_mag_ev = 0
 		_mag_n0 = int(w.mag)
