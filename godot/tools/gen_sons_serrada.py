@@ -4,7 +4,6 @@
   serrada_carrega  mão no bolso (pano e os cartuchos batendo um no outro) e os dois cartuchos escorregando
                    juntos para dentro dos canos (1,0 s; as bases encostam em 0,74 s)
   serrada_fecha    canos subindo e o estalo da trava fechando (0,45 s; o estalo em 0,17 s)
-  serrada_vazio    cartucho vazio batendo no chão (plástico oco e a base de latão; 0,3 s)
 uso: python3 tools/gen_sons_serrada.py  (precisa de numpy e do ffmpeg para gravar em .ogg)
 """
 import numpy as np, subprocess, os, wave, tempfile
@@ -140,20 +139,6 @@ def serrada_carrega():
     y += cartucho(D, 0.74, 1.0) + cartucho(D, 0.752, 1.07) * 0.8
     save("serrada_carrega", y, 0.8)
 
-def serrada_vazio():
-    """cartucho vazio caindo no chão: o tubo de plástico oco e a base de latão tinindo"""
-    D = 0.3
-    y = np.zeros(len(t_axis(D)))
-    y += click(D, 0.004, 0.002, 0.6, 400, 5000)
-    y += thump(D, 0.004, 330, 0.018, 0.5)
-    y += modes(D, 0.004, [780, 1650, 2900], [0.02, 0.012, 0.007], [0.2, 0.1, 0.05], 0.03)
-    # latão
-    y += modes(D, 0.006, [4300, 6100, 8800], [0.045, 0.03, 0.02], [0.10, 0.07, 0.04], 0.03)
-    # quique pequeno
-    y += click(D, 0.075, 0.0015, 0.18, 600, 6000)
-    y += modes(D, 0.075, [820, 4500], [0.012, 0.025], [0.06, 0.04], 0.03)
-    save("serrada_vazio", y, 0.8)
-
 # ---------------- fechar ----------------
 def serrada_fecha():
     D = 0.46
@@ -173,4 +158,3 @@ if __name__ == "__main__":
     serrada_abre()
     serrada_carrega()
     serrada_fecha()
-    serrada_vazio()

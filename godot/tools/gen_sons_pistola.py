@@ -1,4 +1,4 @@
-"""Sons da troca de pente das pistolas e do estojo vazio caindo, feitos do zero em código.
+"""Sons da troca de pente das pistolas, feitos do zero em código.
   pistola_solta       polegar no botão do pente: o clique do botão, a trava soltando e o pente de aço escorregando
                       sozinho para fora do punho com os cartuchos mexendo (0,3 s)
   pistola_bolsa       mão no porta-pentes da cintura: náilon roçando e o pente saindo dele (0,4 s)
@@ -7,7 +7,6 @@
   pistola_manivela    palma pegando o ferrolho travado atrás, puxa um pouco (a trava solta) e solta em 0,12 s: o
                       ferrolho volta com a mola e bate na frente em 0,15 s
   pistola_pente_chao  pente de aço com a base de polímero batendo no chão: metal seco, os cartuchos e um quique
-  estojo_chao         estojo de latão vazio batendo no chão: tilintar agudo que soa um pouco e dois quiques menores
 uso: python3 tools/gen_sons_pistola.py  (precisa de numpy e do ffmpeg para gravar em .ogg)
 """
 import numpy as np
@@ -20,13 +19,6 @@ def bate_aco(D, at, amp, pitch=1.0, ring=1.0):
     y += modes(D, at, [1250 * pitch, 2180 * pitch, 3420 * pitch, 5100 * pitch, 7300 * pitch],
                [0.03 * ring, 0.022 * ring, 0.016 * ring, 0.011 * ring, 0.007 * ring],
                [amp * 0.22, amp * 0.2, amp * 0.15, amp * 0.1, amp * 0.06], 0.04)
-    return y
-
-def latao(D, at, amp, pitch=1.0):
-    """estojo de latão batendo: tique curtinho e o tilintar agudo que soa um pouco"""
-    y = click(D, at, 0.0009, amp * 0.8, 2500, 14000)
-    y += modes(D, at, [3900 * pitch, 6150 * pitch, 8600 * pitch, 11200 * pitch], [0.06, 0.04, 0.025, 0.015],
-               [amp * 0.5, amp * 0.34, amp * 0.2, amp * 0.1], 0.03)
     return y
 
 # ---------------- soltar o pente ----------------
@@ -105,21 +97,9 @@ def pistola_pente_chao():
     y += click(D, 0.2, 0.0012, 0.05, 800, 6000)
     save("pistola_pente_chao", y, 0.75)
 
-# ---------------- estojo no chão ----------------
-def estojo_chao():
-    D = 0.42
-    y = np.zeros(len(t_axis(D)))
-    y += latao(D, 0.004, 0.9)
-    y += latao(D, 0.09, 0.45, 1.02)
-    y += latao(D, 0.15, 0.2, 0.98)
-    # rolando um pouquinho
-    y += slide(D, 0.17, 0.3, 2500, 9000, 0.015, grit=0.8)
-    save("estojo_chao", y, 0.6)
-
 if __name__ == "__main__":
     pistola_solta()
     pistola_bolsa()
     pistola_encaixa()
     pistola_manivela()
     pistola_pente_chao()
-    estojo_chao()

@@ -2473,7 +2473,7 @@ func _bolt_eject(W: Dictionary) -> void:
 	var from := T * (_pt(ej) - _pt(W.G) + Vector3(float(ej[2]) / 100.0, 0.0, 0.0))
 	var vel: Vector3 = (player.velocity as Vector3) + Bo.x * randf_range(2.0, 2.7) + Bo.y * randf_range(1.0, 1.5) + Bo.z * randf_range(0.3, 0.7)
 	var spin := Bo.y * randf_range(-20.0, -14.0) + Bo.z * randf_range(-5.0, 5.0)
-	_ej_spawn(path, Transform3D(Bo, from), vel, spin, _ground_y(from), String(W.get("CS", "serrada_vazio")))
+	_ej_spawn(path, Transform3D(Bo, from), vel, spin, _ground_y(from))
 
 ## ferrolho de manejo agora: x = quanto a alavanca levantou (0 a 1), y = quanto o ferrolho foi para trás (0 a 1)
 func _ba_uv() -> Vector2:
@@ -2923,8 +2923,9 @@ func _cl_hand(W: Dictionary, G: Vector3, fwd_m: Vector3, up: Vector3) -> void:
 		obj.global_transform = OX
 		obj.visible = true
 
-## um cartucho vazio voando (com os EJ_MAX em uso, reaproveita um deles)
-func _ej_spawn(path: String, xf: Transform3D, vel: Vector3, spin: Vector3, gy: float, sn := "serrada_vazio", rest := -1.0) -> void:
+## um cartucho vazio voando (com os EJ_MAX em uso, reaproveita um deles). sn: som ao bater no chão; os cartuchos
+## e os estojos caem calados ("" = sem som), só o carregador vazio da Kar98 faz barulho
+func _ej_spawn(path: String, xf: Transform3D, vel: Vector3, spin: Vector3, gy: float, sn := "", rest := -1.0) -> void:
 	var i := 0
 	while i < _ej.size():
 		if not is_instance_valid(_ej[i][0]):
@@ -2941,7 +2942,6 @@ func _ej_spawn(path: String, xf: Transform3D, vel: Vector3, spin: Vector3, gy: f
 			var n := MeshInstance3D.new()
 			n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			var a := AudioStreamPlayer3D.new()
-			a.stream = _snd("serrada_vazio")
 			a.unit_size = 3.0
 			a.max_polyphony = 2
 			n.add_child(a)
@@ -2961,7 +2961,7 @@ func _ej_spawn(path: String, xf: Transform3D, vel: Vector3, spin: Vector3, gy: f
 	if rest >= 0.0:
 		e[5] = rest                                  # chato (o carregador): a altura do meio deitado
 	var a0 := n0.get_child(0) as AudioStreamPlayer3D
-	var st := _snd(sn)
+	var st: AudioStream = _snd(sn) if sn != "" else null
 	if a0.stream != st:
 		a0.stream = st
 	n0.global_transform = xf
@@ -3043,9 +3043,9 @@ func _ej_tick(dt: float) -> void:
 		var floor_y: float = float(e[4]) + float(e[5])
 		if xf.origin.y < floor_y:
 			xf.origin.y = floor_y
-			if v.y < -0.6 and n.get_child_count() > 0:
-				# batendo no chão: o som do plástico e do latão (mais fraco a cada quique)
-				var a := n.get_child(0) as AudioStreamPlayer3D
+			var a: AudioStreamPlayer3D = n.get_child(0) as AudioStreamPlayer3D if n.get_child_count() > 0 else null
+			if v.y < -0.6 and a != null and a.stream != null:
+				# batendo no chão (só o carregador da Kar98 tem som): mais fraco a cada quique
 				a.volume_db = linear_to_db(clampf(-v.y / 4.5, 0.12, 1.0)) - 3.0
 				a.pitch_scale = randf_range(0.9, 1.12)
 				a.play()
