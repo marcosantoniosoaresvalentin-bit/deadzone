@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cmxt75ltr6f6w"
-path="res://.godot/imported/paraquedas_arara.png-a3160d8807d54b89782c23010770417a.ctex"
+uid="uid://ddaa1gpmh0tux"
+path="res://.godot/imported/paraquedas_amor.png-b7cd6b83fe616c47caa1b4b3396b72e8.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/vehicles/skins/icones/paraquedas_arara.png"
-dest_files=["res://.godot/imported/paraquedas_arara.png-a3160d8807d54b89782c23010770417a.ctex"]
+source_file="res://assets/vehicles/skins/icones/paraquedas_amor.png"
+dest_files=["res://.godot/imported/paraquedas_amor.png-b7cd6b83fe616c47caa1b4b3396b72e8.ctex"]
 
 [params]
 

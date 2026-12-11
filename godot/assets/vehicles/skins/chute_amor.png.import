@@ -2,9 +2,9 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b54fmx4hnx3tn"
-path.s3tc="res://.godot/imported/chute_arara.png-fc8408494bcb81a2503e1acfa39e34c2.s3tc.ctex"
-path.etc2="res://.godot/imported/chute_arara.png-fc8408494bcb81a2503e1acfa39e34c2.etc2.ctex"
+uid="uid://c06stux5m1tur"
+path.s3tc="res://.godot/imported/chute_amor.png-641fd2e926c6071377e324ade33d132b.s3tc.ctex"
+path.etc2="res://.godot/imported/chute_amor.png-641fd2e926c6071377e324ade33d132b.etc2.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
@@ -12,8 +12,8 @@ metadata={
 
 [deps]
 
-source_file="res://assets/vehicles/skins/chute_arara.png"
-dest_files=["res://.godot/imported/chute_arara.png-fc8408494bcb81a2503e1acfa39e34c2.s3tc.ctex", "res://.godot/imported/chute_arara.png-fc8408494bcb81a2503e1acfa39e34c2.etc2.ctex"]
+source_file="res://assets/vehicles/skins/chute_amor.png"
+dest_files=["res://.godot/imported/chute_amor.png-641fd2e926c6071377e324ade33d132b.s3tc.ctex", "res://.godot/imported/chute_amor.png-641fd2e926c6071377e324ade33d132b.etc2.ctex"]
 
 [params]
 

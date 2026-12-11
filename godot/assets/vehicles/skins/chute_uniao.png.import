@@ -2,9 +2,9 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cy7layybhln3v"
-path.s3tc="res://.godot/imported/chute_onca.png-7359534ffad75acf9e3cb645eea072e7.s3tc.ctex"
-path.etc2="res://.godot/imported/chute_onca.png-7359534ffad75acf9e3cb645eea072e7.etc2.ctex"
+uid="uid://mh06vdqgpk1l"
+path.s3tc="res://.godot/imported/chute_uniao.png-fe7dbbebf4b5b904409be79185834adf.s3tc.ctex"
+path.etc2="res://.godot/imported/chute_uniao.png-fe7dbbebf4b5b904409be79185834adf.etc2.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
@@ -12,8 +12,8 @@ metadata={
 
 [deps]
 
-source_file="res://assets/vehicles/skins/chute_onca.png"
-dest_files=["res://.godot/imported/chute_onca.png-7359534ffad75acf9e3cb645eea072e7.s3tc.ctex", "res://.godot/imported/chute_onca.png-7359534ffad75acf9e3cb645eea072e7.etc2.ctex"]
+source_file="res://assets/vehicles/skins/chute_uniao.png"
+dest_files=["res://.godot/imported/chute_uniao.png-fe7dbbebf4b5b904409be79185834adf.s3tc.ctex", "res://.godot/imported/chute_uniao.png-fe7dbbebf4b5b904409be79185834adf.etc2.ctex"]
 
 [params]
 

@@ -1,11 +1,11 @@
 """Ferramenta (roda no computador, não vai no jogo): artes dos paraquedas vendidos na loja por dinheiro.
 Mesmo formato do Marco Zero (tools/make_chute_marco.py): velame visto de cima, esticado; x = envergadura (ponta
 esquerda -> direita), y = corda (bordo de ataque em cima). Tudo desenhado aqui (numpy + PIL), desenho próprio:
-  - onca: pelagem dourada com rosetas de onça-pintada (anel quebrado com pintas no meio);
+  - amor, paz, esperanca, uniao: grafites de muro sem letras, com símbolos de significado bom (coração em 3D;
+    símbolo da paz com arco-íris e flores; sol nascendo e broto rompendo o concreto; gente de todas as cores de
+    mãos dadas em volta do mundo);
   - nebulosa: espaço com nuvem de gás colorida, estrelas, planeta com anel, lua e cometa;
   - magma: placas de rocha preta com rachaduras e rios de lava brilhando, faíscas;
-  - arara: duas asas de arara (penas vermelhas no bordo de ataque, amarelas e verdes no meio, azuis atrás);
-  - granulado: cobertura rosa escorrendo por cima da massa dourada, com granulado colorido;
   - bandeirada: quadriculado de chegada balançando nas pontas, faixas de velocidade e o número 77;
   - folia: roxo de carnaval com lantejoulas douradas, serpentinas, confete e máscara com plumas.
 Gera assets/vehicles/skins/chute_<id>.png (2048 x 576).
@@ -185,85 +185,6 @@ def finish(img, name, edge=None, seam=0.12):
 
 
 # =====================================================================================================
-# ONÇA DOURADA: pelo dourado (mais claro embaixo, no meio) com rosetas: anel quebrado de manchas pretas com o meio
-# mais escuro e pintinhas dentro; pintas soltas entre elas
-# =====================================================================================================
-def onca():
-    rng = random.Random(7)
-    img = np.zeros((H, W, 3), np.float32)
-    belly = np.clip(1 - (np.abs(U - 0.5) * 1.6) ** 2, 0, 1) * np.clip(V * 1.2, 0, 1)
-    base = mix((196, 118, 34), (240, 196, 112), belly * 0.85)
-    base *= (0.9 + 0.18 * fbm(14, 5, 3)[..., None])
-    # pelo: riscos finos na direção da corda
-    fur = A(Image.effect_noise((W // 2, H // 6), 70).resize((W, H), Image.BICUBIC))
-    base *= (0.93 + 0.12 * fur[..., None])
-    img[:] = base
-    # rosetas numa grade hexagonal tremida
-    sp = 138
-    cents = []
-    row = 0
-    y = 40.0
-    while y < H0 + 60:
-        off = (sp / 2) if row % 2 else 0
-        x = -40.0 + off
-        while x < W0 + 60:
-            cents.append((x + rng.uniform(-34, 34), y + rng.uniform(-26, 26)))
-            x += sp * rng.uniform(0.92, 1.1)
-        y += sp * 0.8
-        row += 1
-    ring = Image.new("L", (W, H), 0)
-    inner = Image.new("L", (W, H), 0)
-    dots = Image.new("L", (W, H), 0)
-    dr, di, dd = ImageDraw.Draw(ring), ImageDraw.Draw(inner), ImageDraw.Draw(dots)
-    for (x, y) in cents:
-        tip = abs(x / W0 - 0.5) * 2
-        s = rng.uniform(0.8, 1.15) * (1.0 - 0.2 * tip ** 2)
-        R = 46 * s
-        asp = rng.uniform(0.72, 0.95)
-        rot = rng.uniform(-0.6, 0.6)
-        f1, f2, k1, k2 = rng.uniform(0, 6.28), rng.uniform(0, 6.28), rng.uniform(0.08, 0.16), rng.uniform(0.04, 0.1)
-
-        def at(aa, sc=1.0):
-            rr = R * sc * (1 + k1 * math.sin(2 * aa + f1) + k2 * math.sin(3 * aa + f2))
-            px, py = math.cos(aa) * rr, math.sin(aa) * rr * asp
-            return (x + px * math.cos(rot) - py * math.sin(rot), y + px * math.sin(rot) + py * math.cos(rot))
-        di.polygon([P(*at(q / 40 * 6.28, 0.9)) for q in range(40)], fill=255)
-        # anel: 3 a 5 arcos grossos e tortos com pontas finas e falhas entre eles
-        k = rng.randint(3, 5)
-        a = rng.uniform(0, 6.28)
-        for j in range(k):
-            span = 6.28 / k * rng.uniform(0.6, 0.88)
-            pts = [at(a + span * q / 15, 1.0 + rng.uniform(-0.05, 0.05)) for q in range(16)]
-            wmax = R * rng.uniform(0.34, 0.46)
-            ph = rng.uniform(0, 3)
-            dr.polygon([P(*p) for p in tube(pts, 0, 0, lambda t: wmax * (0.2 + 0.8 * math.sin(math.pi * t) ** 0.6) * (0.85 + 0.15 * math.sin(t * 9 + ph)))], fill=255)
-            a += 6.28 / k
-        # pintinhas no meio: nenhuma, uma ou duas, soltas
-        nd = rng.choices([0, 1, 2], [0.3, 0.45, 0.25])[0]
-        for j in range(nd):
-            blob(dd, x + rng.uniform(-R, R) * 0.4, y + rng.uniform(-R, R) * asp * 0.4, R * rng.uniform(0.08, 0.13), R * rng.uniform(0.07, 0.1), rng, jit=0.3, rot=rng.uniform(0, 3))
-        # pintas soltas em volta
-        for j in range(rng.randint(2, 4)):
-            a2 = rng.uniform(0, 6.28)
-            d2 = rng.uniform(1.5, 1.8)
-            blob(dd, x + math.cos(a2) * R * d2, y + math.sin(a2) * R * asp * d2, R * rng.uniform(0.1, 0.18), R * rng.uniform(0.08, 0.13), rng, jit=0.4, rot=rng.uniform(0, 3))
-    rough = fbm(260, 77, 2)
-    ring_m = A(ring.filter(ImageFilter.GaussianBlur(2.0 * SS)))
-    ring_m = np.clip((ring_m + (rough - 0.5) * 0.5 - 0.4) * 5, 0, 1)
-    inner_m = soft(A(inner), 2.0)
-    dots_m = np.clip((soft(A(dots), 1.0) - 0.3) * 3, 0, 1)
-    paint(img, inner_m * 0.5, (160, 78, 16))
-    paint(img, dots_m, (22, 14, 8))
-    paint(img, ring_m, (20, 13, 8))
-    # brilho dourado nas pontas do pelo (por cima de tudo, bem leve)
-    img *= (0.96 + 0.08 * fur[..., None])
-    # faixa preta com fio dourado no bordo de ataque
-    img[: 20 * SS] = C((18, 12, 8))
-    img[14 * SS: 17 * SS] = C((230, 176, 60))
-    finish(img, "onca", edge=None)
-
-
-# =====================================================================================================
 # NEBULOSA: espaço escuro com uma nuvem de gás (magenta, roxo e ciano) atravessando o velame, faixas de poeira,
 # estrelas (pontinhos, médias com brilho e algumas com cruz), planeta listrado com anel, lua e cometa
 # =====================================================================================================
@@ -435,174 +356,6 @@ def magma():
     img[: 18 * SS] = C((20, 14, 12))
     img[13 * SS: 16 * SS] = C((255, 120, 20))
     finish(img, "magma", edge=None, seam=0.1)
-
-
-# =====================================================================================================
-# ARARA: as duas asas abertas, uma de cada lado do meio. Penas desenhadas uma a uma, de trás para a frente (cada
-# fileira cobre a de trás): azuis compridas atrás (abrindo em leque nas pontas), amarelas com ponta verde no meio e
-# penas pequenas vermelhas como escamas no bordo de ataque
-# =====================================================================================================
-PAD = 200
-
-
-def feather(canvas, bx, by, ang, ln, wd, col, tip_col=None, outer=0.75, seed=0, shadow=0.35):
-    """pena com base em (bx, by) apontando para ang (rad; 0 = +x, pi/2 = +y = para trás), em px de desenho"""
-    rr = random.Random(seed)
-    dx, dy = math.cos(ang), math.sin(ang)
-    corners = [(bx + dx * s_ + -dy * q, by + dy * s_ + dx * q) for s_ in (0, ln) for q in (-wd, wd)]
-    x0 = int(math.floor(min(c[0] for c in corners) - 8)) * SS
-    y0 = int(math.floor(min(c[1] for c in corners) - 8)) * SS
-    x1 = int(math.ceil(max(c[0] for c in corners) + 12)) * SS
-    y1 = int(math.ceil(max(c[1] for c in corners) + 14)) * SS
-    py, px = np.mgrid[y0:y1, x0:x1].astype(np.float32)
-    px = px / SS - bx
-    py = py / SS - by
-    s_ = px * dx + py * dy
-    q = -px * dy + py * dx
-    t = s_ / ln
-    side = np.where(q < 0, outer, 1.0)
-    prof = np.clip(t / 0.1, 0, 1) ** 0.6 * np.sqrt(np.clip(1 - np.clip((t - 0.5) / 0.5, 0, 1) ** 2, 0, 1))
-    hw = wd * 0.5 * prof * side
-    inside = np.clip((hw - np.abs(q)) * SS * 0.8, 0, 1) * (t >= 0) * (t <= 1)
-    # cor: a da pena, a ponta puxando para outra; bordas e ponta mais escuras; haste clara; barbas finas
-    c = C(col) * rr.uniform(0.92, 1.08)
-    if tip_col is not None:
-        k = np.clip((t - 0.55) / 0.4, 0, 1)[..., None]
-        rgb = c * (1 - k) + C(tip_col) * k
-    else:
-        rgb = np.broadcast_to(c, t.shape + (3,)).copy()
-    edge = np.clip(np.abs(q) / np.maximum(hw, 0.5), 0, 1)
-    rgb = rgb * (1.0 - 0.28 * edge[..., None] ** 3) * (1.0 - 0.18 * np.clip((t - 0.75) / 0.25, 0, 1)[..., None])
-    barbs = 0.5 + 0.5 * np.sin((s_ * 0.55 + np.abs(q) * 0.85) * 1.3)
-    rgb = rgb * (0.94 + 0.08 * barbs[..., None])
-    shaft = np.clip(1.4 - np.abs(q) * 1.1, 0, 1) * (t < 0.92)
-    rgb = rgb * (1 - shaft[..., None] * 0.45) + C((250, 245, 230)) * shaft[..., None] * 0.45
-    # contorno escuro
-    rim = np.clip((np.abs(q) - (hw - 1.3)) * 2, 0, 1) * inside
-    rgb = rgb * (1 - rim[..., None] * 0.6)
-    a = inside
-    if shadow > 0:
-        sh = Image.fromarray((a * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(3 * SS))
-        sh = np.roll(np.asarray(sh, np.float32) / 255.0, (int(4 * SS), int(2 * SS)), axis=(0, 1)) * shadow
-        shp = np.zeros(sh.shape + (4,), np.uint8)
-        shp[..., 3] = (sh * 255).astype(np.uint8)
-        canvas.alpha_composite(Image.fromarray(shp, "RGBA"), dest=(x0 + PAD * SS, y0 + PAD * SS))
-    out = np.zeros(t.shape + (4,), np.uint8)
-    out[..., :3] = (np.clip(rgb, 0, 1) * 255).astype(np.uint8)
-    out[..., 3] = (a * 255).astype(np.uint8)
-    canvas.alpha_composite(Image.fromarray(out, "RGBA"), dest=(x0 + PAD * SS, y0 + PAD * SS))
-
-
-def arara():
-    rng = random.Random(41)
-    canvas = Image.new("RGBA", (W + 2 * PAD * SS, H + 2 * PAD * SS), (10, 26, 78, 255))
-    n = 0
-
-    def wing_rows(rows):
-        nonlocal n
-        for (ybase, ln, wd, gap, col, tip, tilt0, tilt1, drop) in rows:
-            for side in (-1, 1):
-                x = 1024 + side * 6
-                while abs(x - 1024) < 1080:
-                    f = abs(x - 1024) / 1024.0
-                    tilt = math.radians(tilt0 + (tilt1 - tilt0) * f ** 1.4)
-                    ang = math.pi / 2 + side * tilt
-                    yb = ybase - drop * f ** 2 + rng.uniform(-4, 4)
-                    cc = col(f) if callable(col) else col
-                    tc = tip(f) if callable(tip) else tip
-                    feather(canvas, x, yb, ang, ln * rng.uniform(0.94, 1.06) * (1 + 0.12 * f * (ln > 200)), wd, cc, tc,
-                            outer=0.72, seed=n)
-                    n += 1
-                    x += side * gap * rng.uniform(0.9, 1.1)
-
-    blue = lambda f: (int(30 - 12 * f), int(96 - 40 * f), int(206 - 70 * f))
-    navy = lambda f: (int(14 + 6 * f), int(40 + 10 * f), int(118 - 20 * f))
-    wing_rows([
-        # azuis compridas (atrás de tudo), chegando ao bordo de fuga em toda a envergadura
-        (372, 250, 50, 42, navy, (8, 22, 70), 6, 30, 40),
-        (318, 300, 50, 40, blue, navy, 6, 34, 50),
-        (262, 280, 46, 38, lambda f: (36, int(116 - 40 * f), int(214 - 60 * f)), blue, 6, 32, 50),
-        # amarelas com ponta verde
-        (206, 150, 40, 33, (255, 204, 32), (52, 160, 64), 5, 28, 40),
-        (166, 118, 36, 30, (255, 214, 44), (110, 178, 52), 5, 26, 34),
-    ])
-    red = lambda f: (int(214 - 20 * f), int(30 + 6 * f), int(24 + 6 * f))
-    rows = []
-    for k, yb in enumerate([124, 96, 68, 42, 16, -10]):
-        rows.append((yb, 74 - k * 3, 30, 23, red, (150, 14, 16), 4, 22, 26))
-    wing_rows(rows)
-    full = np.asarray(canvas, np.float32)[PAD * SS:PAD * SS + H, PAD * SS:PAD * SS + W, :3] / 255.0
-    img = full.copy()
-    finish(img, "arara", edge=(190, 22, 20), seam=0.08)
-
-
-# =====================================================================================================
-# GRANULADO: massa dourada embaixo, cobertura rosa brilhante por cima (escorrendo em gotas grossas) e granulado
-# colorido espalhado na cobertura
-# =====================================================================================================
-def granulado():
-    rng = random.Random(53)
-    img = np.zeros((H, W, 3), np.float32)
-    dough = mix((226, 152, 70), (150, 82, 32), np.clip(V * 1.1, 0, 1))
-    dough *= (0.9 + 0.16 * fbm(60, 61, 4)[..., None])
-    pores = np.clip((fbm(240, 62, 2) - 0.66) * 7, 0, 1)
-    dough *= (1 - 0.35 * pores[..., None])
-    img[:] = dough
-    yb = 300 + 26 * np.sin(X * 0.011 + 0.5) + 16 * np.sin(X * 0.029 + 2.0)
-    glaze = (Y < yb).astype(np.float32)
-
-    def drips(d):
-        x = rng.uniform(20, 80)
-        while x < W0:
-            w = rng.uniform(28, 52)
-            ln = rng.uniform(40, 180)
-            y0 = 300 + 26 * math.sin(x * 0.011 + 0.5) + 16 * math.sin(x * 0.029 + 2.0)
-            d.rounded_rectangle([P(x - w / 2, y0 - 30), P(x + w / 2, y0 + ln)], radius=int(w * SS / 2), fill=255)
-            d.ellipse([P(x - w * 0.62, y0 + ln - w * 0.7), P(x + w * 0.62, y0 + ln + w * 0.45)], fill=255)
-            x += rng.uniform(70, 150)
-    gl = np.maximum(glaze, mask_draw(drips))
-    gl = np.clip((soft(gl, 5) - 0.5) * 8, 0, 1)
-    # sombra da cobertura na massa
-    paint(img, soft(shift(gl, 3, 8), 5) * (1 - gl) * 0.55, (70, 30, 10))
-    gcol = mix((255, 150, 200), (246, 92, 164), np.clip(V * 1.6, 0, 1))
-    inner = soft(gl, 8)
-    gcol = gcol * (0.86 + 0.14 * np.clip((inner - 0.5) * 2, 0, 1))[..., None]
-    paint(img, gl, gcol)
-    # brilho: borda clara por dentro, faixas largas e pontos
-    lip = gl * (1 - shrink(gl, 3)) * 0.0 + (shrink(gl, 4) - shrink(gl, 7)) * 0.5
-    add(img, np.clip(lip, 0, 1) * 0.35, (255, 220, 240))
-    streak = np.exp(-((Y - (60 + 24 * np.sin(X * 0.004))) / 14) ** 2) * 0.35 + np.exp(-((Y - (150 + 30 * np.sin(X * 0.003 + 1))) / 9) ** 2) * 0.22
-    add(img, streak * shrink(gl, 6) * (0.6 + 0.4 * fbm(10, 63, 2)), (255, 235, 245))
-    # granulado
-    cols = [(250, 250, 245), (255, 214, 40), (90, 190, 255), (110, 230, 150), (255, 140, 40), (170, 110, 240), (240, 50, 70)]
-    inside = shrink(gl, 10)
-    layers = [Image.new("L", (W, H), 0) for _ in cols]
-    hl = Image.new("L", (W, H), 0)
-    draws = [ImageDraw.Draw(l) for l in layers]
-    dh = ImageDraw.Draw(hl)
-    for _ in range(900):
-        x, y = rng.uniform(10, W0 - 10), rng.uniform(16, 480)
-        if inside[int(y * SS), int(x * SS)] < 0.99:
-            continue
-        a = rng.uniform(0, math.pi)
-        ln = rng.uniform(18, 27)
-        w = rng.uniform(6, 7.5)
-        ca, sa = math.cos(a), math.sin(a)
-        p0 = (x - ca * ln / 2, y - sa * ln / 2)
-        p1 = (x + ca * ln / 2, y + sa * ln / 2)
-        k = rng.randrange(len(cols))
-        draws[k].line([P(*p0), P(*p1)], fill=255, width=int(w * SS))
-        for pp in (p0, p1):
-            draws[k].ellipse([P(pp[0] - w / 2, pp[1] - w / 2), P(pp[0] + w / 2, pp[1] + w / 2)], fill=255)
-    allm = np.zeros((H, W), np.float32)
-    for l in layers:
-        allm = np.maximum(allm, A(l))
-    paint(img, soft(shift(allm, 2, 3), 1.2) * 0.45, (120, 30, 70))
-    for l, c in zip(layers, cols):
-        paint(img, A(l), c)
-    paint(img, allm * (1 - shift(allm, 1.5, 2)) * 0.55, (255, 255, 255))
-    img[: 8 * SS] = C((255, 170, 210))
-    finish(img, "granulado", edge=None, seam=0.1)
 
 
 # =====================================================================================================
@@ -820,8 +573,664 @@ def folia():
     finish(img, "folia", edge=None, seam=0.1)
 
 
-SKINS = {"onca": onca, "nebulosa": nebulosa, "magma": magma, "arara": arara,
-         "granulado": granulado, "bandeirada": bandeirada, "folia": folia}
+# =====================================================================================================
+# GRAFITES (desenhos, sem letras): símbolos de significado bom pintados como grafite de muro — contorno preto e
+# branco grosso, bloco 3D, escorridos, brilhos, respingos, setas e névoa de spray. Tudo desenhado aqui.
+# =====================================================================================================
+def grad(t, cols):
+    """cores em sequência ao longo de t (0..1)"""
+    t = np.clip(t, 0, 1)
+    xs = np.linspace(0, 1, len(cols))
+    cs = np.array(cols, np.float32) / 255.0
+    return np.stack([np.interp(t, xs, cs[:, j]) for j in range(3)], -1).astype(np.float32)
+
+
+def extrude(m, dx, dy, n):
+    """bloco 3D: a máscara arrastada n passos de (dx, dy), sem a própria máscara"""
+    e = np.zeros_like(m)
+    for k in range(1, n + 1):
+        e = np.maximum(e, shift(m, dx * k, dy * k))
+    return np.clip(e - m, 0, 1)
+
+
+def outl(img, m, rs=(13, 10, 4), cols=(INK, WHITE, INK), shadow=0.55, sd=(8, 10)):
+    """contornos de grafite (de fora para dentro) com sombra no muro"""
+    if shadow:
+        paint(img, soft(shift(grow(m, rs[0]), sd[0], sd[1]), 6) * shadow, (0, 0, 0))
+    for r, c in zip(rs, cols):
+        paint(img, grow(m, r), c)
+
+
+def gloss(img, m, r=8, k=0.9, dx=6, dy=8):
+    """brilho em meia-lua do lado de cima/esquerda"""
+    s = shrink(m, r)
+    paint(img, soft(s * (1 - shift(s, dx, dy)), 0.8) * k, WHITE)
+
+
+def drips_at(m, xs, rng, ln=(20, 70), wd=(8, 13)):
+    """escorridos de tinta saindo do pé da forma, nas colunas xs"""
+    def f(d):
+        for x in xs:
+            ys = np.nonzero(m[:, int(x * SS)] > 0.5)[0]
+            if len(ys) == 0:
+                continue
+            bot = ys.max() / SS
+            l_, w_ = rng.uniform(*ln), rng.uniform(*wd)
+            d.rounded_rectangle([P(x - w_ / 2, bot - 10), P(x + w_ / 2, bot + l_)], radius=int(w_ * SS / 2), fill=255)
+            d.ellipse([P(x - w_ * 0.85, bot + l_ - w_ * 0.7), P(x + w_ * 0.85, bot + l_ + w_)], fill=255)
+    return mask_draw(f)
+
+
+def mist(img, hx, hy, r, col, k, glow=False):
+    """névoa de spray redonda (hx, hy em 0..1)"""
+    d = ((U - hx) / r) ** 2 + ((V - hy) * 0.28 / r) ** 2
+    (add if glow else paint)(img, np.exp(-d * 2.0) * k, col)
+
+
+def splats(rng, n, area=(0, 0, W0, H0), rmax=7.0):
+    """respingos de tinta"""
+    def f(d):
+        for _ in range(n):
+            x, y = rng.uniform(area[0], area[2]), rng.uniform(area[1], area[3])
+            r = rng.random() ** 3 * rmax + 1.2
+            d.ellipse([P(x - r, y - r), P(x + r, y + r)], fill=255)
+    return mask_draw(f)
+
+
+def grain(sigma=50):
+    return A(Image.effect_noise((W // 2, H // 2), sigma).resize((W, H), Image.BILINEAR))
+
+
+def bricks(img, bh=30, bw=78, k=0.25):
+    """muro de tijolos discreto"""
+    row = np.floor(Y / bh)
+    bx = (X + (row % 2) * bw / 2) % bw
+    mortar = (((Y % bh) < 3) | (bx < 3)).astype(np.float32)
+    bid = row * 97 + np.floor((X + (row % 2) * bw / 2) / bw)
+    tone = (np.sin(bid * 12.9898) * 43758.5453) % 1.0
+    img *= (0.9 + 0.12 * tone[..., None]) * (1 - k * mortar[..., None])
+
+
+def halftone(cell, amount):
+    """retícula de pontinhos (amount 0..1 = tamanho do ponto)"""
+    gx = (X % cell) - cell / 2
+    gy = ((Y + (np.floor(X / cell) % 2) * cell / 2) % cell) - cell / 2
+    return np.clip(amount * cell * 0.4 - np.sqrt(gx * gx + gy * gy) + 0.5, 0, 1)
+
+
+def brush(img, path, w, col, alpha=0.9):
+    """pincelada larga de spray, com estrias"""
+    pts = bez(path, 30)
+    m = mask_draw(lambda d: d.polygon([P(*p) for p in tube(pts, 0, 0, lambda t: w * (0.35 + 0.65 * math.sin(math.pi * min(1, t * 1.15)) ** 0.5))], fill=255))
+    streak = A(Image.effect_noise((W // 40, H // 2), 60).resize((W, H), Image.BICUBIC))
+    m = soft(m, 1.5) * (0.72 + 0.28 * streak)
+    paint(img, shift(m, 6, 7) * 0.4, INK)
+    paint(img, m * alpha, col)
+
+
+def arrow_mask(path, w):
+    """seta de grafite: corpo afinando e ponta triangular"""
+    def f(d):
+        pts = bez(path, 20)
+        d.polygon([P(*p) for p in tube(pts, w, w * 0.75)], fill=255)
+        ex, ey = pts[-1]
+        a = math.atan2(ey - pts[-4][1], ex - pts[-4][0])
+        tip = (ex + math.cos(a) * w * 1.7, ey + math.sin(a) * w * 1.7)
+        l = (ex + math.cos(a + 1.57) * w * 1.3 - math.cos(a) * w * 0.3, ey + math.sin(a + 1.57) * w * 1.3 - math.sin(a) * w * 0.3)
+        r = (ex - math.cos(a + 1.57) * w * 1.3 - math.cos(a) * w * 0.3, ey - math.sin(a + 1.57) * w * 1.3 - math.sin(a) * w * 0.3)
+        d.polygon([P(*tip), P(*l), P(*r)], fill=255)
+    return mask_draw(f)
+
+
+def capsule(d, p0, p1, w, fill=255):
+    """traço de ponta redonda (p0, p1 já em pixels da imagem grande)"""
+    r = w * SS / 2
+    d.line([p0, p1], fill=fill, width=max(1, int(w * SS)))
+    for (x, y) in (p0, p1):
+        d.ellipse([x - r, y - r, x + r, y + r], fill=fill)
+
+
+def heart(d, x, y, r, rot=0.0, fill=255):
+    pts = []
+    for k in range(72):
+        t = k / 72 * 2 * math.pi
+        hx = math.sin(t) ** 3 * r
+        hy = -(13 * math.cos(t) - 5 * math.cos(2 * t) - 2 * math.cos(3 * t) - math.cos(4 * t)) / 16 * r - r * 0.15
+        pts.append(P(x + hx * math.cos(rot) - hy * math.sin(rot), y + hx * math.sin(rot) + hy * math.cos(rot)))
+    d.polygon(pts, fill=fill)
+
+
+def cloud(d, x, y, w, h, rng, fill=255):
+    """nuvem de desenho: base achatada e bolotas em cima"""
+    d.ellipse([P(x - w / 2, y - h * 0.3), P(x + w / 2, y + h * 0.3)], fill=fill)
+    nb = max(3, int(w / h * 1.6))
+    for i in range(nb):
+        t = (i + 0.5) / nb
+        r = h * (0.3 + 0.38 * math.sin(math.pi * t) ** 0.7) * rng.uniform(0.85, 1.12)
+        bx, by = x - w / 2 + w * (0.1 + 0.8 * t), y - h * 0.05 - r * 0.55
+        d.ellipse([P(bx - r, by - r), P(bx + r, by + r)], fill=fill)
+
+
+def leaf(d, x, y, ln, wd, ang, fill=255):
+    """folha (pontuda nas duas pontas) saindo de (x, y)"""
+    ca, sa = math.cos(ang), math.sin(ang)
+    side = [(t * ln, wd * 0.5 * math.sin(math.pi * t) ** 0.75) for t in np.linspace(0, 1, 30)]
+    pts = side + [(px, -py) for px, py in side[::-1]]
+    d.polygon([P(x + px * ca - py * sa, y + px * sa + py * ca) for px, py in pts], fill=fill)
+
+
+def paint_flower(img, cx, cy, r, n, col, ccol, rot=0.0, pw=0.34):
+    """flor de grafite: pétalas com contorno, riscos entre elas e miolo"""
+    def f(d):
+        for i in range(n):
+            a = rot + i / n * 2 * math.pi
+            ca, sa = math.cos(a), math.sin(a)
+            pts = []
+            for k in range(28):
+                t = k / 28 * 2 * math.pi
+                ex, ey = r * 0.55 + r * 0.45 * math.cos(t), r * pw * math.sin(t)
+                pts.append(P(cx + ex * ca - ey * sa, cy + ex * sa + ey * ca))
+            d.polygon(pts, fill=255)
+    pet = mask_draw(f)
+    ctr = mask_draw(lambda d: d.ellipse([P(cx - r * 0.3, cy - r * 0.3), P(cx + r * 0.3, cy + r * 0.3)], fill=255))
+    paint(img, soft(shift(grow(pet, 4), 5, 7), 4) * 0.45, (0, 0, 0))
+    paint(img, grow(pet, 4), INK)
+    c = np.array(col, np.float32)
+    light = tuple(int(v) for v in c + (255 - c) * 0.55)
+    paint(img, pet, mix(light, col, np.clip(np.hypot(X - cx, Y - cy) / r, 0, 1)))
+    sep = mask_draw(lambda d: [d.line([P(cx, cy), P(cx + math.cos(rot + (i + 0.5) / n * 2 * math.pi) * r * 0.62,
+                                                     cy + math.sin(rot + (i + 0.5) / n * 2 * math.pi) * r * 0.62)],
+                                      fill=255, width=int(max(2, r * 0.05) * SS)) for i in range(n)])
+    paint(img, sep * pet, INK)
+    paint(img, pet * (1 - shift(pet, 3, 4)) * 0.5, WHITE)
+    paint(img, grow(ctr, 3), INK)
+    paint(img, ctr, ccol)
+    paint(img, ctr * (1 - shift(ctr, 3, 3)) * 0.6, WHITE)
+
+
+def peace(cx, cy, R):
+    """símbolo da paz: (disco inteiro, símbolo)"""
+    dx, dy = X - cx, Y - cy
+    dist = np.hypot(dx, dy)
+    t = 0.17 * R
+    disc = np.clip((R - dist) * SS * 0.5, 0, 1)
+    ring = disc * np.clip((dist - (R - t)) * SS * 0.5, 0, 1)
+    inner = np.clip((R - t * 0.5 - dist) * SS * 0.5, 0, 1)
+    s2 = math.sqrt(0.5)
+    vline = np.clip((t / 2 - np.abs(dx)) * SS * 0.5, 0, 1)
+    d1 = np.clip((t / 2 - np.abs(dx + dy) * s2) * SS * 0.5, 0, 1) * ((dy - dx) > 0)
+    d2 = np.clip((t / 2 - np.abs(dx - dy) * s2) * SS * 0.5, 0, 1) * ((dx + dy) > 0)
+    return disc, np.maximum(ring, np.maximum(vline, np.maximum(d1, d2)) * inner)
+
+
+def person(d, x, yb, dress=False, fill=255):
+    """pessoa de mãos dadas (boneco de papel): x = meio, yb = pés; mãos em x-64 e x+64"""
+    d.ellipse([P(x - 28, yb - 274), P(x + 28, yb - 218)], fill=fill)
+    d.polygon([P(x - 30, yb - 210), P(x + 30, yb - 210), P(x + 24, yb - 128), P(x - 24, yb - 128)], fill=fill)
+    for s in (-1, 1):
+        d.ellipse([P(x + s * 24 - 12, yb - 216), P(x + s * 24 + 12, yb - 192)], fill=fill)
+        capsule(d, P(x + s * 24, yb - 204), P(x + s * 64, yb - 170), 20, fill)
+        d.ellipse([P(x + s * 64 - 12, yb - 182), P(x + s * 64 + 12, yb - 158)], fill=fill)
+        capsule(d, P(x + s * 12, yb - 134), P(x + s * 22, yb - 14), 22, fill)
+        d.ellipse([P(x + s * 26 - 15, yb - 17), P(x + s * 26 + 15, yb + 1)], fill=fill)
+    if dress:
+        d.polygon([P(x - 24, yb - 150), P(x + 24, yb - 150), P(x + 46, yb - 62), P(x - 46, yb - 62)], fill=fill)
+
+
+# ---------------------------------------------------------------------------------------------------
+# AMOR: muro de tijolos roxo com raios saindo do meio; coração gordo em 3D (rosa -> vermelho, brilho, escorridos)
+# em cima de uma explosão amarela, setas ciano saindo para os lados e setinhas rosa subindo; coraçõezinhos
+# voando; nas pontas, dois corações juntos. Sem letras.
+# ---------------------------------------------------------------------------------------------------
+def amor():
+    rng = random.Random(301)
+    PINK, PINK_L, RED, RED_D = (255, 96, 156), (255, 186, 212), (236, 30, 72), (140, 8, 48)
+    PURP, PURP_D, CYAN, CYAN_D = (122, 46, 184), (44, 12, 78), (30, 220, 240), (10, 120, 160)
+    YEL, ORA = (255, 224, 46), (255, 140, 30)
+    CX, CY = 1024, 286
+    img = np.zeros((H, W, 3), np.float32)
+    img[:] = mix((24, 16, 38), (54, 34, 74), fbm(60, 303, 4) * 1.3 - 0.15)
+    bricks(img)
+    img *= (0.9 + 0.2 * grain(50)[..., None])
+    ang = np.arctan2(Y - CY, X - CX)
+    rays = (np.sin(ang * 14) > 0.15).astype(np.float32)
+    fall = np.clip(1 - np.hypot(X - CX, (Y - CY) * 1.6) / 900, 0, 1)
+    paint(img, soft(rays, 1) * fall * 0.35, (100, 38, 156))
+    for hx, hy, r, col, k in [(0.5, 0.5, 0.2, (255, 60, 150), 0.25), (0.22, 0.6, 0.15, CYAN, 0.16),
+                              (0.78, 0.6, 0.15, CYAN, 0.16), (0.07, 0.45, 0.1, (255, 60, 150), 0.3),
+                              (0.93, 0.45, 0.1, (255, 60, 150), 0.3)]:
+        mist(img, hx, hy, r, col, k)
+    paint(img, halftone(13, np.clip((np.abs(U - 0.5) - 0.28) / 0.2, 0, 1)) * 0.35, PINK)
+    for col in (PINK, CYAN, YEL, WHITE):
+        paint(img, splats(rng, 30) * 0.8, col)
+    sp = mask_draw(lambda d: [sparkle(d, rng.uniform(40, 2000), rng.uniform(30, 550), rng.uniform(5, 12)) for _ in range(24)])
+    paint(img, sp * 0.9, WHITE)
+
+    # explosão atrás do coração (duas camadas)
+    def burst(d, r0, r1, n, ys, rot):
+        pts = []
+        for i in range(n * 2):
+            a = rot + i / (n * 2) * 2 * math.pi
+            r = (r1 if i % 2 == 0 else r0) * (1 + 0.08 * math.sin(i * 2.3))
+            pts.append(P(CX + math.cos(a) * r, CY + 8 + math.sin(a) * r * ys))
+        d.polygon(pts, fill=255)
+    b1 = mask_draw(lambda d: burst(d, 186, 280, 16, 0.84, 0.1))
+    b2 = mask_draw(lambda d: burst(d, 150, 214, 16, 0.84, 0.3))
+    outl(img, b1, (6,), (INK,), 0.5)
+    rd = np.clip(np.hypot(X - CX, (Y - CY) / 0.84) / 280, 0, 1)
+    paint(img, b1, grad(rd, [YEL, YEL, ORA]))
+    paint(img, halftone(11, np.clip(rd * 1.4 - 0.5, 0, 1)) * b1 * 0.45, (230, 90, 20))
+    paint(img, grow(b2, 3) * (1 - b2) * 0.8, ORA)
+    paint(img, b2, grad(rd, [(255, 250, 210), (255, 238, 120)]))
+
+    # setas (atrás do coração)
+    big = np.maximum(arrow_mask([(CX - 110, CY + 70), (CX - 300, CY + 150), (CX - 470, CY + 100), (CX - 560, CY - 10),
+                                 (CX - 640, CY - 60)], 30),
+                     arrow_mask([(CX + 110, CY - 50), (CX + 300, CY - 150), (CX + 470, CY - 100), (CX + 560, CY + 10),
+                                 (CX + 640, CY + 60)], 30))
+    small = np.maximum(arrow_mask([(CX - 70, CY - 90), (CX - 130, CY - 170), (CX - 220, CY - 196)], 17),
+                       arrow_mask([(CX + 80, CY - 100), (CX + 150, CY - 170), (CX + 240, CY - 186)], 17))
+    arr = np.maximum(big, small)
+    outl(img, arr, (11, 8, 3))
+    paint(img, big, grad((np.abs(X - CX) - 100) / 600, [CYAN, (120, 240, 255), CYAN, CYAN_D]))
+    paint(img, small, PINK)
+    gloss(img, arr, 3, 0.8, 3, 4)
+
+    # coraçõezinhos voando
+    for x, y, r, col, rot in [(560, 120, 34, PINK, -0.3), (690, 502, 26, RED, 0.2), (1450, 72, 30, CYAN, 0.25),
+                              (1500, 476, 36, PINK, -0.2), (440, 56, 18, WHITE, 0.1), (1236, 520, 20, YEL, -0.1),
+                              (420, 480, 22, YEL, 0.3), (1640, 150, 24, WHITE, -0.3), (330, 110, 16, PINK, 0.2),
+                              (1720, 470, 18, YEL, -0.2), (1350, 420, 18, WHITE, 0.2), (700, 210, 16, YEL, -0.2)]:
+        m = mask_draw(lambda d: heart(d, x, y, r, rot))
+        outl(img, m, (4,), (INK,), 0.45, (4, 6))
+        paint(img, m, col)
+        paint(img, m * (1 - shift(m, 3, 4)) * 0.7, WHITE)
+
+    # coração principal
+    hm = mask_draw(lambda d: heart(d, CX, CY, 150, rot=-0.08))
+    dr = drips_at(hm, [CX - 96, CX - 50, CX + 6, CX + 44, CX + 92], rng, (26, 84), (10, 15))
+    fillm = np.clip(hm + dr, 0, 1)
+    ext = np.clip(extrude(hm, 0.6, 1.0, 20) - fillm, 0, 1)
+    allp = np.clip(fillm + ext, 0, 1)
+    outl(img, allp)
+    eg = np.clip((Y - (CY - 140)) / 320, 0, 1)
+    paint(img, ext, mix(PURP, PURP_D, eg))
+    paint(img, ext * (1 - shift(ext, -2.5, -2.5)) * 0.6, INK)
+    paint(img, grow(fillm, 3) * (1 - fillm), INK)
+    paint(img, dr * (1 - hm), RED)
+    sh = np.clip((soft(hm, 22) - 0.4) * 1.9, 0, 1)
+    paint(img, hm, grad(sh, [RED_D, RED, (250, 66, 124), PINK]))
+    bub = mask_draw(lambda d: [d.ellipse([P(x - r, y - r), P(x + r, y + r)], fill=255) for x, y, r in
+                               [(rng.uniform(CX - 140, CX + 140), rng.uniform(CY + 20, CY + 140), rng.uniform(4, 11)) for _ in range(60)]])
+    paint(img, bub * shrink(hm, 6) * 0.45, PINK_L)
+    paint(img, shrink(hm, 9) * (1 - shrink(hm, 12)) * 0.75, PINK_L)
+    gloss(img, hm, 16, 0.9, 16, 20)
+    dots = mask_draw(lambda d: [d.ellipse([P(CX - 92, CY - 92), P(CX - 70, CY - 70)], fill=255),
+                                d.ellipse([P(CX - 64, CY - 104), P(CX - 54, CY - 94)], fill=255)])
+    paint(img, dots, WHITE)
+    sk = mask_draw(lambda d: [sparkle(d, CX + 110, CY - 92, 30), sparkle(d, CX - 150, CY + 30, 22), sparkle(d, CX + 40, CY + 120, 18)])
+    outl(img, sk, (3,), (INK,), 0)
+    paint(img, sk, WHITE)
+
+    # pontas: dois corações juntos, estrelas
+    def pair(cx, cy, flip):
+        a = mask_draw(lambda d: heart(d, cx - 34 * flip, cy - 14, 76, -0.3 * flip))
+        b = mask_draw(lambda d: heart(d, cx + 44 * flip, cy + 26, 64, 0.28 * flip))
+        for m, col, dark in [(a, CYAN, CYAN_D), (b, PINK, RED_D)]:
+            e = np.clip(extrude(m, 0.5, 0.9, 12) - m, 0, 1)
+            outl(img, np.maximum(m, e), (11, 8, 3))
+            paint(img, e, dark)
+            sh_ = np.clip((soft(m, 14) - 0.4) * 1.9, 0, 1)
+            c = np.array(col, np.float32)
+            paint(img, m, grad(sh_, [tuple(int(v) for v in c * 0.6), col, tuple(int(v) for v in c + (255 - c) * 0.5)]))
+            gloss(img, m, 9, 0.85, 9, 11)
+        st = mask_draw(lambda d: [star5(d, cx + dx * flip, cy + dy, rr) for dx, dy, rr in
+                                  [(-120, -150, 16), (130, -110, 12), (-140, 130, 13), (110, 160, 10)]])
+        outl(img, st, (3,), (INK,), 0)
+        paint(img, st, YEL)
+    pair(196, 300, 1)
+    pair(1852, 300, -1)
+    finish(img, "amor", edge=PINK)
+
+
+# ---------------------------------------------------------------------------------------------------
+# PAZ: céu de spray (azul -> lilás) com arco-íris atrás; no meio, o símbolo da paz branco num disco azul-marinho
+# com estrelas, bloco 3D e escorridos; nuvens nos pés do arco-íris e flores (margaridas, rosas e laranjas) na
+# frente; nas pontas, símbolo da paz pequeno com flores e nuvens. Sem letras.
+# ---------------------------------------------------------------------------------------------------
+def paz():
+    rng = random.Random(311)
+    NAVY, BLUE, BLUE_D, ICE = (16, 24, 80), (44, 118, 230), (22, 58, 150), (214, 240, 255)
+    RAIN = [(236, 40, 56), (255, 140, 24), (255, 216, 40), (60, 190, 80), (40, 140, 236), (130, 70, 210)]
+    YEL, PINK, ORA, GRN, GRN_D = (255, 216, 40), (255, 110, 170), (255, 150, 40), (60, 186, 80), (20, 100, 50)
+    CX, CY = 1024, 280
+    img = grad(V + (fbm(30, 313, 3) - 0.5) * 0.2, [(92, 164, 248), (146, 194, 255), (204, 184, 250)])
+    img *= (0.95 + 0.1 * grain(40)[..., None])
+    bricks(img, k=0.12)
+    paint(img, halftone(14, np.clip((np.abs(U - 0.5) - 0.3) / 0.2, 0, 1)) * 0.3, WHITE)
+    sp = mask_draw(lambda d: [sparkle(d, rng.uniform(30, 2010), rng.uniform(30, 300), rng.uniform(5, 12)) for _ in range(26)])
+    paint(img, sp * 0.9, WHITE)
+    paint(img, splats(rng, 60, (0, 20, W0, 560), 5) * 0.6, WHITE)
+    for col in RAIN:
+        paint(img, splats(rng, 10, (0, 20, W0, 560), 5) * 0.7, col)
+
+    # arco-íris (centro embaixo), com contorno e brilho
+    RX, RY = CX, 540
+    rr = np.hypot(X - RX, Y - RY)
+    bw_, r_out = 36, 480
+    r_in = r_out - bw_ * len(RAIN)
+    arc_all = np.clip((r_out - rr) * SS * 0.5, 0, 1) * np.clip((rr - r_in) * SS * 0.5, 0, 1)
+    outl(img, arc_all, (12, 9, 4), (INK, WHITE, INK), 0.45)
+    for i, col in enumerate(RAIN):
+        ro = r_out - i * bw_
+        m = np.clip((ro - rr) * SS * 0.5, 0, 1) * np.clip((rr - (ro - bw_)) * SS * 0.5, 0, 1)
+        paint(img, m, col)
+        paint(img, m * np.clip((rr - (ro - 9)) * SS * 0.5, 0, 1) * 0.35, WHITE)
+    paint(img, arc_all * np.clip(grain(30) - 0.5, 0, 1) * 0.25, (0, 0, 0))
+
+    # símbolo da paz
+    disc, sym = peace(CX, CY, 150)
+    dr = drips_at(disc, [CX - 70, CX - 22, CX + 30, CX + 80], rng, (24, 76), (10, 14))
+    fillm = np.clip(disc + dr, 0, 1)
+    ext = np.clip(extrude(disc, 0.6, 1.0, 18) - fillm, 0, 1)
+    outl(img, np.clip(fillm + ext, 0, 1))
+    paint(img, ext, mix(BLUE, NAVY, np.clip((Y - (CY - 150)) / 330, 0, 1)))
+    paint(img, ext * (1 - shift(ext, -2.5, -2.5)) * 0.6, INK)
+    paint(img, grow(fillm, 3) * (1 - fillm), INK)
+    paint(img, dr * (1 - disc), BLUE)
+    lt = np.clip(np.hypot(X - (CX - 50), Y - (CY - 60)) / 210, 0, 1)
+    paint(img, disc, grad(lt, [(60, 90, 200), (30, 44, 140), NAVY]))
+    st = mask_draw(lambda d: [sparkle(d, CX + rng.uniform(-120, 120), CY + rng.uniform(-120, 120), rng.uniform(4, 9)) for _ in range(18)])
+    paint(img, st * shrink(disc, 6) * 0.9, WHITE)
+    paint(img, grow(sym, 3) * disc, INK)
+    sg = np.clip((Y - (CY - 150)) / 300, 0, 1)
+    paint(img, sym, grad(sg, [WHITE, WHITE, ICE, (150, 206, 255)]))
+    paint(img, sym * (1 - shift(sym, 4, 5)) * 0.9, WHITE)
+    paint(img, shrink(sym, 6) * (1 - shrink(sym, 8)) * (Y > CY + 40) * 0.6, (120, 180, 255))
+    gloss(img, disc, 4, 0.5, 5, 6)
+    sk = mask_draw(lambda d: [sparkle(d, CX + 122, CY - 118, 30), sparkle(d, CX - 160, CY + 60, 20)])
+    outl(img, sk, (3,), (INK,), 0)
+    paint(img, sk, WHITE)
+
+    # nuvens nos pés do arco-íris
+    def cloud_paint(m):
+        outl(img, m, (5,), (NAVY,), 0.35, (8, 12))
+        paint(img, m, WHITE)
+        paint(img, m * (1 - shift(m, 0, -16)) * 0.85, (170, 200, 240))
+        paint(img, m * (1 - shift(m, -4, 6)) * 0.6, ICE)
+    cl = mask_draw(lambda d: [cloud(d, x, y, w, h, rng) for x, y, w, h in
+                              [(560, 520, 330, 130), (1488, 520, 330, 130), (420, 110, 200, 66), (1630, 96, 190, 62)]])
+    cloud_paint(cl)
+
+    # flores na frente
+    lv = mask_draw(lambda d: [leaf(d, x, y, ln, wd, a) for x, y, ln, wd, a in
+                              [(CX - 150, 470, 90, 40, math.pi + 0.5), (CX - 130, 480, 80, 36, -0.3), (CX + 140, 474, 90, 40, -0.5),
+                               (CX + 160, 486, 80, 36, math.pi + 0.3), (640, 470, 80, 36, -0.6), (1410, 470, 80, 36, math.pi + 0.6)]])
+    outl(img, lv, (4,), (INK,), 0.45, (5, 7))
+    paint(img, lv, mix((120, 220, 80), GRN, np.clip((Y - 440) / 60, 0, 1)))
+    paint(img, lv * (1 - shift(lv, 3, -4)) * 0.5, WHITE)
+    for x, y, r, n, col, cc, rot in [(CX - 150, 486, 46, 10, WHITE, YEL, 0.1), (CX + 150, 490, 42, 6, PINK, YEL, 0.3),
+                                     (CX - 60, 520, 30, 6, ORA, (255, 236, 150), 0.0), (CX + 66, 526, 30, 10, WHITE, YEL, 0.2),
+                                     (660, 470, 38, 6, PINK, YEL, 0.4), (470, 470, 30, 10, WHITE, ORA, 0.0),
+                                     (1390, 468, 38, 6, ORA, (255, 236, 150), 0.2), (1580, 472, 30, 10, WHITE, YEL, 0.3)]:
+        paint_flower(img, x, y, r, n, col, cc, rot, 0.34 if n > 6 else 0.46)
+
+    # pontas: símbolo pequeno, flores, nuvem
+    def tip(cx, flip):
+        disc_, sym_ = peace(cx, 246, 64)
+        ext_ = np.clip(extrude(disc_, 0.5, 0.9, 10) - disc_, 0, 1)
+        outl(img, np.maximum(disc_, ext_), (11, 8, 3))
+        paint(img, ext_, BLUE_D)
+        paint(img, disc_, grad(np.clip(np.hypot(X - cx + 20, Y - 226) / 90, 0, 1), [(60, 90, 200), NAVY]))
+        paint(img, grow(sym_, 2) * disc_, INK)
+        paint(img, sym_, WHITE)
+        gloss(img, disc_, 3, 0.5, 3, 4)
+        m = mask_draw(lambda d: cloud(d, cx + 10 * flip, 470, 300, 110, rng))
+        cloud_paint(m)
+        for dx, dy, r, n, col, cc in [(-70, 410, 40, 10, WHITE, YEL), (60, 400, 36, 6, PINK, YEL), (0, 470, 30, 6, ORA, (255, 236, 150))]:
+            paint_flower(img, cx + dx * flip, dy, r, n, col, cc, 0.2 * flip, 0.34 if n > 6 else 0.46)
+        st = mask_draw(lambda d: [star5(d, cx + dx * flip, dy, rr) for dx, dy, rr in [(-100, 120, 16), (110, 160, 12), (96, 300, 11)]])
+        outl(img, st, (3,), (INK,), 0)
+        paint(img, st, YEL)
+    tip(190, 1)
+    tip(1858, -1)
+    finish(img, "paz", edge=BLUE)
+
+
+# ---------------------------------------------------------------------------------------------------
+# ESPERANÇA: muro de concreto com um amanhecer pintado no meio (céu laranja -> rosa -> roxo); sol de grafite com raios
+# pontudos, bloco 3D e escorridos; na frente, um broto com duas folhas grandes saindo de uma rachadura do concreto;
+# nas pontas, plantas rompendo o concreto com uma flor no alto. Sem letras.
+# ---------------------------------------------------------------------------------------------------
+def esperanca():
+    rng = random.Random(321)
+    LIME, GRN, GRN_D, GRN_DD = (178, 246, 56), (46, 178, 70), (16, 92, 48), (8, 52, 30)
+    SUN1, SUN2, SUN3, SUN4 = (255, 250, 200), (255, 222, 60), (255, 160, 36), (236, 92, 40)
+    CX, CY = 1024, 250
+    img = np.zeros((H, W, 3), np.float32)
+    img[:] = mix((110, 112, 112), (166, 168, 164), fbm(70, 323, 4) * 1.3 - 0.15)
+    img *= (0.9 + 0.2 * grain(45)[..., None])
+    # mural do amanhecer
+    dd = np.hypot(X - CX, (Y - CY) * 1.6)
+    sky = grad(dd / 820, [(255, 240, 170), (255, 190, 100), (250, 128, 116), (176, 82, 150), (84, 56, 128)])
+    ang = np.arctan2(Y - CY, X - CX)
+    sky = sky * (1 + 0.07 * (np.sin(ang * 18) > 0)[..., None])
+    mural = np.clip((790 - np.abs(X - CX) + (fbm(40, 325, 3) - 0.5) * 170) / 36, 0, 1)
+    paint(img, mural * 0.96, sky)
+    img *= (0.94 + 0.12 * grain(30)[..., None])
+    sp = mask_draw(lambda d: [sparkle(d, rng.uniform(300, 1750), rng.uniform(30, 520), rng.uniform(5, 12)) for _ in range(24)])
+    paint(img, sp * mural * 0.9, WHITE)
+    for col in (SUN2, WHITE, (255, 120, 160)):
+        paint(img, splats(rng, 26, (300, 20, 1750, 560), 6) * 0.7 * mural, col)
+
+
+    # raios pontudos do sol (horizontais mais compridos)
+    R = 118
+
+    def rays(d, grow_=0.0):
+        for i in range(16):
+            a = i / 16 * 2 * math.pi + 0.1
+            L = (120 if i % 2 == 0 else 72) * (0.55 + 0.45 * abs(math.cos(a)))
+            r0 = R + 14
+            half = 0.11 if i % 2 == 0 else 0.08
+            tip = (CX + math.cos(a) * (r0 + L), CY + math.sin(a) * (r0 + L))
+            l = (CX + math.cos(a - half) * r0, CY + math.sin(a - half) * r0)
+            r = (CX + math.cos(a + half) * r0, CY + math.sin(a + half) * r0)
+            d.polygon([P(*tip), P(*l), P(*r)], fill=255)
+    rm = mask_draw(rays)
+    outl(img, rm, (6,), (INK,), 0.5)
+    paint(img, rm, grad(np.clip((np.hypot(X - CX, Y - CY) - R) / 140, 0, 1), [SUN2, SUN3, SUN4]))
+    paint(img, rm * (1 - shift(rm, 3, 4)) * 0.6, WHITE)
+
+    # sol
+    dist = np.hypot(X - CX, Y - CY)
+    sun = np.clip((R - dist) * SS * 0.5, 0, 1)
+    dr = np.zeros_like(sun)
+    fillm = np.clip(sun + dr, 0, 1)
+    ext = np.clip(extrude(sun, 0.6, 1.0, 16) - fillm, 0, 1)
+    outl(img, np.clip(fillm + ext, 0, 1))
+    paint(img, ext, mix(SUN4, (140, 40, 30), np.clip((Y - (CY - R)) / (2 * R + 30), 0, 1)))
+    paint(img, ext * (1 - shift(ext, -2.5, -2.5)) * 0.6, INK)
+    paint(img, grow(fillm, 3) * (1 - fillm), INK)
+    paint(img, dr * (1 - sun), SUN3)
+    lt = np.clip(np.hypot(X - (CX - 36), Y - (CY - 40)) / (R * 1.5), 0, 1)
+    paint(img, sun, grad(lt, [SUN1, SUN2, SUN2, SUN3]))
+    paint(img, np.clip((R - 26 - dist) * SS * 0.5, 0, 1) * np.clip((dist - (R - 34)) * SS * 0.5, 0, 1) * 0.6, SUN1)
+    gloss(img, sun, 12, 0.85, 12, 15)
+    sk = mask_draw(lambda d: [sparkle(d, CX + 100, CY - 100, 30), sparkle(d, CX - 140, CY + 40, 20)])
+    outl(img, sk, (3,), (INK,), 0)
+    paint(img, sk, WHITE)
+
+    # rachadura no concreto embaixo do meio e o broto
+    def crack(d, x, y, n, a0, ln, wmax=9):
+        pts = [(x, y)]
+        a = a0
+        for _ in range(n):
+            a += rng.uniform(-0.5, 0.5)
+            x, y = x + math.cos(a) * ln, y + math.sin(a) * ln
+            pts.append((x, y))
+            if rng.random() < 0.35:
+                bx, by = x, y
+                ba = a + rng.choice((-1, 1)) * rng.uniform(0.6, 1.1)
+                for _ in range(rng.randint(2, 4)):
+                    nx, ny = bx + math.cos(ba) * ln * 0.7, by + math.sin(ba) * ln * 0.7
+                    d.line([P(bx, by), P(nx, ny)], fill=255, width=int(3 * SS))
+                    bx, by = nx, ny
+                    ba += rng.uniform(-0.4, 0.4)
+        for k, (a_, b_) in enumerate(zip(pts[:-1], pts[1:])):
+            d.line([P(*a_), P(*b_)], fill=255, width=int(max(2, wmax - k) * SS))
+
+    def crack_paint(cx, cy):
+        cr = mask_draw(lambda d: [crack(d, cx, cy, 8, math.pi + 0.2, 22), crack(d, cx, cy, 8, -0.2, 22),
+                                  crack(d, cx, cy, 5, -math.pi / 2 - 0.6, 18, 6), crack(d, cx, cy, 5, -math.pi / 2 + 0.6, 18, 6)])
+        paint(img, shift(cr, 1.5, 2) * 0.5, WHITE)
+        paint(img, cr, (34, 30, 32))
+        hole = mask_draw(lambda d: blob(d, cx, cy, 42, 16, rng, k=7, jit=0.35))
+        paint(img, grow(hole, 3), (70, 66, 66))
+        paint(img, hole, (22, 18, 16))
+
+    def plant(cx, yb, top, leaves, s=1.0):
+        stem = bez([(cx, yb), (cx + 10 * s, (yb + top) / 2 + 30), (cx - 8 * s, (yb + top) / 2 - 20), (cx, top)], 20)
+        sm = mask_draw(lambda d: d.polygon([P(*p) for p in tube(stem, 18 * s, 10 * s)], fill=255))
+        lv = mask_draw(lambda d: [leaf(d, cx, y, ln, wd, a) for y, ln, wd, a in leaves])
+        vein = mask_draw(lambda d: [d.line([P(cx, y), P(cx + math.cos(a) * ln * 0.85, y + math.sin(a) * ln * 0.85)],
+                                           fill=255, width=int(4 * SS)) for y, ln, wd, a in leaves])
+        pm = np.maximum(sm, lv)
+        outl(img, pm, (12, 9, 4))
+        paint(img, sm, mix(GRN, GRN_D, np.clip((Y - top) / (yb - top), 0, 1)))
+        paint(img, lv, mix(LIME, GRN, np.clip((Y - (top - 60)) / (yb - top + 60), 0, 1)))
+        paint(img, lv * (1 - shift(lv, -4, 5)) * 0.55, GRN_D)
+        paint(img, vein * lv * 0.7, GRN_D)
+        gloss(img, lv, 3, 0.7, 4, 5)
+
+    crack_paint(CX, 560)
+    plant(CX, 560, 360, [(392, 190, 92, math.pi + 0.42), (378, 206, 98, -0.42)], 1.2)
+    sk2 = mask_draw(lambda d: [sparkle(d, CX - 210, 330, 18), sparkle(d, CX + 226, 318, 22)])
+    outl(img, sk2, (3,), (INK,), 0)
+    paint(img, sk2, WHITE)
+
+    # pontas: planta rompendo o concreto com flor no alto
+    def tip(cx, flip):
+        crack_paint(cx, 486)
+        plant(cx, 486, 160, [(420, 120, 56, (-0.35 if flip > 0 else math.pi + 0.35)),
+                             (372, 110, 52, (math.pi + 0.45 if flip > 0 else -0.45)),
+                             (300, 104, 48, (-0.55 if flip > 0 else math.pi + 0.55)),
+                             (252, 96, 44, (math.pi + 0.6 if flip > 0 else -0.6)),
+                             (200, 76, 36, (-0.8 if flip > 0 else math.pi + 0.8))], 0.9)
+        paint_flower(img, cx, 150, 46, 6, (255, 120, 170), SUN2, 0.3 * flip, 0.46)
+        st = mask_draw(lambda d: [sparkle(d, cx + dx * flip, dy, rr) for dx, dy, rr in [(-90, 90, 18), (96, 210, 14), (-100, 340, 12)]])
+        outl(img, st, (3,), (INK,), 0)
+        paint(img, st, SUN2)
+    tip(186, 1)
+    tip(1862, -1)
+    finish(img, "esperanca", edge=GRN)
+
+
+# ---------------------------------------------------------------------------------------------------
+# UNIÃO: parede branca com tinta de todas as cores escorrendo do bordo de ataque; uma corrente de pessoas de todas
+# as cores de mãos dadas atravessando o velame de ponta a ponta, em volta do mundo no meio (com um coração em
+# cima); faixa de arco-íris embaixo dos pés, respingos e estrelas. Sem letras.
+# ---------------------------------------------------------------------------------------------------
+def uniao():
+    rng = random.Random(331)
+    PAL = [(236, 40, 72), (255, 148, 20), (250, 212, 30), (40, 184, 84), (30, 134, 238), (142, 64, 214), (255, 100, 170)]
+    NAVY = (30, 26, 70)
+    CX = 1024
+    img = np.zeros((H, W, 3), np.float32)
+    img[:] = mix((206, 202, 194), (246, 244, 238), fbm(70, 333, 4) * 1.3 - 0.15)
+    img *= (0.94 + 0.12 * grain(40)[..., None])
+    for hx, hy, r, col in [(0.25, 0.5, 0.14, PAL[4]), (0.75, 0.5, 0.14, PAL[0]), (0.5, 0.45, 0.16, PAL[2]),
+                           (0.08, 0.6, 0.1, PAL[3]), (0.92, 0.6, 0.1, PAL[5])]:
+        mist(img, hx, hy, r, col, 0.2)
+    for col in PAL:
+        paint(img, splats(rng, 18, (0, 60, W0, 576), 6) * 0.8, col)
+
+    # tinta escorrendo do bordo de ataque (uma cor por faixa)
+    seg = W0 / 16
+
+    def topband(i):
+        def f(d):
+            x0, x1 = i * seg, (i + 1) * seg
+            yb = 24 + 5 * math.sin(i * 1.7)
+            d.rectangle([P(x0, 0), P(x1 + 1, yb)], fill=255)
+            for _ in range(rng.randint(2, 3)):
+                x = rng.uniform(x0 + 10, x1 - 10)
+                l_, w_ = rng.uniform(20, 80), rng.uniform(9, 16)
+                d.rounded_rectangle([P(x - w_ / 2, yb - 6), P(x + w_ / 2, yb + l_)], radius=int(w_ * SS / 2), fill=255)
+                d.ellipse([P(x - w_ * 0.8, yb + l_ - w_ * 0.6), P(x + w_ * 0.8, yb + l_ + w_)], fill=255)
+        return mask_draw(f)
+    for i in range(16):
+        m = topband(i)
+        paint(img, soft(shift(m, 3, 4), 2) * 0.25, (0, 0, 0))
+        paint(img, m, PAL[i % len(PAL)])
+        paint(img, m * (1 - shift(m, -3, 0)) * 0.35, WHITE)
+
+    # faixa de arco-íris embaixo dos pés
+    YB = 446
+    path = bez([(20, YB + 22), (520, YB + 6), (1024, YB + 26), (1530, YB + 6), (2028, YB + 22)], 30)
+    st = mask_draw(lambda d: d.polygon([P(*p) for p in tube(path, 34, 34)], fill=255))
+    st = st * (0.82 + 0.18 * A(Image.effect_noise((W // 40, H // 2), 60).resize((W, H), Image.BICUBIC)))
+    paint(img, soft(shift(st, 4, 6), 3) * 0.25, (0, 0, 0))
+    paint(img, st, grad(U * 2 % 1.0, PAL))
+    paint(img, st * (1 - shift(st, 0, 5)) * 0.4, WHITE)
+
+    # o mundo no meio
+    R, GX, GY = 122, CX, 286
+    dist = np.hypot(X - GX, Y - GY)
+    disc = np.clip((R - dist) * SS * 0.5, 0, 1)
+
+    # corrente de pessoas (as de dentro seguram o mundo)
+    xs = [CX - 174 - 128 * k for k in range(7)] + [CX + 174 + 128 * k for k in range(7)]
+    people = []
+    for k, x in enumerate(xs):
+        people.append(mask_draw(lambda d: person(d, x, YB, dress=(k % 2 == 1))))
+    allp = np.max(np.stack(people), axis=0)
+    paint(img, soft(shift(grow(allp, 5), 8, 10), 6) * 0.35, (0, 0, 0))
+    for k, m in enumerate(people):
+        col = PAL[(k * 3) % len(PAL)]
+        c = np.array(col, np.float32)
+        paint(img, grow(m, 5), INK)
+        paint(img, m, grad(np.clip((Y - (YB - 280)) / 290, 0, 1),
+                           [tuple(int(v) for v in c + (255 - c) * 0.4), col, tuple(int(v) for v in c * 0.7)]))
+        paint(img, m * (1 - shift(m, 4, 5)) * 0.7, WHITE)
+        paint(img, m * (1 - shift(m, -4, -5)) * 0.3, (0, 0, 0))
+
+    # mundo: oceano com luz em cima, continentes, linhas, brilho, escorridos
+    dr = drips_at(disc, [GX - 50, GX + 4, GX + 56], rng, (20, 60), (9, 13))
+    outl(img, np.clip(disc + dr, 0, 1))
+    paint(img, grow(np.clip(disc + dr, 0, 1), 3) * (1 - np.clip(disc + dr, 0, 1)), INK)
+    paint(img, dr * (1 - disc), (30, 110, 220))
+    lt = np.clip(1 - np.hypot((X - GX + R * 0.35) / R, (Y - GY + R * 0.4) / R) * 0.7, 0, 1)
+    paint(img, disc, grad(lt, [(10, 44, 130), (24, 106, 216), (100, 196, 255)]))
+    land = np.clip((fbm(26, 361, 4) - 0.5) * 22, 0, 1) * shrink(disc, 4)
+    paint(img, grow(land, 2) * disc, (12, 70, 40))
+    paint(img, land, grad(lt, [(20, 110, 50), (60, 180, 70), (170, 236, 90)]))
+    lines = mask_draw(lambda d: [d.ellipse([P(GX - R, GY - R * 0.26), P(GX + R, GY + R * 0.26)], outline=255, width=int(3 * SS)),
+                                 d.ellipse([P(GX - R * 0.42, GY - R), P(GX + R * 0.42, GY + R)], outline=255, width=int(3 * SS)),
+                                 d.ellipse([P(GX - R * 0.8, GY - R), P(GX + R * 0.8, GY + R)], outline=255, width=int(3 * SS))])
+    paint(img, lines * shrink(disc, 2) * 0.3, WHITE)
+    gloss(img, disc, 12, 0.85, 12, 15)
+    dots = mask_draw(lambda d: [d.ellipse([P(GX - 76, GY - 82), P(GX - 56, GY - 62)], fill=255)])
+    paint(img, dots, WHITE)
+
+    # coração em cima do mundo, estrelas
+    hm = mask_draw(lambda d: heart(d, GX, GY - R - 64, 40))
+    outl(img, hm, (11, 8, 3))
+    paint(img, hm, grad(np.clip((Y - (GY - R - 104)) / 80, 0, 1), [(255, 110, 140), PAL[0], (170, 20, 50)]))
+    gloss(img, hm, 5, 0.9, 5, 6)
+    stx = mask_draw(lambda d: [star5(d, x, y, r) for x, y, r in [(GX - 190, 130, 14), (GX + 196, 120, 16), (GX - 250, 520, 12),
+                                                                (GX + 260, 530, 12), (600, 140, 12), (1450, 150, 12),
+                                                                (330, 140, 11), (1720, 140, 11)]])
+    outl(img, stx, (3,), (INK,), 0)
+    paint(img, stx, PAL[2])
+    sk = mask_draw(lambda d: [sparkle(d, GX + 110, GY - 104, 26), sparkle(d, GX - 132, GY + 96, 18)])
+    outl(img, sk, (3,), (INK,), 0)
+    paint(img, sk, WHITE)
+    finish(img, "uniao", edge=None)
+
+
+SKINS = {"amor": amor, "paz": paz, "esperanca": esperanca, "uniao": uniao,
+         "bandeirada": bandeirada, "folia": folia, "nebulosa": nebulosa, "magma": magma}
 
 if __name__ == "__main__":
     names = sys.argv[1:] or list(SKINS)

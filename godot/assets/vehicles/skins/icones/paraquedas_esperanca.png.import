@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dk1me6g86oxm1"
-path="res://.godot/imported/paraquedas_granulado.png-2833f23a3d9a79a03f79a57a5b9a019b.ctex"
+uid="uid://tg4akrh327pn"
+path="res://.godot/imported/paraquedas_esperanca.png-5db7794d159e53395d3be85941da6fc4.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/vehicles/skins/icones/paraquedas_granulado.png"
-dest_files=["res://.godot/imported/paraquedas_granulado.png-2833f23a3d9a79a03f79a57a5b9a019b.ctex"]
+source_file="res://assets/vehicles/skins/icones/paraquedas_esperanca.png"
+dest_files=["res://.godot/imported/paraquedas_esperanca.png-5db7794d159e53395d3be85941da6fc4.ctex"]
 
 [params]
 
