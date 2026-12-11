@@ -19,6 +19,10 @@
 ## O ferrolho e a alavanca levam COLOR.a = 0 (giram em volta do eixo do cano com "giro" e andam para trás com
 ## "ferrolho"); a capa e a peça de armar 1/3 (só andam); os cartuchos do depósito e o transportador 2/3 com a posição
 ## na pilha em UV2.x (assets/weapons/kar98dz.gdshader).
+## Com --skin=gelo: a KAR98 GLACIAL (skin lendária de gelo) em kar98gelo.res (sem a placa do entalhe da alça nem o
+## poste da massa, com a base de cristal da mira especial em cima do guarda-mão) e kar98gelo_f.res (miras normais e a
+## montagem da luneta), as duas com os espinhos de gelo; material assets/weapons/kar98gelo.gdshader (a nogueira vira
+## gelo, CRYS = cristal) com as texturas de tools/make_kar98_gelo.py.
 extends "res://tools/dz_kit.gd"
 
 const X0 := 54.0
@@ -44,6 +48,13 @@ const BARREL := 12    # aço do cano
 const TINTA := 13     # tinta branca da escala da alça
 const FOLL := 14      # transportador do depósito
 const CLIPM := 15     # aço do carregador
+const CRYS := 8       # KAR98 GLACIAL: cristal de gelo (espinhos e a base da mira especial)
+
+const OUT_GELO := "res://assets/weapons/kar98gelo.res"
+const OUT_GELO_F := "res://assets/weapons/kar98gelo_f.res"
+const SHADER_GELO := "res://assets/weapons/kar98gelo.gdshader"
+const GELO_X := 75.2                # base da mira especial (o retículo aparece em cima dela, na linha de mira)
+var skin := ""
 
 const BO := 9.0                     # curso do ferrolho
 const LIFT := -90.0                 # quanto a alavanca gira (graus; negativo = a bola sobe pela direita)
@@ -97,14 +108,20 @@ func _initialize() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a == "--no-ao":
 			no_ao = true
+		if a.begins_with("--skin="):
+			skin = a.substr(7)
 	_run()
 
 func material() -> ShaderMaterial:
 	var sm := ShaderMaterial.new()
-	sm.shader = load(SHADER_M)
+	sm.shader = load(SHADER_M if skin == "" else SHADER_GELO)
 	sm.set_shader_parameter("tex_n", load(TEX_N))
 	sm.set_shader_parameter("tex_v", load(TEX_V))
-	sm.set_shader_parameter("tex_w", load(TEX_W))
+	if skin == "":
+		sm.set_shader_parameter("tex_w", load(TEX_W))
+	else:
+		sm.set_shader_parameter("tex_d", load("res://assets/weapons/kar98gelo_d.png"))
+		sm.set_shader_parameter("tex_t", load("res://assets/weapons/kar98gelo_t.png"))
 	return sm
 
 ## soma "flag" aos códigos de todos os triângulos
@@ -427,8 +444,9 @@ func barrel() -> Part:
 		[false, false, true, false, false, false, false, false, false, false, true, false, true, true, false, false], false, mats)
 
 ## alça: base em caixa abraçando o cano (rente ao guarda-mão), folha deitada com a dobradiça na frente, cursor atrás com
-## os botões e a placa do entalhe em U em cima dele (fundo do U na linha de mira)
-func rear_sight() -> Part:
+## os botões e a placa do entalhe em U em cima dele (fundo do U na linha de mira); plate = false: sem a placa (KAR98
+## GLACIAL sem luneta: a mira especial toma o lugar)
+func rear_sight(plate := true) -> Part:
 	var p := prism(rr4(-1.42, -0.3, 1.42, HG_TOP, 0.3, 0.32, 3), 59.4, 69.45, 0.1, BLUE, 2, FRONT)
 	p.add(prism(rrect(60.3, 2.2, 68.3, 2.72, 0.12, 2), -0.62, 0.62, 0.05, BLUE, 1))
 	p.add(pin(68.1, 2.6, 0.4, -0.88, 0.88, BLUE, 18))
@@ -439,21 +457,27 @@ func rear_sight() -> Part:
 	for k in 6:
 		var xx := 62.7 + float(k) * 0.8
 		p.add(prism(rrect(xx, 2.7, xx + 0.07, 2.75, 0.01, 1), -0.45, 0.45, 0.0, TINTA, 1))
-	var plate := _pv([Vector2(-0.68, 2.8), Vector2(0.68, 2.8), Vector2(0.68, 3.28), Vector2(0.6, LINE_Y), Vector2(0.22, LINE_Y), Vector2(0.17, 3.08),
+	if not plate:
+		return p
+	var pl := _pv([Vector2(-0.68, 2.8), Vector2(0.68, 2.8), Vector2(0.68, 3.28), Vector2(0.6, LINE_Y), Vector2(0.22, LINE_Y), Vector2(0.17, 3.08),
 		Vector2(0.11, SIGHT_Y), Vector2(-0.11, SIGHT_Y), Vector2(-0.17, 3.08), Vector2(-0.22, LINE_Y), Vector2(-0.6, LINE_Y), Vector2(-0.68, 3.28)])
-	p.add(prism(plate, SR_X - 0.22, SR_X + 0.22, 0.04, BLUE, 1, FRONT))
+	p.add(prism(pl, SR_X - 0.22, SR_X + 0.22, 0.04, BLUE, 1, FRONT))
 	return p
 
 ## massa: luva no cano, bloco em cima, poste afinando com o ponto âmbar atrás da ponta e o capuz de chapa (arco em cima
-## com as pernas descendo dos lados do bloco)
-func front_sight() -> Part:
+## com as pernas descendo dos lados do bloco); post = false: só a luva e o bloco (KAR98 GLACIAL sem luneta: a coroa de gelo
+## da mira especial fica no lugar)
+func front_sight(post := true) -> Part:
 	var p := lathe(_pv([Vector2(107.2, 0), Vector2(107.2, 0.95), Vector2(107.32, 1.07), Vector2(109.62, 1.07), Vector2(109.74, 0.95), Vector2(109.74, 0)]),
 		28, BLK, [false, true, false, true, false])
 	p.add(prism(rr4(-1.2, 0.2, 1.2, 1.72, 0.35, 0.12, 3), 107.3, 109.65, 0.05, BLK, 1, FRONT))
-	p.add(prism(_pv([Vector2(-0.34, 1.62), Vector2(0.34, 1.62), Vector2(0.2, 2.9), Vector2(0.14, LINE_Y), Vector2(-0.14, LINE_Y), Vector2(-0.2, 2.9)]),
-		SF_X - 0.22, SF_X + 0.22, 0.02, BLK, 1, FRONT))
-	p.add(lathe(_pv([Vector2(SF_X - 0.26, 0), Vector2(SF_X - 0.26, 0.085), Vector2(SF_X - 0.2, 0.085), Vector2(SF_X - 0.2, 0)]), 12, GLOW).xf(
-		Transform3D(Basis(), Vector3(0, LINE_Y - 0.16, 0))))
+	if post:
+		p.add(prism(_pv([Vector2(-0.34, 1.62), Vector2(0.34, 1.62), Vector2(0.2, 2.9), Vector2(0.14, LINE_Y), Vector2(-0.14, LINE_Y), Vector2(-0.2, 2.9)]),
+			SF_X - 0.22, SF_X + 0.22, 0.02, BLK, 1, FRONT))
+		p.add(lathe(_pv([Vector2(SF_X - 0.26, 0), Vector2(SF_X - 0.26, 0.085), Vector2(SF_X - 0.2, 0.085), Vector2(SF_X - 0.2, 0)]), 12, GLOW).xf(
+			Transform3D(Basis(), Vector3(0, LINE_Y - 0.16, 0))))
+	else:
+		return p
 	var hood := PackedVector2Array()
 	var ro := 1.0
 	var ri := 0.84
@@ -592,29 +616,207 @@ func casing() -> Part:
 	p.add(lathe(_pv([Vector2(-2.875, 0), Vector2(-2.875, 0.26), Vector2(-2.84, 0.26), Vector2(-2.84, 0)]), 10, BRIGHT))
 	return p
 
+# ---------------- KAR98 GLACIAL (--skin=gelo) ----------------
+## ponto (x, y, s) de uma seção superelíptica no ângulo a (0 = direita, PI/2 = em cima, -PI/2 = embaixo)
+static func _se3(x: float, a: float, yt: float, yb: float, w: float, et: float, eb: float) -> Vector3:
+	var c := cos(a)
+	var s := sin(a)
+	var e := et if s >= 0.0 else eb
+	return Vector3(x, (yt + yb) * 0.5 + (yt - yb) * 0.5 * signf(s) * pow(absf(s), 2.0 / e), w * signf(c) * pow(absf(c), 2.0 / e))
+
+static func _sec_pt(x: float, a: float) -> Vector3:
+	return _se3(x, a, _cr(P_TOP, x), _cr(P_BOT, x), _cr(P_WID, x), _cr(P_ET, x), _cr(P_EB, x))
+
+## [ponto, normal para fora] na superfície da coronha na seção x, ângulo a
+static func stock_pt(x: float, a: float) -> Array:
+	var p := _sec_pt(x, a)
+	var n := (_sec_pt(x, a + 0.02) - _sec_pt(x, a - 0.02)).cross(_sec_pt(x + 0.25, a) - _sec_pt(x - 0.25, a)).normalized()
+	if n.dot(Vector3(0.0, p.y - (_cr(P_TOP, x) + _cr(P_BOT, x)) * 0.5, p.z)) < 0.0:
+		n = -n
+	return [p, n]
+
+## [ponto, normal] numa seção fixa (cinta, ponteira): a normal só na seção
+static func sec_pt(x: float, a: float, yt: float, yb: float, w: float, et: float, eb: float) -> Array:
+	var p := _se3(x, a, yt, yb, w, et, eb)
+	var tg := _se3(x, a + 0.02, yt, yb, w, et, eb) - _se3(x, a - 0.02, yt, yb, w, et, eb)
+	return [p, Vector3(0.0, -tg.z, tg.y).normalized() if tg.z * (p.y - (yt + yb) * 0.5) <= 0.0 else Vector3(0.0, tg.z, -tg.y).normalized()]
+
+## cristal de gelo: prisma facetado reto (um pouco torto) da base enterrada no ponto a até a ponta em a + d * L, afinando
+## num ombro e na ponta em pirâmide; r = raio da base, sd = semente. n = normal da superfície (a base afunda por ela)
+func shard(a: Vector3, n: Vector3, d: Vector3, L: float, r: float, sd: int, sides := 6) -> Part:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = sd
+	var dd := d.normalized()
+	var emb := r * 1.4 + 0.25
+	var refv := n.normalized().cross(dd)
+	if refv.length() < 0.05:
+		refv = dd.cross(Vector3(0, 0, 1) if absf(dd.z) < 0.8 else Vector3(1, 0, 0))
+	refv = refv.normalized()
+	var u0 := refv
+	var w0 := dd.cross(u0)
+	var bend := (u0 * rng.randf_range(-1.0, 1.0) + w0 * rng.randf_range(-1.0, 1.0)) * L * 0.06
+	# anéis: (distância da superfície ao longo de d, raio)
+	var ss := [-emb, L * rng.randf_range(0.42, 0.55), L * rng.randf_range(0.66, 0.74)]
+	var rs := [r, r * rng.randf_range(0.8, 0.9), r * rng.randf_range(0.46, 0.56)]
+	var tw := rng.randf() * TAU
+	var p := Part.new()
+	var rows := []
+	for i in ss.size():
+		var t: float = ss[i]
+		var k := clampf(t / L, 0.0, 1.0)
+		var c := a - n.normalized() * 0.08 + dd * t + bend * k * k
+		var row := PackedInt32Array()
+		for j in sides:
+			var ang := tw + TAU * float(j) / float(sides) + rng.randf_range(-0.12, 0.12) + float(i) * 0.08
+			row.append(p.vert(c + (u0 * cos(ang) + w0 * sin(ang)) * float(rs[i]) * rng.randf_range(0.88, 1.1)))
+		rows.append(row)
+	var tip := p.vert(a + dd * L + bend + (u0 * rng.randf_range(-1.0, 1.0) + w0 * rng.randf_range(-1.0, 1.0)) * r * 0.1)
+	var b0: PackedInt32Array = rows[0]
+	for j in range(1, sides - 1):
+		p.tri(b0[0], b0[j + 1], b0[j], CRYS)
+	for i in rows.size() - 1:
+		var r0: PackedInt32Array = rows[i]
+		var r1: PackedInt32Array = rows[i + 1]
+		for j in sides:
+			var j2 := (j + 1) % sides
+			p.tri(r0[j], r0[j2], r1[j2], CRYS)
+			p.tri(r0[j], r1[j2], r1[j], CRYS)
+	var rl: PackedInt32Array = rows[rows.size() - 1]
+	for j in sides:
+		p.tri(rl[j], rl[(j + 1) % sides], tip, CRYS)
+	return p.orient()
+
+## tufo de cristais na coronha: o maior na seção x, ângulo a (graus), apontando para a normal + puxa, e k menores em volta
+## (na superfície), abrindo para longe do maior
+func cluster(x: float, a_deg: float, puxa: Vector3, L: float, r: float, k: int, sd: int, abre := 0.5) -> Part:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = sd
+	var e := stock_pt(x, deg_to_rad(a_deg))
+	var n: Vector3 = e[1]
+	var d := (n + puxa).normalized()
+	var p := shard(e[0], n, d, L, r, sd * 31 + 1)
+	for i in k:
+		var ang := TAU * (float(i) + rng.randf_range(0.0, 0.6)) / float(k)
+		var e2 := stock_pt(x + cos(ang) * r * rng.randf_range(1.6, 2.6), deg_to_rad(a_deg + sin(ang) * rng.randf_range(10.0, 20.0)))
+		var n2: Vector3 = e2[1]
+		var off: Vector3 = (e2[0] as Vector3) - (e[0] as Vector3)
+		var side := off - d * off.dot(d)
+		var d2 := d
+		if side.length() > 0.01:
+			d2 = d.rotated(d.cross(side).normalized(), abre * rng.randf_range(0.55, 1.0))
+		d2 = (d2 + n2 * 0.25).normalized()
+		p.add(shard(e2[0], n2, d2, L * rng.randf_range(0.32, 0.62), r * rng.randf_range(0.42, 0.66), sd * 31 + 2 + i, 5 + (i % 2)))
+	return p
+
+## espinhos de gelo da KAR98 GLACIAL: crista de tufos em cima da soleira (maiores atrás), tufos embaixo dela, embaixo e dos
+## lados da coronha na frente da mão esquerda, colar embaixo da cinta, na frente dela e dos lados da ponteira. Nada no
+## punho, no apoio do rosto, onde a mão esquerda pega (x 47..64) nem atrás da soleira (ombro)
+func spikes() -> Part:
+	var p := Part.new()
+	var butt := Part.new()
+	# crista em cima da soleira: para cima e um pouco para trás. Os cristais da soleira (x < 22) só aparecem na vitrine:
+	# na mão ela entra no peito, e o shader recolhe eles para dentro da coronha (kar98gelo.gdshader, "coronha")
+	butt.add(cluster(2.4, 84.0, Vector3(-0.5, 0.5, 0.06), 6.4, 0.95, 5, 11, 0.55))
+	butt.add(cluster(6.6, 98.0, Vector3(-0.55, 0.45, -0.05), 4.8, 0.78, 4, 12, 0.5))
+	butt.add(cluster(10.6, 86.0, Vector3(-0.6, 0.4, 0.04), 3.4, 0.62, 3, 13, 0.5))
+	butt.add(cluster(14.0, 96.0, Vector3(-0.6, 0.35, 0.0), 2.2, 0.48, 2, 14, 0.45))
+	# embaixo da soleira (a ponta de trás fica livre: encosta no peito): para baixo e para trás
+	butt.add(cluster(6.8, -82.0, Vector3(-0.45, -0.35, 0.0), 4.4, 0.78, 4, 21, 0.5))
+	butt.add(cluster(11.4, -98.0, Vector3(-0.5, -0.3, 0.0), 3.6, 0.66, 3, 22, 0.5))
+	butt.add(cluster(15.6, -86.0, Vector3(-0.55, -0.3, 0.0), 2.6, 0.52, 2, 23, 0.45))
+	# lados da soleira embaixo: rompendo para fora
+	for sgn in [1.0, -1.0]:
+		var a := -34.0 if sgn > 0.0 else -146.0
+		butt.add(cluster(4.6, a, Vector3(-0.6, -0.25, 0.0), 2.6, 0.55, 2, 31 + int(sgn), 0.45))
+		butt.add(cluster(10.2, a + 8.0 * sgn, Vector3(-0.6, -0.2, 0.0), 1.9, 0.44, 2, 35 + int(sgn), 0.45))
+	p.add(butt_shear(butt))
+	# embaixo da coronha na frente da mão esquerda: para baixo e varridos para trás
+	p.add(cluster(68.4, -84.0, Vector3(-0.5, -0.3, 0.0), 3.6, 0.66, 3, 41, 0.5))
+	p.add(cluster(74.2, -96.0, Vector3(-0.55, -0.3, 0.0), 4.4, 0.74, 4, 42, 0.5))
+	p.add(cluster(79.4, -88.0, Vector3(-0.55, -0.25, 0.0), 2.8, 0.56, 3, 43, 0.5))
+	# lados de baixo da coronha (x 66..80): para fora e para trás
+	for sgn in [1.0, -1.0]:
+		var a := -30.0 if sgn > 0.0 else -150.0
+		p.add(cluster(71.2, a, Vector3(-0.65, -0.15, 0.0), 2.6, 0.5, 2, 51 + int(sgn), 0.45))
+		p.add(cluster(77.0, a - 6.0 * sgn, Vector3(-0.65, -0.15, 0.0), 2.0, 0.44, 2, 55 + int(sgn), 0.45))
+	# colar embaixo da cinta da frente (contorno da volta da frente da cinta)
+	for k in 7:
+		var a := deg_to_rad(lerpf(-160.0, -20.0, float(k) / 6.0))
+		var e := sec_pt(82.95, a, 1.74, -3.66, 2.1, 2.2, 3.0)
+		var n: Vector3 = e[1]
+		var big := 1.0 - absf(float(k) - 3.0) / 3.0
+		p.add(shard(e[0], n, n + Vector3(-0.5, 0.0, 0.0), lerpf(1.3, 2.5, big), lerpf(0.34, 0.5, big), 61 + k, 5))
+	# na frente da cinta (x 84..93): tufos embaixo e dos lados, varridos para trás
+	p.add(cluster(88.4, -92.0, Vector3(-0.6, -0.3, 0.0), 2.8, 0.52, 3, 71, 0.5))
+	for sgn in [1.0, -1.0]:
+		var a := -22.0 if sgn > 0.0 else -158.0
+		p.add(cluster(86.4, a, Vector3(-0.7, -0.05, 0.0), 2.0, 0.44, 2, 73 + int(sgn), 0.45))
+		p.add(cluster(91.6, a - 14.0 * sgn, Vector3(-0.7, -0.1, 0.0), 1.7, 0.4, 1, 77 + int(sgn), 0.45))
+	# dos lados da ponteira
+	for sgn in [1.0, -1.0]:
+		var a := deg_to_rad(-24.0 if sgn > 0.0 else -156.0)
+		var e := sec_pt(95.2, a, 1.34, -3.64, 2.42, 3.0, 3.0)
+		var n: Vector3 = e[1]
+		p.add(shard(e[0], n, n + Vector3(-0.7, -0.15, 0.0), 1.6, 0.38, 81 + int(sgn), 5))
+	return p
+
+## mira especial da KAR98 GLACIAL (sem luneta): coroa de gelo no bloco da massa, no lugar do poste e do capuz. Dois
+## cristais altos dos lados (as orelhas: o meio do retículo fica entre elas, na linha de mira), dois médios e um baixo no
+## meio, e a pedra acesa na frente; o retículo "Floco Polar" aparece em cima dela (scripts/gun_skin.gd)
+func ice_sight() -> Part:
+	var p := Part.new()
+	var x := SF_X
+	var top := 1.72
+	for sgn in [1.0, -1.0]:
+		p.add(shard(Vector3(x - 0.15, top - 0.05, 0.92 * sgn), Vector3(0, 1, 0.3 * sgn), Vector3(-0.08, 1.0, 0.2 * sgn), 2.15, 0.3, 7101 + int(sgn), 6))
+		p.add(shard(Vector3(x + 0.55, top - 0.05, 0.62 * sgn), Vector3(0, 1, 0.2 * sgn), Vector3(0.12, 1.0, 0.42 * sgn), 1.15, 0.22, 7105 + int(sgn), 5))
+		p.add(shard(Vector3(x - 0.75, top - 0.05, 0.5 * sgn), Vector3(0, 1, 0.2 * sgn), Vector3(-0.3, 1.0, 0.5 * sgn), 0.95, 0.2, 7109 + int(sgn), 5))
+		# para fora dos lados do bloco
+		p.add(shard(Vector3(x, 1.0, 1.2 * sgn), Vector3(0, 0, sgn), Vector3(-0.3, 0.35, 1.0 * sgn), 1.1, 0.24, 7113 + int(sgn), 5))
+	p.add(shard(Vector3(x + 0.2, top - 0.05, 0.0), Vector3.UP, Vector3(0.05, 1.0, 0.0), 0.62, 0.2, 7117, 6))
+	# pedra (bipirâmide de seis lados, acesa) deitada na frente do bloco
+	p.add(lathe(_pv([Vector2(x + 1.0, 0), Vector2(x + 1.25, 0.2), Vector2(x + 1.5, 0)]), 6, GLOW).xf(Transform3D(Basis(), Vector3(0, top, 0))))
+	return p
 
 func _run() -> void:
 	await process_frame
 	ox = X0
 	oy = 0.0
 	var t0 := Time.get_ticks_msec()
+	var gelo := skin == "gelo"
 	var common := Part.new()
 	var parts := [["coronha", await stock()], ["guarda-mão", handguard()], ["soleira", butt_plate()], ["caixa", await receiver()],
-		["ferrolho", await bolt()], ["capa", shroud()], ["guarda-mato", await guard()], ["cano", barrel()], ["alça", rear_sight()],
-		["massa", await front_sight()], ["cinta", upper_band()], ["ponteira", await nose_cap()], ["vareta", rod()], ["depósito", magazine()]]
+		["ferrolho", await bolt()], ["capa", shroud()], ["guarda-mato", await guard()], ["cano", barrel()], ["cinta", upper_band()],
+		["ponteira", await nose_cap()], ["vareta", rod()], ["depósito", magazine()]]
+	if gelo:
+		parts.append(["espinhos", spikes()])
 	for e in parts:
 		var pp: Part = e[1]
 		print("    %s: %d" % [e[0], pp.t.size() / 3])
 		common.add(pp)
 	print("peças prontas em ", Time.get_ticks_msec() - t0, " ms")
+	# sem luneta: miras de ferro (na GLACIAL: sem a placa do entalhe e sem o poste, com a mira especial de cristal)
+	var up := Part.new()
+	up.add(common)
+	up.add(rear_sight(not gelo))
+	up.add(await front_sight(not gelo))
+	if gelo:
+		up.add(ice_sight())
 	var fo := Part.new()
 	fo.add(common)
+	fo.add(rear_sight())
+	fo.add(await front_sight())
 	fo.add(mount())
 	var mat := material()
-	var m1: ArrayMesh = await finish(common, mat, 20.0, 0.35)
+	var m1: ArrayMesh = await finish(up, mat, 20.0, 0.35)
 	var m2: ArrayMesh = await finish(fo, mat, 20.0, 0.35)
-	ResourceSaver.save(m1, OUT, ResourceSaver.FLAG_COMPRESS)
-	ResourceSaver.save(m2, OUT_F, ResourceSaver.FLAG_COMPRESS)
+	ResourceSaver.save(m1, OUT_GELO if gelo else OUT, ResourceSaver.FLAG_COMPRESS)
+	ResourceSaver.save(m2, OUT_GELO_F if gelo else OUT_F, ResourceSaver.FLAG_COMPRESS)
+	if gelo:
+		print("KAR98 GLACIAL pronta: ", m1.get_aabb(), " em ", Time.get_ticks_msec() - t0, " ms; mira especial em (modelo) ",
+			model(Vector3(GELO_X, LINE_Y, 0.0)))
+		quit()
+		return
 	# carregador: origem no meio da base (onde encaixa na guia)
 	ox = 0.0
 	oy = 0.0

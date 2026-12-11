@@ -17,6 +17,7 @@ const FILES := ["res://assets/ui/moeda_dz.png", "res://assets/items/remedio_fras
 	"res://assets/vehicles/skins/chute_",
 	# skins de arma (gun_skin.gd): modelos, texturas e shaders
 	"res://assets/weapons/m4lab.res", "res://assets/weapons/m4lab.gdshader", "res://assets/weapons/m4lab_",
+	"res://assets/weapons/kar98gelo.res", "res://assets/weapons/kar98gelo.gdshader", "res://assets/weapons/kar98gelo_",
 	# mira holográfica 1x (tools/build_holo.gd): modelo, vidro e retículo
 	"res://assets/items/holodz.res", "res://assets/items/holo_vidro.gdshader", "res://assets/items/holo_reticulo.gdshader",
 	# lunetas 2x, 3x, 4x, 6x e 8x (tools/build_lunetas.gd) e a volta da luneta na visão de mira

@@ -365,7 +365,8 @@ func show_weapon(w: String, skin: String) -> void:
 		_gun(w, skin)                             # na mira: a arma em tamanho real na frente do olho
 	var mi := MeshInstance3D.new()
 	mi.mesh = GunSkin.weapon_mesh(w, skin, true)
-	var f := GunSkin.fx(skin) if skin != "" else null
+	GunSkin.showcase(mi)                         # sozinha: os cristais da soleira à mostra
+	var f := GunSkin.fx(skin, false, true) if skin != "" else null
 	if f:
 		mi.add_child(f)
 	var bb: AABB = mi.mesh.get_aabb()

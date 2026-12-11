@@ -5,25 +5,45 @@
 ##  - Equipada por arma em Game.profile.gun_skin {arma: skin}; vencida, a arma volta ao normal sozinha.
 ##  - O relógio não anda para trás: guarda a maior hora já vista (Game.profile.clk), então atrasar a hora do celular
 ##    não estica a skin temporária.
-##  - "fogo": chamas saindo da arma (m4lab_fogo.gdshader); "mira": mira especial holográfica quando mira sem luneta.
+##  - "fx": efeito preso na arma (FX: "fogo" = chamas da M4 LABAREDA, "neve" = flocos e névoa fria da KAR98 GLACIAL);
+##    "mira": mira especial (MIRAS) quando mira sem luneta, no ponto mira_pos do modelo.
 extends RefCounted
 
 const DZModels = preload("res://scripts/models.gd")
 const DZItems = preload("res://scripts/items.gd")
-const FX_SHADER := preload("res://assets/weapons/m4lab_fogo.gdshader")
-const MIRA_SHADER := preload("res://assets/weapons/m4lab_mira.gdshader")
+
+## efeitos das skins: shader, texturas e o que muda mirando (uniforme: [sem mirar, mirando])
+const FX := {
+	"fogo": {"shader": preload("res://assets/weapons/m4lab_fogo.gdshader"), "tex": {"tex_t": "res://assets/weapons/m4lab_t.png"},
+		"aim": {"altura": [1.0, 0.8], "largura": [1.0, 0.42], "abre": [0.0, 0.4], "forca": [1.0, 0.65]}},
+	"neve": {"shader": preload("res://assets/weapons/kar98gelo_neve.gdshader"),
+		"tex": {"tex": "res://assets/weapons/kar98gelo_neve.png", "tex_t": "res://assets/weapons/kar98gelo_t.png"},
+		"aim": {"forca": [1.0, 0.6], "tam": [1.0, 0.7], "nevoa": [1.0, 0.2]}},
+}
+## miras especiais: shader e texturas
+const MIRAS := {
+	"brasa": {"shader": preload("res://assets/weapons/m4lab_mira.gdshader"), "tex": "res://assets/weapons/m4lab_mira.png",
+		"tex_t": "res://assets/weapons/m4lab_t.png"},
+	"floco": {"shader": preload("res://assets/weapons/kar98gelo_mira.gdshader"), "tex": "res://assets/weapons/kar98gelo_mira.png",
+		"tex_t": "res://assets/weapons/kar98gelo_t.png"},
+}
 
 const SKINS := {
 	"m4_labareda": {"w": "rifle_assault_west", "name": "M4 LABAREDA", "rar": "lendario", "dz": 1800, "bp": "s1_ar_m4_labareda",
 		"days": 10, "mesh": "res://assets/weapons/m4lab.res", "mesh_f": "res://assets/weapons/m4lab_f.res",
-		"icon": "res://assets/ui/armas/m4_labareda.png", "fogo": true, "mira": true,
+		"icon": "res://assets/ui/armas/m4_labareda.png", "fx": "fogo", "mira": "brasa",
 		"mira_pos": Vector3(0.0, 0.066, -0.282), "mira_size": 0.09,
 		"desc": "M4 forjada no fogo: obsidiana com ouro, chamas pintadas e rachaduras de lava acesas. Solta fogo pelos vãos e pela coroa do cano. Mirando sem luneta, aparece a mira especial Coroa de Brasa."},
+	"kar98_glacial": {"w": "sniper_bolt_west", "name": "KAR98 GLACIAL", "rar": "lendario", "dz": 1800,
+		"mesh": "res://assets/weapons/kar98gelo.res", "mesh_f": "res://assets/weapons/kar98gelo_f.res",
+		"icon": "res://assets/ui/armas/kar98_glacial.png", "fx": "neve", "mira": "floco",
+		"mira_pos": Vector3(0.0, 0.0336, -0.5445), "mira_size": 0.076,
+		"desc": "Kar98 talhada no gelo eterno: coronha de gelo com veios de água que correm acesos por dentro, espinhos de cristal e o aço coberto de geada. Solta flocos de neve e névoa fria. Mirando sem luneta, aparece a mira especial Floco Polar em cima da coroa de gelo do cano."},
 }
 
 static var _meshes := {}
 static var _fx_mesh := {}
-static var _fx_mat: ShaderMaterial
+static var _fx_mats := {}
 
 # ---------------- posse ----------------
 ## hora atual que nunca volta (atrasar o relógio do celular não devolve tempo de skin)
@@ -160,36 +180,55 @@ static func weapon_mesh(w: String, id: String, irons := true) -> Mesh:
 		return mesh(id, irons)
 	return DZModels.weapon(w, irons)
 
-## chamas e brasas presas na arma (filho do modelo); local = do jogador desta tela (material próprio: as chamas
-## baixam quando ele mira e somem do braseiro com luneta)
-static func fx(id: String, local := false) -> MeshInstance3D:
-	if not bool(info(id).get("fogo", false)):
+## arma sozinha na vitrine (tela ARMAS, ícone): material próprio com os cristais da soleira à mostra. Na mão o shader
+## recolhe eles para dentro da coronha (a soleira entra no peito; kar98gelo.gdshader, "coronha")
+static func showcase(mi: MeshInstance3D) -> void:
+	var m: Material = mi.mesh.surface_get_material(0) if mi.mesh else null
+	mi.material_override = null
+	if m is ShaderMaterial and (m as ShaderMaterial).shader:
+		for u in (m as ShaderMaterial).shader.get_shader_uniform_list():
+			if String(u.name) == "coronha":
+				var d := (m as ShaderMaterial).duplicate() as ShaderMaterial
+				d.set_shader_parameter("coronha", 1.0)
+				mi.material_override = d
+				return
+
+## efeito preso na arma (filho do modelo: chamas e brasas, ou flocos de neve e névoa); local = do jogador desta tela
+## (material próprio: o efeito diminui quando ele mira e o da mira especial some com luneta, "brasa"); vitrine = a arma
+## sozinha (a neve sai também dos cristais da soleira, que na mão ficam recolhidos)
+static func fx(id: String, local := false, vitrine := false) -> MeshInstance3D:
+	var k := String(info(id).get("fx", ""))
+	if not FX.has(k):
 		return null
-	if _fx_mat == null:
-		_fx_mat = ShaderMaterial.new()
-		_fx_mat.shader = FX_SHADER
-		_fx_mat.set_shader_parameter("tex_t", load("res://assets/weapons/m4lab_t.png"))
+	if not _fx_mats.has(k):
+		var m := ShaderMaterial.new()
+		m.shader = FX[k].shader
+		for u in FX[k].tex:
+			m.set_shader_parameter(u, load(String(FX[k].tex[u])))
+		_fx_mats[k] = m
 	var mi := MeshInstance3D.new()
-	mi.name = "FogoSkin"
-	mi.mesh = _fx_build(id)
+	mi.name = "EfeitoSkin"
+	mi.mesh = _neve_build(id, vitrine) if k == "neve" else _fx_build(id)
+	mi.set_meta("fx", k)
 	mi.extra_cull_margin = 0.3
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mi.material_override = _fx_mat.duplicate() if local else _fx_mat
+	mi.material_override = (_fx_mats[k] as ShaderMaterial).duplicate() if local else _fx_mats[k]
 	return mi
 
-## efeito mirando (s: 0 = sem mirar, 1 = mirando; só no material próprio do jogador desta tela): as chamas ficam
-## línguas finas de pé (largura cai mais que a altura) e mais fracas, para não tapar a mira nem virar faixa deitada
+## efeito mirando (s: 0 = sem mirar, 1 = mirando; só no material próprio do jogador desta tela). Fogo: as chamas ficam
+## línguas finas de pé (largura cai mais que a altura) e mais fracas, para não tapar a mira nem virar faixa deitada.
+## Neve: flocos menores e mais fracos, quase sem névoa
 static func fx_aim(mi: MeshInstance3D, s: float) -> void:
 	var m := mi.material_override as ShaderMaterial
-	m.set_shader_parameter("altura", lerpf(1.0, 0.8, s))
-	m.set_shader_parameter("largura", lerpf(1.0, 0.42, s))
-	m.set_shader_parameter("abre", lerpf(0.0, 0.4, s))
-	m.set_shader_parameter("forca", lerpf(1.0, 0.65, s))
+	var A: Dictionary = (FX.get(String(mi.get_meta("fx", "")), {}) as Dictionary).get("aim", {})
+	for u in A:
+		m.set_shader_parameter(u, lerpf(float(A[u][0]), float(A[u][1]), s))
 
-## mira especial: holografia na linha de mira, em cima do braseiro (só do jogador desta tela)
+## mira especial: holografia na linha de mira, em cima do braseiro ou da coroa de gelo (só do jogador desta tela)
 static func reticle(id: String) -> MeshInstance3D:
 	var it := info(id)
-	if not bool(it.get("mira", false)):
+	var k := String(it.get("mira", ""))
+	if not MIRAS.has(k):
 		return null
 	var mi := MeshInstance3D.new()
 	mi.name = "MiraSkin"
@@ -197,9 +236,9 @@ static func reticle(id: String) -> MeshInstance3D:
 	qm.size = Vector2.ONE * float(it.get("mira_size", 0.09))
 	mi.mesh = qm
 	var m := ShaderMaterial.new()
-	m.shader = MIRA_SHADER
-	m.set_shader_parameter("tex", load("res://assets/weapons/m4lab_mira.png"))
-	m.set_shader_parameter("tex_t", load("res://assets/weapons/m4lab_t.png"))
+	m.shader = MIRAS[k].shader
+	m.set_shader_parameter("tex", load(String(MIRAS[k].tex)))
+	m.set_shader_parameter("tex_t", load(String(MIRAS[k].tex_t)))
 	m.render_priority = 10
 	mi.material_override = m
 	mi.position = it.get("mira_pos", Vector3.ZERO)
@@ -243,13 +282,13 @@ static func warm(host: Node) -> void:
 	cam.add_child(h)
 	cam.get_tree().create_timer(0.5).timeout.connect(h.queue_free)
 
-## arma na mão de outro jogador: modelo da skin (se for daquela arma) e as chamas
+## arma na mão de outro jogador: modelo da skin (se for daquela arma) e o efeito dela
 static func apply_remote(hand: MeshInstance3D, w: String, id: String) -> void:
 	var ok := id != "" and SKINS.has(id) and String(SKINS[id].w) == w
 	hand.mesh = weapon_mesh(w, id if ok else "") if DZItems.WEAPONS.has(w) else null
-	var old := hand.get_node_or_null("FogoSkin")
+	var old := hand.get_node_or_null("EfeitoSkin")
 	if old:
-		old.name = "FogoVelho"
+		old.name = "EfeitoVelho"
 		old.queue_free()
 	if ok and hand.mesh != null:
 		var f := fx(id)
@@ -308,4 +347,65 @@ static func _fx_build(id: String) -> ArrayMesh:
 	var am := ArrayMesh.new()
 	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 	_fx_mesh[id] = am
+	return am
+
+## ponto do desenho da Kar98 (cm: x da soleira para a frente, y para cima, s para a direita) no modelo (tools/build_kar98.gd)
+static func _k2m(x: float, y: float, s: float) -> Vector3:
+	return Vector3(s, y, -(x - 54.0)) * 0.01
+
+## malha da neve da KAR98 GLACIAL: um quadrado por floco (todos os cantos no ponto da arma; o shader solta o floco para
+## fora e para baixo, girando, e faz a névoa fria escorrer). COLOR = fase, tipo (floco 0..0,75 ou névoa 1), quanto sai
+## para fora, lado da arma; UV2 = tamanho e queda (m), queda negativa = da coroa da mira (some com luneta).
+## vitrine = a arma sozinha: também dos cristais da soleira (na mão ela fica no peito e eles recolhidos)
+static func _neve_build(id: String, vitrine := false) -> ArrayMesh:
+	var ck := id + ("|v" if vitrine else "")
+	if _fx_mesh.has(ck):
+		return _fx_mesh[ck]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 9811
+	var L := []          # [ponto, tamanho, queda, fase, tipo, para fora, lado]
+	# regiões dos espinhos: [x0, x1, y0, y1, s, flocos, coroa]
+	var R := [[66.0, 81.0, -7.0, -4.5, 1.0, 5, false], [64.0, 80.0, -3.2, -1.2, 2.7, 4, false], [82.5, 93.0, -5.0, -2.5, 2.2, 3, false],
+		[108.0, 109.2, 2.4, 3.4, 1.0, 3, true]]
+	if vitrine:
+		R.append_array([[1.0, 12.0, -0.5, 3.5, 1.3, 6, false], [5.0, 16.0, -17.5, -13.5, 1.0, 4, false], [3.0, 15.0, -12.0, -5.0, 2.7, 4, false]])
+	for r in R:
+		for k in int(r[5]):
+			var sd := 1.0 if k % 2 == 0 else -1.0
+			var s := float(r[4]) * rng.randf_range(0.6, 1.0) * sd
+			var crown := bool(r[6])
+			var fall := rng.randf_range(0.08, 0.15) * (0.6 if crown else 1.0)
+			L.append([_k2m(rng.randf_range(float(r[0]), float(r[1])), rng.randf_range(float(r[2]), float(r[3])), s),
+				rng.randf_range(0.011, 0.017) * (0.8 if crown else 1.0), -fall if crown else fall, rng.randf(), float(rng.randi_range(0, 3)) * 0.25,
+				rng.randf_range(0.35, 1.0), 0.5 + 0.5 * sd])
+	# névoa fria escorrendo embaixo dos espinhos e da coroa
+	for e in [[70.0, -5.2, 0.065, 0.09, false], [77.5, -4.8, 0.055, 0.08, false], [10.5, -15.8, 0.07, 0.1, false], [4.0, 1.8, 0.06, 0.07, false],
+			[88.5, -4.2, 0.05, 0.07, false], [108.6, 2.0, 0.035, 0.05, true]]:
+		if float(e[0]) < 22.0 and not vitrine:
+			continue
+		var fall := float(e[3])
+		L.append([_k2m(float(e[0]), float(e[1]), 0.0), float(e[2]), -fall if bool(e[4]) else fall, rng.randf(), 1.0, 0.0, 0.5])
+	var V := PackedVector3Array()
+	var U := PackedVector2Array()
+	var U2 := PackedVector2Array()
+	var C := PackedColorArray()
+	var I := PackedInt32Array()
+	for e in L:
+		var b := V.size()
+		for c in [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)]:
+			V.append(e[0])
+			U.append(c)
+			U2.append(Vector2(float(e[1]), float(e[2])))
+			C.append(Color(float(e[3]), float(e[4]), float(e[5]), float(e[6])))
+		I.append_array(PackedInt32Array([b, b + 1, b + 2, b, b + 2, b + 3]))
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = V
+	arr[Mesh.ARRAY_TEX_UV] = U
+	arr[Mesh.ARRAY_TEX_UV2] = U2
+	arr[Mesh.ARRAY_COLOR] = C
+	arr[Mesh.ARRAY_INDEX] = I
+	var am := ArrayMesh.new()
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	_fx_mesh[ck] = am
 	return am

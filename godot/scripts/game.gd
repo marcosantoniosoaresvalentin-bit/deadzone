@@ -187,7 +187,7 @@ static func _grant_clothes() -> void:
 ## skins de arma liberadas à mão (para testar): entram em Game.profile.gun_skins uma vez só (para sempre, como se
 ## tivesse comprado na loja) e, nessa hora, já ficam equipadas na arma se ela estava sem skin
 const GUN_SKIN_GRANTS := {
-	"DZ-ZCTVNP": ["m4_labareda"],
+	"DZ-ZCTVNP": ["m4_labareda", "kar98_glacial"],
 }
 static func _grant_gun_skins() -> void:
 	var L: Array = GUN_SKIN_GRANTS.get(String(profile.id).to_upper(), [])
