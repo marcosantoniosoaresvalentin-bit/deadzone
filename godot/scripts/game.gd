@@ -16,7 +16,7 @@ static var profile := {
 	"rank_pts": 0, "gift_day": "", "wins": 0, "kills": 0, "matches": 0, "outfit": {"shirt": ""}, "pic": 0,
 }
 static var sel := {"tab": "br", "map": "Ilha Zona Morta", "team": "squad", "ranked": true, "fill": true}
-static var settings := {"quality": -1, "sens": 70, "sens_fire": 70, "show_fps": true, "fps60": true, "music": 70, "master": 100, "fire_aux": 1, "fire_mode": 0, "run_mode": 1, "crouch_mode": 0, "swap_btn": 1, "interact_mode": 0, "btn_alpha": 0, "auto_pick_on": true, "auto_gear": true, "auto_pick": {}, "hud": {}}
+static var settings := {"quality": -1, "sens": 70, "sens_fire": 70, "show_fps": true, "fps60": true, "music": 70, "master": 100, "fire_aux": 1, "fire_mode": 0, "run_mode": 1, "crouch_mode": 0, "swap_btn": 1, "interact_mode": 0, "btn_alpha": 0, "auto_pick_on": true, "auto_gear": true, "auto_pick": {}, "hud": {}, "ver_equip": true}
 static var version := {"build": 0, "name": "?"}
 static var music   # tocador de música (scripts/music.gd), vivo entre as telas
 static var carry := {}    # treino: o que o jogador leva de um lugar para o outro (armas, munição, itens)

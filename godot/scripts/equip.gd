@@ -8,11 +8,18 @@
 ##    cabeça próprio de cada nível e um SkeletonModifier3D (cabelo_capacete.gd) que passa a pose da cabeça a cada quadro;
 ##  - no chão: capacete<n>_chao (sem a jugular, apoiado na borda) e colete_chao (deitado e achatado).
 ## Com colete, a mochila vai por cima dele (mochila.gd: mais para trás e sem as alças próprias).
+## Configurações > Controles > Avançado > "Visual de capacete e colete": com "Não mostrar", ninguém aparece de capacete
+## nem de colete (nem eu, nem companheiros, nem inimigos); só muda a imagem, a proteção continua.
 extends RefCounted
 
 const DIR := "res://assets/equip/"
 
 static var _mats := {}
+
+
+## capacete e colete aparecem nos personagens (opção das configurações)
+static func visivel() -> bool:
+	return bool(Game.settings.get("ver_equip", true))
 
 
 ## material de peça ("colete" ou "capacete"): um só para todos

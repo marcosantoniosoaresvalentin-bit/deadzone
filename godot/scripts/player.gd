@@ -2136,7 +2136,8 @@ static func eq_lv(key: String) -> int:
 ## um quadro lento conta no máximo 50 ms (como antes: no máximo 3 passos de física por quadro).
 func _process(dt: float) -> void:
 	var t0 := Time.get_ticks_usec()
-	var eq := Vector2i(eq_lv(inv.helmet), eq_lv(inv.vest))
+	# "Não mostrar" nas configurações: nada no modelo (a proteção continua)
+	var eq := Vector2i(eq_lv(inv.helmet), eq_lv(inv.vest)) if preload("res://scripts/equip.gd").visivel() else Vector2i.ZERO
 	if eq != _eq_on:
 		# a mochila muda de lugar quando o colete entra ou sai (vai por cima dele)
 		if (eq.y > 0) != (_eq_on.y > 0) and _bag_on > 0:

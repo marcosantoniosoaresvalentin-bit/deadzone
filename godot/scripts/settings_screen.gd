@@ -16,7 +16,8 @@ const SECTIONS := [["controles", "Controles", "gear"], ["sens", "Sensibilidade",
 ## padrão do jogo de cada parte (o Restaurar volta só a parte que está aberta)
 const DEFAULTS := {
 	"controles0": {"fire_aux": 1, "fire_mode": 0, "run_mode": 1, "crouch_mode": 0, "swap_btn": 1, "interact_mode": 0},
-	"controles1": {"show_fps": true, "fps60": true, "btn_alpha": 0, "auto_pick_on": true, "auto_gear": true, "auto_pick": {}},
+	"controles1": {"show_fps": true, "fps60": true, "btn_alpha": 0, "ver_equip": true, "auto_pick_on": true, "auto_gear": true,
+		"auto_pick": {}},
 	"sens": {"sens": 70, "sens_fire": 70},
 	"grafico": {"quality": -1, "music": 70, "master": 100},
 }
@@ -30,6 +31,7 @@ const NAMES := {
 	"interact_mode": ["Modo de interação", ["Tocar", "Segurar"]],
 	"auto_pick_on": ["Coleta automática", null], "auto_gear": ["Trocar por equipamento melhor", null], "auto_pick": ["Quantidade de cada item", null],
 	"show_fps": ["Mostrar FPS", null], "fps60": ["Taxa de quadros", null], "fps_max": ["Taxa de quadros", null], "btn_alpha": ["Transparência dos botões", ["Nenhuma", "Média", "Alta"]],
+	"ver_equip": ["Visual de capacete e colete", null],
 	"sens": ["Sensibilidade", null], "sens_fire": ["Sensibilidade atirando", null],
 	"quality": ["Qualidade gráfica", null], "music": ["Música", null], "master": ["Volume geral", null],
 }
@@ -176,6 +178,9 @@ func show_section(k: String) -> void:
 					_put("fps60", i >= 1)
 					Game.apply_fps())
 				_choice("eye", "Transparência dos botões", ["Nenhuma", "Média", "Alta"], int(S.get("btn_alpha", 0)), func(i): _put("btn_alpha", i))
+				# capacete e colete vestidos: some de todos os personagens (o meu, dos companheiros e dos inimigos) só na
+				# imagem, para ver as roupas; a proteção continua igual (equip.gd)
+				_choice("helmet", "Visual de capacete e colete", ["Mostrar", "Não mostrar"], 0 if S.get("ver_equip", true) else 1, func(i): _put("ver_equip", i == 0))
 				_head("Coleta automática")
 				_choice("bag", "Coleta automática", ["Ligado", "Desligado"], 0 if S.get("auto_pick_on", true) else 1, func(i): _put("auto_pick_on", i == 0))
 				_choice("helmet", "Trocar por equipamento melhor", ["Ligado", "Desligado"], 0 if S.get("auto_gear", true) else 1, func(i): _put("auto_gear", i == 0))
@@ -439,6 +444,8 @@ func _val_txt(k: String, v) -> String:
 		return "%d FPS" % int(v)
 	if k in ["show_fps", "auto_pick_on", "auto_gear"]:
 		return "Ligado" if v else "Desligado"
+	if k == "ver_equip":
+		return "Mostrar" if v else "Não mostrar"
 	if k == "auto_pick":
 		return "Padrão do jogo"
 	if k == "quality":

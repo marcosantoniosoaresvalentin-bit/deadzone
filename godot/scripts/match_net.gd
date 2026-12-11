@@ -363,6 +363,9 @@ func _peer_state(pid: String, m: Dictionary) -> void:
 		OF.apply_acc_code(e.model, String(m.get("ac", "")))      # óculos e máscara
 	var hl := int(m.get("hl", 0))     # capacete e colete vestidos (equip.gd): nível, 0 = sem
 	var vl := int(m.get("vl", 0))
+	if not preload("res://scripts/equip.gd").visivel():
+		hl = 0                         # "Não mostrar" nas configurações: ninguém aparece de capacete nem de colete
+		vl = 0
 	if hl != int(e.get("hl", 0)) or vl != int(e.get("vl", 0)):
 		if (vl > 0) != (int(e.get("vl", 0)) > 0) and int(e.get("bag", 0)) > 0:
 			e["bag"] = -1                # a mochila muda de lugar (vai por cima do colete)
