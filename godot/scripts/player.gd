@@ -261,16 +261,17 @@ func _loop2d(path: String) -> AudioStreamPlayer:
 	add_child(p)
 	return p
 
-func look(dx: float, dy: float) -> void:
+## gira a câmera com o dedo. no_tiro: o dedo começou no botão de atirar (o arraste leva o tiro de um ponto ao outro)
+func look(dx: float, dy: float, no_tiro := false) -> void:
 	_look_idle = 0.0
-	# sensibilidade das configurações (o padrão de cada uma vale 1x)
+	# sensibilidade das configurações (70 = 1x): a "atirando" vale no arraste do botão de atirar e enquanto o gatilho
+	# está apertado (atirando pelo botão auxiliar); a da tela no resto
 	var S: Dictionary = Game.settings
-	var k := float(S.get("sens", 70)) / 70.0
+	var atirando: bool = no_tiro or (gun != null and gun.trigger)
+	var k := maxf(1.0, float(S.get("sens_fire" if atirando else "sens", 70))) / 70.0
 	if gun and gun.ads:
-		var z: float = gun.zoom()
-		# lunetas 6x e 8x numa sensibilidade, 2x, 3x e 4x em outra, holográfica na dela
-		var sk: float = float(S.get("sens_8x", 40)) / 40.0 if z >= 6.0 else (float(S.get("sens_2x", 55)) / 55.0 if z >= 2.0 else float(S.get("sens_rd", 60)) / 60.0)
-		k = 0.5 / maxf(1.0, z * 0.6) * sk
+		# mirando: mais devagar quanto maior o zoom da mira (a mesma sensibilidade vale para todas)
+		k *= 0.5 / maxf(1.0, gun.zoom() * 0.6)
 	yaw -= dx * 0.0042 * k
 	pitch = clampf(pitch - dy * 0.0032 * k, -1.1, 0.7)
 

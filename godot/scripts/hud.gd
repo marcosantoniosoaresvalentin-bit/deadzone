@@ -45,6 +45,7 @@ var _stick_id := -1
 var _stick_c := Vector2.ZERO
 var _look_id := -1
 var _look_last := Vector2.ZERO
+var _look_tiro := false       # o dedo que gira a câmera começou no botão de atirar
 const R := 70.0
 const LOCK_UP := 150.0        # do centro do analógico até o botão de correr
 const LOCK_R := 38.0
@@ -387,6 +388,7 @@ func _input(e: InputEvent) -> void:
 				if hb.get("look", false) and _look_id < 0:
 					_look_id = t.index
 					_look_last = t.position
+					_look_tiro = true          # arrastar o botão de atirar: sensibilidade "atirando"
 				return
 			if ui_block:
 				return
@@ -416,6 +418,7 @@ func _input(e: InputEvent) -> void:
 			elif t.position.x >= half and _look_id < 0:
 				_look_id = t.index
 				_look_last = t.position
+				_look_tiro = false
 		else:
 			if _touch.has(t.index):
 				var tt: Dictionary = _touch[t.index]
@@ -475,7 +478,7 @@ func _input(e: InputEvent) -> void:
 			if combat and combat.call("snipe_drag", d.position):
 				_look_last = d.position
 				return
-			player.look(d.position.x - _look_last.x, d.position.y - _look_last.y)
+			player.look(d.position.x - _look_last.x, d.position.y - _look_last.y, _look_tiro)
 			_look_last = d.position
 
 func _process_dz(dt: float) -> void:

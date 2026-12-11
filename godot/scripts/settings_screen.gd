@@ -1,6 +1,6 @@
 ## CONFIGURAÇÕES (tela cheia, por cima do lobby), visual próprio do jogo: fundo grafite com faixas
 ## vermelhas na diagonal, título no alto, menu de seções na esquerda e as opções no meio.
-## Seções: Básico, Modo de Jogo, Controles, Gráficos e Som, Idiomas, Conta e Avisos.
+## Seções: Controles (abas Básico e Avançado), Sensibilidade, Gráficos e Som, Idiomas, Conta e Avisos.
 ## Cada opção vale na hora e fica salva no perfil (Game.settings / Game.sel). "Redefinir" volta a seção
 ## para o padrão.
 extends CanvasLayer
@@ -10,13 +10,13 @@ const RED_D := Color(0.42, 0.04, 0.06)
 const INK := Color(0.07, 0.075, 0.09, 0.92)
 const LINE := Color(1, 1, 1, 0.08)
 const CYAN := Color(0.25, 0.85, 0.95)
-const SECTIONS := [["basico", "Básico", "gear"], ["modo", "Modo de Jogo", "target"], ["controles", "Controles", "aim"],
+const SECTIONS := [["controles", "Controles", "gear"], ["sens", "Sensibilidade", "aim"],
 	["grafico", "Gráficos e Som", "volume"], ["idioma", "Idiomas", "globe"], ["conta", "Conta e Avisos", "doc"]]
 ## padrão do jogo de cada parte (o Restaurar volta só a parte que está aberta)
 const DEFAULTS := {
-	"basico0": {"fire_aux": 1, "fire_mode": 0, "run_mode": 1, "crouch_mode": 0, "swap_btn": 1, "interact_mode": 0},
-	"basico1": {"show_fps": true, "fps60": true, "btn_alpha": 0, "auto_pick_on": true, "auto_gear": true, "auto_pick": {}},
-	"controles": {"sens": 70, "sens_rd": 60, "sens_2x": 55, "sens_8x": 40, "sens_eye": 80},
+	"controles0": {"fire_aux": 1, "fire_mode": 0, "run_mode": 1, "crouch_mode": 0, "swap_btn": 1, "interact_mode": 0},
+	"controles1": {"show_fps": true, "fps60": true, "btn_alpha": 0, "auto_pick_on": true, "auto_gear": true, "auto_pick": {}},
+	"sens": {"sens": 70, "sens_fire": 70},
 	"grafico": {"quality": -1, "music": 70, "master": 100},
 }
 ## como cada valor padrão aparece na mensagem de confirmação
@@ -29,16 +29,15 @@ const NAMES := {
 	"interact_mode": ["Modo de interação", ["Tocar", "Segurar"]],
 	"auto_pick_on": ["Coleta automática", null], "auto_gear": ["Trocar por equipamento melhor", null], "auto_pick": ["Quantidade de cada item", null],
 	"show_fps": ["Mostrar FPS", null], "fps60": ["Taxa de quadros", null], "fps_max": ["Taxa de quadros", null], "btn_alpha": ["Transparência dos botões", ["Nenhuma", "Média", "Alta"]],
-	"sens": ["Sensibilidade geral", null], "sens_rd": ["Mira holográfica", null], "sens_2x": ["Lunetas 2x, 3x e 4x", null],
-	"sens_8x": ["Lunetas 6x e 8x", null], "sens_eye": ["Olhadinha", null],
+	"sens": ["Sensibilidade", null], "sens_fire": ["Sensibilidade atirando", null],
 	"quality": ["Qualidade gráfica", null], "music": ["Música", null], "master": ["Volume geral", null],
 }
 
 var root: Control
 var body: Control
 var bscroll: ScrollContainer
-var sec := "basico"
-var sub := 0                 # Básico/Avançado (só na seção Básico)
+var sec := "controles"
+var sub := 0                 # Básico/Avançado (só na seção Controles)
 var _menu_btns := {}
 var _toast: Panel
 var _tw: Tween
@@ -92,7 +91,7 @@ func _ready() -> void:
 	tl.size = Vector2(420, 80)
 	tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_toast.modulate.a = 0.0
-	show_section("basico")
+	show_section("controles")
 
 ## faixas vermelhas na diagonal (cantos) e a coluna escura do menu
 func _draw_deco(c: Control) -> void:
@@ -151,7 +150,7 @@ func show_section(k: String) -> void:
 		c.queue_free()
 	_y = 0.0
 	match k:
-		"basico":
+		"controles":
 			_subtabs(["Básico", "Avançado"])
 			var S: Dictionary = Game.settings
 			if sub == 0:
@@ -180,16 +179,12 @@ func show_section(k: String) -> void:
 				var ed := _info("bag", "Quantidade de cada item", "Configurar  ›")
 				DZUI.hit(ed, _open_autopick)
 			_reset()
-		"modo":
-			_head("Modo de Jogo")
-			var teams := ["solo", "duo", "trio", "squad"]
-			_choice("team", "Equipe da partida", ["Solo", "Dupla", "Trio", "Squad"], maxi(0, teams.find(String(Game.sel.get("team", "squad")))), func(i): _sel("team", teams[i]))
-			_choice("friends", "Completar a equipe com bots", ["Ligado", "Desligado"], 0 if Game.sel.get("fill", true) else 1, func(i): _sel("fill", i == 0))
-			_choice("trophy", "Partida ranqueada", ["Ligado", "Desligado"], 0 if Game.sel.get("ranked", true) else 1, func(i): _sel("ranked", i == 0))
-		"controles":
-			_head("Sensibilidade da câmera")
-			for s in [["sens", "Geral (sem mira)"], ["sens_rd", "Mira holográfica"], ["sens_2x", "Lunetas 2x, 3x e 4x"], ["sens_8x", "Lunetas 6x e 8x"], ["sens_eye", "Olhadinha"]]:
-				_slider("aim", s[1], s[0], Game.settings)
+		"sens":
+			_head("Sensibilidade")
+			# da tela: quanto mais alta, mais rápido a câmera vira ao passar o dedo (com mira e luneta também, mais devagar
+			# quanto maior o zoom). Atirando: arrastando o dedo que está no botão de atirar (ou com o gatilho apertado)
+			_slider("aim", "Sensibilidade", "sens", Game.settings)
+			_slider("fire", "Sensibilidade atirando", "sens_fire", Game.settings)
 			_reset()
 		"grafico":
 			_head("Gráficos e Som")
@@ -406,11 +401,11 @@ func _reset() -> void:
 	DZUI.hit(b, _confirm_restore)
 
 func _part() -> String:
-	return sec + str(sub) if sec == "basico" else sec
+	return sec + str(sub) if sec == "controles" else sec
 
 func _part_name() -> String:
-	if sec == "basico":
-		return "Básico" if sub == 0 else "Avançado"
+	if sec == "controles":
+		return "Controles · " + ("Básico" if sub == 0 else "Avançado")
 	for e in SECTIONS:
 		if e[0] == sec:
 			return String(e[1])
@@ -667,10 +662,6 @@ func _apply_defaults(D: Dictionary) -> void:
 
 func _put(k: String, v) -> void:
 	Game.settings[k] = v
-	Game.save()
-
-func _sel(k: String, v) -> void:
-	Game.sel[k] = v
 	Game.save()
 
 func _soon() -> void:
