@@ -1,0 +1,168 @@
+## Jogador de verdade visto pela rede (Vila de Treino, Battle Royale, Contra Squad): a arma nas duas mãos com a
+## mesma pegada dos bots e do jogador (hold.gd), com a boca para a frente dele. Andando ela fica baixa, cruzando
+## o corpo; mirando, atirando ou recarregando ela sobe para onde ele está mirando (para cima ou para baixo).
+## Granada na mão: na mão direita perto do peito, a esquerda junto (igual o jogador se vê em 3ª pessoa, gun.gd).
+## "e" é o jogador remoto (net.gd / match_net.gd): model, hand (malha da arma com a skin, gun_skin.gd), wpn,
+## rot (giro do corpo), aim (arma levantada) e pt (ângulo da mira em rad, + = para cima).
+extends RefCounted
+
+const HOLD = preload("res://scripts/hold.gd")
+const DZItems = preload("res://scripts/items.gd")
+const DZModels = preload("res://scripts/models.gd")
+const GunSkin = preload("res://scripts/gun_skin.gd")
+const NEAR := 120.0          # mais longe da câmera: arma e braços somem (como os bots)
+const FINGERS_D := 30.0      # até essa distância os dedos fecham na arma
+
+## o que ele tem na mão: arma (com a skin) ou granada (só quando está sem arma na mão)
+static func set_gun(e: Dictionary, w: String, ws: String, nade: String) -> void:
+	if not DZItems.WEAPONS.has(w):
+		w = ""
+	var key := "%s|%s|%s" % [w, ws, nade]
+	if key == String(e.get("gk", "")):
+		return
+	e["gk"] = key
+	e["wpn"] = w
+	e["ws"] = ws
+	e["nade"] = nade
+	var hand: MeshInstance3D = e.hand
+	GunSkin.apply_remote(hand, w, ws)
+	if w == "" and nade != "":
+		hand.mesh = DZModels.item(nade)
+
+## todo quadro, depois de o corpo ir para o lugar (show: a arma pode aparecer agora)
+static func place(e: Dictionary, dt: float, show: bool) -> void:
+	var hand: MeshInstance3D = e.hand
+	var md: Node3D = e.model
+	var h = e.get("hold")
+	if h != null and not is_instance_valid(h):
+		h = null
+	if not show or hand.mesh == null or not md.is_inside_tree():
+		if h != null:
+			h.amount = 0.0
+		return
+	var sk = e.get("skel")
+	if sk == null or not is_instance_valid(sk) or not (sk as Node).is_inside_tree():
+		sk = DZAnim.find_skeleton(md)
+		e["skel"] = sk
+	if sk == null:
+		return
+	var cam := md.get_viewport().get_camera_3d()
+	var dc := cam.global_position.distance_to(md.global_position) if cam else 0.0
+	if dc > NEAR:
+		hand.visible = false
+		if h != null:
+			h.amount = 0.0
+		return
+	if h == null:
+		h = HOLD.new()
+		(sk as Node).add_child(h)
+		e["hold"] = h
+	var w := String(e.get("wpn", ""))
+	var up := Vector3.UP
+	var yaw := float(e.rot)
+	var fwd := Vector3(sin(yaw), 0, cos(yaw))
+	var sh := _bw(sk, "RightArm")
+	var shl := _bw(sk, "LeftArm")
+	if not DZItems.WEAPONS.has(w):
+		_nade(h, hand, sh, shl, fwd, dc, dt)
+		return
+	var W: Dictionary = DZItems.WEAPONS[w]
+	var pistol := String(W.kind) == "pistol"
+	# levanta e baixa a arma devagar, como o jogador faz (gun.gd)
+	var aiming := bool(e.get("aim", false))
+	var aw := move_toward(float(e.get("aw", 0.0)), 1.0 if aiming else 0.0, dt * (6.0 if aiming else 2.5))
+	e["aw"] = aw
+	var pt := clampf(float(e.get("pt", 0.0)), -1.0, 1.45)
+	var aim_dir := (fwd * cos(pt) + up * sin(pt)).normalized()
+	var low: Vector3
+	if pistol:
+		low = (fwd * cos(0.42) - up * sin(0.42)).normalized()
+	else:
+		low = (fwd.rotated(up, HOLD.LOW_YAW) * cos(0.65) - up * sin(0.65)).normalized()
+	var dir := low.slerp(aim_dir, aw).normalized()
+	if not dir.is_finite() or absf(dir.y) > 0.98:
+		dir = low
+	var right := dir.cross(up).normalized()
+	var wup := right.cross(dir).normalized()
+	var Bm := Basis(right, wup, -dir)
+	var G := _pt(W.G)
+	var grip: Vector3
+	if pistol:
+		grip = (sh + shl) * 0.5 + dir * lerpf(0.34, 0.47, aw) - wup * 0.06 + right * 0.02
+	else:
+		var stock: float = clampf(DZModels.weapon(w).get_aabb().end.z - G.z, 0.12, 0.45)
+		var pocket := HOLD.twisted(sk, sh, HOLD.TWIST * float(h.amount)) - right * 0.06 - wup * 0.04
+		grip = pocket + dir * (stock + HOLD.BUTT_FWD) - up * HOLD.LOW_DROP * (1.0 - aw)
+		# corpo largo: mão e pulso na frente da roupa
+		var cl: Array = HOLD.body_clear(sk, String(md.get_meta("ch", "m")), HOLD.TWIST * float(h.amount),
+			[grip, Transform3D(Bm, grip) * HOLD.RH_AT], [3.5, 3.0])
+		grip += (cl[1] as Vector3) * float(cl[0])
+	var T := Transform3D(Bm, grip)
+	hand.global_transform = T * Transform3D(Basis.IDENTITY, -G)
+	h.rh = T * HOLD.RH_AT
+	h.rdir = Bm * Vector3(-0.15, -0.45, -0.88).normalized()
+	h.racross = Bm * Vector3(0.0, -0.95, 0.3).normalized()
+	h.rpole = right * 0.7 - up
+	h.lslide = 0.0
+	if W.F != null:
+		h.lh = T * (_pt(W.F) - G + Vector3(-0.025, -0.05, 0.045))
+		h.ldir = Bm * Vector3(0.55, 0.55, -0.6).normalized()
+		h.lacross = Bm * Vector3(0.0, 0.0, 1.0)
+		if not W.has("GA"):
+			h.lslide_ax = Bm * Vector3(0.0, 0.0, -1.0)
+			h.lslide = maxf(0.0, (float(W.F[0]) - float(W.G[0])) / 100.0 - 0.16)
+	else:
+		h.lh = T * Vector3(-0.05, -0.015, 0.06)
+		h.ldir = Bm * Vector3(0.45, -0.6, -0.65).normalized()
+		h.lacross = Bm * Vector3(0.0, -0.9, 0.4).normalized()
+	h.lpole = -right * 0.5 - up
+	h.contact = dc < 9.0
+	if W.has("GA"):
+		h.weapon_grip(T, W, true)
+	h.trigger_finger = true
+	h.rcurl = 1.0
+	h.lcurl = 1.0
+	h.right_on = true
+	h.left_on = true
+	h.pitch = asin(clampf(dir.y, -1.0, 1.0)) * aw
+	h.side = right
+	h.twist = 0.0 if pistol else HOLD.TWIST
+	h.fingers = dc < FINGERS_D
+	h.amount = move_toward(float(h.amount), 1.0, dt * 6.0)
+
+## granada na mão direita na frente do peito, a esquerda perto dela (a mesma pose de gun.gd _place, parado)
+static func _nade(h, hand: MeshInstance3D, sh: Vector3, shl: Vector3, fwd: Vector3, dc: float, dt: float) -> void:
+	var up := Vector3.UP
+	var chest := (sh + shl) * 0.5
+	var rt := fwd.cross(up).normalized()
+	var grip := chest + fwd * 0.3 - up * 0.12 + rt * 0.08
+	hand.global_transform = Transform3D(Basis(rt, up, rt.cross(up)), grip - up * 0.06)
+	h.rh = grip + up * 0.01
+	h.rdir = up.lerp(fwd, 0.3).normalized()
+	h.rpole = rt * 0.6 - up
+	h.racross = -fwd
+	h.lh = chest + fwd * 0.32 - up * 0.1 - rt * 0.12
+	h.ldir = fwd
+	h.lpole = -rt - up
+	h.lacross = up
+	h.lslide = 0.0
+	h.trigger_finger = false
+	h.rcurl = 0.9
+	h.lcurl = 0.15
+	h.right_on = true
+	h.left_on = true
+	h.pitch = 0.0
+	h.side = rt
+	h.twist = 0.0
+	h.contact = dc < 9.0
+	h.fingers = dc < FINGERS_D
+	h.amount = move_toward(float(h.amount), 1.0, dt * 8.0)
+
+static func _pt(v) -> Vector3:
+	if v == null:
+		return Vector3.ZERO
+	return Vector3(0, float(v[1]) / 100.0, -float(v[0]) / 100.0)
+
+static func _bw(sk: Skeleton3D, nm: String) -> Vector3:
+	var i := sk.find_bone(nm)
+	return sk.global_transform * sk.get_bone_global_pose(i).origin if i >= 0 else sk.global_position + Vector3(0, 1.4, 0)

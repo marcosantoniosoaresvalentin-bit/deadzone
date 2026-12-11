@@ -9,6 +9,9 @@
 ##    zumbindo por alguns segundos;
 ##  - molotov: a garrafa (com o pano em chamas) quebra quando bate em alguma coisa (ou no fim do tempo) e o
 ##    combustível pega fogo no chão em volta (uns 3,5 m) por 9 s; quem pisa no fogo se queima.
+## Online: quem joga avisa os outros aparelhos (saiu da mão, estourou onde). Nos outros a mesma granada voa
+## (cada aparelho faz a física) e estoura no ponto que chegou no aviso; o dano, a cegueira e o fogo no jogador
+## daquele aparelho são contados lá, com a posição dele (inimigo de verdade; parceiro de equipe não machuca).
 extends RigidBody3D
 
 const DZModels = preload("res://scripts/models.gd")
@@ -18,8 +21,13 @@ var player
 var bots
 var doors                       # portas do mapa (a explosão quebra/escancara)
 var glass                       # vidro das janelas (a explosão quebra)
-var net                         # Vila de Treino online: a explosão fere os outros jogadores
+var net                         # online: avisa os outros aparelhos (minha) / conta o dano no meu jogador (de outro)
+var from := ""                  # granada de outro jogador (online): o id de quem jogou; vazio = minha
+var foe := false                # a de outro jogador machuca, cega e queima o meu jogador (inimigo de verdade)
+var gid := 0                    # número da minha granada (o aviso de que estourou vai com ele)
 const FUSE := 10.0
+const LATE := 1.5               # de outro jogador: sem o aviso de que estourou, estoura sozinha depois disso
+var _hit_t := -1.0              # molotov de outro jogador: quando bateu (sem o aviso, quebra logo depois)
 const BLIND_R := 18.0           # atordoante: até onde cega
 const DEAF_R := 24.0            # atordoante: até onde ensurdece
 var _t := 0.0                  # tempo desde que o pino foi puxado (a mão já conta)
@@ -55,7 +63,10 @@ func _ready() -> void:
 	if kind == "molotov":
 		contact_monitor = true
 		max_contacts_reported = 2
-		body_entered.connect(func(_b): if _air > 0.04: _go())
+		if from == "":
+			body_entered.connect(func(_b): if _air > 0.04: _go())
+		else:
+			body_entered.connect(func(_b): if _air > 0.04 and _hit_t < 0.0: _hit_t = _t)
 		Fire.flame(self, Vector3(0, 0.2, 0), 0.6)
 
 func _physics_process(dt: float) -> void:
@@ -63,13 +74,19 @@ func _physics_process(dt: float) -> void:
 		return
 	_t += dt
 	_air += dt
-	if _t >= FUSE:
-		_go()
+	if from == "":
+		if _t >= FUSE:
+			_go()
+	elif _t >= FUSE + LATE or (_hit_t >= 0.0 and _t - _hit_t > 0.8):
+		_go()                       # de outro jogador e o aviso não chegou: estoura onde está
 
 func _go() -> void:
 	if _done:
 		return
 	_done = true
+	# minha: os outros aparelhos estouram a deles neste ponto
+	if from == "" and net and net.has_method("nade_boom"):
+		net.nade_boom(gid, kind, global_position)
 	match kind:
 		"granada":
 			_explode()
@@ -188,7 +205,10 @@ func _explode() -> void:
 		var d := pc.distance_to(global_position)
 		if d < R and _visible_from(pc):
 			var dmg := 150.0 * pow(1.0 - d / R, 1.4)
-			player.call("hurt", dmg, false, true)
+			if from == "":
+				player.call("hurt", dmg, false, true)
+			elif foe and net and net.has_method("nade_hit"):
+				net.nade_hit(from, dmg, false, global_position)     # de um inimigo: ele fica com o abate
 		var cam := get_viewport().get_camera_3d()
 		if cam and player.has_method("shake"):
 			player.call("shake", clampf(1.0 - d / 45.0, 0.0, 1.0) * 0.9)
@@ -202,18 +222,7 @@ func _explode() -> void:
 			if d2 < R and _visible_from(bp):
 				bots.damage(b, 150.0 * pow(1.0 - d2 / R, 1.4), false)
 		bots.cause = ""
-	# outros jogadores (online) perto: mesmo dano que no jogador (parede no meio protege)
-	if net:
-		# com equipes (Contra Squad / Battle Royale online) só os inimigos de verdade; na Vila todo mundo
-		var tg: Dictionary = net.get("foes") if net.get("foes") != null else net.peers
-		for pid in tg:
-			var e: Dictionary = tg[pid]
-			if e.dead:
-				continue
-			var ep: Vector3 = (e.model as Node3D).global_position + Vector3(0, 1.0, 0)
-			var d3 := ep.distance_to(global_position)
-			if d3 < R and _visible_from(ep):
-				net.damage(pid, 150.0 * pow(1.0 - d3 / R, 1.4), false)
+	# outros jogadores (online): cada aparelho conta o dano no próprio jogador quando esta estoura lá (_go avisa)
 	# portas perto quebram; um pouco mais longe escancaram
 	if doors:
 		doors.blast(global_position, 7.0, 280.0)
@@ -404,7 +413,7 @@ func _stun() -> void:
 	a.finished.connect(a.queue_free)
 	# quem está perto fica cego (precisa ver o clarão; de costas pega bem menos) e surdo (parede só abafa);
 	# perto: até ~7 s cego e ~10 s surdo; de longe quase nada; a partir de ~18/24 m não pega
-	if player and not player.dead:
+	if player and not player.dead and (from == "" or foe):
 		var eye: Vector3 = player.cam.global_position
 		var d := eye.distance_to(global_position)
 		var sees := _visible_from(eye)
@@ -446,6 +455,8 @@ func _molotov() -> void:
 	f.player = player
 	f.bots = bots
 	f.net = net
+	f.from = from
+	f.foe = foe
 	get_tree().current_scene.add_child(f)
 	f.start(at, self)
 	get_tree().create_timer(0.5).timeout.connect(queue_free)

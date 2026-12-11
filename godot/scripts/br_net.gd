@@ -174,3 +174,16 @@ func damage(pid: String, amount: float, head: bool) -> void:
 
 func count() -> int:
 	return 1 + peers.size() + foes.size()
+
+## granada (ou fogo do molotov) de um inimigo de verdade me pegou (a conta foi feita aqui, nade.gd/fire.gd):
+## morrendo, ele fica com o abate (como no tiro)
+func nade_hit(from: String, dmg: float, fire: bool, at: Vector3) -> void:
+	if player.dead:
+		return
+	var e: Dictionary = foes.get(from, {})
+	player.killer = "%s|%s" % [String(e.get("n", "Jogador")), "molotov" if fire else "granada"]
+	_hit_by = from
+	_hit_ms = Time.get_ticks_msec()
+	if not fire:
+		player.mark_hit(at)
+	player.hurt(dmg, false, not fire, fire)

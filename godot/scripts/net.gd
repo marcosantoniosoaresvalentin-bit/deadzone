@@ -3,13 +3,17 @@
 ##  - cada jogador manda posição, giro do corpo, animação, postura e arma 10 vezes por segundo;
 ##  - os outros aparecem com o mesmo personagem, as mesmas animações e o nome em cima da cabeça;
 ##  - tiro: o som e o traçante aparecem para todos; quem acerta manda o dano para quem levou (cabeça em
-##    dobro); morreu, volta em 3 s em outro ponto da Vila; contador de online e de abates no alto.
+##    dobro); morreu, volta em 3 s em outro ponto da Vila; contador de online e de abates no alto;
+##  - arma do outro nas duas mãos, com a boca para a frente (remote_arms.gd), levantada quando ele mira/atira;
+##  - granada: quem joga avisa (saiu da mão, estourou onde); a mesma granada voa e estoura aqui também, e o
+##    dano/cegueira/fogo no meu jogador é contado aqui (quem jogou fica com o abate).
 ## Nenhum dado pessoal: só o nome do jogador no jogo e um número sorteado a cada entrada.
 extends Node3D
 
 const TOPIC := "dz3d/g1/trn/"
 const URL := "wss://broker.emqx.io:8084/mqtt"
 const DZModels = preload("res://scripts/models.gd")
+const RA = preload("res://scripts/remote_arms.gd")
 
 var player
 var gun
@@ -22,7 +26,8 @@ var _buf := PackedByteArray()
 var _send_t := 0.0
 var _ping_t := 0.0
 var _retry := 0.0
-var peers := {}             # id -> {n, model, ap, tag, pos, tpos, rot, trot, anim, last, dead, hp, wpn}
+var peers := {}             # id -> {n, model, ap, tag, pos, tpos, rot, trot, anim, last, dead, hp, wpn, hand, aim, pt}
+var _gid := 0               # número das minhas granadas
 var on_killed: Callable     # HUD: aviso de abate
 
 func setup(p, g) -> void:
@@ -119,6 +124,7 @@ func _read() -> void:
 			connected = true
 			_subscribe(TOPIC + room + "/s/+")
 			_subscribe(TOPIC + room + "/f/+")
+			_subscribe(TOPIC + room + "/g/+")
 			_subscribe(TOPIC + "h/" + id)
 			_subscribe(TOPIC + "k/" + id)
 		elif kind == 3:                    # PUBLISH
@@ -156,7 +162,9 @@ func _rx(k: String, m: Dictionary) -> void:
 			e.anim = anim
 			(e.ap as AnimationPlayer).play(anim, 0.2)
 		e.dead = dead
-		_set_weapon(e, String(m.get("w", "")), String(m.get("ws", "")))
+		e["aim"] = int(m.get("ai", 0)) == 1           # arma levantada (mirando/atirando)
+		e["pt"] = float(m.get("pt", 0.0))              # ângulo da mira
+		RA.set_gun(e, String(m.get("w", "")), String(m.get("ws", "")), String(m.get("g", "")))
 		var shirt := String(m.get("o", ""))
 		if shirt != String(e.get("shirt", "")):
 			e["shirt"] = shirt                 # roupa que o outro jogador vestiu no lobby
@@ -182,6 +190,13 @@ func _rx(k: String, m: Dictionary) -> void:
 		if gun:
 			gun._tracer(o, p)
 			gun.remote_shot_sound(o, String(m.get("w", "")))
+	elif k.begins_with(rp + "g/"):          # granada de outro jogador: saiu da mão / estourou
+		var gp := k.substr(rp.length() + 2)
+		if gp != id and gun:
+			if String(m.get("e", "")) == "b":
+				gun.remote_boom(gp, m, true)
+			else:
+				gun.remote_nade(gp, m, true)
 	elif k == "h/" + id:                  # levei um tiro
 		if player == null or player.dead:
 			return
@@ -221,15 +236,6 @@ func _make_peer(pid: String, m: Dictionary) -> Dictionary:
 	peers[pid] = e
 	return e
 
-## arma do outro jogador: presa na mão direita dele
-func _set_weapon(e: Dictionary, w: String, ws := "") -> void:
-	if w == e.wpn and ws == String(e.get("ws", "")):
-		return
-	e.wpn = w
-	e["ws"] = ws
-	# com a skin da arma e as chamas; sem arma, tira o modelo e as chamas juntos
-	preload("res://scripts/gun_skin.gd").apply_remote(e.hand, w, ws)
-
 func _drop(pid: String) -> void:
 	var e: Dictionary = peers.get(pid, {})
 	if e.is_empty():
@@ -262,6 +268,34 @@ func damage(pid: String, amount: float, head: bool) -> void:
 func shot(o: Vector3, p: Vector3, w: String) -> void:
 	_pub(room + "/f/" + id, {"o": [snappedf(o.x, 0.01), snappedf(o.y, 0.01), snappedf(o.z, 0.01)], "p": [snappedf(p.x, 0.01), snappedf(p.y, 0.01), snappedf(p.z, 0.01)], "w": w})
 
+# ---------------- granadas ----------------
+static func _v3(v: Vector3) -> Array:
+	return [snappedf(v.x, 0.01), snappedf(v.y, 0.01), snappedf(v.z, 0.01)]
+
+## joguei uma granada (nade.gd/gun.gd): os outros veem a mesma saindo da minha mão; volta o número dela
+func nade_throw(kind: String, p: Vector3, v: Vector3, t: float) -> int:
+	_gid += 1
+	_pub(room + "/g/" + id, {"e": "t", "g": _gid, "kd": kind, "p": _v3(p), "v": _v3(v), "t": snappedf(t, 0.01)})
+	return _gid
+
+## a minha granada estourou: lá ela estoura no mesmo ponto
+func nade_boom(g: int, kind: String, p: Vector3) -> void:
+	_pub(room + "/g/" + id, {"e": "b", "g": g, "kd": kind, "p": _v3(p)})
+
+## a granada (ou o fogo do molotov) de outro jogador me pegou: na Vila todo mundo é inimigo; derrubou, ele fica
+## com o abate
+func nade_hit(from: String, dmg: float, fire: bool, at: Vector3) -> void:
+	if player == null or player.dead:
+		return
+	var hp0: float = player.hp
+	if not fire:
+		player.mark_hit(at)
+	player.hurt(dmg, false, not fire, fire)
+	if player.dead and hp0 > 0.0:
+		_pub("k/" + from, {"n": Game.profile.name, "id": id})
+		if on_killed.is_valid():
+			on_killed.call(String((peers.get(from, {}) as Dictionary).get("n", "Jogador")), false)
+
 # ---------------- todo quadro ----------------
 func _process(dt: float) -> void:
 	ws.poll()
@@ -288,8 +322,18 @@ func _process(dt: float) -> void:
 			_send_t = 0.0
 			var p: Vector3 = player.global_position
 			var w: Dictionary = player.inv.weapon()
-			_pub(room + "/s/" + id, {"n": Game.profile.name, "x": snappedf(p.x, 0.01), "y": snappedf(p.y, 0.01), "z": snappedf(p.z, 0.01),
-				"r": snappedf(player.model.rotation.y, 0.01), "a": player._cur_anim, "d": player.dead, "hp": int(player.hp), "w": w.get("id", ""), "ws": preload("res://scripts/gun_skin.gd").equipped(String(w.get("id", ""))) if not w.is_empty() else "", "o": load("res://scripts/outfit.gd").equipped(), "t": load("res://scripts/outfit.gd").equipped("shoes"), "p": load("res://scripts/outfit.gd").equipped("pants"), "ac": load("res://scripts/outfit.gd").acc_code(), "c": DZChar.mine()})
+			var msg := {"n": Game.profile.name, "x": snappedf(p.x, 0.01), "y": snappedf(p.y, 0.01), "z": snappedf(p.z, 0.01),
+				"r": snappedf(player.model.rotation.y, 0.01), "a": player._cur_anim, "d": player.dead, "hp": int(player.hp), "w": w.get("id", ""), "ws": preload("res://scripts/gun_skin.gd").equipped(String(w.get("id", ""))) if not w.is_empty() else "", "o": load("res://scripts/outfit.gd").equipped(), "t": load("res://scripts/outfit.gd").equipped("shoes"), "p": load("res://scripts/outfit.gd").equipped("pants"), "ac": load("res://scripts/outfit.gd").acc_code(), "c": DZChar.mine()}
+			if gun:
+				# arma levantada e o ângulo da mira; sem arma na mão, a granada que está na mão
+				var am: Array = gun.net_aim()
+				if am[0]:
+					msg["ai"] = 1
+				msg["pt"] = am[1]
+				var g: String = gun.net_nade()
+				if g != "":
+					msg["g"] = g
+			_pub(room + "/s/" + id, msg)
 	# os outros: andam suave até a última posição recebida
 	var now := Time.get_ticks_msec()
 	for pid in peers.keys():
@@ -304,15 +348,10 @@ func _process(dt: float) -> void:
 		m.rotation.y = e.rot
 		(e.tag as Node3D).global_position = (e.pos as Vector3) + Vector3(0, 2.05, 0)
 		(e.tag as Node3D).visible = not e.dead
+		# arma nas duas mãos, com a boca para a frente dele (remote_arms.gd)
 		var hand: MeshInstance3D = e.hand
-		if hand.mesh:
-			var sk := DZAnim.find_skeleton(m)
-			var bi := sk.find_bone("RightHand") if sk else -1
-			if bi >= 0:
-				var bx: Transform3D = sk.global_transform * sk.get_bone_global_pose(bi)
-				var fwd := Vector3(sin(e.rot), 0, cos(e.rot))
-				hand.global_transform = Transform3D(Basis.looking_at(-fwd, Vector3.UP), bx.origin)
-			hand.visible = not e.dead
+		hand.visible = hand.mesh != null and not e.dead
+		RA.place(e, dt, hand.visible)
 
 func leave() -> void:
 	if connected:

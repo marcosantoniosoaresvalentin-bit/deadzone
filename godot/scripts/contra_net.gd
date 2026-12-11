@@ -111,12 +111,10 @@ func _foe_state(pid: String, m: Dictionary) -> void:
 	if anim != e.anim and e.ap and (e.ap as AnimationPlayer).has_animation(anim):
 		e.anim = anim
 		(e.ap as AnimationPlayer).play(anim, 0.2)
-	var w := String(m.get("w", ""))
-	var ws := String(m.get("ws", ""))         # skin da arma (gun_skin.gd)
-	if w != e.wpn or ws != String(e.get("ws", "")):
-		e.wpn = w
-		e["ws"] = ws
-		preload("res://scripts/gun_skin.gd").apply_remote(e.hand, w, ws)
+	# arma na mão (com a skin) ou granada; levantada (mirando/atirando) e o ângulo da mira (remote_arms.gd)
+	e["aim"] = int(m.get("ai", 0)) == 1
+	e["pt"] = float(m.get("pt", 0.0))
+	RA.set_gun(e, String(m.get("w", "")), String(m.get("ws", "")), String(m.get("g", "")))
 	var o := "%s|%s|%s|%s" % [m.get("o", ""), m.get("t", ""), m.get("p", ""), m.get("ac", "")]
 	if o != e.look:
 		e.look = o
@@ -171,13 +169,7 @@ func _process(dt: float) -> void:
 		md.visible = not _gone.has(pid) and not (e.dead and now - int(e.get("dt0", now)) > 1500) and now - int(e.last) < 15000
 		var hand: MeshInstance3D = e.hand
 		hand.visible = hand.mesh != null and not e.dead and not e.downed and md.visible
-		if hand.visible:
-			var sk := DZAnim.find_skeleton(md)
-			var bi := sk.find_bone("RightHand") if sk else -1
-			if bi >= 0:
-				var bx: Transform3D = sk.global_transform * sk.get_bone_global_pose(bi)
-				var fwd := Vector3(sin(float(e.rot)), 0, cos(float(e.rot)))
-				hand.global_transform = Transform3D(Basis.looking_at(-fwd, Vector3.UP), bx.origin)
+		RA.place(e, dt, hand.visible)                # arma nas duas mãos, boca para a frente
 		if now - int(e.last) > 15000:
 			e.dead = true
 	# morri: se foi um inimigo de verdade, ele fica com o abate
@@ -216,3 +208,16 @@ func damage(pid: String, amount: float, head: bool) -> void:
 	var p: Vector3 = player.global_position
 	_ev({"k": "pvp", "to": pid, "d": amount, "h": head, "by": "%s|%s" % [Game.profile.name, w.get("id", "soco")],
 		"sx": snappedf(p.x, 0.01), "sy": snappedf(p.y + 1.4, 0.01), "sz": snappedf(p.z, 0.01)})
+
+## granada (ou fogo do molotov) de um inimigo de verdade me pegou (a conta foi feita aqui, nade.gd/fire.gd):
+## morrendo, ele fica com o abate (como no tiro)
+func nade_hit(from: String, dmg: float, fire: bool, at: Vector3) -> void:
+	if player.dead:
+		return
+	var e: Dictionary = foes.get(from, {})
+	player.killer = "%s|%s" % [String(e.get("n", "Jogador")), "molotov" if fire else "granada"]
+	_hit_by = from
+	_hit_ms = Time.get_ticks_msec()
+	if not fire:
+		player.mark_hit(at)
+	player.hurt(dmg, false, not fire, fire)

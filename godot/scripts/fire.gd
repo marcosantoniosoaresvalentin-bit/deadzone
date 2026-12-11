@@ -11,6 +11,8 @@ const FIRE_DPS := 12.0         # dano por segundo dentro do fogo
 var player
 var bots
 var net
+var from := ""                 # fogo do molotov de outro jogador (online): id de quem jogou; vazio = meu
+var foe := false               # o de outro jogador queima o meu jogador (inimigo de verdade)
 var spots: Array[Vector3] = []
 var _t := 0.0
 var _tick := 0.0
@@ -158,7 +160,10 @@ func _process(dt: float) -> void:
 	_tick -= 0.25
 	var dmg := FIRE_DPS * 0.25
 	if player and not player.dead and player.veh == null and _inside(player.global_position):
-		player.call("hurt", dmg, false, false, true)
+		if from == "":
+			player.call("hurt", dmg, false, false, true)
+		elif foe and net and net.has_method("nade_hit"):
+			net.nade_hit(from, dmg, true, global_position)      # fogo de um inimigo: ele fica com o abate
 	if bots:
 		bots.cause = "molotov"
 		for b in bots.list:
@@ -167,14 +172,7 @@ func _process(dt: float) -> void:
 			if _inside((b.n as Node3D).global_position):
 				bots.damage(b, dmg, false)
 		bots.cause = ""
-	if net:
-		var tg: Dictionary = net.get("foes") if net.get("foes") != null else net.peers
-		for pid in tg:
-			var e: Dictionary = tg[pid]
-			if e.dead:
-				continue
-			if _inside((e.model as Node3D).global_position):
-				net.damage(pid, dmg, false)
+	# outros jogadores (online): o mesmo fogo queima lá, cada aparelho conta no próprio jogador
 
 ## pés dentro de alguma mancha de fogo
 func _inside(feet: Vector3) -> bool:

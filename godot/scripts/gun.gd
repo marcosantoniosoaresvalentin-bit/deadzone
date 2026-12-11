@@ -4443,6 +4443,9 @@ func _throw(mode := 0) -> void:
 		n.linear_velocity = Vector3(player.velocity.x, -1.0, player.velocity.z) * 0.3
 		if mode == 2:
 			n._air = 0.0
+	# online: os outros aparelhos veem a mesma granada saindo da minha mão
+	if net and net.has_method("nade_throw"):
+		n.gid = net.nade_throw(n.kind, n.global_position, n.linear_velocity, n._t)
 	ready_t = 0.0
 	# acabou essa granada: volta para a arma
 	if inv.count(throw_key) <= 0:
@@ -4453,6 +4456,103 @@ func _throw(mode := 0) -> void:
 				break
 	draw_t = 0.4
 	refresh()
+
+# ---------------- granadas dos outros jogadores (online) ----------------
+const NADE_KINDS := ["granada", "fumaca", "atordoante", "molotov"]
+const RNADE_D := 300.0          # granada de outro jogador mais longe que isso da câmera: não aparece
+var _rnade := {}                # "id:número" -> granada de outro jogador voando aqui
+var _rdone := {}                # "id:número" -> já estourou aqui (o aviso repetido não estoura de novo)
+
+## alguém jogou uma granada (d: kd tipo, p posição, v velocidade, t tempo desde o pino, g número): a mesma aparece
+## aqui saindo da mão dele e voa (cada aparelho faz a física). foe: ela machuca, cega e queima o meu jogador
+func remote_nade(from: String, d: Dictionary, foe: bool) -> void:
+	var kind := String(d.get("kd", ""))
+	if not kind in NADE_KINDS or not d.has("p"):
+		return
+	var key := "%s:%d" % [from, int(d.get("g", 0))]
+	if _rnade.has(key) or _rdone.has(key):
+		return
+	var p := _arr3(d.p)
+	if _far(p):
+		return
+	var n := _ghost(kind, from, foe, key)
+	n._t = clampf(float(d.get("t", 0.0)), 0.0, NADE.FUSE)
+	get_tree().current_scene.add_child(n)
+	n.global_position = p
+	n.linear_velocity = _arr3(d.get("v", [0, 0, 0]))
+	n.angular_velocity = Vector3(randf_range(-8, 8), randf_range(-8, 8), randf_range(-8, 8))
+
+## a granada de alguém estourou lá (d: kd, p, g): a daqui vai para o mesmo ponto e estoura (se o aviso de que ela
+## saiu da mão não chegou, ela aparece direto ali)
+func remote_boom(from: String, d: Dictionary, foe: bool) -> void:
+	var kind := String(d.get("kd", ""))
+	if not kind in NADE_KINDS or not d.has("p"):
+		return
+	var key := "%s:%d" % [from, int(d.get("g", 0))]
+	if _rdone.has(key):
+		return
+	var now := Time.get_ticks_msec()
+	for k in _rdone.keys():
+		if now - int(_rdone[k]) > 60000:
+			_rdone.erase(k)
+	_rdone[key] = now
+	var p := _arr3(d.p)
+	var n = _rnade.get(key)
+	_rnade.erase(key)
+	if n == null or not is_instance_valid(n):
+		if _far(p):
+			return
+		n = _ghost(kind, from, foe, "")
+		get_tree().current_scene.add_child(n)
+	(n as RigidBody3D).global_position = p
+	(n as RigidBody3D).linear_velocity = Vector3.ZERO
+	n.call("_go")
+
+func _ghost(kind: String, from: String, foe: bool, key: String) -> RigidBody3D:
+	var n: RigidBody3D = NADE.new()
+	n.kind = kind
+	n.from = from
+	n.foe = foe
+	n.player = player
+	n.doors = doors
+	n.glass = glass
+	n.net = net
+	# bots: o dano da granada neles vai de quem jogou para quem roda os bots; a cegueira da atordoante é contada
+	# aqui, se este aparelho é o que roda os bots
+	if kind == "atordoante" and bots and not bool(bots.get("puppet")):
+		n.bots = bots
+	if key != "":
+		for k in _rnade.keys():
+			if not is_instance_valid(_rnade[k]):
+				_rnade.erase(k)
+		_rnade[key] = n
+	return n
+
+## longe demais da câmera (assistindo um parceiro, é a câmera dele) para mostrar a granada de outro jogador
+func _far(p: Vector3) -> bool:
+	if player == null:
+		return true
+	var c := get_viewport().get_camera_3d()
+	var o: Vector3 = c.global_position if c else player.global_position
+	return o.distance_to(p) > RNADE_D
+
+static func _arr3(a) -> Vector3:
+	if a is Array and (a as Array).size() >= 3:
+		return Vector3(float(a[0]), float(a[1]), float(a[2]))
+	return Vector3.ZERO
+
+## rede: arma levantada (mirando, atirando, recarregando) e o ângulo da mira (rad, + = para cima): os outros
+## aparelhos mostram a arma do mesmo jeito (remote_arms.gd)
+func net_aim() -> Array:
+	var pt := 0.0
+	if skel and has_weapon():
+		var d := aim_point - _bone_world("RightArm")
+		pt = clampf(atan2(d.y, Vector2(d.x, d.z).length()), -1.0, 1.45)
+	return [aim_w > 0.5, snappedf(pt, 0.01)]
+
+## rede: granada na mão (sem arma na mão)
+func net_nade() -> String:
+	return throw_key if throw_key in NADE_KINDS else ""
 
 func _process(dt: float) -> void:
 	var t0 := Time.get_ticks_usec()

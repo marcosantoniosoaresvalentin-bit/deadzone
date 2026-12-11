@@ -12,6 +12,9 @@
 ##  - veículos: cada um diz em que veículo e banco está; quem dirige manda posição, velocidade, direção e
 ##    vida do veículo junto com o próprio estado. Nos outros aparelhos o veículo segue o que ele manda e o
 ##    parceiro aparece sentado no banco certo. Explodiu num aparelho, explode em todos.
+##  - arma dos outros nas duas mãos, com a boca para a frente (remote_arms.gd), levantada quando eles miram/atiram;
+##  - granada: quem joga avisa (saiu da mão, estourou onde); a mesma voa e estoura em todos os aparelhos. O dano,
+##    a cegueira e o fogo são contados no aparelho de quem foi pego, só se quem jogou é inimigo (is_foe).
 ## Sem dado pessoal: nome do jogo, ID do jogo e números da partida.
 extends Node3D
 
@@ -19,6 +22,7 @@ const MQTT := preload("res://scripts/mqtt.gd")
 const DZItems = preload("res://scripts/items.gd")
 const DZModels = preload("res://scripts/models.gd")
 const DZChute = preload("res://scripts/chute.gd")
+const RA = preload("res://scripts/remote_arms.gd")
 const ROOT := "dz3d/g1/m/"
 const ST := ["plane", "fall", "chute", "ground", "down"]
 
@@ -46,6 +50,7 @@ var _gone := {}          # quem saiu da partida
 var _elect_t := 0.0
 var results := {}        # fim de partida: id -> números de cada jogador ("ai": assistências e bots parceiros, de quem roda os bots)
 var likes := {}          # curtidas desta partida: id -> {quem curtiu: true}
+var _gid := 0            # número das minhas granadas
 
 func setup(m, info: Dictionary) -> void:
 	main = m
@@ -298,6 +303,12 @@ func _event(d: Dictionary) -> void:
 			var q: Array = d.p
 			gun._tracer(Vector3(o[0], o[1], o[2]), Vector3(q[0], q[1], q[2]))
 			gun.remote_shot_sound(Vector3(o[0], o[1], o[2]), String(d.get("w", "")))
+		"nd":                                       # alguém jogou uma granada: a mesma voa aqui
+			if gun:
+				gun.remote_nade(String(d.get("from", "")), d, is_foe(String(d.get("from", ""))))
+		"nb":                                       # a granada de alguém estourou: aqui estoura no mesmo ponto
+			if gun:
+				gun.remote_boom(String(d.get("from", "")), d, is_foe(String(d.get("from", ""))))
 
 # ---------------- parceiros de verdade ----------------
 func _peer_state(pid: String, m: Dictionary) -> void:
@@ -338,12 +349,10 @@ func _peer_state(pid: String, m: Dictionary) -> void:
 	if anim != e.anim and e.ap and (e.ap as AnimationPlayer).has_animation(anim):
 		e.anim = anim
 		(e.ap as AnimationPlayer).play(anim, 0.2)
-	var w := String(m.get("w", ""))
-	var ws := String(m.get("ws", ""))         # skin da arma (gun_skin.gd)
-	if w != e.wpn or ws != String(e.get("ws", "")):
-		e.wpn = w
-		e["ws"] = ws
-		preload("res://scripts/gun_skin.gd").apply_remote(e.hand, w, ws)
+	# arma na mão (com a skin, gun_skin.gd) ou granada; levantada (mirando/atirando) e o ângulo da mira
+	e["aim"] = int(m.get("ai", 0)) == 1
+	e["pt"] = float(m.get("pt", 0.0))
+	RA.set_gun(e, String(m.get("w", "")), String(m.get("ws", "")), String(m.get("g", "")))
 	var o := "%s|%s|%s|%s" % [m.get("o", ""), m.get("t", ""), m.get("p", ""), m.get("ac", "")]
 	if o != e.look:
 		e.look = o
@@ -453,15 +462,11 @@ func _process(dt: float) -> void:
 		(e.tag as Node3D).visible = md.visible and not e.dead
 		if e.chute != null:
 			(e.chute as Node3D).call("update", dt, (e.pos as Vector3) + Vector3(0, 1.55, 0), float(e.rot), 0.0, 0.0)
+		# arma nas duas mãos, com a boca para a frente dele (remote_arms.gd)
 		var hand: MeshInstance3D = e.hand
-		hand.visible = hand.mesh != null and not e.dead and not e.downed and md.visible and int(e.air) == 0 and sv == null
-		if hand.visible:
-			var sk := DZAnim.find_skeleton(md)
-			var bi := sk.find_bone("RightHand") if sk else -1
-			if bi >= 0:
-				var bx: Transform3D = sk.global_transform * sk.get_bone_global_pose(bi)
-				var fwd := Vector3(sin(float(e.rot)), 0, cos(float(e.rot)))
-				hand.global_transform = Transform3D(Basis.looking_at(-fwd, Vector3.UP), bx.origin)
+		hand.visible = hand.mesh != null and not e.dead and not e.downed and md.visible and int(e.air) == 0 and sv == null \
+			and not bool(e.get("fl", false))
+		RA.place(e, dt, hand.visible)
 		if now - int(e.last) > 15000:
 			e.dead = true                                   # sumiu (saiu do jogo)
 	if V:
@@ -480,6 +485,15 @@ func _send_me() -> void:
 	var ws: String = preload("res://scripts/gun_skin.gd").equipped(String(w.get("id", ""))) if not w.is_empty() else ""
 	if ws != "":
 		st["ws"] = ws
+	if gun:
+		# arma levantada e o ângulo da mira; sem arma na mão, a granada que está na mão
+		var am: Array = gun.net_aim()
+		if am[0]:
+			st["ai"] = 1
+		st["pt"] = am[1]
+		var g: String = gun.net_nade()
+		if g != "":
+			st["g"] = g
 	if int(player.air) != 0:
 		var pq: String = preload("res://scripts/veh_skin.gd").equipped("paraquedas")
 		if pq != "":
@@ -507,6 +521,25 @@ func damage(_pid: String, _amount: float, _head: bool) -> void:
 
 func shot(o: Vector3, p: Vector3, w: String) -> void:
 	_ev({"k": "shot", "o": _v3(o), "p": _v3(p), "w": w})
+
+# ---------------- granadas (gun.gd / nade.gd) ----------------
+## joguei uma granada: os outros veem a mesma saindo da minha mão; volta o número dela
+func nade_throw(kind: String, p: Vector3, v: Vector3, t: float) -> int:
+	_gid += 1
+	_ev({"k": "nd", "g": _gid, "kd": kind, "t": snappedf(t, 0.01), "p": _v3(p), "v": _v3(v)})
+	return _gid
+
+## a minha granada estourou: nos outros ela estoura no mesmo ponto
+func nade_boom(g: int, kind: String, p: Vector3) -> void:
+	_ev({"k": "nb", "g": g, "kd": kind, "p": _v3(p)})
+
+## inimigo de verdade? (aqui todos são da minha equipe: granada de parceiro não machuca; br_net/contra_net mudam)
+func is_foe(_id: String) -> bool:
+	return false
+
+## granada/fogo de inimigo me pegou (br_net.gd / contra_net.gd contam o abate)
+func nade_hit(_from: String, _dmg: float, _fire: bool, _at: Vector3) -> void:
+	pass
 
 func count() -> int:
 	return 1 + peers.size()
