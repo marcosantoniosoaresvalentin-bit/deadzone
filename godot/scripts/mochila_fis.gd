@@ -113,10 +113,14 @@ func setup(m: Node3D, sk: Skeleton3D, level: int, f: Array) -> void:
 	corr = _frame(sk, true).affine_inverse() * (to_sk * pc)
 	for t: Dictionary in cm.get_meta("tails", []):
 		_add_tail(t, 0)
-	for t: Dictionary in am.get_meta("tails", []):
-		_add_tail(t, 1)
+	# por cima do colete (fit[3] = 1): sem as alças próprias nem as pontas delas
+	var sobre_colete := fit.size() > 3 and int(fit[3]) == 1
+	if not sobre_colete:
+		for t: Dictionary in am.get_meta("tails", []):
+			_add_tail(t, 1)
 	corpo = _mi(cm)
 	alcas = _mi(am)
+	alcas.visible = not sobre_colete
 	for i in cm.get_surface_count():
 		if cm.surface_get_name(i) == "fita":
 			mat = (cm.surface_get_material(i) as StandardMaterial3D).duplicate()

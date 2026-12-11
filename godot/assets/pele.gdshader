@@ -11,7 +11,11 @@ uniform sampler2D tex_aspereza : hint_roughness_g, filter_linear_mipmap, repeat_
 
 varying vec3 n_malha;   // normal da malha, sem o relevo (para a luz de trás)
 
+// de capacete: o cabelo de cima é apertado para dentro do casco (só no material da cabeça de um nível de capacete)
+#include "res://assets/equip/aperto_capacete.gdshaderinc"
+
 void vertex() {
+	aperta_capacete(VERTEX);
 	vec3 tb = CUSTOM0.xyz;                  // tangente em descanso
 	vec3 nb = vec3(CUSTOM0.w, CUSTOM1.xy);  // normal em descanso
 	vec3 n = normalize(NORMAL);             // normal já animada

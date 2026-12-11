@@ -264,6 +264,9 @@ static func item(key: String) -> ArrayMesh:
 		out = load(HOLO_RES)
 	elif key.begins_with("luneta") and ResourceLoader.exists(LUNETA_RES % key):
 		out = load(LUNETA_RES % key)
+	elif key.begins_with("capacete") or key.begins_with("colete"):
+		# feitos do zero em código (tools/make_capacetes.py e make_equip.py): capacete apoiado na borda, colete deitado
+		out = preload("res://scripts/equip.gd").chao(key)
 	else:
 		out = _baked("i_" + key.replace(":", "_"))
 		if out == null:
@@ -396,27 +399,7 @@ static func _thing(key: String) -> ArrayMesh:
 			n.free()
 			K.mesh_from(src, Transform3D.IDENTITY, Callable())
 		_:
-			if t == "helmet":
-				var lv: int = it.lv
-				var col: Color = [Color("55603f"), Color("3d4a33"), Color("1e2124")][lv - 1]
-				var shell := _mat(col, 0.1 + 0.15 * lv, 0.6 - 0.1 * lv)
-				K.sphere(shell, 0.13, Vector3(0, 0.0, 0), Vector3(1.0, 0.95, 1.12), true)
-				K.cyl(_mat(Color("1a1c1e"), 0.2, 0.7), 0.135, 0.018, Vector3(0, 0.006, 0), Vector3.ZERO, 22, 0.14)
-				if lv == 3:
-					K.box(_mat(Color("2b2f33"), 0.5, 0.4), Vector3(0.05, 0.03, 0.03), Vector3(0, 0.1, 0.13))
-				K.box(_mat(Color("222222"), 0.0, 0.8), Vector3(0.02, 0.005, 0.12), Vector3(0.12, 0.0, 0.0))
-			elif t == "vest":
-				var lv: int = it.lv
-				var col: Color = [Color("6b6a52"), Color("3f4a3a"), Color("1f2326")][lv - 1]
-				var fab := _mat(col, 0.0, 0.85)
-				var dark := _mat(col.darkened(0.35), 0.0, 0.9)
-				K.box(fab, Vector3(0.42, 0.05, 0.5), Vector3(0, 0.025, 0))
-				for i in 3:
-					K.box(dark, Vector3(0.1, 0.04, 0.12), Vector3((i - 1) * 0.12, 0.065, 0.13))
-				K.box(dark, Vector3(0.36, 0.02, 0.06), Vector3(0, 0.06, -0.12))
-				K.box(dark, Vector3(0.07, 0.02, 0.16), Vector3(0.15, 0.055, -0.27))
-				K.box(dark, Vector3(0.07, 0.02, 0.16), Vector3(-0.15, 0.055, -0.27))
-			elif t == "bag":
+			if t == "bag":
 				# mochilas feitas do zero (tools/build_mochila.gd), em pé com o encosto para trás; centradas
 				var bm: ArrayMesh = load("res://scripts/mochila.gd").mesh(int(it.lv))
 				var bb := bm.get_aabb()

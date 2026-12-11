@@ -123,6 +123,14 @@ func _foe_state(pid: String, m: Dictionary) -> void:
 		OF.apply_pants(e.model, String(m.get("p", "")))
 		OF.apply_shoes(e.model, String(m.get("t", "")))
 		OF.apply_acc_code(e.model, String(m.get("ac", "")))      # óculos e máscara
+	var hl := int(m.get("hl", 0))     # capacete e colete vestidos (equip.gd): nível, 0 = sem
+	var vl := int(m.get("vl", 0))
+	if hl != int(e.get("hl", 0)) or vl != int(e.get("vl", 0)):
+		if (vl > 0) != (int(e.get("vl", 0)) > 0) and int(e.get("bag", 0)) > 0:
+			e["bag"] = -1                # a mochila muda de lugar (vai por cima do colete)
+		e["hl"] = hl
+		e["vl"] = vl
+		preload("res://scripts/equip.gd").wear(e.model, hl, vl)
 	var bag := int(m.get("b", 0))     # mochila nas costas (mochila.gd) e a skin dela
 	var bs := String(m.get("bs", ""))
 	if bag != int(e.get("bag", 0)) or bs != String(e.get("bs", "")):

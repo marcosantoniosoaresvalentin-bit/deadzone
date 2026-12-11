@@ -4,6 +4,9 @@ extends RefCounted
 
 ## encaixe por personagem: quanto sobe/desce em relação ao masculino, onde fica o encosto (z) e a escala
 const FIT := {"m": [0.025, -0.145, 1.0], "f": [-0.055, -0.098, 0.94]}
+## de colete (equip.gd): a mochila vai por cima dele, mais para trás (a placa das costas do colete), sem as alças
+## próprias (presa no colete; as alças passariam por dentro das do colete)
+const COLETE_Z := {"m": -0.066, "f": -0.045}
 
 static var _cache := {}
 
@@ -81,7 +84,12 @@ static func wear(model: Node3D, lv: int, skin := "") -> void:
 		return
 	var f = load("res://scripts/mochila_fis.gd").new()
 	f.name = "Mochila"
-	f.setup(model, sk, clampi(lv, 1, 3), FIT.get(String(model.get_meta("ch", "m")), FIT["m"]))
+	var ch := String(model.get_meta("ch", "m"))
+	var fit: Array = (FIT.get(ch, FIT["m"]) as Array).duplicate()
+	if int(model.get_meta("colete", 0)) > 0:
+		fit[1] = float(fit[1]) + float(COLETE_Z.get(ch, COLETE_Z["m"]))
+		fit.append(1)
+	f.setup(model, sk, clampi(lv, 1, 3), fit)
 	sk.add_child(f)
 	if skin != "" and SKINS.has(skin) and f.corpo:
 		paint(f.corpo, skin, clampi(lv, 1, 3))

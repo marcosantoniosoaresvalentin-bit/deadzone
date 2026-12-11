@@ -138,6 +138,7 @@ var pager_on := false        # pager na mão (pager.gd): câmera em 1ª pessoa, 
 var pager_node: Node3D       # pager.gd (a mão direita do personagem segura ele)
 var _skel: Skeleton3D
 var _bag_on := 0             # nível da mochila que está nas costas do modelo (mochila.gd)
+var _eq_on := Vector2i(-1, -1)  # níveis do capacete e do colete vestidos no modelo (equip.gd)
 var sprint := false          # corrida travada (botão de correr do analógico)
 var air := Air.NONE          # no avião, em queda livre ou de paraquedas
 var drop                     # o avião (enquanto está dentro dele)
@@ -2123,12 +2124,25 @@ func drop_armor(t: String) -> void:
 		_shed("mochila%d" % inv.bag, 1, {})
 		inv.bag = 0
 
+## nível do capacete ou do colete vestido (0 = nenhum)
+static func eq_lv(key: String) -> int:
+	if key == "" or not DZItems.ITEMS.has(key):
+		return 0
+	return int(DZItems.ITEMS[key].get("lv", 1))
+
 ## O jogador (e a câmera presa nele) anda a cada quadro desenhado, não no passo fixo da física (60 por segundo):
 ## com o celular desenhando 45 ou 50 quadros por segundo, uns quadros tinham 2 passos de física e outros 1, e o
 ## personagem e a câmera andavam aos trancos (o mesmo acima de 60: quadro sem passo = imagem parada). O tempo de
 ## um quadro lento conta no máximo 50 ms (como antes: no máximo 3 passos de física por quadro).
 func _process(dt: float) -> void:
 	var t0 := Time.get_ticks_usec()
+	var eq := Vector2i(eq_lv(inv.helmet), eq_lv(inv.vest))
+	if eq != _eq_on:
+		# a mochila muda de lugar quando o colete entra ou sai (vai por cima dele)
+		if (eq.y > 0) != (_eq_on.y > 0) and _bag_on > 0:
+			_bag_on = -1
+		_eq_on = eq
+		preload("res://scripts/equip.gd").wear(model, eq.x, eq.y)
 	if int(inv.bag) != _bag_on:
 		_bag_on = int(inv.bag)
 		preload("res://scripts/mochila.gd").wear(model, _bag_on, load("res://scripts/outfit.gd").bag_skin(_bag_on))

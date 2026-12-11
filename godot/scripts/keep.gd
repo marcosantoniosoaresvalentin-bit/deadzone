@@ -7,7 +7,9 @@ extends RefCounted
 
 ## pastas inteiras (com subpastas)
 const DIRS := ["res://assets/sfx", "res://assets/icons/hud", "res://assets/icons/loot", "res://assets/ui/fotos",
-	"res://assets/shield", "res://assets/emotes", "res://assets/fx"]
+	"res://assets/shield", "res://assets/emotes", "res://assets/fx",
+	# colete e capacetes (equip.gd): no personagem, no chão e as texturas
+	"res://assets/equip"]
 ## arquivos soltos; terminando em "_" = todos da pasta que começam assim
 const FILES := ["res://assets/ui/moeda_dz.png", "res://assets/items/remedio_frasco.res", "res://assets/items/remedio_tampa.res",
 	"res://assets/items/remedio_comprimido.res", "res://assets/items/lata_energetico.res", "res://assets/items/lootbox.glb",
@@ -41,7 +43,8 @@ const FILES := ["res://assets/ui/moeda_dz.png", "res://assets/items/remedio_fras
 	# scripts que a partida só abria na hora: fim da partida, assistir depois de morrer, configurações pelo HUD,
 	# física da mochila nas costas e tecido das roupas
 	"res://scripts/match_end.gd", "res://scripts/match_result.gd", "res://scripts/spectator.gd",
-	"res://scripts/settings_screen.gd", "res://scripts/mochila_fis.gd", "res://scripts/pano.gd"]
+	"res://scripts/settings_screen.gd", "res://scripts/mochila_fis.gd", "res://scripts/pano.gd",
+	"res://scripts/equip.gd", "res://scripts/cabelo_capacete.gd"]
 const EXT := ["ogg", "wav", "png", "jpg", "jpeg", "svg", "webp", "res", "tres", "glb", "gd", "gdshader"]
 
 static var keep := {}          # caminho -> recurso (segura na memória)
