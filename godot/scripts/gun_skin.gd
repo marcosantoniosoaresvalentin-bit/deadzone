@@ -177,6 +177,15 @@ static func fx(id: String, local := false) -> MeshInstance3D:
 	mi.material_override = _fx_mat.duplicate() if local else _fx_mat
 	return mi
 
+## efeito mirando (s: 0 = sem mirar, 1 = mirando; só no material próprio do jogador desta tela): as chamas ficam
+## línguas finas de pé (largura cai mais que a altura) e mais fracas, para não tapar a mira nem virar faixa deitada
+static func fx_aim(mi: MeshInstance3D, s: float) -> void:
+	var m := mi.material_override as ShaderMaterial
+	m.set_shader_parameter("altura", lerpf(1.0, 0.8, s))
+	m.set_shader_parameter("largura", lerpf(1.0, 0.42, s))
+	m.set_shader_parameter("abre", lerpf(0.0, 0.4, s))
+	m.set_shader_parameter("forca", lerpf(1.0, 0.65, s))
+
 ## mira especial: holografia na linha de mira, em cima do braseiro (só do jogador desta tela)
 static func reticle(id: String) -> MeshInstance3D:
 	var it := info(id)
@@ -286,7 +295,8 @@ static func _fx_build(id: String) -> ArrayMesh:
 			V.append(e[0])
 			U.append(c)
 			U2.append(Vector2(float(e[1]), float(e[2])))
-			C.append(Color(float(e[3]), float(e[4]), float(e[5]), 1.0))
+			# alfa = lado da arma (0 esquerda, 0,5 meio, 1 direita): mirando, a chama abre para o lado dela
+			C.append(Color(float(e[3]), float(e[4]), float(e[5]), clampf(0.5 + (e[0] as Vector3).x / 0.044, 0.0, 1.0)))
 		I.append_array(PackedInt32Array([b, b + 1, b + 2, b, b + 2, b + 3]))
 	var arr := []
 	arr.resize(Mesh.ARRAY_MAX)

@@ -532,13 +532,11 @@ func _skin_nodes(sk: String, irons: bool) -> void:
 			_skin_mira.layers = wmesh.layers
 			wmesh.add_child(_skin_mira)
 
-## mirando: as chamas baixam e a mira especial acende
+## mirando: o efeito da skin afina (gun_skin.gd fx_aim) e a mira especial acende
 func _skin_tick() -> void:
 	var s := smoothstep(0.0, 1.0, iron_w)
 	if _skin_fx:
-		var m := _skin_fx.material_override as ShaderMaterial
-		m.set_shader_parameter("altura", lerpf(1.0, 0.45, s))
-		m.set_shader_parameter("forca", lerpf(1.0, 0.65, s))
+		GunSkin.fx_aim(_skin_fx, s)
 	if _skin_mira:
 		_skin_mira.visible = s > 0.02
 		(_skin_mira.material_override as ShaderMaterial).set_shader_parameter("alpha", s)

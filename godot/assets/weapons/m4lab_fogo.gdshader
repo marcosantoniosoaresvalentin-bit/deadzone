@@ -1,6 +1,7 @@
 // Chamas da M4 LABAREDA (scripts/gun_skin.gd monta a malha): cada chama é um quadrado preso num ponto da arma.
-// O shader vira o quadrado para a câmera (de pé: o fogo sobe para cima do mundo, não da arma), desenha a língua de
-// fogo tremendo com o ruído da textura e faz as brasas subirem e sumirem. Tudo somado à cena (sem sombra).
+// O shader vira o quadrado inteiro para a câmera com o "cima" do mundo visto dela (o fogo sobe para cima do mundo,
+// não da arma, e não achata quando a câmera está por cima, como na mira), desenha a língua de fogo tremendo com o
+// ruído da textura e faz as brasas subirem e sumirem. Tudo somado à cena (sem sombra).
 //  COLOR.r = fase (cada chama tremendo diferente); COLOR.g = tipo (0 chama, 0,5 chama do braseiro, 1 brasa);
 //  COLOR.b = quanto a brasa sobe; UV2 = largura e altura (m).
 shader_type spatial;
@@ -8,8 +9,10 @@ render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabl
 
 uniform sampler2D tex_t : filter_linear, repeat_enable;
 uniform float forca = 1.0;       // brilho geral (0 = apagado)
-uniform float altura = 1.0;      // tamanho das chamas (mirando: menores)
+uniform float altura = 1.0;      // altura das chamas (mirando: um pouco menores)
+uniform float largura = 1.0;     // largura das chamas (mirando: finas, línguas de pé, e não faixas deitadas)
 uniform float brasa = 1.0;       // chamas do braseiro da mira (0 = arma sem o braseiro, com luneta)
+uniform float abre = 0.0;        // mirando: cada chama inclina para o lado dela (línguas separadas, não uma coluna)
 
 varying vec2 q;
 varying float vida;
@@ -28,11 +31,16 @@ void vertex() {
 		VERTEX = ancora + (INV_VIEW_MATRIX[0].xyz * (UV.x - 0.5) + INV_VIEW_MATRIX[1].xyz * (UV.y - 0.5)) * UV2.x * esc * altura;
 	} else {
 		vida = 0.0;
-		vec3 vd = CAMERA_POSITION_WORLD - ancora;
-		vec3 lado = cross(cima, vd);
-		lado = length(lado) > 0.0001 ? normalize(lado) : INV_VIEW_MATRIX[0].xyz;
-		float h = UV2.y * altura * (tipo > 0.25 ? brasa : 1.0) * (0.85 + 0.2 * sin(TIME * 8.0 + fase * 40.0) * sin(TIME * 3.3 + fase * 11.0));
-		VERTEX = ancora + (lado * (UV.x - 0.5) * UV2.x * (tipo > 0.25 ? brasa : 1.0) + cima * (UV.y - 0.1) * h) * esc;
+		vec3 vd = normalize(CAMERA_POSITION_WORLD - ancora);
+		// "cima" do fogo = cima do mundo projetado no plano da câmera (olhando bem de cima: o cima da tela)
+		vec3 sobe = normalize(cima + normalize(MODEL_MATRIX[0].xyz) * (COLOR.a * 2.0 - 1.0) * abre);
+		vec3 up = sobe - vd * dot(sobe, vd);
+		float lu = length(up);
+		up = lu > 0.3 ? up / lu : normalize(mix(INV_VIEW_MATRIX[1].xyz, up / max(lu, 0.0001), lu / 0.3));
+		vec3 lado = normalize(cross(up, vd));
+		float b = tipo > 0.25 ? brasa : 1.0;
+		float h = UV2.y * altura * b * (0.85 + 0.2 * sin(TIME * 8.0 + fase * 40.0) * sin(TIME * 3.3 + fase * 11.0));
+		VERTEX = ancora + (lado * (UV.x - 0.5) * UV2.x * largura * b + up * (UV.y - 0.1) * h) * esc;
 	}
 	q = UV;
 }

@@ -529,12 +529,10 @@ func _gun(w: String, skin: String) -> void:
 			_sight_cam()                          # outra arma: outro campo de visão
 	_skin_aim()
 
-## na mira as chamas baixam e a mira especial acende (gun.gd _skin_tick)
+## na mira o efeito da skin afina e a mira especial acende (gun.gd _skin_tick)
 func _skin_aim() -> void:
 	if _gfx:
-		var m := _gfx.material_override as ShaderMaterial
-		m.set_shader_parameter("altura", 0.45 if sight else 1.0)
-		m.set_shader_parameter("forca", 0.65 if sight else 1.0)
+		GunSkin.fx_aim(_gfx, 1.0 if sight else 0.0)
 	if _gret:
 		_gret.visible = sight
 		(_gret.material_override as ShaderMaterial).set_shader_parameter("alpha", 1.0)
