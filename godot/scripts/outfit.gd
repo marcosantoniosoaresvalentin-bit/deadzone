@@ -405,6 +405,10 @@ static func apply_acc(root: Node3D, slot: String, id: String) -> void:
 		mi.mesh = load("res://assets/outfit/acess/%s_%s.res" % [it.modelo, "f" if String(root.get_meta("ch", "m")) == "f" else "m"])
 		mi.set_meta("modelo", String(it.modelo))
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		# de longe o Godot troca para a versão simplificada da malha: a da máscara afundava no rosto (a pele aparecia
+		# por cima na boca e no queixo, pior na qualidade Baixa) e a armação fina dos óculos sumia. Peça pequena: só
+		# simplifica quando o erro fica 6x menor que o limite da qualidade (na Baixa, 1 pixel)
+		mi.lod_bias = 6.0
 		mi.skin = _skin_cabeca(body, Vector3.ZERO)
 		body.get_parent().add_child(mi)
 		mi.skeleton = mi.get_path_to(skel(body))
