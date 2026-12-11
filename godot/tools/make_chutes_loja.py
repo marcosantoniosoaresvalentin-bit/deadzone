@@ -1,7 +1,6 @@
 """Ferramenta (roda no computador, não vai no jogo): artes dos paraquedas vendidos na loja por dinheiro.
 Mesmo formato do Marco Zero (tools/make_chute_marco.py): velame visto de cima, esticado; x = envergadura (ponta
 esquerda -> direita), y = corda (bordo de ataque em cima). Tudo desenhado aqui (numpy + PIL), desenho próprio:
-  - melancia: fatia de melancia (casca listrada em cima e nas pontas, polpa com caroços em anel);
   - onca: pelagem dourada com rosetas de onça-pintada (anel quebrado com pintas no meio);
   - nebulosa: espaço com nuvem de gás colorida, estrelas, planeta com anel, lua e cometa;
   - magma: placas de rocha preta com rachaduras e rios de lava brilhando, faíscas;
@@ -183,77 +182,6 @@ def finish(img, name, edge=None, seam=0.12):
     out = Image.fromarray((np.clip(img, 0, 1) * 255).astype(np.uint8)).resize((W0, H0), Image.LANCZOS)
     out.save(OUT % name)
     print("ok", OUT % name, out.size)
-
-
-# =====================================================================================================
-# MELANCIA: fatia vista de frente; a casca (listrada) faz o arco em cima e desce pelas pontas, a polpa vermelha
-# enche o meio até o bordo de fuga, caroços pretos em dois anéis
-# =====================================================================================================
-def melancia():
-    rng = random.Random(11)
-    img = np.zeros((H, W, 3), np.float32)
-    cx, cy = 1024.0, 640.0
-    ax, by, n = 1000.0, 560.0, 2.6
-    r = (np.abs((X - cx) / ax) ** n + np.abs((Y - cy) / by) ** n) ** (1.0 / n)
-    # polpa: mais clara perto da casca, vermelha forte no meio
-    t = np.clip((r - 0.15) / 0.85, 0, 1)
-    flesh = mix((214, 22, 40), (255, 92, 104), t ** 1.6)
-    grain = fbm(160, 3, 3)
-    flesh *= (0.92 + 0.14 * grain[..., None])
-    # fibras saindo do centro (a polpa "cristalina")
-    ang = np.arctan2(Y - cy, X - cx)
-    fib = 0.5 + 0.5 * np.sin(ang * 260 + fbm(40, 9, 2) * 9)
-    flesh *= (0.95 + 0.07 * fib[..., None] * t[..., None])
-    img[:] = flesh
-    # camadas da casca: branco esverdeado, verde claro e a casca escura listrada
-    paint(img, np.clip((r - 0.975) * 300, 0, 1), (236, 246, 214))
-    paint(img, np.clip((r - 1.012) * 300, 0, 1), (150, 210, 90))
-    rind = np.clip((r - 1.035) * 300, 0, 1)
-    # listras da casca: faixas onduladas que seguem o arco (perpendiculares à borda)
-    wob = fbm(30, 21, 3)
-    st = 0.5 + 0.5 * np.sin(ang * 46 + wob * 10)
-    dark = np.clip((st - 0.45) * 5, 0, 1)
-    rc = mix((92, 160, 58), (18, 72, 26), dark)
-    rc *= (0.88 + 0.2 * fbm(200, 33, 2)[..., None])
-    paint(img, rind, rc)
-    # brilho molhado na polpa (manchinhas claras)
-    wet = np.clip((fbm(90, 41, 3) - 0.66) * 6, 0, 1) * (r < 0.97)
-    paint(img, soft(wet, 1.2) * 0.2, (255, 190, 190))
-    # caroços: dois anéis, apontando para o centro
-    def seeds(d, rad, count, jitter, size):
-        for i in range(count):
-            a = math.pi + (i + 0.5) / count * math.pi + rng.uniform(-jitter, jitter)
-            ca, sa = math.cos(a), math.sin(a)
-            # ponto no anel (mesma superelipse da polpa)
-            k = (abs(ca) ** n / ax ** n + abs(sa) ** n / by ** n) ** (-1.0 / n) * rad * rng.uniform(0.95, 1.05)
-            x, y = cx + ca * k, cy + sa * k
-            if y > H0 - 20:
-                continue
-            ln = size * rng.uniform(0.85, 1.15)
-            wd = ln * 0.55
-            dirx, diry = -ca, -sa           # ponta para o centro
-            px, py = -diry, dirx
-            pts = []
-            for j in range(24):
-                tt = j / 23
-                s = tt * 2 - 1              # -1 (base redonda) .. 1 (ponta)
-                hw = wd * 0.5 * math.sqrt(max(0.0, 1 - s * s)) * (1.15 - 0.55 * (s + 1) / 2)
-                pts.append((x + dirx * s * ln * 0.5 + px * hw, y + diry * s * ln * 0.5 + py * hw))
-            for j in range(23, -1, -1):
-                tt = j / 23
-                s = tt * 2 - 1
-                hw = wd * 0.5 * math.sqrt(max(0.0, 1 - s * s)) * (1.15 - 0.55 * (s + 1) / 2)
-                pts.append((x + dirx * s * ln * 0.5 - px * hw, y + diry * s * ln * 0.5 - py * hw))
-            d.polygon([P(*p) for p in pts], fill=255)
-    sd = mask_draw(lambda d: (seeds(d, 0.80, 26, 0.03, 30), seeds(d, 0.58, 18, 0.05, 26), seeds(d, 0.36, 9, 0.08, 22)))
-    paint(img, soft(shift(sd, 2, 3), 1.5) * 0.45, (120, 0, 10))
-    paint(img, sd, (24, 14, 12))
-    hl = sd * (1 - shift(sd, 2.5, 3.5))
-    paint(img, hl * 0.55, (150, 120, 110))
-    # gotinhas e brilhos
-    gl = mask_draw(lambda d: [sparkle(d, rng.uniform(150, 1900), rng.uniform(120, 560), rng.uniform(5, 11)) for _ in range(26)])
-    paint(img, gl * (r < 0.95) * 0.85, WHITE)
-    finish(img, "melancia", edge=(26, 80, 30))
 
 
 # =====================================================================================================
@@ -892,7 +820,7 @@ def folia():
     finish(img, "folia", edge=None, seam=0.1)
 
 
-SKINS = {"melancia": melancia, "onca": onca, "nebulosa": nebulosa, "magma": magma, "arara": arara,
+SKINS = {"onca": onca, "nebulosa": nebulosa, "magma": magma, "arara": arara,
          "granulado": granulado, "bandeirada": bandeirada, "folia": folia}
 
 if __name__ == "__main__":

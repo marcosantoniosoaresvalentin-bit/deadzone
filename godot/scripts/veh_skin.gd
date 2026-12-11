@@ -19,7 +19,6 @@ const SKINS := {
 	"planador": [],
 	"paraquedas": [["marco", "Marco Zero", "raro", "Passe grátis da Temporada 1. Grafite MARCO ZERO e brasões T1: só quem esteve desde o começo", "s1_pq_marco"],
 		# vendidos na loja com dinheiro (estampas feitas em código: tools/make_chutes_loja.py)
-		["melancia", "Melancia", "comum", "Uma fatia de melancia aberta no céu: polpa vermelha, caroços pretos e a casca listrada nas pontas"],
 		["granulado", "Granulado", "comum", "Cobertura rosa escorrendo e granulado colorido por cima"],
 		["bandeirada", "Bandeirada", "comum", "Quadriculado de chegada nas pontas, faixas de velocidade e o número 77"],
 		["arara", "Arara", "raro", "Asas abertas: penas vermelhas na frente, amarelas com ponta verde e azuis compridas atrás"],
@@ -29,7 +28,7 @@ const SKINS := {
 		["magma", "Vulcão", "epico", "Rocha vulcânica rachada, com rios de lava brilhando"]],
 }
 ## skins vendidas na loja com dinheiro (as notas): "tipo:id" -> preço
-const PRICE := {"paraquedas:melancia": 900, "paraquedas:granulado": 900, "paraquedas:bandeirada": 1000,
+const PRICE := {"paraquedas:granulado": 900, "paraquedas:bandeirada": 1000,
 	"paraquedas:arara": 1400, "paraquedas:onca": 1500, "paraquedas:folia": 1400,
 	"paraquedas:nebulosa": 2200, "paraquedas:magma": 2200}
 const ICONS := "res://assets/vehicles/skins/icones/%s_%s.png"    # tipo, skin ("padrao" = original)
@@ -118,7 +117,6 @@ static func has_skin(kind: String, id: String) -> bool:
 ## cores de cada skin de paraquedas: linhas, embaixo do velame no meio e nas pontas
 const CHUTE := {
 	"marco": [Color(0.62, 0.95, 0.2), Color(0.12, 0.12, 0.15), Color(0.05, 0.3, 0.33)],
-	"melancia": [Color(0.55, 0.85, 0.35), Color(0.72, 0.1, 0.12), Color(0.1, 0.36, 0.12)],
 	"granulado": [Color(1.0, 0.86, 0.92), Color(0.9, 0.42, 0.62), Color(0.55, 0.32, 0.14)],
 	"bandeirada": [Color(0.92, 0.14, 0.12), Color(0.06, 0.06, 0.07), Color(0.78, 0.08, 0.07)],
 	"arara": [Color(1.0, 0.84, 0.16), Color(0.08, 0.26, 0.7), Color(0.72, 0.08, 0.06)],

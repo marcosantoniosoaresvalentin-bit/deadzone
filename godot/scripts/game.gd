@@ -95,6 +95,7 @@ static func _load() -> void:
 	_grant_clothes()
 	_grant_gun_skins()
 	_grant_veh_skins()
+	_veh_refunds()
 	_renames()
 
 ## itens liberados à mão para contas específicas (pelo ID do jogador); entram uma vez só no inventário do passe
@@ -215,7 +216,7 @@ static func _grant_gun_skins() -> void:
 
 ## skins de veículo da loja liberadas à mão (para testar): entram em Game.profile.veh_bought uma vez só ("tipo:id")
 const VEH_SKIN_GRANTS := {
-	"DZ-ZCTVNP": ["paraquedas:melancia", "paraquedas:granulado", "paraquedas:bandeirada", "paraquedas:arara", "paraquedas:onca",
+	"DZ-ZCTVNP": ["paraquedas:granulado", "paraquedas:bandeirada", "paraquedas:arara", "paraquedas:onca",
 		"paraquedas:folia", "paraquedas:nebulosa", "paraquedas:magma"],
 }
 static func _grant_veh_skins() -> void:
@@ -232,6 +233,26 @@ static func _grant_veh_skins() -> void:
 			changed = true
 	if changed:
 		profile["veh_bought"] = V
+		save()
+
+## skins de veículo que saíram da loja ("tipo:id" -> preço pago): somem da conta e quem comprou recebe o dinheiro
+## de volta, uma vez só (as contas de teste de VEH_SKIN_GRANTS ganharam de graça: só some)
+const VEH_REMOVED := {"paraquedas:melancia": 900}
+static func _veh_refunds() -> void:
+	var V = profile.get("veh_bought", [])
+	if not (V is Array):
+		return
+	var back := 0
+	var changed := false
+	for k in VEH_REMOVED:
+		if (V as Array).has(k):
+			(V as Array).erase(k)
+			changed = true
+			if not VEH_SKIN_GRANTS.has(String(profile.id).to_upper()):
+				back += int(VEH_REMOVED[k])
+	if changed:
+		profile["veh_bought"] = V
+		profile.coins = int(profile.coins) + back
 		save()
 
 static func save() -> void:
