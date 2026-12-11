@@ -108,7 +108,9 @@ const GRANTS := {
 		{"id": "s1_ca_exercito", "t": "calca", "name": "Calça Mata Fechada", "rar": "epico", "season": 1},
 		{"id": "s1_pi_inferno", "t": "pintura", "name": "Buggy Inferno", "rar": "epico", "season": 1},
 		{"id": "s1_pi_aurora", "t": "pintura", "name": "Avião Aurora", "rar": "lendario", "season": 1},
-		{"id": "s1_cj_vortice", "t": "conjunto", "name": "Conjunto Vórtice Zero", "rar": "lendario", "season": 1}],
+		{"id": "s1_cj_vortice", "t": "conjunto", "name": "Conjunto Vórtice Zero", "rar": "lendario", "season": 1},
+		# temporária (17 dias a partir da liberação, já equipada): veh_skin.gd on_claim
+		{"id": "s1_pi_reilobo_17d", "t": "pintura", "name": "Planador Rei Lobo (17 dias)", "rar": "lendario", "season": 1}],
 }
 static func _grants() -> void:
 	var L: Array = GRANTS.get(String(profile.id).to_upper(), [])
@@ -128,7 +130,10 @@ static func _grants() -> void:
 					changed = true
 				break
 		if not has:
-			B.append((it as Dictionary).duplicate())
+			var d := (it as Dictionary).duplicate()
+			if String(d.get("t", "")) == "pintura":
+				load("res://scripts/veh_skin.gd").on_claim(d)      # skin temporária: começa a contar agora
+			B.append(d)
 			changed = true
 	if changed:
 		save()

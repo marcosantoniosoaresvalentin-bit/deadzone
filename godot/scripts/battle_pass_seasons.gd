@@ -10,6 +10,7 @@
 ## Tipos: skin, mascara, capacete, mochila, colete, paraquedas, gesto, chaveiro, spray, emblema, titulo, pintura,
 ## camiseta, calca, conjunto (roupas de verdade: scripts/outfit.gd, campo "bp"; pintura/paraquedas de verdade: veh_skin.gd, 5º campo),
 ## arma (skin de arma de verdade: scripts/gun_skin.gd, campo "bp"; temporária, conta os dias a partir da coleta).
+## Pintura temporária: veh_skin.gd TEMP (os dias somam com o tempo que ainda falta).
 extends RefCounted
 
 const SEASONS := [
@@ -30,6 +31,8 @@ const SEASONS := [
 			{"t": "camiseta", "id": "s1_cm_caveira", "name": "Camiseta Mira Mortal", "rar": "epico", "at": 40},
 			{"t": "calca", "id": "s1_ca_exercito", "name": "Calça Mata Fechada", "rar": "epico", "at": 70},
 			{"t": "paraquedas", "id": "s1_pq_marco", "name": "Paraquedas Marco Zero", "rar": "raro", "at": 90},
+			# skin lendária do planador temporária (7 dias); no 99 nenhum outro prêmio muda de lugar
+			{"t": "pintura", "id": "s1_pi_reilobo_7d", "name": "Planador Rei Lobo (7 dias)", "rar": "lendario", "at": 99},
 		],
 		"dead": [
 			{"t": "titulo", "id": "s1_t_morto", "name": "Sobrevivente Morto-Vivo", "rar": "raro"},
@@ -48,6 +51,8 @@ const SEASONS := [
 			{"t": "conjunto", "id": "s1_cj_vortice", "name": "Conjunto Vórtice Zero", "rar": "lendario", "at": 195},
 			# skin de arma temporária (some 10 dias depois de coletar: gun_skin.gd); no 198 nenhum outro prêmio muda de lugar
 			{"t": "arma", "id": "s1_ar_m4_labareda", "name": "M4 Labareda (10 dias)", "rar": "lendario", "at": 198},
+			# a mesma skin do planador do Zone Pass, por 17 dias (soma com o tempo que ainda falta)
+			{"t": "pintura", "id": "s1_pi_reilobo_17d", "name": "Planador Rei Lobo (17 dias)", "rar": "lendario", "at": 199},
 			{"t": "pintura", "id": "s1_pi_aurora", "name": "Avião Aurora", "rar": "lendario", "at": 200},
 		],
 	},

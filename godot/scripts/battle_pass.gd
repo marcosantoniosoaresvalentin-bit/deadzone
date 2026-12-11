@@ -263,6 +263,8 @@ static func claim(track: String, lv: int) -> Dictionary:
 			var it := {"id": String(R.id), "t": String(R.t), "name": String(R.name), "rar": String(R.rar), "season": int(S.n)}
 			if String(R.t) == "arma":
 				preload("res://scripts/gun_skin.gd").on_claim(it)      # temporária: guarda até quando vale e equipa
+			elif String(R.t) == "pintura":
+				preload("res://scripts/veh_skin.gd").on_claim(it)      # se for temporária: soma os dias e equipa
 			(P["bp_items"] as Array).append(it)
 	Game.save()
 	return out

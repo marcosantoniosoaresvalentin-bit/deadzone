@@ -11,6 +11,7 @@
 extends CanvasLayer
 
 const GunSkin := preload("res://scripts/gun_skin.gd")
+const TS := preload("res://scripts/tempo_skin.gd")
 const DZItems := preload("res://scripts/items.gd")
 const RED := Color(0.86, 0.12, 0.12)
 const INK := Color(0.035, 0.04, 0.05, 0.94)
@@ -339,8 +340,9 @@ func _skins(w: String) -> Array:
 		var it: Dictionary = GunSkin.info(k)
 		var e := {"id": k, "name": String(it.name), "desc": String(it.desc), "rar": String(it.rar), "icon": String(it.icon), "on": eq == k}
 		if not GunSkin.bought(k):
+			# temporária (passe): o tempo que falta, contando ao vivo no cartão e no rodapé
 			e["tmp"] = GunSkin.left_text(k)
-			e["desc"] = "Temporária: some em %s. %s" % [GunSkin.left_text(k), String(it.desc)]
+			e["left"] = func() -> int: return GunSkin.left(k)
 		more.append(e)
 	var order := ["lendario", "epico", "raro", "comum"]
 	more.sort_custom(func(a, b): return order.find(a.rar) < order.find(b.rar))
@@ -551,6 +553,8 @@ func _card(e: Dictionary, size: Vector2) -> void:
 		var tl := DZUI.label(tb, String(e.tmp), Vector2(24, 0), 14, YEL, true)
 		tb.size = Vector2(tl.get_minimum_size().x + 30, 22)
 		tb.position = Vector2(size.x - tb.size.x - 4, 4)
+		if e.has("left"):
+			TS.live(tl, e.left, Callable(), _tmp_done, tb, 30.0)
 	if e.on:
 		var tri := Polygon2D.new()
 		tri.polygon = PackedVector2Array([Vector2(0, 0), Vector2(42, 0), Vector2(0, 42)])
@@ -583,6 +587,17 @@ func _back() -> void:
 func _pick(e: Dictionary) -> void:
 	sel = String(e.id)
 	_display(weapon, sel)
+	_refresh_cards()
+	_foot_draw()
+
+## uma skin temporária venceu com a tela aberta: some da grade e a arma volta para o visual que ficou equipado
+func _tmp_done() -> void:
+	if weapon != "" and _cur().is_empty():
+		sel = GunSkin.equipped(weapon)
+		_display(weapon, sel)
+	elif weapon == "" and shown != "":
+		_display(shown, GunSkin.equipped(shown))
+	_draw_head()
 	_refresh_cards()
 	_foot_draw()
 
@@ -636,6 +651,10 @@ func _foot_draw() -> void:
 	d2.size = Vector2(info.size.x - 140, 24)
 	d2.clip_text = true
 	d2.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	if e.has("left"):
+		var desc := String(e.desc)
+		d2.add_theme_color_override("font_color", YEL)
+		TS.live(d2, e.left, func(t: String) -> String: return "Temporária: some em %s. " % t + desc)
 	if e.on:
 		_big_btn(Vector2(w - 284, 0), Vector2(284, 76), "EQUIPADO", false, func(): pass)
 		return

@@ -18,6 +18,7 @@ extends CanvasLayer
 const Outfit := preload("res://scripts/outfit.gd")
 const EM := preload("res://scripts/emotes.gd")
 const VS := preload("res://scripts/veh_skin.gd")
+const TS := preload("res://scripts/tempo_skin.gd")
 const RED := Color(0.86, 0.12, 0.12)
 const INK := Color(0.035, 0.04, 0.05, 0.94)
 const LINE := Color(1, 1, 1, 0.1)
@@ -399,8 +400,14 @@ func items() -> Array:
 			out.append({"id": k + ":", "kind": "veh", "vk": k, "skin": "", "name": "Original · " + String(K[1]).capitalize(),
 				"desc": "Pintura original", "rar": "comum", "icon": VS.ICONS % [k, "padrao"], "on": eq == ""})
 			for S in VS.owned(k):
-				out.append({"id": k + ":" + String(S[0]), "kind": "veh", "vk": k, "skin": String(S[0]), "name": String(S[1]),
-					"desc": String(S[3]), "rar": String(S[2]), "icon": VS.ICONS % [k, String(S[0])], "on": eq == String(S[0])})
+				var sid := String(S[0])
+				var e := {"id": k + ":" + sid, "kind": "veh", "vk": k, "skin": sid, "name": String(S[1]),
+					"desc": String(S[3]), "rar": String(S[2]), "icon": VS.ICONS % [k, sid], "on": eq == sid}
+				if VS.is_temp(k, sid):
+					# temporária (passe): o tempo que falta, contando ao vivo no cartão e no rodapé
+					e["tmp"] = TS.fmt(VS.left(k, sid))
+					e["left"] = func() -> int: return VS.left(k, sid)
+				out.append(e)
 	elif cat == "pet":
 		out.append({"id": "aguia", "kind": "pet", "name": "Águia de Reconhecimento",
 			"desc": "Voa com você; no reconhecimento marca inimigos a até 100 m por 10 s (recarga de 120 s)",
@@ -543,6 +550,8 @@ func _card(e: Dictionary, size: Vector2) -> void:
 		var tl := DZUI.label(tb, String(e.tmp), Vector2(24, 0), 14, YEL, true)
 		tb.size = Vector2(tl.get_minimum_size().x + 30, 22)
 		tb.position = Vector2(size.x - tb.size.x - 4, 4)
+		if e.has("left"):
+			TS.live(tl, e.left, Callable(), _tmp_done, tb, 30.0)
 	# equipado: canto com a marca
 	if e.on:
 		var tri := Polygon2D.new()
@@ -621,6 +630,10 @@ func _foot_draw() -> void:
 	d.clip_text = true
 	d.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	info.clip_contents = true
+	if e.has("left"):
+		var desc := String(e.desc)
+		d.add_theme_color_override("font_color", YEL)
+		TS.live(d, e.left, func(t: String) -> String: return "Temporária: some em %s. " % t + desc)
 	var on: bool = e.on
 	if e.kind == "pet" or (e.kind == "veh" and on):
 		_big_btn(Vector2(w - 284, 0), Vector2(284, 76), "EQUIPADO", false, func(): pass)
@@ -745,6 +758,23 @@ func _pet_show(on: bool) -> void:
 		tw.tween_method(func(v): E.mat.set_shader_parameter("head", v), prev, a, 0.25)
 		tw.tween_interval(randf_range(1.0, 2.2))
 		prev = a
+
+## uma skin temporária venceu com a tela aberta: some da lista e o veículo volta para a pintura original
+## (na vitrine e no cenário do lobby)
+func _tmp_done() -> void:
+	if lobby and lobby.has_method("veh_skins_changed"):
+		lobby.veh_skins_changed()
+	if _cur().is_empty():
+		sel = ""
+		for e in items():
+			if e.on:
+				sel = e.id
+				break
+		var c := _cur()
+		if cat == "veic" and not c.is_empty():
+			_veh_show(String(c.vk), String(c.skin))
+	_refresh_cards()
+	_foot_draw()
 
 ## VEÍCULOS: o veículo escolhido aparece sozinho na vitrine (kind "" = volta o personagem)
 var _veh_key := ""

@@ -17,6 +17,8 @@ const FILES := ["res://assets/ui/moeda_dz.png", "res://assets/items/remedio_fras
 	"res://assets/pet/aguia.glb", "res://assets/pet/aguia.gdshader", "res://assets/pet/aguia_aguia_0.jpg",
 	"res://assets/pet/aguia_aguia_1.jpg", "res://assets/pet/aguia_aguia_2.jpg", "res://assets/vehicles/canopy.gdshader",
 	"res://assets/vehicles/skins/chute_",
+	# skins do planador (veh_skin.gd apply_glider): trocam a textura quando o dono pilota
+	"res://assets/vehicles/skins/planador_",
 	# skins de arma (gun_skin.gd): modelos, texturas e shaders
 	"res://assets/weapons/m4lab.res", "res://assets/weapons/m4lab.gdshader", "res://assets/weapons/m4lab_",
 	"res://assets/weapons/kar98gelo.res", "res://assets/weapons/kar98gelo.gdshader", "res://assets/weapons/kar98gelo_",

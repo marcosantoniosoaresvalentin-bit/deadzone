@@ -10,13 +10,14 @@ const KINDS := [["aviao", "AVIÃO", "plane"], ["heli", "HELICÓPTERO", "heli"], 
 	["carro", "CARRO", "car"], ["planador", "PLANADOR", "ultralight"], ["paraquedas", "PARAQUEDAS", "glider"]]
 ## skins de cada veículo: [id, nome, raridade, descrição, (prêmio do passe)]. "" = pintura original (sempre tem).
 ## Com o 5º campo, só tem quem pegou aquele item no passe de batalha (fica em Game.profile.bp_items); com preço em
-## PRICE, só tem quem comprou na loja (aba VEÍCULOS, fica em Game.profile.veh_bought).
+## PRICE (dinheiro) ou PRICE_DZ (Moedas DZ), só tem quem comprou na loja (aba VEÍCULOS, fica em
+## Game.profile.veh_bought); em TEMP, também quem pegou no passe, enquanto o tempo não acabar.
 const SKINS := {
 	"aviao": [["aurora", "Aurora", "lendario", "Dead Pass da Temporada 1 (nível 200). Grafite neon, estrelas e boca de tubarão", "s1_pi_aurora"]],
 	"heli": [["soberano", "Soberano do Caos", "lendario", "Preto com rajadas vermelhas e a caveira coroada"]],
 	"moto": [],
 	"carro": [["inferno", "Inferno", "epico", "Dead Pass da Temporada 1 (nível 150). Vermelho candy que vira roxo, com o grafite DEADZONE", "s1_pi_inferno"]],
-	"planador": [],
+	"planador": [["rei_lobo", "Rei Lobo", "lendario", "Asa preta com garras vermelhas e o lobo coroado, olhos de fera no nariz e coroas nos tanques e nas pontas da asa"]],
 	"paraquedas": [["marco", "Marco Zero", "raro", "Passe grátis da Temporada 1. Grafite MARCO ZERO e brasões T1: só quem esteve desde o começo", "s1_pq_marco"],
 		# vendidos na loja com dinheiro (estampas feitas em código: tools/make_chutes_loja.py)
 		["bandeirada", "Bandeirada", "comum", "Quadriculado de chegada nas pontas, faixas de velocidade e o número 77"],
@@ -27,7 +28,14 @@ const SKINS := {
 ## skins vendidas na loja com dinheiro (as notas): "tipo:id" -> preço
 const PRICE := {"paraquedas:bandeirada": 1000, "paraquedas:folia": 1400,
 	"paraquedas:nebulosa": 2200, "paraquedas:magma": 2200}
+## skins vendidas na loja com Moedas DZ (para sempre): "tipo:id" -> preço
+const PRICE_DZ := {"planador:rei_lobo": 1600}
+## skins temporárias do passe de batalha: "tipo:id" -> {item do passe: dias}. Coletar soma os dias (a partir de
+## agora ou do fim do tempo que ainda falta); comprar na loja deixa para sempre. Venceu: o veículo volta para a
+## pintura original sozinho.
+const TEMP := {"planador:rei_lobo": {"s1_pi_reilobo_7d": 7, "s1_pi_reilobo_17d": 17}}
 const ICONS := "res://assets/vehicles/skins/icones/%s_%s.png"    # tipo, skin ("padrao" = original)
+const TS := preload("res://scripts/tempo_skin.gd")
 
 ## skin equipada no veículo (sem escolha guardada: a primeira que o jogador tem)
 static func equipped(kind: String) -> String:
@@ -49,42 +57,102 @@ static func owned(kind: String) -> Array:
 				got[String((it as Dictionary).get("id", ""))] = true
 	var out := []
 	for s in SKINS.get(kind, []):
+		var key := kind + ":" + String(s[0])
 		if (s as Array).size() >= 5:
 			if got.has(String(s[4])):
 				out.append(s)
-		elif not PRICE.has(kind + ":" + String(s[0])) or bought(kind, String(s[0])):
+		elif TEMP.has(key) or PRICE_DZ.has(key) or PRICE.has(key):
+			if bought(kind, String(s[0])) or temp_until(kind, String(s[0])) > TS.now():
+				out.append(s)
+		else:
 			out.append(s)
 	return out
+
+## ---------------- temporárias (passe de batalha) ----------------
+## até quando vale a skin pega no passe (0 = não tem)
+static func temp_until(kind: String, id: String) -> int:
+	var T: Dictionary = TEMP.get(kind + ":" + id, {})
+	if T.is_empty():
+		return 0
+	var best := 0
+	var B = Game.profile.get("bp_items", [])
+	if B is Array:
+		for b in B:
+			if b is Dictionary and T.has(String((b as Dictionary).get("id", ""))):
+				best = maxi(best, int((b as Dictionary).get("exp", 0)))
+	return best
+
+## a skin é temporária agora (pegou no passe e não comprou)?
+static func is_temp(kind: String, id: String) -> bool:
+	return not bought(kind, id) and temp_until(kind, id) > TS.now()
+
+## segundos até a skin temporária sumir (0 = para sempre, ou não tem)
+static func left(kind: String, id: String) -> int:
+	if bought(kind, id):
+		return 0
+	return maxi(0, temp_until(kind, id) - TS.now())
+
+## item "pintura" pego no passe (battle_pass.gd) ou liberado à mão (game.gd): se for de skin temporária, marca até
+## quando vale (soma os dias ao tempo que ainda falta) e já equipa no veículo se ele estava sem skin
+static func on_claim(entry: Dictionary) -> void:
+	var bp := String(entry.get("id", ""))
+	for key in TEMP:
+		var T: Dictionary = TEMP[key]
+		if not T.has(bp):
+			continue
+		var kind := String(key).get_slice(":", 0)
+		var id := String(key).get_slice(":", 1)
+		entry["exp"] = maxi(TS.now(), temp_until(kind, id)) + int(T[bp]) * 86400
+		var E = Game.profile.get("veh_skins", {})
+		var D: Dictionary = (E as Dictionary).duplicate() if E is Dictionary else {}
+		var cur := String(D.get(kind, ""))
+		if cur == "" or not has_skin(kind, cur):
+			D[kind] = id
+			Game.profile["veh_skins"] = D
+		return
 
 ## ---------------- loja (aba VEÍCULOS, shop.gd) ----------------
 static func bought(kind: String, id: String) -> bool:
 	var L = Game.profile.get("veh_bought", [])
 	return L is Array and (L as Array).has(kind + ":" + id)
 
-## skins à venda daquele veículo, na ordem do catálogo
-static func for_sale(kind: String) -> Array:
+## skins à venda daquele veículo, na ordem do catálogo (dz: só as de Moedas DZ / só as de dinheiro)
+static func for_sale(kind: String, dz := false) -> Array:
 	var out := []
 	for s in SKINS.get(kind, []):
-		if PRICE.has(kind + ":" + String(s[0])):
+		if (PRICE_DZ if dz else PRICE).has(kind + ":" + String(s[0])):
 			out.append(String(s[0]))
 	return out
 
-## nome, raridade, descrição e preço (o formato da caixa de compra da loja)
+## nome, raridade, descrição e preço (o formato da caixa de compra da loja): "dz" (Moedas DZ) ou "price" (dinheiro)
 static func info(kind: String, id: String) -> Dictionary:
+	var k := kind + ":" + id
 	for s in SKINS.get(kind, []):
 		if String(s[0]) == id:
-			return {"name": String(s[1]), "rar": String(s[2]), "desc": String(s[3]), "price": int(PRICE.get(kind + ":" + id, 0))}
+			var d := {"name": String(s[1]), "rar": String(s[2]), "desc": String(s[3])}
+			if PRICE_DZ.has(k):
+				d["dz"] = int(PRICE_DZ[k])
+			else:
+				d["price"] = int(PRICE.get(k, 0))
+			return d
 	return {}
 
-## compra com dinheiro (Game.profile.coins); já fica equipada. Devolve se comprou.
+## compra com dinheiro (Game.profile.coins) ou Moedas DZ (Game.profile.dz); fica para sempre e já equipada.
+## Devolve se comprou.
 static func buy(kind: String, id: String) -> bool:
 	var k := kind + ":" + id
-	if not PRICE.has(k) or bought(kind, id):
+	if not (PRICE.has(k) or PRICE_DZ.has(k)) or bought(kind, id):
 		return false
-	var pr := int(PRICE[k])
-	if int(Game.profile.coins) < pr:
-		return false
-	Game.profile.coins = int(Game.profile.coins) - pr
+	if PRICE_DZ.has(k):
+		var pz := int(PRICE_DZ[k])
+		if int(Game.profile.get("dz", 0)) < pz:
+			return false
+		Game.profile["dz"] = int(Game.profile.get("dz", 0)) - pz
+	else:
+		var pr := int(PRICE[k])
+		if int(Game.profile.coins) < pr:
+			return false
+		Game.profile.coins = int(Game.profile.coins) - pr
 	var L = Game.profile.get("veh_bought", [])
 	if not (L is Array):
 		L = []
@@ -99,6 +167,9 @@ static func bp_icon(bp_id: String) -> String:
 		for s in SKINS[k]:
 			if (s as Array).size() >= 5 and String(s[4]) == bp_id:
 				return ICONS % [k, String(s[0])]
+	for key in TEMP:
+		if (TEMP[key] as Dictionary).has(bp_id):
+			return ICONS % [String(key).get_slice(":", 0), String(key).get_slice(":", 1)]
 	return ""
 
 ## o jogador tem essa skin? ("" = pintura original; uma skin que saiu do jogo não vale mais)
@@ -130,7 +201,32 @@ static func apply(kind: String, model: Node3D, skin: String) -> void:
 		"aviao": apply_plane(model, skin)
 		"heli": apply_heli(model, skin)
 		"carro": apply_buggy(model, skin)
+		"planador": apply_glider(model, skin)
 		"paraquedas": apply_chute(model, skin)
+
+## planador: a skin é uma textura inteira pintada texel por texel (tools/make_planador_rei_lobo.py), então só troca
+## as texturas de cor e de aspereza/metal do material (mesmos canais da original: G aspereza, B metal). Custa o
+## mesmo que a pintura original. Um material por skin e peça (corpo e hélice), dividido entre todos os planadores.
+const GLIDER_TEX := "res://assets/vehicles/skins/planador_%s_cor.png"
+const GLIDER_ORM := "res://assets/vehicles/skins/planador_%s_orm.png"
+static var _glider_mats := {}
+
+static func apply_glider(model: Node3D, skin: String) -> void:
+	if skin == "" or not ResourceLoader.exists(GLIDER_TEX % skin):
+		return
+	for mi in model.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		if m.mesh == null or not (m.mesh.surface_get_material(0) is StandardMaterial3D):
+			continue
+		var key := skin + ":" + m.mesh.resource_path
+		if not _glider_mats.has(key):
+			var sm := (m.mesh.surface_get_material(0) as StandardMaterial3D).duplicate() as StandardMaterial3D
+			sm.albedo_texture = load(GLIDER_TEX % skin)
+			var orm: Texture2D = load(GLIDER_ORM % skin)
+			sm.roughness_texture = orm
+			sm.metallic_texture = orm
+			_glider_mats[key] = sm
+		m.material_override = _glider_mats[key]
 
 ## paraquedas da vitrine/ícone (o modelo do .glb aberto): o mesmo tecido do jogo (canopy.gdshader) com a skin
 static func apply_chute(model: Node3D, skin: String) -> void:

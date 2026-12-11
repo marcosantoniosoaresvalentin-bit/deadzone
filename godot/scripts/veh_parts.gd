@@ -219,6 +219,7 @@ static func glider() -> Dictionary:
 	var mb := MeshInstance3D.new()
 	mb.mesh = load(GLIDER_BODY)
 	g.add_child(mb)
+	body.set_meta("skin_g", g)          # corpo e hélice: a skin entra quando o dono pilota (vehicles.gd)
 	var piv := Node3D.new()
 	piv.position = GLIDER_HUB + GLIDER_PROP_C
 	g.add_child(piv)

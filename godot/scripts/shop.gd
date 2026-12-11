@@ -483,6 +483,9 @@ func _gun_card(parent: Control, id: String, sz: Vector2) -> void:
 	if not own and GunSkin.owned(id):
 		var tl := DZUI.label(c, "TEMPORÁRIA · " + GunSkin.left_text(id), Vector2(14, sz.y - 36), 15, YEL, true)
 		tl.size = Vector2(sz.x * 0.5, 24)
+		TS.live(tl, func() -> int: return GunSkin.left(id), func(t: String) -> String: return "TEMPORÁRIA · " + t, func() -> void:
+			if tab == "arma":
+				show_tab("arma"))      # venceu: o cartão volta a ser só de compra
 	var pb := _btn(c, Vector2(sz.x * 0.52, sz.y - 62), Vector2(sz.x * 0.48 - 12, 50),
 		Color(0.28, 0.2, 0.04, 0.95) if not own else Color(0.12, 0.12, 0.14, 0.9), Color(1.0, 0.8, 0.3, 0.7) if not own else Color(1, 1, 1, 0.15))
 	if own:
@@ -493,8 +496,9 @@ func _gun_card(parent: Control, id: String, sz: Vector2) -> void:
 		_price(pb, int(it.dz), 26, true)
 		DZUI.hit(c, func(): _buy_box(it, String(it.icon), func(): return GunSkin.buy(id), "arma", true))
 
-# ---------------- VEÍCULOS: skins de paraquedas à venda com dinheiro (veh_skin.gd) ----------------
+# ---------------- VEÍCULOS: skins de veículo à venda (veh_skin.gd): lendárias em Moedas DZ, o resto em dinheiro ----------------
 const VS := preload("res://scripts/veh_skin.gd")
+const TS := preload("res://scripts/tempo_skin.gd")
 
 func _vehicles() -> void:
 	var sc := ScrollContainer.new()
@@ -506,28 +510,78 @@ func _vehicles() -> void:
 	vb.custom_minimum_size = Vector2(content.size.x - 10, 0)
 	sc.add_child(vb)
 	var cw := (content.size.x - 3 * 14.0 - 10.0) / 4.0
-	for K in VS.KINDS:
-		var kind := String(K[0])
-		var ids: Array = VS.for_sale(kind)
-		if ids.is_empty():
-			continue
-		var hd := Control.new()
-		hd.custom_minimum_size = Vector2(0, 46)
-		vb.add_child(hd)
-		var ic := TextureRect.new()
-		ic.texture = load("res://assets/ui/dinheiro.png")
-		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		ic.size = Vector2(42, 42)
-		hd.add_child(ic)
-		DZUI.label(hd, String(K[1]) + " · DINHEIRO", Vector2(52, 4), 28, GREEN, true)
-		var gr := GridContainer.new()
-		gr.columns = 4
-		gr.add_theme_constant_override("h_separation", 14)
-		gr.add_theme_constant_override("v_separation", 14)
-		vb.add_child(gr)
-		for id in ids:
-			_veh_card(gr, kind, String(id), Vector2(cw, cw * 1.25))
+	var ww := (content.size.x - 14.0 - 10.0) / 2.0
+	for dz in [true, false]:
+		for K in VS.KINDS:
+			var kind := String(K[0])
+			var ids: Array = VS.for_sale(kind, dz)
+			if ids.is_empty():
+				continue
+			var hd := Control.new()
+			hd.custom_minimum_size = Vector2(0, 46)
+			vb.add_child(hd)
+			var ic := TextureRect.new()
+			ic.texture = load("res://assets/ui/moeda_dz_loja.png" if dz else "res://assets/ui/dinheiro.png")
+			ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			ic.size = Vector2(42, 42)
+			hd.add_child(ic)
+			DZUI.label(hd, String(K[1]) + (" · MOEDAS DZ" if dz else " · DINHEIRO"), Vector2(52, 4), 28, YEL if dz else GREEN, true)
+			var gr := GridContainer.new()
+			gr.columns = 2 if dz else 4
+			gr.add_theme_constant_override("h_separation", 14)
+			gr.add_theme_constant_override("v_separation", 14)
+			vb.add_child(gr)
+			for id in ids:
+				if dz:
+					_veh_card_dz(gr, kind, String(id), Vector2(ww, minf(ww * 0.62, content.size.y - 70.0)))
+				else:
+					_veh_card(gr, kind, String(id), Vector2(cw, cw * 1.25))
+
+## cartão largo de skin lendária de veículo (Moedas DZ): o mesmo desenho do cartão de arma; temporária do passe
+## mostra o tempo que falta contando ao vivo
+func _veh_card_dz(parent: Control, kind: String, id: String, sz: Vector2) -> void:
+	var it: Dictionary = VS.info(kind, id)
+	var col: Color = RAR.get(String(it.rar), RAR.comum)[1]
+	var own := VS.bought(kind, id)
+	var c := Panel.new()
+	c.custom_minimum_size = sz
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(col.r * 0.22, col.g * 0.22, col.b * 0.22, 0.92)
+	sb.border_color = Color(col.r, col.g, col.b, 0.7)
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(6)
+	c.add_theme_stylebox_override("panel", sb)
+	parent.add_child(c)
+	var glow := DZUI.icon(c, "rarity", Vector2(sz.x * 0.3, 0), sz.y * 0.8, Color(col.r, col.g, col.b, 0.14))
+	glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var icon: String = VS.ICONS % [kind, id]
+	var img := TextureRect.new()
+	img.texture = load(icon)
+	img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	img.position = Vector2(10, 6)
+	img.size = Vector2(sz.x - 20, sz.y - 104)
+	img.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.add_child(img)
+	var nm := DZUI.label(c, String(it.name), Vector2(14, sz.y - 94), 24, Color.WHITE, true)
+	nm.size = Vector2(sz.x * 0.5, 32)
+	DZUI.label(c, String(RAR.get(String(it.rar), RAR.comum)[0]), Vector2(14, sz.y - 60), 15, col, false, true)
+	if VS.is_temp(kind, id):
+		var tl := DZUI.label(c, "", Vector2(14, sz.y - 36), 15, YEL, true)
+		tl.size = Vector2(sz.x * 0.5, 24)
+		TS.live(tl, func() -> int: return VS.left(kind, id), func(t: String) -> String: return "TEMPORÁRIA · " + t, func() -> void:
+			if tab == "veic":
+				show_tab("veic"))      # venceu: o cartão volta a ser só de compra
+	var pb := _btn(c, Vector2(sz.x * 0.52, sz.y - 62), Vector2(sz.x * 0.48 - 12, 50),
+		Color(0.28, 0.2, 0.04, 0.95) if not own else Color(0.12, 0.12, 0.14, 0.9), Color(1.0, 0.8, 0.3, 0.7) if not own else Color(1, 1, 1, 0.15))
+	if own:
+		var l := DZUI.label(pb, "ADQUIRIDO", Vector2(0, 8), 24, Color(1, 1, 1, 0.6), true)
+		l.size = Vector2(pb.size.x, 32)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	else:
+		_price(pb, int(it.dz), 26, true)
+		DZUI.hit(c, func(): _buy_box(it, icon, func(): return VS.buy(kind, id), "veic"))
 
 func _veh_card(parent: Control, kind: String, id: String, sz: Vector2) -> void:
 	var it: Dictionary = VS.info(kind, id)

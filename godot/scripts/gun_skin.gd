@@ -11,6 +11,7 @@ extends RefCounted
 
 const DZModels = preload("res://scripts/models.gd")
 const DZItems = preload("res://scripts/items.gd")
+const TS = preload("res://scripts/tempo_skin.gd")
 
 ## efeitos das skins: shader, texturas e o que muda mirando (uniforme: [sem mirar, mirando])
 const FX := {
@@ -48,12 +49,7 @@ static var _fx_mats := {}
 # ---------------- posse ----------------
 ## hora atual que nunca volta (atrasar o relógio do celular não devolve tempo de skin)
 static func now() -> int:
-	var t := int(Time.get_unix_time_from_system())
-	var c := int(Game.profile.get("clk", 0))
-	if t > c:
-		Game.profile["clk"] = t
-		return t
-	return c
+	return TS.now()
 
 static func info(id: String) -> Dictionary:
 	return SKINS.get(id, {})
@@ -84,11 +80,9 @@ static func left(id: String) -> int:
 		return 0
 	return maxi(0, temp_until(id) - now())
 
+## tempo que falta com dias, horas e minutos (nas telas, conta ao vivo com TS.live)
 static func left_text(id: String) -> String:
-	var s := left(id)
-	if s >= 86400:
-		return "%dD %dH" % [s / 86400, (s % 86400) / 3600]
-	return "%dH %02dMIN" % [s / 3600, (s % 3600) / 60]
+	return TS.fmt(left(id))
 
 ## skins da arma w
 static func for_weapon(w: String) -> Array:
