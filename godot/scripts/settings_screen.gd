@@ -1,6 +1,7 @@
 ## CONFIGURAÇÕES (tela cheia, por cima do lobby), visual próprio do jogo: fundo grafite com faixas
 ## vermelhas na diagonal, título no alto, menu de seções na esquerda e as opções no meio.
-## Seções: Controles (abas Básico e Avançado), Sensibilidade, Gráficos e Som, Idiomas, Conta e Avisos.
+## Seções: Controles (abas Básico e Avançado, as duas com o Editar HUD), Sensibilidade, Gráficos e Som, Idiomas,
+## Conta e Avisos.
 ## Cada opção vale na hora e fica salva no perfil (Game.settings / Game.sel). "Redefinir" volta a seção
 ## para o padrão.
 extends CanvasLayer
@@ -153,6 +154,8 @@ func show_section(k: String) -> void:
 		"controles":
 			_subtabs(["Básico", "Avançado"])
 			var S: Dictionary = Game.settings
+			# Editar HUD (nas duas abas): mudar de lugar os botões e o mapa da partida e a visibilidade de cada um
+			_hud_row()
 			if sub == 0:
 				_head("Configurações Básicas")
 				# botão de disparo auxiliar (o pequeno da esquerda): sempre, nunca ou só com a mira aberta
@@ -392,6 +395,21 @@ func _info(icon: String, txt: String, val: String) -> Panel:
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.add_child(l)
 	return p
+
+## linha do Editar HUD, em destaque (borda vermelha): abre a tela com o HUD da partida (hud_editor.gd)
+func _hud_row() -> void:
+	var r := _info("edit", "Editar HUD", "Editar  ›")
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.16, 0.035, 0.045, 0.92)
+	sb.border_color = RED
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(4)
+	r.add_theme_stylebox_override("panel", sb)
+	DZUI.hit(r, _open_hud_editor)
+	_y += 6.0
+
+func _open_hud_editor() -> void:
+	add_child(load("res://scripts/hud_editor.gd").new())
 
 ## Restaurar: a parte aberta volta ao padrão do jogo (pergunta antes)
 func _reset() -> void:

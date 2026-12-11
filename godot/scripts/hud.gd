@@ -9,6 +9,8 @@
 class_name DZHud
 extends CanvasLayer
 
+const HL := preload("res://scripts/hud_layout.gd")
+
 var player: DZPlayer
 var main: Node
 var b_jump: Button
@@ -46,6 +48,7 @@ var _stick_c := Vector2.ZERO
 var _look_id := -1
 var _look_last := Vector2.ZERO
 var _look_tiro := false       # o dedo que gira a câmera começou no botão de atirar
+var _lay: Array = []          # botões do Editar HUD: [chave, nó, distância do canto da peça, lugar padrão]
 const R := 70.0
 const LOCK_UP := 150.0        # do centro do analógico até o botão de correr
 const LOCK_R := 38.0
@@ -61,9 +64,11 @@ func _ready() -> void:
 	var isl: bool = main != null and main.get("island") == true
 	b_settings = _ibtn(root, "settings", 52.0)
 	_corner(b_settings, 1, 0, Vector2(-72 if isl else -288, 14))
+	lay(b_settings, "settings")
 	tb(b_settings, {"tap": open_settings})
 	b_exit = _ibtn(root, "exit", 52.0)
 	_corner(b_exit, 1, 0, Vector2(-134 if isl else -350, 14))
+	lay(b_exit, "exit")
 	tb(b_exit, {"tap": func(): main.call("leave") if isl else Game.go_lobby()})
 	_move_fps(true)
 	stick_base = _circle(root, R * 2, Color(1, 1, 1, 0.12))
@@ -79,44 +84,53 @@ func _ready() -> void:
 	# corrida no modo Manual: botão separado do analógico
 	b_run = _ibtn(root, "run", 84.0)
 	_corner(b_run, 0, 1, Vector2(40, -318))
+	lay(b_run, "run")
 	tb(b_run, {"down": func(): player.set_sprint(not player.sprint)})
 	img(b_run, "correr")
 	b_run.visible = false
 	b_jump = _ibtn(root, "jump", 108.0)
 	_corner(b_jump, 1, 1, Vector2(-146, -160))
+	lay(b_jump, "jump")
 	tb(b_jump, {"down": func(): player.jump()})
 	img(b_jump, "pulo")
 	b_crouch = _ibtn(root, "crouch", 82.0)
 	_corner(b_crouch, 1, 1, Vector2(-262, -112))
+	lay(b_crouch, "crouch")
 	tb(b_crouch, {"down": _crouch_down, "up": _crouch_up})
 	img(b_crouch, "agachar")
 	# natação: segurar para subir (lugar do pulo) e para mergulhar (lugar do agachar)
 	b_swim_up = _ibtn(root, "jump", 108.0)
 	_corner(b_swim_up, 1, 1, Vector2(-146, -160))
+	lay(b_swim_up, "jump", true)
 	tb(b_swim_up, {"down": func(): _swim_hold(true, true), "up": func(): _swim_hold(true, false)})
 	img(b_swim_up, "subir")
 	b_swim_dn = _ibtn(root, "crouch", 96.0)
 	_corner(b_swim_dn, 1, 1, Vector2(-268, -118))
+	lay(b_swim_dn, "crouch", true)
 	tb(b_swim_dn, {"down": func(): _swim_hold(false, true), "up": func(): _swim_hold(false, false)})
 	img(b_swim_dn, "descer")
 	b_swim_up.visible = false
 	b_swim_dn.visible = false
 	b_prone = _ibtn(root, "prone", 82.0)
 	_corner(b_prone, 1, 1, Vector2(-236, -214))
+	lay(b_prone, "prone")
 	tb(b_prone, {"down": func(): player.toggle_prone()})
 	img(b_prone, "deitar")
 	# no avião e em queda livre o botão grande vira saltar / abrir o paraquedas
 	b_leap = _ibtn(root, "leap", 118.0)
 	_corner(b_leap, 1, 1, Vector2(-156, -170))
+	lay(b_leap, "jump", true)
 	tb(b_leap, {"down": func(): player.leap()})
 	img(b_leap, "salto")
 	b_chute = _ibtn(root, "chute", 118.0)
 	_corner(b_chute, 1, 1, Vector2(-156, -170))
+	lay(b_chute, "jump", true)
 	tb(b_chute, {"down": func(): player.open_chute()})
 	img(b_chute, "paraquedas")
 	b_eye = _ibtn(root, "aim", 74.0)
 	img(b_eye, "olhadinha")
 	_corner(b_eye, 1, 0, Vector2(-120, 300))
+	lay(b_eye, "eye")
 	tb(b_eye, {"down": func():
 		_eye_p0 = Vector2.INF
 		player.free_on = true,
@@ -139,6 +153,41 @@ func _ready() -> void:
 		drive = load("res://scripts/hud_drive.gd").new()
 		root.add_child(drive)
 		drive.call("setup", player, self, main.vehicles)
+	add_to_group("dz_hud")
+	apply_layout()
+
+## botão do Editar HUD (hud_layout.gd): vai para o lugar salvo e fica com a visibilidade escolhida.
+## member: botão que anda junto com a peça (o X da sniper em cima do atirar, subir/descer da natação no lugar do
+## pular/agachar, saltar e paraquedas no do pular, as três armas, a cura e a granada com a setinha)
+func lay(c: Control, key: String, member := false) -> void:
+	var dd := Vector2.ZERO
+	if member:
+		var it: Array = HL.ITEMS[key]
+		dd = Vector2(c.offset_left - float(it[4]), c.offset_top - float(it[5]))
+	_lay.append([key, c, dd, [c.anchor_left, c.anchor_top, c.offset_left, c.offset_top]])
+
+## põe cada botão no lugar e com a visibilidade do Editar HUD (sem nada salvo: o padrão do jogo). Chamado ao
+## montar o HUD e ao salvar o editor (até no meio da partida)
+func apply_layout() -> void:
+	var L: Dictionary = Game.settings.get("hud", {}) if Game.settings.get("hud", {}) is Dictionary else {}
+	for it in _lay:
+		var c: Control = it[1]
+		if not is_instance_valid(c):
+			continue
+		var key: String = it[0]
+		var e := HL.entry(key, L)
+		if e.has("x"):
+			_corner(c, float(e.ax), float(e.ay), Vector2(float(e.x), float(e.y)) + (it[2] as Vector2))
+		else:
+			var d: Array = it[3]
+			_corner(c, d[0], d[1], Vector2(d[2], d[3]))
+		c.modulate.a = HL.alpha(key, L)
+		if c.has_meta("ox"):
+			c.remove_meta("ox")          # o lugar de antes de abrir a mochila (bag_layout) mudou
+	if minimap:
+		minimap.call("relayout", L)
+	if combat and combat.get("bag_panel") != null and combat.bag_panel.is_open():
+		bag_layout(true)
 
 ## botão de toque: o Godot só aperta botões com o primeiro dedo, então os toques são tratados aqui
 ## (dá para atirar ou pular segurando o analógico). opts: "down" (ao encostar), "up" (ao soltar),

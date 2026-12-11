@@ -131,46 +131,56 @@ func setup(p, h) -> void:
 	# direita: atirar, mirar, recarregar, granada
 	b_fire = hud._ibtn(self, "fire", 116.0)
 	hud._corner(b_fire, 1, 1, Vector2(-268, -388))
+	hud.lay(b_fire, "fire")
 	hud.tb(b_fire, {"down": _fire_on, "up": _fire_off, "look": true})
 	hud.img(b_fire, "tiro")
 	b_aim = hud._ibtn(self, "aim", 76.0)
 	hud._corner(b_aim, 1, 1, Vector2(-118, -338))
+	hud.lay(b_aim, "aim")
 	hud.tb(b_aim, {"down": _toggle_ads})
 	b_reload = hud._ibtn(self, "reload", 66.0)
 	hud._corner(b_reload, 1, 1, Vector2(-373, -283))
+	hud.lay(b_reload, "reload")
 	hud.tb(b_reload, {"down": func(): gun.reload()})
 	# esquerda: outro atirar (em cima do analógico)
 	b_fire2 = hud._ibtn(self, "fire", 84.0)
 	hud._corner(b_fire2, 0, 1, Vector2(336, -470))      # à direita da lista da equipe e do chat de abates
+	hud.lay(b_fire2, "fire2")
 	hud.tb(b_fire2, {"down": func(): gun.press(true), "up": func(): gun.press(false)})    # auxiliar: só atira
 	hud.img(b_fire2, "tiro2")
 	# X para cancelar o tiro da sniper (aparece enquanto segura o botão de atirar no modo focar)
 	b_cancel = hud._ibtn(self, "close", 70.0)
 	hud._corner(b_cancel, 1, 1, Vector2(-245, -470))      # grudado em cima do botão de atirar
+	hud.lay(b_cancel, "fire", true)
 	hud.tb(b_cancel, {"down": _cancel_snipe})
 	b_cancel.visible = false
 	# porta perto: abrir/fechar (o ícone mostra o que o toque faz)
 	b_door = hud._ibtn(self, "door_open", 64.0)
 	hud._corner(b_door, 1, 0.5, Vector2(-374, -72))
+	hud.lay(b_door, "door")
 	hud.tb(b_door, {"down": _door_pressed})
 	b_door.visible = false
 	b_portal = hud._ibtn(self, "portal", 76.0)
 	hud._corner(b_portal, 1, 0.5, Vector2(-386, -150))
+	hud.lay(b_portal, "portal")
 	hud.tb(b_portal, {"down": _portal_pressed})
 	b_portal.visible = false
 	b_emote = hud._ibtn(self, "emote", 60.0)
 	hud._corner(b_emote, 0, 1, Vector2(348, -552))      # em cima do atirar pequeno da esquerda
+	hud.lay(b_emote, "emote")
 	hud.tb(b_emote, {"down": _open_wheel})
 	wheel = load("res://scripts/emote_wheel.gd").new()
 	add_child(wheel)
 	wheel.on_pick = func(id: String): player.play_emote(id)
 	b_revive = hud._ibtn(self, "revive", 84.0)
 	hud._corner(b_revive, 1, 0.5, Vector2(-392, -40))
+	hud.lay(b_revive, "revive")
 	hud.tb(b_revive, {"down": func(): _mn_call("start_revive"), "up": func(): _mn_call("stop_revive")})
 	hud.img(b_revive, "salvar")
 	b_revive.visible = false
 	b_arsenal = hud._ibtn(self, "arsenal", 76.0)
 	hud._corner(b_arsenal, 1, 0.5, Vector2(-386, -150))
+	hud.lay(b_arsenal, "portal", true)
 	hud.tb(b_arsenal, {"down": func(): _open_arsenal(not ars_panel.visible)})
 	b_arsenal.visible = false
 	_build_arsenal()
@@ -184,6 +194,7 @@ func setup(p, h) -> void:
 	# embaixo: mochila, armas, cura
 	b_bag = hud._ibtn(self, "bag", 60.0)
 	hud._corner(b_bag, 0.5, 1, Vector2(SLOT_X[0] - 8.0 - SEL_W - 10.0 - 60.0, -94))
+	hud.lay(b_bag, "bag")
 	hud.tb(b_bag, {"down": func(): _open_bag(not bag_panel.is_open())})
 	hud.img(b_bag, "mochila")
 	sel_heal = _sel_build(SLOT_X[0] - 8.0 - SEL_W, ["heal", "boost"], "heal")
@@ -200,6 +211,7 @@ func setup(p, h) -> void:
 		for st in ["normal", "hover", "pressed", "hover_pressed", "focus"]:
 			b.add_theme_stylebox_override(st, sb)
 		hud._corner(b, 0.5, 1, Vector2(SLOT_X[i], -96))
+		hud.lay(b, "slots", true)
 		var img := TextureRect.new()
 		img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -222,11 +234,13 @@ func setup(p, h) -> void:
 	# marcar / comunicação tática: tocar marca onde a mira aponta; segurar abre a roda de mensagens
 	b_ping = hud._ibtn(self, "pin", 64.0)
 	hud._corner(b_ping, 1, 0, Vector2(-290, 78))      # embaixo das configurações, ao lado do minimapa
+	hud.lay(b_ping, "ping")
 	hud.tb(b_ping, {"down": _ping_down, "up": _ping_up})
 	b_ping.visible = false
 	# águia de reconhecimento: embaixo do botão de marcar; na recarga fica apagado com os segundos
 	b_eagle = hud._ibtn(self, "eagle", 64.0)
 	hud._corner(b_eagle, 1, 0, Vector2(-290, 152))
+	hud.lay(b_eagle, "eagle")
 	hud.tb(b_eagle, {"down": func():
 		var pt = player.get_parent().get("pet")
 		if pt:
@@ -243,6 +257,7 @@ func setup(p, h) -> void:
 	var sup = player.get_parent().get("supply")
 	b_pager = hud._ibtn(self, "pager", 64.0)
 	hud._corner(b_pager, 1, 0, Vector2(-290, 226))
+	hud.lay(b_pager, "pager")
 	hud.tb(b_pager, {"down": func(): pager.toggle()})
 	hud.img(b_pager, "pager")
 	b_pager.visible = false
@@ -251,6 +266,7 @@ func setup(p, h) -> void:
 	var is_cs: bool = player.get_parent().get("cs") == true
 	b_cart = hud._ibtn(self, "cart", 64.0 if is_cs else 76.0)
 	hud._corner(b_cart, 1, 0, Vector2(-290, 226) if is_cs else Vector2(-400, 250))
+	hud.lay(b_cart, "cart")
 	hud.img(b_cart, "carrinho")
 	hud.tb(b_cart, {"down": func():
 		var ct = player.get_parent().get("contra")
@@ -274,6 +290,7 @@ func setup(p, h) -> void:
 	# troca de arma no modo Automático: um botão passa para a próxima arma (em cima das armas)
 	b_swap = hud._ibtn(self, "swap", 64.0)
 	hud._corner(b_swap, 0.5, 1, Vector2(-32, -172))
+	hud.lay(b_swap, "swap")
 	hud.tb(b_swap, {"down": next_weapon})
 	hud.img(b_swap, "troca")
 	b_swap.visible = false
@@ -282,6 +299,7 @@ func setup(p, h) -> void:
 	pick_box.add_theme_constant_override("separation", 6)
 	pick_box.size = Vector2(268, 290)
 	hud._corner(pick_box, 1, 0.5, Vector2(-643, -230))
+	hud.lay(pick_box, "loot")
 	pick_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(pick_box)
 	_build_bag()
@@ -742,6 +760,7 @@ func _sel_build(x: float, types: Array, icon: String) -> Dictionary:
 	b.set_meta("sb", sb)
 	b.set_meta("sp", sp)
 	hud._corner(b, 0.5, 1, Vector2(x, -96))
+	hud.lay(b, icon, true)
 	var img := TextureRect.new()
 	img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -778,6 +797,7 @@ func _sel_build(x: float, types: Array, icon: String) -> Dictionary:
 	ar.set_meta("sb", asb)
 	ar.set_meta("sp", asp)
 	hud._corner(ar, 0.5, 1, Vector2(x, -96 - 6 - 26))
+	hud.lay(ar, icon, true)
 	add_child(ar)
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 6)
@@ -861,10 +881,15 @@ func _sel_fill(S: Dictionary) -> void:
 		order.reverse()
 		for k in order:
 			col.add_child(_sel_sq(S, k, player.inv.count(k), k == k0))
-	var vs := get_viewport_rect().size
 	var n: int = (S.col as Control).get_child_count()
 	var h := n * (SEL_W + 6.0) - 6.0
-	(S.col as Control).position = Vector2(vs.x * 0.5 + float(S.x), vs.y - 96.0 - 6.0 - 26.0 - 8.0 - h)
+	# em cima da setinha (no lugar que ela estiver: Editar HUD); sem espaço em cima, abre embaixo do botão
+	var ar: Control = S.arrow
+	var mb: Control = S.main
+	var y := ar.position.y - 8.0 - h
+	if y < 4.0:
+		y = mb.position.y + mb.size.y + 8.0
+	(S.col as Control).position = Vector2(ar.position.x, y)
 	(S.col as Control).size = Vector2(SEL_W, h)
 
 func _sel_sq(S: Dictionary, key: String, n: int, on: bool) -> Button:

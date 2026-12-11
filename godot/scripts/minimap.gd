@@ -8,6 +8,7 @@
 ##  - a marcação também aparece no meio da tela, em cima do lugar, com a distância
 extends Control
 
+const HL := preload("res://scripts/hud_layout.gd")
 const TEX := "res://assets/ui/mapa_ilha.jpg"
 const HALF := 2100.0                       # a imagem cobre de -2100 a 2100 m em x e z (norte = -Z em cima)
 const MINI := 210.0                        # tamanho do minimapa na tela
@@ -36,6 +37,10 @@ var b_trash: Button
 var _pin: Texture2D
 var _cart: Texture2D                       # lojinhas do mapa (map_shops.gd)
 var mini_hit: Control                      # área de toque do minimapa
+var mini_c: Control                        # o quadrado do minimapa (desenhado à parte: tem visibilidade própria)
+var _ci: CanvasItem = self                 # onde os desenhos de apoio (pino, losango, número, seta) vão
+var _ma := Vector2(1.0, 0.0)               # Editar HUD: ponto da tela em que o minimapa fica preso
+var _mo := Vector2(-16.0 - MINI, 12.0)     # e a distância dele até o canto de cima à esquerda do mapa
 
 func setup(p, m, h) -> void:
 	player = p
@@ -53,6 +58,11 @@ func setup(p, m, h) -> void:
 	mini_hit.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(mini_hit)
 	hud.tb(mini_hit, {"tap": func(): open(true)})
+	mini_c = Control.new()
+	mini_c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mini_c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mini_c.draw.connect(_draw_mini)
+	add_child(mini_c)
 	# mapa grande (por cima de tudo)
 	big = Control.new()
 	big.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -62,6 +72,17 @@ func setup(p, m, h) -> void:
 	add_child(big)
 	b_close = hud._ibtn(big, "close", 70.0)
 	b_trash = hud._ibtn(big, "trash", 70.0)
+
+## lugar e visibilidade do minimapa (Editar HUD; sem nada salvo: canto de cima à direita)
+func relayout(L: Dictionary) -> void:
+	var e := HL.entry("map", L)
+	if e.has("x"):
+		_ma = Vector2(float(e.ax), float(e.ay))
+		_mo = Vector2(float(e.x), float(e.y))
+	else:
+		_ma = Vector2(1.0, 0.0)
+		_mo = Vector2(-16.0 - MINI, 12.0)
+	mini_c.modulate.a = HL.alpha("map", L)
 
 # ---------------- coordenadas ----------------
 ## mundo (x, z) -> fração da imagem (0..1)
@@ -133,10 +154,12 @@ func _process_dz(_dt: float) -> void:
 	if player == null:
 		return
 	var show: bool = not big.visible
-	POS = Vector2(get_viewport_rect().size.x - 16.0 - MINI, 12.0)
+	var vs := get_viewport_rect().size
+	POS = Vector2(_ma.x * vs.x + _mo.x, _ma.y * vs.y + _mo.y)
 	mini_hit.position = POS
 	mini_hit.visible = show
 	queue_redraw()
+	mini_c.queue_redraw()
 	if big.visible:
 		big.queue_redraw()
 		if player.dead:
@@ -179,54 +202,12 @@ func _mates_calc() -> Array:
 	return out
 
 func _draw_dz() -> void:
+	_ci = self
 	if player == null or big.visible:
 		_draw_mark3d()
 		return
 	_draw_pings3d()
-	var p: Vector3 = player.global_position
-	var r := Rect2(POS, Vector2(MINI, MINI))
-	# pedaço da imagem em volta do jogador
-	var tsz := Vector2(tex.get_width(), tex.get_height())
-	var c := uv(p.x, p.z) * tsz
-	var half_px := MINI_R / (HALF * 2.0) * tsz.x
-	draw_rect(r.grow(3.0), Color(0, 0, 0, 0.55))
-	draw_texture_rect_region(tex, r, Rect2(c - Vector2(half_px, half_px), Vector2(half_px, half_px) * 2.0))
-	var k := MINI / (MINI_R * 2.0)            # px por metro
-	var to := func(x: float, z: float) -> Vector2: return r.get_center() + Vector2(x - p.x, z - p.z) * k
-	# zona (atual branca/azul e a próxima branca fina), cortada na borda do minimapa
-	var zn = main.get("zone")
-	if zn:
-		_clip_circle(r, to.call(zn.center.x, zn.center.y), float(zn.radius) * k, Color(0.3, 0.62, 1.0, 0.95), 2.5)
-		var nc: Vector2 = zn.next_center()
-		_clip_circle(r, to.call(nc.x, nc.y), zn.next_radius() * k, Color(1, 1, 1, 0.9), 1.5)
-	# lojinhas (carrinho) que estão dentro do minimapa
-	for sp in _shop_pts():
-		var qs: Vector2 = to.call(sp.x, sp.z)
-		if r.grow(-9.0).has_point(qs):
-			draw_texture_rect(_cart, Rect2(qs - Vector2(10, 10), Vector2(20, 20)), false)
-	# marcação
-	if mark != Vector3.INF:
-		var mp: Vector2 = to.call(mark.x, mark.z)
-		_draw_pin(mp.clamp(r.position + Vector2(8, 8), r.end - Vector2(8, 8)), 26.0)
-	# itens marcados pela equipe (losango na cor de quem marcou)
 	var M := _mates()
-	for pg in _pings():
-		var pp: Vector3 = pg.pos
-		var q0: Vector2 = to.call(pp.x, pp.z)
-		var dc := Color(0.95, 0.22, 0.2) if String(pg.get("type", "")) == "enemy" else _ping_col(pg, M)
-		_diamond(q0.clamp(r.position + Vector2(7, 7), r.end - Vector2(7, 7)), 7.0, dc)
-	# parceiros (bolinha com o número)
-	for e in M:
-		if e.dead or e.pos == Vector3.INF:
-			continue
-		var q: Vector2 = to.call(e.pos.x, e.pos.z)
-		q = q.clamp(r.position + Vector2(7, 7), r.end - Vector2(7, 7))
-		_num_dot(q, int(e.n), 8.0, e.down)
-	# o jogador: seta amarela para onde a câmera olha
-	_arrow(r.get_center(), Vector2(-sin(player.yaw), -cos(player.yaw)), 11.0)
-	draw_rect(r, Color(1, 1, 1, 0.55), false, 2.0)
-	# norte
-	draw_string(font, Vector2(r.get_center().x - 5, r.position.y + 17), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(1, 1, 1, 0.9))
 	# equipe (canto de cima à esquerda): número, nome, vida e estado (caído em vermelho, morto apagado)
 	var y := TL.y
 	for e in M:
@@ -257,6 +238,58 @@ func _draw_dz() -> void:
 	var fy := _draw_feed(Vector2(TL.x, y + 6.0))
 	_draw_comms(Vector2(TL.x, fy + 4.0))
 	_draw_mark3d()
+
+## o quadrado do minimapa (no mini_c, por cima do resto): o pedaço da ilha em volta, a zona, as lojinhas, a
+## marcação, os itens marcados, os parceiros e a seta do jogador
+func _draw_mini() -> void:
+	if player == null or big.visible:
+		return
+	_ci = mini_c
+	var p: Vector3 = player.global_position
+	var r := Rect2(POS, Vector2(MINI, MINI))
+	# pedaço da imagem em volta do jogador
+	var tsz := Vector2(tex.get_width(), tex.get_height())
+	var c := uv(p.x, p.z) * tsz
+	var half_px := MINI_R / (HALF * 2.0) * tsz.x
+	_ci.draw_rect(r.grow(3.0), Color(0, 0, 0, 0.55))
+	_ci.draw_texture_rect_region(tex, r, Rect2(c - Vector2(half_px, half_px), Vector2(half_px, half_px) * 2.0))
+	var k := MINI / (MINI_R * 2.0)            # px por metro
+	var to := func(x: float, z: float) -> Vector2: return r.get_center() + Vector2(x - p.x, z - p.z) * k
+	# zona (atual branca/azul e a próxima branca fina), cortada na borda do minimapa
+	var zn = main.get("zone")
+	if zn:
+		_clip_circle(r, to.call(zn.center.x, zn.center.y), float(zn.radius) * k, Color(0.3, 0.62, 1.0, 0.95), 2.5)
+		var nc: Vector2 = zn.next_center()
+		_clip_circle(r, to.call(nc.x, nc.y), zn.next_radius() * k, Color(1, 1, 1, 0.9), 1.5)
+	# lojinhas (carrinho) que estão dentro do minimapa
+	for sp in _shop_pts():
+		var qs: Vector2 = to.call(sp.x, sp.z)
+		if r.grow(-9.0).has_point(qs):
+			_ci.draw_texture_rect(_cart, Rect2(qs - Vector2(10, 10), Vector2(20, 20)), false)
+	# marcação
+	if mark != Vector3.INF:
+		var mp: Vector2 = to.call(mark.x, mark.z)
+		_draw_pin(mp.clamp(r.position + Vector2(8, 8), r.end - Vector2(8, 8)), 26.0)
+	# itens marcados pela equipe (losango na cor de quem marcou)
+	var M := _mates()
+	for pg in _pings():
+		var pp: Vector3 = pg.pos
+		var q0: Vector2 = to.call(pp.x, pp.z)
+		var dc := Color(0.95, 0.22, 0.2) if String(pg.get("type", "")) == "enemy" else _ping_col(pg, M)
+		_diamond(q0.clamp(r.position + Vector2(7, 7), r.end - Vector2(7, 7)), 7.0, dc)
+	# parceiros (bolinha com o número)
+	for e in M:
+		if e.dead or e.pos == Vector3.INF:
+			continue
+		var q: Vector2 = to.call(e.pos.x, e.pos.z)
+		q = q.clamp(r.position + Vector2(7, 7), r.end - Vector2(7, 7))
+		_num_dot(q, int(e.n), 8.0, e.down)
+	# o jogador: seta amarela para onde a câmera olha
+	_arrow(r.get_center(), Vector2(-sin(player.yaw), -cos(player.yaw)), 11.0)
+	_ci.draw_rect(r, Color(1, 1, 1, 0.55), false, 2.0)
+	# norte
+	_ci.draw_string(font, Vector2(r.get_center().x - 5, r.position.y + 17), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(1, 1, 1, 0.9))
+	_ci = self
 
 ## chat de abates: [foto] quem fez  arma  caveira/derrubado  [foto] quem caiu
 func _draw_feed(at: Vector2) -> float:
@@ -428,8 +461,8 @@ func _ping_col(pg: Dictionary, M: Array) -> Color:
 
 func _diamond(at: Vector2, s: float, col: Color) -> void:
 	var pts := PackedVector2Array([at + Vector2(0, -s), at + Vector2(s, 0), at + Vector2(0, s), at + Vector2(-s, 0)])
-	draw_colored_polygon(pts, col)
-	draw_polyline(pts + PackedVector2Array([pts[0]]), Color(0, 0, 0, 0.7), 1.5, true)
+	_ci.draw_colored_polygon(pts, col)
+	_ci.draw_polyline(pts + PackedVector2Array([pts[0]]), Color(0, 0, 0, 0.7), 1.5, true)
 
 ## em cima do item: quadro com o ícone, o nome do item, quem marcou e a distância
 func _draw_pings3d() -> void:
@@ -493,9 +526,9 @@ func _draw_mark3d() -> void:
 
 func _draw_pin(at: Vector2, s: float) -> void:
 	if _pin:
-		draw_texture_rect(_pin, Rect2(at - Vector2(s * 0.5, s), Vector2(s, s)), false, YEL)
+		_ci.draw_texture_rect(_pin, Rect2(at - Vector2(s * 0.5, s), Vector2(s, s)), false, YEL)
 	else:
-		draw_circle(at, s * 0.25, YEL)
+		_ci.draw_circle(at, s * 0.25, YEL)
 
 func num_col(n: int) -> Color:
 	return NUM_COL[(n - 1) % NUM_COL.size()]
@@ -504,18 +537,18 @@ func _num_dot(at: Vector2, n: int, rad: float, down := false, dead := false) -> 
 	var col: Color = NUM_COL[(n - 1) % NUM_COL.size()]
 	if dead:
 		col = Color(0.45, 0.45, 0.45)
-	draw_circle(at, rad + 1.5, Color(0, 0, 0, 0.6))
-	draw_circle(at, rad, col)
+	_ci.draw_circle(at, rad + 1.5, Color(0, 0, 0, 0.6))
+	_ci.draw_circle(at, rad, col)
 	if down:
-		draw_arc(at, rad + 3.0, 0, TAU, 24, Color(1, 0.3, 0.25), 2.0, true)
-	draw_string(font, at + Vector2(-rad, rad * 0.55), str(n), HORIZONTAL_ALIGNMENT_CENTER, rad * 2.0, int(rad * 1.45), Color(0.06, 0.06, 0.06))
+		_ci.draw_arc(at, rad + 3.0, 0, TAU, 24, Color(1, 0.3, 0.25), 2.0, true)
+	_ci.draw_string(font, at + Vector2(-rad, rad * 0.55), str(n), HORIZONTAL_ALIGNMENT_CENTER, rad * 2.0, int(rad * 1.45), Color(0.06, 0.06, 0.06))
 
 func _arrow(at: Vector2, d: Vector2, s: float) -> void:
 	var dn := d.normalized()
 	var sd := Vector2(-dn.y, dn.x)
 	var pts := PackedVector2Array([at + dn * s, at - dn * s * 0.7 + sd * s * 0.75, at - dn * s * 0.3, at - dn * s * 0.7 - sd * s * 0.75])
-	draw_colored_polygon(pts, YEL)
-	draw_polyline(pts + PackedVector2Array([pts[0]]), Color(0, 0, 0, 0.7), 1.5, true)
+	_ci.draw_colored_polygon(pts, YEL)
+	_ci.draw_polyline(pts + PackedVector2Array([pts[0]]), Color(0, 0, 0, 0.7), 1.5, true)
 
 ## círculo só na parte que fica dentro do minimapa
 func _clip_circle(r: Rect2, c: Vector2, rad: float, col: Color, w: float) -> void:
@@ -525,7 +558,7 @@ func _clip_circle(r: Rect2, c: Vector2, rad: float, col: Color, w: float) -> voi
 		var a := TAU * i / n
 		var q := c + Vector2(cos(a), sin(a)) * rad
 		if r.has_point(q) and prev != Vector2.INF and r.has_point(prev):
-			draw_line(prev, q, col, w, true)
+			_ci.draw_line(prev, q, col, w, true)
 		prev = q
 
 func _shop_pts() -> Array:
