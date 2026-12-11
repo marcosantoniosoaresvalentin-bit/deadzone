@@ -94,6 +94,7 @@ static func _load() -> void:
 	_grants()
 	_grant_clothes()
 	_grant_gun_skins()
+	_grant_veh_skins()
 	_renames()
 
 ## itens liberados à mão para contas específicas (pelo ID do jogador); entram uma vez só no inventário do passe
@@ -210,6 +211,27 @@ static func _grant_gun_skins() -> void:
 	if changed:
 		profile["gun_skins"] = G
 		profile["gun_skin"] = E
+		save()
+
+## skins de veículo da loja liberadas à mão (para testar): entram em Game.profile.veh_bought uma vez só ("tipo:id")
+const VEH_SKIN_GRANTS := {
+	"DZ-ZCTVNP": ["paraquedas:melancia", "paraquedas:granulado", "paraquedas:bandeirada", "paraquedas:arara", "paraquedas:onca",
+		"paraquedas:folia", "paraquedas:nebulosa", "paraquedas:magma"],
+}
+static func _grant_veh_skins() -> void:
+	var L: Array = VEH_SKIN_GRANTS.get(String(profile.id).to_upper(), [])
+	if L.is_empty():
+		return
+	var V = profile.get("veh_bought", [])
+	if not (V is Array):
+		V = []
+	var changed := false
+	for k in L:
+		if not (V as Array).has(k):
+			(V as Array).append(k)
+			changed = true
+	if changed:
+		profile["veh_bought"] = V
 		save()
 
 static func save() -> void:

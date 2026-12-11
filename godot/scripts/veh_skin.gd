@@ -9,15 +9,29 @@ extends RefCounted
 const KINDS := [["aviao", "AVIÃO", "plane"], ["heli", "HELICÓPTERO", "heli"], ["moto", "MOTO", "moto"],
 	["carro", "CARRO", "car"], ["planador", "PLANADOR", "ultralight"], ["paraquedas", "PARAQUEDAS", "glider"]]
 ## skins de cada veículo: [id, nome, raridade, descrição, (prêmio do passe)]. "" = pintura original (sempre tem).
-## Com o 5º campo, só tem quem pegou aquele item no passe de batalha (fica em Game.profile.bp_items).
+## Com o 5º campo, só tem quem pegou aquele item no passe de batalha (fica em Game.profile.bp_items); com preço em
+## PRICE, só tem quem comprou na loja (aba VEÍCULOS, fica em Game.profile.veh_bought).
 const SKINS := {
 	"aviao": [["aurora", "Aurora", "lendario", "Dead Pass da Temporada 1 (nível 200). Grafite neon, estrelas e boca de tubarão", "s1_pi_aurora"]],
 	"heli": [["soberano", "Soberano do Caos", "lendario", "Preto com rajadas vermelhas e a caveira coroada"]],
 	"moto": [],
 	"carro": [["inferno", "Inferno", "epico", "Dead Pass da Temporada 1 (nível 150). Vermelho candy que vira roxo, com o grafite DEADZONE", "s1_pi_inferno"]],
 	"planador": [],
-	"paraquedas": [["marco", "Marco Zero", "raro", "Passe grátis da Temporada 1. Grafite MARCO ZERO e brasões T1: só quem esteve desde o começo", "s1_pq_marco"]],
+	"paraquedas": [["marco", "Marco Zero", "raro", "Passe grátis da Temporada 1. Grafite MARCO ZERO e brasões T1: só quem esteve desde o começo", "s1_pq_marco"],
+		# vendidos na loja com dinheiro (estampas feitas em código: tools/make_chutes_loja.py)
+		["melancia", "Melancia", "comum", "Uma fatia de melancia aberta no céu: polpa vermelha, caroços pretos e a casca listrada nas pontas"],
+		["granulado", "Granulado", "comum", "Cobertura rosa escorrendo e granulado colorido por cima"],
+		["bandeirada", "Bandeirada", "comum", "Quadriculado de chegada nas pontas, faixas de velocidade e o número 77"],
+		["arara", "Arara", "raro", "Asas abertas: penas vermelhas na frente, amarelas com ponta verde e azuis compridas atrás"],
+		["onca", "Onça Dourada", "raro", "Pelo dourado coberto de rosetas pretas, de uma ponta à outra"],
+		["folia", "Folia", "raro", "Máscara dourada com plumas, serpentinas, confete e lantejoulas no roxo de carnaval"],
+		["nebulosa", "Cosmos", "epico", "Nuvem de gás colorida, planeta com anel, lua, cometa e milhares de estrelas"],
+		["magma", "Vulcão", "epico", "Rocha vulcânica rachada, com rios de lava brilhando"]],
 }
+## skins vendidas na loja com dinheiro (as notas): "tipo:id" -> preço
+const PRICE := {"paraquedas:melancia": 900, "paraquedas:granulado": 900, "paraquedas:bandeirada": 1000,
+	"paraquedas:arara": 1400, "paraquedas:onca": 1500, "paraquedas:folia": 1400,
+	"paraquedas:nebulosa": 2200, "paraquedas:magma": 2200}
 const ICONS := "res://assets/vehicles/skins/icones/%s_%s.png"    # tipo, skin ("padrao" = original)
 
 ## skin equipada no veículo (sem escolha guardada: a primeira que o jogador tem)
@@ -30,7 +44,7 @@ static func equipped(kind: String) -> String:
 	var L: Array = owned(kind)
 	return String(L[0][0]) if L.size() > 0 else ""
 
-## skins que o jogador tem daquele veículo (as do passe só depois de coletadas)
+## skins que o jogador tem daquele veículo (as do passe só depois de coletadas, as da loja só depois de compradas)
 static func owned(kind: String) -> Array:
 	var got := {}
 	var B = Game.profile.get("bp_items", [])
@@ -40,9 +54,49 @@ static func owned(kind: String) -> Array:
 				got[String((it as Dictionary).get("id", ""))] = true
 	var out := []
 	for s in SKINS.get(kind, []):
-		if (s as Array).size() < 5 or got.has(String(s[4])):
+		if (s as Array).size() >= 5:
+			if got.has(String(s[4])):
+				out.append(s)
+		elif not PRICE.has(kind + ":" + String(s[0])) or bought(kind, String(s[0])):
 			out.append(s)
 	return out
+
+## ---------------- loja (aba VEÍCULOS, shop.gd) ----------------
+static func bought(kind: String, id: String) -> bool:
+	var L = Game.profile.get("veh_bought", [])
+	return L is Array and (L as Array).has(kind + ":" + id)
+
+## skins à venda daquele veículo, na ordem do catálogo
+static func for_sale(kind: String) -> Array:
+	var out := []
+	for s in SKINS.get(kind, []):
+		if PRICE.has(kind + ":" + String(s[0])):
+			out.append(String(s[0]))
+	return out
+
+## nome, raridade, descrição e preço (o formato da caixa de compra da loja)
+static func info(kind: String, id: String) -> Dictionary:
+	for s in SKINS.get(kind, []):
+		if String(s[0]) == id:
+			return {"name": String(s[1]), "rar": String(s[2]), "desc": String(s[3]), "price": int(PRICE.get(kind + ":" + id, 0))}
+	return {}
+
+## compra com dinheiro (Game.profile.coins); já fica equipada. Devolve se comprou.
+static func buy(kind: String, id: String) -> bool:
+	var k := kind + ":" + id
+	if not PRICE.has(k) or bought(kind, id):
+		return false
+	var pr := int(PRICE[k])
+	if int(Game.profile.coins) < pr:
+		return false
+	Game.profile.coins = int(Game.profile.coins) - pr
+	var L = Game.profile.get("veh_bought", [])
+	if not (L is Array):
+		L = []
+	(L as Array).append(k)
+	Game.profile["veh_bought"] = L
+	set_equipped(kind, id)       # salva
+	return true
 
 ## ícone de uma skin de veículo que é prêmio do passe (para a tela do passe); "" se não for
 static func bp_icon(bp_id: String) -> String:
@@ -64,6 +118,14 @@ static func has_skin(kind: String, id: String) -> bool:
 ## cores de cada skin de paraquedas: linhas, embaixo do velame no meio e nas pontas
 const CHUTE := {
 	"marco": [Color(0.62, 0.95, 0.2), Color(0.12, 0.12, 0.15), Color(0.05, 0.3, 0.33)],
+	"melancia": [Color(0.55, 0.85, 0.35), Color(0.72, 0.1, 0.12), Color(0.1, 0.36, 0.12)],
+	"granulado": [Color(1.0, 0.86, 0.92), Color(0.9, 0.42, 0.62), Color(0.55, 0.32, 0.14)],
+	"bandeirada": [Color(0.92, 0.14, 0.12), Color(0.06, 0.06, 0.07), Color(0.78, 0.08, 0.07)],
+	"arara": [Color(1.0, 0.84, 0.16), Color(0.08, 0.26, 0.7), Color(0.72, 0.08, 0.06)],
+	"onca": [Color(0.98, 0.76, 0.28), Color(0.66, 0.44, 0.14), Color(0.1, 0.07, 0.04)],
+	"folia": [Color(1.0, 0.82, 0.3), Color(0.3, 0.07, 0.45), Color(0.75, 0.5, 0.1)],
+	"nebulosa": [Color(0.35, 0.85, 1.0), Color(0.07, 0.04, 0.15), Color(0.12, 0.3, 0.55)],
+	"magma": [Color(1.0, 0.52, 0.12), Color(0.07, 0.05, 0.05), Color(0.55, 0.12, 0.02)],
 }
 
 ## pinta (ou volta à pintura original) o modelo do veículo daquele tipo

@@ -2,7 +2,8 @@
 ## no canto de cima à direita, menu de seções na esquerda e os itens no meio. Comprar moedas e dinheiro fica na
 ## RECARGA, uma tela separada (recarga.gd, aberta pelo + do saldo); os pacotes são desenhados aqui (_packs).
 ##  - SKINS: roupas (camisetas, shorts, calças e conjuntos) compradas com o dinheiro (as notas); vão para o inventário
-##  - as outras seções ainda não têm itens
+##  - ARMAS: skins de arma com Moedas DZ; VEÍCULOS: paraquedas com dinheiro (veh_skin.gd); vão para o inventário
+##  - a seção ITENS ainda não tem itens
 ## Pacotes de moedas e de dinheiro ainda não são vendidos de verdade: tocar em comprar mostra "EM BREVE".
 extends CanvasLayer
 
@@ -206,6 +207,8 @@ func show_tab(k: String) -> void:
 		_clothes()
 	elif k == "arma":
 		_guns()
+	elif k == "veic":
+		_vehicles()
 	elif k == "of" and has_method("_offers"):
 		call("_offers")
 	else:
@@ -489,6 +492,81 @@ func _gun_card(parent: Control, id: String, sz: Vector2) -> void:
 	else:
 		_price(pb, int(it.dz), 26, true)
 		DZUI.hit(c, func(): _buy_box(it, String(it.icon), func(): return GunSkin.buy(id), "arma", true))
+
+# ---------------- VEÍCULOS: skins de paraquedas à venda com dinheiro (veh_skin.gd) ----------------
+const VS := preload("res://scripts/veh_skin.gd")
+
+func _vehicles() -> void:
+	var sc := ScrollContainer.new()
+	sc.size = content.size
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	content.add_child(sc)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 12)
+	vb.custom_minimum_size = Vector2(content.size.x - 10, 0)
+	sc.add_child(vb)
+	var cw := (content.size.x - 3 * 14.0 - 10.0) / 4.0
+	for K in VS.KINDS:
+		var kind := String(K[0])
+		var ids: Array = VS.for_sale(kind)
+		if ids.is_empty():
+			continue
+		var hd := Control.new()
+		hd.custom_minimum_size = Vector2(0, 46)
+		vb.add_child(hd)
+		var ic := TextureRect.new()
+		ic.texture = load("res://assets/ui/dinheiro.png")
+		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ic.size = Vector2(42, 42)
+		hd.add_child(ic)
+		DZUI.label(hd, String(K[1]) + " · DINHEIRO", Vector2(52, 4), 28, GREEN, true)
+		var gr := GridContainer.new()
+		gr.columns = 4
+		gr.add_theme_constant_override("h_separation", 14)
+		gr.add_theme_constant_override("v_separation", 14)
+		vb.add_child(gr)
+		for id in ids:
+			_veh_card(gr, kind, String(id), Vector2(cw, cw * 1.25))
+
+func _veh_card(parent: Control, kind: String, id: String, sz: Vector2) -> void:
+	var it: Dictionary = VS.info(kind, id)
+	var col: Color = RAR.get(String(it.rar), RAR.comum)[1]
+	var own := VS.bought(kind, id)
+	var c := Panel.new()
+	c.custom_minimum_size = sz
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(col.r * 0.22, col.g * 0.22, col.b * 0.22, 0.92)
+	sb.border_color = Color(col.r, col.g, col.b, 0.7)
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(6)
+	c.add_theme_stylebox_override("panel", sb)
+	parent.add_child(c)
+	var glow := DZUI.icon(c, "rarity", Vector2(sz.x * 0.15, sz.y * 0.06), sz.x * 0.7, Color(col.r, col.g, col.b, 0.14))
+	glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var icon: String = VS.ICONS % [kind, id]
+	var img := TextureRect.new()
+	img.texture = load(icon)
+	img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	img.position = Vector2(10, 8)
+	img.size = Vector2(sz.x - 20, sz.y - 112)
+	img.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.add_child(img)
+	var nm := DZUI.label(c, String(it.name), Vector2(10, sz.y - 102), 17, Color.WHITE, true)
+	nm.size = Vector2(sz.x - 20, 26)
+	nm.clip_text = true
+	DZUI.label(c, String(RAR.get(String(it.rar), RAR.comum)[0]), Vector2(10, sz.y - 76), 13, col, false, true)
+	var pb := _btn(c, Vector2(10, sz.y - 52), Vector2(sz.x - 20, 42),
+		Color(0.1, 0.25, 0.08, 0.95) if not own else Color(0.12, 0.12, 0.14, 0.9),
+		Color(0.55, 1.0, 0.45, 0.6) if not own else Color(1, 1, 1, 0.15))
+	if own:
+		var l := DZUI.label(pb, "ADQUIRIDO", Vector2(0, 6), 22, Color(1, 1, 1, 0.6), true)
+		l.size = Vector2(pb.size.x, 30)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	else:
+		_price(pb, int(it.price), 24)
+		DZUI.hit(c, func(): _buy_box(it, icon, func(): return VS.buy(kind, id), "veic"))
 
 func _say(t: String) -> void:
 	_toast_l.text = t

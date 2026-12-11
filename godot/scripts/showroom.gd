@@ -754,7 +754,8 @@ func _frame(center: Vector3, r: float, h: float, plat_r: float) -> void:
 	var d_w := (2.0 * r) * vs.y / (free_w * 0.9 * 2.0 * half)
 	var d_h := h / (0.62 * 2.0 * half)
 	var d := maxf(d_w, d_h) + r * 0.15
-	var pitch := deg_to_rad(8.0 if kind == "" else 10.0)
+	# paraquedas: a câmera mais alta, olhando de cima para o velame (o desenho da skin fica em cima)
+	var pitch := deg_to_rad(8.0 if kind == "" else (30.0 if kind == "paraquedas" else 10.0))
 	var eye := center + Vector3(0, sin(pitch), cos(pitch)) * d
 	_cam_to = Transform3D(Basis.looking_at(center - eye, Vector3.UP), eye)
 	# desloca a imagem para o item ficar no meio do espaço livre
