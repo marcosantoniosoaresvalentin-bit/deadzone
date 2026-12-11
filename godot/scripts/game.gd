@@ -216,8 +216,7 @@ static func _grant_gun_skins() -> void:
 
 ## skins de veículo da loja liberadas à mão (para testar): entram em Game.profile.veh_bought uma vez só ("tipo:id")
 const VEH_SKIN_GRANTS := {
-	"DZ-ZCTVNP": ["paraquedas:amor", "paraquedas:paz", "paraquedas:esperanca", "paraquedas:uniao",
-		"paraquedas:bandeirada", "paraquedas:folia", "paraquedas:nebulosa", "paraquedas:magma"],
+	"DZ-ZCTVNP": ["paraquedas:bandeirada", "paraquedas:folia", "paraquedas:nebulosa", "paraquedas:magma"],
 }
 static func _grant_veh_skins() -> void:
 	var L: Array = VEH_SKIN_GRANTS.get(String(profile.id).to_upper(), [])
@@ -238,7 +237,8 @@ static func _grant_veh_skins() -> void:
 ## skins de veículo que saíram da loja ("tipo:id" -> preço pago): somem da conta e quem comprou recebe o dinheiro
 ## de volta, uma vez só (as contas de teste de VEH_SKIN_GRANTS ganharam de graça: só some)
 const VEH_REMOVED := {"paraquedas:melancia": 900, "paraquedas:granulado": 900, "paraquedas:arara": 1400,
-	"paraquedas:onca": 1500}
+	"paraquedas:onca": 1500, "paraquedas:amor": 1400, "paraquedas:paz": 1500, "paraquedas:esperanca": 1000,
+	"paraquedas:uniao": 2000}
 static func _veh_refunds() -> void:
 	var V = profile.get("veh_bought", [])
 	if not (V is Array):

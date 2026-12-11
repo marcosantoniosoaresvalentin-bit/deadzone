@@ -19,18 +19,13 @@ const SKINS := {
 	"planador": [],
 	"paraquedas": [["marco", "Marco Zero", "raro", "Passe grátis da Temporada 1. Grafite MARCO ZERO e brasões T1: só quem esteve desde o começo", "s1_pq_marco"],
 		# vendidos na loja com dinheiro (estampas feitas em código: tools/make_chutes_loja.py)
-		["amor", "Amor", "raro", "Grafite de um coração gordo em 3D escorrendo tinta numa explosão amarela, com setas e coraçõezinhos voando"],
-		["paz", "Paz", "raro", "Símbolo da paz em grafite na frente de um arco-íris, com nuvens e flores"],
-		["esperanca", "Esperança", "comum", "Sol nascendo em grafite e um broto rompendo o concreto, com plantas floridas nas pontas"],
-		["uniao", "União", "epico", "Gente de todas as cores de mãos dadas em volta do mundo, com tinta colorida escorrendo"],
 		["bandeirada", "Bandeirada", "comum", "Quadriculado de chegada nas pontas, faixas de velocidade e o número 77"],
 		["folia", "Folia", "raro", "Máscara dourada com plumas, serpentinas, confete e lantejoulas no roxo de carnaval"],
 		["nebulosa", "Cosmos", "epico", "Nuvem de gás colorida, planeta com anel, lua, cometa e milhares de estrelas"],
 		["magma", "Vulcão", "epico", "Rocha vulcânica rachada, com rios de lava brilhando"]],
 }
 ## skins vendidas na loja com dinheiro (as notas): "tipo:id" -> preço
-const PRICE := {"paraquedas:amor": 1400, "paraquedas:paz": 1500, "paraquedas:esperanca": 1000,
-	"paraquedas:uniao": 2000, "paraquedas:bandeirada": 1000, "paraquedas:folia": 1400,
+const PRICE := {"paraquedas:bandeirada": 1000, "paraquedas:folia": 1400,
 	"paraquedas:nebulosa": 2200, "paraquedas:magma": 2200}
 const ICONS := "res://assets/vehicles/skins/icones/%s_%s.png"    # tipo, skin ("padrao" = original)
 
@@ -118,10 +113,6 @@ static func has_skin(kind: String, id: String) -> bool:
 ## cores de cada skin de paraquedas: linhas, embaixo do velame no meio e nas pontas
 const CHUTE := {
 	"marco": [Color(0.62, 0.95, 0.2), Color(0.12, 0.12, 0.15), Color(0.05, 0.3, 0.33)],
-	"amor": [Color(1.0, 0.45, 0.7), Color(0.16, 0.08, 0.24), Color(0.85, 0.15, 0.4)],
-	"paz": [Color(0.96, 0.97, 1.0), Color(0.36, 0.6, 0.98), Color(0.6, 0.45, 0.92)],
-	"esperanca": [Color(0.7, 0.98, 0.25), Color(0.98, 0.6, 0.35), Color(0.42, 0.24, 0.52)],
-	"uniao": [Color(1.0, 0.8, 0.15), Color(0.95, 0.94, 0.9), Color(0.15, 0.5, 0.92)],
 	"bandeirada": [Color(0.92, 0.14, 0.12), Color(0.06, 0.06, 0.07), Color(0.78, 0.08, 0.07)],
 	"folia": [Color(1.0, 0.82, 0.3), Color(0.3, 0.07, 0.45), Color(0.75, 0.5, 0.1)],
 	"nebulosa": [Color(0.35, 0.85, 1.0), Color(0.07, 0.04, 0.15), Color(0.12, 0.3, 0.55)],
