@@ -155,7 +155,11 @@ func _ready() -> void:
 			add_child(net)
 			net.call("setup", player, gun)
 			gun.net = net
-			player.respawn_cb = func(): player.revive(world.spawns[randi() % world.spawns.size()])
+			# renasce com tudo o que trouxe do Campo de Treino (o que gastou, largou ou quebrou volta)
+			_vila_kit = _kit_of(player.inv)
+			player.respawn_cb = func():
+				player.revive(world.spawns[randi() % world.spawns.size()])
+				_kit_back()
 			var to: Vector3 = -world.start
 			player.yaw = atan2(-to.x, -to.z)
 			player.model.rotation.y = atan2(to.x, to.z)
@@ -357,6 +361,37 @@ func _carry_in() -> void:
 		inv.slots[2] = {"id": "pistol_full_west", "mag": 15, "att": {}}
 		inv.ammo = {"a556": 150, "a9": 60}
 		gun.equip(0)
+
+## Vila de Treino: o que o jogador tinha ao chegar (o que trouxe do Campo de Treino, ou o fuzil e a pistola de quem
+## chegou sem nada). Morreu na Vila, renasce com tudo de volta: armas com os acessórios e o pente cheio, munição,
+## granadas, kits, bebidas, capacete, colete e mochila; o que gastou, largou ou quebrou volta igual a quando entrou.
+var _vila_kit := {}
+func _kit_of(inv) -> Dictionary:
+	return {"slots": inv.slots.duplicate(true), "ammo": inv.ammo.duplicate(), "items": inv.items.duplicate(),
+		"helmet": inv.helmet, "helmet_hp": inv.helmet_hp, "vest": inv.vest, "vest_hp": inv.vest_hp, "bag": inv.bag,
+		"order": inv.order.duplicate(true), "hand": inv.hand}
+
+func _kit_back() -> void:
+	var k: Dictionary = _vila_kit
+	if k.is_empty():
+		return
+	var inv = player.inv
+	inv.slots = (k.slots as Array).duplicate(true)
+	for w in inv.slots:
+		if w != null:
+			w.mag = int(load("res://scripts/items.gd").WEAPONS[String(w.id)].mag)
+	inv.ammo = (k.ammo as Dictionary).duplicate()
+	inv.items = (k.items as Dictionary).duplicate()
+	inv.helmet = k.helmet
+	inv.helmet_hp = k.helmet_hp
+	inv.vest = k.vest
+	inv.vest_hp = k.vest_hp
+	inv.bag = k.bag
+	inv.order = (k.order as Array).duplicate(true)
+	inv.hand = -1
+	gun.refresh()
+	if int(k.hand) >= 0 and inv.slots[int(k.hand)] != null:
+		gun.equip(int(k.hand))
 
 ## passar pela porta do treino: leva o que tem e carrega o outro lugar
 func go_zone(z: String) -> void:
