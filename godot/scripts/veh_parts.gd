@@ -22,6 +22,9 @@ const MOTO_STEER_P := Vector3(0, 0.9, 0.451)                       # ponto no ei
 const MOTO_STEER_A := Vector3(0, 0.8988, -0.4386)                  # eixo da direção (inclinado ~26 graus)
 const HELI_HIDE := []
 const HELI_SCALE := 1.0
+## malhas com níveis de longe (LOD) feitas por tools/veiculos_lod.gd ("<modelo>_<peça>.res"): entram no lugar das
+## do .glb na montagem (moto e ultraleve já vêm assim nos .res deles)
+const LOD_DIR := "res://assets/vehicles/lod/"
 
 static var _wheels := []          # [{c: Vector3, parts: [[ArrayMesh, Material]]}] (frente esq, frente dir, trás esq, trás dir)
 static var _heli := {}            # {rotor_c, tail_c, lift}
@@ -107,8 +110,19 @@ static func _prep_buggy() -> void:
 		if mi == null:
 			continue
 		var r := mi.mesh.get_aabb().size.y * 0.5
-		_wheels.append({"c": mi.position, "r": r, "parts": [mi.mesh]})
+		_wheels.append({"c": mi.position, "r": r, "parts": [_lod_mesh("buggy", nm, mi.mesh)]})
 	g.free()
+
+## malha da peça com os níveis de longe, se existir
+static func _lod_mesh(modelo: String, peca: String, orig: Mesh) -> Mesh:
+	var p := LOD_DIR + "%s_%s.res" % [modelo, peca]
+	return load(p) as Mesh if ResourceLoader.exists(p) else orig
+
+static func _lod(root: Node, modelo: String, pecas: Array) -> void:
+	for nm in pecas:
+		var mi := root.find_child(nm, true, false) as MeshInstance3D
+		if mi:
+			mi.mesh = _lod_mesh(modelo, nm, mi.mesh)
 
 ## buggy: {"body": Node3D (lataria), "wheels": [{c, r, node}], "steer": Node3D (pivô do volante)}
 static func buggy() -> Dictionary:
@@ -120,6 +134,7 @@ static func buggy() -> Dictionary:
 		var n := g.find_child(nm, true, false)
 		if n:
 			n.free()
+	_lod(g, "buggy", ["corpo"])
 	body.set_meta("skin_g", g)          # pintura original; a skin entra quando o dono dirige (vehicles.gd)
 	var W := []
 	for w in _wheels:
@@ -196,6 +211,7 @@ static func heli() -> Dictionary:
 		piv.add_child(mi)
 		mi.transform = Transform3D(mi.transform.basis, mi.transform.origin - c)
 		out[k[3]] = piv
+	_lod(g, "helicopter", ["corpo", "main_rotor", "back_fan"])     # depois dos eixos (medidos na malha original)
 	return out
 
 ## ULTRALEVE (planador a motor: modelo enviado pelo dono do jogo, convertido por tools/build_glider.gd:

@@ -1,0 +1,9 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://map/shaders/predios_recorte.gdshader" id="1_7vlah"]
+[ext_resource type="CompressedTexture2DArray" path="res://map/tex/predios_array.png" id="2_t1u6u"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_7vlah")
+shader_parameter/tex = ExtResource("2_t1u6u")

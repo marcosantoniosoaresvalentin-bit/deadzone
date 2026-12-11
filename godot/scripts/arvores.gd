@@ -4,6 +4,9 @@
 ##   perto (tronco inteiro + copa de placas) até R_PERTO, meio (tronco grosso + copa) até R_MEIO e a foto
 ##   da árvore (duas placas cruzadas) até R_LONGE. As MultiMesh ficam em quadrados do mapa (menores para os
 ##   níveis pesados) só para a câmera não mandar desenhar o que está longe ou fora da tela.
+##   Nos níveis perto e meio cada quadrado só manda os pés que podem estar na faixa (_filtra, refeito quando a
+##   câmera anda MARGEM): antes ia o quadrado inteiro e o shader sumia com o resto, mas cada pé sumido ainda
+##   custava os vértices (na Baixa, ~12 pés de 5,5 mil triângulos para 2 de fato perto).
 ## Colisão: um cilindro no tronco de cada pé (direto no PhysicsServer, sem nós), barra gente, carro e tiro.
 extends Node3D
 
@@ -14,8 +17,14 @@ const R_MEIO := 75.0
 const R_LONGE := 750.0
 ## tamanho do quadrado de cada nível (perto, meio, longe)
 const CELL := [32.0, 64.0, 256.0]
+const MARGEM := 4.0
 
 var mats: Array[ShaderMaterial] = []
+## níveis perto (0) e meio (1): Vector2i do quadrado -> {mi, mm, tf: transformações dos pés, pos: onde estão}
+var quadros := [{}, {}]
+var faixas := []
+var ativos := [{}, {}]
+var ult_cam := Vector3(INF, INF, INF)
 var bodies: Array[RID] = []
 var shapes: Array[RID] = []
 
@@ -26,6 +35,7 @@ func _ready() -> void:
 	# qualidade Baixa: o nível mais pesado só bem perto
 	var rp := R_PERTO if Game.quality() > 0 else 16.0
 	var ranges := [[0.0, rp], [rp, R_MEIO], [R_MEIO, R_LONGE]]
+	faixas = ranges
 	var names := ["perto", "meio", "longe"]
 	for lv in 3:
 		var src: ArrayMesh = load(DIR + names[lv] + ".res")
@@ -53,15 +63,28 @@ func _ready() -> void:
 			mm.mesh = mesh
 			mm.instance_count = ids.size()
 			var ymin := INF
+			var tf := []
+			var pos := PackedVector3Array()
 			for j in ids.size():
 				var i: int = ids[j]
 				var s := float(L[i + 4])
 				var p := Vector3(float(L[i]), float(L[i + 1]) - 0.12 * s, float(L[i + 2]))
 				ymin = minf(ymin, p.y)
-				mm.set_instance_transform(j, Transform3D(Basis(Vector3.UP, float(L[i + 3])).scaled(Vector3.ONE * s), p - c))
+				var t := Transform3D(Basis(Vector3.UP, float(L[i + 3])).scaled(Vector3.ONE * s), p - c)
+				mm.set_instance_transform(j, t)
+				tf.append(t)
+				pos.append(p)
 			var mi := MultiMeshInstance3D.new()
 			mi.multimesh = mm
 			mi.position = c
+			if lv < 2:
+				# a caixa do quadrado inteiro (a lista de pés muda, a caixa para a câmera cortar fica a mesma)
+				mi.custom_aabb = mm.get_aabb()
+				mm.visible_instance_count = 0
+				mi.visible = false
+				# quem mostra e esconde estes quadrados é só o _filtra (o main.gd não mexe neles no ar)
+				mi.set_meta("filtra", true)
+				(quadros[lv] as Dictionary)[k] = {"mi": mi, "mm": mm, "tf": tf, "pos": pos}
 			# o quadrado inteiro só some quando nenhuma árvore dele pode estar na faixa deste nível
 			mi.visibility_range_begin = maxf(0.0, float(ranges[lv][0]) - half_diag)
 			mi.visibility_range_end = float(ranges[lv][1]) + half_diag
@@ -96,6 +119,44 @@ func _process(_dt: float) -> void:
 	var p := cam.global_position
 	for m in mats:
 		m.set_shader_parameter("cam", p)
+	if p.distance_squared_to(ult_cam) > MARGEM * MARGEM:
+		ult_cam = p
+		_filtra(p)
+
+## perto e meio: em cada quadrado perto da câmera, só os pés a até MARGEM da faixa do nível vão para a lista
+## (o shader escolhe pé a pé, então a lista só precisa conter todos que podem estar na faixa até a próxima vez)
+func _filtra(p: Vector3) -> void:
+	for lv in 2:
+		var cell: float = CELL[lv]
+		var r0: float = maxf(0.0, float(faixas[lv][0]) - MARGEM)
+		var r1: float = float(faixas[lv][1]) + MARGEM
+		var D: Dictionary = quadros[lv]
+		var novos := {}
+		for cx in range(floori((p.x - r1) / cell), floori((p.x + r1) / cell) + 1):
+			for cz in range(floori((p.z - r1) / cell), floori((p.z + r1) / cell) + 1):
+				var k := Vector2i(cx, cz)
+				if not D.has(k):
+					continue
+				var C: Dictionary = D[k]
+				var pos: PackedVector3Array = C.pos
+				var tf: Array = C.tf
+				var mm: MultiMesh = C.mm
+				var n := 0
+				for j in pos.size():
+					var d := pos[j].distance_to(p)
+					if d >= r0 and d < r1:
+						mm.set_instance_transform(n, tf[j])
+						n += 1
+				mm.visible_instance_count = n
+				(C.mi as Node3D).visible = n > 0
+				if n > 0:
+					novos[k] = true
+		for k in ativos[lv]:
+			if not novos.has(k):
+				var C: Dictionary = D[k]
+				(C.mm as MultiMesh).visible_instance_count = 0
+				(C.mi as Node3D).visible = false
+		ativos[lv] = novos
 
 func _exit_tree() -> void:
 	for b in bodies:

@@ -476,7 +476,8 @@ func _process_dz(_dt: float) -> void:
 		_props_on = not high
 		_map_ranges()
 		for mm in _map_nodes.get("mm", []):
-			if is_instance_valid(mm):
+			# as árvores de perto e do meio se mostram sozinhas (arvores.gd: só os quadrados com pés na faixa)
+			if is_instance_valid(mm) and not (mm as Node).has_meta("filtra"):
 				(mm as MultiMeshInstance3D).visible = _props_on
 
 ## skin do avião da partida: a do jogador de maior nível entre os da equipe online (empate: o menor id,
@@ -987,6 +988,9 @@ const Q_FAR := [560.0, 1200.0, 2200.0]       # até onde a câmera desenha (no c
 const Q_FOG := [0.0042, 0.0013, 0.0006]      # neblina (na Baixa fecha antes do fim da visão)
 const Q_LOD := [6.0, 2.0, 0.7]               # troca para a versão simples dos modelos mais cedo
 const Q_PRED := [700.0, 1500.0, 1500.0]      # prédios por fora
+# na Baixa os prédios trocam para as versões mais leves (tools/predios_leves.gd) mais cedo: nas fotos de teste
+# (cidade, morro, paraquedas) a imagem mudou em menos de 0,05% dos pontos e os triângulos caíram até 37%
+const Q_PRED_LOD := [0.3, 1.0, 1.0]
 # o Godot mede o alcance até o CENTRO da caixa de cada malha: os detalhes e as paredes de dentro ficam em
 # pedaços de 64 m (predios_det_X_Z / predios_par_X_Z), então tudo a menos de "alcance - 45 m" aparece sempre
 const Q_DET := [120.0, 200.0, 300.0]         # detalhes dos prédios (molduras, grades, beiradas)
@@ -1057,12 +1061,16 @@ func _map_ranges() -> void:
 				nm = "predios_par"
 			if _map_nodes.has(nm):
 				_map_nodes[nm].append(n)
+	var vies: float = Q_PRED_LOD[quality]
 	for n in _map_nodes.predios:
 		(n as GeometryInstance3D).visibility_range_end = 1500.0 if _air_view else Q_PRED[quality]
+		(n as GeometryInstance3D).lod_bias = vies
 	for n in _map_nodes.predios_det:
 		(n as GeometryInstance3D).visibility_range_end = Q_DET[quality]
+		(n as GeometryInstance3D).lod_bias = vies
 	for n in _map_nodes.predios_par:
 		(n as GeometryInstance3D).visibility_range_end = Q_PAR[quality]
+		(n as GeometryInstance3D).lod_bias = vies
 	for n in _map_nodes.interior:
 		(n as GeometryInstance3D).visibility_range_end = Q_INT[quality]
 
