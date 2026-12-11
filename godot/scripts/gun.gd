@@ -193,6 +193,9 @@ var _stock := {}
 var flash: MeshInstance3D
 var flash_light: OmniLight3D
 var _flash_t := 0.0
+const FLASH_SIZE := 0.32          # clarão do cano visto de fora (m); mirando ele fica menor (_muzzle_flash)
+const GUN_LAYER := 1 << 10        # camada de desenho da arma na mão (só ela): mirando, a luz do clarão não acende a mira
+const ALL_LAYERS := 0xFFFFFFFF    # máscara padrão das luzes (todas as camadas)
 var snd: AudioStreamPlayer3D
 var snd2: AudioStreamPlayer3D
 var _sounds := {}
@@ -227,21 +230,25 @@ func setup(p, b, l) -> void:
 	wnode = Node3D.new()
 	add_child(wnode)
 	wmesh = MeshInstance3D.new()
+	wmesh.layers = GUN_LAYER
 	wnode.add_child(wmesh)
 	att_scope = MeshInstance3D.new()
+	att_scope.layers = GUN_LAYER
 	wnode.add_child(att_scope)
 	att_muzzle = MeshInstance3D.new()
+	att_muzzle.layers = GUN_LAYER
 	wnode.add_child(att_muzzle)
 	wnode.visible = false
-	# clarão do cano
+	# clarão do cano (o tamanho de cada tiro vem de _muzzle_flash, pela escala)
 	flash = MeshInstance3D.new()
 	var q := QuadMesh.new()
-	q.size = Vector2(0.32, 0.32)
+	q.size = Vector2(FLASH_SIZE, FLASH_SIZE)
 	flash.mesh = q
 	var fm := StandardMaterial3D.new()
 	fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	fm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	fm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	fm.billboard_keep_scale = true
 	fm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	var gt := GradientTexture2D.new()
 	gt.fill = GradientTexture2D.FILL_RADIAL
@@ -1309,11 +1316,7 @@ func _try_fire(W: Dictionary) -> void:
 	# clarão, som e recuo
 	var sil: bool = (w.get("att", {}) as Dictionary).has("muzzle")
 	if not sil:
-		flash.global_position = muzzle - f * 0.06
-		flash.visible = true
-		flash_light.global_position = muzzle
-		flash_light.light_energy = 2.2
-		_flash_t = 0.045
+		_muzzle_flash(muzzle, f)
 	_play(snd, String(W.snd), (-12.0 if sil else 0.0), float(W.pitch) * randf_range(0.97, 1.03) * (1.25 if sil else 1.0))
 	if W.has("PU"):
 		_pump_t = 0.0
@@ -1331,6 +1334,35 @@ func _try_fire(W: Dictionary) -> void:
 	bloom = minf(bloom + 0.35 * rc, 6.0)
 	if int(w.mag) <= 0 and inv.count("ammo:" + String(W.cal)) > 0:
 		get_tree().create_timer(0.25).timeout.connect(reload)
+
+## clarão do cano e a luz dele. Mirando (câmera no olho) a boca do cano fica logo embaixo da mira e o clarão inteiro
+## cobria a alça, a massa e a holográfica: aí ele vai para a frente da boca e o raio fica menor que a distância da boca
+## até o meio da tela, então nunca chega na mira; a luz vai um pouco à frente, mais fraca e sem acender a própria arma
+## (a moldura da holográfica e a massa brilhavam em volta da mira), só o cenário e as mãos.
+## Visto de fora (3ª pessoa) continua do mesmo tamanho, 6 cm para trás da boca (o cano não tapa).
+func _muzzle_flash(muzzle: Vector3, f: Vector3) -> void:
+	var eye := smoothstep(0.0, 1.0, float(player.fp))
+	var bore := -wnode.global_basis.z.normalized()
+	var p := (muzzle - f * 0.06).lerp(muzzle + bore * 0.04, eye)
+	# mirando ele abre mais para os lados (aparece dos dois lados da massa, sem subir até a mira)
+	var a := lerpf(1.0, 1.8, eye)
+	var size := FLASH_SIZE * randf_range(0.85, 1.1)
+	var cam: Camera3D = player.cam
+	if cam:
+		# o meio da tela fica fora da elipse do clarão, com folga (a altura dela é no máximo 1,2 × a distância
+		# da boca até a linha do meio da tela, contando a largura maior)
+		var v := p - cam.global_position
+		var ox := v.dot(cam.global_basis.x.normalized()) / a
+		var oy := v.dot(cam.global_basis.y.normalized())
+		size = minf(size, sqrt(ox * ox + oy * oy) * 1.2)
+	var s := size / FLASH_SIZE
+	flash.scale = Vector3(s * a, s, s)
+	flash.global_position = p
+	flash.visible = true
+	flash_light.global_position = muzzle + bore * 0.3 * eye
+	flash_light.light_energy = lerpf(2.2, 1.2, eye)
+	flash_light.light_cull_mask = (ALL_LAYERS & ~GUN_LAYER) if eye > 0.5 else ALL_LAYERS
+	_flash_t = 0.045
 
 ## o que o tiro acertou (jogador de verdade, bot, escudo, porta, alvo ou parede): aplica o dano e os efeitos.
 ## Devolve {"p": onde acertou, "hit": acertou alguém ou um alvo, "res": 2 = derrubou, "key": em quem ("b:nome" bot,
