@@ -30,6 +30,8 @@ const LOW_YAW := 0.45             # arma longa baixa: a boca vai para a esquerda
 const LOW_DROP := 0.04            # arma longa baixa: um pouco abaixo do ombro (m); a mão de apoio alcança o guarda-mão
 ## quanto do giro cada osso leva (a coluna vai, o pescoço e a cabeça voltam)
 const TWIST_BONES := [["Spine", 0.3], ["Spine1", 0.35], ["Spine2", 0.35], ["Neck", -0.45], ["Head", -0.55]]
+## quanto da inclinação do peito com a mira (pitch) cada osso leva
+const PITCH_BONES := [["Spine", 0.16], ["Spine1", 0.2], ["Spine2", 0.22], ["Neck", 0.14], ["Head", 0.2]]
 const BUTT_FWD := 0.075           # chapa da coronha à frente do centro do ombro (m): encosta na roupa sem entrar
 
 ## ponto do peito (ombro) depois do giro do tronco: cada osso da coluna gira em volta da própria junta, no eixo
@@ -66,13 +68,26 @@ const P1_OUT := 0.04              # baixa: a mão um pouco para fora (m), a arma
 const P2_REACH := 0.47            # levantada: do meio dos ombros à empunhadura (m), na direção da mira
 const P2_DOWN := 0.06             # levantada: a empunhadura abaixo da linha da mira que sai do meio dos ombros (m)
 const P2_RIGHT := 0.02            # levantada: um pouco para a direita (m), na frente do olho direito
+const P2_YAW := 0.42              # levantada: a mira vai para os lados no máximo isso (rad) da frente do corpo; com o corpo
+                                  # ainda virando para o alvo a arma não vai para o lado e os braços não cruzam o peito
 const REACH_OK := 0.95            # braço na arma: até onde estica sem travar o cotovelo (fração do braço inteiro)
+## direção d com o lado limitado a lim (rad) da frente f; o ângulo para cima ou para baixo fica o mesmo
+static func yaw_limit(d: Vector3, f: Vector3, lim: float) -> Vector3:
+	var hz := Vector3(d.x, 0.0, d.z)
+	var fh := Vector3(f.x, 0.0, f.z)
+	if hz.length() < 0.001 or fh.length() < 0.001 or not d.is_finite():
+		return d
+	fh = fh.normalized()
+	var a := clampf(fh.signed_angle_to(hz.normalized(), Vector3.UP), -lim, lim)
+	var el := atan2(d.y, hz.length())
+	return (fh.rotated(Vector3.UP, a) * cos(el) + Vector3.UP * sin(el)).normalized()
 ## pistola: quanto a mão esquerda vai na arma (0 a 1) com a arma levantando (aw); baixa ela fica solta
 static func pistol_left(aw: float) -> float:
 	return smoothstep(0.45, 0.95, aw)
 
 static func pistol_one(sk: Skeleton3D, fwd: Vector3, aim_dir: Vector3, aw: float) -> Dictionary:
 	var up := Vector3.UP
+	aim_dir = yaw_limit(aim_dir, fwd, P2_YAW)
 	var ia := sk.find_bone("RightArm")
 	var ie := sk.find_bone("RightForeArm")
 	var ih := sk.find_bone("RightHand")
@@ -94,18 +109,51 @@ static func pistol_one(sk: Skeleton3D, fwd: Vector3, aim_dir: Vector3, aw: float
 		dir = low
 	var right := dir.cross(up).normalized()
 	var B := Basis(right, right.cross(dir).normalized(), -dir)
-	var aim_rt := aim_dir.cross(up)
+	# levantada: a empunhadura na frente do meio dos ombros (as duas mãos alcançam por igual), o pulso direito atrás
+	# dela; só a boca vira para o lado da mira (a câmera fica atrás do ombro: olhando para o chão perto, o ponto da mira
+	# fica à direita do corpo e a arma iria para perto do ombro direito, com o braço direito dobrado)
+	var aim_c := yaw_limit(aim_dir, fwd, 0.0)
+	var aim_rt := aim_c.cross(up)
 	aim_rt = aim_rt.normalized() if aim_rt.length() > 0.05 else rt
-	var aim_up := aim_rt.cross(aim_dir).normalized()
-	# levantada: a empunhadura na frente do meio dos ombros (as duas mãos alcançam), o pulso direito atrás dela
+	var aim_up := aim_rt.cross(aim_c).normalized()
 	var il := sk.find_bone("LeftArm")
 	var shl := X * sk.get_bone_global_pose(il).origin if il >= 0 else sh - rt * 0.36
-	var g2 := (sh + shl) * 0.5 + aim_dir * P2_REACH - aim_up * P2_DOWN + aim_rt * P2_RIGHT
+	# o peito inclina com a mira (aim_pitch) e leva os ombros: a distância conta dos ombros já inclinados, senão mirando
+	# para baixo os ombros chegam perto da arma, os braços dobram e os cotovelos entram na barriga
+	var pt := aim_pitch(dir.y, aw)
+	var g2 := (pitched(sk, sh, right, pt) + pitched(sk, shl, right, pt)) * 0.5 + aim_c * P2_REACH - aim_up * P2_DOWN + aim_rt * P2_RIGHT
 	var w := (wr + rt * P1_OUT).lerp(g2 + B * RH_AT, s)
 	# cotovelo: baixa, para onde a animação deixa; levantada, para baixo e um pouco para fora
 	var pl := el - (sh + wr) * 0.5
 	var pole_low := pl.normalized() if pl.length() > 0.005 else -up
-	return {"b": B, "o": w - B * RH_AT, "dir": dir, "pole": pole_low.lerp(right * 0.5 - up, s).normalized()}
+	return {"b": B, "o": w - B * RH_AT, "dir": dir, "pole": pole_low.lerp(right * 0.5 - up, s).normalized(), "pitch": pt}
+
+## quanto o peito inclina com a arma apontando para "dir_y" (o y da direção da boca), já misturado com a arma levantando
+## (aw); para baixo só uma leve curvatura. Igual no jogador, nos bots, nos outros jogadores e na vitrine (hold.pitch)
+static func aim_pitch(dir_y: float, aw: float) -> float:
+	var p := asin(clampf(dir_y, -1.0, 1.0)) * aw
+	return p * 0.6 if p < 0.0 else p
+
+## ponto do peito (ombro) depois de o tronco inclinar "pt" no eixo "side", como _process_modification faz com
+## PITCH_BONES (cada osso da coluna gira em volta da própria junta). "sk" na pose da animação
+static func pitched(sk: Skeleton3D, p: Vector3, side: Vector3, pt: float) -> Vector3:
+	if absf(pt) < 0.001 or side.length() < 0.001:
+		return p
+	var ax := side.normalized()
+	var os: Array[Vector3] = []
+	var ws: Array[float] = []
+	for bw in PITCH_BONES:
+		var i := sk.find_bone(String(bw[0]))
+		if i >= 0 and String(bw[0]).begins_with("Spine"):
+			os.append(sk.global_transform * sk.get_bone_global_pose(i).origin)
+			ws.append(float(bw[1]))
+	for k in os.size():
+		var o := os[k]
+		var q := pt * ws[k]
+		p = o + (p - o).rotated(ax, q)
+		for j in range(k + 1, os.size()):
+			os[j] = o + (os[j] - o).rotated(ax, q)
+	return p
 
 ## frente do tronco (cm) no lado x e na altura y da tabela: a maior das quatro células em volta; -99 = fora do tronco
 static func _frente(z: Array, x: float, y: float) -> float:
@@ -273,7 +321,7 @@ func _process_modification() -> void:
 		# o tronco inclina para trás mirando para cima (para a frente mirando para baixo) e o pescoço e a
 		# cabeça completam: o olhar acompanha a mira e os braços não precisam torcer
 		var ax := (ib * side).normalized()
-		for bw in [["Spine", 0.16], ["Spine1", 0.2], ["Spine2", 0.22], ["Neck", 0.14], ["Head", 0.2]]:
+		for bw in PITCH_BONES:
 			var i := _bone(sk, String(bw[0]))
 			if i >= 0:
 				_rot_global(sk, i, Quaternion(ax, pitch * float(bw[1])))
@@ -567,7 +615,15 @@ func _line_pole(sk: Skeleton3D, s: String, target: Vector3, hdir: Vector3, pole:
 	if p0.length() < 1e-4:
 		return e
 	var m := p0.normalized().lerp(e.normalized(), clampf(wrist_line, 0.0, 1.0))
-	return m if m.length() > 1e-3 else e
+	if m.length() <= 1e-3:
+		m = e
+	# braço apontando para baixo (pistola mirando para baixo): a linha da mão (e a dobra para baixo) levaria o cotovelo
+	# para trás, para dentro da barriga; ele dobra para fora, para o lado do braço
+	var ibs := sk.global_transform.affine_inverse().basis.orthonormalized()
+	var k := smoothstep(0.3, 0.7, -vn.dot((ibs * Vector3.UP).normalized()))
+	if k > 0.001 and side.length() > 0.001:
+		m = m.normalized().lerp((ibs * side).normalized() * (1.0 if s == "Right" else -1.0), k)
+	return m
 
 func _arm(sk: Skeleton3D, s: String, target: Vector3, hdir: Vector3, pole: Vector3, across: Vector3) -> void:
 	if not _ik2(sk, s, target, _line_pole(sk, s, target, hdir, pole)):

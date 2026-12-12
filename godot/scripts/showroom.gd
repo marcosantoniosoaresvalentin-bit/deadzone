@@ -659,9 +659,7 @@ func _armed(dt: float) -> void:
 	h.left_on = two
 	h.lweight = 1.0
 	h.wrist_line = 1.0 if pistol and sight else 0.0     # pistola na mira: pulso reto (hold.gd)
-	h.pitch = asin(clampf(dir.y, -1.0, 1.0)) if sight else 0.0
-	if h.pitch < 0.0:
-		h.pitch *= 0.6
+	h.pitch = HOLD.aim_pitch(dir.y, 1.0) if sight else 0.0
 	h.side = right
 	h.hide_head = sight
 	h.amount = move_toward(float(h.amount), 1.0, dt * 8.0)

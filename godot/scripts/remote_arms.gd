@@ -136,7 +136,7 @@ static func place(e: Dictionary, dt: float, show: bool) -> void:
 	h.left_on = pl > 0.001
 	h.lweight = pl
 	h.wrist_line = pl if pistol else 0.0     # pistola levantada: pulso reto (hold.gd)
-	h.pitch = asin(clampf(dir.y, -1.0, 1.0)) * aw
+	h.pitch = HOLD.aim_pitch(dir.y, aw)
 	h.side = right
 	h.twist = 0.0 if pistol else HOLD.TWIST
 	h.fingers = dc < FINGERS_D

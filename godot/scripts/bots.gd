@@ -847,6 +847,10 @@ func _hold(b: Dictionary, dt: float, dc: float, aiming: bool) -> void:
 	var av: Vector3 = b.aim
 	if av.length() < 0.01 or not av.is_finite():
 		av = low
+	# a arma sobe e desce com a mira, mas o lado vem do corpo (que vira para o alvo): com o corpo ainda virando, a arma
+	# não vai para o lado e os braços não cruzam o peito (como os outros jogadores, remote_arms.gd)
+	var apt := clampf(asin(clampf(av.normalized().y, -1.0, 1.0)), -1.0, 1.45)
+	av = (fwd * cos(apt) + up * sin(apt)).normalized()
 	var dir: Vector3 = low.slerp(av.normalized(), 1.0 if aiming else 0.0).normalized()
 	if not dir.is_finite() or absf(dir.y) > 0.98:
 		dir = low
@@ -907,7 +911,7 @@ func _hold(b: Dictionary, dt: float, dc: float, aiming: bool) -> void:
 	h.left_on = pl > 0.001
 	h.lweight = pl
 	h.wrist_line = pl if pistol else 0.0     # pistola levantada: pulso reto (hold.gd)
-	h.pitch = asin(clampf(dir.y, -1.0, 1.0)) * aw
+	h.pitch = HOLD.aim_pitch(dir.y, aw)
 	h.side = right
 	h.twist = HOLD.TWIST if not pistol else 0.0
 	h.fingers = dc < FINGERS_D

@@ -137,6 +137,9 @@ var fp := 0.0                # 1 = câmera no olho (mirando com luneta)
 var pager_on := false        # pager na mão (pager.gd): câmera em 1ª pessoa, sem atirar
 var pager_node: Node3D       # pager.gd (a mão direita do personagem segura ele)
 var _skel: Skeleton3D
+var _head_i := -1
+var _head_mod := Vector3.INF  # cabeça como aparece na tela (com a inclinação do tronco de hold.gd), no espaço do esqueleto
+var _head_f := -10
 var _bag_on := 0             # nível da mochila que está nas costas do modelo (mochila.gd)
 var _eq_on := Vector2i(-1, -1)  # níveis do capacete e do colete vestidos no modelo (equip.gd)
 var sprint := false          # corrida travada (botão de correr do analógico)
@@ -542,15 +545,29 @@ func _ground_cam(dt: float, aiming: bool) -> void:
 
 ## câmera a menos de 45 cm da cabeça (o cabelo ficaria na frente da tela)
 func cam_near_head() -> bool:
+	if _skel_get() == null or cam == null or not model.visible or _head_i < 0:
+		return false
+	return cam.global_position.distance_to(_head_world() + Vector3(0, 0.1, 0)) < 0.45
+
+func _skel_get() -> Skeleton3D:
 	if _skel == null:
 		_skel = DZAnim.find_skeleton(model)
-	if _skel == null or cam == null or not model.visible:
-		return false
-	var i := _skel.find_bone("Head")
-	if i < 0:
-		return false
-	var hp3: Vector3 = _skel.global_transform * _skel.get_bone_global_pose(i).origin
-	return cam.global_position.distance_to(hp3 + Vector3(0, 0.1, 0)) < 0.45
+		if _skel != null:
+			_head_i = _skel.find_bone("Head")
+			_skel.skeleton_updated.connect(_on_skel_updated)
+	return _skel
+
+func _on_skel_updated() -> void:
+	if _head_i >= 0:
+		_head_mod = _skel.get_bone_global_pose(_head_i).origin
+		_head_f = Engine.get_process_frames()
+
+## cabeça no mundo como ela aparece na tela. Mirando para baixo o tronco inclina para a frente (hold.gd) e a cabeça vai
+## junto: a câmera no olho tem de ir com ela, senão fica para trás e o pescoço e as costas tampam a mira
+func _head_world() -> Vector3:
+	if Engine.get_process_frames() - _head_f <= 2 and _head_mod.is_finite():
+		return _skel.global_transform * _head_mod
+	return _skel.global_transform * _skel.get_bone_global_pose(_head_i).origin
 
 ## usando um consumível ou com o pager na mão: 1ª pessoa com os braços do personagem.
 ## Energético e analgésico ficam na 3ª pessoa (a animação deles também existe na 1ª, para quando o jogo
@@ -612,15 +629,15 @@ func _cam_ray_clamp() -> void:
 
 ## olho do personagem (um pouco à frente da cabeça), no espaço do jogador
 func _eye_local() -> Vector3:
-	if _skel == null:
-		_skel = DZAnim.find_skeleton(model)
 	var fwd := Vector3(-sin(yaw), 0, -cos(yaw))
-	if _skel:
-		var i := _skel.find_bone("Head")
-		if i >= 0:
-			var hp3: Vector3 = _skel.global_transform * _skel.get_bone_global_pose(i).origin
-			# com o item nas mãos a câmera fica no lugar da cabeça (encolhida em hold.gd): os braços alcançam a frente
-			return hp3 - global_position + fwd * (0.03 if hands_fp() or (gun != null and gun.iron()) else 0.16) + Vector3(0, 0.07, 0)
+	if _skel_get() != null and _head_i >= 0:
+		var hp3 := _head_world()
+		if hands_fp() or (gun != null and gun.iron()):
+			# com o item nas mãos a câmera fica no lugar da cabeça (encolhida em hold.gd): os braços alcançam a frente.
+			# Olhando para baixo o olho gira com a cabeça (vai para a frente e desce) e o pescoço fica fora da tela
+			var dn := maxf(0.0, -pitch)
+			return hp3 - global_position + fwd * (0.03 * cos(dn) + 0.07 * sin(dn)) + Vector3(0, 0.07 * cos(dn) - 0.03 * sin(dn), 0)
+		return hp3 - global_position + fwd * 0.16 + Vector3(0, 0.07, 0)
 	return Vector3(0, [1.6, 1.15, 0.45][stance], 0) + fwd * 0.2
 
 # ---------------- avião, queda livre e paraquedas ----------------

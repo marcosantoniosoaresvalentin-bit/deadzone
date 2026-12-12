@@ -1139,6 +1139,14 @@ func _place(dt: float, armed: bool) -> void:
 		hold.ldir = B * Vector3(0.45, -0.6, -0.65).normalized()
 		hold.lacross = B * Vector3(0.0, -0.9, 0.4).normalized()
 	hold.lpole = -right * 0.5 - up
+	var ki := minf(iron_w, player.fp)
+	if ki > 0.001 and player.cam != null:
+		# mira de ferro (câmera no olho): os cotovelos dobram para baixo da tela. Olhando para baixo, o "baixo" do mundo
+		# fica na frente da câmera e o braço direito passava na frente da mira
+		var cb: Basis = player.cam.global_transform.basis.orthonormalized()
+		ki = smoothstep(0.0, 1.0, ki)
+		hold.rpole = (hold.rpole as Vector3).lerp(cb.x * (0.5 if pistol else 0.7) - cb.y, ki)
+		hold.lpole = (hold.lpole as Vector3).lerp(-cb.x * 0.5 - cb.y, ki)
 	# pistola levantada com as duas mãos: os cotovelos vão para onde os antebraços saem na linha das mãos (pulso reto)
 	hold.wrist_line = p1_line * float(HOLD.tune.get("WL", 1.0))
 	# armas com o formato do punho e do guarda-mão em items.gd: as mãos agarram de verdade (palma encostada,
@@ -1186,9 +1194,7 @@ func _place(dt: float, armed: bool) -> void:
 	hold.left_on = not pistol or p1_left > 0.001
 	if pistol:
 		hold.lweight = p1_left
-	hold.pitch = asin(clampf(dir.y, -1.0, 1.0)) * aim_w
-	if hold.pitch < 0.0:
-		hold.pitch *= 0.6             # para baixo: só uma leve curvatura
+	hold.pitch = HOLD.aim_pitch(dir.y, aim_w)     # para baixo: só uma leve curvatura
 	hold.side = right
 	hold.amount = move_toward(hold.amount, 1.0, dt * 8.0)
 
@@ -1210,6 +1216,10 @@ func _iron_pose(id: String, W: Dictionary, G: Vector3) -> Dictionary:
 	var pistol: bool = W.kind == "pistol"
 	var eye: Vector3 = L.rear
 	eye.z += float(HOLD.tune.get("ER", W.get("ER", 44.0 if pistol else 17.0))) / 100.0 - (p1_pull if pistol else 0.0)
+	if pistol:
+		# mirando para baixo a mira desce até a altura dos ombros: os braços esticam (a pistola vai mais para a frente)
+		# em vez de o cotovelo dobrar para cima, na frente da tela
+		eye.z += float(HOLD.tune.get("EDN", 8.0)) / 100.0 * clampf((Bc.z.y - 0.4) / 0.55, 0.0, 1.0)
 	if zoom() > 1.01 and W.R != null:
 		# holográfica: o olho no meio da janela e sempre à mesma distância atrás dela (a janela fica do mesmo tamanho em
 		# todas as armas); a altura e a distância vêm do próprio modelo (tools/build_holo.gd)
