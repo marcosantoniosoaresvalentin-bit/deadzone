@@ -161,6 +161,10 @@ var free_yaw := 0.0          # olhadinha: a câmera vira para o lado sem virar o
 var free_on := false
 const FREE_MAX := 1.75
 var pitch := -0.18
+## bandagem na 1ª pessoa: a cabeça abaixa para olhar o braço que está sendo enrolado (só a câmera: a mira e o pitch
+## do jogador não mudam, e volta sozinha no fim)
+var look_dn := 0.0
+const LOOK_BAND := 0.7        # quanto a câmera abaixa (rad)
 var stance := Stance.STAND
 var crouch := false          # (compatibilidade)
 var busy := 0.0              # deitando/levantando: não anda
@@ -378,7 +382,10 @@ func _shape_for(s: Stance) -> void:
 func _physics_process_dz(dt: float) -> void:
 	if not free_on and free_yaw != 0.0:
 		free_yaw = move_toward(free_yaw, 0.0, dt * 5.0)     # soltou: volta para a frente
-	arm.rotation = Vector3(pitch, yaw + free_yaw, 0)
+	var ldn := LOOK_BAND if (using == "bandagem" and hands_fp()) else 0.0
+	if look_dn != ldn:
+		look_dn = ldn if absf(look_dn - ldn) < 0.002 else lerpf(look_dn, ldn, 1.0 - exp(-dt * 5.0))
+	arm.rotation = Vector3(maxf(pitch - look_dn, -1.25), yaw + free_yaw, 0)
 	mount_t = maxf(0.0, mount_t - dt)
 	if _jump_buf > 0.0:
 		_jump_buf -= dt
@@ -657,7 +664,7 @@ func _eye_local() -> Vector3:
 		if hands_fp() or (gun != null and gun.iron()):
 			# com o item nas mãos a câmera fica no lugar da cabeça (encolhida em hold.gd): os braços alcançam a frente.
 			# Olhando para baixo o olho gira com a cabeça (vai para a frente e desce) e o pescoço fica fora da tela
-			var dn := maxf(0.0, -pitch)
+			var dn := maxf(0.0, look_dn - pitch)
 			return hp3 - global_position + fwd * (0.03 * cos(dn) + 0.07 * sin(dn)) + Vector3(0, 0.07 * cos(dn) - 0.03 * sin(dn), 0)
 		return hp3 - global_position + fwd * 0.16 + Vector3(0, 0.07, 0)
 	return Vector3(0, [1.6, 1.15, 0.45][stance], 0) + fwd * 0.2

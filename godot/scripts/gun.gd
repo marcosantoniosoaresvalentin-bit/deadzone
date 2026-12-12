@@ -316,12 +316,13 @@ func setup(p, b, l) -> void:
 	add_child(pm)
 	backs.append(pm)
 	# shaders das skins de arma (gun_skin.gd), dos acessórios, óculos e máscaras (outfit.gd), do colete e dos capacetes
-	# (equip.gd) e da faísca do pneu furado (pneus.gd), prontos já no carregamento
+	# (equip.gd), da faísca do pneu furado (pneus.gd) e da atadura, prontos já no carregamento
 	get_tree().process_frame.connect(func():
 		GunSkin.warm(self)
 		load("res://scripts/outfit.gd").warm_acc(self)
 		load("res://scripts/equip.gd").warm(self)
-		load("res://scripts/pneus.gd").warm(self), CONNECT_ONE_SHOT)
+		load("res://scripts/pneus.gd").warm(self)
+		_band_warm(), CONNECT_ONE_SHOT)
 
 func _snd(name: String) -> AudioStream:
 	if not _sounds.has(name):
@@ -681,6 +682,8 @@ func _process_dz(dt: float) -> void:
 	if _aux != null and _aux.visible and not (stow and player.hands_fp()):
 		_aux.visible = false
 	hold.grip_node = null
+	hold.band = false
+	hold.rtwist = 0.0
 	hold.head_tilt = 0.0
 	hold.twist = 0.0
 	hold.lslide = 0.0
@@ -722,6 +725,8 @@ func _process_dz(dt: float) -> void:
 		_punch_pose(dt)
 	else:
 		_place(dt, armed and not (throw_key != "" and prone))
+	if not hold.band:
+		_band_off()
 	if not _mag_seen:
 		if _mag != null and _mag.visible:
 			_mag.visible = false
@@ -3514,8 +3519,8 @@ func _punch_pose(dt: float) -> void:
 # ---------------- cura ----------------
 const CAN_H := 0.167      # altura da lata do energético (models.gd)
 
-## braços usando o item: bandagem (a mão direita dá voltas no antebraço esquerdo), kit (as duas mãos
-## no kit e depois a injeção no braço), energético (bebe a lata), analgésico (comprimido na boca)
+## braços usando o item: bandagem (_band_pose: a mão direita enrola a faixa no antebraço esquerdo), kit (as duas
+## mãos no kit e depois a injeção no braço), energético (bebe a lata), analgésico (comprimido na boca)
 func _heal_pose(dt: float) -> void:
 	if player.using == "":
 		_toss_pose(dt)
@@ -3527,6 +3532,9 @@ func _heal_pose(dt: float) -> void:
 		_pneu_pose(dt)
 		return
 	var fpv: bool = (player.hands_fp() and player.fp > 0.05) or _eye_v
+	if player.using == "bandagem":
+		_band_pose(dt, fpv)
+		return
 	if player.using == "analgesico":
 		_med_pose(dt, fpv)
 		return
@@ -3549,11 +3557,6 @@ func _heal_pose(dt: float) -> void:
 	var can_t := Transform3D.IDENTITY
 	var left := true
 	match key:
-		"bandagem":
-			var a := u * TAU * 5.0
-			lh = chest + fwd * 0.3 - up * 0.12 - rt * 0.02
-			rh = lh + rt * 0.06 + (up * cos(a) + fwd * sin(a)) * 0.07
-			rdir = (-rt - up * 0.3).normalized()
 		"socorros", "kit_medico":
 			lh = chest + fwd * 0.34 - up * 0.2 - rt * 0.09
 			rh = chest + fwd * 0.34 - up * 0.2 + rt * 0.09
@@ -3590,6 +3593,380 @@ func _heal_pose(dt: float) -> void:
 	hold.pitch = 0.0
 	hold.side = rt
 	hold.amount = move_toward(hold.amount, 1.0, dt * 6.0)
+
+# ---------------- atadura ----------------
+## Bandagem (como se enrola o próprio braço com uma mão só): o antebraço esquerdo fica parado, atravessado na frente
+## do peito com a palma para baixo; a mão direita segura o rolo, sobe com ele pelo lado de perto e passa por cima
+## (indo para longe do corpo). Passando por cima ela solta o rolo, que dá a volta sozinho por trás e por baixo
+## pendurado na tira, enquanto a mão volta e espera embaixo para pegar de novo. São 3 voltas do cotovelo para o punho,
+## cada uma um pouco por cima da anterior. Na 1ª pessoa a câmera abaixa olhando o braço (player.look_dn). A faixa
+## aparece enrolada no antebraço, encostada nele pela grossura medida do braço de cada personagem
+## (scripts/antebraco.gd), e uma tira sai dela até o rolo; no fim a ponta é apertada, a mão sai e a atadura pronta
+## fica à vista até acabar o uso. Os alvos da mão direita são calculados no meio do cálculo dos braços (hold.gd:
+## band_cb), em volta do antebraço esquerdo como ele ficou de verdade neste quadro.
+const ANTEBRACO := preload("res://scripts/antebraco.gd")
+const BAND_W := 0.058           # largura da faixa (m)
+const BAND_ROLL_R := 0.026      # raio do rolo cheio (m)
+const BAND_ROLL_H := 0.062      # altura do rolo (m)
+const BAND_TURNS := 3           # voltas no antebraço
+const BAND_PITCH := 0.034       # quanto cada volta anda para o punho (m)
+const BAND_D0 := 0.15           # meio da 1ª volta: distância do punho (m)
+const BAND_LH := Vector3(0.02, -0.03, 0.385)    # 1ª pessoa: punho esquerdo em relação à câmera (direita, cima, frente; m)
+const BAND_LD := Vector2(0.6, 0.0)      # 1ª pessoa: antebraço esquerdo para a direita da tela, inclinado (frente, cima)
+const BAND_MOD := -0.25         # ritmo da volta: < 0 = rápido por cima (a mão não fica tampando), devagar atrás e embaixo
+const BAND_BACK := 0.45         # parte da meia volta solta que a mão leva para voltar para baixo do braço
+const BAND_GAP := 0.012         # do braço enrolado até o rolo (m): a tira aparece entre os dois
+const BAND_LAYER := 0.0013      # cada volta fica por cima da anterior (m)
+const BAND_U0 := 0.13           # a mão chegou no braço: começa a enrolar
+const BAND_U1 := 0.78           # acabou de enrolar: aperta a ponta
+const BAND_OFF := 0.82          # ponta presa: a tira acaba e a mão sai do braço
+const BAND_TH0 := -0.35         # onde a faixa começa (rad em volta do antebraço; 0 = em cima, + = indo para longe do corpo)
+const BAND_REL := 0.9           # a mão solta o rolo passando por cima (rad); pega de novo meia volta depois, embaixo
+const BAND_LF := [0.25, 0.3, 0.38, 0.45, 0.5]   # dedos da mão esquerda soltos, do polegar ao mindinho
+var _band_mi: MeshInstance3D
+var _band_im: ImmediateMesh
+var _band_f := -10              # último quadro com a atadura (outro uso começa do zero)
+var _band_u := 0.0
+var _band_fr: Array = []        # [direita, cima, frente] da câmera (1ª pessoa) ou do corpo (3ª)
+var _band_rdy := Vector3.ZERO   # punho direito antes de chegar no braço (o rolo na frente do peito)
+var _band_up := Vector3.ZERO    # "em cima" do antebraço no espaço do osso (fixo no uso: a faixa não escorrega no braço)
+var _band_D: Dictionary = {}    # medidas do antebraço do personagem
+var _band_sl := 0.0             # manga comprida por baixo da faixa (m)
+var _band_rr := BAND_ROLL_R     # raio do rolo agora (a faixa vai saindo dele)
+var _band_th := BAND_TH0        # ângulo do rolo neste quadro
+var _band_gap := BAND_GAP
+static var _band_mat: ShaderMaterial
+
+func _band_pose(dt: float, fpv: bool) -> void:
+	var f := Engine.get_process_frames()
+	var u: float = clampf(player.use_t / maxf(0.01, player.use_len), 0.0, 1.0)
+	if f - _band_f > 3 or u < _band_u - 0.05:
+		# começou agora: medidas do antebraço deste personagem e se a camiseta tem manga comprida
+		_band_up = Vector3.ZERO
+		_band_D = ANTEBRACO.DATA.get(String(player.model.get_meta("ch", "m")), ANTEBRACO.DATA["m"])
+		_band_sl = _band_sleeve()
+	_band_f = f
+	_band_u = u
+	var cr: Vector3
+	var cu: Vector3
+	var cf: Vector3
+	var lh: Vector3
+	var ld: Vector3
+	var lp: Vector3
+	if fpv:
+		# 1ª pessoa: a câmera abaixa olhando o braço (player.look_dn) e os braços sobem até a altura do peito no
+		# começo e descem no fim. O antebraço esquerdo fica atravessado no meio da tela, do cotovelo (embaixo, à
+		# esquerda) até o punho (à direita), com a faixa logo à esquerda do círculo do X; o tronco gira um pouco (a mão
+		# direita alcança o braço inteiro)
+		var c: Transform3D = _view()
+		cr = c.basis.x.normalized()
+		cu = c.basis.y.normalized()
+		cf = -c.basis.z.normalized()
+		var low := -cu * 0.24 * (1.0 - smoothstep(0.0, 0.12, u) * (1.0 - smoothstep(0.95, 1.0, u)))
+		lh = _cam_pt(BAND_LH.x, BAND_LH.y, BAND_LH.z) + low
+		ld = (cr + cf * BAND_LD.x + cu * BAND_LD.y).normalized()
+		lp = (-cr - cu * 0.35).normalized()
+		_band_rdy = _cam_pt(BAND_LH.x + 0.14, BAND_LH.y - 0.12, BAND_LH.z - 0.05) + low
+		hold.twist = -0.2 * hold.amount
+	else:
+		var model: Node3D = player.model
+		cf = Vector3(sin(model.rotation.y), 0, cos(model.rotation.y))
+		cu = Vector3.UP
+		cr = cf.cross(cu).normalized()
+		var chest := (_bone_world("RightArm") + _bone_world("LeftArm")) * 0.5
+		lh = chest + cf * 0.34 - cu * 0.2 + cr * 0.05
+		ld = (cr + cf * 0.3).normalized()
+		lp = (-cr * 0.7 - cu).normalized()
+		_band_rdy = chest + cf * 0.28 - cu * 0.27 + cr * 0.17
+	_band_fr = [cr, cu, cf]
+	# antebraço esquerdo atravessado, palma para baixo, dedos soltos
+	hold.lh = lh
+	hold.ldir = ld
+	hold.lacross = cf
+	hold.lpole = lp
+	hold.lcurl = 1.0
+	hold.lfingers = BAND_LF
+	# mão direita com o rolo: os alvos saem de _band_cb, no meio do cálculo dos braços
+	hold.right_on = true
+	hold.left_on = true
+	hold.band = true
+	if not hold.band_cb.is_valid():
+		hold.band_cb = _band_cb
+	_band_rr = BAND_ROLL_R * lerpf(1.0, 0.82, clampf((u - BAND_U0) / (BAND_U1 - BAND_U0), 0.0, 1.0))
+	hold.grip_node = wnode
+	hold.grip_r = _band_rr
+	hold.grip_h = BAND_ROLL_H
+	hold.grip_y = BAND_ROLL_H * 0.5
+	hold.rtwist = 0.5
+	hold.trigger_finger = false
+	hold.rcurl = 0.9               # dedos fechados no rolo (_band_cb abre quando solta)
+	hold.pitch = _view_pitch() if fpv else 0.0
+	hold.side = cr
+	hold.amount = move_toward(hold.amount, 1.0, dt * (8.0 if fpv else 6.0))
+	_roll(true)
+	wmesh.position = Vector3(0, BAND_ROLL_H * 0.5, 0)
+	var k := _band_rr / BAND_ROLL_R
+	wmesh.scale = Vector3(k, 1.0, k)
+	_aux_show("", Transform3D())
+
+## a camiseta tem manga comprida (a faixa passa por cima dela)
+func _band_sleeve() -> float:
+	var cam := player.model.find_child("Camiseta", true, false) as MeshInstance3D
+	if cam == null or not (cam.material_override is ShaderMaterial):
+		return 0.0
+	var sl = (cam.material_override as ShaderMaterial).get_shader_parameter("sleeve")
+	return 0.014 if (sl != null and float(sl) > 30.0) else 0.0
+
+## sem atadura: some a faixa e o rolo volta ao tamanho normal
+func _band_off() -> void:
+	if _band_mi != null and _band_mi.visible:
+		_band_mi.visible = false
+	if wmesh.scale != Vector3.ONE:
+		wmesh.scale = Vector3.ONE
+
+## ângulo do rolo em volta do antebraço: rápido por cima, onde a mão passaria na frente da faixa, e devagar atrás e
+## embaixo, com o rolo sozinho (BAND_MOD)
+static func _band_angle(u: float) -> float:
+	var s := clampf((u - BAND_U0) / (BAND_U1 - BAND_U0), 0.0, 1.0)
+	s = lerpf(s, smoothstep(0.0, 1.0, s), 0.35)
+	var tt := s * float(BAND_TURNS)
+	var k := minf(floorf(tt), float(BAND_TURNS) - 1.0)
+	var x := tt - k
+	return BAND_TH0 + TAU * (k + x - BAND_MOD * sin(TAU * x) / TAU)
+
+## meio da faixa no ângulo "th" da espiral: distância do punho (m). A 1ª volta quase não anda (prende a ponta)
+static func _band_d(th: float) -> float:
+	var T := maxf(0.0, (th - BAND_TH0) / TAU)
+	return BAND_D0 - BAND_PITCH * (T * T * 0.5 if T < 1.0 else T - 0.5)
+
+## grossura do antebraço (unidades do esqueleto) na fatia t (0 = cotovelo, 1 = punho), na direção n (mundo)
+func _band_r(t: float, n: Vector3, E1: Vector3, E2: Vector3) -> float:
+	var R: Array = _band_D.r
+	var nt: int = ANTEBRACO.NT
+	var na: int = ANTEBRACO.NA
+	var ft := clampf(t, 0.0, 1.0) * float(nt - 1)
+	var i0 := mini(int(ft), nt - 2)
+	var kt := ft - float(i0)
+	var fa := fposmod(atan2(n.dot(E2), n.dot(E1)), TAU) / TAU * float(na)
+	var j0 := int(fa) % na
+	var j1 := (j0 + 1) % na
+	var ka := fa - floorf(fa)
+	var r0: Array = R[i0]
+	var r1: Array = R[i0 + 1]
+	return lerpf(lerpf(float(r0[j0]), float(r0[j1]), ka), lerpf(float(r1[j0]), float(r1[j1]), ka), kt)
+
+## chamado por hold.gd: 0 = o braço esquerdo já está no lugar (põe os alvos da mão direita em volta dele),
+## 1 = os dois braços e o rolo no lugar (desenha a faixa)
+func _band_cb(sk: Skeleton3D, stage: int) -> void:
+	if _band_D.is_empty() or _band_fr.size() < 3:
+		return
+	var fa: int = hold._bone(sk, "LeftForeArm")
+	if fa < 0:
+		return
+	var FA: Transform3D = sk.global_transform * sk.get_bone_global_pose(fa)
+	var axl: Vector3 = _band_D.ax
+	var xv: Vector3 = FA.basis * axl
+	var L := xv.length()
+	if L < 0.01:
+		return
+	var X := xv / L
+	var sc := L / axl.length()
+	var E1: Vector3 = (FA.basis * (_band_D.e1 as Vector3)).normalized()
+	var E2: Vector3 = (FA.basis * (_band_D.e2 as Vector3)).normalized()
+	if _band_up == Vector3.ZERO or _band_u < BAND_U0:
+		# até a mão chegar no braço (o braço já subiu): "em cima" é o cima da câmera (ou do corpo), guardado no espaço
+		# do osso; depois fica fixo no braço
+		var cu0: Vector3 = _band_fr[1]
+		_band_up = FA.basis.inverse() * (cu0 - X * cu0.dot(X))
+	var U := FA.basis * _band_up
+	U = (U - X * U.dot(X)).normalized()
+	var Fw := U.cross(X)            # para longe do corpo
+	if stage == 0:
+		_band_hand(FA.origin, X, L, sc, E1, E2, U, Fw)
+	else:
+		_band_draw(FA.origin, X, L, sc, E1, E2, U, Fw)
+
+## centro do rolo no ângulo "th" em volta do antebraço: encostado na faixa já enrolada, com a folga da tira (+ "out")
+func _band_c(th: float, O: Vector3, X: Vector3, L: float, sc: float, E1: Vector3, E2: Vector3, U: Vector3, Fw: Vector3, out: float) -> Vector3:
+	var n := U * cos(th) + Fw * sin(th)
+	var T := maxf(0.0, (th - BAND_TH0) / TAU)
+	var t := 1.0 - _band_d(th) / L
+	return O + X * (L * t) + n * (_band_r(t, n, E1, E2) * sc + _band_sl + 0.002 + BAND_LAYER * (T + 1.0) + _band_gap + _band_rr + out)
+
+## mão direita (como se enrola o próprio braço com uma mão só): segura o rolo por cima e pelo lado de perto, onde a
+## câmera vê, com a palma virada para o braço; passando por cima solta o rolo do outro lado (BAND_REL), o rolo dá a
+## volta sozinho por trás e por baixo pendurado na tira, e a mão volta logo por cima e desce pelo lado de perto
+## (BAND_BACK) para esperar embaixo e pegar de novo. Assim o braço direito nunca sobe na frente dos olhos nem dá a
+## volta no braço esquerdo
+func _band_hand(O: Vector3, X: Vector3, L: float, sc: float, E1: Vector3, E2: Vector3, U: Vector3, Fw: Vector3) -> void:
+	var u := _band_u
+	var cr: Vector3 = _band_fr[0]
+	var th := _band_angle(u)
+	_band_th = th
+	_band_gap = BAND_GAP * (1.0 - smoothstep(BAND_U1, BAND_U1 + 0.05, u))
+	var C := _band_c(th, O, X, L, sc, E1, E2, U, Fw, 0.0)
+	# solto: da soltura (BAND_REL) até meia volta depois, onde a mão pega de novo
+	var ph := fposmod(th - BAND_REL, TAU)
+	var free := ph < PI
+	var a := th
+	var Ch := C
+	var curl := 0.9
+	if free:
+		var e := smoothstep(0.0, BAND_BACK, ph / PI)
+		a = th - ph - PI * e
+		Ch = _band_c(a, O, X, L, sc, E1, E2, U, Fw, 0.03 * sin(PI * e))
+		curl = lerpf(0.9, 0.3, smoothstep(0.0, 0.15, ph / PI) * (1.0 - smoothstep(0.75, 1.0, ph / PI)))
+		# o rolo sozinho: eixo junto do braço, girando com a volta
+		var z := U * cos(th) + Fw * sin(th)
+		var y := -X
+		wnode.global_transform = Transform3D(Basis(y.cross(z).normalized(), y, z), C - y * BAND_ROLL_H * 0.5)
+		hold.grip_node = null
+	hold.rcurl = curl
+	# palma virada para o braço: por cima os dedos apontam para longe; pelo lado de perto, para cima (embaixo fica
+	# assim também: a mão chega por baixo)
+	var psi := clampf(wrapf(a, -PI, PI), deg_to_rad(-105.0), BAND_REL)
+	var along := (Fw * cos(psi) - U * sin(psi)).normalized()
+	var palm := along.cross(X).normalized()
+	var ip := palm.cross(along).normalized()
+	var wrist: Vector3 = Ch - palm * (hold.GRIP_PALM + _band_rr) - along * hold.hand_len * hold.GRIP_AT
+	# no fim (BAND_OFF) a ponta já foi apertada: a mão sai com o resto do rolo e a atadura pronta aparece
+	var reach := smoothstep(0.03, BAND_U0, u) * (1.0 - smoothstep(BAND_OFF, BAND_OFF + 0.05, u))
+	if reach < 0.999:
+		# longe do braço: o rolo na frente do peito, dedos para a frente, palma virada para dentro
+		var cu: Vector3 = _band_fr[1]
+		var cf: Vector3 = _band_fr[2]
+		var a0 := (cf * 0.85 - cr * 0.35 + cu * 0.1).normalized()
+		var p0 := -cr * 0.8 - cu * 0.4
+		p0 = (p0 - a0 * p0.dot(a0)).normalized()
+		var B := Basis(p0.cross(a0), p0, a0).slerp(Basis(ip, palm, along), reach)
+		ip = B.x
+		palm = B.y
+		along = B.z
+		wrist = _band_rdy.lerp(wrist, reach)
+	hold.rh = wrist
+	hold.rdir = along
+	hold.racross = ip
+	hold.rpole = (cr * 0.7 + Vector3.DOWN).normalized()     # cotovelo direito pendurado para baixo, do lado de fora
+
+## faixa enrolada no antebraço (do começo até onde a tira sai do braço) e a tira solta até o rolo
+func _band_draw(O: Vector3, X: Vector3, L: float, sc: float, E1: Vector3, E2: Vector3, U: Vector3, Fw: Vector3) -> void:
+	if _band_mi == null:
+		_band_im = ImmediateMesh.new()
+		_band_mi = MeshInstance3D.new()
+		_band_mi.mesh = _band_im
+		_band_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		player.get_parent().add_child(_band_mi)
+		_band_mi.global_transform = Transform3D.IDENTITY
+	_band_im.clear_surfaces()
+	if _band_u < BAND_U0 - 0.03:
+		_band_mi.visible = false
+		return
+	_band_mi.layers = wmesh.layers
+	var th := _band_th
+	# a tira sai do braço atrás do rolo, na tangente do braço até ele
+	var nr := U * cos(th) + Fw * sin(th)
+	var tr := 1.0 - _band_d(th) / L
+	var rr := _band_r(tr, nr, E1, E2) * sc + _band_sl + 0.002
+	var dl := acos(clampf(rr / (rr + _band_gap + 0.004), -1.0, 1.0))
+	var the := maxf(BAND_TH0, th - dl - 0.05)
+	_band_im.surface_begin(Mesh.PRIMITIVE_TRIANGLES, _band_material())
+	var nseg := maxi(1, int(ceil((the - BAND_TH0) / 0.15)))
+	var pa0 := Vector3.ZERO
+	var pb0 := Vector3.ZERO
+	var n0 := Vector3.ZERO
+	var s0 := 0.0
+	for i in nseg + 1:
+		var a := lerpf(BAND_TH0, the, float(i) / float(nseg))
+		var n := U * cos(a) + Fw * sin(a)
+		var d := _band_d(a)
+		var lay := _band_sl + 0.002 + BAND_LAYER * (maxf(0.0, (a - BAND_TH0) / TAU) + 1.0)
+		var ta := 1.0 - (d - BAND_W * 0.5) / L       # borda do lado do punho
+		var tb := 1.0 - (d + BAND_W * 0.5) / L       # borda do lado do cotovelo
+		var pa := O + X * (L * ta) + n * (_band_r(ta, n, E1, E2) * sc + lay)
+		var pb := O + X * (L * tb) + n * (_band_r(tb, n, E1, E2) * sc + lay)
+		if i > 0:
+			var s1 := s0 + pa.distance_to(pa0)
+			_band_quad(pa0, pb0, pa, pb, n0, n, s0, s1)
+			s0 = s1
+		pa0 = pa
+		pb0 = pb
+		n0 = n
+	# tira solta: das bordas da faixa no braço até o lado do rolo virado para ela (até a ponta ser presa)
+	var rt: Transform3D = wnode.global_transform
+	var ay := rt.basis.y.normalized()
+	var rc := rt.origin + ay * BAND_ROLL_H * 0.5
+	if ay.dot(X) < 0.0:
+		ay = -ay
+	var m := (pa0 + pb0) * 0.5 - rc
+	m -= ay * m.dot(ay)
+	if m.length() > 1e-4 and _band_u < BAND_OFF:
+		var p := rc + m.normalized() * _band_rr
+		var qa := p + ay * BAND_W * 0.5
+		var qb := p - ay * BAND_W * 0.5
+		var nf := (qa - pa0).cross(pb0 - pa0).normalized()
+		var mid := (pa0 + pb0 + qa + qb) * 0.25
+		var axp := O + X * X.dot(mid - O)
+		if nf.dot(mid - axp) < 0.0:
+			nf = -nf
+		_band_quad(pa0, pb0, qa, qb, nf, nf, s0, s0 + pa0.distance_to(qa))
+	_band_im.surface_end()
+	_band_mi.visible = true
+
+func _band_quad(a0: Vector3, b0: Vector3, a1: Vector3, b1: Vector3, n0: Vector3, n1: Vector3, s0: float, s1: float) -> void:
+	var im := _band_im
+	for v in [[a0, n0, s0, 0.0], [b0, n0, s0, 1.0], [a1, n1, s1, 0.0], [b0, n0, s0, 1.0], [b1, n1, s1, 1.0], [a1, n1, s1, 0.0]]:
+		im.surface_set_normal(v[1])
+		im.surface_set_uv(Vector2(v[2], v[3]))
+		im.surface_add_vertex(v[0])
+
+## faixa de crepe: branca encardida, com as rugas finas atravessadas e as bordas mais escuras (dá grossura)
+static func _band_material() -> ShaderMaterial:
+	if _band_mat == null:
+		var sh := Shader.new()
+		# as camisetas chegam 1 cm para a frente na profundidade da câmera (outfit: sobre_calca; vale nas mangas também):
+		# sem isso a manga tampava a faixa encostada nela
+		sh.code = """shader_type spatial;
+render_mode cull_disabled;
+void vertex() {
+	vec4 vp = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
+	vp.xyz -= normalize(vp.xyz) * 0.014 * step(0.5, abs(PROJECTION_MATRIX[2][3]));
+	POSITION = PROJECTION_MATRIX * vp;
+}
+void fragment() {
+	float e = min(UV.y, 1.0 - UV.y);
+	float edge = mix(0.7, 1.0, smoothstep(0.0, 0.16, e));
+	float crepe = 0.93 + 0.07 * sin(UV.x * 1300.0 + sin(UV.y * 9.0) * 1.6);
+	ALBEDO = vec3(0.9, 0.885, 0.85) * edge * crepe;
+	ROUGHNESS = 0.97;
+	SPECULAR = 0.2;
+}
+"""
+		_band_mat = ShaderMaterial.new()
+		_band_mat.shader = sh
+	return _band_mat
+
+## shader da atadura pronto no carregamento (o celular compila na primeira vez que desenha): um pedacinho na frente
+## da câmera por meio segundo, no mesmo formato da faixa
+func _band_warm() -> void:
+	if not is_inside_tree():
+		return
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var im := ImmediateMesh.new()
+	im.surface_begin(Mesh.PRIMITIVE_TRIANGLES, _band_material())
+	for v in [Vector3(0, 0, 0), Vector3(0.002, 0, 0), Vector3(0, 0.002, 0)]:
+		im.surface_set_normal(Vector3.BACK)
+		im.surface_set_uv(Vector2(v.x, v.y))
+		im.surface_add_vertex(v)
+	im.surface_end()
+	var mi := MeshInstance3D.new()
+	mi.name = "AquecerAtadura"
+	mi.mesh = im
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.position = Vector3(0, 0, -0.6)
+	cam.add_child(mi)
+	get_tree().create_timer(0.5).timeout.connect(mi.queue_free)
 
 # ---------------- galão de combustível ----------------
 ## galão (modelo do dono do jogo, tools/build_galao.gd): fundo na origem, comprido em Z com o bico na ponta +Z de cima,
@@ -3790,15 +4167,15 @@ func _aux_show(key: String, at: Transform3D) -> void:
 	_aux.global_transform = at
 	_aux.visible = true
 
-## atadura na 1ª pessoa: só o rolo (cilindro branco), centrado no wnode
+## atadura: só o rolo (cilindro branco) na mão direita
 var _roll_mesh: CylinderMesh
 func _roll(on: bool) -> void:
 	if on:
 		if _roll_mesh == null:
 			_roll_mesh = CylinderMesh.new()
-			_roll_mesh.top_radius = 0.028
-			_roll_mesh.bottom_radius = 0.028
-			_roll_mesh.height = 0.06
+			_roll_mesh.top_radius = BAND_ROLL_R
+			_roll_mesh.bottom_radius = BAND_ROLL_R
+			_roll_mesh.height = BAND_ROLL_H
 			_roll_mesh.radial_segments = 20
 			var m := StandardMaterial3D.new()
 			m.albedo_color = Color("f1efe8")
@@ -3809,6 +4186,7 @@ func _roll(on: bool) -> void:
 			wmesh.position = Vector3.ZERO
 			_skin_nodes("", false)
 	elif wmesh.mesh == _roll_mesh:
+		wmesh.scale = Vector3.ONE
 		refresh()
 
 # ---------------- energético ----------------
@@ -4462,23 +4840,6 @@ func _heal_pose_fp(dt: float) -> void:
 	var aux_t := Transform3D()
 	var roll := false
 	match key:
-		"bandagem":
-			# antebraço esquerdo atravessado na frente (palma para baixo); a direita dá voltas com o rolo em volta dele
-			lh = _cam_pt(-0.01, -0.105, 0.3)
-			ldir = (cr + cf * 0.3).normalized()
-			lacross = cf
-			lcurl = 0.3
-			var w := lh - ldir * 0.08
-			var a := u * TAU * 4.0
-			var o := (cu * cos(a) + cf * sin(a)).normalized()
-			rh = w + o * 0.065 + cr * 0.11
-			rdir = (-cr + o * -0.2).normalized()
-			racross = o.cross(cr).normalized()
-			# rolo de atadura (na 1ª pessoa sem a tira solta, que tampava a tela)
-			ipos = w + o * 0.035
-			ibas = Basis(o, cr, o.cross(cr))
-			roll = true
-			rcurl = 0.9
 		"socorros", "kit_medico":
 			# as duas mãos seguram a bolsa pelos lados; depois a esquerda abaixa a bolsa e a direita tira a gaze e aplica
 			var big := 0.27 if key == "socorros" else 0.34 * 0.65
