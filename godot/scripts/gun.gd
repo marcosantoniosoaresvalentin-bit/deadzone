@@ -187,6 +187,8 @@ var _pend_throw := false       # molotov: soltou o botão antes de acender (joga
 var _trig_was := false
 var _shown_id := ""
 var _skin_on := ""                # skin da arma na mão (gun_skin.gd) com as chamas e a mira especial montadas
+var _hand_sk := ""                # skin equipada da arma na mão (a de pintura vai também nos pentes da recarga)
+var _mag_sk := "?"                # pintura posta no material do pente na mão
 var _skin_fx: MeshInstance3D
 var _skin_mira: MeshInstance3D
 var _stock := {}
@@ -469,9 +471,11 @@ func refresh() -> void:
 		if (W.has("PU") or W.has("AB") or W.has("BO")) and wm is ShaderMaterial:
 			if _pump_m == null or _pump_m.shader != (wm as ShaderMaterial).shader:
 				_pump_m = (wm as ShaderMaterial).duplicate() as ShaderMaterial
+			GunSkin.paint(_pump_m, sk)
 			wmesh.material_override = _pump_m
 		else:
-			wmesh.material_override = null
+			wmesh.material_override = GunSkin.material(id, sk, not att.has("scope"))
+		_hand_sk = sk
 		if _shown_id != id:
 			_pump_t = -1.0
 			_bolt_t = -1.0
@@ -503,7 +507,9 @@ func refresh() -> void:
 		if s == null or (i == inv.hand and not _stowed):
 			m.visible = false
 		else:
-			m.mesh = GunSkin.weapon_mesh(s.id, GunSkin.equipped(s.id))
+			var bs := GunSkin.equipped(s.id)
+			m.mesh = GunSkin.weapon_mesh(s.id, bs)
+			m.material_override = GunSkin.material(s.id, bs)
 			m.visible = true
 	if _shown_id == "" or _shown_id.contains(":") or wmesh.mesh == null or not wnode.visible:
 		_skin_nodes("", false)
@@ -892,6 +898,7 @@ func _scope_view(dt: float) -> void:
 	var key := String(inv.weapon().get("att", {}).get("scope", ""))
 	var lens := att_scope.position + Vector3(0.0, float(sm.get_meta("eye_y", 0.045)), float(SCOPE_LENS_Z.get(key, 0.05)))
 	_svm_gun.mesh = wmesh.mesh
+	_svm_gun.material_override = wmesh.material_override
 	_svm_gun.position = wmesh.position - lens
 	_svm_scope.mesh = sm
 	_svm_scope.position = att_scope.position - lens
@@ -1933,6 +1940,10 @@ func _mag_node(W: Dictionary) -> MeshInstance3D:
 		_mag.mesh = m
 		_mag_m = (m.surface_get_material(0) as ShaderMaterial).duplicate() as ShaderMaterial
 		_mag.material_override = _mag_m
+		_mag_sk = "?"
+	if _mag_sk != _hand_sk:
+		_mag_sk = _hand_sk
+		GunSkin.paint(_mag_m, _hand_sk)        # o pente pintado como o da arma
 	return _mag
 
 ## manivela puxada agora (m; recarga com o pente vazio): até o fim com a mão e volta batendo quando ela solta
@@ -2368,6 +2379,7 @@ func _mag_drop(W: Dictionary) -> void:
 		n0.material_override = (mm.surface_get_material(0) as ShaderMaterial).duplicate() as ShaderMaterial
 		(n0.get_child(0) as AudioStreamPlayer3D).stream = _snd(_mag_sn(W) + "_pente_chao")
 	(n0.material_override as ShaderMaterial).set_shader_parameter("cartuchos", float(_mag_n0))
+	GunSkin.paint(n0.material_override, _hand_sk)
 	# pontas que encostam no chão ("MB", cm no espaço do pente) e como ele deita ("ML": [0 de lado / 2 numa face, altura cm])
 	e[5] = W.get("MB", [[0.0, 0.0, 0.0], [0.0, -13.0, 0.0]])
 	e[6] = W.get("ML", [0, 2.4])

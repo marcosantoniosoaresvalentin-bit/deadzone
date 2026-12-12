@@ -2,7 +2,7 @@
 ## no canto de cima à direita, menu de seções na esquerda e os itens no meio. Comprar moedas e dinheiro fica na
 ## RECARGA, uma tela separada (recarga.gd, aberta pelo + do saldo); os pacotes são desenhados aqui (_packs).
 ##  - SKINS: roupas (camisetas, shorts, calças e conjuntos) compradas com o dinheiro (as notas); vão para o inventário
-##  - ARMAS: skins de arma com Moedas DZ; VEÍCULOS: paraquedas com dinheiro (veh_skin.gd); vão para o inventário
+##  - ARMAS: skins de arma (lendárias com Moedas DZ, pinturas comuns e raras com dinheiro); VEÍCULOS: paraquedas com dinheiro (veh_skin.gd); vão para o inventário
 ##  - a seção ITENS ainda não tem itens
 ## Pacotes de moedas e de dinheiro ainda não são vendidos de verdade: tocar em comprar mostra "EM BREVE".
 extends CanvasLayer
@@ -26,6 +26,7 @@ var _wal: Array = []
 var _buy: Control = null
 const Outfit := preload("res://scripts/outfit.gd")
 const GunSkin := preload("res://scripts/gun_skin.gd")
+const DZItems := preload("res://scripts/items.gd")
 const RAR := {
 	"lendario": ["LENDÁRIO", Color(1.0, 0.6, 0.12)],
 	"epico": ["ÉPICO", Color(0.66, 0.32, 1.0)],
@@ -453,7 +454,36 @@ func _guns() -> void:
 	vb.add_child(gr)
 	var cw := (content.size.x - 14.0 - 10.0) / 2.0
 	for id in GunSkin.SKINS:
-		_gun_card(gr, String(id), Vector2(cw, minf(cw * 0.62, content.size.y - 70.0)))
+		if GunSkin.SKINS[id].has("dz"):
+			_gun_card(gr, String(id), Vector2(cw, minf(cw * 0.62, content.size.y - 70.0)))
+	# pinturas (comuns e raras) com dinheiro, por tipo de arma: a rara de cada arma e depois a comum
+	var cw3 := (content.size.x - 2 * 14.0 - 10.0) / 3.0
+	for K in [["rifle", "FUZIS"], ["smg", "SUBMETRALHADORAS"], ["shotgun", "ESCOPETAS"], ["sniper", "SNIPERS"], ["pistol", "PISTOLAS"]]:
+		var ids := []
+		for w in DZItems.weapons_of(String(K[0])):
+			for rr in ["raro", "comum"]:
+				for id in GunSkin.for_weapon(String(w)):
+					if GunSkin.SKINS[id].has("price") and String(GunSkin.SKINS[id].rar) == rr:
+						ids.append(String(id))
+		if ids.is_empty():
+			continue
+		var h2 := Control.new()
+		h2.custom_minimum_size = Vector2(0, 46)
+		vb.add_child(h2)
+		var i2 := TextureRect.new()
+		i2.texture = load("res://assets/ui/dinheiro.png")
+		i2.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		i2.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		i2.size = Vector2(42, 42)
+		h2.add_child(i2)
+		DZUI.label(h2, String(K[1]) + " · DINHEIRO", Vector2(52, 4), 28, GREEN, true)
+		var g2 := GridContainer.new()
+		g2.columns = 3
+		g2.add_theme_constant_override("h_separation", 14)
+		g2.add_theme_constant_override("v_separation", 14)
+		vb.add_child(g2)
+		for id in ids:
+			_gun_card_din(g2, id, Vector2(cw3, cw3 * 0.72))
 
 func _gun_card(parent: Control, id: String, sz: Vector2) -> void:
 	var it: Dictionary = GunSkin.info(id)
@@ -495,6 +525,45 @@ func _gun_card(parent: Control, id: String, sz: Vector2) -> void:
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	else:
 		_price(pb, int(it.dz), 26, true)
+		DZUI.hit(c, func(): _buy_box(it, String(it.icon), func(): return GunSkin.buy(id), "arma", true))
+
+## cartão de skin de pintura de arma (dinheiro): a foto da arma pintada, nome, raridade e preço
+func _gun_card_din(parent: Control, id: String, sz: Vector2) -> void:
+	var it: Dictionary = GunSkin.info(id)
+	var col: Color = RAR.get(String(it.rar), RAR.comum)[1]
+	var own := GunSkin.bought(id)
+	var c := Panel.new()
+	c.custom_minimum_size = sz
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(col.r * 0.22, col.g * 0.22, col.b * 0.22, 0.92)
+	sb.border_color = Color(col.r, col.g, col.b, 0.7)
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(6)
+	c.add_theme_stylebox_override("panel", sb)
+	parent.add_child(c)
+	var glow := DZUI.icon(c, "rarity", Vector2(sz.x * 0.5 - sz.y * 0.34, 0), sz.y * 0.68, Color(col.r, col.g, col.b, 0.14))
+	glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var img := TextureRect.new()
+	img.texture = load(String(it.icon))
+	img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	img.position = Vector2(10, 6)
+	img.size = Vector2(sz.x - 20, sz.y - 104)
+	img.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.add_child(img)
+	var nm := DZUI.label(c, String(it.name), Vector2(12, sz.y - 96), 20, Color.WHITE, true)
+	nm.size = Vector2(sz.x - 24, 28)
+	nm.clip_text = true
+	DZUI.label(c, String(RAR.get(String(it.rar), RAR.comum)[0]), Vector2(12, sz.y - 66), 14, col, false, true)
+	var pb := _btn(c, Vector2(sz.x * 0.46, sz.y - 58), Vector2(sz.x * 0.54 - 10, 48),
+		Color(0.1, 0.25, 0.08, 0.95) if not own else Color(0.12, 0.12, 0.14, 0.9),
+		Color(0.55, 1.0, 0.45, 0.6) if not own else Color(1, 1, 1, 0.15))
+	if own:
+		var l := DZUI.label(pb, "ADQUIRIDO", Vector2(0, 8), 22, Color(1, 1, 1, 0.6), true)
+		l.size = Vector2(pb.size.x, 30)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	else:
+		_price(pb, int(it.price), 24)
 		DZUI.hit(c, func(): _buy_box(it, String(it.icon), func(): return GunSkin.buy(id), "arma", true))
 
 # ---------------- VEÍCULOS: skins de veículo à venda (veh_skin.gd): lendárias em Moedas DZ, o resto em dinheiro ----------------

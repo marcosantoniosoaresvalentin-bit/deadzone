@@ -12,6 +12,9 @@ render_mode cull_back;
 
 uniform sampler2D tex_n : filter_linear_mipmap, repeat_enable;
 uniform sampler2D tex_v : filter_linear_mipmap, repeat_enable;
+#include "res://assets/weapons/skins/arma_skin.gdshaderinc"
+// papel de cada peça na skin (0 não muda, 1 corpo, 2 guarnição, 3 detalhe)
+const int SK_PAPEL[16] = int[16](1, 2, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
 uniform float clarear : hint_range(0.5, 4.0) = 1.35;
 uniform float bomba = 0.0;
 
@@ -61,6 +64,8 @@ const vec4 GASTO[12] = vec4[12](
 );
 
 void vertex() {
+	sk_p = VERTEX;
+	sk_n = NORMAL;
 	VERTEX.z += bomba * (1.0 - COLOR.a);
 }
 
@@ -92,4 +97,14 @@ void fragment() {
 		ALBEDO = COR[6] * 0.25;
 		EMISSION = COR[6] * 0.9;
 	}
+	// skin de material por cima (arma_skin.gdshaderinc)
+	vec3 sk_al = ALBEDO;
+	float sk_ru = ROUGHNESS;
+	float sk_me = METALLIC;
+	vec3 sk_em = EMISSION;
+	sk_pinta(id, SK_PAPEL[id], COLOR, UV, sk_p, sk_n, sk_al, sk_ru, sk_me, sk_em);
+	ALBEDO = sk_al;
+	ROUGHNESS = sk_ru;
+	METALLIC = sk_me;
+	EMISSION = sk_em;
 }

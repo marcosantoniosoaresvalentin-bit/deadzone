@@ -365,7 +365,7 @@ func show_weapon(w: String, skin: String) -> void:
 		_gun(w, skin)                             # na mira: a arma em tamanho real na frente do olho
 	var mi := MeshInstance3D.new()
 	mi.mesh = GunSkin.weapon_mesh(w, skin, true)
-	GunSkin.showcase(mi)                         # sozinha: os cristais da soleira à mostra
+	GunSkin.showcase(mi, w, skin)                # sozinha: os cristais da soleira à mostra (ou a pintura)
 	var f := GunSkin.fx(skin, false, true) if skin != "" else null
 	if f:
 		mi.add_child(f)
@@ -512,6 +512,7 @@ func _gun(w: String, skin: String) -> void:
 		_gkey = key
 		var W: Dictionary = DZItems.WEAPONS[w]
 		_gm.mesh = GunSkin.weapon_mesh(w, skin, true)
+		_gm.material_override = GunSkin.material(w, skin, true)
 		_gm.position = -_pt(W.G)
 		_stock = DZModels.weapon(w).get_aabb().end.z - _pt(W.G).z
 		for n in [_gfx, _gret]:
