@@ -98,6 +98,7 @@ static func _load() -> void:
 	_grant_clothes()
 	_grant_gun_skins()
 	_grant_veh_skins()
+	_grant_all()
 	_veh_refunds()
 	_clothes_refunds()
 	_renames()
@@ -249,6 +250,89 @@ static func _grant_veh_skins() -> void:
 	if changed:
 		profile["veh_bought"] = V
 		save()
+
+## contas com TUDO liberado: roupas, calçados, conjuntos, mochilas, óculos e máscaras, skins de arma (comuns, raras e
+## lendárias), skins de veículo e de paraquedas, o que só sai no passe e o Dead Pass da temporada. Fica para sempre
+## (as temporárias viram permanentes) e o que está equipado não muda. Roda toda vez que o jogo abre: o que entrar
+## no jogo depois já chega liberado
+const ALL_ACCESS := ["DZ-ZCTVNP"]
+static func _grant_all() -> void:
+	if ALL_ACCESS.has(String(profile.id).to_upper()) and _grant_everything():
+		save()
+
+## libera tudo no perfil carregado (sem salvar); devolve se mudou alguma coisa
+static func _grant_everything() -> bool:
+	var changed := false
+	# roupas da loja (com dinheiro ou Moedas DZ)
+	var OF = load("res://scripts/outfit.gd")
+	var C = profile.get("clothes", [])
+	if not (C is Array):
+		C = []
+	for id in OF.for_sale():
+		if not (C as Array).has(id):
+			(C as Array).append(id)
+			changed = true
+	profile["clothes"] = C
+	# skins de arma: todas, como se tivesse comprado
+	var GS = load("res://scripts/gun_skin.gd")
+	var G = profile.get("gun_skins", [])
+	if not (G is Array):
+		G = []
+	for id in GS.SKINS:
+		if not (G as Array).has(id):
+			(G as Array).append(id)
+			changed = true
+	profile["gun_skins"] = G
+	# skins de veículo e de paraquedas da loja (dinheiro e Moedas DZ)
+	var VS = load("res://scripts/veh_skin.gd")
+	var V = profile.get("veh_bought", [])
+	if not (V is Array):
+		V = []
+	for k in (VS.PRICE as Dictionary).keys() + (VS.PRICE_DZ as Dictionary).keys():
+		if not (V as Array).has(k):
+			(V as Array).append(k)
+			changed = true
+	profile["veh_bought"] = V
+	# o que só sai no passe (roupa, pintura e paraquedas que a loja não vende): entra no inventário do passe com o
+	# tipo, o nome e a raridade do prêmio
+	var need := {}       # id do prêmio -> [tipo, nome, raridade]
+	var cats := [[OF.SETS, "conjunto"], [OF.SHIRTS, "camiseta"], [OF.PANTS, "calca"], [OF.SHOES, "calcado"],
+		[OF.BAGS, "mochila"], [OF.ACESS, "mascara"]]
+	for cat in cats:
+		var D: Dictionary = cat[0]
+		for id in D:
+			var it: Dictionary = D[id]
+			if it.has("bp") and not (it.has("price") or it.has("dz")):
+				need[String(it.bp)] = [String(cat[1]), String(it.get("name", id)), String(it.get("rar", "epico"))]
+	for kind in VS.SKINS:
+		for s in VS.SKINS[kind]:
+			if (s as Array).size() >= 5:
+				need[String(s[4])] = ["paraquedas" if kind == "paraquedas" else "pintura", String(s[1]), String(s[2])]
+	var por_id := {}     # prêmio de cada temporada (o tipo e o nome certos)
+	var SS: Array = load("res://scripts/battle_pass_seasons.gd").SEASONS
+	for i in SS.size():
+		for tr in ["zone", "dead"]:
+			for e in SS[i][tr]:
+				por_id[String(e.id)] = [String(e.t), String(e.name), String(e.rar), i + 1]
+	if not (profile.get("bp_items") is Array):
+		profile["bp_items"] = []
+	var B: Array = profile["bp_items"]
+	var tem := {}
+	for b in B:
+		if b is Dictionary:
+			tem[String((b as Dictionary).get("id", ""))] = true
+	for bp in need:
+		if tem.has(bp):
+			continue
+		var e: Array = por_id.get(bp, need[bp] + [1])
+		B.append({"id": String(bp), "t": String(e[0]), "name": String(e[1]), "rar": String(e[2]), "season": int(e[3])})
+		changed = true
+	# Dead Pass da temporada que está valendo
+	var PD: Dictionary = load("res://scripts/battle_pass.gd").data()
+	if not bool(PD.get("dead", false)):
+		PD["dead"] = true
+		changed = true
+	return changed
 
 ## skins de veículo que saíram da loja ("tipo:id" -> preço pago): somem da conta e quem comprou recebe o dinheiro
 ## de volta, uma vez só (as contas de teste de VEH_SKIN_GRANTS ganharam de graça: só some)
