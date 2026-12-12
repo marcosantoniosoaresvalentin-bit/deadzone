@@ -15,7 +15,8 @@
 ##    repetições da estampa por metro; "desloc" (Vector2); "gasto" quanto a tinta gasta nas quinas e nos riscos}
 ##  - Lendárias de pintura (lote 3, etapa 4): "pinta" com "lz" (brilho animado por cima da tinta: arma_skin.gdshaderinc
 ##    sk_brilho) + "dz" (Moedas DZ) + "fx": "aura" (partículas da skin, "aura") + "mira": "lend" (mira especial com a
-##    textura "mira_tex" e as cores "mira_cor"; sem "mira_pos"/"mira_size" fica em cima da massa da arma).
+##    textura "mira_tex" e as cores "mira_cor"; sem "mira_pos"/"mira_size" fica em cima da massa da arma). As das
+##    pistolas não têm "mira": só a skin, e a pistola continua com a alça e a massa.
 ##    "lz": {"tex" dados (R onde brilha, G fase, B sorteio), "modo" (1 pulsos, 2 cometa, 3 cintila, 4 faixa, 5 barras),
 ##    "vel", "rep", "larg", "base" brilho parado, "forca", "desenc", "cor" (0 pulso, 1 sorteio, 2 fase), "flui" (Vector3,
 ##    m/s), "arco", "e1"/"e2" (Color), "papel" (Vector3), "escala" (0 = a da estampa), "tinta" (o brilho tinge a tinta)}
@@ -323,26 +324,22 @@ const SKINS := {
 		"icon": "res://assets/ui/armas/m9_diamante.png",
 		"pinta": {"a": Color(0.784, 0.565, 0.416), "b": Color(0.831, 0.627, 0.478), "c": Color(0.722, 0.376, 0.478), "rug": Vector3(0.12, 0.2, 0.15), "met": Vector3(0.35, 0.9, 0.3), "tex": "res://assets/weapons/skins/lend_diamante.png", "est": Vector3(1, 1, 0), "escala": 5, "gasto": 0.15, "lz": {"tex": "res://assets/weapons/skins/lend_diamante_b.png", "modo": 3, "vel": 0.9, "rep": 1, "larg": 0.12, "base": 0.12, "forca": 2.4, "e1": Color(1.000, 0.604, 0.816), "e2": Color(1.000, 1.000, 1.000), "papel": Vector3(1, 1, 0)}},
 		"fx": "aura", "aura": {"spr": Vector2(11, 1), "c1": Color(1.000, 1.000, 1.000), "c2": Color(1.000, 0.690, 0.847), "modo": 3, "vel": 0.7, "dist": 0.02, "tam": 0.014, "n": 16},
-		"mira": "lend", "mira_tex": "res://assets/weapons/skins/mira_diamante.png", "mira_cor": [Color(1.000, 0.910, 0.957), Color(1.000, 0.604, 0.816), Color(1.000, 1.000, 1.000)], "giro": 0.06, "pulso": 1.4, "onda": 0,
-		"desc": "Pavê de pedras cor-de-rosa lapidadas, presas em ouro rosé; cada pedra tem facetas e reflexo, e as pedras faíscam cada uma no seu tempo. Mirando sem luneta, aparece a mira especial Brilhante."},
+		"desc": "Pavê de pedras cor-de-rosa lapidadas, presas em ouro rosé; cada pedra tem facetas e reflexo, e as pedras faíscam cada uma no seu tempo."},
 	"cz75_fractal": {"w": "pistol_full_east", "name": "CZ 75 FRACTAL", "rar": "lendario", "dz": 1800,
 		"icon": "res://assets/ui/armas/cz75_fractal.png",
 		"pinta": {"a": Color(0.051, 0.231, 0.243), "b": Color(0.039, 0.188, 0.200), "c": Color(0.722, 0.565, 0.243), "rug": Vector3(0.25, 0.3, 0.3), "met": Vector3(0.3, 0.2, 0.95), "tex": "res://assets/weapons/skins/lend_fractal.png", "est": Vector3(1, 1, 0), "escala": 3.6, "gasto": 0.2, "lz": {"tex": "res://assets/weapons/skins/lend_fractal_b.png", "modo": 1, "vel": 0.45, "rep": 1, "larg": 0.1, "base": 0.3, "forca": 1.8, "desenc": 1, "e1": Color(1.000, 0.769, 0.353), "e2": Color(1.000, 0.957, 0.816), "papel": Vector3(1, 1, 0)}},
 		"fx": "aura", "aura": {"spr": Vector2(9, 8), "c1": Color(1.000, 0.824, 0.478), "c2": Color(0.373, 0.878, 0.816), "modo": 2, "vel": 0.35, "dist": 0.03, "tam": 0.012, "n": 16},
-		"mira": "lend", "mira_tex": "res://assets/weapons/skins/mira_fractal.png", "mira_cor": [Color(1.000, 0.945, 0.816), Color(1.000, 0.769, 0.353), Color(0.373, 0.878, 0.816)], "giro": 0.05, "pulso": 0.6, "onda": 1,
-		"desc": "Laca verde-petróleo com triângulos de ouro que se repetem dentro de si mesmos, cada um guardando três menores; a luz entra do triângulo maior para os menores. Mirando sem luneta, aparece a mira especial Infinito."},
+		"desc": "Laca verde-petróleo com triângulos de ouro que se repetem dentro de si mesmos, cada um guardando três menores; a luz entra do triângulo maior para os menores."},
 	"p320_opala": {"w": "pistol_compact_west", "name": "P320 OPALA", "rar": "lendario", "dz": 1800,
 		"icon": "res://assets/ui/armas/p320_opala.png",
 		"pinta": {"a": Color(0.027, 0.039, 0.071), "b": Color(0.051, 0.063, 0.094), "c": Color(0.114, 0.416, 0.541), "rug": Vector3(0.1, 0.2, 0.2), "met": Vector3(0.2, 0.3, 0.6), "tex": "res://assets/weapons/skins/lend_opala.png", "est": Vector3(1, 1, 0), "escala": 3.4, "gasto": 0.15, "lz": {"tex": "res://assets/weapons/skins/lend_opala_b.png", "modo": 3, "vel": 0.4, "rep": 1, "larg": 0.5, "base": 0.35, "forca": 1.4, "cor": 3, "arco": 0.6, "tinta": 0.35, "e1": Color(1.2, 1.2, 1.2), "e2": Color(2.4, 2.4, 2.4), "papel": Vector3(1, 1, 0)}},
 		"fx": "aura", "aura": {"spr": Vector2(0, 1), "c1": Color(0.561, 0.878, 1.000), "c2": Color(1.000, 0.604, 0.816), "modo": 3, "vel": 0.5, "dist": 0.02, "tam": 0.013, "n": 16, "arco": 1},
-		"mira": "lend", "mira_tex": "res://assets/weapons/skins/mira_opala.png", "mira_cor": [Color(1.000, 1.000, 1.000), Color(0.561, 0.878, 1.000), Color(0.784, 0.659, 1.000)], "giro": 0.06, "pulso": 0.5, "onda": 0, "arco": 1,
-		"desc": "Opala negra com manchas de fogo colorido em listras finas, do azul ao laranja; as cores mudam e faíscam como na pedra de verdade. Mirando sem luneta, aparece a mira especial Opala."},
+		"desc": "Opala negra com manchas de fogo colorido em listras finas, do azul ao laranja; as cores mudam e faíscam como na pedra de verdade."},
 	"makarov_radar": {"w": "pistol_compact_east", "name": "MAKAROV RADAR", "rar": "lendario", "dz": 1800,
 		"icon": "res://assets/ui/armas/makarov_radar.png",
 		"pinta": {"a": Color(0.016, 0.067, 0.039), "b": Color(0.031, 0.125, 0.078), "c": Color(0.122, 0.541, 0.290), "rug": Vector3(0.35, 0.4, 0.35), "met": Vector3(0.3, 0.3, 0.5), "tex": "res://assets/weapons/skins/lend_radar.png", "est": Vector3(1, 1, 0), "escala": 3.4, "gasto": 0.25, "lz": {"tex": "res://assets/weapons/skins/lend_radar_b.png", "modo": 2, "vel": 0.5, "rep": 1, "larg": 0.2, "base": 0.15, "forca": 2, "desenc": 1, "e1": Color(0.102, 1.000, 0.416), "e2": Color(0.784, 1.000, 0.847), "papel": Vector3(1, 1, 0)}},
 		"fx": "aura", "aura": {"spr": Vector2(3, 0), "c1": Color(0.227, 1.000, 0.541), "c2": Color(0.784, 1.000, 0.847), "modo": 5, "vel": 0.5, "dist": 0.03, "tam": 0.018, "n": 14},
-		"mira": "lend", "mira_tex": "res://assets/weapons/skins/mira_radar.png", "mira_cor": [Color(0.784, 1.000, 0.847), Color(0.227, 1.000, 0.541), Color(1.000, 0.353, 0.353)], "giro": 0.4, "pulso": 1.5, "onda": 0,
-		"desc": "Tela verde de radar com escopos redondos, anéis, cruz e alvos sobre grade fina; o feixe gira em cada escopo deixando rastro. Mirando sem luneta, aparece a mira especial Radar."},
+		"desc": "Tela verde de radar com escopos redondos, anéis, cruz e alvos sobre grade fina; o feixe gira em cada escopo deixando rastro."},
 	# --- fim das lendárias de pintura ---
 }
 

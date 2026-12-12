@@ -860,8 +860,8 @@ func _hold(b: Dictionary, dt: float, dc: float, aiming: bool) -> void:
 	var p1_pole := Vector3.ZERO
 	var aw := 1.0 if aiming else 0.0
 	if pistol:
-		# pistola numa mão só (a direita), como o jogador (hold.gd, pistol_one): baixa, na mão que balança com o passo;
-		# mirando, o braço estendido. A esquerda fica solta
+		# pistola como a do jogador (hold.gd, pistol_one): baixa, numa mão só, na mão que balança com o passo; mirando,
+		# com as duas mãos (a esquerda abraça a direita)
 		aw = move_toward(float(b.get("aw", 0.0)), aw, dt * (6.0 if aiming else 2.5))
 		b["aw"] = aw
 		var P := HOLD.pistol_one(sk, fwd, av.normalized(), aw)
@@ -900,10 +900,13 @@ func _hold(b: Dictionary, dt: float, dc: float, aiming: bool) -> void:
 	h.lpole = -right * 0.5 - up
 	# mesma pegada de verdade do jogador (armas com o formato do punho em items.gd); longe, dedos com a curva fixa
 	h.contact = dc < 9.0
+	var pl: float = HOLD.pistol_left(aw) if pistol else 1.0
 	if W.has("GA"):
-		h.weapon_grip((wm as Node3D).global_transform, W, not pistol)
+		h.weapon_grip((wm as Node3D).global_transform, W, pl > 0.001)
 	h.right_on = true
-	h.left_on = not pistol
+	h.left_on = pl > 0.001
+	h.lweight = pl
+	h.wrist_line = pl if pistol else 0.0     # pistola levantada: pulso reto (hold.gd)
 	h.pitch = asin(clampf(dir.y, -1.0, 1.0)) * aw
 	h.side = right
 	h.twist = HOLD.TWIST if not pistol else 0.0

@@ -14,7 +14,8 @@ const WEAPONS := {
 		"SR": [-11.88, 6.6], "SF": [32.2, 6.6], "RT": 3.05, "ER": 6.0, "IF": 46.0,
 		# pegada (hold.gd): GA eixo do punho [x, y em cima, x, y embaixo], GW semi-eixos do punho [frente, lado],
 		# GC altura dos nós da mão direita, GK onde ficam os nós [frente, lado direito] a partir do eixo, GP para onde a
-		# mão aponta (graus para a direita), GI ponta do indicador no gatilho e GT ponta do polegar [x, y, lado];
+		# mão aponta (graus para a direita), GI ponta do indicador no gatilho e GT ponta do polegar [x, y, lado]
+		# (GS: indicador reto apontando para GI, com GS graus de curva natural);
 		# HG guarda-mão [x início, x fim, y do eixo, raio], HK nós da esquerda [para cima, para a direita] a partir do
 		# eixo, HP dedos da esquerda subindo e HF virados para a frente (graus), HT ponta do polegar esquerdo
 		# [frente, cima, lado] a partir do eixo em F. Tudo em cm
@@ -124,14 +125,14 @@ const WEAPONS := {
 		"GA": [-28.68, -5.0, -30.96, -12.6], "GW": [2.2, 1.5], "GC": -7.6, "GK": [0.8, 3.0], "GP": 0.0,
 		"GI": [-22.45, -5.5, -0.8], "GT": [-26.13, -3.5, -2.55],
 		"HG": [1.2, 18.1, 0.15, 2.45], "HK": [-3.6, 1.85], "HP": 20.0, "HF": 25.0, "HT": [4.0, 0.3, -3.05]},
-	"pistol_compact_east": {"kind": "pistol", "name": "Makarov", "snd": "ppq", "pitch": 1.05, "cal": "a9", "mag": 8, "dmg": 16.0, "rate": 0.28, "range": 60.0, "reload": 1.6, "auto": false, "recoil": 1.0,
+	"pistol_compact_east": {"kind": "pistol", "name": "Makarov", "snd": "ppq", "pitch": 1.05, "cal": "a9", "mag": 8, "dmg": 16.0, "rate": 0.28, "range": 60.0, "reload": 1.6, "auto": true, "recoil": 1.0,
 		"G": [-1.22, -4.0], "F": null, "S": [-4.4, 3.55], "R": [-1.5, 3.05], "M": [11.05, 1.5],
 		# modelo próprio (tools/build_makarov.gd, origem na boca do pente; o punho tem a inclinação e a grossura do da
 		# M9, só que mais curto, então a pegada das duas mãos é a mesma): traço branco da alça SR e tinta vermelha da massa SF
 		"SR": [-4.4, 3.55], "SF": [9.45, 3.55], "ER": 44.0, "IF": 46.0, "MS": -0.4,
 		"GA": [-0.35, -1.15, -3.36, -11.0], "GW": [2.7, 1.68], "GC": -5.5, "GK": [0.9, 3.2], "GP": 0.0,
-		"GI": [3.45, -2.7, -0.5], "GT": [3.6, -0.55, -2.25],
-		"VG": [1.9, -1.87, -3.52, -9.07], "VS": 0.5, "VW": [3.4, 2.7], "VC": -5.5, "VK": [1.0, 4.2], "VP": 0.0,
+		"GI": [8.4, -2.4, 1.9], "GS": 8.0, "GT": [0.5, -2.4, -4.0], "GL": 25.0,
+		"VG": [3.6, -1.87, -4.15, -12.2], "VS": 0.5, "VW": [3.4, 2.7], "VC": -8.0, "VK": [1.0, 4.2], "VP": 0.0, "VL": 55.0, "VLC": 0.5,
 		"VT": [8.5, -1.6, -1.95],
 		# pente de 8 em uma fileira (MP) que cai solto do punho; ferrolho trava aberto vazio (SL)
 		"MP": "res://assets/weapons/mkdz_pente.res", "MG": [0.0, 0.0], "MK": -17.0, "MR": [0.0, 0.0, 0.0, 10.45],
@@ -141,14 +142,14 @@ const WEAPONS := {
 			[-0.62, -0.42, -1.39], [0.62, 0.14, 1.47], [-0.62, 0.14, 1.47], [0.0, 0.43, -1.62]],
 		"BO": 3.0, "CH": [-1.5, 3.05, 0.0], "EJ": [3.25, 2.1, 1.25],
 		"CT": "res://assets/weapons/estojo9dz.res"},
-	"pistol_compact_west": {"kind": "pistol", "name": "P320", "snd": "bersa", "pitch": 1.0, "cal": "a45", "mag": 10, "dmg": 19.0, "rate": 0.3, "range": 65.0, "reload": 1.7, "auto": false, "recoil": 1.2,
+	"pistol_compact_west": {"kind": "pistol", "name": "P320", "snd": "bersa", "pitch": 1.0, "cal": "a45", "mag": 10, "dmg": 19.0, "rate": 0.3, "range": 65.0, "reload": 1.7, "auto": true, "recoil": 1.2,
 		"G": [-1.22, -4.0], "F": null, "S": [-4.15, 3.7], "R": [0.1, 3.25], "M": [13.05, 1.5],
 		# modelo próprio (tools/build_p320.gd, origem na boca do pente; o punho tem a inclinação e a grossura do da M9,
 		# só que mais curto, então a pegada das duas mãos é a mesma): pontos verdes da alça SR e da massa SF
 		"SR": [-4.15, 3.7], "SF": [12.0, 3.7], "ER": 44.0, "IF": 46.0, "MS": -0.4,
 		"GA": [-0.35, -1.15, -3.36, -11.0], "GW": [2.7, 1.68], "GC": -5.5, "GK": [0.9, 3.2], "GP": 0.0,
-		"GI": [3.45, -2.7, -0.5], "GT": [3.6, -0.55, -2.25],
-		"VG": [1.9, -1.87, -3.52, -9.07], "VS": 0.5, "VW": [3.4, 2.7], "VC": -5.5, "VK": [1.0, 4.2], "VP": 0.0,
+		"GI": [8.4, -2.4, 1.9], "GS": 8.0, "GT": [0.5, -2.4, -4.0], "GL": 25.0,
+		"VG": [3.6, -1.87, -4.15, -12.2], "VS": 0.5, "VW": [3.4, 2.7], "VC": -8.0, "VK": [1.0, 4.2], "VP": 0.0, "VL": 55.0, "VLC": 0.5,
 		"VT": [8.5, -1.6, -1.95],
 		# pente de 10 de .45 (MP) com base de polímero, cai solto do punho; ferrolho trava aberto vazio (SL)
 		"MP": "res://assets/weapons/p320dz_pente.res", "MG": [0.0, 0.0], "MK": -17.0, "MR": [0.0, 0.0, 0.0, 11.3],
@@ -158,14 +159,14 @@ const WEAPONS := {
 			[-1.15, -0.5, -1.64], [1.15, 0.16, 1.73], [-1.15, 0.16, 1.73], [0.0, 0.57, -1.78]],
 		"BO": 3.4, "CH": [-1.2, 3.25, 0.0], "EJ": [4.65, 2.1, 1.48],
 		"CT": "res://assets/weapons/estojo45dz.res"},
-	"pistol_full_east": {"kind": "pistol", "name": "CZ 75", "snd": "m1911", "pitch": 1.04, "cal": "a9", "mag": 16, "dmg": 20.0, "rate": 0.28, "range": 70.0, "reload": 1.7, "auto": false, "recoil": 1.1,
+	"pistol_full_east": {"kind": "pistol", "name": "CZ 75", "snd": "m1911", "pitch": 1.04, "cal": "a9", "mag": 16, "dmg": 20.0, "rate": 0.28, "range": 70.0, "reload": 1.7, "auto": true, "recoil": 1.1,
 		"G": [-1.22, -4.0], "F": null, "S": [-4.15, 3.45], "R": [-2.0, 3.0], "M": [14.52, 1.5],
 		# modelo próprio (tools/build_cz75.gd, origem na boca do pente; o punho tem as medidas do da M9, então a pegada
 		# das duas mãos é a mesma): pontos brancos da alça SR e ponto laranja da massa SF
 		"SR": [-4.15, 3.45], "SF": [13.45, 3.45], "ER": 44.0, "IF": 46.0, "MS": -0.4,
 		"GA": [-0.35, -1.15, -3.36, -11.0], "GW": [2.7, 1.68], "GC": -5.5, "GK": [0.9, 3.2], "GP": 0.0,
-		"GI": [3.45, -2.7, -0.5], "GT": [3.6, -0.55, -2.25],
-		"VG": [1.9, -1.87, -3.52, -9.07], "VS": 0.5, "VW": [3.4, 2.7], "VC": -5.5, "VK": [1.0, 4.2], "VP": 0.0,
+		"GI": [8.4, -2.4, 1.9], "GS": 8.0, "GT": [0.5, -2.4, -4.0], "GL": 25.0,
+		"VG": [3.6, -1.87, -4.15, -12.2], "VS": 0.5, "VW": [3.4, 2.7], "VC": -8.0, "VK": [1.0, 4.2], "VP": 0.0, "VL": 55.0, "VLC": 0.5,
 		"VT": [8.5, -1.6, -1.95],
 		# pente de 16 (MP) que cai solto do punho, troca como a da M9; ferrolho trava aberto vazio (SL)
 		"MP": "res://assets/weapons/cz75dz_pente.res", "MG": [0.0, 0.0], "MK": -17.0, "MR": [0.0, 0.0, 0.0, 13.0],
@@ -175,15 +176,21 @@ const WEAPONS := {
 			[-1.12, -0.47, -1.55], [1.12, 0.13, 1.63], [-1.12, 0.13, 1.63], [0.0, 0.42, -1.7]],
 		"BO": 3.6, "CH": [-1.2, 3.0, 0.0], "EJ": [3.85, 2.1, 1.2],
 		"CT": "res://assets/weapons/estojo9dz.res"},
-	"pistol_full_west": {"kind": "pistol", "name": "M9", "snd": "ppq", "pitch": 0.94, "cal": "a9", "mag": 15, "dmg": 18.0, "rate": 0.27, "range": 70.0, "reload": 1.7, "auto": false, "recoil": 1.0,
+	"pistol_full_west": {"kind": "pistol", "name": "M9", "snd": "ppq", "pitch": 0.94, "cal": "a9", "mag": 15, "dmg": 18.0, "rate": 0.27, "range": 70.0, "reload": 1.7, "auto": true, "recoil": 1.0,
 		"G": [-1.22, -4.0], "F": null, "S": [-3.95, 3.65], "R": [-2.0, 3.15], "M": [15.05, 1.5],
 		# modelo próprio (tools/build_m9.gd, origem na boca do pente): pontos brancos da alça SR e ponto verde da massa SF
 		"SR": [-3.95, 3.65], "SF": [13.75, 3.65], "ER": 44.0, "IF": 46.0, "MS": -0.4,
 		"GA": [-0.35, -1.15, -3.36, -11.0], "GW": [2.7, 1.68], "GC": -5.5, "GK": [0.9, 3.2], "GP": 0.0,
-		"GI": [3.45, -2.7, -0.5], "GT": [3.6, -0.55, -2.25],
-		# mão esquerda abraçando a direita (VG: eixo do "punho" que a mão direita fechada forma, inclinado para a frente;
-		# VS: deslocado para a direita), polegar esquerdo para a frente pela armação (VT)
-		"VG": [1.9, -1.87, -3.52, -9.07], "VS": 0.5, "VW": [3.4, 2.7], "VC": -5.5, "VK": [1.0, 4.2], "VP": 0.0,
+		"GI": [8.4, -2.4, 1.9], "GS": 8.0, "GT": [0.5, -2.4, -4.0], "GL": 25.0,
+		# indicador reto do tamanho dele (GS: só uma curvinha natural), deitado do lado direito da armação na altura do
+		# gatilho e apontando para a frente (GI), sem dobrar até o gatilho; polegar direito por cima do esquerdo, do lado
+		# esquerdo da arma (GT). A mão levanta 25 graus (GL): o pulso fica atrás da empunhadura e o antebraço sai reto
+		# na linha da mão
+		# mão esquerda abraçando a direita (VG: eixo do "punho" que a mão direita fechada forma; VS: deslocado para a
+		# direita), nós baixos (VC) para o indicador esquerdo passar embaixo do guarda-mato, polegar esquerdo para a
+		# frente pela armação (VT); o punho de apoio virado para baixo (VL, metade do giro no eixo dos dedos, VLC): os
+		# dedos cruzam os da direita e o pulso fica reto
+		"VG": [3.6, -1.87, -4.15, -12.2], "VS": 0.5, "VW": [3.4, 2.7], "VC": -8.0, "VK": [1.0, 4.2], "VP": 0.0, "VL": 55.0, "VLC": 0.5,
 		"VT": [8.5, -1.6, -1.95],
 		# pente separado (MP, boca na origem): o polegar direito aperta o botão (MRB) e ele cai sozinho (MD, MX); a mão
 		# esquerda pega outro no porta-pentes de cabeça para baixo (MQ) com a palma embaixo da base (MO, MH), traz por

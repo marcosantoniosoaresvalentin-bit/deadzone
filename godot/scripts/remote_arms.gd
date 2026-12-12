@@ -89,8 +89,8 @@ static func place(e: Dictionary, dt: float, show: bool) -> void:
 	var grip: Vector3
 	var p1_pole := Vector3.ZERO
 	if pistol:
-		# pistola numa mão só (a direita), como o jogador se vê (hold.gd, pistol_one): baixa, na mão que balança com o
-		# passo; mirando, o braço estendido. A esquerda fica solta
+		# pistola como o jogador se vê (hold.gd, pistol_one): baixa, numa mão só, na mão que balança com o passo;
+		# mirando, com as duas mãos (a esquerda abraça a direita)
 		var P := HOLD.pistol_one(sk, fwd, aim_dir, aw)
 		Bm = P.b
 		grip = P.o
@@ -126,13 +126,16 @@ static func place(e: Dictionary, dt: float, show: bool) -> void:
 		h.lacross = Bm * Vector3(0.0, -0.9, 0.4).normalized()
 	h.lpole = -right * 0.5 - up
 	h.contact = dc < 9.0
+	var pl: float = HOLD.pistol_left(aw) if pistol else 1.0
 	if W.has("GA"):
-		h.weapon_grip(T, W, not pistol)
+		h.weapon_grip(T, W, pl > 0.001)
 	h.trigger_finger = true
 	h.rcurl = 1.0
 	h.lcurl = 1.0
 	h.right_on = true
-	h.left_on = not pistol
+	h.left_on = pl > 0.001
+	h.lweight = pl
+	h.wrist_line = pl if pistol else 0.0     # pistola levantada: pulso reto (hold.gd)
 	h.pitch = asin(clampf(dir.y, -1.0, 1.0)) * aw
 	h.side = right
 	h.twist = 0.0 if pistol else HOLD.TWIST
@@ -160,6 +163,8 @@ static func _nade(h, hand: MeshInstance3D, sh: Vector3, shl: Vector3, fwd: Vecto
 	h.lcurl = 0.15
 	h.right_on = true
 	h.left_on = true
+	h.lweight = 1.0
+	h.wrist_line = 0.0
 	h.pitch = 0.0
 	h.side = rt
 	h.twist = 0.0

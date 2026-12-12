@@ -31,7 +31,7 @@ var _feed: Array = []            # Vila online: abates (nome, você abateu?, hor
 var b_arsenal: Button            # treino: abrir a lojinha (Arsenal) perto do balcão
 var b_revive: Button             # perto de parceiro caído: segurar para reanimar
 var b_emote: Button              # segurar: abre a roda de emotes
-var b_cancel: Button             # X: cancelar o tiro da sniper
+var b_cancel: Button             # X: cancelar o tiro da sniper ou da escopeta
 var b_swap: Button               # botão extra de alternar arma (configurações: Ativado)
 var b_ping: Button               # marcar / mensagens táticas
 var b_eagle: Button              # águia: reconhecimento (mostra a recarga)
@@ -43,7 +43,7 @@ var pwheel: Control
 var _ping_t := -1
 var _auto_ads := false           # a mira foi aberta pelo botão de atirar (fecha ao soltar)
 var _wait_fire := false          # "focar e atirar": espera a mira abrir para atirar
-var _snipe := false              # sniper focando (o tiro sai ao soltar)
+var _snipe := false              # sniper ou escopeta focando (o tiro sai ao soltar)
 var _snipe_cancel := false
 var _wait_t := 0.0
 const ADS_OPEN := 0.3
@@ -148,7 +148,7 @@ func setup(p, h) -> void:
 	hud.lay(b_fire2, "fire2")
 	hud.tb(b_fire2, {"down": func(): gun.press(true), "up": func(): gun.press(false)})    # auxiliar: só atira
 	hud.img(b_fire2, "tiro2")
-	# X para cancelar o tiro da sniper (aparece enquanto segura o botão de atirar no modo focar)
+	# X para cancelar o tiro da sniper ou da escopeta (aparece enquanto segura o botão de atirar no modo focar)
 	b_cancel = hud._ibtn(self, "close", 70.0)
 	hud._corner(b_cancel, 1, 1, Vector2(-245, -470))      # grudado em cima do botão de atirar
 	hud.lay(b_cancel, "fire", true)
@@ -519,7 +519,8 @@ func next_weapon() -> void:
 ##  0 Apenas atirar: só atira (mira aberta só se o jogador abriu)
 ##  1 Focar atirando: abre a mira e já atira junto
 ##  2 Focar e atirar: abre a mira e só começa a atirar quando ela termina de abrir
-## Sniper nos modos 1 e 2: segurar só foca; o tiro sai ao soltar; o X cancela.
+## Sniper e escopeta (12) nos modos 1 e 2: segurar só foca; o tiro sai ao soltar; o X cancela. As outras (pistola
+## também, que é automática) atiram sem parar enquanto segura, até acabar o pente ou soltar.
 func _fire_on() -> void:
 	var mode := int(Game.settings.get("fire_mode", 0))
 	if mode == 0 or not gun.has_weapon():
@@ -533,7 +534,7 @@ func _fire_on() -> void:
 	_auto_ads = not gun.ads
 	gun.ads = true
 	var W: Dictionary = DZItems.WEAPONS.get(String(player.inv.weapon().id), {})
-	if String(W.get("kind", "")) == "sniper":
+	if String(W.get("kind", "")) in ["sniper", "shotgun"]:
 		_snipe = true
 		_snipe_cancel = false
 		b_cancel.visible = true
@@ -569,14 +570,14 @@ func _fire_off() -> void:
 		_auto_ads = false
 		gun.ads = false
 
-## X: desiste do tiro da sniper (a mira continua aberta até soltar)
+## X: desiste do tiro da sniper ou da escopeta (a mira continua aberta até soltar)
 func _cancel_snipe() -> void:
 	if _snipe:
 		_snipe_cancel = true
 		b_cancel.visible = false
 		gun.ads = false                       # cancelou com outro dedo: a mira fecha na hora
 
-## arrastando o dedo do botão de atirar até o X (sniper focando): acende o X e não gira a câmera
+## arrastando o dedo do botão de atirar até o X (sniper ou escopeta focando): acende o X e não gira a câmera
 func snipe_drag(pos: Vector2) -> bool:
 	if not _snipe or not b_cancel.visible:
 		return false

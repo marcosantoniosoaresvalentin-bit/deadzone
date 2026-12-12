@@ -56,14 +56,21 @@ const TRONCO := preload("res://scripts/tronco_frente.gd")
 const ROUPA := 2.5                # cm: roupa por cima da pele (camiseta solta, colete)
 const RH_AT := Vector3(0.022, 0.032, 0.07)   # pulso direito no espaço da arma longa: atrás e acima da empunhadura (m)
 
-## pistola numa mão só (a direita), igual no jogador, nos bots, nos outros jogadores e na vitrine. Baixa (aw = 0): o
+## pistola, igual no jogador, nos bots, nos outros jogadores e na vitrine. Baixa (aw = 0), numa mão só (a direita): o
 ## pulso fica onde a animação põe a mão direita (a arma anda e balança junto com o passo e com a corrida), a boca para
-## a frente e para baixo; levantada (aw = 1): o braço direito estendido do ombro para a mira, a mão um pouco para dentro.
+## a frente e para baixo; levantada (aw = 1), com as duas mãos como na vida real: a arma na frente do meio do peito, os
+## braços quase esticados, e a mão esquerda abraça a direita (quanto ela vai: pistol_left; a pegada: weapon_grip "VG").
 ## Devolve {"b": base da arma, "o": empunhadura, "dir": para onde a boca aponta, "pole": para onde o cotovelo aponta}
 const P1_FWD := 0.8               # baixa: quanto a boca vai para a frente do antebraço (1 = 45 graus)
 const P1_OUT := 0.04              # baixa: a mão um pouco para fora (m), a arma não entra na perna
-const P1_REACH := 0.41            # levantada: do ombro ao pulso (m), o cotovelo quase reto
-const P1_IN := 0.06               # levantada: a mão vem para dentro (m), para a frente do peito
+const P2_REACH := 0.47            # levantada: do meio dos ombros à empunhadura (m), na direção da mira
+const P2_DOWN := 0.06             # levantada: a empunhadura abaixo da linha da mira que sai do meio dos ombros (m)
+const P2_RIGHT := 0.02            # levantada: um pouco para a direita (m), na frente do olho direito
+const REACH_OK := 0.95            # braço na arma: até onde estica sem travar o cotovelo (fração do braço inteiro)
+## pistola: quanto a mão esquerda vai na arma (0 a 1) com a arma levantando (aw); baixa ela fica solta
+static func pistol_left(aw: float) -> float:
+	return smoothstep(0.45, 0.95, aw)
+
 static func pistol_one(sk: Skeleton3D, fwd: Vector3, aim_dir: Vector3, aw: float) -> Dictionary:
 	var up := Vector3.UP
 	var ia := sk.find_bone("RightArm")
@@ -89,7 +96,12 @@ static func pistol_one(sk: Skeleton3D, fwd: Vector3, aim_dir: Vector3, aw: float
 	var B := Basis(right, right.cross(dir).normalized(), -dir)
 	var aim_rt := aim_dir.cross(up)
 	aim_rt = aim_rt.normalized() if aim_rt.length() > 0.05 else rt
-	var w := (wr + rt * P1_OUT).lerp(sh + aim_dir * P1_REACH - aim_rt * P1_IN, s)
+	var aim_up := aim_rt.cross(aim_dir).normalized()
+	# levantada: a empunhadura na frente do meio dos ombros (as duas mãos alcançam), o pulso direito atrás dela
+	var il := sk.find_bone("LeftArm")
+	var shl := X * sk.get_bone_global_pose(il).origin if il >= 0 else sh - rt * 0.36
+	var g2 := (sh + shl) * 0.5 + aim_dir * P2_REACH - aim_up * P2_DOWN + aim_rt * P2_RIGHT
+	var w := (wr + rt * P1_OUT).lerp(g2 + B * RH_AT, s)
 	# cotovelo: baixa, para onde a animação deixa; levantada, para baixo e um pouco para fora
 	var pl := el - (sh + wr) * 0.5
 	var pole_low := pl.normalized() if pl.length() > 0.005 else -up
@@ -188,6 +200,13 @@ var lgrip_local := Transform3D.IDENTITY
 var lgrip_on := 0.0               # 0 = alvos de lh/ldir/lpalm, 1 = palma exatamente em lgrip_local
 var lpalm_node: Node3D = null     # recebe onde ficou a palma esquerda (mesmos eixos): tampa e comprimidos na mão
 var rweight := 1.0                # braço direito: 0 = só a animação, 1 = no alvo (mistura osso a osso)
+## pulso reto (pistola levantada): 0 = o cotovelo vai para "rpole"/"lpole", 1 = para o lado em que o antebraço sai na
+## linha da mão (o punho não dobra para baixo quando os braços sobem dos ombros até a arma)
+var wrist_line := 0.0
+## quanto falta para cada mão chegar no alvo (m; positivo = braço quase esticado sem alcançar, negativo = folga),
+## medido no último cálculo de cada braço: a pistola na mira chega para perto do olho até as duas alcançarem (gun.gd)
+var rgap := 0.0
+var lgap := 0.0
 var hand_len := 0.09              # do punho até a junta do dedo médio (m), medido nos ossos
 # arma com pegada por contato (armas com "GA" em items.gd): o que cada mão agarra, no mundo. Cilindro elíptico:
 # {o: centro da base, ax: eixo (unitário), len: comprimento, ref: direção do semi-eixo a, a, b (m)}. Vazio = dedos
@@ -200,6 +219,8 @@ var lslide_ax := Vector3.ZERO
 var lslide := 0.0
 var contact := true               # dedos fecham até encostar (bots longe: curvatura fixa, mais leve)
 var rtrig := Vector3.ZERO          # ponta do indicador direito no gatilho (mundo; zero = sem ponto)
+var rtrig_k := 0.7                 # indicador no gatilho: quanto a última junta dobra junto com a do meio ("GJ")
+var rtrig_s := -1.0                # indicador reto apontando para rtrig ("GS": curvinha natural na junta do meio, graus; < 0 = dobra até o gatilho)
 var rthumb := Vector3.ZERO         # ponta do polegar direito (lado esquerdo do punho)
 var lthumb := Vector3.ZERO         # ponta do polegar esquerdo (lado esquerdo do guarda-mão)
 var _shape_f := -10               # quadro em que as formas foram postas (outra pose na mão = formas velhas)
@@ -505,6 +526,11 @@ func _ik2(sk: Skeleton3D, s: String, target: Vector3, pole: Vector3) -> bool:
 	var L1 := A.distance_to(B)
 	var L2 := B.distance_to(C)
 	var v := target - A
+	var gap := (v.length() - (L1 + L2) * REACH_OK) * sk.global_transform.basis.get_scale().x
+	if s == "Right":
+		rgap = gap
+	else:
+		lgap = gap
 	var d := clampf(v.length(), absf(L1 - L2) + 0.01, (L1 + L2) * 0.998)
 	var vn := v.normalized()
 	var p := pole - vn * pole.dot(vn)
@@ -520,8 +546,31 @@ func _ik2(sk: Skeleton3D, s: String, target: Vector3, pole: Vector3) -> bool:
 	_aim_bone(sk, ie, C2 - B2, (A + vn * d) - B2)
 	return true
 
+## com "wrist_line": para onde o cotovelo dobra para o antebraço sair na linha da mão (o cotovelo ideal fica um
+## antebraço atrás do punho, na direção da mão; o cálculo de 2 ossos põe o cotovelo o mais perto que der dele)
+func _line_pole(sk: Skeleton3D, s: String, target: Vector3, hdir: Vector3, pole: Vector3) -> Vector3:
+	if wrist_line <= 0.001 or hdir.length() < 1e-4:
+		return pole
+	var ia := _bone(sk, s + "Arm")
+	var ie := _bone(sk, s + "ForeArm")
+	var ih := _bone(sk, s + "Hand")
+	if ia < 0 or ie < 0 or ih < 0:
+		return pole
+	var A := sk.get_bone_global_pose(ia).origin
+	var vn := (target - A).normalized()
+	var L2 := sk.get_bone_global_pose(ie).origin.distance_to(sk.get_bone_global_pose(ih).origin)
+	var e := target - hdir.normalized() * L2 - A
+	e -= vn * e.dot(vn)
+	var p0 := pole - vn * pole.dot(vn)
+	if e.length() < 1e-4:
+		return pole
+	if p0.length() < 1e-4:
+		return e
+	var m := p0.normalized().lerp(e.normalized(), clampf(wrist_line, 0.0, 1.0))
+	return m if m.length() > 1e-3 else e
+
 func _arm(sk: Skeleton3D, s: String, target: Vector3, hdir: Vector3, pole: Vector3, across: Vector3) -> void:
-	if not _ik2(sk, s, target, pole):
+	if not _ik2(sk, s, target, _line_pole(sk, s, target, hdir, pole)):
 		return
 	var ih := _bone(sk, s + "Hand")
 	var im := _bone(sk, s + "HandMiddle1")
@@ -680,7 +729,8 @@ func _wrap(sk: Skeleton3D, fg: String, base: Vector3, ax: Vector3, palm: Vector3
 static func _ptv(v: Array) -> Vector3:
 	return Vector3(0.0, float(v[1]) / 100.0, -float(v[0]) / 100.0)
 
-## testes: valores que substituem os de items.gd na pegada (calibrar sem mexer na tabela)
+## testes: valores que substituem os de items.gd na pegada (calibrar sem mexer na tabela); gun.gd também lê daqui
+## "ER" e "IF" (olho e zoom da mira) e "WL" (pulso reto, wrist_line)
 static var tune := {}
 
 ## alvos das mãos numa arma com o formato do punho ("GA", "GW") e do guarda-mão ("HG") em items.gd.
@@ -715,6 +765,9 @@ func weapon_grip(T: Transform3D, W0: Dictionary, left := true) -> bool:
 	var K := C + fp * float(gk[0]) / 100.0 + rt * float(gk[1]) / 100.0
 	var phi := deg_to_rad(float(W.get("GP", 12.0)))
 	var l := (fp * cos(phi) + rt * sin(phi)).normalized()
+	# "GL": a mão levanta (graus) em volta dos nós dos dedos: o punho desce para trás da empunhadura e o antebraço sai
+	# na linha da mão (pistola: os braços sobem dos ombros até a arma na altura do olho)
+	l = l.rotated(rt, deg_to_rad(float(W.get("GL", 0.0))))
 	rh = K - l * hand_len
 	rdir = l
 	racross = -u
@@ -722,6 +775,8 @@ func weapon_grip(T: Transform3D, W0: Dictionary, left := true) -> bool:
 	# ponta do indicador no gatilho e do polegar no lado esquerdo do punho ([x, y, lado] em cm, como G)
 	var gi: Array = W.get("GI", [])
 	rtrig = T * (_ptv(gi) - G + Vector3(float(gi[2]) / 100.0, 0.0, 0.0)) if gi.size() == 3 else Vector3.ZERO
+	rtrig_k = float(W.get("GJ", 0.7))
+	rtrig_s = float(W.get("GS", -1.0))
 	var gt: Array = W.get("GT", [])
 	rthumb = T * (_ptv(gt) - G + Vector3(float(gt[2]) / 100.0, 0.0, 0.0)) if gt.size() == 3 else Vector3.ZERO
 	if dbg:
@@ -740,15 +795,24 @@ func weapon_grip(T: Transform3D, W0: Dictionary, left := true) -> bool:
 		if W.has("VS"):
 			vtop += rt * float(W.VS) / 100.0
 			vbot += rt * float(W.VS) / 100.0
+		var vc := (float(W.get("VC", (float(vg[1]) + float(vg[3])) * 0.5)) - float(vg[3])) / (float(vg[1]) - float(vg[3]))
+		var VCp := vbot.lerp(vtop, vc)
+		# "VL": a mão esquerda levanta (graus) em volta do lado da arma: o punho esquerdo desce e o antebraço vem de baixo
+		# na linha da mão. "VLC": quanto desse giro leva junto o eixo que os dedos abraçam (os dedos da esquerda cruzam os
+		# da direita na diagonal, como na pegada de verdade com o punho de apoio virado para baixo)
+		var vl := deg_to_rad(float(W.get("VL", 0.0)))
+		var vlc := clampf(float(W.get("VLC", 0.0)), 0.0, 1.0)
+		if vl != 0.0 and vlc > 0.0:
+			vtop = VCp + (vtop - VCp).rotated(rt, vl * vlc)
+			vbot = VCp + (vbot - VCp).rotated(rt, vl * vlc)
 		var vu := (vtop - vbot).normalized()
 		var vfp := (fw - vu * fw.dot(vu)).normalized()
 		var vw: Array = W.get("VW", [1.6, 1.35])
-		var vc := (float(W.get("VC", (float(vg[1]) + float(vg[3])) * 0.5)) - float(vg[3])) / (float(vg[1]) - float(vg[3]))
-		var VCp := vbot.lerp(vtop, vc)
 		var vk: Array = W.get("VK", [0.6, 2.85])
 		var KV := VCp + vfp * float(vk[0]) / 100.0 - rt * float(vk[1]) / 100.0
 		var vph := deg_to_rad(float(W.get("VP", 0.0)))
 		var lv := (vfp * cos(vph) - rt * sin(vph)).normalized()
+		lv = lv.rotated(rt, vl * (1.0 - vlc))
 		lh = KV - lv * hand_len
 		ldir = lv
 		lacross = -vu
@@ -866,9 +930,11 @@ func _wrap_shape(sk: Skeleton3D, s: String, sh: Dictionary, trig: bool, thumb_t 
 			else:
 				_fix_f(sk, row, palm, ib, [0.6, 0.6, 0.5])
 		elif fi == 1 and trig:
-			# indicador no gatilho
-			if trig_t != Vector3.ZERO:
-				_reach_f(sk, row, palm, ib, trig_t, 1.0, 0.7, 1.6)
+			# indicador no gatilho (pistola: reto, deitado na arma na direção do gatilho)
+			if trig_t != Vector3.ZERO and rtrig_s >= 0.0:
+				_straight_f(sk, row, palm, ib, trig_t, deg_to_rad(rtrig_s))
+			elif trig_t != Vector3.ZERO:
+				_reach_f(sk, row, palm, ib, trig_t, 1.0, rtrig_k, 1.6)
 			else:
 				_fix_f(sk, row, palm, ib, [0.22, 0.55, 0.35])
 		else:
@@ -995,6 +1061,39 @@ func _slide(sk: Skeleton3D, t: Vector3, ax: Vector3, most: float) -> Vector3:
 	if dbg:
 		dbg_w["slide"] = sl * sk.global_transform.basis.get_scale().x
 	return t - ax * sl
+
+## ponta do dedo (espaço do esqueleto) pela direção do osso da ponta: a falange da ponta sai pelo mesmo eixo local
+## que o osso de antes usa para chegar no filho (_tip_row só estica a linha das juntas 2 e 3, sem a dobra da última)
+func _tip_real(sk: Skeleton3D, row: Array) -> Vector3:
+	if int(row[3]) >= 0:
+		return sk.get_bone_global_pose(row[3]).origin
+	var p2 := sk.get_bone_global_pose(row[1])
+	var p3 := sk.get_bone_global_pose(row[2])
+	var ld := p2.basis.inverse() * (p3.origin - p2.origin)
+	return p3.origin + (p3.basis * ld) * 0.8
+
+## dedo reto apontando para um ponto (indicador da pistola deitado na arma, na direção do gatilho, sem precisar
+## chegar nele): cada falange fica na linha da anterior, só com uma curvinha natural "curl" na junta do meio (metade
+## na da ponta) para o lado da palma, e a junta 1 gira para o dedo apontar para o ponto. O dedo fica do tamanho dele
+func _straight_f(sk: Skeleton3D, row: Array, palm: Vector3, ib: Basis, tgt: Vector3, curl: float) -> void:
+	var i1: int = row[0]
+	var i2: int = row[1]
+	var i3: int = row[2]
+	if i1 < 0 or i2 < 0 or i3 < 0:
+		return
+	var X := sk.global_transform
+	var b1 := X * sk.get_bone_global_pose(i1).origin
+	var b2 := X * sk.get_bone_global_pose(i2).origin
+	var b3 := X * sk.get_bone_global_pose(i3).origin
+	var d1 := b2 - b1
+	var hx := d1.cross(palm)
+	if hx.length() < 1e-5:
+		return
+	var h := hx.normalized()
+	_aim_bone(sk, i2, ib * (b3 - b2), ib * d1.rotated(h, curl))
+	b3 = X * sk.get_bone_global_pose(i3).origin
+	_aim_bone(sk, i3, ib * (X * _tip_real(sk, row) - b3), ib * (b3 - b2).rotated(h, curl * 0.5))
+	_aim_bone(sk, i1, ib * (X * _tip_real(sk, row) - b1), ib * (tgt - b1))
 
 ## dedo com a ponta num ponto da arma (indicador no gatilho, polegar do lado da peça): fecha as juntas 2 e 3
 ## (na proporção k) até a ponta ficar à mesma distância da junta 1 que o ponto, depois gira a junta 1 para a

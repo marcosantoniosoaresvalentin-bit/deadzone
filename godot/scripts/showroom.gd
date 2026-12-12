@@ -46,6 +46,7 @@ var _hold                          # hold.gd no esqueleto do personagem
 var _sk: Skeleton3D
 var _alvo: Node3D                  # alvos de tiro (só na vista pela mira)
 var _look := Vector2.ZERO          # mira: olhar em volta arrastando [para o lado, para cima] (rad)
+var _pull := 0.0                   # pistola na mira: quanto ela chega para perto do olho (m) para as mãos alcançarem
 var _spin_keep := 0.0              # giro do personagem antes de mirar (volta igual)
 var _fading := false
 const EYE := Vector3(0.0, 1.55, 1.0)     # olho na mira só da arma (em cima da plataforma, olhando para os alvos)
@@ -559,7 +560,6 @@ func _anim(n: String) -> void:
 
 ## a arma e os braços neste quadro
 func _pose(dt: float) -> void:
-	_body_cam(kind == "armado" and sight and DZItems.WEAPONS.has(gun_w) and String(DZItems.WEAPONS[gun_w].kind) == "pistol")
 	if kind == "armado":
 		_armed(dt)
 	elif kind == "arma" and sight and _gn:
@@ -585,7 +585,9 @@ func _armed(dt: float) -> void:
 	var grip: Vector3
 	var dir: Vector3
 	var right: Vector3
-	var p1_pole := Vector3.ZERO      # pistola (só na mão direita): para onde o cotovelo aponta
+	var p1_pole := Vector3.ZERO      # pistola: para onde o cotovelo direito aponta
+	# pistola na mira olhando para cima: chega para perto do olho até as mãos alcançarem (como na partida, gun.gd)
+	_pull = clampf(_pull + maxf(h.rgap, h.lgap) * 0.4, 0.0, 0.14) if pistol and sight else 0.0
 	if sight:
 		var eye := _bw("Head") + fwd * 0.03 + up * 0.07
 		var cb := _look_basis(fwd, false)
@@ -597,7 +599,7 @@ func _armed(dt: float) -> void:
 		right = B.x
 		p1_pole = (right * 0.5 - up).normalized()
 	elif pistol:
-		# pistola numa mão só (a direita), baixa como na partida: na mão onde a animação deixa (hold.gd, pistol_one)
+		# pistola baixa numa mão só (a direita), como na partida: na mão onde a animação deixa (hold.gd, pistol_one)
 		var P := HOLD.pistol_one(_sk, fwd, fwd, 0.0)
 		B = P.b
 		grip = P.o
@@ -645,14 +647,18 @@ func _armed(dt: float) -> void:
 		h.ldir = B * Vector3(0.45, -0.6, -0.65).normalized()
 		h.lacross = B * Vector3(0.0, -0.9, 0.4).normalized()
 	h.lpole = -right * 0.5 - up
+	# pistola: baixa, a mão esquerda solta; mirando, as duas mãos (a esquerda abraça a direita), como na partida
+	var two: bool = not pistol or sight
 	if W.has("GA"):
-		h.weapon_grip(T, W, not pistol)
+		h.weapon_grip(T, W, two)
 	if sight and pistol and not W.has("GA"):
 		var dn := B.y * 0.028                     # pistola antiga na mira: as mãos um pouco abaixo, deixando ver as miras
 		h.rh -= dn
 		h.lh -= dn
 	h.right_on = true
-	h.left_on = not pistol                        # pistola: a mão esquerda solta
+	h.left_on = two
+	h.lweight = 1.0
+	h.wrist_line = 1.0 if pistol and sight else 0.0     # pistola na mira: pulso reto (hold.gd)
 	h.pitch = asin(clampf(dir.y, -1.0, 1.0)) if sight else 0.0
 	if h.pitch < 0.0:
 		h.pitch *= 0.6
@@ -660,31 +666,12 @@ func _armed(dt: float) -> void:
 	h.hide_head = sight
 	h.amount = move_toward(float(h.amount), 1.0, dt * 8.0)
 
-## mira da pistola com o personagem: a câmera não desenha o corpo, só a arma e a mira (como na partida, gun.gd
-## _pistol_view); a roupa trocada também vai para a camada do corpo
-const BODY_LAYER := 1 << 18
-var _body_off := false
-func _body_cam(on: bool) -> void:
-	if cam == null:
-		return
-	if on and ch != null:
-		_body_layer(ch)
-	if on != _body_off:
-		_body_off = on
-		cam.cull_mask = (cam.cull_mask & ~BODY_LAYER) if on else (cam.cull_mask | BODY_LAYER)
-
-static func _body_layer(n: Node) -> void:
-	for c in n.get_children():
-		if c is VisualInstance3D and (c as VisualInstance3D).layers == 1:
-			(c as VisualInstance3D).layers = BODY_LAYER
-		_body_layer(c)
-
 ## mira de ferro (gun.gd _iron_pose): o olho atrás da alça, com a alça, a massa e o centro da vista na mesma linha
 func _iron(cb: Basis, eye: Vector3) -> Dictionary:
 	var W: Dictionary = DZItems.WEAPONS[gun_w]
 	var L := DZModels.sight_line(gun_w)
 	var e: Vector3 = (L.rear as Vector3) if not L.is_empty() else _pt(W.S)
-	e.z += float(W.get("ER", 44.0 if W.kind == "pistol" else 17.0)) / 100.0
+	e.z += float(W.get("ER", 44.0 if W.kind == "pistol" else 17.0)) / 100.0 - (_pull if kind == "armado" else 0.0)
 	return {"b": cb, "o": eye - cb * (e - _pt(W.G))}
 
 ## para onde a câmera da mira olha: a frente (fwd) mais o olhar em volta (yaw = também para o lado)

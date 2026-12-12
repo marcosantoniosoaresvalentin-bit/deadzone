@@ -177,6 +177,7 @@ var _cl_one := false                              # um por um (luneta)
 var _cl_ev := 0                                   # sons, estojo e carregador vazio já feitos
 var _cl_spent := false                            # o estojo do último tiro está na câmara (sai quando o ferrolho abre)
 var iron_w := 0.0                # 1 = mirando pela mira de ferro (ou holográfica) no olho
+var p1_pull := 0.0               # pistola na mira: quanto ela chega para perto do olho (m) para as mãos alcançarem
 var aim_point := Vector3.ZERO
 var throw_key := ""            # granada na mão
 var cook_t := -1.0             # pino puxado (ou pano aceso) há quanto tempo; -1 = ainda não
@@ -394,7 +395,7 @@ func iron() -> bool:
 func ads_fov() -> float:
 	if iron():
 		# mira de ferro (campo de visão da própria arma) ou holográfica: um leve zoom
-		return (52.0 if zoom() > 1.01 else float(inv.weapon_data().get("IF", 52.0))) / zoom()
+		return (52.0 if zoom() > 1.01 else float(HOLD.tune.get("IF", inv.weapon_data().get("IF", 52.0)))) / zoom()
 	return clampf(60.0 / zoom(), 7.0, 60.0)
 
 func has_weapon() -> bool:
@@ -667,9 +668,7 @@ func _process_dz(dt: float) -> void:
 		_skin_tick()
 	# cabeça some com a câmera no olho, ou com a câmera passando perto dela (abrindo a mira, encostada na parede):
 	# o cabelo comprido da personagem feminina não atravessa a tela
-	_pistol_view(dt)
-	# (na mira da pistola a câmera nem desenha o corpo: a cabeça fica, e a sombra continua com ela)
-	hold.hide_head = not _body_off and (((player.hands_fp() or iron_w > 0.01) and player.fp > 0.3) or player.cam_near_head())
+	hold.hide_head = ((player.hands_fp() or iron_w > 0.01) and player.fp > 0.3) or player.cam_near_head()
 	if _aux != null and _aux.visible and not (stow and player.hands_fp()):
 		_aux.visible = false
 	hold.grip_node = null
@@ -678,6 +677,7 @@ func _process_dz(dt: float) -> void:
 	hold.lslide = 0.0
 	hold.ltip_on = 0.0
 	hold.lweight = 1.0
+	hold.wrist_line = 0.0
 	hold.lbend = -1.0
 	hold.lfingers = NO_FINGERS
 	hold.lpinch_on = 0.0
@@ -933,34 +933,6 @@ func _scope_view(dt: float) -> void:
 	scope_lens = {"c": c2, "r": r2, "ro": r2, "key": key, "w": scope_w, "sh": float(sm.get_meta("shadow", 0.15)),
 		"vp": scope_vp}
 
-## mira da pistola: a câmera não desenha o corpo (as mãos e os braços na frente chamavam mais atenção que a mira), só
-## a arma e a mira. O corpo continua lá: a sombra e os outros jogadores veem a pistola na mão direita certinho.
-## Como a luneta (player.gd, model.visible), some com a câmera a partir de 60% do caminho até o olho
-const BODY_LAYER := 1 << 18       # camada do corpo do jogador e do que ele veste (a câmera normal desenha todas)
-var _body_off := false
-var _body_t := 0.0
-func _pistol_view(dt: float) -> void:
-	var cam: Camera3D = player.cam
-	if cam == null:
-		return
-	var on: bool = iron_w > 0.01 and player.fp >= 0.6 and not player.hands_fp() and has_weapon() \
-		and String(inv.weapon_data().get("kind", "")) == "pistol"
-	if on:
-		# roupa, colete ou mochila trocados na mira também vão para a camada do corpo
-		_body_t -= dt
-		if _body_t <= 0.0 or not _body_off:
-			_body_t = 0.4
-			_body_layer(player.model)
-	if on != _body_off:
-		_body_off = on
-		cam.cull_mask = (cam.cull_mask & ~BODY_LAYER) if on else (cam.cull_mask | BODY_LAYER)
-
-static func _body_layer(n: Node) -> void:
-	for c in n.get_children():
-		if c is VisualInstance3D and (c as VisualInstance3D).layers == 1:
-			(c as VisualInstance3D).layers = BODY_LAYER
-		_body_layer(c)
-
 ## posição da arma e dos braços
 func _place(dt: float, armed: bool) -> void:
 	if hold == null:
@@ -1039,15 +1011,18 @@ func _place(dt: float, armed: bool) -> void:
 	var stock: float = _stock[w.id]
 	var pistol: bool = W.kind == "pistol"
 	var p1_pole := Vector3.ZERO      # pistola: para onde o cotovelo direito aponta
-	var p1_left := 0.0               # pistola: quanto a mão esquerda vai na arma (só trocando o pente)
+	var p1_left := 0.0               # pistola: quanto a mão esquerda vai na arma (levantada ou trocando o pente)
+	var p1_line := 0.0               # pistola levantada: pulso reto (hold.gd, wrist_line)
 	if pistol:
-		# pistola numa mão só (a direita): baixa, a mão fica onde a animação põe (a arma anda e balança com o passo);
-		# levantada, o braço direito estendido para a mira (hold.gd, pistol_one). A esquerda fica solta
+		# pistola: baixa, numa mão só (a mão fica onde a animação põe, a arma anda e balança com o passo); levantada,
+		# com as duas mãos, a esquerda abraçando a direita (hold.gd, pistol_one e pistol_left)
 		var P := HOLD.pistol_one(skel, fwd_m, aim_dir, aim_w)
 		B = P.b
 		grip = P.o
 		dir = P.dir
 		p1_pole = P.pole
+		p1_left = HOLD.pistol_left(aim_w)
+		p1_line = p1_left
 		if reloading:
 			# trocando o pente: a arma vem para a frente do peito e a mão esquerda vem ajudar; a boca sobe e o topo gira
 			# para a direita (o poço do pente fica de frente para a mão esquerda que vem de baixo)
@@ -1062,7 +1037,8 @@ func _place(dt: float, armed: bool) -> void:
 			grip = grip.lerp(cg, rk)
 			dir = dir.slerp(aim_dir, rk).normalized()
 			p1_pole = p1_pole.lerp(cr * 0.7 - up, rk).normalized()
-			p1_left = rk
+			p1_left = maxf(p1_left, rk)
+			p1_line *= 1.0 - rk
 		right = dir.cross(up).normalized()
 		wup = right.cross(dir).normalized()
 	else:
@@ -1099,6 +1075,12 @@ func _place(dt: float, armed: bool) -> void:
 	if ct > 0.0:
 		B = Basis(dir, 0.32 * ct) * B
 		grip += (-up * 0.07 + right * 0.02) * ct
+	# pistola na mira olhando para cima: os braços esticados não alcançam a arma no lugar de sempre (hold.gd mede quanto
+	# falta, rgap e lgap); ela chega para perto do olho pela linha da mira só o que faltar e volta olhando reto
+	if pistol and iron_w > 0.001:
+		p1_pull = clampf(p1_pull + maxf(hold.rgap, hold.lgap if p1_left > 0.5 else -1.0) * 0.4, 0.0, 0.14)
+	else:
+		p1_pull = 0.0
 	if iron_w > 0.001:
 		var IB := _iron_pose(w.id, W, G)
 		if not IB.is_empty():
@@ -1157,6 +1139,8 @@ func _place(dt: float, armed: bool) -> void:
 		hold.ldir = B * Vector3(0.45, -0.6, -0.65).normalized()
 		hold.lacross = B * Vector3(0.0, -0.9, 0.4).normalized()
 	hold.lpole = -right * 0.5 - up
+	# pistola levantada com as duas mãos: os cotovelos vão para onde os antebraços saem na linha das mãos (pulso reto)
+	hold.wrist_line = p1_line * float(HOLD.tune.get("WL", 1.0))
 	# armas com o formato do punho e do guarda-mão em items.gd: as mãos agarram de verdade (palma encostada,
 	# dedos fechando até encostar na arma); recarregando, a mão esquerda fica com o movimento de trocar o pente
 	if W.has("GA"):
@@ -1164,7 +1148,7 @@ func _place(dt: float, armed: bool) -> void:
 		var brk: bool = reloading and W.has("AB")
 		var mgr: bool = reloading and W.has("MP")
 		var clr: bool = reloading and W.has("CL")
-		hold.weapon_grip(wnode.global_transform, W, (not reloading or brk or mgr or clr) and not (pistol and not reloading))
+		hold.weapon_grip(wnode.global_transform, W, (not reloading or brk or mgr or clr) and not (pistol and p1_left <= 0.001))
 		if mgr and W.has("MD"):
 			_pmag_hand(W, G, fwd_m)
 		elif mgr:
@@ -1198,7 +1182,7 @@ func _place(dt: float, armed: bool) -> void:
 		hold.rh -= dn
 		hold.lh -= dn
 	hold.right_on = true
-	# pistola: a mão esquerda fica solta (só a animação), e só vem para trocar o pente
+	# pistola baixa: a mão esquerda fica solta (só a animação); levantada ou trocando o pente, vem para a arma
 	hold.left_on = not pistol or p1_left > 0.001
 	if pistol:
 		hold.lweight = p1_left
@@ -1225,7 +1209,7 @@ func _iron_pose(id: String, W: Dictionary, G: Vector3) -> Dictionary:
 	var Bc := ct.basis.orthonormalized()
 	var pistol: bool = W.kind == "pistol"
 	var eye: Vector3 = L.rear
-	eye.z += float(W.get("ER", 44.0 if pistol else 17.0)) / 100.0
+	eye.z += float(HOLD.tune.get("ER", W.get("ER", 44.0 if pistol else 17.0))) / 100.0 - (p1_pull if pistol else 0.0)
 	if zoom() > 1.01 and W.R != null:
 		# holográfica: o olho no meio da janela e sempre à mesma distância atrás dela (a janela fica do mesmo tamanho em
 		# todas as armas); a altura e a distância vêm do próprio modelo (tools/build_holo.gd)
