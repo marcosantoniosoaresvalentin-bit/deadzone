@@ -22,6 +22,9 @@ uniform bool skinned = false;
 uniform vec3 line_col : source_color = vec3(0.0);
 uniform vec3 under_mid : source_color = vec3(0.055, 0.04, 0.047);   // embaixo: meio
 uniform vec3 under_edge : source_color = vec3(0.47, 0.055, 0.063);  // embaixo: pontas e bordo de fuga
+// efeito animado da skin lendária: 1 = sol nascente (raios finos girando em volta do sol no meio do bordo de
+// fuga, ondas de luz saindo dele, o sol pulsando e estrelas piscando nas pontas)
+uniform float fx = 0.0;
 varying vec2 cuv;
 varying float outw;   // > 0: face de fora (em cima) do velame
 
@@ -60,11 +63,34 @@ void fragment() {
 		float orange = smoothstep(0.25, 0.45, t.g) * step(0.3, sat);
 		col = mix(colB, mix(colA, colA * 0.78 + colB * 0.12, orange), smoothstep(0.2, 0.45, sat));
 	}
+	vec3 fxe = vec3(0.0);
 	if (skinned) {
 		if (lines) {
 			col = mix(t, line_col, 0.85);
 		} else if (outw * (FRONT_FACING ? 1.0 : -1.0) > 0.0) {
 			col = texture(skin_tex, cuv).rgb;             // desenho só em cima
+			if (fx > 0.5) {
+				// sol: centro e raio iguais aos da arte (tools/make_chutes_lote3.py), em unidades da corda
+				vec2 q = vec2((cuv.x - 0.5) * 3.5556, cuv.y - 1.0417);
+				float r = length(q);
+				float a = atan(q.x, -q.y);
+				float fade = smoothstep(0.24, 0.42, r) * (1.0 - smoothstep(0.8, 1.9, r));
+				float raios = pow(0.5 + 0.5 * sin(a * 14.0 + TIME * 0.3), 10.0);
+				float raios2 = pow(0.5 + 0.5 * sin(a * 23.0 - TIME * 0.22 + 1.3), 14.0);
+				float onda = 0.6 + 0.4 * sin(r * 16.0 - TIME * 1.4);
+				float luz = (raios * 0.7 + raios2 * 0.45) * fade * onda;
+				float nucleo = 1.0 - smoothstep(0.2, 0.3, r);
+				float pulso = 0.75 + 0.25 * sin(TIME * 1.7);
+				col += vec3(1.0, 0.78, 0.42) * luz * 0.35;
+				fxe = vec3(1.0, 0.72, 0.32) * (luz * 0.55 + nucleo * pulso * 0.9);
+				// estrelas piscando longe do sol
+				vec2 g = cuv * vec2(150.0, 42.0);
+				vec2 cel = floor(g);
+				float h = fract(sin(dot(cel, vec2(12.9898, 78.233))) * 43758.5453);
+				float pis = step(0.965, h) * pow(0.5 + 0.5 * sin(TIME * (2.0 + h * 3.0) + h * 60.0), 6.0);
+				float pt = 1.0 - smoothstep(0.06, 0.2, length(fract(g) - 0.5));
+				fxe += vec3(1.0, 0.95, 0.85) * pis * pt * smoothstep(1.25, 1.6, r) * 1.6;
+			}
 		} else {
 			// embaixo: só o fundo liso da skin (uma cor no meio, outra nas pontas e atrás)
 			float e = clamp(abs(cuv.x - 0.5) * 2.0 - 0.45, 0.0, 1.0) / 0.55;
@@ -77,6 +103,6 @@ void fragment() {
 	SPECULAR = 0.05;                                  // tecido fosco: não espelha o céu
 	BACKLIGHT = lines ? vec3(0.0) : col * 0.55;     // o tecido deixa passar luz (visto de baixo, contra o sol)
 	if (skinned && !lines) {
-		EMISSION = col * col * 0.2;                 // skin: as cores fortes do desenho brilham um pouco
+		EMISSION = col * col * 0.2 + fxe;           // skin: as cores fortes do desenho brilham um pouco
 	}
 }

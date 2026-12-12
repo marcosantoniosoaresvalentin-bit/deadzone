@@ -79,6 +79,7 @@ func _ready() -> void:
 	add_child(_lean)
 	_body_vis = M.body
 	_lean.add_child(_body_vis)
+	_lean.set_meta("skin_g", _lean)        # corpo, frente e rodas: a skin entra quando o dono pilota (vehicles.gd)
 	_fork = M.get("steer")
 	for w in M.wheels:
 		var wn: Node3D = w.node

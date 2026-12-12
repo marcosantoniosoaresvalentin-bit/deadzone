@@ -79,6 +79,7 @@ func skin(id: String) -> void:
 		(m as ShaderMaterial).set_shader_parameter("skinned", tex != null)
 		(m as ShaderMaterial).set_shader_parameter("skin_tex", tex)
 		(m as ShaderMaterial).set_shader_parameter("line_col", lc)
+		(m as ShaderMaterial).set_shader_parameter("fx", float(VS.CHUTE_FX.get(id, 0.0)))
 
 func _param(n: String, v: float) -> void:
 	for m in mats:

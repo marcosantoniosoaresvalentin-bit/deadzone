@@ -144,6 +144,7 @@ static func buggy() -> Dictionary:
 			mi.mesh = m
 			wn.add_child(mi)
 		W.append({"c": w.c, "r": w.r, "node": wn})
+	g.set_meta("skin_rodas", W.map(func(w): return w.node))     # a skin do carro também pinta as rodas (veh_skin.gd)
 	return {"body": body, "wheels": W, "steer": null}
 
 ## moto: {"body": Node3D (corpo), "wheels": [{c, r, node}] (dianteira, traseira; giram em X)}

@@ -2,7 +2,7 @@
 ## renderiza cada veículo com cada skin (e a pintura original, "padrao") em 3/4, fundo transparente, e salva
 ## em res://assets/vehicles/skins/icones/<tipo>_<skin>.png (384 x 384).
 ## uso: xvfb-run -a godot --path . --rendering-driver opengl3 --resolution 768x768 -s tools/render_veh_icons.gd
-## (ICON_ONLY=planador: só os ícones daquele veículo)
+## (ICON_ONLY=planador: só os ícones daquele veículo; ICON_SKINS=a,b: só essas skins)
 extends SceneTree
 
 const VS := preload("res://scripts/veh_skin.gd")
@@ -36,13 +36,17 @@ func _initialize() -> void:
 	cam.fov = 30
 	root.add_child(cam)
 	var only := OS.get_environment("ICON_ONLY")
+	# ICON_SKINS=a,b: só essas skins (sem a pintura original)
+	var so := OS.get_environment("ICON_SKINS").split(",", false)
 	for K in VS.KINDS:
 		var k := String(K[0])
 		if only != "" and k != only:
 			continue
-		jobs.append([k, ""])
+		if so.is_empty():
+			jobs.append([k, ""])
 		for S in VS.SKINS[k]:
-			jobs.append([k, String(S[0])])
+			if so.is_empty() or so.has(String(S[0])):
+				jobs.append([k, String(S[0])])
 
 func _process(_d: float) -> bool:
 	n += 1
@@ -64,6 +68,7 @@ func _process(_d: float) -> bool:
 		root.add_child(cur)
 		if J[1] != "":
 			VS.apply(J[0], cur, J[1])
+			_icone(cur)
 		var bb: AABB = VS.bounds(cur)
 		var c := bb.get_center()
 		var dir := Vector3(-1.0, 0.5, 1.1)
@@ -80,3 +85,12 @@ func _process(_d: float) -> bool:
 		cam.position = c + dir.normalized() * r / sin(deg_to_rad(cam.fov * 0.5)) * 0.92
 		cam.look_at(c, Vector3.UP)
 	return false
+
+## skins com efeito animado: o ícone mostra o efeito aceso (uniforme "icone" do shader, quando tem)
+func _icone(n: Node) -> void:
+	for mi in n.find_children("*", "MeshInstance3D", true, false):
+		var sm = (mi as MeshInstance3D).material_override
+		if sm is ShaderMaterial and (sm as ShaderMaterial).shader:
+			for u in (sm as ShaderMaterial).shader.get_shader_uniform_list():
+				if String(u.name) == "icone":
+					(sm as ShaderMaterial).set_shader_parameter("icone", 1.0)

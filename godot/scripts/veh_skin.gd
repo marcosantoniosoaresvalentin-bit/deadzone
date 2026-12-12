@@ -13,23 +13,54 @@ const KINDS := [["aviao", "AVIÃO", "plane"], ["heli", "HELICÓPTERO", "heli"], 
 ## PRICE (dinheiro) ou PRICE_DZ (Moedas DZ), só tem quem comprou na loja (aba VEÍCULOS, fica em
 ## Game.profile.veh_bought); em TEMP, também quem pegou no passe, enquanto o tempo não acabar.
 const SKINS := {
-	"aviao": [["aurora", "Aurora", "lendario", "Dead Pass da Temporada 1 (nível 200). Grafite neon, estrelas e boca de tubarão", "s1_pi_aurora"]],
-	"heli": [["soberano", "Soberano do Caos", "lendario", "Preto com rajadas vermelhas e a caveira coroada"]],
-	"moto": [],
-	"carro": [["inferno", "Inferno", "epico", "Dead Pass da Temporada 1 (nível 150). Vermelho candy que vira roxo, com o grafite DEADZONE", "s1_pi_inferno"]],
-	"planador": [["rei_lobo", "Rei Lobo", "lendario", "Asa preta com garras vermelhas e o lobo coroado, olhos de fera no nariz e coroas nos tanques e nas pontas da asa"]],
+	"aviao": [["aurora", "Aurora", "lendario", "Dead Pass da Temporada 1 (nível 200). Grafite neon, estrelas e boca de tubarão", "s1_pi_aurora"],
+		# lote 3 (tools/make_aviao_lote3.py e os shaders aviao_*.gdshader)
+		["retro", "Retrô", "comum", "Creme com as três faixas dos anos 70 (mostarda, laranja e chocolate) subindo em curva pelo leme e barriga caramelo"],
+		["grafite_voador", "Grafite Voador", "raro", "Mural de spray do roxo ao laranja nas laterais, bolhas com volume, raio amarelo nas asas e o avião de papel no leme"],
+		["tormenta", "Tormenta", "lendario", "Nuvens de tempestade correndo pelo casco escuro, raios que acendem de verdade e correm pelas asas, faíscas nas pontas e hélices elétricas"]],
+	"heli": [["soberano", "Soberano do Caos", "lendario", "Preto com rajadas vermelhas e a caveira coroada"],
+		# lote 3 (shaders heli_*.gdshader; arte do Pop Art em tools/make_heli_lote3.py)
+		["cobalto", "Cobalto", "comum", "Azul-cobalto metálico com barriga branco-pérola e a faixa laranja de frisos brancos subindo do bico até a cauda"],
+		["pop_art", "Pop Art", "raro", "Página de quadrinho: bico ciano, cabine amarela e cauda vermelha com retícula de pontos, contornos pretos, explosão e linhas de velocidade"],
+		["holograma", "Holograma", "lendario", "Projeção holográfica: grade ciano acesa no casco escuro, faixa de varredura subindo e falhas de sinal que fazem o helicóptero tremer"]],
+	"moto": [
+		# lote 3 (shaders moto_*.gdshader, base em moto_base.gdshaderinc)
+		["classica", "Clássica", "comum", "Carenagem vermelho-cereja metálico, painéis em creme marfim e aros dourados"],
+		["chamas_azuis", "Chamas Azuis", "raro", "Preto brilhante com labaredas azuis pintadas à mão no tanque, na carenagem e no para-lama, com friso celeste"],
+		["neon_noturno", "Neon Noturno", "lendario", "Preto fosco com bordas de neon do magenta ao ciano, pulsos de luz correndo pela moto e aros com anel ciano aceso"]],
+	"carro": [["inferno", "Inferno", "epico", "Dead Pass da Temporada 1 (nível 150). Vermelho candy que vira roxo, com o grafite DEADZONE", "s1_pi_inferno"],
+		# lote 3 (shaders carro_*.gdshader, base em carro_base.gdshaderinc; estampa do Fliperama em tools/make_carro_lote3.py)
+		["tangerina", "Tangerina", "comum", "Laranja tangerina brilhante com painéis brancos, faixa no capô, gaiola preta e rodas brancas"],
+		["fliperama", "Fliperama", "raro", "Estampa geométrica dos anos 80 no creme: triângulos, círculos, zigue-zagues e rabiscos, com painéis turquesa e rodas amarelas"],
+		["miragem", "Miragem", "lendario", "Pintura furta-cor que escorre pela lataria trocando de cor sem parar, ondas de calor, brilhos na tinta e cromado furta-cor"]],
+	"planador": [["rei_lobo", "Rei Lobo", "lendario", "Asa preta com garras vermelhas e o lobo coroado, olhos de fera no nariz e coroas nos tanques e nas pontas da asa"],
+		# lote 3 (tools/make_planador_lote3.py)
+		["ceu_azul", "Céu Azul", "comum", "Vela em leque nos azuis do céu, bordo de ataque marinho e chassi branco"],
+		["vitral", "Vitral", "raro", "A asa vira uma vidraça: rosácea de rubi, safira e ouro no meio e cacos de vidro coloridos com o chumbo escuro entre eles"],
+		["arcanjo", "Arcanjo", "lendario", "Asas de penas brancas com filetes de ouro e uma onda de luz dourada que corre do meio para as pontas"]],
 	"paraquedas": [["marco", "Marco Zero", "raro", "Passe grátis da Temporada 1. Grafite MARCO ZERO e brasões T1: só quem esteve desde o começo", "s1_pq_marco"],
 		# vendidos na loja com dinheiro (estampas feitas em código: tools/make_chutes_loja.py)
 		["bandeirada", "Bandeirada", "comum", "Quadriculado de chegada nas pontas, faixas de velocidade e o número 77"],
 		["folia", "Folia", "raro", "Máscara dourada com plumas, serpentinas, confete e lantejoulas no roxo de carnaval"],
 		["nebulosa", "Cosmos", "epico", "Nuvem de gás colorida, planeta com anel, lua, cometa e milhares de estrelas"],
-		["magma", "Vulcão", "epico", "Rocha vulcânica rachada, com rios de lava brilhando"]],
+		["magma", "Vulcão", "epico", "Rocha vulcânica rachada, com rios de lava brilhando"],
+		# lote 3 (tools/make_chutes_lote3.py)
+		["picole", "Picolé", "comum", "Três sabores escorrendo um no outro: morango, manga e limão"],
+		["festa_junina", "Festa Junina", "raro", "Chita de flores grandes com dois varais de bandeirinhas coloridas"],
+		["sol_nascente", "Sol Nascente", "lendario", "O sol nasce atrás de você: raios de luz girando, céu do dourado ao anil e estrelas piscando nas pontas"]],
 }
 ## skins vendidas na loja com dinheiro (as notas): "tipo:id" -> preço
 const PRICE := {"paraquedas:bandeirada": 1000, "paraquedas:folia": 1400,
-	"paraquedas:nebulosa": 2200, "paraquedas:magma": 2200}
+	"paraquedas:nebulosa": 2200, "paraquedas:magma": 2200,
+	"paraquedas:picole": 900, "paraquedas:festa_junina": 1500,
+	"planador:ceu_azul": 1600, "planador:vitral": 2600,
+	"aviao:retro": 1800, "aviao:grafite_voador": 3000,
+	"heli:cobalto": 1800, "heli:pop_art": 3000,
+	"moto:classica": 1800, "moto:chamas_azuis": 3000,
+	"carro:tangerina": 1800, "carro:fliperama": 3000}
 ## skins vendidas na loja com Moedas DZ (para sempre): "tipo:id" -> preço
-const PRICE_DZ := {"planador:rei_lobo": 1600}
+const PRICE_DZ := {"planador:rei_lobo": 1600, "paraquedas:sol_nascente": 900, "planador:arcanjo": 1400, "aviao:tormenta": 1600,
+	"heli:holograma": 1600, "moto:neon_noturno": 1600, "carro:miragem": 1600}
 ## skins temporárias do passe de batalha: "tipo:id" -> {item do passe: dias}. Coletar soma os dias (a partir de
 ## agora ou do fim do tempo que ainda falta); comprar na loja deixa para sempre. Venceu: o veículo volta para a
 ## pintura original sozinho.
@@ -188,7 +219,12 @@ const CHUTE := {
 	"folia": [Color(1.0, 0.82, 0.3), Color(0.3, 0.07, 0.45), Color(0.75, 0.5, 0.1)],
 	"nebulosa": [Color(0.35, 0.85, 1.0), Color(0.07, 0.04, 0.15), Color(0.12, 0.3, 0.55)],
 	"magma": [Color(1.0, 0.52, 0.12), Color(0.07, 0.05, 0.05), Color(0.55, 0.12, 0.02)],
+	"picole": [Color(1.0, 0.93, 0.96), Color(0.98, 0.8, 0.45), Color(0.92, 0.36, 0.5)],
+	"festa_junina": [Color(1.0, 0.82, 0.18), Color(0.6, 0.07, 0.1), Color(0.95, 0.72, 0.12)],
+	"sol_nascente": [Color(1.0, 0.78, 0.3), Color(0.2, 0.08, 0.3), Color(0.75, 0.3, 0.12)],
 }
+## efeito animado do velame (canopy.gdshader "fx"): só nas lendárias
+const CHUTE_FX := {"sol_nascente": 1.0}
 
 ## pinta (ou volta à pintura original) o modelo do veículo daquele tipo
 static func apply(kind: String, model: Node3D, skin: String) -> void:
@@ -201,14 +237,56 @@ static func apply(kind: String, model: Node3D, skin: String) -> void:
 		"aviao": apply_plane(model, skin)
 		"heli": apply_heli(model, skin)
 		"carro": apply_buggy(model, skin)
+		"moto": apply_moto(model, skin)
 		"planador": apply_glider(model, skin)
 		"paraquedas": apply_chute(model, skin)
+
+## moto: skins com shader próprio em arquivo (assets/vehicles/skins/moto_<id>.gdshader, base em
+## moto_base.gdshaderinc): id -> texturas extras do shader (uniforme -> caminho). Pinta o corpo, a frente que vira
+## (posição medida no eixo da direção, então a pintura acompanha o guidão) e as rodas.
+const MOTO_SH := {"classica": {}, "chamas_azuis": {}, "neon_noturno": {}}
+
+static func apply_moto(model: Node3D, skin: String) -> void:
+	if not MOTO_SH.has(skin):
+		return
+	var sh: Shader = load("res://assets/vehicles/skins/moto_%s.gdshader" % skin)
+	var extra: Dictionary = MOTO_SH[skin]
+	var VP = load("res://scripts/veh_parts.gd")
+	for mi in model.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		if m.mesh == null or not (m.mesh.surface_get_material(0) is BaseMaterial3D):
+			continue
+		var base := m.mesh.surface_get_material(0) as BaseMaterial3D
+		var path := m.mesh.resource_path
+		var part := 0.0
+		var xo := Vector3.ZERO
+		if path == VP.MOTO_STEER:
+			part = 1.0
+			xo = VP.MOTO_STEER_P
+		elif path == VP.MOTO_WF:
+			part = 2.0
+		elif path == VP.MOTO_WR:
+			part = 3.0
+		elif path != VP.MOTO_BODY:
+			continue
+		var sm := ShaderMaterial.new()
+		sm.shader = sh
+		sm.set_shader_parameter("base_tex", base.albedo_texture)
+		sm.set_shader_parameter("orm_tex", base.roughness_texture)
+		sm.set_shader_parameter("nmap", base.normal_texture)
+		sm.set_shader_parameter("part", part)
+		sm.set_shader_parameter("xo", xo)
+		for u in extra:
+			sm.set_shader_parameter(u, load(extra[u]))
+		m.material_override = sm
 
 ## planador: a skin é uma textura inteira pintada texel por texel (tools/make_planador_rei_lobo.py), então só troca
 ## as texturas de cor e de aspereza/metal do material (mesmos canais da original: G aspereza, B metal). Custa o
 ## mesmo que a pintura original. Um material por skin e peça (corpo e hélice), dividido entre todos os planadores.
 const GLIDER_TEX := "res://assets/vehicles/skins/planador_%s_cor.png"
 const GLIDER_ORM := "res://assets/vehicles/skins/planador_%s_orm.png"
+## lendárias com efeito animado: o alfa da textura de cor diz onde brilha (planador_fx.gdshader), skin -> cor da luz
+const GLIDER_FX := {"arcanjo": Color(1.0, 0.78, 0.35)}
 static var _glider_mats := {}
 
 static func apply_glider(model: Node3D, skin: String) -> void:
@@ -219,6 +297,14 @@ static func apply_glider(model: Node3D, skin: String) -> void:
 		if m.mesh == null or not (m.mesh.surface_get_material(0) is StandardMaterial3D):
 			continue
 		var key := skin + ":" + m.mesh.resource_path
+		if not _glider_mats.has(key) and GLIDER_FX.has(skin):
+			var fx := ShaderMaterial.new()
+			fx.shader = preload("res://assets/vehicles/skins/planador_fx.gdshader")
+			fx.set_shader_parameter("cor", load(GLIDER_TEX % skin))
+			fx.set_shader_parameter("orm", load(GLIDER_ORM % skin))
+			fx.set_shader_parameter("nmap", (m.mesh.surface_get_material(0) as StandardMaterial3D).normal_texture)
+			fx.set_shader_parameter("luz", GLIDER_FX[skin])
+			_glider_mats[key] = fx
 		if not _glider_mats.has(key):
 			var sm := (m.mesh.surface_get_material(0) as StandardMaterial3D).duplicate() as StandardMaterial3D
 			sm.albedo_texture = load(GLIDER_TEX % skin)
@@ -248,6 +334,7 @@ static func apply_chute(model: Node3D, skin: String) -> void:
 			sm.set_shader_parameter("line_col", cc[0])
 			sm.set_shader_parameter("under_mid", cc[1])
 			sm.set_shader_parameter("under_edge", cc[2])
+			sm.set_shader_parameter("fx", float(CHUTE_FX.get(skin, 0.0)))
 			m.set_surface_override_material(i, sm)
 
 ## modelo do veículo para vitrine (inventário) e ícones: sem física, só a malha
@@ -422,6 +509,13 @@ void fragment() {
 static var _mats := {}
 static var _plane_sh: Shader
 
+## skins do avião com shader próprio em arquivo (assets/vehicles/skins/aviao_<id>.gdshader, base em
+## aviao_base.gdshaderinc): id -> texturas extras do shader (uniforme -> caminho)
+const PLANE_SH := {"retro": {},
+	"grafite_voador": {"lado": "res://assets/vehicles/skins/aviao_grafite_voador_lado.png", "asa": "res://assets/vehicles/skins/aviao_grafite_voador_asa.png"},
+	"tormenta": {"raios_lado": "res://assets/vehicles/skins/aviao_tormenta_lado.png", "raios_asa": "res://assets/vehicles/skins/aviao_tormenta_asa.png",
+		"raios_topo": "res://assets/vehicles/skins/aviao_tormenta_topo.png", "nuvem": "res://assets/vehicles/skins/aviao_tormenta_nuvem.png"}}
+
 ## material da carroceria do buggy com a skin (base = material original, para reaproveitar a textura)
 static func buggy_mat(base: Material, skin := "inferno") -> Material:
 	if _mats.has(skin):
@@ -436,25 +530,72 @@ static func buggy_mat(base: Material, skin := "inferno") -> Material:
 	_mats[skin] = sm
 	return sm
 
+## carro: skins com shader próprio em arquivo (assets/vehicles/skins/carro_<id>.gdshader, base em
+## carro_base.gdshaderinc): id -> texturas extras do shader (uniforme -> caminho). Pinta a lataria e as rodas.
+const CAR_SH := {"tangerina": {}, "fliperama": {"estampa": "res://assets/vehicles/skins/carro_fliperama.png"}, "miragem": {}}
+static var _car_mats := {}
+
+## rodas do buggy: no modelo inteiro (vitrine, lobby) são os filhos "roda_*"; no veículo da partida ficam fora do
+## modelo (nas VehicleWheel3D) e veh_parts.buggy() guarda os nós delas na meta "skin_rodas"
+static func _buggy_rodas(model: Node) -> Array:
+	var r := []
+	for n in model.find_children("roda_*", "MeshInstance3D", true, false):
+		r.append(n)
+	for w in model.get_meta("skin_rodas", []):
+		if is_instance_valid(w):
+			for n in (w as Node).find_children("*", "MeshInstance3D", true, false):
+				r.append(n)
+	return r
+
 ## aplica a skin no modelo do buggy (nó com o filho "corpo")
 static func apply_buggy(model: Node, skin := "inferno") -> void:
-	if skin != "inferno":
-		return
+	var rodas := _buggy_rodas(model)
+	for m in rodas:
+		(m as MeshInstance3D).material_override = null
 	var c: MeshInstance3D = model.find_child("corpo", true, false) as MeshInstance3D
 	if c == null or c.mesh == null:
 		return
-	c.material_override = buggy_mat(c.mesh.surface_get_material(0), skin)
+	if skin == "inferno":
+		c.material_override = buggy_mat(c.mesh.surface_get_material(0), skin)
+		return
+	if not CAR_SH.has(skin):
+		return
+	for m in [c] + rodas:
+		var mi := m as MeshInstance3D
+		if mi.mesh == null or not (mi.mesh.surface_get_material(0) is BaseMaterial3D):
+			continue
+		var part := 0.0 if mi == c else 1.0
+		var key := "%s:%d" % [skin, int(part)]
+		if not _car_mats.has(key):
+			var base := mi.mesh.surface_get_material(0) as BaseMaterial3D
+			var sm := ShaderMaterial.new()
+			sm.shader = load("res://assets/vehicles/skins/carro_%s.gdshader" % skin)
+			sm.set_shader_parameter("base_tex", base.albedo_texture)
+			sm.set_shader_parameter("orm_tex", base.roughness_texture)
+			sm.set_shader_parameter("nmap", base.normal_texture)
+			sm.set_shader_parameter("part", part)
+			var extra: Dictionary = CAR_SH[skin]
+			for u in extra:
+				sm.set_shader_parameter(u, load(extra[u]))
+			_car_mats[key] = sm
+		mi.material_override = _car_mats[key]
 
 ## aplica a skin no avião (raiz do plane.glb instanciado), antes das hélices ganharem pivô. Cada peça do
 ## modelo tem escala própria; o material recebe a transformação da peça até a raiz para pintar em metros.
 static func apply_plane(model: Node3D, skin := PLANE_DEFAULT) -> void:
-	if skin != "aurora":
+	var sh: Shader
+	var extra := {}
+	if skin == "aurora":
+		if _plane_sh == null:
+			_plane_sh = Shader.new()
+			_plane_sh.code = PLANE_SHADER
+		sh = _plane_sh
+		extra = {"graf": PLANE_GRAF, "graf_front": PLANE_FRONT}
+	elif PLANE_SH.has(skin):
+		sh = load("res://assets/vehicles/skins/aviao_%s.gdshader" % skin)
+		extra = PLANE_SH[skin]
+	else:
 		return
-	if _plane_sh == null:
-		_plane_sh = Shader.new()
-		_plane_sh.code = PLANE_SHADER
-	var gtex: Texture2D = load(PLANE_GRAF)
-	var ftex: Texture2D = load(PLANE_FRONT)
 	for mi in model.find_children("*", "MeshInstance3D", true, false):
 		var m := mi as MeshInstance3D
 		if m.mesh == null:
@@ -469,14 +610,19 @@ static func apply_plane(model: Node3D, skin := PLANE_DEFAULT) -> void:
 			tr = (n as Node3D).transform * tr
 			n = n.get_parent()
 		var sm := ShaderMaterial.new()
-		sm.shader = _plane_sh
+		sm.shader = sh
 		if base is BaseMaterial3D:
 			sm.set_shader_parameter("base_tex", (base as BaseMaterial3D).albedo_texture)
-		sm.set_shader_parameter("graf", gtex)
-		sm.set_shader_parameter("graf_front", ftex)
+		for u in extra:
+			sm.set_shader_parameter(u, load(extra[u]))
 		sm.set_shader_parameter("glass", 1.0 if nm == "Glass" else 0.0)
 		sm.set_shader_parameter("xf", Projection(tr))
 		sm.set_shader_parameter("body", 1.0 if nm == "Main" else 0.0)
+		# as 4 hélices (Wings_001 a Wings_004): pintadas em volta do próprio centro
+		var pn := String(m.name)
+		if pn.begins_with("Wings_00") and pn.substr(8, 1) in ["1", "2", "3", "4"]:
+			sm.set_shader_parameter("prop", 1.0)
+			sm.set_shader_parameter("prop_c", (tr * m.mesh.get_aabb()).get_center())
 		m.material_override = sm
 
 ## helicóptero "soberano" (Soberano do Caos): preto brilhante com rajadas vermelhas e brancas em ângulo, a
@@ -569,24 +715,35 @@ void fragment() {
 """
 static var _heli_sh: Shader
 
+## skins do helicóptero com shader próprio em arquivo (assets/vehicles/skins/heli_<id>.gdshader, base em
+## heli_base.gdshaderinc): id -> texturas extras do shader (uniforme -> caminho)
+const HELI_SH := {"cobalto": {}, "pop_art": {"lado": "res://assets/vehicles/skins/heli_pop_lado.png"}, "holograma": {}}
+
 ## aplica a skin no helicóptero (raiz do helicopter.glb instanciado; vale antes ou depois dos pivôs dos rotores)
 static func apply_heli(model: Node3D, skin := HELI_DEFAULT) -> void:
-	if skin != "soberano":
+	var sh: Shader
+	var extra := {}
+	if skin == "soberano":
+		if _heli_sh == null:
+			_heli_sh = Shader.new()
+			_heli_sh.code = HELI_SHADER
+		sh = _heli_sh
+		extra = {"skull_tex": HELI_SKULL, "fin_tex": HELI_FIN, "mural": HELI_MURAL}
+	elif HELI_SH.has(skin):
+		sh = load("res://assets/vehicles/skins/heli_%s.gdshader" % skin)
+		extra = HELI_SH[skin]
+	else:
 		return
-	if _heli_sh == null:
-		_heli_sh = Shader.new()
-		_heli_sh.code = HELI_SHADER
 	for nm in [["corpo", 0.0], ["main_rotor", 1.0], ["back_fan", 2.0]]:
 		var m := model.find_child(nm[0], true, false) as MeshInstance3D
 		if m == null or m.mesh == null:
 			continue
 		var base := m.mesh.surface_get_material(0)
 		var sm := ShaderMaterial.new()
-		sm.shader = _heli_sh
+		sm.shader = sh
 		if base is BaseMaterial3D:
 			sm.set_shader_parameter("base_tex", (base as BaseMaterial3D).albedo_texture)
-		sm.set_shader_parameter("skull_tex", load(HELI_SKULL))
-		sm.set_shader_parameter("fin_tex", load(HELI_FIN))
-		sm.set_shader_parameter("mural", load(HELI_MURAL))
+		for u in extra:
+			sm.set_shader_parameter(u, load(extra[u]))
 		sm.set_shader_parameter("part", nm[1])
 		m.material_override = sm
