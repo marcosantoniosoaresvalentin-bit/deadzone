@@ -1,4 +1,5 @@
-## Lata vazia do energético jogada no chão (e o frasco de vidro do analgésico e a tampa dele: kind). Quica e
+## Lata vazia do energético jogada no chão (e o frasco de vidro do analgésico e a tampa dele, e o galão de
+## combustível vazio depois de abastecer: kind). Quica e
 ## rola com física de verdade; quem passa andando ou correndo perto chuta (o jogador, os bots e os jogadores
 ## online); carro, moto, helicóptero ou planador passando por cima amassa a lata, estoura o frasco em caquinhos
 ## e arremessa (vehicles.gd avisa em crush()). Fica LIFE segundos e some encolhendo. No máximo MAX no mapa (o
@@ -11,6 +12,7 @@ const SND_AMASSAR = preload("res://assets/sfx/armas/lata_amassar.ogg")
 const SND_VIDRO = preload("res://assets/sfx/armas/remedio_vidro.ogg")
 const SND_TAMPA = preload("res://assets/sfx/armas/remedio_tampa_chao.ogg")
 const SND_QUEBRAR = preload("res://assets/sfx/armas/vidro_quebrar.ogg")
+const SND_GALAO = preload("res://assets/sfx/armas/galao_chao.ogg")
 const LIFE := 60.0
 const MAX := 14
 const R := 0.0394                # raio da lata (m)
@@ -23,7 +25,10 @@ const KINDS := {
 	"lata": [R, H, H * 0.5, 0.05, 0.38],
 	"frasco": [0.0228, 0.0709, 0.0709 * 0.5, 0.1, 0.25],
 	"tampa": [0.0204, 0.0127, 0.0657, 0.006, 0.45],
+	# galão vazio (modelo em assets/items/galao_vazio.res): é uma caixa (GALAO_BOX), não um cilindro
+	"galao": [0.2, 0.459, 0.2295, 1.4, 0.18],
 }
+const GALAO_BOX := Vector3(0.145, 0.459, 0.407)
 static var all: Array = []
 var kind := "lata"
 var main                         # a partida: jogador, bots, jogadores online
@@ -75,10 +80,17 @@ func _ready() -> void:
 	max_contacts_reported = 2
 	body_entered.connect(_on_body)
 	_shape = CollisionShape3D.new()
-	var cy := CylinderShape3D.new()
-	cy.radius = float(K[0]) + PEN
-	cy.height = float(K[1]) + PEN * 2.0
-	_shape.shape = cy
+	if kind == "galao":
+		var bx := BoxShape3D.new()
+		bx.size = GALAO_BOX + Vector3.ONE * PEN * 2.0
+		_shape.shape = bx
+		linear_damp = 0.15
+		angular_damp = 1.6
+	else:
+		var cy := CylinderShape3D.new()
+		cy.radius = float(K[0]) + PEN
+		cy.height = float(K[1]) + PEN * 2.0
+		_shape.shape = cy
 	add_child(_shape)
 	_mesh = MeshInstance3D.new()
 	match kind:
@@ -86,6 +98,8 @@ func _ready() -> void:
 			_mesh.mesh = load("res://assets/items/remedio_frasco.res")
 		"tampa":
 			_mesh.mesh = load("res://assets/items/remedio_tampa.res")
+		"galao":
+			_mesh.mesh = load(DZModels.GALAO_VAZIO_RES)
 		_:
 			_mesh.mesh = DZModels.item("energetico")
 	_mesh.position = Vector3(0, -float(K[2]), 0)
@@ -178,7 +192,7 @@ func _foot(id: String, fp: Vector3, v: Vector3) -> void:
 		return
 	var d := Vector3(p.x - fp.x, 0, p.z - fp.z)
 	var dist := d.length()
-	if dist > KICK_R or _cd.has(id):
+	if dist > (KICK_R + 0.12 if kind == "galao" else KICK_R) or _cd.has(id):
 		return
 	var dn := d / dist if dist > 0.01 else Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)).normalized()
 	var hv := Vector3(v.x, 0, v.z)
@@ -192,6 +206,8 @@ func _foot(id: String, fp: Vector3, v: Vector3) -> void:
 	# chute: vai para a frente de quem passa e um pouco para o lado em que ela estava
 	var dir := (hv / sp * 0.75 + dn * 0.45).normalized()
 	var spd := clampf(sp * randf_range(0.75, 1.2), 1.2, 6.5)
+	if kind == "galao":
+		spd *= 0.6                   # grande e pesado: vai menos longe
 	sleeping = false
 	linear_velocity = dir * spd + Vector3.UP * randf_range(0.6, 1.6) * clampf(sp / 4.0, 0.35, 1.1)
 	angular_velocity = dir.cross(Vector3.UP) * -spd * 5.0 + Vector3(randf_range(-4, 4), randf_range(-6, 6), randf_range(-4, 4))
@@ -262,6 +278,9 @@ func _clank(k: float) -> void:
 		"tampa":
 			_snd.stream = SND_TAMPA
 			_snd.volume_db = linear_to_db(k) - 9.0
+		"galao":
+			_snd.stream = SND_GALAO
+			_snd.volume_db = linear_to_db(k) - 2.0
 		_:
 			_snd.stream = SND_CHAO
 			_snd.volume_db = linear_to_db(k) - 5.0

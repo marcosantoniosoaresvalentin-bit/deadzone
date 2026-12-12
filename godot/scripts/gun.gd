@@ -3491,6 +3491,9 @@ func _heal_pose(dt: float) -> void:
 	if player.using == "":
 		_toss_pose(dt)
 		return
+	if player.using == "galao":
+		_galao_pose(dt)
+		return
 	var fpv: bool = (player.hands_fp() and player.fp > 0.05) or _eye_v
 	if player.using == "analgesico":
 		_med_pose(dt, fpv)
@@ -3555,6 +3558,79 @@ func _heal_pose(dt: float) -> void:
 	hold.pitch = 0.0
 	hold.side = rt
 	hold.amount = move_toward(hold.amount, 1.0, dt * 6.0)
+
+# ---------------- galão de combustível ----------------
+## galão (modelo do dono do jogo, tools/build_galao.gd): fundo na origem, comprido em Z com o bico na ponta +Z de cima,
+## alças em cima
+const GALAO_H := 0.459
+const GALAO_L := 0.407
+## abastecendo (3ª pessoa): o galão sai pendurado na mão direita do lado do corpo, sobe para a frente da barriga
+## atravessado (o bico para a direita, onde fica o veículo: player.gd vira o corpo de lado para ele) e tomba para o
+## lado despejando, balançando com as golfadas; a esquerda segura o fundo da ponta de trás, que sobe. No fim volta
+## a ficar pendurado do lado. Dentro do veículo (abastecendo parado no banco) não aparece
+func _galao_pose(dt: float) -> void:
+	if player.veh != null:
+		wnode.visible = false
+		hold.amount = move_toward(hold.amount, 0.0, dt * 6.0)
+		return
+	var model: Node3D = player.model
+	var chest := (_bone_world("RightArm") + _bone_world("LeftArm")) * 0.5
+	var fwd := Vector3(sin(model.rotation.y), 0, cos(model.rotation.y))
+	var up := Vector3.UP
+	var rt := fwd.cross(up).normalized()
+	var u: float = clampf(player.use_t / maxf(0.01, player.use_len), 0.0, 1.0)
+	var lift := smoothstep(0.0, 0.14, u) * (1.0 - smoothstep(0.86, 1.0, u))
+	var pour := smoothstep(0.1, 0.22, u) * (1.0 - smoothstep(0.8, 0.92, u))
+	var th: float = pour * (float(HOLD.tune.get("GT", 0.9)) + 0.07 * sin(u * 41.0))
+	# pendurado: comprido para a frente; levantado: comprido para a direita, tombando o bico para baixo
+	var b_low := Basis(-rt, up, fwd)
+	var b_high := Basis(fwd, up * cos(th) + rt * sin(th), rt * cos(th) - up * sin(th))
+	var b := b_low.slerp(b_high, lift)
+	var low := chest + rt * 0.27 - up * 0.74 + fwd * 0.03
+	var high := chest + fwd * float(HOLD.tune.get("GF", 0.32)) - up * float(HOLD.tune.get("GD", 0.36)) + rt * 0.06
+	var t := Transform3D(b, low.lerp(high, lift) - b * Vector3(0, GALAO_H * 0.5, 0))
+	wnode.global_transform = t
+	wnode.visible = true
+	# mão direita na alça de cima: pendurado, dedos para baixo (do indicador ao mindinho para trás); levantado, por
+	# cima da alça com os dedos para a frente (do indicador ao mindinho para o bico)
+	hold.rh = t * Vector3(0, GALAO_H + 0.075, -0.06).lerp(Vector3(-0.07, GALAO_H + 0.015, -0.05), lift)
+	hold.rdir = (-b_low.y).lerp(b_high.x, lift).normalized()
+	hold.racross = (-b_low.z).lerp(b_high.z, lift).normalized()
+	hold.rpole = (rt * 0.7 - up * 0.6 - fwd * 0.1).normalized()
+	hold.rcurl = 0.85
+	# mão esquerda: embaixo do fundo, perto da ponta de trás (palma para o galão, dedos para a frente)
+	hold.lh = t * Vector3(-0.08, -0.05, -0.15)
+	hold.ldir = b.x
+	hold.lacross = b.z
+	hold.lpole = (-rt * 0.7 - up * 0.6 - fwd * 0.1).normalized()
+	hold.lcurl = 0.3
+	hold.trigger_finger = false
+	hold.right_on = true
+	hold.left_on = lift > 0.35
+	hold.pitch = 0.0
+	hold.side = rt
+	hold.amount = move_toward(hold.amount, 1.0, dt * 6.0)
+
+## galão vazio depois de abastecer: cai da mão no chão (abastecendo de dentro do veículo "v", sai pelo lado do banco)
+func drop_galao(v = null) -> void:
+	var t := wnode.global_transform
+	var shown: bool = wnode.visible and wmesh.mesh == DZModels.item("galao")
+	var m: Node3D = player.model
+	if v != null:
+		var e: Vector3 = v.exit_of(int(player.veh_seat))
+		var vb: Basis = (v as Node3D).global_transform.basis.orthonormalized()
+		t = Transform3D(vb, (v as Node3D).global_transform * Vector3(e.x, 0.6, e.z))
+	elif not shown:
+		var f := Vector3(sin(m.rotation.y), 0, cos(m.rotation.y))
+		t = Transform3D(Basis(Vector3.UP, m.rotation.y), player.global_position + Vector3(0, 0.35, 0) + f.cross(Vector3.UP) * 0.35)
+	var bb := t.basis.orthonormalized()
+	var at := Transform3D(bb, t.origin + bb.y * GALAO_H * 0.5)
+	var lv := Vector3(player.velocity.x, 0, player.velocity.z) * 0.8 + Vector3(randf_range(-0.3, 0.3), -0.4, randf_range(-0.3, 0.3))
+	var av := Vector3(randf_range(-1.5, 1.5), randf_range(-1.5, 1.5), randf_range(-1.5, 1.5))
+	spawn_can(at, lv, av, player, "galao")
+	if net and net.has_method("can_toss"):
+		net.can_toss(at, lv, av, "galao")
+	refresh()
 
 ## de onde a animação de 1ª pessoa é medida: a câmera; deitado na 3ª pessoa, um olho na cabeça do personagem
 ## olhando para a frente dele (_eye_v): as mãos levam o item à boca do mesmo jeito

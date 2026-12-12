@@ -13,6 +13,8 @@ const DIRS := ["res://assets/sfx", "res://assets/icons/hud", "res://assets/icons
 ## arquivos soltos; terminando em "_" = todos da pasta que começam assim
 const FILES := ["res://assets/ui/moeda_dz.png", "res://assets/items/remedio_frasco.res", "res://assets/items/remedio_tampa.res",
 	"res://assets/items/remedio_comprimido.res", "res://assets/items/lata_energetico.res", "res://assets/items/lootbox.glb",
+	# galão de combustível (tools/build_galao.gd): cheio (na mão e no chão), vazio (largado depois de abastecer) e texturas
+	"res://assets/items/galao.res", "res://assets/items/galao_",
 	"res://assets/items/mochila1.res", "res://assets/items/mochila2.res", "res://assets/items/mochila3.res",
 	# skins de mochila (mochila.gd): shaders e texturas, para pegar a mochila no chão sem engasgo
 	"res://assets/items/mochila_",

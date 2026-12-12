@@ -30,6 +30,10 @@ const SEATS := [Vector3(0, 0.5, 0.3), Vector3(0, 0.66, -0.5)]    # piloto (frent
 const EXIT := Vector3(-1.6, 0.0, 0.0)
 const CAM_LEN := 11.0
 const CAM_H := 3.0
+## combustível: tanque de 60 litros (um galão de 20 L enche um terço); motor todo na velocidade máxima esvazia
+## o tanque cheio em uns 5 minutos e meio. Secou no ar: a hélice para e ele plana (o nariz continua obedecendo)
+const TANK := 60.0
+const BURN := 0.3            # % do tanque por segundo no máximo
 ## onde as três rodas tocam o chão (frente e as duas de trás), para deitar o ultraleve no morro
 const WHEELS := [Vector3(0.0, 0.0, 2.05), Vector3(1.43, 0.0, -1.23), Vector3(-1.43, 0.0, -1.23)]
 
@@ -40,6 +44,7 @@ var _nt := {}
 var hp := HP
 var dead := false
 var engine_on := false
+var fuel := 100.0            # % do tanque (a partida sorteia quanto tem: vehicles.gd)
 var rpm := 0.0               # 0..1 (hélice)
 var thr := 0.0               # acelerador (0..1)
 var gas := 0.0               # pedal do acelerador
@@ -158,8 +163,18 @@ func can_exit() -> bool:
 
 func get_in(p) -> void:
 	driver = p
-	if not dead:
+	restart()
+
+## liga o motor (entrou para pilotar ou abasteceu com o tanque seco): sem combustível não pega
+func restart() -> void:
+	if not dead and fuel > 0.0:
 		engine_on = true
+
+## gasta combustível com o motor ligado (carga 0..1); acabou, o motor morre
+func burn(dt: float, load: float) -> void:
+	fuel = maxf(0.0, fuel - dt * BURN * (0.1 + 0.9 * clampf(load, 0.0, 1.0)))
+	if fuel <= 0.0:
+		engine_on = false
 
 func get_out() -> void:
 	if driver != null:
@@ -175,7 +190,7 @@ func get_out() -> void:
 func net_state() -> Dictionary:
 	var p := global_position
 	return {"vx": [snappedf(p.x, 0.01), snappedf(p.y, 0.01), snappedf(p.z, 0.01), snappedf(_yaw, 0.001), snappedf(_tilt.x, 0.001), snappedf(_tilt.y, 0.001), snappedf(rpm, 0.001)],
-		"vl": [snappedf(velocity.x, 0.01), snappedf(_vy, 0.01), snappedf(velocity.z, 0.01)], "ve": engine_on, "vhp": int(ceilf(hp))}
+		"vl": [snappedf(velocity.x, 0.01), snappedf(_vy, 0.01), snappedf(velocity.z, 0.01)], "ve": engine_on, "vhp": int(ceilf(hp)), "vf": snappedf(fuel, 0.1)}
 
 func net_in(pid: String, m: Dictionary) -> void:
 	if dead:
@@ -187,6 +202,7 @@ func net_in(pid: String, m: Dictionary) -> void:
 		"v": Vector3(l[0], l[1], l[2])}
 	_vy = float(l[1])
 	engine_on = bool(m.get("ve", false))
+	fuel = float(m.get("vf", fuel))
 	var h := float(m.get("vhp", hp))
 	if h < hp:
 		hp = h
@@ -220,11 +236,14 @@ func _physics_process_dz(dt: float) -> void:
 		_sound()
 		return
 	var grounded := is_on_floor()
+	if engine_on and not dead and driver != null:
+		burn(dt, 0.6 * thr + 0.4 * clampf(_v / MAX_V, 0.0, 1.0))
 	var alive := engine_on and not dead
 	# motor: o acelerador sobe e desce devagar; a hélice acompanha
 	var g := gas if alive else 0.0
 	var br := maxf(rev, brk) if driver != null else 0.0
-	var pitch := clampf(stick.y, -1.0, 1.0) if alive else 0.0
+	# o nariz obedece com o motor ligado e também planando sem combustível (com o piloto)
+	var pitch := clampf(stick.y, -1.0, 1.0) if (alive or (driver != null and not dead)) else 0.0
 	thr = move_toward(thr, g, dt * 1.4)
 	rpm = move_toward(rpm, (0.3 + 0.7 * thr) if alive else 0.0, dt * (0.8 if engine_on else 0.35))
 	var fwd := Vector3(sin(_yaw), 0, cos(_yaw))

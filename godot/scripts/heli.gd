@@ -23,6 +23,14 @@ const EXIT := Vector3(-2.5, 0.0, 3.4)      # desce pela porta do piloto
 const SEATS := [SEAT, Vector3(0.45, 0.68, 3.75)]    # piloto e copiloto (passageiro)
 const CAM_LEN := 15.0
 const CAM_H := 3.4
+## combustível: tanque de 90 litros (um galão de 20 L enche menos de um quarto); voando rápido e subindo
+## o tanque cheio dura uns 4 minutos e meio, pairando bem mais. Secou no ar: o motor morre e o rotor gira
+## com o vento (autorrotação): desce a uns 8 m/s, ainda dá para ir para a frente e escolher onde pousar
+const TANK := 90.0
+const BURN := 0.38           # % do tanque por segundo no máximo
+const AUTOROT_V := 8.0
+var _flare_t := 0.0
+var _flare_h := 99.0
 
 var driver = null
 var out_ms := 0              # quando o piloto daqui saiu (quem largou o helicóptero leva o abate)
@@ -34,6 +42,7 @@ var rpm := 0.0               # 0..1
 var up_in := 0.0             # 1 subir, -1 descer
 var stick := Vector2.ZERO    # x = girar, y = frente/trás
 var engine_on := false
+var fuel := 100.0            # % do tanque (a partida sorteia quanto tem: vehicles.gd)
 var _yaw := 0.0
 var _tilt := Vector2.ZERO    # inclinação do corpo (x = nariz, y = lado)
 var _hv := Vector3.ZERO      # velocidade no plano
@@ -115,7 +124,7 @@ func exit_of(i: int) -> Vector3:
 func net_state() -> Dictionary:
 	var p := global_position
 	return {"vx": [snappedf(p.x, 0.01), snappedf(p.y, 0.01), snappedf(p.z, 0.01), snappedf(_yaw, 0.001), snappedf(_tilt.x, 0.001), snappedf(_tilt.y, 0.001), snappedf(rpm, 0.001)],
-		"vl": [snappedf(_hv.x, 0.01), snappedf(_vy, 0.01), snappedf(_hv.z, 0.01)], "ve": engine_on, "vhp": int(ceilf(hp))}
+		"vl": [snappedf(_hv.x, 0.01), snappedf(_vy, 0.01), snappedf(_hv.z, 0.01)], "ve": engine_on, "vhp": int(ceilf(hp)), "vf": snappedf(fuel, 0.1)}
 
 func net_in(pid: String, m: Dictionary) -> void:
 	if dead:
@@ -127,6 +136,7 @@ func net_in(pid: String, m: Dictionary) -> void:
 	_hv = Vector3(l[0], 0, l[2])
 	_vy = float(l[1])
 	engine_on = bool(m.get("ve", false))
+	fuel = float(m.get("vf", fuel))
 	var h := float(m.get("vhp", hp))
 	if h < hp:
 		hp = h
@@ -175,8 +185,18 @@ func can_exit() -> bool:
 
 func get_in(p) -> void:
 	driver = p
-	if not dead:
+	restart()
+
+## liga o motor (entrou para pilotar ou abasteceu com o tanque seco): sem combustível não pega
+func restart() -> void:
+	if not dead and fuel > 0.0:
 		engine_on = true
+
+## gasta combustível com o motor ligado (carga 0..1); acabou, o motor morre
+func burn(dt: float, load: float) -> void:
+	fuel = maxf(0.0, fuel - dt * BURN * (0.1 + 0.9 * clampf(load, 0.0, 1.0)))
+	if fuel <= 0.0:
+		engine_on = false
 
 func get_out() -> void:
 	if driver != null:
@@ -209,10 +229,16 @@ func _physics_process_dz(dt: float) -> void:
 	# rotor: liga devagar, desliga mais devagar ainda
 	if engine_on and not dead:
 		rpm = minf(1.0, rpm + dt / SPOOL_UP * (0.6 + 0.8 * rpm))
+		if driver != null and rpm > 0.05:
+			burn(dt, 0.3 + 0.4 * clampf(_hv.length() / MAX_V, 0.0, 1.0) + 0.3 * maxf(up_in, 0.0))
 	else:
 		rpm = maxf(0.0, rpm - dt / SPOOL_DOWN)
 	var lift := rpm >= LIFT_AT and not dead
 	var grounded := is_on_floor()
+	# sem combustível no ar com o piloto: o vento gira o rotor (autorrotação) e segura a queda
+	var autorot := not lift and not dead and driver != null and fuel <= 0.0 and not grounded and rpm > 0.0
+	if autorot:
+		rpm = maxf(rpm, 0.55)
 	# vertical
 	var tgt_vy := 0.0
 	if lift:
@@ -222,6 +248,15 @@ func _physics_process_dz(dt: float) -> void:
 		if grounded and up_in <= 0.0:
 			tgt_vy = -1.0
 		_vy = move_toward(_vy, tgt_vy, dt * 7.0)
+	elif autorot:
+		_vy = maxf(_vy - 9.8 * dt * 0.6, -AUTOROT_V)
+		# perto do chão o piloto puxa o nariz (o rotor que ainda gira freia a descida): pousa sem quebrar
+		_flare_t -= dt
+		if _flare_t <= 0.0:
+			_flare_t = 0.1
+			_flare_h = height()
+		if _flare_h < 9.0:
+			_vy = move_toward(_vy, -3.0, dt * 10.0)
 	else:
 		# sem rotação: o pouco de rotor que sobra só segura um pouco a queda
 		_vy -= 9.8 * dt * (1.0 - 0.65 * rpm)
@@ -235,6 +270,11 @@ func _physics_process_dz(dt: float) -> void:
 		_hv += fwd * stick.y * ACC * dt
 		_yaw -= stick.x * YAW_V * dt
 		_hv -= _hv * (ACC / MAX_V) * dt * (1.0 if absf(stick.y) > 0.05 else 1.8)
+	elif autorot:
+		# descendo em autorrotação: ainda responde (menos) para a frente e para os lados
+		_hv += fwd * stick.y * ACC * 0.45 * dt
+		_yaw -= stick.x * YAW_V * 0.6 * dt
+		_hv -= _hv * (ACC / MAX_V) * dt * 0.8
 	elif grounded:
 		_hv = _hv.move_toward(Vector3.ZERO, dt * 12.0)
 		if lift:

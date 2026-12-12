@@ -258,7 +258,7 @@ func _event(d: Dictionary) -> void:
 				var a: Array = d.get("a", [0, 0, 0])
 				var b := Basis(Quaternion(float(q[0]), float(q[1]), float(q[2]), float(q[3])).normalized())
 				var kind := String(d.get("t", "lata"))
-				if kind in ["lata", "frasco", "tampa"]:
+				if kind in ["lata", "frasco", "tampa", "galao"]:
 					gun.spawn_can(Transform3D(b, Vector3(p[0], p[1], p[2])), Vector3(v[0], v[1], v[2]), Vector3(a[0], a[1], a[2]), null, kind)
 		"box", "btq", "bt", "bp", "bx":
 			var bx = get_parent().get("boxes")
@@ -272,6 +272,10 @@ func _event(d: Dictionary) -> void:
 			var V = get_parent().get("vehicles")
 			if V:
 				V.net_boom(int(d.get("i", -1)))
+		"vfuel":                                    # alguém abasteceu um veículo com o galão
+			var V = get_parent().get("vehicles")
+			if V:
+				V.net_fuel(int(d.get("i", -1)), float(d.get("l", 0.0)))
 		"ping", "unping", "tping":
 			var pg = get_parent().get("pings")
 			if pg:

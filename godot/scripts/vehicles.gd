@@ -584,3 +584,88 @@ func _physics_process(dt: float) -> void:
 	var t0 := Time.get_ticks_usec()
 	_physics_process_dz(dt)
 	preload("res://scripts/perf.gd").add("veiculos(f)", t0)
+
+# ---------------- combustível ----------------
+## Cada veículo do mapa começa com um pouco no tanque (FUEL0 a FUEL1 %), igual em todos os aparelhos (semente da
+## partida); os pedidos pelo pager chegam cheios. Perto de alguns carros estacionados fica um galão no chão.
+const FUEL0 := 25.0
+const FUEL1 := 80.0
+const FUEL_REACH := {"buggy": 3.6, "moto": 2.8, "glider": 4.6, "heli": 5.5}
+const GALAO_NEAR := 0.3          # chance de ter um galão perto de cada carro estacionado
+
+func fuel_init(seed: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	if seed >= 0:
+		rng.seed = seed * 31 + 7
+	else:
+		rng.randomize()
+	for v in list:
+		v.fuel = snappedf(rng.randf_range(FUEL0, FUEL1), 0.1)
+	var lt = main.get("loot") if main else null
+	if lt == null:
+		return
+	var ss := get_world_3d().direct_space_state
+	for s in BUGGY:
+		if rng.randf() > GALAO_NEAR:
+			continue
+		# do lado direito do carro, um pouco para trás (a moto fica do outro lado)
+		var off := Basis(Vector3.UP, float(s[2])) * Vector3(rng.randf_range(1.9, 2.5), 0, rng.randf_range(-2.4, -1.2))
+		var h := _ground(ss, Vector2(float(s[0]) + off.x, float(s[1]) + off.z))
+		if not h.is_empty():
+			lt.add("galao", 1, h.p, rng.randf() * TAU)
+
+## veículo que o galão abasteceria agora (null = nenhum): o que estou dentro, parado no chão; a pé, o mais perto
+## de mim. Tanque cheio não conta.
+func fuel_target():
+	if player == null:
+		return null
+	if player.veh != null:
+		return player.veh if can_fuel(player.veh) else null
+	var pp: Vector3 = player.global_position
+	var best = null
+	var bd := 1e9
+	for v in list:
+		if not can_fuel(v):
+			continue
+		var vp: Vector3 = (v as Node3D).global_position
+		var d := Vector2(pp.x - vp.x, pp.z - vp.z).length()
+		if d < bd:
+			bd = d
+			best = v
+	return best
+
+## dá para abastecer este veículo daqui? (slack: folga a mais na distância, para continuar o que já começou)
+func can_fuel(v, slack := 0.0) -> bool:
+	if v == null or not is_instance_valid(v) or v.dead or float(v.fuel) >= 99.5 or player == null or player.dead or player.downed:
+		return false
+	if v.speed() > 1.5:
+		return false
+	if player.veh != null:
+		return player.veh == v and (not (v is CharacterBody3D) or (v as CharacterBody3D).is_on_floor())
+	if player.air != DZPlayer.Air.NONE or not player.rope.is_empty() or player.stance == DZPlayer.Stance.PRONE or player.swimming():
+		return false
+	var pp: Vector3 = player.global_position
+	var vp: Vector3 = (v as Node3D).global_position
+	return Vector2(pp.x - vp.x, pp.z - vp.z).length() < float(FUEL_REACH.get(v.KIND, 3.6)) + slack and absf(pp.y - vp.y) < 2.2
+
+## o galão terminou de despejar: litros a mais no tanque (todos os aparelhos somam; quem dirige manda o valor dele
+## depois). Seco e com motorista, o motor pega de novo
+func refuel(v, liters: float) -> void:
+	var i := list.find(v)
+	if i < 0:
+		return
+	_add_fuel(v, liters)
+	var mn = main.get("mnet") if main else null
+	if mn and mn.has_method("send_ping"):
+		mn.send_ping({"k": "vfuel", "i": i, "l": liters})
+
+func net_fuel(i: int, liters: float) -> void:
+	if i >= 0 and i < list.size():
+		_add_fuel(list[i], liters)
+
+func _add_fuel(v, liters: float) -> void:
+	if v.dead:
+		return
+	v.fuel = minf(100.0, float(v.fuel) + liters / float(v.TANK) * 100.0)
+	if v.driver != null:
+		v.restart()

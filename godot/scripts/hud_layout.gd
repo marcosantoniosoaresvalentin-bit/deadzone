@@ -13,7 +13,8 @@ const REFS := {"veh": ["map", "settings", "exit"], "heli": ["map", "settings", "
 
 ## chave: [nome, páginas, ax, ay, x, y, largura, altura, desenho]
 ## desenho: "img:nome" (botão desenhado, assets/icons/btn), "svg:nome" (botão redondo com o ícone,
-## assets/icons/hud), "map", "slots" (as três armas), "sel:item" (cura/granada com a setinha) ou "loot"
+## assets/icons/hud), "map", "slots" (as três armas), "sel:item" (cura/granada com a setinha), "loot" ou "dash" (o
+## painel do veículo: velocidade, combustível e lataria)
 const ITEMS := {
 	"loot": ["Itens do chão", "pe", 1.0, 0.5, -643.0, -230.0, 268.0, 290.0, "loot"],
 	"map": ["Mapa", "pe", 1.0, 0.0, -226.0, 12.0, 210.0, 210.0, "map"],
@@ -34,6 +35,7 @@ const ITEMS := {
 	"portal": ["Portal e Arsenal", "pe", 1.0, 0.5, -386.0, -150.0, 76.0, 76.0, "svg:portal"],
 	"car": ["Entrar no veículo", "pe", 1.0, 0.5, -330.0, -150.0, 88.0, 88.0, "svg:car"],
 	"seat_in": ["Entrar como passageiro", "pe", 1.0, 0.5, -432.0, -143.0, 74.0, 74.0, "svg:seat"],
+	"fuel": ["Abastecer (galão)", "pe", 1.0, 0.5, -370.0, -232.0, 74.0, 74.0, "svg:fuel"],
 	"fire2": ["Atirar (esquerda)", "pe", 0.0, 1.0, 336.0, -470.0, 84.0, 84.0, "img:tiro2"],
 	"emote": ["Emotes", "pe", 0.0, 1.0, 348.0, -552.0, 60.0, 60.0, "svg:emote"],
 	"run": ["Correr", "pe", 0.0, 1.0, 40.0, -318.0, 84.0, 84.0, "img:correr"],
@@ -45,6 +47,8 @@ const ITEMS := {
 	"fire": ["Atirar", "pe", 1.0, 1.0, -268.0, -388.0, 116.0, 116.0, "img:tiro"],
 	"veh_seat": ["Trocar de banco", "veh heli", 1.0, 0.5, -120.0, -150.0, 74.0, 74.0, "svg:swap"],
 	"veh_out": ["Sair do veículo", "veh heli", 1.0, 0.5, -120.0, -250.0, 74.0, 74.0, "svg:veh_exit"],
+	"veh_fuel": ["Abastecer parado (galão)", "veh heli", 0.0, 1.0, 362.0, -317.0, 74.0, 74.0, "svg:fuel"],
+	"veh_dash": ["Painel do veículo", "veh heli", 0.0, 1.0, 48.0, -318.0, 300.0, 76.0, "dash"],
 	"left": ["Virar à esquerda", "veh", 0.0, 1.0, 48.0, -215.0, 118.0, 118.0, "svg:left"],
 	"right": ["Virar à direita", "veh", 0.0, 1.0, 196.0, -215.0, 118.0, 118.0, "svg:right"],
 	"rev": ["Ré", "veh", 1.0, 1.0, -330.0, -180.0, 150.0, 100.0, "img:re"],

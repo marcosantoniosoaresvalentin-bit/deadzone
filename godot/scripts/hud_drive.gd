@@ -6,6 +6,8 @@
 ##  - na MOTO: os mesmos do buggy (a ré é o piloto empurrando com os pés) e o botão de empinar (segurar)
 ##  - no HELICÓPTERO: o analógico inclina para a frente/trás e gira; subir e descer (direita), sair
 ##  - no ULTRALEVE: os pedais do buggy (acelerador e freio/ré); o analógico levanta/abaixa o nariz e vira
+##  - dentro de qualquer veículo: o painel com a velocidade (km/h), o combustível e a lataria (draw_dash)
+##  - com galão na mochila: botão de abastecer perto de um veículo (a pé) ou dentro dele parado
 ## Os botões funcionam segurando (soltou, para de acelerar/frear/subir) e com vários dedos ao mesmo tempo.
 extends Control
 
@@ -24,6 +26,12 @@ var b_rev: Button
 var b_up: Button
 var b_down: Button
 var b_wheelie: Button
+var b_fuel: Button           # a pé, perto de um veículo: abastecer com o galão
+var b_vfuel: Button          # dentro do veículo parado: abastecer com o galão
+var dash: Control            # painel do veículo
+var _fuel_t := 0.0
+var _fuel_on := false
+var _kmh := 0.0
 var _act_icon := ""
 var _tex := {}
 var _l := 0.0
@@ -35,8 +43,26 @@ func setup(p, h, v) -> void:
 	vehicles = v
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for k in ["car", "heli", "rope", "moto", "ultralight"]:
+	for k in ["car", "heli", "rope", "moto", "ultralight", "fuel"]:
 		_tex[k] = load("res://assets/icons/hud/%s.svg" % k)
+	# painel do veículo (velocidade, combustível, lataria): em cima das setas de virar
+	dash = Control.new()
+	dash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dash.size = Vector2(DASH_W, DASH_H)
+	dash.visible = false
+	add_child(dash)
+	hud._corner(dash, 0, 1, Vector2(48, -318))
+	hud.lay(dash, "veh_dash")
+	dash.draw.connect(_dash_draw)
+	# abastecer: a pé (perto do botão de entrar) e dentro do veículo (perto do trocar de banco)
+	b_fuel = hud._ibtn(self, "fuel", 74.0)
+	hud._corner(b_fuel, 1, 0.5, Vector2(-370, -232))         # entre a lista do chão e a águia
+	hud.lay(b_fuel, "fuel")
+	hud.tb(b_fuel, {"down": func(): player.use_item("galao")})
+	b_vfuel = hud._ibtn(self, "fuel", 74.0)
+	hud._corner(b_vfuel, 0, 1, Vector2(362, -317))         # do lado do painel
+	hud.lay(b_vfuel, "veh_fuel")
+	hud.tb(b_vfuel, {"down": func(): player.use_item("galao")})
 	b_act = hud._ibtn(self, "car", 88.0)
 	hud._corner(b_act, 1, 0.5, Vector2(-330, -150))
 	hud.lay(b_act, "car")
@@ -98,7 +124,9 @@ func _vset(k: String, val: float) -> void:
 	if player.veh != null:
 		player.veh.set(k, val)
 
-func _process_dz(_dt: float) -> void:
+var _dt := 0.0
+func _process_dz(dt: float) -> void:
+	_dt = dt
 	if player == null or vehicles == null:
 		return
 	var v = player.veh
@@ -142,8 +170,82 @@ func _process_dz(_dt: float) -> void:
 	if ic != "" and ic != _act_icon:
 		_act_icon = ic
 		b_act.icon = _tex[ic]
+	# galão: tem na mochila e um veículo para abastecer (checa 10x por segundo)
+	_fuel_t -= _dt
+	if _fuel_t <= 0.0:
+		_fuel_t = 0.1
+		_fuel_on = player.using == "" and player.inv.count("galao") > 0 and vehicles.fuel_target() != null
+	b_fuel.visible = _fuel_on and v == null
+	b_vfuel.visible = _fuel_on and v != null
+	# painel: velocidade, combustível e lataria de quem está dentro (motorista ou passageiro)
+	dash.visible = v != null and not v.dead
+	if dash.visible:
+		_kmh = lerpf(_kmh, float(v.speed()) * 3.6, minf(1.0, _dt * 8.0))
+		dash.queue_redraw()
+	else:
+		_kmh = 0.0
 
 func _process(dt: float) -> void:
 	var t0 := Time.get_ticks_usec()
 	_process_dz(dt)
 	preload("res://scripts/perf.gd").add("hud", t0)
+
+# ---------------- painel do veículo ----------------
+const DASH_W := 300.0
+const DASH_H := 76.0
+const AMBER := Color(1.0, 0.7, 0.18)
+const LOW := Color(0.96, 0.26, 0.2)
+const VICON := {"buggy": "car", "moto": "moto", "heli": "heli", "glider": "ultralight"}
+
+func _dash_draw() -> void:
+	var v = player.veh
+	if v == null:
+		return
+	draw_dash(dash, Rect2(Vector2.ZERO, dash.size), _kmh, float(v.fuel) / 100.0, float(v.hp) / float(v.HP),
+		_tex.get(VICON.get(v.KIND, "car")), _tex.fuel, Time.get_ticks_msec() / 1000.0)
+
+## o painel (desenho próprio do jogo): placa escura com o canto chanfrado; à esquerda a velocidade grande (km/h);
+## à direita o combustível em 10 gomos (âmbar; na reserva fica vermelho piscando) e a lataria numa barra (branca,
+## amarela quando amassada, vermelha piscando perto de explodir), cada um com o ícone e a porcentagem.
+## O editor do HUD usa o mesmo desenho com números de exemplo
+static func draw_dash(ci: CanvasItem, r: Rect2, kmh: float, fuel: float, body: float, vtex: Texture2D, ftex: Texture2D, t: float) -> void:
+	var big: Font = Game.font_title if Game.font_title else ThemeDB.fallback_font
+	var small: Font = Game.font_body if Game.font_body else ThemeDB.fallback_font
+	var p := r.position
+	var w := r.size.x
+	var h := r.size.y
+	var bg := PackedVector2Array([p + Vector2(16, 0), p + Vector2(w, 0), p + Vector2(w, h - 16), p + Vector2(w - 16, h), p + Vector2(0, h), p + Vector2(0, 16)])
+	ci.draw_colored_polygon(bg, Color(0.035, 0.045, 0.06, 0.6))
+	var edge := bg.duplicate()
+	edge.append(bg[0])
+	ci.draw_polyline(edge, Color(1, 1, 1, 0.2), 1.5, true)
+	# velocidade
+	ci.draw_string(big, p + Vector2(6, 47), str(int(round(maxf(kmh, 0.0)))), HORIZONTAL_ALIGNMENT_CENTER, 96, 42, Color(1, 1, 1, 0.97))
+	ci.draw_string(small, p + Vector2(6, 66), "km/h", HORIZONTAL_ALIGNMENT_CENTER, 96, 13, Color(1, 1, 1, 0.55))
+	ci.draw_line(p + Vector2(108, 12), p + Vector2(108, h - 12), Color(1, 1, 1, 0.16), 1.5)
+	var blink := 0.45 + 0.55 * (0.5 + 0.5 * sin(t * 9.0))
+	var x0 := p.x + 148.0
+	var bw := w - 148.0 - 50.0
+	# combustível: 10 gomos
+	var fk := clampf(fuel, 0.0, 1.0)
+	var fc := AMBER if fk > 0.2 else Color(LOW.r, LOW.g, LOW.b, blink)
+	if ftex:
+		ci.draw_texture_rect(ftex, Rect2(p.x + 116, p.y + 10, 24, 24), false, Color(fc.r, fc.g, fc.b, 0.95 if fk > 0.2 else blink))
+	var gap := 3.0
+	var sw := (bw - gap * 9.0) / 10.0
+	for i in 10:
+		var sx := x0 + i * (sw + gap)
+		var sr := Rect2(sx, p.y + 16, sw, 12)
+		ci.draw_rect(sr, Color(1, 1, 1, 0.12))
+		var part := clampf(fk * 10.0 - i, 0.0, 1.0)
+		if part > 0.0:
+			ci.draw_rect(Rect2(sx, p.y + 16, sw * part, 12), fc)
+	ci.draw_string(small, Vector2(p.x + w - 46, p.y + 28), "%d%%" % int(ceil(fk * 100.0 - 0.001)), HORIZONTAL_ALIGNMENT_RIGHT, 40, 14, Color(1, 1, 1, 0.85))
+	# lataria
+	var bk := clampf(body, 0.0, 1.0)
+	var bc := Color(0.92, 0.95, 1.0) if bk > 0.6 else (Color(1.0, 0.79, 0.2) if bk > 0.3 else Color(LOW.r, LOW.g, LOW.b, blink))
+	if vtex:
+		ci.draw_texture_rect(vtex, Rect2(p.x + 114, p.y + 40, 28, 28), false, Color(bc.r, bc.g, bc.b, 0.95 if bk > 0.3 else blink))
+	ci.draw_rect(Rect2(x0, p.y + 49, bw, 10), Color(1, 1, 1, 0.12))
+	ci.draw_rect(Rect2(x0, p.y + 49, bw * bk, 10), bc)
+	ci.draw_string(small, Vector2(p.x + w - 46, p.y + 60), "%d%%" % int(ceil(bk * 100.0 - 0.001)), HORIZONTAL_ALIGNMENT_RIGHT, 40, 14, Color(1, 1, 1, 0.85))

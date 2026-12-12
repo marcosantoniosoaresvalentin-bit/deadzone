@@ -299,6 +299,9 @@ const ITEMS := {
 	"kit_medico": {"type": "heal", "name": "Kit médico", "size": 20.0, "stack": 1, "time": 8.0, "hp": 100.0, "cap": 100.0},
 	"energetico": {"type": "boost", "name": "Energético", "size": 4.0, "stack": 1, "time": 4.0, "boost": 40.0},
 	"analgesico": {"type": "boost", "name": "Analgésicos", "size": 10.0, "stack": 1, "time": 6.0, "boost": 60.0},
+	# galão de combustível (modelo do dono do jogo, tools/build_galao.gd): abastece o veículo perto (ou o que você
+	# dirige, parado) com 20 litros; um galão não enche o tanque de nenhum veículo e fica vazio (é largado no chão)
+	"galao": {"type": "fuel", "name": "Galão de combustível", "size": 20.0, "stack": 1, "time": 5.0, "liters": 20.0},
 	"granada": {"type": "throw", "name": "Granada de fragmentação", "size": 18.0, "stack": 1, "model": "grenade"},
 	"fumaca": {"type": "throw", "name": "Granada de fumaça", "size": 14.0, "stack": 1, "model": "grenadesmoke"},
 	"atordoante": {"type": "throw", "name": "Granada atordoante", "size": 12.0, "stack": 1, "model": "grenadeflash"},
@@ -334,6 +337,7 @@ const BAG_CAP := [150.0, 300.0, 350.0, 400.0] # espaço da mochila (sem mochila,
 const LOOT := [
 	["w:rifle", 15], ["w:smg", 9], ["w:shotgun", 8], ["w:pistol", 9], ["w:sniper", 4],
 	["ammo", 16], ["bandagem", 10], ["socorros", 6], ["kit_medico", 1], ["energetico", 5], ["analgesico", 3],
+	["galao", 0.7],
 	["granada", 5], ["fumaca", 4], ["atordoante", 3], ["molotov", 3.5],
 	["capacete1", 4], ["capacete2", 2], ["capacete3", 0.5], ["colete1", 4], ["colete2", 2], ["colete3", 0.5],
 	["mochila1", 4], ["mochila2", 2], ["mochila3", 0.6],

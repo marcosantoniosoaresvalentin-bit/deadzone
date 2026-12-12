@@ -162,8 +162,8 @@ func dist(bid: int, p: Vector3) -> float:
 	var q: Vector3 = boxes[bid].pos
 	return Vector2(q.x - p.x, q.z - p.z).length() + maxf(0.0, absf(q.y - p.y) - 1.8)
 
-## itens da caixa na ordem da tela: armas, munição, acessórios, kits, bebidas, granadas, capacete, colete, mochila, resto
-const ORDER := {"w": 0, "ammo": 1, "att": 2, "heal": 3, "boost": 4, "throw": 5, "helmet": 6, "vest": 7, "bag": 8}
+## itens da caixa na ordem da tela: armas, munição, acessórios, kits, bebidas, granadas, capacete, colete, mochila, galão, resto
+const ORDER := {"w": 0, "ammo": 1, "att": 2, "heal": 3, "boost": 4, "throw": 5, "helmet": 6, "vest": 7, "bag": 8, "fuel": 9}
 func contents(bid: int) -> Array:
 	if not boxes.has(bid):
 		return []
@@ -174,7 +174,7 @@ func contents(bid: int) -> Array:
 func _rank(iid: int) -> int:
 	var k := String(loot.items[iid].key)
 	var c := "w" if DZItems.WEAPONS.has(k) else ("ammo" if k.begins_with("ammo:") else String(DZItems.ITEMS.get(k, {}).get("type", "")))
-	return int(ORDER.get(c, 9)) * 1000000 + (iid % 1000000)
+	return int(ORDER.get(c, 10)) * 1000000 + (iid % 1000000)
 
 func is_pending(iid: int) -> bool:
 	return pending.has(iid) and Time.get_ticks_msec() - int(pending[iid]) < PENDING_MAX

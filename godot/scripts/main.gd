@@ -196,6 +196,7 @@ func _ready() -> void:
 			vehicles = load("res://scripts/vehicles.gd").new()
 			add_child(vehicles)
 			vehicles.call("setup", self)
+			vehicles.call("fuel_init", seed)        # quanto cada um tem no tanque e galões perto de alguns
 		if not cs:
 			supply = load("res://scripts/supply.gd").new()
 			add_child(supply)

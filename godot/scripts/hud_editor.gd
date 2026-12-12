@@ -224,6 +224,11 @@ func _make(key: String) -> Control:
 		_selector(n, look.substr(4))
 	elif look == "loot":
 		_loot(n)
+	elif look == "dash":
+		var vt: Texture2D = load("res://assets/icons/hud/car.svg")
+		var ft: Texture2D = load("res://assets/icons/hud/fuel.svg")
+		n.draw.connect(func(): preload("res://scripts/hud_drive.gd").draw_dash(n, Rect2(Vector2.ZERO, n.size), 72.0, 0.64, 0.82, vt, ft, 0.0))
+		n.queue_redraw()
 	return n
 
 ## botão redondo do HUD: fundo escuro, borda clara e o ícone branco (como o _ibtn do hud.gd)

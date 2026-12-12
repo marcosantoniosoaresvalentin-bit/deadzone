@@ -76,6 +76,7 @@ var boost := 0.0             # energia (bebida/analgésico): cura devagar enquan
 var dead := false
 var no_auto := {}            # itens que o próprio jogador soltou: a coleta automática não pega de volta
 var using := ""              # item de cura em uso
+var fuel_veh = null          # galão: o veículo sendo abastecido
 var use_t := 0.0
 var use_len := 1.0
 var toss_t := -1.0           # depois do energético: jogando a lata vazia no chão (s); -1 = não
@@ -480,6 +481,10 @@ func _physics_process_dz(dt: float) -> void:
 	# com a arma apontada o corpo fica virado para onde a mira está (anda de lado/de costas)
 	if aim_face:
 		model.rotation.y = lerp_angle(model.rotation.y, atan2(f.x, f.z), minf(1.0, dt * 14.0))
+	# abastecendo parado: o corpo fica de lado, com o veículo à direita (o bico do galão aponta para ele: gun.gd)
+	elif using == "galao" and not moving and fuel_veh != null and is_instance_valid(fuel_veh):
+		var tv: Vector3 = (fuel_veh as Node3D).global_position - global_position
+		model.rotation.y = lerp_angle(model.rotation.y, atan2(tv.x, tv.z) + PI * 0.42, minf(1.0, dt * 6.0))
 	velocity.x = dir.x * sp
 	velocity.z = dir.z * sp
 	if not is_on_floor():
@@ -572,7 +577,7 @@ func _head_world() -> Vector3:
 ## usando um consumível ou com o pager na mão: 1ª pessoa com os braços do personagem.
 ## Energético e analgésico ficam na 3ª pessoa (a animação deles também existe na 1ª, para quando o jogo
 ## ganhar a câmera de 1ª pessoa)
-const USE_TP := ["energetico", "analgesico"]
+const USE_TP := ["energetico", "analgesico", "galao"]
 func hands_fp() -> bool:
 	return (pager_on or (using != "" and not (using in USE_TP)) or mount_t > 0.0) and veh == null and air == Air.NONE and not downed and not dead
 
@@ -1205,7 +1210,12 @@ func _combat_tick(dt: float) -> void:
 		hp = minf(100.0, hp + dt * (0.35 if boost > 60.0 else 0.18))
 	if using != "":
 		use_t += dt
-		if use_t >= use_len:
+		if using == "galao":
+			# abastecendo: o veículo saiu, andou, encheu, explodiu ou eu me afastei: para
+			var V = _vehicles()
+			if V == null or not V.can_fuel(fuel_veh, 0.8):
+				cancel_use()
+		if using != "" and use_t >= use_len:
 			_finish_use()
 	if toss_t >= 0.0:
 		toss_t += dt
@@ -1831,16 +1841,31 @@ func use_item(key: String) -> void:
 	var it: Dictionary = DZItems.ITEMS[key]
 	if it.type == "heal" and hp >= float(it.cap) - 0.5:
 		return
+	if it.type == "fuel":
+		# galão: só com um veículo perto (ou o meu, parado) e sem o tanque cheio
+		var V = _vehicles()
+		fuel_veh = V.fuel_target() if V else null
+		if fuel_veh == null:
+			return
 	using = key
 	use_t = 0.0
 	use_len = it.time
 	if gun:
 		gun.ads = false
 		gun.trigger = false
-	var snd := {"bandagem": "bandagem", "socorros": "ziper", "kit_medico": "ziper", "energetico": "pegar", "analgesico": "remedio_pegar"}.get(key, "pegar") as String
-	_play_sfx(load("res://assets/sfx/armas/%s.ogg" % snd), 0.0, {"energetico": -9.0, "analgesico": -8.0}.get(key, -3.0))
+	var snd := {"bandagem": "bandagem", "socorros": "ziper", "kit_medico": "ziper", "energetico": "pegar", "analgesico": "remedio_pegar",
+		"galao": "galao_abastecer"}.get(key, "pegar") as String
+	_play_sfx(load("res://assets/sfx/armas/%s.ogg" % snd), 0.0, {"energetico": -9.0, "analgesico": -8.0, "galao": -4.0}.get(key, -3.0))
+
+## gerente de veículos da partida (o galão procura o veículo perto)
+func _vehicles():
+	var m = get_tree().current_scene if is_inside_tree() else null
+	return m.get("vehicles") if m else null
 
 func cancel_use() -> void:
+	if using == "galao" and sfx and sfx.playing:
+		sfx.stop()                   # parou de despejar
+	fuel_veh = null
 	using = ""
 	if toss_t >= 0.0:
 		# interrompeu a jogada (atirou, entrou no carro, caiu...): a lata cai da mão ali mesmo
@@ -1853,9 +1878,20 @@ func cancel_use() -> void:
 func _finish_use() -> void:
 	var key := using
 	using = ""
+	var it: Dictionary = DZItems.ITEMS[key]
+	if it.type == "fuel":
+		var V = _vehicles()
+		var fv = fuel_veh
+		fuel_veh = null
+		if V == null or not V.can_fuel(fv, 0.8) or inv.take(key, 1) <= 0:
+			return
+		used[key] = int(used.get(key, 0)) + 1
+		V.refuel(fv, float(it.liters))
+		if gun:
+			gun.drop_galao(fv if veh == fv else null)       # e larga o galão vazio no chão
+		return
 	if inv.take(key, 1) <= 0:
 		return
-	var it: Dictionary = DZItems.ITEMS[key]
 	used[key] = int(used.get(key, 0)) + 1      # missões
 	if key == "energetico" and not dead:
 		toss_t = 0.0                 # e joga a lata vazia no chão
@@ -1955,7 +1991,7 @@ func receive(it: Dictionary, slot := -1) -> int:
 			else:
 				gun.refresh()
 		got = 1
-	elif key.begins_with("ammo:") or ["heal", "boost", "throw", "shield", "att", "money"].has(String(DZItems.ITEMS.get(key, {}).get("type", ""))):
+	elif key.begins_with("ammo:") or ["heal", "boost", "throw", "shield", "att", "money", "fuel"].has(String(DZItems.ITEMS.get(key, {}).get("type", ""))):
 		var it_type := "ammo" if key.begins_with("ammo:") else String(DZItems.ITEMS[key].type)
 		if it_type == "att" and _try_attach(key):
 			got = 1

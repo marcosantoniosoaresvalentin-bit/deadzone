@@ -1,4 +1,4 @@
-## Loot no chão: armas, munição, kits, bebidas, granadas, capacetes, coletes, mochilas e acessórios
+## Loot no chão: armas, munição, kits, bebidas, granadas, capacetes, coletes, mochilas, acessórios e galões
 ## espalhados pelos pisos de casas e prédios (4.835 pontos medidos no mapa, só onde tem teto em cima). Cada partida sorteia o que
 ## nasce em cada ponto (nem todo ponto tem algo; arma sempre vem com munição do calibre dela do lado).
 ## Só os itens perto do jogador viram objetos 3D (o resto fica só nos dados): leve no celular.
@@ -50,7 +50,20 @@ func setup(p: Node3D, seed := -1) -> void:
 		if rng.randf() > 0.95:
 			continue
 		_spot(Vector3(pts[i], pts[i + 1], pts[i + 2]), rng)
+	_posto(rng)
 	_warm_all()
+
+## posto de gasolina (o "Posto" do mapa): sempre um galão perto das bombas e outro dentro da loja
+## de conveniência, às vezes mais um nas bombas. No resto do mapa o galão é raro (DZItems.LOOT) e alguns carros
+## estacionados têm um do lado (vehicles.gd)
+const POSTO_BOMBAS := [Vector3(415.5, 22.62, -84.4), Vector3(415.5, 22.62, -81.6), Vector3(411.7, 22.62, -84.6), Vector3(419.3, 22.62, -81.4)]
+const POSTO_LOJA := [Vector3(424.2, 22.62, -73.0), Vector3(427.2, 22.62, -75.5), Vector3(424.4, 22.62, -77.2)]
+func _posto(rng: RandomNumberGenerator) -> void:
+	var bi := rng.randi() % POSTO_BOMBAS.size()
+	add("galao", 1, POSTO_BOMBAS[bi], rng.randf() * TAU)
+	add("galao", 1, POSTO_LOJA[rng.randi() % POSTO_LOJA.size()], rng.randf() * TAU)
+	if rng.randf() < 0.5:
+		add("galao", 1, POSTO_BOMBAS[(bi + 1 + rng.randi() % (POSTO_BOMBAS.size() - 1)) % POSTO_BOMBAS.size()], rng.randf() * TAU)
 
 func _roll(rng: RandomNumberGenerator) -> String:
 	var r := rng.randf() * _w_total

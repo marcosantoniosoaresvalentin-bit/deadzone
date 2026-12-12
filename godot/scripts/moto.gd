@@ -24,6 +24,10 @@ const ANIM_STEER := 0.35
 const LEAN := 0.5            # inclinação máxima nas curvas (rad)
 const WHEELIE := 900.0       # força para levantar a frente (N·m)
 const TRACK := 0.13          # meia distância entre as rodas de física de cada lado
+## combustível: tanque de 40 litros (um galão de 20 L enche metade); acelerador todo na velocidade máxima
+## esvazia o tanque cheio em uns 5 minutos
+const TANK := 40.0
+const BURN := 0.33           # % do tanque por segundo no máximo
 
 var driver = null
 var out_ms := 0
@@ -38,6 +42,7 @@ var rev := 0.0
 var wheelie := 0.0           # 0..1 (botão de empinar)
 var steer_in := 0.0
 var engine_on := false
+var fuel := 100.0            # % do tanque (a partida sorteia quanto cada uma tem: vehicles.gd)
 var _steer := 0.0
 var _lean_a := 0.0
 var _gear := 1
@@ -190,7 +195,7 @@ func net_state() -> Dictionary:
 	var lv := linear_velocity
 	return {"vx": [snappedf(p.x, 0.01), snappedf(p.y, 0.01), snappedf(p.z, 0.01), snappedf(q.x, 0.001), snappedf(q.y, 0.001), snappedf(q.z, 0.001), snappedf(q.w, 0.001)],
 		"vl": [snappedf(lv.x, 0.01), snappedf(lv.y, 0.01), snappedf(lv.z, 0.01)], "vs": snappedf(steer_in, 0.01),
-		"vg": snappedf(maxf(gas, rev), 0.01), "ve": engine_on, "vhp": int(ceilf(hp)), "vr": rev > 0.0}
+		"vg": snappedf(maxf(gas, rev), 0.01), "ve": engine_on, "vhp": int(ceilf(hp)), "vr": rev > 0.0, "vf": snappedf(fuel, 0.1)}
 
 func net_in(pid: String, m: Dictionary) -> void:
 	if dead:
@@ -210,6 +215,7 @@ func net_in(pid: String, m: Dictionary) -> void:
 	gas = float(m.get("vg", 0.0))
 	rev = 1.0 if bool(m.get("vr", false)) else 0.0
 	engine_on = bool(m.get("ve", false))
+	fuel = float(m.get("vf", fuel))
 	var h := float(m.get("vhp", hp))
 	if h < hp:
 		hp = h
@@ -254,10 +260,20 @@ func get_in(p) -> void:
 	driver = p
 	can_sleep = false
 	sleeping = false
-	if not dead:
+	restart()
+
+## liga o motor (subiu para pilotar ou abasteceu com o tanque seco): sem combustível não pega
+func restart() -> void:
+	if not dead and fuel > 0.0 and not engine_on:
 		engine_on = true
 		_start_t = 0.6
 		starter.play()
+
+## gasta combustível com o motor ligado (carga 0..1: acelerador e velocidade); acabou, o motor morre
+func burn(dt: float, load: float) -> void:
+	fuel = maxf(0.0, fuel - dt * BURN * (0.1 + 0.9 * clampf(load, 0.0, 1.0)))
+	if fuel <= 0.0:
+		engine_on = false
 
 func get_out() -> void:
 	if driver != null:
@@ -287,6 +303,9 @@ func _physics_process_dz(dt: float) -> void:
 		br = 6.0
 	else:
 		var run := engine_on and _start_t <= 0.0
+		if run:
+			burn(dt, 0.55 * gas + 0.45 * clampf(absf(v) / MAX_V, 0.0, 1.0))
+			run = engine_on
 		if brk > 0.0:
 			br = BRAKE * brk
 			if absf(v) < 0.6:
