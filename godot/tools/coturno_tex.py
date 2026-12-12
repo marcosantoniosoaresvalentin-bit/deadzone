@@ -107,16 +107,35 @@ def region_f(region):
 
 
 # ======================= cores =======================
-NYLON = rgb(79, 86, 48)
-NYLON_LING = rgb(70, 77, 41)
-COURO = rgb(68, 63, 41)
-DEBRUM = rgb(45, 47, 31)
-LINHA = rgb(182, 156, 106)
-AREIA = rgb(170, 147, 106)
-BORRACHA = rgb(43, 40, 36)
-POEIRA = rgb(118, 104, 80)
-EMBLEMA = rgb(186, 162, 112)
-FORRO = rgb(33, 35, 28)
+# Paletas do mesmo calçado (python3 tools/coturno_tex.py <paleta> <pasta>): "mata" = Coturno Mata Fechada,
+# "duna" = Bota Duna (camurça areia, couro caramelo, cadarço vermelho, ilhoses de latão, sola de borracha mel),
+# "lunar" = Bota Lunar (branca acolchoada de astronauta, sola azul-marinho com faixa que acende: o canal R da folha
+# ORM vira a máscara da luz, usada por coturno_lunar.gdshader)
+PALETAS = {
+    "mata": dict(NYLON=(79, 86, 48), NYLON_LING=(70, 77, 41), COURO=(68, 63, 41), DEBRUM=(45, 47, 31), LINHA=(182, 156, 106),
+                 CADARCO=(182, 156, 106), AREIA=(170, 147, 106), BORRACHA=(43, 40, 36), POEIRA=(118, 104, 80),
+                 EMBLEMA=(186, 162, 112), FORRO=(33, 35, 28), PATCH=(57, 61, 37), COLAR=(55, 59, 37), VIRA=(60, 56, 37),
+                 ILHOS=(66, 68, 70), ALCA=(76, 82, 45), LISTA=(158, 36, 30)),
+    "duna": dict(NYLON=(178, 142, 96), NYLON_LING=(168, 132, 88), COURO=(128, 86, 50), DEBRUM=(84, 54, 34), LINHA=(232, 214, 178),
+                 CADARCO=(178, 30, 34), AREIA=(222, 204, 168), BORRACHA=(132, 82, 40), POEIRA=(196, 168, 126),
+                 EMBLEMA=(110, 74, 44), FORRO=(70, 48, 32), PATCH=(150, 112, 70), COLAR=(96, 64, 40), VIRA=(112, 76, 46),
+                 ILHOS=(186, 146, 72), ALCA=(120, 82, 48), LISTA=(178, 30, 34)),
+    "lunar": dict(NYLON=(230, 233, 238), NYLON_LING=(214, 220, 230), COURO=(188, 196, 208), DEBRUM=(112, 132, 166), LINHA=(140, 170, 214),
+                  CADARCO=(206, 222, 244), AREIA=(206, 214, 228), BORRACHA=(22, 28, 48), POEIRA=(176, 176, 182),
+                  EMBLEMA=(56, 146, 255), FORRO=(36, 44, 66), PATCH=(204, 210, 220), COLAR=(150, 166, 196), VIRA=(170, 182, 204),
+                  ILHOS=(196, 200, 208), ALCA=(40, 62, 124), LISTA=(60, 160, 255), emis=True),
+}
+EMIS = {}       # máscara da luz por região (só na paleta "lunar")
+
+
+def paleta(nome):
+    g = globals()
+    for k, v in PALETAS[nome].items():
+        g[k] = rgb(*v) if isinstance(v, tuple) else v
+    g["PAL"] = nome
+
+
+paleta("mata")
 
 
 def paint_upper():
@@ -244,7 +263,8 @@ def paint_upper():
         sh = np.maximum(sh, (1 - ss(0.0, 0.16, d)) * ss(-0.02, 0.0, d))
     col *= (1 - 0.28 * sh)[..., None]
     col *= (1 - 0.1 * cre * (1 - m_couro))[..., None]
-    col = col * (1 - m_patch[..., None]) + rgb(57, 61, 37)[None, None] * m_patch[..., None]
+    col = col * (1 - m_patch[..., None]) + PATCH[None, None] * m_patch[..., None]
+    EMIS['up'] = np.clip(m_emb + 0.7 * st, 0, 1)
     col = col * (1 - m_emb[..., None]) + EMBLEMA[None, None] * m_emb[..., None]
     col = col * (1 - st[..., None] * 0.9) + LINHA[None, None] * (st[..., None] * 0.9)
     # poeira perto da sola
@@ -282,7 +302,7 @@ def paint_collar():
     H = 0.006 * grain * m_roll + 0.012 * tela * (1 - m_roll)
     st = (1 - ss(0.03, 0.06, np.abs(b - 0.14))) * (np.mod(a / 0.34, 1) < 0.6)
     H += 0.015 * st
-    col = rgb(55, 59, 37)[None, None] * (0.92 + 0.14 * grain)[..., None]
+    col = COLAR[None, None] * (0.92 + 0.14 * grain)[..., None]
     top = ss(f_top - 0.2, f_top - 0.05, fy)[:, None] * (1 - ss(f_top, f_top + 0.06, fy))[:, None]
     col = col * (1 + 0.15 * top[..., None])
     col = col * m_roll[..., None] + FORRO[None, None] * (0.85 + 0.25 * tela[..., None]) * (1 - m_roll[..., None])
@@ -303,7 +323,8 @@ def paint_vira():
     grain = fbm2(a, b, 6.0, 2, 51)
     st = (1 - ss(0.05, 0.09, np.abs(b - 0.97))) * (np.mod(a / 0.36, 1) < 0.62)
     H = 0.006 * grain + 0.02 * st - 0.03 * (1 - ss(0.0, 0.08, np.abs(b - 1.2)))
-    col = rgb(60, 56, 37)[None, None] * (0.9 + 0.16 * grain)[..., None]
+    col = VIRA[None, None] * (0.9 + 0.16 * grain)[..., None]
+    EMIS['vira'] = st
     col = col * (1 - 0.9 * st[..., None]) + LINHA[None, None] * 0.9 * st[..., None]
     rough = 0.6 + 0.0 * a
     return col, H, rough, np.zeros_like(H), sx, sy, True
@@ -330,6 +351,7 @@ def paint_lado():
     col *= (1 - 0.35 * groove)[..., None]
     rub = BORRACHA[None, None] * (0.9 + 0.2 * n1[..., None]) * (1 - 0.3 * dente[..., None])
     col = col * m_mid[..., None] + rub * (1 - m_mid[..., None])
+    EMIS['lado'] = groove + 0 * a
     rough = 0.72 * m_mid + 0.88 * (1 - m_mid)
     return col, H, rough, np.zeros_like(H), sx, sy, True
 
@@ -412,7 +434,7 @@ def paint_cadarco():
     b = fy[:, None] + 0 * fx[None, :]
     tr = 0.5 + 0.25 * (np.cos(2 * np.pi * (a * 26 + b * 3)) + np.cos(2 * np.pi * (a * 26 - b * 3)))
     H = 0.012 * tr
-    col = LINHA[None, None] * (0.78 + 0.3 * tr[..., None])
+    col = CADARCO[None, None] * (0.78 + 0.3 * tr[..., None])
     rough = 0.9 + 0 * H
     return col, H, rough, np.zeros_like(H), 3.0 / w + 0 * H, 0.75 / h + 0 * H, False
 
@@ -423,7 +445,7 @@ def paint_ilhos():
     b = np.clip(fy, 0, 1)[:, None] + 0 * fx[None, :]
     lip = np.sin(np.pi * np.clip((b - 0.15) / 0.7, 0, 1))
     H = 0.008 * lip
-    col = rgb(66, 68, 70)[None, None] * (0.8 + 0.5 * lip[..., None])
+    col = ILHOS[None, None] * (0.8 + 0.5 * lip[..., None])
     rough = 0.38 + 0 * H
     metal = 0.85 + 0 * H
     return col, H, rough, metal, 1.9 / w + 0 * H, 0.14 / h + 0 * H, True
@@ -437,8 +459,9 @@ def paint_alca():
     lista = np.maximum(1 - ss(0.05, 0.07, np.abs(b - 0.25)), 1 - ss(0.05, 0.07, np.abs(b - 0.75)))
     rib = 0.5 + 0.5 * np.sin(2 * np.pi * a / 0.12)
     H = 0.008 * rib
-    col = rgb(76, 82, 45)[None, None] * (0.88 + 0.16 * rib[..., None])
-    col = col * (1 - lista[..., None]) + rgb(158, 36, 30)[None, None] * (0.9 + 0.12 * rib[..., None]) * lista[..., None]
+    EMIS['alca'] = lista
+    col = ALCA[None, None] * (0.88 + 0.16 * rib[..., None])
+    col = col * (1 - lista[..., None]) + LISTA[None, None] * (0.9 + 0.12 * rib[..., None]) * lista[..., None]
     rough = 0.86 + 0 * H
     return col, H, rough, np.zeros_like(H), 5.6 / w + 0 * H, 2.9 / h + 0 * H, False
 
@@ -461,7 +484,7 @@ def paint_lingueta():
     return col, H, rough, np.zeros_like(H), 5.0 / w + 0 * H, 3.4 / h + 0 * H, False
 
 
-def make_textures(out_dir):
+def make_textures(out_dir, nome='coturno'):
     cor = np.zeros((TEX, TEX, 3)); nrm = np.zeros((TEX, TEX, 3)); orm = np.zeros((TEX, TEX, 3))
     nrm[..., 2] = 1.0
     orm[..., 0] = 1.0
@@ -477,8 +500,18 @@ def make_textures(out_dir):
         nrm[y0:y0 + h, x0:x0 + w] = to_normal(H, sx, sy, wrap_x=wrap)
         orm[y0:y0 + h, x0:x0 + w, 1] = np.clip(rough, 0.05, 1)
         orm[y0:y0 + h, x0:x0 + w, 2] = np.clip(metal, 0, 1)
+        if PALETAS[PAL].get("emis"):
+            k = {paint_upper: 'up', paint_vira: 'vira', paint_lado: 'lado', paint_alca: 'alca'}.get(fn)
+            orm[y0:y0 + h, x0:x0 + w, 0] = np.clip(EMIS[k], 0, 1) if k else 0.0
         print('  região', region, 'ok')
-    Image.fromarray((cor * 255 + 0.5).astype(np.uint8)).save(out_dir + '/coturno_cor.png', optimize=True)
-    Image.fromarray(((nrm * 0.5 + 0.5) * 255 + 0.5).astype(np.uint8)).save(out_dir + '/coturno_relevo.png', optimize=True)
-    Image.fromarray((orm * 255 + 0.5).astype(np.uint8)).save(out_dir + '/coturno_orm.png', optimize=True)
+    Image.fromarray((cor * 255 + 0.5).astype(np.uint8)).save(out_dir + '/' + nome + '_cor.png', optimize=True)
+    Image.fromarray(((nrm * 0.5 + 0.5) * 255 + 0.5).astype(np.uint8)).save(out_dir + '/' + nome + '_relevo.png', optimize=True)
+    Image.fromarray((orm * 255 + 0.5).astype(np.uint8)).save(out_dir + '/' + nome + '_orm.png', optimize=True)
     print('texturas gravadas em', out_dir)
+
+
+if __name__ == '__main__':
+    # python3 tools/coturno_tex.py <paleta> <pasta> <nome>: só as texturas (a malha é a mesma do coturno)
+    import sys
+    paleta(sys.argv[1])
+    make_textures(sys.argv[2], sys.argv[3])

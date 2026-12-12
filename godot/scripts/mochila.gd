@@ -22,7 +22,21 @@ const SKINS := {
 	"nebulosa": {"ref": 2, "fx": "estrelas", "lona": "shader:res://assets/items/mochila_nebulosa.gdshader", "fundo": Color(0.05, 0.02, 0.09),
 		"acolch": Color(0.04, 0.03, 0.08), "fita": Color(0.85, 0.62, 0.2), "etiq": Color(1.0, 0.78, 0.3), "metal": Color(1.0, 0.8, 0.35),
 		"plast": Color(0.12, 0.05, 0.2), "tela": Color(0.1, 0.04, 0.16), "cordao": Color(0.9, 0.7, 0.25)},
+	# lote 3 (comum = cores, rara = desenho, lendária = efeito)
+	"trilha": {"ref": 3, "lona": Color(0.2, 0.36, 0.22), "fundo": Color(0.13, 0.15, 0.13), "acolch": Color(0.22, 0.22, 0.24),
+		"fita": Color(0.95, 0.45, 0.08), "etiq": Color(0.95, 0.5, 0.1), "metal": Color(0.12, 0.12, 0.12), "plast": Color(0.05, 0.05, 0.05),
+		"tela": Color(0.12, 0.2, 0.13), "cordao": Color(0.95, 0.45, 0.08)},
+	"muro": {"ref": 2, "lona": "shader:res://assets/items/mochila_muro.gdshader", "params": {"grafite": "res://assets/items/mochila_muro_grafite.png"},
+		"fundo": Color(0.3, 0.29, 0.28), "acolch": Color(0.12, 0.12, 0.13), "fita": Color(0.05, 0.05, 0.05), "etiq": Color(1.0, 0.2, 0.55),
+		"metal": Color(0.8, 0.8, 0.82), "plast": Color(0.06, 0.06, 0.06), "tela": Color(0.1, 0.1, 0.11), "cordao": Color(1.0, 0.82, 0.1)},
+	# lendária: núcleo de energia em volta da etiqueta (que acende), ondas pelas juntas e faíscas soltando ("fx")
+	"reator": {"ref": 2, "fx": "faiscas", "lona": "shader:res://assets/items/mochila_reator.gdshader", "fundo": Color(0.05, 0.055, 0.065),
+		"acolch": Color(0.06, 0.065, 0.075), "fita": Color(0.1, 0.11, 0.13), "etiq": Color(0.6, 0.95, 1.0), "etiq_luz": Color(0.15, 0.85, 1.0),
+		"metal": Color(0.75, 0.8, 0.86), "plast": Color(0.05, 0.05, 0.06), "tela": Color(0.03, 0.06, 0.08), "cordao": Color(0.2, 0.85, 1.0),
+		"cordao_luz": Color(0.1, 0.7, 1.0)},
 }
+## cores das faíscas de cada efeito ("fx"): começo e fim
+const FX_CORES := {"estrelas": [Color(1.0, 0.85, 0.4), Color(0.4, 0.9, 1.0)], "faiscas": [Color(0.55, 1.0, 1.0), Color(0.1, 0.55, 1.0)]}
 
 ## aplica a skin nas superfícies de uma malha de mochila (mi); "" = original
 static func paint(mi: MeshInstance3D, skin: String, lv := 0) -> void:
@@ -42,6 +56,9 @@ static func paint(mi: MeshInstance3D, skin: String, lv := 0) -> void:
 			if src and src.albedo_texture:
 				sm.set_shader_parameter("tecido", src.albedo_texture)
 			sm.set_shader_parameter("esc", esc)
+			var P: Dictionary = S.get("params", {})
+			for k in P:
+				sm.set_shader_parameter(k, load(String(P[k])) if String(P[k]).begins_with("res://") else P[k])
 			mi.set_surface_override_material(i, sm)
 		elif src:
 			var m := src.duplicate() as StandardMaterial3D
@@ -49,6 +66,10 @@ static func paint(mi: MeshInstance3D, skin: String, lv := 0) -> void:
 			if nm == "metal" or nm == "etiq" or (nm == "fita" and S.has("fx")):
 				m.metallic = 0.85
 				m.roughness = 0.3
+			if S.has(nm + "_luz"):                 # a peça acende (lendária)
+				m.emission_enabled = true
+				m.emission = S[nm + "_luz"]
+				m.emission_energy_multiplier = 2.0
 			mi.set_surface_override_material(i, m)
 
 ## largura + profundidade da mochila daquele nível (a estampa escala por ela)
@@ -97,10 +118,10 @@ static func wear(model: Node3D, lv: int, skin := "") -> void:
 		if f.mat:
 			f.mat.albedo_color = strap_color(skin, f.mat.albedo_color)
 		if SKINS[skin].has("fx"):
-			_sparkles(f.corpo)
+			_sparkles(f.corpo, String(SKINS[skin].fx))
 
 ## brilhos que saem da mochila lendária e ficam para trás quando o personagem anda (poucos: leve no celular)
-static func _sparkles(mi: MeshInstance3D) -> void:
+static func _sparkles(mi: MeshInstance3D, fx := "estrelas") -> void:
 	var bb := mi.mesh.get_aabb()
 	var p := CPUParticles3D.new()
 	p.name = "Brilho"
@@ -122,9 +143,10 @@ static func _sparkles(mi: MeshInstance3D) -> void:
 	sc.add_point(Vector2(0.2, 1))
 	sc.add_point(Vector2(1, 0))
 	p.scale_amount_curve = sc
+	var cs: Array = FX_CORES.get(fx, FX_CORES["estrelas"])
 	var g := Gradient.new()
-	g.set_color(0, Color(1.0, 0.85, 0.4))
-	g.set_color(1, Color(0.4, 0.9, 1.0))
+	g.set_color(0, cs[0])
+	g.set_color(1, cs[1])
 	p.color_initial_ramp = g
 	var q := QuadMesh.new()
 	q.size = Vector2(0.018, 0.018)

@@ -288,7 +288,8 @@ func _clothes() -> void:
 	for S in [[true, false, "LENDÁRIOS · MOEDAS DZ"], [false, false, "ROUPAS · DINHEIRO"], [false, true, "ACESSÓRIOS · DINHEIRO"]]:
 		var dz: bool = S[0]
 		var ac: bool = S[1]
-		var ids := Outfit.for_sale().filter(func(i): return Outfit.info(String(i)).has("dz") == dz and Outfit.ACESS.has(String(i)) == ac)
+		# lendários (Moedas DZ) ficam todos juntos, acessórios também; com dinheiro, roupas e acessórios separados
+		var ids := Outfit.for_sale().filter(func(i): return Outfit.info(String(i)).has("dz") == dz and (dz or Outfit.ACESS.has(String(i)) == ac))
 		if ids.is_empty():
 			continue
 		var hd := Control.new()

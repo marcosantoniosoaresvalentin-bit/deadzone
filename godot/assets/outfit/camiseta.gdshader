@@ -13,8 +13,8 @@ uniform vec3 fr = vec3(0.0, 144.0, 29.0);
 uniform vec3 br = vec3(0.0, 145.0, 32.0);
 uniform vec4 faixa = vec4(0.0);      // faixa diagonal: cor + largura (cm); 0 = sem
 uniform float sleeve = 19.0;         // comprimento da manga (cm)
-uniform float brilho = 0.0;
-uniform vec4 listras = vec4(0.0);    // listras horizontais: cor + altura de cada faixa (cm); 0 = sem          // o vermelho da estampa acende (conjunto Ceifador)
+uniform float brilho = 0.0;          // o vermelho da estampa acende
+uniform vec4 listras = vec4(0.0);    // listras horizontais: cor + altura de cada faixa (cm); 0 = sem
 // estampa corrida (o pano inteiro: tie-dye, xadrez, camuflado, pichação): imagem que se repete a cada pesc cm, vista de
 // frente/de trás, de lado e de cima (no lugar da cor lisa); 0 = sem
 uniform sampler2D padrao : source_color, filter_linear_mipmap, repeat_enable;

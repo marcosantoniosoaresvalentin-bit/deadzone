@@ -62,25 +62,46 @@ const SHIRTS := {
 		"rar": "comum", "price": 900, "padrao": "res://assets/outfit/padrao_xadrez.png", "pesc": 16.0, "cor": Color(0.176, 0.007, 0.01), "sleeve": 51.0},
 	"camiseta_camo_rosa": {"name": "Camiseta Camuflada Chiclete", "desc": "Camuflado rosa-chiclete, lilás e roxo",
 		"rar": "comum", "price": 850, "padrao": "res://assets/outfit/padrao_camo_rosa.png", "pesc": 40.0, "cor": Color(0.642, 0.207, 0.489)},
-	"ceifador_top": {"name": "Ossário Rubro", "recorte": true, "desc": "", "print": "res://assets/outfit/ceifador_estampa.png", "rar": "lendario", "set": "conjunto_ceifador",
-		"cor": Color(0.018, 0.018, 0.02), "sleeve": 51.0, "brilho": 2.5, "fr": Vector3(0.0, 152.0, 38.0), "br": Vector3(0.0, 157.0, 48.0)},
-	"vortice_top": {"name": "Vórtice Zero", "desc": "", "rar": "lendario", "set": "conjunto_vortice", "sleeve": 51.0,
-		"shader": "res://assets/outfit/vortice.gdshader"},
+	# lote 3 (estampas e tecidos: tools/make_roupas_lote3.py; as lendárias são desenhadas no próprio shader)
+	"camiseta_marinheiro": {"name": "Camiseta Marinheiro", "desc": "Branca com gola de marinheiro azul-marinho de frisos brancos, lenço vermelho com nó na frente e estrelas na gola das costas",
+		"print": "res://assets/outfit/marinheiro_estampa.png", "rar": "comum", "price": 800, "cor": Color(0.8, 0.8, 0.77),
+		"fr": Vector3(0.0, 158.0, 56.0), "br": Vector3(0.0, 151.0, 40.0)},
+	"camiseta_tigre_bordado": {"name": "Camiseta Tigre Bordado", "desc": "Preta com a cabeça de um tigre bordada em linha dourada, creme e preta: grande nas costas e pequena no peito",
+		"print": "res://assets/outfit/tigre_estampa.png", "rar": "raro", "price": 1300, "cor": Color(0.016, 0.016, 0.019),
+		"fr": Vector3(0.0, 150.0, 50.0), "br": Vector3(0.0, 150.0, 40.0), "icone_costas": true},
+	"camiseta_batida_neon": {"name": "Camiseta Batida Neon", "desc": "Lendária: preta com tubos de neon que acendem no ritmo da batida, equalizador na frente, alto-falante soltando ondas de som nas costas e anéis nas mangas",
+		"rar": "lendario", "dz": 800, "cor": Color(0.012, 0.012, 0.015), "shader": "res://assets/outfit/camiseta_neon.gdshader"},
+	"oficina_top": {"name": "Oficina", "desc": "", "rar": "comum", "set": "conjunto_oficina", "sleeve": 51.0,
+		"padrao": "res://assets/outfit/tecido_oficina.png", "pesc": 45.0, "cor": Color(0.022, 0.048, 0.146),
+		"print": "res://assets/outfit/oficina_estampa.png", "fr": Vector3(0.0, 152.0, 60.0), "br": Vector3(0.0, 152.0, 54.0)},
+	"arte_rua_top": {"name": "Arte de Rua", "desc": "", "rar": "raro", "set": "conjunto_arte_rua", "sleeve": 51.0,
+		"padrao": "res://assets/outfit/tecido_arte_rua.png", "pesc": 50.0, "cor": Color(0.124, 0.168, 0.275),
+		"print": "res://assets/outfit/arte_rua_estampa.png", "fr": Vector3(0.0, 152.0, 60.0), "br": Vector3(0.0, 153.0, 56.0)},
+	"supernova_top": {"name": "Supernova", "desc": "", "rar": "lendario", "set": "conjunto_supernova", "sleeve": 51.0,
+		"shader": "res://assets/outfit/supernova.gdshader"},
 }
 ## conjuntos: uma peça só com parte de cima e de baixo; vestido, ocupa a camisa e a calça (não dá para separar)
 const SETS := {
-	"conjunto_ceifador": {"name": "Conjunto Ossário Rubro", "desc": "Preto inteiro, ossos pintados no corpo e nas pernas com contorno vermelho que brilha",
-		"rar": "lendario", "dz": 1200, "top": "ceifador_top", "bottom": "ceifador_calca"},
-	# Dead Pass da Temporada 1 (nível 195) e também na loja por 1.500 DZ: traje tático de carbono com veias de energia animadas e núcleo no peito
-	"conjunto_vortice": {"name": "Conjunto Vórtice Zero", "desc": "Traje de carbono com placas, veias de energia que mudam de cor e núcleo que pulsa no peito. Também no Dead Pass da Temporada 1 (nível 195)",
-		"rar": "lendario", "dz": 1500, "bp": "s1_cj_vortice", "top": "vortice_top", "bottom": "vortice_calca"},
+	"conjunto_oficina": {"name": "Conjunto Oficina", "desc": "Macacão azul de mecânico: zíper na frente, bolso com caneta, emblema da oficina bordado, joelhos reforçados e manchas de graxa",
+		"rar": "comum", "price": 1400, "top": "oficina_top", "bottom": "oficina_calca"},
+	"conjunto_arte_rua": {"name": "Conjunto Arte de Rua", "desc": "Jaqueta e calça jeans pintadas de grafite: estrelas, raios, coroas e respingos de spray, botões de cobre e RUA em letras gordas nas costas",
+		"rar": "raro", "price": 2400, "top": "arte_rua_top", "bottom": "arte_rua_calca"},
+	# Dead Pass da Temporada 1 (nível 195; quem pegou o antigo Vórtice Zero, que tinha o mesmo prêmio, já tem este) e na loja
+	"conjunto_supernova": {"name": "Conjunto Supernova", "desc": "Traje preto com uma estrela explodindo no peito: anéis de luz correm pelo corpo até os pés, filamentos levam a luz aos braços e às pernas e estrelinhas piscam no pano. Também no Dead Pass da Temporada 1 (nível 195)",
+		"rar": "lendario", "dz": 1500, "bp": "s1_cj_vortice", "top": "supernova_top", "bottom": "supernova_calca"},
 }
 ## calçados: modelo próprio feito em código (não sai da pele do pé): "mesh" = as duas botas já com os ossos do pé e
 ## da canela (tools/build_coturno.gd), "tex" = começo do nome das texturas (_cor, _relevo, _orm)
 const SHOES := {
 	"coturno_mata_fechada": {"name": "Coturno Mata Fechada", "desc": "Coturno militar de cano médio: nylon verde-oliva, biqueira e calcanhar de couro, costura dupla cor de areia, sola de cravos e a calça por dentro do cano",
-		"rar": "epico", "price": 1400, "mesh": "res://assets/outfit/coturno.res", "shader": "res://assets/outfit/coturno.gdshader",
+		"rar": "comum", "price": 900, "mesh": "res://assets/outfit/coturno.res", "shader": "res://assets/outfit/coturno.gdshader",
 		"tex": "res://assets/outfit/coturno"},
+	"bota_duna": {"name": "Bota Duna", "desc": "Bota de couro cor de areia para o calor do deserto: biqueira e calcanhar de couro mais escuro, ilhoses dourados, costura clara e cadarço vermelho",
+		"rar": "raro", "price": 1300, "mesh": "res://assets/outfit/coturno.res", "shader": "res://assets/outfit/coturno.gdshader",
+		"tex": "res://assets/outfit/bota_duna"},
+	"bota_lunar": {"name": "Bota Lunar", "desc": "Bota branca de astronauta: frisos da sola, emblema e costuras acendem em azul e uma onda de luz corre em volta da bota",
+		"rar": "lendario", "dz": 900, "mesh": "res://assets/outfit/coturno.res", "shader": "res://assets/outfit/coturno_lunar.gdshader",
+		"tex": "res://assets/outfit/bota_lunar"},
 }
 ## calças: "bp" = só tem quem pegou no passe (fica em Game.profile.bp_items)
 ## skins de mochila (só a aparência; o nível da mochila continua vindo do jogo). Servem nos 3 níveis (uma vestida por vez);
@@ -92,6 +113,13 @@ const BAGS := {
 		"rar": "epico", "price": 1500, "lv": 2, "skin": "magma"},
 	"mochila_nebulosa": {"name": "Mochila Nebulosa Imperial", "desc": "Lendária, serve nas mochilas nível 1, 2 e 3: um pedaço do espaço em movimento, onda de energia dourada, ferragens de ouro e estrelas soltando pelo caminho",
 		"rar": "lendario", "dz": 1000, "lv": 2, "skin": "nebulosa"},
+	# lote 3
+	"mochila_trilha": {"name": "Mochila Trilha", "desc": "Serve nas mochilas nível 1, 2 e 3: lona verde-mata de quem faz trilha, fitas e cordões laranja e fivelas pretas",
+		"rar": "comum", "price": 700, "lv": 3, "skin": "trilha"},
+	"mochila_muro": {"name": "Mochila Muro", "desc": "Serve nas mochilas nível 1, 2 e 3: um muro de tijolo todo grafitado, com estrela, raio, coração, seta e coroa de spray",
+		"rar": "raro", "price": 1300, "lv": 2, "skin": "muro"},
+	"mochila_reator": {"name": "Mochila Reator", "desc": "Lendária, serve nas mochilas nível 1, 2 e 3: blindagem de placas hexagonais, núcleo de energia que gira e pulsa, ondas de luz correndo pelas juntas e faíscas soltando",
+		"rar": "lendario", "dz": 1000, "lv": 2, "skin": "reator"},
 }
 ## acessórios do rosto (tools/make_acessorios.py + tools/build_acessorios.gd): óculos e máscaras feitos sob medida para
 ## cada personagem, presos no osso da cabeça (somem com ela na 1ª pessoa). Um de cada lugar ("slot": "oculos" ou
@@ -152,6 +180,46 @@ const ACESS := {
 			"filtro": {"cor": Color(0.36, 0.39, 0.24), "rug": 0.55},
 			"detalhe": {"cor": Color(0.07, 0.07, 0.07), "metal": 0.6, "rug": 0.4},
 			"tira": {"cor": Color(0.09, 0.09, 0.09), "malha_cm": 0.8, "pano": 1.0, "rug": 0.85}}},
+	# lote 3: um de cada raridade (comum = cores, raro = desenho, lendário = efeito animado)
+	"oculos_aviador": {"name": "Óculos Aviador", "desc": "Armação fina prateada em gota, ponte dupla e lentes fumê que clareiam embaixo",
+		"rar": "comum", "price": 650, "slot": "oculos", "modelo": "oculos_aviador",
+		"mat": {"armacao": {"cor": Color(0.84, 0.85, 0.87), "metal": 1.0, "rug": 0.2},
+			"ponteira": {"cor": Color(0.62, 0.6, 0.56), "rug": 0.25},
+			"lente": {"cima": Color(0.16, 0.18, 0.2, 0.88), "baixo": Color(0.46, 0.48, 0.5, 0.42), "reflexo": 0.35}}},
+	"oculos_olho_gato": {"name": "Óculos Olho de Gato", "desc": "Acetato vinho com purpurina que brilha, ponta bem puxada para cima com três pedrinhas e lentes rosadas",
+		"rar": "raro", "price": 1200, "slot": "oculos", "modelo": "oculos_gatinho",
+		"mat": {"armacao": {"shader": "res://assets/outfit/acess_fx.gdshader", "cor": Color(0.5, 0.05, 0.2), "rug": 0.22, "spec": 0.65,
+				"glitter": 0.8, "glitter_cor": Color(1.0, 0.72, 0.88), "glitter_cm": 0.05},
+			"strass": {"shader": "res://assets/outfit/acess_fx.gdshader", "cor": Color(0.95, 0.96, 1.0), "rug": 0.05, "spec": 0.9,
+				"glitter": 1.0, "glitter_cor": Color(1.0, 1.0, 1.0), "glitter_cm": 0.04},
+			"lente": {"cima": Color(0.36, 0.08, 0.22, 0.78), "baixo": Color(0.92, 0.56, 0.72, 0.36), "reflexo": 0.3}}},
+	"oculos_visor_holograma": {"name": "Visor Holograma", "desc": "Viseira que abraça o rosto: a lente muda de cor como holograma, com linhas de luz descendo e um clarão que cruza de tempos em tempos",
+		"rar": "lendario", "dz": 700, "slot": "oculos", "modelo": "oculos_visor",
+		"mat": {"armacao": {"cor": Color(0.07, 0.07, 0.09), "metal": 0.5, "rug": 0.28},
+			"ponteira": {"cor": Color(0.05, 0.05, 0.06), "rug": 0.7},
+			"lente": {"shader": "res://assets/outfit/lente_holo.gdshader", "cima": Color(0.04, 0.06, 0.12, 0.86), "baixo": Color(0.08, 0.04, 0.14, 0.78), "forca": 1.0}}},
+	"mascara_tatica_areia": {"name": "Máscara Tática Areia", "desc": "Algodão grosso cor de areia, costura no meio, arame no nariz e elástico marrom",
+		"rar": "comum", "price": 500, "slot": "mascara", "modelo": "mascara_pano",
+		"mat": {"pano": {"cor": Color(0.78, 0.7, 0.55), "malha_cm": 0.8, "pano": 1.0, "rug": 0.92, "spec": 0.3},
+			"elastico": {"cor": Color(0.25, 0.17, 0.1), "rug": 0.75}}},
+	"mascara_demonio_rubro": {"name": "Máscara Demônio Rubro", "desc": "Meia máscara de laca vermelha com chamas pretas e filete de ouro, rosnado com presas de marfim e chifres que saem dos lados do queixo",
+		"rar": "raro", "price": 1600, "slot": "mascara", "modelo": "mascara_demonio",
+		"mat": {"casco": {"cor": Color(1, 1, 1), "tex": "res://assets/outfit/acess/demonio.png", "tex_cm": 24.0, "rug": 0.22, "spec": 0.65},
+			"borda": {"cor": Color(0.88, 0.68, 0.3), "metal": 1.0, "rug": 0.3},
+			"boca": {"cor": Color(0.03, 0.02, 0.02), "rug": 0.9},
+			"dente": {"cor": Color(0.93, 0.89, 0.78), "rug": 0.35, "spec": 0.5},
+			"chifre": {"shader": "res://assets/outfit/acess_fx.gdshader", "cor": Color(0.08, 0.05, 0.05), "rug": 0.25, "spec": 0.6,
+				"ponta": Color(0.86, 0.66, 0.28, 0.45)},
+			"tira": {"cor": Color(0.05, 0.04, 0.04), "rug": 0.8}}},
+	"mascara_ciborgue": {"name": "Máscara Ciborgue", "desc": "Placa de cromo do nariz ao queixo com emendas de luz, grades de ar e pistões, e uma faixa de luz na boca que varre de um lado ao outro",
+		"rar": "lendario", "dz": 1000, "slot": "mascara", "modelo": "mascara_ciborgue",
+		"mat": {"casco": {"shader": "res://assets/outfit/acess_fx.gdshader", "cor": Color(0.9, 0.91, 0.94), "metal": 1.0, "rug": 0.14, "cromo": 1.0,
+				"esp_ceu": Color(0.95, 0.97, 1.0), "esp_chao": Color(0.7, 0.68, 0.67)},
+			"placa": {"cor": Color(0.09, 0.09, 0.11), "metal": 0.8, "rug": 0.35},
+			"linha": {"cor": Color(0.3, 0.9, 1.0), "brilho": 1.4, "rug": 0.4},
+			"led": {"shader": "res://assets/outfit/acess_fx.gdshader", "cor": Color(0.0, 0.8, 1.0), "led": 1.0, "led_cor": Color(0.25, 0.95, 1.0), "led_vel": 1.8},
+			"detalhe": {"cor": Color(0.34, 0.34, 0.37), "metal": 1.0, "rug": 0.3},
+			"tira": {"cor": Color(0.05, 0.05, 0.06), "malha_cm": 0.8, "pano": 1.0, "rug": 0.85}}},
 }
 ## Parâmetros: tex (tecido), esc, sat, dark, joelho, cargo, cinto, vivo (cor + largura), punho, cuff (barra, cm), solta (folga embaixo)
 const PANTS := {
@@ -187,10 +255,19 @@ const PANTS := {
 	"bermuda_limao": {"name": "Bermuda Limão", "desc": "Verde-limão, filete preto na lateral e cós de elástico", "rar": "comum", "price": 600,
 		"tex": "res://assets/outfit/tecido_limao.png", "esc": 30.0, "sat": 1.0, "dark": 1.0, "joelho": 0.0, "cargo": 0.0, "cinto": 0.0,
 		"vivo": Color(0.02, 0.02, 0.025, 0.7), "cuff": 52.0},
-	"ceifador_calca": {"name": "Ossário Rubro", "desc": "", "rar": "lendario", "set": "conjunto_ceifador",
-		"tex": "res://assets/outfit/tecido_ceifador.png", "esc": 30.0, "sat": 1.0, "dark": 1.0, "joelho": 0.0, "cargo": 0.0, "ossos": true, "brilho": 2.5},
-	"vortice_calca": {"name": "Vórtice Zero", "desc": "", "rar": "lendario", "set": "conjunto_vortice", "solta": 0.6,
-		"shader": "res://assets/outfit/vortice.gdshader"},
+	# lote 3
+	"calca_cargo_chumbo": {"name": "Calça Cargo Chumbo", "desc": "Ripstop cinza-chumbo, bolsos cargo nas coxas e cinto tático", "rar": "comum", "price": 800,
+		"tex": "res://assets/outfit/tecido_chumbo.png", "esc": 30.0, "sat": 1.0, "dark": 1.0, "joelho": 0.0},
+	"calca_camuflada_artica": {"name": "Calça Camuflada Ártica", "desc": "Camuflado do gelo em branco, cinza e azul-gelo, joelho reforçado, bolsos cargo e cinto tático", "rar": "raro", "price": 1200,
+		"tex": "res://assets/outfit/tecido_artico.png", "esc": 40.0, "sat": 1.0, "dark": 1.0},
+	"calca_aquarela_viva": {"name": "Calça Aquarela Viva", "desc": "Lendária: branca pintada de aquarela, a tinta escorre devagar e muda de cor o tempo todo, com pingos molhados descendo até a barra",
+		"rar": "lendario", "dz": 800, "shader": "res://assets/outfit/calca_aquarela.gdshader", "joelho": 0.0, "cargo": 0.0, "cinto": 0.0},
+	"oficina_calca": {"name": "Oficina", "desc": "", "rar": "comum", "set": "conjunto_oficina",
+		"tex": "res://assets/outfit/tecido_oficina.png", "esc": 45.0, "sat": 1.0, "dark": 1.0, "cinto": 0.0},
+	"arte_rua_calca": {"name": "Arte de Rua", "desc": "", "rar": "raro", "set": "conjunto_arte_rua",
+		"tex": "res://assets/outfit/tecido_arte_rua.png", "esc": 50.0, "sat": 1.0, "dark": 1.0, "joelho": 0.0, "cargo": 0.0},
+	"supernova_calca": {"name": "Supernova", "desc": "", "rar": "lendario", "set": "conjunto_supernova", "solta": 0.6,
+		"shader": "res://assets/outfit/supernova.gdshader"},
 }
 const WAIST := 110.0       # altura do cós da calça (cm, medidas de referência): cobre a cueca do personagem
 const CUFF := 9.5          # barra da calça (logo acima do tornozelo)
@@ -454,14 +531,18 @@ static func _acc_mat(id: String, sname: String) -> Material:
 	var M: Dictionary = (ACESS[id].mat as Dictionary).get(sname, {})
 	var mat := ShaderMaterial.new()
 	mat.shader = load("res://assets/outfit/lente.gdshader" if sname == "lente" else "res://assets/outfit/acess.gdshader")
+	if M.has("shader"):                        # peças especiais (raras e lendárias): acess_fx, lente_holo
+		mat.shader = load(String(M.shader))
 	for k in M:
+		if k == "shader":
+			continue
 		var v = M[k]
 		if v is Color:
 			var c: Color = v
 			var l := c.srgb_to_linear()
 			if k in ["cima", "baixo"]:
 				v = Vector4(l.r, l.g, l.b, c.a)              # opacidade da lente
-			elif k in ["borda", "borda_pt"]:
+			elif k in ["borda", "borda_pt", "ponta"]:
 				v = Vector4(l.r, l.g, l.b, c.a)              # largura ou distância (cm)
 			else:
 				v = Vector3(l.r, l.g, l.b)
@@ -482,13 +563,23 @@ static func warm_acc(host: Node) -> void:
 	var cam := host.get_viewport().get_camera_3d()
 	if cam == null:
 		return
-	for sname in ["armacao", "lente"]:
+	# os dois shaders de sempre e cada shader especial (raros e lendários) uma vez
+	var pares := [["oculos_esportivo_espelhado", "armacao"], ["oculos_esportivo_espelhado", "lente"]]
+	var vistos := {}
+	for aid in ACESS:
+		var mats: Dictionary = ACESS[aid].get("mat", {})
+		for sn in mats:
+			var sh := String((mats[sn] as Dictionary).get("shader", ""))
+			if sh != "" and not vistos.has(sh):
+				vistos[sh] = true
+				pares.append([String(aid), String(sn)])
+	for par in pares:
 		var q := QuadMesh.new()
 		q.size = Vector2.ONE * 0.0004
 		var mi := MeshInstance3D.new()
-		mi.name = "AquecerAcess_" + sname
+		mi.name = "AquecerAcess_" + String(par[1])
 		mi.mesh = q
-		mi.material_override = _acc_mat("oculos_esportivo_espelhado", sname)
+		mi.material_override = _acc_mat(String(par[0]), String(par[1]))
 		mi.position = Vector3(0, 0, -0.6)
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		cam.add_child(mi)
@@ -546,22 +637,19 @@ static func apply_pants(root: Node3D, id: String) -> void:
 	mat.set_shader_parameter("malha", load("res://assets/outfit/malha.png"))
 	mat.set_shader_parameter("cuff", cuff)
 	mat.set_shader_parameter("waist", WAIST)
-	for k in ["esc", "sat", "dark", "joelho", "cargo", "cinto", "punho", "brilho"]:
+	for k in ["esc", "sat", "dark", "joelho", "cargo", "cinto", "punho"]:
 		if it.has(k):
 			mat.set_shader_parameter(k, float(it[k]))
 	if it.has("vivo"):
 		var v: Color = it.vivo
 		mat.set_shader_parameter("vivo", Vector4(v.r, v.g, v.b, v.a))
-	if it.get("ossos", false):
-		mat.set_shader_parameter("ossos", load("res://assets/outfit/ceifador_pernas.png"))
-		mat.set_shader_parameter("usa_ossos", 1.0)
 	mi.material_override = mat
 	PANO.vestir(root, mi, "cal", mat)
 	_sob(body)
 	_pele(body)
 
 ## calça por baixo da camiseta: perde dela na profundidade da barra para cima ("sob" em calca.gdshader e
-## vortice.gdshader); sem camiseta fica como é
+## supernova.gdshader); sem camiseta fica como é
 static func _sob(body: MeshInstance3D) -> void:
 	var cal := body.get_parent().get_node_or_null("Calca") as MeshInstance3D
 	if cal == null or not (cal.material_override is ShaderMaterial):

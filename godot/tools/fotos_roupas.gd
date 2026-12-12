@@ -17,12 +17,13 @@ const QUADROS_PANO := 40           # quadros para o pano assentar antes da foto
 const GIRO := 0.35                 # o personagem um pouco virado (rad): a peça ganha volume no ícone
 ## óculos e máscaras: quanto o personagem vira (rad) e a câmera olhando um pouco de cima (rad): as hastes e o nó
 ## ficam encurtados atrás da peça
-const GIRO_ROSTO := {"oculos": -0.12, "mascara": 0.42}
-const CIMA_ROSTO := {"oculos": 0.24, "mascara": 0.12}
+const GIRO_ROSTO := {"oculos": -0.12, "mascara": 0.42, "calcado": -1.0}
+const CIMA_ROSTO := {"oculos": 0.24, "mascara": 0.12, "calcado": 0.45}
 
 var vp: SubViewport
 var cam: Camera3D
 var ch: Node3D
+var perto := false                 # --perto: as fotos do --corpo só do rosto (acessórios)
 
 
 func _initialize() -> void:
@@ -50,7 +51,9 @@ func _initialize() -> void:
 	cam = Camera3D.new()
 	vp.add_child(cam)
 	cam.current = true
-	ch = DZChar.make("m")
+	var kind := "f" if "--f" in OS.get_cmdline_user_args() else "m"
+	perto = "--perto" in OS.get_cmdline_user_args()
+	ch = DZChar.make(kind)
 	vp.add_child(ch)
 	var corpo := ""
 	var out := ""
@@ -70,7 +73,7 @@ func _initialize() -> void:
 		_corpo.call_deferred(corpo.split(","), out)
 		return
 	if ids.is_empty():
-		for D in [OF.SHIRTS, OF.PANTS, OF.SETS, OF.ACESS]:
+		for D in [OF.SHIRTS, OF.PANTS, OF.SETS, OF.ACESS, OF.SHOES]:
 			for id in D:
 				var it: Dictionary = D[id]
 				if not (it.has("price") or it.has("dz")) or it.has("set"):
@@ -93,6 +96,10 @@ func _vestir(id: String) -> String:
 	OF.apply_pants(ch, "")
 	OF.apply_acc(ch, "oculos", "")
 	OF.apply_acc(ch, "mascara", "")
+	OF.apply_shoes(ch, "")
+	if OF.SHOES.has(id):
+		OF.apply_shoes(ch, id)
+		return "calcado"
 	if OF.ACESS.has(id):
 		OF.apply_acc(ch, String(OF.ACESS[id].slot), id)
 		return String(OF.ACESS[id].slot)
@@ -133,11 +140,13 @@ func _icones(ids: Array[String]) -> void:
 			continue
 		_pose()
 		for n in ch.find_children("*", "MeshInstance3D", true, false):
-			n.visible = n.name in ["Camiseta", "Calca", "Oculos", "Mascara"]
+			n.visible = n.name in ["Camiseta", "Calca", "Oculos", "Mascara", "Calcado"]
 		# acessório do rosto: mais virado (aparecem as hastes, o nó da bandana, os filtros)
 		ch.rotation.y = float(GIRO_ROSTO.get(tipo, GIRO))
+		if OF.info(id).get("icone_costas", false):        # o desenho principal está nas costas (Tigre Bordado)
+			ch.rotation.y = PI - GIRO
 		# altura do centro e tamanho do quadro (m) por tipo de peça, com folga: a foto é recortada na peça depois
-		var hy: Array = {"shirt": [1.25, 0.9], "pants": [0.6, 1.35], "set": [0.9, 1.95], "oculos": [1.66, 0.34], "mascara": [1.6, 0.4]}[tipo]
+		var hy: Array = {"shirt": [1.25, 0.9], "pants": [0.6, 1.35], "set": [0.9, 1.95], "oculos": [1.66, 0.34], "mascara": [1.6, 0.4], "calcado": [0.1, 0.75]}[tipo]
 		cam.size = float(hy[1])
 		var cima := float(CIMA_ROSTO.get(tipo, 0.0))
 		cam.position = Vector3(0.0, float(hy[0]) + 3.0 * sin(cima), 3.0 * cos(cima))
@@ -166,20 +175,26 @@ func _corpo(pecas: PackedStringArray, out: String) -> void:
 		elif OF.SETS.has(p):
 			OF.apply(ch, String(OF.SETS[p].top))
 			OF.apply_pants(ch, String(OF.SETS[p].bottom))
+		elif OF.SHOES.has(p):
+			OF.apply_shoes(ch, p)
+		elif OF.ACESS.has(p):
+			OF.apply_acc(ch, String(OF.ACESS[p].slot), p)
 	_pose()
 	for i in QUADROS_PANO:
 		await process_frame
 	cam.fov = 32.0
-	var W := 340
-	var H := 600
+	var W := 400 if perto else 340
+	var H := 400 if perto else 600
 	vp.size = Vector2i(W * 2, H * 2)
 	var folha := Image.create(W * 4, H, false, Image.FORMAT_RGBA8)
 	folha.fill(Color(0.24, 0.25, 0.28, 1.0))
-	var alvo := Vector3(0.0, 0.92, 0.0)
+	var alvo := Vector3(0.0, 1.6, 0.03) if perto else Vector3(0.0, 0.92, 0.0)
+	var dist := 0.72 if perto else 3.6
 	var k := 0
-	for giro in [0.0, 180.0, 90.0, -35.0]:       # frente, costas, lado esquerdo dele, três quartos
+	var giros := [0.0, -35.0, 90.0, 160.0] if perto else [0.0, 180.0, 90.0, -35.0]
+	for giro in giros:       # frente, costas, lado esquerdo dele, três quartos (perto: frente, 3/4, lado, atrás)
 		var a := deg_to_rad(float(giro))
-		cam.look_at_from_position(alvo + Vector3(sin(a), 0.1, cos(a)) * 3.6, alvo, Vector3.UP)
+		cam.look_at_from_position(alvo + Vector3(sin(a), 0.1, cos(a)) * dist, alvo, Vector3.UP)
 		for i in 3:
 			await process_frame
 		var img := _limpa(vp.get_texture().get_image(), W, H)

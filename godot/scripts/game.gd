@@ -99,6 +99,7 @@ static func _load() -> void:
 	_grant_gun_skins()
 	_grant_veh_skins()
 	_veh_refunds()
+	_clothes_refunds()
 	_renames()
 
 ## itens liberados à mão para contas específicas (pelo ID do jogador); entram uma vez só no inventário do passe
@@ -108,7 +109,7 @@ const GRANTS := {
 		{"id": "s1_ca_exercito", "t": "calca", "name": "Calça Mata Fechada", "rar": "epico", "season": 1},
 		{"id": "s1_pi_inferno", "t": "pintura", "name": "Buggy Inferno", "rar": "epico", "season": 1},
 		{"id": "s1_pi_aurora", "t": "pintura", "name": "Avião Aurora", "rar": "lendario", "season": 1},
-		{"id": "s1_cj_vortice", "t": "conjunto", "name": "Conjunto Vórtice Zero", "rar": "lendario", "season": 1},
+		{"id": "s1_cj_vortice", "t": "conjunto", "name": "Conjunto Supernova", "rar": "lendario", "season": 1},
 		# temporária (17 dias a partir da liberação, já equipada): veh_skin.gd on_claim
 		{"id": "s1_pi_reilobo_17d", "t": "pintura", "name": "Planador Rei Lobo (17 dias)", "rar": "lendario", "season": 1}],
 }
@@ -139,7 +140,9 @@ static func _grants() -> void:
 		save()
 
 ## itens guardados no inventário do passe com o nome antigo
-const RENAMES := {"s1_cm_caveira": "Camiseta Mira Mortal", "s1_ca_exercito": "Calça Mata Fechada"}
+## (o prêmio do nível 195 era o Conjunto Vórtice Zero, que saiu do jogo: quem já pegou fica com o Supernova, que é o
+## prêmio novo com o mesmo id)
+const RENAMES := {"s1_cm_caveira": "Camiseta Mira Mortal", "s1_ca_exercito": "Calça Mata Fechada", "s1_cj_vortice": "Conjunto Supernova"}
 static func _renames() -> void:
 	var B = profile.get("bp_items", [])
 	if not (B is Array):
@@ -156,7 +159,7 @@ static func _renames() -> void:
 
 ## roupas da loja liberadas à mão (para testar): entram em Game.profile.clothes uma vez só
 const CLOTHES_GRANTS := {
-	"DZ-ZCTVNP": ["conjunto_ceifador", "camiseta_zona_vermelha", "camiseta_coroa", "short_cargo_areia", "calca_jogger_preta",
+	"DZ-ZCTVNP": ["camiseta_zona_vermelha", "camiseta_coroa", "short_cargo_areia", "calca_jogger_preta",
 		"camiseta_neblina", "camiseta_mare", "camiseta_tinta", "bermuda_asfalto", "calca_trilha", "calca_indigo", "mochila1_pixel_rubro", "mochila2_magma", "mochila_nebulosa",
 		"coturno_mata_fechada",
 		"camiseta_spray_neon", "camiseta_gato_espaco", "camiseta_por_do_sol", "camiseta_pizza", "camiseta_dino", "camiseta_raio",
@@ -164,7 +167,12 @@ const CLOTHES_GRANTS := {
 		"bermuda_respingo", "calca_camo_urbana", "bermuda_xadrez", "calca_agasalho_vermelha", "bermuda_tiedye", "calca_jeans_clara",
 		"calca_pichada", "bermuda_limao",
 		"oculos_redondo_cobre", "oculos_quadrado_grosso", "oculos_esportivo_espelhado", "oculos_hexagonal_dourado", "oculos_neon_festa",
-		"oculos_tartaruga_oval", "mascara_pano_preta", "mascara_camuflada_selva", "bandana_rubra", "bandana_grafite", "respirador_tatico"],
+		"oculos_tartaruga_oval", "mascara_pano_preta", "mascara_camuflada_selva", "bandana_rubra", "bandana_grafite", "respirador_tatico",
+		# lote 3
+		"conjunto_oficina", "conjunto_arte_rua", "conjunto_supernova", "camiseta_marinheiro", "camiseta_tigre_bordado",
+		"camiseta_batida_neon", "calca_cargo_chumbo", "calca_camuflada_artica", "calca_aquarela_viva", "bota_duna", "bota_lunar",
+		"oculos_aviador", "oculos_olho_gato", "oculos_visor_holograma", "mascara_tatica_areia", "mascara_demonio_rubro",
+		"mascara_ciborgue", "mochila_trilha", "mochila_muro", "mochila_reator"],
 }
 static func _grant_clothes() -> void:
 	var L: Array = CLOTHES_GRANTS.get(String(profile.id).to_upper(), [])
@@ -247,6 +255,38 @@ static func _grant_veh_skins() -> void:
 const VEH_REMOVED := {"paraquedas:melancia": 900, "paraquedas:granulado": 900, "paraquedas:arara": 1400,
 	"paraquedas:onca": 1500, "paraquedas:amor": 1400, "paraquedas:paz": 1500, "paraquedas:esperanca": 1000,
 	"paraquedas:uniao": 2000}
+## roupas que saíram da loja (id -> Moedas DZ pagas): somem da conta e quem comprou recebe as moedas de volta, uma vez
+## só. O que foi liberado de graça para uma conta (CLOTHES_FREE) só some
+const CLOTHES_REMOVED := {"conjunto_ceifador": 1200, "conjunto_vortice": 1500}
+const CLOTHES_FREE := {"DZ-ZCTVNP": ["conjunto_ceifador"]}
+static func _clothes_refunds() -> void:
+	var C = profile.get("clothes", [])
+	if not (C is Array):
+		return
+	var free: Array = CLOTHES_FREE.get(String(profile.id).to_upper(), [])
+	var back := 0
+	var changed := false
+	var o0 = profile.get("outfit", {})
+	if o0 is Dictionary and String((o0 as Dictionary).get("set", "")) == "conjunto_vortice":
+		(o0 as Dictionary)["set"] = "conjunto_supernova"     # o prêmio do passe (nível 195) agora é o Supernova
+	for k in CLOTHES_REMOVED:
+		var tinha := false
+		while (C as Array).has(k):
+			(C as Array).erase(k)
+			tinha = true
+		if tinha:
+			changed = true
+			if not free.has(k):
+				back += int(CLOTHES_REMOVED[k])            # cada peça devolve o que custou, uma vez
+	if not changed:
+		return
+	profile["clothes"] = C
+	profile["dz"] = int(profile.get("dz", 0)) + back
+	var o = profile.get("outfit", {})
+	if o is Dictionary and CLOTHES_REMOVED.has(String((o as Dictionary).get("set", ""))):
+		(o as Dictionary)["set"] = ""
+	save()
+
 static func _veh_refunds() -> void:
 	var V = profile.get("veh_bought", [])
 	if not (V is Array):

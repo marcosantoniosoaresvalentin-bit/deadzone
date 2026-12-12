@@ -14,6 +14,8 @@ const DIRS := ["res://assets/sfx", "res://assets/icons/hud", "res://assets/icons
 const FILES := ["res://assets/ui/moeda_dz.png", "res://assets/items/remedio_frasco.res", "res://assets/items/remedio_tampa.res",
 	"res://assets/items/remedio_comprimido.res", "res://assets/items/lata_energetico.res", "res://assets/items/lootbox.glb",
 	"res://assets/items/mochila1.res", "res://assets/items/mochila2.res", "res://assets/items/mochila3.res",
+	# skins de mochila (mochila.gd): shaders e texturas, para pegar a mochila no chão sem engasgo
+	"res://assets/items/mochila_",
 	"res://assets/pet/aguia.glb", "res://assets/pet/aguia.gdshader", "res://assets/pet/aguia_aguia_0.jpg",
 	"res://assets/pet/aguia_aguia_1.jpg", "res://assets/pet/aguia_aguia_2.jpg", "res://assets/vehicles/canopy.gdshader",
 	"res://assets/vehicles/skins/chute_",

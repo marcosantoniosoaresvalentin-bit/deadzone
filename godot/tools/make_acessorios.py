@@ -480,12 +480,18 @@ def contorno(forma, w, h, n=96, nariz=0.22, gato=0.0, raio=0.45):
     sobe (óculos de gatinho)"""
     t = np.linspace(0, 2 * math.pi, 400, endpoint=False)
     c, s_ = np.cos(t), np.sin(t)
+    if forma == "gatinho":
+        return contorno_gatinho(w, h, n, nariz, gato or 0.42)
     if forma in ("hexagono", "octogono"):
         # polígono com os cantos arredondados (raio em cm), em cima e embaixo retos
         a = np.radians(np.arange(0, 360, 60) if forma == "hexagono" else np.arange(22.5, 360, 45))
         Q = np.stack([np.cos(a), np.sin(a)], 1)
         Q = (Q - (Q.max(0) + Q.min(0)) / 2) / (Q.max(0) - Q.min(0)) * np.array([w, h])
         P = canto_redondo(Q, raio)
+    elif forma == "aviador":
+        # gota: em cima quase reto (superelipse alta), embaixo bem redondo
+        ex = np.where(s_ > 0, 4.2, 2.1)
+        P = np.stack([np.sign(c) * np.abs(c) ** (2 / ex), np.sign(s_) * np.abs(s_) ** (2 / ex)], 1)
     else:
         ex = {"redondo": 2.0, "oval": 2.4, "quadrado": 4.2, "festa": 3.0}[forma]
         P = np.stack([np.sign(c) * np.abs(c) ** (2 / ex), np.sign(s_) * np.abs(s_) ** (2 / ex)], 1)
@@ -496,7 +502,33 @@ def contorno(forma, w, h, n=96, nariz=0.22, gato=0.0, raio=0.45):
     x = x + k ** 1.2 * w * nariz
     if gato:
         y = y + gato * h * np.clip(x / (w / 2), 0, 1) ** 2.5 * np.clip(y / (h / 2) + 0.3, 0, 1)
+    if forma == "aviador":
+        x = x + 0.1 * w * np.clip(-y / (h / 2), 0, 1) ** 2            # o fundo da gota vai para a têmpora
+        y = y - 0.07 * h * np.clip(x / (w / 2), 0, 1) * (y > 0)       # o topo desce um pouco para fora
     return reamostra(np.stack([x, y], 1), n)
+
+
+def contorno_gatinho(w, h, n, nariz, puxa, inclina=14.0):
+    """olho de gato: amêndoa (em cima mais reta, embaixo redonda) com o canto de cima de fora puxado para fora e para
+    cima em curva (a asa) e a lente toda subindo para fora"""
+    t = np.linspace(0, 2 * math.pi, 400, endpoint=False)
+    c, s_ = np.cos(t), np.sin(t)
+    ex = np.where(s_ > 0, 3.2, 2.2)
+    P = np.stack([np.sign(c) * np.abs(c) ** (2 / ex), np.sign(s_) * np.abs(s_) ** (2 / ex)], 1)
+    P = P - (P.max(0) + P.min(0)) / 2
+    P = P / (P.max(0) - P.min(0)) * np.array([w, h])
+    x, y = P[:, 0], P[:, 1]
+    k = np.clip(-x / (w / 2), 0, 1) * np.clip(-y / (h / 2), 0, 1)
+    x = x + k ** 1.2 * w * nariz
+    u = np.clip(x / (w / 2), 0, 1)
+    v = np.clip(y / (h / 2) + 0.35, 0, 1.35) / 1.35
+    k2 = u ** 2.2 * v ** 1.6
+    x = x + 0.14 * w * k2
+    y = y + puxa * h * k2
+    y = y + math.tan(math.radians(inclina)) * x * 0.6
+    P = np.stack([x, y], 1)
+    P = P - np.array([(P[:, 0].max() + P[:, 0].min()) / 2, (P[:, 1].max() + P[:, 1].min()) / 2])
+    return reamostra(P, n)
 
 
 class Arco:
@@ -650,6 +682,19 @@ def oculos(cab, M):
         plaquetas(cab, M, arco, lentes, sup, cx, yc, w, h)
     for lado, C2 in zip((1, -1), lentes):
         haste(cab, M, arco, C2, lado, sup, yc, h, aro, prof)
+    if M.get("strass"):
+        # pedrinhas na ponta da asa de cada aro (o canto de cima de fora), na frente da armação
+        sup["strass"] = Malha()
+        for lado, C2 in zip((1, -1), lentes):
+            k = int(np.argmax(lado * C2[:, 0] * 0.8 + C2[:, 1]))
+            for j, (dk, r) in enumerate(((-5, 0.11), (-2, 0.14), (1, 0.17))):
+                q = C2[(k + dk * lado) % len(C2)]
+                cq = np.array([q[0] + lado * aro * 0.35, q[1] + aro * 0.15])
+                pp = arco.p(cq[0], cq[1]) + arco.n(np.array(cq[0]), np.array(cq[1])) * (prof * 0.5 + r * 0.55)
+                nn = arco.n(np.array(cq[0]), np.array(cq[1]))
+                ex_ = nz(np.cross([0.0, 1.0, 0.0], nn)) * r
+                ey_ = nz(np.cross(nn, ex_)) * r
+                sup["strass"].add(*elipsoide(pp, ex_, ey_, nn * r * 0.6, 8, 6))
     return sup
 
 
@@ -1383,6 +1428,280 @@ def respirador(cab, M):
     return sup
 
 
+# ---------------------------------------------------------------- máscaras duras (lote 3)
+def casco_rigido(cab, M, extra=None):
+    """meia máscara dura do nariz ao queixo (como a do respirador): grade ângulo x altura esticada por cima da pele,
+    com o bojo da boca e o que extra(A, Y) somar (cm para fora). Devolve a grade, UV, UV2 da pintura (cm/10: arco a
+    partir do meio + 12 e 4 - altura) e ponto(a, y, off) -> (posição, normal) na frente do casco"""
+    cab.cilindro()
+    ts = math.radians(M.get("lado", 66.0))
+    na, nv = M.get("na", 41), M.get("nv", 24)
+    angs = np.linspace(-ts, ts, na)
+    u = np.abs(angs) / ts
+    cu, cyy = zip(*M["topo"])
+    ytop = np.interp(u, cu, cyy)
+    yj = linha_queixo(cab, angs)
+    ybot = yj - M.get("dobra", 0.3)
+    v = np.linspace(0, 1, nv)
+    Y = ytop[:, None] + (ybot - ytop)[:, None] * v[None, :]
+    A = np.repeat(angs[:, None], nv, 1)
+    folga = M.get("folga", 0.3)
+    O = pele_max(cab, A, Y) + folga
+    rj = cab.cil(angs, yj + 0.3)[:, None] + folga
+    O = np.where(Y < yj[:, None], rj - 1.2 * (yj[:, None] - Y), O)
+    bojo = M.get("bojo", 0.9) * np.exp(-(A / 0.55) ** 2 - ((Y - M.get("y_bojo", -6.0)) / 2.6) ** 2)
+    if extra is not None:
+        bojo = bojo + extra(A, Y)
+    R = membrana(O + bojo, M.get("it", 1500))
+    esp = M.get("esp", 0.45)
+    P = cab.ponto_cil(A, Y, R)
+    fora = cab.ponto_cil(A, Y, R + 1.0) - P
+    Nn = normais_grade(P, fora)
+    Pf = P + Nn * esp
+
+    def ponto(a, y, off=0.0):
+        fi = float(np.clip((a + ts) / (2 * ts) * (na - 1), 0, na - 1.0001))
+        i0 = int(fi)
+        t = fi - i0
+        res = []
+        for ii in (i0, i0 + 1):
+            fj = float(np.clip(np.interp(-y, -Y[ii], np.arange(nv)), 0, nv - 1.0001))
+            j0 = int(fj)
+            q = fj - j0
+            res.append((Pf[ii, j0] * (1 - q) + Pf[ii, j0 + 1] * q, Nn[ii, j0] * (1 - q) + Nn[ii, j0 + 1] * q))
+        p = res[0][0] * (1 - t) + res[1][0] * t
+        n = nz(res[0][1] * (1 - t) + res[1][1] * t)
+        return p + n * off, n
+
+    UV = np.stack([(A + ts) / (2 * ts), np.repeat(v[None, :], na, 0)], -1)
+    UV2 = np.stack([(A * R + 12.0) / 10.0, (4.0 - Y) / 10.0], -1)
+    rm = float(R[na // 2, int(np.argmin(np.abs(Y[na // 2] - M.get("y_bojo", -6.0))))])
+    return dict(ts=ts, na=na, nv=nv, A=A, Y=Y, R=R, P=P, Nn=Nn, Pf=Pf, ytop=ytop, ybot=ybot, yj=yj, esp=esp,
+                ponto=ponto, UV=UV, UV2=UV2, rm=rm)
+
+
+def casco_add(sup, nome, C, borda=None, borda_perfil=None):
+    V_, N_, U_, I_ = grade(C["Pf"], C["Nn"], C["UV"], False, False)
+    sup[nome].add(V_, N_, U_, orienta(V_, N_, I_), C["UV2"].reshape(-1, 2))
+    if borda:
+        b = borda_grade(C["na"], C["nv"])
+        pb = C["P"][b[:, 0], b[:, 1]] + C["Nn"][b[:, 0], b[:, 1]] * (C["esp"] * 0.5)
+        nb = C["Nn"][b[:, 0], b[:, 1]]
+        perf = borda_perfil if borda_perfil is not None else retangulo(0.5, C["esp"] + 0.12, 0.22, 1)
+        V_, N_, U_, I_ = varre(pb, nb, perf, True)
+        sup[borda].add(V_, N_, U_, I_)
+
+
+def tubo(path, raio, n=12, ref=None):
+    """tubo pelo caminho com raio que muda em cada ponto (chifre, pistão): anéis em quadros que não giram à toa"""
+    path = np.asarray(path, float)
+    raio = np.broadcast_to(np.asarray(raio, float), (len(path),))
+    T = nz(np.gradient(path, axis=0))
+    r0 = np.array([0.0, 1.0, 0.0]) if ref is None else np.asarray(ref, float)
+    Nf = nz(np.cross(T[0], r0) if np.linalg.norm(np.cross(T[0], r0)) > 1e-4 else np.cross(T[0], [1.0, 0.0, 0.0]))
+    NS, BS = [], []
+    for i in range(len(path)):
+        Nf = nz(Nf - T[i] * Nf.dot(T[i]))
+        NS.append(Nf)
+        BS.append(np.cross(T[i], Nf))
+    NS, BS = np.array(NS), np.array(BS)
+    ang = np.linspace(0, 2 * math.pi, n, endpoint=False)
+    d = np.cos(ang)[None, :, None] * NS[:, None, :] + np.sin(ang)[None, :, None] * BS[:, None, :]
+    P = path[:, None, :] + d * raio[:, None, None]
+    UV = np.stack(np.meshgrid(np.linspace(0, 1, len(path)), ang / (2 * math.pi), indexing="ij"), -1)
+    V, N, U, I = grade(P, d, UV, False, True)
+    return V, N, U, orienta(V, N, I)
+
+
+def presa(base, eixo, r0, L, n=12, rombuda=0.0):
+    """dente em cone (presa) da base para a ponta ao longo do eixo; rombuda > 0 = ponta achatada (dentinho)"""
+    pf = [(r0, 0.0), (r0 * 0.95, L * 0.25), (r0 * 0.75, L * 0.55), (max(r0 * 0.4, rombuda), L * 0.82),
+          (max(0.015, rombuda * 0.6), L * 0.97), (0.0, L)]
+    return torno(base, eixo, pf, n)
+
+
+def tiras_cabeca(cab, C, alturas, perfil, sup, nome):
+    """tiras que saem dos lados do casco e dão a volta atrás da cabeça (uma por altura: y na beira do casco, y atrás)"""
+    ts = C["ts"]
+    for (y0, ymid) in alturas:
+        th = np.linspace(ts - 0.05, 2 * math.pi - ts + 0.05, 33)
+        w = np.abs((th - math.pi) / (math.pi - ts))
+        yy = ymid + (y0 - ymid) * ss(0.55, 1.0, w)
+        a = (th + math.pi) % (2 * math.pi) - math.pi
+        rr = cab.cil(a, yy) + 0.28
+        for _ in range(20):
+            rr[1:-1] = np.maximum(0.5 * rr[1:-1] + 0.25 * (rr[:-2] + rr[2:]), cab.cil(a[1:-1], yy[1:-1]) + 0.28)
+        pts = cab.ponto_cil(a, yy, rr)
+        p0, n0 = C["ponto"](ts, y0)
+        p1, n1 = C["ponto"](-ts, y0)
+        pts[0] = p0 - n0 * 0.2
+        pts[-1] = p1 - n1 * 0.2
+        radial = nz(pts - np.stack([0 * a, yy, 0 * a + cab.ZA], 1))
+        V_, N_, U_, I_ = varre(pts, radial, perfil, False)
+        sup[nome].add(V_, N_, U_, I_, U_ * np.array([0.1, 1.0]))
+
+
+def boca_demonio(t, yb=-6.0):
+    """beiras de cima e de baixo da boca do demônio (t de -1 a 1 de um canto ao outro): careta com os cantos caídos.
+    A pintura (tools/make_roupas_lote3.py, tex_demonio) usa a mesma conta para os lábios pretos"""
+    cima = yb + 0.62 - 0.32 * t ** 2 - 0.3 * np.abs(t) ** 4
+    baixo = yb - 0.55 - 0.45 * (1 - t ** 2)
+    return cima, baixo
+
+
+def demonio(cab, M):
+    """Demônio Rubro: meia máscara dura de laca vermelha (desenho próprio). Maçãs e focinho esculpidos, boca aberta
+    num rosnado com presas e dentinhos de marfim e o lábio em relevo, chifres curvos que saem das laterais do queixo e
+    sobem do lado do rosto, borda dourada e dois cordões pretos atrás da cabeça"""
+    def extra(A, Y):
+        macas = 0.55 * np.exp(-((np.abs(A) - 0.62) / 0.22) ** 2 - ((Y + 2.9) / 1.5) ** 2)
+        focinho = 0.35 * np.exp(-(A / 0.25) ** 2 - ((Y + 3.6) / 1.4) ** 2)
+        return macas + focinho
+    C = casco_rigido(cab, M, extra)
+    sup = {"casco": Malha(), "borda": Malha(), "boca": Malha(), "dente": Malha(), "chifre": Malha(), "tira": Malha()}
+    casco_add(sup, "casco", C, "borda", retangulo(0.42, C["esp"] + 0.16, 0.18, 1))
+    ponto, rm = C["ponto"], C["rm"]
+    MW = M.get("boca_w", 3.1)
+    yb = M.get("y_bojo", -6.0)
+
+    def lab(t):
+        return boca_demonio(t, yb)
+    # boca: fundo escuro na frente do casco
+    nt, nw = 25, 7
+    ts_ = np.linspace(-1, 1, nt)
+    G = np.zeros((nt, nw, 3))
+    GN = np.zeros((nt, nw, 3))
+    for i, t in enumerate(ts_):
+        c_, b_ = lab(t)
+        for j, w in enumerate(np.linspace(0, 1, nw)):
+            p, n = ponto(t * MW / rm, c_ + (b_ - c_) * w, 0.03)
+            G[i, j], GN[i, j] = p, n
+    UVb = np.stack(np.meshgrid(np.linspace(0, 1, nt), np.linspace(0, 1, nw), indexing="ij"), -1)
+    V_, N_, U_, I_ = grade(G, GN, UVb, False, False)
+    sup["boca"].add(V_, N_, U_, orienta(V_, N_, I_))
+    # lábio em relevo em volta da boca (mesma laca do casco)
+    ct, cb = lab(ts_)
+    contorno_b = [ponto(t * MW / rm, y, 0.06) for t, y in zip(ts_, ct)] + \
+        [ponto(t * MW / rm, y, 0.06) for t, y in zip(ts_[::-1][1:-1], cb[::-1][1:-1])]
+    pb = np.array([p for p, n in contorno_b])
+    nb = np.array([n for p, n in contorno_b])
+    perf_l = retangulo(0.36, 0.3, 0.12, 1)
+    V_, N_, U_, I_ = varre(pb, nb, perf_l, True)
+    # a pintura do casco continua no lábio (UV2 do ponto do contorno, repetido em cada ponto do perfil)
+    ts_l = np.concatenate([ts_, ts_[::-1][1:-1]])
+    ys_l = np.concatenate([ct, cb[::-1][1:-1]])
+    uv2_l = np.repeat(np.stack([(ts_l * MW + 12.0) / 10.0, (4.0 - ys_l) / 10.0], 1), len(perf_l), 0)
+    sup["casco"].add(V_, N_, U_, I_, uv2_l)
+    # presas de cima (nos cantos), de baixo (mais para dentro) e dentinhos no meio, ao longo do casco
+    for lado in (1, -1):
+        for t, cima, L, r0 in ((0.58, True, 1.45, 0.3), (0.34, False, 0.9, 0.24)):
+            tt = lado * t
+            c_, b_ = lab(tt)
+            y0 = c_ - 0.02 if cima else b_ + 0.02
+            p, n = ponto(tt * MW / rm, y0, 0.0)
+            q, _ = ponto(tt * MW / rm, y0 + (-0.4 if cima else 0.4), 0.0)
+            eixo = nz((q - p) + n * 0.12)
+            sup["dente"].add(*presa(p - eixo * 0.1 + n * 0.05, eixo, r0, L))
+    for t in (-0.36, -0.12, 0.12, 0.36):
+        c_, b_ = lab(t)
+        p, n = ponto(t * MW / rm, c_ - 0.02, 0.0)
+        q, _ = ponto(t * MW / rm, c_ - 0.42, 0.0)
+        eixo = nz((q - p) + n * 0.1)
+        sup["dente"].add(*presa(p + n * 0.05, eixo, 0.22, 0.42, 10, rombuda=0.13))
+    # chifres: saem das laterais do queixo, vão para fora e para trás e sobem do lado do rosto
+    for lado in (1, -1):
+        p0, n0 = ponto(lado * C["ts"] * 0.8, M.get("chifre_y", -6.8), -0.25)
+        fora = nz(np.array([lado * 1.0, 0.0, 0.0]) + n0 * 0.6)
+        tras = np.array([0.0, 0.0, -1.0])
+        cima = np.array([0.0, 1.0, 0.0])
+        L = M.get("chifre", 1.7)
+        ctrl = [p0, p0 + fora * 0.9 * L + tras * 0.5 * L - cima * 0.45 * L, p0 + fora * 1.6 * L + tras * 1.2 * L - cima * 0.2 * L,
+                p0 + fora * 2.0 * L + tras * 1.7 * L + cima * 1.2 * L, p0 + fora * 2.05 * L + tras * 1.85 * L + cima * 2.4 * L]
+        cam = np.array(catmull(ctrl, 6))
+        tt = np.linspace(0, 1, len(cam))
+        sup["chifre"].add(*tubo(cam, 0.52 * L * (1 - tt) ** 0.8 + 0.02, 12))
+    tiras_cabeca(cab, C, ((C["ytop"][-1] - 0.6, 2.4), (C["ybot"][-1] + 1.6, -6.2)), circulo(0.12, 6), sup, "tira")
+    if DEBUG:
+        print("   demônio: queixo y=%.2f, casco até %.2f cm da pele" % (float(C["yj"][C["na"] // 2]), float(C["R"].max())))
+    return sup
+
+
+def ciborgue(cab, M):
+    """Ciborgue: placa de cromo do nariz ao queixo (desenho próprio) com emendas que acendem, uma faixa de luz na
+    boca que varre de um lado ao outro, grades de ar nas bochechas, pistões na dobra do queixo com uma luzinha, parafusos
+    e duas tiras atrás da cabeça"""
+    def extra(A, Y):
+        queixo = 0.3 * np.exp(-(A / 0.4) ** 2 - ((Y + 9.0) / 1.2) ** 2)
+        meio = 0.22 * (1.0 - ss(0.13, 0.17, np.abs(A))) * ss(-1.6, -2.4, Y)      # placa do meio mais alta (s = ±1.35 cm)
+        return queixo + meio
+    C = casco_rigido(cab, M, extra)
+    sup = {"casco": Malha(), "placa": Malha(), "linha": Malha(), "led": Malha(), "detalhe": Malha(), "tira": Malha()}
+    casco_add(sup, "casco", C, "placa", retangulo(0.36, C["esp"] + 0.12, 0.08, 1))
+    ponto, rm, ts = C["ponto"], C["rm"], C["ts"]
+    yb = M.get("y_bojo", -6.0)
+
+    def linha(pts_ay, off):
+        Q = [ponto(a, y, off) for a, y in pts_ay]
+        return np.array([q for q, n in Q]), np.array([n for q, n in Q])
+    # emendas das chapas: duas verticais do nariz ao queixo e uma embaixo do nariz
+    for xs in (-1.35, 1.35):
+        a = xs / rm
+        y0 = float(np.interp(abs(a) / ts, [0, 1], [C["ytop"][C["na"] // 2], C["ytop"][-1]])) - 0.4
+        ys = np.linspace(y0, float(C["ybot"][C["na"] // 2]) + 0.6, 16)
+        p, n = linha([(a, y) for y in ys], 0.02)
+        sup["linha"].add(*varre(p, n, retangulo(0.12, 0.1, 0.03, 1), False))
+    xs = np.linspace(-4.2, 4.2, 22)
+    p, n = linha([(x / rm, -4.4 - 0.04 * x * x) for x in xs], 0.02)
+    sup["linha"].add(*varre(p, n, retangulo(0.12, 0.1, 0.03, 1), False))
+    # faixa de luz na boca: moldura escura e a luz por dentro (UV.x de 0 a 1 de um lado ao outro)
+    LW, LH = M.get("led_w", 3.3), M.get("led_h", 0.78)
+    nt, nw = 31, 4
+    G = np.zeros((nt, nw, 3))
+    GN = np.zeros((nt, nw, 3))
+    for i, t in enumerate(np.linspace(-1, 1, nt)):
+        for j, w in enumerate(np.linspace(-1, 1, nw)):
+            G[i, j], GN[i, j] = ponto(t * LW / rm, yb + 0.1 + w * LH / 2, 0.07)
+    UVl = np.stack(np.meshgrid(np.linspace(0, 1, nt), np.linspace(0, 1, nw), indexing="ij"), -1)
+    V_, N_, U_, I_ = grade(G, GN, UVl, False, False)
+    sup["led"].add(V_, N_, U_, orienta(V_, N_, I_))
+    mold = []
+    for t in np.linspace(-1, 1, 25):
+        mold.append((t * (LW + 0.12) / rm, yb + 0.1 + LH / 2 + 0.1))
+    for w in np.linspace(1, -1, 5)[1:-1]:
+        mold.append(((LW + 0.2) / rm, yb + 0.1 + w * (LH / 2 + 0.1)))
+    for t in np.linspace(1, -1, 25):
+        mold.append((t * (LW + 0.12) / rm, yb + 0.1 - LH / 2 - 0.1))
+    for w in np.linspace(-1, 1, 5)[1:-1]:
+        mold.append((-(LW + 0.2) / rm, yb + 0.1 + w * (LH / 2 + 0.1)))
+    p, n = linha(mold, 0.06)
+    sup["placa"].add(*varre(p, n, retangulo(0.22, 0.2, 0.06, 1), True))
+    # grades de ar nas bochechas: três frisos escuros de cada lado
+    for lado in (1, -1):
+        for k in range(3):
+            y = -7.0 - k * 0.55
+            xs = np.linspace(2.6, 4.2, 8) * lado
+            p, n = linha([(x / rm, y + 0.12 * (abs(x) - 2.6)) for x in xs], 0.04)
+            sup["placa"].add(*varre(p, n, retangulo(0.24, 0.16, 0.06, 1), False))
+            for fim in (0, -1):
+                sup["placa"].add(*tampa(p, n, retangulo(0.24, 0.16, 0.06, 1), fim))
+    # pistões na dobra do queixo (perto da orelha) com uma luzinha na ponta, e parafusos nas chapas
+    for lado in (1, -1):
+        p0, n0 = ponto(lado * ts * 0.96, -5.2, 0.0)
+        eixo = nz(np.array([0.0, 0.25, -1.0]) + np.array([lado * 0.15, 0.0, 0.0]))
+        sup["detalhe"].add(*torno(p0 - n0 * 0.1, eixo, [(0.42, 0.0), (0.42, 0.9), (0.3, 1.0), (0.3, 1.7), (0.36, 1.8),
+                                                         (0.36, 2.0), (0.0, 2.05)], 14))
+        sup["led"].add(*elipsoide(p0 + n0 * 0.3, nz(eixo) * 0.0 + np.array([0.0, 0.16, 0.0]),
+                                  nz(np.cross(eixo, [0.0, 1.0, 0.0])) * 0.16, n0 * 0.1, 8, 6))
+        for a_, y_ in ((0.33, -2.6), (0.5, -8.6), (0.12, -9.6)):
+            p, n = ponto(lado * a_ * ts, y_, -0.02)
+            sup["detalhe"].add(*torno(p, n, [(0.2, 0.0), (0.2, 0.1), (0.16, 0.16), (0.0, 0.17)], 6))
+    tiras_cabeca(cab, C, ((C["ytop"][-1] - 0.5, 2.6), (C["ybot"][-1] + 1.4, -6.4)), retangulo(1.4, 0.14), sup, "tira")
+    if DEBUG:
+        print("   ciborgue: queixo y=%.2f, raio da boca %.2f" % (float(C["yj"][C["na"] // 2]), rm))
+    return sup
+
+
+
 # modelos (formas). As cores e os materiais de cada peça à venda ficam no catálogo (scripts/outfit.gd, ACESS)
 OCULOS = {
     # aro redondo de arame, ponte em arco (buraco de fechadura) e plaquetas no nariz
@@ -1405,6 +1724,18 @@ OCULOS = {
     # oval de acetato fino (tartaruga)
     "oculos_oval": {"forma": "oval", "w": 5.0, "h": 3.5, "ponte": 1.8, "aro": 0.42, "prof": 0.4, "curva": 0.5,
                     "aro_baixo": 0.8, "ponte_alt": 0.35, "ponte_h": 0.46, "haste_w": 0.26, "haste_h": 0.5},
+    # aviador: gota grande de arame, ponte dupla (barra reta em cima) e plaquetas
+    "oculos_aviador": {"forma": "aviador", "w": 5.5, "h": 4.6, "ponte": 1.6, "aro": 0.13, "prof": 0.13, "metal": True,
+                       "ponte_tipo": "duplo", "arqueia": 0.32, "curva": 0.45, "incl": 8, "sag": 0.16, "yc": -0.4,
+                       "nariz": 0.3},
+    # gatinho: acetato grosso com a asa bem puxada para cima e três pedrinhas na ponta
+    "oculos_gatinho": {"forma": "gatinho", "w": 5.5, "h": 3.6, "ponte": 1.7, "aro": 0.7, "prof": 0.5, "gato": 0.42,
+                       "curva": 0.55, "aro_baixo": 0.6, "ponte_alt": 0.42, "ponte_h": 0.62, "haste_w": 0.34,
+                       "haste_h": 0.62, "nariz": 0.12, "strass": True},
+    # visor: viseira maior que dá a volta no rosto (lente de holograma no catálogo)
+    "oculos_visor": {"forma": "escudo", "w": 7.1, "h": 4.9, "yc": 0.1, "curva": 1.9, "incl": 6, "cai": 0.45,
+                     "sobe": 1.1, "esp": 0.16, "barra_h": 0.3, "barra_p": 0.36, "haste_w": 0.32, "haste_h": 0.66,
+                     "aro": 0.42, "prof": 0.4},
 }
 
 
@@ -1418,6 +1749,12 @@ MASCARAS = {
     # bandana dobrada em triângulo, nó na nuca (u = ângulo / 180°)
     "bandana": {"tipo": "bandana", "topo": [(0.0, -0.2), (0.07, -0.5), (0.18, -1.9), (0.3, -2.6), (0.5, -4.4),
                                            (0.62, -4.9), (1.0, -4.9)], "faixa": 1.7, "ponta": -16.0},
+    # demônio de laca vermelha (presas, dentes, chifres no queixo)
+    "mascara_demonio": {"tipo": "demonio", "lado": 72.0, "topo": [(0.0, -0.3), (0.12, -0.7), (0.35, -1.9), (0.65, -2.3),
+                                                                 (1.0, -2.1)], "bojo": 1.0, "esp": 0.5, "dobra": 0.4},
+    # placa de cromo com a faixa de luz
+    "mascara_ciborgue": {"tipo": "ciborgue", "lado": 70.0, "topo": [(0.0, -0.4), (0.12, -0.8), (0.35, -2.0), (0.65, -2.5),
+                                                                   (1.0, -2.3)], "bojo": 0.7, "esp": 0.5, "dobra": 0.35},
 }
 
 
@@ -1426,7 +1763,7 @@ def sobre_mascara(sup_m, sup_o, folga=0.08):
     pouco para cima (apoiados na borda da máscara, como de verdade). A lente fica toda na frente do pano; a armação
     pode afundar um pouco nele (apoiada, aperta o pano) e as plaquetas do nariz ficam por baixo. O pano, a borracha e
     os filtros contam (o elástico e as tiras não: passam do lado da cabeça)"""
-    T = [m.arrays()[0][m.arrays()[3]] for k, m in sup_m.items() if k not in ("elastico", "tira") and m.n]
+    T = [m.arrays()[0][m.arrays()[3]] for k, m in sup_m.items() if k not in ("elastico", "tira", "chifre") and m.n]
     R = Raios(np.concatenate(T), lambda P: P[:, :2], 0.5)
     partes = [(sup_o[k].arrays()[0], af) for k, af in (("lente", 0.0), ("armacao", 0.15)) if k in sup_o and sup_o[k].n]
 
@@ -1480,7 +1817,7 @@ def main():
         for nome, M in list(OCULOS.items()) + list(MASCARAS.items()):
             if so and nome not in so:
                 continue
-            sup = oculos(c, M) if nome in OCULOS else {"pano": mascara_pano, "bandana": bandana, "respirador": respirador}[M["tipo"]](c, M)
+            sup = oculos(c, M) if nome in OCULOS else {"pano": mascara_pano, "bandana": bandana, "respirador": respirador, "demonio": demonio, "ciborgue": ciborgue}[M["tipo"]](c, M)
             feitos[nome] = sup
             K["modelos"][nome] = {"surfaces": [superficie(c, k, m) for k, m in sup.items() if m.n]}
         # óculos com máscara: cada máscara diz quanto cada óculos anda (espaço da malha, cm) para ficar apoiado por

@@ -16,9 +16,6 @@ uniform float cargo = 1.0;           // bolsos cargo nas coxas
 uniform float cinto = 1.0;           // 1 = cinto tático; 0 = cós de elástico com cordão
 uniform vec4 vivo = vec4(0.0);       // filete na lateral: cor + largura (cm)
 uniform float punho = 0.0;           // barra de elástico canelado (jogger)
-uniform sampler2D ossos : source_color, filter_linear_mipmap;
-uniform float usa_ossos = 0.0;       // ossos das pernas na frente (conjunto Ceifador)
-uniform float brilho = 0.0;
 uniform float sob = 0.0;             // 1 = está por baixo de uma camiseta (scripts/outfit.gd)
 
 // membros que empurram o pano para fora (scripts/pano.gd põe a cada quadro; espaço do modelo, cm): cilindro de a até b
@@ -230,18 +227,6 @@ void fragment() {
 		float ev = max(px, 0.4);
 		col = mix(col, vivo.rgb, vb * (1.0 - smoothstep(vivo.a - 0.5 * ev, vivo.a + 0.5 * ev, vy)) * clamp(2.0 * vivo.a / ev, 0.0, 1.0));
 	}
-	// ossos das pernas (frente): fêmur, patela, tíbia; o contorno vermelho acende
-	vec3 em = vec3(0.0);
-	if (usa_ossos > 0.5 && front > 0.0) {
-		float lc = mix(11.0, 9.0, smoothstep(48.0, 85.0, rp.z));
-		vec2 u = vec2((ax - lc) / 32.0 + 0.5, (100.0 - rp.z) / 100.0);
-		if (u.x > 0.0 && u.x < 1.0 && u.y > 0.0 && u.y < 1.0) {
-			vec4 o = texture(ossos, u);
-			float oa = o.a * front;
-			col = mix(col, o.rgb, oa);
-			em = brilho * oa * max(o.r - o.g * 1.5, 0.0) * vec3(1.0, 0.08, 0.04);
-		}
-	}
 	col = mix(col, col * 0.55 + vec3(0.02), clamp(sti, 0.0, 1.0) * 0.6);
 	if (!FRONT_FACING) {
 		col *= 0.45;
@@ -268,7 +253,6 @@ void fragment() {
 	tilt *= min(1.0, 0.6 / max(length(tilt), 1e-6));
 	NORMAL = normalize(NORMAL - tilt);
 	ALBEDO = col;
-	EMISSION = em;
 	ROUGHNESS = 0.9;
 	SPECULAR = 0.25;
 	RIM = 0.25 * rim_pano(dot(NORMAL, VIEW), 0.9);
