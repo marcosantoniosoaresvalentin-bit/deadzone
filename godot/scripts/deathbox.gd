@@ -162,8 +162,9 @@ func dist(bid: int, p: Vector3) -> float:
 	var q: Vector3 = boxes[bid].pos
 	return Vector2(q.x - p.x, q.z - p.z).length() + maxf(0.0, absf(q.y - p.y) - 1.8)
 
-## itens da caixa na ordem da tela: armas, munição, acessórios, kits, bebidas, granadas, capacete, colete, mochila, galão, resto
-const ORDER := {"w": 0, "ammo": 1, "att": 2, "heal": 3, "boost": 4, "throw": 5, "helmet": 6, "vest": 7, "bag": 8, "fuel": 9}
+## itens da caixa na ordem da tela: armas, munição, acessórios, kits, bebidas, granadas, capacete, colete, mochila, galão
+## e pneu, resto
+const ORDER := {"w": 0, "ammo": 1, "att": 2, "heal": 3, "boost": 4, "throw": 5, "helmet": 6, "vest": 7, "bag": 8, "fuel": 9, "tire": 9}
 func contents(bid: int) -> Array:
 	if not boxes.has(bid):
 		return []

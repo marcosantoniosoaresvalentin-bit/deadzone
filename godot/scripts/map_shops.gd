@@ -3,6 +3,7 @@
 ## A partida (semente da zona) escolhe os lugares e o estoque de cada loja: armas, equipamento,
 ## consumíveis, munição e especiais mudam de partida para partida, com preços em Moedas DZ.
 ## Sniper é rara: às vezes uma (e só uma) numa das lojas, de modelo sorteado; a luneta 8x também é rara.
+## Escudo de campo e pneu do carro estão sempre em todas as lojas.
 ## Perto da frente de uma loja aparece o botão do carrinho (hud_combat.gd); a tela é a mesma do
 ## Contra Squad (contra_shop.gd, modo "br").
 extends Node3D
@@ -32,7 +33,7 @@ const BASE := {
 	"mochila1": 70, "mochila2": 190, "mochila3": 430,
 	"bandagem": 45, "socorros": 120, "kit_medico": 260, "energetico": 80, "analgesico": 140,
 	"granada": 110, "fumaca": 60, "atordoante": 85, "molotov": 95, "holo": 90, "luneta2": 140, "luneta3": 200,
-	"luneta4": 270, "luneta6": 450, "luneta8": 720, "silenciador": 180, "escudo": 650,
+	"luneta4": 270, "luneta6": 450, "luneta8": 720, "silenciador": 180, "escudo": 520, "pneu": 150,
 	"ammo:a556": 45, "ammo:a545": 45, "ammo:a762": 60, "ammo:a9": 35, "ammo:a45": 35, "ammo:a12": 40, "ammo:a50": 90,
 }
 const GUNS := ["rifle_assault_west", "rifle_assault_east", "rifle_battle_west", "rifle_battle_east",
@@ -49,7 +50,6 @@ const SPEC := [["granada", 4.0], ["fumaca", 3.0], ["atordoante", 3.0], ["molotov
 	["luneta3", 1.8], ["luneta4", 1.2], ["luneta6", 0.7], ["silenciador", 1.5]]
 const SNIPER_CHANCE := 0.22        # partida com uma sniper à venda
 const SCOPE8_CHANCE := 0.25        # partida com luneta 8x (as duas juntas: ~5%)
-const SHIELD_CHANCE := 0.35         # chance de cada loja ter escudo de campo
 
 var main
 var shops: Array = []              # [{pos: Vector3, fwd: Vector3, stock: [{key, price, n}]}]
@@ -162,10 +162,10 @@ func _stock(rng: RandomNumberGenerator) -> void:
 	if shops.size() > 0 and rng.randf() < SCOPE8_CHANCE:
 		var s2: Dictionary = shops[rng.randi() % shops.size()]
 		(s2.stock as Array).append({"key": "luneta8", "price": _price(rng, "luneta8"), "n": 1})
-	# escudo de campo: cada loja pode ter (ou não) um ou dois
+	# escudo de campo e pneu do carro: sempre em todas as lojas (pneu em quantidade)
 	for s3 in shops:
-		if rng.randf() < SHIELD_CHANCE:
-			(s3.stock as Array).append({"key": "escudo", "price": _price(rng, "escudo"), "n": rng.randi_range(1, 2)})
+		(s3.stock as Array).append({"key": "escudo", "price": _price(rng, "escudo"), "n": rng.randi_range(2, 3)})
+		(s3.stock as Array).append({"key": "pneu", "price": _price(rng, "pneu"), "n": rng.randi_range(4, 6)})
 
 # ---------------- perto da loja ----------------
 ## índice da loja perto do jogador (-1 = nenhuma)

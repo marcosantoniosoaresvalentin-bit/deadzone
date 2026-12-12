@@ -669,3 +669,129 @@ func _add_fuel(v, liters: float) -> void:
 	v.fuel = minf(100.0, float(v.fuel) + liters / float(v.TANK) * 100.0)
 	if v.driver != null:
 		v.restart()
+
+# ---------------- pneus do buggy ----------------
+## O tiro fura o pneu (buggy.gd). Com o item "pneu", a pé e perto da roda furada de um buggy parado, troca.
+const PNEU_LARG := 0.165         # metade da largura da roda (m)
+const PNEU_PERTO := 1.9          # distância (m) do centro da roda furada para trocar o pneu
+
+## tiro: o primeiro pneu ou aro de buggy na linha o + d * t (0 < t < maxd): {v, w (roda), t, p, n, pneu (true:
+## borracha, false: o aro de metal)} ou {} (conta de cilindro: as rodas não têm colisão)
+func ray_tire(o: Vector3, d: Vector3, maxd: float) -> Dictionary:
+	var best := {}
+	var bt := maxd
+	var mine = player.veh if player else null
+	for v in list:
+		if not is_instance_valid(v) or String(v.KIND) != "buggy" or v.dead or v == mine:
+			continue
+		var c: Vector3 = (v as Node3D).global_position
+		var along := (c - o).dot(d)
+		if along < -3.0 or along > bt + 3.0 or (o + d * along).distance_to(c) > 3.2:
+			continue
+		var W: Array = v._wheels
+		for i in W.size():
+			var vw := W[i] as Node3D
+			var xf := vw.global_transform
+			var inv := xf.affine_inverse()
+			var lo := inv * o
+			var ld := (inv.basis * d)
+			var furado: bool = v.tem_furo(i)
+			var R_out: float = v.ARO_R if furado else float(v._r_cheia[i])
+			var hit := _cil(lo, ld, R_out, PNEU_LARG, bt)
+			if hit.is_empty():
+				continue
+			bt = float(hit.t)
+			var r: float = hit.r
+			best = {"v": v, "w": i, "t": bt, "p": o + d * bt, "n": (xf.basis * (hit.n as Vector3)).normalized(),
+				"pneu": not furado and r > float(v.ARO_R)}
+	return best
+
+## raio no espaço da roda (eixo em X): a casca de fora (raio R, |x| < L) e as duas tampas (x = ±L, raio < R)
+static func _cil(o: Vector3, d: Vector3, R: float, L: float, maxt: float) -> Dictionary:
+	var best := {}
+	var bt := maxt
+	var a := d.y * d.y + d.z * d.z
+	if a > 1e-9:
+		var b := o.y * d.y + o.z * d.z
+		var c := o.y * o.y + o.z * o.z - R * R
+		var disc := b * b - a * c
+		if disc >= 0.0:
+			var t := (-b - sqrt(disc)) / a
+			if t > 0.0 and t < bt and absf(o.x + d.x * t) <= L:
+				bt = t
+				var q := o + d * t
+				best = {"t": t, "r": R, "n": Vector3(0, q.y, q.z).normalized()}
+	if absf(d.x) > 1e-9:
+		for sg: float in [-1.0, 1.0]:
+			var t: float = (sg * L - o.x) / d.x
+			if t <= 0.0 or t >= bt:
+				continue
+			var q: Vector3 = o + d * t
+			var r := Vector2(q.y, q.z).length()
+			if r <= R:
+				bt = t
+				best = {"t": t, "r": r, "n": Vector3(sg, 0, 0)}
+	return best
+
+## roda furada que dá para trocar daqui: {v, w} (a mais perto) ou {}
+func tire_target() -> Dictionary:
+	if player == null:
+		return {}
+	var best := {}
+	var bd := 1e9
+	var pp: Vector3 = player.global_position
+	for v in list:
+		if not is_instance_valid(v) or String(v.KIND) != "buggy" or int(v.furos) == 0 or v.dead:
+			continue
+		if (v as Node3D).global_position.distance_to(pp) > 6.0:
+			continue
+		for i in (v._wheels as Array).size():
+			if not v.tem_furo(i) or not can_tire(v, i):
+				continue
+			var d := _tire_dist(v, i)
+			if d < bd:
+				bd = d
+				best = {"v": v, "w": i}
+	return best
+
+func _tire_dist(v, i: int) -> float:
+	var wp: Vector3 = ((v._wheels as Array)[i] as Node3D).global_position
+	var pp: Vector3 = player.global_position
+	return Vector2(pp.x - wp.x, pp.z - wp.z).length()
+
+## dá para trocar o pneu da roda i daqui? (a pé, em pé ou agachado, carro parado e sem ninguém dirigindo; slack:
+## folga a mais para continuar o que já começou)
+func can_tire(v, i: int, slack := 0.0) -> bool:
+	if v == null or not is_instance_valid(v) or v.dead or not v.tem_furo(i) or player == null or player.dead or player.downed:
+		return false
+	if player.veh != null or v.speed() > 1.0 or v.driver != null or String(v.rdrv) != "":
+		return false
+	if player.air != DZPlayer.Air.NONE or not player.rope.is_empty() or player.stance == DZPlayer.Stance.PRONE or player.swimming():
+		return false
+	var wp: Vector3 = ((v._wheels as Array)[i] as Node3D).global_position
+	return _tire_dist(v, i) < PNEU_PERTO + slack and absf(player.global_position.y - wp.y) < 1.6
+
+## terminou a troca: pneu novo (aqui e, pela rede, nos outros aparelhos)
+func fix_tire(v, i: int) -> void:
+	if v != null and is_instance_valid(v) and not v.dead:
+		v.fix_tire(i)
+
+## um pneu furou ou foi trocado neste aparelho: avisa os outros
+func tire_changed(v, i: int, furou: bool) -> void:
+	var vi := list.find(v)
+	if vi < 0:
+		return
+	var mn = main.get("mnet") if main else null
+	if mn and mn.has_method("send_ping"):
+		mn.send_ping({"k": "vpneu", "i": vi, "w": i, "f": 1 if furou else 0})
+
+func net_tire(i: int, w: int, f: int) -> void:
+	if i < 0 or i >= list.size():
+		return
+	var v = list[i]
+	if not is_instance_valid(v) or String(v.KIND) != "buggy":
+		return
+	if f == 1:
+		v.pop_tire(w, false)
+	else:
+		v.fix_tire(w, false)

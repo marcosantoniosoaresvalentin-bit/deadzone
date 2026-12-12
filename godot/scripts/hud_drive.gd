@@ -8,6 +8,8 @@
 ##  - no ULTRALEVE: os pedais do buggy (acelerador e freio/ré); o analógico levanta/abaixa o nariz e vira
 ##  - dentro de qualquer veículo: o painel com a velocidade (km/h), o combustível e a lataria (draw_dash)
 ##  - com galão na mochila: botão de abastecer perto de um veículo (a pé) ou dentro dele parado
+##  - com pneu na mochila: botão de trocar o pneu perto de uma roda furada (a pé, carro parado), em cima e à esquerda
+##    do de abastecer (os dois podem aparecer juntos)
 ## Os botões funcionam segurando (soltou, para de acelerar/frear/subir) e com vários dedos ao mesmo tempo.
 extends Control
 
@@ -28,6 +30,8 @@ var b_down: Button
 var b_wheelie: Button
 var b_fuel: Button           # a pé, perto de um veículo: abastecer com o galão
 var b_vfuel: Button          # dentro do veículo parado: abastecer com o galão
+var b_pneu: Button           # a pé, perto de uma roda furada: trocar o pneu
+var _pneu_on := false
 var dash: Control            # painel do veículo
 var _fuel_t := 0.0
 var _fuel_on := false
@@ -43,7 +47,7 @@ func setup(p, h, v) -> void:
 	vehicles = v
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for k in ["car", "heli", "rope", "moto", "ultralight", "fuel"]:
+	for k in ["car", "heli", "rope", "moto", "ultralight", "fuel", "pneu"]:
 		_tex[k] = load("res://assets/icons/hud/%s.svg" % k)
 	# painel do veículo (velocidade, combustível, lataria): em cima das setas de virar
 	dash = Control.new()
@@ -63,6 +67,10 @@ func setup(p, h, v) -> void:
 	hud._corner(b_vfuel, 0, 1, Vector2(362, -317))         # do lado do painel
 	hud.lay(b_vfuel, "veh_fuel")
 	hud.tb(b_vfuel, {"down": func(): player.use_item("galao")})
+	b_pneu = hud._ibtn(self, "pneu", 74.0)
+	hud._corner(b_pneu, 1, 0.5, Vector2(-454, -316))
+	hud.lay(b_pneu, "pneu")
+	hud.tb(b_pneu, {"down": func(): player.use_item("pneu")})
 	b_act = hud._ibtn(self, "car", 88.0)
 	hud._corner(b_act, 1, 0.5, Vector2(-330, -150))
 	hud.lay(b_act, "car")
@@ -175,8 +183,10 @@ func _process_dz(dt: float) -> void:
 	if _fuel_t <= 0.0:
 		_fuel_t = 0.1
 		_fuel_on = player.using == "" and player.inv.count("galao") > 0 and vehicles.fuel_target() != null
+		_pneu_on = player.using == "" and player.inv.count("pneu") > 0 and not vehicles.tire_target().is_empty()
 	b_fuel.visible = _fuel_on and v == null
 	b_vfuel.visible = _fuel_on and v != null
+	b_pneu.visible = _pneu_on and v == null
 	# painel: velocidade, combustível e lataria de quem está dentro (motorista ou passageiro)
 	dash.visible = v != null and not v.dead
 	if dash.visible:

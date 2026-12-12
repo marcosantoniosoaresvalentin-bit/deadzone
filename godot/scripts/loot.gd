@@ -1,4 +1,4 @@
-## Loot no chão: armas, munição, kits, bebidas, granadas, capacetes, coletes, mochilas, acessórios e galões
+## Loot no chão: armas, munição, kits, bebidas, granadas, capacetes, coletes, mochilas, acessórios, galões, pneus e escudos
 ## espalhados pelos pisos de casas e prédios (4.835 pontos medidos no mapa, só onde tem teto em cima). Cada partida sorteia o que
 ## nasce em cada ponto (nem todo ponto tem algo; arma sempre vem com munição do calibre dela do lado).
 ## Só os itens perto do jogador viram objetos 3D (o resto fica só nos dados): leve no celular.
@@ -54,16 +54,28 @@ func setup(p: Node3D, seed := -1) -> void:
 	_warm_all()
 
 ## posto de gasolina (o "Posto" do mapa): sempre um galão perto das bombas e outro dentro da loja
-## de conveniência, às vezes mais um nas bombas. No resto do mapa o galão é raro (DZItems.LOOT) e alguns carros
-## estacionados têm um do lado (vehicles.gd)
+## de conveniência, às vezes mais um nas bombas; quase sempre um pneu na loja e às vezes outro nas bombas.
+## No resto do mapa o galão e o pneu são raros (DZItems.LOOT) e alguns carros estacionados têm um galão do lado
+## (vehicles.gd)
 const POSTO_BOMBAS := [Vector3(415.5, 22.62, -84.4), Vector3(415.5, 22.62, -81.6), Vector3(411.7, 22.62, -84.6), Vector3(419.3, 22.62, -81.4)]
 const POSTO_LOJA := [Vector3(424.2, 22.62, -73.0), Vector3(427.2, 22.62, -75.5), Vector3(424.4, 22.62, -77.2)]
 func _posto(rng: RandomNumberGenerator) -> void:
 	var bi := rng.randi() % POSTO_BOMBAS.size()
 	add("galao", 1, POSTO_BOMBAS[bi], rng.randf() * TAU)
-	add("galao", 1, POSTO_LOJA[rng.randi() % POSTO_LOJA.size()], rng.randf() * TAU)
+	var li := rng.randi() % POSTO_LOJA.size()
+	add("galao", 1, POSTO_LOJA[li], rng.randf() * TAU)
+	var usadas := [bi]
 	if rng.randf() < 0.5:
-		add("galao", 1, POSTO_BOMBAS[(bi + 1 + rng.randi() % (POSTO_BOMBAS.size() - 1)) % POSTO_BOMBAS.size()], rng.randf() * TAU)
+		var b2: int = (bi + 1 + rng.randi() % (POSTO_BOMBAS.size() - 1)) % POSTO_BOMBAS.size()
+		add("galao", 1, POSTO_BOMBAS[b2], rng.randf() * TAU)
+		usadas.append(b2)
+	# pneu do carro: no resto do mapa é bem raro (DZItems.LOOT); aqui quase sempre tem um na loja e às vezes outro
+	# nas bombas (a lojinha do mapa sempre vende)
+	if rng.randf() < 0.8:
+		add("pneu", 1, POSTO_LOJA[(li + 1 + rng.randi() % (POSTO_LOJA.size() - 1)) % POSTO_LOJA.size()], rng.randf() * TAU)
+	if rng.randf() < 0.35:
+		var livres: Array = range(POSTO_BOMBAS.size()).filter(func(i): return not usadas.has(i))
+		add("pneu", 1, POSTO_BOMBAS[int(livres[rng.randi() % livres.size()])], rng.randf() * TAU)
 
 func _roll(rng: RandomNumberGenerator) -> String:
 	var r := rng.randf() * _w_total

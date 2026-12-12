@@ -15,6 +15,8 @@ const FILES := ["res://assets/ui/moeda_dz.png", "res://assets/items/remedio_fras
 	"res://assets/items/remedio_comprimido.res", "res://assets/items/lata_energetico.res", "res://assets/items/lootbox.glb",
 	# galão de combustível (tools/build_galao.gd): cheio (na mão e no chão), vazio (largado depois de abastecer) e texturas
 	"res://assets/items/galao.res", "res://assets/items/galao_",
+	# pneu do buggy: o item (no chão e na mão) e a roda furada (faísca, risco no chão e sons: pneus.gd)
+	"res://assets/items/pneu.res", "res://scripts/pneus.gd",
 	"res://assets/items/mochila1.res", "res://assets/items/mochila2.res", "res://assets/items/mochila3.res",
 	# skins de mochila (mochila.gd): shaders e texturas, para pegar a mochila no chão sem engasgo
 	"res://assets/items/mochila_",

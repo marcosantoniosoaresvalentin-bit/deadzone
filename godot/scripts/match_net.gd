@@ -276,6 +276,10 @@ func _event(d: Dictionary) -> void:
 			var V = get_parent().get("vehicles")
 			if V:
 				V.net_fuel(int(d.get("i", -1)), float(d.get("l", 0.0)))
+		"vpneu":                                    # pneu de um buggy furou (tiro) ou foi trocado
+			var V = get_parent().get("vehicles")
+			if V:
+				V.net_tire(int(d.get("i", -1)), int(d.get("w", -1)), int(d.get("f", 1)))
 		"ping", "unping", "tping":
 			var pg = get_parent().get("pings")
 			if pg:

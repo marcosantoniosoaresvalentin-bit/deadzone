@@ -77,6 +77,7 @@ var dead := false
 var no_auto := {}            # itens que o próprio jogador soltou: a coleta automática não pega de volta
 var using := ""              # item de cura em uso
 var fuel_veh = null          # galão: o veículo sendo abastecido
+var tire_job := {}           # pneu: {"v": carro, "w": roda} sendo trocado (ajoelhado do lado da roda)
 var use_t := 0.0
 var use_len := 1.0
 var toss_t := -1.0           # depois do energético: jogando a lata vazia no chão (s); -1 = não
@@ -453,7 +454,9 @@ func _physics_process_dz(dt: float) -> void:
 			set_sprint(false)
 			running = false
 	if using != "" or aiming:
-		if using != "":
+		if using == "pneu":
+			sp = 0.0                                                    # trocando o pneu: ajoelhado, não anda
+		elif using != "":
 			sp = minf(sp, WALK_MAX * 0.55)                              # curando: só anda devagar
 		elif stance == Stance.STAND:
 			# mirando: passo tático lento; para trás ainda mais devagar
@@ -485,8 +488,22 @@ func _physics_process_dz(dt: float) -> void:
 	elif using == "galao" and not moving and fuel_veh != null and is_instance_valid(fuel_veh):
 		var tv: Vector3 = (fuel_veh as Node3D).global_position - global_position
 		model.rotation.y = lerp_angle(model.rotation.y, atan2(tv.x, tv.z) + PI * 0.42, minf(1.0, dt * 6.0))
+	# trocando o pneu: de frente para a roda
+	elif using == "pneu" and not tire_job.is_empty() and is_instance_valid(tire_job.v):
+		var tw: Vector3 = ((tire_job.v._wheels as Array)[int(tire_job.w)] as Node3D).global_position - global_position
+		model.rotation.y = lerp_angle(model.rotation.y, atan2(tw.x, tw.z), minf(1.0, dt * 8.0))
 	velocity.x = dir.x * sp
 	velocity.z = dir.z * sp
+	# trocando o pneu: vai sozinho para o lado da roda (de frente para ela, a um braço de distância)
+	if using == "pneu" and not tire_job.is_empty() and is_instance_valid(tire_job.v):
+		var to := _tire_spot() - global_position
+		to.y = 0.0
+		if to.length() > 0.06:
+			var vv := to * 5.0
+			if vv.length() > 2.2:
+				vv = vv.normalized() * 2.2
+			velocity.x = vv.x
+			velocity.z = vv.z
 	if not is_on_floor():
 		velocity.y -= GRAVITY * dt
 	var vy := velocity.y
@@ -577,7 +594,7 @@ func _head_world() -> Vector3:
 ## usando um consumível ou com o pager na mão: 1ª pessoa com os braços do personagem.
 ## Energético e analgésico ficam na 3ª pessoa (a animação deles também existe na 1ª, para quando o jogo
 ## ganhar a câmera de 1ª pessoa)
-const USE_TP := ["energetico", "analgesico", "galao"]
+const USE_TP := ["energetico", "analgesico", "galao", "pneu"]
 func hands_fp() -> bool:
 	return (pager_on or (using != "" and not (using in USE_TP)) or mount_t > 0.0) and veh == null and air == Air.NONE and not downed and not dead
 
@@ -1049,6 +1066,12 @@ func _animate(moving: bool, amount: float, dt: float) -> void:
 			return
 	ap.speed_scale = 1.0
 	var v := Vector2(velocity.x, velocity.z).length()
+	if using == "pneu" and not moving:
+		if v > 0.5:
+			_play_gait("Walk", v)            # indo para o lado da roda
+		else:
+			_play("TireChange", 0.3)         # ajoelhado do lado da roda trocando o pneu
+		return
 	match stance:
 		Stance.PRONE:
 			if moving:
@@ -1215,6 +1238,14 @@ func _combat_tick(dt: float) -> void:
 			var V = _vehicles()
 			if V == null or not V.can_fuel(fuel_veh, 0.8):
 				cancel_use()
+		elif using == "pneu":
+			# trocando o pneu: o carro andou, alguém entrou, eu me afastei ou mexi o analógico: para
+			var V = _vehicles()
+			if V == null or tire_job.is_empty() or not V.can_tire(tire_job.v, int(tire_job.w), 0.6) or move_in.length() > 0.35:
+				cancel_use()
+			else:
+				# o canto do carro sobe (macaco) enquanto o pneu vem para a roda
+				tire_job.v.macaco(int(tire_job.w), smoothstep(0.03, 0.25, use_t / maxf(0.01, use_len)))
 		if using != "" and use_t >= use_len:
 			_finish_use()
 	if toss_t >= 0.0:
@@ -1841,11 +1872,19 @@ func use_item(key: String) -> void:
 	var it: Dictionary = DZItems.ITEMS[key]
 	if it.type == "heal" and hp >= float(it.cap) - 0.5:
 		return
+	if using == "pneu":
+		cancel_use()                 # largou a troca do pneu no meio: o carro desce no aro
 	if it.type == "fuel":
 		# galão: só com um veículo perto (ou o meu, parado) e sem o tanque cheio
 		var V = _vehicles()
 		fuel_veh = V.fuel_target() if V else null
 		if fuel_veh == null:
+			return
+	if it.type == "tire":
+		# pneu: só com uma roda furada perto (carro parado e ninguém dirigindo)
+		var V2 = _vehicles()
+		tire_job = V2.tire_target() if V2 else {}
+		if tire_job.is_empty():
 			return
 	using = key
 	use_t = 0.0
@@ -1854,9 +1893,20 @@ func use_item(key: String) -> void:
 		gun.ads = false
 		gun.trigger = false
 	var snd := {"bandagem": "bandagem", "socorros": "ziper", "kit_medico": "ziper", "energetico": "pegar", "analgesico": "remedio_pegar",
-		"galao": "galao_abastecer"}.get(key, "pegar") as String
+		"galao": "galao_abastecer", "pneu": "pneu_trocar"}.get(key, "pegar") as String
 	_use_snd = load("res://assets/sfx/armas/%s.ogg" % snd)
-	_play_sfx(_use_snd, 0.0, {"energetico": -9.0, "analgesico": -8.0, "galao": -4.0}.get(key, -3.0))
+	_play_sfx(_use_snd, 0.0, {"energetico": -9.0, "analgesico": -8.0, "galao": -4.0, "pneu": -3.0}.get(key, -3.0))
+
+## onde ficar para trocar o pneu: do lado de fora da roda, a um braço de distância
+func _tire_spot() -> Vector3:
+	var car: Node3D = tire_job.v
+	var vw: Node3D = (car._wheels as Array)[int(tire_job.w)]
+	var c := vw.global_position
+	var ax := vw.global_basis.x
+	if ax.dot(c - car.global_position) < 0.0:
+		ax = -ax
+	ax.y = 0.0
+	return c + ax.normalized() * 0.78
 
 ## gerente de veículos da partida (o galão procura o veículo perto)
 func _vehicles():
@@ -1870,6 +1920,9 @@ func cancel_use() -> void:
 	if using != "" and sfx and sfx.playing and sfx.stream == _use_snd:
 		sfx.stop()
 	fuel_veh = null
+	if not tire_job.is_empty() and is_instance_valid(tire_job.v):
+		tire_job.v.macaco(-1, 0.0)             # parou no meio: o carro desce de novo no aro
+	tire_job = {}
 	using = ""
 	if toss_t >= 0.0:
 		# interrompeu a jogada (atirou, entrou no carro, caiu...): a lata cai da mão ali mesmo
@@ -1893,6 +1946,19 @@ func _finish_use() -> void:
 		V.refuel(fv, float(it.liters))
 		if gun:
 			gun.drop_galao(fv if veh == fv else null)       # e larga o galão vazio no chão
+		return
+	if it.type == "tire":
+		var V3 = _vehicles()
+		var tj := tire_job
+		tire_job = {}
+		if V3 == null or tj.is_empty() or not V3.can_tire(tj.v, int(tj.w), 0.6) or inv.take(key, 1) <= 0:
+			if not tj.is_empty() and is_instance_valid(tj.v):
+				tj.v.macaco(-1, 0.0)
+			return
+		used[key] = int(used.get(key, 0)) + 1
+		V3.fix_tire(tj.v, int(tj.w))
+		if gun:
+			gun.refresh()
 		return
 	if inv.take(key, 1) <= 0:
 		return
@@ -1995,7 +2061,7 @@ func receive(it: Dictionary, slot := -1) -> int:
 			else:
 				gun.refresh()
 		got = 1
-	elif key.begins_with("ammo:") or ["heal", "boost", "throw", "shield", "att", "money", "fuel"].has(String(DZItems.ITEMS.get(key, {}).get("type", ""))):
+	elif key.begins_with("ammo:") or ["heal", "boost", "throw", "shield", "att", "money", "fuel", "tire"].has(String(DZItems.ITEMS.get(key, {}).get("type", ""))):
 		var it_type := "ammo" if key.begins_with("ammo:") else String(DZItems.ITEMS[key].type)
 		if it_type == "att" and _try_attach(key):
 			got = 1

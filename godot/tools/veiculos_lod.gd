@@ -19,8 +19,15 @@
 extends SceneTree
 
 const DIR := "res://assets/vehicles/lod/"
-const GLB := {"buggy": ["corpo", "roda_fe", "roda_fd", "roda_te", "roda_td"],
-	"helicopter": ["corpo", "main_rotor", "back_fan"]}
+const GLB := {"buggy": ["corpo"], "helicopter": ["corpo", "main_rotor", "back_fan"]}
+## rodas do buggy em duas peças (o tiro fura o pneu e o carro anda só no aro, buggy.gd): cada triângulo vai pelo
+## raio a partir do eixo (eixo em X): o pneu (borracha) de PNEU_R para fora, o aro (roda de metal) para dentro.
+## Saem "buggy_pneu_<roda>.res" e "buggy_aro_<roda>.res" e o
+## pneu solto do chão (item "pneu", deitado, base no y = 0) em assets/items/pneu.res.
+## Só as rodas: godot --headless --path . -s res://tools/veiculos_lod.gd -- --pneus
+const RODAS := ["roda_fe", "roda_fd", "roda_te", "roda_td"]
+const PNEU_R := 0.245       # o anel parafusado do aro vai até ~0,245 m; dali para fora é borracha
+const PNEU_ITEM := "res://assets/items/pneu.res"
 const RES := ["moto_body", "moto_rf", "moto_rt", "moto_steer", "glider_body", "glider_prop"]
 const Q := 10000.0          # solda: mesma posição até 0,1 mm
 const QUINA := 50.0         # graus entre a face e a normal suave para virar quina
@@ -38,22 +45,316 @@ var log_tot := {"antes": 0, "longe": 0}
 func _init() -> void:
 	var t0 := Time.get_ticks_msec()
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(DIR))
+	var so_pneus := OS.get_cmdline_user_args().has("--pneus")
 	for g in GLB:
 		var root: Node = (load("res://assets/vehicles/%s.glb" % g) as PackedScene).instantiate()
 		for nm in GLB[g]:
+			if so_pneus:
+				break
 			var mi := root.find_child(nm, true, false) as MeshInstance3D
 			if mi == null:
 				push_error("sem a peça %s em %s.glb" % [nm, g])
 				continue
 			var m := _faz(mi.mesh, "%s:%s" % [g, nm])
 			ResourceSaver.save(m, DIR + "%s_%s.res" % [g, nm], ResourceSaver.FLAG_COMPRESS)
+		if g == "buggy":
+			_pneus(root)
 		root.free()
+	if so_pneus:
+		print("rodas: %d triângulos; no nível mais leve %d (%d s)" % [log_tot.antes, log_tot.longe, (Time.get_ticks_msec() - t0) / 1000])
+		quit()
+		return
 	for r in RES:
 		var p := "res://assets/vehicles/%s.res" % r
 		var m := _faz(load(p), r)
 		ResourceSaver.save(m, p, ResourceSaver.FLAG_COMPRESS)
 	print("veículos: %d triângulos; no nível mais leve %d (%d s)" % [log_tot.antes, log_tot.longe, (Time.get_ticks_msec() - t0) / 1000])
 	quit()
+
+## rodas do buggy: aro e pneu de cada uma (com os níveis de longe) e o pneu solto do chão. A roda é uma malha só
+## (o pneu é uma casca em U em volta do aro), então o corte é um círculo no plano da roda, com centro no anel
+## parafusado do aro, que divide os triângulos no meio. O aro ganha um tambor de metal no raio do corte (por fora e
+## por dentro: a roda furada rola nele) e o pneu solto, a borracha de dentro (senão dava para ver o oco dele)
+func _pneus(root: Node) -> void:
+	for nm in RODAS:
+		var mi := root.find_child(nm, true, false) as MeshInstance3D
+		if mi == null:
+			push_error("sem a peça %s em buggy.glb" % nm)
+			continue
+		var A: Array = mi.mesh.surface_get_arrays(0)
+		for k in [Mesh.ARRAY_TEX_UV2, Mesh.ARRAY_COLOR, Mesh.ARRAY_BONES, Mesh.ARRAY_WEIGHTS]:
+			A[k] = null
+		var mat: Material = mi.mesh.surface_get_material(0)
+		var img := _albedo(mat)
+		var c := _centro_aro(A, img)
+		var C := _corta_circulo(A, c, PNEU_R)
+		var aro: Array = C.dentro
+		var pneu: Array = C.fora
+		var xs: Vector2 = C.xs
+		var uv_metal := _uv_tipico(A, img, 0.2, PNEU_R, true)
+		var uv_borr := _uv_tipico(A, img, PNEU_R + 0.01, 0.33, false)
+		_faixa(aro, c, PNEU_R, xs, uv_metal, 1.0)
+		_faixa(aro, c, PNEU_R, xs, uv_metal, -1.0)
+		print("%s: centro do aro (%.4f, %.4f), bordas do corte em x %.3f e %.3f" % [nm, c.x, c.y, xs.x, xs.y])
+		for k in 2:
+			var parte: Array = pneu if k == 1 else aro
+			var m := ArrayMesh.new()
+			m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, parte)
+			m.surface_set_material(0, mat)
+			var peca: String = ["aro", "pneu"][k]
+			ResourceSaver.save(_faz(m, "buggy:%s:%s" % [nm, peca]), DIR + "buggy_%s_%s.res" % [peca, nm.substr(5)], ResourceSaver.FLAG_COMPRESS)
+		if nm == "roda_fe":
+			var item := pneu.duplicate()
+			_faixa(item, c, PNEU_R, xs, uv_borr, -1.0)
+			_pneu_item(item, mat)
+
+## centro (y, z) do anel parafusado do aro: círculo que passa mais perto dos vértices claros de lado entre 0,19 m
+## e o corte (Kasa: x² + y² = a x + b y + c)
+func _centro_aro(A: Array, img: Image) -> Vector2:
+	var P: PackedVector3Array = A[Mesh.ARRAY_VERTEX]
+	var UV: PackedVector2Array = A[Mesh.ARRAY_TEX_UV]
+	var N: PackedVector3Array = A[Mesh.ARRAY_NORMAL]
+	var M := [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]]
+	var r := [0.0, 0.0, 0.0]
+	var n := 0
+	for i in P.size():
+		var q := Vector2(P[i].y, P[i].z)
+		if q.length() < 0.19 or q.length() > PNEU_R or absf(N[i].x) < 0.6:
+			continue
+		if img:
+			var cor := _amostra(img, UV[i])
+			if (cor.x + cor.y + cor.z) / 3.0 < 0.2:
+				continue
+		var v := [q.x, q.y, 1.0]
+		var z := q.length_squared()
+		for a in 3:
+			for b in 3:
+				M[a][b] += float(v[a]) * float(v[b])
+			r[a] += float(v[a]) * z
+		n += 1
+	if n < 20:
+		return Vector2.ZERO
+	var s: Array = preload("res://scripts/veh_parts.gd")._solve3(M, r)
+	var c := Vector2(float(s[0]) * 0.5, float(s[1]) * 0.5)
+	return c if c.length() < 0.03 else Vector2.ZERO
+
+## divide os triângulos no círculo |(y, z) - c| = R: {"dentro": arrays, "fora": arrays, "xs": x das duas bordas}
+## (os pontos novos ficam na aresta cortada, com normal, uv e tangente misturadas; a mesma aresta usa o mesmo ponto)
+func _corta_circulo(A: Array, c: Vector2, R: float) -> Dictionary:
+	var P: PackedVector3Array = (A[Mesh.ARRAY_VERTEX] as PackedVector3Array).duplicate()
+	var N: PackedVector3Array = (A[Mesh.ARRAY_NORMAL] as PackedVector3Array).duplicate()
+	var UV: PackedVector2Array = (A[Mesh.ARRAY_TEX_UV] as PackedVector2Array).duplicate()
+	var tem_t: bool = A[Mesh.ARRAY_TANGENT] != null
+	var TG := PackedFloat32Array()
+	if tem_t:
+		TG = (A[Mesh.ARRAY_TANGENT] as PackedFloat32Array).duplicate()
+	var I: PackedInt32Array = A[Mesh.ARRAY_INDEX]
+	var nv := P.size()
+	var ins := PackedByteArray()
+	ins.resize(nv)
+	for i in nv:
+		ins[i] = 1 if Vector2(P[i].y - c.x, P[i].z - c.y).length() < R else 0
+	var corte := {}
+	var xs_neg := PackedFloat32Array()
+	var xs_pos := PackedFloat32Array()
+	var dentro := PackedInt32Array()
+	var fora := PackedInt32Array()
+	for t in I.size() / 3:
+		var v := [I[t * 3], I[t * 3 + 1], I[t * 3 + 2]]
+		var n_in: int = ins[v[0]] + ins[v[1]] + ins[v[2]]
+		if n_in == 3:
+			dentro.append_array(PackedInt32Array(v))
+			continue
+		if n_in == 0:
+			fora.append_array(PackedInt32Array(v))
+			continue
+		var pin := []
+		var pout := []
+		for k in 3:
+			var a: int = v[k]
+			var b: int = v[(k + 1) % 3]
+			if ins[a] == 1:
+				pin.append(a)
+			else:
+				pout.append(a)
+			if ins[a] == ins[b]:
+				continue
+			var lo := mini(a, b)
+			var hi := maxi(a, b)
+			var key := lo * nv + hi
+			var x: int = corte.get(key, -1)
+			if x < 0:
+				var qa := Vector2(P[lo].y - c.x, P[lo].z - c.y)
+				var d := Vector2(P[hi].y - P[lo].y, P[hi].z - P[lo].z)
+				var AA := d.dot(d)
+				var BB := qa.dot(d)
+				var CC := qa.dot(qa) - R * R
+				var sq := sqrt(maxf(BB * BB - AA * CC, 0.0))
+				var t1 := (-BB + sq) / AA
+				var tt := t1 if t1 >= -1e-5 and t1 <= 1.0 + 1e-5 else (-BB - sq) / AA
+				tt = clampf(tt, 0.0, 1.0)
+				x = P.size()
+				P.append(P[lo].lerp(P[hi], tt))
+				N.append(N[lo].lerp(N[hi], tt).normalized())
+				UV.append(UV[lo].lerp(UV[hi], tt))
+				if tem_t:
+					var ta := Vector3(TG[lo * 4], TG[lo * 4 + 1], TG[lo * 4 + 2])
+					var tb := Vector3(TG[hi * 4], TG[hi * 4 + 1], TG[hi * 4 + 2])
+					var tn := ta.lerp(tb, tt).normalized()
+					TG.append_array(PackedFloat32Array([tn.x, tn.y, tn.z, TG[lo * 4 + 3]]))
+				corte[key] = x
+				if P[x].x < 0.0:
+					xs_neg.append(P[x].x)
+				else:
+					xs_pos.append(P[x].x)
+			pin.append(x)
+			pout.append(x)
+		for j in range(1, pin.size() - 1):
+			dentro.append_array(PackedInt32Array([pin[0], pin[j], pin[j + 1]]))
+		for j in range(1, pout.size() - 1):
+			fora.append_array(PackedInt32Array([pout[0], pout[j], pout[j + 1]]))
+	var B := A.duplicate()
+	B[Mesh.ARRAY_VERTEX] = P
+	B[Mesh.ARRAY_NORMAL] = N
+	B[Mesh.ARRAY_TEX_UV] = UV
+	if tem_t:
+		B[Mesh.ARRAY_TANGENT] = TG
+	xs_neg.sort()
+	xs_pos.sort()
+	var xs := Vector2(xs_neg[xs_neg.size() / 2] if xs_neg.size() > 0 else -0.16, xs_pos[xs_pos.size() / 2] if xs_pos.size() > 0 else 0.16)
+	return {"dentro": _so_tris(B, dentro), "fora": _so_tris(B, fora), "xs": xs}
+
+## uv de um ponto de cor típica dos lados da roda entre os raios r0 e r1 (claros: só o metal do anel do aro): o
+## centro do triângulo de brilho mais perto da mediana
+func _uv_tipico(A: Array, img: Image, r0: float, r1: float, claros: bool) -> Vector2:
+	var P: PackedVector3Array = A[Mesh.ARRAY_VERTEX]
+	var UV: PackedVector2Array = A[Mesh.ARRAY_TEX_UV]
+	var I: PackedInt32Array = A[Mesh.ARRAY_INDEX]
+	var cand := []
+	for t in I.size() / 3:
+		var a := I[t * 3]
+		var b := I[t * 3 + 1]
+		var d := I[t * 3 + 2]
+		var cen := (P[a] + P[b] + P[d]) / 3.0
+		var rr := Vector2(cen.y, cen.z).length()
+		var n := (P[b] - P[a]).cross(P[d] - P[a])
+		if rr < r0 or rr > r1 or n.length_squared() < 1e-14 or absf(n.normalized().x) < 0.6:
+			continue
+		var uv := (UV[a] + UV[b] + UV[d]) / 3.0
+		var cor := _amostra(img, uv) if img else Vector3.ONE * 0.2
+		var br := (cor.x + cor.y + cor.z) / 3.0
+		if claros and br < 0.2:
+			continue
+		cand.append([br, uv])
+	if cand.is_empty():
+		return UV[0]
+	cand.sort_custom(func(p, q): return float(p[0]) < float(q[0]))
+	return cand[cand.size() / 2][1]
+
+const FAIXA_SEG := 48
+## cilindro no raio r (centro c no plano y, z) entre x = xs.x e xs.y, virado para fora (sentido 1) ou para dentro
+## (-1), de uma cor só (todos os pontos no mesmo uv)
+func _faixa(B: Array, c: Vector2, r: float, xs: Vector2, uv: Vector2, sentido: float) -> void:
+	var P: PackedVector3Array = B[Mesh.ARRAY_VERTEX]
+	var N: PackedVector3Array = B[Mesh.ARRAY_NORMAL]
+	var UV: PackedVector2Array = B[Mesh.ARRAY_TEX_UV]
+	var tem_t: bool = B[Mesh.ARRAY_TANGENT] != null
+	var TG := PackedFloat32Array()
+	if tem_t:
+		TG = B[Mesh.ARRAY_TANGENT]
+	var I: PackedInt32Array = B[Mesh.ARRAY_INDEX]
+	var base := P.size()
+	for k in FAIXA_SEG:
+		var ang := TAU * k / FAIXA_SEG
+		var dir := Vector3(0, cos(ang), sin(ang))
+		for x in [xs.x, xs.y]:
+			P.append(Vector3(x, c.x + dir.y * r, c.y + dir.z * r))
+			N.append(dir * sentido)
+			UV.append(uv)
+			if tem_t:
+				TG.append_array(PackedFloat32Array([1.0, 0.0, 0.0, 1.0]))
+	for k in FAIXA_SEG:
+		var a0 := base + k * 2
+		var b0 := base + ((k + 1) % FAIXA_SEG) * 2
+		for tri in [[a0, a0 + 1, b0], [b0, a0 + 1, b0 + 1]]:
+			var p0 := P[tri[0]]
+			var p1 := P[tri[1]]
+			var p2 := P[tri[2]]
+			# frente do Godot é horária: (b - a) x (c - a) aponta para o lado de trás
+			if (p1 - p0).cross(p2 - p0).dot(N[tri[0]]) > 0.0:
+				I.append_array(PackedInt32Array([tri[0], tri[2], tri[1]]))
+			else:
+				I.append_array(PackedInt32Array([tri[0], tri[1], tri[2]]))
+	B[Mesh.ARRAY_VERTEX] = P
+	B[Mesh.ARRAY_NORMAL] = N
+	B[Mesh.ARRAY_TEX_UV] = UV
+	if tem_t:
+		B[Mesh.ARRAY_TANGENT] = TG
+	B[Mesh.ARRAY_INDEX] = I
+
+## só os triângulos dados, com os vértices que eles usam (todos os canais) renumerados
+func _so_tris(A: Array, I: PackedInt32Array) -> Array:
+	var nv: int = (A[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+	var novo := PackedInt32Array()
+	novo.resize(nv)
+	novo.fill(-1)
+	var usa := PackedInt32Array()
+	var I2 := PackedInt32Array()
+	I2.resize(I.size())
+	for j in I.size():
+		var v := I[j]
+		if novo[v] < 0:
+			novo[v] = usa.size()
+			usa.append(v)
+		I2[j] = novo[v]
+	var B := []
+	B.resize(Mesh.ARRAY_MAX)
+	for k in Mesh.ARRAY_MAX:
+		if k == Mesh.ARRAY_INDEX or A[k] == null:
+			continue
+		var src = A[k]
+		var per: int = src.size() / nv
+		var dst = src.duplicate()
+		dst.resize(usa.size() * per)
+		for j in usa.size():
+			for q in per:
+				dst[j * per + q] = src[usa[j] * per + q]
+		B[k] = dst
+	B[Mesh.ARRAY_INDEX] = I2
+	return B
+
+## pneu solto do chão: deitado (o eixo da roda em pé), centrado, encostando no chão no y = 0
+func _pneu_item(A: Array, mat: Material) -> void:
+	var b := Basis(Vector3(0, 0, 1), PI * 0.5)            # eixo X da roda vira o Y
+	var P: PackedVector3Array = (A[Mesh.ARRAY_VERTEX] as PackedVector3Array).duplicate()
+	var lo := Vector3(1e9, 1e9, 1e9)
+	var hi := -lo
+	for i in P.size():
+		P[i] = b * P[i]
+		lo = lo.min(P[i])
+		hi = hi.max(P[i])
+	var off := Vector3(-(lo.x + hi.x) * 0.5, -lo.y, -(lo.z + hi.z) * 0.5)
+	for i in P.size():
+		P[i] += off
+	var B := A.duplicate()
+	B[Mesh.ARRAY_VERTEX] = P
+	if A[Mesh.ARRAY_NORMAL] != null:
+		var N: PackedVector3Array = (A[Mesh.ARRAY_NORMAL] as PackedVector3Array).duplicate()
+		for i in N.size():
+			N[i] = b * N[i]
+		B[Mesh.ARRAY_NORMAL] = N
+	if A[Mesh.ARRAY_TANGENT] != null:
+		var T: PackedFloat32Array = (A[Mesh.ARRAY_TANGENT] as PackedFloat32Array).duplicate()
+		for i in T.size() / 4:
+			var t := b * Vector3(T[i * 4], T[i * 4 + 1], T[i * 4 + 2])
+			T[i * 4] = t.x
+			T[i * 4 + 1] = t.y
+			T[i * 4 + 2] = t.z
+		B[Mesh.ARRAY_TANGENT] = T
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, B)
+	m.surface_set_material(0, mat)
+	ResourceSaver.save(_faz(m, "pneu (item)"), PNEU_ITEM, ResourceSaver.FLAG_COMPRESS)
 
 ## superfícies do original (se a malha já passou por aqui, corta os vértices novos e larga os níveis)
 func _superficies(m: Mesh) -> Array:

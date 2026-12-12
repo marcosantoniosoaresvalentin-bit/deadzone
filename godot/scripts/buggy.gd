@@ -2,6 +2,9 @@
 ## da frente esterçam, tração nas 4, motor com marchas (o som sobe e cai a cada troca), acelerador,
 ## freio e ré. Volante gira junto com a direção. Leva dano de tiro, granada e batida; muito dano: fumaça,
 ## depois fogo e explosão (fica a carcaça queimada).
+## PNEUS: tiro no pneu fura (o pneu some e a roda anda só no aro: menor, quase sem aderência e arrastando, o carro
+## baixa daquele lado e puxa para ele, sacode e não corre tanto). Um furado já fica difícil de segurar; dois ou mais,
+## quase impossível. No asfalto o aro solta faísca, na terra abre um sulco (pneus.gd). Troca com o item "pneu".
 extends VehicleBody3D
 
 const Parts = preload("res://scripts/veh_parts.gd")
@@ -23,6 +26,21 @@ const ANIM_STEER := 0.35
 ## correndo: acelerador todo na velocidade máxima esvazia o tanque cheio em uns 5 minutos e meio
 const TANK := 55.0
 const BURN := 0.3            # % do tanque por segundo no máximo
+const ARO_R := Parts.ARO_R   # raio da roda sem o pneu (só o aro)
+const ARO_ATRITO := 0.85      # aderência da roda no aro (com pneu: 2,6)
+const ARO_ARRASTO := 10.0     # freio do aro arrastando no chão (puxa o carro para o lado dele)
+const FURO_MOTOR := 0.45      # força do motor que sobra na roda sem pneu (o aro patina)
+const FURO_VMAX := [1.0, 0.68, 0.5, 0.38, 0.3]        # velocidade máxima com 0, 1, 2, 3 e 4 pneus furados
+## pneu furado, com 0, 1, 2, 3 e 4 furos: o aro batendo sacode o carro para os lados (SACODE: força da guinada) e o
+## volante treme sozinho (TREME, rad) e puxa para o lado do aro (PUXA, rad por pneu da frente; o de trás puxa 60%).
+## Com um furo dá para segurar o carro, com muito trabalho no volante (no teste com reação de 0,25 s: até ~30° para
+## os lados); com dois ou três, as guinadas são longas e fortes (o carro roda ou sai da estrada: quase impossível).
+const FURO_SACODE := [0.0, 1.0, 12.0, 16.0, 17.0]
+const FURO_TREME := [0.0, 0.05, 0.3, 0.38, 0.42]
+const FURO_PUXA := 0.055
+const FURO_WOB := [[0.1, 0.35], [0.45, 1.0]]     # cada guinada dura isso (s): com um furo e com dois ou mais
+const FURO_WOB_V := [6.0, 3.5]                   # quão rápido o tranco troca de lado (com um e com dois ou mais)
+const FURO_KV := 6.0          # com dois ou mais furos o tranco já é forte a 6 m/s (com um, a 10 m/s)
 
 var driver = null            # jogador dirigindo (neste aparelho)
 var out_ms := 0              # quando o motorista daqui saiu (abate de quem largou o carro andando)
@@ -54,6 +72,16 @@ var motor: AudioStreamPlayer3D
 var starter: AudioStreamPlayer3D
 var bump: AudioStreamPlayer3D
 var vehicles                 # o gerente (vehicles.gd)
+var furos := 0               # pneus furados (bit i = roda i: frente esq., frente dir., trás esq., trás dir.)
+var _pn = null               # faísca, sulco e estouro (pneus.gd, criado no primeiro furo)
+var _pneu_mi := []           # malha do pneu de cada roda (some quando fura)
+var _r_cheia := []           # raio de cada roda com o pneu
+var _furo_ms := -100000      # quando um pneu furou ou foi trocado aqui (a rede não desfaz logo em seguida)
+var _wob := 0.0              # sacudida do aro (-1..1)
+var _puxa := 0.0             # para que lado os aros puxam o volante (+ esquerda, - direita)
+var _macaco := -1            # roda com o canto do carro levantado (alguém trocando o pneu dela)
+var _wob_alvo := 0.0
+var _wob_t := 0.0
 
 func _ready() -> void:
 	mass = 850.0
@@ -98,6 +126,8 @@ func _ready() -> void:
 		vw.add_child(w.node)
 		add_child(vw)
 		_wheels.append(vw)
+		_r_cheia.append(float(w.r))
+		_pneu_mi.append((w.node as Node).get_node_or_null("pneu"))
 	motor = _snd("res://assets/sfx/veiculos/motor.ogg", 9.0, 220.0, true)
 	starter = _snd("res://assets/sfx/veiculos/partida.ogg", 8.0, 120.0, false)
 	bump = _snd("res://assets/sfx/land_0.wav", 6.0, 60.0, false)
@@ -172,7 +202,7 @@ func net_state() -> Dictionary:
 	var lv := linear_velocity
 	return {"vx": [snappedf(p.x, 0.01), snappedf(p.y, 0.01), snappedf(p.z, 0.01), snappedf(q.x, 0.001), snappedf(q.y, 0.001), snappedf(q.z, 0.001), snappedf(q.w, 0.001)],
 		"vl": [snappedf(lv.x, 0.01), snappedf(lv.y, 0.01), snappedf(lv.z, 0.01)], "vs": snappedf(steer_in, 0.01),
-		"vg": snappedf(maxf(gas, rev), 0.01), "ve": engine_on, "vhp": int(ceilf(hp)), "vf": snappedf(fuel, 0.1)}
+		"vg": snappedf(maxf(gas, rev), 0.01), "ve": engine_on, "vhp": int(ceilf(hp)), "vf": snappedf(fuel, 0.1), "vp": furos}
 
 ## um parceiro está dirigindo: o carro vai para onde ele manda (sem física própria aqui)
 func net_in(pid: String, m: Dictionary) -> void:
@@ -193,6 +223,8 @@ func net_in(pid: String, m: Dictionary) -> void:
 	gas = float(m.get("vg", 0.0))
 	engine_on = bool(m.get("ve", false))
 	fuel = float(m.get("vf", fuel))
+	if m.has("vp") and Time.get_ticks_msec() - _furo_ms > 1500:
+		set_furos(int(m.vp))
 	var h := float(m.get("vhp", hp))
 	if h < hp:
 		hp = h
@@ -275,7 +307,10 @@ func _physics_process_dz(dt: float) -> void:
 			_steer_node.rotation.z = -steering / 0.55 * 2.4
 		_start_t = maxf(0.0, _start_t - dt)
 		_engine_sound(dt, v)
+		if _pn:
+			_pn.tick(dt)
 		return
+	var vmax: float = MAX_V * float(FURO_VMAX[mini(n_furos(), 4)])
 	var drive := 0.0
 	var br := 0.0
 	if dead or driver == null:
@@ -293,7 +328,7 @@ func _physics_process_dz(dt: float) -> void:
 			if v < -1.0:
 				br = maxf(br, BRAKE)          # estava de ré: freia antes de ir para a frente
 			else:
-				drive = ENGINE * gas * clampf(1.0 - v / MAX_V, 0.0, 1.0) * (0.25 if _shift > 0.0 else 1.0)
+				drive = ENGINE * gas * clampf(1.0 - v / vmax, 0.0, 1.0) * (0.25 if _shift > 0.0 else 1.0)
 		elif run and rev > 0.0:
 			if v > 1.0:
 				br = maxf(br, BRAKE)          # andando para a frente: a ré primeiro freia
@@ -306,10 +341,16 @@ func _physics_process_dz(dt: float) -> void:
 	# direção: vira menos quanto mais rápido (não capota à toa)
 	var lim := lerpf(0.55, 0.11, clampf(absf(v) / (MAX_V * 0.75), 0.0, 1.0))
 	var tgt := -steer_in * lim
+	if furos != 0:
+		tgt += _furo_volante(dt, v)
 	_steer = move_toward(_steer, steer_in, dt * 3.0)
-	steering = move_toward(steering, tgt, dt * 1.8)
+	steering = move_toward(steering, tgt, dt * (1.8 if furos == 0 else 2.6))
 	if _steer_node:
 		_steer_node.rotation.z = -steering / 0.55 * 2.4
+	if furos != 0:
+		_furo_fisica(dt, v)
+	if _pn:
+		_pn.tick(dt)
 	_start_t = maxf(0.0, _start_t - dt)
 	_engine_sound(dt, v)
 	_crash(dt)
@@ -405,6 +446,130 @@ func _unflip(dt: float) -> void:
 		if global_transform.basis.y.y > 0.97:
 			_flip_t = 0.0
 
+# ---------------- pneus ----------------
+func tem_furo(i: int) -> bool:
+	return (furos & (1 << i)) != 0
+
+func n_furos() -> int:
+	var n := 0
+	for i in _wheels.size():
+		if tem_furo(i):
+			n += 1
+	return n
+
+## tiro na roda i (gun.gd): no pneu fura; no aro é tiro na lataria
+func tire_shot(i: int, pneu: bool) -> void:
+	set_meta("shot_by_player", true)
+	if pneu:
+		pop_tire(i)
+	else:
+		damage(10.0)
+
+## fura o pneu da roda i (avisa: manda para os outros aparelhos; fx: estouro com pedaços e som)
+func pop_tire(i: int, avisa := true, fx := true) -> void:
+	if i < 0 or i >= _wheels.size() or tem_furo(i) or _pneu_mi.size() <= i or _pneu_mi[i] == null:
+		return
+	furos |= 1 << i
+	_furo_ms = Time.get_ticks_msec()
+	_roda(i)
+	if fx and _pn:
+		_pn.estouro(i)
+	if avisa and vehicles:
+		vehicles.tire_changed(self, i, true)
+
+## pneu novo na roda i (terminou a troca aqui ou chegou pela rede)
+func fix_tire(i: int, avisa := true) -> void:
+	if i < 0 or i >= _wheels.size() or not tem_furo(i):
+		return
+	furos &= ~(1 << i)
+	_furo_ms = Time.get_ticks_msec()
+	_roda(i)
+	if avisa and vehicles:
+		vehicles.tire_changed(self, i, false)
+
+## estado inteiro dos pneus (quem dirige manda): sem estouro, só corrige
+func set_furos(mask: int) -> void:
+	for i in _wheels.size():
+		var f := (mask & (1 << i)) != 0
+		if f and not tem_furo(i):
+			pop_tire(i, false, false)
+		elif not f and tem_furo(i):
+			fix_tire(i, false)
+
+## trocando o pneu da roda i: o canto do carro sobe aos poucos, como num macaco (k: 0 no aro, 1 na altura do pneu
+## cheio), para o pneu novo entrar sem afundar no chão; i = -1 baixa de novo
+func macaco(i: int, k: float) -> void:
+	if _macaco >= 0 and _macaco != i:
+		var j := _macaco
+		_macaco = -1
+		_roda(j)
+	if i < 0 or i >= _wheels.size() or not tem_furo(i):
+		return
+	var vw := _wheels[i] as VehicleWheel3D
+	var r := lerpf(ARO_R, float(_r_cheia[i]), clampf(k, 0.0, 1.0))
+	if _macaco != i or absf(vw.wheel_radius - r) > 0.002:
+		_macaco = i
+		vw.wheel_radius = r
+		load("res://scripts/vehicles.gd").wake(self)
+		sleeping = false
+
+## a roda i com ou sem pneu: malha, raio e aderência
+func _roda(i: int) -> void:
+	var f := tem_furo(i)
+	if _pn == null and f:
+		_pn = load("res://scripts/pneus.gd").new()
+		_pn.setup(self)
+		add_child(_pn)
+	var mi := _pneu_mi[i] as Node3D
+	if mi:
+		mi.visible = not f
+	var vw := _wheels[i] as VehicleWheel3D
+	vw.wheel_radius = ARO_R if f else float(_r_cheia[i])
+	if _macaco == i:
+		_macaco = -1
+	vw.wheel_friction_slip = ARO_ATRITO if f else 2.6
+	_puxa = 0.0
+	for j in _wheels.size():
+		if tem_furo(j):
+			var wp := (_wheels[j] as Node3D).position
+			_puxa += signf(wp.x) * (1.0 if wp.z > 0.0 else 0.6)
+	load("res://scripts/vehicles.gd").wake(self)        # estacionado e congelado: assenta no aro
+	sleeping = false
+
+## andando com pneu furado: o aro arrasta (puxa para o lado dele) e bate no chão (sacode para os lados)
+func _furo_fisica(dt: float, v: float) -> void:
+	var sp := absf(v)
+	var chao := false
+	for i in _wheels.size():
+		var vw := _wheels[i] as VehicleWheel3D
+		if vw.is_in_contact():
+			chao = true
+		if tem_furo(i):
+			vw.brake = maxf(vw.brake, ARO_ARRASTO * clampf(sp / 5.0, 0.3, 1.0))
+			vw.engine_force *= FURO_MOTOR
+	if not chao or sp < 1.0 or dead:
+		return
+	var n := n_furos()
+	var k := float(FURO_SACODE[mini(n, 4)]) * (clampf(sp / 10.0, 0.2, 1.5) if n <= 1 else clampf(sp / FURO_KV, 0.4, 1.5))
+	apply_torque(global_basis.y * _wob * k * 1100.0)
+	# solavanco: o aro amassado pula um pouco a cada volta
+	if randf() < dt * sp * 0.25:
+		apply_central_impulse(global_basis.y * randf_range(150.0, 420.0) * minf(k, 2.0))
+
+## volante com pneu furado: o aro puxa para o lado dele e o volante treme sozinho, mais forte quanto mais rápido e
+## quanto mais pneus furados (devolve quanto somar no ângulo das rodas da frente)
+func _furo_volante(dt: float, v: float) -> float:
+	var sp := absf(v)
+	if sp < 1.0 or dead:
+		return 0.0
+	_wob_t -= dt
+	if _wob_t <= 0.0:
+		var wi := 0 if n_furos() <= 1 else 1
+		_wob_t = randf_range(float(FURO_WOB[wi][0]), float(FURO_WOB[wi][1]))
+		_wob_alvo = randf_range(-1.0, 1.0)
+	_wob = move_toward(_wob, _wob_alvo, dt * float(FURO_WOB_V[0 if n_furos() <= 1 else 1]))
+	return (_puxa * FURO_PUXA + _wob * float(FURO_TREME[mini(n_furos(), 4)])) * clampf(sp / 12.0, 0.25, 1.0)
+
 func damage(d: float) -> void:
 	if dead or d <= 0.0:
 		return
@@ -416,6 +581,10 @@ func on_blast(p: Vector3, R: float) -> void:
 	var d := p.distance_to(global_position + Vector3(0, 0.6, 0))
 	if d < R * 1.3:
 		load("res://scripts/vehicles.gd").wake(self)     # estacionado e congelado: volta para a física antes do empurrão
+		# pneu bem perto da explosão fura (acontece igual em todos os aparelhos: não precisa avisar)
+		for i in _wheels.size():
+			if (_wheels[i] as Node3D).global_position.distance_to(p) < R * 0.45:
+				pop_tire(i, false)
 		damage(180.0 * (1.0 - d / (R * 1.3)))
 		apply_central_impulse((global_position - p).normalized() * 3000.0 * (1.0 - d / (R * 1.3)) + Vector3(0, 2000, 0))
 

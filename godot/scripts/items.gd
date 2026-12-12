@@ -302,11 +302,13 @@ const ITEMS := {
 	# galão de combustível (modelo do dono do jogo, tools/build_galao.gd): abastece o veículo perto (ou o que você
 	# dirige, parado) com 20 litros; um galão não enche o tanque de nenhum veículo e fica vazio (é largado no chão)
 	"galao": {"type": "fuel", "name": "Galão de combustível", "size": 20.0, "stack": 1, "time": 5.0, "liters": 20.0},
+	# pneu do buggy (tools/veiculos_lod.gd --pneus): troca o pneu furado (fica só o aro) chegando perto da roda
+	"pneu": {"type": "tire", "name": "Pneu", "size": 30.0, "stack": 1, "time": 7.0},
 	"granada": {"type": "throw", "name": "Granada de fragmentação", "size": 18.0, "stack": 1, "model": "grenade"},
 	"fumaca": {"type": "throw", "name": "Granada de fumaça", "size": 14.0, "stack": 1, "model": "grenadesmoke"},
 	"atordoante": {"type": "throw", "name": "Granada atordoante", "size": 12.0, "stack": 1, "model": "grenadeflash"},
 	"molotov": {"type": "throw", "name": "Coquetel molotov", "size": 16.0, "stack": 1, "model": "molotov"},
-	# escudo de campo (shield.gd): pesado, um por jogador; só nas lojinhas do mapa do Battle Royale
+	# escudo de campo (shield.gd): pesado, um por jogador; sempre nas lojinhas do mapa do Battle Royale e às vezes no chão
 	"escudo": {"type": "shield", "name": "Escudo de campo", "size": 60.0, "stack": 1, "max": 1},
 	"capacete1": {"type": "helmet", "name": "Capacete nível 1", "lv": 1, "hp": 80.0},
 	"capacete2": {"type": "helmet", "name": "Capacete nível 2", "lv": 2, "hp": 150.0},
@@ -328,8 +330,8 @@ const ITEMS := {
 	"moedas": {"type": "money", "name": "Moedas DZ", "size": 0.0, "stack": 999999},
 }
 ## sacos de moedas no chão: chance em cada ponto de loot e quantidades (sorteio com peso: saco pequeno é comum)
-const MONEY_CHANCE := 0.11
-const MONEY_BAGS := [[15, 40, 6.0], [40, 90, 4.0], [90, 180, 2.0], [180, 350, 0.6]]
+const MONEY_CHANCE := 0.25
+const MONEY_BAGS := [[30, 70, 6.0], [70, 150, 4.0], [150, 260, 2.0], [260, 450, 0.7]]
 const ARMOR_CUT := [0.0, 0.3, 0.4, 0.55]     # quanto do dano o capacete/colete segura, por nível
 const BAG_CAP := [150.0, 300.0, 350.0, 400.0] # espaço da mochila (sem mochila, nível 1, 2, 3)
 
@@ -337,7 +339,7 @@ const BAG_CAP := [150.0, 300.0, 350.0, 400.0] # espaço da mochila (sem mochila,
 const LOOT := [
 	["w:rifle", 15], ["w:smg", 9], ["w:shotgun", 8], ["w:pistol", 9], ["w:sniper", 4],
 	["ammo", 16], ["bandagem", 10], ["socorros", 6], ["kit_medico", 1], ["energetico", 5], ["analgesico", 3],
-	["galao", 0.7],
+	["galao", 0.7], ["pneu", 0.25], ["escudo", 1.6],
 	["granada", 5], ["fumaca", 4], ["atordoante", 3], ["molotov", 3.5],
 	["capacete1", 4], ["capacete2", 2], ["capacete3", 0.5], ["colete1", 4], ["colete2", 2], ["colete3", 0.5],
 	["mochila1", 4], ["mochila2", 2], ["mochila3", 0.6],

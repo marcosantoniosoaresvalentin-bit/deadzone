@@ -39,7 +39,7 @@ const BADGE := {
 	"helmet": ["CAPACETE", Color(0.3, 0.62, 1.0)], "bag": ["MOCHILA", Color(0.3, 0.62, 1.0)],
 	"heal": ["CURA", Color(0.4, 0.85, 0.4)], "boost": ["BEBIDA", Color(0.4, 0.85, 0.4)],
 	"ammo": ["MUNIÇÃO", Color(0.85, 0.8, 0.5)], "throw": ["GRANADA", Color(0.95, 0.35, 0.3)], "shield": ["ESCUDO", Color(0.6, 0.66, 0.72)],
-	"att": ["ACESSÓRIO", Color(0.85, 0.35, 1.0)],
+	"att": ["ACESSÓRIO", Color(0.85, 0.35, 1.0)], "tire": ["PNEU", Color(0.55, 0.58, 0.62)],
 }
 
 var mode := "cs"
@@ -211,7 +211,7 @@ static func _tab_of(k: String) -> String:
 static func _order(k: String) -> String:
 	var t := _type(k)
 	var i := KIND_ORDER.find(t)
-	return "%02d%s" % [i if i >= 0 else 20 + ["vest", "helmet", "bag", "heal", "boost", "ammo", "throw", "shield", "att"].find(t), k]
+	return "%02d%s" % [i if i >= 0 else 20 + ["vest", "helmet", "bag", "heal", "boost", "ammo", "throw", "shield", "tire", "att"].find(t), k]
 
 func _name(k: String) -> String:
 	if k.begins_with("ammo:"):
@@ -242,6 +242,8 @@ func _sub(k: String) -> String:
 			return "Arremessável"
 		"shield":
 			return "Monta no chão  ·  um por jogador"
+		"tire":
+			return "Troca o pneu furado do carro"
 		"att":
 			if it.has("zoom") and float(it.zoom) >= 2.0:
 				return "Aproximação %dx" % int(it.zoom)

@@ -36,6 +36,7 @@ const ITEMS := {
 	"car": ["Entrar no veículo", "pe", 1.0, 0.5, -330.0, -150.0, 88.0, 88.0, "svg:car"],
 	"seat_in": ["Entrar como passageiro", "pe", 1.0, 0.5, -432.0, -143.0, 74.0, 74.0, "svg:seat"],
 	"fuel": ["Abastecer (galão)", "pe", 1.0, 0.5, -370.0, -232.0, 74.0, 74.0, "svg:fuel"],
+	"pneu": ["Trocar pneu", "pe", 1.0, 0.5, -454.0, -316.0, 74.0, 74.0, "svg:pneu"],
 	"fire2": ["Atirar (esquerda)", "pe", 0.0, 1.0, 336.0, -470.0, 84.0, 84.0, "img:tiro2"],
 	"emote": ["Emotes", "pe", 0.0, 1.0, 348.0, -552.0, 60.0, 60.0, "svg:emote"],
 	"run": ["Correr", "pe", 0.0, 1.0, 40.0, -318.0, 84.0, 84.0, "img:correr"],

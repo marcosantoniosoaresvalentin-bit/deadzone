@@ -19,7 +19,8 @@
 ## CrouchIdle / CrouchWalk (agachado parado / andando), JumpUp (impulso), JumpAir (no ar), Land (aterrissagem),
 ## Walk / Run (andar / correr, com os pés presos no chão; substituem os de animação pronta),
 ## FreeFall / FreeDive (queda livre de barriga / mergulho), ChuteHang / ChuteL / ChuteR / ChuteBrake (no paraquedas),
-## SwimIdle / Swim / SwimUnder / SwimDown / SwimUp (boiando, crawl, nado de peito embaixo d'água, mergulhando, subindo).
+## SwimIdle / Swim / SwimUnder / SwimDown / SwimUp (boiando, crawl, nado de peito embaixo d'água, mergulhando, subindo),
+## TireChange (ajoelhado trocando o pneu do carro).
 extends RefCounted
 
 const FPS := 30.0
@@ -299,6 +300,26 @@ static func revive(ph := 0.0) -> Dictionary:
 	P.ra = _v(-0.16, -0.75, 0.65)
 	P.rf = _v(0.05, -0.85 - 0.1 * p, 0.5)
 	P.rh = _v(0.1, -0.9, 0.3)
+	return P
+
+## trocando o pneu do carro: ajoelhado de frente para a roda, tronco inclinado, olhando para as mãos; os braços vão
+## para a roda e a mão direita gira apertando as porcas (no jogador as mãos vão para o pneu de verdade: gun.gd)
+static func tire_change(ph := 0.0) -> Dictionary:
+	var P := kneel()
+	var s := sin(TAU * ph)
+	var c := cos(TAU * ph)
+	P.lay = 20.0 + 3.0 * maxf(0.0, s)
+	P.hip = 0.3
+	P.bend = -3.0
+	P.neck = -2.0
+	P.head = -14.0
+	P.sway = 2.0
+	P.la = _v(0.22, -0.55, 0.8)
+	P.lf = _v(0.06, -0.3, 0.95)
+	P.lh = _v(0.0, -0.15, 1)
+	P.ra = _v(-0.2, -0.55 + 0.06 * s, 0.8)
+	P.rf = _v(-0.06 + 0.12 * c, -0.3 + 0.16 * s, 0.93)
+	P.rh = _v(0.05 * c, -0.15 + 0.1 * s, 1)
 	return P
 
 ## de pé com as pernas calculadas (para misturar com as poses de agachar/aterrissar)
@@ -1460,6 +1481,8 @@ static func build(lib: AnimationLibrary, D, l0t: Dictionary, tgt_base: Quaternio
 	var ru := [[0.0, down_idle()], [0.45, kneel()], [1.0, stand()]]
 	_clip(lib, "ReviveUp", 0.9, false, func(u): return _seq(ru, u), root, skel)
 	_clip(lib, "Revive", 0.9, true, func(u): return revive(u), root, skel)
+	# trocando o pneu do carro (ajoelhado do lado da roda)
+	_clip(lib, "TireChange", 1.6, true, func(u): return tire_change(u), root, skel)
 	# morrer
 	var dk := [[0.0, stand()], [0.28, dead_kneel()], [1.0, dead_prone()]]
 	_clip(lib, "Death", 1.15, false, func(u): return _seq(dk, u), root, skel)

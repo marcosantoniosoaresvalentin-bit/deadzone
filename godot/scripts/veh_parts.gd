@@ -26,7 +26,9 @@ const HELI_SCALE := 1.0
 ## do .glb na montagem (moto e ultraleve já vêm assim nos .res deles)
 const LOD_DIR := "res://assets/vehicles/lod/"
 
-static var _wheels := []          # [{c: Vector3, parts: [[ArrayMesh, Material]]}] (frente esq, frente dir, trás esq, trás dir)
+static var _wheels := []          # [{c, r, parts: [Mesh], names: [nome de cada peça]}] (frente esq, frente dir, trás esq, trás dir)
+## raio do aro (a roda do buggy sem o pneu: o corte de tools/veiculos_lod.gd)
+const ARO_R := 0.245
 static var _heli := {}            # {rotor_c, tail_c, lift}
 
 ## malha de uma peça já levada para o espaço do carro (pontos, normais, uv e índices)
@@ -100,7 +102,9 @@ static func _solve3(M: Array, r: Array) -> Array:
 	return x
 
 ## buggy (modelo enviado pelo dono do jogo, já convertido: 3,9 m, nariz em +Z, pneus no y = 0): as 4 rodas
-## vêm em peças separadas (roda_fe, roda_fd, roda_te, roda_td), cada uma com a origem no centro do eixo
+## vêm em peças separadas (roda_fe, roda_fd, roda_te, roda_td), cada uma com a origem no centro do eixo. Cada roda
+## vira duas peças, o aro e o pneu (assets/vehicles/lod/buggy_aro_*.res e buggy_pneu_*.res): o tiro fura o pneu
+## e ele some (buggy.gd)
 static func _prep_buggy() -> void:
 	if not _wheels.is_empty():
 		return
@@ -110,7 +114,12 @@ static func _prep_buggy() -> void:
 		if mi == null:
 			continue
 		var r := mi.mesh.get_aabb().size.y * 0.5
-		_wheels.append({"c": mi.position, "r": r, "parts": [_lod_mesh("buggy", nm, mi.mesh)]})
+		var pa := LOD_DIR + "buggy_aro_%s.res" % nm.substr(5)
+		var pp := LOD_DIR + "buggy_pneu_%s.res" % nm.substr(5)
+		if ResourceLoader.exists(pa) and ResourceLoader.exists(pp):
+			_wheels.append({"c": mi.position, "r": r, "parts": [load(pa), load(pp)], "names": ["aro", "pneu"]})
+		else:
+			_wheels.append({"c": mi.position, "r": r, "parts": [_lod_mesh("buggy", nm, mi.mesh)], "names": ["roda"]})
 	g.free()
 
 ## malha da peça com os níveis de longe, se existir
@@ -139,9 +148,10 @@ static func buggy() -> Dictionary:
 	var W := []
 	for w in _wheels:
 		var wn := Node3D.new()
-		for m in w.parts:
+		for k in (w.parts as Array).size():
 			var mi := MeshInstance3D.new()
-			mi.mesh = m
+			mi.mesh = w.parts[k]
+			mi.name = String(w.names[k])
 			wn.add_child(mi)
 		W.append({"c": w.c, "r": w.r, "node": wn})
 	g.set_meta("skin_rodas", W.map(func(w): return w.node))     # a skin do carro também pinta as rodas (veh_skin.gd)

@@ -315,12 +315,13 @@ func setup(p, b, l) -> void:
 	pm.visible = false
 	add_child(pm)
 	backs.append(pm)
-	# shaders das skins de arma (gun_skin.gd), dos acessórios, óculos e máscaras (outfit.gd) e do colete e dos capacetes
-	# (equip.gd), prontos já no carregamento
+	# shaders das skins de arma (gun_skin.gd), dos acessórios, óculos e máscaras (outfit.gd), do colete e dos capacetes
+	# (equip.gd) e da faísca do pneu furado (pneus.gd), prontos já no carregamento
 	get_tree().process_frame.connect(func():
 		GunSkin.warm(self)
 		load("res://scripts/outfit.gd").warm_acc(self)
-		load("res://scripts/equip.gd").warm(self), CONNECT_ONE_SHOT)
+		load("res://scripts/equip.gd").warm(self)
+		load("res://scripts/pneus.gd").warm(self), CONNECT_ONE_SHOT)
 
 func _snd(name: String) -> AudioStream:
 	if not _sounds.has(name):
@@ -561,6 +562,14 @@ func _bone_xform(n: String) -> Transform3D:
 	if i < 0:
 		return player.global_transform
 	return skel.global_transform * skel.get_bone_global_pose(i)
+
+## pneu/aro de buggy que a bala acerta antes de dist (vehicles.gd): {} = nenhum
+func _tire_hit(o: Vector3, d: Vector3, dist: float) -> Dictionary:
+	var m := get_tree().current_scene
+	var V = m.get("vehicles") if m else null
+	if V == null or not V.has_method("ray_tire"):
+		return {}
+	return V.ray_tire(o, d, dist)
 
 ## o que o tiro atravessa: o próprio corpo e, de dentro de um veículo, o veículo
 func _excl() -> Array:
@@ -1340,6 +1349,14 @@ func _try_fire(W: Dictionary) -> void:
 			dist = float(lf.t)
 			p = lf.pos
 			h = {}
+		# pneu ou aro de buggy no caminho (as rodas não têm colisão): a bala para nele
+		var th := _tire_hit(o, d, dist)
+		if not th.is_empty():
+			dist = float(th.t)
+			p = th.p
+			n = th.n
+			h = {}
+			lf = {}
 		# vidro no caminho: quebra e a bala segue
 		if glass:
 			glass.shoot(o, d, dist)
@@ -1348,7 +1365,7 @@ func _try_fire(W: Dictionary) -> void:
 		dmg *= lerpf(1.0, 0.55, clampf(dist / rng, 0.0, 1.0))
 		var bh: Dictionary = bots.ray_hit(o, d, dist) if bots else {}
 		var nh: Dictionary = net.ray_hit(o, d, dist) if net else {}
-		var r := _shot_apply(h, lf, bh, nh, p, n, d, dmg, pellets)
+		var r := _shot_apply(h, lf, bh, nh, p, n, d, dmg, pellets, th)
 		p = r.p
 		if r.hit:
 			hit_any = true
@@ -1419,7 +1436,7 @@ func _muzzle_flash(muzzle: Vector3, f: Vector3) -> void:
 ## Devolve {"p": onde acertou, "hit": acertou alguém ou um alvo, "res": 2 = derrubou, "key": em quem ("b:nome" bot,
 ## "p:id" jogador; o abate pode ser confirmado depois pela rede), "head": cabeça, "dead": morreu de vez, "alvo": alvo do treino}
 func _shot_apply(h: Dictionary, lf: Dictionary, bh: Dictionary, nh: Dictionary, p: Vector3, n: Vector3, d: Vector3,
-		dmg: float, pellets: int) -> Dictionary:
+		dmg: float, pellets: int, th := {}) -> Dictionary:
 	var r := {"p": p, "hit": false, "res": 0, "key": "", "head": false, "dead": false, "alvo": false}
 	var did: int = doors.door_of(h) if doors and bh.is_empty() else -1
 	if not lf.is_empty() and bh.is_empty():
@@ -1442,6 +1459,11 @@ func _shot_apply(h: Dictionary, lf: Dictionary, bh: Dictionary, nh: Dictionary, 
 		r.head = head
 		r.dead = bool(bh.bot.dead)
 		_impact(r.p, -d, true)
+	elif not th.is_empty():
+		# pneu do buggy: fura (o carro segue no aro); no aro de metal é como tiro na lataria
+		th.v.tire_shot(int(th.w), bool(th.pneu))
+		r.hit = true
+		_impact(p, n, false, th.v as Node)
 	elif shields and SHIELD.is_hit(h):
 		# escudo de campo: a bala para no aço, marca e (vários tiros no mesmo lugar) arranca o pedaço
 		shields.shot(h, d, dmg * (1.6 if pellets > 1 else 1.0))
@@ -1560,6 +1582,13 @@ func _bullet_seg(B: Dictionary, a: Vector3, b: Vector3) -> Dictionary:
 		dist = float(lf.t)
 		p = lf.pos
 		h = {}
+	var th := _tire_hit(a, d, dist)
+	if not th.is_empty():
+		dist = float(th.t)
+		p = th.p
+		n = th.n
+		h = {}
+		lf = {}
 	if glass:
 		glass.shoot(a, d, dist)
 	var bh: Dictionary = bots.ray_hit(a, d, dist) if bots else {}
@@ -1569,13 +1598,13 @@ func _bullet_seg(B: Dictionary, a: Vector3, b: Vector3) -> Dictionary:
 			nh = {}
 		else:
 			bh = {}
-	if h.is_empty() and lf.is_empty() and bh.is_empty() and nh.is_empty():
+	if h.is_empty() and lf.is_empty() and bh.is_empty() and nh.is_empty() and th.is_empty():
 		return {}
 	# o dano cai com a distância de verdade: de onde a bala saiu até onde ela bateu
 	var hp: Vector3 = nh.point if not nh.is_empty() else (bh.point if not bh.is_empty() else p)
 	var W: Dictionary = B.W
 	var dmg: float = float(W.dmg) * lerpf(1.0, 0.55, clampf((B.o as Vector3).distance_to(hp) / float(W.range), 0.0, 1.0))
-	return _shot_apply(h, lf, bh, nh, p, n, d, dmg, 1)
+	return _shot_apply(h, lf, bh, nh, p, n, d, dmg, 1, th)
 
 ## de longe a poeirinha normal do impacto some: a bala da sniper levanta uma nuvem do tamanho certo para ver na
 ## luneta onde ela caiu (e corrigir o próximo tiro)
@@ -3494,6 +3523,9 @@ func _heal_pose(dt: float) -> void:
 	if player.using == "galao":
 		_galao_pose(dt)
 		return
+	if player.using == "pneu":
+		_pneu_pose(dt)
+		return
 	var fpv: bool = (player.hands_fp() and player.fp > 0.05) or _eye_v
 	if player.using == "analgesico":
 		_med_pose(dt, fpv)
@@ -3630,6 +3662,81 @@ func _galao_pose(dt: float) -> void:
 	hold.pitch = 0.0
 	hold.side = rt
 	hold.amount = move_toward(hold.amount, 1.0, dt * 6.0)
+
+# ---------------- pneu do carro ----------------
+## trocando o pneu (3ª pessoa, ajoelhado de frente para a roda: player.gd e a pose TireChange). O pneu (o item, o
+## mesmo da roda do carro, tools/veiculos_lod.gd --pneus: deitado, eixo em Y) vem nas duas mãos de baixo para a frente
+## do peito, em pé com o eixo para a roda, entra no aro e é empurrado até assentar; depois a mão esquerda segura o
+## pneu por cima e a direita vai de porca em porca em volta do meio da roda, girando. No fim o pneu fica no carro
+## (vehicles.fix_tire mostra o do carro) e os braços voltam para a animação
+const PNEU_R := 0.42
+func _pneu_pose(dt: float) -> void:
+	var tj: Dictionary = player.tire_job
+	if tj.is_empty() or not is_instance_valid(tj.v) or player.veh != null:
+		wnode.visible = false
+		hold.amount = move_toward(hold.amount, 0.0, dt * 6.0)
+		return
+	var car: Node3D = tj.v
+	var vw: Node3D = (car._wheels as Array)[int(tj.w)]
+	var model: Node3D = player.model
+	var chest := (_bone_world("RightArm") + _bone_world("LeftArm")) * 0.5
+	var fwd := Vector3(sin(model.rotation.y), 0, cos(model.rotation.y))
+	var up := Vector3.UP
+	var u: float = clampf(player.use_t / maxf(0.01, player.use_len), 0.0, 1.0)
+	# a roda: meio e eixo virado para fora do carro (para quem troca)
+	var c: Vector3 = vw.global_position
+	var ax: Vector3 = vw.global_basis.x.normalized()
+	if ax.dot(c - car.global_position) < 0.0:
+		ax = -ax
+	var sr := (fwd.cross(up) - ax * fwd.cross(up).dot(ax)).normalized()     # direita de quem troca, no plano da roda
+	var top := (up - ax * up.dot(ax)).normalized()
+	# o pneu: na frente do peito -> na boca do aro -> assentado (gira um pouco entrando)
+	var hold_p := chest + fwd * 0.34 - up * 0.2
+	var boca := c + ax * 0.3
+	var k1 := smoothstep(0.0, 0.12, u)
+	var k2 := smoothstep(0.12, 0.3, u)
+	var k3 := smoothstep(0.3, 0.4, u)
+	var p := (chest + fwd * 0.2 - up * 0.55).lerp(hold_p, k1).lerp(boca, k2).lerp(c, k3)
+	p += ax * 0.012 * sin(u * 70.0) * (k2 - k3)               # chacoalha encaixando
+	var spin := (k2 + k3) * 0.9
+	var b := Basis(ax.cross(top).rotated(ax, spin), ax, top.rotated(ax, spin))
+	var mesh: Mesh = wmesh.mesh
+	var mc := mesh.get_aabb().get_center() if mesh else Vector3(0, 0.18, 0)
+	wnode.global_transform = Transform3D(b, p - b * mc)
+	wnode.visible = true
+	var hl := _bone_world("RightHand").distance_to(_bone_world("RightHandMiddle1"))
+	if hl < 0.05 or hl > 0.16:
+		hl = 0.1
+	var aperta := smoothstep(0.38, 0.46, u) * (1.0 - smoothstep(0.86, 0.94, u))
+	# segurando o pneu pelos lados (dedos para cima, palmas para dentro)
+	var rh_s := p + sr * (PNEU_R + 0.015) + top * 0.05 - up * hl * 0.5
+	var lh_s := p - sr * (PNEU_R + 0.015) + top * 0.05 - up * hl * 0.5
+	# apertando: a esquerda em cima do pneu (dedos para o carro, palma para baixo), a direita de porca em porca
+	var lh_a := c + top * (PNEU_R + 0.02) + ax * 0.06 + ax * hl * 0.55
+	var porca := int(clampf((u - 0.42) / 0.44, 0.0, 0.999) * 6.0)
+	var giro := fmod((u - 0.42) / 0.44 * 6.0, 1.0)
+	var ang := float(porca) * TAU / 6.0 + 0.4
+	var np := c + ax * 0.2 + (top * cos(ang) + sr * sin(ang)) * 0.075
+	var th := -0.6 + 1.2 * giro                                 # o punho gira na porca
+	var rd_a := (top * cos(th) + sr * sin(th)).normalized()
+	var rh_a := np + ax * 0.04 - rd_a * hl * 0.6
+	hold.rh = rh_s.lerp(rh_a, aperta)
+	hold.lh = lh_s.lerp(lh_a, aperta)
+	hold.rdir = up.lerp(rd_a, aperta).normalized()
+	hold.racross = (-ax).lerp(sr * cos(th) - top * sin(th), aperta).normalized()
+	hold.ldir = up.lerp(-ax, aperta).normalized()
+	hold.lacross = (-ax).lerp(-sr, aperta).normalized()
+	var rt := fwd.cross(up).normalized()
+	hold.rpole = (rt * 0.6 - up * 0.8).normalized()
+	hold.lpole = (-rt * 0.6 - up * 0.8).normalized()
+	hold.rcurl = lerpf(0.55, 0.85, aperta)
+	hold.lcurl = lerpf(0.55, 0.35, aperta)
+	hold.trigger_finger = false
+	hold.right_on = true
+	hold.left_on = true
+	hold.pitch = 0.0
+	hold.side = rt
+	hold.amount = move_toward(hold.amount, 1.0 - smoothstep(0.94, 1.0, u), dt * 6.0)
 
 ## galão vazio depois de abastecer: cai da mão no chão (abastecendo de dentro do veículo "v", sai pelo lado do banco)
 func drop_galao(v = null) -> void:

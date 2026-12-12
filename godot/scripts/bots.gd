@@ -1612,14 +1612,21 @@ func _die(b: Dictionary, by = "player") -> void:
 	var cal: String = DZItems.WEAPONS[w].cal
 	var extra := ["bandagem", "socorros", "granada", "energetico", "colete1", "capacete1"]
 	var e: String = extra[randi() % extra.size()]
+	# e quase sempre umas Moedas DZ (para dar para comprar na lojinha do mapa)
+	var din := randi_range(30, 110) if randf() < 0.7 else 0
 	if boxes:
-		boxes.spawn(String(b.name), p, [{"key": w, "n": 1, "x": {"mag": int(DZItems.WEAPONS[w].mag), "att": {}}},
-			{"key": "ammo:" + cal, "n": int(DZItems.CAL[cal].box)}, {"key": e, "n": 3 if e == "bandagem" else 1}])
+		var L2 := [{"key": w, "n": 1, "x": {"mag": int(DZItems.WEAPONS[w].mag), "att": {}}},
+			{"key": "ammo:" + cal, "n": int(DZItems.CAL[cal].box)}, {"key": e, "n": 3 if e == "bandagem" else 1}]
+		if din > 0:
+			L2.append({"key": "moedas", "n": din})
+		boxes.spawn(String(b.name), p, L2)
 		_vanish(b)
 	elif loot:
 		loot.add(w, 1, p + Vector3(0.6, 0.02, 0.2), randf() * TAU, {"mag": int(DZItems.WEAPONS[w].mag)})
 		loot.add("ammo:" + cal, int(DZItems.CAL[cal].box), p + Vector3(-0.5, 0.02, 0.4), randf() * TAU)
 		loot.add(e, 3 if e == "bandagem" else 1, p + Vector3(0.1, 0.02, -0.6), randf() * TAU)
+		if din > 0:
+			loot.add("moedas", din, p + Vector3(-0.3, 0.02, -0.3), randf() * TAU)
 
 ## morreu de vez: o corpo some depois da queda (fica só a caixa de loot)
 const VANISH_MS := 1500
