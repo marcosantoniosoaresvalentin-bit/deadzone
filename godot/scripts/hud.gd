@@ -437,7 +437,7 @@ func _input(e: InputEvent) -> void:
 				if hb.get("look", false) and _look_id < 0:
 					_look_id = t.index
 					_look_last = t.position
-					_look_tiro = true          # arrastar o botão de atirar: sensibilidade "atirando"
+					_look_tiro = not hb.get("cam", false)    # arrastar o botão de atirar: sensibilidade "atirando"
 				return
 			if ui_block:
 				return

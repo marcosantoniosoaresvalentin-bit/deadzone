@@ -421,6 +421,14 @@ func _process_modification() -> void:
 			_pinch(sk)
 		if lmag != null and lmag.visible and _bone(sk, "LeftHandMiddle1") >= 0:
 			lmag.global_transform = lmag_fix.interpolate_with(_lpalm(sk) * lmag_local, clampf(lmag_mix, 0.0, 1.0))
+	if dbg:
+		# testes: onde cada osso das mãos ficou no fim (mundo)
+		var bw := {}
+		for i in sk.get_bone_count():
+			var bn := sk.get_bone_name(i)
+			if bn.begins_with("RightHand") or bn.begins_with("LeftHand"):
+				bw[bn] = sk.global_transform * sk.get_bone_global_pose(i).origin
+		dbg_w["b"] = bw
 
 ## braço esquerdo abrindo a lata: resolve tudo por inteiro (braço, punho, dedos, ponta do indicador no lacre)
 ## e no fim mistura cada osso com a pose da animação (lweight): a mão chega e sai sem girar de repente

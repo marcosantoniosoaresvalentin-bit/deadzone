@@ -3591,22 +3591,42 @@ func _galao_pose(dt: float) -> void:
 	var t := Transform3D(b, low.lerp(high, lift) - b * Vector3(0, GALAO_H * 0.5, 0))
 	wnode.global_transform = t
 	wnode.visible = true
-	# mão direita na alça de cima: pendurado, dedos para baixo (do indicador ao mindinho para trás); levantado, por
-	# cima da alça com os dedos para a frente (do indicador ao mindinho para o bico)
-	hold.rh = t * Vector3(0, GALAO_H + 0.075, -0.06).lerp(Vector3(-0.07, GALAO_H + 0.015, -0.05), lift)
-	hold.rdir = (-b_low.y).lerp(b_high.x, lift).normalized()
+	# mão direita na alça: a barra em cima do furo (altura 0,397 a 0,432, meio em z -0,08, 9 cm de largura em X).
+	# Pendurado: o punho em cima da barra, a mão desce pela beirada de fora e os dedos enganchados por baixo,
+	# entrando no furo. Levantado: a palma deitada em cima da barra e os dedos dobrando pela beirada da frente para
+	# dentro do furo. Nos dois a palma fica virada para a esquerda e para baixo: só os dedos giram de para baixo para a
+	# frente (do indicador ao mindinho: pendurado para trás, levantado para o bico)
+	var T: Dictionary = HOLD.tune
+	var ga: float = float(T.get("GLA", 0.44))
+	var gb: float = float(T.get("GHA", 0.0))
+	# o lugar é o da junta do dedo médio (o punho fica uma mão para trás dela): trocando de pegada, os nós dos dedos
+	# não saem da barra
+	var k_low := Vector3(float(T.get("GLX", -0.075)), float(T.get("GLY", 0.412)), float(T.get("GLZ", -0.08)))
+	var k_high := Vector3(float(T.get("GHX", 0.055)), float(T.get("GHY", 0.447)), float(T.get("GHZ", -0.08)))
+	# trocando de pegada (subindo/descendo) a mão abre e passa por cima da barra
+	var arc := sin(PI * lift)
+	var rd := (b_low * Vector3(-sin(ga), -cos(ga), 0)).lerp(b_high * Vector3(cos(gb), -sin(gb), 0), lift).normalized()
+	var hl := _bone_world("RightHand").distance_to(_bone_world("RightHandMiddle1"))
+	if hl < 0.05 or hl > 0.16:
+		hl = 0.1
+	hold.rh = t * (k_low.lerp(k_high, lift) + Vector3(0, float(T.get("GAR", 0.05)) * arc, 0)) - rd * hl
+	hold.rdir = rd
 	hold.racross = (-b_low.z).lerp(b_high.z, lift).normalized()
-	hold.rpole = (rt * 0.7 - up * 0.6 - fwd * 0.1).normalized()
-	hold.rcurl = 0.85
+	hold.rpole = (rt * 0.45 - fwd * 0.75 - up * 0.3).lerp(rt * 0.7 - up * 0.6 - fwd * 0.1, lift).normalized()
+	hold.rcurl = lerpf(float(T.get("GLC", 0.45)), float(T.get("GHC", 0.8)), lift) * (1.0 - float(T.get("GOP", 0.75)) * arc)
+	# dobra de cada dedo com o eixo da 1ª junta (passando de 90° a ponta não vira para trás); anelar e mindinho
+	# (mais curtos, com a junta mais para trás) dobram menos para não entrar na barra; o polegar fica esticado
+	hold.rfingers = [float(T.get("GTH", -0.5)), 1.0, 1.0, float(T.get("GRI", 0.85)), float(T.get("GPI", 0.6))]
 	# mão esquerda: embaixo do fundo, perto da ponta de trás (palma para o galão, dedos para a frente)
-	hold.lh = t * Vector3(-0.08, -0.05, -0.15)
+	hold.lh = t * Vector3(float(T.get("GQX", -0.08)), float(T.get("GQY", -0.02)), float(T.get("GQZ", -0.15)))
 	hold.ldir = b.x
 	hold.lacross = b.z
 	hold.lpole = (-rt * 0.7 - up * 0.6 - fwd * 0.1).normalized()
 	hold.lcurl = 0.3
 	hold.trigger_finger = false
 	hold.right_on = true
-	hold.left_on = lift > 0.35
+	hold.left_on = lift > 0.2
+	hold.lweight = smoothstep(0.2, 0.6, lift)
 	hold.pitch = 0.0
 	hold.side = rt
 	hold.amount = move_toward(hold.amount, 1.0, dt * 6.0)

@@ -32,6 +32,8 @@ var b_arsenal: Button            # treino: abrir a lojinha (Arsenal) perto do ba
 var b_revive: Button             # perto de parceiro caído: segurar para reanimar
 var b_emote: Button              # segurar: abre a roda de emotes
 var b_cancel: Button             # X: cancelar o tiro da sniper ou da escopeta
+var use_ring: Control            # usando item (kit, bebida, galão): círculo enchendo; tocar no X do meio cancela
+var _x_tex: Texture2D
 var b_swap: Button               # botão extra de alternar arma (configurações: Ativado)
 var b_ping: Button               # marcar / mensagens táticas
 var b_eagle: Button              # águia: reconhecimento (mostra a recarga)
@@ -302,6 +304,17 @@ func setup(p, h) -> void:
 	hud.lay(pick_box, "loot")
 	pick_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(pick_box)
+	# usando item (bandagem, kits, energético, analgésico, galão): o círculo vai enchendo com um X no meio; tocar
+	# nele cancela. Arrastar em cima gira a câmera e não cancela (antes da mochila: ela fica por cima)
+	use_ring = Control.new()
+	use_ring.size = Vector2(96, 96)
+	use_ring.set_meta("round", true)
+	hud._corner(use_ring, 0.5, 0.5, Vector2(-48, 77))
+	use_ring.draw.connect(_draw_use)
+	add_child(use_ring)
+	hud.tb(use_ring, {"tap": _use_cancel, "look": true, "cam": true})
+	use_ring.visible = false
+	_x_tex = load("res://assets/icons/hud/close.svg")
 	_build_bag()
 	gun.hit_cb = _on_hit
 	gun.kill_cb = _on_snipe_kill
@@ -1041,6 +1054,29 @@ func _pick(id: int) -> void:
 func _use(key: String) -> void:
 	player.use_item(key)
 
+## X no meio do círculo: para de usar o item (ele continua na mochila)
+func _use_cancel() -> void:
+	if player.using != "":
+		player.cancel_use()
+
+## círculo de usar item: fundo escuro, trilho claro, progresso amarelo e o X; apertando, o miolo fica amarelo.
+## O ícone do item fica do lado esquerdo (em cima fica a lista do chão, embaixo o botão de trocar de arma)
+func _draw_use() -> void:
+	if player.using == "":
+		return
+	var o := use_ring.size * 0.5
+	var k: float = clampf(player.use_t / maxf(0.01, player.use_len), 0.0, 1.0)
+	var held: bool = hud._held.has(use_ring)
+	use_ring.draw_circle(o, 40.0, Color(YEL.r, YEL.g, YEL.b, 0.9) if held else Color(0, 0, 0, 0.45))
+	use_ring.draw_arc(o, 40.0, 0, TAU, 64, Color(1, 1, 1, 0.22), 6.0, true)
+	use_ring.draw_arc(o, 40.0, -PI * 0.5, -PI * 0.5 + TAU * k, 64, YEL, 6.0, true)
+	if _x_tex:
+		use_ring.draw_texture_rect(_x_tex, Rect2(o - Vector2(17, 17), Vector2(34, 34)), false,
+			Color(0.1, 0.09, 0.06) if held else Color(1, 1, 1, 0.95))
+	var tex := _icon(player.using)
+	if tex:
+		use_ring.draw_texture_rect(tex, Rect2(o + Vector2(-100, -19), Vector2(44, 38)), false)
+
 # ---------------- todo quadro ----------------
 func _process_dz(dt: float) -> void:
 	if player == null:
@@ -1171,6 +1207,9 @@ func _process_dz(dt: float) -> void:
 		_pick_t = 0.2
 		_refresh_pick()
 	pick_box.visible = free and not (pager != null and pager.is_open)
+	use_ring.visible = player.using != "" and player.air == DZPlayer.Air.NONE and not player.dead
+	if use_ring.visible:
+		use_ring.queue_redraw()
 	_hit_t -= dt
 	_hurt = move_toward(_hurt, 0.0, dt * 0.8)
 	queue_redraw()
@@ -1699,16 +1738,6 @@ func _draw_status(vs: Vector2, c: Vector2) -> void:
 			draw_rect(Rect2(ix, vs.y - 3.0, 30.0 * k, 3), Color(0.95, 0.95, 0.95) if k > 0.3 else Color(0.92, 0.2, 0.15))
 			draw_string(font, Vector2(ix + 21, vs.y - 21.0), str(int(DZItems.ITEMS[key].lv)), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, YEL)
 		ix += 34.0
-	# usando kit: anel de progresso
-	if player.using != "":
-		var k2: float = clampf(player.use_t / player.use_len, 0.0, 1.0)
-		var uc := Vector2(c.x, c.y + 125.0)
-		draw_circle(uc, 36.0, Color(0, 0, 0, 0.4))
-		draw_arc(uc, 36.0, 0, TAU, 48, Color(1, 1, 1, 0.25), 6.0, true)
-		draw_arc(uc, 36.0, -PI * 0.5, -PI * 0.5 + TAU * k2, 48, YEL, 6.0, true)
-		var tex2 := _icon(player.using)
-		if tex2:
-			draw_texture_rect(tex2, Rect2(uc - Vector2(24, 20), Vector2(48, 40)), false)
 
 # ---------------- Contra Squad: placar no alto ----------------
 ## [placar vermelho] rodada + tempo [placar amarelo]; embaixo de cada um, uma bolinha por jogador

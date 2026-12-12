@@ -1855,16 +1855,20 @@ func use_item(key: String) -> void:
 		gun.trigger = false
 	var snd := {"bandagem": "bandagem", "socorros": "ziper", "kit_medico": "ziper", "energetico": "pegar", "analgesico": "remedio_pegar",
 		"galao": "galao_abastecer"}.get(key, "pegar") as String
-	_play_sfx(load("res://assets/sfx/armas/%s.ogg" % snd), 0.0, {"energetico": -9.0, "analgesico": -8.0, "galao": -4.0}.get(key, -3.0))
+	_use_snd = load("res://assets/sfx/armas/%s.ogg" % snd)
+	_play_sfx(_use_snd, 0.0, {"energetico": -9.0, "analgesico": -8.0, "galao": -4.0}.get(key, -3.0))
 
 ## gerente de veículos da partida (o galão procura o veículo perto)
 func _vehicles():
 	var m = get_tree().current_scene if is_inside_tree() else null
 	return m.get("vehicles") if m else null
 
+## parou no meio (X do círculo, tiro, dano, pulo, veículo...): o som do item para junto (bandagem enrolando,
+## galão despejando)
+var _use_snd: AudioStream
 func cancel_use() -> void:
-	if using == "galao" and sfx and sfx.playing:
-		sfx.stop()                   # parou de despejar
+	if using != "" and sfx and sfx.playing and sfx.stream == _use_snd:
+		sfx.stop()
 	fuel_veh = null
 	using = ""
 	if toss_t >= 0.0:
