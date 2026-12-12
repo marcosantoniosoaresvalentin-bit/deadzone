@@ -87,6 +87,7 @@ static func _load() -> void:
 			# a Ilha de Espera do Treinamento virou a Ilha de Passeio
 			if String(sel.get("map", "")) == "Ilha de Espera":
 				sel["map"] = ILHA_MAP
+	_fix_ints()
 	if profile.id == "":
 		var c := "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 		var s := ""
@@ -102,6 +103,38 @@ static func _load() -> void:
 	_veh_refunds()
 	_clothes_refunds()
 	_renames()
+
+## o JSON devolve todo número como float e Array.has(3) não acha 3.0: as listas do que já foi resgatado (níveis do
+## passe, missões e caixas das missões, patentes) voltam a ser int; sem isso, ao abrir o jogo de novo, o prêmio
+## aparecia como não coletado e dava para pegar outra vez
+static func _fix_ints() -> void:
+	var B = profile.get("bp")
+	if B is Dictionary:
+		for k in ["gz", "gd"]:
+			B[k] = ints(B.get(k))
+	var M = profile.get("mis")
+	if M is Dictionary:
+		for t in M:
+			if M[t] is Dictionary:
+				for k in ["got", "box"]:
+					if M[t].has(k):
+						M[t][k] = ints(M[t][k])
+	var R = profile.get("rank_claim")
+	if R is Dictionary:
+		for s in R:
+			R[s] = ints(R[s])
+	var C = profile.get("caixas")
+	if C is Dictionary:
+		for r in C:
+			C[r] = int(C[r])
+
+## lista com os números como int (o que não é número fica igual)
+static func ints(v) -> Array:
+	var out := []
+	if v is Array:
+		for x in v:
+			out.append(int(x) if x is float else x)
+	return out
 
 ## itens liberados à mão para contas específicas (pelo ID do jogador); entram uma vez só no inventário do passe
 const GRANTS := {

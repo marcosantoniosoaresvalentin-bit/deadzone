@@ -8,6 +8,8 @@
 ##    (missions.gd: diárias, semanais e desafios). Dá também para comprar níveis.
 ##  - Temporada: 8 semanas, contadas a partir de EPOCH; virou a temporada, o progresso zera e os prêmios mudam.
 ##  - Progresso em Game.profile["bp"]: {season, xp, dead (comprou), upg (atualizou), gz/gd (níveis coletados), seen}.
+##  - Nenhum prêmio dá Moedas DZ (a moeda paga só vem da recarga). As caixas coletadas vão para o inventário
+##    (Game.profile["caixas"] = {raridade: quantas}, seção OUTROS > CAIXAS do wardrobe.gd) e são abertas lá: dão dinheiro.
 extends RefCounted
 
 const SEASONS_DATA := preload("res://scripts/battle_pass_seasons.gd")
@@ -25,10 +27,12 @@ const RAR_COL := {"comum": Color(0.62, 0.66, 0.7), "raro": Color(0.25, 0.6, 1.0)
 const RAR_NAME := {"comum": "COMUM", "raro": "RARO", "epico": "ÉPICO", "lendario": "LENDÁRIO"}
 const TYPE_NAME := {"skin": "TRAJE", "mascara": "MÁSCARA", "capacete": "CAPACETE", "mochila": "MOCHILA", "colete": "COLETE",
 	"paraquedas": "PARAQUEDAS", "gesto": "GESTO", "chaveiro": "CHAVEIRO", "spray": "SPRAY", "emblema": "EMBLEMA",
-	"titulo": "TÍTULO", "pintura": "PINTURA", "camiseta": "CAMISETA", "calca": "CALÇA", "conjunto": "CONJUNTO", "arma": "SKIN DE ARMA", "din": "DINHEIRO", "dz": "MOEDAS DZ", "caixa": "CAIXA", "xp": "CARTÃO DE XP"}
-## caixas: [nome, dinheiro mínimo, dinheiro máximo, Moedas DZ]
-const BOXES := {"comum": ["Caixa de Suprimentos", 300, 600, 0], "raro": ["Caixa Tática", 800, 1500, 5],
-	"epico": ["Caixa de Elite", 1800, 2600, 15], "lendario": ["Caixa Lendária", 4000, 6000, 50]}
+	"titulo": "TÍTULO", "pintura": "PINTURA", "camiseta": "CAMISETA", "calca": "CALÇA", "conjunto": "CONJUNTO", "arma": "SKIN DE ARMA", "din": "DINHEIRO", "caixa": "CAIXA", "xp": "CARTÃO DE XP"}
+## caixas: [nome, dinheiro mínimo, dinheiro máximo] (só dinheiro: nenhuma dá Moedas DZ)
+const BOXES := {"comum": ["Caixa de Suprimentos", 300, 600], "raro": ["Caixa Tática", 900, 1600],
+	"epico": ["Caixa de Elite", 2000, 3000], "lendario": ["Caixa Lendária", 4500, 7000]}
+const BOX_ORDER := ["comum", "raro", "epico", "lendario"]
+const BOX_PIC := {"comum": 0, "raro": 2, "epico": 3, "lendario": 4}     # res://assets/ui/missoes/caixa_N.png
 
 # ---------------- tempo e temporada ----------------
 static func _local() -> int:
@@ -52,7 +56,7 @@ static func left_text() -> String:
 	return "%dD %dH %02dMIN" % [s / 86400, (s % 86400) / 3600, (s % 3600) / 60]
 
 ## trilha: {nível: prêmio}. Níveis com prêmio a cada 3-5 níveis (sempre o primeiro e o último);
-## os itens especiais vão espalhados (o último no fim) e o resto é recheio (dinheiro, DZ, caixas, XP).
+## os itens especiais vão espalhados (o último no fim) e o resto é recheio (dinheiro, caixas, XP).
 static func _track(items: Array, a: int, b: int, salt: int) -> Dictionary:
 	var lv := [a]
 	var gi := salt % GAPS.size()
@@ -102,8 +106,9 @@ static func _track(items: Array, a: int, b: int, salt: int) -> Dictionary:
 				var v: int = [500, 1000, 2000][tier] * (2 if dead else 1)
 				out[lv[j]] = {"t": "din", "n": v, "name": "%s Dinheiro" % _num(v), "rar": "comum"}
 			1:
-				var v2: int = [10, 20, 40][tier] * (2 if dead else 1)
-				out[lv[j]] = {"t": "dz", "n": v2, "name": "%d Moedas DZ" % v2, "rar": "raro"}
+				# caixa um pouco mais simples que a do recheio 2
+				var r1: String = (["comum", "raro", "epico"] if dead else ["comum", "comum", "raro"])[tier]
+				out[lv[j]] = {"t": "caixa", "id": r1, "name": String(BOXES[r1][0]), "rar": r1}
 			2:
 				var r: String = (["raro", "epico", "lendario"] if dead else ["comum", "raro", "epico"])[tier]
 				out[lv[j]] = {"t": "caixa", "id": r, "name": String(BOXES[r][0]), "rar": r}
@@ -232,7 +237,7 @@ static func buy_levels(n: int) -> bool:
 	Game.save()
 	return true
 
-## coleta o prêmio; devolve o que foi dado ({} se não pode): {name, t, n?, din?, dz?}
+## coleta o prêmio; devolve o que foi dado ({} se não pode): {name, t, n?}
 static func claim(track: String, lv: int) -> Dictionary:
 	if state(track, lv) != 1:
 		return {}
@@ -245,17 +250,10 @@ static func claim(track: String, lv: int) -> Dictionary:
 	match String(R.t):
 		"din":
 			P.coins = int(P.coins) + int(R.n)
-		"dz":
-			P["dz"] = int(P.get("dz", 0)) + int(R.n)
 		"xp":
 			add_xp(int(R.n))
 		"caixa":
-			var bx: Array = BOXES[String(R.id)]
-			var din := randi_range(int(bx[1]), int(bx[2])) / 10 * 10
-			P.coins = int(P.coins) + din
-			P["dz"] = int(P.get("dz", 0)) + int(bx[3])
-			out["din"] = din
-			out["dz"] = int(bx[3])
+			add_box(String(R.id))        # guardada no inventário (OUTROS > CAIXAS); abre lá
 		_:
 			# item da conta: fica guardado no inventário do passe
 			if not (P.get("bp_items") is Array):
@@ -281,6 +279,40 @@ static func claim_all() -> Array:
 			if not r.is_empty():
 				got.append(r)
 	return got
+
+# ---------------- caixas guardadas (Game.profile["caixas"] = {raridade: quantas}) ----------------
+static func boxes() -> Dictionary:
+	var P: Dictionary = Game.profile
+	if not (P.get("caixas") is Dictionary):
+		P["caixas"] = {}
+	return P["caixas"]
+
+static func box_count(r: String) -> int:
+	return int(boxes().get(r, 0))
+
+static func add_box(r: String, n := 1) -> void:
+	if not BOXES.has(r):
+		return
+	var C := boxes()
+	C[r] = int(C.get(r, 0)) + n
+
+static func box_icon(r: String) -> String:
+	return "res://assets/ui/missoes/caixa_%d.png" % int(BOX_PIC.get(r, 0))
+
+## abre uma caixa guardada: só dinheiro; devolve quanto deu (-1 se não tem caixa dessa)
+static func open_box(r: String) -> int:
+	var C := boxes()
+	if not BOXES.has(r) or int(C.get(r, 0)) <= 0:
+		return -1
+	C[r] = int(C[r]) - 1
+	if int(C[r]) <= 0:
+		C.erase(r)
+	var bx: Array = BOXES[r]
+	var din := randi_range(int(bx[1]), int(bx[2])) / 10 * 10
+	var P: Dictionary = Game.profile
+	P.coins = int(P.coins) + din
+	Game.save()
+	return din
 
 static func claimable() -> int:
 	var S := season()

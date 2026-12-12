@@ -1,7 +1,7 @@
 ## RANKING MUNDIAL (tela cheia, por cima do lobby): um só ranking, de todos os jogadores do Deadzone.
 ##  - em cima: voltar, título, ajuda (regras) e o saldo das duas moedas (moedas DZ e dinheiro) com o "+" da loja;
 ##  - esquerda: a sua patente (emblema, faixa, pontos até a próxima) e as recompensas da temporada por patente:
-##    chegou na patente, resgata (dinheiro e moedas DZ), uma vez por temporada;
+##    chegou na patente, resgata (dinheiro; nenhuma dá Moedas DZ), uma vez por temporada;
 ##  - direita: a tabela mundial (posição, jogador, patente, pontos) e embaixo a sua linha ("MEU RANKING");
 ##  - embaixo: Regras, Histórico (as suas últimas partidas e os pontos de cada uma) e Recompensas.
 ## A tabela vem do servidor online do jogo: cada jogador publica os próprios pontos (social.gd, publish_rank)
@@ -18,8 +18,8 @@ const BG1 := Color(0.11, 0.035, 0.045)
 const CARD := Color(0.06, 0.065, 0.08, 0.92)
 const LINE := Color(1, 1, 1, 0.08)
 const GREY := Color(0.66, 0.69, 0.74)
-## recompensa de cada patente (dinheiro, moedas DZ) — resgata uma vez por temporada
-const REWARDS := [[500, 0], [1500, 10], [4000, 25], [8000, 50], [15000, 100], [30000, 250]]
+## recompensa de cada patente (dinheiro) — resgata uma vez por temporada
+const REWARDS := [500, 1800, 4500, 9000, 17000, 34000]
 const MEDAL := [Color(1.0, 0.8, 0.25), Color(0.8, 0.84, 0.9), Color(0.86, 0.52, 0.28)]
 const MAX_ROWS := 100
 
@@ -295,8 +295,7 @@ func _rewards() -> void:
 		var nl := DZUI.label(tile, String(T[0]).to_upper(), Vector2(0, es), 14, col.lightened(0.2) if reached else Color(1, 1, 1, 0.4), true)
 		nl.size = Vector2(tw, 18)
 		nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		var R: Array = REWARDS[i]
-		var rl := DZUI.label(tile, "$ " + _fmt(int(R[0])) + ("  +%d DZ" % int(R[1]) if int(R[1]) > 0 else ""), Vector2(0, es + 18), 13, Color.WHITE if reached else Color(1, 1, 1, 0.45), false, true)
+		var rl := DZUI.label(tile, "$ " + _fmt(int(REWARDS[i])), Vector2(0, es + 18), 13, Color.WHITE if reached else Color(1, 1, 1, 0.45), false, true)
 		rl.size = Vector2(tw, 18)
 		rl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		if done:
@@ -325,11 +324,9 @@ func claim(i: int) -> bool:
 	L.append(i)
 	c = {str(season()): L}                  # só guarda a temporada atual
 	Game.profile["rank_claim"] = c
-	var R: Array = REWARDS[i]
-	Game.profile.coins = int(Game.profile.coins) + int(R[0])
-	Game.profile["dz"] = int(Game.profile.get("dz", 0)) + int(R[1])
+	Game.profile.coins = int(Game.profile.coins) + int(REWARDS[i])
 	Game.save()
-	_say("+ $ %s%s" % [_fmt(int(R[0])), ("   + %d DZ" % int(R[1])) if int(R[1]) > 0 else ""])
+	_say("+ $ %s" % _fmt(int(REWARDS[i])))
 	_rewards()
 	return true
 
@@ -507,7 +504,7 @@ func _rules() -> void:
 	var m := DZUI.modal(self, "REGRAS DO RANKING")
 	for a in [["Ranking", "Um só ranking: todos os jogadores do mundo"], ["Pontos por partida", "Colocação + 5 por abate + 50 na vitória"],
 		["Patentes", "Bronze 0 · Prata 100 · Ouro 300 · Platina 700 · Diamante 1.500 · Mestre 3.000"],
-		["Divisões", "Cada patente tem 5 divisões (V até I)"], ["Recompensas", "Cada patente alcançada dá dinheiro e moedas DZ"],
+		["Divisões", "Cada patente tem 5 divisões (V até I)"], ["Recompensas", "Cada patente alcançada dá dinheiro"],
 		["Temporada", "Um mês; as recompensas podem ser resgatadas de novo na temporada seguinte"]]:
 		var p := PanelContainer.new()
 		var sb := StyleBoxFlat.new()
@@ -549,9 +546,8 @@ func _rewards_info() -> void:
 	var got := _claimed()
 	var pts := int(Game.profile.get("rank_pts", 0))
 	for i in PS.TIERS.size():
-		var R: Array = REWARDS[i]
 		var st := "Resgatado" if got.has(i) else ("Disponível" if pts >= int(PS.TIERS[i][1]) else "%s pts" % _fmt(int(PS.TIERS[i][1])))
-		DZUI.row(m.list, "%s  ·  $ %s%s" % [PS.TIERS[i][0], _fmt(int(R[0])), ("  + %d DZ" % int(R[1])) if int(R[1]) > 0 else ""], st, got.has(i))
+		DZUI.row(m.list, "%s  ·  $ %s" % [PS.TIERS[i][0], _fmt(int(REWARDS[i]))], st, got.has(i))
 
 # ---------------- aviso ----------------
 func _toast_make() -> void:

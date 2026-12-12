@@ -3,7 +3,7 @@
 ##  - SEMANAIS: 5 missões maiores, sorteadas pela semana; renovam segunda-feira à meia-noite;
 ##  - DESAFIOS: 10 metas da conta inteira (não renovam).
 ## Cada missão concluída é recebida e dá estrelas; as estrelas enchem a barra (0 a 100) e liberam 5 caixas
-## (Comum, Incomum, Rara, Épica e Lendária) com dinheiro e moedas DZ.
+## (Comum, Incomum, Rara, Épica e Lendária) com dinheiro (nenhuma dá Moedas DZ: a moeda paga só vem da recarga).
 ## O progresso vem do fim de cada partida (match_end.gd chama record() com os números da partida).
 extends RefCounted
 
@@ -11,11 +11,11 @@ const TABS := ["d", "w", "c"]
 const BOX_AT := [20, 40, 60, 80, 100]
 const BOX_NAME := ["Caixa Comum", "Caixa Incomum", "Caixa Rara", "Caixa Épica", "Caixa Lendária"]
 const BOX_COL := [Color(0.72, 0.75, 0.8), Color(0.55, 0.78, 0.35), Color(0.3, 0.62, 1.0), Color(0.72, 0.42, 1.0), Color(1.0, 0.79, 0.2)]
-## recompensa de cada caixa: [dinheiro, moedas DZ]
+## recompensa de cada caixa: dinheiro
 const BOX_REW := {
-	"d": [[300, 0], [600, 5], [1000, 10], [1500, 15], [2500, 30]],
-	"w": [[1500, 10], [3000, 20], [5000, 40], [8000, 60], [12000, 100]],
-	"c": [[3000, 20], [6000, 40], [10000, 80], [15000, 120], [25000, 200]],
+	"d": [300, 700, 1200, 1800, 3000],
+	"w": [1800, 3500, 6000, 9000, 14000],
+	"c": [3500, 7000, 12000, 18000, 30000],
 }
 ## tipos de missão: estatística, texto (%s = quantidade), ícone
 const KIND := {
@@ -203,20 +203,19 @@ static func claim_mission(tab: String, i: int) -> bool:
 	Game.save()
 	return true
 
-## caixa: dá o dinheiro e as moedas DZ; devolve [dinheiro, DZ] (vazio se não pode)
-static func claim_box(tab: String, i: int) -> Array:
+## caixa: dá o dinheiro; devolve quanto deu (-1 se não pode)
+static func claim_box(tab: String, i: int) -> int:
 	if box_state(tab, i) != 1:
-		return []
+		return -1
 	var T: Dictionary = data()[tab]
 	if not (T.get("box") is Array):
 		T["box"] = []
 	(T["box"] as Array).append(i)
-	var R: Array = BOX_REW[tab][i]
+	var din := int(BOX_REW[tab][i])
 	var P: Dictionary = Game.profile
-	P.coins = int(P.coins) + int(R[0])
-	P["dz"] = int(P.get("dz", 0)) + int(R[1])
+	P.coins = int(P.coins) + din
 	Game.save()
-	return R
+	return din
 
 # ---------------- fim de partida ----------------
 ## números da partida (main.gd): kills, hs, dmg, dist, time, place, win e "mis" (drive, rev, heal, medkit, box, air)

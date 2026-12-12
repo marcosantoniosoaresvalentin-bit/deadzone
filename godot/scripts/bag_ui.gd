@@ -1078,7 +1078,7 @@ func _desc(k: String) -> String:
 			var z := " · zoom %sx" % _num(float(it.zoom)) if it.has("zoom") else ""
 			return "Encaixe: %s%s. Serve em %s." % [String(SN[it.slot]), z, ", ".join(ws)]
 		"money":
-			return "Moedas DZ: ficam com você depois da partida."
+			return "Moedas DZ da partida: compram na lojinha do mapa e no pager. Não vão para a conta."
 	return ""
 
 func _armor_pct(k: String) -> int:

@@ -162,10 +162,8 @@ static func icon_of(R: Dictionary) -> Array:
 	match t:
 		"din":
 			return [load("res://assets/ui/loja/din_%d.png" % clampi(int(log(float(R.n) / 400.0) / log(2.0)), 0, 4)), Color.WHITE]
-		"dz":
-			return [load("res://assets/ui/loja/dz_%d.png" % clampi(int(log(float(R.n) / 8.0) / log(2.0)), 0, 4)), Color.WHITE]
 		"caixa":
-			return [load("res://assets/ui/missoes/caixa_%d.png" % {"comum": 0, "raro": 2, "epico": 3, "lendario": 4}[String(R.id)]), Color.WHITE]
+			return [load(BP.box_icon(String(R.id))), Color.WHITE]
 		"capacete":
 			return [load("res://assets/icons/loot/capacete3.png"), BP.RAR_COL[R.rar].lightened(0.35)]
 		"colete":
@@ -192,7 +190,7 @@ static func icon_of(R: Dictionary) -> Array:
 
 static func sub_of(R: Dictionary) -> String:
 	match String(R.t):
-		"din", "dz", "xp":
+		"din", "xp":
 			return BP.TYPE_NAME[R.t] if String(R.t) == "xp" else ""
 		"caixa":
 			return BP.RAR_NAME[R.rar]
@@ -261,13 +259,13 @@ func _build() -> void:
 	_next_lb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_next_ic = _panel(bb, Vector2(W - 16 - 124, 12), Vector2(108, bot_h - 24), _sb(METAL2, 6, EDGE, 2))
 	# aviso de prêmio
-	_toast = _panel(root, Vector2(W * 0.5 - 220, H - bot_h - 74), Vector2(440, 54), _sb(Color(0.03, 0.035, 0.04, 0.96), 8, CYAN, 2))
-	var tl := _label(_toast, "", Vector2(64, 0), 20)
+	_toast = _panel(root, Vector2(W * 0.5 - 260, H - bot_h - 80), Vector2(520, 62), _sb(Color(0.03, 0.035, 0.04, 0.96), 8, CYAN, 2))
+	var tl := _label(_toast, "", Vector2(64, 0), 19)
 	tl.name = "L"
-	tl.size = Vector2(366, 54)
+	tl.size = Vector2(446, 62)
 	tl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	tl.clip_text = true
-	var ti := _tex(_toast, null, Vector2(10, 5), Vector2(44, 44))
+	tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var ti := _tex(_toast, null, Vector2(10, 9), Vector2(44, 44))
 	ti.name = "I"
 	_toast.visible = false
 
@@ -559,15 +557,10 @@ func _reward_text(r: Dictionary) -> String:
 	match String(r.t):
 		"din":
 			return "+%s Dinheiro" % BP._num(int(r.n))
-		"dz":
-			return "+%d Moedas DZ" % int(r.n)
 		"xp":
 			return "+%s XP do passe" % BP._num(int(r.n))
 		"caixa":
-			var s := "%s: +%s Dinheiro" % [String(r.name), BP._num(int(r.get("din", 0)))]
-			if int(r.get("dz", 0)) > 0:
-				s += " e +%d DZ" % int(r.dz)
-			return s
+			return "%s guardada no inventário" % String(r.name)
 	return "%s: %s" % [BP.TYPE_NAME[r.t].capitalize(), String(r.name)]
 
 func _show_toast(list: Array) -> void:
@@ -577,15 +570,18 @@ func _show_toast(list: Array) -> void:
 		l.text = _reward_text(list[0])
 	else:
 		var din := 0
-		var dz := 0
+		var cx := 0
 		for r in list:
 			if String(r.t) == "din":
 				din += int(r.n)
-			elif String(r.t) == "dz":
-				dz += int(r.n)
-			din += int(r.get("din", 0))
-			dz += int(r.get("dz", 0)) if String(r.t) != "dz" else 0
-		l.text = "%d prêmios coletados" % list.size() + (("  ·  +%s Dinheiro" % BP._num(din)) if din > 0 else "")
+			elif String(r.t) == "caixa":
+				cx += 1
+		var parts := PackedStringArray()
+		if din > 0:
+			parts.append("+%s Dinheiro" % BP._num(din))
+		if cx > 0:
+			parts.append("%d caixa%s no inventário" % [cx, "s" if cx > 1 else ""])
+		l.text = "%d prêmios coletados" % list.size() + ("\n" + "  ·  ".join(parts) if parts.size() > 0 else "")
 	var IC: Array = icon_of(list[0])
 	ic.texture = IC[0]
 	ic.modulate = IC[1]

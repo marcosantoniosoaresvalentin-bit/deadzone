@@ -2,7 +2,7 @@
 ##  - name: nome da temporada; col: cor de destaque do fundo;
 ##  - zone: itens especiais do ZONE PASS (níveis 1 a 100, grátis), em ordem — o último é o do nível 100;
 ##  - dead: itens especiais do DEAD PASS (níveis 101 a 200, pago), em ordem — o último é o do nível 200.
-## Os níveis com recompensa e os prêmios de recheio (dinheiro, Moedas DZ, caixas, cartões de XP) são montados
+## Os níveis com recompensa e os prêmios de recheio (dinheiro, caixas, cartões de XP) são montados
 ## por battle_pass.gd; os itens especiais entram espalhados entre eles. Nem todo nível tem prêmio (3 a 5 níveis
 ## entre um e outro). Quando a lista acaba, as temporadas recomeçam com o número seguinte (Temporada 4 usa a 1...).
 ## Item: {"t": tipo, "id": identificador, "name": nome, "rar": comum/raro/epico/lendario}

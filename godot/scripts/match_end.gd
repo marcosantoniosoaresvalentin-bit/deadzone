@@ -942,7 +942,7 @@ func _banner(rw: Dictionary) -> void:
 		DZUI.label(box, "Você foi o MVP da equipe com a melhor performance da partida.", Vector2(98, 42), 15, GREY, false, true)
 	else:
 		DZUI.label(box, "RECOMPENSAS", Vector2(98, 6), 26, Color.WHITE, true)
-	var rl := DZUI.label(box, "+%d XP   ·   +%d moedas   ·   %s" % [int(rw.xp), int(rw.coins), RANKS.title(int(rw.lv))] + ("  (subiu!)" if int(rw.lv) > int(rw.lvl0) else ""), Vector2(98, 62), 16, GOLD, false, true)
+	var rl := DZUI.label(box, "+%d XP   ·   + $ %d   ·   %s" % [int(rw.xp), int(rw.coins), RANKS.title(int(rw.lv))] + ("  (subiu!)" if int(rw.lv) > int(rw.lvl0) else ""), Vector2(98, 62), 16, GOLD, false, true)
 	rl.size = Vector2(X0, 22)
 
 # ---------------- botões ----------------

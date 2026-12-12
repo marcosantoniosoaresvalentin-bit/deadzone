@@ -14,7 +14,7 @@ const DARK := Color("1a1405")
 const CARD := Color(0.05, 0.055, 0.065, 0.86)
 const GREY := Color(0.68, 0.7, 0.75)
 const TAB_INFO := {
-	"d": ["Diárias", "MISSÕES", "DIÁRIAS", "Complete as missões de hoje e ganhe dinheiro e moedas DZ.", "missions"],
+	"d": ["Diárias", "MISSÕES", "DIÁRIAS", "Complete as missões de hoje e ganhe dinheiro e XP do passe.", "missions"],
 	"w": ["Semanais", "MISSÕES", "SEMANAIS", "Missões maiores da semana, com caixas mais valiosas.", "trophy"],
 	"c": ["Desafios", "DESAFIOS", "DA CONTA", "Metas de toda a sua carreira. Não renovam.", "star"],
 }
@@ -185,8 +185,8 @@ func _say(t: String) -> void:
 	tw.tween_property(tt, "modulate:a", 0.0, 0.4)
 	tt.set_meta("tw", tw)
 
-static func _rew_text(R: Array) -> String:
-	return "+ $ %s%s" % [MS._num(int(R[0])), ("   + %d DZ" % int(R[1])) if int(R[1]) > 0 else ""]
+static func _rew_text(din: int) -> String:
+	return "+ $ %s" % MS._num(din)
 
 # ---------------- fundo e topo ----------------
 ## a nossa imagem do jogo (pôr do sol, avião, paraquedas) bem escura por baixo de tudo
@@ -448,15 +448,13 @@ func _claim_all() -> void:
 		if L[i].done and not L[i].got and MS.claim_mission(tab, i):
 			stars += int(L[i].stars)
 	var money := 0
-	var dz := 0
 	for k in 5:
-		var R := MS.claim_box(tab, k)
-		if R.size() == 2:
-			money += int(R[0])
-			dz += int(R[1])
+		var din := MS.claim_box(tab, k)
+		if din > 0:
+			money += din
 	_build()
-	if money > 0 or dz > 0:
-		_say(_rew_text([money, dz]))
+	if money > 0:
+		_say(_rew_text(money))
 	elif stars > 0:
 		_say("+ %d ESTRELAS" % stars)
 
@@ -541,8 +539,7 @@ func _ov_draw() -> void:
 	var nm := _lbl(R, MS.BOX_NAME[sel].to_upper(), Vector2(cc.x - 250, cc.y + bs.y * 0.5 - 16), 28, col, true, 500, HORIZONTAL_ALIGNMENT_CENTER)
 	nm.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
 	nm.add_theme_constant_override("outline_size", 6)
-	var RW: Array = MS.BOX_REW[tab][sel]
-	_lbl(R, "$ %s%s" % [MS._num(int(RW[0])), ("   +  %d DZ" % int(RW[1])) if int(RW[1]) > 0 else ""], Vector2(cc.x - 250, cc.y + bs.y * 0.5 + 16), 21, Color.WHITE, true, 500, HORIZONTAL_ALIGNMENT_CENTER)
+	_lbl(R, "$ %s" % MS._num(int(MS.BOX_REW[tab][sel])), Vector2(cc.x - 250, cc.y + bs.y * 0.5 + 16), 21, Color.WHITE, true, 500, HORIZONTAL_ALIGNMENT_CENTER)
 	# progresso
 	var st := MS.stars(tab)
 	var pg := _box(R, Vector2(50, 296), Vector2(520, 84), Color(0.03, 0.035, 0.045, 0.9), 6, Color(1, 1, 1, 0.12), 1)
@@ -627,8 +624,8 @@ func _ov_card(R: Control, pos: Vector2, sz: Vector2, i: int) -> void:
 		_box(c, Vector2(sz.x * 0.5 - 30, -6), Vector2(60, 6), col, 3)
 
 func _ov_claim(i: int) -> void:
-	var R := MS.claim_box(tab, i)
-	if R.size() != 2:
+	var din := MS.claim_box(tab, i)
+	if din < 0:
 		return
 	_ov_sel = i
 	_pulse.clear()
@@ -644,4 +641,4 @@ func _ov_claim(i: int) -> void:
 	fl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_ov.add_child(fl)
 	create_tween().tween_property(fl, "color:a", 0.0, 0.45)
-	_say(_rew_text(R))
+	_say(_rew_text(din))
