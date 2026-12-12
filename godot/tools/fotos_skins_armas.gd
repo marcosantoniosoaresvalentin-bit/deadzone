@@ -79,6 +79,12 @@ func _run(vp: SubViewport, mi: MeshInstance3D, cam: Camera3D, keys: Array, out: 
 		var m := GunSkin.material(w, id, true) as ShaderMaterial
 		var sm := m.duplicate() as ShaderMaterial
 		sm.set_shader_parameter("clarear", 1.6)       # o aço preto da arma não some no fundo escuro da loja
+		var lza = sm.get_shader_parameter("sk_lz_a")
+		if lza is Vector4 and (lza as Vector4).x > 0.5:
+			# lendária: o desenho do brilho aparece inteiro na foto (sem depender de onde a luz está no instante)
+			var lzb: Vector4 = sm.get_shader_parameter("sk_lz_b")
+			lzb.x = maxf(lzb.x, 0.55)
+			sm.set_shader_parameter("sk_lz_b", lzb)
 		mi.material_override = sm
 		var c: Vector3 = mi.global_transform * mi.mesh.get_aabb().get_center()
 		var dir := Vector3(0, sin(deg_to_rad(PITCH)), cos(deg_to_rad(PITCH)))
