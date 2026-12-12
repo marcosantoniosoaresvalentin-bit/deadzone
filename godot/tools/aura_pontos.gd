@@ -12,7 +12,7 @@ func _initialize() -> void:
 	out += "## posição e normal (no modelo) alternadas, sorteadas pela área das peças pintadas de corpo e guarnição.\n"
 	out += "extends RefCounted\n\nconst P := {\n"
 	for w in DZModels.OWN_GUNS:
-		var ms: ArrayMesh = DZModels.weapon(String(w), true)
+		var ms: ArrayMesh = DZModels.weapon_bare(String(w), true)   # lendárias de pintura: sem alça e massa
 		var sh: Shader = (ms.surface_get_material(0) as ShaderMaterial).shader
 		var papel := _papel(sh.code)
 		var A := ms.surface_get_arrays(0)

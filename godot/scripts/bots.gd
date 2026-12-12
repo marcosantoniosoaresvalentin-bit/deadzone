@@ -838,7 +838,6 @@ func _hold(b: Dictionary, dt: float, dc: float, aiming: bool) -> void:
 	(wm as Node3D).visible = true
 	var W: Dictionary = DZItems.WEAPONS[b.w]
 	var sh := _bw(sk, "RightArm")
-	var shl := _bw(sk, "LeftArm")
 	var up := Vector3.UP
 	var fwd := Vector3(sin(n.rotation.y), 0, cos(n.rotation.y))
 	var low := (fwd * cos(0.65) - up * sin(0.65)).normalized()
@@ -857,8 +856,21 @@ func _hold(b: Dictionary, dt: float, dc: float, aiming: bool) -> void:
 	var G := _pt(W.G)
 	var stock: float = clampf(DZModels.weapon(b.w).get_aabb().end.z - G.z, 0.12, 0.45)
 	var grip: Vector3
-	if W.kind == "pistol":
-		grip = (sh + shl) * 0.5 + dir * 0.44 - wup * 0.06 + right * 0.02
+	var pistol: bool = W.kind == "pistol"
+	var p1_pole := Vector3.ZERO
+	var aw := 1.0 if aiming else 0.0
+	if pistol:
+		# pistola numa mão só (a direita), como o jogador (hold.gd, pistol_one): baixa, na mão que balança com o passo;
+		# mirando, o braço estendido. A esquerda fica solta
+		aw = move_toward(float(b.get("aw", 0.0)), aw, dt * (6.0 if aiming else 2.5))
+		b["aw"] = aw
+		var P := HOLD.pistol_one(sk, fwd, av.normalized(), aw)
+		Bm = P.b
+		grip = P.o
+		dir = P.dir
+		right = Bm.x
+		wup = Bm.y
+		p1_pole = P.pole
 	else:
 		var pocket := HOLD.twisted(sk, sh, HOLD.TWIST * float(b.hold.amount)) - right * 0.06 - wup * 0.04
 		grip = pocket + dir * (stock + HOLD.BUTT_FWD) - up * (0.0 if aiming else HOLD.LOW_DROP)
@@ -871,7 +883,7 @@ func _hold(b: Dictionary, dt: float, dc: float, aiming: bool) -> void:
 	h.rh = (wm as Node3D).global_transform * HOLD.RH_AT
 	h.rdir = Bm * Vector3(-0.15, -0.45, -0.88).normalized()
 	h.racross = Bm * Vector3(0.0, -0.95, 0.3).normalized()
-	h.rpole = right * 0.7 - up
+	h.rpole = p1_pole if pistol else right * 0.7 - up
 	h.lslide = 0.0
 	if W.F != null:
 		h.lh = (wm as Node3D).global_transform * (_pt(W.F) - G + Vector3(-0.025, -0.05, 0.045))
@@ -889,12 +901,12 @@ func _hold(b: Dictionary, dt: float, dc: float, aiming: bool) -> void:
 	# mesma pegada de verdade do jogador (armas com o formato do punho em items.gd); longe, dedos com a curva fixa
 	h.contact = dc < 9.0
 	if W.has("GA"):
-		h.weapon_grip((wm as Node3D).global_transform, W, true)
+		h.weapon_grip((wm as Node3D).global_transform, W, not pistol)
 	h.right_on = true
-	h.left_on = true
-	h.pitch = asin(clampf(dir.y, -1.0, 1.0)) if aiming else 0.0
+	h.left_on = not pistol
+	h.pitch = asin(clampf(dir.y, -1.0, 1.0)) * aw
 	h.side = right
-	h.twist = HOLD.TWIST if W.kind != "pistol" else 0.0
+	h.twist = HOLD.TWIST if not pistol else 0.0
 	h.fingers = dc < FINGERS_D
 	h.amount = move_toward(float(h.amount), 1.0, dt * 6.0)
 

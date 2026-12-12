@@ -577,6 +577,17 @@ func _run() -> void:
 	fo.add(await rear_sight(true))
 	fo.add(front_sight(true))
 	var mat := material()
+	if OS.get_cmdline_user_args().has("--sem-miras"):
+		# lendária com mira especial (scripts/gun_skin.gd): a mesma arma sem a alça e a massa, em <OUT>_s.res;
+		# antes confere se o gerador ainda faz o mesmo modelo que está salvo
+		var ref_sm: ArrayMesh = load(OUT)
+		var up_sm: ArrayMesh = await finish(up, mat, 20.0, 0.35)
+		var sm_sm: ArrayMesh = await finish(common, mat, 20.0, 0.35)
+		print("SEM MIRAS ", OUT, " vértices ", up_sm.surface_get_array_len(0), " / salvo ", ref_sm.surface_get_array_len(0),
+			" aabb igual ", up_sm.get_aabb().is_equal_approx(ref_sm.get_aabb()), " -> sem miras ", sm_sm.surface_get_array_len(0))
+		ResourceSaver.save(sm_sm, OUT.replace(".res", "_s.res"), ResourceSaver.FLAG_COMPRESS)
+		quit()
+		return
 	var m1: ArrayMesh = await finish(up, mat, 20.0, 0.35)
 	var m2: ArrayMesh = await finish(fo, mat, 20.0, 0.35)
 	ResourceSaver.save(m1, OUT, ResourceSaver.FLAG_COMPRESS)

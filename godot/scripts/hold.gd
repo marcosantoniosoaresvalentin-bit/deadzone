@@ -1,6 +1,6 @@
 ## Braços segurando a arma: roda depois da animação (pernas e corpo continuam andando/correndo) e
 ## ajusta os braços para as mãos ficarem na arma — a direita na empunhadura e a esquerda no guarda-mão
-## (pistola: as duas juntas) — e inclina o peito para cima/baixo junto com a mira.
+## (pistola: só a direita, a esquerda solta) — e inclina o peito para cima/baixo junto com a mira.
 ## O cotovelo dobra para o lado certo (cálculo de 2 ossos), e a mão gira para os dedos envolverem a arma.
 extends SkeletonModifier3D
 
@@ -55,6 +55,45 @@ static func twisted(sk: Skeleton3D, p: Vector3, tw: float) -> Vector3:
 const TRONCO := preload("res://scripts/tronco_frente.gd")
 const ROUPA := 2.5                # cm: roupa por cima da pele (camiseta solta, colete)
 const RH_AT := Vector3(0.022, 0.032, 0.07)   # pulso direito no espaço da arma longa: atrás e acima da empunhadura (m)
+
+## pistola numa mão só (a direita), igual no jogador, nos bots, nos outros jogadores e na vitrine. Baixa (aw = 0): o
+## pulso fica onde a animação põe a mão direita (a arma anda e balança junto com o passo e com a corrida), a boca para
+## a frente e para baixo; levantada (aw = 1): o braço direito estendido do ombro para a mira, a mão um pouco para dentro.
+## Devolve {"b": base da arma, "o": empunhadura, "dir": para onde a boca aponta, "pole": para onde o cotovelo aponta}
+const P1_FWD := 0.8               # baixa: quanto a boca vai para a frente do antebraço (1 = 45 graus)
+const P1_OUT := 0.04              # baixa: a mão um pouco para fora (m), a arma não entra na perna
+const P1_REACH := 0.41            # levantada: do ombro ao pulso (m), o cotovelo quase reto
+const P1_IN := 0.06               # levantada: a mão vem para dentro (m), para a frente do peito
+static func pistol_one(sk: Skeleton3D, fwd: Vector3, aim_dir: Vector3, aw: float) -> Dictionary:
+	var up := Vector3.UP
+	var ia := sk.find_bone("RightArm")
+	var ie := sk.find_bone("RightForeArm")
+	var ih := sk.find_bone("RightHand")
+	var X := sk.global_transform
+	var sh := X * sk.get_bone_global_pose(ia).origin if ia >= 0 else sk.global_position + up * 1.4
+	var el := X * sk.get_bone_global_pose(ie).origin if ie >= 0 else sh - up * 0.26
+	var wr := X * sk.get_bone_global_pose(ih).origin if ih >= 0 else el - up * 0.22
+	var rt := fwd.cross(up).normalized()
+	# baixa: o antebraço da animação mais a frente, a boca sempre um pouco para baixo (nem reta para o chão); deitado
+	# (a mão rente ao chão) a arma fica deitada, sem enfiar a boca no chão
+	var low := ((wr - el).normalized() + fwd * P1_FWD).normalized()
+	var hz := Vector3(low.x, 0.0, low.z)
+	hz = hz.normalized() if hz.length() > 0.05 else fwd
+	var e := clampf(atan2(low.y, Vector3(low.x, 0.0, low.z).length()), -1.2, -0.3 if wr.y - X.origin.y > 0.3 else 0.03)
+	low = (hz * cos(e) + up * sin(e)).normalized()
+	var s := smoothstep(0.0, 1.0, clampf(aw, 0.0, 1.0))
+	var dir := low.slerp(aim_dir, s).normalized()
+	if not dir.is_finite() or absf(dir.y) > 0.98:
+		dir = low
+	var right := dir.cross(up).normalized()
+	var B := Basis(right, right.cross(dir).normalized(), -dir)
+	var aim_rt := aim_dir.cross(up)
+	aim_rt = aim_rt.normalized() if aim_rt.length() > 0.05 else rt
+	var w := (wr + rt * P1_OUT).lerp(sh + aim_dir * P1_REACH - aim_rt * P1_IN, s)
+	# cotovelo: baixa, para onde a animação deixa; levantada, para baixo e um pouco para fora
+	var pl := el - (sh + wr) * 0.5
+	var pole_low := pl.normalized() if pl.length() > 0.005 else -up
+	return {"b": B, "o": w - B * RH_AT, "dir": dir, "pole": pole_low.lerp(right * 0.5 - up, s).normalized()}
 
 ## frente do tronco (cm) no lado x e na altura y da tabela: a maior das quatro células em volta; -99 = fora do tronco
 static func _frente(z: Array, x: float, y: float) -> float:
@@ -261,6 +300,12 @@ func _process_modification() -> void:
 	if left_on and lbend >= 0.0:
 		_left_soft(sk, inv, ib)
 	elif left_on:
+		# lweight < 1: o braço esquerdo se mistura com a animação, osso a osso (pistola: a mão esquerda solta vem para
+		# trocar o pente e depois volta a ficar solta)
+		var lch := _chain(sk, "Left") if lweight < 0.999 else []
+		var lkeep: Array = []
+		for i in lch:
+			lkeep.append(sk.get_bone_pose_rotation(i))
 		var lt := inv * lh
 		var lfresh := not lshape.is_empty() and Engine.get_process_frames() - _shape_f <= 1
 		var lmove := Vector3.ZERO
@@ -300,6 +345,9 @@ func _process_modification() -> void:
 					break
 				lt += fix
 				_arm(sk, "Left", lt, ib * ldir, ib * lpole, ib * lacross)
+		for n in lch.size():
+			var i: int = lch[n]
+			sk.set_bone_pose_rotation(i, (lkeep[n] as Quaternion).slerp(sk.get_bone_pose_rotation(i), clampf(lweight, 0.0, 1.0)))
 		if lobj != null and lobj.visible:
 			_pinch(sk)
 		if lmag != null and lmag.visible and _bone(sk, "LeftHandMiddle1") >= 0:

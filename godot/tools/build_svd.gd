@@ -266,14 +266,17 @@ func barrel() -> Part:
 func gas_tube() -> Part:
 	return lathe(_pv([Vector2(28.0, 0), Vector2(28.0, 0.72), Vector2(53.0, 0.72), Vector2(53.0, 0)]), 16, RECV).xf(Transform3D(Basis(), Vector3(0, GTY, 0)))
 
-## bloco da alça na frente da caixa (em cima do munhão, abraça o cano e a traseira do tubo de gases) e a torre da alça
-## em cima dele (levanta a linha de mira acima do trilho), com as duas orelhas que seguram o pino da alça
+## bloco da alça na frente da caixa (em cima do munhão, abraça o cano e a traseira do tubo de gases)
 const RS_B := 4.45                  # topo da torre (a alça fica em pé em cima)
 func sight_block() -> Part:
-	var p := prism(fillet(_pv([Vector2(22.2, 0.9), Vector2(22.2, 3.25), Vector2(26.9, 3.25), Vector2(28.75, 2.9), Vector2(28.75, -1.6), Vector2(26.3, -1.6),
+	return prism(fillet(_pv([Vector2(22.2, 0.9), Vector2(22.2, 3.25), Vector2(26.9, 3.25), Vector2(28.75, 2.9), Vector2(28.75, -1.6), Vector2(26.3, -1.6),
 		Vector2(26.3, 0.9)]), 0.3, 2), -1.55, 1.55, 0.14, RECV, 2)
+
+## torre da alça em cima do bloco (levanta a linha de mira acima do trilho), com as duas orelhas que seguram o pino da
+## alça: vai junto com as miras (a lendária com mira especial, --sem-miras, não tem)
+func sight_tower() -> Part:
 	var tw := fillet(_pv([Vector2(21.95, 3.0), Vector2(25.05, 3.0), Vector2(24.55, RS_B), Vector2(22.35, RS_B)]), 0.35, 3)
-	p.add(prism(tw, -1.28, 1.28, 0.12, RECV, 2))
+	var p := prism(tw, -1.28, 1.28, 0.12, RECV, 2)
 	for sd in [1.0, -1.0]:
 		var ear := fillet(_pv([Vector2(RSX - 0.42, RS_B - 0.15), Vector2(RSX + 0.68, RS_B - 0.15), Vector2(RSX + 0.68, RS_B + 0.32),
 			Vector2(RSX + 0.4, RS_B + 0.5), Vector2(RSX - 0.14, RS_B + 0.5), Vector2(RSX - 0.42, RS_B + 0.3)]), 0.12, 2)
@@ -487,13 +490,26 @@ func _run() -> void:
 	print("peças prontas em ", Time.get_ticks_msec() - t0, " ms")
 	var up := Part.new()
 	up.add(common)
+	up.add(sight_tower())
 	up.add(await rear_sight(false))
 	up.add(front_sight(false))
 	var fo := Part.new()
 	fo.add(common)
+	fo.add(sight_tower())
 	fo.add(await rear_sight(true))
 	fo.add(front_sight(true))
 	var mat := material()
+	if OS.get_cmdline_user_args().has("--sem-miras"):
+		# lendária com mira especial (scripts/gun_skin.gd): a mesma arma sem a alça, a torre dela e a massa, em <OUT>_s.res;
+		# antes confere se o gerador ainda faz o mesmo modelo que está salvo
+		var ref_sm: ArrayMesh = load(OUT)
+		var up_sm: ArrayMesh = await finish(up, mat, 20.0, 0.35)
+		var sm_sm: ArrayMesh = await finish(common, mat, 20.0, 0.35)
+		print("SEM MIRAS ", OUT, " vértices ", up_sm.surface_get_array_len(0), " / salvo ", ref_sm.surface_get_array_len(0),
+			" aabb igual ", up_sm.get_aabb().is_equal_approx(ref_sm.get_aabb()), " -> sem miras ", sm_sm.surface_get_array_len(0))
+		ResourceSaver.save(sm_sm, OUT.replace(".res", "_s.res"), ResourceSaver.FLAG_COMPRESS)
+		quit()
+		return
 	var m1: ArrayMesh = await finish(up, mat, 20.0, 0.35)
 	var m2: ArrayMesh = await finish(fo, mat, 20.0, 0.35)
 	ResourceSaver.save(m1, OUT, ResourceSaver.FLAG_COMPRESS)

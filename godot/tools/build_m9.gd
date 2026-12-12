@@ -146,18 +146,19 @@ func slide() -> Part:
 	p.add(prism(fillet(_pv([Vector2(4.4, 0.22), Vector2(7.15, 0.22), Vector2(7.25, 0.5), Vector2(7.1, 0.74), Vector2(4.4, 0.74)]), 0.12, 2),
 		SW - 0.05, SW + 0.07, 0.03, STEEL, 1))
 	p.add(pin(4.85, 0.48, 0.1, SW + 0.04, SW + 0.1, STEEL, 10))
-	# alça: bloco na cauda de andorinha com o entalhe e dois pontos brancos atrás
-	var rs := prism(_pv([Vector2(1.05, SY1 - 0.08), Vector2(3.15, SY1 - 0.08), Vector2(2.6, ST), Vector2(1.05, ST)]), -1.1, 1.1, 0.05, BLK, 1)
-	var notch := prism(rrect(0.6, 1.95, 3.6, 3.2, 0.04, 1), -0.26, 0.26, 0.0, BLK)
-	var rsc: Part = await csg([rs], [notch], "alça")
-	for sd in [-0.62, 0.62]:
-		rsc.add(disc(1.02, 1.07, 0.085, SIGHT_Y, sd, WHITE))
-	rsc.add(screw(Vector3(2.35, SY1 + 0.25, 1.08), Vector3(2.35, SY1 + 0.25, 1.16), 0.13, STEEL, 8))
-	p.add(rsc)
-	# massa: base e o poste com o ponto aceso atrás
-	p.add(prism(_pv([Vector2(18.35, SY1 - 0.08), Vector2(19.6, SY1 - 0.08), Vector2(19.45, SY1 + 0.16), Vector2(18.5, SY1 + 0.16)]), -0.5, 0.5, 0.03, BLK, 1))
-	p.add(prism(_pv([Vector2(18.75, SY1), Vector2(19.42, SY1), Vector2(19.25, ST), Vector2(18.75, ST)]), -0.16, 0.16, 0.025, BLK, 1))
-	p.add(disc(18.72, 18.77, 0.08, SIGHT_Y, 0.0, GLOW))
+	if not OS.get_cmdline_user_args().has("--sem-miras"):   # lendária com mira especial: sem alça e massa
+		# alça: bloco na cauda de andorinha com o entalhe e dois pontos brancos atrás
+		var rs := prism(_pv([Vector2(1.05, SY1 - 0.08), Vector2(3.15, SY1 - 0.08), Vector2(2.6, ST), Vector2(1.05, ST)]), -1.1, 1.1, 0.05, BLK, 1)
+		var notch := prism(rrect(0.6, 1.95, 3.6, 3.2, 0.04, 1), -0.26, 0.26, 0.0, BLK)
+		var rsc: Part = await csg([rs], [notch], "alça")
+		for sd in [-0.62, 0.62]:
+			rsc.add(disc(1.02, 1.07, 0.085, SIGHT_Y, sd, WHITE))
+		rsc.add(screw(Vector3(2.35, SY1 + 0.25, 1.08), Vector3(2.35, SY1 + 0.25, 1.16), 0.13, STEEL, 8))
+		p.add(rsc)
+		# massa: base e o poste com o ponto aceso atrás
+		p.add(prism(_pv([Vector2(18.35, SY1 - 0.08), Vector2(19.6, SY1 - 0.08), Vector2(19.45, SY1 + 0.16), Vector2(18.5, SY1 + 0.16)]), -0.5, 0.5, 0.03, BLK, 1))
+		p.add(prism(_pv([Vector2(18.75, SY1), Vector2(19.42, SY1), Vector2(19.25, ST), Vector2(18.75, ST)]), -0.16, 0.16, 0.025, BLK, 1))
+		p.add(disc(18.72, 18.77, 0.08, SIGHT_Y, 0.0, GLOW))
 	return flag(p, MOV)
 
 # ---------------- cano ----------------
@@ -353,6 +354,13 @@ func _run() -> void:
 	print("peças prontas em ", Time.get_ticks_msec() - t0, " ms")
 	var mat := material()
 	var m1: ArrayMesh = await finish(gun, mat, 20.0, 0.35)
+	if OS.get_cmdline_user_args().has("--sem-miras"):
+		# lendária com mira especial (scripts/gun_skin.gd): a mesma pistola sem a alça e a massa, em <OUT>_s.res
+		var ref_sm: ArrayMesh = load(OUT)
+		print("SEM MIRAS ", OUT, " aabb salvo ", ref_sm.get_aabb(), " novo ", m1.get_aabb(), " vértices ", ref_sm.surface_get_array_len(0), " -> ", m1.surface_get_array_len(0))
+		ResourceSaver.save(m1, OUT.replace(".res", "_s.res"), ResourceSaver.FLAG_COMPRESS)
+		quit()
+		return
 	ResourceSaver.save(m1, OUT, ResourceSaver.FLAG_COMPRESS)
 	# o pente sozinho: origem na boca dele (mesmos eixos da arma)
 	ox = MTOP.x

@@ -75,7 +75,7 @@ func _run(vp: SubViewport, mi: MeshInstance3D, cam: Camera3D, keys: Array, out: 
 	for k in keys:
 		var id := String(k)
 		var w := String(GunSkin.info(id).w)
-		mi.mesh = DZModels.weapon(w)
+		mi.mesh = GunSkin.weapon_mesh(w, id, true)
 		var m := GunSkin.material(w, id, true) as ShaderMaterial
 		var sm := m.duplicate() as ShaderMaterial
 		sm.set_shader_parameter("clarear", 1.6)       # o aço preto da arma não some no fundo escuro da loja

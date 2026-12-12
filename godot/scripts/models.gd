@@ -170,6 +170,23 @@ static func weapon(id: String, irons := true) -> ArrayMesh:
 
 ## miras de ferro exatas: a abertura da alça (anel; na pistola, entalhe) e a ponta da massa na mesma altura,
 ## numa linha reta paralela ao cano. b_r/b_f: de onde sobem (trilho ou topo da mira original)
+## arma sem a alça e a massa, nem deitadas (lendária com mira especial, scripts/gun_skin.gd no_irons): <modelo>_s.res,
+## feito pelo tools/build_*.gd com --sem-miras; com luneta, <modelo>_sf.res se a arma tiver um (a AK põe o trilho na
+## tampa). Sem esse arquivo fica a normal.
+static func weapon_bare(id: String, irons := true) -> ArrayMesh:
+	var k := ("ws:" if irons else "wsf:") + id
+	if not _cache.has(k):
+		var m: ArrayMesh = null
+		if OWN_GUNS.has(id):
+			var base := String(OWN_GUNS[id][0])
+			for suf in (["_s.res"] if irons else ["_sf.res", "_s.res"]):
+				var path := base.replace(".res", String(suf))
+				if ResourceLoader.exists(path):
+					m = load(path)
+					break
+		_cache[k] = m if m else weapon(id, irons)
+	return _cache[k]
+
 static func _iron(kit: Kit, L: Dictionary, b_r: float, b_f: float) -> void:
 	var mat := _mat(Color("16181a"), 0.5, 0.55)
 	var sy: float = (L.rear as Vector3).y

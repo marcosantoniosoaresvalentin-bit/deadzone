@@ -1,5 +1,5 @@
-## Jogador de verdade visto pela rede (Vila de Treino, Battle Royale, Contra Squad): a arma nas duas mãos com a
-## mesma pegada dos bots e do jogador (hold.gd), com a boca para a frente dele. Andando ela fica baixa, cruzando
+## Jogador de verdade visto pela rede (Vila de Treino, Battle Royale, Contra Squad): a arma nas duas mãos (pistola só
+## na direita) com a mesma pegada dos bots e do jogador (hold.gd), com a boca para a frente dele. Andando ela fica baixa, cruzando
 ## o corpo; mirando, atirando ou recarregando ela sobe para onde ele está mirando (para cima ou para baixo).
 ## Granada na mão: na mão direita perto do peito, a esquerda junto (igual o jogador se vê em 3ª pessoa, gun.gd).
 ## "e" é o jogador remoto (net.gd / match_net.gd): model, hand (malha da arma com a skin, gun_skin.gd), wpn,
@@ -87,8 +87,17 @@ static func place(e: Dictionary, dt: float, show: bool) -> void:
 	var Bm := Basis(right, wup, -dir)
 	var G := _pt(W.G)
 	var grip: Vector3
+	var p1_pole := Vector3.ZERO
 	if pistol:
-		grip = (sh + shl) * 0.5 + dir * lerpf(0.34, 0.47, aw) - wup * 0.06 + right * 0.02
+		# pistola numa mão só (a direita), como o jogador se vê (hold.gd, pistol_one): baixa, na mão que balança com o
+		# passo; mirando, o braço estendido. A esquerda fica solta
+		var P := HOLD.pistol_one(sk, fwd, aim_dir, aw)
+		Bm = P.b
+		grip = P.o
+		dir = P.dir
+		right = Bm.x
+		wup = Bm.y
+		p1_pole = P.pole
 	else:
 		var stock: float = clampf(DZModels.weapon(w).get_aabb().end.z - G.z, 0.12, 0.45)
 		var pocket := HOLD.twisted(sk, sh, HOLD.TWIST * float(h.amount)) - right * 0.06 - wup * 0.04
@@ -102,7 +111,7 @@ static func place(e: Dictionary, dt: float, show: bool) -> void:
 	h.rh = T * HOLD.RH_AT
 	h.rdir = Bm * Vector3(-0.15, -0.45, -0.88).normalized()
 	h.racross = Bm * Vector3(0.0, -0.95, 0.3).normalized()
-	h.rpole = right * 0.7 - up
+	h.rpole = p1_pole if pistol else right * 0.7 - up
 	h.lslide = 0.0
 	if W.F != null:
 		h.lh = T * (_pt(W.F) - G + Vector3(-0.025, -0.05, 0.045))
@@ -118,12 +127,12 @@ static func place(e: Dictionary, dt: float, show: bool) -> void:
 	h.lpole = -right * 0.5 - up
 	h.contact = dc < 9.0
 	if W.has("GA"):
-		h.weapon_grip(T, W, true)
+		h.weapon_grip(T, W, not pistol)
 	h.trigger_finger = true
 	h.rcurl = 1.0
 	h.lcurl = 1.0
 	h.right_on = true
-	h.left_on = true
+	h.left_on = not pistol
 	h.pitch = asin(clampf(dir.y, -1.0, 1.0)) * aw
 	h.side = right
 	h.twist = 0.0 if pistol else HOLD.TWIST

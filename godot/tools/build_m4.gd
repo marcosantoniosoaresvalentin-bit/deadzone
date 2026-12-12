@@ -2,8 +2,8 @@
 ## peça por peça: receptores, guarda-mão vazado, cano, compensador, coronha, punho, pente e miras de ferro.
 ##   godot --headless --path . -s res://tools/build_m4.gd
 ## Saída: assets/weapons/m4dz.res (miras de ferro em pé) e m4dz_f.res (miras rebatidas, com luneta/holográfica).
-## Com --skin=labareda: a M4 LABAREDA (skin de fogo) em m4lab.res (miras rebatidas e o braseiro da mira especial no
-## trilho) e m4lab_f.res (sem o braseiro, para a luneta), com a coroa de chamas no lugar do compensador.
+## Com --skin=labareda: a M4 LABAREDA (skin de fogo) em m4lab.res (só o braseiro da mira especial no
+## trilho, sem as miras de ferro) e m4lab_f.res (sem o braseiro nem as miras, para a luneta), com a coroa de chamas no lugar do compensador.
 ## Desenho em cm: x para a frente (0 = traseira do receptor de cima), y para cima (0 = eixo do cano), s para a direita.
 ## Modelo: metros, cano para -Z, origem no eixo do cano em x = X0.
 ## Cada vértice leva: COLOR.r = material, COLOR.g = quina (desgaste), COLOR.b = oclusão dos cantos.
@@ -903,14 +903,15 @@ func _run() -> void:
 	print("peças prontas em ", Time.get_ticks_msec() - t0, " ms")
 	var up := Part.new()
 	up.add(common)
-	up.add(rear_sight(skin != ""))
-	up.add(front_sight(skin != ""))
-	if skin == "labareda":
-		up.add(brazier())
 	var fo := Part.new()
 	fo.add(common)
-	fo.add(rear_sight(true))
-	fo.add(front_sight(true))
+	if skin == "":
+		up.add(rear_sight(false))
+		up.add(front_sight(false))
+		fo.add(rear_sight(true))
+		fo.add(front_sight(true))
+	elif skin == "labareda":
+		up.add(brazier())       # M4 LABAREDA: só a mira especial (sem as miras de ferro, nem deitadas; com luneta também)
 	var mat := material()
 	var m1: ArrayMesh = await finish(up, mat)
 	var m2: ArrayMesh = await finish(fo, mat)

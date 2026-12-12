@@ -481,9 +481,16 @@ static func mesh(id: String, irons := true) -> Mesh:
 
 ## modelo da arma w para mostrar (skin se for dela, senão a normal; a de pintura usa o modelo normal com material())
 static func weapon_mesh(w: String, id: String, irons := true) -> Mesh:
-	if id != "" and SKINS.has(id) and String(SKINS[id].w) == w and not is_paint(id):
-		return mesh(id, irons)
+	if id != "" and SKINS.has(id) and String(SKINS[id].w) == w:
+		if not is_paint(id):
+			return mesh(id, irons)
+		if no_irons(id):
+			return DZModels.weapon_bare(w, irons)
 	return DZModels.weapon(w, irons)
+
+## lendária de pintura com mira especial: a arma não tem mira de ferro (nem deitada, nem com luneta), só a mira especial
+static func no_irons(id: String) -> bool:
+	return is_paint(id) and (SKINS[id] as Dictionary).has("mira")
 
 ## skin de pintura (o mesmo modelo da arma com tinta por cima)
 static func is_paint(id: String) -> bool:
@@ -535,7 +542,7 @@ static func material(w: String, id: String, irons := true) -> Material:
 	var key := "%s|%s|%d" % [w, id, int(irons)]
 	if _pmats.has(key):
 		return _pmats[key]
-	var ms: Mesh = DZModels.weapon(w, irons)
+	var ms: Mesh = DZModels.weapon_bare(w, irons) if no_irons(id) else DZModels.weapon(w, irons)
 	var base: Material = ms.surface_get_material(0) if ms else null
 	if not (base is ShaderMaterial):
 		return null
@@ -666,7 +673,7 @@ static func warm(host: Node) -> void:
 		n.position = Vector3(0, 0, -0.6)
 		n.scale = Vector3.ONE * 0.0004
 		var a := MeshInstance3D.new()
-		a.mesh = DZModels.weapon(String(SKINS[id].w)) if pt else mesh(id, true)
+		a.mesh = weapon_mesh(String(SKINS[id].w), id) if pt else mesh(id, true)
 		a.material_override = material(String(SKINS[id].w), id) if pt else null
 		a.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		n.add_child(a)

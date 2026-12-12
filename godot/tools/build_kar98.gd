@@ -19,9 +19,9 @@
 ## O ferrolho e a alavanca levam COLOR.a = 0 (giram em volta do eixo do cano com "giro" e andam para trás com
 ## "ferrolho"); a capa e a peça de armar 1/3 (só andam); os cartuchos do depósito e o transportador 2/3 com a posição
 ## na pilha em UV2.x (assets/weapons/kar98dz.gdshader).
-## Com --skin=gelo: a KAR98 GLACIAL (skin lendária de gelo) em kar98gelo.res (sem a placa do entalhe da alça nem o
-## poste da massa, com a base de cristal da mira especial em cima do guarda-mão) e kar98gelo_f.res (miras normais e a
-## montagem da luneta), as duas com os espinhos de gelo; material assets/weapons/kar98gelo.gdshader (a nogueira vira
+## Com --skin=gelo: a KAR98 GLACIAL (skin lendária de gelo) em kar98gelo.res (sem mira de ferro: sem a alça e sem o poste
+## e o capuz da massa, com a coroa de cristal da mira especial no bloco da massa) e kar98gelo_f.res (só a montagem da
+## luneta, também sem mira de ferro), as duas com os espinhos de gelo; material assets/weapons/kar98gelo.gdshader (a nogueira vira
 ## gelo, CRYS = cristal) com as texturas de tools/make_kar98_gelo.py.
 extends "res://tools/dz_kit.gd"
 
@@ -795,17 +795,21 @@ func _run() -> void:
 		print("    %s: %d" % [e[0], pp.t.size() / 3])
 		common.add(pp)
 	print("peças prontas em ", Time.get_ticks_msec() - t0, " ms")
-	# sem luneta: miras de ferro (na GLACIAL: sem a placa do entalhe e sem o poste, com a mira especial de cristal)
+	# sem luneta: miras de ferro. Na GLACIAL (lendária com mira especial) nada de mira de ferro: sem a alça, só a luva e o
+	# bloco da massa com a coroa de cristal em cima (a mira especial aparece sobre ela); com luneta, só a montagem
 	var up := Part.new()
 	up.add(common)
-	up.add(rear_sight(not gelo))
-	up.add(await front_sight(not gelo))
 	if gelo:
+		up.add(await front_sight(false))
 		up.add(ice_sight())
+	else:
+		up.add(rear_sight())
+		up.add(await front_sight())
 	var fo := Part.new()
 	fo.add(common)
-	fo.add(rear_sight())
-	fo.add(await front_sight())
+	if not gelo:
+		fo.add(rear_sight())
+		fo.add(await front_sight())
 	fo.add(mount())
 	var mat := material()
 	var m1: ArrayMesh = await finish(up, mat, 20.0, 0.35)

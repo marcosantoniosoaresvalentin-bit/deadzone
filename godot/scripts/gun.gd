@@ -667,7 +667,9 @@ func _process_dz(dt: float) -> void:
 		_skin_tick()
 	# cabeça some com a câmera no olho, ou com a câmera passando perto dela (abrindo a mira, encostada na parede):
 	# o cabelo comprido da personagem feminina não atravessa a tela
-	hold.hide_head = ((player.hands_fp() or iron_w > 0.01) and player.fp > 0.3) or player.cam_near_head()
+	_pistol_view(dt)
+	# (na mira da pistola a câmera nem desenha o corpo: a cabeça fica, e a sombra continua com ela)
+	hold.hide_head = not _body_off and (((player.hands_fp() or iron_w > 0.01) and player.fp > 0.3) or player.cam_near_head())
 	if _aux != null and _aux.visible and not (stow and player.hands_fp()):
 		_aux.visible = false
 	hold.grip_node = null
@@ -844,6 +846,9 @@ func _svm_warmup() -> void:
 			var sk := GunSkin.equipped(id)
 			if sk != "":
 				ms.append(GunSkin.weapon_mesh(id, sk, false))
+				var sem: Mesh = GunSkin.weapon_mesh(id, sk, true)
+				if GunSkin.no_irons(sk) and sem != ms.back():
+					ms.append(sem)      # lendária sem mira de ferro: o modelo sem luneta também já fica carregado
 		for m in ms:
 			if m == null:
 				continue
@@ -928,6 +933,34 @@ func _scope_view(dt: float) -> void:
 	scope_lens = {"c": c2, "r": r2, "ro": r2, "key": key, "w": scope_w, "sh": float(sm.get_meta("shadow", 0.15)),
 		"vp": scope_vp}
 
+## mira da pistola: a câmera não desenha o corpo (as mãos e os braços na frente chamavam mais atenção que a mira), só
+## a arma e a mira. O corpo continua lá: a sombra e os outros jogadores veem a pistola na mão direita certinho.
+## Como a luneta (player.gd, model.visible), some com a câmera a partir de 60% do caminho até o olho
+const BODY_LAYER := 1 << 18       # camada do corpo do jogador e do que ele veste (a câmera normal desenha todas)
+var _body_off := false
+var _body_t := 0.0
+func _pistol_view(dt: float) -> void:
+	var cam: Camera3D = player.cam
+	if cam == null:
+		return
+	var on: bool = iron_w > 0.01 and player.fp >= 0.6 and not player.hands_fp() and has_weapon() \
+		and String(inv.weapon_data().get("kind", "")) == "pistol"
+	if on:
+		# roupa, colete ou mochila trocados na mira também vão para a camada do corpo
+		_body_t -= dt
+		if _body_t <= 0.0 or not _body_off:
+			_body_t = 0.4
+			_body_layer(player.model)
+	if on != _body_off:
+		_body_off = on
+		cam.cull_mask = (cam.cull_mask & ~BODY_LAYER) if on else (cam.cull_mask | BODY_LAYER)
+
+static func _body_layer(n: Node) -> void:
+	for c in n.get_children():
+		if c is VisualInstance3D and (c as VisualInstance3D).layers == 1:
+			(c as VisualInstance3D).layers = BODY_LAYER
+		_body_layer(c)
+
 ## posição da arma e dos braços
 func _place(dt: float, armed: bool) -> void:
 	if hold == null:
@@ -1004,20 +1037,34 @@ func _place(dt: float, armed: bool) -> void:
 	if not _stock.has(w.id):
 		_stock[w.id] = DZModels.weapon(w.id).get_aabb().end.z - G.z
 	var stock: float = _stock[w.id]
-	if W.kind == "pistol":
-		# pistola: as duas mãos, braços estendidos mirando; baixa na frente do peito parada
-		var pdir := (fwd_m * cos(0.42) - up * sin(0.42)).normalized().slerp(aim_dir, aim_w).normalized()
-		dir = pdir
+	var pistol: bool = W.kind == "pistol"
+	var p1_pole := Vector3.ZERO      # pistola: para onde o cotovelo direito aponta
+	var p1_left := 0.0               # pistola: quanto a mão esquerda vai na arma (só trocando o pente)
+	if pistol:
+		# pistola numa mão só (a direita): baixa, a mão fica onde a animação põe (a arma anda e balança com o passo);
+		# levantada, o braço direito estendido para a mira (hold.gd, pistol_one). A esquerda fica solta
+		var P := HOLD.pistol_one(skel, fwd_m, aim_dir, aim_w)
+		B = P.b
+		grip = P.o
+		dir = P.dir
+		p1_pole = P.pole
+		if reloading:
+			# trocando o pente: a arma vem para a frente do peito e a mão esquerda vem ajudar; a boca sobe e o topo gira
+			# para a direita (o poço do pente fica de frente para a mão esquerda que vem de baixo)
+			var rk := smoothstep(0.0, 0.18, rl_t) * (1.0 - smoothstep(rl_len - 0.3, rl_len, rl_t))
+			var cr := aim_dir.cross(up).normalized()
+			var cu := cr.cross(aim_dir).normalized()
+			var cB := Basis(cr, cu, -aim_dir)
+			var cg := chest + aim_dir * 0.39 - cu * 0.08 + cr * 0.02
+			if W.has("MD"):
+				cB = Basis(aim_dir, 0.3) * Basis(cr, 0.22) * cB
+			B = Basis(B.get_rotation_quaternion().slerp(cB.get_rotation_quaternion(), rk))
+			grip = grip.lerp(cg, rk)
+			dir = dir.slerp(aim_dir, rk).normalized()
+			p1_pole = p1_pole.lerp(cr * 0.7 - up, rk).normalized()
+			p1_left = rk
 		right = dir.cross(up).normalized()
 		wup = right.cross(dir).normalized()
-		B = Basis(right, wup, -dir)
-		grip = chest + dir * lerpf(0.34, 0.47, aim_w) - wup * 0.06 + right * 0.02
-		if reloading and W.has("MD"):
-			# trocando o pente: a arma vem um pouco para perto do peito, a boca sobe e o topo gira para a direita (o
-			# poço do pente fica de frente para a mão esquerda que vem de baixo)
-			var rk := smoothstep(0.0, 0.18, rl_t) * (1.0 - smoothstep(rl_len - 0.3, rl_len, rl_t))
-			grip += -dir * 0.08 * rk - wup * 0.02 * rk
-			B = Basis(dir, 0.3 * rk) * Basis(right, 0.22 * rk) * B
 	else:
 		# arma longa baixa: a boca vai para a frente e para a esquerda, cruzando o corpo (a mão de apoio chega no
 		# guarda-mão); levantada, aponta para a mira. O tronco fica de lado (hold.gd, twist)
@@ -1066,7 +1113,7 @@ func _place(dt: float, armed: bool) -> void:
 	hold.rh = wnode.global_transform * HOLD.RH_AT
 	hold.rdir = B * Vector3(-0.15, -0.45, -0.88).normalized()
 	hold.racross = B * Vector3(0.0, -0.95, 0.3).normalized()
-	hold.rpole = right * 0.7 - up
+	hold.rpole = p1_pole if pistol else right * 0.7 - up
 	hold.trigger_finger = true
 	hold.rcurl = 1.0
 	hold.lcurl = 1.0
@@ -1117,7 +1164,7 @@ func _place(dt: float, armed: bool) -> void:
 		var brk: bool = reloading and W.has("AB")
 		var mgr: bool = reloading and W.has("MP")
 		var clr: bool = reloading and W.has("CL")
-		hold.weapon_grip(wnode.global_transform, W, not reloading or brk or mgr or clr)
+		hold.weapon_grip(wnode.global_transform, W, (not reloading or brk or mgr or clr) and not (pistol and not reloading))
 		if mgr and W.has("MD"):
 			_pmag_hand(W, G, fwd_m)
 		elif mgr:
@@ -1151,7 +1198,10 @@ func _place(dt: float, armed: bool) -> void:
 		hold.rh -= dn
 		hold.lh -= dn
 	hold.right_on = true
-	hold.left_on = true
+	# pistola: a mão esquerda fica solta (só a animação), e só vem para trocar o pente
+	hold.left_on = not pistol or p1_left > 0.001
+	if pistol:
+		hold.lweight = p1_left
 	hold.pitch = asin(clampf(dir.y, -1.0, 1.0)) * aim_w
 	if hold.pitch < 0.0:
 		hold.pitch *= 0.6             # para baixo: só uma leve curvatura

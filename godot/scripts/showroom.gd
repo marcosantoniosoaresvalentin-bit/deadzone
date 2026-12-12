@@ -559,6 +559,7 @@ func _anim(n: String) -> void:
 
 ## a arma e os braços neste quadro
 func _pose(dt: float) -> void:
+	_body_cam(kind == "armado" and sight and DZItems.WEAPONS.has(gun_w) and String(DZItems.WEAPONS[gun_w].kind) == "pistol")
 	if kind == "armado":
 		_armed(dt)
 	elif kind == "arma" and sight and _gn:
@@ -584,6 +585,7 @@ func _armed(dt: float) -> void:
 	var grip: Vector3
 	var dir: Vector3
 	var right: Vector3
+	var p1_pole := Vector3.ZERO      # pistola (só na mão direita): para onde o cotovelo aponta
 	if sight:
 		var eye := _bw("Head") + fwd * 0.03 + up * 0.07
 		var cb := _look_basis(fwd, false)
@@ -593,32 +595,34 @@ func _armed(dt: float) -> void:
 		grip = IB.o
 		dir = -B.z
 		right = B.x
+		p1_pole = (right * 0.5 - up).normalized()
+	elif pistol:
+		# pistola numa mão só (a direita), baixa como na partida: na mão onde a animação deixa (hold.gd, pistol_one)
+		var P := HOLD.pistol_one(_sk, fwd, fwd, 0.0)
+		B = P.b
+		grip = P.o
+		dir = P.dir
+		right = B.x
+		p1_pole = P.pole
 	else:
 		var sh := _bw("RightArm")
-		var chest := (sh + _bw("LeftArm")) * 0.5
-		if pistol:
-			dir = (fwd * cos(0.42) - up * sin(0.42)).normalized()
-		else:
-			dir = (fwd.rotated(up, HOLD.LOW_YAW) * cos(0.65) - up * sin(0.65)).normalized()
+		dir = (fwd.rotated(up, HOLD.LOW_YAW) * cos(0.65) - up * sin(0.65)).normalized()
 		right = dir.cross(up).normalized()
 		var wup := right.cross(dir).normalized()
 		B = Basis(right, wup, -dir)
-		if pistol:
-			grip = chest + dir * 0.34 - wup * 0.06 + right * 0.02
-		else:
-			# coronha no ombro já girado; corpo largo: a mão e o pulso na frente da roupa
-			var pocket := HOLD.twisted(_sk, sh, HOLD.TWIST * float(h.amount)) - right * 0.06 - wup * 0.04 + dir * HOLD.BUTT_FWD
-			grip = pocket + dir * clampf(_stock, 0.12, 0.45) - up * HOLD.LOW_DROP
-			var cl: Array = HOLD.body_clear(_sk, String(ch.get_meta("ch", "m")), HOLD.TWIST * float(h.amount),
-				[grip, Transform3D(B, grip) * HOLD.RH_AT], [3.5, 3.0])
-			grip += (cl[1] as Vector3) * float(cl[0])
+		# coronha no ombro já girado; corpo largo: a mão e o pulso na frente da roupa
+		var pocket := HOLD.twisted(_sk, sh, HOLD.TWIST * float(h.amount)) - right * 0.06 - wup * 0.04 + dir * HOLD.BUTT_FWD
+		grip = pocket + dir * clampf(_stock, 0.12, 0.45) - up * HOLD.LOW_DROP
+		var cl: Array = HOLD.body_clear(_sk, String(ch.get_meta("ch", "m")), HOLD.TWIST * float(h.amount),
+			[grip, Transform3D(B, grip) * HOLD.RH_AT], [3.5, 3.0])
+		grip += (cl[1] as Vector3) * float(cl[0])
 	_gn.global_transform = Transform3D(B, grip)
 	var T := _gn.global_transform
 	h.twist = HOLD.TWIST if not pistol else 0.0
 	h.rh = T * HOLD.RH_AT
 	h.rdir = B * Vector3(-0.15, -0.45, -0.88).normalized()
 	h.racross = B * Vector3(0.0, -0.95, 0.3).normalized()
-	h.rpole = right * 0.7 - up
+	h.rpole = p1_pole if pistol else right * 0.7 - up
 	h.trigger_finger = true
 	h.rcurl = 1.0
 	h.lcurl = 1.0
@@ -642,19 +646,38 @@ func _armed(dt: float) -> void:
 		h.lacross = B * Vector3(0.0, -0.9, 0.4).normalized()
 	h.lpole = -right * 0.5 - up
 	if W.has("GA"):
-		h.weapon_grip(T, W, true)
+		h.weapon_grip(T, W, not pistol)
 	if sight and pistol and not W.has("GA"):
 		var dn := B.y * 0.028                     # pistola antiga na mira: as mãos um pouco abaixo, deixando ver as miras
 		h.rh -= dn
 		h.lh -= dn
 	h.right_on = true
-	h.left_on = true
+	h.left_on = not pistol                        # pistola: a mão esquerda solta
 	h.pitch = asin(clampf(dir.y, -1.0, 1.0)) if sight else 0.0
 	if h.pitch < 0.0:
 		h.pitch *= 0.6
 	h.side = right
 	h.hide_head = sight
 	h.amount = move_toward(float(h.amount), 1.0, dt * 8.0)
+
+## mira da pistola com o personagem: a câmera não desenha o corpo, só a arma e a mira (como na partida, gun.gd
+## _pistol_view); a roupa trocada também vai para a camada do corpo
+const BODY_LAYER := 1 << 18
+var _body_off := false
+func _body_cam(on: bool) -> void:
+	if cam == null:
+		return
+	if on and ch != null:
+		_body_layer(ch)
+	if on != _body_off:
+		_body_off = on
+		cam.cull_mask = (cam.cull_mask & ~BODY_LAYER) if on else (cam.cull_mask | BODY_LAYER)
+
+static func _body_layer(n: Node) -> void:
+	for c in n.get_children():
+		if c is VisualInstance3D and (c as VisualInstance3D).layers == 1:
+			(c as VisualInstance3D).layers = BODY_LAYER
+		_body_layer(c)
 
 ## mira de ferro (gun.gd _iron_pose): o olho atrás da alça, com a alça, a massa e o centro da vista na mesma linha
 func _iron(cb: Basis, eye: Vector3) -> Dictionary:

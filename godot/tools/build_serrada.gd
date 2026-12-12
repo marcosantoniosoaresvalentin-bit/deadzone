@@ -342,18 +342,35 @@ func _run() -> void:
 	common.add(barrels())
 	common.add(collar())
 	common.add(forend())
-	common.add(rail(-8.6, -0.8))
 	print("peças prontas em ", Time.get_ticks_msec() - t0, " ms")
 	var up := Part.new()
 	up.add(common)
+	up.add(rail(-8.6, -0.8))
 	up.add(rear_sight(false))
 	up.add(front_sight(false))
 	# com a holográfica: as duas miras deitam
 	var fo := Part.new()
 	fo.add(common)
+	fo.add(rail(-8.6, -0.8))
 	fo.add(rear_sight(true))
 	fo.add(front_sight(true))
 	var mat := material()
+	if OS.get_cmdline_user_args().has("--sem-miras"):
+		# lendária com mira especial (scripts/gun_skin.gd): a mesma arma sem a alça e a massa, em <OUT>_s.res, e sem o
+		# trilho curto também (de trás, colado no olho, ele parecia uma alça); com a holográfica, <OUT>_sf.res com o trilho.
+		# Antes confere se o gerador ainda faz o mesmo modelo que está salvo
+		var ref_sm: ArrayMesh = load(OUT)
+		var up_sm: ArrayMesh = await finish(up, mat, 20.0, 0.35)
+		var sm_sm: ArrayMesh = await finish(common, mat, 20.0, 0.35)
+		print("SEM MIRAS ", OUT, " vértices ", up_sm.surface_get_array_len(0), " / salvo ", ref_sm.surface_get_array_len(0),
+			" aabb igual ", up_sm.get_aabb().is_equal_approx(ref_sm.get_aabb()), " -> sem miras ", sm_sm.surface_get_array_len(0))
+		ResourceSaver.save(sm_sm, OUT.replace(".res", "_s.res"), ResourceSaver.FLAG_COMPRESS)
+		var sf_sm := Part.new()
+		sf_sm.add(common)
+		sf_sm.add(rail(-8.6, -0.8))
+		ResourceSaver.save(await finish(sf_sm, mat, 20.0, 0.35), OUT.replace(".res", "_sf.res"), ResourceSaver.FLAG_COMPRESS)
+		quit()
+		return
 	var m1: ArrayMesh = await finish(up, mat, 20.0, 0.35)
 	var m2: ArrayMesh = await finish(fo, mat, 20.0, 0.35)
 	ResourceSaver.save(m1, OUT, ResourceSaver.FLAG_COMPRESS)
