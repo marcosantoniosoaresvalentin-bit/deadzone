@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Excluir conta · DEADZONE</title>
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<main class="cartao">
+  <div class="logo">Deadzone</div>
+  <h1>Excluir conta e dados</h1>
+  <p id="msg">Isso apaga a sua conta do DEADZONE e todo o progresso salvo na nuvem (nível, moedas, roupas, armas e
+    o resto do perfil). Não dá para desfazer. Primeiro entre com a conta Google que você usa no jogo.</p>
+  <button id="btn" class="google" type="button">Entrar com Google</button>
+  <div id="passo2" hidden>
+    <p>Conta: <b id="quem"></b></p>
+    <button id="apagar" class="vermelho" type="button">Excluir a conta e o progresso</button>
+  </div>
+  <div id="pronto" hidden>
+    <div class="check">✓</div>
+    <p>Conta excluída. O progresso salvo na nuvem foi apagado.</p>
+  </div>
+  <p class="mini">Também dá para excluir dentro do jogo: Configurações → Conta e Avisos → Excluir conta.
+    Dúvidas: <a href="contato.html">Fale conosco</a>.</p>
+</main>
+<script type="module">
+import { CFG, FS, entrarGoogle, erroTexto } from "./fb.js";
+const $ = (id) => document.getElementById(id);
+let user = null;
+$("btn").addEventListener("click", async () => {
+  $("btn").disabled = true;
+  try {
+    user = await entrarGoogle();
+    $("btn").hidden = true;
+    $("quem").textContent = (user.displayName || "") + (user.email ? " (" + user.email + ")" : "");
+    $("passo2").hidden = false;
+  } catch (e) {
+    $("btn").disabled = false;
+    $("msg").textContent = erroTexto(e);
+  }
+});
+$("apagar").addEventListener("click", async () => {
+  if (!confirm("Tem certeza? A conta e todo o progresso salvo na nuvem serão apagados para sempre.")) return;
+  $("apagar").disabled = true;
+  try {
+    const tok = await user.getIdToken(true);
+    const r1 = await fetch(FS + "perfis/" + user.uid + "?key=" + CFG.apiKey, { method: "DELETE", headers: { "Authorization": "Bearer " + tok } });
+    if (!r1.ok) throw new Error("progresso (" + r1.status + ")");
+    const r2 = await fetch("https://identitytoolkit.googleapis.com/v1/accounts:delete?key=" + CFG.apiKey, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ idToken: tok }) });
+    if (!r2.ok) throw new Error("conta (" + r2.status + ")");
+    $("passo2").hidden = true;
+    $("msg").hidden = true;
+    $("pronto").hidden = false;
+  } catch (e) {
+    $("apagar").disabled = false;
+    $("msg").textContent = "Não deu certo (" + e.message + "). Tente de novo.";
+  }
+});
+</script>
+</body>
+</html>

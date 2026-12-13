@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Política de privacidade · DEADZONE</title>
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<nav class="menu"><a href="index.html">Início</a><a href="privacidade.html">Privacidade</a><a href="termos.html">Termos de uso</a><a href="excluir.html">Excluir conta</a><a href="contato.html">Fale conosco</a></nav>
+<main class="texto">
+<div class="logo">Deadzone</div>
+<h1>Política de privacidade</h1>
+<p class="data">Última atualização: 13 de dezembro de 2026</p>
+<p>O DEADZONE é um jogo de tiro de batalha real para celular, feito por um desenvolvedor independente ("nós").
+Esta política explica quais dados o jogo usa, para quê e como você pode pedir a exclusão.</p>
+
+<h2>1. Dados que ficam no seu celular</h2>
+<p>O jogo guarda no próprio aparelho o seu perfil (nome no jogo, ID do jogador, nível, experiência, moedas, itens,
+roupas, armas, progresso do passe e das missões e estatísticas como vitórias e abates), as suas configurações e as
+denúncias que você fizer. Sem a conta Google, esses dados não saem do celular.</p>
+
+<h2>2. Conta Google (opcional)</h2>
+<p>Se você tocar em "Entrar com Google", usamos o Firebase Authentication, do Google, para identificar a sua conta.
+O Firebase guarda o identificador da conta, o nome e o e-mail da conta Google e as datas de criação e do último
+acesso. No jogo usamos só o nome, para mostrar qual conta está ligada. O e-mail não aparece para outros jogadores.</p>
+
+<h2>3. Progresso salvo na nuvem</h2>
+<p>Com a conta Google, uma cópia do seu perfil do jogo fica guardada no Cloud Firestore, do Google, ligada à sua
+conta. Isso serve para você recuperar o progresso em outro celular. Durante o login, um registro temporário liga o
+navegador ao jogo; ele é apagado logo depois que o jogo confirma o login.</p>
+
+<h2>4. Jogo online e chat</h2>
+<p>Nas partidas online, no saguão e no chat, o jogo troca mensagens com os outros jogadores por um servidor MQTT
+público (broker.emqx.io, da EMQ Technologies). Essas mensagens levam o seu nome no jogo, o seu ID de jogador, a
+aparência do personagem, a posição e as ações na partida, a pontuação e o ranking e o que você escreve no chat.
+Como o servidor é público, trate o que você escreve no chat como público e não compartilhe dados pessoais.</p>
+
+<h2>5. Atualizações</h2>
+<p>Para baixar atualizações, o jogo acessa o GitHub (GitHub, Inc.). Como em qualquer acesso à internet, esses
+servidores recebem dados técnicos da conexão, como o endereço IP.</p>
+
+<h2>6. O que não fazemos</h2>
+<ul>
+<li>Não vendemos seus dados.</li>
+<li>Não mostramos anúncios e não usamos rastreamento de publicidade.</li>
+<li>Não pedimos localização, contatos, câmera, microfone nem arquivos do celular. O jogo só usa a internet.</li>
+</ul>
+
+<h2>7. Para que usamos os dados</h2>
+<p>Para o jogo funcionar (salvar o progresso, partidas online, chat e ranking), para recuperar o progresso em outro
+aparelho e para segurança e combate a trapaças e abusos. A base legal é a execução do serviço que você pediu ao
+jogar e, no caso da conta Google, o seu consentimento ao entrar.</p>
+
+<h2>8. Com quem compartilhamos</h2>
+<p>Só com os serviços citados acima (Google/Firebase, EMQ Technologies e GitHub), que processam os dados para o jogo
+funcionar, e com autoridades quando a lei exigir.</p>
+
+<h2>9. Por quanto tempo guardamos</h2>
+<p>O progresso na nuvem fica guardado até você excluir a conta. Os dados no celular ficam até você desinstalar o
+jogo ou apagar os dados do aplicativo.</p>
+
+<h2>10. Como excluir a conta e os dados</h2>
+<p>No jogo: Configurações → Conta e Avisos → Excluir conta. Pela internet: na página
+<a href="excluir.html">Excluir conta</a>. As duas formas apagam a conta e todo o progresso salvo na nuvem na hora.
+Você também pode pedir pelo <a href="contato.html">Fale conosco</a>.</p>
+
+<h2>11. Seus direitos</h2>
+<p>Pela Lei Geral de Proteção de Dados (LGPD), você pode pedir para confirmar se tratamos seus dados, acessar,
+corrigir, excluir e saber com quem eles foram compartilhados. É só falar com a gente pelo
+<a href="contato.html">Fale conosco</a>.</p>
+
+<h2>12. Crianças</h2>
+<p>O DEADZONE não é destinado a menores de 13 anos.</p>
+
+<h2>13. Segurança</h2>
+<p>As conexões com o Firebase, o servidor do jogo online e o GitHub são criptografadas. No Firestore, as regras só
+deixam cada conta ler e gravar o próprio progresso.</p>
+
+<h2>14. Mudanças nesta política</h2>
+<p>Quando esta política mudar, a data lá em cima será atualizada.</p>
+
+<h2>15. Contato</h2>
+<p>Veja a página <a href="contato.html">Fale conosco</a>.</p>
+</main>
+</body>
+</html>

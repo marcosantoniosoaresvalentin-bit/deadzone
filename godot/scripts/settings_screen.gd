@@ -1,7 +1,7 @@
 ## CONFIGURAÇÕES (tela cheia, por cima do lobby), visual próprio do jogo: fundo grafite com faixas
 ## vermelhas na diagonal, título no alto, menu de seções na esquerda e as opções no meio.
 ## Seções: Controles (abas Básico e Avançado, as duas com o Editar HUD), Sensibilidade, Gráficos e Som, Idiomas,
-## Conta e Avisos.
+## Conta e Avisos (com a conta Google, conta.gd).
 ## Cada opção vale na hora e fica salva no perfil (Game.settings / Game.sel). "Redefinir" volta a seção
 ## para o padrão.
 extends CanvasLayer
@@ -94,6 +94,10 @@ func _ready() -> void:
 	tl.size = Vector2(420, 80)
 	tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_toast.modulate.a = 0.0
+	# conta Google: quando entra, sai ou salva, a parte da conta se redesenha
+	var C := get_tree().root.get_node_or_null("Conta")
+	if C:
+		C.mudou.connect(_conta_mudou)
 	show_section("controles")
 
 ## faixas vermelhas na diagonal (cantos) e a coluna escura do menu
@@ -210,6 +214,7 @@ func show_section(k: String) -> void:
 					_soon()
 					show_section("idioma"))
 		"conta":
+			_conta_rows()
 			_head("Conta")
 			_info("user", "Nome", String(Game.profile.name))
 			var idrow := _info("copy", "ID do jogador (tocar copia)", String(Game.profile.id))
@@ -217,9 +222,12 @@ func show_section(k: String) -> void:
 			_info("medal", "Patente", load("res://scripts/ranks.gd").title(int(Game.profile.level)))
 			_info("check", "Versão do jogo", "%s (%d)" % [str(Game.version.get("name", "?")), int(Game.version.get("build", 0))])
 			_head("Avisos")
-			for a in ["Termos de uso", "Política de privacidade", "Fale conosco"]:
-				var r := _info("doc", a, "›")
-				DZUI.hit(r, _soon)
+			# páginas do site do jogo (site/ no GitHub Pages); dá para mudar o texto sem atualizar o jogo
+			var site: String = load("res://scripts/conta.gd").SITE
+			for a in [["Termos de uso", "termos.html"], ["Política de privacidade", "privacidade.html"], ["Fale conosco", "contato.html"]]:
+				var r := _info("doc", a[0], "›")
+				var url: String = site + a[1]
+				DZUI.hit(r, func(): OS.shell_open(url))
 	_fit_body()
 	bscroll.scroll_vertical = 0
 
@@ -404,14 +412,66 @@ func _info(icon: String, txt: String, val: String) -> Panel:
 ## linha do Editar HUD, em destaque (borda vermelha): abre a tela com o HUD da partida (hud_editor.gd)
 func _hud_row() -> void:
 	var r := _info("edit", "Editar HUD", "Editar  ›")
+	_destaque(r)
+	DZUI.hit(r, _open_hud_editor)
+	_y += 6.0
+
+## linha em destaque: fundo vinho e borda vermelha
+func _destaque(r: Panel) -> void:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(0.16, 0.035, 0.045, 0.92)
 	sb.border_color = RED
 	sb.set_border_width_all(2)
 	sb.set_corner_radius_all(4)
 	r.add_theme_stylebox_override("panel", sb)
-	DZUI.hit(r, _open_hud_editor)
-	_y += 6.0
+
+## Conta Google (conta.gd): entrar abre o navegador; depois mostra a conta, se o progresso está salvo na nuvem,
+## e as opções de sair e excluir
+func _conta_rows() -> void:
+	var C := get_tree().root.get_node_or_null("Conta")
+	if C == null:
+		return
+	_head("Conta Google")
+	if C.estado == "esperando":
+		var r := _info("globe", "Entrando pelo navegador…", "Cancelar  ›")
+		DZUI.hit(r, C.cancelar)
+	elif C.estado != "":
+		_info("globe", "Conta Google", "Aguarde…")
+	elif not C.logado():
+		var r := _info("user", "Salvar o progresso na conta Google", "Entrar  ›")
+		_destaque(r)
+		DZUI.hit(r, C.entrar)
+	else:
+		_info("user", "Conta Google", C.nome())
+		if C.nuvem == "expirou":
+			var r := _info("alert", "Entre de novo para salvar na nuvem", "Entrar  ›")
+			_destaque(r)
+			DZUI.hit(r, C.entrar)
+		else:
+			_info("check", "Progresso na nuvem", {"salvo": "Salvo", "salvando": "Salvando…", "erro": "Sem conexão"}.get(C.nuvem, "…"))
+		var s := _info("back", "Sair da conta", "›")
+		DZUI.hit(s, _confirm_sair)
+		var x := _info("close", "Excluir conta", "›")
+		DZUI.hit(x, _confirm_excluir)
+	_y += 10.0
+
+func _conta_mudou() -> void:
+	if sec == "conta":
+		show_section("conta")
+
+func _confirm_sair() -> void:
+	var C := get_tree().root.get_node_or_null("Conta")
+	C.perguntar("SAIR DA CONTA?", "Seu progresso continua salvo na conta Google. Neste celular o jogo volta para um perfil novo; para ter tudo de volta, é só entrar de novo.",
+		"SAIR", "CANCELAR", func(ok: bool):
+			if ok:
+				C.sair())
+
+func _confirm_excluir() -> void:
+	var C := get_tree().root.get_node_or_null("Conta")
+	C.perguntar("EXCLUIR CONTA?", "Apaga a conta e todo o progresso salvo na nuvem (nível, moedas, roupas e armas). Não dá para desfazer. Neste celular o jogo volta para um perfil novo.",
+		"EXCLUIR", "CANCELAR", func(ok: bool):
+			if ok:
+				C.excluir())
 
 func _open_hud_editor() -> void:
 	add_child(load("res://scripts/hud_editor.gd").new())

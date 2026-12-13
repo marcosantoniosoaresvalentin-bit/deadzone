@@ -62,10 +62,9 @@ static func init() -> void:
 	music.name = "Musica"
 	tree().root.add_child.call_deferred(music)
 	# conta Google e progresso salvo na nuvem (conta.gd)
-	if ResourceLoader.exists("res://scripts/conta.gd"):
-		var ct: Node = load("res://scripts/conta.gd").new()
-		ct.name = "Conta"
-		tree().root.add_child.call_deferred(ct)
+	var ct: Node = load("res://scripts/conta.gd").new()
+	ct.name = "Conta"
+	tree().root.add_child.call_deferred(ct)
 
 static func tree() -> SceneTree:
 	return Engine.get_main_loop() as SceneTree

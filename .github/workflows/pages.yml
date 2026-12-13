@@ -1,8 +1,10 @@
 name: Publicar no GitHub Pages
 
+# site do jogo (pasta site/): login com Google, política de privacidade, termos, contato e excluir conta
 on:
   push:
     branches: [main]
+    paths: ["site/**", ".github/workflows/pages.yml"]
   workflow_dispatch:
 
 permissions:
@@ -22,13 +24,9 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-      - run: node tools/build.mjs
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: dist/web
+          path: site
       - id: deployment
         uses: actions/deploy-pages@v4
