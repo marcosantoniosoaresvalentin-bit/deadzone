@@ -1,5 +1,5 @@
 ## Estado global do jogo: perfil do jogador, escolhas do lobby, configurações e troca de telas.
-## Tudo fica salvo no celular (user://perfil.json).
+## Tudo fica salvo no celular (user://perfil.json) e, com a conta Google, também na nuvem (conta.gd).
 ##
 ## É uma classe (não um "autoload"): só é carregada DEPOIS que a tela de abertura instala a atualização
 ## baixada — assim a atualização também consegue trocar este arquivo.
@@ -11,10 +11,12 @@ extends RefCounted
 
 const SAVE0 := "user://perfil.json"
 static var SAVE := SAVE0     # teste no computador: --perfil=nome usa outro arquivo (dois jogadores na mesma máquina)
-static var profile := {
+## perfil de quem começa agora (perfil novo ao sair da conta Google também parte daqui)
+const PROFILE0 := {
 	"name": "Jogador", "id": "", "level": 1, "xp": 0, "coins": 25, "pass_level": 1, "pass_xp": 0,
 	"rank_pts": 0, "gift_day": "", "wins": 0, "kills": 0, "matches": 0, "outfit": {"shirt": ""}, "pic": 0,
 }
+static var profile := PROFILE0.duplicate(true)
 static var sel := {"tab": "br", "map": "Ilha Zona Morta", "team": "squad", "ranked": true, "fill": true}
 static var settings := {"quality": -1, "sens": 70, "sens_fire": 70, "show_fps": true, "fps60": true, "music": 70, "master": 100, "fire_aux": 1, "fire_mode": 0, "run_mode": 1, "crouch_mode": 0, "swap_btn": 1, "interact_mode": 0, "btn_alpha": 0, "auto_pick_on": true, "auto_gear": true, "auto_pick": {}, "hud": {}, "ver_equip": true}
 static var version := {"build": 0, "name": "?"}
@@ -59,6 +61,11 @@ static func init() -> void:
 	music = load("res://scripts/music.gd").new()
 	music.name = "Musica"
 	tree().root.add_child.call_deferred(music)
+	# conta Google e progresso salvo na nuvem (conta.gd)
+	if ResourceLoader.exists("res://scripts/conta.gd"):
+		var ct: Node = load("res://scripts/conta.gd").new()
+		ct.name = "Conta"
+		tree().root.add_child.call_deferred(ct)
 
 static func tree() -> SceneTree:
 	return Engine.get_main_loop() as SceneTree
@@ -87,6 +94,10 @@ static func _load() -> void:
 			# a Ilha de Espera do Treinamento virou a Ilha de Passeio
 			if String(sel.get("map", "")) == "Ilha de Espera":
 				sel["map"] = ILHA_MAP
+	_after_load()
+
+## o que roda depois de carregar um perfil (do arquivo ou o que veio da nuvem): números, ID novo e liberações
+static func _after_load() -> void:
 	_fix_ints()
 	if profile.id == "":
 		var c := "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
@@ -433,6 +444,22 @@ static func save() -> void:
 	var f := FileAccess.open(SAVE, FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify({"profile": profile, "sel": sel, "settings": settings}))
+		f.close()
+	# conta Google: o perfil mudou, manda para a nuvem daqui a pouco (conta.gd)
+	var t := tree()
+	var c: Node = t.root.get_node_or_null("Conta") if t and t.root else null
+	if c:
+		c.salvou()
+
+## troca o perfil inteiro sem trocar o dicionário (quem guardou Game.profile continua vendo o certo): o progresso
+## que veio da conta Google, ou um perfil novo ({}: ID novo) ao sair da conta
+static func set_profile(p: Dictionary) -> void:
+	profile.clear()
+	profile.merge(PROFILE0.duplicate(true))
+	for k in p:
+		profile[k] = p[k]
+	_after_load()
+	save()
 
 static func quality() -> int:
 	if int(settings.quality) < 0:
