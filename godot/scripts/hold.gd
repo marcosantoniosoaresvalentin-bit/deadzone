@@ -22,6 +22,15 @@ var lcurl := 1.0
 var trigger_finger := true        # indicador direito esticado no gatilho
 var hide_head := false            # 1ª pessoa com as mãos: a cabeça encolhe (a câmera fica no lugar dela)
 var head_tilt := 0.0              # só pescoço e cabeça para trás (rad, + = queixo para cima): bebendo
+## mira de ferro com arma longa (0 a 1): o rosto encosta na coronha. A câmera fica no olho direito (player.gd
+## _eye_r_world) e a arma vem com ela: a cabeça desce para a frente e deita para a direita até a coronha chegar no
+## ombro, que sobe um pouco para ela (sem isso a arma passava pelo queixo e pelo pescoço, com a cabeça "para cima")
+var cheek := 0.0
+const CHEEK_SPINE := 0.12         # alto das costas para a frente (rad)
+const CHEEK_FLEX := 0.52          # pescoço para a frente (rad)
+const CHEEK_HEAD := 0.22          # cabeça voltando (rad): o rosto fica um pouco para baixo, olhando pela mira
+const CHEEK_ROLL := [0.28, 0.03]  # pescoço e cabeça deitando para a direita (rad)
+const CHEEK_SHRUG := 0.28         # ombro direito subindo para a coronha (rad)
 ## postura de atirador com arma longa: o tronco gira com o ombro esquerdo para a frente (rad); o pescoço e a cabeça
 ## voltam, então o olhar continua para onde se mira. Quem tem ombro largo e braço curto alcança o guarda-mão
 var twist := 0.0
@@ -233,6 +242,14 @@ var grip_r := 0.0394              # raio (m)
 var grip_h := 0.167               # altura (m)
 var grip_y := 0.072               # altura da lata (a partir do fundo) onde fica o meio da palma
 var grip_turn := 0.0              # gira a lata no próprio eixo (rad): o rótulo para onde se quer
+## granada/coquetel na mão direita (gun.gd e remote_arms.gd): [raio, altura da parte segurada, altura do meio da palma
+## (do fundo), giro no próprio eixo] em m e rad; o pano do coquetel fica para o lado de fora da mão
+const NADE_GRIP := {
+	"molotov": [0.044, 0.13, 0.065, 0.0],
+	"granada": [0.041, 0.13, 0.068, 0.0],
+	"fumaca": [0.046, 0.17, 0.08, 0.0],
+	"atordoante": [0.045, 0.14, 0.07, 0.0],
+}
 ## mão esquerda "solta" (abrir a lata): segue o antebraço com o punho pouco dobrado, o giro da mão é dividido
 ## com o antebraço e cada dedo tem a sua curvatura; o braço inteiro se mistura com a animação por "lweight"
 var lweight := 1.0                # 0 = braço esquerdo só da animação, 1 = no alvo
@@ -348,6 +365,22 @@ func _process_modification() -> void:
 			var i := _bone(sk, String(bw[0]))
 			if i >= 0:
 				_rot_global(sk, i, Quaternion(tax, twist * float(bw[1])))
+	if cheek > 0.001:
+		# rosto na coronha: girando no eixo da frente o lado direito desce (a orelha direita vai para o ombro)
+		var cs := (ib * side).normalized()
+		var cf := (ib * Vector3.UP.cross(side)).normalized()
+		var s2 := _bone(sk, "Spine2")
+		var ni := _bone(sk, "Neck")
+		var hi := _bone(sk, "Head")
+		var rs := _bone(sk, "RightShoulder")
+		if s2 >= 0:
+			_rot_global(sk, s2, Quaternion(cs, -float(tune.get("CS", CHEEK_SPINE)) * cheek))
+		if rs >= 0:
+			_rot_global(sk, rs, Quaternion(cf, -float(tune.get("CU", CHEEK_SHRUG)) * cheek))
+		if ni >= 0:
+			_rot_global(sk, ni, Quaternion(cf, float(tune.get("CRN", CHEEK_ROLL[0])) * cheek) * Quaternion(cs, -float(tune.get("CF", CHEEK_FLEX)) * cheek))
+		if hi >= 0:
+			_rot_global(sk, hi, Quaternion(cf, float(tune.get("CRH", CHEEK_ROLL[1])) * cheek) * Quaternion(cs, float(tune.get("CH", CHEEK_HEAD)) * cheek))
 	if band and band_cb.is_valid():
 		_left_part(sk, inv, ib)
 		band_cb.call(sk, 0)

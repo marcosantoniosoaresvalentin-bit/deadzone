@@ -141,6 +141,7 @@ var pager_node: Node3D       # pager.gd (a mão direita do personagem segura ele
 var _skel: Skeleton3D
 var _head_i := -1
 var _head_mod := Vector3.INF  # cabeça como aparece na tela (com a inclinação do tronco de hold.gd), no espaço do esqueleto
+var _head_pose := Transform3D()  # o osso da cabeça inteiro (com o giro) como aparece na tela, no espaço do esqueleto
 var _head_f := -10
 var _bag_on := 0             # nível da mochila que está nas costas do modelo (mochila.gd)
 var _eq_on := Vector2i(-1, -1)  # níveis do capacete e do colete vestidos no modelo (equip.gd)
@@ -588,7 +589,8 @@ func _skel_get() -> Skeleton3D:
 
 func _on_skel_updated() -> void:
 	if _head_i >= 0:
-		_head_mod = _skel.get_bone_global_pose(_head_i).origin
+		_head_pose = _skel.get_bone_global_pose(_head_i)
+		_head_mod = _head_pose.origin
 		_head_f = Engine.get_process_frames()
 
 ## cabeça no mundo como ela aparece na tela. Mirando para baixo o tronco inclina para a frente (hold.gd) e a cabeça vai
@@ -599,9 +601,9 @@ func _head_world() -> Vector3:
 	return _skel.global_transform * _skel.get_bone_global_pose(_head_i).origin
 
 ## usando um consumível ou com o pager na mão: 1ª pessoa com os braços do personagem.
-## Energético e analgésico ficam na 3ª pessoa (a animação deles também existe na 1ª, para quando o jogo
+## Energético, analgésico e bandagem ficam na 3ª pessoa (a animação deles também existe na 1ª, para quando o jogo
 ## ganhar a câmera de 1ª pessoa)
-const USE_TP := ["energetico", "analgesico", "galao", "pneu"]
+const USE_TP := ["energetico", "analgesico", "bandagem", "galao", "pneu"]
 func hands_fp() -> bool:
 	return (pager_on or (using != "" and not (using in USE_TP)) or mount_t > 0.0) and veh == null and air == Air.NONE and not downed and not dead
 
@@ -656,12 +658,25 @@ func _cam_ray_clamp() -> void:
 	if not h.is_empty():
 		arm.spring_length = maxf(0.0, a.distance_to(h.position as Vector3) - CAM_PAD)
 
+## olho direito no espaço do osso da cabeça (cm, como o esqueleto): no masculino é o osso do olho; os ossos dos olhos
+## da personagem ficaram uns 6 cm acima dos olhos de verdade (medidos na malha, tools/make_acessorios.py)
+const EYE_R := {"m": Vector3(10.92, 6.70, -3.19), "f": Vector3(6.55, 8.14, -2.95)}
+## olho direito no mundo, como aparece na tela (com a cabeça encolhida a escala sai, só o giro conta)
+func _eye_r_world() -> Vector3:
+	var hp: Transform3D = _head_pose if Engine.get_process_frames() - _head_f <= 2 else _skel.get_bone_global_pose(_head_i)
+	var e: Vector3 = EYE_R.get(String(model.get_meta("ch", "m")), EYE_R["m"])
+	return _skel.global_transform * (hp.origin + hp.basis.orthonormalized() * e)
+
 ## olho do personagem (um pouco à frente da cabeça), no espaço do jogador
 func _eye_local() -> Vector3:
 	var fwd := Vector3(-sin(yaw), 0, -cos(yaw))
 	if _skel_get() != null and _head_i >= 0:
 		var hp3 := _head_world()
-		if hands_fp() or (gun != null and gun.iron()):
+		if gun != null and gun.iron() and not hands_fp():
+			# mira de ferro: no olho direito, então a arma passa pela maçã do rosto direita com o rosto encostado na
+			# coronha (hold.gd cheek), e não por dentro do pescoço
+			return _eye_r_world() - global_position
+		if hands_fp():
 			# com o item nas mãos a câmera fica no lugar da cabeça (encolhida em hold.gd): os braços alcançam a frente.
 			# Olhando para baixo o olho gira com a cabeça (vai para a frente e desce) e o pescoço fica fora da tela
 			var dn := maxf(0.0, look_dn - pitch)

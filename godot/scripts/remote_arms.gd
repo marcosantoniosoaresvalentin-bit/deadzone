@@ -64,8 +64,9 @@ static func place(e: Dictionary, dt: float, show: bool) -> void:
 	var sh := _bw(sk, "RightArm")
 	var shl := _bw(sk, "LeftArm")
 	if not DZItems.WEAPONS.has(w):
-		_nade(h, hand, sh, shl, fwd, dc, dt)
+		_nade(h, hand, String(e.get("nade", "")), sh, shl, fwd, dc, dt)
 		return
+	h.grip_node = null
 	var W: Dictionary = DZItems.WEAPONS[w]
 	var pistol := String(W.kind) == "pistol"
 	# levanta e baixa a arma devagar, como o jogador faz (gun.gd)
@@ -142,28 +143,41 @@ static func place(e: Dictionary, dt: float, show: bool) -> void:
 	h.fingers = dc < FINGERS_D
 	h.amount = move_toward(float(h.amount), 1.0, dt * 6.0)
 
-## granada na mão direita na frente do peito, a esquerda perto dela (a mesma pose de gun.gd _place, parado)
-static func _nade(h, hand: MeshInstance3D, sh: Vector3, shl: Vector3, fwd: Vector3, dc: float, dt: float) -> void:
+## granada na mão (a mesma pose de gun.gd _place, parado): a mão direita fechada em volta dela na frente da barriga
+## (hold.gd põe o objeto na palma pelos ossos e fecha cada dedo nele) e o braço esquerdo solto, com a animação
+static func _nade(h, hand: MeshInstance3D, kind: String, sh: Vector3, shl: Vector3, fwd: Vector3, dc: float, dt: float) -> void:
 	var up := Vector3.UP
 	var chest := (sh + shl) * 0.5
 	var rt := fwd.cross(up).normalized()
-	var grip := chest + fwd * 0.3 - up * 0.12 + rt * 0.08
-	hand.global_transform = Transform3D(Basis(rt, up, rt.cross(up)), grip - up * 0.06)
-	h.rh = grip + up * 0.01
-	h.rdir = up.lerp(fwd, 0.3).normalized()
+	var GR: Array = HOLD.NADE_GRIP.get(kind, HOLD.NADE_GRIP.granada)
+	h.grip_r = GR[0]
+	h.grip_h = GR[1]
+	h.grip_y = GR[2]
+	h.grip_turn = GR[3]
+	var grip := chest + fwd * 0.25 + rt * 0.1 - up * 0.32
+	var ax := (up + fwd * 0.12).normalized()
+	var pm := -rt                                   # palma virada para o meio do corpo
+	# como gun.gd _can_hand / _can_basis: o pulso atrás da palma e o objeto em pé com o fundo no nó
+	var pn := (pm - ax * pm.dot(ax)).normalized()
+	var along := pn.cross(ax)
+	h.rh = grip + ax * float(GR[2]) - pn * (HOLD.GRIP_PALM + float(GR[0])) - along * float(h.hand_len) * HOLD.GRIP_AT
+	h.rdir = along
+	h.racross = -ax
+	var bx := (-pm - ax * (-pm).dot(ax)).normalized()
+	hand.global_transform = Transform3D(Basis(bx, ax, bx.cross(ax).normalized()), grip)
+	h.grip_node = hand
 	h.rpole = rt * 0.6 - up
-	h.racross = -fwd
-	h.lh = chest + fwd * 0.32 - up * 0.1 - rt * 0.12
+	h.lh = chest + fwd * 0.55 + up * 0.18 - rt * 0.14
 	h.ldir = fwd
 	h.lpole = -rt - up
-	h.lacross = up
+	h.lacross = (-up - rt).normalized()
 	h.lslide = 0.0
 	h.trigger_finger = false
 	h.rcurl = 0.9
-	h.lcurl = 0.15
+	h.lcurl = 0.45
 	h.right_on = true
 	h.left_on = true
-	h.lweight = 1.0
+	h.lweight = 0.0
 	h.wrist_line = 0.0
 	h.pitch = 0.0
 	h.side = rt

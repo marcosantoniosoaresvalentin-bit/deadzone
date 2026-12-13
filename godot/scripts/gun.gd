@@ -21,6 +21,7 @@ const FIRE = preload("res://scripts/fire.gd")
 const SHIELD = preload("res://scripts/shield.gd")
 const GunSkin = preload("res://scripts/gun_skin.gd")
 const LIGHT_T := 0.5            # molotov: tempo para acender o pano com o isqueiro
+const NADE_GRIP = HOLD.NADE_GRIP   # granada/coquetel na mão direita (medidas em hold.gd)
 
 var player
 var inv
@@ -455,7 +456,7 @@ func refresh() -> void:
 		_shown_id = "t:escudo"
 	elif throw_key != "":
 		wmesh.mesh = DZModels.item(throw_key)
-		wmesh.position = Vector3(0, -0.06, 0)
+		wmesh.position = Vector3.ZERO          # fundo no nó (a mão segura pela altura em NADE_GRIP)
 		wmesh.material_override = null
 		att_scope.mesh = null
 		att_muzzle.mesh = null
@@ -685,6 +686,7 @@ func _process_dz(dt: float) -> void:
 	hold.band = false
 	hold.rtwist = 0.0
 	hold.head_tilt = 0.0
+	hold.cheek = 0.0
 	hold.twist = 0.0
 	hold.lslide = 0.0
 	hold.ltip_on = 0.0
@@ -983,32 +985,45 @@ func _place(dt: float, armed: bool) -> void:
 	var B := Basis(right, wup, -dir)
 	var grip: Vector3
 	if throw_key != "":
-		# granada: parado fica na mão perto do peito; segurando o botão a mão vai para trás da cabeça
-		# (braço armado) e o outro braço aponta para onde vai jogar
+		# granada/coquetel: parado, a mão direita fechada em volta dele na frente da barriga e o braço esquerdo solto
+		# (com a animação); segurando o botão a mão vai para trás da cabeça (braço armado) e o braço esquerdo aponta
+		# para onde vai jogar. hold.gd põe o objeto na palma pelos ossos e fecha cada dedo nele, como a lata do
+		# energético (NADE_GRIP)
 		var hd := Vector3(dir.x, 0, dir.z).normalized()
 		var rt := hd.cross(up).normalized()
 		var cock: float = _cock
-		var g0 := chest + hd * 0.3 - up * 0.12 + rt * 0.08
-		var g1 := sh + up * 0.16 - hd * 0.16 + rt * 0.06
+		var GR: Array = NADE_GRIP.get(throw_key, NADE_GRIP.granada)
+		hold.grip_r = GR[0]
+		hold.grip_h = GR[1]
+		hold.grip_y = GR[2]
+		var g0 := chest + hd * 0.25 + rt * 0.1 - up * 0.32
+		var g1 := sh + up * 0.08 - hd * 0.17 + rt * 0.07
 		grip = g0.lerp(g1, cock)
-		B = Basis(rt, up, rt.cross(up))
-		wnode.global_transform = Transform3D(B, grip)
-		hold.rh = grip + up * 0.01
-		hold.rdir = up.lerp(hd, 0.3).normalized()
+		var ax := (up + hd * lerpf(0.12, -0.2, cock)).normalized()
+		var pm := (-rt).slerp(hd, cock)             # palma virada para o meio do corpo; armado, para a frente
+		var H := _can_hand(grip, ax, pm)
+		wnode.global_transform = Transform3D(_can_basis(ax, pm), grip)
+		hold.grip_node = wnode
+		hold.grip_turn = GR[3]
+		hold.rh = H[0]
+		hold.rdir = H[1]
+		hold.racross = H[2]
 		hold.rpole = (rt - up * 0.6).lerp(rt * 0.6 - up, 1.0 - cock)
-		hold.lh = (chest + hd * 0.32 - up * 0.1 - rt * 0.12).lerp(chest + hd * 0.55 + up * 0.18 - rt * 0.14, cock)
+		hold.lh = chest + hd * 0.55 + up * 0.18 - rt * 0.14
 		hold.ldir = hd
+		hold.lacross = (-up - rt).normalized()
+		hold.lweight = cock
 		if throw_key == "molotov" and cook_t >= 0.0 and _lit_t < LIGHT_T:
-			# acendendo: garrafa na frente do peito, a outra mão com o isqueiro embaixo do pano
+			# acendendo: a outra mão vem com o isqueiro embaixo do pano e volta
 			var k := sin(clampf(_lit_t / LIGHT_T, 0.0, 1.0) * PI)
-			hold.lh = grip + up * (0.12 + 0.03 * k) - rt * 0.07 + hd * 0.03
+			hold.lh = grip + ax * (0.18 + 0.03 * k) - rt * 0.08 + hd * 0.03
 			hold.ldir = rt
+			hold.lacross = -up
+			hold.lweight = maxf(cock, smoothstep(0.0, 0.6, k))
 		hold.lpole = -rt - up
-		hold.racross = -hd
-		hold.lacross = up
 		hold.trigger_finger = false
 		hold.rcurl = 0.9
-		hold.lcurl = 0.15
+		hold.lcurl = lerpf(0.45, 0.3, cock)
 		hold.right_on = true
 		hold.left_on = true
 		hold.pitch = 0.0
@@ -1209,6 +1224,9 @@ func _place(dt: float, armed: bool) -> void:
 	if pistol:
 		hold.lweight = p1_left
 	hold.pitch = HOLD.aim_pitch(dir.y, aim_w)     # para baixo: só uma leve curvatura
+	# mira de ferro com arma longa: o rosto na coronha (a câmera vai junto, então ele fica nela também manejando o
+	# ferrolho da Kar98: quem sai um pouco do rosto é a arma, _iron_pose)
+	hold.cheek = 0.0 if pistol else smoothstep(0.0, 1.0, iron_w)
 	hold.side = right
 	hold.amount = move_toward(hold.amount, 1.0, dt * 8.0)
 
@@ -4944,9 +4962,9 @@ func _throw_tick(dt: float, armed: bool) -> void:
 		if throw_key == "molotov":
 			_lit_t += dt
 			if _lit_t > 0.12 and _lit_t < LIGHT_T and not is_instance_valid(_lighter):
-				_lighter = FIRE.flame(wnode, Vector3(-0.05, 0.15, 0.02), 0.18)
+				_lighter = FIRE.flame(wnode, Vector3(-0.05, 0.21, 0.02), 0.18)
 			if _lit_t >= LIGHT_T and not is_instance_valid(_hand_fire):
-				_hand_fire = FIRE.flame(wnode, Vector3(0, 0.21, 0), 0.8)
+				_hand_fire = FIRE.flame(wnode, Vector3(0, 0.27, 0), 0.8)
 				if is_instance_valid(_lighter):
 					_lighter.queue_free()
 		if cook_t >= NADE.FUSE:
