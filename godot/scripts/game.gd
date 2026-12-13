@@ -115,10 +115,18 @@ static func _fix_ints() -> void:
 	var M = profile.get("mis")
 	if M is Dictionary:
 		for t in M:
-			if M[t] is Dictionary:
-				for k in ["got", "box"]:
-					if M[t].has(k):
-						M[t][k] = ints(M[t][k])
+			if t == "tot" or not (M[t] is Dictionary):
+				continue                     # em "tot", "box" é o contador de caixas saqueadas, não uma lista
+			for k in ["got", "box"]:
+				if M[t].has(k):
+					M[t][k] = ints(M[t][k])
+		# perfis salvos entre a 0.99.142 e a 0.99.144: o contador "box" dos totais virou lista e as missões
+		# paravam de contar no fim da partida; o que não for número volta a zero
+		var T = M.get("tot")
+		if T is Dictionary:
+			for k in T.keys():
+				if not (T[k] is int or T[k] is float):
+					T[k] = 0
 	var R = profile.get("rank_claim")
 	if R is Dictionary:
 		for s in R:

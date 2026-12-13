@@ -161,7 +161,11 @@ static func _total(k: String) -> int:
 		"hs": return int(P.get("hs", 0))
 		"dist": return int(P.get("dist_total", 0))
 		"dmg": return int(P.get("dmg_total", 0))
-	return int(tot.get(k, 0))
+	return _n(tot.get(k, 0))
+
+## número guardado no perfil (o que não for número conta como zero)
+static func _n(x) -> int:
+	return int(x) if x is int or x is float else 0
 
 ## estrelas da aba (só das missões já recebidas)
 static func stars(tab: String) -> int:
@@ -232,11 +236,11 @@ static func record(st: Dictionary, win: bool) -> void:
 	}
 	# tempo: guarda os segundos que sobram para a próxima partida
 	var tot: Dictionary = M["tot"]
-	var secs := int(tot.get("time_s", 0)) + int(st.get("time", 0))
+	var secs := _n(tot.get("time_s", 0)) + int(st.get("time", 0))
 	v["time"] = secs / 60
 	tot["time_s"] = secs % 60
 	for k in ["drive", "rev", "heal", "medkit", "box", "air"]:
-		tot[k] = int(tot.get(k, 0)) + int(v[k])
+		tot[k] = _n(tot.get(k, 0)) + int(v[k])
 	for t in ["d", "w"]:
 		var T: Dictionary = M[t]
 		var L: Array = T.list
