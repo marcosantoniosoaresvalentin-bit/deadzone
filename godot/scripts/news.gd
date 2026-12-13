@@ -23,10 +23,11 @@ static func cards() -> Array:
 	tx += ". Libere por %d Moedas DZ." % BP.DEAD_PRICE
 	out.append({"tag": "NOVA TEMPORADA", "title": "DEAD PASS", "sub": String(s.get("name", "")),
 		"text": tx, "img": "res://assets/ui/novidades/passe.png", "cta": "ENTRAR NO PASSE", "go": "_pass"})
-	# 2) personagem feminina
-	out.append({"tag": "NOVIDADE", "title": "NOVA PERSONAGEM", "sub": "",
-		"text": "A primeira personagem feminina chegou. Escolha com quem você quer jogar na tela de personagens.",
-		"img": "res://assets/ui/novidades/personagem.png", "cta": "VER PERSONAGENS", "go": "_characters"})
+	# 2) personagem feminina (só quando ela está no jogo: DZChar.KINDS)
+	if "f" in DZChar.KINDS:
+		out.append({"tag": "NOVIDADE", "title": "NOVA PERSONAGEM", "sub": "",
+			"text": "A primeira personagem feminina chegou. Escolha com quem você quer jogar na tela de personagens.",
+			"img": "res://assets/ui/novidades/personagem.png", "cta": "VER PERSONAGENS", "go": "_characters"})
 	# 3) amigos
 	out.append({"tag": "NOVIDADE", "title": "AMIGOS", "sub": "",
 		"text": "Tela de amigos nova: convide para a equipe, responda pedidos e encontre quem jogou com você.",

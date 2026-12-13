@@ -8,8 +8,9 @@ static var _fem: PackedScene = null
 static var _scale_ok := false
 static var _pele_ok := false
 
-## personagens disponíveis: "m" (masculino) e "f" (feminina)
-const KINDS := ["m", "f"]
+## personagens disponíveis: por enquanto só "m" (masculino). A feminina ("f") está fora do jogo: a malha dela é
+## pesada demais para celular fraco (cada boneca animada guarda uma cópia própria dos vértices). Para voltar: ["m", "f"]
+const KINDS := ["m"]
 
 ## personagem escolhido no perfil
 static func mine() -> String:
@@ -17,6 +18,8 @@ static func mine() -> String:
 	return k if k in KINDS else "m"
 
 static func make(kind := "m") -> Node3D:
+	if not kind in KINDS:
+		kind = "m"       # quem escolheu a feminina (perfil antigo, jogador online de versão antiga) aparece masculino
 	if kind == "f" and not _scale_ok:
 		make("m").free()      # a escala vem sempre do masculino (os dois estão em centímetros)
 	if _scene == null:

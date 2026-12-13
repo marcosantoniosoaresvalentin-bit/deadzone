@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://7x5do6fgo31o"
-path="res://.godot/imported/pager_pager_0.jpg-b92e6d9fc276849f45962c86794029d7.ctex"
+path.s3tc="res://.godot/imported/pager_pager_0.jpg-b92e6d9fc276849f45962c86794029d7.s3tc.ctex"
+path.etc2="res://.godot/imported/pager_pager_0.jpg-b92e6d9fc276849f45962c86794029d7.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "a451c06b790190e712fdb51141808f1e"
@@ -14,13 +16,15 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/pager/pager_pager_0.jpg"
-dest_files=["res://.godot/imported/pager_pager_0.jpg-b92e6d9fc276849f45962c86794029d7.ctex"]
+dest_files=["res://.godot/imported/pager_pager_0.jpg-b92e6d9fc276849f45962c86794029d7.s3tc.ctex", "res://.godot/imported/pager_pager_0.jpg-b92e6d9fc276849f45962c86794029d7.etc2.ctex"]
 
 [params]
 
-compress/mode=1
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
+compress/uastc_level=0
+compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
@@ -28,6 +32,10 @@ mipmaps/generate=true
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""
+process/channel_remap/red=0
+process/channel_remap/green=1
+process/channel_remap/blue=2
+process/channel_remap/alpha=3
 process/fix_alpha_border=true
 process/premult_alpha=false
 process/normal_map_invert_y=false

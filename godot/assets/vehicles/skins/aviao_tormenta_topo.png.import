@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://n5sot6xja0o4"
-path="res://.godot/imported/aviao_tormenta_topo.png-6d02b597f9a3b70e056fe54248cb7580.ctex"
+path.s3tc="res://.godot/imported/aviao_tormenta_topo.png-6d02b597f9a3b70e056fe54248cb7580.s3tc.ctex"
+path.etc2="res://.godot/imported/aviao_tormenta_topo.png-6d02b597f9a3b70e056fe54248cb7580.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/vehicles/skins/aviao_tormenta_topo.png"
-dest_files=["res://.godot/imported/aviao_tormenta_topo.png-6d02b597f9a3b70e056fe54248cb7580.ctex"]
+dest_files=["res://.godot/imported/aviao_tormenta_topo.png-6d02b597f9a3b70e056fe54248cb7580.s3tc.ctex", "res://.godot/imported/aviao_tormenta_topo.png-6d02b597f9a3b70e056fe54248cb7580.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

@@ -86,8 +86,8 @@ var prof_us := 0.0          # tempo gasto pelos bots por quadro (média, micross
 var _made := 0              # quantos bots já foram montados (a ordem é a mesma em todos os aparelhos)
 
 func _make(rng: RandomNumberGenerator) -> Dictionary:
-	# 1 em cada 3 bots é a personagem feminina (pela ordem de criação: igual para todos no online)
-	var kind := "f" if _made % 3 == 1 else "m"
+	# 1 em cada 3 bots é a personagem feminina, quando ela está no jogo (pela ordem de criação: igual para todos no online)
+	var kind := "f" if _made % 3 == 1 and "f" in DZChar.KINDS else "m"
 	_made += 1
 	var b := DZChar.make(kind)
 	add_child(b)

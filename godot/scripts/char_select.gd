@@ -111,9 +111,10 @@ func _build_right() -> void:
 	var h := _vs.y - top - 112.0
 	var gap := 16.0
 	var cw := minf((w - gap) * 0.5, h * 0.78)
-	var x0 := _px + (w - (cw * 2 + gap)) * 0.5
-	for i in CHARS.size():
-		var C: Array = CHARS[i]
+	var lst := CHARS.filter(func(c): return String(c[0]) in DZChar.KINDS)
+	var x0 := _px + (w - (cw * lst.size() + gap * (lst.size() - 1))) * 0.5
+	for i in lst.size():
+		var C: Array = lst[i]
 		var card := Panel.new()
 		card.position = Vector2(x0 + i * (cw + gap), top)
 		card.size = Vector2(cw, h)
