@@ -10,8 +10,9 @@
 <main class="cartao">
   <div class="logo">Deadzone</div>
   <h1>Excluir conta e dados</h1>
-  <p id="msg">Isso apaga a sua conta do DEADZONE e todo o progresso salvo na nuvem (nível, moedas, roupas, armas e
-    o resto do perfil). Não dá para desfazer. Primeiro entre com a conta Google que você usa no jogo.</p>
+  <p id="msg">Isso apaga a sua conta do DEADZONE, o seu nome de jogador e todo o progresso salvo na nuvem (nível,
+    moedas, roupas, armas e o resto do perfil). Não dá para desfazer. Primeiro entre com a conta Google que você usa
+    no jogo.</p>
   <button id="btn" class="google" type="button">Entrar com Google</button>
   <div id="passo2" hidden>
     <p>Conta: <b id="quem"></b></p>
@@ -45,8 +46,19 @@ $("apagar").addEventListener("click", async () => {
   $("apagar").disabled = true;
   try {
     const tok = await user.getIdToken(true);
-    const r1 = await fetch(FS + "perfis/" + user.uid + "?key=" + CFG.apiKey, { method: "DELETE", headers: { "Authorization": "Bearer " + tok } });
+    const auth = { "Authorization": "Bearer " + tok };
+    // o nome do jogador (nomes/<chave>) fica livre para outro jogador
+    let chave = "";
+    const r0 = await fetch(FS + "perfis/" + user.uid + "?key=" + CFG.apiKey, { headers: auth });
+    if (r0.ok) {
+      const d = await r0.json();
+      chave = (d.fields && d.fields.chave && d.fields.chave.stringValue) || "";
+    }
+    const r1 = await fetch(FS + "perfis/" + user.uid + "?key=" + CFG.apiKey, { method: "DELETE", headers: auth });
     if (!r1.ok) throw new Error("progresso (" + r1.status + ")");
+    if (/^[a-z0-9][a-z0-9_]{2,13}$/.test(chave)) {
+      await fetch(FS + "nomes/" + chave + "?key=" + CFG.apiKey, { method: "DELETE", headers: auth }).catch(() => {});
+    }
     const r2 = await fetch("https://identitytoolkit.googleapis.com/v1/accounts:delete?key=" + CFG.apiKey, {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ idToken: tok }) });
     if (!r2.ok) throw new Error("conta (" + r2.status + ")");

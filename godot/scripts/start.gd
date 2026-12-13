@@ -3,7 +3,8 @@
 ## carrega o lobby em segundo plano; entra quando estiver pronto E com internet: sem conexão o jogo não entra
 ## (fica em "SEM CONEXÃO" e tenta de novo a cada RETRY s). A conexão é conferida no servidor das atualizações
 ## e, se ele falhar, num endereço de teste do Google (o servidor fora do ar não prende quem tem internet).
-## Pronto para entrar: quem ainda não tem conta (e não escolheu jogar sem conta) vê a tela de login (tela_login.gd).
+## Pronto para entrar: sem conta com nome registrado não entra; aparece a tela de login (tela_login.gd: ENTRAR ou
+## CADASTRAR). Sair ou excluir a conta nas Configurações volta para cá (Conta._ao_inicio) e a tela aparece de novo.
 extends Control
 
 var NET_URLS := ["https://github.com/marcosantoniosoaresvalentin-bit/deadzone/releases/download/godot-teste/godot-version.json",

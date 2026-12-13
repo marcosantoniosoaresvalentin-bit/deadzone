@@ -18,10 +18,11 @@ Esta política explica quais dados o jogo usa, para quê e como você pode pedir
 <h2>1. Dados que ficam no seu celular</h2>
 <p>O jogo guarda no próprio aparelho o seu perfil (nome no jogo, ID do jogador, nível, experiência, moedas, itens,
 roupas, armas, progresso do passe e das missões e estatísticas como vitórias e abates), as suas configurações e as
-denúncias que você fizer. Sem a conta Google, esses dados não saem do celular.</p>
+denúncias que você fizer. Uma cópia do perfil também fica na nuvem, ligada à sua conta (item 3).</p>
 
-<h2>2. Conta Google (opcional)</h2>
-<p>Se você tocar em "Entrar com Google", usamos o Firebase Authentication, do Google, para identificar a sua conta.
+<h2>2. Conta Google</h2>
+<p>Para jogar é preciso entrar com uma conta Google (botões ENTRAR e CADASTRAR do jogo). Usamos o Firebase
+Authentication, do Google, para identificar a sua conta.
 O Firebase guarda o identificador da conta, o nome e o e-mail da conta Google e as datas de criação e do último
 acesso. No jogo usamos só o nome, para mostrar qual conta está ligada. O e-mail não aparece para outros jogadores.</p>
 
@@ -29,6 +30,9 @@ acesso. No jogo usamos só o nome, para mostrar qual conta está ligada. O e-mai
 <p>Com a conta Google, uma cópia do seu perfil do jogo fica guardada no Cloud Firestore, do Google, ligada à sua
 conta. Isso serve para você recuperar o progresso em outro celular. Durante o login, um registro temporário liga o
 navegador ao jogo; ele é apagado logo depois que o jogo confirma o login.</p>
+<p>O nome de jogador que você escolhe no cadastro fica registrado junto com o identificador da conta, para que dois
+jogadores não usem o mesmo nome. Esse nome aparece para os outros jogadores. Ao trocar de nome, o antigo é apagado;
+ao excluir a conta, o nome também é apagado e fica livre.</p>
 
 <h2>4. Jogo online e chat</h2>
 <p>Nas partidas online, no saguão e no chat, o jogo troca mensagens com os outros jogadores por um servidor MQTT

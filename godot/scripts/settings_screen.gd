@@ -45,6 +45,7 @@ var _menu_btns := {}
 var _toast: Panel
 var _tw: Tween
 var font_b: FontVariation
+var _login: Control = null   # tela de login aberta por cima (tela_login.gd)
 
 func _ready() -> void:
 	layer = 26
@@ -432,33 +433,49 @@ func _conta_rows() -> void:
 	if C == null:
 		return
 	_head("Conta Google")
-	if C.estado == "esperando":
-		var r := _info("globe", "Entrando pelo navegador…", "Cancelar  ›")
-		DZUI.hit(r, C.cancelar)
-	elif C.estado != "":
+	if C.estado != "" or is_instance_valid(_login):
 		_info("globe", "Conta Google", "Aguarde…")
 	elif not C.logado():
-		var r := _info("user", "Salvar o progresso na conta Google", "Entrar  ›")
+		# só no computador (no celular não se chega ao saguão sem conta)
+		var r := _info("user", "Entrar ou cadastrar", "›")
 		_destaque(r)
-		DZUI.hit(r, C.entrar)
-		if String(C.erro) != "":
-			var e := _info("alert", String(C.erro), "")
-			for c in e.get_children():
-				if c is Label:
-					c.add_theme_color_override("font_color", Color(1, 0.5, 0.45))
+		DZUI.hit(r, _abrir_login)
 	else:
 		_info("user", "Conta Google", C.nome())
 		if C.nuvem == "expirou":
 			var r := _info("alert", "Entre de novo para salvar na nuvem", "Entrar  ›")
 			_destaque(r)
-			DZUI.hit(r, C.entrar)
+			DZUI.hit(r, _abrir_login)
 		else:
 			_info("check", "Progresso na nuvem", {"salvo": "Salvo", "salvando": "Salvando…", "erro": "Sem conexão"}.get(C.nuvem, "…"))
-		var s := _info("back", "Sair da conta", "›")
-		DZUI.hit(s, _confirm_sair)
-		var x := _info("close", "Excluir conta", "›")
-		DZUI.hit(x, _confirm_excluir)
+		if String(C.erro) != "":
+			var e := _info("alert", String(C.erro), "")
+			for c in e.get_children():
+				if c is Label:
+					c.add_theme_color_override("font_color", Color(1, 0.5, 0.45))
+		# sair e excluir levam para a tela de carregamento (só no saguão, nunca no meio de uma partida)
+		if C._no_saguao():
+			var s := _info("back", "Sair da conta", "›")
+			DZUI.hit(s, _confirm_sair)
+			var x := _info("close", "Excluir conta", "›")
+			DZUI.hit(x, _confirm_excluir)
 	_y += 10.0
+
+## tela de login por cima das Configurações (login vencido, ou computador sem conta); pronta: saguão de novo
+func _abrir_login() -> void:
+	var C := get_tree().root.get_node_or_null("Conta")
+	if C == null or C.estado != "" or is_instance_valid(_login):
+		return
+	var cl := CanvasLayer.new()
+	cl.layer = 30
+	add_child(cl)
+	_login = load("res://scripts/tela_login.gd").new()
+	_login.pode_fechar = true
+	cl.add_child(_login)
+	_login.pronto.connect(func(): Game.go_lobby())
+	_login.fechou.connect(func():
+		cl.queue_free()
+		_conta_mudou())
 
 func _conta_mudou() -> void:
 	if sec == "conta":
@@ -466,14 +483,14 @@ func _conta_mudou() -> void:
 
 func _confirm_sair() -> void:
 	var C := get_tree().root.get_node_or_null("Conta")
-	C.perguntar("SAIR DA CONTA?", "Seu progresso continua salvo na conta Google. Neste celular o jogo volta para um perfil novo; para ter tudo de volta, é só entrar de novo.",
+	C.perguntar("SAIR DA CONTA?", "Seu progresso continua salvo na conta. O jogo volta para a tela de entrada: para ter tudo de volta, é só tocar em ENTRAR com a mesma conta Google.",
 		"SAIR", "CANCELAR", func(ok: bool):
 			if ok:
 				C.sair())
 
 func _confirm_excluir() -> void:
 	var C := get_tree().root.get_node_or_null("Conta")
-	C.perguntar("EXCLUIR CONTA?", "Apaga a conta e todo o progresso salvo na nuvem (nível, moedas, roupas e armas). Não dá para desfazer. Neste celular o jogo volta para um perfil novo.",
+	C.perguntar("EXCLUIR CONTA?", "Apaga a conta, o seu nome e todo o progresso salvo na nuvem (nível, moedas, roupas e armas). Não dá para desfazer. O jogo volta para a tela de entrada.",
 		"EXCLUIR", "CANCELAR", func(ok: bool):
 			if ok:
 				C.excluir())
