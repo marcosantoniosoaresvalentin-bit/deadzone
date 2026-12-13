@@ -9,6 +9,7 @@
 ## Nome: não pode repetir o de outro jogador. nomes/<chave> no Firestore diz de quem é cada nome (chave = o nome em
 ## minúsculas e sem acento, então "Lobão" e "lobao" são o mesmo nome); o documento só é criado se ninguém tiver
 ## criado antes. Conta antiga, sem nome registrado, escolhe um antes de entrar. O dado da tela sorteia nomes livres.
+## Depois do cadastro o nome não muda mais (Perfil e Configurações só mostram); só fica livre se a conta for excluída.
 ## Se a janela do Google falhar, o motivo (número do erro do Google) aparece no jogo; o navegador nunca abre sozinho.
 ## Entrar pelo navegador: o jogo sorteia um código e abre a página de login (site/entrar.html, no GitHub Pages) com
 ## ele. A pessoa entra com o Google lá e a página grava o "refresh token" da conta em entrada/<código> no Firestore.
@@ -570,31 +571,6 @@ func registrar_nome(nm: String) -> String:
 	enviar()
 	return ""
 
-## troca de nome (perfil) numa conta com cadastro: reserva o novo, troca no perfil e solta o antigo. "" ou o aviso
-func trocar_nome(nm: String) -> String:
-	nm = nm.strip_edges()
-	var inv := nome_invalido(nm)
-	if inv != "":
-		return inv
-	if not registrado():
-		return "Entre na sua conta para trocar o nome."
-	var antiga := String(dados.get("chave", ""))
-	var ch := chave_de(nm)
-	if ch != antiga:
-		var res := await _reservar(nm)
-		if res != "ok":
-			return _aviso_nome(res)
-		if not registrado():
-			return "Entre na sua conta para trocar o nome."
-		dados["chave"] = ch
-		_gravar()
-		_soltar(antiga)
-	Game.profile["name"] = nm
-	Game.save()
-	dados["sujo"] = true
-	enviar()
-	return ""
-
 static func _aviso_nome(res: String) -> String:
 	if res == "existe":
 		return "Esse nome já existe. Escolha outro."
@@ -625,14 +601,6 @@ func _reservar(nm: String) -> String:
 			return "existe"
 	push_warning("Conta: não deu para reservar o nome (%d %s)" % [code, _msg(r.data)])
 	return "erro %d" % code
-
-## solta um nome desta conta (fica livre para outro jogador); erro não importa
-func _soltar(ch: String) -> void:
-	if ch == "":
-		return
-	var idt := await _id_token()
-	if idt != "":
-		await _http(_fs + "nomes/" + ch, HTTPClient.METHOD_DELETE, _auth(idt))
 
 ## token de acesso da conta em uso: a escolhida na tela (ainda sem cadastro) ou a ligada a este celular
 func _id_token() -> String:

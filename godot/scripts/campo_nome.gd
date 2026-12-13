@@ -1,4 +1,4 @@
-## CAMPO DO NOME (cadastro na tela de login e troca de nome no perfil): caixa de texto com um dado no canto direito
+## CAMPO DO NOME (cadastro na tela de login; depois do cadastro o nome não muda): caixa de texto com um dado no canto direito
 ## (toque: sorteia um nome livre) e a linha de aviso embaixo (nome disponível, já existe, inválido...). O nome
 ## digitado é conferido sozinho, logo depois da última letra (Conta.checar_nome); sem conta (online = false) só
 ## valem as regras do nome. pode(): o nome está bom para confirmar.
@@ -17,7 +17,6 @@ const LARANJA := Color(1, 0.75, 0.3)
 
 var C: Node
 var online := true      # confere no servidor se o nome está livre
-var meu := ""           # nome atual (troca de nome: continuar com ele não precisa conferir)
 var estado := ""        # "" | "invalido" | "olhando" | "livre" | "meu" | "existe" | "erro"
 var ed: LineEdit
 var dado: Dado
@@ -131,9 +130,6 @@ func _digitou() -> void:
 	var inv := String(C.nome_invalido(nm)) if C else ""
 	if inv != "":
 		_mostra("invalido", inv)
-		return
-	if meu != "" and C and C.chave_de(nm) == C.chave_de(meu):
-		_mostra("meu", "É o seu nome agora")
 		return
 	if not online or C == null:
 		_mostra("livre", "")

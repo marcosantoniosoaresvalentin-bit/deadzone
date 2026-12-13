@@ -2,7 +2,7 @@
 ##  - esquerda: abas Perfil, Estatísticas, Histórico, Conquistas, Coleção e Configurações;
 ##  - meio: o seu personagem do lobby (a câmera desliza para ele ficar entre as abas e o painel; arrastar gira)
 ##    e a águia pousada do lado;
-##  - direita: o conteúdo da aba. No Perfil: foto, nome (editar), ID (copiar), clã, frase (editar), nível,
+##  - direita: o conteúdo da aba. No Perfil: foto, nome (só ver), ID (copiar), clã, frase (editar), nível,
 ##    ranque do Battle Royale, ranque do Contra Squad, temporada, números principais, conquistas,
 ##    últimas partidas e Compartilhar Perfil (copia o seu nome e ID).
 ## O perfil dos outros jogadores é só a janela pequena (lobby_social.gd → open_card), com parte das informações.
@@ -390,8 +390,7 @@ func _perfil() -> void:
 	DZUI.hit(av, func():
 		if lobby:
 			lobby._pick_pic())
-	var nm := DZUI.label(hd, String(P.name), Vector2(154, 4), 36, Color.WHITE, true)
-	_icon_btn(hd, Vector2(162 + nm.get_minimum_size().x, 16), "edit", 24, _edit_name)
+	DZUI.label(hd, String(P.name), Vector2(154, 4), 36, Color.WHITE, true)   # o nome da conta não muda (só ver)
 	var idl := DZUI.label(hd, "ID: " + String(P.id), Vector2(156, 50), 19, GREY, false, true)
 	_icon_btn(hd, Vector2(166 + idl.get_minimum_size().x, 52), "copy", 20, func():
 		DisplayServer.clipboard_set(String(P.id))
@@ -537,7 +536,7 @@ func _perfil() -> void:
 		DisplayServer.clipboard_set("Deadzone — %s (ID %s) · %s · %s" % [String(P.name), String(P.id), tier_text(pts), RANKS.title(int(P.level))])
 		_say("Perfil copiado"))
 
-## janela pequena com um campo de texto (nome / frase)
+## janela pequena com um campo de texto (frase do perfil)
 func _ask(title: String, cur: String, maxlen: int, done: Callable) -> void:
 	var dim := Control.new()
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -570,62 +569,6 @@ func _ask(title: String, cur: String, maxlen: int, done: Callable) -> void:
 	DZUI.hit(ok, go)
 	ed.text_submitted.connect(func(_t): go.call())
 	ed.grab_focus.call_deferred()
-
-## troca de nome: o mesmo campo do cadastro (campo_nome.gd, com o dado que sorteia um nome livre). Com conta, o nome
-## novo é reservado (não pode repetir o de outro jogador) e o antigo fica livre (Conta.trocar_nome)
-func _edit_name() -> void:
-	var C := get_tree().root.get_node_or_null("Conta")
-	var com_conta: bool = C != null and C.registrado()
-	var dim := Control.new()
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	root.add_child(dim)
-	var cr := ColorRect.new()
-	cr.color = Color(0, 0, 0, 0.5)
-	cr.set_anchors_preset(Control.PRESET_FULL_RECT)
-	dim.add_child(cr)
-	var w := 540.0
-	var box := DZUI.panel(dim, Vector2((_vs.x - w) * 0.5, 70), Vector2(w, 178), Color(0.05, 0.06, 0.075, 0.98), 6, YEL)
-	(box.get_theme_stylebox("panel") as StyleBoxFlat).border_width_top = 3
-	DZUI.label(box, "NOME", Vector2(20, 10), 28, Color.WHITE, true)
-	var x := DZUI.panel(box, Vector2(w - 54, 10), Vector2(40, 40), Color(1, 1, 1, 0.08), 20, Color(1, 1, 1, 0.2))
-	DZUI.icon(x, "close", Vector2(10, 10), 20)
-	DZUI.hit(x, func():
-		DisplayServer.virtual_keyboard_hide()
-		dim.queue_free())
-	var campo: Control = load("res://scripts/campo_nome.gd").new()
-	campo.position = Vector2(20, 64)
-	campo.size = Vector2(w - 110, 92)
-	campo.online = com_conta
-	campo.meu = String(Game.profile.name)
-	box.add_child(campo)
-	var ok := DZUI.panel(box, Vector2(w - 78, 64), Vector2(58, 60), YEL, 4, Color(1, 1, 1, 0.3))
-	DZUI.icon(ok, "check", Vector2(15, 16), 28, Color("15110a"))
-	var ocupado := [false]
-	var go := func():
-		if ocupado[0] or not campo.pode():
-			return
-		var t := String(campo.texto())
-		if t != String(Game.profile.name):
-			ocupado[0] = true
-			var aviso := ""
-			if com_conta:
-				aviso = String(await C.trocar_nome(t))
-			else:
-				Game.profile.name = t
-			ocupado[0] = false
-			if aviso != "":
-				if is_instance_valid(campo):
-					campo.avisar(aviso)
-				return
-		DisplayServer.virtual_keyboard_hide()
-		if is_instance_valid(dim):
-			dim.queue_free()
-		_saved()
-	DZUI.hit(ok, go)
-	campo.enviar.connect(go)
-	campo.mudou.connect(func(): ok.modulate.a = 1.0 if campo.pode() else 0.45)
-	campo.definir(String(Game.profile.name))
-	campo.focar()
 
 func _edit_bio() -> void:
 	_ask("FRASE DO PERFIL", String(Game.profile.get("bio", "")), 40, func(t: String) -> bool:
