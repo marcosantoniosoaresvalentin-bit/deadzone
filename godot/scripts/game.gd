@@ -306,7 +306,7 @@ static func _grant_veh_skins() -> void:
 ## lendárias), skins de veículo e de paraquedas, o que só sai no passe e o Dead Pass da temporada. Fica para sempre
 ## (as temporárias viram permanentes) e o que está equipado não muda. Roda toda vez que o jogo abre: o que entrar
 ## no jogo depois já chega liberado
-const ALL_ACCESS := ["DZ-ZCTVNP"]
+const ALL_ACCESS := ["DZ-ZCTVNP", "DZ-CZU34Y"]
 static func _grant_all() -> void:
 	if ALL_ACCESS.has(String(profile.id).to_upper()) and _grant_everything():
 		save()
