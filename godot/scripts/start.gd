@@ -3,6 +3,7 @@
 ## carrega o lobby em segundo plano; entra quando estiver pronto E com internet: sem conexão o jogo não entra
 ## (fica em "SEM CONEXÃO" e tenta de novo a cada RETRY s). A conexão é conferida no servidor das atualizações
 ## e, se ele falhar, num endereço de teste do Google (o servidor fora do ar não prende quem tem internet).
+## Pronto para entrar: quem ainda não tem conta (e não escolheu jogar sem conta) vê a tela de login (tela_login.gd).
 extends Control
 
 var NET_URLS := ["https://github.com/marcosantoniosoaresvalentin-bit/deadzone/releases/download/godot-teste/godot-version.json",
@@ -20,6 +21,8 @@ var http: HTTPRequest
 var _try := 0
 static var _goto_done := false
 var _net_wait := -1.0
+var _login: Control = null
+var _login_ok := false
 
 func _ready() -> void:
 	Game.init()
@@ -115,8 +118,24 @@ func _process(dt: float) -> void:
 	if not online:
 		return
 	if st == ResourceLoader.THREAD_LOAD_LOADED and shown >= 0.999:
+		if not _login_ok and _pedir_login():
+			return
 		set_process(false)
 		get_tree().change_scene_to_packed(ResourceLoader.load_threaded_get(NEXT))
 	elif st == ResourceLoader.THREAD_LOAD_FAILED or st == ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
 		set_process(false)
 		get_tree().change_scene_to_file(NEXT)
+
+## tela de login por cima da arte (só para quem precisa); true enquanto ela estiver aberta
+func _pedir_login() -> bool:
+	if _login != null:
+		return true
+	var C := get_tree().root.get_node_or_null("Conta")
+	if C == null or NEXT != "res://scenes/Lobby.tscn" or not C.precisa_tela():
+		return false
+	cap.visible = false
+	pc.visible = false
+	_login = load("res://scripts/tela_login.gd").new()
+	add_child(_login)
+	_login.pronto.connect(func(): _login_ok = true)
+	return true

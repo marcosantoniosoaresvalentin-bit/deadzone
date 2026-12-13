@@ -1,2 +1,4 @@
 .godot/
 build/
+# pasta de compilação Android montada no CI por android_plugin/preparar.sh
+android/

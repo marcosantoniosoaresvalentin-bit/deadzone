@@ -1,9 +1,11 @@
-## Conta Google e progresso salvo na nuvem (Firebase do jogo), sem biblioteca: o login é feito no navegador e o
-## Firestore é usado pela API REST.
+## Conta Google e progresso salvo na nuvem (Firebase do jogo), sem biblioteca: o Firebase é usado pela API REST.
 ##
-## Entrar: o jogo sorteia um código e abre a página de login (site/entrar.html, no GitHub Pages) com ele. A pessoa
-## entra com o Google lá e a página grava o "refresh token" da conta em entrada/<código> no Firestore. De volta ao
-## jogo, ele acha esse documento, apaga, troca o token por um de acesso (vale 1 hora) e passa a usar perfis/<uid>.
+## Entrar (APK com o plugin DzGoogle, godot/android_plugin): abre a janela de contas do Google do próprio Android, a
+## pessoa toca na conta e o plugin devolve o token do Google; o jogo troca esse token por uma conta do Firebase
+## (accounts:signInWithIdp) e passa a usar perfis/<uid>. Sem o plugin (APK antigo) ou se a janela falhar: navegador.
+## Entrar pelo navegador: o jogo sorteia um código e abre a página de login (site/entrar.html, no GitHub Pages) com
+## ele. A pessoa entra com o Google lá e a página grava o "refresh token" da conta em entrada/<código> no Firestore.
+## De volta ao jogo, ele acha esse documento, apaga, troca o token por um de acesso (vale 1 hora) e usa perfis/<uid>.
 ## Nuvem: perfis/<uid> guarda o perfil inteiro em JSON ("json") e um número de versão ("v") que sobe a cada envio.
 ## Depois de um Game.save() que mudou o perfil, espera um pouco (junta várias mudanças) e envia. Ao abrir o jogo
 ## (ou voltar a ele depois de um tempo no saguão), se a versão da nuvem for maior (jogou em outro celular), o perfil
@@ -21,6 +23,8 @@ const PROJ := "deadzone-dc8f2"
 ## protege os dados são as regras do Firestore. Em duas partes só para o alarme de segredo do GitHub não disparar.
 const KEY := "AIzaSyBBeQPtkKb2K1aH" + "-Ck_7FVYYBSnV-sFU6M"
 const SITE := "https://marcosantoniosoaresvalentin-bit.github.io/deadzone/"
+## cliente web (OAuth) que o Firebase criou para o login com Google: o token pedido para ele é aceito pelo Firebase
+const CLIENTE_WEB := "237920573797-a57uev7025ebvib664dgv98t6065bbqa.apps.googleusercontent.com"
 const RED := Color(0.88, 0.1, 0.12)
 
 var espera_max := 15.0 * 60.0   # segundos esperando o login no navegador
@@ -35,9 +39,10 @@ var _teste := false   # --conta_url=...: servidor falso no computador (não abre
 
 var arq := "user://conta.json"
 var dados := {}       # uid, rt (refresh token), nome, v (versão da nuvem que este celular tem), sujo, h (hash enviado)
-var estado := ""      # "" | "esperando" (login no navegador) | "entrando" | "saindo"
+var estado := ""      # "" | "conta" (janela de contas do Google aberta) | "esperando" (login no navegador) | "entrando" | "saindo"
 var nuvem := ""       # "" (ainda não olhou) | "salvando" | "salvo" | "erro" | "expirou"
 var codigo := ""      # código do login em andamento
+var erro := ""        # o que deu errado no último login (a tela de login mostra)
 
 var _ate := 0.0       # fim da espera do login (relógio do jogo, segundos)
 var _prox := 0.0      # próxima olhada no login
@@ -49,6 +54,7 @@ var _ocupado := false # lendo ou enviando agora
 var _aplicando := false
 var _pausou := 0.0
 var _dlg_fim := Callable()   # resposta da pergunta aberta (o teste também usa)
+var _g: Object = null        # plugin DzGoogle (só no APK novo)
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -61,6 +67,8 @@ func _ready() -> void:
 			_teste = true
 	if Game.SAVE != Game.SAVE0:
 		arq = Game.SAVE.replace("perfil_", "conta_")      # perfis de teste (--perfil=nome) têm conta própria
+	if Engine.has_singleton("DzGoogle"):
+		ligar_plugin(Engine.get_singleton("DzGoogle"))
 	_ler()
 	if logado():
 		sincronizar()
@@ -72,11 +80,79 @@ func nome() -> String:
 	var n := String(dados.get("nome", ""))
 	return n if n != "" else "Conta Google"
 
+## o plugin do Android (ou um falso, nos testes): entrar(cliente) e sair(); sinais entrou(token, nome, email) e falhou(tipo, detalhe)
+func ligar_plugin(g: Object) -> void:
+	_g = g
+	g.connect("entrou", _g_entrou)
+	g.connect("falhou", _g_falhou)
+
+## a tela de login da abertura aparece para quem não tem conta e ainda não escolheu "Jogar sem conta"
+func precisa_tela() -> bool:
+	if logado() or bool(dados.get("pulou", false)):
+		return false
+	return OS.has_feature("mobile") or OS.get_cmdline_user_args().has("--tela-login")
+
+## "Jogar sem conta": a tela de login não aparece mais (entrar continua nas Configurações)
+func pular() -> void:
+	cancelar()
+	if not logado():
+		dados["pulou"] = true
+		_gravar()
+
 # ---------------- entrar ----------------
-## abre a página de login no navegador; o jogo fica olhando o Firestore até a pessoa entrar (ou cancelar)
+## APK novo: janela de contas do Google no jogo. Sem o plugin: página de login no navegador
 func entrar() -> void:
 	if estado != "" and estado != "esperando":
 		return
+	erro = ""
+	if _g != null:
+		codigo = ""
+		estado = "conta"
+		_ate = _agora() + 180.0
+		mudou.emit()
+		_g.call("entrar", CLIENTE_WEB)
+		return
+	_entrar_navegador()
+
+## a pessoa escolheu a conta na janela do Google: troca o token do Google por uma conta do Firebase
+func _g_entrou(token: String, nome_g: String, _email: String) -> void:
+	if estado != "conta":
+		return
+	estado = "entrando"
+	mudou.emit()
+	var corpo := {"postBody": "id_token=" + token + "&providerId=google.com", "requestUri": "http://localhost",
+		"returnIdpCredential": true, "returnSecureToken": true}
+	var r := await _http(_idk + "signInWithIdp?key=" + KEY, HTTPClient.METHOD_POST,
+		PackedStringArray(["Content-Type: application/json"]), JSON.stringify(corpo))
+	var d: Dictionary = r.data
+	if int(r.code) != 200 or String(d.get("refreshToken", "")) == "" or String(d.get("localId", "")) == "":
+		estado = ""
+		if int(r.code) == 0:
+			erro = "Sem conexão. Tente de novo."
+			mudou.emit()
+		else:
+			push_warning("Conta: o Firebase recusou o token do Google (%d)" % int(r.code))
+			_entrar_navegador()
+		return
+	var nm := String(d.get("displayName", ""))
+	var tk := {"id_token": String(d.idToken), "refresh_token": String(d.refreshToken), "user_id": String(d.localId),
+		"expires_in": String(d.get("expiresIn", "3600"))}
+	_entrou(tk, nm if nm != "" else nome_g)
+
+## a janela fechou sem conta: a pessoa desistiu (fica como estava) ou deu problema (entra pelo navegador)
+func _g_falhou(tipo: String, detalhe: String) -> void:
+	if estado != "conta":
+		return
+	estado = ""
+	push_warning("Conta: janela do Google: %s %s" % [tipo, detalhe])
+	# "[16] Account reauth failed" chega como cancelamento, mas é o app sem cadastro no Firebase (SHA-1)
+	if tipo == "cancelou" and not detalhe.contains("[16]") and not detalhe.to_lower().contains("reauth"):
+		mudou.emit()
+		return
+	_entrar_navegador()
+
+## abre a página de login no navegador; o jogo fica olhando o Firestore até a pessoa entrar (ou cancelar)
+func _entrar_navegador() -> void:
 	codigo = Crypto.new().generate_random_bytes(20).hex_encode()
 	estado = "esperando"
 	_ate = _agora() + espera_max
@@ -93,6 +169,9 @@ func cancelar() -> void:
 
 func _process(_d: float) -> void:
 	var t := _agora()
+	if estado == "conta" and t > _ate:
+		estado = ""          # a janela do Google não respondeu
+		mudou.emit()
 	if estado == "esperando":
 		if t > _ate:
 			cancelar()
@@ -137,6 +216,11 @@ func _logar(rt: String, nome_g: String) -> void:
 	if not tk.has("id_token"):
 		_falhou()
 		return
+	_entrou(tk, nome_g)
+
+## login aceito (tk: id_token, refresh_token, user_id, expires_in): junta a conta com o perfil deste celular
+func _entrou(tk: Dictionary, nome_g: String) -> void:
+	estado = "entrando"
 	var uid := String(tk.get("user_id", ""))
 	var r := await _http(_fs + "perfis/" + uid, HTTPClient.METHOD_GET, _auth(String(tk.id_token)))
 	var code := int(r.code)
@@ -181,6 +265,7 @@ func _logar(rt: String, nome_g: String) -> void:
 func _falhou() -> void:
 	estado = ""
 	nuvem = "erro" if logado() else ""
+	erro = "Não deu para entrar. Confira a internet e tente de novo."
 	mudou.emit()
 
 func _vincular(uid: String, tk: Dictionary, nome_g: String, v: int, sujo := false, h := 0) -> void:
@@ -348,6 +433,8 @@ func excluir() -> void:
 	_perfil_novo()
 
 func _perfil_novo() -> void:
+	if _g != null:
+		_g.call("sair")       # a janela do Google pergunta a conta de novo na próxima vez
 	dados = {}
 	_idt = ""
 	nuvem = ""
