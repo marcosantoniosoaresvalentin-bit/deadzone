@@ -196,6 +196,17 @@ var _last_crawl := -1
 var _air := 0.0              # tempo no ar
 var _jumped := false
 var _land := 0.0             # tempo da aterrissagem ainda tocando
+## pulo: depois de aterrissar o corpo precisa de um tempo para pular de novo; pulos seguidos (sem parar no
+## chão) cansam: cada um sai mais baixo e o próximo demora mais. Assim ninguém fica pulando sem parar
+const JUMP_CD := 0.5         # tempo no chão até poder pular de novo
+const JUMP_CD_TIRED := 1.0   # do 3º pulo seguido em diante
+const HOP_CHAIN := 1.0       # pulou de novo até esse tempo depois de aterrissar: é pulo seguido
+const COYOTE := 0.12         # o pé acabou de sair do chão (degrau, rampa) sem pular: ainda dá para pular
+const LAND_SLOW := 0.4       # aterrissou de um pulo andando/correndo: perde embalo e retoma nesse tempo
+var _jump_cd := 0.0
+var _hops := 0               # pulos seguidos
+var _ground_t := 9.0         # tempo no chão desde a última aterrissagem
+var _land_slow := 0.0
 
 func _ready() -> void:
 	call_deferred("_flash_make")
@@ -286,8 +297,6 @@ func look(dx: float, dy: float, no_tiro := false) -> void:
 	yaw -= dx * 0.0042 * k
 	pitch = clampf(pitch - dy * 0.0032 * k, -1.1, 0.7)
 
-var _jump_buf := 0.0
-
 func jump() -> void:
 	if not seat.is_empty():
 		stand_up()                    # sentado: pular = levantar
@@ -305,23 +314,25 @@ func jump() -> void:
 	if swimming():
 		swim.jump()
 		return
+	var on_floor := is_on_floor()
+	if stance == Stance.STAND:
+		if _jumped or _jump_cd > 0.0:
+			return                    # já no ar ou acabou de aterrissar: o toque não vale (nem fica guardado)
+		if not on_floor and _air > COYOTE:
+			return                    # caindo: sem pulo no ar
 	cancel_use()
 	if stance != Stance.STAND:
 		set_stance(Stance.STAND)      # pular agachado/deitado = levantar
 		return
-	if is_on_floor() and _try_vault():
+	if on_floor and _try_vault():
 		return
-	if not is_on_floor():
-		_jump_buf = 0.18          # tocou num instante em que o pé saiu do chão (degrau, rampa): pula ao encostar
-		return
-	if is_on_floor():
-		_jump_buf = 0.0
-		velocity.y = JUMP
-		_jumped = true
-		_land = 0.0
-		_force_anim("JumpUp", 0.06)
-		_sound("jump", -2.0)
-		_footstep(-4.0, 1.0)            # o pé empurra o chão
+	_hops = _hops + 1 if _ground_t < HOP_CHAIN else 1
+	velocity.y = JUMP * (1.0 - 0.12 * float(clampi(_hops - 1, 0, 2)))   # 1º pulo inteiro; seguidos, mais baixos
+	_jumped = true
+	_land = 0.0
+	_force_anim("JumpUp", 0.06)
+	_sound("jump", -2.0)
+	_footstep(-4.0, 1.0)            # o pé empurra o chão
 
 func toggle_crouch() -> void:
 	if not seat.is_empty():
@@ -388,11 +399,8 @@ func _physics_process_dz(dt: float) -> void:
 		look_dn = ldn if absf(look_dn - ldn) < 0.002 else lerpf(look_dn, ldn, 1.0 - exp(-dt * 5.0))
 	arm.rotation = Vector3(maxf(pitch - look_dn, -1.25), yaw + free_yaw, 0)
 	mount_t = maxf(0.0, mount_t - dt)
-	if _jump_buf > 0.0:
-		_jump_buf -= dt
-		if is_on_floor() and air == Air.NONE:
-			_jump_buf = 0.0
-			jump()
+	_jump_cd = maxf(0.0, _jump_cd - dt)
+	_land_slow = maxf(0.0, _land_slow - dt)
 	_combat_tick(dt)
 	if fling_t > 0.0:
 		_fling_process(dt)
@@ -500,6 +508,8 @@ func _physics_process_dz(dt: float) -> void:
 	elif using == "pneu" and not tire_job.is_empty() and is_instance_valid(tire_job.v):
 		var tw: Vector3 = ((tire_job.v._wheels as Array)[int(tire_job.w)] as Node3D).global_position - global_position
 		model.rotation.y = lerp_angle(model.rotation.y, atan2(tw.x, tw.z), minf(1.0, dt * 8.0))
+	if _land_slow > 0.0:
+		sp *= 1.0 - 0.35 * (_land_slow / LAND_SLOW)       # aterrissou de um pulo: perde embalo e retoma
 	velocity.x = dir.x * sp
 	velocity.z = dir.z * sp
 	# trocando o pneu: vai sozinho para o lado da roda (de frente para ela, a um braço de distância)
@@ -521,6 +531,13 @@ func _physics_process_dz(dt: float) -> void:
 	if is_on_floor():
 		if (_jumped or _air > 0.3) and stance != Stance.PRONE:
 			_landed(-vy)
+		if _jumped or _air > 0.3:
+			_ground_t = 0.0
+			if _jumped:
+				_jump_cd = JUMP_CD_TIRED if _hops >= 3 else JUMP_CD
+				_land_slow = LAND_SLOW
+		else:
+			_ground_t += dt
 		_air = 0.0
 		_jumped = false
 	else:
@@ -1604,7 +1621,6 @@ func sit(at: Transform3D, out: Vector3) -> void:
 		_shape_for(Stance.STAND)
 	sprint = false
 	move_in = Vector2.ZERO
-	_jump_buf = 0.0
 	seat = {"at": at, "out": out}
 	col.disabled = true
 	velocity = Vector3.ZERO

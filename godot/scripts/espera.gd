@@ -718,20 +718,17 @@ func _ui() -> void:
 	add_child(hud)
 	_hud_root = hud.get_child(0) as Control
 	# sentar/levantar (perto de um banco livre) e olhar (perto da luneta): no lugar do botão de entrar no carro
-	b_seat = hud._ibtn(_hud_root, "seat", 88.0)
-	hud.img(b_seat, "sentar")
+	b_seat = hud._ibtn(_hud_root, "sit", 88.0)
 	hud._corner(b_seat, 1, 0.5, Vector2(-330, -150))
 	hud.tb(b_seat, {"tap": _seat_btn})
 	b_seat.visible = false
-	b_tele = hud._ibtn(_hud_root, "seat", 88.0)
-	hud.img(b_tele, "luneta")
+	b_tele = hud._ibtn(_hud_root, "telescope", 88.0)
 	hud._corner(b_tele, 1, 0.5, Vector2(-330, -150))
 	hud.tb(b_tele, {"tap": _tele_open})
 	b_tele.visible = false
 	# chat só na Ilha de Passeio
 	if passeio:
-		b_chat = hud._ibtn(_hud_root, "seat", 74.0)
-		hud.img(b_chat, "conversar")
+		b_chat = hud._ibtn(_hud_root, "chat", 74.0)
 		hud._corner(b_chat, 0, 0, Vector2(24, 96))
 		hud.tb(b_chat, {"tap": _chat_open})
 		_bub_layer = CanvasLayer.new()
@@ -808,7 +805,7 @@ func _seat_tick() -> void:
 	b_seat.visible = (best >= 0 or sat) and _tele.is_empty() and _chat.is_empty()
 	if sat != _sat_icon:
 		_sat_icon = sat
-		hud.img(b_seat, "levantar" if sat else "sentar")
+		hud.ico(b_seat, "stand" if sat else "sit")
 	b_tele.visible = not sat and _tele.is_empty() and _chat.is_empty() and _luneta != null and _alvo != null \
 			and player.is_on_floor() and player.global_position.distance_to(_luneta.global_position) < 2.0
 
@@ -936,15 +933,9 @@ func _chat_open() -> void:
 	edit.add_theme_font_size_override("font_size", 20)
 	edit.text_submitted.connect(func(_t): _chat_send())
 	panel.add_child(edit)
-	var sd := Button.new()
-	sd.focus_mode = Control.FOCUS_NONE
+	var sd := hud._ibtn(panel, "send", 56.0)          # botão redondo do HUD com o aviãozinho
 	sd.position = Vector2(w - 132, 4)
-	sd.size = Vector2(56, 56)
-	sd.flat = true
-	sd.icon = DZHud.img_tex("enviar")
-	sd.expand_icon = true
 	sd.pressed.connect(_chat_send)
-	panel.add_child(sd)
 	var x := Button.new()
 	x.focus_mode = Control.FOCUS_NONE
 	x.position = Vector2(w - 68, 6)

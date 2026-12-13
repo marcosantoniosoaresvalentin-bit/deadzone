@@ -135,7 +135,6 @@ func setup(p, h) -> void:
 	hud._corner(b_fire, 1, 1, Vector2(-268, -388))
 	hud.lay(b_fire, "fire")
 	hud.tb(b_fire, {"down": _fire_on, "up": _fire_off, "look": true})
-	hud.img(b_fire, "tiro")
 	b_aim = hud._ibtn(self, "aim", 76.0)
 	hud._corner(b_aim, 1, 1, Vector2(-118, -338))
 	hud.lay(b_aim, "aim")
@@ -145,11 +144,10 @@ func setup(p, h) -> void:
 	hud.lay(b_reload, "reload")
 	hud.tb(b_reload, {"down": func(): gun.reload()})
 	# esquerda: outro atirar (em cima do analógico)
-	b_fire2 = hud._ibtn(self, "fire", 84.0)
+	b_fire2 = hud._ibtn(self, "fire2", 84.0)
 	hud._corner(b_fire2, 0, 1, Vector2(336, -470))      # à direita da lista da equipe e do chat de abates
 	hud.lay(b_fire2, "fire2")
 	hud.tb(b_fire2, {"down": func(): gun.press(true), "up": func(): gun.press(false)})    # auxiliar: só atira
-	hud.img(b_fire2, "tiro2")
 	# X para cancelar o tiro da sniper ou da escopeta (aparece enquanto segura o botão de atirar no modo focar)
 	b_cancel = hud._ibtn(self, "close", 70.0)
 	hud._corner(b_cancel, 1, 1, Vector2(-245, -470))      # grudado em cima do botão de atirar
@@ -178,7 +176,6 @@ func setup(p, h) -> void:
 	hud._corner(b_revive, 1, 0.5, Vector2(-392, -40))
 	hud.lay(b_revive, "revive")
 	hud.tb(b_revive, {"down": func(): _mn_call("start_revive"), "up": func(): _mn_call("stop_revive")})
-	hud.img(b_revive, "salvar")
 	b_revive.visible = false
 	b_arsenal = hud._ibtn(self, "arsenal", 76.0)
 	hud._corner(b_arsenal, 1, 0.5, Vector2(-386, -150))
@@ -189,16 +186,13 @@ func setup(p, h) -> void:
 	var mn: Node = player.get_parent()
 	if mn and mn.get("net"):
 		mn.net.on_killed = func(nm: String, mine: bool): _feed.append([nm, mine, Time.get_ticks_msec()])
-	for k in ["door_open", "door_close"]:
-		_tex[k] = load("res://assets/icons/hud/%s.svg" % k)
-	for k in ["tiro", "tiro2", "soco"]:
-		_tex[k] = hud.img_tex(k)
+	for k in ["door_open", "door_close", "fire", "fire2", "fist"]:
+		_tex[k] = hud.ico_tex(k)
 	# embaixo: mochila, armas, cura
 	b_bag = hud._ibtn(self, "bag", 60.0)
 	hud._corner(b_bag, 0.5, 1, Vector2(SLOT_X[0] - 8.0 - SEL_W - 10.0 - 60.0, -94))
 	hud.lay(b_bag, "bag")
 	hud.tb(b_bag, {"down": func(): _open_bag(not bag_panel.is_open())})
-	hud.img(b_bag, "mochila")
 	sel_heal = _sel_build(SLOT_X[0] - 8.0 - SEL_W, ["heal", "boost"], "heal")
 	sel_throw = _sel_build(SLOT_X[2] + SLOT_W[2] + 8.0, ["throw", "shield"], "throw")
 	for i in 3:
@@ -261,7 +255,6 @@ func setup(p, h) -> void:
 	hud._corner(b_pager, 1, 0, Vector2(-290, 226))
 	hud.lay(b_pager, "pager")
 	hud.tb(b_pager, {"down": func(): pager.toggle()})
-	hud.img(b_pager, "pager")
 	b_pager.visible = false
 	# Contra Squad: carrinho da loja no mesmo lugar (sem pager nesse modo)
 	# Battle Royale: o mesmo carrinho abre a lojinha do mapa quando está perto dela (map_shops.gd)
@@ -269,7 +262,6 @@ func setup(p, h) -> void:
 	b_cart = hud._ibtn(self, "cart", 64.0 if is_cs else 76.0)
 	hud._corner(b_cart, 1, 0, Vector2(-290, 226) if is_cs else Vector2(-400, 250))
 	hud.lay(b_cart, "cart")
-	hud.img(b_cart, "carrinho")
 	hud.tb(b_cart, {"down": func():
 		var ct = player.get_parent().get("contra")
 		if ct and ct.shop:
@@ -290,11 +282,10 @@ func setup(p, h) -> void:
 		if pg:
 			pg.wheel_pick(t)
 	# troca de arma no modo Automático: um botão passa para a próxima arma (em cima das armas)
-	b_swap = hud._ibtn(self, "swap", 64.0)
+	b_swap = hud._ibtn(self, "weapon_swap", 64.0)
 	hud._corner(b_swap, 0.5, 1, Vector2(-32, -172))
 	hud.lay(b_swap, "swap")
 	hud.tb(b_swap, {"down": next_weapon})
-	hud.img(b_swap, "troca")
 	b_swap.visible = false
 	# o que está no chão perto (à direita do meio)
 	pick_box = VBoxContainer.new()
@@ -1106,8 +1097,8 @@ func _process_dz(dt: float) -> void:
 	b_fire2.visible = ((ground and (armed or fists)) or pas_w) and (not free or aux == 0 or (aux == 2 and gun.ads))
 	if fists != _fist:
 		_fist = fists
-		b_fire.icon = _tex["soco" if fists else "tiro"]
-		b_fire2.icon = _tex["soco" if fists else "tiro2"]
+		b_fire.icon = _tex["fist" if fists else "fire"]
+		b_fire2.icon = _tex["fist" if fists else "fire2"]
 	var mn: Node = player.get_parent()
 	b_portal.visible = ground and free and mn != null and bool(mn.get("training")) and mn.world.portal_near(player.global_position)
 	var nk: bool = ground and mn != null and bool(mn.get("training")) and mn.world.near_kiosk(player.global_position)

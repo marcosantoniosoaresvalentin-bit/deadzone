@@ -42,6 +42,13 @@ var _ci: CanvasItem = self                 # onde os desenhos de apoio (pino, lo
 var _ma := Vector2(1.0, 0.0)               # Editar HUD: ponto da tela em que o minimapa fica preso
 var _mo := Vector2(-16.0 - MINI, 12.0)     # e a distância dele até o canto de cima à esquerda do mapa
 
+## lojinha no mapa: o botão escuro do HUD em miniatura (borda branca) com o carrinho branco
+func _draw_cart(ci: CanvasItem, c: Vector2, d: float) -> void:
+	ci.draw_circle(c, d * 0.5, Color(0.07, 0.09, 0.11, 0.78))
+	ci.draw_arc(c, d * 0.5 - 0.75, 0.0, TAU, 28, Color(1, 1, 1, 0.85), 1.5, true)
+	var s := d * 0.66
+	ci.draw_texture_rect(_cart, Rect2(c - Vector2(s, s) * 0.5, Vector2(s, s)), false)
+
 func setup(p, m, h) -> void:
 	player = p
 	main = m
@@ -50,7 +57,7 @@ func setup(p, m, h) -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tex = load(TEX)
 	_pin = load("res://assets/icons/hud/pin.svg")
-	_cart = load("res://assets/icons/btn/carrinho.png")
+	_cart = load("res://assets/icons/hud/cart.svg")
 	font = Game.font_body if Game.font_body else ThemeDB.fallback_font
 	mini_hit = Control.new()
 	mini_hit.position = POS
@@ -265,7 +272,7 @@ func _draw_mini() -> void:
 	for sp in _shop_pts():
 		var qs: Vector2 = to.call(sp.x, sp.z)
 		if r.grow(-9.0).has_point(qs):
-			_ci.draw_texture_rect(_cart, Rect2(qs - Vector2(10, 10), Vector2(20, 20)), false)
+			_draw_cart(_ci, qs, 22.0)
 	# marcação
 	if mark != Vector3.INF:
 		var mp: Vector2 = to.call(mark.x, mark.z)
@@ -588,7 +595,7 @@ func _draw_big() -> void:
 	# lojinhas
 	for sp in _shop_pts():
 		var qs: Vector2 = to.call(sp.x, sp.z)
-		big.draw_texture_rect(_cart, Rect2(qs - Vector2(15, 15), Vector2(30, 30)), false)
+		_draw_cart(big, qs, 32.0)
 	# marcação
 	if mark != Vector3.INF:
 		var mp: Vector2 = to.call(mark.x, mark.z)

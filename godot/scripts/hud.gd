@@ -86,49 +86,40 @@ func _ready() -> void:
 	_corner(b_run, 0, 1, Vector2(40, -318))
 	lay(b_run, "run")
 	tb(b_run, {"down": func(): player.set_sprint(not player.sprint)})
-	img(b_run, "correr")
 	b_run.visible = false
 	b_jump = _ibtn(root, "jump", 108.0)
 	_corner(b_jump, 1, 1, Vector2(-146, -160))
 	lay(b_jump, "jump")
 	tb(b_jump, {"down": func(): player.jump()})
-	img(b_jump, "pulo")
 	b_crouch = _ibtn(root, "crouch", 82.0)
 	_corner(b_crouch, 1, 1, Vector2(-262, -112))
 	lay(b_crouch, "crouch")
 	tb(b_crouch, {"down": _crouch_down, "up": _crouch_up})
-	img(b_crouch, "agachar")
 	# natação: segurar para subir (lugar do pulo) e para mergulhar (lugar do agachar)
-	b_swim_up = _ibtn(root, "jump", 108.0)
+	b_swim_up = _ibtn(root, "swim_up", 108.0)
 	_corner(b_swim_up, 1, 1, Vector2(-146, -160))
 	lay(b_swim_up, "jump", true)
 	tb(b_swim_up, {"down": func(): _swim_hold(true, true), "up": func(): _swim_hold(true, false)})
-	img(b_swim_up, "subir")
-	b_swim_dn = _ibtn(root, "crouch", 96.0)
+	b_swim_dn = _ibtn(root, "swim_down", 96.0)
 	_corner(b_swim_dn, 1, 1, Vector2(-268, -118))
 	lay(b_swim_dn, "crouch", true)
 	tb(b_swim_dn, {"down": func(): _swim_hold(false, true), "up": func(): _swim_hold(false, false)})
-	img(b_swim_dn, "descer")
 	b_swim_up.visible = false
 	b_swim_dn.visible = false
 	b_prone = _ibtn(root, "prone", 82.0)
 	_corner(b_prone, 1, 1, Vector2(-236, -214))
 	lay(b_prone, "prone")
 	tb(b_prone, {"down": func(): player.toggle_prone()})
-	img(b_prone, "deitar")
 	# no avião e em queda livre o botão grande vira saltar / abrir o paraquedas
 	b_leap = _ibtn(root, "leap", 118.0)
 	_corner(b_leap, 1, 1, Vector2(-156, -170))
 	lay(b_leap, "jump", true)
 	tb(b_leap, {"down": func(): player.leap()})
-	img(b_leap, "salto")
 	b_chute = _ibtn(root, "chute", 118.0)
 	_corner(b_chute, 1, 1, Vector2(-156, -170))
 	lay(b_chute, "jump", true)
 	tb(b_chute, {"down": func(): player.open_chute()})
-	img(b_chute, "paraquedas")
-	b_eye = _ibtn(root, "aim", 74.0)
-	img(b_eye, "olhadinha")
+	b_eye = _ibtn(root, "eye", 74.0)
 	_corner(b_eye, 1, 0, Vector2(-120, 300))
 	lay(b_eye, "eye")
 	tb(b_eye, {"down": func():
@@ -342,44 +333,25 @@ func _ibtn(parent: Control, icon: String, d: float) -> Button:
 	parent.add_child(b)
 	return b
 
-## botões desenhados do jogo (assets/icons/btn/*.png): a imagem é o botão inteiro (círculo branco, borda preta).
-## Apertado/aceso: anel amarelo em volta e a imagem fica amarelada. "sz" para os que não são redondos (pedais)
-static func img_tex(name: String) -> Texture2D:
-	return load("res://assets/icons/btn/%s.png" % name)
+## ícone de um botão do HUD (assets/icons/hud/*.svg, desenho branco)
+static func ico_tex(name: String) -> Texture2D:
+	return load("res://assets/icons/hud/%s.svg" % name)
 
-func img(b: Button, name: String, sz := Vector2.ZERO) -> void:
-	b.icon = img_tex(name)
-	b.set_meta("img", name)
-	var round := sz == Vector2.ZERO
-	if not round:
-		var c := b.position + b.size * 0.5
-		b.size = sz
-		b.position = c - sz * 0.5
-		b.remove_meta("round")
-	var d := maxf(b.size.x, b.size.y)
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0, 0, 0, 0)
-	sb.set_content_margin_all(0)
-	var sp := StyleBoxFlat.new()
-	sp.bg_color = Color(1.0, 0.79, 0.2, 0.25)
-	sp.border_color = Color(1.0, 0.79, 0.2, 0.95)
-	sp.set_border_width_all(4)
-	sp.set_corner_radius_all(int(d) if round else 14)
-	sp.set_expand_margin_all(4)
-	sp.set_content_margin_all(0)
-	sp.anti_aliasing = true
-	b.set_meta("sb", sb)
-	b.set_meta("sp", sp)
-	b.add_theme_stylebox_override("normal", sb)
-	b.add_theme_stylebox_override("hover", sb)
-	b.add_theme_stylebox_override("focus", sb)
-	b.add_theme_stylebox_override("pressed", sp)
-	b.add_theme_stylebox_override("hover_pressed", sp)
-	b.add_theme_color_override("icon_normal_color", Color(1, 1, 1, 0.94))
-	b.add_theme_color_override("icon_hover_color", Color(1, 1, 1, 0.94))
-	b.add_theme_color_override("icon_pressed_color", Color(1.0, 0.86, 0.45))
-	b.add_theme_color_override("icon_hover_pressed_color", Color(1.0, 0.86, 0.45))
-	b.remove_meta("shown")
+## troca o desenho de um botão (o estilo continua o mesmo)
+func ico(b: Button, name: String) -> void:
+	b.icon = ico_tex(name)
+
+## pedal do veículo (acelerador, ré): o mesmo botão escuro com o ícone, mas retangular com os cantos redondos
+func pedal(b: Button, sz: Vector2) -> void:
+	var c := b.position + b.size * 0.5
+	b.size = sz
+	b.position = c - sz * 0.5
+	b.remove_meta("round")
+	var m := minf(sz.x, sz.y)
+	for k in ["sb", "sp"]:
+		var st: StyleBoxFlat = b.get_meta(k)
+		st.set_corner_radius_all(int(m * 0.24))
+		st.set_content_margin_all(m * 0.2)
 
 ## botão aceso (postura ativa, mira ligada): fica amarelo como se estivesse apertado
 func _light(b: Control, on: bool) -> void:
@@ -401,8 +373,6 @@ func _vis(c: Control) -> void:
 	c.add_theme_stylebox_override("hover", st)
 	if c is Button:
 		var ic := Color(0.1, 0.09, 0.06) if on else Color(1, 1, 1, 0.95)
-		if c.has_meta("img"):
-			ic = Color(1.0, 0.86, 0.45) if on else Color(1, 1, 1, 0.94)     # botão desenhado: só esquenta a cor
 		c.add_theme_color_override("icon_normal_color", ic)
 		c.add_theme_color_override("icon_hover_color", ic)
 

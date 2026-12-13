@@ -212,10 +212,8 @@ func _make(key: String) -> Control:
 	n.size = r.size
 	area.add_child(n)
 	var look: String = it[8]
-	if look.begins_with("img:"):
-		_tex(n, load("res://assets/icons/btn/%s.png" % look.substr(4)), Rect2(Vector2.ZERO, r.size), Color(1, 1, 1, 0.94))
-	elif look.begins_with("svg:"):
-		_round(n, look.substr(4), r.size.x)
+	if look.begins_with("svg:"):
+		_round(n, look.substr(4), r.size)
 	elif look == "map":
 		_map(n)
 	elif look == "slots":
@@ -232,15 +230,19 @@ func _make(key: String) -> Control:
 	return n
 
 ## botão redondo do HUD: fundo escuro, borda clara e o ícone branco (como o _ibtn do hud.gd)
-func _round(n: Control, icon: String, d: float) -> void:
+## botão do HUD: redondo, ou de cantos redondos quando não é quadrado (pedais); o ícone no meio (como no hud.gd)
+func _round(n: Control, icon: String, sz: Vector2) -> void:
+	var m := minf(sz.x, sz.y)
+	var round := is_equal_approx(sz.x, sz.y)
 	var p := Panel.new()
-	p.size = Vector2(d, d)
+	p.size = sz
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var sb := _box(Color(0.07, 0.09, 0.11, 0.5), Color(1, 1, 1, 0.42), int(d))
+	var sb := _box(Color(0.07, 0.09, 0.11, 0.5), Color(1, 1, 1, 0.42), int(m) if round else int(m * 0.24))
 	sb.anti_aliasing = true
 	p.add_theme_stylebox_override("panel", sb)
 	n.add_child(p)
-	_tex(n, load("res://assets/icons/hud/%s.svg" % icon), Rect2(Vector2(d, d) * 0.2, Vector2(d, d) * 0.6), Color(1, 1, 1, 0.95))
+	var isz := Vector2(m, m) * 0.6
+	_tex(n, load("res://assets/icons/hud/%s.svg" % icon), Rect2((sz - isz) * 0.5, isz), Color(1, 1, 1, 0.95))
 
 ## minimapa: um pedaço da ilha com a borda, o N e a seta do jogador
 func _map(n: Control) -> void:
@@ -421,7 +423,7 @@ func _select(k: String) -> void:
 func _is_round(k: String) -> bool:
 	var it: Array = HL.ITEMS[k]
 	var look: String = it[8]
-	return (look.begins_with("svg:") or look.begins_with("img:")) and is_equal_approx(float(it[6]), float(it[7]))
+	return look.begins_with("svg:") and is_equal_approx(float(it[6]), float(it[7]))
 
 # ---------------- desenho ----------------
 ## fundo: céu escuro em cima e chão embaixo, a grade fraquinha para alinhar e a mira no meio da tela
