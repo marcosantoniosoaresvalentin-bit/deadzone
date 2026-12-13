@@ -425,8 +425,8 @@ func _destaque(r: Panel) -> void:
 	sb.set_corner_radius_all(4)
 	r.add_theme_stylebox_override("panel", sb)
 
-## Conta Google (conta.gd): entrar abre o navegador; depois mostra a conta, se o progresso está salvo na nuvem,
-## e as opções de sair e excluir
+## Conta Google (conta.gd): entrar abre a janela de contas do Google (sem o plugin: o navegador); se não deu, mostra o
+## motivo; depois mostra a conta, se o progresso está salvo na nuvem, e as opções de sair e excluir
 func _conta_rows() -> void:
 	var C := get_tree().root.get_node_or_null("Conta")
 	if C == null:
@@ -441,6 +441,11 @@ func _conta_rows() -> void:
 		var r := _info("user", "Salvar o progresso na conta Google", "Entrar  ›")
 		_destaque(r)
 		DZUI.hit(r, C.entrar)
+		if String(C.erro) != "":
+			var e := _info("alert", String(C.erro), "")
+			for c in e.get_children():
+				if c is Label:
+					c.add_theme_color_override("font_color", Color(1, 0.5, 0.45))
 	else:
 		_info("user", "Conta Google", C.nome())
 		if C.nuvem == "expirou":

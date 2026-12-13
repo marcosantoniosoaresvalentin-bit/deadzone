@@ -2,7 +2,8 @@
 ##
 ## Entrar (APK com o plugin DzGoogle, godot/android_plugin): abre a janela de contas do Google do próprio Android, a
 ## pessoa toca na conta e o plugin devolve o token do Google; o jogo troca esse token por uma conta do Firebase
-## (accounts:signInWithIdp) e passa a usar perfis/<uid>. Sem o plugin (APK antigo) ou se a janela falhar: navegador.
+## (accounts:signInWithIdp) e passa a usar perfis/<uid>. Se a janela falhar, o motivo (número do erro do Google)
+## aparece no jogo; o navegador nunca abre sozinho. Sem o plugin (computador, APK antigo): navegador.
 ## Entrar pelo navegador: o jogo sorteia um código e abre a página de login (site/entrar.html, no GitHub Pages) com
 ## ele. A pessoa entra com o Google lá e a página grava o "refresh token" da conta em entrada/<código> no Firestore.
 ## De volta ao jogo, ele acha esse documento, apaga, troca o token por um de acesso (vale 1 hora) e usa perfis/<uid>.
@@ -105,6 +106,8 @@ func entrar() -> void:
 	if estado != "" and estado != "esperando":
 		return
 	erro = ""
+	if _g == null and Engine.has_singleton("DzGoogle"):
+		ligar_plugin(Engine.get_singleton("DzGoogle"))
 	if _g != null:
 		codigo = ""
 		estado = "conta"
@@ -129,17 +132,20 @@ func _g_entrou(token: String, nome_g: String, _email: String) -> void:
 		estado = ""
 		if int(r.code) == 0:
 			erro = "Sem conexão. Tente de novo."
-			mudou.emit()
 		else:
-			push_warning("Conta: o Firebase recusou o token do Google (%d)" % int(r.code))
-			_entrar_navegador()
+			var em := ""
+			if d.get("error") is Dictionary:
+				em = String(d.error.get("message", ""))
+			push_warning("Conta: o Firebase recusou o token do Google (%d %s)" % [int(r.code), em])
+			erro = ("O Firebase não aceitou a conta (erro %d %s)." % [int(r.code), em.get_slice(" :", 0).left(32)]).replace(" ).", ").")
+		mudou.emit()
 		return
 	var nm := String(d.get("displayName", ""))
 	var tk := {"id_token": String(d.idToken), "refresh_token": String(d.refreshToken), "user_id": String(d.localId),
 		"expires_in": String(d.get("expiresIn", "3600"))}
 	_entrou(tk, nm if nm != "" else nome_g)
 
-## a janela fechou sem conta: a pessoa desistiu (fica como estava) ou deu problema (entra pelo navegador)
+## a janela fechou sem conta: a pessoa desistiu (fica como estava) ou deu problema (mostra o motivo, sem navegador)
 func _g_falhou(tipo: String, detalhe: String) -> void:
 	if estado != "conta":
 		return
@@ -149,7 +155,19 @@ func _g_falhou(tipo: String, detalhe: String) -> void:
 	if tipo == "cancelou" and not detalhe.contains("[16]") and not detalhe.to_lower().contains("reauth"):
 		mudou.emit()
 		return
-	_entrar_navegador()
+	erro = "O Google não deixou entrar (erro %s). Tente de novo." % _codigo_google(tipo, detalhe)
+	mudou.emit()
+
+## número do erro do Google ("[28444] Developer console...", "[16] Account reauth failed"), ou o tipo do problema
+static func _codigo_google(tipo: String, detalhe: String) -> String:
+	var m := RegEx.create_from_string("\\[(\\d+)\\]").search(detalhe)
+	if m != null:
+		return m.get_string(1)
+	if tipo == "sem_conta":
+		return "sem conta"
+	var nome := detalhe.get_slice(" ", 0).trim_prefix("androidx.credentials.exceptions.")
+	nome = nome.trim_prefix("GetCredential").trim_suffix("Exception").replace("TYPE_", "").to_lower()
+	return nome if nome != "" else tipo
 
 ## abre a página de login no navegador; o jogo fica olhando o Firestore até a pessoa entrar (ou cancelar)
 func _entrar_navegador() -> void:
