@@ -698,6 +698,7 @@ func _process_dz(dt: float) -> void:
 	hold.rfingers = NO_FINGERS
 	hold.rpinch_on = 0.0
 	hold.rpinch_thumb = false
+	hold.rbox_on = false
 	hold.lobj_across = Vector3.ZERO
 	hold.lgrip_on = 0.0
 	hold.lpalm_node = null
@@ -4922,28 +4923,40 @@ func _heal_pose_fp(dt: float) -> void:
 		_drink_left(cr, cu, cf)
 		hold.rpole = (cr * 0.9 - cu * 0.6).normalized()
 
-## pager: a mão direita do personagem segura o aparelho por baixo, o polegar perto dos botões
+## pager: a mão direita segura o aparelho pela lateral direita — os dedos nas costas dele e o polegar na lateral, fora
+## da tela e dos botões. A pegada é no espaço do aparelho (vai junto quando ele sobe); a animação deixa os dedos
+## dobrados, então eles abrem um pouco para deitar nas costas, e a caixa do aparelho (hold.rbox) não deixa nenhum dedo
+## atravessar a tela, qualquer que seja a mão ou a animação
+const PG_BOX_C := Vector3(0.0, -0.095, 0.0)        # centro do corpo do aparelho (modelo do pager: frente = +X, esquerda = +Z)
+const PG_BOX_H := Vector3(0.12, 0.395, 0.33)       # meia medida do corpo (sem a antena)
+const PG_WRIST := Vector3(-0.3, -0.5, -0.73)       # punho (modelo)
+const PG_DIR := Vector3(-0.1, 0.55, 0.8)           # do punho para os dedos (modelo)
+const PG_ACROSS := Vector3(0.0, -0.8, 0.55)        # do indicador para o mindinho (modelo)
+const PG_POLE := Vector3(0.0, -1.0, -0.6)          # para onde o cotovelo aponta (modelo)
+const PG_FINGERS := [0.0, -0.2, -0.25, -0.33, -0.42]   # [polegar, indicador, médio, anelar, mindinho]: negativo abre
 func _pager_pose(dt: float) -> void:
 	var pg: Node3D = player.pager_node
-	var c: Transform3D = player.cam.global_transform
-	var cr := c.basis.x.normalized()
-	var cu := c.basis.y.normalized()
-	var cf := -c.basis.z.normalized()
-	var r: Node3D = pg.get("root")
-	if r == null:
+	var m: Node3D = pg.get("model")
+	if m == null:
 		return
-	var base: Vector3 = r.global_position
-	# punho embaixo do aparelho, dedos subindo pelas costas dele (não cobre a tela nem os botões)
-	hold.rh = base - cu * 0.085 + cr * 0.085 + cf * 0.05
-	hold.rdir = (cu * 0.55 - cr * 0.8 + cf * 0.1).normalized()
-	hold.racross = (-cr * 0.55 - cu * 0.8).normalized()
-	hold.rpole = (cr * 0.6 - cu).normalized()
-	hold.rcurl = 0.3
+	var M: Transform3D = m.global_transform
+	var B := M.basis.orthonormalized()
+	hold.rh = M * PG_WRIST
+	hold.rdir = (B * PG_DIR).normalized()
+	hold.racross = (B * PG_ACROSS).normalized()
+	hold.rpole = (B * PG_POLE).normalized()
+	hold.rcurl = 1.0
+	hold.rfingers = PG_FINGERS
+	var sc := M.basis.get_scale()
+	hold.rbox_on = true
+	hold.rbox_t = Transform3D(B, M * PG_BOX_C)
+	hold.rbox_h = PG_BOX_H * sc
+	hold.rbox_in = Vector2(PG_BOX_H.y * sc.y, float(pg.LCD_SZ.x) * 0.5 * sc.z)
 	hold.trigger_finger = false
 	hold.right_on = true
 	hold.left_on = false
 	hold.pitch = clampf(player.pitch * 0.5, -0.4, 0.4)
-	hold.side = cr
+	hold.side = player.cam.global_transform.basis.x.normalized()
 	hold.amount = move_toward(hold.amount, 1.0, dt * 8.0)
 
 # ---------------- granadas ----------------

@@ -228,6 +228,15 @@ var rpinch := Vector3.ZERO
 var rpinch_on := 0.0
 var rfingers: Array = []
 var rpinch_thumb := false         # só a ponta do polegar vai ao ponto (empurrando os cartuchos do carregador)
+## aparelho chato na mão direita (o pager): a caixa dele no mundo (rbox_t: centro e eixos, X = frente da tela, Z =
+## esquerda de quem olha; rbox_h: meia medida em m). Depois de pôr a mão, os dedos ficam nas costas (a mão anda para
+## trás até nenhuma junta nem ponta ficar na frente da parte de trás dentro do contorno) e o polegar fica na lateral
+## direita, fora da tela e dos botões (rbox_in: meia altura e meia largura dessa parte, m): a mão anda para a direita
+## (ou para trás, o que for menor). Nada atravessa a tela, qualquer que seja a mão ou a animação
+var rbox_on := false
+var rbox_t := Transform3D.IDENTITY
+var rbox_h := Vector3.ZERO
+var rbox_in := Vector2.ZERO
 ## palma esquerda num lugar (segurando o pente na recarga): depois de pôr o braço, o punho anda até o meio da palma
 ## (na pele) chegar em lpalm_t (mundo; a direção da mão continua vindo de ldir/lacross). 0 = só o alvo do punho (lh)
 var lpalm_on := 0.0
@@ -425,9 +434,63 @@ func _right_part(sk: Skeleton3D, inv: Transform3D, ib: Basis) -> void:
 					break
 				rt += fix
 				_arm(sk, "Right", rt, ib * rdir, ib * rpole, ib * racross)
+		if rbox_on:
+			_rbox_out(sk, inv, ib)
 		for n in rch.size():
 			var i: int = rch[n]
 			sk.set_bone_pose_rotation(i, (rkeep[n] as Quaternion).slerp(sk.get_bone_pose_rotation(i), rweight))
+
+## pager na mão: o punho anda até os dedos (juntas e pontas, com a grossura) saírem da frente da parte de trás do
+## aparelho (para trás) e o polegar sair da frente da tela e dos botões (para a direita, ou para trás se for menos)
+func _rbox_out(sk: Skeleton3D, inv: Transform3D, ib: Basis) -> void:
+	var X := sk.global_transform
+	var bi := rbox_t.affine_inverse()
+	var back := -rbox_t.basis.x.normalized()
+	var right := -rbox_t.basis.z.normalized()
+	var full := Vector2(rbox_h.y, rbox_h.z)
+	var rt := inv * rh
+	var F := _fingers(sk, "Right")
+	var moved := 0.0
+	for k in 4:
+		var pb := 0.0
+		var ps := 0.0
+		for fi in 5:
+			var row: Array = F[fi]
+			for j in 4:
+				var p: Vector3
+				if j < 3:
+					if int(row[j]) < 0:
+						continue
+					p = bi * (X * sk.get_bone_global_pose(row[j]).origin)
+				elif int(row[1]) >= 0 and int(row[2]) >= 0:
+					p = bi * (X * _tip_row(sk, row))
+				else:
+					continue
+				if fi > 0:
+					pb = maxf(pb, _rbox_depth(p, full))
+					continue
+				var d := _rbox_depth(p, rbox_in)
+				if d > 0.0:
+					var sd := p.z + rbox_in.y + FINGER_R
+					if sd < d:
+						ps = maxf(ps, sd)
+					else:
+						pb = maxf(pb, d)
+		if pb < 0.0005 and ps < 0.0005:
+			break
+		var mv := back * (pb + 0.001 if pb >= 0.0005 else 0.0) + right * (ps + 0.001 if ps >= 0.0005 else 0.0)
+		moved += mv.length()
+		rt += inv.basis * mv
+		_arm(sk, "Right", rt, ib * rdir, ib * rpole, ib * racross)
+	if dbg:
+		dbg_w["rbox"] = moved
+
+## quanto um ponto (no espaço da caixa, m) está na frente da parte de trás do aparelho, dentro do contorno dado
+## (meia altura, meia largura): 0 = fora do contorno ou atrás
+func _rbox_depth(p: Vector3, half: Vector2) -> float:
+	if absf(p.y) > half.x + FINGER_R or absf(p.z) > half.y + FINGER_R:
+		return 0.0
+	return maxf(0.0, p.x + rbox_h.x + FINGER_R)
 
 ## braço esquerdo: solto (lbend), no guarda-mão (forma da arma), deslizando na arma, palma ou pinça num ponto
 func _left_part(sk: Skeleton3D, inv: Transform3D, ib: Basis) -> void:
