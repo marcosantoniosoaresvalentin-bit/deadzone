@@ -2,14 +2,20 @@
 ## espalhados pelos pisos de casas e prédios (4.835 pontos medidos no mapa, só onde tem teto em cima). Cada partida sorteia o que
 ## nasce em cada ponto (nem todo ponto tem algo; arma sempre vem com munição do calibre dela do lado).
 ## Só os itens perto do jogador viram objetos 3D (o resto fica só nos dados): leve no celular.
+## DISTÂNCIAS (scripts/distancias.gd, LOOT_*): longe o item nem existe como objeto; entra numa distância média (conforme a
+## qualidade) já com o modelo leve, que vai melhorando sozinho chegando perto (níveis feitos por tools/loot_lod.gd) até o
+## modelo original de perto. Andando ou dirigindo, o que está à frente entra antes (como se você já estivesse um pouco
+## adiante), poucos por quadro e os mais perto primeiro: nada "nasce" na cara do jogador e nunca entra uma leva de uma vez.
 extends Node3D
 
 const DZItems = preload("res://scripts/items.gd")
 const DZModels = preload("res://scripts/models.gd")
 const MONEY = preload("res://scripts/money_bag.gd")
+const D = preload("res://scripts/distancias.gd")
 const CELL := 24.0
-const SHOW := 55.0
-const HIDE := 72.0
+var show_r := 55.0       # vira objeto 3D (D.LOOT_APARECE)
+var hide_r := 70.0       # some (com a margem: não fica piscando na fronteira)
+var orig_r := 6.0        # modelo original sempre (D.LOOT_ORIGINAL)
 
 var items := {}          # id -> {"key", "n", "pos", "rot", "node", "mag", "att"}
 var grid := {}           # célula -> [ids]
@@ -24,9 +30,26 @@ var _vis_i := 0
 var _w_total := 0.0
 ## criar dezenas de objetos 3D de uma vez (pousar numa cidade) travava o quadro: os itens que entram no raio vão para
 ## uma fila (os mais perto primeiro) e saem poucos por quadro; os que somem de longe ficam guardados para reaproveitar
-const PER_FRAME := 6
 var _pend: Array = []        # [distância, id], o mais perto no fim
 var _pool: Array = []        # objetos 3D de itens que sumiram (escondidos, prontos para outro item)
+var _ocultos := {}           # id -> true: atrás de parede agora (conferidos de novo bem mais vezes)
+var _quase := {}             # id -> true: deu atrás da parede uma vez (mais uma e esconde)
+var _perto := {}             # id -> true: está com o modelo original (perto do jogador)
+var _oc_ids: Array = []
+var _oc_i := 0
+var _last_p := Vector3.INF   # posição na última varredura (velocidade para adiantar o que está à frente)
+var _vel := Vector3.ZERO
+
+func _ready() -> void:
+	add_to_group("dz_dist")
+	aplicar_dist()
+
+## distâncias da qualidade atual (distancias.gd): no começo e quando a qualidade muda
+func aplicar_dist() -> void:
+	show_r = D.por_q(D.LOOT_APARECE)
+	hide_r = show_r + D.LOOT_MARGEM
+	orig_r = D.por_q(D.LOOT_ORIGINAL)
+	_t = 0.0
 
 ## sem o loot do mapa (campo de treino: os itens ficam nas mesas)
 func setup_empty(p: Node3D) -> void:
@@ -155,7 +178,7 @@ func _put(id: int, key: String, n: int, pos: Vector3, rot: float, extra: Diction
 	if not grid.has(c):
 		grid[c] = []
 	(grid[c] as Array).append(id)
-	if player and player.global_position.distance_to(pos) < SHOW:
+	if player and player.global_position.distance_to(pos) < show_r:
 		_show(id)
 	return id
 
@@ -167,12 +190,18 @@ func remove(id: int) -> Dictionary:
 	var it: Dictionary = items[id]
 	items.erase(id)
 	shown.erase(id)
+	_esquece(id)
 	var c := _cell(it.pos)
 	if grid.has(c):
 		(grid[c] as Array).erase(id)
 	if it.node and is_instance_valid(it.node):
 		_drop_node(it.node)
 	return it
+
+func _esquece(id) -> void:
+	_ocultos.erase(id)
+	_quase.erase(id)
+	_perto.erase(id)
 
 ## objeto 3D que saiu: guarda (escondido) para o próximo item; o saco de moedas é outro tipo e vai embora
 func _drop_node(nd: Node) -> void:
@@ -226,44 +255,71 @@ func _seen(p: Vector3, q: Vector3) -> bool:
 ## a câmera enxerga o item? Atrás de parede, piso, teto ou porta fechada ele nem é desenhado (o que
 ## aparece na tela é igual; dentro das casas quase todo o loot fica escondido da rua e pesava muito).
 ## Uns itens por quadro (todos em poucos quadros); fora da tela fica ligado (virar a câmera não pisca).
+## Sem item "nascendo" na frente: perto (D.LOOT_OCULTA_DE) fica sempre desenhado; só some depois de duas conferidas
+## seguidas atrás da parede, aparece na primeira que enxergar, e os escondidos são conferidos bem mais vezes.
 func _occlude() -> void:
 	if shown.is_empty():
 		return
 	var cam := get_viewport().get_camera_3d()
 	if cam == null:
 		return
-	if _vis_i >= _vis_ids.size():
-		_vis_ids = shown.keys()
-		_vis_i = 0
 	var cp := cam.global_position
 	var ss := get_world_3d().direct_space_state
-	var n := clampi(_vis_ids.size() / 12 + 1, 12, 48)
 	var rq := PhysicsRayQueryParameters3D.new()
 	rq.collision_mask = 1
 	if player is CollisionObject3D:
 		rq.exclude = [(player as CollisionObject3D).get_rid()]
+	# escondidos: até 16 por quadro (aparecem logo que a parede sai da frente)
+	if not _ocultos.is_empty():
+		if _oc_i >= _oc_ids.size():
+			_oc_ids = _ocultos.keys()
+			_oc_i = 0
+		var m := 16
+		while m > 0 and _oc_i < _oc_ids.size():
+			var oid = _oc_ids[_oc_i]
+			_oc_i += 1
+			m -= 1
+			_confere(oid, cam, cp, ss, rq)
+	if _vis_i >= _vis_ids.size():
+		_vis_ids = shown.keys()
+		_vis_i = 0
+	var n := clampi(_vis_ids.size() / 12 + 1, 8, 32)
 	while n > 0 and _vis_i < _vis_ids.size():
 		var id = _vis_ids[_vis_i]
 		_vis_i += 1
 		n -= 1
-		if not items.has(id):
-			continue
-		var it: Dictionary = items[id]
-		var nd = it.node
-		if nd == null or not is_instance_valid(nd):
-			continue
-		var q: Vector3 = it.pos
-		var see := true
-		if q.distance_to(cp) > 5.0 and cam.is_position_in_frustum(q + Vector3(0, 0.2, 0)):
-			see = false
-			for h in [0.2, 0.55]:
-				rq.from = cp
-				rq.to = q + Vector3(0, h, 0)
-				var r := ss.intersect_ray(rq)
-				if r.is_empty() or (r.position as Vector3).distance_to(rq.to) < 0.35 or not (r.collider is StaticBody3D):
-					see = true
-					break
-		(nd as Node3D).visible = see
+		if not _ocultos.has(id):
+			_confere(id, cam, cp, ss, rq)
+
+func _confere(id, cam: Camera3D, cp: Vector3, ss: PhysicsDirectSpaceState3D, rq: PhysicsRayQueryParameters3D) -> void:
+	if not items.has(id):
+		_esquece(id)
+		return
+	var it: Dictionary = items[id]
+	var nd = it.node
+	if nd == null or not is_instance_valid(nd):
+		_esquece(id)
+		return
+	var q: Vector3 = it.pos
+	var see := true
+	if q.distance_to(cp) > D.LOOT_OCULTA_DE and cam.is_position_in_frustum(q + Vector3(0, 0.2, 0)):
+		see = false
+		for h in [0.15, 0.45, 0.8]:
+			rq.from = cp
+			rq.to = q + Vector3(0, h, 0)
+			var r := ss.intersect_ray(rq)
+			if r.is_empty() or (r.position as Vector3).distance_to(rq.to) < 0.35 or not (r.collider is StaticBody3D):
+				see = true
+				break
+	if see:
+		_quase.erase(id)
+		_ocultos.erase(id)
+		(nd as Node3D).visible = true
+	elif _quase.has(id):
+		_ocultos[id] = true
+		(nd as Node3D).visible = false
+	else:
+		_quase[id] = true           # primeira vez atrás da parede: confere de novo antes de esconder
 
 func _show(id: int) -> void:
 	var it: Dictionary = items[id]
@@ -287,6 +343,9 @@ func _show(id: int) -> void:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mi)
 	mi.mesh = DZModels.item(key)
+	# de longe o Godot usa os níveis leves do modelo (tools/loot_lod.gd); perto, o original (_lod)
+	mi.lod_bias = 1.0
+	_esquece(id)
 	var b := Basis(Vector3.UP, it.rot)
 	if DZItems.WEAPONS.has(key):
 		b = b * Basis(Vector3(0, 0, 1), PI * 0.5)    # arma deitada de lado
@@ -309,34 +368,59 @@ func _warm_all() -> void:
 		DZModels.item(String(k))
 	MONEY.warm()
 
+## perto do jogador o modelo original (lod_bias alto segura o nível cheio); mais longe o nível que o Godot escolher
+func _lod(id, it: Dictionary, d: float) -> void:
+	var nd = it.node
+	if not (nd is MeshInstance3D):
+		return
+	var perto := _perto.has(id)
+	if not perto and d < orig_r:
+		_perto[id] = true
+		(nd as MeshInstance3D).lod_bias = 100.0
+	elif perto and d > orig_r + 1.5:
+		_perto.erase(id)
+		(nd as MeshInstance3D).lod_bias = 1.0
+
 func _process_dz(dt: float) -> void:
 	if player == null:
 		return
 	_occlude()
-	var k := PER_FRAME
+	var k := D.LOOT_POR_QUADRO
 	while k > 0 and not _pend.is_empty():
 		var e: Array = _pend.pop_back()
 		var pid: int = e[1]
 		if items.has(pid) and items[pid].node == null:
 			_show(pid)
+			_lod(pid, items[pid], (items[pid].pos as Vector3).distance_to(player.global_position))
 			k -= 1
 	_t -= dt
 	if _t > 0.0:
 		return
+	var passo := 0.3 - _t if _t > -1.0 else 0.3
 	_t = 0.3
 	var p := player.global_position
+	# para onde está indo: o loot à frente entra como se o jogador já estivesse D.LOOT_ANTECIPA segundos adiante
+	if _last_p != Vector3.INF and passo > 0.0:
+		var v := (p - _last_p) / passo
+		_vel = Vector3.ZERO if v.length() > 120.0 else _vel.lerp(v, 0.6)     # teleporte não conta
+	_last_p = p
+	var f := p + _vel * D.LOOT_ANTECIPA
 	# longe: some (todos os que estão desenhados, não só os da vizinhança: quem andou/voou deixa para trás)
 	for id in shown.keys():
 		var it: Dictionary = items[id]
-		if (it.pos as Vector3).distance_to(p) > HIDE and it.node:
+		var d := minf((it.pos as Vector3).distance_to(p), (it.pos as Vector3).distance_to(f))
+		if d > hide_r and it.node:
 			_drop_node(it.node)
 			it.node = null
 			shown.erase(id)
+			_esquece(id)
+		elif it.node:
+			_lod(id, it, (it.pos as Vector3).distance_to(p))
 	_pend.clear()
 	if p.y > 250.0:
 		return          # no avião / bem alto: não precisa
-	var c := _cell(p)
-	var R := int(ceil(HIDE / CELL)) + 1
+	var c := _cell((p + f) * 0.5)
+	var R := int(ceil((show_r + p.distance_to(f) * 0.5) / CELL)) + 1
 	for dx in range(-R, R + 1):
 		for dz in range(-R, R + 1):
 			var cc := c + Vector2i(dx, dz)
@@ -344,8 +428,10 @@ func _process_dz(dt: float) -> void:
 				continue
 			for id in grid[cc]:
 				var it: Dictionary = items[id]
-				var d := (it.pos as Vector3).distance_to(p)
-				if d < SHOW and it.node == null:
+				if it.node != null:
+					continue
+				var d := minf((it.pos as Vector3).distance_to(p), (it.pos as Vector3).distance_to(f))
+				if d < show_r:
 					_pend.append([d, id])
 	_pend.sort_custom(func(x, y): return x[0] > y[0])
 

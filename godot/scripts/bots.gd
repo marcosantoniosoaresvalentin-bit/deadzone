@@ -73,8 +73,13 @@ var on_fling_remote: Callable    # (id, velocidade, dano, "nome|veiculo") — at
 var _wkeys: Array = []
 var _down_teams := {}
 var _frame := 0
-## até onde os bots aparecem (antes sumiam aos 160 m)
-const VIS_END := 450.0
+## até onde os bots aparecem: alcance próprio dos jogadores (distancias.gd JOGADOR_ALCANCE, 400 m em todas as qualidades,
+## nunca reduzido pela qualidade automática), que cresce com o zoom da luneta. Só o desenho: posição, movimento, tiros e
+## rede continuam iguais a qualquer distância
+const D = preload("res://scripts/distancias.gd")
+var _alc := D.JOGADOR_ALCANCE    # alcance de desenho agora (com o zoom)
+var _zoom := 1.0
+var _cam: Camera3D
 ## personagem feminina de longe: a malha completa tem 80 mil triângulos (a do masculino tem 7 mil); a partir
 ## desta distância (contando o zoom da mira) ela troca pela versão leve (8 mil, mesmas texturas e ossos),
 ## que nesse tamanho na tela fica igual
@@ -91,11 +96,16 @@ func _make(rng: RandomNumberGenerator) -> Dictionary:
 	_made += 1
 	var b := DZChar.make(kind)
 	add_child(b)
+	var gis: Array = []
 	for mi in b.find_children("*", "GeometryInstance3D", true, false):
 		var gi := mi as GeometryInstance3D
-		gi.visibility_range_end = VIS_END
-		gi.lod_bias = 4.0      # de longe (e na luneta) mantém o modelo com todos os detalhes
+		gi.visibility_range_end = D.fim_godot(_alc, D.JOGADOR_MARGEM)
+		gi.visibility_range_end_margin = D.JOGADOR_MARGEM      # aparece em X, só some em X + 2 × margem (não pisca)
+		gi.lod_bias = D.JOGADOR_LOD_BIAS      # de longe (e na luneta) mantém o modelo com todos os detalhes
+		gis.append(gi)
 	var lods := _fem_lod(b) if kind == "f" else []
+	for pr in lods:
+		gis.append(pr[1])
 	var ap: AnimationPlayer = b.get_node_or_null("DZAnim")
 	var d := {"n": b, "ap": ap, "t": Vector2.ZERO, "wait": rng.randf_range(0, 3), "run": rng.randf() < 0.5, "anim": "",
 		"st": "ground", "home": center, "vy": 0.0, "chute": null, "open_h": 160.0, "tj": 0.0, "land": Vector2.ZERO, "gy": 0.0,
@@ -104,12 +114,41 @@ func _make(rng: RandomNumberGenerator) -> Dictionary:
 		"react": 0.0, "skill": rng.randf_range(0.55, 1.0), "acc": 0.0, "hold": null, "wm": null, "aim": Vector3.FORWARD,
 		"strafe": 0.0, "angry": 0.0, "team": -1, "off": Vector2(rng.randf_range(-9, 9), rng.randf_range(-9, 9)),
 		"dhp": 0.0, "knocker": null, "rev_t": 0.0, "rev_p": 0.0, "tag": null}
+	d["gis"] = gis
+	d["alc"] = _alc
 	alive += 1
 	d["i"] = list.size()
 	if not lods.is_empty():
 		d["lod"] = lods
 	list.append(d)
 	return d
+
+## zoom da câmera agora e o alcance de desenho que vem dele (distancias.gd)
+var _troca := 0
+func _zoom_agora(cam: Camera3D) -> float:
+	_cam = cam
+	_zoom = D.zoom_de(cam)
+	var alc := D.jogador_alcance(_zoom)
+	if absf(alc - _alc) > 1.0:
+		_alc = alc
+	_troca = 12
+	return _zoom
+
+## alcance de desenho de um boneco (muda com a luneta): quem está na faixa que muda troca na hora (aparece ou some
+## agora); os outros, até 12 por quadro (sem pico no quadro em que a luneta entra)
+func _faixa_bot(b: Dictionary, dc: float) -> void:
+	var ba := float(b.get("alc", _alc))
+	if ba == _alc:
+		return
+	var na_faixa := dc > minf(ba, _alc) - 80.0 and dc < maxf(ba, _alc) + 80.0
+	if not na_faixa:
+		if _troca <= 0:
+			return
+		_troca -= 1
+	b.alc = _alc
+	for g in b.get("gis", []):
+		if is_instance_valid(g):
+			(g as GeometryInstance3D).visibility_range_end = D.fim_godot(_alc, D.JOGADOR_MARGEM)
 
 ## anima o boneco a cada "step" quadros (com o tempo somado, então o ritmo é o mesmo)
 func _anim_rate(b: Dictionary, step: int, dt: float, i: int) -> void:
@@ -155,7 +194,8 @@ func _fem_lod(b: Node3D) -> Array:
 			lo.set_surface_override_material(i, m if m else hi.mesh.surface_get_material(i))
 		lo.material_override = hi.material_override
 		lo.cast_shadow = hi.cast_shadow
-		lo.visibility_range_end = VIS_END
+		lo.visibility_range_end = D.fim_godot(_alc, D.JOGADOR_MARGEM)
+		lo.visibility_range_end_margin = D.JOGADOR_MARGEM
 		lo.transform = hi.transform
 		lo.visible = false
 		hi.get_parent().add_child(lo)
@@ -279,9 +319,8 @@ func _tick(dt: float) -> void:
 	var cam := get_viewport().get_camera_3d()
 	var cp: Vector3 = cam.global_position if cam else Vector3.ZERO
 	# zoom da mira: com a luneta o inimigo longe aparece grande, então conta como se estivesse mais perto
-	var zoom := 1.0
-	if cam and cam.projection == Camera3D.PROJECTION_PERSPECTIVE:
-		zoom = maxf(1.0, tan(deg_to_rad(37.5)) / tan(deg_to_rad(maxf(1.0, cam.fov) * 0.5)))
+	var zoom := _zoom_agora(cam)
+	var sempre := D.por_q(D.JOGADOR_SEMPRE)
 	for i in list.size():
 		var b: Dictionary = list[i]
 		if b.has("fl"):
@@ -296,15 +335,16 @@ func _tick(dt: float) -> void:
 			continue
 		var n0: Node3D = b.n
 		var dc := n0.global_position.distance_to(cp)
+		_faixa_bot(b, dc)
 		# animação dos bonecos longe a cada 2 ou 3 quadros (a animação é o que mais pesa no processador do
 		# celular); perto (ou grande na luneta) anima todo quadro
 		var de := dc / zoom
-		var step := 1 if de < 45.0 else (2 if de < 110.0 else 3)
+		var step := 1 if de < float(D.JOGADOR_ANIM[0]) else (2 if de < float(D.JOGADOR_ANIM[1]) else 3)
 		if dbg_step > 0:
 			step = dbg_step
 		_anim_rate(b, step, dt, i)
 		# na tela (até onde aparece) anima; fora da tela e longe: sem animação
-		var seen := dc < 180.0 or (dc < VIS_END and cam != null and cam.is_position_in_frustum(n0.global_position))
+		var seen := dc < sempre or (dc < _alc + 2.0 * D.JOGADOR_MARGEM and cam != null and cam.is_position_in_frustum(n0.global_position))
 		if b.ap:
 			(b.ap as AnimationPlayer).active = seen or b.st != "ground"
 		if b.has("lod"):
@@ -801,7 +841,9 @@ const FINGERS_D := 30.0      # até essa distância os dedos fecham na arma (lon
 
 ## braços na arma e arma na mão (só perto da câmera)
 func _hold(b: Dictionary, dt: float, dc: float, aiming: bool) -> void:
-	var show: bool = dc < NEAR and b.w != ""
+	# arma na mão até NEAR; na luneta, até onde o zoom deixa o boneco do tamanho que teria a NEAR (só os que estão na tela)
+	var show: bool = b.w != "" and (dc < NEAR or (_zoom > 1.01 and dc < NEAR * _zoom and dc < 1e8 and _cam != null
+		and _cam.is_position_in_frustum((b.n as Node3D).global_position)))
 	var wm = b.wm
 	if not show:
 		if wm != null:
@@ -1426,6 +1468,8 @@ func give_up() -> void:
 func _puppet_tick(dt: float) -> void:
 	var cam := get_viewport().get_camera_3d()
 	var cp: Vector3 = cam.global_position if cam else Vector3.ZERO
+	_zoom_agora(cam)
+	var sempre := D.por_q(D.JOGADOR_SEMPRE)
 	for b in list:
 		if b.has("fl"):
 			_fling_tick(b, dt)
@@ -1439,8 +1483,10 @@ func _puppet_tick(dt: float) -> void:
 		n.global_position = n.global_position.lerp(b.tp, minf(1.0, dt * 8.0))
 		n.rotation.y = lerp_angle(n.rotation.y, float(b.tr), minf(1.0, dt * 10.0))
 		var dc := n.global_position.distance_to(cp)
+		_faixa_bot(b, dc)
 		if b.ap:
-			(b.ap as AnimationPlayer).active = dc < 180.0 or b.st != "ground"
+			(b.ap as AnimationPlayer).active = b.st != "ground" or dc < sempre \
+				or (dc < _alc + 2.0 * D.JOGADOR_MARGEM and cam != null and cam.is_position_in_frustum(n.global_position))
 		# paraquedas
 		if b.st == "chute" and b.chute == null:
 			var c: Node3D = DZChute.new()

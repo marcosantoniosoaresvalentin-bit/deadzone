@@ -16,13 +16,18 @@ static func tile_paths() -> Array:
 	return out
 
 ## trees: árvores (scripts/arvores.gd) só no clássico/ranqueado; o Contra Squad usa o mapa sem elas
+## Os detalhes dos prédios e as malhas de sombra entram e saem da memória por setor (scripts/setores.gd).
 func build(trees := true) -> void:
+	var setores: Node = load("res://scripts/setores.gd").new()
+	setores.name = "Setores"
 	for p in tile_paths():
 		var ps: PackedScene = ResourceLoader.load_threaded_get(p) if ResourceLoader.load_threaded_get_status(p) == ResourceLoader.THREAD_LOAD_LOADED else load(p)
 		if ps:
 			var t := ps.instantiate()
 			_two_sided(t)
 			add_child(t)
+			setores.registra(t, p)
+	add_child(setores)
 	_sea()
 	_ramps()
 	add_child(load("res://scripts/base_militar.gd").new())

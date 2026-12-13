@@ -1,9 +1,13 @@
 ## Base Militar: destroços do helicóptero do jogo no heliponto, só de enfeite (com colisão), os portões
 ## abertos onde as duas estradas chegam na cerca e uma cancela (levantada) em cada entrada.
+## Desenho: os postes, tubos, telas e gomos das cancelas (eram ~90 malhas, uma chamada de desenho cada) viram uma malha
+## só com uma parte por material (6 chamadas); o chão queimado, outra. Tudo some longe (distancias.gd DECOR); a fumaça
+## continua aparecendo de longe (é referência no mapa).
 extends Node3D
 
 const Parts = preload("res://scripts/veh_parts.gd")
 const Fx = preload("res://scripts/veh_fx.gd")
+const DIST = preload("res://scripts/distancias.gd")
 
 const FLOOR_Y := 22.27
 const WRECK_AT := Vector3(-108.0, FLOOR_Y, -991.0)
@@ -16,12 +20,29 @@ const GATES := [
 
 var _metal: StandardMaterial3D
 var _body: StaticBody3D
+var _yel: StandardMaterial3D
+var _blk: StandardMaterial3D
+var _red: StandardMaterial3D
+var _wht: StandardMaterial3D
+var _tela: Material
+var _st := {}                # material -> SurfaceTool (as peças de cada material juntas numa malha só)
+var _longe: Array = []       # o que some longe (DECOR)
 
 func _ready() -> void:
 	_metal = StandardMaterial3D.new()
 	_metal.albedo_color = Color(0.22, 0.24, 0.23)
 	_metal.metallic = 0.6
 	_metal.roughness = 0.55
+	_yel = StandardMaterial3D.new()
+	_yel.albedo_color = Color(0.85, 0.68, 0.1)
+	_yel.roughness = 0.6
+	_blk = StandardMaterial3D.new()
+	_blk.albedo_color = Color(0.06, 0.06, 0.06)
+	_red = StandardMaterial3D.new()
+	_red.albedo_color = Color(0.75, 0.07, 0.06)
+	_wht = StandardMaterial3D.new()
+	_wht.albedo_color = Color(0.92, 0.92, 0.9)
+	_tela = load("res://map/mats/m_32.tres") if ResourceLoader.exists("res://map/mats/m_32.tres") else _metal
 	_body = StaticBody3D.new()
 	_body.name = "base_col"
 	add_child(_body)
@@ -29,12 +50,43 @@ func _ready() -> void:
 	for g in GATES:
 		_gate(g[0], g[1], g[2])
 		_cancela(g[0], g[1], g[2])
+	_junta()
+	add_to_group("dz_dist")
+	aplicar_dist()
+
+## alcance de desenho (distancias.gd DECOR): no começo e quando a qualidade muda
+func aplicar_dist() -> void:
+	for n in _longe:
+		if is_instance_valid(n):
+			DIST.faixa(n, DIST.objeto(DIST.DECOR), DIST.OBJETO_MARGEM)
+
+## junta as peças guardadas por _box/_painel numa malha só (uma parte por material)
+func _junta() -> void:
+	var am := ArrayMesh.new()
+	for m in _st:
+		(_st[m] as SurfaceTool).commit(am)
+		am.surface_set_material(am.get_surface_count() - 1, m)
+	_st.clear()
+	var mi := MeshInstance3D.new()
+	mi.name = "base_pecas"
+	mi.mesh = am
+	add_child(mi)
+	_longe.append(mi)
+
+## guarda uma malha (caixa, tela) já na posição, para entrar na malha única de _junta
+func _guarda(mesh: Mesh, mat: Material, T: Transform3D) -> void:
+	if not _st.has(mat):
+		var nst := SurfaceTool.new()
+		nst.begin(Mesh.PRIMITIVE_TRIANGLES)
+		_st[mat] = nst
+	(_st[mat] as SurfaceTool).append_from(mesh, 0, global_transform.affine_inverse() * T)
 
 func _wreck() -> void:
 	var M := Parts.heli()
 	var w := Node3D.new()
 	w.name = "heli_destruido"
 	add_child(w)
+	_longe.append(w)
 	# caído de lado, com o esqui quebrado: tombado e de nariz baixo
 	w.global_transform = Transform3D(Basis(Vector3.UP, deg_to_rad(WRECK_YAW)) * Basis.from_euler(Vector3(deg_to_rad(4.0), 0.0, deg_to_rad(11.0))), WRECK_AT + Vector3(0, -0.12, 0))
 	var body: Node3D = M.body
@@ -72,15 +124,21 @@ func _wreck() -> void:
 	mt.albedo_texture = tex
 	mt.roughness = 1.0
 	mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	# as quatro manchas numa malha só (uma chamada de desenho)
+	var qs := SurfaceTool.new()
+	qs.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for s in [[Vector3(0, 0, 0), 22.0], [Vector3(-9, 0, 3), 12.0], [Vector3(6, 0, -9), 10.0], [Vector3(-14, 0, -4), 9.0]]:
-		var q := MeshInstance3D.new()
 		var pm := PlaneMesh.new()
 		pm.size = Vector2(s[1], s[1])
-		q.mesh = pm
-		q.material_override = mt
-		q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(q)
-		q.global_position = WRECK_AT + (s[0] as Vector3).rotated(Vector3.UP, deg_to_rad(WRECK_YAW)) + Vector3(0, 0.52, 0)
+		var at := WRECK_AT + (s[0] as Vector3).rotated(Vector3.UP, deg_to_rad(WRECK_YAW)) + Vector3(0, 0.52, 0)
+		qs.append_from(pm, 0, global_transform.affine_inverse() * Transform3D(Basis(), at))
+	var q := MeshInstance3D.new()
+	q.name = "chao_queimado"
+	q.mesh = qs.commit()
+	q.material_override = mt
+	q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(q)
+	_longe.append(q)
 	# fumaça escura subindo devagar do meio da fuselagem
 	var sm := CPUParticles3D.new()
 	sm.amount = 18
@@ -130,7 +188,6 @@ func _wreck() -> void:
 
 ## portão de tela de arame com duas folhas abertas para fora, presas em postes
 func _gate(a: Vector3, b: Vector3, inside: Vector3) -> void:
-	var fence: Material = load("res://map/mats/m_32.tres") if ResourceLoader.exists("res://map/mats/m_32.tres") else null
 	var span := a.distance_to(b)
 	var leaf := span * 0.5 - 0.15
 	for side in [[a, (b - a).normalized(), 1.0], [b, (a - b).normalized(), -1.0]]:
@@ -148,14 +205,9 @@ func _gate(a: Vector3, b: Vector3, inside: Vector3) -> void:
 		_box(c - Vector3(0, 1.15, 0), Vector3(leaf, 0.07, 0.07), B, _metal, false)
 		_box(c + d * (leaf * 0.5), Vector3(0.07, 2.3, 0.07), B, _metal, false)
 		_box(c - d * (leaf * 0.5), Vector3(0.07, 2.3, 0.07), B, _metal, false)
-		var panel := MeshInstance3D.new()
 		var qm := QuadMesh.new()
 		qm.size = Vector2(leaf, 2.25)
-		panel.mesh = qm
-		if fence:
-			panel.material_override = fence
-		add_child(panel)
-		panel.global_transform = Transform3D(Basis(d, Vector3.UP, d.cross(Vector3.UP)), c)
+		_guarda(qm, _tela, Transform3D(Basis(d, Vector3.UP, d.cross(Vector3.UP)), c))
 		# colisão da folha
 		var cs := CollisionShape3D.new()
 		var bs := BoxShape3D.new()
@@ -165,13 +217,9 @@ func _gate(a: Vector3, b: Vector3, inside: Vector3) -> void:
 		cs.global_transform = Transform3D(B, c)
 
 func _box(p: Vector3, size: Vector3, B: Basis, mat: Material, col: bool) -> void:
-	var m := MeshInstance3D.new()
 	var bm := BoxMesh.new()
 	bm.size = size
-	m.mesh = bm
-	m.material_override = mat
-	add_child(m)
-	m.global_transform = Transform3D(B, p)
+	_guarda(bm, mat, Transform3D(B, p))
 	if col:
 		var cs := CollisionShape3D.new()
 		var bs := BoxShape3D.new()
@@ -183,15 +231,10 @@ func _box(p: Vector3, size: Vector3, B: Basis, mat: Material, col: bool) -> void
 ## cancela de entrada: duas bases listradas (uma em cada ponta da abertura, um pouco para dentro) com o
 ## braço listrado de vermelho e branco levantado, deixando a passagem livre
 func _cancela(a: Vector3, b: Vector3, out: Vector3) -> void:
-	var yel := StandardMaterial3D.new()
-	yel.albedo_color = Color(0.85, 0.68, 0.1)
-	yel.roughness = 0.6
-	var blk := StandardMaterial3D.new()
-	blk.albedo_color = Color(0.06, 0.06, 0.06)
-	var red := StandardMaterial3D.new()
-	red.albedo_color = Color(0.75, 0.07, 0.06)
-	var wht := StandardMaterial3D.new()
-	wht.albedo_color = Color(0.92, 0.92, 0.9)
+	var yel := _yel
+	var blk := _blk
+	var red := _red
+	var wht := _wht
 	var span := a.distance_to(b)
 	var arm := span * 0.5 - 0.5
 	for side in [[a, (b - a).normalized()], [b, (a - b).normalized()]]:

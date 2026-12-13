@@ -16,7 +16,9 @@ const DZItems = preload("res://scripts/items.gd")
 const MODEL := "res://assets/items/lootbox.glb"
 const TTL := 300.0              # segundos que a caixa fica no mapa (ajuste aqui)
 const KEEP_OPEN := 3.6          # pegar da caixa só até essa distância dela
-const SHOW := 140.0             # desenha a caixa até essa distância da câmera
+## desenha a caixa até show_r da câmera e larga depois de show_r + 20 m (distancias.gd CAIXA, pela qualidade)
+const DIST = preload("res://scripts/distancias.gd")
+var show_r := 140.0
 const EMPTY_GRACE := 1.2        # caixa vazia some depois disso (dá tempo da troca devolver a arma antiga)
 const PENDING_MAX := 2500       # pedido sem resposta (quem roda a caixa caiu): libera o item na tela (ms)
 const SCALE := 0.92
@@ -345,7 +347,12 @@ func net_event(d: Dictionary) -> void:
 
 # ---------------- todo quadro ----------------
 ## o modelo da caixa é carregado na entrada da partida: carregar na hora da primeira morte travava o jogo
+func aplicar_dist() -> void:
+	show_r = DIST.objeto(DIST.CAIXA)
+
 func _ready() -> void:
+	add_to_group("dz_dist")
+	aplicar_dist()
 	if _scene == null:
 		_scene = load(MODEL)
 	_beam_mat()
@@ -373,13 +380,13 @@ func _process_dz(dt: float) -> void:
 			remove_box(int(bid))
 			continue
 		var d := (b.pos as Vector3).distance_to(cp)
-		if d < SHOW and b.node == null:
+		if d < show_r and b.node == null:
 			if made < 1:
 				b.node = _node(b)      # uma caixa nova por quadro (várias de uma vez travavam o quadro)
 				made += 1
 			else:
 				_t = 0.0               # faltou alguma: continua no próximo quadro
-		elif d > SHOW + 20.0 and b.node != null:
+		elif d > show_r + 20.0 and b.node != null:
 			(b.node as Node).queue_free()
 			b.node = null
 	for iid in pending.keys():

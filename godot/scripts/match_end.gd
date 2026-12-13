@@ -243,12 +243,14 @@ func _world_bg() -> void:
 	var env: Environment = main.get("env")
 	var sun: DirectionalLight3D = main.get("sun")
 	if env:
+		# a neblina da partida é por distância (visao.gd): o clima do fim imita a exponencial de antes sem trocar o modo
+		var V = load("res://scripts/visao.gd")
 		if win:
 			env.fog_light_color = Color(0.95, 0.52, 0.34)
-			env.fog_density = 0.006
+			V.neblina_exp(env, 0.006)
 		else:
 			env.fog_light_color = Color(0.26, 0.24, 0.27)
-			env.fog_density = 0.014
+			V.neblina_exp(env, 0.014)
 			env.ambient_light_energy = 0.3
 	if sun:
 		sun.light_color = Color(1.0, 0.72, 0.55) if win else Color(0.75, 0.75, 0.82)

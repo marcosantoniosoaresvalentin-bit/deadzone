@@ -23,6 +23,7 @@ const DZItems = preload("res://scripts/items.gd")
 const DZModels = preload("res://scripts/models.gd")
 const DZChute = preload("res://scripts/chute.gd")
 const RA = preload("res://scripts/remote_arms.gd")
+const DIST = preload("res://scripts/distancias.gd")
 const ROOT := "dz3d/g1/m/"
 const ST := ["plane", "fall", "chute", "ground", "down"]
 
@@ -360,10 +361,14 @@ func _peer_state(pid: String, m: Dictionary) -> void:
 	# arma na mão (com a skin, gun_skin.gd) ou granada; levantada (mirando/atirando) e o ângulo da mira
 	e["aim"] = int(m.get("ai", 0)) == 1
 	e["pt"] = float(m.get("pt", 0.0))
+	var gun0 = (e.hand as MeshInstance3D).mesh if e.get("hand") else null
 	RA.set_gun(e, String(m.get("w", "")), String(m.get("ws", "")), String(m.get("g", "")))
+	if e.get("hand") and (e.hand as MeshInstance3D).mesh != gun0:
+		e["fx"] = true                 # arma nova na mão: alcance de desenho nela também
 	var o := "%s|%s|%s|%s" % [m.get("o", ""), m.get("t", ""), m.get("p", ""), m.get("ac", "")]
 	if o != e.look:
 		e.look = o
+		e["fx"] = true
 		var OF = load("res://scripts/outfit.gd")
 		OF.apply(e.model, String(m.get("o", "")))
 		OF.apply_pants(e.model, String(m.get("p", "")))
@@ -379,12 +384,14 @@ func _peer_state(pid: String, m: Dictionary) -> void:
 			e["bag"] = -1                # a mochila muda de lugar (vai por cima do colete)
 		e["hl"] = hl
 		e["vl"] = vl
+		e["fx"] = true
 		preload("res://scripts/equip.gd").wear(e.model, hl, vl)
 	var bag := int(m.get("b", 0))     # mochila nas costas (mochila.gd) e a skin dela
 	var bs := String(m.get("bs", ""))
 	if bag != int(e.get("bag", 0)) or bs != String(e.get("bs", "")):
 		e["bag"] = bag
 		e["bs"] = bs
+		e["fx"] = true
 		preload("res://scripts/mochila.gd").wear(e.model, bag, bs)
 	# paraquedas
 	var chute_on: bool = anim.begins_with("Chute")
@@ -399,6 +406,23 @@ func _peer_state(pid: String, m: Dictionary) -> void:
 	elif not chute_on and e.chute != null:
 		(e.chute as Node3D).call("collapse")
 		e.chute = null
+
+## alcance de desenho nas malhas de um jogador (corpo, roupas, capacete, colete, mochila e a arma na mão); refeito quando
+## ele troca de roupa ou de equipamento (malhas novas) e quando a luneta muda o alcance
+var _alc := DIST.JOGADOR_ALCANCE
+func _faixa_peer(e: Dictionary) -> void:
+	e["fx"] = false
+	for raiz in [e.get("model"), e.get("hand")]:
+		if raiz == null or not is_instance_valid(raiz):
+			continue
+		var gs: Array = (raiz as Node).find_children("*", "GeometryInstance3D", true, false)
+		if raiz is GeometryInstance3D:
+			gs.append(raiz)
+		for g in gs:
+			var gi := g as GeometryInstance3D
+			gi.visibility_range_end = DIST.fim_godot(_alc, DIST.JOGADOR_MARGEM)
+			gi.visibility_range_end_margin = DIST.JOGADOR_MARGEM
+			gi.lod_bias = DIST.JOGADOR_LOD_BIAS
 
 func _make_peer(pid: String, m: Dictionary) -> Dictionary:
 	var model := DZChar.make(String(m.get("c", "m")))
@@ -452,6 +476,13 @@ func _process(dt: float) -> void:
 	var now := Time.get_ticks_msec()
 	var V = get_parent().get("vehicles")
 	var occ := {}
+	# desenho dos outros jogadores até o alcance dos jogadores (distancias.gd: 400 m, cresce com a luneta; aparece em X e
+	# some em X + 2 × margem). Só o desenho (faixa de visibilidade das malhas): a posição, a rede, os tiros (que contam com o
+	# boneco "visível") e o nome em cima continuam iguais a qualquer distância
+	var alc: float = DIST.jogador_alcance(DIST.zoom_de(get_viewport().get_camera_3d()))
+	var nova := absf(alc - _alc) > 1.0
+	if nova:
+		_alc = alc
 	for pid in peers.keys():
 		var e: Dictionary = peers[pid]
 		var md: Node3D = e.model
@@ -476,6 +507,8 @@ func _process(dt: float) -> void:
 			var o: Vector3 = (e.pos as Vector3) + Vector3(0, 0.9, 0) - R * Vector3(0, 0.9, 0)
 			md.global_transform = Transform3D(R * Basis.from_scale(Vector3.ONE * DZChar.S), o)
 		md.visible = int(e.air) != 1 and not _gone.has(pid) and not (e.dead and now - int(e.get("dt0", now)) > 1500)    # dentro do avião (ou saiu) não aparece
+		if nova or bool(e.get("fx", true)):
+			_faixa_peer(e)
 		(e.tag as Node3D).global_position = (e.pos as Vector3) + Vector3(0, 1.3 if e.downed else 2.1, 0)
 		(e.tag as Label3D).modulate = Color(1, 0.35, 0.3) if e.downed else Color(0.4, 0.85, 1.0)
 		(e.tag as Node3D).visible = md.visible and not e.dead

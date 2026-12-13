@@ -56,8 +56,17 @@ var shops: Array = []              # [{pos: Vector3, fwd: Vector3, stock: [{key,
 var ui                             # contra_shop.gd (modo br)
 var current := -1                  # loja aberta
 
+## alcance de desenho das lojinhas (distancias.gd LOJA): no começo e quando a qualidade muda
+const DIST = preload("res://scripts/distancias.gd")
+var _lojas: Array = []
+func aplicar_dist() -> void:
+	for lj in _lojas:
+		if is_instance_valid(lj):
+			DIST.faixa(lj, DIST.objeto(DIST.LOJA), DIST.OBJETO_MARGEM)
+
 func setup(m, seed: int) -> void:
 	main = m
+	add_to_group("dz_dist")
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed * 31 + 7
 	_place(rng)
@@ -66,6 +75,7 @@ func setup(m, seed: int) -> void:
 	for s in shops:
 		var lj: Node3D = sc.instantiate()
 		add_child(lj)
+		_lojas.append(lj)
 		lj.scale = Vector3.ONE * SCALE
 		lj.position = (s.pos as Vector3) + Vector3(0, 0.437 * SCALE, 0)
 		lj.rotation.y = float(s.yaw)
@@ -78,6 +88,7 @@ func setup(m, seed: int) -> void:
 		add_child(body)
 		body.position = (s.pos as Vector3) + Vector3(0, 0.43 * SCALE, 0)
 		body.rotation.y = float(s.yaw)
+	aplicar_dist()
 	ui = load("res://scripts/contra_shop.gd").new()
 	add_child(ui)
 	ui.setup_br(self)

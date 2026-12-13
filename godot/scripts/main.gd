@@ -22,7 +22,7 @@ var supply: Node3D           # pedidos do pager: airdrop e veículo (supply.gd)
 var gun: Node3D              # armas do jogador (gun.gd)
 var doors: Node3D            # portas do mapa (doors.gd)
 var glass: Node3D            # vidro das janelas (glass.gd)
-var _air_view := false
+var visao: Node              # qualidade, distâncias de desenho e qualidade automática (visao.gd)
 var zone: Node3D             # zona segura (zone.gd)
 const BOTS_N := 99           # 99 bots + você = 100
 var match_t := 0.0           # tempo de partida
@@ -56,6 +56,10 @@ func _ready() -> void:
 	preload("res://scripts/keep.gd").ensure()     # sons, ícones, telas: já vêm da tela de carregamento (aqui só confere)
 	if Game.music:
 		Game.music.stop()     # a partida começou: a música some devagar
+	# distâncias de desenho (distancias.gd): qualidade desta partida, primeiro degrau da qualidade automática, no chão
+	DIST.q = Game.quality()
+	DIST.nivel = 0
+	DIST.no_ar = false
 	_environment()
 	# partida da equipe: o modo é o que o dono escolheu (mesmo que aqui o lobby ainda mostrasse outro)
 	var mi0 = Game.sel.get("match", {})
@@ -332,6 +336,10 @@ func _ready() -> void:
 	hud.player = player
 	hud.main = self
 	add_child(hud)
+	visao = load("res://scripts/visao.gd").new()
+	visao.name = "Visao"
+	visao.main = self
+	add_child(visao)
 	quality = Game.quality()
 	apply_quality()
 	if cs:
@@ -410,7 +418,7 @@ func _environment() -> void:
 	var we := WorldEnvironment.new()
 	env = Environment.new()
 	var sky := Sky.new()
-	# céu com nuvens (o detalhe das nuvens muda com a qualidade, em apply_quality)
+	# céu com nuvens (o detalhe das nuvens muda com a qualidade, em visao.gd)
 	var sm := ShaderMaterial.new()
 	sm.shader = preload("res://map/shaders/sky.gdshader")
 	sm.set_shader_parameter("top_color", Color(0.3, 0.5, 0.82))
@@ -440,7 +448,13 @@ func _environment() -> void:
 	env.tonemap_white = 6.0
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.72, 0.8, 0.9)
-	env.fog_density = 0.0035
+	# neblina por distância: limpa até o alcance dos jogadores e fecha no fim da visão (distancias.gd NEBLINA). O modo
+	# fica o mesmo a partida inteira (trocar o modo refaz os shaders e trava); visao.gd só muda o começo e o fim
+	env.fog_mode = Environment.FOG_MODE_DEPTH
+	env.fog_density = 1.0
+	env.fog_depth_curve = 1.0
+	env.fog_depth_begin = float(DIST.NEBLINA[DIST.q][0])
+	env.fog_depth_end = float(DIST.NEBLINA[DIST.q][1])
 	env.fog_sky_affect = 0.0          # a neblina não cobre o céu (Godot 4.5+ cobre por padrão)
 	we.environment = env
 	add_child(we)
@@ -453,33 +467,12 @@ func _environment() -> void:
 	sun.directional_shadow_blend_splits = true
 	add_child(sun)
 
-## no ar a câmera enxerga a ilha inteira (longe e quase sem neblina); no chão volta ao normal.
-## Lá no alto (acima de 300 m) as árvores e objetos pequenos não são desenhados (de lá são pontinhos
-## e pesariam no celular); aparecem de novo na descida.
-var _props_on := true
+## (a visão do ar e os objetos escondidos lá no alto ficam em visao.gd)
 func _process_dz(_dt: float) -> void:
 	if player == null:
 		return
 	if zone and not ended:
 		_match_tick(_dt)
-	var a: bool = player.air != DZPlayer.Air.NONE
-	if a != _air_view:
-		_air_view = a
-		if a:
-			player.cam.far = Q_AIR_FAR[quality]
-			# neblina que fecha perto do fim da visão: o mapa some suave na neblina, sem borda
-			env.fog_density = 0.0006 if quality > 0 else 0.001
-			_map_ranges()
-		else:
-			apply_quality()
-	var high: bool = a and player.cam.global_position.y > (280.0 if not _props_on else 320.0)
-	if high == _props_on:
-		_props_on = not high
-		_map_ranges()
-		for mm in _map_nodes.get("mm", []):
-			# as árvores de perto e do meio se mostram sozinhas (arvores.gd: só os quadrados com pés na faixa)
-			if is_instance_valid(mm) and not (mm as Node).has_meta("filtra"):
-				(mm as MultiMeshInstance3D).visible = _props_on
 
 ## skin do avião da partida: a do jogador de maior nível entre os da equipe online (empate: o menor id,
 ## para todos escolherem o mesmo); sozinho, a minha. Quem não informa usa a padrão (por enquanto todas as
@@ -978,102 +971,19 @@ func cycle_quality() -> void:
 	quality = (quality + 1) % 3
 	Game.settings.quality = quality
 	Game.save()
-	apply_quality()
+	if visao:
+		visao.qualidade_mudou()        # o jogador escolheu: a qualidade automática volta ao primeiro degrau
 
 ## Qualidade gráfica. Baixa = celular bem fraco: resolução 3D menor, enxerga menos longe (a neblina esconde o
 ## corte), versões simples dos modelos mais cedo, detalhes e interiores dos prédios só de perto, terreno com
 ## menos texturas e sem sombra do sol. Alta = celular forte: tudo cheio e com sombra.
-##                     Baixa    Média    Alta
-const Q_SCALE := [0.7, 0.9, 1.0]           # resolução 3D (a interface fica sempre cheia)
-const Q_FAR := [560.0, 1200.0, 2200.0]       # até onde a câmera desenha (no chão)
-const Q_FOG := [0.0042, 0.0013, 0.0006]      # neblina (na Baixa fecha antes do fim da visão)
-const Q_LOD := [6.0, 2.0, 0.7]               # troca para a versão simples dos modelos mais cedo
-const Q_PRED := [700.0, 1500.0, 1500.0]      # prédios por fora
-# na Baixa os prédios trocam para as versões mais leves (tools/predios_leves.gd) mais cedo: nas fotos de teste
-# (cidade, morro, paraquedas) a imagem mudou em menos de 0,05% dos pontos e os triângulos caíram até 37%
-const Q_PRED_LOD := [0.3, 1.0, 1.0]
-# o Godot mede o alcance até o CENTRO da caixa de cada malha: os detalhes e as paredes de dentro ficam em
-# pedaços de 64 m (predios_det_X_Z / predios_par_X_Z), então tudo a menos de "alcance - 45 m" aparece sempre
-const Q_DET := [120.0, 200.0, 300.0]         # detalhes dos prédios (molduras, grades, beiradas)
-const Q_PAR := [260.0, 420.0, 600.0]         # paredes de dentro das casas (têm colisão: não podem sumir)
-const Q_INT := [45.0, 70.0, 100.0]            # interiores dos prédios
-const Q_AIR_FAR := [2400.0, 3800.0, 3800.0]  # no avião / caindo
-var _map_nodes := {}
-var _shadow_q := -1
+## Quem aplica é scripts/visao.gd; os números (de tudo: prédios, árvores, veículos, loot, jogadores, sombra, neblina e a
+## qualidade automática) ficam em scripts/distancias.gd.
+const DIST = preload("res://scripts/distancias.gd")
 
 func apply_quality() -> void:
-	var vp := get_viewport()
-	# no Godot 4.7 a resolução 3D reduzida não some mais com pedaços dos modelos (no 4.3 sumia)
-	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
-	vp.scaling_3d_scale = Q_SCALE[quality]
-	vp.mesh_lod_threshold = Q_LOD[quality]
-	# sem MSAA: no modo de desenho do celular ele estraga o rosto (olhos e boca pretos) e o cabelo
-	vp.msaa_3d = Viewport.MSAA_DISABLED
-	# sombras: Baixa sem; Média uma faixa só, curta (perto do jogador); Alta duas faixas até 80 m
-	sun.shadow_enabled = quality >= 1
-	if quality == 1:
-		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
-		sun.directional_shadow_max_distance = 45.0
-	else:
-		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-		sun.directional_shadow_max_distance = 110.0
-	# Alta: sombras com borda suave e mapa de sombra maior (mais nítido), texturas nítidas de lado,
-	# brilho do sol e cores mais vivas
-	var hi := quality == 2
-	# o mapa de sombra só é refeito quando a qualidade muda (refazer a cada pouso travava o jogo)
-	if _shadow_q != quality:
-		_shadow_q = quality
-		RenderingServer.directional_shadow_atlas_set_size(4096 if hi else 2048, true)
-		RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_LOW if hi else RenderingServer.SHADOW_QUALITY_HARD)
-	vp.anisotropic_filtering_level = Viewport.ANISOTROPY_8X if hi else (Viewport.ANISOTROPY_2X if quality == 1 else Viewport.ANISOTROPY_DISABLED)
-	env.glow_enabled = hi
-	env.glow_intensity = 0.35
-	env.glow_bloom = 0.04
-	env.glow_hdr_threshold = 1.1
-	env.adjustment_enabled = hi
-	env.adjustment_contrast = 1.06
-	env.adjustment_saturation = 1.08
-	if sky_mat and sky_mat.get_shader_parameter("nuvens") != quality:
-		sky_mat.set_shader_parameter("nuvens", quality)     # mudar o céu refaz a luz ambiente: só quando muda
-	var terr = load("res://map/mats/terrain.tres")
-	if terr is ShaderMaterial:
-		(terr as ShaderMaterial).set_shader_parameter("lite", quality == 0)
-		(terr as ShaderMaterial).set_shader_parameter("hi", quality == 2)
-	_map_ranges()
-	if not _air_view:
-		player.cam.far = Q_FAR[quality]
-		env.fog_density = Q_FOG[quality]
-
-## alcance dos prédios conforme a qualidade (no ar os prédios de fora voltam ao normal para ver as cidades)
-func _map_ranges() -> void:
-	if world == null:
-		return
-	if _map_nodes.is_empty():
-		# uma busca só na árvore do mapa (dezenas de milhares de nós: cada busca custa ~100 ms no celular)
-		_map_nodes = {"predios": [], "predios_det": [], "predios_par": [], "interior": [], "mm": []}
-		for n in world.find_children("*", "GeometryInstance3D", true, false):
-			if n is MultiMeshInstance3D:
-				_map_nodes.mm.append(n)
-				continue
-			var nm := String(n.name)
-			if nm.begins_with("predios_det"):
-				nm = "predios_det"
-			elif nm.begins_with("predios_par"):
-				nm = "predios_par"
-			if _map_nodes.has(nm):
-				_map_nodes[nm].append(n)
-	var vies: float = Q_PRED_LOD[quality]
-	for n in _map_nodes.predios:
-		(n as GeometryInstance3D).visibility_range_end = 1500.0 if _air_view else Q_PRED[quality]
-		(n as GeometryInstance3D).lod_bias = vies
-	for n in _map_nodes.predios_det:
-		(n as GeometryInstance3D).visibility_range_end = Q_DET[quality]
-		(n as GeometryInstance3D).lod_bias = vies
-	for n in _map_nodes.predios_par:
-		(n as GeometryInstance3D).visibility_range_end = Q_PAR[quality]
-		(n as GeometryInstance3D).lod_bias = vies
-	for n in _map_nodes.interior:
-		(n as GeometryInstance3D).visibility_range_end = Q_INT[quality]
+	if visao:
+		visao.aplicar()
 
 
 # ---------------- Contra Squad (contra.gd) ----------------

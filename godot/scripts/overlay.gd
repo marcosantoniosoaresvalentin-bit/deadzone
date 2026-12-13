@@ -20,6 +20,7 @@ var _ema := 16.7          # tempo médio do quadro (ms), para achar os engasgos
 var _hitch := 0           # quadros bem mais lentos que a média (desde a última atualização do painel)
 var _reask := 0           # voltou de segundo plano: pede de novo a taxa da tela daqui a uns quadros
 const PERF = preload("res://scripts/perf.gd")
+const DIST = preload("res://scripts/distancias.gd")
 
 func _ready() -> void:
 	layer = 100
@@ -134,11 +135,20 @@ func _process(dt: float) -> void:
 		_worst = maxf(_worst, dt * 1000.0)
 	if _acc >= 0.5 and info.visible:
 		var n := float(maxi(1, _frames))
-		info.text = "quadro %.0f ms (pior %.0f) | engasgos %d | processo %.1f | física %.1f x%d | desenho %.1f | vídeo %.1f\n%d desenhos | %d mil triângulos | %d objetos | qualidade %s | tela %d Hz" % [
+		info.text = "quadro %.0f ms (pior %.0f) | engasgos %d | processo %.1f | física %.1f x%d | desenho %.1f | vídeo %.1f\n%d desenhos | %d mil triângulos | %d objetos | qualidade %s%s | tela %d Hz" % [
 			_acc * 1000.0 / n, _worst, _hitch, _cpu / n, _phy / n, Engine.physics_ticks_per_second / maxi(1, roundi(n / _acc)) if _acc > 0.0 else 0,
 			_rcpu / n, _gpu / n,
 			Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000.0),
-			Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME), ["Baixa", "Média", "Alta", "?"][clampi(int(get_tree().current_scene.get("quality")) if get_tree().current_scene and get_tree().current_scene.get("quality") != null else 3, 0, 3)], Game.screen_hz]
+			Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME), ["Baixa", "Média", "Alta", "?"][clampi(int(get_tree().current_scene.get("quality")) if get_tree().current_scene and get_tree().current_scene.get("quality") != null else 3, 0, 3)],
+			(" auto %d" % DIST.nivel) if DIST.nivel > 0 else "", Game.screen_hz]
+		# memória de vídeo e setores do mapa com os detalhes dos prédios na memória (scripts/setores.gd)
+		info.text += " | memória de vídeo %d MB" % int(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0)
+		var cs = get_tree().current_scene
+		var wd = cs.get("world") if cs else null
+		var se: Node = (wd as Node).get_node_or_null("Setores") if wd is Node else null
+		if se and se.has_method("vivos"):
+			var dv: Array = (se.vivos() as Dictionary).get("det", [0, 0])
+			info.text += " | setores %d/%d" % [dv[0], dv[1]]
 		# sistemas que mais pesam (ms por quadro); "resto" é o motor: animação dos bonecos, interface, etc.
 		var ks: Array = PERF.acc.keys()
 		ks.sort_custom(func(a, b): return PERF.acc[a] > PERF.acc[b])

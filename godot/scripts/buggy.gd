@@ -136,8 +136,14 @@ func _ready() -> void:
 		damage(10.0))
 	add_to_group("explosivo")
 	add_to_group("veiculo")
-	for mi in find_children("*", "MeshInstance3D", true, false):
-		(mi as GeometryInstance3D).visibility_range_end = 700.0
+	# alcance de desenho (distancias.gd VEICULO): relido quando a qualidade muda
+	add_to_group("dz_dist")
+	aplicar_dist()
+
+
+## alcance de desenho: peças miúdas só de perto, o resto até o fim da faixa do tipo (distancias.gd VEICULO)
+func aplicar_dist() -> void:
+	preload("res://scripts/distancias.gd").veiculo_faixa(self, "buggy")
 
 func _snd(path: String, unit: float, far: float, loop: bool) -> AudioStreamPlayer3D:
 	var a := AudioStreamPlayer3D.new()

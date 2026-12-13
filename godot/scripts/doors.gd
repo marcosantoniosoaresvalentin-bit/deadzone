@@ -14,8 +14,10 @@ extends Node3D
 const HP_MAX := 100.0
 const OPEN := 1.62          # quanto abre (rad)
 const SPEED := 5.5          # velocidade da folha (rad/s)
-const SHOW := 40.0          # desenha as portas de dentro até essa distância
-const HIDE := 55.0
+## portas de dentro: desenha as que estão até show_r e larga as que passam de hide_r (distancias.gd PORTA_DENTRO)
+const DIST = preload("res://scripts/distancias.gd")
+var show_r := 40.0
+var hide_r := 55.0
 const POOL := 192           # portas de dentro desenhadas ao mesmo tempo (no máximo)
 const CELL := 16.0
 const H := 2.2              # altura da folha
@@ -62,6 +64,14 @@ var m_hole: StandardMaterial3D
 var _leaf_body: StaticBody3D
 var _leaf_free: Array = []          # colisões de folha livres
 var _leaf_of := {}                  # porta -> colisão da folha aberta
+
+func _ready() -> void:
+	add_to_group("dz_dist")
+	aplicar_dist()
+
+func aplicar_dist() -> void:
+	show_r = DIST.por_q(DIST.PORTA_DENTRO)
+	hide_r = show_r + DIST.OBJETO_MARGEM
 
 func setup(world: Node3D, p) -> void:
 	var t0 := Time.get_ticks_msec()
@@ -120,7 +130,8 @@ func _far_build(count: int) -> void:
 	mm_out.instance_count = maxi(count, 1)
 	var a := MultiMeshInstance3D.new()
 	a.multimesh = mm_out
-	a.visibility_range_end = 1500.0
+	# sem faixa de distância: o Godot mede até o CENTRO da caixa, e a caixa deste desenho é o mapa inteiro (com 1500 m,
+	# perto da beira do mapa as portas de entrada sumiam todas, até as do lado do jogador)
 	add_child(a)
 	mm_in = MultiMesh.new()
 	mm_in.transform_format = MultiMesh.TRANSFORM_3D
@@ -262,17 +273,17 @@ func _stream() -> void:
 	if p.y > 300.0:
 		return
 	for id in shown.keys():
-		if broken[id] or (cen[id] as Vector3).distance_to(p) > HIDE:
+		if broken[id] or (cen[id] as Vector3).distance_to(p) > hide_r:
 			_release(id)
 	var c := _cell(p)
-	var r := int(ceil(SHOW / CELL))
+	var r := int(ceil(show_r / CELL))
 	for dx in range(-r, r + 1):
 		for dz in range(-r, r + 1):
 			var cc := c + Vector2i(dx, dz)
 			if not grid.has(cc):
 				continue
 			for id in grid[cc]:
-				if far_idx[id] < 0 and slot[id] < 0 and not broken[id] and (cen[id] as Vector3).distance_to(p) < SHOW:
+				if far_idx[id] < 0 and slot[id] < 0 and not broken[id] and (cen[id] as Vector3).distance_to(p) < show_r:
 					_assign(id)
 
 # ---------------- abrir e fechar ----------------

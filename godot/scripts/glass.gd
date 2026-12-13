@@ -9,7 +9,8 @@ extends Node3D
 
 const CELL := 16.0          # células para achar vidraças (tiro, explosão, corpo)
 const DRAW := 64.0          # pedaços de desenho
-const VIS := 230.0          # até onde o vidro aparece (o mesmo dos prédios de perto)
+## até onde o vidro aparece: distancias.gd VIDRO (pela qualidade e pelo degrau da qualidade automática)
+const DIST = preload("res://scripts/distancias.gd")
 const MAX_FX := 10
 
 var n := 0
@@ -35,6 +36,20 @@ var _fx := 0
 var _shard_mesh: Mesh
 var _shard_mat: StandardMaterial3D
 var _flying: Array = []
+
+func _ready() -> void:
+	add_to_group("dz_dist")
+
+## alcance dos pedaços de vidro (no começo e quando a qualidade muda)
+func aplicar_dist() -> void:
+	for dd in draws:
+		var m = (dd as Dictionary).get("mi")
+		if m != null and is_instance_valid(m):
+			_faixa(m)
+
+func _faixa(mi: GeometryInstance3D) -> void:
+	mi.visibility_range_end = DIST.fim_godot(DIST.objeto(DIST.VIDRO), DIST.OBJETO_MARGEM)
+	mi.visibility_range_end_margin = DIST.OBJETO_MARGEM
 
 func setup(world: Node3D, p) -> void:
 	var t0 := Time.get_ticks_msec()
@@ -145,7 +160,7 @@ func _rebuild(di: int) -> void:
 	if mi == null:
 		mi = MeshInstance3D.new()
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mi.visibility_range_end = VIS
+		_faixa(mi)
 		add_child(mi)
 		D.mi = mi
 	(mi as MeshInstance3D).mesh = am if am.get_surface_count() > 0 else null

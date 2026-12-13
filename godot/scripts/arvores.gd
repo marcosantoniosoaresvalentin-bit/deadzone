@@ -1,8 +1,9 @@
 ## ÁRVORES do mapa do clássico/ranqueado (posições em res://map/arvores.json, feitas por tools/place_arvores.gd;
 ## modelos em res://assets/props/arvore, feitos por tools/build_arvore.gd).
 ## Três níveis de detalhe por pé, escolhidos no shader pela distância de cada árvore até a câmera:
-##   perto (tronco inteiro + copa de placas) até R_PERTO, meio (tronco grosso + copa) até R_MEIO e a foto
-##   da árvore (duas placas cruzadas) até R_LONGE. As MultiMesh ficam em quadrados do mapa (menores para os
+##   perto (tronco inteiro + copa de placas), meio (tronco grosso + copa) e a foto da árvore (duas placas
+##   cruzadas); as distâncias de cada nível ficam em distancias.gd ARVORE (pela qualidade e pelo degrau da qualidade
+##   automática) e são relidas quando mudam (aplicar_dist). As MultiMesh ficam em quadrados do mapa (menores para os
 ##   níveis pesados) só para a câmera não mandar desenhar o que está longe ou fora da tela.
 ##   Nos níveis perto e meio cada quadrado só manda os pés que podem estar na faixa (_filtra, refeito quando a
 ##   câmera anda MARGEM): antes ia o quadrado inteiro e o shader sumia com o resto, mas cada pé sumido ainda
@@ -12,14 +13,14 @@ extends Node3D
 
 const DATA := "res://map/arvores.json"
 const DIR := "res://assets/props/arvore/"
-const R_PERTO := 26.0
-const R_MEIO := 75.0
-const R_LONGE := 750.0
+const DIST = preload("res://scripts/distancias.gd")
 ## tamanho do quadrado de cada nível (perto, meio, longe)
 const CELL := [32.0, 64.0, 256.0]
 const MARGEM := 4.0
 
 var mats: Array[ShaderMaterial] = []
+var _mats_lv := [[], [], []]     # materiais de cada nível (rmin/rmax do shader)
+var _mis_lv := [[], [], []]      # [quadrado, meia diagonal] de cada nível (faixa de visibilidade do quadrado)
 ## níveis perto (0) e meio (1): Vector2i do quadrado -> {mi, mm, tf: transformações dos pés, pos: onde estão}
 var quadros := [{}, {}]
 var faixas := []
@@ -32,9 +33,8 @@ func _ready() -> void:
 	if not FileAccess.file_exists(DATA):
 		return
 	var L: Array = JSON.parse_string(FileAccess.get_file_as_string(DATA))
-	# qualidade Baixa: o nível mais pesado só bem perto
-	var rp := R_PERTO if Game.quality() > 0 else 16.0
-	var ranges := [[0.0, rp], [rp, R_MEIO], [R_MEIO, R_LONGE]]
+	add_to_group("dz_dist")
+	var ranges := _faixas()
 	faixas = ranges
 	var names := ["perto", "meio", "longe"]
 	for lv in 3:
@@ -47,6 +47,7 @@ func _ready() -> void:
 			m.set_shader_parameter("rmax", ranges[lv][1])
 			mesh.surface_set_material(s, m)
 			mats.append(m)
+			(_mats_lv[lv] as Array).append(m)
 		var cell: float = CELL[lv]
 		var half_diag := cell * 0.7072 + 6.0
 		var groups := {}
@@ -90,7 +91,30 @@ func _ready() -> void:
 			mi.visibility_range_end = float(ranges[lv][1]) + half_diag
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if lv == 0 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(mi)
+			(_mis_lv[lv] as Array).append([mi, half_diag])
 	_collision(L)
+
+## [[começo, fim] de cada nível] na qualidade e no degrau automático de agora (distancias.gd ARVORE)
+func _faixas() -> Array:
+	var f: Array = DIST.arvore()
+	return [[0.0, float(f[0])], [float(f[0]), float(f[1])], [float(f[1]), float(f[2])]]
+
+## a qualidade (ou o degrau da qualidade automática) mudou: novas faixas nos shaders, nos quadrados e no filtro
+func aplicar_dist() -> void:
+	var ranges := _faixas()
+	if ranges == faixas:
+		return
+	faixas = ranges
+	for lv in 3:
+		for m in _mats_lv[lv]:
+			(m as ShaderMaterial).set_shader_parameter("rmin", ranges[lv][0])
+			(m as ShaderMaterial).set_shader_parameter("rmax", ranges[lv][1])
+		for e in _mis_lv[lv]:
+			var mi := e[0] as MultiMeshInstance3D
+			if is_instance_valid(mi):
+				mi.visibility_range_begin = maxf(0.0, float(ranges[lv][0]) - float(e[1]))
+				mi.visibility_range_end = float(ranges[lv][1]) + float(e[1])
+	ult_cam = Vector3(INF, INF, INF)        # refaz o filtro dos pés no próximo quadro
 
 func _collision(L: Array) -> void:
 	var ps := PhysicsServer3D

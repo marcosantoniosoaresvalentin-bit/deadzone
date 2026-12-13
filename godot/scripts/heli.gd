@@ -101,9 +101,15 @@ func _ready() -> void:
 		damage(7.0))
 	add_to_group("explosivo")
 	add_to_group("veiculo")
-	for mi in find_children("*", "MeshInstance3D", true, false):
-		(mi as GeometryInstance3D).visibility_range_end = 1500.0
+	# alcance de desenho (distancias.gd VEICULO): relido quando a qualidade muda
+	add_to_group("dz_dist")
+	aplicar_dist()
 	_yaw = rotation.y
+
+
+## alcance de desenho: peças miúdas só de perto, o resto até o fim da faixa do tipo (distancias.gd VEICULO)
+func aplicar_dist() -> void:
+	preload("res://scripts/distancias.gd").veiculo_faixa(self, "heli")
 
 func place(at: Vector3, yaw: float) -> void:
 	global_position = at
