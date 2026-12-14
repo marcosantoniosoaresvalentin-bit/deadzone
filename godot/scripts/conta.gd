@@ -54,7 +54,7 @@ const NOME_MIN := 3
 const NOME_MAX := 14
 ## serviço que manda o código de 6 dígitos para o e-mail (site/servidor/codigo.gs publicado como app da Web do Google
 ## Apps Script). Vazio: o jogo ainda não tem o serviço e pula o código (fica só a senha)
-const CODIGO_URL := "https://script.google.com/macros/s/AKfycbzkWCXR11OCVmzliptRdFIUQeSY19wxMbu2UGdCWmUrF42K9rY0J98BH4fATUM9j5Fx/exec"
+const CODIGO_URL := "https://script.google.com/macros/s/AKfycbxf_1pz3lg9F7m5zEpijvADDkZFRgmLYkBloT6x5MYkYz2bRp91wj0UabSqTFf2ko3_EQ/exec"
 const SENHA_MIN := 6
 const SENHA_MAX := 32
 const VOLTAS := 20000           # voltas do PBKDF2 da senha (uns 50 ms no computador, menos de meio segundo no celular)
