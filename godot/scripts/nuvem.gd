@@ -253,10 +253,11 @@ static func aviso(host: Node, txt: String) -> void:
 	layer.add_child(holder)
 	var box := DZUI.panel(holder, Vector2.ZERO, Vector2.ZERO, Color(0.08, 0.06, 0.02, 0.96), 12, YEL)
 	(box.get_theme_stylebox("panel") as StyleBoxFlat).set_border_width_all(3)
-	var l := DZUI.label(box, txt, Vector2(24, 16), 26, YEL, false, true)
+	var l := DZUI.label(box, "", Vector2(24, 16), 26, YEL, false, true)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.size = Vector2(w - 48, 0)
+	l.text = txt                  # texto só depois da largura: antes dela a linha comprida passava da caixa
 	var h := maxf(l.get_minimum_size().y, 34.0) + 32.0
 	l.size.y = h - 32.0
 	box.size = Vector2(w, h)
@@ -290,10 +291,11 @@ static func pergunta(host: Node, titulo: String, txt: String, botoes: Array) -> 
 		tl.size = Vector2(w, 46)
 		tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		y = 66.0
-	var l := DZUI.label(box, txt, Vector2(30, y), 22, Color(0.92, 0.93, 0.95), false, true)
+	var l := DZUI.label(box, "", Vector2(30, y), 22, Color(0.92, 0.93, 0.95), false, true)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.size = Vector2(w - 60, 0)
+	l.text = txt                  # texto só depois da largura: antes dela a linha comprida passava da caixa
 	var lh := l.get_minimum_size().y
 	l.size.y = lh
 	var by := y + lh + 24.0

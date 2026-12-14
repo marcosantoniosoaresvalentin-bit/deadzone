@@ -227,7 +227,9 @@ func my_card() -> Dictionary:
 		"shirt": String(o.get("shirt", "")) if o is Dictionary else "", "shoes": load("res://scripts/outfit.gd").equipped("shoes"), "pants": load("res://scripts/outfit.gd").equipped("pants"),
 		"ac": load("res://scripts/outfit.gd").acc_code(), "ch": DZChar.mine(), "plane": String(load("res://scripts/veh_skin.gd").equipped("aviao")),
 		# mapas baixados neste celular (scripts/baixar.gd): a equipe só joga no mapa que todos têm
-		"mp": load("res://scripts/baixar.gd").mapas_ok()}
+		"mp": load("res://scripts/baixar.gd").mapas_ok(),
+		# posso jogar a Ranqueada (rank_temporada.gd: na 1ª temporada só do nível 10 do Passe para cima)
+		"rq": load("res://scripts/rank_temporada.gd").pode_ranqueada()}
 
 func card(id: String) -> Dictionary:
 	if id == me:
@@ -710,6 +712,7 @@ func _roster(tid: String, d: Dictionary) -> void:
 ## dados de uma partida nova (o mesmo para o lobby e para o "jogar novamente" do fim de partida)
 func new_match_info() -> Dictionary:
 	return {"seed": randi() % 1000000, "tab": Game.sel.tab, "map": Game.sel.map, "team": Game.sel.team,
+		"ranked": Game.sel.tab == "br" and bool(Game.sel.get("ranked", false)),
 		"m": members(), "host": me, "t0": int(Time.get_unix_time_from_system()) + 2}
 
 ## fim de partida: "jogar novamente" / "pronto" (o dono também confirma; o estado vai para todos pela lista da equipe)

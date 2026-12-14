@@ -731,7 +731,7 @@ func _ajuda() -> void:
 	for a in [["11º PARA BAIXO", "Sem prêmio, mas continua no ranking."],
 		["VAGAS FIXAS", "Os 10 primeiros a chegar em %s ficam presos do 1º ao 10º lugar, pela ordem de chegada, e coletam a caixa na hora." % RANKS.title(RTS.MAX)],
 		["FIM DA TEMPORADA", "As vagas que sobrarem vão para a classificação final, pelos pontos. Depois os pontos zeram e todos começam de novo em %s." % RANKS.title(1)],
-		["PONTOS", "Cada partida: colocação + 5 por abate + 50 na vitória."],
+		["PONTOS", "Só no Clássico Ranqueado. Cada partida: colocação + 5 por abate + 50 na vitória."],
 		["A CAIXA", "ABRIR abre na hora. OK guarda no Inventário, em Caixas, para abrir quando quiser."]]:
 		_linha_ajuda(m.list, "", a[0], a[1], YEL)
 

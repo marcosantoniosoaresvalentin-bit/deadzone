@@ -855,6 +855,7 @@ func leave_to_lobby(go := true) -> void:
 	var st := {"win": false, "state": "out", "place": 0, "total": tot, "kills": bots.kills, "dmg": int(bots.dmg_by_player),
 		"time": int(alive_t), "dist": int(walked), "killer": player.killer, "hs": bots.hs_kills, "dur": int(match_t),
 		"tab": String(minfo.get("tab", Game.sel.tab)), "team": String(minfo.get("team", Game.sel.get("team", "solo"))),
+		"ranked": bool(minfo.get("ranked", Game.sel.get("ranked", false))),
 		"map": String(Game.sel.get("map", "")), "mis": _mis_stats()}
 	publish_result()
 	var ME = load("res://scripts/match_end.gd").new()
@@ -946,6 +947,7 @@ func _end(win: bool, state := "") -> void:
 	var st := {"win": win, "state": state if state != "" else ("win" if win else "loss"), "place": place, "total": tot,
 		"kills": bots.kills, "dmg": int(bots.dmg_by_player), "time": int(alive_t), "dist": int(walked), "killer": player.killer,
 		"hs": bots.hs_kills, "dur": int(match_t), "tab": String(minfo.get("tab", Game.sel.tab)), "team": String(minfo.get("team", Game.sel.get("team", "solo"))),
+		"ranked": bool(minfo.get("ranked", Game.sel.get("ranked", false))),
 		"map": String(Game.sel.get("map", "")), "mis": _mis_stats()}
 	publish_result()
 	var me = load("res://scripts/match_end.gd").new()

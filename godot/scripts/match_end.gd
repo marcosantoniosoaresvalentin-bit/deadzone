@@ -196,11 +196,16 @@ func _rank_up(lv: int) -> void:
 	get_tree().create_timer(3.6).timeout.connect(shut)
 
 # ---------------- perfil (uma vez) ----------------
+## O que cada modo vale: patente (a da conta e a do ranking da temporada) só no Clássico Ranqueado; XP do Passe e
+## missões só no Clássico (ranqueado ou normal); Contra Squad, Duelo e Treino dão só dinheiro e estatísticas.
 func _save_profile(st: Dictionary) -> Dictionary:
+	var RTS = load("res://scripts/rank_temporada.gd")
 	var place: int = int(st.place)
 	var total: int = int(st.total)
 	var kills: int = int(st.kills)
-	var xp := 50 + kills * 30 + (int(float(total - place) * 1.5) if place > 0 else 0) + (150 if win else 0)
+	var br := String(st.get("tab", "br")) == "br"
+	var rk: bool = br and bool(st.get("ranked", false)) and RTS.pode_ranqueada()
+	var xp := (50 + kills * 30 + (int(float(total - place) * 1.5) if place > 0 else 0) + (150 if win else 0)) if rk else 0
 	var coins := 5 + kills * 4 + (40 if win else (maxi(0, 12 - place) if place > 0 else 0))
 	var P: Dictionary = Game.profile
 	var lvl0 := int(P.level)
@@ -209,10 +214,13 @@ func _save_profile(st: Dictionary) -> Dictionary:
 	if win:
 		P.wins = int(P.wins) + 1
 	P.coins = int(P.coins) + coins
-	var lv: int = RANKS.add_xp(P, xp)      # patentes (Recruta I a Dead Lord V)
+	var lv := lvl0
+	if rk:
+		lv = RANKS.add_xp(P, xp)           # patentes (Recruta I a Dead Lord V)
 	var pl := place if place > 0 else total
-	var rp := maxi(0, 30 - pl) + kills * 5 + (50 if win else 0)
-	load("res://scripts/rank_temporada.gd").ganhar(rp)     # ranking da temporada (zera quando ela vira)
+	var rp := (maxi(0, 30 - pl) + kills * 5 + (50 if win else 0)) if rk else 0
+	if rk:
+		RTS.ganhar(rp)                     # ranking da temporada (zera quando ela vira)
 	if place > 0 and place <= 10:
 		P["top10"] = int(P.get("top10", 0)) + 1
 	P["best_kills"] = maxi(int(P.get("best_kills", 0)), kills)
@@ -223,12 +231,14 @@ func _save_profile(st: Dictionary) -> Dictionary:
 	var H: Array = P.get("history", []) if P.get("history", []) is Array else []
 	H.push_front({"t": int(Time.get_unix_time_from_system()), "tab": String(st.get("tab", "br")), "team": String(st.get("team", "squad")),
 		"map": String(st.get("map", "")), "place": place, "total": total, "kills": kills, "dmg": int(st.get("dmg", 0)),
-		"time": int(st.get("time", 0)), "win": win, "rp": rp})
+		"time": int(st.get("time", 0)), "win": win, "rp": rp, "rk": rk})
 	P["history"] = H.slice(0, 20)
-	load("res://scripts/missions.gd").record(st, win)
-	load("res://scripts/battle_pass.gd").record_match(st, win)      # XP do Passe de Batalha
+	var bp := 0
+	if br:
+		load("res://scripts/missions.gd").record(st, win)
+		bp = load("res://scripts/battle_pass.gd").record_match(st, win)      # XP do Passe de Batalha
 	Game.save()
-	return {"xp": xp, "coins": coins, "lvl0": lvl0, "lv": lv}
+	return {"xp": xp, "coins": coins, "lvl0": lvl0, "lv": lv, "rp": rp, "bp": bp, "rk": rk, "br": br}
 
 # ---------------- fundo: a ilha da partida ----------------
 func _world_bg() -> void:
@@ -944,8 +954,19 @@ func _banner(rw: Dictionary) -> void:
 		DZUI.label(box, "Você foi o MVP da equipe com a melhor performance da partida.", Vector2(98, 42), 15, GREY, false, true)
 	else:
 		DZUI.label(box, "RECOMPENSAS", Vector2(98, 6), 26, Color.WHITE, true)
-	var rl := DZUI.label(box, "+%d XP   ·   + $ %d   ·   %s" % [int(rw.xp), int(rw.coins), RANKS.title(int(rw.lv))] + ("  (subiu!)" if int(rw.lv) > int(rw.lvl0) else ""), Vector2(98, 62), 16, GOLD, false, true)
+	# Ranqueada: XP da patente, pontos do ranking e a patente; Clássico normal: XP do Passe; outros modos: dinheiro
+	var rt := "+ $ %d" % int(rw.coins)
+	if bool(rw.get("rk", false)):
+		rt = "+%d XP  ·  +%d PONTOS  ·  + $ %d  ·  %s" % [int(rw.xp), int(rw.rp), int(rw.coins), RANKS.title(int(rw.lv))] + ("  (subiu!)" if int(rw.lv) > int(rw.lvl0) else "")
+	elif bool(rw.get("br", false)):
+		rt = "+%d XP DO PASSE  ·  + $ %d" % [int(rw.get("bp", 0)), int(rw.coins)]
+	var rl := DZUI.label(box, rt, Vector2(98, 62), 16, GOLD, false, true)
 	rl.size = Vector2(X0, 22)
+	var rf := rl.get_theme_font("font")
+	var rs := 16
+	while rs > 11 and rf != null and rf.get_string_size(rt, HORIZONTAL_ALIGNMENT_LEFT, -1, rs).x > X0:
+		rs -= 1
+	rl.add_theme_font_size_override("font_size", rs)
 
 # ---------------- botões ----------------
 func _buttons() -> void:
@@ -1158,6 +1179,8 @@ func _team_go(d: Dictionary) -> void:
 		Game.sel.tab = String(d.tab)
 		Game.sel.map = String(d.get("map", Game.sel.map))
 		Game.sel.team = String(d.get("team", Game.sel.team))
+	if d.has("ranked"):
+		Game.sel.ranked = bool(d.ranked)
 	Game.sel["match"] = d
 	Game.save()
 	var mn = main.get("mnet")

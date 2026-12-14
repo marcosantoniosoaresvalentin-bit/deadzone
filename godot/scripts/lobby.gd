@@ -37,6 +37,7 @@ const LKEEP := preload("res://scripts/lobby_keep.gd")
 const Baixar := preload("res://scripts/baixar.gd")
 const Nuvem := preload("res://scripts/nuvem.gd")
 const Presentes := preload("res://scripts/presentes.gd")
+const RTS := preload("res://scripts/rank_temporada.gd")
 
 # DOWNLOADS (scripts/baixar.gd): a nuvem do canto de cima abre a tela; a foto do modo fica escura enquanto falta o mapa
 var _nv_btn: Panel
@@ -49,6 +50,7 @@ var _nv_t := 0.0
 var _mode_nuvem = null           # a nuvem por cima da foto do modo (mapa não baixado)
 var _mode_nuvem_id := ""
 var _mp_antes: Array = []        # mapas que este celular tinha (mudou: avisa a equipe pelo cartão)
+var _rq_antes := false           # eu podia jogar a Ranqueada (mudou: avisa a equipe pelo cartão)
 
 var _av_img: TextureRect
 var chat: Control                # bate-papo da equipe (lobby_chat.gd)
@@ -105,6 +107,7 @@ func _ready() -> void:
 	Baixar.atualizar()                        # pergunta ao servidor se tem mapa ou skin nova para baixar
 	Baixar.no().mudou.connect(_baixou)
 	_mp_antes = Baixar.mapas_ok()
+	_rq_antes = RTS.pode_ranqueada()
 	_nv_falta = _falta_aviso()
 	var wl := CanvasLayer.new()
 	wl.layer = 18
@@ -631,7 +634,8 @@ func _tile(pos: Vector2, ic: String, text: String, cb: Callable) -> void:
 func _refresh() -> void:
 	var p: Dictionary = Game.profile
 	Presentes.checar()                        # boas-vindas e presente do dia (só entra o que ainda não veio)
-	load("res://scripts/rank_temporada.gd").checar()   # a temporada virou: guarda o resultado e zera os pontos do ranking
+	RTS.checar()                              # a temporada virou: guarda o resultado e zera os pontos do ranking
+	_ranq_check()
 	if _gift_badge:
 		var ng := Presentes.novos()
 		_gift_badge.visible = ng > 0
@@ -683,6 +687,9 @@ func _start() -> void:
 		if not pronto and mapa != "" and not Baixar.ok(mapa):
 			_sem_mapa(mapa)                        # só fica PRONTO quem já baixou o mapa que o dono escolheu
 			return
+		if not pronto and _ranq_sel() and not RTS.pode_ranqueada():
+			_sem_nivel()                           # Ranqueada do dono: só fica PRONTO quem já tem o nível do Passe
+			return
 		so.set_ready(not pronto)
 		_refresh()
 		return
@@ -695,11 +702,19 @@ func _start() -> void:
 	if mapa != "" and not Baixar.ok(mapa):
 		_sem_mapa(mapa)
 		return
+	if _ranq_sel() and not RTS.pode_ranqueada():
+		Game.sel.ranked = false                    # (modo salvo de antes da regra) volta para o Normal e avisa
+		Game.save()
+		_sem_nivel()
+		_refresh()
+		return
 	if so and so.in_team():
-		# dono: quem da equipe não tem o mapa aparece numa pergunta (expulsar ou não), mesmo sem todos prontos
+		# dono: quem da equipe não tem o mapa (ou, na Ranqueada, o nível do Passe) aparece numa pergunta
+		# (expulsar ou não), mesmo sem todos prontos
 		var faltam := _faltam_mapa(mapa)
-		if not faltam.is_empty():
-			_expulsar(faltam, mapa)
+		var sem_nv := _faltam_nivel() if _ranq_sel() else []
+		if not faltam.is_empty() or not sem_nv.is_empty():
+			_expulsar(faltam, mapa, sem_nv)
 			return
 		if not so.all_ready():
 			return                                 # ainda tem gente aguardando
@@ -802,10 +817,12 @@ func _leader_mode(md: Dictionary) -> void:
 		if md.has(k):
 			Game.sel[k] = md[k]
 	Game.save()
-	# o dono trocou para um modo com um mapa que não tenho: deixo de estar pronto (o botão volta a PRONTO)
+	# o dono trocou para um modo com um mapa que não tenho (ou para a Ranqueada, ainda bloqueada para mim): deixo de
+	# estar pronto (o botão volta a PRONTO)
 	var so = social.soc if social else null
 	var mp := _mapa_sel()
-	if so and so.in_team() and not so.is_leader() and so.is_ready(so.me) and mp != "" and not Baixar.ok(mp):
+	var nao := (mp != "" and not Baixar.ok(mp)) or (_ranq_sel() and not RTS.pode_ranqueada())
+	if so and so.in_team() and not so.is_leader() and so.is_ready(so.me) and nao:
 		so.set_ready(false)
 	_refresh()
 
@@ -927,10 +944,15 @@ func _team_go(d: Dictionary) -> void:
 		# sem o mapa não dá para entrar: fica no saguão e avisa (o dono já tinha sido avisado de quem não tem)
 		_sem_mapa(mp, "A equipe começou a partida, mas você ainda não baixou o mapa %s." % Baixar.nome_mapa(mp))
 		return
+	if String(d.get("tab", Game.sel.tab)) == "br" and bool(d.get("ranked", false)) and not RTS.pode_ranqueada():
+		_sem_nivel("A equipe começou uma Ranqueada, mas você ainda não chegou ao nível %d do Passe." % RTS.NIVEL_RANQ)
+		return
 	if d.has("tab"):
 		Game.sel.tab = String(d.tab)
 		Game.sel.map = String(d.get("map", Game.sel.map))
 		Game.sel.team = String(d.get("team", Game.sel.team))
+	if d.has("ranked"):
+		Game.sel.ranked = bool(d.ranked)
 	Game.sel["match"] = d
 	Game.save()
 	Game.go_match()
@@ -992,24 +1014,82 @@ func _faltam_mapa(mapa: String) -> Array:
 			out.append(id)
 	return out
 
-## dono tocou em INICIAR e alguém da equipe não tem o mapa: mostra quem é e pergunta se expulsa da equipe
-func _expulsar(ids: Array, mapa: String) -> void:
+## quem da equipe (menos eu) não pode jogar a Ranqueada (pelo cartão; cartão sem a informação: não dá para saber, entra)
+func _faltam_nivel() -> Array:
+	var out := []
+	var so = social.soc if social else null
+	if so == null:
+		return out
+	for m in so.members():
+		var id := String(m)
+		if id == String(so.me):
+			continue
+		var rq = (so.card(id) as Dictionary).get("rq")
+		if rq is bool and not rq:
+			out.append(id)
+	return out
+
+## "Ana", "Ana e Bia", "Ana, Bia e Caio"
+func _nomes(ids: Array) -> String:
 	var so = social.soc
 	var nomes := PackedStringArray()
 	for id in ids:
 		nomes.append(String((so.card(String(id)) as Dictionary).get("n", id)))
-	var quem := nomes[0]
-	if nomes.size() > 1:
-		quem = ", ".join(nomes.slice(0, nomes.size() - 1)) + " e " + nomes[nomes.size() - 1]
-	var um := nomes.size() == 1
-	var txt := "%s ainda não %s o mapa %s.\nDeseja %s da equipe?" % [quem, "baixou" if um else "baixaram",
-		Baixar.nome_mapa(mapa), ("expulsar " + quem) if um else "expulsá-los"]
-	Nuvem.pergunta(self, "MAPA NÃO BAIXADO", txt, [
+	if nomes.size() <= 1:
+		return nomes[0] if nomes.size() == 1 else ""
+	return ", ".join(nomes.slice(0, nomes.size() - 1)) + " e " + nomes[nomes.size() - 1]
+
+## dono tocou em INICIAR e alguém da equipe não pode jogar (sem o mapa e/ou, na Ranqueada, sem o nível do Passe):
+## mostra quem é e pergunta se expulsa da equipe
+func _expulsar(ids: Array, mapa: String, sem_nv: Array = []) -> void:
+	var so = social.soc
+	var todos: Array = []
+	for id in ids + sem_nv:
+		if not todos.has(id):
+			todos.append(id)
+	var linhas := PackedStringArray()
+	if not ids.is_empty():
+		linhas.append("%s ainda não %s o mapa %s." % [_nomes(ids), "baixou" if ids.size() == 1 else "baixaram", Baixar.nome_mapa(mapa)])
+	if not sem_nv.is_empty():
+		linhas.append("%s ainda não %s ao nível %d do Passe para jogar a Ranqueada." % [_nomes(sem_nv),
+			"chegou" if sem_nv.size() == 1 else "chegaram", RTS.NIVEL_RANQ])
+	var um := todos.size() == 1
+	linhas.append("Deseja %s da equipe?" % (("expulsar " + _nomes(todos)) if um else "expulsá-los"))
+	var titulo := "MAPA NÃO BAIXADO"
+	if not sem_nv.is_empty():
+		titulo = "RANQUEADA BLOQUEADA" if ids.is_empty() else "NÃO DÁ PARA INICIAR"
+	Nuvem.pergunta(self, titulo, "\n".join(linhas), [
 		["NÃO", "close", "dark", Callable()],
 		["EXPULSAR", "kick", "red", func():
-			for id in ids:
+			for id in todos:
 				so.kick(String(id))
 			_refresh()],
+	])
+
+## o modo escolhido é a Ranqueada (só existe no Battle Royale)
+func _ranq_sel() -> bool:
+	return String(Game.sel.tab) == "br" and bool(Game.sel.get("ranked", false))
+
+## Ranqueada fechada para mim (1ª temporada, abaixo do nível do Passe): sozinho ou dono, o modo fica no Normal (na
+## equipe de outro, quem manda é o dono); mudou (subi de nível, temporada nova): a equipe fica sabendo pelo cartão
+func _ranq_check() -> void:
+	var pode := RTS.pode_ranqueada()
+	var so = social.soc if social else null
+	if not pode and bool(Game.sel.get("ranked", false)) and (so == null or not so.in_team() or so.is_leader()):
+		Game.sel.ranked = false
+		Game.save()
+	if pode != _rq_antes:
+		_rq_antes = pode
+		if so:
+			so.publish_card()
+
+## a Ranqueada ainda está bloqueada para mim: avisa o nível que abre e quanto já tenho
+func _sem_nivel(txt := "") -> void:
+	var f: Array = RTS.falta_ranq()
+	if txt == "":
+		txt = "Na sua primeira temporada, a Ranqueada abre no nível %d do Passe." % int(f[1])
+	Nuvem.pergunta(self, "RANQUEADA BLOQUEADA", txt + "\nVocê está no nível %d de %d. O XP do Passe vem das partidas do Clássico." % [mini(int(f[0]), int(f[1])), int(f[1])], [
+		["OK", "check", "hot", Callable()],
 	])
 
 ## o download andou (fila, terminou, manifesto novo): a equipe fica sabendo se agora tenho o mapa e o que acabou

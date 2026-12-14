@@ -5,6 +5,8 @@ extends CanvasLayer
 
 const Baixar = preload("res://scripts/baixar.gd")
 const Nuvem = preload("res://scripts/nuvem.gd")
+const RTS = preload("res://scripts/rank_temporada.gd")
+const BP = preload("res://scripts/battle_pass.gd")
 
 var done: Callable
 var tab := "br"
@@ -27,7 +29,7 @@ func _ready() -> void:
 	layer = 15
 	tab = Game.sel.tab
 	team = Game.sel.team
-	ranked = Game.sel.ranked
+	ranked = bool(Game.sel.ranked) and RTS.pode_ranqueada()     # Ranqueada fechada: começa no Normal
 	fill = Game.sel.fill
 	map_i = _map_index(String(Game.sel.get("map", "")))
 	root = ColorRect.new()
@@ -81,6 +83,10 @@ func _paint() -> void:
 	# lateral: Ranqueada / Normal (só Battle Royale)
 	var side := DZUI.panel(root, Vector2(vp.x - 290, 80), Vector2(266, vp.y - 190), Color(0.06, 0.09, 0.12, 0.9), 10)
 	if tab == "br":
+		# Ranqueada: na 1ª temporada do jogador só abre no nível do Passe (rank_temporada.gd); fechada fica com cadeado
+		var pode := RTS.pode_ranqueada()
+		if not pode:
+			ranked = false
 		DZUI.label(side, "TIPO DE PARTIDA", Vector2(18, 14), 18, Color(0.8, 0.85, 0.9), false, true)
 		for i in 2:
 			var rb := Button.new()
@@ -93,7 +99,13 @@ func _paint() -> void:
 			var v := i == 0
 			rb.pressed.connect(func(): ranked = v; _paint())
 			side.add_child(rb)
-		DZUI.label(side, "Ranqueada vale pontos de patente.\nNormal não mexe na patente.", Vector2(18, 170), 14, Color(0.7, 0.75, 0.8))
+			if i == 0 and not pode:
+				rb.disabled = true
+				DZUI.icon(rb, "lock", Vector2(14, 12), 26, Color(1, 1, 1, 0.75))
+		if pode:
+			DZUI.label(side, "Ranqueada vale pontos de patente.\nNormal não mexe na patente.", Vector2(18, 170), 14, Color(0.7, 0.75, 0.8))
+		else:
+			_cadeado(side)
 	elif T[2].size() > 1:
 		# mais de um mapa na aba (Treinamento): escolhe aqui
 		DZUI.label(side, "MAPA", Vector2(18, 14), 18, Color(0.8, 0.85, 0.9), false, true)
@@ -148,6 +160,25 @@ func _paint() -> void:
 	ok.add_theme_color_override("font_hover_color", Color("1a1405"))
 	ok.pressed.connect(_confirm)
 	bar.add_child(ok)
+
+## Ranqueada fechada: quanto falta (nível do Passe que abre, barra e de onde vem o XP)
+func _cadeado(side: Control) -> void:
+	var f: Array = RTS.falta_ranq()
+	var lv := int(f[0])
+	var need := int(f[1])
+	var li: Array = BP.level_info()
+	var fr := clampf((float(lv - 1) + float(li[1]) / maxf(1.0, float(li[2]))) / float(maxi(1, need - 1)), 0.0, 1.0)
+	var c := DZUI.panel(side, Vector2(16, 170), Vector2(234, 214), Color(0, 0, 0, 0.35), 8, Color(DZUI.YEL.r, DZUI.YEL.g, DZUI.YEL.b, 0.55))
+	DZUI.icon(c, "lock", Vector2(12, 12), 26, DZUI.YEL)
+	DZUI.label(c, "BLOQUEADA", Vector2(46, 13), 18, DZUI.YEL, false, true)
+	var t := DZUI.label(c, "", Vector2(12, 48), 14, Color(0.85, 0.88, 0.92))
+	t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART      # (texto depois do tamanho, senão a largura não quebra)
+	t.size = Vector2(210, 100)
+	t.text = "Na sua primeira temporada, a Ranqueada abre no nível %d do Passe. O XP do Passe vem das partidas do Clássico." % need
+	var bg := DZUI.panel(c, Vector2(12, 160), Vector2(210, 10), Color(1, 1, 1, 0.12), 5, Color(0, 0, 0, 0))
+	if fr > 0.0:
+		DZUI.panel(bg, Vector2.ZERO, Vector2(maxf(10.0, 210.0 * fr), 10), DZUI.YEL, 5, Color(0, 0, 0, 0))
+	DZUI.label(c, "NÍVEL %d / %d" % [mini(lv, need), need], Vector2(12, 178), 16, Color.WHITE, false, true)
 
 func _tab() -> Array:
 	for t in TABS:

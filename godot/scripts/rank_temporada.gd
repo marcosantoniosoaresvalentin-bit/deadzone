@@ -9,6 +9,9 @@
 ##  - Prêmios (caixas, caixas.gd "rk1".."rk10"): quem ficou numa vaga fixa coleta na hora; as vagas que sobrarem
 ##    são da classificação final (pontos) e saem quando a temporada acaba. Um prêmio por temporada
 ##    (Game.profile.rank_got = {temporada: colocação}). Do 11º para baixo não tem prêmio, mas a lista continua.
+##  - Só o CLÁSSICO RANQUEADO (Battle Royale) dá pontos e sobe patente (match_end.gd). Na 1ª temporada do jogador a
+##    Ranqueada só abre no nível NIVEL_RANQ do Passe (o XP do Passe só vem do Clássico); da temporada seguinte em
+##    diante ela fica sempre aberta (pode_ranqueada).
 ##  - Rede (MQTT, sem servidor próprio): cada jogador publica {n, p, s, top, pic, ...} em dz3d/g1/rank/u/<id>
 ##    (social.gd publish_rank); quando a temporada vira, o resultado final da que acabou vai para
 ##    dz3d/g1/rank/f/<temporada>/<id>, e todos conseguem montar a classificação final dela.
@@ -27,6 +30,7 @@ const NEED := [60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160, 170, 180, 190,
 	260, 270, 280, 290, 300, 320, 340, 360, 380, 400, 420, 440, 460, 480, 500, 530, 560, 590, 620, 650,
 	680, 710, 740, 770, 800, 850, 900, 950, 1000]
 const ESPERA := 120                   # segundos depois de chegar até a vaga fixa valer (avisos quase juntos)
+const NIVEL_RANQ := 10                # nível do Passe que abre a Ranqueada na 1ª temporada do jogador
 
 # ---------------- temporada ----------------
 static func temporada() -> int:
@@ -92,6 +96,35 @@ static func progresso(p: int) -> Array:
 ## quanto falta para a última patente (0 = já chegou)
 static func falta_topo(p: int) -> int:
 	return maxi(0, topo() - p)
+
+# ---------------- quem pode jogar a Ranqueada ----------------
+## temporada de uma hora (unix) qualquer
+static func temporada_em(t: int) -> int:
+	var lt := t + int(Time.get_time_zone_from_system().get("bias", 0)) * 60
+	return maxi(0, int(floor((lt - BP.EPOCH) / float(BP.SEASON_DAYS * 86400)))) + 1
+
+## temporada em que o jogador começou (fica no perfil, que vai junto com a conta para a nuvem). Perfil que já
+## existia antes desta regra: a partida mais antiga do histórico diz desde quando ele joga.
+static func primeira() -> int:
+	var P: Dictionary = Game.profile
+	if int(P.get("temp_1", 0)) <= 0:
+		var s := temporada()
+		var H = P.get("history", [])
+		if H is Array:
+			for h in H:
+				if h is Dictionary and int(h.get("t", 0)) > 0:
+					s = mini(s, temporada_em(int(h.t)))
+		P["temp_1"] = maxi(1, s)
+	return int(P["temp_1"])
+
+## a Ranqueada está aberta para mim? (1ª temporada: só do nível NIVEL_RANQ do Passe para cima; s = outra temporada
+## só no teste)
+static func pode_ranqueada(s := 0) -> bool:
+	return (s if s > 0 else temporada()) > primeira() or BP.level() >= NIVEL_RANQ
+
+## [nível do Passe agora, nível que precisa] (para a tela de modo e os avisos)
+static func falta_ranq() -> Array:
+	return [BP.level(), NIVEL_RANQ]
 
 # ---------------- meus pontos ----------------
 ## confere a temporada dos pontos: virou, guarda o resultado da que acabou (para o prêmio e para publicar) e zera.
