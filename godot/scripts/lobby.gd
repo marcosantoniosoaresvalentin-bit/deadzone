@@ -36,6 +36,7 @@ const RANKS := preload("res://scripts/ranks.gd")
 const LKEEP := preload("res://scripts/lobby_keep.gd")
 const Baixar := preload("res://scripts/baixar.gd")
 const Nuvem := preload("res://scripts/nuvem.gd")
+const Presentes := preload("res://scripts/presentes.gd")
 
 # DOWNLOADS (scripts/baixar.gd): a nuvem do canto de cima abre a tela; a foto do modo fica escura enquanto falta o mapa
 var _nv_btn: Panel
@@ -53,6 +54,7 @@ var _av_img: TextureRect
 var chat: Control                # bate-papo da equipe (lobby_chat.gd)
 var invite: CanvasLayer          # tela de AMIGOS (friends_screen.gd)
 var _fr_badge: Panel
+var _gift_badge: Panel           # quantos presentes faltam resgatar (botão PRESENTE)
 
 ## escolher a foto de perfil (8 fotos do personagem): salva, mostra no canto e avisa os amigos
 func _pick_pic() -> void:
@@ -502,7 +504,21 @@ func _ui() -> void:
 		["pass", "PASSE", _pass], ["gift", "PRESENTE", _gift], ["target", "TREINO", _training]]
 	for i in left.size():
 		var it: Array = left[i]
-		_side_btn(Vector2(18, 104 + i * 62), it[0], it[1], i == 0, it[2], it[0] == "gift" and Game.profile.gift_day != Time.get_date_string_from_system())
+		var sbtn := _side_btn(Vector2(18, 104 + i * 62), it[0], it[1], i == 0, it[2])
+		if it[0] == "gift":
+			# presentes que faltam resgatar: número vermelho pulsando no canto do botão (presentes.gd)
+			_gift_badge = DZUI.panel(sbtn, Vector2(192, -10), Vector2(30, 26), Color("e53935"), 13, Color(1, 1, 1, 0.9))
+			_gift_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_gift_badge.pivot_offset = Vector2(15, 13)
+			var gl := DZUI.label(_gift_badge, "", Vector2(0, 1), 15, Color.WHITE, false, true)
+			gl.name = "N"
+			gl.size = Vector2(30, 24)
+			gl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			gl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			var gtw := _gift_badge.create_tween().set_loops()
+			gtw.tween_property(_gift_badge, "scale", Vector2.ONE * 1.18, 0.45).set_trans(Tween.TRANS_SINE)
+			gtw.tween_property(_gift_badge, "scale", Vector2.ONE, 0.45).set_trans(Tween.TRANS_SINE)
+			_gift_badge.visible = false
 	# ---- equipe (direita): você + vagas para convidar ----
 	for i in 3:
 		var sl := _box(1, Vector2(-92, 140 + i * 84), Vector2(70, 70), Color(0.04, 0.06, 0.09, 0.5), 35)
@@ -548,7 +564,7 @@ func _ui() -> void:
 		_tile(Vector2(-4 * 112 - 14 + i * 112, -92), tabs[i][0], tabs[i][1], tabs[i][2])
 
 ## botão largo da esquerda: faixa inclinada, ícone num quadrado e o nome (o primeiro em destaque)
-func _side_btn(pos: Vector2, ic: String, text: String, hot: bool, cb: Callable, badge := false) -> void:
+func _side_btn(pos: Vector2, ic: String, text: String, hot: bool, cb: Callable, badge := false) -> Panel:
 	var b := Panel.new()
 	var sb := StyleBoxFlat.new()
 	if hot:
@@ -575,6 +591,7 @@ func _side_btn(pos: Vector2, ic: String, text: String, hot: bool, cb: Callable, 
 		var bd := DZUI.panel(b, Vector2(204, -6), Vector2(18, 18), Color("e53935"), 9, Color(1, 1, 1, 0.8))
 		bd.name = "badge"
 	DZUI.hit(b, cb)
+	return b
 
 ## botão de baixo à direita: ícone grande em cima, nome embaixo, risco amarelo no alto
 func _tile(pos: Vector2, ic: String, text: String, cb: Callable) -> void:
@@ -613,6 +630,11 @@ func _tile(pos: Vector2, ic: String, text: String, cb: Callable) -> void:
 
 func _refresh() -> void:
 	var p: Dictionary = Game.profile
+	Presentes.checar()                        # boas-vindas e presente do dia (só entra o que ainda não veio)
+	if _gift_badge:
+		var ng := Presentes.novos()
+		_gift_badge.visible = ng > 0
+		(_gift_badge.get_node("N") as Label).text = str(mini(ng, 99))
 	name_lbl.text = str(p.name)
 	rank_img.texture = RANKS.icon(int(p.level))
 	xp_fill.size.x = 200.0 * float(RANKS.progress(p)[2])
@@ -1052,20 +1074,11 @@ func _pass() -> void:
 	bp.lobby = self
 	add_child(bp)
 
+## PRESENTES em tela cheia (scripts/presentes_screen.gd): o que o jogo deu (boas-vindas, presente do dia...)
 func _gift() -> void:
-	var today := Time.get_date_string_from_system()
-	var m := DZUI.modal(self, "PRESENTE DIÁRIO")
-	if Game.profile.gift_day == today:
-		DZUI.row(m.list, "Você já resgatou o presente de hoje.", "")
-	else:
-		Game.profile.gift_day = today
-		Game.profile.coins += 20
-		Game.save()
-		_refresh()
-		DZUI.row(m.list, "Você ganhou", "+20 de dinheiro", true)
-		var b: Node = ui.find_child("badge", true, false)
-		if b:
-			b.visible = false
+	var ps: CanvasLayer = load("res://scripts/presentes_screen.gd").new()
+	ps.lobby = self
+	add_child(ps)
 
 ## configurações em tela cheia (scripts/settings_screen.gd)
 func _settings() -> void:

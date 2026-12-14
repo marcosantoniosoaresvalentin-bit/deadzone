@@ -362,12 +362,16 @@ static func bought(id: String) -> bool:
 	var L = Game.profile.get("gun_skins", [])
 	return L is Array and (L as Array).has(id)
 
-## até quando vale a skin ganha no passe (0 = não tem)
+## até quando vale a skin temporária (0 = não tem): ganha no passe (bp_items) ou de presente
+## (Game.profile.gun_temp = {skin: até quando}, presentes.gd)
 static func temp_until(id: String) -> int:
+	var best := 0
+	var G = Game.profile.get("gun_temp", {})
+	if G is Dictionary:
+		best = int((G as Dictionary).get(id, 0))
 	var bp := String(info(id).get("bp", ""))
 	if bp == "":
-		return 0
-	var best := 0
+		return best
 	var B = Game.profile.get("bp_items", [])
 	if B is Array:
 		for b in B:

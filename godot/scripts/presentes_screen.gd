@@ -1,0 +1,587 @@
+## PRESENTES (tela cheia, por cima do saguão; botão PRESENTE): o que o jogo deu para o jogador.
+##  - esquerda: as cartinhas (foto do item, título, hora em que chegou, NOVO piscando ou RESGATADO, dias do item
+##    temporário); a escolhida fica com a borda amarela;
+##  - direita: a cartinha aberta, com o envelope e o selo, quem mandou, a mensagem, a hora em que chegou e o item em
+##    destaque (raios e brilho na cor da raridade, nome, raridade, tipo e por quanto tempo vale) com o RESGATAR;
+##    resgatado: a skin temporária mostra o tempo que falta, ao vivo, e o EQUIPAR;
+##  - em cima: voltar, título, quantos novos e RESGATAR TODOS (com 2 ou mais).
+## Resgatar mostra o VOCÊ GANHOU (premio.gd): skin com EQUIPAR ou OK. Os presentes ficam em presentes.gd.
+extends CanvasLayer
+
+const PR = preload("res://scripts/presentes.gd")
+const GS = preload("res://scripts/gun_skin.gd")
+const TS = preload("res://scripts/tempo_skin.gd")
+const Nuvem = preload("res://scripts/nuvem.gd")
+const YEL := Color(1.0, 0.79, 0.2)
+const RED := Color(0.9, 0.16, 0.16)
+const INK := Color("1a1405")
+const GREY := Color(0.66, 0.69, 0.74)
+const AMBAR := Color(1.0, 0.66, 0.2)
+const VERDE := Color(0.35, 0.85, 0.5)
+const CARD := Color(0.055, 0.06, 0.075, 0.94)
+const ROW_H := 112.0
+
+var lobby
+var root: Control
+var _vs := Vector2(1280, 720)
+var _sel := ""
+var _lw := 380.0
+var _list: VBoxContainer
+var _letter: Control              # área da cartinha aberta (refeita a cada troca)
+var _head_extra: Control          # contador de novos e RESGATAR TODOS (refeitos)
+var _busy := false
+
+func _ready() -> void:
+	layer = 19
+	_vs = get_viewport().get_visible_rect().size
+	_lw = clampf(_vs.x * 0.28, 340.0, 440.0)
+	root = Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(root)
+	if lobby:
+		lobby.ui.visible = false
+		if lobby.social and lobby.social.layer:
+			lobby.social.layer.visible = false
+		if lobby.chat:
+			lobby.chat.visible = false
+	PR.checar()
+	_backdrop()
+	_header()
+	var lp := _box(root, Vector2(16, 86), Vector2(_lw, _vs.y - 102), Color(0.03, 0.035, 0.045, 0.72), 14, Color(1, 1, 1, 0.07), 1)
+	var sc := ScrollContainer.new()
+	sc.position = Vector2(8, 8)
+	sc.size = lp.size - Vector2(16, 16)
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	lp.add_child(sc)
+	_list = VBoxContainer.new()
+	_list.custom_minimum_size = Vector2(sc.size.x - 4, 0)
+	_list.add_theme_constant_override("separation", 10)
+	sc.add_child(_list)
+	_letter = Control.new()
+	_letter.position = Vector2(_lw + 32, 86)
+	_letter.size = Vector2(_vs.x - _lw - 48, _vs.y - 102)
+	_letter.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(_letter)
+	var L := PR.ordenada()
+	_sel = String(L[0].id) if not L.is_empty() else ""
+	_redo()
+	root.modulate.a = 0.0
+	create_tween().tween_property(root, "modulate:a", 1.0, 0.18)
+
+func close() -> void:
+	if lobby:
+		lobby.ui.visible = true
+		if lobby.social and lobby.social.layer:
+			lobby.social.layer.visible = true
+		if lobby.chat:
+			lobby.chat.visible = true
+		lobby._refresh()
+	queue_free()
+
+# ---------------- peças ----------------
+func _box(parent: Control, pos: Vector2, sz: Vector2, col: Color, r := 10, border := Color(0, 0, 0, 0), bw := 0) -> Panel:
+	var p := Panel.new()
+	p.position = pos
+	p.size = sz
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = col
+	sb.set_corner_radius_all(r)
+	sb.border_color = border
+	sb.set_border_width_all(bw)
+	sb.anti_aliasing = true
+	p.add_theme_stylebox_override("panel", sb)
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(p)
+	return p
+
+func _lbl(parent: Control, t: String, pos: Vector2, sz: int, col := Color.WHITE, title := true, bold := false) -> Label:
+	return DZUI.label(parent, t, pos, sz, col, title, bold)
+
+func _img(parent: Control, path: String, pos: Vector2, sz: Vector2) -> TextureRect:
+	var t := TextureRect.new()
+	if path != "" and ResourceLoader.exists(path):
+		t.texture = load(path)
+	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	t.position = pos
+	t.size = sz
+	t.pivot_offset = sz * 0.5
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(t)
+	return t
+
+## etiqueta arredondada com texto (largura pelo texto); devolve o painel
+func _pill(parent: Control, t: String, pos: Vector2, fs: int, bg: Color, fg: Color, border := Color(0, 0, 0, 0), h := 28.0) -> Panel:
+	var l := Label.new()
+	l.text = t
+	var fv := FontVariation.new()
+	fv.base_font = Game.font_body
+	fv.variation_opentype = {"wght": 800}
+	l.add_theme_font_override("font", fv)
+	l.add_theme_font_size_override("font_size", fs)
+	l.add_theme_color_override("font_color", fg)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var w := l.get_minimum_size().x + 22
+	var p := _box(parent, pos, Vector2(w, h), bg, int(h * 0.5), border, 1 if border.a > 0 else 0)
+	p.add_child(l)
+	l.size = Vector2(w, h)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.name = "L"
+	return p
+
+## texto numa linha só, cortado com "…" na largura w (o corte liga antes de mudar a largura)
+func _corta(l: Label, w: float) -> void:
+	l.clip_text = true
+	l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	l.size = Vector2(w, l.size.y)
+
+## texto quebrando linhas na largura w (a quebra liga antes de mudar a largura: sem ela o rótulo não fica mais
+## estreito que o texto numa linha só)
+func _wrap(l: Label, w: float) -> void:
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size = Vector2(w, 0)
+	l.size = Vector2(w, 0)
+	l.size = Vector2(w, l.get_minimum_size().y)
+
+## brilho redondo (textura de degradê)
+func _glow(parent: Control, c: Vector2, sz: Vector2, col: Color, a := 0.5) -> TextureRect:
+	var g := TextureRect.new()
+	var gt := GradientTexture2D.new()
+	var gr := Gradient.new()
+	gr.set_color(0, Color(col.r, col.g, col.b, a))
+	gr.set_color(1, Color(col.r, col.g, col.b, 0.0))
+	gt.gradient = gr
+	gt.fill = GradientTexture2D.FILL_RADIAL
+	gt.fill_from = Vector2(0.5, 0.5)
+	gt.fill_to = Vector2(1.0, 0.5)
+	gt.width = 128
+	gt.height = 128
+	g.texture = gt
+	g.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	g.size = sz
+	g.position = c - sz * 0.5
+	g.pivot_offset = sz * 0.5
+	g.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(g)
+	return g
+
+## fundo: vinho escuro com brilho atrás da cartinha, faixas diagonais e fitas de presente nos cantos
+func _backdrop() -> void:
+	var bg := TextureRect.new()
+	var gt := GradientTexture2D.new()
+	var gr := Gradient.new()
+	gr.set_color(0, Color(0.2, 0.035, 0.05))
+	gr.set_color(1, Color(0.025, 0.025, 0.035))
+	gr.add_point(0.5, Color(0.08, 0.03, 0.04))
+	gt.gradient = gr
+	gt.fill = GradientTexture2D.FILL_RADIAL
+	gt.fill_from = Vector2(0.66, 0.5)
+	gt.fill_to = Vector2(1.25, 1.0)
+	gt.width = 256
+	gt.height = 256
+	bg.texture = gt
+	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(bg)
+	var deco := Control.new()
+	deco.set_anchors_preset(Control.PRESET_FULL_RECT)
+	deco.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(deco)
+	deco.draw.connect(func():
+		var W := _vs.x
+		var H := _vs.y
+		var x := -H
+		while x < W:
+			deco.draw_colored_polygon(PackedVector2Array([Vector2(x, H), Vector2(x + 26, H), Vector2(x + 26 + H, 0), Vector2(x + H, 0)]), Color(1, 1, 1, 0.016))
+			x += 70.0
+		deco.draw_rect(Rect2(0, 0, W, 74), Color(0, 0, 0, 0.38))
+		deco.draw_rect(Rect2(0, 74, W, 2), Color(1.0, 0.79, 0.2, 0.55)))
+	# confete parado bem leve espalhado pelo fundo
+	var conf := Control.new()
+	conf.set_anchors_preset(Control.PRESET_FULL_RECT)
+	conf.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(conf)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 2026
+	var bits := []
+	var cols := [Color(1.0, 0.79, 0.2), Color(0.9, 0.16, 0.16), Color(1, 1, 1), Color(0.25, 0.6, 1.0)]
+	for i in 46:
+		bits.append([Vector2(rng.randf() * _vs.x, 90 + rng.randf() * (_vs.y - 90)), rng.randf() * TAU, rng.randf_range(3, 7), cols[i % 4]])
+	conf.draw.connect(func():
+		for b in bits:
+			var c: Color = b[3]
+			conf.draw_set_transform(b[0], b[1], Vector2.ONE)
+			conf.draw_rect(Rect2(-b[2], -b[2] * 0.45, b[2] * 2, b[2] * 0.9), Color(c.r, c.g, c.b, 0.09))
+		conf.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE))
+
+func _header() -> void:
+	var back := _box(root, Vector2(16, 12), Vector2(54, 50), Color(1, 1, 1, 0.07), 8, Color(1, 1, 1, 0.15), 1)
+	back.mouse_filter = Control.MOUSE_FILTER_STOP
+	DZUI.icon(back, "back", Vector2(12, 9), 30)
+	DZUI.hit(back, close)
+	_box(root, Vector2(84, 16), Vector2(5, 42), YEL, 2)
+	DZUI.icon(root, "gift", Vector2(100, 15), 40, YEL)
+	_lbl(root, "PRESENTES", Vector2(150, 6), 44, Color.WHITE)
+	_head_extra = Control.new()
+	_head_extra.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(_head_extra)
+
+func _head() -> void:
+	for c in _head_extra.get_children():
+		c.queue_free()
+	var n := PR.novos()
+	if n > 0:
+		var t := ("%d NOVO" % n) if n == 1 else ("%d NOVOS" % n)
+		var p := _pill(_head_extra, t, Vector2(372, 24), 16, RED, Color.WHITE, Color(1, 0.6, 0.6, 0.8), 30.0)
+		_pulse(p)
+	if n >= 2:
+		var w := 270.0
+		var b := Panel.new()
+		b.position = Vector2(_vs.x - w - 20, 14)
+		b.size = Vector2(w, 48)
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color("ffc21a")
+		sb.skew = Vector2(0.15, 0)
+		sb.set_corner_radius_all(3)
+		sb.border_color = Color("fff0a8")
+		sb.border_width_top = 2
+		sb.shadow_color = Color(1, 0.75, 0.1, 0.3)
+		sb.shadow_size = 8
+		b.add_theme_stylebox_override("panel", sb)
+		_head_extra.add_child(b)
+		var l := _lbl(b, "RESGATAR TODOS", Vector2.ZERO, 26, INK)
+		l.size = b.size
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		DZUI.hit(b, _all)
+
+## pisca de leve (crescendo e voltando) para chamar a atenção
+func _pulse(c: Control) -> void:
+	c.pivot_offset = c.size * 0.5
+	var tw := c.create_tween().set_loops()
+	tw.tween_property(c, "scale", Vector2.ONE * 1.08, 0.5).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(c, "scale", Vector2.ONE, 0.5).set_trans(Tween.TRANS_SINE)
+
+# ---------------- lista de cartinhas ----------------
+func _redo() -> void:
+	_head()
+	_fill_list()
+	_show()
+
+func _fill_list() -> void:
+	for c in _list.get_children():
+		c.queue_free()
+	var L := PR.ordenada()
+	if L.is_empty():
+		var e := Control.new()
+		e.custom_minimum_size = Vector2(_list.custom_minimum_size.x, 140)
+		_list.add_child(e)
+		var l := _lbl(e, "Nenhum presente ainda", Vector2(0, 54), 18, GREY, false)
+		l.size = Vector2(_list.custom_minimum_size.x, 30)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		return
+	for g in L:
+		_row(g)
+
+func _row(g: Dictionary) -> void:
+	var W := _list.custom_minimum_size.x
+	var id := String(g.get("id", ""))
+	var it: Dictionary = g.get("item", {})
+	var pego := int(g.get("pego", 0)) > 0
+	var sel := id == _sel
+	var col := PR.cor(it)
+	var r := Control.new()
+	r.custom_minimum_size = Vector2(W, ROW_H)
+	r.mouse_filter = Control.MOUSE_FILTER_PASS
+	_list.add_child(r)
+	var bg := _box(r, Vector2.ZERO, Vector2(W, ROW_H), Color(0.09, 0.075, 0.07, 0.97) if sel else CARD, 12,
+		YEL if sel else Color(1, 1, 1, 0.08), 2 if sel else 1)
+	if sel:
+		(bg.get_theme_stylebox("panel") as StyleBoxFlat).shadow_color = Color(1.0, 0.75, 0.2, 0.25)
+		(bg.get_theme_stylebox("panel") as StyleBoxFlat).shadow_size = 10
+	# foto do item num quadro com a cor da raridade
+	var th := _box(r, Vector2(10, 10), Vector2(108, ROW_H - 20), Color(col.r * 0.25, col.g * 0.25, col.b * 0.25, 0.95), 10,
+		Color(col.r, col.g, col.b, 0.7), 1)
+	th.clip_contents = true
+	_glow(th, Vector2(54, (ROW_H - 20) * 0.5), Vector2(140, 120), col, 0.55)
+	_img(th, PR.icone(it), Vector2(6, 6), Vector2(96, ROW_H - 32))
+	if pego:
+		th.modulate = Color(0.75, 0.75, 0.78)
+	var d := PR.dias(it)
+	if d > 0 and not pego:
+		var tp := _pill(th, "%d DIAS" % d, Vector2(0, 0), 12, Color(0.05, 0.04, 0.02, 0.85), AMBAR, Color(AMBAR.r, AMBAR.g, AMBAR.b, 0.7), 20.0)
+		tp.position = Vector2(54 - tp.size.x * 0.5, ROW_H - 20 - 24)
+	# textos
+	var tx := 130.0
+	var tw := W - tx - 12
+	var t1 := _lbl(r, String(g.get("titulo", "PRESENTE")), Vector2(tx, 10), 20, Color.WHITE if not pego else Color(0.8, 0.82, 0.85))
+	_corta(t1, tw)
+	var t2 := _lbl(r, PR.nome(it), Vector2(tx, 42), 15, col.lightened(0.25) if not pego else GREY, false, true)
+	_corta(t2, tw)
+	DZUI.icon(r, "clock", Vector2(tx, 74), 16, GREY)
+	_lbl(r, PR.quando(int(g.get("quando", 0))), Vector2(tx + 22, 71), 14, GREY, false)
+	# NOVO piscando ou o certinho de resgatado (embaixo, à direita, na linha da hora)
+	if not pego:
+		var nv := _pill(r, "NOVO", Vector2.ZERO, 13, RED, Color.WHITE, Color(1, 0.6, 0.6, 0.8), 24.0)
+		nv.position = Vector2(W - nv.size.x - 10, ROW_H - 36)
+		_pulse(nv)
+	else:
+		var ok := DZUI.icon(r, "check", Vector2(W - 34, ROW_H - 36), 22, VERDE)
+		ok.name = "ok"
+	DZUI.hit(r, func(): _pick(id))
+
+func _pick(id: String) -> void:
+	if _busy or id == _sel:
+		return
+	_sel = id
+	_fill_list()
+	_show()
+
+# ---------------- cartinha aberta ----------------
+func _show() -> void:
+	for c in _letter.get_children():
+		c.queue_free()
+	var W := _letter.size.x
+	var H := _letter.size.y
+	var g := PR.achar(_sel)
+	if g.is_empty():
+		_vazio(W, H)
+		return
+	var it: Dictionary = g.get("item", {})
+	var col := PR.cor(it)
+	var pego := int(g.get("pego", 0)) > 0
+	# papel da carta: escuro e quente, com a faixa vermelha e amarela no alto
+	var paper := _box(_letter, Vector2.ZERO, Vector2(W, H), Color(0.075, 0.058, 0.058, 0.97), 16, Color(1, 0.8, 0.5, 0.16), 1)
+	(paper.get_theme_stylebox("panel") as StyleBoxFlat).shadow_color = Color(0, 0, 0, 0.5)
+	(paper.get_theme_stylebox("panel") as StyleBoxFlat).shadow_size = 14
+	paper.clip_contents = true
+	var stripe := TextureRect.new()
+	var sg := GradientTexture2D.new()
+	var sgr := Gradient.new()
+	sgr.set_color(0, Color(0.9, 0.12, 0.12))
+	sgr.set_color(1, YEL)
+	sg.gradient = sgr
+	sg.width = 64
+	sg.height = 4
+	stripe.texture = sg
+	stripe.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	stripe.position = Vector2.ZERO
+	stripe.size = Vector2(W, 6)
+	stripe.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	paper.add_child(stripe)
+	# aba do envelope (V) e o selo no meio
+	var flap := Control.new()
+	flap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	paper.add_child(flap)
+	var tw_ := W * 0.46                    # largura da coluna da mensagem
+	flap.draw.connect(func():
+		flap.draw_colored_polygon(PackedVector2Array([Vector2(0, 6), Vector2(W, 6), Vector2(W * 0.5, 74)]), Color(1, 1, 1, 0.025))
+		flap.draw_polyline(PackedVector2Array([Vector2(0, 6), Vector2(W * 0.5, 74), Vector2(W, 6)]), Color(1, 0.85, 0.6, 0.12), 2.0, true)
+		# linhas de papel de carta embaixo da mensagem
+		var y := 150.0
+		while y < H - 70:
+			flap.draw_line(Vector2(28, y), Vector2(tw_ - 8, y), Color(1, 1, 1, 0.025), 1.0)
+			y += 30.0)
+	var seal := _box(paper, Vector2(W * 0.5 - 32, 44), Vector2(64, 64), Color(0.72, 0.08, 0.1), 32, Color(1, 0.8, 0.35, 0.9), 2)
+	(seal.get_theme_stylebox("panel") as StyleBoxFlat).shadow_color = Color(0, 0, 0, 0.5)
+	(seal.get_theme_stylebox("panel") as StyleBoxFlat).shadow_size = 6
+	DZUI.icon(seal, "gift", Vector2(14, 13), 36, Color(1, 0.93, 0.75))
+	# ---- coluna da mensagem ----
+	var x0 := 30.0
+	var mw := tw_ - x0 - 10
+	var y0 := 112.0
+	var de := _lbl(paper, "DE: " + String(g.get("de", "EQUIPE DEADZONE")), Vector2(x0, y0), 14, Color(YEL.r, YEL.g, YEL.b, 0.9), false, true)
+	de.add_theme_constant_override("outline_size", 0)
+	var tt := _lbl(paper, String(g.get("titulo", "PRESENTE")), Vector2(x0, y0 + 24), 38 if W > 900 else 32, Color.WHITE)
+	_wrap(tt, mw)
+	var th := tt.size.y
+	var msg := _lbl(paper, PR.texto(g), Vector2(x0, y0 + 30 + th + 8), 18 if W > 900 else 17, Color(0.88, 0.88, 0.9), false)
+	msg.add_theme_constant_override("line_spacing", 4)
+	_wrap(msg, mw)
+	var mh := msg.size.y
+	var ass := _lbl(paper, "— Equipe DEADZONE", Vector2(x0, msg.position.y + mh + 12), 20, YEL)
+	ass.modulate.a = 0.95
+	# hora em que chegou (embaixo, à esquerda)
+	var rc := _box(paper, Vector2(x0, H - 58), Vector2(10, 36), Color(1, 1, 1, 0.06), 18, Color(1, 1, 1, 0.12), 1)
+	DZUI.icon(rc, "clock", Vector2(12, 8), 20, GREY)
+	var rl := _lbl(rc, "RECEBIDO " + PR.quando(int(g.get("quando", 0))), Vector2(40, 7), 15, Color(0.85, 0.86, 0.9), false, true)
+	rc.size.x = 40 + rl.get_minimum_size().x + 14
+	# ---- vitrine do item ----
+	var sx := tw_ + 10
+	var sw := W - sx - 22
+	var cc := Vector2(sx + sw * 0.5, 236)
+	_glow(paper, cc, Vector2(sw * 1.05, 330), col, 0.5)
+	var rays := Control.new()
+	rays.position = cc
+	rays.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	paper.add_child(rays)
+	rays.draw.connect(func():
+		for k in 16:
+			var a := TAU * k / 16.0
+			var w := 0.08 if k % 2 == 0 else 0.045
+			rays.draw_colored_polygon(PackedVector2Array([Vector2.ZERO, Vector2(cos(a - w), sin(a - w)) * 300.0,
+				Vector2(cos(a + w), sin(a + w)) * 300.0]), Color(col.r, col.g, col.b, 0.09 if k % 2 == 0 else 0.05)))
+	rays.create_tween().set_loops().tween_property(rays, "rotation", TAU, 36.0).from(0.0)
+	var arma := String(it.get("tipo", "")) == "arma"
+	var isz := Vector2(minf(sw - 30, 470), 200) if arma else Vector2(190, 190)
+	var im := _img(paper, PR.icone(it), cc - isz * 0.5, isz)
+	var fl := im.create_tween().set_loops()
+	fl.tween_property(im, "position:y", im.position.y - 7, 1.5).set_trans(Tween.TRANS_SINE)
+	fl.tween_property(im, "position:y", im.position.y, 1.5).set_trans(Tween.TRANS_SINE)
+	if arma:
+		var sk := PR.skin(it)
+		var hold := Control.new()
+		hold.position = im.position
+		hold.size = isz
+		hold.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		paper.add_child(hold)
+		Nuvem.cobrir(hold, ["arma:" + sk], Callable(), true, 84.0)
+	var ny := cc.y + 118
+	var nm := _lbl(paper, PR.nome(it), Vector2(sx, ny), 34, Color.WHITE)
+	nm.size.x = sw
+	nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	nm.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+	nm.add_theme_constant_override("outline_size", 6)
+	# chips: raridade, tipo e tempo
+	var chips := []
+	if arma or String(it.get("tipo", "")) == "caixa":
+		chips.append([String(PR.RAR_NOME.get(PR.rar(it), "")), Color(col.r, col.g, col.b, 0.2), col.lightened(0.3), col])
+	var tn := PR.tipo_nome(it)
+	if tn != "":
+		chips.append([tn, Color(1, 1, 1, 0.08), Color(0.9, 0.91, 0.93), Color(1, 1, 1, 0.22)])
+	var d := PR.dias(it)
+	var perm := arma and (d <= 0 or GS.bought(PR.skin(it)))
+	if pego:
+		chips.append(["RESGATADO", Color(VERDE.r, VERDE.g, VERDE.b, 0.18), VERDE.lightened(0.3), VERDE])
+	elif arma:
+		if perm:
+			chips.append(["PARA SEMPRE", Color(VERDE.r, VERDE.g, VERDE.b, 0.18), VERDE.lightened(0.3), VERDE])
+		else:
+			chips.append(["TEMPORÁRIA · %d DIAS" % d, Color(AMBAR.r, AMBAR.g, AMBAR.b, 0.18), AMBAR.lightened(0.25), AMBAR])
+	var made := []
+	var total := 0.0
+	for ch in chips:
+		var p := _pill(paper, String(ch[0]), Vector2.ZERO, 14, ch[1], ch[2], ch[3], 30.0)
+		made.append(p)
+		total += p.size.x + 8
+	var px := sx + (sw - (total - 8)) * 0.5
+	for p in made:
+		p.position = Vector2(px, ny + 52)
+		px += p.size.x + 8
+	# botão (ou o que já foi resgatado)
+	var by := H - 96.0
+	if not pego:
+		_big(paper, Vector2(sx + sw * 0.5 - 170, by), Vector2(340, 72), "RESGATAR", true, func(): _claim(_sel), true)
+	else:
+		if arma and not perm:
+			var sk2 := PR.skin(it)
+			var left := PR.falta(it)
+			var tl := _lbl(paper, "", Vector2(sx, ny + 92), 18, AMBAR, false, true)
+			tl.size.x = sw
+			tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			if left > 0:
+				TS.live(tl, func(): return PR.falta(it), func(t): return "ACABA EM " + t)
+			else:
+				tl.text = "O TEMPO DA SKIN ACABOU"
+				tl.add_theme_color_override("font_color", GREY)
+			if GS.owned(sk2):
+				var w := String(GS.info(sk2).get("w", ""))
+				var on := GS.equipped(w) == sk2
+				_big(paper, Vector2(sx + sw * 0.5 - 150, by), Vector2(300, 64), "EQUIPADA" if on else "EQUIPAR", not on,
+					func(): _equip(sk2), false)
+		elif arma and perm and GS.owned(PR.skin(it)):
+			var sk3 := PR.skin(it)
+			var w3 := String(GS.info(sk3).get("w", ""))
+			var on3 := GS.equipped(w3) == sk3
+			_big(paper, Vector2(sx + sw * 0.5 - 150, by), Vector2(300, 64), "EQUIPADA" if on3 else "EQUIPAR", not on3,
+				func(): _equip(sk3), false)
+	paper.modulate.a = 0.0
+	paper.create_tween().tween_property(paper, "modulate:a", 1.0, 0.16)
+
+func _vazio(W: float, H: float) -> void:
+	var p := _box(_letter, Vector2.ZERO, Vector2(W, H), Color(0.06, 0.055, 0.06, 0.9), 16, Color(1, 1, 1, 0.08), 1)
+	var ic := DZUI.icon(p, "gift", Vector2(W * 0.5 - 60, H * 0.5 - 120), 120, Color(1, 1, 1, 0.12))
+	ic.name = "ic"
+	var l := _lbl(p, "Nenhum presente por aqui ainda", Vector2(0, H * 0.5 + 16), 24, Color(0.85, 0.86, 0.9))
+	l.size.x = W
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var l2 := _lbl(p, "Quando o jogo mandar um presente, ele chega aqui.", Vector2(0, H * 0.5 + 56), 17, GREY, false)
+	l2.size.x = W
+	l2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+## botão grande inclinado (amarelo = principal); glow: brilho pulsando em volta
+func _big(parent: Control, pos: Vector2, sz: Vector2, txt: String, hot: bool, cb: Callable, glow := false) -> Panel:
+	var b := Panel.new()
+	b.position = pos
+	b.size = sz
+	b.pivot_offset = sz * 0.5
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color("ffc21a") if hot else Color(0.12, 0.13, 0.15, 0.95)
+	sb.skew = Vector2(0.15, 0)
+	sb.set_corner_radius_all(3)
+	sb.border_color = Color("fff0a8") if hot else Color(1, 1, 1, 0.3)
+	sb.border_width_top = 3 if hot else 1
+	sb.border_width_bottom = 1
+	sb.border_width_left = 1
+	sb.border_width_right = 1
+	sb.shadow_color = Color(1.0, 0.72, 0.1, 0.45) if hot else Color(0, 0, 0, 0.35)
+	sb.shadow_size = 14 if hot else 6
+	b.add_theme_stylebox_override("panel", sb)
+	parent.add_child(b)
+	var l := _lbl(b, txt, Vector2.ZERO, 36 if sz.y >= 70 else 30, INK if hot else Color.WHITE)
+	l.size = sz
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	if glow:
+		var tw := b.create_tween().set_loops()
+		tw.tween_method(func(v: float): sb.shadow_size = int(v), 10.0, 26.0, 0.8).set_trans(Tween.TRANS_SINE)
+		tw.tween_method(func(v: float): sb.shadow_size = int(v), 26.0, 10.0, 0.8).set_trans(Tween.TRANS_SINE)
+	DZUI.hit(b, cb)
+	return b
+
+# ---------------- ações ----------------
+func _claim(id: String) -> void:
+	if _busy:
+		return
+	var it := PR.pegar(id)
+	if it.is_empty():
+		return
+	_busy = true
+	if lobby:
+		lobby._refresh()
+	_redo()
+	load("res://scripts/premio.gd").mostrar(self, it, func(_a):
+		_busy = false
+		_redo())
+
+func _all() -> void:
+	if _busy:
+		return
+	var L := PR.pegar_todos()
+	if L.is_empty():
+		return
+	_busy = true
+	if lobby:
+		lobby._refresh()
+	_redo()
+	_um_por_um(L, 0)
+
+func _um_por_um(L: Array, i: int) -> void:
+	if i >= L.size():
+		_busy = false
+		_redo()
+		return
+	load("res://scripts/premio.gd").mostrar(self, L[i], func(_a): _um_por_um(L, i + 1))
+
+## coloca a skin na arma (tirar é na tela ARMAS, escolhendo o visual original, como as outras skins)
+func _equip(sk: String) -> void:
+	if not GS.owned(sk):
+		return
+	var w := String(GS.info(sk).get("w", ""))
+	if GS.equipped(w) == sk:
+		return
+	GS.equip(w, sk)
+	_show()

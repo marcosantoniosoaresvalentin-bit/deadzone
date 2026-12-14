@@ -1,5 +1,5 @@
 ## O QUE AS TELAS DO SAGUÃO ABREM, CARREGADO EM SEGUNDO PLANO LOGO DEPOIS QUE O SAGUÃO APARECE: os scripts das telas
-## (loja, missões, passe, ranking, inventário, perfil, configurações, modos, amigos) e as imagens delas (fundos, cartões
+## (loja, missões, passe, ranking, inventário, perfil, configurações, modos, amigos, presentes) e as imagens delas (fundos, cartões
 ## da loja, caixas das missões, patentes, ícones das roupas e dos veículos). Antes cada tela lia tudo isso do disco no
 ## toque: no celular a primeira abertura passava de meio segundo e o fundo das missões era lido de novo a cada vez.
 ## Poucos arquivos por vez (o saguão continua leve). As imagens são soltas quando a partida começa (memória para ela) e
@@ -17,7 +17,7 @@ const FILES := ["res://assets/ui/load1.jpg", "res://assets/ui/load0.jpg", "res:/
 	"res://scripts/ranks_screen.gd", "res://scripts/shop.gd", "res://scripts/recarga.gd", "res://scripts/wardrobe.gd",
 	"res://scripts/showroom.gd", "res://scripts/armas_screen.gd", "res://scripts/char_select.gd", "res://scripts/profile_screen.gd",
 	"res://scripts/settings_screen.gd", "res://scripts/mode_select.gd", "res://scripts/friends_screen.gd",
-	"res://scripts/eagle.gd", "res://scripts/autopick.gd"]
+	"res://scripts/eagle.gd", "res://scripts/autopick.gd", "res://scripts/presentes_screen.gd", "res://scripts/premio.gd"]
 ## ícones das roupas (todos os *_icone.png da pasta)
 const ICONES := "res://assets/outfit"
 const EXT := ["png", "jpg", "jpeg", "svg", "webp", "gd"]
