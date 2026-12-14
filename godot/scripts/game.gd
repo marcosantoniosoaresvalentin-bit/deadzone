@@ -59,6 +59,10 @@ static func init() -> void:
 	var nw: Node = load("res://scripts/net_watch.gd").new()
 	nw.name = "VigiaInternet"
 	tree().root.add_child.call_deferred(nw)
+	# listas que rolam passando o dedo em cima dos itens (todas as telas)
+	var ar: Node = load("res://scripts/arrastar.gd").new()
+	ar.name = "ArrastarListas"
+	tree().root.add_child.call_deferred(ar)
 	music = load("res://scripts/music.gd").new()
 	music.name = "Musica"
 	tree().root.add_child.call_deferred(music)

@@ -1,19 +1,24 @@
-## LOJA DE ITENS (tela cheia, por cima do lobby): nome DEADZONE no canto de cima à esquerda, saldo das duas moedas
-## no canto de cima à direita, menu de seções na esquerda e os itens no meio. Comprar moedas e dinheiro fica na
-## RECARGA, uma tela separada (recarga.gd, aberta pelo + do saldo); os pacotes são desenhados aqui (_packs).
-##  - SKINS: roupas (camisetas, shorts, calças e conjuntos) compradas com o dinheiro (as notas); vão para o inventário
-##  - ARMAS: skins de arma (lendárias com Moedas DZ, pinturas comuns e raras com dinheiro); VEÍCULOS: paraquedas com dinheiro (veh_skin.gd); vão para o inventário
+## LOJA DE ITENS (tela cheia, por cima do lobby): nome DEADZONE e o título LOJA em cima à esquerda, saldo das duas
+## moedas em cima à direita, menu de seções na esquerda e os itens no meio. Moedas DZ, dinheiro, PACOTES e OFERTAS
+## ficam na RECARGA, uma tela separada (recarga.gd, aberta pelo + do saldo); os pacotes de moedas são desenhados
+## aqui (_packs). O PASSE DE BATALHA tem o botão dele no saguão (não fica na loja).
+##  - SKINS: roupas (camisetas, shorts, calças e conjuntos) e acessórios: lendárias com Moedas DZ, o resto com dinheiro
+##  - ARMAS: skins de arma (lendárias com Moedas DZ, pinturas comuns e raras com dinheiro)
+##  - VEÍCULOS: skins de veículo e paraquedas (veh_skin.gd); tudo o que se compra vai para o inventário
 ##  - a seção ITENS ainda não tem itens
+## Cartões: palco com o brilho da cor da raridade, etiqueta da raridade, nome e o preço numa pílula (ADQUIRIDO
+## quando já é do jogador). As listas rolam passando o dedo em cima dos cartões (arrastar.gd).
 ## Pacotes de moedas e de dinheiro ainda não são vendidos de verdade: tocar em comprar mostra "EM BREVE".
 extends CanvasLayer
 
 const RED := Color(0.86, 0.12, 0.12)
 const RED2 := Color(0.55, 0.05, 0.06)
 const YEL := Color(1.0, 0.79, 0.2)
+const GREEN := Color(0.55, 1.0, 0.45)
+const CARD_BG := Color(0.045, 0.045, 0.06, 0.96)
 const DZ_PACKS := [[100, 0, "4,99"], [500, 10, "19,99"], [1000, 20, "34,99"], [5000, 35, "99,99"], [10000, 50, "199,99"]]
 const CASH_PACKS := [[1000, 0, "2,99"], [5000, 10, "9,99"], [12000, 20, "19,99"], [30000, 35, "49,99"], [75000, 50, "99,99"]]
-const TABS := [["pass", "PASSE DE BATALHA", "pass"],
-	["pac", "PACOTES", "box"], ["skin", "SKINS", "shirt"], ["arma", "ARMAS", "gun"], ["veic", "VEÍCULOS", "car"], ["item", "ITENS", "bag"]]
+const TABS := [["skin", "SKINS", "shirt"], ["arma", "ARMAS", "gun"], ["veic", "VEÍCULOS", "car"], ["item", "ITENS", "bag"]]
 
 var root: Control
 var content: Control
@@ -29,13 +34,16 @@ const GunSkin := preload("res://scripts/gun_skin.gd")
 const DZItems := preload("res://scripts/items.gd")
 const Nuvem := preload("res://scripts/nuvem.gd")
 const Conteudo := preload("res://scripts/conteudo.gd")
+const VS := preload("res://scripts/veh_skin.gd")
+const TS := preload("res://scripts/tempo_skin.gd")
 const RAR := {
 	"lendario": ["LENDÁRIO", Color(1.0, 0.6, 0.12)],
 	"epico": ["ÉPICO", Color(0.66, 0.32, 1.0)],
 	"raro": ["RARO", Color(0.22, 0.58, 1.0)],
 	"comum": ["COMUM", Color(0.6, 0.65, 0.68)],
 }
-const GREEN := Color(0.55, 1.0, 0.45)
+
+static var _brilho_tex: GradientTexture2D
 
 func _ready() -> void:
 	layer = 25
@@ -50,11 +58,11 @@ func _ready() -> void:
 	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	bg.modulate = Color(0.35, 0.3, 0.32)
+	bg.modulate = Color(0.32, 0.27, 0.29)
 	root.add_child(bg)
 	var shade := ColorRect.new()
 	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
-	shade.color = Color(0.05, 0.02, 0.03, 0.55)
+	shade.color = Color(0.04, 0.015, 0.025, 0.6)
 	root.add_child(shade)
 	var side := TextureRect.new()
 	var gt := GradientTexture2D.new()
@@ -67,6 +75,16 @@ func _ready() -> void:
 	side.size = Vector2(vs.x * 0.35, vs.y)
 	root.add_child(side)
 	_logo(Vector2(26, 10))
+	# título da tela, com um traço vermelho embaixo
+	var tt := DZUI.label(root, _titulo(), Vector2(300, 26), 46, YEL, true)
+	tt.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
+	tt.add_theme_constant_override("outline_size", 8)
+	var traco := ColorRect.new()
+	traco.color = RED
+	traco.position = Vector2(304, 86)
+	traco.size = Vector2(tt.get_minimum_size().x - 8, 4)
+	traco.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(traco)
 	_wallet(vs)
 	_menu()
 	content = Control.new()
@@ -74,19 +92,14 @@ func _ready() -> void:
 	content.size = Vector2(vs.x - 330, vs.y - 130)
 	root.add_child(content)
 	# voltar
-	var back := _btn(root, Vector2(22, vs.y - 74), Vector2(230, 56), Color(0.06, 0.06, 0.08, 0.85), YEL)
+	var back := _btn(root, Vector2(22, vs.y - 74), Vector2(230, 56), Color(0.04, 0.04, 0.06, 0.88), Color(1.0, 0.79, 0.2, 0.75), 10)
 	var bi := DZUI.icon(back, "back", Vector2(16, 12), 32)
 	bi.modulate = Color.WHITE
 	DZUI.label(back, "VOLTAR", Vector2(70, 8), 28, Color.WHITE, true)
 	DZUI.hit(back, func(): queue_free())
 	# aviso "EM BREVE" (no meio da tela, com fundo)
 	_toast = Panel.new()
-	var tsb := StyleBoxFlat.new()
-	tsb.bg_color = Color(0.08, 0.02, 0.03, 0.95)
-	tsb.border_color = RED
-	tsb.set_border_width_all(3)
-	tsb.set_corner_radius_all(10)
-	_toast.add_theme_stylebox_override("panel", tsb)
+	_toast.add_theme_stylebox_override("panel", _caixa(Color(0.08, 0.02, 0.03, 0.96), RED, 12, 3))
 	_toast.size = Vector2(560, 130)
 	_toast.position = Vector2((vs.x - 560) * 0.5, vs.y * 0.5 - 65)
 	_toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -97,6 +110,9 @@ func _ready() -> void:
 	tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_toast_l = tl
 	show_tab(first_tab())
+
+func _titulo() -> String:
+	return "LOJA"
 
 func first_tab() -> String:
 	return "skin"
@@ -124,7 +140,7 @@ func _logo(at: Vector2) -> void:
 	crown.position = at + Vector2(6, 0)
 	root.add_child(crown)
 
-## saldo (moedas DZ e dinheiro) com o botão de mais
+## saldo (moedas DZ e dinheiro) em pílulas, com o botão de mais
 func _wallet(vs: Vector2) -> void:
 	for w in _wal:
 		if is_instance_valid(w):
@@ -133,7 +149,7 @@ func _wallet(vs: Vector2) -> void:
 	var items := [["res://assets/ui/moeda_dz_loja.png", int(Game.profile.get("dz", 0)), "dz"], ["res://assets/ui/dinheiro.png", int(Game.profile.coins), "din"]]
 	for i in items.size():
 		var e: Array = items[i]
-		var p := _btn(root, Vector2(vs.x - 560 + i * 272, 18), Vector2(252, 56), Color(0.04, 0.04, 0.06, 0.85), Color(1, 1, 1, 0.18))
+		var p := _btn(root, Vector2(vs.x - 560 + i * 272, 18), Vector2(252, 56), Color(0.03, 0.03, 0.045, 0.9), Color(1, 1, 1, 0.16), 28)
 		_wal.append(p)
 		var t := TextureRect.new()
 		t.texture = load(e[0])
@@ -144,7 +160,7 @@ func _wallet(vs: Vector2) -> void:
 		t.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		p.add_child(t)
 		DZUI.label(p, _fmt(int(e[1])) + (" DZ" if e[2] == "dz" else ""), Vector2(64, 9), 28, Color.WHITE, true)
-		var plus := DZUI.panel(p, Vector2(206, 10), Vector2(36, 36), YEL, 8, Color(0, 0, 0, 0))
+		var plus := DZUI.panel(p, Vector2(204, 10), Vector2(36, 36), YEL, 18, Color(0, 0, 0, 0))
 		DZUI.icon(plus, "plus", Vector2(8, 8), 20, Color("1a1405"))
 		var tb: String = e[2]
 		DZUI.hit(p, func(): _plus(tb))
@@ -152,52 +168,56 @@ func _wallet(vs: Vector2) -> void:
 func _menu() -> void:
 	var y := 112.0
 	for e in TABS:
-		var k: String = e[0]
-		var b := _btn(root, Vector2(18, y), Vector2(262, 52), Color(0.05, 0.05, 0.07, 0.7), Color(1, 1, 1, 0.08))
-		if e[2] != "":
-			DZUI.icon(b, e[2], Vector2(16, 10), 32)
-		else:
-			var t := TextureRect.new()
-			t.texture = load("res://assets/ui/moeda_dz_loja.png" if k == "dz" else "res://assets/ui/dinheiro.png")
-			t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			t.position = Vector2(10, 4)
-			t.size = Vector2(44, 44)
-			t.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			b.add_child(t)
-		var lb := DZUI.label(b, e[1], Vector2(66, 10), 22 if String(e[1]).length() < 12 else 18, Color.WHITE, true)
-		lb.size = Vector2(190, 32)
-		if k == "of":
-			var nv := DZUI.panel(b, Vector2(198, 4), Vector2(56, 20), RED, 4, Color(0, 0, 0, 0))
-			var nl := DZUI.label(nv, "NOVO", Vector2(8, -1), 15, Color.WHITE, true)
-			nl.size = Vector2(44, 20)
-		DZUI.hit(b, func(): show_tab(k))
-		_tab_btns[k] = b
-		y += 56.0
+		_aba(String(e[0]), String(e[1]), String(e[2]), "", y, 58.0)
+		y += 66.0
+
+## botão de uma seção no menu da esquerda: ícone desenhado (icone) ou imagem (img), nome e a barrinha amarela
+## que aparece na seção escolhida
+func _aba(k: String, nome: String, icone: String, img: String, y: float, h: float) -> Panel:
+	var b := _btn(root, Vector2(18, y), Vector2(262, h), Color(0.04, 0.04, 0.06, 0.8), Color(1, 1, 1, 0.07), 8)
+	var barra := ColorRect.new()
+	barra.name = "barra"
+	barra.color = YEL
+	barra.position = Vector2(0, 10)
+	barra.size = Vector2(5, h - 20)
+	barra.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	barra.visible = false
+	b.add_child(barra)
+	if img == "":
+		DZUI.icon(b, icone, Vector2(20, (h - 32) * 0.5), 32)
+	else:
+		var t := TextureRect.new()
+		t.texture = load(img)
+		t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		t.position = Vector2(12, (h - 46) * 0.5)
+		t.size = Vector2(46, 46)
+		t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(t)
+	var lb := DZUI.label(b, nome, Vector2(70, 0), 24 if nome.length() < 12 else 20, Color.WHITE, true)
+	lb.size = Vector2(184, h)
+	lb.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	DZUI.hit(b, func(): show_tab(k))
+	_tab_btns[k] = b
+	return b
+
+func _estilo_aba(b: Panel, sel: bool) -> void:
+	var sb := _caixa(Color(0.04, 0.04, 0.06, 0.8), Color(1, 1, 1, 0.07), 8, 1)
+	if sel:
+		sb = _caixa(Color(0.76, 0.09, 0.09, 0.97), Color(1, 0.52, 0.46, 0.9), 8, 2)
+		sb.shadow_color = Color(0.95, 0.1, 0.1, 0.4)
+		sb.shadow_size = 10
+	b.add_theme_stylebox_override("panel", sb)
+	var barra := b.get_node_or_null("barra")
+	if barra:
+		barra.visible = sel
 
 func show_tab(k: String) -> void:
 	tab = k
 	for kk in _tab_btns:
-		var b: Panel = _tab_btns[kk]
-		var sb := StyleBoxFlat.new()
-		sb.set_corner_radius_all(6)
-		sb.set_border_width_all(2 if kk == k else 1)
-		if kk == k:
-			sb.bg_color = RED
-			sb.border_color = Color(1, 0.55, 0.5, 0.9)
-		else:
-			sb.bg_color = Color(0.05, 0.05, 0.07, 0.7)
-			sb.border_color = Color(1, 1, 1, 0.08)
-		b.add_theme_stylebox_override("panel", sb)
+		_estilo_aba(_tab_btns[kk], kk == k)
 	for c in content.get_children():
 		c.queue_free()
-	if k == "pass":
-		# passe de batalha: abre a tela dele por cima da loja (battle_pass_screen.gd)
-		var bp: CanvasLayer = load("res://scripts/battle_pass_screen.gd").new()
-		bp.set("layer_at", layer + 1)
-		add_child(bp)
-		show_tab(first_tab())
-		return
 	if (k == "dz" or k == "din") and not has_method("is_recarga"):
 		open_recarga(get_parent(), k)      # moedas e dinheiro: na recarga
 		show_tab(first_tab())
@@ -214,15 +234,22 @@ func show_tab(k: String) -> void:
 		_vehicles()
 	elif k == "of" and has_method("_offers"):
 		call("_offers")
+	elif k == "pac":
+		_em_breve("box")
 	else:
-		var p := _btn(content, Vector2(0, 0), content.size - Vector2(0, 70), Color(0.05, 0.04, 0.05, 0.75), RED2)
-		var l := DZUI.label(p, "EM BREVE", Vector2(0, p.size.y * 0.5 - 50), 72, Color.WHITE, true)
-		l.size = Vector2(p.size.x, 100)
-		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		l.add_theme_color_override("font_outline_color", RED2)
-		l.add_theme_constant_override("outline_size", 12)
+		_em_breve("bag")
 
-## pacotes: 3 em cima e 2 maiores embaixo (como no exemplo)
+## seção que ainda não tem nada à venda
+func _em_breve(icone: String) -> void:
+	var p := _btn(content, Vector2.ZERO, content.size - Vector2(0, 70), Color(0.035, 0.03, 0.04, 0.82), Color(1, 1, 1, 0.08), 14)
+	DZUI.icon(p, icone, Vector2((p.size.x - 88) * 0.5, p.size.y * 0.5 - 130), 88, Color(1, 1, 1, 0.22))
+	var l := DZUI.label(p, "EM BREVE", Vector2(0, p.size.y * 0.5 - 30), 72, Color.WHITE, true)
+	l.size = Vector2(p.size.x, 100)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.add_theme_color_override("font_outline_color", RED2)
+	l.add_theme_constant_override("outline_size", 12)
+
+## pacotes: 3 em cima e 2 maiores embaixo
 func _packs(L: Array, img: String, suffix: String) -> void:
 	var W := content.size.x
 	var gap := 18.0
@@ -243,11 +270,14 @@ func _packs(L: Array, img: String, suffix: String) -> void:
 		_card(pos, sz, int(e[0]), int(e[1]), String(e[2]), "res://assets/ui/loja/%s_%d.png" % [img, i], suffix, img == "din")
 
 func _card(pos: Vector2, sz: Vector2, amount: int, bonus: int, price: String, art: String, suffix: String, cash: bool) -> void:
-	var c := _btn(content, pos, sz, Color(0.07, 0.05, 0.06, 0.92), Color(0.95, 0.3, 0.28, 0.75))
+	var acc := GREEN if cash else YEL
+	var c := _btn(content, pos, sz, Color(0.05, 0.04, 0.05, 0.95), Color(acc.r, acc.g, acc.b, 0.45), 12)
+	# brilho da cor da moeda atrás da arte
+	_brilho_em(c, Rect2(sz.x * 0.1, 40, sz.x * 0.8, sz.y - 100), Color(acc.r, acc.g, acc.b, 0.3))
 	# quantidade: número branco + "DZ" vermelho (dinheiro: cifrão verde na frente)
 	var nm := DZUI.label(c, ("$ " if cash else "") + _fmt(amount), Vector2(0, 8), 40, Color.WHITE, true)
 	if cash:
-		nm.add_theme_color_override("font_color", Color(0.55, 1.0, 0.45))
+		nm.add_theme_color_override("font_color", GREEN)
 	var sx := DZUI.label(c, suffix, Vector2(0, 8), 40, RED, true)
 	var tw := nm.get_minimum_size().x + sx.get_minimum_size().x
 	nm.position.x = (sz.x - tw) * 0.5
@@ -263,30 +293,179 @@ func _card(pos: Vector2, sz: Vector2, amount: int, bonus: int, price: String, ar
 	c.add_child(t)
 	# bônus (fita vermelha no canto)
 	if bonus > 0:
-		var rb := DZUI.panel(c, Vector2(sz.x - 104, 62), Vector2(96, 36), RED, 4, Color(1, 0.6, 0.55, 0.6))
+		var rb := DZUI.panel(c, Vector2(sz.x - 104, 62), Vector2(96, 36), RED, 6, Color(1, 0.6, 0.55, 0.6))
 		rb.rotation = deg_to_rad(-8)
 		var rl := DZUI.label(rb, "+%d%%" % bonus, Vector2(0, 0), 26, Color.WHITE, true)
 		rl.size = Vector2(96, 36)
 		rl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	# preço
-	var pb := _btn(c, Vector2(sz.x * 0.12, sz.y - 60), Vector2(sz.x * 0.76, 48), RED2, Color(1, 0.4, 0.35, 0.8))
-	DZUI.icon(pb, "shop", Vector2(18, 8), 32)
+	# preço (pílula vermelha)
+	var pb := _btn(c, Vector2(sz.x * 0.12, sz.y - 60), Vector2(sz.x * 0.76, 48), RED, Color(1, 0.6, 0.55, 0.85), 24)
+	DZUI.icon(pb, "shop", Vector2(20, 8), 32)
 	var pl := DZUI.label(pb, "R$ " + price, Vector2(58, 4), 32, Color.WHITE, true)
-	pl.size = Vector2(pb.size.x - 66, 40)
+	pl.size = Vector2(pb.size.x - 70, 40)
 	pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	DZUI.hit(c, _soon)
 
-# ---------------- SKINS: roupas à venda ----------------
-func _clothes() -> void:
+# ---------------- peças das listas ----------------
+## lista que rola e a coluna onde vão as seções
+func _lista() -> VBoxContainer:
 	var sc := ScrollContainer.new()
-	sc.size = content.size - Vector2(0, 0)
+	sc.size = content.size
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	content.add_child(sc)
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 12)
 	vb.custom_minimum_size = Vector2(content.size.x - 10, 0)
 	sc.add_child(vb)
-	var cw := (content.size.x - 3 * 14.0 - 10.0) / 4.0
+	return vb
+
+## espaço no fim da lista (o último cartão não fica colado embaixo)
+func _fim(vb: VBoxContainer) -> void:
+	var f := Control.new()
+	f.custom_minimum_size = Vector2(0, 24)
+	vb.add_child(f)
+
+## título de seção: moeda, nome e uma linha fina até o fim
+func _secao(vb: VBoxContainer, txt: String, dz: bool) -> void:
+	var cor := YEL if dz else GREEN
+	var hd := Control.new()
+	hd.custom_minimum_size = Vector2(0, 50)
+	vb.add_child(hd)
+	var ic := TextureRect.new()
+	ic.texture = load("res://assets/ui/moeda_dz_loja.png" if dz else "res://assets/ui/dinheiro.png")
+	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	ic.position = Vector2(0, 4)
+	ic.size = Vector2(40, 40)
+	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hd.add_child(ic)
+	var l := DZUI.label(hd, txt, Vector2(50, 6), 26, cor, true)
+	var x := 50.0 + l.get_minimum_size().x + 16.0
+	var ln := ColorRect.new()
+	ln.color = Color(cor.r, cor.g, cor.b, 0.3)
+	ln.position = Vector2(x, 26)
+	ln.size = Vector2(maxf(0.0, vb.custom_minimum_size.x - x - 6.0), 2)
+	ln.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hd.add_child(ln)
+
+func _grade(vb: VBoxContainer, cols: int) -> GridContainer:
+	var gr := GridContainer.new()
+	gr.columns = cols
+	gr.add_theme_constant_override("h_separation", 14)
+	gr.add_theme_constant_override("v_separation", 14)
+	vb.add_child(gr)
+	return gr
+
+## quantas colunas de cartões cabem (cartão com pelo menos "minw" de largura) e a largura de cada uma
+func _cols(minw: float, lo: int, hi: int) -> int:
+	return clampi(int((content.size.x - 10.0 + 14.0) / (minw + 14.0)), lo, hi)
+
+func _cw(cols: int) -> float:
+	return (content.size.x - 10.0 - (cols - 1) * 14.0) / cols
+
+## altura dos cartões largos (lendárias de arma e de veículo)
+func _alt_larga(w: float) -> float:
+	return clampf(w * 0.5, 230.0, content.size.y - 70.0)
+
+## cartão de item à venda: palco com o brilho da raridade e a imagem, etiqueta da raridade em cima e, na faixa de
+## baixo, nome e preço (ou ADQUIRIDO). o: nome, rar, img, preco, dz, own, buy (Callable), nuvem (o que a skin precisa
+## ter baixado), largo (cartão deitado, das lendárias) e tempo (Callable que recebe o rótulo do tempo que falta)
+func _item_card(parent: Control, sz: Vector2, o: Dictionary) -> Panel:
+	var rar := String(o.get("rar", "comum"))
+	var col: Color = RAR.get(rar, RAR.comum)[1]
+	var own := bool(o.get("own", false))
+	var largo := bool(o.get("largo", false))
+	var dz := bool(o.get("dz", false))
+	var c := Panel.new()
+	c.custom_minimum_size = sz
+	c.add_theme_stylebox_override("panel", _caixa(CARD_BG.lerp(Color(col.r, col.g, col.b, 0.96), 0.14), Color(col.r, col.g, col.b, 0.62), 10, 2))
+	parent.add_child(c)
+	var faixa := 72.0 if largo else 84.0
+	var ih := sz.y - faixa
+	_brilho_em(c, Rect2(sz.x * 0.08, 0, sz.x * 0.84, ih), Color(col.r, col.g, col.b, 0.5))
+	var img := TextureRect.new()
+	img.texture = load(String(o.img))
+	img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	img.position = Vector2(10, 30)
+	img.size = Vector2(sz.x - 20, ih - 34)
+	img.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.add_child(img)
+	# etiqueta da raridade
+	var et := DZUI.panel(c, Vector2(8, 8), Vector2(10, 22), col.darkened(0.28), 5, Color(0, 0, 0, 0))
+	var etl := DZUI.label(et, String(RAR.get(rar, RAR.comum)[0]), Vector2(8, 2), 12, Color.WHITE, false, true)
+	et.size.x = etl.get_minimum_size().x + 16
+	if String(o.get("tipo", "")) != "":
+		var ek := DZUI.panel(c, Vector2(et.position.x + et.size.x + 6, 8), Vector2(10, 22), Color(0, 0, 0, 0.55), 5, Color(1, 1, 1, 0.22))
+		var ekl := DZUI.label(ek, String(o.tipo), Vector2(8, 2), 12, Color.WHITE, false, true)
+		ek.size.x = ekl.get_minimum_size().x + 16
+	# faixa de baixo, um pouco mais escura: nome e preço
+	var fx := Panel.new()
+	fx.position = Vector2(2, ih)
+	fx.size = Vector2(sz.x - 4, faixa - 2)
+	var fsb := StyleBoxFlat.new()
+	fsb.bg_color = Color(0, 0, 0, 0.34)
+	fsb.corner_radius_bottom_left = 8
+	fsb.corner_radius_bottom_right = 8
+	fx.add_theme_stylebox_override("panel", fsb)
+	fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.add_child(fx)
+	var nm: Label
+	var pb: Panel
+	var bg := Color(0.05, 0.13, 0.07, 0.92) if own else Color(0.02, 0.02, 0.03, 0.9)
+	var bd := Color(0.45, 0.95, 0.5, 0.5) if own else (Color(YEL.r, YEL.g, YEL.b, 0.75) if dz else Color(GREEN.r, GREEN.g, GREEN.b, 0.65))
+	if largo:
+		nm = DZUI.label(c, String(o.nome), Vector2(16, ih + 6), 24, Color.WHITE, true)
+		nm.size = Vector2(sz.x * 0.52 - 20, 32)
+		pb = _btn(c, Vector2(sz.x * 0.54, ih + 13), Vector2(sz.x * 0.46 - 14, 44), bg, bd, 22)
+		if o.has("tempo"):
+			var tl := DZUI.label(c, "", Vector2(16, ih + 40), 15, YEL, true)
+			tl.size = Vector2(sz.x * 0.52 - 20, 24)
+			(o.tempo as Callable).call(tl)
+	else:
+		nm = DZUI.label(c, String(o.nome), Vector2(12, ih + 5), 19, Color.WHITE, true)
+		nm.size = Vector2(sz.x - 24, 28)
+		pb = _btn(c, Vector2(10, ih + 36), Vector2(sz.x - 20, 40), bg, bd, 20)
+	nm.clip_text = true
+	if own:
+		var ck := DZUI.icon(pb, "check", Vector2.ZERO, 20, Color(0.6, 1, 0.65))
+		var l := DZUI.label(pb, "ADQUIRIDO", Vector2.ZERO, 20 if largo else 17, Color(0.75, 1, 0.8), false, true)
+		var w := 26.0 + l.get_minimum_size().x
+		ck.position = Vector2((pb.size.x - w) * 0.5, (pb.size.y - 20) * 0.5)
+		l.position = Vector2(ck.position.x + 26, (pb.size.y - l.get_minimum_size().y) * 0.5)
+	else:
+		_price(pb, int(o.preco), 26 if largo else 22, dz)
+		DZUI.hit(c, o.buy)
+	Nuvem.no_cartao(c, Rect2(img.position, img.size), o.get("nuvem", []))
+	return c
+
+## brilho redondo (mais forte no meio) atrás de um item
+func _brilho_em(parent: Control, r: Rect2, cor: Color) -> void:
+	if _brilho_tex == null:
+		var g := Gradient.new()
+		g.set_color(0, Color(1, 1, 1, 1))
+		g.set_color(1, Color(1, 1, 1, 0))
+		_brilho_tex = GradientTexture2D.new()
+		_brilho_tex.gradient = g
+		_brilho_tex.fill = GradientTexture2D.FILL_RADIAL
+		_brilho_tex.fill_from = Vector2(0.5, 0.5)
+		_brilho_tex.fill_to = Vector2(1.0, 0.5)
+		_brilho_tex.width = 128
+		_brilho_tex.height = 128
+	var gl := TextureRect.new()
+	gl.texture = _brilho_tex
+	gl.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	gl.position = r.position
+	gl.size = r.size
+	gl.modulate = cor
+	gl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(gl)
+
+# ---------------- SKINS: roupas à venda ----------------
+func _clothes() -> void:
+	var vb := _lista()
+	var cols := _cols(205.0, 4, 6)
+	var cw := _cw(cols)
 	# seções separadas: as lendárias com Moedas DZ, as roupas com dinheiro e os acessórios (óculos e máscaras) com dinheiro
 	for S in [[true, false, "LENDÁRIOS · MOEDAS DZ"], [false, false, "ROUPAS · DINHEIRO"], [false, true, "ACESSÓRIOS · DINHEIRO"]]:
 		var dz: bool = S[0]
@@ -295,65 +474,20 @@ func _clothes() -> void:
 		var ids := Outfit.for_sale().filter(func(i): return Outfit.info(String(i)).has("dz") == dz and (dz or Outfit.ACESS.has(String(i)) == ac))
 		if ids.is_empty():
 			continue
-		var hd := Control.new()
-		hd.custom_minimum_size = Vector2(0, 46)
-		vb.add_child(hd)
-		var ic := TextureRect.new()
-		ic.texture = load("res://assets/ui/moeda_dz_loja.png" if dz else "res://assets/ui/dinheiro.png")
-		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		ic.size = Vector2(42, 42)
-		hd.add_child(ic)
-		DZUI.label(hd, String(S[2]), Vector2(52, 4), 28, YEL if dz else GREEN, true)
-		var gr := GridContainer.new()
-		gr.columns = 4
-		gr.add_theme_constant_override("h_separation", 14)
-		gr.add_theme_constant_override("v_separation", 14)
-		vb.add_child(gr)
+		_secao(vb, String(S[2]), dz)
+		var gr := _grade(vb, cols)
 		for id in ids:
-			_cloth_card(gr, String(id), Vector2(cw, cw * 1.25))
+			_cloth_card(gr, String(id), Vector2(cw, cw * 1.3))
+	_fim(vb)
 
 func _cloth_card(parent: Control, id: String, sz: Vector2) -> void:
 	var it: Dictionary = Outfit.info(id)
-	var col: Color = RAR.get(String(it.get("rar", "comum")), RAR.comum)[1]
-	var own := Outfit.has(id)
-	var c := Panel.new()
-	c.custom_minimum_size = sz
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(col.r * 0.22, col.g * 0.22, col.b * 0.22, 0.92)
-	sb.border_color = Color(col.r, col.g, col.b, 0.7)
-	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(6)
-	c.add_theme_stylebox_override("panel", sb)
-	parent.add_child(c)
-	var glow := DZUI.icon(c, "rarity", Vector2(sz.x * 0.15, sz.y * 0.06), sz.x * 0.7, Color(col.r, col.g, col.b, 0.14))
-	glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var img := TextureRect.new()
-	img.texture = load("res://assets/outfit/%s_icone.png" % id)
-	img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	img.position = Vector2(10, 8)
-	img.size = Vector2(sz.x - 20, sz.y - 112)
-	img.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	c.add_child(img)
-	var nm := DZUI.label(c, String(it.name), Vector2(10, sz.y - 102), 17, Color.WHITE, true)
-	nm.size = Vector2(sz.x - 20, 26)
-	nm.clip_text = true
-	DZUI.label(c, String(RAR.get(String(it.get("rar", "comum")), RAR.comum)[0]), Vector2(10, sz.y - 76), 13, col, false, true)
 	var dzp: bool = it.has("dz")
-	var pb := _btn(c, Vector2(10, sz.y - 52), Vector2(sz.x - 20, 42),
-		(Color(0.28, 0.2, 0.04, 0.95) if dzp else Color(0.1, 0.25, 0.08, 0.95)) if not own else Color(0.12, 0.12, 0.14, 0.9),
-		(Color(1.0, 0.8, 0.3, 0.7) if dzp else Color(0.55, 1.0, 0.45, 0.6)) if not own else Color(1, 1, 1, 0.15))
-	if own:
-		var l := DZUI.label(pb, "ADQUIRIDO", Vector2(0, 6), 22, Color(1, 1, 1, 0.6), true)
-		l.size = Vector2(pb.size.x, 30)
-		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	else:
-		_price(pb, int(it.dz if dzp else it.price), 24, dzp)
-		DZUI.hit(c, func(): _ask_buy(id))
-	Nuvem.no_cartao(c, Rect2(img.position, img.size), Conteudo.de_roupa(id))
+	_item_card(parent, sz, {"nome": String(it.name), "rar": String(it.get("rar", "comum")), "img": "res://assets/outfit/%s_icone.png" % id,
+		"preco": int(it.dz if dzp else it.price), "dz": dzp, "own": Outfit.has(id), "buy": func(): _ask_buy(id),
+		"nuvem": Conteudo.de_roupa(id)})
 
-## preço com o maço de notas, centralizado no botão
+## preço com o maço de notas (ou a moeda DZ), centralizado no botão
 func _price(pb: Control, n: int, fs: int, dz := false) -> void:
 	var t := TextureRect.new()
 	t.texture = load("res://assets/ui/moeda_dz_loja.png" if dz else "res://assets/ui/dinheiro.png")
@@ -384,41 +518,47 @@ func _buy_box(it: Dictionary, icon: String, buy: Callable, back_tab: String, wid
 	root.add_child(_buy)
 	var dim := ColorRect.new()
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	dim.color = Color(0, 0, 0, 0.65)
+	dim.color = Color(0, 0, 0, 0.7)
 	_buy.add_child(dim)
-	var W := 620.0 if not wide else 760.0
-	var H := 470.0
-	var IW := 240.0 if not wide else 0.0
-	var box := _btn(_buy, Vector2((vs.x - W) * 0.5, (vs.y - H) * 0.5), Vector2(W, H), Color(0.06, 0.05, 0.06, 0.98), col)
+	var W := 720.0 if not wide else 760.0
+	var H := 480.0
+	var box := _btn(_buy, Vector2((vs.x - W) * 0.5, (vs.y - H) * 0.5), Vector2(W, H), CARD_BG.lerp(Color(col.r, col.g, col.b, 0.98), 0.1), col, 14)
+	var ir := Rect2(20, 20, 250, 320) if not wide else Rect2(20, 20, W - 40, 170)
+	_brilho_em(box, ir, Color(col.r, col.g, col.b, 0.5))
 	var img := TextureRect.new()
 	img.texture = load(icon)
 	img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	img.position = Vector2(20, 20)
-	img.size = Vector2(240, 300) if not wide else Vector2(W - 40, 170)
+	img.position = ir.position
+	img.size = ir.size
 	box.add_child(img)
 	Nuvem.cobrir(img, ids, Callable(), true, 100.0)
-	var tx := 280.0 if not wide else 24.0
-	var ty := 30.0 if not wide else 196.0
+	var tx := 290.0 if not wide else 24.0
+	var ty := 28.0 if not wide else 196.0
 	DZUI.label(box, String(it.name), Vector2(tx, ty), 30, Color.WHITE, true)
-	DZUI.label(box, String(RAR.get(String(it.get("rar", "comum")), RAR.comum)[0]), Vector2(tx, ty + 46), 18, col, false, true)
-	var d := DZUI.label(box, String(it.desc), Vector2(tx, ty + 80), 18 if not wide else 16, Color(1, 1, 1, 0.75))
+	var et := DZUI.panel(box, Vector2(tx, ty + 46), Vector2(10, 26), col.darkened(0.28), 6, Color(0, 0, 0, 0))
+	var etl := DZUI.label(et, String(RAR.get(String(it.get("rar", "comum")), RAR.comum)[0]), Vector2(10, 3), 15, Color.WHITE, false, true)
+	et.size.x = etl.get_minimum_size().x + 20
+	# descrição: no máximo 6 linhas (3 na caixa larga), para não passar por cima do preço
+	var d := DZUI.label(box, String(it.desc), Vector2(tx, ty + 84), 17 if not wide else 16, Color(1, 1, 1, 0.75))
 	d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	d.custom_minimum_size = Vector2(W - tx - 20, 0)
-	d.size = Vector2(W - tx - 20, 150 if not wide else 70)
+	d.custom_minimum_size = Vector2(W - tx - 24, 0)
+	d.size = Vector2(W - tx - 24, 140 if not wide else 66)
+	d.max_lines_visible = 6 if not wide else 3
+	d.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	var pr := Control.new()
-	pr.position = Vector2(280, 270) if not wide else Vector2(W - 300, ty + 4)
-	pr.size = Vector2(W - 300, 50) if not wide else Vector2(280, 44)
+	pr.position = Vector2(tx, 292) if not wide else Vector2(W - 300, ty + 4)
+	pr.size = Vector2(W - tx - 24, 50) if not wide else Vector2(280, 44)
 	box.add_child(pr)
 	_price(pr, int(it.dz if it.has("dz") else it.price), 34, it.has("dz"))
-	var cancel := _btn(box, Vector2(20, H - 96), Vector2(280, 74), Color(0.12, 0.12, 0.14, 0.95), Color(1, 1, 1, 0.2))
+	var cancel := _btn(box, Vector2(20, H - 96), Vector2(280, 74), Color(0.1, 0.1, 0.12, 0.96), Color(1, 1, 1, 0.2), 12)
 	var cl := DZUI.label(cancel, "CANCELAR", Vector2(0, 16), 30, Color.WHITE, true)
 	cl.size = Vector2(280, 40)
 	cl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	DZUI.hit(cancel, func():
 		_buy.queue_free()
 		_buy = null)
-	var ok := _btn(box, Vector2(W - 300, H - 96), Vector2(280, 74), RED, Color(1, 0.6, 0.55, 0.9))
+	var ok := _btn(box, Vector2(W - 300, H - 96), Vector2(280, 74), RED, Color(1, 0.6, 0.55, 0.9), 12)
 	var ol := DZUI.label(ok, "COMPRAR", Vector2(0, 16), 30, Color.WHITE, true)
 	ol.size = Vector2(280, 40)
 	ol.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -434,35 +574,16 @@ func _buy_box(it: Dictionary, icon: String, buy: Callable, back_tab: String, wid
 
 # ---------------- ARMAS: skins de arma à venda (gun_skin.gd) ----------------
 func _guns() -> void:
-	var sc := ScrollContainer.new()
-	sc.size = content.size
-	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	content.add_child(sc)
-	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 12)
-	vb.custom_minimum_size = Vector2(content.size.x - 10, 0)
-	sc.add_child(vb)
-	var hd := Control.new()
-	hd.custom_minimum_size = Vector2(0, 46)
-	vb.add_child(hd)
-	var ic := TextureRect.new()
-	ic.texture = load("res://assets/ui/moeda_dz_loja.png")
-	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	ic.size = Vector2(42, 42)
-	hd.add_child(ic)
-	DZUI.label(hd, "LENDÁRIAS · MOEDAS DZ", Vector2(52, 4), 28, YEL, true)
-	var gr := GridContainer.new()
-	gr.columns = 2
-	gr.add_theme_constant_override("h_separation", 14)
-	gr.add_theme_constant_override("v_separation", 14)
-	vb.add_child(gr)
-	var cw := (content.size.x - 14.0 - 10.0) / 2.0
+	var vb := _lista()
+	_secao(vb, "LENDÁRIAS · MOEDAS DZ", true)
+	var gr := _grade(vb, 2)
+	var ww := _cw(2)
 	for id in GunSkin.SKINS:
 		if GunSkin.SKINS[id].has("dz"):
-			_gun_card(gr, String(id), Vector2(cw, minf(cw * 0.62, content.size.y - 70.0)))
+			_gun_card(gr, String(id), Vector2(ww, _alt_larga(ww)))
 	# pinturas (comuns e raras) com dinheiro, por tipo de arma: a rara de cada arma e depois a comum
-	var cw3 := (content.size.x - 2 * 14.0 - 10.0) / 3.0
+	var cols := _cols(290.0, 3, 4)
+	var cw := _cw(cols)
 	for K in [["rifle", "FUZIS"], ["smg", "SUBMETRALHADORAS"], ["shotgun", "ESCOPETAS"], ["sniper", "SNIPERS"], ["pistol", "PISTOLAS"]]:
 		var ids := []
 		for w in DZItems.weapons_of(String(K[0])):
@@ -472,234 +593,83 @@ func _guns() -> void:
 						ids.append(String(id))
 		if ids.is_empty():
 			continue
-		var h2 := Control.new()
-		h2.custom_minimum_size = Vector2(0, 46)
-		vb.add_child(h2)
-		var i2 := TextureRect.new()
-		i2.texture = load("res://assets/ui/dinheiro.png")
-		i2.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		i2.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		i2.size = Vector2(42, 42)
-		h2.add_child(i2)
-		DZUI.label(h2, String(K[1]) + " · DINHEIRO", Vector2(52, 4), 28, GREEN, true)
-		var g2 := GridContainer.new()
-		g2.columns = 3
-		g2.add_theme_constant_override("h_separation", 14)
-		g2.add_theme_constant_override("v_separation", 14)
-		vb.add_child(g2)
+		_secao(vb, String(K[1]) + " · DINHEIRO", false)
+		var g2 := _grade(vb, cols)
 		for id in ids:
-			_gun_card_din(g2, id, Vector2(cw3, cw3 * 0.72))
+			_gun_card_din(g2, id, Vector2(cw, cw * 0.78))
+	_fim(vb)
 
+## cartão largo de lendária de arma (Moedas DZ); a temporária do passe mostra o tempo que falta contando ao vivo
 func _gun_card(parent: Control, id: String, sz: Vector2) -> void:
 	var it: Dictionary = GunSkin.info(id)
-	var col: Color = RAR.get(String(it.rar), RAR.comum)[1]
 	var own := GunSkin.bought(id)
-	var c := Panel.new()
-	c.custom_minimum_size = sz
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(col.r * 0.22, col.g * 0.22, col.b * 0.22, 0.92)
-	sb.border_color = Color(col.r, col.g, col.b, 0.7)
-	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(6)
-	c.add_theme_stylebox_override("panel", sb)
-	parent.add_child(c)
-	var glow := DZUI.icon(c, "rarity", Vector2(sz.x * 0.3, 0), sz.y * 0.8, Color(col.r, col.g, col.b, 0.14))
-	glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var img := TextureRect.new()
-	img.texture = load(String(it.icon))
-	img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	img.position = Vector2(10, 6)
-	img.size = Vector2(sz.x - 20, sz.y - 104)
-	img.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	c.add_child(img)
-	var nm := DZUI.label(c, String(it.name), Vector2(14, sz.y - 94), 24, Color.WHITE, true)
-	nm.size = Vector2(sz.x * 0.5, 32)
-	DZUI.label(c, String(RAR.get(String(it.rar), RAR.comum)[0]), Vector2(14, sz.y - 60), 15, col, false, true)
+	var o := {"nome": String(it.name), "rar": String(it.get("rar", "comum")), "img": String(it.icon), "preco": int(it.dz), "dz": true,
+		"own": own, "largo": true, "nuvem": ["arma:" + id],
+		"buy": func(): _buy_box(it, String(it.icon), func(): return GunSkin.buy(id), "arma", true, ["arma:" + id])}
 	if not own and GunSkin.owned(id):
-		var tl := DZUI.label(c, "TEMPORÁRIA · " + GunSkin.left_text(id), Vector2(14, sz.y - 36), 15, YEL, true)
-		tl.size = Vector2(sz.x * 0.5, 24)
-		TS.live(tl, func() -> int: return GunSkin.left(id), func(t: String) -> String: return "TEMPORÁRIA · " + t, func() -> void:
-			if tab == "arma":
-				show_tab("arma"))      # venceu: o cartão volta a ser só de compra
-	var pb := _btn(c, Vector2(sz.x * 0.52, sz.y - 62), Vector2(sz.x * 0.48 - 12, 50),
-		Color(0.28, 0.2, 0.04, 0.95) if not own else Color(0.12, 0.12, 0.14, 0.9), Color(1.0, 0.8, 0.3, 0.7) if not own else Color(1, 1, 1, 0.15))
-	if own:
-		var l := DZUI.label(pb, "ADQUIRIDO", Vector2(0, 8), 24, Color(1, 1, 1, 0.6), true)
-		l.size = Vector2(pb.size.x, 32)
-		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	else:
-		_price(pb, int(it.dz), 26, true)
-		DZUI.hit(c, func(): _buy_box(it, String(it.icon), func(): return GunSkin.buy(id), "arma", true, ["arma:" + id]))
-	Nuvem.no_cartao(c, Rect2(img.position, img.size), ["arma:" + id])
+		o["tempo"] = func(tl: Label) -> void:
+			tl.text = "TEMPORÁRIA · " + GunSkin.left_text(id)
+			TS.live(tl, func() -> int: return GunSkin.left(id), func(t: String) -> String: return "TEMPORÁRIA · " + t, func() -> void:
+				if tab == "arma":
+					show_tab("arma"))      # venceu: o cartão volta a ser só de compra
+	_item_card(parent, sz, o)
 
 ## cartão de skin de pintura de arma (dinheiro): a foto da arma pintada, nome, raridade e preço
 func _gun_card_din(parent: Control, id: String, sz: Vector2) -> void:
 	var it: Dictionary = GunSkin.info(id)
-	var col: Color = RAR.get(String(it.rar), RAR.comum)[1]
-	var own := GunSkin.bought(id)
-	var c := Panel.new()
-	c.custom_minimum_size = sz
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(col.r * 0.22, col.g * 0.22, col.b * 0.22, 0.92)
-	sb.border_color = Color(col.r, col.g, col.b, 0.7)
-	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(6)
-	c.add_theme_stylebox_override("panel", sb)
-	parent.add_child(c)
-	var glow := DZUI.icon(c, "rarity", Vector2(sz.x * 0.5 - sz.y * 0.34, 0), sz.y * 0.68, Color(col.r, col.g, col.b, 0.14))
-	glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var img := TextureRect.new()
-	img.texture = load(String(it.icon))
-	img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	img.position = Vector2(10, 6)
-	img.size = Vector2(sz.x - 20, sz.y - 104)
-	img.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	c.add_child(img)
-	var nm := DZUI.label(c, String(it.name), Vector2(12, sz.y - 96), 20, Color.WHITE, true)
-	nm.size = Vector2(sz.x - 24, 28)
-	nm.clip_text = true
-	DZUI.label(c, String(RAR.get(String(it.rar), RAR.comum)[0]), Vector2(12, sz.y - 66), 14, col, false, true)
-	var pb := _btn(c, Vector2(sz.x * 0.46, sz.y - 58), Vector2(sz.x * 0.54 - 10, 48),
-		Color(0.1, 0.25, 0.08, 0.95) if not own else Color(0.12, 0.12, 0.14, 0.9),
-		Color(0.55, 1.0, 0.45, 0.6) if not own else Color(1, 1, 1, 0.15))
-	if own:
-		var l := DZUI.label(pb, "ADQUIRIDO", Vector2(0, 8), 22, Color(1, 1, 1, 0.6), true)
-		l.size = Vector2(pb.size.x, 30)
-		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	else:
-		_price(pb, int(it.price), 24)
-		DZUI.hit(c, func(): _buy_box(it, String(it.icon), func(): return GunSkin.buy(id), "arma", true, ["arma:" + id]))
-	Nuvem.no_cartao(c, Rect2(img.position, img.size), ["arma:" + id])
+	_item_card(parent, sz, {"nome": String(it.name), "rar": String(it.get("rar", "comum")), "img": String(it.icon), "preco": int(it.price),
+		"dz": false, "own": GunSkin.bought(id), "nuvem": ["arma:" + id],
+		"buy": func(): _buy_box(it, String(it.icon), func(): return GunSkin.buy(id), "arma", true, ["arma:" + id])})
 
 # ---------------- VEÍCULOS: skins de veículo à venda (veh_skin.gd): lendárias em Moedas DZ, o resto em dinheiro ----------------
-const VS := preload("res://scripts/veh_skin.gd")
-const TS := preload("res://scripts/tempo_skin.gd")
-
 func _vehicles() -> void:
-	var sc := ScrollContainer.new()
-	sc.size = content.size
-	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	content.add_child(sc)
-	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 12)
-	vb.custom_minimum_size = Vector2(content.size.x - 10, 0)
-	sc.add_child(vb)
-	var cw := (content.size.x - 3 * 14.0 - 10.0) / 4.0
-	var ww := (content.size.x - 14.0 - 10.0) / 2.0
-	for dz in [true, false]:
-		for K in VS.KINDS:
-			var kind := String(K[0])
-			var ids: Array = VS.for_sale(kind, dz)
-			if ids.is_empty():
-				continue
-			var hd := Control.new()
-			hd.custom_minimum_size = Vector2(0, 46)
-			vb.add_child(hd)
-			var ic := TextureRect.new()
-			ic.texture = load("res://assets/ui/moeda_dz_loja.png" if dz else "res://assets/ui/dinheiro.png")
-			ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			ic.size = Vector2(42, 42)
-			hd.add_child(ic)
-			DZUI.label(hd, String(K[1]) + (" · MOEDAS DZ" if dz else " · DINHEIRO"), Vector2(52, 4), 28, YEL if dz else GREEN, true)
-			var gr := GridContainer.new()
-			gr.columns = 2 if dz else 4
-			gr.add_theme_constant_override("h_separation", 14)
-			gr.add_theme_constant_override("v_separation", 14)
-			vb.add_child(gr)
-			for id in ids:
-				if dz:
-					_veh_card_dz(gr, kind, String(id), Vector2(ww, minf(ww * 0.62, content.size.y - 70.0)))
-				else:
-					_veh_card(gr, kind, String(id), Vector2(cw, cw * 1.25))
+	var vb := _lista()
+	var cols := _cols(205.0, 4, 6)
+	var cw := _cw(cols)
+	var ww := _cw(2)
+	# lendárias (Moedas DZ) de todos os veículos juntas, duas por linha; o tipo do veículo vai numa etiqueta
+	var lend := []
+	for K in VS.KINDS:
+		for id in VS.for_sale(String(K[0]), true):
+			lend.append([String(K[0]), String(id), String(K[1])])
+	if not lend.is_empty():
+		_secao(vb, "LENDÁRIAS · MOEDAS DZ", true)
+		var gl := _grade(vb, 2)
+		for e in lend:
+			_veh_card_dz(gl, e[0], e[1], Vector2(ww, _alt_larga(ww)), e[2])
+	# o resto, com dinheiro, separado por veículo
+	for K in VS.KINDS:
+		var kind := String(K[0])
+		var ids: Array = VS.for_sale(kind, false)
+		if ids.is_empty():
+			continue
+		_secao(vb, String(K[1]) + " · DINHEIRO", false)
+		var gr := _grade(vb, cols)
+		for id in ids:
+			_veh_card(gr, kind, String(id), Vector2(cw, cw * 1.3))
+	_fim(vb)
 
 ## cartão largo de skin lendária de veículo (Moedas DZ): o mesmo desenho do cartão de arma; temporária do passe
 ## mostra o tempo que falta contando ao vivo
-func _veh_card_dz(parent: Control, kind: String, id: String, sz: Vector2) -> void:
+func _veh_card_dz(parent: Control, kind: String, id: String, sz: Vector2, tipo := "") -> void:
 	var it: Dictionary = VS.info(kind, id)
-	var col: Color = RAR.get(String(it.rar), RAR.comum)[1]
-	var own := VS.bought(kind, id)
-	var c := Panel.new()
-	c.custom_minimum_size = sz
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(col.r * 0.22, col.g * 0.22, col.b * 0.22, 0.92)
-	sb.border_color = Color(col.r, col.g, col.b, 0.7)
-	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(6)
-	c.add_theme_stylebox_override("panel", sb)
-	parent.add_child(c)
-	var glow := DZUI.icon(c, "rarity", Vector2(sz.x * 0.3, 0), sz.y * 0.8, Color(col.r, col.g, col.b, 0.14))
-	glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var icon: String = VS.ICONS % [kind, id]
-	var img := TextureRect.new()
-	img.texture = load(icon)
-	img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	img.position = Vector2(10, 6)
-	img.size = Vector2(sz.x - 20, sz.y - 104)
-	img.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	c.add_child(img)
-	var nm := DZUI.label(c, String(it.name), Vector2(14, sz.y - 94), 24, Color.WHITE, true)
-	nm.size = Vector2(sz.x * 0.5, 32)
-	DZUI.label(c, String(RAR.get(String(it.rar), RAR.comum)[0]), Vector2(14, sz.y - 60), 15, col, false, true)
+	var o := {"nome": String(it.name), "rar": String(it.get("rar", "comum")), "img": icon, "preco": int(it.dz), "dz": true,
+		"own": VS.bought(kind, id), "largo": true, "nuvem": ["veiculo:%s:%s" % [kind, id]], "tipo": tipo,
+		"buy": func(): _buy_box(it, icon, func(): return VS.buy(kind, id), "veic", false, ["veiculo:%s:%s" % [kind, id]])}
 	if VS.is_temp(kind, id):
-		var tl := DZUI.label(c, "", Vector2(14, sz.y - 36), 15, YEL, true)
-		tl.size = Vector2(sz.x * 0.5, 24)
-		TS.live(tl, func() -> int: return VS.left(kind, id), func(t: String) -> String: return "TEMPORÁRIA · " + t, func() -> void:
-			if tab == "veic":
-				show_tab("veic"))      # venceu: o cartão volta a ser só de compra
-	var pb := _btn(c, Vector2(sz.x * 0.52, sz.y - 62), Vector2(sz.x * 0.48 - 12, 50),
-		Color(0.28, 0.2, 0.04, 0.95) if not own else Color(0.12, 0.12, 0.14, 0.9), Color(1.0, 0.8, 0.3, 0.7) if not own else Color(1, 1, 1, 0.15))
-	if own:
-		var l := DZUI.label(pb, "ADQUIRIDO", Vector2(0, 8), 24, Color(1, 1, 1, 0.6), true)
-		l.size = Vector2(pb.size.x, 32)
-		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	else:
-		_price(pb, int(it.dz), 26, true)
-		DZUI.hit(c, func(): _buy_box(it, icon, func(): return VS.buy(kind, id), "veic", false, ["veiculo:%s:%s" % [kind, id]]))
-	Nuvem.no_cartao(c, Rect2(img.position, img.size), ["veiculo:%s:%s" % [kind, id]])
+		o["tempo"] = func(tl: Label) -> void:
+			TS.live(tl, func() -> int: return VS.left(kind, id), func(t: String) -> String: return "TEMPORÁRIA · " + t, func() -> void:
+				if tab == "veic":
+					show_tab("veic"))      # venceu: o cartão volta a ser só de compra
+	_item_card(parent, sz, o)
 
 func _veh_card(parent: Control, kind: String, id: String, sz: Vector2) -> void:
 	var it: Dictionary = VS.info(kind, id)
-	var col: Color = RAR.get(String(it.rar), RAR.comum)[1]
-	var own := VS.bought(kind, id)
-	var c := Panel.new()
-	c.custom_minimum_size = sz
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(col.r * 0.22, col.g * 0.22, col.b * 0.22, 0.92)
-	sb.border_color = Color(col.r, col.g, col.b, 0.7)
-	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(6)
-	c.add_theme_stylebox_override("panel", sb)
-	parent.add_child(c)
-	var glow := DZUI.icon(c, "rarity", Vector2(sz.x * 0.15, sz.y * 0.06), sz.x * 0.7, Color(col.r, col.g, col.b, 0.14))
-	glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var icon: String = VS.ICONS % [kind, id]
-	var img := TextureRect.new()
-	img.texture = load(icon)
-	img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	img.position = Vector2(10, 8)
-	img.size = Vector2(sz.x - 20, sz.y - 112)
-	img.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	c.add_child(img)
-	var nm := DZUI.label(c, String(it.name), Vector2(10, sz.y - 102), 17, Color.WHITE, true)
-	nm.size = Vector2(sz.x - 20, 26)
-	nm.clip_text = true
-	DZUI.label(c, String(RAR.get(String(it.rar), RAR.comum)[0]), Vector2(10, sz.y - 76), 13, col, false, true)
-	var pb := _btn(c, Vector2(10, sz.y - 52), Vector2(sz.x - 20, 42),
-		Color(0.1, 0.25, 0.08, 0.95) if not own else Color(0.12, 0.12, 0.14, 0.9),
-		Color(0.55, 1.0, 0.45, 0.6) if not own else Color(1, 1, 1, 0.15))
-	if own:
-		var l := DZUI.label(pb, "ADQUIRIDO", Vector2(0, 6), 22, Color(1, 1, 1, 0.6), true)
-		l.size = Vector2(pb.size.x, 30)
-		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	else:
-		_price(pb, int(it.price), 24)
-		DZUI.hit(c, func(): _buy_box(it, icon, func(): return VS.buy(kind, id), "veic", false, ["veiculo:%s:%s" % [kind, id]]))
-	Nuvem.no_cartao(c, Rect2(img.position, img.size), ["veiculo:%s:%s" % [kind, id]])
+	_item_card(parent, sz, {"nome": String(it.name), "rar": String(it.get("rar", "comum")), "img": icon, "preco": int(it.price),
+		"dz": false, "own": VS.bought(kind, id), "nuvem": ["veiculo:%s:%s" % [kind, id]],
+		"buy": func(): _buy_box(it, icon, func(): return VS.buy(kind, id), "veic", false, ["veiculo:%s:%s" % [kind, id]])})
 
 func _say(t: String) -> void:
 	_toast_l.text = t
@@ -719,16 +689,20 @@ func _soon_show() -> void:
 	_toast_tw.tween_interval(1.1)
 	_toast_tw.tween_property(_toast, "modulate:a", 0.0, 0.4)
 
-func _btn(parent: Control, pos: Vector2, size: Vector2, bg: Color, border: Color) -> Panel:
-	var p := Panel.new()
-	p.position = pos
-	p.size = size
+## fundo arredondado com borda
+static func _caixa(bg: Color, border: Color, radius := 6, bw := 2) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = bg
 	sb.border_color = border
-	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(6)
-	p.add_theme_stylebox_override("panel", sb)
+	sb.set_border_width_all(bw)
+	sb.set_corner_radius_all(radius)
+	return sb
+
+func _btn(parent: Control, pos: Vector2, size: Vector2, bg: Color, border: Color, radius := 6) -> Panel:
+	var p := Panel.new()
+	p.position = pos
+	p.size = size
+	p.add_theme_stylebox_override("panel", _caixa(bg, border, radius, 2))
 	parent.add_child(p)
 	return p
 
