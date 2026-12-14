@@ -20,10 +20,7 @@ const GREY := Color(0.68, 0.71, 0.75)
 const LEFT_W := 236.0
 const TABS := [["perfil", "Perfil", "user"], ["stats", "Estatísticas", "chart"], ["hist", "Histórico", "clock"],
 	["conq", "Conquistas", "trophy"], ["colec", "Coleção", "hanger"], ["config", "Configurações", "gear"]]
-## faixas do ranque: [nome, pontos de início, cor]
-const TIERS := [["Bronze", 0, Color("c27a45")], ["Prata", 100, Color("b9c4cf")], ["Ouro", 300, Color("ffc933")],
-	["Platina", 700, Color("4fd6c4")], ["Diamante", 1500, Color("8a6cff")], ["Mestre", 3000, Color("ff5a3c")]]
-const ROMAN := ["I", "II", "III", "IV", "V"]
+const RTS := preload("res://scripts/rank_temporada.gd")
 ## conquistas: [id, nome, descrição, ícone, campo do perfil, meta]
 const ACH := [
 	["sangue", "Primeiro Sangue", "Faça o primeiro abate", "skull", "kills", 1],
@@ -83,21 +80,12 @@ func _ready() -> void:
 	create_tween().tween_property(root, "modulate:a", 1.0, 0.18)
 
 # ---------------- ranque ----------------
-## faixa do ranque pelos pontos: {name, div ("V".."I", vazio no Mestre), col, i, next}
+## patente do ranking da temporada pelos pontos (rank_temporada.gd: as patentes do jogo, Recruta I a Dead Lord V):
+## {name, div ("I".."V"), col, i, lv, next (pontos da próxima; -1 na última)}
 static func tier(pts: int) -> Dictionary:
-	var i := 0
-	for k in TIERS.size():
-		if pts >= int(TIERS[k][1]):
-			i = k
-	var lo := int(TIERS[i][1])
-	var div := ""
-	var nx := -1
-	if i < TIERS.size() - 1:
-		var hi := int(TIERS[i + 1][1])
-		var d := clampi(int(float(pts - lo) / float(hi - lo) * 5.0), 0, 4)
-		div = ROMAN[4 - d]
-		nx = hi
-	return {"name": String(TIERS[i][0]), "div": div, "col": TIERS[i][2], "i": i, "next": nx}
+	var lv := RTS.nivel(pts)
+	return {"name": String(RANKS.TIERS[RANKS.tier(lv)]), "div": String(RANKS.ROMAN[(lv - 1) % 5]), "col": RANKS.color(lv),
+		"i": RANKS.tier(lv), "lv": lv, "next": RTS.pts_de(lv + 1) if lv < RTS.MAX else -1}
 
 static func tier_text(pts: int) -> String:
 	var t := tier(pts)
@@ -342,15 +330,10 @@ func _ach_done() -> int:
 			n += 1
 	return n
 
-## dias e horas até o fim da temporada (cada mês é uma temporada)
+## temporada atual (a mesma do Passe e do Ranking) e os dias e horas até ela acabar
 static func season() -> Dictionary:
-	var d := Time.get_datetime_dict_from_system(true)
-	var y := int(d.year)
-	var m := int(d.month)
-	var nx := Time.get_unix_time_from_datetime_dict({"year": y + (1 if m == 12 else 0), "month": 1 if m == 12 else m + 1, "day": 1, "hour": 0, "minute": 0, "second": 0})
-	var left := int(nx - Time.get_unix_time_from_system())
-	var num := (y - 2026) * 12 + m
-	return {"n": maxi(1, num), "d": left / 86400, "h": (left % 86400) / 3600}
+	var left := RTS.falta()
+	return {"n": RTS.temporada(), "d": left / 86400, "h": (left % 86400) / 3600}
 
 # ---------------- aba Perfil ----------------
 func _perfil() -> void:
@@ -438,7 +421,7 @@ func _perfil() -> void:
 	# ranques e temporada
 	var y := 148.0
 	var cw := (W - 16) / 3.0
-	var pts := int(P.get("rank_pts", 0))
+	var pts := RTS.pontos()
 	var cs := int(P.get("rank_cs", 0))
 	var ss := season()
 	var cards := [["RANQUE BR", tier(pts), "Pts. %d" % pts, ""], ["RANQUE CONTRA SQUAD", tier(cs), "Pts. %d" % cs, ""],
@@ -448,7 +431,18 @@ func _perfil() -> void:
 		var c := _card(body, Vector2(i * (cw + 8), y), Vector2(cw, 168))
 		_center(c, a[0], 2, cw, 21, Color.WHITE, true)
 		var t: Dictionary = a[1]
-		emblem(c, Vector2(cw * 0.5 - 42, 30), 84, t.col, a[3])
+		var tex: Texture2D = RANKS.icon(int(t.lv)) if t.has("lv") else null
+		if tex:
+			var tr := TextureRect.new()
+			tr.texture = tex
+			tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			tr.position = Vector2(cw * 0.5 - 42, 30)
+			tr.size = Vector2(84, 84)
+			tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			c.add_child(tr)
+		else:
+			emblem(c, Vector2(cw * 0.5 - 42, 30), 84, t.col, a[3])
 		_center(c, (String(t.name) + " " + String(t.div)).strip_edges(), 108, cw, 22, Color.WHITE, true)
 		_center(c, a[2], 142, cw, 15, YEL, false, true)
 	# números principais
@@ -533,7 +527,8 @@ func _perfil() -> void:
 	DZUI.icon(sh, "send", Vector2(18, 10), 28, Color("15110a"))
 	DZUI.label(sh, "Compartilhar Perfil", Vector2(56, 8), 22, Color("15110a"), true)
 	DZUI.hit(sh, func():
-		DisplayServer.clipboard_set("Deadzone — %s (ID %s) · %s · %s" % [String(P.name), String(P.id), tier_text(pts), RANKS.title(int(P.level))])
+		DisplayServer.clipboard_set("Deadzone — %s (ID %s) · %s · Ranking da temporada: %s" % [String(P.name), String(P.id),
+			RANKS.title(int(P.level)), tier_text(pts)])
 		_say("Perfil copiado"))
 
 ## janela pequena com um campo de texto (frase do perfil)
@@ -605,7 +600,7 @@ func _stats() -> void:
 		["fire", "Recorde de abates", str(int(P.get("best_kills", 0)))], ["gun", "Dano total", _num(dmg)],
 		["gun", "Dano por partida", str(dmg / m if m > 0 else 0)], ["target", "Abates por partida", "%.1f" % (float(k) / m if m > 0 else 0.0)],
 		["clock", "Tempo sobrevivido", "%dh %02dm" % [tt / 3600, (tt % 3600) / 60]], ["run", "Distância a pé", "%.1f km" % (dist / 1000.0)],
-		["pass", "Pontos de ranque", str(int(P.get("rank_pts", 0)))], ["user", "Patente", RANKS.title(int(P.level))],
+		["pass", "Pontos de ranque", str(RTS.pontos())], ["user", "Patente", RANKS.title(int(P.level))],
 	]
 	var cols := 4
 	var cw := (W - (cols - 1) * 8) / cols

@@ -1,13 +1,14 @@
 ## O QUE AS TELAS DO SAGUÃO ABREM, CARREGADO EM SEGUNDO PLANO LOGO DEPOIS QUE O SAGUÃO APARECE: os scripts das telas
-## (loja, missões, passe, ranking, inventário, perfil, configurações, modos, amigos, presentes) e as imagens delas (fundos, cartões
-## da loja, caixas das missões, patentes, ícones das roupas e dos veículos). Antes cada tela lia tudo isso do disco no
-## toque: no celular a primeira abertura passava de meio segundo e o fundo das missões era lido de novo a cada vez.
+## (loja, missões, passe, ranking, inventário, perfil, configurações, modos, amigos, presentes, caixas) e as imagens delas
+## (fundos, cartões da loja, caixas das missões e do ranking, patentes, ícones das roupas e dos veículos), e a caixa 3D
+## que abre (malhas, texturas e sons). Antes cada tela lia tudo isso do disco no toque: no celular a primeira abertura
+## passava de meio segundo e o fundo das missões era lido de novo a cada vez.
 ## Poucos arquivos por vez (o saguão continua leve). As imagens são soltas quando a partida começa (memória para ela) e
 ## voltam a ser carregadas no saguão seguinte; os scripts ficam.
 extends RefCounted
 
 ## pastas (só os arquivos de dentro, sem subpastas)
-const DIRS := ["res://assets/ui/missoes", "res://assets/ui/loja", "res://assets/ui/personagens", "res://assets/ui/armas",
+const DIRS := ["res://assets/ui/missoes", "res://assets/ui/ranking", "res://assets/ui/loja", "res://assets/ui/personagens", "res://assets/ui/armas",
 	"res://assets/ui/patentes", "res://assets/vehicles/skins/icones", "res://assets/icons"]
 ## arquivos soltos; terminando em "_" = todos da pasta que começam assim
 const FILES := ["res://assets/ui/load1.jpg", "res://assets/ui/load0.jpg", "res://assets/ui/load2.jpg",
@@ -17,7 +18,13 @@ const FILES := ["res://assets/ui/load1.jpg", "res://assets/ui/load0.jpg", "res:/
 	"res://scripts/ranks_screen.gd", "res://scripts/shop.gd", "res://scripts/recarga.gd", "res://scripts/wardrobe.gd",
 	"res://scripts/showroom.gd", "res://scripts/armas_screen.gd", "res://scripts/char_select.gd", "res://scripts/profile_screen.gd",
 	"res://scripts/settings_screen.gd", "res://scripts/mode_select.gd", "res://scripts/friends_screen.gd",
-	"res://scripts/eagle.gd", "res://scripts/autopick.gd", "res://scripts/presentes_screen.gd", "res://scripts/premio.gd"]
+	"res://scripts/eagle.gd", "res://scripts/autopick.gd", "res://scripts/presentes_screen.gd", "res://scripts/premio.gd",
+	"res://scripts/caixa_tela.gd", "res://scripts/caixa3d.gd", "res://scripts/caixas.gd", "res://scripts/rank_temporada.gd",
+	"res://assets/items/caixa/corpo.res", "res://assets/items/caixa/corpo_dentro.res", "res://assets/items/caixa/tampa.res",
+	"res://assets/items/caixa/tampa_dentro.res", "res://assets/items/caixa/casca.gdshader", "res://assets/items/caixa/forro.gdshader",
+	"res://assets/items/lootbox_lootbox_1.jpg", "res://assets/items/lootbox_lootbox_0.jpg", "res://assets/sfx/ui/caixa_cai.ogg",
+	"res://assets/sfx/ui/caixa_bate.ogg", "res://assets/sfx/ui/caixa_trava.ogg", "res://assets/sfx/ui/caixa_abre.ogg",
+	"res://assets/sfx/ui/caixa_brilho.ogg"]
 ## ícones das roupas (todos os *_icone.png da pasta)
 const ICONES := "res://assets/outfit"
 const EXT := ["png", "jpg", "jpeg", "svg", "webp", "gd"]

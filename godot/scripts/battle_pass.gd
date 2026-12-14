@@ -9,7 +9,8 @@
 ##  - Temporada: 8 semanas, contadas a partir de EPOCH; virou a temporada, o progresso zera e os prêmios mudam.
 ##  - Progresso em Game.profile["bp"]: {season, xp, dead (comprou), upg (atualizou), gz/gd (níveis coletados), seen}.
 ##  - Nenhum prêmio dá Moedas DZ (a moeda paga só vem da recarga). As caixas coletadas vão para o inventário
-##    (Game.profile["caixas"] = {raridade: quantas}, seção OUTROS > CAIXAS do wardrobe.gd) e são abertas lá: dão dinheiro.
+##    (Game.profile["caixas"] = {raridade: quantas}, seção OUTROS > CAIXAS do wardrobe.gd) e aparecem na hora com
+##    ABRIR ou OK (caixa_tela.gd); abertas, dão dinheiro (caixas.gd).
 extends RefCounted
 
 const SEASONS_DATA := preload("res://scripts/battle_pass_seasons.gd")

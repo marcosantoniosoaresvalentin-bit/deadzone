@@ -547,7 +547,11 @@ func _tap(tr: String, x: float, y := -1.0) -> void:
 		var tw := create_tween()
 		tw.tween_property(c, "scale", Vector2(1.12, 1.12), 0.08)
 		tw.tween_property(c, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	_show_toast([r])
+	if String(r.t) == "caixa":
+		# caixa: ABRIR ou OK (OK deixa no inventário)
+		load("res://scripts/caixa_tela.gd").ganhou(self, String(r.id), 1, func(_a): _refresh())
+	else:
+		_show_toast([r])
 	var lv0 := int(BP.data().get("seen", 1))
 	_refresh()
 	if BP.level() > lv0:
@@ -558,7 +562,22 @@ func _claim_all() -> void:
 	var got := BP.claim_all()
 	if got.is_empty():
 		return
-	_show_toast(got)
+	# as caixas aparecem uma por uma (ABRIR ou OK); o resto no aviso
+	var cx := {}
+	var resto := []
+	for r in got:
+		if String(r.t) == "caixa":
+			cx[String(r.id)] = int(cx.get(String(r.id), 0)) + 1
+		else:
+			resto.append(r)
+	if not resto.is_empty():
+		_show_toast(resto)
+	if not cx.is_empty():
+		var L := []
+		for k in ["lendario", "epico", "raro", "comum"]:
+			if cx.has(k):
+				L.append([k, int(cx[k])])
+		load("res://scripts/caixa_tela.gd").fila(self, L, func(_a): _refresh())
 	_refresh()
 	if BP.level() > lv0:
 		_level_up(BP.level())

@@ -631,6 +631,7 @@ func _tile(pos: Vector2, ic: String, text: String, cb: Callable) -> void:
 func _refresh() -> void:
 	var p: Dictionary = Game.profile
 	Presentes.checar()                        # boas-vindas e presente do dia (só entra o que ainda não veio)
+	load("res://scripts/rank_temporada.gd").checar()   # a temporada virou: guarda o resultado e zera os pontos do ranking
 	if _gift_badge:
 		var ng := Presentes.novos()
 		_gift_badge.visible = ng > 0

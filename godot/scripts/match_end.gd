@@ -212,7 +212,7 @@ func _save_profile(st: Dictionary) -> Dictionary:
 	var lv: int = RANKS.add_xp(P, xp)      # patentes (Recruta I a Dead Lord V)
 	var pl := place if place > 0 else total
 	var rp := maxi(0, 30 - pl) + kills * 5 + (50 if win else 0)
-	P.rank_pts = int(P.get("rank_pts", 0)) + rp
+	load("res://scripts/rank_temporada.gd").ganhar(rp)     # ranking da temporada (zera quando ela vira)
 	if place > 0 and place <= 10:
 		P["top10"] = int(P.get("top10", 0)) + 1
 	P["best_kills"] = maxi(int(P.get("best_kills", 0)), kills)

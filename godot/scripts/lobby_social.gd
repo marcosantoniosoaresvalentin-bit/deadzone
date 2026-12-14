@@ -270,13 +270,18 @@ func open_card(id: String, near: Control = null) -> void:
 	var m := int(c.get("matches", 0))
 	var wins := int(c.get("wins", 0))
 	var deaths := maxi(1, m - wins)
-	var stats := [["Patente", load("res://scripts/profile_screen.gd").tier_text(int(c.get("rank", 0)))], ["Partidas", str(m)], ["Vitórias", str(wins)],
+	var stats := [["Patente", load("res://scripts/ranks.gd").title(int(c.get("lvl", 1)))], ["Partidas", str(m)], ["Vitórias", str(wins)],
 		["Abates", str(kills)], ["Abates/Morte", "%.2f" % (float(kills) / float(deaths))], ["Taxa de vitória", "%d%%" % (int(100.0 * wins / m) if m > 0 else 0)]]
 	for i in stats.size():
 		var cell := DZUI.panel(box, Vector2(20 + (i % 3) * 142, 116 + (i / 3) * 86), Vector2(134, 76), Color(1, 1, 1, 0.06), 8, Color(1, 1, 1, 0.1))
 		var v := DZUI.label(cell, stats[i][1], Vector2(10, 6 if i > 0 else 10), 26 if i > 0 else 21, Color.WHITE, true)
 		v.size = Vector2(118, 36)
 		v.clip_text = true
+		if i == 0:                                   # nome da patente: diminui a letra até caber
+			var fs := 21
+			while fs > 12 and Game.font_title.get_string_size(String(stats[i][1]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > 116.0:
+				fs -= 1
+			v.add_theme_font_size_override("font_size", fs)
 		DZUI.label(cell, stats[i][0], Vector2(11, 46), 13, Color(0.72, 0.76, 0.8))
 	# botões (só ícones)
 	var bx := 20.0

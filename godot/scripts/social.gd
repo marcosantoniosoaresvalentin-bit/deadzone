@@ -222,7 +222,7 @@ func my_card() -> Dictionary:
 	var P: Dictionary = Game.profile
 	var o = P.get("outfit", {})
 	return {"id": me, "n": String(P.name), "lvl": int(P.level), "xp": int(P.xp), "kills": int(P.kills), "wins": int(P.wins),
-		"matches": int(P.matches), "rank": int(P.get("rank_pts", 0)), "pic": int(P.get("pic", 0)),
+		"matches": int(P.matches), "rank": load("res://scripts/rank_temporada.gd").pontos(), "pic": int(P.get("pic", 0)),
 		"bio": String(P.get("bio", "")), "hs": int(P.get("hs", 0)), "best": int(P.get("best_kills", 0)), "likes": int(P.get("likes", 0)),
 		"shirt": String(o.get("shirt", "")) if o is Dictionary else "", "shoes": load("res://scripts/outfit.gd").equipped("shoes"), "pants": load("res://scripts/outfit.gd").equipped("pants"),
 		"ac": load("res://scripts/outfit.gd").acc_code(), "ch": DZChar.mine(), "plane": String(load("res://scripts/veh_skin.gd").equipped("aviao")),
@@ -327,15 +327,22 @@ func publish_card() -> void:
 		mq.publish(T + "u/" + me + "/card", my_card(), true)
 	publish_rank()
 
-## RANKING MUNDIAL (ranking.gd): meus pontos ficam guardados no servidor para todos verem
+## RANKING MUNDIAL (ranking.gd, regras em rank_temporada.gd): meus pontos da temporada ficam guardados no servidor
+## para todos verem ("s" = temporada, "top" = hora em que cheguei na última patente). Quando a temporada vira, o
+## resultado final da que acabou vai junto, separado (rank/f/<temporada>/<id>), para a classificação final dela.
 func publish_rank() -> void:
 	if mq and mq.connected:
 		var P: Dictionary = Game.profile
+		var RTS = load("res://scripts/rank_temporada.gd")
+		var R: Dictionary = RTS.pub()
 		# personagem e roupa (o pódio do Top 3 na ilha de espera mostra cada um com a skin que está usando)
 		var OF = load("res://scripts/outfit.gd")
-		mq.publish(RT + me, {"n": String(P.name), "p": int(P.get("rank_pts", 0)), "pic": int(P.get("pic", 0)),
+		mq.publish(RT + me, {"n": String(P.name), "p": int(R.p), "s": int(R.s), "top": int(R.top), "pic": int(P.get("pic", 0)),
 			"lvl": int(P.get("level", 1)), "t": int(Time.get_unix_time_from_system()),
 			"c": DZChar.mine(), "o": OF.equipped(), "pa": OF.equipped("pants"), "sh": OF.equipped("shoes"), "ac": OF.acc_code()}, true)
+		for f in RTS.finais_pendentes():
+			mq.publish(RTS.RF + str(f[0]) + "/" + me, f[1], true)
+			RTS.final_publicado(int(f[0]))
 
 func _watch(id: String) -> void:
 	if id == me or _sub.has(id) or mq == null:

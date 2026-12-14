@@ -333,7 +333,8 @@ func _podium() -> void:
 		add_child(tag)
 		podium.append({"top": top, "node": null, "tag": tag, "id": "", "look": ""})
 
-## o pódio mostra quem está em 1º, 2º e 3º no Ranking Mundial agora (troca quando muda)
+## o pódio mostra quem está em 1º, 2º e 3º no Ranking Mundial da temporada agora (troca quando muda; mesma ordem da
+## tela do ranking: vagas fixas primeiro, depois pontos)
 func _rank_net() -> void:
 	rmq = MQTT.new()
 	rmq.on_message = func(topic: String, d: Dictionary):
@@ -348,14 +349,18 @@ func _rank_net() -> void:
 	rmq.start("dzr_" + String(Game.profile.id) + "_" + str(randi() % 100000))
 
 func _update_podium() -> void:
-	var ids := rank.keys().filter(func(i): return int((rank[i] as Dictionary).get("p", 0)) > 0)
-	ids.sort_custom(func(a, b):
-		var pa := int(rank[a].get("p", 0))
-		var pb := int(rank[b].get("p", 0))
-		return pa > pb or (pa == pb and String(a) < String(b)))
+	var RTS = load("res://scripts/rank_temporada.gd")
+	var s: int = RTS.temporada()
+	var L := []
+	for k in rank:
+		if rank[k] is Dictionary:
+			var e: Dictionary = RTS.entrada(String(k), rank[k])
+			if int(e.s) == s and int(e.p) > 0:
+				L.append(e)
+	var ord: Array = RTS.ordenar(L)
 	for i in 3:
 		var slot: Dictionary = podium[i]
-		var id := String(ids[i]) if i < ids.size() else ""
+		var id := String(ord[i].id) if i < ord.size() else ""
 		var d: Dictionary = rank.get(id, {})
 		var look := "%s|%s|%s|%s|%s|%s" % [id, d.get("c", "m"), d.get("o", ""), d.get("pa", ""), d.get("sh", ""), d.get("ac", "")]
 		(slot.tag as Label3D).text = String(d.get("n", "")).substr(0, 18) if id != "" else ""

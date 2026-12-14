@@ -5,7 +5,8 @@
 ##    destaque (raios e brilho na cor da raridade, nome, raridade, tipo e por quanto tempo vale) com o RESGATAR;
 ##    resgatado: a skin temporária mostra o tempo que falta, ao vivo, e o EQUIPAR;
 ##  - em cima: voltar, título, quantos novos e RESGATAR TODOS (com 2 ou mais).
-## Resgatar mostra o VOCÊ GANHOU (premio.gd): skin com EQUIPAR ou OK. Os presentes ficam em presentes.gd.
+## Resgatar mostra o VOCÊ GANHOU (premio.gd): skin com EQUIPAR ou OK; caixa com ABRIR ou OK (caixa_tela.gd).
+## Os presentes ficam em presentes.gd.
 extends CanvasLayer
 
 const PR = preload("res://scripts/presentes.gd")
@@ -553,7 +554,7 @@ func _claim(id: String) -> void:
 	if lobby:
 		lobby._refresh()
 	_redo()
-	load("res://scripts/premio.gd").mostrar(self, it, func(_a):
+	load("res://scripts/caixa_tela.gd").mostrar_item(self, it, func(_a):
 		_busy = false
 		_redo())
 
@@ -574,7 +575,7 @@ func _um_por_um(L: Array, i: int) -> void:
 		_busy = false
 		_redo()
 		return
-	load("res://scripts/premio.gd").mostrar(self, L[i], func(_a): _um_por_um(L, i + 1))
+	load("res://scripts/caixa_tela.gd").mostrar_item(self, L[i], func(_a): _um_por_um(L, i + 1))
 
 ## coloca a skin na arma (tirar é na tela ARMAS, escolhendo o visual original, como as outras skins)
 func _equip(sk: String) -> void:

@@ -447,16 +447,16 @@ func _claim_all() -> void:
 	for i in L.size():
 		if L[i].done and not L[i].got and MS.claim_mission(tab, i):
 			stars += int(L[i].stars)
-	var money := 0
+	var cx := []
 	for k in 5:
-		var din := MS.claim_box(tab, k)
-		if din > 0:
-			money += din
+		if MS.claim_box(tab, k) >= 0:
+			cx.append([MS.box_kind(tab, k), 1])
 	_build()
-	if money > 0:
-		_say(_rew_text(money))
-	elif stars > 0:
+	if stars > 0:
 		_say("+ %d ESTRELAS" % stars)
+	# caixas ganhas: cada uma com ABRIR ou OK (OK deixa no inventário)
+	if not cx.is_empty():
+		load("res://scripts/caixa_tela.gd").fila(self, cx, func(_a): _build())
 
 # ---------------- CAIXA DE MISSÕES ----------------
 func open_box(i: int) -> void:
@@ -627,6 +627,10 @@ func _ov_claim(i: int) -> void:
 	var din := MS.claim_box(tab, i)
 	if din < 0:
 		return
+	# a caixa vai para o inventário e aparece com ABRIR ou OK
+	load("res://scripts/caixa_tela.gd").ganhou(self, MS.box_kind(tab, i), 1, func(_a):
+		if _ov and is_instance_valid(_ov):
+			_ov_draw())
 	_ov_sel = i
 	_pulse.clear()
 	_ov_draw()
@@ -641,4 +645,3 @@ func _ov_claim(i: int) -> void:
 	fl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_ov.add_child(fl)
 	create_tween().tween_property(fl, "color:a", 0.0, 0.45)
-	_say(_rew_text(din))

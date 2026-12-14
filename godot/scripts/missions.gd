@@ -207,7 +207,8 @@ static func claim_mission(tab: String, i: int) -> bool:
 	Game.save()
 	return true
 
-## caixa: dá o dinheiro; devolve quanto deu (-1 se não pode)
+## caixa: vai para o inventário (caixas.gd, tipo "m:<aba>:<i>"; dentro tem o dinheiro de BOX_REW) e a tela mostra
+## ABRIR ou OK (caixa_tela.gd); devolve o dinheiro que tem dentro (-1 se não pode)
 static func claim_box(tab: String, i: int) -> int:
 	if box_state(tab, i) != 1:
 		return -1
@@ -215,11 +216,13 @@ static func claim_box(tab: String, i: int) -> int:
 	if not (T.get("box") is Array):
 		T["box"] = []
 	(T["box"] as Array).append(i)
-	var din := int(BOX_REW[tab][i])
-	var P: Dictionary = Game.profile
-	P.coins = int(P.coins) + din
+	load("res://scripts/caixas.gd").add(box_kind(tab, i))
 	Game.save()
-	return din
+	return int(BOX_REW[tab][i])
+
+## tipo da caixa i da aba no inventário (caixas.gd)
+static func box_kind(tab: String, i: int) -> String:
+	return "m:%s:%d" % [tab, i]
 
 # ---------------- fim de partida ----------------
 ## números da partida (main.gd): kills, hs, dmg, dist, time, place, win e "mis" (drive, rev, heal, medkit, box, air)

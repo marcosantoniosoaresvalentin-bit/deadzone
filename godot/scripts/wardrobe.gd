@@ -21,6 +21,7 @@ const EM := preload("res://scripts/emotes.gd")
 const VS := preload("res://scripts/veh_skin.gd")
 const TS := preload("res://scripts/tempo_skin.gd")
 const BP := preload("res://scripts/battle_pass.gd")
+const CX := preload("res://scripts/caixas.gd")
 const Nuvem := preload("res://scripts/nuvem.gd")
 const Conteudo := preload("res://scripts/conteudo.gd")
 const RED := Color(0.86, 0.12, 0.12)
@@ -420,15 +421,10 @@ func items() -> Array:
 			"rar": "lendario", "icon": "res://assets/pet/aguia_icone.png", "on": true})
 	elif cat == "outros":
 		if sub == "caixa":
-			# caixas do passe guardadas (battle_pass.gd): uma carta por raridade, com quantas tem
-			for r in BP.BOX_ORDER:
-				var q: int = BP.box_count(String(r))
-				if q <= 0:
-					continue
-				var bx: Array = BP.BOXES[r]
-				out.append({"id": "cx:" + String(r), "kind": "caixa", "box": String(r), "name": String(bx[0]), "qty": q,
-					"desc": "Dinheiro de %s a %s" % [BP._num(int(bx[1])), BP._num(int(bx[2]))],
-					"rar": String(r), "icon": BP.box_icon(String(r)), "on": false})
+			# caixas guardadas (caixas.gd: ranking, passe e missões): uma carta por tipo, com quantas tem
+			for b in CX.lista():
+				out.append({"id": "cx:" + String(b.k), "kind": "caixa", "box": String(b.k), "name": String(b.nome), "qty": int(b.n),
+					"desc": String(b.desc), "rar": String(b.rar), "icon": String(b.img), "on": false})
 	elif cat == "gest":
 		var wh := EM.wheel()
 		for id in EM.owned():
@@ -732,91 +728,18 @@ func _foot_draw() -> void:
 		_refresh_cards()
 		_foot_draw())
 
-## abre uma caixa guardada: só dinheiro (battle_pass.gd open_box); a caixa salta no meio com o valor
+## abre uma caixa guardada: a caixa treme, a tampa salta e cada item aparece no VOCÊ GANHOU (caixa_tela.gd)
 func _open_box(r: String) -> void:
-	if _closing or root.has_node("Abrir"):
+	if _closing or CX.qtd(r) <= 0 or has_meta("abrindo"):
 		return
-	var din: int = BP.open_box(r)
-	if din < 0:
-		return
-	if lobby and lobby.has_method("_refresh"):
-		lobby._refresh()                       # saldo do lobby
-	if BP.box_count(r) <= 0:
-		sel = ""
-	_fill()
-	_box_reveal(r, din)
-
-func _box_reveal(r: String, din: int) -> void:
-	var col: Color = RAR[r][1]
-	var ov := Control.new()
-	ov.name = "Abrir"
-	ov.set_anchors_preset(Control.PRESET_FULL_RECT)
-	ov.mouse_filter = Control.MOUSE_FILTER_STOP
-	root.add_child(ov)
-	var dim := ColorRect.new()
-	dim.color = Color(0, 0, 0, 0.72)
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	ov.add_child(dim)
-	var cc := _vs * 0.5 + Vector2(0, -40)
-	# raios da cor da raridade girando devagar atrás da caixa
-	var rays := Control.new()
-	rays.position = cc
-	rays.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	ov.add_child(rays)
-	rays.draw.connect(func():
-		for k in 12:
-			var a := TAU * k / 12.0
-			rays.draw_colored_polygon(PackedVector2Array([Vector2.ZERO, Vector2(cos(a - 0.09), sin(a - 0.09)) * 420.0,
-				Vector2(cos(a + 0.09), sin(a + 0.09)) * 420.0]), Color(col.r, col.g, col.b, 0.1))
-		for k in 8:
-			rays.draw_circle(Vector2.ZERO, 190.0 - k * 22.0, Color(col.r, col.g, col.b, 0.05)))
-	rays.create_tween().set_loops().tween_property(rays, "rotation", TAU, 24.0).from(0.0)
-	var bs := Vector2(300, 264)
-	var im := TextureRect.new()
-	im.texture = load(BP.box_icon(r))
-	im.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	im.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	im.size = bs
-	im.position = cc - bs * 0.5
-	im.pivot_offset = bs * 0.5
-	im.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	ov.add_child(im)
-	var nm := DZUI.label(ov, String(BP.BOXES[r][0]).to_upper(), Vector2(0, cc.y + bs.y * 0.5 + 2), 30, col.lightened(0.2), true)
-	nm.size = Vector2(_vs.x, 40)
-	nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var vl := DZUI.label(ov, "+ $ 0", Vector2(0, cc.y + bs.y * 0.5 + 40), 56, YEL, true)
-	vl.size = Vector2(_vs.x, 70)
-	vl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	vl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
-	vl.add_theme_constant_override("outline_size", 8)
-	# a caixa salta, o clarão passa e o valor sobe contando
-	im.scale = Vector2.ONE * 0.55
-	var tw := ov.create_tween()
-	tw.tween_property(im, "scale", Vector2.ONE * 1.12, 0.2).set_trans(Tween.TRANS_BACK)
-	tw.tween_property(im, "scale", Vector2.ONE, 0.16)
-	tw.tween_method(func(v: float): vl.text = "+ $ " + BP._num(int(v)), 0.0, float(din), 0.55)
-	var fl := ColorRect.new()
-	fl.color = Color(col.r, col.g, col.b, 0.5).lightened(0.4)
-	fl.set_anchors_preset(Control.PRESET_FULL_RECT)
-	fl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	ov.add_child(fl)
-	ov.create_tween().tween_property(fl, "color:a", 0.0, 0.4)
-	# some sozinha depois de um tempo, ou ao tocar
-	var shut := func():
-		if not is_instance_valid(ov) or ov.has_meta("fim"):
-			return
-		ov.set_meta("fim", true)
-		ov.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var t2 := ov.create_tween()
-		t2.tween_property(ov, "modulate:a", 0.0, 0.2)
-		t2.tween_callback(ov.queue_free)
-	ov.gui_input.connect(func(ev: InputEvent):
-		if (ev is InputEventMouseButton and ev.pressed) or (ev is InputEventScreenTouch and ev.pressed):
-			if Time.get_ticks_msec() - int(ov.get_meta("t0", 0)) > 350:
-				shut.call())
-	ov.set_meta("t0", Time.get_ticks_msec())
-	get_tree().create_timer(2.6).timeout.connect(shut)
+	set_meta("abrindo", true)
+	load("res://scripts/caixa_tela.gd").abrir(self, r, func(_a):
+		remove_meta("abrindo")
+		if lobby and lobby.has_method("_refresh"):
+			lobby._refresh()                       # saldo do lobby
+		if CX.qtd(r) <= 0:
+			sel = ""
+		_fill())
 
 func _big_btn(pos: Vector2, size: Vector2, text: String, hot: bool, cb: Callable) -> void:
 	var b := Panel.new()

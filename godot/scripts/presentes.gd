@@ -4,7 +4,8 @@
 ##  - Ficam em Game.profile["presentes"] (vão junto com o perfil para a nuvem da conta):
 ##    {"id", "de", "titulo", "texto", "quando" (hora em que chegou), "item": {...}, "pego" (hora do resgate; 0 = falta)}
 ##    item: {"tipo": "arma", "id": skin de gun_skin.gd, "dias": N (0 = para sempre)}
-##          {"tipo": "din", "n": dinheiro} | {"tipo": "dz", "n": Moedas DZ} | {"tipo": "caixa", "id": raridade (battle_pass.gd)}
+##          {"tipo": "din", "n": dinheiro} | {"tipo": "dz", "n": Moedas DZ} | {"tipo": "caixa", "id": tipo da caixa (caixas.gd)}
+##    A caixa resgatada vai para o inventário e aparece com ABRIR ou OK (caixa_tela.gd).
 ##  - dar(): manda um presente. Os que só chegam uma vez por conta (boas-vindas) ficam anotados em
 ##    Game.profile["presentes_ids"], então não chegam de novo nem depois de a cartinha sair da lista.
 ##  - checar() (o saguão chama): entrega as boas-vindas e o presente do dia.
@@ -17,6 +18,7 @@ extends RefCounted
 const TS = preload("res://scripts/tempo_skin.gd")
 const GS = preload("res://scripts/gun_skin.gd")
 const BP = preload("res://scripts/battle_pass.gd")
+const CX = preload("res://scripts/caixas.gd")
 
 const MAX := 40          # cartinhas guardadas (as mais antigas já resgatadas saem primeiro)
 const DIA := 86400
@@ -146,7 +148,7 @@ static func pegar(id: String) -> Dictionary:
 		"dz":
 			P["dz"] = int(P.get("dz", 0)) + int(it.get("n", 0))
 		"caixa":
-			BP.add_box(String(it.get("id", "comum")))
+			CX.add(String(it.get("id", "comum")))
 		"arma":
 			_ganhar_arma(String(it.get("id", "")), int(it.get("dias", 0)))
 	g["pego"] = TS.now()
@@ -156,22 +158,7 @@ static func pegar(id: String) -> Dictionary:
 	return it
 
 static func _ganhar_arma(sk: String, dias: int) -> void:
-	if not GS.SKINS.has(sk) or GS.bought(sk):
-		return
-	var P: Dictionary = Game.profile
-	if dias <= 0:
-		var L = P.get("gun_skins", [])
-		if not (L is Array):
-			L = []
-		if not (L as Array).has(sk):
-			(L as Array).append(sk)
-		P["gun_skins"] = L
-		return
-	var G = P.get("gun_temp", {})
-	if not (G is Dictionary):
-		G = {}
-	(G as Dictionary)[sk] = maxi(GS.temp_until(sk), TS.now()) + dias * DIA
-	P["gun_temp"] = G
+	CX.ganhar_arma(sk, dias)
 
 ## resgata todas as que faltam; devolve os itens
 static func pegar_todos() -> Array:
@@ -196,7 +183,7 @@ static func nome(it: Dictionary) -> String:
 		"dz":
 			return BP._num(int(it.get("n", 0))) + " MOEDAS DZ"
 		"caixa":
-			return String(BP.BOXES.get(String(it.get("id", "")), ["CAIXA"])[0]).to_upper()
+			return String(CX.info(String(it.get("id", ""))).get("nome", "CAIXA")).to_upper()
 	return "PRESENTE"
 
 static func tipo_nome(it: Dictionary) -> String:
@@ -220,7 +207,7 @@ static func icone(it: Dictionary) -> String:
 		"dz":
 			return "res://assets/ui/moeda_dz_loja.png"
 		"caixa":
-			return BP.box_icon(String(it.get("id", "comum")))
+			return String(CX.info(String(it.get("id", "comum"))).get("img", BP.box_icon("comum")))
 	return ""
 
 static func rar(it: Dictionary) -> String:
@@ -230,7 +217,7 @@ static func rar(it: Dictionary) -> String:
 		"dz":
 			return "lendario"
 		"caixa":
-			return String(it.get("id", "comum"))
+			return String(CX.info(String(it.get("id", "comum"))).get("rar", "comum"))
 	return "raro"
 
 static func cor(it: Dictionary) -> Color:
