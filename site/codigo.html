@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Serviço do código · DEADZONE</title>
+<link rel="stylesheet" href="estilo.css">
+<style>
+  .passos { padding-left: 22px; }
+  .passos li { margin: 10px 0; }
+  .passos b { color: #fff; }
+  pre { background: #0f1114; border: 1px solid var(--linha); border-radius: 8px; padding: 14px; max-height: 320px;
+    overflow: auto; font-size: 12.5px; line-height: 1.45; color: #cfd5dc; white-space: pre; }
+  .copiar { width: auto; padding: 10px 22px; margin: 6px 0 0; }
+  .ok { color: #2ecc71; font-weight: 700; margin-left: 10px; }
+  code { background: #23272e; border-radius: 4px; padding: 1px 6px; font-size: 15px; }
+  .aviso { border-left: 4px solid #ffc933; padding: 4px 12px; color: #d7dbe0; }
+</style>
+</head>
+<body>
+<nav class="menu"><a href="index.html">Início</a><a href="privacidade.html">Privacidade</a><a href="termos.html">Termos de uso</a><a href="excluir.html">Excluir conta</a><a href="contato.html">Fale conosco</a></nav>
+<main class="texto">
+<div class="logo">Deadzone</div>
+<h1>Serviço do código de 6 números</h1>
+<p>É o serviço que manda o código de confirmação para o e-mail do jogador no cadastro, no login e no "Esqueci a senha".
+Ele roda de graça no Google Apps Script, na conta Google de quem cuida do jogo. Os passos levam uns 5 minutos.</p>
+<p class="aviso">Os e-mails saem do endereço da conta Google que publicar o serviço, e os jogadores veem esse endereço.
+O melhor é usar uma conta Google criada só para o jogo.</p>
+
+<h2>Passo a passo</h2>
+<ol class="passos">
+  <li>No computador (ou no celular com "Versão para computador" ligada no navegador), entre no Google com a conta que vai
+    mandar os e-mails e abra <a href="https://script.google.com/home" target="_blank" rel="noopener">script.google.com</a>.</li>
+  <li>Toque em <b>Novo projeto</b>. Em cima, troque o nome "Projeto sem título" para <b>Deadzone código</b>.</li>
+  <li>Apague tudo o que estiver escrito no editor, toque em <b>COPIAR O CÓDIGO</b> aqui embaixo e cole no editor.
+    Depois toque no disquete (<b>Salvar</b>).</li>
+  <li>Na barra de cima, escolha a função <b>autorizar</b> e toque em <b>Executar</b>. O Google pede permissão:
+    <b>Revisar permissões</b> → escolha a conta → <b>Avançado</b> → <b>Acessar Deadzone código (não seguro)</b> →
+    <b>Permitir</b>. ("Não seguro" aparece em todo script pessoal que ainda não passou pela revisão do Google.)</li>
+  <li>Toque em <b>Implantar</b> → <b>Nova implantação</b> → na engrenagem, escolha <b>App da Web</b>. Preencha:
+    Executar como: <b>Eu</b>. Quem pode acessar: <b>Qualquer pessoa</b>. Toque em <b>Implantar</b>.</li>
+  <li>Copie o <b>URL do app da Web</b> (termina em <code>/exec</code>) e mande na conversa de quem cuida do jogo. É
+    esse endereço que o jogo usa para pedir os códigos.</li>
+  <li>Para testar, abra o endereço no navegador: tem que aparecer <code>{"ok":true,"servico":"deadzone-codigo"}</code>.</li>
+</ol>
+
+<h2>O código do serviço</h2>
+<button id="copiar" class="vermelho copiar" type="button" disabled>COPIAR O CÓDIGO</button><span id="ok" class="ok" hidden>Copiado!</span>
+<pre id="fonte">Carregando…</pre>
+
+<h2>Bom saber</h2>
+<ul>
+  <li>Uma conta Gmail comum manda até 100 e-mails por dia pelo Apps Script (conta do Google Workspace: 1.500). Se passar
+    disso, o jogo deixa entrar só com a senha até o dia seguinte. O "Esqueci a senha" continua precisando do código.</li>
+  <li>Cada conta pode pedir um código a cada 45 segundos e no máximo 6 por hora. O código vale 10 minutos, serve uma vez
+    só e aceita 5 tentativas.</li>
+  <li>O serviço só manda o código para o e-mail da própria conta Google que entrou no jogo. Ninguém escolhe outro
+    endereço.</li>
+  <li>Para trocar o código do serviço depois: cole o novo, salve e vá em <b>Implantar</b> → <b>Gerenciar implantações</b>
+    → lápis → Versão: <b>Nova versão</b> → <b>Implantar</b>. O endereço continua o mesmo.</li>
+</ul>
+</main>
+<script>
+const fonte = document.getElementById("fonte"), bt = document.getElementById("copiar");
+fetch("servidor/codigo.gs", { cache: "no-cache" })
+  .then((r) => { if (!r.ok) throw new Error(r.status); return r.text(); })
+  .then((t) => { fonte.textContent = t; bt.disabled = false; })
+  .catch(() => { fonte.textContent = "Não deu para carregar o código. Recarregue a página."; });
+bt.addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(fonte.textContent);
+  } catch (e) {
+    const r = document.createRange(); r.selectNodeContents(fonte);
+    const s = getSelection(); s.removeAllRanges(); s.addRange(r); document.execCommand("copy"); s.removeAllRanges();
+  }
+  document.getElementById("ok").hidden = false;
+  setTimeout(() => (document.getElementById("ok").hidden = true), 2500);
+});
+</script>
+</body>
+</html>

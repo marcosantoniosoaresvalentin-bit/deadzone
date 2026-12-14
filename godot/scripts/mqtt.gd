@@ -15,6 +15,7 @@ var _buf := PackedByteArray()
 var _ping := 0.0
 var _retry := 0.0
 var _pid := 1
+var parado := false             # encerrar(): não reconecta mais
 
 func start(cid: String) -> void:
 	client_id = cid
@@ -99,8 +100,15 @@ func close() -> void:
 	ws.close()
 	connected = false
 
+## fecha de vez (sem reconectar): o resto do que foi mandado ainda sai enquanto o nó existir
+func encerrar() -> void:
+	close()
+	parado = true
+
 func _process(dt: float) -> void:
 	ws.poll()
+	if parado:
+		return
 	var st := ws.get_ready_state()
 	if st == WebSocketPeer.STATE_OPEN:
 		if not connected and _retry <= 0.0:

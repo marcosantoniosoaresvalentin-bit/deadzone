@@ -51,6 +51,26 @@ static func get_or_make() -> Node:
 		s.call_deferred("start")
 	return s
 
+## saiu da conta (ou outro celular entrou nela): desliga do servidor e some; o saguão cria outro com o ID novo.
+## offline: avisa os amigos que saiu (quando a conta foi para outro celular não avisa: ela continua online lá)
+func parar(offline: bool) -> void:
+	name = "Social_parado"
+	if mq:
+		if offline and me != "" and mq.connected:
+			mq.publish(T + "u/" + me + "/on", {"on": 0, "t": int(Time.get_unix_time_from_system())}, true)
+		mq.on_message = Callable()
+		mq.on_connected = Callable()
+		mq.encerrar()     # DISCONNECT: o servidor descarta o "último aviso" (não marca a conta offline)
+	on_change = Callable()
+	on_toast = Callable()
+	go_cb = Callable()
+	on_chat = Callable()
+	on_mode = Callable()
+	on_team_msg = Callable()
+	set_process(false)
+	# o MQTT continua um pouco (manda o que falta e fecha direito); depois some
+	get_tree().create_timer(1.5, true).timeout.connect(queue_free)
+
 func start() -> void:
 	me = String(Game.profile.id)
 	if me == "":
@@ -217,6 +237,10 @@ func card(id: String) -> Dictionary:
 # ---------------- conexão ----------------
 func _hello() -> void:
 	mq.subscribe(T + "u/" + me + "/in")
+	# um aparelho por conta (conta.gd): assina o aviso de "entrou em outro celular" e avisa se este acabou de entrar
+	var C: Node = get_tree().root.get_node_or_null("Conta")
+	if C != null and C.has_method("mqtt_ligou"):
+		C.mqtt_ligou(mq)
 	_pub_on()
 	publish_card()
 	_sub.clear()
@@ -333,6 +357,11 @@ func _send(to: String, msg: Dictionary) -> void:
 	mq.publish(T + "u/" + to + "/in", msg)
 
 func _rx(topic: String, d: Dictionary) -> void:
+	if topic.begins_with("dz3d/g1/sess/"):
+		var C: Node = get_tree().root.get_node_or_null("Conta")
+		if C != null and C.has_method("aviso_sessao"):
+			C.aviso_sessao(topic, d)
+		return
 	if topic.begins_with(RT):
 		var rid := topic.substr(RT.length())
 		if rid != "" and not d.is_empty():

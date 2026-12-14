@@ -4,8 +4,20 @@
 ## dois abrem a janela de contas do Google (APK com o plugin DzGoogle, godot/android_plugin; sem o plugin, o
 ## navegador) e o jogo troca o token do Google por uma conta do Firebase (accounts:signInWithIdp). Aí olha se a conta
 ## já tem cadastro no jogo (perfis/<uid>):
-##   ENTRAR com cadastro: entra. Sem cadastro: a tela pede para cadastrar (o botão de lá segue com a mesma conta).
-##   CADASTRAR sem cadastro: a pessoa escolhe o nome e a conta é criada. Já cadastrada: a tela oferece entrar.
+##   ENTRAR com cadastro: pede a senha (conta antiga, sem senha: cria uma) e o código do e-mail, e entra. Sem
+##   cadastro: a tela pede para cadastrar (o botão de lá segue com a mesma conta).
+##   CADASTRAR sem cadastro: a pessoa cria a senha, confirma o e-mail com o código e escolhe o nome. Já cadastrada: a
+##   tela oferece entrar.
+## Senha: fica só o resumo dela na nuvem (perfis/<uid>.senha = "p1$voltas$sal$resumo", PBKDF2-SHA256), que só a
+## própria conta lê. "Esqueci a senha" manda um código para o e-mail e deixa criar outra.
+## Código de 6 dígitos: o serviço do jogo (site/servidor/codigo.gs, Google Apps Script) confere o token da conta, sorteia o
+## código, manda para o e-mail dela e depois confere o que a pessoa digitou. Sem o endereço do serviço (CODIGO_URL)
+## o jogo pula essa etapa. No dia em que o Gmail do serviço não manda mais e-mails (limite do Google), a senha basta
+## (menos no ESQUECI A SENHA, que só tem o código como prova).
+## Um aparelho por vez: ao entrar, o celular sorteia uma sessão e grava em perfis/<uid>.sessao; o último que entrou é
+## o da conta. Os outros percebem (aviso pelo MQTT, ao voltar para o jogo, de tempos em tempos e antes de mandar o
+## perfil), conferem na nuvem e saem da conta com um aviso, sem mandar mais nada. Celular com o jogo antigo (sem
+## sessão) precisa entrar de novo com a senha.
 ## Nome: não pode repetir o de outro jogador. nomes/<chave> no Firestore diz de quem é cada nome (chave = o nome em
 ## minúsculas e sem acento, então "Lobão" e "lobao" são o mesmo nome); o documento só é criado se ninguém tiver
 ## criado antes. Conta antiga, sem nome registrado, escolhe um antes de entrar. O dado da tela sorteia nomes livres.
@@ -15,9 +27,10 @@
 ## ele. A pessoa entra com o Google lá e a página grava o "refresh token" da conta em entrada/<código> no Firestore.
 ## De volta ao jogo, ele acha esse documento, apaga, troca o token por um de acesso (vale 1 hora) e segue igual.
 ## Nuvem: perfis/<uid> guarda o perfil inteiro em JSON ("json"), um número de versão ("v") que sobe a cada envio e a
-## chave do nome ("chave"). Depois de um Game.save() que mudou o perfil, espera um pouco (junta várias mudanças) e
-## envia. Ao abrir o jogo (ou voltar a ele depois de um tempo no saguão), se a versão da nuvem for maior (jogou em
-## outro celular), o perfil da nuvem entra no lugar do daqui. Conta nova leva o perfil deste celular.
+## chave do nome ("chave"), além da senha e da sessão. Cada envio só troca os campos dele (updateMask). Depois de um
+## Game.save() que mudou o perfil, espera um pouco (junta várias mudanças) e envia. Ao abrir o jogo (ou voltar a ele
+## depois de um tempo no saguão), se a versão da nuvem for maior, o perfil da nuvem entra no lugar do daqui. Conta
+## nova leva o perfil deste celular.
 ## Sair / Excluir (Configurações, no saguão): o celular volta para um perfil novo e o jogo volta para a tela de
 ## carregamento, que pede ENTRAR ou CADASTRAR de novo. Excluir apaga o perfil da nuvem, solta o nome e a conta.
 ## Regras do Firestore (console do Firebase): cada um só lê e grava perfis/<o próprio uid>; nomes/<chave> qualquer
@@ -39,11 +52,23 @@ const RED := Color(0.88, 0.1, 0.12)
 const START := "res://scenes/Start.tscn"
 const NOME_MIN := 3
 const NOME_MAX := 14
+## serviço que manda o código de 6 dígitos para o e-mail (site/servidor/codigo.gs publicado como app da Web do Google
+## Apps Script). Vazio: o jogo ainda não tem o serviço e pula o código (fica só a senha)
+const CODIGO_URL := ""
+const SENHA_MIN := 6
+const SENHA_MAX := 32
+const VOLTAS := 20000           # voltas do PBKDF2 da senha (uns 50 ms no computador, menos de meio segundo no celular)
+const SESS_T := "dz3d/g1/sess/" # aviso pelo MQTT: um celular entrou na conta (só o resumo do uid no nome)
+## senhas que todo mundo tenta primeiro (já com letra e número)
+const _FRACAS := ["senha123", "senha1", "abc123", "abc1234", "abc12345", "a123456", "123456a", "qwerty1", "qwerty123",
+	"password1", "deadzone1", "deadzone123", "1234abcd", "abcd1234", "102030a", "a1b2c3", "a1b2c3d4", "brasil1", "brasil123"]
 
 var espera_max := 15.0 * 60.0   # segundos esperando o login no navegador
 var poll := 3.0                 # de quanto em quanto tempo olha se o login chegou
 var atraso := 20.0              # espera depois de mudar o perfil antes de enviar
 var de_novo := 60.0             # deu erro (sem internet): tenta de novo depois disso
+var conferir_cada := 150.0      # de quanto em quanto tempo confere se a conta ainda é deste celular
+var espera_codigo := 45.0       # segundos até poder pedir outro código
 
 var _fs := "https://firestore.googleapis.com/v1/projects/" + PROJ + "/databases/(default)/documents/"
 var _tok := "https://securetoken.googleapis.com/v1/token?key=" + KEY
@@ -51,15 +76,22 @@ var _idk := "https://identitytoolkit.googleapis.com/v1/accounts:"
 var _teste := false   # --conta_url=...: servidor falso no computador (não abre o navegador)
 
 var arq := "user://conta.json"
-var dados := {}       # uid, rt (refresh token), nome (da conta Google), v (versão da nuvem que este celular tem), sujo, h (hash enviado), chave (do nome)
+## uid, rt (refresh token), nome (da conta Google), v (versão da nuvem que este celular tem), sujo, h (hash enviado),
+## chave (do nome), sessao (deste celular), sessao_ok (a nuvem já tem esta sessão), senha_nova (resumo ainda não enviado)
+var dados := {}
 ## "" | "conta" (janela de contas do Google aberta) | "esperando" (login no navegador) | "entrando" |
 ## "sem_cadastro" (ENTRAR com conta sem cadastro) | "ja_cadastrada" (CADASTRAR com conta que já tem) |
+## "criar_senha" | "senha" (digitando a senha da conta) | "codigo" (digitando o código do e-mail) |
+## "conferindo" (senha, envio ou conferência do código; o que é: ocupado_msg) |
 ## "nome" (escolhendo o nome) | "registrando" (gravando o nome) | "saindo" | "confirmando" (Google de novo, para apagar)
 var estado := ""
 var modo := ""        # "entrar" | "cadastrar": o botão tocado na tela de login
 var nuvem := ""       # "" (ainda não olhou) | "salvando" | "salvo" | "erro" | "expirou"
 var codigo := ""      # código do login em andamento
 var erro := ""        # o que deu errado no último login (a tela de login mostra)
+var ocupado_msg := "" # o que está sendo feito em "conferindo" (a tela de login mostra)
+var cod_email := ""   # para onde foi o código (escondido: "an•••@gmail.com")
+var cod_reenviar := 0.0  # a partir de quando (relógio do jogo) pode pedir outro código
 
 var _ate := 0.0       # fim da espera do login (relógio do jogo, segundos)
 var _prox := 0.0      # próxima olhada no login
@@ -73,8 +105,16 @@ var _pausou := 0.0
 var _dlg_fim := Callable()   # resposta da pergunta aberta (o teste também usa)
 var _g: Object = null        # plugin DzGoogle (só no APK novo)
 ## conta escolhida que ainda não entrou neste celular: tk (tokens), nome_g, uid, existe (tem perfis/<uid>), doc,
-## chave e nome_conta (do cadastro), ate (validade do token)
+## chave e nome_conta (do cadastro), ate (validade do token), senha (resumo guardado na nuvem), passo ("entrar" |
+## "cadastrar": o que vem depois da senha e do código), senha_nova (resumo da senha criada), trocar (esqueci a senha)
 var _pend := {}
+var _codigo_url := CODIGO_URL
+var _visto := -1000.0      # quando a nuvem confirmou pela última vez que a conta é deste celular
+var _conferindo := false
+var _mqtt_t := -100.0      # último aviso do MQTT que fez conferir
+var _avisar := false       # falta avisar pelo MQTT que este celular entrou
+var _erros_senha := 0
+var _senha_ate := 0.0      # muitas senhas erradas: espera até aqui
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -85,6 +125,10 @@ func _ready() -> void:
 			_tok = u + "v1/token?key=" + KEY
 			_idk = u + "v1/accounts:"
 			_teste = true
+		elif a.begins_with("--codigo_url="):
+			_codigo_url = a.substr(13)     # teste: serviço do código falso (ou "-" para desligar)
+	if _codigo_url == "-":
+		_codigo_url = ""
 	if Game.SAVE != Game.SAVE0:
 		arq = Game.SAVE.replace("perfil_", "conta_")      # perfis de teste (--perfil=nome) têm conta própria
 	if Engine.has_singleton("DzGoogle"):
@@ -96,9 +140,17 @@ func _ready() -> void:
 func logado() -> bool:
 	return String(dados.get("uid", "")) != "" and String(dados.get("rt", "")) != ""
 
-## conta pronta para jogar: ligada a este celular e com o nome registrado
+## conta pronta para jogar: ligada a este celular (entrou com a senha: tem sessão) e com o nome registrado
 func registrado() -> bool:
-	return logado() and String(dados.get("chave", "")) != ""
+	return logado() and String(dados.get("chave", "")) != "" and _sessao() != ""
+
+## sessão deste celular ("" = ainda não entrou com a senha: jogo antigo, ou a conta foi para outro celular)
+func _sessao() -> String:
+	return String(dados.get("sessao", ""))
+
+## a nuvem já sabe que a conta é deste celular (a sessão foi gravada lá)
+func _sessao_ok() -> bool:
+	return _sessao() != "" and bool(dados.get("sessao_ok", false))
 
 func nome() -> String:
 	var n := String(dados.get("nome", ""))
@@ -234,7 +286,10 @@ func _process(_d: float) -> void:
 			_olhar_entrada()
 	if _envio >= 0.0 and t >= _envio and not _ocupado and estado == "" and logado():
 		_envio = -1.0
-		enviar()
+		enviar(bool(dados.get("sujo", false)))
+	# outro celular pode ter entrado na conta: confere de tempos em tempos (e logo depois de um aviso do MQTT)
+	if t - _visto > conferir_cada and estado == "" and not _ocupado and not _conferindo and _sessao_ok() and registrado():
+		conferir_sessao()
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED:
@@ -247,6 +302,8 @@ func _notification(what: int) -> void:
 			_prox = 0.0       # voltou do navegador: olha na hora
 		elif logado() and estado == "" and _agora() - _pausou > 60.0 and _no_saguao():
 			sincronizar()
+		elif estado == "" and _agora() - _pausou > 15.0:
+			_visto = -1000.0  # voltou para o jogo: confere logo se a conta ainda é deste celular
 
 func _olhar_entrada() -> void:
 	_buscando = true
@@ -286,18 +343,310 @@ func _entrou(tk: Dictionary, nome_g: String) -> void:
 	var doc: Dictionary = r.data if code == 200 else {}
 	var f: Dictionary = doc.get("fields", {})
 	_pend = {"tk": tk, "nome_g": nome_g, "uid": uid, "existe": code == 200, "doc": doc, "chave": _campo(f, "chave"),
-		"nome_conta": _campo(f, "nome"), "ate": _agora() + float(int(tk.get("expires_in", "3600"))) - 300.0}
+		"nome_conta": _campo(f, "nome"), "ate": _agora() + float(int(tk.get("expires_in", "3600"))) - 300.0,
+		"senha": _campo(f, "senha")}
 	if String(dados.get("uid", "")) == uid or (code == 200 and (modo != "cadastrar" or String(_pend.chave) == "")):
-		_usar_pend()
+		_pedir_senha("entrar")
 	elif code == 200:
 		estado = "ja_cadastrada"      # CADASTRAR com conta que já tem nome: a tela oferece ENTRAR
 		mudou.emit()
+	elif modo == "cadastrar":
+		_pedir_senha("cadastrar")
 	else:
-		estado = "nome" if modo == "cadastrar" else "sem_cadastro"
+		estado = "sem_cadastro"
 		mudou.emit()
 
-## a conta escolhida entra neste celular (ela já tem perfis/<uid>, ou é a conta que já estava aqui): junta com o
-## perfil daqui; sem nome registrado, a tela pede o nome antes de entrar no jogo
+## conta ligada a este celular que ainda não pode jogar: sem sessão (jogo antigo) ela entra de novo com a senha (sem
+## abrir o Google: o login guardado vale); sem nome registrado, a tela pede o nome
+func continuar() -> void:
+	if estado != "" or not logado() or registrado() or nuvem == "expirou":
+		return
+	if _sessao() != "":
+		estado = "nome"
+		mudou.emit()
+		return
+	estado = "entrando"
+	erro = ""
+	mudou.emit()
+	var ok := await _token()
+	if not ok or estado != "entrando":
+		estado = ""
+		erro = "Entre de novo com a sua conta Google." if nuvem == "expirou" else "Não deu para entrar. Confira a internet e tente de novo."
+		mudou.emit()
+		return
+	modo = "entrar"
+	_entrou({"id_token": _idt, "refresh_token": String(dados.get("rt", "")), "user_id": String(dados.get("uid", "")),
+		"expires_in": str(int(maxf(60.0, _idt_ate - _agora() + 300.0)))}, String(dados.get("nome", "")))
+
+func pedir_nome() -> void:
+	continuar()
+
+# ---------------- senha e código ----------------
+## depois de escolher a conta: senha (conta sem senha cria uma; cadastro novo sempre cria) e, se o serviço existir, o
+## código do e-mail. passo: o que vem depois ("entrar": a conta entra neste celular; "cadastrar": escolher o nome)
+func _pedir_senha(passo: String) -> void:
+	_pend["passo"] = passo
+	_pend.erase("senha_nova")
+	_pend.erase("trocar")
+	erro = ""
+	estado = "senha" if passo == "entrar" and String(_pend.get("senha", "")) != "" else "criar_senha"
+	mudou.emit()
+
+## "" se a senha serve; senão o motivo (a tela mostra embaixo dos campos)
+static func senha_invalida(s: String) -> String:
+	if s.length() < SENHA_MIN:
+		return "A senha precisa ter pelo menos %d caracteres." % SENHA_MIN
+	if s.length() > SENHA_MAX:
+		return "A senha pode ter no máximo %d caracteres." % SENHA_MAX
+	if s.contains(" "):
+		return "A senha não pode ter espaço."
+	var letra := false
+	var num := false
+	for c in s:
+		if c >= "0" and c <= "9":
+			num = true
+		elif c.to_lower() != c.to_upper():
+			letra = true
+	if not letra or not num:
+		return "Use letras e números na senha."
+	if s.to_lower() in _FRACAS:
+		return "Essa senha é fácil demais. Escolha outra."
+	return ""
+
+## CONTINUAR na tela de criar a senha: confere as duas e segue para o código. "" quando deu certo, senão o aviso
+func criar_senha(s1: String, s2: String) -> String:
+	if estado != "criar_senha" or _pend.is_empty():
+		return "Aguarde…"
+	var inv := senha_invalida(s1)
+	if inv != "":
+		return inv
+	if s1 != s2:
+		return "As duas senhas não são iguais."
+	_ocupar("Guardando a senha…")
+	await get_tree().process_frame       # a tela mostra o aviso antes da conta da senha (segura o jogo um pouco)
+	if estado != "conferindo" or _pend.is_empty():
+		return ""
+	_pend["senha_nova"] = gerar_senha(s1)
+	if bool(_pend.get("trocar", false)):
+		_seguranca_ok()                  # esqueci a senha: o código já foi conferido
+	else:
+		_pedir_codigo()
+	return ""
+
+## ENTRAR na tela da senha: confere com o resumo guardado na nuvem. "" quando deu certo, senão o aviso
+func conferir_senha(s: String) -> String:
+	if estado != "senha" or _pend.is_empty():
+		return "Aguarde…"
+	if _agora() < _senha_ate:
+		return "Muitas tentativas. Espere %d segundos." % maxi(1, ceili(_senha_ate - _agora() - 0.05))
+	if s == "":
+		return "Digite a sua senha."
+	_ocupar("Conferindo a senha…")
+	await get_tree().process_frame
+	if estado != "conferindo" or _pend.is_empty():
+		return ""
+	if not senha_confere(s, String(_pend.get("senha", ""))):
+		_erros_senha += 1
+		if _erros_senha >= 5:
+			_erros_senha = 0
+			_senha_ate = _agora() + 60.0
+		estado = "senha"
+		mudou.emit()
+		return "Senha errada. Tente de novo."
+	_erros_senha = 0
+	_pedir_codigo()
+	return ""
+
+## ESQUECI A SENHA: manda o código para o e-mail da conta; com ele certo, a pessoa cria outra senha
+func esqueci_senha() -> void:
+	if estado != "senha" or _pend.is_empty() or not tem_codigo():
+		return
+	_pend["trocar"] = true
+	_pend.erase("senha_nova")
+	_pedir_codigo()
+
+## o jogo tem o serviço do código de 6 dígitos
+func tem_codigo() -> bool:
+	return _codigo_url != ""
+
+func _ocupar(msg: String) -> void:
+	estado = "conferindo"
+	ocupado_msg = msg
+	erro = ""
+	mudou.emit()
+
+## manda o código para o e-mail da conta escolhida (sem o serviço: a senha basta) e abre a tela do código
+func _pedir_codigo() -> void:
+	if not tem_codigo():
+		_seguranca_ok()
+		return
+	_ocupar("Enviando o código para o seu e-mail…")
+	var r := await _servico({"acao": "enviar"})
+	if estado != "conferindo" or _pend.is_empty():
+		return
+	if String(r.get("erro", "")) == "cota" and not bool(_pend.get("trocar", false)):
+		# o Gmail do serviço não manda mais e-mails hoje: a senha (já conferida ou criada agora) basta para não
+		# deixar ninguém sem jogar. Esqueci a senha não tem outra prova: esse continua pedindo o código
+		push_warning("Conta: o serviço do código chegou ao limite de e-mails do dia; segue só com a senha")
+		_seguranca_ok()
+		return
+	estado = "codigo"
+	if bool(r.get("ok", false)):
+		cod_email = String(r.get("email", ""))
+		cod_reenviar = _agora() + espera_codigo
+	else:
+		erro = _aviso_codigo(r)
+		cod_reenviar = _agora() + (float(int(r.get("s", 0))) if String(r.get("erro", "")) == "espere" else 0.0)
+	mudou.emit()
+
+## REENVIAR na tela do código
+func reenviar_codigo() -> void:
+	if estado == "codigo" and _agora() >= cod_reenviar:
+		_pedir_codigo()
+
+## CONFIRMAR na tela do código (ou o 6º número digitado). "" quando deu certo, senão o aviso
+func conferir_codigo(c: String) -> String:
+	if estado != "codigo" or _pend.is_empty():
+		return "Aguarde…"
+	c = c.strip_edges()
+	if c.length() != 6 or not c.is_valid_int():
+		return "Digite os 6 números do código."
+	_ocupar("Conferindo o código…")
+	var r := await _servico({"acao": "conferir", "codigo": c})
+	if estado != "conferindo" or _pend.is_empty():
+		return ""
+	if not bool(r.get("ok", false)):
+		estado = "codigo"
+		mudou.emit()
+		return _aviso_codigo(r)
+	if bool(_pend.get("trocar", false)) and not _pend.has("senha_nova"):
+		estado = "criar_senha"           # esqueci a senha: agora cria a nova
+		erro = ""
+		mudou.emit()
+		return ""
+	_seguranca_ok()
+	return ""
+
+static func _aviso_codigo(r: Dictionary) -> String:
+	match String(r.get("erro", "")):
+		"codigo":
+			var n := int(r.get("resta", -1))
+			return "Código errado. Confira o e-mail." + (" (mais %d tentativas)" % n if n > 0 else "")
+		"vencido":
+			return "O código venceu. Toque em REENVIAR para receber outro."
+		"tentativas":
+			return "Muitas tentativas. Toque em REENVIAR para receber outro código."
+		"espere":
+			return "Espere %d segundos para pedir outro código." % maxi(1, int(r.get("s", 30)))
+		"limite":
+			return "Muitos códigos pedidos. Tente de novo daqui a uma hora."
+		"cota":
+			return "O envio de códigos chegou ao limite de hoje. Tente amanhã."
+		"conta":
+			return "Entre de novo com a sua conta Google."
+	return "Não deu para falar com o serviço do código. Confira a internet e tente de novo."
+
+## senha e código certos: conta nova vai para o nome (a senha e a sessão vão para a nuvem com o perfil); conta com
+## cadastro entra neste celular
+func _seguranca_ok() -> void:
+	erro = ""
+	if String(_pend.get("passo", "")) == "cadastrar":
+		estado = "nome"
+		mudou.emit()
+		return
+	estado = "entrando"
+	mudou.emit()
+	_usar_pend()
+
+## resumo da senha para guardar: "p1$voltas$sal$resumo" (PBKDF2-HMAC-SHA256, sal novo a cada senha)
+static func gerar_senha(s: String) -> String:
+	var sal := Crypto.new().generate_random_bytes(16)
+	return "p1$%d$%s$%s" % [VOLTAS, sal.hex_encode(), _pbkdf2(s, sal, VOLTAS).hex_encode()]
+
+static func senha_confere(s: String, guardada: String) -> bool:
+	var p := guardada.split("$")
+	if s == "" or p.size() != 4 or p[0] != "p1" or not p[1].is_valid_int() or p[2].length() != 32 or p[3].length() != 64:
+		return false
+	var v := int(p[1])
+	if v < 1000 or v > 2000000:
+		return false
+	return _pbkdf2(s, p[2].hex_decode(), v).hex_encode() == p[3].to_lower()
+
+## PBKDF2-HMAC-SHA256 com um bloco de 32 bytes (o mesmo do padrão; o XOR vai em 4 números de 64 bits)
+static func _pbkdf2(senha: String, sal: PackedByteArray, voltas: int) -> PackedByteArray:
+	var cr := Crypto.new()
+	var k := senha.to_utf8_buffer()
+	if k.is_empty():
+		return PackedByteArray()      # (o HMAC do Godot não aceita chave vazia; senha vazia nunca confere)
+	var b := sal.duplicate()
+	b.append_array(PackedByteArray([0, 0, 0, 1]))
+	var u := cr.hmac_digest(HashingContext.HASH_SHA256, k, b)
+	if u.size() != 32:
+		return PackedByteArray()
+	var a0 := u.decode_s64(0)
+	var a1 := u.decode_s64(8)
+	var a2 := u.decode_s64(16)
+	var a3 := u.decode_s64(24)
+	for i in voltas - 1:
+		u = cr.hmac_digest(HashingContext.HASH_SHA256, k, u)
+		a0 ^= u.decode_s64(0)
+		a1 ^= u.decode_s64(8)
+		a2 ^= u.decode_s64(16)
+		a3 ^= u.decode_s64(24)
+	var t := PackedByteArray()
+	t.resize(32)
+	t.encode_s64(0, a0)
+	t.encode_s64(8, a1)
+	t.encode_s64(16, a2)
+	t.encode_s64(24, a3)
+	return t
+
+## pedido ao serviço do código (Apps Script) com o token da conta escolhida: {ok, ...} ou {ok: false, erro}.
+## O Apps Script responde o POST com 302 para outro endereço, que devolve a resposta (o pedido seguinte é GET)
+func _servico(q: Dictionary) -> Dictionary:
+	var idt := await _id_token()
+	if idt == "":
+		return {"ok": false, "erro": "conta"}
+	q["token"] = idt
+	var h := HTTPRequest.new()
+	h.timeout = 30.0
+	h.max_redirects = 0
+	add_child(h)
+	if h.request(_codigo_url, PackedStringArray(["Content-Type: application/json"]), HTTPClient.METHOD_POST, JSON.stringify(q)) != OK:
+		h.queue_free()
+		return {"ok": false, "erro": "rede"}
+	var r: Array = await h.request_completed
+	h.queue_free()
+	var code := int(r[1])
+	var corpo: PackedByteArray = r[3]
+	if code in [301, 302, 303, 307, 308]:
+		var para := ""
+		for l in (r[2] as PackedStringArray):
+			if l.to_lower().begins_with("location:"):
+				para = l.substr(9).strip_edges()
+		if para == "":
+			return {"ok": false, "erro": "rede"}
+		var g := HTTPRequest.new()
+		g.timeout = 30.0
+		add_child(g)
+		if g.request(para) != OK:
+			g.queue_free()
+			return {"ok": false, "erro": "rede"}
+		r = await g.request_completed
+		g.queue_free()
+		code = int(r[1])
+		corpo = r[3]
+	elif int(r[0]) != HTTPRequest.RESULT_SUCCESS:
+		return {"ok": false, "erro": "rede"}
+	var d = JSON.parse_string(corpo.get_string_from_utf8())
+	if code != 200 or not (d is Dictionary):
+		push_warning("Conta: serviço do código respondeu %d" % code)
+		return {"ok": false, "erro": "rede"}
+	return d
+
+## a conta escolhida entra neste celular (ela já tem perfis/<uid>, ou é a conta que já estava aqui; a senha e o
+## código já foram conferidos): junta com o perfil daqui; sem nome registrado, a tela pede o nome antes de entrar no
+## jogo. A sessão nova deste celular (e a senha nova) vai para a nuvem logo depois: o outro celular sai da conta
 func _usar_pend() -> void:
 	var p := _pend
 	if p.is_empty():
@@ -306,10 +655,11 @@ func _usar_pend() -> void:
 	var tk: Dictionary = p.tk
 	var nome_g := String(p.nome_g)
 	var doc: Dictionary = p.doc
+	var sn := String(p.get("senha_nova", ""))
 	if String(dados.get("uid", "")) == uid:
-		# a mesma conta deste celular (o login tinha vencido): segue a regra de sempre
+		# a mesma conta deste celular (o login tinha vencido, ou o jogo antigo): segue a regra de sempre
 		_pend = {}
-		_vincular(uid, tk, nome_g, int(dados.get("v", 0)), bool(dados.get("sujo", false)), int(dados.get("h", 0)), String(dados.get("chave", "")))
+		_vincular(uid, tk, nome_g, int(dados.get("v", 0)), bool(dados.get("sujo", false)), int(dados.get("h", 0)), String(dados.get("chave", "")), sn)
 		_pronto_ou_nome()
 		if bool(p.existe):
 			_comparar(doc)
@@ -321,9 +671,10 @@ func _usar_pend() -> void:
 		return                        # conta nova: só entra depois de escolher o nome (registrar_nome)
 	if _perfil_vazio():
 		_pend = {}
-		_vincular(uid, tk, nome_g, 0)
+		_vincular(uid, tk, nome_g, 0, false, 0, "", sn)
 		_aplicar(doc, false)
 		_pronto_ou_nome()
+		enviar(false)
 		return
 	# a conta já tem progresso e este celular tem outro perfil com progresso: pergunta qual fica
 	var nv := int(_campo(doc.get("fields", {}), "nivel"))
@@ -332,9 +683,10 @@ func _usar_pend() -> void:
 		"USAR", "CANCELAR", func(sim: bool):
 			if sim and String(_pend.get("uid", "")) == uid:
 				_pend = {}
-				_vincular(uid, tk, nome_g, 0)
+				_vincular(uid, tk, nome_g, 0, false, 0, "", sn)
 				_aplicar(doc, false)
 				_pronto_ou_nome()
+				enviar(false)
 			else:
 				estado = ""
 				voltar())
@@ -343,28 +695,21 @@ func _pronto_ou_nome() -> void:
 	estado = "" if registrado() else "nome"
 	mudou.emit()
 
-## SIM na pergunta de conta sem cadastro (ENTRAR): segue com a mesma conta para o cadastro (escolher o nome)
+## SIM na pergunta de conta sem cadastro (ENTRAR): segue com a mesma conta para o cadastro (senha, código e nome)
 func aceitar_cadastro() -> void:
 	if estado == "sem_cadastro" and not _pend.is_empty():
 		modo = "cadastrar"
-		estado = "nome"
-		mudou.emit()
+		_pedir_senha("cadastrar")
 
-## ENTRAR na pergunta de conta já cadastrada (CADASTRAR): entra com ela
+## ENTRAR na pergunta de conta já cadastrada (CADASTRAR): entra com ela (senha e código)
 func entrar_existente() -> void:
 	if estado == "ja_cadastrada" and not _pend.is_empty():
 		modo = "entrar"
-		_usar_pend()
-
-## conta antiga já ligada a este celular, ainda sem nome registrado: a tela de login pede o nome
-func pedir_nome() -> void:
-	if estado == "" and logado() and not registrado() and nuvem != "expirou":
-		estado = "nome"
-		mudou.emit()
+		_pedir_senha("entrar")
 
 ## VOLTAR na tela de login: desiste da conta escolhida e a tela volta para ENTRAR / CADASTRAR
 func voltar() -> void:
-	if estado in ["entrando", "registrando", "saindo", "confirmando"]:
+	if estado in ["entrando", "registrando", "saindo", "confirmando", "conferindo"]:
 		return
 	_pend = {}
 	modo = ""
@@ -372,7 +717,7 @@ func voltar() -> void:
 	codigo = ""
 	estado = ""
 	if logado() and not registrado():
-		sair()                        # conta ligada a este celular mas sem nome: sai dela (o perfil fica na nuvem)
+		sair()                        # conta ligada a este celular mas sem nome ou sem sessão: sai dela (o perfil fica na nuvem)
 		return
 	if _g != null:
 		_g.call("sair")               # a janela do Google pergunta a conta de novo na próxima vez
@@ -385,8 +730,14 @@ func _falhou() -> void:
 	erro = "Não deu para entrar. Confira a internet e tente de novo."
 	mudou.emit()
 
-func _vincular(uid: String, tk: Dictionary, nome_g: String, v: int, sujo := false, h := 0, chave := "") -> void:
-	dados = {"uid": uid, "rt": String(tk.get("refresh_token", "")), "nome": nome_g, "v": v, "sujo": sujo, "h": h, "chave": chave}
+## a conta passa a ser deste celular: sessão nova (vai para a nuvem no próximo envio, com a senha nova se tiver)
+func _vincular(uid: String, tk: Dictionary, nome_g: String, v: int, sujo := false, h := 0, chave := "", senha_nova := "") -> void:
+	dados = {"uid": uid, "rt": String(tk.get("refresh_token", "")), "nome": nome_g, "v": v, "sujo": sujo, "h": h, "chave": chave,
+		"sessao": Crypto.new().generate_random_bytes(12).hex_encode(), "sessao_ok": false}
+	if senha_nova != "":
+		dados["senha_nova"] = senha_nova
+	_avisar = false
+	_visto = _agora()
 	_idt = String(tk.get("id_token", ""))
 	_idt_ate = _agora() + float(int(tk.get("expires_in", "3600"))) - 300.0
 	nuvem = ""
@@ -554,10 +905,10 @@ func registrar_nome(nm: String) -> String:
 		return _aviso_nome(res)
 	var ch := chave_de(nm)
 	if not _pend.is_empty():
-		# conta nova: o perfil deste celular vai para ela
+		# conta nova: o perfil deste celular vai para ela (com a senha e a sessão, no mesmo envio)
 		var p := _pend
 		_pend = {}
-		_vincular(String(p.uid), p.tk, String(p.nome_g), 0, true, 0, ch)
+		_vincular(String(p.uid), p.tk, String(p.nome_g), 0, true, 0, ch, String(p.get("senha_nova", "")))
 	else:
 		dados["chave"] = ch
 		dados["sujo"] = true
@@ -636,9 +987,10 @@ func salvou() -> void:
 	if _envio < 0.0:
 		_envio = _agora() + atraso
 
-## olha a nuvem: mais nova que a daqui (outro celular) entra no lugar; senão manda o que mudou aqui
+## olha a nuvem: outro celular entrou na conta? este sai. Mais nova que a daqui entra no lugar; senão manda o que
+## mudou aqui. Celular sem sessão (precisa entrar com a senha) não mexe na nuvem
 func sincronizar() -> void:
-	if _ocupado or not logado():
+	if _ocupado or not logado() or _sessao() == "":
 		return
 	_ocupado = true
 	var ok := await _token()
@@ -653,6 +1005,9 @@ func sincronizar() -> void:
 		dados["sujo"] = true      # a nuvem sumiu: manda de novo
 		enviar()
 	elif int(r.code) == 200:
+		if _ver_sessao(r.data) == "fora":
+			_derrubado()
+			return
 		_comparar(r.data)
 	else:
 		if int(r.code) == 401 or int(r.code) == 403:
@@ -668,8 +1023,11 @@ func _comparar(doc: Dictionary) -> void:
 	var vl := int(dados.get("v", 0))
 	if vc > vl:
 		_aplicar(doc)
+		enviar(false)             # a sessão deste celular, se a nuvem ainda não tem
 	elif bool(dados.get("sujo", false)) or vc < vl:
 		enviar()
+	elif not _sessao_ok():
+		enviar(false)
 	else:
 		nuvem = "salvo"
 		mudou.emit()
@@ -681,9 +1039,19 @@ func _pegar_chave(ch: String) -> void:
 		estado = ""               # a tela do nome fecha sozinha
 	mudou.emit()
 
-## manda o perfil inteiro com a versão seguinte
-func enviar() -> void:
-	if _ocupado or not logado() or _aplicando:
+## manda para a nuvem: perfil = o perfil inteiro com a versão seguinte; e, enquanto a nuvem não tem a sessão deste
+## celular, a sessão (e a senha nova) junto. Cada envio só troca os seus campos (updateMask): a senha e a sessão
+## que já estão lá ficam. Antes de mandar o perfil confere se a conta ainda é deste celular (outro pode ter entrado
+## enquanto este estava sem internet): se não for, sai sem mandar nada
+func enviar(perfil := true) -> void:
+	if not logado() or _aplicando or _sessao() == "":
+		return
+	if _ocupado:
+		if _envio < 0.0:
+			_envio = _agora() + 2.0        # está lendo ou enviando agora: tenta logo depois
+		return
+	var assumir := not bool(dados.get("sessao_ok", false))
+	if not perfil and not assumir:
 		return
 	_ocupado = true
 	nuvem = "salvando"
@@ -694,28 +1062,62 @@ func enviar() -> void:
 		if nuvem != "expirou":
 			_envio = _agora() + de_novo
 		return
+	if not assumir and _agora() - _visto > 60.0:
+		var s := await _sessao_nuvem()
+		if not logado():
+			_ocupado = false
+			return
+		if s == "fora":
+			_ocupado = false
+			_derrubado()
+			return
+		if s == "erro":
+			_ocupado = false
+			nuvem = "erro"
+			_envio = _agora() + de_novo
+			mudou.emit()
+			return
 	var h := _hash()
 	var nv := int(dados.get("v", 0)) + 1
-	var corpo := {"fields": {
-		"json": {"stringValue": JSON.stringify({"profile": Game.profile})},
-		"v": {"integerValue": str(nv)},
-		"nome": {"stringValue": String(Game.profile.get("name", ""))},
-		"dz": {"stringValue": String(Game.profile.get("id", ""))},
-		"nivel": {"integerValue": str(int(Game.profile.get("level", 1)))},
-		"chave": {"stringValue": String(dados.get("chave", ""))},
-		"t": {"timestampValue": _ts()},
-	}}
-	var r := await _http(_fs + "perfis/" + String(dados.get("uid", "")), HTTPClient.METHOD_PATCH, _auth(_idt), JSON.stringify(corpo))
+	var f := {}
+	if perfil:
+		f = {"json": {"stringValue": JSON.stringify({"profile": Game.profile})},
+			"v": {"integerValue": str(nv)},
+			"nome": {"stringValue": String(Game.profile.get("name", ""))},
+			"dz": {"stringValue": String(Game.profile.get("id", ""))},
+			"nivel": {"integerValue": str(int(Game.profile.get("level", 1)))},
+			"chave": {"stringValue": String(dados.get("chave", ""))},
+			"t": {"timestampValue": _ts()}}
+	var sess := _sessao()
+	var sn := String(dados.get("senha_nova", ""))
+	if assumir:
+		f["sessao"] = {"stringValue": sess}
+		f["sessao_t"] = {"timestampValue": _ts()}
+		if sn != "":
+			f["senha"] = {"stringValue": sn}
+	var mask := PackedStringArray()
+	for k in f:
+		mask.append("updateMask.fieldPaths=" + String(k))
+	var r := await _http(_fs + "perfis/" + String(dados.get("uid", "")) + "?" + "&".join(mask), HTTPClient.METHOD_PATCH,
+		_auth(_idt), JSON.stringify({"fields": f}))
 	_ocupado = false
-	if not logado():
-		return
+	if not logado() or _sessao() != sess:
+		return                             # saiu da conta (ou entrou de novo) enquanto enviava
 	if int(r.code) == 200:
-		dados["v"] = nv
-		dados["h"] = h
-		dados["sujo"] = _hash() != h      # mudou de novo enquanto enviava
+		if perfil:
+			dados["v"] = nv
+			dados["h"] = h
+			dados["sujo"] = _hash() != h      # mudou de novo enquanto enviava
+		if assumir:
+			dados["sessao_ok"] = true         # agora a conta é deste celular: o outro sai
+			if String(dados.get("senha_nova", "")) == sn:
+				dados.erase("senha_nova")
+			_visto = _agora()
+			_avisar = true
+			_avisar_mqtt()
 		_gravar()
 		nuvem = "salvo"
-		if bool(dados.sujo):
+		if bool(dados.get("sujo", false)):
 			_envio = _agora() + atraso
 	else:
 		if int(r.code) == 401 or int(r.code) == 403:
@@ -723,6 +1125,90 @@ func enviar() -> void:
 		nuvem = "erro"
 		_envio = _agora() + de_novo
 	mudou.emit()
+
+# ---------------- um aparelho por vez ----------------
+## a nuvem ainda diz que a conta é deste celular? "ok", "fora" (outro celular entrou) ou "erro" (sem como olhar).
+## Só lê o campo da sessão
+func _sessao_nuvem() -> String:
+	var r := await _http(_fs + "perfis/" + String(dados.get("uid", "")) + "?mask.fieldPaths=sessao", HTTPClient.METHOD_GET, _auth(_idt))
+	if int(r.code) == 200:
+		return _ver_sessao(r.data)
+	if int(r.code) == 404:
+		_visto = _agora()
+		return "ok"               # a nuvem sumiu: o próximo envio manda tudo de novo
+	if int(r.code) == 401 or int(r.code) == 403:
+		_idt = ""
+	return "erro"
+
+func _ver_sessao(doc: Dictionary) -> String:
+	var s := _campo(doc.get("fields", {}), "sessao")
+	if _sessao_ok():
+		if s != "" and s != _sessao():
+			return "fora"
+		if s == "":
+			dados["sessao_ok"] = false     # a sessão sumiu da nuvem: vai de novo no próximo envio
+			_gravar()
+	_visto = _agora()
+	return "ok"
+
+## confere na nuvem se a conta ainda é deste celular (de tempos em tempos, ao voltar para o jogo e quando chega o
+## aviso do MQTT); se outro celular entrou, este sai
+func conferir_sessao() -> void:
+	if _conferindo or _ocupado or not registrado() or not _sessao_ok():
+		return
+	_conferindo = true
+	_visto = _agora()             # sem internet: tenta de novo só na próxima volta
+	var sess := _sessao()
+	var ok := await _token()
+	var s := "erro"
+	if ok and _sessao() == sess:
+		s = await _sessao_nuvem()
+	_conferindo = false
+	if s == "fora" and logado() and _sessao() == sess:
+		_derrubado()
+
+## outro celular entrou nesta conta: este sai dela sem mandar nada (a nuvem agora é do outro), volta para a tela de
+## entrada e avisa
+func _derrubado() -> void:
+	if not logado():
+		return
+	push_warning("Conta: a conta entrou em outro aparelho; este saiu")
+	_perfil_novo(false)
+	avisar("CONTA ABERTA EM OUTRO APARELHO",
+		"A sua conta entrou em outro celular, então este aparelho foi desconectado. Para jogar aqui de novo, entre com a sua senha.",
+		"OK")
+
+## nome do aviso no MQTT desta conta (o resumo do uid: o uid não vai para o servidor público)
+func _topico() -> String:
+	var uid := String(dados.get("uid", ""))
+	return "" if uid == "" or _sessao() == "" else SESS_T + uid.sha256_text().left(24)
+
+## o social ligou no servidor MQTT (de novo a cada reconexão): assina o aviso desta conta e, se este celular acabou
+## de entrar, avisa (mensagem retida: o celular que estava desligado também recebe quando ligar)
+func mqtt_ligou(mq: Node) -> void:
+	var t := _topico()
+	if t == "" or mq == null:
+		return
+	if _avisar and _sessao_ok() and mq.connected:
+		_avisar = false
+		mq.publish(t, {"s": _sessao(), "t": int(Time.get_unix_time_from_system())}, true)
+	mq.subscribe(t)
+
+func _avisar_mqtt() -> void:
+	var soc := get_tree().root.get_node_or_null("Social")
+	if soc != null and soc.get("mq") != null and bool(soc.mq.connected):
+		mqtt_ligou(soc.mq)
+
+## chegou pelo MQTT que um celular entrou nesta conta: se não foi este, confere na nuvem logo (o aviso sozinho não
+## derruba ninguém: qualquer um pode mandar mensagem no servidor público)
+func aviso_sessao(topico: String, d: Dictionary) -> void:
+	if topico != _topico() or not _sessao_ok():
+		return
+	var s := String(d.get("s", ""))
+	if s == "" or s == _sessao() or _agora() - _mqtt_t < 10.0:
+		return
+	_mqtt_t = _agora()
+	_visto = -1000.0              # o _process confere assim que estiver livre
 
 ## o perfil da nuvem entra no lugar do deste celular (o daqui fica guardado num arquivo, por segurança).
 ## recarregar: no saguão, abre o saguão de novo para mostrar o perfil novo (no login a tela cuida disso)
@@ -764,8 +1250,11 @@ func sair() -> void:
 	mudou.emit()
 	while _ocupado:
 		await get_tree().process_frame
-	if bool(dados.get("sujo", false)):
+	# sem sessão (o celular ainda não entrou com a senha) não manda nada: o perfil da conta é o da nuvem
+	if bool(dados.get("sujo", false)) and _sessao() != "":
 		await enviar()
+		if not logado():
+			return                    # outro celular entrou na conta enquanto enviava: já saiu
 		if bool(dados.get("sujo", false)):
 			estado = ""
 			erro = "Sem conexão: não deu para salvar antes de sair. Tente de novo."
@@ -819,10 +1308,17 @@ func _confirmar_google() -> String:
 	mudou.emit()
 	return idt
 
-func _perfil_novo() -> void:
+## o celular fica sem conta e com um perfil novo; o social desliga do servidor (offline: avisa os amigos que saiu;
+## quando outro celular entrou na conta, não avisa: a conta continua online lá)
+func _perfil_novo(offline := true) -> void:
 	if _g != null:
 		_g.call("sair")       # a janela do Google pergunta a conta de novo na próxima vez
+	var soc := get_tree().root.get_node_or_null("Social")
+	if soc != null and soc.has_method("parar"):
+		soc.parar(offline)    # o social novo (com o ID novo) começa no saguão
 	dados = {}
+	_avisar = false
+	_visto = -1000.0
 	_idt = ""
 	nuvem = ""
 	_envio = -1.0
@@ -945,6 +1441,10 @@ func _gravar() -> void:
 	if f:
 		f.store_string(JSON.stringify(dados))
 
+## aviso com um botão só, no estilo das perguntas (por cima de tudo, fica mesmo trocando de tela)
+func avisar(titulo: String, texto: String, botao := "OK", cb := Callable()) -> void:
+	perguntar(titulo, texto, botao, "", cb)
+
 ## pergunta com dois botões no estilo do jogo (por cima de tudo); cb recebe true no botão da direita
 func perguntar(titulo: String, texto: String, sim: String, nao: String, cb: Callable) -> void:
 	var cl := CanvasLayer.new()
@@ -983,8 +1483,11 @@ func perguntar(titulo: String, texto: String, sim: String, nao: String, cb: Call
 	_dlg_fim = func(r: bool):
 		_dlg_fim = Callable()
 		cl.queue_free()
-		cb.call(r)
+		if cb.is_valid():
+			cb.call(r)
 	for i in 2:
+		if i == 0 and nao == "":
+			continue                      # aviso: só o botão da direita
 		var bp := Panel.new()
 		bp.position = Vector2(W - 412 + i * 200, H - 78)
 		bp.size = Vector2(186, 56)

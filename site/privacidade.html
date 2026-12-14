@@ -11,7 +11,7 @@
 <main class="texto">
 <div class="logo">Deadzone</div>
 <h1>Política de privacidade</h1>
-<p class="data">Última atualização: 13 de dezembro de 2026</p>
+<p class="data">Última atualização: 14 de dezembro de 2026</p>
 <p>O DEADZONE é um jogo de tiro de batalha real para celular, feito por um desenvolvedor independente ("nós").
 Esta política explica quais dados o jogo usa, para quê e como você pode pedir a exclusão.</p>
 
@@ -25,6 +25,15 @@ denúncias que você fizer. Uma cópia do perfil também fica na nuvem, ligada �
 Authentication, do Google, para identificar a sua conta.
 O Firebase guarda o identificador da conta, o nome e o e-mail da conta Google e as datas de criação e do último
 acesso. No jogo usamos só o nome, para mostrar qual conta está ligada. O e-mail não aparece para outros jogadores.</p>
+<p><b>Senha do jogo.</b> No cadastro você cria uma senha, pedida de novo sempre que entrar em um celular. A senha em si
+não é guardada em lugar nenhum: fica só um resumo dela (PBKDF2), junto do progresso na nuvem, que serve para conferir
+a senha e não deixa descobrir qual ela é.</p>
+<p><b>Código por e-mail.</b> Para confirmar o e-mail no cadastro, ao entrar e no "Esqueci a senha", o jogo manda um
+código de 6 números para o e-mail da sua conta Google, por um serviço do jogo no Google Apps Script. O serviço confere
+no Firebase qual é a conta, guarda só um resumo do código por até 10 minutos e manda o e-mail pelo Gmail do jogo.</p>
+<p><b>Um aparelho por vez.</b> Cada vez que você entra, o celular cria um código de sessão que fica guardado com o
+progresso. Se a conta entrar em outro celular, o anterior percebe pela sessão e sai da conta. Para isso ser rápido, o
+celular novo também avisa pelo servidor do jogo online (item 4), com um código que não mostra qual é a conta.</p>
 
 <h2>3. Progresso salvo na nuvem</h2>
 <p>Com a conta Google, uma cópia do seu perfil do jogo fica guardada no Cloud Firestore, do Google, ligada à sua
@@ -57,8 +66,8 @@ aparelho e para segurança e combate a trapaças e abusos. A base legal é a exe
 jogar e, no caso da conta Google, o seu consentimento ao entrar.</p>
 
 <h2>8. Com quem compartilhamos</h2>
-<p>Só com os serviços citados acima (Google/Firebase, EMQ Technologies e GitHub), que processam os dados para o jogo
-funcionar, e com autoridades quando a lei exigir.</p>
+<p>Só com os serviços citados acima (Google/Firebase, Google Apps Script e Gmail, EMQ Technologies e GitHub), que
+processam os dados para o jogo funcionar, e com autoridades quando a lei exigir.</p>
 
 <h2>9. Por quanto tempo guardamos</h2>
 <p>O progresso na nuvem fica guardado até você excluir a conta. Os dados no celular ficam até você desinstalar o
