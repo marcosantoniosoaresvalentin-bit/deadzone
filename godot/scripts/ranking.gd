@@ -721,19 +721,13 @@ func _medal(parent: Control, c: Vector2, n: int) -> void:
 		d.draw_string(f, o + Vector2(-w * 0.5, 9), s, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color.WHITE))
 
 # ---------------- "?" ----------------
-## o que cada colocação ganha e como as vagas fixas funcionam
+## o que cada colocação ganha (só os prêmios: o usuário não quer textos de regras aqui)
 func _ajuda() -> void:
 	var m := DZUI.modal(self, "PRÊMIOS DO RANKING")
 	for n in range(1, RTS.FIXAS + 1):
 		var I := CX.info("rk%d" % n)
 		_linha_ajuda(m.list, "res://assets/ui/ranking/caixa_%d.png" % n, "%dº LUGAR · %s" % [n, String(I.nome).to_upper()], CX.conteudo(n),
 			(CX.RANK_COR[n] as Color).lightened(0.2))
-	for a in [["11º PARA BAIXO", "Sem prêmio, mas continua no ranking."],
-		["VAGAS FIXAS", "Os 10 primeiros a chegar em %s ficam presos do 1º ao 10º lugar, pela ordem de chegada, e coletam a caixa na hora." % RANKS.title(RTS.MAX)],
-		["FIM DA TEMPORADA", "As vagas que sobrarem vão para a classificação final, pelos pontos. Depois os pontos zeram e todos começam de novo em %s." % RANKS.title(1)],
-		["PONTOS", "Só no Clássico Ranqueado. Cada partida: colocação + 5 por abate + 50 na vitória."],
-		["A CAIXA", "ABRIR abre na hora. OK guarda no Inventário, em Caixas, para abrir quando quiser."]]:
-		_linha_ajuda(m.list, "", a[0], a[1], YEL)
 
 func _linha_ajuda(list: Control, img: String, t: String, v: String, col: Color) -> void:
 	var p := PanelContainer.new()
