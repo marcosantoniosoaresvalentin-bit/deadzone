@@ -136,7 +136,7 @@ func select_id(id: String) -> void:
 			return
 	var mm := _member(id)
 	if not mm.is_empty() and not mm.me:
-		_say("%s não pode ser assistido agora" % String(mm.n))
+		_say(Game.t("%s não pode ser assistido agora") % String(mm.n))
 
 ## o nome 3D do jogador assistido some (o marcador do espectador já mostra o nome; não fica repetido)
 var _hid_tag: Label3D
@@ -277,7 +277,7 @@ func _refresh(full: bool) -> void:
 		if String(M[i].id) == cur:
 			idx = i
 	_info_name.text = String(m.n)
-	_info_id.text = ("Parceiro controlado pelo jogo" if m.bot else "ID: %s" % String(m.id))
+	_info_id.text = ("Parceiro controlado pelo jogo" if m.bot else Game.t("ID: %s") % String(m.id))
 	_info_num.text = str(idx + 1)
 	(_info_badge.get_theme_stylebox("panel") as StyleBoxFlat).bg_color = SLOT[idx % SLOT.size()]
 	_info_pic.texture = _pic(int(m.pic))
@@ -325,7 +325,7 @@ func _refresh(full: bool) -> void:
 		sb.border_color = GOLD if watching else Color(1, 1, 1, 0.08)
 		sb.bg_color = Color(0.35, 0.05, 0.06, 0.55) if watching else Color(0, 0, 0, 0.35)
 		(r.name as Label).add_theme_color_override("font_color", Color.WHITE if not (mm.dead or mm.gone) else GREY)
-	_team_title.text = "EQUIPE ATUAL   %d/%d" % [alive, M.size()]
+	_team_title.text = Game.t("EQUIPE ATUAL   %d/%d") % [alive, M.size()]
 	# marcador e curtir
 	(_marker.get_node("num") as Label).text = str(idx + 1)
 	(_marker.get_node("badge") as Panel).get_theme_stylebox("panel").set("bg_color", SLOT[idx % SLOT.size()])
@@ -354,7 +354,7 @@ func like() -> void:
 		return
 	var id := String(m.id)
 	if liked(id):
-		_say("Você já curtiu %s nesta partida" % String(m.n))
+		_say(Game.t("Você já curtiu %s nesta partida") % String(m.n))
 		return
 	var mn = main.get("mnet")
 	var ok := false
@@ -364,7 +364,7 @@ func like() -> void:
 		_local_likes[id] = true
 		ok = true
 	if ok:
-		_say("Você curtiu %s" % String(m.n))
+		_say(Game.t("Você curtiu %s") % String(m.n))
 	_like_refresh(m)
 
 func _like_refresh(m: Dictionary) -> void:
@@ -387,7 +387,7 @@ func report_open() -> void:
 		_say("Parceiro controlado pelo jogo não pode ser denunciado")
 		return
 	if reported(String(m.id)):
-		_say("Você já denunciou %s nesta partida" % String(m.n))
+		_say(Game.t("Você já denunciou %s nesta partida") % String(m.n))
 		return
 	var vs := root.size
 	var dim := ColorRect.new()
@@ -399,7 +399,7 @@ func report_open() -> void:
 	var h := 120.0 + REASONS.size() * 50.0 + 70.0
 	var box := _panel(dim, Vector2((vs.x - w) * 0.5, (vs.y - h) * 0.5), Vector2(w, h), INK, RED)
 	DZUI.label(box, "DENUNCIAR JOGADOR", Vector2(20, 10), 24, Color.WHITE, true)
-	DZUI.label(box, "%s   ·   ID: %s" % [String(m.n), String(m.id)], Vector2(20, 48), 17, GOLD, false, true)
+	DZUI.label(box, Game.t("%s   ·   ID: %s") % [String(m.n), String(m.id)], Vector2(20, 48), 17, GOLD, false, true)
 	DZUI.label(box, "Motivo:", Vector2(20, 78), 15, GREY)
 	var pick := {"r": -1}
 	var opts: Array = []
@@ -565,8 +565,9 @@ func _build() -> void:
 	var al := DZUI.label(hdr, "Assistindo:", Vector2(64, 32), 16, GREY)
 	al.size = Vector2(90, 22)
 	_hdr_name = DZUI.label(hdr, "", Vector2(152, 31), 17, GOLD, false, true)
-	_hdr_name.size = Vector2(210, 22)
 	_hdr_name.clip_text = true
+	_hdr_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_hdr_name.size = Vector2(210, 22)
 	# jogador assistido
 	_info = _panel(root, Vector2.ZERO, Vector2(300, 190), INK, Color(1, 1, 1, 0.1))
 	_corner(_info, 0, 0, Vector2(sf.x, sf.y + 70))
@@ -581,11 +582,13 @@ func _build() -> void:
 	_info_pic.size = Vector2(50, 50)
 	_info.add_child(_info_pic)
 	_info_name = DZUI.label(_info, "", Vector2(104, 10), 20, Color.WHITE, false, true)
-	_info_name.size = Vector2(186, 26)
 	_info_name.clip_text = true
+	_info_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_info_name.size = Vector2(186, 26)
 	_info_id = DZUI.label(_info, "", Vector2(104, 37), 13, GREY)
-	_info_id.size = Vector2(186, 20)
 	_info_id.clip_text = true
+	_info_id.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_info_id.size = Vector2(186, 20)
 	var defs := [["k", "skull", "Abates"], ["as", "assist", "Assistências"], ["dg", "burst", "Dano"], ["tm", "clock", "Sobreviveu"]]
 	for d in defs:
 		var row := Control.new()
@@ -617,8 +620,9 @@ func _build() -> void:
 	nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var nm := DZUI.label(_marker, "", Vector2(38, 4), 17, Color.WHITE, false, true)
 	nm.name = "name"
-	nm.size = Vector2(128, 24)
 	nm.clip_text = true
+	nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	nm.size = Vector2(128, 24)
 	var ch := DZUI.icon(_marker, "next", Vector2(71, 30), 26, Color(0.3, 0.85, 1.0))
 	ch.rotation_degrees = 90
 	ch.pivot_offset = Vector2(13, 13)
@@ -664,8 +668,9 @@ func _build_team(M: Array) -> void:
 		pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		p.add_child(pic)
 		var nm := DZUI.label(p, String(mm.n) + (" (você)" if mm.me else ""), Vector2(76, 9), 16, Color.WHITE, false, true)
-		nm.size = Vector2(130, 24)
 		nm.clip_text = true
+		nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		nm.size = Vector2(130, 24)
 		var eye := DZUI.icon(p, "eye", Vector2(204, 10), 22, GOLD)
 		var sk := DZUI.icon(p, "skull", Vector2(208, 10), 20, GREY)
 		var st := DZUI.label(p, "", Vector2(230, 10), 14, GREEN, false, true)

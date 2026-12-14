@@ -20,7 +20,7 @@ static func cards() -> Array:
 	var tx := "Níveis 101 a 200 com prêmios exclusivos"
 	if top.size() > 0:
 		tx += ": " + ", ".join(top)
-	tx += ". Libere por %d Moedas DZ." % BP.DEAD_PRICE
+	tx += Game.t(". Libere por %d Moedas DZ.") % BP.DEAD_PRICE
 	out.append({"tag": "NOVA TEMPORADA", "title": "DEAD PASS", "sub": String(s.get("name", "")),
 		"text": tx, "img": "res://assets/ui/novidades/passe.png", "cta": "ENTRAR NO PASSE", "go": "_pass"})
 	# 2) personagem feminina (só quando ela está no jogo: DZChar.KINDS)

@@ -288,6 +288,7 @@ func _build_panel() -> void:
 		lb.size = t.size
 		lb.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		lb.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		DZUI.cabe(lb, t.size.x - 6)
 		var key: String = R[0]
 		DZUI.hit(t, func():
 			rar = key
@@ -331,12 +332,12 @@ func _owned(w: String) -> Array:
 	return out
 
 func _skins_text(n: int) -> String:
-	return "SEM SKIN" if n == 0 else ("1 SKIN" if n == 1 else "%d SKINS" % n)
+	return "SEM SKIN" if n == 0 else ("1 SKIN" if n == 1 else Game.t("%d SKINS") % n)
 
 ## cartões da grade da arma w: a Original primeiro e depois as skins dela (lendária primeiro)
 func _skins(w: String) -> Array:
 	var eq := GunSkin.equipped(w)
-	var out := [{"id": "", "name": "Original", "desc": "O visual original da %s" % String(DZItems.WEAPONS[w].name),
+	var out := [{"id": "", "name": "Original", "desc": Game.t("O visual original da %s") % String(DZItems.WEAPONS[w].name),
 		"rar": "comum", "icon": FOTO % w, "on": eq == ""}]
 	var more := []
 	for k in _owned(w):
@@ -396,7 +397,7 @@ func _draw_head() -> void:
 	var rcol := Color(1, 1, 1, 0.55)
 	if weapon == "":
 		DZUI.label(_head, _cat_name(cat), Vector2(18, 4), 36, Color.WHITE, true)
-		right = "%d ARMAS" % DZItems.weapons_of(cat).size()
+		right = Game.t("%d ARMAS") % DZItems.weapons_of(cat).size()
 	else:
 		var b := Panel.new()
 		b.position = Vector2(10, 8)
@@ -491,8 +492,9 @@ func _wcard(w: String, size: Vector2) -> void:
 	# skin equipada: o nome dela no canto de cima, na cor da raridade
 	if eq != "":
 		var tg := DZUI.label(c, String(it.name), Vector2(10, 6), 13, col.lightened(0.25), false, true)
-		tg.size = Vector2(size.x - 20, 20)
 		tg.clip_text = true
+		tg.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		tg.size = Vector2(size.x - 20, 20)
 	# a arma da vitrine fica com a borda amarela
 	var fr := Panel.new()
 	fr.size = size
@@ -528,8 +530,9 @@ func _card(e: Dictionary, size: Vector2) -> void:
 	band.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	c.add_child(band)
 	var nm := DZUI.label(c, String(e.name), Vector2(8, size.y - 32), 14, Color.WHITE, false, true)
-	nm.size = Vector2(size.x - 16, 28)
 	nm.clip_text = true
+	nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	nm.size = Vector2(size.x - 16, 28)
 	nm.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	var rb := ColorRect.new()
 	rb.color = col
@@ -645,8 +648,9 @@ func _foot_draw() -> void:
 		DZUI.label(p, String(DZItems.WEAPONS[shown].name), Vector2(16, 6), 24, Color.WHITE, true)
 		DZUI.icon(p, "rarity", Vector2(16, 46), 14, col)
 		var d := DZUI.label(p, ("Skin equipada: " + String(it.name)) if eq != "" else "Visual original", Vector2(36, 42), 15, col if eq != "" else Color(1, 1, 1, 0.6), false, true)
-		d.size = Vector2(w - 60, 24)
 		d.clip_text = true
+		d.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		d.size = Vector2(w - 60, 24)
 		return
 	var e := _cur()
 	if e.is_empty():
@@ -655,15 +659,17 @@ func _foot_draw() -> void:
 	var info := _info(Vector2(w - 300, 76), col)
 	DZUI.label(info, String(e.name), Vector2(16, 6), 24, Color.WHITE, true)
 	DZUI.icon(info, "rarity", Vector2(16, 46), 14, col)
-	DZUI.label(info, String(RAR[e.rar][0]), Vector2(36, 42), 15, col, false, true)
-	var d2 := DZUI.label(info, String(e.desc), Vector2(130, 42), 14, Color(1, 1, 1, 0.6))
-	d2.size = Vector2(info.size.x - 140, 24)
+	var rl := DZUI.label(info, String(RAR[e.rar][0]), Vector2(36, 42), 15, col, false, true)
+	var dx := maxf(130.0, 36.0 + DZUI.largura(rl) + 12.0)       # raridade comprida em outra língua empurra a descrição
+	var d2 := DZUI.label(info, String(e.desc), Vector2(dx, 42), 14, Color(1, 1, 1, 0.6))
 	d2.clip_text = true
+	d2.size = Vector2(info.size.x - dx - 10, 24)
 	d2.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	DZUI.cabe(d2, d2.size.x, 0.75)
 	if e.has("left"):
 		var desc := String(e.desc)
 		d2.add_theme_color_override("font_color", YEL)
-		TS.live(d2, e.left, func(t: String) -> String: return "Temporária: some em %s. " % t + desc)
+		TS.live(d2, e.left, func(t: String) -> String: return Game.t("Temporária: some em %s. ") % t + Game.t(desc))
 	if e.on:
 		_big_btn(Vector2(w - 284, 0), Vector2(284, 76), "EQUIPADO", false, func(): pass)
 		return
@@ -803,6 +809,7 @@ func _vbtn(pos: Vector2, size: Vector2, ic: String, text: String, on: bool, cb: 
 	var l := DZUI.label(b, text, Vector2(24 + s + 12, 0), 26, Color.WHITE, true)
 	l.size = Vector2(size.x - s - 40, size.y)
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	DZUI.cabe(l, size.x - s - 52)                 # línguas de palavra comprida (ОРУЖИЕ)
 	DZUI.hit(b, cb)
 
 ## ARMA / PERSONAGEM: troca o que a vitrine mostra (sai da mira junto)

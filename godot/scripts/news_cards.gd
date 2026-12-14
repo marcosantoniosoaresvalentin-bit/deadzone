@@ -260,7 +260,7 @@ func _build(nb: Control, C: Dictionary) -> void:
 	var tw := s.x - tx0 - 60.0
 	var y := s.y * 0.1
 	# faixa ciano pequena
-	var tag := DZUI.label(nb, _spaced(String(C.tag)), Vector2(tx0, y), 24, CYAN, false, true)
+	var tag := DZUI.label(nb, _spaced(Game.t(String(C.tag))), Vector2(tx0, y), 24, CYAN, false, true)
 	tag.size = Vector2(tw, 34)
 	tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var tagw := tag.get_theme_font("font").get_string_size(tag.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x
@@ -282,7 +282,7 @@ func _build(nb: Control, C: Dictionary) -> void:
 	# título grande em ouro
 	var tsize := int(clampf(s.y * 0.2, 60.0, 132.0))
 	var f: Font = Game.font_title
-	var twid := f.get_string_size(String(C.title), HORIZONTAL_ALIGNMENT_LEFT, -1, tsize).x + 16.0
+	var twid := f.get_string_size(Game.t(String(C.title)), HORIZONTAL_ALIGNMENT_LEFT, -1, tsize).x + 16.0
 	if twid > tw * 0.92:
 		tsize = int(tsize * tw * 0.92 / twid)
 	var ttl := DZUI.label(nb, String(C.title), Vector2(tx0, y), tsize, Color.WHITE, true)
@@ -320,7 +320,7 @@ func _build(nb: Control, C: Dictionary) -> void:
 	# descrição
 	var bh := clampf(s.y * 0.14, 64.0, 92.0)
 	var fs := int(clampf(s.y * 0.036, 17.0, 25.0))
-	var ds := DZUI.label(nb, String(C.text).to_upper(), Vector2(tx0 + 20, y), fs, Color(0.86, 0.9, 0.92), false, true)
+	var ds := DZUI.label(nb, Game.tu(String(C.text)), Vector2(tx0 + 20, y), fs, Color(0.86, 0.9, 0.92), false, true)
 	ds.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	ds.custom_minimum_size = Vector2(tw - 40, 0)
 	ds.size = Vector2(tw - 40, s.y * 0.22)
@@ -331,7 +331,7 @@ func _build(nb: Control, C: Dictionary) -> void:
 	var fnt := ds.get_theme_font("font")
 	while fs > 14 and fnt:
 		var lh := fnt.get_height(fs)
-		var th := fnt.get_multiline_string_size(ds.text, HORIZONTAL_ALIGNMENT_CENTER, tw - 40, fs).y
+		var th := fnt.get_multiline_string_size(Game.t(ds.text), HORIZONTAL_ALIGNMENT_CENTER, tw - 40, fs).y
 		var nl := maxi(1, roundi(th / lh))
 		if th + float(nl - 1) * 4.0 <= avail:
 			break

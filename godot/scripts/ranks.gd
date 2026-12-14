@@ -27,7 +27,7 @@ static func tier(lv: int) -> int:
 
 static func title(lv: int) -> String:
 	lv = clamp_lv(lv)
-	return "%s %s" % [TIERS[tier(lv)], ROMAN[(lv - 1) % 5]]
+	return "%s %s" % [Game.t(TIERS[tier(lv)]), ROMAN[(lv - 1) % 5]]
 
 static func color(lv: int) -> Color:
 	return COLS[tier(lv)]

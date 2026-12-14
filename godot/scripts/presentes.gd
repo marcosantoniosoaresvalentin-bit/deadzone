@@ -172,7 +172,7 @@ static func pegar_todos() -> Array:
 
 # ---------------- como mostrar ----------------
 static func texto(g: Dictionary) -> String:
-	return String(g.get("texto", "")).replace("{nome}", String(Game.profile.get("name", "jogador")))
+	return Game.t(String(g.get("texto", ""))).replace("{nome}", String(Game.profile.get("name", "jogador")))
 
 static func nome(it: Dictionary) -> String:
 	match String(it.get("tipo", "")):
@@ -181,7 +181,7 @@ static func nome(it: Dictionary) -> String:
 		"din":
 			return "$ " + BP._num(int(it.get("n", 0)))
 		"dz":
-			return BP._num(int(it.get("n", 0))) + " MOEDAS DZ"
+			return Game.t("%s MOEDAS DZ") % BP._num(int(it.get("n", 0)))
 		"caixa":
 			return String(CX.info(String(it.get("id", ""))).get("nome", "CAIXA")).to_upper()
 	return "PRESENTE"
@@ -239,6 +239,16 @@ static func falta(it: Dictionary) -> int:
 	return GS.left(sk)
 
 ## "HOJE ÀS 14:32", "ONTEM ÀS 09:10", "12/12/2026 ÀS 09:10" (hora do celular)
+## forma curta (pouco espaço, outras línguas): só a hora se chegou hoje; senão só dia/mês
+static func quando_curto(t: int) -> String:
+	if t <= 0:
+		return ""
+	var bias := int(Time.get_time_zone_from_system().get("bias", 0)) * 60
+	var d := Time.get_datetime_dict_from_unix_time(t + bias)
+	if int((t + bias) / DIA) == int((int(Time.get_unix_time_from_system()) + bias) / DIA):
+		return "%02d:%02d" % [int(d.hour), int(d.minute)]
+	return "%02d/%02d" % [int(d.day), int(d.month)]
+
 static func quando(t: int) -> String:
 	if t <= 0:
 		return ""
@@ -253,5 +263,5 @@ static func quando(t: int) -> String:
 	if dia_t == dia_a - 1:
 		return "ONTEM ÀS " + hm
 	if int(d.year) == int(agora.year):
-		return "%02d/%02d ÀS %s" % [int(d.day), int(d.month), hm]
-	return "%02d/%02d/%d ÀS %s" % [int(d.day), int(d.month), int(d.year), hm]
+		return Game.t("%02d/%02d ÀS %s") % [int(d.day), int(d.month), hm]
+	return Game.t("%02d/%02d/%d ÀS %s") % [int(d.day), int(d.month), int(d.year), hm]

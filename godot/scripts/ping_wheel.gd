@@ -80,6 +80,6 @@ func _draw() -> void:
 		if tex:
 			var tint := Color(0.08, 0.07, 0.05) if on and String(T[1]).ends_with(".svg") else (Color(1, 0.45, 0.4) if enemy else Color.WHITE)
 			draw_texture_rect(tex, Rect2(p - Vector2(26, 26), Vector2(52, 52)), false, tint)
-	var txt := "Cancelar" if hi < 0 else String(PG.TYPES[PG.WHEEL[hi]][0])
+	var txt := Game.t("Cancelar") if hi < 0 else Game.t(String(PG.TYPES[PG.WHEEL[hi]][0]))
 	var w := f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x
 	draw_string(f, center + Vector2(-w * 0.5, 6), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color.WHITE)

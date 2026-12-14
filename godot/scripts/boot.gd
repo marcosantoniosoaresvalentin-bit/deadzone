@@ -37,12 +37,16 @@ var _stop := false
 var _spd := 0.0
 var _spd_got := 0
 var _spd_t := 0.0
+var _lg := {}           # textos desta tela na língua do jogador (vazio = português)
+var _dec := ","         # vírgula ou ponto nos MB
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
+	auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED     # os textos já saem traduzidos por _t()
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--update-url="):
 			base_url = a.substr(13)
+	_lingua()
 	_ui()
 	apk_build = _build_of("res://version.json")    # lido antes de ligar qualquer pacote: é o do APK
 	cur_build = apk_build
@@ -109,7 +113,7 @@ func _ui() -> void:
 	bar.add_theme_stylebox_override("panel", bs)
 	bar.size = Vector2(0, 6)
 	track.add_child(bar)
-	status.text = "VERIFICANDO ATUALIZAÇÃO"
+	status.text = _t("VERIFICANDO ATUALIZAÇÃO")
 
 func _label(font: Font, size: int, col: Color, pos: Vector2, sz: Vector2) -> Label:
 	var l := Label.new()
@@ -123,8 +127,41 @@ func _label(font: Font, size: int, col: Color, pos: Vector2, sz: Vector2) -> Lab
 	add_child(l)
 	return l
 
-static func _mb(b: int) -> String:
-	return ("%.1f MB" % (b / 1048576.0)).replace(".", ",")
+func _mb(b: int) -> String:
+	return ("%.1f MB" % (b / 1048576.0)).replace(".", _dec)
+
+## língua desta tela, escolhida como em scripts/lang.gd (--lang=, a das Configurações, a do celular; língua que o
+## jogo não tem = inglês). Não carrega nada do jogo: lê o save e o res://lang/<código>.json direto.
+func _lingua() -> void:
+	var code := ""
+	var save := "user://perfil.json"
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--lang=") and _tem(a.substr(7)):
+			code = a.substr(7)
+		elif a.begins_with("--perfil="):
+			save = "user://perfil_" + a.substr(9) + ".json"
+	if code == "":
+		var sv = _json(save)
+		if sv is Dictionary and sv.get("settings") is Dictionary and _tem(String(sv.settings.get("lang", ""))):
+			code = String(sv.settings.lang)
+	if code == "":
+		code = OS.get_locale_language()
+		if code == "in":
+			code = "id"
+		if not _tem(code):
+			code = "en"
+	if code == "pt":
+		return
+	var d = _json("res://lang/%s.json" % code)
+	if d is Dictionary:
+		_lg = d
+		_dec = "." if code == "en" else ","
+
+func _tem(code: String) -> bool:
+	return code == "pt" or (code.length() == 2 and FileAccess.file_exists("res://lang/%s.json" % code))
+
+func _t(s: String) -> String:
+	return String(_lg.get(s, s))
 
 # ---------------- versões ----------------
 func _json(path: String):
@@ -172,20 +209,20 @@ func _on_version(result: int, code: int, _h: PackedStringArray, body: PackedByte
 	remote = d
 	var rb := int(d.get("build", 0))
 	if rb <= cur_build or str(d.get("file", "")) == "":
-		status.text = "JOGO ATUALIZADO"
-		info.text = "Versão " + str(d.get("name", "")) if rb == cur_build else ""
+		status.text = _t("JOGO ATUALIZADO")
+		info.text = _t("Versão ") + str(d.get("name", "")) if rb == cur_build else ""
 		_go(0.3)
 		return
 	if int(d.get("base", 0)) > apk_build:
 		# a mudança é grande demais para um pacote: precisa do aplicativo novo
-		status.text = "NOVA VERSÃO DO APLICATIVO"
-		info.text = "Instale o APK novo do Deadzone para receber a versão " + str(d.get("name", ""))
+		status.text = _t("NOVA VERSÃO DO APLICATIVO")
+		info.text = _t("Instale o APK novo do Deadzone para receber a versão ") + str(d.get("name", ""))
 		_go(4.0)
 		return
 	_start_download()
 
 func _offline() -> void:
-	status.text = "SEM CONEXÃO"
+	status.text = _t("SEM CONEXÃO")
 	info.text = ""          # a tela de carregamento (start.gd) não deixa entrar sem internet
 	_go(1.2)
 
@@ -216,8 +253,8 @@ func _start_download() -> void:
 	_spd_got = have
 	_spd_t = 0.0
 	_state = "run"
-	status.text = "BAIXANDO ATUALIZAÇÃO"
-	hint.text = "Pode sair do jogo: o download continua em segundo plano"
+	status.text = _t("BAIXANDO ATUALIZAÇÃO")
+	hint.text = _t("Pode sair do jogo: o download continua em segundo plano")
 	_th = Thread.new()
 	_th.start(_download.bind(base_url + str(remote.file), part, have))
 
@@ -335,7 +372,7 @@ static func _header(h: PackedStringArray, name: String) -> String:
 
 func _install() -> void:
 	_phase = "install"
-	status.text = "INSTALANDO ATUALIZAÇÃO"
+	status.text = _t("INSTALANDO ATUALIZAÇÃO")
 	info.text = ""
 	hint.text = ""
 	await get_tree().process_frame
@@ -346,8 +383,8 @@ func _install() -> void:
 		# apaga e pergunta de novo qual é a versão atual antes de baixar outra vez
 		DirAccess.remove_absolute(part)
 		DirAccess.remove_absolute(DIR + "/dl.json")
-		status.text = "ARQUIVO COM ERRO"
-		info.text = "Baixando de novo"
+		status.text = _t("ARQUIVO COM ERRO")
+		info.text = _t("Baixando de novo")
 		_phase = "recheck"
 		_wait = 2.0
 		return
@@ -361,8 +398,8 @@ func _install() -> void:
 	if ProjectSettings.load_resource_pack(DIR + "/" + fname):
 		cur_build = int(remote.build)
 	bar.size.x = _vw
-	status.text = "ATUALIZADO"
-	info.text = "Versão " + str(remote.get("name", ""))
+	status.text = _t("ATUALIZADO")
+	info.text = _t("Versão ") + str(remote.get("name", ""))
 	_go(0.6)
 
 # ---------------- a cada quadro ----------------
@@ -380,7 +417,7 @@ func _process(dt: float) -> void:
 					_spd = lerpf(_spd, (g - _spd_got) / _spd_t, 0.5) if _spd > 0.0 else (g - _spd_got) / _spd_t
 					_spd_got = g
 					_spd_t = 0.0
-				var s := "%s de %s  ·  %d%%" % [_mb(g), _mb(_total), int(100.0 * g / _total)]
+				var s := _t("%s de %s  ·  %d%%") % [_mb(g), _mb(_total), int(100.0 * g / _total)]
 				if _spd > 1.0:
 					s += "  ·  " + _mb(int(_spd)) + "/s"
 				info.text = s
@@ -389,8 +426,8 @@ func _process(dt: float) -> void:
 				_install()
 			elif st.begins_with("err"):
 				_th.wait_to_finish()
-				status.text = "CONEXÃO PERDIDA"
-				info.text = "Tentando de novo..."
+				status.text = _t("CONEXÃO PERDIDA")
+				info.text = _t("Tentando de novo...")
 				_phase = "recheck"      # pode ter saído versão nova enquanto baixava
 				_wait = 3.0
 		"recheck":

@@ -52,9 +52,10 @@ func _ready() -> void:
 	var icb := DZUI.panel(_bar, Vector2(8, 5), Vector2(44, 36), Color(1, 1, 1, 0.07), 4, Color(0, 0, 0, 0))
 	DZUI.icon(icb, "chat", Vector2(9, 5), 26, YEL)
 	_hint = DZUI.label(_bar, "Toque para conversar...", Vector2(64, 0), 19, Color(1, 1, 1, 0.55))
+	_hint.clip_text = true
+	_hint.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_hint.size = Vector2(_w - 76, 46)
 	_hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_hint.clip_text = true
 	DZUI.hit(_bar, open)
 	_changed()
 
@@ -81,6 +82,7 @@ func _changed() -> void:
 func _line(e: Dictionary, parent: Control) -> RichTextLabel:
 	var mine: bool = soc != null and String(e.get("from", "")) == soc.me
 	var r := RichTextLabel.new()
+	r.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED               # nome e mensagem do jogador
 	r.bbcode_enabled = true
 	r.fit_content = true
 	r.scroll_active = false

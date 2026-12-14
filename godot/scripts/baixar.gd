@@ -170,7 +170,7 @@ static func mapa_de(tab: String) -> String:
 	return String(MAPAS.get(tab, ""))
 
 static func nome_mapa(id: String) -> String:
-	return String(NOME_MAPA.get(id, "o mapa"))
+	return Game.t(String(NOME_MAPA.get(id, "o mapa")))
 
 ## mapas que este celular tem (vai no cartão do jogador: a equipe sabe quem pode jogar)
 static func mapas_ok() -> Array:
@@ -201,7 +201,7 @@ static func pedir(ids) -> String:
 			if mapa_na_fila != "" or mapas > 0:
 				novos.erase(s)
 				if novos.is_empty():
-					return "Só dá para baixar um mapa por vez. Espere %s terminar." % nome_mapa(mapa_na_fila if mapa_na_fila != "" else s)
+					return Game.t("Só dá para baixar um mapa por vez. Espere %s terminar.") % nome_mapa(mapa_na_fila if mapa_na_fila != "" else s)
 				continue
 			mapas += 1
 	fila.append_array(novos)

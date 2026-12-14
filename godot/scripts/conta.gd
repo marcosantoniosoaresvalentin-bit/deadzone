@@ -224,7 +224,7 @@ func _g_falhou(tipo: String, detalhe: String) -> void:
 	if tipo == "cancelou" and not detalhe.contains("[16]") and not detalhe.to_lower().contains("reauth"):
 		mudou.emit()
 		return
-	erro = "O Google não deixou entrar (erro %s). Tente de novo." % _codigo_google(tipo, detalhe)
+	erro = Game.t("O Google não deixou entrar (erro %s). Tente de novo.") % _codigo_google(tipo, detalhe)
 	mudou.emit()
 
 ## token do Google -> conta do Firebase: {id_token, refresh_token, user_id, expires_in, nome} ou {erro}
@@ -239,7 +239,7 @@ func _google_firebase(token: String) -> Dictionary:
 			return {"erro": "Sem conexão. Tente de novo."}
 		var em := _msg(d)
 		push_warning("Conta: o Firebase recusou o token do Google (%d %s)" % [int(r.code), em])
-		return {"erro": ("O Firebase não aceitou a conta (erro %d %s)." % [int(r.code), em.get_slice(" :", 0).left(32)]).replace(" ).", ").")}
+		return {"erro": (Game.t("O Firebase não aceitou a conta (erro %d %s).") % [int(r.code), em.get_slice(" :", 0).left(32)]).replace(" ).", ").")}
 	return {"id_token": String(d.idToken), "refresh_token": String(d.refreshToken), "user_id": String(d.localId),
 		"expires_in": String(d.get("expiresIn", "3600")), "nome": String(d.get("displayName", ""))}
 
@@ -395,9 +395,9 @@ func _pedir_senha(passo: String) -> void:
 ## "" se a senha serve; senão o motivo (a tela mostra embaixo dos campos)
 static func senha_invalida(s: String) -> String:
 	if s.length() < SENHA_MIN:
-		return "A senha precisa ter pelo menos %d caracteres." % SENHA_MIN
+		return Game.t("A senha precisa ter pelo menos %d caracteres.") % SENHA_MIN
 	if s.length() > SENHA_MAX:
-		return "A senha pode ter no máximo %d caracteres." % SENHA_MAX
+		return Game.t("A senha pode ter no máximo %d caracteres.") % SENHA_MAX
 	if s.contains(" "):
 		return "A senha não pode ter espaço."
 	var letra := false
@@ -438,7 +438,7 @@ func conferir_senha(s: String) -> String:
 	if estado != "senha" or _pend.is_empty():
 		return "Aguarde…"
 	if _agora() < _senha_ate:
-		return "Muitas tentativas. Espere %d segundos." % maxi(1, ceili(_senha_ate - _agora() - 0.05))
+		return Game.t("Muitas tentativas. Espere %d segundos.") % maxi(1, ceili(_senha_ate - _agora() - 0.05))
 	if s == "":
 		return "Digite a sua senha."
 	_ocupar("Conferindo a senha…")
@@ -531,13 +531,13 @@ static func _aviso_codigo(r: Dictionary) -> String:
 	match String(r.get("erro", "")):
 		"codigo":
 			var n := int(r.get("resta", -1))
-			return "Código errado. Confira o e-mail." + (" (mais %d tentativas)" % n if n > 0 else "")
+			return "Código errado. Confira o e-mail." + (Game.t(" (mais %d tentativas)") % n if n > 0 else "")
 		"vencido":
 			return "O código venceu. Toque em REENVIAR para receber outro."
 		"tentativas":
 			return "Muitas tentativas. Toque em REENVIAR para receber outro código."
 		"espere":
-			return "Espere %d segundos para pedir outro código." % maxi(1, int(r.get("s", 30)))
+			return Game.t("Espere %d segundos para pedir outro código.") % maxi(1, int(r.get("s", 30)))
 		"limite":
 			return "Muitos códigos pedidos. Tente de novo daqui a uma hora."
 		"cota":
@@ -679,7 +679,7 @@ func _usar_pend() -> void:
 	# a conta já tem progresso e este celular tem outro perfil com progresso: pergunta qual fica
 	var nv := int(_campo(doc.get("fields", {}), "nivel"))
 	perguntar("ESTA CONTA JÁ TEM PROGRESSO",
-		"A conta %s tem um perfil salvo (nível %d). Usar esse perfil neste celular? O perfil que está aqui agora sai do celular." % [nome_g if nome_g != "" else "Google", maxi(nv, 1)],
+		Game.t("A conta %s tem um perfil salvo (nível %d). Usar esse perfil neste celular? O perfil que está aqui agora sai do celular.") % [nome_g if nome_g != "" else "Google", maxi(nv, 1)],
 		"USAR", "CANCELAR", func(sim: bool):
 			if sim and String(_pend.get("uid", "")) == uid:
 				_pend = {}
@@ -914,6 +914,7 @@ func registrar_nome(nm: String) -> String:
 		dados["sujo"] = true
 	_aplicando = true
 	Game.profile["name"] = nm
+	load("res://scripts/lang.gd").nome(nm)    # o próprio nome não se traduz
 	Game.save()
 	_aplicando = false
 	_gravar()
@@ -927,7 +928,7 @@ static func _aviso_nome(res: String) -> String:
 		return "Esse nome já existe. Escolha outro."
 	if res == "rede":
 		return "Sem conexão. Tente de novo."
-	return "Não deu para salvar o nome (%s). Tente de novo." % res
+	return Game.t("Não deu para salvar o nome (%s). Tente de novo.") % res
 
 ## cria nomes/<chave> com o uid desta conta: "ok", "existe", "rede" ou "erro <código>"
 func _reservar(nm: String) -> String:

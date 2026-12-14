@@ -631,10 +631,10 @@ func _sub_text(sub: RichTextLabel) -> void:
 			var parts := k.split("|")
 			var wn := ""
 			if parts.size() > 1 and parts[1] == "veiculo":
-				wn = "atropelado"
+				wn = Game.t("atropelado")
 			elif parts.size() > 1:
 				wn = String(load("res://scripts/items.gd").WEAPONS.get(parts[1], {}).get("name", ""))
-			s = "Eliminado por [color=#ff3b3b]%s[/color]%s" % [parts[0].replace("[", "("), ("  ·  " + wn) if wn != "" else ""]
+			s = Game.t("Eliminado por [color=#ff3b3b]%s[/color]%s") % [parts[0].replace("[", "("), ("  ·  " + wn) if wn != "" else ""]
 		else:
 			s = "Sua equipe [color=#ff3b3b]caiu[/color]"
 		if me_mvp and team:
@@ -680,10 +680,11 @@ func _fill_mvp(anim: bool) -> void:
 		tw.tween_property(em, "scale", Vector2.ONE, 0.5).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
 	var np := _skew_panel(_mvp_box, Vector2(cx - 140, 186), Vector2(280, 46), Color(0.05, 0.04, 0.05, 0.92), RED)
 	var nl := DZUI.label(np, String(m.get("n", "?")).to_upper(), Vector2(0, 0), 30, Color.WHITE, true)
+	nl.clip_text = true
+	nl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	nl.size = Vector2(280, 46)
 	nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	nl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	nl.clip_text = true
 	var rb := _skew_panel(_mvp_box, Vector2(cx - 120, 232), Vector2(240, 38), GOLD, Color(1, 0.95, 0.7))
 	var rl := DZUI.label(rb, "MVP DA PARTIDA" if win else "MVP DA EQUIPE", Vector2(0, 0), 24, Color("1a1206"), true)
 	rl.size = Vector2(240, 38)
@@ -722,15 +723,16 @@ func _fill_stats(anim: bool) -> void:
 	_stats_box.add_child(hd)
 	var me := String(m.get("id", "")) == String(Game.profile.id)
 	var ht := DZUI.label(hd, ("SEU DESEMPENHO" if me else "DESEMPENHO · " + String(m.get("n", "")).to_upper()), Vector2(12, 1), 20, Color.WHITE, true)
-	ht.size = Vector2(w - 20, 28)
 	ht.clip_text = true
+	ht.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	ht.size = Vector2(w - 20, 28)
 	var t := int(m.get("time", -1))
 	var dist := int(m.get("dist", -1))
 	var acc := float(m.get("acc", -1.0))
 	var rows := [["skull", "ABATES", _n(int(m.get("kills", -1)))], ["assist", "ASSISTÊNCIAS", _n(int(m.get("as", -1)))],
-		["burst", "DANO CAUSADO", _n(int(m.get("dmg", -1)))], ["aim", "PRECISÃO", ("%.1f%%" % acc) if acc >= 0.0 else "N/D"],
+		["burst", "DANO CAUSADO", _n(int(m.get("dmg", -1)))], ["aim", "PRECISÃO", ("%.1f%%" % acc).replace(".", Game.decimal()) if acc >= 0.0 else "N/D"],
 		["clock", "TEMPO DE SOBREVIVÊNCIA", ("%d:%02d" % [t / 60, t % 60]) if t >= 0 else "N/D"],
-		["pin", "DISTÂNCIA PERCORRIDA", (("%.2f km" % (dist / 1000.0)) if dist >= 1000 else "%d m" % dist) if dist >= 0 else "N/D"]]
+		["pin", "DISTÂNCIA PERCORRIDA", Game.dist(dist) if dist >= 0 else "N/D"]]
 	if bool(m.get("wait", false)):
 		for r in rows:
 			r[2] = "…"
@@ -814,9 +816,10 @@ func _fill_rank(anim: bool) -> void:
 		var nx := 72.0 + rh + 4
 		var nm := String(m.get("n", id)).to_upper()
 		var nl := DZUI.label(row, nm, Vector2(nx, (rh - 40) * 0.5), 28, GOLD.lightened(0.3) if first else Color.WHITE, true)
-		nl.size = Vector2(RW * 0.34, 40)
 		nl.clip_text = true
-		var tx := nx + minf(Game.font_title.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 28).x, RW * 0.34) + 12
+		nl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		nl.size = Vector2(RW * 0.34, 40)
+		var tx := nx + minf(DZUI.largura(nl), RW * 0.34) + 12  # largura do nome já traduzido
 		var tags := []
 		if id == _mvp:
 			tags.append(["MVP", GOLD, Color("1a1206")])
@@ -825,7 +828,7 @@ func _fill_rank(anim: bool) -> void:
 		if bool(m.get("bot", false)):
 			tags.append(["IA", Color(0.3, 0.32, 0.36), Color.WHITE])
 		for tg in tags:
-			var tp := DZUI.panel(row, Vector2(tx, (rh - 28) * 0.5), Vector2(14 + tg[0].length() * 13, 28), tg[1], 3, Color(1, 1, 1, 0.3))
+			var tp := DZUI.panel(row, Vector2(tx, (rh - 28) * 0.5), Vector2(14 + Game.t(tg[0]).length() * 13, 28), tg[1], 3, Color(1, 1, 1, 0.3))
 			tp.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			var tl := DZUI.label(tp, tg[0], Vector2(0, -1), 20, tg[2], true)
 			tl.size = tp.size
@@ -949,7 +952,7 @@ func _banner(rw: Dictionary) -> void:
 		rt.add_theme_font_size_override("normal_font_size", 30)
 		rt.position = Vector2(96, 6)
 		rt.size = Vector2(X0 - 10, 40)
-		rt.text = "Parabéns, [color=#ffc640]%s![/color]" % nm.replace("[", "(")
+		rt.text = Game.t("Parabéns, [color=#ffc640]%s![/color]") % nm.replace("[", "(")
 		box.add_child(rt)
 		DZUI.label(box, "Você foi o MVP da equipe com a melhor performance da partida.", Vector2(98, 42), 15, GREY, false, true)
 	else:
@@ -957,9 +960,9 @@ func _banner(rw: Dictionary) -> void:
 	# Ranqueada: XP da patente, pontos do ranking e a patente; Clássico normal: XP do Passe; outros modos: dinheiro
 	var rt := "+ $ %d" % int(rw.coins)
 	if bool(rw.get("rk", false)):
-		rt = "+%d XP  ·  +%d PONTOS  ·  + $ %d  ·  %s" % [int(rw.xp), int(rw.rp), int(rw.coins), RANKS.title(int(rw.lv))] + ("  (subiu!)" if int(rw.lv) > int(rw.lvl0) else "")
+		rt = Game.t("+%d XP  ·  +%d PONTOS  ·  + $ %d  ·  %s") % [int(rw.xp), int(rw.rp), int(rw.coins), RANKS.title(int(rw.lv))] + (Game.t("  (subiu!)") if int(rw.lv) > int(rw.lvl0) else "")
 	elif bool(rw.get("br", false)):
-		rt = "+%d XP DO PASSE  ·  + $ %d" % [int(rw.get("bp", 0)), int(rw.coins)]
+		rt = Game.t("+%d XP DO PASSE  ·  + $ %d") % [int(rw.get("bp", 0)), int(rw.coins)]
 	var rl := DZUI.label(box, rt, Vector2(98, 62), 16, GOLD, false, true)
 	rl.size = Vector2(X0, 22)
 	var rf := rl.get_theme_font("font")
@@ -1007,20 +1010,22 @@ func _btn(pos: Vector2, size: Vector2, ic: String, text: String, hot: bool) -> P
 	DZUI.icon(p, ic, Vector2(16, (size.y - 34) * 0.5), 34)
 	var l := DZUI.label(p, text, Vector2(60, 0), 24 if hot else 21, Color.WHITE, true)
 	l.name = "L"
+	l.clip_text = true
+	l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	l.size = Vector2(size.x - 66, size.y)
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	l.clip_text = true
+	DZUI.cabe(l, size.x - 70, 0.75)   # letra menor antes de cortar (textos traduzidos maiores)
 	return p
 
 func _share() -> void:
 	var me := _member(String(Game.profile.id))
-	var t := "DEAD ZONE — %s\n" % ("VITÓRIA" if win else ("ELIMINADO" if state == "out" else "DERROTA"))
-	t += "Jogador: %s%s\n" % [String(Game.profile.name), " (MVP)" if _mvp_is_me() else ""]
+	var t := Game.t("DEAD ZONE — %s\n") % ("VITÓRIA" if win else ("ELIMINADO" if state == "out" else "DERROTA"))
+	t += Game.t("Jogador: %s%s\n") % [String(Game.profile.name), " (MVP)" if _mvp_is_me() else ""]
 	t += "%s · %s · %s\n" % [String(Game.TAB_N.get(String(res.get("tab", "br")), "")), String(Game.TEAM_N.get(String(res.get("team", "")), "")), String(res.get("map", ""))]
 	if int(res.get("place", 0)) > 0:
-		t += "Colocação: #%d de %d\n" % [int(res.place), int(res.total)]
-	t += "Abates: %d · Dano: %d\n" % [int(me.get("kills", 0)), int(me.get("dmg", 0))]
-	t += "ID: %s" % String(Game.profile.id)
+		t += Game.t("Colocação: #%d de %d\n") % [int(res.place), int(res.total)]
+	t += Game.t("Abates: %d · Dano: %d\n") % [int(me.get("kills", 0)), int(me.get("dmg", 0))]
+	t += Game.t("ID: %s") % String(Game.profile.id)
 	DisplayServer.clipboard_set(t)
 	_say("Resultado copiado")
 
@@ -1029,10 +1034,11 @@ func _say(text: String) -> void:
 		_toast.queue_free()
 	_toast = DZUI.panel(root, Vector2(RX + RW * 0.5 - 200, vs.y - 150), Vector2(400, 44), Color(0.04, 0.04, 0.05, 0.95), 4, RED)
 	var l := DZUI.label(_toast, text, Vector2(0, 0), 18, Color.WHITE, false, true)
+	l.clip_text = true
+	l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	l.size = Vector2(400, 44)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	l.clip_text = true
 	var tw := _toast.create_tween()
 	tw.tween_interval(2.0)
 	tw.tween_property(_toast, "modulate:a", 0.0, 0.3)
@@ -1085,7 +1091,7 @@ func _refresh_go() -> void:
 		if _searching:
 			var s := int(_search_t)
 			_btn_go_l.text = "PROCURANDO"
-			sub = "%02d:%02d · tocar cancela" % [s / 60, s % 60]
+			sub = Game.t("%02d:%02d · tocar cancela") % [s / 60, s % 60]
 		else:
 			_btn_go_l.text = "JOGAR NOVAMENTE"
 	else:
@@ -1095,10 +1101,10 @@ func _refresh_go() -> void:
 				n += 1
 		var mine: bool = _soc.rematch_ready(_soc.me)
 		if _count_t >= 0.0:
-			_btn_go_l.text = "INICIANDO %d" % int(ceil(_count_t))
+			_btn_go_l.text = Game.t("INICIANDO %d") % int(ceil(_count_t))
 		else:
 			_btn_go_l.text = "CANCELAR PRONTO" if mine else "JOGAR NOVAMENTE"
-		sub = "%d/%d PRONTOS" % [n, _soc.members().size()]
+		sub = Game.t("%d/%d PRONTOS") % [n, _soc.members().size()]
 	_btn_go_s.text = sub
 	_btn_go_l.position.y = -8 if sub != "" else 0
 
@@ -1123,7 +1129,7 @@ func _fill_rematch() -> void:
 			n += 1
 	var st := DZUI.label(_rm_box, "Aguardando todos os membros da equipe" if n < M.size() else "Todos prontos", Vector2(RX, y0 + 50), 17, GREY, false, true)
 	st.size = Vector2(RW - 130, 24)
-	var cnt := DZUI.label(_rm_box, "%d/%d PRONTOS" % [n, M.size()], Vector2(RX + RW - 160, y0 + 46), 24, GREEN if n == M.size() else Color.WHITE, true)
+	var cnt := DZUI.label(_rm_box, Game.t("%d/%d PRONTOS") % [n, M.size()], Vector2(RX + RW - 160, y0 + 46), 24, GREEN if n == M.size() else Color.WHITE, true)
 	cnt.size = Vector2(160, 30)
 	cnt.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	for i in M.size():
@@ -1140,8 +1146,9 @@ func _fill_rematch() -> void:
 		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		av.add_child(tr)
 		var nl := DZUI.label(row, String(c.get("n", id)).to_upper() + ("  (VOCÊ)" if id == _soc.me else ""), Vector2(58, 6), 24, Color.WHITE, true)
-		nl.size = Vector2(RW * 0.5, 36)
 		nl.clip_text = true
+		nl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		nl.size = Vector2(RW * 0.5, 36)
 		if id == _soc.leader():
 			var dl := DZUI.panel(row, Vector2(RW * 0.5 + 40, 11), Vector2(64, 26), GOLD, 3, Color(0, 0, 0, 0))
 			var dt := DZUI.label(dl, "DONO", Vector2(0, -1), 18, Color("1a1206"), true)
@@ -1157,8 +1164,9 @@ func _fill_rematch() -> void:
 	var yb := y0 + 80 + M.size() * 54 + 2
 	if _msg != "":
 		var ml := DZUI.label(_rm_box, _msg, Vector2(RX, yb), 15, GOLD, false, true)
-		ml.size = Vector2(RW - 150, 22)
 		ml.clip_text = true
+		ml.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		ml.size = Vector2(RW - 150, 22)
 	var back := Control.new()
 	back.position = Vector2(RX + RW - 140, yb - 4)
 	back.size = Vector2(140, 30)

@@ -302,7 +302,7 @@ func _monta(I: Dictionary) -> void:
 				fundo = maxf(fundo, p.y)
 	# título, nome, chips e o que tem dentro
 	if not direto:
-		_tt = _lbl(root, "NOVA CAIXA!" if n <= 1 else "%d CAIXAS NOVAS!" % n, Vector2(0, maxf(6.0, topo - 104)), 56, YEL, true, _vs.x)
+		_tt = _lbl(root, "NOVA CAIXA!" if n <= 1 else Game.t("%d CAIXAS NOVAS!") % n, Vector2(0, maxf(6.0, topo - 104)), 56, YEL, true, _vs.x)
 		_tt.add_theme_color_override("font_outline_color", Color(0.25, 0.08, 0.0, 0.95))
 		_tt.add_theme_constant_override("outline_size", 12)
 		_tt.pivot_offset = Vector2(_vs.x * 0.5, 36)
@@ -316,10 +316,10 @@ func _monta(I: Dictionary) -> void:
 	if not direto:
 		var chips := [[String(RAR_NOME.get(String(I.rar), "")), Color(col.r, col.g, col.b, 0.22), col.lightened(0.3), col]]
 		if I.has("pos"):
-			chips.append(["%dº LUGAR" % int(I.pos), Color(1, 1, 1, 0.1), Color(0.95, 0.96, 0.98), Color(1, 1, 1, 0.3)])
+			chips.append([Game.t("%dº LUGAR") % int(I.pos), Color(1, 1, 1, 0.1), Color(0.95, 0.96, 0.98), Color(1, 1, 1, 0.3)])
 		chips.append(["CAIXA", Color(1, 1, 1, 0.1), Color(0.92, 0.93, 0.95), Color(1, 1, 1, 0.25)])
 		if n > 1:
-			chips.append(["x%d" % n, Color(YEL.r, YEL.g, YEL.b, 0.2), YEL.lightened(0.2), YEL])
+			chips.append([Game.t("x%d") % n, Color(YEL.r, YEL.g, YEL.b, 0.2), YEL.lightened(0.2), YEL])
 		var made := []
 		var total := 0.0
 		for ch in chips:

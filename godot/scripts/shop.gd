@@ -427,6 +427,11 @@ func _item_card(parent: Control, sz: Vector2, o: Dictionary) -> Panel:
 		nm.size = Vector2(sz.x - 24, 28)
 		pb = _btn(c, Vector2(10, ih + 36), Vector2(sz.x - 20, 40), bg, bd, 20)
 	nm.clip_text = true
+	# nome numa linha só: letra menor se não couber (outras línguas) e "…" no fim (o corte liga antes da largura)
+	var nw := (sz.x * 0.52 - 20) if largo else (sz.x - 24)
+	nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	nm.size = Vector2(nw, nm.size.y)
+	DZUI.cabe(nm, nw, 0.66)   # nomes longos (russo) cabem inteiros; "…" só se ainda passar
 	if own:
 		var ck := DZUI.icon(pb, "check", Vector2.ZERO, 20, Color(0.6, 1, 0.65))
 		var l := DZUI.label(pb, "ADQUIRIDO", Vector2.ZERO, 20 if largo else 17, Color(0.75, 1, 0.8), false, true)
@@ -714,5 +719,5 @@ static func _fmt(n: int) -> String:
 		out = s[i] + out
 		k += 1
 		if k % 3 == 0 and i > 0:
-			out = "." + out
+			out = Game.milhar() + out
 	return out

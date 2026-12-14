@@ -533,8 +533,9 @@ func _card(e: Dictionary, size: Vector2) -> void:
 	band.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	c.add_child(band)
 	var nm := DZUI.label(c, String(e.name), Vector2(8, size.y - 32), 14, Color.WHITE, false, true)
-	nm.size = Vector2(size.x - 16, 28)
 	nm.clip_text = true
+	nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	nm.size = Vector2(size.x - 16, 28)
 	nm.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	var rb := ColorRect.new()
 	rb.color = col
@@ -574,7 +575,7 @@ func _card(e: Dictionary, size: Vector2) -> void:
 		qb.color = Color(0, 0, 0, 0.62)
 		qb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		c.add_child(qb)
-		var ql := DZUI.label(qb, "x%d" % int(e.qty), Vector2(8, 1), 18, YEL, true)
+		var ql := DZUI.label(qb, Game.t("x%d") % int(e.qty), Vector2(8, 1), 18, YEL, true)
 		qb.size = Vector2(ql.get_minimum_size().x + 16, 26)
 		qb.position = Vector2(size.x - qb.size.x - 4, 4)
 	# equipado: canto com a marca
@@ -695,14 +696,14 @@ func _foot_draw() -> void:
 	DZUI.icon(info, "rarity", Vector2(16, 46), 14, col)
 	DZUI.label(info, String(RAR[e.rar][0]), Vector2(36, 42), 15, col, false, true)
 	var d := DZUI.label(info, String(e.desc), Vector2(130, 42), 14, Color(1, 1, 1, 0.6))
-	d.size = Vector2(info.size.x - 140, 24)
 	d.clip_text = true
+	d.size = Vector2(info.size.x - 140, 24)
 	d.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	info.clip_contents = true
 	if e.has("left"):
 		var desc := String(e.desc)
 		d.add_theme_color_override("font_color", YEL)
-		TS.live(d, e.left, func(t: String) -> String: return "Temporária: some em %s. " % t + desc)
+		TS.live(d, e.left, func(t: String) -> String: return Game.t("Temporária: some em %s. ") % t + Game.t(desc))
 	if e.kind == "caixa":
 		var bk := String(e.box)
 		_big_btn(Vector2(w - 284, 0), Vector2(284, 76), "ABRIR", true, func(): _open_box(bk))

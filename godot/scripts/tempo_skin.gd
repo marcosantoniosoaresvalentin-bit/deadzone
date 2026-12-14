@@ -17,8 +17,8 @@ static func now() -> int:
 static func fmt(s: int) -> String:
 	s = maxi(0, s)
 	if s >= 86400:
-		return "%dD %02dH %02dMIN" % [s / 86400, (s % 86400) / 3600, (s % 3600) / 60]
-	return "%02dH %02dMIN %02dS" % [s / 3600, (s % 3600) / 60, s % 60]
+		return Game.t("%dD %02dH %02dMIN") % [s / 86400, (s % 86400) / 3600, (s % 3600) / 60]
+	return Game.t("%02dH %02dMIN %02dS") % [s / 3600, (s % 3600) / 60, s % 60]
 
 ## liga o rótulo ao tempo que falta e conta ao vivo.
 ##  left: Callable -> segundos que faltam; txt: Callable(tempo: String) -> texto do rótulo (sem ele, só o tempo);

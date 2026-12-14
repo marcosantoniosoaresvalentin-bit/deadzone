@@ -749,7 +749,7 @@ func _shape(ci: CanvasItem, r: Rect2, fill: Color, line: Color, c := 10.0, w := 
 	ci.draw_polyline(q, line, w, true)
 
 func _text(ci: CanvasItem, pos: Vector2, s: String, sz: int, col: Color, bold := false, w := -1.0, al := HORIZONTAL_ALIGNMENT_LEFT) -> void:
-	ci.draw_string(font_b if bold else font, pos, s, al, w, sz, col)
+	ci.draw_string(font_b if bold else font, pos, Game.t(s), al, w, sz, col)
 
 var _ucache := {}
 ## parte da imagem que tem desenho (os ícones têm sobra transparente em volta)
@@ -851,13 +851,16 @@ func _draw_head(inv) -> void:
 	draw_rect(Rect2(ic.position + Vector2(7, 16), Vector2(12, 8)), Color(0, 0, 0, 0.45))
 	draw_arc(ic.position + Vector2(13, 7), 6.0, PI, TAU, 12, RED, 3.0)
 	_text(self, p + Vector2(50, 30), "MOCHILA", 22, TXT, true)
-	var lv := "Nv. %d" % inv.bag if inv.bag > 0 else "sem mochila"
-	_text(self, p + Vector2(156, 29), lv, 15, DIM)
+	var lv := Game.t("Nv. %d") % inv.bag if inv.bag > 0 else "sem mochila"
+	# o nível vem logo depois do título (MOCHILA é mais comprido em outras línguas: SAC À DOS, РЮКЗАК...)
+	var lx := maxf(156.0, 50.0 + font_b.get_string_size(Game.t("MOCHILA"), HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x + 10.0)
+	_text(self, p + Vector2(lx, 29), lv, 15, DIM)
+	var lw := font.get_string_size(Game.t(lv), HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
 	# espaço: número + barra
 	var used: float = inv.used()
 	var cap: float = inv.cap()
 	var full := used / maxf(1.0, cap)
-	var bx := p.x + 250.0
+	var bx := p.x + maxf(250.0, lx + lw + 14.0)
 	var bw := r_close.position.x - 16.0 - bx
 	_text(self, Vector2(bx, p.y + 22), "%d / %d" % [int(ceil(used)), int(cap)], 17, RED if full > 0.95 else TXT, true, bw, HORIZONTAL_ALIGNMENT_RIGHT)
 	draw_rect(Rect2(bx, p.y + 29, bw, 5), Color(1, 1, 1, 0.12))
@@ -890,7 +893,7 @@ func _draw_weapon(i: int, inv) -> void:
 	_text(self, r.position + Vector2(44, 18), String(W.name), 17 if i < 2 else 15, TXT, true)
 	if on:
 		_text(self, r.position + Vector2(44, 36), "NA MÃO", 11, RED, true)
-	var cal := String(DZItems.CAL[W.cal].name)
+	var cal := Game.t(String(DZItems.CAL[W.cal].name))
 	var res: String = "∞" if inv.infinite else str(inv.count("ammo:" + String(W.cal)))
 	var ammo_s := "%d / %s" % [int(w.mag), res]
 	var aw := font_b.get_string_size(ammo_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
@@ -954,7 +957,7 @@ func _draw_equip(inv) -> void:
 		if t:
 			_dtex(self, t, Rect2(r.position + Vector2(6, 6), r.size - Vector2(12, 34)))
 		var lv := int(DZItems.ITEMS[key].lv)
-		_text(self, Vector2(r.position.x, r.end.y - 12), "Nv.%d" % lv, 14, TXT, true, r.size.x, HORIZONTAL_ALIGNMENT_CENTER)
+		_text(self, Vector2(r.position.x, r.end.y - 12), Game.t("Nv.%d") % lv, 14, TXT, true, r.size.x, HORIZONTAL_ALIGNMENT_CENTER)
 		if e != "bag":
 			var hp: float = inv.helmet_hp if e == "helmet" else inv.vest_hp
 			var k: float = clampf(hp / maxf(1.0, float(DZItems.ITEMS[key].hp)), 0.0, 1.0)
@@ -963,7 +966,7 @@ func _draw_equip(inv) -> void:
 
 func _draw_tabs() -> void:
 	var ng := _ground().size()
-	var names := ["MOCHILA", "CHÃO (%d)" % ng]
+	var names := ["MOCHILA", Game.t("CHÃO (%d)") % ng]
 	for k in 2:
 		var r: Rect2 = r_tabs[k]
 		var on := tab == k
@@ -995,7 +998,7 @@ func _draw_list() -> void:
 			_dtex(ci, t, Rect2(r.position + Vector2(6, 4), Vector2(54, r.size.y - 8)), Color(1, 1, 1, a))
 		var nm := DZItems.label(String(e.k))
 		_text(ci, r.position + Vector2(66, 21), nm, 13, Color(TXT.r, TXT.g, TXT.b, a), true, w - 74)
-		var qn := "x%d" % int(e.n) if int(e.n) > 1 or tab == 0 else ""
+		var qn := Game.t("x%d") % int(e.n) if int(e.n) > 1 or tab == 0 else ""
 		if tab == 1 and _boxes() and _boxes().is_pending(int(e.id)):
 			qn = "..."
 		_text(ci, r.position + Vector2(66, 42), qn, 15, Color(1, 1, 1, 0.75 * a), true, w - 76, HORIZONTAL_ALIGNMENT_RIGHT)
@@ -1038,45 +1041,45 @@ func _desc(k: String) -> String:
 	if DZItems.WEAPONS.has(k):
 		var W: Dictionary = DZItems.WEAPONS[k]
 		var kinds := {"rifle": "Fuzil", "smg": "Submetralhadora", "shotgun": "Escopeta", "sniper": "Sniper", "pistol": "Pistola"}
-		return "%s · %s · pente %d · dano %d · alcance %d m · %s" % [kinds[W.kind], DZItems.CAL[W.cal].name, int(W.mag), int(W.dmg), int(W.range), "automática" if W.auto else "tiro a tiro"]
+		return Game.t("%s · %s · pente %d · dano %d · alcance %d m · %s") % [Game.t(kinds[W.kind]), DZItems.CAL[W.cal].name, int(W.mag), int(W.dmg), int(W.range), Game.t("automática") if W.auto else Game.t("tiro a tiro")]
 	if k.begins_with("ammo:"):
 		var c := k.substr(5)
 		var who := []
 		for id in DZItems.WEAPONS:
 			if String(DZItems.WEAPONS[id].cal) == c:
 				who.append(String(DZItems.WEAPONS[id].name))
-		return "Munição para: " + ", ".join(who)
+		return Game.t("Munição para: ") + ", ".join(who)
 	if not DZItems.ITEMS.has(k):
 		return ""
 	var it: Dictionary = DZItems.ITEMS[k]
 	match String(it.type):
 		"heal":
 			if k == "bandagem":
-				return "Recupera %d de vida (até %d%%). Leva %d s." % [int(it.hp), int(it.cap), int(it.time)]
-			return "Recupera a vida até %d%%. Leva %d s." % [int(minf(it.hp, it.cap)), int(it.time)]
+				return Game.t("Recupera %d de vida (até %d%%). Leva %d s.") % [int(it.hp), int(it.cap), int(it.time)]
+			return Game.t("Recupera a vida até %d%%. Leva %d s.") % [int(minf(it.hp, it.cap)), int(it.time)]
 		"boost":
-			return "Enche %d da energia (recupera vida aos poucos e corre mais). Leva %d s." % [int(it.boost), int(it.time)]
+			return Game.t("Enche %d da energia (recupera vida aos poucos e corre mais). Leva %d s.") % [int(it.boost), int(it.time)]
 		"fuel":
-			return "Abastece o veículo perto (ou o seu, parado) com %d litros e fica vazio. Leva %d s." % [int(it.liters), int(it.time)]
+			return Game.t("Abastece o veículo perto (ou o seu, parado) com %d litros e fica vazio. Leva %d s.") % [int(it.liters), int(it.time)]
 		"tire":
-			return "Troca o pneu furado do carro: chegue perto da roda (carro parado) e use. Leva %d s." % int(it.time)
+			return Game.t("Troca o pneu furado do carro: chegue perto da roda (carro parado) e use. Leva %d s.") % int(it.time)
 		"throw":
-			return {"granada": "Explode depois de alguns segundos.", "fumaca": "Faz uma nuvem de fumaça para se esconder.", "atordoante": "Clarão que deixa a tela branca de quem está perto.", "molotov": "Garrafa que quebra e põe fogo no chão em volta."}.get(k, "")
+			return Game.t({"granada": "Explode depois de alguns segundos.", "fumaca": "Faz uma nuvem de fumaça para se esconder.", "atordoante": "Clarão que deixa a tela branca de quem está perto.", "molotov": "Garrafa que quebra e põe fogo no chão em volta."}.get(k, ""))
 		"shield":
-			return "Escudo de aço que se monta no chão e cobre você inteiro (janela no meio para atirar). Leva %.1f s para montar. Só cabe um na mochila." % 1.5
+			return Game.t("Escudo de aço que se monta no chão e cobre você inteiro (janela no meio para atirar). Leva %.1f s para montar. Só cabe um na mochila.") % 1.5
 		"helmet", "vest":
-			return "Segura %d%% do dano %s. Condição %s." % [int(DZItems.ARMOR_CUT[int(it.lv)] * 100.0), "na cabeça" if it.type == "helmet" else "no corpo", "%d%%" % _armor_pct(k)]
+			return (Game.t("Segura %d%% do dano na cabeça. Condição %s.") if it.type == "helmet" else Game.t("Segura %d%% do dano no corpo. Condição %s.")) % [int(DZItems.ARMOR_CUT[int(it.lv)] * 100.0), "%d%%" % _armor_pct(k)]
 		"bag":
-			return "Espaço da mochila: %d." % int(DZItems.BAG_CAP[int(it.lv)])
+			return Game.t("Espaço da mochila: %d.") % int(DZItems.BAG_CAP[int(it.lv)])
 		"att":
 			var ws := []
 			for kind in ["rifle", "smg", "shotgun", "sniper", "pistol"]:
 				for id in DZItems.weapons_of(kind):
 					if DZItems.att_fits(id, k):
-						ws.append({"rifle": "fuzis", "smg": "submetralhadoras", "shotgun": "escopetas", "sniper": "snipers", "pistol": "pistolas"}[kind])
+						ws.append(Game.t({"rifle": "fuzis", "smg": "submetralhadoras", "shotgun": "escopetas", "sniper": "snipers", "pistol": "pistolas"}[kind]))
 						break
-			var z := " · zoom %sx" % _num(float(it.zoom)) if it.has("zoom") else ""
-			return "Encaixe: %s%s. Serve em %s." % [String(SN[it.slot]), z, ", ".join(ws)]
+			var z := Game.t(" · zoom %sx") % _num(float(it.zoom)) if it.has("zoom") else ""
+			return Game.t("Encaixe: %s%s. Serve em %s.") % [Game.t(String(SN[it.slot])), z, ", ".join(ws)]
 		"money":
 			return "Moedas DZ da partida: compram na lojinha do mapa e no pager. Não vão para a conta."
 	return ""
@@ -1091,9 +1094,15 @@ func _draw_info(inv) -> void:
 	_shape(self, r, Color(0, 0, 0, 0.35), LINE, 10.0, 1.0)
 	r_q.clear()
 	if not _sel_valid():
-		_text(self, r.position + Vector2(16, 30), "Toque num item para ver e usar.", 15, DIM)
-		_text(self, r.position + Vector2(16, 54), "Segure e arraste para encaixar, trocar ou arrumar.", 15, DIM)
-		_text(self, r.position + Vector2(16, 78), "Arraste para fora do painel para soltar no chão.", 15, DIM)
+		# as três dicas com a mesma letra, a maior que couber na largura do painel (outras línguas são mais longas)
+		var dicas := ["Toque num item para ver e usar.", "Segure e arraste para encaixar, trocar ou arrumar.",
+			"Arraste para fora do painel para soltar no chão."]
+		var fs := 15
+		for d in dicas:
+			while fs > 10 and font.get_string_size(Game.t(d), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > r.size.x - 28:
+				fs -= 1
+		for i in dicas.size():
+			_text(self, r.position + Vector2(16, 30 + 24 * i), dicas[i], fs, DIM)
 		return
 	var k := _key_of(sel)
 	var t: Texture2D = hc._icon(k)
@@ -1107,10 +1116,10 @@ func _draw_info(inv) -> void:
 	var n := _count_of(sel)
 	var sub := ""
 	match String(sel.t):
-		"stack": sub = "Quantidade: %d" % n
+		"stack": sub = Game.t("Quantidade: %d") % n
 		"g": sub = ("Na caixa de loot: %d" if player.loot.items.has(int(sel.id)) and player.loot.items[int(sel.id)].has("box") else "No chão: %d") % n
 		"w": sub = ["Arma principal 1", "Arma principal 2", "Pistola"][int(sel.i)]
-		"att": sub = "Encaixado na arma %s" % ["1", "2", "P"][int(sel.i)]
+		"att": sub = Game.t("Encaixado na arma %s") % ["1", "2", "P"][int(sel.i)]
 		"eq": sub = "Equipado"
 	_text(self, Vector2(x, r.position.y + 52), sub, 14, RED, true, tw)
 	if not qty.is_empty():
@@ -1158,7 +1167,7 @@ func _draw_qty(r: Rect2) -> void:
 	draw_colored_polygon(PackedVector2Array([Vector2(kx, bar.position.y), Vector2(kx + 9, bar.get_center().y), Vector2(kx, bar.end.y), Vector2(kx - 9, bar.get_center().y)]), Color.WHITE)
 	var by := bar.end.y + 8.0
 	var bw := (r.size.x - 18.0) / 4.0
-	var labels := [["half", "Metade"], ["max", "Tudo"], ["cancel", "Cancelar"], ["ok", "%d  OK" % int(qty.n)]]
+	var labels := [["half", "Metade"], ["max", "Tudo"], ["cancel", "Cancelar"], ["ok", Game.t("%d  OK") % int(qty.n)]]
 	for i in 4:
 		var bk: String = labels[i][0]
 		var br := Rect2(r.position.x + i * (bw + 6.0), by, bw, maxf(34.0, minf(40.0, r.end.y - by)))

@@ -235,7 +235,7 @@ func _head() -> void:
 		c.queue_free()
 	var n := PR.novos()
 	if n > 0:
-		var t := ("%d NOVO" % n) if n == 1 else ("%d NOVOS" % n)
+		var t := (Game.t("%d NOVO") % n) if n == 1 else (Game.t("%d NOVOS") % n)
 		var p := _pill(_head_extra, t, Vector2(372, 24), 16, RED, Color.WHITE, Color(1, 0.6, 0.6, 0.8), 30.0)
 		_pulse(p)
 	if n >= 2:
@@ -313,25 +313,38 @@ func _row(g: Dictionary) -> void:
 		th.modulate = Color(0.75, 0.75, 0.78)
 	var d := PR.dias(it)
 	if d > 0 and not pego:
-		var tp := _pill(th, "%d DIAS" % d, Vector2(0, 0), 12, Color(0.05, 0.04, 0.02, 0.85), AMBAR, Color(AMBAR.r, AMBAR.g, AMBAR.b, 0.7), 20.0)
+		var tp := _pill(th, Game.t("%d DIAS") % d, Vector2(0, 0), 12, Color(0.05, 0.04, 0.02, 0.85), AMBAR, Color(AMBAR.r, AMBAR.g, AMBAR.b, 0.7), 20.0)
 		tp.position = Vector2(54 - tp.size.x * 0.5, ROW_H - 20 - 24)
 	# textos
 	var tx := 130.0
 	var tw := W - tx - 12
 	var t1 := _lbl(r, String(g.get("titulo", "PRESENTE")), Vector2(tx, 10), 20, Color.WHITE if not pego else Color(0.8, 0.82, 0.85))
-	_corta(t1, tw)
+	DZUI.cabe(t1, tw, 0.75)
 	var t2 := _lbl(r, PR.nome(it), Vector2(tx, 42), 15, col.lightened(0.25) if not pego else GREY, false, true)
-	_corta(t2, tw)
+	DZUI.cabe(t2, tw, 0.8)
 	DZUI.icon(r, "clock", Vector2(tx, 74), 16, GREY)
-	_lbl(r, PR.quando(int(g.get("quando", 0))), Vector2(tx + 22, 71), 14, GREY, false)
+	var lq := _lbl(r, PR.quando(int(g.get("quando", 0))), Vector2(tx + 22, 71), 14, GREY, false)
 	# NOVO piscando ou o certinho de resgatado (embaixo, à direita, na linha da hora)
+	var dir := W - 34.0
 	if not pego:
 		var nv := _pill(r, "NOVO", Vector2.ZERO, 13, RED, Color.WHITE, Color(1, 0.6, 0.6, 0.8), 24.0)
 		nv.position = Vector2(W - nv.size.x - 10, ROW_H - 36)
 		_pulse(nv)
+		dir = nv.position.x
 	else:
 		var ok := DZUI.icon(r, "check", Vector2(W - 34, ROW_H - 36), 22, VERDE)
 		ok.name = "ok"
+	# a hora não passa por baixo do NOVO (em outras línguas o texto fica maior): letra menor e, se nem assim, "…"
+	var lw := dir - 8.0 - lq.position.x
+	var fq := 14
+	while fq > 11 and lq.get_minimum_size().x > lw:
+		fq -= 1
+		lq.add_theme_font_size_override("font_size", fq)
+		lq.position.y = 71.0 + (14 - fq) * 0.5
+	if lq.get_minimum_size().x > lw:
+		lq.text = PR.quando_curto(int(g.get("quando", 0)))
+	if lq.get_minimum_size().x > lw:
+		_corta(lq, lw)
 	DZUI.hit(r, func(): _pick(id))
 
 func _pick(id: String) -> void:
@@ -461,7 +474,7 @@ func _show() -> void:
 		if perm:
 			chips.append(["PARA SEMPRE", Color(VERDE.r, VERDE.g, VERDE.b, 0.18), VERDE.lightened(0.3), VERDE])
 		else:
-			chips.append(["TEMPORÁRIA · %d DIAS" % d, Color(AMBAR.r, AMBAR.g, AMBAR.b, 0.18), AMBAR.lightened(0.25), AMBAR])
+			chips.append([Game.t("TEMPORÁRIA · %d DIAS") % d, Color(AMBAR.r, AMBAR.g, AMBAR.b, 0.18), AMBAR.lightened(0.25), AMBAR])
 	var made := []
 	var total := 0.0
 	for ch in chips:

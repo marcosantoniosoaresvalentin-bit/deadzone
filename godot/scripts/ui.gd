@@ -36,6 +36,61 @@ static func label(parent: Control, text: String, pos: Vector2, size := 18, col :
 	parent.add_child(l)
 	return l
 
+## texto mais largo que w (em outras línguas os textos ficam maiores): diminui a letra até caber, sem passar de
+## "minimo" do tamanho de antes; se nem assim couber, o rótulo corta com "…" na largura w. A letra menor desce um
+## pouco para continuar na mesma linha (rótulos soltos, fora de contêiner).
+static func cabe(c: Control, w: float, minimo := 0.62, cortar := true) -> void:
+	if c == null or w <= 0.0:
+		return
+	var fs0 := c.get_theme_font_size("font_size")
+	var fs := fs0
+	var lim := maxi(9, int(round(fs0 * minimo)))
+	while fs > lim and largura(c, fs) > w:
+		fs -= 1
+	if fs != fs0:
+		c.add_theme_font_size_override("font_size", fs)
+		if c is Label and not (c.get_parent() is Container) and (c as Label).vertical_alignment == VERTICAL_ALIGNMENT_TOP:
+			c.position.y += (fs0 - fs) * 0.55
+	if cortar and c is Label and largura(c, fs) > w:
+		var l := c as Label
+		l.clip_text = true
+		l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		l.size = Vector2(w, l.size.y)
+
+## largura do texto (já traduzido) de um Label/Button com a letra fs, sem contar corte nem quebra de linha
+## texto com quebra de linha (autowrap) numa caixa de altura h: diminui a letra até todas as linhas caberem
+static func cabe_bloco(l: Label, h: float, minimo := 0.7) -> void:
+	if l == null or l.size.x <= 0.0:
+		return
+	var t := l.atr(l.text) if l.can_auto_translate() else l.text
+	var f: Font = l.get_theme_font("font")
+	var fs0 := l.get_theme_font_size("font_size")
+	var fs := fs0
+	var lim := maxi(9, int(round(fs0 * minimo)))
+	while fs > lim and f.get_multiline_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, l.size.x, fs, -1, TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND).y > h:
+		fs -= 1
+	if fs != fs0:
+		l.add_theme_font_size_override("font_size", fs)
+
+static func largura(c: Control, fs := -1) -> float:
+	var t := String(c.get("text"))
+	if c.can_auto_translate():
+		t = c.atr(t)
+	if c is Label and (c as Label).uppercase:
+		t = t.to_upper()
+	var f: Font = c.get_theme_font("font")
+	if fs < 0:
+		fs = c.get_theme_font_size("font_size")
+	var w := 0.0
+	for ln in t.split("\n"):
+		w = maxf(w, f.get_string_size(ln, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x)
+	if c is Button:
+		var sb := c.get_theme_stylebox("normal")
+		w += (sb.get_margin(SIDE_LEFT) + sb.get_margin(SIDE_RIGHT)) if sb else 0.0
+		if (c as Button).icon:
+			w += (c as Button).icon.get_width() + c.get_theme_constant("h_separation")
+	return w
+
 ## ícones desenhados do jogo (assets/icons/*.svg, brancos; a cor vem de "col")
 static func icon(parent: Control, name: String, pos: Vector2, size: float, col := Color.WHITE) -> TextureRect:
 	var t := TextureRect.new()

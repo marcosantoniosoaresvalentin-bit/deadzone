@@ -19,6 +19,7 @@
 extends Node3D
 
 const MQTT := preload("res://scripts/mqtt.gd")
+const LG := preload("res://scripts/lang.gd")
 const DZItems = preload("res://scripts/items.gd")
 const DZModels = preload("res://scripts/models.gd")
 const DZChute = preload("res://scripts/chute.gd")
@@ -326,6 +327,7 @@ func _peer_state(pid: String, m: Dictionary) -> void:
 	var e: Dictionary = peers.get(pid, {})
 	if e.is_empty():
 		e = _make_peer(pid, m)
+	LG.nome(m.get("n", ""))                  # nome de jogador não se traduz (feed de abates, placar)
 	e.n = String(m.get("n", "Jogador")).substr(0, 18)
 	(e.tag as Label3D).text = e.n
 	e.tpos = Vector3(float(m.x), float(m.y), float(m.z))

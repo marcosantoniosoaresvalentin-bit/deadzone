@@ -425,8 +425,8 @@ func _draw_comms(at: Vector2) -> void:
 		var age := float(now - int(m.t)) / 1000.0
 		var a := clampf((7.0 - age) / 1.0, 0.0, 1.0)
 		var col := _ping_col({"mine": m.mine, "by": m.by}, M)
-		var who := "Você" if m.mine else String(m.by)
-		var txt := String(m.text)
+		var who := Game.t("Você") if m.mine else String(m.by)
+		var txt := Game.t(String(m.text))
 		var tex := _ptex(String(m.get("type", "")))
 		var w := 34.0 + _tw(who + ": " + txt, 14) + 10.0
 		draw_rect(Rect2(at.x, y, w, 26), Color(0.04, 0.05, 0.07, 0.6 * a))
@@ -493,14 +493,14 @@ func _draw_pings3d() -> void:
 		if ptype == "":
 			var ip := "res://assets/icons/loot/%s.png" % key.replace(":", "_")
 			tex = load(ip) if ResourceLoader.exists(ip) else null
-			iname = load("res://scripts/items.gd").label(key)
+			iname = Game.t(load("res://scripts/items.gd").label(key))
 		else:
 			tex = _ptex(ptype)
-			iname = String(main.pings.TYPES[ptype][0])
+			iname = Game.t(String(main.pings.TYPES[ptype][0]))
 			if ptype == "enemy":
 				col = Color(0.95, 0.22, 0.2)
 		var d: float = (player.global_position as Vector3).distance_to(pos)
-		var sub := "%s · %s" % ["Você" if pg.mine else String(pg.by), ("%.1f km" % (d / 1000.0)) if d >= 1000.0 else "%d m" % int(d)]
+		var sub := "%s · %s" % [Game.t("Você") if pg.mine else String(pg.by), Game.dist(d, 1)]
 		var tw := maxf(font.get_string_size(iname, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x, font.get_string_size(sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x)
 		var box := Rect2(sp + Vector2(-(48 + tw) * 0.5 - 6, -50), Vector2(48 + tw + 16, 44))
 		draw_rect(box, Color(0.04, 0.05, 0.06, 0.78))
@@ -583,7 +583,7 @@ func _draw_big() -> void:
 	# nomes dos lugares
 	for pl in PLACES:
 		var q: Vector2 = to.call(float(pl[1]), float(pl[2]))
-		var nm: String = pl[0]
+		var nm: String = Game.t(pl[0])
 		big.draw_string_outline(font, q + Vector2(-80, -8), nm, HORIZONTAL_ALIGNMENT_CENTER, 160, 14, 4, Color(0, 0, 0, 0.75))
 		big.draw_string(font, q + Vector2(-80, -8), nm, HORIZONTAL_ALIGNMENT_CENTER, 160, 14, Color(1, 1, 1, 0.95))
 	# zona

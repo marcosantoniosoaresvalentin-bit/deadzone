@@ -52,7 +52,7 @@ static func info(k: String) -> Dictionary:
 	if BP.BOXES.has(k):
 		var b: Array = BP.BOXES[k]
 		return {"nome": String(b[0]), "img": BP.box_icon(k), "rar": k, "cor": BP.RAR_COL[k],
-			"desc": "Dinheiro de %s a %s" % [BP._num(int(b[1])), BP._num(int(b[2]))], "ordem": 20 + BP.BOX_ORDER.find(k)}
+			"desc": Game.t("Dinheiro de %s a %s") % [BP._num(int(b[1])), BP._num(int(b[2]))], "ordem": 20 + BP.BOX_ORDER.find(k)}
 	if k.begins_with("m:"):
 		var p := k.split(":")
 		if p.size() != 3 or not MS.BOX_REW.has(p[1]):
@@ -68,7 +68,7 @@ static func info(k: String) -> Dictionary:
 			return {}
 		var R: Dictionary = RANK[n]
 		return {"nome": String(R.nome), "img": "res://assets/ui/ranking/caixa_%d.png" % n, "rar": "lendario" if n <= 3 else "epico",
-			"cor": RANK_COR[n], "desc": "%dº lugar do ranking · %s" % [n, conteudo(n)], "ordem": n, "pos": n}
+			"cor": RANK_COR[n], "desc": Game.t("%dº lugar do ranking · %s") % [n, conteudo(n)], "ordem": n, "pos": n}
 	return {}
 
 ## como a caixa 3D fica pintada: {"tinta": Color (sRGB), "metal": 0 a 3}
@@ -89,8 +89,8 @@ static func conteudo(n: int) -> String:
 	if R.is_empty():
 		return ""
 	if int(R.get("dias", 0)) <= 0:
-		return "Skin lendária para sempre + %s Moedas DZ" % BP._num(int(R.dz))
-	return "$ %s + skin lendária por %d dias" % [BP._num(int(R.din)), int(R.dias)]
+		return Game.t("Skin lendária para sempre + %s Moedas DZ") % BP._num(int(R.dz))
+	return Game.t("$ %s + skin lendária por %d dias") % [BP._num(int(R.din)), int(R.dias)]
 
 # ---------------- inventário ----------------
 static func todas() -> Dictionary:

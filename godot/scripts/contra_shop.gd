@@ -148,7 +148,7 @@ static func _money(v: int) -> String:
 	var s := str(absi(v))
 	var out := ""
 	while s.length() > 3:
-		out = "." + s.substr(s.length() - 3) + out
+		out = Game.milhar() + s.substr(s.length() - 3) + out
 		s = s.substr(0, s.length() - 3)
 	return ("-" if v < 0 else "") + s + out
 
@@ -222,22 +222,22 @@ func _name(k: String) -> String:
 
 func _sub(k: String) -> String:
 	if k.begins_with("ammo:"):
-		return "Caixa com %d balas" % _ammo_n(k)
+		return Game.t("Caixa com %d balas") % _ammo_n(k)
 	if DZItems.WEAPONS.has(k):
 		var W: Dictionary = DZItems.WEAPONS[k]
-		return "%s  ·  pente de %d" % [String(DZItems.CAL[W.cal].name), int(W.mag)]
+		return Game.t("%s  ·  pente de %d") % [String(DZItems.CAL[W.cal].name), int(W.mag)]
 	var it: Dictionary = DZItems.ITEMS[k]
 	match String(it.type):
 		"vest", "helmet":
-			return "Proteção nível %d  ·  %d de resistência" % [int(it.lv), int(it.hp)]
+			return Game.t("Proteção nível %d  ·  %d de resistência") % [int(it.lv), int(it.hp)]
 		"bag":
-			return "Mais espaço  ·  nível %d" % int(it.lv)
+			return Game.t("Mais espaço  ·  nível %d") % int(it.lv)
 		"heal":
 			if k == "bandagem":
-				return "%d unidades  ·  +%d de vida cada" % [int(PACK.get(k, 1)), int(it.hp)]
-			return "Recupera %d de vida" % int(it.hp)
+				return Game.t("%d unidades  ·  +%d de vida cada") % [int(PACK.get(k, 1)), int(it.hp)]
+			return Game.t("Recupera %d de vida") % int(it.hp)
 		"boost":
-			return "Energia +%d" % int(it.boost)
+			return Game.t("Energia +%d") % int(it.boost)
 		"throw":
 			return "Arremessável"
 		"shield":
@@ -246,7 +246,7 @@ func _sub(k: String) -> String:
 			return "Troca o pneu furado do carro"
 		"att":
 			if it.has("zoom") and float(it.zoom) >= 2.0:
-				return "Aproximação %dx" % int(it.zoom)
+				return Game.t("Aproximação %dx") % int(it.zoom)
 			return "Encaixa na arma"
 	return ""
 
@@ -464,22 +464,24 @@ func _card(e: Dictionary, pos: Vector2, sz: Vector2) -> void:
 	bl.add_theme_font_override("font", Game.font_title)
 	bl.add_theme_font_size_override("font_size", 13)
 	bl.add_theme_color_override("font_color", Color(0.08, 0.08, 0.08))
-	var bw := bl.get_theme_font("font").get_string_size(bl.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 16
+	var bw := bl.get_theme_font("font").get_string_size(Game.t(bl.text), HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 16
 	var bp := _panel(c, Vector2(10, 10), Vector2(bw, 22), _sb(bd[1], 6))
 	bl.position = Vector2(8, 1)
 	bl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bp.add_child(bl)
 	# quantos restam (loja do mapa)
 	if mode == "br" and int(e.max) > 1:
-		var rl := _label(c, "x%d" % int(e.max), Vector2(sz.x - 52, 100), 16, Color(1, 1, 1, 0.6), true)
+		var rl := _label(c, Game.t("x%d") % int(e.max), Vector2(sz.x - 52, 100), 16, Color(1, 1, 1, 0.6), true)
 		rl.size = Vector2(40, 22)
 		rl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	var nl := _label(c, _name(k), Vector2(14, 134), 21, Color.WHITE, true)
-	nl.size = Vector2(sz.x - 28, 28)
 	nl.clip_text = true
+	nl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	nl.size = Vector2(sz.x - 28, 28)
 	var sl := _label(c, _sub(k), Vector2(14, 164), 15, Color(1, 1, 1, 0.55))
-	sl.size = Vector2(sz.x - 28, 22)
 	sl.clip_text = true
+	sl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	sl.size = Vector2(sz.x - 28, 22)
 	_tex(c, _coin, Vector2(14, 200), Vector2(26, 26))
 	var prl := _label(c, _money(int(e.price)), Vector2(46, 196), 24, YEL, true)
 	# botão de pôr no carrinho (o cartão inteiro responde ao toque)

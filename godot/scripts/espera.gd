@@ -322,6 +322,7 @@ func _podium() -> void:
 		num.position = top + Vector3(0, nm.x, r + 0.04)
 		add_child(num)
 		var tag := Label3D.new()
+		tag.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED     # nome de jogador
 		tag.font = Game.font_body
 		tag.font_size = 56
 		tag.pixel_size = 0.008
@@ -473,7 +474,7 @@ func _process(dt: float) -> void:
 		var s := int(ceilf(net.left()))
 		time_lbl.text = "%02d:%02d" % [s / 60, s % 60]
 		var n: int = net.count()
-		count_lbl.text = "%d JOGADOR%s" % [n, "" if n == 1 else "ES"]
+		count_lbl.text = (Game.t("%d JOGADOR") if n == 1 else Game.t("%d JOGADORES")) % n
 
 ## cama elástica: caiu nela, volta lá para cima (agachado para de pular)
 func _cama(dt: float) -> void:
@@ -681,6 +682,7 @@ func _avatars(dt: float) -> void:
 			OF.apply_shoes(m, String(st.get("sh", "")))
 			OF.apply_acc_code(m, String(st.get("ac", "")))
 			var tag := Label3D.new()
+			tag.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED     # nome de jogador
 			tag.font = Game.font_body
 			tag.font_size = 40
 			tag.pixel_size = 0.005
@@ -994,6 +996,7 @@ func _bubble(id: String, txt: String) -> void:
 		sb.shadow_size = 4
 		box.add_theme_stylebox_override("panel", sb)
 		var lbl := Label.new()
+		lbl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED         # mensagem do jogador
 		lbl.add_theme_font_override("font", Game.font_body)
 		lbl.add_theme_font_size_override("font_size", 19)
 		lbl.add_theme_color_override("font_color", Color(0.08, 0.09, 0.11))

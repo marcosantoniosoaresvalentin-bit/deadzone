@@ -84,7 +84,7 @@ func _ready() -> void:
 ## {name, div ("I".."V"), col, i, lv, next (pontos da próxima; -1 na última)}
 static func tier(pts: int) -> Dictionary:
 	var lv := RTS.nivel(pts)
-	return {"name": String(RANKS.TIERS[RANKS.tier(lv)]), "div": String(RANKS.ROMAN[(lv - 1) % 5]), "col": RANKS.color(lv),
+	return {"name": Game.t(String(RANKS.TIERS[RANKS.tier(lv)])), "div": String(RANKS.ROMAN[(lv - 1) % 5]), "col": RANKS.color(lv),
 		"i": RANKS.tier(lv), "lv": lv, "next": RTS.pts_de(lv + 1) if lv < RTS.MAX else -1}
 
 static func tier_text(pts: int) -> String:
@@ -286,18 +286,19 @@ func _card(parent: Control, pos: Vector2, size: Vector2, col := CARD) -> Panel:
 
 func _center(parent: Control, text: String, y: float, w: float, fs: int, col: Color, title := false, bold := false) -> Label:
 	var l := DZUI.label(parent, text, Vector2(0, y), fs, col, title, bold)
+	l.clip_text = true
+	l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	l.size = Vector2(w, fs + 10)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.clip_text = true
 	return l
 
-func _section(parent: Control, pos: Vector2, text: String) -> void:
+func _section(parent: Control, pos: Vector2, text: String) -> Label:
 	var bar := ColorRect.new()
 	bar.color = YEL
 	bar.position = pos + Vector2(0, 4)
 	bar.size = Vector2(5, 26)
 	parent.add_child(bar)
-	DZUI.label(parent, text, pos + Vector2(14, -2), 26, Color.WHITE, true)
+	return DZUI.label(parent, text, pos + Vector2(14, -2), 26, Color.WHITE, true)
 
 func _icon_btn(parent: Control, pos: Vector2, ic: String, sz: float, cb: Callable) -> void:
 	var h := Control.new()
@@ -383,8 +384,11 @@ func _perfil() -> void:
 	var bio := DZUI.panel(hd, Vector2(154, 104), Vector2(minf(400, W - 520), 30), Color(0, 0, 0, 0.35), 3, Color(1, 1, 1, 0.08))
 	var bt := String(P.get("bio", ""))
 	var bl := DZUI.label(bio, bt if bt != "" else "Sem frase", Vector2(10, 3), 17, Color.WHITE if bt != "" else Color(1, 1, 1, 0.4))
+	bl.clip_text = true   # antes do size (senão o texto traduzido maior estica o Label)
+	bl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	bl.size = Vector2(bio.size.x - 44, 24)
-	bl.clip_text = true
+	if bt == "":
+		DZUI.cabe(bl, bio.size.x - 44, 0.75)   # aviso traduzido maior: letra menor antes de cortar
 	DZUI.icon(bio, "edit", Vector2(bio.size.x - 28, 5), 20, Color(1, 1, 1, 0.6))
 	DZUI.hit(bio, _edit_bio)
 	# nível e amigos (direita, por cima das faixas)
@@ -401,10 +405,11 @@ func _perfil() -> void:
 	ri.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	nb.add_child(ri)
 	var rn := DZUI.label(nb, RANKS.title(plv).to_upper(), Vector2(60, 2), 20, RANKS.color(plv), true)
-	rn.size = Vector2(166, 28)
 	rn.clip_text = true
-	var xl := DZUI.label(nb, "MÁXIMA" if plv >= RANKS.MAX else "%d/%d XP" % [int(pr[0]), int(pr[1])], Vector2(60, 26), 13, GREY, false, true)
-	xl.size = Vector2(164, 18)
+	rn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	rn.size = Vector2(166, 28)
+	var xl := DZUI.label(nb, "MÁXIMA" if plv >= RANKS.MAX else Game.t("%d/%d XP") % [int(pr[0]), int(pr[1])], Vector2(60, 28), 13, GREY, false, true)
+	xl.size = Vector2(164, 16)   # 2 px mais baixo: letras de outras línguas (russo) descem mais que a do título
 	xl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	var xb := DZUI.panel(nb, Vector2(60, 44), Vector2(164, 7), Color(1, 1, 1, 0.14), 4, Color(0, 0, 0, 0))
 	DZUI.panel(xb, Vector2.ZERO, Vector2(164.0 * float(pr[2]), 7), RANKS.color(plv), 4, Color(0, 0, 0, 0))
@@ -424,8 +429,8 @@ func _perfil() -> void:
 	var pts := RTS.pontos()
 	var cs := int(P.get("rank_cs", 0))
 	var ss := season()
-	var cards := [["RANQUE BR", tier(pts), "Pts. %d" % pts, ""], ["RANQUE CONTRA SQUAD", tier(cs), "Pts. %d" % cs, ""],
-		["TEMPORADA ATUAL", {"name": "Temporada %d" % int(ss.n), "div": "", "col": YEL}, "Termina em: %dd %dh" % [int(ss.d), int(ss.h)], "S%d" % int(ss.n)]]
+	var cards := [["RANQUE BR", tier(pts), Game.t("Pts. %d") % pts, ""], ["RANQUE CONTRA SQUAD", tier(cs), Game.t("Pts. %d") % cs, ""],
+		["TEMPORADA ATUAL", {"name": Game.t("Temporada %d") % int(ss.n), "div": "", "col": YEL}, Game.t("Termina em: %dd %dh") % [int(ss.d), int(ss.h)], Game.t("S%d") % int(ss.n)]]
 	for i in 3:
 		var a: Array = cards[i]
 		var c := _card(body, Vector2(i * (cw + 8), y), Vector2(cw, 168))
@@ -472,15 +477,18 @@ func _perfil() -> void:
 	# conquistas (as 5 primeiras: conquistadas primeiro)
 	y += 100.0
 	var cq := _card(body, Vector2(0, y), Vector2(W, 126))
-	_section(cq, Vector2(12, 8), "Conquistas")
-	var ad := DZUI.label(cq, "%d/%d" % [_ach_done(), ACH.size()], Vector2(176, 10), 18, YEL, false, true)
+	var tq := _section(cq, Vector2(12, 8), "Conquistas")
+	# o número vai logo depois do título e "Ver todas" encosta na direita (textos de tamanhos diferentes em cada língua)
+	var ad := DZUI.label(cq, "%d/%d" % [_ach_done(), ACH.size()], Vector2(maxf(176.0, tq.position.x + DZUI.largura(tq) + 14.0), 10), 18, YEL, false, true)
 	ad.size = Vector2(80, 24)
 	var more := Control.new()
-	more.position = Vector2(W - 140, 2)
-	more.size = Vector2(134, 38)
 	cq.add_child(more)
-	DZUI.label(more, "Ver todas", Vector2(0, 7), 17, GREY, false, true)
-	DZUI.icon(more, "next", Vector2(96, 9), 20, GREY)
+	var vt := DZUI.label(more, "Ver todas", Vector2(0, 7), 17, GREY, false, true)
+	var vw := minf(DZUI.largura(vt), 200.0)
+	DZUI.cabe(vt, vw)
+	DZUI.icon(more, "next", Vector2(vw + 4, 9), 20, GREY)
+	more.position = Vector2(W - vw - 34, 2)
+	more.size = Vector2(vw + 28, 38)
 	DZUI.hit(more, func(): show_tab("conq"))
 	var L := ACH.duplicate()
 	L.sort_custom(func(a, b): return int(ach_value(a[4]) >= int(a[5])) > int(ach_value(b[4]) >= int(b[5])))
@@ -489,18 +497,21 @@ func _perfil() -> void:
 		var a: Array = L[i]
 		var done := ach_value(String(a[4])) >= int(a[5])
 		medal(cq, Vector2(i * aw + aw * 0.5 - 28, 38), 56, a[3], done)
-		var an := _center(cq, a[1], 97, aw, 15, Color.WHITE if done else GREY, false, true)
-		an.position.x = i * aw
+		# nome da conquista: letra menor se não couber (os nomes traduzidos se encostavam)
+		var an := _center(cq, a[1], 97, aw - 8, 15, Color.WHITE if done else GREY, false, true)
+		an.position.x = i * aw + 4
+		DZUI.cabe(an, aw - 8, 0.75)
 	# últimas partidas + compartilhar
 	y += 134.0
 	var H: Array = P.get("history", []) if P.get("history", []) is Array else []
 	var rx := 0.0
-	DZUI.label(body, "Últimas", Vector2(0, y + 2), 15, GREY, false, true)
-	DZUI.label(body, "partidas", Vector2(0, y + 20), 15, GREY, false, true)
+	# um texto só em duas linhas (traduzido junto: a ordem das palavras muda em cada língua)
+	DZUI.cabe(DZUI.label(body, "Últimas\npartidas", Vector2(0, y + 2), 15, GREY, false, true), 78)
 	rx = 82.0
 	if H.is_empty():
-		DZUI.label(body, "Nenhuma ainda", Vector2(rx, y + 10), 18, Color(1, 1, 1, 0.4))
-	for i in mini(3, H.size()):
+		DZUI.cabe(DZUI.label(body, "Nenhuma ainda", Vector2(rx, y + 10), 18, Color(1, 1, 1, 0.4)), W - 260 - rx)
+	# só as partidas que cabem antes do botão de compartilhar (a 3ª ficava escondida embaixo dele)
+	for i in mini(mini(3, H.size()), maxi(1, int((W - 258.0 - rx - 132.0) / 140.0) + 1)):
 		var e: Dictionary = H[i]
 		var win := bool(e.get("win", false))
 		var ch := _card(body, Vector2(rx, y), Vector2(132, 44), Color(0.06, 0.065, 0.075, 0.92))
@@ -525,9 +536,9 @@ func _perfil() -> void:
 	sh.size = Vector2(240, 48)
 	body.add_child(sh)
 	DZUI.icon(sh, "send", Vector2(18, 10), 28, Color("15110a"))
-	DZUI.label(sh, "Compartilhar Perfil", Vector2(56, 8), 22, Color("15110a"), true)
+	DZUI.cabe(DZUI.label(sh, "Compartilhar Perfil", Vector2(56, 8), 22, Color("15110a"), true), 174)
 	DZUI.hit(sh, func():
-		DisplayServer.clipboard_set("Deadzone — %s (ID %s) · %s · Ranking da temporada: %s" % [String(P.name), String(P.id),
+		DisplayServer.clipboard_set(Game.t("Deadzone — %s (ID %s) · %s · Ranking da temporada: %s") % [String(P.name), String(P.id),
 			RANKS.title(int(P.level)), tier_text(pts)])
 		_say("Perfil copiado"))
 
@@ -610,11 +621,13 @@ func _stats() -> void:
 		var c := _card(body, Vector2((i % cols) * (cw + 8), 46 + (i / cols) * (ch + 8)), Vector2(cw, ch))
 		DZUI.icon(c, a[0], Vector2(14, 14), 26, YEL)
 		var v := DZUI.label(c, a[2], Vector2(14, ch * 0.38), 32, Color.WHITE, true)
-		v.size = Vector2(cw - 20, 40)
 		v.clip_text = true
+		v.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		v.size = Vector2(cw - 20, 40)
 		var l := DZUI.label(c, a[1], Vector2(50, 15), 15, GREY, false, true)
-		l.size = Vector2(cw - 58, 22)
 		l.clip_text = true
+		l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		l.size = Vector2(cw - 58, 22)
 
 func _short(n: int) -> String:
 	return ("%d mil" % (n / 1000)) if n >= 10000 else str(n)
@@ -623,7 +636,7 @@ func _num(n: int) -> String:
 	var s := str(n)
 	var out := ""
 	while s.length() > 3:
-		out = "." + s.substr(s.length() - 3) + out
+		out = Game.milhar() + s.substr(s.length() - 3) + out
 		s = s.substr(0, s.length() - 3)
 	return s + out
 
@@ -663,11 +676,13 @@ func _hist() -> void:
 		DZUI.label(r, "/%d" % int(e.get("total", 0)), Vector2(24 + pl.get_minimum_size().x, 38), 15, GREY, false, true)
 		var md: String = String(Game.TAB_N.get(String(e.get("tab", "br")), "Battle Royale")) + " · " + String(Game.TEAM_N.get(String(e.get("team", "")), ""))
 		var t1 := DZUI.label(r, ("VITÓRIA  ·  " if win else "") + md, Vector2(130, 10), 20, YEL if win else Color.WHITE, true)
-		t1.size = Vector2(W * 0.4, 28)
 		t1.clip_text = true
+		t1.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		t1.size = Vector2(W * 0.4, 28)
 		var t2 := DZUI.label(r, String(e.get("map", "")), Vector2(131, 42), 15, GREY, false, true)
-		t2.size = Vector2(W * 0.4, 22)
 		t2.clip_text = true
+		t2.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		t2.size = Vector2(W * 0.4, 22)
 		var tm := int(e.get("time", 0))
 		var chips := [["skull", str(int(e.kills))], ["gun", str(int(e.get("dmg", 0)))], ["clock", "%d:%02d" % [tm / 60, tm % 60]]]
 		var x := W * 0.52 + 10
@@ -678,11 +693,11 @@ func _hist() -> void:
 		var ago := now - int(e.get("t", now))
 		var when := "agora"
 		if ago >= 86400:
-			when = "há %d d" % (ago / 86400)
+			when = Game.t("há %d d") % (ago / 86400)
 		elif ago >= 3600:
-			when = "há %d h" % (ago / 3600)
+			when = Game.t("há %d h") % (ago / 3600)
 		elif ago >= 60:
-			when = "há %d min" % (ago / 60)
+			when = Game.t("há %d min") % (ago / 60)
 		var wl := DZUI.label(r, when, Vector2(W - 120, 27), 16, GREY, false, true)
 		wl.size = Vector2(100, 22)
 		wl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -692,7 +707,7 @@ func _conq() -> void:
 	var W := _rw
 	_section(body, Vector2(0, 4), "CONQUISTAS")
 	var n := _ach_done()
-	DZUI.label(body, "%d de %d conquistadas" % [n, ACH.size()], Vector2(210, 10), 17, GREY, false, true)
+	DZUI.label(body, Game.t("%d de %d conquistadas") % [n, ACH.size()], Vector2(210, 10), 17, GREY, false, true)
 	var pb := DZUI.panel(body, Vector2(W - 230, 16), Vector2(230, 10), Color(1, 1, 1, 0.12), 5, Color(0, 0, 0, 0))
 	DZUI.panel(pb, Vector2.ZERO, Vector2(230.0 * n / ACH.size(), 10), YEL, 5, Color(0, 0, 0, 0))
 	var sc := ScrollContainer.new()
@@ -721,11 +736,13 @@ func _conq() -> void:
 		g.add_child(r)
 		medal(r, Vector2(12, 12), 72, a[3], done)
 		var nl := DZUI.label(r, a[1], Vector2(98, 8), 23, YEL if done else Color.WHITE, true)
-		nl.size = Vector2(cw - 110, 30)
 		nl.clip_text = true
+		nl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		nl.size = Vector2(cw - 110, 30)
 		var dl := DZUI.label(r, a[2], Vector2(99, 40), 15, GREY)
-		dl.size = Vector2(cw - 110, 22)
 		dl.clip_text = true
+		dl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		dl.size = Vector2(cw - 110, 22)
 		var bw := cw - 210
 		var bb := DZUI.panel(r, Vector2(99, 72), Vector2(bw, 8), Color(1, 1, 1, 0.12), 4, Color(0, 0, 0, 0))
 		DZUI.panel(bb, Vector2.ZERO, Vector2(bw * clampf(float(v) / goal, 0, 1), 8), YEL if done else Color(1, 1, 1, 0.6), 4, Color(0, 0, 0, 0))
@@ -744,7 +761,7 @@ func _colec() -> void:
 	for id in EM.owned():
 		items.append(["Gestos", EM.LIST[id].name, String(EM.LIST[id].get("rar", "comum")), EM.LIST[id].icon])
 	items.append(["Pet", "Águia de Reconhecimento", "lendario", "res://assets/pet/aguia_icone.png"])
-	DZUI.label(body, "%d itens" % items.size(), Vector2(170, 10), 17, GREY, false, true)
+	DZUI.label(body, Game.t("%d itens") % items.size(), Vector2(170, 10), 17, GREY, false, true)
 	# contagem por categoria
 	var cats := [["Camisas", "shirt"], ["Calçados", "shoe"], ["Gestos", "gesture"], ["Pet", "paw"]]
 	var kw := (W - 3 * 8) / 4.0

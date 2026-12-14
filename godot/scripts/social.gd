@@ -11,6 +11,7 @@ extends Node
 const T := "dz3d/g1/soc/"
 const MAX_TEAM := 4
 const MQTT := preload("res://scripts/mqtt.gd")
+const LG := preload("res://scripts/lang.gd")
 const RT := "dz3d/g1/rank/u/"   # lista pública dos jogadores (nome, foto, patente, visto por último): busca por nome
 
 var mq
@@ -90,6 +91,15 @@ func start() -> void:
 	for k in ["fsent", "blocked", "soc_cfg"]:
 		if not (Game.profile.get(k, null) is Dictionary):
 			Game.profile[k] = {}
+	# nomes guardados (amigos, pedidos, enviados, bloqueados): ficam como estão em qualquer língua
+	for k in ["friends", "fsent", "blocked"]:
+		for id in Game.profile[k]:
+			var v = Game.profile[k][id]
+			if v is Dictionary:
+				LG.nome(v.get("n", ""))
+	for e in requests + inbox:
+		if e is Dictionary:
+			LG.nome(e.get("n", ""))
 	team = {"leader": me, "m": [me]}
 	mq = MQTT.new()
 	mq.name = "MQ"
@@ -151,15 +161,15 @@ func seen_text(id: String) -> String:
 	if d < 120:
 		return "Último online: agora há pouco"
 	if d < 3600:
-		return "Último online: %d min atrás" % (d / 60)
+		return Game.t("Último online: %d min atrás") % (d / 60)
 	if d < 86400:
-		return "Último online: %dh atrás" % (d / 3600)
+		return Game.t("Último online: %dh atrás") % (d / 3600)
 	if d < 30 * 86400:
 		var n := d / 86400
-		return "Último online: %d %s atrás" % [n, "dia" if n == 1 else "dias"]
+		return (Game.t("Último online: %d dia atrás") if n == 1 else Game.t("Último online: %d dias atrás")) % n
 	if d < 365 * 86400:
 		var m := d / (30 * 86400)
-		return "Último online: %d %s atrás" % [m, "mês" if m == 1 else "meses"]
+		return (Game.t("Último online: %d mês atrás") if m == 1 else Game.t("Último online: %d meses atrás")) % m
 	return "Último online: mais de um ano atrás"
 
 ## abre a lista pública de jogadores (para buscar pelo nome)
@@ -366,6 +376,7 @@ func _send(to: String, msg: Dictionary) -> void:
 	mq.publish(T + "u/" + to + "/in", msg)
 
 func _rx(topic: String, d: Dictionary) -> void:
+	LG.nome(d.get("n", ""))                  # nome de jogador não se traduz (lang.gd)
 	if topic.begins_with("dz3d/g1/sess/"):
 		var C: Node = get_tree().root.get_node_or_null("Conta")
 		if C != null and C.has_method("aviso_sessao"):
@@ -791,7 +802,7 @@ func _new_leader(old: String) -> void:
 		_say("A equipe foi desfeita (o dono ficou offline)")
 		return
 	team = {"leader": nl, "m": rest}
-	_say("%s ficou offline. Novo dono: %s" % [String(card(old).get("n", old)), String(card(nl).get("n", nl))])
+	_say(Game.t("%s ficou offline. Novo dono: %s") % [String(card(old).get("n", old)), String(card(nl).get("n", nl))])
 	if nl == me:
 		mq.subscribe(T + "t/" + me)
 		_pub_roster()

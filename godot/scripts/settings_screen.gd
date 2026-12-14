@@ -47,8 +47,18 @@ var _tw: Tween
 var font_b: FontVariation
 var _login: Control = null   # tela de login aberta por cima (tela_login.gd)
 
+var _lang0 := ""
+
+## fechar: se trocou a língua no saguão, o saguão monta de novo na língua nova (textos montados no código)
+func _fechar() -> void:
+	queue_free()
+	var sc := get_tree().current_scene
+	if load("res://scripts/lang.gd").atual != _lang0 and sc and sc.scene_file_path.ends_with("Lobby.tscn"):
+		Game.go_lobby()
+
 func _ready() -> void:
 	layer = 26
+	_lang0 = load("res://scripts/lang.gd").atual
 	font_b = FontVariation.new()
 	font_b.base_font = Game.font_body
 	font_b.variation_opentype = {"wght": 700}
@@ -77,7 +87,7 @@ func _ready() -> void:
 	# fechar (voltar ao lobby)
 	var close := _panel(root, Vector2(vs.x - 84, 18), Vector2(60, 52), Color(0, 0, 0, 0.35), Color(1, 1, 1, 0.2))
 	DZUI.icon(close, "close", Vector2(16, 12), 28)
-	DZUI.hit(close, func(): queue_free())
+	DZUI.hit(close, _fechar)
 	_menu(vs)
 	# as opções rolam quando a seção é maior que a tela
 	bscroll = ScrollContainer.new()
@@ -130,6 +140,7 @@ func _menu(vs: Vector2) -> void:
 		l.add_theme_font_size_override("font_size", 23)
 		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		b.add_child(l)
+		DZUI.cabe(l, b.size.x - l.position.x - 14)
 		DZUI.hit(b, func(): show_section(k))
 		_menu_btns[k] = b
 		y += 74.0
@@ -210,10 +221,9 @@ func show_section(k: String) -> void:
 			_reset()
 		"idioma":
 			_head("Idioma do jogo")
-			_choice("globe", "Idioma", ["Português (Brasil)", "English", "Español"], 0, func(i):
-				if i != 0:
-					_soon()
-					show_section("idioma"))
+			var LG = load("res://scripts/lang.gd")
+			for l in LG.LANGS:
+				_lang_row(String(l[0]), String(l[1]), String(l[0]) == String(LG.atual))
 		"conta":
 			_conta_rows()
 			_head("Conta")
@@ -299,9 +309,32 @@ func _row(icon: String, txt: String) -> Panel:
 	l.add_theme_font_override("font", font_b)
 	l.add_theme_font_size_override("font_size", 22)
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	l.name = "txt"
 	p.add_child(l)
 	_y += 72.0
 	return p
+
+## uma língua por linha, escrita na própria língua (esse nome não se traduz); a escolhida fica em destaque
+## com o visto, e tocar em outra troca a língua do jogo na hora
+func _lang_row(code: String, nome: String, sel: bool) -> void:
+	var p := _panel(body, Vector2(0, _y), Vector2(body.size.x, 66), INK, LINE)
+	DZUI.icon(p, "globe", Vector2(20, 17), 32, Color(0.92, 0.94, 0.96))
+	var l := Label.new()
+	l.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	l.text = nome
+	l.position = Vector2(72, 18)
+	l.add_theme_font_override("font", font_b)
+	l.add_theme_font_size_override("font_size", 22)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_child(l)
+	_y += 72.0
+	if sel:
+		_destaque(p)
+		DZUI.icon(p, "check", Vector2(p.size.x - 58, 17), 32, Color.WHITE)
+	else:
+		DZUI.hit(p, func():
+			load("res://scripts/lang.gd").trocar(code)
+			show_section("idioma"))
 
 ## opções lado a lado (a escolhida fica vermelha e acesa)
 func _choice(icon: String, txt: String, opts: Array, cur: int, cb: Callable) -> void:
@@ -325,7 +358,9 @@ func _choice(icon: String, txt: String, opts: Array, cur: int, cb: Callable) -> 
 		l.add_theme_font_size_override("font_size", 20)
 		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		b.add_child(l)
+		DZUI.cabe(l, w - 12)
 		btns.append(b)
+	DZUI.cabe(p.get_node("txt"), x0 - 82.0)
 	var paint := func(sel: int):
 		for j in btns.size():
 			var sb := StyleBoxFlat.new()
@@ -367,6 +402,7 @@ func _slider(icon: String, txt: String, key: String, store: Dictionary, extra :=
 	sl.value = float(store.get(key, 50))
 	sl.position = Vector2(p.size.x - 500, 18)
 	sl.size = Vector2(410, 30)
+	DZUI.cabe(p.get_node("txt"), sl.position.x - 82.0)
 	var track := StyleBoxFlat.new()
 	track.bg_color = Color(1, 1, 1, 0.12)
 	track.content_margin_top = 4
@@ -523,7 +559,7 @@ func _val_txt(k: String, v) -> String:
 	if k == "fps60":
 		return "60 FPS" if v else "30 FPS"
 	if k == "fps_max":
-		return "%d FPS" % int(v)
+		return Game.t("%d FPS") % int(v)
 	if k in ["show_fps", "auto_pick_on", "auto_gear"]:
 		return "Ligado" if v else "Desligado"
 	if k == "ver_equip":

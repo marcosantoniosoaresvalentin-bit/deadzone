@@ -408,8 +408,9 @@ func _fill_arsenal() -> void:
 		var lb := _label(card, 15)
 		lb.text = DZItems.label(k)
 		lb.position = Vector2(10, 82)
-		lb.size = Vector2(183, 22)
 		lb.clip_text = true
+		lb.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		lb.size = Vector2(183, 22)
 		card.set_meta("tap", func(): world.give(k))
 		ars_grid.add_child(card)
 
@@ -617,8 +618,8 @@ func _draw_kill_dist(vs: Vector2, c: Vector2) -> void:
 	var a := clampf((KD_T - age) / 0.45, 0.0, 1.0) * clampf(age / 0.06, 0.0, 1.0)
 	var pop := 1.0 + 0.3 * (1.0 - smoothstep(0.0, 0.16, age))    # entra um pouco maior e assenta
 	var kind := String(_kd.k)
-	var top: String = KD_TXT.get(kind, "ABATE")
-	var num := "%d m" % roundi(float(_kd.d))
+	var top: String = Game.t(KD_TXT.get(kind, "ABATE"))
+	var num := Game.t("%d m") % roundi(float(_kd.d))
 	var ft: Font = Game.font_title if Game.font_title else font
 	var fs1 := 16
 	var fs2 := 38
@@ -691,8 +692,9 @@ func _row(key: String, text: String, tap: Callable, w: float, sel := false) -> B
 	lb.add_theme_font_size_override("font_size", 15)
 	lb.add_theme_color_override("font_color", Color(1, 1, 1, 0.95))
 	lb.position = Vector2(76, 14)
-	lb.size = Vector2(w - 82, 24)
 	lb.clip_text = true
+	lb.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	lb.size = Vector2(w - 82, 24)
 	lb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(lb)
 	b.set_meta("tap", tap)
@@ -1161,7 +1163,7 @@ func _process_dz(dt: float) -> void:
 		if w != null:
 			id = String(w.id)
 			var cal: String = DZItems.WEAPONS[id].cal
-			txt = ("%d / \u221e" % int(w.mag)) if player.inv.infinite else "%d / %d" % [int(w.mag), player.inv.count("ammo:" + cal)]
+			txt = (Game.t("%d / \u221e") % int(w.mag)) if player.inv.infinite else "%d / %d" % [int(w.mag), player.inv.count("ammo:" + cal)]
 		var on: bool = i == player.inv.hand and gun.throw_key == ""
 		var st: Array = _slot_st[i]
 		if st[0] != id:
@@ -1515,7 +1517,7 @@ func _draw_compass(vs: Vector2) -> void:
 		draw_rect(Rect2(x0 + w * a0, top, w / n + 0.5, h), Color(0.03, 0.035, 0.045, 0.42 * clampf(edge * 2.2 + 0.25, 0.0, 1.0)))
 	var span := w * 0.5 / ppd
 	var d0 := int(floor((head - span) / 5.0)) * 5
-	var names := COMPASS_NAMES
+	var names: Dictionary = COMPASS_NAMES if LG.atual == "pt" else (COMPASS_EO if LG.atual in ["es", "fr"] else COMPASS_EW)
 	var d := d0
 	while d <= head + span:
 		var x := cx + (float(d) - head) * ppd
@@ -1570,6 +1572,9 @@ func _draw_compass(vs: Vector2) -> void:
 	draw_string(font, Vector2(cx - hw * 0.5, hb.position.y + 15), hs, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(1, 1, 1))
 
 const COMPASS_NAMES := {0: "N", 45: "NE", 90: "L", 135: "SE", 180: "S", 225: "SO", 270: "O", 315: "NO"}
+const COMPASS_EO := {0: "N", 45: "NE", 90: "E", 135: "SE", 180: "S", 225: "SO", 270: "O", 315: "NO"}
+const COMPASS_EW := {0: "N", 45: "NE", 90: "E", 135: "SE", 180: "S", 225: "SW", 270: "W", 315: "NW"}
+const LG := preload("res://scripts/lang.gd")
 var _degs := {}
 func _deg_s(d: int) -> String:
 	var t = _degs.get(d)
@@ -1663,7 +1668,7 @@ func _draw_zone(vs: Vector2, z) -> void:
 	if out:
 		var p: Vector3 = player.global_position
 		var d := Vector2(p.x - z.center.x, p.z - z.center.y).length() - float(z.radius)
-		draw_string(font, Vector2(x + 104, y + 8), "%d m" % int(d), HORIZONTAL_ALIGNMENT_LEFT, -1, 20, col)
+		draw_string(font, Vector2(x + 104, y + 8), Game.t("%d m") % int(d), HORIZONTAL_ALIGNMENT_LEFT, -1, 20, col)
 
 ## abates da Vila (canto de cima): mira + nome; amarelo = você derrubou, vermelho = derrubaram você
 func _draw_feed(vs: Vector2) -> void:
@@ -1768,7 +1773,7 @@ func _draw_cs(vs: Vector2, ct) -> void:
 			if bool(e.me):
 				draw_arc(p, 10.0, 0, TAU, 24, Color(1, 1, 1, 0.95), 2.0, true)
 	# meio: rodada e relógio (compra = amarelo, luta = branco)
-	draw_string(font, Vector2(cx - mw * 0.5, top + 20), "R%d" % int(ct.round_n), HORIZONTAL_ALIGNMENT_CENTER, mw, 18, Color(1, 1, 1, 0.7))
+	draw_string(font, Vector2(cx - mw * 0.5, top + 20), Game.t("R%d") % int(ct.round_n), HORIZONTAL_ALIGNMENT_CENTER, mw, 18, Color(1, 1, 1, 0.7))
 	var s := int(ceil(ct.clock()))
 	var tc: Color = YEL if ct.state == "prep" else Color.WHITE
 	draw_string(font, Vector2(cx - mw * 0.5, top + 45), "%d:%02d" % [s / 60, s % 60], HORIZONTAL_ALIGNMENT_CENTER, mw, 26, tc)

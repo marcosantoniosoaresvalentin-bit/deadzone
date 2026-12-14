@@ -30,8 +30,9 @@ func _menu() -> void:
 	DZUI.icon(acc, "id", Vector2(14, 14), 30, YEL)
 	DZUI.label(acc, "CONTA", Vector2(54, 14), 22, Color(1, 1, 1, 0.6), true)
 	var nm := DZUI.label(acc, String(Game.profile.get("name", "")), Vector2(14, 48), 24, Color.WHITE, true)
-	nm.size = Vector2(234, 30)
 	nm.clip_text = true
+	nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	nm.size = Vector2(234, 30)
 	DZUI.label(acc, "ID " + String(Game.profile.get("id", "")), Vector2(14, 80), 22, YEL, true)
 	var y := 246.0
 	for e in [["of", "OFERTAS", "star", ""], ["pac", "PACOTES", "box", ""],
@@ -84,16 +85,18 @@ func _offer_card(parent: Control, o: Dictionary, sz: Vector2) -> void:
 		img.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		c.add_child(img)
 	var nm := DZUI.label(c, String(o.get("name", "")), Vector2(12, sz.y - 126), 22, Color.WHITE, true)
-	nm.size = Vector2(sz.x - 24, 30)
 	nm.clip_text = true
+	nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	nm.size = Vector2(sz.x - 24, 30)
 	var inc := []
 	for i in items:
 		inc.append(String(Outfit.info(String(i)).get("name", "")))
 	if int(o.get("dz", 0)) > 0:
-		inc.append("%s Moedas DZ" % _fmt(int(o.dz)))
+		inc.append(Game.t("%s Moedas DZ") % _fmt(int(o.dz)))
 	var d := DZUI.label(c, " + ".join(inc), Vector2(12, sz.y - 94), 14, Color(1, 1, 1, 0.7))
-	d.size = Vector2(sz.x - 24, 36)
 	d.clip_text = true
+	d.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	d.size = Vector2(sz.x - 24, 36)
 	var pb := _btn(c, Vector2(sz.x * 0.1, sz.y - 56), Vector2(sz.x * 0.8, 46), RED if not own else Color(0.05, 0.13, 0.07, 0.92), Color(1, 0.6, 0.55, 0.85) if not own else Color(0.45, 0.95, 0.5, 0.5), 23)
 	var pl := DZUI.label(pb, "ADQUIRIDO" if own else "R$ " + String(o.get("price", "")), Vector2(0, 5), 28, Color.WHITE if not own else Color(1, 1, 1, 0.6), true)
 	pl.size = Vector2(pb.size.x, 36)

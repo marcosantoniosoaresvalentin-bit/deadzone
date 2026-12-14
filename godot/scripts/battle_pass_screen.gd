@@ -197,7 +197,8 @@ static func sub_of(R: Dictionary) -> String:
 			return BP.TYPE_NAME[R.t] if String(R.t) == "xp" else ""
 		"caixa":
 			return BP.RAR_NAME[R.rar]
-	return "%s %s" % [BP.TYPE_NAME[R.t], BP.RAR_NAME[R.rar]]
+	# a ordem muda com a língua (EPIC OUTFIT): a tradução de "{tipo} {rar}" decide
+	return Game.t("{tipo} {rar}").format({"tipo": Game.t(String(BP.TYPE_NAME[R.t])), "rar": Game.t(String(BP.RAR_NAME[R.rar]))})
 
 # ---------------- montagem ----------------
 func _build() -> void:
@@ -221,7 +222,7 @@ func _build() -> void:
 	var row_h := (H - top_h - bot_h - 16.0 - 3 * 10.0) / 2.0
 	# ---- topo ----
 	var tb := _metal(root, Vector2(8, 8), Vector2(W - 16, top_h))
-	var tt := _label(tb, "TEMPORADA %d: %s" % [int(S.n), String(S.name)], Vector2(22, 12), 32)
+	var tt := _label(tb, Game.t("TEMPORADA %d: %s") % [int(S.n), Game.t(String(S.name))], Vector2(22, 12), 32)
 	var tw := Game.font_title.get_string_size(tt.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 32).x
 	var xb := _button(tb, Vector2(W - 16 - 66, 6), Vector2(58, 52), "", METAL2, Color.WHITE, close)
 	_tex(xb, load("res://assets/icons/close.svg"), Vector2(15, 12), Vector2(28, 28))
@@ -256,7 +257,7 @@ func _build() -> void:
 	_dz_lb = _label(dzb, "0", Vector2(42, 3), 22, GOLD)
 	var nx := W - 16 - 330.0
 	_panel(bb, Vector2(nx - 16, 16), Vector2(2, bot_h - 32), _sb(EDGE, 0))
-	_label(bb, "PRÓXIMA RECOMPENSA", Vector2(nx, 26), 20, Color(0.8, 0.82, 0.85))
+	DZUI.cabe(_label(bb, "PRÓXIMA RECOMPENSA", Vector2(nx, 26), 20, Color(0.8, 0.82, 0.85)), 198, 0.7)
 	_next_lb = _label(bb, "", Vector2(nx, 56), 18, CYAN)
 	_next_lb.size = Vector2(196, 50)
 	_next_lb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -280,7 +281,7 @@ func _track_panel(tr: String, pos: Vector2, sz: Vector2) -> void:
 	_panel(p, Vector2(2, 10), Vector2(4, sz.y - 20), _sb(RED if dead else CYAN, 2))
 	_label(p, "DEAD PASS" if dead else "ZONE PASS", Vector2(22, 10), 34, acc)
 	_diamond(p, Vector2(34, 72), 11, acc)
-	_label(p, "TRILHA PREMIUM" if dead else "TRILHA GRATUITA", Vector2(52, 60), 18, acc.lightened(0.2))
+	DZUI.cabe(_label(p, "TRILHA PREMIUM" if dead else "TRILHA GRATUITA", Vector2(52, 60), 18, acc.lightened(0.2)), 148, 0.7)
 	var cnt := _label(p, "", Vector2(22, 90), 16, Color(0.7, 0.72, 0.75), false)
 	cnt.name = "Cnt"
 	if dead:
@@ -327,16 +328,18 @@ func _card(parent: Control, tr: String, lv: int, pos: Vector2) -> Dictionary:
 	_panel(c, Vector2(8, 40), Vector2(CW - 16, 86), _sb(Color(rc.r, rc.g, rc.b, 0.1), 6))
 	var IC: Array = icon_of(R)
 	var ic := _tex(c, IC[0], Vector2(20, 44), Vector2(CW - 40, 78), IC[1])
-	var nm := _label(c, String(R.name).to_upper(), Vector2(4, 128), 14)
+	var nm := _label(c, Game.tu(String(R.name)), Vector2(4, 128), 14)
 	nm.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	nm.custom_minimum_size = Vector2(CW - 8, 38)
 	nm.size = Vector2(CW - 8, 38)
 	nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	nm.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	nm.add_theme_constant_override("line_spacing", -4)
+	DZUI.cabe_bloco(nm, 42, 0.75)
 	var sb := _label(c, sub_of(R), Vector2(4, 166), 13, rc.lightened(0.25))
 	sb.size = Vector2(CW - 8, 22)
 	sb.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	DZUI.cabe(sb, CW - 8, 0.75)
 	# estados
 	var lock := _tex(c, load("res://assets/icons/lock.svg"), Vector2(CW * 0.5 - 20, 62), Vector2(40, 40))
 	var shade := _panel(c, Vector2.ZERO, Vector2(CW, CH), _sb(Color(0, 0, 0, 0.55), 6))
@@ -356,11 +359,11 @@ func _refresh() -> void:
 	var B := BP.data()
 	var li := BP.level_info()
 	var lv := int(li[0])
-	_lv_lb.text = "NÍV. %d" % lv
+	_lv_lb.text = Game.t("NÍV. %d") % lv
 	_big_lv.text = str(lv)
 	_dz_lb.text = BP._num(int(Game.profile.get("dz", 0)))
 	var maxed := lv >= BP.cap()
-	_xp_lb.text = ("NÍVEL MÁXIMO" if lv >= BP.MAX_LV else ("%s / %s XP" % [BP._num(int(li[1])), BP._num(int(li[2]))])) if not maxed or lv >= BP.MAX_LV else "NÍVEL 100  ·  ATUALIZE PARA O DEAD PASS"
+	_xp_lb.text = ("NÍVEL MÁXIMO" if lv >= BP.MAX_LV else (Game.t("%s / %s XP") % [BP._num(int(li[1])), BP._num(int(li[2]))])) if not maxed or lv >= BP.MAX_LV else "NÍVEL 100  ·  ATUALIZE PARA O DEAD PASS"
 	var k := 1.0 if maxed else clampf(float(li[1]) / float(li[2]), 0.0, 1.0)
 	_bar.size.x = maxf(6.0, (_bar_w - 6.0) * k)
 	(_bar.get_theme_stylebox("panel") as StyleBoxFlat).bg_color = (GOLD if lv > BP.MAX_ZONE else CYAN).darkened(0.2)
@@ -371,7 +374,7 @@ func _refresh() -> void:
 			if int(cd.st) == 2:
 				got += 1
 		var cn: Label = (_rows[tr].panel as Control).get_node("Cnt")
-		cn.text = "%d de %d coletados" % [got, (_rows[tr].cards as Array).size()]
+		cn.text = Game.t("%d de %d coletados") % [got, (_rows[tr].cards as Array).size()]
 	# Dead Pass: comprar / atualizar / ativo
 	for ch in _dead_box.get_children():
 		ch.queue_free()
@@ -394,11 +397,11 @@ func _refresh() -> void:
 		_label(_dead_box, "NÍVEIS 101 A 200", Vector2(0, 44), 16, Color(0.7, 0.72, 0.75), false)
 	# botões de baixo
 	var can_lv := lv < BP.cap()
-	_buy_btn.get_node("L").text = "+1 NÍVEL  ·  %d DZ" % BP.LEVEL_PRICE
+	_buy_btn.get_node("L").text = Game.t("+1 NÍVEL  ·  %d DZ") % BP.LEVEL_PRICE
 	_buy_btn.disabled = not can_lv
 	_buy_btn.modulate.a = 1.0 if can_lv else 0.4
 	var n := BP.claimable()
-	_all_btn.get_node("L").text = "COLETAR TUDO (%d)" % n
+	_all_btn.get_node("L").text = Game.t("COLETAR TUDO (%d)") % n
 	_all_btn.disabled = n == 0
 	_all_btn.modulate.a = 1.0 if n > 0 else 0.4
 	# próxima recompensa
@@ -409,11 +412,11 @@ func _refresh() -> void:
 		_next_lb.text = "TUDO LIBERADO"
 	else:
 		var tr2 := String(nxt.tr)
-		_next_lb.text = "%s NÍV. %d\n%s" % ["DEAD PASS" if tr2 == "dead" else "ZONE PASS", int(nxt.lv), String(nxt.r.name)]
+		_next_lb.text = Game.t("%s NÍV. %d\n%s") % ["DEAD PASS" if tr2 == "dead" else "ZONE PASS", int(nxt.lv), Game.t(String(nxt.r.name))]
 		_next_lb.add_theme_color_override("font_color", GOLD if tr2 == "dead" else CYAN)
 		var IC: Array = icon_of(nxt.r)
 		_tex(_next_ic, IC[0], Vector2(8, 8), _next_ic.size - Vector2(16, 16), IC[1])
-	_time_lb.text = "TERMINA EM %s" % BP.left_text()
+	_time_lb.text = Game.t("TERMINA EM %s") % BP.left_text()
 
 ## estado do cartão (bloqueado / liberado para coletar / coletado) e o visual dele, se já foi montado
 func _state(cd: Dictionary) -> void:
@@ -474,7 +477,7 @@ func _process(dt: float) -> void:
 	_sec += dt
 	if _sec > 1.0:
 		_sec = 0.0
-		_time_lb.text = "TERMINA EM %s" % BP.left_text()
+		_time_lb.text = Game.t("TERMINA EM %s") % BP.left_text()
 	for tr in _rows:
 		var R: Dictionary = _rows[tr]
 		if not _drag.has(tr) and absf(float(R.vel)) > 1.0:
@@ -585,12 +588,12 @@ func _claim_all() -> void:
 func _reward_text(r: Dictionary) -> String:
 	match String(r.t):
 		"din":
-			return "+%s Dinheiro" % BP._num(int(r.n))
+			return Game.t("+%s Dinheiro") % BP._num(int(r.n))
 		"xp":
-			return "+%s XP do passe" % BP._num(int(r.n))
+			return Game.t("+%s XP do passe") % BP._num(int(r.n))
 		"caixa":
-			return "%s guardada no inventário" % String(r.name)
-	return "%s: %s" % [BP.TYPE_NAME[r.t].capitalize(), String(r.name)]
+			return Game.t("%s guardada no inventário") % Game.t(String(r.name))
+	return "%s: %s" % [Game.t(String(BP.TYPE_NAME[r.t]).capitalize()), Game.t(String(r.name))]
 
 func _show_toast(list: Array) -> void:
 	var l: Label = _toast.get_node("L")
@@ -607,10 +610,10 @@ func _show_toast(list: Array) -> void:
 				cx += 1
 		var parts := PackedStringArray()
 		if din > 0:
-			parts.append("+%s Dinheiro" % BP._num(din))
+			parts.append(Game.t("+%s Dinheiro") % BP._num(din))
 		if cx > 0:
-			parts.append("%d caixa%s no inventário" % [cx, "s" if cx > 1 else ""])
-		l.text = "%d prêmios coletados" % list.size() + ("\n" + "  ·  ".join(parts) if parts.size() > 0 else "")
+			parts.append((Game.t("%d caixa no inventário") if cx == 1 else Game.t("%d caixas no inventário")) % cx)
+		l.text = Game.t("%d prêmios coletados") % list.size() + ("\n" + "  ·  ".join(parts) if parts.size() > 0 else "")
 	var IC: Array = icon_of(list[0])
 	ic.texture = IC[0]
 	ic.modulate = IC[1]
@@ -631,7 +634,7 @@ func _ask_dead() -> void:
 	var B := BP.data()
 	if bool(B.dead):
 		return
-	_confirm("DEAD PASS", "Libera a trilha premium da Temporada %d: mais 100 níveis (101 a 200) e todos os prêmios do Dead Pass." % int(S.n),
+	_confirm("DEAD PASS", Game.t("Libera a trilha premium da Temporada %d: mais 100 níveis (101 a 200) e todos os prêmios do Dead Pass.") % int(S.n),
 		BP.DEAD_PRICE, func():
 			if BP.buy_dead():
 				_refresh()
@@ -641,7 +644,7 @@ func _ask_dead() -> void:
 func _ask_level() -> void:
 	if BP.level() >= BP.cap():
 		return
-	_confirm("COMPRAR NÍVEL", "Sobe do nível %d para o %d agora." % [BP.level(), BP.level() + 1], BP.LEVEL_PRICE, func():
+	_confirm("COMPRAR NÍVEL", Game.t("Sobe do nível %d para o %d agora.") % [BP.level(), BP.level() + 1], BP.LEVEL_PRICE, func():
 		var lv0 := BP.level()
 		if BP.buy_levels(1):
 			_refresh()

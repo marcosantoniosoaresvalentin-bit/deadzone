@@ -590,6 +590,7 @@ func _side_btn(pos: Vector2, ic: String, text: String, hot: bool, cb: Callable, 
 	var l := DZUI.label(b, text, Vector2(66, 0), 24, c, true)
 	l.size = Vector2(150, 54)
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	DZUI.cabe(l, 150)
 	if badge:
 		var bd := DZUI.panel(b, Vector2(204, -6), Vector2(18, 18), Color("e53935"), 9, Color(1, 1, 1, 0.8))
 		bd.name = "badge"
@@ -629,6 +630,7 @@ func _tile(pos: Vector2, ic: String, text: String, cb: Callable) -> void:
 	var l := DZUI.label(b, text, Vector2(0, 50), 15, Color.WHITE, true)
 	l.size = Vector2(104, 24)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	DZUI.cabe(l, 100)
 	DZUI.hit(b, cb)
 
 func _refresh() -> void:
@@ -643,9 +645,13 @@ func _refresh() -> void:
 	name_lbl.text = str(p.name)
 	rank_img.texture = RANKS.icon(int(p.level))
 	xp_fill.size.x = 200.0 * float(RANKS.progress(p)[2])
-	coins_lbl.text = str(p.coins)
+	coins_lbl.text = str(int(p.coins))
 	dz_lbl.text = str(int(p.get("dz", 0)))
 	mode_name.text = Game.sel.map
+	mode_name.add_theme_font_size_override("font_size", 26)     # nome comprido (outras línguas): letra menor
+	mode_name.position.y = 6
+	mode_name.clip_text = false
+	DZUI.cabe(mode_name, 200)
 	mode_line.text = Game.mode_line()
 	mode_state.text = ""
 	# equipe: quem não é o dono aperta PRONTO; o dono só inicia quando todos estiverem prontos
@@ -655,7 +661,7 @@ func _refresh() -> void:
 		so.sync_mode()
 		mode_line.text = Game.mode_line()
 		var rc: Array = so.ready_count()
-		mode_state.text = "%d/%d PRONTOS" % [rc[0], rc[1]]
+		mode_state.text = Game.t("%d/%d PRONTOS") % [rc[0], rc[1]]
 		if not so.is_leader():
 			go_lbl.text = "CANCELAR" if so.is_ready(so.me) else "PRONTO"
 		else:
@@ -762,7 +768,7 @@ func _process(dt: float) -> void:
 	search_t += dt
 	var s := int(search_t)
 	go_lbl.text = "CANCELAR"
-	mode_state.text = "PROCURANDO PARTIDA  %02d:%02d" % [s / 60, s % 60]
+	mode_state.text = Game.t("PROCURANDO PARTIDA  %02d:%02d") % [s / 60, s % 60]
 	if Game.sel.tab == "sq" and _q_info.is_empty() and search_t < CS_WAIT:
 		return                                     # Contra Squad: ainda procurando a outra equipe
 	if search_t > 3.0:
@@ -942,10 +948,10 @@ func _team_go(d: Dictionary) -> void:
 	var mp := Baixar.mapa_de(String(d.get("tab", Game.sel.tab)))
 	if mp != "" and not Baixar.ok(mp):
 		# sem o mapa não dá para entrar: fica no saguão e avisa (o dono já tinha sido avisado de quem não tem)
-		_sem_mapa(mp, "A equipe começou a partida, mas você ainda não baixou o mapa %s." % Baixar.nome_mapa(mp))
+		_sem_mapa(mp, Game.t("A equipe começou a partida, mas você ainda não baixou o mapa %s.") % Baixar.nome_mapa(mp))
 		return
 	if String(d.get("tab", Game.sel.tab)) == "br" and bool(d.get("ranked", false)) and not RTS.pode_ranqueada():
-		_sem_nivel("A equipe começou uma Ranqueada, mas você ainda não chegou ao nível %d do Passe." % RTS.NIVEL_RANQ)
+		_sem_nivel(Game.t("A equipe começou uma Ranqueada, mas você ainda não chegou ao nível %d do Passe.") % RTS.NIVEL_RANQ)
 		return
 	if d.has("tab"):
 		Game.sel.tab = String(d.tab)
@@ -986,10 +992,10 @@ func _pedir(ids: Array) -> void:
 ## este celular não tem o mapa: avisa e oferece baixar (já baixando: mostra quanto falta)
 func _sem_mapa(mapa: String, txt := "") -> void:
 	if txt == "":
-		txt = "Você ainda não baixou o mapa %s." % Baixar.nome_mapa(mapa)
+		txt = Game.t("Você ainda não baixou o mapa %s.") % Baixar.nome_mapa(mapa)
 	var e := Baixar.estado(mapa)
 	if e == "baixando":
-		Nuvem.aviso(self, txt + "\nBaixando: %s / %s" % [Nuvem.mb(Baixar.baixado(mapa)), Nuvem.mb(Baixar.tamanho(mapa))])
+		Nuvem.aviso(self, txt + Game.t("\nBaixando: %s / %s") % [Nuvem.mb(Baixar.baixado(mapa)), Nuvem.mb(Baixar.tamanho(mapa))])
 		return
 	if e == "fila":
 		Nuvem.aviso(self, txt + "\nEle já está na fila de downloads.")
@@ -1049,12 +1055,12 @@ func _expulsar(ids: Array, mapa: String, sem_nv: Array = []) -> void:
 			todos.append(id)
 	var linhas := PackedStringArray()
 	if not ids.is_empty():
-		linhas.append("%s ainda não %s o mapa %s." % [_nomes(ids), "baixou" if ids.size() == 1 else "baixaram", Baixar.nome_mapa(mapa)])
+		linhas.append((Game.t("%s ainda não baixou o mapa %s.") if ids.size() == 1 else Game.t("%s ainda não baixaram o mapa %s.")) % [_nomes(ids), Baixar.nome_mapa(mapa)])
 	if not sem_nv.is_empty():
-		linhas.append("%s ainda não %s ao nível %d do Passe para jogar a Ranqueada." % [_nomes(sem_nv),
-			"chegou" if sem_nv.size() == 1 else "chegaram", RTS.NIVEL_RANQ])
+		linhas.append((Game.t("%s ainda não chegou ao nível %d do Passe para jogar a Ranqueada.") if sem_nv.size() == 1
+			else Game.t("%s ainda não chegaram ao nível %d do Passe para jogar a Ranqueada.")) % [_nomes(sem_nv), RTS.NIVEL_RANQ])
 	var um := todos.size() == 1
-	linhas.append("Deseja %s da equipe?" % (("expulsar " + _nomes(todos)) if um else "expulsá-los"))
+	linhas.append((Game.t("Deseja expulsar %s da equipe?") % _nomes(todos)) if um else Game.t("Deseja expulsá-los da equipe?"))
 	var titulo := "MAPA NÃO BAIXADO"
 	if not sem_nv.is_empty():
 		titulo = "RANQUEADA BLOQUEADA" if ids.is_empty() else "NÃO DÁ PARA INICIAR"
@@ -1087,8 +1093,8 @@ func _ranq_check() -> void:
 func _sem_nivel(txt := "") -> void:
 	var f: Array = RTS.falta_ranq()
 	if txt == "":
-		txt = "Na sua primeira temporada, a Ranqueada abre no nível %d do Passe." % int(f[1])
-	Nuvem.pergunta(self, "RANQUEADA BLOQUEADA", txt + "\nVocê está no nível %d de %d. O XP do Passe vem das partidas do Clássico." % [mini(int(f[0]), int(f[1])), int(f[1])], [
+		txt = Game.t("Na sua primeira temporada, a Ranqueada abre no nível %d do Passe.") % int(f[1])
+	Nuvem.pergunta(self, "RANQUEADA BLOQUEADA", txt + Game.t("\nVocê está no nível %d de %d. O XP do Passe vem das partidas do Clássico.") % [mini(int(f[0]), int(f[1])), int(f[1])], [
 		["OK", "check", "hot", Callable()],
 	])
 

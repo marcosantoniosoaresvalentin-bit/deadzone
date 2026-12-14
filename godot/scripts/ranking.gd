@@ -204,7 +204,7 @@ static func _fmt(v: int) -> String:
 	var s := str(absi(v))
 	var out := ""
 	while s.length() > 3:
-		out = "." + s.substr(s.length() - 3) + out
+		out = Game.milhar() + s.substr(s.length() - 3) + out
 		s = s.substr(0, s.length() - 3)
 	return ("-" if v < 0 else "") + s + out
 
@@ -224,11 +224,14 @@ func _box(parent: Control, pos: Vector2, sz: Vector2, col: Color, r := 10, borde
 	return p
 
 ## texto que não passa da largura (corta com reticências)
-func _txt(parent: Control, t: String, pos: Vector2, w: float, sz: int, col: Color, title := true, bold := false) -> Label:
+## (encolhe < 1: antes de cortar, a letra diminui até esse tanto do tamanho — textos maiores em outras línguas)
+func _txt(parent: Control, t: String, pos: Vector2, w: float, sz: int, col: Color, title := true, bold := false, encolhe := 1.0) -> Label:
 	var l := DZUI.label(parent, t, pos, sz, col, title, bold)
 	l.clip_text = true
 	l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	l.size.x = w
+	if encolhe < 1.0:
+		DZUI.cabe(l, w, encolhe)
 	return l
 
 func _pic(parent: Control, pos: Vector2, s: float, k: int, border: Color) -> void:
@@ -353,13 +356,14 @@ func _header() -> void:
 ## temporada: número e nome, quando acaba (com o tempo que falta, ao vivo) e quantos jogadores estão nela
 func _card_temporada() -> void:
 	var card := _box(root, Vector2(16, Y_TEMP), Vector2(_lw, H_TEMP), CARD, 12, Color(YEL.r, YEL.g, YEL.b, 0.35), 1)
-	var t := DZUI.label(card, "TEMPORADA %d" % _s, Vector2(14, 8), 26, YEL, true)
+	var t := DZUI.label(card, Game.t("TEMPORADA %d") % _s, Vector2(14, 8), 26, YEL, true)
 	var x := 14.0 + t.get_minimum_size().x + 10.0
-	_txt(card, RTS.nome_temporada(_s).to_upper(), Vector2(x, 8), _lw - x - 12, 26, Color.WHITE)
+	_txt(card, RTS.nome_temporada(_s).to_upper(), Vector2(x, 8), _lw - x - 12, 26, Color.WHITE, true, false, 0.75)
 	DZUI.icon(card, "clock", Vector2(14, 45), 18, GREY)
 	var d := Time.get_date_dict_from_unix_time(BP.EPOCH + _s * BP.SEASON_DAYS * 86400 - 1)
 	var cd := DZUI.label(card, "", Vector2(40, 42), 16, Color.WHITE, false, true)
-	TS.live(cd, func(): return RTS.falta(), func(tm: String): return "Termina dia %02d/%02d · faltam %s" % [int(d.day), int(d.month), tm])
+	TS.live(cd, func(): return RTS.falta(), func(tm: String): return Game.t("Termina dia %02d/%02d · faltam %s") % [int(d.day), int(d.month), tm])
+	DZUI.cabe(cd, _lw - 52, 0.75)
 	DZUI.icon(card, "friends", Vector2(14, 69), 18, GREY)
 	_ativos_lbl = DZUI.label(card, "", Vector2(40, 66), 16, Color.WHITE, false, true)
 
@@ -394,7 +398,7 @@ func _estado() -> Dictionary:
 func _monta_esq() -> void:
 	var n := _ord.size()
 	if _ativos_lbl:
-		_ativos_lbl.text = "%s %s nesta temporada" % [_fmt(n), "jogador" if n == 1 else "jogadores"]
+		_ativos_lbl.text = (Game.t("%s jogador nesta temporada") if n == 1 else Game.t("%s jogadores nesta temporada")) % _fmt(n)
 	var st := _estado()
 	var sig := JSON.stringify(st)
 	if sig == _esq_sig:
@@ -426,26 +430,26 @@ func _card_patente(st: Dictionary) -> void:
 	ch.size = Vector2(cw, 28)
 	ch.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	ch.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	var nm := _txt(card, RANKS.title(lv).to_upper(), Vector2(x, 28), _lw - x - cw - 20, 30, col.lightened(0.15))
+	var nm := _txt(card, RANKS.title(lv).to_upper(), Vector2(x, 28), _lw - x - cw - 20, 30, col.lightened(0.15), true, false, 0.62)
 	nm.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
 	nm.add_theme_constant_override("outline_size", 6)
-	DZUI.label(card, "%s PONTOS" % _fmt(p), Vector2(x, 68), 20, YEL, true)
+	DZUI.label(card, Game.t("%s PONTOS") % _fmt(p), Vector2(x, 68), 20, YEL, true)
 	var pr := RTS.progresso(p)
 	var bar := _box(card, Vector2(x, 100), Vector2(w, 10), Color(1, 1, 1, 0.1), 5)
 	_box(bar, Vector2.ZERO, Vector2(maxf(10.0, w * float(pr[2])), 10), col, 5)
 	if lv < RTS.MAX:
-		_txt(card, "%s / %s até %s" % [_fmt(int(pr[0])), _fmt(int(pr[1])), RANKS.title(lv + 1)], Vector2(x, 113), w, 13, GREY, false)
+		_txt(card, Game.t("%s / %s até %s") % [_fmt(int(pr[0])), _fmt(int(pr[1])), RANKS.title(lv + 1)], Vector2(x, 113), w, 13, GREY, false, false, 0.8)
 	# embaixo: quanto falta para a última patente (ou a vaga fixa)
 	var ft := RTS.falta_topo(p)
 	var txt := ""
 	var hot := false
 	if ft > 0:
-		txt = "Faltam %s pontos para %s" % [_fmt(ft), RANKS.title(RTS.MAX)]
+		txt = Game.t("Faltam %s pontos para %s") % [_fmt(ft), RANKS.title(RTS.MAX)]
 	elif bool(st.fixo):
-		txt = "VAGA FIXA · %dº LUGAR" % pos
+		txt = Game.t("VAGA FIXA · %dº LUGAR") % pos
 		hot = true
 	else:
-		txt = "%s ALCANÇADO" % RANKS.title(RTS.MAX).to_upper()
+		txt = Game.t("%s ALCANÇADO") % RANKS.title(RTS.MAX).to_upper()
 		hot = true
 	var strip := _box(card, Vector2(10, H_PAT - 36), Vector2(_lw - 20, 28), Color(0.28, 0.2, 0.03, 0.9) if hot else Color(1, 1, 1, 0.06), 6,
 		YEL if hot else LINE, 1)
@@ -453,12 +457,13 @@ func _card_patente(st: Dictionary) -> void:
 	sl.size = Vector2(_lw - 20, 28)
 	sl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	DZUI.cabe(sl, _lw - 24, 0.75)
 
 ## os prêmios por colocação (uma caixa para cada lugar); a minha vaga fixa tem o COLETAR
 func _card_premios(st: Dictionary) -> void:
 	var H := _vs.y - 16.0 - Y_PRE
 	var card := _box(_esq, Vector2(16, Y_PRE), Vector2(_lw, H), CARD, 12, LINE, 1)
-	DZUI.label(card, "PRÊMIOS POR COLOCAÇÃO", Vector2(14, 10), 20, YEL, true)
+	DZUI.cabe(DZUI.label(card, "PRÊMIOS POR COLOCAÇÃO", Vector2(14, 10), 20, YEL, true), _lw - 28, 0.75)
 	var y := 42.0
 	# a colocação final da temporada que acabou
 	var ant: Dictionary = st.ant
@@ -467,15 +472,15 @@ func _card_premios(st: Dictionary) -> void:
 		var pode := pa <= RTS.FIXAS and int(ant.got) == 0
 		var bn := _box(card, Vector2(10, y), Vector2(_lw - 20, 54), Color(0.28, 0.2, 0.03, 0.95) if pode else Color(1, 1, 1, 0.06), 8,
 			YEL if pode else LINE, 2 if pode else 1)
-		DZUI.label(bn, "TEMPORADA %d ENCERRADA" % (_s - 1), Vector2(12, 5), 14, GREY, false, true)
-		DZUI.label(bn, "VOCÊ FICOU EM %dº" % pa, Vector2(12, 22), 22, YEL if pode else Color.WHITE, true)
+		DZUI.label(bn, Game.t("TEMPORADA %d ENCERRADA") % (_s - 1), Vector2(12, 5), 14, GREY, false, true)
+		DZUI.cabe(DZUI.label(bn, Game.t("VOCÊ FICOU EM %dº") % pa, Vector2(12, 22), 22, YEL if pode else Color.WHITE, true), _lw - 44 - (122 if pode else 0), 0.75)
 		if pode:
 			var b := _btn(bn, Vector2(_lw - 20 - 122, 10), Vector2(112, 34), "COLETAR")
 			DZUI.hit(b, func(): _coletar(_s - 1, pa))
 		y += 62.0
 	for i in 2:
 		_txt(card, ["1º a 3º: skin lendária para sempre + Moedas DZ", "4º a 10º: dinheiro + skin lendária por alguns dias"][i],
-			Vector2(14, y + i * 18), _lw - 28, 14, Color(0.88, 0.9, 0.94), false)
+			Vector2(14, y + i * 18), _lw - 28, 14, Color(0.88, 0.9, 0.94), false, false, 0.75)
 	y += 44.0
 	# as 10 caixas
 	var gw := (_lw - 20.0 - 4 * 6.0) / 5.0
@@ -498,7 +503,7 @@ func _card_premios(st: Dictionary) -> void:
 			pu.tween_property(tile, "scale", Vector2.ONE * 1.06, 0.5).set_trans(Tween.TRANS_SINE)
 			pu.tween_property(tile, "scale", Vector2.ONE, 0.5).set_trans(Tween.TRANS_SINE)
 		else:
-			var nl := DZUI.label(tile, "%dº" % n, Vector2(0, gh - 23), 18, col.lightened(0.35) if n <= 3 else Color(0.92, 0.93, 0.95), true)
+			var nl := DZUI.label(tile, Game.t("%dº") % n, Vector2(0, gh - 23), 18, col.lightened(0.35) if n <= 3 else Color(0.92, 0.93, 0.95), true)
 			nl.size = Vector2(gw, 22)
 			nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		if meu and bool(st.fixo) and not pode:
@@ -653,7 +658,8 @@ func _cells(r: Control, e: Dictionary, mine: bool, h: float) -> void:
 		nome = String(e.get("id", "Jogador"))
 	var fixo := bool(e.get("fixo", false))
 	var nw := float(C.tier) - float(C.name) - 12.0
-	_txt(r, nome, Vector2(C.name, cy - (24 if fixo else 15)), nw, 22, YEL if mine else Color.WHITE)
+	var nl := _txt(r, nome, Vector2(C.name, cy - (24 if fixo else 15)), nw, 22, YEL if mine else Color.WHITE)
+	nl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED              # nome de jogador
 	if fixo:
 		var tag := _box(r, Vector2(C.name, cy + 6), Vector2(92, 20), Color(YEL.r, YEL.g, YEL.b, 0.18), 10, Color(YEL.r, YEL.g, YEL.b, 0.7), 1)
 		DZUI.icon(tag, "lock", Vector2(6, 3), 14, YEL)
@@ -726,7 +732,7 @@ func _ajuda() -> void:
 	var m := DZUI.modal(self, "PRÊMIOS DO RANKING")
 	for n in range(1, RTS.FIXAS + 1):
 		var I := CX.info("rk%d" % n)
-		_linha_ajuda(m.list, "res://assets/ui/ranking/caixa_%d.png" % n, "%dº LUGAR · %s" % [n, String(I.nome).to_upper()], CX.conteudo(n),
+		_linha_ajuda(m.list, "res://assets/ui/ranking/caixa_%d.png" % n, Game.t("%dº LUGAR · %s") % [n, Game.tu(String(I.nome))], CX.conteudo(n),
 			(CX.RANK_COR[n] as Color).lightened(0.2))
 
 func _linha_ajuda(list: Control, img: String, t: String, v: String, col: Color) -> void:

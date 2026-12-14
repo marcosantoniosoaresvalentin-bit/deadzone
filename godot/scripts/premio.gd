@@ -166,7 +166,7 @@ func _monta() -> void:
 		if GS.bought(PR.skin(item)) or d <= 0:
 			chips.append(["PARA SEMPRE", Color(0.25, 0.75, 0.4, 0.22), Color(0.6, 1.0, 0.7), Color(0.35, 0.85, 0.5)])
 		else:
-			chips.append(["VALE POR %d DIAS" % d, Color(AMBAR.r, AMBAR.g, AMBAR.b, 0.2), AMBAR.lightened(0.25), AMBAR])
+			chips.append([Game.t("VALE POR %d DIAS") % d, Color(AMBAR.r, AMBAR.g, AMBAR.b, 0.2), AMBAR.lightened(0.25), AMBAR])
 	# os chips lado a lado, centralizados
 	var made := []
 	var total := 0.0

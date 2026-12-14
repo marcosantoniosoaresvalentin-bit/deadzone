@@ -40,7 +40,7 @@ func _ready() -> void:
 	var bw := minf(460.0, vs.x - 28 - 136 - 90)
 	var bar := DZUI.panel(hd, Vector2(136, 100), Vector2(bw, 10), Color(1, 1, 1, 0.12), 5, Color(0, 0, 0, 0))
 	DZUI.panel(bar, Vector2.ZERO, Vector2(maxf(10.0, bw * float(pr[2])), 10), RANKS.color(lv), 5, Color(0, 0, 0, 0))
-	var info := "PATENTE MÁXIMA" if lv >= RANKS.MAX else "%s / %s XP  ·  faltam %s para %s" % [_num(pr[0]), _num(pr[1]),
+	var info := "PATENTE MÁXIMA" if lv >= RANKS.MAX else Game.t("%s / %s XP  ·  faltam %s para %s") % [_num(pr[0]), _num(pr[1]),
 		_num(int(pr[1]) - int(pr[0])), RANKS.title(lv + 1)]
 	var il := DZUI.label(hd, info, Vector2(136, 74), 16, Color.WHITE, false, true)
 	il.size = Vector2(bw + 200, 22)
@@ -88,7 +88,7 @@ func _ready() -> void:
 			var tot := 0
 			for j in range(1, n):
 				tot += RANKS.need(j)
-			var xl := DZUI.label(row, ("%s XP" % _num(tot)) if n > 1 else "INÍCIO", Vector2(cx, rh - 22), 13,
+			var xl := DZUI.label(row, (Game.t("%s XP") % _num(tot)) if n > 1 else "INÍCIO", Vector2(cx, rh - 22), 13,
 				YEL if n == lv else GREY, false, true)
 			xl.size = Vector2(cw, 18)
 			xl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -114,7 +114,7 @@ static func _num(v) -> String:
 	var s := str(int(v))
 	var out := ""
 	while s.length() > 3:
-		out = "." + s.substr(s.length() - 3) + out
+		out = Game.milhar() + s.substr(s.length() - 3) + out
 		s = s.substr(0, s.length() - 3)
 	return s + out
 

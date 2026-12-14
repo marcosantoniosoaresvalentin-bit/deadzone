@@ -69,7 +69,7 @@ static func falta(lista: Array) -> bool:
 
 static func mb(bytes: int) -> String:
 	var v := maxf(bytes / 1048576.0, 0.1 if bytes > 0 else 0.0)
-	return ("%.1f MB" % v).replace(".", ",")
+	return ("%.1f MB" % v).replace(".", Game.decimal())
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)

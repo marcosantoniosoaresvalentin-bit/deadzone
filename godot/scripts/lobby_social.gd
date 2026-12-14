@@ -112,13 +112,13 @@ func _sync_tags() -> void:
 		(tg.find_child("P", true, false) as TextureRect).texture = load("res://assets/ui/fotos/foto_%d.jpg" % clampi(int(c.get("pic", 0)), 0, 7))
 		var rdl := tg.find_child("R", true, false) as Label
 		if id == soc.leader():
-			rdl.text = "DONO  ·  %s" % RANKS.title(int(c.get("lvl", 1)))
+			rdl.text = Game.t("DONO  ·  %s") % RANKS.title(int(c.get("lvl", 1)))
 			rdl.add_theme_color_override("font_color", YEL)
 		elif soc.is_ready(id):
-			rdl.text = "PRONTO  ·  %s" % RANKS.title(int(c.get("lvl", 1)))
+			rdl.text = Game.t("PRONTO  ·  %s") % RANKS.title(int(c.get("lvl", 1)))
 			rdl.add_theme_color_override("font_color", GREEN)
 		else:
-			rdl.text = "AGUARDANDO  ·  %s" % RANKS.title(int(c.get("lvl", 1)))
+			rdl.text = Game.t("AGUARDANDO  ·  %s") % RANKS.title(int(c.get("lvl", 1)))
 			rdl.add_theme_color_override("font_color", Color(0.78, 0.8, 0.82))
 		var sb2: StyleBoxFlat = tg.get_theme_stylebox("panel")
 		sb2.border_color = YEL if id == soc.leader() else Color(1, 1, 1, 0.5)
@@ -151,12 +151,14 @@ func _plate(id: String) -> Panel:
 	fr.add_child(pic)
 	var nl := DZUI.label(p, "", Vector2(68, 4), 22, Color.WHITE, true)
 	nl.name = "N"
-	nl.size = Vector2(124, 30)
 	nl.clip_text = true
+	nl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	nl.size = Vector2(124, 30)
 	var rl := DZUI.label(p, "", Vector2(69, 34), 12, GREEN, false, true)
 	rl.name = "R"
-	rl.size = Vector2(134, 18)
 	rl.clip_text = true
+	rl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	rl.size = Vector2(134, 18)
 	var hit := Control.new()
 	hit.size = Vector2(194, 60)
 	p.add_child(hit)
@@ -260,8 +262,9 @@ func open_card(id: String, near: Control = null) -> void:
 	var bio := String(c.get("bio", ""))
 	if bio != "":
 		var bl := DZUI.label(box, "\"" + bio + "\"", Vector2(114, 96), 14, Color(1, 1, 1, 0.75))
-		bl.size = Vector2(w - 134, 18)
 		bl.clip_text = true
+		bl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		bl.size = Vector2(w - 134, 18)
 	var x := DZUI.panel(box, Vector2(w - 54, 12), Vector2(42, 42), Color(1, 1, 1, 0.08), 21, Color(1, 1, 1, 0.2))
 	DZUI.icon(x, "close", Vector2(11, 11), 20)
 	DZUI.hit(x, close_card)
@@ -275,8 +278,9 @@ func open_card(id: String, near: Control = null) -> void:
 	for i in stats.size():
 		var cell := DZUI.panel(box, Vector2(20 + (i % 3) * 142, 116 + (i / 3) * 86), Vector2(134, 76), Color(1, 1, 1, 0.06), 8, Color(1, 1, 1, 0.1))
 		var v := DZUI.label(cell, stats[i][1], Vector2(10, 6 if i > 0 else 10), 26 if i > 0 else 21, Color.WHITE, true)
-		v.size = Vector2(118, 36)
 		v.clip_text = true
+		v.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		v.size = Vector2(118, 36)
 		if i == 0:                                   # nome da patente: diminui a letra até caber
 			var fs := 21
 			while fs > 12 and Game.font_title.get_string_size(String(stats[i][1]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > 116.0:
@@ -350,8 +354,9 @@ func _action_row(list: Control, id: String, txt: String, ok: Callable, no: Calla
 	DZUI.icon(av, "user", Vector2(9, 9), 30, Color(0.85, 0.9, 0.95))
 	DZUI.hit(av, func(): open_card(id))
 	var l := DZUI.label(p, txt, Vector2(70, 20), 17, Color.WHITE)
-	l.size = Vector2(420, 26)
 	l.clip_text = true
+	l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	l.size = Vector2(420, 26)
 	if ok.is_valid():
 		var a := DZUI.panel(p, Vector2(0, 9), Vector2(48, 48), GREEN, 24, Color(1, 1, 1, 0.3))
 		a.set_anchors_preset(Control.PRESET_TOP_RIGHT)
@@ -425,8 +430,9 @@ func _fill_friends() -> void:
 		DZUI.icon(av, "user", Vector2(9, 9), 30, Color(0.85, 0.9, 0.95) if on else Color(0.5, 0.5, 0.5))
 		DZUI.panel(av, Vector2(36, 36), Vector2(14, 14), GREEN if on else Color(0.45, 0.45, 0.45), 7, Color(0.06, 0.09, 0.12))
 		var nl := DZUI.label(p, String(c.get("n", fid)), Vector2(70, 8), 18, Color.WHITE if on else Color(0.65, 0.65, 0.65), false, true)
-		nl.size = Vector2(300, 24)
 		nl.clip_text = true
+		nl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		nl.size = Vector2(300, 24)
 		DZUI.label(p, (RANKS.title(int(c.get("lvl", 1))) + "  ·  ") + ("Online" if on else "Offline"), Vector2(70, 34), 13, GREEN if on else Color(0.55, 0.55, 0.55))
 		var hit := Control.new()
 		hit.position = Vector2(0, 0)
@@ -457,8 +463,9 @@ func _toast(e: Dictionary) -> void:
 	var av := DZUI.panel(toast, Vector2(10, 12), Vector2(52, 52), Color(0.13, 0.17, 0.22), 26, YEL)
 	DZUI.icon(av, "team" if e.k == "ti" else "user_add", Vector2(10, 10), 32, Color(0.9, 0.92, 0.95))
 	var l := DZUI.label(toast, String(e.n), Vector2(74, 10), 19, Color.WHITE, false, true)
-	l.size = Vector2(250, 24)
 	l.clip_text = true
+	l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	l.size = Vector2(250, 24)
 	DZUI.label(toast, "convite para a equipe" if e.k == "ti" else "pedido de amizade", Vector2(74, 40), 14, Color(0.75, 0.8, 0.85))
 	var a := DZUI.panel(toast, Vector2(332, 14), Vector2(48, 48), GREEN, 24, Color(1, 1, 1, 0.3))
 	DZUI.icon(a, "check", Vector2(10, 10), 28)

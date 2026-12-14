@@ -92,8 +92,8 @@ func _backdrop() -> void:
 	deco.draw.connect(func():
 		var W := _vs.x
 		var H := _vs.y
-		deco.draw_colored_polygon(PackedVector2Array([Vector2(0, H - 150), Vector2(0, H - 118), Vector2(250, H), Vector2(190, H)]), Color(YEL, 0.85))
-		deco.draw_colored_polygon(PackedVector2Array([Vector2(0, H - 96), Vector2(0, H - 84), Vector2(150, H), Vector2(126, H)]), Color(YEL, 0.5))
+		deco.draw_colored_polygon(PackedVector2Array([Vector2(0, H - 150), Vector2(250, H), Vector2(190, H), Vector2(0, H - 118)]), Color(YEL, 0.85))
+		deco.draw_colored_polygon(PackedVector2Array([Vector2(0, H - 96), Vector2(150, H), Vector2(126, H), Vector2(0, H - 84)]), Color(YEL, 0.5))
 		deco.draw_colored_polygon(PackedVector2Array([Vector2(W - 210, 0), Vector2(W - 170, 0), Vector2(W - 250, 84), Vector2(W - 290, 84)]), Color(YEL, 0.8))
 		deco.draw_colored_polygon(PackedVector2Array([Vector2(402, 0), Vector2(432, 0), Vector2(372, 84), Vector2(342, 84)]), Color(YEL, 0.9))
 		var x := -H
@@ -108,8 +108,12 @@ func _header() -> void:
 	DZUI.label(hd, "AMIGOS", Vector2(132, 6), 54, Color.WHITE, true)
 	# meu ID (toque copia)
 	var idp := _slant(root, Vector2(470, 20), Vector2(300, 46), Color(0, 0, 0, 0.55), Color(1, 1, 1, 0.16), 1)
-	DZUI.label(idp, "Seu ID:", Vector2(20, 9), 19, GRAY, false, true)
-	DZUI.label(idp, String(soc.me), Vector2(96, 8), 21, YEL, false, true)
+	var idl := DZUI.label(idp, "Seu ID:", Vector2(20, 9), 19, GRAY, false, true)
+	var idv := DZUI.label(idp, String(soc.me), Vector2(96, 8), 21, YEL, false, true)
+	idv.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	# o texto traduzido empurra o ID (sem passar do ícone de copiar)
+	DZUI.cabe(idl, 244.0 - DZUI.largura(idv) - 28.0, 0.7)
+	idv.position.x = maxf(96.0, 20.0 + DZUI.largura(idl) + 8.0)
 	DZUI.icon(idp, "copy", Vector2(258, 11), 24, Color(1, 1, 1, 0.75))
 	DZUI.hit(idp, func():
 		DisplayServer.clipboard_set(String(soc.me))
@@ -278,15 +282,17 @@ func _footer() -> void:
 	var m := _slant(_foot, Vector2(0, 4), Vector2(mw, 64), Color(0.02, 0.025, 0.03, 0.92), Color(1, 1, 1, 0.12), 1)
 	DZUI.icon(m, ic, Vector2(22, 14), 36, Color(1, 1, 1, 0.8))
 	var l := DZUI.label(m, msg, Vector2(74, 0), 21, Color(1, 1, 1, 0.88), false, true)
+	l.clip_text = true
 	l.size = Vector2(mw - 90, 64)
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	l.clip_text = true
+	DZUI.cabe(l, mw - 90, 0.75)
 	if btn != "":
 		var b := _slant(_foot, Vector2(W - bw, 4), Vector2(bw, 64), YEL, Color(1, 0.96, 0.78), 1)
 		DZUI.icon(b, "team" if tab == "convidar" else ("check" if tab == "pedidos" else ("copy" if tab == "adicionar" else "user_add")), Vector2(28, 14), 36, INKC)
 		var bl := DZUI.label(b, btn, Vector2(74, 0), 28, INKC, true)
 		bl.size = Vector2(bw - 80, 64)
 		bl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		DZUI.cabe(bl, bw - 84, 0.62)
 		DZUI.hit(b, cb)
 
 func _section(txt: String) -> void:
@@ -357,31 +363,31 @@ func _fill() -> void:
 	match tab:
 		"convidar":
 			var ids := _sorted_friends()
-			_section("Seus amigos  (%d online)" % soc.friends().keys().filter(func(x): return soc.status(x) != 0).size())
+			_section(Game.t("Seus amigos  (%d online)") % soc.friends().keys().filter(func(x): return soc.status(x) != 0).size())
 			if ids.is_empty():
 				_empty("Ninguém encontrado" if _q() != "" else "Você ainda não tem amigos. Toque em ADICIONAR para procurar jogadores.")
 			for id in ids:
 				_row(String(id), _btns_invite(String(id)))
 		"amigos":
 			var ids := _sorted_friends()
-			_section("Meus amigos  (%d)" % soc.friends().size())
+			_section(Game.t("Meus amigos  (%d)") % soc.friends().size())
 			if ids.is_empty():
 				_empty("Ninguém encontrado" if _q() != "" else "Você ainda não tem amigos")
 			for id in ids:
 				var fid := String(id)
-				_row(fid, [["EXCLUIR", "close", "dark", func(): _confirm("Excluir %s dos seus amigos?" % _name(fid), "EXCLUIR", func(): soc.remove_friend(fid))],
-					["BLOQUEAR", "lock", "red", func(): _confirm("Bloquear %s? Ele sai dos amigos e não consegue mais falar com você." % _name(fid), "BLOQUEAR", func(): soc.block(fid, _name(fid)))]])
+				_row(fid, [["EXCLUIR", "close", "dark", func(): _confirm(Game.t("Excluir %s dos seus amigos?") % _name(fid), "EXCLUIR", func(): soc.remove_friend(fid))],
+					["BLOQUEAR", "lock", "red", func(): _confirm(Game.t("Bloquear %s? Ele sai dos amigos e não consegue mais falar com você.") % _name(fid), "BLOQUEAR", func(): soc.block(fid, _name(fid)))]])
 		"pedidos":
-			_section("Recebidos  (%d)" % soc.requests.size())
+			_section(Game.t("Recebidos  (%d)") % soc.requests.size())
 			if soc.requests.is_empty():
 				_empty("Nenhum pedido de amizade")
 			for e in soc.requests:
 				var rid := String(e.from)
 				_row(rid, [["ACEITAR", "check", "hot", func(): soc.accept_req(rid)],
 					["RECUSAR", "close", "dark", func(): soc.refuse_req(rid)],
-					["", "lock", "red", func(): _confirm("Bloquear %s?" % _name(rid), "BLOQUEAR", func(): soc.block(rid, _name(rid)))]],
+					["", "lock", "red", func(): _confirm(Game.t("Bloquear %s?") % _name(rid), "BLOQUEAR", func(): soc.block(rid, _name(rid)))]],
 					"Pediu " + _ago(int(e.get("t", 0))))
-			_section("Enviados  (%d)" % soc.sent().size())
+			_section(Game.t("Enviados  (%d)") % soc.sent().size())
 			if soc.sent().is_empty():
 				_empty("Nenhum pedido enviado")
 			for id in soc.sent():
@@ -392,7 +398,7 @@ func _fill() -> void:
 			_fill_add()
 		"recentes":
 			var ids: Array = soc.recents().filter(func(x): return _match(String(x)) and not soc.is_blocked(String(x)))
-			_section("Jogaram com você  (%d)" % ids.size())
+			_section(Game.t("Jogaram com você  (%d)") % ids.size())
 			if ids.is_empty():
 				_empty("Ninguém jogou com você nos últimos 7 dias")
 			for id in ids:
@@ -401,7 +407,7 @@ func _fill() -> void:
 				_row(String(id), b)
 		"bloqueados":
 			var ids: Array = soc.blocked().keys().filter(func(x): return _match(String(x)))
-			_section("Bloqueados  (%d)" % soc.blocked().size())
+			_section(Game.t("Bloqueados  (%d)") % soc.blocked().size())
 			if ids.is_empty():
 				_empty("Ninguém bloqueado")
 			for id in ids:
@@ -425,7 +431,7 @@ func _fill_add() -> void:
 		if up.begins_with("DZ-") and up.length() >= 8 and not ids.has(up) and up != soc.me:
 			ids.push_front(up)
 		ids.sort_custom(func(a, b): return soc.last_seen(a) > soc.last_seen(b))
-		_section("Resultados da busca  (%d)" % ids.size())
+		_section(Game.t("Resultados da busca  (%d)") % ids.size())
 		if ids.is_empty():
 			_empty("Ninguém encontrado com esse nome")
 	else:
@@ -536,8 +542,9 @@ func _row(id: String, btns: Array, extra := "") -> void:
 		bw += (158.0 if String(b[0]) != "" else 64.0) + 10.0
 	var nw := W - 112 - bw - 20
 	var nl := DZUI.label(r, _name(id), Vector2(112, 10), 30, Color.WHITE if st != 0 else Color(0.85, 0.85, 0.85), true)
-	nl.size = Vector2(minf(nw, 300), 38)
 	nl.clip_text = true
+	nl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	nl.size = Vector2(minf(nw, 300), 38)
 	var lvl := int(c.get("lvl", dd.get("lvl", 0)))
 	if lvl > 0:
 		var tw := Game.font_title.get_string_size(nl.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 30).x
@@ -555,14 +562,16 @@ func _row(id: String, btns: Array, extra := "") -> void:
 			nx += 36.0
 		if nx + 60 < 112 + nw:
 			var rl := DZUI.label(r, RANKS.title(lvl), Vector2(nx, 17), 17, RANKS.color(lvl), false, true)
-			rl.size = Vector2(112 + nw - nx, 24)
 			rl.clip_text = true
+			rl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			rl.size = Vector2(112 + nw - nx, 24)
 	# situação / último online
 	DZUI.panel(r, Vector2(113, 61), Vector2(11, 11), col, 6, Color(0, 0, 0, 0))
 	var sl := DZUI.label(r, soc.seen_text(id) + ("   ·   " + extra if extra != "" else ""), Vector2(132, 51), 18,
 		col if st != 0 else Color(0.75, 0.77, 0.8))
-	sl.size = Vector2(nw - 20, 28)
 	sl.clip_text = true
+	sl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	sl.size = Vector2(nw - 20, 28)
 	# toque na foto/nome: cartão do jogador
 	var hit := Control.new()
 	hit.size = Vector2(112 + nw, 96)
@@ -606,9 +615,11 @@ func _btn(parent: Control, pos: Vector2, size: Vector2, text: String, ic: String
 		return p
 	DZUI.icon(p, ic, Vector2(16, 13), 26, fg)
 	var l := DZUI.label(p, text, Vector2(46, 0), 23 if text.length() <= 9 else 19, fg, true)
+	l.clip_text = true
+	l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	l.size = Vector2(size.x - 52, size.y)
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	l.clip_text = true
+	DZUI.cabe(l, size.x - 60)
 	return p
 
 ## painel inclinado (o jeito dos botões do jogo)
@@ -635,10 +646,10 @@ static func _ago(t: int) -> String:
 	if d < 120:
 		return "agora"
 	if d < 3600:
-		return "há %d min" % (d / 60)
+		return Game.t("há %d min") % (d / 60)
 	if d < 86400:
-		return "há %dh" % (d / 3600)
-	return "há %d %s" % [d / 86400, "dia" if d / 86400 == 1 else "dias"]
+		return Game.t("há %dh") % (d / 3600)
+	return (Game.t("há %d dia") if d / 86400 == 1 else Game.t("há %d dias")) % (d / 86400)
 
 # ---------------- ações ----------------
 func _invite(id: String) -> void:
@@ -658,7 +669,7 @@ func _invite_all() -> void:
 			_invite(String(id))
 			room -= 1
 			n += 1
-	_flash("Convite enviado para %d %s" % [n, "amigo" if n == 1 else "amigos"] if n > 0 else "Nenhum amigo online para convidar")
+	_flash((Game.t("Convite enviado para %d amigo") if n == 1 else Game.t("Convite enviado para %d amigos")) % n if n > 0 else "Nenhum amigo online para convidar")
 	_fill()
 
 ## pergunta antes de excluir/bloquear

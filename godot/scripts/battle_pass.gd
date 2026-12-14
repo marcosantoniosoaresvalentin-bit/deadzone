@@ -54,7 +54,7 @@ static func left() -> int:
 
 static func left_text() -> String:
 	var s := maxi(0, left())
-	return "%dD %dH %02dMIN" % [s / 86400, (s % 86400) / 3600, (s % 3600) / 60]
+	return Game.t("%dD %dH %02dMIN") % [s / 86400, (s % 86400) / 3600, (s % 3600) / 60]
 
 ## trilha: {nível: prêmio}. Níveis com prêmio a cada 3-5 níveis (sempre o primeiro e o último);
 ## os itens especiais vão espalhados (o último no fim) e o resto é recheio (dinheiro, caixas, XP).
@@ -105,7 +105,7 @@ static func _track(items: Array, a: int, b: int, salt: int) -> Dictionary:
 		match t:
 			0, 3:
 				var v: int = [500, 1000, 2000][tier] * (2 if dead else 1)
-				out[lv[j]] = {"t": "din", "n": v, "name": "%s Dinheiro" % _num(v), "rar": "comum"}
+				out[lv[j]] = {"t": "din", "n": v, "name": Game.t("%s Dinheiro") % _num(v), "rar": "comum"}
 			1:
 				# caixa um pouco mais simples que a do recheio 2
 				var r1: String = (["comum", "raro", "epico"] if dead else ["comum", "comum", "raro"])[tier]
@@ -123,7 +123,7 @@ static func _num(v: int) -> String:
 	var s := str(v)
 	var out := ""
 	while s.length() > 3:
-		out = "." + s.substr(s.length() - 3) + out
+		out = Game.milhar() + s.substr(s.length() - 3) + out
 		s = s.substr(0, s.length() - 3)
 	return s + out
 

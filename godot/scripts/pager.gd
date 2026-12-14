@@ -448,7 +448,7 @@ static func fmt(n: int) -> String:
 	var s := str(absi(n))
 	var out := ""
 	while s.length() > 3:
-		out = "." + s.substr(s.length() - 3) + out
+		out = Game.milhar() + s.substr(s.length() - 3) + out
 		s = s.substr(0, s.length() - 3)
 	return ("-" if n < 0 else "") + s + out
 
@@ -468,7 +468,7 @@ func _draw_lcd() -> void:
 	if supply.battery() <= 0:
 		# bateria acabou: liga, mas a tela fica preta e sem sinal
 		c.draw_rect(Rect2(0, 0, W, H), Color(0.02, 0.025, 0.02))
-		c.draw_string(ft, Vector2(0, H * 0.5 + 4), "SEM SINAL", HORIZONTAL_ALIGNMENT_CENTER, W, 52, Color(0.92, 0.92, 0.9))
+		c.draw_string(ft, Vector2(0, H * 0.5 + 4), Game.t("SEM SINAL"), HORIZONTAL_ALIGNMENT_CENTER, W, 52, Color(0.92, 0.92, 0.9))
 		_draw_battery(c, ft, Rect2(W - 146, 9, 108, 44))
 		return
 	c.draw_rect(Rect2(0, 0, W, H), LCD_BG)
@@ -483,7 +483,7 @@ func _draw_lcd() -> void:
 		c.draw_rect(Rect2(W - 192 + i * 9, 46 - bh, 6, bh), INK)
 	_draw_battery(c, ft, Rect2(W - 146, 9, 108, 44))
 	c.draw_line(Vector2(14, 58), Vector2(W - 14, 58), INK, 2.0)
-	c.draw_string(ft, Vector2(0, 98), "SALVAR PARCEIRO" if st in ["rev", "rconfirm"] or (st == "msg" and msg_back == "rev") else "CENTRAL DE SUPRIMENTOS", HORIZONTAL_ALIGNMENT_CENTER, W, 30, INK)
+	c.draw_string(ft, Vector2(0, 98), Game.t("SALVAR PARCEIRO" if st in ["rev", "rconfirm"] or (st == "msg" and msg_back == "rev") else "CENTRAL DE SUPRIMENTOS"), HORIZONTAL_ALIGNMENT_CENTER, W, 30, INK)
 	var bal: int = supply.coins()
 	if st == "menu":
 		for i in KINDS.size():
@@ -498,7 +498,7 @@ func _draw_lcd() -> void:
 			var ic: Texture2D = _icons.get(kind)
 			if ic:
 				c.draw_texture_rect(ic, Rect2(26, y + 8, 38, 38), false, ink)
-			c.draw_string(f, Vector2(76, y + 36), "%d. %s" % [i + 1, NAMES[kind]], HORIZONTAL_ALIGNMENT_LEFT, -1, 25, ink)
+			c.draw_string(f, Vector2(76, y + 36), "%d. %s" % [i + 1, Game.t(NAMES[kind])], HORIZONTAL_ALIGNMENT_LEFT, -1, 25, ink)
 			if kind == "rev":
 				# quantos parceiros eliminados e a seta de abrir a lista
 				var nd := _dead().size()
@@ -511,7 +511,7 @@ func _draw_lcd() -> void:
 				c.draw_string(f, Vector2(W - 210, y + 36), ps, HORIZONTAL_ALIGNMENT_RIGHT, 150, 25, ink)
 				_coin(c, Vector2(W - 40, y + 27), 13.0, ink)
 			else:
-				c.draw_string(f, Vector2(W - 230, y + 34), "INDISPONÍVEL", HORIZONTAL_ALIGNMENT_RIGHT, 205, 20, ink)
+				c.draw_string(f, Vector2(W - 230, y + 34), Game.t("INDISPONÍVEL"), HORIZONTAL_ALIGNMENT_RIGHT, 205, 20, ink)
 	elif st == "rev":
 		_draw_rev(c, f, W)
 	else:
@@ -520,28 +520,28 @@ func _draw_lcd() -> void:
 		match st:
 			"confirm":
 				var kind2: String = KINDS[sel]
-				lines = ["CONFIRMAR PEDIDO?", "%s  %s" % [NAMES[kind2], fmt(supply.price(kind2))]]
+				lines = ["CONFIRMAR PEDIDO?", "%s  %s" % [Game.t(NAMES[kind2]), fmt(supply.price(kind2))]]
 			"rconfirm":
-				lines = ["SALVAR %s?" % String(rtg.get("n", "")).to_upper(), "VALOR  %s" % fmt(maxi(0, supply.rev_price(String(rtg.get("id", "")))))]
+				lines = [Game.t("SALVAR %s?") % String(rtg.get("n", "")).to_upper(), Game.t("VALOR  %s") % fmt(maxi(0, supply.rev_price(String(rtg.get("id", "")))))]
 			"wait":
 				lines = ["ENVIANDO PEDIDO", "AGUARDE..."]
 			"msg":
 				lines = msg.duplicate()
 				if String(lines[0]) == "RECARGA":
-					lines[1] = "AGUARDE %d s" % int(ceil(supply.cooldown_left()))
+					lines[1] = Game.t("AGUARDE %d s") % int(ceil(supply.cooldown_left()))
 				elif String(lines[0]) == "AGUARDE" and not rtg.is_empty():
-					lines[1] = "PARA SALVAR DE NOVO  %s" % clock(supply.rev_wait(String(rtg.id)))
+					lines[1] = Game.t("PARA SALVAR DE NOVO  %s") % clock(supply.rev_wait(String(rtg.id)))
 		for i in lines.size():
-			c.draw_string(f, Vector2(0, 170 + i * 54), String(lines[i]), HORIZONTAL_ALIGNMENT_CENTER, W, 34 if (big and i == 0) else 28, INK)
+			c.draw_string(f, Vector2(0, 170 + i * 54), Game.t(String(lines[i])), HORIZONTAL_ALIGNMENT_CENTER, W, 34 if (big and i == 0) else 28, INK)
 		if st == "confirm" or st == "rconfirm":
-			_coin(c, Vector2(W * 0.5 + f.get_string_size(String(lines[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, 28).x * 0.5 + 22, 214), 12.0, INK)
+			_coin(c, Vector2(W * 0.5 + f.get_string_size(Game.t(String(lines[1])), HORIZONTAL_ALIGNMENT_LEFT, -1, 28).x * 0.5 + 22, 214), 12.0, INK)
 		if st == "wait":
 			var tt := Time.get_ticks_msec() / 250
 			for i in 3:
 				c.draw_circle(Vector2(W * 0.5 - 30 + i * 30, 290), 7.0 if i == tt % 3 else 4.0, INK)
 	# saldo
 	c.draw_line(Vector2(14, H - 70), Vector2(W - 14, H - 70), INK, 2.0)
-	var sv := "Saldo: %s" % fmt(bal)
+	var sv := Game.t("Saldo: %s") % fmt(bal)
 	var sw := f.get_string_size(sv, HORIZONTAL_ALIGNMENT_LEFT, -1, 30).x
 	c.draw_string(f, Vector2((W - sw) * 0.5 - 16, H - 26), sv, HORIZONTAL_ALIGNMENT_LEFT, -1, 30, INK)
 	_coin(c, Vector2((W + sw) * 0.5 + 6, H - 36), 14.0, INK)
@@ -555,8 +555,8 @@ static func clock(sec: float) -> String:
 func _draw_rev(c: Control, f: Font, W: float) -> void:
 	var D := _dead()
 	if D.is_empty():
-		c.draw_string(f, Vector2(0, 200), "NENHUM PARCEIRO", HORIZONTAL_ALIGNMENT_CENTER, W, 30, INK)
-		c.draw_string(f, Vector2(0, 244), "ELIMINADO", HORIZONTAL_ALIGNMENT_CENTER, W, 30, INK)
+		c.draw_string(f, Vector2(0, 200), Game.t("NENHUM PARCEIRO"), HORIZONTAL_ALIGNMENT_CENTER, W, 30, INK)
+		c.draw_string(f, Vector2(0, 244), Game.t("ELIMINADO"), HORIZONTAL_ALIGNMENT_CENTER, W, 30, INK)
 		return
 	rsel = clampi(rsel, 0, D.size() - 1)
 	var first := clampi(rsel - 3, 0, maxi(0, D.size() - 4))
@@ -583,7 +583,7 @@ func _draw_rev(c: Control, f: Font, W: float) -> void:
 			nm = nm.substr(0, 12)
 		c.draw_string(f, Vector2(70, y + 36), nm, HORIZONTAL_ALIGNMENT_LEFT, 220, 25, ink)
 		if why == "LIMITE":
-			c.draw_string(f, Vector2(W - 230, y + 34), "ESGOTADO", HORIZONTAL_ALIGNMENT_RIGHT, 205, 22, ink)
+			c.draw_string(f, Vector2(W - 230, y + 34), Game.t("ESGOTADO"), HORIZONTAL_ALIGNMENT_RIGHT, 205, 22, ink)
 		elif why == "ESPERA":
 			c.draw_string(f, Vector2(W - 230, y + 35), clock(supply.rev_wait(id)), HORIZONTAL_ALIGNMENT_RIGHT, 205, 25, ink)
 		else:

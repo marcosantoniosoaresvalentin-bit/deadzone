@@ -38,11 +38,14 @@ static func init() -> void:
 		if a.begins_with("--perfil="):
 			SAVE = "user://perfil_" + a.substr(9) + ".json"
 	_load()
+	load("res://scripts/lang.gd").ligar()        # língua do jogo (antes de qualquer tela com texto)
 	var anton: FontFile = load("res://assets/fonts/Anton-Regular.ttf")
 	font_title = FontVariation.new()
 	font_title.base_font = anton
 	font_title.variation_transform = Transform2D(Vector2(1, 0), Vector2(-0.22, 1), Vector2.ZERO)   # itálico
 	font_body = load("res://assets/fonts/Roboto.ttf")
+	var fb: Array[Font] = [font_body]
+	anton.fallbacks = fb                          # letras que a Anton não tem (russo): Roboto do jogo
 	var th := Theme.new()
 	th.default_font = font_body
 	th.default_font_size = 18
@@ -70,6 +73,36 @@ static func init() -> void:
 	var ct: Node = load("res://scripts/conta.gd").new()
 	ct.name = "Conta"
 	tree().root.add_child.call_deferred(ct)
+
+## texto na língua do jogador (scripts/lang.gd): use nos textos montados (formatos) e nos desenhados
+static func t(s: String) -> String:
+	return String(TranslationServer.translate(s))
+
+## t() em MAIÚSCULAS (no turco, i vira İ)
+static func tu(s: String) -> String:
+	var r := t(s)
+	if TranslationServer.get_locale().begins_with("tr"):
+		r = r.replace("i", "İ").replace("ı", "I")
+	return r.to_upper()
+
+## distância na língua do jogador: "850 m" / "1,25 km" (no russo: м / км)
+static func dist(m: float, casas := 2) -> String:
+	if m >= 1000.0:
+		return t("%s km") % (("%." + str(casas) + "f") % (m / 1000.0)).replace(".", decimal())
+	return t("%d m") % int(m)
+
+## separador decimal da língua (11,2 MB / 11.2 MB)
+static func decimal() -> String:
+	return "." if TranslationServer.get_locale().left(2) == "en" else ","
+
+## separador de milhar da língua (1.500 / 1,500 / 1 500)
+static func milhar() -> String:
+	match TranslationServer.get_locale().left(2):
+		"en":
+			return ","
+		"fr", "ru":
+			return " "
+	return "."
 
 static func tree() -> SceneTree:
 	return Engine.get_main_loop() as SceneTree

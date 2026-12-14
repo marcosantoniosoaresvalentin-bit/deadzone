@@ -88,8 +88,9 @@ func _ready() -> void:
 	b.mouse_filter = Control.MOUSE_FILTER_STOP
 	aviso = Label.new()
 	aviso.position = Vector2(4, CAIXA + 5)
-	aviso.size = Vector2(size.x - 8, 26)
 	aviso.clip_text = true
+	aviso.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	aviso.size = Vector2(size.x - 8, 26)
 	aviso.add_theme_font_size_override("font_size", 17)
 	aviso.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(aviso)

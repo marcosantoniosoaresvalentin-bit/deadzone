@@ -245,6 +245,7 @@ func _side() -> void:
 		b.mouse_filter = Control.MOUSE_FILTER_STOP
 		var ic := DZUI.icon(b, TAB_INFO[t][4], Vector2(22, 21), 42)
 		var l := _lbl(b, TAB_INFO[t][0], Vector2(80, 22), 30, Color.WHITE, true)
+		DZUI.cabe(l, b.size.x - 88, 0.5)
 		var badge := _box(b, Vector2(186, -8), Vector2(30, 30), Color(0.86, 0.12, 0.12), 15, Color(1, 1, 1, 0.9), 2)
 		var bl := _lbl(badge, "", Vector2(0, 2), 17, Color.WHITE, true, 30, HORIZONTAL_ALIGNMENT_CENTER)
 		var tt: String = t
@@ -287,9 +288,29 @@ func _banner(pos: Vector2, sz: Vector2) -> void:
 	var b := _box(_content, pos, sz, Color(0.03, 0.035, 0.045, 0.82), 6, Color(1, 1, 1, 0.1), 1)
 	_box(b, Vector2(0, 0), Vector2(6, sz.y), YEL, 2)
 	var I: Array = TAB_INFO[tab]
-	var t1 := _lbl(b, I[1], Vector2(26, 8), 50, Color.WHITE, true)
-	_lbl(b, I[2], Vector2(26 + t1.get_minimum_size().x + 12, 8), 50, YEL, true)
-	_lbl(b, I[3], Vector2(26, 74), 16, Color(1, 1, 1, 0.85))
+	# título em duas cores: a ordem das palavras vem da tradução ("*" marca a parte amarela)
+	var tls: Array[Label] = []
+	var am := false
+	for seg in Game.t("%s *%s*" % [I[1], I[2]]).split("*"):
+		var s := String(seg).strip_edges()
+		if s != "":
+			var l := _lbl(b, s, Vector2(26, 8), 50, YEL if am else Color.WHITE, true)
+			l.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+			tls.append(l)
+		am = not am
+	var tw := -12.0
+	for l in tls:
+		tw += l.get_minimum_size().x + 12.0
+	var tmax := maxf(sz.x * 0.47, 430.0) - 40.0
+	var fs := 50 if tw <= tmax else maxi(28, int(50.0 * tmax / tw))
+	var tx := 26.0
+	for l in tls:
+		if fs != 50:
+			l.add_theme_font_size_override("font_size", fs)
+			l.position.y = 8.0 + (50 - fs) * 0.6
+		l.position.x = tx
+		tx += l.get_minimum_size().x + 12.0
+	DZUI.cabe(_lbl(b, I[3], Vector2(26, 74), 16, Color(1, 1, 1, 0.85)), maxf(sz.x * 0.47, 430.0) - 36.0)
 	if tab != "c":
 		DZUI.icon(b, "clock", Vector2(26, 106), 24, Color.WHITE)
 		var rl := _lbl(b, "Renova em:", Vector2(58, 104), 19, Color.WHITE)
@@ -435,11 +456,11 @@ func _go() -> void:
 func _claim_mission(i: int) -> void:
 	if MS.claim_mission(tab, i):
 		var st := MS.stars(tab)
-		_say("+ %d ESTRELAS  ·  + %d XP DO PASSE" % [int(MS.missions(tab)[i].stars), int(load("res://scripts/battle_pass.gd").XP_MISSION.get(tab, 0))])
+		_say(Game.t("+ %d ESTRELAS  ·  + %d XP DO PASSE") % [int(MS.missions(tab)[i].stars), int(load("res://scripts/battle_pass.gd").XP_MISSION.get(tab, 0))])
 		_build()
 		for k in 5:
 			if MS.box_state(tab, k) == 1 and st >= MS.BOX_AT[k] and st - int(MS.missions(tab)[i].stars) < MS.BOX_AT[k]:
-				_say("%s LIBERADA" % MS.BOX_NAME[k].to_upper())
+				_say(Game.t("%s LIBERADA") % Game.tu(MS.BOX_NAME[k]))
 
 func _claim_all() -> void:
 	var L := MS.missions(tab)
@@ -453,7 +474,7 @@ func _claim_all() -> void:
 			cx.append([MS.box_kind(tab, k), 1])
 	_build()
 	if stars > 0:
-		_say("+ %d ESTRELAS" % stars)
+		_say(Game.t("+ %d ESTRELAS") % stars)
 	# caixas ganhas: cada uma com ABRIR ou OK (OK deixa no inventário)
 	if not cx.is_empty():
 		load("res://scripts/caixa_tela.gd").fila(self, cx, func(_a): _build())
@@ -615,7 +636,7 @@ func _ov_card(R: Control, pos: Vector2, sz: Vector2, i: int) -> void:
 	else:
 		var f := _box(c, Vector2(0, fy), Vector2(sz.x, 46), Color(1, 1, 1, 0.07), 4)
 		DZUI.icon(f, "lock", Vector2(sz.x * 0.5 - 70, 11), 24, Color(1, 1, 1, 0.75))
-		_lbl(f, "%d estrelas" % MS.BOX_AT[i], Vector2(14, 8), 22, Color(1, 1, 1, 0.75), true, sz.x, HORIZONTAL_ALIGNMENT_CENTER)
+		_lbl(f, Game.t("%d estrelas") % MS.BOX_AT[i], Vector2(14, 8), 22, Color(1, 1, 1, 0.75), true, sz.x, HORIZONTAL_ALIGNMENT_CENTER)
 	DZUI.hit(c, func():
 		_ov_sel = ii
 		_pulse.clear()

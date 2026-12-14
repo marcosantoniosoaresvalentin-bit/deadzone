@@ -46,8 +46,8 @@ func _paint() -> void:
 	var back := DZUI.panel(root, Vector2(16, 12), Vector2(54, 48), Color(1, 1, 1, 0.08), 6)
 	DZUI.icon(back, "back", Vector2(13, 10), 28)
 	DZUI.hit(back, func(): queue_free())
-	DZUI.label(root, "MODO DE", Vector2(84, 12), 34, Color.WHITE, true)
-	DZUI.label(root, "JOGO", Vector2(84 + 132, 12), 34, DZUI.YEL, true)
+	var t1 := DZUI.label(root, "MODO DE", Vector2(84, 12), 34, Color.WHITE, true)
+	DZUI.label(root, "JOGO", Vector2(84 + maxf(132.0, DZUI.largura(t1) + 10.0), 12), 34, DZUI.YEL, true)
 	# abas
 	var x := 320.0
 	for t in TABS:
@@ -61,6 +61,7 @@ func _paint() -> void:
 		var key: String = t[0]
 		b.pressed.connect(func(): _set_tab(key))
 		root.add_child(b)
+		DZUI.cabe(b, b.size.x - 8)
 		x += 194
 	var T := _tab()
 	# cartão do mapa
@@ -103,7 +104,7 @@ func _paint() -> void:
 				rb.disabled = true
 				DZUI.icon(rb, "lock", Vector2(14, 12), 26, Color(1, 1, 1, 0.75))
 		if pode:
-			DZUI.label(side, "Ranqueada vale pontos de patente.\nNormal não mexe na patente.", Vector2(18, 170), 14, Color(0.7, 0.75, 0.8))
+			DZUI.cabe(DZUI.label(side, "Ranqueada vale pontos de patente.\nNormal não mexe na patente.", Vector2(18, 170), 14, Color(0.7, 0.75, 0.8)), 236)
 		else:
 			_cadeado(side)
 	elif T[2].size() > 1:
@@ -144,6 +145,7 @@ func _paint() -> void:
 		fb.position = Vector2(bx + 10, 18)
 		fb.toggled.connect(func(v): fill = v)
 		bar.add_child(fb)
+		DZUI.cabe(fb, bar.size.x - 240 - fb.position.x)
 	var ok := Button.new()
 	ok.text = "CONFIRMAR"
 	ok.position = Vector2(bar.size.x - 230, 12)
@@ -174,11 +176,12 @@ func _cadeado(side: Control) -> void:
 	var t := DZUI.label(c, "", Vector2(12, 48), 14, Color(0.85, 0.88, 0.92))
 	t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART      # (texto depois do tamanho, senão a largura não quebra)
 	t.size = Vector2(210, 100)
-	t.text = "Na sua primeira temporada, a Ranqueada abre no nível %d do Passe. O XP do Passe vem das partidas do Clássico." % need
+	t.text = Game.t("Na sua primeira temporada, a Ranqueada abre no nível %d do Passe. O XP do Passe vem das partidas do Clássico.") % need
+	DZUI.cabe_bloco(t, 106)
 	var bg := DZUI.panel(c, Vector2(12, 160), Vector2(210, 10), Color(1, 1, 1, 0.12), 5, Color(0, 0, 0, 0))
 	if fr > 0.0:
 		DZUI.panel(bg, Vector2.ZERO, Vector2(maxf(10.0, 210.0 * fr), 10), DZUI.YEL, 5, Color(0, 0, 0, 0))
-	DZUI.label(c, "NÍVEL %d / %d" % [mini(lv, need), need], Vector2(12, 178), 16, Color.WHITE, false, true)
+	DZUI.label(c, Game.t("NÍVEL %d / %d") % [mini(lv, need), need], Vector2(12, 178), 16, Color.WHITE, false, true)
 
 func _tab() -> Array:
 	for t in TABS:

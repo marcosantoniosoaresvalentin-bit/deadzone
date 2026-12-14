@@ -145,8 +145,9 @@ func _mapa(id: String, pos: Vector2, sz: Vector2) -> void:
 	foto.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.add_child(foto)
 	Nuvem.cobrir(foto, [id], Callable(), true, 110.0)
-	DZUI.label(p, Baixar.nome_mapa(id).to_upper(), Vector2(16, sz.y - 84), 28, Color.WHITE, true)
-	DZUI.label(p, String(MODOS_MAPA.get(id, "")), Vector2(16, sz.y - 44), 16, GREY, false, true)
+	# o nome não passa por baixo do estado (à direita, na mesma altura)
+	DZUI.cabe(DZUI.label(p, Game.tu(Baixar.nome_mapa(id)), Vector2(16, sz.y - 84), 28, Color.WHITE, true), sz.x - 182)
+	DZUI.cabe(DZUI.label(p, String(MODOS_MAPA.get(id, "")), Vector2(16, sz.y - 44), 16, GREY, false, true), sz.x - 32)
 	var st := DZUI.label(p, "", Vector2(sz.x - 236, sz.y - 78), 20, GREEN, false, true)
 	st.size = Vector2(220, 30)
 	st.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -158,15 +159,15 @@ func _pacote(g: Array, pos: Vector2, sz: Vector2) -> void:
 	var ids := Conteudo.do_grupo(gid)
 	var p := _caixa(pos, sz)
 	DZUI.icon(p, String(g[2]), Vector2(16, 16), 34, YEL)
-	DZUI.label(p, String(g[1]), Vector2(60, 10), 26, Color.WHITE, true)
+	var vx := clampf(sz.x * 0.38, 240.0, 330.0)        # onde começa a vitrine
+	DZUI.cabe(DZUI.label(p, String(g[1]), Vector2(60, 10), 26, Color.WHITE, true), vx - 68)
 	var tot := 0
 	for id in ids:
 		tot += Baixar.tamanho(String(id))
-	DZUI.label(p, "%d skins · %s" % [ids.size(), Nuvem.mb(tot)], Vector2(18, 56), 17, GREY, false, true)
+	DZUI.cabe(DZUI.label(p, Game.t("%d skins · %s") % [ids.size(), Nuvem.mb(tot)], Vector2(18, 56), 17, GREY, false, true), vx - 26)
 	var st := DZUI.label(p, "", Vector2(18, sz.y - 40), 18, GREEN, false, true)
 	_vivos.append([st, func() -> String: return _estado_txt(ids)])
 	# vitrine: as fotos lado a lado
-	var vx := clampf(sz.x * 0.38, 240.0, 330.0)
 	var vit := Control.new()
 	vit.position = Vector2(vx, 8)
 	vit.size = Vector2(sz.x - vx - 8, sz.y - 16)

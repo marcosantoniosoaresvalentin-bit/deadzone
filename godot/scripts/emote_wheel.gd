@@ -83,7 +83,7 @@ func _draw() -> void:
 				draw_texture_rect(t, Rect2(p - Vector2(34, 34), Vector2(68, 68)), false)
 	# nome do emote apontado, no meio
 	if hi >= 0 and hi < slots.size() and String(slots[hi]) != "":
-		var nm: String = EM.LIST[String(slots[hi])].name
+		var nm: String = Game.t(EM.LIST[String(slots[hi])].name)
 		var w := _font.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
 		draw_string(_font, center + Vector2(-w * 0.5, 8), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color.WHITE)
 	else:

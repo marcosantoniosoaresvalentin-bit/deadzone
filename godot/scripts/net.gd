@@ -13,6 +13,7 @@ extends Node3D
 const TOPIC := "dz3d/g1/trn/"
 const URL := "wss://broker.emqx.io:8084/mqtt"
 const DZModels = preload("res://scripts/models.gd")
+const LG := preload("res://scripts/lang.gd")
 const RA = preload("res://scripts/remote_arms.gd")
 
 var player
@@ -150,6 +151,7 @@ func _rx(k: String, m: Dictionary) -> void:
 		var e: Dictionary = peers.get(pid, {})
 		if e.is_empty():
 			e = _make_peer(pid, m)
+		LG.nome(m.get("n", ""))              # nome de jogador não se traduz
 		e.n = String(m.get("n", "Jogador")).substr(0, 18)
 		(e.tag as Label3D).text = e.n
 		e.tpos = Vector3(float(m.get("x", 0)), float(m.get("y", 0)), float(m.get("z", 0)))

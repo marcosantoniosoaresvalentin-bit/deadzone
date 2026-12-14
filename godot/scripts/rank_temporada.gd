@@ -54,7 +54,7 @@ static func falta() -> int:
 
 static func falta_txt() -> String:
 	var s := falta()
-	return "%dD %dH %02dMIN" % [s / 86400, (s % 86400) / 3600, (s % 3600) / 60]
+	return Game.t("%dD %dH %02dMIN") % [s / 86400, (s % 86400) / 3600, (s % 3600) / 60]
 
 # ---------------- patente da temporada ----------------
 ## pontos para chegar na patente lv (a partir de 0)

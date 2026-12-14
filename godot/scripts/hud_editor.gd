@@ -321,8 +321,9 @@ func _loot(n: Control) -> void:
 		_tex(r, _icon(k), Rect2(4, 2, 66, 48))
 		var l := _lbl(r, DZItems.label(k) + String(rows[i][1]), 15, Color(1, 1, 1, 0.95), false, Game.font_body)
 		l.position = Vector2(76, 14)
-		l.size = Vector2(186, 24)
 		l.clip_text = true
+		l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		l.size = Vector2(186, 24)
 
 func _icon(key: String) -> Texture2D:
 	var path := "res://assets/icons/loot/%s.png" % key.replace(":", "_")

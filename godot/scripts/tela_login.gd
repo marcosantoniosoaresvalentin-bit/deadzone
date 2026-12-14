@@ -211,14 +211,14 @@ func _montar(e: String) -> void:
 			msg = _aviso(Vector2(24, 348))
 		"sem_cadastro":
 			_titulo("CONTA SEM CADASTRO")
-			_texto("A conta %s ainda não tem cadastro no Deadzone. Toque em CADASTRAR para criar a sua conta com ela." % _conta())
+			_texto(Game.t("A conta %s ainda não tem cadastro no Deadzone. Toque em CADASTRAR para criar a sua conta com ela.") % _conta())
 			b1 = _botao(Vector2(32, 176), Vector2(W - 64, 74), "CADASTRAR", 1, func(): _se_livre(C.aceitar_cadastro))
 			b2 = _botao(Vector2(32, 264), Vector2(W - 64, 64), "VOLTAR", 2, func(): _se_livre(C.voltar))
 			msg = _aviso(Vector2(24, 340))
 		"ja_cadastrada":
 			var nm := String(C._pend.get("nome_conta", ""))
 			_titulo("CONTA JÁ CADASTRADA")
-			_texto(("Essa conta já está cadastrada com o nome %s. Toque em ENTRAR para jogar." % nm) if nm != ""
+			_texto((Game.t("Essa conta já está cadastrada com o nome %s. Toque em ENTRAR para jogar.") % nm) if nm != ""
 				else "Essa conta já está cadastrada. Toque em ENTRAR para jogar.")
 			b1 = _botao(Vector2(32, 176), Vector2(W - 64, 74), "ENTRAR", 0, func(): _se_livre(C.entrar_existente))
 			b2 = _botao(Vector2(32, 264), Vector2(W - 64, 64), "VOLTAR", 2, func(): _se_livre(C.voltar))
@@ -241,7 +241,7 @@ func _montar(e: String) -> void:
 		"criar_senha":
 			var troca := bool(C._pend.get("trocar", false))
 			_titulo("CRIE UMA SENHA NOVA" if troca else "CRIE UMA SENHA")
-			_texto("O jogo pede essa senha sempre que você entrar. Use letras e números (%d ou mais)." % int(C.SENHA_MIN))
+			_texto(Game.t("O jogo pede essa senha sempre que você entrar. Use letras e números (%d ou mais).") % int(C.SENHA_MIN))
 			senha1 = _campo_senha(Vector2(32, 150), "Senha")
 			senha2 = _campo_senha(Vector2(32, 222), "Repita a senha")
 			senha1.text_submitted.connect(func(_t: String): senha2.grab_focus())
@@ -255,13 +255,14 @@ func _montar(e: String) -> void:
 			_dica()
 		"senha":
 			_titulo("DIGITE SUA SENHA")
-			_texto("Entrando com a conta %s. É a senha que você criou no cadastro." % _conta())
+			_texto(Game.t("Entrando com a conta %s. É a senha que você criou no cadastro.") % _conta())
 			senha1 = _campo_senha(Vector2(32, 150), "Senha")
 			senha1.text_submitted.connect(func(_t: String): _entrar_senha())
 			if C.tem_codigo():
 				var esq := DZUI.label(box, "Esqueci a senha", Vector2(W - 232, 214), 18, Color("ffc933"), false, true)
 				esq.size = Vector2(200, 30)
 				esq.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+				DZUI.cabe(esq, 200, 0.75)
 				DZUI.hit(esq, _esqueci)
 			b1 = _botao(Vector2(32, 252), Vector2(W - 64, 70), "ENTRAR", 1, _entrar_senha)
 			b2 = _botao(Vector2(32, 334), Vector2(W - 64, 54), "VOLTAR", 2, _voltar_nome)
@@ -269,7 +270,7 @@ func _montar(e: String) -> void:
 		"codigo":
 			_titulo("CÓDIGO DO E-MAIL")
 			var para := String(C.cod_email)
-			_texto(("Digite o código de 6 números que enviamos para %s." % para) if para != ""
+			_texto((Game.t("Digite o código de 6 números que enviamos para %s.") % para) if para != ""
 				else "Digite o código de 6 números que enviamos para o e-mail da sua conta Google.")
 			caixas = Caixas.new()
 			caixas.position = Vector2(32, 152)
@@ -294,8 +295,9 @@ func _montar(e: String) -> void:
 
 func _titulo(t: String) -> void:
 	var l := DZUI.label(box, t, Vector2(32, 24), 38, Color.WHITE, true)
-	l.size = Vector2(W - (110.0 if pode_fechar else 64.0), 52)
 	l.clip_text = true
+	l.size = Vector2(W - (110.0 if pode_fechar else 64.0), 52)
+	DZUI.cabe(l, l.size.x, 0.7)
 
 func _texto(t: String) -> void:
 	var tx := Label.new()
@@ -307,6 +309,7 @@ func _texto(t: String) -> void:
 	tx.add_theme_color_override("font_color", Color(0.8, 0.83, 0.86))
 	tx.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_child(tx)
+	DZUI.cabe_bloco(tx, 84, 0.75)
 
 func _aviso(pos: Vector2, alt := 44.0) -> Label:
 	var l := Label.new()
@@ -398,7 +401,7 @@ func _dica() -> void:
 	var t := ""
 	var cor := Color(0.75, 0.78, 0.82)
 	if s1 == "":
-		t = "Letras e números, %d a %d caracteres" % [int(C.SENHA_MIN), int(C.SENHA_MAX)]
+		t = Game.t("Letras e números, %d a %d caracteres") % [int(C.SENHA_MIN), int(C.SENHA_MAX)]
 	else:
 		t = String(C.senha_invalida(s1))
 		if t != "":
@@ -548,6 +551,8 @@ func _dinamico() -> void:
 				msg.text = "Não chegou? Confira a pasta Spam do seu e-mail. Se estiver lá, marque que não é spam."
 				cor = Color(1, 0.84, 0.45)
 	msg.add_theme_color_override("font_color", cor)
+	msg.add_theme_font_size_override("font_size", 17)          # (texto maior em outras línguas: letra menor)
+	DZUI.cabe_bloco(msg, msg.size.y + 8, 0.75)
 	var ocupado := _ocupado()
 	var falta: bool = (campo != null and not campo.pode()) or (caixas != null and caixas.texto().length() < 6)
 	if senha1 != null:
@@ -563,7 +568,7 @@ func _bemvindo() -> void:
 	if _etapa == "":
 		_montar("inicio")
 	if msg:
-		msg.text = "Bem-vindo, %s!" % String(Game.profile.get("name", ""))
+		msg.text = Game.t("Bem-vindo, %s!") % String(Game.profile.get("name", ""))
 		msg.add_theme_color_override("font_color", Color(0.55, 0.95, 0.6))
 	for b in [b1, b2]:
 		if b:
@@ -596,7 +601,10 @@ func _process(dt: float) -> void:
 	box.position.y = lerpf(box.position.y, alvo, minf(1.0, dt * 12.0))
 	if reenviar != null:
 		var falta := float(C.cod_reenviar) - float(C._agora())
-		var t := "REENVIAR EM %d s" % maxi(1, ceili(falta - 0.05)) if falta > 0.0 else "REENVIAR CÓDIGO"
+		var t := Game.t("REENVIAR EM %d s") % maxi(1, ceili(falta - 0.05)) if falta > 0.0 else "REENVIAR CÓDIGO"
 		if reenviar.text != t:
 			reenviar.text = t
 			reenviar.modulate.a = 0.5 if falta > 0.0 else 1.0
+			reenviar.add_theme_font_size_override("font_size", 18)       # (outras línguas: letra menor se não couber)
+			reenviar.position.y = 240.0
+			DZUI.cabe(reenviar, 250.0, 0.75)
