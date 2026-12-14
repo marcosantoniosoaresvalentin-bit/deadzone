@@ -1,18 +1,17 @@
-/**
- * DEADZONE: serviço do código de 6 números por e-mail (Google Apps Script, app da Web).
- *
- * O jogo manda um POST com JSON {acao, token, codigo}. O token é o da conta do jogador no Firebase do jogo: o serviço
- * pergunta ao Firebase de quem ele é (accounts:lookup) e usa o e-mail da conta Google dessa pessoa. Ninguém escolhe
- * para onde o código vai.
- *   acao "enviar":   sorteia o código, manda para o e-mail da conta e responde {ok: true, email: "an•••@gmail.com"}
- *   acao "conferir": {ok: true} se o código bate (e ele deixa de valer); senão {ok: false, erro: ...}
- * Erros (o jogo mostra a mensagem certa para cada um): "conta" (token ruim ou vencido), "espere" (+ s: segundos),
- * "limite" (muitos códigos na hora), "cota" (o Google não deixa mandar mais e-mails hoje), "codigo" (+ resta),
- * "vencido", "tentativas", "envio", "ocupado", "pedido".
- * Só o resumo do código fica guardado, por 10 minutos, no cache deste script. Nada mais é guardado.
- *
- * Como publicar: veja https://marcosantoniosoaresvalentin-bit.github.io/deadzone/codigo.html
- */
+// DEADZONE: serviço do código de 6 números por e-mail (Google Apps Script, app da Web).
+//
+// O jogo manda um POST com JSON {acao, token, codigo}. O token é o da conta do jogador no Firebase do jogo: o serviço
+// pergunta ao Firebase de quem ele é (accounts:lookup) e usa o e-mail da conta Google dessa pessoa. Ninguém escolhe
+// para onde o código vai.
+//   acao "enviar":   sorteia o código, manda para o e-mail da conta e responde {ok: true, email: "an•••@gmail.com"}
+//   acao "conferir": {ok: true} se o código bate (e ele deixa de valer); senão {ok: false, erro: ...}
+// Erros (o jogo mostra a mensagem certa para cada um): "conta" (token ruim ou vencido), "espere" (+ s: segundos),
+// "limite" (muitos códigos na hora), "cota" (o Google não deixa mandar mais e-mails hoje), "codigo" (+ resta),
+// "vencido", "tentativas", "envio", "ocupado", "pedido".
+// Só o resumo do código fica guardado, por 10 minutos, no cache deste script. Nada mais é guardado.
+// O visual do e-mail vem do site do jogo (servidor/email.html): para mudar o visual não precisa mexer aqui.
+//
+// Como publicar: veja https://marcosantoniosoaresvalentin-bit.github.io/deadzone/codigo.html
 
 // chave pública do Firebase do jogo (a mesma do site e do jogo; em duas partes só para o alarme do GitHub não disparar)
 var CHAVE = "AIzaSyBBeQPtkKb2K1aH" + "-Ck_7FVYYBSnV-sFU6M";
@@ -20,6 +19,9 @@ var VALE = 600;        // segundos que o código vale
 var ESPERA = 45;       // segundos entre um código e outro da mesma conta
 var POR_HORA = 6;      // códigos por hora para a mesma conta
 var TENTATIVAS = 5;    // tentativas erradas por código
+// visual do e-mail no site do jogo: fica 15 minutos no cache; se o site não responder, vai o visual simples daqui
+var MODELO_URL = "https://marcosantoniosoaresvalentin-bit.github.io/deadzone/servidor/email.html";
+var MODELO_CACHE = 900;
 
 function doPost(e) {
   var q = {};
@@ -163,24 +165,47 @@ function esconder(email) {
 function mandar(email, codigo) {
   var texto = "Seu código do DEADZONE: " + codigo + "\n\n" +
     "Digite esses 6 números no jogo. O código vale por 10 minutos e só funciona uma vez.\n\n" +
-    "Se não foi você que pediu, alguém pode estar tentando entrar na sua conta: não passe este código para ninguém.";
-  var digitos = codigo.split("").map(function (c) {
-    return '<span style="display:inline-block;width:42px;height:54px;line-height:54px;margin:0 3px;background:#0f1114;' +
-      'border:2px solid #3a3f48;border-radius:8px;font-size:30px;font-weight:800;color:#ffffff">' + c + "</span>";
-  }).join("");
-  var html =
-    '<div style="background:#15171b;padding:28px 12px;font-family:Arial,Helvetica,sans-serif">' +
-    '<div style="max-width:460px;margin:0 auto;background:#1d2026;border:1px solid #2c3038;border-top:5px solid #e01a1f;' +
-    'border-radius:10px;padding:26px 20px;text-align:center;color:#e9ecef">' +
-    '<div style="font-size:28px;font-weight:900;font-style:italic;letter-spacing:1px;color:#ffffff">DEADZONE</div>' +
-    '<p style="font-size:17px;margin:18px 0 14px">Seu código para entrar no jogo:</p>' +
-    '<div style="white-space:nowrap">' + digitos + "</div>" +
-    '<p style="font-size:15px;color:#c3c8cf;margin:18px 0 0">Digite esses 6 números no jogo. O código vale por 10 minutos ' +
-    "e só funciona uma vez.</p>" +
-    '<p style="font-size:13px;color:#9aa1aa;margin:16px 0 0">Se não foi você que pediu, alguém pode estar tentando entrar ' +
-    "na sua conta: não passe este código para ninguém.</p>" +
-    "</div></div>";
+    "Não foi você que pediu? Alguém pode estar tentando entrar na sua conta: não passe este código para ninguém.";
+  var html = modelo().split("{{CODIGO}}").join(codigo);
+  for (var i = 0; i < 6; i++) html = html.split("{{D" + (i + 1) + "}}").join(codigo.charAt(i));
   MailApp.sendEmail({ to: email, subject: codigo + " é o seu código do DEADZONE", body: texto, htmlBody: html, name: "DEADZONE" });
+}
+
+// o visual do e-mail: o do site do jogo (guardado no cache por um tempo) ou, se o site falhar, o simples daqui
+function modelo() {
+  var cache = CacheService.getScriptCache();
+  var m = cache.get("modelo");
+  if (m) return m === "-" ? modeloSimples() : m;
+  m = "";
+  try {
+    var r = UrlFetchApp.fetch(MODELO_URL, { muteHttpExceptions: true });
+    var t = r.getResponseCode() === 200 ? String(r.getContentText()) : "";
+    var tem = t.length < 60000 && t.indexOf("{{CODIGO}}") >= 0;
+    for (var i = 1; i <= 6; i++) tem = tem && t.indexOf("{{D" + i + "}}") >= 0;
+    if (tem) m = t;
+  } catch (x) {
+    console.error("visual do e-mail não veio do site: " + x);
+  }
+  cache.put("modelo", m || "-", m ? MODELO_CACHE : 300);   // site fora do ar: tenta de novo daqui a 5 minutos
+  return m || modeloSimples();
+}
+
+function modeloSimples() {
+  var f = "font-family:Arial,Helvetica,sans-serif;";
+  return '<div style="background-color:#0b0d10;padding:24px 10px;' + f + '">' +
+    '<div style="max-width:460px;margin:0 auto;background-color:#14171c;border:1px solid #2a2f37;' +
+    'border-top:5px solid #e01a1f;border-radius:12px;padding:24px 16px;text-align:center;color:#e9ecef">' +
+    '<div style="font-size:28px;line-height:1.2;font-weight:900;font-style:italic;color:#ffffff">DEADZONE</div>' +
+    '<div style="font-size:18px;line-height:1.4;font-weight:700;color:#ffffff;padding-top:16px">Seu código para entrar ' +
+    "no jogo</div>" +
+    '<div style="margin:16px auto 0;padding:14px 8px 14px 16px;max-width:280px;background-color:#0b0d11;' +
+    'border:2px solid #e01a1f;border-radius:12px;font-size:34px;line-height:1.2;font-weight:800;letter-spacing:8px;' +
+    'color:#ffffff">{{CODIGO}}</div>' +
+    '<div style="font-size:14px;line-height:1.5;color:#c3c8cf;padding-top:14px">Digite esses 6 números no jogo. ' +
+    "O código vale por 10 minutos e só funciona uma vez.</div>" +
+    '<div style="font-size:13px;line-height:1.5;color:#9aa1aa;padding-top:14px">Não foi você que pediu? Alguém pode ' +
+    "estar tentando entrar na sua conta: não passe este código para ninguém.</div>" +
+    "</div></div>";
 }
 
 // rode esta função uma vez no editor (botão Executar) para o Google pedir a permissão de mandar e-mails

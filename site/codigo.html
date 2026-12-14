@@ -49,8 +49,8 @@ copiado daqui (botão <b>COPIAR O CÓDIGO</b>, mais abaixo).</p>
     <code>}</code> e apague tudo com o botão de apagar do teclado, até o editor ficar vazio.</li>
   <li>Volte para a aba desta página, toque em <b>COPIAR O CÓDIGO</b> e espere aparecer <b>Copiado!</b>.</li>
   <li>Volte para a aba do Apps Script, toque e segure no editor vazio e escolha <b>Colar</b>. Se não aparecer
-    <b>Colar</b>, use o botão da área de transferência do teclado. O código começa com <code>/**</code> e termina com a
-    função <code>autorizar</code>.</li>
+    <b>Colar</b>, use o botão da área de transferência do teclado. O código começa com <code>// DEADZONE</code> e termina
+    com a função <code>autorizar</code>. Se sobrar alguma coisa depois do último <code>}</code>, apague.</li>
   <li>Toque no ícone do disquete (<b>Salvar projeto</b>), em cima do código.</li>
 </ol>
 
@@ -86,6 +86,22 @@ copiado daqui (botão <b>COPIAR O CÓDIGO</b>, mais abaixo).</p>
   <li>Mande esse endereço para quem cuida do jogo. É ele que o jogo usa para pedir os códigos.</li>
 </ol>
 
+<h3>Parte 6: trocar o código do serviço (quando ele mudar)</h3>
+<ol class="passos" start="24">
+  <li>Abra o projeto <b>Deadzone código</b> no Apps Script (com <b>Site para computador</b> ligado).</li>
+  <li>Na coluna da esquerda, toque no <b>+</b> ao lado de <b>Arquivos</b>, escolha <b>Script</b>, escreva
+    <b>Servico</b> e confirme.</li>
+  <li>No arquivo novo, apague o texto <code>function myFunction</code>, como no passo 7.</li>
+  <li>Toque em <b>COPIAR O CÓDIGO</b> nesta página e cole no editor vazio. Confira que a última coisa do código é o
+    <code>}</code> da função <code>autorizar</code>; se sobrar algo depois (como <code>*/</code>), apague.</li>
+  <li>Toque no disquete (<b>Salvar projeto</b>).</li>
+  <li>Na coluna da esquerda, toque no arquivo antigo <b>Código.gs</b>, depois nos 3 pontinhos ao lado dele, em
+    <b>Excluir</b>, e confirme.</li>
+  <li>Toque em <b>Implantar</b> e depois em <b>Gerenciar implantações</b>. Toque no lápis (<b>Editar</b>), em
+    <b>Versão</b> escolha <b>Nova versão</b> e toque em <b>Implantar</b>. Depois, <b>Concluído</b>. O endereço continua
+    o mesmo: não precisa mandar de novo.</li>
+</ol>
+
 <h2>O código do serviço</h2>
 <button id="copiar" class="vermelho copiar" type="button" disabled>COPIAR O CÓDIGO</button><span id="ok" class="ok" hidden>Copiado!</span>
 <pre id="fonte">Carregando…</pre>
@@ -98,8 +114,9 @@ copiado daqui (botão <b>COPIAR O CÓDIGO</b>, mais abaixo).</p>
     só e aceita 5 tentativas.</li>
   <li>O serviço só manda o código para o e-mail da própria conta Google que entrou no jogo. Ninguém escolhe outro
     endereço.</li>
-  <li>Para trocar o código do serviço depois: cole o novo, salve e vá em <b>Implantar</b> → <b>Gerenciar implantações</b>
-    → lápis → Versão: <b>Nova versão</b> → <b>Implantar</b>. O endereço continua o mesmo.</li>
+  <li>O visual do e-mail fica no site do jogo (<code>servidor/email.html</code>). O serviço busca esse visual na hora de
+    mandar, então mudar o visual não precisa mexer no Apps Script. Se o site não responder, o e-mail sai com um visual
+    simples.</li>
   <li>Deu "Não foi possível abrir o arquivo" no teste? Acontece quando o navegador tem mais de uma conta Google aberta:
     teste numa guia anônima.</li>
 </ul>
