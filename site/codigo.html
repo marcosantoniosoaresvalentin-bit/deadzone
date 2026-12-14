@@ -15,6 +15,7 @@
   .ok { color: #2ecc71; font-weight: 700; margin-left: 10px; }
   code { background: #23272e; border-radius: 4px; padding: 1px 6px; font-size: 15px; }
   .aviso { border-left: 4px solid #ffc933; padding: 4px 12px; color: #d7dbe0; }
+  h3 { margin: 22px 0 4px; font-size: 17px; color: #ffc933; }
 </style>
 </head>
 <body>
@@ -27,21 +28,62 @@ Ele roda de graça no Google Apps Script, na conta Google de quem cuida do jogo.
 <p class="aviso">Os e-mails saem do endereço da conta Google que publicar o serviço, e os jogadores veem esse endereço.
 O melhor é usar uma conta Google criada só para o jogo.</p>
 
-<h2>Passo a passo</h2>
+<h2>Passo a passo (pelo celular)</h2>
+<p>No computador é igual: só pule o passo 2. Use o Chrome e deixe esta página aberta numa aba, porque o código é
+copiado daqui (botão <b>COPIAR O CÓDIGO</b>, mais abaixo).</p>
+
+<h3>Parte 1: abrir o Apps Script</h3>
 <ol class="passos">
-  <li>No computador (ou no celular com "Versão para computador" ligada no navegador), entre no Google com a conta que vai
-    mandar os e-mails e abra <a href="https://script.google.com/home" target="_blank" rel="noopener">script.google.com</a>.</li>
-  <li>Toque em <b>Novo projeto</b>. Em cima, troque o nome "Projeto sem título" para <b>Deadzone código</b>.</li>
-  <li>Apague tudo o que estiver escrito no editor, toque em <b>COPIAR O CÓDIGO</b> aqui embaixo e cole no editor.
-    Depois toque no disquete (<b>Salvar</b>).</li>
-  <li>Na barra de cima, escolha a função <b>autorizar</b> e toque em <b>Executar</b>. O Google pede permissão:
-    <b>Revisar permissões</b> → escolha a conta → <b>Avançado</b> → <b>Acessar Deadzone código (não seguro)</b> →
-    <b>Permitir</b>. ("Não seguro" aparece em todo script pessoal que ainda não passou pela revisão do Google.)</li>
-  <li>Toque em <b>Implantar</b> → <b>Nova implantação</b> → na engrenagem, escolha <b>App da Web</b>. Preencha:
-    Executar como: <b>Eu</b>. Quem pode acessar: <b>Qualquer pessoa</b>. Toque em <b>Implantar</b>.</li>
-  <li>Copie o <b>URL do app da Web</b> (termina em <code>/exec</code>) e mande na conversa de quem cuida do jogo. É
-    esse endereço que o jogo usa para pedir os códigos.</li>
-  <li>Para testar, abra o endereço no navegador: tem que aparecer <code>{"ok":true,"servico":"deadzone-codigo"}</code>.</li>
+  <li>No Chrome, abra uma aba nova e digite <b>script.google.com</b>.</li>
+  <li>Toque nos 3 pontinhos (em cima, à direita) e marque <b>Site para computador</b> (em alguns celulares o nome é
+    <b>Versão para computador</b>). Sem isso o Google não deixa editar.</li>
+  <li>Entre com a conta Google que vai mandar os e-mails. Para trocar de conta, toque na foto redonda (em cima, à direita).</li>
+  <li>Deixe o celular deitado (tela na horizontal). Quando precisar, aumente a tela com dois dedos.</li>
+</ol>
+
+<h3>Parte 2: criar o projeto e colar o código</h3>
+<ol class="passos" start="5">
+  <li>Toque em <b>+ Novo projeto</b> (em cima, à esquerda).</li>
+  <li>Toque no nome <b>Projeto sem título</b> (em cima), apague, escreva <b>Deadzone código</b> e toque em <b>Renomear</b>.</li>
+  <li>No meio da tela tem um texto curto que começa com <code>function myFunction</code>. Toque logo depois do último
+    <code>}</code> e apague tudo com o botão de apagar do teclado, até o editor ficar vazio.</li>
+  <li>Volte para a aba desta página, toque em <b>COPIAR O CÓDIGO</b> e espere aparecer <b>Copiado!</b>.</li>
+  <li>Volte para a aba do Apps Script, toque e segure no editor vazio e escolha <b>Colar</b>. Se não aparecer
+    <b>Colar</b>, use o botão da área de transferência do teclado. O código começa com <code>/**</code> e termina com a
+    função <code>autorizar</code>.</li>
+  <li>Toque no ícone do disquete (<b>Salvar projeto</b>), em cima do código.</li>
+</ol>
+
+<h3>Parte 3: dar a permissão</h3>
+<ol class="passos" start="11">
+  <li>Na barra em cima do código, do lado de <b>Executar</b> e <b>Depurar</b>, tem uma lista com o nome de uma função
+    (por exemplo <code>doPost</code>). Toque nela e escolha <b>autorizar</b> (a última da lista).</li>
+  <li>Toque em <b>▷ Executar</b>.</li>
+  <li>Aparece <b>Autorização necessária</b>. Toque em <b>Revisar permissões</b> e escolha a mesma conta.</li>
+  <li>Aparece <b>O Google não verificou este app</b>. Toque em <b>Avançado</b> (embaixo, à esquerda) e depois em
+    <b>Acessar Deadzone código (não seguro)</b>. É normal: todo script pessoal aparece assim.</li>
+  <li>Na tela das permissões, se aparecerem caixinhas, marque <b>Selecionar tudo</b>. Depois toque em
+    <b>Continuar</b> (ou <b>Permitir</b>).</li>
+  <li>Embaixo aparece o <b>Registro de execução</b> com <b>E-mails que ainda dá para mandar hoje: 100</b> (ou outro
+    número). Pronto, está autorizado.</li>
+</ol>
+
+<h3>Parte 4: publicar</h3>
+<ol class="passos" start="17">
+  <li>Toque no botão azul <b>Implantar</b> (em cima, à direita) e depois em <b>Nova implantação</b>.</li>
+  <li>Do lado de <b>Selecione o tipo</b>, toque na engrenagem e escolha <b>App da Web</b>.</li>
+  <li>Preencha assim: <b>Descrição</b>: deadzone. <b>Executar como</b>: <b>Eu</b> (a sua conta).
+    <b>Quem pode acessar</b>: <b>Qualquer pessoa</b>. Atenção: não é "Qualquer pessoa com uma Conta do Google".</li>
+  <li>Toque em <b>Implantar</b>. Se pedir permissão de novo, repita os passos 13 a 15.</li>
+  <li>Aparece o endereço do <b>App da Web</b> (o <b>URL</b>, que termina em <code>/exec</code>). Toque em <b>Copiar</b>
+    embaixo dele e depois em <b>Concluído</b>.</li>
+</ol>
+
+<h3>Parte 5: testar e mandar</h3>
+<ol class="passos" start="22">
+  <li>No Chrome, abra uma <b>Nova guia anônima</b> (3 pontinhos), cole o endereço e abra. Tem que aparecer
+    <code>{"ok":true,"servico":"deadzone-codigo"}</code>.</li>
+  <li>Mande esse endereço para quem cuida do jogo. É ele que o jogo usa para pedir os códigos.</li>
 </ol>
 
 <h2>O código do serviço</h2>
@@ -58,6 +100,8 @@ O melhor é usar uma conta Google criada só para o jogo.</p>
     endereço.</li>
   <li>Para trocar o código do serviço depois: cole o novo, salve e vá em <b>Implantar</b> → <b>Gerenciar implantações</b>
     → lápis → Versão: <b>Nova versão</b> → <b>Implantar</b>. O endereço continua o mesmo.</li>
+  <li>Deu "Não foi possível abrir o arquivo" no teste? Acontece quando o navegador tem mais de uma conta Google aberta:
+    teste numa guia anônima.</li>
 </ul>
 </main>
 <script>
