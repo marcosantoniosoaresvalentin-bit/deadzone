@@ -543,6 +543,10 @@ func _dinamico() -> void:
 		_:
 			msg.text = String(C.erro)
 			cor = Color(1, 0.45, 0.4)
+			if est == "codigo" and msg.text == "":
+				# o Gmail às vezes põe o e-mail do código no Spam (o serviço manda de uma conta Gmail comum)
+				msg.text = "Não chegou? Confira a pasta Spam do seu e-mail. Se estiver lá, marque que não é spam."
+				cor = Color(1, 0.84, 0.45)
 	msg.add_theme_color_override("font_color", cor)
 	var ocupado := _ocupado()
 	var falta: bool = (campo != null and not campo.pode()) or (caixas != null and caixas.texto().length() < 6)
