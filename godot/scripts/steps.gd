@@ -41,11 +41,15 @@ static func pick(kind: String) -> AudioStream:
 	return L[k]
 
 static func code_at(x: float, z: float) -> int:
-	if _img == null:
+	if _img == null or _img.is_empty():
+		# o mapa da ilha é baixado dentro do jogo (scripts/baixar.gd): sem ele, não guarda o "vazio" e tenta de
+		# novo depois (baixou no meio da sessão, a próxima partida já acha o chão)
+		if not ResourceLoader.exists(MAP):
+			return 0
 		var res = load(MAP)
 		_img = res if res is Image else Image.new()
-	if _img.is_empty():
-		return 0
+		if _img.is_empty():
+			return 0
 	var px := int(floor((x - ORG) / CELL))
 	var pz := int(floor((z - ORG) / CELL))
 	if px < 0 or pz < 0 or px >= _img.get_width() or pz >= _img.get_height():

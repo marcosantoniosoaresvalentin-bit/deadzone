@@ -27,6 +27,8 @@ var _buy: Control = null
 const Outfit := preload("res://scripts/outfit.gd")
 const GunSkin := preload("res://scripts/gun_skin.gd")
 const DZItems := preload("res://scripts/items.gd")
+const Nuvem := preload("res://scripts/nuvem.gd")
+const Conteudo := preload("res://scripts/conteudo.gd")
 const RAR := {
 	"lendario": ["LENDÁRIO", Color(1.0, 0.6, 0.12)],
 	"epico": ["ÉPICO", Color(0.66, 0.32, 1.0)],
@@ -349,6 +351,7 @@ func _cloth_card(parent: Control, id: String, sz: Vector2) -> void:
 	else:
 		_price(pb, int(it.dz if dzp else it.price), 24, dzp)
 		DZUI.hit(c, func(): _ask_buy(id))
+	Nuvem.no_cartao(c, Rect2(img.position, img.size), Conteudo.de_roupa(id))
 
 ## preço com o maço de notas, centralizado no botão
 func _price(pb: Control, n: int, fs: int, dz := false) -> void:
@@ -366,10 +369,11 @@ func _price(pb: Control, n: int, fs: int, dz := false) -> void:
 
 ## confirmar a compra: a roupa grande, o preço e COMPRAR / CANCELAR
 func _ask_buy(id: String) -> void:
-	_buy_box(Outfit.info(id), "res://assets/outfit/%s_icone.png" % id, func(): return Outfit.buy(id), "skin")
+	_buy_box(Outfit.info(id), "res://assets/outfit/%s_icone.png" % id, func(): return Outfit.buy(id), "skin", false, Conteudo.de_roupa(id))
 
-## caixa de compra: imagem, nome, raridade, descrição, preço e COMPRAR / CANCELAR (buy devolve se comprou)
-func _buy_box(it: Dictionary, icon: String, buy: Callable, back_tab: String, wide := false) -> void:
+## caixa de compra: imagem, nome, raridade, descrição, preço e COMPRAR / CANCELAR (buy devolve se comprou);
+## ids: o que a skin precisa ter baixado (a nuvem fica em cima da imagem; comprar não depende disso)
+func _buy_box(it: Dictionary, icon: String, buy: Callable, back_tab: String, wide := false, ids := []) -> void:
 	if _buy:
 		_buy.queue_free()
 	var vs := root.get_viewport_rect().size
@@ -393,6 +397,7 @@ func _buy_box(it: Dictionary, icon: String, buy: Callable, back_tab: String, wid
 	img.position = Vector2(20, 20)
 	img.size = Vector2(240, 300) if not wide else Vector2(W - 40, 170)
 	box.add_child(img)
+	Nuvem.cobrir(img, ids, Callable(), true, 100.0)
 	var tx := 280.0 if not wide else 24.0
 	var ty := 30.0 if not wide else 196.0
 	DZUI.label(box, String(it.name), Vector2(tx, ty), 30, Color.WHITE, true)
@@ -525,7 +530,8 @@ func _gun_card(parent: Control, id: String, sz: Vector2) -> void:
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	else:
 		_price(pb, int(it.dz), 26, true)
-		DZUI.hit(c, func(): _buy_box(it, String(it.icon), func(): return GunSkin.buy(id), "arma", true))
+		DZUI.hit(c, func(): _buy_box(it, String(it.icon), func(): return GunSkin.buy(id), "arma", true, ["arma:" + id]))
+	Nuvem.no_cartao(c, Rect2(img.position, img.size), ["arma:" + id])
 
 ## cartão de skin de pintura de arma (dinheiro): a foto da arma pintada, nome, raridade e preço
 func _gun_card_din(parent: Control, id: String, sz: Vector2) -> void:
@@ -564,7 +570,8 @@ func _gun_card_din(parent: Control, id: String, sz: Vector2) -> void:
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	else:
 		_price(pb, int(it.price), 24)
-		DZUI.hit(c, func(): _buy_box(it, String(it.icon), func(): return GunSkin.buy(id), "arma", true))
+		DZUI.hit(c, func(): _buy_box(it, String(it.icon), func(): return GunSkin.buy(id), "arma", true, ["arma:" + id]))
+	Nuvem.no_cartao(c, Rect2(img.position, img.size), ["arma:" + id])
 
 # ---------------- VEÍCULOS: skins de veículo à venda (veh_skin.gd): lendárias em Moedas DZ, o resto em dinheiro ----------------
 const VS := preload("res://scripts/veh_skin.gd")
@@ -651,7 +658,8 @@ func _veh_card_dz(parent: Control, kind: String, id: String, sz: Vector2) -> voi
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	else:
 		_price(pb, int(it.dz), 26, true)
-		DZUI.hit(c, func(): _buy_box(it, icon, func(): return VS.buy(kind, id), "veic"))
+		DZUI.hit(c, func(): _buy_box(it, icon, func(): return VS.buy(kind, id), "veic", false, ["veiculo:%s:%s" % [kind, id]]))
+	Nuvem.no_cartao(c, Rect2(img.position, img.size), ["veiculo:%s:%s" % [kind, id]])
 
 func _veh_card(parent: Control, kind: String, id: String, sz: Vector2) -> void:
 	var it: Dictionary = VS.info(kind, id)
@@ -690,7 +698,8 @@ func _veh_card(parent: Control, kind: String, id: String, sz: Vector2) -> void:
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	else:
 		_price(pb, int(it.price), 24)
-		DZUI.hit(c, func(): _buy_box(it, icon, func(): return VS.buy(kind, id), "veic"))
+		DZUI.hit(c, func(): _buy_box(it, icon, func(): return VS.buy(kind, id), "veic", false, ["veiculo:%s:%s" % [kind, id]]))
+	Nuvem.no_cartao(c, Rect2(img.position, img.size), ["veiculo:%s:%s" % [kind, id]])
 
 func _say(t: String) -> void:
 	_toast_l.text = t

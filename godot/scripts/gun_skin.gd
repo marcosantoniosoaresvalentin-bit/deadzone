@@ -28,6 +28,8 @@ const DZModels = preload("res://scripts/models.gd")
 const DZItems = preload("res://scripts/items.gd")
 const TS = preload("res://scripts/tempo_skin.gd")
 const AuraPts = preload("res://scripts/gun_aura_pts.gd")
+## skin com arquivo próprio que o jogador ainda não baixou (scripts/baixar.gd): a arma aparece com o visual normal
+const Baixar = preload("res://scripts/baixar.gd")
 
 ## efeitos das skins: shader, texturas e o que muda mirando (uniforme: [sem mirar, mirando])
 const FX := {
@@ -471,6 +473,8 @@ static func bp_icon(bp: String) -> String:
 ## modelo da arma com a skin (irons = sem luneta: com o braseiro da mira especial)
 static func mesh(id: String, irons := true) -> Mesh:
 	var it := info(id)
+	if not Baixar.arma(id):
+		return DZModels.weapon(String(it.get("w", "")), irons)
 	var path := String(it.mesh if irons else it.mesh_f)
 	if not _meshes.has(path):
 		_meshes[path] = load(path)
@@ -478,7 +482,7 @@ static func mesh(id: String, irons := true) -> Mesh:
 
 ## modelo da arma w para mostrar (skin se for dela, senão a normal; a de pintura usa o modelo normal com material())
 static func weapon_mesh(w: String, id: String, irons := true) -> Mesh:
-	if id != "" and SKINS.has(id) and String(SKINS[id].w) == w:
+	if id != "" and SKINS.has(id) and String(SKINS[id].w) == w and Baixar.arma(id):
 		if not is_paint(id):
 			return mesh(id, irons)
 		if no_irons(id):
@@ -489,9 +493,9 @@ static func weapon_mesh(w: String, id: String, irons := true) -> Mesh:
 static func no_irons(id: String) -> bool:
 	return is_paint(id) and (SKINS[id] as Dictionary).has("mira")
 
-## skin de pintura (o mesmo modelo da arma com tinta por cima)
+## skin de pintura (o mesmo modelo da arma com tinta por cima). Não baixada: sem tinta (visual normal, com mira de ferro)
 static func is_paint(id: String) -> bool:
-	return id != "" and SKINS.has(id) and (SKINS[id] as Dictionary).has("pinta")
+	return id != "" and SKINS.has(id) and (SKINS[id] as Dictionary).has("pinta") and Baixar.arma(id)
 
 ## põe a tinta da skin id num material de arma (cópia própria: a da mão, com a telha e o ferrolho andando, e a dos
 ## pentes da recarga); id sem pintura tira a tinta
@@ -569,7 +573,7 @@ static func showcase(mi: MeshInstance3D, w := "", id := "") -> void:
 static func fx(id: String, local := false, vitrine := false) -> MeshInstance3D:
 	var it := info(id)
 	var k := String(it.get("fx", ""))
-	if not FX.has(k):
+	if not FX.has(k) or not Baixar.arma(id):
 		return null
 	var mk := id if k == "aura" else k          # partículas: material por skin (cores e desenhos dela)
 	if not _fx_mats.has(mk):
@@ -610,7 +614,7 @@ static func fx_aim(mi: MeshInstance3D, s: float) -> void:
 static func reticle(id: String) -> MeshInstance3D:
 	var it := info(id)
 	var k := String(it.get("mira", ""))
-	if not MIRAS.has(k):
+	if not MIRAS.has(k) or not Baixar.arma(id):
 		return null
 	var mi := MeshInstance3D.new()
 	mi.name = "MiraSkin"
@@ -661,6 +665,8 @@ static func warm(host: Node) -> void:
 		return
 	var lend := false
 	for id in SKINS:
+		if not Baixar.arma(id):
+			continue          # não baixada: ninguém aparece com ela (fica com o visual normal)
 		var pt := is_paint(id)
 		if pt and (lend or not SKINS[id].has("fx")):
 			continue          # pintura: o shader é o da arma normal (só muda o valor dos uniformes)
@@ -695,7 +701,7 @@ static func warm(host: Node) -> void:
 
 ## arma na mão de outro jogador: modelo da skin (se for daquela arma) e o efeito dela
 static func apply_remote(hand: MeshInstance3D, w: String, id: String) -> void:
-	var ok := id != "" and SKINS.has(id) and String(SKINS[id].w) == w
+	var ok := id != "" and SKINS.has(id) and String(SKINS[id].w) == w and Baixar.arma(id)
 	hand.mesh = weapon_mesh(w, id if ok else "") if DZItems.WEAPONS.has(w) else null
 	hand.material_override = material(w, id) if ok and hand.mesh != null else null
 	var old := hand.get_node_or_null("EfeitoSkin")

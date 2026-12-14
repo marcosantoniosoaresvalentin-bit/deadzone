@@ -9,6 +9,9 @@ const FIT := {"m": [0.025, -0.145, 1.0], "f": [-0.055, -0.098, 0.94]}
 const COLETE_Z := {"m": -0.066, "f": -0.045}
 
 static var _cache := {}
+## skin com arquivo próprio que o jogador ainda não baixou (scripts/baixar.gd): a mochila fica com a pintura original
+const Baixar = preload("res://scripts/baixar.gd")
+static var _bag_de := {}          # skin -> id da roupa (outfit.gd BAGS: a skin de mochila é vendida como roupa)
 
 ## skins de mochila: só mudam a cor/estampa de cada parte (nome da superfície da malha). Ficam na loja como roupa
 ## (outfit.gd, BAGS) e vestidas em Game.profile.outfit["bag"]. Servem em qualquer nível: "ref" = nível em que a estampa
@@ -40,7 +43,7 @@ const FX_CORES := {"estrelas": [Color(1.0, 0.85, 0.4), Color(0.4, 0.9, 1.0)], "f
 
 ## aplica a skin nas superfícies de uma malha de mochila (mi); "" = original
 static func paint(mi: MeshInstance3D, skin: String, lv := 0) -> void:
-	var S: Dictionary = SKINS.get(skin, {})
+	var S: Dictionary = SKINS.get(skin, {}) if baixada(skin) else {}
 	var esc := 1.0
 	if lv > 0 and S.has("ref"):
 		esc = _width(lv) / _width(int(S.ref))
@@ -112,13 +115,23 @@ static func wear(model: Node3D, lv: int, skin := "") -> void:
 		fit.append(1)
 	f.setup(model, sk, clampi(lv, 1, 3), fit)
 	sk.add_child(f)
-	if skin != "" and SKINS.has(skin) and f.corpo:
+	if skin != "" and SKINS.has(skin) and f.corpo and baixada(skin):
 		paint(f.corpo, skin, clampi(lv, 1, 3))
 		paint(f.alcas, skin, clampi(lv, 1, 3))
 		if f.mat:
 			f.mat.albedo_color = strap_color(skin, f.mat.albedo_color)
 		if SKINS[skin].has("fx"):
 			_sparkles(f.corpo, String(SKINS[skin].fx))
+
+## a skin pode aparecer? (o pacote dela já foi baixado, ou ela não tem arquivo próprio)
+static func baixada(skin: String) -> bool:
+	if skin == "":
+		return true
+	if _bag_de.is_empty():
+		var B: Dictionary = load("res://scripts/outfit.gd").BAGS
+		for id in B:
+			_bag_de[String((B[id] as Dictionary).get("skin", ""))] = String(id)
+	return Baixar.roupa(String(_bag_de.get(skin, "")))
 
 ## brilhos que saem da mochila lendária e ficam para trás quando o personagem anda (poucos: leve no celular)
 static func _sparkles(mi: MeshInstance3D, fx := "estrelas") -> void:

@@ -21,6 +21,8 @@ const EM := preload("res://scripts/emotes.gd")
 const VS := preload("res://scripts/veh_skin.gd")
 const TS := preload("res://scripts/tempo_skin.gd")
 const BP := preload("res://scripts/battle_pass.gd")
+const Nuvem := preload("res://scripts/nuvem.gd")
+const Conteudo := preload("res://scripts/conteudo.gd")
 const RED := Color(0.86, 0.12, 0.12)
 const INK := Color(0.035, 0.04, 0.05, 0.94)
 const LINE := Color(1, 1, 1, 0.1)
@@ -64,6 +66,8 @@ var _px := 0.0                 # começo do painel da direita
 var _closing := false
 var show                       # showroom.gd (vitrine)
 var _drag := -1
+var _prev: Control = null      # nuvem grande no meio (o item escolhido ainda não foi baixado)
+var _prev_ids: Array = []
 
 func _ready() -> void:
 	layer = 19
@@ -567,6 +571,7 @@ func _card(e: Dictionary, size: Vector2) -> void:
 		tb.position = Vector2(size.x - tb.size.x - 4, 4)
 		if e.has("left"):
 			TS.live(tl, e.left, Callable(), _tmp_done, tb, 30.0)
+	var eid := String(e.id)
 	# caixas: quantas tem, no canto de cima
 	if e.has("qty"):
 		var qb := ColorRect.new()
@@ -584,6 +589,49 @@ func _card(e: Dictionary, size: Vector2) -> void:
 		c.add_child(tri)
 		DZUI.icon(c, "check", Vector2(3, 3), 18, Color.WHITE if cat != "gest" else Color(0.1, 0.08, 0.02))
 	DZUI.hit(c, func(): _pick(e))
+	# skin ainda não baixada: a nuvem no meio da foto (tocar nela baixa; no resto do cartão, prova como sempre)
+	Nuvem.no_cartao(c, Rect2(img.position, img.size), _baixa_ids(e), func(): _baixou_sel(eid), 52.0)
+
+## o que um item do vestuário precisa ter baixado ([] = nada)
+func _baixa_ids(e: Dictionary) -> Array:
+	if e.is_empty():
+		return []
+	var k := String(e.get("kind", ""))
+	if k == "veh":
+		return ["veiculo:%s:%s" % [String(e.vk), String(e.skin)]] if String(e.skin) != "" else []
+	if k in ["shirt", "pants", "shoes", "oculos", "mascara", "set"] or k.begins_with("bag"):
+		return Conteudo.de_roupa(String(e.id))
+	return []
+
+## terminou de baixar a skin que está escolhida: prova de novo (agora com a skin de verdade)
+func _baixou_sel(id: String) -> void:
+	if _closing or sel != id:
+		return
+	var e := _cur()
+	if e.is_empty():
+		return
+	if e.kind == "veh":
+		_veh_key = ""
+	_pick(e)
+
+## a vitrine do meio escurecida, com a nuvem grande, enquanto o item escolhido não foi baixado
+func _prev_nuvem(ids: Array) -> void:
+	if ids == _prev_ids and is_instance_valid(_prev):
+		return
+	if is_instance_valid(_prev):
+		_prev.queue_free()
+	_prev = null
+	_prev_ids = ids
+	if ids.is_empty() or not Nuvem.falta(ids):
+		return
+	var h := Control.new()
+	h.position = Vector2(LEFT_W + 12, 96)
+	h.size = Vector2(_px - LEFT_W - 24, _vs.y - 120)
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(h)
+	_prev = h
+	var id := sel
+	Nuvem.cobrir(h, ids, func(): _baixou_sel(id), true, 120.0)
 
 ## tocou num cartão: escolhe e mostra no personagem
 func _pick(e: Dictionary) -> void:
@@ -631,6 +679,7 @@ func _foot_draw() -> void:
 	for c in _foot.get_children():
 		c.queue_free()
 	var e := _cur()
+	_prev_nuvem(_baixa_ids(e) if cat != "gest" and cat != "" else [])
 	var w := _foot.size.x
 	if cat == "gest":
 		_wheel_slots(e)

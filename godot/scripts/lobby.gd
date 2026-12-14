@@ -34,6 +34,20 @@ const Outfit := preload("res://scripts/outfit.gd")
 const NewsCards := preload("res://scripts/news_cards.gd")
 const RANKS := preload("res://scripts/ranks.gd")
 const LKEEP := preload("res://scripts/lobby_keep.gd")
+const Baixar := preload("res://scripts/baixar.gd")
+const Nuvem := preload("res://scripts/nuvem.gd")
+
+# DOWNLOADS (scripts/baixar.gd): a nuvem do canto de cima abre a tela; a foto do modo fica escura enquanto falta o mapa
+var _nv_btn: Panel
+var _nv_ic: TextureRect
+var _nv_bar: Panel               # barrinha do que está baixando agora
+var _nv_fill: Panel
+var _nv_dot: Panel               # ponto amarelo: falta o mapa ou tem atualização
+var _nv_falta := false
+var _nv_t := 0.0
+var _mode_nuvem = null           # a nuvem por cima da foto do modo (mapa não baixado)
+var _mode_nuvem_id := ""
+var _mp_antes: Array = []        # mapas que este celular tinha (mudou: avisa a equipe pelo cartão)
 
 var _av_img: TextureRect
 var chat: Control                # bate-papo da equipe (lobby_chat.gd)
@@ -79,12 +93,17 @@ func _pick_pic() -> void:
 
 func _ready() -> void:
 	Game.init()
+	Baixar.pausar(false)                      # os downloads andam no saguão (na partida ficam parados)
 	get_viewport().disable_3d = false         # o cenário do lobby sempre aparece (o vestuário desliga enquanto aberto)
 	get_viewport().scaling_3d_scale = 1.0     # resolução 3D cheia (a partida não pode deixar reduzida)
 	get_viewport().msaa_3d = Viewport.MSAA_DISABLED   # MSAA estraga rosto e cabelo (versão 0.88.0 deixava ligado)
 	Game.music.call_deferred("lobby")     # o carregamento some, intervalo, e o tema entra
 	_scene3d()
 	_ui()
+	Baixar.atualizar()                        # pergunta ao servidor se tem mapa ou skin nova para baixar
+	Baixar.no().mudou.connect(_baixou)
+	_mp_antes = Baixar.mapas_ok()
+	_nv_falta = _falta_aviso()
 	var wl := CanvasLayer.new()
 	wl.layer = 18
 	add_child(wl)
@@ -462,6 +481,22 @@ func _ui() -> void:
 			fl.size = Vector2(24, 22)
 			fl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			_fr_badge.visible = false
+	# ---- nuvem de downloads (mapas e pacotes de skins que não vêm no APK) ----
+	_nv_btn = _box(1, Vector2(-320, 12), Vector2(64, 52), Color(0.04, 0.06, 0.09, 0.55), 8)
+	_nv_ic = TextureRect.new()
+	_nv_ic.texture = load("res://assets/icons/nuvem_baixar.svg")
+	_nv_ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_nv_ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_nv_ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_nv_ic.position = Vector2(6, 0)
+	_nv_ic.size = Vector2(52, 52)
+	_nv_btn.add_child(_nv_ic)
+	_nv_bar = DZUI.panel(_nv_btn, Vector2(10, 43), Vector2(44, 5), Color(1, 1, 1, 0.2), 2, Color(0, 0, 0, 0))
+	_nv_fill = DZUI.panel(_nv_bar, Vector2.ZERO, Vector2(0, 5), DZUI.YEL, 2, Color(0, 0, 0, 0))
+	_nv_bar.visible = false
+	_nv_dot = DZUI.panel(_nv_btn, Vector2(48, -5), Vector2(18, 18), DZUI.YEL, 9, Color(0, 0, 0, 0.55))
+	_nv_dot.visible = false
+	DZUI.hit(_nv_btn, _downloads)
 	# ---- atalhos da esquerda (botões largos com ícone e nome) ----
 	var left := [["shop", "LOJA", _shop], ["missions", "MISSÕES", _missions], ["chart", "RANKING", _ranking],
 		["pass", "PASSE", _pass], ["gift", "PRESENTE", _gift], ["target", "TREINO", _training]]
@@ -607,23 +642,44 @@ func _refresh() -> void:
 	var img := {"br": "map_br", "sq": "map_sq", "du": "map_du", "tr": "map_tr"}
 	var mk: String = "map_ilha" if Game.island_visit() else str(img.get(Game.sel.tab, "map_br"))
 	mode_img.texture = load("res://assets/ui/" + mk + ".jpg")
+	# mapa do modo ainda não baixado: a foto fica escura com a nuvem e o tamanho (clareia conforme baixa)
+	var mapa := _mapa_sel()
+	if mapa != _mode_nuvem_id or not is_instance_valid(_mode_nuvem):
+		if is_instance_valid(_mode_nuvem):
+			_mode_nuvem.queue_free()
+		_mode_nuvem = Nuvem.cobrir(mode_img, [mapa], Callable(), false, 40.0) if mapa != "" else null
+		_mode_nuvem_id = mapa
 
 # ---------------- ações ----------------
 func _start() -> void:
 	# na equipe só o dono começa (os outros apertam PRONTO e entram junto quando ele começar)
 	var so = social.soc if social else null
+	var mapa := _mapa_sel()                        # mapa que o modo precisa ("" = vem no jogo)
 	if so and so.in_team() and not so.is_leader():
-		so.set_ready(not so.is_ready(so.me))
+		var pronto: bool = so.is_ready(so.me)
+		if not pronto and mapa != "" and not Baixar.ok(mapa):
+			_sem_mapa(mapa)                        # só fica PRONTO quem já baixou o mapa que o dono escolheu
+			return
+		so.set_ready(not pronto)
 		_refresh()
 		return
-	if so and so.in_team() and not so.all_ready() and not searching:
-		return                                     # ainda tem gente aguardando
 	# procurando partida: o cronômetro aparece no quadro do modo; tocar de novo cancela
 	if searching:
 		searching = false
 		_stop_queue()
 		_refresh()
 		return
+	if mapa != "" and not Baixar.ok(mapa):
+		_sem_mapa(mapa)
+		return
+	if so and so.in_team():
+		# dono: quem da equipe não tem o mapa aparece numa pergunta (expulsar ou não), mesmo sem todos prontos
+		var faltam := _faltam_mapa(mapa)
+		if not faltam.is_empty():
+			_expulsar(faltam, mapa)
+			return
+		if not so.all_ready():
+			return                                 # ainda tem gente aguardando
 	searching = true
 	search_t = 0.0
 	if Game.sel.tab == "sq":
@@ -657,6 +713,7 @@ func _process(dt: float) -> void:
 	_warm_t += dt
 	if _warm_t > 1.5:
 		LKEEP.step()
+	_nuvem_tick(dt)
 	if not searching:
 		return
 	if social.soc.in_team() and not social.soc.all_ready():
@@ -722,11 +779,19 @@ func _leader_mode(md: Dictionary) -> void:
 		if md.has(k):
 			Game.sel[k] = md[k]
 	Game.save()
+	# o dono trocou para um modo com um mapa que não tenho: deixo de estar pronto (o botão volta a PRONTO)
+	var so = social.soc if social else null
+	var mp := _mapa_sel()
+	if so and so.in_team() and not so.is_leader() and so.is_ready(so.me) and mp != "" and not Baixar.ok(mp):
+		so.set_ready(false)
 	_refresh()
 
 func _mode_select() -> void:
-	# na equipe só o dono escolhe o modo
+	# na equipe só o dono escolhe o modo (quem não é o dono e não tem o mapa: tocar na foto escura baixa)
 	if social and social.soc.in_team() and not social.soc.is_leader():
+		var mp := _mapa_sel()
+		if mp != "" and Nuvem.falta([mp]) and not Baixar.fila.has(mp):
+			_pedir([mp])
 		return
 	var ms: Node = load("res://scripts/mode_select.gd").new()
 	ms.done = func(): _refresh()
@@ -834,6 +899,11 @@ func social_changed() -> void:
 
 ## o dono da equipe começou: todo mundo entra junto
 func _team_go(d: Dictionary) -> void:
+	var mp := Baixar.mapa_de(String(d.get("tab", Game.sel.tab)))
+	if mp != "" and not Baixar.ok(mp):
+		# sem o mapa não dá para entrar: fica no saguão e avisa (o dono já tinha sido avisado de quem não tem)
+		_sem_mapa(mp, "A equipe começou a partida, mas você ainda não baixou o mapa %s." % Baixar.nome_mapa(mp))
+		return
 	if d.has("tab"):
 		Game.sel.tab = String(d.tab)
 		Game.sel.map = String(d.get("map", Game.sel.map))
@@ -849,6 +919,117 @@ func veh_skins_changed() -> void:
 	for k in _veh:
 		if is_instance_valid(_veh[k]):
 			VS.apply(String(k), _veh[k], VS.equipped(String(k)))
+
+# ---------------- downloads (mapas e skins que não vêm no APK) ----------------
+
+## DOWNLOADS em tela cheia (scripts/downloads_screen.gd): os mapas e os pacotes de skins
+func _downloads() -> void:
+	var d: CanvasLayer = load("res://scripts/downloads_screen.gd").new()
+	d.set("lobby", self)
+	add_child(d)
+
+## mapa que o modo escolhido precisa ("" = vem no jogo: treino e Ilha de Passeio)
+func _mapa_sel() -> String:
+	return Baixar.mapa_de(String(Game.sel.tab))
+
+func _pedir(ids: Array) -> void:
+	var r := Baixar.pedir(ids)
+	if r != "":
+		Nuvem.aviso(self, r)
+	_refresh()
+
+## este celular não tem o mapa: avisa e oferece baixar (já baixando: mostra quanto falta)
+func _sem_mapa(mapa: String, txt := "") -> void:
+	if txt == "":
+		txt = "Você ainda não baixou o mapa %s." % Baixar.nome_mapa(mapa)
+	var e := Baixar.estado(mapa)
+	if e == "baixando":
+		Nuvem.aviso(self, txt + "\nBaixando: %s / %s" % [Nuvem.mb(Baixar.baixado(mapa)), Nuvem.mb(Baixar.tamanho(mapa))])
+		return
+	if e == "fila":
+		Nuvem.aviso(self, txt + "\nEle já está na fila de downloads.")
+		return
+	Nuvem.pergunta(self, "MAPA NÃO BAIXADO", txt + "\nTamanho: " + Nuvem.mb(Baixar.tamanho(mapa)), [
+		["AGORA NÃO", "close", "dark", Callable()],
+		["BAIXAR", "baixar", "hot", func(): _pedir([mapa])],
+	])
+
+## quem da equipe (menos eu) não tem o mapa (pelo cartão de cada um; cartão sem a lista: não dá para saber, entra)
+func _faltam_mapa(mapa: String) -> Array:
+	var out := []
+	var so = social.soc if social else null
+	if mapa == "" or so == null:
+		return out
+	for m in so.members():
+		var id := String(m)
+		if id == String(so.me):
+			continue
+		var mp = (so.card(id) as Dictionary).get("mp")
+		if mp is Array and not (mp as Array).has(mapa):
+			out.append(id)
+	return out
+
+## dono tocou em INICIAR e alguém da equipe não tem o mapa: mostra quem é e pergunta se expulsa da equipe
+func _expulsar(ids: Array, mapa: String) -> void:
+	var so = social.soc
+	var nomes := PackedStringArray()
+	for id in ids:
+		nomes.append(String((so.card(String(id)) as Dictionary).get("n", id)))
+	var quem := nomes[0]
+	if nomes.size() > 1:
+		quem = ", ".join(nomes.slice(0, nomes.size() - 1)) + " e " + nomes[nomes.size() - 1]
+	var um := nomes.size() == 1
+	var txt := "%s ainda não %s o mapa %s.\nDeseja %s da equipe?" % [quem, "baixou" if um else "baixaram",
+		Baixar.nome_mapa(mapa), ("expulsar " + quem) if um else "expulsá-los"]
+	Nuvem.pergunta(self, "MAPA NÃO BAIXADO", txt, [
+		["NÃO", "close", "dark", Callable()],
+		["EXPULSAR", "kick", "red", func():
+			for id in ids:
+				so.kick(String(id))
+			_refresh()],
+	])
+
+## o download andou (fila, terminou, manifesto novo): a equipe fica sabendo se agora tenho o mapa e o que acabou
+## de chegar aparece no personagem e nos veículos do saguão
+func _baixou(id: String) -> void:
+	var mp := Baixar.mapas_ok()
+	if mp != _mp_antes:
+		_mp_antes = mp
+		if social and social.soc:
+			social.soc.publish_card()
+	_nv_falta = _falta_aviso()
+	if id != "" and Baixar.ok(id) and not Baixar.fila.has(id):
+		if ch and id.begins_with("roupa:"):
+			Outfit.apply_all(ch)
+		elif id.begins_with("veiculo:"):
+			veh_skins_changed()
+	if ui:
+		_refresh()
+
+## ponto amarelo na nuvem: falta baixar um mapa ou algo baixado tem versão nova
+func _falta_aviso() -> bool:
+	for id in Baixar.NOME_MAPA:
+		if Baixar.baixavel(String(id)) and not Baixar.ok(String(id)):
+			return true
+	for id in Baixar.inst:
+		if Baixar.desatualizado(String(id)):
+			return true
+	return false
+
+## nuvem do canto: barrinha do que está baixando agora (a nuvem "respira") e o ponto amarelo
+func _nuvem_tick(dt: float) -> void:
+	if _nv_btn == null:
+		return
+	_nv_t += dt
+	var cur := String(Baixar.fila[0]) if not Baixar.fila.is_empty() else ""
+	var anda := cur != "" and not Baixar.pausa
+	_nv_bar.visible = anda
+	if anda:
+		_nv_fill.size.x = 44.0 * clampf(float(Baixar.baixado(cur)) / maxf(1.0, float(Baixar.tamanho(cur))), 0.0, 1.0)
+		_nv_ic.modulate.a = 0.72 + 0.28 * sin(_nv_t * 4.0)
+	else:
+		_nv_ic.modulate.a = 1.0
+	_nv_dot.visible = _nv_falta and not anda
 
 ## NOVIDADES (cards da atualização; dados em scripts/news.gd)
 func news() -> void:

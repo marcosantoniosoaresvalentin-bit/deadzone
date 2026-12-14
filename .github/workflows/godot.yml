@@ -6,6 +6,8 @@ name: Godot APK
 #   build >  base  ->  ATUALIZAÇÃO: só os arquivos que mudaram desde o APK base (Deadzone-Godot-update.pck);
 #                      o celular baixa isso na tela de abertura, sem reinstalar o aplicativo.
 # godot-version.json diz ao celular qual é a versão mais nova.
+# O mapa da ilha e as skins com arquivo próprio ficam fora do APK, na versão "godot-conteudo" (um pacote por
+# recurso + conteudo.json): o jogador baixa dentro do jogo (scripts/baixar.gd, tools/conteudo_tool.gd).
 on:
   workflow_dispatch:
   push:
@@ -81,12 +83,40 @@ jobs:
           if [ "$B" = "$BASE" ]; then echo "kind=base" >> "$GITHUB_OUTPUT"; else echo "kind=update" >> "$GITHUB_OUTPUT"; fi
           echo "versão $NAME (build $B, base $BASE)"
           mkdir -p build
+      # Mapas e skins com arquivo próprio NÃO vão no APK: viram pacotes que o jogador baixa dentro do jogo (nuvem
+      # do saguão, nuvem no meio da skin). O jogo inteiro é exportado uma vez com tudo, a ferramenta separa um
+      # pacote por recurso e escreve o manifesto (godot/conteudo.json, que vai no APK), e o preset Android
+      # ganha a lista do que sai (exclude_filter). Pacote que não mudou continua o mesmo no servidor.
+      - name: Pacotes de conteúdo (mapa e skins baixados dentro do jogo)
+        run: |
+          command -v curl >/dev/null || (apt-get update -qq && apt-get install -y -qq curl ca-certificates >/dev/null)
+          W="$GITHUB_WORKSPACE/build"
+          cd godot
+          godot --headless --export-pack "Android" "$W/tudo.pck" 2>&1 | tail -3
+          test -f "$W/tudo.pck"
+          ls -la "$W/tudo.pck"
+          curl -fsSL -o "$W/conteudo_antigo.json" "https://github.com/${{ github.repository }}/releases/download/godot-conteudo/conteudo.json" || echo "sem manifesto no servidor (primeira vez): todos os pacotes sobem"
+          godot --headless -s res://tools/conteudo_tool.gd -- pacotes "$W/tudo.pck" "$W/conteudo" "${{ steps.v.outputs.build }}" "$W/conteudo_antigo.json" > /tmp/pacotes.log 2>&1 || { tail -40 /tmp/pacotes.log; echo "ERRO: a ferramenta dos pacotes falhou"; exit 1; }
+          grep -v "^  " /tmp/pacotes.log | tail -20
+          test -f conteudo.json
+          test -s "$W/conteudo/conteudo.json"
+          test -s "$W/conteudo/excluir.txt"
+          godot --headless -s res://tools/conteudo_tool.gd -- excluir "$W/conteudo"
+          grep -q '^exclude_filter="res://' export_presets.cfg || { echo "ERRO: o preset Android ficou sem a lista do conteúdo"; exit 1; }
+          rm -f "$W/tudo.pck"
+          echo "pacotes novos para enviar: $(ls "$W/conteudo/enviar" | wc -l)"
+          du -sh "$W/conteudo/enviar"
       - name: Pacote completo do jogo (para comparar com a base)
         run: |
           cd godot
           godot --headless --export-pack "Android" "$GITHUB_WORKSPACE/build/full.pck" 2>&1 | tail -3
           ls -la "$GITHUB_WORKSPACE/build/"
           test -f "$GITHUB_WORKSPACE/build/full.pck"
+          # conferências: o manifesto do conteúdo vai junto e o mapa não
+          godot --headless -s res://tools/pack_tool.gd -- list "$GITHUB_WORKSPACE/build/full.pck" > /tmp/full.txt
+          echo "arquivos no jogo: $(wc -l < /tmp/full.txt)"
+          grep -q "  conteudo.json$" /tmp/full.txt || { echo "ERRO: conteudo.json não entrou no jogo"; exit 1; }
+          if grep -q "  map/tiles.json$" /tmp/full.txt; then echo "ERRO: o mapa da ilha ainda está no APK"; exit 1; fi
       # O APK é compilado pelo Gradle (molde android_source.zip do Godot) para levar o plugin DzGoogle:
       # a janela de contas do Google do próprio Android, sem abrir o navegador (godot/android_plugin).
       - name: Pasta Android (Gradle) com o plugin DzGoogle
@@ -150,6 +180,25 @@ jobs:
           SHA=$(sha256sum "$F" | cut -d' ' -f1)
           printf '{"build": %s, "name": "%s", "base": %s, "file": "Deadzone-Godot-update.pck", "size": %s, "sha256": "%s"}\n' "${{ steps.v.outputs.build }}" "${{ steps.v.outputs.name }}" "${{ steps.v.outputs.base }}" "$SIZE" "$SHA" > "$GITHUB_WORKSPACE/build/godot-version.json"
           cat "$GITHUB_WORKSPACE/build/godot-version.json"
+      # O conteúdo sobe ANTES do jogo (um arquivo por vez, e o manifesto por último): quando a versão nova chega
+      # no celular, todos os pacotes do manifesto dela já estão no servidor.
+      - name: Publica os pacotes de conteúdo novos
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: godot-conteudo
+          name: Deadzone Godot (conteúdo)
+          prerelease: true
+          preserve_order: true
+          body: "Mapas e skins que o jogo baixa sozinho (nuvem do saguão e nuvem no meio da skin). Não é para instalar."
+          files: build/conteudo/enviar/*.pck
+      - name: Publica o manifesto do conteúdo
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: godot-conteudo
+          name: Deadzone Godot (conteúdo)
+          prerelease: true
+          body: "Mapas e skins que o jogo baixa sozinho (nuvem do saguão e nuvem no meio da skin). Não é para instalar."
+          files: build/conteudo/conteudo.json
       - name: Publica o APK base
         if: steps.v.outputs.kind == 'base'
         uses: softprops/action-gh-release@v2

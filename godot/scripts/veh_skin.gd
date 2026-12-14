@@ -67,6 +67,11 @@ const PRICE_DZ := {"planador:rei_lobo": 1600, "paraquedas:sol_nascente": 900, "p
 const TEMP := {"planador:rei_lobo": {"s1_pi_reilobo_7d": 7, "s1_pi_reilobo_17d": 17}}
 const ICONS := "res://assets/vehicles/skins/icones/%s_%s.png"    # tipo, skin ("padrao" = original)
 const TS := preload("res://scripts/tempo_skin.gd")
+## skin com arquivo próprio que o jogador ainda não baixou (scripts/baixar.gd): o veículo fica com a pintura original
+const Baixar = preload("res://scripts/baixar.gd")
+
+static func baixada(kind: String, skin: String) -> bool:
+	return Baixar.veiculo(kind, skin)
 
 ## skin equipada no veículo (sem escolha guardada: a primeira que o jogador tem)
 static func equipped(kind: String) -> String:
@@ -233,6 +238,8 @@ static func apply(kind: String, model: Node3D, skin: String) -> void:
 		if kind == "paraquedas" and (mi as MeshInstance3D).mesh:
 			for i in (mi as MeshInstance3D).mesh.get_surface_count():
 				(mi as MeshInstance3D).set_surface_override_material(i, null)
+	if not Baixar.veiculo(kind, skin):
+		return
 	match kind:
 		"aviao": apply_plane(model, skin)
 		"heli": apply_heli(model, skin)
@@ -247,7 +254,7 @@ static func apply(kind: String, model: Node3D, skin: String) -> void:
 const MOTO_SH := {"classica": {}, "chamas_azuis": {}, "neon_noturno": {}}
 
 static func apply_moto(model: Node3D, skin: String) -> void:
-	if not MOTO_SH.has(skin):
+	if not MOTO_SH.has(skin) or not Baixar.veiculo("moto", skin):
 		return
 	var sh: Shader = load("res://assets/vehicles/skins/moto_%s.gdshader" % skin)
 	var extra: Dictionary = MOTO_SH[skin]
@@ -290,7 +297,7 @@ const GLIDER_FX := {"arcanjo": Color(1.0, 0.78, 0.35)}
 static var _glider_mats := {}
 
 static func apply_glider(model: Node3D, skin: String) -> void:
-	if skin == "" or not ResourceLoader.exists(GLIDER_TEX % skin):
+	if skin == "" or not Baixar.veiculo("planador", skin) or not ResourceLoader.exists(GLIDER_TEX % skin):
 		return
 	for mi in model.find_children("*", "MeshInstance3D", true, false):
 		var m := mi as MeshInstance3D
@@ -316,7 +323,7 @@ static func apply_glider(model: Node3D, skin: String) -> void:
 
 ## paraquedas da vitrine/ícone (o modelo do .glb aberto): o mesmo tecido do jogo (canopy.gdshader) com a skin
 static func apply_chute(model: Node3D, skin: String) -> void:
-	if not CHUTE.has(skin):
+	if not CHUTE.has(skin) or not Baixar.veiculo("paraquedas", skin):
 		return
 	var tex: Texture2D = load("res://assets/vehicles/skins/chute_%s.png" % skin)
 	for mi in model.find_children("*", "MeshInstance3D", true, false):
@@ -555,6 +562,9 @@ static func apply_buggy(model: Node, skin := "inferno") -> void:
 	var c: MeshInstance3D = model.find_child("corpo", true, false) as MeshInstance3D
 	if c == null or c.mesh == null:
 		return
+	if not Baixar.veiculo("carro", skin):
+		c.material_override = null
+		return
 	if skin == "inferno":
 		c.material_override = buggy_mat(c.mesh.surface_get_material(0), skin)
 		return
@@ -583,6 +593,8 @@ static func apply_buggy(model: Node, skin := "inferno") -> void:
 ## aplica a skin no avião (raiz do plane.glb instanciado), antes das hélices ganharem pivô. Cada peça do
 ## modelo tem escala própria; o material recebe a transformação da peça até a raiz para pintar em metros.
 static func apply_plane(model: Node3D, skin := PLANE_DEFAULT) -> void:
+	if not Baixar.veiculo("aviao", skin):
+		return
 	var sh: Shader
 	var extra := {}
 	if skin == "aurora":
@@ -721,6 +733,8 @@ const HELI_SH := {"cobalto": {}, "pop_art": {"lado": "res://assets/vehicles/skin
 
 ## aplica a skin no helicóptero (raiz do helicopter.glb instanciado; vale antes ou depois dos pivôs dos rotores)
 static func apply_heli(model: Node3D, skin := HELI_DEFAULT) -> void:
+	if not Baixar.veiculo("heli", skin):
+		return
 	var sh: Shader
 	var extra := {}
 	if skin == "soberano":

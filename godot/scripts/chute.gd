@@ -68,7 +68,7 @@ func skin(id: String) -> void:
 	var tex: Texture2D = null
 	var lc := Color(0, 0, 0)
 	var VS = preload("res://scripts/veh_skin.gd")
-	var cc: Array = VS.CHUTE.get(id, [])
+	var cc: Array = VS.CHUTE.get(id, []) if VS.baixada("paraquedas", id) else []      # não baixada: cores normais
 	if cc.size() > 0:
 		tex = load("res://assets/vehicles/skins/chute_%s.png" % id)
 		lc = cc[0]

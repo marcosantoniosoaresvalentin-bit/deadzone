@@ -309,6 +309,8 @@ static var _adiar := false        # apply_all: corta a pele uma vez só, no fim
 ## malhas prontas das roupas do personagem masculino (tools/make_roupas.py + tools/build_roupas.gd)
 const MALHAS := "res://assets/outfit/malhas"
 const PANO := preload("res://scripts/pano.gd")
+## peça com arquivo próprio que o jogador ainda não baixou (scripts/baixar.gd): fica o visual padrão (sem a peça)
+const Baixar = preload("res://scripts/baixar.gd")
 
 ## roupa que é prêmio do passe só vale depois de coletada; a da loja, depois de comprada
 static func has(id: String) -> bool:
@@ -459,6 +461,8 @@ static func apply_acc_code(root: Node3D, code: String) -> void:
 	for i in 2:
 		var slot := "oculos" if i == 0 else "mascara"
 		var id := p[i] if i < p.size() else ""
+		if not Baixar.roupa(id):
+			id = ""
 		if String(root.get_meta("ac_" + slot, "-")) != id:
 			apply_acc(root, slot, id)
 
@@ -473,7 +477,7 @@ static func apply_acc(root: Node3D, slot: String, id: String) -> void:
 	if old:
 		old.get_parent().remove_child(old)
 		old.queue_free()
-	var on := id != "" and ACESS.has(id) and String(ACESS[id].slot) == slot
+	var on := id != "" and ACESS.has(id) and String(ACESS[id].slot) == slot and Baixar.roupa(id)
 	root.set_meta("ac_" + slot, id if on else "")
 	if on:
 		var it: Dictionary = ACESS[id]
@@ -567,6 +571,8 @@ static func warm_acc(host: Node) -> void:
 	var pares := [["oculos_esportivo_espelhado", "armacao"], ["oculos_esportivo_espelhado", "lente"]]
 	var vistos := {}
 	for aid in ACESS:
+		if not Baixar.roupa(String(aid)):
+			continue
 		var mats: Dictionary = ACESS[aid].get("mat", {})
 		for sn in mats:
 			var sh := String((mats[sn] as Dictionary).get("shader", ""))
@@ -594,6 +600,8 @@ static func _corpo(root: Node) -> MeshInstance3D:
 
 ## calça (id "" tira)
 static func apply_pants(root: Node3D, id: String) -> void:
+	if not Baixar.roupa(id):
+		id = ""
 	var body: MeshInstance3D = _body(root)
 	if body == null:
 		return
@@ -677,6 +685,8 @@ static func _pants_fn(p: Vector3, bname: String, legs: Dictionary, cuff := CUFF,
 ## calçado (id "" tira): malha própria presa nos ossos da canela, do pé e dos dedos. A pele que fica dentro dele
 ## sai da malha do corpo (nada atravessa a bota e o celular desenha menos), e a calça comprida vai por dentro do cano.
 static func apply_shoes(root: Node3D, id: String) -> void:
+	if not Baixar.roupa(id):
+		id = ""
 	var body: MeshInstance3D = _body(root)
 	if body == null:
 		return
@@ -782,6 +792,8 @@ static func _cut_feet(orig: ArrayMesh, masks: Array) -> ArrayMesh:
 
 ## veste (id "" tira) — root é o nó que DZChar.make() devolve
 static func apply(root: Node3D, id: String) -> void:
+	if not Baixar.roupa(id):
+		id = ""
 	var body: MeshInstance3D = _body(root)
 	if body == null:
 		return

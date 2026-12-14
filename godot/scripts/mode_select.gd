@@ -3,6 +3,9 @@
 ## O Treinamento tem dois mapas: o Campo de Treino e a Ilha de Passeio (passeio livre com quem estiver nela, chat).
 extends CanvasLayer
 
+const Baixar = preload("res://scripts/baixar.gd")
+const Nuvem = preload("res://scripts/nuvem.gd")
+
 var done: Callable
 var tab := "br"
 var team := "squad"
@@ -68,6 +71,10 @@ func _paint() -> void:
 	im.set_anchors_preset(Control.PRESET_FULL_RECT)
 	im.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.add_child(im)
+	# mapa que não vem no APK e ainda não foi baixado: escurecido com a nuvem no meio (tocar baixa; um mapa por vez)
+	var mid := Baixar.mapa_de(tab) if tab != "tr" else ""
+	if mid != "":
+		Nuvem.cobrir(im, [mid], Callable(), true, 130.0)
 	var cap := DZUI.panel(card, Vector2(0, card.size.y - 92), Vector2(card.size.x, 92), Color(0, 0, 0, 0.62), 0, Color(0, 0, 0, 0))
 	DZUI.label(cap, m[0], Vector2(18, 6), 32, Color.WHITE, true)
 	DZUI.label(cap, m[1] + " · " + m[2], Vector2(20, 56), 16, Color(0.85, 0.9, 0.95))

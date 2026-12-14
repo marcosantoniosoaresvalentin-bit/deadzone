@@ -13,6 +13,7 @@ extends CanvasLayer
 const GunSkin := preload("res://scripts/gun_skin.gd")
 const TS := preload("res://scripts/tempo_skin.gd")
 const DZItems := preload("res://scripts/items.gd")
+const Nuvem := preload("res://scripts/nuvem.gd")
 const RED := Color(0.86, 0.12, 0.12)
 const INK := Color(0.035, 0.04, 0.05, 0.94)
 const LINE := Color(1, 1, 1, 0.1)
@@ -62,6 +63,8 @@ var _btns: Control
 var _shown_key := ""
 var _drag := -1
 var _closing := false
+var _vit: Control = null       # nuvem grande na vitrine (a skin mostrada ainda não foi baixada)
+var _vit_id := ""
 
 func _ready() -> void:
 	layer = 19
@@ -504,6 +507,8 @@ func _wcard(w: String, size: Vector2) -> void:
 	fr.add_theme_stylebox_override("panel", sb)
 	c.add_child(fr)
 	DZUI.hit(c, func(): _open(w))
+	if eq != "":
+		Nuvem.no_cartao(c, Rect2(Vector2(14, 10), Vector2(size.x - 28, size.y - 54)), ["arma:" + eq], Callable(), 48.0)
 
 ## cartão de uma skin (o mesmo do inventário): raridade, foto, nome, tempo que falta (temporária) e a marca de equipada
 func _card(e: Dictionary, size: Vector2) -> void:
@@ -562,6 +567,10 @@ func _card(e: Dictionary, size: Vector2) -> void:
 		c.add_child(tri)
 		DZUI.icon(c, "check", Vector2(3, 3), 18)
 	DZUI.hit(c, func(): _pick(e))
+	var sid := String(e.id)
+	if sid != "":
+		# skin ainda não baixada: a nuvem no meio da foto (tocar nela baixa; no resto do cartão, prova como sempre)
+		Nuvem.no_cartao(c, Rect2(Vector2(8, 10), Vector2(size.x - 16, size.y - 48)), ["arma:" + sid], func(): _vit_redo(), 52.0)
 
 ## tocou numa arma da lista: ela vai para a vitrine e abre a grade com as skins dela
 func _open(w: String) -> void:
@@ -702,6 +711,7 @@ func _display(w: String, skin: String) -> void:
 	if w == "":
 		return
 	shown = w
+	_vit_nuvem(skin)
 	var key := view + ":" + w + ":" + skin
 	if key == _shown_key:
 		return
@@ -710,6 +720,35 @@ func _display(w: String, skin: String) -> void:
 		show.show_armed(w, skin)
 	else:
 		show.show_weapon(w, skin)
+
+## a vitrine escurecida, com a nuvem grande, enquanto a skin mostrada não foi baixada (por baixo dos botões)
+func _vit_nuvem(skin: String) -> void:
+	var id := ("arma:" + skin) if skin != "" else ""
+	if id == _vit_id and is_instance_valid(_vit):
+		return
+	if is_instance_valid(_vit):
+		_vit.queue_free()
+	_vit = null
+	_vit_id = id
+	if id == "" or not Nuvem.falta([id]):
+		return
+	var h := Control.new()
+	h.position = Vector2(16, 100)
+	h.size = Vector2(_px - 28, _vs.y - 220)
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(h)
+	if _btns:
+		root.move_child(h, _btns.get_index())
+	_vit = h
+	Nuvem.cobrir(h, [id], _vit_redo, true, 120.0)
+
+## terminou de baixar uma skin: a vitrine mostra de novo (agora com a skin de verdade)
+func _vit_redo() -> void:
+	if _closing or shown == "":
+		return
+	_shown_key = ""
+	_display(shown, _cur_skin())
+	_refresh_cards()
 
 ## skin que está na vitrine agora (a da prova na grade, senão a equipada)
 func _cur_skin() -> String:

@@ -2,3 +2,5 @@
 build/
 # pasta de compilação Android montada no CI por android_plugin/preparar.sh
 android/
+# manifesto dos pacotes de conteúdo: o CI escreve (tools/conteudo_tool.gd pacotes) antes de exportar o APK
+/conteudo.json

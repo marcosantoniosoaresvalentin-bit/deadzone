@@ -29,6 +29,7 @@ static var _started := false
 
 ## chamado uma vez, logo depois da atualização (tela Start)
 static func init() -> void:
+	load("res://scripts/baixar.gd").ligar()      # liga os pacotes baixados (mapa e skins) antes de tudo
 	_hook_skins()
 	if _started:
 		return

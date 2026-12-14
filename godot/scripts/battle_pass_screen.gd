@@ -8,6 +8,9 @@
 extends CanvasLayer
 
 const BP := preload("res://scripts/battle_pass.gd")
+const Nuvem := preload("res://scripts/nuvem.gd")
+const Conteudo := preload("res://scripts/conteudo.gd")
+const NUVEM_AREA := Rect2(8, 40, 112, 86)     # a foto do prêmio no cartão (CW - 16 de largura)
 const BG := Color(0.035, 0.04, 0.045)
 const METAL := Color(0.085, 0.092, 0.1)
 const METAL2 := Color(0.12, 0.13, 0.14)
@@ -344,7 +347,9 @@ func _card(parent: Control, tr: String, lv: int, pos: Vector2) -> Dictionary:
 	stl.size = Vector2(CW - 4, 28)
 	stl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	stl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	return {"lv": lv, "tr": tr, "c": c, "ic": ic, "lock": lock, "shade": shade, "chk": chk, "strip": strip, "sub": sb}
+	# skin ainda não baixada: a nuvem no meio da foto (o toque é da fileira: _tap)
+	var nv = Nuvem.no_cartao(c, NUVEM_AREA, Conteudo.do_passe(R), Callable(), 40.0, false)
+	return {"lv": lv, "tr": tr, "c": c, "ic": ic, "lock": lock, "shade": shade, "chk": chk, "strip": strip, "sub": sb, "nv": nv}
 
 # ---------------- estado ----------------
 func _refresh() -> void:
@@ -501,7 +506,7 @@ func _row_input(tr: String, ev: InputEvent) -> void:
 			var d: Dictionary = _drag[tr]
 			_drag.erase(tr)
 			if not bool(d.moved):
-				_tap(tr, mb.position.x + float(R.scroll))
+				_tap(tr, mb.position.x + float(R.scroll), mb.position.y)
 	elif ev is InputEventMouseButton and (ev as InputEventMouseButton).pressed:
 		var bi := (ev as InputEventMouseButton).button_index
 		if bi == MOUSE_BUTTON_WHEEL_DOWN or bi == MOUSE_BUTTON_WHEEL_UP:
@@ -516,12 +521,17 @@ func _row_input(tr: String, ev: InputEvent) -> void:
 			R.vel = lerpf(float(R.vel), -(mm.position.x - float(d2.last)) / maxf(get_process_delta_time(), 0.008), 0.5)
 		d2.last = mm.position.x
 
-func _tap(tr: String, x: float) -> void:
+func _tap(tr: String, x: float, y := -1.0) -> void:
 	var i := int(x / (CW + GAP))
 	var cards: Array = _rows[tr].cards
 	if i < 0 or i >= cards.size() or fmod(x, CW + GAP) > CW:
 		return
 	var cd: Dictionary = cards[i]
+	# tocou na nuvem (skin ainda não baixada): baixa; no resto do cartão, coleta como sempre
+	var nv = cd.get("nv")
+	if nv != null and is_instance_valid(nv) and NUVEM_AREA.has_point(Vector2(fmod(x, CW + GAP), y)):
+		nv.tocou()
+		return
 	var st := BP.state(tr, int(cd.lv))
 	if st == 3:
 		_ask_dead()
