@@ -19,7 +19,7 @@ const DEFAULTS := {
 	"controles1": {"show_fps": true, "fps_max": 0, "btn_alpha": 0, "ver_equip": true, "auto_pick_on": true, "auto_gear": true,
 		"auto_pick": {}},
 	"sens": {"sens": 70, "sens_fire": 70},
-	"grafico": {"quality": -1, "music": 70, "master": 100, "som_ui": 80},
+	"grafico": {"quality": -1, "music": 70, "master": 100},
 }
 ## como cada valor padrão aparece na mensagem de confirmação
 const NAMES := {
@@ -33,10 +33,9 @@ const NAMES := {
 	"show_fps": ["Mostrar FPS", null], "fps60": ["Taxa de quadros", null], "fps_max": ["Taxa de quadros", null], "btn_alpha": ["Transparência dos botões", ["Nenhuma", "Média", "Alta"]],
 	"ver_equip": ["Visual de capacete e colete", null],
 	"sens": ["Sensibilidade", null], "sens_fire": ["Sensibilidade atirando", null],
-	"quality": ["Qualidade gráfica", null], "music": ["Música", null], "master": ["Volume geral", null], "som_ui": ["Sons dos botões", null],
+	"quality": ["Qualidade gráfica", null], "music": ["Música", null], "master": ["Volume geral", null],
 }
 
-var _som_prova := 0                 # barra dos sons dos botões: o último toque de prova (ms)
 var root: Control
 var body: Control
 var bscroll: ScrollContainer
@@ -223,11 +222,6 @@ func show_section(k: String) -> void:
 			_slider("music", "Música", "music", Game.settings, func(_v):
 				if Game.music:
 					Game.music.apply_volume())
-			_slider("toque", "Sons dos botões", "som_ui", Game.settings, func(_v):
-				DZUI.SOM.volume()
-				if Time.get_ticks_msec() - _som_prova > 160:
-					_som_prova = Time.get_ticks_msec()
-					DZUI.som("toque"))                 # arrastando a barra: ouve como ficou
 			_reset()
 		"idioma":
 			_head("Idioma do jogo")
@@ -813,7 +807,6 @@ func _apply_defaults(D: Dictionary) -> void:
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(0.0001, float(Game.settings.get("master", 100)) / 100.0)))
 	if Game.music:
 		Game.music.apply_volume()
-	DZUI.SOM.volume()
 	Game.save()
 	show_section(sec)
 

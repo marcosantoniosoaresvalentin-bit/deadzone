@@ -467,11 +467,11 @@ func _ui() -> void:
 	var plus := DZUI.panel(cp, Vector2(134, 6), Vector2(28, 28), DZUI.YEL, 14, Color(0, 0, 0, 0))
 	DZUI.icon(plus, "plus", Vector2(6, 6), 16, Color("1a1405"))
 	DZUI.hit(cp, func(): _shop("din"), "abrir")
-	var tops := [["mail", _mail], ["friends", _friends], ["gear", _settings]]
+	var tops := [["mail", _mail, "abrir"], ["friends", _friends, "abrir"], ["gear", _settings, "config"]]
 	for i in tops.size():
 		var tb := _box(1, Vector2(-244 + i * 76, 12), Vector2(64, 52), Color(0.04, 0.06, 0.09, 0.55), 8)
 		DZUI.icon(tb, tops[i][0], Vector2(16, 10), 32)
-		DZUI.hit(tb, tops[i][1], "abrir")
+		DZUI.hit(tb, tops[i][1], tops[i][2])     # a engrenagem tem som próprio (catraca)
 		if i == 0:
 			_mail_badge = DZUI.panel(tb, Vector2(46, -6), Vector2(24, 22), Color("e53935"), 11, Color(0, 0, 0, 0))
 			var bl := DZUI.label(_mail_badge, "", Vector2(0, 0), 13, Color.WHITE, false, true)

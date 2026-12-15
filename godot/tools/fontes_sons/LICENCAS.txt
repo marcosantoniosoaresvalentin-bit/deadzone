@@ -1,0 +1,20 @@
+Gravações reais usadas por tools/gen_sons_botoes.py para fazer os sons dos botões (assets/sfx/ui/btn_*.ogg).
+Todas têm licença CC0 1.0 (domínio público): podem ser usadas, modificadas e vendidas em jogo comercial, sem pedir
+permissão e sem obrigação de dar crédito. Mesmo assim, o crédito fica aqui.
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Nenhum som de outro jogo foi usado.
+
+kenney_ui_*.wav (switch2, switch9, switch26, switch28, click3, click4, click5)
+  "UI Audio" de Kenney (www.kenney.nl), CC0
+  https://kenney.nl/assets/ui-audio
+  baixado de https://opengameart.org/sites/default/files/UI_SFX_Set.zip
+
+kenney_rpg_*.ogg (cloth2, metalLatch, handleCoins, handleCoins2, bookPlace2, dropLeather)
+  "RPG Audio" de Kenney (www.kenney.nl), CC0
+  https://kenney.nl/assets/rpg-audio
+  baixado de https://opengameart.org/sites/default/files/RPGsounds_Kenney.zip
+
+freesound_263513_ar15.wav (trecho de 3,2 s a 4,8 s da gravação)
+  "AR15 Various Sounds" de wadaltmon (Freesound), CC0
+  https://freesound.org/people/wadaltmon/sounds/263513/
