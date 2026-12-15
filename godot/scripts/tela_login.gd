@@ -263,7 +263,7 @@ func _montar(e: String) -> void:
 				esq.size = Vector2(200, 30)
 				esq.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 				DZUI.cabe(esq, 200, 0.75)
-				DZUI.hit(esq, _esqueci)
+				DZUI.hit(esq, _esqueci, "abrir")
 			b1 = _botao(Vector2(32, 252), Vector2(W - 64, 70), "ENTRAR", 1, _entrar_senha)
 			b2 = _botao(Vector2(32, 334), Vector2(W - 64, 54), "VOLTAR", 2, _voltar_nome)
 			msg = _aviso(Vector2(24, 396), 44.0)
@@ -283,7 +283,7 @@ func _montar(e: String) -> void:
 			reenviar = DZUI.label(box, "", Vector2(W - 282, 240), 18, Color("ffc933"), false, true)
 			reenviar.size = Vector2(250, 30)
 			reenviar.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-			DZUI.hit(reenviar, _reenviar)
+			DZUI.hit(reenviar, _reenviar, "confirmar")
 			b1 = _botao(Vector2(32, 282), Vector2(W - 64, 70), "CONFIRMAR", 1, _confirmar_codigo)
 			b2 = _botao(Vector2(32, 364), Vector2(W - 64, 54), "VOLTAR", 2, _voltar_nome)
 			msg = _aviso(Vector2(24, 428), 50.0)
@@ -291,7 +291,7 @@ func _montar(e: String) -> void:
 	if pode_fechar:
 		var x := DZUI.panel(box, Vector2(W - 58, 16), Vector2(42, 42), Color(1, 1, 1, 0.08), 21, Color(1, 1, 1, 0.2))
 		DZUI.icon(x, "close", Vector2(11, 11), 20)
-		DZUI.hit(x, _fechar)
+		DZUI.hit(x, _fechar, "fechar")
 
 func _titulo(t: String) -> void:
 	var l := DZUI.label(box, t, Vector2(32, 24), 38, Color.WHITE, true)
@@ -351,7 +351,7 @@ func _botao(pos: Vector2, sz: Vector2, texto: String, estilo: int, cb: Callable)
 	l.size = sz
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	DZUI.hit(p, cb)
+	DZUI.hit(p, cb, "fechar" if estilo == 2 else "confirmar")
 	return p
 
 ## campo de senha no estilo do campo do nome: pontinhos no lugar das letras e o olho à direita (mostra/esconde)

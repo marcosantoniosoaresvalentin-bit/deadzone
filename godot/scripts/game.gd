@@ -18,7 +18,7 @@ const PROFILE0 := {
 }
 static var profile := PROFILE0.duplicate(true)
 static var sel := {"tab": "br", "map": "Ilha Zona Morta", "team": "squad", "ranked": true, "fill": true}
-static var settings := {"quality": -1, "sens": 70, "sens_fire": 70, "show_fps": true, "fps60": true, "fps_max": 0, "fps_auto_v": 1, "music": 70, "master": 100, "fire_aux": 1, "fire_mode": 0, "run_mode": 1, "crouch_mode": 0, "swap_btn": 1, "interact_mode": 0, "btn_alpha": 0, "auto_pick_on": true, "auto_gear": true, "auto_pick": {}, "hud": {}, "ver_equip": true}
+static var settings := {"quality": -1, "sens": 70, "sens_fire": 70, "show_fps": true, "fps60": true, "fps_max": 0, "fps_auto_v": 1, "music": 70, "master": 100, "som_ui": 80, "fire_aux": 1, "fire_mode": 0, "run_mode": 1, "crouch_mode": 0, "swap_btn": 1, "interact_mode": 0, "btn_alpha": 0, "auto_pick_on": true, "auto_gear": true, "auto_pick": {}, "hud": {}, "ver_equip": true}
 static var version := {"build": 0, "name": "?"}
 static var music   # tocador de música (scripts/music.gd), vivo entre as telas
 static var carry := {}    # treino: o que o jogador leva de um lugar para o outro (armas, munição, itens)
@@ -69,6 +69,10 @@ static func init() -> void:
 	music = load("res://scripts/music.gd").new()
 	music.name = "Musica"
 	tree().root.add_child.call_deferred(music)
+	# sons dos botões (todas as telas e os menus da partida)
+	var su: Node = load("res://scripts/som_ui.gd").new()
+	su.name = "SonsBotoes"
+	tree().root.add_child.call_deferred(su)
 	# conta Google e progresso salvo na nuvem (conta.gd)
 	var ct: Node = load("res://scripts/conta.gd").new()
 	ct.name = "Conta"

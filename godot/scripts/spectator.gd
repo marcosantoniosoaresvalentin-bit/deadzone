@@ -423,14 +423,14 @@ func report_open() -> void:
 	var cl := DZUI.label(cancel, "Cancelar", Vector2(0, 10), 17, Color.WHITE, false, true)
 	cl.size = Vector2(150, 24)
 	cl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	DZUI.hit(cancel, _close_modal)
+	DZUI.hit(cancel, _close_modal, "fechar")
 	var target := {"id": String(m.id), "n": String(m.n)}
 	DZUI.hit(send, func():
 		if int(pick.r) < 0:
 			return                                   # sem motivo escolhido: o botão fica apagado
 		var ok: bool = report_send(String(target.id), String(target.n), REASONS[int(pick.r)])
 		_close_modal()
-		_say("Denúncia registrada" if ok else "Não foi possível registrar a denúncia"))
+		_say("Denúncia registrada" if ok else "Não foi possível registrar a denúncia"), "confirmar")
 
 func _close_modal() -> void:
 	if _modal:
@@ -493,14 +493,14 @@ func lobby_open() -> void:
 	var nl := DZUI.label(no, "Cancelar", Vector2(0, 10), 17, Color.WHITE, false, true)
 	nl.size = Vector2(150, 24)
 	nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	DZUI.hit(no, _close_modal)
+	DZUI.hit(no, _close_modal, "fechar")
 	var yes := _panel(box, Vector2(w - 190, h - 58), Vector2(170, 44), RED_D, RED)
 	var yl := DZUI.label(yes, "Voltar", Vector2(0, 10), 17, Color.WHITE, false, true)
 	yl.size = Vector2(170, 24)
 	yl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	DZUI.hit(yes, func():
 		_close_modal()
-		main.leave_to_lobby())
+		main.leave_to_lobby(), "confirmar")
 
 # ---------------- montar a tela ----------------
 func _panel(parent: Control, pos: Vector2, sz: Vector2, col: Color, border: Color, skew := 0.0) -> Panel:
@@ -532,13 +532,13 @@ func _corner(c: Control, ax: float, ay: float, off: Vector2) -> void:
 	c.offset_bottom = off.y + sz.y
 
 ## botão compacto: ícone + texto, borda vermelha e cantos cortados
-func _button(icon: String, text: String, sz: Vector2, cb: Callable, icol := Color.WHITE) -> Array:
+func _button(icon: String, text: String, sz: Vector2, cb: Callable, icol := Color.WHITE, som := "toque") -> Array:
 	var b := _panel(root, Vector2.ZERO, sz, INK, RED, -0.22)
 	var ic := DZUI.icon(b, icon, Vector2(14, (sz.y - 26) * 0.5), 26, icol)
 	var l := DZUI.label(b, text, Vector2(50, 0), 17, Color.WHITE, false, true)
 	l.size = Vector2(sz.x - 58, sz.y)
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	DZUI.hit(b, cb)
+	DZUI.hit(b, cb, som)
 	return [b, l, ic]
 
 func _safe() -> Vector2:
@@ -629,15 +629,15 @@ func _build() -> void:
 	# botões de baixo (compactos)
 	var sw := _button("swap", "Trocar Parceiro", Vector2(212, 50), next_target)
 	_corner(sw[0], 0, 1, Vector2(sf.x + 12, -132))
-	var rp := _button("alert", "Denunciar", Vector2(170, 44), report_open, Color(1, 0.3, 0.28))
+	var rp := _button("alert", "Denunciar", Vector2(170, 44), report_open, Color(1, 0.3, 0.28), "abrir")
 	_corner(rp[0], 0, 1, Vector2(sf.x + 12, -70))
 	_report_btn = rp[0]
-	var lk := _button("thumb", "Curtir", Vector2(164, 48), like)
+	var lk := _button("thumb", "Curtir", Vector2(164, 48), like, Color.WHITE, "confirmar")
 	_corner(lk[0], 1, 1, Vector2(-164 - 236 - sf.x - 24, -72))
 	_like_btn = lk[0]
 	_like_lb = lk[1]
 	_like_ic = lk[2]
-	var lb := _button("home", "Voltar para o Lobby", Vector2(236, 48), lobby_open)
+	var lb := _button("home", "Voltar para o Lobby", Vector2(236, 48), lobby_open, Color.WHITE, "abrir")
 	_corner(lb[0], 1, 1, Vector2(-236 - sf.x - 12, -72))
 	# aviso curto (no meio, embaixo)
 	_toast = DZUI.label(root, "", Vector2.ZERO, 17, Color.WHITE, false, true)

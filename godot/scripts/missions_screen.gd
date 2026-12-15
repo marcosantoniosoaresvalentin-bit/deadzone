@@ -137,7 +137,7 @@ func _lbl(parent: Control, text: String, pos: Vector2, size: int, col: Color, ti
 	return l
 
 ## botão inclinado (paralelogramo), o estilo dos botões grandes
-func _skew(parent: Control, pos: Vector2, sz: Vector2, col: Color, text: String, tcol: Color, cb: Callable, icon := "") -> Control:
+func _skew(parent: Control, pos: Vector2, sz: Vector2, col: Color, text: String, tcol: Color, cb: Callable, icon := "", som := "toque") -> Control:
 	var c := Control.new()
 	c.position = pos
 	c.size = sz
@@ -158,7 +158,7 @@ func _skew(parent: Control, pos: Vector2, sz: Vector2, col: Color, text: String,
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	if cb.is_valid():
 		c.mouse_filter = Control.MOUSE_FILTER_STOP
-		DZUI.hit(c, cb)
+		DZUI.hit(c, cb, som)
 	return c
 
 func _make_toast(parent: Control) -> Panel:
@@ -219,7 +219,7 @@ func _header() -> void:
 	var back := _box(root, Vector2(16, 12), Vector2(54, 50), Color(1, 1, 1, 0.07), 8, Color(1, 1, 1, 0.15), 1)
 	back.mouse_filter = Control.MOUSE_FILTER_STOP
 	DZUI.icon(back, "back", Vector2(12, 9), 30)
-	DZUI.hit(back, close)
+	DZUI.hit(back, close, "fechar")
 	_box(root, Vector2(84, 16), Vector2(5, 42), YEL, 2)
 	DZUI.label(root, "MISSÕES", Vector2(100, 6), 44, Color.WHITE, true)
 	var items := [["res://assets/ui/moeda_dz_loja.png", "dz"], ["res://assets/ui/dinheiro.png", "din"]]
@@ -232,7 +232,7 @@ func _header() -> void:
 		var plus := _box(p, Vector2(174, 7), Vector2(32, 32), YEL, 16)
 		DZUI.icon(plus, "plus", Vector2(7, 7), 18, DARK)
 		var tb: String = e[1]
-		DZUI.hit(p, func(): _open_shop(tb))
+		DZUI.hit(p, func(): _open_shop(tb), "abrir")
 
 func _open_shop(t: String) -> void:
 	preload("res://scripts/shop.gd").open_recarga(self, t)
@@ -249,7 +249,7 @@ func _side() -> void:
 		var badge := _box(b, Vector2(186, -8), Vector2(30, 30), Color(0.86, 0.12, 0.12), 15, Color(1, 1, 1, 0.9), 2)
 		var bl := _lbl(badge, "", Vector2(0, 2), 17, Color.WHITE, true, 30, HORIZONTAL_ALIGNMENT_CENTER)
 		var tt: String = t
-		DZUI.hit(b, func(): _select(tt))
+		DZUI.hit(b, func(): _select(tt), "aba")
 		_tabs[t] = {"b": b, "ic": ic, "l": l, "badge": badge, "bl": bl}
 		y += 94.0
 
@@ -427,12 +427,12 @@ func _row(vb: Control, i: int, m: Dictionary, w: float) -> void:
 		g.mouse_filter = Control.MOUSE_FILTER_STOP
 		_lbl(g, "RECEBER", Vector2(0, 8), 30, DARK, true, bsz.x, HORIZONTAL_ALIGNMENT_CENTER)
 		var ii := i
-		DZUI.hit(g, func(): _claim_mission(ii))
+		DZUI.hit(g, func(): _claim_mission(ii), "premio")
 	else:
 		var g := _box(r, bpos, bsz, Color(1, 1, 1, 0.06), 6, Color(1, 1, 1, 0.6), 2)
 		g.mouse_filter = Control.MOUSE_FILTER_STOP
 		_lbl(g, "IR", Vector2(0, 8), 30, Color.WHITE, true, bsz.x, HORIZONTAL_ALIGNMENT_CENTER)
-		DZUI.hit(g, _go)
+		DZUI.hit(g, _go, "abrir")
 
 func _footer(X0: float, W: float) -> void:
 	var y := _vs.y - 64.0
@@ -446,7 +446,7 @@ func _footer(X0: float, W: float) -> void:
 	_lbl(info, msg, Vector2(58, 13), 18, Color.WHITE)
 	var any := MS.claimable(tab) > 0
 	_skew(_content, Vector2(X0 + W - 290, y - 2), Vector2(290, 56), YEL if any else Color(0.25, 0.26, 0.28, 0.9), "RECEBER TUDO",
-		DARK if any else Color(1, 1, 1, 0.5), _claim_all if any else Callable(), "gift")
+		DARK if any else Color(1, 1, 1, 0.5), _claim_all if any else Callable(), "gift", "")
 
 # ---------------- ações ----------------
 ## IR: volta ao lobby para jogar
@@ -473,6 +473,8 @@ func _claim_all() -> void:
 		if MS.claim_box(tab, k) >= 0:
 			cx.append([MS.box_kind(tab, k), 1])
 	_build()
+	if stars > 0 or not cx.is_empty():
+		DZUI.som("premio" if stars > 0 else "toque")   # as caixas têm os sons da tela delas
 	if stars > 0:
 		_say(Game.t("+ %d ESTRELAS") % stars)
 	# caixas ganhas: cada uma com ABRIR ou OK (OK deixa no inventário)
@@ -593,12 +595,12 @@ func _ov_draw() -> void:
 	var ic := _box(info, Vector2(16, 14), Vector2(32, 32), Color(0, 0, 0, 0), 16, Color.WHITE, 2)
 	_lbl(ic, "i", Vector2(0, 1), 22, Color.WHITE, true, 32, HORIZONTAL_ALIGNMENT_CENTER)
 	_lbl(info, "Complete mais missões para liberar caixas ainda melhores.", Vector2(64, 17), 19, Color.WHITE)
-	_skew(R, Vector2(W - 380, by - 4), Vector2(330, 66), YEL, "VER MISSÕES  »", DARK, _ov_close)
+	_skew(R, Vector2(W - 380, by - 4), Vector2(330, 66), YEL, "VER MISSÕES  »", DARK, _ov_close, "", "fechar")
 	# fechar
 	var xb := _box(R, Vector2(W - 84, 0), Vector2(84, 74), Color(0.12, 0.13, 0.15, 0.92), 0, Color(1, 1, 1, 0.12), 1)
 	xb.mouse_filter = Control.MOUSE_FILTER_STOP
 	DZUI.icon(xb, "close", Vector2(20, 15), 44)
-	DZUI.hit(xb, _ov_close)
+	DZUI.hit(xb, _ov_close, "fechar")
 	# aviso por cima de tudo
 	var toast := _make_toast(R)
 	_ov.set_meta("toast", toast)

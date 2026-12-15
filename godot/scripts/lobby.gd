@@ -93,7 +93,7 @@ func _pick_pic() -> void:
 			var soc: Node = get_tree().root.get_node_or_null("Social")
 			if soc:
 				soc.publish_card()
-			(m.layer as Node).queue_free())
+			(m.layer as Node).queue_free(), "confirmar")
 
 func _ready() -> void:
 	Game.init()
@@ -434,12 +434,12 @@ func _ui() -> void:
 	DZUI.icon(prof, "copy", Vector2(80 + idl.get_minimum_size().x + 8, 36), 15, Color(0.75, 0.8, 0.85))
 	var xb := DZUI.panel(prof, Vector2(80, 58), Vector2(200, 6), Color(1, 1, 1, 0.15), 3, Color(0, 0, 0, 0))
 	xp_fill = DZUI.panel(xb, Vector2.ZERO, Vector2(0, 6), DZUI.YEL, 3, Color(0, 0, 0, 0))
-	DZUI.hit(prof, _profile)
+	DZUI.hit(prof, _profile, "abrir")
 	var avh := Control.new()
 	avh.position = Vector2(8, 8)
 	avh.size = Vector2(60, 60)
 	prof.add_child(avh)
-	DZUI.hit(avh, _profile)     # minha foto: o meu perfil completo
+	DZUI.hit(avh, _profile, "abrir")     # minha foto: o meu perfil completo
 	# ---- moedas DZ (compradas na loja) + dinheiro + botões (canto de cima à direita) ----
 	var dp := _box(1, Vector2(-880, 18), Vector2(170, 40), Color(0.04, 0.06, 0.09, 0.62), 20)
 	var dzi := TextureRect.new()
@@ -453,7 +453,7 @@ func _ui() -> void:
 	dz_lbl = DZUI.label(dp, "", Vector2(44, 7), 19, Color.WHITE, false, true)
 	var dplus := DZUI.panel(dp, Vector2(134, 6), Vector2(28, 28), DZUI.YEL, 14, Color(0, 0, 0, 0))
 	DZUI.icon(dplus, "plus", Vector2(6, 6), 16, Color("1a1405"))
-	DZUI.hit(dp, func(): _shop("dz"))
+	DZUI.hit(dp, func(): _shop("dz"), "abrir")
 	var cp := _box(1, Vector2(-690, 18), Vector2(170, 40), Color(0.04, 0.06, 0.09, 0.62), 20)
 	var cash := TextureRect.new()                       # dinheiro ganho nas partidas (maço de notas)
 	cash.texture = load("res://assets/ui/dinheiro.png")
@@ -466,12 +466,12 @@ func _ui() -> void:
 	coins_lbl = DZUI.label(cp, "", Vector2(42, 7), 19, Color.WHITE, false, true)
 	var plus := DZUI.panel(cp, Vector2(134, 6), Vector2(28, 28), DZUI.YEL, 14, Color(0, 0, 0, 0))
 	DZUI.icon(plus, "plus", Vector2(6, 6), 16, Color("1a1405"))
-	DZUI.hit(cp, func(): _shop("din"))
+	DZUI.hit(cp, func(): _shop("din"), "abrir")
 	var tops := [["mail", _mail], ["friends", _friends], ["gear", _settings]]
 	for i in tops.size():
 		var tb := _box(1, Vector2(-244 + i * 76, 12), Vector2(64, 52), Color(0.04, 0.06, 0.09, 0.55), 8)
 		DZUI.icon(tb, tops[i][0], Vector2(16, 10), 32)
-		DZUI.hit(tb, tops[i][1])
+		DZUI.hit(tb, tops[i][1], "abrir")
 		if i == 0:
 			_mail_badge = DZUI.panel(tb, Vector2(46, -6), Vector2(24, 22), Color("e53935"), 11, Color(0, 0, 0, 0))
 			var bl := DZUI.label(_mail_badge, "", Vector2(0, 0), 13, Color.WHITE, false, true)
@@ -501,13 +501,13 @@ func _ui() -> void:
 	_nv_bar.visible = false
 	_nv_dot = DZUI.panel(_nv_btn, Vector2(48, -5), Vector2(18, 18), DZUI.YEL, 9, Color(0, 0, 0, 0.55))
 	_nv_dot.visible = false
-	DZUI.hit(_nv_btn, _downloads)
+	DZUI.hit(_nv_btn, _downloads, "abrir")
 	# ---- atalhos da esquerda (botões largos com ícone e nome) ----
 	var left := [["shop", "LOJA", _shop], ["missions", "MISSÕES", _missions], ["chart", "RANKING", _ranking],
 		["pass", "PASSE", _pass], ["gift", "PRESENTE", _gift], ["target", "TREINO", _training]]
 	for i in left.size():
 		var it: Array = left[i]
-		var sbtn := _side_btn(Vector2(18, 104 + i * 62), it[0], it[1], i == 0, it[2])
+		var sbtn := _side_btn(Vector2(18, 104 + i * 62), it[0], it[1], i == 0, it[2], false, "" if it[0] == "target" else "abrir")
 		if it[0] == "gift":
 			# presentes que faltam resgatar: número vermelho pulsando no canto do botão (presentes.gd)
 			_gift_badge = DZUI.panel(sbtn, Vector2(192, -10), Vector2(30, 26), Color("e53935"), 13, Color(1, 1, 1, 0.9))
@@ -528,7 +528,7 @@ func _ui() -> void:
 		var ic := DZUI.icon(sl, "plus", Vector2(21, 21), 28, Color(1, 1, 1, 0.8))
 		ic.name = "I"
 		var k := i
-		DZUI.hit(sl, func(): _slot_tap(k))
+		DZUI.hit(sl, func(): _slot_tap(k), "abrir")
 		_slots.append(sl)
 	# ---- modo de jogo + INICIAR (baixo à esquerda) ----
 	var mb := _box(2, Vector2(18, -214), Vector2(372, 92), Color(0.04, 0.06, 0.09, 0.72), 6)
@@ -543,7 +543,7 @@ func _ui() -> void:
 	mode_line = DZUI.label(mb, "", Vector2(130, 42), 13, Color(0.8, 0.85, 0.9))
 	mode_state = DZUI.label(mb, "", Vector2(130, 64), 14, DZUI.YEL, false, true)
 	DZUI.icon(mb, "next", Vector2(332, 32), 26, Color(1, 1, 1, 0.8))
-	DZUI.hit(mb, _mode_select)
+	DZUI.hit(mb, _mode_select, "abrir")
 	var go := Panel.new()
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color("ffc21a")
@@ -559,7 +559,7 @@ func _ui() -> void:
 	go_lbl = DZUI.label(go, "INICIAR", Vector2(0, 2), 56, Color("1a1405"), true)
 	go_lbl.size = Vector2(340, 80)
 	go_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	DZUI.hit(go, _start)
+	DZUI.hit(go, _start, "")
 	# ---- botões de baixo à direita: inventário, armas, personagem e pet ----
 	var tabs := [["backpack", "INVENTÁRIO", func(): _inventory("roupas")], ["rifle", "ARMAS", func(): _weapons()],
 		["soldier", "PERSONAGEM", func(): _characters()], ["paw", "PET", func(): _inventory("pet")]]
@@ -567,7 +567,7 @@ func _ui() -> void:
 		_tile(Vector2(-4 * 112 - 14 + i * 112, -92), tabs[i][0], tabs[i][1], tabs[i][2])
 
 ## botão largo da esquerda: faixa inclinada, ícone num quadrado e o nome (o primeiro em destaque)
-func _side_btn(pos: Vector2, ic: String, text: String, hot: bool, cb: Callable, badge := false) -> Panel:
+func _side_btn(pos: Vector2, ic: String, text: String, hot: bool, cb: Callable, badge := false, som := "abrir") -> Panel:
 	var b := Panel.new()
 	var sb := StyleBoxFlat.new()
 	if hot:
@@ -594,7 +594,7 @@ func _side_btn(pos: Vector2, ic: String, text: String, hot: bool, cb: Callable, 
 	if badge:
 		var bd := DZUI.panel(b, Vector2(204, -6), Vector2(18, 18), Color("e53935"), 9, Color(1, 1, 1, 0.8))
 		bd.name = "badge"
-	DZUI.hit(b, cb)
+	DZUI.hit(b, cb, som)
 	return b
 
 ## botão de baixo à direita: ícone grande em cima, nome embaixo, risco amarelo no alto
@@ -631,7 +631,7 @@ func _tile(pos: Vector2, ic: String, text: String, cb: Callable) -> void:
 	l.size = Vector2(104, 24)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	DZUI.cabe(l, 100)
-	DZUI.hit(b, cb)
+	DZUI.hit(b, cb, "abrir")
 
 func _refresh() -> void:
 	var p: Dictionary = Game.profile
@@ -691,26 +691,32 @@ func _start() -> void:
 	if so and so.in_team() and not so.is_leader():
 		var pronto: bool = so.is_ready(so.me)
 		if not pronto and mapa != "" and not Baixar.ok(mapa):
+			DZUI.som("negado")
 			_sem_mapa(mapa)                        # só fica PRONTO quem já baixou o mapa que o dono escolheu
 			return
 		if not pronto and _ranq_sel() and not RTS.pode_ranqueada():
+			DZUI.som("negado")
 			_sem_nivel()                           # Ranqueada do dono: só fica PRONTO quem já tem o nível do Passe
 			return
+		DZUI.som("fechar" if pronto else "confirmar")
 		so.set_ready(not pronto)
 		_refresh()
 		return
 	# procurando partida: o cronômetro aparece no quadro do modo; tocar de novo cancela
 	if searching:
+		DZUI.som("fechar")
 		searching = false
 		_stop_queue()
 		_refresh()
 		return
 	if mapa != "" and not Baixar.ok(mapa):
+		DZUI.som("negado")
 		_sem_mapa(mapa)
 		return
 	if _ranq_sel() and not RTS.pode_ranqueada():
 		Game.sel.ranked = false                    # (modo salvo de antes da regra) volta para o Normal e avisa
 		Game.save()
+		DZUI.som("negado")
 		_sem_nivel()
 		_refresh()
 		return
@@ -720,10 +726,13 @@ func _start() -> void:
 		var faltam := _faltam_mapa(mapa)
 		var sem_nv := _faltam_nivel() if _ranq_sel() else []
 		if not faltam.is_empty() or not sem_nv.is_empty():
+			DZUI.som("abrir")
 			_expulsar(faltam, mapa, sem_nv)
 			return
 		if not so.all_ready():
+			DZUI.som("negado")
 			return                                 # ainda tem gente aguardando
+	DZUI.som("iniciar")                       # partida: alavanca puxada e ferrolho batendo
 	searching = true
 	search_t = 0.0
 	if Game.sel.tab == "sq":

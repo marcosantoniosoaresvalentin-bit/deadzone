@@ -19,7 +19,7 @@ const DEFAULTS := {
 	"controles1": {"show_fps": true, "fps_max": 0, "btn_alpha": 0, "ver_equip": true, "auto_pick_on": true, "auto_gear": true,
 		"auto_pick": {}},
 	"sens": {"sens": 70, "sens_fire": 70},
-	"grafico": {"quality": -1, "music": 70, "master": 100},
+	"grafico": {"quality": -1, "music": 70, "master": 100, "som_ui": 80},
 }
 ## como cada valor padrão aparece na mensagem de confirmação
 const NAMES := {
@@ -33,9 +33,10 @@ const NAMES := {
 	"show_fps": ["Mostrar FPS", null], "fps60": ["Taxa de quadros", null], "fps_max": ["Taxa de quadros", null], "btn_alpha": ["Transparência dos botões", ["Nenhuma", "Média", "Alta"]],
 	"ver_equip": ["Visual de capacete e colete", null],
 	"sens": ["Sensibilidade", null], "sens_fire": ["Sensibilidade atirando", null],
-	"quality": ["Qualidade gráfica", null], "music": ["Música", null], "master": ["Volume geral", null],
+	"quality": ["Qualidade gráfica", null], "music": ["Música", null], "master": ["Volume geral", null], "som_ui": ["Sons dos botões", null],
 }
 
+var _som_prova := 0                 # barra dos sons dos botões: o último toque de prova (ms)
 var root: Control
 var body: Control
 var bscroll: ScrollContainer
@@ -87,7 +88,7 @@ func _ready() -> void:
 	# fechar (voltar ao lobby)
 	var close := _panel(root, Vector2(vs.x - 84, 18), Vector2(60, 52), Color(0, 0, 0, 0.35), Color(1, 1, 1, 0.2))
 	DZUI.icon(close, "close", Vector2(16, 12), 28)
-	DZUI.hit(close, _fechar)
+	DZUI.hit(close, _fechar, "fechar")
 	_menu(vs)
 	# as opções rolam quando a seção é maior que a tela
 	bscroll = ScrollContainer.new()
@@ -141,7 +142,7 @@ func _menu(vs: Vector2) -> void:
 		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		b.add_child(l)
 		DZUI.cabe(l, b.size.x - l.position.x - 14)
-		DZUI.hit(b, func(): show_section(k))
+		DZUI.hit(b, func(): show_section(k), "aba")
 		_menu_btns[k] = b
 		y += 74.0
 
@@ -205,7 +206,7 @@ func show_section(k: String) -> void:
 				_choice("bag", "Coleta automática", ["Ligado", "Desligado"], 0 if S.get("auto_pick_on", true) else 1, func(i): _put("auto_pick_on", i == 0))
 				_choice("helmet", "Trocar por equipamento melhor", ["Ligado", "Desligado"], 0 if S.get("auto_gear", true) else 1, func(i): _put("auto_gear", i == 0))
 				var ed := _info("bag", "Quantidade de cada item", "Configurar  ›")
-				DZUI.hit(ed, _open_autopick)
+				DZUI.hit(ed, _open_autopick, "abrir")
 			_reset()
 		"sens":
 			_head("Sensibilidade")
@@ -222,6 +223,11 @@ func show_section(k: String) -> void:
 			_slider("music", "Música", "music", Game.settings, func(_v):
 				if Game.music:
 					Game.music.apply_volume())
+			_slider("toque", "Sons dos botões", "som_ui", Game.settings, func(_v):
+				DZUI.SOM.volume()
+				if Time.get_ticks_msec() - _som_prova > 160:
+					_som_prova = Time.get_ticks_msec()
+					DZUI.som("toque"))                 # arrastando a barra: ouve como ficou
 			_reset()
 		"idioma":
 			_head("Idioma do jogo")
@@ -233,7 +239,7 @@ func show_section(k: String) -> void:
 			_head("Conta")
 			_info("user", "Nome", String(Game.profile.name))
 			var idrow := _info("copy", "ID do jogador (tocar copia)", String(Game.profile.id))
-			DZUI.hit(idrow, func(): DisplayServer.clipboard_set(String(Game.profile.id)))
+			DZUI.hit(idrow, func(): DisplayServer.clipboard_set(String(Game.profile.id)), "confirmar")
 			_info("medal", "Patente", load("res://scripts/ranks.gd").title(int(Game.profile.level)))
 			_info("check", "Versão do jogo", "%s (%d)" % [str(Game.version.get("name", "?")), int(Game.version.get("build", 0))])
 			_head("Avisos")
@@ -242,7 +248,7 @@ func show_section(k: String) -> void:
 			for a in [["Termos de uso", "termos.html"], ["Política de privacidade", "privacidade.html"], ["Fale conosco", "contato.html"]]:
 				var r := _info("doc", a[0], "›")
 				var url: String = site + a[1]
-				DZUI.hit(r, func(): OS.shell_open(url))
+				DZUI.hit(r, func(): OS.shell_open(url), "abrir")
 	_fit_body()
 	bscroll.scroll_vertical = 0
 
@@ -289,7 +295,7 @@ func _subtabs(names: Array) -> void:
 		var k := i
 		DZUI.hit(b, func():
 			sub = k
-			show_section(sec))
+			show_section(sec), "aba")
 	_y += 70.0
 
 var _y := 0.0
@@ -338,7 +344,7 @@ func _lang_row(code: String, nome: String, sel: bool) -> void:
 	else:
 		DZUI.hit(p, func():
 			load("res://scripts/lang.gd").trocar(code)
-			show_section("idioma"))
+			show_section("idioma"), "confirmar")
 
 ## opções lado a lado (a escolhida fica vermelha e acesa)
 func _choice(icon: String, txt: String, opts: Array, cur: int, cb: Callable) -> void:
@@ -455,7 +461,7 @@ func _info(icon: String, txt: String, val: String) -> Panel:
 func _hud_row() -> void:
 	var r := _info("edit", "Editar HUD", "Editar  ›")
 	_destaque(r)
-	DZUI.hit(r, _open_hud_editor)
+	DZUI.hit(r, _open_hud_editor, "abrir")
 	_y += 6.0
 
 ## linha em destaque: fundo vinho e borda vermelha
@@ -480,13 +486,13 @@ func _conta_rows() -> void:
 		# só no computador (no celular não se chega ao saguão sem conta)
 		var r := _info("user", "Entrar ou cadastrar", "›")
 		_destaque(r)
-		DZUI.hit(r, _abrir_login)
+		DZUI.hit(r, _abrir_login, "abrir")
 	else:
 		_info("user", "Conta Google", C.nome())
 		if C.nuvem == "expirou":
 			var r := _info("alert", "Entre de novo para salvar na nuvem", "Entrar  ›")
 			_destaque(r)
-			DZUI.hit(r, _abrir_login)
+			DZUI.hit(r, _abrir_login, "abrir")
 		else:
 			_info("check", "Progresso na nuvem", {"salvo": "Salvo", "salvando": "Salvando…", "erro": "Sem conexão"}.get(C.nuvem, "…"))
 		if String(C.erro) != "":
@@ -497,9 +503,9 @@ func _conta_rows() -> void:
 		# sair e excluir levam para a tela de carregamento (só no saguão, nunca no meio de uma partida)
 		if C._no_saguao():
 			var s := _info("back", "Sair da conta", "›")
-			DZUI.hit(s, _confirm_sair)
+			DZUI.hit(s, _confirm_sair, "abrir")
 			var x := _info("close", "Excluir conta", "›")
-			DZUI.hit(x, _confirm_excluir)
+			DZUI.hit(x, _confirm_excluir, "abrir")
 	_y += 10.0
 
 ## tela de login por cima das Configurações (login vencido, ou computador sem conta); pronta: saguão de novo
@@ -544,7 +550,7 @@ func _reset() -> void:
 	var b := _panel(body, Vector2(0, _y + 14), Vector2(280, 62), Color(0.04, 0.04, 0.05, 0.95), RED)
 	DZUI.icon(b, "restore", Vector2(22, 15), 32)
 	DZUI.label(b, "Restaurar", Vector2(78, 10), 30, Color.WHITE, true)
-	DZUI.hit(b, _confirm_restore)
+	DZUI.hit(b, _confirm_restore, "abrir")
 
 func _part() -> String:
 	return sec + str(sub) if sec == "controles" else sec
@@ -656,14 +662,14 @@ func _confirm_restore() -> void:
 	var lc := DZUI.label(bc, "CANCELAR", Vector2(0, 8), 28, Color(0.85, 0.87, 0.9), true)
 	lc.size = Vector2(186, 40)
 	lc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	DZUI.hit(bc, close)
+	DZUI.hit(bc, close, "fechar")
 	var bk := _panel(box, Vector2(W - 212, H - 78), Vector2(186, 56), RED, Color(1, 0.6, 0.55))
 	var lk := DZUI.label(bk, "CONTINUAR", Vector2(0, 8), 28, Color.WHITE, true)
 	lk.size = Vector2(186, 40)
 	lk.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	DZUI.hit(bk, func():
 		_apply_defaults(D)
-		close.call())
+		close.call(), "confirmar")
 	# entra suave
 	box.scale = Vector2(0.9, 0.9)
 	box.modulate.a = 0.0
@@ -785,7 +791,7 @@ func _open_autopick() -> void:
 	var lc := DZUI.label(bc, "CANCELAR", Vector2(0, 8), 28, Color(0.85, 0.87, 0.9), true)
 	lc.size = Vector2(196, 40)
 	lc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	DZUI.hit(bc, func(): dim.queue_free())
+	DZUI.hit(bc, func(): dim.queue_free(), "fechar")
 	var bk := _panel(box, Vector2(W - 222, H - 74), Vector2(196, 56), RED, Color(1, 0.6, 0.55))
 	var lk := DZUI.label(bk, "SALVAR", Vector2(0, 8), 28, Color.WHITE, true)
 	lk.size = Vector2(196, 40)
@@ -793,7 +799,7 @@ func _open_autopick() -> void:
 	DZUI.hit(bk, func():
 		Game.settings["auto_pick"] = work.duplicate()
 		Game.save()
-		dim.queue_free())
+		dim.queue_free(), "confirmar")
 	set_meta("ap_work", work)        # (teste)
 
 func _apply_defaults(D: Dictionary) -> void:
@@ -807,6 +813,7 @@ func _apply_defaults(D: Dictionary) -> void:
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(0.0001, float(Game.settings.get("master", 100)) / 100.0)))
 	if Game.music:
 		Game.music.apply_volume()
+	DZUI.SOM.volume()
 	Game.save()
 	show_section(sec)
 

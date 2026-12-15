@@ -192,7 +192,7 @@ func _rank_up(lv: int) -> void:
 			var t := ov.create_tween()
 			t.tween_property(ov, "modulate:a", 0.0, 0.25)
 			t.tween_callback(ov.queue_free)
-	DZUI.hit(ov, shut)
+	DZUI.hit(ov, shut, "fechar")
 	get_tree().create_timer(3.6).timeout.connect(shut)
 
 # ---------------- perfil (uma vez) ----------------
@@ -848,7 +848,7 @@ func _fill_rank(anim: bool) -> void:
 				var done: bool = mn.liked(id)
 				var lb := DZUI.panel(row, Vector2(lx, (rh - 46) * 0.5), Vector2(56, 46), Color(RED.r, RED.g, RED.b, 0.9) if done else Color(1, 1, 1, 0.07), 4, RED if done else Color(1, 1, 1, 0.25))
 				DZUI.icon(lb, "thumb", Vector2(12, 7), 32)
-				DZUI.hit(lb, func(): _like(id))
+				DZUI.hit(lb, func(): _like(id), "confirmar")
 			if n > 0:
 				var cl := DZUI.label(row, str(n), Vector2(lx + 62, (rh - 30) * 0.5), 22, GOLD if n > 0 else GREY, true)
 				cl.size = Vector2(50, 30)
@@ -978,14 +978,14 @@ func _buttons() -> void:
 	var w2 := 222.0
 	var w3 := RW - w1 - w2 - 24.0
 	var b1 := _btn(Vector2(RX, y), Vector2(w1, 74), "share", "COMPARTILHAR", false)
-	DZUI.hit(b1, _share)
+	DZUI.hit(b1, _share, "abrir")
 	var b2 := _btn(Vector2(RX + w1 + 12, y), Vector2(w2, 74), "home", "VOLTAR AO LOBBY", false)
-	DZUI.hit(b2, _to_lobby)
+	DZUI.hit(b2, _to_lobby, "fechar")
 	_btn_go = _btn(Vector2(RX + w1 + w2 + 24, y), Vector2(w3, 74), "replay", "JOGAR NOVAMENTE", true)
 	_btn_go_l = _btn_go.get_node("L")
 	_btn_go_s = DZUI.label(_btn_go, "", Vector2(64, 46), 14, Color(1, 1, 1, 0.85), false, true)
 	_btn_go_s.size = Vector2(w3 - 74, 20)
-	DZUI.hit(_btn_go, _go_tap)
+	DZUI.hit(_btn_go, _go_tap, "")
 	for i in 3:
 		var b: Control = [b1, b2, _btn_go][i]
 		b.modulate.a = 0.0
@@ -1071,10 +1071,12 @@ func _go_tap() -> void:
 	if not _team():
 		# sozinho: procura outra partida do mesmo modo (tocar de novo cancela)
 		_searching = not _searching
+		DZUI.som("iniciar" if _searching else "fechar")
 		_search_t = 0.0
 		_refresh_go()
 		return
 	var on: bool = not _soc.rematch_ready(_soc.me)
+	DZUI.som("confirmar" if on else "fechar")
 	_soc.set_rematch(on)
 	_rm_on = true
 	_count_t = -1.0
@@ -1176,7 +1178,7 @@ func _fill_rematch() -> void:
 	bl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	DZUI.hit(back, func():
 		_rm_on = false
-		_fill_rematch())
+		_fill_rematch(), "fechar")
 
 ## nova partida da equipe começou (o dono avisou): entra junto
 func _team_go(d: Dictionary) -> void:

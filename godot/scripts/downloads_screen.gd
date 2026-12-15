@@ -275,7 +275,7 @@ func _backdrop() -> void:
 func _header() -> void:
 	var back := DZUI.panel(root, Vector2(16, 12), Vector2(54, 50), Color(1, 1, 1, 0.07), 8, Color(1, 1, 1, 0.15))
 	DZUI.icon(back, "back", Vector2(12, 9), 30)
-	DZUI.hit(back, close)
+	DZUI.hit(back, close, "fechar")
 	DZUI.panel(root, Vector2(84, 16), Vector2(5, 42), YEL, 2, Color(0, 0, 0, 0))
 	DZUI.label(root, "DOWNLOADS", Vector2(100, 6), 44, Color.WHITE, true)
 	var esp := DZUI.label(root, "", Vector2(_vs.x - 520, 22), 18, GREY, false, true)
@@ -305,5 +305,5 @@ func _botao(pos: Vector2, sz: Vector2, txt: String, ic: String, cb: Callable) ->
 	l.size = Vector2(sz.x - (k + isz + 16) - k, sz.y)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	DZUI.hit(c, cb)
+	DZUI.hit(c, cb, "confirmar")
 	return c

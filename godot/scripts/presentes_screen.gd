@@ -222,7 +222,7 @@ func _header() -> void:
 	var back := _box(root, Vector2(16, 12), Vector2(54, 50), Color(1, 1, 1, 0.07), 8, Color(1, 1, 1, 0.15), 1)
 	back.mouse_filter = Control.MOUSE_FILTER_STOP
 	DZUI.icon(back, "back", Vector2(12, 9), 30)
-	DZUI.hit(back, close)
+	DZUI.hit(back, close, "fechar")
 	_box(root, Vector2(84, 16), Vector2(5, 42), YEL, 2)
 	DZUI.icon(root, "gift", Vector2(100, 15), 40, YEL)
 	_lbl(root, "PRESENTES", Vector2(150, 6), 44, Color.WHITE)
@@ -505,13 +505,13 @@ func _show() -> void:
 				var w := String(GS.info(sk2).get("w", ""))
 				var on := GS.equipped(w) == sk2
 				_big(paper, Vector2(sx + sw * 0.5 - 150, by), Vector2(300, 64), "EQUIPADA" if on else "EQUIPAR", not on,
-					func(): _equip(sk2), false)
+					func(): _equip(sk2), false, "toque" if on else "confirmar")
 		elif arma and perm and GS.owned(PR.skin(it)):
 			var sk3 := PR.skin(it)
 			var w3 := String(GS.info(sk3).get("w", ""))
 			var on3 := GS.equipped(w3) == sk3
 			_big(paper, Vector2(sx + sw * 0.5 - 150, by), Vector2(300, 64), "EQUIPADA" if on3 else "EQUIPAR", not on3,
-				func(): _equip(sk3), false)
+				func(): _equip(sk3), false, "toque" if on3 else "confirmar")
 	paper.modulate.a = 0.0
 	paper.create_tween().tween_property(paper, "modulate:a", 1.0, 0.16)
 
@@ -527,7 +527,7 @@ func _vazio(W: float, H: float) -> void:
 	l2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 ## botão grande inclinado (amarelo = principal); glow: brilho pulsando em volta
-func _big(parent: Control, pos: Vector2, sz: Vector2, txt: String, hot: bool, cb: Callable, glow := false) -> Panel:
+func _big(parent: Control, pos: Vector2, sz: Vector2, txt: String, hot: bool, cb: Callable, glow := false, som := "toque") -> Panel:
 	var b := Panel.new()
 	b.position = pos
 	b.size = sz
@@ -553,7 +553,7 @@ func _big(parent: Control, pos: Vector2, sz: Vector2, txt: String, hot: bool, cb
 		var tw := b.create_tween().set_loops()
 		tw.tween_method(func(v: float): sb.shadow_size = int(v), 10.0, 26.0, 0.8).set_trans(Tween.TRANS_SINE)
 		tw.tween_method(func(v: float): sb.shadow_size = int(v), 26.0, 10.0, 0.8).set_trans(Tween.TRANS_SINE)
-	DZUI.hit(b, cb)
+	DZUI.hit(b, cb, som)
 	return b
 
 # ---------------- ações ----------------

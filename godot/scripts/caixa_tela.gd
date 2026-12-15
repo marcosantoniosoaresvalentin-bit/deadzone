@@ -196,7 +196,7 @@ static func _faisca_tex() -> GradientTexture2D:
 	gt.height = 64
 	return gt
 
-func _btn(parent: Control, pos: Vector2, sz: Vector2, txt: String, hot: bool, cb: Callable) -> Panel:
+func _btn(parent: Control, pos: Vector2, sz: Vector2, txt: String, hot: bool, cb: Callable, som := "toque") -> Panel:
 	var b := Panel.new()
 	b.position = pos
 	b.size = sz
@@ -218,7 +218,7 @@ func _btn(parent: Control, pos: Vector2, sz: Vector2, txt: String, hot: bool, cb
 	l.size = sz
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	DZUI.hit(b, cb)
+	DZUI.hit(b, cb, som)
 	return b
 
 func _som(nome: String, vol := 0.0, tom := 1.0) -> void:
@@ -343,9 +343,9 @@ func _monta(I: Dictionary) -> void:
 			var pu := ab.create_tween().set_loops()
 			pu.tween_property(ab, "scale", Vector2.ONE * 1.05, 0.55).set_trans(Tween.TRANS_SINE).set_delay(0.9)
 			pu.tween_property(ab, "scale", Vector2.ONE, 0.55).set_trans(Tween.TRANS_SINE)
-			_btn(_btns, Vector2(_vs.x * 0.5 + 20, 0), Vector2(270, 72), "OK", false, func(): _fim("ok"))
+			_btn(_btns, Vector2(_vs.x * 0.5 + 20, 0), Vector2(270, 72), "OK", false, func(): _fim("ok"), "confirmar")
 		else:
-			_btn(_btns, Vector2(_vs.x * 0.5 - 150, 0), Vector2(300, 72), "OK", true, func(): _fim("ok"))
+			_btn(_btns, Vector2(_vs.x * 0.5 - 150, 0), Vector2(300, 72), "OK", true, func(): _fim("ok"), "confirmar")
 		_btns.modulate.a = 0.0
 		_btns.visible = false
 	# entrada: escurece, os raios abrem, o título desce e os botões aparecem (a caixa cai no _process)

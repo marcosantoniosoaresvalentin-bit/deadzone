@@ -46,7 +46,7 @@ func _ready() -> void:
 	il.size = Vector2(bw + 200, 22)
 	var x := DZUI.panel(hd, Vector2(hd.size.x - 56, 12), Vector2(44, 44), Color(1, 1, 1, 0.08), 22, Color(1, 1, 1, 0.2))
 	DZUI.icon(x, "close", Vector2(11, 11), 22)
-	DZUI.hit(x, close)
+	DZUI.hit(x, close, "fechar")
 	# ---- lista: uma linha por patente ----
 	_clip = Control.new()
 	_clip.position = Vector2(14, 144)

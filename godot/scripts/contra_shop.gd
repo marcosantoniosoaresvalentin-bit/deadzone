@@ -313,7 +313,7 @@ func _tex(parent: Control, tex: Texture2D, pos: Vector2, sz: Vector2, col := Col
 	parent.add_child(t)
 	return t
 
-func _button(parent: Control, pos: Vector2, sz: Vector2, col: Color, border: Color, cb: Callable) -> Button:
+func _button(parent: Control, pos: Vector2, sz: Vector2, col: Color, border: Color, cb: Callable, som := "toque") -> Button:
 	var b := Button.new()
 	b.focus_mode = Control.FOCUS_NONE
 	b.position = pos
@@ -323,6 +323,7 @@ func _button(parent: Control, pos: Vector2, sz: Vector2, col: Color, border: Col
 	for s in ["normal", "hover", "focus", "disabled"]:
 		b.add_theme_stylebox_override(s, n)
 	b.add_theme_stylebox_override("pressed", p)
+	DZUI.com_som(b, som)
 	b.pressed.connect(cb)
 	parent.add_child(b)
 	return b
@@ -346,7 +347,7 @@ func _build() -> void:
 	# ---- topo: carrinho + LOJA, dinheiro (+), tempo (Contra Squad), X ----
 	_tex(root, load("res://assets/icons/hud/cart.svg"), Vector2(26, 16), Vector2(42, 42), YEL)
 	_label(root, "LOJA", Vector2(78, 8), 40, Color.WHITE, true)
-	var xb := _button(root, Vector2(W - 70, 12), Vector2(52, 52), Color(1, 1, 1, 0.07), Color(1, 1, 1, 0.25), close)
+	var xb := _button(root, Vector2(W - 70, 12), Vector2(52, 52), Color(1, 1, 1, 0.07), Color(1, 1, 1, 0.25), close, "fechar")
 	_tex(xb, load("res://assets/icons/hud/close.svg"), Vector2(14, 14), Vector2(24, 24))
 	var mw := 230.0
 	var mb := _panel(root, Vector2(W - 90 - mw, 14), Vector2(mw, 48), _sb(Color(0, 0, 0, 0.45), 24, Color(1.0, 0.79, 0.2, 0.55), 2))
@@ -373,6 +374,7 @@ func _build() -> void:
 		var e := StyleBoxEmpty.new()
 		for s in ["normal", "hover", "pressed", "focus"]:
 			b.add_theme_stylebox_override(s, e)
+		DZUI.com_som(b, "aba")
 		b.pressed.connect(func(): _set_tab(key))
 		root.add_child(b)
 		var l := _label(b, String(TABS[i][1]), Vector2(0, 14), 22, Color.WHITE, true)
@@ -407,7 +409,7 @@ func _build() -> void:
 	_label(fb, "TOTAL", Vector2(104, 14), 17, Color(1, 1, 1, 0.6), true)
 	_tex(fb, _coin, Vector2(104, 42), Vector2(32, 32))
 	tot_lb = _label(fb, "0", Vector2(142, 38), 30, YEL, true)
-	b_fin = _button(fb, Vector2(W - 290, 14), Vector2(266, 64), YEL, Color(1, 0.9, 0.55), _finish)
+	b_fin = _button(fb, Vector2(W - 290, 14), Vector2(266, 64), YEL, Color(1, 0.9, 0.55), _finish, "")
 	var fl := _label(b_fin, "FINALIZAR", Vector2(0, 14), 28, Color(0.1, 0.09, 0.06), true)
 	fl.size = Vector2(266, 36)
 	fl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -621,7 +623,9 @@ func _click() -> void:
 func _finish() -> void:
 	var tot := _total()
 	if tot <= 0 or tot > money() or not _can():
+		DZUI.som("negado" if tot > 0 else "toque")
 		return
+	DZUI.som("comprar")
 	var all := []
 	for tb in TABS:
 		for e in _list(String(tb[0])):

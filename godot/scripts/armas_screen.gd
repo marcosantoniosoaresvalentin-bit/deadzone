@@ -161,7 +161,7 @@ func _header() -> void:
 	x.add_theme_stylebox_override("panel", sb)
 	root.add_child(x)
 	DZUI.icon(x, "close", Vector2(18, 13), 28)
-	DZUI.hit(x, close)
+	DZUI.hit(x, close, "fechar")
 
 # ---------------- direita: coluna das categorias ----------------
 func _build_cats() -> void:
@@ -234,7 +234,7 @@ func _paint_cats() -> void:
 			bl.size = bd.size
 			bl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			bl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		DZUI.hit(p, func(): show_cat(id))
+		DZUI.hit(p, func(): show_cat(id), "aba")
 
 func _cat_name(id: String) -> String:
 	for C in CATS:
@@ -293,7 +293,7 @@ func _build_panel() -> void:
 		DZUI.hit(t, func():
 			rar = key
 			_paint_rtabs()
-			_fill())
+			_fill(), "aba")
 		_rtabs[key] = t
 	_scroll = ScrollContainer.new()
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -410,7 +410,7 @@ func _draw_head() -> void:
 		b.add_theme_stylebox_override("panel", sb)
 		_head.add_child(b)
 		DZUI.icon(b, "back", Vector2(15, 8), 28)
-		DZUI.hit(b, _back)
+		DZUI.hit(b, _back, "fechar")
 		var t := DZUI.label(_head, String(DZItems.WEAPONS[weapon].name), Vector2(82, 4), 36, Color.WHITE, true)
 		DZUI.label(_head, _cat_name(cat), Vector2(94 + t.get_minimum_size().x, 22), 16, Color(1, 1, 1, 0.45), false, true)
 		var n := _owned(weapon).size()
@@ -508,7 +508,7 @@ func _wcard(w: String, size: Vector2) -> void:
 	sb.shadow_size = 8 if on else 0
 	fr.add_theme_stylebox_override("panel", sb)
 	c.add_child(fr)
-	DZUI.hit(c, func(): _open(w))
+	DZUI.hit(c, func(): _open(w), "abrir")
 	if eq != "":
 		Nuvem.no_cartao(c, Rect2(Vector2(14, 10), Vector2(size.x - 28, size.y - 54)), ["arma:" + eq], Callable(), 48.0)
 
@@ -677,7 +677,7 @@ func _foot_draw() -> void:
 		GunSkin.equip(weapon, String(e.id))
 		_draw_head()
 		_refresh_cards()
-		_foot_draw())
+		_foot_draw(), "confirmar")
 
 func _info(size: Vector2, col: Color) -> Panel:
 	var p := Panel.new()
@@ -691,7 +691,7 @@ func _info(size: Vector2, col: Color) -> Panel:
 	_foot.add_child(p)
 	return p
 
-func _big_btn(pos: Vector2, size: Vector2, text: String, hot: bool, cb: Callable) -> void:
+func _big_btn(pos: Vector2, size: Vector2, text: String, hot: bool, cb: Callable, som := "toque") -> void:
 	var b := Panel.new()
 	b.position = pos
 	b.size = size
@@ -709,7 +709,7 @@ func _big_btn(pos: Vector2, size: Vector2, text: String, hot: bool, cb: Callable
 	l.size = size
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	DZUI.hit(b, cb)
+	DZUI.hit(b, cb, som)
 
 # ---------------- esquerda: a vitrine e os botões dela ----------------
 ## a arma w com a skin na vitrine (sozinha ou na mão do personagem)
@@ -810,7 +810,7 @@ func _vbtn(pos: Vector2, size: Vector2, ic: String, text: String, on: bool, cb: 
 	l.size = Vector2(size.x - s - 40, size.y)
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	DZUI.cabe(l, size.x - s - 52)                 # línguas de palavra comprida (ОРУЖИЕ)
-	DZUI.hit(b, cb)
+	DZUI.hit(b, cb, "aba")
 
 ## ARMA / PERSONAGEM: troca o que a vitrine mostra (sai da mira junto)
 func _set_view(v: String) -> void:

@@ -294,7 +294,7 @@ func _btn(parent: Control, pos: Vector2, sz: Vector2, txt: String, hot: bool, cb
 	l.size = sz
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	DZUI.hit(b, cb)
+	DZUI.hit(b, cb, "confirmar")
 
 func _fim(acao: String) -> void:
 	if _fechando:

@@ -339,7 +339,7 @@ func _header() -> void:
 	var back := _box(root, Vector2(16, 12), Vector2(54, 50), Color(1, 1, 1, 0.07), 8, Color(1, 1, 1, 0.15), 1)
 	back.mouse_filter = Control.MOUSE_FILTER_STOP
 	DZUI.icon(back, "back", Vector2(12, 9), 30)
-	DZUI.hit(back, close)
+	DZUI.hit(back, close, "fechar")
 	_box(root, Vector2(84, 16), Vector2(5, 42), YEL, 2)
 	var t := DZUI.label(root, "RANKING", Vector2(100, 6), 44, Color.WHITE, true)
 	var tw := t.get_minimum_size().x
@@ -350,7 +350,7 @@ func _header() -> void:
 	var q := DZUI.label(help, "?", Vector2(0, 1), 24, Color.WHITE, true)
 	q.size = Vector2(36, 34)
 	q.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	DZUI.hit(help, _ajuda)
+	DZUI.hit(help, _ajuda, "abrir")
 
 # ---------------- esquerda ----------------
 ## temporada: número e nome, quando acaba (com o tempo que falta, ao vivo) e quantos jogadores estão nela
@@ -514,7 +514,7 @@ func _card_premios(st: Dictionary) -> void:
 			if pode:
 				_coletar(_s, n)
 			else:
-				_ajuda())
+				_ajuda(), "toque" if pode else "abrir")
 
 ## guarda a caixa da colocação no inventário e mostra (ABRIR ou OK)
 func _coletar(s: int, pos: int) -> void:

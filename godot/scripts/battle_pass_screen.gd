@@ -130,7 +130,7 @@ func _tex(parent: Control, tex: Texture2D, pos: Vector2, sz: Vector2, col := Col
 	parent.add_child(t)
 	return t
 
-func _button(parent: Control, pos: Vector2, sz: Vector2, txt: String, col: Color, fg: Color, cb: Callable, fs := 20) -> Button:
+func _button(parent: Control, pos: Vector2, sz: Vector2, txt: String, col: Color, fg: Color, cb: Callable, fs := 20, som := "toque") -> Button:
 	var b := Button.new()
 	b.focus_mode = Control.FOCUS_NONE
 	b.position = pos
@@ -139,6 +139,7 @@ func _button(parent: Control, pos: Vector2, sz: Vector2, txt: String, col: Color
 	for s in ["normal", "hover", "focus", "disabled"]:
 		b.add_theme_stylebox_override(s, n)
 	b.add_theme_stylebox_override("pressed", _sb(col.lightened(0.15), 6, col.lightened(0.4), 2))
+	DZUI.com_som(b, som)
 	b.pressed.connect(cb)
 	parent.add_child(b)
 	var l := _label(b, txt, Vector2.ZERO, fs, fg)
@@ -224,7 +225,7 @@ func _build() -> void:
 	var tb := _metal(root, Vector2(8, 8), Vector2(W - 16, top_h))
 	var tt := _label(tb, Game.t("TEMPORADA %d: %s") % [int(S.n), Game.t(String(S.name))], Vector2(22, 12), 32)
 	var tw := Game.font_title.get_string_size(tt.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 32).x
-	var xb := _button(tb, Vector2(W - 16 - 66, 6), Vector2(58, 52), "", METAL2, Color.WHITE, close)
+	var xb := _button(tb, Vector2(W - 16 - 66, 6), Vector2(58, 52), "", METAL2, Color.WHITE, close, 20, "fechar")
 	_tex(xb, load("res://assets/icons/close.svg"), Vector2(15, 12), Vector2(28, 28))
 	_lv_lb = _label(tb, "NÍV. 1", Vector2(W - 16 - 230, 12), 32)
 	_lv_lb.size = Vector2(140, 40)
@@ -247,9 +248,9 @@ func _build() -> void:
 	_xp_lb = _label(bb, "", Vector2(bx, 14), 24)
 	_panel(bb, Vector2(bx, 50), Vector2(_bar_w, 26), _sb(Color(0.02, 0.025, 0.03), 4, EDGE, 2))
 	_bar = _panel(bb, Vector2(bx + 3, 53), Vector2(10, 20), _sb(CYAN.darkened(0.25), 3))
-	_buy_btn = _button(bb, Vector2(bx, 84), Vector2(190, 34), "", METAL2, Color.WHITE, _ask_level, 17)
-	_all_btn = _button(bb, Vector2(bx + 200, 84), Vector2(190, 34), "", CYAN.darkened(0.35), Color.WHITE, _claim_all, 17)
-	var mb := _button(bb, Vector2(bx + 400, 84), Vector2(150, 34), "MISSÕES", METAL2, Color.WHITE, _missions, 17)
+	_buy_btn = _button(bb, Vector2(bx, 84), Vector2(190, 34), "", METAL2, Color.WHITE, _ask_level, 17, "abrir")
+	_all_btn = _button(bb, Vector2(bx + 200, 84), Vector2(190, 34), "", CYAN.darkened(0.35), Color.WHITE, _claim_all, 17, "")
+	var mb := _button(bb, Vector2(bx + 400, 84), Vector2(150, 34), "MISSÕES", METAL2, Color.WHITE, _missions, 17, "abrir")
 	mb.get_node("L").position.x = 12
 	_tex(mb, load("res://assets/icons/missions.svg"), Vector2(10, 6), Vector2(22, 22), CYAN)
 	var dzb := _panel(bb, Vector2(bx + _bar_w - 150, 8), Vector2(150, 36), _sb(Color(0, 0, 0, 0.4), 18, Color(1, 1, 1, 0.15), 2))
@@ -379,14 +380,14 @@ func _refresh() -> void:
 	for ch in _dead_box.get_children():
 		ch.queue_free()
 	if not bool(B.dead):
-		var b := _button(_dead_box, Vector2(0, 14), Vector2(176, 56), "", RED.darkened(0.15), Color.WHITE, _ask_dead)
+		var b := _button(_dead_box, Vector2(0, 14), Vector2(176, 56), "", RED.darkened(0.15), Color.WHITE, _ask_dead, 20, "abrir")
 		b.get_node("L").text = "COMPRAR"
 		b.get_node("L").position.y = -9
 		var pr := _label(b, BP._num(BP.DEAD_PRICE), Vector2(70, 26), 18, GOLD)
 		pr.size = Vector2(60, 24)
 		_tex(b, load("res://assets/ui/moeda_dz_loja.png"), Vector2(44, 28), Vector2(22, 22))
 	elif BP.can_upgrade():
-		var b2 := _button(_dead_box, Vector2(0, 14), Vector2(176, 56), "ATUALIZAR", GOLD, INK, _upgrade, 24)
+		var b2 := _button(_dead_box, Vector2(0, 14), Vector2(176, 56), "ATUALIZAR", GOLD, INK, _upgrade, 24, "confirmar")
 		b2.set_meta("pulse", true)
 	elif not bool(B.upg):
 		_label(_dead_box, "ATIVO", Vector2(0, 14), 22, GOLD)
@@ -533,10 +534,12 @@ func _tap(tr: String, x: float, y := -1.0) -> void:
 	# tocou na nuvem (skin ainda não baixada): baixa; no resto do cartão, coleta como sempre
 	var nv = cd.get("nv")
 	if nv != null and is_instance_valid(nv) and NUVEM_AREA.has_point(Vector2(fmod(x, CW + GAP), y)):
+		DZUI.som("confirmar")
 		nv.tocou()
 		return
 	var st := BP.state(tr, int(cd.lv))
 	if st == 3:
+		DZUI.som("abrir")
 		_ask_dead()
 		return
 	if st != 1:
@@ -550,6 +553,7 @@ func _tap(tr: String, x: float, y := -1.0) -> void:
 		var tw := create_tween()
 		tw.tween_property(c, "scale", Vector2(1.12, 1.12), 0.08)
 		tw.tween_property(c, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	DZUI.som("toque" if String(r.t) == "caixa" else "premio")
 	if String(r.t) == "caixa":
 		# caixa: ABRIR ou OK (OK deixa no inventário)
 		load("res://scripts/caixa_tela.gd").ganhou(self, String(r.id), 1, func(_a): _refresh())
@@ -573,6 +577,7 @@ func _claim_all() -> void:
 			cx[String(r.id)] = int(cx.get(String(r.id), 0)) + 1
 		else:
 			resto.append(r)
+	DZUI.som("premio" if not resto.is_empty() else "toque")
 	if not resto.is_empty():
 		_show_toast(resto)
 	if not cx.is_empty():
@@ -637,6 +642,7 @@ func _ask_dead() -> void:
 	_confirm("DEAD PASS", Game.t("Libera a trilha premium da Temporada %d: mais 100 níveis (101 a 200) e todos os prêmios do Dead Pass.") % int(S.n),
 		BP.DEAD_PRICE, func():
 			if BP.buy_dead():
+				DZUI.som("comprar")
 				_refresh()
 			else:
 				_no_dz())
@@ -647,6 +653,7 @@ func _ask_level() -> void:
 	_confirm("COMPRAR NÍVEL", Game.t("Sobe do nível %d para o %d agora.") % [BP.level(), BP.level() + 1], BP.LEVEL_PRICE, func():
 		var lv0 := BP.level()
 		if BP.buy_levels(1):
+			DZUI.som("comprar")
 			_refresh()
 			if BP.level() > lv0:
 				_level_up(BP.level())
@@ -659,7 +666,9 @@ func _upgrade() -> void:
 		_level_up(BP.level(), true)
 
 func _no_dz() -> void:
+	DZUI.som("negado")
 	_confirm("MOEDAS DZ INSUFICIENTES", "Você não tem Moedas DZ suficientes.", 0, func():
+		DZUI.som("abrir")
 		var sh: CanvasLayer = load("res://scripts/shop.gd").new()
 		add_child(sh)
 		sh.tree_exited.connect(func():
@@ -700,11 +709,11 @@ func _confirm(title: String, txt: String, price: int, ok: Callable, ok_txt := "C
 	var ov := _ov
 	_button(p, Vector2(40, h - 74), Vector2(220, 54), "CANCELAR", METAL2, Color.WHITE, func():
 		ov.queue_free()
-		_ov = null, 22)
+		_ov = null, 22, "fechar")
 	_button(p, Vector2(w - 260, h - 74), Vector2(220, 54), ok_txt, GOLD, INK, func():
 		ov.queue_free()
 		_ov = null
-		ok.call(), 22)
+		ok.call(), 22, "")
 
 ## animação de nível novo (some sozinha ou com um toque)
 func _level_up(lv: int, dead_open := false) -> void:

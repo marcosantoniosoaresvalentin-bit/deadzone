@@ -96,7 +96,7 @@ func _ready() -> void:
 	var bi := DZUI.icon(back, "back", Vector2(16, 12), 32)
 	bi.modulate = Color.WHITE
 	DZUI.label(back, "VOLTAR", Vector2(70, 8), 28, Color.WHITE, true)
-	DZUI.hit(back, func(): queue_free())
+	DZUI.hit(back, func(): queue_free(), "fechar")
 	# aviso "EM BREVE" (no meio da tela, com fundo)
 	_toast = Panel.new()
 	_toast.add_theme_stylebox_override("panel", _caixa(Color(0.08, 0.02, 0.03, 0.96), RED, 12, 3))
@@ -163,7 +163,7 @@ func _wallet(vs: Vector2) -> void:
 		var plus := DZUI.panel(p, Vector2(204, 10), Vector2(36, 36), YEL, 18, Color(0, 0, 0, 0))
 		DZUI.icon(plus, "plus", Vector2(8, 8), 20, Color("1a1405"))
 		var tb: String = e[2]
-		DZUI.hit(p, func(): _plus(tb))
+		DZUI.hit(p, func(): _plus(tb), "abrir")
 
 func _menu() -> void:
 	var y := 112.0
@@ -197,7 +197,7 @@ func _aba(k: String, nome: String, icone: String, img: String, y: float, h: floa
 	var lb := DZUI.label(b, nome, Vector2(70, 0), 24 if nome.length() < 12 else 20, Color.WHITE, true)
 	lb.size = Vector2(184, h)
 	lb.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	DZUI.hit(b, func(): show_tab(k))
+	DZUI.hit(b, func(): show_tab(k), "aba")
 	_tab_btns[k] = b
 	return b
 
@@ -440,7 +440,7 @@ func _item_card(parent: Control, sz: Vector2, o: Dictionary) -> Panel:
 		l.position = Vector2(ck.position.x + 26, (pb.size.y - l.get_minimum_size().y) * 0.5)
 	else:
 		_price(pb, int(o.preco), 26 if largo else 22, dz)
-		DZUI.hit(c, o.buy)
+		DZUI.hit(c, o.buy, "abrir")
 	Nuvem.no_cartao(c, Rect2(img.position, img.size), o.get("nuvem", []))
 	return c
 
@@ -562,20 +562,22 @@ func _buy_box(it: Dictionary, icon: String, buy: Callable, back_tab: String, wid
 	cl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	DZUI.hit(cancel, func():
 		_buy.queue_free()
-		_buy = null)
+		_buy = null, "fechar")
 	var ok := _btn(box, Vector2(W - 300, H - 96), Vector2(280, 74), RED, Color(1, 0.6, 0.55, 0.9), 12)
 	var ol := DZUI.label(ok, "COMPRAR", Vector2(0, 16), 30, Color.WHITE, true)
 	ol.size = Vector2(280, 40)
 	ol.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	DZUI.hit(ok, func():
 		if buy.call():
+			DZUI.som("comprar")
 			_buy.queue_free()
 			_buy = null
 			_wallet(root.get_viewport_rect().size)
 			show_tab(back_tab)
 			_say("COMPRADO")
 		else:
-			_say("SEM MOEDAS DZ" if it.has("dz") else "SEM DINHEIRO"))
+			DZUI.som("negado")
+			_say("SEM MOEDAS DZ" if it.has("dz") else "SEM DINHEIRO"), "")
 
 # ---------------- ARMAS: skins de arma à venda (gun_skin.gd) ----------------
 func _guns() -> void:

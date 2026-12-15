@@ -105,6 +105,7 @@ func _ready() -> void:
 		var e := StyleBoxEmpty.new()
 		for s in ["normal", "hover", "pressed", "focus", "disabled"]:
 			_hit.add_theme_stylebox_override(s, e)
+		DZUI.com_som(_hit, "confirmar")
 		_hit.pressed.connect(tocou)
 		add_child(_hit)
 	resized.connect(_arruma)
@@ -319,7 +320,7 @@ static func pergunta(host: Node, titulo: String, txt: String, botoes: Array) -> 
 		DZUI.hit(p, func():
 			layer.queue_free()
 			if cb.is_valid():
-				cb.call())
+				cb.call(), "confirmar" if cb.is_valid() else "fechar")
 	box.size.y = by + 60.0 + 24.0
 	box.position = Vector2((vs.x - w) * 0.5, (vs.y - box.size.y) * 0.5)
 	box.pivot_offset = box.size * 0.5

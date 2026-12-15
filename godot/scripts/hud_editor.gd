@@ -95,7 +95,7 @@ func _build_top() -> void:
 		l.size = b.size
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		DZUI.hit(b, func(): _set_page(k))
+		DZUI.hit(b, func(): _set_page(k), "aba")
 		_tabs[k] = b
 		y += 52.0
 	_paint_tabs()
@@ -108,9 +108,9 @@ func _build_top() -> void:
 	bl.position.x = 34.0
 	bl.size.x = W[0] - 40.0
 	x += W[0] + 10.0
-	_btn("CANCELAR", Vector2(x, 12), W[1], Color(0.03, 0.035, 0.045, 0.95), Color(1, 1, 1, 0.3), _cancel)
+	_btn("CANCELAR", Vector2(x, 12), W[1], Color(0.03, 0.035, 0.045, 0.95), Color(1, 1, 1, 0.3), _cancel, "fechar")
 	x += W[1] + 10.0
-	_btn("SALVAR", Vector2(x, 12), W[2], RED, Color(1, 0.6, 0.55), _save)
+	_btn("SALVAR", Vector2(x, 12), W[2], RED, Color(1, 0.6, 0.55), _save, "confirmar")
 	# barra de visibilidade da peça escolhida (como a da sensibilidade): aparece ao tocar numa peça
 	bar = Panel.new()
 	bar.size = Vector2(tool_w, 60)
@@ -517,7 +517,7 @@ func _tex(parent: Control, t: Texture2D, r: Rect2, col := Color.WHITE, mat: Mate
 	parent.add_child(tr)
 	return tr
 
-func _btn(txt: String, pos: Vector2, w: float, bg: Color, border: Color, cb: Callable) -> Panel:
+func _btn(txt: String, pos: Vector2, w: float, bg: Color, border: Color, cb: Callable, som := "toque") -> Panel:
 	var b := Panel.new()
 	b.position = pos
 	b.size = Vector2(w, 52)
@@ -529,7 +529,7 @@ func _btn(txt: String, pos: Vector2, w: float, bg: Color, border: Color, cb: Cal
 	l.size = Vector2(w, 52)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	DZUI.hit(b, cb)
+	DZUI.hit(b, cb, som)
 	return b
 
 ## barra de 0 a 100 no visual da sensibilidade (trilho claro, parte cheia vermelha, bolinha vermelha com anel branco)

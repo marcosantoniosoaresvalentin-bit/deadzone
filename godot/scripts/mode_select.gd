@@ -45,7 +45,7 @@ func _paint() -> void:
 	# topo
 	var back := DZUI.panel(root, Vector2(16, 12), Vector2(54, 48), Color(1, 1, 1, 0.08), 6)
 	DZUI.icon(back, "back", Vector2(13, 10), 28)
-	DZUI.hit(back, func(): queue_free())
+	DZUI.hit(back, func(): queue_free(), "fechar")
 	var t1 := DZUI.label(root, "MODO DE", Vector2(84, 12), 34, Color.WHITE, true)
 	DZUI.label(root, "JOGO", Vector2(84 + maxf(132.0, DZUI.largura(t1) + 10.0), 12), 34, DZUI.YEL, true)
 	# abas
@@ -59,6 +59,7 @@ func _paint() -> void:
 		b.button_pressed = t[0] == tab
 		b.focus_mode = Control.FOCUS_NONE
 		var key: String = t[0]
+		DZUI.com_som(b, "aba")
 		b.pressed.connect(func(): _set_tab(key))
 		root.add_child(b)
 		DZUI.cabe(b, b.size.x - 8)
@@ -98,6 +99,7 @@ func _paint() -> void:
 			rb.size = Vector2(234, 50)
 			rb.focus_mode = Control.FOCUS_NONE
 			var v := i == 0
+			DZUI.com_som(rb, "toque")
 			rb.pressed.connect(func(): ranked = v; _paint())
 			side.add_child(rb)
 			if i == 0 and not pode:
@@ -119,6 +121,7 @@ func _paint() -> void:
 			mb.size = Vector2(234, 50)
 			mb.focus_mode = Control.FOCUS_NONE
 			var v: int = i
+			DZUI.com_som(mb, "toque")
 			mb.pressed.connect(func(): map_i = v; _paint())
 			side.add_child(mb)
 	else:
@@ -135,6 +138,7 @@ func _paint() -> void:
 		tb.size = Vector2(112, 50)
 		tb.focus_mode = Control.FOCUS_NONE
 		var k: String = o[0]
+		DZUI.com_som(tb, "toque")
 		tb.pressed.connect(func(): team = k; _paint())
 		bar.add_child(tb)
 		bx += 120
@@ -143,6 +147,7 @@ func _paint() -> void:
 		fb.text = "Completar equipe"
 		fb.button_pressed = fill
 		fb.position = Vector2(bx + 10, 18)
+		DZUI.com_som(fb, "toque")
 		fb.toggled.connect(func(v): fill = v)
 		bar.add_child(fb)
 		DZUI.cabe(fb, bar.size.x - 240 - fb.position.x)
@@ -160,6 +165,7 @@ func _paint() -> void:
 	ok.add_theme_stylebox_override("pressed", sb)
 	ok.add_theme_color_override("font_color", Color("1a1405"))
 	ok.add_theme_color_override("font_hover_color", Color("1a1405"))
+	DZUI.com_som(ok, "confirmar")
 	ok.pressed.connect(_confirm)
 	bar.add_child(ok)
 

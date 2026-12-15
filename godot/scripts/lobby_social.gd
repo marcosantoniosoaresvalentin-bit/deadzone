@@ -162,7 +162,7 @@ func _plate(id: String) -> Panel:
 	var hit := Control.new()
 	hit.size = Vector2(194, 60)
 	p.add_child(hit)
-	DZUI.hit(hit, func(): open_card(id, p))
+	DZUI.hit(hit, func(): open_card(id, p), "abrir")
 	# + adicionar amigo
 	var a := Panel.new()
 	a.name = "A"
@@ -181,7 +181,7 @@ func _plate(id: String) -> Panel:
 		if not soc.is_friend(id) and not a.has_meta("sent"):
 			soc.add_friend(id)
 			a.set_meta("sent", true)
-			_sync_tags())
+			_sync_tags(), "confirmar")
 	return p
 
 func _process(_dt: float) -> void:
@@ -220,7 +220,7 @@ func open_card(id: String, near: Control = null) -> void:
 	var dim := Control.new()                         # tocar fora fecha (sem escurecer a tela)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	card_layer.add_child(dim)
-	DZUI.hit(dim, close_card)
+	DZUI.hit(dim, close_card, "fechar")
 	var vp: Vector2 = lobby.get_viewport().get_visible_rect().size
 	var w := 460.0
 	var h := 400.0
@@ -267,7 +267,7 @@ func open_card(id: String, near: Control = null) -> void:
 		bl.size = Vector2(w - 134, 18)
 	var x := DZUI.panel(box, Vector2(w - 54, 12), Vector2(42, 42), Color(1, 1, 1, 0.08), 21, Color(1, 1, 1, 0.2))
 	DZUI.icon(x, "close", Vector2(11, 11), 20)
-	DZUI.hit(x, close_card)
+	DZUI.hit(x, close_card, "fechar")
 	# números da conta
 	var kills := int(c.get("kills", 0))
 	var m := int(c.get("matches", 0))
@@ -292,30 +292,30 @@ func open_card(id: String, near: Control = null) -> void:
 	if id != soc.me and not soc.is_friend(id):
 		_cbtn(box, Vector2(bx, h - 82), "user_add", YEL, func():
 			soc.add_friend(id)
-			close_card())
+			close_card(), "confirmar")
 		bx += 76.0
 	if soc.is_leader() and id != soc.me and soc.members().has(id):
 		_cbtn(box, Vector2(bx, h - 82), "kick", RED, func():
 			soc.kick(id)
-			close_card())
+			close_card(), "fechar")
 		bx += 76.0
 	if id == soc.me:
 		# meu cartão: trocar a foto e copiar o ID
 		_cbtn(box, Vector2(bx, h - 82), "swap", YEL, func():
 			close_card()
-			lobby._pick_pic())
+			lobby._pick_pic(), "abrir")
 		bx += 76.0
-		_cbtn(box, Vector2(bx, h - 82), "copy", Color(1, 1, 1, 0.14), func(): DisplayServer.clipboard_set(id))
+		_cbtn(box, Vector2(bx, h - 82), "copy", Color(1, 1, 1, 0.14), func(): DisplayServer.clipboard_set(id), "confirmar")
 		bx += 76.0
 	if id == soc.me and soc.in_team():
 		_cbtn(box, Vector2(bx, h - 82), "back", RED, func():
 			soc.leave_team()
-			close_card())
+			close_card(), "fechar")
 
-func _cbtn(parent: Control, pos: Vector2, icon: String, col: Color, cb: Callable) -> void:
+func _cbtn(parent: Control, pos: Vector2, icon: String, col: Color, cb: Callable, som := "toque") -> void:
 	var b := DZUI.panel(parent, pos, Vector2(62, 62), col, 31, Color(1, 1, 1, 0.4))
 	DZUI.icon(b, icon, Vector2(13, 13), 36, Color("14110a") if col == YEL else Color.WHITE)
-	DZUI.hit(b, cb)
+	DZUI.hit(b, cb, som)
 
 func close_card() -> void:
 	if card_layer and is_instance_valid(card_layer):
@@ -352,7 +352,7 @@ func _action_row(list: Control, id: String, txt: String, ok: Callable, no: Calla
 	list.add_child(p)
 	var av := DZUI.panel(p, Vector2(10, 9), Vector2(48, 48), Color(0.13, 0.17, 0.22), 24, YEL)
 	DZUI.icon(av, "user", Vector2(9, 9), 30, Color(0.85, 0.9, 0.95))
-	DZUI.hit(av, func(): open_card(id))
+	DZUI.hit(av, func(): open_card(id), "abrir")
 	var l := DZUI.label(p, txt, Vector2(70, 20), 17, Color.WHITE)
 	l.clip_text = true
 	l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -362,12 +362,12 @@ func _action_row(list: Control, id: String, txt: String, ok: Callable, no: Calla
 		a.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 		a.position = Vector2(-118, 9)
 		DZUI.icon(a, "check", Vector2(10, 10), 28)
-		DZUI.hit(a, ok)
+		DZUI.hit(a, ok, "confirmar")
 	var r := DZUI.panel(p, Vector2(0, 9), Vector2(48, 48), RED, 24, Color(1, 1, 1, 0.3))
 	r.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	r.position = Vector2(-62, 9)
 	DZUI.icon(r, "close", Vector2(12, 12), 24)
-	DZUI.hit(r, no)
+	DZUI.hit(r, no, "fechar")
 
 # ---------------- amigos ----------------
 func open_friends() -> void:
@@ -392,6 +392,7 @@ func open_friends() -> void:
 	add.expand_icon = true
 	add.custom_minimum_size = Vector2(52, 44)
 	add.focus_mode = Control.FOCUS_NONE
+	DZUI.com_som(add, "confirmar")
 	add.pressed.connect(func():
 		soc.add_friend(le.text)
 		le.text = "")
@@ -438,7 +439,7 @@ func _fill_friends() -> void:
 		hit.position = Vector2(0, 0)
 		hit.size = Vector2(360, 62)
 		p.add_child(hit)
-		DZUI.hit(hit, func(): open_card(fid))
+		DZUI.hit(hit, func(): open_card(fid), "abrir")
 		var in_my: bool = soc.members().has(fid)
 		if on and soc.is_leader() and not in_my and soc.members().size() < soc.MAX_TEAM:
 			var b := DZUI.panel(p, Vector2(0, 8), Vector2(46, 46), YEL, 23, Color(1, 1, 1, 0.3))
@@ -447,7 +448,7 @@ func _fill_friends() -> void:
 			DZUI.icon(b, "team", Vector2(8, 8), 30, Color("14110a"))
 			DZUI.hit(b, func():
 				soc.invite(fid)
-				b.modulate.a = 0.35)
+				b.modulate.a = 0.35, "confirmar")
 		elif in_my:
 			var l2 := DZUI.label(p, "NA EQUIPE", Vector2(0, 20), 14, YEL, true)
 			l2.set_anchors_preset(Control.PRESET_TOP_RIGHT)
@@ -471,12 +472,12 @@ func _toast(e: Dictionary) -> void:
 	DZUI.icon(a, "check", Vector2(10, 10), 28)
 	DZUI.hit(a, func():
 		soc.accept(e)
-		toast.queue_free())
+		toast.queue_free(), "confirmar")
 	var r := DZUI.panel(toast, Vector2(390, 14), Vector2(48, 48), RED, 24, Color(1, 1, 1, 0.3))
 	DZUI.icon(r, "close", Vector2(12, 12), 24)
 	DZUI.hit(r, func():
 		soc.refuse(e)
-		toast.queue_free())
+		toast.queue_free(), "fechar")
 	var tw := toast.create_tween()
 	toast.modulate.a = 0.0
 	tw.tween_property(toast, "modulate:a", 1.0, 0.25)

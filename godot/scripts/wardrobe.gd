@@ -158,7 +158,7 @@ func _header() -> void:
 	x.add_theme_stylebox_override("panel", sb)
 	root.add_child(x)
 	DZUI.icon(x, "close", Vector2(18, 13), 28)
-	DZUI.hit(x, close)
+	DZUI.hit(x, close, "fechar")
 
 # ---------------- esquerda: categorias ----------------
 func _build_left() -> void:
@@ -223,7 +223,7 @@ func _cat_row(pos: Vector2, size: Vector2, text: String, ic: String, lit: bool, 
 	var l := DZUI.label(p, text, Vector2(22 + s + 16, 0), int(clampf(size.y * 0.38, 15, 24)), Color.WHITE, true)
 	l.size = Vector2(size.x - s - 50, size.y)
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	DZUI.hit(p, cb)
+	DZUI.hit(p, cb, "aba")
 
 func _sub_row(pos: Vector2, size: Vector2, text: String, ic: String, lit: bool, cb: Callable) -> Panel:
 	var p := Panel.new()
@@ -241,7 +241,7 @@ func _sub_row(pos: Vector2, size: Vector2, text: String, ic: String, lit: bool, 
 	var l := DZUI.label(p, text, Vector2(18 + s + 12, 0), int(clampf(size.y * 0.36, 13, 19)), Color.WHITE if lit else Color(1, 1, 1, 0.8), false, true)
 	l.size = Vector2(size.x - s - 36, size.y)
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	DZUI.hit(p, cb)
+	DZUI.hit(p, cb, "aba")
 	return p
 
 ## toque no menu da esquerda (ou abrir direto: lobby._inventory): id de uma categoria ou de uma seção.
@@ -332,7 +332,7 @@ func _build_right() -> void:
 		DZUI.hit(t, func():
 			rar = key
 			_paint_rtabs()
-			_fill())
+			_fill(), "aba")
 		_rtabs[key] = t
 	_paint_rtabs()
 	_scroll = ScrollContainer.new()
@@ -718,7 +718,7 @@ func _foot_draw() -> void:
 			if lobby and lobby.has_method("veh_skins_changed"):
 				lobby.veh_skins_changed()
 			_refresh_cards()
-			_foot_draw())
+			_foot_draw(), "confirmar")
 		return
 	_big_btn(Vector2(w - 284, 0), Vector2(284, 76), "REMOVER" if on else "EQUIPAR", not on, func():
 		var slot: String = e.kind
@@ -727,7 +727,7 @@ func _foot_draw() -> void:
 		if lobby:
 			Outfit.apply_all(lobby.ch)
 		_refresh_cards()
-		_foot_draw())
+		_foot_draw(), "fechar" if on else "confirmar")
 
 ## abre uma caixa guardada: a caixa treme, a tampa salta e cada item aparece no VOCÊ GANHOU (caixa_tela.gd)
 func _open_box(r: String) -> void:
@@ -742,7 +742,7 @@ func _open_box(r: String) -> void:
 			sel = ""
 		_fill())
 
-func _big_btn(pos: Vector2, size: Vector2, text: String, hot: bool, cb: Callable) -> void:
+func _big_btn(pos: Vector2, size: Vector2, text: String, hot: bool, cb: Callable, som := "toque") -> void:
 	var b := Panel.new()
 	b.position = pos
 	b.size = size
@@ -760,7 +760,7 @@ func _big_btn(pos: Vector2, size: Vector2, text: String, hot: bool, cb: Callable
 	l.size = size
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	DZUI.hit(b, cb)
+	DZUI.hit(b, cb, som)
 
 ## os 8 lugares da roda de gestos: com um gesto escolhido, tocar num lugar põe ele ali
 func _wheel_slots(e: Dictionary) -> void:
@@ -794,7 +794,7 @@ func _wheel_slots(e: Dictionary) -> void:
 			n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			n.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		var k := i
-		DZUI.hit(p, func(): _set_slot(k))
+		DZUI.hit(p, func(): _set_slot(k), "aba")
 
 func _set_slot(i: int) -> void:
 	var wh := EM.wheel()

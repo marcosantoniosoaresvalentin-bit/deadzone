@@ -2,6 +2,7 @@
 class_name DZUI
 extends RefCounted
 
+const SOM = preload("res://scripts/som_ui.gd")    # sons dos botões
 const YEL := Color("ffc933")
 const CYAN := Color("2ee6e6")
 const PANEL := Color(0.05, 0.09, 0.13, 0.78)
@@ -105,8 +106,9 @@ static func icon(parent: Control, name: String, pos: Vector2, size: float, col :
 	t.custom_minimum_size = Vector2(size, size)
 	return t
 
-## botão invisível por cima de um painel (o painel é o visual)
-static func hit(parent: Control, cb: Callable) -> Button:
+## botão invisível por cima de um painel (o painel é o visual). som: o tipo do som do botão (som_ui.gd: toque, aba,
+## abrir, fechar, confirmar...; "" = sem som, quando quem decide é a própria ação, como comprar e iniciar)
+static func hit(parent: Control, cb: Callable, som := "toque") -> Button:
 	var b := Button.new()
 	b.flat = true
 	b.focus_mode = Control.FOCUS_NONE
@@ -114,9 +116,25 @@ static func hit(parent: Control, cb: Callable) -> Button:
 	var e := StyleBoxEmpty.new()
 	for s in ["normal", "hover", "pressed", "focus", "disabled"]:
 		b.add_theme_stylebox_override(s, e)
+	com_som(b, som)
 	b.pressed.connect(cb)
 	parent.add_child(b)
 	return b
+
+## som do botão quando ele é apertado; ligar ANTES da ação (o som sai na hora, mesmo que a ação demore)
+static func com_som(b: BaseButton, som := "toque") -> void:
+	b.set_meta("som", som)
+	b.pressed.connect(func(): SOM.tocar(String(b.get_meta("som", ""))))
+
+## troca o som de um botão já feito
+static func som_de(b: BaseButton, som: String) -> BaseButton:
+	if b:
+		b.set_meta("som", som)
+	return b
+
+## toca um som da interface (o resultado de uma ação: comprar, negado, premio...)
+static func som(tipo: String) -> void:
+	SOM.tocar(tipo)
 
 ## janela simples (título + conteúdo + fechar), por cima de tudo
 static func modal(host: Node, title: String) -> Dictionary:
@@ -134,7 +152,7 @@ static func modal(host: Node, title: String) -> Dictionary:
 	label(box, title, Vector2(22, 12), 30, Color.WHITE, true)
 	var x := panel(box, Vector2(w - 56, 12), Vector2(42, 42), Color(1, 1, 1, 0.08), 21, Color(1, 1, 1, 0.2))
 	icon(x, "close", Vector2(11, 11), 20)
-	hit(x, func(): layer.queue_free())
+	hit(x, func(): layer.queue_free(), "fechar")
 	var sc := ScrollContainer.new()
 	sc.position = Vector2(20, 64)
 	sc.size = Vector2(w - 40, h - 80)

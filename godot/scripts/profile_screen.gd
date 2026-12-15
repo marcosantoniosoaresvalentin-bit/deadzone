@@ -207,7 +207,7 @@ func _header() -> void:
 	root.add_child(top)
 	var back := DZUI.panel(top, Vector2(14, 9), Vector2(64, 48), Color(1, 1, 1, 0.06), 4, Color(1, 1, 1, 0.14))
 	DZUI.icon(back, "back", Vector2(16, 8), 32)
-	DZUI.hit(back, close)
+	DZUI.hit(back, close, "fechar")
 	var sep := ColorRect.new()
 	sep.color = Color(1, 1, 1, 0.15)
 	sep.position = Vector2(92, 14)
@@ -238,7 +238,7 @@ func _build_tabs() -> void:
 		var l := DZUI.label(b, t[1], Vector2(66, 9), 26, Color.WHITE, true)
 		l.name = "L"
 		var id: String = t[0]
-		DZUI.hit(b, func(): show_tab(id))
+		DZUI.hit(b, func(): show_tab(id), "aba")
 		_tabs[id] = b
 
 func _paint_tabs() -> void:
@@ -306,7 +306,7 @@ func _icon_btn(parent: Control, pos: Vector2, ic: String, sz: float, cb: Callabl
 	h.size = Vector2(sz + 12, sz + 12)
 	parent.add_child(h)
 	DZUI.icon(h, ic, Vector2(6, 6), sz, Color(1, 1, 1, 0.75))
-	DZUI.hit(h, cb)
+	DZUI.hit(h, cb, "confirmar")
 
 func _say(text: String) -> void:
 	if _toast and is_instance_valid(_toast):
@@ -373,7 +373,7 @@ func _perfil() -> void:
 	av.add_child(rk)
 	DZUI.hit(av, func():
 		if lobby:
-			lobby._pick_pic())
+			lobby._pick_pic(), "abrir")
 	DZUI.label(hd, String(P.name), Vector2(154, 4), 36, Color.WHITE, true)   # o nome da conta não muda (só ver)
 	var idl := DZUI.label(hd, "ID: " + String(P.id), Vector2(156, 50), 19, GREY, false, true)
 	_icon_btn(hd, Vector2(166 + idl.get_minimum_size().x, 52), "copy", 20, func():
@@ -390,7 +390,7 @@ func _perfil() -> void:
 	if bt == "":
 		DZUI.cabe(bl, bio.size.x - 44, 0.75)   # aviso traduzido maior: letra menor antes de cortar
 	DZUI.icon(bio, "edit", Vector2(bio.size.x - 28, 5), 20, Color(1, 1, 1, 0.6))
-	DZUI.hit(bio, _edit_bio)
+	DZUI.hit(bio, _edit_bio, "abrir")
 	# nível e amigos (direita, por cima das faixas)
 	# patente da conta: tocar abre a lista das 50 patentes
 	var nb := DZUI.panel(hd, Vector2(W - 250, 12), Vector2(234, 58), Color(0.03, 0.035, 0.045, 0.88), 4, Color(1, 1, 1, 0.12))
@@ -413,7 +413,7 @@ func _perfil() -> void:
 	xl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	var xb := DZUI.panel(nb, Vector2(60, 44), Vector2(164, 7), Color(1, 1, 1, 0.14), 4, Color(0, 0, 0, 0))
 	DZUI.panel(xb, Vector2.ZERO, Vector2(164.0 * float(pr[2]), 7), RANKS.color(plv), 4, Color(0, 0, 0, 0))
-	DZUI.hit(nb, func(): add_child(RANKS_SCREEN.new()))
+	DZUI.hit(nb, func(): add_child(RANKS_SCREEN.new()), "abrir")
 	var fb := DZUI.panel(hd, Vector2(W - 250, 78), Vector2(234, 42), Color(0.03, 0.035, 0.045, 0.88), 4, Color(1, 1, 1, 0.12))
 	var nf := 0
 	var soc: Node = get_tree().root.get_node_or_null("Social")
@@ -489,7 +489,7 @@ func _perfil() -> void:
 	DZUI.icon(more, "next", Vector2(vw + 4, 9), 20, GREY)
 	more.position = Vector2(W - vw - 34, 2)
 	more.size = Vector2(vw + 28, 38)
-	DZUI.hit(more, func(): show_tab("conq"))
+	DZUI.hit(more, func(): show_tab("conq"), "aba")
 	var L := ACH.duplicate()
 	L.sort_custom(func(a, b): return int(ach_value(a[4]) >= int(a[5])) > int(ach_value(b[4]) >= int(b[5])))
 	var aw := W / 5.0
@@ -522,7 +522,7 @@ func _perfil() -> void:
 		DZUI.label(ch, "#%d" % int(e.place), Vector2(12, 3), 26, YEL if win else Color.WHITE, true)
 		DZUI.icon(ch, "skull", Vector2(74, 12), 18, GREY)
 		DZUI.label(ch, str(int(e.kills)), Vector2(96, 9), 18, Color.WHITE, false, true)
-		DZUI.hit(ch, func(): show_tab("hist"))
+		DZUI.hit(ch, func(): show_tab("hist"), "aba")
 		rx += 140.0
 	var sh := Panel.new()
 	var ssb := StyleBoxFlat.new()
@@ -540,7 +540,7 @@ func _perfil() -> void:
 	DZUI.hit(sh, func():
 		DisplayServer.clipboard_set(Game.t("Deadzone — %s (ID %s) · %s · Ranking da temporada: %s") % [String(P.name), String(P.id),
 			RANKS.title(int(P.level)), tier_text(pts)])
-		_say("Perfil copiado"))
+		_say("Perfil copiado"), "abrir")
 
 ## janela pequena com um campo de texto (frase do perfil)
 func _ask(title: String, cur: String, maxlen: int, done: Callable) -> void:
@@ -557,7 +557,7 @@ func _ask(title: String, cur: String, maxlen: int, done: Callable) -> void:
 	DZUI.label(box, title, Vector2(20, 10), 28, Color.WHITE, true)
 	var x := DZUI.panel(box, Vector2(w - 54, 10), Vector2(40, 40), Color(1, 1, 1, 0.08), 20, Color(1, 1, 1, 0.2))
 	DZUI.icon(x, "close", Vector2(10, 10), 20)
-	DZUI.hit(x, dim.queue_free)
+	DZUI.hit(x, dim.queue_free, "fechar")
 	var ed := LineEdit.new()
 	ed.text = cur
 	ed.max_length = maxlen
@@ -572,7 +572,7 @@ func _ask(title: String, cur: String, maxlen: int, done: Callable) -> void:
 		if done.call(t):
 			DisplayServer.virtual_keyboard_hide()
 			dim.queue_free()
-	DZUI.hit(ok, go)
+	DZUI.hit(ok, go, "confirmar")
 	ed.text_submitted.connect(func(_t): go.call())
 	ed.grab_focus.call_deferred()
 
@@ -824,7 +824,7 @@ func _colec() -> void:
 			var cat := String(catk.get(e[0], "roupas"))
 			close()
 			if lb:
-				lb.get_tree().create_timer(0.38).timeout.connect(func(): lb._inventory(cat)))
+				lb.get_tree().create_timer(0.38).timeout.connect(func(): lb._inventory(cat)), "abrir")
 
 # ---------------- câmera, águia e fechar ----------------
 func _slide_cam(open: bool) -> void:

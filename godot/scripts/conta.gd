@@ -1505,4 +1505,4 @@ func perguntar(titulo: String, texto: String, sim: String, nao: String, cb: Call
 		var resp := i == 1
 		DZUI.hit(bp, func():
 			if _dlg_fim.is_valid():
-				_dlg_fim.call(resp))
+				_dlg_fim.call(resp), "confirmar" if resp else "fechar")

@@ -56,7 +56,7 @@ func _ready() -> void:
 	_hint.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_hint.size = Vector2(_w - 76, 46)
 	_hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	DZUI.hit(_bar, open)
+	DZUI.hit(_bar, open, "abrir")
 	_changed()
 
 func _exit_tree() -> void:
@@ -119,7 +119,7 @@ func open() -> void:
 	DZUI.label(_open, "EQUIPE" if soc and soc.in_team() else "BATE-PAPO", Vector2(46, 4), 24, Color.WHITE, true)
 	var x := DZUI.panel(_open, Vector2(_w - 44, 6), Vector2(36, 32), Color(1, 1, 1, 0.06), 4, Color(1, 1, 1, 0.15))
 	DZUI.icon(x, "close", Vector2(9, 7), 18)
-	DZUI.hit(x, close)
+	DZUI.hit(x, close, "fechar")
 	_scroll = ScrollContainer.new()
 	_scroll.position = Vector2(10, 44)
 	_scroll.size = Vector2(_w - 20, h - 44 - 58)
@@ -138,7 +138,7 @@ func open() -> void:
 	_open.add_child(_edit)
 	var sd := DZUI.panel(_open, Vector2(_w - 60, h - 52), Vector2(52, 44), YEL, 4, Color(1, 1, 1, 0.3))
 	DZUI.icon(sd, "send", Vector2(13, 9), 26, Color("15110a"))
-	DZUI.hit(sd, _send)
+	DZUI.hit(sd, _send, "confirmar")
 	_bar.visible = false
 	_fill_hist()
 	_edit.grab_focus.call_deferred()

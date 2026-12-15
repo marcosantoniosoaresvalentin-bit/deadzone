@@ -103,7 +103,7 @@ func _header() -> void:
 	x.add_theme_stylebox_override("panel", sb)
 	root.add_child(x)
 	DZUI.icon(x, "close", Vector2(18, 13), 28)
-	DZUI.hit(x, close)
+	DZUI.hit(x, close, "fechar")
 
 func _build_right() -> void:
 	var w := _vs.x - _px - 22.0
@@ -193,7 +193,7 @@ func _paint() -> void:
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	if not using:
-		DZUI.hit(b, _use)
+		DZUI.hit(b, _use, "confirmar")
 
 func _use() -> void:
 	Game.profile["char"] = sel

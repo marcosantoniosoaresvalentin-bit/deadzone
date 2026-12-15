@@ -121,7 +121,7 @@ func _overlay() -> void:
 		x.draw_polyline(q, Color(GOLD_D, 0.8), 1.0, true))
 	frame.add_child(x)
 	DZUI.icon(x, "close", Vector2(19, 15), 32, GOLD)
-	DZUI.hit(x, close)
+	DZUI.hit(x, close, "fechar")
 
 func _nav() -> void:
 	var n := cards.size()
@@ -369,7 +369,7 @@ func _build(nb: Control, C: Dictionary) -> void:
 	sm2.set_shader_parameter("y0", bh * 0.15)
 	bl.material = sm2
 	var go_fn := String(C.go)
-	DZUI.hit(bt, func(): _open(go_fn))
+	DZUI.hit(bt, func(): _open(go_fn), "abrir")
 	# brilho pulsando no botão
 	var tw2 := bt.create_tween().set_loops()
 	tw2.tween_property(bt, "modulate", Color(1.12, 1.08, 1.0), 0.9).set_trans(Tween.TRANS_SINE)

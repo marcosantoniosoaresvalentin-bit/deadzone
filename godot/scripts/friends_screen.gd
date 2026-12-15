@@ -117,11 +117,11 @@ func _header() -> void:
 	DZUI.icon(idp, "copy", Vector2(258, 11), 24, Color(1, 1, 1, 0.75))
 	DZUI.hit(idp, func():
 		DisplayServer.clipboard_set(String(soc.me))
-		_flash("ID copiado"))
+		_flash("ID copiado"), "confirmar")
 	# fechar
 	var x := _slant(root, Vector2(_vs.x - 118, 0), Vector2(150, 84), Color(0.02, 0.025, 0.03, 0.96), Color(0, 0, 0, 0), 0)
 	DZUI.icon(x, "close", Vector2(34, 18), 46, YEL)
-	DZUI.hit(x, close)
+	DZUI.hit(x, close, "fechar")
 
 func _sidebar() -> void:
 	var y := 100.0
@@ -145,7 +145,7 @@ func _sidebar() -> void:
 			bl.size = Vector2(32, 30)
 			bl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			bl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		DZUI.hit(p, func(): _open(key))
+		DZUI.hit(p, func(): _open(key), "aba")
 		_tabs[key] = p
 		y += h + 8.0
 	_paint_tabs()
@@ -293,7 +293,7 @@ func _footer() -> void:
 		bl.size = Vector2(bw - 80, 64)
 		bl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		DZUI.cabe(bl, bw - 84, 0.62)
-		DZUI.hit(b, cb)
+		DZUI.hit(b, cb, "confirmar")
 
 func _section(txt: String) -> void:
 	var s := Control.new()
@@ -489,7 +489,7 @@ func _fill_config() -> void:
 	var b := _btn(r, Vector2(r.custom_minimum_size.x - 200, 18), Vector2(186, 48), "COPIAR", "copy", "hot")
 	DZUI.hit(b, func():
 		DisplayServer.clipboard_set(String(soc.me))
-		_flash("ID copiado"))
+		_flash("ID copiado"), "confirmar")
 
 func _toggle(title: String, sub: String, on: bool, cb: Callable) -> void:
 	var r := _row_base(84)
@@ -578,7 +578,7 @@ func _row(id: String, btns: Array, extra := "") -> void:
 	r.add_child(hit)
 	DZUI.hit(hit, func():
 		if lobby and lobby.social:
-			lobby.social.open_card(id))
+			lobby.social.open_card(id), "abrir")
 	# botões (da direita para a esquerda)
 	var x := W - 14.0
 	for b in btns:
@@ -589,7 +589,7 @@ func _row(id: String, btns: Array, extra := "") -> void:
 		if cb.is_valid():
 			DZUI.hit(p, func():
 				cb.call()
-				_fill())
+				_fill(), "confirmar" if String(b[2]) == "hot" else "toque")
 		x -= 10.0
 
 func _btn(parent: Control, pos: Vector2, size: Vector2, text: String, ic: String, style: String) -> Panel:
@@ -688,12 +688,12 @@ func _confirm(txt: String, ok_txt: String, cb: Callable) -> void:
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var no := _btn(box, Vector2(w * 0.5 - 200, 140), Vector2(180, 56), "CANCELAR", "close", "dark")
-	DZUI.hit(no, func(): _dlg.queue_free())
+	DZUI.hit(no, func(): _dlg.queue_free(), "fechar")
 	var ok := _btn(box, Vector2(w * 0.5 + 20, 140), Vector2(180, 56), ok_txt, "check", "hot")
 	DZUI.hit(ok, func():
 		cb.call()
 		_dlg.queue_free()
-		_fill())
+		_fill(), "confirmar")
 
 ## aviso rápido embaixo
 func _flash(txt: String) -> void:
