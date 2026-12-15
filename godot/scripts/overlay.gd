@@ -141,6 +141,12 @@ func _process(dt: float) -> void:
 			Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000.0),
 			Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME), ["Baixa", "Média", "Alta", "?"][clampi(int(get_tree().current_scene.get("quality")) if get_tree().current_scene and get_tree().current_scene.get("quality") != null else 3, 0, 3)],
 			(" auto %d" % DIST.nivel) if DIST.nivel > 0 else "", Game.screen_hz]
+		# limite de quadros (na Automática: 30 quando a partida decidiu que o aparelho não segura 60)
+		info.text += " | limite %d%s" % [Game.fps_cap(), " auto" if Game.fps_escolha() <= 0 else ""]
+		# quanto do quadro é trabalho de verdade (sem a espera do limitador): 90% dos quadros ficam abaixo disso
+		var vs = get_tree().current_scene.get("visao") if get_tree().current_scene else null
+		if vs is Node and float(vs.get("ocup_ult")) > 0.0:
+			info.text += " | ocupado %.0f ms" % float(vs.get("ocup_ult"))
 		# memória de vídeo e setores do mapa com os detalhes dos prédios na memória (scripts/setores.gd)
 		info.text += " | memória de vídeo %d MB" % int(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0)
 		var cs = get_tree().current_scene

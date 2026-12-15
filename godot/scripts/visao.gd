@@ -6,6 +6,13 @@
 ##  - QUALIDADE AUTOMÁTICA: mede o FPS em janelas de 2 s. Abaixo da meta por duas janelas seguidas desce um degrau
 ##    (árvores, decoração, sombra, detalhes dos prédios, LOD e, por último, a resolução); com folga por um tempo tenta
 ##    subir de novo (e espera o dobro se não aguentou). Inimigos e loot nunca entram nisso.
+##  - TAXA AUTOMÁTICA (Configurações > Taxa de quadros "Automática", o padrão): começa em 60. Se o aparelho não segura
+##    (muito abaixo de 60 em qualquer degrau, ou abaixo de 60 no último degrau), a partida passa para 30: 30 sempre
+##    igual fica mais liso que 40-50 variando (cada quadro aparecia por 1, 2 ou 3 batidas da tela) e esquenta menos o
+##    celular; com a meta em 30 os degraus voltam a subir. A escolha fica guardada (settings "fps_auto") e a próxima
+##    partida já começa em 30. Com muita folga em 30 (cada quadro ocupado bem menos que o tempo de um quadro de 60),
+##    testa 60 de novo (uma vez por partida); se não segura, volta para 30 e espera mais partidas antes do próximo
+##    teste. Trocar a qualidade começa de novo em 60. No saguão fica sempre 60.
 extends Node
 
 const D = preload("res://scripts/distancias.gd")
@@ -32,9 +39,58 @@ var _veic := false
 var _vendo := false
 var trocas := 0                 # quantas vezes o degrau mudou nesta partida (teste)
 
+# taxa automática
+const F_MUITO := 0.75           # abaixo de 75% de 60 (45 FPS) numa janela: muito abaixo
+const F_FOLGA_MS := 11.0        # em 30: quadros ocupados até isso (90% deles) = folga para tentar 60
+const F_FOLGA_S := 30.0         # segundos seguidos com folga antes de testar 60
+const F_TESTE_S := 20.0         # quanto tempo 60 precisa segurar no teste
+var _f_ruins := 0
+var _f_teste := 0.0             # testando 60: segundos que faltam
+var _f_testou := false          # já testou 60 (ou já desceu para 30) nesta partida
+var _f_folga := 0.0
+var _ocup := PackedFloat32Array()   # ms ocupados de cada quadro da janela (do começo da física ao fim do desenho)
+var _q0 := 0
+var ocup_ult := 0.0             # ms ocupados da última janela (90% dos quadros ficam abaixo disso; painel de desempenho)
+var taxa_trocas := 0            # (teste) quantas vezes a taxa mudou nesta partida
+
 func _ready() -> void:
 	for i in D.AUTO.size():
 		_espera.append(D.AUTO_BOAS_S)
+	if Game.fps_escolha() <= 0:
+		var dec: Dictionary = Game.settings.get("fps_auto", {})
+		if int(dec.get("q", -9)) != Game.quality():
+			dec = {}                    # trocou a qualidade: começa de novo em 60
+		Game.fps_auto_30 = int(dec.get("cap", 60)) == 30
+		if Game.fps_auto_30 and int(dec.get("pula", 0)) > 0:
+			dec = dec.duplicate()
+			dec["pula"] = int(dec.pula) - 1
+			Game.settings["fps_auto"] = dec
+			Game.save()
+		Game.apply_fps()
+	get_tree().physics_frame.connect(_q_ini)
+	get_tree().process_frame.connect(_q_ini)
+	RenderingServer.frame_post_draw.connect(_q_fim)
+
+func _exit_tree() -> void:
+	if get_tree().physics_frame.is_connected(_q_ini):
+		get_tree().physics_frame.disconnect(_q_ini)
+		get_tree().process_frame.disconnect(_q_ini)
+	if RenderingServer.frame_post_draw.is_connected(_q_fim):
+		RenderingServer.frame_post_draw.disconnect(_q_fim)
+	if Game.fps_auto_30:
+		Game.fps_auto_30 = false        # saguão em 60
+		Game.apply_fps()
+
+## tempo ocupado do quadro: do primeiro passo (física ou processo) até o fim do desenho (sem a espera do limitador)
+func _q_ini() -> void:
+	if _q0 == 0:
+		_q0 = Time.get_ticks_usec()
+
+func _q_fim() -> void:
+	if _q0 > 0:
+		if _ocup.size() < 512:
+			_ocup.append(float(Time.get_ticks_usec() - _q0) / 1000.0)
+		_q0 = 0
 
 ## tudo de novo (começo da partida, troca de qualidade, degrau automático novo)
 func aplicar() -> void:
@@ -182,6 +238,7 @@ func pausar(s := D.AUTO_PAUSA) -> void:
 	_pausa = maxf(_pausa, s)
 	_jt = 0.0
 	_jn = 0
+	_ocup.clear()
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_RESUMED or what == NOTIFICATION_APPLICATION_FOCUS_IN:
@@ -224,6 +281,12 @@ func _auto(dt: float) -> void:
 	var janela := _jt
 	_jt = 0.0
 	_jn = 0
+	ocup_ult = _p90(_ocup)
+	_ocup.clear()
+	if Game.fps_escolha() <= 0 and _taxa_auto(fps, janela):
+		return                      # a taxa mudou: esta janela não conta para os degraus
+	if _f_teste > 0.0:
+		return                      # testando 60: os degraus ficam parados (mede com a mesma imagem)
 	if fps < m * D.AUTO_DESCE:
 		_boas = 0.0
 		_ruins += 1
@@ -242,6 +305,77 @@ func _auto(dt: float) -> void:
 	else:
 		_ruins = 0
 		_boas = 0.0
+
+## taxa automática; true = trocou a taxa agora
+func _taxa_auto(fps: float, janela: float) -> bool:
+	var ocup := ocup_ult
+	if not Game.fps_auto_30:
+		var ruim := fps < 60.0 * D.AUTO_DESCE
+		if _f_teste > 0.0:
+			# testando 60: duas janelas ruins seguidas = não segura
+			_f_ruins = _f_ruins + 1 if ruim else 0
+			if _f_ruins >= 2:
+				_para_30(true)
+				return true
+			_f_teste -= janela
+			if _f_teste <= 0.0:
+				_f_teste = 0.0
+				Game.settings["fps_auto"] = {"cap": 60, "q": Game.quality(), "falhas": 0, "pula": 0}
+				Game.save()
+			return false
+		var ultimo := D.nivel >= D.AUTO.size() - 1
+		if fps < 60.0 * F_MUITO or (ruim and ultimo):
+			_f_ruins += 1
+			if _f_ruins >= (2 if ultimo else 3):
+				_para_30(false)
+				return true
+		else:
+			_f_ruins = 0
+		return false
+	# em 30: folga grande por um tempo -> testa 60 (uma vez por partida, e só se não está esperando partidas)
+	var dec: Dictionary = Game.settings.get("fps_auto", {})
+	if _f_testou or D.nivel > 0 or fps < 30.0 * D.AUTO_SOBE or ocup <= 0.0 or ocup > F_FOLGA_MS \
+			or int(dec.get("pula", 0)) > 0:
+		_f_folga = 0.0
+		return false
+	_f_folga += janela
+	if _f_folga < F_FOLGA_S:
+		return false
+	_f_folga = 0.0
+	_f_testou = true
+	_f_teste = F_TESTE_S
+	_f_ruins = 0
+	Game.fps_auto_30 = false
+	Game.apply_fps()
+	taxa_trocas += 1
+	pausar(2.0)
+	return true
+
+## não segura 60: 30 até o fim da partida (e nas próximas). falhou = era um teste de 60 (espera mais partidas)
+func _para_30(falhou: bool) -> void:
+	Game.fps_auto_30 = true
+	Game.apply_fps()
+	taxa_trocas += 1
+	_f_teste = 0.0
+	_f_ruins = 0
+	_f_testou = true
+	var dec: Dictionary = Game.settings.get("fps_auto", {})
+	var k := int(dec.get("falhas", 0)) + 1 if falhou else 0
+	Game.settings["fps_auto"] = {"cap": 30, "q": Game.quality(), "falhas": k, "pula": mini(1 << k, 16) if falhou else 0}
+	Game.save()
+	# meta nova (30): os degraus podem voltar a subir logo
+	_ruins = 0
+	_boas = 0.0
+	for i in _espera.size():
+		_espera[i] = D.AUTO_BOAS_S
+	pausar()
+
+static func _p90(a: PackedFloat32Array) -> float:
+	if a.size() < 10:
+		return 0.0
+	var b := a.duplicate()
+	b.sort()
+	return b[int(b.size() * 0.9)]
 
 func _muda(n: int) -> void:
 	D.nivel = clampi(n, 0, D.AUTO.size() - 1)

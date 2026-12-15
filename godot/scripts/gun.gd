@@ -17,6 +17,7 @@ const DZModels = preload("res://scripts/models.gd")
 const HOLD = preload("res://scripts/hold.gd")
 const NADE = preload("res://scripts/nade.gd")
 const LATA = preload("res://scripts/lata_chao.gd")
+const DIST = preload("res://scripts/distancias.gd")
 const FIRE = preload("res://scripts/fire.gd")
 const SHIELD = preload("res://scripts/shield.gd")
 const GunSkin = preload("res://scripts/gun_skin.gd")
@@ -271,6 +272,7 @@ func setup(p, b, l) -> void:
 	flash_light.light_color = Color(1.0, 0.75, 0.4)
 	flash_light.omni_range = 5.0
 	flash_light.light_energy = 0.0
+	flash_light.visible = false        # só aparece no tiro (apagada fora da conta das luzes; na Baixa nunca)
 	add_child(flash_light)
 	snd = AudioStreamPlayer3D.new()
 	snd.max_polyphony = 6
@@ -613,8 +615,9 @@ func _process_dz(dt: float) -> void:
 	kick = move_toward(kick, 0.0, dt * 0.6)
 	bloom = move_toward(bloom, 0.0, dt * 2.5)
 	_flash_t -= dt
-	if _flash_t <= 0.0:
+	if _flash_t <= 0.0 and (flash.visible or flash_light.visible):
 		flash.visible = false
+		flash_light.visible = false
 		flash_light.light_energy = 0.0
 	# no veículo só o passageiro usa a arma (o motorista está com as mãos no volante)
 	var on_ground: bool = player.air == DZPlayer.Air.NONE and not player.dead and not player.downed and player.reviving == null and not player.vaulting() \
@@ -1451,9 +1454,11 @@ func _muzzle_flash(muzzle: Vector3, f: Vector3) -> void:
 	flash.scale = Vector3(s * a, s, s)
 	flash.global_position = p
 	flash.visible = true
-	flash_light.global_position = muzzle + bore * 0.3 * eye
-	flash_light.light_energy = lerpf(2.2, 1.2, eye)
-	flash_light.light_cull_mask = (ALL_LAYERS & ~GUN_LAYER) if eye > 0.5 else ALL_LAYERS
+	if DIST.luz_efeito():
+		flash_light.visible = true
+		flash_light.global_position = muzzle + bore * 0.3 * eye
+		flash_light.light_energy = lerpf(2.2, 1.2, eye)
+		flash_light.light_cull_mask = (ALL_LAYERS & ~GUN_LAYER) if eye > 0.5 else ALL_LAYERS
 	_flash_t = 0.045
 
 ## o que o tiro acertou (jogador de verdade, bot, escudo, porta, alvo ou parede): aplica o dano e os efeitos.
@@ -1495,8 +1500,9 @@ func _shot_apply(h: Dictionary, lf: Dictionary, bh: Dictionary, nh: Dictionary, 
 	elif did >= 0:
 		# porta: a bala lasca a madeira e tira vida dela (sem vida, quebra)
 		doors.damage(did, dmg * (1.6 if pellets > 1 else 1.0), p, d)
-	elif not h.is_empty() and (h.collider as Object).has_meta("on_shot"):
-		# alvo do campo de treino (ou veículo)
+	elif not h.is_empty() and is_instance_valid(h.get("collider")) and (h.collider as Object).has_meta("on_shot"):
+		# alvo do campo de treino (ou veículo). Tronco de árvore (arvores.gd) é corpo só do servidor de física, sem
+		# objeto: collider vem nulo e cai no impacto comum
 		((h.collider as Object).get_meta("on_shot") as Callable).call(p, d)
 		r.hit = true
 		r.alvo = (h.collider as Object).has_meta("alvo")
@@ -1514,7 +1520,6 @@ const BALA_T := 2.2             # voando isso (s) sem bater em nada, some
 const BALA_PASSO := 1.0 / 30.0  # trecho máximo de cada passo (s): quadro lento não deixa a curva virar reta
 const BALA_RISCO := 7.0         # comprimento do risco do traçante (m)
 var _bullets: Array = []        # balas voando: {p, v, o, mz, t, W, vis}
-var _bullet_mat: StandardMaterial3D
 var _last_hit := {}             # último acerto em cada bot/jogador: {sn: foi sniper, d: distância, h: cabeça, ms}
 
 ## luneta: quanto (ângulo, rad) a bala da arma na mão cai abaixo da linha da mira a D metros; -1 = arma sem queda
@@ -1700,16 +1705,10 @@ func _bullet_land(o: Vector3, v: Vector3) -> Vector3:
 
 ## traçante da bala voando: risco atrás da ponta, que vai seguindo a curva
 func _bullet_vis() -> Node3D:
-	if _bullet_mat == null:
-		_bullet_mat = StandardMaterial3D.new()
-		_bullet_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		_bullet_mat.albedo_color = Color(1.0, 0.85, 0.45)
 	var holder := Node3D.new()
 	var m := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3.ONE
-	m.mesh = bm
-	m.material_override = _bullet_mat
+	m.mesh = impacto("caixa")
+	m.material_override = impacto("bala")
 	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	holder.add_child(m)
 	get_tree().current_scene.add_child(holder)
@@ -3363,6 +3362,50 @@ func _tracer(a: Vector3, b: Vector3, strong := false) -> void:
 	tw.tween_property(holder, "global_position", b, maxf(t, 0.08 if strong else 0.03))
 	tw.tween_callback(holder.queue_free)
 
+## materiais e malhas do impacto da bala e do traçante da bala voando, feitos uma vez só e repartidos (antes cada
+## tiro criava material, malha e uma textura de degradê nova). aquecer.gd desenha os materiais no carregamento.
+static var _imp := {}
+static func impacto(k: String) -> Resource:
+	if _imp.is_empty():
+		for b in [true, false]:
+			var mt := StandardMaterial3D.new()
+			mt.albedo_color = Color(0.55, 0.05, 0.05) if b else Color(0.42, 0.38, 0.33)
+			mt.roughness = 1.0
+			_imp["sangue" if b else "poeira"] = mt
+		var sm := SphereMesh.new()
+		sm.radius = 0.5
+		sm.height = 1.0
+		sm.radial_segments = 6
+		sm.rings = 3
+		_imp["gota"] = sm
+		var qm := QuadMesh.new()
+		qm.size = Vector2(0.07, 0.07)
+		_imp["furo"] = qm
+		var hm := StandardMaterial3D.new()
+		hm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		var gt := GradientTexture2D.new()
+		gt.fill = GradientTexture2D.FILL_RADIAL
+		gt.fill_from = Vector2(0.5, 0.5)
+		gt.fill_to = Vector2(1.0, 0.5)
+		var gr := Gradient.new()
+		gr.set_color(0, Color(0.05, 0.05, 0.05, 0.95))
+		gr.set_color(1, Color(0.2, 0.18, 0.16, 0.0))
+		gt.gradient = gr
+		hm.albedo_texture = gt
+		_imp["marca"] = hm
+		var bl := StandardMaterial3D.new()
+		bl.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		bl.albedo_color = Color(1.0, 0.85, 0.45)
+		_imp["bala"] = bl
+		var bx := BoxMesh.new()
+		bx.size = Vector3.ONE
+		_imp["caixa"] = bx
+	return _imp[k]
+
+## para o aquecer.gd: [material, desenhado em multimesh (partículas)]
+static func aquecer_mats() -> Array:
+	return [[impacto("sangue"), true], [impacto("poeira"), true], [impacto("marca"), false], [impacto("bala"), false]]
+
 func _impact(p: Vector3, n: Vector3, blood: bool, on: Node = null) -> void:
 	var ps := CPUParticles3D.new()
 	ps.one_shot = true
@@ -3377,16 +3420,8 @@ func _impact(p: Vector3, n: Vector3, blood: bool, on: Node = null) -> void:
 	ps.gravity = Vector3(0, -6.0, 0)
 	ps.scale_amount_min = 0.04
 	ps.scale_amount_max = 0.09
-	var sm := SphereMesh.new()
-	sm.radius = 0.5
-	sm.height = 1.0
-	sm.radial_segments = 6
-	sm.rings = 3
-	ps.mesh = sm
-	var mt := StandardMaterial3D.new()
-	mt.albedo_color = Color(0.55, 0.05, 0.05) if blood else Color(0.42, 0.38, 0.33)
-	mt.roughness = 1.0
-	ps.material_override = mt
+	ps.mesh = impacto("gota")
+	ps.material_override = impacto("sangue" if blood else "poeira")
 	get_tree().current_scene.add_child(ps)
 	ps.global_position = p + n * 0.03
 	ps.emitting = true
@@ -3394,21 +3429,8 @@ func _impact(p: Vector3, n: Vector3, blood: bool, on: Node = null) -> void:
 	if not blood:
 		# marca de bala na parede/chão
 		var hole := MeshInstance3D.new()
-		var qm := QuadMesh.new()
-		qm.size = Vector2(0.07, 0.07)
-		hole.mesh = qm
-		var hm := StandardMaterial3D.new()
-		hm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		var gt := GradientTexture2D.new()
-		gt.fill = GradientTexture2D.FILL_RADIAL
-		gt.fill_from = Vector2(0.5, 0.5)
-		gt.fill_to = Vector2(1.0, 0.5)
-		var gr := Gradient.new()
-		gr.set_color(0, Color(0.05, 0.05, 0.05, 0.95))
-		gr.set_color(1, Color(0.2, 0.18, 0.16, 0.0))
-		gt.gradient = gr
-		hm.albedo_texture = gt
-		hole.material_override = hm
+		hole.mesh = impacto("furo")
+		hole.material_override = impacto("marca")
 		hole.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		# preso no objeto atingido: alvo que cai, carro que anda... o furo vai junto
 		var host: Node = on if on is Node3D and is_instance_valid(on) else get_tree().current_scene
@@ -3487,7 +3509,7 @@ func _punch_hit_test() -> void:
 	if did >= 0:
 		doors.damage(did, 34.0, hpos, dir, false, "soco_porta")
 		return
-	if not h.is_empty() and (h.collider as Object).has_meta("on_shot"):
+	if not h.is_empty() and is_instance_valid(h.get("collider")) and (h.collider as Object).has_meta("on_shot"):
 		((h.collider as Object).get_meta("on_shot") as Callable).call(h.position, dir)
 		return
 	if not h.is_empty():

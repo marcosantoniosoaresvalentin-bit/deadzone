@@ -159,6 +159,13 @@ static func auto(chave: String) -> float:
 static func por_q(t: Array) -> float:
 	return float(t[clampi(q, 0, t.size() - 1)])
 
+## luzes que acendem na hora (clarão do tiro, granada, fogo, veículo explodindo ou pegando fogo): só na Média e na
+## Alta. Cada material perto de uma luz dessas vira outro programa de shader (o celular montava na hora, no meio da
+## briga) e cada pixel iluminado custa mais. Na Baixa o clarão, o fogo e a explosão continuam aparecendo, só não
+## iluminam em volta.
+static func luz_efeito() -> bool:
+	return q >= 1
+
 ## fim de faixa de um objeto/decoração na qualidade atual, com o degrau automático
 static func objeto(t: Array) -> float:
 	return por_q(t) * auto("obj")

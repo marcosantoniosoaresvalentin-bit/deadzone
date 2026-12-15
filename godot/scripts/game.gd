@@ -18,7 +18,7 @@ const PROFILE0 := {
 }
 static var profile := PROFILE0.duplicate(true)
 static var sel := {"tab": "br", "map": "Ilha Zona Morta", "team": "squad", "ranked": true, "fill": true}
-static var settings := {"quality": -1, "sens": 70, "sens_fire": 70, "show_fps": true, "fps60": true, "music": 70, "master": 100, "fire_aux": 1, "fire_mode": 0, "run_mode": 1, "crouch_mode": 0, "swap_btn": 1, "interact_mode": 0, "btn_alpha": 0, "auto_pick_on": true, "auto_gear": true, "auto_pick": {}, "hud": {}, "ver_equip": true}
+static var settings := {"quality": -1, "sens": 70, "sens_fire": 70, "show_fps": true, "fps60": true, "fps_max": 0, "fps_auto_v": 1, "music": 70, "master": 100, "fire_aux": 1, "fire_mode": 0, "run_mode": 1, "crouch_mode": 0, "swap_btn": 1, "interact_mode": 0, "btn_alpha": 0, "auto_pick_on": true, "auto_gear": true, "auto_pick": {}, "hud": {}, "ver_equip": true}
 static var version := {"build": 0, "name": "?"}
 static var music   # tocador de música (scripts/music.gd), vivo entre as telas
 static var carry := {}    # treino: o que o jogador leva de um lugar para o outro (armas, munição, itens)
@@ -131,6 +131,15 @@ static func _load() -> void:
 			# a Ilha de Espera do Treinamento virou a Ilha de Passeio
 			if String(sel.get("map", "")) == "Ilha de Espera":
 				sel["map"] = ILHA_MAP
+			# taxa de quadros: "Automática" virou o padrão. Quem estava em 60 (o padrão antigo) passa para ela uma vez;
+			# quem tinha escolhido 30, 90 ou 120 continua como estava
+			var ds: Dictionary = d.settings if d.get("settings") is Dictionary else {}
+			if not ds.has("fps_auto_v"):
+				settings["fps_auto_v"] = 1
+				var fv = ds.get("fps_max", null)
+				if fv == null:
+					fv = 60 if bool(ds.get("fps60", true)) else 30
+				settings["fps_max"] = 0 if int(fv) == 60 else int(fv)
 	_after_load()
 
 ## o que roda depois de carregar um perfil (do arquivo ou o que veio da nuvem): números, ID novo e liberações
@@ -531,10 +540,19 @@ static func mode_line() -> String:
 		s += " · " + ("Ranqueada" if sel.ranked else "Normal")
 	return s
 
-## limite de quadros escolhido nas configurações (30, 60, 90 ou 120; o celular para no que a tela dele aguenta).
+## limite de quadros: o escolhido nas configurações (30, 60, 90 ou 120; o celular para no que a tela dele aguenta) ou,
+## na "Automática" (o padrão), 60, que vira 30 na partida quando o aparelho não segura 60 (visao.gd decide e guarda).
 ## A física roda no máximo 3 passos por quadro: num quadro lento o jogo não entra na espiral de ficar
 ## calculando física atrasada (o que derrubava ainda mais o FPS).
+static var fps_auto_30 := false      # a partida decidiu 30 (só na partida; o saguão fica em 60)
 static func fps_cap() -> int:
+	var v := fps_escolha()
+	if v <= 0:
+		return 30 if fps_auto_30 else 60
+	return v
+
+## o que está nas configurações: 0 = Automática, ou 30, 60, 90, 120
+static func fps_escolha() -> int:
 	var v = settings.get("fps_max", null)
 	if v == null:
 		return 60 if settings.get("fps60", true) else 30

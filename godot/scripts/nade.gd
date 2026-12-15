@@ -16,6 +16,7 @@ extends RigidBody3D
 
 const DZModels = preload("res://scripts/models.gd")
 const Fire = preload("res://scripts/fire.gd")
+const DIST = preload("res://scripts/distancias.gd")
 var kind := "granada"
 var player
 var bots
@@ -154,6 +155,8 @@ func _particles(n: int, life: float, vmin: float, vmax: float, col: Color, size:
 	return ps
 
 func _flash_light(energy: float, rng: float, t: float, col := Color(1.0, 0.7, 0.35)) -> void:
+	if not DIST.luz_efeito():
+		return
 	var l := OmniLight3D.new()
 	l.light_color = col
 	l.omni_range = rng

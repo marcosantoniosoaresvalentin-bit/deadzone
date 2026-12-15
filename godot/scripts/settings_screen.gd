@@ -16,7 +16,7 @@ const SECTIONS := [["controles", "Controles", "gear"], ["sens", "Sensibilidade",
 ## padrão do jogo de cada parte (o Restaurar volta só a parte que está aberta)
 const DEFAULTS := {
 	"controles0": {"fire_aux": 1, "fire_mode": 0, "run_mode": 1, "crouch_mode": 0, "swap_btn": 1, "interact_mode": 0},
-	"controles1": {"show_fps": true, "fps60": true, "btn_alpha": 0, "ver_equip": true, "auto_pick_on": true, "auto_gear": true,
+	"controles1": {"show_fps": true, "fps_max": 0, "btn_alpha": 0, "ver_equip": true, "auto_pick_on": true, "auto_gear": true,
 		"auto_pick": {}},
 	"sens": {"sens": 70, "sens_fire": 70},
 	"grafico": {"quality": -1, "music": 70, "master": 100},
@@ -189,9 +189,13 @@ func show_section(k: String) -> void:
 			else:
 				_head("Configurações Avançadas")
 				_choice("fps", "Mostrar FPS", ["Ligado", "Desligado"], 0 if S.get("show_fps", true) else 1, func(i): _put("show_fps", i == 0))
-				_choice("fps", "Taxa de quadros", ["30 FPS", "60 FPS", "90 FPS", "120 FPS"], clampi(Game.fps_cap() / 30 - 1, 0, 3), func(i):
-					_put("fps_max", (i + 1) * 30)
-					_put("fps60", i >= 1)
+				# Automática: 60, e na partida cai para 30 sozinha se o aparelho não segura 60 (visao.gd)
+				var fo := [0, 30, 60, 90, 120]
+				_choice("fps", "Taxa de quadros", ["Automática", "30 FPS", "60 FPS", "90 FPS", "120 FPS"], maxi(0, fo.find(Game.fps_escolha())), func(i):
+					Game.settings.erase("fps_auto")
+					Game.fps_auto_30 = false
+					_put("fps60", i != 1)
+					_put("fps_max", fo[i])
 					Game.apply_fps())
 				_choice("eye", "Transparência dos botões", ["Nenhuma", "Média", "Alta"], int(S.get("btn_alpha", 0)), func(i): _put("btn_alpha", i))
 				# capacete e colete vestidos: some de todos os personagens (o meu, dos companheiros e dos inimigos) só na
@@ -339,7 +343,8 @@ func _lang_row(code: String, nome: String, sel: bool) -> void:
 ## opções lado a lado (a escolhida fica vermelha e acesa)
 func _choice(icon: String, txt: String, opts: Array, cur: int, cb: Callable) -> void:
 	var p := _row(icon, txt)
-	var w := 190.0 if opts.size() <= 3 else 150.0
+	# 5 opções (taxa de quadros): botões mais estreitos para sobrar lugar para o nome da linha
+	var w := 190.0 if opts.size() <= 3 else (150.0 if opts.size() == 4 else 118.0)
 	if String(opts[0]).length() > 12:
 		w = 230.0
 	var x0 := p.size.x - 12.0 - w * opts.size() - 6.0 * (opts.size() - 1)
@@ -559,7 +564,7 @@ func _val_txt(k: String, v) -> String:
 	if k == "fps60":
 		return "60 FPS" if v else "30 FPS"
 	if k == "fps_max":
-		return Game.t("%d FPS") % int(v)
+		return "Automática" if int(v) <= 0 else Game.t("%d FPS") % int(v)
 	if k in ["show_fps", "auto_pick_on", "auto_gear"]:
 		return "Ligado" if v else "Desligado"
 	if k == "ver_equip":
@@ -794,8 +799,10 @@ func _open_autopick() -> void:
 func _apply_defaults(D: Dictionary) -> void:
 	for k in D:
 		Game.settings[k] = D[k].duplicate() if D[k] is Dictionary else D[k]
-	if D.has("fps60"):
-		Game.settings["fps_max"] = 60 if Game.settings.fps60 else 30
+	if D.has("fps_max"):
+		Game.settings["fps60"] = true
+		Game.settings.erase("fps_auto")      # Automática de novo: a próxima partida começa em 60
+		Game.fps_auto_30 = false
 	Game.apply_fps()
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(0.0001, float(Game.settings.get("master", 100)) / 100.0)))
 	if Game.music:

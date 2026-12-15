@@ -3,6 +3,8 @@
 ## O dano da explosão vale para o jogador e os bots perto (parede no meio protege).
 extends RefCounted
 
+const DIST = preload("res://scripts/distancias.gd")
+
 static func _ps(parent: Node, at: Vector3, n: int, life: float, vmin: float, vmax: float, col: Color, size: Vector2, grav: float,
 		spread := 180.0, dir := Vector3.UP, start := 0.4, one := true, expl := 0.92) -> CPUParticles3D:
 	var ps := CPUParticles3D.new()
@@ -64,15 +66,16 @@ static func explode(src: Node3D, at: Vector3, k: float, vehicles) -> void:
 	_ps(sc, at, 44, 6.5, 2.0, 7.0 * k, Color(0.09, 0.08, 0.075, 0.85), Vector2(4.0, 8.0) * k, 1.6, 70.0, Vector3.UP, 0.4)    # fumaça preta
 	_ps(sc, at, 56, 2.2, 8.0, 22.0 * k, Color(0.12, 0.1, 0.09, 1.0), Vector2(0.1, 0.3), -9.8, 75.0)                            # destroços
 	_ps(sc, at, 30, 1.0, 6.0, 16.0 * k, Color(1.0, 0.7, 0.3, 1.0), Vector2(0.05, 0.12), -9.8, 80.0)                             # faíscas
-	var l := OmniLight3D.new()
-	l.light_color = Color(1.0, 0.62, 0.3)
-	l.omni_range = 30.0 * k
-	l.light_energy = 14.0
-	sc.add_child(l)
-	l.global_position = at + Vector3(0, 1.5, 0)
-	var tw := l.create_tween()
-	tw.tween_property(l, "light_energy", 0.0, 0.7)
-	tw.tween_callback(l.queue_free)
+	if DIST.luz_efeito():
+		var l := OmniLight3D.new()
+		l.light_color = Color(1.0, 0.62, 0.3)
+		l.omni_range = 30.0 * k
+		l.light_energy = 14.0
+		sc.add_child(l)
+		l.global_position = at + Vector3(0, 1.5, 0)
+		var tw := l.create_tween()
+		tw.tween_property(l, "light_energy", 0.0, 0.7)
+		tw.tween_callback(l.queue_free)
 	# estrondo: perto o seco, longe o abafado
 	var cam := src.get_viewport().get_camera_3d()
 	var d := cam.global_position.distance_to(at) if cam else 0.0
@@ -149,15 +152,16 @@ static func fire(parent: Node3D, off: Vector3, k: float) -> Node3D:
 	f.emission_sphere_radius = 0.5 * k
 	var f2 := _ps(n, n.global_position, 16, 0.5, 0.8, 2.2, Color(1.0, 0.85, 0.4, 0.85), Vector2(0.4, 0.8) * k, 2.0, 15.0, Vector3.UP, 0.7, false)
 	f2.position = Vector3.ZERO
-	var l := OmniLight3D.new()
-	l.light_color = Color(1.0, 0.55, 0.22)
-	l.omni_range = 9.0 * k
-	l.light_energy = 2.2
-	n.add_child(l)
-	l.position = Vector3(0, 0.8, 0)
-	var tw := l.create_tween().set_loops()
-	tw.tween_property(l, "light_energy", 1.4, 0.13)
-	tw.tween_property(l, "light_energy", 2.6, 0.11)
+	if DIST.luz_efeito():
+		var l := OmniLight3D.new()
+		l.light_color = Color(1.0, 0.55, 0.22)
+		l.omni_range = 9.0 * k
+		l.light_energy = 2.2
+		n.add_child(l)
+		l.position = Vector3(0, 0.8, 0)
+		var tw := l.create_tween().set_loops()
+		tw.tween_property(l, "light_energy", 1.4, 0.13)
+		tw.tween_property(l, "light_energy", 2.6, 0.11)
 	var a := AudioStreamPlayer3D.new()
 	var st: AudioStream = load("res://assets/sfx/armas/fumaca.ogg") if ResourceLoader.exists("res://assets/sfx/armas/fumaca.ogg") else null
 	if st:

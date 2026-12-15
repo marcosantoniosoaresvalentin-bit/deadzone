@@ -358,15 +358,19 @@ func _show(id: int) -> void:
 ## os modelos das armas e itens são preparados no carregamento da partida (os prontos de assets/baked):
 ## preparar na hora que o item aparecia travava o jogo ao pousar, e preparar no avião travava o voo no celular
 func _warm_all() -> void:
+	for k in chaves_modelos():
+		DZModels.item(String(k))
+	MONEY.warm()
+
+## modelos que a partida pode mostrar no chão: os itens espalhados e todas as armas (aquecer.gd monta os shaders deles)
+func chaves_modelos() -> Array:
 	var seen := {}
 	for id in items:
 		seen[String(items[id].key)] = true
 	for k in DZItems.WEAPONS:
 		seen[String(k)] = true
 	seen.erase("moedas")
-	for k in seen:
-		DZModels.item(String(k))
-	MONEY.warm()
+	return seen.keys()
 
 ## perto do jogador o modelo original (lod_bias alto segura o nível cheio); mais longe o nível que o Godot escolher
 func _lod(id, it: Dictionary, d: float) -> void:

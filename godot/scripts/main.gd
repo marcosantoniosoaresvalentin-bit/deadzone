@@ -346,7 +346,12 @@ func _ready() -> void:
 		contra = load("res://scripts/contra.gd").new()
 		add_child(contra)
 		contra.setup(self)
-	load("res://scripts/loading.gd").uncover()     # tudo pronto: sai a tela de carregamento e o 1º quadro já é o avião
+	# tudo pronto: os shaders da partida são montados atrás da capa (aquecer.gd), depois sai a tela de carregamento e
+	# o 1º quadro já é o avião
+	var aq: Node = load("res://scripts/aquecer.gd").new()
+	aq.name = "Aquecer"
+	add_child(aq)
+	aq.comecar(self)
 
 ## treino: o que o jogador tinha volta com ele (armas, munição, itens, equipamento)
 func _carry_in() -> void:

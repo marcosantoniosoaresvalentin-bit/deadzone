@@ -4,6 +4,7 @@
 ## Também: a chaminha no pano da garrafa (na mão e voando).
 extends Node3D
 
+const DIST = preload("res://scripts/distancias.gd")
 const FIRE_R := 3.4            # raio do fogo no chão
 const FIRE_T := 9.0            # quanto tempo o fogo dura
 const FIRE_DPS := 12.0         # dano por segundo dentro do fogo
@@ -49,12 +50,13 @@ func start(at: Vector3, src: Node) -> void:
 			continue
 		spots.append(sp)
 		_patch(sp, hh.normal)
-	_light = OmniLight3D.new()
-	_light.light_color = Color(1.0, 0.55, 0.2)
-	_light.omni_range = 9.0
-	_light.light_energy = 2.4
-	add_child(_light)
-	_light.position = Vector3(0, 1.0, 0)
+	if DIST.luz_efeito():
+		_light = OmniLight3D.new()
+		_light.light_color = Color(1.0, 0.55, 0.2)
+		_light.omni_range = 9.0
+		_light.light_energy = 2.4
+		add_child(_light)
+		_light.position = Vector3(0, 1.0, 0)
 	_snd = AudioStreamPlayer3D.new()
 	var st: AudioStream = load("res://assets/sfx/armas/fogo.wav")
 	if st is AudioStreamWAV:
@@ -203,11 +205,12 @@ static func flame(parent: Node3D, at: Vector3, k: float) -> Node3D:
 	ps.color_ramp = _flame_ramp()
 	ps.mesh = _flame_quad()
 	n.add_child(ps)
-	var l := OmniLight3D.new()
-	l.light_color = Color(1.0, 0.6, 0.25)
-	l.light_energy = 0.9
-	l.omni_range = 2.5
-	n.add_child(l)
+	if DIST.luz_efeito():
+		var l := OmniLight3D.new()
+		l.light_color = Color(1.0, 0.6, 0.25)
+		l.light_energy = 0.9
+		l.omni_range = 2.5
+		n.add_child(l)
 	return n
 
 static func _flame_ramp() -> Gradient:
