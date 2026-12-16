@@ -63,6 +63,8 @@ func _paint() -> void:
 		b.pressed.connect(func(): _set_tab(key))
 		root.add_child(b)
 		DZUI.cabe(b, b.size.x - 8)
+		if key in Game.MODOS_EM_BREVE:
+			_selo(b, Vector2((b.size.x - 92.0) * 0.5, b.size.y - 8.0), Vector2(92, 18), 11)   # embaixo da aba (em cima fica o FPS)
 		x += 194
 	var T := _tab()
 	# cartão do mapa
@@ -76,9 +78,17 @@ func _paint() -> void:
 	im.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.add_child(im)
 	# mapa que não vem no APK e ainda não foi baixado: escurecido com a nuvem no meio (tocar baixa; um mapa por vez)
-	var mid := Baixar.mapa_de(tab) if tab != "tr" else ""
+	var breve := tab in Game.MODOS_EM_BREVE       # modo ainda não lançado: só o cartão, com o selo EM BREVE
+	var mid := Baixar.mapa_de(tab) if tab != "tr" and not breve else ""
 	if mid != "":
 		Nuvem.cobrir(im, [mid], Callable(), true, 130.0)
+	if breve:
+		var veu := ColorRect.new()
+		veu.color = Color(0, 0, 0, 0.5)
+		veu.set_anchors_preset(Control.PRESET_FULL_RECT)
+		veu.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card.add_child(veu)
+		_selo(card, Vector2(card.size.x * 0.5 - 180, (card.size.y - 92) * 0.5 - 44), Vector2(360, 88), 54)
 	var cap := DZUI.panel(card, Vector2(0, card.size.y - 92), Vector2(card.size.x, 92), Color(0, 0, 0, 0.62), 0, Color(0, 0, 0, 0))
 	DZUI.label(cap, m[0], Vector2(18, 6), 32, Color.WHITE, true)
 	DZUI.label(cap, m[1] + " · " + m[2], Vector2(20, 56), 16, Color(0.85, 0.9, 0.95))
@@ -129,7 +139,7 @@ func _paint() -> void:
 	# barra de baixo: equipe, completar, confirmar
 	var bar := DZUI.panel(root, Vector2(24, vp.y - 96), Vector2(vp.x - 48, 80), Color(0.06, 0.09, 0.12, 0.92), 10)
 	var bx := 16.0
-	for o in T[3]:
+	for o in ([] if breve else T[3]):
 		var tb := Button.new()
 		tb.text = o[1]
 		tb.toggle_mode = true
@@ -142,7 +152,7 @@ func _paint() -> void:
 		tb.pressed.connect(func(): team = k; _paint())
 		bar.add_child(tb)
 		bx += 120
-	if tab != "tr":
+	if tab != "tr" and not breve:
 		var fb := CheckButton.new()
 		fb.text = "Completar equipe"
 		fb.button_pressed = fill
@@ -165,6 +175,15 @@ func _paint() -> void:
 	ok.add_theme_stylebox_override("pressed", sb)
 	ok.add_theme_color_override("font_color", Color("1a1405"))
 	ok.add_theme_color_override("font_hover_color", Color("1a1405"))
+	if breve:
+		ok.text = "EM BREVE"
+		ok.disabled = true
+		sb.bg_color = Color(0.3, 0.32, 0.35)
+		ok.add_theme_stylebox_override("disabled", sb)
+		ok.add_theme_color_override("font_disabled_color", Color(0.86, 0.88, 0.9))
+		bar.add_child(ok)
+		DZUI.cabe(ok, ok.size.x - 12)
+		return
 	DZUI.com_som(ok, "confirmar")
 	ok.pressed.connect(_confirm)
 	bar.add_child(ok)
@@ -215,7 +234,19 @@ func _set_tab(k: String) -> void:
 		team = T[3][T[3].size() - 1][0]
 	_paint()
 
+## selo amarelo "EM BREVE" (na aba e no meio da foto do modo que ainda não abre)
+func _selo(pai: Control, pos: Vector2, tam: Vector2, fs: int) -> void:
+	var p := DZUI.panel(pai, pos, tam, DZUI.YEL, 6, Color(0, 0, 0, 0))
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var l := DZUI.label(p, "EM BREVE", Vector2.ZERO, fs, Color("1a1405"), true)
+	l.size = tam
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	DZUI.cabe(l, tam.x - 12)
+
 func _confirm() -> void:
+	if tab in Game.MODOS_EM_BREVE:
+		return
 	Game.sel.tab = tab
 	Game.sel.team = team
 	Game.sel.ranked = ranked

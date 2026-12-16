@@ -139,6 +139,11 @@ static func _load() -> void:
 			# a Ilha de Espera do Treinamento virou a Ilha de Passeio
 			if String(sel.get("map", "")) == "Ilha de Espera":
 				sel["map"] = ILHA_MAP
+			# modo que ficou EM BREVE (Duelo): quem tinha escolhido volta para o Battle Royale
+			if String(sel.get("tab", "br")) in MODOS_EM_BREVE:
+				sel["tab"] = "br"
+				sel["map"] = "Ilha Zona Morta"
+				sel["team"] = "squad"
 			# taxa de quadros: "Automática" virou o padrão. Quem estava em 60 (o padrão antigo) passa para ela uma vez;
 			# quem tinha escolhido 30, 90 ou 120 continua como estava
 			var ds: Dictionary = d.settings if d.get("settings") is Dictionary else {}
@@ -548,6 +553,8 @@ static func island_visit() -> bool:
 # ---------- textos usados no lobby ----------
 const TEAM_N := {"solo": "Solo", "duo": "Dupla", "trio": "Trio", "squad": "Squad", "3v3": "3 x 3", "4v4": "4 x 4", "1v1": "1 x 1", "2v2": "2 x 2"}
 const TAB_N := {"br": "Battle Royale", "sq": "Contra Squad", "du": "Duelo", "tr": "Treinamento"}
+## modos que aparecem na escolha de modo mas ainda não abrem: selo EM BREVE, sem confirmar e sem partida
+const MODOS_EM_BREVE := ["du"]
 static func mode_line() -> String:
 	var s: String = TAB_N.get(sel.tab, "Battle Royale")
 	if sel.tab != "tr":
