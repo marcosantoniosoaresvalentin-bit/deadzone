@@ -14,6 +14,7 @@ extends Node
 const KEEP := preload("res://scripts/keep.gd")
 const PARTIDA := "res://scenes/Match.tscn"
 const ILHA := "res://scenes/Espera.tscn"
+const ILHA_CENA := "res://assets/ilha/ilha.scn"   # o cenário da ilha (loading.gd pede junto com a cena da ilha)
 ## guardados dos sistemas da partida (script -> variáveis estáticas): cada sistema refaz o seu quando precisar de novo
 const DA_PARTIDA := {
 	"res://scripts/gun.gd": ["_imp", "_rem_mesh"],
@@ -26,6 +27,7 @@ const DA_PARTIDA := {
 	"res://scripts/pneus.gd": ["_f_mesh"],
 	"res://scripts/bots.gd": ["_fem_low"],
 	"res://scripts/veh_parts.gd": ["_wheels"],
+	"res://scripts/models.gd": ["_cache"],        # malhas das armas e itens do chão (o saguão monta as dele de novo)
 }
 const MAX_FOTOS := 24
 const RECOLHE_QUADRO := 6       # pedidos sem dono soltos por quadro (soltar muita coisa de uma vez também engasga)
@@ -92,6 +94,7 @@ static func _da_partida() -> PackedStringArray:
 		out.append(String(p))
 	out.append(PARTIDA)
 	out.append(ILHA)
+	out.append(ILHA_CENA)
 	return out
 
 func _recolhe() -> void:

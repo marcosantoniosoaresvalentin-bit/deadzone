@@ -12,6 +12,7 @@ const TIPS := ["Abaixe atrás de muros e carros para recarregar com segurança."
 	"No avião, toque em Seguir para pular junto com o parceiro."]
 const SCENE := "res://scenes/Match.tscn"
 const ISLAND := "res://scenes/Espera.tscn"
+const ILHA_CENA := "res://assets/ilha/ilha.scn"   # o cenário da ilha: vem junto em segundo plano (espera.gd usa)
 const KEEP = preload("res://scripts/keep.gd")
 const CARGA_UI := preload("res://scripts/carga_ui.gd")
 var ui: Control              # interface do carregamento (carga_ui.gd)
@@ -53,6 +54,7 @@ func _ready() -> void:
 		KEEP.request()
 	if island:
 		pede(ISLAND)
+		pede(ILHA_CENA)
 	if Game.sel.tab != "tr":          # o campo de treino não usa os blocos da ilha
 		for tp in DZMap.tile_paths():
 			pede(tp)
@@ -69,9 +71,14 @@ func _process(dt: float) -> void:
 	if island:
 		var ip := []
 		var ist := ResourceLoader.load_threaded_get_status(ISLAND, ip)
-		shown = move_toward(shown, 0.3 + 0.7 * (ip[0] if ip.size() > 0 else 0.0), dt * 1.5)
+		# o cenário (a maior parte): se falhar em segundo plano, a ilha lê na hora (espera.gd)
+		var cp := []
+		var c_ok := ResourceLoader.load_threaded_get_status(ILHA_CENA, cp) != ResourceLoader.THREAD_LOAD_IN_PROGRESS
+		var p_ilha: float = ip[0] if ip.size() > 0 else 0.0
+		var p_cena: float = 1.0 if c_ok else (cp[0] if cp.size() > 0 else 0.0)
+		shown = move_toward(shown, 0.3 + 0.7 * (p_ilha * 0.25 + p_cena * 0.75), dt * 1.5)
 		ui.valor(shown)
-		if ist == ResourceLoader.THREAD_LOAD_LOADED and shown >= 0.999:
+		if ist == ResourceLoader.THREAD_LOAD_LOADED and c_ok and shown >= 0.999:
 			set_process(false)
 			get_tree().change_scene_to_packed(ResourceLoader.load_threaded_get(ISLAND))
 		elif ist == ResourceLoader.THREAD_LOAD_FAILED or ist == ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:

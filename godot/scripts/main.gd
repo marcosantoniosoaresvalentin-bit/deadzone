@@ -81,8 +81,13 @@ func _ready() -> void:
 			world.zone = "vila"
 	else:
 		world = DZMap.new()
+	# o mapa entra escondido: desenhado de uma vez, o 1º quadro montava os shaders de todos os materiais dele juntos e a
+	# tela de carregamento congelava. aquecer.gd monta esses shaders aos poucos atrás da capa e mostra o mapa quando
+	# eles ficam prontos (escondido antes de montar: as dezenas de milhares de peças já entram escondidas)
+	world.visible = false
 	add_child(world)
 	world.build()
+	get_tree().create_timer(30.0).timeout.connect(_mundo_seguro)
 	player = DZPlayer.new()
 	add_child(player)
 	player.global_position = Vector3(SPAWN.x, 120.0, SPAWN.y)
@@ -352,6 +357,11 @@ func _ready() -> void:
 	aq.name = "Aquecer"
 	add_child(aq)
 	aq.comecar(self)
+
+## segurança: se o aquecimento não mostrou o mapa (erro no meio da montagem da partida), ele aparece mesmo assim
+func _mundo_seguro() -> void:
+	if is_instance_valid(world) and not world.visible:
+		world.visible = true
 
 ## treino: o que o jogador tinha volta com ele (armas, munição, itens, equipamento)
 func _carry_in() -> void:

@@ -10,6 +10,10 @@
 ## cresce quando o quadro sai rápido. O Godot guarda o que montou no cache dele (user://shader_cache): da segunda
 ## partida em diante quase tudo sai pronto e isto leva poucos quadros. Com a capa por mais de LIMITE_S (só na primeira
 ## partida depois de instalar), a capa sai e o resto continua no avião, um desenho por quadro.
+## O mapa chega aqui ESCONDIDO (main.gd): desenhado de uma vez, o 1º quadro montava os shaders de todos os materiais dele
+## juntos e a tela de carregamento congelava uns segundos. Os materiais do mapa vão primeiro na fila e a fila tem duas
+## voltas: primeiro todos sem a luz pontual (o que o mapa precisa para aparecer), depois todos com ela. Quando os do
+## mapa ficam prontos ele volta a aparecer (ou no tempo limite); a capa nunca sai antes de 2 quadros com o mapa desenhado.
 extends Node
 
 const DZModels = preload("res://scripts/models.gd")
@@ -22,7 +26,7 @@ var main: Node
 var fila: Array = []           # [material, instanciado, faz sombra]
 var _i := 0                    # próximo desenho (cada material vira _por desenhos)
 var _por := 2                  # 2: sem luz e com a luz pontual; 1 na Baixa (sem luz de efeito)
-var _lote := 8
+var _lote := 1                 # começa com 1 por quadro (os primeiros são os do mapa, os mais pesados) e dobra se o quadro sai rápido
 var _vivos: Array = []         # [quadro em que sai, nó]
 var _quadro := 0
 var _us := 0
@@ -35,6 +39,11 @@ var _quad: QuadMesh
 var _mm: MultiMesh
 var _sombra := false
 var acabou := false
+var _mundo = null              # o mapa escondido até os shaders dele ficarem prontos (main.world)
+var _n_mundo := 0              # os primeiros da fila são do mapa
+var _mundo_q := -1             # quadro em que os desenhos do mapa foram para a tela
+var _mapa_s := -1.0            # teste: em quanto tempo o mapa voltou
+var _sair_q := -1              # a capa só sai a partir deste quadro (2 quadros depois de o mapa voltar)
 var desenhados := 0            # teste: quantos pedacinhos foram para a tela
 var ms_total := 0.0            # teste: tempo com a capa
 static var ultimo := {}        # teste e painel: como foi o último aquecimento
@@ -51,7 +60,22 @@ func comecar(m: Node) -> void:
 		n.name = "Aquecer_" + sc.get_file().get_basename()
 		add_child(n)
 		temp.append(n)
-	fila = coletar([main], _extras())
+	var w = main.get("world")
+	if w is Node3D and is_instance_valid(w) and not (w as Node3D).visible:
+		_mundo = w
+	# o mapa escondido primeiro (com as camadas que os setores dele põem depois): quando os desenhos dele acabam ele
+	# já pode aparecer
+	var vistos := {}
+	var sig := {}
+	fila = []
+	var raizes: Array = [main]
+	if _mundo:
+		_junta([_mundo], vistos, sig, fila)
+		_junta_extras(_camadas_mapa(), vistos, sig, fila)
+		_n_mundo = fila.size()
+		raizes = main.get_children().filter(func(c): return c != _mundo)
+	_junta(raizes, vistos, sig, fila)
+	_junta_extras(_extras(), vistos, sig, fila)
 	for n in temp:
 		n.queue_free()
 	var sun = main.get("sun")
@@ -89,14 +113,7 @@ func comecar(m: Node) -> void:
 ## sombra), os modelos do loot e de todas as armas (cada arma tem shader próprio), o impacto da bala e o feixe da
 ## caixa de quem morreu. Cada um: material ou [material, multimesh]
 func _extras() -> Array:
-	var out: Array = []
-	var w = main.get("world")
-	if w != null and is_instance_valid(w):
-		for c in (w as Node).get_children():
-			var ms = c.get("_mats")
-			if ms is Array:
-				out.append_array(ms)
-				break
+	var out: Array = _camadas_mapa()
 	var lt = main.get("loot")
 	if lt != null and is_instance_valid(lt) and lt.has_method("chaves_modelos"):
 		for k in lt.chaves_modelos():
@@ -111,26 +128,46 @@ func _extras() -> Array:
 		out.append(load("res://map/mats/m_0.tres"))
 	return out
 
+## as camadas que os setores do mapa tiram e põem (detalhes dos prédios, malhas de sombra)
+func _camadas_mapa() -> Array:
+	var w = main.get("world")
+	if w != null and is_instance_valid(w):
+		for c in (w as Node).get_children():
+			var ms = c.get("_mats")
+			if ms is Array:
+				return (ms as Array).duplicate()
+	return []
+
 ## materiais únicos de tudo que desenha embaixo das raízes (mais os extras), pelo shader que cada um gera
 static func coletar(raizes: Array, extras: Array = []) -> Array:
 	var vistos := {}
 	var sig := {}
 	var out: Array = []
+	_junta(raizes, vistos, sig, out)
+	_junta_extras(extras, vistos, sig, out)
+	return out
+
+## põe na fila os materiais das raízes (e delas mesmas, se desenham) que ainda não estão lá
+static func _junta(raizes: Array, vistos: Dictionary, sig: Dictionary, out: Array) -> void:
 	for r in raizes:
 		if r == null or not is_instance_valid(r):
 			continue
-		for n in (r as Node).find_children("*", "GeometryInstance3D", true, false):
+		var nos: Array = (r as Node).find_children("*", "GeometryInstance3D", true, false)
+		if r is GeometryInstance3D:
+			nos.push_front(r)
+		for n in nos:
 			var g := n as GeometryInstance3D
 			var inst := g is MultiMeshInstance3D or g is CPUParticles3D or g is GPUParticles3D
 			var som := g.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			for m in _materiais(g):
 				_poe(m, inst, som, vistos, sig, out)
+
+static func _junta_extras(extras: Array, vistos: Dictionary, sig: Dictionary, out: Array) -> void:
 	for e in extras:
 		if e is Material:
 			_poe(e, false, true, vistos, sig, out)
 		elif e is Array and (e as Array).size() >= 2 and e[0] is Material:
 			_poe(e[0], bool(e[1]), true, vistos, sig, out)
-	return out
 
 static func _materiais(g: GeometryInstance3D) -> Array:
 	var ms: Array = []
@@ -197,6 +234,11 @@ static func assinatura(m: Material) -> String:
 
 func _process(_dt: float) -> void:
 	if acabou:
+		# acabou com o mapa voltando agora: a capa sai depois de 2 quadros com ele desenhado
+		_quadro += 1
+		if _quadro >= _sair_q:
+			_sai_capa()
+			queue_free()
 		return
 	var us := Time.get_ticks_usec()
 	var qms := (us - _us) / 1000.0 if _us > 0 else 0.0
@@ -214,7 +256,9 @@ func _process(_dt: float) -> void:
 	while not _vivos.is_empty() and int(_vivos[0][0]) <= _quadro:
 		(_vivos.pop_front()[1] as Node).queue_free()
 	if _capa and _t > LIMITE_S:
-		_sai_capa()
+		_mostra_mundo()              # passou do tempo: o mapa volta (o que faltar dele monta junto, ainda atrás da capa)
+		if _quadro >= _sair_q:
+			_sai_capa()
 	var cam := get_viewport().get_camera_3d()
 	if cam == null:
 		if _t > LIMITE_S:
@@ -233,12 +277,20 @@ func _process(_dt: float) -> void:
 			_lote = maxi(_lote / 2, 1)
 	if not _capa:
 		_lote = 1                   # no avião: no máximo um programa novo por quadro
-	var total := fila.size() * _por
+	# duas voltas: primeiro todos sem a luz (é o que o mapa precisa para aparecer), depois todos com a luz pontual
+	var nf := fila.size()
+	var total := nf * _por
 	var n := 0
 	while _i < total and n < _lote:
-		_desenha(fila[_i / _por], _sem if _i % _por == 0 else _com)
+		_desenha(fila[_i % nf], _sem if _i < nf else _com)
 		_i += 1
 		n += 1
+	if _mundo != null:
+		if _mundo_q < 0:
+			if _i >= _n_mundo:
+				_mundo_q = _quadro       # os desenhos do mapa foram para a tela neste quadro (montam no desenho dele)
+		elif _quadro > _mundo_q:
+			_mostra_mundo()              # prontos: o mapa volta; a capa fica até a fila acabar (ou o tempo limite)
 	if _i >= total and _vivos.is_empty():
 		_fim()
 
@@ -264,19 +316,40 @@ func _desenha(e: Array, pai: Node3D) -> void:
 	desenhados += 1
 
 func _sai_capa() -> void:
+	_mostra_mundo()                  # a capa nunca sai com o mapa escondido
 	if not _capa:
 		return
 	_capa = false
 	load("res://scripts/loading.gd").uncover()
 
+## o mapa volta a ser desenhado (true se ele estava escondido); a capa só pode sair 2 quadros depois
+func _mostra_mundo() -> bool:
+	var w = _mundo
+	_mundo = null
+	if w == null or not is_instance_valid(w):
+		return false
+	(w as Node3D).visible = true
+	_mapa_s = _t
+	_sair_q = _quadro + 2
+	return true
+
+func _exit_tree() -> void:
+	_mostra_mundo()                  # saiu antes de acabar (partida fechada no carregamento): o mapa não fica escondido
+
 func _fim() -> void:
+	if acabou:
+		return
 	acabou = true
-	ultimo = {"itens": fila.size(), "desenhados": desenhados, "ms_capa": ms_total, "quadros": _quadro, "s": _t, "luz": _por == 2}
-	_sai_capa()
+	ultimo = {"itens": fila.size(), "do_mapa": _n_mundo, "desenhados": desenhados, "ms_capa": ms_total,
+		"quadros": _quadro, "s": _t, "mapa_s": _mapa_s, "luz": _por == 2}
 	for v in _vivos:
 		(v[1] as Node).queue_free()
 	_vivos.clear()
 	if _base:
 		_base.queue_free()
 	fila.clear()
+	_mostra_mundo()
+	if _capa and _quadro < _sair_q:
+		return                           # _process tira a capa quando o mapa já tiver 2 quadros na tela
+	_sai_capa()
 	queue_free()

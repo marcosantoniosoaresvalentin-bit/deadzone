@@ -40,7 +40,9 @@ void fragment() {
 }
 """
 const MQTT := preload("res://scripts/mqtt.gd")
-const ILHA := preload("res://assets/ilha/ilha.scn")
+## o cenário da ilha: lido só quando a ilha monta (a tela de carregamento já pede em segundo plano). Como preload ele
+## ficava na memória a partida inteira e depois no saguão (o script continua guardado pelo Godot depois de usado).
+const ILHA := "res://assets/ilha/ilha.scn"
 const STEPS := preload("res://scripts/steps.gd")
 const RT := "dz3d/g1/rank/u/"
 const RED := Color(0.78, 0.07, 0.09)
@@ -200,8 +202,17 @@ func _environment() -> void:
 	add_child(sun)
 
 # ---------------- a ilha ----------------
+## a cena da ilha: a que a tela de carregamento já leu em segundo plano (ou lê agora)
+static func _cena_ilha() -> PackedScene:
+	var st := ResourceLoader.load_threaded_get_status(ILHA)
+	if st == ResourceLoader.THREAD_LOAD_LOADED or st == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+		var ps = ResourceLoader.load_threaded_get(ILHA)
+		if ps is PackedScene:
+			return ps
+	return load(ILHA)
+
 func _build() -> void:
-	ilha = ILHA.instantiate()
+	ilha = _cena_ilha().instantiate()
 	add_child(ilha)
 	var chao := ilha.get_node_or_null("Terreno/ChaoColisao")
 	if chao and chao.has_meta("kind"):
