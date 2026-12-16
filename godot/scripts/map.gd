@@ -15,18 +15,54 @@ static func tile_paths() -> Array:
 		out.append("res://map/tiles/t_%s.scn" % k)
 	return out
 
+## blocos já montados pela tela de carregamento (fora do mundo, poucos por quadro): caminho -> bloco (null: não deu,
+## build() tenta de novo). Antes os 146 blocos eram montados todos no primeiro quadro da partida.
+static var prontos := {}
+
+## tela de carregamento: monta os blocos que já terminaram de carregar até gastar `ms` neste quadro; devolve quantos
+## já estão prontos
+static func preparar(ms: float) -> int:
+	var t0 := Time.get_ticks_usec()
+	for p in tile_paths():
+		if prontos.has(p):
+			continue
+		var st := ResourceLoader.load_threaded_get_status(p)
+		if st == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			continue
+		var t: Node = null
+		if st == ResourceLoader.THREAD_LOAD_LOADED:
+			var ps: PackedScene = ResourceLoader.load_threaded_get(p)
+			if ps:
+				t = ps.instantiate()
+				_two_sided(t)
+		prontos[p] = t
+		if Time.get_ticks_usec() - t0 >= ms * 1000.0:
+			break
+	return prontos.size()
+
+## saiu antes de a partida começar: os blocos montados fora do mundo são apagados (senão ficam soltos na memória)
+static func descartar_prontos() -> void:
+	for t in prontos.values():
+		if is_instance_valid(t):
+			(t as Node).free()
+	prontos.clear()
+
 ## trees: árvores (scripts/arvores.gd) só no clássico/ranqueado; o Contra Squad usa o mapa sem elas
 ## Os detalhes dos prédios e as malhas de sombra entram e saem da memória por setor (scripts/setores.gd).
 func build(trees := true) -> void:
 	var setores: Node = load("res://scripts/setores.gd").new()
 	setores.name = "Setores"
 	for p in tile_paths():
-		var ps: PackedScene = ResourceLoader.load_threaded_get(p) if ResourceLoader.load_threaded_get_status(p) == ResourceLoader.THREAD_LOAD_LOADED else load(p)
-		if ps:
-			var t := ps.instantiate()
-			_two_sided(t)
+		var t: Node = prontos.get(p)
+		if t == null:
+			var ps: PackedScene = ResourceLoader.load_threaded_get(p) if ResourceLoader.load_threaded_get_status(p) == ResourceLoader.THREAD_LOAD_LOADED else load(p)
+			if ps:
+				t = ps.instantiate()
+				_two_sided(t)
+		if t:
 			add_child(t)
 			setores.registra(t, p)
+	prontos.clear()
 	add_child(setores)
 	_sea()
 	_ramps()

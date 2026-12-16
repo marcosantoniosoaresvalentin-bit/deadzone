@@ -2,7 +2,8 @@
 ## ícones do HUD e do loot, fotos do chat de abates, escudo, modelos de itens e os scripts das telas que abrem no meio do
 ## jogo (mochila, emotes, fim). Antes cada um era lido do disco na primeira vez que aparecia, e no celular cada leitura
 ## dessas era um engasgo no meio da partida. Agora tudo vai junto com os blocos do mapa na tela de carregamento (em
-## segundo plano) e fica guardado na memória até o jogo fechar; o load() de depois só acha pronto.
+## segundo plano) e fica guardado na memória enquanto durar a partida; o load() de depois só acha pronto. Na volta ao
+## saguão tudo é solto (soltar, chamado por memoria.gd) e a próxima tela de carregamento pede de novo.
 extends RefCounted
 
 ## pastas inteiras (com subpastas)
@@ -89,7 +90,11 @@ static func request() -> void:
 		return
 	_asked = true
 	for p in paths():
-		if not keep.has(p):
+		if keep.has(p):
+			continue
+		# o que ainda está sendo lido (saiu da ilha de espera e voltou logo para outra partida) não é pedido de novo
+		var st := ResourceLoader.load_threaded_get_status(p)
+		if st != ResourceLoader.THREAD_LOAD_IN_PROGRESS and st != ResourceLoader.THREAD_LOAD_LOADED:
 			ResourceLoader.load_threaded_request(p)
 
 ## guarda o que já terminou; devolve quanto já está pronto (0..1)
@@ -108,6 +113,12 @@ static func collect() -> float:
 		keep[p] = ResourceLoader.load_threaded_get(p) if st == ResourceLoader.THREAD_LOAD_LOADED else null
 		n += 1
 	return float(n) / ps.size()
+
+## volta ao saguão (memoria.gd): solta tudo isso (o que o saguão também usa continua vivo por ele); a próxima tela de
+## carregamento da partida pede de novo
+static func soltar() -> void:
+	keep.clear()
+	_asked = false
 
 ## partida aberta sem a tela de carregamento (testes, reabrir): carrega agora o que faltar
 static func ensure() -> void:

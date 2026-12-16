@@ -83,8 +83,7 @@ func _header() -> void:
 	red.polygon = PackedVector2Array([Vector2(LEFT_W + 120, 0), Vector2(LEFT_W + 132, 0), Vector2(LEFT_W + 92, 74), Vector2(LEFT_W + 80, 74)])
 	red.color = RED
 	root.add_child(red)
-	var l1 := DZUI.label(root, "DEAD", Vector2(22, 6), 50, Color.WHITE, true)
-	DZUI.label(root, "ZONE", Vector2(24 + l1.get_minimum_size().x, 6), 50, RED, true)
+	DZUI.logo(root, Vector2(18, 9), 56, 270)
 	var tw := 470.0
 	var tp := Polygon2D.new()
 	tp.polygon = PackedVector2Array([Vector2(_vs.x - tw, 0), Vector2(_vs.x, 0), Vector2(_vs.x, 74), Vector2(_vs.x - tw + 40, 74)])

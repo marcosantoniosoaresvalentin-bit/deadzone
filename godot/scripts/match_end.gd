@@ -446,8 +446,7 @@ func _header() -> void:
 	red.polygon = PackedVector2Array([Vector2(330, 0), Vector2(344, 0), Vector2(312, 62), Vector2(298, 62)])
 	red.color = RED
 	root.add_child(red)
-	var l1 := DZUI.label(root, "DEAD", Vector2(22, 2), 46, Color.WHITE, true)
-	DZUI.label(root, "ZONE", Vector2(24 + l1.get_minimum_size().x, 2), 46, RED, true)
+	DZUI.logo(root, Vector2(18, 7), 48, 250)
 	var idp := Polygon2D.new()
 	idp.polygon = PackedVector2Array([Vector2(vs.x - 300, 0), Vector2(vs.x, 0), Vector2(vs.x, 52), Vector2(vs.x - 280, 52)])
 	idp.color = INK

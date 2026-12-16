@@ -86,3 +86,8 @@ static func release() -> void:
 		if not String(p).ends_with(".gd"):
 			keep.erase(p)
 	_next = 0
+	# o que ainda estava sendo lido não fica preso esperando o próximo saguão: memoria.gd recolhe e solta
+	var mem = load("res://scripts/memoria.gd")
+	for p in _flying:
+		mem.descartar(p)
+	_flying.clear()

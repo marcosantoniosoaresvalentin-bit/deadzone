@@ -219,12 +219,11 @@ func _hold() -> void:
 		p.move_in = Vector2.ZERO
 
 ## REINICIAR: recarrega o jogo (tela de carregamento, que só passa com internet -> lobby). A partida em
-## andamento não acaba: fica guardada (main.gd park) e, no lobby, depois que o jogador fecha as novidades,
-## aparece CONTINUAR / DESISTIR (offer); morto sozinho, ela volta direto para mostrar a tela final.
+## andamento não acaba: fica guardada (main.gd park) e, logo que o lobby entra, aparece CONTINUAR / DESISTIR
+## (offer); morto sozinho, ela volta direto para mostrar a tela final.
 func _restart() -> void:
 	_show("ok")
 	get_tree().paused = false
-	load("res://scripts/news_cards.gd").seen = false      # recarregou: as novidades aparecem de novo
 	if get_parent() and get_parent().get("_fails") != null:
 		get_parent()._fails = 0                # recomeça a contagem (a tela de carregamento já exige internet)
 	var m := _match()

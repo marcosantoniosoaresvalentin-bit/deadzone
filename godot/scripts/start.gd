@@ -1,29 +1,42 @@
 ## CARREGAMENTO DO JOGO (logo depois da verificação/instalação da atualização na tela de abertura):
-## a arte do Deadzone em tela cheia, barra fina e porcentagem. Liga o estado do jogo (Game) e
+## a arte do Deadzone em tela cheia com a interface de carregamento (carga_ui.gd: CARREGANDO..., barra vermelha
+## inclinada e porcentagem, cantos pretos com listras, logo). Liga o estado do jogo (Game) e
 ## carrega o lobby em segundo plano; entra quando estiver pronto E com internet: sem conexão o jogo não entra
 ## (fica em "SEM CONEXÃO" e tenta de novo a cada RETRY s). A conexão é conferida no servidor das atualizações
 ## e, se ele falhar, num endereço de teste do Google (o servidor fora do ar não prende quem tem internet).
 ## Pronto para entrar: sem conta com nome registrado não entra; aparece a tela de login (tela_login.gd: ENTRAR ou
 ## CADASTRAR). Sair ou excluir a conta nas Configurações volta para cá (Conta._ao_inicio) e a tela aparece de novo.
+## NOVIDADES: enquanto carrega, o carrossel de novidades (scripts/novidades_carga.gd) fica no meio da tela, sobre a
+## arte desfocada; a barra anda junto com os cards (pelo menos CARDS_MIN s). Em SOME os cards somem e a arte aparece
+## nítida; a barra termina (pelo menos FIM s) e o jogo entra. --semnovidades: sem os cards (testes).
 extends Control
+
+const NOVIDADES := preload("res://scripts/novidades_carga.gd")
+const CARGA_UI := preload("res://scripts/carga_ui.gd")
+const DESFOQUE := "res://assets/ui/load0_desfoque.jpg"    # a arte de fundo desfocada (tools/gen_desfoque.py)
+const CARDS_MIN := 6.0     # s (relógio): com novidades, os cards ficam pelo menos isso na tela
+const SOME := 0.86         # a barra chega aqui: os cards somem e a arte aparece inteira
+const FIM := 1.3           # s: tempo mínimo da barra de SOME até 100% (a arte nítida antes de entrar)
 
 var NET_URLS := ["https://github.com/marcosantoniosoaresvalentin-bit/deadzone/releases/download/godot-teste/godot-version.json",
 	"http://connectivitycheck.gstatic.com/generate_204"]
 const RETRY := 3.0
 
 var NEXT := "res://scenes/Lobby.tscn"
-var bar: Panel
-var pc: Label
+var ui: Control                   # interface do carregamento (carga_ui.gd)
 var shown := 0.0
 var t := 0.0
 var online := false
-var cap: Label
 var http: HTTPRequest
 var _try := 0
 static var _goto_done := false
 var _net_wait := -1.0
 var _login: Control = null
 var _login_ok := false
+var nov: Control = null           # carrossel de novidades (null = sem novidades ou já sumiu)
+var fundo_cards: Control = null   # arte desfocada e escurecida atrás dos cards (some junto com eles)
+var _t0 := 0                      # relógio (ms) do começo
+var _t_some := -1.0               # s (relógio) em que os cards começaram a sumir
 
 func _ready() -> void:
 	Game.init()
@@ -39,33 +52,35 @@ func _ready() -> void:
 	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
-	var gr := TextureRect.new()
-	var gt := GradientTexture2D.new()
-	var g := Gradient.new()
-	g.set_color(0, Color(0, 0, 0, 0))
-	g.set_color(1, Color(0, 0, 0, 0.75))
-	gt.gradient = g
-	gt.fill_to = Vector2(0, 1)
-	gr.texture = gt
-	gr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	gr.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	gr.offset_top = -160
-	add_child(gr)
-	var vp := get_viewport().get_visible_rect().size
-	var lg := HBoxContainer.new()
-	lg.position = Vector2(40, vp.y - 110)
-	lg.add_theme_constant_override("separation", 2)
-	add_child(lg)
-	DZUI.label(lg, "DEAD", Vector2.ZERO, 46, Color.WHITE, true)
-	DZUI.label(lg, "ZONE", Vector2.ZERO, 46, DZUI.YEL, true)
-	cap = DZUI.label(self, "CARREGANDO", Vector2(vp.x - 360, vp.y - 44), 15, Color(1, 1, 1, 0.85), false, true)
-	cap.size = Vector2(250, 22)
-	cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	pc = DZUI.label(self, "0%", Vector2(vp.x - 100, vp.y - 44), 15, Color.WHITE, false, true)
-	pc.size = Vector2(60, 22)
-	pc.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	var track := DZUI.panel(self, Vector2(0, vp.y - 6), Vector2(vp.x, 6), Color(1, 1, 1, 0.15), 0, Color(0, 0, 0, 0))
-	bar = DZUI.panel(track, Vector2.ZERO, Vector2(0, 6), DZUI.YEL, 0, Color(0, 0, 0, 0))
+	# entra suave (do preto para a arte)
+	RenderingServer.set_default_clear_color(Color.BLACK)
+	modulate.a = 0.0
+	create_tween().tween_property(self, "modulate:a", 1.0, 0.3)
+	_t0 = Time.get_ticks_msec()
+	var com_nov := NEXT == "res://scenes/Lobby.tscn" and not OS.get_cmdline_user_args().has("--semnovidades") and NOVIDADES.tem()
+	if com_nov:
+		fundo_cards = Control.new()
+		fundo_cards.set_anchors_preset(Control.PRESET_FULL_RECT)
+		fundo_cards.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(fundo_cards)
+		if ResourceLoader.exists(DESFOQUE):
+			var bl := TextureRect.new()
+			bl.texture = load(DESFOQUE)
+			bl.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			bl.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+			bl.set_anchors_preset(Control.PRESET_FULL_RECT)
+			bl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			fundo_cards.add_child(bl)
+		var dim := ColorRect.new()
+		dim.color = Color(0, 0, 0, 0.3)
+		dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+		dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		fundo_cards.add_child(dim)
+	ui = CARGA_UI.new()
+	add_child(ui)
+	if com_nov:
+		nov = NOVIDADES.new()
+		add_child(nov)
 	ResourceLoader.load_threaded_request(NEXT)
 	var args := OS.get_cmdline_user_args()
 	online = args.has("--no-net-check") or NEXT != "res://scenes/Lobby.tscn"     # testes no computador
@@ -87,14 +102,12 @@ func _ask(i: int) -> void:
 func _on_net(result: int, code: int, _h: PackedStringArray, _b: PackedByteArray) -> void:
 	if result == HTTPRequest.RESULT_SUCCESS and code > 0:
 		online = true
-		cap.text = "CARREGANDO"
-		cap.add_theme_color_override("font_color", Color(1, 1, 1, 0.85))
+		ui.texto("CARREGANDO")
 		return
 	if _try + 1 < NET_URLS.size():
 		_ask(_try + 1)
 		return
-	cap.text = "SEM CONEXÃO"
-	cap.add_theme_color_override("font_color", Color(1, 0.35, 0.3))
+	ui.texto("SEM CONEXÃO", CARGA_UI.ERRO, false)
 	_net_wait = RETRY
 
 func _process(dt: float) -> void:
@@ -105,17 +118,24 @@ func _process(dt: float) -> void:
 	if st == ResourceLoader.THREAD_LOAD_LOADED:
 		target = 1.0
 	target = minf(target, t / 1.2)   # a arte fica pelo menos 1 s na tela
+	if fundo_cards != null:
+		# com novidades: a barra anda junto com os cards até SOME; dali até o fim leva pelo menos FIM s
+		var tr := float(Time.get_ticks_msec() - _t0) / 1000.0
+		if _t_some < 0.0:
+			target = minf(target, SOME * minf(1.0, tr / CARDS_MIN))
+			if shown >= SOME - 0.002:
+				_some_cards()
+		else:
+			target = minf(target, SOME + (1.0 - SOME) * clampf((tr - _t_some) / FIM, 0.0, 1.0))
 	if not online:
 		target = minf(target, 0.9)      # sem internet a barra não termina
 		if _net_wait > 0.0:
 			_net_wait -= dt
 			if _net_wait <= 0.0:
-				cap.text = "CONECTANDO"
-				cap.add_theme_color_override("font_color", Color(1, 1, 1, 0.85))
+				ui.texto("CONECTANDO")
 				_ask(0)
 	shown = move_toward(shown, target, dt * 1.2)
-	bar.size.x = get_viewport().get_visible_rect().size.x * shown
-	pc.text = "%d%%" % int(shown * 100)
+	ui.valor(shown)
 	if not online:
 		return
 	if st == ResourceLoader.THREAD_LOAD_LOADED and shown >= 0.999:
@@ -134,9 +154,19 @@ func _pedir_login() -> bool:
 	var C := get_tree().root.get_node_or_null("Conta")
 	if C == null or NEXT != "res://scenes/Lobby.tscn" or not C.precisa_tela():
 		return false
-	cap.visible = false
-	pc.visible = false
+	ui.textos(false)
+	_some_cards()
 	_login = load("res://scripts/tela_login.gd").new()
 	add_child(_login)
 	_login.pronto.connect(func(): _login_ok = true)
 	return true
+
+## os cards de novidades somem e a arte de fundo aparece nítida (a barra continua até o fim)
+func _some_cards() -> void:
+	if fundo_cards == null or _t_some >= 0.0:
+		return
+	_t_some = float(Time.get_ticks_msec() - _t0) / 1000.0
+	if is_instance_valid(nov):
+		nov.sumir()
+	var tw := create_tween()
+	tw.tween_property(fundo_cards, "modulate:a", 0.0, 0.7).set_trans(Tween.TRANS_SINE)

@@ -1,4 +1,6 @@
-## TELA DE CARREGAMENTO da partida (como no jogo): imagem do mapa, logo, modo, dica e barra com porcentagem.
+## TELA DE CARREGAMENTO da partida: a arte do modo (load_br, load_ranq, load_sq, load_du, load_tr, load_ilha; sem ela,
+## uma das capas load0..3 sorteada) com a interface de carregamento (carga_ui.gd: CARREGANDO..., barra vermelha,
+## porcentagem, mapa · modo e uma dica).
 ## Carrega a partida em segundo plano e entra quando estiver pronta.
 extends Control
 
@@ -11,14 +13,16 @@ const TIPS := ["Abaixe atrás de muros e carros para recarregar com segurança."
 const SCENE := "res://scenes/Match.tscn"
 const ISLAND := "res://scenes/Espera.tscn"
 const KEEP = preload("res://scripts/keep.gd")
-var bar: Panel
+const CARGA_UI := preload("res://scripts/carga_ui.gd")
+var ui: Control              # interface do carregamento (carga_ui.gd)
+const MONTA_MS := 8.0           # ms por quadro montando os blocos do mapa (a tela continua lisa)
 var island := false          # Battle Royale: primeiro a ilha de espera (a partida continua carregando por trás)
 var visit := false           # Treinamento > Ilha de Passeio: só a ilha, para passear (nenhuma partida por trás)
-var pc: Label
 var shown := 0.0
 
 func _ready() -> void:
 	Game.init()
+	load("res://scripts/memoria.gd").parar_partida()    # o que ficou carregando sem dono volta a ser desta tela
 	var bx = load("res://scripts/baixar.gd")
 	bx.pausar(true)                   # na partida não baixa nada (a internet e o processador ficam para o jogo)
 	visit = Game.island_visit()
@@ -32,57 +36,41 @@ func _ready() -> void:
 	Game.sel.erase("island_done")
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	var bg := TextureRect.new()
-	bg.texture = load("res://assets/ui/" + IMGS[randi() % IMGS.size()] + ".jpg")
+	bg.texture = load(_arte())
 	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
-	# faixa escura embaixo (estilo cinema) para o texto e a barra
-	var gr := TextureRect.new()
-	var gt := GradientTexture2D.new()
-	var g := Gradient.new()
-	g.set_color(0, Color(0, 0, 0, 0))
-	g.set_color(1, Color(0, 0, 0, 0.8))
-	gt.gradient = g
-	gt.fill_from = Vector2(0, 0)
-	gt.fill_to = Vector2(0, 1)
-	gr.texture = gt
-	gr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	gr.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	gr.offset_top = -220
-	add_child(gr)
-	var vp := get_viewport().get_visible_rect().size
-	var lg := HBoxContainer.new()
-	lg.position = Vector2(40, vp.y - 150)
-	lg.add_theme_constant_override("separation", 2)
-	add_child(lg)
-	DZUI.label(lg, "DEAD", Vector2.ZERO, 46, Color.WHITE, true)
-	DZUI.label(lg, "ZONE", Vector2.ZERO, 46, DZUI.YEL, true)
-	DZUI.label(self, Game.sel.map.to_upper() + "  ·  " + Game.mode_line().to_upper(), Vector2(44, vp.y - 88), 15, Color(0.9, 0.93, 0.95), false, true)
-	var tip := DZUI.label(self, TIPS[randi() % TIPS.size()], Vector2(vp.x * 0.42, vp.y - 72), 16, Color(1, 1, 1, 0.9))
-	tip.size = Vector2(vp.x * 0.58 - 40, 24)
-	tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	var track := DZUI.panel(self, Vector2(0, vp.y - 6), Vector2(vp.x, 6), Color(1, 1, 1, 0.15), 0, Color(0, 0, 0, 0))
-	bar = DZUI.panel(track, Vector2.ZERO, Vector2(0, 6), DZUI.YEL, 0, Color(0, 0, 0, 0))
-	pc = DZUI.label(self, "0%", Vector2(vp.x - 100, vp.y - 40), 18, Color.WHITE, false, true)
-	pc.size = Vector2(60, 24)
-	pc.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	ui = CARGA_UI.new()
+	add_child(ui)
+	var partes := PackedStringArray([Game.tu(String(Game.sel.map))])
+	for p in Game.mode_line().split(" · "):
+		partes.append(Game.tu(p))
+	ui.info("  ·  ".join(partes))
+	ui.dica(TIPS[randi() % TIPS.size()])
 	if not visit:
-		ResourceLoader.load_threaded_request(SCENE)
+		pede(SCENE)
 		KEEP.request()
 	if island:
-		ResourceLoader.load_threaded_request(ISLAND)
+		pede(ISLAND)
 	if Game.sel.tab != "tr":          # o campo de treino não usa os blocos da ilha
 		for tp in DZMap.tile_paths():
-			ResourceLoader.load_threaded_request(tp)
+			pede(tp)
+
+## pede em segundo plano só o que ainda não está sendo lido. A ilha de espera volta para esta tela com a partida e o
+## mapa já carregando: pedir de novo deixava um pedido a mais sem ninguém para buscar, e a partida e o mapa inteiro
+## ficavam presos na memória depois da partida (até no saguão)
+static func pede(p: String) -> void:
+	var st := ResourceLoader.load_threaded_get_status(p)
+	if st != ResourceLoader.THREAD_LOAD_IN_PROGRESS and st != ResourceLoader.THREAD_LOAD_LOADED:
+		ResourceLoader.load_threaded_request(p)
 
 func _process(dt: float) -> void:
 	if island:
 		var ip := []
 		var ist := ResourceLoader.load_threaded_get_status(ISLAND, ip)
 		shown = move_toward(shown, 0.3 + 0.7 * (ip[0] if ip.size() > 0 else 0.0), dt * 1.5)
-		bar.size.x = get_viewport().get_visible_rect().size.x * shown
-		pc.text = "%d%%" % int(shown * 100)
+		ui.valor(shown)
 		if ist == ResourceLoader.THREAD_LOAD_LOADED and shown >= 0.999:
 			set_process(false)
 			get_tree().change_scene_to_packed(ResourceLoader.load_threaded_get(ISLAND))
@@ -93,18 +81,25 @@ func _process(dt: float) -> void:
 	var prog := []
 	var st := ResourceLoader.load_threaded_get_status(SCENE, prog)
 	var target: float = (prog[0] if prog.size() > 0 else 0.0) * 0.2
-	# blocos do mapa
+	# blocos do mapa: carregados em segundo plano e montados aqui, poucos por quadro (DZMap.preparar); a partida só
+	# coloca no mundo o que já está montado (antes montava o mapa inteiro no primeiro quadro)
 	var paths := DZMap.tile_paths() if Game.sel.tab != "tr" else []
 	var done := 0.0
 	var all := true
 	for tp in paths:
+		if DZMap.prontos.has(tp):
+			done += 1.0
+			continue
 		var pp := []
 		var s2 := ResourceLoader.load_threaded_get_status(tp, pp)
 		done += 1.0 if s2 == ResourceLoader.THREAD_LOAD_LOADED else (pp[0] if pp.size() > 0 else 0.0)
 		if s2 == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
 			all = false
 	if paths.size() > 0:
-		target += 0.72 * done / paths.size()
+		var feitos := DZMap.preparar(MONTA_MS)
+		if feitos < paths.size():
+			all = false
+		target += 0.72 * (done + feitos) / (2.0 * paths.size())
 	# sons, ícones e o resto que a partida usa (keep.gd): tudo pronto antes de entrar
 	var kd := KEEP.collect()
 	target += 0.06 * kd
@@ -113,8 +108,7 @@ func _process(dt: float) -> void:
 	if st == ResourceLoader.THREAD_LOAD_LOADED and all:
 		target = 1.0
 	shown = move_toward(shown, target, dt * 0.9)
-	bar.size.x = get_viewport().get_visible_rect().size.x * shown
-	pc.text = "%d%%" % int(shown * 100)
+	ui.valor(shown)
 	if st == ResourceLoader.THREAD_LOAD_LOADED and all and shown >= 0.999:
 		set_process(false)
 		_cover()
@@ -123,6 +117,18 @@ func _process(dt: float) -> void:
 		set_process(false)
 		_cover()
 		get_tree().change_scene_to_file(SCENE)
+
+## arte do carregamento do modo; enquanto o modo não tiver a sua, uma das capas sorteada
+func _arte() -> String:
+	var n := "load_" + String(Game.sel.tab)
+	if visit:
+		n = "load_ilha"
+	elif Game.sel.tab == "br" and Game.sel.ranked:
+		n = "load_ranq"
+	var p := "res://assets/ui/" + n + ".jpg"
+	if ResourceLoader.exists(p):
+		return p
+	return "res://assets/ui/" + IMGS[randi() % IMGS.size()] + ".jpg"
 
 ## a tela de carregamento fica por cima até a partida montar tudo (avião, bots, HUD): sem ela aparecia por alguns
 ## segundos a cidade vista de cima, no meio da neblina, enquanto a partida terminava de montar. A partida tira

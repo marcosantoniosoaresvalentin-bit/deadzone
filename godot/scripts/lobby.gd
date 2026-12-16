@@ -31,7 +31,6 @@ var _tap_t := 0
 var _warm_t := 0.0             # tempo no saguão (o carregamento das telas em segundo plano começa depois)
 const DARK := Color(0.04, 0.06, 0.09, 0.72)
 const Outfit := preload("res://scripts/outfit.gd")
-const NewsCards := preload("res://scripts/news_cards.gd")
 const RANKS := preload("res://scripts/ranks.gd")
 const LKEEP := preload("res://scripts/lobby_keep.gd")
 const Baixar := preload("res://scripts/baixar.gd")
@@ -126,12 +125,8 @@ func _ready() -> void:
 	ui.add_child(chat)
 	_refresh()
 	_test_args()
-	# NOVIDADES: os cards aparecem uma vez por abertura do jogo, logo que o lobby entra
-	if not NewsCards.seen and not OS.get_cmdline_user_args().has("--semnovidades"):
-		NewsCards.seen = true
-		get_tree().create_timer(0.7).timeout.connect(news)
-	else:
-		get_tree().create_timer(0.7).timeout.connect(_after_news)
+	# as novidades agora passam na tela de carregamento (scripts/novidades_carga.gd); aqui só a pergunta da partida
+	get_tree().create_timer(0.7).timeout.connect(_ao_entrar)
 
 ## só no computador (fotos de teste): --vestir, --girar=graus, --inventario, --actshot=arquivo.png
 func _test_args() -> void:
@@ -1149,15 +1144,8 @@ func _nuvem_tick(dt: float) -> void:
 		_nv_ic.modulate.a = 1.0
 	_nv_dot.visible = _nv_falta and not anda
 
-## NOVIDADES (cards da atualização; dados em scripts/news.gd)
-func news() -> void:
-	var nc: CanvasLayer = NewsCards.new()
-	nc.set("lobby", self)
-	add_child(nc)
-	nc.tree_exited.connect(func(): if bool(nc.get("_closing")): _after_news())   # fechou pelo X
-
-## novidades fechadas (X): se a internet caiu numa partida e o jogo foi reiniciado, pergunta se continua
-func _after_news() -> void:
+## saguão pronto: se a internet caiu numa partida e o jogo foi reiniciado, pergunta se continua
+func _ao_entrar() -> void:
 	if not is_inside_tree() or is_queued_for_deletion() or get_tree().current_scene != self:
 		return
 	var w := get_tree().root.get_node_or_null("VigiaInternet")

@@ -73,6 +73,10 @@ static func init() -> void:
 	var su: Node = load("res://scripts/som_ui.gd").new()
 	su.name = "SonsBotoes"
 	tree().root.add_child.call_deferred(su)
+	# memória entre o saguão e a partida: solta o que cada ambiente não usa e mede as trocas (memoria.gd)
+	var mm: Node = load("res://scripts/memoria.gd").new()
+	mm.name = "Memoria"
+	tree().root.add_child.call_deferred(mm)
 	# conta Google e progresso salvo na nuvem (conta.gd)
 	var ct: Node = load("res://scripts/conta.gd").new()
 	ct.name = "Conta"
@@ -517,8 +521,16 @@ static func quality() -> int:
 	return int(settings.quality)
 
 # ---------- troca de telas ----------
+static var _volta: Node = null   # troca para o saguão em andamento (volta.gd)
+
+## volta para o saguão sempre pela tela de carregamento (volta.gd): ela aparece na hora, a cena atual sai da memória
+## por trás dela, o que só a partida usava é solto (memoria.gd) e o saguão carrega em segundo plano
 static func go_lobby() -> void:
-	tree().change_scene_to_file("res://scenes/Lobby.tscn")
+	if is_instance_valid(_volta) and not _volta.is_queued_for_deletion() and int(_volta.get("fase")) < 4:
+		return                       # já está voltando (dois avisos de saída no mesmo instante); sumindo, pode voltar de novo
+	_volta = load("res://scripts/volta.gd").new()
+	_volta.name = "Transicao"
+	tree().root.add_child.call_deferred(_volta)   # pode ser chamado no meio do _ready de uma cena
 
 static func go_match() -> void:
 	if music:

@@ -37,6 +37,31 @@ static func label(parent: Control, text: String, pos: Vector2, size := 18, col :
 	parent.add_child(l)
 	return l
 
+const LOGO := "res://assets/ui/logo.png"     # logo do jogo (imagem recortada na parte visível)
+
+## logo do jogo com "alto" de altura e o canto de cima à esquerda em pos (nos cabeçalhos das telas); larg_max > 0
+## diminui o logo até caber nessa largura. Sem a imagem: DEAD branco + ZONE vermelho escrito, do mesmo tamanho.
+static func logo(parent: Control, pos: Vector2, alto: float, larg_max := 0.0) -> Control:
+	if ResourceLoader.exists(LOGO):
+		var tex: Texture2D = load(LOGO)
+		var asp := tex.get_width() / maxf(1.0, tex.get_height())
+		if larg_max > 0.0 and alto * asp > larg_max:
+			alto = larg_max / asp
+		var t := TextureRect.new()
+		t.texture = tex
+		t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		t.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS    # pequeno na tela sem serrilhar
+		t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		t.position = pos
+		t.size = Vector2(roundf(alto * asp), roundf(alto))
+		parent.add_child(t)
+		return t
+	var fs := int(alto * 0.86)
+	var l1 := label(parent, "DEAD", pos, fs, Color.WHITE, true)
+	label(parent, "ZONE", pos + Vector2(l1.get_minimum_size().x + 2.0, 0.0), fs, Color(0.86, 0.12, 0.12), true)
+	return l1
+
 ## texto mais largo que w (em outras línguas os textos ficam maiores): diminui a letra até caber, sem passar de
 ## "minimo" do tamanho de antes; se nem assim couber, o rótulo corta com "…" na largura w. A letra menor desce um
 ## pouco para continuar na mesma linha (rótulos soltos, fora de contêiner).

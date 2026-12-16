@@ -126,8 +126,11 @@ static func open_recarga(parent: Node, tb := "dz") -> void:
 	r.set("start", tb)
 	parent.add_child(r)
 
-## nome do jogo: DEAD branco + ZONE vermelho, com a coroa em cima
+## nome do jogo: o logo (imagem); sem ela, DEAD branco + ZONE vermelho com a coroa em cima
 func _logo(at: Vector2) -> void:
+	if ResourceLoader.exists(DZUI.LOGO):
+		DZUI.logo(root, at + Vector2(-4, 6), 74, 262)
+		return
 	var l1 := DZUI.label(root, "DEAD", at + Vector2(0, 14), 62, Color.WHITE, true)
 	l1.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
 	l1.add_theme_constant_override("outline_size", 10)

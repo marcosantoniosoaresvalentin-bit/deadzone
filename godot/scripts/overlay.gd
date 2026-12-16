@@ -21,6 +21,7 @@ var _hitch := 0           # quadros bem mais lentos que a média (desde a últim
 var _reask := 0           # voltou de segundo plano: pede de novo a taxa da tela daqui a uns quadros
 const PERF = preload("res://scripts/perf.gd")
 const DIST = preload("res://scripts/distancias.gd")
+const MEM = preload("res://scripts/memoria.gd")
 
 func _ready() -> void:
 	layer = 100
@@ -149,6 +150,14 @@ func _process(dt: float) -> void:
 			info.text += " | ocupado %.0f ms" % float(vs.get("ocup_ult"))
 		# memória de vídeo e setores do mapa com os detalhes dos prédios na memória (scripts/setores.gd)
 		info.text += " | memória de vídeo %d MB" % int(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0)
+		# memória do processo e nós soltos fora da árvore (vazamento); última troca de tela medida (memoria.gd)
+		var rss := MEM.rss_mb()
+		if rss > 0.0:
+			info.text += " | memória %d MB" % int(rss)
+		info.text += " | nós soltos %d" % int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))
+		if not MEM.fotos.is_empty():
+			var ft: Dictionary = MEM.fotos[-1]
+			info.text += " | ao entrar em %s: %d MB" % [String(ft.c), int(ft.rss if float(ft.rss) > 0.0 else ft.est)]
 		var cs = get_tree().current_scene
 		var wd = cs.get("world") if cs else null
 		var se: Node = (wd as Node).get_node_or_null("Setores") if wd is Node else null
