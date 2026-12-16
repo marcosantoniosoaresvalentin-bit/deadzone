@@ -1,11 +1,15 @@
 ## SKINS DE ARMA: visual novo de uma arma. A arma continua a mesma (dano, recuo, pente e miras na mesma linha).
 ##  - Loja (aba ARMAS): compra com Moedas DZ e fica para sempre (Game.profile.gun_skins).
 ##  - Passe de batalha (tipo "arma"): vai para Game.profile.bp_items com "exp" = até quando vale (some uns dias
-##    depois de coletar). Comprar na loja depois deixa para sempre.
+##    depois de coletar). Comprar na loja depois deixa para sempre. Sem "days" a do passe é para sempre: coletada, entra
+##    em Game.profile.gun_skins como as compradas (on_claim).
+##  - "excl": exclusiva de um passe ("passe1" = Dead Pass da Temporada 1): não tem preço (não aparece na loja), compra
+##    recusa e nenhuma caixa, presente ou sorteio de lendária dá ela (caixas.gd); só sai coletando o nível do passe.
 ##  - Equipada por arma em Game.profile.gun_skin {arma: skin}; vencida, a arma volta ao normal sozinha.
 ##  - O relógio não anda para trás: guarda a maior hora já vista (Game.profile.clk), então atrasar a hora do celular
 ##    não estica a skin temporária.
-##  - "fx": efeito preso na arma (FX: "fogo" = chamas da M4 LABAREDA, "neve" = flocos e névoa fria da KAR98 GLACIAL);
+##  - "fx": efeito preso na arma (FX: "fogo" = chamas da M4 LABAREDA, "neve" = flocos e névoa fria da KAR98 GLACIAL,
+##    "almas" = brasas e fumaça vermelha da SCAR OSSUÁRIO);
 ##    "mira": mira especial (MIRAS) quando mira sem luneta, no ponto mira_pos do modelo.
 ##  - Skins de pintura (lote 3, "pinta"): o mesmo modelo da arma com tinta por cima do acabamento (a camada de skin de
 ##    cada shader de arma, assets/weapons/skins/arma_skin.gdshaderinc). Comum = só cores; rara = estampa. Vendidas na
@@ -40,6 +44,9 @@ const FX := {
 		"aim": {"forca": [1.0, 0.6], "tam": [1.0, 0.7], "nevoa": [1.0, 0.2]}},
 	"aura": {"shader": preload("res://assets/weapons/skins/arma_aura.gdshader"), "tex": {"tex": "res://assets/weapons/skins/aura_atlas.png"},
 		"aim": {"forca": [1.0, 0.3], "tam": [1.0, 0.75]}},
+	# brasas e fumaça (sem textura): mirando ficam fracas e as da coroa da mira somem ("mira")
+	"almas": {"shader": preload("res://assets/weapons/scar_oss_almas.gdshader"), "tex": {},
+		"aim": {"forca": [1.0, 0.45], "tam": [1.0, 0.8], "mira": [0.0, 1.0]}},
 }
 ## miras especiais: shader e texturas
 const MIRAS := {
@@ -48,7 +55,11 @@ const MIRAS := {
 	"floco": {"shader": preload("res://assets/weapons/kar98gelo_mira.gdshader"), "tex": "res://assets/weapons/kar98gelo_mira.png",
 		"tex_t": "res://assets/weapons/kar98gelo_t.png"},
 	"lend": {"shader": preload("res://assets/weapons/skins/arma_mira.gdshader")},
+	"olho": {"shader": preload("res://assets/weapons/scar_oss_mira.gdshader"), "tex": "res://assets/weapons/scar_oss_mira.png",
+		"tex_t": "res://assets/weapons/scar_oss_t.png"},
 }
+## faixa das exclusivas ("excl"): o texto que aparece no cartão, no rodapé da tela ARMAS, no passe e no VOCÊ GANHOU
+const EXCL := {"passe1": "EXCLUSIVO • 1º PASSE"}
 
 const SKINS := {
 	"m4_labareda": {"w": "rifle_assault_west", "name": "M4 LABAREDA", "rar": "lendario", "dz": 1800, "bp": "s1_ar_m4_labareda",
@@ -61,6 +72,12 @@ const SKINS := {
 		"icon": "res://assets/ui/armas/kar98_glacial.png", "fx": "neve", "mira": "floco",
 		"mira_pos": Vector3(0.0, 0.0336, -0.5445), "mira_size": 0.076,
 		"desc": "Kar98 talhada no gelo eterno: coronha de gelo com veios de água que correm acesos por dentro, espinhos de cristal e o aço coberto de geada. Solta flocos de neve e névoa fria. Mirando sem luneta, aparece a mira especial Floco Polar em cima da coroa de gelo do cano."},
+	# exclusiva do 1º passe (Dead Pass da Temporada 1, nível 197) e para sempre: sem preço e sem "days"
+	"scar_ossuario": {"w": "rifle_battle_west", "name": "SCAR OSSUÁRIO", "rar": "lendario", "bp": "s1_ar_scar_ossuario", "excl": "passe1",
+		"mesh": "res://assets/weapons/scar_oss.res", "mesh_f": "res://assets/weapons/scar_oss_f.res",
+		"icon": "res://assets/ui/armas/scar_ossuario.png", "fx": "almas", "mira": "olho",
+		"mira_pos": Vector3(0.0, 0.064, -0.259), "mira_size": 0.065, "insp": true,
+		"desc": "SCAR do ossuário: metal preto envelhecido com ossos esculpidos por cima. Caveira com ossos cruzados no encaixe e a coluna descendo pelo pente até uma caveira pequena, vértebras na caixa e na coronha, fêmur na coronha, costelas com esterno no guarda-mão e brasas vivas no fundo dos respiros, presas em volta da frente. Olhos e frestas acesos em vermelho e brasas subindo. Mirando sem luneta, aparece a mira especial Olho do Ossuário entre os chifres da caveira da mira."},
 	# --- pinturas (lote 3) ---
 	"m4_menta_cacau": {"w": "rifle_assault_west", "name": "M4 MENTA COM CACAU", "rar": "comum", "price": 1500,
 		"icon": "res://assets/ui/armas/m4_menta_cacau.png",
@@ -358,6 +375,18 @@ static func now() -> int:
 static func info(id: String) -> Dictionary:
 	return SKINS.get(id, {})
 
+## exclusiva de um passe ("excl"): não se compra e não sai de caixa, presente nem sorteio; só do nível do passe
+static func exclusiva(id: String) -> bool:
+	return String(info(id).get("excl", "")) != ""
+
+## texto da faixa da exclusiva ("" = não é)
+static func excl_tag(id: String) -> String:
+	return String(EXCL.get(String(info(id).get("excl", "")), ""))
+
+## skin com INSPECIONAR na tela ARMAS ("insp": a arma gira e corre o surto de energia dela; showroom.gd inspect)
+static func inspecao(id: String) -> bool:
+	return bool(info(id).get("insp", false)) and Baixar.arma(id)
+
 static func bought(id: String) -> bool:
 	var L = Game.profile.get("gun_skins", [])
 	return L is Array and (L as Array).has(id)
@@ -428,8 +457,8 @@ static func equip(w: String, id: String) -> void:
 ## compra na loja (para sempre) e já equipa: lendárias com Moedas DZ, pinturas com dinheiro
 static func buy(id: String) -> bool:
 	var it := info(id)
-	if it.is_empty() or bought(id):
-		return false
+	if it.is_empty() or bought(id) or exclusiva(id) or not (it.has("price") or it.has("dz")):
+		return false          # exclusiva do passe (ou sem preço): não se compra
 	var P: Dictionary = Game.profile
 	if it.has("price"):
 		# skin de pintura: dinheiro
@@ -448,12 +477,22 @@ static func buy(id: String) -> bool:
 	equip(String(it.w), id)
 	return true
 
-## item "arma" coletado no passe (battle_pass.gd): marca até quando vale e equipa se a arma estiver sem skin
+## item "arma" coletado no passe (battle_pass.gd): marca até quando vale (com "days") ou guarda para sempre (sem
+## "days": entra em gun_skins como comprada) e equipa se a arma estiver sem skin
 static func on_claim(entry: Dictionary) -> void:
 	for k in SKINS:
 		if String(SKINS[k].get("bp", "")) != String(entry.get("id", "")):
 			continue
-		entry["exp"] = now() + int(SKINS[k].get("days", 10)) * 86400
+		if SKINS[k].has("days"):
+			entry["exp"] = now() + int(SKINS[k].days) * 86400
+		else:
+			entry["perm"] = true
+			var L = Game.profile.get("gun_skins", [])
+			if not (L is Array):
+				L = []
+			if not (L as Array).has(k):
+				(L as Array).append(k)
+			Game.profile["gun_skins"] = L
 		var E = Game.profile.get("gun_skin", {})
 		if not (E is Dictionary):
 			E = {}
@@ -557,7 +596,8 @@ static func material(w: String, id: String, irons := true) -> Material:
 	return m
 
 ## arma sozinha na vitrine (tela ARMAS, ícone): material próprio com os cristais da soleira à mostra. Na mão o shader
-## recolhe eles para dentro da coronha (a soleira entra no peito; kar98gelo.gdshader, "coronha")
+## recolhe eles para dentro da coronha (a soleira entra no peito; kar98gelo.gdshader, "coronha"). Shader com "surto"
+## (SCAR OSSUÁRIO): material próprio também, para a inspeção da tela ARMAS acender só esta
 static func showcase(mi: MeshInstance3D, w := "", id := "") -> void:
 	var m: Material = mi.mesh.surface_get_material(0) if mi.mesh else null
 	mi.material_override = material(w, id, true)
@@ -565,9 +605,10 @@ static func showcase(mi: MeshInstance3D, w := "", id := "") -> void:
 		return
 	if m is ShaderMaterial and (m as ShaderMaterial).shader:
 		for u in (m as ShaderMaterial).shader.get_shader_uniform_list():
-			if String(u.name) == "coronha":
+			if String(u.name) == "coronha" or String(u.name) == "surto":
 				var d := (m as ShaderMaterial).duplicate() as ShaderMaterial
-				d.set_shader_parameter("coronha", 1.0)
+				if String(u.name) == "coronha":
+					d.set_shader_parameter("coronha", 1.0)
 				mi.material_override = d
 				return
 
@@ -598,7 +639,15 @@ static func fx(id: String, local := false, vitrine := false) -> MeshInstance3D:
 		_fx_mats[mk] = m
 	var mi := MeshInstance3D.new()
 	mi.name = "EfeitoSkin"
-	mi.mesh = _neve_build(id, vitrine) if k == "neve" else (_aura_build(id) if k == "aura" else _fx_build(id))
+	match k:
+		"neve":
+			mi.mesh = _neve_build(id, vitrine)
+		"aura":
+			mi.mesh = _aura_build(id)
+		"almas":
+			mi.mesh = _almas_build(id)
+		_:
+			mi.mesh = _fx_build(id)
 	mi.set_meta("fx", k)
 	mi.extra_cull_margin = 0.3
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -866,6 +915,67 @@ static func _aura_build(id: String) -> ArrayMesh:
 	arr.resize(Mesh.ARRAY_MAX)
 	arr[Mesh.ARRAY_VERTEX] = V
 	arr[Mesh.ARRAY_NORMAL] = NR
+	arr[Mesh.ARRAY_TEX_UV] = U
+	arr[Mesh.ARRAY_TEX_UV2] = U2
+	arr[Mesh.ARRAY_COLOR] = C
+	arr[Mesh.ARRAY_INDEX] = I
+	var am := ArrayMesh.new()
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	_fx_mesh[id] = am
+	return am
+
+## ponto do desenho da SCAR (cm: x da soleira da caixa para a frente, y para cima, s para a direita) no modelo
+## (tools/build_scar.gd model())
+static func _s2m(x: float, y: float, s: float) -> Vector3:
+	return Vector3(s, y, -(x - 16.0)) * 0.01
+
+## malha das brasas da SCAR OSSUÁRIO: um quadrado por partícula (os cantos no ponto da arma; scar_oss_almas.gdshader
+## abre virado para a câmera e faz subir). 25 ao todo: olhos das caveiras do encaixe do pente (brasa e fumaça), da
+## caveira pequena do pente, frestas das colunas de vértebras, rachaduras em volta do encaixe, respiros acesos atrás das
+## costelas e os olhos da caveira da mira (tipo 0,5: some com luneta e mirando).
+## COLOR = fase, tipo, quanto sobe, sorteio; UV2 = tamanho (m) e velocidade
+static func _almas_build(id: String) -> ArrayMesh:
+	if _fx_mesh.has(id):
+		return _fx_mesh[id]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 6197
+	var L := []          # [ponto, tipo, tamanho, velocidade, subida]
+	for sd in [-1.0, 1.0]:
+		# caveiras do encaixe do pente (tools/make_scar_ossuario.py peca_caveira_encaixe): uma brasa saindo de cada
+		# órbita e um fio de fumaça (a alma) do nariz
+		for ex in [-0.5, 0.5]:
+			L.append([_s2m(15.25 + ex, -4.24, 3.0 * sd), 0.0, rng.randf_range(0.007, 0.009), rng.randf_range(0.35, 0.5), rng.randf_range(0.6, 1.0)])
+		L.append([_s2m(15.25, -4.75, 3.05 * sd), 1.0, rng.randf_range(0.013, 0.016), rng.randf_range(0.18, 0.24), rng.randf_range(0.7, 1.0)])
+		# caveira da mira (peca_mira): uma brasa em cada órbita, olhando para quem mira
+		L.append([_s2m(41.2, 4.67, 0.28 * sd), 0.5, rng.randf_range(0.005, 0.007), rng.randf_range(0.4, 0.6), rng.randf_range(0.4, 0.7)])
+	# frestas das colunas de vértebras (caixa, coronha e pente), rachaduras em volta do encaixe, veios das costelas e o
+	# fundo dos respiros
+	var R := [[8.0, -1.0, -2.3], [12.6, -1.0, -2.3], [3.4, -1.0, 2.3], [-6.5, 0.86, 1.85], [-12.0, 0.86, -1.85],
+		[16.2, -9.1, 1.65], [16.3, -10.3, -1.65], [12.4, -3.3, 1.98], [17.9, -5.4, -1.98], [36.5, 0.5, 2.3], [39.6, -0.5, -2.3]]
+	for e in R:
+		L.append([_s2m(float(e[0]), float(e[1]), float(e[2])), 0.0, rng.randf_range(0.005, 0.0075), rng.randf_range(0.35, 0.6), rng.randf_range(0.5, 1.0)])
+	for e in [[34.0, -0.8, 1.35], [39.2, -0.8, -1.35], [34.0, -0.8, -1.35], [39.2, -0.8, 1.35]]:
+		L.append([_s2m(float(e[0]), float(e[1]), float(e[2])), 0.0, rng.randf_range(0.0055, 0.007), rng.randf_range(0.3, 0.45), rng.randf_range(0.7, 1.0)])
+	# caveira pequena do pente (peca_pente): brasa na órbita da direita, fumaça na da esquerda
+	L.append([_s2m(16.6, -13.59, 2.05), 0.0, 0.007, 0.42, 0.8])
+	L.append([_s2m(16.15, -13.59, -2.05), 1.0, 0.012, 0.2, 0.8])
+	var V := PackedVector3Array()
+	var U := PackedVector2Array()
+	var U2 := PackedVector2Array()
+	var C := PackedColorArray()
+	var I := PackedInt32Array()
+	for e in L:
+		var b := V.size()
+		var col := Color(rng.randf(), float(e[1]), float(e[4]), rng.randf())
+		for c in [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)]:
+			V.append(e[0])
+			U.append(c)
+			U2.append(Vector2(float(e[2]), float(e[3])))
+			C.append(col)
+		I.append_array(PackedInt32Array([b, b + 1, b + 2, b, b + 2, b + 3]))
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = V
 	arr[Mesh.ARRAY_TEX_UV] = U
 	arr[Mesh.ARRAY_TEX_UV2] = U2
 	arr[Mesh.ARRAY_COLOR] = C

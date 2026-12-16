@@ -158,12 +158,12 @@ static func sortear(k: String) -> Array:
 	return []
 
 ## skin lendária sorteada: para sempre, entre as que a pessoa ainda não comprou; por dias, de preferência uma que
-## ela nem tem agora ("" = já tem todas)
+## ela nem tem agora ("" = já tem todas). As exclusivas de passe ("excl", gun_skin.gd) nunca entram no sorteio
 static func sortear_lendaria(sempre: bool) -> String:
 	var livres := []
 	var nao_tem := []
 	for id in GS.SKINS:
-		if String(GS.SKINS[id].get("rar", "")) != "lendario" or GS.bought(String(id)):
+		if String(GS.SKINS[id].get("rar", "")) != "lendario" or GS.bought(String(id)) or GS.exclusiva(String(id)):
 			continue
 		livres.append(String(id))
 		if not GS.owned(String(id)):
@@ -189,9 +189,9 @@ static func entregar(it: Dictionary) -> void:
 			ganhar_arma(String(it.get("id", "")), int(it.get("dias", 0)))
 
 ## skin de arma ganha: dias <= 0 = para sempre (como comprada); senão soma os dias ao tempo que ainda falta.
-## Não equipa sozinha (a tela mostra EQUIPAR ou OK)
+## Não equipa sozinha (a tela mostra EQUIPAR ou OK). Exclusiva de passe ("excl") não sai de caixa nem de presente
 static func ganhar_arma(sk: String, dias: int) -> void:
-	if not GS.SKINS.has(sk) or GS.bought(sk):
+	if not GS.SKINS.has(sk) or GS.bought(sk) or GS.exclusiva(sk):
 		return
 	var P: Dictionary = Game.profile
 	if dias <= 0:

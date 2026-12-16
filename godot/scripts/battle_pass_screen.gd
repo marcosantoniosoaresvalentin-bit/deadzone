@@ -5,9 +5,13 @@
 ##  - à esquerda do Dead Pass: COMPRAR (Moedas DZ) e, no nível 100 com o Zone Pass todo coletado, ATUALIZAR;
 ##  - embaixo: nível, barra de XP, comprar nível, coletar tudo e a próxima recompensa.
 ## Subindo de nível (partidas, missões ou compra) a tela mostra o NÍVEL novo com animação.
+## Prêmio exclusivo do passe (skin de arma com "excl", gun_skin.gd: SCAR OSSUÁRIO no 197 da Temporada 1): cartão
+## preto e vermelho com brilho que respira e a faixa EXCLUSIVO; coletado, aparece no VOCÊ GANHOU (premio.gd).
 extends CanvasLayer
 
 const BP := preload("res://scripts/battle_pass.gd")
+const GunSkin := preload("res://scripts/gun_skin.gd")
+const EXR := Color(0.78, 0.1, 0.07)          # vermelho do cartão exclusivo
 const Nuvem := preload("res://scripts/nuvem.gd")
 const Conteudo := preload("res://scripts/conteudo.gd")
 const NUVEM_AREA := Rect2(8, 40, 112, 86)     # a foto do prêmio no cartão (CW - 16 de largura)
@@ -318,7 +322,8 @@ func _card(parent: Control, tr: String, lv: int, pos: Vector2) -> Dictionary:
 	var dead := tr == "dead"
 	var acc := GOLD if dead else CYAN
 	var R: Dictionary = S[tr][lv]
-	var c := _panel(parent, pos, Vector2(CW, CH), _sb(METAL2, 6, EDGE, 2))
+	var ex := _excl(R)
+	var c := _panel(parent, pos, Vector2(CW, CH), _sb(METAL2 if ex == "" else Color(0.085, 0.03, 0.03), 6, EDGE if ex == "" else EXR, 2))
 	var head := _panel(c, Vector2(2, 2), Vector2(CW - 4, 30), _sb(Color(0, 0, 0, 0.35), 4))
 	var hl := _label(head, str(lv), Vector2(0, 0), 24, acc)
 	hl.size = Vector2(CW - 4, 30)
@@ -327,8 +332,37 @@ func _card(parent: Control, tr: String, lv: int, pos: Vector2) -> Dictionary:
 	# fundo do ícone na cor da raridade
 	var rc: Color = BP.RAR_COL[R.rar]
 	_panel(c, Vector2(8, 40), Vector2(CW - 16, 86), _sb(Color(rc.r, rc.g, rc.b, 0.1), 6))
+	var glow: TextureRect = null
+	if ex != "":
+		# exclusivo: brilho vermelho atrás da foto (respira em _process)
+		glow = TextureRect.new()
+		var gt := GradientTexture2D.new()
+		var gr := Gradient.new()
+		gr.set_color(0, Color(EXR.r, EXR.g, EXR.b, 0.75))
+		gr.set_color(1, Color(EXR.r, EXR.g, EXR.b, 0.0))
+		gt.gradient = gr
+		gt.fill = GradientTexture2D.FILL_RADIAL
+		gt.fill_from = Vector2(0.5, 0.5)
+		gt.fill_to = Vector2(1.0, 0.5)
+		gt.width = 64
+		gt.height = 64
+		glow.texture = gt
+		glow.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		glow.position = Vector2(4, 36)
+		glow.size = Vector2(CW - 8, 94)
+		glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		c.add_child(glow)
 	var IC: Array = icon_of(R)
 	var ic := _tex(c, IC[0], Vector2(20, 44), Vector2(CW - 40, 78), IC[1])
+	if ex != "":
+		ic.position = Vector2(10, 42)
+		ic.size = Vector2(CW - 20, 72)
+		var band := _panel(c, Vector2(2, 110), Vector2(CW - 4, 17), _sb(Color(0.6, 0.04, 0.03, 0.94), 0))
+		var bl := _label(band, ex, Vector2(0, 0), 11, Color(1.0, 0.88, 0.82), false)
+		bl.size = Vector2(CW - 4, 17)
+		bl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		bl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		DZUI.cabe(bl, CW - 10, 0.7)
 	var nm := _label(c, Game.tu(String(R.name)), Vector2(4, 128), 14)
 	nm.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	nm.custom_minimum_size = Vector2(CW - 8, 38)
@@ -353,7 +387,23 @@ func _card(parent: Control, tr: String, lv: int, pos: Vector2) -> Dictionary:
 	stl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	# skin ainda não baixada: a nuvem no meio da foto (o toque é da fileira: _tap)
 	var nv = Nuvem.no_cartao(c, NUVEM_AREA, Conteudo.do_passe(R), Callable(), 40.0, false)
-	return {"lv": lv, "tr": tr, "c": c, "ic": ic, "lock": lock, "shade": shade, "chk": chk, "strip": strip, "sub": sb, "nv": nv}
+	return {"lv": lv, "tr": tr, "c": c, "ic": ic, "lock": lock, "shade": shade, "chk": chk, "strip": strip, "sub": sb, "nv": nv,
+		"ex": ex != "", "glow": glow}
+
+## prêmio exclusivo do passe (skin de arma com "excl", gun_skin.gd): o texto da faixa ("" = não é)
+static func _excl(R: Dictionary) -> String:
+	if String(R.get("t", "")) != "arma":
+		return ""
+	return GunSkin.excl_tag(GunSkin.by_bp(String(R.get("id", ""))))
+
+## coletou o exclusivo: o VOCÊ GANHOU com a skin (EQUIPAR ou OK); depois, fim (as caixas, se tiver)
+func _reveal(list: Array, fim: Callable) -> bool:
+	for r in list:
+		if _excl(r) != "":
+			load("res://scripts/premio.gd").mostrar(self, {"tipo": "arma", "id": GunSkin.by_bp(String(r.id)), "dias": 0},
+				func(_a): fim.call())
+			return true
+	return false
 
 # ---------------- estado ----------------
 func _refresh() -> void:
@@ -433,7 +483,7 @@ func _state(cd: Dictionary) -> void:
 	(cd.sub as Control).visible = st != 1
 	if st != 1:
 		var sb: StyleBoxFlat = (cd.c as Panel).get_theme_stylebox("panel")
-		sb.border_color = EDGE
+		sb.border_color = EXR if cd.get("ex", false) else EDGE
 		sb.set_border_width_all(2)
 
 ## monta os cartões que estão na parte visível da fileira (e um de cada lado)
@@ -494,6 +544,8 @@ func _process(dt: float) -> void:
 				var sb: StyleBoxFlat = (cd.c as Panel).get_theme_stylebox("panel")
 				sb.border_color = Color(acc.r, acc.g, acc.b, a)
 				sb.set_border_width_all(3)
+			if cd.get("glow") != null and is_instance_valid(cd.glow):
+				(cd.glow as Control).modulate.a = 0.6 + 0.4 * sin(_t * 2.4)      # exclusivo: o brilho respira
 	for b in _dead_box.get_children():
 		if b.has_meta("pulse"):
 			b.modulate = Color(1, 1, 1).lerp(Color(1.2, 1.1, 0.9), 0.5 + 0.5 * sin(_t * 4.0))
@@ -557,7 +609,7 @@ func _tap(tr: String, x: float, y := -1.0) -> void:
 	if String(r.t) == "caixa":
 		# caixa: ABRIR ou OK (OK deixa no inventário)
 		load("res://scripts/caixa_tela.gd").ganhou(self, String(r.id), 1, func(_a): _refresh())
-	else:
+	elif not _reveal([r], _refresh):
 		_show_toast([r])
 	var lv0 := int(BP.data().get("seen", 1))
 	_refresh()
@@ -580,12 +632,19 @@ func _claim_all() -> void:
 	DZUI.som("premio" if not resto.is_empty() else "toque")
 	if not resto.is_empty():
 		_show_toast(resto)
-	if not cx.is_empty():
-		var L := []
-		for k in ["lendario", "epico", "raro", "comum"]:
-			if cx.has(k):
-				L.append([k, int(cx[k])])
-		load("res://scripts/caixa_tela.gd").fila(self, L, func(_a): _refresh())
+	var caixas := func():
+		if not cx.is_empty():
+			var L := []
+			for k in ["lendario", "epico", "raro", "comum"]:
+				if cx.has(k):
+					L.append([k, int(cx[k])])
+			load("res://scripts/caixa_tela.gd").fila(self, L, func(_a): _refresh())
+	# o exclusivo aparece primeiro no VOCÊ GANHOU; as caixas vêm depois dele
+	var depois := func():
+		caixas.call()
+		_refresh()
+	if not _reveal(resto, depois):
+		caixas.call()
 	_refresh()
 	if BP.level() > lv0:
 		_level_up(BP.level())

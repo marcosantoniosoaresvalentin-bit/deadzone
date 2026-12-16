@@ -8,6 +8,8 @@
 ## Tela ARMAS (armas_screen.gd): além da arma sozinha, o personagem do jogador segurando a arma (a mesma pegada da
 ## partida, hold.gd) e a vista pela mira (a câmera no olho atrás da alça, como mirando na partida, com alvos de tiro
 ## na frente): só a arma, ou o personagem mirando (as mãos dele aparecem na arma).
+## INSPECIONAR (skin com "insp", gun_skin.gd): a arma sozinha chega mais perto, dá uma volta inclinando e um surto de
+## energia corre por ela (inspect).
 extends SubViewportContainer
 
 const VS := preload("res://scripts/veh_skin.gd")
@@ -49,6 +51,13 @@ var _look := Vector2.ZERO          # mira: olhar em volta arrastando [para o lad
 var _pull := 0.0                   # pistola na mira: quanto ela chega para perto do olho (m) para as mãos alcançarem
 var _spin_keep := 0.0              # giro do personagem antes de mirar (volta igual)
 var _fading := false
+# INSPECIONAR: a arma da plataforma (giro, escala e material próprios) e a animação
+var _wpiv: Node3D
+var _wmi: MeshInstance3D
+var _wfx: MeshInstance3D
+var _wsc := 1.0
+var _insp: Tween
+var _insp_on := false
 const EYE := Vector3(0.0, 1.55, 1.0)     # olho na mira só da arma (em cima da plataforma, olhando para os alvos)
 const ALVO_Y := 1.55                      # altura do miolo dos alvos
 
@@ -356,6 +365,7 @@ func show_vehicle(k: String, skin: String) -> void:
 ## ARMAS: a arma (com a skin) grande, de lado, flutuando em cima da plataforma e girando devagar
 func show_weapon(w: String, skin: String) -> void:
 	_unarm(false)
+	_insp_stop()
 	if item and is_instance_valid(item):
 		item.queue_free()
 	kind = "arma"
@@ -367,7 +377,8 @@ func show_weapon(w: String, skin: String) -> void:
 	var mi := MeshInstance3D.new()
 	mi.mesh = GunSkin.weapon_mesh(w, skin, true)
 	GunSkin.showcase(mi, w, skin)                # sozinha: os cristais da soleira à mostra (ou a pintura)
-	var f := GunSkin.fx(skin, false, true) if skin != "" else null
+	# com INSPECIONAR: partículas com material próprio (o surto acende só estas)
+	var f := GunSkin.fx(skin, GunSkin.inspecao(skin), true) if skin != "" else null
 	if f:
 		mi.add_child(f)
 	var bb: AABB = mi.mesh.get_aabb()
@@ -384,6 +395,10 @@ func show_weapon(w: String, skin: String) -> void:
 	stage.add_child(holder)
 	holder.visible = not sight
 	item = holder
+	_wpiv = piv
+	_wmi = mi
+	_wfx = f
+	_wsc = sc
 	_auto = true
 	_spin = 0.0
 	stage.rotation.y = 0.0
@@ -449,6 +464,8 @@ func drag(rel: Vector2) -> void:
 		turn(rel.x)
 
 func _sight_apply(on: bool) -> void:
+	if on:
+		_insp_stop()
 	sight = on
 	_look = Vector2.ZERO
 	if _alvo == null:
@@ -776,6 +793,53 @@ func _frame(center: Vector3, r: float, h: float, plat_r: float) -> void:
 		_first = false
 		cam.transform = _cam_to
 		cam.h_offset = _off_to
+
+## INSPECIONAR (tela ARMAS, skin com "insp"): a arma da plataforma chega um pouco mais perto, dá uma volta inteira
+## inclinando para mostrar em cima e embaixo, e um surto de energia corre da coronha até o cano (uniformes "surto" e
+## "surto_x" do material dela e "surto" das brasas). Uns 4 s; depois volta a girar devagar. Tocar de novo recomeça
+func inspect() -> void:
+	if kind != "arma" or sight or _wpiv == null or not is_instance_valid(_wpiv):
+		return
+	_insp_stop()
+	_insp_on = true
+	_auto = false
+	var m: ShaderMaterial = _wmi.material_override as ShaderMaterial if _wmi != null and is_instance_valid(_wmi) else null
+	var fm: ShaderMaterial = _wfx.material_override as ShaderMaterial if _wfx != null and is_instance_valid(_wfx) else null
+	var sc := Vector3.ONE * _wsc
+	_insp = create_tween().set_parallel(true)
+	_insp.tween_property(self, "_spin", _spin + TAU, 3.8).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_insp.tween_property(_wpiv, "scale", sc * 1.12, 0.5).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_insp.tween_property(_wpiv, "scale", sc, 0.6).set_delay(3.4).set_trans(Tween.TRANS_SINE)
+	# inclina em volta do cano: mostra em cima, depois embaixo, e volta
+	_insp.tween_property(_wpiv, "rotation:z", 0.42, 0.9).set_delay(0.3).set_trans(Tween.TRANS_SINE)
+	_insp.tween_property(_wpiv, "rotation:z", -0.3, 1.2).set_delay(1.25).set_trans(Tween.TRANS_SINE)
+	_insp.tween_property(_wpiv, "rotation:z", 0.0, 0.9).set_delay(2.5).set_trans(Tween.TRANS_SINE)
+	if m:
+		_insp.tween_method(func(v: float): m.set_shader_parameter("surto", v), 0.0, 1.0, 0.35).set_delay(0.4)
+		_insp.tween_method(func(v: float): m.set_shader_parameter("surto_x", v), -30.0, 70.0, 2.4).set_delay(0.4)
+		_insp.tween_method(func(v: float): m.set_shader_parameter("surto", v), 1.0, 0.0, 0.9).set_delay(2.9)
+	if fm:
+		_insp.tween_method(func(v: float): fm.set_shader_parameter("surto", v), 0.0, 1.0, 0.4).set_delay(0.4)
+		_insp.tween_method(func(v: float): fm.set_shader_parameter("surto", v), 1.0, 0.0, 1.0).set_delay(2.9)
+	_insp.chain().tween_callback(func():
+		_insp_on = false
+		_auto = true)
+
+## para a inspeção no meio (outra arma, mira): a arma volta ao tamanho e ao giro de antes, sem o surto
+func _insp_stop() -> void:
+	if _insp and _insp.is_valid():
+		_insp.kill()
+	_insp = null
+	if not _insp_on:
+		return
+	_insp_on = false
+	_auto = true
+	if _wpiv and is_instance_valid(_wpiv):
+		_wpiv.scale = Vector3.ONE * _wsc
+		_wpiv.rotation.z = 0.0
+	for n in [_wmi, _wfx]:
+		if n != null and is_instance_valid(n) and n.material_override is ShaderMaterial:
+			(n.material_override as ShaderMaterial).set_shader_parameter("surto", 0.0)
 
 func turn(dx: float) -> void:
 	_spin += dx * 0.01

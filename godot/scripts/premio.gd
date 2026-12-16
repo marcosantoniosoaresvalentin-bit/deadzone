@@ -167,6 +167,10 @@ func _monta() -> void:
 			chips.append(["PARA SEMPRE", Color(0.25, 0.75, 0.4, 0.22), Color(0.6, 1.0, 0.7), Color(0.35, 0.85, 0.5)])
 		else:
 			chips.append([Game.t("VALE POR %d DIAS") % d, Color(AMBAR.r, AMBAR.g, AMBAR.b, 0.2), AMBAR.lightened(0.25), AMBAR])
+		# exclusiva de passe (gun_skin.gd "excl"): a faixa vermelha
+		var ex := GS.excl_tag(PR.skin(item))
+		if ex != "":
+			chips.append([ex, Color(0.75, 0.06, 0.05, 0.35), Color(1.0, 0.72, 0.66), Color(0.95, 0.2, 0.14)])
 	# os chips lado a lado, centralizados
 	var made := []
 	var total := 0.0

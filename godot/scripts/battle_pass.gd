@@ -46,8 +46,12 @@ static func season_index() -> int:
 static func season() -> Dictionary:
 	var i := season_index()
 	var D: Dictionary = SEASONS_DATA.SEASONS[i % SEASONS_DATA.SEASONS.size()]
-	return {"n": i + 1, "name": String(D.name), "col": D.col, "zone": _track(D.zone, 1, MAX_ZONE, i * 2 + 1),
-		"dead": _track(D.dead, MAX_ZONE + 1, MAX_LV, i * 2 + 2)}
+	return {"n": i + 1, "name": String(D.name), "col": D.col, "zone": _track(_desta(D.zone, i + 1), 1, MAX_ZONE, i * 2 + 1),
+		"dead": _track(_desta(D.dead, i + 1), MAX_ZONE + 1, MAX_LV, i * 2 + 2)}
+
+## itens da lista que valem na temporada n: os com "so" só na temporada deles (não voltam quando a lista recomeça)
+static func _desta(items: Array, n: int) -> Array:
+	return items.filter(func(it): return not (it as Dictionary).has("so") or int(it.so) == n)
 
 static func left() -> int:
 	return (EPOCH + (season_index() + 1) * SEASON_DAYS * 86400) - _local()
@@ -73,7 +77,11 @@ static func _track(items: Array, a: int, b: int, salt: int) -> Dictionary:
 	var fixed := []
 	var spread := []
 	var fixed_lv := {}
+	var desl := []
 	for it in items:
+		if (it as Dictionary).has("desloca"):
+			desl.append(it)          # entra no fim, sem mexer no resto da trilha
+			continue
 		(fixed if (it as Dictionary).has("at") else spread).append(it)
 		if (it as Dictionary).has("at"):
 			fixed_lv[int(it.at)] = true
@@ -117,6 +125,13 @@ static func _track(items: Array, a: int, b: int, salt: int) -> Dictionary:
 				out[lv[j]] = {"t": "xp", "n": XP_CARD, "name": "Cartão de XP", "rar": "raro"}
 	for it in fixed:
 		out[int(it.at)] = (it as Dictionary).duplicate()
+	# "desloca": o item fica no "at" e o prêmio que estava lá desce para o nível "desloca"
+	for it in desl:
+		var at := int(it.at)
+		var dl := int(it.desloca)
+		if out.has(at) and not out.has(dl):
+			out[dl] = out[at]
+		out[at] = (it as Dictionary).duplicate()
 	return out
 
 static func _num(v: int) -> String:
@@ -140,8 +155,33 @@ static func data() -> Dictionary:
 	var sid := season_index()
 	if not (P.get("bp") is Dictionary) or int(P["bp"].get("season", -1)) != sid:
 		# temporada nova (ou primeira vez): tudo do zero
-		P["bp"] = {"season": sid, "xp": 0, "dead": false, "upg": false, "gz": [], "gd": [], "seen": 1}
+		P["bp"] = {"season": sid, "xp": 0, "dead": false, "upg": false, "gz": [], "gd": [], "seen": 1, "dl": 1}
+	if not (P["bp"] as Dictionary).has("dl"):
+		_desloca(P["bp"], sid)
 	return P["bp"]
+
+## item com "desloca" (battle_pass_seasons.gd) que chegou com a temporada já começada: quem já tinha coletado o nível
+## dele ganhou o prêmio que estava lá (e que desceu para o "desloca"); a coleta passa para o "desloca" e o nível fica
+## livre para coletar o item novo. Uma vez por temporada ("dl")
+static func _desloca(B: Dictionary, sid: int) -> void:
+	B["dl"] = 1
+	var D: Dictionary = SEASONS_DATA.SEASONS[sid % SEASONS_DATA.SEASONS.size()]
+	var tem := {}
+	var BI = Game.profile.get("bp_items", [])
+	if BI is Array:
+		for b in BI:
+			if b is Dictionary:
+				tem[String((b as Dictionary).get("id", ""))] = true
+	for tr in ["zone", "dead"]:
+		var got = B.get("gz" if tr == "zone" else "gd")
+		if not (got is Array):
+			continue
+		for it in _desta(D[tr], sid + 1):
+			if not (it as Dictionary).has("desloca") or tem.has(String(it.id)):
+				continue
+			if (got as Array).has(int(it.at)) and not (got as Array).has(int(it.desloca)):
+				(got as Array).erase(int(it.at))
+				(got as Array).append(int(it.desloca))
 
 ## nível máximo que dá para alcançar agora (100 até atualizar para o Dead Pass)
 static func cap() -> int:

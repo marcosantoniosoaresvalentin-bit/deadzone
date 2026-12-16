@@ -8,6 +8,8 @@
 ##    mostra as armas dela; tocar numa arma abre a grade com as skins que o jogador tem dessa arma (a Original
 ##    sempre), cada arma separada das outras. Tocar numa skin mostra na vitrine (prova); EQUIPAR guarda
 ##    (gun_skin.gd); voltar ou fechar desfaz a prova.
+##  - skin exclusiva de passe ("excl"): faixa vermelha EXCLUSIVO no cartão e em cima da vitrine; skin com "insp":
+##    botão INSPECIONAR (a arma sozinha dá uma volta com o surto de energia dela, showroom.gd inspect).
 extends CanvasLayer
 
 const GunSkin := preload("res://scripts/gun_skin.gd")
@@ -342,7 +344,8 @@ func _skins(w: String) -> Array:
 	var more := []
 	for k in _owned(w):
 		var it: Dictionary = GunSkin.info(k)
-		var e := {"id": k, "name": String(it.name), "desc": String(it.desc), "rar": String(it.rar), "icon": String(it.icon), "on": eq == k}
+		var e := {"id": k, "name": String(it.name), "desc": String(it.desc), "rar": String(it.rar), "icon": String(it.icon), "on": eq == k,
+			"excl": GunSkin.excl_tag(k)}
 		if not GunSkin.bought(k):
 			# temporária (passe): o tempo que falta, contando ao vivo no cartão e no rodapé
 			e["tmp"] = GunSkin.left_text(k)
@@ -540,6 +543,19 @@ func _card(e: Dictionary, size: Vector2) -> void:
 	rb.size = Vector2(size.x, 4)
 	rb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	c.add_child(rb)
+	if String(e.get("excl", "")) != "":
+		# exclusiva de passe: faixa vermelha em cima do nome
+		var xb := ColorRect.new()
+		xb.color = Color(0.6, 0.04, 0.03, 0.92)
+		xb.position = Vector2(0, size.y - 53)
+		xb.size = Vector2(size.x, 19)
+		xb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		c.add_child(xb)
+		var xl := DZUI.label(xb, String(e.excl), Vector2.ZERO, 11, Color(1.0, 0.9, 0.86), false, true)
+		xl.size = Vector2(size.x, 19)
+		xl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		xl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		DZUI.cabe(xl, size.x - 8, 0.7)
 	var fr := Panel.new()
 	fr.size = size
 	fr.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -722,6 +738,8 @@ func _display(w: String, skin: String) -> void:
 	if key == _shown_key:
 		return
 	_shown_key = key
+	if _btns:
+		_paint_btns()                  # faixa EXCLUSIVO e INSPECIONAR da skin mostrada
 	if view == "personagem":
 		show.show_armed(w, skin)
 	else:
@@ -789,6 +807,35 @@ func _paint_btns() -> void:
 	_btns.add_child(b)
 	DZUI.icon(b, "aim", Vector2(s * 0.2, s * 0.2), s * 0.6)
 	DZUI.hit(b, _aim)
+	var sk := _cur_skin() if shown != "" else ""
+	# skin exclusiva de passe: a faixa em cima da vitrine (fora da mira)
+	var ex := GunSkin.excl_tag(sk)
+	if ex != "" and not aiming:
+		_tag(_btns, ex, Vector2(28, 100))
+	# INSPECIONAR: em cima de ARMA / PERSONAGEM
+	if GunSkin.inspecao(sk):
+		_vbtn(Vector2(22, y - 80), Vector2(250, 62), "eye", "INSPECIONAR", false, _inspect)
+
+## faixa da skin exclusiva (gun_skin.gd "excl"): vermelha, com o texto claro
+func _tag(parent: Control, t: String, pos: Vector2, fs := 16) -> Panel:
+	var p := Panel.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.6, 0.05, 0.04, 0.94)
+	sb.skew = Vector2(0.2, 0)
+	sb.border_color = Color(1.0, 0.45, 0.38)
+	sb.border_width_bottom = 3
+	sb.shadow_color = Color(0.9, 0.08, 0.05, 0.35)
+	sb.shadow_size = 8
+	p.add_theme_stylebox_override("panel", sb)
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(p)
+	var l := DZUI.label(p, t, Vector2(14, 0), fs, Color(1.0, 0.9, 0.86), false, true)
+	var lw := DZUI.largura(l)
+	p.position = pos
+	p.size = Vector2(lw + 28, fs + 16)
+	l.size = Vector2(lw, fs + 16)
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	return p
 
 func _vbtn(pos: Vector2, size: Vector2, ic: String, text: String, on: bool, cb: Callable) -> void:
 	var b := Panel.new()
@@ -823,6 +870,23 @@ func _set_view(v: String) -> void:
 		show.sight_off()
 		_shown_key = ""
 		_display(shown, _cur_skin()))
+
+## INSPECIONAR: a arma sozinha na vitrine dá uma volta com o surto de energia da skin (showroom.gd inspect); no
+## personagem ou na mira, volta primeiro para a arma sozinha
+func _inspect() -> void:
+	if show.busy() or shown == "":
+		return
+	if view == "arma" and not aiming:
+		show.inspect()
+		return
+	view = "arma"
+	aiming = false
+	_paint_btns()
+	show.fade(func():
+		show.sight_off()
+		_shown_key = ""
+		_display(shown, _cur_skin())
+		show.inspect())
 
 ## botão de mira: olhar pela mira (ou voltar)
 func _aim() -> void:

@@ -1,6 +1,7 @@
 ## Fotos das skins de pintura das armas (lote 3, scripts/gun_skin.gd "pinta") para a loja e a tela ARMAS: a arma
 ## pintada de três quartos, cano para a direita, luz de estúdio e fundo transparente, em res://assets/ui/armas/<skin>.png
-## (800 x 329, como as fotos das lendárias).
+## (800 x 329, como as fotos das lendárias). Lendária com modelo próprio (SCAR OSSUÁRIO) só quando pedida com --only:
+## usa o material do modelo dela.
 ## uso: xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --rendering-driver opengl3 -s res://tools/fotos_skins_armas.gd
 ##      [-- --only=skin1,skin2] [--out=pasta]
 extends SceneTree
@@ -77,6 +78,8 @@ func _run(vp: SubViewport, mi: MeshInstance3D, cam: Camera3D, keys: Array, out: 
 		var w := String(GunSkin.info(id).w)
 		mi.mesh = GunSkin.weapon_mesh(w, id, true)
 		var m := GunSkin.material(w, id, true) as ShaderMaterial
+		if m == null:
+			m = mi.mesh.surface_get_material(0) as ShaderMaterial      # modelo próprio: o material dele
 		var sm := m.duplicate() as ShaderMaterial
 		sm.set_shader_parameter("clarear", 1.6)       # o aço preto da arma não some no fundo escuro da loja
 		var lza = sm.get_shader_parameter("sk_lz_a")
