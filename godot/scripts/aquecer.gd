@@ -122,6 +122,7 @@ func _extras() -> Array:
 				for i in me.get_surface_count():
 					out.append(me.surface_get_material(i))
 	out.append_array(load("res://scripts/gun.gd").aquecer_mats())
+	out.append_array(load("res://scripts/nade.gd").aquecer_mats())     # miolo e rolos da fumaça
 	out.append(load("res://scripts/deathbox.gd")._beam_mat())
 	# tábuas da porta quebrada: o material das portas, que no resto do jogo só é desenhado em multimesh
 	if ResourceLoader.exists("res://map/mats/m_0.tres"):

@@ -18,6 +18,8 @@ const FILES := ["res://assets/ui/moeda_dz.png", "res://assets/items/remedio_fras
 	"res://assets/items/galao.res", "res://assets/items/galao_",
 	# pneu do buggy: o item (no chão e na mão) e a roda furada (faísca, risco no chão e sons: pneus.gd)
 	"res://assets/items/pneu.res", "res://scripts/pneus.gd",
+	# granada de fumaça (tools/build_fumaca.gd): a lata (no chão, na mão e voando) e as texturas dela
+	"res://assets/items/fumaca.res", "res://assets/items/fumaca_",
 	"res://assets/items/mochila1.res", "res://assets/items/mochila2.res", "res://assets/items/mochila3.res",
 	# skins de mochila (mochila.gd): shaders e texturas, para pegar a mochila no chão sem engasgo
 	"res://assets/items/mochila_",

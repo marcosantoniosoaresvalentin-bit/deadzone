@@ -256,7 +256,7 @@ var grip_turn := 0.0              # gira a lata no próprio eixo (rad): o rótul
 const NADE_GRIP := {
 	"molotov": [0.044, 0.13, 0.065, 0.0],
 	"granada": [0.041, 0.13, 0.068, 0.0],
-	"fumaca": [0.046, 0.17, 0.08, 0.0],
+	"fumaca": [0.0345, 0.118, 0.056, 0.0],
 	"atordoante": [0.045, 0.14, 0.07, 0.0],
 }
 ## mão esquerda "solta" (abrir a lata): segue o antebraço com o punho pouco dobrado, o giro da mão é dividido

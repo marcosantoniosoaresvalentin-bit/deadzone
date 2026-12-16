@@ -84,7 +84,8 @@ func _show() -> void:
 		cam.position = Vector3(0, 1.7, 5)
 		cam.rotation = Vector3(-0.33, 0, 0)
 	else:
-		mi.rotation = Vector3(0, -0.6, 0)
+		# granada de fumaça: o letreiro (lado -x do modelo) virado para a foto
+		mi.rotation = Vector3(0, PI * 0.5 + 0.45 if k == "fumaca" else -0.6, 0)
 		cam.position = Vector3(0, 3.2, 3.2)
 		cam.rotation = Vector3(-PI * 0.25, 0, 0)
 	var c: Vector3 = mi.transform * a.get_center()

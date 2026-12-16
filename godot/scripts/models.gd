@@ -276,6 +276,8 @@ const GALAO_RES := "res://assets/items/galao.res"
 const GALAO_VAZIO_RES := "res://assets/items/galao_vazio.res"
 ## pneu do buggy (tools/veiculos_lod.gd --pneus): o pneu da roda do carro deitado, base na origem
 const PNEU_RES := "res://assets/items/pneu.res"
+## granada de fumaça feita do zero (tools/build_fumaca.gd): lata com textura, base na origem, alavanca do lado +x
+const FUMACA_RES := "res://assets/items/fumaca.res"
 
 ## modelo de um item do chão / da mochila (chave do catálogo ou "ammo:calibre")
 static func item(key: String) -> ArrayMesh:
@@ -292,6 +294,8 @@ static func item(key: String) -> ArrayMesh:
 		out = load(GALAO_RES)             # com os níveis de detalhe (de longe o Godot desenha um mais leve)
 	elif key == "pneu" and ResourceLoader.exists(PNEU_RES):
 		out = load(PNEU_RES)
+	elif key == "fumaca" and ResourceLoader.exists(FUMACA_RES):
+		out = load(FUMACA_RES)            # com os níveis de detalhe
 	elif key.begins_with("capacete") or key.begins_with("colete"):
 		# feitos do zero em código (tools/make_capacetes.py e make_equip.py): capacete apoiado na borda, colete deitado
 		out = preload("res://scripts/equip.gd").chao(key)
