@@ -641,6 +641,10 @@ func _refresh() -> void:
 		var ng := Presentes.novos()
 		_gift_badge.visible = ng > 0
 		(_gift_badge.get_node("N") as Label).text = str(mini(ng, 99))
+	if _mail_badge:
+		var nm := _mail_n()
+		_mail_badge.visible = nm > 0
+		(_mail_badge.get_node("N") as Label).text = str(mini(nm, 9))
 	name_lbl.text = str(p.name)
 	rank_img.texture = RANKS.icon(int(p.level))
 	xp_fill.size.x = 200.0 * float(RANKS.progress(p)[2])
@@ -755,11 +759,24 @@ func _start() -> void:
 func _exit_tree() -> void:
 	LKEEP.release()          # a partida usa a memória das imagens das telas
 
-## cartinha nova da equipe (correio da nuvem, conta.gd): o número do botão PRESENTE atualiza na hora
+## cartinha nova da equipe (correio da nuvem, conta.gd): o número da cartinha MENSAGENS atualiza na hora e a janela
+## de mensagens aberta mostra a carta nova
 func _ligar_conta() -> void:
 	var C = get_tree().root.get_node_or_null("Conta") if is_inside_tree() else null
-	if C and C.has_signal("correio_novo") and not C.is_connected("correio_novo", _refresh):
-		C.connect("correio_novo", _refresh)
+	if C and C.has_signal("correio_novo") and not C.is_connected("correio_novo", _carta_nova):
+		C.connect("correio_novo", _carta_nova)
+
+func _carta_nova() -> void:
+	_refresh()
+	if social and social.has_method("cartas_mudaram"):
+		social.cartas_mudaram()
+
+## número da cartinha MENSAGENS: avisos e convites (social) + cartinhas da equipe ainda não abertas
+func _mail_n() -> int:
+	var n := Presentes.cartas_novas()
+	if social and social.soc:
+		n += int(social.soc.unread())
+	return n
 
 func _stop_queue() -> void:
 	if _queue and is_instance_valid(_queue):
@@ -938,7 +955,7 @@ func _slot_tap(i: int) -> void:
 	else:
 		_friends("convidar")
 
-## social mudou: vagas da equipe, aviso de mensagens e botão de iniciar
+## social mudou: vagas da equipe, aviso de mensagens (número em _refresh) e botão de iniciar
 func social_changed() -> void:
 	var s = social.soc
 	var others: Array = s.members().filter(func(x): return x != s.me)
@@ -949,10 +966,6 @@ func social_changed() -> void:
 		ic.texture = load("res://assets/icons/" + ("user" if filled else "plus") + ".svg")
 		# parceiro pronto em verde; aguardando apagado
 		ic.modulate = (Color(0.3, 0.85, 0.4) if s.is_ready(String(others[i])) else Color(1, 1, 1, 0.55)) if filled else Color(1, 1, 1, 0.8)
-	if _mail_badge:
-		var n: int = s.unread()
-		_mail_badge.visible = n > 0
-		(_mail_badge.get_node("N") as Label).text = str(mini(n, 9))
 	if _fr_badge:
 		var nr: int = s.requests.size()
 		_fr_badge.visible = nr > 0

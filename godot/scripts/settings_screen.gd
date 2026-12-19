@@ -1,7 +1,7 @@
 ## CONFIGURAÇÕES (tela cheia, por cima do lobby), visual próprio do jogo: fundo grafite com faixas
 ## vermelhas na diagonal, título no alto, menu de seções na esquerda e as opções no meio.
 ## Seções: Controles (abas Básico e Avançado, as duas com o Editar HUD), Sensibilidade, Gráficos e Som, Idiomas,
-## Suporte (uma mensagem por semana para a equipe; a resposta chega em PRESENTES) e Conta e Avisos (com a conta
+## Suporte (uma mensagem por semana para a equipe; a resposta chega na cartinha MENSAGENS) e Conta e Avisos (com a conta
 ## Google, conta.gd).
 ## Cada opção vale na hora e fica salva no perfil (Game.settings / Game.sel). "Redefinir" volta a seção
 ## para o padrão.
@@ -512,11 +512,11 @@ func _conta_rows() -> void:
 
 # ---------------- SUPORTE ----------------
 ## uma mensagem por semana para a equipe do jogo (conta.gd suporte_enviar); a equipe lê no app dela e a resposta chega
-## numa cartinha em PRESENTES, na língua do jogador. Já mandou esta semana: mostra a mensagem e quanto falta
+## numa cartinha em MENSAGENS, na língua do jogador. Já mandou esta semana: mostra a mensagem e quanto falta
 func _suporte() -> void:
 	_sup_ed = null
 	_head("Fale com a equipe")
-	_texto_sup("Dúvida, problema ou sugestão? Escreva para a equipe do DEADZONE. A resposta chega na sua caixa de PRESENTES, no saguão, na sua língua. Você pode mandar uma mensagem por semana.")
+	_texto_sup("Dúvida, problema ou sugestão? Escreva para a equipe do DEADZONE. A resposta chega na cartinha de MENSAGENS, no saguão, na sua língua. Você pode mandar uma mensagem por semana.")
 	var C := get_tree().root.get_node_or_null("Conta")
 	if C == null or not C.registrado():
 		_info("alert", "Entre na sua conta para falar com a equipe.", "")
@@ -546,7 +546,7 @@ func _suporte() -> void:
 			m.size = Vector2(cx.size.x - 36, m.get_minimum_size().y)
 			cx.size.y = 40 + m.size.y + 16
 			_y += cx.size.y + 8.0
-		_texto_sup("A equipe vai ler e responder. A resposta aparece em PRESENTES.")
+		_texto_sup("A equipe vai ler e responder. A resposta aparece em MENSAGENS.")
 		return
 	# o campo e o ENVIAR
 	var p := _panel(body, Vector2(0, _y), Vector2(body.size.x, 236), INK, LINE)

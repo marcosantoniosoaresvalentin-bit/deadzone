@@ -60,10 +60,15 @@ func _ready() -> void:
 	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
-	# entra suave (do preto para a arte)
+	# entra suave (do preto para a arte). Vindo da abertura nova (boot.gd marca "dz_abertura"), a tela já está igual
+	# (arte, logo, cantos e barra): continua dali sem piscar e só os cards de novidades aparecem aos poucos
 	RenderingServer.set_default_clear_color(Color.BLACK)
-	modulate.a = 0.0
-	create_tween().tween_property(self, "modulate:a", 1.0, 0.3)
+	var continua := get_tree().root.has_meta("dz_abertura")
+	if continua:
+		get_tree().root.remove_meta("dz_abertura")
+	else:
+		modulate.a = 0.0
+		create_tween().tween_property(self, "modulate:a", 1.0, 0.3)
 	_t0 = Time.get_ticks_msec()
 	var com_nov := NEXT == "res://scenes/Lobby.tscn" and not Game.args().has("--semnovidades") and NOVIDADES.tem()
 	if com_nov:
@@ -84,6 +89,9 @@ func _ready() -> void:
 		dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 		dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		fundo_cards.add_child(dim)
+		if continua:
+			fundo_cards.modulate.a = 0.0      # a arte nítida da abertura vai desfocando junto com os cards entrando
+			create_tween().tween_property(fundo_cards, "modulate:a", 1.0, 0.35)
 	ui = CARGA_UI.new()
 	add_child(ui)
 	if com_nov:

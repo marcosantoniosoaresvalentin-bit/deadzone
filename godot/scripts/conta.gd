@@ -40,7 +40,7 @@
 extends Node
 
 signal mudou      # algo mudou: a tela de login e a de Configurações se redesenham
-signal correio_novo   # chegou carta da equipe (o saguão atualiza o número em PRESENTES)
+signal correio_novo   # chegou carta da equipe (o saguão atualiza o número da cartinha MENSAGENS; a tela de banido também)
 signal _confirmou(idt: String)   # janela do Google aberta de novo antes de apagar a conta (token novo ou "")
 
 const PROJ := "deadzone-dc8f2"
@@ -1843,7 +1843,7 @@ func marcar_visto() -> void:
 	_visto_ocupado = false
 
 ## CORREIO DA EQUIPE (correio/<uid>/cartas): mensagem, advertência, resposta do suporte e Moedas DZ ou dinheiro (+ ou -)
-## mandados pelo app. Cada carta vira uma cartinha em PRESENTES (presentes.gd de_equipe; moedas entram na hora) e sai
+## mandados pelo app. Cada carta vira uma cartinha em MENSAGENS (presentes.gd de_equipe; moedas entram na hora) e sai
 ## da nuvem; a mesma carta nunca entra duas vezes (o ID dela fica anotado no perfil)
 func correio_checar() -> void:
 	if _correio_ocupado or not registrado() or not _sessao_ok():
@@ -1879,7 +1879,7 @@ static func _carta(f: Dictionary) -> Dictionary:
 
 ## SUPORTE: uma mensagem por semana para a equipe (suporte/<uid>_<semana>; a nuvem não deixa duas na mesma semana).
 ## tipo: "pergunta" (Configurações > Suporte) ou "recurso" (CONTESTAR na tela de banimento). A resposta chega numa
-## cartinha em PRESENTES, na língua do jogador. Devolve "" (foi) ou o motivo (em português; a tela traduz)
+## cartinha em MENSAGENS, na língua do jogador. Devolve "" (foi) ou o motivo (em português; a tela traduz)
 func suporte_enviar(texto: String, tipo := "pergunta") -> String:
 	texto = texto.strip_edges().left(SUPORTE_MAX)
 	if texto.length() < 5:

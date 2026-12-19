@@ -294,7 +294,10 @@ static func tela(host: Node) -> CanvasLayer:
 	elif equipe:
 		linhas.append(Game.t("Este banimento é definitivo: não dá para contestar."))
 	var txt := String(r.get("txt", ""))
-	h = 330.0 + (96.0 if txt != "" else 0.0) + (30.0 if rec or equipe else 0.0)
+	# conta com login: as respostas da equipe (suporte e contestação) chegam aqui, já que banido não entra no saguão
+	var C = host.get_tree().root.get_node_or_null("Conta")
+	var correio: bool = C != null and C.registrado()
+	h = 330.0 + (96.0 if txt != "" else 0.0) + (30.0 if rec or equipe else 0.0) + (FAIXA_H + 14.0 if correio else 0.0)
 	box.size.y = h
 	box.position.y = (vp.y - h) / 2.0
 	var y := 92.0
@@ -314,7 +317,9 @@ static func tela(host: Node) -> CanvasLayer:
 		q.add_child(ql)
 		y += 96.0
 	var b := DZUI.label(box, "\n".join(linhas), Vector2(30, y), 21, Color(0.92, 0.92, 0.92))
-	b.size = Vector2(w - 60, h - y - 92)
+	b.size = Vector2(w - 60, h - y - 92 - (FAIXA_H + 14.0 if correio else 0.0))
+	if correio:
+		_faixa_correio(layer, box, Vector2(30, h - 92 - FAIXA_H), w - 60, C)
 	b.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var bw := 260.0
@@ -332,6 +337,79 @@ static func tela(host: Node) -> CanvasLayer:
 	bl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	DZUI.hit(bt, func(): host.get_tree().quit(), "fechar")
 	return layer
+
+const FAIXA_H := 58.0
+
+## MENSAGENS DA EQUIPE na tela CONTA BANIDA (conta com login): a resposta do suporte e da contestação, as advertências
+## e os recados da equipe chegam aqui, porque banido não entra no saguão. Mostra a cartinha mais nova (as não abertas
+## primeiro) e quantas ainda não foram abertas; o toque abre as cartinhas (presentes_screen.gd no modo "cartas", por
+## cima do aviso). O correio da nuvem (conta.gd correio_checar) é olhado na hora e a cada minuto com o aviso na tela
+static func _faixa_correio(layer: CanvasLayer, box: Control, pos: Vector2, fw: float, C) -> void:
+	var PR = load("res://scripts/presentes.gd")
+	var azul := Color(0.38, 0.64, 1.0)
+	var f := DZUI.panel(box, pos, Vector2(fw, FAIXA_H), Color(0.05, 0.08, 0.14, 0.96), 8, Color(azul.r, azul.g, azul.b, 0.45))
+	f.name = "Correio"
+	var disco := DZUI.panel(f, Vector2(10, 9), Vector2(40, 40), Color(0.08, 0.14, 0.27), 20, Color(azul.r, azul.g, azul.b, 0.75))
+	DZUI.icon(disco, "mail", Vector2(9, 9), 22, azul.lightened(0.35))
+	var lw := fw - 62.0 - 214.0
+	var tl := DZUI.label(f, "", Vector2(62, 6), 18, Color.WHITE, false, true)
+	tl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	tl.clip_text = true
+	tl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	tl.size = Vector2(lw, 24)
+	var sl := DZUI.label(f, "", Vector2(62, 31), 15, Color(0.66, 0.72, 0.82))
+	sl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	sl.clip_text = true
+	sl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	sl.size = Vector2(lw, 20)
+	var nv := DZUI.panel(f, Vector2(fw - 206, 17), Vector2(90, 24), Color(0.9, 0.16, 0.16), 12, Color(1, 0.6, 0.6, 0.8))
+	var nl := DZUI.label(nv, "", Vector2.ZERO, 13, Color.WHITE, false, true)
+	nl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	nl.size = nv.size
+	nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	nl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var lr := DZUI.panel(f, Vector2(fw - 106, 10), Vector2(94, 38), azul.darkened(0.35), 19, Color(1, 1, 1, 0.3))
+	var ll := DZUI.label(lr, Game.tu("Ler"), Vector2.ZERO, 18, Color.WHITE, true)
+	ll.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	ll.size = lr.size
+	ll.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	ll.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	DZUI.cabe(ll, 86)
+	var por := func():
+		if not is_instance_valid(f):
+			return
+		var L: Array = PR.cartas_ordenadas()
+		var n: int = PR.cartas_novas()
+		if L.is_empty():
+			tl.text = Game.t("MENSAGENS DA EQUIPE")
+			sl.text = Game.t("As respostas da equipe aparecem aqui.")
+		else:
+			tl.text = PR.eq_titulo(L[0])
+			sl.text = PR.eq_resumo(L[0])
+		nv.visible = n > 0
+		nl.text = (Game.t("%d NOVA") if n == 1 else Game.t("%d NOVAS")) % n
+		DZUI.cabe(nl, 84)
+		var sb := f.get_theme_stylebox("panel") as StyleBoxFlat
+		if sb:
+			sb.border_color = Color(azul.r, azul.g, azul.b, 0.95 if n > 0 else 0.45)
+	por.call()
+	DZUI.hit(f, func():
+		var ps: CanvasLayer = load("res://scripts/presentes_screen.gd").new()
+		ps.modo = "cartas"
+		ps.camada = 95
+		ps.ao_fechar = por
+		f.get_tree().root.add_child(ps), "abrir")
+	if C.has_signal("correio_novo"):
+		C.correio_novo.connect(por)
+		layer.tree_exiting.connect(func():
+			if C.correio_novo.is_connected(por):
+				C.correio_novo.disconnect(por))
+	var tm := Timer.new()
+	tm.wait_time = 60.0
+	tm.autostart = true
+	tm.timeout.connect(func(): C.correio_checar())
+	layer.add_child(tm)
+	C.correio_checar.call_deferred()
 
 ## CONTESTAR: a pessoa escreve por que acha que foi um engano e a contestação vai para o suporte da equipe (conta.gd
 ## suporte_enviar, tipo "recurso"; uma mensagem por semana). Sem conta neste celular: abre o Fale conosco do site
@@ -352,7 +430,7 @@ static func _contestar(host: Node, layer: CanvasLayer) -> void:
 	var t := DZUI.label(box, Game.tu("Contestar banimento"), Vector2(0, 16), 30, Color(1, 0.86, 0.6), true)
 	t.size.x = w
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var info := DZUI.label(box, "Conte para a equipe por que você acha que foi um engano. A resposta chega no seu e-mail.", Vector2(30, 62), 17, Color(0.85, 0.85, 0.88))
+	var info := DZUI.label(box, "Conte para a equipe por que você acha que foi um engano. A resposta aparece aqui e no seu e-mail.", Vector2(30, 62), 17, Color(0.85, 0.85, 0.88))
 	info.size = Vector2(w - 60, 44)
 	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var ed := TextEdit.new()
@@ -398,7 +476,7 @@ static func _contestar(host: Node, layer: CanvasLayer) -> void:
 		if not is_instance_valid(msg):
 			return
 		if e == "":
-			info.text = Game.t("Contestação enviada! A equipe vai analisar e a resposta chega no seu e-mail.")
+			info.text = Game.t("Contestação enviada! A equipe vai analisar e a resposta aparece aqui e no seu e-mail.")
 			ed.editable = false
 			msg.text = ""
 			be.visible = false

@@ -7,9 +7,11 @@
 ##    resgatado: a skin temporária mostra o tempo que falta, ao vivo, e o EQUIPAR; o cartão diz onde fica;
 ##  - em cima: voltar, título, quantos novos e RESGATAR TODOS (com 2 ou mais).
 ## Resgatar mostra o VOCÊ GANHOU (premio.gd): skin com EQUIPAR ou OK; caixa com ABRIR ou OK (caixa_tela.gd).
-## Cartinhas da EQUIPE (mensagem, advertência, resposta do suporte, ajuste de moedas): sem item para resgatar; o ícone
-## do tipo no lugar da foto, NOVO até abrir, e a carta aberta mostra o texto da equipe (já na língua do jogador).
-## Os presentes ficam em presentes.gd.
+## Modo "cartas" (MENSAGENS): a mesma tela só com as cartinhas da EQUIPE (mensagem, advertência, resposta do suporte,
+## ajuste de moedas), que não aparecem em PRESENTES. Abre pela cartinha MENSAGENS do saguão (lobby_social.gd, por cima
+## da janela de mensagens) e pela tela CONTA BANIDA (banimento.gd, sem saguão). Sem item para resgatar: o ícone do tipo
+## no lugar da foto, NOVO até abrir, e a carta aberta mostra o texto da equipe (já na língua do jogador).
+## Os presentes e as cartinhas ficam em presentes.gd.
 extends CanvasLayer
 
 const PR = preload("res://scripts/presentes.gd")
@@ -35,9 +37,23 @@ var _letter: Control              # área da cartinha aberta (refeita a cada tro
 var _head_extra: Control          # contador de novos e RESGATAR TODOS (refeitos)
 var _busy := false
 var _abertas := {}                # cartinhas da equipe lidas com a tela aberta (a lista não muda de ordem)
+var modo := "presentes"           # "cartas": só as cartinhas da equipe (MENSAGENS)
+var abrir := ""                   # cartinha que já abre escolhida
+var camada := 0                   # camada da tela (0 = 19; por cima da janela MENSAGENS ou do aviso CONTA BANIDA)
+var ao_fechar: Callable           # quem abriu atualiza (lista de MENSAGENS, aviso CONTA BANIDA)
+var _titulo: Label
+
+func _cartas() -> bool:
+	return modo == "cartas"
+
+func _lista(fixas := {}) -> Array:
+	return PR.cartas_ordenadas(fixas) if _cartas() else PR.ordenada(fixas)
+
+func _achar(id: String) -> Dictionary:
+	return PR.carta(id) if _cartas() else PR.achar(id)
 
 func _ready() -> void:
-	layer = 19
+	layer = camada if camada > 0 else 19
 	_vs = get_viewport().get_visible_rect().size
 	_lw = clampf(_vs.x * 0.28, 340.0, 440.0)
 	root = Control.new()
@@ -50,7 +66,8 @@ func _ready() -> void:
 			lobby.social.layer.visible = false
 		if lobby.chat:
 			lobby.chat.visible = false
-	PR.checar()
+	if not _cartas():
+		PR.checar()
 	_backdrop()
 	_header()
 	var lp := _box(root, Vector2(16, 86), Vector2(_lw, _vs.y - 102), Color(0.03, 0.035, 0.045, 0.72), 14, Color(1, 1, 1, 0.07), 1)
@@ -68,8 +85,10 @@ func _ready() -> void:
 	_letter.size = Vector2(_vs.x - _lw - 48, _vs.y - 102)
 	_letter.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(_letter)
-	var L := PR.ordenada()
+	var L := _lista()
 	_sel = String(L[0].id) if not L.is_empty() else ""
+	if abrir != "" and not _achar(abrir).is_empty():
+		_sel = abrir
 	_redo()
 	root.modulate.a = 0.0
 	create_tween().tween_property(root, "modulate:a", 1.0, 0.18)
@@ -82,6 +101,8 @@ func close() -> void:
 		if lobby.chat:
 			lobby.chat.visible = true
 		lobby._refresh()
+	if ao_fechar.is_valid():
+		ao_fechar.call()
 	queue_free()
 
 # ---------------- peças ----------------
@@ -172,14 +193,20 @@ func _glow(parent: Control, c: Vector2, sz: Vector2, col: Color, a := 0.5) -> Te
 	parent.add_child(g)
 	return g
 
-## fundo: vinho escuro com brilho atrás da cartinha, faixas diagonais e fitas de presente nos cantos
+## fundo: vinho escuro com brilho atrás da cartinha, faixas diagonais e fitas de presente nos cantos (MENSAGENS: azul
+## escuro, sem o confete)
 func _backdrop() -> void:
 	var bg := TextureRect.new()
 	var gt := GradientTexture2D.new()
 	var gr := Gradient.new()
-	gr.set_color(0, Color(0.2, 0.035, 0.05))
-	gr.set_color(1, Color(0.025, 0.025, 0.035))
-	gr.add_point(0.5, Color(0.08, 0.03, 0.04))
+	if _cartas():
+		gr.set_color(0, Color(0.05, 0.1, 0.2))
+		gr.set_color(1, Color(0.02, 0.025, 0.04))
+		gr.add_point(0.5, Color(0.035, 0.055, 0.1))
+	else:
+		gr.set_color(0, Color(0.2, 0.035, 0.05))
+		gr.set_color(1, Color(0.025, 0.025, 0.035))
+		gr.add_point(0.5, Color(0.08, 0.03, 0.04))
 	gt.gradient = gr
 	gt.fill = GradientTexture2D.FILL_RADIAL
 	gt.fill_from = Vector2(0.66, 0.5)
@@ -204,6 +231,8 @@ func _backdrop() -> void:
 			x += 70.0
 		deco.draw_rect(Rect2(0, 0, W, 74), Color(0, 0, 0, 0.38))
 		deco.draw_rect(Rect2(0, 74, W, 2), Color(1.0, 0.79, 0.2, 0.55)))
+	if _cartas():
+		return
 	# confete parado bem leve espalhado pelo fundo
 	var conf := Control.new()
 	conf.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -228,8 +257,8 @@ func _header() -> void:
 	DZUI.icon(back, "back", Vector2(12, 9), 30)
 	DZUI.hit(back, close, "fechar")
 	_box(root, Vector2(84, 16), Vector2(5, 42), YEL, 2)
-	DZUI.icon(root, "gift", Vector2(100, 15), 40, YEL)
-	_lbl(root, "PRESENTES", Vector2(150, 6), 44, Color.WHITE)
+	DZUI.icon(root, "mail" if _cartas() else "gift", Vector2(100, 15), 40, YEL)
+	_titulo = _lbl(root, "MENSAGENS" if _cartas() else "PRESENTES", Vector2(150, 6), 44, Color.WHITE)
 	_head_extra = Control.new()
 	_head_extra.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(_head_extra)
@@ -237,12 +266,18 @@ func _header() -> void:
 func _head() -> void:
 	for c in _head_extra.get_children():
 		c.queue_free()
-	var n := PR.novos()
+	var n := PR.cartas_novas() if _cartas() else PR.novos()
 	if n > 0:
-		var t := (Game.t("%d NOVO") % n) if n == 1 else (Game.t("%d NOVOS") % n)
-		var p := _pill(_head_extra, t, Vector2(372, 24), 16, RED, Color.WHITE, Color(1, 0.6, 0.6, 0.8), 30.0)
+		var t: String
+		if _cartas():
+			t = (Game.t("%d NOVA") % n) if n == 1 else (Game.t("%d NOVAS") % n)
+		else:
+			t = (Game.t("%d NOVO") % n) if n == 1 else (Game.t("%d NOVOS") % n)
+		# logo depois do título (em outras línguas ele muda de largura)
+		var px := maxf(372.0, _titulo.position.x + _titulo.get_minimum_size().x + 22.0) if _titulo else 372.0
+		var p := _pill(_head_extra, t, Vector2(px, 24), 16, RED, Color.WHITE, Color(1, 0.6, 0.6, 0.8), 30.0)
 		_pulse(p)
-	if PR.resgataveis() >= 2:
+	if not _cartas() and PR.resgataveis() >= 2:
 		var w := 270.0
 		var b := Panel.new()
 		b.position = Vector2(_vs.x - w - 20, 14)
@@ -279,12 +314,12 @@ func _redo() -> void:
 func _fill_list() -> void:
 	for c in _list.get_children():
 		c.queue_free()
-	var L := PR.ordenada(_abertas)
+	var L := _lista(_abertas)
 	if L.is_empty():
 		var e := Control.new()
 		e.custom_minimum_size = Vector2(_list.custom_minimum_size.x, 140)
 		_list.add_child(e)
-		var l := _lbl(e, "Nenhum presente ainda", Vector2(0, 54), 18, GREY, false)
+		var l := _lbl(e, "Nenhuma mensagem ainda" if _cartas() else "Nenhum presente ainda", Vector2(0, 54), 18, GREY, false)
 		l.size = Vector2(_list.custom_minimum_size.x, 30)
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		return
@@ -375,7 +410,7 @@ func _show() -> void:
 		c.queue_free()
 	var W := _letter.size.x
 	var H := _letter.size.y
-	var g := PR.achar(_sel)
+	var g := _achar(_sel)
 	if g.is_empty():
 		_vazio(W, H)
 		return
@@ -575,12 +610,13 @@ func _show() -> void:
 
 func _vazio(W: float, H: float) -> void:
 	var p := _box(_letter, Vector2.ZERO, Vector2(W, H), Color(0.06, 0.055, 0.06, 0.9), 16, Color(1, 1, 1, 0.08), 1)
-	var ic := DZUI.icon(p, "gift", Vector2(W * 0.5 - 60, H * 0.5 - 120), 120, Color(1, 1, 1, 0.12))
+	var ic := DZUI.icon(p, "mail" if _cartas() else "gift", Vector2(W * 0.5 - 60, H * 0.5 - 120), 120, Color(1, 1, 1, 0.12))
 	ic.name = "ic"
-	var l := _lbl(p, "Nenhum presente por aqui ainda", Vector2(0, H * 0.5 + 16), 24, Color(0.85, 0.86, 0.9))
+	var l := _lbl(p, "Nenhuma mensagem ainda" if _cartas() else "Nenhum presente por aqui ainda", Vector2(0, H * 0.5 + 16), 24, Color(0.85, 0.86, 0.9))
 	l.size.x = W
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var l2 := _lbl(p, "Quando o jogo mandar um presente, ele chega aqui.", Vector2(0, H * 0.5 + 56), 17, GREY, false)
+	var l2 := _lbl(p, "As mensagens da equipe do DEADZONE chegam aqui." if _cartas() else "Quando o jogo mandar um presente, ele chega aqui.",
+		Vector2(0, H * 0.5 + 56), 17, GREY, false)
 	l2.size.x = W
 	l2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
@@ -820,7 +856,7 @@ func _show_eq(g: Dictionary, W: float, H: float) -> void:
 			nm2.size.x = sw
 			nm2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			DZUI.cabe(nm2, sw, 0.7)
-			if tipo == "resp":
+			if tipo == "resp" and lobby:          # na tela CONTA BANIDA não há Configurações
 				var nt2 := _lbl(paper, "Precisa de mais ajuda? Configurações > Suporte.", Vector2(sx, ny + 48), 16, GREY, false, true)
 				nt2.size.x = sw
 				nt2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

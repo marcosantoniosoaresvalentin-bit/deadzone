@@ -20,9 +20,14 @@
 ##    Presente do dia: +20 de dinheiro, uma cartinha por dia (a que não foi resgatada fica INDISPONÍVEL).
 ##  - Skin de arma temporária ganha aqui: Game.profile["gun_temp"] = {skin: até quando vale} (gun_skin.gd temp_until).
 ##    Ganhar de novo soma os dias no que falta.
+##  - PRESENTES tem só o que dá item: o presente ganho (ex.: M4 por N dias), o cartão de troca de nome e o presente
+##    do dia (dinheiro).
 ##  - Cartinhas da EQUIPE (de_equipe; chegam do correio da nuvem, mandadas pelo app DZ Painel): mensagem, advertência,
-##    resposta do suporte e ajuste de Moedas DZ ou dinheiro. Não têm item para resgatar: o ajuste entra (ou sai) na
-##    hora. Ficam com NOVO até o jogador abrir ("lido"). O texto já chega na língua do jogador.
+##    resposta do suporte e ajuste de Moedas DZ ou dinheiro. NÃO ficam em PRESENTES: ficam em Game.profile["cartas"]
+##    e aparecem na cartinha MENSAGENS do saguão (lobby_social.gd) e na tela CONTA BANIDA (banimento.gd); a carta
+##    aberta usa a tela de PRESENTES no modo "cartas" (presentes_screen.gd). As que versões antigas guardaram em
+##    PRESENTES passam sozinhas para lá. Não têm item para resgatar: o ajuste entra (ou sai) na hora. Ficam com NOVO
+##    até o jogador abrir ("lido"). O texto já chega na língua do jogador.
 extends RefCounted
 
 const TS = preload("res://scripts/tempo_skin.gd")
@@ -32,6 +37,7 @@ const CX = preload("res://scripts/caixas.gd")
 const CT = preload("res://scripts/cartoes.gd")
 
 const MAX := 40          # cartinhas guardadas (as mais antigas já resgatadas saem primeiro)
+const MAX_CARTAS := 40   # cartinhas da equipe guardadas (as mais antigas já lidas saem primeiro)
 const DIA := 86400
 const PRAZO := 86400     # tempo para resgatar cada presente (24 horas)
 
@@ -57,7 +63,26 @@ static func lista() -> Array:
 	var P: Dictionary = Game.profile
 	if not (P.get("presentes") is Array):
 		P["presentes"] = []
-	return P["presentes"]
+	var L: Array = P["presentes"]
+	if L.any(func(g): return g is Dictionary and equipe(g)):
+		_mudar_cartas(L)
+	return L
+
+## cartinhas da equipe que versões antigas guardaram em PRESENTES: passam para a lista delas (MENSAGENS)
+static func _mudar_cartas(L: Array) -> void:
+	var C := _cartas_lista()
+	for g in L.duplicate():
+		if g is Dictionary and equipe(g):
+			L.erase(g)
+			if _em(C, String(g.get("id", ""))).is_empty():
+				C.append(g)
+	_podar_cartas()
+
+static func _em(L: Array, id: String) -> Dictionary:
+	for g in L:
+		if g is Dictionary and String(g.get("id", "")) == id:
+			return g
+	return {}
 
 static func _ids() -> Array:
 	var P: Dictionary = Game.profile
@@ -97,7 +122,7 @@ static func achar(id: String) -> Dictionary:
 			return g
 	return {}
 
-## quantas são novidade (o número no botão PRESENTE): as que ainda dá para resgatar e as da equipe ainda não lidas
+## quantas são novidade (o número no botão PRESENTE): as que ainda dá para resgatar
 static func novos() -> int:
 	var n := 0
 	for g in lista():
@@ -232,14 +257,64 @@ const AJUSTE_MAX := 10000000
 static func equipe(g: Dictionary) -> bool:
 	return g.has("equipe")
 
-## carta do correio da equipe (conta.gd correio_checar): vira cartinha; o ajuste de Moedas DZ e dinheiro entra (ou
-## sai, sem ficar negativo) na hora. Devolve false se essa carta já tinha chegado (não entra duas vezes)
+static func _cartas_lista() -> Array:
+	var P: Dictionary = Game.profile
+	if not (P.get("cartas") is Array):
+		P["cartas"] = []
+	return P["cartas"]
+
+## as cartinhas da equipe (MENSAGENS)
+static func cartas() -> Array:
+	lista()                          # as que ainda estavam em PRESENTES passam para cá
+	return _cartas_lista()
+
+static func carta(id: String) -> Dictionary:
+	return _em(cartas(), id)
+
+## as cartinhas da equipe: as não abertas primeiro, depois a mais nova; fixas: IDs que continuam no grupo das não
+## abertas (a tela aberta não reordena a lista quando o jogador lê uma)
+static func cartas_ordenadas(fixas := {}) -> Array:
+	var L := cartas().filter(func(g): return g is Dictionary)
+	L.sort_custom(func(a, b):
+		var na := not bool(a.get("lido", false)) or fixas.has(String(a.get("id", "")))
+		var nb := not bool(b.get("lido", false)) or fixas.has(String(b.get("id", "")))
+		if na != nb:
+			return na
+		return int(a.get("quando", 0)) > int(b.get("quando", 0)))
+	return L
+
+## quantas cartinhas da equipe ainda não foram abertas (o número na cartinha MENSAGENS do saguão)
+static func cartas_novas() -> int:
+	var n := 0
+	for g in cartas():
+		if g is Dictionary and not bool(g.get("lido", false)):
+			n += 1
+	return n
+
+static func _podar_cartas() -> void:
+	var L := _cartas_lista()
+	if L.size() <= MAX_CARTAS:
+		return
+	var velhas := L.filter(func(g): return not (g is Dictionary) or bool(g.get("lido", false)))
+	velhas.sort_custom(func(a, b): return int(a.get("quando", 0) if a is Dictionary else 0) < int(b.get("quando", 0) if b is Dictionary else 0))
+	while L.size() > MAX_CARTAS and not velhas.is_empty():
+		L.erase(velhas.pop_front())
+
+## primeira linha da carta (lista de MENSAGENS e tela CONTA BANIDA); o ajuste: o que entrou ou saiu
+static func eq_resumo(g: Dictionary) -> String:
+	if String(g.get("equipe", "")) == "ajuste":
+		return " · ".join(eq_ajuste(g))
+	var l := texto(g).strip_edges().split("\n", false)
+	return String(l[0]) if not l.is_empty() else ""
+
+## carta do correio da equipe (conta.gd correio_checar): vira cartinha em MENSAGENS; o ajuste de Moedas DZ e dinheiro
+## entra (ou sai, sem ficar negativo) na hora. Devolve false se essa carta já tinha chegado (não entra duas vezes)
 static func de_equipe(cid: String, c: Dictionary) -> bool:
 	cid = cid.strip_edges().left(48)
 	if cid == "":
 		return false
 	var id := "eq_" + cid
-	if _ids().has(id) or not achar(id).is_empty():
+	if _ids().has(id) or not carta(id).is_empty():
 		return false
 	var tipo := String(c.get("tipo", "msg"))
 	if not EQUIPE.has(tipo):
@@ -266,14 +341,14 @@ static func de_equipe(cid: String, c: Dictionary) -> bool:
 			din = int(P["coins"]) - b
 		g["dz"] = dz
 		g["din"] = din
-	lista().append(g)
+	_cartas_lista().append(g)
 	_ids().append(id)
-	_podar()
+	_podar_cartas()
 	return true
 
 ## o jogador abriu a cartinha da equipe (sai o NOVO); devolve true se mudou
 static func ler(id: String) -> bool:
-	var g := achar(id)
+	var g := carta(id)
 	if g.is_empty() or not equipe(g) or bool(g.get("lido", false)):
 		return false
 	g["lido"] = true

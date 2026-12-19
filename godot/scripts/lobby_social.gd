@@ -1,11 +1,15 @@
 ## Lobby — parte social: a equipe aparece no cenário (o personagem de cada um, com a roupa dele), com uma
 ## etiqueta embaixo de cada personagem (nome + nível) que abre o cartão do jogador: dados da conta, botão de
-## adicionar amigo (se ainda não é), expulsar (só o dono) e sair da equipe. Caixa de mensagens com aceitar/recusar,
-## lista de amigos (online primeiro) para convidar, adicionar amigo pelo ID e aviso no canto quando chega convite.
+## adicionar amigo (se ainda não é), expulsar (só o dono) e sair da equipe. Caixa de mensagens (cartinha MENSAGENS):
+## em cima as cartinhas da EQUIPE do jogo (mensagem, advertência, resposta do suporte, ajuste de moedas; presentes.gd),
+## que abrem a carta inteira (presentes_screen.gd no modo "cartas"); depois os avisos do jogo e os convites com
+## aceitar/recusar. Lista de amigos (online primeiro) para convidar, adicionar amigo pelo ID e aviso no canto quando
+## chega convite.
 extends Node
 
 const Outfit := preload("res://scripts/outfit.gd")
 const RANKS := preload("res://scripts/ranks.gd")
+const PR := preload("res://scripts/presentes.gd")
 ## parceiros atrás de mim (eu sempre na frente, no meio): 1 à esquerda, 2 à direita, 3 mais atrás à direita
 const SPOTS := [Vector3(-1.2, 0, -1.7), Vector3(1.4, 0, -1.7), Vector3(2.6, 0, -2.5)]
 const YEL := Color("ffc933")
@@ -331,9 +335,12 @@ func open_mail() -> void:
 func _fill_mail() -> void:
 	for c in _mail_list.get_children():
 		c.queue_free()
-	if soc.inbox.is_empty():
+	var cartas := PR.cartas_ordenadas()
+	if soc.inbox.is_empty() and cartas.is_empty():
 		DZUI.row(_mail_list, "Nenhuma mensagem", "")
 		return
+	for g in cartas:
+		_carta_row(_mail_list, g)
 	for e in soc.inbox:
 		var ev: Dictionary = e
 		if ev.k == "nt":                          # aviso do jogo: só dispensar
@@ -341,6 +348,66 @@ func _fill_mail() -> void:
 			continue
 		var txt := String(ev.n) + " te convidou para a equipe"
 		_action_row(_mail_list, ev.from, txt, func(): soc.accept(ev), func(): soc.refuse(ev))
+
+## cartinha da equipe na lista: ícone do tipo na cor dele, título, primeira linha do texto, hora e NOVO até abrir;
+## o toque abre a carta inteira
+func _carta_row(list: Control, g: Dictionary) -> void:
+	var id := String(g.get("id", ""))
+	var lido := bool(g.get("lido", false))
+	var col := PR.eq_cor(g)
+	var W: float = list.custom_minimum_size.x
+	var p := Panel.new()
+	p.custom_minimum_size = Vector2(0, 70)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(col.r, col.g, col.b, 0.13) if not lido else Color(1, 1, 1, 0.05)
+	sb.set_corner_radius_all(8)
+	sb.border_color = Color(col.r, col.g, col.b, 0.85) if not lido else Color(1, 1, 1, 0.12)
+	sb.border_width_left = 4
+	p.add_theme_stylebox_override("panel", sb)
+	list.add_child(p)
+	var av := DZUI.panel(p, Vector2(12, 11), Vector2(48, 48), Color(col.r * 0.22, col.g * 0.22, col.b * 0.22), 24, col)
+	DZUI.icon(av, PR.eq_icone(g), Vector2(10, 10), 28, col.lightened(0.35))
+	var dir := 110.0                                   # coluna da direita (hora e NOVO)
+	var t1 := DZUI.label(p, PR.eq_titulo(g), Vector2(74, 8), 18, Color.WHITE if not lido else Color(0.82, 0.84, 0.87), false, true)
+	t1.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	t1.clip_text = true
+	t1.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	t1.size = Vector2(W - 74 - dir, 26)
+	var t2 := DZUI.label(p, PR.eq_resumo(g), Vector2(74, 38), 15, col.lightened(0.3) if not lido else Color(0.62, 0.65, 0.7))
+	t2.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	t2.clip_text = true
+	t2.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	t2.size = Vector2(W - 74 - dir, 22)
+	var hl := DZUI.label(p, PR.quando_curto(int(g.get("quando", 0))), Vector2(W - dir, 9), 14, Color(0.66, 0.69, 0.74))
+	hl.size = Vector2(dir - 14, 20)
+	hl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	if not lido:
+		var nv := DZUI.panel(p, Vector2(W - 84, 36), Vector2(70, 24), RED, 12, Color(1, 0.6, 0.6, 0.8))
+		var nl := DZUI.label(nv, "NOVO", Vector2.ZERO, 13, Color.WHITE, false, true)
+		nl.size = nv.size
+		nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		nl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		DZUI.cabe(nl, 62)
+	DZUI.hit(p, func(): abrir_carta(id), "abrir")
+
+## a carta inteira da equipe (tela de PRESENTES no modo MENSAGENS, por cima da janela de mensagens)
+func abrir_carta(id: String) -> void:
+	if not is_instance_valid(lobby):
+		return
+	var ps: CanvasLayer = load("res://scripts/presentes_screen.gd").new()
+	ps.modo = "cartas"
+	ps.abrir = id
+	ps.camada = 21
+	ps.lobby = lobby
+	ps.ao_fechar = func():
+		if _mail_list and is_instance_valid(_mail_list):
+			_fill_mail()
+	lobby.add_child(ps)
+
+## chegou cartinha da equipe (conta.gd correio_novo): a janela de mensagens aberta mostra na hora
+func cartas_mudaram() -> void:
+	if _mail_list and is_instance_valid(_mail_list):
+		_fill_mail()
 
 func _action_row(list: Control, id: String, txt: String, ok: Callable, no: Callable) -> void:
 	var p := Panel.new()
