@@ -1,8 +1,11 @@
 ## RECARGA (tela cheia, separada da loja de itens): comprar Moedas DZ, dinheiro, PACOTES e OFERTAS (pagos em reais,
 ## com roupas e outros itens) para a conta do jogador.
+## OFERTAS também tem as promoções pagas com Moedas DZ: o CARTÃO DE TROCA DE NOME de 100 por 50 DZ (cada), num
+## anúncio grande com o preço de antes riscado e o -50%. O preço normal (100 DZ) fica na LOJA, aba ITENS (shop.gd).
 ## A conta é identificada pelo ID do jogo (DZ-XXXXXX), mostrado no cartão da esquerda junto com o nome.
 ## Usa o mesmo visual e os mesmos pacotes da loja (shop.gd): só o título e o menu da esquerda mudam.
-## Por enquanto nada é vendido de verdade: tocar em comprar mostra "EM BREVE" (PACOTES ainda não tem nada).
+## Por enquanto nada pago em reais é vendido de verdade: tocar em comprar mostra "EM BREVE" (PACOTES ainda não tem
+## nada). Os cartões (Moedas DZ) são vendidos de verdade e vão para Inventário > OUTROS > CARTÕES.
 extends "res://scripts/shop.gd"
 
 var start := "dz"
@@ -38,10 +41,12 @@ func _menu() -> void:
 	for e in [["of", "OFERTAS", "star", ""], ["pac", "PACOTES", "box", ""],
 			["dz", "MOEDAS DZ", "", "res://assets/ui/moeda_dz_loja.png"], ["din", "DINHEIRO", "", "res://assets/ui/dinheiro.png"]]:
 		var b := _aba(String(e[0]), String(e[1]), String(e[2]), String(e[3]), y, 58.0)
-		if e[0] == "of" and not OFFERS.is_empty():
-			var nv := DZUI.panel(b, Vector2(196, 6), Vector2(56, 20), RED, 4, Color(0, 0, 0, 0))
-			var nl := DZUI.label(nv, "NOVO", Vector2(8, -1), 15, Color.WHITE, true)
-			nl.size = Vector2(44, 20)
+		if e[0] == "of":
+			# a promoção do cartão está em OFERTAS: o desconto aparece no próprio botão
+			var nv := DZUI.panel(b, Vector2(194, 6), Vector2(60, 22), YEL, 4, Color(0, 0, 0, 0))
+			var nl := DZUI.label(nv, "-%d%%" % _promo_pct(), Vector2(0, -1), 17, INK_PROMO, true)
+			nl.size = Vector2(60, 22)
+			nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		y += 66.0
 
 # ---------------- OFERTAS: pacotes pagos em reais ----------------
@@ -51,22 +56,144 @@ func _menu() -> void:
 ## O cartão mostra o ícone do primeiro item, o nome, o que vem dentro e o preço em reais.
 const OFFERS := []
 
+const INK_PROMO := Color("1a1405")
+
 func _offers() -> void:
-	if OFFERS.is_empty():
-		_em_breve("star")
-		return
-	var sc := ScrollContainer.new()
-	sc.size = content.size
-	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	content.add_child(sc)
-	var gr := GridContainer.new()
-	gr.columns = 3
-	gr.add_theme_constant_override("h_separation", 16)
-	gr.add_theme_constant_override("v_separation", 16)
-	sc.add_child(gr)
-	var cw := (content.size.x - 2 * 16.0 - 10.0) / 3.0
-	for o in OFFERS:
-		_offer_card(gr, o, Vector2(cw, cw * 1.15))
+	var vb := _lista()
+	_secao(vb, "PROMOÇÃO · MOEDAS DZ", true)
+	_promo_cartao(vb)
+	if not OFFERS.is_empty():
+		var gr := GridContainer.new()
+		gr.columns = 3
+		gr.add_theme_constant_override("h_separation", 16)
+		gr.add_theme_constant_override("v_separation", 16)
+		vb.add_child(gr)
+		var cw := (content.size.x - 2 * 16.0 - 10.0) / 3.0
+		for o in OFFERS:
+			_offer_card(gr, o, Vector2(cw, cw * 1.15))
+	_fim(vb)
+
+# ---------------- cartões (Moedas DZ) ----------------
+static func _promo_pct() -> int:
+	return roundi(100.0 * (1.0 - float(CT.PRECO_PROMO) / float(CT.PRECO)))
+
+## (a compra do cartão, _comprar_cartao, fica na loja: shop.gd)
+
+## OFERTAS: o anúncio grande da promoção do cartão: a foto do cartão balançando com a estrela -50%, a etiqueta
+## PROMOÇÃO, o nome, DE 100 DZ riscado, POR 50 DZ CADA bem grande e o COMPRAR
+func _promo_cartao(vb: VBoxContainer) -> void:
+	var W := vb.custom_minimum_size.x
+	var H := 340.0
+	var b := Panel.new()
+	b.custom_minimum_size = Vector2(W, H)
+	var sb := _caixa(Color(0.13, 0.02, 0.03, 0.97), YEL, 14, 3)
+	sb.shadow_color = Color(1.0, 0.35, 0.1, 0.35)
+	sb.shadow_size = 14
+	b.add_theme_stylebox_override("panel", sb)
+	b.clip_contents = true
+	vb.add_child(b)
+	# fundo: brilho vermelho atrás do cartão e faixas diagonais
+	var deco := Control.new()
+	deco.set_anchors_preset(Control.PRESET_FULL_RECT)
+	deco.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(deco)
+	deco.draw.connect(func():
+		var x := -H
+		while x < W:
+			deco.draw_colored_polygon(PackedVector2Array([Vector2(x, H), Vector2(x + 30, H), Vector2(x + 30 + H, 0), Vector2(x + H, 0)]), Color(1, 0.8, 0.3, 0.035))
+			x += 84.0
+		deco.draw_rect(Rect2(W * 0.5 - 2, 24, 2, H - 48), Color(1, 1, 1, 0.08)))
+	_brilho_em(b, Rect2(-W * 0.04, -H * 0.1, W * 0.6, H * 1.2), Color(1.0, 0.22, 0.16, 0.6))
+	# o cartão, balançando de leve
+	var iw := W * 0.5 - 60.0
+	var img := TextureRect.new()
+	img.texture = load(CT.icone())
+	img.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	img.size = Vector2(iw, H - 70)
+	img.position = Vector2(30, 40)
+	img.pivot_offset = img.size * 0.5
+	img.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(img)
+	var fl := img.create_tween().set_loops()
+	fl.tween_property(img, "position:y", 30.0, 1.6).set_trans(Tween.TRANS_SINE)
+	fl.tween_property(img, "position:y", 44.0, 1.6).set_trans(Tween.TRANS_SINE)
+	# estrela do desconto no canto do cartão
+	var st := Control.new()
+	st.size = Vector2(118, 118)
+	st.position = Vector2(30 + iw - 104, 14)
+	st.pivot_offset = st.size * 0.5
+	st.rotation = deg_to_rad(-12)
+	st.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(st)
+	st.draw.connect(func():
+		var c := st.size * 0.5
+		var pts := PackedVector2Array()
+		for k in 32:
+			var r := 58.0 if k % 2 == 0 else 47.0
+			var a := TAU * k / 32.0
+			pts.append(c + Vector2(cos(a), sin(a)) * r)
+		st.draw_colored_polygon(pts, Color(1.0, 0.79, 0.2))
+		var p2 := PackedVector2Array()
+		for q in pts:
+			p2.append(c + (q - c) * 0.86)
+		st.draw_colored_polygon(p2, Color(0.86, 0.1, 0.1)))
+	var sl := DZUI.label(st, "-%d%%" % _promo_pct(), Vector2(0, 26), 40, Color.WHITE, true)
+	sl.size = Vector2(118, 60)
+	sl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sl.add_theme_color_override("font_outline_color", Color(0.35, 0.0, 0.0))
+	sl.add_theme_constant_override("outline_size", 8)
+	var pul := st.create_tween().set_loops()
+	pul.tween_property(st, "scale", Vector2.ONE * 1.1, 0.55).set_trans(Tween.TRANS_SINE)
+	pul.tween_property(st, "scale", Vector2.ONE, 0.55).set_trans(Tween.TRANS_SINE)
+	# coluna da direita
+	var x0 := W * 0.5 + 26.0
+	var cw := W - x0 - 28.0
+	var tag := DZUI.panel(b, Vector2(x0, 26), Vector2(10, 34), RED, 6, Color(1, 0.75, 0.3, 0.95))
+	DZUI.icon(tag, "fire", Vector2(10, 6), 22, YEL)
+	var tgl := DZUI.label(tag, "PROMOÇÃO", Vector2(38, 1), 24, Color.WHITE, true)
+	tag.size.x = 38 + tgl.get_minimum_size().x + 14
+	var nm := DZUI.label(b, CT.nome(), Vector2(x0, 70), 34, Color.WHITE, true)
+	DZUI.cabe(nm, cw, 0.6)
+	var ds := DZUI.label(b, "Troque o nome da sua conta uma vez.", Vector2(x0, 116), 17, Color(1, 1, 1, 0.72), false, true)
+	DZUI.cabe(ds, cw, 0.7)
+	# DE 100 DZ (riscado) e POR 50 DZ CADA
+	var de := DZUI.label(b, Game.t("DE %s DZ") % _fmt(CT.PRECO), Vector2(x0, 146), 30, Color(1, 1, 1, 0.5), true)
+	var risco := ColorRect.new()
+	risco.color = Color(1, 0.25, 0.22)
+	risco.size = Vector2(de.get_minimum_size().x + 10, 4)
+	risco.position = de.position + Vector2(-5, 21)
+	risco.pivot_offset = risco.size * 0.5
+	risco.rotation = deg_to_rad(-7)
+	risco.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(risco)
+	var por := DZUI.label(b, "POR", Vector2(x0, 200), 28, YEL, true)
+	var mx := x0 + por.get_minimum_size().x + 10
+	var moeda := TextureRect.new()
+	moeda.texture = load("res://assets/ui/moeda_dz_loja.png")
+	moeda.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	moeda.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	moeda.position = Vector2(mx, 184)
+	moeda.size = Vector2(62, 62)
+	moeda.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(moeda)
+	var pv := DZUI.label(b, _fmt(CT.PRECO_PROMO) + " DZ", Vector2(mx + 68, 176), 58, YEL, true)
+	pv.add_theme_color_override("font_outline_color", Color(0.3, 0.05, 0.0, 0.9))
+	pv.add_theme_constant_override("outline_size", 8)
+	DZUI.label(b, "CADA", Vector2(mx + 68 + pv.get_minimum_size().x + 10, 210), 20, Color(1, 1, 1, 0.7), true)
+	# COMPRAR
+	var bb := _btn(b, Vector2(x0, H - 84), Vector2(cw, 62), RED, Color(1, 0.6, 0.55, 0.9), 12)
+	bb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	DZUI.icon(bb, "shop", Vector2(18, 14), 34)
+	var bl := DZUI.label(bb, "COMPRAR", Vector2(0, 8), 34, Color.WHITE, true)
+	bl.size = Vector2(cw, 46)
+	bl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var n := CT.qtd()
+	if n > 0:
+		var tem := DZUI.label(b, Game.t("VOCÊ TEM %d") % n, Vector2(30, H - 34), 16, Color(1, 1, 1, 0.75), false, true)
+		tem.size = Vector2(iw, 24)
+	DZUI.hit(b, func(): _comprar_cartao(true), "abrir")
 
 func _offer_card(parent: Control, o: Dictionary, sz: Vector2) -> void:
 	var col: Color = RAR.get(String(o.get("rar", "epico")), RAR.epico)[1]

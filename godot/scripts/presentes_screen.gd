@@ -1,9 +1,10 @@
 ## PRESENTES (tela cheia, por cima do saguão; botão PRESENTE): o que o jogo deu para o jogador.
-##  - esquerda: as cartinhas (foto do item, título, hora em que chegou, NOVO piscando ou RESGATADO, dias do item
-##    temporário); a escolhida fica com a borda amarela;
+##  - esquerda: as cartinhas (foto do item, título, hora em que chegou, NOVO piscando, RESGATADO ou INDISPONÍVEL,
+##    dias do item temporário); a escolhida fica com a borda amarela;
 ##  - direita: a cartinha aberta, com o envelope e o selo, quem mandou, a mensagem, a hora em que chegou e o item em
-##    destaque (raios e brilho na cor da raridade, nome, raridade, tipo e por quanto tempo vale) com o RESGATAR;
-##    resgatado: a skin temporária mostra o tempo que falta, ao vivo, e o EQUIPAR;
+##    destaque (raios e brilho na cor da raridade, nome, raridade, tipo e por quanto tempo vale) com o RESGATAR e o
+##    prazo para resgatar (24 horas) contando ao vivo; passou o prazo sem resgatar: INDISPONÍVEL, sem botão;
+##    resgatado: a skin temporária mostra o tempo que falta, ao vivo, e o EQUIPAR; o cartão diz onde fica;
 ##  - em cima: voltar, título, quantos novos e RESGATAR TODOS (com 2 ou mais).
 ## Resgatar mostra o VOCÊ GANHOU (premio.gd): skin com EQUIPAR ou OK; caixa com ABRIR ou OK (caixa_tela.gd).
 ## Os presentes ficam em presentes.gd.
@@ -292,6 +293,7 @@ func _row(g: Dictionary) -> void:
 	var id := String(g.get("id", ""))
 	var it: Dictionary = g.get("item", {})
 	var pego := int(g.get("pego", 0)) > 0
+	var venceu := PR.vencido(g)
 	var sel := id == _sel
 	var col := PR.cor(it)
 	var r := Control.new()
@@ -311,22 +313,29 @@ func _row(g: Dictionary) -> void:
 	_img(th, PR.icone(it), Vector2(6, 6), Vector2(96, ROW_H - 32))
 	if pego:
 		th.modulate = Color(0.75, 0.75, 0.78)
+	elif venceu:
+		th.modulate = Color(0.5, 0.5, 0.52)
 	var d := PR.dias(it)
-	if d > 0 and not pego:
+	if d > 0 and not pego and not venceu:
 		var tp := _pill(th, Game.t("%d DIAS") % d, Vector2(0, 0), 12, Color(0.05, 0.04, 0.02, 0.85), AMBAR, Color(AMBAR.r, AMBAR.g, AMBAR.b, 0.7), 20.0)
 		tp.position = Vector2(54 - tp.size.x * 0.5, ROW_H - 20 - 24)
 	# textos
 	var tx := 130.0
 	var tw := W - tx - 12
-	var t1 := _lbl(r, String(g.get("titulo", "PRESENTE")), Vector2(tx, 10), 20, Color.WHITE if not pego else Color(0.8, 0.82, 0.85))
+	var apagado := pego or venceu
+	var t1 := _lbl(r, String(g.get("titulo", "PRESENTE")), Vector2(tx, 10), 20, Color.WHITE if not apagado else Color(0.8, 0.82, 0.85))
 	DZUI.cabe(t1, tw, 0.75)
-	var t2 := _lbl(r, PR.nome(it), Vector2(tx, 42), 15, col.lightened(0.25) if not pego else GREY, false, true)
+	var t2 := _lbl(r, PR.nome(it), Vector2(tx, 42), 15, col.lightened(0.25) if not apagado else GREY, false, true)
 	DZUI.cabe(t2, tw, 0.8)
 	DZUI.icon(r, "clock", Vector2(tx, 74), 16, GREY)
 	var lq := _lbl(r, PR.quando(int(g.get("quando", 0))), Vector2(tx + 22, 71), 14, GREY, false)
-	# NOVO piscando ou o certinho de resgatado (embaixo, à direita, na linha da hora)
+	# NOVO piscando, INDISPONÍVEL (o prazo acabou) ou o certinho de resgatado (embaixo, à direita, na linha da hora)
 	var dir := W - 34.0
-	if not pego:
+	if venceu:
+		var iv := _pill(r, "INDISPONÍVEL", Vector2.ZERO, 12, Color(0.2, 0.21, 0.24, 0.95), Color(0.72, 0.74, 0.78), Color(1, 1, 1, 0.2), 24.0)
+		iv.position = Vector2(W - iv.size.x - 10, ROW_H - 36)
+		dir = iv.position.x
+	elif not pego:
 		var nv := _pill(r, "NOVO", Vector2.ZERO, 13, RED, Color.WHITE, Color(1, 0.6, 0.6, 0.8), 24.0)
 		nv.position = Vector2(W - nv.size.x - 10, ROW_H - 36)
 		_pulse(nv)
@@ -367,6 +376,7 @@ func _show() -> void:
 	var it: Dictionary = g.get("item", {})
 	var col := PR.cor(it)
 	var pego := int(g.get("pego", 0)) > 0
+	var venceu := PR.vencido(g)
 	# papel da carta: escuro e quente, com a faixa vermelha e amarela no alto
 	var paper := _box(_letter, Vector2.ZERO, Vector2(W, H), Color(0.075, 0.058, 0.058, 0.97), 16, Color(1, 0.8, 0.5, 0.16), 1)
 	(paper.get_theme_stylebox("panel") as StyleBoxFlat).shadow_color = Color(0, 0, 0, 0.5)
@@ -440,8 +450,13 @@ func _show() -> void:
 				Vector2(cos(a + w), sin(a + w)) * 300.0]), Color(col.r, col.g, col.b, 0.09 if k % 2 == 0 else 0.05)))
 	rays.create_tween().set_loops().tween_property(rays, "rotation", TAU, 36.0).from(0.0)
 	var arma := String(it.get("tipo", "")) == "arma"
-	var isz := Vector2(minf(sw - 30, 470), 200) if arma else Vector2(190, 190)
+	var cartao := String(it.get("tipo", "")) == "cartao"
+	var isz := Vector2(minf(sw - 30, 470), 200) if arma else (Vector2(minf(sw - 30, 360), 210) if cartao else Vector2(190, 190))
 	var im := _img(paper, PR.icone(it), cc - isz * 0.5, isz)
+	if cartao:
+		im.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	if venceu:
+		im.modulate = Color(0.55, 0.55, 0.58)
 	var fl := im.create_tween().set_loops()
 	fl.tween_property(im, "position:y", im.position.y - 7, 1.5).set_trans(Tween.TRANS_SINE)
 	fl.tween_property(im, "position:y", im.position.y, 1.5).set_trans(Tween.TRANS_SINE)
@@ -461,7 +476,7 @@ func _show() -> void:
 	nm.add_theme_constant_override("outline_size", 6)
 	# chips: raridade, tipo e tempo
 	var chips := []
-	if arma or String(it.get("tipo", "")) == "caixa":
+	if arma or cartao or String(it.get("tipo", "")) == "caixa":
 		chips.append([String(PR.RAR_NOME.get(PR.rar(it), "")), Color(col.r, col.g, col.b, 0.2), col.lightened(0.3), col])
 	var tn := PR.tipo_nome(it)
 	if tn != "":
@@ -470,6 +485,10 @@ func _show() -> void:
 	var perm := arma and (d <= 0 or GS.bought(PR.skin(it)))
 	if pego:
 		chips.append(["RESGATADO", Color(VERDE.r, VERDE.g, VERDE.b, 0.18), VERDE.lightened(0.3), VERDE])
+	elif venceu:
+		chips.append(["INDISPONÍVEL", Color(1, 1, 1, 0.06), Color(0.72, 0.74, 0.78), Color(1, 1, 1, 0.22)])
+	elif cartao and d > 0:
+		chips.append([Game.t("VALE POR %d DIAS") % d, Color(AMBAR.r, AMBAR.g, AMBAR.b, 0.18), AMBAR.lightened(0.25), AMBAR])
 	elif arma:
 		if perm:
 			chips.append(["PARA SEMPRE", Color(VERDE.r, VERDE.g, VERDE.b, 0.18), VERDE.lightened(0.3), VERDE])
@@ -487,9 +506,35 @@ func _show() -> void:
 		px += p.size.x + 8
 	# botão (ou o que já foi resgatado)
 	var by := H - 96.0
-	if not pego:
+	if venceu:
+		# o prazo de 24 horas passou: continua aqui, mas não dá mais para resgatar
+		var ib := _box(paper, Vector2(sx + sw * 0.5 - 170, by), Vector2(340, 72), Color(0.16, 0.17, 0.19, 0.95), 4, Color(1, 1, 1, 0.16), 1)
+		var il := _lbl(ib, "INDISPONÍVEL", Vector2.ZERO, 34, Color(0.62, 0.64, 0.68))
+		il.size = ib.size
+		il.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		il.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		DZUI.cabe(il, ib.size.x - 24)
+		var vl := _lbl(paper, "O prazo de 24 horas para resgatar acabou.", Vector2(sx, by - 36), 16, GREY, false, true)
+		vl.size.x = sw
+		vl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		DZUI.cabe(vl, sw, 0.75)
+	elif not pego:
 		_big(paper, Vector2(sx + sw * 0.5 - 170, by), Vector2(340, 72), "RESGATAR", true, func(): _claim(_sel), true)
+		# o prazo para resgatar, contando; acabou com a tela aberta: a cartinha vira INDISPONÍVEL
+		var pl := _lbl(paper, "", Vector2(sx, by - 36), 16, AMBAR, false, true)
+		pl.size.x = sw
+		pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		var gid := String(g.get("id", ""))
+		TS.live(pl, func(): return PR.prazo_falta(PR.achar(gid)), func(t): return Game.t("RESGATE EM ATÉ %s") % t,
+			func():
+				if is_inside_tree() and not _busy:
+					_redo())
 	else:
+		if cartao:
+			var cl := _lbl(paper, "Use no Inventário: OUTROS > CARTÕES", Vector2(sx, ny + 92), 17, Color(0.85, 0.87, 0.9), false, true)
+			cl.size.x = sw
+			cl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			DZUI.cabe(cl, sw, 0.75)
 		if arma and not perm:
 			var sk2 := PR.skin(it)
 			var left := PR.falta(it)

@@ -1,7 +1,7 @@
 ## VOCÊ GANHOU: o item aparece no meio da tela com clarão, raios girando na cor da raridade, brilho e confete.
 ##  - Skin: EQUIPAR ou OK. Os dois guardam a skin no inventário (tela ARMAS); EQUIPAR já coloca na arma. Dá para
 ##    equipar e tirar depois, a qualquer hora.
-##  - Outros itens (dinheiro, Moedas DZ, caixa): só OK; dinheiro e moedas sobem contando.
+##  - Outros itens (dinheiro, Moedas DZ, caixa, cartão): só OK; dinheiro e moedas sobem contando.
 ##  - Fecha só pelos botões (os botões aparecem depois da animação, para um toque perdido não fechar sem ver).
 ## Uso: load("res://scripts/premio.gd").mostrar(tela, item, func(acao): ...)  (item como em presentes.gd;
 ## acao = "equipar" ou "ok")
@@ -139,7 +139,10 @@ func _monta() -> void:
 		im.texture = load(path)
 	im.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	im.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	var box := Vector2(560, 250) if String(item.get("tipo", "")) == "arma" else Vector2(250, 250)
+	var tipo := String(item.get("tipo", ""))
+	var box := Vector2(560, 250) if tipo == "arma" else (Vector2(440, 260) if tipo == "cartao" else Vector2(250, 250))
+	if tipo == "cartao":
+		im.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	im.size = box
 	im.position = c - box * 0.5
 	im.pivot_offset = box * 0.5
@@ -156,7 +159,7 @@ func _monta() -> void:
 	root.add_child(info)
 	var chips := []
 	var rr := PR.rar(item)
-	if String(item.get("tipo", "")) in ["arma", "caixa"]:
+	if String(item.get("tipo", "")) in ["arma", "caixa", "cartao"]:
 		chips.append([String(PR.RAR_NOME.get(rr, "")), Color(col.r, col.g, col.b, 0.22), col.lightened(0.3), col])
 	var tn := PR.tipo_nome(item)
 	if tn != "" and String(item.get("tipo", "")) != "din":
@@ -171,6 +174,8 @@ func _monta() -> void:
 		var ex := GS.excl_tag(PR.skin(item))
 		if ex != "":
 			chips.append([ex, Color(0.75, 0.06, 0.05, 0.35), Color(1.0, 0.72, 0.66), Color(0.95, 0.2, 0.14)])
+	elif tipo == "cartao" and PR.dias(item) > 0:
+		chips.append([Game.t("VALE POR %d DIAS") % PR.dias(item), Color(AMBAR.r, AMBAR.g, AMBAR.b, 0.2), AMBAR.lightened(0.25), AMBAR])
 	# os chips lado a lado, centralizados
 	var made := []
 	var total := 0.0

@@ -5,7 +5,8 @@
 ##  - SKINS: roupas (camisetas, shorts, calças e conjuntos) e acessórios: lendárias com Moedas DZ, o resto com dinheiro
 ##  - ARMAS: skins de arma (lendárias com Moedas DZ, pinturas comuns e raras com dinheiro)
 ##  - VEÍCULOS: skins de veículo e paraquedas (veh_skin.gd); tudo o que se compra vai para o inventário
-##  - a seção ITENS ainda não tem itens
+##  - ITENS: o CARTÃO DE TROCA DE NOME pelo preço normal (Moedas DZ, cartoes.gd); vai para Inventário > OUTROS >
+##    CARTÕES. A promoção dele (DE 100 POR 50) fica só nas OFERTAS da RECARGA
 ## Cartões: palco com o brilho da cor da raridade, etiqueta da raridade, nome e o preço numa pílula (ADQUIRIDO
 ## quando já é do jogador). As listas rolam passando o dedo em cima dos cartões (arrastar.gd).
 ## Pacotes de moedas e de dinheiro ainda não são vendidos de verdade: tocar em comprar mostra "EM BREVE".
@@ -36,6 +37,7 @@ const Nuvem := preload("res://scripts/nuvem.gd")
 const Conteudo := preload("res://scripts/conteudo.gd")
 const VS := preload("res://scripts/veh_skin.gd")
 const TS := preload("res://scripts/tempo_skin.gd")
+const CT := preload("res://scripts/cartoes.gd")
 const RAR := {
 	"lendario": ["LENDÁRIO", Color(1.0, 0.6, 0.12)],
 	"epico": ["ÉPICO", Color(0.66, 0.32, 1.0)],
@@ -237,6 +239,8 @@ func show_tab(k: String) -> void:
 		_vehicles()
 	elif k == "of" and has_method("_offers"):
 		call("_offers")
+	elif k == "item":
+		_itens()
 	elif k == "pac":
 		_em_breve("box")
 	else:
@@ -372,7 +376,8 @@ func _alt_larga(w: float) -> float:
 
 ## cartão de item à venda: palco com o brilho da raridade e a imagem, etiqueta da raridade em cima e, na faixa de
 ## baixo, nome e preço (ou ADQUIRIDO). o: nome, rar, img, preco, dz, own, buy (Callable), nuvem (o que a skin precisa
-## ter baixado), largo (cartão deitado, das lendárias) e tempo (Callable que recebe o rótulo do tempo que falta)
+## ter baixado), largo (cartão deitado, das lendárias), tempo (Callable que recebe o rótulo do tempo que falta) e mip
+## (foto diminuída com mipmaps: o cartão de troca de nome)
 func _item_card(parent: Control, sz: Vector2, o: Dictionary) -> Panel:
 	var rar := String(o.get("rar", "comum"))
 	var col: Color = RAR.get(rar, RAR.comum)[1]
@@ -388,6 +393,8 @@ func _item_card(parent: Control, sz: Vector2, o: Dictionary) -> Panel:
 	_brilho_em(c, Rect2(sz.x * 0.08, 0, sz.x * 0.84, ih), Color(col.r, col.g, col.b, 0.5))
 	var img := TextureRect.new()
 	img.texture = load(String(o.img))
+	if bool(o.get("mip", false)):
+		img.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	img.position = Vector2(10, 30)
@@ -514,7 +521,8 @@ func _ask_buy(id: String) -> void:
 	_buy_box(Outfit.info(id), "res://assets/outfit/%s_icone.png" % id, func(): return Outfit.buy(id), "skin", false, Conteudo.de_roupa(id))
 
 ## caixa de compra: imagem, nome, raridade, descrição, preço e COMPRAR / CANCELAR (buy devolve se comprou);
-## ids: o que a skin precisa ter baixado (a nuvem fica em cima da imagem; comprar não depende disso)
+## ids: o que a skin precisa ter baixado (a nuvem fica em cima da imagem; comprar não depende disso).
+## Promoção (it.de = o preço de antes): a etiqueta PROMOÇÃO -X% e o preço de antes riscado ao lado da raridade
 func _buy_box(it: Dictionary, icon: String, buy: Callable, back_tab: String, wide := false, ids := []) -> void:
 	if _buy:
 		_buy.queue_free()
@@ -535,6 +543,8 @@ func _buy_box(it: Dictionary, icon: String, buy: Callable, back_tab: String, wid
 	_brilho_em(box, ir, Color(col.r, col.g, col.b, 0.5))
 	var img := TextureRect.new()
 	img.texture = load(icon)
+	if bool(it.get("mip", false)):
+		img.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	img.position = ir.position
@@ -547,6 +557,18 @@ func _buy_box(it: Dictionary, icon: String, buy: Callable, back_tab: String, wid
 	var et := DZUI.panel(box, Vector2(tx, ty + 46), Vector2(10, 26), col.darkened(0.28), 6, Color(0, 0, 0, 0))
 	var etl := DZUI.label(et, String(RAR.get(String(it.get("rar", "comum")), RAR.comum)[0]), Vector2(10, 3), 15, Color.WHITE, false, true)
 	et.size.x = etl.get_minimum_size().x + 20
+	if it.has("de") and it.has("dz") and int(it.de) > int(it.dz):
+		var pct := roundi(100.0 * (1.0 - float(it.dz) / float(it.de)))
+		var pp := DZUI.panel(box, Vector2(et.position.x + et.size.x + 8, ty + 46), Vector2(10, 26), RED, 6, Color(1, 0.75, 0.3, 0.9))
+		var ppl := DZUI.label(pp, Game.t("PROMOÇÃO -%d%%") % pct, Vector2(10, 3), 15, Color.WHITE, false, true)
+		pp.size.x = ppl.get_minimum_size().x + 20
+		var de := DZUI.label(box, Game.t("DE %s DZ") % _fmt(int(it.de)), Vector2(pp.position.x + pp.size.x + 12, ty + 46), 19, Color(1, 1, 1, 0.55), false, true)
+		var risco := ColorRect.new()
+		risco.color = Color(1, 0.28, 0.25, 0.95)
+		risco.position = de.position + Vector2(-3, 12)
+		risco.size = Vector2(de.get_minimum_size().x + 6, 2.5)
+		risco.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		box.add_child(risco)
 	# descrição: no máximo 6 linhas (3 na caixa larga), para não passar por cima do preço
 	var d := DZUI.label(box, String(it.desc), Vector2(tx, ty + 84), 17 if not wide else 16, Color(1, 1, 1, 0.75))
 	d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -680,6 +702,44 @@ func _veh_card(parent: Control, kind: String, id: String, sz: Vector2) -> void:
 	_item_card(parent, sz, {"nome": String(it.name), "rar": String(it.get("rar", "comum")), "img": icon, "preco": int(it.price),
 		"dz": false, "own": VS.bought(kind, id), "nuvem": ["veiculo:%s:%s" % [kind, id]],
 		"buy": func(): _buy_box(it, icon, func(): return VS.buy(kind, id), "veic", false, ["veiculo:%s:%s" % [kind, id]])})
+
+# ---------------- ITENS: o cartão de troca de nome (Moedas DZ, cartoes.gd) ----------------
+## o cartão pelo preço normal, num cartão largo; quem já tem vê quantos tem
+func _itens() -> void:
+	var vb := _lista()
+	_secao(vb, "CARTÕES · MOEDAS DZ", true)
+	var gr := _grade(vb, 2)
+	var ww := _cw(2)
+	var o := {"nome": CT.nome(), "rar": CT.rar(), "img": CT.icone(), "preco": CT.PRECO, "dz": true, "own": false, "largo": true,
+		"mip": true, "tipo": "CARTÃO", "buy": func(): _comprar_cartao(false)}
+	var n := CT.qtd()
+	if n > 0:
+		o["tempo"] = func(tl: Label) -> void: tl.text = Game.t("VOCÊ TEM %d") % n
+	_item_card(gr, Vector2(ww, _alt_larga(ww)), o)
+	_fim(vb)
+
+## o que a caixa de compra mostra do cartão (com "de": o preço de antes, na promoção da RECARGA)
+func _info_cartao(preco: int, promo: bool) -> Dictionary:
+	var it := {"name": CT.nome(), "rar": CT.rar(), "dz": preco, "mip": true,
+		"desc": "Troque o nome da sua conta uma vez. O cartão fica no Inventário, em OUTROS > CARTÕES, e não vence."}
+	if promo:
+		it["de"] = CT.PRECO
+	return it
+
+## compra um cartão com Moedas DZ (vai para o inventário e não vence); false se faltam moedas
+func _compra_cartao(preco: int) -> bool:
+	var P: Dictionary = Game.profile
+	if int(P.get("dz", 0)) < preco:
+		return false
+	P["dz"] = int(P.get("dz", 0)) - preco
+	CT.add("nome", 0)
+	Game.save()
+	return true
+
+## promo: a promoção das OFERTAS (RECARGA, volta para lá); senão o preço normal da aba ITENS da loja
+func _comprar_cartao(promo: bool) -> void:
+	var preco: int = CT.PRECO_PROMO if promo else CT.PRECO
+	_buy_box(_info_cartao(preco, promo), CT.icone(), func(): return _compra_cartao(preco), "of" if promo else "item", true)
 
 func _say(t: String) -> void:
 	_toast_l.text = t

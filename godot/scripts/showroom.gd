@@ -18,6 +18,7 @@ const GunSkin := preload("res://scripts/gun_skin.gd")
 const HOLD := preload("res://scripts/hold.gd")
 const DZItems := preload("res://scripts/items.gd")
 const DZModels := preload("res://scripts/models.gd")
+const CN := preload("res://scripts/cartao_nome.gd")
 
 var vp: SubViewport
 var stage: Node3D          # o que fica em cima da plataforma (gira)
@@ -58,6 +59,11 @@ var _wfx: MeshInstance3D
 var _wsc := 1.0
 var _insp: Tween
 var _insp_on := false
+# CARTÕES: o cartão flutuando e balançando devagar; arrastar gira, e solto ele volta a ficar de frente
+var _cpiv: Node3D
+var _ct := 0.0
+var _cdrag := 0.0                  # quando arrastou por último (s)
+const CARD_Y := 1.0
 const EYE := Vector3(0.0, 1.55, 1.0)     # olho na mira só da arma (em cima da plataforma, olhando para os alvos)
 const ALVO_Y := 1.55                      # altura do miolo dos alvos
 
@@ -404,6 +410,30 @@ func show_weapon(w: String, skin: String) -> void:
 	stage.rotation.y = 0.0
 	var rad := bb.size.z * sc * 0.5
 	_frame(Vector3(0, piv.position.y, 0), rad, bb.size.y * sc + 0.45, rad)
+
+## CARTÕES (inventário): o cartão 3D (cartao_nome.gd) de frente para a câmera, flutuando em cima da plataforma e
+## balançando devagar; arrastar gira, e solto ele volta a ficar de frente
+func show_card(_tipo := "nome") -> void:
+	_unarm(true)
+	_insp_stop()
+	if item and is_instance_valid(item):
+		item.queue_free()
+	kind = "cartao"
+	ch.visible = false
+	var holder := Node3D.new()
+	var piv := Node3D.new()
+	piv.position = Vector3(0, CARD_Y, 0)
+	piv.add_child(CN.modelo(self))
+	holder.add_child(piv)
+	stage.add_child(holder)
+	item = holder
+	_cpiv = piv
+	_ct = 0.0
+	_cdrag = -10.0
+	_auto = false
+	_spin = 0.0
+	stage.rotation.y = 0.0
+	_frame(Vector3(0, CARD_Y, 0), CN.W * 0.62, CN.H * 1.6, 0.9)
 
 ## TELA ARMAS: o personagem do jogador segurando a arma (com a skin): arma baixa cruzando o corpo, como parado na
 ## partida; arrastar gira. Na mira (set_sight) a câmera vai para o olho dele e ele mira pela alça e massa.
@@ -844,6 +874,7 @@ func _insp_stop() -> void:
 func turn(dx: float) -> void:
 	_spin += dx * 0.01
 	_auto = false
+	_cdrag = _ct
 
 func play_emote(id: String) -> void:
 	var E: Dictionary = load("res://scripts/emotes.gd").LIST.get(id, {})
@@ -869,6 +900,12 @@ func _process(dt: float) -> void:
 	else:
 		if _auto:
 			_spin += dt * 0.35
+		if kind == "cartao" and _cpiv and is_instance_valid(_cpiv):
+			_ct += dt
+			if _ct - _cdrag > 2.0:                   # solto: volta devagar a ficar de frente
+				_spin = lerp_angle(_spin, roundf(_spin / TAU) * TAU, minf(1.0, dt * 1.6))
+			_cpiv.rotation = Vector3(sin(_ct * 0.8) * 0.05 - 0.04, sin(_ct * 0.5) * 0.3, sin(_ct * 0.65) * 0.025)
+			_cpiv.position.y = CARD_Y + sin(_ct * 1.2) * 0.03
 		stage.rotation.y = lerp_angle(stage.rotation.y, _spin, minf(1.0, dt * 10.0))
 	_pose(dt)
 	if sight:

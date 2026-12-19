@@ -2,15 +2,22 @@
 ## (presentes_screen.gd, botão PRESENTE do saguão) com a mensagem, a foto do item, a hora em que chegou e, se o item
 ## for temporário, por quanto tempo vale.
 ##  - Ficam em Game.profile["presentes"] (vão junto com o perfil para a nuvem da conta):
-##    {"id", "de", "titulo", "texto", "quando" (hora em que chegou), "item": {...}, "pego" (hora do resgate; 0 = falta)}
+##    {"id", "de", "titulo", "texto", "quando" (hora em que chegou), "prazo" (até quando dá para resgatar), "item": {...},
+##     "pego" (hora do resgate; 0 = falta)}
 ##    item: {"tipo": "arma", "id": skin de gun_skin.gd, "dias": N (0 = para sempre)}
 ##          {"tipo": "din", "n": dinheiro} | {"tipo": "dz", "n": Moedas DZ} | {"tipo": "caixa", "id": tipo da caixa (caixas.gd)}
-##    A caixa resgatada vai para o inventário e aparece com ABRIR ou OK (caixa_tela.gd).
+##          {"tipo": "cartao", "id": tipo do cartão (cartoes.gd), "dias": N (vale N dias depois de resgatado)}
+##    A caixa resgatada vai para o inventário e aparece com ABRIR ou OK (caixa_tela.gd); o cartão vai para
+##    Inventário > OUTROS > CARTÕES.
+##  - Prazo: todo presente tem 24 horas para ser resgatado. Passou sem resgatar, a cartinha continua na lista, mas
+##    INDISPONÍVEL (não dá mais para resgatar). Os que já estavam esperando quando o prazo começou a existir ganham
+##    24 horas a partir daí.
 ##  - dar(): manda um presente. Os que só chegam uma vez por conta (boas-vindas) ficam anotados em
 ##    Game.profile["presentes_ids"], então não chegam de novo nem depois de a cartinha sair da lista.
-##  - checar() (o saguão chama): entrega as boas-vindas e o presente do dia.
+##  - checar() (o saguão chama): entrega as boas-vindas, o cartão de troca de nome e o presente do dia.
 ##    Boas-vindas: M4 LABAREDA por 28 dias, uma vez para toda conta (agradecimento e parabéns).
-##    Presente do dia: +20 de dinheiro, uma cartinha por dia; a de um dia que passou sem ser aberta some.
+##    Cartão de troca de nome: uma vez para toda conta (as que já existiam também); resgatado, vale 10 dias.
+##    Presente do dia: +20 de dinheiro, uma cartinha por dia (a que não foi resgatada fica INDISPONÍVEL).
 ##  - Skin de arma temporária ganha aqui: Game.profile["gun_temp"] = {skin: até quando vale} (gun_skin.gd temp_until).
 ##    Ganhar de novo soma os dias no que falta.
 extends RefCounted
@@ -19,14 +26,20 @@ const TS = preload("res://scripts/tempo_skin.gd")
 const GS = preload("res://scripts/gun_skin.gd")
 const BP = preload("res://scripts/battle_pass.gd")
 const CX = preload("res://scripts/caixas.gd")
+const CT = preload("res://scripts/cartoes.gd")
 
 const MAX := 40          # cartinhas guardadas (as mais antigas já resgatadas saem primeiro)
 const DIA := 86400
+const PRAZO := 86400     # tempo para resgatar cada presente (24 horas)
 
 ## {nome} vira o nome do jogador na hora de mostrar
 const BOAS_VINDAS := {"id": "boas_vindas", "de": "EQUIPE DEADZONE", "titulo": "BEM-VINDO AO DEADZONE!",
 	"texto": "Parabéns, {nome}! Sua conta está pronta e a zona agora também é sua. Muito obrigado por fazer parte do DEADZONE: é por jogadores como você que o jogo existe. Para começar com estilo, preparamos um presente especial. Boa sorte e boas partidas!",
 	"item": {"tipo": "arma", "id": "m4_labareda", "dias": 28}}
+
+const CARTAO_NOME := {"id": "cartao_nome", "de": "EQUIPE DEADZONE", "titulo": "CARTÃO DE TROCA DE NOME",
+	"texto": "{nome}, este cartão é seu! Com ele você troca o nome da sua conta uma vez: resgate e use no Inventário, em OUTROS > CARTÕES. Depois de resgatado, ele vale por 10 dias.",
+	"item": {"tipo": "cartao", "id": "nome", "dias": 10}}
 
 const DO_DIA := {"de": "EQUIPE DEADZONE", "titulo": "PRESENTE DO DIA",
 	"texto": "Que bom ver você de novo, {nome}! Todo dia que você entra no jogo tem um presente esperando aqui. Volte amanhã para pegar o próximo.",
@@ -49,16 +62,30 @@ static func _ids() -> Array:
 		P["presentes_ids"] = []
 	return P["presentes_ids"]
 
-## as cartinhas, a mais nova primeiro (as que faltam resgatar antes das já resgatadas)
+## as cartinhas, a mais nova primeiro (as que ainda dá para resgatar antes das resgatadas e das indisponíveis)
 static func ordenada() -> Array:
 	var L := lista().filter(func(g): return g is Dictionary)
 	L.sort_custom(func(a, b):
-		var pa := int(a.get("pego", 0)) > 0
-		var pb := int(b.get("pego", 0)) > 0
+		var pa := not pode_pegar(a)
+		var pb := not pode_pegar(b)
 		if pa != pb:
 			return pb
 		return int(a.get("quando", 0)) > int(b.get("quando", 0)))
 	return L
+
+## o prazo para resgatar passou sem resgate (a cartinha fica INDISPONÍVEL)
+static func vencido(g: Dictionary) -> bool:
+	return int(g.get("pego", 0)) <= 0 and int(g.get("prazo", 0)) > 0 and TS.now() >= int(g.get("prazo", 0))
+
+## ainda dá para resgatar
+static func pode_pegar(g: Dictionary) -> bool:
+	return int(g.get("pego", 0)) <= 0 and not vencido(g)
+
+## segundos que faltam para o prazo de resgatar acabar (0 = já acabou ou já foi resgatado)
+static func prazo_falta(g: Dictionary) -> int:
+	if int(g.get("pego", 0)) > 0:
+		return 0
+	return maxi(0, int(g.get("prazo", 0)) - TS.now())
 
 static func achar(id: String) -> Dictionary:
 	for g in lista():
@@ -66,11 +93,11 @@ static func achar(id: String) -> Dictionary:
 			return g
 	return {}
 
-## quantas faltam resgatar (o número no botão PRESENTE)
+## quantas ainda dá para resgatar (o número no botão PRESENTE)
 static func novos() -> int:
 	var n := 0
 	for g in lista():
-		if g is Dictionary and int(g.get("pego", 0)) <= 0:
+		if g is Dictionary and pode_pegar(g):
 			n += 1
 	return n
 
@@ -81,6 +108,7 @@ static func dar(p: Dictionary, unico := true) -> bool:
 		return false
 	var g := p.duplicate(true)
 	g["quando"] = TS.now()
+	g["prazo"] = int(g.quando) + PRAZO
 	g["pego"] = 0
 	lista().append(g)
 	if unico:
@@ -92,7 +120,7 @@ static func _podar() -> void:
 	var L := lista()
 	if L.size() <= MAX:
 		return
-	var velhos := L.filter(func(g): return g is Dictionary and int(g.get("pego", 0)) > 0)
+	var velhos := L.filter(func(g): return g is Dictionary and not pode_pegar(g))
 	velhos.sort_custom(func(a, b): return int(a.get("quando", 0)) < int(b.get("quando", 0)))
 	while L.size() > MAX and not velhos.is_empty():
 		L.erase(velhos.pop_front())
@@ -105,19 +133,21 @@ static func _podar() -> void:
 static func hoje() -> String:
 	return Time.get_date_string_from_system()
 
-## boas-vindas (só conta cadastrada: no celular não se joga sem conta) e o presente do dia; devolve true se mudou
+## boas-vindas e cartão de troca de nome (só conta cadastrada: no celular não se joga sem conta) e o presente do dia;
+## devolve true se mudou
 static func checar() -> bool:
 	var mudou := false
+	# os que já esperavam antes de existir o prazo: 24 horas a partir de agora
+	for g in lista():
+		if g is Dictionary and int(g.get("pego", 0)) <= 0 and int(g.get("prazo", 0)) <= 0:
+			g["prazo"] = TS.now() + PRAZO
+			mudou = true
 	if _tem_conta() and dar(BOAS_VINDAS):
 		mudou = true
-	# presente do dia: o de um dia que passou sem ser aberto some; o de hoje chega se ainda não veio
+	if _tem_conta() and dar(CARTAO_NOME):
+		mudou = true
+	# presente do dia: o de hoje chega se ainda não veio (o de um dia que passou sem ser aberto fica INDISPONÍVEL)
 	var dia := hoje()
-	var L := lista()
-	for g in L.duplicate():
-		if g is Dictionary and String(g.get("id", "")).begins_with("dia_") and int(g.get("pego", 0)) <= 0 \
-				and String(g.get("id", "")) != "dia_" + dia:
-			L.erase(g)
-			mudou = true
 	# quem pegou o presente diário antigo hoje (janela que existia antes) não ganha outro no mesmo dia
 	if String(Game.profile.get("gift_day", "")) != dia:
 		var d := DO_DIA.duplicate(true)
@@ -138,7 +168,7 @@ static func _tem_conta() -> bool:
 ## entrega o item da cartinha; devolve o item (vazio se não deu: já pego ou não existe)
 static func pegar(id: String) -> Dictionary:
 	var g := achar(id)
-	if g.is_empty() or int(g.get("pego", 0)) > 0:
+	if g.is_empty() or not pode_pegar(g):
 		return {}
 	var it: Dictionary = g.get("item", {})
 	var P: Dictionary = Game.profile
@@ -151,6 +181,8 @@ static func pegar(id: String) -> Dictionary:
 			CX.add(String(it.get("id", "comum")))
 		"arma":
 			_ganhar_arma(String(it.get("id", "")), int(it.get("dias", 0)))
+		"cartao":
+			CT.add(String(it.get("id", "nome")), int(it.get("dias", 0)))
 	g["pego"] = TS.now()
 	if String(g.get("id", "")).begins_with("dia_"):
 		P["gift_day"] = hoje()
@@ -164,7 +196,7 @@ static func _ganhar_arma(sk: String, dias: int) -> void:
 static func pegar_todos() -> Array:
 	var out := []
 	for g in ordenada():
-		if int(g.get("pego", 0)) <= 0:
+		if pode_pegar(g):
 			var it := pegar(String(g.get("id", "")))
 			if not it.is_empty():
 				out.append(it)
@@ -184,6 +216,8 @@ static func nome(it: Dictionary) -> String:
 			return Game.t("%s MOEDAS DZ") % BP._num(int(it.get("n", 0)))
 		"caixa":
 			return String(CX.info(String(it.get("id", ""))).get("nome", "CAIXA")).to_upper()
+		"cartao":
+			return CT.nome(String(it.get("id", "nome")))
 	return "PRESENTE"
 
 static func tipo_nome(it: Dictionary) -> String:
@@ -196,6 +230,8 @@ static func tipo_nome(it: Dictionary) -> String:
 			return "MOEDAS DZ"
 		"caixa":
 			return "CAIXA"
+		"cartao":
+			return "CARTÃO"
 	return ""
 
 static func icone(it: Dictionary) -> String:
@@ -208,6 +244,8 @@ static func icone(it: Dictionary) -> String:
 			return "res://assets/ui/moeda_dz_loja.png"
 		"caixa":
 			return String(CX.info(String(it.get("id", "comum"))).get("img", BP.box_icon("comum")))
+		"cartao":
+			return CT.icone(String(it.get("id", "nome")))
 	return ""
 
 static func rar(it: Dictionary) -> String:
@@ -218,14 +256,16 @@ static func rar(it: Dictionary) -> String:
 			return "lendario"
 		"caixa":
 			return String(CX.info(String(it.get("id", "comum"))).get("rar", "comum"))
+		"cartao":
+			return CT.rar(String(it.get("id", "nome")))
 	return "raro"
 
 static func cor(it: Dictionary) -> Color:
 	return RAR_COL.get(rar(it), RAR_COL.raro)
 
-## dias que o item vale (0 = para sempre ou não é item que vence)
+## dias que o item vale (0 = para sempre ou não é item que vence); o cartão: dias depois de resgatado
 static func dias(it: Dictionary) -> int:
-	return int(it.get("dias", 0)) if String(it.get("tipo", "")) == "arma" else 0
+	return int(it.get("dias", 0)) if String(it.get("tipo", "")) in ["arma", "cartao"] else 0
 
 ## skin desta cartinha ("" se não é skin)
 static func skin(it: Dictionary) -> String:

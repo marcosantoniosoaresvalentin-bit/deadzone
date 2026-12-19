@@ -21,7 +21,8 @@
 ## Nome: não pode repetir o de outro jogador. nomes/<chave> no Firestore diz de quem é cada nome (chave = o nome em
 ## minúsculas e sem acento, então "Lobão" e "lobao" são o mesmo nome); o documento só é criado se ninguém tiver
 ## criado antes. Conta antiga, sem nome registrado, escolhe um antes de entrar. O dado da tela sorteia nomes livres.
-## Depois do cadastro o nome não muda mais (Perfil e Configurações só mostram); só fica livre se a conta for excluída.
+## Depois do cadastro o nome só muda com o CARTÃO DE TROCA DE NOME (inventário, trocar_nome: reserva o novo e solta o
+## antigo); Perfil e Configurações só mostram. O nome fica livre se a conta for excluída ou trocar de nome.
 ## Se a janela do Google falhar, o motivo (número do erro do Google) aparece no jogo; o navegador nunca abre sozinho.
 ## Entrar pelo navegador: o jogo sorteia um código e abre a página de login (site/entrar.html, no GitHub Pages) com
 ## ele. A pessoa entra com o Google lá e a página grava o "refresh token" da conta em entrada/<código> no Firestore.
@@ -115,6 +116,7 @@ var _mqtt_t := -100.0      # último aviso do MQTT que fez conferir
 var _avisar := false       # falta avisar pelo MQTT que este celular entrou
 var _erros_senha := 0
 var _senha_ate := 0.0      # muitas senhas erradas: espera até aqui
+var _trocando := false     # trocando o nome com o cartão (trocar_nome)
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -923,6 +925,66 @@ func registrar_nome(nm: String) -> String:
 	enviar()
 	return ""
 
+## CARTÃO DE TROCA DE NOME (troca_nome.gd): reserva o nome novo, solta o antigo e troca o nome da conta. Devolve ""
+## quando deu certo, ou o aviso para mostrar embaixo do campo. Só mudar acento ou maiúsculas (a mesma chave) não
+## precisa reservar nada. Computador sem conta (testes): só troca o nome aqui
+func trocar_nome(nm: String) -> String:
+	nm = nm.strip_edges()
+	var inv := nome_invalido(nm)
+	if inv != "":
+		return inv
+	if nm == String(Game.profile.get("name", "")):
+		return "Esse já é o seu nome."
+	if _trocando or estado != "":
+		return "Aguarde…"
+	var ch := chave_de(nm)
+	var velha := String(dados.get("chave", ""))
+	if not logado():
+		if OS.has_feature("mobile"):
+			return "Entre na sua conta para trocar o nome."
+		_nome_novo(nm, ch)
+		return ""
+	_trocando = true
+	if ch != velha:
+		var res := await _reservar(nm)
+		if res != "ok":
+			_trocando = false
+			return _aviso_nome(res)
+	_nome_novo(nm, ch)
+	_trocando = false
+	if velha != "" and velha != ch:
+		dados["soltar"] = velha
+		_gravar()
+		_soltar_nome()              # o nome antigo fica livre para os outros (sem internet: tenta de novo depois)
+	return ""
+
+func _nome_novo(nm: String, ch: String) -> void:
+	_aplicando = true
+	Game.profile["name"] = nm
+	load("res://scripts/lang.gd").nome(nm)    # o próprio nome não se traduz
+	Game.save()
+	_aplicando = false
+	if logado():
+		dados["chave"] = ch
+		dados["sujo"] = true
+		_gravar()
+	mudou.emit()
+	enviar()
+
+## apaga nomes/<nome antigo> (trocou de nome com o cartão); não deu, fica anotado para tentar no próximo envio
+func _soltar_nome() -> void:
+	var ch := String(dados.get("soltar", ""))
+	if ch == "" or ch == String(dados.get("chave", "")) or not logado():
+		dados.erase("soltar")
+		return
+	var idt := await _id_token()
+	if idt == "":
+		return
+	var r := await _http(_fs + "nomes/" + ch, HTTPClient.METHOD_DELETE, _auth(idt))
+	if (int(r.code) == 200 or int(r.code) == 404) and String(dados.get("soltar", "")) == ch:
+		dados.erase("soltar")
+		_gravar()
+
 static func _aviso_nome(res: String) -> String:
 	if res == "existe":
 		return "Esse nome já existe. Escolha outro."
@@ -1120,6 +1182,8 @@ func enviar(perfil := true) -> void:
 		nuvem = "salvo"
 		if bool(dados.get("sujo", false)):
 			_envio = _agora() + atraso
+		if String(dados.get("soltar", "")) != "":
+			_soltar_nome()                 # nome antigo (troca de nome) que ficou preso sem internet
 	else:
 		if int(r.code) == 401 or int(r.code) == 403:
 			_idt = ""                      # token recusado: pega outro na próxima

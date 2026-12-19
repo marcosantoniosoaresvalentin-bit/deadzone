@@ -3,7 +3,8 @@
 ##  - esquerda: categorias em sanfona — ROUPAS (Conjuntos, Camisas, Calças, Calçados), ACESSÓRIOS (Óculos,
 ##    Máscaras, Mochilas), VEÍCULOS (skins de Avião, Helicóptero, Moto, Carro, Planador e Paraquedas: o veículo
 ##    aparece no meio, girando, no lugar do personagem) e OUTROS (Caixas: as do passe ficam guardadas aqui, com a
-##    quantidade, e ABRIR dá o dinheiro; Cartões). Tocar numa delas só abre embaixo
+##    quantidade, e ABRIR dá o dinheiro; Cartões: o cartão de troca de nome aparece em 3D no meio, e USAR abre a
+##    janelinha do nome novo, troca_nome.gd; o do presente mostra quanto tempo falta para sumir). Tocar numa delas só abre embaixo
 ##    a lista das seções (uma aberta por vez: abrir outra fecha a que estava; tocar de novo fecha). Os itens só
 ##    aparecem à direita depois de escolher a seção, e só os dela. GESTOS (emotes da roda) e PET não têm seções:
 ##    abrem direto;
@@ -22,6 +23,7 @@ const VS := preload("res://scripts/veh_skin.gd")
 const TS := preload("res://scripts/tempo_skin.gd")
 const BP := preload("res://scripts/battle_pass.gd")
 const CX := preload("res://scripts/caixas.gd")
+const CT := preload("res://scripts/cartoes.gd")
 const Nuvem := preload("res://scripts/nuvem.gd")
 const Conteudo := preload("res://scripts/conteudo.gd")
 const RED := Color(0.86, 0.12, 0.12)
@@ -424,6 +426,23 @@ func items() -> Array:
 			for b in CX.lista():
 				out.append({"id": "cx:" + String(b.k), "kind": "caixa", "box": String(b.k), "name": String(b.nome), "qty": int(b.n),
 					"desc": String(b.desc), "rar": String(b.rar), "icon": String(b.img), "on": false})
+		elif sub == "cartao":
+			# cartões (cartoes.gd): o que vence numa carta própria com o tempo contando; os que não vencem juntos, com
+			# quantos tem
+			var i := 0
+			for g in CT.grupos():
+				var t := String(g.t)
+				var ate := int(g.ate)
+				var e := {"id": "ct:%s:%d:%d" % [t, ate, i], "kind": "cartao", "ct": t, "ate": ate, "name": CT.nome(t),
+					"desc": CT.desc(t), "rar": CT.rar(t), "icon": CT.icone(t), "on": false}
+				if ate > 0:
+					e["tmp"] = TS.fmt(ate - TS.now())
+					e["left"] = func() -> int: return ate - TS.now()
+					e["tmp_txt"] = "Some em %s se não for usado. "
+				else:
+					e["qty"] = int(g.n)
+				out.append(e)
+				i += 1
 	elif cat == "gest":
 		var wh := EM.wheel()
 		for id in EM.owned():
@@ -472,7 +491,8 @@ func _fill() -> void:
 				sel = e.id
 				break
 		if cat == "outros" and sel == "":
-			sel = L[0].id            # caixas: já fica uma escolhida (o ABRIR aparece direto)
+			sel = L[0].id            # caixas e cartões: já fica um escolhido (o ABRIR / USAR aparece direto)
+	_card_show()
 	if cat == "veic":
 		var e := _cur()
 		if e.is_empty() and not L.is_empty():
@@ -518,6 +538,8 @@ func _card(e: Dictionary, size: Vector2) -> void:
 	glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var img := TextureRect.new()
 	img.texture = load(String(e.icon))
+	if e.kind == "cartao":
+		img.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS    # a foto do cartão diminuída fica lisa
 	img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	img.position = Vector2(10, 10)
@@ -652,6 +674,8 @@ func _pick(e: Dictionary) -> void:
 			Outfit.apply_pants(show.ch, String(st.bottom))
 		elif e.kind == "veh":
 			_veh_show(String(e.vk), String(e.skin))
+		elif e.kind == "cartao":
+			_veh_show("cartao", String(e.ct))
 	_refresh_cards()
 	_foot_draw()
 
@@ -701,11 +725,15 @@ func _foot_draw() -> void:
 	info.clip_contents = true
 	if e.has("left"):
 		var desc := String(e.desc)
+		var tt := String(e.get("tmp_txt", "Temporária: some em %s. "))
 		d.add_theme_color_override("font_color", YEL)
-		TS.live(d, e.left, func(t: String) -> String: return Game.t("Temporária: some em %s. ") % t + Game.t(desc))
+		TS.live(d, e.left, func(t: String) -> String: return Game.t(tt) % t + Game.t(desc))
 	if e.kind == "caixa":
 		var bk := String(e.box)
 		_big_btn(Vector2(w - 284, 0), Vector2(284, 76), "ABRIR", true, func(): _open_box(bk))
+		return
+	if e.kind == "cartao":
+		_big_btn(Vector2(w - 284, 0), Vector2(284, 76), "USAR CARTÃO", true, func(): _usar_cartao(e), "confirmar")
 		return
 	var on: bool = e.on
 	if e.kind == "pet" or (e.kind == "veh" and on):
@@ -740,6 +768,34 @@ func _open_box(r: String) -> void:
 		if CX.qtd(r) <= 0:
 			sel = ""
 		_fill())
+
+## CARTÃO DE TROCA DE NOME: USAR abre a janelinha do nome novo por cima do inventário (troca_nome.gd); trocou, o
+## cartão já foi gasto: a lista e o nome do saguão se atualizam
+func _usar_cartao(e: Dictionary) -> void:
+	if _closing or has_meta("trocando") or String(e.get("ct", "")) != "nome":
+		return
+	set_meta("trocando", true)
+	var tn: Control = load("res://scripts/troca_nome.gd").new()
+	tn.tipo = String(e.ct)
+	tn.ate = int(e.ate)
+	tn.fechou.connect(func(trocou: bool):
+		remove_meta("trocando")
+		if trocou:
+			if lobby and lobby.has_method("_refresh"):
+				lobby._refresh()                       # nome no saguão
+			sel = ""
+			_fill())
+	root.add_child(tn)
+
+## CARTÕES: o cartão escolhido aparece em 3D no meio (sem nenhum, volta o personagem)
+func _card_show() -> void:
+	if cat != "outros" or sub != "cartao":
+		return
+	var e := _cur()
+	if e.is_empty():
+		_veh_show("", "")
+	else:
+		_veh_show("cartao", String(e.ct))
 
 func _big_btn(pos: Vector2, size: Vector2, text: String, hot: bool, cb: Callable, som := "toque") -> void:
 	var b := Panel.new()
@@ -859,10 +915,15 @@ func _tmp_done() -> void:
 		var c := _cur()
 		if cat == "veic" and not c.is_empty():
 			_veh_show(String(c.vk), String(c.skin))
+		if cat == "outros":
+			var L := items()
+			if _cur().is_empty() and not L.is_empty():
+				sel = L[0].id
+			_card_show()                      # cartão que venceu: some da vitrine também
 	_refresh_cards()
 	_foot_draw()
 
-## VEÍCULOS: o veículo escolhido aparece sozinho na vitrine (kind "" = volta o personagem)
+## VEÍCULOS: o veículo escolhido aparece sozinho na vitrine (kind "" = volta o personagem; "cartao" = o cartão 3D)
 var _veh_key := ""
 func _veh_show(kind: String, skin: String) -> void:
 	if show == null:
@@ -873,6 +934,8 @@ func _veh_show(kind: String, skin: String) -> void:
 	_veh_key = key
 	if kind == "":
 		show.show_char()
+	elif kind == "cartao":
+		show.show_card(skin)
 	else:
 		show.show_vehicle(kind, skin)
 
