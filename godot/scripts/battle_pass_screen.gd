@@ -1,7 +1,9 @@
 ## PASSE DE BATALHA (tela cheia, por cima do lobby). Regras em battle_pass.gd, itens em battle_pass_seasons.gd.
 ##  - topo: temporada, tempo até acabar, Moedas DZ, nível atual e X;
 ##  - ZONE PASS (grátis, ciano) em cima e DEAD PASS (pago, dourado e vermelho) embaixo: uma fileira de
-##    cartões cada (só os níveis que têm prêmio), arrastando para os lados; tocar num cartão liberado coleta;
+##    cartões cada (só os níveis que têm prêmio), arrastando para os lados. Tocar em qualquer cartão (ou na próxima
+##    recompensa) abre a JANELA DO PRÊMIO (_detalhe): o prêmio grande e claro, nome, tipo, o que é, quanto dura e o
+##    botão do que dá para fazer (COLETAR, LIBERAR DEAD PASS ou OK); a faixa COLETAR do cartão liberado coleta direto;
 ##  - à esquerda do Dead Pass: COMPRAR (Moedas DZ) e, no nível 100 com o Zone Pass todo coletado, ATUALIZAR;
 ##  - embaixo: nível, barra de XP, comprar nível, coletar tudo e a próxima recompensa.
 ## Subindo de nível (partidas, missões ou compra) a tela mostra o NÍVEL novo com animação.
@@ -11,6 +13,8 @@ extends CanvasLayer
 
 const BP := preload("res://scripts/battle_pass.gd")
 const GunSkin := preload("res://scripts/gun_skin.gd")
+const VehSkin := preload("res://scripts/veh_skin.gd")
+const Outfit := preload("res://scripts/outfit.gd")
 const EXR := Color(0.78, 0.1, 0.07)          # vermelho do cartão exclusivo
 const Nuvem := preload("res://scripts/nuvem.gd")
 const Conteudo := preload("res://scripts/conteudo.gd")
@@ -50,6 +54,8 @@ var _toast: Panel
 var _t := 0.0
 var _sec := 0.0
 var _ov: Control                  # janela por cima (confirmação / nível novo)
+var _det: Control                 # janela do prêmio (_detalhe)
+var _next := {}                   # próxima recompensa (tocar nela abre a janela do prêmio)
 
 func _ready() -> void:
 	layer = layer_at
@@ -264,16 +270,23 @@ func _build() -> void:
 	_panel(bb, Vector2(nx - 16, 16), Vector2(2, bot_h - 32), _sb(EDGE, 0))
 	DZUI.cabe(_label(bb, "PRÓXIMA RECOMPENSA", Vector2(nx, 26), 20, Color(0.8, 0.82, 0.85)), 198, 0.7)
 	_next_lb = _label(bb, "", Vector2(nx, 56), 18, CYAN)
+	_quebra(_next_lb)
 	_next_lb.size = Vector2(196, 50)
-	_next_lb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_next_ic = _panel(bb, Vector2(W - 16 - 124, 12), Vector2(108, bot_h - 24), _sb(METAL2, 6, EDGE, 2))
+	# tocar na próxima recompensa também abre a janela do prêmio
+	_next_ic.mouse_filter = Control.MOUSE_FILTER_STOP
+	_next_ic.gui_input.connect(func(ev):
+		if ev is InputEventMouseButton and (ev as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT \
+				and not (ev as InputEventMouseButton).pressed and not _next.is_empty():
+			DZUI.som("abrir")
+			_detalhe(String(_next.tr), int(_next.lv)))
 	# aviso de prêmio
 	_toast = _panel(root, Vector2(W * 0.5 - 260, H - bot_h - 80), Vector2(520, 62), _sb(Color(0.03, 0.035, 0.04, 0.96), 8, CYAN, 2))
 	var tl := _label(_toast, "", Vector2(64, 0), 19)
 	tl.name = "L"
+	_quebra(tl)
 	tl.size = Vector2(446, 62)
 	tl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var ti := _tex(_toast, null, Vector2(10, 9), Vector2(44, 44))
 	ti.name = "I"
 	_toast.visible = false
@@ -375,8 +388,9 @@ func _card(parent: Control, tr: String, lv: int, pos: Vector2) -> Dictionary:
 	sb.size = Vector2(CW - 8, 22)
 	sb.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	DZUI.cabe(sb, CW - 8, 0.75)
-	# estados
-	var lock := _tex(c, load("res://assets/icons/lock.svg"), Vector2(CW * 0.5 - 20, 62), Vector2(40, 40))
+	# estados (trancado: só o cadeado pequeno no canto; a foto do prêmio fica à mostra)
+	var lock := _panel(c, Vector2(CW - 34, 38), Vector2(28, 28), _sb(Color(0, 0, 0, 0.72), 14, Color(1, 1, 1, 0.3), 1))
+	_tex(lock, load("res://assets/icons/lock.svg"), Vector2(6, 5), Vector2(16, 16))
 	var shade := _panel(c, Vector2.ZERO, Vector2(CW, CH), _sb(Color(0, 0, 0, 0.55), 6))
 	var chk := _panel(c, Vector2(CW - 34, 38), Vector2(28, 28), _sb(Color(0.3, 0.8, 0.35), 14))
 	_tex(chk, load("res://assets/icons/check.svg"), Vector2(5, 5), Vector2(18, 18), INK)
@@ -385,8 +399,9 @@ func _card(parent: Control, tr: String, lv: int, pos: Vector2) -> Dictionary:
 	stl.size = Vector2(CW - 4, 28)
 	stl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	stl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	# skin ainda não baixada: a nuvem no meio da foto (o toque é da fileira: _tap)
+	# skin ainda não baixada: a nuvem no meio da foto (só mostra; baixa pela janela do prêmio, _detalhe)
 	var nv = Nuvem.no_cartao(c, NUVEM_AREA, Conteudo.do_passe(R), Callable(), 40.0, false)
+	lock.move_to_front()          # o cadeado por cima da nuvem
 	return {"lv": lv, "tr": tr, "c": c, "ic": ic, "lock": lock, "shade": shade, "chk": chk, "strip": strip, "sub": sb, "nv": nv,
 		"ex": ex != "", "glow": glow}
 
@@ -459,6 +474,7 @@ func _refresh() -> void:
 	for ch in _next_ic.get_children():
 		ch.queue_free()
 	var nxt := _next_reward(lv)
+	_next = nxt
 	if nxt.is_empty():
 		_next_lb.text = "TUDO LIBERADO"
 	else:
@@ -476,7 +492,7 @@ func _state(cd: Dictionary) -> void:
 	if not cd.has("c"):
 		return
 	(cd.lock as Control).visible = st == 0 or st == 3
-	(cd.ic as Control).modulate.a = 0.35 if st == 0 or st == 3 else 1.0
+	(cd.ic as Control).modulate.a = 0.85 if st == 0 or st == 3 else 1.0
 	(cd.shade as Control).visible = st == 2
 	(cd.chk as Control).visible = st == 2
 	(cd.strip as Control).visible = st == 1
@@ -550,7 +566,7 @@ func _process(dt: float) -> void:
 		if b.has_meta("pulse"):
 			b.modulate = Color(1, 1, 1).lerp(Color(1.2, 1.1, 0.9), 0.5 + 0.5 * sin(_t * 4.0))
 
-# ---------------- toque: arrastar rola, tocar coleta ----------------
+# ---------------- toque: arrastar rola, tocar abre o prêmio ----------------
 func _row_input(tr: String, ev: InputEvent) -> void:
 	var R: Dictionary = _rows[tr]
 	if ev is InputEventMouseButton and (ev as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
@@ -583,22 +599,26 @@ func _tap(tr: String, x: float, y := -1.0) -> void:
 	if i < 0 or i >= cards.size() or fmod(x, CW + GAP) > CW:
 		return
 	var cd: Dictionary = cards[i]
-	# tocou na nuvem (skin ainda não baixada): baixa; no resto do cartão, coleta como sempre
-	var nv = cd.get("nv")
-	if nv != null and is_instance_valid(nv) and NUVEM_AREA.has_point(Vector2(fmod(x, CW + GAP), y)):
-		DZUI.som("confirmar")
-		nv.tocou()
+	# liberado: a faixa COLETAR de baixo coleta direto; o resto do cartão (de qualquer estado) abre o prêmio grande
+	if BP.state(tr, int(cd.lv)) == 1 and y >= CH - 32.0:
+		_coletar(tr, int(cd.lv))
 		return
-	var st := BP.state(tr, int(cd.lv))
-	if st == 3:
-		DZUI.som("abrir")
-		_ask_dead()
-		return
-	if st != 1:
-		return
-	var r := BP.claim(tr, int(cd.lv))
+	DZUI.som("abrir")
+	_detalhe(tr, int(cd.lv))
+
+## o cartão de um nível ({} se o nível não tem prêmio)
+func _cd(tr: String, lv: int) -> Dictionary:
+	for cd in _rows[tr].cards:
+		if int(cd.lv) == lv:
+			return cd
+	return {}
+
+## coleta o prêmio do nível: o cartão dá um pulinho; caixa: ABRIR ou OK; exclusivo: VOCÊ GANHOU; o resto: aviso
+func _coletar(tr: String, lv: int) -> void:
+	var r := BP.claim(tr, lv)
 	if r.is_empty():
 		return
+	var cd := _cd(tr, lv)
 	if cd.has("c"):
 		var c: Control = cd.c
 		c.pivot_offset = c.size * 0.5
@@ -693,8 +713,336 @@ func _show_toast(list: Array) -> void:
 	tw.tween_callback(func(): _toast.visible = false)
 	_toast.set_meta("tw", tw)
 
+# ---------------- janela do prêmio ----------------
+## JANELA DO PRÊMIO (tocar em qualquer cartão ou na próxima recompensa): o prêmio grande e claro, sem cadeado nem
+## sombra por cima — a foto na luz da raridade (título: a placa com o nome; ícone desenhado: num medalhão), o tipo e a
+## raridade, o nome, o que é (o texto da skin, da roupa ou da caixa), quanto dura e a temporada. Embaixo, o estado e o
+## botão do que dá para fazer: COLETAR (liberado), LIBERAR DEAD PASS (sem o Dead Pass) ou OK. Cadeado ou visto ficam
+## pequenos no canto da foto; skin ainda não baixada: a nuvem (toca para baixar) no canto de baixo da foto.
+## Fecha no X, no OK ou tocando fora.
+func _detalhe(tr: String, lv: int) -> void:
+	if not (S[tr] as Dictionary).has(lv):
+		return
+	_fecha_det()
+	var R: Dictionary = S[tr][lv]
+	var dead := tr == "dead"
+	var acc := GOLD if dead else CYAN
+	var rc: Color = BP.RAR_COL[R.rar]
+	var st := BP.state(tr, lv)
+	var ex := _excl(R)
+	var ov := ColorRect.new()
+	ov.color = Color(0, 0, 0, 0.8)
+	ov.set_anchors_preset(Control.PRESET_FULL_RECT)
+	ov.mouse_filter = Control.MOUSE_FILTER_STOP
+	root.add_child(ov)
+	_det = ov
+	ov.gui_input.connect(func(ev):
+		if ev is InputEventMouseButton and (ev as InputEventMouseButton).pressed:
+			DZUI.som("fechar")
+			_fecha_det())
+	var w := minf(_vs.x - 80.0, 1040.0)
+	var h := minf(_vs.y - 40.0, 620.0)
+	var p := _metal(ov, ((_vs - Vector2(w, h)) * 0.5).round(), Vector2(w, h), (EXR if ex != "" else rc).darkened(0.2), 2)
+	p.mouse_filter = Control.MOUSE_FILTER_STOP          # tocar no painel não fecha
+	# ---- topo: trilha e nível ----
+	var hd := _panel(p, Vector2(2, 2), Vector2(w - 4, 58), _sb(Color(0, 0, 0, 0.35), 6))
+	_panel(hd, Vector2(14, 13), Vector2(4, 32), _sb(RED if dead else CYAN, 2))
+	var trn := "DEAD PASS" if dead else "ZONE PASS"
+	_label(hd, trn, Vector2(30, 9), 30, acc)
+	var tx := 30.0 + Game.font_title.get_string_size(Game.t(trn), HORIZONTAL_ALIGNMENT_LEFT, -1, 30).x
+	_diamond(hd, Vector2(tx + 20, 29), 7, acc)
+	_label(hd, Game.t("NÍV. %d") % lv, Vector2(tx + 40, 9), 30, Color.WHITE)
+	var xb := _button(hd, Vector2(w - 4 - 64, 5), Vector2(58, 48), "", METAL2, Color.WHITE, _fecha_det, 20, "fechar")
+	_tex(xb, load("res://assets/icons/close.svg"), Vector2(15, 10), Vector2(28, 28))
+	_panel(p, Vector2(2, 60), Vector2(w - 4, 2), _sb(EDGE, 0))
+	# ---- a foto grande ----
+	var iw := roundf(w * 0.52)
+	var box := _panel(p, Vector2(18, 76), Vector2(iw, h - 76 - 18), _sb(Color(0.025, 0.03, 0.035), 8, Color(rc.r, rc.g, rc.b, 0.6), 2))
+	box.clip_contents = true
+	var bs := box.size
+	var gc := EXR if ex != "" else rc
+	var glow := TextureRect.new()
+	var gt := GradientTexture2D.new()
+	var gr := Gradient.new()
+	gr.set_color(0, Color(gc.r, gc.g, gc.b, 0.5))
+	gr.set_color(1, Color(gc.r, gc.g, gc.b, 0.0))
+	gt.gradient = gr
+	gt.fill = GradientTexture2D.FILL_RADIAL
+	gt.fill_from = Vector2(0.5, 0.5)
+	gt.fill_to = Vector2(1.0, 0.5)
+	gt.width = 128
+	gt.height = 128
+	glow.texture = gt
+	glow.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	glow.stretch_mode = TextureRect.STRETCH_SCALE
+	glow.size = bs
+	glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(glow)
+	# raios girando devagar atrás do prêmio
+	var rays := Control.new()
+	rays.position = bs * 0.5
+	rays.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var rl := bs.length()
+	rays.draw.connect(func():
+		for i in 12:
+			var a := TAU * i / 12.0
+			rays.draw_colored_polygon(PackedVector2Array([Vector2.ZERO, Vector2(cos(a - 0.07), sin(a - 0.07)) * rl,
+				Vector2(cos(a + 0.07), sin(a + 0.07)) * rl]), Color(gc.r, gc.g, gc.b, 0.07)))
+	box.add_child(rays)
+	rays.create_tween().set_loops().tween_property(rays, "rotation", TAU, 70.0).from(0.0)
+	var band_h := 38.0 if ex != "" else 0.0
+	_foto(box, R, Vector2(bs.x, bs.y - band_h))
+	if ex != "":
+		var band := _panel(box, Vector2(0, bs.y - band_h), Vector2(bs.x, band_h), _sb(Color(0.6, 0.04, 0.03, 0.94), 0))
+		var bl := _label(band, ex, Vector2.ZERO, 22, Color(1.0, 0.88, 0.82))
+		bl.size = Vector2(bs.x, band_h)
+		bl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		bl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		DZUI.cabe(bl, bs.x - 20, 0.7)
+	# cadeado / visto pequenos no canto (a foto continua clara)
+	if st != 1:
+		var ok2 := st == 2
+		var bd := _panel(box, Vector2(bs.x - 64, 12), Vector2(52, 52), _sb(Color(0.3, 0.8, 0.35) if ok2 else Color(0, 0, 0, 0.7), 26,
+			Color(0, 0, 0, 0) if ok2 else Color(1, 1, 1, 0.3), 0 if ok2 else 2))
+		_tex(bd, load("res://assets/icons/check.svg" if ok2 else "res://assets/icons/lock.svg"), Vector2(13, 13), Vector2(26, 26),
+			INK if ok2 else Color.WHITE)
+	# skin ainda não baixada: a nuvem no canto de baixo (tocar baixa; baixou, some)
+	var lista := Conteudo.do_passe(R)
+	if not lista.is_empty() and Nuvem.falta(lista):
+		var nb := Control.new()
+		nb.position = Vector2(bs.x - 12 - 168, bs.y - band_h - 12 - 112)
+		nb.size = Vector2(168, 112)
+		nb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		box.add_child(nb)
+		Nuvem.cobrir(nb, lista, func():
+			if is_instance_valid(nb):
+				nb.queue_free(), true, 48.0)
+		_panel(nb, Vector2.ZERO, nb.size, _sb(Color(0, 0, 0, 0), 6, Color(Nuvem.YEL, 0.7), 2))
+	# ---- à direita: o que é ----
+	var rx := 18.0 + iw + 24.0
+	var rw := w - rx - 22.0
+	var by := h - 18.0 - 64.0               # botão de baixo
+	var sy := by - 74.0                     # estado
+	var y := 80.0
+	# raridade (na cor dela) e o tipo; dinheiro: só o tipo
+	var t := String(R.t)
+	var x0 := rx
+	if t != "din":
+		var rn := String(BP.RAR_NAME[R.rar])
+		var pw := minf(rw * 0.5, Game.font_title.get_string_size(Game.t(rn), HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x + 30.0)
+		var pill := _panel(p, Vector2(rx, y), Vector2(pw, 34), _sb(Color(rc.r, rc.g, rc.b, 0.18), 17, Color(rc.r, rc.g, rc.b, 0.85), 2))
+		var pl := _label(pill, rn, Vector2.ZERO, 18, rc.lightened(0.4))
+		pl.size = Vector2(pw, 34)
+		pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		pl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		DZUI.cabe(pl, pw - 16, 0.7)
+		x0 += pw + 12.0
+	var tyl := _label(p, String(BP.TYPE_NAME.get(t, "")), Vector2(x0, y + 4), 21, Color(0.86, 0.88, 0.9))
+	DZUI.cabe(tyl, rx + rw - x0, 0.7)
+	y += 48.0
+	# nome: até 2 linhas (a letra diminui até caber)
+	var nm := _label(p, Game.tu(String(R.name)), Vector2(rx, y), 40, Color.WHITE)
+	nm.add_theme_constant_override("line_spacing", -6)
+	_quebra(nm)
+	nm.clip_text = true
+	nm.size = Vector2(rw, 104)
+	_encaixa(nm, 0.6)
+	y += _alto(nm) + 12.0
+	var du := _dura(R)
+	var ds := _desc(R)
+	if ds != "":
+		var dh := sy - 22.0 - y - (40.0 if du != "" else 0.0) - 28.0
+		var dl := _label(p, ds, Vector2(rx, y), 19, Color(0.82, 0.84, 0.87), false)
+		_quebra(dl)
+		dl.clip_text = true
+		dl.size = Vector2(rw, maxf(dh, 24.0))
+		_encaixa(dl, 0.68)
+		y += minf(dl.size.y, _alto(dl)) + 14.0
+	if du != "":
+		_tex(p, load("res://assets/icons/clock.svg"), Vector2(rx, y + 3), Vector2(24, 24), acc)
+		var dul := _label(p, du, Vector2(rx + 32, y), 21, acc)
+		DZUI.cabe(dul, rw - 32, 0.7)
+		y += 40.0
+	var tl := _label(p, Game.t("TEMPORADA %d: %s") % [int(S.n), Game.t(String(S.name))], Vector2(rx, y), 16, Color(0.6, 0.62, 0.65), false)
+	DZUI.cabe(tl, rw, 0.7)
+	# ---- embaixo: estado e o botão ----
+	_panel(p, Vector2(rx, sy - 12), Vector2(rw, 2), _sb(EDGE, 0))
+	var s1 := ""
+	var s2 := ""
+	var sc := acc
+	match st:
+		1:
+			s1 = "PRONTO PARA COLETAR"
+		0:
+			s1 = Game.t("LIBERA NO NÍVEL %d") % lv
+			s2 = Game.t("Você está no nível %d") % BP.level()
+			sc = Color.WHITE
+		2:
+			s1 = "JÁ COLETADO"
+			sc = Color(0.45, 0.88, 0.5)
+		3:
+			s1 = "PRÊMIO DO DEAD PASS"
+			sc = GOLD
+			if BP.level() < lv:
+				s2 = Game.t("Libera no nível %d") % lv + "  ·  " + Game.t("Você está no nível %d") % BP.level()
+	var l1 := _label(p, s1, Vector2(rx, sy), 24, sc)
+	DZUI.cabe(l1, rw, 0.65)
+	if s2 != "":
+		var l2 := _label(p, s2, Vector2(rx, sy + 32), 17, Color(0.7, 0.72, 0.75), false)
+		DZUI.cabe(l2, rw, 0.7)
+	match st:
+		1:
+			_button(p, Vector2(rx, by), Vector2(rw, 64), "COLETAR", acc, INK, func():
+				_fecha_det()
+				_coletar(tr, lv), 28, "")
+		3:
+			var b := _button(p, Vector2(rx, by), Vector2(rw, 64), "LIBERAR DEAD PASS", RED.darkened(0.15), Color.WHITE,
+				func(): _ask_dead(func(): _detalhe(tr, lv)), 22, "abrir")
+			var L: Label = b.get_node("L")
+			L.size.x = rw - 112.0
+			DZUI.cabe(L, rw - 124.0, 0.6)
+			_panel(b, Vector2(rw - 114, 12), Vector2(2, 40), _sb(Color(1, 1, 1, 0.25), 0))
+			_tex(b, load("res://assets/ui/moeda_dz_loja.png"), Vector2(rw - 104, 17), Vector2(30, 30))
+			_label(b, BP._num(BP.DEAD_PRICE), Vector2(rw - 70, 14), 26, GOLD)
+		_:
+			_button(p, Vector2(rx, by), Vector2(rw, 64), "OK", METAL2, Color.WHITE, _fecha_det, 26, "fechar")
+	# abre com um pulinho
+	p.pivot_offset = p.size * 0.5
+	p.scale = Vector2(0.94, 0.94)
+	ov.modulate.a = 0.0
+	var tw := ov.create_tween().set_parallel(true)
+	tw.tween_property(ov, "modulate:a", 1.0, 0.14)
+	tw.tween_property(p, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+func _fecha_det() -> void:
+	if _det and is_instance_valid(_det):
+		_det.queue_free()
+	_det = null
+
+## a foto do prêmio dentro da caixa (área bs): a imagem do item; título vira a placa com o nome; o que só tem o ícone
+## desenhado (svg pequeno, ícone do loot) fica num medalhão na cor da raridade, sem esticar demais
+func _foto(box: Control, R: Dictionary, bs: Vector2) -> void:
+	var rc: Color = BP.RAR_COL[R.rar]
+	if String(R.t) == "titulo":
+		var pw := bs.x - 80.0
+		var ph := 124.0
+		var pl := _panel(box, ((bs - Vector2(pw, ph)) * 0.5).round(), Vector2(pw, ph), _sb(Color(0.04, 0.045, 0.05, 0.96), 10, rc, 3))
+		_panel(pl, Vector2(10, 10), Vector2(pw - 20, ph - 20), _sb(Color(0, 0, 0, 0), 6, Color(rc.r, rc.g, rc.b, 0.35), 1))
+		_diamond(pl, Vector2(30, ph * 0.5), 11, rc)
+		_diamond(pl, Vector2(pw - 30, ph * 0.5), 11, rc)
+		var tl := _label(pl, Game.t(String(R.name)), Vector2.ZERO, 44, rc.lightened(0.5))
+		tl.size = Vector2(pw, ph)
+		tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		tl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		tl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+		tl.add_theme_constant_override("outline_size", 6)
+		DZUI.cabe(tl, pw - 90, 0.5)
+		return
+	var IC: Array = icon_of(R)
+	var tex: Texture2D = IC[0]
+	if tex == null:
+		return
+	var pad := 30.0
+	var area := bs - Vector2(pad * 2.0, pad * 2.0)
+	if tex.get_width() <= 200:
+		var d := minf(area.x, area.y) * 0.92
+		var md := Control.new()
+		md.position = bs * 0.5
+		md.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		md.draw.connect(func():
+			md.draw_circle(Vector2.ZERO, d * 0.5, Color(rc.r, rc.g, rc.b, 0.13))
+			md.draw_arc(Vector2.ZERO, d * 0.5, 0.0, TAU, 96, Color(rc.r, rc.g, rc.b, 0.8), 4.0, true)
+			md.draw_arc(Vector2.ZERO, d * 0.5 - 14.0, 0.0, TAU, 96, Color(rc.r, rc.g, rc.b, 0.3), 2.0, true))
+		box.add_child(md)
+		var s := minf(d * 0.6, float(tex.get_width()) * 2.5)
+		_tex(box, tex, (bs * 0.5 - Vector2(s, s) * 0.5).round(), Vector2(s, s), IC[1])
+		return
+	_tex(box, tex, Vector2(pad, pad), area, IC[1])
+
+## liga a quebra de linha do rótulo. O Godot só refaz o tamanho mínimo do rótulo sozinho quando ele corta o texto:
+## sem o update_minimum_size o rótulo fica preso na largura do texto inteiro numa linha e sai pela borda
+static func _quebra(l: Label) -> void:
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.update_minimum_size()
+
+## rótulo com quebra de linha e clip_text: diminui a letra até todas as linhas caberem na altura dele (contando no
+## próprio rótulo, com o espaço entre linhas); se nem no mínimo couber, a última linha que aparece termina em "…"
+static func _encaixa(l: Label, minimo: float) -> void:
+	var fs := l.get_theme_font_size("font_size")
+	var lim := maxi(9, int(round(fs * minimo)))
+	while fs > lim and l.get_line_count() > l.get_visible_line_count():
+		fs -= 1
+		l.add_theme_font_size_override("font_size", fs)
+	if l.get_line_count() > l.get_visible_line_count():
+		l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+
+## altura que as linhas que aparecem no rótulo ocupam (já com a quebra de linha e o espaço entre linhas)
+static func _alto(l: Label) -> float:
+	var n := mini(l.get_line_count(), l.get_visible_line_count())
+	if n <= 0:
+		return 0.0
+	return n * l.get_line_height() + (n - 1) * l.get_theme_constant("line_spacing")
+
+## skin de veículo de um prêmio do passe: [tipo, skin] ([] = não tem skin de verdade)
+static func _veh_de(bp: String) -> Array:
+	for kind in VehSkin.SKINS:
+		for s in VehSkin.SKINS[kind]:
+			if (s as Array).size() >= 5 and String(s[4]) == bp:
+				return [String(kind), String(s[0])]
+	for key in VehSkin.TEMP:
+		if (VehSkin.TEMP[key] as Dictionary).has(bp):
+			return [String(key).get_slice(":", 0), String(key).get_slice(":", 1)]
+	return []
+
+## o que o prêmio é: o texto da skin, da roupa ou da caixa ("" = sem texto)
+static func _desc(R: Dictionary) -> String:
+	var id := String(R.get("id", ""))
+	match String(R.t):
+		"xp":
+			return Game.t("+%s XP do passe") % BP._num(int(R.n))
+		"caixa":
+			var bx: Array = BP.BOXES.get(id, [])
+			if bx.size() >= 3:
+				return Game.t("Vai para o inventário. Aberta, dá de %s a %s de dinheiro.") % [BP._num(int(bx[1])), BP._num(int(bx[2]))]
+		"arma":
+			var k := GunSkin.by_bp(id)
+			if k != "":
+				return Game.t(String(GunSkin.info(k).get("desc", "")))
+		"paraquedas", "pintura":
+			var vk := _veh_de(id)
+			if not vk.is_empty():
+				return Game.t(String(VehSkin.info(String(vk[0]), String(vk[1])).get("desc", "")))
+		"camiseta", "calca", "conjunto":
+			var o := Outfit.by_bp(id)
+			if o != "":
+				return Game.t(String(Outfit.info(o).get("desc", "")))
+	return ""
+
+## quanto tempo o prêmio dura ("" = não se aplica): skin temporária (dias) ou para sempre
+static func _dura(R: Dictionary) -> String:
+	var id := String(R.get("id", ""))
+	match String(R.t):
+		"arma":
+			var k := GunSkin.by_bp(id)
+			if k != "":
+				var inf := GunSkin.info(k)
+				if inf.has("days"):
+					return Game.t("DURA %d DIAS") % int(inf.days)
+				return Game.t("PARA SEMPRE")
+		"paraquedas", "pintura":
+			for key in VehSkin.TEMP:
+				if (VehSkin.TEMP[key] as Dictionary).has(id):
+					return Game.t("DURA %d DIAS") % int(VehSkin.TEMP[key][id])
+			if not _veh_de(id).is_empty():
+				return Game.t("PARA SEMPRE")
+		"camiseta", "calca", "conjunto":
+			if Outfit.by_bp(id) != "":
+				return Game.t("PARA SEMPRE")
+	return ""
+
 # ---------------- compras ----------------
-func _ask_dead() -> void:
+## depois: chamado se comprou (a janela do prêmio abre de novo, já liberada)
+func _ask_dead(depois := Callable()) -> void:
 	var B := BP.data()
 	if bool(B.dead):
 		return
@@ -703,6 +1051,8 @@ func _ask_dead() -> void:
 			if BP.buy_dead():
 				DZUI.som("comprar")
 				_refresh()
+				if depois.is_valid():
+					depois.call()
 			else:
 				_no_dz())
 
@@ -758,9 +1108,11 @@ func _confirm(title: String, txt: String, price: int, ok: Callable, ok_txt := "C
 	tl.size = Vector2(w, 40)
 	tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var bl := _label(p, txt, Vector2(40, 70), 20, Color(0.85, 0.87, 0.9), false)
+	_quebra(bl)
+	bl.clip_text = true
 	bl.size = Vector2(w - 80, 90)
-	bl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	bl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_encaixa(bl, 0.7)
 	if price > 0:
 		var pr := _label(p, BP._num(price), Vector2(w * 0.5 - 10, 166), 30, GOLD)
 		_tex(p, load("res://assets/ui/moeda_dz_loja.png"), Vector2(w * 0.5 - 52, 168), Vector2(36, 36))
