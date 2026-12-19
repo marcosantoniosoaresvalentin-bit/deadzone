@@ -114,6 +114,10 @@ func _ev(d: Dictionary) -> void:
 func send_ping(d: Dictionary) -> void:
 	_ev(d)
 
+## aviso para a sala (líder do salto, salto_lider.gd: passar, pedir e recusar a liderança)
+func send_ev(d: Dictionary) -> void:
+	_ev(d)
+
 ## joguei a lata vazia do energético no chão (ou o frasco do analgésico e a tampa dele: kind): os outros também
 ## veem caindo (cada aparelho faz a física)
 func can_toss(at: Transform3D, lv: Vector3, av: Vector3, kind := "lata") -> void:
@@ -213,6 +217,10 @@ func _event(d: Dictionary) -> void:
 			var sp = get_parent().get("supply")
 			if sp:
 				sp.net_event(d)
+		"jlp", "jlr", "jln":                        # líder do salto: passou, pediu ou recusou a liderança (salto_lider.gd)
+			var sl = get_parent().get("salto")
+			if sl:
+				sl.net_event(d)
 		"bh":                                       # parceiro acertou um bot (eu sou o dono)
 			if is_host:
 				var i := int(d.i)
@@ -408,6 +416,9 @@ func _peer_state(pid: String, m: Dictionary) -> void:
 	elif not chute_on and e.chute != null:
 		(e.chute as Node3D).call("collapse")
 		e.chute = null
+	var sl = get_parent().get("salto")             # líder do salto: nível, seguindo, líder escolhido, velocidade
+	if sl:
+		sl.net_state(pid, m)
 
 ## alcance de desenho nas malhas de um jogador (corpo, roupas, capacete, colete, mochila e a arma na mão); refeito quando
 ## ele troca de roupa ou de equipamento (malhas novas) e quando a luneta muda o alcance
@@ -565,6 +576,9 @@ func _send_me() -> void:
 			var vk: String = preload("res://scripts/veh_skin.gd").equipped(V.kind_of(player.veh))
 			if vk != "":
 				st["vk"] = vk
+	var sl = get_parent().get("salto")
+	if sl:
+		st.merge(sl.net_extra())
 	mq.publish(room + "s/" + me, st)
 
 # ---------------- tiros dos parceiros (o gun chama como na Vila) ----------------

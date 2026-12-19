@@ -34,6 +34,7 @@ var walked := 0.0            # distância percorrida no chão (m)
 var _last_p := Vector3.INF
 var ended := false
 var mnet: Node3D             # partida online da equipe (match_net.gd)
+var salto: Control           # líder do salto no avião: seguir, passar e pedir a liderança (salto_lider.gd)
 var vehicles: Node3D         # buggies, helicóptero e cordas da torre (vehicles.gd)
 var feed: Node               # chat de abates (killfeed.gd)
 var pings: Node              # itens marcados para a equipe (pings.gd)
@@ -341,6 +342,11 @@ func _ready() -> void:
 	hud.player = player
 	hud.main = self
 	add_child(hud)
+	if mnet and drop and not cs and (mnet.members as Array).size() > 1:
+		salto = load("res://scripts/salto_lider.gd").new()
+		salto.name = "SaltoLider"
+		hud.add_child(salto)
+		salto.setup(self)
 	visao = load("res://scripts/visao.gd").new()
 	visao.name = "Visao"
 	visao.main = self

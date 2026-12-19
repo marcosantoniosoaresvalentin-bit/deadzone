@@ -151,6 +151,10 @@ var drop                     # o avião (enquanto está dentro dele)
 var chute: Node3D
 var air_t := 0.0             # tempo desde que saltou / abriu o paraquedas
 var ledge := false           # queda livre saindo de um lugar alto (não do avião): sem abrir, machuca ou mata
+var follow_on := false       # seguindo o líder do salto (salto_lider.gd): o corpo vai sozinho, o analógico não mexe
+var follow_tgt := Vector3.ZERO   # o meu lugar na formação, do lado do líder
+var follow_vel := Vector3.ZERO   # velocidade do líder
+var follow_rot := 0.0            # para onde o líder está virado
 var _fall_v := 0.0           # velocidade de queda antes de tocar o chão (no ar)
 var vlt := {}                # pulando um obstáculo (mureta, janela): caminho e tempo; vazio = não
 var _gh := -1000.0           # altura do chão embaixo (medida de vez em quando)
@@ -946,6 +950,12 @@ func _air_process(dt: float) -> void:
 	var bk := maxf(-move_in.y, 0.0)
 	var sd := move_in.x
 	var fc := fw + 0.6 * bk
+	var fol := follow_on and not ledge
+	if fol:
+		fw = 0.0
+		bk = 0.0
+		sd = 0.0
+		fc = 0.0
 	if air == Air.FALL:
 		if ledge:
 			# caiu de um prédio/torre/morro: cai em pé (não é o salto do avião), com o embalo que tinha e só
@@ -955,6 +965,8 @@ func _air_process(dt: float) -> void:
 			velocity.x = lerpf(velocity.x, tl.x, kl)
 			velocity.z = lerpf(velocity.z, tl.z, kl)
 			velocity.y = maxf(velocity.y - LEDGE_G * dt, -LEDGE_V)
+		elif fol:
+			_follow_steer(dt, 62.0, -85.0, -2.0)
 		else:
 			var tgt := (f * fc + r * sd) * FALL_H * (1.0 + 0.5 * fw)
 			var k := minf(1.0, dt * 2.0)
@@ -969,6 +981,10 @@ func _air_process(dt: float) -> void:
 			if hvl.length() > 1.0:
 				model.rotation.y = lerp_angle(model.rotation.y, atan2(hvl.x, hvl.y), minf(1.0, dt * 2.0))
 			_play("JumpAir", 0.3)
+		elif fol:
+			# seguindo: virado para o mesmo lado do líder, mergulhando quando ele mergulha
+			model.rotation.y = lerp_angle(model.rotation.y, follow_rot, minf(1.0, dt * 3.0))
+			_play("FreeDive" if -velocity.y > 56.0 else "FreeFall", 0.35)
 		else:
 			# corpo de cabeça para onde a câmera olha
 			model.rotation.y = lerp_angle(model.rotation.y, atan2(f.x, f.z), minf(1.0, dt * 3.0))
@@ -994,13 +1010,16 @@ func _air_process(dt: float) -> void:
 			dirh = (hd * (1.0 - wl) + want.normalized() * wl).normalized()
 		var spd := lerpf(lerpf(CHUTE_H, CHUTE_FAST, fw), CHUTE_BRAKE, bk)
 		var tgt := dirh * spd
-		var kh := minf(1.0, dt * (2.2 if air_t > 1.0 else 1.0))
-		velocity.x = lerpf(velocity.x, tgt.x, kh)
-		velocity.z = lerpf(velocity.z, tgt.z, kh)
-		# o tranco da abertura segura a queda em pouco mais de um segundo (saindo de um prédio, bem mais
-		# rápido: a altura é pouca)
-		var kv := 5.0 if ledge else (2.6 if air_t > 0.25 else 1.2)
-		velocity.y = lerpf(velocity.y, -lerpf(lerpf(CHUTE_V, CHUTE_DIVE, fw), CHUTE_SLOW, bk), minf(1.0, dt * kv))
+		if fol and air_t > 0.6:
+			_follow_steer(dt, 26.0, -17.0, -1.0)     # seguindo: vai junto com o líder (depois do tranco da abertura)
+		else:
+			var kh := minf(1.0, dt * (2.2 if air_t > 1.0 else 1.0))
+			velocity.x = lerpf(velocity.x, tgt.x, kh)
+			velocity.z = lerpf(velocity.z, tgt.z, kh)
+			# o tranco da abertura segura a queda em pouco mais de um segundo (saindo de um prédio, bem mais
+			# rápido: a altura é pouca)
+			var kv := 5.0 if ledge else (2.6 if air_t > 0.25 else 1.2)
+			velocity.y = lerpf(velocity.y, -lerpf(lerpf(CHUTE_V, CHUTE_DIVE, fw), CHUTE_SLOW, bk), minf(1.0, dt * kv))
 		_keep_off_sea()
 		_fall_v = -velocity.y
 		move_and_slide()
@@ -1016,7 +1035,7 @@ func _air_process(dt: float) -> void:
 			a = "ChuteR"
 		_play(a, 0.35)
 		if chute:
-			chute.update(dt, global_position + Vector3(0, 1.55, 0), model.rotation.y, sd, move_in.y)
+			chute.update(dt, global_position + Vector3(0, 1.55, 0), model.rotation.y, sd, 0.0 if fol else move_in.y)
 		wind.volume_db = lerpf(wind.volume_db, -80.0, minf(1.0, dt * 1.5))
 		flutter.volume_db = lerpf(flutter.volume_db, -8.0 + 4.0 * fw, minf(1.0, dt * 2.0))
 		if is_on_floor():
@@ -1025,6 +1044,14 @@ func _air_process(dt: float) -> void:
 		arm.spring_length = lerpf(arm.spring_length, 9.5, minf(1.0, dt * 2.0))
 	cam_side = lerpf(cam_side, 0.0, minf(1.0, dt * 2.0))
 	_place_arm()
+
+## seguindo o líder do salto: a velocidade dele mais a correção até o meu lugar na formação, sem passar do limite
+## de cada fase (hmax: de lado; vmin/vmax: descendo), e chegando aos poucos (sem tranco)
+func _follow_steer(dt: float, hmax: float, vmin: float, vmax: float) -> void:
+	var want := follow_vel + (follow_tgt - global_position) * 1.2
+	var h := Vector2(want.x, want.z).limit_length(hmax)
+	want = Vector3(h.x, clampf(want.y, vmin, vmax), h.y)
+	velocity = velocity.lerp(want, minf(1.0, dt * 3.0))
 
 ## perto da água o vento leva para a terra (ninguém pousa no mar fundo): quanto mais baixo sobre o mar,
 ## mais forte ele empurra para a ilha; e se mesmo assim cair na água funda, sai na praia mais perto

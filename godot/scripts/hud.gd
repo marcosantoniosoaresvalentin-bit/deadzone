@@ -189,6 +189,16 @@ func tb(c: Control, opts: Dictionary) -> void:
 	e["c"] = c
 	_tb.append(e)
 
+## tira um botão de toque que vai sumir (painel refeito, como o do líder do salto)
+func untb(c: Control) -> void:
+	for i in range(_tb.size() - 1, -1, -1):
+		if (_tb[i] as Dictionary).c == c:
+			_tb.remove_at(i)
+	for k in _touch.keys():
+		if ((_touch[k] as Dictionary).e as Dictionary).get("c") == c:
+			_touch.erase(k)
+	_held.erase(c)
+
 ## o que está embaixo do dedo (botões do combate e listas primeiro; depois os botões de sempre)
 func _hit(pos: Vector2) -> Dictionary:
 	if combat:
@@ -504,8 +514,10 @@ func _process_dz(dt: float) -> void:
 	# botões de cada fase: no avião só saltar; em queda livre só abrir o paraquedas; no chão os de sempre
 	var a: int = player.air
 	var ground := a == DZPlayer.Air.NONE and player.veh == null and player.rope.is_empty()
-	b_leap.visible = a == DZPlayer.Air.PLANE
-	b_chute.visible = a == DZPlayer.Air.FALL and player.air_t > 1.0
+	# seguindo o líder do salto (salto_lider.gd): salta e abre o paraquedas junto com ele
+	var sl = main.get("salto") if main else null
+	b_leap.visible = a == DZPlayer.Air.PLANE and not (sl != null and sl.segue())
+	b_chute.visible = a == DZPlayer.Air.FALL and player.air_t > 1.0 and not player.follow_on
 	var up_ok: bool = ground and not player.downed and player.reviving == null
 	var sw: bool = player.swimming()
 	var sat: bool = not player.seat.is_empty()        # sentado no banco da ilha: só pular (levanta)

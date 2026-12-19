@@ -18,7 +18,7 @@ var foes := {}
 var _hit_by := ""
 var _hit_ms := 0
 var _was_dead := false
-const TEAM_ONLY := ["ping", "unping", "tping", "egm", "rv", "sq", "sa", "sd"]
+const TEAM_ONLY := ["ping", "unping", "tping", "egm", "rv", "sq", "sa", "sd", "jlp", "jlr", "jln"]
 
 func setup(m, info: Dictionary) -> void:
 	side = (info.get("side", {}) as Dictionary).duplicate()
