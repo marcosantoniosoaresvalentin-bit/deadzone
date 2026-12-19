@@ -343,9 +343,13 @@ func _contar() -> void:
 	if _contando or not N.entrou():
 		return
 	_contando = true
-	var den: int = await N.contar("denuncias", NV.filtro("t", "GREATER_THAN", sino_visto))
-	var ale: int = await N.contar("painel_alertas", NV.filtro("t", "GREATER_THAN", sino_visto))
-	var pend: int = await load("res://scripts/t_suporte.gd").contar_pendentes(N)
+	var vis := sino_visto
+	var rs: Array = await N.juntos([func(): return await N.contar("denuncias", NV.filtro("t", "GREATER_THAN", vis)),
+		func(): return await N.contar("painel_alertas", NV.filtro("t", "GREATER_THAN", vis)),
+		func(): return await load("res://scripts/t_suporte.gd").contar_pendentes(N)])
+	var den := int(rs[0])
+	var ale := int(rs[1])
+	var pend := int(rs[2])
 	_contando = false
 	if not is_inside_tree():
 		return

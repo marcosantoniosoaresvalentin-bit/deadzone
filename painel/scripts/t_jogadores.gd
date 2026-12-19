@@ -93,14 +93,17 @@ func atualizar() -> void:
 		(numeros[k] as Label).text = "..."
 	_recentes()
 	var agora: int = N.agora()
-	var total: int = await N.contar("perfis")
+	# os quatro números ao mesmo tempo
+	var rs: Array = await N.juntos([
+		func(): return await N.contar("perfis"),
+		func(): return await N.contar("ativos", NV.filtro("dia", "EQUAL", UI.dia_br(agora))),
+		func(): return await JG.banidos_agora(),
+		func(): return await N.contar("ids", NV.filtro("t", "GREATER_THAN_OR_EQUAL", {"_ts": UI.meia_noite(agora)}))])
+	var total := int(rs[0])
 	_num("total", total)
-	var ativos: int = await N.contar("ativos", NV.filtro("dia", "EQUAL", UI.dia_br(agora)))
-	_num("ativos", ativos)
-	var ban: int = await JG.banidos_agora()
-	_num("banidos", ban)
-	var novos: int = await N.contar("ids", NV.filtro("t", "GREATER_THAN_OR_EQUAL", {"_ts": UI.meia_noite(agora)}))
-	_num("novos", novos)
+	_num("ativos", int(rs[1]))
+	_num("banidos", int(rs[2]))
+	_num("novos", int(rs[3]))
 	info = "Total de jogadores: %s" % (UI.num(total) if total >= 0 else "—")
 	if is_instance_valid(sh) and visible:
 		sh.barra()
@@ -139,11 +142,14 @@ func _linhas(rec: Array, vazio: String) -> void:
 		UI.rotulo(m, String(e.id) + ("  ·  " + UI.ha(int(e.t), agora) if int(e.get("t", 0)) > 0 else ""), Vector2(56, 26), 13, UI.TEXTO3, 500)
 		UI.icone(m, "seta", Vector2(m.size.x - 34, 14), 20, UI.TEXTO3)
 		var uid := String(e.uid)
-		var b := UI.toque(m, func(): _abrir(uid))
+		var gid := String(e.get("id", ""))
+		var b := UI.toque(m, func(): _abrir(uid, gid))
 		b.mouse_filter = Control.MOUSE_FILTER_PASS
 		nomes.append([uid, nome, foto])
+	# nomes e fotos de todos num pedido só
+	var ps: Dictionary = await JG.perfis_curtos(nomes.map(func(x): return String(x[0])))
 	for x in nomes:
-		var p: Dictionary = await JG.perfil_curto(String(x[0]))
+		var p: Dictionary = ps.get(String(x[0]), {})
 		if not is_instance_valid(x[1]):
 			return
 		if not p.is_empty():
@@ -173,12 +179,13 @@ func _procurar() -> void:
 		msg_l.add_theme_color_override("font_color", UI.VERMELHO_CLARO)
 		return
 	_ajuda()
-	_abrir(String(r.uid))
+	_abrir(String(r.uid), String(r.get("id", "")), r.get("perfil", {}))
 
 
-func _abrir(uid: String) -> void:
+## perfil: os campos que a busca já trouxe (a ficha não lê de novo)
+func _abrir(uid: String, gid := "", perfil := {}) -> void:
 	if uid != "":
-		sh.abrir("res://scripts/ficha.gd", {"uid": uid})
+		sh.abrir("res://scripts/ficha.gd", {"uid": uid, "id": gid, "perfil": perfil})
 
 
 func _limpar() -> void:

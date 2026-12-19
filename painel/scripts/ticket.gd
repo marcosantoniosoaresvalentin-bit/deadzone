@@ -48,15 +48,21 @@ func atualizar() -> void:
 		return
 	c = r.campos
 	var lg := String(c.get("lang", "pt"))
-	if lg != "" and lg != "pt" and String(c.get("pt", "")) == "":
-		var tr: Array = await N.traduzir([String(c.get("texto", ""))], "pt", lg)
-		if not tr.is_empty() and String(tr[0]).strip_edges() != "":
-			c["pt"] = String(tr[0])
-			N.gravar("suporte/" + id, {"pt": String(tr[0]).left(2000)}, ["pt"], true)
-	if String(c.get("tipo", "")) == "recurso":
-		var jj: Dictionary = await JG.carregar(String(c.get("uid", "")))
-		if not jj.has("erro"):
-			j = jj
+	# a tradução e a ficha do jogador (contestação) ao mesmo tempo
+	var traduz := lg != "" and lg != "pt" and String(c.get("pt", "")) == ""
+	var recurso := String(c.get("tipo", "")) == "recurso"
+	var texto := String(c.get("texto", ""))
+	var quem := String(c.get("uid", ""))
+	var rs: Array = await N.juntos([
+		func(): return await N.traduzir([texto], "pt", lg) if traduz else [],
+		func(): return await JG.carregar(quem) if recurso else {"erro": ""}])
+	var tr: Array = rs[0]
+	if traduz and not tr.is_empty() and String(tr[0]).strip_edges() != "":
+		c["pt"] = String(tr[0])
+		N.gravar("suporte/" + id, {"pt": String(tr[0]).left(2000)}, ["pt"], true)
+	var jj: Dictionary = rs[1]
+	if recurso and not jj.has("erro"):
+		j = jj
 	if not is_instance_valid(esp):
 		return
 	esp.queue_free()

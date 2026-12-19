@@ -8,6 +8,7 @@ const JG = preload("res://scripts/jogo.gd")
 const DLG = preload("res://scripts/dialogo.gd")
 
 const MAX_DOCS := 600
+const LOTE := 25                 # nomes e fotos: tantas linhas por pedido
 
 var titulo := "JOGADORES BANIDOS"
 var aba := "banidos"
@@ -158,19 +159,29 @@ func _mostrar() -> void:
 	var faltam := []
 	for g in l.slice(0, 120):
 		faltam.append(_linha(g, agora))
-	# nomes e fotos aos poucos (do perfil)
-	for x in faltam:
-		var g: Dictionary = x[0]
-		var uid := String(g.uid)
-		if uid == "" and String(g.id) != "":
-			uid = await JG.uid_do_id(String(g.id))
-			g.uid = uid
-		var p: Dictionary = await JG.perfil_curto(uid)
-		if not is_instance_valid(x[1]):
-			return
-		if not p.is_empty():
-			(x[1] as Label).text = String(p.nome) if String(p.nome) != "" else String(g.id)
-			(x[2] as TextureRect).texture = load(JG.foto(int(p.pic)))
+	# nomes e fotos (do perfil): de LOTE em LOTE linhas, cada lote num pedido só (as de cima aparecem primeiro)
+	for i in range(0, faltam.size(), LOTE):
+		var parte: Array = faltam.slice(i, i + LOTE)
+		var sem_uid := []
+		for x in parte:
+			var g: Dictionary = x[0]
+			if String(g.uid) == "" and String(g.id) != "":
+				sem_uid.append(String(g.id))
+		if not sem_uid.is_empty():
+			var us: Dictionary = await JG.uids_dos_ids(sem_uid)
+			for x in parte:
+				var g: Dictionary = x[0]
+				if String(g.uid) == "" and us.has(String(g.id)):
+					g.uid = String(us[String(g.id)])
+		var ps: Dictionary = await JG.perfis_curtos(parte.map(func(x): return String(x[0].uid)))
+		for x in parte:
+			if not is_instance_valid(x[1]):
+				return
+			var g: Dictionary = x[0]
+			var p: Dictionary = ps.get(String(g.uid), {})
+			if not p.is_empty():
+				(x[1] as Label).text = String(p.nome) if String(p.nome) != "" else String(g.id)
+				(x[2] as TextureRect).texture = load(JG.foto(int(p.pic)))
 
 
 func _linha(g: Dictionary, agora: int) -> Array:

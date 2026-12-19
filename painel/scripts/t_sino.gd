@@ -10,6 +10,7 @@ const DLG = preload("res://scripts/dialogo.gd")
 
 const MAX_DEN := 60
 const MAX_ALE := 30
+const LOTE := 20                 # nomes e fotos: tantas denúncias por pedido
 
 var titulo := "NOTIFICAÇÕES"
 var aba := ""
@@ -81,8 +82,9 @@ func atualizar() -> void:
 		"limit": MAX_DEN}
 	var qa := {"from": [{"collectionId": "painel_alertas"}],
 		"orderBy": [{"field": {"fieldPath": "t"}, "direction": "DESCENDING"}], "limit": MAX_ALE}
-	var rd: Dictionary = await N.consultar(qd)
-	var ra: Dictionary = await N.consultar(qa)
+	var rs: Array = await N.juntos([func(): return await N.consultar(qd), func(): return await N.consultar(qa)])
+	var rd: Dictionary = rs[0]
+	var ra: Dictionary = rs[1]
 	_carregando = false
 	if not is_inside_tree():
 		return
@@ -127,11 +129,21 @@ func _mostrar() -> void:
 			faltam.append(_denuncia(it, agora))
 		else:
 			_alerta(it, agora)
-	# nomes, fotos e e-mails aos poucos (perfis guardados em jogo.gd)
-	for x in faltam:
-		await _preencher(x)
+	# nomes, fotos e e-mails (perfis guardados em jogo.gd): de LOTE em LOTE denúncias, cada lote num pedido só
+	for i in range(0, faltam.size(), LOTE):
+		var parte: Array = faltam.slice(i, i + LOTE)
+		var us: Dictionary = await JG.uids_dos_ids(parte.map(func(x): return String(x.gid)))
+		var uids := []
+		for x in parte:
+			uids.append(String(us.get(String(x.gid), "")))
+			uids.append(String((x.it.c as Dictionary).get("uid", "")))
+		await JG.perfis_curtos(uids)
 		if not is_instance_valid(lista):
 			return
+		for x in parte:
+			_preencher(x, true)       # já está tudo guardado: não pede nada à nuvem
+			if not is_instance_valid(lista):
+				return
 
 
 # ---------------- uma denúncia ----------------
@@ -205,13 +217,23 @@ func _motivo(c: Dictionary) -> String:
 	return String(JG.MOTIVOS.get(m, m if m != "" else "trapaça"))
 
 
-func _preencher(ref: Dictionary) -> void:
+## guardado: só o que já foi lido (os perfis do lote), sem pedir nada à nuvem
+func _preencher(ref: Dictionary, guardado := false) -> void:
 	var c: Dictionary = ref.it.c
 	var uid_den := ""
-	if String(ref.gid) != "":
-		uid_den = await JG.uid_do_id(String(ref.gid))
-	var den: Dictionary = await JG.perfil_curto(uid_den) if uid_den != "" else {}
-	var rep: Dictionary = await JG.perfil_curto(String(c.get("uid", "")))
+	var den := {}
+	var rep := {}
+	var ru := String(c.get("uid", ""))
+	if guardado:
+		uid_den = String(JG._uids.get(String(ref.gid), ""))
+		den = JG._perfis.get(uid_den, {})
+		rep = JG._perfis.get(ru, {})
+	else:
+		if String(ref.gid) != "":
+			uid_den = await JG.uid_do_id(String(ref.gid))
+		if uid_den != "":
+			den = await JG.perfil_curto(uid_den)
+		rep = await JG.perfil_curto(ru)
 	if not is_instance_valid(ref.titulo):
 		return
 	ref.uid_den = uid_den

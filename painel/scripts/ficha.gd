@@ -15,6 +15,8 @@ var info := ""
 var sh: Node
 var N: Node
 var uid := ""
+var gid := ""                    # o ID, quando já se sabe (adianta a leitura)
+var perfil0 := {}                # o perfil que a busca já trouxe (só na primeira carga)
 var j := {}
 var corpo: Control
 var _ocupado := false
@@ -24,6 +26,9 @@ func montar(painel: Node, d: Dictionary) -> void:
 	sh = painel
 	N = painel.N
 	uid = String(d.get("uid", ""))
+	gid = String(d.get("id", ""))
+	if d.get("perfil") is Dictionary:
+		perfil0 = d.perfil
 	if d.has("aba"):
 		aba = String(d.aba)
 	atualizar()
@@ -38,7 +43,9 @@ func atualizar() -> void:
 	add_child(corpo)
 	var esp := UI.rotulo(corpo, "Carregando o jogador...", Vector2(0, size.y * 0.42), 18, UI.TEXTO2, 500, size.x,
 		HORIZONTAL_ALIGNMENT_CENTER)
-	var r: Dictionary = await JG.carregar(uid)
+	var p0 := perfil0
+	perfil0 = {}                 # atualizar depois (ação feita) lê tudo de novo
+	var r: Dictionary = await JG.carregar(uid, String(j.get("id", gid)), p0)
 	if not is_instance_valid(esp):
 		return
 	if r.has("erro"):

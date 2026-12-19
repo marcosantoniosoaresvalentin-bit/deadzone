@@ -136,10 +136,19 @@ static func procurar(txt: String) -> Dictionary:
 		return {"erro": "Digite o ID, o nome ou o e-mail do jogador."}
 	var gid := id_de(txt)
 	if gid != "":
-		var r: Dictionary = await N.ler("ids/" + gid)
-		if int(r.code) == 200:
-			return {"uid": String(r.campos.get("uid", "")), "id": gid}
-		if int(r.code) != 404:
+		# ao mesmo tempo: o perfil com esse ID (já vai pronto para a ficha, que então carrega o resto de uma vez só) e o
+		# registro do ID (quem não tem o campo no perfil)
+		var qd := {"from": [{"collectionId": "perfis"}], "where": NV.filtro("dz", "EQUAL", gid), "limit": 1}
+		var rs: Array = await N.juntos([func(): return await N.ler("ids/" + gid), func(): return await N.consultar(qd)])
+		var r: Dictionary = rs[0]
+		var r2: Dictionary = rs[1]
+		var achou: bool = int(r2.code) == 200 and not (r2.docs as Array).is_empty()
+		var uid_r := String(r.campos.get("uid", "")) if int(r.code) == 200 else ""
+		if achou and (uid_r == "" or uid_r == String(r2.docs[0].id)):
+			return {"uid": String(r2.docs[0].id), "id": gid, "perfil": r2.docs[0].campos}
+		if uid_r != "":
+			return {"uid": uid_r, "id": gid}
+		if int(r.code) != 404 and int(r2.code) != 200:
 			return {"erro": "Sem resposta da nuvem. Tente de novo."}
 	if txt.contains("@"):
 		var q := {"from": [{"collectionId": "perfis"}], "where": NV.filtro("email", "EQUAL", txt.to_lower()), "limit": 1}
@@ -170,10 +179,28 @@ static func procurar(txt: String) -> Dictionary:
 	return {"erro": "Jogador não encontrado."}
 
 
-## carrega o jogador inteiro (perfil, banimentos, advertências, cartas na fila)
-static func carregar(uid: String) -> Dictionary:
+## carrega o jogador inteiro (perfil, banimentos, advertências, cartas na fila). Os pedidos saem juntos (antes era um
+## depois do outro). gid: o ID, quando já se sabe, adianta a consulta dos banimentos com esse ID; perfil: os campos do
+## perfil que a busca já trouxe (aí tudo sai numa leva só)
+static func carregar(uid: String, gid := "", perfil := {}) -> Dictionary:
 	var N = NV.eu
-	var r: Dictionary = await N.ler("perfis/" + uid)
+	gid = gid.strip_edges().to_upper()
+	var cam := ["avisos/" + uid, "bans/c_" + uid]
+	if perfil.is_empty():
+		cam.append("perfis/" + uid)
+	else:
+		if String(perfil.get("email", "")) != "":
+			cam.append("bans/e_" + email_chave(String(perfil.email)))
+		if String(perfil.get("ap", "")) != "":
+			cam.append("bans/a_" + String(perfil.ap))
+	if gid != "":
+		cam.append("ids/" + gid)
+	var lev := [func(): return await N.ler_varios(cam), func(): return await N.listar("correio/" + uid + "/cartas", 50)]
+	if gid != "":
+		lev.append(func(): return await N.consultar(_q_bans(gid)))
+	var r1: Array = await N.juntos(lev)
+	var pre: Dictionary = r1[0]
+	var r: Dictionary = {"code": 200, "campos": perfil} if not perfil.is_empty() else pre.get("perfis/" + uid, {"code": 0})
 	if int(r.code) != 200:
 		return {"erro": "Perfil não encontrado." if int(r.code) == 404 else "Sem resposta da nuvem. Tente de novo."}
 	var c: Dictionary = r.campos
@@ -184,42 +211,76 @@ static func carregar(uid: String) -> Dictionary:
 		"id": String(c.get("dz", P.get("id", ""))).to_upper(), "email": String(c.get("email", "")),
 		"lang": String(c.get("lang", "")), "ap": String(c.get("ap", "")), "visto": int(c.get("visto", 0)),
 		"salvo": int(c.get("t", 0))}
-	var reg: Dictionary = await N.ler("ids/" + j.id) if j.id != "" else {"code": 0}
+	if gid != "" and gid == String(j.id):
+		pre["q"] = r1[2]
+	# o que depende do perfil e ainda falta (o registro do ID e os banimentos do e-mail, do aparelho e com o ID)
+	var reg_cam := "ids/" + String(j.id)
+	j["bans"] = await bans_do(j, pre, [reg_cam] if String(j.id) != "" else [])
+	var reg: Dictionary = pre.get(reg_cam, {"code": 0})
 	j["criado"] = int(reg.campos.get("t", 0)) if int(reg.code) == 200 else 0
-	j["bans"] = await bans_do(j)
-	var av: Dictionary = await N.ler("avisos/" + uid)
+	var av: Dictionary = pre.get("avisos/" + uid, {"code": 0})
 	j["avisos"] = av.campos if int(av.code) == 200 else {"n": 0}
-	var fila: Dictionary = await N.listar("correio/" + uid + "/cartas", 50)
-	j["fila"] = fila.docs
+	j["fila"] = (r1[1] as Dictionary).get("docs", [])
 	return j
 
 
-## os documentos de banimento do jogador: conta, e-mail, aparelho e todos com o ID dele
-static func bans_do(j: Dictionary) -> Array:
-	var N = NV.eu
-	var alvos := {"c_" + String(j.uid): true}
+## os documentos de banimento do jogador: conta, e-mail, aparelho e todos com o ID dele. pre: o que já foi lido
+## ({"bans/<alvo>": como ler(), "q": a consulta dos banimentos com o ID}); extra: outros documentos para ler junto
+## (entram em pre). O que falta sai num pedido só, ao mesmo tempo que a consulta
+static func bans_do(j: Dictionary, pre := {}, extra := []) -> Array:
+	var alvos := ["c_" + String(j.uid)]
 	if String(j.get("email", "")) != "":
-		alvos["e_" + email_chave(String(j.email))] = true
+		alvos.append("e_" + email_chave(String(j.email)))
 	if String(j.get("ap", "")) != "":
-		alvos["a_" + String(j.ap)] = true
+		alvos.append("a_" + String(j.ap))
+	var cams := []
+	for a in alvos:
+		cams.append("bans/" + a)
+	await _ler_falta(pre, cams + extra, String(j.get("id", "")))
 	var out := []
 	var vistos := {}
-	if String(j.get("id", "")) != "":
-		var q := {"from": [{"collectionId": "bans"}], "where": NV.filtro("id", "EQUAL", String(j.id)), "limit": 50}
-		var r: Dictionary = await N.consultar(q)
-		for d in r.docs:
+	var mais := []
+	var q = pre.get("q", {})
+	if q is Dictionary and int(q.get("code", 0)) == 200:
+		for d in q.docs:
 			vistos[String(d.id)] = true
 			out.append({"alvo": String(d.id), "d": d.campos})
 			var apc := String((d.campos as Dictionary).get("ap", ""))
-			if apc != "":
-				alvos["a_" + apc] = true
+			if apc != "" and not alvos.has("a_" + apc):
+				alvos.append("a_" + apc)
+				mais.append("bans/a_" + apc)
+	# aparelho de outro banimento com o mesmo ID que não veio na consulta: mais uma leitura (rara)
+	await _ler_falta(pre, mais.filter(func(x): return not vistos.has(String(x).get_file())), "")
 	for a in alvos:
 		if vistos.has(a):
 			continue
-		var r2: Dictionary = await N.ler("bans/" + String(a))
+		var r2: Dictionary = pre.get("bans/" + String(a), {"code": 0})
 		if int(r2.code) == 200:
 			out.append({"alvo": String(a), "d": r2.campos})
 	return out
+
+
+## lê o que ainda não está em pre: os documentos num pedido só e (id) a consulta dos banimentos com o ID, juntos
+static func _ler_falta(pre: Dictionary, cams: Array, id: String) -> void:
+	var N = NV.eu
+	var falta := cams.filter(func(x): return not pre.has(x))
+	var lev := []
+	if not falta.is_empty():
+		lev.append(func(): return await N.ler_varios(falta))
+	var q := id != "" and not pre.has("q")
+	if q:
+		lev.append(func(): return await N.consultar(_q_bans(id)))
+	if lev.is_empty():
+		return
+	var rs: Array = await N.juntos(lev)
+	if not falta.is_empty():
+		pre.merge(rs[0])
+	if q:
+		pre["q"] = rs[rs.size() - 1]
+
+
+static func _q_bans(id: String) -> Dictionary:
+	return {"from": [{"collectionId": "bans"}], "where": NV.filtro("id", "EQUAL", id), "limit": 50}
 
 
 ## o banimento que vale agora para o jogador ({} = não está banido)
@@ -277,17 +338,44 @@ static func perfil_curto(uid: String) -> Dictionary:
 		return {}
 	if _perfis.has(uid):
 		return _perfis[uid]
-	var r: Dictionary = await NV.eu.ler("perfis/" + uid)
-	if int(r.code) != 200:
+	var o := _curto(await NV.eu.ler("perfis/" + uid))
+	if not o.is_empty():
+		_perfis[uid] = o
+	return o
+
+
+## o mesmo de várias contas num pedido só: {uid: {"nome", "id", "email", "pic", "lang"}} (as que não achou ficam de fora)
+static func perfis_curtos(uids: Array) -> Dictionary:
+	var out := {}
+	var falta := []
+	for u in uids:
+		var s := String(u)
+		if s == "" or out.has(s):
+			continue
+		if _perfis.has(s):
+			out[s] = _perfis[s]
+		elif not falta.has("perfis/" + s):
+			falta.append("perfis/" + s)
+	if falta.is_empty():
+		return out
+	var r: Dictionary = await NV.eu.ler_varios(falta)
+	for k in r:
+		var o := _curto(r[k])
+		if not o.is_empty():
+			_perfis[String(k).get_file()] = o
+			out[String(k).get_file()] = o
+	return out
+
+
+static func _curto(r: Dictionary) -> Dictionary:
+	if int(r.get("code", 0)) != 200:
 		return {}
 	var c: Dictionary = r.campos
 	var P = JSON.parse_string(String(c.get("json", "{}")))
 	if not (P is Dictionary):
 		P = {}
-	var o := {"nome": String(c.get("nome", P.get("name", ""))), "id": String(c.get("dz", P.get("id", ""))).to_upper(),
+	return {"nome": String(c.get("nome", P.get("name", ""))), "id": String(c.get("dz", P.get("id", ""))).to_upper(),
 		"email": String(c.get("email", "")), "pic": int(P.get("pic", 0)), "lang": String(c.get("lang", ""))}
-	_perfis[uid] = o
-	return o
 
 
 ## uid de um ID (DZ-XXXXXX), guardado
@@ -303,6 +391,30 @@ static func uid_do_id(gid: String) -> String:
 	if u != "":
 		_uids[gid] = u
 	return u
+
+
+## o mesmo de vários IDs num pedido só: {gid: uid} (os que não achou ficam de fora)
+static func uids_dos_ids(gids: Array) -> Dictionary:
+	var out := {}
+	var falta := []
+	for g in gids:
+		var s := String(g)
+		if s == "" or out.has(s):
+			continue
+		if _uids.has(s):
+			out[s] = _uids[s]
+		elif not falta.has("ids/" + s):
+			falta.append("ids/" + s)
+	if falta.is_empty():
+		return out
+	var r: Dictionary = await NV.eu.ler_varios(falta)
+	for k in r:
+		var d: Dictionary = r[k]
+		var u := String(d.campos.get("uid", "")) if int(d.code) == 200 else ""
+		if u != "":
+			_uids[String(k).get_file()] = u
+			out[String(k).get_file()] = u
+	return out
 
 
 static func foto(pic: int) -> String:

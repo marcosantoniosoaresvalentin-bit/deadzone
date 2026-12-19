@@ -1,5 +1,6 @@
 ## ABERTURA do DZ Painel: o emblema monta na tela (engrenagem girando, coroa descendo, Z acendendo), o nome do jogo e
-## PAINEL ADMINISTRATIVO aparecem, e a barrinha vermelha mostra cada etapa. Depois vai para a entrada (senha).
+## PAINEL ADMINISTRATIVO aparecem, e a barrinha vermelha mostra cada etapa. Enquanto isso confere a sessão guardada
+## deste celular (nuvem.gd retomar): vale → abre direto o painel; não tem, saiu ou não vale mais → entrada (senha).
 extends Control
 
 const UI = preload("res://scripts/ui.gd")
@@ -11,6 +12,8 @@ const DURA := 2.7
 var main: Node
 var t := 0.0
 var saindo := false
+var _acesso := -2                # sessão guardada: -2 = conferindo; 1 = vale; 0 = pede a senha; -1 = sem internet
+var _sem_net := false            # a 1ª conferência ficou sem resposta: tentando de novo
 var grupo: Control
 var engr: TextureRect
 var coroa: TextureRect
@@ -66,6 +69,19 @@ func iniciar(m: Node, _d: Dictionary) -> void:
 	passo_l = UI.rotulo(self, "", Vector2(cx - 200, 630), 14, UI.TEXTO3, 500, 300)
 	pct_l = UI.rotulo(self, "0%", Vector2(cx + 100, 630), 14, UI.TEXTO2, 700, 100, HORIZONTAL_ALIGNMENT_RIGHT)
 	_aplicar(0.0)
+	_conferir()
+
+
+## a sessão deste celular ainda vale? (sem resposta: tenta mais uma vez)
+func _conferir() -> void:
+	var r: int = await main.nuvem.retomar()
+	if r == -1 and is_inside_tree():
+		_sem_net = true
+		await get_tree().create_timer(2.5).timeout
+		if not is_inside_tree():
+			return
+		r = await main.nuvem.retomar()
+	_acesso = r
 
 
 func _camada(nome: String) -> TextureRect:
@@ -83,11 +99,20 @@ func _camada(nome: String) -> TextureRect:
 func _process(dt: float) -> void:
 	t += dt
 	_aplicar(t)
-	if t >= DURA and not saindo:
+	if t >= DURA and _acesso != -2 and not saindo:
 		saindo = true
 		var tw := create_tween()
 		tw.tween_property(self, "modulate:a", 0.0, 0.28)
-		tw.tween_callback(func(): main.mostrar("entrada"))
+		tw.tween_callback(_seguir)
+
+
+func _seguir() -> void:
+	if _acesso == 1:
+		main.mostrar("painel")
+		return
+	if _acesso == -1:
+		main.aviso_entrada = "Sem internet. Confira a conexão e entre de novo."
+	main.mostrar("entrada")
 
 
 static func _sai(x: float) -> float:       # ease out
@@ -120,12 +145,17 @@ func _aplicar(s: float) -> void:
 	for l in linhas:
 		l.modulate.a = ti
 		l.scale.x = ti
-	var p := clampf((s - 0.45) / (DURA - 0.75), 0.0, 1.0)
-	barra.size.x = 400.0 * _sai(p)
+	var p := _sai(clampf((s - 0.45) / (DURA - 0.75), 0.0, 1.0))
+	var esperando := _acesso == -2
+	if esperando:
+		p = minf(p, 0.92)        # ainda conferindo o acesso: a barrinha espera antes do fim
+	barra.size.x = 400.0 * p
 	barra_fundo.modulate.a = _sai(s / 0.4)
 	var txt := ""
 	for st in PASSOS:
 		if s >= float(st[0]):
 			txt = String(st[1])
+	if esperando and txt == "Pronto":
+		txt = "Sem internet: tentando de novo" if _sem_net else "Conferindo o acesso"
 	passo_l.text = txt.to_upper() + ("" if txt == "Pronto" else "...")
-	pct_l.text = "%d%%" % int(round(_sai(p) * 100.0))
+	pct_l.text = "%d%%" % int(round(p * 100.0))

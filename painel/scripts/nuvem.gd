@@ -3,7 +3,8 @@
 ## compras, ativos). Quem decide quem pode o quê são as regras do Firestore: só a conta do painel, e só no celular
 ## que ligou o painel primeiro (painel/aparelho guarda a hora do login desse celular).
 ## A senha nunca é guardada. O app guarda só a sessão deste celular (o refresh token), cifrada com uma chave tirada do
-## próprio aparelho: copiada para outro celular ela não abre. Toda vez que o app abre, a senha é pedida de novo.
+## próprio aparelho: copiada para outro celular ela não abre. Com a sessão valendo o app abre direto no painel (retomar);
+## depois de SAIR DO PAINEL a senha é pedida de novo.
 extends Node
 
 signal saiu(motivo: String)      # a nuvem não reconhece mais este celular: volta para a tela de entrada
@@ -104,6 +105,9 @@ func entrar(em: String, senha: String) -> Dictionary:
 			if a == 1:
 				email = em
 				aparelho_nome = String(_sessao.get("nome", OS.get_model_name()))
+				if _sessao.has("saiu"):     # entrou com a senha depois de SAIR DO PAINEL: volta a abrir direto
+					_sessao.erase("saiu")
+					_gravar_sessao()
 				return {"ok": true}
 			if a == -1:
 				return {"erro": "Sem internet. Confira a conexão e tente de novo."}
@@ -157,10 +161,35 @@ func desligar() -> bool:
 	return true
 
 
-## volta para a tela de entrada (a sessão deste celular continua guardada: só pede a senha de novo)
+## SAIR DO PAINEL: volta para a tela de entrada e a próxima abertura pede a senha de novo (a sessão deste celular
+## continua guardada: ele segue ligado ao painel e entra com a senha)
 func sair() -> void:
 	_idt = ""
 	email = ""
+	_ler_sessao()
+	if not _sessao.is_empty() and not bool(_sessao.get("saiu", false)):
+		_sessao["saiu"] = true
+		_gravar_sessao()
+
+
+## abrir o app: este celular já entrou antes (sessão guardada) e ninguém tocou em SAIR DO PAINEL -> entra direto, sem
+## e-mail e senha. 1 = entrou; 0 = pede a senha (sem sessão, saiu do painel ou a nuvem não reconhece mais este celular);
+## -1 = sem resposta da nuvem
+func retomar() -> int:
+	_ler_sessao()
+	if String(_sessao.get("rt", "")) == "" or String(_sessao.get("email", "")) == "" or bool(_sessao.get("saiu", false)):
+		return 0
+	var v := await _renovar()
+	if v != 1:
+		_idt = ""
+		return v
+	var a := await sou_admin()
+	if a != 1:
+		_idt = ""
+		return a
+	email = String(_sessao.get("email", ""))
+	aparelho_nome = String(_sessao.get("nome", OS.get_model_name()))
+	return 1
 
 
 func entrou() -> bool:
@@ -304,6 +333,87 @@ func consultar(q: Dictionary, pai := "") -> Dictionary:
 	return {"code": int(r.code), "docs": docs}
 
 
+## lê vários documentos num pedido só (batchGet; até 100 por pedido, os pedidos saem juntos). Devolve
+## {caminho: {"code", "campos", "nome"}}, igual a ler() para cada um. Se o pedido em lote não der, lê um por um
+## (ao mesmo tempo)
+func ler_varios(caminhos: Array) -> Dictionary:
+	var out := {}
+	var lista := []
+	for c in caminhos:
+		var s := String(c)
+		if s != "" and not out.has(s):
+			out[s] = {"code": 0, "campos": {}, "nome": ""}
+			lista.append(s)
+	if lista.is_empty():
+		return out
+	var raiz := "projects/" + PROJ + "/databases/(default)/documents/"
+	var partes := []
+	for i in range(0, lista.size(), 100):
+		partes.append(lista.slice(i, i + 100))
+	var tarefas := []
+	for p in partes:
+		var nomes := []
+		for s in p:
+			nomes.append(raiz + String(s))
+		var corpo := JSON.stringify({"documents": nomes})
+		tarefas.append(func(): return await _fs(fs + ":batchGet", HTTPClient.METHOD_POST, corpo))
+	var rs: Array = await juntos(tarefas)
+	var faltou := []
+	for i in partes.size():
+		var r: Dictionary = rs[i]
+		if int(r.code) != 200:
+			faltou.append_array(partes[i])
+			continue
+		for e in (r.lista as Array):
+			if not (e is Dictionary):
+				continue
+			if (e as Dictionary).has("found"):
+				var d: Dictionary = e.found
+				var s := String(d.get("name", "")).trim_prefix(raiz)
+				if out.has(s):
+					out[s] = {"code": 200, "campos": campos(d.get("fields", {})), "nome": s.get_file()}
+			elif (e as Dictionary).has("missing"):
+				var s2 := String(e.missing).trim_prefix(raiz)
+				if out.has(s2):
+					out[s2] = {"code": 404, "campos": {}, "nome": ""}
+	if not faltou.is_empty():
+		var um := []
+		for s in faltou:
+			um.append(func(): return await ler(String(s)))
+		var rr: Array = await juntos(um)
+		for i in faltou.size():
+			out[faltou[i]] = rr[i]
+	return out
+
+
+## faz várias tarefas AO MESMO TEMPO (cada uma é uma função que devolve o resultado, com ou sem await) e devolve os
+## resultados na mesma ordem. Cada pedido à nuvem leva o tempo de ir e voltar: um depois do outro, a espera somava
+func juntos(tarefas: Array) -> Array:
+	var res := []
+	res.resize(tarefas.size())
+	if tarefas.is_empty():
+		return res
+	var g := _Grupo.new()
+	g.falta = tarefas.size()
+	for i in tarefas.size():
+		_tarefa(tarefas[i], i, res, g)
+	if g.falta > 0:
+		await g.pronto
+	return res
+
+
+class _Grupo extends RefCounted:
+	signal pronto
+	var falta := 0
+
+
+func _tarefa(c: Callable, i: int, res: Array, g: _Grupo) -> void:
+	res[i] = await c.call()
+	g.falta -= 1
+	if g.falta == 0:
+		g.pronto.emit()
+
+
 ## lista uma coleção inteira (ou até max documentos), página por página
 func listar(colecao: String, max_docs := 1000) -> Dictionary:
 	var docs := []
@@ -373,8 +483,19 @@ func traduzir(textos: Array, para: String, de := "") -> Array:
 	return []
 
 
-## manda um e-mail da equipe (sai da conta Google do serviço do jogo). Devolve "" ou o erro
+## manda um e-mail da equipe (sai da conta Google do serviço do jogo). Devolve "" ou o erro.
+## O app confere o pedido com as mesmas regras do serviço (codigo.gs emailEquipe): se mesmo assim o serviço recusa o
+## pedido, é o código antigo (sem o e-mail da equipe) que ainda está publicado
 func mandar_email(para: String, assunto: String, texto: String) -> String:
+	para = para.strip_edges()
+	assunto = assunto.strip_edges()
+	texto = texto.strip_edges()
+	if para.length() > 254 or RegEx.create_from_string("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$").search(para) == null:
+		return "E-mail inválido."
+	if assunto == "" or texto == "":
+		return "Escreva o assunto e a mensagem."
+	if assunto.length() > 150 or texto.length() > 5000:
+		return "Texto grande demais (assunto até 150 letras, mensagem até 5000)."
 	var r := await chamar("admin_email", {"para": para, "assunto": assunto, "texto": texto})
 	if bool(r.get("ok", false)):
 		return ""
@@ -384,7 +505,7 @@ func mandar_email(para: String, assunto: String, texto: String) -> String:
 		"conta":
 			return "O serviço não reconheceu o painel. Confira o passo do Apps Script."
 		"pedido":
-			return "E-mail inválido."
+			return "O serviço de e-mail está desatualizado: faça a Parte 6 do passo a passo (Apps Script)."
 	return "Não foi possível mandar agora. Tente de novo."
 
 

@@ -146,14 +146,22 @@ func atualizar() -> void:
 		var dd := Time.get_datetime_dict_from_unix_time(t - 3 * 3600)
 		rot.append("%02d/%02d" % [dd.day, dd.month])
 		idx_dia[UI.dia_br(t)] = i
+	# as seis consultas ao mesmo tempo
+	var rs: Array = await N.juntos([
+		func(): return await _docs("ids", NV.filtro("t", "GREATER_THAN_OR_EQUAL", {"_ts": ini}), ["t"]),
+		func(): return await _docs("ativos", NV.filtro("dia", "GREATER_THAN_OR_EQUAL", UI.dia_br(ini + 43200)), ["dia"]),
+		func(): return await _docs("compras", NV.filtro("t", "GREATER_THAN_OR_EQUAL", ini), ["t", "moeda"]),
+		func(): return await _docs("bans", NV.filtro("t", "GREATER_THAN_OR_EQUAL", ini), ["t", "id"]),
+		func(): return await _docs("denuncias", NV.filtro("t", "GREATER_THAN_OR_EQUAL", ini), ["t"]),
+		func(): return await _docs("suporte", NV.filtro("t", "GREATER_THAN_OR_EQUAL", ini), ["t", "resp_t", "tipo"])])
 	# jogadores novos (ids.t é data/hora)
 	var novos := _zeros(n)
-	var r := await _docs("ids", NV.filtro("t", "GREATER_THAN_OR_EQUAL", {"_ts": ini}), ["t"])
+	var r: Array = rs[0]
 	for d in r:
 		_somar(novos, idx_dia, int(d.get("t", 0)))
 	# jogaram no dia
 	var ativos := _zeros(n)
-	r = await _docs("ativos", NV.filtro("dia", "GREATER_THAN_OR_EQUAL", UI.dia_br(ini + 43200)), ["dia"])
+	r = rs[1]
 	for d in r:
 		var i = idx_dia.get(int(d.get("dia", 0)))
 		if i != null:
@@ -161,13 +169,13 @@ func atualizar() -> void:
 	# compras
 	var c_dz := _zeros(n)
 	var c_din := _zeros(n)
-	r = await _docs("compras", NV.filtro("t", "GREATER_THAN_OR_EQUAL", ini), ["t", "moeda"])
+	r = rs[2]
 	for d in r:
 		_somar(c_dz if String(d.get("moeda", "")) == "dz" else c_din, idx_dia, int(d.get("t", 0)))
 	# banimentos (um por jogador por dia: cada banimento grava conta, e-mail e aparelho)
 	var bans := _zeros(n)
 	var vistos := {}
-	r = await _docs("bans", NV.filtro("t", "GREATER_THAN_OR_EQUAL", ini), ["t", "id"])
+	r = rs[3]
 	for d in r:
 		var t := int(d.get("t", 0))
 		var k := "%s|%d" % [String(d.get("id", "")), UI.dia_br(t)]
@@ -176,11 +184,11 @@ func atualizar() -> void:
 		vistos[k] = true
 		_somar(bans, idx_dia, t)
 	var den := _zeros(n)
-	r = await _docs("denuncias", NV.filtro("t", "GREATER_THAN_OR_EQUAL", ini), ["t"])
+	r = rs[4]
 	for d in r:
 		_somar(den, idx_dia, int(d.get("t", 0)))
 	# suporte
-	r = await _docs("suporte", NV.filtro("t", "GREATER_THAN_OR_EQUAL", ini), ["t", "resp_t", "tipo"])
+	r = rs[5]
 	var resp := 0
 	var cont := 0
 	for d in r:

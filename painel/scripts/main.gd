@@ -1,17 +1,15 @@
-## DZ PAINEL: abertura (logo animado) → entrada (e-mail e senha) → painel. A nuvem (nuvem.gd) cuida da conta e da
-## trava do celular; o painel (shell.gd) tem o topo, o menu e as abas.
+## DZ PAINEL: abertura (logo animado) → painel (direto, se este celular já entrou e não saiu) ou entrada (e-mail e
+## senha). A nuvem (nuvem.gd) cuida da conta e da trava do celular; o painel (shell.gd) tem o topo, o menu e as abas.
+## Fica conectado: minimizar ou fechar o app não pede a senha de novo; só SAIR DO PAINEL (Configurações) pede.
 extends Control
 
 const UI = preload("res://scripts/ui.gd")
 const NUVEM = preload("res://scripts/nuvem.gd")
 
-const TRAVA_MS := 5 * 60 * 1000  # minimizado por mais de 5 minutos: pede a senha de novo
-
 var nuvem: Node
 var tela: Control
 var aviso_entrada := ""          # por que voltou para a entrada (mostrado na tela de entrada)
 var teclado_teste := 0.0         # testes no computador: altura de um teclado de mentira
-var _pausou := 0
 
 
 func _ready() -> void:
@@ -99,13 +97,4 @@ func _notification(what: int) -> void:
 		get_tree().quit()
 	elif what == NOTIFICATION_WM_CLOSE_REQUEST:
 		get_tree().quit()
-	elif what == NOTIFICATION_APPLICATION_PAUSED:
-		# app minimizado: ao voltar pede a senha de novo depois de um tempo
-		_pausou = Time.get_ticks_msec()
-	elif what == NOTIFICATION_APPLICATION_RESUMED:
-		if _pausou > 0 and Time.get_ticks_msec() - _pausou > TRAVA_MS and nuvem.entrou():
-			nuvem.sair()
-			aviso_entrada = "O painel ficou fechado por um tempo: entre de novo."
-			mostrar("entrada")
-		_pausou = 0
 
