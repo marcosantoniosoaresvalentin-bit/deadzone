@@ -40,7 +40,7 @@ func setup(p, g) -> void:
 	_connect()
 
 func _url() -> String:
-	for a in OS.get_cmdline_user_args():
+	for a in Game.args():
 		if a.begins_with("--broker="):
 			return a.substr(9)
 	return URL
@@ -264,7 +264,7 @@ func ray_hit(o: Vector3, d: Vector3, maxd: float) -> Dictionary:
 			best = {"id": pid, "point": p, "head": p.y > base.y + 1.47}
 	return best
 
-func damage(pid: String, amount: float, head: bool) -> void:
+func damage(pid: String, amount: float, head: bool, _wid := "") -> void:
 	_pub("h/" + pid, {"from": id, "d": amount, "h": head, "n": Game.profile.name})
 
 func shot(o: Vector3, p: Vector3, w: String) -> void:

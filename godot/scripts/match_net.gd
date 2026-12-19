@@ -15,6 +15,8 @@
 ##  - arma dos outros nas duas mãos, com a boca para a frente (remote_arms.gd), levantada quando eles miram/atiram;
 ##  - granada: quem joga avisa (saiu da mão, estourou onde); a mesma voa e estoura em todos os aparelhos. O dano,
 ##    a cegueira e o fogo são contados no aparelho de quem foi pego, só se quem jogou é inimigo (is_foe).
+##  - anti-trapaça (vigia_partida.gd): tudo o que chega dos outros é conferido antes de valer; as mensagens importantes
+##    saem assinadas (assinatura.gd). Trapaça comprovada = banido na hora (banimento.gd); quem a vigia tira some daqui.
 ## Sem dado pessoal: nome do jogo, ID do jogo e números da partida.
 extends Node3D
 
@@ -27,6 +29,11 @@ const RA = preload("res://scripts/remote_arms.gd")
 const DIST = preload("res://scripts/distancias.gd")
 const ROOT := "dz3d/g1/m/"
 const ST := ["plane", "fall", "chute", "ground", "down"]
+const VIGIA := preload("res://scripts/vigia_partida.gd")
+const ASS := preload("res://scripts/assinatura.gd")
+const BAN := preload("res://scripts/banimento.gd")
+## mensagens que saem assinadas (assinatura.gd): dano, abates, saída, bots, atropelamento, granadas, loot, banimento
+const ASSINADOS := ["pvp", "pk", "bye", "hit", "kill", "pfl", "nd", "nb", "vboom", "bh", "ban", "drop", "lt", "like"]
 
 var main
 var player
@@ -53,8 +60,22 @@ var _elect_t := 0.0
 var results := {}        # fim de partida: id -> números de cada jogador ("ai": assistências e bots parceiros, de quem roda os bots)
 var likes := {}          # curtidas desta partida: id -> {quem curtiu: true}
 var _gid := 0            # número das minhas granadas
+var vigia                # anti-trapaça (vigia_partida.gd): confere o que chega dos outros
+var _q := 0              # número das minhas mensagens assinadas nesta partida
+var _raw := ""           # texto da mensagem que está sendo lida (conferir a assinatura)
+var _st_n := 0           # estados mandados (1 em cada 5 vai assinado)
+var _chave_t := 0.0      # mandar de novo a minha chave pública (fica guardada no servidor)
+var _banido := false     # este aparelho foi banido nesta partida
+var _pvp := {}           # meus acertos deste quadro em inimigos de verdade: "id\narma" -> [[dano, cabeça], ...]
+var _nv_ms := -999999    # última vez que passei perto de um veículo (vai nos estados assinados: a vigia dos outros sabe)
+var _vigia_t := 0.0
+var _t0 := 0             # relógio das mensagens assinadas: hora de verdade na entrada + o relógio do aparelho desde então
+var _t0_ms := 0          # (não volta para trás nem se eu cair e voltar para a mesma partida)
 
 func setup(m, info: Dictionary) -> void:
+	_t0 = int(Time.get_unix_time_from_system() * 1000.0)
+	_t0_ms = Time.get_ticks_msec()
+	_q = _t0                                              # número das mensagens: continua crescendo se eu voltar
 	main = m
 	player = m.player
 	bots = m.bots
@@ -67,6 +88,8 @@ func setup(m, info: Dictionary) -> void:
 	_host_seen = Time.get_ticks_msec() + 12000           # carregando: espera antes de achar que o dono sumiu
 	loot.next_id += 1000000 * maxi(0, members.find(me))      # cada um numera o que larga numa faixa própria
 	room = ROOT + host + "_" + str(int(info.get("seed", 0))) + "/"
+	vigia = VIGIA.new(self, me, room.sha256_text().substr(0, 10))
+	vigia.on_ban = _on_ban
 	mq = MQTT.new()
 	mq.on_message = _rx
 	mq.on_connected = func(): mq.subscribe(room + "#")
@@ -107,7 +130,56 @@ func _ev(d: Dictionary) -> void:
 	if mq == null:
 		return
 	d["from"] = me
-	mq.publish(room + "e", d)
+	if String(d.get("k", "")) in ASSINADOS:
+		_pub_assinado(room + "e", d)
+	else:
+		mq.publish(room + "e", d)
+
+## mensagem assinada (assinatura.gd): o número, o relógio e a marca da partida vão dentro do que é assinado
+func _pub_assinado(topic: String, d: Dictionary, retain := false) -> void:
+	if mq == null:
+		return
+	_q += 1
+	d["_q"] = _q                                     # número (a mesma mensagem duas vezes não vale)
+	d["_ts"] = _meu_ts()                             # meu relógio (cadência e velocidade pelo relógio de quem mandou)
+	d["_mt"] = vigia.tag if vigia else ""            # marca da partida (mensagem de outra partida não vale)
+	var txt := JSON.stringify(d)
+	if not ASS.assinar(txt, self, &"_sai_assinado", [topic, retain]):
+		mq.publish_text(topic, txt, retain)          # sem assinador (teste sem o Game.init): sai sem assinatura
+
+## meu relógio nas mensagens assinadas (ms): anda com o relógio do aparelho, começando na hora de verdade da entrada
+func _meu_ts() -> int:
+	return _t0 + Time.get_ticks_msec() - _t0_ms
+
+func _sai_assinado(txt: String, x: Variant) -> void:
+	if mq:
+		mq.publish_text(String(x[0]), txt, bool(x[1]))
+
+## a vigia tirou alguém da partida (para mim): some daqui como quem saiu; comprovado, a prova vai para a sala
+func _on_ban(pid: String, motivo: String, provas: Array, certeza: bool) -> void:
+	_gone[pid] = true
+	var e: Dictionary = peers.get(pid, {})
+	var f = get("foes")
+	if e.is_empty() and f is Dictionary:
+		e = (f as Dictionary).get(pid, {})
+	if not e.is_empty():
+		e.dead = true
+		e.last = 0
+	if pid == host and not is_host:
+		_host_seen = 0                              # quem rodava os bots saiu: troca já
+		_elect()
+	if certeza and not provas.is_empty():
+		_ev({"k": "ban", "to": pid, "m": motivo, "pv": provas})
+	BAN.denuncia_auto(pid, motivo, provas, match_id())
+
+## a prova é minha (este aparelho mandou um valor impossível): banido na hora, volta ao saguão (aviso CONTA BANIDA)
+func _me_banir(motivo: String) -> void:
+	if _banido:
+		return
+	_banido = true
+	BAN.banir_eu(motivo)
+	leave()
+	Game.go_lobby()
 
 ## jogadores de verdade da equipe que estão de pé (para poder cair em vez de morrer)
 ## marcação de item para a equipe (pings.gd)
@@ -148,12 +220,17 @@ func send_revive(id: String, p: float) -> void:
 	_ev({"k": "rv", "to": id, "p": p})
 
 # ---------------- receber ----------------
-func _rx(topic: String, d: Dictionary) -> void:
+func _rx(topic: String, d: Dictionary, raw := "") -> void:
+	_raw = raw if raw != "" else (String(mq.raw_text) if mq else "")
 	var k := topic.substr(room.length())
 	if k.begins_with("s/"):
 		var pid := k.substr(2)
-		if pid != me:
+		if pid != me and (vigia == null or vigia.estado(pid, d, _raw)):
 			_peer_state(pid, d)
+	elif k.begins_with("k/"):
+		var kid := k.substr(2)
+		if vigia and kid != me:
+			vigia.chave(kid, String(d.get("pub", "")))      # chave pública de quem está na partida
 	elif k == "b":
 		var hh := String(d.get("h", host))
 		var ep := int(d.get("ep", 0))
@@ -161,6 +238,8 @@ func _rx(topic: String, d: Dictionary) -> void:
 			return
 		if ep < epoch or (ep == epoch and hh != host and _rank(hh) > _rank(host)):
 			return                                          # versão velha (quem voltou depois de cair)
+		if vigia and not vigia.bot_snap(hh, ep, _raw, d):
+			return                                          # não foi ele, ou troca fora das regras
 		if is_host:
 			_step_down()
 		host = hh
@@ -212,7 +291,14 @@ func like_count(id: String) -> int:
 
 func _event(d: Dictionary) -> void:
 	var to := String(d.get("to", ""))
-	match String(d.get("k", "")):
+	var from := String(d.get("from", ""))
+	var kk := String(d.get("k", ""))
+	if vigia and not vigia.simples(from):
+		return                                      # de fora da partida (ou banido)
+	match kk:
+		"ban":                                      # alguém comprovou trapaça (a prova vem junto: confiro sozinho)
+			if vigia and vigia.aviso_ban(from, d, _raw) == 1:
+				_me_banir(String(d.get("m", "")))
 		"sq", "sa", "sd":                           # pedidos do pager (supply.gd)
 			var sp = get_parent().get("supply")
 			if sp:
@@ -222,12 +308,12 @@ func _event(d: Dictionary) -> void:
 			if sl:
 				sl.net_event(d)
 		"bh":                                       # parceiro acertou um bot (eu sou o dono)
-			if is_host:
+			if is_host and (vigia == null or vigia.bot_dano(from, d, _raw)):
 				var i := int(d.i)
 				if i >= 0 and i < bots.list.size():
 					bots.damage(bots.list[i], float(d.d), bool(d.h), "R:" + String(d.from))
 		"hit":                                      # um bot me acertou
-			if to == me and not player.dead:
+			if to == me and not player.dead and (vigia == null or vigia.bot_hit(from, d, _raw)):
 				player.killer = String(d.get("by", ""))
 				if d.has("sx"):
 					player.mark_hit(Vector3(float(d.sx), float(d.sy), float(d.sz)))
@@ -238,11 +324,11 @@ func _event(d: Dictionary) -> void:
 				var v: Array = d.v
 				bots.fling(bots.list[i], Vector3(v[0], v[1], v[2]))
 		"pfl":                                      # fui atropelado: voo, caio e levo o golpe
-			if to == me and not player.dead:
+			if to == me and not player.dead and (vigia == null or vigia.atropelo(from, d, _raw)):
 				var v: Array = d.v
 				player.fling(Vector3(v[0], v[1], v[2]), float(d.get("d", 0.0)), String(d.get("by", "")))
 		"kill":                                     # derrubei um bot (o dono avisa)
-			if to == me:
+			if to == me and (vigia == null or vigia.bot_kill(from, d, _raw)):
 				if gun:
 					gun.kill_confirmed("b:" + String(d.get("n", "")))
 				bots.kills += 1
@@ -255,10 +341,14 @@ func _event(d: Dictionary) -> void:
 				if float(d.p) >= 1.0:
 					player.revive_up()
 		"drop":
+			if vigia and (vigia._critico(from, _raw, d) < 0 or not vigia.loot_drop(from, d)):
+				return
 			if not loot.items.has(int(d.id)):
 				var p: Array = d.p
 				loot.add_id(int(d.id), String(d.key), int(d.n), Vector3(p[0], p[1], p[2]), float(d.r), d.get("x", {}))
 		"lt":
+			if vigia and (vigia._critico(from, _raw, d) < 0 or not vigia.loot_pega(from)):
+				return
 			loot.remove_silent(int(d.id))
 		"lata":                                     # alguém jogou a lata do energético (ou o frasco/tampa do remédio) no chão
 			if gun and d.has("p"):
@@ -280,7 +370,7 @@ func _event(d: Dictionary) -> void:
 				sh.net_event(d)
 		"vboom":
 			var V = get_parent().get("vehicles")
-			if V:
+			if V and (vigia == null or vigia.veiculo_boom(from, int(d.get("i", -1)), _raw, d)):
 				V.net_boom(int(d.get("i", -1)))
 		"vfuel":                                    # alguém abasteceu um veículo com o galão
 			var V = get_parent().get("vehicles")
@@ -299,6 +389,8 @@ func _event(d: Dictionary) -> void:
 			if pt:
 				pt.remote(d)
 		"like":                                     # alguém curtiu um jogador da partida
+			if vigia and vigia._critico(from, _raw, d) < 0:
+				return
 			var lf := String(d.get("from", ""))
 			if not likes.has(to):
 				likes[to] = {}
@@ -308,6 +400,8 @@ func _event(d: Dictionary) -> void:
 					Game.profile["likes"] = int(Game.profile.get("likes", 0)) + 1     # fica no perfil
 					Game.save()
 		"bye":                                      # saiu da partida
+			if vigia and not vigia.saida(from, d, _raw):
+				return                                  # outro se passando por ele
 			var pid := String(d.get("from", ""))
 			_gone[pid] = true
 			if peers.has(pid):
@@ -322,10 +416,10 @@ func _event(d: Dictionary) -> void:
 			gun._tracer(Vector3(o[0], o[1], o[2]), Vector3(q[0], q[1], q[2]))
 			gun.remote_shot_sound(Vector3(o[0], o[1], o[2]), String(d.get("w", "")))
 		"nd":                                       # alguém jogou uma granada: a mesma voa aqui
-			if gun:
+			if gun and (vigia == null or vigia.granada(from, d, false, _raw)):
 				gun.remote_nade(String(d.get("from", "")), d, is_foe(String(d.get("from", ""))))
 		"nb":                                       # a granada de alguém estourou: aqui estoura no mesmo ponto
-			if gun:
+			if gun and (vigia == null or vigia.granada(from, d, true, _raw)):
 				gun.remote_boom(String(d.get("from", "")), d, is_foe(String(d.get("from", ""))))
 
 # ---------------- parceiros de verdade ----------------
@@ -463,6 +557,16 @@ func _make_peer(pid: String, m: Dictionary) -> Dictionary:
 func _process(dt: float) -> void:
 	if mq == null or not mq.connected:
 		return
+	_vigia_t += dt
+	if _vigia_t >= 1.0 and vigia:
+		_vigia_t = 0.0
+		vigia.tick()                                # prova guardada vira banimento quando a chave passa a valer
+	_chave_t -= dt
+	if _chave_t <= 0.0:
+		var pem := ASS.chave_publica()
+		_chave_t = 30.0 if pem != "" else 1.0
+		if pem != "":
+			mq.publish(room + "k/" + me, {"id": me, "pub": pem}, true)   # minha chave pública (fica guardada no servidor)
 	_send_t += dt
 	if _send_t >= 0.1:
 		_send_t = 0.0
@@ -579,14 +683,82 @@ func _send_me() -> void:
 	var sl = get_parent().get("salto")
 	if sl:
 		st.merge(sl.net_extra())
-	mq.publish(room + "s/" + me, st)
+	if int(player.get("tp_n")) > 0:
+		st["tp"] = int(player.tp_n)                 # o jogo me mudou de lugar de propósito (a vigia dos outros sabe)
+	var now_ms := Time.get_ticks_msec()
+	if V and not player.dead:
+		var pp: Vector3 = player.global_position
+		for v in V.list:
+			if is_instance_valid(v) and (v as Node3D).global_position.distance_to(pp) < 9.0:
+				_nv_ms = now_ms                     # em cima ou do lado de um veículo (pode ser levado por ele)
+				break
+	_st_n += 1
+	if _st_n % 5 == 0 and vigia:
+		st["sn"] = _st_n                            # número do estado: amostras seguidas (vigia_partida.gd)
+		if now_ms - _nv_ms < 3000:
+			st["nv"] = 1
+		_pub_assinado(room + "s/" + me, st)          # 2x por segundo assinado: vale como prova (vigia_partida.gd)
+	else:
+		mq.publish(room + "s/" + me, st)
 
 # ---------------- tiros dos parceiros (o gun chama como na Vila) ----------------
 func ray_hit(_o: Vector3, _d: Vector3, _maxd: float) -> Dictionary:
 	return {}                                               # sem fogo amigo
 
-func damage(_pid: String, _amount: float, _head: bool) -> void:
+func damage(_pid: String, _amount: float, _head: bool, _wid := "") -> void:
 	pass
+
+## acertei um inimigo de verdade (br_net / contra_net): os chumbos do mesmo quadro vão num aviso só (no máximo os
+## chumbos de um tiro da arma por aviso). Valor acima do máximo da arma = arma mexida neste aparelho: banido
+func _pvp_add(pid: String, amount: float, head: bool, wid: String) -> void:
+	if _banido or mq == null:
+		return
+	if wid == "":
+		wid = String(player.inv.weapon().get("id", "soco"))
+	if not VIGIA.meu_tiro_ok(wid, amount):
+		_me_banir("dano")
+		return
+	if vigia:
+		vigia.meu_dano(pid, amount)
+	if _pvp.is_empty():
+		_flush_pvp.call_deferred()
+	var key := pid + "\n" + wid
+	var l: Array = _pvp.get(key, [])
+	l.append([snappedf(amount, 0.01), head])
+	if l.size() >= VIGIA.chumbos(wid):
+		_pvp.erase(key)
+		_manda_pvp(pid, wid, l)
+	else:
+		_pvp[key] = l
+
+func _flush_pvp() -> void:
+	var p := _pvp
+	_pvp = {}
+	for key in p:
+		_manda_pvp(String(key).get_slice("\n", 0), String(key).get_slice("\n", 1), p[key])
+
+func _manda_pvp(pid: String, wid: String, l: Array) -> void:
+	var tot := 0.0
+	var hd := false
+	for it in l:
+		tot += float(it[0])
+		hd = hd or bool(it[1])
+	var p: Vector3 = player.global_position
+	var d := {"k": "pvp", "to": pid, "d": snappedf(tot, 0.01), "h": hd, "by": "%s|%s" % [Game.profile.name, wid],
+		"sx": snappedf(p.x, 0.01), "sy": snappedf(p.y + 1.4, 0.01), "sz": snappedf(p.z, 0.01)}
+	if l.size() > 1:
+		d["l"] = l                                  # cada chumbo (dano, cabeça): "d" e "h" ficam para versões antigas
+	_ev(d)
+
+## um inimigo de verdade me acertou (br_net / contra_net): a vigia confere antes; vale chumbo por chumbo
+func _pvp_ok(d: Dictionary) -> bool:
+	return not player.dead and (vigia == null or vigia.tiro(String(d.get("from", "")), d, _raw))
+
+func _pvp_aplica(d: Dictionary) -> void:
+	if d.has("sx"):
+		player.mark_hit(Vector3(float(d.sx), float(d.sy), float(d.sz)))
+	for it in VIGIA.acertos(d):
+		player.hurt(float(it[0]), bool(it[1]))
 
 func shot(o: Vector3, p: Vector3, w: String) -> void:
 	_ev({"k": "shot", "o": _v3(o), "p": _v3(p), "w": w})
@@ -616,7 +788,10 @@ func count() -> int:
 func leave() -> void:
 	if mq:
 		if mq.connected:
-			_ev({"k": "bye"})
+			_q += 1
+			var by := {"k": "bye", "from": me, "_q": _q, "_ts": _meu_ts(), "_mt": vigia.tag if vigia else ""}
+			mq.publish_text(room + "e", ASS.assinar_ja(JSON.stringify(by)))   # assinado na hora: a conexão fecha já
+			mq.publish_text(room + "k/" + me, "", true)     # tira a minha chave do servidor (vazio apaga)
 		mq.close()
 		mq.on_connected = Callable()
 		mq.on_message = Callable()
@@ -631,7 +806,7 @@ func _publish_bots() -> void:
 	var s: Dictionary = bots.snapshot(_anims, _shots)
 	s["h"] = me
 	s["ep"] = epoch
-	mq.publish(room + "b", s)
+	_pub_assinado(room + "b", s)                       # só quem roda os bots assina o pacote deles
 	_shots.clear()
 
 ## ordem da equipe (o dono primeiro)

@@ -182,6 +182,7 @@ func _do(a: String) -> void:
 		"fuzil":
 			p.inv.slots[0] = {"id": "rifle_assault_west", "mag": 30, "att": {}}
 			p.inv.ammo["a556"] = 120
+			p.inv.cofre_recifra()      # mexeu no dicionário direto: a cópia do cofre anti-trapaça acompanha
 			gun.equip(0)
 		"atira":
 			var q4: Vector3 = doors.cen[B] + Vector3(0, 1.2, 0)

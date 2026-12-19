@@ -60,7 +60,7 @@ static func make(kind := "m") -> Node3D:
 		print("DZChar aabb ", box)
 		S = 1.8 / tall if tall > 0.01 else 1.0
 	root.scale = Vector3.ONE * S
-	if not OS.get_cmdline_user_args().has("--noanim"):
+	if not Game.args().has("--noanim"):
 		DZAnim.attach(root)
 		if kind == "f":     # cabelo e tiras da calça com física
 			var sk := DZAnim.find_skeleton(m)

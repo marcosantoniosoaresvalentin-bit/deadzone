@@ -5,6 +5,8 @@
 ##     linha separada do jogo: dá para sair do jogo (botão de início) que ele continua baixando; se a internet
 ##     cair ou o celular fechar o jogo, continua de onde parou na próxima vez;
 ##  4) confere o arquivo, instala e abre o carregamento do jogo (Start).
+## Anti-trapaça: a atualização instalada só entra no jogo depois de conferida (selo do installed.json + sha256 do
+## pacote, e o sha256 do servidor quando é a mesma versão). Ver _conferir_instalado().
 ## Não usa nada do jogo (Game, DZUI...): esses arquivos só podem ser carregados depois da instalação.
 extends Control
 
@@ -13,6 +15,7 @@ const VFILE := "godot-version.json"
 const DIR := "user://update"
 const NEXT := "res://scenes/Start.tscn"
 const YEL := Color("ffc933")
+const SELO_V := 1       # versão do selo do installed.json: só muda junto com um APK base novo
 
 var apk_build := 0      # versão que veio no APK
 var cur_build := 0      # versão em uso (APK + atualização instalada)
@@ -39,11 +42,13 @@ var _spd_got := 0
 var _spd_t := 0.0
 var _lg := {}           # textos desta tela na língua do jogador (vazio = português)
 var _dec := ","         # vírgula ou ponto nos MB
+var _inst := {}         # atualização instalada e conferida, ainda não ligada: {build, file, sha256}
+var _inst_ligado := false
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED     # os textos já saem traduzidos por _t()
-	for a in OS.get_cmdline_user_args():
+	for a in _args():
 		if a.begins_with("--update-url="):
 			base_url = a.substr(13)
 	_lingua()
@@ -51,8 +56,9 @@ func _ready() -> void:
 	apk_build = _build_of("res://version.json")    # lido antes de ligar qualquer pacote: é o do APK
 	cur_build = apk_build
 	DirAccess.make_dir_recursive_absolute(DIR)
-	_mount_installed()
-	if OS.get_cmdline_user_args().has("--no-update"):
+	_conferir_instalado()
+	if _args().has("--no-update"):
+		_ligar_instalado()
 		_go(0.0)
 		return
 	_check()
@@ -135,7 +141,7 @@ func _mb(b: int) -> String:
 func _lingua() -> void:
 	var code := ""
 	var save := "user://perfil.json"
-	for a in OS.get_cmdline_user_args():
+	for a in _args():
 		if a.begins_with("--lang=") and _tem(a.substr(7)):
 			code = a.substr(7)
 		elif a.begins_with("--perfil="):
@@ -173,19 +179,110 @@ func _build_of(path: String) -> int:
 	var d = _json(path)
 	return int(d.get("build", 0)) if d is Dictionary else 0
 
-## liga a atualização baixada antes; apaga pacotes velhos ou que o APK já tem
-func _mount_installed() -> void:
+## a atualização baixada antes (anti-trapaça): só entra no jogo depois de conferir o selo do installed.json (só este
+## arquivo, que vem no APK, sabe fazer) e o sha256 do pacote. Selo errado ou faltando = alguém mexeu de propósito =
+## banido (guarda.gd lê a marca "dz_pacote"). Pacote diferente com o selo certo: trocado por outro pacote inteiro de
+## outro tamanho = banido; senão pode ser arquivo estragado (o celular desligou no meio): só apaga e baixa de novo.
+## Apaga também os pacotes velhos ou que o APK já tem.
+func _conferir_instalado() -> void:
 	var st = _json(DIR + "/installed.json")
 	var keep := ""
 	if st is Dictionary and int(st.get("build", 0)) > apk_build and FileAccess.file_exists(DIR + "/" + str(st.get("file", ""))):
-		keep = str(st.file)
-		if ProjectSettings.load_resource_pack(DIR + "/" + keep):
-			cur_build = int(st.build)
+		var arq := DIR + "/" + str(st.get("file", ""))
+		if str(st.get("sig", "")) != _selo(st):
+			_estragado("installed.json alterado (build %d)" % int(st.build), true)
+		elif FileAccess.get_sha256(arq) != str(st.get("sha256", "")):
+			var tam := _tam(arq)
+			if int(st.get("size", -1)) > 0 and tam > 0 and tam != int(st.size) and pck_inteiro(arq):
+				_estragado("pacote da atualização trocado por outro (build %d, %d bytes; o baixado tinha %d)" % [int(st.build), tam, int(st.size)], true)
+			else:
+				_estragado("pacote da atualização diferente do baixado (build %d)" % int(st.build), false)
+		else:
+			keep = str(st.file)
+			_inst = {"build": int(st.build), "file": keep, "sha256": str(st.sha256)}
 	elif st is Dictionary:
 		DirAccess.remove_absolute(DIR + "/installed.json")   # o APK instalado já é mais novo
 	for f in DirAccess.get_files_at(DIR):
 		if f.begins_with("game_") and f.ends_with(".pck") and f != keep:
 			DirAccess.remove_absolute(DIR + "/" + f)
+
+## a atualização conferida entra no jogo (uma vez só)
+func _ligar_instalado() -> void:
+	if _inst.is_empty() or _inst_ligado:
+		return
+	_inst_ligado = true
+	if ProjectSettings.load_resource_pack(DIR + "/" + str(_inst.file)):
+		cur_build = int(_inst.build)
+
+## com a resposta do servidor: a instalada é desta versão mas não é o arquivo do servidor = não entra (baixa de novo).
+## Se o servidor tem uma mais nova para baixar, a instalada nem entra (o pacote novo já leva tudo o que mudou desde o
+## APK); ela só entra se não der para baixar (sem internet no meio, precisa do APK novo).
+func _conferir_servidor(d: Dictionary) -> void:
+	if _inst_ligado or _inst.is_empty():
+		return
+	var rb := int(d.get("build", 0))
+	var sha := str(d.get("sha256", ""))
+	if rb == int(_inst.build) and sha != "" and sha != str(_inst.sha256):
+		DirAccess.remove_absolute(DIR + "/" + str(_inst.file))
+		_estragado("pacote da atualização diferente do servidor (build %d)" % rb, false)
+		return
+	if not (rb > int(_inst.build) and str(d.get("file", "")) != "" and int(d.get("base", 0)) <= apk_build):
+		_ligar_instalado()
+
+## a atualização instalada não passou: apaga (o jogo baixa de novo). ban = alguém mexeu de propósito (guarda.gd bane)
+func _estragado(x: String, ban: bool) -> void:
+	DirAccess.remove_absolute(DIR + "/installed.json")
+	_inst = {}
+	print("[anti-trapaça] ", x)
+	Engine.set_meta("dz_pacote" if ban else "dz_pacote_marca", x)
+
+## selo do installed.json (HMAC-SHA256 da versão, do arquivo, do sha256 e do tamanho)
+static func _selo(st: Dictionary) -> String:
+	var txt := "%d|%s|%s|%d" % [int(st.get("build", 0)), str(st.get("file", "")), str(st.get("sha256", "")), int(st.get("size", -1))]
+	var k := ("dz-pacote|%d|" % SELO_V + "w3Tn" + "p8Qa" + "|vx").sha256_buffer()
+	return Crypto.new().hmac_digest(HashingContext.HASH_SHA256, k, txt.to_utf8_buffer()).hex_encode()
+
+static func _tam(path: String) -> int:
+	var f := FileAccess.open(path, FileAccess.READ)
+	return f.get_length() if f else -1
+
+## pacote .pck inteiro (formato 3/4 do Godot 4): cabeçalho certo, índice que termina no fim do arquivo e cada arquivo
+## de dentro entre o cabeçalho e o índice (estragado quase nunca fica assim). A MESMA de baixar.gd (pck_inteiro):
+## fica repetida aqui porque esta tela não carrega outros scripts antes de ligar a atualização
+static func pck_inteiro(path: String) -> bool:
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return false
+	var tam := f.get_length()
+	if tam < 108 or f.get_32() != 0x43504447:
+		return false
+	var fmt := f.get_32()
+	if fmt != 3 and fmt != 4:
+		return false
+	f.get_32()
+	f.get_32()
+	f.get_32()
+	if f.get_32() & 1:
+		return false
+	var base := f.get_64()
+	var dir := f.get_64()
+	if base < 0 or base > tam or dir < 104 or dir + 4 > tam:
+		return false
+	f.seek(dir)
+	var n := f.get_32()
+	if n < 1 or n > 200000:
+		return false
+	for i in n:
+		var sl := f.get_32()
+		if sl < 1 or sl > 4096 or f.get_position() + sl + 36 > tam:
+			return false
+		f.seek(f.get_position() + sl)
+		var ofs := f.get_64()
+		var sz := f.get_64()
+		f.seek(f.get_position() + 20)
+		if ofs < 0 or sz < 0 or ofs > tam or sz > tam or base + ofs + sz > dir:
+			return false
+	return f.get_position() == tam
 
 func _check() -> void:
 	_phase = "check"
@@ -204,9 +301,11 @@ func _on_version(result: int, code: int, _h: PackedStringArray, body: PackedByte
 		return
 	var d = JSON.parse_string(body.get_string_from_utf8())
 	if not (d is Dictionary):
+		_ligar_instalado()
 		_go(0.2)
 		return
 	remote = d
+	_conferir_servidor(d)
 	var rb := int(d.get("build", 0))
 	if rb <= cur_build or str(d.get("file", "")) == "":
 		status.text = _t("JOGO ATUALIZADO")
@@ -222,6 +321,7 @@ func _on_version(result: int, code: int, _h: PackedStringArray, body: PackedByte
 	_start_download()
 
 func _offline() -> void:
+	_ligar_instalado()      # sem resposta do servidor: vale a instalada (conferida no celular)
 	status.text = _t("SEM CONEXÃO")
 	info.text = ""          # a tela de carregamento (start.gd) não deixa entrar sem internet
 	_go(1.2)
@@ -378,7 +478,8 @@ func _install() -> void:
 	await get_tree().process_frame
 	var part := DIR + "/dl.part"
 	var want := str(remote.get("sha256", ""))
-	if want != "" and FileAccess.get_sha256(part) != want:
+	var tem := FileAccess.get_sha256(part)
+	if want != "" and tem != want:
 		# arquivo estragado ou trocado no servidor no meio do download (saiu uma versão mais nova):
 		# apaga e pergunta de novo qual é a versão atual antes de baixar outra vez
 		DirAccess.remove_absolute(part)
@@ -391,8 +492,11 @@ func _install() -> void:
 	var fname := "game_%d.pck" % int(remote.build)
 	DirAccess.remove_absolute(DIR + "/" + fname)
 	DirAccess.rename_absolute(part, DIR + "/" + fname)
+	var st := {"build": int(remote.build), "name": str(remote.get("name", "")), "file": fname, "sha256": tem,
+		"size": _tam(DIR + "/" + fname)}
+	st["sig"] = _selo(st)
 	var f := FileAccess.open(DIR + "/installed.json", FileAccess.WRITE)
-	f.store_string(JSON.stringify({"build": int(remote.build), "name": str(remote.get("name", "")), "file": fname}))
+	f.store_string(JSON.stringify(st))
 	f.close()
 	DirAccess.remove_absolute(DIR + "/dl.json")
 	if ProjectSettings.load_resource_pack(DIR + "/" + fname):
@@ -448,12 +552,17 @@ func _exit_tree() -> void:
 
 # teste automático no computador (igual ao do jogo): --shot=arquivo.png --at=N
 func _test_tools() -> void:
-	for a in OS.get_cmdline_user_args():
+	for a in _args():
 		if a.begins_with("--shot="):
 			var at := 150
-			for b in OS.get_cmdline_user_args():
+			for b in _args():
 				if b.begins_with("--at="):
 					at = int(b.substr(5))
 			if Engine.get_process_frames() == at:
 				get_viewport().get_texture().get_image().save_png(a.substr(7))
 				get_tree().quit()
+
+## opções de teste da linha de comando: só no computador (no celular qualquer aplicativo pode abrir o jogo com
+## parâmetros, até um endereço de atualização falso). Igual a Game.args(), que esta tela não pode usar
+static func _args() -> PackedStringArray:
+	return OS.get_cmdline_user_args() if OS.has_feature("editor") else PackedStringArray()

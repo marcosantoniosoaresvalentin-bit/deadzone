@@ -34,7 +34,7 @@ static func tem(code: String) -> bool:
 ## língua a usar: --lang=xx (testes), a escolhida nas Configurações ou a do celular (celular numa língua
 ## que o jogo não tem: inglês)
 static func escolhida() -> String:
-	for a in OS.get_cmdline_user_args():
+	for a in Game.args():
 		if a.begins_with("--lang="):
 			var c0 := a.substr(7)
 			if tem(c0):
@@ -54,7 +54,7 @@ static func ligar(code := "") -> void:
 		TranslationServer.remove_translation(_tr)
 		_tr = null
 	var coleta := ""
-	for a in OS.get_cmdline_user_args():
+	for a in Game.args():
 		if a.begins_with("--lang-coleta="):
 			coleta = a.substr(14)
 	atual = code

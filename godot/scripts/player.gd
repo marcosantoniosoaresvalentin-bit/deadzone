@@ -71,8 +71,21 @@ var shed_cb: Callable        # pegando de uma caixa: o que sai do lugar na troca
 var vanished := false        # morreu de vez: o corpo some (fica só a caixa de loot)
 var doors                    # portas do mapa (abrir, fechar, quebrar)
 var glass                    # vidro das janelas (quebra pulando pela janela)
-var hp := 100.0              # vida
-var boost := 0.0             # energia (bebida/analgésico): cura devagar enquanto dura
+## cofre anti-trapaça (cofre.gd): cada número que programa de memória congela tem a cópia cifrada ao lado; os
+## setters atualizam a cópia e a guarda confere a cada meio segundo (declaradas antes, para nascerem iguais)
+const COFRE = preload("res://scripts/cofre.gd")
+var _hp_c := COFRE.cifra(100.0)
+var _boost_c := COFRE.cifra(0.0)
+var _down_c := COFRE.cifra(100.0)
+var _imortal_c := COFRE.cifra(0.0)
+var hp := 100.0:             # vida
+	set(v):
+		hp = v
+		_hp_c = COFRE.cifra(hp)
+var boost := 0.0:            # energia (bebida/analgésico): cura devagar enquanto dura
+	set(v):
+		boost = v
+		_boost_c = COFRE.cifra(boost)
 var dead := false
 var no_auto := {}            # itens que o próprio jogador soltou: a coleta automática não pega de volta
 var using := ""              # item de cura em uso
@@ -88,7 +101,10 @@ var _shake := 0.0
 var stun := 0.0              # atordoado (0..1): quanto da tela está branca (scripts/flash_fx.gd)
 const FLASH_FX = preload("res://scripts/flash_fx.gd")
 var _flash: CanvasLayer
-var immortal := false        # campo de treino: ninguém morre
+var immortal := false:       # campo de treino: ninguém morre
+	set(v):
+		immortal = v
+		_imortal_c = COFRE.cifra(1.0 if immortal else 0.0)
 var sem_queda := false       # ilha de espera: cair de qualquer altura não machuca (cama elástica, farol, mirante)
 var respawn_cb: Callable     # Vila de Treino: renascer em vez de voltar ao lobby
 var hurt_cb: Callable        # HUD: tela vermelha ao levar dano
@@ -111,7 +127,10 @@ var killer := ""             # quem derrubou: "nome|arma" (bot) ou "zona"
 var knock_cb: Callable       # () -> bool: pode cair em vez de morrer?
 var feed_cb: Callable        # (só derrubou?) — chat de abates: o jogador caiu/morreu
 var downed := false
-var down_hp := 100.0
+var down_hp := 100.0:
+	set(v):
+		down_hp = v
+		_down_c = COFRE.cifra(down_hp)
 var knocks := 0              # quantas vezes caiu (cada vez sangra mais rápido)
 var revive_p := 0.0          # sendo reanimado (0..1); enquanto isso não sangra
 var reviving: Node3D = null  # estou reanimando alguém (fico parado)
@@ -189,6 +208,8 @@ var _cur_anim := ""
 var fling_t := 0.0           # atropelado: voando (s desde a batida); 0 = não
 var fling_v := Vector3.ZERO
 var fling_end_ms := 0
+var tp_n := 0                # quantas vezes o jogo mudou o jogador de lugar de propósito (renascer, praia, pager):
+                             # vai no estado da partida (a vigia dos outros não confunde com teleporte, vigia_partida.gd)
 var _fl_dmg := 0.0
 var _fl_by := ""
 var _fl_bn := 0
@@ -214,6 +235,7 @@ var _land_slow := 0.0
 
 func _ready() -> void:
 	call_deferred("_flash_make")
+	COFRE.vigiar(self)                  # anti-trapaça: a guarda confere vida, colete, balas (cofre.gd)
 	floor_snap_length = 0.45            # desce escada/rampa colado nos degraus (sem pulinhos)
 	floor_max_angle = deg_to_rad(48.0)
 	col = CollisionShape3D.new()
@@ -1082,6 +1104,7 @@ func _to_beach() -> void:
 	var q := PhysicsRayQueryParameters3D.create(Vector3(p.x, 400, p.y), Vector3(p.x, -40, p.y))
 	var h := get_world_3d().direct_space_state.intersect_ray(q)
 	global_position = Vector3(p.x, ((h.position as Vector3).y if not h.is_empty() else 2.0) + 0.3, p.y)
+	tp_n += 1
 	velocity = Vector3.ZERO
 	if air != Air.NONE:
 		_touchdown()
@@ -1331,6 +1354,33 @@ func _combat_tick(dt: float) -> void:
 	cam.v_offset = randf_range(-1.0, 1.0) * _shake * 0.12
 
 ## leva dano (cabeça: capacete segura parte; corpo/explosão: colete segura parte)
+# ---------------- cofre anti-trapaça (cofre.gd, guarda.gd) ----------------
+## os números bateram com as cópias? "" = sim; senão o que foi mexido por fora do jogo
+func cofre_confere() -> String:
+	if not COFRE.ok(hp, _hp_c):
+		return "vida"
+	if not COFRE.ok(down_hp, _down_c):
+		return "vida caído"
+	if not COFRE.ok(boost, _boost_c):
+		return "energia"
+	if not COFRE.ok(1.0 if immortal else 0.0, _imortal_c):
+		return "imortal"
+	var r := String(inv.cofre_confere()) if inv else ""
+	if r == "" and gun and gun.has_method("cofre_confere"):
+		r = String(gun.cofre_confere())
+	return r
+
+## chave nova: cifra de novo tudo (o que estiver congelado por fora fica com a cifra velha)
+func cofre_recifra() -> void:
+	_hp_c = COFRE.cifra(hp)
+	_down_c = COFRE.cifra(down_hp)
+	_boost_c = COFRE.cifra(boost)
+	_imortal_c = COFRE.cifra(1.0 if immortal else 0.0)
+	if inv:
+		inv.cofre_recifra()
+	if gun and gun.has_method("cofre_recifra"):
+		gun.cofre_recifra()
+
 func hurt(amount: float, head := false, explosive := false, pure := false) -> void:
 	if dead or amount <= 0.0:
 		return
@@ -1885,6 +1935,7 @@ func _fling_end() -> void:
 
 ## salvo por um parceiro (pager): volta à partida caindo do céu, na altura do avião, em cima de quem salvou
 func sky_revive(at: Vector3) -> void:
+	tp_n += 1
 	dead = false
 	downed = false
 	vanished = false
@@ -1915,6 +1966,7 @@ func sky_revive(at: Vector3) -> void:
 
 ## volta a viver (Vila de Treino) num ponto
 func revive(at: Vector3) -> void:
+	tp_n += 1
 	dead = false
 	hp = 100.0
 	boost = 0.0

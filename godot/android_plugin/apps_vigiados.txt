@@ -1,0 +1,66 @@
+# Aplicativos que o anti-trapaça procura no celular (plugin DzGuarda + scripts/guarda.gd).
+# O Android 11+ só deixa o jogo ver os pacotes listados no manifesto (<queries>): o preparar.sh monta a lista
+# a partir deste arquivo. A MESMA lista (com o tipo) fica em scripts/guarda.gd (APPS); o teste confere as duas.
+# Formato: pacote tipo nome    (tipo: trapaca = bloqueia o jogo enquanto estiver instalado; root, gancho e
+# virtual = só marca no relatório)
+catch_.me_.if_.you_.can_ trapaca GameGuardian
+com.chelpus.lackypatch trapaca Lucky Patcher
+com.chelpus.luckypatcher trapaca Lucky Patcher
+com.dimonvideo.luckypatcher trapaca Lucky Patcher
+com.forpda.lp trapaca Lucky Patcher
+com.android.vending.billing.InAppBillingService.LUCK trapaca Lucky Patcher
+com.android.vending.billing.InAppBillingService.CLON trapaca Lucky Patcher
+com.android.vending.billing.InAppBillingService.CRAC trapaca Lucky Patcher
+com.android.vending.billing.InAppBillingService.LOCK trapaca Lucky Patcher
+com.android.vending.billing.InAppBillingService.COIN trapaca Lucky Patcher
+com.android.vending.billing.InAppBillingService.BINH trapaca Lucky Patcher
+ru.aaaaaaac.installer trapaca Lucky Patcher
+org.sbtools.gamehack trapaca SB Game Hacker
+com.cih.game_cih trapaca Game CIH
+com.cih.gamecih2 trapaca Game CIH
+cn.maocai.gamekiller trapaca Game Killer
+cn.maocai.gameki11er trapaca Game Killer
+com.xmodgame trapaca Xmodgames
+com.huluxia.gametools trapaca HuluXia
+com.topjohnwu.magisk root Magisk
+io.github.huskydg.magisk root Magisk
+io.github.vvb2060.magisk root Magisk
+me.weishu.kernelsu root KernelSU
+me.bmax.apatch root APatch
+eu.chainfire.supersu root SuperSU
+com.koushikdutta.superuser root Superuser
+com.noshufou.android.su root Superuser
+com.thirdparty.superuser root Superuser
+com.yellowes.su root Superuser
+com.kingroot.kinguser root KingRoot
+com.kingo.root root Kingo Root
+com.smedialink.oneclickroot root One Click Root
+com.zhiqupk.root.global root Root
+com.alephzain.framaroot root Framaroot
+com.devadvance.rootcloak root RootCloak
+com.devadvance.rootcloakplus root RootCloak
+com.amphoras.hidemyroot root Hide My Root
+com.amphoras.hidemyrootadfree root Hide My Root
+com.formyhm.hideroot root Hide Root
+com.formyhm.hiderootPremium root Hide Root
+com.tsng.hidemyapplist root Hide My Applist
+com.zachspong.temprootremovejb root Temp Root Remove
+com.ramdroid.appquarantine root App Quarantine
+de.robv.android.xposed.installer gancho Xposed
+org.meowcat.edxposed.manager gancho EdXposed
+com.solohsu.android.edxp.manager gancho EdXposed
+org.lsposed.manager gancho LSPosed
+io.va.exposed gancho VirtualXposed
+io.va.exposed64 gancho VirtualXposed
+com.saurik.substrate gancho Substrate
+com.lbe.parallel.intl virtual Parallel Space
+com.lbe.parallel.intl.arm64 virtual Parallel Space
+com.excelliance.dualaid virtual Dual Space
+com.ludashi.dualspace virtual Dual Space
+com.parallel.space.lite virtual Parallel Space
+com.parallel.space.pro virtual Parallel Space
+com.applisto.appcloner virtual App Cloner
+com.vmos.glb virtual VMOS
+com.vmos.app virtual VMOS
+com.x8zs.sandbox virtual X8 Sandbox
+com.polestar.domultiple virtual Multiple Accounts

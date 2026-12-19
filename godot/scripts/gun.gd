@@ -1327,6 +1327,43 @@ func _jitter(f: Vector3, ang: float) -> Vector3:
 	var m := sqrt(randf()) * ang
 	return (f + (r * cos(a) + u * sin(a)) * tan(m)).normalized()
 
+# ---------------- cofre anti-trapaça (cofre.gd): balas do pente ----------------
+const COFRE = preload("res://scripts/cofre.gd")
+var _mag_c: Array = []     # [arma (o dicionário do lugar), cópia cifrada das balas do pente]
+
+## o jogo mexeu nas balas do pente: guarda a cópia (a mesma arma substitui a anterior)
+func _mag_cofre(w: Dictionary) -> void:
+	for e in _mag_c:
+		if is_same(e[0], w):
+			e[1] = COFRE.cifra(float(w.mag))
+			return
+	_mag_c.append([w, COFRE.cifra(float(w.mag))])
+
+func _na_mochila(w: Dictionary) -> bool:
+	if inv == null:
+		return false
+	for s in inv.slots:
+		if s != null and is_same(s, w):
+			return true
+	return false
+
+## "" = as balas dos pentes batem; arma que saiu da mochila deixa de ser conferida
+func cofre_confere() -> String:
+	var vivos: Array = []
+	var r := ""
+	for e in _mag_c:
+		if not _na_mochila(e[0]):
+			continue
+		vivos.append(e)
+		if r == "" and not COFRE.ok(float(e[0].get("mag", 0)), int(e[1])):
+			r = "pente " + String(e[0].get("id", ""))
+	_mag_c = vivos
+	return r
+
+func cofre_recifra() -> void:
+	for e in _mag_c:
+		e[1] = COFRE.cifra(float(e[0].get("mag", 0)))
+
 func _try_fire(W: Dictionary) -> void:
 	if cd > 0.0 or busy() or _ba_t >= 0.0:
 		return
@@ -1339,6 +1376,7 @@ func _try_fire(W: Dictionary) -> void:
 			reload()
 		return
 	w.mag = int(w.mag) - 1
+	_mag_cofre(w)
 	cd = W.rate
 	ready_t = 0.0
 	var ct: Transform3D = player.cam.global_transform
@@ -1392,7 +1430,7 @@ func _try_fire(W: Dictionary) -> void:
 		dmg *= lerpf(1.0, 0.55, clampf(dist / rng, 0.0, 1.0))
 		var bh: Dictionary = bots.ray_hit(o, d, dist) if bots else {}
 		var nh: Dictionary = net.ray_hit(o, d, dist) if net else {}
-		var r := _shot_apply(h, lf, bh, nh, p, n, d, dmg, pellets, th)
+		var r := _shot_apply(h, lf, bh, nh, p, n, d, dmg, pellets, th, String(w.id))
 		p = r.p
 		if r.hit:
 			hit_any = true
@@ -1465,7 +1503,7 @@ func _muzzle_flash(muzzle: Vector3, f: Vector3) -> void:
 ## Devolve {"p": onde acertou, "hit": acertou alguém ou um alvo, "res": 2 = derrubou, "key": em quem ("b:nome" bot,
 ## "p:id" jogador; o abate pode ser confirmado depois pela rede), "head": cabeça, "dead": morreu de vez, "alvo": alvo do treino}
 func _shot_apply(h: Dictionary, lf: Dictionary, bh: Dictionary, nh: Dictionary, p: Vector3, n: Vector3, d: Vector3,
-		dmg: float, pellets: int, th := {}) -> Dictionary:
+		dmg: float, pellets: int, th := {}, wid := "") -> Dictionary:
 	var r := {"p": p, "hit": false, "res": 0, "key": "", "head": false, "dead": false, "alvo": false}
 	var did: int = doors.door_of(h) if doors and bh.is_empty() else -1
 	if not lf.is_empty() and bh.is_empty():
@@ -1473,7 +1511,7 @@ func _shot_apply(h: Dictionary, lf: Dictionary, bh: Dictionary, nh: Dictionary, 
 	if not nh.is_empty():
 		# outro jogador (online): manda o dano para ele
 		r.p = nh.point
-		net.damage(nh.id, dmg * (2.0 if nh.head else 1.0), nh.head)
+		net.damage(nh.id, dmg * (2.0 if nh.head else 1.0), nh.head, wid)     # wid: a arma do tiro (anti-trapaça confere)
 		r.hit = true
 		r.res = 1
 		r.key = "p:" + String(nh.id)
@@ -1532,7 +1570,7 @@ func drop_angle(D: float) -> float:
 	return BALA_G * D / (2.0 * v * v)
 
 func _bullet_fire(o: Vector3, v: Vector3, muzzle: Vector3, W: Dictionary, wid: String) -> void:
-	var B := {"p": o, "v": v, "o": o, "mz": muzzle - o, "t": 0.0, "W": W, "vis": null}
+	var B := {"p": o, "v": v, "o": o, "mz": muzzle - o, "t": 0.0, "W": W, "vis": null, "wid": wid}
 	# os outros jogadores veem o traçante até onde a bala vai parar no cenário
 	if net:
 		net.shot(muzzle, _bullet_land(o, v), wid)
@@ -1633,7 +1671,7 @@ func _bullet_seg(B: Dictionary, a: Vector3, b: Vector3) -> Dictionary:
 	var hp: Vector3 = nh.point if not nh.is_empty() else (bh.point if not bh.is_empty() else p)
 	var W: Dictionary = B.W
 	var dmg: float = float(W.dmg) * lerpf(1.0, 0.55, clampf((B.o as Vector3).distance_to(hp) / float(W.range), 0.0, 1.0))
-	return _shot_apply(h, lf, bh, nh, p, n, d, dmg, 1, th)
+	return _shot_apply(h, lf, bh, nh, p, n, d, dmg, 1, th, String(B.get("wid", "")))
 
 ## de longe a poeirinha normal do impacto some: a bala da sniper levanta uma nuvem do tamanho certo para ver na
 ## luneta onde ela caiu (e corrigir o próximo tiro)
@@ -2830,6 +2868,7 @@ func _cl_commit() -> void:
 	var W: Dictionary = DZItems.WEAPONS[w.id]
 	if int(w.mag) < int(W.mag):
 		w.mag = int(w.mag) + inv.take("ammo:" + String(W.cal), 1)
+		_mag_cofre(w)
 
 ## sons, o estojo, a munição entrando e o carregador vazio pulando fora, na hora certa da recarga da Kar98
 func _cl_events(W: Dictionary) -> void:
@@ -3290,6 +3329,7 @@ func _commit_reload() -> void:
 	var need: int = int(W.mag) - int(w.mag)
 	var got: int = inv.take("ammo:" + String(W.cal), need)
 	w.mag = int(w.mag) + got
+	_mag_cofre(w)
 
 func _finish_reload() -> void:
 	if reloading and not rl_done:
@@ -3482,7 +3522,7 @@ func _punch_hit_test() -> void:
 	var h := get_world_3d().direct_space_state.intersect_ray(q)
 	var nh: Dictionary = net.ray_hit(chest, dir, reach) if net else {}
 	if not nh.is_empty():
-		net.damage(nh.id, 14.0, false)
+		net.damage(nh.id, 14.0, false, "soco")
 		_play(snd2, "soco_corpo", -2.0, randf_range(0.95, 1.05))
 		if hit_cb.is_valid():
 			hit_cb.call(false)

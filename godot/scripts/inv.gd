@@ -6,17 +6,45 @@
 extends RefCounted
 
 const DZItems = preload("res://scripts/items.gd")
+const COFRE = preload("res://scripts/cofre.gd")
+
+## cofre anti-trapaça (cofre.gd): cópias cifradas ao lado dos números (declaradas antes, para nascerem iguais);
+## quem troca o dicionário inteiro passa pelo setter; add/take acertam a cópia de cada chave
+var _ac := {}
+var _ic := {}
+var _hc := COFRE.cifra(0.0)
+var _vc := COFRE.cifra(0.0)
+var _bc := COFRE.cifra(0.0)
+var _infc := COFRE.cifra(0.0)
 
 var slots := [null, null, null]
 var hand := -1
-var ammo := {}
-var items := {}
+var ammo := {}:
+	set(v):
+		ammo = v
+		_ac = COFRE.cifra_dic(ammo)
+var items := {}:
+	set(v):
+		items = v
+		_ic = COFRE.cifra_dic(items)
 var helmet := ""
-var helmet_hp := 0.0
+var helmet_hp := 0.0:
+	set(v):
+		helmet_hp = v
+		_hc = COFRE.cifra(helmet_hp)
 var vest := ""
-var vest_hp := 0.0
-var bag := 0
-var infinite := false    # treino: munição da bolsa infinita (o pente continua acabando)
+var vest_hp := 0.0:
+	set(v):
+		vest_hp = v
+		_vc = COFRE.cifra(vest_hp)
+var bag := 0:
+	set(v):
+		bag = v
+		_bc = COFRE.cifra(float(bag))
+var infinite := false:   # treino: munição da bolsa infinita (o pente continua acabando)
+	set(v):
+		infinite = v
+		_infc = COFRE.cifra(1.0 if infinite else 0.0)
 ## pilhas da tela da mochila: [{k, n}] na ordem que o jogador arrumou. É só a arrumação: as quantidades
 ## de verdade continuam em ammo/items (stacks() acerta as pilhas com o que existe, sem criar nem sumir nada)
 var order: Array = []
@@ -58,8 +86,10 @@ func add(key: String, n: int) -> void:
 	if key.begins_with("ammo:"):
 		var c := key.substr(5)
 		ammo[c] = int(ammo.get(c, 0)) + n
+		_ac[c] = COFRE.cifra(float(ammo[c]))
 	else:
 		items[key] = int(items.get(key, 0)) + n
+		_ic[key] = COFRE.cifra(float(items[key]))
 
 func take(key: String, n: int) -> int:
 	if infinite and key.begins_with("ammo:"):
@@ -71,13 +101,44 @@ func take(key: String, n: int) -> int:
 	if key.begins_with("ammo:"):
 		var c := key.substr(5)
 		ammo[c] = have - k
+		_ac[c] = COFRE.cifra(float(ammo[c]))
 		if ammo[c] <= 0:
 			ammo.erase(c)
+			_ac.erase(c)
 	else:
 		items[key] = have - k
+		_ic[key] = COFRE.cifra(float(items[key]))
 		if items[key] <= 0:
 			items.erase(key)
+			_ic.erase(key)
 	return k
+
+## cofre anti-trapaça: "" = os números batem com as cópias; senão o que foi mexido por fora do jogo
+func cofre_confere() -> String:
+	if not COFRE.ok(helmet_hp, _hc):
+		return "capacete"
+	if not COFRE.ok(vest_hp, _vc):
+		return "colete"
+	if not COFRE.ok(float(bag), _bc):
+		return "mochila"
+	if not COFRE.ok(1.0 if infinite else 0.0, _infc):
+		return "munição infinita"
+	var k := COFRE.ok_dic(ammo, _ac)
+	if k != "":
+		return "munição " + k
+	k = COFRE.ok_dic(items, _ic)
+	if k != "":
+		return "item " + k
+	return ""
+
+## chave nova: cifra tudo de novo
+func cofre_recifra() -> void:
+	_hc = COFRE.cifra(helmet_hp)
+	_vc = COFRE.cifra(vest_hp)
+	_bc = COFRE.cifra(float(bag))
+	_infc = COFRE.cifra(1.0 if infinite else 0.0)
+	_ac = COFRE.cifra_dic(ammo)
+	_ic = COFRE.cifra_dic(items)
 
 func weapon() -> Dictionary:
 	return slots[hand] if hand >= 0 and slots[hand] != null else {}

@@ -68,8 +68,8 @@ func _ready() -> void:
 		for k in ["tab", "team", "map"]:
 			if mi0.has(k):
 				Game.sel[k] = String(mi0[k])
-	training = Game.sel.tab == "tr" or "--treino" in OS.get_cmdline_user_args()
-	cs = not training and (Game.sel.tab == "sq" or "--contra" in OS.get_cmdline_user_args())
+	training = Game.sel.tab == "tr" or "--treino" in Game.args()
+	cs = not training and (Game.sel.tab == "sq" or "--contra" in Game.args())
 	if cs:
 		Game.sel.tab = "sq"
 		Game.sel.map = "Arenas da Ilha"
@@ -78,7 +78,7 @@ func _ready() -> void:
 	if training:
 		world = load("res://scripts/training.gd").new()
 		world.zone = String(Game.sel.get("train_zone", "campo"))
-		if "--vila" in OS.get_cmdline_user_args():
+		if "--vila" in Game.args():
 			world.zone = "vila"
 	else:
 		world = DZMap.new()
@@ -113,7 +113,7 @@ func _ready() -> void:
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	var sp := SPAWN
-	for a in OS.get_cmdline_user_args():
+	for a in Game.args():
 		if a.begins_with("--spawn="):
 			var xz := a.substr(8).split(",")
 			sp = Vector2(float(xz[0]), float(xz[1]))
@@ -122,7 +122,7 @@ func _ready() -> void:
 	var in_plane := true
 	var seed := -1
 	var loot_seed := -1
-	for a in OS.get_cmdline_user_args():
+	for a in Game.args():
 		if a.begins_with("--spawn=") or a == "--noplane":
 			in_plane = false
 		if a.begins_with("--plane="):
@@ -133,12 +133,12 @@ func _ready() -> void:
 		in_plane = false
 	# equipe com amigos: mesma partida para todos (semente do dono)
 	var mi = Game.sel.get("match", {})
-	for a in OS.get_cmdline_user_args():
+	for a in Game.args():
 		if a.begins_with("--mi="):                 # teste: --mi=dono,membro,semente,t0
 			var q := a.substr(5).split(",")
 			mi = {"host": q[0], "m": [q[0], q[1]], "seed": int(q[2]), "t0": int(q[3]), "team": "squad", "tab": "br"}
 			Game.sel.tab = "br"
-	for a in OS.get_cmdline_user_args():
+	for a in Game.args():
 		if a.begins_with("--csmi="):               # teste: --csmi=dono,outro,semente[,lado do outro]
 			var q := a.substr(7).split(",")
 			mi = {"host": q[0], "m": [q[0], q[1]], "seed": int(q[2]), "t0": 0, "team": "squad", "tab": "sq",
@@ -231,7 +231,7 @@ func _ready() -> void:
 		_teams()
 		bots.spawn(20)
 	# teste no computador: --prone (deita) e --move (anda para a frente)
-	for a in OS.get_cmdline_user_args():
+	for a in Game.args():
 		if a == "--prone":
 			player.toggle_prone()
 		if a == "--move":
@@ -525,7 +525,7 @@ func _teams() -> void:
 	var S: int = {"solo": 1, "duo": 2, "trio": 3, "squad": 4, "3v3": 3, "4v4": 4}.get(String(minfo.get("team", Game.sel.get("team", "solo"))), 1)
 	if cs and S < 3:
 		S = 4
-	for a in OS.get_cmdline_user_args():
+	for a in Game.args():
 		if a.begins_with("--equipe="):
 			S = int(a.substr(9))
 	var real := (minfo.get("m", [1]) as Array).size()
@@ -568,7 +568,7 @@ func enemies_left() -> int:
 ## deste aparelho (0 = a minha equipe, 1 = a outra) e "side" é o lado de verdade.
 func _cs_teams() -> void:
 	var S: int = {"trio": 3, "squad": 4, "3v3": 3, "4v4": 4}.get(String(minfo.get("team", Game.sel.get("team", "squad"))), 4)
-	for a in OS.get_cmdline_user_args():
+	for a in Game.args():
 		if a.begins_with("--equipe="):
 			S = clampi(int(a.substr(9)), 1, 4)
 	bots.team_size = maxi(S, 2)

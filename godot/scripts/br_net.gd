@@ -103,18 +103,18 @@ func _event(d: Dictionary) -> void:
 	var from := String(d.get("from", ""))
 	if k in TEAM_ONLY and is_foe(from):
 		return                                      # coisa de equipe (marcação, águia, reanimar, pager) de outra equipe
+	if vigia and not vigia.simples(from):
+		return                                      # de fora da partida (ou banido)
 	var to := String(d.get("to", ""))
 	match k:
-		"pvp":                                      # um inimigo de verdade me acertou
-			if to == me and not player.dead:
+		"pvp":                                      # um inimigo de verdade me acertou (a vigia confere antes)
+			if to == me and _pvp_ok(d):
 				player.killer = String(d.get("by", ""))
 				_hit_by = from
 				_hit_ms = Time.get_ticks_msec()
-				if d.has("sx"):
-					player.mark_hit(Vector3(float(d.sx), float(d.sy), float(d.sz)))
-				player.hurt(float(d.d), bool(d.h))
-		"pk":                                       # derrubei de vez um inimigo de verdade (ele avisa)
-			if to == me:
+				_pvp_aplica(d)
+		"pk":                                       # derrubei de vez um inimigo de verdade (ele avisa, assinado)
+			if to == me and (vigia == null or vigia._critico(from, _raw, d) >= 0):
 				if gun:
 					gun.kill_confirmed("p:" + from)
 				bots.kills += 1
@@ -166,11 +166,8 @@ func ray_hit(o: Vector3, d: Vector3, maxd: float) -> Dictionary:
 			best = {"id": pid, "point": p, "head": p.y > base.y + top - 0.11 and int(e.stance) == 0 and not e.downed}
 	return best
 
-func damage(pid: String, amount: float, head: bool) -> void:
-	var w: Dictionary = player.inv.weapon()
-	var p: Vector3 = player.global_position
-	_ev({"k": "pvp", "to": pid, "d": amount, "h": head, "by": "%s|%s" % [Game.profile.name, w.get("id", "soco")],
-		"sx": snappedf(p.x, 0.01), "sy": snappedf(p.y + 1.4, 0.01), "sz": snappedf(p.z, 0.01)})
+func damage(pid: String, amount: float, head: bool, wid := "") -> void:
+	_pvp_add(pid, amount, head, wid)          # match_net.gd: junta os chumbos, confere e manda assinado
 
 func count() -> int:
 	return 1 + peers.size() + foes.size()

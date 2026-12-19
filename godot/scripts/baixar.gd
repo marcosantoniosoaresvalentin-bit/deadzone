@@ -11,6 +11,13 @@
 ##  - ok(id): o recurso pode ser usado (não é baixável, ou os arquivos dele já estão no jogo). As skins que não passam
 ##    usam o visual padrão (cada sistema de skin pergunta aqui).
 ## Não usa scripts/conteudo.gd (nomes e arquivos): os sistemas de skin chamam ok() e não podem ter laço de preload.
+## Anti-trapaça (pacote trocado por um com paredes transparentes, skin neon, código...):
+##  - estado.json e o manifesto guardado levam selo (HMAC): mexeu no estado = banido; manifesto sem selo não vale
+##    (fica o do jogo);
+##  - antes de ligar, o índice do pacote é lido: pacote de conteúdo com código ou configuração do jogo = banido;
+##  - depois de ligar, o sha256 de cada pacote é conferido numa linha separada (a abertura não fica mais lenta; o
+##    mapa só é usado na partida). Diferente = o jogo fica bloqueado até fechar (pode ser arquivo estragado: sem ban)
+##    e o pacote sai (na próxima abertura não entra; o jogador baixa de novo).
 extends Node
 
 signal mudou(id: String)      # entrou na fila, começou, terminou, deu erro ou o manifesto mudou ("" = vários)
@@ -20,6 +27,12 @@ const MAN := "conteudo.json"
 const DIR := "user://conteudo"
 const MAPAS := {"br": "mapa:ilha", "sq": "mapa:ilha", "du": "mapa:ilha"}    # aba do modo -> mapa (treino: no APK)
 const NOME_MAPA := {"mapa:ilha": "Ilha Zona Morta"}
+const SELO_V := 1                    # versão do selo (estado.json e manifesto): trocar a chave = subir (sem ban)
+## o que um pacote de conteúdo nunca leva (código e configuração do jogo): tools/conteudo_tool.gd deixa no APK
+const PROIBIDOS := ["gd", "gdc", "gde", "cs", "gdextension", "so", "dll", "dylib", "jar", "dex"]
+const PROIBIDOS_NOMES := ["project.binary", "project.godot", "override.cfg", "uid_cache.bin",
+	"global_script_class_cache.cfg", "extension_list.cfg"]
+const TXT_PACOTE := "Um arquivo baixado do jogo foi alterado ou estragou. Feche o jogo, abra de novo e baixe outra vez o que estiver faltando."
 
 static var man := {}                 # itens do manifesto em uso: id -> {f, s, h, c}
 static var man_v := 0
@@ -32,6 +45,8 @@ static var pausa := false            # na partida não baixa (a internet e o pro
 static var _ok := {}
 static var _ligado := false
 static var _no = null                # o nó que baixa (sem tipo: as telas leem _cur)
+static var _conferir: Array = []     # [id, arquivo, sha256] ligados nesta abertura, para conferir em segundo plano
+static var alterados: Array = []     # pacotes que não passaram nesta abertura (vão no relatório da nuvem)
 
 # download (linha separada do jogo)
 var _th: Thread
@@ -46,6 +61,11 @@ var _falhas := 0
 var _http: HTTPRequest
 var _man_ok := -1.0                  # quando o manifesto do servidor chegou (segundos; -1 = ainda não)
 var _man_try := -100.0               # quando pediu por último
+# conferência dos pacotes ligados (linha separada)
+var _conf_th: Thread = null
+var _conf_mx := Mutex.new()
+var _conf_res: Array = []            # [id, arquivo, esperado, sha256 lido]
+var _conf_parar := false
 
 # ---------------- estado (estático: qualquer tela pergunta) ----------------
 
@@ -54,7 +74,7 @@ static func ligar() -> void:
 	if _ligado:
 		return
 	_ligado = true
-	for a in OS.get_cmdline_user_args():
+	for a in Game.args():
 		if a == "--sem-conteudo":
 			teste_sem = true
 		elif a.begins_with("--conteudo-url="):
@@ -64,27 +84,45 @@ static func ligar() -> void:
 	var e = _json(DIR + "/estado.json")
 	if e is Dictionary:
 		if e.get("inst") is Dictionary:
-			inst = e.inst
+			var ps := String(e.get("ps", ""))
+			if ps == "" or int(e.get("pv", SELO_V)) != SELO_V:
+				inst = _sem_selo(e.inst)         # estado de antes do selo: fica só o que bate com o manifesto
+			elif ps == _selo(_txt_inst(e.inst)):
+				inst = e.inst
+			else:
+				inst = {}                        # mexeram na lista dos instalados: nada entra (e os pacotes saem)
+				Engine.set_meta("dz_pacote", "estado dos pacotes baixados alterado")
 		if e.get("fila") is Array:
 			fila = []
 			for id in e.fila:
 				if man.has(String(id)) and not fila.has(String(id)):
 					fila.append(String(id))
 	var usados := {}
+	_conferir = []
 	for id in inst.keys():
 		var f := DIR + "/" + String((inst[id] as Dictionary).get("f", ""))
 		if not man.has(id) or not FileAccess.file_exists(f):
 			inst.erase(id)                       # saiu do jogo ou o arquivo sumiu
 			continue
+		var limpo := _pacote_limpo(f)
+		if limpo != "":
+			inst.erase(id)                       # não entra (e o arquivo sai logo abaixo)
+			if limpo != "?":
+				Engine.set_meta("dz_pacote", "pacote %s com %s" % [id, limpo])   # código dentro = trapaça
+			continue
+		if not (inst[id] as Dictionary).has("s"):
+			inst[id]["s"] = _tam(f)              # baixado por versão antiga: o tamanho de agora vale daqui em diante
 		ProjectSettings.load_resource_pack(f, true)
 		usados[String(inst[id].f)] = true
+		_conferir.append([String(id), f, String(inst[id].get("h", ""))])
+	_conferir.sort_custom(func(a, b): return String(a[0]).begins_with("mapa:") == false and String(b[0]).begins_with("mapa:"))
 	# pacotes velhos (trocados por versão nova ou que saíram do jogo)
 	for f in DirAccess.get_files_at(DIR):
 		if f.ends_with(".pck") and not usados.has(f):
 			DirAccess.remove_absolute(DIR + "/" + f)
 	_ok.clear()
 	_salva()
-	if not fila.is_empty():
+	if not fila.is_empty() or not _conferir.is_empty():
 		no()
 
 ## o saguão abriu: pergunta ao servidor se tem coisa nova (no máximo a cada 5 minutos)
@@ -235,7 +273,7 @@ static func _emite(id: String) -> void:
 
 static func _le_manifesto() -> void:
 	var best = null
-	for d in [_json("res://" + MAN), _json(DIR + "/" + MAN)]:
+	for d in [_json("res://" + MAN), _manifesto_salvo()]:
 		if d is Dictionary and d.get("itens") is Dictionary and (best == null or int(d.get("v", 0)) > int(best.get("v", 0))):
 			best = d
 	if best:
@@ -245,8 +283,137 @@ static func _le_manifesto() -> void:
 static func _salva() -> void:
 	var f := FileAccess.open(DIR + "/estado.json", FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify({"inst": inst, "fila": fila}))
+		f.store_string(JSON.stringify({"inst": inst, "fila": fila, "ps": _selo(_txt_inst(inst)), "pv": SELO_V}))
 		f.close()
+
+## selo (HMAC-SHA256 com a chave do jogo, em hex)
+static func _selo(txt: String) -> String:
+	var k := ("dz-conteudo|%d|" % SELO_V + "Hc4u" + "R9me" + "|kt").sha256_buffer()
+	return Crypto.new().hmac_digest(HashingContext.HASH_SHA256, k, txt.to_utf8_buffer()).hex_encode()
+
+## os instalados num texto que não depende da ordem nem do JSON
+static func _txt_inst(d: Dictionary) -> String:
+	var ks := d.keys()
+	ks.sort()
+	var out := "dz-inst\n"                    # nunca vazio (o HMAC não aceita texto vazio)
+	for id in ks:
+		var it = d[id]
+		if it is Dictionary:
+			out += "%s|%s|%s" % [String(id), String(it.get("h", "")), String(it.get("f", ""))]
+			if (it as Dictionary).has("s"):
+				out += "|%d" % int(it.s)              # tamanho do arquivo baixado (tirar ele também muda o selo)
+			out += "\n"
+	return out
+
+## estado.json de antes do selo (versão antiga do jogo): fica o que tem o sha256 do manifesto (a conferência em
+## segundo plano confere o arquivo de cada um)
+static func _sem_selo(d: Dictionary) -> Dictionary:
+	var out := {}
+	for id in d:
+		var it = d[id]
+		if it is Dictionary and man.has(id) and String(it.get("h", "")) == String((man[id] as Dictionary).get("h", "-")):
+			out[id] = it
+	return out
+
+## o manifesto do servidor guardado no celular: só vale com o selo (quem mexe nele não escolhe o que o jogo aceita)
+static func _manifesto_salvo():
+	var arq := DIR + "/" + MAN
+	if not FileAccess.file_exists(arq) or not FileAccess.file_exists(arq + ".ps"):
+		return null
+	var txt := FileAccess.get_file_as_string(arq)
+	if FileAccess.get_file_as_string(arq + ".ps").strip_edges() != _selo(txt):
+		return null
+	return JSON.parse_string(txt)
+
+## o índice do pacote (o formato de tools/pack_tool.gd): pacote de conteúdo nunca leva código nem configuração do
+## jogo. "" = limpo, "?" = não deu para ler (arquivo estragado), senão o arquivo proibido que está dentro
+static func _pacote_limpo(path: String) -> String:
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null or f.get_length() < 96 or f.get_32() != 0x43504447:
+		return "?"
+	var fmt := f.get_32()
+	f.get_32()
+	f.get_32()
+	f.get_32()
+	var dir := 0
+	if fmt >= 2:
+		if f.get_32() & 1:
+			return "?"                           # índice cifrado: o jogo não tem chave (não é pacote do jogo)
+		f.get_64()
+	if fmt >= 3:
+		dir = f.get_64()
+	for i in 16:
+		f.get_32()
+	if fmt >= 3:
+		if dir <= 0 or dir >= f.get_length():
+			return "?"
+		f.seek(dir)
+	var n := f.get_32()
+	if n > 200000:
+		return "?"
+	for i in n:
+		var sl := f.get_32()
+		if sl > 4096 or f.eof_reached():
+			return "?"
+		var pb := f.get_buffer(sl)
+		var z := pb.find(0)
+		if z >= 0:
+			pb = pb.slice(0, z)
+		var p := pb.get_string_from_utf8().to_lower()
+		f.get_64()
+		f.get_64()
+		f.get_buffer(16)
+		if fmt >= 2:
+			f.get_32()
+		if f.eof_reached():
+			return "?"
+		var nome := p.get_file().trim_suffix(".remap").trim_suffix(".import")
+		if nome.get_extension() in PROIBIDOS or nome in PROIBIDOS_NOMES:
+			return p
+	return ""
+
+## pacote .pck inteiro (formato 3/4 do Godot 4): cabeçalho certo, índice que termina no fim do arquivo e cada arquivo
+## de dentro entre o cabeçalho e o índice. Arquivo estragado (gravação cortada, pedaço faltando) quase nunca fica
+## assim; inteiro, diferente do baixado e de outro tamanho = trocado por outro pacote de propósito (banido).
+## A MESMA conferência está em boot.gd (pck_inteiro), para a atualização.
+static func pck_inteiro(path: String) -> bool:
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return false
+	var tam := f.get_length()
+	if tam < 108 or f.get_32() != 0x43504447:
+		return false
+	var fmt := f.get_32()
+	if fmt != 3 and fmt != 4:
+		return false
+	f.get_32()
+	f.get_32()
+	f.get_32()
+	if f.get_32() & 1:
+		return false                             # índice cifrado: não é pacote do jogo
+	var base := f.get_64()
+	var dir := f.get_64()
+	if base < 0 or base > tam or dir < 104 or dir + 4 > tam:
+		return false
+	f.seek(dir)
+	var n := f.get_32()
+	if n < 1 or n > 200000:
+		return false
+	for i in n:
+		var sl := f.get_32()
+		if sl < 1 or sl > 4096 or f.get_position() + sl + 36 > tam:
+			return false
+		f.seek(f.get_position() + sl)
+		var ofs := f.get_64()
+		var sz := f.get_64()
+		f.seek(f.get_position() + 20)            # md5 e marcas
+		if ofs < 0 or sz < 0 or ofs > tam or sz > tam or base + ofs + sz > dir:
+			return false
+	return f.get_position() == tam
+
+static func _tam(path: String) -> int:
+	var f := FileAccess.open(path, FileAccess.READ)
+	return f.get_length() if f else -1
 
 static func _json(path: String):
 	if not FileAccess.file_exists(path):
@@ -261,6 +428,11 @@ static func _seguro(id: String) -> String:
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_pede_manifesto()
+	if not _conferir.is_empty():
+		var lista := _conferir.duplicate(true)
+		_conferir = []
+		_conf_th = Thread.new()
+		_conf_th.start(_confere_tudo.bind(lista))
 
 func _pede_manifesto() -> void:
 	if _http or base_url == "":
@@ -285,10 +457,15 @@ func _ao_manifesto(result: int, code: int, _h: PackedStringArray, body: PackedBy
 	_man_ok = _agora()
 	man = d.itens
 	man_v = int(d.get("v", 0))
+	var txt := body.get_string_from_utf8()
 	var f := FileAccess.open(DIR + "/" + MAN, FileAccess.WRITE)
 	if f:
-		f.store_string(body.get_string_from_utf8())
+		f.store_string(txt)
 		f.close()
+		var fs := FileAccess.open(DIR + "/" + MAN + ".ps", FileAccess.WRITE)
+		if fs:
+			fs.store_string(_selo(txt))
+			fs.close()
 	for id in fila.duplicate():
 		if not man.has(id):
 			fila.erase(id)
@@ -297,6 +474,8 @@ func _ao_manifesto(result: int, code: int, _h: PackedStringArray, body: PackedBy
 	mudou.emit("")
 
 func _process(dt: float) -> void:
+	if _conf_th:
+		_conf_recebe()
 	# sem resposta do servidor ainda (sem internet ao abrir): tenta de novo a cada 40 s
 	if _man_ok < 0.0 and _http == null and _agora() - _man_try > 40.0:
 		_pede_manifesto()
@@ -378,7 +557,7 @@ func _instala(id: String, sha: String) -> void:
 		return
 	if velho != "" and velho != nome:
 		DirAccess.remove_absolute(DIR + "/" + velho)  # o velho já ligado continua aberto até fechar o jogo
-	inst[id] = {"h": String(m.h), "f": nome}
+	inst[id] = {"h": String(m.h), "f": nome, "s": _tam(DIR + "/" + nome)}
 	_ok.erase(id)
 	fila.erase(id)
 	erro = ""
@@ -408,6 +587,74 @@ func _exit_tree() -> void:
 	_stop = true
 	if _th and _th.is_started():
 		_th.wait_to_finish()
+	_conf_parar = true
+	if _conf_th and _conf_th.is_started():
+		_conf_th.wait_to_finish()
+		_conf_th = null
+
+# ---------------- conferência dos pacotes ligados (anti-trapaça) ----------------
+
+## roda fora da linha do jogo: o sha256 de cada pacote, aos pedaços (dá passagem ao jogo entre eles)
+func _confere_tudo(lista: Array) -> void:
+	for it in lista:
+		var sha := ""
+		var tam := -1
+		var f := FileAccess.open(String(it[1]), FileAccess.READ)
+		if f:
+			var hc := HashingContext.new()
+			hc.start(HashingContext.HASH_SHA256)
+			tam = f.get_length()
+			while f.get_position() < tam:
+				if _conf_parar:
+					return
+				hc.update(f.get_buffer(1 << 20))
+				OS.delay_msec(1)
+			sha = hc.finish().hex_encode()
+			f.close()
+		_conf_mx.lock()
+		_conf_res.append([String(it[0]), String(it[1]), String(it[2]), sha, tam])
+		_conf_mx.unlock()
+
+func _conf_recebe() -> void:
+	var vivo := _conf_th.is_alive()          # antes de pegar os resultados: morta = todos já chegaram
+	_conf_mx.lock()
+	var res := _conf_res
+	_conf_res = []
+	_conf_mx.unlock()
+	for r in res:
+		var id := String(r[0])
+		var it: Dictionary = inst.get(id, {})
+		if it.is_empty() or DIR + "/" + String(it.get("f", "")) != String(r[1]):
+			continue                             # trocado por uma versão nova no meio da conferência
+		if String(r[3]) != String(r[2]):
+			var s0 := int(it.get("s", -1))
+			if s0 > 0 and int(r[4]) > 0 and int(r[4]) != s0 and pck_inteiro(String(r[1])):
+				_pacote_trocado(id, "pacote %s trocado por outro (%d bytes; o baixado tinha %d)" % [id, int(r[4]), s0])
+			else:
+				_pacote_alterado(id, "sha256 do pacote %s diferente" % id)
+	if not vivo:
+		_conf_th.wait_to_finish()
+		_conf_th = null
+
+## pacote ligado trocado por outro pacote inteiro (de outro tamanho): mexeram de propósito = banido
+func _pacote_trocado(id: String, x: String) -> void:
+	alterados.append(id)
+	inst.erase(id)
+	_ok.erase(id)
+	_salva()
+	mudou.emit(id)
+	load("res://scripts/guarda.gd").trapaca("pacote", x)
+
+## pacote ligado que não é o baixado: sai do jogo (na próxima abertura não entra) e o jogo fica bloqueado até fechar
+## (o que já está ligado não sai). Pode ser arquivo estragado (celular desligou no meio): sem ban
+func _pacote_alterado(id: String, x: String) -> void:
+	print("[anti-trapaça] ", x)
+	alterados.append(id)
+	inst.erase(id)
+	_ok.erase(id)
+	_salva()
+	mudou.emit(id)
+	load("res://scripts/banimento.gd").bloquear("pacote", TXT_PACOTE)
 
 func _progresso(got: int, st := "") -> void:
 	_mx.lock()

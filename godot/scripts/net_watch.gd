@@ -29,7 +29,7 @@ var _urls0: Array
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	if OS.get_cmdline_user_args().has("--no-net-check"):
+	if Game.args().has("--no-net-check"):
 		set_process(false)
 		return
 	http = HTTPRequest.new()
@@ -38,7 +38,7 @@ func _ready() -> void:
 	http.request_completed.connect(_done)
 	ui = load("res://scripts/net_ui.gd").new()
 	add_child(ui)
-	for a in OS.get_cmdline_user_args():
+	for a in Game.args():
 		if a.begins_with("--queda-internet="):
 			var q := a.substr(17).split(",")
 			_sim = float(q[0])

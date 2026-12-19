@@ -120,7 +120,7 @@ var _trocando := false     # trocando o nome com o cartão (trocar_nome)
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	for a in OS.get_cmdline_user_args():
+	for a in Game.args():
 		if a.begins_with("--conta_url="):
 			var u := a.substr(12)
 			_fs = u + "v1/projects/" + PROJ + "/databases/(default)/documents/"
@@ -168,7 +168,7 @@ func ligar_plugin(g: Object) -> void:
 func precisa_tela() -> bool:
 	if registrado():
 		return false
-	return OS.has_feature("mobile") or OS.get_cmdline_user_args().has("--tela-login")
+	return OS.has_feature("mobile") or Game.args().has("--tela-login")
 
 # ---------------- entrar e cadastrar ----------------
 ## m: "entrar" (conta com cadastro) ou "cadastrar" (conta nova). APK novo: janela de contas do Google no jogo.
@@ -1065,6 +1065,7 @@ func sincronizar() -> void:
 	if not logado():
 		return
 	if int(r.code) == 404:
+		Game.perfil_suspeito = "" # não há perfil na nuvem para pôr no lugar: vale o daqui
 		dados["sujo"] = true      # a nuvem sumiu: manda de novo
 		enviar()
 	elif int(r.code) == 200:
@@ -1082,6 +1083,18 @@ func _comparar(doc: Dictionary) -> void:
 	var ch := _campo(doc.get("fields", {}), "chave")
 	if ch != "" and String(dados.get("chave", "")) == "":
 		_pegar_chave(ch)          # o nome foi registrado em outro celular
+	if Game.perfil_suspeito != "":
+		# o save deste celular foi mexido por fora (ou perdeu a assinatura): o perfil que vale é o da nuvem
+		print("[anti-trapaça] perfil do celular (%s): volta o da nuvem" % Game.perfil_suspeito)
+		Game.perfil_suspeito = ""
+		_aplicar(doc)
+		if Game.profile.get("ban") is Dictionary and nuvem != "erro":
+			dados["sujo"] = true      # banido aqui: o banimento sobe junto com o perfil que veio da nuvem
+			_gravar()
+			enviar()
+		else:
+			enviar(false)
+		return
 	var vc := _versao(doc)
 	var vl := int(dados.get("v", 0))
 	if vc > vl:
@@ -1114,6 +1127,8 @@ func enviar(perfil := true) -> void:
 			_envio = _agora() + 2.0        # está lendo ou enviando agora: tenta logo depois
 		return
 	var assumir := not bool(dados.get("sessao_ok", false))
+	if perfil and Game.perfil_suspeito != "":
+		perfil = false            # save daqui mexido ou sem assinatura: o perfil só sobe depois que vier o da nuvem
 	if not perfil and not assumir:
 		return
 	_ocupado = true

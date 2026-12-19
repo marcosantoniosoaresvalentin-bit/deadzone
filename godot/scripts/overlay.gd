@@ -191,10 +191,10 @@ func _process(dt: float) -> void:
 # teste automático no computador: godot -- --shot=arquivo.png [--at=150] [--click=x,y]
 func _test_tools() -> void:
 	var f := Engine.get_process_frames()
-	for a in OS.get_cmdline_user_args():
+	for a in Game.args():
 		if a.begins_with("--shot="):
 			var at := 150
-			for b in OS.get_cmdline_user_args():
+			for b in Game.args():
 				if b.begins_with("--at="):
 					at = int(b.substr(5))
 				if b.begins_with("--click=") and f == at - 40:

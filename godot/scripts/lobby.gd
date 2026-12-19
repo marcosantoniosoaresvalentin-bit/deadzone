@@ -33,6 +33,7 @@ const DARK := Color(0.04, 0.06, 0.09, 0.72)
 const Outfit := preload("res://scripts/outfit.gd")
 const RANKS := preload("res://scripts/ranks.gd")
 const LKEEP := preload("res://scripts/lobby_keep.gd")
+const BANIMENTO := preload("res://scripts/banimento.gd")   # anti-trapaça: conta banida não joga
 const Baixar := preload("res://scripts/baixar.gd")
 const Nuvem := preload("res://scripts/nuvem.gd")
 const Presentes := preload("res://scripts/presentes.gd")
@@ -125,12 +126,14 @@ func _ready() -> void:
 	ui.add_child(chat)
 	_refresh()
 	_test_args()
+	if BANIMENTO.tela(self) != null:
+		return                                    # conta banida (anti-trapaça): só o aviso, sem partida
 	# as novidades agora passam na tela de carregamento (scripts/novidades_carga.gd); aqui só a pergunta da partida
 	get_tree().create_timer(0.7).timeout.connect(_ao_entrar)
 
 ## só no computador (fotos de teste): --vestir, --girar=graus, --inventario, --actshot=arquivo.png
 func _test_args() -> void:
-	for a in OS.get_cmdline_user_args():
+	for a in Game.args():
 		if a == "--vestir":
 			Outfit.apply(ch, "camiseta_deadzone")
 		elif a.begins_with("--pescam="):
@@ -211,7 +214,7 @@ func _test_args() -> void:
 						b.pressed.emit()
 						print("LOBBY equipou: ", Outfit.equipped())
 						break)
-		elif a.begins_with("--actshot=") and not Array(OS.get_cmdline_user_args()).any(func(x): return String(x).begins_with("--socialteste=")):
+		elif a.begins_with("--actshot=") and not Array(Game.args()).any(func(x): return String(x).begins_with("--socialteste=")):
 			var path := a.substr(10)
 			get_tree().create_timer(3.0).timeout.connect(func():
 				get_viewport().get_texture().get_image().save_png(path)
@@ -308,7 +311,7 @@ func _scene3d() -> void:
 	add_child(heli)
 	preload("res://scripts/veh_skin.gd").apply_heli(heli, preload("res://scripts/veh_skin.gd").equipped("heli"))
 	_veh["heli"] = heli
-	ch = DZChar.make("f" if OS.get_cmdline_user_args().has("--fem") else DZChar.mine())
+	ch = DZChar.make("f" if Game.args().has("--fem") else DZChar.mine())
 	add_child(ch)
 	Outfit.apply_all(ch)
 	var ap: AnimationPlayer = ch.get_node_or_null("DZAnim")
@@ -680,6 +683,8 @@ func _refresh() -> void:
 
 # ---------------- ações ----------------
 func _start() -> void:
+	if BANIMENTO.tela(self) != null:
+		return                                    # banido não joga
 	# na equipe só o dono começa (os outros apertam PRONTO e entram junto quando ele começar)
 	var so = social.soc if social else null
 	var mapa := _mapa_sel()                        # mapa que o modo precisa ("" = vem no jogo)
@@ -949,6 +954,8 @@ func social_changed() -> void:
 
 ## o dono da equipe começou: todo mundo entra junto
 func _team_go(d: Dictionary) -> void:
+	if BANIMENTO.tela(self) != null:
+		return                                    # banido não entra com a equipe
 	var mp := Baixar.mapa_de(String(d.get("tab", Game.sel.tab)))
 	if mp != "" and not Baixar.ok(mp):
 		# sem o mapa não dá para entrar: fica no saguão e avisa (o dono já tinha sido avisado de quem não tem)

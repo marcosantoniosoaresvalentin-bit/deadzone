@@ -71,6 +71,8 @@ func _plano() -> Dictionary:
 			mapa[f] = true
 		if (dono[f] as Array).size() > 1:
 			base[f] = "usado por " + ", ".join(dono[f])
+		if String(f).get_extension() in ["gd", "gdc", "cs", "gdextension"]:
+			base[f] = "código fica no APK (pacote de conteúdo com código = trapaça: scripts/baixar.gd)"
 	# o código: preload fica; caminho escrito fora do catálogo fica (o mapa pode: o código dele só roda com ele baixado)
 	var textos := []
 	_lista(["res://"], TEXTO, textos)

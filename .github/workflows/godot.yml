@@ -140,7 +140,12 @@ jobs:
           APK="$GITHUB_WORKSPACE/build/Deadzone-Godot.apk"
           BT=/usr/lib/android-sdk/build-tools/36.1.0
           cd godot
-          godot --headless --verbose --export-debug "Android" "$APK" > /tmp/export.log 2>&1 || true
+          # APK de lançamento: não depurável (o anti-trapaça bloqueia APK depurável a partir da build 306),
+          # assinado com a chave de sempre (a mesma do APK de antes, para instalar por cima)
+          export GODOT_ANDROID_KEYSTORE_RELEASE_PATH=/tmp/chave/debug.keystore
+          export GODOT_ANDROID_KEYSTORE_RELEASE_USER=androiddebugkey
+          export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=android
+          godot --headless --verbose --export-release "Android" "$APK" > /tmp/export.log 2>&1 || true
           grep -E "BUILD SUCCESSFUL|BUILD FAILED|What went wrong|error:" /tmp/export.log | head -40 || true
           tail -25 /tmp/export.log
           test -f "$APK"
@@ -150,6 +155,13 @@ jobs:
           $BT/aapt2 dump permissions "$APK" || true
           $BT/aapt2 dump badging "$APK" 2>/dev/null | grep -q "versionCode='${{ steps.v.outputs.build }}'" || { echo "ERRO: versionCode do APK diferente de ${{ steps.v.outputs.build }}"; exit 1; }
           $BT/aapt2 dump xmltree --file AndroidManifest.xml "$APK" | grep -q "org.godotengine.plugin.v2.DzGoogle" || { echo "ERRO: o plugin DzGoogle não entrou no APK"; exit 1; }
+          # anti-trapaça do aparelho: plugin DzGuarda, lista de aplicativos vigiados e APK não depurável
+          $BT/aapt2 dump xmltree --file AndroidManifest.xml "$APK" | grep -q "org.godotengine.plugin.v2.DzGuarda" || { echo "ERRO: o plugin DzGuarda (anti-trapaça) não entrou no APK"; exit 1; }
+          NQ=$($BT/aapt2 dump xmltree --file AndroidManifest.xml "$APK" | grep -c "E: package" || true)
+          echo "aplicativos vigiados no manifesto: $NQ"
+          [ "$NQ" -ge 40 ] || { echo "ERRO: a lista de aplicativos vigiados não entrou no APK"; exit 1; }
+          if $BT/aapt2 dump badging "$APK" 2>/dev/null | grep -q "application-debuggable"; then echo "ERRO: o APK saiu depurável"; exit 1; fi
+          if $BT/aapt2 dump xmltree --file AndroidManifest.xml "$APK" | grep -qE "debuggable\([^)]*\)=(true|.*0xffffffff)"; then echo "ERRO: o APK saiu depurável (manifesto)"; exit 1; fi
           # assinatura: tem de ser a chave de sempre (senão o Android não instala por cima e o login do Google não reconhece o app)
           $BT/apksigner verify --print-certs "$APK" | grep -E "SHA-1|SHA-256" || true
           KS=$(keytool -list -v -keystore /tmp/chave/debug.keystore -storepass android 2>/dev/null | grep -m1 "SHA256:" | sed 's/.*SHA256: *//' | tr -d ': ' | tr 'A-F' 'a-f')
@@ -157,6 +169,8 @@ jobs:
           echo "chave: $KS"
           echo "APK:   $AS"
           [ -n "$KS" ] && [ "$KS" = "$AS" ] || { echo "ERRO: o APK não saiu assinado com a chave de sempre"; exit 1; }
+          # a chave do APK tem de estar na lista do anti-trapaça (guarda.gd CERTS): chave fora da lista = todo mundo banido
+          grep -m1 "^const CERTS" scripts/guarda.gd | grep -qi "\"$AS\"" || { echo "ERRO: a chave do APK ($AS) não está em CERTS no guarda.gd (o anti-trapaça baniria todos)"; exit 1; }
           godot --headless -s res://tools/pack_tool.gd -- manifest "$GITHUB_WORKSPACE/build/full.pck" "$GITHUB_WORKSPACE/build/godot-base-manifest.json"
           # "file" preenchido: o aplicativo antigo vê base > a dele e avisa para instalar o APK novo
           printf '{"build": %s, "name": "%s", "base": %s, "file": "Deadzone-Godot.apk", "size": 0, "sha256": ""}\n' "${{ steps.v.outputs.build }}" "${{ steps.v.outputs.name }}" "${{ steps.v.outputs.base }}" > "$GITHUB_WORKSPACE/build/godot-version.json"

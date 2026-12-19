@@ -23,10 +23,28 @@ chmod +x "$B/gradlew"
 mkdir -p "$B/src/main/java/com/deadzone/google"
 cp "$AQUI/DzGoogle.java" "$B/src/main/java/com/deadzone/google/DzGoogle.java"
 
-# o Godot acha o plugin por esta linha do manifesto
+# anti-trapaça do aparelho (plugin DzGuarda): examina o processo do jogo e o celular
+mkdir -p "$B/src/main/java/com/deadzone/guarda"
+cp "$AQUI/DzGuarda.java" "$B/src/main/java/com/deadzone/guarda/DzGuarda.java"
+
+# o Godot acha os plugins por estas linhas do manifesto
 M="$B/src/main/AndroidManifest.xml"
 sed -i 's#</application>#    <meta-data android:name="org.godotengine.plugin.v2.DzGoogle" android:value="com.deadzone.google.DzGoogle" />\n    </application>#' "$M"
 grep -q 'org.godotengine.plugin.v2.DzGoogle' "$M" || { echo "não consegui registrar o plugin no manifesto"; exit 1; }
+sed -i 's#</application>#    <meta-data android:name="org.godotengine.plugin.v2.DzGuarda" android:value="com.deadzone.guarda.DzGuarda" />\n    </application>#' "$M"
+grep -q 'org.godotengine.plugin.v2.DzGuarda' "$M" || { echo "não consegui registrar o plugin DzGuarda no manifesto"; exit 1; }
+
+# Android 11+: o jogo só enxerga os aplicativos listados aqui (os de trapaça, root e espaço virtual que o
+# anti-trapaça procura; a lista é android_plugin/apps_vigiados.txt)
+Q="$(mktemp)"
+echo "    <queries>" > "$Q"
+grep -v '^\s*#' "$AQUI/apps_vigiados.txt" | awk 'NF >= 2 { print "        <package android:name=\"" $1 "\" />" }' >> "$Q"
+echo "    </queries>" >> "$Q"
+N=$(grep -c '<package ' "$Q")
+[ "$N" -ge 40 ] || { echo "lista de aplicativos vigiados curta demais ($N)"; exit 1; }
+sed -i "/^    <application/e cat $Q" "$M"
+rm -f "$Q"
+grep -q 'catch_.me_.if_.you_.can_' "$M" || { echo "não consegui pôr a lista <queries> no manifesto"; exit 1; }
 # a biblioteca de credenciais pede biometria (senhas e chaves de acesso); o login com Google não usa
 sed -i 's#^    <application#    <uses-permission android:name="android.permission.USE_BIOMETRIC" tools:node="remove" />\n    <uses-permission android:name="android.permission.USE_FINGERPRINT" tools:node="remove" />\n\n    <application#' "$M"
 grep -q 'USE_BIOMETRIC" tools:node="remove"' "$M" || { echo "não consegui tirar a biometria do manifesto"; exit 1; }

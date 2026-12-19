@@ -8,6 +8,7 @@ var client_id := ""
 var will_topic := ""
 var will_msg := ""
 var on_message: Callable        # (topic: String, data: Dictionary)
+var raw_text := ""               # texto da última mensagem recebida, como chegou (conferir a assinatura, assinatura.gd)
 var on_connected: Callable      # () — assine e publique aqui (vale também nas reconexões)
 var connected := false
 var ws := WebSocketPeer.new()
@@ -22,7 +23,7 @@ func start(cid: String) -> void:
 	_connect()
 
 func _url() -> String:
-	for a in OS.get_cmdline_user_args():
+	for a in Game.args():
 		if a.begins_with("--broker="):
 			return a.substr(9)
 	return URL
@@ -94,6 +95,14 @@ func publish(topic: String, data: Dictionary, retain := false) -> void:
 		b.append_array(JSON.stringify(data).to_utf8_buffer())
 	_packet(0x30 | (1 if retain else 0), b)
 
+## publica um texto JSON já montado (mensagem assinada: o texto tem que sair igual ao que foi assinado)
+func publish_text(topic: String, text: String, retain := false) -> void:
+	if not connected:
+		return
+	var b := _str(topic)
+	b.append_array(text.to_utf8_buffer())
+	_packet(0x30 | (1 if retain else 0), b)
+
 func close() -> void:
 	if connected:
 		_packet(0xE0, PackedByteArray())
@@ -161,7 +170,8 @@ func _read() -> void:
 			if (head >> 1) & 3 > 0:
 				off += 2
 			var raw := body.slice(off)
-			var data = JSON.parse_string(raw.get_string_from_utf8()) if raw.size() > 0 else {}
+			raw_text = raw.get_string_from_utf8() if raw.size() > 0 else ""
+			var data = JSON.parse_string(raw_text) if raw.size() > 0 else {}
 			if data == null:
 				data = {}
 			if data is Dictionary and on_message.is_valid():

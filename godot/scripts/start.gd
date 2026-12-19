@@ -6,6 +6,8 @@
 ## e, se ele falhar, num endereço de teste do Google (o servidor fora do ar não prende quem tem internet).
 ## Pronto para entrar: sem conta com nome registrado não entra; aparece a tela de login (tela_login.gd: ENTRAR ou
 ## CADASTRAR). Sair ou excluir a conta nas Configurações volta para cá (Conta._ao_inicio) e a tela aparece de novo.
+## BANIDO (banimento.gd): o aviso CONTA BANIDA aparece aqui mesmo, por cima do carregamento, e o jogo não entra
+## (também quando o banimento chega da nuvem ao entrar na conta).
 ## NOVIDADES: enquanto carrega, o carrossel de novidades (scripts/novidades_carga.gd) fica no meio da tela, sobre a
 ## arte desfocada; a barra anda junto com os cards (pelo menos CARDS_MIN s). Em SOME os cards somem e a arte aparece
 ## nítida; a barra termina (pelo menos FIM s) e o jogo entra. --semnovidades: sem os cards (testes).
@@ -13,6 +15,7 @@ extends Control
 
 const NOVIDADES := preload("res://scripts/novidades_carga.gd")
 const CARGA_UI := preload("res://scripts/carga_ui.gd")
+const BAN := preload("res://scripts/banimento.gd")
 const DESFOQUE := "res://assets/ui/load0_desfoque.jpg"    # a arte de fundo desfocada (tools/gen_desfoque.py)
 const CARDS_MIN := 6.0     # s (relógio): com novidades, os cards ficam pelo menos isso na tela
 const SOME := 0.86         # a barra chega aqui: os cards somem e a arte aparece inteira
@@ -37,11 +40,12 @@ var nov: Control = null           # carrossel de novidades (null = sem novidades
 var fundo_cards: Control = null   # arte desfocada e escurecida atrás dos cards (some junto com eles)
 var _t0 := 0                      # relógio (ms) do começo
 var _t_some := -1.0               # s (relógio) em que os cards começaram a sumir
+var _banido := false              # conta banida: o aviso fica aqui e o jogo não entra
 
 func _ready() -> void:
 	Game.init()
 	Game.music.call_deferred("loading")    # música da tela de carregamento
-	for a in OS.get_cmdline_user_args():
+	for a in Game.args():
 		if a.begins_with("--goto=") and not _goto_done:
 			NEXT = a.substr(7)     # teste no computador: abre outra tela direto (só na primeira vez)
 			_goto_done = true
@@ -57,7 +61,7 @@ func _ready() -> void:
 	modulate.a = 0.0
 	create_tween().tween_property(self, "modulate:a", 1.0, 0.3)
 	_t0 = Time.get_ticks_msec()
-	var com_nov := NEXT == "res://scenes/Lobby.tscn" and not OS.get_cmdline_user_args().has("--semnovidades") and NOVIDADES.tem()
+	var com_nov := NEXT == "res://scenes/Lobby.tscn" and not Game.args().has("--semnovidades") and NOVIDADES.tem()
 	if com_nov:
 		fundo_cards = Control.new()
 		fundo_cards.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -82,7 +86,7 @@ func _ready() -> void:
 		nov = NOVIDADES.new()
 		add_child(nov)
 	ResourceLoader.load_threaded_request(NEXT)
-	var args := OS.get_cmdline_user_args()
+	var args := Game.args()
 	online = args.has("--no-net-check") or NEXT != "res://scenes/Lobby.tscn"     # testes no computador
 	if args.has("--sem-internet"):
 		NET_URLS = ["http://127.0.0.1:9/", "http://127.0.0.1:9/"]     # teste no computador: simula sem conexão
@@ -111,6 +115,8 @@ func _on_net(result: int, code: int, _h: PackedStringArray, _b: PackedByteArray)
 	_net_wait = RETRY
 
 func _process(dt: float) -> void:
+	if _banido or _ver_ban():
+		return
 	t += dt
 	var prog := []
 	var st := ResourceLoader.load_threaded_get_status(NEXT, prog)
@@ -146,6 +152,19 @@ func _process(dt: float) -> void:
 	elif st == ResourceLoader.THREAD_LOAD_FAILED or st == ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
 		set_process(false)
 		get_tree().change_scene_to_file(NEXT)
+
+## banido? o aviso CONTA BANIDA aparece aqui na tela de carregamento (só fechar o jogo) e o jogo não entra
+func _ver_ban() -> bool:
+	if NEXT != "res://scenes/Lobby.tscn" or BAN.ativo().is_empty():
+		return false
+	_banido = true
+	ui.textos(false)
+	_some_cards()
+	if is_instance_valid(_login):
+		_login.queue_free()
+	_login = null
+	BAN.tela(self)
+	return true
 
 ## tela de login por cima da arte (só para quem precisa); true enquanto ela estiver aberta
 func _pedir_login() -> bool:

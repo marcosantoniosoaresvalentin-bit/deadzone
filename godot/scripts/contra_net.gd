@@ -63,14 +63,20 @@ func _elect() -> void:
 			return
 
 # ---------------- receber ----------------
-func _rx(topic: String, d: Dictionary) -> void:
+func _rx(topic: String, d: Dictionary, raw := "") -> void:
 	if topic == room + "cs":
-		if String(d.get("h", "")) != me and contra:
-			if String(d.get("h", "")) != host and not is_host:
-				host = String(d.h)
+		var hh := String(d.get("h", ""))
+		if hh != me and contra:
+			if vigia:
+				if vigia.banidos.has(hh) or vigia._critico(hh, raw if raw != "" else (String(mq.raw_text) if mq else ""), d) < 0:
+					return                              # rodadas de quem não roda (ou alguém se passando por ele)
+				if hh != host and not vigia.participa(hh):
+					return
+			if hh != host and not is_host:
+				host = hh
 			contra.net_apply(d)
 		return
-	super._rx(topic, d)
+	super._rx(topic, d, raw)
 
 func _peer_state(pid: String, m: Dictionary) -> void:
 	if is_foe(pid):
@@ -143,17 +149,18 @@ func _foe_state(pid: String, m: Dictionary) -> void:
 
 func _event(d: Dictionary) -> void:
 	var to := String(d.get("to", ""))
+	var from := String(d.get("from", ""))
+	if vigia and not vigia.simples(from):
+		return                                      # de fora da partida (ou banido)
 	match String(d.get("k", "")):
-		"pvp":                                      # um inimigo de verdade me acertou
-			if to == me and not player.dead:
+		"pvp":                                      # um inimigo de verdade me acertou (a vigia confere antes)
+			if to == me and _pvp_ok(d):
 				player.killer = String(d.get("by", ""))
-				_hit_by = String(d.get("from", ""))
+				_hit_by = from
 				_hit_ms = Time.get_ticks_msec()
-				if d.has("sx"):
-					player.mark_hit(Vector3(float(d.sx), float(d.sy), float(d.sz)))
-				player.hurt(float(d.d), bool(d.h))
-		"pk":                                       # matei um inimigo de verdade (ele avisa)
-			if to == me:
+				_pvp_aplica(d)
+		"pk":                                       # matei um inimigo de verdade (ele avisa, assinado)
+			if to == me and (vigia == null or vigia._critico(from, _raw, d) >= 0):
 				if gun:
 					gun.kill_confirmed("p:" + String(d.get("from", "")))
 				bots.kills += 1
@@ -194,7 +201,7 @@ func _process(dt: float) -> void:
 func cs_send(d: Dictionary) -> void:
 	if mq and mq.connected:
 		d["h"] = me
-		mq.publish(room + "cs", d)
+		_pub_assinado(room + "cs", d)               # assinado: ninguém manda rodada no lugar de quem roda
 
 # ---------------- tiros em inimigos de verdade (gun.gd) ----------------
 func ray_hit(o: Vector3, d: Vector3, maxd: float) -> Dictionary:
@@ -214,11 +221,8 @@ func ray_hit(o: Vector3, d: Vector3, maxd: float) -> Dictionary:
 			best = {"id": pid, "point": p, "head": p.y > base.y + top - 0.11 and int(e.stance) == 0 and not e.downed}
 	return best
 
-func damage(pid: String, amount: float, head: bool) -> void:
-	var w: Dictionary = player.inv.weapon()
-	var p: Vector3 = player.global_position
-	_ev({"k": "pvp", "to": pid, "d": amount, "h": head, "by": "%s|%s" % [Game.profile.name, w.get("id", "soco")],
-		"sx": snappedf(p.x, 0.01), "sy": snappedf(p.y + 1.4, 0.01), "sz": snappedf(p.z, 0.01)})
+func damage(pid: String, amount: float, head: bool, wid := "") -> void:
+	_pvp_add(pid, amount, head, wid)          # match_net.gd: junta os chumbos, confere e manda assinado
 
 ## granada (ou fogo do molotov) de um inimigo de verdade me pegou (a conta foi feita aqui, nade.gd/fire.gd):
 ## morrendo, ele fica com o abate (como no tiro)

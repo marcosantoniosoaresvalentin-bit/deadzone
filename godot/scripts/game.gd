@@ -11,6 +11,16 @@ extends RefCounted
 
 const SAVE0 := "user://perfil.json"
 static var SAVE := SAVE0     # teste no computador: --perfil=nome usa outro arquivo (dois jogadores na mesma máquina)
+## PERFIL ASSINADO (anti-trapaça): o save leva o perfil também como texto ("pt") e a assinatura dele ("ps",
+## HMAC-SHA256 com a chave do jogo). Mexeu no arquivo por fora (editor de save, root) = a assinatura não bate =
+## banido na hora (motivo "perfil", banimento.gd) e o perfil volta da nuvem (conta.gd). A cópia "profile" continua
+## no arquivo para versões antigas do jogo (quem voltar uma versão não perde nada). Save sem assinatura: o primeiro é
+## aceito (é de antes desta versão); depois que este celular gravou um save assinado (marca .dzp ao lado), um save
+## sem assinatura só vale até a nuvem responder (o perfil vem de lá) e não é assinado antes disso.
+## PS_V vai no save ("pv"): trocar a chave ou o formato = subir PS_V (o save da versão anterior vira "sem_assinatura" e
+## o perfil vem da nuvem; nunca banimento).
+const PS_V := 1
+static var perfil_suspeito := ""   # "" | "sem_assinatura" | "assinatura" | "copia": conta.gd traz o perfil da nuvem
 ## perfil de quem começa agora (perfil novo ao sair da conta Google também parte daqui)
 const PROFILE0 := {
 	"name": "Jogador", "id": "", "level": 1, "xp": 0, "coins": 25, "pass_level": 1, "pass_xp": 0,
@@ -34,7 +44,7 @@ static func init() -> void:
 	if _started:
 		return
 	_started = true
-	for a in OS.get_cmdline_user_args():
+	for a in args():
 		if a.begins_with("--perfil="):
 			SAVE = "user://perfil_" + a.substr(9) + ".json"
 	_load()
@@ -81,6 +91,14 @@ static func init() -> void:
 	var ct: Node = load("res://scripts/conta.gd").new()
 	ct.name = "Conta"
 	tree().root.add_child.call_deferred(ct)
+	# anti-trapaça: chave deste aparelho para assinar as mensagens da partida (assinatura.gd, vigia_partida.gd)
+	var asn: Node = load("res://scripts/assinatura.gd").new()
+	asn.name = "Assinatura"
+	tree().root.add_child.call_deferred(asn)
+	# anti-trapaça do aparelho: memória (cofre.gd), tabelas de armas, relógio e o exame do celular (guarda.gd)
+	var gd: Node = load("res://scripts/guarda.gd").new()
+	gd.name = "Guarda"
+	tree().root.add_child.call_deferred(gd)
 
 ## texto na língua do jogador (scripts/lang.gd): use nos textos montados (formatos) e nos desenhados
 static func t(s: String) -> String:
@@ -112,13 +130,20 @@ static func milhar() -> String:
 			return " "
 	return "."
 
+## opções de teste da linha de comando: só no computador (editor). No celular qualquer aplicativo pode abrir o jogo
+## com parâmetros: lá a lista vem sempre vazia (servidor falso, atualização de outro lugar, pular telas, loot...)
+static func args() -> PackedStringArray:
+	return OS.get_cmdline_user_args() if OS.has_feature("editor") else PackedStringArray()
+
 static func tree() -> SceneTree:
 	return Engine.get_main_loop() as SceneTree
 
 static func _load() -> void:
+	var visto := ""                        # perfil mexido por fora: o que foi visto (para a equipe)
 	if FileAccess.file_exists(SAVE):
 		var d = JSON.parse_string(FileAccess.get_file_as_string(SAVE))
 		if d is Dictionary:
+			visto = _conferir_assinatura(d)
 			for k in ["profile", "sel", "settings"]:
 				if d.has(k) and d[k] is Dictionary:
 					var tgt: Dictionary = profile if k == "profile" else (sel if k == "sel" else settings)
@@ -153,7 +178,52 @@ static func _load() -> void:
 				if fv == null:
 					fv = 60 if bool(ds.get("fps60", true)) else 30
 				settings["fps_max"] = 0 if int(fv) == 60 else int(fv)
+		elif FileAccess.file_exists(_marca()):
+			perfil_suspeito = "sem_assinatura"   # save estragado: o perfil vem da nuvem (o vazio não sobe por cima dela)
+	elif FileAccess.file_exists(_marca()):
+		perfil_suspeito = "sem_assinatura"       # save sumiu: o mesmo
 	_after_load()
+	if perfil_suspeito == "assinatura" or perfil_suspeito == "copia":
+		load("res://scripts/banimento.gd").banir_eu("perfil", 0, visto)
+
+## assinatura do texto do perfil (hex)
+static func assinar(txt: String) -> String:
+	var k := ("dz-perfil|%d|" % PS_V + "q7Rv" + "e2Lk" + "|zm").sha256_buffer()
+	return Crypto.new().hmac_digest(HashingContext.HASH_SHA256, k, txt.to_utf8_buffer()).hex_encode()
+
+## marca de que este celular já gravou um save assinado
+static func _marca() -> String:
+	return SAVE.get_basename() + ".dzp"
+
+## confere a assinatura do perfil do save lido (muda d: fica o perfil que vale). Marca perfil_suspeito e devolve o
+## que foi visto quando não bate ("" = tudo certo)
+static func _conferir_assinatura(d: Dictionary) -> String:
+	perfil_suspeito = ""
+	var pt = d.get("pt")
+	var ps = d.get("ps")
+	if pt is String and ps is String and int(d.get("pv", 1)) != PS_V:
+		perfil_suspeito = "sem_assinatura"      # assinado por outra versão do jogo (outra chave): vale a nuvem, sem ban
+		return ""
+	if pt is String and ps is String:
+		var pd = JSON.parse_string(pt)
+		if String(ps) != assinar(pt) or not (pd is Dictionary):
+			perfil_suspeito = "assinatura"      # o texto do perfil foi mexido: ele não entra (o da nuvem vem no lugar)
+			var id0 = (pd as Dictionary).get("id", "") if pd is Dictionary else ""
+			d.erase("profile")
+			return "assinatura do perfil não bate (ID do arquivo: %s)" % str(id0)
+		var c = d.get("profile")
+		d["profile"] = pd
+		if c is Dictionary and c != pd:
+			perfil_suspeito = "copia"           # mexeu na cópia das versões antigas: vale o perfil assinado
+			return "cópia do perfil diferente da assinada"
+		return ""
+	if pt != null or ps != null:
+		perfil_suspeito = "assinatura"          # metade da assinatura arrancada à mão
+		d.erase("profile")
+		return "assinatura do perfil pela metade"
+	if FileAccess.file_exists(_marca()):
+		perfil_suspeito = "sem_assinatura"      # já foi assinado e a assinatura sumiu: vale até a nuvem responder
+	return ""
 
 ## o que roda depois de carregar um perfil (do arquivo ou o que veio da nuvem): números, ID novo e liberações
 static func _after_load() -> void:
@@ -500,10 +570,22 @@ static func _veh_refunds() -> void:
 		save()
 
 static func save() -> void:
+	var dz := {"profile": profile, "sel": sel, "settings": settings}
+	var assina := perfil_suspeito != "sem_assinatura"     # sem assinatura e ainda sem resposta da nuvem: continua sem
+	if assina:
+		var pt := JSON.stringify(profile)
+		dz["pt"] = pt
+		dz["ps"] = assinar(pt)
+		dz["pv"] = PS_V
 	var f := FileAccess.open(SAVE, FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify({"profile": profile, "sel": sel, "settings": settings}))
+		f.store_string(JSON.stringify(dz))
 		f.close()
+		if assina and not FileAccess.file_exists(_marca()):
+			var m := FileAccess.open(_marca(), FileAccess.WRITE)
+			if m:
+				m.store_string("1")
+				m.close()
 	# conta Google: o perfil mudou, manda para a nuvem daqui a pouco (conta.gd)
 	var t := tree()
 	var c: Node = t.root.get_node_or_null("Conta") if t and t.root else null
@@ -513,10 +595,13 @@ static func save() -> void:
 ## troca o perfil inteiro sem trocar o dicionário (quem guardou Game.profile continua vendo o certo): o progresso
 ## que veio da conta Google, ou um perfil novo ({}: ID novo) ao sair da conta
 static func set_profile(p: Dictionary) -> void:
+	var ban = profile.get("ban")
 	profile.clear()
 	profile.merge(PROFILE0.duplicate(true))
 	for k in p:
 		profile[k] = p[k]
+	if ban is Dictionary and not profile.has("ban"):
+		profile["ban"] = ban          # banido continua banido com o perfil que veio da nuvem (ou com o perfil novo)
 	_after_load()
 	save()
 
