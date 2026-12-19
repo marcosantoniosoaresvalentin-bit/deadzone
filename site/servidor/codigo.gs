@@ -9,6 +9,12 @@
 // "limite" (muitos códigos na hora), "cota" (o Google não deixa mandar mais e-mails hoje), "codigo" (+ resta),
 // "vencido", "tentativas", "envio", "ocupado", "pedido".
 // Só o resumo do código fica guardado, por 10 minutos, no cache deste script. Nada mais é guardado.
+//
+// A equipe (app DZ Painel) também usa este serviço, com o token da conta da equipe:
+//   acao "traduzir":    {textos: [...], para: "es", de: "pt" ou ""} -> {ok: true, textos: [...]} (mesma ordem)
+//   acao "admin_email": {para, assunto, texto} -> manda o e-mail a partir desta conta Google -> {ok: true, resta}
+// Quem confere se o token é da equipe é o próprio Firestore do jogo: as regras só deixam a conta da equipe, no celular
+// ligado ao painel, ler painel/ok. Qualquer outra conta recebe o erro "conta".
 // O visual do e-mail vem do site do jogo (servidor/email.html): para mudar o visual não precisa mexer aqui.
 //
 // Como publicar: veja https://marcosantoniosoaresvalentin-bit.github.io/deadzone/codigo.html
@@ -31,6 +37,10 @@ function doPost(e) {
     return responder({ ok: false, erro: "pedido" });
   }
   var acao = String(q.acao || "");
+  if (acao === "traduzir" || acao === "admin_email") {
+    if (!equipe(String(q.token || ""))) return responder({ ok: false, erro: "conta" });
+    return responder(acao === "traduzir" ? traduzir(q) : emailEquipe(q));
+  }
   if (acao !== "enviar" && acao !== "conferir") return responder({ ok: false, erro: "pedido" });
   var conta = quem(String(q.token || ""));
   if (!conta) return responder({ ok: false, erro: "conta" });
@@ -206,6 +216,90 @@ function modeloSimples() {
     '<div style="font-size:13px;line-height:1.5;color:#9aa1aa;padding-top:14px">Não foi você que pediu? Alguém pode ' +
     "estar tentando entrar na sua conta: não passe este código para ninguém.</div>" +
     "</div></div>";
+}
+
+// ---------------- equipe (app DZ Painel) ----------------
+var PROJETO = "deadzone-dc8f2";
+var FS = "https://firestore.googleapis.com/v1/projects/" + PROJETO + "/databases/(default)/documents/";
+var LINGUAS = { pt: 1, en: 1, es: 1, fr: 1, id: 1, ru: 1, tr: 1, vi: 1 };   // as línguas do jogo
+
+// o token é da equipe? O Firestore confere a assinatura, a validade, a conta e o celular ligado ao painel: só a equipe
+// pode ler painel/ok (o documento nem precisa existir: 404 também quer dizer que a leitura foi permitida)
+function equipe(token) {
+  if (token.length < 100 || token.length > 4096) return false;
+  var r = UrlFetchApp.fetch(FS + "painel/ok", {
+    headers: { Authorization: "Bearer " + token },
+    muteHttpExceptions: true,
+  });
+  var c = r.getResponseCode();
+  return c === 200 || c === 404;
+}
+
+// traduz de 1 a 20 textos para a língua "para" (de "de", ou descobre sozinho quando vem vazio)
+function traduzir(q) {
+  var textos = q.textos;
+  var para = String(q.para || "");
+  var de = String(q.de || "");
+  if (!Array.isArray(textos) || textos.length < 1 || textos.length > 20) return { ok: false, erro: "pedido" };
+  if (!LINGUAS[para] || (de !== "" && !LINGUAS[de])) return { ok: false, erro: "pedido" };
+  var saida = [];
+  try {
+    for (var i = 0; i < textos.length; i++) {
+      var t = String(textos[i] == null ? "" : textos[i]);
+      if (t.length > 5000) return { ok: false, erro: "pedido" };
+      saida.push(t.trim() === "" || de === para ? t : limpar(LanguageApp.translate(t, de, para)));
+    }
+  } catch (x) {
+    console.error("tradução não foi: " + x);
+    return { ok: false, erro: /limit|quota|cota|too many|invoked/i.test(String(x)) ? "cota" : "traducao" };
+  }
+  return { ok: true, textos: saida };
+}
+
+// a tradução às vezes volta com códigos de HTML (&#39; &quot;): devolve o texto normal
+function limpar(s) {
+  return String(s)
+    .replace(/&#(\d+);/g, function (m, n) { return String.fromCharCode(+n); })
+    .replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+}
+
+// e-mail da equipe para um jogador (o painel já manda o texto na língua do jogador)
+function emailEquipe(q) {
+  var para = String(q.para || "").trim();
+  var assunto = String(q.assunto || "").trim();
+  var texto = String(q.texto || "").trim();
+  if (para.length > 254 || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(para)) return { ok: false, erro: "pedido" };
+  if (assunto.length < 1 || assunto.length > 150 || texto.length < 1 || texto.length > 5000) {
+    return { ok: false, erro: "pedido" };
+  }
+  if (MailApp.getRemainingDailyQuota() < 1) return { ok: false, erro: "cota" };
+  try {
+    MailApp.sendEmail({ to: para, subject: assunto, body: texto + "\n\nDEADZONE", htmlBody: htmlEquipe(assunto, texto),
+      name: "DEADZONE" });
+  } catch (x) {
+    console.error("e-mail da equipe não foi: " + x);
+    return { ok: false, erro: /limit|quota|cota|too many/i.test(String(x)) ? "cota" : "envio" };
+  }
+  return { ok: true, resta: MailApp.getRemainingDailyQuota() };
+}
+
+function htmlEquipe(assunto, texto) {
+  var f = "font-family:Arial,Helvetica,sans-serif;";
+  return '<div style="background-color:#0b0d10;padding:24px 10px;' + f + '">' +
+    '<div style="max-width:520px;margin:0 auto;background-color:#14171c;border:1px solid #2a2f37;' +
+    'border-top:5px solid #e01a1f;border-radius:12px;padding:24px 20px;color:#e9ecef">' +
+    '<div style="font-size:26px;line-height:1.2;font-weight:900;font-style:italic;color:#ffffff;text-align:center">' +
+    "DEADZONE</div>" +
+    '<div style="font-size:17px;line-height:1.4;font-weight:700;color:#ffffff;padding-top:18px">' + escapar(assunto) +
+    "</div>" +
+    '<div style="font-size:15px;line-height:1.6;color:#d5d9de;padding-top:12px">' +
+    escapar(texto).replace(/\r?\n/g, "<br>") + "</div>" +
+    '<div style="height:3px;width:48px;background-color:#e01a1f;margin-top:22px"></div>' +
+    "</div></div>";
+}
+
+function escapar(s) {
+  return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
 // rode esta função uma vez no editor (botão Executar) para o Google pedir a permissão de mandar e-mails

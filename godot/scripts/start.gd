@@ -7,7 +7,9 @@
 ## Pronto para entrar: sem conta com nome registrado não entra; aparece a tela de login (tela_login.gd: ENTRAR ou
 ## CADASTRAR). Sair ou excluir a conta nas Configurações volta para cá (Conta._ao_inicio) e a tela aparece de novo.
 ## BANIDO (banimento.gd): o aviso CONTA BANIDA aparece aqui mesmo, por cima do carregamento, e o jogo não entra
-## (também quando o banimento chega da nuvem ao entrar na conta).
+## (também quando o banimento chega da nuvem ao entrar na conta). Antes de entrar espera a conferência do
+## banimento na nuvem (conta.gd conferir_ban: a conta e o aparelho; no máximo BAN_ESPERA s, sem internet segue e o
+## saguão confere de novo depois); perdoado pela equipe, o aviso some e o jogo segue.
 ## NOVIDADES: enquanto carrega, o carrossel de novidades (scripts/novidades_carga.gd) fica no meio da tela, sobre a
 ## arte desfocada; a barra anda junto com os cards (pelo menos CARDS_MIN s). Em SOME os cards somem e a arte aparece
 ## nítida; a barra termina (pelo menos FIM s) e o jogo entra. --semnovidades: sem os cards (testes).
@@ -20,6 +22,7 @@ const DESFOQUE := "res://assets/ui/load0_desfoque.jpg"    # a arte de fundo desf
 const CARDS_MIN := 6.0     # s (relógio): com novidades, os cards ficam pelo menos isso na tela
 const SOME := 0.86         # a barra chega aqui: os cards somem e a arte aparece inteira
 const FIM := 1.3           # s: tempo mínimo da barra de SOME até 100% (a arte nítida antes de entrar)
+const BAN_ESPERA := 5000   # ms: espera pela conferência do banimento na nuvem antes de entrar (e depois do login)
 
 var NET_URLS := ["https://github.com/marcosantoniosoaresvalentin-bit/deadzone/releases/download/godot-teste/godot-version.json",
 	"http://connectivitycheck.gstatic.com/generate_204"]
@@ -41,6 +44,7 @@ var fundo_cards: Control = null   # arte desfocada e escurecida atrás dos cards
 var _t0 := 0                      # relógio (ms) do começo
 var _t_some := -1.0               # s (relógio) em que os cards começaram a sumir
 var _banido := false              # conta banida: o aviso fica aqui e o jogo não entra
+var _ban_ate := 0                 # ms: até quando espera a conferência do banimento na nuvem (0 = não está esperando)
 
 func _ready() -> void:
 	Game.init()
@@ -115,6 +119,9 @@ func _on_net(result: int, code: int, _h: PackedStringArray, _b: PackedByteArray)
 	_net_wait = RETRY
 
 func _process(dt: float) -> void:
+	if _banido and BAN.ativo().is_empty():
+		_banido = false           # a equipe perdoou (conta.gd conferir_ban): o aviso sumiu e o jogo segue
+		ui.textos(true)
 	if _banido or _ver_ban():
 		return
 	t += dt
@@ -145,8 +152,12 @@ func _process(dt: float) -> void:
 	if not online:
 		return
 	if st == ResourceLoader.THREAD_LOAD_LOADED and shown >= 0.999:
+		if _espera_ban():
+			return
 		if not _login_ok and _pedir_login():
 			return
+		if _espera_ban():
+			return                # a conta que acabou de entrar (login) ainda está sendo conferida
 		set_process(false)
 		get_tree().change_scene_to_packed(ResourceLoader.load_threaded_get(NEXT))
 	elif st == ResourceLoader.THREAD_LOAD_FAILED or st == ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
@@ -165,6 +176,20 @@ func _ver_ban() -> bool:
 	_login = null
 	BAN.tela(self)
 	return true
+
+## a nuvem ainda está conferindo o banimento (a conta e o aparelho): espera um pouco antes de entrar. Sem resposta
+## em BAN_ESPERA ms segue (sem internet o banimento guardado no aparelho continua valendo)
+func _espera_ban() -> bool:
+	var C := get_tree().root.get_node_or_null("Conta")
+	if C == null or NEXT != "res://scenes/Lobby.tscn" or not C._nuvem_ban():
+		return false
+	var esperando: bool = C.ban_conferindo or (C.ban_ok_t < -999.0 and C.ban_falhou_t < -999.0)
+	if not esperando:
+		_ban_ate = 0
+		return false
+	if _ban_ate == 0:
+		_ban_ate = Time.get_ticks_msec() + BAN_ESPERA
+	return Time.get_ticks_msec() < _ban_ate
 
 ## tela de login por cima da arte (só para quem precisa); true enquanto ela estiver aberta
 func _pedir_login() -> bool:

@@ -20,6 +20,9 @@
 ##    Presente do dia: +20 de dinheiro, uma cartinha por dia (a que não foi resgatada fica INDISPONÍVEL).
 ##  - Skin de arma temporária ganha aqui: Game.profile["gun_temp"] = {skin: até quando vale} (gun_skin.gd temp_until).
 ##    Ganhar de novo soma os dias no que falta.
+##  - Cartinhas da EQUIPE (de_equipe; chegam do correio da nuvem, mandadas pelo app DZ Painel): mensagem, advertência,
+##    resposta do suporte e ajuste de Moedas DZ ou dinheiro. Não têm item para resgatar: o ajuste entra (ou sai) na
+##    hora. Ficam com NOVO até o jogador abrir ("lido"). O texto já chega na língua do jogador.
 extends RefCounted
 
 const TS = preload("res://scripts/tempo_skin.gd")
@@ -62,12 +65,13 @@ static func _ids() -> Array:
 		P["presentes_ids"] = []
 	return P["presentes_ids"]
 
-## as cartinhas, a mais nova primeiro (as que ainda dá para resgatar antes das resgatadas e das indisponíveis)
-static func ordenada() -> Array:
+## as cartinhas, a mais nova primeiro (as novidades antes das resgatadas, lidas e indisponíveis); fixas: IDs que
+## continuam no grupo das novidades (a tela aberta não reordena a lista quando o jogador lê uma cartinha)
+static func ordenada(fixas := {}) -> Array:
 	var L := lista().filter(func(g): return g is Dictionary)
 	L.sort_custom(func(a, b):
-		var pa := not pode_pegar(a)
-		var pb := not pode_pegar(b)
+		var pa := not (pendente(a) or fixas.has(String(a.get("id", ""))))
+		var pb := not (pendente(b) or fixas.has(String(b.get("id", ""))))
 		if pa != pb:
 			return pb
 		return int(a.get("quando", 0)) > int(b.get("quando", 0)))
@@ -93,13 +97,25 @@ static func achar(id: String) -> Dictionary:
 			return g
 	return {}
 
-## quantas ainda dá para resgatar (o número no botão PRESENTE)
+## quantas são novidade (o número no botão PRESENTE): as que ainda dá para resgatar e as da equipe ainda não lidas
 static func novos() -> int:
+	var n := 0
+	for g in lista():
+		if g is Dictionary and pendente(g):
+			n += 1
+	return n
+
+## quantas ainda dá para resgatar (RESGATAR TODOS)
+static func resgataveis() -> int:
 	var n := 0
 	for g in lista():
 		if g is Dictionary and pode_pegar(g):
 			n += 1
 	return n
+
+## novidade: dá para resgatar ou é da equipe e ainda não foi aberta
+static func pendente(g: Dictionary) -> bool:
+	return pode_pegar(g) or (equipe(g) and not bool(g.get("lido", false)))
 
 ## manda um presente (devolve false se esse já chegou antes); unico: nunca chega de novo nesta conta
 static func dar(p: Dictionary, unico := true) -> bool:
@@ -120,7 +136,7 @@ static func _podar() -> void:
 	var L := lista()
 	if L.size() <= MAX:
 		return
-	var velhos := L.filter(func(g): return g is Dictionary and not pode_pegar(g))
+	var velhos := L.filter(func(g): return g is Dictionary and not pendente(g))
 	velhos.sort_custom(func(a, b): return int(a.get("quando", 0)) < int(b.get("quando", 0)))
 	while L.size() > MAX and not velhos.is_empty():
 		L.erase(velhos.pop_front())
@@ -202,8 +218,95 @@ static func pegar_todos() -> Array:
 				out.append(it)
 	return out
 
+# ---------------- cartinhas da equipe (app DZ Painel) ----------------
+## tipo -> [título, ícone (assets/icons), cor]
+const EQUIPE := {
+	"msg": ["MENSAGEM DA EQUIPE", "mail", Color(0.3, 0.62, 1.0)],
+	"aviso": ["ADVERTÊNCIA", "alert", Color(1.0, 0.36, 0.2)],
+	"resp": ["RESPOSTA DO SUPORTE", "chat", Color(0.35, 0.85, 0.5)],
+	"ajuste": ["AJUSTE NA SUA CONTA", "coin", Color(1.0, 0.75, 0.2)],
+}
+const AVISOS_MAX := 3            # a 4ª advertência bane a conta (o app faz o banimento)
+const AJUSTE_MAX := 10000000
+
+static func equipe(g: Dictionary) -> bool:
+	return g.has("equipe")
+
+## carta do correio da equipe (conta.gd correio_checar): vira cartinha; o ajuste de Moedas DZ e dinheiro entra (ou
+## sai, sem ficar negativo) na hora. Devolve false se essa carta já tinha chegado (não entra duas vezes)
+static func de_equipe(cid: String, c: Dictionary) -> bool:
+	cid = cid.strip_edges().left(48)
+	if cid == "":
+		return false
+	var id := "eq_" + cid
+	if _ids().has(id) or not achar(id).is_empty():
+		return false
+	var tipo := String(c.get("tipo", "msg"))
+	if not EQUIPE.has(tipo):
+		tipo = "msg"
+	var agora := TS.now()
+	var t := int(c.get("t", 0))
+	if t <= 0 or t > agora:
+		t = agora
+	var g := {"id": id, "de": "EQUIPE DEADZONE", "titulo": String(EQUIPE[tipo][0]), "texto": String(c.get("texto", "")).strip_edges().left(2000),
+		"quando": t, "prazo": 0, "item": {}, "pego": agora, "equipe": tipo, "lido": false}
+	if tipo == "aviso":
+		g["n"] = clampi(int(c.get("n", 1)), 1, AVISOS_MAX)
+	elif tipo == "ajuste":
+		var P: Dictionary = Game.profile
+		var dz := clampi(int(c.get("dz", 0)), -AJUSTE_MAX, AJUSTE_MAX)
+		var din := clampi(int(c.get("din", 0)), -AJUSTE_MAX, AJUSTE_MAX)
+		if dz != 0:
+			var a := int(P.get("dz", 0))
+			P["dz"] = maxi(0, a + dz)
+			dz = int(P["dz"]) - a          # o que mudou de verdade (tirar mais do que tem só zera)
+		if din != 0:
+			var b := int(P.get("coins", 0))
+			P["coins"] = maxi(0, b + din)
+			din = int(P["coins"]) - b
+		g["dz"] = dz
+		g["din"] = din
+	lista().append(g)
+	_ids().append(id)
+	_podar()
+	return true
+
+## o jogador abriu a cartinha da equipe (sai o NOVO); devolve true se mudou
+static func ler(id: String) -> bool:
+	var g := achar(id)
+	if g.is_empty() or not equipe(g) or bool(g.get("lido", false)):
+		return false
+	g["lido"] = true
+	Game.save()
+	return true
+
+## título na língua do jogador ("ADVERTÊNCIA 2 DE 3")
+static func eq_titulo(g: Dictionary) -> String:
+	if String(g.get("equipe", "")) == "aviso":
+		return Game.t("ADVERTÊNCIA %d DE %d") % [int(g.get("n", 1)), AVISOS_MAX]
+	return Game.t(String(g.get("titulo", "MENSAGEM DA EQUIPE")))
+
+static func eq_icone(g: Dictionary) -> String:
+	return String(EQUIPE.get(String(g.get("equipe", "msg")), EQUIPE.msg)[1])
+
+static func eq_cor(g: Dictionary) -> Color:
+	return EQUIPE.get(String(g.get("equipe", "msg")), EQUIPE.msg)[2]
+
+## linhas do ajuste: ["+500 MOEDAS DZ", "-1.000 DE DINHEIRO"] (na língua do jogador)
+static func eq_ajuste(g: Dictionary) -> Array:
+	var out := []
+	var dz := int(g.get("dz", 0))
+	var din := int(g.get("din", 0))
+	if dz != 0:
+		out.append(("+" if dz > 0 else "-") + Game.t("%s MOEDAS DZ") % BP._num(absi(dz)))
+	if din != 0:
+		out.append(("+" if din > 0 else "-") + "$ " + BP._num(absi(din)))
+	return out
+
 # ---------------- como mostrar ----------------
 static func texto(g: Dictionary) -> String:
+	if equipe(g):
+		return String(g.get("texto", ""))
 	return Game.t(String(g.get("texto", ""))).replace("{nome}", String(Game.profile.get("name", "jogador")))
 
 static func nome(it: Dictionary) -> String:

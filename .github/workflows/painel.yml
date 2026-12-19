@@ -1,0 +1,123 @@
+name: DZ Painel APK
+
+# App da equipe (pasta painel/): o painel administrativo do DEADZONE, separado do jogo.
+# Sai na versão "painel" do GitHub como DZ-Painel.apk. Quem decide quem entra são as regras do Firestore (a conta
+# da equipe, com o e-mail confirmado, e só no celular ligado ao painel): o APK não guarda senha nem chave secreta.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['painel/**', '.github/workflows/painel.yml']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: painel-release
+  cancel-in-progress: false
+
+jobs:
+  # mesma chave de assinatura do jogo (a da imagem 4.3): o Android só instala por cima um APK com a mesma chave
+  chave:
+    runs-on: ubuntu-latest
+    container:
+      image: barichello/godot-ci:4.3
+    steps:
+      - name: Copia a chave de assinatura da imagem 4.3
+        run: |
+          KS=$(grep -o 'debug_keystore = "[^"]*"' /root/.config/godot/editor_settings-4.3.tres | sed 's/.*= "\(.*\)"/\1/')
+          mkdir -p chave
+          cp "$KS" chave/debug.keystore
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chave-debug
+          path: chave/debug.keystore
+          retention-days: 1
+
+  android:
+    needs: chave
+    runs-on: ubuntu-latest
+    container:
+      image: barichello/godot-ci:4.7.2
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: chave-debug
+          path: /tmp/chave
+      - name: Prepara o Godot (modelos de exportação, SDK do Android e chave)
+        run: |
+          mkdir -v -p ~/.local/share/godot/export_templates/ ~/.config/
+          cp -r /root/.config/godot ~/.config/godot || true
+          cp -r /root/.local/share/godot/export_templates/4.7.2.stable ~/.local/share/godot/export_templates/4.7.2.stable
+          ES=$(ls ~/.config/godot/editor_settings-4*.tres | sort -V | tail -1)
+          sed -i '/export\/android\/android_sdk_path/d; /export\/android\/debug_keystore/d' $ES
+          echo 'export/android/android_sdk_path = "/usr/lib/android-sdk"' >> $ES
+          echo 'export/android/debug_keystore = "/tmp/chave/debug.keystore"' >> $ES
+          echo 'export/android/debug_keystore_user = "androiddebugkey"' >> $ES
+          echo 'export/android/debug_keystore_pass = "android"' >> $ES
+          grep "export/android" $ES
+      # apksigner (assinar o APK) e aapt2 (conferências) vêm das ferramentas de compilação do SDK do Android
+      - name: Ferramentas do SDK do Android
+        run: |
+          SDK=/usr/lib/android-sdk
+          SM=$SDK/cmdline-tools/latest/bin/sdkmanager
+          [ -x "$SM" ] || SM=$(ls $SDK/cmdline-tools/*/bin/sdkmanager | head -1)
+          yes | "$SM" --sdk_root=$SDK --licenses > /dev/null 2>&1 || true
+          "$SM" --sdk_root=$SDK "build-tools;36.1.0" > /tmp/sdk.log 2>&1 || { tail -30 /tmp/sdk.log; exit 1; }
+          ls $SDK/build-tools
+          test -x $SDK/build-tools/36.1.0/apksigner
+      - name: Importa o projeto do painel
+        run: cd painel && timeout 600 godot --headless --import || true
+      - name: APK do painel
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/build"
+          APK="$GITHUB_WORKSPACE/build/DZ-Painel.apk"
+          BT=/usr/lib/android-sdk/build-tools/36.1.0
+          cd painel
+          # o número da versão do Android sobe a cada publicação: o celular instala o app novo por cima do antigo
+          sed -i "s/^version\/code=.*/version\/code=${{ github.run_number }}/" export_presets.cfg
+          grep "^version/" export_presets.cfg
+          export GODOT_ANDROID_KEYSTORE_RELEASE_PATH=/tmp/chave/debug.keystore
+          export GODOT_ANDROID_KEYSTORE_RELEASE_USER=androiddebugkey
+          export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=android
+          godot --headless --export-release "Android" "$APK" > /tmp/export.log 2>&1 || true
+          tail -25 /tmp/export.log
+          test -f "$APK"
+          ls -la "$APK"
+          # conferências: sem elas o APK não é publicado
+          $BT/aapt2 dump badging "$APK" 2>/dev/null | grep -E "^package:|^sdkVersion|^targetSdkVersion|^application-label:" || true
+          $BT/aapt2 dump permissions "$APK" || true
+          $BT/aapt2 dump badging "$APK" 2>/dev/null | grep -q "^package: name='com.deadzone.painel'" || { echo "ERRO: o APK não é o com.deadzone.painel"; exit 1; }
+          $BT/aapt2 dump badging "$APK" 2>/dev/null | grep -q "versionCode='${{ github.run_number }}'" || { echo "ERRO: versionCode do APK diferente de ${{ github.run_number }}"; exit 1; }
+          if $BT/aapt2 dump badging "$APK" 2>/dev/null | grep -q "application-debuggable"; then echo "ERRO: o APK saiu depurável"; exit 1; fi
+          if $BT/aapt2 dump xmltree --file AndroidManifest.xml "$APK" | grep -qE "debuggable\([^)]*\)=(true|.*0xffffffff)"; then echo "ERRO: o APK saiu depurável (manifesto)"; exit 1; fi
+          # o painel só precisa de internet
+          EXTRA=$($BT/aapt2 dump permissions "$APK" | grep -o "name='[^']*'" | grep -vE "android.permission.INTERNET|android.permission.ACCESS_NETWORK_STATE|com.deadzone.painel" || true)
+          [ -z "$EXTRA" ] || echo "AVISO: permissões a mais no APK: $EXTRA"
+          # as ferramentas (gerador da arte) não vão no APK
+          LISTA=$( (command -v unzip >/dev/null && unzip -l "$APK") || jar tf "$APK" )
+          echo "$LISTA" | grep -qE "project\.binary|\.pck" || { echo "ERRO: o projeto não entrou no APK"; exit 1; }
+          if echo "$LISTA" | grep -q "tools/gen_arte.py"; then echo "ERRO: a pasta tools entrou no APK"; exit 1; fi
+          # assinatura: a chave de sempre
+          KS=$(keytool -list -v -keystore /tmp/chave/debug.keystore -storepass android 2>/dev/null | grep -m1 "SHA256:" | sed 's/.*SHA256: *//' | tr -d ': ' | tr 'A-F' 'a-f')
+          AS=$($BT/apksigner verify --print-certs "$APK" | grep -m1 "certificate SHA-256 digest" | sed 's/.*digest: *//' | tr -d ': ' | tr 'A-F' 'a-f')
+          echo "chave: $KS"
+          echo "APK:   $AS"
+          [ -n "$KS" ] && [ "$KS" = "$AS" ] || { echo "ERRO: o APK não saiu assinado com a chave de sempre"; exit 1; }
+          sha256sum "$APK"
+      - name: Registro da exportação (só se deu erro)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: registro-painel
+          path: /tmp/export.log
+          retention-days: 7
+      - name: Publica o APK do painel
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: painel
+          name: DZ Painel
+          prerelease: true
+          body: "App da equipe do DEADZONE (não é o jogo). Baixe o DZ-Painel.apk e instale no celular da equipe. Só entra a conta da equipe, e só no celular ligado ao painel."
+          files: build/DZ-Painel.apk

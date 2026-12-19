@@ -471,6 +471,8 @@ func report_send(id: String, nm: String, reason: String) -> bool:
 		return false
 	f.store_string(JSON.stringify(L.slice(maxi(0, L.size() - 200))))
 	f.close()
+	# vai para a equipe (app DZ Painel, sino de denúncias) junto com as denúncias automáticas
+	load("res://scripts/banimento.gd").denuncia_jogador(id, reason, _match_key())
 	return reported(id)
 
 # ---------------- voltar para o lobby ----------------

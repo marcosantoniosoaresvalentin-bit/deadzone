@@ -125,6 +125,7 @@ func _ready() -> void:
 	chat.lobby = self
 	ui.add_child(chat)
 	_refresh()
+	_ligar_conta.call_deferred()
 	_test_args()
 	if BANIMENTO.tela(self) != null:
 		return                                    # conta banida (anti-trapaça): só o aviso, sem partida
@@ -753,6 +754,12 @@ func _start() -> void:
 
 func _exit_tree() -> void:
 	LKEEP.release()          # a partida usa a memória das imagens das telas
+
+## cartinha nova da equipe (correio da nuvem, conta.gd): o número do botão PRESENTE atualiza na hora
+func _ligar_conta() -> void:
+	var C = get_tree().root.get_node_or_null("Conta") if is_inside_tree() else null
+	if C and C.has_signal("correio_novo") and not C.is_connected("correio_novo", _refresh):
+		C.connect("correio_novo", _refresh)
 
 func _stop_queue() -> void:
 	if _queue and is_instance_valid(_queue):

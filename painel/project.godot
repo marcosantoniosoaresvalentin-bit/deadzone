@@ -1,0 +1,39 @@
+; DZ Painel: app da equipe do DEADZONE (fora do jogo). Só o dono entra, e só no celular ligado ao painel.
+config_version=5
+
+[application]
+
+config/name="DZ Painel"
+config/description="Painel administrativo do DEADZONE"
+config/version="1.0.0"
+run/main_scene="res://scenes/main.tscn"
+config/features=PackedStringArray("4.7", "GL Compatibility")
+config/icon="res://assets/arte/icone192.png"
+boot_splash/bg_color=Color(0.039, 0.039, 0.047, 1)
+boot_splash/show_image=false
+config/quit_on_go_back=false
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/handheld/orientation=4
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+window/vsync/vsync_mode=1
+
+[input_devices]
+
+pointing/emulate_touch_from_mouse=true
+
+[gui]
+
+common/drop_mouse_on_gui_input_disabled=true
+timers/tooltip_delay_sec=0.0
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+textures/vram_compression/import_etc2_astc=true
+environment/defaults/default_clear_color=Color(0.039, 0.039, 0.047, 1)

@@ -40,6 +40,7 @@
 extends Node
 
 signal mudou      # algo mudou: a tela de login e a de Configurações se redesenham
+signal correio_novo   # chegou carta da equipe (o saguão atualiza o número em PRESENTES)
 signal _confirmou(idt: String)   # janela do Google aberta de novo antes de apagar a conta (token novo ou "")
 
 const PROJ := "deadzone-dc8f2"
@@ -118,6 +119,23 @@ var _erros_senha := 0
 var _senha_ate := 0.0      # muitas senhas erradas: espera até aqui
 var _trocando := false     # trocando o nome com o cartão (trocar_nome)
 
+# anti-trapaça na nuvem (banimento, registro de IDs, denúncias, painel de admin): ver "anti-trapaça na nuvem" abaixo
+const BAN := preload("res://scripts/banimento.gd")
+const BAN_CADA := 300.0          # s: no saguão confere de novo de tanto em tanto (a equipe pode ter banido ou perdoado)
+const BAN_REPETE := 60.0         # s: a conferência não deu (sem internet): tenta de novo
+var ban_conferindo := false      # a tela de carregamento espera (pouco) por isto antes de entrar
+var ban_ok_t := -1000.0          # (relógio do jogo) a última conferência que deu certo
+var ban_falhou_t := -1000.0      # a última que não deu
+var _ban_de_novo := false
+var ids_admin: Array = Game.ALL_ACCESS.duplicate()   # IDs de admin (testes: --ids_admin=...)
+var admin := false               # esta conta é dona de um ID de admin (conferido no registro de IDs nesta abertura)
+var id_conferido := ""           # o ID do jogo que a nuvem confirmou ser desta conta (nesta abertura)
+var id_de_outro := false         # o ID deste perfil está registrado em outra conta
+var _id_t := -1000.0
+var _id_ocupado := false
+var _den_t := -1000.0
+var _den_ocupado := false
+
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	for a in Game.args():
@@ -129,6 +147,8 @@ func _ready() -> void:
 			_teste = true
 		elif a.begins_with("--codigo_url="):
 			_codigo_url = a.substr(13)     # teste: serviço do código falso (ou "-" para desligar)
+		elif a.begins_with("--ids_admin="):
+			ids_admin = Array(a.substr(12).to_upper().split(",", false))   # teste: IDs de admin de mentira
 	if _codigo_url == "-":
 		_codigo_url = ""
 	if Game.SAVE != Game.SAVE0:
@@ -138,6 +158,10 @@ func _ready() -> void:
 	_ler()
 	if logado():
 		sincronizar()
+	BAN.on_banido = _ban_novo
+	conferir_ban()                 # a tela de carregamento espera por isto antes de entrar
+	if _nuvem_ban():
+		recarga_ler()              # preços da recarga que a equipe mudou no app
 
 func logado() -> bool:
 	return String(dados.get("uid", "")) != "" and String(dados.get("rt", "")) != ""
@@ -292,6 +316,20 @@ func _process(_d: float) -> void:
 	# outro celular pode ter entrado na conta: confere de tempos em tempos (e logo depois de um aviso do MQTT)
 	if t - _visto > conferir_cada and estado == "" and not _ocupado and not _conferindo and _sessao_ok() and registrado():
 		conferir_sessao()
+	# anti-trapaça na nuvem, no saguão (nunca no meio da partida): banimento de novo de tempos em tempos (a equipe pode
+	# ter banido ou perdoado; sem internet tenta a cada minuto), o registro do ID e as denúncias guardadas
+	if estado == "" and _nuvem_ban() and _no_saguao():
+		if not ban_conferindo and t - maxf(ban_ok_t, ban_falhou_t) > (BAN_CADA if ban_ok_t >= ban_falhou_t else BAN_REPETE):
+			conferir_ban()
+		if not _id_ocupado and registrado() and String(Game.profile.get("id", "")).to_upper() != id_conferido \
+				and t - _id_t > BAN_REPETE:
+			registrar_id()
+		if not _den_ocupado and registrado() and t - _den_t > BAN_CADA:
+			subir_denuncias()
+		if not _correio_ocupado and registrado() and t - _correio_t > CORREIO_CADA:
+			correio_checar()
+		if not _visto_ocupado and registrado() and t - _visto_t > VISTO_CADA:
+			marcar_visto()
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED:
@@ -742,8 +780,15 @@ func _vincular(uid: String, tk: Dictionary, nome_g: String, v: int, sujo := fals
 	_visto = _agora()
 	_idt = String(tk.get("id_token", ""))
 	_idt_ate = _agora() + float(int(tk.get("expires_in", "3600"))) - 300.0
+	var em := String(_jwt(_idt).get("email", "")).strip_edges().to_lower()
+	if em != "":
+		dados["email"] = em
 	nuvem = ""
+	admin = false
+	id_conferido = ""
+	id_de_outro = false
 	_gravar()
+	conferir_ban.call_deferred()  # a conta que entrou pode estar banida (a tela de carregamento espera por isto)
 
 func _perfil_vazio() -> bool:
 	return int(Game.profile.get("level", 1)) <= 1 and int(Game.profile.get("matches", 0)) == 0
@@ -1401,6 +1446,9 @@ func _perfil_novo(offline := true) -> void:
 	_visto = -1000.0
 	_idt = ""
 	nuvem = ""
+	admin = false
+	id_conferido = ""
+	id_de_outro = false
 	_envio = -1.0
 	_pend = {}
 	modo = ""
@@ -1420,6 +1468,503 @@ func _ao_inicio() -> void:
 	if cs != null and cs.scene_file_path != START:
 		get_tree().change_scene_to_file(START)
 
+# ---------------- anti-trapaça na nuvem ----------------
+## BANIMENTO NA NUVEM (coleção bans): bans/c_<uid> (a conta), bans/a_<resumo do aparelho> (o celular: banimento.gd
+## aparelho()) e bans/e_<resumo do e-mail> (email_chave: excluir a conta e criar outra com o mesmo e-mail não tira).
+## Reinstalar o jogo, apagar os dados ou entrar em outra conta não tira: a tela de carregamento espera esta
+## conferência antes de entrar (start.gd) e a conta que entra também é conferida (_vincular). Campos: m (motivo; "admin"
+## = a equipe), id (ID do jogo), t (hora do banimento), x (o que foi visto), ap (o aparelho, no da conta), n (quantas
+## vezes foi banido) e p (até qual a equipe perdoou): banido = n > p. Da equipe (app DZ Painel): ate (fim do banimento
+## por tempo; sem = para sempre), cat (categoria), txt (o motivo escrito, na língua do jogador) e rec (pode contestar).
+## O jogo só cria (n = 1, p = 0) e bane de novo depois de um perdão ou do fim do tempo (n + 1); o banimento para sempre
+## que vale aqui vai para a conta e o aparelho que faltam; perdoar (p = n), banir por tempo e o e-mail são só da equipe
+## (regras do Firestore). Ler não precisa de login (o aparelho banido nem chega a entrar na conta). Sem ban de rede (IP)
+## por enquanto (fica para o servidor próprio).
+## Só no celular (no computador, só nos testes com o servidor falso: --conta_url)
+func _nuvem_ban() -> bool:
+	return _teste or OS.has_feature("mobile")
+
+## banido agora neste aparelho (banimento.gd banir_eu): sobe para a nuvem na hora
+func _ban_novo(_r: Dictionary) -> void:
+	conferir_ban()
+
+## confere o banimento na nuvem (abertura do jogo, conta que entrou, de tempos em tempos no saguão e na hora do
+## banimento): banido lá = banido aqui; banido aqui = sobe para lá (conta e aparelho); perdoado lá = volta a jogar
+func conferir_ban() -> void:
+	if not _nuvem_ban():
+		return
+	if ban_conferindo:
+		_ban_de_novo = true       # mudou algo no meio (banido agora, entrou na conta): confere de novo no fim
+		return
+	ban_conferindo = true
+	var ok := false
+	while true:
+		_ban_de_novo = false
+		ok = await _conferir_ban()
+		if not _ban_de_novo:
+			break
+	ban_conferindo = false
+	if ok:
+		ban_ok_t = _agora()
+	else:
+		ban_falhou_t = _agora()
+
+func _conferir_ban() -> bool:
+	var uid := String(dados.get("uid", "")) if logado() else ""
+	var alvos := ["a_" + BAN.aparelho()]
+	if uid != "":
+		alvos.append("c_" + uid)
+		if email() != "":
+			alvos.append("e_" + email_chave(email()))
+	var docs := await _ban_ler(alvos)
+	var erro := false
+	for a in alvos:
+		if (docs[a] as Dictionary).has("erro"):
+			erro = true
+	# o banimento da nuvem que vale agora (para sempre vale mais que por tempo; entre dois por tempo, o mais longo)
+	var nd := {}
+	for a in alvos:
+		var d: Dictionary = docs[a]
+		if _ban_ativo(d) and (nd.is_empty() or _mais_forte(d, nd)):
+			nd = d
+	var L := BAN.ativo()
+	if L.is_empty():
+		if nd.is_empty():
+			return not erro
+		L = BAN.de_nuvem(nd)          # banido na nuvem: aqui também
+		mudou.emit()
+	elif not nd.is_empty() and not BAN.igual(L, nd) and (BAN.da_equipe(L) or (String(nd.get("m", "")) == "admin" \
+			and int(nd.get("t", 0)) >= int(L.get("t", 0)))):
+		# a equipe mudou o banimento (tempo, motivo, texto) ou decidiu depois do banimento automático daqui: vale o da
+		# nuvem (o automático mais novo que a decisão da equipe continua valendo)
+		L = BAN.de_nuvem(nd)
+		mudou.emit()
+	# perdoado pela equipe? (um banimento perdoado com a hora deste e nenhum outro ainda valendo)
+	var perdoado := false
+	for a in alvos:
+		var d: Dictionary = docs[a]
+		if _ban_perdoado(d) and int(d.t) == int(L.get("t", -1)):
+			perdoado = true
+	if perdoado and nd.is_empty():
+		if erro:
+			return false          # falta ler um deles (pode estar banido lá): decide na próxima
+		BAN.perdoar()
+		load("res://scripts/guarda.gd")._pego = false   # a guarda volta a olhar o aparelho
+		mudou.emit()
+		return true
+	if int(L.get("ate", 0)) > 0:
+		return not erro           # banimento por tempo: só a equipe grava na nuvem
+	# para sempre: a nuvem precisa ter este banimento na conta e no aparelho (cria, ou bane de novo depois de um perdão
+	# ou do fim de um banimento por tempo); o do e-mail só a equipe grava
+	var tudo := not erro
+	for a in alvos:
+		if String(a).begins_with("e_"):
+			continue
+		var d: Dictionary = docs[a]
+		if d.has("erro") or _ban_ativo(d):
+			continue
+		var feito := await _ban_gravar(String(a), L, d)
+		if not feito:
+			tudo = false
+	return tudo
+
+## d vale mais que o outro? (para sempre > por tempo; o que acaba depois > o que acaba antes)
+static func _mais_forte(d: Dictionary, o: Dictionary) -> bool:
+	var a := int(d.get("ate", 0))
+	var b := int(o.get("ate", 0))
+	if b <= 0:
+		return false
+	return a <= 0 or a > b
+
+## lê os documentos do banimento ao mesmo tempo: {alvo: {} (não tem) | os campos | {"erro": código}}
+func _ban_ler(alvos: Array) -> Dictionary:
+	var res := {}
+	var falta := [alvos.size()]
+	for a in alvos:
+		_ban_ler_um(String(a), res, falta)
+	while falta[0] > 0:
+		await get_tree().process_frame
+	return res
+
+func _ban_ler_um(a: String, res: Dictionary, falta: Array) -> void:
+	var r := await _http(_fs + "bans/" + a + "?key=" + KEY, HTTPClient.METHOD_GET)
+	res[a] = _ban_doc(r)
+	falta[0] -= 1
+
+static func _ban_doc(r: Dictionary) -> Dictionary:
+	if int(r.code) == 404:
+		return {}
+	if int(r.code) != 200:
+		return {"erro": int(r.code)}
+	return _ban_campos((r.data as Dictionary).get("fields", {}))
+
+static func _ban_campos(f: Dictionary) -> Dictionary:
+	return {"m": _campo(f, "m"), "id": _campo(f, "id"), "t": int(_campo(f, "t")), "x": _campo(f, "x"), "ap": _campo(f, "ap"),
+		"n": int(_campo(f, "n")), "p": int(_campo(f, "p")), "ate": int(_campo(f, "ate")), "cat": _campo(f, "cat"),
+		"txt": _campo(f, "txt"), "rec": _campo(f, "rec") == "1"}
+
+## vale agora: banido (n > p) e, se for por tempo, o tempo ainda não acabou (hora da nuvem)
+static func _ban_ativo(d: Dictionary) -> bool:
+	if d.is_empty() or d.has("erro") or int(d.n) <= int(d.p):
+		return false
+	var ate := int(d.get("ate", 0))
+	return ate <= 0 or int(Time.get_unix_time_from_system()) + int(BAN.hora_dif) < ate
+
+static func _ban_perdoado(d: Dictionary) -> bool:
+	return not d.is_empty() and not d.has("erro") and int(d.n) >= 1 and int(d.p) >= int(d.n)
+
+## grava o banimento deste aparelho (L) no documento a; d: o que a nuvem tem ({} = nada; perdoado = bane de novo).
+## O da conta vai com o login dela; o do aparelho, sem login
+func _ban_gravar(a: String, L: Dictionary, d: Dictionary) -> bool:
+	var conta := a.begins_with("c_")
+	var cab := PackedStringArray(["Content-Type: application/json"])
+	var chave := "key=" + KEY
+	if conta:
+		var ok := await _token()
+		if not ok or a != "c_" + String(dados.get("uid", "")):
+			return false
+		cab = _auth(_idt)
+		chave = ""
+	var gid := String(L.get("id", ""))
+	if gid == "":
+		gid = String(Game.profile.get("id", ""))
+	var f := {"m": {"stringValue": String(L.get("m", "")).left(20)}, "id": {"stringValue": gid.left(20)},
+		"t": {"integerValue": str(int(L.get("t", 0)))}}
+	var x := String(L.get("x", ""))
+	if x != "":
+		f["x"] = {"stringValue": x.left(200)}
+	if conta:
+		f["ap"] = {"stringValue": BAN.aparelho()}
+	if String(L.get("cat", "")) != "":
+		f["cat"] = {"stringValue": String(L.cat).left(20)}
+	if String(L.get("txt", "")) != "":
+		f["txt"] = {"stringValue": String(L.txt).left(500)}
+	if bool(L.get("rec", false)):
+		f["rec"] = {"booleanValue": true}
+	var r: Dictionary
+	if d.is_empty():
+		f["n"] = {"integerValue": "1"}
+		f["p"] = {"integerValue": "0"}
+		r = await _http(_fs + "bans?documentId=" + a + ("&" + chave if chave != "" else ""), HTTPClient.METHOD_POST, cab,
+			JSON.stringify({"fields": f}))
+	else:
+		f["n"] = {"integerValue": str(int(d.n) + 1)}
+		var q := PackedStringArray()
+		for k in ["m", "id", "t", "x", "n", "ate", "cat", "txt", "txtpt", "rec"] + (["ap"] if conta else []):
+			q.append("updateMask.fieldPaths=" + k)
+		q.append("currentDocument.exists=true")
+		if chave != "":
+			q.append(chave)
+		r = await _http(_fs + "bans/" + a + "?" + "&".join(q), HTTPClient.METHOD_PATCH, cab, JSON.stringify({"fields": f}))
+	if int(r.code) == 401 or int(r.code) == 403:
+		if conta:
+			_idt = ""
+		push_warning("Conta: a nuvem recusou o banimento (%d %s)" % [int(r.code), _msg(r.data)])
+	return int(r.code) == 200
+
+## REGISTRO DE IDs (coleção ids): ids/<ID do jogo> = {uid, t}. O primeiro que registrar é o dono; ninguém muda nem
+## apaga. Os IDs da equipe (Game.ALL_ACCESS: tudo liberado) só valem na conta dona deles: confere
+## a cada abertura; os comuns, uma vez só
+func registrar_id() -> void:
+	if _id_ocupado or not _nuvem_ban() or not registrado():
+		return
+	var gid := String(Game.profile.get("id", "")).to_upper()
+	var uid := String(dados.get("uid", ""))
+	if not gid.begins_with("DZ-") or gid == id_conferido:
+		return
+	var adm := ids_admin.has(gid)
+	if not adm and String(dados.get("id_reg", "")) == gid + "|" + uid:
+		id_conferido = gid
+		return
+	_id_ocupado = true
+	_id_t = _agora()
+	var dono := await _id_dono(gid, uid)
+	_id_ocupado = false
+	if dono == "" or String(dados.get("uid", "")) != uid or String(Game.profile.get("id", "")).to_upper() != gid:
+		return                    # sem internet (tenta de novo depois), ou a conta ou o perfil mudou no meio
+	id_de_outro = dono != uid
+	if dono != uid:
+		push_warning("Conta: o ID %s está registrado em outra conta" % gid)
+		admin = false
+		mudou.emit()
+		return
+	id_conferido = gid
+	if not adm:
+		dados["id_reg"] = gid + "|" + uid
+		_gravar()
+		return
+	admin = true
+	Game._grant_all()             # o que entrou no jogo depois já chega liberado
+	mudou.emit()
+
+## dono do ID na nuvem (registra para esta conta se ninguém tiver): o uid, ou "" (sem internet)
+func _id_dono(gid: String, uid: String) -> String:
+	var ok := await _token()
+	if not ok:
+		return ""
+	var r := await _http(_fs + "ids/" + gid, HTTPClient.METHOD_GET, _auth(_idt))
+	if int(r.code) == 200:
+		return _campo((r.data as Dictionary).get("fields", {}), "uid")
+	if int(r.code) != 404:
+		if int(r.code) == 401 or int(r.code) == 403:
+			_idt = ""
+		return ""
+	var c := await _http(_fs + "ids?documentId=" + gid, HTTPClient.METHOD_POST, _auth(_idt),
+		JSON.stringify({"fields": {"uid": {"stringValue": uid}, "t": {"timestampValue": _ts()}}}))
+	if int(c.code) == 200:
+		return uid
+	if int(c.code) == 409 or int(c.code) == 403:
+		var r2 := await _http(_fs + "ids/" + gid, HTTPClient.METHOD_GET, _auth(_idt))   # outra conta registrou antes
+		if int(r2.code) == 200:
+			return _campo((r2.data as Dictionary).get("fields", {}), "uid")
+	return ""
+
+## DENÚNCIAS (coleção denuncias): quem a vigia tirou da partida (banimento.gd denuncia_auto) e a denúncia do
+## espectador (denuncia_jogador, m = "jogador") sobem para a equipe ver no app DZ Painel; o que subiu sai do aparelho
+func subir_denuncias() -> void:
+	if _den_ocupado or not _nuvem_ban() or not registrado() or not FileAccess.file_exists(BAN.DENUNCIAS):
+		return
+	var l = JSON.parse_string(FileAccess.get_file_as_string(BAN.DENUNCIAS))
+	if not (l is Array) or (l as Array).is_empty():
+		return
+	_den_ocupado = true
+	_den_t = _agora()
+	var ok := await _token()
+	var foram := []
+	if ok:
+		for e in (l as Array).slice(0, 10):
+			if not (e is Dictionary):
+				foram.append(e)
+				continue
+			var pv: Array = (e.get("pv", []) as Array).duplicate() if e.get("pv") is Array else []
+			while pv.size() > 0 and JSON.stringify(pv).length() > 2000:
+				pv.pop_back()
+			var f := {"id": {"stringValue": String(e.get("id", "")).left(20)}, "m": {"stringValue": String(e.get("m", "")).left(20)},
+				"partida": {"stringValue": String(e.get("partida", "")).left(64)}, "por": {"stringValue": String(e.get("por", "")).left(20)},
+				"uid": {"stringValue": String(dados.get("uid", ""))}, "t": {"integerValue": str(int(e.get("t", 0)))},
+				"pv": {"stringValue": JSON.stringify(pv)}}
+			var r := await _http(_fs + "denuncias", HTTPClient.METHOD_POST, _auth(_idt), JSON.stringify({"fields": f}))
+			if int(r.code) != 200:
+				if int(r.code) == 401 or int(r.code) == 403:
+					_idt = ""
+				break
+			foram.append(e)
+	if not foram.is_empty():
+		# relê (pode ter chegado outra enquanto mandava) e tira só as que subiram
+		var l2 = JSON.parse_string(FileAccess.get_file_as_string(BAN.DENUNCIAS)) if FileAccess.file_exists(BAN.DENUNCIAS) else []
+		var resto := []
+		for e in (l2 if l2 is Array else []):
+			if not foram.has(e):
+				resto.append(e)
+		var fa := FileAccess.open(BAN.DENUNCIAS, FileAccess.WRITE)
+		if fa:
+			fa.store_string(JSON.stringify(resto))
+			fa.close()
+	_den_ocupado = false
+
+# ---------------- equipe do jogo (app DZ Painel, fora do jogo) ----------------
+## A equipe cuida do jogo pelo app separado DZ Painel (o jogo não tem painel de admin). O jogo só: deixa na conta o
+## que a equipe precisa ver (perfis/<uid>: e-mail da conta Google, língua, aparelho e quando entrou), marca o dia de
+## jogo (ativos/<dia>_<uid>, estatística), recebe as cartinhas da equipe (correio), manda a pergunta do SUPORTE (ou a
+## contestação do banimento), lê os preços da recarga e anota as compras da loja (compras, estatística).
+const CORREIO_CADA := 300.0       # s: no saguão olha o correio da equipe de tanto em tanto
+const VISTO_CADA := 6 * 3600.0    # s: de quanto em quanto atualiza o "visto" com o jogo aberto
+const SEMANA := 604800            # s: uma mensagem para o suporte por semana
+const SUPORTE_MAX := 600          # letras da mensagem
+const RECARGA_ARQ := "user://recarga.json"
+var _correio_t := -1000.0
+var _correio_ocupado := false
+var _visto_t := -1000.0
+var _visto_ocupado := false
+var _hora_dif := 0                # hora da nuvem - hora do celular (cabeçalho Date das respostas)
+
+## hora certa: a da nuvem depois da primeira resposta (mudar o relógio do celular não encurta banimento nem semana)
+func agora_real() -> int:
+	return int(Time.get_unix_time_from_system()) + _hora_dif
+
+## dia do Brasil (UTC-3) em número: 20261219
+static func dia_br(t: int) -> int:
+	var d := Time.get_datetime_dict_from_unix_time(t - 3 * 3600)
+	return int(d.year) * 10000 + int(d.month) * 100 + int(d.day)
+
+## e-mail da conta Google (vem assinado pelo Firebase dentro do token de acesso)
+func email() -> String:
+	return String(dados.get("email", ""))
+
+## resumo do e-mail para o banimento por e-mail (bans/e_<resumo>): excluir a conta e criar outra com o mesmo e-mail
+## não tira o banimento
+static func email_chave(em: String) -> String:
+	return ("dz-email|" + em.strip_edges().to_lower()).sha256_text().substr(0, 24)
+
+static func _jwt(t: String) -> Dictionary:
+	var p := t.split(".")
+	if p.size() < 2:
+		return {}
+	var s := p[1].replace("-", "+").replace("_", "/")
+	while s.length() % 4 != 0:
+		s += "="
+	var d = JSON.parse_string(Marshalls.base64_to_raw(s).get_string_from_utf8())
+	return d if d is Dictionary else {}
+
+func _guardar_email(idt: String) -> void:
+	var em := String(_jwt(idt).get("email", "")).strip_edges().to_lower()
+	if em != "" and em != String(dados.get("email", "")) and logado():
+		dados["email"] = em
+		_gravar()
+
+## o que a equipe vê da conta (perfis/<uid>: email, lang, ap, visto) e o dia de jogo (ativos/<dia>_<uid>): ao chegar
+## no saguão e de 6 em 6 horas com o jogo aberto
+func marcar_visto() -> void:
+	if _visto_ocupado or not registrado() or not _sessao_ok():
+		return
+	_visto_ocupado = true
+	_visto_t = _agora()
+	var ok := await _token()
+	var uid := String(dados.get("uid", ""))
+	if ok:
+		var f := {"lang": {"stringValue": String(load("res://scripts/lang.gd").atual)}, "ap": {"stringValue": BAN.aparelho()},
+			"visto": {"timestampValue": _ts()}}
+		if email() != "":
+			f["email"] = {"stringValue": email()}
+		var q := PackedStringArray(["currentDocument.exists=true"])
+		for k in f:
+			q.append("updateMask.fieldPaths=" + k)
+		var r := await _http(_fs + "perfis/" + uid + "?" + "&".join(q), HTTPClient.METHOD_PATCH, _auth(_idt),
+			JSON.stringify({"fields": f}))
+		if int(r.code) == 401 or int(r.code) == 403:
+			_idt = ""
+		var dia := dia_br(agora_real())
+		if int(r.code) == 200 and int(dados.get("ativo_dia", 0)) != dia and String(dados.get("uid", "")) == uid:
+			var c := await _http(_fs + "ativos?documentId=%d_%s" % [dia, uid], HTTPClient.METHOD_POST, _auth(_idt),
+				JSON.stringify({"fields": {"dia": {"integerValue": str(dia)}, "t": {"timestampValue": _ts()}}}))
+			if (int(c.code) == 200 or int(c.code) == 409) and String(dados.get("uid", "")) == uid:
+				dados["ativo_dia"] = dia
+				_gravar()
+	_visto_ocupado = false
+
+## CORREIO DA EQUIPE (correio/<uid>/cartas): mensagem, advertência, resposta do suporte e Moedas DZ ou dinheiro (+ ou -)
+## mandados pelo app. Cada carta vira uma cartinha em PRESENTES (presentes.gd de_equipe; moedas entram na hora) e sai
+## da nuvem; a mesma carta nunca entra duas vezes (o ID dela fica anotado no perfil)
+func correio_checar() -> void:
+	if _correio_ocupado or not registrado() or not _sessao_ok():
+		return
+	_correio_ocupado = true
+	_correio_t = _agora()
+	var ok := await _token()
+	var uid := String(dados.get("uid", ""))
+	if ok:
+		var r := await _http(_fs + "correio/" + uid + "/cartas?pageSize=30", HTTPClient.METHOD_GET, _auth(_idt))
+		if int(r.code) == 200 and String(dados.get("uid", "")) == uid:
+			var PR = load("res://scripts/presentes.gd")
+			var chegou := false
+			for doc in ((r.data as Dictionary).get("documents", []) as Array):
+				if not (doc is Dictionary):
+					continue
+				var cid := String(doc.get("name", "")).get_file()
+				if cid == "":
+					continue
+				if PR.de_equipe(cid, _carta(doc.get("fields", {}))):
+					chegou = true
+				await _http(_fs + "correio/" + uid + "/cartas/" + cid, HTTPClient.METHOD_DELETE, _auth(_idt))
+			if chegou:
+				Game.save()
+				correio_novo.emit()
+		elif int(r.code) == 401 or int(r.code) == 403:
+			_idt = ""
+	_correio_ocupado = false
+
+static func _carta(f: Dictionary) -> Dictionary:
+	return {"tipo": _campo(f, "tipo"), "titulo": _campo(f, "titulo"), "texto": _campo(f, "texto"), "de": _campo(f, "de"),
+		"t": int(_campo(f, "t")), "dz": int(_campo(f, "dz")), "din": int(_campo(f, "din")), "n": int(_campo(f, "n"))}
+
+## SUPORTE: uma mensagem por semana para a equipe (suporte/<uid>_<semana>; a nuvem não deixa duas na mesma semana).
+## tipo: "pergunta" (Configurações > Suporte) ou "recurso" (CONTESTAR na tela de banimento). A resposta chega numa
+## cartinha em PRESENTES, na língua do jogador. Devolve "" (foi) ou o motivo (em português; a tela traduz)
+func suporte_enviar(texto: String, tipo := "pergunta") -> String:
+	texto = texto.strip_edges().left(SUPORTE_MAX)
+	if texto.length() < 5:
+		return "Escreva a sua mensagem."
+	if not registrado():
+		return "Entre na sua conta para falar com a equipe."
+	if suporte_espera() > 0:
+		return "Você já mandou uma mensagem esta semana."
+	var ok := await _token()
+	if not ok:
+		return "Sem conexão. Tente de novo."
+	var uid := String(dados.get("uid", ""))
+	var t := agora_real()
+	var sem0 := floori(t / float(SEMANA))
+	var code := 0
+	for sem in [sem0, sem0 - 1, sem0 + 1]:      # relógio do celular na virada da semana: a nuvem escolhe
+		var f := {"uid": {"stringValue": uid}, "id": {"stringValue": String(Game.profile.get("id", "")).left(20)},
+			"nome": {"stringValue": String(Game.profile.get("name", "")).left(20)},
+			"lang": {"stringValue": String(load("res://scripts/lang.gd").atual)},
+			"texto": {"stringValue": texto}, "tipo": {"stringValue": tipo}, "t": {"integerValue": str(t)},
+			"sem": {"integerValue": str(sem)}}
+		if email() != "":
+			f["email"] = {"stringValue": email()}
+		var r := await _http(_fs + "suporte?documentId=%s_%d" % [uid, sem], HTTPClient.METHOD_POST, _auth(_idt),
+			JSON.stringify({"fields": f}))
+		code = int(r.code)
+		if code != 403:
+			break
+	if code == 403 and String(dados.get("uid", "")) == uid:
+		# a nuvem recusou as três semanas: talvez já tenha a mensagem desta semana (mandada antes de reinstalar o jogo)
+		var j := await _http(_fs + "suporte/%s_%d" % [uid, sem0], HTTPClient.METHOD_GET, _auth(_idt))
+		if int(j.code) == 200:
+			code = 409
+			t = maxi(int(_campo((j.data as Dictionary).get("fields", {}), "t")), sem0 * SEMANA)
+	if String(dados.get("uid", "")) != uid:
+		return "Sem conexão. Tente de novo."
+	if code == 200 or code == 409:
+		dados["suporte_t"] = t
+		if code == 200:
+			dados["suporte_txt"] = texto.left(200)
+		_gravar()
+		return "" if code == 200 else "Você já mandou uma mensagem esta semana."
+	if code == 401 or code == 403:
+		_idt = ""
+		return "Não foi possível enviar agora. Tente mais tarde."
+	return "Sem conexão. Tente de novo."
+
+## segundos até poder mandar outra mensagem (0 = pode)
+func suporte_espera() -> int:
+	var t0 := int(dados.get("suporte_t", 0))
+	return 0 if t0 <= 0 else maxi(0, t0 + SEMANA - agora_real())
+
+## preços da RECARGA que a equipe muda no app (config/recarga: "dz" e "din" em JSON, como shop.gd DZ_PACKS). Lidos ao
+## abrir o jogo e guardados no celular (valem sem internet); a loja confere cada pacote (shop.gd pacotes)
+func recarga_ler() -> void:
+	var r := await _http(_fs + "config/recarga?key=" + KEY, HTTPClient.METHOD_GET)
+	if int(r.code) != 200 and int(r.code) != 404:
+		return
+	var cfg := {}
+	if int(r.code) == 200:
+		var f: Dictionary = (r.data as Dictionary).get("fields", {})
+		for k in ["dz", "din"]:
+			var l = JSON.parse_string(_campo(f, k))
+			if l is Array:
+				cfg[k] = l
+	var fa := FileAccess.open(RECARGA_ARQ, FileAccess.WRITE)
+	if fa:
+		fa.store_string(JSON.stringify(cfg))
+		fa.close()
+	load("res://scripts/shop.gd").recarga_mudou()
+
+## compra na loja (estatística do app): compras/<auto> = {uid, id, item, moeda ("dz" | "din"), preco, t}
+func compra(item: String, moeda: String, preco: int) -> void:
+	if not registrado() or not _nuvem_ban():
+		return
+	var ok := await _token()
+	if not ok:
+		return
+	var f := {"uid": {"stringValue": String(dados.get("uid", ""))}, "id": {"stringValue": String(Game.profile.get("id", "")).left(20)},
+		"item": {"stringValue": item.left(64)}, "moeda": {"stringValue": moeda}, "preco": {"integerValue": str(maxi(0, preco))},
+		"t": {"integerValue": str(agora_real())}}
+	var r := await _http(_fs + "compras", HTTPClient.METHOD_POST, _auth(_idt), JSON.stringify({"fields": f}))
+	if int(r.code) == 401 or int(r.code) == 403:
+		_idt = ""
+
 # ---------------- peças ----------------
 ## token de acesso válido (troca o refresh token quando vence); login recusado vira "expirou"
 func _token() -> bool:
@@ -1429,6 +1974,7 @@ func _token() -> bool:
 	if d.has("id_token"):
 		_idt = String(d.id_token)
 		_idt_ate = _agora() + float(int(d.get("expires_in", "3600"))) - 300.0
+		_guardar_email(_idt)
 		var rt := String(d.get("refresh_token", ""))
 		if rt != "" and rt != String(dados.get("rt", "")):
 			dados["rt"] = rt
@@ -1459,9 +2005,31 @@ func _http(url: String, metodo: int, cab := PackedStringArray(), corpo := "") ->
 	var r: Array = await h.request_completed
 	h.queue_free()
 	var code := int(r[1]) if int(r[0]) == HTTPRequest.RESULT_SUCCESS else 0
+	if code > 0:
+		_hora_do(r[2])
 	var j := JSON.new()
 	var d = j.data if j.parse((r[3] as PackedByteArray).get_string_from_utf8()) == OK else null
-	return {"code": code, "data": d if d is Dictionary else {}}
+	return {"code": code, "data": d if d is Dictionary else {}, "lista": d if d is Array else []}
+
+## cabeçalho Date da resposta ("Sat, 19 Dec 2026 11:23:32 GMT"): guarda a diferença para o relógio do celular
+func _hora_do(cab: PackedStringArray) -> void:
+	for c in cab:
+		if not c.to_lower().begins_with("date:"):
+			continue
+		var p := c.substr(5).strip_edges().split(" ", false)
+		if p.size() < 5:
+			return
+		var meses := ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
+		var m := meses.find(p[2].to_lower().left(3))
+		var hms := p[4].split(":")
+		if m < 0 or hms.size() < 3 or not p[1].is_valid_int() or not p[3].is_valid_int():
+			return
+		var t := int(Time.get_unix_time_from_datetime_dict({"year": int(p[3]), "month": m + 1, "day": int(p[1]),
+			"hour": int(hms[0]), "minute": int(hms[1]), "second": int(hms[2])}))
+		if t > 1600000000:
+			_hora_dif = t - int(Time.get_unix_time_from_system())
+			BAN.hora_dif = _hora_dif
+		return
 
 ## pedido sem esperar a resposta
 func _disparar(url: String, metodo: int) -> void:
@@ -1482,6 +2050,8 @@ static func _campo(f: Dictionary, k: String) -> String:
 			return String(c.stringValue)
 		if c.has("integerValue"):
 			return str(c.integerValue)
+		if c.has("booleanValue"):
+			return "1" if bool(c.booleanValue) else ""
 	return ""
 
 ## mensagem de erro do Firebase ("CREDENTIAL_TOO_OLD_LOGIN_AGAIN", "INVALID_IDP_RESPONSE : ...")

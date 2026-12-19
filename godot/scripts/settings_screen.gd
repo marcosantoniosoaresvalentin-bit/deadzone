@@ -1,7 +1,8 @@
 ## CONFIGURAÇÕES (tela cheia, por cima do lobby), visual próprio do jogo: fundo grafite com faixas
 ## vermelhas na diagonal, título no alto, menu de seções na esquerda e as opções no meio.
 ## Seções: Controles (abas Básico e Avançado, as duas com o Editar HUD), Sensibilidade, Gráficos e Som, Idiomas,
-## Conta e Avisos (com a conta Google, conta.gd).
+## Suporte (uma mensagem por semana para a equipe; a resposta chega em PRESENTES) e Conta e Avisos (com a conta
+## Google, conta.gd).
 ## Cada opção vale na hora e fica salva no perfil (Game.settings / Game.sel). "Redefinir" volta a seção
 ## para o padrão.
 extends CanvasLayer
@@ -12,7 +13,8 @@ const INK := Color(0.07, 0.075, 0.09, 0.92)
 const LINE := Color(1, 1, 1, 0.08)
 const CYAN := Color(0.25, 0.85, 0.95)
 const SECTIONS := [["controles", "Controles", "gear"], ["sens", "Sensibilidade", "aim"],
-	["grafico", "Gráficos e Som", "volume"], ["idioma", "Idiomas", "globe"], ["conta", "Conta e Avisos", "doc"]]
+	["grafico", "Gráficos e Som", "volume"], ["idioma", "Idiomas", "globe"], ["suporte", "Suporte", "chat"],
+	["conta", "Conta e Avisos", "doc"]]
 ## padrão do jogo de cada parte (o Restaurar volta só a parte que está aberta)
 const DEFAULTS := {
 	"controles0": {"fire_aux": 1, "fire_mode": 0, "run_mode": 1, "crouch_mode": 0, "swap_btn": 1, "interact_mode": 0},
@@ -46,6 +48,8 @@ var _toast: Panel
 var _tw: Tween
 var font_b: FontVariation
 var _login: Control = null   # tela de login aberta por cima (tela_login.gd)
+var _sup_ed: TextEdit = null  # campo da mensagem do SUPORTE
+var _sup_indo := false
 
 var _lang0 := ""
 
@@ -228,6 +232,8 @@ func show_section(k: String) -> void:
 			var LG = load("res://scripts/lang.gd")
 			for l in LG.LANGS:
 				_lang_row(String(l[0]), String(l[1]), String(l[0]) == String(LG.atual))
+		"suporte":
+			_suporte()
 		"conta":
 			_conta_rows()
 			_head("Conta")
@@ -244,6 +250,8 @@ func show_section(k: String) -> void:
 				var url: String = site + a[1]
 				DZUI.hit(r, func(): OS.shell_open(url), "abrir")
 	_fit_body()
+	if is_instance_valid(_sup_ed):
+		_sup_ed.mouse_filter = Control.MOUSE_FILTER_STOP     # o campo de texto pega o toque (abre o teclado)
 	bscroll.scroll_vertical = 0
 
 # ---------------- peças ----------------
@@ -501,6 +509,155 @@ func _conta_rows() -> void:
 			var x := _info("close", "Excluir conta", "›")
 			DZUI.hit(x, _confirm_excluir, "abrir")
 	_y += 10.0
+
+# ---------------- SUPORTE ----------------
+## uma mensagem por semana para a equipe do jogo (conta.gd suporte_enviar); a equipe lê no app dela e a resposta chega
+## numa cartinha em PRESENTES, na língua do jogador. Já mandou esta semana: mostra a mensagem e quanto falta
+func _suporte() -> void:
+	_sup_ed = null
+	_head("Fale com a equipe")
+	_texto_sup("Dúvida, problema ou sugestão? Escreva para a equipe do DEADZONE. A resposta chega na sua caixa de PRESENTES, no saguão, na sua língua. Você pode mandar uma mensagem por semana.")
+	var C := get_tree().root.get_node_or_null("Conta")
+	if C == null or not C.registrado():
+		_info("alert", "Entre na sua conta para falar com a equipe.", "")
+		return
+	var falta: int = C.suporte_espera()
+	if falta > 0:
+		var r := _info("clock", "Próxima mensagem em", _dias_txt(falta))
+		_destaque(r)
+		var ult := String(C.dados.get("suporte_txt", ""))
+		if ult != "":
+			_y += 6.0
+			var cx := _panel(body, Vector2(0, _y), Vector2(body.size.x, 10), Color(0, 0, 0, 0.35), LINE)
+			var t0 := DZUI.label(cx, "SUA MENSAGEM", Vector2(18, 12), 15, Color(0.75, 0.78, 0.82), false, true)
+			t0.size.x = cx.size.x - 36
+			var m := Label.new()
+			m.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+			m.text = ult
+			m.position = Vector2(18, 40)
+			m.add_theme_font_override("font", Game.font_body)
+			m.add_theme_font_size_override("font_size", 19)
+			m.add_theme_color_override("font_color", Color(0.9, 0.91, 0.93))
+			m.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			m.custom_minimum_size = Vector2(cx.size.x - 36, 0)
+			m.size = Vector2(cx.size.x - 36, 0)
+			m.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			cx.add_child(m)
+			m.size = Vector2(cx.size.x - 36, m.get_minimum_size().y)
+			cx.size.y = 40 + m.size.y + 16
+			_y += cx.size.y + 8.0
+		_texto_sup("A equipe vai ler e responder. A resposta aparece em PRESENTES.")
+		return
+	# o campo e o ENVIAR
+	var p := _panel(body, Vector2(0, _y), Vector2(body.size.x, 236), INK, LINE)
+	var ed := TextEdit.new()
+	ed.position = Vector2(14, 14)
+	ed.size = Vector2(p.size.x - 28, 150)
+	ed.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+	ed.placeholder_text = "Escreva aqui a sua mensagem…"
+	ed.add_theme_font_override("font", Game.font_body)
+	ed.add_theme_font_size_override("font_size", 20)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0, 0, 0, 0.45)
+	sb.border_color = Color(1, 1, 1, 0.18)
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(6)
+	sb.set_content_margin_all(12)
+	var sf := sb.duplicate() as StyleBoxFlat
+	sf.border_color = RED
+	sf.set_border_width_all(2)
+	ed.add_theme_stylebox_override("normal", sb)
+	ed.add_theme_stylebox_override("focus", sf)
+	p.add_child(ed)
+	_sup_ed = ed
+	var max_l: int = C.SUPORTE_MAX
+	var cont := DZUI.label(p, "0/%d" % max_l, Vector2(18, 176), 17, Color(0.7, 0.73, 0.78), false, true)
+	cont.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	var aviso := DZUI.label(p, "", Vector2(110, 176), 17, Color(1, 0.55, 0.5), false, true)
+	aviso.size = Vector2(p.size.x - 110 - 250, 26)
+	ed.text_changed.connect(func():
+		if ed.text.length() > max_l:
+			var col := ed.get_caret_column()
+			var lin := ed.get_caret_line()
+			ed.text = ed.text.left(max_l)
+			ed.set_caret_line(mini(lin, ed.get_line_count() - 1))
+			ed.set_caret_column(col)
+		cont.text = "%d/%d" % [ed.text.length(), max_l])
+	var bt := _panel(p, Vector2(p.size.x - 236, 172), Vector2(222, 54), RED, Color(1, 0.6, 0.55))
+	DZUI.icon(bt, "send", Vector2(22, 11), 32)
+	var bl := DZUI.label(bt, "ENVIAR", Vector2(64, 8), 28, Color.WHITE, true)
+	bl.size = Vector2(150, 38)
+	DZUI.cabe(bl, 150)
+	DZUI.hit(bt, func(): _enviar_sup(ed, aviso), "confirmar")
+	_y += p.size.y + 8.0
+
+func _enviar_sup(ed: TextEdit, aviso: Label) -> void:
+	if _sup_indo:
+		return
+	var C := get_tree().root.get_node_or_null("Conta")
+	if C == null:
+		return
+	if ed.text.strip_edges().length() < 5:
+		aviso.text = Game.t("Escreva a sua mensagem.")
+		return
+	DisplayServer.virtual_keyboard_hide()
+	_sup_indo = true
+	ed.editable = false
+	aviso.add_theme_color_override("font_color", Color(0.85, 0.86, 0.9))
+	aviso.text = Game.t("Enviando…")
+	var e: String = await C.suporte_enviar(ed.text, "pergunta")
+	_sup_indo = false
+	if not is_inside_tree():
+		return
+	if e == "":
+		_toast_msg("MENSAGEM ENVIADA")
+		if sec == "suporte":
+			show_section("suporte")
+		return
+	if is_instance_valid(ed):
+		ed.editable = true
+	if is_instance_valid(aviso):
+		aviso.add_theme_color_override("font_color", Color(1, 0.55, 0.5))
+		aviso.text = Game.t(e)
+	if e == "Você já mandou uma mensagem esta semana." and sec == "suporte":
+		show_section("suporte")
+
+## parágrafo de explicação (quebra linhas na largura da seção)
+func _texto_sup(t: String) -> void:
+	var l := DZUI.label(body, t, Vector2(4, _y), 19, Color(0.8, 0.83, 0.88))
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size = Vector2(body.size.x - 8, 0)
+	l.size = Vector2(body.size.x - 8, 0)
+	l.size = Vector2(body.size.x - 8, l.get_minimum_size().y)
+	_y += l.size.y + 14.0
+
+## "6 dias", "1 dia", "5 h" (o que falta para poder mandar de novo)
+func _dias_txt(s: int) -> String:
+	var d := s / 86400
+	if d >= 2:
+		return Game.t("%d dias") % d
+	if d == 1:
+		return Game.t("1 dia")
+	return Game.t("%d h") % maxi(1, ceili(s / 3600.0))
+
+## aviso grande no meio da tela por um instante (o mesmo do EM BREVE)
+func _toast_msg(t: String) -> void:
+	var l: Label = null
+	for c in _toast.get_children():
+		if c is Label:
+			l = c
+	if l:
+		l.text = t
+		l.add_theme_font_size_override("font_size", 40)
+		l.position.y = 24
+		DZUI.cabe(l, 400)
+	_toast.move_to_front()
+	if _tw:
+		_tw.kill()
+	_toast.modulate.a = 1.0
+	_tw = create_tween()
+	_tw.tween_interval(1.3)
+	_tw.tween_property(_toast, "modulate:a", 0.0, 0.4)
 
 ## tela de login por cima das Configurações (login vencido, ou computador sem conta); pronta: saguão de novo
 func _abrir_login() -> void:
@@ -815,6 +972,11 @@ func _put(k: String, v) -> void:
 	Game.save()
 
 func _soon() -> void:
+	for c in _toast.get_children():
+		if c is Label:                   # o aviso pode ter mostrado outra coisa (MENSAGEM ENVIADA)
+			c.text = "EM BREVE"
+			c.add_theme_font_size_override("font_size", 60)
+			c.position.y = 14
 	if _tw:
 		_tw.kill()
 	_toast.modulate.a = 1.0

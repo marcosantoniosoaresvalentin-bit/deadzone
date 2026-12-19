@@ -435,10 +435,16 @@ static func _grant_veh_skins() -> void:
 ## contas com TUDO liberado: roupas, calçados, conjuntos, mochilas, óculos e máscaras, skins de arma (comuns, raras e
 ## lendárias), skins de veículo e de paraquedas, o que só sai no passe e o Dead Pass da temporada. Fica para sempre
 ## (as temporárias viram permanentes) e o que está equipado não muda. Roda toda vez que o jogo abre: o que entrar
-## no jogo depois já chega liberado
+## no jogo depois já chega liberado. Estes IDs também são os admins do jogo (painel de admin, regras do Firestore).
+## Só valem na conta dona deles: a conta confere no registro de IDs da nuvem (conta.gd registrar_id) e chama isto de
+## novo; trocar o ID do perfil para um destes não libera nada
 const ALL_ACCESS := ["DZ-ZCTVNP", "DZ-CZU34Y"]
 static func _grant_all() -> void:
-	if ALL_ACCESS.has(String(profile.id).to_upper()) and _grant_everything():
+	var t := tree()
+	var c: Node = t.root.get_node_or_null("Conta") if t and t.root else null
+	if c == null or not bool(c.get("admin")) or String(c.get("id_conferido")) != String(profile.id).to_upper():
+		return
+	if _grant_everything():
 		save()
 
 ## libera tudo no perfil carregado (sem salvar); devolve se mudou alguma coisa
@@ -596,12 +602,26 @@ static func save() -> void:
 ## que veio da conta Google, ou um perfil novo ({}: ID novo) ao sair da conta
 static func set_profile(p: Dictionary) -> void:
 	var ban = profile.get("ban")
+	var perdao = profile.get("perdao")
 	profile.clear()
 	profile.merge(PROFILE0.duplicate(true))
 	for k in p:
 		profile[k] = p[k]
 	if ban is Dictionary and not profile.has("ban"):
 		profile["ban"] = ban          # banido continua banido com o perfil que veio da nuvem (ou com o perfil novo)
+	# banimento que a equipe perdoou (banimento.gd perdoar): o perdão continua e o perfil antigo da nuvem que ainda
+	# tinha esse banimento não bane de novo
+	if perdao is Array and not (perdao as Array).is_empty():
+		var l = profile.get("perdao")
+		if not (l is Array):
+			l = []
+		for h in perdao:
+			if not (l as Array).has(h):
+				(l as Array).append(h)
+		profile["perdao"] = l
+	if profile.get("ban") is Dictionary and profile.get("perdao") is Array \
+			and (profile.perdao as Array).has(String((profile.ban as Dictionary).get("h", ""))):
+		profile.erase("ban")
 	_after_load()
 	save()
 

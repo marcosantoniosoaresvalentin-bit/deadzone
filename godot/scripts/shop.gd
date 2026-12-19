@@ -9,7 +9,10 @@
 ##    CARTÕES. A promoção dele (DE 100 POR 50) fica só nas OFERTAS da RECARGA
 ## Cartões: palco com o brilho da cor da raridade, etiqueta da raridade, nome e o preço numa pílula (ADQUIRIDO
 ## quando já é do jogador). As listas rolam passando o dedo em cima dos cartões (arrastar.gd).
-## Pacotes de moedas e de dinheiro ainda não são vendidos de verdade: tocar em comprar mostra "EM BREVE".
+## Pacotes de moedas e de dinheiro ainda não são vendidos de verdade: tocar em comprar mostra "EM BREVE". Quantidade,
+## bônus e preço de cada pacote vêm da equipe (app DZ Painel > engrenagem, guardados no celular por conta.gd
+## recarga_ler); sem isso valem os de fábrica (DZ_PACKS / CASH_PACKS). Cada compra da loja vai para a estatística
+## do app (conta.gd compra).
 extends CanvasLayer
 
 const RED := Color(0.86, 0.12, 0.12)
@@ -20,6 +23,9 @@ const CARD_BG := Color(0.045, 0.045, 0.06, 0.96)
 const DZ_PACKS := [[100, 0, "4,99"], [500, 10, "19,99"], [1000, 20, "34,99"], [5000, 35, "99,99"], [10000, 50, "199,99"]]
 const CASH_PACKS := [[1000, 0, "2,99"], [5000, 10, "9,99"], [12000, 20, "19,99"], [30000, 35, "49,99"], [75000, 50, "99,99"]]
 const TABS := [["skin", "SKINS", "shirt"], ["arma", "ARMAS", "gun"], ["veic", "VEÍCULOS", "car"], ["item", "ITENS", "bag"]]
+const RECARGA_ARQ := "user://recarga.json"    # o mesmo de conta.gd RECARGA_ARQ
+const PACOTES_MAX := 5                        # 3 em cima e 2 embaixo (há arte para 5)
+static var _recarga = null                    # pacotes da equipe já conferidos ({"dz": [...], "din": [...]})
 
 var root: Control
 var content: Control
@@ -228,9 +234,9 @@ func show_tab(k: String) -> void:
 		show_tab(first_tab())
 		return
 	if k == "dz":
-		_packs(DZ_PACKS, "dz", " DZ")
+		_packs(pacotes("dz"), "dz", " DZ")
 	elif k == "din":
-		_packs(CASH_PACKS, "din", "")
+		_packs(pacotes("din"), "din", "")
 	elif k == "skin":
 		_clothes()
 	elif k == "arma":
@@ -274,7 +280,46 @@ func _packs(L: Array, img: String, suffix: String) -> void:
 			var x0 := (W - (w2 * 2.0 + gap)) * 0.5
 			pos = Vector2(x0 + (i - 3) * (w2 + gap), h + gap)
 			sz = Vector2(w2, h)
-		_card(pos, sz, int(e[0]), int(e[1]), String(e[2]), "res://assets/ui/loja/%s_%d.png" % [img, i], suffix, img == "din")
+		_card(pos, sz, int(e[0]), int(e[1]), String(e[2]), "res://assets/ui/loja/%s_%d.png" % [img, mini(i, PACOTES_MAX - 1)], suffix, img == "din")
+
+## pacotes da RECARGA ("dz" ou "din"): [quantidade, bônus %, "preço em reais"]; os da equipe quando chegaram e estão
+## certos, senão os de fábrica
+static func pacotes(tipo: String) -> Array:
+	if _recarga == null:
+		_recarga = {}
+		var f := FileAccess.open(RECARGA_ARQ, FileAccess.READ)
+		if f:
+			var d = JSON.parse_string(f.get_as_text())
+			f.close()
+			if d is Dictionary:
+				for k in ["dz", "din"]:
+					if pacotes_ok(d.get(k)):
+						var L := []
+						for e in d[k]:
+							L.append([int(e[0]), int(e[1]), String(e[2])])
+						_recarga[k] = L
+	if (_recarga as Dictionary).has(tipo):
+		return _recarga[tipo]
+	return DZ_PACKS if tipo == "dz" else CASH_PACKS
+
+## a lista de pacotes que veio da nuvem está certa (1 a 5 pacotes; quantidade 1 a 10 milhões; bônus 0 a 500%;
+## preço "4,99")
+static func pacotes_ok(L) -> bool:
+	if not (L is Array) or L.is_empty() or L.size() > PACOTES_MAX:
+		return false
+	var re := RegEx.create_from_string("^\\d{1,5},\\d{2}$")
+	for e in L:
+		if not (e is Array) or e.size() != 3:
+			return false
+		if not (e[0] is float or e[0] is int) or not (e[1] is float or e[1] is int) or not (e[2] is String):
+			return false
+		if int(e[0]) < 1 or int(e[0]) > 10000000 or int(e[1]) < 0 or int(e[1]) > 500 or re.search(e[2]) == null:
+			return false
+	return true
+
+## os preços da recarga mudaram (conta.gd recarga_ler): lê de novo na próxima vez
+static func recarga_mudou() -> void:
+	_recarga = null
 
 func _card(pos: Vector2, sz: Vector2, amount: int, bonus: int, price: String, art: String, suffix: String, cash: bool) -> void:
 	var acc := GREEN if cash else YEL
@@ -595,6 +640,7 @@ func _buy_box(it: Dictionary, icon: String, buy: Callable, back_tab: String, wid
 	DZUI.hit(ok, func():
 		if buy.call():
 			DZUI.som("comprar")
+			_anotar_compra(it, ids)
 			_buy.queue_free()
 			_buy = null
 			_wallet(root.get_viewport_rect().size)
@@ -740,6 +786,15 @@ func _compra_cartao(preco: int) -> bool:
 func _comprar_cartao(promo: bool) -> void:
 	var preco: int = CT.PRECO_PROMO if promo else CT.PRECO
 	_buy_box(_info_cartao(preco, promo), CT.icone(), func(): return _compra_cartao(preco), "of" if promo else "item", true)
+
+## a compra vai para a estatística do app da equipe (compras na nuvem)
+func _anotar_compra(it: Dictionary, ids: Array) -> void:
+	var C = get_tree().root.get_node_or_null("Conta") if is_inside_tree() else null
+	if C == null or not C.has_method("compra"):
+		return
+	var item := String(ids[0]) if not ids.is_empty() else ("cartao:nome" if bool(it.get("mip", false)) else String(it.get("name", "")))
+	var dz := it.has("dz")
+	C.compra(item, "dz" if dz else "din", int(it.dz if dz else it.get("price", 0)))
 
 func _say(t: String) -> void:
 	_toast_l.text = t
