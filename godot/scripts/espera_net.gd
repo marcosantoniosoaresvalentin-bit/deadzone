@@ -6,6 +6,9 @@
 ##    e cada chegada dá mais um pouco de tempo (até um limite); sala cheia começa logo;
 ##  - acabou o tempo: o dono monta a partida (semente, todos os jogadores e a equipe de cada um) e manda para
 ##    todos da sala. Quem faltar para os 100 vira bot (main.gd);
+##  - equipe de amigos: o dono da equipe só procura sala depois que todos da equipe chegaram na ilha (celular
+##    mais lento não fica para trás); quando ele vai para a partida, deixa guardado no servidor (retido) o aviso
+##    da partida dele, e quem da equipe chegar atrasado (ou perder o aviso) entra na mesma partida;
 ##  - sem internet: espera o tempo normal e começa só com a própria equipe (como antes).
 ## Sem dado pessoal: nome do jogo, ID do jogo e o que aparece na ilha.
 extends Node
@@ -17,6 +20,10 @@ const EXT := 10.0            # cada equipe que chega garante pelo menos isso de 
 const MAXW := 60.0           # nenhuma sala espera mais que isso desde que foi criada
 const LOCK := 4.0            # nos últimos segundos a sala não aceita mais ninguém
 const MAX_P := 100
+const TEAM_WAIT := 45.0       # o dono da equipe espera no máximo isso pelos parceiros na ilha antes de procurar sala
+const NL_MAX := 90.0          # parceiro: sem sala e sem aviso do dono por tanto tempo...
+const LEAD_LOST := 30.0       # ...e o dono sumido da ilha há pelo menos isso: começa só com a equipe
+const GO_REP := 8             # quantas vezes o dono da sala manda o aviso de começar (0,3 s entre um e outro)
 
 var mq
 var me := ""
@@ -40,6 +47,12 @@ var _go_info := {}
 var _gone := false
 var _solo_dl := 0.0           # sem internet: quando começa
 var _moving := false
+var _round := ""              # partida combinada no saguão (a mesma para toda a equipe)
+var _lead_ms := 0             # última vez que vi o dono da minha equipe na ilha
+var _team_ok := true          # dono: a equipe toda já chegou na ilha (ou cansou de esperar)
+var _went := {}               # dono de equipe: a partida para onde fui (fica retida para os parceiros)
+var _done := false            # já fui para a partida (só repito os avisos enquanto fico mais um pouco)
+var _tgo_n := 0
 
 func start(team_ids: Array, team_lead: String, team_size: int) -> void:
 	me = String(Game.profile.id)
@@ -50,14 +63,41 @@ func start(team_ids: Array, team_lead: String, team_size: int) -> void:
 	key = Q + "br_%s_%s/" % [String(Game.sel.get("team", "solo")), "r" if bool(Game.sel.get("ranked", true)) else "n"]
 	_t0 = _now()
 	_solo_dl = _t0 + WAIT0
+	var mi = Game.sel.get("match", {})
+	if mi is Dictionary and mi.has("seed"):
+		_round = "%d_%d" % [int(mi.get("seed", 0)), int(mi.get("t0", 0))]
+	_team_ok = not is_lead or team.size() <= 1
 	mq = MQTT.new()
 	mq.on_message = _rx
-	mq.on_connected = func(): mq.subscribe(key + "#")
+	mq.on_connected = _on_conn
 	add_child(mq)
 	mq.start("dze_" + me + "_" + str(randi() % 100000))
 
 static func _now() -> float:
 	return Time.get_unix_time_from_system()
+
+func _on_conn() -> void:
+	mq.subscribe(key + "#")
+	if is_lead and team.size() > 1:
+		if _went.is_empty():
+			mq.publish(key + "tgo/" + me, {}, true)        # apaga o aviso guardado da partida anterior
+		else:
+			_pub_tgo()
+
+## dono de equipe: guarda no servidor (retido) a partida para onde a equipe vai
+func _pub_tgo() -> void:
+	if mq and mq.connected and not _went.is_empty():
+		mq.publish(key + "tgo/" + me, {"info": _went, "r": _round}, true)
+
+## dono de equipe: todos da equipe já estão na ilha (mandando o estado)? Quem saiu da equipe (ou caiu e o
+## saguão já tirou) não é esperado
+func _team_here() -> bool:
+	var so: Node = get_tree().root.get_node_or_null("Social") if is_inside_tree() else null
+	var cur: Array = so.members() if so != null and so.has_method("members") else team
+	for id in team:
+		if String(id) != me and not players.has(String(id)) and cur.has(String(id)):
+			return false
+	return true
 
 ## quanto falta para começar (segundos) e quantos jogadores na minha sala
 func left() -> float:
@@ -65,6 +105,8 @@ func left() -> float:
 		return 0.0
 	var r := _cur_room()
 	if r.is_empty():
+		if mq != null and mq.connected:
+			return WAIT0          # ainda sem sala (a equipe chegando na ilha): o relógio fica parado
 		return maxf(0.0, _solo_dl - _now())
 	return maxf(0.0, float(r.dl) - _now())
 
@@ -114,16 +156,16 @@ func stop() -> void:
 		mq.queue_free()
 		mq = null
 
-## a ilha vai sair da tela: quem montou a partida continua mais um pouco (fora da cena) repetindo o aviso
-## para ninguém da sala perder; os outros desligam já
+## a ilha vai sair da tela: quem montou a partida (e o dono de equipe, que guardou o aviso para os parceiros)
+## continua mais um pouco (fora da cena) repetindo o aviso para ninguém perder; os outros desligam já
 func linger() -> void:
-	if _go_sent > 0 and mq and mq.connected:
+	if (_go_sent > 0 or not _went.is_empty()) and mq and mq.connected:
 		var root := get_tree().root
 		_moving = true
 		get_parent().remove_child(self)
 		root.add_child(self)
 		_moving = false
-		get_tree().create_timer(1.6).timeout.connect(func():
+		get_tree().create_timer(GO_REP * 0.3 + 0.6).timeout.connect(func():
 			stop()
 			queue_free())
 	else:
@@ -144,6 +186,8 @@ func _rx(topic: String, d: Dictionary) -> void:
 			players.erase(id)
 		else:
 			players[id] = {"st": d, "last": Time.get_ticks_msec()}
+			if id == lead:
+				_lead_ms = Time.get_ticks_msec()
 	elif k.begins_with("room/"):
 		var o := k.substr(5)
 		if o == me:
@@ -155,6 +199,8 @@ func _rx(topic: String, d: Dictionary) -> void:
 			return
 		d["seen"] = Time.get_ticks_msec()
 		rooms[o] = d
+		if _in_room(d, lead):
+			_lead_ms = Time.get_ticks_msec()
 		# a minha equipe entrou nesta sala
 		if room_owner != o and _in_room(d, lead):
 			if room_owner == me:
@@ -166,6 +212,12 @@ func _rx(topic: String, d: Dictionary) -> void:
 	elif k.begins_with("go/"):
 		var info: Dictionary = d.get("info", {})
 		if (info.get("m", []) as Array).has(me):
+			_go(info)
+	elif k.begins_with("tgo/"):
+		# o dono da minha equipe já foi para a partida (aviso guardado): vou para a mesma, mesmo atrasado
+		var info = d.get("info", {})
+		if not is_lead and k.substr(4) == lead and _round != "" and String(d.get("r", "")) == _round \
+				and info is Dictionary and (info.get("m", []) as Array).has(me):
 			_go(info)
 
 static func _in_room(r: Dictionary, id: String) -> bool:
@@ -179,9 +231,23 @@ func _process(dt: float) -> void:
 	if _gone:
 		return
 	var now := _now()
-	# sem internet: começa sozinho (só a minha equipe) no tempo normal
+	if _done:
+		# já fui para a partida: enquanto fico mais um pouco, repito os avisos (sala e equipe)
+		_room_t += dt
+		if _room_t >= 0.3 and mq and mq.connected:
+			_room_t = 0.0
+			if _go_sent > 0 and _go_sent < GO_REP:
+				_go_sent += 1
+				mq.publish(key + "go/" + me, {"info": _go_info})
+			_tgo_n += 1
+			if _tgo_n % 3 == 0:
+				_pub_tgo()
+		return
+	# sem internet: começa sozinho (só a minha equipe) no tempo normal; o parceiro de equipe espera mais (a
+	# conexão pode voltar e o aviso guardado do dono chegar)
 	if mq == null or not mq.connected:
-		if room_owner == "" and now >= _solo_dl + (0.0 if is_lead else 6.0):
+		var wait := 0.0 if is_lead or team.size() <= 1 else NL_MAX - WAIT0
+		if room_owner == "" and now >= _solo_dl + wait:
 			_go(_alone_info())
 		return
 	_st_t += dt
@@ -199,17 +265,18 @@ func _process(dt: float) -> void:
 		if ms - int(players[id].last) > 6000:
 			players.erase(id)
 	if not is_lead:
-		# quem não é dono da equipe só segue: se o dono sumir, começa sozinho com a equipe no tempo normal
-		if room_owner == "" and now >= _solo_dl + 8.0:
+		# quem não é dono da equipe só segue o dono (a sala dele, o aviso de começar ou o aviso guardado da
+		# equipe). Só começa sozinho (com a equipe) se o dono nunca aparecer ou sumir da ilha por muito tempo
+		if room_owner == "" and now - _t0 >= NL_MAX and (_lead_ms == 0 or ms - _lead_ms > int(LEAD_LOST * 1000.0)):
 			_go(_alone_info())
 		return
-	if _go_sent > 0:
-		_room_t += dt
-		if _room_t >= 0.3 and _go_sent < 4:
-			_room_t = 0.0
-			_go_sent += 1
-			mq.publish(key + "go/" + me, {"info": _go_info})
-		return
+	if not _team_ok:
+		# dono da equipe: espera todos da equipe chegarem na ilha antes de procurar sala (com limite)
+		if _team_here() or now - _t0 >= TEAM_WAIT:
+			_team_ok = true
+			_t0 = now                  # a procura começa agora
+		else:
+			return
 	if room_owner == me:
 		_owner_tick(dt, now)
 	elif room_owner == "":
@@ -325,7 +392,7 @@ func _start_match(now: float) -> void:
 			side[String(id)] = ti
 		ti += 1
 	_go_info = {"seed": int(my_room.seed), "tab": "br", "map": Game.sel.map, "team": Game.sel.team, "m": ids,
-		"host": me, "t0": int(now) + 12, "side": side}
+		"host": me, "t0": int(now) + 12, "side": side, "fill": bool(Game.sel.get("fill", true))}
 	_go_sent = 1
 	_room_t = 0.0
 	mq.publish(key + "go/" + me, {"info": _go_info})
@@ -339,11 +406,19 @@ func _alone_info() -> Dictionary:
 	var mi = Game.sel.get("match", {})
 	var seed := int(mi.get("seed", randi() % 1000000)) if mi is Dictionary else randi() % 1000000
 	return {"seed": seed, "tab": "br", "map": Game.sel.map, "team": Game.sel.team, "m": team.duplicate(),
-		"host": lead, "t0": int(_now()) + 10, "side": side}
+		"host": lead, "t0": int(_now()) + 10, "side": side, "fill": bool(Game.sel.get("fill", true))}
 
 func _go(info: Dictionary) -> void:
 	if _gone and _go_sent == 0:
 		return
+	if _done:
+		return
+	_done = true
+	_room_t = 0.0
+	# dono de equipe: deixa guardado para onde a equipe vai (parceiro atrasado ou que perdeu o aviso vai junto)
+	if is_lead and team.size() > 1:
+		_went = info.duplicate()
+		_pub_tgo()
 	if on_go.is_valid():
 		var cb := on_go
 		on_go = Callable()

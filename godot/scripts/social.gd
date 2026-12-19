@@ -35,6 +35,7 @@ var on_mode: Callable    # o dono mudou o modo (o lobby atualiza o quadro do mod
 var on_change: Callable  # o lobby redesenha
 var on_toast: Callable   # aviso de mensagem nova (convite)
 var go_cb: Callable      # o dono começou a partida (dados da partida)
+var _go_last := ""       # última partida avisada pelo dono (o aviso vem repetido: vale só uma vez)
 var _sub := {}
 var _join_t := -100000   # quando entrei na equipe (a lista antiga guardada no servidor ainda não tem meu nome)
 var on_team_msg: Callable  # aviso da equipe (alguém saiu, ficou offline, novo dono)
@@ -496,7 +497,9 @@ func _msg(d: Dictionary) -> void:
 			# também vale se a lista da equipe aqui ficou para trás (internet oscilou): o dono me pôs na partida
 			var gm = d.get("m", [])
 			var mine: bool = String(d.get("tid", "")) == leader() or (not in_team() and gm is Array and gm.has(me))
-			if mine and go_cb.is_valid():
+			var gk := "%d_%d" % [int(d.get("seed", 0)), int(d.get("t0", 0))]
+			if mine and gk != _go_last and go_cb.is_valid():
+				_go_last = gk
 				go_cb.call(d)
 
 func _inbox_add(e: Dictionary) -> void:
@@ -723,7 +726,7 @@ func _roster(tid: String, d: Dictionary) -> void:
 ## dados de uma partida nova (o mesmo para o lobby e para o "jogar novamente" do fim de partida)
 func new_match_info() -> Dictionary:
 	return {"seed": randi() % 1000000, "tab": Game.sel.tab, "map": Game.sel.map, "team": Game.sel.team,
-		"ranked": Game.sel.tab == "br" and bool(Game.sel.get("ranked", false)),
+		"ranked": Game.sel.tab == "br" and bool(Game.sel.get("ranked", false)), "fill": bool(Game.sel.get("fill", true)),
 		"m": members(), "host": me, "t0": int(Time.get_unix_time_from_system()) + 2}
 
 ## fim de partida: "jogar novamente" / "pronto" (o dono também confirma; o estado vai para todos pela lista da equipe)
@@ -822,6 +825,14 @@ func start_match(info: Dictionary) -> void:
 	prontos.clear()                                    # na volta da partida todos aguardam de novo
 	if in_team():
 		_pub_roster()
+	_send_go(info)
+	# o aviso vai de novo daqui a pouco: quem estava com a internet oscilando não fica para trás no saguão
+	for dl in [1.5, 4.0]:
+		get_tree().create_timer(dl).timeout.connect(_send_go.bind(info.duplicate()))
+
+func _send_go(info: Dictionary) -> void:
+	if mq == null:
+		return
 	for m in members():
 		if m != me:
 			_send(String(m), info.duplicate())

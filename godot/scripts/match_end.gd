@@ -1190,6 +1190,8 @@ func _team_go(d: Dictionary) -> void:
 		Game.sel.team = String(d.get("team", Game.sel.team))
 	if d.has("ranked"):
 		Game.sel.ranked = bool(d.ranked)
+	if d.has("fill"):
+		Game.sel.fill = bool(d.fill)          # completar com bots: o mesmo que o dono escolheu
 	Game.sel["match"] = d
 	Game.save()
 	var mn = main.get("mnet")

@@ -537,7 +537,7 @@ func _teams() -> void:
 		return
 	S = maxi(S, real)
 	bots.team_size = S
-	bots.mates_n = (S - real) if (S > 1 and bool(Game.sel.get("fill", true))) else 0
+	bots.mates_n = (S - real) if (S > 1 and bool(minfo.get("fill", Game.sel.get("fill", true)))) else 0
 	if cs:
 		bots.mates_n = S - 1          # Contra Squad: sempre completa com bots
 
