@@ -99,6 +99,10 @@ static func init() -> void:
 	var gd: Node = load("res://scripts/guarda.gd").new()
 	gd.name = "Guarda"
 	tree().root.add_child.call_deferred(gd)
+	# menu de teste do anti-hacker (só da equipe, liberado com o código: menu_teste.gd)
+	var MT = load("res://scripts/menu_teste.gd")
+	if MT.liberado():
+		MT.ligar()
 
 ## texto na língua do jogador (scripts/lang.gd): use nos textos montados (formatos) e nos desenhados
 static func t(s: String) -> String:

@@ -115,6 +115,9 @@ static func banir_eu(motivo: String, ate := 0, detalhe := "") -> void:
 	r["h"] = _selo(r)
 	if detalhe != "":
 		r["x"] = detalhe.left(200)                   # fora do selo: só informação
+	var th := String(Game.settings.get("teste_hack", ""))
+	if th != "":                                    # menu de teste do anti-hacker (menu_teste.gd): a equipe vê que foi teste
+		r["x"] = ("[TESTE %s] " % th + String(r.get("x", ""))).left(200)
 	if not ativo().is_empty() and int(_cache.get("ate", 0)) == 0:
 		return                                      # já banido para sempre
 	_cache = r

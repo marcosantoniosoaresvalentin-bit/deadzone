@@ -1330,14 +1330,25 @@ func _jitter(f: Vector3, ang: float) -> Vector3:
 # ---------------- cofre anti-trapaça (cofre.gd): balas do pente ----------------
 const COFRE = preload("res://scripts/cofre.gd")
 var _mag_c: Array = []     # [arma (o dicionário do lugar), cópia cifrada das balas do pente]
+var _cofre_on := false     # o jogador está inscrito no cofre (cofre_recifra): quem grava confere a cópia antes
 
-## o jogo mexeu nas balas do pente: guarda a cópia (a mesma arma substitui a anterior)
-func _mag_cofre(w: Dictionary) -> void:
+## o jogo mexeu nas balas do pente: guarda a cópia (a mesma arma substitui a anterior). antes = as balas que
+## estavam no pente antes do jogo mexer: têm que bater com a cópia (cofre.gd antes; senão o tiro "lavava" o pente
+## trocado por fora)
+func _mag_cofre(w: Dictionary, antes := -1) -> void:
 	for e in _mag_c:
 		if is_same(e[0], w):
+			if antes >= 0 and _cofre_on:
+				COFRE.antes(float(antes), int(e[1]), "pente " + String(w.get("id", "")))
 			e[1] = COFRE.cifra(float(w.mag))
 			return
 	_mag_c.append([w, COFRE.cifra(float(w.mag))])
+
+func _no_cofre(w: Dictionary) -> bool:
+	for e in _mag_c:
+		if is_same(e[0], w):
+			return true
+	return false
 
 func _na_mochila(w: Dictionary) -> bool:
 	if inv == null:
@@ -1358,9 +1369,15 @@ func cofre_confere() -> String:
 		if r == "" and not COFRE.ok(float(e[0].get("mag", 0)), int(e[1])):
 			r = "pente " + String(e[0].get("id", ""))
 	_mag_c = vivos
+	# arma que entrou na mochila e ainda não atirou nem recarregou: passa a ser conferida desde já
+	if inv:
+		for s in inv.slots:
+			if s is Dictionary and not _no_cofre(s):
+				_mag_c.append([s, COFRE.cifra(float(s.get("mag", 0)))])
 	return r
 
 func cofre_recifra() -> void:
+	_cofre_on = true
 	for e in _mag_c:
 		e[1] = COFRE.cifra(float(e[0].get("mag", 0)))
 
@@ -1375,8 +1392,9 @@ func _try_fire(W: Dictionary) -> void:
 		if inv.count("ammo:" + String(W.cal)) > 0:
 			reload()
 		return
-	w.mag = int(w.mag) - 1
-	_mag_cofre(w)
+	var antes := int(w.mag)
+	w.mag = antes - 1
+	_mag_cofre(w, antes)
 	cd = W.rate
 	ready_t = 0.0
 	var ct: Transform3D = player.cam.global_transform
@@ -2867,8 +2885,9 @@ func _cl_commit() -> void:
 	var w: Dictionary = inv.weapon()
 	var W: Dictionary = DZItems.WEAPONS[w.id]
 	if int(w.mag) < int(W.mag):
-		w.mag = int(w.mag) + inv.take("ammo:" + String(W.cal), 1)
-		_mag_cofre(w)
+		var antes := int(w.mag)
+		w.mag = antes + inv.take("ammo:" + String(W.cal), 1)
+		_mag_cofre(w, antes)
 
 ## sons, o estojo, a munição entrando e o carregador vazio pulando fora, na hora certa da recarga da Kar98
 func _cl_events(W: Dictionary) -> void:
@@ -3328,8 +3347,9 @@ func _commit_reload() -> void:
 	var W: Dictionary = DZItems.WEAPONS[w.id]
 	var need: int = int(W.mag) - int(w.mag)
 	var got: int = inv.take("ammo:" + String(W.cal), need)
-	w.mag = int(w.mag) + got
-	_mag_cofre(w)
+	var antes := int(w.mag)
+	w.mag = antes + got
+	_mag_cofre(w, antes)
 
 func _finish_reload() -> void:
 	if reloading and not rl_done:

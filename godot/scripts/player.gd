@@ -78,12 +78,17 @@ var _hp_c := COFRE.cifra(100.0)
 var _boost_c := COFRE.cifra(0.0)
 var _down_c := COFRE.cifra(100.0)
 var _imortal_c := COFRE.cifra(0.0)
+var _cofre_on := false       # inscrito no cofre (cofre_recifra): daí em diante quem grava confere a cópia antes
 var hp := 100.0:             # vida
 	set(v):
+		if _cofre_on:
+			COFRE.antes(hp, _hp_c, "vida")
 		hp = v
 		_hp_c = COFRE.cifra(hp)
 var boost := 0.0:            # energia (bebida/analgésico): cura devagar enquanto dura
 	set(v):
+		if _cofre_on:
+			COFRE.antes(boost, _boost_c, "energia")
 		boost = v
 		_boost_c = COFRE.cifra(boost)
 var dead := false
@@ -103,6 +108,8 @@ const FLASH_FX = preload("res://scripts/flash_fx.gd")
 var _flash: CanvasLayer
 var immortal := false:       # campo de treino: ninguém morre
 	set(v):
+		if _cofre_on:
+			COFRE.antes(1.0 if immortal else 0.0, _imortal_c, "imortal")
 		immortal = v
 		_imortal_c = COFRE.cifra(1.0 if immortal else 0.0)
 var sem_queda := false       # ilha de espera: cair de qualquer altura não machuca (cama elástica, farol, mirante)
@@ -129,6 +136,8 @@ var feed_cb: Callable        # (só derrubou?) — chat de abates: o jogador cai
 var downed := false
 var down_hp := 100.0:
 	set(v):
+		if _cofre_on:
+			COFRE.antes(down_hp, _down_c, "vida caído")
 		down_hp = v
 		_down_c = COFRE.cifra(down_hp)
 var knocks := 0              # quantas vezes caiu (cada vez sangra mais rápido)
@@ -1372,6 +1381,7 @@ func cofre_confere() -> String:
 
 ## chave nova: cifra de novo tudo (o que estiver congelado por fora fica com a cifra velha)
 func cofre_recifra() -> void:
+	_cofre_on = true
 	_hp_c = COFRE.cifra(hp)
 	_down_c = COFRE.cifra(down_hp)
 	_boost_c = COFRE.cifra(boost)

@@ -14,6 +14,7 @@ const GIRA_MS := 4000
 static var _k := 0                # chave da vez (aleatória)
 static var _gira_t := 0
 static var _donos: Array = []     # weakref dos jogadores conferidos
+static var _lavado := ""          # número mexido por fora em que o jogo ia gravar por cima (antes): a próxima conferida acusa
 
 static func _chave() -> int:
 	if _k == 0:
@@ -53,6 +54,19 @@ static func ok_dic(d: Dictionary, c: Dictionary) -> String:
 			return String(k)
 	return ""
 
+## quem grava um número pelo jogo (setters, add/take, pente) confere antes a cópia do número que está lá. Sem isso,
+## gravar por cima "lavava" o número trocado por fora: vida 999 + levar um tiro = 989 com cópia nova, valendo.
+## Só para quem está inscrito (_cofre_on nos donos: a cópia de quem não está inscrito fica com a chave velha)
+static func antes(v: float, c: int, o: String) -> void:
+	if _lavado == "" and not ok(v, c):
+		_lavado = o
+
+static func antes_dic(d: Dictionary, c: Dictionary, o: String) -> void:
+	if _lavado == "":
+		var k := ok_dic(d, c)
+		if k != "":
+			_lavado = o + k
+
 ## o jogador local se inscreve (player.gd, no _ready): a partir daí a guarda confere os números dele
 static func vigiar(dono: Object) -> void:
 	for w in _donos:
@@ -64,6 +78,10 @@ static func vigiar(dono: Object) -> void:
 ## a guarda chama a cada meio segundo: "" = tudo certo; senão o que foi mexido. Na hora certa troca a chave e
 ## recifra tudo de quem está inscrito (o que estiver congelado fica com a cifra velha)
 static func conferir() -> String:
+	if _lavado != "":
+		var l := _lavado
+		_lavado = ""
+		return l
 	var vivos := []
 	var achou := ""
 	for w in _donos:

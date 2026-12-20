@@ -540,7 +540,9 @@ func _movimento(pid: String, b: Dictionary) -> bool:
 		run.clear()
 		run.append(b)
 		return true
-	# da amostra mais velha da sequência (até 8 s) até agora
+	# de cada amostra da sequência (até 8 s atrás, 1,5 s no mínimo) até agora: qualquer trecho acima do limite é
+	# trapaça (correr rápido só um pouco, parado antes, não some na média). Ponto: pelo trecho mais longo, como antes
+	var longo := -1.0
 	for i in run.size() - 1:
 		var s: Dictionary = run[i]
 		var v := _vel(s, b)
@@ -554,9 +556,10 @@ func _movimento(pid: String, b: Dictionary) -> bool:
 			run.clear()
 			run.append(b)
 			return true
-		if v > RAPIDO_IND:
-			_indicio(pid, "velocidade", "%.1f m/s" % v)
-		break
+		if longo < 0.0:
+			longo = v
+	if longo > RAPIDO_IND:
+		_indicio(pid, "velocidade", "%.1f m/s" % longo)
 	return false
 
 func _veiculo_perto(p: Vector3, r: float) -> bool:

@@ -16,33 +16,46 @@ var _hc := COFRE.cifra(0.0)
 var _vc := COFRE.cifra(0.0)
 var _bc := COFRE.cifra(0.0)
 var _infc := COFRE.cifra(0.0)
+var _cofre_on := false   # o dono está inscrito no cofre (cofre_recifra): quem grava confere a cópia antes (cofre.gd antes)
 
 var slots := [null, null, null]
 var hand := -1
 var ammo := {}:
 	set(v):
+		if _cofre_on:
+			COFRE.antes_dic(ammo, _ac, "munição ")
 		ammo = v
 		_ac = COFRE.cifra_dic(ammo)
 var items := {}:
 	set(v):
+		if _cofre_on:
+			COFRE.antes_dic(items, _ic, "item ")
 		items = v
 		_ic = COFRE.cifra_dic(items)
 var helmet := ""
 var helmet_hp := 0.0:
 	set(v):
+		if _cofre_on:
+			COFRE.antes(helmet_hp, _hc, "capacete")
 		helmet_hp = v
 		_hc = COFRE.cifra(helmet_hp)
 var vest := ""
 var vest_hp := 0.0:
 	set(v):
+		if _cofre_on:
+			COFRE.antes(vest_hp, _vc, "colete")
 		vest_hp = v
 		_vc = COFRE.cifra(vest_hp)
 var bag := 0:
 	set(v):
+		if _cofre_on:
+			COFRE.antes(float(bag), _bc, "mochila")
 		bag = v
 		_bc = COFRE.cifra(float(bag))
 var infinite := false:   # treino: munição da bolsa infinita (o pente continua acabando)
 	set(v):
+		if _cofre_on:
+			COFRE.antes(1.0 if infinite else 0.0, _infc, "munição infinita")
 		infinite = v
 		_infc = COFRE.cifra(1.0 if infinite else 0.0)
 ## pilhas da tela da mochila: [{k, n}] na ordem que o jogador arrumou. É só a arrumação: as quantidades
@@ -85,11 +98,18 @@ func add(key: String, n: int) -> void:
 		return
 	if key.begins_with("ammo:"):
 		var c := key.substr(5)
+		_antes(ammo, _ac, c, "munição ")
 		ammo[c] = int(ammo.get(c, 0)) + n
 		_ac[c] = COFRE.cifra(float(ammo[c]))
 	else:
+		_antes(items, _ic, key, "item ")
 		items[key] = int(items.get(key, 0)) + n
 		_ic[key] = COFRE.cifra(float(items[key]))
+
+## antes de gravar uma quantidade pelo jogo: a que está lá tem que bater com a cópia (cofre.gd antes)
+func _antes(d: Dictionary, c: Dictionary, k: String, o: String) -> void:
+	if _cofre_on and (d.has(k) or c.has(k)):
+		COFRE.antes(float(d.get(k, 0)), int(c.get(k, 0)), o + k)
 
 func take(key: String, n: int) -> int:
 	if infinite and key.begins_with("ammo:"):
@@ -100,12 +120,14 @@ func take(key: String, n: int) -> int:
 		return 0
 	if key.begins_with("ammo:"):
 		var c := key.substr(5)
+		_antes(ammo, _ac, c, "munição ")
 		ammo[c] = have - k
 		_ac[c] = COFRE.cifra(float(ammo[c]))
 		if ammo[c] <= 0:
 			ammo.erase(c)
 			_ac.erase(c)
 	else:
+		_antes(items, _ic, key, "item ")
 		items[key] = have - k
 		_ic[key] = COFRE.cifra(float(items[key]))
 		if items[key] <= 0:
@@ -133,6 +155,7 @@ func cofre_confere() -> String:
 
 ## chave nova: cifra tudo de novo
 func cofre_recifra() -> void:
+	_cofre_on = true
 	_hc = COFRE.cifra(helmet_hp)
 	_vc = COFRE.cifra(vest_hp)
 	_bc = COFRE.cifra(float(bag))

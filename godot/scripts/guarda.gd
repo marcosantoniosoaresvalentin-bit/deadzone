@@ -145,6 +145,12 @@ var _http: HTTPRequest = null
 var _http_t0 := 0
 var _http_i := 0
 
+## MENU DE TESTE DO ANTI-HACKER (menu_teste.gd): o speed hack de teste acelera o relógio que a guarda vê. Só adianta
+## (pode fazer a guarda pegar, nunca esconder nada); fora do teste fica 1
+static var acelera := 1.0
+static var _ac_t0 := 0
+static var _ac_mais := 0.0
+
 func _ready() -> void:
 	eu = self
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -215,6 +221,28 @@ func _process(dt: float) -> void:
 		_rel_t -= dt
 		if _rel_t <= 0.0:
 			_relogio_pede()
+
+## relógio do jogo (ms) como a guarda vê: o do celular (um speed hack de verdade acelera este relógio)
+static func ms() -> int:
+	var t := Time.get_ticks_msec()
+	var mais := _ac_mais
+	if acelera > 1.0:
+		mais += float(t - _ac_t0) * (acelera - 1.0)
+	return t + int(mais)
+
+## menu de teste: relógio f vezes mais rápido daqui em diante (1 = normal; o que já adiantou continua adiantado,
+## como no speed hack de verdade)
+static func acelerar(f: float) -> void:
+	var t := Time.get_ticks_msec()
+	if acelera > 1.0:
+		_ac_mais += float(t - _ac_t0) * (acelera - 1.0)
+	acelera = maxf(1.0, f)
+	_ac_t0 = t
+
+## menu de teste: pergunta a hora da internet agora (sem esperar a próxima vez)
+func relogio_agora() -> void:
+	if _rel_on and not _rel_pedindo and not _pego:
+		_rel_t = 0.0
 
 # ---------------- banido / bloqueado ----------------
 ## trapaça comprovada: banido na hora (conta e aparelho) e o aviso aparece (na partida, volta para o saguão)
@@ -449,10 +477,18 @@ static func data_http(h: String) -> int:
 	return Time.get_unix_time_from_datetime_dict({"year": ano, "month": mes, "day": dia,
 		"hour": hms[0].to_int(), "minute": hms[1].to_int(), "second": hms[2].to_int()})
 
+## de onde vem a hora (teste no computador: --relogio_url=endereço do servidor de teste)
+func _urls() -> Array:
+	for a in Game.args():
+		if a.begins_with("--relogio_url="):
+			return [a.substr(14)]
+	return RELOGIO_URLS
+
 func _relogio_pede() -> void:
 	_rel_pedindo = true
-	_http_t0 = Time.get_ticks_msec()
-	var url: String = RELOGIO_URLS[_http_i % RELOGIO_URLS.size()]
+	_http_t0 = ms()
+	var us := _urls()
+	var url: String = us[_http_i % us.size()]
 	if _http.request(url, PackedStringArray(["Cache-Control: no-cache"])) != OK:
 		_rel_pedindo = false
 		_http_i += 1
@@ -460,7 +496,7 @@ func _relogio_pede() -> void:
 
 func _relogio_veio(result: int, code: int, headers: PackedStringArray, _body: PackedByteArray) -> void:
 	_rel_pedindo = false
-	var t1 := Time.get_ticks_msec()
+	var t1 := ms()
 	_rel_t = RELOGIO_PARTIDA_S if _cena in CENAS_PARTIDA else RELOGIO_FORA_S
 	if _amostras.size() < 4:
 		_rel_t = RELOGIO_COMECO_S
