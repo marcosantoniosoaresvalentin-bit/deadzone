@@ -241,8 +241,7 @@ func show_section(k: String) -> void:
 			var idrow := _info("copy", "ID do jogador (tocar copia)", String(Game.profile.id))
 			DZUI.hit(idrow, func(): DisplayServer.clipboard_set(String(Game.profile.id)), "confirmar")
 			_info("medal", "Patente", load("res://scripts/ranks.gd").title(int(Game.profile.level)))
-			var vrow := _info("check", "Versão do jogo", "%s (%d)" % [str(Game.version.get("name", "?")), int(Game.version.get("build", 0))])
-			DZUI.hit(vrow, _versao_toque, "")       # 7 toques: código da equipe (menu de teste do anti-hacker)
+			_info("check", "Versão do jogo", "%s (%d)" % [str(Game.version.get("name", "?")), int(Game.version.get("build", 0))])
 			_head("Avisos")
 			# páginas do site do jogo (site/ no GitHub Pages); dá para mudar o texto sem atualizar o jogo
 			var site: String = load("res://scripts/conta.gd").SITE
@@ -254,17 +253,6 @@ func show_section(k: String) -> void:
 	if is_instance_valid(_sup_ed):
 		_sup_ed.mouse_filter = Control.MOUSE_FILTER_STOP     # o campo de texto pega o toque (abre o teclado)
 	bscroll.scroll_vertical = 0
-
-## 7 toques seguidos em "Versão do jogo": a janela do código da equipe (menu_teste.gd)
-var _ver_n := 0
-var _ver_t := 0
-func _versao_toque() -> void:
-	var t := Time.get_ticks_msec()
-	_ver_n = _ver_n + 1 if t - _ver_t < 1500 else 1
-	_ver_t = t
-	if _ver_n >= 7:
-		_ver_n = 0
-		load("res://scripts/menu_teste.gd").pedir_codigo(self)
 
 # ---------------- peças ----------------
 ## abas de cima (Básico / Avançado), inclinadas; a escolhida fica vermelha
