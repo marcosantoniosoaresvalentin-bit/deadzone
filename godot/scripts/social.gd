@@ -240,7 +240,9 @@ func my_card() -> Dictionary:
 		# mapas baixados neste celular (scripts/baixar.gd): a equipe só joga no mapa que todos têm
 		"mp": load("res://scripts/baixar.gd").mapas_ok(),
 		# posso jogar a Ranqueada (rank_temporada.gd: na 1ª temporada só do nível 10 do Passe para cima)
-		"rq": load("res://scripts/rank_temporada.gd").pode_ranqueada()}
+		"rq": load("res://scripts/rank_temporada.gd").pode_ranqueada(),
+		# versão do jogo (version.json): versões diferentes não caem na mesma partida, o dono vê quem precisa atualizar
+		"b": int(Game.version.get("build", 0))}
 
 func card(id: String) -> Dictionary:
 	if id == me:
@@ -822,6 +824,7 @@ func _say(txt: String) -> void:
 func start_match(info: Dictionary) -> void:
 	info["k"] = "go"
 	info["tid"] = me
+	info["b"] = int(Game.version.get("build", 0))      # versão do dono: quem está com outra não entra (lobby.gd _team_go)
 	prontos.clear()                                    # na volta da partida todos aguardam de novo
 	if in_team():
 		_pub_roster()

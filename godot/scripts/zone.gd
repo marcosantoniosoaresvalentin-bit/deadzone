@@ -7,10 +7,13 @@ const DZSteps = preload("res://scripts/steps.gd")
 const CENTER := Vector2(-19.0, -31.0)        # centro da ilha
 ## valores do Battle Royale (o Contra Squad troca por uma arena pequena: arena())
 var R0 := 1790.0                              # antes de começar: cobre a ilha toda
-var RADII := [1210.0, 770.0, 440.0, 220.0, 76.0, 0.0]
-var WAIT := [150.0, 120.0, 100.0, 80.0, 60.0, 45.0]       # espera antes de fechar (s)
-var SHRINK := [100.0, 80.0, 65.0, 55.0, 45.0, 60.0]       # tempo fechando (s); a última fecha até sumir
-var START := 120.0                            # a 1ª espera começa 2 min depois do início da partida
+# ilha menor (0.99.183, bordas vazias cortadas): o 1º círculo aperta mais (1210 -> 1050 m, a mesma pressão de antes
+# sobre a terra que sobrou), a 1ª espera começa antes (2 min -> 1,5 min, o voo agora é 34 s) e é mais curta, e o 1º
+# fechamento ganha 20 s para a parede andar na mesma velocidade de antes (a faixa ficou mais larga)
+var RADII := [1050.0, 770.0, 440.0, 220.0, 76.0, 0.0]
+var WAIT := [120.0, 120.0, 100.0, 80.0, 60.0, 45.0]       # espera antes de fechar (s)
+var SHRINK := [120.0, 80.0, 65.0, 55.0, 45.0, 60.0]       # tempo fechando (s); a última fecha até sumir
+var START := 90.0                             # a 1ª espera começa 1,5 min depois do início da partida
 var DPS := [1.5, 2.7, 3.9, 5.1, 6.3, 8.0, 10.0]           # vida por segundo fora da zona, por fase
 
 var t := 0.0

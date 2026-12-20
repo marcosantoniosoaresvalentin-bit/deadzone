@@ -62,6 +62,10 @@ func setup(p, sup, h, lay: Control) -> void:
 	for k in ICONS:
 		_icons[k] = load("res://assets/icons/hud/%s.svg" % ICONS[k])
 	_coin_tex = load("res://assets/ui/moeda_dz.png")
+	# montado agora (atrás da tela de carregamento) e escondido até abrir: antes o modelo era lido e os materiais
+	# montados na primeira vez que o jogador abria o pager, no meio da partida
+	if player.cam != null:
+		_build()
 
 func can_open() -> bool:
 	return player != null and not player.dead and not player.downed and player.veh == null and player.rope.is_empty() \

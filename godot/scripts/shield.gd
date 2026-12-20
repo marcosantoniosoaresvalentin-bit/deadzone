@@ -41,6 +41,10 @@ const SKINS := {"grafite": "grafite", "fenix": "fenix"}
 const SKIN_DEFAULT := "fenix"
 static var _shape: BoxShape3D
 static var _snd := {}
+# malhas prontas (feitas uma vez): antes cada escudo montava ~14 mil vértices um a um no SurfaceTool ao aparecer
+static var _geo_cache := {}   # tipo de placa -> por pedaço [posições, normais, uv] (36 vértices)
+static var _intact := {}      # tipo de placa -> malha da placa inteira (sem dano), usada por todos os escudos
+static var _legs_mesh: ArrayMesh
 
 var main
 var list := []             # escudos montados (ou montando)
@@ -99,19 +103,7 @@ func _make(pos: Vector3, yaw: float, id: String, skin := "padrao") -> Dictionary
 	S.plates.append(_plate(S, body, 0.0, true))
 	# pés de apoio atrás da placa do meio e a alça em cima
 	var legs := MeshInstance3D.new()
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for sx in [-1.0, 1.0]:
-		_box(st, Transform3D(Basis(Vector3.RIGHT, 0.45), Vector3(sx * PW * 0.3, PH * 0.38, 0.32)), Vector3(0.05, PH * 0.8, 0.05), Color.WHITE, Rect2())
-		_box(st, Transform3D(Basis(), Vector3(sx * PW * 0.3, 0.015, 0.5)), Vector3(0.12, 0.03, 0.25), Color.WHITE, Rect2())
-	_box(st, Transform3D(Basis(), Vector3(0, PH - 0.04, 0.05)), Vector3(PW * 0.12, 0.1, 0.06), Color.WHITE, Rect2())
-	# moldura escura da janela de tiro
-	var wc := WIN.get_center()
-	for dy in [-1.0, 1.0]:
-		_box(st, Transform3D(Basis(), Vector3(wc.x, wc.y + dy * (WIN.size.y * 0.5 + 0.012), 0)), Vector3(WIN.size.x + 0.05, 0.025, TH + 0.03), Color.WHITE, Rect2())
-	for dx in [-1.0, 1.0]:
-		_box(st, Transform3D(Basis(), Vector3(wc.x + dx * (WIN.size.x * 0.5 + 0.012), wc.y, 0)), Vector3(0.025, WIN.size.y + 0.05, TH + 0.03), Color.WHITE, Rect2())
-	legs.mesh = st.commit()
+	legs.mesh = _legs()
 	legs.material_override = K.d
 	body.add_child(legs)
 	# placas laterais: duas de cada lado, cada uma presa na ponta da anterior (dobradiça)
@@ -133,6 +125,18 @@ func _make(pos: Vector3, yaw: float, id: String, skin := "padrao") -> Dictionary
 ## placa de aço feita de NX x NY pedaços (a do meio tem a janela de tiro)
 func _plate(S: Dictionary, parent: Node3D, cx: float, center: bool) -> Dictionary:
 	var P := {"S": S, "node": parent, "cx": cx, "center": center, "cells": [], "mi": null, "sb": null, "dirty": false}
+	for L in _layout(cx, center):
+		P.cells.append({"r": L.r, "hp": CELL_HP, "alive": not L.hole, "z": L.z, "marks": []})
+	var mi := MeshInstance3D.new()
+	mi.material_override = (S.K.p as Array)[(S.plates as Array).size()]
+	parent.add_child(mi)
+	P.mi = mi
+	mi.mesh = _intact_mesh(cx, center)     # placa inteira: a malha pronta (a mesma de um _rebuild sem dano)
+	return P
+
+## os pedaços de uma placa (retângulo, buraco da janela de tiro, escama), na ordem usada em todo lugar
+static func _layout(cx: float, center: bool) -> Array:
+	var out := []
 	var cw := PW / NX
 	var ch := PH / NY
 	for iy in NY:
@@ -141,33 +145,115 @@ func _plate(S: Dictionary, parent: Node3D, cx: float, center: bool) -> Dictionar
 			var hole := center and WIN.has_point(r.get_center())
 			# placas laterais: 3 escamas sobrepostas (cada faixa um pouco mais para trás)
 			var band := 0 if center else iy * 3 / NY
-			P.cells.append({"r": r, "hp": CELL_HP, "alive": not hole, "z": band * 0.014, "marks": []})
-	var mi := MeshInstance3D.new()
-	mi.material_override = (S.K.p as Array)[(S.plates as Array).size()]
-	parent.add_child(mi)
-	P.mi = mi
-	_rebuild(P)
-	return P
+			out.append({"r": r, "hole": hole, "z": band * 0.014})
+	return out
+
+static func _tipo(cx: float, center: bool) -> String:
+	return "%s|%s" % [cx, center]
+
+## vértices de cada pedaço da placa (feitos uma vez por tipo de placa)
+static func _geo(cx: float, center: bool) -> Array:
+	var key := _tipo(cx, center)
+	if not _geo_cache.has(key):
+		var x0 := cx - PW * 0.5
+		var G := []
+		for L in _layout(cx, center):
+			var r: Rect2 = L.r
+			var uv := Rect2((r.position.x - x0) / PW, 1.0 - (r.position.y + r.size.y) / PH, r.size.x / PW, r.size.y / PH)
+			G.append(_box_arr(Transform3D(Basis(), Vector3(r.get_center().x, r.get_center().y, float(L.z))), Vector3(r.size.x, r.size.y, TH), uv))
+		_geo_cache[key] = G
+	return _geo_cache[key]
+
+## malha da placa inteira (todos os pedaços com vida cheia, sem marcas), compartilhada por todos os escudos
+static func _intact_mesh(cx: float, center: bool) -> ArrayMesh:
+	var key := _tipo(cx, center)
+	if not _intact.has(key):
+		var cells := []
+		for L in _layout(cx, center):
+			cells.append({"alive": not L.hole, "hp": CELL_HP, "z": L.z, "marks": []})
+		_intact[key] = _plate_mesh(cells, _geo(cx, center))
+	return _intact[key]
+
+## pés de apoio, alça e moldura da janela de tiro (iguais em todo escudo)
+static func _legs() -> ArrayMesh:
+	if _legs_mesh == null:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for sx in [-1.0, 1.0]:
+			_box(st, Transform3D(Basis(Vector3.RIGHT, 0.45), Vector3(sx * PW * 0.3, PH * 0.38, 0.32)), Vector3(0.05, PH * 0.8, 0.05), Color.WHITE, Rect2())
+			_box(st, Transform3D(Basis(), Vector3(sx * PW * 0.3, 0.015, 0.5)), Vector3(0.12, 0.03, 0.25), Color.WHITE, Rect2())
+		_box(st, Transform3D(Basis(), Vector3(0, PH - 0.04, 0.05)), Vector3(PW * 0.12, 0.1, 0.06), Color.WHITE, Rect2())
+		# moldura escura da janela de tiro
+		var wc := WIN.get_center()
+		for dy in [-1.0, 1.0]:
+			_box(st, Transform3D(Basis(), Vector3(wc.x, wc.y + dy * (WIN.size.y * 0.5 + 0.012), 0)), Vector3(WIN.size.x + 0.05, 0.025, TH + 0.03), Color.WHITE, Rect2())
+		for dx in [-1.0, 1.0]:
+			_box(st, Transform3D(Basis(), Vector3(wc.x + dx * (WIN.size.x * 0.5 + 0.012), wc.y, 0)), Vector3(0.025, WIN.size.y + 0.05, TH + 0.03), Color.WHITE, Rect2())
+		_legs_mesh = st.commit()
+	return _legs_mesh
+
+## para a tela de carregamento (aquecer.gd): deixa prontas as malhas das placas e dos pés e devolve os materiais
+## da skin do jogador e da padrão (o shader das placas compilava no primeiro escudo montado na partida)
+static func aquecer_mats() -> Array:
+	_legs()
+	for t in [[0.0, true], [-PW * 0.5, false], [PW * 0.5, false]]:
+		_intact_mesh(float(t[0]), bool(t[1]))
+	var out := []
+	var own := String(Game.profile.get("shield_skin", SKIN_DEFAULT))
+	for sk in ([own] if own == SKIN_DEFAULT else [own, SKIN_DEFAULT]):
+		var K := skin_mats(sk)
+		out.append((K.p as Array)[0])
+		out.append(K.s)
+		out.append(K.d)
+	return out
 
 ## desenha a placa: um bloquinho por pedaço vivo (mais escuro quanto mais apanhou) e as marcas de bala
 func _rebuild(P: Dictionary) -> void:
 	P.dirty = false
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var x0: float = float(P.cx) - PW * 0.5
-	for c in P.cells:
+	(P.mi as MeshInstance3D).mesh = _plate_mesh(P.cells, _geo(float(P.cx), bool(P.center)))
+
+## monta a malha com os vértices prontos de cada pedaço (append_array em vez de vértice por vértice)
+static func _plate_mesh(cells: Array, G: Array) -> ArrayMesh:
+	var pv := PackedVector3Array()
+	var pn := PackedVector3Array()
+	var pu := PackedVector2Array()
+	var pc := PackedColorArray()
+	var c36 := PackedColorArray()
+	var mcol := Color(0.07, 0.07, 0.075)
+	for ci in cells.size():
+		var c: Dictionary = cells[ci]
 		if not c.alive:
 			continue
-		var r: Rect2 = c.r
+		var g: Array = G[ci]
 		var v := lerpf(0.5, 1.0, clampf(float(c.hp) / CELL_HP, 0.0, 1.0))
-		var uv := Rect2((r.position.x - x0) / PW, 1.0 - (r.position.y + r.size.y) / PH, r.size.x / PW, r.size.y / PH)
-		_box(st, Transform3D(Basis(), Vector3(r.get_center().x, r.get_center().y, float(c.z))), Vector3(r.size.x, r.size.y, TH), Color(v, v, v), uv)
+		pv.append_array(g[0])
+		pn.append_array(g[1])
+		pu.append_array(g[2])
+		c36.resize((g[0] as PackedVector3Array).size())
+		c36.fill(Color(v, v, v))
+		pc.append_array(c36)
+		# marcas de bala: quadradinho escuro virado para o lado s (+1 = +z)
 		for mk in c.marks:
 			var s: float = mk.z
 			var p := Vector3(mk.x, mk.y, float(c.z) + s * (TH * 0.5 + 0.003))
-			_quad(st, p, 0.022, s, Color(0.07, 0.07, 0.075))
-	var m := st.commit()
-	(P.mi as MeshInstance3D).mesh = m
+			var r := 0.022
+			var Q := [p + Vector3(-r, -r, 0), p + Vector3(r, -r, 0), p + Vector3(r, r, 0), p + Vector3(-r, r, 0)]
+			for idx in ([0, 1, 2, 0, 2, 3] if s > 0.0 else [0, 2, 1, 0, 3, 2]):
+				pv.append(Q[idx])
+				pn.append(Vector3(0, 0, s))
+				pu.append(Vector2(0.5, 0.5))
+				pc.append(mcol)
+	var m := ArrayMesh.new()
+	if pv.is_empty():
+		return m
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = pv
+	arr[Mesh.ARRAY_NORMAL] = pn
+	arr[Mesh.ARRAY_TEX_UV] = pu
+	arr[Mesh.ARRAY_COLOR] = pc
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	return m
 
 # ---------------- colisão (só depois de montado) ----------------
 func _collide(S: Dictionary) -> void:
@@ -328,12 +414,29 @@ func net_event(d: Dictionary) -> void:
 # ---------------- malha ----------------
 ## bloco com as 6 faces (uv só na frente e atrás; nos lados um cantinho da textura)
 static func _box(st: SurfaceTool, xf: Transform3D, sz: Vector3, col: Color, uv: Rect2) -> void:
+	var g := _box_arr(xf, sz, uv)
+	var pv: PackedVector3Array = g[0]
+	var pn: PackedVector3Array = g[1]
+	var pu: PackedVector2Array = g[2]
+	for k in pv.size():
+		st.set_color(col)
+		st.set_normal(pn[k])
+		st.set_uv(pu[k])
+		st.add_vertex(pv[k])
+
+const _FACES := [
+	[Vector3(0, 0, 1), Vector3(1, 0, 0), Vector3(0, 1, 0)], [Vector3(0, 0, -1), Vector3(-1, 0, 0), Vector3(0, 1, 0)],
+	[Vector3(1, 0, 0), Vector3(0, 0, -1), Vector3(0, 1, 0)], [Vector3(-1, 0, 0), Vector3(0, 0, 1), Vector3(0, 1, 0)],
+	[Vector3(0, 1, 0), Vector3(1, 0, 0), Vector3(0, 0, -1)], [Vector3(0, -1, 0), Vector3(1, 0, 0), Vector3(0, 0, 1)]]
+const _CANTO_UV := [Vector2(0, 1), Vector2(1, 1), Vector2(1, 0), Vector2(0, 0)]
+
+## os 36 vértices do bloco: [posições, normais, uv] (a mesma conta de sempre, só que em listas prontas)
+static func _box_arr(xf: Transform3D, sz: Vector3, uv: Rect2) -> Array:
 	var h := sz * 0.5
-	var faces := [
-		[Vector3(0, 0, 1), Vector3(1, 0, 0), Vector3(0, 1, 0)], [Vector3(0, 0, -1), Vector3(-1, 0, 0), Vector3(0, 1, 0)],
-		[Vector3(1, 0, 0), Vector3(0, 0, -1), Vector3(0, 1, 0)], [Vector3(-1, 0, 0), Vector3(0, 0, 1), Vector3(0, 1, 0)],
-		[Vector3(0, 1, 0), Vector3(1, 0, 0), Vector3(0, 0, -1)], [Vector3(0, -1, 0), Vector3(1, 0, 0), Vector3(0, 0, 1)]]
-	for f in faces:
+	var pv := PackedVector3Array()
+	var pn := PackedVector3Array()
+	var pu := PackedVector2Array()
+	for f in _FACES:
 		var n: Vector3 = f[0]
 		var t: Vector3 = f[1]
 		var b: Vector3 = f[2]
@@ -342,28 +445,17 @@ static func _box(st: SurfaceTool, xf: Transform3D, sz: Vector3, col: Color, uv: 
 		var eb := b * h
 		var P := [c - et - eb, c + et - eb, c + et + eb, c - et + eb]
 		var front := absf(n.z) > 0.5
-		var U := [Vector2(0, 1), Vector2(1, 1), Vector2(1, 0), Vector2(0, 0)]
 		var nw := (xf.basis * n).normalized()
 		for idx in [0, 1, 2, 0, 2, 3]:
-			st.set_color(col)
-			st.set_normal(nw)
-			var u2: Vector2 = U[idx]
+			pn.append(nw)
+			var u2: Vector2 = _CANTO_UV[idx]
 			if front and uv.size.x > 0.0:
 				var ux := u2.x if n.z > 0.0 else 1.0 - u2.x
-				st.set_uv(uv.position + Vector2(ux * uv.size.x, u2.y * uv.size.y))
+				pu.append(uv.position + Vector2(ux * uv.size.x, u2.y * uv.size.y))
 			else:
-				st.set_uv(Vector2(0.02, 0.02) + u2 * 0.03)
-			st.add_vertex(xf * (P[idx] as Vector3))
-
-## marca de bala: quadradinho escuro virado para o lado s (+1 = +z)
-static func _quad(st: SurfaceTool, p: Vector3, r: float, s: float, col: Color) -> void:
-	var P := [p + Vector3(-r, -r, 0), p + Vector3(r, -r, 0), p + Vector3(r, r, 0), p + Vector3(-r, r, 0)]
-	var order := [0, 1, 2, 0, 2, 3] if s > 0.0 else [0, 2, 1, 0, 3, 2]
-	for idx in order:
-		st.set_color(col)
-		st.set_normal(Vector3(0, 0, s))
-		st.set_uv(Vector2(0.5, 0.5))
-		st.add_vertex(P[idx])
+				pu.append(Vector2(0.02, 0.02) + u2 * 0.03)
+			pv.append(xf * (P[idx] as Vector3))
+	return [pv, pn, pu]
 
 ## materiais de uma skin (feitos uma vez): "p" = um por placa (0 meio, 1-2 lado -x, 3-4 lado +x),
 ## "s" = placa lisa (pedaços que voam e o escudo dobrado), "d" = pés e moldura da janela

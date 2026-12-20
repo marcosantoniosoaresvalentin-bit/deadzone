@@ -23,6 +23,12 @@ void vertex() {
 	POSITION = PROJECTION_MATRIX * v;
 }
 void fragment() {
+	// fundo do mar abaixo de 11 m: as contas de baixo dão exatamente este azul (o escurecimento do fundo chega a 100% e
+	// a espuma a 0); sai direto, sem as 10 leituras de textura (o fundo aparece por baixo do mar do avião e da costa)
+	if (wp.y < -11.0) {
+		ALBEDO = vec3(0.051, 0.208, 0.314);
+		ROUGHNESS = 0.97;
+	} else {
 	vec2 p = wp.xz;
 	float mn = sin(p.x * 0.021 + sin(p.y * 0.017) * 1.7) * 0.5 + sin(p.y * 0.026 + sin(p.x * 0.013) * 2.0) * 0.5;
 	vec3 grass, dirt, sand, rock;
@@ -66,4 +72,5 @@ void fragment() {
 	col = mix(col, vec3(0.93, 0.95, 0.95), 0.45 * smoothstep(0.22, 0.02, abs(wp.y - 0.12)));
 	ALBEDO = col;
 	ROUGHNESS = 0.97;
+	}
 }

@@ -559,14 +559,32 @@ func _arrow(at: Vector2, d: Vector2, s: float) -> void:
 
 ## círculo só na parte que fica dentro do minimapa
 func _clip_circle(r: Rect2, c: Vector2, rad: float, col: Color, w: float) -> void:
+	# cada trecho contínuo do círculo que fica dentro do minimapa vira UM draw_polyline
+	# (antes eram até 96 draw_line com antialias por círculo, a cada quadro)
+	if rad < 1.0:
+		return
 	var n := 96
-	var prev := Vector2.INF
-	for i in n + 1:
+	var pts := PackedVector2Array()
+	pts.resize(n)
+	var k := -1                 # primeiro ponto fora do minimapa (o trecho começa depois dele)
+	for i in n:
 		var a := TAU * i / n
-		var q := c + Vector2(cos(a), sin(a)) * rad
-		if r.has_point(q) and prev != Vector2.INF and r.has_point(prev):
-			_ci.draw_line(prev, q, col, w, true)
-		prev = q
+		pts[i] = c + Vector2(cos(a), sin(a)) * rad
+		if k < 0 and not r.has_point(pts[i]):
+			k = i
+	if k < 0:                   # círculo inteiro dentro: uma linha fechada só
+		pts.append(pts[0])
+		_ci.draw_polyline(pts, col, w, true)
+		return
+	var run := PackedVector2Array()
+	for j in range(1, n + 1):   # termina em pts[k], que está fora: o último trecho sempre fecha
+		var q := pts[(k + j) % n]
+		if r.has_point(q):
+			run.append(q)
+		elif not run.is_empty():
+			if run.size() >= 2:
+				_ci.draw_polyline(run, col, w, true)
+			run.clear()
 
 func _shop_pts() -> Array:
 	var ms = main.get("shops") if main else null

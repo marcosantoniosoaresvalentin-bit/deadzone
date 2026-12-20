@@ -123,6 +123,21 @@ static func wear(model: Node3D, lv: int, skin := "") -> void:
 		if SKINS[skin].has("fx"):
 			_sparkles(f.corpo, String(SKINS[skin].fx))
 
+## tela de carregamento (aquecer.gd): a física das costas dos 3 níveis montada uma vez, fora da cena, no personagem do
+## jogador. A busca dos pontos da pele (mochila_fis.gd _pick) lê a malha do corpo da placa de vídeo e passa por todos os
+## vértices: era na primeira mochila de cada nível, no meio da partida. O resultado fica guardado por nível.
+static func preparar(model: Node3D) -> void:
+	if model == null:
+		return
+	var sk: Skeleton3D = DZAnim.find_skeleton(model)
+	if sk == null:
+		return
+	var fit: Array = (FIT.get(String(model.get_meta("ch", "m")), FIT["m"]) as Array).duplicate()
+	for lv in [1, 2, 3]:
+		var f = load("res://scripts/mochila_fis.gd").new()
+		f.setup(model, sk, lv, fit)
+		f.free()
+
 ## a skin pode aparecer? (o pacote dela já foi baixado, ou ela não tem arquivo próprio)
 static func baixada(skin: String) -> bool:
 	if skin == "":

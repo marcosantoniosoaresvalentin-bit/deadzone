@@ -499,7 +499,7 @@ func _run_over() -> void:
 	var inv := global_transform.affine_inverse()
 	vehicles.crush(self, func(c: Vector3) -> bool:
 		var q := inv * c
-		return absf(q.x) < 0.65 and absf(q.z) < 1.25 and q.y > -1.3 and q.y < 2.2, true)
+		return absf(q.x) < 0.65 and absf(q.z) < 1.25 and q.y > -1.3 and q.y < 2.2, true, 4.0)   # canto da caixa: 2,61 m
 
 func hit_vel() -> Vector3:
 	return linear_velocity

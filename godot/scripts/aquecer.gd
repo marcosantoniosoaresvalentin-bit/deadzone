@@ -60,6 +60,10 @@ func comecar(m: Node) -> void:
 		n.name = "Aquecer_" + sc.get_file().get_basename()
 		add_child(n)
 		temp.append(n)
+	# a física da mochila nas costas: os pontos da pele de cada nível (leitura da malha do corpo) ficam prontos agora
+	var pl = main.get("player")
+	if pl != null and is_instance_valid(pl) and pl.get("model") is Node3D:
+		load("res://scripts/mochila.gd").preparar(pl.get("model"))
 	var w = main.get("world")
 	if w is Node3D and is_instance_valid(w) and not (w as Node3D).visible:
 		_mundo = w
@@ -124,6 +128,14 @@ func _extras() -> Array:
 	out.append_array(load("res://scripts/gun.gd").aquecer_mats())
 	out.append_array(load("res://scripts/nade.gd").aquecer_mats())     # miolo e rolos da fumaça
 	out.append(load("res://scripts/deathbox.gd")._beam_mat())
+	# skins dos veículos do jogador (a primeira vez que ele entrava no veículo) e o avião do airdrop com a pintura original
+	if main.get("vehicles") != null:
+		out.append_array(load("res://scripts/veh_skin.gd").aquecer_mats())
+	if main.get("supply") != null:
+		out.append_array(load("res://scripts/drop.gd").aquecer_mats())
+	# escudo de campo (só no Battle Royale): malhas prontas das placas e o shader das placas da skin
+	if main.get("shields") != null:
+		out.append_array(load("res://scripts/shield.gd").aquecer_mats())
 	# tábuas da porta quebrada: o material das portas, que no resto do jogo só é desenhado em multimesh
 	if ResourceLoader.exists("res://map/mats/m_0.tres"):
 		out.append(load("res://map/mats/m_0.tres"))

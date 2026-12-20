@@ -8,7 +8,7 @@
 extends Node
 
 const MQTT := preload("res://scripts/mqtt.gd")
-const Q := "dz3d/g1/q/"
+const Q := "dz3d/g1/q2/"   # q2: ilha recortada (0.99.183) — não mistura com versões antigas
 
 var mq
 var me := ""

@@ -37,6 +37,10 @@ var _quase := {}             # id -> true: deu atrás da parede uma vez (mais um
 var _perto := {}             # id -> true: está com o modelo original (perto do jogador)
 var _oc_ids: Array = []
 var _oc_i := 0
+var _rq: PhysicsRayQueryParameters3D   # a consulta dos raios da oclusão (uma só, reaproveitada a cada quadro)
+var _rq_rid := RID()
+var _volta_cam := Transform3D()        # câmera no começo da última volta nos itens à mostra
+var _volta_ms := -100000
 var _last_p := Vector3.INF   # posição na última varredura (velocidade para adiantar o que está à frente)
 var _vel := Vector3.ZERO
 
@@ -265,10 +269,14 @@ func _occlude() -> void:
 		return
 	var cp := cam.global_position
 	var ss := get_world_3d().direct_space_state
-	var rq := PhysicsRayQueryParameters3D.new()
-	rq.collision_mask = 1
-	if player is CollisionObject3D:
-		rq.exclude = [(player as CollisionObject3D).get_rid()]
+	if _rq == null:
+		_rq = PhysicsRayQueryParameters3D.new()
+		_rq.collision_mask = 1
+	var rid := (player as CollisionObject3D).get_rid() if player is CollisionObject3D else RID()
+	if rid != _rq_rid:
+		_rq_rid = rid
+		_rq.exclude = [rid] if rid.is_valid() else []
+	var rq := _rq
 	# escondidos: até 16 por quadro (aparecem logo que a parede sai da frente)
 	if not _ocultos.is_empty():
 		if _oc_i >= _oc_ids.size():
@@ -281,6 +289,15 @@ func _occlude() -> void:
 			m -= 1
 			_confere(oid, cam, cp, ss, rq)
 	if _vis_i >= _vis_ids.size():
+		# volta inteira feita: com a câmera parada desde o começo dela (menos de 0,3 m e 2°) a resposta é a mesma, e a
+		# próxima volta espera a câmera mexer (ou 0,5 s: uma porta que abriu, alguém que largou um item)
+		var ct := cam.global_transform
+		var now := Time.get_ticks_msec()
+		if now - _volta_ms < 500 and ct.origin.distance_squared_to(_volta_cam.origin) < 0.09 \
+				and ct.basis.z.dot(_volta_cam.basis.z) > 0.99939:
+			return
+		_volta_cam = ct
+		_volta_ms = now
 		_vis_ids = shown.keys()
 		_vis_i = 0
 	var n := clampi(_vis_ids.size() / 12 + 1, 8, 32)

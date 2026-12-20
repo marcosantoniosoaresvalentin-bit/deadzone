@@ -168,6 +168,9 @@ func process(dt: float) -> void:
 	var c: Vector2 = p.ISLAND_C
 	var d := Vector2(gp.x - c.x, gp.z - c.y)
 	if d.length() > WALL_R:
+		if d.length() > WALL_R + 1.0:
+			p.tp_n += 1             # caiu na água bem depois do gás (saiu do helicóptero no mar): o puxão até a parede
+			                        # é do jogo, não teleporte (vai na rede; a vigia dos outros não conta)
 		d = d.normalized() * WALL_R
 		gp.x = c.x + d.x
 		gp.z = c.y + d.y

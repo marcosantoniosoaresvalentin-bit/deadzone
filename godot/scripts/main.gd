@@ -608,7 +608,9 @@ func _online() -> void:
 		supply.net = mnet
 	var late := clampf(Time.get_unix_time_from_system() - float(minfo.get("t0", 0)), 0.0, 60.0)
 	if drop:
-		drop.t = late
+		# celular que terminou de carregar muito atrasado: o avião não começa já no fim da rota (o voo agora é de 34 s
+		# e o pulo forçado no fim jogava a pessoa no mar); a zona e o relógio da partida seguem o tempo de verdade
+		drop.t = minf(late, 0.6 * float(drop.total))
 	zone.t = late
 	match_t = late
 

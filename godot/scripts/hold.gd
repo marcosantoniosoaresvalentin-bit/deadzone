@@ -795,6 +795,17 @@ func _arm(sk: Skeleton3D, s: String, target: Vector3, hdir: Vector3, pole: Vecto
 func _curl(sk: Skeleton3D, s: String, amt: float, trig: bool, per: Array = []) -> void:
 	if amt <= 0.01 or not fingers:
 		return
+	# arma ou soco (sem "per"): a mão fica no mesmo formato por uns quadros, então, como em _wrap_shape, só é refeito
+	# a cada FING_EVERY quadros (no meio só copia as rotações guardadas) enquanto a força da curva não muda
+	var fr := Engine.get_process_frames()
+	var key := ""
+	if per.is_empty() and amount > 0.999:
+		key = "c" + s + ("t" if trig else "")
+		var c: Dictionary = _fcache.get(key, {})
+		if not c.is_empty() and fr - int(c.f) >= 0 and fr - int(c.f) < FING_EVERY and absf(float(c.a) - amt) < 1e-4:
+			for e in c.q:
+				sk.set_bone_pose_rotation(e[0], e[1])
+			return
 	var ih := _bone(sk, s + "Hand")
 	var ii := _bone(sk, s + "HandIndex1")
 	var ip := _bone(sk, s + "HandPinky1")
@@ -835,6 +846,13 @@ func _curl(sk: Skeleton3D, s: String, amt: float, trig: bool, per: Array = []) -
 			if fi == 1 and trig:
 				ang *= 0.3
 			_rot_global(sk, b, Quaternion(hinge, ang))
+	if key != "":
+		var q := []
+		for row in F:
+			for b in row:
+				if int(b) >= 0:
+					q.append([int(b), sk.get_bone_pose_rotation(int(b))])
+		_fcache[key] = {"f": fr, "a": amt, "q": q}
 
 ## ponta do dedo (espaço do esqueleto): o osso 4 se existir, senão a 3ª falange esticada
 func _tip(sk: Skeleton3D, f: String) -> Vector3:

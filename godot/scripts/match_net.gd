@@ -27,7 +27,8 @@ const DZModels = preload("res://scripts/models.gd")
 const DZChute = preload("res://scripts/chute.gd")
 const RA = preload("res://scripts/remote_arms.gd")
 const DIST = preload("res://scripts/distancias.gd")
-const ROOT := "dz3d/g1/m/"
+const BOTS = preload("res://scripts/bots.gd")     # a mesma regra de animação dos bots (anim_rate)
+const ROOT := "dz3d/g1/m2/"        # m2: ilha recortada (0.99.183) — versões antigas não caem na mesma partida
 const ST := ["plane", "fall", "chute", "ground", "down"]
 const VIGIA := preload("res://scripts/vigia_partida.gd")
 const ASS := preload("res://scripts/assinatura.gd")
@@ -508,7 +509,7 @@ func _peer_state(pid: String, m: Dictionary) -> void:
 		c.open(float(e.trot))
 		e.chute = c
 	elif not chute_on and e.chute != null:
-		(e.chute as Node3D).call("collapse")
+		(e.chute as Node3D).call("soltar")     # murcha e se apaga sozinho (antes ficava na cena até o fim)
 		e.chute = null
 	var sl = get_parent().get("salto")             # líder do salto: nível, seguindo, líder escolhido, velocidade
 	if sl:
@@ -517,6 +518,7 @@ func _peer_state(pid: String, m: Dictionary) -> void:
 ## alcance de desenho nas malhas de um jogador (corpo, roupas, capacete, colete, mochila e a arma na mão); refeito quando
 ## ele troca de roupa ou de equipamento (malhas novas) e quando a luneta muda o alcance
 var _alc := DIST.JOGADOR_ALCANCE
+var _quadro := 0             # contador de quadros (animação dos jogadores da rede a cada 2 ou 3 quadros)
 func _faixa_peer(e: Dictionary) -> void:
 	e["fx"] = false
 	for raiz in [e.get("model"), e.get("hand")]:
@@ -596,11 +598,19 @@ func _process(dt: float) -> void:
 	# desenho dos outros jogadores até o alcance dos jogadores (distancias.gd: 400 m, cresce com a luneta; aparece em X e
 	# some em X + 2 × margem). Só o desenho (faixa de visibilidade das malhas): a posição, a rede, os tiros (que contam com o
 	# boneco "visível") e o nome em cima continuam iguais a qualquer distância
-	var alc: float = DIST.jogador_alcance(DIST.zoom_de(get_viewport().get_camera_3d()))
+	var cam := get_viewport().get_camera_3d()
+	var zoom: float = DIST.zoom_de(cam)
+	var alc: float = DIST.jogador_alcance(zoom)
 	var nova := absf(alc - _alc) > 1.0
 	if nova:
 		_alc = alc
+	var cp: Vector3 = cam.global_position if cam else Vector3.ZERO
+	var sempre := DIST.por_q(DIST.JOGADOR_SEMPRE)
+	var fr: Array = []          # planos da câmera (só se alguém estiver de paraquedas)
+	_quadro += 1
+	var k := 0
 	for pid in peers.keys():
+		k += 1
 		var e: Dictionary = peers[pid]
 		var md: Node3D = e.model
 		var sv = null
@@ -626,11 +636,35 @@ func _process(dt: float) -> void:
 		md.visible = int(e.air) != 1 and not _gone.has(pid) and not (e.dead and now - int(e.get("dt0", now)) > 1500)    # dentro do avião (ou saiu) não aparece
 		if nova or bool(e.get("fx", true)):
 			_faixa_peer(e)
+		# animação (travadas 0.99.183): a mesma regra dos bots. Perto (ou grande na luneta) anima todo quadro, longe
+		# a cada 2 ou 3 quadros; fora da tela (além do "sempre", que segura a sombra) ou escondido, o esqueleto fica
+		# parado na última pose. Antes cada jogador da rede animava todo quadro, a qualquer distância. Só o desenho:
+		# os tiros não leem os ossos dos outros jogadores
+		var dc := md.global_position.distance_to(cp)
+		var de := dc / zoom
+		var step := 1 if de < float(DIST.JOGADOR_ANIM[0]) else (2 if de < float(DIST.JOGADOR_ANIM[1]) else 3)
+		var seen: bool = md.visible and (dc < sempre or (dc < _alc + 2.0 * DIST.JOGADOR_MARGEM and cam != null
+			and cam.is_position_in_frustum(md.global_position)))
+		var tick := _quadro + k
+		BOTS.anim_rate(e, step, dt, tick, not seen)
+		var hd = e.get("hold")
+		if hd != null and is_instance_valid(hd):
+			# braços na arma refeitos só no quadro em que a animação andou (como nos bots)
+			var adv: bool = seen and (step == 1 or tick % step == 0)
+			var st0 := int(e.get("stp", step))
+			e["stp"] = step
+			hd.skip = not adv and st0 == step
 		(e.tag as Node3D).global_position = (e.pos as Vector3) + Vector3(0, 1.3 if e.downed else 2.1, 0)
 		(e.tag as Label3D).modulate = Color(1, 0.35, 0.3) if e.downed else Color(0.4, 0.85, 1.0)
 		(e.tag as Node3D).visible = md.visible and not e.dead
 		if e.chute != null:
-			(e.chute as Node3D).call("update", dt, (e.pos as Vector3) + Vector3(0, 1.55, 0), float(e.rot), 0.0, 0.0)
+			# velame longe ou fora da tela: segue o boneco sem o balanço do tecido (lite, como nos bots)
+			var lite := de > BOTS.CHUTE_PERTO
+			if not lite:
+				if fr.is_empty() and cam != null:
+					fr = cam.get_frustum()
+				lite = not BOTS.velame_na_tela(fr, md.global_position)
+			(e.chute as Node3D).call("update", dt, (e.pos as Vector3) + Vector3(0, 1.55, 0), float(e.rot), 0.0, 0.0, lite)
 		# arma nas duas mãos, com a boca para a frente dele (remote_arms.gd)
 		var hand: MeshInstance3D = e.hand
 		hand.visible = hand.mesh != null and not e.dead and not e.downed and md.visible and int(e.air) == 0 and sv == null \

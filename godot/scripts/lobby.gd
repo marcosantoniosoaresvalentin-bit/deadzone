@@ -726,13 +726,18 @@ func _start() -> void:
 		_refresh()
 		return
 	if so and so.in_team():
-		# dono: quem da equipe não tem o mapa (ou, na Ranqueada, o nível do Passe) aparece numa pergunta
-		# (expulsar ou não), mesmo sem todos prontos
+		# dono: quem da equipe não tem o mapa (ou, na Ranqueada, o nível do Passe), ou está com outra versão do jogo,
+		# aparece numa pergunta (expulsar ou não), mesmo sem todos prontos
+		var ver := _versao_outra()
+		if _sou_velho(ver):
+			DZUI.som("negado")                     # a versão velha é a minha: não dá para expulsar ninguém por isso
+			Nuvem.aviso(self, Game.t("Seu jogo está desatualizado: a equipe já está na versão nova. Feche e abra o jogo para atualizar."))
+			return
 		var faltam := _faltam_mapa(mapa)
 		var sem_nv := _faltam_nivel() if _ranq_sel() else []
-		if not faltam.is_empty() or not sem_nv.is_empty():
+		if not faltam.is_empty() or not sem_nv.is_empty() or not ver.is_empty():
 			DZUI.som("abrir")
-			_expulsar(faltam, mapa, sem_nv)
+			_expulsar(faltam, mapa, sem_nv, ver)
 			return
 		if not so.all_ready():
 			DZUI.som("negado")
@@ -976,6 +981,12 @@ func social_changed() -> void:
 func _team_go(d: Dictionary) -> void:
 	if BANIMENTO.tela(self) != null:
 		return                                    # banido não entra com a equipe
+	if int(d.get("b", 0)) != int(Game.version.get("build", 0)):
+		# o dono está com outra versão do jogo (aviso sem "b": versão de antes da 0.99.183): versões diferentes não
+		# caem na mesma partida (cada versão tem a sua sala em match_net.gd), então fica no saguão e avisa
+		DZUI.som("negado")
+		Nuvem.aviso(self, Game.t("A equipe começou a partida, mas o dono está com outra versão do jogo. Quem estiver com a versão antiga precisa fechar e abrir o jogo para atualizar."))
+		return
 	var mp := Baixar.mapa_de(String(d.get("tab", Game.sel.tab)))
 	if mp != "" and not Baixar.ok(mp):
 		# sem o mapa não dá para entrar: fica no saguão e avisa (o dono já tinha sido avisado de quem não tem)
@@ -1068,6 +1079,32 @@ func _faltam_nivel() -> Array:
 			out.append(id)
 	return out
 
+## quem da equipe (menos eu) está com outra versão do jogo, pelo cartão ("b" = build). Cartão com a lista de mapas e
+## sem "b" é de antes da 0.99.183 (versão velha); cartão que ainda não chegou: não dá para saber, entra.
+## Versões diferentes não caem na mesma partida (cada versão tem a sua sala em match_net.gd)
+func _versao_outra() -> Array:
+	var out := []
+	var so = social.soc if social else null
+	if so == null:
+		return out
+	var eu := int(Game.version.get("build", 0))
+	for m in so.members():
+		var id := String(m)
+		if id == String(so.me):
+			continue
+		var c: Dictionary = so.card(id)
+		if c.has("mp") and int(c.get("b", 0)) != eu:
+			out.append(id)
+	return out
+
+## alguém da equipe está numa versão mais nova que a minha: quem precisa atualizar sou eu
+func _sou_velho(ids: Array) -> bool:
+	var eu := int(Game.version.get("build", 0))
+	for id in ids:
+		if int((social.soc.card(String(id)) as Dictionary).get("b", 0)) > eu:
+			return true
+	return false
+
 ## "Ana", "Ana e Bia", "Ana, Bia e Caio"
 func _nomes(ids: Array) -> String:
 	var so = social.soc
@@ -1078,15 +1115,18 @@ func _nomes(ids: Array) -> String:
 		return nomes[0] if nomes.size() == 1 else ""
 	return ", ".join(nomes.slice(0, nomes.size() - 1)) + " e " + nomes[nomes.size() - 1]
 
-## dono tocou em INICIAR e alguém da equipe não pode jogar (sem o mapa e/ou, na Ranqueada, sem o nível do Passe):
+## dono tocou em INICIAR e alguém da equipe não pode jogar (sem o mapa, com outra versão do jogo e/ou, na Ranqueada, sem o nível do Passe):
 ## mostra quem é e pergunta se expulsa da equipe
-func _expulsar(ids: Array, mapa: String, sem_nv: Array = []) -> void:
+func _expulsar(ids: Array, mapa: String, sem_nv: Array = [], ver: Array = []) -> void:
 	var so = social.soc
 	var todos: Array = []
-	for id in ids + sem_nv:
+	for id in ver + ids + sem_nv:
 		if not todos.has(id):
 			todos.append(id)
 	var linhas := PackedStringArray()
+	if not ver.is_empty():
+		linhas.append((Game.t("%s está com uma versão antiga do jogo: precisa fechar e abrir o jogo para atualizar.") if ver.size() == 1
+			else Game.t("%s estão com uma versão antiga do jogo: precisam fechar e abrir o jogo para atualizar.")) % _nomes(ver))
 	if not ids.is_empty():
 		linhas.append((Game.t("%s ainda não baixou o mapa %s.") if ids.size() == 1 else Game.t("%s ainda não baixaram o mapa %s.")) % [_nomes(ids), Baixar.nome_mapa(mapa)])
 	if not sem_nv.is_empty():
@@ -1097,6 +1137,8 @@ func _expulsar(ids: Array, mapa: String, sem_nv: Array = []) -> void:
 	var titulo := "MAPA NÃO BAIXADO"
 	if not sem_nv.is_empty():
 		titulo = "RANQUEADA BLOQUEADA" if ids.is_empty() else "NÃO DÁ PARA INICIAR"
+	if not ver.is_empty():
+		titulo = "VERSÃO DIFERENTE" if ids.is_empty() and sem_nv.is_empty() else "NÃO DÁ PARA INICIAR"
 	Nuvem.pergunta(self, titulo, "\n".join(linhas), [
 		["NÃO", "close", "dark", Callable()],
 		["EXPULSAR", "kick", "red", func():

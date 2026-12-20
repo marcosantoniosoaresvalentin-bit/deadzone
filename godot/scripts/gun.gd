@@ -783,6 +783,9 @@ var _svm_muzzle: MeshInstance3D
 var _svm_sun: DirectionalLight3D
 var _svm_warm := 0                # quadros de aquecimento que faltam (o shader do quadro fica pronto antes da 1ª mira)
 var _svm_tmp: Array = []
+var _svm_fila: Array = []         # malhas que ainda vão passar na frente da câmera do quadro (SVM_LOTE por vez)
+var _svm_q := 0                   # quadros de aquecimento já feitos
+const SVM_LOTE := 4
 
 ## olhando pela luneta agora (a câmera já está no olho)
 func scoped_view() -> bool:
@@ -857,11 +860,19 @@ func _svm_look() -> void:
 		e.adjustment_contrast = (me as Environment).adjustment_contrast
 		e.adjustment_saturation = (me as Environment).adjustment_saturation
 
-## começo da partida: desenha num quadro de 4 px a arma comum, a luneta, o silenciador e as armas com skin equipada,
-## para os shaders do quadro já ficarem prontos (sem travar na primeira mira)
+## começo da partida: desenha num quadro de 4 px a arma comum, a luneta, o silenciador, todas as armas e as armas com
+## skin equipada, para os shaders do quadro já ficarem prontos (sem travar na primeira mira). Vai em lotes de SVM_LOTE
+## malhas, cada lote 2 quadros na tela: todas de uma vez eram 350 mil triângulos e todos os shaders montados num
+## quadro só (a capa do carregamento parava)
 func _svm_warmup() -> void:
-	if _svm_tmp.is_empty():
+	if _svm_q == 0:
 		var ms: Array = [DZModels.weapon("rifle_assault_west", false), DZModels.item("luneta4"), DZModels.item("silenciador")]
+		# travadas (0.99.183): todas as armas (cada uma tem shader próprio e o quadro da luneta é outro mundo, com
+		# outra versão do shader); antes só a M4 ficava pronta e a 1ª mira com outra arma travava compilando
+		for id in DZItems.WEAPONS:
+			var bm: Mesh = DZModels.weapon(id, false)
+			if bm != null and not ms.has(bm):
+				ms.append(bm)
 		for id in DZItems.WEAPONS:
 			var sk := GunSkin.equipped(id)
 			if sk != "":
@@ -869,25 +880,36 @@ func _svm_warmup() -> void:
 				var sem: Mesh = GunSkin.weapon_mesh(id, sk, true)
 				if GunSkin.no_irons(sk) and sem != ms.back():
 					ms.append(sem)      # lendária sem mira de ferro: o modelo sem luneta também já fica carregado
-		for m in ms:
-			if m == null:
-				continue
-			var mi := MeshInstance3D.new()
-			mi.mesh = m
-			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			mi.position = Vector3(0, 0, -0.6)
-			_svm_cam.add_child(mi)
-			_svm_tmp.append(mi)
+		_svm_fila = ms.filter(func(m): return m != null)
 		_svm_cam.fov = 70.0
 		scope_vp.size = Vector2i(4, 4)
 		scope_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	_svm_warm -= 1
-	if _svm_warm <= 0:
-		for mi in _svm_tmp:
-			(mi as Node).queue_free()
-		_svm_tmp.clear()
+	_svm_q += 1
+	if _svm_q % 2 == 0:
+		return                          # o lote fica mais um quadro na tela
+	for mi in _svm_tmp:
+		(mi as Node).queue_free()
+	_svm_tmp.clear()
+	if _svm_fila.is_empty():
+		_svm_warm = 0
 		scope_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
-		scope_vp.size = Vector2i(2, 2)
+		# travadas (0.99.183): o quadro já fica do tamanho da tela (atrás da capa do carregamento) e não muda mais
+		# ao tirar a mira; antes cada mira de luneta refazia um quadro do tamanho da tela no meio da luta
+		scope_vp.size = _svm_tam()
+		return
+	for k in mini(SVM_LOTE, _svm_fila.size()):
+		var mi := MeshInstance3D.new()
+		mi.mesh = _svm_fila.pop_front()
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.position = Vector3(0, 0, -0.6)
+		_svm_cam.add_child(mi)
+		_svm_tmp.append(mi)
+
+## tamanho do quadro da luneta: a tela, na resolução 3D do jogo
+func _svm_tam() -> Vector2i:
+	var vp := get_viewport()
+	var px := Vector2(vp.size) * vp.scaling_3d_scale
+	return Vector2i(maxi(roundi(px.x), 2), maxi(roundi(px.y), 2))
 
 func _scope_view(dt: float) -> void:
 	var on := scoped_view()
@@ -897,6 +919,7 @@ func _scope_view(dt: float) -> void:
 	if cam != null and scope_vp == null:
 		_svm_make()
 		_svm_warm = 4
+		_svm_q = 0
 	if _svm_warm > 0:
 		_svm_warmup()
 		scope_lens = {}
@@ -905,7 +928,6 @@ func _scope_view(dt: float) -> void:
 		scope_lens = {}
 		if scope_vp and scope_vp.render_target_update_mode != SubViewport.UPDATE_DISABLED:
 			scope_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
-			scope_vp.size = Vector2i(2, 2)
 			_svm_gun.mesh = null
 			_svm_scope.mesh = null
 			_svm_muzzle.mesh = null
@@ -914,9 +936,7 @@ func _scope_view(dt: float) -> void:
 		scope_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 		_svm_look()
 	# o quadro do tamanho da tela, na resolução 3D do jogo
-	var vp := get_viewport()
-	var px := Vector2(vp.size) * vp.scaling_3d_scale
-	var want := Vector2i(maxi(roundi(px.x), 2), maxi(roundi(px.y), 2))
+	var want := _svm_tam()
 	if scope_vp.size != want:
 		scope_vp.size = want
 	# a arma como está na mão (skin, luneta e silenciador), com o centro da lente de trás na origem do conjunto
@@ -946,7 +966,7 @@ func _scope_view(dt: float) -> void:
 		_svm_sun.light_energy = (sun as DirectionalLight3D).light_energy
 		_svm_sun.light_color = (sun as DirectionalLight3D).light_color
 	# onde a lente aparece na tela (para o HUD)
-	var f := vp.get_visible_rect().size / Vector2(scope_vp.size)
+	var f := get_viewport().get_visible_rect().size / Vector2(scope_vp.size)
 	var gt := _svm_rig.global_transform
 	var c2 := _svm_cam.unproject_position(gt.origin) * f
 	var r2 := c2.distance_to(_svm_cam.unproject_position(gt * Vector3(lr, 0.0, 0.0)) * f)
@@ -1817,20 +1837,56 @@ func _kill_show(dist: float, kind: String) -> void:
 		kill_cb.call(dist, kind)
 
 ## tiro de outro jogador (online): o som da arma dele vindo de onde ele está
+## travadas (0.99.183): os tiros dos outros (bots e jogadores da rede) tocam num conjunto fixo de tocadores 3D
+## reaproveitados, em vez de criar e apagar um nó a cada tiro; além de 400 m (onde já não se ouvia) nem toca
+const VOZES_TIRO := 16
+var _vozes: Array = []
+var _voz_i := 0
+
 func remote_shot_sound(at: Vector3, wid: String) -> void:
 	var W: Dictionary = DZItems.WEAPONS.get(wid, {})
 	var st := _snd(String(W.get("snd", "ar")))
 	if st == null:
 		return
-	var a := AudioStreamPlayer3D.new()
+	var pitch := float(W.get("pitch", 1.0)) * randf_range(0.97, 1.03)     # sorteia sempre (mesma ordem de antes)
+	var cam := get_viewport().get_camera_3d()
+	var ouvido: Vector3 = cam.global_position if cam else at
+	var d2 := ouvido.distance_squared_to(at)
+	if d2 > 400.0 * 400.0:
+		return
+	var a := _voz(ouvido, d2)
+	if a == null:
+		return
 	a.stream = st
-	a.unit_size = 12.0
-	a.max_distance = 400.0
-	a.pitch_scale = float(W.get("pitch", 1.0)) * randf_range(0.97, 1.03)
-	get_tree().current_scene.add_child(a)
+	a.pitch_scale = pitch
 	a.global_position = at
 	a.play()
-	a.finished.connect(a.queue_free)
+
+## um tocador livre; todos ocupados: o que toca mais longe (se for mais longe que este tiro; senão este fica mudo)
+func _voz(ouvido: Vector3, d2: float) -> AudioStreamPlayer3D:
+	if _vozes.is_empty() or not is_instance_valid(_vozes[0]):
+		_vozes.clear()
+		var cena := get_tree().current_scene
+		if cena == null:
+			return null
+		for k in VOZES_TIRO:
+			var a := AudioStreamPlayer3D.new()
+			a.unit_size = 12.0
+			a.max_distance = 400.0
+			cena.add_child(a)
+			_vozes.append(a)
+	var pior: AudioStreamPlayer3D = null
+	var pior_d := d2
+	for k in VOZES_TIRO:
+		var a: AudioStreamPlayer3D = _vozes[(_voz_i + k) % VOZES_TIRO]
+		if not a.playing:
+			_voz_i = (_voz_i + k + 1) % VOZES_TIRO
+			return a
+		var dk := a.global_position.distance_squared_to(ouvido)
+		if dk > pior_d:
+			pior_d = dk
+			pior = a
+	return pior
 
 ## som da recarga em duas partes, no ritmo da mão: [fim da 1ª parte (pente saindo), começo da 2ª parte,
 ## estalo do pente encaixando] (segundos no arquivo de som)
@@ -3400,17 +3456,16 @@ func _tracer(a: Vector3, b: Vector3, strong := false) -> void:
 	var L := a.distance_to(b)
 	if L < 2.0:
 		return
+	# travadas (0.99.183): a caixa de 1 m e o material da bala são os mesmos para todos (antes: malha e material
+	# novos a cada tiro); a grossura e o comprimento vão na escala, então o risco fica igual
+	var w := 0.035 if strong else 0.018
+	var seg: float = minf(L, 9.0) if strong else minf(L, 6.0)
 	var m := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(0.035, 0.035, minf(L, 9.0)) if strong else Vector3(0.018, 0.018, minf(L, 6.0))
-	m.mesh = bm
-	var mt := StandardMaterial3D.new()
-	mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mt.albedo_color = Color(1.0, 0.85, 0.45)
-	m.material_override = mt
+	m.mesh = impacto("caixa")
+	m.material_override = impacto("bala")
+	m.scale = Vector3(w, w, seg)
 	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# o risco fica atrás da ponta (cauda), começando no cano: nada aparece atrás de quem atirou
-	var seg: float = bm.size.z
 	var holder := Node3D.new()
 	get_tree().current_scene.add_child(holder)
 	holder.add_child(m)

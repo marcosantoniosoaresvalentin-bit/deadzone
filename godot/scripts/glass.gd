@@ -12,6 +12,7 @@ const DRAW := 64.0          # pedaços de desenho
 ## até onde o vidro aparece: distancias.gd VIDRO (pela qualidade e pelo degrau da qualidade automática)
 const DIST = preload("res://scripts/distancias.gd")
 const MAX_FX := 10
+const BLAST_SHARDS := 6     # explosão: só as vidraças mais perto soltam cacos
 
 var n := 0
 var V: PackedVector3Array   # triângulos de todas as vidraças
@@ -245,18 +246,34 @@ func shoot(o: Vector3, d: Vector3, maxd: float) -> int:
 		left -= t + 0.02
 	return cnt
 
-## explosão: quebra o vidro em volta (raio R)
+## explosão: quebra o vidro em volta (raio R). Tudo junto: as mesmas vidraças quebram, mas cada pedaço do
+## mapa é redesenhado UMA vez, toca um som só (na vidraça mais perto) e só as mais perto soltam cacos
+## (antes era um redesenho, um som e uma nuvem de cacos por vidraça: tranco quando a granada caía numa fachada)
 func blast(p: Vector3, R: float) -> void:
 	var c0 := Vector2i(floori((p.x - R) / CELL), floori((p.z - R) / CELL))
 	var c1 := Vector2i(floori((p.x + R) / CELL), floori((p.z + R) / CELL))
+	var cells := {}
+	var prim: Array = []        # [distância, vidraça] das que quebraram aqui (sem as grudadas nelas)
 	for gx in range(c0.x, c1.x + 1):
 		for gz in range(c0.y, c1.y + 1):
 			var ck := Vector2i(gx, gz)
 			if not grid.has(ck):
 				continue
 			for i in (grid[ck] as PackedInt32Array):
-				if not broken[i] and cen[i].distance_to(p) < R:
-					break_pane(i, (cen[i] - p).normalized(), cen[i])
+				if not broken[i]:
+					var d := cen[i].distance_to(p)
+					if d < R:
+						_mark(i, cells)
+						prim.append([d, i])
+	if prim.is_empty():
+		return
+	for di in cells:
+		_rebuild(di)
+	prim.sort_custom(func(a, b): return float(a[0]) < float(b[0]))
+	for k in mini(prim.size(), BLAST_SHARDS):
+		var i: int = prim[k][1]
+		_shards(i, (cen[i] - p).normalized(), cen[i])
+	_sound(cen[int(prim[0][1])], -2.0 + minf(3.0, float(prim.size() - 1)))
 
 ## corpo passando (pulando pela janela, encostando): quebra o vidro na frente dele
 ## pos = pés; dir = para onde vai
@@ -282,9 +299,18 @@ func touch(pos: Vector3, dir: Vector3, height := 1.75, reach := 0.55) -> void:
 func break_pane(i: int, dir: Vector3, at: Vector3) -> void:
 	if i < 0 or broken[i]:
 		return
+	var cells := {}
+	_mark(i, cells)
+	for di in cells:
+		_rebuild(di)
+	_shards(i, dir, at)
+	_sound(cen[i])
+
+## marca a vidraça i como quebrada (e as grudadas nela na mesma janela) e junta em cells os pedaços a redesenhar
+func _mark(i: int, cells: Dictionary) -> void:
 	broken[i] = 1
 	broken_n += 1
-	var cells := {dcell[i]: true}
+	cells[dcell[i]] = true
 	# a mesma janela pode ter mais de uma vidraça (uma em cada face da parede, ou duas sobrepostas)
 	var ck := Vector2i(floori(cen[i].x / CELL), floori(cen[i].z / CELL))
 	if grid.has(ck):
@@ -296,10 +322,6 @@ func break_pane(i: int, dir: Vector3, at: Vector3) -> void:
 				broken[j] = 1
 				broken_n += 1
 				cells[dcell[j]] = true
-	for di in cells:
-		_rebuild(di)
-	_shards(i, dir, at)
-	_sound(cen[i])
 
 # ---------------- cacos e som ----------------
 ## cacos: um MultiMesh por quebra, animado aqui (cai com a gravidade, gira, quica no chão e some)
@@ -388,7 +410,7 @@ func _process_dz(dt: float) -> void:
 			_flying.erase(e)
 			_fx -= 1
 
-func _sound(p: Vector3) -> void:
+func _sound(p: Vector3, vol := -2.0) -> void:
 	if _snd.is_empty():
 		for k in 3:
 			_snd.append(load("res://assets/sfx/vidro/quebra_%d.wav" % k))
@@ -396,7 +418,7 @@ func _sound(p: Vector3) -> void:
 	a.stream = _snd[randi() % _snd.size()]
 	a.unit_size = 8.0
 	a.max_distance = 70.0
-	a.volume_db = -2.0
+	a.volume_db = vol
 	a.pitch_scale = randf_range(0.92, 1.08)
 	add_child(a)
 	a.global_position = p

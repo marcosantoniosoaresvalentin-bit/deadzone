@@ -108,13 +108,13 @@ const OBJETO_MARGEM := 15.0
 # ---------------------------------------------------------------------------------------- visão e sombras
 const RESOLUCAO := [0.7, 0.9, 1.0]                # resolução 3D (a interface fica sempre cheia)
 const VISAO := [560.0, 1200.0, 2200.0]            # fim da visão no chão
-const VISAO_AR := [2400.0, 3800.0, 3800.0]        # no avião / caindo
+const VISAO_AR := [2400.0, 3300.0, 3300.0]        # no avião / caindo (ilha menor: do caminho do avião a terra mais longe fica a ~2950 m)
 ## neblina por distância [começo, fim]: limpa até o começo e fecha de vez no fim da visão (esconde o corte sem esconder
 ## ninguém). Antes era neblina exponencial, que começa colada na câmera: na Baixa um inimigo a 200 m ficava 57% coberto e
 ## a 400 m 81%; agora até o alcance dos jogadores (400 m) a imagem fica limpa em todas as qualidades. O modo da neblina
 ## é escolhido uma vez só, quando a partida é montada (trocar o modo no meio refaz os shaders e trava).
 const NEBLINA := [[400.0, 560.0], [300.0, 1200.0], [300.0, 2200.0]]
-const NEBLINA_AR := [[500.0, 2400.0], [600.0, 3800.0], [600.0, 3800.0]]
+const NEBLINA_AR := [[500.0, 2400.0], [600.0, 3300.0], [600.0, 3300.0]]
 ## erro máximo (pontos da tela) antes de trocar para um nível mais leve do modelo
 const LOD_LIMIAR := [6.0, 2.0, 0.7]
 ## sombra do sol: 0 = sem; Média uma faixa só, perto; Alta duas faixas

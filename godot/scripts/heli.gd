@@ -348,7 +348,8 @@ func _crush() -> void:
 			return false
 		if absf(q.x) < 1.75 and q.y > -2.2 and q.y < 3.7 and q.z > -1.6 and q.z < 7.1:
 			return true
-		return absf(q.x) < 1.15 and q.y > -1.2 and q.y < 3.8 and q.z > -7.4 and q.z < -1.0, true)
+		return absf(q.x) < 1.15 and q.y > -1.2 and q.y < 3.8 and q.z > -7.4 and q.z < -1.0, true,
+		maxf(8.5, Vector2(rc.x, rc.z).length() + rr + absf(rc.y) + 1.4) + 1.0)   # alcance: cantos das caixas (8,4 m) ou a ponta do rotor
 
 func hit_vel() -> Vector3:
 	return _pre_v

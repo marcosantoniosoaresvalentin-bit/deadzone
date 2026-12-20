@@ -22,12 +22,13 @@ const DA_PARTIDA := {
 	"res://scripts/money_bag.gd": ["_mats", "_texs"],
 	"res://scripts/chute.gd": ["_mesh", "_tex"],
 	"res://scripts/steps.gd": ["_snd", "_last"],
-	"res://scripts/shield.gd": ["_snd", "_skins"],
+	"res://scripts/shield.gd": ["_snd", "_skins", "_geo_cache", "_intact", "_legs_mesh"],   # + malhas prontas das placas
 	"res://scripts/mochila_fis.gd": ["_picks"],
 	"res://scripts/pneus.gd": ["_f_mesh"],
 	"res://scripts/bots.gd": ["_fem_low"],
 	"res://scripts/veh_parts.gd": ["_wheels"],
 	"res://scripts/models.gd": ["_cache"],        # malhas das armas e itens do chão (o saguão monta as dele de novo)
+	"res://scripts/drop.gd": ["_hubs"],           # eixos das hélices do avião (seguram as malhas dele)
 }
 const MAX_FOTOS := 24
 const RECOLHE_QUADRO := 6       # pedidos sem dono soltos por quadro (soltar muita coisa de uma vez também engasga)

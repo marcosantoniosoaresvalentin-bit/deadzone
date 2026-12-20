@@ -8,9 +8,11 @@ extends Node3D
 const PLANE_SCENE := "res://assets/vehicles/plane.glb"
 const ALT := 700.0                       # altura do voo (m)
 const SPEED := 90.0                      # m/s
-const CENTER := Vector2(-19.0, -31.0)    # centro da ilha
-const RADIUS := 1650.0                   # raio da ilha
-const MARGIN := 300.0                    # começa e termina sobre o mar
+## ilha recortada (0.99.183): o avião cruza só a ilha que sobrou, sem ficar voando sobre o mar
+const CENTER := Vector2(-60.0, 60.0)     # meio da terra que sobrou
+const RADIUS := 1350.0                   # raio da ilha (o continente vai até ~1400 m daqui)
+const MARGIN := 200.0                    # começa e termina sobre o mar
+const OFFSET := 0.30                     # quanto a reta pode passar fora do meio (fração do raio)
 
 var dir := Vector2(0, 1)                 # direção do voo (x, z)
 var start := Vector2.ZERO
@@ -23,6 +25,26 @@ var player
 var player_in := false
 var alt := ALT                           # altura do voo (o airdrop passa mais baixo)
 var skin := ""                           # skin do avião (veh_skin.gd); vazio = pintura original
+## eixo de cada hélice já calculado (malha da hélice -> [transformação, centro]): o airdrop monta o mesmo avião de novo
+## e o cálculo lia os vértices da placa de vídeo no meio da partida (memoria.gd solta na volta ao saguão)
+static var _hubs := {}
+
+## tela de carregamento (aquecer.gd): os materiais originais do avião. Com skin no avião da partida eles não aparecem
+## no começo, e o airdrop (sempre com a pintura original) montava esses shaders no meio da partida
+static func aquecer_mats() -> Array:
+	var out: Array = []
+	var ps: PackedScene = load(PLANE_SCENE)
+	if ps == null:
+		return out
+	var m := ps.instantiate()
+	for mi in m.find_children("*", "MeshInstance3D", true, false):
+		var me: Mesh = (mi as MeshInstance3D).mesh
+		if me:
+			for i in me.get_surface_count():
+				if me.surface_get_material(i):
+					out.append(me.surface_get_material(i))
+	m.free()
+	return out
 
 ## sorteia o caminho e põe o jogador dentro
 func setup(p, seed := -1) -> void:
@@ -35,7 +57,7 @@ func setup(p, seed := -1) -> void:
 	var ang := rng.randf() * TAU
 	dir = Vector2(sin(ang), cos(ang))
 	var perp := Vector2(-dir.y, dir.x)
-	start = CENTER - dir * (RADIUS + MARGIN) + perp * rng.randf_range(-0.35, 0.35) * RADIUS
+	start = CENTER - dir * (RADIUS + MARGIN) + perp * rng.randf_range(-OFFSET, OFFSET) * RADIUS
 	total = 2.0 * (RADIUS + MARGIN) / SPEED
 	_build()
 	if player:
@@ -113,6 +135,14 @@ func _build() -> void:
 ## A média dos vértices ficava ~3,5 cm fora (o miolo não é simétrico) e a hélice girava torta; o centro da
 ## caixa (AABB) é pior ainda (3 pás não fazem uma caixa centrada).
 func _hub(mesh: Mesh, xf: Transform3D) -> Vector3:
+	var c = _hubs.get(mesh)
+	if c is Array and (c[0] as Transform3D).is_equal_approx(xf):
+		return c[1]
+	var r := _hub_calc(mesh, xf)
+	_hubs[mesh] = [xf, r]
+	return r
+
+func _hub_calc(mesh: Mesh, xf: Transform3D) -> Vector3:
 	var P := PackedVector3Array()
 	for si in mesh.get_surface_count():
 		for p in mesh.surface_get_arrays(si)[Mesh.ARRAY_VERTEX] as PackedVector3Array:

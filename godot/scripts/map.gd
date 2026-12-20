@@ -219,7 +219,11 @@ func _sea() -> void:
 	add_child(floor)
 
 ## altura do chão (terreno, rua, telhado) num ponto: raio de cima para baixo
+var _gq: PhysicsRayQueryParameters3D = null      # um só, reaproveitado (antes: um objeto novo a cada chamada)
 func ground(x: float, z: float, from_y := 400.0) -> float:
-	var q := PhysicsRayQueryParameters3D.create(Vector3(x, from_y, z), Vector3(x, -30, z))
-	var r := get_world_3d().direct_space_state.intersect_ray(q)
+	if _gq == null:
+		_gq = PhysicsRayQueryParameters3D.new()      # mesma coisa do create(): todas as camadas, sem exceções
+	_gq.from = Vector3(x, from_y, z)
+	_gq.to = Vector3(x, -30, z)
+	var r := get_world_3d().direct_space_state.intersect_ray(_gq)
 	return (r.position as Vector3).y if r else 0.0

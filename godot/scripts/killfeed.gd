@@ -61,7 +61,7 @@ func weapon_icon(w: String) -> Texture2D:
 func warm() -> void:
 	for i in PICS:
 		pic(i)
-	for w in ["soco", "veiculo"] + preload("res://scripts/items.gd").WEAPONS.keys():
+	for w in ["soco", "veiculo", "granada", "molotov"] + preload("res://scripts/items.gd").WEAPONS.keys():
 		weapon_icon(String(w))
 
 func add(k: Dictionary, v: Dictionary, w: String, knock: bool) -> void:

@@ -24,6 +24,17 @@ var yaw_ := 0.0
 var turn := 0.0
 var dive := 0.0
 var _drift := Vector3.ZERO
+## travadas (0.99.183): nomes prontos (texto virava nome novo a cada chamada), o "aberto" só vai até encher e o
+## resto só é mandado quando muda ou quando o velame está perto e na tela (bots longe: só a posição)
+const U_T := &"uT"
+const U_OPEN := &"uOpen"
+const U_TURN := &"uTurn"
+const U_DIVE := &"uDive"
+var _cheio := false       # já encheu: "uOpen" ficou em 1 e não precisa mais ir
+var _env := false         # uT/uTurn/uDive estão em dia no material (perto); longe deixa de mandar
+var _turn_env := 0.0
+var _dive_env := 0.0
+var solto := false        # ninguém guarda mais este velame: se apaga sozinho quando acabar de murchar
 
 func _ready() -> void:
 	if _mesh == null:
@@ -56,6 +67,7 @@ func _ready() -> void:
 		mats.append(sm)
 	add_child(mi)
 	visible = false
+	set_process(false)        # só anima sozinho murchando (collapse liga, o fim desliga)
 
 ## cores do velame (a = faixas, b = fundo)
 func colors(a: Color, b: Color) -> void:
@@ -81,9 +93,23 @@ func skin(id: String) -> void:
 		(m as ShaderMaterial).set_shader_parameter("line_col", lc)
 		(m as ShaderMaterial).set_shader_parameter("fx", float(VS.CHUTE_FX.get(id, 0.0)))
 
-func _param(n: String, v: float) -> void:
+func _param(n: StringName, v: float) -> void:
 	for m in mats:
 		(m as ShaderMaterial).set_shader_parameter(n, v)
+
+## bots: o velame some de longe (lá ele já é um ou dois pontos na tela; o boneco some bem antes)
+func alcance(fim: float) -> void:
+	for c in get_children():
+		if c is MeshInstance3D:
+			(c as MeshInstance3D).visibility_range_end = fim
+			(c as MeshInstance3D).visibility_range_end_margin = 60.0
+
+## quem criou não guarda mais este velame: murcha e se apaga sozinho no fim (antes ficava na cena até acabar a partida)
+func soltar() -> void:
+	solto = true
+	collapse()
+	if state == 0:
+		queue_free()
 
 func open(heading: float) -> void:
 	state = 1
@@ -94,7 +120,9 @@ func open(heading: float) -> void:
 	pv = 0.0
 	yaw_ = heading
 	visible = true
-	_param("uOpen", 0.0)
+	_cheio = false
+	_env = false
+	_param(U_OPEN, 0.0)
 
 ## pousou: o velame murcha e cai para a frente
 func collapse() -> void:
@@ -103,6 +131,7 @@ func collapse() -> void:
 	state = 2
 	gone = 0.0
 	_drift = Basis(Vector3.UP, yaw_) * Vector3(0, -2.2, 3.0)
+	set_process(true)
 
 ## murchando (depois de pousar): anima sozinho
 func _process(dt: float) -> void:
@@ -110,23 +139,29 @@ func _process(dt: float) -> void:
 		return
 	t += dt
 	gone += dt
-	_param("uT", t)
-	_param("uOpen", maxf(0.0, 1.0 - gone * 1.3))
+	_param(U_T, t)
+	_param(U_OPEN, maxf(0.0, 1.0 - gone * 1.3))
 	global_position += _drift * dt
 	rotation.x = lerpf(rotation.x, 1.2, minf(1.0, dt * 1.8))
 	if gone > 1.1:
 		state = 0
 		visible = false
+		set_process(false)
+		if solto:
+			queue_free()
 
 ## pos = ombro do jogador; heading = para onde ele vai; side/fwd = analógico (-1..1)
-func update(dt: float, pos: Vector3, heading: float, side: float, fwd: float) -> void:
+## lite = velame longe ou fora da tela (bots): segue e inclina igual, só não manda o balanço do tecido ao material
+func update(dt: float, pos: Vector3, heading: float, side: float, fwd: float, lite := false) -> void:
 	if state != 1:
 		return
 	t += dt
-	_param("uT", t)
 	opening += dt
-	var o := 1.0 - exp(-opening * 3.2) * cos(opening * 7.5) if opening < 1.6 else 1.0
-	_param("uOpen", maxf(0.0, o))
+	if not _cheio:
+		# enchendo (1,6 s): vai sempre, perto ou longe; cheio fica em 1 e não precisa mandar de novo
+		var o := 1.0 - exp(-opening * 3.2) * cos(opening * 7.5) if opening < 1.6 else 1.0
+		_param(U_OPEN, maxf(0.0, o))
+		_cheio = opening >= 1.6
 	# molas: inclinação lateral (curva), arfagem (mergulho/freio) e direção com atraso
 	var tr := side * 0.5
 	var tp := 0.14 * maxf(fwd, 0.0) - 0.18 * maxf(-fwd, 0.0)
@@ -137,7 +172,16 @@ func update(dt: float, pos: Vector3, heading: float, side: float, fwd: float) ->
 	yaw_ += angle_difference(yaw_, heading) * minf(1.0, dt * 3.5)
 	turn += (-side - turn) * minf(1.0, dt * 4.0)      # o lado de dentro da curva freia (no velame, +X é a esquerda)
 	dive += (maxf(fwd, 0.0) - dive) * minf(1.0, dt * 3.0)
-	_param("uTurn", turn)
-	_param("uDive", dive)
+	if lite:
+		_env = false
+	else:
+		_param(U_T, t)
+		if not _env or absf(turn - _turn_env) > 0.002:
+			_param(U_TURN, turn)
+			_turn_env = turn
+		if not _env or absf(dive - _dive_env) > 0.002:
+			_param(U_DIVE, dive)
+			_dive_env = dive
+		_env = true
 	global_position = pos
 	rotation = Vector3(pitch, yaw_, roll)

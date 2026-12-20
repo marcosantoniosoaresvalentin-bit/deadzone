@@ -76,6 +76,13 @@ func setup(h) -> void:
 	listc.draw.connect(_draw_list)
 	add_child(listc)
 	visible = false
+	# recorte (_used) de todos os ícones do loot já no carregamento: o get_image() de cada ícone lê a textura de
+	# volta da placa de vídeo e dava um tranco na primeira vez que a mochila abria (o keep.gd já segura os ícones)
+	for f in ResourceLoader.list_directory("res://assets/icons/loot"):
+		if f.ends_with(".png"):
+			var t := load("res://assets/icons/loot/" + f) as Texture2D
+			if t:
+				_used(t)
 
 # ---------------- abrir / fechar ----------------
 func open(on: bool) -> void:

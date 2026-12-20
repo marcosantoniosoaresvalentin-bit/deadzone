@@ -12,6 +12,7 @@ extends Node3D
 
 const DZChute = preload("res://scripts/chute.gd")
 const DZSteps = preload("res://scripts/steps.gd")
+const ZONA_C := Vector2(-19.0, -31.0)     # centro da ilha (o mesmo CENTER de zone.gd)
 const DZItems = preload("res://scripts/items.gd")
 const HOLD = preload("res://scripts/hold.gd")
 const DZModels = preload("res://scripts/models.gd")
@@ -151,9 +152,21 @@ func _faixa_bot(b: Dictionary, dc: float) -> void:
 			(g as GeometryInstance3D).visibility_range_end = D.fim_godot(_alc, D.JOGADOR_MARGEM)
 
 ## anima o boneco a cada "step" quadros (com o tempo somado, então o ritmo é o mesmo)
-func _anim_rate(b: Dictionary, step: int, dt: float, i: int) -> void:
+func _anim_rate(b: Dictionary, step: int, dt: float, i: int, parado := false) -> void:
+	anim_rate(b, step, dt, _frame + i, parado)
+
+## a regra de animação dos bonecos, a mesma para os bots e os jogadores da rede (match_net.gd):
+## tick = contador de quadros + o número do boneco (assim eles não avançam todos no mesmo quadro)
+static func anim_rate(b: Dictionary, step: int, dt: float, tick: int, parado := false) -> void:
 	var ap := b.ap as AnimationPlayer
 	if ap == null:
+		return
+	if parado:
+		# esqueleto parado na última pose: o tocador fica ligado (desligar e religar refaz os caches dele) e
+		# volta a andar sozinho quando o boneco aparece de novo
+		if ap.callback_mode_process != AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL:
+			ap.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+		b.adt = 0.0
 		return
 	if step <= 1:
 		if ap.callback_mode_process != AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE:
@@ -164,7 +177,7 @@ func _anim_rate(b: Dictionary, step: int, dt: float, i: int) -> void:
 		ap.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 		b.adt = 0.0
 	b.adt = float(b.get("adt", 0.0)) + dt
-	if (_frame + i) % step == 0:
+	if tick % step == 0:
 		if ap.active:
 			ap.advance(float(b.adt))
 		b.adt = 0.0
@@ -244,6 +257,11 @@ func spawn_in_plane(n: int, d, seed := -1) -> void:
 			b.tj = rng.randf_range(0.3, 0.6) * d.total
 			var p2: Vector3 = d.pos_at(b.tj)
 			b.land = Vector2(p2.x, p2.z)
+			# nunca no mar (ilha menor): anda na direção do centro da ilha até a terra (sem sortear nada a mais)
+			for i in 60:
+				if (DZSteps.code_at(b.land.x, b.land.y) & 15) != 12:
+					break
+				b.land = b.land.move_toward(ZONA_C, 40.0)
 		b.open_h = rng.randf_range(120.0, 220.0)
 		b.home = b.land
 		b.chute_col = CHUTE_COLORS[k % CHUTE_COLORS.size()]
@@ -321,6 +339,7 @@ func _tick(dt: float) -> void:
 	# zoom da mira: com a luneta o inimigo longe aparece grande, então conta como se estivesse mais perto
 	var zoom := _zoom_agora(cam)
 	var sempre := D.por_q(D.JOGADOR_SEMPRE)
+	_fr = cam.get_frustum() if cam else []
 	for i in list.size():
 		var b: Dictionary = list[i]
 		if b.has("fl"):
@@ -342,9 +361,12 @@ func _tick(dt: float) -> void:
 		var step := 1 if de < float(D.JOGADOR_ANIM[0]) else (2 if de < float(D.JOGADOR_ANIM[1]) else 3)
 		if dbg_step > 0:
 			step = dbg_step
-		_anim_rate(b, step, dt, i)
 		# na tela (até onde aparece) anima; fora da tela e longe: sem animação
 		var seen := dc < sempre or (dc < _alc + 2.0 * D.JOGADOR_MARGEM and cam != null and cam.is_position_in_frustum(n0.global_position))
+		# travadas (0.99.183): dentro do avião (escondido) ou caindo/no paraquedas fora da tela o esqueleto não anda
+		# (a queda e o pouso não leem os ossos); antes os ~99 bots animavam o voo inteiro sem ninguém ver
+		var parado: bool = b.st == "plane" or (not seen and (b.st == "fall" or b.st == "chute"))
+		_anim_rate(b, step, dt, i, parado)
 		if b.ap:
 			(b.ap as AnimationPlayer).active = seen or b.st != "ground"
 		if b.has("lod"):
@@ -387,10 +409,13 @@ func _tick(dt: float) -> void:
 					b.st = "fall"
 					b.gy = world.ground(b.land.x, b.land.y)
 					_anim(b, "FreeFall")
+					if b.ap:
+						(b.ap as AnimationPlayer).advance(0.0)     # aparece já na pose de queda
 			"fall":
 				_fall(b, dt)
 			"chute":
-				_glide(b, dt)
+				# longe (ou fora da tela) o velame só segue o boneco, sem o balanço do tecido
+				_glide(b, dt, de > CHUTE_PERTO or not _velame_na_tela(n0.global_position))
 			_:
 				_walk(b, dt)
 
@@ -412,13 +437,47 @@ func _fall(b: Dictionary, dt: float) -> void:
 		var c: Node3D = DZChute.new()
 		c.scale = Vector3.ONE * 0.82
 		add_child(c)
+		c.alcance(CHUTE_ALCANCE)
 		var cc: Array = b.get("chute_col", CHUTE_COLORS[int(b.i) % CHUTE_COLORS.size()])
 		c.colors(cc[0], cc[1])
 		c.open(n.rotation.y)
 		b.chute = c
 		_anim(b, "ChuteHang")
 
-func _glide(b: Dictionary, dt: float) -> void:
+const CHUTE_PERTO := 150.0      # até aqui (e na tela) o tecido do velame balança; longe só segue o boneco
+var _fr: Array = []             # planos da câmera neste quadro
+
+## o velame (uns 4 m acima do ombro, raio ~6,5 m) aparece na tela? (os planos da câmera apontam para fora)
+func _velame_na_tela(p: Vector3) -> bool:
+	return velame_na_tela(_fr, p)
+
+## o velame (uns 4 m acima de quem está pendurado) aparece nos planos da câmera fr? (também para match_net.gd)
+static func velame_na_tela(fr: Array, p: Vector3) -> bool:
+	var c := p + Vector3(0, 4.0, 0)
+	for pl in fr:
+		if (pl as Plane).distance_to(c) > 6.5:
+			return false
+	return true
+const CHUTE_ALCANCE := 1200.0   # velame dos bots some daqui em diante (1 ou 2 pontos na tela; o boneco some em ~425 m)
+var _gq: PhysicsRayQueryParameters3D = null
+
+## chão logo abaixo de quem está no paraquedas: raio curto (de 1 m acima até 5 cm abaixo), reaproveitado.
+## Dá o mesmo pouso do raio comprido até o fundo do mar (o primeiro chão que ele achava é este mesmo; só pousa
+## quando o chão está a 2 cm do pé), sem varrer 200 m de mapa nem criar um objeto novo por bot a cada quadro
+func _chao_pe(p: Vector3) -> float:
+	if not (world is DZMap):
+		return world.ground(p.x, p.z, p.y + 1.0)
+	if _gq == null:
+		_gq = PhysicsRayQueryParameters3D.new()
+	_gq.from = p + Vector3(0, 1.0, 0)
+	_gq.to = p - Vector3(0, 0.05, 0)
+	var r := world.get_world_3d().direct_space_state.intersect_ray(_gq)
+	if r:
+		return (r.position as Vector3).y
+	# sem chão nenhum embaixo (não acontece no mapa: o fundo do mar segura): o raio comprido de sempre decide
+	return world.ground(p.x, p.z, p.y + 1.0) if p.y <= 0.02 else -INF
+
+func _glide(b: Dictionary, dt: float, lite := false) -> void:
 	_follow_land(b)
 	var n: Node3D = b.n
 	var p := Vector2(n.position.x, n.position.z)
@@ -432,8 +491,8 @@ func _glide(b: Dictionary, dt: float) -> void:
 	var side := clampf(angle_difference(n.rotation.y, atan2(to.x, to.y)) * 0.8, -1.0, 1.0) if dist > 2.0 else 0.0
 	_anim(b, "ChuteL" if side < -0.5 else ("ChuteR" if side > 0.5 else "ChuteHang"))
 	if b.chute:
-		(b.chute as Node3D).call("update", dt, n.position + Vector3(0, 1.55, 0), n.rotation.y, side, 0.0)
-	var gy: float = world.ground(n.position.x, n.position.z, n.position.y + 1.0)
+		(b.chute as Node3D).call("update", dt, n.position + Vector3(0, 1.55, 0), n.rotation.y, side, 0.0, lite)
+	var gy := _chao_pe(n.position)
 	if n.position.y <= gy + 0.02:
 		n.position.y = gy
 		if b.chute:
@@ -1370,7 +1429,7 @@ func apply_snapshot(d: Dictionary, anims: Array) -> void:
 				b.dead = true
 				alive -= 1
 				if b.chute:
-					(b.chute as Node3D).call("collapse")
+					(b.chute as Node3D).call("soltar")
 					b.chute = null
 				if b.wm != null:
 					(b.wm as Node3D).visible = false
@@ -1468,42 +1527,64 @@ func give_up() -> void:
 func _puppet_tick(dt: float) -> void:
 	var cam := get_viewport().get_camera_3d()
 	var cp: Vector3 = cam.global_position if cam else Vector3.ZERO
-	_zoom_agora(cam)
+	var zoom := _zoom_agora(cam)
 	var sempre := D.por_q(D.JOGADOR_SEMPRE)
-	for b in list:
+	_fr = cam.get_frustum() if cam else []
+	for i in list.size():
+		var b: Dictionary = list[i]
 		if b.has("fl"):
+			_anim_rate(b, 1, dt, i)
 			_fling_tick(b, dt)
 			continue
 		if b.dead:
+			_anim_rate(b, 1, dt, i)
 			_vanish_tick(b)
 			continue
 		if b.st == "plane" or not b.has("tp"):
+			if b.st == "plane":
+				_anim_rate(b, 1, dt, i, true)       # escondido no avião: esqueleto parado
 			continue
 		var n: Node3D = b.n
 		n.global_position = n.global_position.lerp(b.tp, minf(1.0, dt * 8.0))
 		n.rotation.y = lerp_angle(n.rotation.y, float(b.tr), minf(1.0, dt * 10.0))
 		var dc := n.global_position.distance_to(cp)
 		_faixa_bot(b, dc)
+		# travadas (0.99.183): a mesma cadência do dono da partida (antes cada marionete animava todo quadro a qualquer
+		# distância): perto todo quadro, longe a cada 2 ou 3; caindo/no paraquedas fora da tela, esqueleto parado
+		var de := dc / zoom
+		var step := 1 if de < float(D.JOGADOR_ANIM[0]) else (2 if de < float(D.JOGADOR_ANIM[1]) else 3)
+		if dbg_step > 0:
+			step = dbg_step
+		var seen := dc < sempre or (dc < _alc + 2.0 * D.JOGADOR_MARGEM and cam != null and cam.is_position_in_frustum(n.global_position))
+		_anim_rate(b, step, dt, i, not seen and (b.st == "fall" or b.st == "chute"))
 		if b.ap:
-			(b.ap as AnimationPlayer).active = b.st != "ground" or dc < sempre \
-				or (dc < _alc + 2.0 * D.JOGADOR_MARGEM and cam != null and cam.is_position_in_frustum(n.global_position))
+			(b.ap as AnimationPlayer).active = b.st != "ground" or seen
 		# paraquedas
 		if b.st == "chute" and b.chute == null:
 			var c: Node3D = DZChute.new()
 			c.scale = Vector3.ONE * 0.82
 			add_child(c)
+			c.alcance(CHUTE_ALCANCE)
 			var cc: Array = b.get("chute_col", CHUTE_COLORS[int(b.i) % CHUTE_COLORS.size()])
 			c.colors(cc[0], cc[1])
 			c.open(n.rotation.y)
 			b.chute = c
 		elif b.st != "chute" and b.chute != null:
-			(b.chute as Node3D).call("collapse")
+			(b.chute as Node3D).call("soltar")
 			b.chute = null
 		if b.chute != null:
-			(b.chute as Node3D).call("update", dt, n.position + Vector3(0, 1.55, 0), n.rotation.y, 0.0, 0.0)
+			(b.chute as Node3D).call("update", dt, n.position + Vector3(0, 1.55, 0), n.rotation.y, 0.0, 0.0,
+				de > CHUTE_PERTO or not _velame_na_tela(n.global_position))
 		if b.st == "ground":
+			# braços na arma refeitos só no quadro em que a animação dele andou (como no dono)
+			var ap := b.ap as AnimationPlayer
+			var adv: bool = ap != null and ap.active and (step == 1 or (_frame + i) % step == 0)
+			var st0 := int(b.get("stp", step))
+			b.stp = step
+			_hold_skip(b, not adv and st0 == step)
 			_hold(b, dt, dc, b.tgt != null)
 		else:
+			_hold_skip(b, false)
 			_hold(b, dt, 1e9, false)
 		# tiros do bot: som e traçante
 		var s := int(b.get("shots", 0))
@@ -1687,7 +1768,7 @@ func fling(b: Dictionary, v: Vector3, dmg := 0.0, by = "veiculo") -> void:
 		return
 	var n: Node3D = b.n
 	if b.chute:
-		(b.chute as Node3D).call("collapse")
+		(b.chute as Node3D).call("soltar")
 		b.chute = null
 	# chão e paredes sem contar os veículos (o corpo passa por cima do capô em vez de "pousar" nele)
 	var ex := []

@@ -3,19 +3,21 @@
 importer="2d_array_texture"
 type="CompressedTexture2DArray"
 uid="uid://chs4nkq1qkme1"
-path="res://.godot/imported/predios_array.png-4da83e0af401d771ccda5cf188417387.ctexarray"
+path.s3tc="res://.godot/imported/predios_array.png-4da83e0af401d771ccda5cf188417387.s3tc.ctexarray"
+path.etc2="res://.godot/imported/predios_array.png-4da83e0af401d771ccda5cf188417387.etc2.ctexarray"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://map/tex/predios_array.png"
-dest_files=["res://.godot/imported/predios_array.png-4da83e0af401d771ccda5cf188417387.ctexarray"]
+dest_files=["res://.godot/imported/predios_array.png-4da83e0af401d771ccda5cf188417387.s3tc.ctexarray", "res://.godot/imported/predios_array.png-4da83e0af401d771ccda5cf188417387.etc2.ctexarray"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

@@ -158,7 +158,13 @@ func _kicks(dt: float) -> void:
 			if b.dead:
 				continue
 			var n: Node3D = b.n
-			_near("b%d" % int(b.i), n.global_position, p, dt)
+			var at := n.global_position
+			if absf(at.x - p.x) > 2.5 or absf(at.z - p.z) > 2.5 or absf(at.y - p.y) > 2.5:
+				# longe (quase todos): sem montar o nome do bot a cada quadro (o mesmo teste de _near)
+				if not _seen.is_empty():
+					_seen.erase(_bid(int(b.i)))
+				continue
+			_near(_bid(int(b.i)), at, p, dt)
 	var mn = main.get("mnet")
 	if mn:
 		for dct in [mn.get("peers"), mn.get("foes")]:
@@ -171,6 +177,13 @@ func _kicks(dt: float) -> void:
 				var md = e.get("model")
 				if md is Node3D and is_instance_valid(md):
 					_near("p" + str(pid), (md as Node3D).global_position, p, dt)
+
+## nome de cada bot ("b" + número), montado uma vez só
+static var _bids := PackedStringArray()
+static func _bid(i: int) -> String:
+	while _bids.size() <= i:
+		_bids.append("b%d" % _bids.size())
+	return _bids[i]
 
 ## bots e jogadores online: a velocidade sai da posição de um quadro para o outro (suavizada)
 func _near(id: String, at: Vector3, p: Vector3, dt: float) -> void:

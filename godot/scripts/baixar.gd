@@ -24,6 +24,10 @@ signal mudou(id: String)      # entrou na fila, começou, terminou, deu erro ou 
 
 const URL := "https://github.com/marcosantoniosoaresvalentin-bit/deadzone/releases/download/godot-conteudo/"
 const MAN := "conteudo.json"
+## no servidor o manifesto é conteudo2.json desde a 0.99.183 (ilha recortada): o conteudo.json do servidor ficou
+## congelado na 0.99.182, e o jogo velho (que lê ele) nunca recebe o mapa novo (misturar mapas na mesma partida dá
+## zona, bots e chão diferentes). Daqui para frente a guarda "manifesto mais novo que o jogo" protege as próximas.
+const MAN_SERVIDOR := "conteudo2.json"
 const DIR := "user://conteudo"
 const MAPAS := {"br": "mapa:ilha", "sq": "mapa:ilha", "du": "mapa:ilha"}    # aba do modo -> mapa (treino: no APK)
 const NOME_MAPA := {"mapa:ilha": "Ilha Zona Morta"}
@@ -156,6 +160,10 @@ static func ok(id: String) -> bool:
 	else:
 		var c := String((man[id] as Dictionary).get("c", ""))
 		r = c == "" or FileAccess.file_exists(c) or ResourceLoader.exists(c)
+		# mapa velho não serve: a ilha mudou e todos da partida precisam do mesmo chão (zona, avião e
+		# terreno são calculados em cada celular) -> pede para baixar a versão nova antes de jogar
+		if r and id.begins_with("mapa:") and desatualizado(id):
+			r = false
 	_ok[id] = r
 	return r
 
@@ -271,9 +279,18 @@ static func _emite(id: String) -> void:
 	if _no and is_instance_valid(_no):
 		_no.mudou.emit(id)
 
+## build deste jogo (lido do arquivo: Game.version só é preenchido depois de ligar())
+static func _meu_build() -> int:
+	var d = _json("res://version.json")
+	return int(d.get("build", 0)) if d is Dictionary else 0
+
 static func _le_manifesto() -> void:
 	var best = null
+	var meu := _meu_build()
 	for d in [_json("res://" + MAN), _manifesto_salvo()]:
+		# manifesto de uma versão mais nova do jogo fica para quando a atualização chegar
+		if d is Dictionary and meu > 0 and int(d.get("v", 0)) > meu:
+			continue
 		if d is Dictionary and d.get("itens") is Dictionary and (best == null or int(d.get("v", 0)) > int(best.get("v", 0))):
 			best = d
 	if best:
@@ -442,7 +459,7 @@ func _pede_manifesto() -> void:
 	_http.timeout = 12.0
 	add_child(_http)
 	_http.request_completed.connect(_ao_manifesto)
-	if _http.request(base_url + MAN + "?t=%d" % int(Time.get_unix_time_from_system())) != OK:
+	if _http.request(base_url + MAN_SERVIDOR + "?t=%d" % int(Time.get_unix_time_from_system())) != OK:
 		_http.queue_free()
 		_http = null
 
@@ -453,6 +470,12 @@ func _ao_manifesto(result: int, code: int, _h: PackedStringArray, body: PackedBy
 		return
 	var d = JSON.parse_string(body.get_string_from_utf8())
 	if not (d is Dictionary and d.get("itens") is Dictionary) or int(d.get("v", 0)) < man_v:
+		return
+	# conteúdo de uma versão mais nova do jogo (o CI sobe o conteúdo antes da atualização): espera a
+	# atualização chegar, senão este jogo velho pegaria o mapa novo
+	var meu := _meu_build()
+	if meu > 0 and int(d.get("v", 0)) > meu:
+		_man_ok = _agora()
 		return
 	_man_ok = _agora()
 	man = d.itens

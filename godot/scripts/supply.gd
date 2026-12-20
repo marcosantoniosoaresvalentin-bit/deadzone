@@ -59,7 +59,7 @@ func setup(m) -> void:
 
 ## bateria do pager (0..100): descarrega com o relógio da zona (igual em todos os aparelhos) e acaba quando a
 ## 4ª zona termina de fechar — o fim da partida é decidido no que cada um juntou, sem pedido de última hora
-const DRAIN_T := 870.0          # segundos de partida até 0% (START + 4 esperas + 4 fechamentos da zona)
+const DRAIN_T := 830.0          # segundos de partida até 0% (START + 4 esperas + 4 fechamentos da zona)
 const LOW := 15                 # bateria fraca (aviso)
 func battery() -> int:
 	var z = main.get("zone") if main else null

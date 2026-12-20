@@ -95,12 +95,15 @@ jobs:
           godot --headless --export-pack "Android" "$W/tudo.pck" 2>&1 | tail -3
           test -f "$W/tudo.pck"
           ls -la "$W/tudo.pck"
-          curl -fsSL -o "$W/conteudo_antigo.json" "https://github.com/${{ github.repository }}/releases/download/godot-conteudo/conteudo.json" || echo "sem manifesto no servidor (primeira vez): todos os pacotes sobem"
+          # o manifesto do servidor é conteudo2.json desde a 0.99.183; o conteudo.json de lá fica congelado para o jogo
+          # velho (que lê ele) nunca pegar o mapa novo. Na 1ª vez o antigo vem do conteudo.json (pacotes iguais não sobem de novo)
+          curl -fsSL -o "$W/conteudo_antigo.json" "https://github.com/${{ github.repository }}/releases/download/godot-conteudo/conteudo2.json" || curl -fsSL -o "$W/conteudo_antigo.json" "https://github.com/${{ github.repository }}/releases/download/godot-conteudo/conteudo.json" || echo "sem manifesto no servidor (primeira vez): todos os pacotes sobem"
           godot --headless -s res://tools/conteudo_tool.gd -- pacotes "$W/tudo.pck" "$W/conteudo" "${{ steps.v.outputs.build }}" "$W/conteudo_antigo.json" > /tmp/pacotes.log 2>&1 || { tail -40 /tmp/pacotes.log; echo "ERRO: a ferramenta dos pacotes falhou"; exit 1; }
           grep -v "^  " /tmp/pacotes.log | tail -20
           test -f conteudo.json
           test -s "$W/conteudo/conteudo.json"
           test -s "$W/conteudo/excluir.txt"
+          cp "$W/conteudo/conteudo.json" "$W/conteudo/conteudo2.json"
           godot --headless -s res://tools/conteudo_tool.gd -- excluir "$W/conteudo"
           grep -q '^exclude_filter="res://' export_presets.cfg || { echo "ERRO: o preset Android ficou sem a lista do conteúdo"; exit 1; }
           rm -f "$W/tudo.pck"
@@ -213,7 +216,7 @@ jobs:
           name: Deadzone Godot (conteúdo)
           prerelease: true
           body: "Mapas e skins que o jogo baixa sozinho (nuvem do saguão e nuvem no meio da skin). Não é para instalar."
-          files: build/conteudo/conteudo.json
+          files: build/conteudo/conteudo2.json
       - name: Publica o APK base
         if: steps.v.outputs.kind == 'base'
         uses: softprops/action-gh-release@v2

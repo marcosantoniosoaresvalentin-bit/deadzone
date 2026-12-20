@@ -761,3 +761,58 @@ static func apply_heli(model: Node3D, skin := HELI_DEFAULT) -> void:
 			sm.set_shader_parameter(u, load(extra[u]))
 		sm.set_shader_parameter("part", nm[1])
 		m.material_override = sm
+
+## ---------------- tela de carregamento (keep.gd e aquecer.gd) ----------------
+## A skin do veículo que o jogador usa era lida (shader e texturas) e o shader montado na primeira vez que ele entrava
+## no veículo, no meio da partida. Agora os arquivos vão com a tela de carregamento (keep.gd) e os materiais são
+## desenhados atrás da capa (aquecer.gd). O avião da partida já é montado no carregamento (main.gd) e o planador e o
+## paraquedas já iam inteiros no keep.gd (só os materiais deles entram aqui).
+const _ARQ_PARTIDA := ["heli", "moto", "carro"]
+const _MAT_PARTIDA := ["heli", "moto", "carro", "planador"]
+
+## arquivos (shader e texturas) das skins equipadas de helicóptero, moto e carro
+static func arquivos_equipados() -> PackedStringArray:
+	var out := PackedStringArray()
+	for k in _ARQ_PARTIDA:
+		var s := equipped(k)
+		if s == "" or not Baixar.veiculo(k, s):
+			continue
+		var extra := {}
+		match k:
+			"heli":
+				if s == HELI_DEFAULT:
+					extra = {"skull_tex": HELI_SKULL, "fin_tex": HELI_FIN, "mural": HELI_MURAL}
+				elif HELI_SH.has(s):
+					out.append("res://assets/vehicles/skins/heli_%s.gdshader" % s)
+					extra = HELI_SH[s]
+			"moto":
+				if MOTO_SH.has(s):
+					out.append("res://assets/vehicles/skins/moto_%s.gdshader" % s)
+					extra = MOTO_SH[s]
+			"carro":
+				if s == "inferno":
+					extra = {"graf": GRAF}
+				elif CAR_SH.has(s):
+					out.append("res://assets/vehicles/skins/carro_%s.gdshader" % s)
+					extra = CAR_SH[s]
+		for u in extra:
+			out.append(String(extra[u]))
+	return out
+
+## materiais das skins equipadas: montados num modelo de vitrine fora da cena, pelo mesmo caminho de quando o jogador
+## entra no veículo (carro e planador guardam o material e a partida usa o mesmo; helicóptero e moto usam o mesmo
+## shader, que o keep.gd segura até o fim da partida)
+static func aquecer_mats() -> Array:
+	var out: Array = []
+	for k in _MAT_PARTIDA:
+		var s := equipped(k)
+		if s == "" or not Baixar.veiculo(k, s):
+			continue
+		var md := showcase(k)
+		apply(k, md, s)
+		for mi in md.find_children("*", "MeshInstance3D", true, false):
+			var m := mi as MeshInstance3D
+			if m.material_override:
+				out.append(m.material_override)
+		md.free()
+	return out

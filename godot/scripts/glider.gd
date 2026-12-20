@@ -389,7 +389,8 @@ func _crush() -> void:
 			return true
 		if not moving:
 			return false
-		return absf(q.x) < 1.2 and q.y > -1.0 and q.y < 2.0 and q.z > -2.2 and q.z < 2.4, true)
+		return absf(q.x) < 1.2 and q.y > -1.0 and q.y < 2.0 and q.z > -2.2 and q.z < 2.4, true,
+		maxf(3.4, pc.length() + pr + 0.9) + 1.0)     # alcance: canto da caixa (3,35 m) ou a ponta da hélice
 
 func hit_vel() -> Vector3:
 	return _pre_v

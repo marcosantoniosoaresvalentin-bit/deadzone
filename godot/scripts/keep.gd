@@ -10,7 +10,9 @@ extends RefCounted
 const DIRS := ["res://assets/sfx", "res://assets/icons/hud", "res://assets/icons/loot", "res://assets/ui/fotos",
 	"res://assets/shield", "res://assets/emotes", "res://assets/fx",
 	# colete e capacetes (equip.gd): no personagem, no chão e as texturas
-	"res://assets/equip"]
+	"res://assets/equip",
+	# pager do airdrop (pager.gd): o modelo e as texturas (montado no começo da partida, escondido até abrir)
+	"res://assets/pager"]
 ## arquivos soltos; terminando em "_" = todos da pasta que começam assim
 const FILES := ["res://assets/ui/moeda_dz.png", "res://assets/items/remedio_frasco.res", "res://assets/items/remedio_tampa.res",
 	"res://assets/items/remedio_comprimido.res", "res://assets/items/lata_energetico.res", "res://assets/items/lootbox.glb",
@@ -26,6 +28,8 @@ const FILES := ["res://assets/ui/moeda_dz.png", "res://assets/items/remedio_fras
 	"res://assets/pet/aguia.glb", "res://assets/pet/aguia.gdshader", "res://assets/pet/aguia_aguia_0.jpg",
 	"res://assets/pet/aguia_aguia_1.jpg", "res://assets/pet/aguia_aguia_2.jpg", "res://assets/vehicles/canopy.gdshader",
 	"res://assets/vehicles/skins/chute_",
+	# avião (drop.gd): o airdrop usa o mesmo modelo do avião do começo, que já foi solto quando a caixa chega
+	"res://assets/vehicles/plane.glb",
 	# skins do planador (veh_skin.gd apply_glider): trocam a textura quando o dono pilota
 	"res://assets/vehicles/skins/planador_",
 	# skins de arma (gun_skin.gd): modelos, texturas e shaders
@@ -76,6 +80,11 @@ static func paths() -> PackedStringArray:
 						out.append(dir.path_join(n))
 			elif ResourceLoader.exists(f):
 				out.append(f)
+		# skins de veículo que o jogador está usando (shader e texturas): eram lidas na primeira vez que ele entrava no
+		# veículo, no meio da partida
+		for f in load("res://scripts/veh_skin.gd").arquivos_equipados():
+			if not out.has(f) and ResourceLoader.exists(f):
+				out.append(f)
 		_list = out
 	return _list
 
@@ -120,6 +129,7 @@ static func collect() -> float:
 ## carregamento da partida pede de novo
 static func soltar() -> void:
 	keep.clear()
+	_list = PackedStringArray()      # a próxima partida lista de novo (o jogador pode trocar a skin do veículo no saguão)
 	_asked = false
 
 ## partida aberta sem a tela de carregamento (testes, reabrir): carrega agora o que faltar

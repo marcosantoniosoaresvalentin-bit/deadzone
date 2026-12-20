@@ -477,7 +477,9 @@ func _free_spot(v, si := 0) -> Vector3:
 ## Atropelar de novo quem já está caído finaliza. Vale para bots e jogadores de verdade inimigos (todos veem voar).
 ## air_too: pega também quem está caindo/de paraquedas (hélice e corpo do helicóptero).
 ## Quem guiou (ou largou o veículo há pouco) leva o abate; sem ninguém, o abate é do "veículo".
-func crush(src, inside: Callable, air_too: bool) -> void:
+## reach: distância máxima (m) do centro do veículo até um ponto que "inside" pode aceitar (cada veículo passa a dele,
+## com folga): quem está mais longe nem é testado (antes eram ~99 chamadas por quadro de física por veículo andando)
+func crush(src, inside: Callable, air_too: bool, reach := INF) -> void:
 	for lt in LATA.all:
 		if is_instance_valid(lt):
 			lt.run_over(src, inside, src.hit_vel())
@@ -490,6 +492,7 @@ func crush(src, inside: Callable, air_too: bool) -> void:
 	var sv: Vector3 = src.hit_vel()
 	var sc: Vector3 = src.global_position
 	var side: Vector3 = src.global_transform.basis.x
+	var r2 := reach * reach
 	for b in bots.list:
 		if b.dead or b.has("fl") or b.st == "plane" or ((b.st == "fall" or b.st == "chute") and not air_too):
 			continue
@@ -497,7 +500,7 @@ func crush(src, inside: Callable, air_too: bool) -> void:
 			continue                                    # parceiro: sem fogo amigo
 		var n: Node3D = b.n
 		var c := n.global_position + Vector3(0, 0.35 if b.st == "down" else 0.9, 0)
-		if now - int(b.get("_ro", 0)) < 300 or not inside.call(c):
+		if c.distance_squared_to(sc) > r2 or now - int(b.get("_ro", 0)) < 300 or not inside.call(c):
 			continue
 		b["_ro"] = now
 		var fv := _throw(sv, sc, side, c)
@@ -516,7 +519,7 @@ func crush(src, inside: Callable, air_too: bool) -> void:
 			if bots.team_size > 1 and bots._rteam(e) == 0:
 				continue                                # parceiro: sem fogo amigo
 			var c: Vector3 = (e.pos as Vector3) + Vector3(0, 0.35 if e.downed else 0.9, 0)
-			if now - int(e.get("_ro", 0)) < 1800 or not inside.call(c):
+			if c.distance_squared_to(sc) > r2 or now - int(e.get("_ro", 0)) < 1800 or not inside.call(c):
 				continue
 			e["_ro"] = now
 			bots.on_fling_remote.call(String(rid), _throw(sv, sc, side, c), 9999.0, nm)
