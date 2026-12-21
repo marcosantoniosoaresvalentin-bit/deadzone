@@ -347,6 +347,18 @@ const LOOT := [
 	["silenciador", 2],
 ]
 
+## até onde a bala de tiro reto vai (m). Escopeta: o "range" dela (os chumbos abrem). Fuzil, submetralhadora e pistola:
+## 400 m, o mesmo alcance da mira e do desenho dos jogadores (antes a bala sumia no "range", 60 a 180 m, e passava
+## direto por quem estava mais longe). O "range" continua sendo onde o dano chega no mínimo (55%, gun.gd).
+## Sniper (VEL): a bala voa e cai (gun.gd); quem usa isto para ela é só o dano.
+const ALCANCE_BALA := 400.0
+static func alcance_bala(W: Dictionary) -> float:
+	if W.is_empty():
+		return 0.0
+	if String(W.get("kind", "")) == "shotgun":
+		return float(W.get("range", 0.0))
+	return maxf(float(W.get("range", 0.0)), ALCANCE_BALA)
+
 ## o acessório serve nessa arma? (silenciador: tudo menos escopeta; mira e lunetas: fuzil, submetralhadora e
 ## sniper; na escopeta só a mira holográfica; pistola só o silenciador)
 static func att_fits(weapon_id: String, key: String) -> bool:

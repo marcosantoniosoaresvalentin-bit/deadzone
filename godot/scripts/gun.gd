@@ -584,12 +584,13 @@ func _excl() -> Array:
 		e.append((v as CollisionObject3D).get_rid())
 	return e
 
-## ponto que está no centro da tela (onde o tiro vai). Sniper com a luneta no olho: onde está a cruz da luneta (a lente
-## balança um tiquinho com a respiração; de longe esse tiquinho vira meio metro, então o tiro vai para a cruz)
+## ponto que está no centro da tela (onde o tiro vai). Com a luneta no olho (qualquer arma, não só a sniper): onde está
+## a cruz da luneta (a lente balança um tiquinho com a respiração; de longe esse tiquinho vira meio metro, e no fuzil o
+## tiro ia para o meio da tela e não para a cruz: mirando na cabeça a bala passava do lado)
 func _update_aim() -> void:
 	var ct: Transform3D = player.cam.global_transform
 	var f := -ct.basis.z
-	if scope_w > 0.98 and not scope_lens.is_empty() and float(inv.weapon_data().get("VEL", 0.0)) > 0.0:
+	if scope_w > 0.98 and not scope_lens.is_empty():
 		f = player.cam.project_ray_normal(scope_lens.c)
 	var o := ct.origin
 	# começa na altura do jogador (não acerta nada que está atrás dele, entre ele e a câmera)
@@ -1399,12 +1400,21 @@ func _place_backs() -> void:
 		pm.global_transform = Transform3D(b2, th.origin - mb.x * 0.14 - mb.y * 0.12)
 
 # ---------------- tiro ----------------
+## imprecisão do tiro (graus no cone em volta da mira). Sem mirar (tiro do quadril) abre como nos outros jogos de tiro
+## e mais andando. Mirando (mira de ferro, holográfica ou luneta) e parado a bala vai no centro da mira: antes ela
+## abria 35% do tiro sem mirar (0,5° no fuzil = 1,7 m de largura a 100 m, mirando na cabeça a bala passava do lado);
+## agora 3% (fuzil 0,04° = 7 cm a 100 m). Andando mirando ainda abre um pouco (ADS_ANDANDO por 3 m/s).
+const ADS_PRECISO := 0.03
+const ADS_ANDANDO := 0.12
 func _spread(W: Dictionary) -> float:
 	var base: float = {"rifle": 1.4, "smg": 1.6, "shotgun": 4.5, "pistol": 1.8, "sniper": 0.6}[W.kind]
 	var mv := Vector2(player.velocity.x, player.velocity.z).length()
 	var k := 1.0 + clampf(mv / 3.0, 0.0, 1.5)
 	if ads:
-		k *= 0.35 if W.kind != "shotgun" else 0.75
+		if W.kind == "shotgun":
+			k *= 0.75
+		else:
+			k = ADS_PRECISO + ADS_ANDANDO * clampf(mv / 3.0, 0.0, 1.5)
 		if W.kind == "sniper":
 			k *= 0.08       # sniper mirando parado: a bala vai onde a mira manda (de longe quem erra é a queda, não o sorteio)
 	if player.stance == DZPlayer.Stance.CROUCH:
@@ -1512,11 +1522,14 @@ func _try_fire(W: Dictionary) -> void:
 			_bullet_fire(o, d * vel, muzzle, W, String(w.id))
 			continue
 		var rng: float = W.range
-		var q := PhysicsRayQueryParameters3D.create(o, o + d * rng)
+		# a bala vai até 400 m (items.gd: alcance_bala; escopeta só até o alcance dela). Antes ela sumia no "range" da
+		# arma (fuzil 160 m) e passava direto por quem estava mais longe; o "range" fica só para a queda do dano
+		var reach := DZItems.alcance_bala(W)
+		var q := PhysicsRayQueryParameters3D.create(o, o + d * reach)
 		q.exclude = _excl()
 		var h := get_world_3d().direct_space_state.intersect_ray(q)
-		var dist := rng
-		var p := o + d * rng
+		var dist := reach
+		var p := o + d * reach
 		var n := Vector3.UP
 		if not h.is_empty():
 			p = h.position

@@ -1,7 +1,8 @@
 ## VILA DE TREINO ONLINE: todo mundo que estiver na Vila se encontra e se vê (e troca tiro).
 ##  - conexão pelo servidor público MQTT (o mesmo tipo de servidor das salas do jogo antigo), por WebSocket;
 ##  - cada jogador manda posição, giro do corpo, animação, postura e arma 10 vezes por segundo;
-##  - os outros aparecem com o mesmo personagem, as mesmas animações e o nome em cima da cabeça;
+##  - os outros aparecem com o mesmo personagem e as mesmas animações, sem nome em cima da cabeça (na Vila todo mundo
+##    é inimigo; nome em cima da cabeça só de parceiro, como no Battle Royale e no Contra Squad);
 ##  - tiro: o som e o traçante aparecem para todos; quem acerta manda o dano para quem levou (cabeça em
 ##    dobro); morreu, volta em 3 s em outro ponto da Vila; contador de online e de abates no alto;
 ##  - arma do outro nas duas mãos, com a boca para a frente (remote_arms.gd), levantada quando ele mira/atira;
@@ -228,6 +229,7 @@ func _make_peer(pid: String, m: Dictionary) -> Dictionary:
 	tag.modulate = Color(1, 1, 1)
 	tag.no_depth_test = false
 	tag.position = Vector3(0, 2.05, 0)
+	tag.visible = false              # inimigo: sem nome em cima da cabeça
 	add_child(tag)
 	var hand := MeshInstance3D.new()
 	add_child(hand)
@@ -349,7 +351,7 @@ func _process(dt: float) -> void:
 		m.global_position = e.pos
 		m.rotation.y = e.rot
 		(e.tag as Node3D).global_position = (e.pos as Vector3) + Vector3(0, 2.05, 0)
-		(e.tag as Node3D).visible = not e.dead
+		(e.tag as Node3D).visible = false          # na Vila todos são inimigos: ninguém tem nome em cima da cabeça
 		# arma nas duas mãos, com a boca para a frente dele (remote_arms.gd)
 		var hand: MeshInstance3D = e.hand
 		hand.visible = hand.mesh != null and not e.dead

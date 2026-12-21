@@ -296,7 +296,9 @@ func _make_teams() -> void:
 			b.chute_col = L.chute_col
 	randomize()
 
-## nome em cima da cabeça dos parceiros
+## nome em cima da cabeça dos parceiros (só do meu time: inimigo não tem nome). O boneco (DZChar) vem em centímetros
+## e fica com escala ~0,01; o nome, filho dele, leva a escala de volta (antes ficava 2 cm acima do pé e 100 vezes
+## menor: ninguém via o nome dos parceiros bots no Contra Squad nem no BR)
 func _tag(b: Dictionary) -> void:
 	var l := Label3D.new()
 	l.text = String(b.name)
@@ -307,8 +309,11 @@ func _tag(b: Dictionary) -> void:
 	l.modulate = Color(0.4, 0.85, 1.0)
 	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	l.no_depth_test = true
-	l.position = Vector3(0, 2.1, 0)
-	(b.n as Node3D).add_child(l)
+	var n := b.n as Node3D
+	var s: float = maxf(0.0001, n.scale.x)
+	l.scale = Vector3.ONE / s
+	l.position = Vector3(0, 2.1 / s, 0)
+	n.add_child(l)
 	b.tag = l
 
 func _process_dz(dt: float) -> void:

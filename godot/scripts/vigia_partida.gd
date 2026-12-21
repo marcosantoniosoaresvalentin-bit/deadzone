@@ -102,7 +102,7 @@ static func alcance(wid: String) -> float:
 	if W.is_empty():
 		return 0.0
 	var vel := float(W.get("VEL", 0.0))
-	return vel * BALA_T if vel > 0.0 else float(W.range)
+	return vel * BALA_T if vel > 0.0 else DZItems.alcance_bala(W)     # tiro reto: até 400 m (escopeta: o alcance dela)
 
 ## a bala voa (sniper): acertos de tiros diferentes podem chegar mais juntos (s a mais na conta da cadência)
 static func voo(wid: String) -> float:
