@@ -535,22 +535,33 @@ func _toast(e: Dictionary) -> void:
 	l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	l.size = Vector2(250, 24)
 	DZUI.label(toast, "convite para a equipe" if e.k == "ti" else "pedido de amizade", Vector2(74, 40), 14, Color(0.75, 0.8, 0.85))
+	# aceitar/recusar redesenha a parte social (_refresh), que já tira o aviso e zera o toast: os botões fecham
+	# este aviso pela referência dele e só se ainda existir. Chamar toast.queue_free() com o toast já zerado
+	# fechava o jogo no celular (APK de lançamento não confere objeto nulo antes de chamar)
+	var tt := toast
 	var a := DZUI.panel(toast, Vector2(332, 14), Vector2(48, 48), GREEN, 24, Color(1, 1, 1, 0.3))
 	DZUI.icon(a, "check", Vector2(10, 10), 28)
 	DZUI.hit(a, func():
 		soc.accept(e)
-		toast.queue_free(), "confirmar")
+		_fecha_aviso(tt), "confirmar")
 	var r := DZUI.panel(toast, Vector2(390, 14), Vector2(48, 48), RED, 24, Color(1, 1, 1, 0.3))
 	DZUI.icon(r, "close", Vector2(12, 12), 24)
 	DZUI.hit(r, func():
 		soc.refuse(e)
-		toast.queue_free(), "fechar")
+		_fecha_aviso(tt), "fechar")
 	var tw := toast.create_tween()
 	toast.modulate.a = 0.0
 	tw.tween_property(toast, "modulate:a", 1.0, 0.25)
 	tw.tween_interval(12.0)
 	tw.tween_property(toast, "modulate:a", 0.0, 0.5)
 	tw.tween_callback(toast.queue_free)
+
+## tira um aviso do canto (sem tipo: o aviso pode já ter sido apagado)
+func _fecha_aviso(tt) -> void:
+	if is_instance_valid(tt):
+		tt.queue_free()
+	if toast == tt:
+		toast = null
 
 func _toast_parent() -> Control:
 	var c: Control = layer.get_node_or_null("T")
