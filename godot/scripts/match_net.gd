@@ -68,6 +68,8 @@ var _st_n := 0           # estados mandados (1 em cada 5 vai assinado)
 var _chave_t := 0.0      # mandar de novo a minha chave pública (fica guardada no servidor)
 var _banido := false     # este aparelho foi banido nesta partida
 var _pvp := {}           # meus acertos deste quadro em inimigos de verdade: "id\narma" -> [[dano, cabeça], ...]
+var _pvp_o := {}         # de onde saiu a bala do primeiro acerto de cada grupo do _pvp (vai no aviso: "o")
+var tiro_o = null        # origem do último raio de tiro em inimigos de verdade (ray_hit do br_net/contra_net)
 var _nv_ms := -999999    # última vez que passei perto de um veículo (vai nos estados assinados: a vigia dos outros sabe)
 var _vigia_t := 0.0
 var _t0 := 0             # relógio das mensagens assinadas: hora de verdade na entrada + o relógio do aparelho desde então
@@ -343,7 +345,7 @@ func _event(d: Dictionary) -> void:
 				if i >= 0 and i < bots.list.size():
 					bots.damage(bots.list[i], float(d.d), bool(d.h), "R:" + String(d.from))
 		"hit":                                      # um bot me acertou
-			if to == me and not player.dead and (vigia == null or vigia.bot_hit(from, d, _raw)):
+			if to == me and not player.dead and (vigia == null or vigia.bot_hit(from, d, _raw)) and not _escondido(d):
 				player.killer = String(d.get("by", ""))
 				if d.has("sx"):
 					player.mark_hit(Vector3(float(d.sx), float(d.sy), float(d.sz)))
@@ -488,13 +490,53 @@ func _event(d: Dictionary) -> void:
 ## volta pelo pager, saiu da água: "tp" muda) ou o pulo é grande demais para ser andando: aparece direto lá. Antes o
 ## boneco ia deslizando do lugar antigo até o novo (no Contra Squad, vinha voando do morro e parecia cair do céu)
 const SALTO_LONGE := 25.0
-func _tp_peer(e: Dictionary, m: Dictionary) -> void:
-	var np := Vector3(float(m.x), float(m.y), float(m.z))
-	var tp := int(m.get("tp", 0))
+const VEL_MAX := 9.5            # m/s a pé (vigia_partida.gd: RAPIDO_IND): mais que isso não adianta o boneco
+## true = estado novo. false = chegou depois de um mais novo (o assinado sai um pouco depois do seguinte): não vale
+## (antes o boneco voltava para trás por um instante). "ms" e "v" são novos: sem eles (versão antiga) vale sempre
+func _tp_peer(e: Dictionary, m: Dictionary) -> bool:
+	var ms := int(_num(m.get("ms"), -1.0))
+	var ms0 := int(e.get("ms", -1))
+	if ms > 0 and ms0 > 0 and ms <= ms0 and ms0 - ms < 2000:
+		return false
+	e["ms"] = ms
+	var np := Vector3(_num(m.get("x"), 0.0), _num(m.get("y"), 0.0), _num(m.get("z"), 0.0))
+	var tp := int(_num(m.get("tp"), 0.0))
 	if tp != int(e.get("tpn", tp)) or (e.pos as Vector3).distance_to(np) > SALTO_LONGE:
 		e.pos = np
 	e["tpn"] = tp
 	e.tpos = np
+	var v := Vector3.ZERO
+	var mv = m.get("v")
+	if mv is Array and (mv as Array).size() >= 2:
+		v = Vector3(clampf(_num(mv[0], 0.0), -VEL_MAX, VEL_MAX), 0.0, clampf(_num(mv[1], 0.0), -VEL_MAX, VEL_MAX)).limit_length(VEL_MAX)
+	e["vel"] = v                                    # só vem andando a pé; sem "v" = parado (ou no ar, veículo, versão antiga)
+	return true
+
+## número que chegou pela rede (JSON traz float). Nulo, texto, lista ou infinito = pad: float() em nulo ou lista fecha
+## o jogo no APK de lançamento
+static func _num(x, pad: float) -> float:
+	if x is int:
+		return float(x)
+	if x is float and is_finite(x):
+		return x
+	return pad
+
+## boneco de quem está em outro aparelho, todo quadro. O estado chega 10x por segundo e já velho (o tempo da internet).
+## Andando, vem com a velocidade ("v"): o boneco anda junto entre um estado e outro e fica PREV_AVANCO à frente do
+## último (no máximo PREV_MAX depois dele: sem estado novo ele para e espera). A diferença para a conta nova some aos
+## poucos, sem tranco e igual a 30 ou 60 FPS (antes ia atrás da última posição com dt * 10). Sem "v": só corrige
+const PREV_AVANCO := 0.08       # s à frente do último estado (parte do tempo que ele levou para chegar)
+const PREV_MAX := 0.25          # s depois do último estado, no máximo
+const CORR := 10.0              # 1/s: a diferença cai ~63% em 0,1 s
+func _mover(e: Dictionary, dt: float, now: int) -> void:
+	var v: Vector3 = Vector3.ZERO if e.dead else e.get("vel", Vector3.ZERO)
+	var a := float(now - int(e.last)) / 1000.0 + PREV_AVANCO
+	var p: Vector3 = e.pos
+	if a < PREV_MAX:
+		p += v * dt                                 # anda junto com a conta (correndo, o boneco não fica para trás)
+	var k := 1.0 - exp(-CORR * dt)
+	e.pos = p.lerp((e.tpos as Vector3) + v * clampf(a, 0.0, PREV_MAX), k)
+	e.rot = lerp_angle(float(e.rot), float(e.trot), k)
 
 func _peer_state(pid: String, m: Dictionary) -> void:
 	if _gone.has(pid):
@@ -505,8 +547,9 @@ func _peer_state(pid: String, m: Dictionary) -> void:
 	LG.nome(m.get("n", ""))                  # nome de jogador não se traduz (feed de abates, placar)
 	e.n = String(m.get("n", "Jogador")).substr(0, 18)
 	(e.tag as Label3D).text = e.n
-	_tp_peer(e, m)
-	e.trot = float(m.get("r", 0))
+	if not _tp_peer(e, m):
+		return                                      # chegou fora de ordem: o estado mais novo já valeu
+	e.trot = _num(m.get("r"), 0.0)
 	e.last = Time.get_ticks_msec()
 	e.dead = bool(m.get("d", false))
 	if e.dead and not e.has("dt0"):
@@ -625,7 +668,7 @@ func _make_peer(pid: String, m: Dictionary) -> Dictionary:
 	add_child(tag)
 	var hand := MeshInstance3D.new()
 	add_child(hand)
-	var p := Vector3(float(m.get("x", 0)), float(m.get("y", 0)), float(m.get("z", 0)))
+	var p := Vector3(_num(m.get("x"), 0.0), _num(m.get("y"), 0.0), _num(m.get("z"), 0.0))      # float(nulo) fechava o APK
 	var e := {"n": "Jogador", "model": model, "ap": ap, "tag": tag, "hand": hand, "pos": p, "tpos": p, "rot": 0.0, "trot": 0.0,
 		"anim": "", "dead": false, "downed": false, "air": 0, "stance": 0, "hp": 100.0, "dhp": 0.0, "last": 0, "wpn": "", "look": "", "chute": null, "vh": -1, "vs": 0}
 	model.global_position = p
@@ -634,6 +677,7 @@ func _make_peer(pid: String, m: Dictionary) -> Dictionary:
 
 # ---------------- todo quadro ----------------
 func _process(dt: float) -> void:
+	_pose_grava()                                   # onde eu estive (tiro de quem me via atrasado: _escondido)
 	if mq == null or not mq.connected:
 		return
 	_vigia_t += dt
@@ -648,13 +692,13 @@ func _process(dt: float) -> void:
 			mq.publish(room + "k/" + me, {"id": me, "pub": pem}, true)   # minha chave pública (fica guardada no servidor)
 	_send_t += dt
 	if _send_t >= 0.1:
-		_send_t = 0.0
+		_send_t = minf(_send_t - 0.1, 0.05)         # guarda a sobra: 10x por segundo também a 30 FPS (antes ~7,5x)
 		_send_me()
 	_volta_tick(dt)
 	if is_host:
 		_bot_t += dt
 		if _bot_t >= 0.25:
-			_bot_t = 0.0
+			_bot_t = minf(_bot_t - 0.25, 0.1)       # guarda a sobra: 4x por segundo também a 30 FPS
 			_publish_bots()
 		# assistências e números dos bots parceiros (o espectador dos outros aparelhos mostra ao vivo)
 		_ai_t += dt
@@ -711,8 +755,7 @@ func _process(dt: float) -> void:
 			e.tpos = T.origin
 			md.global_transform = Transform3D(T.basis.orthonormalized() * Basis.from_scale(Vector3.ONE * DZChar.S), T.origin)
 		else:
-			e.pos = (e.pos as Vector3).lerp(e.tpos, minf(1.0, dt * 10.0))
-			e.rot = lerp_angle(float(e.rot), float(e.trot), minf(1.0, dt * 10.0))
+			_mover(e, dt, now)                          # anda pela velocidade dele e corrige sem tranco (igual a 30 ou 60 FPS)
 			# atropelado: o corpo gira no ar (em volta da cintura) até cair
 			e["tum"] = float(e.get("tum", 0.0)) + dt * 9.0 if bool(e.get("fl", false)) else 0.0
 			var R := Basis(Vector3.UP, float(e.rot)) * Basis(Vector3.RIGHT, float(e.tum))
@@ -865,6 +908,11 @@ func _send_me() -> void:
 			if is_instance_valid(v) and (v as Node3D).global_position.distance_to(pp) < 9.0:
 				_nv_ms = now_ms                     # em cima ou do lado de um veículo (pode ser levado por ele)
 				break
+	st["ms"] = _meu_ts()                            # meu relógio: quem recebe joga fora o estado que chegar fora de ordem
+	var pv: Vector3 = player.velocity
+	if player.veh == null and int(player.air) == 0 and float(player.fling_t) <= 0.0 and not player.dead \
+			and not player.vaulting() and Vector2(pv.x, pv.z).length() > 0.3:
+		st["v"] = [snappedf(pv.x, 0.01), snappedf(pv.z, 0.01)]    # andando a pé: quem recebe adianta o boneco (_mover)
 	_st_n += 1
 	if _st_n % 5 == 0 and vigia:
 		st["sn"] = _st_n                            # número do estado: amostras seguidas (vigia_partida.gd)
@@ -896,21 +944,27 @@ func _pvp_add(pid: String, amount: float, head: bool, wid: String) -> void:
 	if _pvp.is_empty():
 		_flush_pvp.call_deferred()
 	var key := pid + "\n" + wid
+	if not _pvp_o.has(key):
+		_pvp_o[key] = tiro_o                        # o raio deste tiro acabou de passar pelo ray_hit
 	var l: Array = _pvp.get(key, [])
 	l.append([snappedf(amount, 0.01), head])
 	if l.size() >= VIGIA.chumbos(wid):
 		_pvp.erase(key)
-		_manda_pvp(pid, wid, l)
+		var so = _pvp_o.get(key)
+		_pvp_o.erase(key)
+		_manda_pvp(pid, wid, l, so)
 	else:
 		_pvp[key] = l
 
 func _flush_pvp() -> void:
 	var p := _pvp
+	var po := _pvp_o
 	_pvp = {}
+	_pvp_o = {}
 	for key in p:
-		_manda_pvp(String(key).get_slice("\n", 0), String(key).get_slice("\n", 1), p[key])
+		_manda_pvp(String(key).get_slice("\n", 0), String(key).get_slice("\n", 1), p[key], po.get(key))
 
-func _manda_pvp(pid: String, wid: String, l: Array) -> void:
+func _manda_pvp(pid: String, wid: String, l: Array, so = null) -> void:
 	var tot := 0.0
 	var hd := false
 	for it in l:
@@ -919,13 +973,158 @@ func _manda_pvp(pid: String, wid: String, l: Array) -> void:
 	var p: Vector3 = player.global_position
 	var d := {"k": "pvp", "to": pid, "d": snappedf(tot, 0.01), "h": hd, "by": "%s|%s" % [Game.profile.name, wid],
 		"sx": snappedf(p.x, 0.01), "sy": snappedf(p.y + 1.4, 0.01), "sz": snappedf(p.z, 0.01)}
-	if l.size() > 1:
+	if so is Vector3 and (so as Vector3).distance_to(p + Vector3(0, 1.4, 0)) < 3.0:
+		d["o"] = [snappedf(so.x, 0.01), snappedf(so.y, 0.01), snappedf(so.z, 0.01)]   # de onde a bala saiu (_escondido)
 		d["l"] = l                                  # cada chumbo (dano, cabeça): "d" e "h" ficam para versões antigas
 	_ev(d)
 
-## um inimigo de verdade me acertou (br_net / contra_net): a vigia confere antes; vale chumbo por chumbo
+## um inimigo de verdade me acertou (br_net / contra_net): a vigia confere antes; vale chumbo por chumbo. Se no meu
+## aparelho eu já estava atrás da parede quando ele atirou (ele via o meu boneco atrasado), não vale (_escondido)
 func _pvp_ok(d: Dictionary) -> bool:
-	return not player.dead and (vigia == null or vigia.tiro(String(d.get("from", "")), d, _raw))
+	return not player.dead and (vigia == null or vigia.tiro(String(d.get("from", "")), d, _raw)) and not _escondido(d)
+
+# ---------------- tiro em quem já estava escondido ----------------
+## Quem atira acerta o boneco que ele vê (atrasado pela internet) e o aviso ainda leva um tempo para chegar aqui.
+## Se NENHUMA das minhas posições desde VETO_MS atrás (o tempo do aviso chegar, com folga) dava para ver de onde ele
+## estava, no meu aparelho eu já estava atrás da parede quando ele atirou: o tiro (dele ou de um bot) não vale.
+## Na dúvida vale: sniper (a bala voa), perto (soco), longe, veículo, no ar, atropelado, pulando muro, poses que não
+## cobrem a janela, conta demais no mesmo quadro e mais de VETO_TETO barrado do mesmo atirador em 10 s (a vigia
+## dele conta "imortal" pelo dano que mandou: com o teto a minha vida sempre desce e ela não me acusa à toa)
+const VETO_MS := 200            # ms de folga: um tiro que chega mais de 0,2 s depois de eu sumir atrás da parede não vale
+const VETO_TETO := 200.0        # dano barrado por atirador em 10 s, no máximo (colete nv3 segura 55%)
+var _poses: Array = []          # onde eu estive: [ms, pés, topo da cápsula, livre (veículo, ar, atropelado, muro)]
+var _veto := {}                 # id de quem atirou -> [[ms, dano barrado], ...]
+var _veto_n := 0                # conferências neste quadro (custo dos raios)
+var vetos := 0                  # tiros barrados (testes)
+func _pose_grava() -> void:
+	_veto_n = 0
+	if not is_instance_valid(player) or not (player as Node3D).is_inside_tree():
+		return
+	var now := Time.get_ticks_msec()
+	if not _poses.is_empty() and now - int((_poses[-1] as Array)[0]) < 45:
+		return
+	_poses.append([now, (player as Node3D).global_position, _meu_topo(), _livre()])
+	if _poses.size() > 40:
+		_poses.pop_front()
+
+## topo da minha cápsula de acerto (br_net.ray_hit: 1,58 em pé, 1,15 agachado, 0,45 deitado, 0,75 caído)
+func _meu_topo() -> float:
+	return 0.75 if player.downed else [1.58, 1.15, 0.45][clampi(int(player.stance), 0, 2)]
+
+func _livre() -> bool:
+	return player.dead or player.veh != null or int(player.air) != 0 or float(player.fling_t) > 0.0 or player.vaulting()
+
+func _escondido(d: Dictionary) -> bool:
+	if not d.has("sx") or _poses.is_empty() or not is_instance_valid(player) or not (player as Node3D).is_inside_tree() \
+			or _livre():
+		return false
+	if VIGIA.voo(VIGIA.arma_de(String(d.get("by", "")))) > 0.0:
+		return false                                # sniper: a bala voa (o acerto chega depois)
+	var from := String(d.get("from", ""))
+	var se: Dictionary = peers.get(from, {})
+	var f = get("foes")
+	if f is Dictionary and (f as Dictionary).has(from):
+		se = (f as Dictionary)[from]
+	if int(se.get("vh", -1)) >= 0:
+		return false                                # atirou de dentro de um veículo
+	var o := Vector3(_num(d.get("sx"), 0.0), _num(d.get("sy"), 0.0), _num(d.get("sz"), 0.0))
+	var mp: Vector3 = (player as Node3D).global_position
+	var dist := o.distance_to(mp)
+	if dist < 4.0 or dist > 150.0:
+		return false
+	var origens: Array = [o, o + Vector3(0, 0.35, 0)]
+	var so = d.get("o")
+	if so is Array and (so as Array).size() >= 3:
+		var sv := Vector3(_num(so[0], o.x), _num(so[1], o.y), _num(so[2], o.z))
+		if sv.distance_to(o) < 3.0:
+			origens.append(sv)                      # de onde a bala saiu (espiando na quina, a arma vê e o corpo não)
+	var now := Time.get_ticks_msec()
+	var ini := now - VETO_MS
+	if int((_poses[0] as Array)[0]) > ini:
+		return false                                # não sei onde eu estava no começo da janela
+	var dano := 0.0
+	for it in VIGIA.acertos(d):
+		dano += float(it[0])
+	var l: Array = []
+	var barrado := 0.0
+	for x in _veto.get(from, []):
+		if now - int(x[0]) < 10000:
+			l.append(x)
+			barrado += float(x[1])
+	_veto[from] = l
+	if barrado + dano > VETO_TETO or _veto_n >= 2:
+		return false
+	_veto_n += 1
+	var space := (player as Node3D).get_world_3d().direct_space_state
+	var ex: Array[RID] = []
+	ex.append((player as CollisionObject3D).get_rid())
+	if _me_ve(space, ex, origens, mp, _meu_topo()):
+		return false
+	for i in range(_poses.size() - 1, -1, -1):
+		var ps: Array = _poses[i]
+		if bool(ps[3]) or _me_ve(space, ex, origens, ps[1], float(ps[2])):
+			return false
+		if int(ps[0]) <= ini:
+			break
+	l.append([now, dano])
+	vetos += 1
+	return true
+
+## dá para me ver de algum ponto de origens (o ponto do aviso, 35 cm acima dele, porque a arma de quem está em pé sai
+## mais alto, e de onde a bala saiu, quando vem) com os pés em b e a cápsula com topo top? Cabeça, peito, os dois lados
+## do peito (0,3 m: o raio da cápsula) e as pernas
+func _me_ve(space: PhysicsDirectSpaceState3D, ex: Array[RID], origens: Array, b: Vector3, top: float) -> bool:
+	var o: Vector3 = origens[0]
+	var lado := Vector3(b.z - o.z, 0.0, o.x - b.x).normalized() * 0.3
+	var meio := b + Vector3(0, top * 0.6, 0)
+	var alvos := [b + Vector3(0, top - 0.12, 0), meio, meio + lado, meio - lado]
+	if top > 0.6:
+		alvos.append(b + Vector3(0, 0.3, 0))
+	for oo in origens:
+		for a in alvos:
+			var q := PhysicsRayQueryParameters3D.create(oo, a)
+			q.exclude = ex
+			var h := space.intersect_ray(q)
+			if h.is_empty() or not _tapa(h):
+				return true
+	return false
+
+## para a vigia (indício "parede"): nenhuma das minhas poses de PAREDE_LONGA para cá dava para me ver de o (confere uma
+## a cada ~150 ms). Sem poses que cubram a janela, veículo, no ar etc.: não é indício
+const PAREDE_LONGA := 1200
+func escondido_longo(o: Vector3) -> bool:
+	if _poses.is_empty() or not is_instance_valid(player) or not (player as Node3D).is_inside_tree() or _livre():
+		return false
+	var now := Time.get_ticks_msec()
+	var ini := now - PAREDE_LONGA
+	if int((_poses[0] as Array)[0]) > ini:
+		return false
+	var space := (player as Node3D).get_world_3d().direct_space_state
+	var ex: Array[RID] = []
+	ex.append((player as CollisionObject3D).get_rid())
+	var origens: Array = [o, o + Vector3(0, 0.35, 0)]
+	var ult := now + 1000
+	for i in range(_poses.size() - 1, -1, -1):
+		var ps: Array = _poses[i]
+		var t := int(ps[0])
+		if t <= ult - 150 or t <= ini:
+			if bool(ps[3]) or _me_ve(space, ex, origens, ps[1], float(ps[2])):
+				return false
+			ult = t
+		if t <= ini:
+			break
+	return true
+
+## tapa igual nos dois aparelhos: parede, chão e muro (corpo parado) e tronco de árvore (corpo só do servidor de
+## física: collider nulo). Porta (abre e quebra em cada aparelho), veículo e o que mexe não: na dúvida, ele me via
+func _tapa(h: Dictionary) -> bool:
+	var c = h.get("collider")
+	if c == null:
+		return true
+	if not is_instance_valid(c) or not (c is StaticBody3D) or c is AnimatableBody3D:
+		return false
+	var dr = main.get("doors") if is_instance_valid(main) else null
+	return dr == null or not is_instance_valid(dr) or int(dr.door_of(h)) < 0
 
 func _pvp_aplica(d: Dictionary) -> void:
 	if d.has("sx"):

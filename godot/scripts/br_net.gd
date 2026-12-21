@@ -150,6 +150,7 @@ func _process(dt: float) -> void:
 
 # ---------------- tiros em inimigos de verdade (gun.gd) ----------------
 func ray_hit(o: Vector3, d: Vector3, maxd: float) -> Dictionary:
+	tiro_o = o                                       # match_net.gd: o acerto vai com a origem do raio ("o")
 	var best := {}
 	var bd := maxd
 	var now := Time.get_ticks_msec()

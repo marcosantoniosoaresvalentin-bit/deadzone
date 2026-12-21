@@ -385,9 +385,15 @@ func tiro(from: String, d: Dictionary, raw: String) -> bool:
 	j.crd_t = now
 	if float(j.crd) < -1.0:
 		_indicio(from, "cadencia")
-	if dist > 3.0 and dist < 150.0 and _parede(sp + Vector3(0, 1.4, 0), mp):
+	if dist > 3.0 and dist < 150.0 and _parede(sp + Vector3(0, 1.4, 0), mp) and _parede_longa(sp + Vector3(0, 1.4, 0)):
 		_indicio(from, "parede")
 	return true
+
+## e eu já estava atrás da parede havia mais de 1,2 s no meu aparelho (match_net.escondido_longo): internet ruim não
+## explica. Antes contava ponto a cada tiro atrasado que chegava logo depois de eu entrar atrás da parede, e com o tempo
+## tirava da partida (para mim) quem só tinha internet ruim
+func _parede_longa(o: Vector3) -> bool:
+	return not net.has_method("escondido_longo") or bool(net.call("escondido_longo", o))
 
 ## cadência pelo relógio de quem atirou (assinado): acertos demais em 2 s = arma alterada. true = não vale
 func _cadencia(from: String, wid: String, n: int, ts: int, raw: String) -> bool:

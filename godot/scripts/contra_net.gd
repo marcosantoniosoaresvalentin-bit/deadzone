@@ -97,8 +97,9 @@ func _foe_state(pid: String, m: Dictionary) -> void:
 		e["team"] = 1
 		(e.tag as Node3D).visible = false
 	e.n = String(m.get("n", "Jogador")).substr(0, 18)
-	_tp_peer(e, m)
-	e.trot = float(m.get("r", 0))
+	if not _tp_peer(e, m):
+		return                                      # chegou fora de ordem: o estado mais novo já valeu (match_net.gd)
+	e.trot = _num(m.get("r"), 0.0)
 	e.last = Time.get_ticks_msec()
 	var dead := bool(m.get("d", false))
 	if dead and not e.dead:
@@ -179,8 +180,7 @@ func _process(dt: float) -> void:
 	for pid in foes.keys():
 		var e: Dictionary = foes[pid]
 		var md: Node3D = e.model
-		e.pos = (e.pos as Vector3).lerp(e.tpos, minf(1.0, dt * 10.0))
-		e.rot = lerp_angle(float(e.rot), float(e.trot), minf(1.0, dt * 10.0))
+		_mover(e, dt, now)                          # match_net.gd: anda pela velocidade dele e corrige sem tranco
 		md.global_transform = Transform3D(Basis(Vector3.UP, float(e.rot)) * Basis.from_scale(Vector3.ONE * DZChar.S), e.pos)
 		md.visible = not _gone.has(pid) and not (e.dead and now - int(e.get("dt0", now)) > 1500) and now - int(e.last) < 15000
 		var hand: MeshInstance3D = e.hand
@@ -203,6 +203,7 @@ func cs_send(d: Dictionary) -> void:
 
 # ---------------- tiros em inimigos de verdade (gun.gd) ----------------
 func ray_hit(o: Vector3, d: Vector3, maxd: float) -> Dictionary:
+	tiro_o = o                                       # match_net.gd: o acerto vai com a origem do raio ("o")
 	var best := {}
 	var bd := maxd
 	var now := Time.get_ticks_msec()
