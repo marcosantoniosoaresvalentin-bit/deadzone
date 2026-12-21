@@ -790,6 +790,7 @@ func _process_dz(dt: float) -> void:
 	_furo_show(false)
 	_rem_hide()
 	_med_tick()                     # analgésico: sons, a tampa caindo, o frasco jogado (mesmo deitado)
+	_adren_tick()                   # adrenalina: sons, coração, a tampa e a caneta caindo
 	if player.using == "energetico":
 		_drink_sfx(clampf(player.use_t / maxf(0.01, player.use_len), 0.0, 1.0))     # abrir e goles (mesmo deitado)
 	# deitado na 3ª pessoa (energético/remédio): a animação da 1ª pessoa, feita de um olho na cabeça do personagem
@@ -801,6 +802,8 @@ func _process_dz(dt: float) -> void:
 	_mag_seen = false
 	if stow and (not prone or player.hands_fp() or _eye_v):
 		_heal_pose(dt)
+	elif player.downed and player.using == "adrenalina" and not player.dead and skel != null:
+		_adren_pose(dt)
 	elif player.pager_on and player.pager_node != null and player.hands_fp():
 		_pager_pose(dt)
 	elif fists and (punch_t >= 0.0 or _guard > 0.0):
@@ -5059,6 +5062,98 @@ func _rem_drop(kind: String, drop: bool) -> void:
 		net.can_toss(at, lv, av, kind)
 	if kind == "frasco" and not drop:
 		wnode.visible = false
+
+# ---------------- adrenalina ----------------
+## caneta auto-injetora aplicada caído, em 3ª pessoa (adren_anim.gd faz a conta das mãos; os outros jogadores veem
+## a mesma coisa pela rede, match_net.gd)
+const ADR = preload("res://scripts/adren_anim.gd")
+var _adr := {}                    # caneta, tampa, protetor e a palma esquerda
+var _adr_u := -1.0                # onde a animação estava (eventos e sons); -1 = sem adrenalina na mão
+var _adr_ms := 0                  # quando a pose rodou por último (os nós estão no lugar?)
+var _heart: AudioStreamPlayer     # o coração disparando (só quem aplicou ouve)
+
+func _adr_nodes() -> Dictionary:
+	if _adr.is_empty():
+		_adr = ADR.make(player.model)
+	return _adr
+
+func _adren_pose(dt: float) -> void:
+	var u: float = clampf(player.use_t / maxf(0.01, player.use_len), 0.0, 1.0)
+	wnode.visible = false
+	_aux_show("", Transform3D())
+	ADR.pose(hold, skel, player.model, _adr_nodes(), u, dt, 0.0)
+	_adr_ms = Time.get_ticks_msec()
+
+## eventos da adrenalina conforme a animação anda: estalo da tampa, a tampa jogada, o clique da mola, o coração e a
+## caneta usada jogada. Interrompido (cancelou, o parceiro reanimou antes, morreu): a tampa que estava na mão cai
+## e a caneta volta para o bolso (não foi gasta)
+func _adren_tick() -> void:
+	if not (player.downed and player.using == "adrenalina" and not player.dead):
+		if _adr_u >= 0.0:
+			if _adr_u >= ADR.T_POP and _adr_u < ADR.T_DROP:
+				_adren_drop("tampa_caneta", true)
+			_adr_u = -1.0
+			ADR.stow(_adr)
+			if _heart and _heart.playing and player.using != "":
+				_heart.stop()
+		return
+	var u: float = clampf(player.use_t / maxf(0.01, player.use_len), 0.0, 1.0)
+	var u0 := _adr_u
+	if u0 < 0.0 or u < u0 - 0.2:
+		u0 = 0.0                        # começou agora
+		_adr_u = 0.0
+	var N := _adr_nodes()
+	var ps: AudioStreamPlayer3D = N.snd
+	if u0 < ADR.T_POP - 0.004 and u >= ADR.T_POP - 0.004:
+		_play(ps, "adren_tampa", -6.0, randf_range(0.96, 1.04))
+	if u0 < ADR.T_DROP and u >= ADR.T_DROP:
+		_adren_drop("tampa_caneta", false)
+	if u0 < ADR.T_HIT and u >= ADR.T_HIT:
+		_play(snd2, "adren_clique", -3.0, randf_range(0.97, 1.03))
+	if u0 < ADR.T_BEAT and u >= ADR.T_BEAT:
+		if _heart == null:
+			_heart = AudioStreamPlayer.new()
+			add_child(_heart)
+		_heart.stream = _snd("adren_coracao")
+		_heart.volume_db = -4.0
+		_heart.play()
+	if u0 < ADR.T_OUT and u >= ADR.T_OUT:
+		_play(ps, "adren_tampa", -16.0, 1.6)          # o protetor da agulha travando
+	if u0 < ADR.T_REL and u >= ADR.T_REL:
+		_adren_drop("caneta", false)
+	_adr_u = u
+
+## a tampa laranja ou a caneta usada saem da mão para o chão (a física faz o resto; os outros jogadores também
+## veem). drop = caiu da mão (interrompido); senão foi jogada (a tampa para a esquerda, a caneta para a direita)
+func _adren_drop(kind: String, drop: bool) -> void:
+	var N := _adr_nodes()
+	var m: Node3D = player.model
+	var f := Vector3(sin(m.rotation.y), 0, cos(m.rotation.y))
+	var sdv := f.cross(Vector3.UP).normalized()
+	var at: Transform3D
+	if Time.get_ticks_msec() - _adr_ms < 200 and m.visible:
+		at = ADR.cap_at(N) if kind == "tampa_caneta" else ADR.pen_at(N)
+	else:
+		# a mão não estava aparecendo: sai do lado do corpo
+		at = Transform3D(Basis(), player.global_position + Vector3(0, 0.6, 0) + f * 0.3 + sdv * (0.3 if kind == "caneta" else -0.2))
+	var lv: Vector3 = Vector3(player.velocity.x, 0, player.velocity.z) * 0.8
+	var av := Vector3(randf_range(-5, 5), randf_range(-5, 5), randf_range(-5, 5))
+	if drop:
+		lv += Vector3(randf_range(-0.3, 0.3), -0.4, randf_range(-0.3, 0.3))
+	elif kind == "tampa_caneta":
+		lv += -sdv * 1.3 + Vector3.UP * 0.7 + f * 0.3
+		av += at.basis.x * randf_range(8.0, 14.0)
+	else:
+		lv += sdv * 1.7 + f * 1.1 + Vector3.UP * 1.5
+		av = at.basis.z * randf_range(-14.0, -9.0) + Vector3(randf_range(-3, 3), randf_range(-3, 3), randf_range(-3, 3))
+		_play(snd2, "soco_vento", -18.0, 1.5)
+	spawn_can(at, lv, av, player, kind)
+	if net and net.has_method("can_toss"):
+		net.can_toss(at, lv, av, kind)
+	if kind == "tampa_caneta":
+		(N.cap as Node3D).visible = false
+	else:
+		(N.pen as Node3D).visible = false
 
 func _heal_pose_fp(dt: float) -> void:
 	var key: String = player.using

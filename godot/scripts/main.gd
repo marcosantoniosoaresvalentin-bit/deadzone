@@ -42,6 +42,10 @@ var pet: Node3D              # águia de reconhecimento (pet.gd)
 var shops: Node3D            # lojinhas do mapa (map_shops.gd), só no Battle Royale
 var shields: Node3D          # escudos de campo montados (shield.gd), só no Battle Royale
 var minfo := {}              # dados da partida da equipe (semente, dono, membros, início)
+const PV = preload("res://scripts/partida_viva.gd")
+var volta := {}              # voltando para uma partida que fechou no meio (partida_viva.gd): o que estava guardado
+var _pv_t := 1.0             # próxima vez que a partida é guardada no celular
+var _park_unix := 0.0        # hora em que a partida foi guardada na memória (park)
 var _rv_send := 0.0
 var _rev_b = null            # parceiro que estou reanimando
 var _rev_t := 0.0
@@ -62,6 +66,17 @@ func _ready() -> void:
 	DIST.nivel = 0
 	DIST.no_ar = false
 	_environment()
+	# volta para a partida que fechou no meio (net_ui.gd CONTINUAR; --volta no computador): a mesma partida, do ponto
+	# em que o jogador estava (partida_viva.gd)
+	var vv = Game.sel.get("volta", {})
+	Game.sel.erase("volta")
+	if "--volta" in Game.args():
+		vv = PV.ler()
+		if vv is Dictionary and (vv as Dictionary).get("mi") is Dictionary:
+			Game.sel["match"] = (vv.mi as Dictionary).duplicate(true)
+			Game.sel.tab = "br"
+	if vv is Dictionary and (vv as Dictionary).get("mi") is Dictionary:
+		volta = vv
 	# partida da equipe: o modo é o que o dono escolheu (mesmo que aqui o lobby ainda mostrasse outro)
 	var mi0 = Game.sel.get("match", {})
 	if mi0 is Dictionary and mi0.has("tab") and (mi0.get("m", []) as Array).size() > 1:
@@ -152,6 +167,10 @@ func _ready() -> void:
 		seed = int(mi.seed)
 		loot_seed = int(mi.seed)
 	Game.sel.erase("match")
+	if minfo.is_empty() or cs or training or not in_plane:
+		volta = {}
+	if volta.is_empty() and not training:
+		PV.apagar()                                # partida nova: a que tinha ficado guardada não volta mais
 	if training:
 		# campo de treino: sem avião, sem bots, sem loot do mapa; itens nas mesas
 		loot.call("setup_empty", player)
@@ -223,6 +242,8 @@ func _ready() -> void:
 		drop.call("setup", player, seed)
 		_teams()
 		bots.spawn_in_plane(BOTS_N + 1 - (minfo.get("m", [1]) as Array).size(), drop, seed if not minfo.is_empty() else -1)
+		if not volta.is_empty():
+			_volta_entrar()
 	elif cs:
 		player.global_position = Vector3(sp.x, world.ground(sp.x, sp.y) + 0.5, sp.y)
 		_cs_teams()
@@ -260,6 +281,8 @@ func _ready() -> void:
 			add_child(load("res://tools/ping_net_test.gd").new())
 		if a.begins_with("--vnt="):
 			add_child(load("res://tools/veh_net_test.gd").new())
+		if a.begins_with("--vtt="):
+			add_child(load("res://tools/volta_net_test.gd").new())
 		if a == "--taticoteste":
 			add_child(load("res://tools/tac_test.gd").new())
 		if a == "--marcarteste":
@@ -311,7 +334,8 @@ func _ready() -> void:
 		bots.zone = zone
 		player.death_cb = _on_dead
 		# abates do jogador: vão para o chat de abates (killfeed.gd), embaixo do mapa
-		player.knock_cb = func(): return bots.standing_mates() > 0
+		# cai em vez de morrer: com parceiro de pé, ou com adrenalina na mochila (levanta sozinho, até no solo)
+		player.knock_cb = func(): return bots.standing_mates() > 0 or player.inv.count("adrenalina") > 0
 		feed = load("res://scripts/killfeed.gd").new()
 		add_child(feed)
 		feed.warm()
@@ -342,7 +366,7 @@ func _ready() -> void:
 	hud.player = player
 	hud.main = self
 	add_child(hud)
-	if mnet and drop and not cs and (mnet.members as Array).size() > 1:
+	if mnet and drop and not cs and (mnet.members as Array).size() > 1 and player.air == DZPlayer.Air.PLANE:
 		salto = load("res://scripts/salto_lider.gd").new()
 		salto.name = "SaltoLider"
 		hud.add_child(salto)
@@ -607,10 +631,18 @@ func _online() -> void:
 	if supply:
 		supply.net = mnet
 	var late := clampf(Time.get_unix_time_from_system() - float(minfo.get("t0", 0)), 0.0, 60.0)
+	if not volta.is_empty():
+		# voltando para a partida: o relógio de verdade dela (sem o limite de quem só carregou atrasado); o resto do
+		# estado (loot, caixas, veículos) vem de quem roda os bots
+		late = maxf(0.0, Time.get_unix_time_from_system() - float(minfo.get("t0", 0)))
+		mnet.volta()
+		loot.next_id = maxi(int(loot.next_id), int(volta.get("nid", 0)))     # o que eu largar não repete número
 	if drop:
 		# celular que terminou de carregar muito atrasado: o avião não começa já no fim da rota (o voo agora é de 34 s
 		# e o pulo forçado no fim jogava a pessoa no mar); a zona e o relógio da partida seguem o tempo de verdade
 		drop.t = minf(late, 0.6 * float(drop.total))
+		if not volta.is_empty() and player.air != DZPlayer.Air.PLANE:
+			drop.t = late                          # voltou no chão: o avião está onde está para todos
 	zone.t = late
 	match_t = late
 
@@ -618,6 +650,11 @@ func _online() -> void:
 func _match_tick(dt: float) -> void:
 	match_t += dt
 	_revive_tick(dt)
+	if mnet and not cs:
+		_pv_t -= dt
+		if _pv_t <= 0.0:
+			_pv_t = 2.0
+			_pv_salvar()                           # guarda a partida no celular (voltar se o jogo fechar)
 	if cs:
 		# Contra Squad: as rodadas, o placar e o fim ficam com contra.gd; aqui só o gás e os números
 		if not player.dead:
@@ -731,6 +768,7 @@ func _revive_tick(dt: float) -> void:
 
 func _on_dead() -> void:
 	stop_revive()
+	PV.apagar()                                    # morreu: não tem mais partida para voltar
 	if cs:
 		# Contra Squad: sem caixa; acompanha a equipe até a próxima rodada (contra.gd decide o resto)
 		if bots:
@@ -872,6 +910,7 @@ func leave_to_lobby(go := true) -> void:
 	if ended:
 		return
 	ended = true
+	PV.apagar()
 	var tot := BOTS_N + 1
 	if bots.team_size > 1:
 		tot = int(ceil(float(BOTS_N + 1) / float(bots.team_size)))
@@ -958,6 +997,7 @@ func _end(win: bool, state := "") -> void:
 		_park_later = _end.bind(win, state)     # roda quando a partida voltar (tela final)
 		return
 	ended = true
+	PV.apagar()
 	var place := 1 if win else enemies_left() + 1
 	if state == "out":
 		place = 0
@@ -980,13 +1020,13 @@ func _end(win: bool, state := "") -> void:
 ## números da partida para as missões (scripts/missions.gd)
 func _mis_stats() -> Dictionary:
 	var heals := 0
-	for k in ["bandagem", "socorros", "kit_medico", "analgesico", "energetico"]:
+	for k in ["bandagem", "socorros", "analgesico", "energetico"]:
 		heals += int(player.used.get(k, 0))
 	var air := 0
 	for bid in (boxes.looted if boxes else {}):
 		if String(boxes.looted[bid]) == "AIRDROP":
 			air += 1
-	return {"drive": int(driven), "rev": revived, "heal": heals, "medkit": int(player.used.get("kit_medico", 0)) + int(player.used.get("socorros", 0)),
+	return {"drive": int(driven), "rev": revived, "heal": heals, "medkit": int(player.used.get("socorros", 0)),
 		"box": boxes.looted.size() if boxes else 0, "air": air}
 
 func quality_name() -> String:
@@ -1066,6 +1106,8 @@ var _park_later := Callable()
 func park() -> void:
 	if parked:
 		return
+	_pv_salvar()                               # (se o jogo fechar com ela guardada, ainda dá para voltar)
+	_park_unix = Time.get_unix_time_from_system()
 	parked = true
 	_park_cam = get_viewport().get_camera_3d()
 	process_mode = Node.PROCESS_MODE_DISABLED
@@ -1111,6 +1153,18 @@ func unpark() -> void:
 	if is_instance_valid(_park_cam):
 		_park_cam.make_current()
 	apply_quality()
+	# a partida online seguiu sem ela: o relógio, a zona e o avião andam o tempo que passou, e o loot, as caixas e os
+	# veículos são pedidos de novo para quem roda os bots (match_net.gd volta)
+	if mnet and not cs and _park_unix > 0.0:
+		var gap := maxf(0.0, Time.get_unix_time_from_system() - _park_unix)
+		match_t += gap
+		if zone:
+			zone.t += gap
+		if drop and is_instance_valid(drop) and player.air != DZPlayer.Air.PLANE:
+			drop.t += gap
+		if mnet.has_method("volta"):
+			mnet.volta(false)
+	_park_unix = 0.0
 	if Game.music:
 		Game.music.stop()
 	if hud:
@@ -1127,3 +1181,86 @@ func drop_parked() -> void:
 	if not ended:
 		leave_to_lobby(false)
 	queue_free()
+
+# ---------------- volta para a partida (partida_viva.gd) ----------------
+## a partida online é guardada no celular (a cada 2 s, ao ir para o fundo e ao ser guardada na memória): se o jogo
+## fechar no meio, o saguão oferece CONTINUAR (net_ui.gd offer)
+func _pv_salvar() -> void:
+	if minfo.is_empty() or cs or training or ended or parked or player == null or player.dead or mnet == null:
+		return
+	var d := {"mi": minfo, "aviao": player.air == DZPlayer.Air.PLANE, "ar": int(player.air), "yaw": snappedf(player.yaw, 0.01),
+		"hp": snappedf(float(player.hp), 0.1), "boost": snappedf(float(player.boost), 0.1), "dn": bool(player.downed),
+		"dhp": snappedf(float(player.down_hp), 0.1), "kn": int(player.knocks), "kit": PV.kit(player.inv),
+		"k": int(bots.kills), "dg": snappedf(float(bots.dmg_by_player), 0.1), "hs": int(bots.hs_kills),
+		"wk": snappedf(walked, 0.1), "dr": snappedf(driven, 0.1), "rv": int(revived), "kl": String(player.killer),
+		"nid": int(loot.next_id)}
+	if player.air != DZPlayer.Air.PLANE:
+		var p := player.global_position
+		d["p"] = [snappedf(p.x, 0.01), snappedf(p.y, 0.01), snappedf(p.z, 0.01)]
+		d["veh"] = player.veh != null
+	PV.salvar(d)
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_CLOSE_REQUEST:
+		if is_inside_tree() and mnet != null and not cs:
+			_pv_salvar()
+
+## entrou de novo numa partida que tinha fechado no meio: sai do avião sem saltar (ele segue o voo com os bots) e fica
+## onde estava, com tudo o que tinha (vida, caído, armas, munição, itens, capacete, colete, mochila e os números).
+## Fechou dentro do avião: entra como quem só chegou atrasado (salta normal)
+func _volta_entrar() -> void:
+	var v := volta
+	var pp = v.get("p")
+	if not bool(v.get("aviao", false)) and pp is Array and (pp as Array).size() >= 3:
+		var p := Vector3(float(pp[0]), float(pp[1]), float(pp[2]))
+		if drop:
+			drop.left()
+		player.drop = null
+		player.air = DZPlayer.Air.NONE
+		player.col.disabled = false
+		player.model.visible = true
+		player.velocity = Vector3.ZERO
+		player.arm.spring_length = 3.4
+		player.cam_h = 1.65
+		player.pitch = -0.1
+		# o chão embaixo de onde estava (no ar ou num veículo: o primeiro chão embaixo)
+		var y := p.y
+		var no_ar := int(v.get("ar", 0)) != 0 or bool(v.get("veh", false))
+		var g: float = world.ground(p.x, p.z, p.y + (0.6 if no_ar else 1.2))
+		if no_ar:
+			if g != 0.0:
+				y = g
+		elif g > p.y - 4.0 and g < p.y + 1.3:
+			y = g
+		player.global_position = Vector3(p.x, y + 0.08, p.z)
+		player.yaw = float(v.get("yaw", 0.0))
+		player.model.rotation.y = player.yaw + PI
+		player.tp_n += 1                           # o jogo mudou o jogador de lugar de propósito (a vigia dos outros sabe)
+	var h: int = PV.kit_volta(player.inv, v.get("kit") if v.get("kit") is Dictionary else {})
+	if h >= 0:
+		gun.equip(h)
+	player.hp = clampf(float(v.get("hp", 100.0)), 1.0, 100.0)
+	player.boost = clampf(float(v.get("boost", 0.0)), 0.0, 100.0)
+	bots.kills = int(v.get("k", 0))
+	bots.dmg_by_player = float(v.get("dg", 0.0))
+	bots.hs_kills = int(v.get("hs", 0))
+	walked = float(v.get("wk", 0.0))
+	driven = float(v.get("dr", 0.0))
+	revived = int(v.get("rv", 0))
+	player.killer = String(v.get("kl", ""))
+	if bool(v.get("dn", false)) and player.air == DZPlayer.Air.NONE:
+		player._knock()                            # estava caído (o chat de abates ainda não está ligado: sem aviso)
+		player.down_hp = clampf(float(v.get("dhp", 100.0)), 1.0, 100.0)
+		player.knocks = maxi(1, int(v.get("kn", 1)))
+	print("VOLTA entrou: pos=%s hp=%.0f caido=%s mao=%d armas=%s" % [str(player.global_position), float(player.hp), str(player.downed), h, str(player.inv.slots)])
+
+## voltou para uma partida que já acabou (ninguém mais rodando ela): avisa e volta ao saguão (não conta partida)
+func volta_acabou() -> void:
+	PV.apagar()
+	if ended:
+		return
+	ended = true
+	if mnet:
+		mnet.leave()
+	load("res://scripts/nuvem.gd").aviso(self, "A partida já terminou")
+	Game.go_lobby()

@@ -302,6 +302,37 @@ static func revive(ph := 0.0) -> Dictionary:
 	P.rh = _v(0.1, -0.9, 0.3)
 	return P
 
+## adrenalina (caído, levantando sozinho): ajoelhado na perna esquerda, o pé direito no chão à frente (a coxa direita
+## quase deitada: é onde a caneta entra, por cima e por fora), o tronco um pouco para a frente e virado para a coxa,
+## olhando para ela; a respiração é pesada (ph 0..1). Os braços daqui são só o descanso (a mão direita na coxa, a
+## esquerda solta): no jogador e nos outros jogadores as mãos de verdade vêm de adren_anim.gd
+static func adren_kneel(ph := 0.0) -> Dictionary:
+	var P := kneel()
+	var b := sin(TAU * ph)
+	P.lay = 16.0 + 1.5 * b
+	P.hip = 0.30 + 0.003 * b
+	P.bend = 6.0 + 1.5 * b
+	P.neck = -4.0
+	P.head = -16.0 + 1.5 * b
+	P.sway = -4.0
+	P.roll = 0.0
+	P.twist = -6.0
+	P["hyaw"] = -10.0
+	P.la = _v(0.22, -0.95, 0.12)
+	P.lf = _v(0.1, -0.95, 0.3)
+	P.lh = _v(0.05, -0.9, 0.4)
+	P.ra = _v(-0.2, -0.9, 0.38)
+	P.rf = _v(-0.08, -0.55, 0.83)
+	P.rh = _v(-0.04, -0.45, 0.9)
+	# joelho esquerdo no chão (a canela deitada para trás, os dedos do pé apoiados) e o pé direito plantado à frente
+	P.lu = _v(0.14, -0.95, -0.25)
+	P.ll = _v(0.1, -0.12, -1)
+	P.lt = _v(0.05, -0.6, -0.8)
+	P.ru = _v(-0.18, -0.25, 0.95)
+	P.rl = _v(-0.12, -1, 0.05)
+	P.rt = _v(-0.05, -0.2, 1)
+	return P
+
 ## trocando o pneu do carro: ajoelhado de frente para a roda, tronco inclinado, olhando para as mãos; os braços vão
 ## para a roda e a mão direita gira apertando as porcas (no jogador as mãos vão para o pneu de verdade: gun.gd)
 static func tire_change(ph := 0.0) -> Dictionary:
@@ -1481,6 +1512,12 @@ static func build(lib: AnimationLibrary, D, l0t: Dictionary, tgt_base: Quaternio
 	var ru := [[0.0, down_idle()], [0.45, kneel()], [1.0, stand()]]
 	_clip(lib, "ReviveUp", 0.9, false, func(u): return _seq(ru, u), root, skel)
 	_clip(lib, "Revive", 0.9, true, func(u): return revive(u), root, skel)
+	# adrenalina: ajoelhado aplicando (repete, respirando) e levantando dali (sem voltar para o chão)
+	_clip(lib, "AdrenKneel", 2.4, true, func(u): return adren_kneel(u), root, skel)
+	var st0 := stand()
+	st0["hyaw"] = 0.0
+	var au := [[0.0, adren_kneel()], [1.0, st0]]
+	_clip(lib, "AdrenUp", 0.8, false, func(u): return _seq(au, u), root, skel)
 	# trocando o pneu do carro (ajoelhado do lado da roda)
 	_clip(lib, "TireChange", 1.6, true, func(u): return tire_change(u), root, skel)
 	# morrer

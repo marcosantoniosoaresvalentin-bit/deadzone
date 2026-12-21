@@ -248,6 +248,9 @@ func _use_label() -> Array:
 	match tp:
 		"heal", "boost":
 			return ["Usar", player.using == "" and not player.downed]
+		"adren":
+			# adrenalina: só caído (o botão LEVANTAR da tela faz o mesmo)
+			return ["Usar", player.using == "" and player.downed and not player.dead]
 		"fuel":
 			# galão: só com um veículo perto (ou dentro dele, parado) e sem o tanque cheio
 			var V = player._vehicles()
@@ -296,7 +299,7 @@ func _do_use() -> void:
 				gun.reload()
 			else:
 				var tp := String(DZItems.ITEMS[k].type)
-				if tp in ["heal", "boost", "fuel", "tire"]:
+				if tp in ["heal", "boost", "fuel", "tire", "adren"]:
 					var before: String = player.using
 					player.use_item(k)
 					if player.using == before:
@@ -439,7 +442,7 @@ func _drop_ok(src: Dictionary, tgt: Dictionary) -> bool:
 				if DZItems.WEAPONS.has(k):
 					return true
 				var tp := String(DZItems.ITEMS.get(k, {}).get("type", ""))
-				return tp in ["helmet", "vest", "bag"] or k.begins_with("ammo:") and inv.fits(k, 1) >= 1 or (tp in ["heal", "boost", "throw", "shield", "att", "money", "fuel", "tire"] and inv.fits(k, 1) >= 1)
+				return tp in ["helmet", "vest", "bag"] or k.begins_with("ammo:") and inv.fits(k, 1) >= 1 or (tp in ["heal", "boost", "throw", "shield", "att", "money", "fuel", "tire", "adren"] and inv.fits(k, 1) >= 1)
 			if tt == "w":
 				if DZItems.WEAPONS.has(k):
 					return (DZItems.WEAPONS[k].kind == "pistol") == (int(tgt.i) == 2)
@@ -1070,6 +1073,8 @@ func _desc(k: String) -> String:
 			return Game.t("Abastece o veículo perto (ou o seu, parado) com %d litros e fica vazio. Leva %d s.") % [int(it.liters), int(it.time)]
 		"tire":
 			return Game.t("Troca o pneu furado do carro: chegue perto da roda (carro parado) e use. Leva %d s.") % int(it.time)
+		"adren":
+			return Game.t("Quando você cair, toque em LEVANTAR para se levantar sozinho. Leva %d s. Só cabe uma por jogador.") % int(it.time)
 		"throw":
 			return Game.t({"granada": "Explode depois de alguns segundos.", "fumaca": "Faz uma nuvem de fumaça para se esconder.", "atordoante": "Clarão que deixa a tela branca de quem está perto.", "molotov": "Garrafa que quebra e põe fogo no chão em volta."}.get(k, ""))
 		"shield":

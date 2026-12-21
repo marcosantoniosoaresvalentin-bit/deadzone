@@ -296,9 +296,11 @@ const AMMO_SIZE := 0.5      # espaço de cada bala na mochila
 const ITEMS := {
 	"bandagem": {"type": "heal", "name": "Bandagem", "size": 2.0, "stack": 5, "time": 4.0, "hp": 10.0, "cap": 75.0},
 	"socorros": {"type": "heal", "name": "Primeiro Socorros", "size": 10.0, "stack": 1, "time": 6.0, "hp": 75.0, "cap": 75.0},
-	"kit_medico": {"type": "heal", "name": "Kit médico", "size": 20.0, "stack": 1, "time": 8.0, "hp": 100.0, "cap": 100.0},
 	"energetico": {"type": "boost", "name": "Energético", "size": 4.0, "stack": 1, "time": 4.0, "boost": 40.0},
 	"analgesico": {"type": "boost", "name": "Analgésicos", "size": 10.0, "stack": 1, "time": 6.0, "boost": 60.0},
+	# adrenalina (caneta autoinjetora, tools/build_adrenalina.gd): só se usa caído; o jogador se levanta sozinho no
+	# mesmo tempo da reanimação do companheiro. Uma por jogador; nunca no treinamento
+	"adrenalina": {"type": "adren", "name": "Adrenalina", "size": 6.0, "stack": 1, "max": 1, "time": 6.0},
 	# galão de combustível (modelo do dono do jogo, tools/build_galao.gd): abastece o veículo perto (ou o que você
 	# dirige, parado) com 20 litros; um galão não enche o tanque de nenhum veículo e fica vazio (é largado no chão)
 	"galao": {"type": "fuel", "name": "Galão de combustível", "size": 20.0, "stack": 1, "time": 5.0, "liters": 20.0},
@@ -335,10 +337,12 @@ const MONEY_BAGS := [[30, 70, 6.0], [70, 150, 4.0], [150, 260, 2.0], [260, 450, 
 const ARMOR_CUT := [0.0, 0.3, 0.4, 0.55]     # quanto do dano o capacete/colete segura, por nível
 const BAG_CAP := [150.0, 300.0, 350.0, 400.0] # espaço da mochila (sem mochila, nível 1, 2, 3)
 
+## adrenalina no chão: rara (o mapa tem ~4800 pontos de loot e ~6600 sorteios; peso 0,15 dá umas 7 no mapa todo)
+const ADREN_W := 0.15
 ## o que aparece no chão (peso de cada sorteio)
 const LOOT := [
 	["w:rifle", 15], ["w:smg", 9], ["w:shotgun", 8], ["w:pistol", 9], ["w:sniper", 4],
-	["ammo", 16], ["bandagem", 10], ["socorros", 6], ["kit_medico", 1], ["energetico", 5], ["analgesico", 3],
+	["ammo", 16], ["bandagem", 10], ["socorros", 7], ["energetico", 5], ["analgesico", 3], ["adrenalina", ADREN_W],
 	["galao", 0.7], ["pneu", 0.25], ["escudo", 1.6],
 	["granada", 5], ["fumaca", 4], ["atordoante", 3], ["molotov", 3.5],
 	["capacete1", 4], ["capacete2", 2], ["capacete3", 0.5], ["colete1", 4], ["colete2", 2], ["colete3", 0.5],

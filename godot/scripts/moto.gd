@@ -200,7 +200,7 @@ func net_state() -> Dictionary:
 	var p := global_position
 	var lv := linear_velocity
 	return {"vx": [snappedf(p.x, 0.01), snappedf(p.y, 0.01), snappedf(p.z, 0.01), snappedf(q.x, 0.001), snappedf(q.y, 0.001), snappedf(q.z, 0.001), snappedf(q.w, 0.001)],
-		"vl": [snappedf(lv.x, 0.01), snappedf(lv.y, 0.01), snappedf(lv.z, 0.01)], "vs": snappedf(steer_in, 0.01),
+		"vlv": [snappedf(lv.x, 0.01), snappedf(lv.y, 0.01), snappedf(lv.z, 0.01)], "vst": snappedf(steer_in, 0.01),
 		"vg": snappedf(maxf(gas, rev), 0.01), "ve": engine_on, "vhp": int(ceilf(hp)), "vr": rev > 0.0, "vf": snappedf(fuel, 0.1)}
 
 func net_in(pid: String, m: Dictionary) -> void:
@@ -214,10 +214,10 @@ func net_in(pid: String, m: Dictionary) -> void:
 			starter.play()
 	rdrv = pid
 	var x: Array = m.vx
-	var l: Array = m.get("vl", [0, 0, 0])
+	var l: Array = m.get("vlv", [0.0, 0.0, 0.0])
 	_nt = {"p": Vector3(x[0], x[1], x[2]), "q": Quaternion(x[3], x[4], x[5], x[6]).normalized(), "t": Time.get_ticks_msec()}
 	_nv = Vector3(l[0], l[1], l[2])
-	steer_in = float(m.get("vs", 0.0))
+	steer_in = float(m.get("vst", 0.0))
 	gas = float(m.get("vg", 0.0))
 	rev = 1.0 if bool(m.get("vr", false)) else 0.0
 	engine_on = bool(m.get("ve", false))

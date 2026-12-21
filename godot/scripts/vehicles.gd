@@ -232,14 +232,55 @@ func set_occ(o: Dictionary) -> void:
 					return
 			get_out(true)
 
-## estado de quem dirige (vem 10x por segundo)
+## estado de quem dirige (vem 10x por segundo). A mensagem é conferida antes: se vier algo estranho (versão velha,
+## chave trocada, número quebrado) ela é ignorada — no celular um erro aqui fechava o jogo de quem ia de passageiro.
 func net_apply(i: int, pid: String, m: Dictionary) -> void:
-	if i < 0 or i >= list.size() or not m.has("vx"):
+	if i < 0 or i >= list.size():
+		return
+	var c := net_clean(m)
+	if c.is_empty():
 		return
 	var v = list[i]
+	if not is_instance_valid(v):
+		return
 	if player and player.veh == v and player.veh_seat == 0 and String(Game.profile.id) < pid:
 		return                                   # eu é que dirijo (ele vai sair do banco)
-	v.net_in(pid, m)
+	v.net_in(pid, c)
+
+## n números de verdade (o JSON traz tudo como float); faltando, texto, NaN ou infinito = [] (descarta)
+static func _nums(a, n: int) -> Array:
+	if not (a is Array) or (a as Array).size() < n:
+		return []
+	var out := []
+	for k in n:
+		var x = a[k]
+		if not (x is float or x is int):
+			return []
+		var f := float(x)
+		if is_nan(f) or is_inf(f) or absf(f) > 100000.0:
+			return []
+		out.append(f)
+	return out
+
+## estado do veículo só com o que ele usa, nos tipos certos (net_in de buggy/moto/heli/glider confia nisto)
+static func net_clean(m: Dictionary) -> Dictionary:
+	var x := _nums(m.get("vx"), 7)
+	if x.is_empty():
+		return {}
+	var c := {"vx": x}
+	var l := _nums(m.get("vlv"), 3)
+	c["vlv"] = l if not l.is_empty() else [0.0, 0.0, 0.0]
+	for k in ["vst", "vg", "vhp", "vf"]:
+		var y = m.get(k)
+		if (y is float or y is int) and not is_nan(float(y)) and not is_inf(float(y)):
+			c[k] = float(y)
+	for k in ["ve", "vr"]:
+		var y = m.get(k)
+		c[k] = (y is bool and y) or ((y is float or y is int) and float(y) != 0.0)
+	var vp = m.get("vp")
+	if (vp is float or vp is int) and float(vp) >= 0.0 and float(vp) < 256.0:
+		c["vp"] = int(vp)
+	return c
 
 func net_boom(i: int) -> void:
 	if i < 0 or i >= list.size():
@@ -248,6 +289,48 @@ func net_boom(i: int) -> void:
 	if not v.dead:
 		v.set_meta("net_boom", true)
 		v.damage(99999.0)
+
+# ---------------- volta para a partida (match_net "vq" / "vsy", partida_viva.gd) ----------------
+## onde cada veículo está agora (e o tanque, a lataria, os pneus); os que explodiram vão como {"dead": true}
+func net_snapshot() -> Array:
+	var out := []
+	for v in list:
+		if not is_instance_valid(v):
+			out.append({})
+		elif v.dead:
+			out.append({"dead": true})
+		else:
+			out.append(v.net_state())
+	return out
+
+## quem voltou: os veículos parados ficam onde quem roda os bots vê; os que estão com alguém dirigindo seguem quem dirige
+func net_restore(arr: Array) -> void:
+	for i in mini(arr.size(), list.size()):
+		var v = list[i]
+		var m = arr[i]
+		if not is_instance_valid(v) or not (m is Dictionary) or (m as Dictionary).is_empty() or v.dead:
+			continue
+		if bool((m as Dictionary).get("dead", false)):
+			net_boom(i)
+			continue
+		if v.rdrv != "" or v.driver != null or (player and player.veh == v) or not (occ.get(i, {}) as Dictionary).is_empty():
+			continue
+		var c := net_clean(m)
+		if c.is_empty():
+			continue
+		var x: Array = c.vx
+		(v as Node3D).global_transform = Transform3D(Basis(Quaternion(x[3], x[4], x[5], x[6]).normalized()), Vector3(x[0], x[1], x[2]))
+		if v is RigidBody3D:
+			(v as RigidBody3D).linear_velocity = Vector3.ZERO
+			(v as RigidBody3D).angular_velocity = Vector3.ZERO
+		elif v is CharacterBody3D:
+			(v as CharacterBody3D).velocity = Vector3.ZERO
+		if c.has("vf"):
+			v.fuel = clampf(float(c.vf), 0.0, 100.0)
+		if c.has("vhp") and float(c.vhp) > 0.0 and float(c.vhp) < float(v.hp):
+			v.hp = float(c.vhp)
+		if c.has("vp") and v.has_method("set_furos"):
+			v.set_furos(int(c.vp))
 
 func _to_seat(i: int) -> void:
 	var v = player.veh

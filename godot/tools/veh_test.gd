@@ -80,7 +80,7 @@ func _process(dt: float) -> void:
 		np += (get_meta("nq") as Quaternion) * Vector3(0, 0, 1) * 6.0 * dt
 		set_meta("np", np)
 		var q: Quaternion = get_meta("nq")
-		v.net_in("X", {"vx": [np.x, np.y, np.z, q.x, q.y, q.z, q.w], "vl": [0, 0, 6], "vs": 0.2, "vg": 1.0, "ve": true, "vhp": 260})
+		v.net_in("X", {"vx": [np.x, np.y, np.z, q.x, q.y, q.z, q.w], "vlv": [0, 0, 6], "vst": 0.2, "vg": 1.0, "ve": true, "vhp": 260})
 	while step < seq.size() and t >= seq[step][0]:
 		var a: String = seq[step][1]
 		step += 1

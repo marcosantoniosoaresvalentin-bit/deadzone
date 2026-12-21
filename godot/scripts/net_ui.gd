@@ -12,6 +12,7 @@
 extends CanvasLayer
 
 const MATCH := "res://scenes/Match.tscn"
+const PV = preload("res://scripts/partida_viva.gd")
 const START := "res://scenes/Start.tscn"
 const RED := Color(1.0, 0.25, 0.22)
 
@@ -153,7 +154,7 @@ func ok() -> void:
 			var m := _match()
 			if m == null:
 				# lobby e outras telas: segue normal (ou volta a pergunta da partida guardada)
-				_show("parked" if _offered and _parked_ok() else "ok")
+				_show("parked" if _offered and (_parked_ok() or not _disco.is_empty()) else "ok")
 			elif bool(m.get("ended")):
 				_show("ok")                       # a tela final já está por baixo
 			else:
@@ -243,10 +244,37 @@ func _resume() -> void:
 		_show("ok")
 		m.unpark()
 		return
+	if state == "parked" and not _disco.is_empty():
+		var d := _disco
+		_disco = {}
+		_offered = false
+		_show("ok")
+		_continuar_disco(d)
+		return
 	_show("ok")
+
+## CONTINUAR a partida que fechou no meio (guardada no celular, partida_viva.gd): monta a mesma partida, sem a ilha de
+## espera; main.gd põe o jogador onde estava, com tudo o que tinha
+func _continuar_disco(d: Dictionary) -> void:
+	var mi: Dictionary = (d.get("mi", {}) as Dictionary).duplicate(true)
+	if mi.is_empty():
+		return
+	Game.sel["match"] = mi
+	Game.sel["volta"] = d
+	Game.sel["island_done"] = true
+	Game.sel.tab = "br"
+	for k in ["team", "map"]:
+		if mi.has(k):
+			Game.sel[k] = String(mi[k])
+	if mi.has("ranked"):
+		Game.sel["ranked"] = bool(mi.ranked)
+	Game.go_match()
 
 func _give_up() -> void:
 	if state == "parked":
+		if not _disco.is_empty():
+			_disco = {}
+			PV.apagar()                       # desistiu da partida guardada no celular
 		_drop_parked()
 		_show("ok")
 		return
@@ -258,6 +286,7 @@ func _give_up() -> void:
 # ---------------- partida guardada ----------------
 var parked: Node = null
 var _offered := false
+var _disco := {}             # partida guardada no celular (o jogo fechou no meio dela): partida_viva.gd
 
 func _parked_ok() -> bool:
 	if parked != null and not is_instance_valid(parked):
@@ -273,6 +302,12 @@ func _drop_parked() -> void:
 ## o lobby chama quando as novidades fecham (ou logo que entra, se não tiver novidades)
 func offer() -> void:
 	if not _parked_ok():
+		# o jogo fechou no meio de uma partida (guardada no celular): CONTINUAR monta ela de novo
+		_disco = PV.ler()
+		if not _disco.is_empty():
+			_offered = true
+			if state == "ok" or state == "weak":
+				_show("parked")
 		return
 	var m := parked
 	if bool(m.get("ended")):

@@ -166,7 +166,7 @@ func dist(bid: int, p: Vector3) -> float:
 
 ## itens da caixa na ordem da tela: armas, munição, acessórios, kits, bebidas, granadas, capacete, colete, mochila, galão
 ## e pneu, resto
-const ORDER := {"w": 0, "ammo": 1, "att": 2, "heal": 3, "boost": 4, "throw": 5, "helmet": 6, "vest": 7, "bag": 8, "fuel": 9, "tire": 9}
+const ORDER := {"w": 0, "ammo": 1, "att": 2, "heal": 3, "adren": 3, "boost": 4, "throw": 5, "helmet": 6, "vest": 7, "bag": 8, "fuel": 9, "tire": 9}
 func contents(bid: int) -> Array:
 	if not boxes.has(bid):
 		return []
@@ -444,3 +444,71 @@ func _process(dt: float) -> void:
 	var t0 := Time.get_ticks_usec()
 	_process_dz(dt)
 	preload("res://scripts/perf.gd").add("caixas", t0)
+
+# ---------------- volta para a partida (match_net "vq" / "vsy", partida_viva.gd) ----------------
+## as caixas como estão aqui: [id, nome, x, y, z, giro, idade (s), já mexeram, [[item, chave, n, extra], ...]]
+func net_snapshot() -> Array:
+	var out := []
+	var now := Time.get_ticks_msec()
+	for bid in boxes:
+		var b: Dictionary = boxes[bid]
+		var its := []
+		for iid in b.ids:
+			var it: Dictionary = loot.items.get(iid, {})
+			if it.is_empty():
+				continue
+			var x := {}
+			for k in ["mag", "att", "hp"]:
+				if it.has(k):
+					x[k] = it[k]
+			its.append([int(iid), String(it.key), int(it.n), x])
+		var p: Vector3 = b.pos
+		out.append([int(bid), String(b.nm), snappedf(p.x, 0.01), snappedf(p.y, 0.01), snappedf(p.z, 0.01),
+			snappedf(float(b.rot), 0.01), int((now - int(b.t0)) / 1000), bool(b.touched), its])
+	return out
+
+## quem voltou: as caixas ficam iguais às de quem roda os bots (cria as que faltam, acerta os itens, tira as que não
+## existem mais). vivas/mortas: caixas que chegaram ou sumiram ao vivo depois do pedido (valem mais que o pacote)
+func net_restore(list: Array, vivas: Dictionary, mortas: Dictionary) -> void:
+	var seen := {}
+	var now := Time.get_ticks_msec()
+	for e in list:
+		if not (e is Array) or (e as Array).size() < 9 or not (e[8] is Array):
+			continue
+		var bid := int(e[0])
+		seen[bid] = true
+		if mortas.has(bid):
+			continue
+		var pos := Vector3(float(e[2]), float(e[3]), float(e[4]))
+		var its := []
+		for q in e[8]:
+			if q is Array and (q as Array).size() >= 3:
+				var x: Dictionary = q[3] if (q as Array).size() > 3 and q[3] is Dictionary else {}
+				if x.has("mag"):
+					x["mag"] = int(x.mag)
+				its.append([int(q[0]), String(q[1]), int(q[2]), x])
+		if not boxes.has(bid):
+			if its.is_empty():
+				continue
+			_make(bid, String(e[1]), pos, float(e[5]), its)
+		else:
+			var want := {}
+			for q in its:
+				want[int(q[0])] = q
+			for iid in (boxes[bid].ids as Array).duplicate():
+				if not want.has(int(iid)):
+					_drop_entry(int(iid))
+			for iid in want:
+				var q: Array = want[iid]
+				if loot.items.has(iid):
+					(loot.items[iid] as Dictionary)["n"] = int(q[2])
+				else:
+					_put_in(bid, int(iid), String(q[1]), int(q[2]), q[3], pos)
+		if boxes.has(bid):
+			boxes[bid].t0 = now - int(e[6]) * 1000
+			if bool(e[7]):
+				_touch(bid)
+	for bid in boxes.keys():
+		if not seen.has(bid) and not vivas.has(bid):
+			remove_box(int(bid))
+	_changed()

@@ -1453,15 +1453,21 @@ func _knock() -> void:
 	_force_anim("GoDown", 0.12)
 	busy = 0.8
 
-## reanimado: levanta com pouca vida
-func revive_up() -> void:
+## caído com adrenalina na mochila: ainda pode levantar sozinho (a equipe não está toda fora)
+func adren_ok() -> bool:
+	return downed and not dead and inv != null and (inv.count("adrenalina") > 0 or using == "adrenalina")
+
+## reanimado: levanta com pouca vida (self_up: levantou sozinho com a adrenalina, já ajoelhado)
+func revive_up(self_up := false) -> void:
 	if not downed or dead:
 		return
+	if using == "adrenalina":
+		cancel_use()                 # o parceiro terminou antes: a adrenalina fica guardada
 	downed = false
 	revive_p = 0.0
 	hp = 25.0
-	_force_anim("ReviveUp", 0.15)
-	busy = 0.9
+	_force_anim("AdrenUp" if self_up else "ReviveUp", 0.15)
+	busy = 0.8 if self_up else 0.9
 
 ## caído (se arrasta e sangra) ou reanimando alguém (parado, ajoelhado)
 func _down_process(dt: float) -> void:
@@ -1469,13 +1475,14 @@ func _down_process(dt: float) -> void:
 	var f := Vector3(sin(yaw), 0, cos(yaw)) * -1.0
 	var r := Vector3(cos(yaw), 0, -sin(yaw))
 	var dir := Vector3.ZERO
+	var adren := downed and using == "adrenalina"      # aplicando a adrenalina: parado, sem sangrar
 	if downed:
-		if revive_p <= 0.0:
+		if revive_p <= 0.0 and not adren:
 			down_hp -= dt * 100.0 / maxf(14.0, 38.0 - 9.0 * float(knocks - 1))
 			if down_hp <= 0.0:
 				_die()
 				return
-		if busy <= 0.0 and revive_p <= 0.0:
+		if busy <= 0.0 and revive_p <= 0.0 and not adren:
 			dir = (r * move_in.x + f * move_in.y)
 			if dir.length() > 1.0:
 				dir = dir.normalized()
@@ -1493,6 +1500,8 @@ func _down_process(dt: float) -> void:
 		ap.speed_scale = 1.0
 		if reviving:
 			_play("Revive", 0.2)
+		elif adren:
+			_play("AdrenKneel", 0.45)
 		elif dir.length() > 0.1:
 			_play("DownCrawl", 0.25)
 		else:
@@ -1996,11 +2005,14 @@ func revive(at: Vector3) -> void:
 func use_item(key: String) -> void:
 	if emote != "":
 		stop_emote()
-	if dead or downed or air != Air.NONE or inv.count(key) <= 0 or using == key:
+	if dead or air != Air.NONE or inv.count(key) <= 0 or using == key:
+		return
+	var it: Dictionary = DZItems.ITEMS[key]
+	# caído só usa a adrenalina (e não enquanto um parceiro reanima); a adrenalina só se usa caído
+	if downed != (String(it.type) == "adren") or (downed and revive_p > 0.0):
 		return
 	if toss_t >= 0.0:
 		cancel_use()                 # ainda jogando a lata: ela cai da mão
-	var it: Dictionary = DZItems.ITEMS[key]
 	if it.type == "heal" and hp >= float(it.cap) - 0.5:
 		return
 	if using == "pneu":
@@ -2023,8 +2035,8 @@ func use_item(key: String) -> void:
 	if gun:
 		gun.ads = false
 		gun.trigger = false
-	var snd := {"bandagem": "bandagem", "socorros": "ziper", "kit_medico": "ziper", "energetico": "pegar", "analgesico": "remedio_pegar",
-		"galao": "galao_abastecer", "pneu": "pneu_trocar"}.get(key, "pegar") as String
+	var snd := {"bandagem": "bandagem", "socorros": "ziper", "energetico": "pegar", "analgesico": "remedio_pegar",
+		"galao": "galao_abastecer", "pneu": "pneu_trocar", "adrenalina": "remedio_pegar"}.get(key, "pegar") as String
 	_use_snd = load("res://assets/sfx/armas/%s.ogg" % snd)
 	_play_sfx(_use_snd, 0.0, {"energetico": -9.0, "analgesico": -8.0, "galao": -4.0, "pneu": -3.0}.get(key, -3.0))
 
@@ -2090,6 +2102,14 @@ func _finish_use() -> void:
 		V3.fix_tire(tj.v, int(tj.w))
 		if gun:
 			gun.refresh()
+		return
+	if it.type == "adren":
+		# adrenalina: aplicada até o fim, levanta sozinho (como reanimado por um parceiro) e ganha um pouco de energia
+		if not downed or dead or inv.take(key, 1) <= 0:
+			return
+		used[key] = int(used.get(key, 0)) + 1
+		revive_up(true)
+		boost = minf(100.0, boost + 25.0)
 		return
 	if inv.take(key, 1) <= 0:
 		return
@@ -2192,7 +2212,7 @@ func receive(it: Dictionary, slot := -1) -> int:
 			else:
 				gun.refresh()
 		got = 1
-	elif key.begins_with("ammo:") or ["heal", "boost", "throw", "shield", "att", "money", "fuel", "tire"].has(String(DZItems.ITEMS.get(key, {}).get("type", ""))):
+	elif key.begins_with("ammo:") or ["heal", "boost", "throw", "shield", "att", "money", "fuel", "tire", "adren"].has(String(DZItems.ITEMS.get(key, {}).get("type", ""))):
 		var it_type := "ammo" if key.begins_with("ammo:") else String(DZItems.ITEMS[key].type)
 		if it_type == "att" and _try_attach(key):
 			got = 1

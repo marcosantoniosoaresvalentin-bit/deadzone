@@ -23,7 +23,7 @@ func _ready() -> void:
 	var L = main.loot
 	var at: Vector3 = p.global_position + Vector3(0.6, 0, 0.6)
 	at.y = main.world.ground(at.x, at.z, at.y + 2.0)
-	var ids := [L.add("rifle_assault_west", 1, at), L.add("ammo:a556", 60, at + Vector3(0.3, 0, 0)), L.add("kit_medico", 1, at + Vector3(0, 0, 0.3)), L.add("colete2", 1, at + Vector3(-0.3, 0, 0))]
+	var ids := [L.add("rifle_assault_west", 1, at), L.add("ammo:a556", 60, at + Vector3(0.3, 0, 0)), L.add("socorros", 1, at + Vector3(0, 0, 0.3)), L.add("colete2", 1, at + Vector3(-0.3, 0, 0))]
 	p.yaw = atan2(-0.6, -0.6) + PI
 	await _w(1.2)
 	var hc = main.hud.combat
@@ -31,7 +31,7 @@ func _ready() -> void:
 	var target = null
 	for row in hc.pick_box.get_children():
 		for c in row.get_children():
-			if c is Label and String(c.text).begins_with("Kit médico"):
+			if c is Label and String(c.text).begins_with("Primeiro Socorros"):
 				for b in row.get_children():
 					if b is Button and b.has_meta("tap"):
 						target = b
@@ -47,7 +47,7 @@ func _ready() -> void:
 	var t2 = null
 	for row in hc.pick_box.get_children():
 		for c in row.get_children():
-			if c is Label and String(c.text).begins_with("Kit médico"):
+			if c is Label and String(c.text).begins_with("Primeiro Socorros"):
 				for b in row.get_children():
 					if b is Button and b.has_meta("tap"):
 						t2 = b

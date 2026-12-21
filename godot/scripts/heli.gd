@@ -130,14 +130,14 @@ func exit_of(i: int) -> Vector3:
 func net_state() -> Dictionary:
 	var p := global_position
 	return {"vx": [snappedf(p.x, 0.01), snappedf(p.y, 0.01), snappedf(p.z, 0.01), snappedf(_yaw, 0.001), snappedf(_tilt.x, 0.001), snappedf(_tilt.y, 0.001), snappedf(rpm, 0.001)],
-		"vl": [snappedf(_hv.x, 0.01), snappedf(_vy, 0.01), snappedf(_hv.z, 0.01)], "ve": engine_on, "vhp": int(ceilf(hp)), "vf": snappedf(fuel, 0.1)}
+		"vlv": [snappedf(_hv.x, 0.01), snappedf(_vy, 0.01), snappedf(_hv.z, 0.01)], "ve": engine_on, "vhp": int(ceilf(hp)), "vf": snappedf(fuel, 0.1)}
 
 func net_in(pid: String, m: Dictionary) -> void:
 	if dead:
 		return
 	rdrv = pid
 	var x: Array = m.vx
-	var l: Array = m.get("vl", [0, 0, 0])
+	var l: Array = m.get("vlv", [0.0, 0.0, 0.0])
 	_nt = {"p": Vector3(x[0], x[1], x[2]), "yaw": float(x[3]), "tilt": Vector2(x[4], x[5]), "rpm": float(x[6]), "t": Time.get_ticks_msec()}
 	_hv = Vector3(l[0], 0, l[2])
 	_vy = float(l[1])

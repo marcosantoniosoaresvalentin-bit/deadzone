@@ -83,6 +83,11 @@ func _show() -> void:
 		mi.rotation = Vector3(0, -PI * 0.5 + 0.42, 0)
 		cam.position = Vector3(0, 1.7, 5)
 		cam.rotation = Vector3(-0.33, 0, 0)
+	elif k == "adrenalina":
+		# caneta deitada na diagonal (agulha embaixo à esquerda, tampa em cima à direita), o rótulo para a foto
+		mi.rotation = Vector3(0, 0.62, 0)
+		cam.position = Vector3(0, 3.6, 2.4)
+		cam.rotation = Vector3(-0.98, 0, 0)
 	else:
 		# granada de fumaça: o letreiro (lado -x do modelo) virado para a foto
 		mi.rotation = Vector3(0, PI * 0.5 + 0.45 if k == "fumaca" else -0.6, 0)
@@ -92,7 +97,7 @@ func _show() -> void:
 	cam.position += c
 	var r := a.size.length()
 	# armas ocupam a foto de ponta a ponta; o resto um pouco mais solto
-	cam.size = maxf(a.size.z, a.size.y * 1.5) * 1.08 if DZItems.WEAPONS.has(k) else (a.size.z * 0.98 if lun else r * 1.0)
+	cam.size = maxf(a.size.z, a.size.y * 1.5) * 1.08 if DZItems.WEAPONS.has(k) else (a.size.z * 0.98 if lun else r * (0.84 if k == "adrenalina" else 1.0))
 	wait = 3
 
 func _process(_dt: float) -> void:

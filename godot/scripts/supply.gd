@@ -456,7 +456,9 @@ func _loot() -> Array:
 	out.append({"key": "colete3", "n": 1, "x": {"hp": 250.0}})
 	if randf() < 0.5:
 		out.append({"key": "mochila3", "n": 1})
-	out.append({"key": "kit_medico", "n": 1})
+	out.append({"key": "socorros", "n": 2})
+	if randf() < 0.4:
+		out.append({"key": "adrenalina", "n": 1})
 	out.append({"key": "energetico", "n": 2})
 	out.append({"key": "granada", "n": 2})
 	return out

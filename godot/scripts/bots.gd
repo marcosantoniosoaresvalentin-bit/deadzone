@@ -1159,12 +1159,13 @@ func _standing(team: int, except) -> int:
 	for o in list:
 		if not is_same(o, except) and not o.dead and o.team == team and o.st != "down":
 			n += 1
-	if team == 0 and player and not player.dead and not player.downed and not (except is String):
+	# o jogador conta de pé também caído com adrenalina (ainda levanta sozinho e reanima os outros)
+	if team == 0 and player and not player.dead and (not player.downed or player.adren_ok()) and not (except is String):
 		n += 1
 	if remote_ids.is_valid():
 		for rid in remote_ids.call():
 			var e: Dictionary = remote_player.call(rid)
-			if not e.is_empty() and not e.dead and not e.downed and _rteam(e) == team:
+			if not e.is_empty() and not e.dead and (not e.downed or bool(e.get("dna", false))) and _rteam(e) == team:
 				n += 1
 	return n
 

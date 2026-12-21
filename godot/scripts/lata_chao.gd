@@ -27,6 +27,9 @@ const KINDS := {
 	"tampa": [0.0204, 0.0127, 0.0657, 0.006, 0.45],
 	# galão vazio (modelo em assets/items/galao_vazio.res): é uma caixa (GALAO_BOX), não um cilindro
 	"galao": [0.2, 0.459, 0.2295, 1.4, 0.18],
+	# adrenalina usada (o protetor da agulha esticado, sem a tampa) e a tampa laranja dela (adren_anim.gd)
+	"caneta": [0.0122, 0.1672, 0.0698, 0.03, 0.3],
+	"tampa_caneta": [0.0135, 0.0163, 0.1615, 0.004, 0.45],
 }
 const GALAO_BOX := Vector3(0.145, 0.459, 0.407)
 static var all: Array = []
@@ -100,6 +103,10 @@ func _ready() -> void:
 			_mesh.mesh = load("res://assets/items/remedio_tampa.res")
 		"galao":
 			_mesh.mesh = load(DZModels.GALAO_VAZIO_RES)
+		"caneta":
+			_mesh.mesh = load("res://assets/items/adrenalina_usada.res")
+		"tampa_caneta":
+			_mesh.mesh = load("res://assets/items/adrenalina_tampa.res")
 		_:
 			_mesh.mesh = DZModels.item("energetico")
 	_mesh.position = Vector3(0, -float(K[2]), 0)
@@ -288,9 +295,15 @@ func _clank(k: float) -> void:
 		"frasco":
 			_snd.stream = SND_VIDRO
 			_snd.volume_db = linear_to_db(k) - 6.0
-		"tampa":
+		"tampa", "tampa_caneta":
 			_snd.stream = SND_TAMPA
 			_snd.volume_db = linear_to_db(k) - 9.0
+		"caneta":
+			_snd.stream = SND_TAMPA
+			_snd.volume_db = linear_to_db(k) - 6.0
+			_snd.pitch_scale = randf_range(0.7, 0.8)
+			_snd.play()
+			return
 		"galao":
 			_snd.stream = SND_GALAO
 			_snd.volume_db = linear_to_db(k) - 2.0

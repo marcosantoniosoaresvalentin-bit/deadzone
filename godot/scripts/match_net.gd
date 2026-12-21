@@ -72,6 +72,17 @@ var _nv_ms := -999999    # última vez que passei perto de um veículo (vai nos 
 var _vigia_t := 0.0
 var _t0 := 0             # relógio das mensagens assinadas: hora de verdade na entrada + o relógio do aparelho desde então
 var _t0_ms := 0          # (não volta para trás nem se eu cair e voltar para a mesma partida)
+var seed_n := 0          # loot do mapa: 1 até seed_n - 1 (mesma semente: iguais em todos os aparelhos)
+# volta para a partida (partida_viva.gd): quem entrou de novo pede o estado da partida para quem roda os bots
+var em_volta := false    # entrou de novo numa partida que tinha fechado no meio (espera o pacote dos bots)
+var _vb_ok := false      # já chegou um pacote dos bots
+var _vq := false         # esperando a resposta do pedido ("vq")
+var _vq_t := 0.0
+var _vq_n := 0
+var _vq_sid := ""
+var _vq_parts := {}      # pedaço -> mensagem
+var _vq_live := {"lt": {}, "drop": {}, "box": {}, "bx": {}}    # chegou ao vivo depois do pedido (vale mais que o pacote)
+var _v_out: Array = []   # pedaços para mandar (um por quadro: não enche a conexão de uma vez)
 
 func setup(m, info: Dictionary) -> void:
 	_t0 = int(Time.get_unix_time_from_system() * 1000.0)
@@ -87,6 +98,7 @@ func setup(m, info: Dictionary) -> void:
 	members = info.get("m", [me])
 	is_host = host == me
 	_host_seen = Time.get_ticks_msec() + 12000           # carregando: espera antes de achar que o dono sumiu
+	seed_n = int(loot.next_id)                           # loot do mapa: números 1 até seed_n - 1 (iguais em todos)
 	loot.next_id += 1000000 * maxi(0, members.find(me))      # cada um numera o que larga numa faixa própria
 	room = ROOT + host + "_" + str(int(info.get("seed", 0))) + "/"
 	vigia = VIGIA.new(self, me, room.sha256_text().substr(0, 10))
@@ -110,8 +122,14 @@ func setup(m, info: Dictionary) -> void:
 	bots.on_shot = func(i: int): _shots[i] = int(_shots.get(i, 0)) + 1
 	bots.on_fling = func(i: int, v: Vector3): _ev({"k": "bfl", "i": i, "v": _v3(v)})
 	bots.on_fling_remote = func(id: String, v: Vector3, d: float, by: String): _ev({"k": "pfl", "to": id, "v": _v3(v), "d": d, "by": by})
-	loot.on_add = func(id: int, it: Dictionary): _ev({"k": "drop", "id": id, "key": it.key, "n": it.n, "p": _v3(it.pos), "r": snappedf(float(it.rot), 0.01), "x": _extra(it)})
-	loot.on_take = func(id: int): _ev({"k": "lt", "id": id})
+	loot.on_add = func(id: int, it: Dictionary):
+		if _vq:
+			_vq_live.drop[id] = true
+		_ev({"k": "drop", "id": id, "key": it.key, "n": it.n, "p": _v3(it.pos), "r": snappedf(float(it.rot), 0.01), "x": _extra(it)})
+	loot.on_take = func(id: int):
+		if _vq:
+			_vq_live.lt[id] = true
+		_ev({"k": "lt", "id": id})
 
 static func _v3(v: Vector3) -> Array:
 	return [snappedf(v.x, 0.01), snappedf(v.y, 0.01), snappedf(v.z, 0.01)]
@@ -205,8 +223,8 @@ func standing() -> int:
 	var n := 0
 	for id in peers:
 		var e: Dictionary = peers[id]
-		if not e.dead and not e.downed:
-			n += 1
+		if not e.dead and (not e.downed or bool(e.get("dna", false))):
+			n += 1                                  # caído com adrenalina ainda levanta sozinho
 	return n
 
 ## parceiro de verdade caído perto de mim (para reanimar)
@@ -246,6 +264,7 @@ func _rx(topic: String, d: Dictionary, raw := "") -> void:
 		host = hh
 		epoch = ep
 		_host_seen = Time.get_ticks_msec()
+		_vb_ok = true
 		bots.apply_snapshot(d, _anims)
 	elif k.begins_with("r/"):
 		var rid := k.substr(2)
@@ -344,13 +363,26 @@ func _event(d: Dictionary) -> void:
 		"drop":
 			if vigia and (vigia._critico(from, _raw, d) < 0 or not vigia.loot_drop(from, d)):
 				return
+			if _vq:
+				_vq_live.drop[int(d.id)] = true
 			if not loot.items.has(int(d.id)):
 				var p: Array = d.p
 				loot.add_id(int(d.id), String(d.key), int(d.n), Vector3(p[0], p[1], p[2]), float(d.r), d.get("x", {}))
 		"lt":
 			if vigia and (vigia._critico(from, _raw, d) < 0 or not vigia.loot_pega(from)):
 				return
+			if _vq:
+				_vq_live.lt[int(d.id)] = true
 			loot.remove_silent(int(d.id))
+		"vq":                                       # alguém voltou para a partida (o jogo dele fechou no meio)
+			_gone.erase(from)                       # o "bye" de quando fechou não vale mais
+			if is_host:
+				_v_responde(from, String(d.get("sid", "")))
+		"vsy":                                      # a resposta do meu pedido (em pedaços)
+			if to == me and _vq and String(d.get("sid", "")) == _vq_sid:
+				_vq_parts[int(d.get("i", 0))] = d
+				if _vq_parts.size() >= int(d.get("n", 999)):
+					_v_aplica()
 		"lata":                                     # alguém jogou a lata do energético (ou o frasco/tampa do remédio) no chão
 			if gun and d.has("p"):
 				var p: Array = d.p
@@ -359,9 +391,11 @@ func _event(d: Dictionary) -> void:
 				var a: Array = d.get("a", [0, 0, 0])
 				var b := Basis(Quaternion(float(q[0]), float(q[1]), float(q[2]), float(q[3])).normalized())
 				var kind := String(d.get("t", "lata"))
-				if kind in ["lata", "frasco", "tampa", "galao"]:
+				if kind in ["lata", "frasco", "tampa", "galao", "caneta", "tampa_caneta"]:
 					gun.spawn_can(Transform3D(b, Vector3(p[0], p[1], p[2])), Vector3(v[0], v[1], v[2]), Vector3(a[0], a[1], a[2]), null, kind)
 		"box", "btq", "bt", "bp", "bx":
+			if _vq and (kk == "box" or kk == "bx"):
+				_vq_live[kk][int(d.get("b", -1))] = true
 			var bx = get_parent().get("boxes")
 			if bx:
 				bx.net_event(d)
@@ -454,6 +488,11 @@ func _peer_state(pid: String, m: Dictionary) -> void:
 			V.net_apply(e.vh, pid, m)
 			V.net_skin(e.vh, String(m.get("vk", "")))
 	e.dhp = float(m.get("dhp", 0))
+	e["dna"] = e.downed and int(m.get("dna", 0)) == 1          # caído com adrenalina na mochila (levanta sozinho)
+	var ad := int(m.get("ad", -1)) if e.downed else -1         # aplicando a adrenalina: 0..1000 da animação
+	if ad != int(e.get("ad", -1)):
+		e["ad"] = ad
+		e["ad_t"] = Time.get_ticks_msec()
 	e["k"] = int(m.get("k", -1))
 	e["dg"] = int(m.get("dg", -1))
 	e["tm"] = int(m.get("tm", -1))
@@ -573,6 +612,7 @@ func _process(dt: float) -> void:
 	if _send_t >= 0.1:
 		_send_t = 0.0
 		_send_me()
+	_volta_tick(dt)
 	if is_host:
 		_bot_t += dt
 		if _bot_t >= 0.25:
@@ -670,10 +710,59 @@ func _process(dt: float) -> void:
 		hand.visible = hand.mesh != null and not e.dead and not e.downed and md.visible and int(e.air) == 0 and sv == null \
 			and not bool(e.get("fl", false))
 		RA.place(e, dt, hand.visible)
+		_adren_peer(e, dt, md.visible and not e.dead and sv == null)
 		if now - int(e.last) > 15000:
 			e.dead = true                                   # sumiu (saiu do jogo)
 	if V:
 		V.set_occ(occ)
+
+## adrenalina aplicada por um jogador caído (a mesma animação que ele vê, adren_anim.gd): a posição da animação
+## chega 10x por segundo e anda sozinha no meio (o uso dura 6 s). A tampa e a caneta usada chegam pelo "lata"
+const ADR = preload("res://scripts/adren_anim.gd")
+func _adren_peer(e: Dictionary, dt: float, show: bool) -> void:
+	var ad := int(e.get("ad", -1))
+	var N: Dictionary = e.get("adr", {})
+	if ad < 0 or not show or not e.downed:
+		if not N.is_empty() and float(N.u) >= 0.0:
+			ADR.stow(N)
+			ADR.release(e.get("hold"))              # os braços voltam a ser da arma (remote_arms.gd)
+		return
+	var md: Node3D = e.model
+	var cam := md.get_viewport().get_camera_3d()
+	var dc := cam.global_position.distance_to(md.global_position) if cam else 0.0
+	if dc > RA.NEAR:
+		if not N.is_empty() and float(N.u) >= 0.0:
+			ADR.stow(N)
+			ADR.release(e.get("hold"))
+		return
+	var sk = e.get("skel")
+	if sk == null or not is_instance_valid(sk) or not (sk as Node).is_inside_tree():
+		sk = DZAnim.find_skeleton(md)
+		e["skel"] = sk
+	if sk == null:
+		return
+	var h = e.get("hold")
+	if h == null or not is_instance_valid(h):
+		h = RA.HOLD.new()
+		(sk as Node).add_child(h)
+		e["hold"] = h
+	if N.is_empty():
+		N = ADR.make(md)
+		e["adr"] = N
+	var u := clampf(ad / 1000.0 + float(Time.get_ticks_msec() - int(e.get("ad_t", 0))) / 6000.0, 0.0, 1.0)
+	var u0 := float(N.u)
+	ADR.pose(h, sk, md, N, u, dt, dc)
+	# sons de perto: o estalo da tampa e o clique da mola
+	if u0 >= 0.0 and dc < 25.0:
+		var ps: AudioStreamPlayer3D = N.snd
+		if u0 < ADR.T_POP and u >= ADR.T_POP:
+			ps.stream = preload("res://assets/sfx/armas/adren_tampa.ogg")
+			ps.volume_db = -6.0
+			ps.play()
+		elif u0 < ADR.T_HIT and u >= ADR.T_HIT:
+			ps.stream = preload("res://assets/sfx/armas/adren_clique.ogg")
+			ps.volume_db = -3.0
+			ps.play()
 
 func _send_me() -> void:
 	var p: Vector3 = player.global_position
@@ -717,6 +806,11 @@ func _send_me() -> void:
 	var sl = get_parent().get("salto")
 	if sl:
 		st.merge(sl.net_extra())
+	if player.downed and not player.dead:
+		if player.adren_ok():
+			st["dna"] = 1                           # caído com adrenalina: conta de pé para a equipe (levanta sozinho)
+		if player.using == "adrenalina":
+			st["ad"] = int(clampf(player.use_t / maxf(0.01, player.use_len), 0.0, 1.0) * 1000.0)
 	if int(player.get("tp_n")) > 0:
 		st["tp"] = int(player.tp_n)                 # o jogo me mudou de lugar de propósito (a vigia dos outros sabe)
 	var now_ms := Time.get_ticks_msec()
@@ -858,8 +952,8 @@ func _present(id: String) -> bool:
 
 ## quem roda os bots sumiu: o primeiro da equipe que ainda está aqui assume (todos chegam na mesma conta)
 func _elect() -> void:
-	if is_host:
-		return
+	if is_host or (em_volta and not _vb_ok):
+		return                                      # voltando: não assume os bots antes de saber como a partida está
 	if Time.get_ticks_msec() - _host_seen < 4000 and not _gone.has(host):
 		return
 	var order := members.duplicate()
@@ -885,3 +979,110 @@ func _take_over() -> void:
 func _step_down() -> void:
 	is_host = false
 	bots.give_up()
+
+# ---------------- volta para a partida (partida_viva.gd) ----------------
+## quem entrou de novo numa partida que fechou no meio pede o estado dela ("vq"); quem roda os bots responde em pedaços
+## ("vsy"): o loot do mapa que ainda está no chão (1 bit por item), o que foi largado depois, as caixas e os veículos.
+## O pacote é de um instante antes: o que chegar ao vivo depois do pedido (loot pego/largado, caixa nova/sumiu) vale mais.
+## novo = o jogo abriu de novo (não roda os bots até chegar o pacote deles); false = a partida guardada na memória voltou
+## (main.gd unpark): só acerta o loot, as caixas e os veículos.
+func volta(novo := true) -> void:
+	if novo:
+		em_volta = true
+		_vb_ok = false
+		is_host = false
+		bots.puppet = true
+		_host_seen = Time.get_ticks_msec() + 20000      # 20 s para alguém da partida responder
+	_vq = true
+	_vq_t = 0.0
+	_vq_n = 0
+	_vq_parts.clear()
+	for k in _vq_live:
+		(_vq_live[k] as Dictionary).clear()
+
+func _volta_tick(dt: float) -> void:
+	if not _v_out.is_empty():
+		_ev(_v_out.pop_front())                     # um pedaço por quadro
+	if em_volta and not _vb_ok and Time.get_ticks_msec() > _host_seen:
+		em_volta = false
+		_vq = false
+		if main and main.has_method("volta_acabou"):
+			main.volta_acabou()                     # ninguém mais roda a partida: ela acabou
+		return
+	if not _vq:
+		return
+	_vq_t -= dt
+	if _vq_t > 0.0:
+		return
+	_vq_n += 1
+	if _vq_n > 6:
+		_vq = false                                 # ninguém respondeu o pedido (versão antiga): segue com os bots e os parceiros
+		return
+	_vq_t = 4.0
+	_vq_sid = "%d%d" % [_vq_n, Time.get_ticks_msec() % 1000000]
+	_vq_parts.clear()
+	_ev({"k": "vq", "sid": _vq_sid})
+
+## quem roda os bots: monta a resposta para quem voltou (pedaços de até ~12 KB)
+func _v_responde(to: String, sid: String) -> void:
+	if to == "" or sid == "":
+		return
+	for q in _v_out:
+		if String(q.get("to", "")) == to and String(q.get("sid", "")) == sid:
+			return                                  # o mesmo pedido chegou duas vezes
+	var parts: Array = []
+	var L: Dictionary = loot.net_snapshot(seed_n)
+	parts.append({"lb": int(L.base), "bits": String(L.bits)})
+	var soltos: Array = L.soltos
+	for i in range(0, soltos.size(), 100):
+		parts.append({"ls": soltos.slice(i, i + 100)})
+	var bx = get_parent().get("boxes")
+	if bx and bx.has_method("net_snapshot"):
+		var bl: Array = bx.net_snapshot()
+		for i in range(0, bl.size(), 10):
+			parts.append({"bx": bl.slice(i, i + 10)})
+		parts.append({"bxok": 1})                   # a lista das caixas está completa (pode ser vazia)
+	var V = get_parent().get("vehicles")
+	if V and V.has_method("net_snapshot"):
+		parts.append({"vh": V.net_snapshot()})
+	for i in parts.size():
+		var p: Dictionary = parts[i]
+		p["k"] = "vsy"
+		p["to"] = to
+		p["sid"] = sid
+		p["i"] = i
+		p["n"] = parts.size()
+		_v_out.append(p)
+
+## chegaram todos os pedaços: acerta o loot, as caixas e os veículos daqui
+func _v_aplica() -> void:
+	_vq = false
+	var bits := ""
+	var base := -1
+	var soltos: Array = []
+	var caixas: Array = []
+	var cx_ok := false
+	var vh = null
+	for i in _vq_parts:
+		var p: Dictionary = _vq_parts[i]
+		if p.get("bits") is String:
+			bits = String(p.bits)
+			base = int(p.get("lb", -1))
+		if p.get("ls") is Array:
+			soltos.append_array(p.ls)
+		if p.get("bx") is Array:
+			caixas.append_array(p.bx)
+		if p.has("bxok"):
+			cx_ok = true
+		if p.get("vh") is Array:
+			vh = p.vh
+	_vq_parts.clear()
+	if base == seed_n and bits != "" and loot.has_method("net_restore"):
+		loot.net_restore(base, bits, soltos, _vq_live.drop, _vq_live.lt)
+	var bx = get_parent().get("boxes")
+	if bx and cx_ok and bx.has_method("net_restore"):
+		bx.net_restore(caixas, _vq_live.box, _vq_live.bx)
+	var V = get_parent().get("vehicles")
+	if V and vh is Array and V.has_method("net_restore"):
+		V.net_restore(vh)
+	print("VOLTA sincronizou: loot base=%d soltos=%d caixas=%d veiculos=%d" % [base, soltos.size(), caixas.size(), (vh as Array).size() if vh is Array else -1])

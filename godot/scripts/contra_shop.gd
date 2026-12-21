@@ -23,11 +23,11 @@ const PRICE := {
 	"sniper_bolt_west": 2500,
 	"pistol_compact_east": 200, "pistol_compact_west": 300, "pistol_full_east": 400, "pistol_full_west": 350,
 	"colete1": 300, "colete2": 650, "colete3": 1100, "capacete1": 250, "capacete2": 550, "capacete3": 950,
-	"bandagem": 150, "socorros": 450, "kit_medico": 800, "energetico": 300, "analgesico": 450, "granada": 350,
+	"bandagem": 150, "socorros": 450, "adrenalina": 900, "energetico": 300, "analgesico": 450, "granada": 350,
 	"fumaca": 200, "atordoante": 250, "molotov": 300, "holo": 300, "luneta2": 400, "luneta3": 550, "silenciador": 350,
 }
 const CS_EQUIP := ["colete1", "colete2", "colete3", "capacete1", "capacete2", "capacete3"]
-const CS_CONS := ["bandagem", "socorros", "kit_medico", "energetico", "analgesico"]
+const CS_CONS := ["bandagem", "socorros", "adrenalina", "energetico", "analgesico"]
 const CS_SPEC := ["granada", "fumaca", "atordoante", "molotov", "holo", "luneta2", "luneta3", "silenciador"]
 const PACK := {"bandagem": 5}          # quantos vêm de uma vez
 const AMMO_PRICE := 120                # Contra Squad: uma caixa de munição
@@ -40,6 +40,7 @@ const BADGE := {
 	"heal": ["CURA", Color(0.4, 0.85, 0.4)], "boost": ["BEBIDA", Color(0.4, 0.85, 0.4)],
 	"ammo": ["MUNIÇÃO", Color(0.85, 0.8, 0.5)], "throw": ["GRANADA", Color(0.95, 0.35, 0.3)], "shield": ["ESCUDO", Color(0.6, 0.66, 0.72)],
 	"att": ["ACESSÓRIO", Color(0.85, 0.35, 1.0)], "tire": ["PNEU", Color(0.55, 0.58, 0.62)],
+	"adren": ["ADRENALINA", Color(1.0, 0.45, 0.12)],
 }
 
 var mode := "cs"
@@ -160,10 +161,7 @@ func _list(t: String) -> Array:
 		var st: Array = ms.shops[ms.current].stock
 		for e in st:
 			if _tab_of(String(e.key)) == t:
-				var mx := int(e.n)
-				if String(e.key) == "escudo" and _player():
-					mx = mini(mx, maxi(0, 1 - int(_player().inv.count("escudo"))))     # um escudo por jogador
-				out.append({"key": String(e.key), "price": int(e.price), "max": mx})
+				out.append({"key": String(e.key), "price": int(e.price), "max": _cap(String(e.key), int(e.n))})
 		out.sort_custom(func(a, b): return _order(a.key) < _order(b.key))
 		return out
 	var keys := []
@@ -183,8 +181,15 @@ func _list(t: String) -> Array:
 		var mx := 1
 		if _type(k) in ["heal", "boost", "ammo", "throw"]:
 			mx = 9
-		out.append({"key": String(k), "price": _cs_price(String(k)), "max": mx})
+		out.append({"key": String(k), "price": _cs_price(String(k)), "max": _cap(String(k), mx)})
 	return out
+
+## item com limite por jogador (escudo, adrenalina: "max" em items.gd): só o que falta para o limite
+func _cap(k: String, mx: int) -> int:
+	var lim := int((DZItems.ITEMS.get(k, {}) as Dictionary).get("max", 0))
+	if lim > 0 and _player():
+		mx = mini(mx, maxi(0, lim - int(_player().inv.count(k))))
+	return mx
 
 func _cs_price(k: String) -> int:
 	if k.begins_with("ammo:"):
@@ -204,14 +209,14 @@ static func _tab_of(k: String) -> String:
 		return "arm"
 	if t in ["vest", "helmet", "bag"]:
 		return "eq"
-	if t in ["heal", "boost", "ammo"]:
+	if t in ["heal", "boost", "ammo", "adren"]:
 		return "con"
 	return "esp"
 
 static func _order(k: String) -> String:
 	var t := _type(k)
 	var i := KIND_ORDER.find(t)
-	return "%02d%s" % [i if i >= 0 else 20 + ["vest", "helmet", "bag", "heal", "boost", "ammo", "throw", "shield", "tire", "att"].find(t), k]
+	return "%02d%s" % [i if i >= 0 else 20 + ["vest", "helmet", "bag", "heal", "adren", "boost", "ammo", "throw", "shield", "tire", "att"].find(t), k]
 
 func _name(k: String) -> String:
 	if k.begins_with("ammo:"):
@@ -244,6 +249,8 @@ func _sub(k: String) -> String:
 			return "Monta no chão  ·  um por jogador"
 		"tire":
 			return "Troca o pneu furado do carro"
+		"adren":
+			return "Levanta sozinho quando cair  ·  uma por jogador"
 		"att":
 			if it.has("zoom") and float(it.zoom) >= 2.0:
 				return Game.t("Aproximação %dx") % int(it.zoom)

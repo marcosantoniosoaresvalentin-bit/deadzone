@@ -3,7 +3,7 @@
 ## A partida (semente da zona) escolhe os lugares e o estoque de cada loja: armas, equipamento,
 ## consumíveis, munição e especiais mudam de partida para partida, com preços em Moedas DZ.
 ## Sniper é rara: às vezes uma (e só uma) numa das lojas, de modelo sorteado; a luneta 8x também é rara.
-## Escudo de campo e pneu do carro estão sempre em todas as lojas.
+## Escudo de campo, pneu do carro e adrenalina estão sempre em todas as lojas.
 ## Perto da frente de uma loja aparece o botão do carrinho (hud_combat.gd); a tela é a mesma do
 ## Contra Squad (contra_shop.gd, modo "br").
 extends Node3D
@@ -31,7 +31,7 @@ const BASE := {
 	"pistol_compact_east": 60, "pistol_compact_west": 80, "pistol_full_east": 110, "pistol_full_west": 95,
 	"colete1": 90, "colete2": 230, "colete3": 540, "capacete1": 80, "capacete2": 210, "capacete3": 490,
 	"mochila1": 70, "mochila2": 190, "mochila3": 430,
-	"bandagem": 45, "socorros": 120, "kit_medico": 260, "energetico": 80, "analgesico": 140,
+	"bandagem": 45, "socorros": 120, "energetico": 80, "analgesico": 140, "adrenalina": 400,
 	"granada": 110, "fumaca": 60, "atordoante": 85, "molotov": 95, "holo": 90, "luneta2": 140, "luneta3": 200,
 	"luneta4": 270, "luneta6": 450, "luneta8": 720, "silenciador": 180, "escudo": 520, "pneu": 150,
 	"ammo:a556": 45, "ammo:a545": 45, "ammo:a762": 60, "ammo:a9": 35, "ammo:a45": 35, "ammo:a12": 40, "ammo:a50": 90,
@@ -44,7 +44,7 @@ const SNIPERS := ["sniper_rifle_west", "sniper_rifle_east", "sniper_material_wes
 	"sniper_bolt_west"]
 const GEAR := [["colete1", 5.0], ["colete2", 3.0], ["colete3", 0.8], ["capacete1", 5.0], ["capacete2", 3.0],
 	["capacete3", 0.8], ["mochila1", 4.0], ["mochila2", 2.5], ["mochila3", 0.7]]
-const CONS := ["bandagem", "socorros", "kit_medico", "energetico", "analgesico"]
+const CONS := ["bandagem", "socorros", "energetico", "analgesico"]
 const AMMO := ["ammo:a556", "ammo:a545", "ammo:a762", "ammo:a9", "ammo:a45", "ammo:a12"]
 const SPEC := [["granada", 4.0], ["fumaca", 3.0], ["atordoante", 3.0], ["molotov", 3.0], ["holo", 3.0], ["luneta2", 2.5],
 	["luneta3", 1.8], ["luneta4", 1.2], ["luneta6", 0.7], ["silenciador", 1.5]]
@@ -173,10 +173,12 @@ func _stock(rng: RandomNumberGenerator) -> void:
 	if shops.size() > 0 and rng.randf() < SCOPE8_CHANCE:
 		var s2: Dictionary = shops[rng.randi() % shops.size()]
 		(s2.stock as Array).append({"key": "luneta8", "price": _price(rng, "luneta8"), "n": 1})
-	# escudo de campo e pneu do carro: sempre em todas as lojas (pneu em quantidade)
+	# escudo de campo, pneu do carro e adrenalina: sempre em todas as lojas (pneu em quantidade; a adrenalina é uma
+	# por jogador, a loja tem poucas)
 	for s3 in shops:
 		(s3.stock as Array).append({"key": "escudo", "price": _price(rng, "escudo"), "n": rng.randi_range(2, 3)})
 		(s3.stock as Array).append({"key": "pneu", "price": _price(rng, "pneu"), "n": rng.randi_range(4, 6)})
+		(s3.stock as Array).append({"key": "adrenalina", "price": _price(rng, "adrenalina"), "n": rng.randi_range(1, 2)})
 
 # ---------------- perto da loja ----------------
 ## índice da loja perto do jogador (-1 = nenhuma)

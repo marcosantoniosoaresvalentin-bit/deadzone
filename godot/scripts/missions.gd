@@ -29,7 +29,7 @@ const KIND := {
 	"dist": ["Corra %s metros.", "run", "Corra %s metro."],
 	"drive": ["Dirija ou pilote por %s metros.", "car", "Dirija ou pilote por %s metro."],
 	"heal": ["Use %s itens de cura.", "hud/heal", "Use %s item de cura."],
-	"medkit": ["Use %s kits médicos ou primeiros socorros.", "hud/heal", "Use %s kit médico ou primeiros socorros."],
+	"medkit": ["Use %s kits de primeiros socorros.", "hud/heal", "Use %s kit de primeiros socorros."],
 	"dmg": ["Cause %s de dano.", "fire", "Cause %s de dano."],
 	"hs": ["Faça %s abates com tiro na cabeça.", "aim", "Faça %s abate com tiro na cabeça."],
 	"time": ["Sobreviva %s minutos somando as partidas.", "clock", "Sobreviva %s minuto somando as partidas."],

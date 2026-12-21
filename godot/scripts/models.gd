@@ -278,6 +278,7 @@ const GALAO_VAZIO_RES := "res://assets/items/galao_vazio.res"
 const PNEU_RES := "res://assets/items/pneu.res"
 ## granada de fumaça feita do zero (tools/build_fumaca.gd): lata com textura, base na origem, alavanca do lado +x
 const FUMACA_RES := "res://assets/items/fumaca.res"
+const ADREN_RES := "res://assets/items/adrenalina.res"   # adrenalina deitada (tools/build_adrenalina.gd)
 
 ## modelo de um item do chão / da mochila (chave do catálogo ou "ammo:calibre")
 static func item(key: String) -> ArrayMesh:
@@ -296,6 +297,8 @@ static func item(key: String) -> ArrayMesh:
 		out = load(PNEU_RES)
 	elif key == "fumaca" and ResourceLoader.exists(FUMACA_RES):
 		out = load(FUMACA_RES)            # com os níveis de detalhe
+	elif key == "adrenalina" and ResourceLoader.exists(ADREN_RES):
+		out = load(ADREN_RES)             # caneta deitada com o rótulo para cima (com os níveis de detalhe)
 	elif key.begins_with("capacete") or key.begins_with("colete"):
 		# feitos do zero em código (tools/make_capacetes.py e make_equip.py): capacete apoiado na borda, colete deitado
 		out = preload("res://scripts/equip.gd").chao(key)
@@ -398,14 +401,6 @@ static func _thing(key: String) -> ArrayMesh:
 			K.box(red, Vector3(0.12, 0.004, 0.035), Vector3(0, 0.072, 0))
 			K.box(red, Vector3(0.035, 0.004, 0.11), Vector3(0, 0.072, 0))
 			K.box(_mat(Color("9a9a96"), 0.6, 0.4), Vector3(0.06, 0.012, 0.012), Vector3(0, 0.05, 0.085))
-		"kit_medico":
-			var bag := _mat(Color("b71c1c"), 0.0, 0.75)
-			var white := _mat(Color("f2f2f2"), 0.0, 0.6)
-			K.box(bag, Vector3(0.34, 0.16, 0.2), Vector3(0, 0.08, 0))
-			K.box(white, Vector3(0.11, 0.004, 0.032), Vector3(0, 0.162, 0))
-			K.box(white, Vector3(0.032, 0.004, 0.11), Vector3(0, 0.162, 0))
-			K.box(_mat(Color("1d1d1f"), 0.3, 0.5), Vector3(0.3, 0.008, 0.008), Vector3(0, 0.16, 0.06))
-			K.box(_mat(Color("222222"), 0.0, 0.8), Vector3(0.16, 0.02, 0.025), Vector3(0, 0.19, 0), Vector3(0, 0, 0))
 		"energetico":
 			# lata Energect Zone 750 ml (modelo do dono do jogo, reduzido por tools/build_lata.gd): em pé, base
 			# na origem, 7,8 cm x 16,7 cm

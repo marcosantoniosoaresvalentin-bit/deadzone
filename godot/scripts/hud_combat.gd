@@ -30,6 +30,7 @@ var b_portal: Button             # treino: passar pela porta para o outro lugar
 var _feed: Array = []            # Vila online: abates (nome, você abateu?, hora)
 var b_arsenal: Button            # treino: abrir a lojinha (Arsenal) perto do balcão
 var b_revive: Button             # perto de parceiro caído: segurar para reanimar
+var b_levantar: Button           # caído com adrenalina na mochila: levanta sozinho (o mesmo tempo de reanimar)
 var b_emote: Button              # segurar: abre a roda de emotes
 var b_cancel: Button             # X: cancelar o tiro da sniper ou da escopeta
 var use_ring: Control            # usando item (kit, bebida, galão): círculo enchendo; tocar no X do meio cancela
@@ -177,6 +178,16 @@ func setup(p, h) -> void:
 	hud.lay(b_revive, "revive")
 	hud.tb(b_revive, {"down": func(): _mn_call("start_revive"), "up": func(): _mn_call("stop_revive")})
 	b_revive.visible = false
+	b_levantar = hud._ibtn(self, "levantar", 90.0)
+	hud._corner(b_levantar, 1, 1, Vector2(-128, -258))      # no lugar livre perto do polegar (sem atirar/mirar caído)
+	hud.lay(b_levantar, "levantar")
+	hud.tb(b_levantar, {"down": func(): player.use_item("adrenalina")})
+	var lv := _label(b_levantar, 15)
+	lv.text = "LEVANTAR"
+	lv.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lv.position = Vector2(-30, 92)
+	lv.size = Vector2(150, 22)
+	b_levantar.visible = false
 	b_arsenal = hud._ibtn(self, "arsenal", 76.0)
 	hud._corner(b_arsenal, 1, 0.5, Vector2(-386, -150))
 	hud.lay(b_arsenal, "portal", true)
@@ -1110,6 +1121,9 @@ func _process_dz(dt: float) -> void:
 	var rv: bool = mn != null and mn.has_method("revive_target") and not player.downed and mn.revive_target() != null
 	b_revive.visible = rv or player.reviving != null
 	hud._light(b_revive, player.reviving != null)
+	# caído com adrenalina: o botão de levantar sozinho (some enquanto aplica ou com um parceiro reanimando)
+	b_levantar.visible = player.downed and not player.dead and player.using == "" and player.revive_p <= 0.0 \
+		and player.inv.count("adrenalina") > 0 and player.air == DZPlayer.Air.NONE
 	# caído: sem atirar, pular, agachar, curar nem mochila
 	if player.downed:
 		for bb in [b_fire, b_fire2, b_aim, b_reload, b_bag, b_door, b_portal, b_arsenal]:
@@ -1191,7 +1205,7 @@ func _process_dz(dt: float) -> void:
 	if pager != null and pager.is_open:
 		if bag_panel.is_open():
 			_open_bag(false)
-		for bb in [b_fire, b_fire2, b_aim, b_reload, b_bag, b_door, b_portal, b_arsenal, b_emote, b_swap, b_cancel, b_revive]:
+		for bb in [b_fire, b_fire2, b_aim, b_reload, b_bag, b_door, b_portal, b_arsenal, b_emote, b_swap, b_cancel, b_revive, b_levantar]:
 			(bb as Control).visible = false
 		for sl in slots:
 			(sl as Control).visible = false
@@ -1272,7 +1286,38 @@ func _draw_dz() -> void:
 			draw_rect(Rect2(0, vs.y - e, vs.x, e), hc2)
 			draw_rect(Rect2(0, 0, e, vs.y), hc2)
 			draw_rect(Rect2(vs.x - e, 0, e, vs.y), hc2)
+	if player.downed and player.using == "adrenalina":
+		_draw_adren(vs)
 	_draw_hit_dirs(c)
+
+## adrenalina aplicada: clarão branco na picada e as bordas da tela pulsando (âmbar) a cada batida do coração (as
+## batidas são as do som adren_coracao, tools/gen_sons_adrenalina.py: 78 bpm subindo até ~150)
+func _draw_adren(vs: Vector2) -> void:
+	const ADR = preload("res://scripts/adren_anim.gd")
+	var u: float = clampf(player.use_t / maxf(0.01, player.use_len), 0.0, 1.0)
+	var s0: float = (u - ADR.T_HIT) * player.use_len           # segundos desde a picada
+	if s0 < 0.0:
+		return
+	var s: float = (u - ADR.T_BEAT) * player.use_len           # segundos desde o começo do som do coração
+	var k := 0.0
+	var tb := 0.03
+	while tb < 3.05 and s > -0.2:
+		var p := minf(1.0, tb / 2.4)
+		var x: float = (s - tb - 0.02) / 0.07
+		k = maxf(k, exp(-x * x) * (0.55 + 0.45 * p))
+		tb += 60.0 / (78.0 + 72.0 * pow(p, 1.3))
+	var fl := exp(-s0 / 0.2)                              # clarão da picada
+	if k < 0.01 and fl < 0.01:
+		return
+	for i in 6:
+		var t := float(i) / 6.0
+		var e := 10.0 + t * 80.0
+		var col := Color(1.0, 0.72, 0.25, 0.16 * k * (1.0 - t)).lerp(Color(1, 1, 1, 0.3 * (1.0 - t)), fl * 0.8)
+		col.a = maxf(col.a, 0.3 * fl * (1.0 - t))
+		draw_rect(Rect2(0, 0, vs.x, e), col)
+		draw_rect(Rect2(0, vs.y - e, vs.x, e), col)
+		draw_rect(Rect2(0, 0, e, vs.y), col)
+		draw_rect(Rect2(vs.x - e, 0, e, vs.y), col)
 
 ## de onde vieram os tiros que me acertaram: arco vermelho em volta do centro, apontando para o atirador
 func _draw_hit_dirs(c: Vector2) -> void:

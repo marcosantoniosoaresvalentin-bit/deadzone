@@ -22,6 +22,8 @@ const FILES := ["res://assets/ui/moeda_dz.png", "res://assets/items/remedio_fras
 	"res://assets/items/pneu.res", "res://scripts/pneus.gd",
 	# granada de fumaça (tools/build_fumaca.gd): a lata (no chão, na mão e voando) e as texturas dela
 	"res://assets/items/fumaca.res", "res://assets/items/fumaca_",
+	# adrenalina (tools/build_adrenalina.gd): a caneta deitada (chão e mochila), as peças da animação e as texturas
+	"res://assets/items/adrenalina.res", "res://assets/items/adrenalina_",
 	"res://assets/items/mochila1.res", "res://assets/items/mochila2.res", "res://assets/items/mochila3.res",
 	# skins de mochila (mochila.gd): shaders e texturas, para pegar a mochila no chão sem engasgo
 	"res://assets/items/mochila_",

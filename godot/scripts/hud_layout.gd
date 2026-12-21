@@ -32,6 +32,7 @@ const ITEMS := {
 	"eye": ["Olhadinha", "pe", 1.0, 0.0, -120.0, 300.0, 74.0, 74.0, "svg:eye"],
 	"door": ["Porta", "pe", 1.0, 0.5, -374.0, -72.0, 64.0, 64.0, "svg:door_open"],
 	"revive": ["Reanimar", "pe", 1.0, 0.5, -392.0, -40.0, 84.0, 84.0, "svg:revive"],
+	"levantar": ["Levantar (adrenalina)", "pe", 1.0, 1.0, -128.0, -258.0, 90.0, 90.0, "svg:levantar"],
 	"portal": ["Portal e Arsenal", "pe", 1.0, 0.5, -386.0, -150.0, 76.0, 76.0, "svg:portal"],
 	"car": ["Entrar no veículo", "pe", 1.0, 0.5, -330.0, -150.0, 88.0, 88.0, "svg:car"],
 	"seat_in": ["Entrar como passageiro", "pe", 1.0, 0.5, -432.0, -143.0, 74.0, 74.0, "svg:seat"],

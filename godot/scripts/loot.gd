@@ -460,3 +460,57 @@ func _process(dt: float) -> void:
 	var t0 := Time.get_ticks_usec()
 	_process_dz(dt)
 	preload("res://scripts/perf.gd").add("loot", t0)
+
+# ---------------- volta para a partida (match_net "vq" / "vsy", partida_viva.gd) ----------------
+## o chão agora, para quem voltou: os itens do mapa (1 até base - 1, iguais em todos pela semente) que ainda estão
+## (1 bit cada) e o que foi largado depois (bots, jogadores). Os itens das caixas vão com as caixas (deathbox.gd)
+func net_snapshot(base: int) -> Dictionary:
+	var bits := PackedByteArray()
+	bits.resize(maxi(1, (base + 7) / 8))
+	bits.fill(0)
+	var soltos := []
+	for id in items:
+		var i := int(id)
+		var it: Dictionary = items[id]
+		if it.has("box"):
+			continue
+		if i < base:
+			if i >= 0:
+				bits[i >> 3] = bits[i >> 3] | (1 << (i & 7))
+		else:
+			var p: Vector3 = it.pos
+			var x := {}
+			for k in ["mag", "att", "hp"]:
+				if it.has(k):
+					x[k] = it[k]
+			soltos.append([i, String(it.key), int(it.n), snappedf(p.x, 0.01), snappedf(p.y, 0.01), snappedf(p.z, 0.01),
+				snappedf(float(it.rot), 0.01), x])
+	return {"base": base, "bits": Marshalls.raw_to_base64(bits), "soltos": soltos}
+
+## aplica o chão de quem roda os bots: tira o que já foi pego, põe o que foi largado e tira o largado que não existe
+## mais. vivos/levados: o que chegou ao vivo depois do pedido (vale mais que o pacote, que é de um instante antes)
+func net_restore(base: int, bits_b64: String, soltos: Array, vivos: Dictionary, levados: Dictionary) -> void:
+	var bits := Marshalls.base64_to_raw(bits_b64)
+	if bits.size() < (base + 7) / 8:
+		return
+	for id in items.keys():
+		var i := int(id)
+		var it: Dictionary = items[id]
+		if i >= 0 and i < base and not it.has("box") and ((bits[i >> 3] >> (i & 7)) & 1) == 0 and not vivos.has(i):
+			remove_silent(i)
+	var tem := {}
+	for e in soltos:
+		if not (e is Array) or (e as Array).size() < 7:
+			continue
+		var i := int(e[0])
+		tem[i] = true
+		if levados.has(i) or items.has(i) or i < base:
+			continue
+		var x: Dictionary = e[7] if (e as Array).size() > 7 and e[7] is Dictionary else {}
+		if x.has("mag"):
+			x["mag"] = int(x.mag)
+		add_id(i, String(e[1]), maxi(1, int(e[2])), Vector3(float(e[3]), float(e[4]), float(e[5])), float(e[6]), x)
+	for id in items.keys():
+		var i := int(id)
+		if i >= base and not (items[id] as Dictionary).has("box") and not tem.has(i) and not vivos.has(i):
+			remove_silent(i)
