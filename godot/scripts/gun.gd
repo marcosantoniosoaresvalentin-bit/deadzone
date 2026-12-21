@@ -181,6 +181,7 @@ var _cl_spent := false                            # o estojo do último tiro est
 var iron_w := 0.0                # 1 = mirando pela mira de ferro (ou holográfica) no olho
 var p1_pull := 0.0               # pistola na mira: quanto ela chega para perto do olho (m) para as mãos alcançarem
 var aim_point := Vector3.ZERO
+var aim_block := Vector3.INF    # a bala (que sai do corpo, _shot_origin) bate aqui antes de chegar na mira; INF = caminho livre
 var throw_key := ""            # granada na mão
 var cook_t := -1.0             # pino puxado (ou pano aceso) há quanto tempo; -1 = ainda não
 var _lit_t := 0.0              # molotov: acendendo o pano
@@ -598,6 +599,80 @@ func _update_aim() -> void:
 	q.exclude = _excl()
 	var h := get_world_3d().direct_space_state.intersect_ray(q)
 	aim_point = (h.position as Vector3) if not h.is_empty() else o + f * 400.0
+	# a bala sai do corpo e não da câmera (_shot_origin): parede entre o corpo e a mira segura o tiro → sinal na mira
+	# (hud_combat) no lugar onde ela vai bater
+	aim_block = Vector3.INF
+	if has_weapon() and throw_key == "":
+		var so := _shot_origin(f)
+		var to := _aim_target(f, 40.0) - so
+		var L := to.length()
+		if L > 0.4:
+			var q2 := PhysicsRayQueryParameters3D.create(so, so + to * ((L - 0.2) / L))
+			q2.exclude = _excl()
+			var h2 := get_world_3d().direct_space_state.intersect_ray(q2)
+			if not h2.is_empty():
+				aim_block = h2.position
+			elif doors and L < 40.0:
+				var lf: Dictionary = doors.ray_leaf(so, to / L, L - 0.2)
+				if not lf.is_empty():
+					aim_block = lf.pos
+
+## o que está no meio da tela: o cenário (aim_point) ou, antes dele, um bot, um inimigo ou um pneu, que não têm colisão
+## (o raio da câmera passa por eles). A bala sai do corpo (_shot_origin), ao lado da linha da câmera: mirando em quem
+## está perto, com o fundo longe atrás dele, ela ia até o fundo e passava do lado. Então ela vai até esse ponto.
+## maxd: até onde procurar bots/inimigos (o sinal de bloqueado procura perto a cada quadro; o tiro procura até o fim)
+func _aim_target(fc: Vector3, maxd := INF) -> Vector3:
+	var co: Vector3 = player.cam.global_transform.origin
+	co += fc * maxf(0.0, (player.global_position + Vector3(0, 1.4, 0) - co).dot(fc))
+	var dist := co.distance_to(aim_point)
+	var t := minf(dist, maxd)
+	var bh: Dictionary = bots.ray_hit(co, fc, t) if bots else {}
+	if not bh.is_empty():
+		t = co.distance_to(bh.point)
+	var nh: Dictionary = net.ray_hit(co, fc, t) if net else {}
+	if not nh.is_empty():
+		t = co.distance_to(nh.point)
+	var th := _tire_hit(co, fc, t)
+	if not th.is_empty():
+		t = float(th.t)
+	if t >= dist:
+		return aim_point
+	return co + fc * (t + 0.12)    # um pouco para dentro: a bala vem do corpo, de outro ângulo, e não passa raspando
+
+## de onde a bala sai. O ponto da mira (aim_point) vem da câmera, mas na 3ª pessoa a câmera fica atrás do ombro direito,
+## meio metro para o lado do corpo (e deitado, acima da cabeça): a linha dela passa da quina da parede e por cima do
+## tronco com o corpo escondido, e a bala que saía dessa linha acertava quem não conseguia ver quem atirou. Agora ela sai
+## do ponto dessa linha na altura do jogador puxado para dentro do corpo: no máximo SHOT_R do meio da cápsula em que os
+## outros acertam este jogador (br_net.ray_hit) e nunca acima da cabeça. Só dá para acertar quem também enxerga (e
+## acerta) você. Na mira de ferro e na luneta a câmera já está no olho, dentro da cabeça, e o ponto quase não muda.
+const SHOT_R := 0.15
+func _shot_origin(f: Vector3) -> Vector3:
+	var o: Vector3 = player.cam.global_transform.origin
+	o += f * maxf(0.0, (player.global_position + Vector3(0, 1.4, 0) - o).dot(f))
+	var base: Vector3 = player.global_position
+	var st := clampi(int(player.stance), 0, 2)
+	var lo := base.y + (0.1 if st == DZPlayer.Stance.PRONE else 0.25)
+	# nunca acima do topo da cápsula em que os outros acertam este jogador (br_net.ray_hit: 1,58 em pé, 1,15 agachado,
+	# 0,45 deitado) nem da cabeça como está na tela (sentado no veículo ela fica mais baixa)
+	var hi: float = base.y + [1.58, 1.15, 0.45][st]
+	if player._skel_get() != null and player._head_i >= 0:
+		hi = minf(hi, player._head_world().y + 0.1)
+	var hor := Vector2(o.x - base.x, o.z - base.z).limit_length(SHOT_R)
+	var p := Vector3(base.x + hor.x, clampf(o.y, lo, maxf(lo, hi)), base.z + hor.y)
+	# encostado numa parede fina (ou numa porta aberta, que não tem colisão) o ponto não passa para o outro lado
+	var c := Vector3(base.x, p.y, base.z)
+	var L := c.distance_to(p)
+	if L > 0.01:
+		var q := PhysicsRayQueryParameters3D.create(c, p)
+		q.exclude = _excl()
+		var h := get_world_3d().direct_space_state.intersect_ray(q)
+		if not h.is_empty():
+			p = c.lerp(h.position, 0.5)
+		elif doors:
+			var lf: Dictionary = doors.ray_leaf(c, (p - c) / L, L)
+			if not lf.is_empty():
+				p = c.lerp(lf.pos, 0.5)
+	return p
 
 func _process_dz(dt: float) -> void:
 	if reloading and ads:
@@ -1418,10 +1493,11 @@ func _try_fire(W: Dictionary) -> void:
 	cd = W.rate
 	ready_t = 0.0
 	var ct: Transform3D = player.cam.global_transform
-	var o := ct.origin
-	var f := (aim_point - o).normalized()
-	var skip := maxf(0.0, (player.global_position + Vector3(0, 1.4, 0) - o).dot(f))
-	o += f * skip
+	# a bala sai de dentro do corpo (_shot_origin, não da câmera atrás do ombro) e vai até o ponto da mira
+	var fc := (aim_point - ct.origin).normalized()
+	var o := _shot_origin(fc)
+	var f := _aim_target(fc) - o
+	f = f.normalized() if f.dot(fc) > 0.05 else fc
 	var muzzle := wnode.global_transform * (_pt(W.M) - _pt(W.G))
 	var pellets: int = W.get("pellets", 1)
 	var spread := _spread(W)

@@ -1231,6 +1231,16 @@ func _draw_dz() -> void:
 		draw_circle(c, 1.7, col)
 		if gun.ads and gun.zoom() > 1.1:
 			draw_circle(c, 2.6, Color(0.95, 0.15, 0.1))
+		# a bala sai do corpo: com uma parede entre o corpo e a mira (a câmera, atrás do ombro, enxerga além da quina)
+		# ela bate na parede. Sinal de "bloqueado" no ponto onde ela vai bater
+		var ab: Vector3 = gun.aim_block
+		if ab.is_finite() and not player.cam.is_position_behind(ab):
+			var bp: Vector2 = player.cam.unproject_position(ab)
+			var dg := Vector2(0.7071, -0.7071) * 8.0
+			draw_arc(bp, 8.0, 0.0, TAU, 24, Color(0, 0, 0, 0.5), 4.5, true)
+			draw_line(bp - dg, bp + dg, Color(0, 0, 0, 0.5), 4.5)
+			draw_arc(bp, 8.0, 0.0, TAU, 24, Color(1, 1, 1, 0.95), 2.0, true)
+			draw_line(bp - dg, bp + dg, Color(1, 1, 1, 0.95), 2.0)
 	# marcador de acerto (vermelho = derrubou)
 	if _hit_t > 0.0:
 		var hc := Color(0.95, 0.15, 0.1) if _hit_kill else Color(1, 1, 1)
