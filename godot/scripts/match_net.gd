@@ -238,6 +238,16 @@ func downed_near(p: Vector3, r: float) -> String:
 func send_revive(id: String, p: float) -> void:
 	_ev({"k": "rv", "to": id, "p": p})
 
+## estou reanimando um bot parceiro, mas os bots rodam em outro aparelho: o progresso vai para ele (o bot fica parado
+## sem sangrar enquanto chega; no fim ele levanta lá e volta para todos no próximo retrato dos bots)
+var _rb := {}            # (quem roda os bots) índice do bot -> última vez que chegou o progresso
+func send_revive_bot(i: int, p: float) -> void:
+	_ev({"k": "rb", "i": i, "p": p})
+
+## chat de abates: o que aconteceu neste aparelho (bot que eu rodo, ou eu mesmo) vai para todos da partida
+func send_kf(a: Dictionary, v: Dictionary, w: String, knock: bool) -> void:
+	_ev({"k": "kf", "a": a, "v": v, "w": w, "kn": knock})
+
 # ---------------- receber ----------------
 func _rx(topic: String, d: Dictionary, raw := "") -> void:
 	_raw = raw if raw != "" else (String(mq.raw_text) if mq else "")
@@ -354,6 +364,22 @@ func _event(d: Dictionary) -> void:
 				bots.kills += 1
 				if bots.on_player_kill.is_valid():
 					bots.on_player_kill.call(String(d.n))
+		"kf":                                       # chat de abates: aconteceu em outro aparelho
+			var mm = get_parent()
+			if mm and mm.has_method("kf_rx"):
+				mm.kf_rx(d)
+		"rb":                                       # um parceiro de verdade está reanimando um bot (eu rodo os bots)
+			var bi := int(d.get("i", -1))
+			if is_host and not bots.puppet and bi >= 0 and bi < bots.list.size():
+				var bb: Dictionary = bots.list[bi]
+				if not bb.dead and String(bb.st) == "down" and int(bb.team) == (1 if is_foe(from) else 0):
+					var pp := clampf(float(d.get("p", 0.0)), 0.0, 1.0)
+					_rb[bi] = Time.get_ticks_msec()
+					if pp >= 1.0:
+						_rb.erase(bi)
+						bots.revive(bb)
+					else:
+						bb.rev_p = maxf(pp, 0.001)
 		"rv":                                       # estão me reanimando
 			if to == me and player.downed:
 				player.revive_p = maxf(float(d.p), 0.001)
@@ -458,6 +484,18 @@ func _event(d: Dictionary) -> void:
 				gun.remote_boom(String(d.get("from", "")), d, is_foe(String(d.get("from", ""))))
 
 # ---------------- parceiros de verdade ----------------
+## posição nova de quem está em outro aparelho. O jogo dele o mudou de lugar de propósito (rodada nova do Contra Squad,
+## volta pelo pager, saiu da água: "tp" muda) ou o pulo é grande demais para ser andando: aparece direto lá. Antes o
+## boneco ia deslizando do lugar antigo até o novo (no Contra Squad, vinha voando do morro e parecia cair do céu)
+const SALTO_LONGE := 25.0
+func _tp_peer(e: Dictionary, m: Dictionary) -> void:
+	var np := Vector3(float(m.x), float(m.y), float(m.z))
+	var tp := int(m.get("tp", 0))
+	if tp != int(e.get("tpn", tp)) or (e.pos as Vector3).distance_to(np) > SALTO_LONGE:
+		e.pos = np
+	e["tpn"] = tp
+	e.tpos = np
+
 func _peer_state(pid: String, m: Dictionary) -> void:
 	if _gone.has(pid):
 		return
@@ -467,7 +505,7 @@ func _peer_state(pid: String, m: Dictionary) -> void:
 	LG.nome(m.get("n", ""))                  # nome de jogador não se traduz (feed de abates, placar)
 	e.n = String(m.get("n", "Jogador")).substr(0, 18)
 	(e.tag as Label3D).text = e.n
-	e.tpos = Vector3(float(m.x), float(m.y), float(m.z))
+	_tp_peer(e, m)
 	e.trot = float(m.get("r", 0))
 	e.last = Time.get_ticks_msec()
 	e.dead = bool(m.get("d", false))
@@ -632,6 +670,13 @@ func _process(dt: float) -> void:
 	if _rv.has(me) and Time.get_ticks_msec() - int(_rv[me]) > 700:
 		_rv.erase(me)
 		player.revive_p = 0.0
+	for bi in _rb.keys():
+		if Time.get_ticks_msec() - int(_rb[bi]) > 700:
+			_rb.erase(bi)
+			if int(bi) < bots.list.size():
+				var bb: Dictionary = bots.list[int(bi)]
+				if String(bb.st) == "down" and float(bb.rev_t) <= 0.0:
+					bb.rev_p = 0.0
 	var now := Time.get_ticks_msec()
 	var V = get_parent().get("vehicles")
 	var occ := {}
@@ -954,6 +999,8 @@ func _present(id: String) -> bool:
 func _elect() -> void:
 	if is_host or (em_volta and not _vb_ok):
 		return                                      # voltando: não assume os bots antes de saber como a partida está
+	if _acabou():
+		return
 	if Time.get_ticks_msec() - _host_seen < 4000 and not _gone.has(host):
 		return
 	var order := members.duplicate()
@@ -967,6 +1014,13 @@ func _elect() -> void:
 			if String(id) == me:
 				_take_over()
 			return
+
+## a minha partida já acabou (tela do fim): não assume os bots de quem saiu. Se assumisse, os bots daqui (que só
+## copiavam o dono) viravam os "certos": o ranking da tela do fim trocava os números deles (abates e dano zerados) e
+## o resultado guardado no servidor também
+func _acabou() -> bool:
+	var m = get_parent()
+	return m != null and bool(m.get("ended"))
 
 func _take_over() -> void:
 	is_host = true

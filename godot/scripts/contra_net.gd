@@ -50,7 +50,7 @@ func _present(id: String) -> bool:
 	return not e.is_empty() and Time.get_ticks_msec() - int(e.last) < 3500
 
 func _elect() -> void:
-	if is_host:
+	if is_host or _acabou():
 		return
 	if Time.get_ticks_msec() - _host_seen < 4000 and not _gone.has(host):
 		return
@@ -97,7 +97,7 @@ func _foe_state(pid: String, m: Dictionary) -> void:
 		e["team"] = 1
 		(e.tag as Node3D).visible = false
 	e.n = String(m.get("n", "Jogador")).substr(0, 18)
-	e.tpos = Vector3(float(m.x), float(m.y), float(m.z))
+	_tp_peer(e, m)
 	e.trot = float(m.get("r", 0))
 	e.last = Time.get_ticks_msec()
 	var dead := bool(m.get("d", false))
@@ -166,9 +166,7 @@ func _event(d: Dictionary) -> void:
 				bots.kills += 1
 				if bots.on_player_kill.is_valid():
 					bots.on_player_kill.call(String(d.get("n", "")))
-				var fd = main.get("feed")
-				if fd:
-					fd.add(main._me_who(), {"n": String(d.get("n", "")), "pic": int(d.get("pic", 0))}, String(d.get("w", "")), false)
+				# (o chat de abates vem de quem morreu: "kf", para todos da partida)
 		_:
 			super._event(d)
 

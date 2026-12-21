@@ -56,13 +56,18 @@ static func host_part(main) -> Dictionary:
 		elif ks.begins_with("R:"):
 			asm[ks.substr(2)] = int(B.assists[k])
 	var ai := []
+	# depois do fim o relógio da partida para: o tempo de quem morreu é contado até o fim (não muda mais, e todos os
+	# aparelhos chegam na mesma conta do MVP)
+	var agora := Time.get_ticks_msec()
+	if bool(main.get("ended")) and int(main.get("end_ms")) > 0:
+		agora = int(main.get("end_ms"))
 	if int(B.team_size) > 1:
 		for b in B.list:
 			if int(b.team) != 0:
 				continue
 			var t := float(main.match_t)
 			if b.dead and b.has("dt_ms"):
-				t = float(main.match_t) - float(Time.get_ticks_msec() - int(b.dt_ms)) / 1000.0
+				t = float(main.match_t) - float(agora - int(b.dt_ms)) / 1000.0
 			ai.append({"id": "b%d" % int(b.i), "n": String(b.name), "bot": true, "kills": int(b.get("sk", 0)),
 				"as": int(B.assists.get("b%d" % int(b.i), 0)), "dmg": int(float(b.get("sdmg", 0.0))), "acc": -1.0,
 				"time": int(maxf(0.0, t)), "dist": -1, "alive": not b.dead, "lvl": 0, "pic": -1,

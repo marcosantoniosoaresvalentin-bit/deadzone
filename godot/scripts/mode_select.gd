@@ -152,7 +152,8 @@ func _paint() -> void:
 		tb.pressed.connect(func(): team = k; _paint())
 		bar.add_child(tb)
 		bx += 120
-	if tab != "tr" and not breve:
+	# Contra Squad sempre completa as duas equipes (3 x 3 no Trio, 4 x 4 no Squad): sem a opção de completar
+	if tab != "tr" and tab != "sq" and not breve:
 		var fb := CheckButton.new()
 		fb.text = "Completar equipe"
 		fb.button_pressed = fill
@@ -250,7 +251,8 @@ func _confirm() -> void:
 	Game.sel.tab = tab
 	Game.sel.team = team
 	Game.sel.ranked = ranked
-	Game.sel.fill = fill
+	if tab != "sq":
+		Game.sel.fill = fill                   # no Contra Squad não muda a escolha dos outros modos
 	var ms: Array = _tab()[2]
 	Game.sel.map = ms[clampi(map_i, 0, ms.size() - 1)][0]
 	Game.save()

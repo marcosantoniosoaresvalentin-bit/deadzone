@@ -598,15 +598,55 @@ func _think(b: Dictionary, dt: float, dc: float) -> void:
 			b.react = randf_range(0.5, 1.1) / float(b.skill)
 	if b.tgt != null and (b.w == "" or not _target_ok(b.tgt)):
 		b.tgt = null
-	if b.tgt != null:
+	var luta := false
+	if b.tgt != null and not _rev_firme(b):
 		_stop_revive(b)
 		_fight(b, dt)
+		luta = true
 	elif _revive_tick(b, dt):
 		pass
+	elif b.tgt != null:
+		_fight(b, dt)
+		luta = true
 	else:
 		_walk(b, dt)
 		b.aim = Vector3(sin(n.rotation.y), -0.55, cos(n.rotation.y)).normalized()
-	_hold(b, dt, dc, b.tgt != null)
+	_hold(b, dt, dc, luta)
+
+## reanimando (ou chegando no parceiro caído): o bot não larga só porque viu um inimigo longe — antes, nas arenas
+## pequenas do Contra Squad, qualquer inimigo à vista zerava a reanimação e ela recomeçava toda hora. Larga se
+## levou tiro agora há pouco ou se o inimigo chegou perto.
+const REV_PERIGO := 12.0       # inimigo mais perto que isso: larga e luta
+const REV_VAI := 40.0          # caído até essa distância: vai reanimar mesmo com inimigo longe à vista
+func _rev_firme(b: Dictionary) -> bool:
+	if team_size <= 1 or not _down_teams.has(b.team):
+		return false
+	var me: Vector3 = (b.n as Node3D).global_position
+	var td := _tpos(b.tgt).distance_to(me)
+	var tiro := Time.get_ticks_msec() - int(b.get("hit_ms", 0)) < 1500
+	if float(b.rev_t) > 0.0:
+		# já ajoelhado reanimando: termina; levando tiro só larga se ainda está no começo (perto do fim, termina)
+		if tiro and float(b.rev_t) < REVIVE_T * 0.55:
+			return false
+		return td > REV_PERIGO * (0.5 if tiro else 1.0)
+	if tiro:
+		return false                       # levando tiro: revida
+	return _down_dist(b, me) < REV_VAI and td > REV_PERIGO * 2.0
+
+## distância até o parceiro caído mais perto (bot, jogador ou jogador de verdade da equipe)
+func _down_dist(b: Dictionary, me: Vector3) -> float:
+	var bd := 1e9
+	if int(b.team) == 0 and player and player.downed and not player.dead:
+		bd = me.distance_to(player.global_position)
+	if remote_ids.is_valid():
+		for rid in remote_ids.call():
+			var e: Dictionary = remote_player.call(rid)
+			if not e.is_empty() and not e.dead and e.downed and _rteam(e) == int(b.team):
+				bd = minf(bd, me.distance_to(e.pos))
+	for o in list:
+		if o != b and not o.dead and o.team == b.team and o.st == "down":
+			bd = minf(bd, me.distance_to((o.n as Node3D).global_position))
+	return bd
 
 func _same(a, c) -> bool:
 	if a == null or c == null:
@@ -1649,6 +1689,7 @@ func snapshot(anims: Array, shots: Dictionary) -> Dictionary:
 const ST_I := {"plane": 0, "fall": 1, "chute": 2, "ground": 3, "walk": 3, "down": 4}
 const ST_N := ["plane", "fall", "chute", "ground", "down"]
 
+const SALTO_LONGE := 25.0      # (marionetes) pulo maior que isso entre duas mensagens = mudou de lugar: aparece direto
 func apply_snapshot(d: Dictionary, anims: Array) -> void:
 	var arr: Array = d.get("b", [])
 	for i in mini(arr.size(), list.size()):
@@ -1690,10 +1731,13 @@ func apply_snapshot(d: Dictionary, anims: Array) -> void:
 					(b.ap as AnimationPlayer).play("Idle", 0.0)     # levanta na hora (sem misturar com a queda)
 			if b.team == 0 and b.tag == null:
 				_tag(b)
-		if b.st == "plane":
-			n.global_position = Vector3(e[0], e[1], e[2])
+		var np := Vector3(e[0], e[1], e[2])
+		if b.st == "plane" or n.global_position.distance_to(np) > SALTO_LONGE:
+			# mudou de lugar de propósito (rodada nova do Contra Squad, quadrado em outra cidade): aparece direto lá.
+			# Antes ia "voando" do lugar antigo até o novo e parecia cair do céu
+			n.global_position = np
 		n.visible = true
-		b["tp"] = Vector3(e[0], e[1], e[2])
+		b["tp"] = np
 		b["tr"] = float(e[3])
 		b.st = ST_N[clampi(int(e[4]), 0, 4)]
 		var ai := int(e[5])
@@ -1909,6 +1953,7 @@ func damage(b: Dictionary, amount: float, head: bool, by = "player") -> int:
 		if b.w != "" and ((by == "player" and player and not player.dead) or String(by).begins_with("R:")):
 			b.tgt = "P" if by == "player" else by
 			b.react = maxf(float(b.react), randf_range(0.35, 0.8))
+	b["hit_ms"] = Time.get_ticks_msec()       # (reanimando: levou tiro, larga e revida)
 	b.hp = float(b.hp) - amount
 	if b.hp <= 0.0:
 		if team_size > 1 and _standing(int(b.team), b) > 0:

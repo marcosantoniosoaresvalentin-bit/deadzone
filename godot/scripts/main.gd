@@ -33,6 +33,7 @@ var _drv_p := Vector3.INF
 var walked := 0.0            # distância percorrida no chão (m)
 var _last_p := Vector3.INF
 var ended := false
+var end_ms := 0                 # quando a partida acabou (o relógio dos números do fim para aí)
 var mnet: Node3D             # partida online da equipe (match_net.gd)
 var salto: Control           # líder do salto no avião: seguir, passar e pedir a liderança (salto_lider.gd)
 var vehicles: Node3D         # buggies, helicóptero e cordas da torre (vehicles.gd)
@@ -283,6 +284,8 @@ func _ready() -> void:
 			add_child(load("res://tools/veh_net_test.gd").new())
 		if a.begins_with("--vtt="):
 			add_child(load("res://tools/volta_net_test.gd").new())
+		if a.begins_with("--cst="):
+			add_child(load("res://tools/cs_net_test.gd").new())
 		if a == "--taticoteste":
 			add_child(load("res://tools/tac_test.gd").new())
 		if a == "--marcarteste":
@@ -733,6 +736,8 @@ func stop_revive() -> void:
 		_rev_b.rev_p = 0.0
 		if _rev_b.has("rid") and mnet:
 			mnet.send_revive(String(_rev_b.rid), 0.0)
+		elif mnet and bots and bots.puppet and _rev_b.has("i"):
+			mnet.send_revive_bot(int(_rev_b.i), 0.0)
 	_rev_b = null
 	player.reviving = null
 
@@ -761,10 +766,24 @@ func _revive_tick(dt: float) -> void:
 		return
 	_rev_t += dt
 	b.rev_p = maxf(_rev_t / bots.REVIVE_T, 0.001)
+	if mnet and bots.puppet:
+		# os bots rodam em outro aparelho: o progresso vai para ele (lá o bot fica parado e levanta no fim)
+		_rv_send -= dt
+		if _rv_send <= 0.0 or _rev_t >= bots.REVIVE_T:
+			_rv_send = 0.15
+			mnet.send_revive_bot(int(b.i), minf(b.rev_p, 1.0))
 	if _rev_t >= bots.REVIVE_T:
 		revived += 1
+		if mnet and bots.puppet:
+			# o fim vai mais duas vezes (a mensagem pode se perder no caminho)
+			var bi := int(b.i)
+			for k in [0.25, 0.6]:
+				get_tree().create_timer(k).timeout.connect(func():
+					if is_instance_valid(mnet):
+						mnet.send_revive_bot(bi, 1.0))
 		bots.revive(b)
-		stop_revive()
+		_rev_b = null                    # (sem mandar "parou" depois do fim)
+		player.reviving = null
 
 func _on_dead() -> void:
 	stop_revive()
@@ -963,26 +982,87 @@ func _feed_bot(by, b: Dictionary, knock: bool) -> void:
 		w = String(by.get("w", ""))
 	elif by is String and String(by).begins_with("R:"):
 		var pid := String(by).substr(2)
-		var e: Dictionary = mnet.peers.get(pid, {}) if mnet else {}
-		k = {"n": String(e.get("n", pid)), "pic": int(e.get("pic", 0)), "mate": true}
+		var e: Dictionary = _real(pid)
+		k = {"n": String(e.get("n", pid)), "pic": int(e.get("pic", 0)), "mate": mnet != null and (mnet.members as Array).has(pid)}
 		w = ""
 	elif by is String and by == "veiculo":
 		w = "veiculo"
 	feed.add(k, _bot_who(b), w, knock)
+	# online: os outros aparelhos também mostram (os bots só rodam aqui)
+	if mnet and not bots.puppet:
+		var ka := {}
+		if by is String and by == "player":
+			ka = _kf_eu()
+		elif by is Dictionary:
+			ka = {"b": int(by.i), "n": String(by.name)}
+		elif by is String and String(by).begins_with("R:"):
+			ka = {"id": String(by).substr(2), "n": String(k.get("n", "")), "pic": int(k.get("pic", 0))}
+		mnet.send_kf(ka, {"b": int(b.i), "n": String(b.name)}, w, knock)
+
+## jogador de verdade da partida (parceiro ou, no Contra Squad, inimigo)
+func _real(pid: String) -> Dictionary:
+	if mnet == null:
+		return {}
+	var e: Dictionary = mnet.peers.get(pid, {})
+	if e.is_empty() and mnet.get("foes") is Dictionary:
+		e = (mnet.get("foes") as Dictionary).get(pid, {})
+	return e
+
+# ---- chat de abates online: cada aparelho manda o que aconteceu nele; quem recebe monta do seu ponto de vista ----
+func _kf_eu() -> Dictionary:
+	return {"id": String(Game.profile.id), "n": String(Game.profile.name), "pic": int(Game.profile.get("pic", 0))}
+
+## quem me derrubou, pelo nome (bot ou jogador de verdade)
+func _kf_nome(nm: String) -> Dictionary:
+	if mnet:
+		for dct in [mnet.peers, mnet.get("foes")]:
+			if dct is Dictionary:
+				for id in dct:
+					if String((dct[id] as Dictionary).get("n", "")) == nm:
+						return {"id": String(id), "n": nm, "pic": int((dct[id] as Dictionary).get("pic", 0))}
+	for b in bots.list:
+		if String(b.name) == nm:
+			return {"b": int(b.i), "n": nm}
+	return {"n": nm}
+
+## chegou de outro aparelho: mostra no chat de abates daqui
+func kf_rx(d: Dictionary) -> void:
+	if feed == null or ended:
+		return
+	feed.add(_kf_quem(d.get("a")), _kf_quem(d.get("v")), String(d.get("w", "")).substr(0, 40), bool(d.get("kn", false)))
+
+func _kf_quem(x) -> Dictionary:
+	if not (x is Dictionary) or (x as Dictionary).is_empty():
+		return {}
+	var nm := String(x.get("n", "")).substr(0, 18)
+	if x.has("id"):
+		var id := String(x.id)
+		if id == String(Game.profile.id):
+			return _me_who()
+		return {"n": nm, "pic": clampi(int(x.get("pic", 0)), 0, 7), "mate": mnet != null and (mnet.members as Array).has(id)}
+	if x.has("b"):
+		var i := int(x.b)
+		if i >= 0 and i < bots.list.size():
+			return _bot_who(bots.list[i])
+	return {"n": nm, "pic": feed.bot_pic(nm)}
 
 ## o jogador caiu/morreu
 func _feed_me(knock: bool) -> void:
 	var k := {}
 	var w := "zona"
 	var ks := String(player.killer)
+	var ka := {}
 	if ks == "agua":
 		w = "agua"
 	elif ks != "" and ks != "zona":
 		var parts := ks.split("|")
 		if parts[0] != "":
-			k = {"n": parts[0], "pic": feed.bot_pic(parts[0])}
+			ka = _kf_nome(parts[0])
+			k = {"n": parts[0], "pic": int(ka.pic) if ka.has("pic") else feed.bot_pic(parts[0])}
 		w = parts[1] if parts.size() > 1 else ""
 	feed.add(k, _me_who(), w, knock)
+	if mnet:
+		mnet.send_kf(ka, _kf_eu(), w, knock)        # os outros da partida também veem
 
 func _feed(nm: String, mine: bool) -> void:
 	if hud and hud.combat:
@@ -997,6 +1077,7 @@ func _end(win: bool, state := "") -> void:
 		_park_later = _end.bind(win, state)     # roda quando a partida voltar (tela final)
 		return
 	ended = true
+	end_ms = Time.get_ticks_msec()
 	PV.apagar()
 	var place := 1 if win else enemies_left() + 1
 	if state == "out":
@@ -1071,6 +1152,7 @@ func cs_over(win: bool) -> void:
 	if ended:
 		return
 	ended = true
+	end_ms = Time.get_ticks_msec()
 	if spec:
 		spec.close()
 		spec = null
@@ -1082,6 +1164,9 @@ func cs_over(win: bool) -> void:
 		"kills": bots.kills, "dmg": int(bots.dmg_by_player), "time": int(alive_t), "dist": int(walked), "killer": player.killer,
 		"hs": bots.hs_kills, "dur": int(match_t), "tab": "sq", "team": String(Game.sel.get("team", "squad")),
 		"map": String(Game.sel.get("map", "")), "mis": _mis_stats()}
+	# meus números vão para os parceiros: todos fazem a mesma conta e chegam no mesmo MVP (antes cada um só tinha os
+	# próprios números e cada aparelho mostrava o seu jogador como MVP)
+	publish_result()
 	var me = load("res://scripts/match_end.gd").new()
 	add_child(me)
 	me.show_result(st)

@@ -1988,6 +1988,24 @@ func sky_revive(at: Vector3) -> void:
 	wind.play()
 
 ## volta a viver (Vila de Treino) num ponto
+## posto no chão de propósito (rodada nova do Contra Squad): sem queda pendente, sem paraquedas, sem dano de queda
+## guardado. Antes, quem estava caindo (do morro do começo, de um prédio) continuava "em queda" no lugar novo e, ao
+## tocar o chão, levava o dano da queda inteira (podia morrer)
+func ground_reset() -> void:
+	if air != Air.NONE:
+		air = Air.NONE
+		air_t = 0.0
+		if chute:
+			chute.call("collapse")
+		if wind:
+			wind.stop()
+		if flutter:
+			flutter.stop()
+	ledge = false
+	_fall_v = 0.0
+	_air = 0.0
+	_jumped = false
+
 func revive(at: Vector3) -> void:
 	tp_n += 1
 	dead = false

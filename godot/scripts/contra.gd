@@ -60,6 +60,7 @@ var hidden_score := 0           # linhas de visão bloqueadas entre os quadrados
 var shop                        # contra_shop.gd
 var net                         # contra_net.gd (partida online) ou null
 var _send_t := 0.0
+var _wait_pos := Vector3.INF    # (online, antes da 1ª rodada chegar) onde o jogador espera parado
 var _fire_sh: Shader
 var _glow_sh: Shader
 
@@ -91,6 +92,7 @@ func setup(m) -> void:
 		state = "wait"              # online: espera quem roda as rodadas mandar a primeira
 		bots.frozen = true
 		zone.set_process(false)
+		_wait_pos = player.global_position
 
 # ---------------- online ----------------
 ## este aparelho decide as rodadas? (offline sempre; online quem roda os bots)
@@ -210,7 +212,33 @@ func _slot(tm: int, i: int) -> Vector3:
 	var o: Vector2 = [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1), Vector2(0, 0)][i % 5] * (PAD * 0.45)
 	var p: Vector3 = pads[tm]
 	var q := Vector2(p.x, p.z) + r * o.x + d * o.y
-	return Vector3(q.x, world.ground(q.x, q.y, p.y + 3.0) + 0.05, q.y)
+	return Vector3(q.x, _chao(q.x, q.y, p.y + 3.0, p.y) + 0.05, q.y)
+
+## chão no ponto (raio para baixo sem contar o próprio jogador). Sem chão achado (colisão ainda não pronta no celular)
+## ou chão muito abaixo do quadrado, fica a altura do quadrado: nunca põe o jogador embaixo do terreno ou no ar
+func _chao(x: float, z: float, de: float, ref: float) -> float:
+	var q := PhysicsRayQueryParameters3D.create(Vector3(x, de, z), Vector3(x, -30.0, z))
+	if is_instance_valid(player):
+		q.exclude = [player.get_rid()]
+	var r: Dictionary = world.get_world_3d().direct_space_state.intersect_ray(q)
+	if r.is_empty():
+		return ref
+	var y: float = (r.position as Vector3).y
+	return y if y > ref - 4.0 else ref
+
+## (online) esperando a 1ª rodada chegar de quem roda a partida: parado no chão onde começou (antes ficava solto no
+## morro do começo e, com a colisão ainda montando no celular, podia sair caindo)
+func _hold_wait() -> void:
+	if not is_instance_valid(player) or player.dead or _wait_pos == Vector3.INF:
+		return
+	if _wait_pos.y < 1.0:
+		var g := _chao(_wait_pos.x, _wait_pos.z, 400.0, -1e9)
+		if g > 1.0:
+			_wait_pos.y = g + 0.05          # a colisão ficou pronta: o chão de verdade
+	player.global_position = _wait_pos
+	player.velocity = Vector3.ZERO
+	if player.has_method("ground_reset"):
+		player.ground_reset()
 
 ## arma de quem não tem (bot que morreu ou começou agora): "compra" uma ao acaso
 func _bot_weapon() -> String:
@@ -242,6 +270,8 @@ func _reset_player(pos: Vector3) -> void:
 	P.cancel_use()
 	P.col.disabled = false
 	P.model.visible = true
+	if P.has_method("ground_reset"):
+		P.ground_reset()
 	P.revive(pos)
 	var d: Vector2 = dirs[0]
 	P.yaw = atan2(-d.x, -d.y)
@@ -409,8 +439,20 @@ func _build_fx() -> void:
 		_fx.append(n)
 
 # ---------------- a cada quadro ----------------
+var _over_t := 0.0
 func _process(dt: float) -> void:
-	if state == "over" or state == "wait":
+	if state == "over":
+		# fim: quem roda continua mandando o placar final por um tempo (a mensagem pode se perder no caminho, e quem
+		# não recebe ficava jogando sozinho sem a tela de vitória/derrota)
+		if net != null and auth() and _over_t < 20.0:
+			_over_t += dt
+			_send_t -= dt
+			if _send_t <= 0.0:
+				_send_t = 0.5
+				_send_state()
+		return
+	if state == "wait":
+		_hold_wait()
 		return
 	t += dt
 	_fire_tick(dt)
@@ -419,6 +461,11 @@ func _process(dt: float) -> void:
 	if state == "fight" and t > BUY_AFTER and shop and shop.is_open():
 		shop.close()
 	if not auth():
+		# online: as mudanças de rodada chegam de quem roda (net_apply). Rodada final acabou e o fim não chegou
+		# (mensagem perdida ou quem roda saiu): o fim acontece aqui mesmo, com o placar que já chegou
+		if state == "end" and (score[0] >= WIN or score[1] >= WIN) and t >= END_T + 2.5:
+			state = "over"
+			main.call("cs_over", score[0] >= WIN)
 		return                            # online: as mudanças de rodada chegam de quem roda (net_apply)
 	bots.frozen = state != "fight"
 	_send_t -= dt
