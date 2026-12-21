@@ -791,8 +791,9 @@ func open_chute() -> void:
 	flutter.play()
 
 # ---------------- pular obstáculo (mureta baixa, janela, parapeito) ----------------
-## com o botão de pulo perto de um obstáculo de 45 cm a 1,35 m: apoia as mãos em cima, encolhe as pernas,
-## passa por cima e cai do outro lado (o vidro da janela quebra com o corpo passando).
+## com o botão de pulo perto de um obstáculo de 45 cm a 1,8 m (os muros do mapa têm 1,5 m acima da calçada para
+## esconder quem está agachado, até ~1,75 m do outro lado): apoia as mãos em cima, encolhe as pernas, passa por cima e
+## cai do outro lado (o vidro da janela quebra com o corpo passando).
 const VLT_T := 0.85
 const VLT_KEYS := [[0.0, 0.0], [0.22, 0.04], [0.45, 0.30], [0.62, 0.30], [0.82, 0.16], [1.0, 0.0]]   # quanto o quadril desce no corpo (m)
 
@@ -826,10 +827,13 @@ func _try_vault() -> bool:
 	var e := p + f * (d0 + 0.12)
 	var ht := _vray(Vector3(e.x, p.y + 1.6, e.z), Vector3(e.x, p.y + 0.2, e.z))
 	if ht.is_empty():
-		return false
+		# topo acima de 1,6 m: o raio começou dentro do muro; mede de mais alto
+		ht = _vray(Vector3(e.x, p.y + 2.0, e.z), Vector3(e.x, p.y + 0.2, e.z))
+		if ht.is_empty():
+			return false
 	var top: float = (ht.position as Vector3).y
 	var hgt := top - p.y
-	if hgt < 0.45 or hgt > 1.35:
+	if hgt < 0.45 or hgt > 1.8:
 		return false
 	# 3) espaço livre em cima do obstáculo para o corpo encolhido passar
 	if not _vray(Vector3(e.x, top + 0.05, e.z), Vector3(e.x, top + 0.95, e.z)).is_empty():

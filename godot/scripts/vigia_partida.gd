@@ -419,7 +419,8 @@ static func _conta_cadencia(tiros: Array, ts: int) -> Array:
 		return provas.slice(maxi(0, provas.size() - 60))
 	return []
 
-## parede entre quem atirou e eu (cabeça, peito e pernas tapados)
+## parede entre quem atirou e eu (cabeça, peito e pernas tapados). Olha também de 35 cm mais alto: a arma de quem
+## está em pé sai acima do ponto enviado, e os muros de 1,5 m tapam a linha mais baixa num tiro limpo por cima
 func _parede(o: Vector3, mp: Vector3) -> bool:
 	var pl = net.player
 	if not (pl is Node3D) or not (pl as Node3D).is_inside_tree():
@@ -431,11 +432,12 @@ func _parede(o: Vector3, mp: Vector3) -> bool:
 	var vh = pl.get("veh")
 	if vh != null and is_instance_valid(vh) and vh is CollisionObject3D:
 		ex.append((vh as CollisionObject3D).get_rid())
-	for h in [1.6, 1.1, 0.4]:
-		var q := PhysicsRayQueryParameters3D.create(o, mp + Vector3(0, h, 0))
-		q.exclude = ex
-		if sp.intersect_ray(q).is_empty():
-			return false
+	for oo in [o, o + Vector3(0, 0.35, 0)]:
+		for h in [1.6, 1.1, 0.4]:
+			var q := PhysicsRayQueryParameters3D.create(oo, mp + Vector3(0, h, 0))
+			q.exclude = ex
+			if sp.intersect_ray(q).is_empty():
+				return false
 	return true
 
 ## acertei um inimigo de verdade (conta do "imortal")

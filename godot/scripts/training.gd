@@ -154,11 +154,11 @@ func build() -> void:
 		_box(MS, Vector3(x - 0.05, 1.04, FL + 0.3), Vector3(x + 0.05, 2.2, FL + 0.4), false)
 	# ARSENAL (lojinha grátis atrás da linha): balcão, painel com o nome e armas expostas
 	_kiosk(KIOSK, MS)
-	# coberturas no campo: muretas e contêineres
+	# coberturas no campo: muretas (1,5 m como os muros do mapa: agachado atrás fica todo coberto) e contêineres
 	for c in [[-26, 34, 6], [24, 60, 6], [-10, 80, 4], [28, 110, 8], [-28, 130, 6]]:
 		var z: float = FL - c[1]
 		var hw: float = c[2] * 0.5
-		_box(MW, Vector3(c[0] - hw, 0, z - 0.4), Vector3(c[0] + hw, 1.15, z + 0.4))
+		_box(MW, Vector3(c[0] - hw, 0, z - 0.4), Vector3(c[0] + hw, 1.5, z + 0.4))
 	for c in [[-34, 70], [34, 95]]:
 		var z2: float = FL - c[1]
 		_box(MR, Vector3(c[0] - 1.22, 0, z2 - 3), Vector3(c[0] + 1.22, 2.6, z2 + 3))
@@ -276,9 +276,9 @@ func _build_vila() -> void:
 	for m in [[-16, -16, 6, 0], [18, 18, 6, 0], [-20, 40, 4, 1], [40, -6, 4, 1], [6, 36, 5, 0], [-40, -10, 5, 1], [0, -22, 6, 0]]:
 		var w: float = m[2] * 0.5
 		if m[3] == 0:
-			_box(MW, Vector3(m[0] - w, 0, m[1] - 0.4), Vector3(m[0] + w, 1.15, m[1] + 0.4))
+			_box(MW, Vector3(m[0] - w, 0, m[1] - 0.4), Vector3(m[0] + w, 1.5, m[1] + 0.4))
 		else:
-			_box(MW, Vector3(m[0] - 0.4, 0, m[1] - w), Vector3(m[0] + 0.4, 1.15, m[1] + w))
+			_box(MW, Vector3(m[0] - 0.4, 0, m[1] - w), Vector3(m[0] + 0.4, 1.5, m[1] + w))
 	spawns = [Vector3(0, 0.1, -40), Vector3(-20, 0.1, -40), Vector3(24, 0.1, -42), Vector3(44, 0.1, -28), Vector3(44, 0.1, 22),
 		Vector3(0, 0.1, 46), Vector3(-44, 0.1, -44), Vector3(-44, 0.1, 14), Vector3(-24, 0.1, 6), Vector3(20, 0.1, 0),
 		Vector3(-34, 0.1, 22), Vector3(-34, 0.1, -12)]
