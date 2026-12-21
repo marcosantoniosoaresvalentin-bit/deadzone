@@ -8,9 +8,11 @@
 ##  - em cima: voltar, título, quantos novos e RESGATAR TODOS (com 2 ou mais).
 ## Resgatar mostra o VOCÊ GANHOU (premio.gd): skin com EQUIPAR ou OK; caixa com ABRIR ou OK (caixa_tela.gd).
 ## Modo "cartas" (MENSAGENS): a mesma tela só com as cartinhas da EQUIPE (mensagem, advertência, resposta do suporte,
-## ajuste de moedas), que não aparecem em PRESENTES. Abre pela cartinha MENSAGENS do saguão (lobby_social.gd, por cima
-## da janela de mensagens) e pela tela CONTA BANIDA (banimento.gd, sem saguão). Sem item para resgatar: o ícone do tipo
-## no lugar da foto, NOVO até abrir, e a carta aberta mostra o texto da equipe (já na língua do jogador).
+## ajuste de moedas), que não aparecem em PRESENTES. Abre direto pelo envelope do saguão (lobby_social.gd open_mail) e
+## pela tela CONTA BANIDA (banimento.gd, sem saguão). Sem item para resgatar: o ícone do tipo no lugar da foto, NOVO até
+## abrir, e a carta aberta mostra o texto da equipe (já na língua do jogador). Pelo saguão a lista também traz, em cima,
+## a caixa do social (social.gd inbox): convites de equipe (ACEITAR entra na equipe e volta ao saguão; RECUSAR) e avisos
+## do jogo (OK tira da caixa), com VER PERFIL de quem mandou; o saguão chama recarregar() quando a caixa muda.
 ## Os presentes e as cartinhas ficam em presentes.gd.
 extends CanvasLayer
 
@@ -26,6 +28,8 @@ const AMBAR := Color(1.0, 0.66, 0.2)
 const VERDE := Color(0.35, 0.85, 0.5)
 const CARD := Color(0.055, 0.06, 0.075, 0.94)
 const ROW_H := 112.0
+const COR_CONVITE := Color(0.3, 0.85, 0.45)       # convite de equipe (caixa do social)
+const COR_AVISO := Color(0.35, 0.65, 1.0)         # aviso do jogo (caixa do social)
 
 var lobby
 var root: Control
@@ -39,18 +43,90 @@ var _busy := false
 var _abertas := {}                # cartinhas da equipe lidas com a tela aberta (a lista não muda de ordem)
 var modo := "presentes"           # "cartas": só as cartinhas da equipe (MENSAGENS)
 var abrir := ""                   # cartinha que já abre escolhida
-var camada := 0                   # camada da tela (0 = 19; por cima da janela MENSAGENS ou do aviso CONTA BANIDA)
-var ao_fechar: Callable           # quem abriu atualiza (lista de MENSAGENS, aviso CONTA BANIDA)
+var camada := 0                   # camada da tela (0 = 19; por cima do aviso CONTA BANIDA)
+var ao_fechar: Callable           # quem abriu atualiza (saguão, aviso CONTA BANIDA)
 var _titulo: Label
+var _sig := ""                    # o que a lista mostra (recarregar só refaz se mudou)
+var _vista_aberta := ""           # o que a carta aberta mostra
 
 func _cartas() -> bool:
 	return modo == "cartas"
 
+## MENSAGENS: convites e avisos (caixa do social, só pelo saguão) em cima, depois as cartinhas da equipe
 func _lista(fixas := {}) -> Array:
-	return PR.cartas_ordenadas(fixas) if _cartas() else PR.ordenada(fixas)
+	if not _cartas():
+		return PR.ordenada(fixas)
+	var L := _caixa()
+	L.append_array(PR.cartas_ordenadas(fixas))
+	return L
 
 func _achar(id: String) -> Dictionary:
-	return PR.carta(id) if _cartas() else PR.achar(id)
+	if not _cartas():
+		return PR.achar(id)
+	if id.begins_with("ib:"):
+		for g in _caixa():
+			if String(g.id) == id:
+				return g
+		return {}
+	return PR.carta(id)
+
+## a caixa do social (social.gd): só quando a tela abre pelo saguão (na tela CONTA BANIDA não há)
+func _soc():
+	if not _cartas() or lobby == null or not is_instance_valid(lobby):
+		return null
+	var ls = lobby.get("social")
+	if not is_instance_valid(ls):
+		return null
+	var s = ls.get("soc")
+	return s if is_instance_valid(s) else null
+
+## convites de equipe (primeiro) e avisos do jogo, do mais novo para o mais velho, como itens da lista
+## ({id: "ib:<tipo>:<quem>", ib: o item da caixa, quando}); a caixa guarda um de cada tipo por pessoa
+func _caixa() -> Array:
+	var s = _soc()
+	if s == null:
+		return []
+	var ti := []
+	var nt := []
+	for e in s.inbox:
+		if not (e is Dictionary):
+			continue
+		var k := String(e.get("k", ""))
+		if k != "ti" and k != "nt":
+			continue
+		if not e.has("t"):          # aviso guardado por versão antiga, sem hora: fica com a hora em que apareceu aqui
+			e["t"] = int(Time.get_unix_time_from_system())
+		var g := {"id": "ib:%s:%s" % [k, String(e.get("from", ""))], "ib": e, "quando": int(e.get("t", 0))}
+		if k == "ti":
+			ti.append(g)
+		else:
+			nt.append(g)
+	ti.append_array(nt)
+	return ti
+
+## a caixa mudou por fora (convite chegou ou foi respondido pelo aviso do canto, cartinha nova da equipe): refaz a
+## lista se mudou o que ela mostra; a carta aberta só é refeita se ela saiu da lista ou mudou
+func recarregar() -> void:
+	if _busy or not is_instance_valid(_list):
+		return
+	var L := _lista(_abertas)
+	if _assina(L) == _sig:
+		return
+	if _achar(_sel).is_empty():
+		_sel = String(L[0].id) if not L.is_empty() else ""
+	_head()
+	_fill_list()
+	if _vista(_achar(_sel)) != _vista_aberta:
+		_show()
+
+func _assina(L: Array) -> String:
+	var p := PackedStringArray()
+	for g in L:
+		p.append(_vista(g) + ("L" if bool(g.get("lido", false)) else ""))
+	return ",".join(p)
+
+func _vista(g: Dictionary) -> String:
+	return "%s@%d" % [String(g.get("id", "")), int(g.get("quando", 0))]
 
 func _ready() -> void:
 	layer = camada if camada > 0 else 19
@@ -266,7 +342,8 @@ func _header() -> void:
 func _head() -> void:
 	for c in _head_extra.get_children():
 		c.queue_free()
-	var n := PR.cartas_novas() if _cartas() else PR.novos()
+	# MENSAGENS: cartinhas não abertas + convites e avisos (o mesmo número do envelope do saguão)
+	var n := PR.cartas_novas() + _caixa().size() if _cartas() else PR.novos()
 	if n > 0:
 		var t: String
 		if _cartas():
@@ -315,6 +392,7 @@ func _fill_list() -> void:
 	for c in _list.get_children():
 		c.queue_free()
 	var L := _lista(_abertas)
+	_sig = _assina(L)
 	if L.is_empty():
 		var e := Control.new()
 		e.custom_minimum_size = Vector2(_list.custom_minimum_size.x, 140)
@@ -327,6 +405,9 @@ func _fill_list() -> void:
 		_row(g)
 
 func _row(g: Dictionary) -> void:
+	if g.has("ib"):
+		_row_ib(g)
+		return
 	if PR.equipe(g):
 		_row_eq(g)
 		return
@@ -411,8 +492,12 @@ func _show() -> void:
 	var W := _letter.size.x
 	var H := _letter.size.y
 	var g := _achar(_sel)
+	_vista_aberta = _vista(g)
 	if g.is_empty():
 		_vazio(W, H)
+		return
+	if g.has("ib"):
+		_show_ib(g, W, H)
 		return
 	if PR.equipe(g):
 		_show_eq(g, W, H)
@@ -706,11 +791,9 @@ func _linha1(t: String) -> String:
 	var l := t.strip_edges().split("\n", false)
 	return String(l[0]) if not l.is_empty() else ""
 
-## a carta da equipe aberta: quem mandou, o título, o texto (rola se for comprido) e, à direita, o ícone do tipo com o
-## que ela muda (advertência N de 3, Moedas DZ e dinheiro que entraram ou saíram)
-func _show_eq(g: Dictionary, W: float, H: float) -> void:
-	var col := PR.eq_cor(g)
-	var tipo := String(g.get("equipe", "msg"))
+## papel da carta da equipe e da caixa (convite, aviso): escuro e quente, faixa na cor do tipo, aba do envelope e o
+## selo com o ícone
+func _papel(W: float, H: float, col: Color, icone: String) -> Panel:
 	var paper := _box(_letter, Vector2.ZERO, Vector2(W, H), Color(0.075, 0.058, 0.058, 0.97), 16, Color(1, 0.8, 0.5, 0.16), 1)
 	(paper.get_theme_stylebox("panel") as StyleBoxFlat).shadow_color = Color(0, 0, 0, 0.5)
 	(paper.get_theme_stylebox("panel") as StyleBoxFlat).shadow_size = 14
@@ -728,7 +811,6 @@ func _show_eq(g: Dictionary, W: float, H: float) -> void:
 	stripe.size = Vector2(W, 6)
 	stripe.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	paper.add_child(stripe)
-	var tw_ := W * 0.56                    # largura da coluna do texto
 	var flap := Control.new()
 	flap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	paper.add_child(flap)
@@ -738,7 +820,46 @@ func _show_eq(g: Dictionary, W: float, H: float) -> void:
 	var seal := _box(paper, Vector2(W * 0.5 - 32, 44), Vector2(64, 64), col.darkened(0.45), 32, Color(1, 0.8, 0.35, 0.9), 2)
 	(seal.get_theme_stylebox("panel") as StyleBoxFlat).shadow_color = Color(0, 0, 0, 0.5)
 	(seal.get_theme_stylebox("panel") as StyleBoxFlat).shadow_size = 6
-	DZUI.icon(seal, PR.eq_icone(g), Vector2(14, 13), 36, Color(1, 0.93, 0.75))
+	DZUI.icon(seal, icone, Vector2(14, 13), 36, Color(1, 0.93, 0.75))
+	return paper
+
+## vitrine da carta: brilho e raios girando em volta do centro cc (largura sw)
+func _raios(paper: Control, cc: Vector2, sw: float, col: Color) -> void:
+	_glow(paper, cc, Vector2(sw * 1.05, 320), col, 0.45)
+	var rays := Control.new()
+	rays.position = cc
+	rays.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	paper.add_child(rays)
+	rays.draw.connect(func():
+		for k in 16:
+			var a := TAU * k / 16.0
+			var w := 0.08 if k % 2 == 0 else 0.045
+			rays.draw_colored_polygon(PackedVector2Array([Vector2.ZERO, Vector2(cos(a - w), sin(a - w)) * 280.0,
+				Vector2(cos(a + w), sin(a + w)) * 280.0]), Color(col.r, col.g, col.b, 0.08 if k % 2 == 0 else 0.045)))
+	rays.create_tween().set_loops().tween_property(rays, "rotation", TAU, 40.0).from(0.0)
+
+## disco com o ícone do tipo no centro cc
+func _disco(paper: Control, cc: Vector2, col: Color, icone: String) -> Panel:
+	var disco := _box(paper, cc - Vector2(80, 80), Vector2(160, 160), Color(col.r * 0.2, col.g * 0.2, col.b * 0.2, 0.92), 80,
+		Color(col.r, col.g, col.b, 0.85), 3)
+	(disco.get_theme_stylebox("panel") as StyleBoxFlat).shadow_color = Color(col.r, col.g, col.b, 0.35)
+	(disco.get_theme_stylebox("panel") as StyleBoxFlat).shadow_size = 18
+	DZUI.icon(disco, icone, Vector2(32, 32), 96, col.lightened(0.4))
+	return disco
+
+## sobe e desce devagar (o que está na vitrine)
+func _flutua(c: Control) -> void:
+	var fl: Tween = c.create_tween().set_loops()
+	fl.tween_property(c, "position:y", c.position.y - 7, 1.5).set_trans(Tween.TRANS_SINE)
+	fl.tween_property(c, "position:y", c.position.y, 1.5).set_trans(Tween.TRANS_SINE)
+
+## a carta da equipe aberta: quem mandou, o título, o texto (rola se for comprido) e, à direita, o ícone do tipo com o
+## que ela muda (advertência N de 3, Moedas DZ e dinheiro que entraram ou saíram)
+func _show_eq(g: Dictionary, W: float, H: float) -> void:
+	var col := PR.eq_cor(g)
+	var tipo := String(g.get("equipe", "msg"))
+	var paper := _papel(W, H, col, PR.eq_icone(g))
+	var tw_ := W * 0.56                    # largura da coluna do texto
 	# ---- coluna do texto ----
 	var x0 := 30.0
 	var mw := tw_ - x0 - 10
@@ -776,18 +897,7 @@ func _show_eq(g: Dictionary, W: float, H: float) -> void:
 	var sx := tw_ + 10
 	var sw := W - sx - 22
 	var cc := Vector2(sx + sw * 0.5, 230)
-	_glow(paper, cc, Vector2(sw * 1.05, 320), col, 0.45)
-	var rays := Control.new()
-	rays.position = cc
-	rays.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	paper.add_child(rays)
-	rays.draw.connect(func():
-		for k in 16:
-			var a := TAU * k / 16.0
-			var w := 0.08 if k % 2 == 0 else 0.045
-			rays.draw_colored_polygon(PackedVector2Array([Vector2.ZERO, Vector2(cos(a - w), sin(a - w)) * 280.0,
-				Vector2(cos(a + w), sin(a + w)) * 280.0]), Color(col.r, col.g, col.b, 0.08 if k % 2 == 0 else 0.045)))
-	rays.create_tween().set_loops().tween_property(rays, "rotation", TAU, 40.0).from(0.0)
+	_raios(paper, cc, sw, col)
 	var dz := int(g.get("dz", 0))
 	var din := int(g.get("din", 0))
 	var fotos := []
@@ -798,12 +908,7 @@ func _show_eq(g: Dictionary, W: float, H: float) -> void:
 			fotos.append("res://assets/ui/dinheiro.png")
 	var flutua: Array = []
 	if fotos.is_empty():
-		var disco := _box(paper, cc - Vector2(80, 80), Vector2(160, 160), Color(col.r * 0.2, col.g * 0.2, col.b * 0.2, 0.92), 80,
-			Color(col.r, col.g, col.b, 0.85), 3)
-		(disco.get_theme_stylebox("panel") as StyleBoxFlat).shadow_color = Color(col.r, col.g, col.b, 0.35)
-		(disco.get_theme_stylebox("panel") as StyleBoxFlat).shadow_size = 18
-		DZUI.icon(disco, PR.eq_icone(g), Vector2(32, 32), 96, col.lightened(0.4))
-		flutua.append(disco)
+		flutua.append(_disco(paper, cc, col, PR.eq_icone(g)))
 	else:
 		var isz := 170.0 if fotos.size() == 1 else 140.0
 		var gap := 16.0
@@ -812,9 +917,7 @@ func _show_eq(g: Dictionary, W: float, H: float) -> void:
 			flutua.append(_img(paper, f, Vector2(x, cc.y - isz * 0.5), Vector2(isz, isz)))
 			x += isz + gap
 	for c in flutua:
-		var fl: Tween = c.create_tween().set_loops()
-		fl.tween_property(c, "position:y", c.position.y - 7, 1.5).set_trans(Tween.TRANS_SINE)
-		fl.tween_property(c, "position:y", c.position.y, 1.5).set_trans(Tween.TRANS_SINE)
+		_flutua(c)
 	var ny := cc.y + 112
 	match tipo:
 		"aviso":
@@ -863,6 +966,169 @@ func _show_eq(g: Dictionary, W: float, H: float) -> void:
 				DZUI.cabe(nt2, sw, 0.7)
 	paper.modulate.a = 0.0
 	paper.create_tween().tween_property(paper, "modulate:a", 1.0, 0.16)
+
+# ---------------- convites e avisos (caixa do social) ----------------
+func _ib_convite(e: Dictionary) -> bool:
+	return String(e.get("k", "")) == "ti"
+
+func _ib_cor(e: Dictionary) -> Color:
+	return COR_CONVITE if _ib_convite(e) else COR_AVISO
+
+func _ib_icone(e: Dictionary) -> String:
+	return "team" if _ib_convite(e) else "user_add"
+
+func _ib_titulo(e: Dictionary) -> String:
+	return "CONVITE DE EQUIPE" if _ib_convite(e) else "AVISO"
+
+## nome de quem mandou (fica como está em qualquer língua)
+func _ib_nome(e: Dictionary) -> String:
+	return String(e.get("n", e.get("from", "")))
+
+## o texto já na língua do jogador: "Lobo te convidou para a equipe" / o aviso como chegou
+func _ib_texto(e: Dictionary) -> String:
+	if _ib_convite(e):
+		return _ib_nome(e) + Game.t(" te convidou para a equipe")
+	return Game.t(String(e.get("txt", "")))
+
+## linha da lista: ícone do tipo, título, quem/o quê, hora e NOVO (fica na caixa até responder)
+func _row_ib(g: Dictionary) -> void:
+	var W := _list.custom_minimum_size.x
+	var id := String(g.get("id", ""))
+	var e: Dictionary = g.ib
+	var sel := id == _sel
+	var col := _ib_cor(e)
+	var r := Control.new()
+	r.custom_minimum_size = Vector2(W, ROW_H)
+	r.mouse_filter = Control.MOUSE_FILTER_PASS
+	_list.add_child(r)
+	var bg := _box(r, Vector2.ZERO, Vector2(W, ROW_H), Color(0.09, 0.075, 0.07, 0.97) if sel else CARD, 12,
+		YEL if sel else Color(1, 1, 1, 0.08), 2 if sel else 1)
+	if sel:
+		(bg.get_theme_stylebox("panel") as StyleBoxFlat).shadow_color = Color(1.0, 0.75, 0.2, 0.25)
+		(bg.get_theme_stylebox("panel") as StyleBoxFlat).shadow_size = 10
+	var th := _box(r, Vector2(10, 10), Vector2(108, ROW_H - 20), Color(col.r * 0.22, col.g * 0.22, col.b * 0.22, 0.95), 10,
+		Color(col.r, col.g, col.b, 0.7), 1)
+	th.clip_contents = true
+	_glow(th, Vector2(54, (ROW_H - 20) * 0.5), Vector2(140, 120), col, 0.5)
+	DZUI.icon(th, _ib_icone(e), Vector2(54 - 27, (ROW_H - 20) * 0.5 - 27), 54, col.lightened(0.35))
+	var tx := 130.0
+	var tw := W - tx - 12
+	var t1 := _lbl(r, _ib_titulo(e), Vector2(tx, 10), 20, Color.WHITE)
+	DZUI.cabe(t1, tw, 0.75)
+	var t2 := _lbl(r, _ib_texto(e), Vector2(tx, 42), 15, col.lightened(0.25), false, true)
+	t2.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	_corta(t2, tw)
+	DZUI.icon(r, "clock", Vector2(tx, 74), 16, GREY)
+	var lq := _lbl(r, PR.quando(int(g.get("quando", 0))), Vector2(tx + 22, 71), 14, GREY, false)
+	var nv := _pill(r, "NOVO", Vector2.ZERO, 13, RED, Color.WHITE, Color(1, 0.6, 0.6, 0.8), 24.0)
+	nv.position = Vector2(W - nv.size.x - 10, ROW_H - 36)
+	_pulse(nv)
+	var lw := nv.position.x - 8.0 - lq.position.x
+	if lq.get_minimum_size().x > lw:
+		lq.text = PR.quando_curto(int(g.get("quando", 0)))
+	if lq.get_minimum_size().x > lw:
+		_corta(lq, lw)
+	DZUI.hit(r, func(): _pick(id))
+
+## convite ou aviso aberto: quem mandou, o que é e o texto; à direita o ícone, o nome com VER PERFIL e os botões
+## (convite: ACEITAR e RECUSAR; aviso: OK, que tira da caixa)
+func _show_ib(g: Dictionary, W: float, H: float) -> void:
+	var e: Dictionary = g.ib
+	var id := String(g.get("id", ""))
+	var convite := _ib_convite(e)
+	var col := _ib_cor(e)
+	var paper := _papel(W, H, col, _ib_icone(e))
+	var tw_ := W * 0.56                    # largura da coluna do texto
+	# ---- coluna do texto ----
+	var x0 := 30.0
+	var mw := tw_ - x0 - 10
+	var y0 := 112.0
+	var de := _lbl(paper, Game.t("DE: ") + _ib_nome(e), Vector2(x0, y0), 14, Color(YEL.r, YEL.g, YEL.b, 0.9), false, true)
+	de.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	de.add_theme_constant_override("outline_size", 0)
+	_corta(de, mw)
+	var tt := _lbl(paper, _ib_titulo(e), Vector2(x0, y0 + 24), 36 if W > 900 else 30, Color.WHITE)
+	_wrap(tt, mw)
+	var msg := Label.new()
+	msg.text = _ib_texto(e) + "."
+	if convite:
+		msg.text += "\n\n" + Game.t("Aceite para entrar na equipe e jogar junto.")
+	msg.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	msg.add_theme_font_override("font", Game.font_body)
+	msg.add_theme_font_size_override("font_size", 18 if W > 900 else 17)
+	msg.add_theme_color_override("font_color", Color(0.9, 0.9, 0.92))
+	msg.add_theme_constant_override("line_spacing", 4)
+	msg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	msg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	msg.position = Vector2(x0, tt.position.y + tt.size.y + 10)
+	msg.custom_minimum_size = Vector2(mw - 8, 0)
+	paper.add_child(msg)
+	var rc := _box(paper, Vector2(x0, H - 58), Vector2(10, 36), Color(1, 1, 1, 0.06), 18, Color(1, 1, 1, 0.12), 1)
+	DZUI.icon(rc, "clock", Vector2(12, 8), 20, GREY)
+	var rl := _lbl(rc, "RECEBIDO " + PR.quando(int(g.get("quando", 0))), Vector2(40, 7), 15, Color(0.85, 0.86, 0.9), false, true)
+	rc.size.x = 40 + rl.get_minimum_size().x + 14
+	# ---- vitrine: o ícone, quem mandou e os botões ----
+	var sx := tw_ + 10
+	var sw := W - sx - 22
+	var cc := Vector2(sx + sw * 0.5, 200)
+	_raios(paper, cc, sw, col)
+	_flutua(_disco(paper, cc, col, _ib_icone(e)))
+	var ny := cc.y + 104
+	var nm := _lbl(paper, _ib_nome(e), Vector2(sx, ny), 30, Color.WHITE)
+	nm.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	nm.size.x = sw
+	nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	DZUI.cabe(nm, sw, 0.6)
+	var by := ny + 50
+	var from := String(e.get("from", ""))
+	if from != "":
+		var pf := _pill(paper, "VER PERFIL", Vector2.ZERO, 14, Color(1, 1, 1, 0.07), Color(0.88, 0.9, 0.95), Color(1, 1, 1, 0.3), 32.0)
+		pf.position = Vector2(sx + sw * 0.5 - pf.size.x * 0.5, by)
+		DZUI.hit(pf, func(): _ib_perfil(from), "abrir")
+		by += 50
+	var bw := minf(300.0, sw - 10)
+	var bx := sx + sw * 0.5 - bw * 0.5
+	if convite:
+		_big(paper, Vector2(bx, by), Vector2(bw, 64), "ACEITAR", true, func(): _ib_aceitar(id), true, "confirmar")
+		_big(paper, Vector2(bx, by + 78), Vector2(bw, 52), "RECUSAR", false, func(): _ib_recusar(id), false, "fechar")
+	else:
+		_big(paper, Vector2(bx, by), Vector2(bw, 64), "OK", true, func(): _ib_ok(id), false, "confirmar")
+	paper.modulate.a = 0.0
+	paper.create_tween().tween_property(paper, "modulate:a", 1.0, 0.16)
+
+## o cartão do jogador (o mesmo do saguão; abre por cima desta tela)
+func _ib_perfil(from: String) -> void:
+	if lobby == null or not is_instance_valid(lobby):
+		return
+	var ls = lobby.get("social")
+	if is_instance_valid(ls) and ls.has_method("open_card"):
+		ls.open_card(from)
+
+## aceitar o convite: entra na equipe e volta ao saguão para ver a equipe
+func _ib_aceitar(id: String) -> void:
+	var g := _achar(id)
+	var s = _soc()
+	if g.is_empty() or s == null:
+		return
+	s.accept(g.ib)
+	close()
+
+func _ib_recusar(id: String) -> void:
+	var g := _achar(id)
+	var s = _soc()
+	if g.is_empty() or s == null:
+		return
+	s.refuse(g.ib)
+	recarregar()
+
+## aviso lido: sai da caixa
+func _ib_ok(id: String) -> void:
+	var g := _achar(id)
+	var s = _soc()
+	if g.is_empty() or s == null:
+		return
+	s.dismiss(g.ib)
+	recarregar()
 
 # ---------------- ações ----------------
 func _claim(id: String) -> void:

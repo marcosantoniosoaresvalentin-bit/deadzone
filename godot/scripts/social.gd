@@ -518,6 +518,7 @@ func _inbox_add(e: Dictionary) -> void:
 	Game.save()
 	if on_toast.is_valid() and e.k == "ti":
 		on_toast.call(e)
+	_changed()              # o número do envelope e a tela MENSAGENS aberta mostram na hora
 
 ## aviso do jogo na caixa de mensagens (cartinha)
 func _notice(from: String, txt: String) -> void:
