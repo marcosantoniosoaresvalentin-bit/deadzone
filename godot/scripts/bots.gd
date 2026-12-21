@@ -527,10 +527,13 @@ func _walk(b: Dictionary, dt: float) -> void:
 			(b.ap as AnimationPlayer).speed_scale = 1.0
 		return
 	var out: bool = zone != null and zone.outside(n.global_position)
-	if p.distance_to(b.t as Vector2) < 1.5 or b.t == Vector2.ZERO or (out and not b.run):
+	# parceiro que passou da coleira (o jogador foi para longe) larga o rumo dele e volta correndo
+	var longe := _longe(b, p)
+	if p.distance_to(b.t as Vector2) < 1.5 or b.t == Vector2.ZERO or (out and not b.run) or (longe and not b.get("volta", false)):
 		b.t = _next_spot(b, p)
-		b.run = randf() < 0.6 or out
-		b.wait = 0.0 if out else randf_range(0.0, 2.0)
+		b["volta"] = longe
+		b.run = randf() < 0.6 or out or longe
+		b.wait = 0.0 if out or longe else randf_range(0.0, 2.0)
 		return
 	var tgt: Vector2 = b.t
 	var d: Vector2 = (tgt - p).normalized()
@@ -637,18 +640,20 @@ func flash(b: Dictionary, t: float) -> void:
 	b.blind = maxf(float(b.get("blind", 0.0)), t)
 	b.tgt = null
 
+## Em alerta (alguém do time caído) o bot olha em volta toda (sem o cone da frente) e confere os 3
+## inimigos mais perto, não só o primeiro: com parceiro caído, matar quem está à vista vem antes de
+## reanimar (só reanima quando não vê mais ninguém). Inimigo caído longe não é ameaça: aí fica para depois.
 func _find_target(b: Dictionary):
 	var n: Node3D = b.n
 	var p := n.global_position
 	var W: Dictionary = DZItems.WEAPONS[b.w]
-	var reach: float = minf(float(W.range), 70.0) * (1.4 if b.angry > 0.0 else 1.0)
-	var best = null
-	var bd := reach
+	var alerta: bool = team_size > 1 and _down_teams.has(b.team)
+	var reach: float = minf(float(W.range), 70.0) * (1.4 if b.angry > 0.0 or alerta else 1.0)
+	var cands: Array = []          # [distância, alvo]
 	if player and not player.dead and player.air == DZPlayer.Air.NONE and not (team_size > 1 and b.team == 0):
 		var d0 := p.distance_to(player.global_position)
-		if d0 < bd:
-			bd = d0
-			best = "P"
+		if d0 < reach and not (alerta and player.downed and d0 > 15.0):
+			cands.append([d0, "P"])
 	if remote_ids.is_valid():
 		for rid in remote_ids.call():
 			var e: Dictionary = remote_player.call(rid)
@@ -657,33 +662,36 @@ func _find_target(b: Dictionary):
 			if team_size > 1 and _rteam(e) == int(b.team):
 				continue
 			var dr := p.distance_to(e.pos)
-			if dr < bd:
-				bd = dr
-				best = "R:" + String(rid)
+			if dr < reach and not (alerta and e.downed and dr > 15.0):
+				cands.append([dr, "R:" + String(rid)])
 	for o in list:
 		if o == b or o.dead or not (o.st == "ground" or o.st == "walk" or o.st == "down"):
 			continue
 		if team_size > 1 and o.team == b.team:
 			continue
 		var q: Vector3 = (o.n as Node3D).global_position
-		if absf(q.x - p.x) > bd or absf(q.z - p.z) > bd:
+		if absf(q.x - p.x) > reach or absf(q.z - p.z) > reach:
 			continue
 		var d := p.distance_to(q)
-		if d < bd:
-			bd = d
-			best = o
-	if best == null:
+		if d < reach and not (alerta and o.st == "down" and d > 15.0):
+			cands.append([d, o])
+	if cands.is_empty():
 		return null
-	var tpb := _tpos(best)
-	# campo de visão: só nota quem está na frente (perto, ou levando tiro, percebe em volta)
-	if bd > 7.0 and float(b.angry) <= 0.0:
-		var fw := Vector2(sin(n.rotation.y), cos(n.rotation.y))
-		var td := Vector2(tpb.x - p.x, tpb.z - p.z).normalized()
-		if fw.dot(td) < 0.34:
-			return null
-	if not _sees(p + Vector3(0, 1.5, 0), tpb):
-		return null
-	return best
+	cands.sort_custom(func(x, y): return float(x[0]) < float(y[0]))
+	var fw := Vector2(sin(n.rotation.y), cos(n.rotation.y))
+	var olho := p + Vector3(0, 1.5, 0)
+	for k in mini(cands.size(), 3 if alerta else 1):
+		var best = cands[k][1]
+		var bd: float = cands[k][0]
+		var tpb := _tpos(best)
+		# campo de visão: só nota quem está na frente (perto, levando tiro ou em alerta, percebe em volta)
+		if bd > 7.0 and float(b.angry) <= 0.0 and not alerta:
+			var td := Vector2(tpb.x - p.x, tpb.z - p.z).normalized()
+			if fw.dot(td) < 0.34:
+				continue
+		if _sees(olho, tpb):
+			return best
+	return null
 
 func _sees(a: Vector3, c: Vector3) -> bool:
 	var h := _ray(a, c, 0xFFFFFFFF)
@@ -704,7 +712,9 @@ func _ray(a: Vector3, c: Vector3, mask: int) -> Dictionary:
 
 ## anda "step" (x, z) sem atravessar parede: raio na altura do joelho e do peito; encostou na parede,
 ## desliza ao longo dela; porta fechada no caminho, abre. Devolve o quanto andou (zero = bloqueado).
-func _move(b: Dictionary, step: Vector2) -> Vector2:
+## sem_queda: não desce mais de 1 m de uma vez (seguindo o caminho por dentro do prédio, a beirada do vão da
+## escada ou da sacada é parede: antes o bot "caía" para o andar de baixo na hora)
+func _move(b: Dictionary, step: Vector2, sem_queda := false) -> Vector2:
 	var L := step.length()
 	if L < 1e-5:
 		return Vector2.ZERO
@@ -712,22 +722,24 @@ func _move(b: Dictionary, step: Vector2) -> Vector2:
 	var me := n.global_position
 	var hit := _wall(me, Vector3(step.x, 0, step.y) / L, L + 0.35)
 	if not hit.is_empty():
+		var porta := -1
 		if doors:
-			var id: int = doors.door_of(hit)
-			if id >= 0:
-				doors.open(id, me)
+			porta = doors.door_of(hit)
+			if porta >= 0 and not doors.is_open(porta):
+				doors.open(porta, me)
 				return Vector2.ZERO
+		# parede (ou folha de porta aberta): desliza por ela; trancado de frente numa folha aberta, empurra a porta
 		var nn := Vector2(hit.normal.x, hit.normal.z)
 		if nn.length() < 0.1:
-			return Vector2.ZERO
+			return _empurra(porta, hit)
 		nn = nn.normalized()
 		var sl := step - nn * step.dot(nn)
 		var sL := sl.length()
 		if sL < L * 0.2:
-			return Vector2.ZERO
+			return _empurra(porta, hit)
 		sl = sl / sL * L
 		if not _wall(me, Vector3(sl.x, 0, sl.y) / L, L + 0.35).is_empty():
-			return Vector2.ZERO
+			return _empurra(porta, hit)
 		step = sl
 	var q := Vector2(me.x, me.z) + step
 	# chão no novo ponto: de pouco acima do pé (degrau/rampa sobe; teto e andar de cima não contam)
@@ -735,8 +747,30 @@ func _move(b: Dictionary, step: Vector2) -> Vector2:
 	var g := _ray(top, top - Vector3(0, 60, 0), 1)
 	if g.is_empty():
 		return Vector2.ZERO
+	if sem_queda and me.y - (g.position as Vector3).y > 1.0:
+		return Vector2.ZERO
 	n.position = Vector3(q.x, (g.position as Vector3).y, q.y)
 	return step
+
+## folha de porta ABERTA trancando o caminho de frente (antes o bot "abria" a porta já aberta para sempre e
+## ficava parado): fecha a porta; se o caminho passa pelo vão, ele abre de novo e a folha vai para o outro lado.
+## Só a folha (corpo "folhas_abertas"): a caixa da porta fechada ainda aparece no raio logo depois de abrir (ela
+## some no fim do quadro); fechar aí fazia a porta abrir e fechar sem parar com o bot parado na frente.
+func _empurra(porta: int, hit: Dictionary) -> Vector2:
+	if porta >= 0 and doors and doors.is_open(porta):
+		var co = hit.get("collider")
+		if co is Node and String((co as Node).name) == "folhas_abertas":
+			doors.close(porta)
+	return Vector2.ZERO
+
+## nada no meio (porta fechada não conta: o bot abre)
+func _livre(me: Vector3, q: Vector3) -> bool:
+	var v := Vector3(q.x - me.x, 0, q.z - me.z)
+	var d := v.length()
+	if d < 0.05:
+		return true
+	var h := _wall(me, v / d, d)
+	return h.is_empty() or (doors != null and doors.door_of(h) >= 0)
 
 func _wall(me: Vector3, dir: Vector3, dist: float) -> Dictionary:
 	for h in [0.55, 1.35]:
@@ -1033,10 +1067,31 @@ func _bw(sk: Skeleton3D, nm: String) -> Vector3:
 	return sk.global_transform * sk.get_bone_global_pose(i).origin if i >= 0 else sk.global_position + Vector3(0, 1.4, 0)
 
 ## para onde ir: perto de onde pousou no começo; quando a zona vai fechar, um lugar dentro da próxima zona
+## Parceiro (time 0) tem caminho próprio: não fica colado no jogador. Explora a região em volta dele,
+## segue a zona e caça inimigo na reta final como qualquer bot; só volta para perto quando passa de
+## COLEIRA metros do jogador (e mesmo assim para um ponto em volta dele, não grudado).
+const COLEIRA := 100.0
+func _longe(b: Dictionary, p: Vector2) -> bool:
+	if b.team != 0 or arena or player == null or player.dead or player.air != DZPlayer.Air.NONE:
+		return false
+	return p.distance_to(Vector2(player.global_position.x, player.global_position.z)) > COLEIRA
+
 func _next_spot(b: Dictionary, p: Vector2) -> Vector2:
-	if b.team == 0 and player and not player.dead and player.air == DZPlayer.Air.NONE:
-		var pp: Vector3 = player.global_position
-		return Vector2(pp.x, pp.z) + (b.off as Vector2)
+	if b.team == 0 and not arena and player and not player.dead and player.air == DZPlayer.Air.NONE:
+		var pp := Vector2(player.global_position.x, player.global_position.z)
+		# a "casa" do parceiro vai acompanhando a região do jogador aos poucos
+		b.home = (b.home as Vector2).lerp(pp, 0.5)
+		if p.distance_to(pp) > COLEIRA:
+			b.home = pp
+			var a := randf() * TAU
+			var tv := pp + Vector2(cos(a), sin(a)) * randf_range(15.0, 35.0)
+			if tv.distance_to(p) > 250.0:
+				tv = p + (tv - p).normalized() * 250.0
+			for tries in 6:
+				if (DZSteps.code_at(tv.x, tv.y) & 15) != 12:
+					break
+				tv = pp + (tv - pp) * 0.5
+			return tv
 	# Contra Squad: arena pequena, todo mundo vai atrás do inimigo mais perto (em passos curtos)
 	if arena:
 		var e0 := _nearest_enemy(b, p)
@@ -1171,77 +1226,121 @@ func _down_tick(b: Dictionary, dt: float, dc: float) -> void:
 	if b.wait > 0.0:
 		return
 	var p := Vector2(n.position.x, n.position.z)
-	var mate := _nearest_mate(b, p)
-	if float(b.rev_p) <= 0.0 and mate != Vector2.INF and p.distance_to(mate) > 2.5:
-		var d := (mate - p).normalized()
-		_move(b, d * 0.6 * dt)          # se arrasta sem atravessar parede
+	var mate := _nearest_mate(b, n.global_position)
+	# se arrasta até o parceiro de pé mais perto, só no mesmo andar (de outro andar ele é que vem pela escada)
+	if float(b.rev_p) <= 0.0 and mate != Vector3.INF and p.distance_to(Vector2(mate.x, mate.z)) > 2.5 and absf(mate.y - n.global_position.y) < REV_ANDAR:
+		var d := (Vector2(mate.x, mate.z) - p).normalized()
+		_move(b, d * 0.6 * dt, true)          # se arrasta sem atravessar parede (nem cair da beirada)
 		n.rotation.y = lerp_angle(n.rotation.y, atan2(d.x, d.y), minf(1.0, dt * 3.0))
 		_anim(b, "DownCrawl")
 	else:
 		_anim(b, "DownIdle")
 
-func _nearest_mate(b: Dictionary, p: Vector2) -> Vector2:
-	var best := Vector2.INF
+func _nearest_mate(b: Dictionary, me: Vector3) -> Vector3:
+	var best := Vector3.INF
 	var bd := 1e9
 	for o in list:
 		if o == b or o.dead or o.team != b.team or o.st == "down" or o.st == "plane":
 			continue
-		var q := Vector2((o.n as Node3D).global_position.x, (o.n as Node3D).global_position.z)
-		var d := p.distance_to(q)
+		var q: Vector3 = (o.n as Node3D).global_position
+		var d := me.distance_to(q)
 		if d < bd:
 			bd = d
 			best = q
 	if b.team == 0 and player and not player.dead and not player.downed:
-		var pq := Vector2(player.global_position.x, player.global_position.z)
-		if p.distance_to(pq) < bd:
+		var pq: Vector3 = player.global_position
+		if me.distance_to(pq) < bd:
 			best = pq
 	return best
 
-## parceiro caído por perto: vai até ele e reanima (6 s ajoelhado). true = está cuidando disso
+## parceiro caído: vai até ele e reanima (6 s ajoelhado). true = está cuidando disso.
+## O caído é escolhido pela distância de verdade (com a altura): antes era só no x/z e, com o caído num andar
+## de cima, o bot ficava embaixo dele no térreo e "reanimava" pelo teto. Agora só reanima colado e na mesma
+## altura; em outro andar (ou travado numa parede no caminho) vai pelo caminho da malha (bot_nav.gd): portas e
+## escadas. Sem caminho (telhado sem escada) ele desiste daquele caído por um tempo e segue a vida.
+const REV_LONGE := 150.0     # até essa distância o bot vai reanimar (o parceiro tem vida própria, longe de você)
+const REV_ANDAR := 1.2       # diferença de altura que já é outro andar
 func _revive_tick(b: Dictionary, dt: float) -> bool:
 	if team_size <= 1 or not _down_teams.has(b.team):
 		if float(b.rev_t) > 0.0:
 			_stop_revive(b)
+		b.erase("nv")
 		return false
 	var n: Node3D = b.n
-	var p := Vector2(n.position.x, n.position.z)
+	var me := n.global_position
+	var p := Vector2(me.x, me.z)
 	var who = null
-	var wp := Vector2.ZERO
-	var bd := 90.0
-	if b.team == 0 and player and player.downed:
-		var pq := Vector2(player.global_position.x, player.global_position.z)
-		if p.distance_to(pq) < bd:
-			bd = p.distance_to(pq)
+	var key := ""
+	var wpos := Vector3.ZERO
+	var bd := REV_LONGE
+	var agora := Time.get_ticks_msec()
+	var desiste: Dictionary = b.get("rv_x", {})
+	if b.team == 0 and player and player.downed and not player.dead and int(desiste.get("P", 0)) < agora:
+		var pq: Vector3 = player.global_position
+		if me.distance_to(pq) < bd:
+			bd = me.distance_to(pq)
 			who = "P"
-			wp = pq
+			key = "P"
+			wpos = pq
 	if remote_ids.is_valid():
 		for rid in remote_ids.call():
 			var e: Dictionary = remote_player.call(rid)
 			if e.is_empty() or e.dead or not e.downed or _rteam(e) != int(b.team):
 				continue
-			var rq := Vector2((e.pos as Vector3).x, (e.pos as Vector3).z)
-			if p.distance_to(rq) < bd:
-				bd = p.distance_to(rq)
-				who = "R:" + String(rid)
-				wp = rq
+			var kr := "R:" + String(rid)
+			if int(desiste.get(kr, 0)) >= agora:
+				continue
+			var rq: Vector3 = e.pos
+			if me.distance_to(rq) < bd:
+				bd = me.distance_to(rq)
+				who = kr
+				key = kr
+				wpos = rq
 	for o in list:
 		if o == b or o.dead or o.team != b.team or o.st != "down":
 			continue
-		var q := Vector2((o.n as Node3D).global_position.x, (o.n as Node3D).global_position.z)
-		if p.distance_to(q) < bd:
-			bd = p.distance_to(q)
+		var kb := "b%d" % int(o.i)
+		if int(desiste.get(kb, 0)) >= agora:
+			continue
+		var q: Vector3 = (o.n as Node3D).global_position
+		if me.distance_to(q) < bd:
+			bd = me.distance_to(q)
 			who = o
-			wp = q
+			key = kb
+			wpos = q
 	if who == null:
 		_stop_revive(b)
+		b.erase("nv")
 		return false
-	if bd > 1.3:
+	var dy := wpos.y - me.y
+	var d2 := p.distance_to(Vector2(wpos.x, wpos.z))
+	if d2 > 1.3 or absf(dy) >= REV_ANDAR:
 		_stop_revive(b)
-		var d := (wp - p).normalized()
-		var sp := 5.5 if bd > 6.0 else 1.6
+		# outro andar (ou travado na parede indo em linha reta): caminho pela malha, já perto do prédio
+		var perto := absf(wpos.x - me.x) < 19.0 and absf(wpos.z - me.z) < 19.0
+		if perto and (absf(dy) >= REV_ANDAR or b.has("nv") or float(b.get("rv_preso", 0.0)) > 0.8):
+			var st := _nav_anda(b, key, wpos, dt)
+			if st > 0:
+				return true
+			if st < 0:
+				# não tem como chegar lá (telhado sem escada, por exemplo): desiste desse caído por 12 s
+				desiste[key] = agora + 12000
+				b.rv_x = desiste
+				b.erase("nv")
+				b.rv_preso = 0.0
+				return false
+			# malha ainda sendo montada (frações de segundo): espera virado para lá
+			if d2 < 6.0:
+				var tw := Vector2(wpos.x, wpos.z) - p
+				n.rotation.y = lerp_angle(n.rotation.y, atan2(tw.x, tw.y), minf(1.0, dt * 6.0))
+				_anim(b, "Idle")
+				return true
+		var d := (Vector2(wpos.x, wpos.z) - p).normalized()
+		var sp := 5.5 if d2 > 6.0 else 1.6
 		# vai até o caído sem atravessar parede; parede no caminho: contorna por um lado livre
 		var mvd := _move(b, d * sp * dt)
 		if mvd == Vector2.ZERO:
+			b.rv_preso = float(b.get("rv_preso", 0.0)) + dt
 			if float(b.get("rv_side", 0.0)) == 0.0:
 				b.rv_side = 1.0 if randf() < 0.5 else -1.0
 			var sd := Vector2(-d.y, d.x) * float(b.rv_side)
@@ -1250,14 +1349,18 @@ func _revive_tick(b: Dictionary, dt: float) -> bool:
 				b.rv_side = -float(b.rv_side)     # desse lado também tem parede: tenta o outro
 				_anim(b, "Idle")
 				return true
+		else:
+			b.rv_preso = maxf(0.0, float(b.get("rv_preso", 0.0)) - dt * 0.5)
 		d = mvd.normalized()
 		n.rotation.y = lerp_angle(n.rotation.y, atan2(d.x, d.y), minf(1.0, dt * 8.0))
 		_anim(b, "Run" if sp > 3.0 else "Walk")
 		if b.ap:
 			(b.ap as AnimationPlayer).speed_scale = sp / (6.2 if sp > 3.0 else 1.6)
 		return true
+	b.erase("nv")
+	b.rv_preso = 0.0
 	# ajoelhado reanimando
-	var to := wp - p
+	var to := Vector2(wpos.x, wpos.z) - p
 	n.rotation.y = lerp_angle(n.rotation.y, atan2(to.x, to.y), minf(1.0, dt * 8.0))
 	_anim(b, "Revive")
 	if b.ap:
@@ -1282,6 +1385,121 @@ func _revive_tick(b: Dictionary, dt: float) -> bool:
 			revive(who)
 		b.erase("rev_who")
 	return true
+
+## caminho da malha (bot_nav.gd) até "wpos": 1 = andando por ele, 0 = malha sendo montada, -1 = não chega
+var nav: Node = null
+func _nav_anda(b: Dictionary, key: String, wpos: Vector3, dt: float) -> int:
+	var n: Node3D = b.n
+	var me := n.global_position
+	var nv: Dictionary = b.get("nv", {})
+	if nv.is_empty() or String(nv.k) != key or (nv.alvo as Vector3).distance_to(wpos) > 1.5:
+		if nav == null or not is_instance_valid(nav):
+			nav = load("res://scripts/bot_nav.gd").new()
+			nav.name = "BotNav"
+			add_child(nav)
+		var a: Dictionary = nav.call("area", wpos, me)
+		if a.is_empty() or String(a.st) == "falhou":
+			return -1
+		if String(a.st) != "pronta":
+			return 0
+		var path: PackedVector3Array = nav.call("caminho", a, me, wpos)
+		if path.is_empty():
+			return 0                       # a malha entra no mapa de navegação no próximo quadro
+		if not _livre(me, path[0]):
+			# o começo do caminho ficou do outro lado da parede: colado nela, o bot fica fora da malha e o ponto
+			# da malha mais perto pode ser o de dentro da casa. Começa de um ponto livre ao lado dele.
+			var ini := _nav_inicio(a, me)
+			if ini == Vector3.INF:
+				return -1
+			path = nav.call("caminho", a, ini, wpos)
+			if path.is_empty():
+				return 0
+			var pp := PackedVector3Array([ini])
+			pp.append_array(path)
+			path = pp
+		if path[path.size() - 1].distance_to(wpos) > 1.0:
+			return -1                      # o caminho não chega no caído
+		var tent := int(nv.get("tent", 0)) if not nv.is_empty() and String(nv.k) == key else 0
+		nv = {"k": key, "alvo": wpos, "p": path, "i": 1, "t": 0.0, "d": 1e9, "tent": tent}
+		b.nv = nv
+	var path: PackedVector3Array = nv.p
+	var i := int(nv.i)
+	while i < path.size():
+		var w0: Vector3 = path[i]
+		if Vector2(w0.x - me.x, w0.z - me.z).length() < 0.15 and absf(w0.y - me.y) < 1.4:
+			i += 1
+			nv.d = 1e9
+		else:
+			break
+	nv.i = i
+	if i >= path.size():
+		# fim do caminho, do lado do caído: chega o resto em linha reta (o reanimar começa quando colar)
+		var tw := Vector2(wpos.x - me.x, wpos.z - me.z)
+		if tw.length() > 0.05:
+			_move(b, tw.normalized() * minf(1.6 * dt, tw.length()), true)
+			n.rotation.y = lerp_angle(n.rotation.y, atan2(tw.x, tw.y), minf(1.0, dt * 8.0))
+		_anim(b, "Walk")
+		return 1
+	var w: Vector3 = path[i]
+	var to := Vector2(w.x - me.x, w.z - me.z)
+	var dd := to.length()
+	var sp := 5.5 if me.distance_to(wpos) > 4.0 else 1.6
+	# não passa do ponto (na quina do vão da escada, passar do ponto é cair para o andar de baixo)
+	var mvd := _move(b, to / maxf(dd, 0.001) * minf(sp * dt, dd), true)
+	if mvd == Vector2.ZERO and i > 0:
+		# saiu da reta do caminho (escorregou na parede, cortou a quina do batente ou a ponta da mureta do
+		# meio da escada): volta para a reta entre o ponto anterior e este, um pouco à frente
+		var a0: Vector3 = path[i - 1]
+		var sg := Vector2(w.x - a0.x, w.z - a0.z)
+		var sl := sg.length()
+		if sl > 0.05:
+			var u := sg / sl
+			var tt := clampf(Vector2(me.x - a0.x, me.z - a0.z).dot(u), 0.0, sl)
+			var tv := Vector2(a0.x, a0.z) + u * minf(sl, tt + 0.25) - Vector2(me.x, me.z)
+			var tl := tv.length()
+			if tl > 0.03:
+				mvd = _move(b, tv / tl * minf(sp * dt, tl), true)
+	if mvd == Vector2.ZERO and dd < 0.8 and absf(w.y - me.y) < 1.0 and i < path.size() - 1:
+		nv.i = i + 1                       # quina: a parede não deixa encostar no ponto, já vale
+		nv.d = 1e9
+	if dd < float(nv.d) - 0.05:
+		nv.d = dd
+		nv.t = 0.0
+	else:
+		nv.t = float(nv.t) + dt
+	if float(nv.t) > 1.6:
+		# travou (porta, quina, outro boneco): faz o caminho de novo de onde está; 4 vezes = não chega
+		nv.tent = int(nv.tent) + 1
+		nv.t = 0.0
+		if int(nv.tent) > 4:
+			b.erase("nv")
+			return -1
+		nv.alvo = Vector3(1e9, 1e9, 1e9)
+	if mvd != Vector2.ZERO:
+		var d := mvd.normalized()
+		n.rotation.y = lerp_angle(n.rotation.y, atan2(d.x, d.y), minf(1.0, dt * 10.0))
+		_anim(b, "Run" if sp > 3.0 else "Walk")
+		if b.ap:
+			(b.ap as AnimationPlayer).speed_scale = sp / (6.2 if sp > 3.0 else 1.6)
+	else:
+		_anim(b, "Idle")
+	return 1
+
+## ponto da malha bem ao lado do bot, sem parede no meio (de 0,5 a 1,3 m, em 12 direções)
+func _nav_inicio(a: Dictionary, me: Vector3) -> Vector3:
+	for r in [0.5, 0.9, 1.3]:
+		for k in 12:
+			var ang := TAU * float(k) / 12.0
+			var d := Vector3(cos(ang), 0, sin(ang))
+			if not _wall(me, d, float(r) + 0.3).is_empty():
+				continue
+			var s: Vector3 = me + d * float(r)
+			var c: Vector3 = nav.call("perto", a, s)
+			if c == Vector3.INF:
+				return Vector3.INF
+			if Vector2(c.x - s.x, c.z - s.z).length() < 0.3 and absf(c.y - me.y) < 0.8:
+				return c
+	return Vector3.INF
 
 func _stop_revive(b: Dictionary) -> void:
 	if float(b.rev_t) <= 0.0:
@@ -1325,6 +1543,9 @@ func sky_revive(b: Dictionary, at: Vector3) -> void:
 	b.rev_t = 0.0
 	b.rev_p = 0.0
 	b.tgt = null
+	b.erase("nv")
+	b.erase("rv_x")
+	b.erase("rv_preso")
 	b.w = ""
 	b.mag = 0
 	b.arm_t = randf_range(3.0, 7.0)
@@ -1363,6 +1584,9 @@ func cs_reset(b: Dictionary, pos: Vector3, face: float, w: String) -> void:
 	b.rev_t = 0.0
 	b.rev_p = 0.0
 	b.tgt = null
+	b.erase("nv")
+	b.erase("rv_x")
+	b.erase("rv_preso")
 	b.angry = 0.0
 	b.t = Vector2.ZERO
 	b.wait = 0.0
