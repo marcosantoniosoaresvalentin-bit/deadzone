@@ -776,13 +776,26 @@ func _colec() -> void:
 	var RN := {"lendario": "LENDÁRIO", "epico": "ÉPICO", "raro": "RARO", "comum": "COMUM"}
 	var order := ["lendario", "epico", "raro", "comum"]
 	items.sort_custom(func(a, b): return order.find(a[2]) < order.find(b[2]))
+	# os itens numa lista que rola com o dedo (arrastar.gd); os contadores de cima ficam parados.
+	# Antes ficavam soltos no painel: o que passava da altura da tela não aparecia e não rolava
 	var cols := 5
-	var cw := (W - (cols - 1) * 8) / cols
+	var lw := W - 10                                    # a barrinha da lista fica do lado, sem cobrir a última coluna
+	var cw := (lw - (cols - 1) * 8) / cols
+	var sc := ScrollContainer.new()
+	sc.position = Vector2(0, 120)
+	sc.size = Vector2(W, body.size.y - 120)
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	body.add_child(sc)
+	var lista := Control.new()
+	lista.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var linhas := ceili(items.size() / float(cols))
+	lista.custom_minimum_size = Vector2(lw, linhas * (cw * 1.2 + 8))
+	sc.add_child(lista)
 	for i in items.size():
 		var e: Array = items[i]
 		var col: Color = RAR.get(e[2], RAR.comum)
 		var c := Panel.new()
-		c.position = Vector2((i % cols) * (cw + 8), 120 + (i / cols) * (cw * 1.2 + 8))
+		c.position = Vector2((i % cols) * (cw + 8), (i / cols) * (cw * 1.2 + 8))
 		c.size = Vector2(cw, cw * 1.2)
 		var sb := StyleBoxFlat.new()
 		sb.bg_color = col.darkened(0.72)
@@ -791,7 +804,7 @@ func _colec() -> void:
 		sb.set_corner_radius_all(4)
 		c.add_theme_stylebox_override("panel", sb)
 		c.clip_contents = true
-		body.add_child(c)
+		lista.add_child(c)
 		var gl := TextureRect.new()                     # brilho da raridade atrás do item
 		var gt := GradientTexture2D.new()
 		gt.fill = GradientTexture2D.FILL_RADIAL
