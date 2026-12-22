@@ -176,6 +176,7 @@ func _rx(k: String, m: Dictionary) -> void:
 			e.anim = anim
 			(e.ap as AnimationPlayer).play(anim, 0.2)
 		e.dead = dead
+		preload("res://scripts/asa.gd").rede(e, anim, self)     # asa de planar dele: aberta enquanto plana, poeira no pouso
 		e["aim"] = int(m.get("ai", 0)) == 1           # arma levantada (mirando/atirando)
 		e["pt"] = float(m.get("pt", 0.0))              # ângulo da mira
 		RA.set_gun(e, String(m.get("w", "")), String(m.get("ws", "")), String(m.get("g", "")))

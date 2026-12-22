@@ -123,6 +123,7 @@ func _foe_state(pid: String, m: Dictionary) -> void:
 	if anim != e.anim and e.ap and (e.ap as AnimationPlayer).has_animation(anim):
 		e.anim = anim
 		(e.ap as AnimationPlayer).play(anim, 0.2)
+	preload("res://scripts/asa.gd").rede(e, anim, self)     # asa de planar dele: aberta enquanto plana, poeira no pouso
 	# arma na mão (com a skin) ou granada; levantada (mirando/atirando) e o ângulo da mira (remote_arms.gd)
 	e["aim"] = int(_num(m.get("ai"), 0.0)) == 1
 	e["pt"] = _num(m.get("pt"), 0.0)                # dado da rede: nulo ou lista não fecha o jogo (_num)

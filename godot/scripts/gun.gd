@@ -212,6 +212,7 @@ var kill_cb: Callable           # HUD: acerto de sniper que derrubou alguém (di
 var _holes: Array = []
 var _fx: Array = []
 var _stowed := false            # curando: a arma da mão vai para as costas
+var _asa_costas := false        # voando de asa (e no pouso dela): a arma da mão vai para as costas (não some)
 var _shown_body := true
 var doors                       # portas do mapa (tiro e soco quebram)
 var glass                       # vidro das janelas (tiro e soco quebram)
@@ -504,7 +505,7 @@ func refresh() -> void:
 			att_muzzle.position = _pt(W.M) - _pt(W.G) + Vector3(0, -0.025 * mz, -0.09 + float(W.get("MS", 0.0)) / 100.0)
 			att_muzzle.rotation = Vector3(0, PI * 0.5, 0)
 			att_muzzle.scale = Vector3(1.0, mz, mz)
-		wnode.visible = true
+		wnode.visible = not _asa_costas
 		_shown_id = id
 	else:
 		wnode.visible = false
@@ -512,7 +513,7 @@ func refresh() -> void:
 	for i in 3:
 		var s = inv.slots[i]
 		var m: MeshInstance3D = backs[i]
-		if s == null or (i == inv.hand and not _stowed):
+		if s == null or (i == inv.hand and not _stowed and not _asa_costas):
 			m.visible = false
 		else:
 			var bs := GunSkin.equipped(s.id)
@@ -700,7 +701,7 @@ func _process_dz(dt: float) -> void:
 		flash_light.light_energy = 0.0
 	# no veículo só o passageiro usa a arma (o motorista está com as mãos no volante)
 	var on_ground: bool = player.air == DZPlayer.Air.NONE and not player.dead and not player.downed and player.reviving == null and not player.vaulting() \
-		and (player.veh == null or int(player.veh_seat) > 0)
+		and (player.veh == null or int(player.veh_seat) > 0) and player.pouso_asa <= 0.0
 	var prone: bool = player.stance == DZPlayer.Stance.PRONE
 	var crawling: bool = prone and Vector2(player.velocity.x, player.velocity.z).length() > 0.2
 	var healing: bool = player.using != "" or player.toss_t >= 0.0
@@ -753,8 +754,12 @@ func _process_dz(dt: float) -> void:
 	_pressed = false
 	# guardar a arma da mão nas costas enquanto cura
 	var stow: bool = healing and on_ground
-	if stow != _stowed:
+	# voando de asa e no pouso dela: a arma da mão fica nas costas (as mãos estão abrindo a asa / apoiando no chão)
+	var asa_c: bool = has_weapon() and not healing and player.model.visible \
+		and (player.air == DZPlayer.Air.WING or player.pouso_asa > 0.0)
+	if stow != _stowed or asa_c != _asa_costas:
 		_stowed = stow
+		_asa_costas = asa_c
 		refresh()
 	iron_w = move_toward(iron_w, 1.0 if iron() and on_ground and not stow else 0.0, dt * 7.0)
 	if _skin_on != "":

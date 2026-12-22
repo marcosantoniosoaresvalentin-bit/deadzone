@@ -35,8 +35,21 @@ const T_DOWN := 1.0         # tempo para deitar (GoProne)
 const T_UP := 0.85          # tempo para levantar (GetUp)
 
 enum Stance { STAND, CROUCH, PRONE }
-enum Air { NONE, PLANE, FALL, CHUTE }
+enum Air { NONE, PLANE, FALL, CHUTE, WING }
 const DZChute = preload("res://scripts/chute.gd")
+const DZAsa = preload("res://scripts/asa.gd")
+# asa de planar (asa.gd): abre sozinha quando a queda machucaria (prédio, torre, morro, cânion); o paraquedas fica só
+# para o salto do avião e para quem sai de um veículo voando
+const WING_MIN := 4.6       # queda (m) que abre a asa: o que já caiu + o que falta até o chão (acima de FALL_SAFE)
+const WING_H := 14.0        # planando: anda para a frente (m/s)
+const WING_FAST := 21.0     # analógico para a frente: mergulha
+const WING_SLOW := 8.0      # analógico para trás: freia
+const WING_SINK := 4.2      # e desce (m/s) planando
+const WING_SINK_DIVE := 11.0
+const WING_SINK_SLOW := 3.4
+const WING_TURN := 1.45     # curva (rad/s) com o analógico todo para o lado
+const WING_HERO := 1.3      # planou mais que isso (s): pouso de três apoios
+const WING_SLIDE := 26.0    # o corpo escorrega no chão no pouso e para com esta freada (m/s²)
 const FALL_V := 45.0        # m/s caindo de barriga
 const DIVE_V := 68.0        # mergulhando de cabeça
 const FALL_H := 26.0        # deslocamento de lado no ar
@@ -192,6 +205,15 @@ var drop                     # o avião (enquanto está dentro dele)
 var chute: Node3D
 var air_t := 0.0             # tempo desde que saltou / abriu o paraquedas
 var ledge := false           # queda livre saindo de um lugar alto (não do avião): sem abrir, machuca ou mata
+var asa: Node                # a asa de planar presa no esqueleto (asa.gd); criada na primeira vez que abre
+var asa_vento: AudioStreamPlayer   # o vento rasgando no tecido da asa
+var pouso_asa := 0.0         # no pouso de três apoios da asa (a arma fica nas costas até levantar: gun.gd)
+var _wturn := 0.0            # curva da asa (-1 esquerda .. 1 direita), suavizada
+var _wslide := Vector3.ZERO  # escorregando no chão depois do pouso da asa
+var _wflare := false         # chegando no chão: o corpo levanta e freia
+var _wsprint := false        # estava com a corrida travada quando a asa abriu (volta no pouso)
+var _wpreso := 0.0           # tempo planando sem sair do lugar (preso num canto)
+var _wwall := 0.0            # parede na frente há pouco (freando encostado nela)
 var follow_on := false       # seguindo o líder do salto (salto_lider.gd): o corpo vai sozinho, o analógico não mexe
 var follow_tgt := Vector3.ZERO   # o meu lugar na formação, do lado do líder
 var follow_vel := Vector3.ZERO   # velocidade do líder
@@ -302,6 +324,7 @@ func _ready() -> void:
 	add_child(gear)
 	wind = _loop2d("res://assets/sfx/ar/vento.ogg")
 	flutter = _loop2d("res://assets/sfx/ar/velame.ogg")
+	asa_vento = _loop2d("res://assets/sfx/ar/asa_vento.ogg")
 	swim = load("res://scripts/swim.gd").new()
 	swim.name = "Nado"
 	swim.p = self
@@ -315,6 +338,8 @@ func _ready() -> void:
 		_snd[s[0]] = L
 	_snd["prone_down"] = [load("res://assets/sfx/prone_down.wav")]
 	_snd["prone_up"] = [load("res://assets/sfx/prone_up.wav")]
+	_snd["asa_abre"] = [load("res://assets/sfx/ar/asa_abre.ogg")]
+	_snd["asa_pouso"] = [load("res://assets/sfx/ar/asa_pouso.ogg")]
 
 ## natação (swim.gd)
 var swim: Node
@@ -383,7 +408,7 @@ func jump() -> void:
 	_footstep(-4.0, 1.0)            # o pé empurra o chão
 
 func toggle_crouch() -> void:
-	if not seat.is_empty():
+	if not seat.is_empty() or air == Air.WING:
 		return
 	if emote != "":
 		stop_emote()
@@ -392,7 +417,7 @@ func toggle_crouch() -> void:
 	set_stance(Stance.STAND if stance == Stance.CROUCH else Stance.CROUCH)
 
 func toggle_prone() -> void:
-	if not seat.is_empty():
+	if not seat.is_empty() or air == Air.WING:
 		return
 	if emote != "":
 		stop_emote()
@@ -449,6 +474,7 @@ func _physics_process_dz(dt: float) -> void:
 	mount_t = maxf(0.0, mount_t - dt)
 	_jump_cd = maxf(0.0, _jump_cd - dt)
 	_land_slow = maxf(0.0, _land_slow - dt)
+	pouso_asa = maxf(0.0, pouso_asa - dt)
 	_combat_tick(dt)
 	if fling_t > 0.0:
 		_fling_process(dt)
@@ -560,6 +586,11 @@ func _physics_process_dz(dt: float) -> void:
 		sp *= 1.0 - 0.35 * (_land_slow / LAND_SLOW)       # aterrissou de um pulo: perde embalo e retoma
 	velocity.x = dir.x * sp
 	velocity.z = dir.z * sp
+	if _wslide != Vector3.ZERO:
+		# pouso da asa: o corpo ainda escorrega um pouco no chão
+		velocity.x += _wslide.x
+		velocity.z += _wslide.z
+		_wslide = _wslide.move_toward(Vector3.ZERO, WING_SLIDE * dt)
 	# trocando o pneu: vai sozinho para o lado da roda (de frente para ela, a um braço de distância)
 	if using == "pneu" and not tire_job.is_empty() and is_instance_valid(tire_job.v):
 		var to := _tire_spot() - global_position
@@ -590,8 +621,8 @@ func _physics_process_dz(dt: float) -> void:
 		_jumped = false
 	else:
 		_air += dt
-		if velocity.y < -6.0 and stance != Stance.PRONE and _ledge_height() > LEDGE_CHUTE:
-			_ledge_fall()
+		if velocity.y < -6.0 and stance != Stance.PRONE and _queda_alta():
+			_wing_open()
 			return
 	_animate(moving, dir.length(), dt)
 	_ground_cam(dt, aiming)
@@ -967,6 +998,200 @@ func _ledge_fall() -> void:
 	wind.volume_db = -30.0
 	wind.play()
 
+# ---------------- asa de planar ----------------
+## caindo de um lugar alto: a queda inteira (o que já caiu + o que falta até o chão) machucaria? A cama elástica da
+## ilha não conta (lá o pulo é de brincadeira)
+func _queda_alta() -> bool:
+	var q := PhysicsRayQueryParameters3D.create(global_position, global_position - Vector3(0, 60, 0))
+	q.exclude = [get_rid()]
+	var h := get_world_3d().direct_space_state.intersect_ray(q)
+	var falta := 60.0
+	if not h.is_empty():
+		var c = h.collider
+		if c is Node and (c as Node).has_meta("pulo"):
+			return false
+		falta = global_position.y - (h.position as Vector3).y
+	return velocity.y * velocity.y / (2.0 * GRAVITY) + falta > WING_MIN
+
+## a asa abre sozinha: os braços e as pernas abrem, o tecido desenrola e pega o ar com um estalo
+func _wing_open() -> void:
+	cancel_use()
+	if emote != "":
+		stop_emote()
+	_wsprint = sprint
+	sprint = false
+	if stance != Stance.STAND:
+		stance = Stance.STAND
+		crouch = false
+		_shape_for(Stance.STAND)
+	air = Air.WING
+	air_t = 0.0
+	ledge = false
+	_jumped = false
+	_air = 0.0
+	_land = 0.0
+	busy = 0.0
+	_wturn = 0.0
+	_wflare = false
+	_wpreso = 0.0
+	_wwall = 0.0
+	_wslide = Vector3.ZERO
+	_look_idle = 9.0
+	fp = 0.0
+	model.visible = not vanished
+	cam.near = 0.05
+	var hv := Vector2(velocity.x, velocity.z)
+	if hv.length() > 1.0:
+		model.rotation.y = atan2(hv.x, hv.y)     # de frente para onde estava indo
+	if asa == null or not is_instance_valid(asa):
+		asa = DZAsa.de(model)
+	if asa:
+		asa.call("abrir")
+	_force_anim("WingOpen", 0.12)
+	_sound("asa_abre", 0.0)
+	wind.volume_db = -30.0
+	wind.pitch_scale = 1.0
+	wind.play()
+	asa_vento.volume_db = -34.0
+	asa_vento.play()
+
+## a asa fecha (pousou, caiu na água, foi derrubado, rodada nova)
+func _wing_end() -> void:
+	if air == Air.WING:
+		air = Air.NONE
+		air_t = 0.0
+		wind.stop()
+	_wflare = false
+	_wturn = 0.0
+	if asa and is_instance_valid(asa):
+		asa.call("fechar")
+	if asa_vento:
+		asa_vento.stop()
+
+## planando: o corpo vai para onde está virado; para os lados faz a curva (o corpo deita para o lado), para a frente
+## mergulha (desce e anda bem mais rápido), para trás freia; perto do chão levanta o corpo e freia sozinho
+func _wing_process(dt: float) -> void:
+	if dead or downed:
+		_wing_end()
+		return
+	var fw := maxf(move_in.y, 0.0)
+	var bk := maxf(-move_in.y, 0.0)
+	var sd := clampf(move_in.x, -1.0, 1.0)
+	if air_t < 0.4:
+		var k0 := air_t / 0.4        # abrindo: o analógico vai valendo aos poucos
+		fw *= k0
+		bk *= k0
+		sd *= k0
+	_wturn = lerpf(_wturn, sd, minf(1.0, dt * 3.0))
+	model.rotation.y -= _wturn * WING_TURN * dt
+	var hd := Vector3(sin(model.rotation.y), 0, cos(model.rotation.y))
+	# chegando no chão (ou numa parede): levanta o corpo e freia; só solta se o chão ficar longe de novo
+	if _wing_parede(hd):
+		_wwall = 0.6                  # parede na frente: freia forte e desce encostado (sem bater de cara)
+	_wwall = maxf(0.0, _wwall - dt)
+	var tc := _wing_choque()
+	_wflare = (tc < (0.95 if _wflare else 0.5) or _wwall > 0.0) and air_t > 0.3
+	var hs := lerpf(lerpf(WING_H, WING_FAST, fw), WING_SLOW, bk)
+	var sink := lerpf(lerpf(WING_SINK, WING_SINK_DIVE, fw), WING_SINK_SLOW, bk) + absf(_wturn) * 1.0
+	if _wflare:
+		hs = minf(hs, 2.0 if _wwall > 0.0 else 9.0)
+		sink = 2.6
+	var kh := minf(1.0, dt * (3.5 if _wwall > 0.0 and air_t > 0.3 else (0.9 if air_t < 1.0 else 1.6)))
+	velocity.x = lerpf(velocity.x, hd.x * hs, kh)
+	velocity.z = lerpf(velocity.z, hd.z * hs, kh)
+	velocity.y = lerpf(velocity.y, -sink, minf(1.0, dt * (2.2 if air_t < 0.7 else 3.0)))
+	_keep_off_sea()
+	if air != Air.WING:
+		return                        # caiu na água: já virou nado
+	_fall_v = -velocity.y
+	move_and_slide()
+	if is_on_floor():
+		_wing_land()
+		return
+	# preso entre paredes ou num barranco muito em pé (não anda mais): fecha a asa e pousa normal
+	_wpreso = _wpreso + dt if get_real_velocity().length() < 0.8 and air_t > 0.8 else 0.0
+	if _wpreso > 0.5:
+		air_t = 0.0
+		_wing_land()
+		return
+	# animação: abrindo, chegando no chão, mergulho, freio, curvas ou planando
+	if air_t >= 0.55:
+		var a := "WingGlide"
+		if _wflare:
+			a = "WingFlare"
+		elif fw > 0.5:
+			a = "WingDive"
+		elif bk > 0.5:
+			a = "WingBrake"
+		elif _wturn < -0.35:
+			a = "WingL"
+		elif _wturn > 0.35:
+			a = "WingR"
+		_play(a, 0.45)
+	var spd := velocity.length()
+	if asa:
+		asa.set("vento", clampf(spd / 20.0, 0.35, 1.0))
+	wind.volume_db = lerpf(wind.volume_db, lerpf(-30.0, -9.0, clampf((spd - 6.0) / 18.0, 0.0, 1.0)), minf(1.0, dt * 3.0))
+	wind.pitch_scale = lerpf(0.85, 1.1, clampf((spd - 8.0) / 16.0, 0.0, 1.0))
+	asa_vento.volume_db = lerpf(asa_vento.volume_db, lerpf(-24.0, -10.0, clampf((spd - 8.0) / 14.0, 0.0, 1.0)), minf(1.0, dt * 3.0))
+	asa_vento.pitch_scale = lerpf(0.9, 1.2, clampf((spd - 8.0) / 14.0, 0.0, 1.0))
+	# câmera atrás e um pouco acima (as asas aparecem); sem mexer o dedo ela volta sozinha para trás do corpo
+	_look_idle += dt
+	if _look_idle > 0.7:
+		yaw = lerp_angle(yaw, model.rotation.y + PI, minf(1.0, dt * 2.2))
+		pitch = lerpf(pitch, -0.42, minf(1.0, dt * 1.5))
+	cam_h = lerpf(cam_h, 1.3, minf(1.0, dt * 3.0))
+	arm.spring_length = lerpf(arm.spring_length, 3.8 + 0.05 * spd, minf(1.0, dt * 2.5))
+	cam_side = lerpf(cam_side, 0.0, minf(1.0, dt * 3.0))
+	_place_arm()
+
+## parede na frente (raio reto para onde o corpo aponta, na altura do peito)
+func _wing_parede(hd: Vector3) -> bool:
+	var from := global_position + Vector3(0, 1.0, 0)
+	var hs := Vector2(velocity.x, velocity.z).length()
+	var q := PhysicsRayQueryParameters3D.create(from, from + hd * (hs * 0.9 + 1.2))
+	q.exclude = [get_rid()]
+	var h := get_world_3d().direct_space_state.intersect_ray(q)
+	return not h.is_empty() and absf((h.normal as Vector3).y) < 0.5
+
+## segundos até bater em alguma coisa indo assim (raio na direção do movimento; 9 = nada na frente)
+func _wing_choque() -> float:
+	var sp := velocity.length()
+	if sp < 0.5:
+		return 9.0
+	var from := global_position + Vector3(0, 0.4, 0)
+	var q := PhysicsRayQueryParameters3D.create(from, from + velocity / sp * (sp * 1.0 + 0.6))
+	q.exclude = [get_rid()]
+	var h := get_world_3d().direct_space_state.intersect_ray(q)
+	if h.is_empty():
+		return 9.0
+	return maxf(0.0, from.distance_to(h.position) - 0.4) / sp
+
+## tocou o chão planando: sem dano. Planou bastante: pouso de três apoios (joelho e punho no chão, escorrega um pouco,
+## poeira) e levanta; planou pouco: aterrissa normal
+func _wing_land() -> void:
+	var t := air_t
+	var hv := Vector3(velocity.x, 0, velocity.z)
+	_wing_end()
+	velocity = Vector3.ZERO
+	_fall_v = 0.0
+	_air = 0.0
+	_jumped = false
+	_ground_t = 0.0
+	sprint = _wsprint
+	if t >= WING_HERO and not swimming():
+		_force_anim("WingLand", 0.08)
+		busy = 0.62
+		_land = 0.3
+		pouso_asa = 1.0
+		_wslide = hv.limit_length(8.0)
+		_sound("asa_pouso", 0.0)
+		_footstep(1.0, 0.92)
+		DZAsa.poeira(self, global_position, hv.normalized() if hv.length() > 0.5 else Vector3.ZERO)
+	else:
+		_wslide = hv.limit_length(3.0)
+		_landed(5.0)                  # (sem dano: a asa segurou a queda)
+
 ## altura até o chão embaixo (raio para baixo, medido de vez em quando)
 func _height_above_ground(dt: float) -> float:
 	_gh_t -= dt
@@ -980,6 +1205,9 @@ func _height_above_ground(dt: float) -> float:
 
 func _air_process(dt: float) -> void:
 	air_t += dt
+	if air == Air.WING:
+		_wing_process(dt)
+		return
 	if air == Air.PLANE:
 		if drop == null or not is_instance_valid(drop):
 			air = Air.NONE
@@ -1138,6 +1366,8 @@ func _to_beach() -> void:
 ## tocou o chão: o paraquedas murcha e o corpo amortece
 func _touchdown() -> void:
 	var v := maxf(-velocity.y, _fall_v)
+	if air == Air.WING:
+		_wing_end()
 	air = Air.NONE
 	air_t = 0.0
 	if chute:
@@ -1172,6 +1402,8 @@ func _animate(moving: bool, amount: float, dt: float) -> void:
 		_land -= dt
 		if not (moving and _land < 0.16):
 			return    # deixa a aterrissagem amortecer (andando, já emenda na corrida)
+	if _cur_anim == "WingLand" and ap.is_playing() and not moving:
+		return        # o pouso da asa termina de levantar
 	if not is_on_floor() and stance == Stance.STAND:
 		if _cur_anim == "JumpUp" and ap.is_playing():
 			return
@@ -1672,6 +1904,8 @@ func _col_back() -> void:
 
 ## morreu/caiu dentro do veículo: o corpo vai para o lado dele
 func _eject() -> void:
+	if air == Air.WING:
+		_wing_end()                   # derrubado/morto planando: a asa fecha e o corpo cai
 	if veh != null:
 		var v = veh
 		if v.get("vehicles"):
@@ -2031,6 +2265,9 @@ func ground_reset() -> void:
 			wind.stop()
 		if flutter:
 			flutter.stop()
+	_wing_end()
+	_wslide = Vector3.ZERO
+	pouso_asa = 0.0
 	ledge = false
 	_fall_v = 0.0
 	_air = 0.0

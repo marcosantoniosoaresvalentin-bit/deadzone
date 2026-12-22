@@ -836,6 +836,7 @@ func _peer_state(pid: String, m: Dictionary) -> void:
 	elif not chute_on and e.chute != null:
 		(e.chute as Node3D).call("soltar")     # murcha e se apaga sozinho (antes ficava na cena até o fim)
 		e.chute = null
+	preload("res://scripts/asa.gd").rede(e, anim, self)     # asa de planar dele: aberta enquanto plana, poeira no pouso
 	var sl = get_parent().get("salto")             # líder do salto: nível, seguindo, líder escolhido, velocidade
 	if sl:
 		sl.net_state(pid, m)
@@ -1139,8 +1140,8 @@ func _vel_me() -> Vector3:
 ## pose que o boneco dos outros mostra (agachado/deitado, avião/paraquedas, caído, morto, veículo, arma levantada,
 ## mudado de lugar)
 func _sig_me() -> int:
-	return int(player.stance) + 4 * int(player.air) + 16 * int(player.downed) + 32 * int(player.dead) \
-			+ 64 * int(player.veh != null) + 128 * int(_mirando()) + 256 * int(_num(player.get("tp_n"), 0.0))
+	return int(player.stance) + 4 * int(player.air) + 32 * int(player.downed) + 64 * int(player.dead) \
+			+ 128 * int(player.veh != null) + 256 * int(_mirando()) + 512 * int(_num(player.get("tp_n"), 0.0))   # air vai até 4 (asa)
 
 ## arma levantada (o "ai" do estado): levantou ou baixou, manda já (o boneco dos outros levanta a arma antes)
 func _mirando() -> bool:

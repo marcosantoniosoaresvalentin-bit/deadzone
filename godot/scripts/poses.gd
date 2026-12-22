@@ -19,6 +19,8 @@
 ## CrouchIdle / CrouchWalk (agachado parado / andando), JumpUp (impulso), JumpAir (no ar), Land (aterrissagem),
 ## Walk / Run (andar / correr, com os pés presos no chão; substituem os de animação pronta),
 ## FreeFall / FreeDive (queda livre de barriga / mergulho), ChuteHang / ChuteL / ChuteR / ChuteBrake (no paraquedas),
+## WingOpen / WingGlide / WingL / WingR / WingDive / WingBrake / WingFlare / WingLand (asa de planar: abrir, planar,
+## curvas, mergulho, frear, chegando no chão e o pouso de três apoios),
 ## SwimIdle / Swim / SwimUnder / SwimDown / SwimUp (boiando, crawl, nado de peito embaixo d'água, mergulhando, subindo),
 ## TireChange (ajoelhado trocando o pneu do carro).
 extends RefCounted
@@ -668,6 +670,178 @@ static func chute_hang(ph := 0.0, steer := 0.0, brake := 0.0) -> Dictionary:
 	P.rl = _v(-0.04, -0.99, 0.06 + 0.08 * sw)
 	P.rt = _v(-0.03, -0.66, 0.74)
 	P.fist = 0.85
+	return P
+
+# ---------------- ASA DE PLANAR (asa.gd) ----------------
+## gira as direções dos braços e pernas junto com o corpo inclinado na curva (roll em volta do eixo da cabeça aos pés)
+static func _rolar(P: Dictionary, roll_deg: float) -> void:
+	var q := Quaternion(Vector3.BACK, deg_to_rad(roll_deg))
+	for k in ["la", "lf", "lh", "ra", "rf", "rh", "lu", "ll", "lt", "ru", "rl", "rt"]:
+		P[k] = q * (P[k] as Vector3).normalized()
+
+## planando de asa: corpo deitado no ar, costas arqueadas e cabeça erguida olhando para onde vai; braços esticados para
+## os lados e um pouco para trás (o tecido vai do pulso até a coxa), pernas abertas em V (o tecido entre elas) e pontas
+## dos pés esticadas; o vento faz tudo tremer de leve.
+##   turn: -1 esquerda .. 1 direita (o corpo deita para o lado da curva e o braço de dentro vai mais para trás)
+##   dive: mergulho (corpo de cabeça para baixo, braços colados para trás, pernas juntas)
+##   brake: freando (o corpo levanta, os braços vão à frente segurando o ar e as pernas descem)
+static func wing_glide(ph := 0.0, turn := 0.0, dive := 0.0, brake := 0.0) -> Dictionary:
+	var P := stand()
+	var a := TAU * ph
+	var w1 := sin(a * 5.0) * 0.016
+	var w2 := sin(a * 4.0 + 1.1) * 0.02
+	P.lay = 80.0 + 1.5 * sin(a) + 24.0 * dive - 32.0 * brake
+	P.bend = -12.0 + 5.0 * dive + 6.0 * brake
+	P.neck = 24.0 + 6.0 * dive - 8.0 * brake
+	P.head = 22.0 - 2.0 * dive - 6.0 * brake
+	var roll := 1.2 * sin(a + 0.6) + 18.0 * turn
+	P.roll = roll
+	# braço esquerdo (o direito é o espelho): para o lado, um pouco para trás e para baixo
+	var arm := Vector3(0.86, -0.07, -0.5).lerp(Vector3(0.46, 0.04, -0.89), dive).lerp(Vector3(0.93, 0.14, 0.02), brake)
+	var fore := arm + Vector3(0.02, 0.04, 0.03)
+	var hand := arm + Vector3(0.03, 0.0, 0.06)
+	var l_a := arm + Vector3(0, w1, 0)
+	var r_a := Vector3(-arm.x, arm.y - w1, arm.z)
+	# na curva o braço de dentro vai para trás e desce, o de fora vem à frente
+	var tl := maxf(-turn, 0.0)
+	var tr := maxf(turn, 0.0)
+	l_a += Vector3(0, -0.1 * tl + 0.08 * tr, -0.3 * tl + 0.14 * tr)
+	r_a += Vector3(0, -0.1 * tr + 0.08 * tl, -0.3 * tr + 0.14 * tl)
+	P.la = l_a
+	P.lf = l_a + (fore - arm)
+	P.lh = l_a + (hand - arm)
+	P.ra = r_a
+	P.rf = r_a + Vector3(-(fore - arm).x, (fore - arm).y, (fore - arm).z)
+	P.rh = r_a + Vector3(-(hand - arm).x, (hand - arm).y, (hand - arm).z)
+	# pernas abertas em V, joelhos quase retos, pontas dos pés esticadas
+	var sp := 0.3 * (1.0 - 0.65 * dive) + 0.06 * brake
+	var th := Vector3(sp, 0.05, -0.95).lerp(Vector3(sp, -0.5, -0.82), brake)
+	var sh := th + Vector3(0.03, 0.08 * (1.0 - brake), 0.0)
+	P.lu = th + Vector3(0, w2, 0)
+	P.ll = sh + Vector3(0, w2, 0)
+	P.lt = Vector3(0.1, -0.32, -0.94).lerp(Vector3(0.08, -0.62, -0.78), brake)
+	P.ru = Vector3(-th.x, th.y - w2, th.z)
+	P.rl = Vector3(-sh.x, sh.y - w2, sh.z)
+	P.rt = Vector3(-0.1, -0.32, -0.94).lerp(Vector3(-0.08, -0.62, -0.78), brake)
+	_rolar(P, roll)
+	P.fist = 0.14
+	return P
+
+## abrindo a asa: os braços são jogados para os lados (passando um pouco do ponto), as pernas abrem e o corpo deita
+static func wing_spread() -> Dictionary:
+	var P := stand()
+	P.lay = 46.0
+	P.bend = -8.0
+	P.neck = 16.0
+	P.head = 14.0
+	P.la = _v(0.96, 0.22, 0.12)
+	P.lf = _v(0.95, 0.24, 0.16)
+	P.lh = _v(0.94, 0.22, 0.2)
+	P.ra = _v(-0.96, 0.22, 0.12)
+	P.rf = _v(-0.95, 0.24, 0.16)
+	P.rh = _v(-0.94, 0.22, 0.2)
+	P.lu = _v(0.36, -0.55, -0.75)
+	P.ll = _v(0.38, -0.46, -0.8)
+	P.lt = _v(0.12, -0.62, -0.77)
+	P.ru = _v(-0.36, -0.55, -0.75)
+	P.rl = _v(-0.38, -0.46, -0.8)
+	P.rt = _v(-0.12, -0.62, -0.77)
+	P.fist = 0.06
+	return P
+
+## chegando no chão: o corpo levanta, os braços abrem à frente segurando o ar e as pernas descem para pousar
+static func wing_flare(ph := 0.0) -> Dictionary:
+	var P := stand()
+	var a := TAU * ph
+	P.lay = 26.0 + 2.0 * sin(a)
+	P.bend = -6.0
+	P.neck = 10.0
+	P.head = 12.0
+	P.la = _v(0.9, 0.24, 0.1)
+	P.lf = _v(0.88, 0.3, 0.18)
+	P.lh = _v(0.85, 0.3, 0.28)
+	P.ra = _v(-0.9, 0.24, 0.1)
+	P.rf = _v(-0.88, 0.3, 0.18)
+	P.rh = _v(-0.85, 0.3, 0.28)
+	P.lu = _v(0.16, -0.82, 0.5 + 0.04 * sin(a))
+	P.ll = _v(0.1, -0.97, -0.1)
+	P.lt = _v(0.1, -0.4, 0.92)
+	P.ru = _v(-0.16, -0.86, 0.38 - 0.04 * sin(a))
+	P.rl = _v(-0.1, -0.97, -0.2)
+	P.rt = _v(-0.1, -0.4, 0.92)
+	P.fist = 0.1
+	return P
+
+## pouso de três apoios (pés calculados): tocando o chão, os pés afastados amortecem e a mão direita já desce
+static func wing_touch() -> Dictionary:
+	var P := crouch()
+	P.hip = 0.4
+	P.lay = 24.0
+	P.bend = 4.0
+	P.neck = 10.0
+	P.head = 16.0
+	P.lfoot = _v(0.06, 0.0, 0.14)
+	P.rfoot = _v(-0.05, 0.0, -0.08)
+	P.lheel = 0.0
+	P.rheel = 24.0
+	P.lt = _v(0.22, 0, 1)
+	P.rt = _v(-0.16, 0, 1)
+	P.la = _v(0.9, 0.16, -0.24)
+	P.lf = _v(0.88, 0.22, -0.16)
+	P.lh = _v(0.86, 0.2, -0.08)
+	P.ra = _v(-0.55, -0.78, 0.28)
+	P.rf = _v(-0.36, -0.86, 0.34)
+	P.rh = _v(-0.24, -0.88, 0.4)
+	P.lfg = [0.15, 0.1, 0.1, 0.12, 0.14]
+	P.rfg = [0.5, 0.7, 0.7, 0.7, 0.7]
+	return P
+
+## o pouso: joelho direito no chão, pé esquerdo plantado à frente, o punho direito no chão na frente do joelho e o braço
+## esquerdo aberto para trás equilibrando; o corpo inclinado e a cabeça erguida olhando à frente
+static func wing_hero(ph := 0.0) -> Dictionary:
+	var P := crouch()
+	P.hip = 0.25 - 0.008 * ph
+	P.lay = 52.0 + 2.0 * ph
+	P.bend = 12.0
+	P.neck = 16.0
+	P.head = 28.0
+	P.twist = 6.0
+	P.lfoot = _v(0.07, 0.0, 0.2)
+	P.lheel = 0.0
+	P.lt = _v(0.3, 0, 1)
+	P.rfoot = _v(-0.04, 0.025, -0.24)
+	P.rheel = 55.0
+	P.rt = _v(-0.1, 0, 1)
+	P.ra = _v(-0.16, -0.96, 0.22)
+	P.rf = _v(-0.1, -0.98, 0.16)
+	P.rh = _v(-0.06, -0.96, 0.25)
+	P.rfg = [0.7, 1.0, 1.0, 1.0, 1.0]
+	P.la = _v(0.82, 0.12 + 0.03 * ph, -0.56)
+	P.lf = _v(0.8, 0.22, -0.56)
+	P.lh = _v(0.8, 0.2, -0.56)
+	P.lfg = [0.1, 0.05, 0.05, 0.08, 0.1]
+	return P
+
+## levantando do pouso (pés calculados), os braços voltam para perto do corpo
+static func wing_rise() -> Dictionary:
+	var P := crouch()
+	P.hip = 0.42
+	P.lay = 16.0
+	P.bend = 6.0
+	P.neck = 8.0
+	P.head = 12.0
+	P.lfoot = _v(0.05, 0.0, 0.12)
+	P.rfoot = _v(-0.03, 0.0, -0.08)
+	P.lheel = 0.0
+	P.rheel = 26.0
+	P.lfg = [0.1, 0.1, 0.1, 0.12, 0.14]
+	P.rfg = [0.3, 0.4, 0.4, 0.4, 0.4]
+	return P
+
+static func _wing_stand() -> Dictionary:
+	var P := stand_ik()
+	P.lfg = [0.05, 0.05, 0.05, 0.05, 0.05]
+	P.rfg = [0.05, 0.05, 0.05, 0.05, 0.05]
 	return P
 
 # ---------------- VEÍCULOS ----------------
@@ -1535,6 +1709,17 @@ static func build(lib: AnimationLibrary, D, l0t: Dictionary, tgt_base: Quaternio
 	_clip(lib, "ChuteL", 2.6, true, func(u): return chute_hang(u, -1.0), root, skel)
 	_clip(lib, "ChuteR", 2.6, true, func(u): return chute_hang(u, 1.0), root, skel)
 	_clip(lib, "ChuteBrake", 2.6, true, func(u): return chute_hang(u, 0.0, 1.0), root, skel)
+	# asa de planar (asa.gd): abrir, planar, curvas, mergulho, frear, chegando no chão e o pouso de três apoios
+	var wo := [[0.0, jump_air()], [0.32, wing_spread()], [0.74, wing_glide(0.0)], [1.0, wing_glide(0.0)]]
+	_clip(lib, "WingOpen", 0.62, false, func(u): return _seq(wo, u), root, skel)
+	_clip(lib, "WingGlide", 2.0, true, func(u): return wing_glide(u), root, skel)
+	_clip(lib, "WingL", 2.0, true, func(u): return wing_glide(u, -1.0), root, skel)
+	_clip(lib, "WingR", 2.0, true, func(u): return wing_glide(u, 1.0), root, skel)
+	_clip(lib, "WingDive", 2.0, true, func(u): return wing_glide(u, 0.0, 1.0), root, skel)
+	_clip(lib, "WingBrake", 2.0, true, func(u): return wing_glide(u, 0.0, 0.0, 1.0), root, skel)
+	_clip(lib, "WingFlare", 1.2, true, func(u): return wing_flare(u), root, skel)
+	var wl := [[0.0, wing_touch()], [0.13, wing_hero(0.0)], [0.52, wing_hero(1.0)], [0.8, wing_rise()], [1.0, _wing_stand()]]
+	_clip(lib, "WingLand", 1.25, false, func(u): return _seq(wl, u), root, skel)
 	# veículos: dirigindo (reto, virando para a esquerda/direita), pilotando, subindo na corda
 	_clip(lib, "Drive", 3.0, true, func(u): return drive(u), root, skel)
 	_clip(lib, "DriveL", 3.0, true, func(u): return drive(u, -1.0), root, skel)
