@@ -61,6 +61,12 @@ var shop                        # contra_shop.gd
 var net                         # contra_net.gd (partida online) ou null
 var _send_t := 0.0
 var _wait_pos := Vector3.INF    # (online, antes da 1ª rodada chegar) onde o jogador espera parado
+const ESPERA_MAX := 30.0        # (online) s esperando todos da partida carregarem; depois a 1ª rodada começa com quem está
+const ESPERA_MIN := 1.5         # (online) s conectado antes de começar: dá tempo de ouvir quem já roda a partida
+var _wait_t := 0.0              # (online) tempo nesta partida esperando a 1ª rodada
+var _conn_t := 0.0              # (online) tempo conectado esperando a 1ª rodada
+var _chao_t := 0.0              # (online, esperando) próxima conferida do chão embaixo do jogador
+var _wait_c := Vector3.INF      # (online, esperando) o ponto de entrada (meio da roda de quem espera)
 var _fire_sh: Shader
 var _glow_sh: Shader
 
@@ -86,13 +92,25 @@ func setup(m) -> void:
 	net = m.get("mnet")
 	if net:
 		net.contra = self
-	if auth():
+	if net == null:
 		_start_round()
 	else:
-		state = "wait"              # online: espera quem roda as rodadas mandar a primeira
+		# online: todo mundo espera, até quem roda as rodadas. Quem roda começa a 1ª quando todos da partida tiverem
+		# carregado (ou depois de ESPERA_MAX); os outros esperam a 1ª chegar. Antes quem rodava começava assim que
+		# carregava: quem carregou antes ficava parado esperando, e se ele demorava (celular mais lento) outro
+		# assumia sem começar rodada nenhuma e a partida travava para todos
+		state = "wait"
 		bots.frozen = true
 		zone.set_process(false)
-		_wait_pos = player.global_position
+		# cada um espera num lugar da roda em volta do ponto de entrada (antes todos ficavam um dentro do outro)
+		_wait_c = player.global_position
+		_wait_pos = _wait_c
+		var ids: Array = net.get("all_ids") if net.get("all_ids") is Array else []
+		var i := ids.find(String(net.me))
+		if i >= 0 and ids.size() > 1:
+			var a := TAU * float(i) / float(ids.size())
+			_wait_pos += Vector3(cos(a), 0.0, sin(a)) * 1.6
+		player.protegido = true              # esperando não leva dano (todos juntos no mesmo lugar)
 
 # ---------------- online ----------------
 ## este aparelho decide as rodadas? (offline sempre; online quem roda os bots)
@@ -233,18 +251,72 @@ func _chao(x: float, z: float, de: float, ref: float) -> float:
 	return y if y > ref - 4.0 else ref
 
 ## (online) esperando a 1ª rodada chegar de quem roda a partida: parado no chão onde começou (antes ficava solto no
-## morro do começo e, com a colisão ainda montando no celular, podia sair caindo)
-func _hold_wait() -> void:
+## morro do começo e, com a colisão ainda montando no celular, podia sair caindo). O chão é conferido de tempos em
+## tempos sem contar o próprio jogador: ele nasce a 120 m no alto (main.gd) e o raio do mapa batia nele — quem
+## esperava ficava 80 m no ar, "flutuando no céu"
+func _hold_wait(dt: float) -> void:
 	if not is_instance_valid(player) or player.dead or _wait_pos == Vector3.INF:
 		return
-	if _wait_pos.y < 1.0:
+	_chao_t -= dt
+	if _chao_t <= 0.0:
+		_chao_t = 0.5
 		var g := _chao(_wait_pos.x, _wait_pos.z, 400.0, -1e9)
-		if g > 1.0:
-			_wait_pos.y = g + 0.05          # a colisão ficou pronta: o chão de verdade
+		if _wait_c != Vector3.INF and (_wait_pos.x != _wait_c.x or _wait_pos.z != _wait_c.z):
+			var gc := _chao(_wait_c.x, _wait_c.z, 400.0, -1e9)
+			if gc > -1e8 and (g < -1e8 or absf(g - gc) > 1.0):
+				_wait_pos = Vector3(_wait_c.x, _wait_pos.y, _wait_c.z)   # do lado tem muro ou telhado: fica no meio
+				g = gc
+		if g > -1e8 and absf(_wait_pos.y - (g + 0.05)) > 0.3:
+			_wait_pos.y = g + 0.05          # o chão de verdade (a colisão pode ficar pronta só depois)
 	player.global_position = _wait_pos
 	player.velocity = Vector3.ZERO
 	if player.has_method("ground_reset"):
 		player.ground_reset()
+
+## (online) esperando a 1ª rodada: quem roda a partida começa quando todos tiverem carregado (estado deles chegando),
+## depois de ESPERA_MAX (quem não carregou entra no meio, como antes) ou na hora em que assumir de quem não veio.
+## Conectado há pelo menos ESPERA_MIN: quem chega atrasado ouve antes se outro já roda a partida (e passa a seguir)
+func _tick_wait(dt: float) -> void:
+	_hold_wait(dt)
+	_wait_t += dt
+	if net != null and net.mq != null and bool(net.mq.connected):
+		_conn_t += dt
+	if not auth():
+		return
+	if _conn_t >= ESPERA_MIN and (_todos_chegaram() or _wait_t >= ESPERA_MAX):
+		_start_round()
+	elif _wait_t >= ESPERA_MAX + 15.0:
+		_start_round()                       # sem conexão nenhuma: joga assim mesmo (ninguém chega)
+
+## (online) todos da partida já carregaram? (quem saiu de vez não conta)
+func _todos_chegaram() -> bool:
+	if net == null:
+		return true
+	var gone: Dictionary = net.get("_gone") if net.get("_gone") is Dictionary else {}
+	for id in net.all_ids:
+		if not gone.has(String(id)) and not net._present(String(id)):
+			return false
+	return true
+
+## (online, esperando a 1ª rodada) para a tela: quantos da partida já carregaram
+func espera_info() -> Dictionary:
+	var n := 1
+	var total := 1
+	if net != null:
+		total = maxi(1, (net.all_ids as Array).size())
+		n = 0
+		for id in net.all_ids:
+			if net._present(String(id)):
+				n += 1
+	return {"n": clampi(n, 1, total), "total": total, "s": _wait_t}
+
+## (online) eu rodava as rodadas e outro aparelho já rodava antes (ele assumiu enquanto eu carregava): passo a seguir
+## as rodadas dele. A próxima mensagem dele vale inteira (cidade, quadrados, rodada), mesmo com o número da rodada
+## igual ao da que eu tinha começado aqui
+func seguir_outro() -> void:
+	if state == "over" or state == "wait":
+		return                               # esperando: a 1ª rodada dele já vale inteira quando chegar
+	round_n = -1
 
 ## arma de quem não tem (bot que morreu ou começou agora): "compra" uma ao acaso
 func _bot_weapon() -> String:
@@ -255,6 +327,7 @@ func _bot_weapon() -> String:
 func _reset_player(pos: Vector3) -> void:
 	var P = player
 	var inv = P.inv
+	P.protegido = false                  # a rodada chegou: acabou a proteção da espera
 	if P.dead:
 		inv.slots = [null, null, null]
 		inv.hand = -1
@@ -461,7 +534,7 @@ func _process(dt: float) -> void:
 				_send_state()
 		return
 	if state == "wait":
-		_hold_wait()
+		_tick_wait(dt)
 		return
 	t += dt
 	_fire_tick(dt)

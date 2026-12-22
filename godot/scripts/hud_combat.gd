@@ -1828,10 +1828,13 @@ func _draw_cs(vs: Vector2, ct) -> void:
 			if bool(e.me):
 				draw_arc(p, 10.0, 0, TAU, 24, Color(1, 1, 1, 0.95), 2.0, true)
 	# meio: rodada e relógio (compra = amarelo, luta = branco)
-	draw_string(font, Vector2(cx - mw * 0.5, top + 20), Game.t("R%d") % int(ct.round_n), HORIZONTAL_ALIGNMENT_CENTER, mw, 18, Color(1, 1, 1, 0.7))
-	var s := int(ceil(ct.clock()))
-	var tc: Color = YEL if ct.state == "prep" else Color.WHITE
-	draw_string(font, Vector2(cx - mw * 0.5, top + 45), "%d:%02d" % [s / 60, s % 60], HORIZONTAL_ALIGNMENT_CENTER, mw, 26, tc)
+	if ct.state == "wait":
+		_draw_cs_espera(vs, ct, top + h + 34.0)
+	elif int(ct.round_n) > 0:
+		draw_string(font, Vector2(cx - mw * 0.5, top + 20), Game.t("R%d") % int(ct.round_n), HORIZONTAL_ALIGNMENT_CENTER, mw, 18, Color(1, 1, 1, 0.7))
+		var s := int(ceil(ct.clock()))
+		var tc: Color = YEL if ct.state == "prep" else Color.WHITE
+		draw_string(font, Vector2(cx - mw * 0.5, top + 45), "%d:%02d" % [s / 60, s % 60], HORIZONTAL_ALIGNMENT_CENTER, mw, 26, tc)
 	# dinheiro da partida (canto de cima à esquerda)
 	if _coin == null:
 		_coin = load("res://assets/ui/moeda_dz.png")
@@ -1840,6 +1843,17 @@ func _draw_cs(vs: Vector2, ct) -> void:
 	draw_rect(Rect2(x2, top + 6, cw, 40), Color(0.05, 0.06, 0.08, 0.5))
 	draw_texture_rect(_coin, Rect2(x2 + 4, top + 10, 32, 32), false)
 	draw_string(font, Vector2(x2 + 42, top + 35), str(int(ct.cash)), HORIZONTAL_ALIGNMENT_LEFT, cw - 46, 24, YEL)
+
+## (Contra online) antes da 1ª rodada: quantos da partida já carregaram, com três pontinhos andando
+func _draw_cs_espera(vs: Vector2, ct, y: float) -> void:
+	var ei: Dictionary = ct.espera_info() if ct.has_method("espera_info") else {"n": 1, "total": 1, "s": 0.0}
+	var pts := ".".repeat(1 + int(float(ei.get("s", 0.0)) * 2.0) % 3)
+	var txt := "%s  %d/%d" % [Game.tu("Aguardando jogadores"), int(ei.get("n", 1)), int(ei.get("total", 1))]
+	var tw := minf(vs.x - 40.0, 520.0)
+	var x := vs.x * 0.5 - tw * 0.5
+	draw_rect(Rect2(x, y, tw, 50), Color(0.04, 0.05, 0.07, 0.78))
+	draw_rect(Rect2(x, y + 47, tw, 3), YEL)
+	draw_string(font, Vector2(x, y + 34), txt + pts, HORIZONTAL_ALIGNMENT_CENTER, tw, 24, Color.WHITE)
 
 func _process(dt: float) -> void:
 	var t0 := Time.get_ticks_usec()

@@ -78,6 +78,7 @@ var _hp_c := COFRE.cifra(100.0)
 var _boost_c := COFRE.cifra(0.0)
 var _down_c := COFRE.cifra(100.0)
 var _imortal_c := COFRE.cifra(0.0)
+var _prot_c := COFRE.cifra(0.0)
 var _cofre_on := false       # inscrito no cofre (cofre_recifra): daí em diante quem grava confere a cópia antes
 var hp := 100.0:             # vida
 	set(v):
@@ -92,6 +93,12 @@ var boost := 0.0:            # energia (bebida/analgésico): cura devagar enquan
 		boost = v
 		_boost_c = COFRE.cifra(boost)
 var dead := false
+var protegido := false:      # (Contra online) esperando a 1ª rodada: não leva dano (contra.gd); no cofre como o imortal
+	set(v):
+		if _cofre_on:
+			COFRE.antes(1.0 if protegido else 0.0, _prot_c, "protegido")
+		protegido = v
+		_prot_c = COFRE.cifra(1.0 if protegido else 0.0)
 var no_auto := {}            # itens que o próprio jogador soltou: a coleta automática não pega de volta
 var using := ""              # item de cura em uso
 var fuel_veh = null          # galão: o veículo sendo abastecido
@@ -1382,6 +1389,8 @@ func cofre_confere() -> String:
 		return "energia"
 	if not COFRE.ok(1.0 if immortal else 0.0, _imortal_c):
 		return "imortal"
+	if not COFRE.ok(1.0 if protegido else 0.0, _prot_c):
+		return "protegido"
 	var r := String(inv.cofre_confere()) if inv else ""
 	if r == "" and gun and gun.has_method("cofre_confere"):
 		r = String(gun.cofre_confere())
@@ -1394,13 +1403,14 @@ func cofre_recifra() -> void:
 	_down_c = COFRE.cifra(down_hp)
 	_boost_c = COFRE.cifra(boost)
 	_imortal_c = COFRE.cifra(1.0 if immortal else 0.0)
+	_prot_c = COFRE.cifra(1.0 if protegido else 0.0)
 	if inv:
 		inv.cofre_recifra()
 	if gun and gun.has_method("cofre_recifra"):
 		gun.cofre_recifra()
 
 func hurt(amount: float, head := false, explosive := false, pure := false) -> void:
-	if dead or amount <= 0.0:
+	if dead or amount <= 0.0 or protegido:
 		return
 	if emote != "":
 		stop_emote()

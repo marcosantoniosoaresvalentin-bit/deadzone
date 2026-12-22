@@ -250,7 +250,9 @@ func _ready() -> void:
 		if not volta.is_empty():
 			_volta_entrar()
 	elif cs:
-		player.global_position = Vector3(sp.x, world.ground(sp.x, sp.y) + 0.5, sp.y)
+		# o chão sem contar o próprio jogador: ele foi posto a 120 m bem em cima deste ponto e o raio do mapa batia
+		# nele (quem esperava a 1ª rodada online ficava 80 m no ar)
+		player.global_position = Vector3(sp.x, _chao_livre(sp.x, sp.y) + 0.5, sp.y)
 		_cs_teams()
 	else:
 		player.global_position = Vector3(sp.x, world.ground(sp.x, sp.y) + 0.5, sp.y)
@@ -296,6 +298,8 @@ func _ready() -> void:
 			add_child(load("res://tools/kit_net_test.gd").new())
 		if a.begins_with("--sst="):
 			add_child(load("res://tools/sala_partida_test.gd").new())
+		if a.begins_with("--set="):
+			add_child(load("res://tools/sala_entrada_test.gd").new())
 		if a == "--taticoteste":
 			add_child(load("res://tools/tac_test.gd").new())
 		if a == "--marcarteste":
@@ -612,6 +616,13 @@ func enemies_left() -> int:
 	if mnet and mnet.has_method("foe_teams_alive"):
 		n += mnet.foe_teams_alive()
 	return n
+
+## altura do chão num ponto sem contar o próprio jogador (world.ground() bate em tudo, até nele)
+func _chao_livre(x: float, z: float) -> float:
+	var q := PhysicsRayQueryParameters3D.create(Vector3(x, 400.0, z), Vector3(x, -30.0, z))
+	q.exclude = [player.get_rid()]
+	var r: Dictionary = (world as Node3D).get_world_3d().direct_space_state.intersect_ray(q)
+	return (r.position as Vector3).y if not r.is_empty() else 0.0
 
 ## Contra Squad: cada lado com S jogadores; o que faltar de gente de verdade vira bot.
 ## Os bots são criados na mesma ordem em todos os aparelhos (lado 0 primeiro); "team" é do ponto de vista

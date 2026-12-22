@@ -47,6 +47,13 @@ func _present(id: String) -> bool:
 	var e: Dictionary = peers.get(id, foes.get(id, {}))
 	return not e.is_empty() and Time.get_ticks_msec() - int(e.last) < 3500
 
+## eu rodava as rodadas e outro já rodava antes (ele assumiu enquanto eu carregava): sigo as rodadas dele
+## (contra.gd: a próxima mensagem dele vale inteira, mesmo com o número da rodada igual ao da que eu tinha começado)
+func _step_down() -> void:
+	super._step_down()
+	if contra and is_instance_valid(contra):
+		contra.seguir_outro()
+
 func _elect() -> void:
 	if is_host or _acabou():
 		return
