@@ -12,7 +12,7 @@
 extends Node3D
 
 const TOPIC := "dz3d/g1/trn/"
-const URL := "wss://broker.emqx.io:8084/mqtt"
+const URL := "wss://broker.hivemq.com:8884/mqtt"   # o mesmo servidor de mensagens do resto do jogo (mqtt.gd)
 const DZModels = preload("res://scripts/models.gd")
 const LG := preload("res://scripts/lang.gd")
 const RA = preload("res://scripts/remote_arms.gd")
@@ -29,8 +29,9 @@ var _buf := PackedByteArray()
 var _send_t := 0.0
 var _ping_t := 0.0
 var _retry := 0.0
-var _tent := 0              # tentativas seguidas sem conectar: par = IP fixo (mesma região de todos, mqtt.gd), ímpar = nome
 var _con_ms := 0            # quando começou a tentativa atual (mqtt.gd CON_MAX)
+var _open_ms := 0           # quando o WebSocket abriu (esperando o servidor aceitar a entrada)
+var _hello_ok := false      # já pedi a entrada nesta conexão (uma vez só por conexão)
 var peers := {}             # id -> {n, model, ap, tag, pos, tpos, rot, trot, anim, last, dead, hp, wpn, hand, aim, pt}
 var _gid := 0               # número das minhas granadas
 var on_killed: Callable     # HUD: aviso de abate
@@ -52,16 +53,9 @@ func _url() -> String:
 func _connect() -> void:
 	ws = WebSocketPeer.new()
 	ws.supported_protocols = PackedStringArray(["mqtt"])
-	var u := _url()
-	var ip := ""
-	if u == URL and _tent % 2 == 0 and not MQTT.resolvendo():
-		ip = MQTT.ip_fixo()
-	_tent += 1
 	_con_ms = Time.get_ticks_msec()
-	if ip != "":
-		ws.connect_to_url("wss://%s:%d/mqtt" % [ip, MQTT.PORTA], TLSOptions.client(null, MQTT.HOST))
-	else:
-		ws.connect_to_url(u)
+	_hello_ok = false
+	ws.connect_to_url(_url())
 	connected = false
 	_buf.clear()
 
@@ -135,8 +129,10 @@ func _read() -> void:
 		_buf = _buf.slice(i + len)
 		var kind := head >> 4
 		if kind == 2:                      # CONNACK
+			if body.size() >= 2 and body[1] != 0:
+				ws.close()                     # recusado: fecha e tenta de novo depois
+				return
 			connected = true
-			_tent = 0
 			_subscribe(TOPIC + room + "/s/+")
 			_subscribe(TOPIC + room + "/f/+")
 			_subscribe(TOPIC + room + "/g/+")
@@ -324,15 +320,19 @@ func _process(dt: float) -> void:
 	ws.poll()
 	var st := ws.get_ready_state()
 	if st == WebSocketPeer.STATE_OPEN:
-		if not connected and _retry <= 0.0:
-			_mqtt_connect()
-			_retry = 5.0
+		if not _hello_ok:
+			_mqtt_connect()                 # o pedido de entrada vai uma vez só por conexão
+			_hello_ok = true
+			_open_ms = Time.get_ticks_msec()
 		_read()
+		if not connected and Time.get_ticks_msec() - _open_ms > MQTT.ACK_MAX:
+			ws.close()                      # aberto mas sem resposta da entrada: começa de novo
 	elif st == WebSocketPeer.STATE_CONNECTING:
 		if Time.get_ticks_msec() - _con_ms > MQTT.CON_MAX:
-			_connect()                      # sem resposta: tenta de novo (a próxima alterna IP fixo / nome)
+			_connect()                      # sem resposta: tenta de novo
 	elif st == WebSocketPeer.STATE_CLOSED:
 		connected = false
+		_hello_ok = false
 		_retry -= dt
 		if _retry <= -3.0:
 			_retry = 0.0

@@ -3,25 +3,19 @@
 ## publicar (com mensagem retida: quem entra depois já recebe), ping e reconectar sozinho.
 extends Node
 
-const URL := "wss://broker.emqx.io:8084/mqtt"
-## Mesma região do servidor para todos. O servidor público tem duas regiões (EUA, Oregon: 44.232.241.40, e Europa,
-## Irlanda: 34.243.217.54) e o nome dele sorteia uma para cada celular: quando cada um cai numa, todo aviso faz mais
-## uma viagem entre as duas (~70 ms a mais). Do Brasil a de Oregon responde ~30 ms mais rápido (medido em São Paulo,
-## Campinas, Rio e Porto Alegre). Então: descobre os IPs do nome uma vez (sem travar o quadro), conecta no IP preferido
-## (ou no primeiro da lista em ordem, se os IPs mudarem) com o certificado conferido pelo nome do servidor. Não
-## conectou: a próxima tentativa vai pelo nome, como antes (e as seguintes alternam)
-const HOST := "broker.emqx.io"
-const PORTA := 8084
-const IP_PREF := "44.232.241.40"
-const IP_ESPERA := 3000         # ms esperando os IPs antes de conectar pelo nome
-const CON_MAX := 8000           # ms conectando sem resposta: desiste e tenta de novo (o WebSocket sozinho espera para sempre)
-static var _ips := PackedStringArray()   # IPs do nome (valem para todas as conexões do jogo)
-static var _rq := -1            # pedido dos IPs em andamento (IP.resolve_hostname_queue_item)
-static var _rq_ms := 0
-var _tent := 0                  # tentativas seguidas sem conectar: par = IP fixo, ímpar = pelo nome
-var _por_ip := false            # a tentativa atual é pelo IP fixo
-var _espera := false            # esperando os IPs para conectar (_process)
+const URL := "wss://broker.hivemq.com:8884/mqtt"
+## Servidor público de mensagens: HiveMQ (desde a 0.99.206). O EMQX público (usado até a 0.99.205) mudou em
+## dezembro de 2026: não guarda mais as mensagens retidas e joga fora o que passa de ~10 mensagens por segundo de
+## cada conexão (medido pelo GitHub: .github/diag/mqtt_regras.py). O HiveMQ guarda as retidas, entrega tudo e
+## responde do Brasil em ~200 ms. Conecta sempre pelo nome (os IPs dele mudam e ficam atrás de um balanceador)
+const HOST := "broker.hivemq.com"
+const PORTA := 8884
+const CON_MAX := 10000          # ms conectando sem resposta: desiste e tenta de novo (o WebSocket sozinho espera para sempre)
+const ACK_MAX := 8000           # ms com o WebSocket aberto sem o servidor aceitar a entrada (CONNACK): fecha e tenta de novo
 var _con_ms := 0                # quando começou a tentativa atual
+var _open_ms := 0               # quando o WebSocket abriu (esperando o CONNACK)
+var _hello_ok := false          # já mandei o pedido de entrada nesta conexão (uma vez só por conexão)
+var falhas := 0                 # tentativas seguidas sem entrar (cada uma espera um pouco mais, até 10 s)
 var client_id := ""
 var will_topic := ""
 var will_msg := ""
@@ -46,65 +40,18 @@ func _url() -> String:
 			return a.substr(9)
 	return URL
 
-## sem_ip: os IPs não vieram (erro ou demora): esta vai pelo nome
-func _connect(sem_ip := false) -> void:
+func _connect() -> void:
 	ws = WebSocketPeer.new()
 	ws.supported_protocols = PackedStringArray(["mqtt"])
 	connected = false
+	_hello_ok = false
 	_buf.clear()
-	_espera = false
-	_por_ip = false
-	var u := _url()
-	if u == URL and _tent % 2 == 0 and not sem_ip:
-		if resolvendo():
-			_espera = true                          # os IPs ainda não chegaram: conecta no _process
-			return
-		var ip := ip_fixo()
-		if ip != "":
-			_por_ip = true
-			u = "wss://%s:%d/mqtt" % [ip, PORTA]
-	_tent += 1
 	_con_ms = Time.get_ticks_msec()
-	if _por_ip:
-		ws.connect_to_url(u, TLSOptions.client(null, HOST))
-	else:
-		ws.connect_to_url(u)
+	ws.connect_to_url(_url())
 
-## IPs do nome do servidor: pede uma vez, sem travar, e guarda para todas as conexões. true = ainda esperando a
-## resposta (no máximo IP_ESPERA; sem resposta, conecta pelo nome e pede de novo na próxima vez)
-static func resolvendo() -> bool:
-	if not _ips.is_empty():
-		return false
-	if _rq < 0:
-		_rq = IP.resolve_hostname_queue_item(HOST, IP.TYPE_IPV4)
-		_rq_ms = Time.get_ticks_msec()
-		return _rq >= 0
-	var st := IP.get_resolve_item_status(_rq)
-	if st == IP.RESOLVER_STATUS_WAITING and Time.get_ticks_msec() - _rq_ms < IP_ESPERA:
-		return true
-	if st == IP.RESOLVER_STATUS_DONE:
-		var l := PackedStringArray()
-		for a in IP.get_resolve_item_addresses(_rq):
-			var t := String(a)
-			if t.is_valid_ip_address() and not t.contains(":") and not l.has(t):
-				l.append(t)
-		l.sort()
-		_ips = l
-	IP.erase_resolve_item(_rq)
-	_rq = -1
-	return false
-
-## o IP fixo (mesma região para todos): o preferido se ainda é do servidor, senão o primeiro em ordem; "" sem IPs
+## (antes da 0.99.206 o jogo fixava um IP do servidor; o HiveMQ é usado sempre pelo nome)
 static func ip_fixo() -> String:
-	if _ips.is_empty():
-		return ""
-	return IP_PREF if _ips.has(IP_PREF) else _ips[0]
-
-## esquece os IPs do servidor (o IP fixo falhou). O Godot guarda a resposta do nome até fechar o jogo: sem limpar o
-## guardado dele, o pedido novo devolve na hora a mesma lista, sem perguntar de novo
-static func esquecer_ips() -> void:
-	_ips = PackedStringArray()
-	IP.clear_cache(HOST)
+	return ""
 
 static func _varlen(n: int) -> PackedByteArray:
 	var out := PackedByteArray()
@@ -189,35 +136,36 @@ func _process(dt: float) -> void:
 	if parado:
 		ws.poll()
 		return
-	if _espera:
-		if not resolvendo():
-			_connect(ip_fixo() == "")
-		return
 	ws.poll()
 	var st := ws.get_ready_state()
 	if st == WebSocketPeer.STATE_OPEN:
-		if not connected and _retry <= 0.0:
-			_hello()
-			_retry = 5.0
-		_retry -= dt
+		if not _hello_ok:
+			_hello()                                # o pedido de entrada vai uma vez só por conexão
+			_hello_ok = true
+			_open_ms = Time.get_ticks_msec()
 		_read()
+		if not connected and Time.get_ticks_msec() - _open_ms > ACK_MAX:
+			ws.close()                              # aberto mas o servidor não respondeu a entrada: começa de novo
+			return
 		_ping += dt
 		if connected and _ping > 20.0:
 			_ping = 0.0
 			_packet(0xC0, PackedByteArray())
 	elif st == WebSocketPeer.STATE_CONNECTING:
 		if Time.get_ticks_msec() - _con_ms > CON_MAX:
-			if _por_ip:
-				esquecer_ips()                      # o IP fixo não responde: pede os IPs de novo na próxima vez
-			_connect()                              # desiste desta (a próxima alterna IP fixo / nome)
+			falhas += 1
+			_connect()                              # sem resposta: desiste desta e tenta de novo
 	elif st == WebSocketPeer.STATE_CLOSED:
-		if _por_ip and not connected:
-			esquecer_ips()                          # o IP fixo não respondeu: pede os IPs de novo na próxima vez
-			_retry = -4.0                           # e a próxima (pelo nome) vai já, sem esperar os 4 s
-		_por_ip = false
+		if connected or _hello_ok:
+			_retry = 0.0
+			if not connected:
+				falhas += 1
 		connected = false
+		_hello_ok = false
 		_retry -= dt
-		if _retry <= -4.0:
+		# espera um pouco antes de tentar de novo (mais a cada falha seguida, até 10 s; sorteio para os celulares
+		# não voltarem todos no mesmo instante quando o servidor cair)
+		if _retry <= -minf(2.0 + 2.0 * falhas, 10.0) - randf() * 0.5:
 			_retry = 0.0
 			_connect()
 
@@ -253,9 +201,15 @@ func _read() -> void:
 		at = i + len                                # fim do corpo = começo da próxima
 		var kind := head >> 4
 		if kind == 2:
+			# CONNACK: o segundo byte é a resposta (0 = aceito; outro = recusado: fecha e tenta de novo depois)
+			if len >= 2 and _buf[ini + 1] != 0:
+				ws.close()
+				_lendo = false
+				_buf.clear()
+				return
 			connected = true
 			_retry = 0.0
-			_tent = 0
+			falhas = 0
 			if on_connected.is_valid():
 				on_connected.call()
 		elif kind == 3 and len >= 2:

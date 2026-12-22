@@ -42,6 +42,12 @@ var on_team_msg: Callable  # aviso da equipe (alguém saiu, ficou offline, novo 
 var _off_since := {}     # membro -> quando ficou offline (ms)
 var _chk_t := 0.0
 const OFF_DROP := 30000  # offline por mais que isso: sai da equipe (o dono tira; se for o dono, o próximo assume)
+## PEDIDOS DE AMIZADE GUARDADOS NO SERVIDOR (0.99.206): cada par tem uma caixa T + "p/<para>/<de>" que guarda (retida)
+## a última mensagem de amizade de <de> para <para>: pedido (fr), cancelou (fc), aceitou (fa), recusou (fd) ou excluiu
+## (fx). Quem está offline recebe ao abrir o jogo; quem lê uma resposta apaga a caixa; o pedido fica até ser aceito ou
+## recusado. Sem internet na hora, a mensagem espera em Game.profile.fout e sai ao conectar. Os pedidos ainda sem
+## resposta são publicados de novo a cada conexão (o mesmo pedido, com a mesma hora: quem já recusou não vê de novo)
+var _rep_t := -1.0       # segundos até publicar de novo os pedidos sem resposta (depois de conectar)
 
 static func get_or_make() -> Node:
 	var root: Window = Game.tree().root
@@ -261,6 +267,15 @@ func card(id: String) -> Dictionary:
 # ---------------- conexão ----------------
 func _hello() -> void:
 	mq.subscribe(T + "u/" + me + "/in")
+	mq.subscribe(T + "p/" + me + "/+")          # pedidos e respostas de amizade guardados no servidor
+	var fo := _fout()
+	for to in fo.keys():
+		if fo[to] is Dictionary and String(to) != "":
+			mq.publish(T + "p/" + String(to) + "/" + me, fo[to], true)
+	if not fo.is_empty():
+		fo.clear()
+		Game.save()
+	_rep_t = 6.0                                    # antes chegam as respostas guardadas (pedido já respondido não volta)
 	# um aparelho por conta (conta.gd): assina o aviso de "entrou em outro celular" e avisa se este acabou de entrar
 	var C: Node = get_tree().root.get_node_or_null("Conta")
 	if C != null and C.has_method("mqtt_ligou"):
@@ -425,6 +440,8 @@ func _rx(topic: String, d: Dictionary) -> void:
 		_changed()
 	elif parts[0] == "t" and parts.size() >= 2:
 		_roster(parts[1], d)
+	elif parts[0] == "p" and parts.size() >= 3 and parts[1] == me and not d.is_empty():
+		_fbox(parts[2], d)
 
 func _note_seen(id: String, t: int) -> void:
 	if t <= int(seen.get(id, 0)):
@@ -442,20 +459,26 @@ func _msg(d: Dictionary) -> void:
 		return                                         # bloqueado: nada dele chega
 	match kind:
 		"fr":                              # pedido de amizade
+			var rt := _num(d.get("t"))             # hora do pedido (a de quem pediu): o mesmo pedido chega de novo a cada conexão dele
 			if is_friend(from):
-				_send(from, {"k": "fa"})
+				_fclear(from)
+				_fsend(from, {"k": "fa"})
 				return
 			if sent().has(from):                   # os dois pediram: viram amigos
 				_make_friend(from, String(d.get("n", from)))
-				_send(from, {"k": "fa"})
+				_fclear(from)
+				_fsend(from, {"k": "fa"})
 				return
-			if not bool(cfg("req", true)):
-				return                             # não aceita pedidos de amizade
+			if not bool(cfg("req", true)) or (_fdone().has(from) and _num(_fdone()[from]) == rt):
+				_fclear(from)
+				return                             # não aceita pedidos de amizade / esse pedido eu já recusei
 			for x in requests:
 				if String(x.from) == from:
+					if _num(x.get("rt")) == rt and rt > 0:
+						return                     # o mesmo pedido de novo: já está na lista
 					requests.erase(x)
 					break
-			requests.push_front({"from": from, "n": String(d.get("n", from)), "t": int(Time.get_unix_time_from_system())})
+			requests.push_front({"from": from, "n": String(d.get("n", from)), "t": int(Time.get_unix_time_from_system()), "rt": rt})
 			while requests.size() > 50:
 				requests.pop_back()
 			_save_req()
@@ -555,6 +578,75 @@ func dismiss(e: Dictionary) -> void:
 	Game.save()
 	_changed()
 
+## mensagem da caixa de amizade de <de> para mim (só vale se veio mesmo de <de>). Resposta lida some do servidor; o
+## pedido fica guardado até eu aceitar ou recusar
+func _fbox(de: String, d: Dictionary) -> void:
+	if de == "" or de == me or String(d.get("from", "")) != de:
+		return
+	if is_blocked(de):
+		_fclear(de)                                    # bloqueado: nada dele chega
+		return
+	var k := String(d.get("k", ""))
+	if not k in ["fr", "fa", "fd", "fc", "fx"]:
+		return
+	if k != "fr":
+		_fclear(de)
+	_msg(d)
+
+## manda uma mensagem de amizade para a caixa do par (guardada no servidor até a pessoa ler). Sem internet agora:
+## espera e sai ao conectar (_hello)
+func _fsend(to: String, msg: Dictionary) -> void:
+	if to == "" or to == me:
+		return
+	msg["from"] = me
+	msg["n"] = String(Game.profile.name)
+	if _num(msg.get("t")) <= 0:
+		msg["t"] = int(Time.get_unix_time_from_system())
+	var fo := _fout()
+	if mq and mq.connected:
+		mq.publish(T + "p/" + to + "/" + me, msg, true)
+		if fo.has(to):
+			fo.erase(to)
+			Game.save()
+	else:
+		fo[to] = msg
+		Game.save()
+
+## apaga do servidor a caixa de <de> para mim (já li)
+func _fclear(de: String) -> void:
+	if mq and mq.connected and de != "":
+		mq.publish(T + "p/" + me + "/" + de, {}, true)
+
+## o que ficou esperando a internet (para -> mensagem)
+func _fout() -> Dictionary:
+	if not (Game.profile.get("fout", null) is Dictionary):
+		Game.profile["fout"] = {}
+	return Game.profile.fout
+
+## pedidos que eu recusei (de -> hora do pedido): o mesmo pedido publicado de novo não volta para a lista
+func _fdone() -> Dictionary:
+	if not (Game.profile.get("fdone", null) is Dictionary):
+		Game.profile["fdone"] = {}
+	return Game.profile.fdone
+
+## número de verdade vindo da rede ou do perfil (outra coisa = 0)
+static func _num(v) -> int:
+	return int(v) if (v is int or v is float) else 0
+
+## publica de novo os pedidos que mandei e ainda não responderam (o mesmo pedido, com a mesma hora)
+func _repost_sent() -> void:
+	var S := sent()
+	var now := int(Time.get_unix_time_from_system())
+	for id in S.keys():
+		var v = S[id]
+		if not (v is Dictionary):
+			v = {"n": String(id)}
+			S[id] = v
+		if _num(v.get("t")) <= 0:
+			v["t"] = now
+		_fsend(String(id), {"k": "fr", "t": _num(v.get("t")), "pic": int(Game.profile.get("pic", 0)),
+			"lvl": int(Game.profile.get("level", 1))})
+
 func _save_req() -> void:
 	Game.profile["freq"] = requests
 	Game.save()
@@ -587,16 +679,17 @@ func add_friend(id: String, n := "") -> void:
 		unblock(id)
 	if n == "":
 		n = String(dir.get(id, card(id)).get("n", id))
-	sent()[id] = {"n": n, "t": int(Time.get_unix_time_from_system())}
+	var t := int(Time.get_unix_time_from_system())
+	sent()[id] = {"n": n, "t": t}
 	Game.save()
 	_watch(id)
-	_send(id, {"k": "fr", "pic": int(Game.profile.get("pic", 0)), "lvl": int(Game.profile.get("level", 1))})
+	_fsend(id, {"k": "fr", "t": t, "pic": int(Game.profile.get("pic", 0)), "lvl": int(Game.profile.get("level", 1))})
 	_changed()
 
 func cancel_req(id: String) -> void:
 	sent().erase(id)
 	Game.save()
-	_send(id, {"k": "fc"})
+	_fsend(id, {"k": "fc"})
 	_changed()
 
 func accept_req(id: String) -> void:
@@ -605,14 +698,19 @@ func accept_req(id: String) -> void:
 		if String(x.from) == id:
 			n = String(x.n)
 	_make_friend(id, n)
-	_send(id, {"k": "fa"})
+	_fclear(id)
+	_fsend(id, {"k": "fa"})
 
 func refuse_req(id: String) -> void:
 	for x in requests:
 		if String(x.from) == id:
+			_fdone()[id] = _num(x.get("rt"))          # esse pedido não volta (quem pediu publica de novo ao conectar)
 			requests.erase(x)
 			break
-	_send(id, {"k": "fd"})
+	while _fdone().size() > 300:
+		_fdone().erase(_fdone().keys()[0])
+	_fclear(id)
+	_fsend(id, {"k": "fd"})
 	_save_req()
 
 ## convite de equipe (caixa de mensagens / aviso do canto); pedido de amizade vai para accept_req
@@ -642,8 +740,7 @@ func refuse(e: Dictionary) -> void:
 func remove_friend(id: String) -> void:
 	friends().erase(id)
 	Game.save()
-	if mq and mq.connected:
-		_send(id, {"k": "fx"})
+	_fsend(id, {"k": "fx"})
 	_changed()
 
 ## bloquear: deixa de ser amigo, some dos pedidos e nada dele chega mais (pedido, convite, mensagem)
@@ -663,6 +760,7 @@ func block(id: String, n := "") -> void:
 		if String(x.get("from", "")) == id:
 			inbox.erase(x)
 	blocked()[id] = {"n": n, "t": int(Time.get_unix_time_from_system())}
+	_fclear(id)
 	Game.save()
 	if members().has(id) and is_leader():
 		kick(id)
@@ -790,6 +888,10 @@ func is_online(id: String) -> bool:
 ## membro offline há muito tempo não pode travar a equipe: o dono tira da equipe; se quem caiu foi o dono,
 ## o próximo da lista (que está online) vira o dono — todos fazem a mesma conta e chegam no mesmo nome
 func _process_dz(dt: float) -> void:
+	if _rep_t > 0.0:
+		_rep_t -= dt
+		if _rep_t <= 0.0 and mq and mq.connected:
+			_repost_sent()
 	_beat -= dt
 	if _beat <= 0.0 and mq and mq.connected:
 		_beat = 120.0
