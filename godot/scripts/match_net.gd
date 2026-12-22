@@ -34,7 +34,7 @@ const VIGIA := preload("res://scripts/vigia_partida.gd")
 const ASS := preload("res://scripts/assinatura.gd")
 const BAN := preload("res://scripts/banimento.gd")
 ## mensagens que saem assinadas (assinatura.gd): dano, abates, saída, bots, atropelamento, granadas, loot, banimento
-const ASSINADOS := ["pvp", "pk", "bye", "hit", "kill", "pfl", "nd", "nb", "vboom", "bh", "ban", "drop", "lt", "like"]
+const ASSINADOS := ["pvp", "pk", "pk2", "bye", "hit", "kill", "pfl", "nd", "nb", "vboom", "bh", "ban", "drop", "lt", "like"]
 
 var main
 var player
@@ -83,6 +83,19 @@ var _vq_t := 0.0
 var _vq_n := 0
 var _vq_sid := ""
 var _vq_parts := {}      # pedaço -> mensagem
+# abates de jogadores de verdade (br_net / contra_net): quem morre decide quem fica com o abate e avisa ("pk")
+var _hit_by := ""        # último inimigo de verdade que me acertou (tiro, granada, fogo, atropelo)
+var _hit_ms := 0
+var _hit_k := ""         # "nome|arma" desse acerto (chat de abates)
+var _hit_hs := false     # esse acerto pegou na cabeça
+var _knock_by := ""      # quem me derrubou (caído): fica com o abate se eu morrer caído sem ninguém acabar
+var _knock_k := ""
+var _was_dead := false
+var _creditou := false   # esta morte já foi decidida (abate_credito)
+var _mortes := 0         # quantas vezes morri nesta partida (número do abate)
+var _pk_ses := 0         # marca desta entrada na partida (o número do abate nunca se repete, nem voltando ao jogo)
+var _pk_pend := {}       # número do abate -> {d, n, t}: mando de novo até quem matou confirmar ("pka")
+var _pk_vistos := {}     # números de abates já contados aqui (o mesmo abate chegando de novo não conta outra vez)
 var _vq_live := {"lt": {}, "drop": {}, "box": {}, "bx": {}}    # chegou ao vivo depois do pedido (vale mais que o pacote)
 var _v_out: Array = []   # pedaços para mandar (um por quadro: não enche a conexão de uma vez)
 
@@ -90,6 +103,7 @@ func setup(m, info: Dictionary) -> void:
 	_t0 = int(Time.get_unix_time_from_system() * 1000.0)
 	_t0_ms = Time.get_ticks_msec()
 	_q = _t0                                              # número das mensagens: continua crescendo se eu voltar
+	_pk_ses = (_t0 / 1000) % 1000000                       # (número dos meus abates: diferente a cada entrada)
 	main = m
 	player = m.player
 	bots = m.bots
@@ -385,6 +399,7 @@ func _event(d: Dictionary) -> void:
 					bots.damage(bots.list[i], float(d.d), bool(d.h), "R:" + String(d.from))
 		"hit":                                      # um bot me acertou
 			if to == me and not player.dead and (vigia == null or vigia.bot_hit(from, d, _raw)) and not _escondido(d):
+				player.bot_ms = Time.get_ticks_msec()  # o último golpe foi de um bot: nenhum jogador fica com este abate
 				player.killer = String(d.get("by", ""))
 				if d.has("sx"):
 					player.mark_hit(Vector3(float(d.sx), float(d.sy), float(d.sz)))
@@ -396,6 +411,8 @@ func _event(d: Dictionary) -> void:
 				bots.fling(bots.list[i], Vector3(v[0], v[1], v[2]))
 		"pfl":                                      # fui atropelado: voo, caio e levo o golpe
 			if to == me and not player.dead and (vigia == null or vigia.atropelo(from, d, _raw)):
+				if is_foe(from):
+					abate_acerto(from, String(d.get("by", "")), false)   # inimigo me atropelou: ele fica com o abate
 				var v: Array = d.v
 				player.fling(Vector3(v[0], v[1], v[2]), float(d.get("d", 0.0)), String(d.get("by", "")))
 		"kill":                                     # derrubei um bot (o dono avisa)
@@ -409,6 +426,9 @@ func _event(d: Dictionary) -> void:
 			var mm = get_parent()
 			if mm and mm.has_method("kf_rx"):
 				mm.kf_rx(d)
+		"pka":                                      # quem matou confirmou que contou o abate: paro de mandar de novo
+			if to == me:
+				_pk_pend.erase(String(d.get("kid", "")))
 		"rb":                                       # um parceiro de verdade está reanimando um bot (eu rodo os bots)
 			var bi := int(d.get("i", -1))
 			if is_host and not bots.puppet and bi >= 0 and bi < bots.list.size():
@@ -1470,6 +1490,138 @@ func is_foe(_id: String) -> bool:
 ## granada/fogo de inimigo me pegou (br_net.gd / contra_net.gd contam o abate)
 func nade_hit(_from: String, _dmg: float, _fire: bool, _at: Vector3) -> void:
 	pass
+
+# ---------------- abates de jogadores de verdade (br_net / contra_net) ----------------
+## Quem morre decide quem fica com o abate e avisa essa pessoa ("pk", assinado). Regras (iguais no chat de abates):
+##  - o golpe que me matou foi de um inimigo de verdade (tiro, granada, fogo) → ele;
+##  - morri caído sem ninguém acabar comigo (sangrando, gás, equipe toda caída) → quem me derrubou;
+##  - morri de pé (gás, queda, atropelo...) até 10 s depois de um inimigo me acertar → ele;
+##  - o último golpe foi de um bot → nenhum jogador.
+## O aviso leva um número próprio ("kid": quem morreu, a entrada na partida e a morte) e vai de novo ("pk2") até quem
+## matou confirmar ("pka"): internet piscando não perde o abate e quem recebe conta cada número uma vez só.
+## Versões antigas contam o "pk" (uma vez) e não conhecem "pk2"/"pka": nada muda para elas.
+const PK_DIRETO := 250           # ms: o golpe que matou (ou derrubou) veio junto com este acerto
+const PK_JANELA := 10000         # ms: morreu de pé até 10 s depois do acerto de um inimigo → o abate é dele
+const PK_REENVIOS := 5
+
+## um inimigo de verdade me acertou: se eu cair/morrer disso, ele fica com o abate
+func abate_acerto(from: String, by: String, hs: bool) -> void:
+	if from == "" or from == me:
+		return
+	_hit_by = from
+	_hit_ms = Time.get_ticks_msec()
+	_hit_k = by
+	_hit_hs = hs
+
+## o aviso de tiro ("pvp") pegou na cabeça? (algum chumbo)
+func _pvp_cabeca(d: Dictionary) -> bool:
+	for it in VIGIA.acertos(d):
+		if bool(it[1]):
+			return true
+	return false
+
+## o último inimigo de verdade que me acertou ainda vale (não veio um bot depois, nem passou tempo demais)
+func _acerto_vale(now: int, janela: int) -> bool:
+	return _hit_by != "" and now - _hit_ms < janela and _hit_ms >= int(player.get("bot_ms"))
+
+## caí (main._feed_me, antes do chat de abates): guardo quem me derrubou. Se eu morrer caído sem ninguém acabar
+## comigo, o abate é dele; o chat mostra o nome dele também na queda
+func abate_caido() -> void:
+	var now := Time.get_ticks_msec()
+	if now - int(player.get("bot_ms")) < PK_DIRETO or not _acerto_vale(now, PK_JANELA):
+		_knock_by = ""                       # derrubado por bot, gás ou queda: nenhum jogador
+		_knock_k = ""
+		return
+	_knock_by = _hit_by
+	_knock_k = _hit_k
+	if _hit_k != "":
+		player.killer = _hit_k
+
+## morri (player._die → credit_cb, antes do chat de abates; "dead" ainda falso e "downed" como estava)
+func abate_credito() -> void:
+	if _creditou:
+		return
+	_creditou = true
+	var now := Time.get_ticks_msec()
+	var k := ""
+	var ks := ""
+	var hs := false
+	if now - int(player.get("bot_ms")) < PK_DIRETO:
+		pass                                 # um bot acabou comigo
+	elif _acerto_vale(now, PK_DIRETO):
+		k = _hit_by                          # o golpe que me matou
+		ks = _hit_k
+		hs = _hit_hs
+	elif bool(player.get("downed")) and _knock_by != "":
+		k = _knock_by                        # morri caído: quem me derrubou
+		ks = _knock_k
+	elif not bool(player.get("downed")) and _acerto_vale(now, PK_JANELA):
+		k = _hit_by
+		ks = _hit_k
+	_hit_by = ""
+	_knock_by = ""
+	if k == "":
+		return
+	if ks != "":
+		player.killer = ks                   # o chat de abates mostra quem ficou com o abate
+	_mortes += 1
+	var kid := "%s:%d:%d" % [me, _pk_ses, _mortes]
+	var w := ks.split("|")
+	var d := {"k": "pk", "to": k, "n": String(Game.profile.name), "pic": int(Game.profile.get("pic", 0)),
+		"w": w[1] if w.size() > 1 else "", "kid": kid, "hs": hs}
+	_ev(d.duplicate())
+	d["k"] = "pk2"
+	_pk_pend[kid] = {"d": d, "n": 0, "t": now + 1200}
+
+## todo quadro (br_net / contra_net): morte que não passou pelo credit_cb, rodada nova e avisos sem confirmação
+func _abate_tick() -> void:
+	if player.dead and not _was_dead and not _creditou:
+		abate_credito()
+	if not player.dead:
+		if _was_dead:
+			abate_limpa()                    # voltei (rodada nova do Contra Squad): começa do zero
+		elif not bool(player.get("downed")):
+			_knock_by = ""                   # levantei: a próxima queda é outra
+			_knock_k = ""
+	_was_dead = player.dead
+	if _pk_pend.is_empty():
+		return
+	var now := Time.get_ticks_msec()
+	for kid in _pk_pend.keys():
+		var p: Dictionary = _pk_pend[kid]
+		if now < int(p.t):
+			continue
+		p.n = int(p.n) + 1
+		if int(p.n) > PK_REENVIOS:
+			_pk_pend.erase(kid)                  # (versão antiga do outro lado não confirma: já contou o "pk")
+			continue
+		p.t = now + 1000 + 600 * int(p.n)
+		_ev((p.d as Dictionary).duplicate())
+
+## rodada nova / renasci: ninguém mais fica com abate de antes
+func abate_limpa() -> void:
+	_hit_by = ""
+	_knock_by = ""
+	_knock_k = ""
+	_creditou = false
+
+## chegou um aviso de abate para mim ("pk" ou "pk2"): confere a assinatura, confirma e diz se é para contar
+## (o mesmo número só conta uma vez; "pk" de versão antiga, sem número, conta como sempre contou)
+func _pk_rx(d: Dictionary, from: String) -> bool:
+	if String(d.get("to", "")) != me or from == "" or from == me:
+		return false
+	if vigia != null and vigia._critico(from, _raw, d) < 0:
+		return false
+	var kid := String(d.get("kid", ""))
+	if kid == "":
+		return String(d.get("k", "")) == "pk"
+	if not kid.begins_with(from + ":"):
+		return false
+	_ev({"k": "pka", "to": from, "kid": kid})   # confirma (de novo também: a confirmação anterior pode ter se perdido)
+	if _pk_vistos.has(kid):
+		return false
+	_pk_vistos[kid] = true
+	return true
 
 func count() -> int:
 	return 1 + peers.size()

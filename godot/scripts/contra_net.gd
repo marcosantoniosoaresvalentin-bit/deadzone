@@ -14,9 +14,7 @@ var my_side := 0
 var all_ids: Array = []  # todos da partida (dos dois lados), na ordem combinada
 var foes := {}           # inimigos de verdade (mesmo formato de peers)
 var contra               # contra.gd (rodadas)
-var _hit_by := ""        # último inimigo de verdade que me acertou
-var _hit_ms := 0
-var _was_dead := false
+# (quem me acertou por último e o aviso do abate ficam em match_net.gd: abate_acerto / abate_credito)
 
 func setup(m, info: Dictionary) -> void:
 	side = (info.get("side", {}) as Dictionary).duplicate()
@@ -157,14 +155,15 @@ func _event(d: Dictionary) -> void:
 		"pvp":                                      # um inimigo de verdade me acertou (a vigia confere antes)
 			if to == me and _pvp_ok(d):
 				player.killer = String(d.get("by", ""))
-				_hit_by = from
-				_hit_ms = Time.get_ticks_msec()
+				abate_acerto(from, String(d.get("by", "")), _pvp_cabeca(d))
 				_pvp_aplica(d)
-		"pk":                                       # matei um inimigo de verdade (ele avisa, assinado)
-			if to == me and (vigia == null or vigia._critico(from, _raw, d) >= 0):
+		"pk", "pk2":                                # matei um inimigo de verdade (ele avisa, assinado; "pk2" = de novo)
+			if _pk_rx(d, from):                     # match_net.gd: confere, confirma e conta uma vez só
 				if gun:
-					gun.kill_confirmed("p:" + String(d.get("from", "")))
+					gun.kill_confirmed("p:" + from)
 				bots.kills += 1
+				if bool(d.get("hs", false)):
+					bots.hs_kills += 1
 				if bots.on_player_kill.is_valid():
 					bots.on_player_kill.call(String(d.get("n", "")))
 				# (o chat de abates vem de quem morreu: "kf", para todos da partida)
@@ -188,12 +187,7 @@ func _process(dt: float) -> void:
 		RA.place(e, dt, hand.visible)                # arma nas duas mãos, boca para a frente
 		if now - int(e.last) > 15000:
 			e.dead = true
-	# morri: se foi um inimigo de verdade, ele fica com o abate
-	if player.dead and not _was_dead and _hit_by != "" and now - _hit_ms < 10000:
-		var ks := String(player.killer).split("|")
-		_ev({"k": "pk", "to": _hit_by, "n": String(Game.profile.name), "pic": int(Game.profile.get("pic", 0)), "w": ks[1] if ks.size() > 1 else ""})
-		_hit_by = ""
-	_was_dead = player.dead
+	_abate_tick()                                   # match_net.gd: abate de quem me matou (e manda de novo até confirmar)
 
 ## rodadas (só quem roda: contra.gd chama)
 func cs_send(d: Dictionary) -> void:
@@ -230,8 +224,7 @@ func nade_hit(from: String, dmg: float, fire: bool, at: Vector3) -> void:
 		return
 	var e: Dictionary = foes.get(from, {})
 	player.killer = "%s|%s" % [String(e.get("n", "Jogador")), "molotov" if fire else "granada"]
-	_hit_by = from
-	_hit_ms = Time.get_ticks_msec()
+	abate_acerto(from, player.killer, false)
 	if not fire:
 		player.mark_hit(at)
 	player.hurt(dmg, false, not fire, fire)

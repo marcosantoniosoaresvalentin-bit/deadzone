@@ -271,6 +271,9 @@ func _reset_player(pos: Vector3) -> void:
 	P.down_hp = 100.0
 	P.knocks = 0
 	P.killer = ""
+	P.downer = ""
+	if net and net.has_method("abate_limpa"):
+		net.abate_limpa()             # rodada nova: ninguém fica com abate de quem me acertou na rodada passada
 	P.reviving = null
 	P.revive_p = 0.0
 	P.cancel_use()

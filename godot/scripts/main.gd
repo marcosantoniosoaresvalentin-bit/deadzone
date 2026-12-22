@@ -376,6 +376,10 @@ func _ready() -> void:
 			bots.shields = shields
 		bots.on_feed = _feed_bot
 		player.feed_cb = _feed_me
+		# (online) morri: quem fica com o abate (match_net.gd) — antes do chat de abates, para os dois dizerem o mesmo
+		player.credit_cb = func():
+			if mnet and mnet.has_method("abate_credito"):
+				mnet.abate_credito()
 		var soc0: Node = Game.tree().root.get_node_or_null("Social")
 		if soc0 == null:
 			soc0 = load("res://scripts/social.gd").get_or_make()      # partida direto (teste): social ligado também
@@ -714,6 +718,7 @@ func _online() -> void:
 func _match_tick(dt: float) -> void:
 	match_t += dt
 	_revive_tick(dt)
+	_wipe_tick(dt)
 	if mnet and not cs:
 		_pv_t -= dt
 		if _pv_t <= 0.0:
@@ -845,6 +850,21 @@ func _revive_tick(dt: float) -> void:
 		bots.revive(b)
 		_rev_b = null                    # (sem mandar "parou" depois do fim)
 		player.reviving = null
+
+## equipe toda caída: caído sem ninguém de pé para reanimar morre (o abate é de quem derrubou: player.die_down).
+## Os bots já faziam isso (bots._wipe_check), mas só quando acontecia algo com um bot: com parceiros de verdade
+## (sala personalizada, Contra Squad, BR em equipe) o caído ficava sangrando até 38 s, a rodada do Contra Squad
+## não acabava e o abate se perdia. Com adrenalina não morre (levanta sozinho)
+var _wipe_t := 0.0
+func _wipe_tick(dt: float) -> void:
+	if ended or bots == null or bots.team_size <= 1 or not player.downed or player.dead or player.adren_ok() \
+			or bots.standing_mates() > 0:
+		_wipe_t = 0.0
+		return
+	_wipe_t += dt
+	if _wipe_t >= 0.6:                             # (um instante: o estado do parceiro ainda pode estar chegando)
+		_wipe_t = 0.0
+		player.die_down()
 
 func _on_dead() -> void:
 	stop_revive()
@@ -1109,6 +1129,8 @@ func _kf_quem(x) -> Dictionary:
 
 ## o jogador caiu/morreu
 func _feed_me(knock: bool) -> void:
+	if knock and mnet and mnet.has_method("abate_caido"):
+		mnet.abate_caido()                         # (online) quem me derrubou: guardado para o abate e no chat
 	var k := {}
 	var w := "zona"
 	var ks := String(player.killer)

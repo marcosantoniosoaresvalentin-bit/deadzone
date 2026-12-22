@@ -130,9 +130,13 @@ func mark_hit(src: Vector3) -> void:
 		hit_from.pop_front()
 var death_cb: Callable       # partida: morreu (mostra o fim de partida em vez de voltar direto ao lobby)
 var killer := ""             # quem derrubou: "nome|arma" (bot) ou "zona"
+var downer := ""             # quem me derrubou (caído): "nome|arma" na hora da queda — fica com o abate se eu morrer
+                             # caído sem ninguém acabar (sangrando, gás, equipe toda caída)
+var bot_ms := -999999        # último golpe de um bot em mim (ms): bot que acaba comigo não dá abate a jogador nenhum
 ## caído (modos em equipe): em vez de morrer cai ferido se ainda tem parceiro de pé; sangra até morrer
 var knock_cb: Callable       # () -> bool: pode cair em vez de morrer?
 var feed_cb: Callable        # (só derrubou?) — chat de abates: o jogador caiu/morreu
+var credit_cb: Callable      # (online) morri: decide quem fica com o abate antes do chat de abates (match_net.gd)
 var downed := false
 var down_hp := 100.0:
 	set(v):
@@ -1437,6 +1441,7 @@ func _knock() -> void:
 	_eject()
 	if feed_cb.is_valid():
 		feed_cb.call(true)
+	downer = killer                  # (o chat acabou de mostrar quem derrubou: é o mesmo nome)
 	downed = true
 	knocks += 1
 	down_hp = 100.0
@@ -1464,6 +1469,7 @@ func revive_up(self_up := false) -> void:
 	if using == "adrenalina":
 		cancel_use()                 # o parceiro terminou antes: a adrenalina fica guardada
 	downed = false
+	downer = ""
 	revive_p = 0.0
 	hp = 25.0
 	_force_anim("AdrenUp" if self_up else "ReviveUp", 0.15)
@@ -1480,7 +1486,7 @@ func _down_process(dt: float) -> void:
 		if revive_p <= 0.0 and not adren:
 			down_hp -= dt * 100.0 / maxf(14.0, 38.0 - 9.0 * float(knocks - 1))
 			if down_hp <= 0.0:
-				_die()
+				die_down()                   # sangrou até o fim: o abate é de quem derrubou
 				return
 		if busy <= 0.0 and revive_p <= 0.0 and not adren:
 			dir = (r * move_in.x + f * move_in.y)
@@ -1842,7 +1848,7 @@ func zone_hurt(amount: float) -> void:
 		down_hp -= amount
 		if down_hp <= 0.0:
 			killer = "zona"
-			_die()
+			die_down()                       # o gás acabou com quem estava caído: o abate é de quem derrubou
 		return
 	if hp <= 0.0:
 		hp = 0.0
@@ -1871,10 +1877,22 @@ func flashed(bt: float, dt: float) -> void:
 	_flash.hit(bt, dt)
 	shake(0.5)
 
+## morreu caído sem ninguém acabar (sangrou, gás, equipe toda caída): quem derrubou fica com o abate (e é o nome
+## que aparece no chat de abates). Antes ficava o nome do último que acertou o caído (ou "zona") e, na partida
+## online, o abate só contava se a morte viesse até 10 s depois do último tiro — sangrando, ninguém ganhava
+func die_down() -> void:
+	if dead:
+		return
+	if downer != "" and downer != "zona" and downer != "agua":
+		killer = downer
+	_die()
+
 func _die() -> void:
 	if swim:
 		swim.reset()
 	_eject()
+	if credit_cb.is_valid() and not dead:
+		credit_cb.call()                 # (online) quem fica com o abate: arruma "killer" antes do chat de abates
 	if feed_cb.is_valid() and not dead:
 		feed_cb.call(false)
 	downed = false
@@ -2009,6 +2027,7 @@ func ground_reset() -> void:
 func revive(at: Vector3) -> void:
 	tp_n += 1
 	dead = false
+	downer = ""
 	hp = 100.0
 	boost = 0.0
 	stun = 0.0

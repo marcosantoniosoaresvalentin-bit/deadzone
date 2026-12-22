@@ -958,6 +958,7 @@ func _shoot(b: Dictionary, W: Dictionary, tp: Vector3, dist: float) -> void:
 			on_hit_remote.call(String(b.tgt).substr(2), dmg * 0.85, head, String(b.name) + "|" + String(b.w), mz)
 	elif b.tgt is String:
 		player.set("killer", String(b.name) + "|" + String(b.w))
+		player.set("bot_ms", Time.get_ticks_msec())     # (online: bot que acaba comigo não dá abate a jogador)
 		player.mark_hit(mz)
 		player.hurt(dmg * 0.85, head)
 	else:
@@ -1249,8 +1250,8 @@ func _wipe_check(team: int) -> void:
 	for o in list:
 		if not o.dead and o.team == team and o.st == "down":
 			_die(o, o.knocker)
-	if team == 0 and player and player.downed:
-		player._die()
+	if team == 0 and player and player.downed and not player.adren_ok():
+		player.die_down()                  # o abate é de quem derrubou o jogador
 
 ## caído: sangra, se arrasta até o parceiro mais perto
 func _down_tick(b: Dictionary, dt: float, dc: float) -> void:
