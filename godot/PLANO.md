@@ -23,7 +23,7 @@ O jogo atual continua no ar até a versão Godot ter tudo.
 
 ## Atualização sem reinstalar
 - O APK publicado é a **base** (godot/version.json com `build == base`). As versões seguintes (`build > base`)
-  viram só um pacote com os arquivos que mudaram (Deadzone-Godot-update.pck) — o GitHub monta sozinho.
+  viram só um pacote com os arquivos que mudaram (Deadzone-Godot-update-<build>.pck) — o GitHub monta sozinho.
 - Na abertura (scripts/boot.gd, que fica fixo no APK) o jogo confere godot-version.json; se tiver versão nova,
   baixa o pacote numa linha separada (dá para sair do jogo e ele continua; se cair, continua de onde parou),
   confere, instala e abre o carregamento do jogo (scenes/Start.tscn).
