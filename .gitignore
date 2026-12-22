@@ -17,3 +17,7 @@ Thumbs.db
 .idea/
 .vscode/
 .signing/
+
+# python
+__pycache__/
+*.pyc
