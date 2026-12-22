@@ -653,9 +653,9 @@ func _head_world() -> Vector3:
 	return _skel.global_transform * _skel.get_bone_global_pose(_head_i).origin
 
 ## usando um consumível ou com o pager na mão: 1ª pessoa com os braços do personagem.
-## Energético, analgésico e bandagem ficam na 3ª pessoa (a animação deles também existe na 1ª, para quando o jogo
+## Energético, analgésico, bandagem e Primeiro Socorros ficam na 3ª pessoa (a animação deles também existe na 1ª, para quando o jogo
 ## ganhar a câmera de 1ª pessoa)
-const USE_TP := ["energetico", "analgesico", "bandagem", "galao", "pneu"]
+const USE_TP := ["energetico", "analgesico", "bandagem", "galao", "pneu", "socorros"]
 func hands_fp() -> bool:
 	return (pager_on or (using != "" and not (using in USE_TP)) or mount_t > 0.0) and veh == null and air == Air.NONE and not downed and not dead
 
@@ -2053,7 +2053,7 @@ func use_item(key: String) -> void:
 	if gun:
 		gun.ads = false
 		gun.trigger = false
-	var snd := {"bandagem": "bandagem", "socorros": "ziper", "energetico": "pegar", "analgesico": "remedio_pegar",
+	var snd := {"bandagem": "bandagem", "socorros": "pegar", "energetico": "pegar", "analgesico": "remedio_pegar",
 		"galao": "galao_abastecer", "pneu": "pneu_trocar", "adrenalina": "remedio_pegar"}.get(key, "pegar") as String
 	_use_snd = load("res://assets/sfx/armas/%s.ogg" % snd)
 	_play_sfx(_use_snd, 0.0, {"energetico": -9.0, "analgesico": -8.0, "galao": -4.0, "pneu": -3.0}.get(key, -3.0))

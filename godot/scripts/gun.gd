@@ -791,16 +791,18 @@ func _process_dz(dt: float) -> void:
 	_rem_hide()
 	_med_tick()                     # analgésico: sons, a tampa caindo, o frasco jogado (mesmo deitado)
 	_adren_tick()                   # adrenalina: sons, coração, a tampa e a caneta caindo
+	_kit_tick()                     # Primeiro Socorros: sons do zíper; a bolsa some quando acaba
 	if player.using == "energetico":
 		_drink_sfx(clampf(player.use_t / maxf(0.01, player.use_len), 0.0, 1.0))     # abrir e goles (mesmo deitado)
 	# deitado na 3ª pessoa (energético/remédio): a animação da 1ª pessoa, feita de um olho na cabeça do personagem
-	_eye_v = stow and prone and not player.hands_fp() and (player.using in player.USE_TP or (player.using == "" and player.toss_t >= 0.0))
+	_eye_v = stow and prone and not player.hands_fp() and (player.using in player.USE_TP or (player.using == "" and player.toss_t >= 0.0)) \
+		and player.using != "socorros"     # (o Primeiro Socorros tem a pose de deitado dele: kit_anim.gd)
 	if _eye_v:
 		var mm: Node3D = player.model
 		var ef := Vector3(sin(mm.rotation.y), 0, cos(mm.rotation.y))
 		_eye_t = Transform3D(Basis.looking_at(ef, Vector3.UP), _bone_world("Head") + ef * 0.042 + Vector3.UP * 0.08)
 	_mag_seen = false
-	if stow and (not prone or player.hands_fp() or _eye_v):
+	if stow and (not prone or player.hands_fp() or _eye_v or player.using == "socorros"):
 		_heal_pose(dt)
 	elif player.downed and player.using == "adrenalina" and not player.dead and skel != null:
 		_adren_pose(dt)
@@ -3786,6 +3788,9 @@ func _heal_pose(dt: float) -> void:
 	if player.using == "analgesico":
 		_med_pose(dt, fpv)
 		return
+	if player.using == "socorros" and not fpv and skel != null:
+		_kit_pose(dt)
+		return
 	if fpv:
 		_heal_pose_fp(dt)
 		return
@@ -3938,8 +3943,7 @@ func _band_pose(dt: float, fpv: bool) -> void:
 	hold.right_on = true
 	hold.left_on = true
 	hold.band = true
-	if not hold.band_cb.is_valid():
-		hold.band_cb = _band_cb
+	hold.band_cb = _band_cb           # (o Primeiro Socorros usa o mesmo caminho com o _kit_cb)
 	_band_rr = BAND_ROLL_R * lerpf(1.0, 0.82, clampf((u - BAND_U0) / (BAND_U1 - BAND_U0), 0.0, 1.0))
 	hold.grip_node = wnode
 	hold.grip_r = _band_rr
@@ -5154,6 +5158,56 @@ func _adren_drop(kind: String, drop: bool) -> void:
 		(N.cap as Node3D).visible = false
 	else:
 		(N.pen as Node3D).visible = false
+
+# ---------------- primeiro socorros ----------------
+## a bolsa do Primeiro Socorros usada em pé ou agachado, em 3ª pessoa (kit_anim.gd faz a conta das mãos): a esquerda
+## traz a bolsa pela alça, a direita abre o zíper, tira a gaze, aperta no antebraço esquerdo e fecha o zíper. Os outros
+## jogadores veem a mesma coisa pela rede (match_net.gd, "sk")
+const KIT = preload("res://scripts/kit_anim.gd")
+var _kit := {}                    # bolsa, puxador, abertura, gaze, palma esquerda e o som
+var _kit_u := -1.0                # onde a animação estava (sons do zíper); -1 = sem a bolsa na mão
+var _kit_f := -10                 # último quadro com a pose da bolsa
+
+func _kit_nodes() -> Dictionary:
+	if _kit.is_empty():
+		_kit = KIT.make(player.model)
+	return _kit
+
+func _kit_pose(dt: float) -> void:
+	var u: float = clampf(player.use_t / maxf(0.01, player.use_len), 0.0, 1.0)
+	var f := Engine.get_process_frames()
+	if f - _kit_f > 3:
+		_band_sl = _band_sleeve()       # começou agora: manga comprida embaixo da gaze
+	_kit_f = f
+	wnode.visible = false
+	_aux_show("", Transform3D())
+	KIT.pose(hold, skel, player.model, _kit_nodes(), u, dt, _band_sl, String(player.model.get_meta("ch", "m")))
+	hold.band = true                  # braço esquerdo primeiro; a direita sai da bolsa e do antebraço (_kit_cb)
+	hold.band_cb = _kit_cb
+
+func _kit_cb(sk: Skeleton3D, stage: int) -> void:
+	KIT.cb(hold, sk, _kit, stage)
+
+## sons do zíper (abrindo e fechando) conforme o uso anda; sem a pose da bolsa neste quadro (acabou, cancelou,
+## entrou no veículo) ela some
+func _kit_tick() -> void:
+	var on: bool = player.using == "socorros" and not player.dead
+	var posed: bool = Engine.get_process_frames() - _kit_f <= 2
+	if (not on or not posed) and not _kit.is_empty() and float(_kit.u) >= 0.0:
+		KIT.stow(_kit)
+	if not on:
+		_kit_u = -1.0
+		return
+	var u: float = clampf(player.use_t / maxf(0.01, player.use_len), 0.0, 1.0)
+	var u0 := _kit_u
+	if u0 < 0.0 or u < u0 - 0.2:
+		u0 = 0.0                        # começou agora
+	_kit_u = u
+	var ps: AudioStreamPlayer3D = _kit.snd if posed and not _kit.is_empty() else snd2
+	if u0 < KIT.T_Z0 and u >= KIT.T_Z0:
+		_play(ps, "ziper", -4.0, 1.2)
+	elif u0 < KIT.T_C0 and u >= KIT.T_C0:
+		_play(ps, "ziper", -4.0, 1.3)
 
 func _heal_pose_fp(dt: float) -> void:
 	var key: String = player.using

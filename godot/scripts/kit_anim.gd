@@ -7,6 +7,8 @@
 ## A bolsa fica pendurada na alça, na palma esquerda de verdade deste quadro (hold.gd: lpalm_node). Com hold.band o
 ## braço esquerdo é resolvido primeiro e cb(sk, 0) põe a bolsa no lugar e tira dela (e do antebraço esquerdo) os alvos
 ## da mão direita; depois do braço direito, cb(sk, 1) põe a gaze nos dedos (ou no antebraço) e o puxador no zíper.
+## Deitado (o peito quase na altura do quadril) a bolsa fica no chão na frente do rosto: a esquerda puxa ela do lado
+## esquerdo, segura pela alça enquanto a direita faz o mesmo uso e devolve no fim (_pose_prone).
 ## Peças: tools/build_kit_parts.gd (bolsa sem o puxador da direita, o puxador e a superfície do zíper)
 extends RefCounted
 
@@ -45,6 +47,13 @@ const T_PRE2 := 0.775         # em cima do puxador de novo
 const T_C0 := 0.8             # pinçou: fecha (som do zíper)
 const T_C1 := 0.895           # fechado
 const T_DN := 0.915           # soltou: a bolsa desce para o lado
+
+## deitado: o meio da bolsa (x = direita dele, z = frente, a partir da cabeça) e para onde a frente vira (psi > 0:
+## para a direita). Na frente ela vira um pouco para a esquerda: a mão esquerda segura a alça com o punho reto
+const PR_FRONT := Vector2(-0.07, 0.28)
+const PR_SIDE := Vector2(-0.43, 0.26)
+const PR_PSI := -0.3
+const PR_PSI_SIDE := 0.55
 
 ## dedos [polegar, indicador, médio, anelar, mindinho]
 const F_FIST := [0.75, 1.05, 1.1, 1.15, 1.2]      # esquerda na alça
@@ -96,6 +105,28 @@ static func make(parent: Node) -> Dictionary:
 	bag.add_child(snd)
 	return {"bag": bag, "pull": pull, "gap": gap, "gauze": gz, "palm": palm, "snd": snd, "u": -1.0, "open": -1.0}
 
+## jogador da rede: terminou (ou sumiu de perto) e os braços voltam para o remote_arms.gd, que não mexe nesses campos
+static func release(h) -> void:
+	if h == null or not is_instance_valid(h):
+		return
+	h.band = false
+	h.head_tilt = 0.0
+	h.pitch = 0.0
+	h.rtwist = 0.0
+	h.wrist_line = 0.0
+	h.lbend = -1.0
+	h.lcurl = 0.5
+	h.rcurl = 0.7
+	h.lfingers = NO_F
+	h.rfingers = NO_F
+	h.rpinch_on = 0.0
+	h.rpinch_thumb = false
+	h.lgrip_on = 0.0
+	h.lpalm_node = null
+	h.rweight = 1.0
+	h.lweight = 1.0
+	h.grip_node = null
+
 ## sem o kit na mão: some tudo
 static func stow(N: Dictionary) -> void:
 	if N.is_empty():
@@ -103,6 +134,7 @@ static func stow(N: Dictionary) -> void:
 	(N.bag as Node3D).visible = false
 	(N.gauze as Node3D).visible = false
 	N["u"] = -1.0
+	N["amt"] = 0.0
 
 static func _bw(sk: Skeleton3D, nm: String) -> Vector3:
 	var i := sk.find_bone(nm)
@@ -168,7 +200,8 @@ static func _front_bag(chest: Vector3, fw: Vector3, sd: Vector3, up: Vector3) ->
 ## sleeve = manga comprida (m); ch = personagem (medidas do antebraço)
 static func pose(h, sk: Skeleton3D, md: Node3D, N: Dictionary, u: float, dt: float, sleeve: float, ch: String) -> void:
 	u = clampf(u, 0.0, 1.0)
-	if float(N.u) < 0.0 or u < float(N.u) - 0.2:
+	var fresh := float(N.u) < 0.0 or u < float(N.u) - 0.2
+	if fresh:
 		N["open"] = -1.0
 		N["D"] = ANTEBRACO.DATA.get(ch, ANTEBRACO.DATA["m"])
 		N["sleeve"] = sleeve
@@ -180,6 +213,19 @@ static func pose(h, sk: Skeleton3D, md: Node3D, N: Dictionary, u: float, dt: flo
 	N["fw"] = fw
 	N["sd"] = sd
 	var chest := (_bw(sk, "RightArm") + _bw(sk, "LeftArm")) * 0.5
+	# deitado: os ombros quase na altura do quadril (em pé e agachado ~0,5 m acima)
+	var dh := chest.y - _bw(sk, "Hips").y
+	var pr := bool(N.get("prone", false))
+	if fresh:
+		pr = dh < 0.3
+	elif pr and dh > 0.36:
+		pr = false
+	elif not pr and dh < 0.24:
+		pr = true
+	N["prone"] = pr
+	if pr:
+		_pose_prone(h, sk, md, N, u, dt, fw, sd)
+		return
 	# ---- mão esquerda: da animação (do lado do corpo, um pouco para fora) para a frente da barriga e de volta
 	var LA := _anim_lpalm(sk)
 	var L_side := Transform3D(LA.basis, LA.origin - sd * 0.07 + fw * 0.05 + up * 0.04)
@@ -218,8 +264,67 @@ static func pose(h, sk: Skeleton3D, md: Node3D, N: Dictionary, u: float, dt: flo
 	var work := smoothstep(0.03, 0.13, u) * (1.0 - smoothstep(0.9, 0.98, u))
 	h.head_tilt = -0.3 * work - 0.06 * press
 	h.pitch = -0.05 * work
-	h.amount = move_toward(float(h.amount), 1.0, dt * 6.0)
+	N["amt"] = move_toward(float(N.get("amt", 0.0)), 1.0, dt * 6.0)       # (remote_arms.gd zera o hold.amount)
+	h.amount = N.amt
 	(N.bag as Node3D).visible = u >= 0.025 and u < 0.995
+
+## deitado: a bolsa no chão (não segue a mão); a esquerda segura a alça com o cotovelo no chão
+static func _pose_prone(h, sk: Skeleton3D, md: Node3D, N: Dictionary, u: float, dt: float, fw: Vector3, sd: Vector3) -> void:
+	var up := Vector3.UP
+	var head := _bw(sk, "Head")
+	var hy := _bw(sk, "Hips").y
+	# do lado esquerdo para a frente do rosto no começo (levanta um pouco no caminho) e de volta no fim
+	var w := smoothstep(0.03, T_UP, u) * (1.0 - smoothstep(T_DN, 0.975, u))
+	var at := head + sd * lerpf(PR_SIDE.x, PR_FRONT.x, w) + fw * lerpf(PR_SIDE.y, PR_FRONT.y, w)
+	var psi := lerpf(PR_PSI_SIDE, PR_PSI, w)
+	var bx := (sd * cos(psi) + fw * sin(psi)).normalized()
+	var B := Basis(bx, up, bx.cross(up))
+	at.y = _ground_y(md, at, hy) + 0.002 + 0.03 * sin(w * PI)
+	var BT := Transform3D(B, at)
+	N["gT"] = BT
+	var L: Transform3D = BT * GRIP
+	var Lb := L.basis.orthonormalized()
+	h.lh = L.origin - Lb.z * float(h.hand_len) * HOLD.GRIP_AT - Lb.y * HOLD.GRIP_PALM
+	h.ldir = Lb.z
+	h.lpalm = Lb.y
+	h.lbend = 1.1
+	h.lcurl = 1.0
+	h.lfingers = F_FIST
+	h.lpole = (-sd * 0.45 - up * 0.85 - fw * 0.1).normalized()      # cotovelo no chão, um pouco para fora
+	h.lweight = smoothstep(0.0, 0.04, u) * (1.0 - smoothstep(0.965, 1.0, u))
+	h.lgrip_on = 0.0
+	h.lpalm_node = N.palm
+	N["rig"] = 1.0
+	h.rtwist = 0.6
+	h.wrist_line = 0.4
+	h.rweight = smoothstep(0.03, T_PRE, u) * (1.0 - smoothstep(T_DN, 0.975, u))
+	h.grip_node = null
+	h.trigger_finger = false
+	h.right_on = true
+	h.left_on = true
+	h.side = sd
+	var work := smoothstep(0.03, 0.13, u) * (1.0 - smoothstep(0.9, 0.98, u))
+	h.head_tilt = -0.35 * work - 0.05 * _press_amt(u)
+	h.pitch = 0.0
+	N["amt"] = move_toward(float(N.get("amt", 0.0)), 1.0, dt * 6.0)
+	h.amount = N.amt
+	(N.bag as Node3D).visible = u >= 0.025 and u < 0.995
+
+## altura do chão embaixo do ponto (deitado: um pouco abaixo do quadril; o próprio corpo não conta)
+static func _ground_y(md: Node3D, at: Vector3, hy: float) -> float:
+	var fb := hy - 0.16
+	var wd := md.get_world_3d()
+	if wd == null:
+		return fb
+	var q := PhysicsRayQueryParameters3D.create(Vector3(at.x, hy + 0.3, at.z), Vector3(at.x, hy - 0.7, at.z), 1)
+	var b := md.get_parent()
+	if b is CollisionObject3D:
+		var ex: Array[RID] = [(b as CollisionObject3D).get_rid()]
+		q.exclude = ex
+	var r := wd.direct_space_state.intersect_ray(q)
+	if r.is_empty():
+		return fb
+	return clampf((r.position as Vector3).y, hy - 0.45, hy - 0.04)
 
 ## quanto a palma está apertando a gaze (0..1)
 static func _press_amt(u: float) -> float:
@@ -249,6 +354,9 @@ static func cb(h, sk: Skeleton3D, N: Dictionary, stage: int) -> void:
 
 ## a bolsa na alça: da palma esquerda de verdade (pendurada do lado; firme na mão na frente da barriga)
 static func _bag_place(N: Dictionary) -> void:
+	if bool(N.get("prone", false)) and N.has("gT"):
+		(N.bag as Node3D).global_transform = N.gT        # deitado: no chão
+		return
 	var P: Transform3D = (N.palm as Node3D).global_transform
 	var Pb := P.basis.orthonormalized()
 	var bar: Vector3 = P * (GRIP.affine_inverse() * HANDLE)
@@ -402,7 +510,7 @@ static func _after(h, sk: Skeleton3D, N: Dictionary) -> void:
 		gz.global_transform = on_arm
 		return
 	# nos dedos: presa entre o polegar e o indicador, saindo para a frente deles
-	var tip: Vector3 = (h._tip(sk, "RightHandThumb") + h._tip(sk, "RightHandIndex")) * 0.5
+	var tip: Vector3 = sk.global_transform * ((h._tip(sk, "RightHandThumb") + h._tip(sk, "RightHandIndex")) * 0.5)   # (_tip é no espaço do esqueleto)
 	var H := _bw(sk, "RightHand")
 	var M := _bw(sk, "RightHandMiddle1")
 	var al := (M - H).normalized()

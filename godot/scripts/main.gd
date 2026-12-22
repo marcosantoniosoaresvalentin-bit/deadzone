@@ -292,6 +292,8 @@ func _ready() -> void:
 			add_child(load("res://tools/cs_net_test.gd").new())
 		if a.begins_with("--pst="):
 			add_child(load("res://tools/pos_net_test.gd").new())
+		if a.begins_with("--knt="):
+			add_child(load("res://tools/kit_net_test.gd").new())
 		if a.begins_with("--sst="):
 			add_child(load("res://tools/sala_partida_test.gd").new())
 		if a == "--taticoteste":

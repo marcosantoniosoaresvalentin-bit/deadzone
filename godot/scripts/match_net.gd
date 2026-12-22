@@ -695,6 +695,10 @@ func _peer_state(pid: String, m: Dictionary) -> void:
 	if ad != int(e.get("ad", -1)):
 		e["ad"] = ad
 		e["ad_t"] = Time.get_ticks_msec()
+	var sk := int(m.get("sk", -1)) if not e.downed else -1     # usando o Primeiro Socorros: 0..1000 da animação
+	if sk != int(e.get("sk", -1)):
+		e["sk"] = sk
+		e["sk_t"] = Time.get_ticks_msec()
 	e["k"] = int(m.get("k", -1))
 	e["dg"] = int(m.get("dg", -1))
 	e["tm"] = int(m.get("tm", -1))
@@ -921,10 +925,12 @@ func _process(dt: float) -> void:
 			(e.chute as Node3D).call("update", dt, (e.pos as Vector3) + Vector3(0, 1.55, 0), float(e.rot), 0.0, 0.0, lite)
 		# arma nas duas mãos, com a boca para a frente dele (remote_arms.gd)
 		var hand: MeshInstance3D = e.hand
+		var kit_on: bool = int(e.get("sk", -1)) >= 0 and not e.dead and not e.downed and md.visible and int(e.air) == 0 and sv == null
 		hand.visible = hand.mesh != null and not e.dead and not e.downed and md.visible and int(e.air) == 0 and sv == null \
-			and not bool(e.get("fl", false))
+			and not bool(e.get("fl", false)) and not kit_on
 		RA.place(e, dt, hand.visible)
 		_adren_peer(e, dt, md.visible and not e.dead and sv == null)
+		_kit_peer(e, dt, kit_on)
 		if now - int(e.last) > 15000:
 			e.dead = true                                   # sumiu (saiu do jogo)
 	if V:
@@ -976,6 +982,50 @@ func _adren_peer(e: Dictionary, dt: float, show: bool) -> void:
 		elif u0 < ADR.T_HIT and u >= ADR.T_HIT:
 			ps.stream = preload("res://assets/sfx/armas/adren_clique.ogg")
 			ps.volume_db = -3.0
+			ps.play()
+
+## Primeiro Socorros usado em pé por um jogador da rede (a mesma animação que ele vê, kit_anim.gd): a posição da
+## animação chega 10x por segundo e anda sozinha no meio (o uso dura 6 s); o zíper toca de perto
+const KIT = preload("res://scripts/kit_anim.gd")
+const KIT_ZIPER = preload("res://assets/sfx/armas/ziper.ogg")
+func _kit_peer(e: Dictionary, dt: float, show: bool) -> void:
+	var N: Dictionary = e.get("kit", {})
+	var md: Node3D = e.model
+	var cam := md.get_viewport().get_camera_3d() if show else null
+	var dc := cam.global_position.distance_to(md.global_position) if cam else 0.0
+	if not show or dc > RA.NEAR:
+		if not N.is_empty() and float(N.u) >= 0.0:
+			KIT.stow(N)
+			KIT.release(e.get("hold"))              # os braços voltam a ser da arma (remote_arms.gd)
+		return
+	var sk = e.get("skel")
+	if sk == null or not is_instance_valid(sk) or not (sk as Node).is_inside_tree():
+		sk = DZAnim.find_skeleton(md)
+		e["skel"] = sk
+	if sk == null:
+		return
+	var h = e.get("hold")
+	if h == null or not is_instance_valid(h):
+		h = RA.HOLD.new()
+		(sk as Node).add_child(h)
+		e["hold"] = h
+	if N.is_empty():
+		N = KIT.make(md)
+		e["kit"] = N
+	var u := clampf(int(e.get("sk", 0)) / 1000.0 + float(Time.get_ticks_msec() - int(e.get("sk_t", 0))) / 6000.0, 0.0, 1.0)
+	var u0 := float(N.u)
+	KIT.pose(h, sk, md, N, u, dt, 0.0, String(md.get_meta("ch", "m")))
+	h.band = true                       # braço esquerdo primeiro; a direita sai da bolsa e do antebraço
+	if not (e.get("kit_cb") is Callable) or e.get("kit_h") != h:
+		e["kit_h"] = h
+		e["kit_cb"] = func(s: Skeleton3D, stage: int) -> void: KIT.cb(h, s, N, stage)
+	h.band_cb = e.kit_cb
+	if u0 >= 0.0 and dc < 25.0:
+		var ps: AudioStreamPlayer3D = N.snd
+		if (u0 < KIT.T_Z0 and u >= KIT.T_Z0) or (u0 < KIT.T_C0 and u >= KIT.T_C0):
+			ps.stream = KIT_ZIPER
+			ps.volume_db = -4.0
+			ps.pitch_scale = 1.25
 			ps.play()
 
 ## manda já, sem esperar os 0,1 s, quando muda o que quem recebe usa para adiantar o boneco: a velocidade a pé
@@ -1076,6 +1126,8 @@ func _send_me() -> void:
 			st["dna"] = 1                           # caído com adrenalina: conta de pé para a equipe (levanta sozinho)
 		if player.using == "adrenalina":
 			st["ad"] = int(clampf(player.use_t / maxf(0.01, player.use_len), 0.0, 1.0) * 1000.0)
+	elif player.using == "socorros" and not player.dead and gun and Engine.get_process_frames() - int(gun._kit_f) <= 2:
+		st["sk"] = int(clampf(player.use_t / maxf(0.01, player.use_len), 0.0, 1.0) * 1000.0)   # Primeiro Socorros (em pé, agachado ou deitado)
 	if int(player.get("tp_n")) > 0:
 		st["tp"] = int(player.tp_n)                 # o jogo me mudou de lugar de propósito (a vigia dos outros sabe)
 	var now_ms := Time.get_ticks_msec()
