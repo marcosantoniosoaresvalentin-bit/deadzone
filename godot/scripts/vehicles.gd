@@ -64,12 +64,17 @@ const AWAKE_GAP := 16.0       # congela só com o jogador além disso (não fica
 const PARK_FAR := 90.0        # helicóptero: desliga o script dele além disso (parado no topo da torre)
 const PARK_NEAR := 70.0
 
+## lugares dos veículos deste mapa (a Ilha usa as listas daqui; o Deserto, as de mapa_perfil.gd)
+var _buggy: Array = BUGGY
 func setup(m) -> void:
 	main = m
 	player = m.player
 	bots = m.bots
 	var ss := get_world_3d().direct_space_state
-	for s in BUGGY:
+	var PERFIL = load("res://scripts/mapa_perfil.gd")
+	var des: bool = PERFIL.deserto()
+	_buggy = PERFIL.BUGGY_DESERTO if des else BUGGY
+	for s in _buggy:
 		var x: float = s[0]
 		var z: float = s[1]
 		var q := PhysicsRayQueryParameters3D.create(Vector3(x, 400, z), Vector3(x, -50, z))
@@ -81,7 +86,7 @@ func setup(m) -> void:
 		b.global_transform = Transform3D(Basis(Vector3.UP, float(s[2])), Vector3(x, y + 0.35, z))
 		list.append(b)
 	var mi := 0
-	for s in BUGGY:
+	for s in _buggy:
 		mi += 1
 		if mi % 2 == 0:
 			continue
@@ -93,7 +98,7 @@ func setup(m) -> void:
 		var h := ss.intersect_ray(q)
 		var y: float = (h.position as Vector3).y if not h.is_empty() else 0.0
 		add_moto(Vector3(x, y, z), yaw)
-	for gp in GLIDERS:
+	for gp in (PERFIL.PLANADORES_DESERTO if des else GLIDERS):
 		var spot := _runway(ss, Vector2(gp[0], gp[1]))
 		if spot.is_empty():
 			continue
@@ -105,9 +110,16 @@ func setup(m) -> void:
 	heli = load("res://scripts/heli.gd").new()
 	heli.vehicles = self
 	add_child(heli)
-	heli.place(HELI_AT + Vector3(0, 0.05, 0), HELI_YAW)
+	if des:
+		# heliponto da Base Escorpião: a altura vem do chão (raio de cima para baixo)
+		var hp: Vector2 = PERFIL.HELI_DESERTO
+		var hh := ss.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(hp.x, 400, hp.y), Vector3(hp.x, -50, hp.y)))
+		var hy: float = (hh.position as Vector3).y if not hh.is_empty() else 60.0
+		heli.place(Vector3(hp.x, hy + 0.05, hp.y), PERFIL.HELI_YAW_DESERTO)
+	else:
+		heli.place(HELI_AT + Vector3(0, 0.05, 0), HELI_YAW)
 	list.append(heli)
-	for r in ROPES:
+	for r in ([] if des else ROPES):
 		var z: float = r[0]
 		var sg: float = r[1]
 		ropes.append({"a": Vector3(ROPE_X, ROPE_Y0, z), "b": Vector3(ROPE_X, ROPE_Y1, z),
@@ -691,7 +703,7 @@ func fuel_init(seed: int) -> void:
 	if lt == null:
 		return
 	var ss := get_world_3d().direct_space_state
-	for s in BUGGY:
+	for s in _buggy:
 		if rng.randf() > GALAO_NEAR:
 			continue
 		# do lado direito do carro, um pouco para trás (a moto fica do outro lado)

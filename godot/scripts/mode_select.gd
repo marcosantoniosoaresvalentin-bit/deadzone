@@ -18,7 +18,8 @@ var root: Control
 var body: Control
 
 const TABS := [
-	["br", "Battle Royale", [["Ilha Zona Morta", "4 km × 4 km", "50 jogadores · cidades, vilas, porto, presídio, hospital e a Ilha Zênite", "map_br"]], [["solo", "Solo"], ["duo", "Dupla"], ["trio", "Trio"], ["squad", "Squad"]]],
+	["br", "Battle Royale", [["Ilha Zona Morta", "4 km × 4 km", "100 jogadores · cidades, vilas, porto, presídio, hospital e a Ilha Zênite", "map_br"],
+		["Deserto Rubro", "2 km × 2 km", "50 jogadores · vila, posto, mina, estação, base militar, cânion e oásis", "map_deserto"]], [["solo", "Solo"], ["duo", "Dupla"], ["trio", "Trio"], ["squad", "Squad"]]],
 	["sq", "Contra Squad", [["Arenas da Ilha", "5 cidades", "Vermelho contra amarelo · arena sorteada a cada rodada · loja · quem vencer 5 rodadas leva", "map_sq"]], [["trio", "Trio"], ["squad", "Squad"]]],
 	["du", "Duelo", [["Pátio de Containers", "30 m × 70 m", "Mano a mano entre os contêineres", "map_du"]], [["1v1", "1 x 1"], ["2v2", "2 x 2"]]],
 	["tr", "Treinamento", [["Campo de Treino", "80 m × 244 m", "Mesas com todas as armas e itens · alvos de 10 a 200 m", "map_tr"],
@@ -79,7 +80,7 @@ func _paint() -> void:
 	card.add_child(im)
 	# mapa que não vem no APK e ainda não foi baixado: escurecido com a nuvem no meio (tocar baixa; um mapa por vez)
 	var breve := tab in Game.MODOS_EM_BREVE       # modo ainda não lançado: só o cartão, com o selo EM BREVE
-	var mid := Baixar.mapa_de(tab) if tab != "tr" and not breve else ""
+	var mid := Baixar.mapa_de(tab, String(m[0])) if tab != "tr" and not breve else ""
 	if mid != "":
 		Nuvem.cobrir(im, [mid], Callable(), true, 130.0)
 	if breve:
@@ -89,6 +90,23 @@ func _paint() -> void:
 		veu.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		card.add_child(veu)
 		_selo(card, Vector2(card.size.x * 0.5 - 180, (card.size.y - 92) * 0.5 - 44), Vector2(360, 88), 54)
+	# Battle Royale: os mapas em cima da foto (Ilha Zona Morta · Deserto Rubro); tocar troca a foto e o mapa
+	if tab == "br" and T[2].size() > 1 and not breve:
+		var mx := 14.0
+		for i in T[2].size():
+			var mb := Button.new()
+			mb.text = T[2][i][0]
+			mb.toggle_mode = true
+			mb.button_pressed = i == map_i
+			mb.position = Vector2(mx, 14)
+			mb.size = Vector2(236, 46)
+			mb.focus_mode = Control.FOCUS_NONE
+			var v: int = i
+			DZUI.com_som(mb, "aba")
+			mb.pressed.connect(func(): map_i = v; _paint())
+			card.add_child(mb)
+			DZUI.cabe(mb, mb.size.x - 10)
+			mx += 244
 	var cap := DZUI.panel(card, Vector2(0, card.size.y - 92), Vector2(card.size.x, 92), Color(0, 0, 0, 0.62), 0, Color(0, 0, 0, 0))
 	DZUI.label(cap, m[0], Vector2(18, 6), 32, Color.WHITE, true)
 	DZUI.label(cap, m[1] + " · " + m[2], Vector2(20, 56), 16, Color(0.85, 0.9, 0.95))

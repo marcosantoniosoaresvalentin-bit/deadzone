@@ -9,9 +9,11 @@ const PLANE_SCENE := "res://assets/vehicles/plane.glb"
 const ALT := 700.0                       # altura do voo (m)
 const SPEED := 90.0                      # m/s
 ## ilha recortada (0.99.183): o avião cruza só a ilha que sobrou, sem ficar voando sobre o mar
-const CENTER := Vector2(-60.0, 60.0)     # meio da terra que sobrou
-const RADIUS := 1350.0                   # raio da ilha (o continente vai até ~1400 m daqui)
-const MARGIN := 200.0                    # começa e termina sobre o mar
+## (o Deserto Rubro, menor, troca estes no setup: mapa_perfil.gd VOO_DESERTO)
+var CENTER := Vector2(-60.0, 60.0)       # meio da terra que sobrou
+var RADIUS := 1350.0                     # raio da ilha (o continente vai até ~1400 m daqui)
+var MARGIN := 200.0                      # começa e termina sobre o mar
+var speed := SPEED                       # velocidade deste voo (o airdrop usa SPEED, supply.gd)
 const OFFSET := 0.30                     # quanto a reta pode passar fora do meio (fração do raio)
 
 var dir := Vector2(0, 1)                 # direção do voo (x, z)
@@ -49,6 +51,13 @@ static func aquecer_mats() -> Array:
 ## sorteia o caminho e põe o jogador dentro
 func setup(p, seed := -1) -> void:
 	player = p
+	var PERFIL = load("res://scripts/mapa_perfil.gd")
+	if PERFIL.deserto():
+		var vd: Dictionary = PERFIL.VOO_DESERTO
+		CENTER = vd.c
+		RADIUS = float(vd.raio)
+		MARGIN = float(vd.margem)
+		speed = float(vd.vel)
 	var rng := RandomNumberGenerator.new()
 	if seed >= 0:
 		rng.seed = seed
@@ -58,7 +67,7 @@ func setup(p, seed := -1) -> void:
 	dir = Vector2(sin(ang), cos(ang))
 	var perp := Vector2(-dir.y, dir.x)
 	start = CENTER - dir * (RADIUS + MARGIN) + perp * rng.randf_range(-OFFSET, OFFSET) * RADIUS
-	total = 2.0 * (RADIUS + MARGIN) / SPEED
+	total = 2.0 * (RADIUS + MARGIN) / speed
 	_build()
 	if player:
 		player_in = true
@@ -76,14 +85,14 @@ func pos() -> Vector3:
 	return pos_at(t)
 
 func pos_at(tt: float) -> Vector3:
-	return Vector3(start.x + dir.x * SPEED * tt, alt, start.y + dir.y * SPEED * tt)
+	return Vector3(start.x + dir.x * speed * tt, alt, start.y + dir.y * speed * tt)
 
 func forward() -> Vector3:
 	return Vector3(dir.x, 0, dir.y)
 
 ## quanto do caminho já passou por cima da ilha (0 = entrando, 1 = saindo)
 func over_island(tt: float) -> float:
-	var p := Vector2(start.x + dir.x * SPEED * tt, start.y + dir.y * SPEED * tt)
+	var p := Vector2(start.x + dir.x * speed * tt, start.y + dir.y * speed * tt)
 	return clampf(((p - CENTER).dot(dir) + RADIUS) / (2.0 * RADIUS), 0.0, 1.0)
 
 func _build() -> void:

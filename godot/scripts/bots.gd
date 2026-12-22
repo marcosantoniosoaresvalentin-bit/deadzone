@@ -12,7 +12,7 @@ extends Node3D
 
 const DZChute = preload("res://scripts/chute.gd")
 const DZSteps = preload("res://scripts/steps.gd")
-const ZONA_C := Vector2(-19.0, -31.0)     # centro da ilha (o mesmo CENTER de zone.gd)
+var ZONA_C: Vector2 = preload("res://scripts/mapa_perfil.gd").centro()     # centro do mapa (o mesmo CENTER de zone.gd)
 const DZItems = preload("res://scripts/items.gd")
 const HOLD = preload("res://scripts/hold.gd")
 const DZModels = preload("res://scripts/models.gd")
@@ -249,7 +249,7 @@ func spawn_in_plane(n: int, d, seed := -1) -> void:
 			var side := Vector2(-d.dir.y, d.dir.x) * rng.randf_range(-520, 520)
 			var fw: Vector2 = d.dir * rng.randf_range(20, 300)
 			var land := Vector2(p.x, p.z) + side + fw
-			if (DZSteps.code_at(land.x, land.y) & 15) != 12:
+			if DZSteps.terra(land.x, land.y):
 				b.tj = tt
 				b.land = land
 				break
@@ -259,7 +259,7 @@ func spawn_in_plane(n: int, d, seed := -1) -> void:
 			b.land = Vector2(p2.x, p2.z)
 			# nunca no mar (ilha menor): anda na direção do centro da ilha até a terra (sem sortear nada a mais)
 			for i in 60:
-				if (DZSteps.code_at(b.land.x, b.land.y) & 15) != 12:
+				if DZSteps.terra(b.land.x, b.land.y):
 					break
 				b.land = b.land.move_toward(ZONA_C, 40.0)
 		b.open_h = rng.randf_range(120.0, 220.0)
@@ -1133,7 +1133,7 @@ func _next_spot(b: Dictionary, p: Vector2) -> Vector2:
 			if tv.distance_to(p) > 250.0:
 				tv = p + (tv - p).normalized() * 250.0
 			for tries in 6:
-				if (DZSteps.code_at(tv.x, tv.y) & 15) != 12:
+				if DZSteps.terra(tv.x, tv.y):
 					break
 				tv = pp + (tv - pp) * 0.5
 			return tv
@@ -1165,7 +1165,7 @@ func _next_spot(b: Dictionary, p: Vector2) -> Vector2:
 			if tgt.distance_to(c) > r * 0.75:
 				tgt = c + (tgt - c).normalized() * r * 0.6
 	for tries in 6:
-		if (DZSteps.code_at(tgt.x, tgt.y) & 15) != 12:
+		if DZSteps.terra(tgt.x, tgt.y):
 			break
 		tgt = p + (tgt - p) * 0.5
 	return tgt

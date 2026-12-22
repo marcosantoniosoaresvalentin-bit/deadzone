@@ -13,7 +13,7 @@ const YEL := Color(1.0, 0.79, 0.2)
 const INK := Color("1a1405")
 const GREEN := Color(0.4, 0.86, 0.48)
 const GREY := Color(0.68, 0.7, 0.75)
-const MODOS_MAPA := {"mapa:ilha": "Ranqueada · Normal · Contra Squad · Duelo"}
+const MODOS_MAPA := {"mapa:ilha": "Ranqueada · Normal · Contra Squad · Duelo", "mapa:deserto": "Clássico · Ranqueada · 50 jogadores"}
 
 var lobby
 var root: Control

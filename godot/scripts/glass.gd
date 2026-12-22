@@ -55,8 +55,11 @@ func _faixa(mi: GeometryInstance3D) -> void:
 func setup(world: Node3D, p) -> void:
 	var t0 := Time.get_ticks_msec()
 	player = p
-	mats = [load("res://map/mats/m_13.tres"), load("res://map/mats/m_52.tres")]
-	var res: Resource = load("res://map/glass.res")
+	var PERFIL = load("res://scripts/mapa_perfil.gd")
+	mats = []
+	for mp in PERFIL.mats_vidro():
+		mats.append(load(mp))
+	var res: Resource = load(PERFIL.pasta() + "glass.res")
 	if res == null:
 		return
 	V = res.get_meta("v", PackedVector3Array())

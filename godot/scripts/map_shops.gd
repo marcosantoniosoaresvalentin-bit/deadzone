@@ -99,14 +99,20 @@ func _place(rng: RandomNumberGenerator) -> void:
 	var zn = main.get("zone")
 	if zn and (zn._centers as Array).size() > 4:
 		zc = zn._centers[4]
+	# o Deserto Rubro (menor) tem os lugares dele, menos lojinhas e uma folga menor da zona final (mapa_perfil.gd)
+	var PERFIL = load("res://scripts/mapa_perfil.gd")
+	var des: bool = PERFIL.deserto()
+	var spots: Array = PERFIL.LOJAS_DESERTO if des else SPOTS
+	var n_shops: int = PERFIL.LOJAS_N_DESERTO if des else N_SHOPS
+	var longe: float = PERFIL.LOJAS_LONGE_DESERTO if des else 245.0
 	var cand := []
-	for s in SPOTS:
-		if Vector2(s[0], s[2]).distance_to(zc) > 245.0:
+	for s in spots:
+		if Vector2(s[0], s[2]).distance_to(zc) > longe:
 			cand.append(s)
 	var pick := []
 	if cand.size() > 0:
 		pick.append(cand.pop_at(rng.randi() % cand.size()))
-	while pick.size() < N_SHOPS and cand.size() > 0:
+	while pick.size() < n_shops and cand.size() > 0:
 		var best := 0
 		var bd := -1.0
 		for i in cand.size():

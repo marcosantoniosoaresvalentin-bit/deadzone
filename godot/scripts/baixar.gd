@@ -30,7 +30,7 @@ const MAN := "conteudo.json"
 const MAN_SERVIDOR := "conteudo2.json"
 const DIR := "user://conteudo"
 const MAPAS := {"br": "mapa:ilha", "sq": "mapa:ilha", "du": "mapa:ilha"}    # aba do modo -> mapa (treino: no APK)
-const NOME_MAPA := {"mapa:ilha": "Ilha Zona Morta"}
+const NOME_MAPA := {"mapa:ilha": "Ilha Zona Morta", "mapa:deserto": "Deserto Rubro"}
 const SELO_V := 1                    # versão do selo (estado.json e manifesto): trocar a chave = subir (sem ban)
 ## o que um pacote de conteúdo nunca leva (código e configuração do jogo): tools/conteudo_tool.gd deixa no APK
 const PROIBIDOS := ["gd", "gdc", "gde", "cs", "gdextension", "so", "dll", "dylib", "jar", "dex"]
@@ -212,7 +212,14 @@ static func baixado(id: String) -> int:
 	return 0
 
 ## mapa que o modo precisa ("" = vem no APK)
-static func mapa_de(tab: String) -> String:
+## pacote do mapa de um modo; no Battle Royale depende do mapa escolhido (Ilha ou Deserto Rubro, mapa_perfil.gd).
+## mapa vazio = o escolhido agora (Game.sel.map)
+static func mapa_de(tab: String, mapa := "") -> String:
+	if tab == "br":
+		var PERFIL = load("res://scripts/mapa_perfil.gd")
+		var m := mapa if mapa != "" else String(Game.sel.get("map", ""))
+		if PERFIL.de(tab, m) == "deserto":
+			return PERFIL.PACOTE_DESERTO
 	return String(MAPAS.get(tab, ""))
 
 static func nome_mapa(id: String) -> String:

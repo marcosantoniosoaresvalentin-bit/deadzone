@@ -5,14 +5,21 @@ class_name DZMap
 extends Node3D
 
 const TILES_LIST := "res://map/tiles.json"
+## o mapa da partida (a Ilha ou o Deserto Rubro) vem do perfil (mapa_perfil.gd): a pasta dele tem o mesmo formato
+const PERFIL = preload("res://scripts/mapa_perfil.gd")
 
 ## todos os blocos (o carregamento da partida já pede todos em segundo plano)
 static func tile_paths() -> Array:
 	var out := []
-	if not FileAccess.file_exists(TILES_LIST):
+	var pasta := PERFIL.pasta()
+	var lista := pasta + "tiles.json"
+	if not FileAccess.file_exists(lista):
 		return out
-	for k in JSON.parse_string(FileAccess.get_file_as_string(TILES_LIST)):
-		out.append("res://map/tiles/t_%s.scn" % k)
+	var ks = JSON.parse_string(FileAccess.get_file_as_string(lista))
+	if not (ks is Array):
+		return out
+	for k in ks:
+		out.append(pasta + "tiles/t_%s.scn" % k)
 	return out
 
 ## blocos já montados pela tela de carregamento (fora do mundo, poucos por quadro): caminho -> bloco (null: não deu,
@@ -23,6 +30,7 @@ static var prontos := {}
 ## já estão prontos
 static func preparar(ms: float) -> int:
 	var t0 := Time.get_ticks_usec()
+	_so_do_mapa()
 	for p in tile_paths():
 		if prontos.has(p):
 			continue
@@ -40,6 +48,16 @@ static func preparar(ms: float) -> int:
 			break
 	return prontos.size()
 
+## blocos montados para o outro mapa (trocou de mapa entre uma tela e outra) são apagados
+static func _so_do_mapa() -> void:
+	var pasta := PERFIL.pasta()
+	for p in prontos.keys():
+		if not String(p).begins_with(pasta):
+			var t = prontos[p]
+			if is_instance_valid(t):
+				(t as Node).free()
+			prontos.erase(p)
+
 ## saiu antes de a partida começar: os blocos montados fora do mundo são apagados (senão ficam soltos na memória)
 static func descartar_prontos() -> void:
 	for t in prontos.values():
@@ -50,6 +68,7 @@ static func descartar_prontos() -> void:
 ## trees: árvores (scripts/arvores.gd) só no clássico/ranqueado; o Contra Squad usa o mapa sem elas
 ## Os detalhes dos prédios e as malhas de sombra entram e saem da memória por setor (scripts/setores.gd).
 func build(trees := true) -> void:
+	_so_do_mapa()
 	var setores: Node = load("res://scripts/setores.gd").new()
 	setores.name = "Setores"
 	for p in tile_paths():
@@ -64,8 +83,11 @@ func build(trees := true) -> void:
 			setores.registra(t, p)
 	prontos.clear()
 	add_child(setores)
-	_sea()
 	_ramps()
+	if PERFIL.deserto():
+		_deserto_longe()          # sem mar: chão de areia até o horizonte e o piso de segurança embaixo
+		return
+	_sea()
 	add_child(load("res://scripts/base_militar.gd").new())
 	if trees and Game.sel.get("tab", "br") != "sq":
 		var t: Node3D = load("res://scripts/arvores.gd").new()
@@ -95,7 +117,7 @@ static func _two_sided(t: Node) -> void:
 const RAMP_NARROW := 1.0
 const GUIDE_GAP := 0.41      # da linha do meio da escada até a face de dentro da guia (corpo: raio 0,35)
 func _ramps() -> void:
-	const RAMPS := "res://map/ramps.json"
+	var RAMPS := PERFIL.pasta() + "ramps.json"
 	if not FileAccess.file_exists(RAMPS):
 		return
 	var L = JSON.parse_string(FileAccess.get_file_as_string(RAMPS))
@@ -217,6 +239,90 @@ func _sea() -> void:
 	floor.add_child(cs)
 	floor.position.y = -14.05
 	add_child(floor)
+
+## DESERTO RUBRO: o mapa acaba nas montanhas da borda (até 1280 m do meio). Para fora, uma "saia" de serras que
+## começa na altura exata da beirada (map_deserto/borda.json, tools/deserto/chao.py) e vai baixando até uma planície
+## de areia no horizonte: lá do alto do avião não aparece o fim do mundo. Malha única, barata (cor por vértice, sem
+## textura, sem sombra) e embaixo de tudo um piso invisível (ninguém cai para fora do mapa).
+## anel: [escala do quadrado da borda, quanto da altura da beirada fica, altura de base, ondulação]
+const SAIA := [[1.0, 1.0, 0.0, 0.0], [1.06, 0.85, 22.0, 14.0], [1.25, 0.45, 70.0, 38.0], [1.8, 0.15, 95.0, 45.0],
+	[3.2, 0.0, 78.0, 25.0], [9.0, 0.0, 58.0, 0.0]]
+func _deserto_longe() -> void:
+	var bp := PERFIL.pasta() + "borda.json"
+	var B = JSON.parse_string(FileAccess.get_file_as_string(bp)) if FileAccess.file_exists(bp) else null
+	if B is Dictionary and (B.get("p") is Array) and (B.get("h") is Array) and (B.p as Array).size() == (B.h as Array).size():
+		var P: Array = B.p
+		var Hs: Array = B.h
+		var n := P.size()
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var areia := Color(0.74, 0.62, 0.47)
+		var rocha := Color(0.58, 0.45, 0.35)
+		var rings: Array = []
+		for r in SAIA.size():
+			var ring := PackedVector3Array()
+			var cols := PackedColorArray()
+			var sc: float = SAIA[r][0]
+			# a altura da beirada vai sendo alisada de anel em anel: os picos da borda não viram cristas compridas em
+			# leque (de cima do avião apareciam como faixas no horizonte)
+			var hr := _suave(Hs, [0, 2, 6, 16, 24, 24][mini(r, 5)])
+			for i in n:
+				var x: float = float(P[i][0]) * sc
+				var z: float = float(P[i][1]) * sc
+				var hb: float = hr[i]
+				var a := atan2(z, x)
+				var ond: float = float(SAIA[r][3]) * (0.6 * sin(a * 5.0 + r * 1.7) + 0.4 * sin(a * 11.0 + r * 0.6))
+				var y: float = hb * float(SAIA[r][1]) + float(SAIA[r][2]) * (1.0 - float(SAIA[r][1])) + ond
+				if r == 0:
+					y = hb - 0.4                # encosta embaixo da beirada do terreno (sem fresta)
+				ring.append(Vector3(x, y, z))
+				cols.append(areia.lerp(rocha, clampf((y - 60.0) / 120.0, 0.0, 1.0)))
+			rings.append([ring, cols])
+		for r in SAIA.size() - 1:
+			var a0: PackedVector3Array = rings[r][0]
+			var c0: PackedColorArray = rings[r][1]
+			var a1: PackedVector3Array = rings[r + 1][0]
+			var c1: PackedColorArray = rings[r + 1][1]
+			for i in n:
+				var k := (i + 1) % n
+				for v in [[a0[i], c0[i]], [a1[i], c1[i]], [a1[k], c1[k]], [a0[i], c0[i]], [a1[k], c1[k]], [a0[k], c0[k]]]:
+					st.set_color(v[1])
+					st.add_vertex(v[0])
+		st.generate_normals()
+		var m := StandardMaterial3D.new()
+		m.vertex_color_use_as_albedo = true
+		m.roughness = 1.0
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX
+		var mi := MeshInstance3D.new()
+		mi.name = "saia"
+		mi.mesh = st.commit()
+		mi.material_override = m
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mi)
+	var floor := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	cs.shape = WorldBoundaryShape3D.new()
+	floor.add_child(cs)
+	floor.position.y = 10.0
+	add_child(floor)
+
+## média móvel circular (w pontos para cada lado) das alturas da beirada
+static func _suave(h: Array, w: int) -> PackedFloat32Array:
+	var n := h.size()
+	var out := PackedFloat32Array()
+	out.resize(n)
+	if w <= 0 or n == 0:
+		for i in n:
+			out[i] = float(h[i])
+		return out
+	var s := 0.0
+	for d in range(-w, w + 1):
+		s += float(h[(d + n) % n])
+	for i in n:
+		out[i] = s / float(2 * w + 1)
+		s += float(h[(i + w + 1) % n]) - float(h[(i - w + n) % n])
+	return out
 
 ## altura do chão (terreno, rua, telhado) num ponto: raio de cima para baixo
 var _gq: PhysicsRayQueryParameters3D = null      # um só, reaproveitado (antes: um objeto novo a cada chamada)

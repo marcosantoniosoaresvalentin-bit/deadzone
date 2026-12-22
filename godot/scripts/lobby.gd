@@ -990,7 +990,7 @@ func _team_go(d: Dictionary) -> void:
 		DZUI.som("negado")
 		Nuvem.aviso(self, Game.t("A equipe começou a partida, mas o dono está com outra versão do jogo. Quem estiver com a versão antiga precisa fechar e abrir o jogo para atualizar."))
 		return
-	var mp := Baixar.mapa_de(String(d.get("tab", Game.sel.tab)))
+	var mp := Baixar.mapa_de(String(d.get("tab", Game.sel.tab)), String(d.get("map", Game.sel.map)))
 	if mp != "" and not Baixar.ok(mp):
 		# sem o mapa não dá para entrar: fica no saguão e avisa (o dono já tinha sido avisado de quem não tem)
 		_sem_mapa(mp, Game.t("A equipe começou a partida, mas você ainda não baixou o mapa %s.") % Baixar.nome_mapa(mp))

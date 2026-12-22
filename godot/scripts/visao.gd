@@ -131,7 +131,8 @@ func aplicar() -> void:
 	var sky: ShaderMaterial = main.sky_mat
 	if sky and sky.get_shader_parameter("nuvens") != q:
 		sky.set_shader_parameter("nuvens", q)       # mudar o céu refaz a luz ambiente: só quando muda
-	var terr = load("res://map/mats/terrain.tres") if ResourceLoader.exists("res://map/mats/terrain.tres") else null
+	var mt: String = load("res://scripts/mapa_perfil.gd").mat_terreno()
+	var terr = load(mt) if ResourceLoader.exists(mt) else null
 	if terr is ShaderMaterial:
 		(terr as ShaderMaterial).set_shader_parameter("lite", q == 0)
 		(terr as ShaderMaterial).set_shader_parameter("hi", q == 2)

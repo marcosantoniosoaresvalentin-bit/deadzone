@@ -11,7 +11,8 @@ var training := false
 var cs := false               # Contra Squad (contra.gd)
 var contra: Node3D
 var net                      # Vila de Treino online (net.gd)
-const SPAWN := Vector2(250, -400)   # Nova Esperança
+var SPAWN := Vector2(250, -400)     # Nova Esperança (o Deserto troca: mapa_perfil.gd)
+const PERFIL = preload("res://scripts/mapa_perfil.gd")
 var player: DZPlayer
 var bots: DZBots
 var hud: DZHud
@@ -24,7 +25,7 @@ var doors: Node3D            # portas do mapa (doors.gd)
 var glass: Node3D            # vidro das janelas (glass.gd)
 var visao: Node              # qualidade, distâncias de desenho e qualidade automática (visao.gd)
 var zone: Node3D             # zona segura (zone.gd)
-const BOTS_N := 99           # 99 bots + você = 100
+var BOTS_N := 99             # 99 bots + você = 100 (Deserto Rubro: 49 + você = 50)
 var match_t := 0.0           # tempo de partida
 var alive_t := 0.0           # quanto tempo você ficou vivo
 var driven := 0.0            # distância dirigindo/pilotando (missões)
@@ -66,6 +67,10 @@ func _ready() -> void:
 	DIST.q = Game.quality()
 	DIST.nivel = 0
 	DIST.no_ar = false
+	# mapa da partida (Ilha ou Deserto Rubro): tudo daqui para frente pergunta ao perfil
+	PERFIL.definir()
+	SPAWN = PERFIL.spawn()
+	BOTS_N = PERFIL.jogadores() - 1
 	_environment()
 	# volta para a partida que fechou no meio (net_ui.gd CONTINUAR; --volta no computador): a mesma partida, do ponto
 	# em que o jogador estava (partida_viva.gd)
@@ -106,6 +111,12 @@ func _ready() -> void:
 	world.build()
 	get_tree().create_timer(30.0).timeout.connect(_mundo_seguro)
 	player = DZPlayer.new()
+	if PERFIL.deserto():
+		# vento do paraquedas: leva de volta para dentro do mapa longe do meio ou sobre as montanhas da borda
+		player.ISLAND_C = PERFIL.centro()
+		player.ISLAND_R = PERFIL.raio()
+		player.MAR_Y0 = 60.0
+		player.MAR_ALT = 240.0
 	add_child(player)
 	player.global_position = Vector3(SPAWN.x, 120.0, SPAWN.y)
 	bots = DZBots.new()
@@ -541,6 +552,8 @@ func _environment() -> void:
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.directional_shadow_blend_splits = true
 	add_child(sun)
+	if PERFIL.deserto():
+		PERFIL.ambiente(sm, env, sun)
 
 ## (a visão do ar e os objetos escondidos lá no alto ficam em visao.gd)
 func _process_dz(_dt: float) -> void:

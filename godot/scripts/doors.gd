@@ -76,9 +76,10 @@ func aplicar_dist() -> void:
 func setup(world: Node3D, p) -> void:
 	var t0 := Time.get_ticks_msec()
 	player = p
-	m_door = load("res://map/mats/m_0.tres")
-	m_knob = load("res://map/mats/m_1.tres")
-	var res: Resource = load("res://map/doors.res")
+	var PERFIL = load("res://scripts/mapa_perfil.gd")
+	m_door = load(PERFIL.mat_porta())
+	m_knob = load(PERFIL.mat_macaneta())
+	var res: Resource = load(PERFIL.pasta() + "doors.res")
 	if res == null:
 		return
 	var a: PackedFloat32Array = res.get_meta("d", PackedFloat32Array())

@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://bx0ojlgvs331s"
+path="res://.godot/imported/chao.png-98d5884118dd5305bbf6a706d1cf77eb.image"
+
+[deps]
+
+source_file="res://map_deserto/chao.png"
+dest_files=["res://.godot/imported/chao.png-98d5884118dd5305bbf6a706d1cf77eb.image"]
+
+[params]
+

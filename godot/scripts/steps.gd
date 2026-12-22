@@ -9,11 +9,16 @@ extends RefCounted
 const MAP := "res://map/chao.png"
 const CELL := 2.0
 const ORG := -2048.0
+## Deserto Rubro (mapa_perfil.gd): o mesmo formato, 2,56 km de lado; 13 = montanhas de fora da área de jogo
+const MAP_DESERTO := "res://map_deserto/chao.png"
+const ORG_DESERTO := -1280.0
+const PERFIL = preload("res://scripts/mapa_perfil.gd")
 const NAMES := {1: "duro", 2: "duro", 3: "piso", 4: "madeira", 5: "metal", 6: "grama", 8: "grama", 9: "terra",
-	10: "cascalho", 11: "areia", 12: "agua"}
+	10: "cascalho", 11: "areia", 12: "agua", 13: "cascalho"}
 const COUNT := {"duro": 9, "piso": 9, "madeira": 9, "metal": 8, "grama": 9, "terra": 8, "cascalho": 10,
 	"areia": 8, "agua": 7, "roupa": 3}
 static var _img: Image
+static var _img_de := ""      # de que mapa é a imagem guardada (a partida seguinte pode ser no outro)
 static var arena := false     # campo/Vila de Treino: chão de concreto no y = 0 (lá não tem mar nem o mapa da ilha)
 static var kind_fn: Callable  # ilha de espera: ela mesma diz o chão (space, pé, exclude) -> tipo
 static var _snd := {}
@@ -41,20 +46,35 @@ static func pick(kind: String) -> AudioStream:
 	return L[k]
 
 static func code_at(x: float, z: float) -> int:
+	var des := PERFIL.deserto()
+	var mp := MAP_DESERTO if des else MAP
+	if _img_de != mp:
+		_img = null
+		_img_de = mp
 	if _img == null or _img.is_empty():
-		# o mapa da ilha é baixado dentro do jogo (scripts/baixar.gd): sem ele, não guarda o "vazio" e tenta de
-		# novo depois (baixou no meio da sessão, a próxima partida já acha o chão)
-		if not ResourceLoader.exists(MAP):
+		# o mapa é baixado dentro do jogo (scripts/baixar.gd): sem ele, não guarda o "vazio" e tenta de novo depois
+		# (baixou no meio da sessão, a próxima partida já acha o chão)
+		if not ResourceLoader.exists(mp):
 			return 0
-		var res = load(MAP)
+		var res = load(mp)
 		_img = res if res is Image else Image.new()
 		if _img.is_empty():
 			return 0
-	var px := int(floor((x - ORG) / CELL))
-	var pz := int(floor((z - ORG) / CELL))
+	var org := ORG_DESERTO if des else ORG
+	var px := int(floor((x - org) / CELL))
+	var pz := int(floor((z - org) / CELL))
 	if px < 0 or pz < 0 or px >= _img.get_width() or pz >= _img.get_height():
-		return 12
+		return 13 if des else 12
 	return int(round(_img.get_pixel(px, pz).r * 255.0))
+
+## chão firme para pousar / a zona terminar (nem mar, nem lago, nem as montanhas de fora da área de jogo)
+static func terra(x: float, z: float) -> bool:
+	var c := code_at(x, z) & 15
+	return c != 12 and c != 13
+
+## "mar" do mapa: a água funda da Ilha; no Deserto, as montanhas de fora da área de jogo (o lago é raso)
+static func mar(x: float, z: float) -> bool:
+	return (code_at(x, z) & 15) == PERFIL.codigo_mar()
 
 ## tipo de chão embaixo do ponto "p" (pés do personagem)
 static func kind_at(space: PhysicsDirectSpaceState3D, p: Vector3, exclude: Array) -> String:

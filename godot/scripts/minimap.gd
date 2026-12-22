@@ -10,7 +10,7 @@ extends Control
 
 const HL := preload("res://scripts/hud_layout.gd")
 const TEX := "res://assets/ui/mapa_ilha.jpg"
-const HALF := 2100.0                       # a imagem cobre de -2100 a 2100 m em x e z (norte = -Z em cima)
+var HALF := 2100.0                         # a imagem cobre de -2100 a 2100 m em x e z (norte = -Z em cima); Deserto: 1280
 const MINI := 210.0                        # tamanho do minimapa na tela
 const MINI_R := 320.0                      # metros do centro até a borda do minimapa
 var POS := Vector2(16, 12)                 # canto de cima à direita (calculado com o tamanho da tela)
@@ -18,7 +18,7 @@ const TL := Vector2(16, 72)                # lista da equipe: canto de cima à e
 const ROW_H := 36.0
 const YEL := Color(1.0, 0.79, 0.2)
 const NUM_COL := [Color(1.0, 0.79, 0.2), Color(0.35, 0.7, 1.0), Color(0.45, 0.88, 0.45), Color(1.0, 0.55, 0.25)]
-const PLACES := [
+var PLACES := [
 	["Nova Esperança", 250, -420], ["Vila Serena", -150, 780], ["Cerro Azul", 854, 737], ["Zênite", -1535, 420],
 	["Monte Alto", 780, 120], ["Recanto", -922, 235], ["São Jorge", -620, -620], ["Rio Claro", -180, 240],
 	["Lagoa Seca", 654, -471], ["Campo Belo", -760, -137], ["Base Militar", -145, -1018], ["Escola", 420, 520],
@@ -56,6 +56,15 @@ func setup(p, m, h) -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tex = load(TEX)
+	var PERFIL = load("res://scripts/mapa_perfil.gd")
+	if PERFIL.deserto():
+		# Deserto Rubro: a foto de cima dele (fica no APK, como a da ilha) e os lugares dele
+		if ResourceLoader.exists(PERFIL.MINI_TEX_DESERTO):
+			tex = load(PERFIL.MINI_TEX_DESERTO)
+		HALF = PERFIL.MINI_HALF_DESERTO
+		PLACES = []
+		for l in PERFIL.LUGARES_DESERTO:
+			PLACES.append([l[0], l[1], l[2]])
 	_pin = load("res://assets/icons/hud/pin.svg")
 	_cart = load("res://assets/icons/hud/cart.svg")
 	font = Game.font_body if Game.font_body else ThemeDB.fallback_font
@@ -93,7 +102,7 @@ func relayout(L: Dictionary) -> void:
 
 # ---------------- coordenadas ----------------
 ## mundo (x, z) -> fração da imagem (0..1)
-static func uv(x: float, z: float) -> Vector2:
+func uv(x: float, z: float) -> Vector2:
 	return Vector2((x + HALF) / (HALF * 2.0), (z + HALF) / (HALF * 2.0))
 
 func _big_rect() -> Rect2:

@@ -4,7 +4,10 @@
 extends Node3D
 
 const DZSteps = preload("res://scripts/steps.gd")
-const CENTER := Vector2(-19.0, -31.0)        # centro da ilha
+const CENTER0 := Vector2(-19.0, -31.0)       # centro da ilha
+const PERFIL = preload("res://scripts/mapa_perfil.gd")
+var CENTER := CENTER0                         # centro do mapa (o Deserto troca no setup: mapa_perfil.gd)
+var FINAL_R := 800.0                          # a zona final cai até esta distância do centro
 ## valores do Battle Royale (o Contra Squad troca por uma arena pequena: arena())
 var R0 := 1790.0                              # antes de começar: cobre a ilha toda
 # ilha menor (0.99.183, bordas vazias cortadas): o 1º círculo aperta mais (1210 -> 1050 m, a mesma pressão de antes
@@ -18,11 +21,11 @@ var DPS := [1.5, 2.7, 3.9, 5.1, 6.3, 8.0, 10.0]           # vida por segundo for
 
 var t := 0.0
 var radius := R0
-var center := CENTER
+var center := CENTER0
 var phase := 0               # 0..5 fases (a 6ª fecha até sumir), 6 = acabou
 var closing := false
 var left := 0.0              # segundos até a próxima mudança (espera ou fechamento)
-var final_pt := CENTER
+var final_pt := CENTER0
 var _centers: Array = []     # centro de cada fase (0 = começo)
 var mseed := 0               # semente usada (lojas do mapa, map_shops.gd)
 var _wall: MeshInstance3D
@@ -35,10 +38,22 @@ func setup(seed := -1) -> void:
 	else:
 		rng.randomize()
 	mseed = int(rng.seed & 0x3fffffff)
+	if PERFIL.deserto():
+		var zd: Dictionary = PERFIL.ZONA_DESERTO
+		CENTER = zd.c
+		R0 = float(zd.r0)
+		FINAL_R = float(zd.final_r)
+		START = float(zd.start)
+		RADII = (zd.radii as Array).duplicate()
+		WAIT = (zd.wait as Array).duplicate()
+		SHRINK = (zd.shrink as Array).duplicate()
+		radius = R0
+		center = CENTER
+		final_pt = CENTER
 	# zona final em terra, longe da beira: sorteia até achar chão
 	for tries in 200:
 		var a := rng.randf() * TAU
-		var d := sqrt(rng.randf()) * 800.0
+		var d := sqrt(rng.randf()) * FINAL_R
 		var p := CENTER + Vector2(cos(a), sin(a)) * d
 		if _land(p) and _land(p + Vector2(60, 0)) and _land(p - Vector2(60, 0)) and _land(p + Vector2(0, 60)) and _land(p - Vector2(0, 60)):
 			final_pt = p
@@ -52,7 +67,7 @@ func setup(seed := -1) -> void:
 	_update()
 
 static func _land(p: Vector2) -> bool:
-	return (DZSteps.code_at(p.x, p.y) & 15) != 12
+	return DZSteps.terra(p.x, p.y)
 
 func _build_wall() -> void:
 	_wall = MeshInstance3D.new()

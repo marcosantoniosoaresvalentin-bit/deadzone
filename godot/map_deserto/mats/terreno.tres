@@ -1,0 +1,18 @@
+[gd_resource type="ShaderMaterial" load_steps=8 format=3]
+
+[ext_resource type="Shader" path="res://map_deserto/shaders/terreno.gdshader" id="1"]
+[ext_resource type="Texture2D" path="res://map_deserto/tex/chao_seco.png" id="2"]
+[ext_resource type="Texture2D" path="res://map_deserto/tex/chao_areia.png" id="3"]
+[ext_resource type="Texture2D" path="res://map_deserto/tex/chao_rocha.png" id="4"]
+[ext_resource type="Texture2D" path="res://map_deserto/tex/chao_barro.png" id="5"]
+[ext_resource type="Texture2D" path="res://map_deserto/tex/chao_terra.png" id="6"]
+[ext_resource type="Texture2D" path="res://map_deserto/tex/chao_camadas.png" id="7"]
+
+[resource]
+shader = ExtResource("1")
+shader_parameter/t_seco = ExtResource("2")
+shader_parameter/t_areia = ExtResource("3")
+shader_parameter/t_rocha = ExtResource("4")
+shader_parameter/t_barro = ExtResource("5")
+shader_parameter/t_terra = ExtResource("6")
+shader_parameter/t_camadas = ExtResource("7")

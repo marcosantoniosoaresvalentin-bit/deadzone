@@ -52,8 +52,10 @@ const CHUTE_SLOW := 3.5     # analógico para trás: freia (desce devagar, quase
 const CHUTE_H := 10.0       # andando para a frente de paraquedas com o analógico solto
 const CHUTE_FAST := 22.0    # analógico para a frente
 const CHUTE_BRAKE := 3.5    # analógico para trás
-const ISLAND_C := Vector2(-19.0, -31.0)    # centro da ilha
-const ISLAND_R := 1700.0
+var ISLAND_C := Vector2(-19.0, -31.0)      # centro da ilha (o Deserto troca: main.gd, mapa_perfil.gd)
+var ISLAND_R := 1700.0
+var MAR_Y0 := 0.0                           # altura do "mar" do mapa e quanto acima dele o vento empurra (o Deserto:
+var MAR_ALT := 160.0                        # montanhas da borda, 60 m + 240 m)
 const DZPoses = preload("res://scripts/poses.gd")
 const DZSteps = preload("res://scripts/steps.gd")
 const DZAuto = preload("res://scripts/autopick.gd")
@@ -1105,12 +1107,12 @@ func _keep_off_sea() -> void:
 	var p := global_position
 	var hv := Vector3(velocity.x, 0, velocity.z)
 	var ahead := p + hv * 1.5
-	var sea_here := (DZSteps.code_at(p.x, p.z) & 15) == 12
-	var sea_ahead := (DZSteps.code_at(ahead.x, ahead.z) & 15) == 12
+	var sea_here := DZSteps.mar(p.x, p.z)
+	var sea_ahead := DZSteps.mar(ahead.x, ahead.z)
 	var far := Vector2(p.x - ISLAND_C.x, p.z - ISLAND_C.y).length() > ISLAND_R
-	if far or ((sea_here or sea_ahead) and p.y < 160.0):
+	if far or ((sea_here or sea_ahead) and p.y < MAR_Y0 + MAR_ALT):
 		var to := Vector3(ISLAND_C.x - p.x, 0, ISLAND_C.y - p.z).normalized()
-		var k := clampf(1.0 - p.y / 160.0, 0.15, 1.0) if not far else 1.0
+		var k := clampf(1.0 - (p.y - MAR_Y0) / MAR_ALT, 0.15, 1.0) if not far else 1.0
 		velocity.x = lerpf(velocity.x, to.x * 16.0, 0.06 * k)
 		velocity.z = lerpf(velocity.z, to.z * 16.0, 0.06 * k)
 	if p.y < -0.4 and not DZSteps.arena:
@@ -1122,7 +1124,7 @@ func _to_beach() -> void:
 	var p := Vector2(global_position.x, global_position.z)
 	var to := (ISLAND_C - p).normalized()
 	for i in 400:
-		if (DZSteps.code_at(p.x, p.y) & 15) != 12:
+		if not DZSteps.mar(p.x, p.y):
 			break
 		p += to * 8.0
 	var q := PhysicsRayQueryParameters3D.create(Vector3(p.x, 400, p.y), Vector3(p.x, -40, p.y))

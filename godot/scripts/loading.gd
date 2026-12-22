@@ -27,6 +27,8 @@ func _ready() -> void:
 	var bx = load("res://scripts/baixar.gd")
 	bx.pausar(true)                   # na partida não baixa nada (a internet e o processador ficam para o jogo)
 	visit = Game.island_visit()
+	# mapa da partida (Ilha ou Deserto Rubro, mapa_perfil.gd): os blocos pedidos aqui são os dele
+	load("res://scripts/mapa_perfil.gd").definir()
 	# o mapa da partida não está no celular (não baixou ainda): volta para o saguão (lá aparece o aviso)
 	var mp: String = "" if visit else String(bx.mapa_de(String(Game.sel.tab)))
 	if mp != "" and not bx.ok(mp):

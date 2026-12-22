@@ -138,8 +138,9 @@ func _extras() -> Array:
 	if main.get("shields") != null:
 		out.append_array(load("res://scripts/shield.gd").aquecer_mats())
 	# tábuas da porta quebrada: o material das portas, que no resto do jogo só é desenhado em multimesh
-	if ResourceLoader.exists("res://map/mats/m_0.tres"):
-		out.append(load("res://map/mats/m_0.tres"))
+	var porta: String = load("res://scripts/mapa_perfil.gd").mat_porta()
+	if ResourceLoader.exists(porta):
+		out.append(load(porta))
 	return out
 
 ## as camadas que os setores do mapa tiram e põem (detalhes dos prédios, malhas de sombra)

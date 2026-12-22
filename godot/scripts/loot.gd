@@ -60,12 +60,15 @@ func setup_empty(p: Node3D) -> void:
 	player = p
 	_warm_all()
 
+const PERFIL = preload("res://scripts/mapa_perfil.gd")
 func setup(p: Node3D, seed := -1) -> void:
 	player = p
-	var res: Resource = load("res://map/loot.res")
+	var res: Resource = load(PERFIL.pasta() + "loot.res")
 	if res == null:
 		return
 	var pts: PackedFloat32Array = res.get_meta("pts", PackedFloat32Array())
+	if PERFIL.deserto():
+		_posto_deserto(pts)
 	var rng := RandomNumberGenerator.new()
 	if seed >= 0:
 		rng.seed = seed
@@ -86,23 +89,46 @@ func setup(p: Node3D, seed := -1) -> void:
 ## (vehicles.gd)
 const POSTO_BOMBAS := [Vector3(415.5, 22.62, -84.4), Vector3(415.5, 22.62, -81.6), Vector3(411.7, 22.62, -84.6), Vector3(419.3, 22.62, -81.4)]
 const POSTO_LOJA := [Vector3(424.2, 22.62, -73.0), Vector3(427.2, 22.62, -75.5), Vector3(424.4, 22.62, -77.2)]
+var _bombas: Array = POSTO_BOMBAS
+var _loja: Array = POSTO_LOJA
+## Posto Miragem (Deserto): os pontos de loot que caem embaixo da cobertura das bombas e dentro da loja de
+## conveniência (mapa_perfil.gd) viram os lugares do galão e do pneu
+func _posto_deserto(pts: PackedFloat32Array) -> void:
+	var rb: Array = PERFIL.POSTO_BOMBAS_DESERTO
+	var rl: Array = PERFIL.POSTO_LOJA_DESERTO
+	var b: Array = []
+	var l: Array = []
+	for i in range(0, pts.size(), 3):
+		var x := pts[i]
+		var z := pts[i + 2]
+		var q := Vector3(x, pts[i + 1], z)
+		if x >= float(rb[0]) and x <= float(rb[2]) and z >= float(rb[1]) and z <= float(rb[3]):
+			b.append(q)
+		elif x >= float(rl[0]) and x <= float(rl[2]) and z >= float(rl[1]) and z <= float(rl[3]):
+			l.append(q)
+	_bombas = b
+	_loja = l
+
 func _posto(rng: RandomNumberGenerator) -> void:
-	var bi := rng.randi() % POSTO_BOMBAS.size()
-	add("galao", 1, POSTO_BOMBAS[bi], rng.randf() * TAU)
-	var li := rng.randi() % POSTO_LOJA.size()
-	add("galao", 1, POSTO_LOJA[li], rng.randf() * TAU)
+	if _bombas.size() < 2 or _loja.size() < 2:
+		return
+	var bi := rng.randi() % _bombas.size()
+	add("galao", 1, _bombas[bi], rng.randf() * TAU)
+	var li := rng.randi() % _loja.size()
+	add("galao", 1, _loja[li], rng.randf() * TAU)
 	var usadas := [bi]
 	if rng.randf() < 0.5:
-		var b2: int = (bi + 1 + rng.randi() % (POSTO_BOMBAS.size() - 1)) % POSTO_BOMBAS.size()
-		add("galao", 1, POSTO_BOMBAS[b2], rng.randf() * TAU)
+		var b2: int = (bi + 1 + rng.randi() % (_bombas.size() - 1)) % _bombas.size()
+		add("galao", 1, _bombas[b2], rng.randf() * TAU)
 		usadas.append(b2)
 	# pneu do carro: no resto do mapa é bem raro (DZItems.LOOT); aqui quase sempre tem um na loja e às vezes outro
 	# nas bombas (a lojinha do mapa sempre vende)
 	if rng.randf() < 0.8:
-		add("pneu", 1, POSTO_LOJA[(li + 1 + rng.randi() % (POSTO_LOJA.size() - 1)) % POSTO_LOJA.size()], rng.randf() * TAU)
+		add("pneu", 1, _loja[(li + 1 + rng.randi() % (_loja.size() - 1)) % _loja.size()], rng.randf() * TAU)
 	if rng.randf() < 0.35:
-		var livres: Array = range(POSTO_BOMBAS.size()).filter(func(i): return not usadas.has(i))
-		add("pneu", 1, POSTO_BOMBAS[int(livres[rng.randi() % livres.size()])], rng.randf() * TAU)
+		var livres: Array = range(_bombas.size()).filter(func(i): return not usadas.has(i))
+		if not livres.is_empty():
+			add("pneu", 1, _bombas[int(livres[rng.randi() % livres.size()])], rng.randf() * TAU)
 
 func _roll(rng: RandomNumberGenerator) -> String:
 	var r := rng.randf() * _w_total

@@ -18,12 +18,12 @@ const Baixar = preload("res://scripts/baixar.gd")
 ## pacotes da nuvem do lobby: [grupo, título, ícone]
 const GRUPOS := [["mapa", "MAPAS", "globe"], ["arma", "SKINS DE ARMAS", "gun"], ["roupa", "ROUPAS E ACESSÓRIOS", "hanger"],
 	["veiculo", "VEÍCULOS E PARAQUEDAS", "car"]]
-const MAPA_FOTO := {"mapa:ilha": "res://assets/ui/map_br.jpg"}
-const MAPA_PASTAS := {"mapa:ilha": ["res://map/"]}
+const MAPA_FOTO := {"mapa:ilha": "res://assets/ui/map_br.jpg", "mapa:deserto": "res://assets/ui/map_deserto.jpg"}
+const MAPA_PASTAS := {"mapa:ilha": ["res://map/"], "mapa:deserto": ["res://map_deserto/"]}
 const VS := "res://assets/vehicles/skins/"
 
 static func itens() -> Array:
-	var out := ["mapa:ilha"]
+	var out := ["mapa:ilha", "mapa:deserto"]
 	for k in GunSkin.SKINS:
 		out.append("arma:" + String(k))
 	for C in [Outfit.SHIRTS, Outfit.PANTS, Outfit.SHOES, Outfit.ACESS, Outfit.BAGS]:

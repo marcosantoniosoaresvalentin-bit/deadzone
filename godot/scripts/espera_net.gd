@@ -20,6 +20,7 @@ const EXT := 10.0            # cada equipe que chega garante pelo menos isso de 
 const MAXW := 60.0           # nenhuma sala espera mais que isso desde que foi criada
 const LOCK := 4.0            # nos últimos segundos a sala não aceita mais ninguém
 const MAX_P := 100
+var max_p := MAX_P           # Deserto Rubro: 50 (mapa_perfil.gd)
 const TEAM_WAIT := 45.0       # o dono da equipe espera no máximo isso pelos parceiros na ilha antes de procurar sala
 const NL_MAX := 90.0          # parceiro: sem sala e sem aviso do dono por tanto tempo...
 const LEAD_LOST := 30.0       # ...e o dono sumido da ilha há pelo menos isso: começa só com a equipe
@@ -61,6 +62,11 @@ func start(team_ids: Array, team_lead: String, team_size: int) -> void:
 	is_lead = lead == me
 	tsize = maxi(1, team_size)
 	key = Q + "br_%s_%s/" % [String(Game.sel.get("team", "solo")), "r" if bool(Game.sel.get("ranked", true)) else "n"]
+	# cada mapa tem a sua fila (o Deserto Rubro é menor: 50 jogadores); a Ilha continua com a chave de sempre
+	var PERFIL = load("res://scripts/mapa_perfil.gd")
+	if PERFIL.de("br", String(Game.sel.get("map", ""))) == "deserto":
+		key = key.trim_suffix("/") + "_d/"
+		max_p = PERFIL.jogadores()
 	_t0 = _now()
 	_solo_dl = _t0 + WAIT0
 	var mi = Game.sel.get("match", {})
@@ -322,7 +328,7 @@ func _search(dt: float, now: float) -> void:
 		return
 	# ninguém: abre a minha sala
 	my_room = {"o": me, "c": now, "dl": now + WAIT0, "teams": [team.duplicate()], "seed": randi() % 1000000,
-		"max": MAX_P}
+		"max": max_p}
 	room_owner = me
 	_room_t = 1.0
 
@@ -332,7 +338,7 @@ func _fits(r: Dictionary, now: float) -> bool:
 	var n := 0
 	for t in r.get("teams", []):
 		n += (t as Array).size()
-	return n + team.size() <= MAX_P
+	return n + team.size() <= max_p
 
 ## dono da sala: publica a sala, junta com uma sala mais antiga se a minha só tem a minha equipe, e começa no fim
 func _owner_tick(dt: float, now: float) -> void:
@@ -373,12 +379,12 @@ func _accept(d: Dictionary) -> void:
 		mq.publish(key + "room/" + me, my_room)
 		return
 	var n := count()
-	if n + m.size() > MAX_P:
+	if n + m.size() > max_p:
 		return
 	(my_room.teams as Array).append(m.duplicate())
 	# cada chegada garante um pouco mais de espera (até o limite); cheia: começa logo
 	my_room.dl = minf(float(my_room.c) + MAXW, maxf(float(my_room.dl), now + EXT))
-	if n + m.size() >= MAX_P:
+	if n + m.size() >= max_p:
 		my_room.dl = minf(float(my_room.dl), now + LOCK)
 	mq.publish(key + "room/" + me, my_room)
 
