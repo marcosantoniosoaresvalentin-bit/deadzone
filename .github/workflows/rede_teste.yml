@@ -39,12 +39,14 @@ jobs:
           const PORTA := 8084
           const IP_PREF := "44.232.241.40"
           const IP_ESPERA := 3000         # ms esperando os IPs antes de conectar pelo nome
+          const CON_MAX := 8000           # ms conectando sem resposta: desiste e tenta de novo (o WebSocket sozinho espera para sempre)
           static var _ips := PackedStringArray()   # IPs do nome (valem para todas as conexões do jogo)
           static var _rq := -1            # pedido dos IPs em andamento (IP.resolve_hostname_queue_item)
           static var _rq_ms := 0
           var _tent := 0                  # tentativas seguidas sem conectar: par = IP fixo, ímpar = pelo nome
           var _por_ip := false            # a tentativa atual é pelo IP fixo
           var _espera := false            # esperando os IPs para conectar (_process)
+          var _con_ms := 0                # quando começou a tentativa atual
           var client_id := ""
           var will_topic := ""
           var will_msg := ""
@@ -87,6 +89,7 @@ jobs:
           			_por_ip = true
           			u = "wss://%s:%d/mqtt" % [ip, PORTA]
           	_tent += 1
+          	_con_ms = Time.get_ticks_msec()
           	if _por_ip:
           		ws.connect_to_url(u, TLSOptions.client(null, HOST))
           	else:
@@ -221,6 +224,11 @@ jobs:
           		if connected and _ping > 20.0:
           			_ping = 0.0
           			_packet(0xC0, PackedByteArray())
+          	elif st == WebSocketPeer.STATE_CONNECTING:
+          		if Time.get_ticks_msec() - _con_ms > CON_MAX:
+          			if _por_ip:
+          				_ips = PackedStringArray()          # o IP fixo não responde: pede os IPs de novo na próxima vez
+          			_connect()                              # desiste desta (a próxima alterna IP fixo / nome)
           	elif st == WebSocketPeer.STATE_CLOSED:
           		if _por_ip and not connected:
           			_ips = PackedStringArray()              # o IP fixo não respondeu: pede os IPs de novo na próxima vez
