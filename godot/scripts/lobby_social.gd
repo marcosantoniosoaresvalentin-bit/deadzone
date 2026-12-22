@@ -3,12 +3,14 @@
 ## adicionar amigo (se ainda não é), expulsar (só o dono) e sair da equipe. Caixa de mensagens (envelope MENSAGENS):
 ## tela cheia (presentes_screen.gd no modo "cartas") com os convites de equipe (aceitar/recusar) e os avisos do jogo
 ## em cima e as cartinhas da EQUIPE do jogo (mensagem, advertência, resposta do suporte, ajuste de moedas;
-## presentes.gd) embaixo. Lista de amigos (online primeiro) para convidar, adicionar amigo pelo ID e aviso no canto
-## quando chega convite.
+## presentes.gd) embaixo. Lista de amigos (online primeiro) para convidar, adicionar amigo pelo ID e o cartão do
+## convite no alto da tela quando chega convite ou pedido de amizade (convite_aviso.gd), com os avisos de quem
+## entrou na equipe ou recusou o convite.
 extends Node
 
 const Outfit := preload("res://scripts/outfit.gd")
 const RANKS := preload("res://scripts/ranks.gd")
+const AVISO := preload("res://scripts/convite_aviso.gd")
 ## parceiros atrás de mim (eu sempre na frente, no meio): 1 à esquerda, 2 à direita, 3 mais atrás à direita
 const SPOTS := [Vector3(-1.2, 0, -1.7), Vector3(1.4, 0, -1.7), Vector3(2.6, 0, -2.5)]
 const YEL := Color("ffc933")
@@ -21,7 +23,7 @@ var mates := {}          # id -> personagem 3D
 var tags := {}           # id -> etiqueta (Control)
 var layer: CanvasLayer
 var card_layer: CanvasLayer
-var toast: Control
+var aviso: AVISO                # convite_aviso.gd: cartão do convite e avisos curtos no alto (criado no 1º convite)
 var _mail_tela: CanvasLayer       # MENSAGENS aberta (tela cheia)
 var _fr_list: VBoxContainer
 var _sig := ""
@@ -48,11 +50,11 @@ func _refresh() -> void:
 	if not is_instance_valid(lobby):
 		return
 	_sync_mates()
-	# o aviso some se o convite já foi respondido (pela caixa de mensagens)
-	var te: Dictionary = toast.get_meta("e", {}) if toast and is_instance_valid(toast) else {}
-	if toast and is_instance_valid(toast) and not (soc.inbox.has(te) or (String(te.get("k", "")) == "fr" and soc.has_request(String(te.get("from", ""))))):
-		toast.queue_free()
-		toast = null
+	# o cartão do convite sobe se o convite já foi respondido (pela caixa de mensagens)
+	if aviso and is_instance_valid(aviso) and aviso.aberto():
+		var te: Dictionary = aviso.e
+		if not (soc.inbox.has(te) or (String(te.get("k", "")) == "fr" and soc.has_request(String(te.get("from", ""))))):
+			aviso.fechar()
 	if lobby.has_method("social_changed"):
 		lobby.social_changed()
 	if is_instance_valid(_mail_tela):
@@ -428,54 +430,34 @@ func _fill_friends() -> void:
 			l2.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 			l2.position = Vector2(-110, 20)
 
-# ---------------- aviso de convite (canto de cima à direita) ----------------
+# ---------------- convite no alto da tela (convite_aviso.gd) ----------------
+## chegou convite de equipe ou pedido de amizade (cartão com ACEITAR/RECUSAR) ou a resposta de um convite que mandei
 func _toast(e: Dictionary) -> void:
-	if toast and is_instance_valid(toast):
-		toast.queue_free()
-	var vp: Vector2 = lobby.get_viewport().get_visible_rect().size
-	toast = DZUI.panel(_toast_parent(), Vector2(vp.x - 470, 74), Vector2(450, 76), Color(0.06, 0.09, 0.12, 0.96), 10, YEL)
-	toast.set_meta("e", e)
-	var av := DZUI.panel(toast, Vector2(10, 12), Vector2(52, 52), Color(0.13, 0.17, 0.22), 26, YEL)
-	DZUI.icon(av, "team" if e.k == "ti" else "user_add", Vector2(10, 10), 32, Color(0.9, 0.92, 0.95))
-	var l := DZUI.label(toast, String(e.n), Vector2(74, 10), 19, Color.WHITE, false, true)
-	l.clip_text = true
-	l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	l.size = Vector2(250, 24)
-	DZUI.label(toast, "convite para a equipe" if e.k == "ti" else "pedido de amizade", Vector2(74, 40), 14, Color(0.75, 0.8, 0.85))
-	# aceitar/recusar redesenha a parte social (_refresh), que já tira o aviso e zera o toast: os botões fecham
-	# este aviso pela referência dele e só se ainda existir. Chamar toast.queue_free() com o toast já zerado
-	# fechava o jogo no celular (APK de lançamento não confere objeto nulo antes de chamar)
-	var tt := toast
-	var a := DZUI.panel(toast, Vector2(332, 14), Vector2(48, 48), GREEN, 24, Color(1, 1, 1, 0.3))
-	DZUI.icon(a, "check", Vector2(10, 10), 28)
-	DZUI.hit(a, func():
-		soc.accept(e)
-		_fecha_aviso(tt), "confirmar")
-	var r := DZUI.panel(toast, Vector2(390, 14), Vector2(48, 48), RED, 24, Color(1, 1, 1, 0.3))
-	DZUI.icon(r, "close", Vector2(12, 12), 24)
-	DZUI.hit(r, func():
-		soc.refuse(e)
-		_fecha_aviso(tt), "fechar")
-	var tw := toast.create_tween()
-	toast.modulate.a = 0.0
-	tw.tween_property(toast, "modulate:a", 1.0, 0.25)
-	tw.tween_interval(12.0)
-	tw.tween_property(toast, "modulate:a", 0.0, 0.5)
-	tw.tween_callback(toast.queue_free)
+	var nome := str(e.get("n", e.get("from", "")))
+	match String(e.get("k", "")):
+		"ti", "fr":
+			_aviso().mostrar(e, soc)
+		"tj":                       # aceitou meu convite e entrou na equipe
+			_aviso().aviso(Game.t("%s entrou na equipe") % nome, GREEN, "team")
+		"td":                       # recusou meu convite
+			_aviso().aviso(Game.t("%s recusou o convite") % nome, RED, "close")
 
-## tira um aviso do canto (sem tipo: o aviso pode já ter sido apagado)
-func _fecha_aviso(tt) -> void:
-	if is_instance_valid(tt):
-		tt.queue_free()
-	if toast == tt:
-		toast = null
+func _aviso() -> AVISO:
+	if aviso == null or not is_instance_valid(aviso):
+		aviso = AVISO.new()
+		aviso.name = "ConviteAviso"
+		aviso.on_aceitar = func(ev: Dictionary): _aceitar(ev)
+		aviso.on_recusar = func(ev: Dictionary): soc.refuse(ev)
+		add_child(aviso)
+	return aviso
 
-func _toast_parent() -> Control:
-	var c: Control = layer.get_node_or_null("T")
-	if c == null:
-		c = Control.new()
-		c.name = "T"
-		c.set_anchors_preset(Control.PRESET_FULL_RECT)
-		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		layer.add_child(c)
-	return c
+## ACEITAR no cartão: entra na equipe (ou vira amigo) e confirma no alto da tela
+func _aceitar(ev: Dictionary) -> void:
+	var nome := str(ev.get("n", ev.get("from", "")))
+	var amizade := String(ev.get("k", "")) == "fr"
+	soc.accept(ev)
+	if is_instance_valid(aviso):
+		if amizade:
+			aviso.aviso(Game.t("%s agora é seu amigo") % nome, GREEN, "user_add")
+		else:
+			aviso.aviso(Game.t("Você entrou na equipe de %s") % nome, GREEN, "team")

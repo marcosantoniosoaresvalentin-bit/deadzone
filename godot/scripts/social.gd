@@ -461,7 +461,7 @@ func _msg(d: Dictionary) -> void:
 			_save_req()
 			_watch(from)
 			if on_toast.is_valid():
-				on_toast.call({"k": "fr", "from": from, "n": String(d.get("n", from))})
+				on_toast.call(_extra({"k": "fr", "from": from, "n": String(d.get("n", from))}, d))
 		"fa":                              # aceitou meu pedido
 			var had := sent().has(from) or not is_friend(from)
 			_make_friend(from, String(d.get("n", from)))
@@ -482,13 +482,18 @@ func _msg(d: Dictionary) -> void:
 		"ti":                              # convite para a equipe
 			if int(cfg("inv", 0)) == 1 and not is_friend(from):
 				return                             # só aceita convite de amigos
-			_inbox_add({"k": "ti", "from": from, "n": d.get("n", from), "tid": String(d.get("tid", from))})
+			_inbox_add(_extra({"k": "ti", "from": from, "n": d.get("n", from), "tid": String(d.get("tid", from))}, d))
 		"ta":                              # aceitou entrar na minha equipe (entra como "aguardando")
 			if is_leader() and not members().has(from) and members().size() < MAX_TEAM:
 				team.m.append(from)
 				prontos.erase(from)
 				_watch(from)
 				_pub_roster()
+				if on_toast.is_valid():
+					on_toast.call({"k": "tj", "from": from, "n": str(d.get("n", from))})
+		"td":                              # recusou o meu convite para a equipe
+			if is_leader() and on_toast.is_valid():
+				on_toast.call({"k": "td", "from": from, "n": str(d.get("n", from))})
 		"tl":                              # saiu da minha equipe
 			if is_leader() and members().has(from):
 				team.m.erase(from)
@@ -512,6 +517,18 @@ func _msg(d: Dictionary) -> void:
 			if mine and gk != _go_last and go_cb.is_valid():
 				_go_last = gk
 				go_cb.call(d)
+
+## foto, patente, vagas e modo que vêm no convite e no pedido de amizade (convite_aviso.gd mostra). Dado da rede:
+## só número de verdade entra (int() em nulo ou lista fecha o APK de lançamento) e o modo só com textos
+func _extra(e: Dictionary, d: Dictionary) -> Dictionary:
+	for k in ["pic", "lvl", "tm"]:
+		var v = d.get(k)
+		if v is int or v is float:
+			e[k] = clampi(int(v), 0, 99)
+	var md = d.get("md")
+	if md is Dictionary:
+		e["md"] = {"tab": str(md.get("tab", "")), "team": str(md.get("team", "")), "ranked": md.get("ranked") == true}
+	return e
 
 func _inbox_add(e: Dictionary) -> void:
 	for x in inbox:
@@ -573,7 +590,7 @@ func add_friend(id: String, n := "") -> void:
 	sent()[id] = {"n": n, "t": int(Time.get_unix_time_from_system())}
 	Game.save()
 	_watch(id)
-	_send(id, {"k": "fr"})
+	_send(id, {"k": "fr", "pic": int(Game.profile.get("pic", 0)), "lvl": int(Game.profile.get("level", 1))})
 	_changed()
 
 func cancel_req(id: String) -> void:
@@ -615,6 +632,8 @@ func refuse(e: Dictionary) -> void:
 		refuse_req(String(e.from))
 		return
 	inbox.erase(e)
+	if e.k == "ti" and mq and mq.connected:
+		_send(String(e.from), {"k": "td"})      # quem convidou fica sabendo (aviso no alto da tela dele)
 	Game.profile["inbox"] = inbox.filter(func(x): return x.k == "nt")
 	Game.save()
 	_changed()
@@ -657,7 +676,11 @@ func unblock(id: String) -> void:
 func invite(id: String) -> void:
 	if not is_leader() or members().size() >= MAX_TEAM:
 		return
-	_send(id, {"k": "ti", "tid": me})
+	# o cartão do convite (convite_aviso.gd) mostra a foto, a patente, as vagas e o modo de quem chamou
+	var s: Dictionary = Game.sel
+	var md := {"tab": str(s.get("tab", "br")), "team": str(s.get("team", "squad")), "ranked": s.get("ranked") == true}
+	_send(id, {"k": "ti", "tid": me, "pic": int(Game.profile.get("pic", 0)), "lvl": int(Game.profile.get("level", 1)),
+		"tm": members().size(), "md": md})
 
 func join_team(tid: String) -> void:
 	if tid == leader():
