@@ -11,6 +11,10 @@ on:
         description: "Tempo olhando o tráfego do jogo"
         required: false
         default: "120"
+      so_regras:
+        description: "1 = só o teste de regras dos servidores"
+        required: false
+        default: "0"
 jobs:
   rede:
     runs-on: ubuntu-latest
@@ -20,7 +24,11 @@ jobs:
         with:
           sparse-checkout: .github/diag
       - name: Diagnóstico MQTT
+        if: github.event.inputs.so_regras != '1'
         env:
           DZ_CONTA: ${{ github.event.inputs.conta }}
           DZ_OBS: ${{ github.event.inputs.segundos }}
         run: python3 -u .github/diag/mqtt_diag.py
+      - name: Regras de cada servidor (curinga, retida)
+        if: always()
+        run: python3 -u .github/diag/mqtt_regras.py

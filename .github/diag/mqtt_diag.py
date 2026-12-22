@@ -170,6 +170,10 @@ class Cli:
             k = head >> 4
             if k == 2:
                 self.connack = body[1] if len(body) > 1 else -1
+            elif k == 9:
+                self.suback = list(body[2:])
+            elif k == 4:
+                self.puback = True
             elif k == 3:
                 tl = struct.unpack(">H", body[:2])[0]
                 topic = body[2:2 + tl].decode(errors="replace")
