@@ -393,7 +393,7 @@ func _draw_left() -> void:
 		DZUI.cabe(l, LEFT_W - 96)
 		var n := 0
 		for kk in CAT.LOCAIS[L][2]:
-			if String(_eq[int(kk)]) != "":
+			if String(ids[int(kk)]) != "":
 				n += 1
 		var cnt := DZUI.label(p, "%d/2" % n, Vector2(LEFT_W - 64, 8), 17, YEL if n > 0 else Color(1, 1, 1, 0.4), false, true)
 		cnt.size = Vector2(50, 26)
