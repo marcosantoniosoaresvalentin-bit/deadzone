@@ -97,7 +97,7 @@ func _ready() -> void:
 
 # ---------------- fundo e topo ----------------
 func _backdrop() -> void:
-	# escurece os lados (o personagem fica no claro do meio) e listras finas na diagonal (marca do jogo)
+	# escurece os lados (o personagem fica no claro do meio)
 	for side in 2:
 		var tr := TextureRect.new()
 		var gt := GradientTexture2D.new()
@@ -114,16 +114,7 @@ func _backdrop() -> void:
 		tr.size = Vector2(w, _vs.y)
 		tr.position = Vector2(0 if side == 0 else _vs.x - w, 0)
 		root.add_child(tr)
-	var st := Control.new()
-	st.set_anchors_preset(Control.PRESET_FULL_RECT)
-	st.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	st.draw.connect(func():
-		var c := Color(1, 1, 1, 0.025)
-		var x := -_vs.y
-		while x < _vs.x:
-			st.draw_line(Vector2(x, _vs.y), Vector2(x + _vs.y, 0), c, 2.0)
-			x += 22.0)
-	root.add_child(st)
+	# (sem as listras finas na diagonal por cima da tela: passavam em cima do personagem e das roupas)
 	# faixa de baixo (detalhe vermelho)
 	var bar := Polygon2D.new()
 	bar.polygon = PackedVector2Array([Vector2(0, _vs.y - 6), Vector2(_vs.x * 0.3, _vs.y - 6), Vector2(_vs.x * 0.3 + 6, _vs.y), Vector2(0, _vs.y)])

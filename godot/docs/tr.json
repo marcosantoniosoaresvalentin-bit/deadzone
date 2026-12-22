@@ -1,0 +1,365 @@
+{
+	"ui": {
+		"termos": "Kullanım koşulları",
+		"privacidade": "Gizlilik politikası",
+		"nesta": "Bu sayfada",
+		"resumo": "Kısa özet",
+		"topo": "Başa dön",
+		"fim": "Belge sonu",
+		"duvidas": "Sorunuz mu var? Ayarlar › Destek",
+		"oficial": "Deadzone · Resmî belge",
+		"leitura": "%d dk okuma"
+	},
+	"termos": {
+		"titulo": "Kullanım koşulları",
+		"atualizado": "Güncellenme: 22 Aralık 2026",
+		"intro": "Deadzone'a hoş geldiniz! Bu koşullar, oyunu kullanmanın kurallarıdır. Neleri yapabileceğinizi, neleri yapamayacağınızı ve her durumda ne olacağını hızlıca anlayabilmeniz için her şeyi hukuk diline boğmadan, açık ve net bir dille yazdık. Hesabınızı oluşturarak veya oynayarak bu koşulları ve Gizlilik politikamızı kabul etmiş olursunuz.",
+		"resumo": [
+			"Deadzone ücretsiz oynanır; bir hesap ve internet bağlantısı gerektirir.",
+			"Hesap yalnızca sizindir: ödünç vermeyin, satmayın ve şifrenizi iyi saklayın.",
+			"Kanıtlanmış hile, hem hesabın hem de cihazın anında yasaklanması demektir.",
+			"Sohbette, sesli sohbette ve seçtiğiniz oyuncu adında diğer oyunculara saygı gösterin.",
+			"DZ Jetonu ve eşyalar yalnızca oyun içinde geçerlidir ve paraya çevrilmez.",
+			"Sorular, sorunlar veya yasak itirazları için oyun içindeki Destek bölümünü kullanın."
+		],
+		"secoes": [
+			{
+				"t": "Biz kimiz ve Deadzone nedir",
+				"c": "Biz kimiz",
+				"b": [
+					"**Deadzone**, telefonlar için çevrimiçi bir nişancı oyunudur; Battle Royale, Contra Squad, özel odalar ve başka modlar içerir. Oyun, Brezilya'daki bağımsız bir geliştirici tarafından yapılır ve sürdürülür; bu koşullarda bu geliştiriciden **biz** veya **Deadzone ekibi** diye söz ediyoruz.",
+					"**Siz** dediğimizde, oyunu oynayan kişiyi kastediyoruz. **Oyun** veya **hizmet** dediğimizde ise uygulamayı, çevrimiçi maçları, mağazayı, ilerlemenizin tutulduğu bulutu ve bunlarla birlikte gelen her şeyi kastediyoruz."
+				]
+			},
+			{
+				"t": "Bu koşulların kabulü",
+				"c": "Kabul",
+				"b": [
+					"Oyunu indirerek, hesap oluşturarak veya oynayarak bu koşulları ve Gizlilik politikasını okuduğunuzu ve kabul ettiğinizi onaylamış olursunuz. Herhangi bir bölümüne katılmıyorsanız oyunu kullanmayın.",
+					"Oyunun bazı bölümlerinin, örneğin bir etkinliğin, bir Pass sezonunun veya sıralamanın, kendine ait kuralları vardır. Bu kurallar oyunun içinde gösterilir ve bu koşullarla birlikte geçerlidir."
+				]
+			},
+			{
+				"t": "Kimler oynayabilir",
+				"c": "Kimler oynayabilir",
+				"b": [
+					"Deadzone ateş etme ve karakterler arası çatışma içerir ve **13 yaşından küçük çocuklara yönelik değildir**.",
+					"18 yaşından küçükseniz yalnızca anne babanızın veya velinizin izniyle ve gözetiminde oynayın. Onlar da bu koşulları ve Gizlilik politikasını okumalıdır.",
+					"Bu kuralları çiğnediği için daha önce yasaklanmış biri, yeniden oynamak için başka bir hesap oluşturamaz."
+				]
+			},
+			{
+				"t": "Hesabınız",
+				"c": "Hesabınız",
+				"b": [
+					"Oynamak için bir hesap gerekir. Hesap; bir **Google hesabı**, bir **oyun şifresi** ve e-posta adresinizin **6 haneli bir kodla** doğrulanmasıyla oluşturulur.",
+					"- **Kişisel hesap:** Hesapları ödünç vermeyin, paylaşmayın, satmayın ve satın almayın.",
+					"- **Şifre:** Şifrenizi gizli tutun. Ekip, şifrenizi asla sohbet, mesaj veya e-posta yoluyla istemez.",
+					"- **Aynı anda tek cihaz:** Hesap aynı anda yalnızca bir telefonda etkin olur. Başka bir cihazda giriş yaparsanız, önceki cihazda hesaptan kendiliğinden çıkış yapılır.",
+					"- **Oyuncu adı:** 3 ila 14 karakterden oluşur, başka bir oyuncunun adıyla aynı olamaz ve hakaret içeremez. Kayıttan sonra yalnızca **İsim Değiştirme Kartı** ile değiştirilebilir.",
+					"- **Sorumluluk:** Hesabınızda olanlardan siz sorumlusunuz. Birinin hesabınıza girdiğini düşünüyorsanız şifrenizi değiştirin ve Destek'e haber verin.",
+					"İstediğiniz zaman **Ayarlar › Hesap ve Bildirimler** bölümünden hesaptan çıkabilir veya hesabınızı silebilirsiniz."
+				]
+			},
+			{
+				"t": "Davranış kuralları",
+				"c": "Davranış kuralları",
+				"b": [
+					"Herkes için adil ve eğlenceli bir oyun istiyoruz. Bu yüzden şunlar yasaktır:",
+					"- hile, hack, mod, script, bot veya avantaj sağlayan ya da oyunun işleyişini değiştiren herhangi bir program kullanmak;",
+					"- oyunun değiştirilmiş veya resmî olmayan sürümlerini, uygulama klonlayıcıları, sanal alanları ya da Xposed ve bellek düzenleyiciler gibi araçları kullanmak;",
+					"- oyundaki hataları (bug) ekibe bildirmek yerine bilerek istismar etmek;",
+					"- rakiplerle anlaşıp sonuç ayarlamak, maçları kasten kaybetmek veya kendi takımınızı bilerek baltalamak;",
+					"- sohbette, sesli sohbette veya oyuncu adınızla diğer oyunculara hakaret etmek, onları tehdit etmek, taciz etmek, ayrımcılığa uğratmak veya aşağılamak;",
+					"- herhangi bir kişinin kişisel bilgilerini, dolandırıcılıkları, tehlikeli bağlantıları, reklamları ya da cinsel veya yasa dışı içerikleri yaymak;",
+					"- kendinizi Deadzone ekibi ya da başka bir oyuncu gibi tanıtmak;",
+					"- hesapları, eşyaları veya oyun içi para birimlerini oyun dışında satmak, satın almak ya da takas etmek;",
+					"- oyunun sunucularına, bulutuna veya bağlantılarına saldırmak, bunları aşırı yüklemek ya da bunlara sızmaya çalışmak;",
+					"- şikayetleri veya Destek'i yalan söylemek ya da birine zarar vermek için kullanmak.",
+					"> Bu kuralları çiğneyenler, ihlalin ağırlığına göre uyarı alabilir, eşyalarını veya ilerlemelerini kaybedebilir, bir süreliğine askıya alınabilir ya da kalıcı olarak yasaklanabilir. Dördüncü uyarıda hesap kalıcı olarak yasaklanır."
+				]
+			},
+			{
+				"t": "Hile önleme ve yasaklar",
+				"c": "Hile önleme ve yasaklar",
+				"b": [
+					"Oyunda, hem telefonunuzda hem de çevrimiçi maçlarda çalışan bir hile önleme sistemi vardır. Bu sistem örneğin şunları kontrol eder:",
+					"- oyunun resmî sürüm olup olmadığını ve dosyalarının değiştirilip değiştirilmediğini;",
+					"- can, mühimmat ve eşyalar gibi oyundaki değerlerin dışarıdan kurcalanıp kurcalanmadığını;",
+					"- oyunun saatinin hızlandırılıp hızlandırılmadığını (speed hack);",
+					"- bilinen hile programlarının yüklü olup olmadığını veya oyuna bağlanmış araçlar bulunup bulunmadığını;",
+					"- maçlardaki atışların, hasarın ve hareketlerin gerçekten mümkün olup olmadığını.",
+					"**Kanıtlanmış hile, hesabın ve cihazın derhal yasaklanması demektir.** Yasak bulutta kayıtlı kalır: oyunu yeniden yüklemek, verileri silmek veya başka bir hesap oluşturmak yasağı kaldırmaz.",
+					"Ekip, şikayetleri ve kanıtları inceledikten sonra da bir süreliğine veya kalıcı olarak yasaklama yapabilir.",
+					"> Bir hata olduğunu mu düşünüyorsunuz? Yasak ekranında **İTİRAZ ET**'e dokunun. İtiraz ekibe gider; ekip inceler ve cevabı hem oyunun içinden hem de e-postayla verir. İtiraz, o haftaki Destek mesajınız olarak sayılır."
+				]
+			},
+			{
+				"t": "Sohbet, sesli sohbet ve topluluk",
+				"c": "Yazılı ve sesli sohbet",
+				"b": [
+					"Oyunda **yazılı sohbet** ve özel odalarda **sesli sohbet** bulunur.",
+					"- Mikrofon yalnızca odada sesli sohbeti açtığınızda açılır ve Android ilk seferde sizden izin ister. İstediğiniz zaman kapatabilirsiniz.",
+					"- Sesiniz odadaki oyunculara canlı olarak iletilir ve ekip tarafından **kaydedilmez**.",
+					"- Herkes yazdığından ve söylediğinden kendisi sorumludur. Telefon numarası, adres veya şifre gibi kişisel bilgileri oyunda kimseye vermeyin.",
+					"- Kuralları çiğneyen birini mi gördünüz? Şikayet edin. Ekip uyarı, askıya alma veya yasaklama uygulayabilir."
+				]
+			},
+			{
+				"t": "Para birimleri, eşyalar ve alışveriş",
+				"c": "Para, eşya ve alışveriş",
+				"b": [
+					"Oyunda iki para birimi vardır: oynayarak kazandığınız **Nakit** ve özel para birimi olan **DZ Jetonu**. Bunlarla kıyafet, skin, araç, kart ve başka eşyalar alabilirsiniz.",
+					"- Para birimleri ve eşyalar **oyun içi bir kullanım lisansıdır**: gerçek para değerleri yoktur; paraya çevrilemez, devredilemez veya satılamaz.",
+					"- Bazı eşyalar, örneğin Pass ve sıralama ödüllerinin bir kısmı, **geçicidir**. Bu eşyalar ne kadar süre kaldığını gösterir ve süre dolunca kaybolur.",
+					"- Fiyatlar, fırsatlar ve satıştaki eşyalar değişebilir.",
+					"- **Gerçek parayla satın alımlar** (Yükleme) henüz mevcut değil. Kullanıma sunulduğunda telefonunuzun resmî uygulama mağazası üzerinden yapılacak; o mağazanın kurallarına ve tüketici mevzuatının size tanıdığı haklara tabi olacak.",
+					"- Hile, oyun hatası veya dolandırıcılık yoluyla elde edilen eşyalar ya da para birimleri kaldırılabilir."
+				]
+			},
+			{
+				"t": "Pass, sıralama ve ödüller",
+				"c": "Pass, sıralama ve ödüller",
+				"b": [
+					"Oyunda **savaş bileti (Pass)**, **görevler**, **rütbe sıralaması** ve **hediyeler** içeren sezonlar vardır.",
+					"- Ödüllerin, oyunda gösterilen süre içinde alınması gerekir. Süre dolduktan sonra ödüllere artık erişilemeyebilir.",
+					"- Puanlar, rütbeler, sıralamadaki yerler ve ödüller gibi her sezonun kuralları oyunda gösterilir ve sezondan sezona değişebilir.",
+					"- Hile yaparken yakalanan kişi, sıralamadaki yerini ve bu yere bağlı ödülleri kaybeder."
+				]
+			},
+			{
+				"t": "Güncellemeler ve indirmeler",
+				"c": "Güncellemeler",
+				"b": [
+					"Deadzone internet bağlantısı gerektirir. Oyun açılırken güncelleme olup olmadığını kontrol eder ve düzeltmeler, harita ve skinler gibi gereken her şeyi kendiliğinden indirir.",
+					"- Bu dosyalar kullanılmadan önce kontrol edilir. Yerine başka dosya konmuş veya değiştirilmiş dosyalar hile olarak kabul edilir.",
+					"- İndirmeler internetinizi kullanır. Mobil veri paketiniz sınırlıysa Wi-Fi'ı tercih edin.",
+					"- Bazı bölümler yalnızca oyunun en yeni sürümünde çalışır."
+				]
+			},
+			{
+				"t": "Oyunun mülkiyeti",
+				"c": "Mülkiyet",
+				"b": [
+					"Deadzone ve kod, karakterler, haritalar, 3D modeller, dokular, sesler, müzikler, metinler, adlar ve logolar gibi oyunun parçası olan her şey, lisansla kullanılan üçüncü taraf bileşenleri (örneğin Godot motoru ile serbest lisanslı yazı tipleri ve sesler) hariç, Deadzone ekibine aittir.",
+					"Size oyunu oynamanız için kişisel, ücretsiz, münhasır olmayan ve geri alınabilir bir lisans verilir. Oyunu veya oyunun parçalarını kopyalamanıza, değiştirmenize, tersine derlemenize, yeniden satmanıza veya dağıtmanıza izin verilmez.",
+					"Kimseyi yanıltmadığınız (örneğin resmî kanalmış gibi davranmadığınız) ve bu koşullara uyduğunuz sürece maçlarınızın videolarını ve yayınlarını kaydedip yayımlayabilirsiniz."
+				]
+			},
+			{
+				"t": "Kullanılabilirlik ve oyundaki değişiklikler",
+				"c": "Kullanılabilirlik",
+				"b": [
+					"Oyun sürekli geliştirilmektedir. Modları, haritaları, silahları, eşyaları ve özellikleri ekleyebilir, değiştirebilir, dengeleyebilir veya kaldırabiliriz.",
+					"Çevrimiçi oyun, internete ve başka şirketlerin hizmetlerine bağlıdır. Bakım, yavaşlama veya kesintiler olabilir ve oyunun her zaman çalışır durumda olacağını garanti etmiyoruz.",
+					"Oyun bir gün kapatılırsa, mümkün olduğunda bunu önceden, oyunun içinden duyuracağız."
+				]
+			},
+			{
+				"t": "Sorumluluklar",
+				"c": "Sorumluluklar",
+				"b": [
+					"Oyun olduğu gibi sunulur. Her şeyin düzgün çalışması için elimizden geleni yapıyoruz, ancak hatalar olabilir.",
+					"Yasaların izin verdiği ölçüde; internetteki veya cihazınızdaki arızaların, başka şirketlerin hizmetlerinin, hesabınızın kötüye kullanılmasının ya da diğer oyuncuların davranışlarının yol açtığı kayıplardan sorumlu değiliz.",
+					"Bu koşullardaki hiçbir şey, yasaların size tanıdığı hakları, örneğin Brezilya Tüketiciyi Koruma Kanunu kapsamındaki haklarınızı ortadan kaldırmaz."
+				]
+			},
+			{
+				"t": "Hesabın askıya alınması ve silinmesi",
+				"c": "Hesabın silinmesi",
+				"b": [
+					"Hesabınızı istediğiniz zaman **Ayarlar › Hesap ve Bildirimler** bölümünden silebilirsiniz. Silme işlemi profilinizi buluttan kaldırır ve adınızı serbest bırakır. Bundan sonra eşyalar, para birimleri ve ilerleme geri getirilemez.",
+					"Bu koşulları ihlal eden hesapları askıya alabilir veya kapatabiliriz. Kişinin yeniden hile yapmasını önlemek için yasak kayıtları saklanmaya devam eder."
+				]
+			},
+			{
+				"t": "Bu koşullardaki değişiklikler",
+				"c": "Koşul değişiklikleri",
+				"b": [
+					"Bu koşullar değiştiğinde en üstteki tarih güncellenecek ve değişiklik önemliyse oyunda haber vereceğiz. Değişiklikten sonra oynamaya devam etmeniz, yeni sürümü kabul ettiğiniz anlamına gelir."
+				]
+			},
+			{
+				"t": "Uygulanacak hukuk",
+				"c": "Uygulanacak hukuk",
+				"b": [
+					"Bu koşullar Brezilya kanunlarına tabidir. Tüketiciyseniz, her türlü uyuşmazlığı yaşadığınız şehrin mahkemelerinde çözebilirsiniz."
+				]
+			},
+			{
+				"t": "Ekiple iletişime geçin",
+				"c": "İletişim",
+				"b": [
+					"Size **oyunun içinden** yardımcı oluyoruz:",
+					"- **Destek:** Ayarlar › Destek bölümünden. Haftada bir mesaj gönderebilirsiniz; cevap, lobideki **MESAJLAR** zarfına gelir.",
+					"- **Yasak:** Yasak ekranında **İTİRAZ ET**'e dokunun.",
+					"Cevap birkaç gün sürebilir. Mesajlarda asla şifre göndermeyin."
+				]
+			}
+		]
+	},
+	"privacidade": {
+		"titulo": "Gizlilik politikası",
+		"atualizado": "Güncellenme: 22 Aralık 2026",
+		"intro": "Bu politika, Deadzone'un hangi verileri ne için kullandığını, bu verilerin kimlerle paylaşıldığını ve tüm bunları nasıl kontrol edebileceğinizi sade bir dille açıklar. Politika, Brezilya Genel Veri Koruma Kanunu (LGPD, 13.709/2018 sayılı Kanun) ile uyumludur.",
+		"resumo": [
+			"Yalnızca hesabınız, ilerlemeniz, çevrimiçi oyun ve hilelere karşı koruma için gerekenleri kullanırız.",
+			"Verilerinizi satmayız ve oyunda reklam yoktur.",
+			"Şifreniz saklanmaz: yalnızca şifrenizin korumalı bir özetini saklarız.",
+			"Mikrofon yalnızca özel odalardaki sesli sohbette, siz açtığınızda kullanılır.",
+			"Hesabınızı ve verilerinizi istediğiniz zaman doğrudan oyunun içinden silebilirsiniz."
+		],
+		"secoes": [
+			{
+				"t": "Verilerinizden kim sorumlu",
+				"c": "Veri sorumlusu",
+				"b": [
+					"Verilerden sorumlu olan (LGPD'deki adıyla veri sorumlusu), Brezilya'daki bağımsız bir geliştirici olan **Deadzone** geliştiricisidir; burada ondan **biz** veya **Deadzone ekibi** diye söz ediyoruz.",
+					"Gizlilikle ilgili her konuda başvuracağınız kanal, oyunun içindeki **Destek** bölümüdür: Ayarlar › Destek."
+				]
+			},
+			{
+				"t": "Hangi verileri kullanıyoruz",
+				"c": "Kullandığımız veriler",
+				"b": [
+					"- **Hesap:** Google hesabınızın e-posta adresi, adı ve tanımlayıcısı (Google'daki adınız yalnızca telefonunuzda kalır); şifrenizin korumalı özeti ve kullanılan cihazdaki oturum. E-posta adresiniz; giriş yapabilmeniz, doğrulama kodunu ve ekibin cevaplarını alabilmeniz için bulutta saklanır.",
+					"- **Oyun profili:** Oyuncu adı, ID (DZ-XXXXXX), oyunda seçilen fotoğraf ve biyografi, rütbe, seviye, maç istatistikleri, envanter, para birimleri, Pass ve görev ilerlemesi, arkadaşlar ve ayarlar.",
+					"- **Herkese açık kart:** Adınız, ID'niz, seviyeniz, istatistikleriniz, biyografiniz, oyunda seçtiğiniz fotoğraf, karakterinizin görünümü, çevrimiçi olup olmadığınız ve sıralamadaki yeriniz diğer oyunculara görünür.",
+					"- **Çevrimiçi maçlar:** Karakterinizin konumu, hareketleri, atışları ve eylemleri; bunlar maçtaki diğer oyunculara canlı olarak gönderilir.",
+					"- **Yazılı ve sesli sohbet:** Gönderdiğiniz yazılı mesajlar ve özel odalarda, mikrofon açık olduğu sürece sesiniz.",
+					"- **Satın almalar ve girişler:** Oyun içi para birimleriyle yapılan satın alımların kaydı (eşya, fiyat ve saat) ve oyuna girdiğiniz günler.",
+					"- **Güvenlik:** Yasakların nedeni (örneğin bulunan hile programının adı veya oyun sürümünün neden değiştirilmiş sayıldığı), şikayetler, uyarılar ve telefonun orijinal tanımlayıcısı olmayan, karıştırılmış bir cihaz kodu (kriptografik bir özet). Yasaklanan birinin başka bir hesapla geri dönmesini önlemek için ekip, o kişinin e-posta adresinin karıştırılmış bir özetini de saklayabilir.",
+					"- **Destek:** Size cevap verebilmemiz için ekibe yazdıklarınız (mesajlar ve itirazlar gibi); bunlarla birlikte ID'niz, adınız, diliniz ve e-posta adresiniz.",
+					"- **Teknik veriler:** Sorunları düzeltmek ve güncellemeleri kontrol etmek için dil, oyun sürümü ve cihaz modeli.",
+					"> CPF (Brezilya vergi kimlik numarası), telefon numarası, adres, fotoğraf, rehber veya konum istemiyoruz; oyun da dosyalarınızı, mesajlarınızı ya da uygulamalarınızın tam listesini okumaz."
+				]
+			},
+			{
+				"t": "Verileri ne için kullanıyoruz",
+				"c": "Kullanım amaçları",
+				"b": [
+					"- **Hesabınızı oluşturmak ve korumak:** Giriş yapmak, e-postanızı doğrulamak, şifrenizi kurtarmak ve hesabın aynı anda tek bir cihazda açık olmasını sağlamak.",
+					"- **İlerlemenizi buluta kaydetmek:** Telefon değiştirdiğinizde hiçbir şey kaybetmemeniz için.",
+					"- **Çevrimiçi oyunun çalışmasını sağlamak:** Maçlar, takımlar, davetler, arkadaşlar, sohbet, sesli sohbet ve sıralama.",
+					"- **Hile ve kötüye kullanımla mücadele etmek:** Hileleri tespit edip kanıtlamak, yasaklamak ve şikayetleri incelemek.",
+					"- **Size yardımcı olmak:** Destek mesajlarına ve yasak itirazlarına cevap vermek.",
+					"- **Oyunu geliştirmek:** Hataları düzeltmek, performans sorunlarını anlamak ve kendi istatistiklerimizle günde kaç kişinin oynadığını ve mağazada nelerin satıldığını saymak.",
+					"Verilerinizi reklam için kullanmıyoruz, reklam profilleri oluşturmuyoruz ve oyunda başka şirketlere ait analiz veya reklam araçları yoktur."
+				]
+			},
+			{
+				"t": "Hukuki dayanaklar",
+				"c": "Hukuki dayanaklar",
+				"b": [
+					"Verilerinizi LGPD'deki şu hukuki dayanaklara göre işliyoruz:",
+					"- **Sözleşmenin ifası** (madde 7, V): hesap, ilerleme, çevrimiçi oyun, mağaza ve destek;",
+					"- **Meşru menfaat** (madde 7, IX): güvenlik, hile önleme, dolandırıcılığın önlenmesi ve oyunun iyileştirilmesi; her zaman haklarınıza saygı gösterilerek;",
+					"- **Rıza** (madde 7, I): odalardaki sesli sohbette mikrofonun kullanılması; rızanızı mikrofonu veya Android'deki izni kapatarak geri çekebilirsiniz;",
+					"- **Yasal yükümlülük ve hakların savunulması** (madde 7, II ve VI): yasa gerektirdiğinde veya hukuki süreçlerde."
+				]
+			},
+			{
+				"t": "Telefon izinleri",
+				"c": "İzinler",
+				"b": [
+					"Oyun yalnızca şu izinleri ister:",
+					"- **İnternet ve ağ durumu:** Çevrimiçi oynamak, buluta kaydetmek ve güncellemeleri indirmek için;",
+					"- **Mikrofon:** Yalnızca özel odalardaki sesli sohbet için. Android ilk seferde sorar; izni reddedebilir veya daha sonra telefonunuzun ayarlarından kapatabilirsiniz. Mikrofon olmadan oyunun geri kalanı normal şekilde çalışır.",
+					"Hile önleme sistemi, hile belirtileri (değiştirilmiş sürüm, oyuna bağlanmış araçlar, root veya emülatör) bulmak için oyunun kendisini ve cihazı inceler; ayrıca sabit bir listedeki bilinen hile programlarının (GameGuardian ve Lucky Patcher gibi) yüklü olup olmadığını kontrol eder. İnceleme telefonda yapılır: yalnızca bir yasak olduğunda, yasağın nedeninin bir özeti buluta gönderilir.",
+					"Pano yalnızca kopyala veya yapıştır seçeneğine dokunduğunuzda kullanılır; örneğin ID'nizi kopyalamak için."
+				]
+			},
+			{
+				"t": "Veriler kimlerle paylaşılır",
+				"c": "Paylaşım",
+				"b": [
+					"**Verilerinizi satmıyor veya kiralamıyoruz.** Oyunun çalışması için, verileri bizim adımıza işleyen başka şirketlerin hizmetlerini kullanıyoruz:",
+					"- **Google (Firebase Authentication ve Cloud Firestore):** Giriş sistemi ve hesabınızın, profilinizin, yasakların, şikayetlerin, Destek ve ekip mesajlarının tutulduğu bulut;",
+					"- **Google (Apps Script, Gmail ve Google Çeviri):** Doğrulama kodunun e-postayla gönderilmesi (kod 10 dakika geçerlidir ve saklanmaz), ekibin size gönderdiği e-postalar ve Destek mesajlarının otomatik çevirisi;",
+					"- **EMQX (herkese açık mesaj sunucusu):** Maç, sohbet, sesli sohbet, oda, davet ve hesap bildirimi verilerini oyuncular arasında canlı olarak taşır; ayrıca herkese açık kartınızı, çevrimiçi durumunuzu ve sıralamadaki yerinizi saklar;",
+					"- **GitHub:** Oyun güncellemelerini ve web sitesinin sayfalarını barındırır ve sunar;",
+					"- **Google (bağlantı kontrolü):** İnternet bağlantısı olup olmadığını anlamak ve speed hack'e karşı oyunun saatini kontrol etmek.",
+					"Her internet bağlantısında olduğu gibi, bu hizmetler cihazınızın IP adresini alır.",
+					"**Diğer oyuncular**, oyunda herkese açık olanları görür ve duyar: adınız, ID'niz, rütbeniz, karakterinizin görünümü, maçlardaki eylemleriniz, sohbet mesajlarınız ve odalarda sesiniz.",
+					"> Çevrimiçi oyun, başka uygulamalarla ortak kullanılan, herkese açık bir mesaj sunucusu kullanır. Bu sunucuyla bağlantı şifrelidir ve maç mesajları sahteciliğe karşı imzalanır; ancak içerik uçtan uca şifreli değildir: yazılı ve sesli sohbeti herkese açık sayın ve bunlar üzerinden asla kişisel bilgi paylaşmayın.",
+					"Yasa gerektirdiğinde veya hukuki süreçlerde kendimizi savunmak için verileri yetkili makamlarla da paylaşabiliriz."
+				]
+			},
+			{
+				"t": "Diğer ülkelere aktarım",
+				"c": "Diğer ülkeler",
+				"b": [
+					"Yukarıdaki hizmetler verileri Brezilya dışındaki sunucularda, örneğin Amerika Birleşik Devletleri'nde saklayabilir veya işleyebilir. Bu durumlarda, LGPD'nin (madde 33) öngördüğü şekilde yeterli koruma sağlayan şirketlerle çalışırız."
+				]
+			},
+			{
+				"t": "Verileri ne kadar süre saklıyoruz",
+				"c": "Saklama süreleri",
+				"b": [
+					"- **Hesap ve profil:** Hesap var olduğu sürece. Hesabı sildiğinizde profil buluttan silinir, adınız serbest kalır; herkese açık kartınız, çevrimiçi durumunuz ve sıralamadaki yeriniz de çevrimiçi oyundan kaldırılır.",
+					"- **Maçlar, yazılı ve sesli sohbet:** Canlı olarak iletilir ve ekip tarafından saklanmaz. Ses asla kaydedilmez. Yalnızca hile kanıtı olarak kullanılan maç kayıtları şikayetle birlikte saklanır.",
+					"- **Yasaklar, uyarılar, şikayetler ve ID kaydı:** Hilecilerin geri dönmesini önlemek için, hesap silindikten sonra bile oyunun güvenliği için gerekli oldukları sürece saklanır.",
+					"- **Destek ve ekip mesajları:** Size yardımcı olmak ve sorunu çözmek için gereken süre boyunca.",
+					"- **Satın almalar ve girişler:** Oyun istatistikleri ve satın alımlarla ilgili sorunları çözmek için saklanır.",
+					"- **Telefonunuzda:** Oyun; hesap oturumunu, profili, ayarları ve varsa yasak kaydını oyunun özel alanında saklar. Bu dosyalar telefonun yedeğine alınmaz ve oyunu kaldırdığınızda silinir."
+				]
+			},
+			{
+				"t": "Verilerinizi nasıl koruyoruz",
+				"c": "Güvenlik",
+				"b": [
+					"- Şifre asla saklanmaz: yalnızca şifrenin geri döndürülemeyen korumalı bir özeti (tuz eklenmiş PBKDF2) tutulur;",
+					"- Bulutla ve mesaj sunucusuyla kurulan bağlantılar şifreleme (HTTPS ve TLS) kullanır;",
+					"- Bulutta her oyuncu yalnızca kendi profilini okuyabilir ve değiştirebilir;",
+					"- Telefonda kayıtlı ilerleme, değişiklikleri ortaya çıkarmak için imzalanır; maç mesajları da sahteciliğe karşı imzalanır;",
+					"- E-posta adresini, dili, son giriş zamanını, şikayetleri, yasakları ve Destek mesajlarını yalnızca oyun ekibi, korumalı bir yönetim uygulaması üzerinden görür.",
+					"Hiçbir sistem %100 güvenli değildir. Sizin için risk oluşturabilecek bir olay yaşanırsa, yasanın gerektirdiği şekilde size haber verecek ve Brezilya Ulusal Veri Koruma Otoritesine (ANPD) bildireceğiz."
+				]
+			},
+			{
+				"t": "Haklarınız",
+				"c": "Haklarınız",
+				"b": [
+					"LGPD (madde 18) kapsamında, istediğiniz zaman şunları talep edebilirsiniz:",
+					"- verilerinizi işlediğimizin teyidini ve verilerinize erişimi;",
+					"- eksik veya yanlış verilerin düzeltilmesini;",
+					"- gereksiz verilerin anonimleştirilmesini, engellenmesini veya silinmesini;",
+					"- verilerin taşınabilirliğini;",
+					"- verileri kimlerle paylaştığımız hakkında bilgi verilmesini;",
+					"- hile önleme sisteminin uyguladığı bir yasak gibi otomatik kararların yeniden incelenmesini (İTİRAZ ET düğmesini kullanın);",
+					"- rızanızın geri çekilmesini (örneğin mikrofonu kapatarak).",
+					"**Nasıl talep edilir:** Ayarlar › Destek bölümünden. Her şeyi tek seferde silmek için Ayarlar › Hesap ve Bildirimler bölümündeki **Hesabı sil** seçeneğini kullanın. Ayrıca Brezilya Ulusal Veri Koruma Otoritesine (ANPD) şikayette bulunabilirsiniz."
+				]
+			},
+			{
+				"t": "Çocuklar ve ergenler",
+				"c": "Çocuklar ve ergenler",
+				"b": [
+					"Deadzone 13 yaşından küçük çocuklara yönelik değildir ve bu çocuklardan bilerek veri toplamayız. Ergenler, anne babalarının veya velilerinin izniyle ve gözetiminde oynamalıdır.",
+					"Veliyseniz ve bir çocuğun hesap oluşturduğunu düşünüyorsanız, verileri silebilmemiz için Destek üzerinden ekiple iletişime geçin."
+				]
+			},
+			{
+				"t": "Oyunun web sitesi",
+				"c": "Web sitesi",
+				"b": [
+					"Deadzone'un web sitesinde bu belgelerin kopyaları ve hesapla ilgili yardım sayfaları bulunur. Site reklam çerezleri kullanmaz. Tarayıcıdan giriş yapma ve hesap silme sayfalarında Google ile giriş yalnızca sayfa açık olduğu sürece geçerlidir: tarayıcıda hiçbir şey saklanmaz."
+				]
+			},
+			{
+				"t": "Bu politikadaki değişiklikler",
+				"c": "Değişiklikler",
+				"b": [
+					"Bu politika değiştiğinde en üstteki tarih güncellenecek ve değişiklik önemliyse, yürürlüğe girmeden önce oyunda haber vereceğiz."
+				]
+			},
+			{
+				"t": "Ekiple iletişime geçin",
+				"c": "İletişim",
+				"b": [
+					"Gizlilikle ilgili sorularınız veya verilerinizle ilgili talepleriniz için: oyunun içinde **Ayarlar › Destek**. Cevap, lobideki **MESAJLAR** zarfına gelir."
+				]
+			}
+		]
+	}
+}

@@ -243,12 +243,11 @@ func show_section(k: String) -> void:
 			_info("medal", "Patente", load("res://scripts/ranks.gd").title(int(Game.profile.level)))
 			_info("check", "Versão do jogo", "%s (%d)" % [str(Game.version.get("name", "?")), int(Game.version.get("build", 0))])
 			_head("Avisos")
-			# páginas do site do jogo (site/ no GitHub Pages); dá para mudar o texto sem atualizar o jogo
-			var site: String = load("res://scripts/conta.gd").SITE
-			for a in [["Termos de uso", "termos.html"], ["Política de privacidade", "privacidade.html"], ["Fale conosco", "contato.html"]]:
-				var r := _info("doc", a[0], "›")
-				var url: String = site + a[1]
-				DZUI.hit(r, func(): OS.shell_open(url), "abrir")
+			# Termos de uso e Política de privacidade abrem dentro do jogo (tela_docs.gd), sem ir para o navegador
+			for a in [["Termos de uso", "termos", "doc"], ["Política de privacidade", "privacidade", "lock"]]:
+				var r := _info(a[2], a[0], "›")
+				var doc: String = a[1]
+				DZUI.hit(r, func(): _abrir_doc(doc), "abrir")
 	_fit_body()
 	if is_instance_valid(_sup_ed):
 		_sup_ed.mouse_filter = Control.MOUSE_FILTER_STOP     # o campo de texto pega o toque (abre o teclado)
@@ -695,6 +694,13 @@ func _confirm_excluir() -> void:
 
 func _open_hud_editor() -> void:
 	add_child(load("res://scripts/hud_editor.gd").new())
+
+## Termos de uso / Política de privacidade: a tela só é carregada agora (não ocupa a memória do jogo antes) e sai
+## da memória quando fecha
+func _abrir_doc(k: String) -> void:
+	var t: CanvasLayer = load("res://scripts/tela_docs.gd").new()
+	t.set("qual", k)
+	add_child(t)
 
 ## Restaurar: a parte aberta volta ao padrão do jogo (pergunta antes)
 func _reset() -> void:

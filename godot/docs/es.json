@@ -1,0 +1,365 @@
+{
+	"ui": {
+		"termos": "Términos de uso",
+		"privacidade": "Política de privacidad",
+		"nesta": "En esta página",
+		"resumo": "Resumen rápido",
+		"topo": "Volver arriba",
+		"fim": "Fin del documento",
+		"duvidas": "¿Dudas? Ajustes › Soporte",
+		"oficial": "Deadzone · Documento oficial",
+		"leitura": "%d min de lectura"
+	},
+	"termos": {
+		"titulo": "Términos de uso",
+		"atualizado": "Actualizado el 22 de diciembre de 2026",
+		"intro": "¡Bienvenido a Deadzone! Estos términos son las reglas para usar el juego. Escribimos todo de forma directa, sin jerga legal, para que entiendas rápido qué puedes hacer, qué no puedes hacer y qué pasa en cada caso. Al crear tu cuenta o jugar, estás de acuerdo con estos términos y con nuestra Política de privacidad.",
+		"resumo": [
+			"Deadzone es gratis para jugar y necesita una cuenta y conexión a internet.",
+			"La cuenta es solo tuya: no la prestes, no la vendas y guarda bien tu contraseña.",
+			"Una trampa comprobada significa baneo inmediato de la cuenta y del dispositivo.",
+			"Respeta a los demás jugadores en el chat, por voz y en el nombre que elijas.",
+			"Las Monedas DZ y los objetos solo valen dentro del juego y no se cambian por dinero.",
+			"Dudas, problemas o apelación de un baneo: usa Soporte dentro del juego."
+		],
+		"secoes": [
+			{
+				"t": "Quiénes somos y qué es Deadzone",
+				"c": "Quiénes somos",
+				"b": [
+					"**Deadzone** es un juego de disparos en línea para celular, con Battle Royale, Contra Squad, salas personalizadas y otros modos. Lo crea y lo mantiene un desarrollador independiente en Brasil, al que en estos términos llamamos **nosotros** o **equipo Deadzone**.",
+					"Cuando decimos **tú**, hablamos de la persona que juega. Cuando decimos **juego** o **servicio**, hablamos de la aplicación, las partidas en línea, la tienda, la nube donde se guarda tu progreso y todo lo que viene con ello."
+				]
+			},
+			{
+				"t": "Aceptación de estos términos",
+				"c": "Aceptación",
+				"b": [
+					"Al descargar el juego, crear la cuenta o jugar, confirmas que leíste y aceptas estos términos y la Política de privacidad. Si no estás de acuerdo con alguna parte, no uses el juego.",
+					"Algunas partes del juego tienen reglas propias, como un evento, una temporada del pase o el ranking. Esas reglas aparecen en el propio juego y valen junto con estos términos."
+				]
+			},
+			{
+				"t": "Quién puede jugar",
+				"c": "Quién puede jugar",
+				"b": [
+					"Deadzone tiene disparos y combate entre personajes, y **no está hecho para niños menores de 13 años**.",
+					"Si tienes menos de 18 años, juega solo con la autorización y la supervisión de tus padres o tutores. Ellos también deben leer estos términos y la Política de privacidad.",
+					"Quien ya fue baneado por romper estas reglas no puede crear otra cuenta para volver a jugar."
+				]
+			},
+			{
+				"t": "Tu cuenta",
+				"c": "Tu cuenta",
+				"b": [
+					"Para jugar necesitas una cuenta. Se crea con una **cuenta de Google**, una **contraseña del juego** y la confirmación de tu correo con un **código de 6 dígitos**.",
+					"- **Cuenta personal:** no prestes, no compartas, no vendas ni compres cuentas.",
+					"- **Contraseña:** mantenla en secreto. El equipo nunca te pide tu contraseña por chat, mensaje ni correo.",
+					"- **Un dispositivo a la vez:** la cuenta está activa en un solo celular al mismo tiempo. Si inicias sesión en otro dispositivo, la sesión del anterior se cierra sola.",
+					"- **Nombre de jugador:** tiene de 3 a 14 caracteres, no puede repetir el de otro jugador y no puede ser ofensivo. Después del registro, solo se puede cambiar con la **Tarjeta de cambio de nombre**.",
+					"- **Responsabilidad:** eres responsable de lo que pasa en tu cuenta. Si crees que alguien entró en ella, cambia la contraseña y avisa a Soporte.",
+					"Puedes cerrar sesión o eliminar tu cuenta cuando quieras en **Ajustes › Cuenta y Avisos**."
+				]
+			},
+			{
+				"t": "Reglas de conducta",
+				"c": "Reglas de conducta",
+				"b": [
+					"Queremos un juego justo y divertido para todos. Por eso, está prohibido:",
+					"- usar trampas, hacks, mods, scripts, bots o cualquier programa que dé ventaja o cambie el funcionamiento del juego;",
+					"- usar versiones alteradas o no oficiales del juego, clonadores de aplicaciones, espacios virtuales o herramientas como Xposed y editores de memoria;",
+					"- aprovechar fallas del juego (bugs) a propósito, en lugar de avisar al equipo;",
+					"- pactar resultados con rivales, dejarse ganar en partidas o perjudicar a tu propio equipo a propósito;",
+					"- ofender, amenazar, acosar, discriminar o humillar a otros jugadores en el chat, por voz o con el nombre;",
+					"- difundir datos personales de cualquier persona, estafas, enlaces peligrosos, publicidad o contenido sexual o ilegal;",
+					"- hacerse pasar por el equipo Deadzone o por otro jugador;",
+					"- vender, comprar o intercambiar cuentas, objetos o monedas fuera del juego;",
+					"- atacar, sobrecargar o intentar invadir los servidores, la nube o las conexiones del juego;",
+					"- usar las denuncias o Soporte para mentir o perjudicar a alguien.",
+					"> Quien rompa estas reglas puede recibir una advertencia, perder objetos o progreso, ser suspendido por un tiempo o ser baneado para siempre, según la gravedad. Con la cuarta advertencia, la cuenta queda baneada para siempre."
+				]
+			},
+			{
+				"t": "Antitrampas y baneos",
+				"c": "Antitrampas y baneos",
+				"b": [
+					"El juego tiene un sistema antitrampas que funciona en tu celular y en las partidas en línea. Revisa, por ejemplo:",
+					"- si el juego es la versión oficial y si sus archivos fueron reemplazados;",
+					"- si los números del juego, como la vida, la munición y los objetos, fueron alterados desde afuera;",
+					"- si el reloj del juego fue acelerado (speed hack);",
+					"- si hay programas de trampas conocidos instalados o herramientas conectadas al juego;",
+					"- si los disparos, el daño y los movimientos en las partidas son realmente posibles.",
+					"**Una trampa comprobada significa el baneo inmediato de la cuenta y del dispositivo.** El baneo queda guardado en la nube: reinstalar el juego, borrar los datos o crear otra cuenta no quita el baneo.",
+					"El equipo también puede banear después de analizar denuncias y pruebas, por un tiempo o para siempre.",
+					"> ¿Crees que fue un error? Toca **APELAR** en la pantalla de baneo. La apelación llega al equipo, que la revisa y responde en el propio juego y por correo. Cuenta como tu mensaje de la semana a Soporte."
+				]
+			},
+			{
+				"t": "Chat, voz y convivencia",
+				"c": "Chat y voz",
+				"b": [
+					"El juego tiene **chat de texto** y, en las salas personalizadas, **chat de voz**.",
+					"- El micrófono solo se enciende cuando activas la voz en la sala, y Android te pide permiso la primera vez. Puedes apagarlo cuando quieras.",
+					"- La voz se transmite en vivo a los jugadores de la sala y el equipo **no la graba**.",
+					"- Cada persona es responsable de lo que escribe y dice. No compartas datos personales, como teléfono, dirección o contraseñas, con nadie en el juego.",
+					"- ¿Viste a alguien rompiendo las reglas? Denúncialo. El equipo puede aplicar avisos, suspensiones o baneos."
+				]
+			},
+			{
+				"t": "Monedas, objetos y compras",
+				"c": "Monedas, objetos y compras",
+				"b": [
+					"El juego tiene dos monedas: el **dinero**, que ganas jugando, y las **Monedas DZ**, la moneda especial. Con ellas consigues ropa, skins, vehículos, tarjetas y otros objetos.",
+					"- Las monedas y los objetos son una **licencia de uso dentro del juego**: no tienen valor en dinero real y no se pueden cambiar por dinero, transferir ni vender.",
+					"- Algunos objetos son **temporales**, como ciertos premios del pase y del ranking. Muestran cuánto tiempo les queda y desaparecen cuando se acaba el plazo.",
+					"- Los precios, las ofertas y los objetos a la venta pueden cambiar.",
+					"- Las **compras con dinero real** (Recarga) todavía no están disponibles. Cuando lleguen, se harán a través de la tienda oficial de tu celular y seguirán sus reglas y los derechos que te garantiza la ley de protección al consumidor.",
+					"- Los objetos o monedas obtenidos con trampas, fallas del juego o fraude pueden ser retirados."
+				]
+			},
+			{
+				"t": "Pase, ranking y premios",
+				"c": "Pase, ranking y premios",
+				"b": [
+					"El juego tiene temporadas con **pase de batalla**, **misiones**, **ranking por rango** y **regalos**.",
+					"- Los premios deben reclamarse dentro del plazo que se muestra en el juego. Después del plazo, pueden dejar de estar disponibles.",
+					"- Las reglas de cada temporada, como puntos, rangos, puestos del ranking y premios, aparecen en el juego y pueden cambiar de una temporada a otra.",
+					"- Quien sea descubierto haciendo trampa pierde su posición en el ranking y los premios vinculados a ella."
+				]
+			},
+			{
+				"t": "Actualizaciones y descargas",
+				"c": "Actualizaciones",
+				"b": [
+					"Deadzone necesita internet. Al abrirse, verifica si hay actualizaciones y descarga por sí solo lo que haga falta, como correcciones, el mapa y skins.",
+					"- Esos archivos se verifican antes de usarse. Un archivo reemplazado o alterado se trata como trampa.",
+					"- Las descargas usan tu internet. Usa Wi-Fi de preferencia si tu plan de datos es limitado.",
+					"- Algunas partes solo funcionan en la versión más reciente del juego."
+				]
+			},
+			{
+				"t": "Propiedad del juego",
+				"c": "Propiedad",
+				"b": [
+					"Deadzone y todo lo que forma parte de él, como el código, los personajes, los mapas, los modelos 3D, las texturas, los sonidos, la música, los textos, los nombres y los logos, pertenecen al equipo Deadzone, excepto los componentes de terceros usados con licencia, como el motor Godot y las fuentes y sonidos de licencia libre.",
+					"Recibes una licencia personal, gratuita, no exclusiva y revocable para jugar. No está permitido copiar, modificar, descompilar, revender ni distribuir el juego ni partes de él.",
+					"Puedes grabar y publicar videos y transmisiones de tus partidas, siempre que no engañes a nadie, por ejemplo haciéndote pasar por el canal oficial, y respetes estos términos."
+				]
+			},
+			{
+				"t": "Disponibilidad y cambios en el juego",
+				"c": "Disponibilidad",
+				"b": [
+					"El juego está siempre en desarrollo. Podemos agregar, cambiar, equilibrar o quitar modos, mapas, armas, objetos y funciones.",
+					"El juego en línea depende de internet y de servicios de otras empresas. Puede haber mantenimiento, lentitud o caídas, y no garantizamos que esté siempre disponible.",
+					"Si algún día el juego se cierra definitivamente, avisaremos antes, dentro del propio juego, siempre que sea posible."
+				]
+			},
+			{
+				"t": "Responsabilidades",
+				"c": "Responsabilidades",
+				"b": [
+					"El juego se ofrece tal como está. Hacemos lo posible para que todo funcione bien, pero pueden ocurrir fallas.",
+					"En la medida en que lo permita la ley, no respondemos por pérdidas causadas por fallas de internet o de tu dispositivo, por servicios de otras empresas, por el uso indebido de tu cuenta o por la conducta de otros jugadores.",
+					"Nada en estos términos te quita los derechos que te garantiza la ley, como los del Código de Defensa del Consumidor de Brasil."
+				]
+			},
+			{
+				"t": "Suspensión y eliminación de la cuenta",
+				"c": "Eliminación de la cuenta",
+				"b": [
+					"Puedes eliminar tu cuenta en cualquier momento en **Ajustes › Cuenta y Avisos**. La eliminación borra tu perfil de la nube y libera tu nombre. Después de eso, los objetos, las monedas y el progreso no se pueden recuperar.",
+					"Podemos suspender o cerrar cuentas que incumplan estos términos. Los registros de baneo siguen guardados para impedir que la persona vuelva a hacer trampa."
+				]
+			},
+			{
+				"t": "Cambios en estos términos",
+				"c": "Cambios en los términos",
+				"b": [
+					"Cuando estos términos cambien, se actualizará la fecha de arriba y, si el cambio es importante, avisaremos en el juego. Seguir jugando después del cambio significa aceptar la nueva versión."
+				]
+			},
+			{
+				"t": "Ley aplicable",
+				"c": "Ley aplicable",
+				"b": [
+					"Estos términos se rigen por las leyes de Brasil. Si eres consumidor, puedes resolver cualquier asunto ante los tribunales de la ciudad donde vives."
+				]
+			},
+			{
+				"t": "Habla con el equipo",
+				"c": "Contacto",
+				"b": [
+					"Te atendemos **dentro del juego**:",
+					"- **Soporte:** en Ajustes › Soporte. Puedes enviar un mensaje por semana, y la respuesta llega al sobre de **MENSAJES** del lobby.",
+					"- **Baneo:** toca **APELAR** en la pantalla de baneo.",
+					"La respuesta puede tardar algunos días. Nunca envíes contraseñas en los mensajes."
+				]
+			}
+		]
+	},
+	"privacidade": {
+		"titulo": "Política de privacidad",
+		"atualizado": "Actualizado el 22 de diciembre de 2026",
+		"intro": "Esta política explica, de forma sencilla, qué datos usa Deadzone, para qué, con quién se comparten y cómo controlas todo eso. Sigue la Ley General de Protección de Datos de Brasil (LGPD, Ley n.º 13.709/2018).",
+		"resumo": [
+			"Usamos solo lo necesario para tu cuenta, tu progreso, el juego en línea y la protección contra trampas.",
+			"No vendemos tus datos y el juego no tiene anuncios.",
+			"Tu contraseña no se guarda: solo guardamos un resumen protegido de ella.",
+			"El micrófono solo se usa para la voz de las salas personalizadas, cuando lo enciendes.",
+			"Puedes eliminar tu cuenta y tus datos cuando quieras, desde el propio juego."
+		],
+		"secoes": [
+			{
+				"t": "Quién cuida tus datos",
+				"c": "Quién cuida los datos",
+				"b": [
+					"El responsable de los datos (el controlador, según la LGPD) es el desarrollador de **Deadzone**, un desarrollador independiente en Brasil, al que aquí llamamos **nosotros** o **equipo Deadzone**.",
+					"Para cualquier asunto de privacidad, el canal es **Soporte**, dentro del juego, en Ajustes › Soporte."
+				]
+			},
+			{
+				"t": "Qué datos usamos",
+				"c": "Datos que usamos",
+				"b": [
+					"- **Cuenta:** el correo, el nombre y el identificador de tu cuenta de Google (el nombre de Google se queda solo en tu celular); el resumen protegido de tu contraseña; y la sesión del dispositivo en uso. El correo se guarda en la nube para que puedas iniciar sesión y recibir el código de confirmación y las respuestas del equipo.",
+					"- **Perfil del juego:** nombre de jugador, ID (DZ-XXXXXX), foto y biografía elegidas en el juego, rango, nivel, estadísticas de las partidas, inventario, monedas, progreso del pase y de las misiones, amigos y ajustes.",
+					"- **Tarjeta pública:** tu nombre, ID, nivel, estadísticas, biografía, foto elegida en el juego, aspecto del personaje, si estás en línea y tu posición en el ranking son visibles para los demás jugadores.",
+					"- **Partidas en línea:** posición, movimientos, disparos y acciones de tu personaje, enviados en vivo a los demás jugadores de la partida.",
+					"- **Chat y voz:** los mensajes de texto que envías y, en las salas personalizadas, tu voz mientras el micrófono esté encendido.",
+					"- **Compras y accesos:** el registro de las compras hechas con las monedas del juego (objeto, precio y hora) y los días en que entraste al juego.",
+					"- **Seguridad:** el motivo de los baneos (por ejemplo, el nombre del programa de trampas encontrado o por qué la versión del juego se consideró alterada), denuncias, advertencias y un código del dispositivo codificado (un resumen criptográfico), que no es el identificador original del celular. Para impedir que alguien baneado vuelva con otra cuenta, el equipo también puede guardar un resumen codificado de su correo.",
+					"- **Soporte:** lo que le escribes al equipo, como mensajes y apelaciones, junto con tu ID, nombre, idioma y correo, para que podamos responderte.",
+					"- **Datos técnicos:** idioma, versión del juego y modelo del dispositivo, para corregir problemas y verificar actualizaciones.",
+					"> No pedimos CPF (número de identificación fiscal de Brasil), teléfono, dirección, fotos, contactos ni ubicación, y el juego no lee tus archivos, tus mensajes ni la lista completa de tus aplicaciones."
+				]
+			},
+			{
+				"t": "Para qué los usamos",
+				"c": "Para qué los usamos",
+				"b": [
+					"- **Crear y proteger tu cuenta:** iniciar sesión, confirmar el correo, recuperar la contraseña y mantener un dispositivo a la vez.",
+					"- **Guardar tu progreso en la nube:** para que no pierdas nada al cambiar de celular.",
+					"- **Hacer funcionar el juego en línea:** partidas, equipos, invitaciones, amigos, chat, voz y ranking.",
+					"- **Combatir trampas y abusos:** detectar y probar trampas, banear y analizar denuncias.",
+					"- **Atenderte:** responder a los mensajes de Soporte y a las apelaciones de baneo.",
+					"- **Mejorar el juego:** corregir fallas, entender problemas de rendimiento y contar cuántas personas juegan por día y qué se vende en la tienda, con estadísticas propias.",
+					"No usamos tus datos para anuncios, no creamos perfiles publicitarios y el juego no tiene herramientas de análisis ni de anuncios de otras empresas."
+				]
+			},
+			{
+				"t": "Bases legales",
+				"c": "Bases legales",
+				"b": [
+					"Tratamos tus datos con base en estos supuestos de la LGPD:",
+					"- **Ejecución de contrato** (art. 7.º, V): cuenta, progreso, juego en línea, tienda y soporte;",
+					"- **Interés legítimo** (art. 7.º, IX): seguridad, antitrampas, prevención de fraudes y mejoras del juego, siempre respetando tus derechos;",
+					"- **Consentimiento** (art. 7.º, I): uso del micrófono para la voz de las salas, que puedes retirar apagando el micrófono o desactivando el permiso en Android;",
+					"- **Obligación legal y defensa de derechos** (art. 7.º, II y VI): cuando la ley lo exija o en procesos legales."
+				]
+			},
+			{
+				"t": "Permisos del celular",
+				"c": "Permisos",
+				"b": [
+					"El juego solo pide estos permisos:",
+					"- **Internet y estado de la red:** para jugar en línea, guardar en la nube y descargar actualizaciones;",
+					"- **Micrófono:** solo para el chat de voz de las salas personalizadas. Android te lo pregunta la primera vez, y puedes negarlo o desactivarlo después en los ajustes del celular. Sin el micrófono, el resto del juego funciona normalmente.",
+					"El sistema antitrampas examina el propio juego y el dispositivo en busca de señales de trampa (versión alterada, herramientas conectadas al juego, root o emulador) y verifica si hay instalados programas de trampas conocidos, de una lista fija (como GameGuardian y Lucky Patcher). El examen se hace en el celular: solo cuando hay un baneo se envía a la nube un resumen del motivo.",
+					"El portapapeles solo se usa cuando tocas copiar o pegar, por ejemplo para copiar tu ID."
+				]
+			},
+			{
+				"t": "Con quién se comparten los datos",
+				"c": "Datos compartidos",
+				"b": [
+					"**No vendemos ni alquilamos tus datos.** Para que el juego funcione, usamos servicios de otras empresas, que tratan los datos en nuestro nombre:",
+					"- **Google (Firebase Authentication y Cloud Firestore):** el inicio de sesión y la nube donde se guardan tu cuenta, el perfil, los baneos, las denuncias y los mensajes de soporte y del equipo;",
+					"- **Google (Apps Script, Gmail y Google Traductor):** el envío del código de confirmación por correo (el código vale 10 minutos y no se guarda), los correos del equipo para ti y la traducción automática de los mensajes de soporte;",
+					"- **EMQX (servidor de mensajes público):** transmite en vivo, entre los jugadores, los datos de las partidas, del chat, de la voz, de las salas, de las invitaciones y de los avisos de la cuenta, y guarda tu tarjeta pública, tu estado en línea y tu posición en el ranking;",
+					"- **GitHub:** almacena y distribuye las actualizaciones del juego y las páginas del sitio web;",
+					"- **Google (verificación de conexión):** saber si hay internet y verificar el reloj del juego contra el speed hack.",
+					"Estos servicios reciben la dirección IP de tu dispositivo, como pasa en cualquier conexión a internet.",
+					"**Otros jugadores** ven lo que es público en el juego: tu nombre, ID, rango, el aspecto del personaje, tus acciones en las partidas, los mensajes del chat y, en las salas, tu voz.",
+					"> El juego en línea usa un servidor de mensajes público, compartido con otras aplicaciones. La conexión con él está cifrada y los mensajes de las partidas llevan una firma contra falsificaciones, pero el contenido no tiene cifrado de extremo a extremo: trata el chat y la voz como públicos y nunca compartas datos personales por ellos.",
+					"También podemos compartir datos con autoridades cuando la ley lo exija o para defendernos en procesos legales."
+				]
+			},
+			{
+				"t": "Transferencia a otros países",
+				"c": "Otros países",
+				"b": [
+					"Los servicios anteriores pueden guardar o procesar datos en servidores fuera de Brasil, por ejemplo en Estados Unidos. En esos casos, usamos empresas que ofrecen protecciones adecuadas, como lo prevé la LGPD (art. 33)."
+				]
+			},
+			{
+				"t": "Por cuánto tiempo los guardamos",
+				"c": "Por cuánto tiempo",
+				"b": [
+					"- **Cuenta y perfil:** mientras la cuenta exista. Al eliminar la cuenta, el perfil se borra de la nube, el nombre queda libre y tu tarjeta pública, tu estado en línea y tu posición en el ranking salen del juego en línea.",
+					"- **Partidas, chat y voz:** se transmiten en vivo y el equipo no los guarda. La voz nunca se graba. Solo los registros de partida usados como prueba de trampa se guardan junto con la denuncia.",
+					"- **Baneos, advertencias, denuncias y el registro del ID:** se guardan mientras sean necesarios para la seguridad del juego, incluso después de eliminar la cuenta, para impedir que los tramposos vuelvan.",
+					"- **Mensajes de soporte y del equipo:** durante el tiempo necesario para atenderte y resolver el caso.",
+					"- **Compras y accesos:** se guardan para las estadísticas del juego y para resolver problemas con compras.",
+					"- **En tu celular:** el juego guarda la sesión de la cuenta, el perfil, los ajustes y, si lo hay, el registro de baneo, en el área privada del juego. Estos archivos no entran en la copia de seguridad del celular y se borran cuando desinstalas el juego."
+				]
+			},
+			{
+				"t": "Cómo protegemos tus datos",
+				"c": "Seguridad",
+				"b": [
+					"- La contraseña nunca se guarda: solo queda un resumen protegido de ella (PBKDF2 con sal), que no se puede revertir;",
+					"- Las conexiones con la nube y con el servidor de mensajes usan cifrado (HTTPS y TLS);",
+					"- En la nube, cada jugador solo puede leer y cambiar su propio perfil;",
+					"- El progreso guardado en el celular está firmado para revelar alteraciones, y los mensajes de las partidas llevan una firma contra falsificaciones;",
+					"- Solo el equipo del juego, mediante una aplicación de administración protegida, ve el correo, el idioma, el último acceso, las denuncias, los baneos y los mensajes de soporte.",
+					"Ningún sistema es 100% seguro. Si ocurre un incidente que pueda ponerte en riesgo, te avisaremos y lo comunicaremos a la Autoridad Nacional de Protección de Datos de Brasil (ANPD), como lo exige la ley."
+				]
+			},
+			{
+				"t": "Tus derechos",
+				"c": "Tus derechos",
+				"b": [
+					"Según la LGPD (art. 18), puedes pedir en cualquier momento:",
+					"- la confirmación de que tratamos tus datos y el acceso a ellos;",
+					"- la corrección de datos incompletos o incorrectos;",
+					"- la anonimización, el bloqueo o la eliminación de datos innecesarios;",
+					"- la portabilidad de los datos;",
+					"- la información sobre con quién compartimos los datos;",
+					"- la revisión de decisiones automáticas, como un baneo aplicado por el sistema antitrampas (usa el botón APELAR);",
+					"- el retiro del consentimiento, por ejemplo apagando el micrófono.",
+					"**Cómo pedirlo:** en Ajustes › Soporte. Para borrar todo de una vez, usa **Eliminar cuenta** en Ajustes › Cuenta y Avisos. También puedes presentar una queja ante la Autoridad Nacional de Protección de Datos de Brasil (ANPD)."
+				]
+			},
+			{
+				"t": "Niños y adolescentes",
+				"c": "Niños y adolescentes",
+				"b": [
+					"Deadzone no está hecho para niños menores de 13 años, y no recopilamos sus datos a propósito. Los adolescentes deben jugar con la autorización y la supervisión de sus padres o tutores.",
+					"Si eres padre, madre o tutor y crees que un niño creó una cuenta, habla con el equipo a través de Soporte para que borremos los datos."
+				]
+			},
+			{
+				"t": "Sitio web del juego",
+				"c": "Sitio web del juego",
+				"b": [
+					"El sitio web de Deadzone tiene copias de estos documentos y páginas de ayuda sobre la cuenta. No usa cookies de publicidad. En las páginas para iniciar sesión y para eliminar la cuenta desde el navegador, el inicio de sesión de Google solo vale mientras la página está abierta: no se guarda nada en el navegador."
+				]
+			},
+			{
+				"t": "Cambios en esta política",
+				"c": "Cambios",
+				"b": [
+					"Cuando esta política cambie, se actualizará la fecha de arriba y, si el cambio es importante, avisaremos en el juego antes de que entre en vigor."
+				]
+			},
+			{
+				"t": "Habla con el equipo",
+				"c": "Contacto",
+				"b": [
+					"Dudas sobre privacidad o solicitudes sobre tus datos: **Ajustes › Soporte**, dentro del juego. La respuesta llega al sobre de **MENSAJES** del lobby."
+				]
+			}
+		]
+	}
+}

@@ -1418,7 +1418,12 @@ func excluir() -> void:
 			r2 = await _http(_idk + "delete?key=" + KEY, HTTPClient.METHOD_POST, cab, JSON.stringify({"idToken": idt2}))
 	if int(r2.code) != 200:
 		push_warning("Conta: o progresso foi apagado, mas a conta do Firebase ficou (%d %s)" % [int(r2.code), _msg(r2.data)])
-	_perfil_novo()
+	# o cartão público, o "online" e o ranking com este ID também saem do servidor de mensagens (sem avisar "offline"
+	# depois: isso guardaria de novo uma mensagem com o ID da conta apagada)
+	var soc := get_tree().root.get_node_or_null("Social")
+	if soc != null and soc.has_method("apagar_publico"):
+		soc.apagar_publico()
+	_perfil_novo(false)
 
 ## janela de contas do Google de novo (a mesma conta): devolve um token novo, ou "" se desistiu / outra conta
 func _confirmar_google() -> String:

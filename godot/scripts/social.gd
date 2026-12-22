@@ -73,6 +73,14 @@ func parar(offline: bool) -> void:
 	# o MQTT continua um pouco (manda o que falta e fecha direito); depois some
 	get_tree().create_timer(1.5, true).timeout.connect(queue_free)
 
+## conta excluída: apaga o que ficava guardado no servidor de mensagens com o ID dela (cartão público, online e
+## ranking). Mensagem vazia guardada = o servidor apaga a anterior; quem recebe já trata a vazia como "sem dado"
+func apagar_publico() -> void:
+	if mq == null or me == "" or not mq.connected:
+		return
+	for t in [T + "u/" + me + "/card", T + "u/" + me + "/on", RT + me]:
+		mq.publish(t, {}, true)
+
 func start() -> void:
 	me = String(Game.profile.id)
 	if me == "":

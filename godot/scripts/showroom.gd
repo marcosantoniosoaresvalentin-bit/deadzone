@@ -64,6 +64,8 @@ var _cpiv: Node3D
 var _ct := 0.0
 var _cdrag := 0.0                  # quando arrastou por último (s)
 const CARD_Y := 1.0
+const PLAT_TOP := 0.06                    # altura da plataforma giratória: o personagem fica em cima dela (antes ficava
+                                          # no chão, dentro dela, e metade do sapato sumia)
 const EYE := Vector3(0.0, 1.55, 1.0)     # olho na mira só da arma (em cima da plataforma, olhando para os alvos)
 const ALVO_Y := 1.55                      # altura do miolo dos alvos
 
@@ -93,6 +95,7 @@ func setup(screen: Vector2, l: float, r: float) -> void:
 	cam.make_current()
 	ch = DZChar.make(DZChar.mine())
 	ch.scale = Vector3.ONE * DZChar.S
+	ch.position.y = PLAT_TOP
 	Outfit.apply_all(ch)
 	stage.add_child(ch)
 	var ap: AnimationPlayer = ch.get_node_or_null("DZAnim")

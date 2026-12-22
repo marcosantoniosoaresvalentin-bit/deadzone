@@ -7,94 +7,152 @@
 <link rel="stylesheet" href="estilo.css">
 </head>
 <body>
-<nav class="menu"><a href="index.html">Início</a><a href="privacidade.html">Privacidade</a><a href="termos.html">Termos de uso</a><a href="excluir.html">Excluir conta</a><a href="contato.html">Fale conosco</a></nav>
-<main class="texto">
+<nav class="menu"><a href="index.html">Início</a><a href="privacidade.html">Privacidade</a><a href="termos.html">Termos de uso</a><a href="excluir.html">Excluir conta</a></nav>
+<main class="texto doc">
 <div class="logo">Deadzone</div>
 <h1>Política de privacidade</h1>
-<p class="data">Última atualização: 14 de dezembro de 2026</p>
-<p>O DEADZONE é um jogo de tiro de batalha real para celular, feito por um desenvolvedor independente ("nós").
-Esta política explica quais dados o jogo usa, para quê e como você pode pedir a exclusão.</p>
+<p class="data">Atualizado em 22 de dezembro de 2026</p>
 
-<h2>1. Dados que ficam no seu celular</h2>
-<p>O jogo guarda no próprio aparelho o seu perfil (nome no jogo, ID do jogador, nível, experiência, moedas, itens,
-roupas, armas, progresso do passe e das missões e estatísticas como vitórias e abates), as suas configurações e as
-denúncias que você fizer. Uma cópia do perfil também fica na nuvem, ligada à sua conta (item 3).</p>
+<p class="intro">Esta política explica, de forma simples, quais dados o Deadzone usa, para quê, com quem eles passam e como você controla tudo isso. Ela segue a Lei Geral de Proteção de Dados (LGPD, Lei nº 13.709/2018).</p>
 
-<h2>2. Conta Google</h2>
-<p>Para jogar é preciso entrar com uma conta Google (botões ENTRAR e CADASTRAR do jogo). Usamos o Firebase
-Authentication, do Google, para identificar a sua conta.
-O Firebase guarda o identificador da conta, o nome e o e-mail da conta Google e as datas de criação e do último
-acesso. No jogo usamos só o nome, para mostrar qual conta está ligada. O e-mail não aparece para outros jogadores.</p>
-<p><b>Senha do jogo.</b> No cadastro você cria uma senha, pedida de novo sempre que entrar em um celular. A senha em si
-não é guardada em lugar nenhum: fica só um resumo dela (PBKDF2), junto do progresso na nuvem, que serve para conferir
-a senha e não deixa descobrir qual ela é.</p>
-<p><b>Código por e-mail.</b> Para confirmar o e-mail no cadastro, ao entrar e no "Esqueci a senha", o jogo manda um
-código de 6 números para o e-mail da sua conta Google, por um serviço do jogo no Google Apps Script. O serviço confere
-no Firebase qual é a conta, guarda só um resumo do código por até 10 minutos e manda o e-mail pelo Gmail do jogo.</p>
-<p><b>Um aparelho por vez.</b> Cada vez que você entra, o celular cria um código de sessão que fica guardado com o
-progresso. Se a conta entrar em outro celular, o anterior percebe pela sessão e sai da conta. Para isso ser rápido, o
-celular novo também avisa pelo servidor do jogo online (item 4), com um código que não mostra qual é a conta.</p>
-
-<h2>3. Progresso salvo na nuvem</h2>
-<p>Com a conta Google, uma cópia do seu perfil do jogo fica guardada no Cloud Firestore, do Google, ligada à sua
-conta. Isso serve para você recuperar o progresso em outro celular. Durante o login, um registro temporário liga o
-navegador ao jogo; ele é apagado logo depois que o jogo confirma o login.</p>
-<p>O nome de jogador que você escolhe no cadastro fica registrado junto com o identificador da conta, para que dois
-jogadores não usem o mesmo nome. Esse nome aparece para os outros jogadores e não pode ser trocado depois do
-cadastro. Ao excluir a conta, o nome também é apagado e fica livre.</p>
-
-<h2>4. Jogo online e chat</h2>
-<p>Nas partidas online, no saguão e no chat, o jogo troca mensagens com os outros jogadores por um servidor MQTT
-público (broker.emqx.io, da EMQ Technologies). Essas mensagens levam o seu nome no jogo, o seu ID de jogador, a
-aparência do personagem, a posição e as ações na partida, a pontuação e o ranking e o que você escreve no chat.
-Como o servidor é público, trate o que você escreve no chat como público e não compartilhe dados pessoais.</p>
-
-<h2>5. Atualizações</h2>
-<p>Para baixar atualizações, o jogo acessa o GitHub (GitHub, Inc.). Como em qualquer acesso à internet, esses
-servidores recebem dados técnicos da conexão, como o endereço IP.</p>
-
-<h2>6. O que não fazemos</h2>
+<div class="resumo"><b>Resumo rápido</b>
 <ul>
-<li>Não vendemos seus dados.</li>
-<li>Não mostramos anúncios e não usamos rastreamento de publicidade.</li>
-<li>Não pedimos localização, contatos, câmera, microfone nem arquivos do celular. O jogo só usa a internet.</li>
+<li>Usamos só o necessário para a sua conta, o seu progresso, o jogo online e a proteção contra trapaças.</li>
+<li>Não vendemos os seus dados e o jogo não tem anúncios.</li>
+<li>A sua senha não fica guardada: guardamos só um resumo protegido dela.</li>
+<li>O microfone só é usado na voz das salas personalizadas, quando você liga.</li>
+<li>Você pode excluir a sua conta e os seus dados quando quiser, pelo próprio jogo.</li>
+</ul></div>
+
+<nav class="indice"><b>Nesta página</b>
+<ol>
+<li><a href="#s1">Quem cuida dos dados</a></li>
+<li><a href="#s2">Dados que usamos</a></li>
+<li><a href="#s3">Para que usamos</a></li>
+<li><a href="#s4">Bases legais</a></li>
+<li><a href="#s5">Permissões</a></li>
+<li><a href="#s6">Compartilhamento</a></li>
+<li><a href="#s7">Outros países</a></li>
+<li><a href="#s8">Por quanto tempo</a></li>
+<li><a href="#s9">Segurança</a></li>
+<li><a href="#s10">Seus direitos</a></li>
+<li><a href="#s11">Crianças e adolescentes</a></li>
+<li><a href="#s12">Site do jogo</a></li>
+<li><a href="#s13">Mudanças</a></li>
+<li><a href="#s14">Contato</a></li>
+</ol></nav>
+
+<h2 id="s1"><span class="num">01</span> Quem cuida dos seus dados</h2>
+<p>O responsável pelos dados (o controlador, na LGPD) é o desenvolvedor do <strong>Deadzone</strong>, um desenvolvedor independente no Brasil, que aqui chamamos de <strong>nós</strong> ou <strong>equipe Deadzone</strong>.</p>
+<p>Para qualquer assunto de privacidade, o canal é o <strong>Suporte</strong>, dentro do jogo, em Configurações › Suporte.</p>
+
+<h2 id="s2"><span class="num">02</span> Quais dados usamos</h2>
+<ul>
+<li><strong>Conta:</strong> o e-mail, o nome e o identificador da sua conta Google (o nome do Google fica só no seu celular); o resumo protegido da sua senha; e a sessão do aparelho em uso. O e-mail fica guardado na nuvem para você entrar, receber o código de confirmação e as respostas da equipe.</li>
+<li><strong>Perfil do jogo:</strong> nome do jogador, ID (DZ-XXXXXX), foto e biografia escolhidas no jogo, patente, nível, estatísticas das partidas, inventário, moedas, progresso do passe e das missões, amigos e configurações.</li>
+<li><strong>Cartão público:</strong> o seu nome, ID, nível, estatísticas, biografia, foto escolhida no jogo, visual do personagem, se você está online e a sua posição no ranking ficam visíveis para os outros jogadores.</li>
+<li><strong>Partidas online:</strong> posição, movimentos, tiros e ações do seu personagem, enviados ao vivo para os outros jogadores da partida.</li>
+<li><strong>Chat e voz:</strong> as mensagens de texto que você manda e, nas salas personalizadas, a sua voz enquanto o microfone estiver ligado.</li>
+<li><strong>Compras e acessos:</strong> o registro das compras feitas com as moedas do jogo (item, preço e hora) e os dias em que você entrou no jogo.</li>
+<li><strong>Segurança:</strong> o motivo dos banimentos (por exemplo, o nome do programa de trapaça encontrado ou por que a versão do jogo foi considerada alterada), denúncias, advertências e um código do aparelho embaralhado (um resumo criptográfico), que não é o identificador original do celular. Para impedir que um banido volte com outra conta, a equipe também pode guardar um resumo embaralhado do e-mail dele.</li>
+<li><strong>Suporte:</strong> o que você escreve para a equipe, como mensagens e contestações, junto com o seu ID, nome, idioma e e-mail, para podermos responder.</li>
+<li><strong>Dados técnicos:</strong> idioma, versão do jogo e modelo do aparelho, para corrigir problemas e conferir atualizações.</li>
+</ul>
+<div class="aviso">Não pedimos CPF, telefone, endereço, fotos, contatos ou localização, e o jogo não lê os seus arquivos, as suas mensagens nem a lista completa dos seus aplicativos.</div>
+
+<h2 id="s3"><span class="num">03</span> Para que usamos</h2>
+<ul>
+<li><strong>Criar e proteger a sua conta:</strong> entrar, confirmar o e-mail, recuperar a senha e manter um aparelho por vez.</li>
+<li><strong>Salvar o seu progresso na nuvem:</strong> para você não perder nada ao trocar de celular.</li>
+<li><strong>Fazer o jogo online funcionar:</strong> partidas, equipes, convites, amigos, chat, voz e ranking.</li>
+<li><strong>Combater trapaças e abusos:</strong> detectar e provar trapaças, banir e analisar denúncias.</li>
+<li><strong>Atender você:</strong> responder às mensagens do Suporte e às contestações de banimento.</li>
+<li><strong>Melhorar o jogo:</strong> corrigir falhas, entender problemas de desempenho e contar quantas pessoas jogam por dia e o que sai na loja, com estatísticas próprias.</li>
+</ul>
+<p>Não usamos os seus dados para anúncios, não montamos perfis de publicidade e o jogo não tem ferramentas de análise ou de anúncios de outras empresas.</p>
+
+<h2 id="s4"><span class="num">04</span> Bases legais</h2>
+<p>Tratamos os seus dados com base nestas hipóteses da LGPD:</p>
+<ul>
+<li><strong>Execução de contrato</strong> (art. 7º, V): conta, progresso, jogo online, loja e suporte;</li>
+<li><strong>Legítimo interesse</strong> (art. 7º, IX): segurança, anti-trapaça, prevenção de fraudes e melhorias do jogo, sempre respeitando os seus direitos;</li>
+<li><strong>Consentimento</strong> (art. 7º, I): uso do microfone na voz das salas, que você pode retirar desligando o microfone ou a permissão no Android;</li>
+<li><strong>Obrigação legal e defesa de direitos</strong> (art. 7º, II e VI): quando a lei exigir ou em processos.</li>
 </ul>
 
-<h2>7. Para que usamos os dados</h2>
-<p>Para o jogo funcionar (salvar o progresso, partidas online, chat e ranking), para recuperar o progresso em outro
-aparelho e para segurança e combate a trapaças e abusos. A base legal é a execução do serviço que você pediu ao
-jogar e, no caso da conta Google, o seu consentimento ao entrar.</p>
+<h2 id="s5"><span class="num">05</span> Permissões do celular</h2>
+<p>O jogo pede só estas permissões:</p>
+<ul>
+<li><strong>Internet e estado da rede:</strong> para jogar online, salvar na nuvem e baixar atualizações;</li>
+<li><strong>Microfone:</strong> só para o chat de voz das salas personalizadas. O Android pergunta na primeira vez, e você pode negar ou desligar depois nas configurações do celular. Sem o microfone, o resto do jogo funciona normalmente.</li>
+</ul>
+<p>O anti-trapaça examina o próprio jogo e o aparelho em busca de sinais de trapaça (versão alterada, ferramentas presas ao jogo, root ou emulador) e confere se programas de trapaça conhecidos, de uma lista fixa (como GameGuardian e Lucky Patcher), estão instalados. O exame acontece no celular: só quando há banimento um resumo do motivo vai para a nuvem.</p>
+<p>A área de transferência só é usada quando você toca em copiar ou colar, por exemplo para copiar o seu ID.</p>
 
-<h2>8. Com quem compartilhamos</h2>
-<p>Só com os serviços citados acima (Google/Firebase, Google Apps Script e Gmail, EMQ Technologies e GitHub), que
-processam os dados para o jogo funcionar, e com autoridades quando a lei exigir.</p>
+<h2 id="s6"><span class="num">06</span> Com quem os dados passam</h2>
+<p><strong>Não vendemos nem alugamos os seus dados.</strong> Para o jogo funcionar, usamos serviços de outras empresas, que tratam os dados em nosso nome:</p>
+<ul>
+<li><strong>Google (Firebase Authentication e Cloud Firestore):</strong> o login e a nuvem onde ficam a sua conta, o perfil, os banimentos, as denúncias e as mensagens do suporte e da equipe;</li>
+<li><strong>Google (Apps Script, Gmail e Google Tradutor):</strong> o envio do código de confirmação por e-mail (o código vale 10 minutos e não fica guardado), os e-mails da equipe para você e a tradução automática das mensagens do suporte;</li>
+<li><strong>EMQX (servidor de mensagens público):</strong> leva ao vivo, entre os jogadores, os dados das partidas, do chat, da voz, das salas, dos convites e dos avisos da conta, e guarda o seu cartão público, o status online e a sua posição no ranking;</li>
+<li><strong>GitHub:</strong> guarda e entrega as atualizações do jogo e as páginas do site;</li>
+<li><strong>Google (conferência de conexão):</strong> saber se há internet e conferir o relógio do jogo contra o speed hack.</li>
+</ul>
+<p>Esses serviços recebem o endereço IP do seu aparelho, como acontece em qualquer conexão com a internet.</p>
+<p><strong>Outros jogadores</strong> veem o que é público no jogo: o seu nome, ID, patente, o visual do personagem, as suas ações nas partidas, as mensagens do chat e, nas salas, a sua voz.</p>
+<div class="aviso">O jogo online usa um servidor de mensagens público, compartilhado com outros aplicativos. A conexão com ele é criptografada e as mensagens das partidas levam assinatura contra falsificação, mas o conteúdo não tem criptografia de ponta a ponta: trate o chat e a voz como públicos e nunca passe dados pessoais por eles.</div>
+<p>Também podemos compartilhar dados com autoridades quando a lei exigir ou para nos defender em processos.</p>
 
-<h2>9. Por quanto tempo guardamos</h2>
-<p>O progresso na nuvem fica guardado até você excluir a conta. Os dados no celular ficam até você desinstalar o
-jogo ou apagar os dados do aplicativo.</p>
+<h2 id="s7"><span class="num">07</span> Transferência para outros países</h2>
+<p>Os serviços acima podem guardar ou processar dados em servidores fora do Brasil, por exemplo nos Estados Unidos. Nesses casos, usamos empresas que oferecem proteções adequadas, como prevê a LGPD (art. 33).</p>
 
-<h2>10. Como excluir a conta e os dados</h2>
-<p>No jogo: Configurações → Conta e Avisos → Excluir conta. Pela internet: na página
-<a href="excluir.html">Excluir conta</a>. As duas formas apagam a conta e todo o progresso salvo na nuvem na hora.
-Você também pode pedir pelo <a href="contato.html">Fale conosco</a>.</p>
+<h2 id="s8"><span class="num">08</span> Por quanto tempo guardamos</h2>
+<ul>
+<li><strong>Conta e perfil:</strong> enquanto a conta existir. Ao excluir a conta, o perfil é apagado da nuvem, o nome fica livre e o seu cartão público, o status online e a posição no ranking saem do jogo online.</li>
+<li><strong>Partidas, chat e voz:</strong> passam ao vivo e não são guardados pela equipe. A voz nunca é gravada. Só registros de partida usados como prova de trapaça ficam junto da denúncia.</li>
+<li><strong>Banimentos, advertências, denúncias e o registro do ID:</strong> ficam guardados enquanto forem necessários para a segurança do jogo, mesmo depois da exclusão da conta, para impedir que trapaceiros voltem.</li>
+<li><strong>Mensagens do suporte e da equipe:</strong> pelo tempo necessário para atender você e resolver o caso.</li>
+<li><strong>Compras e acessos:</strong> guardados para as estatísticas do jogo e para resolver problemas com compras.</li>
+<li><strong>No seu celular:</strong> o jogo guarda a sessão da conta, o perfil, as configurações e, quando houver, o registro de banimento, na área privada do jogo. Esses arquivos não entram no backup do celular e são apagados quando você desinstala o jogo.</li>
+</ul>
 
-<h2>11. Seus direitos</h2>
-<p>Pela Lei Geral de Proteção de Dados (LGPD), você pode pedir para confirmar se tratamos seus dados, acessar,
-corrigir, excluir e saber com quem eles foram compartilhados. É só falar com a gente pelo
-<a href="contato.html">Fale conosco</a>.</p>
+<h2 id="s9"><span class="num">09</span> Como protegemos os seus dados</h2>
+<ul>
+<li>A senha nunca é guardada: fica só um resumo protegido dela (PBKDF2 com sal), que não pode ser revertido;</li>
+<li>As conexões com a nuvem e com o servidor de mensagens usam criptografia (HTTPS e TLS);</li>
+<li>Na nuvem, cada jogador só consegue ler e mudar o próprio perfil;</li>
+<li>O progresso salvo no celular é assinado para revelar alterações, e as mensagens das partidas levam assinatura contra falsificação;</li>
+<li>Só a equipe do jogo, por um aplicativo de administração protegido, vê o e-mail, o idioma, o último acesso, as denúncias, os banimentos e as mensagens do suporte.</li>
+</ul>
+<p>Nenhum sistema é 100% seguro. Se acontecer um incidente que possa trazer risco a você, avisaremos e comunicaremos a ANPD, como manda a lei.</p>
 
-<h2>12. Crianças</h2>
-<p>O DEADZONE não é destinado a menores de 13 anos.</p>
+<h2 id="s10"><span class="num">10</span> Seus direitos</h2>
+<p>Pela LGPD (art. 18), você pode pedir a qualquer momento:</p>
+<ul>
+<li>a confirmação de que tratamos os seus dados e o acesso a eles;</li>
+<li>a correção de dados incompletos ou errados;</li>
+<li>a anonimização, o bloqueio ou a eliminação de dados desnecessários;</li>
+<li>a portabilidade dos dados;</li>
+<li>a informação sobre com quem compartilhamos os dados;</li>
+<li>a revisão de decisões automáticas, como um banimento feito pelo anti-trapaça (use o botão CONTESTAR);</li>
+<li>a retirada do consentimento, por exemplo desligando o microfone.</li>
+</ul>
+<p><strong>Como pedir:</strong> em Configurações › Suporte. Para apagar tudo de uma vez, use <strong>Excluir conta</strong> em Configurações › Conta e Avisos. Você também pode reclamar na Autoridade Nacional de Proteção de Dados (ANPD).</p>
 
-<h2>13. Segurança</h2>
-<p>As conexões com o Firebase, o servidor do jogo online e o GitHub são criptografadas. No Firestore, as regras só
-deixam cada conta ler e gravar o próprio progresso.</p>
+<h2 id="s11"><span class="num">11</span> Crianças e adolescentes</h2>
+<p>O Deadzone não é feito para crianças menores de 13 anos, e não coletamos dados delas de propósito. Adolescentes devem jogar com a autorização e o acompanhamento dos pais ou responsáveis.</p>
+<p>Se você é responsável e acredita que uma criança criou uma conta, fale com a equipe pelo Suporte para apagarmos os dados.</p>
 
-<h2>14. Mudanças nesta política</h2>
-<p>Quando esta política mudar, a data lá em cima será atualizada.</p>
+<h2 id="s12"><span class="num">12</span> Site do jogo</h2>
+<p>O site do Deadzone tem cópias destes documentos e páginas de ajuda da conta. Ele não usa cookies de publicidade. Nas páginas de entrar e de excluir a conta pelo navegador, o login do Google vale só enquanto a página está aberta: nada fica guardado no navegador.</p>
 
-<h2>15. Contato</h2>
-<p>Veja a página <a href="contato.html">Fale conosco</a>.</p>
+<h2 id="s13"><span class="num">13</span> Mudanças nesta política</h2>
+<p>Quando esta política mudar, a data lá no alto será atualizada e, se a mudança for importante, avisaremos no jogo antes de ela valer.</p>
+
+<h2 id="s14"><span class="num">14</span> Fale com a equipe</h2>
+<p>Dúvidas sobre privacidade ou pedidos sobre os seus dados: <strong>Configurações › Suporte</strong>, dentro do jogo. A resposta chega no envelope de <strong>MENSAGENS</strong> do saguão.</p>
+
+<p class="fim">Fim do documento</p>
 </main>
 </body>
 </html>

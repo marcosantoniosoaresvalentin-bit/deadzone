@@ -1,0 +1,365 @@
+{
+	"ui": {
+		"termos": "Terms of use",
+		"privacidade": "Privacy policy",
+		"nesta": "On this page",
+		"resumo": "Quick summary",
+		"topo": "Back to top",
+		"fim": "End of document",
+		"duvidas": "Questions? Settings › Support",
+		"oficial": "Deadzone · Official document",
+		"leitura": "%d min read"
+	},
+	"termos": {
+		"titulo": "Terms of use",
+		"atualizado": "Updated December 22, 2026",
+		"intro": "Welcome to Deadzone! These terms are the rules for using the game. We wrote everything in a direct way, without legal jargon, so you can quickly understand what you can do, what you can't do and what happens in each case. By creating your account or playing, you agree to these terms and to our Privacy policy.",
+		"resumo": [
+			"Deadzone is free to play and requires an account and an internet connection.",
+			"Your account is yours alone: don't lend it, don't sell it and keep your password safe.",
+			"Proven cheating means an instant ban of both the account and the device.",
+			"Respect other players in chat, in voice chat and in the name you choose.",
+			"DZ Coins and items are only valid inside the game and can't be exchanged for real money.",
+			"Questions, problems or a ban appeal: use Support inside the game."
+		],
+		"secoes": [
+			{
+				"t": "Who we are and what Deadzone is",
+				"c": "Who we are",
+				"b": [
+					"**Deadzone** is an online shooter game for mobile phones, with Battle Royale, Contra Squad, custom rooms and other modes. It is created and maintained by an independent developer in Brazil, referred to in these terms as **we** or the **Deadzone team**.",
+					"When we say **you**, we mean the person who plays. When we say **game** or **service**, we mean the app, the online matches, the shop, the cloud where your progress is kept and everything that comes with it."
+				]
+			},
+			{
+				"t": "Accepting these terms",
+				"c": "Acceptance",
+				"b": [
+					"By downloading the game, creating your account or playing, you confirm that you have read and accept these terms and the Privacy policy. If you don't agree with any part of them, don't use the game.",
+					"Some parts of the game have their own rules, such as an event, a Pass season or the ranking. Those rules are shown in the game itself and apply together with these terms."
+				]
+			},
+			{
+				"t": "Who can play",
+				"c": "Who can play",
+				"b": [
+					"Deadzone has shooting and combat between characters and **is not made for children under 13**.",
+					"If you are under 18, only play with the permission and supervision of your parents or guardians. They must also read these terms and the Privacy policy.",
+					"Anyone who has been banned for breaking these rules can't create another account to play again."
+				]
+			},
+			{
+				"t": "Your account",
+				"c": "Your account",
+				"b": [
+					"You need an account to play. It is created with a **Google account**, a **game password** and confirmation of your email with a **6-digit code**.",
+					"- **Personal account:** don't lend, share, sell or buy accounts.",
+					"- **Password:** keep it secret. The team never asks for your password by chat, message or email.",
+					"- **One device at a time:** your account is active on one phone at a time. If you sign in on another device, the previous one is signed out automatically.",
+					"- **Player name:** it is 3 to 14 characters long, can't be the same as another player's and can't be offensive. After you sign up, it can only be changed with the **Name Change Card**.",
+					"- **Responsibility:** you are responsible for what happens on your account. If you think someone has gotten into it, change your password and tell Support.",
+					"You can sign out of your account or delete it whenever you want in **Settings › Account & Notices**."
+				]
+			},
+			{
+				"t": "Rules of conduct",
+				"c": "Rules of conduct",
+				"b": [
+					"We want a fair and fun game for everyone. That's why it is forbidden to:",
+					"- use cheats, hacks, mods, scripts, bots or any program that gives an advantage or changes how the game works;",
+					"- use modified or unofficial versions of the game, app cloners, virtual spaces or tools such as Xposed and memory editors;",
+					"- take advantage of game flaws (bugs) on purpose instead of telling the team;",
+					"- arrange results with opponents, throw matches or deliberately hinder your own team;",
+					"- insult, threaten, harass, discriminate against or humiliate other players in chat, in voice chat or with your player name;",
+					"- share anyone's personal data, scams, dangerous links, advertising, or sexual or illegal content;",
+					"- pretend to be the Deadzone team or another player;",
+					"- sell, buy or trade accounts, items or coins outside the game;",
+					"- attack, overload or try to break into the game's servers, cloud or connections;",
+					"- use reports or Support to lie or to harm someone.",
+					"> Anyone who breaks these rules may get a warning, lose items or progress, be suspended for a while or be banned permanently, depending on how serious it is. The fourth warning bans the account permanently."
+				]
+			},
+			{
+				"t": "Anti-cheat and bans",
+				"c": "Anti-cheat and bans",
+				"b": [
+					"The game has an anti-cheat system that works on your phone and in online matches. For example, it checks:",
+					"- whether the game is the official version and whether its files have been replaced;",
+					"- whether in-game values, such as health, ammo and items, have been tampered with from outside;",
+					"- whether the game clock has been sped up (speed hack);",
+					"- whether known cheat programs are installed or tools are hooked into the game;",
+					"- whether the shots, damage and movements in matches are actually possible.",
+					"**Proven cheating means an immediate ban of the account and the device.** The ban is stored in the cloud: reinstalling the game, clearing its data or creating another account won't remove the ban.",
+					"The team can also ban players after reviewing reports and evidence, for a period of time or permanently.",
+					"> Think it was a mistake? Tap **APPEAL** on the ban screen. The appeal goes to the team, which reviews it and replies through the game itself and by email. It counts as your Support message for the week."
+				]
+			},
+			{
+				"t": "Chat, voice and getting along",
+				"c": "Chat and voice",
+				"b": [
+					"The game has **text chat** and, in custom rooms, **voice chat**.",
+					"- The microphone only turns on when you enable voice in the room, and Android asks for your permission the first time. You can turn it off whenever you want.",
+					"- Voice is sent live to the players in the room and **is not recorded** by the team.",
+					"- Everyone is responsible for what they write and say. Don't give personal data, such as your phone number, address or passwords, to anyone in the game.",
+					"- Saw someone breaking the rules? Report them. The team can issue warnings, suspensions or bans."
+				]
+			},
+			{
+				"t": "Coins, items and purchases",
+				"c": "Coins, items & purchases",
+				"b": [
+					"The game has two currencies: **Cash**, which you earn by playing, and **DZ Coins**, the special currency. With them you can get clothes, skins, vehicles, cards and other items.",
+					"- Coins and items are a **license to use them inside the game**: they have no real-money value and can't be exchanged for money, transferred or sold.",
+					"- Some items are **temporary**, like certain Pass and ranking rewards. They show how much time is left and disappear when the time runs out.",
+					"- Prices, offers and items for sale may change.",
+					"- **Real-money purchases** (Top-up) aren't available yet. When they arrive, they will be made through your phone's official app store and will follow its rules and the rights that consumer law guarantees you.",
+					"- Items or coins obtained through cheating, game bugs or fraud may be removed."
+				]
+			},
+			{
+				"t": "Pass, ranking and rewards",
+				"c": "Pass, ranking & rewards",
+				"b": [
+					"The game has seasons with a **battle pass**, **missions**, a **rank-based ranking** and **gifts**.",
+					"- Rewards must be collected within the time limit shown in the game. After the time limit, they may become unavailable.",
+					"- The rules of each season, such as points, ranks, ranking spots and rewards, are shown in the game and may change from one season to the next.",
+					"- Anyone caught cheating loses their ranking position and the rewards tied to it."
+				]
+			},
+			{
+				"t": "Updates and downloads",
+				"c": "Updates",
+				"b": [
+					"Deadzone needs an internet connection. When you open it, it checks for updates and automatically downloads whatever is needed, such as fixes, the map and skins.",
+					"- These files are checked before they are used. A replaced or modified file is treated as cheating.",
+					"- Downloads use your internet connection. It's best to use Wi-Fi if your data plan is limited.",
+					"- Some parts only work on the latest version of the game."
+				]
+			},
+			{
+				"t": "Ownership of the game",
+				"c": "Ownership",
+				"b": [
+					"Deadzone and everything that is part of it, such as code, characters, maps, 3D models, textures, sounds, music, text, names and logos, belong to the Deadzone team, except for third-party components used under license, such as the Godot engine and fonts and sounds under free licenses.",
+					"You receive a personal, free, non-exclusive and revocable license to play. You may not copy, modify, decompile, resell or distribute the game or any part of it.",
+					"You can record and publish videos and streams of your matches, as long as you don't mislead anyone, for example by pretending to be the official channel, and you respect these terms."
+				]
+			},
+			{
+				"t": "Availability and changes to the game",
+				"c": "Availability",
+				"b": [
+					"The game is always in development. We may add, change, balance or remove modes, maps, weapons, items and features.",
+					"The online game depends on the internet and on services from other companies. There may be maintenance, slowdowns or outages, and we don't guarantee that it will always be online.",
+					"If the game is ever shut down, we will let you know beforehand, inside the game itself, whenever possible."
+				]
+			},
+			{
+				"t": "Responsibilities",
+				"c": "Responsibilities",
+				"b": [
+					"The game is offered as is. We do our best to make everything work well, but failures can happen.",
+					"To the extent permitted by law, we are not responsible for losses caused by failures of the internet or your device, by services from other companies, by misuse of your account or by the conduct of other players.",
+					"Nothing in these terms takes away the rights the law guarantees you, such as those under Brazil's Consumer Protection Code."
+				]
+			},
+			{
+				"t": "Account suspension and deletion",
+				"c": "Account deletion",
+				"b": [
+					"You can delete your account at any time in **Settings › Account & Notices**. Deletion erases your profile from the cloud and frees up your name. After that, items, coins and progress can't be recovered.",
+					"We may suspend or close accounts that break these terms. Ban records remain stored to prevent the person from cheating again."
+				]
+			},
+			{
+				"t": "Changes to these terms",
+				"c": "Changes to the terms",
+				"b": [
+					"When these terms change, the date at the top will be updated and, if the change is important, we will let you know in the game. Continuing to play after the change means you accept the new version."
+				]
+			},
+			{
+				"t": "Governing law",
+				"c": "Governing law",
+				"b": [
+					"These terms follow the laws of Brazil. If you are a consumer, you can settle any issue in the courts of the city where you live."
+				]
+			},
+			{
+				"t": "Contact the team",
+				"c": "Contact",
+				"b": [
+					"We provide support **inside the game**:",
+					"- **Support:** in Settings › Support. You can send one message per week, and the reply arrives in the **MESSAGES** envelope in the lobby.",
+					"- **Ban:** tap **APPEAL** on the ban screen.",
+					"The reply may take a few days. Never send passwords in messages."
+				]
+			}
+		]
+	},
+	"privacidade": {
+		"titulo": "Privacy policy",
+		"atualizado": "Updated December 22, 2026",
+		"intro": "This policy explains, in simple terms, what data Deadzone uses, what for, who it is shared with and how you control all of it. It follows Brazil's General Data Protection Law (LGPD, Law No. 13,709/2018).",
+		"resumo": [
+			"We only use what is needed for your account, your progress, online play and protection against cheating.",
+			"We don't sell your data and the game has no ads.",
+			"Your password is not stored: we only keep a protected hash of it.",
+			"The microphone is only used for voice chat in custom rooms, when you turn it on.",
+			"You can delete your account and your data whenever you want, right in the game."
+		],
+		"secoes": [
+			{
+				"t": "Who looks after your data",
+				"c": "Who looks after data",
+				"b": [
+					"The party responsible for the data (the controller, under the LGPD) is the developer of **Deadzone**, an independent developer in Brazil, referred to here as **we** or the **Deadzone team**.",
+					"For any privacy matter, the channel is **Support**, inside the game, in Settings › Support."
+				]
+			},
+			{
+				"t": "What data we use",
+				"c": "Data we use",
+				"b": [
+					"- **Account:** the email, name and identifier of your Google account (your Google name stays only on your phone); the protected hash of your password; and the session on the device in use. Your email is stored in the cloud so you can sign in and receive the confirmation code and replies from the team.",
+					"- **Game profile:** player name, ID (DZ-XXXXXX), picture and bio chosen in the game, rank, level, match stats, inventory, coins, Pass and mission progress, friends and settings.",
+					"- **Public card:** your name, ID, level, stats, bio, picture chosen in the game, character look, whether you are online and your ranking position are visible to other players.",
+					"- **Online matches:** your character's position, movements, shots and actions, sent live to the other players in the match.",
+					"- **Chat and voice:** the text messages you send and, in custom rooms, your voice while the microphone is on.",
+					"- **Purchases and logins:** the record of purchases made with in-game coins (item, price and time) and the days you logged into the game.",
+					"- **Security:** the reason for bans (for example, the name of the cheat program found or why the game version was considered modified), reports, warnings and a scrambled device code (a cryptographic hash), which is not your phone's original identifier. To stop a banned player from coming back with another account, the team may also keep a scrambled hash of their email.",
+					"- **Support:** what you write to the team, such as messages and appeals, along with your ID, name, language and email, so we can reply.",
+					"- **Technical data:** language, game version and device model, to fix problems and check for updates.",
+					"> We don't ask for your CPF (Brazilian tax ID), phone number, address, photos, contacts or location, and the game doesn't read your files, your messages or the full list of your apps."
+				]
+			},
+			{
+				"t": "What we use it for",
+				"c": "What we use it for",
+				"b": [
+					"- **Creating and protecting your account:** signing in, confirming your email, recovering your password and keeping one device at a time.",
+					"- **Saving your progress in the cloud:** so you don't lose anything when you change phones.",
+					"- **Making online play work:** matches, teams, invites, friends, chat, voice and ranking.",
+					"- **Fighting cheating and abuse:** detecting and proving cheating, banning and reviewing reports.",
+					"- **Helping you:** replying to Support messages and ban appeals.",
+					"- **Improving the game:** fixing bugs, understanding performance problems and counting how many people play per day and what sells in the shop, with our own statistics.",
+					"We don't use your data for ads, we don't build advertising profiles, and the game has no analytics or advertising tools from other companies."
+				]
+			},
+			{
+				"t": "Legal bases",
+				"c": "Legal bases",
+				"b": [
+					"We process your data based on these legal grounds in the LGPD:",
+					"- **Performance of a contract** (Art. 7, V): account, progress, online play, shop and support;",
+					"- **Legitimate interest** (Art. 7, IX): security, anti-cheat, fraud prevention and game improvements, always respecting your rights;",
+					"- **Consent** (Art. 7, I): use of the microphone for voice chat in rooms, which you can withdraw by turning off the microphone or the permission in Android;",
+					"- **Legal obligation and defense of rights** (Art. 7, II and VI): when the law requires it or in legal proceedings."
+				]
+			},
+			{
+				"t": "Phone permissions",
+				"c": "Permissions",
+				"b": [
+					"The game only asks for these permissions:",
+					"- **Internet and network status:** to play online, save to the cloud and download updates;",
+					"- **Microphone:** only for voice chat in custom rooms. Android asks the first time, and you can deny it or turn it off later in your phone settings. Without the microphone, the rest of the game works normally.",
+					"The anti-cheat examines the game itself and the device for signs of cheating (a modified version, tools hooked into the game, root or an emulator) and checks whether known cheat programs from a fixed list (such as GameGuardian and Lucky Patcher) are installed. The check happens on the phone: only when there is a ban does a summary of the reason go to the cloud.",
+					"The clipboard is only used when you tap copy or paste, for example to copy your ID."
+				]
+			},
+			{
+				"t": "Who your data is shared with",
+				"c": "Sharing",
+				"b": [
+					"**We don't sell or rent out your data.** For the game to work, we use services from other companies, which process the data on our behalf:",
+					"- **Google (Firebase Authentication and Cloud Firestore):** sign-in and the cloud where your account, profile, bans, reports, support messages and team messages are stored;",
+					"- **Google (Apps Script, Gmail and Google Translate):** sending the confirmation code by email (the code is valid for 10 minutes and is not stored), emails from the team to you and automatic translation of support messages;",
+					"- **EMQX (public message server):** carries match, chat, voice, room, invite and account notice data live between players, and stores your public card, online status and ranking position;",
+					"- **GitHub:** stores and delivers game updates and the website pages;",
+					"- **Google (connection check):** finding out whether there is an internet connection and checking the game clock against speed hacks.",
+					"These services receive your device's IP address, as happens with any internet connection.",
+					"**Other players** see what is public in the game: your name, ID, rank, character look, your actions in matches, chat messages and, in rooms, your voice.",
+					"> Online play uses a public message server, shared with other apps. The connection to it is encrypted and match messages are signed against forgery, but the content is not end-to-end encrypted: treat chat and voice as public and never share personal data through them.",
+					"We may also share data with authorities when the law requires it or to defend ourselves in legal proceedings."
+				]
+			},
+			{
+				"t": "Transfers to other countries",
+				"c": "Other countries",
+				"b": [
+					"The services above may store or process data on servers outside Brazil, for example in the United States. In these cases, we use companies that offer adequate safeguards, as provided for in the LGPD (Art. 33)."
+				]
+			},
+			{
+				"t": "How long we keep data",
+				"c": "How long we keep data",
+				"b": [
+					"- **Account and profile:** as long as the account exists. When you delete the account, your profile is erased from the cloud, your name becomes available, and your public card, online status and ranking position are removed from online play.",
+					"- **Matches, chat and voice:** these go through live and are not stored by the team. Voice is never recorded. Only match records used as evidence of cheating are kept with the report.",
+					"- **Bans, warnings, reports and the ID record:** kept for as long as they are needed for the game's security, even after the account is deleted, to stop cheaters from coming back.",
+					"- **Support and team messages:** for as long as needed to help you and resolve the case.",
+					"- **Purchases and logins:** kept for the game's statistics and to solve problems with purchases.",
+					"- **On your phone:** the game stores the account session, profile, settings and, if there is one, the ban record in the game's private storage area. These files are not included in your phone's backup and are deleted when you uninstall the game."
+				]
+			},
+			{
+				"t": "How we protect your data",
+				"c": "Security",
+				"b": [
+					"- Your password is never stored: only a protected hash of it is kept (PBKDF2 with salt), which can't be reversed;",
+					"- Connections to the cloud and to the message server use encryption (HTTPS and TLS);",
+					"- In the cloud, each player can only read and change their own profile;",
+					"- Progress saved on the phone is signed to reveal any changes, and match messages are signed against forgery;",
+					"- Only the game team, through a protected admin app, can see the email, language, last login, reports, bans and support messages.",
+					"No system is 100% secure. If an incident happens that could put you at risk, we will tell you and notify Brazil's National Data Protection Authority (ANPD), as the law requires."
+				]
+			},
+			{
+				"t": "Your rights",
+				"c": "Your rights",
+				"b": [
+					"Under the LGPD (Art. 18), you can request at any time:",
+					"- confirmation that we process your data, and access to it;",
+					"- correction of incomplete or incorrect data;",
+					"- anonymization, blocking or deletion of unnecessary data;",
+					"- data portability;",
+					"- information about who we share the data with;",
+					"- review of automated decisions, such as a ban issued by the anti-cheat (use the APPEAL button);",
+					"- withdrawal of consent, for example by turning off the microphone.",
+					"**How to request:** in Settings › Support. To erase everything at once, use **Delete account** in Settings › Account & Notices. You can also file a complaint with Brazil's National Data Protection Authority (ANPD)."
+				]
+			},
+			{
+				"t": "Children and teenagers",
+				"c": "Children and teens",
+				"b": [
+					"Deadzone is not made for children under 13, and we don't intentionally collect their data. Teenagers must play with the permission and supervision of their parents or guardians.",
+					"If you are a parent or guardian and believe a child has created an account, contact the team through Support so we can delete the data."
+				]
+			},
+			{
+				"t": "Game website",
+				"c": "Game website",
+				"b": [
+					"The Deadzone website has copies of these documents and account help pages. It doesn't use advertising cookies. On the pages for signing in and for deleting your account in the browser, the Google sign-in only lasts while the page is open: nothing is stored in the browser."
+				]
+			},
+			{
+				"t": "Changes to this policy",
+				"c": "Changes",
+				"b": [
+					"When this policy changes, the date at the top will be updated and, if the change is important, we will let you know in the game before it takes effect."
+				]
+			},
+			{
+				"t": "Contact the team",
+				"c": "Contact",
+				"b": [
+					"Questions about privacy or requests about your data: **Settings › Support**, inside the game. The reply arrives in the **MESSAGES** envelope in the lobby."
+				]
+			}
+		]
+	}
+}

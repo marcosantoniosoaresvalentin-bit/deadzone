@@ -1,0 +1,365 @@
+{
+	"ui": {
+		"termos": "Ketentuan penggunaan",
+		"privacidade": "Kebijakan privasi",
+		"nesta": "Di halaman ini",
+		"resumo": "Ringkasan singkat",
+		"topo": "Kembali ke atas",
+		"fim": "Akhir dokumen",
+		"duvidas": "Ada pertanyaan? Pengaturan › Dukungan",
+		"oficial": "Deadzone · Dokumen resmi",
+		"leitura": "%d menit baca"
+	},
+	"termos": {
+		"titulo": "Ketentuan penggunaan",
+		"atualizado": "Diperbarui pada 22 Desember 2026",
+		"intro": "Selamat datang di Deadzone! Ketentuan ini adalah aturan untuk menggunakan game ini. Kami menulis semuanya dengan lugas, tanpa bahasa hukum yang berbelit-belit, supaya kamu cepat paham apa yang boleh, apa yang tidak boleh, dan apa yang terjadi dalam setiap kasus. Dengan membuat akun atau bermain, kamu setuju dengan ketentuan ini dan dengan Kebijakan privasi kami.",
+		"resumo": [
+			"Deadzone gratis untuk dimainkan dan butuh akun serta internet.",
+			"Akun hanya milikmu sendiri: jangan dipinjamkan, jangan dijual, dan jaga baik-baik kata sandimu.",
+			"Kecurangan yang terbukti berarti akun dan perangkatmu langsung diblokir.",
+			"Hormati pemain lain di chat, lewat suara, dan dalam nama yang kamu pilih.",
+			"Koin DZ dan item hanya berlaku di dalam game dan tidak bisa ditukar dengan uang sungguhan.",
+			"Pertanyaan, masalah, atau banding blokir: gunakan Dukungan di dalam game."
+		],
+		"secoes": [
+			{
+				"t": "Siapa kami dan apa itu Deadzone",
+				"c": "Siapa kami",
+				"b": [
+					"**Deadzone** adalah game tembak-menembak online untuk HP, dengan Battle Royale, Contra Squad, room kustom, dan mode lainnya. Game ini dibuat dan dikelola oleh seorang pengembang independen di Brasil, yang dalam ketentuan ini kami sebut **kami** atau **tim Deadzone**.",
+					"Saat kami menyebut **kamu**, artinya orang yang bermain. Saat kami menyebut **game** atau **layanan**, artinya aplikasi, pertandingan online, toko, cloud tempat progresmu disimpan, dan semua hal yang menyertainya."
+				]
+			},
+			{
+				"t": "Penerimaan ketentuan ini",
+				"c": "Penerimaan",
+				"b": [
+					"Dengan mengunduh game, membuat akun, atau bermain, kamu menyatakan sudah membaca dan menerima ketentuan ini serta Kebijakan privasi. Jika kamu tidak setuju dengan salah satu bagiannya, jangan gunakan game ini.",
+					"Beberapa bagian game punya aturan sendiri, seperti event, season Pass, atau ranking. Aturan tersebut ditampilkan di dalam game dan berlaku bersama ketentuan ini."
+				]
+			},
+			{
+				"t": "Siapa yang boleh bermain",
+				"c": "Siapa yang boleh bermain",
+				"b": [
+					"Deadzone berisi tembak-menembak dan pertarungan antarkarakter, dan **tidak dibuat untuk anak di bawah 13 tahun**.",
+					"Jika usiamu di bawah 18 tahun, bermainlah hanya dengan izin dan pendampingan orang tua atau walimu. Mereka juga harus membaca ketentuan ini dan Kebijakan privasi.",
+					"Siapa pun yang pernah diblokir karena melanggar aturan ini tidak boleh membuat akun lain untuk bermain lagi."
+				]
+			},
+			{
+				"t": "Akunmu",
+				"c": "Akunmu",
+				"b": [
+					"Untuk bermain, kamu perlu punya akun. Akun dibuat dengan **akun Google**, **kata sandi game**, dan konfirmasi email-mu lewat **kode 6 digit**.",
+					"- **Akun pribadi:** jangan pinjamkan, jangan bagikan, jangan jual, dan jangan beli akun.",
+					"- **Kata sandi:** rahasiakan kata sandimu. Tim tidak pernah meminta kata sandimu lewat chat, pesan, atau email.",
+					"- **Satu perangkat dalam satu waktu:** akun hanya aktif di satu HP dalam satu waktu. Jika kamu masuk di perangkat lain, perangkat sebelumnya otomatis keluar dari akun.",
+					"- **Nama pemain:** terdiri dari 3 sampai 14 karakter, tidak boleh sama dengan nama pemain lain, dan tidak boleh menyinggung. Setelah pendaftaran, nama hanya bisa diganti dengan **Kartu Ganti Nama**.",
+					"- **Tanggung jawab:** kamu bertanggung jawab atas apa yang terjadi di akunmu. Jika kamu merasa ada orang lain yang masuk ke akunmu, ganti kata sandi dan beri tahu Dukungan.",
+					"Kamu bisa keluar dari akun atau menghapusnya kapan saja di **Pengaturan › Akun dan Info**."
+				]
+			},
+			{
+				"t": "Aturan perilaku",
+				"c": "Aturan perilaku",
+				"b": [
+					"Kami ingin game yang adil dan seru untuk semua orang. Karena itu, dilarang:",
+					"- memakai cara curang, hack, mod, script, bot, atau program apa pun yang memberi keuntungan atau mengubah cara kerja game;",
+					"- memakai versi game yang diubah atau tidak resmi, aplikasi kloning, ruang virtual, atau alat seperti Xposed dan editor memori;",
+					"- sengaja memanfaatkan kesalahan game (bug), alih-alih memberi tahu tim;",
+					"- mengatur hasil pertandingan dengan lawan, sengaja mengalah, atau sengaja mengganggu tim sendiri;",
+					"- menghina, mengancam, melecehkan, mendiskriminasi, atau mempermalukan pemain lain di chat, lewat suara, atau lewat nama;",
+					"- menyebarkan data pribadi siapa pun, penipuan, link berbahaya, iklan, atau konten seksual atau ilegal;",
+					"- menyamar sebagai tim Deadzone atau pemain lain;",
+					"- menjual, membeli, atau menukar akun, item, atau koin di luar game;",
+					"- menyerang, membebani, atau mencoba membobol server, cloud, atau koneksi game;",
+					"- memakai laporan atau Dukungan untuk berbohong atau merugikan orang lain.",
+					"> Siapa pun yang melanggar aturan ini bisa mendapat peringatan, kehilangan item atau progres, ditangguhkan untuk sementara, atau diblokir selamanya, tergantung seberapa berat pelanggarannya. Peringatan keempat membuat akun diblokir selamanya."
+				]
+			},
+			{
+				"t": "Antikecurangan dan blokir",
+				"c": "Antikecurangan dan blokir",
+				"b": [
+					"Game ini punya sistem antikecurangan yang bekerja di HP-mu dan di pertandingan online. Sistem ini memeriksa, misalnya:",
+					"- apakah game-nya versi resmi dan apakah file-nya sudah diganti;",
+					"- apakah angka di game, seperti darah, amunisi, dan item, diubah dari luar;",
+					"- apakah jam game dipercepat (speed hack);",
+					"- apakah terpasang program curang yang sudah dikenal, atau ada alat yang menempel pada game;",
+					"- apakah tembakan, damage, dan gerakan di pertandingan benar-benar mungkin terjadi.",
+					"**Kecurangan yang terbukti berarti akun dan perangkat langsung diblokir.** Blokir disimpan di cloud: menginstal ulang game, menghapus data, atau membuat akun lain tidak akan mencabut blokir.",
+					"Tim juga bisa memblokir, untuk sementara atau selamanya, setelah meninjau laporan dan bukti.",
+					"> Merasa ini keliru? Ketuk **BANDING** di layar blokir. Banding akan dikirim ke tim, yang akan meninjau dan membalasnya lewat game dan email. Banding ini dihitung sebagai pesan Dukungan untuk minggu itu."
+				]
+			},
+			{
+				"t": "Chat, suara, dan interaksi antarpemain",
+				"c": "Chat dan suara",
+				"b": [
+					"Game ini punya **chat teks** dan, di room kustom, **chat suara**.",
+					"- Mikrofon hanya menyala saat kamu mengaktifkan suara di room, dan Android akan meminta izinmu pada kali pertama. Kamu bisa mematikannya kapan saja.",
+					"- Suara dikirim secara langsung ke para pemain di room dan **tidak direkam** oleh tim.",
+					"- Setiap orang bertanggung jawab atas apa yang ia tulis dan ucapkan. Jangan berikan data pribadi, seperti nomor telepon, alamat, atau kata sandi, kepada siapa pun di game.",
+					"- Melihat ada yang melanggar aturan? Laporkan. Tim bisa memberikan peringatan, penangguhan, atau blokir."
+				]
+			},
+			{
+				"t": "Koin, item, dan pembelian",
+				"c": "Koin, item, dan pembelian",
+				"b": [
+					"Game ini punya dua mata uang: **uang**, yang kamu dapat dari bermain, dan **Koin DZ**, mata uang spesial. Dengan keduanya, kamu bisa mendapatkan pakaian, skin, kendaraan, kartu, dan item lainnya.",
+					"- Koin dan item adalah **lisensi penggunaan di dalam game**: tidak punya nilai uang sungguhan dan tidak bisa diuangkan, ditransfer, atau dijual.",
+					"- Beberapa item bersifat **sementara**, seperti hadiah tertentu dari Pass dan ranking. Item ini menampilkan sisa waktunya dan hilang saat masa berlakunya habis.",
+					"- Harga, penawaran, dan item yang dijual bisa berubah.",
+					"- **Pembelian dengan uang sungguhan** (Isi Ulang) belum tersedia. Saat sudah tersedia, pembelian akan dilakukan lewat toko aplikasi resmi di HP-mu dan mengikuti aturan toko tersebut serta hak-hak yang dijamin hukum perlindungan konsumen untukmu.",
+					"- Item atau koin yang didapat lewat kecurangan, kesalahan game, atau penipuan bisa dihapus."
+				]
+			},
+			{
+				"t": "Pass, ranking, dan hadiah",
+				"c": "Pass, ranking, dan hadiah",
+				"b": [
+					"Game ini punya season dengan **battle pass**, **misi**, **ranking berdasarkan peringkat**, dan **hadiah**.",
+					"- Hadiah harus diklaim dalam batas waktu yang ditampilkan di game. Setelah batas waktu itu, hadiah bisa jadi tidak tersedia lagi.",
+					"- Aturan setiap season, seperti poin, peringkat, slot di ranking, dan hadiah, ditampilkan di game dan bisa berubah dari satu season ke season lainnya.",
+					"- Siapa pun yang ketahuan curang kehilangan posisinya di ranking dan hadiah yang terkait dengan posisi itu."
+				]
+			},
+			{
+				"t": "Pembaruan dan unduhan",
+				"c": "Pembaruan",
+				"b": [
+					"Deadzone butuh internet. Saat dibuka, game ini memeriksa apakah ada pembaruan dan otomatis mengunduh yang diperlukan, seperti perbaikan, peta, dan skin.",
+					"- File-file ini diperiksa sebelum dipakai. File yang diganti atau diubah dianggap sebagai kecurangan.",
+					"- Unduhan memakai koneksi internetmu. Sebaiknya pakai Wi-Fi jika paket datamu terbatas.",
+					"- Beberapa bagian hanya berfungsi di versi game terbaru."
+				]
+			},
+			{
+				"t": "Kepemilikan game",
+				"c": "Kepemilikan",
+				"b": [
+					"Deadzone dan semua bagiannya, seperti kode, karakter, peta, model 3D, tekstur, suara, musik, teks, nama, dan logo, adalah milik tim Deadzone, kecuali komponen pihak ketiga yang dipakai dengan lisensi, seperti engine Godot serta font dan suara berlisensi bebas.",
+					"Kamu mendapat lisensi pribadi, gratis, tidak eksklusif, dan dapat dicabut untuk bermain. Kamu tidak boleh menyalin, memodifikasi, mendekompilasi, menjual kembali, atau mendistribusikan game ini atau bagian-bagiannya.",
+					"Kamu boleh merekam dan memublikasikan video dan siaran langsung pertandinganmu, asalkan tidak menipu siapa pun, misalnya dengan berpura-pura menjadi channel resmi, dan tetap mematuhi ketentuan ini."
+				]
+			},
+			{
+				"t": "Ketersediaan dan perubahan game",
+				"c": "Ketersediaan",
+				"b": [
+					"Game ini terus dikembangkan. Kami bisa menambah, mengubah, menyeimbangkan, atau menghapus mode, peta, senjata, item, dan fitur.",
+					"Game online bergantung pada internet dan layanan dari perusahaan lain. Bisa ada pemeliharaan, kelambatan, atau gangguan, dan kami tidak menjamin game ini akan selalu online.",
+					"Jika suatu hari game ini ditutup, kami akan memberi tahu lebih dulu di dalam game, jika memungkinkan."
+				]
+			},
+			{
+				"t": "Tanggung jawab",
+				"c": "Tanggung jawab",
+				"b": [
+					"Game ini disediakan apa adanya. Kami berusaha sebaik mungkin agar semuanya berjalan lancar, tetapi kesalahan bisa saja terjadi.",
+					"Sejauh diizinkan oleh hukum, kami tidak bertanggung jawab atas kerugian yang disebabkan oleh gangguan internet atau perangkatmu, oleh layanan perusahaan lain, oleh penyalahgunaan akunmu, atau oleh perilaku pemain lain.",
+					"Tidak ada isi ketentuan ini yang menghapus hak-hak yang dijamin hukum untukmu, seperti hak-hak dalam Kode Perlindungan Konsumen Brasil."
+				]
+			},
+			{
+				"t": "Penangguhan dan penghapusan akun",
+				"c": "Penghapusan akun",
+				"b": [
+					"Kamu bisa menghapus akunmu kapan saja di **Pengaturan › Akun dan Info**. Penghapusan akan menghapus profilmu dari cloud dan membuat namamu tersedia lagi. Setelah itu, item, koin, dan progres tidak bisa dipulihkan.",
+					"Kami bisa menangguhkan atau menutup akun yang melanggar ketentuan ini. Catatan blokir tetap disimpan untuk mencegah orang tersebut berbuat curang lagi."
+				]
+			},
+			{
+				"t": "Perubahan ketentuan ini",
+				"c": "Perubahan ketentuan",
+				"b": [
+					"Jika ketentuan ini berubah, tanggal di bagian paling atas akan diperbarui dan, jika perubahannya penting, kami akan memberi tahu di dalam game. Tetap bermain setelah perubahan berarti kamu menerima versi barunya."
+				]
+			},
+			{
+				"t": "Hukum yang berlaku",
+				"c": "Hukum yang berlaku",
+				"b": [
+					"Ketentuan ini mengikuti hukum Brasil. Jika kamu adalah konsumen, kamu bisa menyelesaikan masalah apa pun di pengadilan kota tempat kamu tinggal."
+				]
+			},
+			{
+				"t": "Hubungi tim",
+				"c": "Kontak",
+				"b": [
+					"Layanan bantuan diberikan **di dalam game**:",
+					"- **Dukungan:** di Pengaturan › Dukungan. Kamu bisa mengirim satu pesan per minggu, dan balasannya masuk ke amplop **PESAN** di lobi.",
+					"- **Blokir:** ketuk **BANDING** di layar blokir.",
+					"Balasan bisa memakan waktu beberapa hari. Jangan pernah mengirim kata sandi lewat pesan."
+				]
+			}
+		]
+	},
+	"privacidade": {
+		"titulo": "Kebijakan privasi",
+		"atualizado": "Diperbarui pada 22 Desember 2026",
+		"intro": "Kebijakan ini menjelaskan secara sederhana data apa saja yang dipakai Deadzone, untuk apa, dengan siapa data itu dibagikan, dan bagaimana kamu mengendalikan semuanya. Kebijakan ini mengikuti Undang-Undang Umum Perlindungan Data Brasil (LGPD, UU No. 13.709/2018).",
+		"resumo": [
+			"Kami hanya memakai data yang diperlukan untuk akunmu, progresmu, game online, dan perlindungan dari kecurangan.",
+			"Kami tidak menjual datamu dan game ini tidak punya iklan.",
+			"Kata sandimu tidak disimpan: kami hanya menyimpan ringkasannya yang terlindungi.",
+			"Mikrofon hanya dipakai untuk suara di room kustom, saat kamu menyalakannya.",
+			"Kamu bisa menghapus akun dan datamu kapan saja, langsung dari game."
+		],
+		"secoes": [
+			{
+				"t": "Siapa yang mengelola datamu",
+				"c": "Pengelola data",
+				"b": [
+					"Pihak yang bertanggung jawab atas data (pengendali data, menurut LGPD) adalah pengembang **Deadzone**, seorang pengembang independen di Brasil, yang di sini kami sebut **kami** atau **tim Deadzone**.",
+					"Untuk urusan privasi apa pun, salurannya adalah **Dukungan**, di dalam game, di Pengaturan › Dukungan."
+				]
+			},
+			{
+				"t": "Data apa saja yang kami pakai",
+				"c": "Data yang kami pakai",
+				"b": [
+					"- **Akun:** email, nama, dan kode pengenal akun Google-mu (nama dari Google hanya tersimpan di HP-mu); ringkasan terlindungi dari kata sandimu; dan sesi perangkat yang sedang dipakai. Email disimpan di cloud agar kamu bisa masuk serta menerima kode konfirmasi dan balasan dari tim.",
+					"- **Profil game:** nama pemain, ID (DZ-XXXXXX), foto dan bio yang dipilih di game, peringkat, level, statistik pertandingan, inventaris, koin, progres Pass dan misi, teman, dan pengaturan.",
+					"- **Kartu publik:** namamu, ID, level, statistik, bio, foto yang dipilih di game, tampilan karakter, apakah kamu sedang online, dan posisimu di ranking bisa dilihat oleh pemain lain.",
+					"- **Pertandingan online:** posisi, gerakan, tembakan, dan aksi karaktermu, yang dikirim secara langsung ke pemain lain di pertandingan itu.",
+					"- **Chat dan suara:** pesan teks yang kamu kirim dan, di room kustom, suaramu selama mikrofon menyala.",
+					"- **Pembelian dan akses:** catatan pembelian yang dilakukan dengan koin game (item, harga, dan waktu) serta hari-hari saat kamu masuk ke game.",
+					"- **Keamanan:** alasan blokir (misalnya, nama program curang yang ditemukan atau alasan versi game dianggap telah diubah), laporan, peringatan, dan kode perangkat yang diacak (ringkasan kriptografis), yang bukan pengenal asli HP. Untuk mencegah pemain yang diblokir kembali dengan akun lain, tim juga bisa menyimpan ringkasan email-nya yang diacak.",
+					"- **Dukungan:** apa yang kamu tulis ke tim, seperti pesan dan banding, beserta ID, nama, bahasa, dan email-mu, agar kami bisa membalas.",
+					"- **Data teknis:** bahasa, versi game, dan model perangkat, untuk memperbaiki masalah dan memeriksa pembaruan.",
+					"> Kami tidak meminta CPF (nomor identitas pajak Brasil), nomor telepon, alamat, foto, kontak, atau lokasi, dan game ini tidak membaca file-mu, pesan-pesanmu, atau daftar lengkap aplikasimu."
+				]
+			},
+			{
+				"t": "Untuk apa kami memakainya",
+				"c": "Tujuan penggunaan",
+				"b": [
+					"- **Membuat dan melindungi akunmu:** masuk, mengonfirmasi email, memulihkan kata sandi, dan memastikan hanya satu perangkat yang aktif dalam satu waktu.",
+					"- **Menyimpan progresmu di cloud:** agar kamu tidak kehilangan apa pun saat ganti HP.",
+					"- **Menjalankan game online:** pertandingan, tim, undangan, teman, chat, suara, dan ranking.",
+					"- **Memberantas kecurangan dan penyalahgunaan:** mendeteksi dan membuktikan kecurangan, memblokir, dan meninjau laporan.",
+					"- **Melayanimu:** membalas pesan Dukungan dan banding blokir.",
+					"- **Meningkatkan game:** memperbaiki kesalahan, memahami masalah performa, serta menghitung berapa orang yang bermain per hari dan apa yang terjual di toko, dengan statistik milik kami sendiri.",
+					"Kami tidak memakai datamu untuk iklan, tidak membuat profil iklan, dan game ini tidak berisi alat analitik atau iklan dari perusahaan lain."
+				]
+			},
+			{
+				"t": "Dasar hukum",
+				"c": "Dasar hukum",
+				"b": [
+					"Kami memproses datamu berdasarkan dasar hukum berikut dalam LGPD:",
+					"- **Pelaksanaan kontrak** (Pasal 7 butir V): akun, progres, game online, toko, dan dukungan;",
+					"- **Kepentingan yang sah** (Pasal 7 butir IX): keamanan, antikecurangan, pencegahan penipuan, dan peningkatan game, dengan selalu menghormati hak-hakmu;",
+					"- **Persetujuan** (Pasal 7 butir I): penggunaan mikrofon untuk suara di room, yang bisa kamu tarik kembali dengan mematikan mikrofon atau izinnya di Android;",
+					"- **Kewajiban hukum dan pembelaan hak** (Pasal 7 butir II dan VI): saat diwajibkan oleh hukum atau dalam proses hukum."
+				]
+			},
+			{
+				"t": "Izin di HP",
+				"c": "Izin",
+				"b": [
+					"Game ini hanya meminta izin berikut:",
+					"- **Internet dan status jaringan:** untuk bermain online, menyimpan ke cloud, dan mengunduh pembaruan;",
+					"- **Mikrofon:** hanya untuk chat suara di room kustom. Android akan bertanya pada kali pertama, dan kamu bisa menolak atau mematikannya nanti di pengaturan HP. Tanpa mikrofon, bagian lain dari game tetap berfungsi normal.",
+					"Sistem antikecurangan memeriksa game itu sendiri dan perangkat untuk mencari tanda-tanda kecurangan (versi yang diubah, alat yang menempel pada game, root, atau emulator) dan memeriksa apakah ada program curang yang sudah dikenal, dari daftar tetap (seperti GameGuardian dan Lucky Patcher), yang terpasang. Pemeriksaan ini dilakukan di HP: hanya saat ada blokir, ringkasan alasannya dikirim ke cloud.",
+					"Papan klip hanya dipakai saat kamu mengetuk salin atau tempel, misalnya untuk menyalin ID-mu."
+				]
+			},
+			{
+				"t": "Dengan siapa data dibagikan",
+				"c": "Berbagi data",
+				"b": [
+					"**Kami tidak menjual atau menyewakan datamu.** Agar game bisa berjalan, kami memakai layanan dari perusahaan lain, yang memproses data atas nama kami:",
+					"- **Google (Firebase Authentication dan Cloud Firestore):** login dan cloud tempat akunmu, profil, data blokir, laporan, serta pesan dukungan dan pesan dari tim disimpan;",
+					"- **Google (Apps Script, Gmail, dan Google Terjemahan):** pengiriman kode konfirmasi lewat email (kode berlaku 10 menit dan tidak disimpan), email dari tim untukmu, dan terjemahan otomatis pesan dukungan;",
+					"- **EMQX (server pesan publik):** meneruskan secara langsung, antarpemain, data pertandingan, chat, suara, room, undangan, dan pemberitahuan akun, serta menyimpan kartu publikmu, status online, dan posisimu di ranking;",
+					"- **GitHub:** menyimpan dan mengirimkan pembaruan game serta halaman situs;",
+					"- **Google (pemeriksaan koneksi):** untuk mengetahui apakah ada internet dan mencocokkan jam game untuk menangkal speed hack.",
+					"Layanan-layanan ini menerima alamat IP perangkatmu, seperti yang terjadi pada setiap koneksi internet.",
+					"**Pemain lain** bisa melihat apa yang bersifat publik di game: namamu, ID, peringkat, tampilan karakter, aksimu di pertandingan, pesan chat, dan, di room, suaramu.",
+					"> Game online ini memakai server pesan publik yang juga dipakai oleh aplikasi lain. Koneksi ke server itu dienkripsi dan pesan pertandingan diberi tanda tangan digital anti-pemalsuan, tetapi isinya tidak dienkripsi end-to-end: anggap chat dan suara sebagai hal publik dan jangan pernah membagikan data pribadi lewat keduanya.",
+					"Kami juga bisa membagikan data kepada pihak berwenang jika diwajibkan oleh hukum atau untuk membela diri dalam proses hukum."
+				]
+			},
+			{
+				"t": "Transfer ke negara lain",
+				"c": "Negara lain",
+				"b": [
+					"Layanan di atas bisa menyimpan atau memproses data di server di luar Brasil, misalnya di Amerika Serikat. Dalam hal ini, kami memakai perusahaan yang memberikan perlindungan yang memadai, sesuai ketentuan LGPD (Pasal 33)."
+				]
+			},
+			{
+				"t": "Berapa lama kami menyimpan data",
+				"c": "Lama penyimpanan",
+				"b": [
+					"- **Akun dan profil:** selama akun masih ada. Saat akun dihapus, profil dihapus dari cloud, nama menjadi tersedia lagi, dan kartu publikmu, status online, serta posisi di ranking dihapus dari game online.",
+					"- **Pertandingan, chat, dan suara:** dikirim secara langsung dan tidak disimpan oleh tim. Suara tidak pernah direkam. Hanya catatan pertandingan yang dipakai sebagai bukti kecurangan yang disimpan bersama laporannya.",
+					"- **Blokir, peringatan, laporan, dan catatan ID:** disimpan selama masih diperlukan untuk keamanan game, bahkan setelah akun dihapus, untuk mencegah pemain curang kembali.",
+					"- **Pesan dukungan dan pesan dari tim:** selama diperlukan untuk melayanimu dan menyelesaikan kasusnya.",
+					"- **Pembelian dan akses:** disimpan untuk statistik game dan untuk menyelesaikan masalah pembelian.",
+					"- **Di HP-mu:** game menyimpan sesi akun, profil, pengaturan, dan, jika ada, catatan blokir, di area privat game. File-file ini tidak ikut dalam backup HP dan akan terhapus saat kamu menghapus instalasi game."
+				]
+			},
+			{
+				"t": "Cara kami melindungi datamu",
+				"c": "Keamanan",
+				"b": [
+					"- Kata sandi tidak pernah disimpan: yang disimpan hanya ringkasannya yang terlindungi (PBKDF2 dengan salt), yang tidak bisa dibalikkan;",
+					"- Koneksi ke cloud dan ke server pesan memakai enkripsi (HTTPS dan TLS);",
+					"- Di cloud, setiap pemain hanya bisa membaca dan mengubah profilnya sendiri;",
+					"- Progres yang tersimpan di HP diberi tanda tangan digital agar perubahan bisa ketahuan, dan pesan pertandingan diberi tanda tangan digital anti-pemalsuan;",
+					"- Hanya tim game, lewat aplikasi admin yang terlindungi, yang bisa melihat email, bahasa, akses terakhir, laporan, data blokir, dan pesan dukungan.",
+					"Tidak ada sistem yang 100% aman. Jika terjadi insiden yang bisa menimbulkan risiko bagimu, kami akan memberi tahu kamu dan melaporkannya ke Otoritas Perlindungan Data Nasional Brasil (ANPD), sebagaimana diwajibkan oleh hukum."
+				]
+			},
+			{
+				"t": "Hak-hakmu",
+				"c": "Hak-hakmu",
+				"b": [
+					"Berdasarkan LGPD (Pasal 18), kamu bisa meminta hal berikut kapan saja:",
+					"- konfirmasi bahwa kami memproses datamu dan akses ke data tersebut;",
+					"- perbaikan data yang tidak lengkap atau salah;",
+					"- anonimisasi, pemblokiran, atau penghapusan data yang tidak diperlukan;",
+					"- portabilitas data;",
+					"- informasi tentang dengan siapa kami membagikan data;",
+					"- peninjauan ulang keputusan otomatis, seperti blokir oleh sistem antikecurangan (gunakan tombol BANDING);",
+					"- penarikan persetujuan, misalnya dengan mematikan mikrofon.",
+					"**Cara meminta:** di Pengaturan › Dukungan. Untuk menghapus semuanya sekaligus, gunakan **Hapus akun** di Pengaturan › Akun dan Info. Kamu juga bisa mengajukan keluhan ke Otoritas Perlindungan Data Nasional Brasil (ANPD)."
+				]
+			},
+			{
+				"t": "Anak-anak dan remaja",
+				"c": "Anak-anak dan remaja",
+				"b": [
+					"Deadzone tidak dibuat untuk anak di bawah 13 tahun, dan kami tidak dengan sengaja mengumpulkan data mereka. Remaja harus bermain dengan izin dan pendampingan orang tua atau wali.",
+					"Jika kamu orang tua atau wali dan menurutmu ada anak yang membuat akun, hubungi tim lewat Dukungan agar kami menghapus datanya."
+				]
+			},
+			{
+				"t": "Situs game",
+				"c": "Situs game",
+				"b": [
+					"Situs Deadzone berisi salinan dokumen-dokumen ini dan halaman bantuan akun. Situs ini tidak memakai cookie iklan. Di halaman untuk masuk dan menghapus akun lewat browser, login Google hanya berlaku selama halaman terbuka: tidak ada yang disimpan di browser."
+				]
+			},
+			{
+				"t": "Perubahan kebijakan ini",
+				"c": "Perubahan",
+				"b": [
+					"Jika kebijakan ini berubah, tanggal di bagian paling atas akan diperbarui dan, jika perubahannya penting, kami akan memberi tahu di dalam game sebelum perubahan itu berlaku."
+				]
+			},
+			{
+				"t": "Hubungi tim",
+				"c": "Kontak",
+				"b": [
+					"Pertanyaan tentang privasi atau permintaan terkait datamu: **Pengaturan › Dukungan**, di dalam game. Balasannya masuk ke amplop **PESAN** di lobi."
+				]
+			}
+		]
+	}
+}

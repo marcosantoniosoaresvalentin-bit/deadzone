@@ -1,0 +1,365 @@
+{
+	"ui": {
+		"termos": "Điều khoản sử dụng",
+		"privacidade": "Chính sách quyền riêng tư",
+		"nesta": "Trong trang này",
+		"resumo": "Tóm tắt nhanh",
+		"topo": "Lên đầu trang",
+		"fim": "Hết tài liệu",
+		"duvidas": "Có thắc mắc? Cài đặt › Hỗ trợ",
+		"oficial": "Deadzone · Tài liệu chính thức",
+		"leitura": "%d phút đọc"
+	},
+	"termos": {
+		"titulo": "Điều khoản sử dụng",
+		"atualizado": "Cập nhật ngày 22 tháng 12 năm 2026",
+		"intro": "Chào mừng bạn đến với Deadzone! Các điều khoản này là những quy định để sử dụng trò chơi. Chúng tôi viết mọi thứ thật thẳng thắn, không dùng ngôn ngữ pháp lý rườm rà, để bạn nhanh chóng hiểu điều gì được làm, điều gì không được làm và điều gì sẽ xảy ra trong từng trường hợp. Khi tạo tài khoản hoặc chơi, bạn đồng ý với các điều khoản này và với Chính sách quyền riêng tư của chúng tôi.",
+		"resumo": [
+			"Deadzone chơi miễn phí và cần có tài khoản cùng kết nối internet.",
+			"Tài khoản là của riêng bạn: không cho mượn, không bán và hãy giữ kỹ mật khẩu.",
+			"Gian lận đã được xác minh đồng nghĩa với việc bị cấm ngay lập tức, cả tài khoản lẫn thiết bị.",
+			"Hãy tôn trọng người chơi khác trong trò chuyện văn bản, trò chuyện thoại và trong tên bạn chọn.",
+			"Xu DZ và vật phẩm chỉ có giá trị trong trò chơi và không đổi được thành tiền thật.",
+			"Có thắc mắc, gặp sự cố hoặc muốn khiếu nại lệnh cấm: hãy dùng mục Hỗ trợ trong trò chơi."
+		],
+		"secoes": [
+			{
+				"t": "Chúng tôi là ai và Deadzone là gì",
+				"c": "Chúng tôi là ai",
+				"b": [
+					"**Deadzone** là một trò chơi bắn súng trực tuyến trên điện thoại, có Battle Royale, Contra Squad, phòng tùy chỉnh và các chế độ khác. Trò chơi được tạo ra và duy trì bởi một nhà phát triển độc lập tại Brazil, trong các điều khoản này được gọi là **chúng tôi** hoặc **đội ngũ Deadzone**.",
+					"Khi nói **bạn**, chúng tôi muốn nói đến người chơi. Khi nói **trò chơi** hoặc **dịch vụ**, chúng tôi muốn nói đến ứng dụng, các trận đấu trực tuyến, cửa hàng, đám mây nơi lưu tiến trình của bạn và mọi thứ đi kèm."
+				]
+			},
+			{
+				"t": "Chấp nhận các điều khoản này",
+				"c": "Chấp nhận",
+				"b": [
+					"Khi tải trò chơi, tạo tài khoản hoặc chơi, bạn xác nhận rằng mình đã đọc và chấp nhận các điều khoản này cùng Chính sách quyền riêng tư. Nếu không đồng ý với bất kỳ phần nào, bạn đừng sử dụng trò chơi.",
+					"Một số phần của trò chơi có quy định riêng, như một sự kiện, một mùa Pass hoặc bảng xếp hạng. Những quy định này hiển thị ngay trong trò chơi và có hiệu lực cùng với các điều khoản này."
+				]
+			},
+			{
+				"t": "Ai được chơi",
+				"c": "Ai được chơi",
+				"b": [
+					"Deadzone có bắn súng và chiến đấu giữa các nhân vật, và **không dành cho trẻ em dưới 13 tuổi**.",
+					"Nếu bạn dưới 18 tuổi, chỉ chơi khi có sự cho phép và giám sát của cha mẹ hoặc người giám hộ. Họ cũng cần đọc các điều khoản này và Chính sách quyền riêng tư.",
+					"Người đã bị cấm vì vi phạm các quy định này không được tạo tài khoản khác để chơi lại."
+				]
+			},
+			{
+				"t": "Tài khoản của bạn",
+				"c": "Tài khoản của bạn",
+				"b": [
+					"Để chơi, bạn cần có tài khoản. Tài khoản được tạo bằng **tài khoản Google**, **mật khẩu trò chơi** và việc xác nhận e-mail của bạn qua **mã gồm 6 chữ số**.",
+					"- **Tài khoản cá nhân:** không cho mượn, không chia sẻ, không bán và không mua tài khoản.",
+					"- **Mật khẩu:** hãy giữ bí mật. Đội ngũ không bao giờ hỏi mật khẩu của bạn qua trò chuyện, tin nhắn hay e-mail.",
+					"- **Mỗi lần một thiết bị:** tài khoản chỉ hoạt động trên một điện thoại tại một thời điểm. Nếu bạn đăng nhập trên thiết bị khác, thiết bị trước đó sẽ tự động bị đăng xuất.",
+					"- **Tên người chơi:** dài từ 3 đến 14 ký tự, không được trùng với tên của người chơi khác và không được mang tính xúc phạm. Sau khi đăng ký, tên chỉ đổi được bằng **Thẻ đổi tên**.",
+					"- **Trách nhiệm:** bạn chịu trách nhiệm về những gì xảy ra trong tài khoản của mình. Nếu nghĩ có người đã vào tài khoản của bạn, hãy đổi mật khẩu và báo qua mục Hỗ trợ.",
+					"Bạn có thể đăng xuất hoặc xóa tài khoản bất cứ lúc nào tại **Cài đặt › Tài khoản và Thông báo**."
+				]
+			},
+			{
+				"t": "Quy tắc ứng xử",
+				"c": "Quy tắc ứng xử",
+				"b": [
+					"Chúng tôi muốn trò chơi công bằng và vui vẻ cho tất cả mọi người. Vì vậy, những hành vi sau không được phép:",
+					"- dùng các hình thức gian lận, hack, mod, script, bot hoặc bất kỳ chương trình nào mang lại lợi thế hoặc thay đổi cách trò chơi hoạt động;",
+					"- dùng phiên bản trò chơi đã bị chỉnh sửa hoặc không chính thức, công cụ nhân bản ứng dụng, không gian ảo hoặc các công cụ như Xposed và trình chỉnh sửa bộ nhớ;",
+					"- cố ý lợi dụng lỗi của trò chơi (bug) thay vì báo cho đội ngũ;",
+					"- dàn xếp kết quả với đối thủ, cố tình thua trận hoặc cố ý cản trở chính đội của mình;",
+					"- xúc phạm, đe dọa, quấy rối, phân biệt đối xử hoặc làm nhục người chơi khác trong trò chuyện, qua giọng nói hoặc bằng tên người chơi;",
+					"- phát tán dữ liệu cá nhân của bất kỳ ai, lừa đảo, liên kết nguy hiểm, quảng cáo hoặc nội dung tình dục hay bất hợp pháp;",
+					"- mạo danh đội ngũ Deadzone hoặc người chơi khác;",
+					"- bán, mua hoặc trao đổi tài khoản, vật phẩm hay tiền tệ của trò chơi ở bên ngoài trò chơi;",
+					"- tấn công, làm quá tải hoặc tìm cách xâm nhập máy chủ, đám mây hay các kết nối của trò chơi;",
+					"- dùng tính năng tố cáo hoặc mục Hỗ trợ để nói dối hay gây hại cho người khác.",
+					"> Người vi phạm các quy định này có thể bị cảnh cáo, mất vật phẩm hoặc tiến trình, bị tạm khóa trong một thời gian hoặc bị cấm vĩnh viễn, tùy theo mức độ nghiêm trọng. Cảnh cáo thứ tư sẽ khiến tài khoản bị cấm vĩnh viễn."
+				]
+			},
+			{
+				"t": "Chống gian lận và lệnh cấm",
+				"c": "Chống gian lận và lệnh cấm",
+				"b": [
+					"Trò chơi có hệ thống chống gian lận hoạt động trên điện thoại của bạn và trong các trận đấu trực tuyến. Ví dụ, hệ thống kiểm tra:",
+					"- trò chơi có phải phiên bản chính thức không và các tệp của trò chơi có bị thay thế không;",
+					"- các chỉ số trong trò chơi, như máu, đạn và vật phẩm, có bị can thiệp từ bên ngoài không;",
+					"- đồng hồ của trò chơi có bị tăng tốc không (speed hack);",
+					"- có phần mềm gian lận đã biết nào được cài đặt hoặc có công cụ nào gắn vào trò chơi không;",
+					"- các phát bắn, sát thương và chuyển động trong trận có thực sự khả thi không.",
+					"**Gian lận đã được xác minh đồng nghĩa với việc tài khoản và thiết bị bị cấm ngay lập tức.** Lệnh cấm được lưu trên đám mây: cài lại trò chơi, xóa dữ liệu hay tạo tài khoản khác đều không gỡ được lệnh cấm.",
+					"Đội ngũ cũng có thể cấm tạm thời hoặc vĩnh viễn sau khi xem xét các tố cáo và bằng chứng.",
+					"> Bạn nghĩ đây là nhầm lẫn? Hãy chạm **KHIẾU NẠI** trên màn hình thông báo cấm. Khiếu nại sẽ được gửi đến đội ngũ, đội ngũ sẽ xem xét và trả lời ngay trong trò chơi và qua e-mail. Khiếu nại này được tính là tin nhắn Hỗ trợ trong tuần của bạn."
+				]
+			},
+			{
+				"t": "Trò chuyện, giọng nói và ứng xử",
+				"c": "Trò chuyện và giọng nói",
+				"b": [
+					"Trò chơi có **trò chuyện văn bản** và, trong phòng tùy chỉnh, có **trò chuyện thoại**.",
+					"- Micro chỉ bật khi bạn kích hoạt giọng nói trong phòng, và Android sẽ xin quyền của bạn ở lần đầu tiên. Bạn có thể tắt bất cứ lúc nào.",
+					"- Giọng nói được truyền trực tiếp đến những người chơi trong phòng, và đội ngũ **không ghi âm** lại.",
+					"- Mỗi người tự chịu trách nhiệm về những gì mình viết và nói. Đừng đưa dữ liệu cá nhân, như số điện thoại, địa chỉ hay mật khẩu, cho bất kỳ ai trong trò chơi.",
+					"- Thấy ai đó vi phạm quy định? Hãy tố cáo. Đội ngũ có thể đưa ra cảnh cáo, tạm khóa hoặc cấm."
+				]
+			},
+			{
+				"t": "Tiền tệ, vật phẩm và mua hàng",
+				"c": "Tiền tệ, vật phẩm, mua hàng",
+				"b": [
+					"Trò chơi có hai loại tiền tệ: **tiền**, loại bạn kiếm được khi chơi, và **Xu DZ**, loại tiền tệ đặc biệt. Bạn dùng chúng để có được quần áo, skin, phương tiện, thẻ và các vật phẩm khác.",
+					"- Tiền tệ và vật phẩm là **giấy phép sử dụng trong trò chơi**: chúng không có giá trị bằng tiền thật và không thể đổi thành tiền thật, chuyển nhượng hay bán.",
+					"- Một số vật phẩm là **tạm thời**, như một số phần thưởng của Pass và bảng xếp hạng. Chúng hiển thị thời gian còn lại và biến mất khi hết hạn.",
+					"- Giá, ưu đãi và vật phẩm được bán có thể thay đổi.",
+					"- **Mua bằng tiền thật** (Nạp) hiện chưa có. Khi có, việc mua sẽ được thực hiện qua cửa hàng ứng dụng chính thức trên điện thoại của bạn và tuân theo quy định của cửa hàng đó cùng các quyền mà luật bảo vệ người tiêu dùng đảm bảo cho bạn.",
+					"- Vật phẩm hoặc tiền tệ có được nhờ gian lận, lỗi trò chơi hoặc lừa đảo có thể bị xóa."
+				]
+			},
+			{
+				"t": "Pass, bảng xếp hạng và phần thưởng",
+				"c": "Pass, xếp hạng, phần thưởng",
+				"b": [
+					"Trò chơi có các mùa với **Pass chiến đấu**, **nhiệm vụ**, **bảng xếp hạng theo hạng** và **quà tặng**.",
+					"- Phần thưởng cần được nhận trong thời hạn hiển thị trong trò chơi. Sau thời hạn đó, phần thưởng có thể không còn khả dụng.",
+					"- Quy định của mỗi mùa, như điểm, hạng, số suất trên bảng xếp hạng và phần thưởng, được hiển thị trong trò chơi và có thể thay đổi từ mùa này sang mùa khác.",
+					"- Ai bị phát hiện gian lận sẽ mất vị trí trên bảng xếp hạng và các phần thưởng gắn với vị trí đó."
+				]
+			},
+			{
+				"t": "Cập nhật và tải xuống",
+				"c": "Cập nhật",
+				"b": [
+					"Deadzone cần có internet. Khi mở, trò chơi kiểm tra xem có bản cập nhật không và tự tải những gì cần thiết, như bản sửa lỗi, bản đồ và skin.",
+					"- Các tệp này được kiểm tra trước khi sử dụng. Tệp bị thay thế hoặc chỉnh sửa sẽ bị coi là gian lận.",
+					"- Việc tải xuống dùng kết nối internet của bạn. Hãy ưu tiên Wi-Fi nếu gói dữ liệu của bạn có giới hạn.",
+					"- Một số phần chỉ hoạt động trên phiên bản mới nhất của trò chơi."
+				]
+			},
+			{
+				"t": "Quyền sở hữu trò chơi",
+				"c": "Quyền sở hữu",
+				"b": [
+					"Deadzone và mọi thứ tạo nên trò chơi, như mã nguồn, nhân vật, bản đồ, mô hình 3D, texture, âm thanh, âm nhạc, văn bản, tên và logo, đều thuộc về đội ngũ Deadzone, trừ các thành phần của bên thứ ba được sử dụng theo giấy phép, như engine Godot cùng các phông chữ và âm thanh có giấy phép tự do.",
+					"Bạn nhận được một giấy phép cá nhân, miễn phí, không độc quyền và có thể bị thu hồi để chơi. Bạn không được sao chép, chỉnh sửa, dịch ngược, bán lại hoặc phân phối trò chơi hay các phần của trò chơi.",
+					"Bạn có thể quay và đăng video cũng như phát trực tiếp các trận đấu của mình, miễn là không lừa dối ai, ví dụ như giả làm kênh chính thức, và tuân thủ các điều khoản này."
+				]
+			},
+			{
+				"t": "Tình trạng hoạt động và thay đổi trong trò chơi",
+				"c": "Tình trạng hoạt động",
+				"b": [
+					"Trò chơi luôn trong quá trình phát triển. Chúng tôi có thể thêm, thay đổi, cân bằng hoặc gỡ bỏ chế độ chơi, bản đồ, vũ khí, vật phẩm và tính năng.",
+					"Phần chơi trực tuyến phụ thuộc vào internet và dịch vụ của các công ty khác. Có thể xảy ra bảo trì, chạy chậm hoặc gián đoạn, và chúng tôi không đảm bảo trò chơi lúc nào cũng hoạt động.",
+					"Nếu một ngày nào đó trò chơi ngừng hoạt động, chúng tôi sẽ thông báo trước ngay trong trò chơi, bất cứ khi nào có thể."
+				]
+			},
+			{
+				"t": "Trách nhiệm",
+				"c": "Trách nhiệm",
+				"b": [
+					"Trò chơi được cung cấp theo nguyên trạng. Chúng tôi cố gắng hết sức để mọi thứ hoạt động tốt, nhưng lỗi vẫn có thể xảy ra.",
+					"Trong phạm vi pháp luật cho phép, chúng tôi không chịu trách nhiệm về những tổn thất do sự cố internet hoặc thiết bị của bạn, do dịch vụ của các công ty khác, do việc sử dụng tài khoản của bạn không đúng cách hoặc do hành vi của người chơi khác.",
+					"Không điều gì trong các điều khoản này lấy đi những quyền mà pháp luật đảm bảo cho bạn, chẳng hạn như các quyền theo Bộ luật bảo vệ người tiêu dùng của Brazil."
+				]
+			},
+			{
+				"t": "Tạm khóa và xóa tài khoản",
+				"c": "Xóa tài khoản",
+				"b": [
+					"Bạn có thể xóa tài khoản bất cứ lúc nào tại **Cài đặt › Tài khoản và Thông báo**. Việc xóa sẽ gỡ hồ sơ của bạn khỏi đám mây và giải phóng tên của bạn. Sau đó, vật phẩm, tiền tệ và tiến trình sẽ không thể khôi phục.",
+					"Chúng tôi có thể tạm khóa hoặc chấm dứt các tài khoản vi phạm các điều khoản này. Các bản ghi lệnh cấm vẫn được lưu giữ để ngăn người đó quay lại gian lận."
+				]
+			},
+			{
+				"t": "Thay đổi đối với các điều khoản này",
+				"c": "Thay đổi điều khoản",
+				"b": [
+					"Khi các điều khoản này thay đổi, ngày ở đầu trang sẽ được cập nhật và, nếu thay đổi quan trọng, chúng tôi sẽ thông báo trong trò chơi. Tiếp tục chơi sau khi có thay đổi nghĩa là bạn chấp nhận phiên bản mới."
+				]
+			},
+			{
+				"t": "Luật áp dụng",
+				"c": "Luật áp dụng",
+				"b": [
+					"Các điều khoản này tuân theo pháp luật Brazil. Nếu là người tiêu dùng, bạn có thể giải quyết mọi vấn đề tại tòa án ở thành phố nơi bạn sống."
+				]
+			},
+			{
+				"t": "Liên hệ với đội ngũ",
+				"c": "Liên hệ",
+				"b": [
+					"Chúng tôi hỗ trợ bạn **ngay trong trò chơi**:",
+					"- **Hỗ trợ:** tại Cài đặt › Hỗ trợ. Bạn có thể gửi một tin nhắn mỗi tuần, và câu trả lời sẽ đến phong bì **TIN NHẮN** ở sảnh.",
+					"- **Lệnh cấm:** chạm **KHIẾU NẠI** trên màn hình thông báo cấm.",
+					"Có thể mất vài ngày để nhận được câu trả lời. Đừng bao giờ gửi mật khẩu trong tin nhắn."
+				]
+			}
+		]
+	},
+	"privacidade": {
+		"titulo": "Chính sách quyền riêng tư",
+		"atualizado": "Cập nhật ngày 22 tháng 12 năm 2026",
+		"intro": "Chính sách này giải thích một cách đơn giản Deadzone dùng những dữ liệu nào, để làm gì, chuyển cho ai và bạn kiểm soát tất cả những điều đó như thế nào. Chính sách tuân theo Luật chung về bảo vệ dữ liệu của Brazil (LGPD, Luật số 13.709/2018).",
+		"resumo": [
+			"Chúng tôi chỉ dùng những gì cần thiết cho tài khoản, tiến trình của bạn, phần chơi trực tuyến và việc chống gian lận.",
+			"Chúng tôi không bán dữ liệu của bạn và trò chơi không có quảng cáo.",
+			"Mật khẩu của bạn không được lưu lại: chúng tôi chỉ lưu một mã băm được bảo vệ của mật khẩu.",
+			"Micro chỉ được dùng cho trò chuyện thoại trong phòng tùy chỉnh, khi bạn bật lên.",
+			"Bạn có thể xóa tài khoản và dữ liệu của mình bất cứ lúc nào, ngay trong trò chơi."
+		],
+		"secoes": [
+			{
+				"t": "Ai phụ trách dữ liệu của bạn",
+				"c": "Ai phụ trách dữ liệu",
+				"b": [
+					"Bên chịu trách nhiệm về dữ liệu (bên kiểm soát dữ liệu, theo LGPD) là nhà phát triển của **Deadzone**, một nhà phát triển độc lập tại Brazil, ở đây được gọi là **chúng tôi** hoặc **đội ngũ Deadzone**.",
+					"Với mọi vấn đề về quyền riêng tư, kênh liên hệ là **Hỗ trợ**, ngay trong trò chơi, tại Cài đặt › Hỗ trợ."
+				]
+			},
+			{
+				"t": "Chúng tôi dùng những dữ liệu nào",
+				"c": "Dữ liệu chúng tôi dùng",
+				"b": [
+					"- **Tài khoản:** e-mail, tên và mã định danh tài khoản Google của bạn (tên Google chỉ nằm trên điện thoại của bạn); mã băm được bảo vệ của mật khẩu; và phiên đăng nhập của thiết bị đang dùng. E-mail được lưu trên đám mây để bạn đăng nhập, nhận mã xác nhận và câu trả lời từ đội ngũ.",
+					"- **Hồ sơ trò chơi:** tên người chơi, ID (DZ-XXXXXX), ảnh đại diện và lời giới thiệu bạn chọn trong trò chơi, hạng, cấp, thống kê trận đấu, kho đồ, tiền tệ, tiến trình Pass và nhiệm vụ, bạn bè và cài đặt.",
+					"- **Thẻ công khai:** tên, ID, cấp, thống kê, lời giới thiệu, ảnh đại diện chọn trong trò chơi, ngoại hình nhân vật, việc bạn có đang trực tuyến hay không và vị trí của bạn trên bảng xếp hạng đều hiển thị với những người chơi khác.",
+					"- **Trận đấu trực tuyến:** vị trí, chuyển động, phát bắn và hành động của nhân vật của bạn, được gửi trực tiếp đến những người chơi khác trong trận.",
+					"- **Trò chuyện và giọng nói:** tin nhắn văn bản bạn gửi và, trong phòng tùy chỉnh, giọng nói của bạn khi micro đang bật.",
+					"- **Giao dịch mua và lượt truy cập:** lịch sử các giao dịch mua bằng tiền tệ trong trò chơi (vật phẩm, giá và thời gian) và những ngày bạn vào trò chơi.",
+					"- **Bảo mật:** lý do của các lệnh cấm (ví dụ: tên phần mềm gian lận bị phát hiện hoặc lý do phiên bản trò chơi bị coi là đã bị chỉnh sửa), tố cáo, cảnh cáo và một mã thiết bị đã được xáo trộn (mã băm mật mã), không phải mã định danh gốc của điện thoại. Để ngăn người bị cấm quay lại bằng tài khoản khác, đội ngũ cũng có thể lưu một mã băm đã xáo trộn từ e-mail của người đó.",
+					"- **Hỗ trợ:** những gì bạn viết cho đội ngũ, như tin nhắn và khiếu nại, cùng với ID, tên, ngôn ngữ và e-mail của bạn, để chúng tôi có thể trả lời.",
+					"- **Dữ liệu kỹ thuật:** ngôn ngữ, phiên bản trò chơi và mẫu thiết bị, để sửa lỗi và kiểm tra cập nhật.",
+					"> Chúng tôi không yêu cầu số CPF (mã số thuế cá nhân của Brazil), số điện thoại, địa chỉ, ảnh, danh bạ hay vị trí, và trò chơi không đọc tệp, tin nhắn hay toàn bộ danh sách ứng dụng của bạn."
+				]
+			},
+			{
+				"t": "Chúng tôi dùng dữ liệu để làm gì",
+				"c": "Mục đích sử dụng",
+				"b": [
+					"- **Tạo và bảo vệ tài khoản của bạn:** đăng nhập, xác nhận e-mail, khôi phục mật khẩu và đảm bảo mỗi lần chỉ dùng một thiết bị.",
+					"- **Lưu tiến trình của bạn trên đám mây:** để bạn không mất gì khi đổi điện thoại.",
+					"- **Giúp phần chơi trực tuyến hoạt động:** trận đấu, đội, lời mời, bạn bè, trò chuyện, giọng nói và bảng xếp hạng.",
+					"- **Chống gian lận và lạm dụng:** phát hiện và chứng minh gian lận, cấm và xem xét tố cáo.",
+					"- **Hỗ trợ bạn:** trả lời tin nhắn gửi đến Hỗ trợ và các khiếu nại lệnh cấm.",
+					"- **Cải thiện trò chơi:** sửa lỗi, tìm hiểu các vấn đề về hiệu năng, đếm số người chơi mỗi ngày và những gì bán ra trong cửa hàng, bằng thống kê của riêng chúng tôi.",
+					"Chúng tôi không dùng dữ liệu của bạn cho quảng cáo, không xây dựng hồ sơ quảng cáo và trò chơi không có công cụ phân tích hay quảng cáo của các công ty khác."
+				]
+			},
+			{
+				"t": "Cơ sở pháp lý",
+				"c": "Cơ sở pháp lý",
+				"b": [
+					"Chúng tôi xử lý dữ liệu của bạn dựa trên các căn cứ sau của LGPD:",
+					"- **Thực hiện hợp đồng** (Điều 7, khoản V): tài khoản, tiến trình, phần chơi trực tuyến, cửa hàng và hỗ trợ;",
+					"- **Lợi ích hợp pháp** (Điều 7, khoản IX): bảo mật, chống gian lận, phòng chống lừa đảo và cải thiện trò chơi, luôn tôn trọng các quyền của bạn;",
+					"- **Sự đồng ý** (Điều 7, khoản I): dùng micro cho trò chuyện thoại trong phòng, sự đồng ý mà bạn có thể rút lại bằng cách tắt micro hoặc tắt quyền trên Android;",
+					"- **Nghĩa vụ pháp lý và bảo vệ quyền lợi** (Điều 7, khoản II và VI): khi pháp luật yêu cầu hoặc trong các vụ kiện."
+				]
+			},
+			{
+				"t": "Quyền truy cập trên điện thoại",
+				"c": "Quyền truy cập",
+				"b": [
+					"Trò chơi chỉ yêu cầu các quyền sau:",
+					"- **Internet và trạng thái mạng:** để chơi trực tuyến, lưu lên đám mây và tải bản cập nhật;",
+					"- **Micro:** chỉ dùng cho trò chuyện thoại trong phòng tùy chỉnh. Android sẽ hỏi ở lần đầu tiên, và bạn có thể từ chối hoặc tắt sau trong cài đặt điện thoại. Không có micro, phần còn lại của trò chơi vẫn hoạt động bình thường.",
+					"Hệ thống chống gian lận kiểm tra chính trò chơi và thiết bị để tìm dấu hiệu gian lận (phiên bản bị chỉnh sửa, công cụ gắn vào trò chơi, root hoặc trình giả lập) và kiểm tra xem các phần mềm gian lận đã biết trong một danh sách cố định (như GameGuardian và Lucky Patcher) có được cài đặt hay không. Việc kiểm tra diễn ra trên điện thoại: chỉ khi có lệnh cấm thì bản tóm tắt lý do mới được gửi lên đám mây.",
+					"Bảng nhớ tạm chỉ được dùng khi bạn chạm sao chép hoặc dán, ví dụ để sao chép ID của bạn."
+				]
+			},
+			{
+				"t": "Dữ liệu được chia sẻ với ai",
+				"c": "Chia sẻ dữ liệu",
+				"b": [
+					"**Chúng tôi không bán và không cho thuê dữ liệu của bạn.** Để trò chơi hoạt động, chúng tôi dùng dịch vụ của các công ty khác, những công ty này xử lý dữ liệu thay mặt chúng tôi:",
+					"- **Google (Firebase Authentication và Cloud Firestore):** đăng nhập và đám mây nơi lưu tài khoản của bạn, hồ sơ, lệnh cấm, tố cáo, tin nhắn hỗ trợ và tin nhắn từ đội ngũ;",
+					"- **Google (Apps Script, Gmail và Google Dịch):** gửi mã xác nhận qua e-mail (mã có hiệu lực 10 phút và không được lưu lại), gửi e-mail từ đội ngũ cho bạn và tự động dịch tin nhắn hỗ trợ;",
+					"- **EMQX (máy chủ truyền tin công cộng):** truyền trực tiếp giữa những người chơi dữ liệu của trận đấu, trò chuyện, giọng nói, phòng, lời mời và thông báo tài khoản, đồng thời lưu thẻ công khai, trạng thái trực tuyến và vị trí trên bảng xếp hạng của bạn;",
+					"- **GitHub:** lưu trữ và phân phối các bản cập nhật trò chơi và các trang của trang web;",
+					"- **Google (kiểm tra kết nối):** kiểm tra xem có internet không và đối chiếu đồng hồ của trò chơi để chống speed hack.",
+					"Các dịch vụ này nhận địa chỉ IP của thiết bị bạn, như với mọi kết nối internet.",
+					"**Người chơi khác** thấy những gì công khai trong trò chơi: tên, ID, hạng, ngoại hình nhân vật, hành động của bạn trong trận, tin nhắn trò chuyện và, trong phòng, giọng nói của bạn.",
+					"> Phần chơi trực tuyến dùng một máy chủ truyền tin công cộng, dùng chung với các ứng dụng khác. Kết nối đến máy chủ này được mã hóa và thông điệp trận đấu có chữ ký chống giả mạo, nhưng nội dung không được mã hóa đầu cuối: hãy coi trò chuyện và giọng nói là công khai và đừng bao giờ chia sẻ dữ liệu cá nhân qua đó.",
+					"Chúng tôi cũng có thể chia sẻ dữ liệu với cơ quan chức năng khi pháp luật yêu cầu hoặc để tự bảo vệ trong các vụ kiện."
+				]
+			},
+			{
+				"t": "Chuyển dữ liệu ra nước ngoài",
+				"c": "Chuyển ra nước ngoài",
+				"b": [
+					"Các dịch vụ trên có thể lưu trữ hoặc xử lý dữ liệu trên máy chủ ở ngoài Brazil, ví dụ ở Hoa Kỳ. Trong những trường hợp đó, chúng tôi dùng các công ty có biện pháp bảo vệ phù hợp, theo quy định của LGPD (Điều 33)."
+				]
+			},
+			{
+				"t": "Chúng tôi lưu giữ dữ liệu bao lâu",
+				"c": "Thời gian lưu giữ",
+				"b": [
+					"- **Tài khoản và hồ sơ:** chừng nào tài khoản còn tồn tại. Khi bạn xóa tài khoản, hồ sơ sẽ bị xóa khỏi đám mây, tên được giải phóng, còn thẻ công khai, trạng thái trực tuyến và vị trí trên bảng xếp hạng của bạn sẽ bị gỡ khỏi phần chơi trực tuyến.",
+					"- **Trận đấu, trò chuyện và giọng nói:** được truyền trực tiếp và đội ngũ không lưu lại. Giọng nói không bao giờ bị ghi âm. Chỉ những bản ghi trận đấu được dùng làm bằng chứng gian lận mới được lưu cùng với tố cáo.",
+					"- **Lệnh cấm, cảnh cáo, tố cáo và bản ghi ID:** được lưu giữ chừng nào còn cần thiết cho bảo mật của trò chơi, kể cả sau khi tài khoản bị xóa, để ngăn kẻ gian lận quay lại.",
+					"- **Tin nhắn hỗ trợ và tin nhắn từ đội ngũ:** trong thời gian cần thiết để hỗ trợ bạn và giải quyết vụ việc.",
+					"- **Giao dịch mua và lượt truy cập:** được lưu để làm thống kê cho trò chơi và giải quyết các vấn đề về giao dịch mua.",
+					"- **Trên điện thoại của bạn:** trò chơi lưu phiên đăng nhập tài khoản, hồ sơ, cài đặt và, nếu có, bản ghi lệnh cấm, trong vùng lưu trữ riêng của trò chơi. Các tệp này không nằm trong bản sao lưu của điện thoại và sẽ bị xóa khi bạn gỡ cài đặt trò chơi."
+				]
+			},
+			{
+				"t": "Cách chúng tôi bảo vệ dữ liệu của bạn",
+				"c": "Bảo mật",
+				"b": [
+					"- Mật khẩu không bao giờ được lưu: chỉ một mã băm được bảo vệ (PBKDF2 kèm salt) được giữ lại, và mã này không thể đảo ngược;",
+					"- Các kết nối đến đám mây và máy chủ truyền tin đều được mã hóa (HTTPS và TLS);",
+					"- Trên đám mây, mỗi người chơi chỉ có thể đọc và thay đổi hồ sơ của chính mình;",
+					"- Tiến trình lưu trên điện thoại được ký số để phát hiện thay đổi, và thông điệp trận đấu có chữ ký chống giả mạo;",
+					"- Chỉ đội ngũ của trò chơi, qua một ứng dụng quản trị được bảo vệ, mới xem được e-mail, ngôn ngữ, lần truy cập gần nhất, các tố cáo, lệnh cấm và tin nhắn hỗ trợ.",
+					"Không hệ thống nào an toàn 100%. Nếu xảy ra sự cố có thể gây rủi ro cho bạn, chúng tôi sẽ thông báo cho bạn và báo cáo với Cơ quan quốc gia về bảo vệ dữ liệu của Brazil (ANPD), như pháp luật quy định."
+				]
+			},
+			{
+				"t": "Quyền của bạn",
+				"c": "Quyền của bạn",
+				"b": [
+					"Theo LGPD (Điều 18), bạn có thể yêu cầu bất cứ lúc nào:",
+					"- xác nhận việc chúng tôi xử lý dữ liệu của bạn và được truy cập dữ liệu đó;",
+					"- sửa dữ liệu chưa đầy đủ hoặc sai;",
+					"- ẩn danh hóa, chặn hoặc xóa dữ liệu không cần thiết;",
+					"- chuyển dữ liệu của bạn sang nơi khác;",
+					"- thông tin về những bên mà chúng tôi chia sẻ dữ liệu;",
+					"- xem xét lại các quyết định tự động, như lệnh cấm do hệ thống chống gian lận đưa ra (dùng nút KHIẾU NẠI);",
+					"- rút lại sự đồng ý, ví dụ bằng cách tắt micro.",
+					"**Cách yêu cầu:** tại Cài đặt › Hỗ trợ. Để xóa mọi thứ cùng lúc, hãy dùng **Xóa tài khoản** tại Cài đặt › Tài khoản và Thông báo. Bạn cũng có thể khiếu nại với Cơ quan quốc gia về bảo vệ dữ liệu của Brazil (ANPD)."
+				]
+			},
+			{
+				"t": "Trẻ em và thanh thiếu niên",
+				"c": "Trẻ em và thanh thiếu niên",
+				"b": [
+					"Deadzone không dành cho trẻ em dưới 13 tuổi, và chúng tôi không cố ý thu thập dữ liệu của trẻ em. Thanh thiếu niên cần chơi với sự cho phép và giám sát của cha mẹ hoặc người giám hộ.",
+					"Nếu bạn là cha mẹ hoặc người giám hộ và cho rằng một trẻ em đã tạo tài khoản, hãy liên hệ với đội ngũ qua mục Hỗ trợ để chúng tôi xóa dữ liệu."
+				]
+			},
+			{
+				"t": "Trang web của trò chơi",
+				"c": "Trang web trò chơi",
+				"b": [
+					"Trang web của Deadzone có bản sao của các tài liệu này và các trang trợ giúp về tài khoản. Trang web không dùng cookie quảng cáo. Trên các trang đăng nhập và xóa tài khoản qua trình duyệt, việc đăng nhập Google chỉ có hiệu lực khi trang còn mở: không có gì được lưu lại trong trình duyệt."
+				]
+			},
+			{
+				"t": "Thay đổi đối với chính sách này",
+				"c": "Thay đổi",
+				"b": [
+					"Khi chính sách này thay đổi, ngày ở đầu trang sẽ được cập nhật và, nếu thay đổi quan trọng, chúng tôi sẽ thông báo trong trò chơi trước khi thay đổi có hiệu lực."
+				]
+			},
+			{
+				"t": "Liên hệ với đội ngũ",
+				"c": "Liên hệ",
+				"b": [
+					"Thắc mắc về quyền riêng tư hoặc yêu cầu liên quan đến dữ liệu của bạn: **Cài đặt › Hỗ trợ**, ngay trong trò chơi. Câu trả lời sẽ đến phong bì **TIN NHẮN** ở sảnh."
+				]
+			}
+		]
+	}
+}

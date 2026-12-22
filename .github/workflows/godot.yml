@@ -120,6 +120,7 @@ jobs:
           echo "arquivos no jogo: $(wc -l < /tmp/full.txt)"
           grep -q "  conteudo.json$" /tmp/full.txt || { echo "ERRO: conteudo.json não entrou no jogo"; exit 1; }
           for L in en es fr id vi ru tr; do grep -q "  lang/$L.json$" /tmp/full.txt || { echo "ERRO: a tradução lang/$L.json não entrou no jogo"; exit 1; }; done
+          for L in pt en es fr id vi ru tr; do grep -q "  docs/$L.json$" /tmp/full.txt || { echo "ERRO: os Termos/Privacidade docs/$L.json não entraram no jogo"; exit 1; }; done
           if grep -q "  map/tiles.json$" /tmp/full.txt; then echo "ERRO: o mapa da ilha ainda está no APK"; exit 1; fi
       # O APK é compilado pelo Gradle (molde android_source.zip do Godot) para levar o plugin DzGoogle:
       # a janela de contas do Google do próprio Android, sem abrir o navegador (godot/android_plugin).
