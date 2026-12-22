@@ -722,11 +722,11 @@ func _online() -> void:
 	boxes.net = mnet
 	if supply:
 		supply.net = mnet
-	var late := clampf(Time.get_unix_time_from_system() - float(minfo.get("t0", 0)), 0.0, 60.0)
+	var late := clampf(preload("res://scripts/banimento.gd").hora_partida() - float(minfo.get("t0", 0)), 0.0, 60.0)
 	if not volta.is_empty():
 		# voltando para a partida: o relógio de verdade dela (sem o limite de quem só carregou atrasado); o resto do
 		# estado (loot, caixas, veículos) vem de quem roda os bots
-		late = maxf(0.0, Time.get_unix_time_from_system() - float(minfo.get("t0", 0)))
+		late = maxf(0.0, preload("res://scripts/banimento.gd").hora_partida() - float(minfo.get("t0", 0)))
 		mnet.volta()
 		loot.next_id = maxi(int(loot.next_id), int(volta.get("nid", 0)))     # o que eu largar não repete número
 	if drop:

@@ -59,7 +59,7 @@ static func ler() -> Dictionary:
 	var mi = d.get("mi")
 	var now := int(Time.get_unix_time_from_system())
 	if not (mi is Dictionary) or (mi.get("m", []) as Array).size() < 2 or now - int(d.get("ts", 0)) > VALE_S \
-			or now - int(mi.get("t0", 0)) > PARTIDA_MAX_S:
+			or int(preload("res://scripts/banimento.gd").hora_partida()) - int(mi.get("t0", 0)) > PARTIDA_MAX_S:
 		apagar()
 		return {}
 	return d

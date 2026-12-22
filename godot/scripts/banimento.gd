@@ -98,6 +98,12 @@ static func ativo() -> Dictionary:
 static func agora() -> int:
 	return int(Time.get_unix_time_from_system()) + hora_dif
 
+## hora para combinar a partida entre celulares (pareamento e começo da partida, em segundos com fração): a do
+## celular, corrigida pela da internet só quando o relógio dele está errado de verdade (3 s ou mais). A diferença
+## vem do cabeçalho de hora da nuvem (só segundos inteiros): nos relógios certos ela daria 0 ou -1 e atrapalharia
+static func hora_partida() -> float:
+	return Time.get_unix_time_from_system() + (float(hora_dif) if absi(hora_dif) >= 3 else 0.0)
+
 static func _guardar(r: Dictionary) -> void:
 	var txt := JSON.stringify(r)
 	for a in ARQS:

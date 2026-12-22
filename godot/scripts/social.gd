@@ -860,7 +860,7 @@ func _roster(tid: String, d: Dictionary) -> void:
 func new_match_info() -> Dictionary:
 	return {"seed": randi() % 1000000, "tab": Game.sel.tab, "map": Game.sel.map, "team": Game.sel.team,
 		"ranked": Game.sel.tab == "br" and bool(Game.sel.get("ranked", false)), "fill": bool(Game.sel.get("fill", true)),
-		"m": members(), "host": me, "t0": int(Time.get_unix_time_from_system()) + 2}
+		"m": members(), "host": me, "t0": int(preload("res://scripts/banimento.gd").hora_partida()) + 2}
 
 ## fim de partida: "jogar novamente" / "pronto" (o dono também confirma; o estado vai para todos pela lista da equipe)
 func set_rematch(on: bool) -> void:

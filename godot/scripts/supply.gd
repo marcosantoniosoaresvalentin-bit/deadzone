@@ -73,7 +73,7 @@ func coins() -> int:
 	return player.inv.count("moedas") if player else 0
 
 func cooldown_left() -> float:
-	return maxf(0.0, cd_until - Time.get_unix_time_from_system())
+	return maxf(0.0, cd_until - preload("res://scripts/banimento.gd").hora_partida())
 
 static func available(kind: String) -> bool:
 	return kind in ["air", "car", "moto"]
@@ -90,7 +90,7 @@ func rev_wait(id: String) -> float:
 	var e: Dictionary = revs.get(id, {})
 	if e.is_empty():
 		return 0.0
-	return maxf(0.0, float(e.t) + REV_WAIT - Time.get_unix_time_from_system())
+	return maxf(0.0, float(e.t) + REV_WAIT - preload("res://scripts/banimento.gd").hora_partida())
 
 ## por que este parceiro não pode ser salvo agora ("" = pode)
 func rev_block(id: String) -> String:
@@ -149,7 +149,7 @@ func _serve(d: Dictionary) -> void:
 	var kind := String(d.get("kind", ""))
 	var pa: Array = d.get("p", [0, 0, 0])
 	var p := Vector3(pa[0], pa[1], pa[2])
-	var now := Time.get_unix_time_from_system()
+	var now := preload("res://scripts/banimento.gd").hora_partida()
 	var why := ""
 	var out := {}
 	if kind == "rev":
@@ -280,7 +280,7 @@ func _answer(d: Dictionary) -> void:
 		if ok:
 			held = 0                             # as moedas reservadas foram gastas
 			if String(d.get("kind", "")) != "rev":
-				cd_until = Time.get_unix_time_from_system() + COOLDOWN
+				cd_until = preload("res://scripts/banimento.gd").hora_partida() + COOLDOWN
 		else:
 			player.inv.add("moedas", held)       # recusado: devolve
 			held = 0
@@ -291,7 +291,7 @@ func _answer(d: Dictionary) -> void:
 		if ok:
 			player.inv.take("moedas", int(_late[r]))
 			if String(d.get("kind", "")) != "rev":
-				cd_until = Time.get_unix_time_from_system() + COOLDOWN
+				cd_until = preload("res://scripts/banimento.gd").hora_partida() + COOLDOWN
 			_result(true, "OK_" + String(d.get("kind", "")))
 		_late.erase(r)
 
@@ -318,10 +318,10 @@ func _deliver(d: Dictionary) -> void:
 				vm.add_moto(p, float(d.get("r", 0.0)))
 				_puff(p)
 		"air":
-			_start_air(p, float(d.get("a", 0.0)), float(d.get("t0", Time.get_unix_time_from_system())))
+			_start_air(p, float(d.get("a", 0.0)), float(d.get("t0", preload("res://scripts/banimento.gd").hora_partida())))
 		"rev":
 			var tg := String(d.get("tg", ""))
-			revs[tg] = {"n": maxi(rev_count(tg), int(d.get("c", 1))), "t": float(d.get("t", Time.get_unix_time_from_system()))}
+			revs[tg] = {"n": maxi(rev_count(tg), int(d.get("c", 1))), "t": float(d.get("t", preload("res://scripts/banimento.gd").hora_partida()))}
 			if on_revive.is_valid():
 				on_revive.call(tg, p, String(d.get("nm", "")))
 
@@ -369,7 +369,7 @@ func _process_dz(dt: float) -> void:
 		_result(false, "SEM SINAL")
 	if drops.is_empty():
 		return
-	var now := Time.get_unix_time_from_system()
+	var now := preload("res://scripts/banimento.gd").hora_partida()
 	for a in drops.duplicate():
 		var t: float = now - float(a.t0)
 		if is_instance_valid(a.plane):
@@ -400,7 +400,7 @@ func _process_dz(dt: float) -> void:
 
 func _landed(a: Dictionary) -> void:
 	a.landed = true
-	a.land_t = Time.get_unix_time_from_system()
+	a.land_t = preload("res://scripts/banimento.gd").hora_partida()
 	if a.chute:
 		a.chute.collapse()
 		get_tree().create_timer(2.0).timeout.connect((a.chute as Node).queue_free)
@@ -421,7 +421,7 @@ func _after_land(a: Dictionary, t: float) -> void:
 			if (bx.boxes[bid].pos as Vector3).distance_to(a.land) < 3.5 and String(bx.boxes[bid].nm) == "AIRDROP":
 				has = true
 				break
-	var since: float = Time.get_unix_time_from_system() - float(a.land_t)
+	var since: float = preload("res://scripts/banimento.gd").hora_partida() - float(a.land_t)
 	if has:
 		a.seen_box = true
 	if a.crate and (has or since > 5.0):
