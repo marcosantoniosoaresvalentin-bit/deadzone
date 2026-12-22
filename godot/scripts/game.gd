@@ -521,6 +521,9 @@ static func _grant_everything() -> bool:
 	if not bool(PD.get("dead", false)):
 		PD["dead"] = true
 		changed = true
+	# pets (a águia é vendida na loja)
+	if load("res://scripts/pets.gd").dar():
+		changed = true
 	return changed
 
 ## skins de veículo que saíram da loja ("tipo:id" -> preço pago): somem da conta e quem comprou recebe o dinheiro

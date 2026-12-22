@@ -411,9 +411,9 @@ func show_weapon(w: String, skin: String) -> void:
 	var rad := bb.size.z * sc * 0.5
 	_frame(Vector3(0, piv.position.y, 0), rad, bb.size.y * sc + 0.45, rad)
 
-## CARTÕES (inventário): o cartão 3D (cartao_nome.gd) de frente para a câmera, flutuando em cima da plataforma e
-## balançando devagar; arrastar gira, e solto ele volta a ficar de frente
-func show_card(_tipo := "nome") -> void:
+## CARTÕES (inventário): o cartão 3D do tipo (cartao_nome.gd ou cartao_sala.gd: cartoes.gd modelo_de) de frente
+## para a câmera, flutuando em cima da plataforma e balançando devagar; arrastar gira, e solto ele volta a ficar de frente
+func show_card(tipo := "nome") -> void:
 	_unarm(true)
 	_insp_stop()
 	if item and is_instance_valid(item):
@@ -423,7 +423,9 @@ func show_card(_tipo := "nome") -> void:
 	var holder := Node3D.new()
 	var piv := Node3D.new()
 	piv.position = Vector3(0, CARD_Y, 0)
-	piv.add_child(CN.modelo(self))
+	var M = preload("res://scripts/cartoes.gd").modelo_de(tipo)
+	var cm: Dictionary = (M as Script).get_script_constant_map() if M is Script else {}
+	piv.add_child(M.modelo(self))
 	holder.add_child(piv)
 	stage.add_child(holder)
 	item = holder
@@ -433,7 +435,7 @@ func show_card(_tipo := "nome") -> void:
 	_auto = false
 	_spin = 0.0
 	stage.rotation.y = 0.0
-	_frame(Vector3(0, CARD_Y, 0), CN.W * 0.62, CN.H * 1.6, 0.9)
+	_frame(Vector3(0, CARD_Y, 0), float(cm.get("W", CN.W)) * 0.62, float(cm.get("H", CN.H)) * 1.6, 0.9)
 
 ## TELA ARMAS: o personagem do jogador segurando a arma (com a skin): arma baixa cruzando o corpo, como parado na
 ## partida; arrastar gira. Na mira (set_sight) a câmera vai para o olho dele e ele mira pela alça e massa.

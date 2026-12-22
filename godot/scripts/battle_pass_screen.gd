@@ -178,6 +178,8 @@ static func icon_of(R: Dictionary) -> Array:
 			return [load("res://assets/ui/loja/din_%d.png" % clampi(int(log(float(R.n) / 400.0) / log(2.0)), 0, 4)), Color.WHITE]
 		"caixa":
 			return [load(BP.box_icon(String(R.id))), Color.WHITE]
+		"cartao":
+			return [load(preload("res://scripts/cartoes.gd").icone(String(R.get("ct", "sala")))), Color.WHITE]
 		"capacete":
 			return [load("res://assets/icons/loot/capacete3.png"), BP.RAR_COL[R.rar].lightened(0.35)]
 		"colete":
@@ -414,6 +416,10 @@ static func _excl(R: Dictionary) -> String:
 ## coletou o exclusivo: o VOCÊ GANHOU com a skin (EQUIPAR ou OK); depois, fim (as caixas, se tiver)
 func _reveal(list: Array, fim: Callable) -> bool:
 	for r in list:
+		if String(r.get("t", "")) == "cartao":
+			load("res://scripts/premio.gd").mostrar(self, {"tipo": "cartao", "id": String(r.get("ct", "sala")), "dias": int(r.get("dias", 0))},
+				func(_a): fim.call())
+			return true
 		if _excl(r) != "":
 			load("res://scripts/premio.gd").mostrar(self, {"tipo": "arma", "id": GunSkin.by_bp(String(r.id)), "dias": 0},
 				func(_a): fim.call())
@@ -1000,6 +1006,9 @@ static func _desc(R: Dictionary) -> String:
 	match String(R.t):
 		"xp":
 			return Game.t("+%s XP do passe") % BP._num(int(R.n))
+		"cartao":
+			if String(R.get("ct", "")) == "sala":
+				return Game.t("Crie salas personalizadas (1 x 1, 2 x 2 ou 4 x 4) para jogar com os amigos, à vontade enquanto o cartão valer. Fica no Inventário, em OUTROS > CARTÕES.")
 		"caixa":
 			var bx: Array = BP.BOXES.get(id, [])
 			if bx.size() >= 3:
@@ -1022,6 +1031,8 @@ static func _desc(R: Dictionary) -> String:
 static func _dura(R: Dictionary) -> String:
 	var id := String(R.get("id", ""))
 	match String(R.t):
+		"cartao":
+			return Game.t("DURA %d DIAS") % int(R.get("dias", 0)) if int(R.get("dias", 0)) > 0 else Game.t("PARA SEMPRE")
 		"arma":
 			var k := GunSkin.by_bp(id)
 			if k != "":

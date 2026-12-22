@@ -253,6 +253,7 @@ static func aviso(host: Node, txt: String) -> void:
 	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(holder)
 	var box := DZUI.panel(holder, Vector2.ZERO, Vector2.ZERO, Color(0.08, 0.06, 0.02, 0.96), 12, YEL)
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE   # o aviso não segura os toques da tela de baixo
 	(box.get_theme_stylebox("panel") as StyleBoxFlat).set_border_width_all(3)
 	var l := DZUI.label(box, "", Vector2(24, 16), 26, YEL, false, true)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

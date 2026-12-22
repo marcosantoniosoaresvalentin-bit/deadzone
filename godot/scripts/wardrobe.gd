@@ -417,9 +417,14 @@ func items() -> Array:
 					e["left"] = func() -> int: return VS.left(k, sid)
 				out.append(e)
 	elif cat == "pet":
-		out.append({"id": "aguia", "kind": "pet", "name": "Águia de Reconhecimento",
-			"desc": "Voa com você; no reconhecimento marca inimigos a até 100 m por 10 s (recarga de 120 s)",
-			"rar": "lendario", "icon": "res://assets/pet/aguia_icone.png", "on": true})
+		# águia (pets.gd): comprada na LOJA > ITENS ou aqui; só funciona no Clássico e no Ranqueado
+		var PT = load("res://scripts/pets.gd")
+		var tem_ag: bool = PT.tem()
+		var ea := {"id": "aguia", "kind": "pet", "name": PT.NOME_AGUIA, "desc": PT.DESC_AGUIA_BR,
+			"rar": "lendario", "icon": PT.ICONE_AGUIA, "on": tem_ag}
+		if not tem_ag:
+			ea["venda"] = PT.PRECO_AGUIA
+		out.append(ea)
 	elif cat == "outros":
 		if sub == "caixa":
 			# caixas guardadas (caixas.gd: ranking, passe e missões): uma carta por tipo, com quantas tem
@@ -589,6 +594,16 @@ func _card(e: Dictionary, size: Vector2) -> void:
 		tb.position = Vector2(size.x - tb.size.x - 4, 4)
 		if e.has("left"):
 			TS.live(tl, e.left, Callable(), _tmp_done, tb, 30.0)
+	# à venda (pet que você não tem): cadeado e o preço em Moedas DZ, no canto de cima
+	if e.has("venda"):
+		var vb := ColorRect.new()
+		vb.color = Color(0, 0, 0, 0.62)
+		vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		c.add_child(vb)
+		DZUI.icon(vb, "lock", Vector2(4, 3), 16, YEL)
+		var vl := DZUI.label(vb, "%d DZ" % int(e.venda), Vector2(24, 0), 14, YEL, true)
+		vb.size = Vector2(vl.get_minimum_size().x + 30, 22)
+		vb.position = Vector2(size.x - vb.size.x - 4, 4)
 	var eid := String(e.id)
 	# caixas: quantas tem, no canto de cima
 	if e.has("qty"):
@@ -736,6 +751,9 @@ func _foot_draw() -> void:
 		_big_btn(Vector2(w - 284, 0), Vector2(284, 76), "USAR CARTÃO", true, func(): _usar_cartao(e), "confirmar")
 		return
 	var on: bool = e.on
+	if e.kind == "pet" and not on:
+		_big_btn(Vector2(w - 284, 0), Vector2(284, 76), "COMPRAR", true, func(): _comprar_pet(e), "confirmar")
+		return
 	if e.kind == "pet" or (e.kind == "veh" and on):
 		_big_btn(Vector2(w - 284, 0), Vector2(284, 76), "EQUIPADO", false, func(): pass)
 		return
@@ -756,6 +774,35 @@ func _foot_draw() -> void:
 		_refresh_cards()
 		_foot_draw(), "fechar" if on else "confirmar")
 
+## pet à venda (a águia, pets.gd): confirma e compra com Moedas DZ aqui mesmo; sem moedas oferece a RECARGA
+func _comprar_pet(e: Dictionary) -> void:
+	var PT = load("res://scripts/pets.gd")
+	var preco := int(e.get("venda", PT.PRECO_AGUIA))
+	if int(Game.profile.get("dz", 0)) < preco:
+		DZUI.som("negado")
+		Nuvem.pergunta(self, "MOEDAS DZ INSUFICIENTES", Game.t("A Águia de Reconhecimento custa %d Moedas DZ.") % preco, [
+			["AGORA NÃO", "close", "dark", Callable()],
+			["RECARGA", "shop", "hot", func():
+				if lobby and lobby.has_method("_shop"):
+					lobby._shop("dz")],
+		])
+		return
+	Nuvem.pergunta(self, "COMPRAR ÁGUIA?", Game.t("Comprar a Águia de Reconhecimento por %d Moedas DZ?\nEla só funciona no Clássico e no Ranqueado.") % preco, [
+		["CANCELAR", "close", "dark", Callable()],
+		["COMPRAR", "check", "hot", func():
+			if not PT.comprar():
+				DZUI.som("negado")
+				Nuvem.aviso(self, Game.t("Não deu para comprar agora. Tente de novo."))
+				return
+			var C = get_tree().root.get_node_or_null("Conta") if is_inside_tree() else null
+			if C and C.has_method("compra"):
+				C.compra("pet:aguia", "dz", preco)          # estatística de compras (app da equipe)
+			DZUI.som("confirmar")
+			Nuvem.aviso(self, Game.t("Águia de Reconhecimento liberada!"))
+			_refresh_cards()
+			_foot_draw()],
+	])
+
 ## abre uma caixa guardada: a caixa treme, a tampa salta e cada item aparece no VOCÊ GANHOU (caixa_tela.gd)
 func _open_box(r: String) -> void:
 	if _closing or CX.qtd(r) <= 0 or has_meta("abrindo"):
@@ -770,9 +817,17 @@ func _open_box(r: String) -> void:
 		_fill())
 
 ## CARTÃO DE TROCA DE NOME: USAR abre a janelinha do nome novo por cima do inventário (troca_nome.gd); trocou, o
-## cartão já foi gasto: a lista e o nome do saguão se atualizam
+## cartão já foi gasto: a lista e o nome do saguão se atualizam.
+## CARTÃO CRIAR SALA: USAR abre a tela cheia CRIAR SALA (lobby._criar_sala, sala_criar.gd); o cartão só é gasto
+## quando a partida da sala começa
 func _usar_cartao(e: Dictionary) -> void:
-	if _closing or has_meta("trocando") or String(e.get("ct", "")) != "nome":
+	if _closing:
+		return
+	if String(e.get("ct", "")) == "sala":
+		if lobby and is_instance_valid(lobby) and lobby.has_method("_criar_sala"):
+			lobby._criar_sala(int(e.get("ate", 0)))
+		return
+	if has_meta("trocando") or String(e.get("ct", "")) != "nome":
 		return
 	set_meta("trocando", true)
 	var tn: Control = load("res://scripts/troca_nome.gd").new()

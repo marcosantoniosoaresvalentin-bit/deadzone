@@ -28,7 +28,7 @@ const RAR_COL := {"comum": Color(0.62, 0.66, 0.7), "raro": Color(0.25, 0.6, 1.0)
 const RAR_NAME := {"comum": "COMUM", "raro": "RARO", "epico": "ÉPICO", "lendario": "LENDÁRIO"}
 const TYPE_NAME := {"skin": "TRAJE", "mascara": "MÁSCARA", "capacete": "CAPACETE", "mochila": "MOCHILA", "colete": "COLETE",
 	"paraquedas": "PARAQUEDAS", "gesto": "GESTO", "chaveiro": "CHAVEIRO", "spray": "SPRAY", "emblema": "EMBLEMA",
-	"titulo": "TÍTULO", "pintura": "PINTURA", "camiseta": "CAMISETA", "calca": "CALÇA", "conjunto": "CONJUNTO", "arma": "SKIN DE ARMA", "din": "DINHEIRO", "caixa": "CAIXA", "xp": "CARTÃO DE XP"}
+	"titulo": "TÍTULO", "pintura": "PINTURA", "camiseta": "CAMISETA", "calca": "CALÇA", "conjunto": "CONJUNTO", "arma": "SKIN DE ARMA", "din": "DINHEIRO", "caixa": "CAIXA", "xp": "CARTÃO DE XP", "cartao": "CARTÃO"}
 ## caixas: [nome, dinheiro mínimo, dinheiro máximo] (só dinheiro: nenhuma dá Moedas DZ)
 const BOXES := {"comum": ["Caixa de Suprimentos", 300, 600], "raro": ["Caixa Tática", 900, 1600],
 	"epico": ["Caixa de Elite", 2000, 3000], "lendario": ["Caixa Lendária", 4500, 7000]}
@@ -295,6 +295,9 @@ static func claim(track: String, lv: int) -> Dictionary:
 			add_xp(int(R.n))
 		"caixa":
 			add_box(String(R.id))        # guardada no inventário (OUTROS > CAIXAS); abre lá
+		"cartao":
+			# vai para o inventário (OUTROS > CARTÕES); com "dias" some depois desse tempo
+			preload("res://scripts/cartoes.gd").add(String(R.get("ct", "sala")), int(R.get("dias", 0)))
 		_:
 			# item da conta: fica guardado no inventário do passe
 			if not (P.get("bp_items") is Array):

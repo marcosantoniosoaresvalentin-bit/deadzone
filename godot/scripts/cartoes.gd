@@ -6,6 +6,9 @@
 ##  - grupos(): o que o inventário mostra: cada cartão que vence numa carta própria (com o tempo contando) e os que
 ##    não vencem juntos numa carta com a quantidade.
 ##  - usar(): gasta um cartão (o da carta escolhida) e grava o perfil.
+##    tipo "sala": CARTÃO CRIAR SALA (o 3D é cartao_sala.gd): abre a tela CRIAR SALA (sala_criar.gd). O comprado na
+##    loja (LOJA > ITENS, 200 Moedas DZ) é gasto quando a partida da sala começa (gastar_sala); o do Passe (grátis 10
+##    dias, pago 15 dias) não é gasto: enquanto vale, cria salas à vontade.
 extends RefCounted
 
 const TS = preload("res://scripts/tempo_skin.gd")
@@ -14,6 +17,8 @@ const DIA := 86400
 const DIAS_PRESENTE := 10     # o cartão do presente vale isto depois de resgatado
 const PRECO := 100            # Moedas DZ na loja (LOJA > ITENS)
 const PRECO_PROMO := 50       # na promoção de OFERTAS
+const PRECO_SALA := 200       # CARTÃO CRIAR SALA na loja (LOJA > ITENS)
+const SALA := "res://scripts/cartao_sala.gd"
 
 static func _todos() -> Array:
 	var P: Dictionary = Game.profile
@@ -97,14 +102,52 @@ static func usar(tipo: String, ate := -1) -> bool:
 	return true
 
 # ---------------- como mostrar ----------------
-static func nome(_tipo := "nome") -> String:
+## o script do 3D/ícone de cada tipo (cartao_nome.gd ou cartao_sala.gd: a mesma API)
+static func modelo_de(tipo := "nome"):
+	if tipo == "sala" and ResourceLoader.exists(SALA):
+		return load(SALA)
+	return CN
+
+static func nome(tipo := "nome") -> String:
+	if tipo == "sala":
+		return modelo_de(tipo).nome() if ResourceLoader.exists(SALA) else Game.t("CARTÃO CRIAR SALA")
 	return CN.nome()
 
-static func desc(_tipo := "nome") -> String:
+static func desc(tipo := "nome") -> String:
+	if tipo == "sala":
+		return "Crie uma sala personalizada (1 x 1, 2 x 2 ou 4 x 4) e jogue com os amigos."
 	return "Troque o nome da sua conta uma vez."
 
-static func rar(_tipo := "nome") -> String:
-	return "epico"
+static func rar(tipo := "nome") -> String:
+	return "lendario" if tipo == "sala" else "epico"
 
-static func icone(_tipo := "nome") -> String:
+static func icone(tipo := "nome") -> String:
+	if tipo == "sala":
+		return modelo_de(tipo).icone() if ResourceLoader.exists(SALA) else "res://assets/icons/card.svg"
 	return CN.icone()
+
+## preço na loja (Moedas DZ)
+static func preco(tipo := "nome") -> int:
+	return PRECO_SALA if tipo == "sala" else PRECO
+
+# ---------------- CARTÃO CRIAR SALA ----------------
+## tem algum cartão de sala (do Passe valendo ou comprado)?
+static func tem_sala() -> bool:
+	return qtd("sala") > 0
+
+## tem um cartão de sala do Passe valendo (cria salas à vontade sem gastar)?
+static func sala_temporaria() -> bool:
+	if podar():
+		Game.save()
+	var t := TS.now()
+	for c in _todos():
+		if String(c.get("t", "")) == "sala" and int(c.get("ate", 0)) > t:
+			return true
+	return false
+
+## começo da partida da sala (só o dono): com um cartão do Passe valendo não gasta nada; senão gasta um comprado.
+## false: não tem nenhum (venceu ou acabou)
+static func gastar_sala() -> bool:
+	if sala_temporaria():
+		return true
+	return usar("sala", 0)

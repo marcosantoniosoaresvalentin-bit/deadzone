@@ -74,7 +74,7 @@ func _ready() -> void:
 		if lobby.chat:
 			lobby.chat.visible = false
 		_slide_cam(true)
-		_pet_show(true)
+		_pet_show(load("res://scripts/pets.gd").tem())     # a águia pousada só para quem comprou
 	show_tab("perfil")
 	root.modulate.a = 0.0
 	create_tween().tween_property(root, "modulate:a", 1.0, 0.18)
@@ -760,7 +760,8 @@ func _colec() -> void:
 		items.append([grp, it.name, String(it.get("rar", "comum")), "res://assets/outfit/%s_icone.png" % id])
 	for id in EM.owned():
 		items.append(["Gestos", EM.LIST[id].name, String(EM.LIST[id].get("rar", "comum")), EM.LIST[id].icon])
-	items.append(["Pet", "Águia de Reconhecimento", "lendario", "res://assets/pet/aguia_icone.png"])
+	if load("res://scripts/pets.gd").tem():
+		items.append(["Pet", "Águia de Reconhecimento", "lendario", "res://assets/pet/aguia_icone.png"])
 	DZUI.label(body, Game.t("%d itens") % items.size(), Vector2(170, 10), 17, GREY, false, true)
 	# contagem por categoria
 	var cats := [["Camisas", "shirt"], ["Calçados", "shoe"], ["Gestos", "gesture"], ["Pet", "paw"]]

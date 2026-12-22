@@ -25,6 +25,7 @@ const PRICE := {
 	"colete1": 300, "colete2": 650, "colete3": 1100, "capacete1": 250, "capacete2": 550, "capacete3": 950,
 	"bandagem": 150, "socorros": 450, "adrenalina": 900, "energetico": 300, "analgesico": 450, "granada": 350,
 	"fumaca": 200, "atordoante": 250, "molotov": 300, "holo": 300, "luneta2": 400, "luneta3": 550, "silenciador": 350,
+	"escudo": 1200,
 }
 const CS_EQUIP := ["colete1", "colete2", "colete3", "capacete1", "capacete2", "capacete3"]
 const CS_CONS := ["bandagem", "socorros", "adrenalina", "energetico", "analgesico"]
@@ -177,6 +178,8 @@ func _list(t: String) -> Array:
 				keys.append("ammo:" + cal)
 		"esp":
 			keys = CS_SPEC
+			if cs and cs.main and cs.main.has_method("sala") and cs.main.sala():
+				keys = ["escudo"] + CS_SPEC          # sala personalizada: escudo de campo (um por jogador)
 	for k in keys:
 		var mx := 1
 		if _type(k) in ["heal", "boost", "ammo", "throw"]:

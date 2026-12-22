@@ -128,6 +128,7 @@ func _event(d: Dictionary) -> void:
 
 # ---------------- todo quadro ----------------
 func _process(dt: float) -> void:
+	_ler_rede()                                     # match_net.gd: antes de juntar (parceiro novo fica em peers)
 	# os inimigos andam/aparecem pelo mesmo código dos parceiros, só sem o nome em cima da cabeça
 	var mine := peers
 	var all := peers.duplicate()
@@ -156,7 +157,7 @@ func ray_hit(o: Vector3, d: Vector3, maxd: float) -> Dictionary:
 	var now := Time.get_ticks_msec()
 	for pid in foes:
 		var e: Dictionary = foes[pid]
-		if e.dead or now - int(e.last) > 3500 or int(e.air) == 1 or not (e.model as Node3D).visible:
+		if e.dead or now - int(e.last) > ACERTO_VELHO or int(e.air) == 1 or not (e.model as Node3D).visible:
 			continue
 		var base: Vector3 = (e.model as Node3D).global_position
 		var top: float = 0.75 if e.downed else [1.58, 1.15, 0.45][clampi(int(e.stance), 0, 2)]

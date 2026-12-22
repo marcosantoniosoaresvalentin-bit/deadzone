@@ -1148,7 +1148,7 @@ func _process_dz(dt: float) -> void:
 	var pg0 = player.get_parent().get("pings")
 	b_ping.visible = ground and free and pg0 != null and not player.downed
 	var pt0 = player.get_parent().get("pet")
-	b_eagle.visible = pt0 != null and not player.dead and not player.downed and player.air == DZPlayer.Air.NONE and free
+	b_eagle.visible = pt0 != null and pt0.tem_aguia() and not player.dead and not player.downed and player.air == DZPlayer.Air.NONE and free
 	if b_eagle.visible:
 		var cd: float = pt0.cooldown_left()
 		var on: bool = pt0.recon_left() > 0.0

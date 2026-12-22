@@ -238,9 +238,14 @@ func _fim() -> void:
 		var tx := []
 		for k in ks:
 			tx.append("%s=%d" % [k, int(_ac[k])])
-		print("PST a RESUMO voltas=%d tiros_recebidos: %s vetos=%s" % [_voltas, ", ".join(tx), str(main.mnet.get("vetos"))])
+		var fo = main.mnet.get("foes")
+		var se: Dictionary = fo.get(other, {}) if fo is Dictionary else {}
+		var jan = main.mnet.call("_janela", se) if main.mnet.has_method("_janela") else -1
+		print("PST a RESUMO voltas=%d tiros_recebidos: %s vetos=%s eco=%s janela=%s" % [_voltas, ", ".join(tx), str(main.mnet.get("vetos")), str(main.mnet.get("_eco_ms")), str(jan)])
 	else:
-		print("PST b RESUMO tiros_mandados=%d bloqueados_pelo_muro=%d" % [_tiros, _bloq])
+		var fb = main.mnet.get("foes")
+		var ea: Dictionary = fb.get(other, {}) if fb is Dictionary else {}
+		print("PST b RESUMO tiros_mandados=%d bloqueados_pelo_muro=%d eco=%s adianta=%s demora=%s" % [_tiros, _bloq, str(main.mnet.get("_eco_ms")), str(ea.get("dr_av", -1)), str(ea.get("dr_j", -1))])
 	if _fpos:
 		_fpos.close()
 		_fpos = null

@@ -50,9 +50,21 @@ var main
 var list := []             # escudos montados (ou montando)
 var _bits := []            # pedaços voando: {n, v, w, t}
 var _seq := 0
+var _reenvio := 0.0        # quem montou manda o escudo de novo de tempos em tempos (quem chegou atrasado também vê)
 
 func setup(m) -> void:
 	main = m
+
+## tira todos os escudos (montados e pedaços voando): Contra Squad da sala personalizada, a cada rodada nova
+func limpar() -> void:
+	for S in list:
+		if is_instance_valid(S.root):
+			(S.root as Node3D).queue_free()
+	list.clear()
+	for B in _bits:
+		if is_instance_valid(B.n):
+			(B.n as Node3D).queue_free()
+	_bits.clear()
 
 # ---------------- montar ----------------
 ## onde o escudo ficaria se o jogador montasse agora (vazio = não dá: degrau, parede, outro escudo)
@@ -87,9 +99,32 @@ func deploy_mine(p: Node3D, yaw: float) -> bool:
 		me = String(main.mnet.me)
 	var id := "%s_%d_%d" % [me, _seq, Time.get_ticks_msec() % 100000]
 	var sk := String(Game.profile.get("shield_skin", SKIN_DEFAULT))
-	_make(sp.pos, float(sp.yaw), id, sk)
-	_send({"k": "shd", "a": "o", "id": id, "s": sk, "x": snappedf(sp.pos.x, 0.01), "y": snappedf(sp.pos.y, 0.01), "z": snappedf(sp.pos.z, 0.01), "r": snappedf(float(sp.yaw), 0.001)})
+	_send(_msg_o(_make(sp.pos, float(sp.yaw), id, sk)))
 	return true
+
+## rodada do Contra Squad (sala personalizada): escudo de outra rodada não volta
+func _rodada() -> int:
+	var c = main.get("contra") if main else null
+	return int(c.get("round_n")) if c and is_instance_valid(c) else 0
+
+func _meu(id: String) -> bool:
+	var me := "L"
+	if main and main.get("mnet") and main.mnet.get("me") != null:
+		me = String(main.mnet.me)
+	return id.begins_with(me + "_")
+
+## mensagem do escudo montado: onde está, a pintura e os pedaços que já quebraram (bk = placa, pedaço, placa, pedaço...)
+func _msg_o(S: Dictionary) -> Dictionary:
+	var at: Vector3 = (S.root as Node3D).global_position
+	var bk := []
+	for pi in (S.plates as Array).size():
+		var cells: Array = S.plates[pi].cells
+		for ci in cells.size():
+			if not bool(cells[ci].alive):
+				bk.append(pi)
+				bk.append(ci)
+	return {"k": "shd", "a": "o", "id": String(S.id), "s": String(S.get("sk", SKIN_DEFAULT)), "x": snappedf(at.x, 0.01), "y": snappedf(at.y, 0.01),
+		"z": snappedf(at.z, 0.01), "r": snappedf(float((S.root as Node3D).rotation.y), 0.001), "rn": _rodada(), "bk": bk}
 
 func _make(pos: Vector3, yaw: float, id: String, skin := "padrao") -> Dictionary:
 	var K := skin_mats(skin)
@@ -99,7 +134,7 @@ func _make(pos: Vector3, yaw: float, id: String, skin := "padrao") -> Dictionary
 	root.rotation.y = yaw
 	var body := Node3D.new()
 	root.add_child(body)
-	var S := {"id": id, "root": root, "body": body, "W": {-1: [], 1: []}, "plates": [], "u": 0.0, "t": 0.0, "done": false, "rb": 0.0, "K": K}
+	var S := {"id": id, "root": root, "body": body, "W": {-1: [], 1: []}, "plates": [], "u": 0.0, "t": 0.0, "done": false, "rb": 0.0, "K": K, "sk": skin}
 	S.plates.append(_plate(S, body, 0.0, true))
 	# pés de apoio atrás da placa do meio e a alça em cima
 	var legs := MeshInstance3D.new()
@@ -312,13 +347,16 @@ func _damage(P: Dictionary, ci: int, p: Vector3, d: Vector3, dmg: float, send: b
 	P.dirty = true
 
 ## arranca o pedaço: some da placa e da colisão, e um pedacinho de aço voa
-func _break(P: Dictionary, ci: int, d: Vector3, send: bool) -> void:
+func _break(P: Dictionary, ci: int, d: Vector3, send: bool, fx := true) -> void:
 	var c: Dictionary = P.cells[ci]
 	if not c.alive:
 		return
 	c.alive = false
 	if c.has("cs") and is_instance_valid(c.cs):
 		(c.cs as Node).queue_free()
+	P.dirty = true
+	if not fx:
+		return                             # (acerto pela rede) só some, sem pedaço voando nem som
 	var nd := P.node as Node3D
 	var r: Rect2 = c.r
 	var at := nd.global_transform * Vector3(r.get_center().x, r.get_center().y, float(c.z))
@@ -341,6 +379,13 @@ func _break(P: Dictionary, ci: int, d: Vector3, send: bool) -> void:
 
 # ---------------- animação ----------------
 func _process(dt: float) -> void:
+	_reenvio -= dt
+	if _reenvio <= 0.0:
+		_reenvio = 2.5
+		if main and main.get("mnet"):
+			for S in list:
+				if _meu(String(S.id)):
+					_send(_msg_o(S))
 	for S in list:
 		if not S.done:
 			var u0: float = S.u
@@ -402,8 +447,18 @@ func net_event(d: Dictionary) -> void:
 			S = s
 	match String(d.get("a", "")):
 		"o":
+			if d.has("rn") and int(d.rn) != _rodada():
+				return                             # escudo de outra rodada (já foi limpo aqui)
 			if S.is_empty():
-				_make(Vector3(float(d.x), float(d.y), float(d.z)), float(d.r), id, String(d.get("s", "padrao")))
+				S = _make(Vector3(float(d.x), float(d.y), float(d.z)), float(d.r), id, String(d.get("s", "padrao")))
+			var bk = d.get("bk", [])
+			if bk is Array:
+				var pl: Array = S.plates
+				for j in range(0, (bk as Array).size() - 1, 2):
+					var pn := int(bk[j])
+					var ci := int(bk[j + 1])
+					if pn >= 0 and pn < pl.size() and ci >= 0 and ci < (pl[pn].cells as Array).size():
+						_break(pl[pn], ci, Vector3.FORWARD, false, false)
 		"b":
 			if not S.is_empty():
 				var pn := int(d.get("p", -1))

@@ -148,6 +148,9 @@ func net_apply(d: Dictionary) -> void:
 			pads[a] = Vector3(float(P[0]), float(P[1]), float(P[2]))
 			dirs[a] = Vector2(float(D[0]), float(D[1]))
 		prep_len = float(d.get("pl", PREP))
+		var sh = main.get("shields")
+		if sh and is_instance_valid(sh) and sh.has_method("limpar"):
+			sh.limpar()                    # sala personalizada: os escudos da rodada passada somem aqui também
 		_build_fx()
 		_reset_player(_slot(0, _my_i()))
 		zone.arena(center, GAS_R0, GAS_RADII.duplicate(), GAS_WAIT.duplicate(), GAS_SHRINK.duplicate(), GAS_DPS.duplicate())
@@ -185,6 +188,9 @@ func _start_round() -> void:
 			break
 		tries += 1
 	_place_arena(CITIES[city][1])
+	var sh = main.get("shields")
+	if sh and is_instance_valid(sh) and sh.has_method("limpar"):
+		sh.limpar()                        # sala personalizada: os escudos da rodada passada somem
 	prep_len = PREP_FIRST if round_n == 1 else PREP
 	# todo mundo de volta, cada equipe no seu quadrado (jogadores de verdade nos primeiros lugares)
 	var k := [_reals(0).size(), _reals(1).size()]

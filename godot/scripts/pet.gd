@@ -1,4 +1,6 @@
-## PET – ÁGUIA DE RECONHECIMENTO (todos os jogadores têm, ligada desde o começo da partida)
+## PET – ÁGUIA DE RECONHECIMENTO (comprada na LOJA > ITENS, pets.gd; ligada desde o começo da partida). Só no Clássico
+## e no Ranqueado: main.gd não cria isto no Contra Squad, nas salas nem no treino. Sem águia o nó existe do mesmo jeito
+## (mostra as águias dos parceiros que têm e recebe os marcadores deles), só não tem a sua nem o botão
 ##  - a sua águia e as dos parceiros online (cada aparelho anima a águia de cada parceiro a partir da
 ##    posição dele; só o "está em reconhecimento" vai pela rede);
 ##  - botão de reconhecimento: 10 s com a águia no alto; nesse tempo todo inimigo (bot ou jogador de outra
@@ -35,9 +37,15 @@ var _tip_mat: Material
 
 func setup(m) -> void:
 	main = m
+	if not load("res://scripts/pets.gd").tem():
+		return                 # sem águia: sem a sua e sem o botão (hud_combat.gd olha tem_aguia)
 	mine = EAGLE.new()
 	add_child(mine)
 	mine.src = _me
+
+## você tem a águia nesta partida (o botão de reconhecimento só aparece assim)
+func tem_aguia() -> bool:
+	return mine != null and is_instance_valid(mine)
 
 func _me() -> Dictionary:
 	var p = main.player
@@ -242,6 +250,13 @@ func _remote_eagles() -> void:
 	if mn == null:
 		return
 	for pid in mn.peers.keys():
+		var tem := bool((mn.peers[pid] as Dictionary).get("ag", false))   # o parceiro tem a águia (match_net.gd)
+		if not tem:
+			if others.has(pid):
+				if is_instance_valid(others[pid]):
+					(others[pid] as Node).queue_free()
+				others.erase(pid)
+			continue
 		if not others.has(pid):
 			var e: Node3D = EAGLE.new()
 			add_child(e)

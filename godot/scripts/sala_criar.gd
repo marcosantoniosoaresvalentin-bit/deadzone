@@ -1,0 +1,912 @@
+## CRIAR SALA (tela cheia por cima do saguão): abre quando o jogador usa o Cartão Criar Sala (Inventário > OUTROS >
+## CARTÕES) ou pelo CRIAR SALA da tela SALAS (o saguão decide, _criar_sala).
+##  - em cima: voltar, o desenho do cartão e o título;
+##  - esquerda: NOME DA SALA (3 a 20 letras; já vem "Sala de <nome do jogador>"), PÚBLICA ou PRIVADA e a SENHA (4 a 8
+##    números, só na privada; tocar no campo da senha com a pública marcada passa para PRIVADA);
+##  - direita: o MODO em três cartões grandes (1 x 1, 2 x 2, 4 x 4, com os bonequinhos das equipes VERMELHA e AMARELA)
+##    e o resumo da partida (cidades do Contra Squad sorteadas, sem bots, escudo, granadas e todas as armas na loja);
+##  - embaixo: VOLTAR e CRIAR SALA. CRIAR confere os campos (o que falta fica em vermelho embaixo do campo e no
+##    aviso), cria a rede da sala (sala_net.gd, filha do saguão ou da raiz), chama criar (vira o dono), abre a SALA DE
+##    ESPERA (sala_espera.gd) com essa rede e fecha. O cartão escolhido (ct_ate) e os Callables da integração
+##    (ao_comecar, pode_pronto, pode_iniciar) seguem para a espera; o sinal criou entrega a rede e a espera.
+## Os campos sobem quando o teclado do celular abre. As peças estáticas daqui (fundo, cabeçalho, botões, campos e as
+## conversões do que chega da rede) também servem à tela SALAS (salas_lista.gd).
+extends CanvasLayer
+
+signal criou(net: Node, espera: Node)
+
+const Nuvem := preload("res://scripts/nuvem.gd")
+const RED := Color(0.86, 0.12, 0.12)
+const GOLD := Color(1.0, 0.79, 0.2)
+const INK := Color("1a1405")
+const GREY := Color(0.66, 0.69, 0.74)
+const TXT := Color(0.88, 0.9, 0.93)
+const BG := Color(0.035, 0.04, 0.05)
+const PAINEL := Color(0.05, 0.055, 0.07, 0.96)
+const VERMELHA := Color(0.93, 0.2, 0.16)        # equipes (contra.gd COLS)
+const AMARELA := Color(1.0, 0.78, 0.15)
+const ERRO := Color(1.0, 0.45, 0.4)
+const MODOS := ["1v1", "2v2", "4v4"]
+const NOME_MIN := 3
+const NOME_MAX := 20
+const SENHA_MIN := 4
+const SENHA_MAX := 8
+const CARTAO_SALA := "res://scripts/cartao_sala.gd"            # o cartão de sala (outro agente faz)
+const CARTAO_RESERVA := "res://assets/ui/cartao_nome_pt.png"    # enquanto ele não existe
+const CONTA := "res://scripts/conta.gd"                         # o filtro de palavrões dos nomes
+
+var lobby                              # saguão (pode ser null: a rede e a espera ficam na raiz)
+var ct_ate := -1                       # o cartão escolhido no inventário (vai como meta "ct_ate" na rede)
+var ao_comecar: Callable               # repassados para a sala de espera (a integração)
+var pode_pronto: Callable
+var pode_iniciar: Callable
+var net_path := "res://scripts/sala_net.gd"           # testes: a rede falsa (tools/sala_net_falso.gd)
+var espera_path := "res://scripts/sala_espera.gd"
+var teclado_teste := 0.0               # testes no computador: altura do teclado do celular (pixels da janela)
+
+var root: Control
+var _cont: Control                     # tudo o que sobe quando o teclado abre (o fundo fica)
+var _vs := Vector2(1280, 720)
+var _nome: LineEdit
+var _senha: LineEdit
+var _nome_n: Label                     # 12/20
+var _senha_n: Label                    # 4/8
+var _nome_dica: Label                  # a regra ou o erro, embaixo do campo
+var _senha_dica: Label
+var _tipo_txt: Label                   # o que a PÚBLICA / PRIVADA quer dizer
+var _bt_tipo: Array = []               # [PÚBLICA, PRIVADA]
+var _cartoes := {}                     # modo -> cartão do modo
+var _priv := false
+var _modo := "2v2"
+var _senha_guardada := ""              # a senha digitada continua guardada se voltar para PÚBLICA
+var _ocupado := false
+var _fechando := false
+var _tem_teclado := DisplayServer.has_feature(DisplayServer.FEATURE_VIRTUAL_KEYBOARD)
+
+## os bonequinhos do modo: os da equipe VERMELHA, o VS e os da AMARELA (4 por lado: duas fileiras, a de trás menor)
+class Bonecos extends Control:
+	const CV := Color(0.93, 0.2, 0.16)
+	const CA := Color(1.0, 0.78, 0.15)
+	var n := 1
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+	func _draw() -> void:
+		# em alturas de boneco (h): meia largura de um grupo (com a sombra) e a distância do VS até o meio dele;
+		# a largura toda (mais uma folga) cabe no cartão
+		var ext := 0.38 if n <= 1 else (0.71 if n == 2 else 0.9)
+		var lado := 0.62 if n <= 1 else (0.8 if n == 2 else 1.05)
+		var k := 2.0 * (0.42 + lado + ext) + 0.1
+		var h := minf(size.y * 0.92, size.x / k)
+		var base := size.y * 0.5 + h * 0.5
+		_grupo(Vector2(size.x * 0.5 - h * (0.42 + lado), base), h, CV, false)
+		_grupo(Vector2(size.x * 0.5 + h * (0.42 + lado), base), h, CA, true)
+		var f: Font = Game.font_title
+		var fs := int(h * 0.44)
+		var vs := Game.t("VS")
+		var tw := f.get_string_size(vs, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
+		draw_string(f, Vector2(size.x * 0.5 - tw.x * 0.5, base - h * 0.5 + fs * 0.36), vs, HORIZONTAL_ALIGNMENT_LEFT, -1, fs,
+			Color(1, 1, 1, 0.82))
+	## um grupo de n bonequinhos com os pés em p (centro); dir: o grupo da direita (a fileira de trás vai para fora)
+	func _grupo(p: Vector2, h: float, c: Color, dir: bool) -> void:
+		if n <= 1:
+			_boneco(p, h, c)
+		elif n == 2:
+			_boneco(p + Vector2(-h * 0.36, 0), h * 0.92, c)
+			_boneco(p + Vector2(h * 0.36, 0), h * 0.92, c)
+		else:
+			var atras := c.darkened(0.3)
+			var s := -1.0 if dir else 1.0
+			_boneco(p + Vector2(-h * 0.62, -h * 0.2), h * 0.74, atras)
+			_boneco(p + Vector2(h * 0.62, -h * 0.2), h * 0.74, atras)
+			_boneco(p + Vector2(-h * 0.3 + s * h * 0.02, 0), h * 0.86, c)
+			_boneco(p + Vector2(h * 0.3 + s * h * 0.02, 0), h * 0.86, c)
+	## cabeça redonda e ombros arredondados, com uma sombra escura em volta (lê bem em cima de outro bonequinho)
+	func _boneco(p: Vector2, h: float, c: Color) -> void:
+		var r := h * 0.19
+		var cab := p + Vector2(0, -h + r)
+		var top := p.y - h + 2.0 * r + h * 0.06
+		var sw := h * 0.66
+		var bw := h * 0.52
+		var rr := h * 0.17
+		var pts := PackedVector2Array()
+		pts.append(Vector2(p.x - bw * 0.5, p.y))
+		for i in 7:
+			var a := PI + PI * 0.5 * i / 6.0
+			pts.append(Vector2(p.x - sw * 0.5 + rr, top + rr) + Vector2(cos(a), sin(a)) * rr)
+		for i in 7:
+			var a2 := PI * 1.5 + PI * 0.5 * i / 6.0
+			pts.append(Vector2(p.x + sw * 0.5 - rr, top + rr) + Vector2(cos(a2), sin(a2)) * rr)
+		pts.append(Vector2(p.x + bw * 0.5, p.y))
+		var sombra := Color(0.02, 0.02, 0.03, 0.85)
+		var gr := PackedVector2Array()
+		var ctr := Vector2(p.x, (top + p.y) * 0.5)
+		for q in pts:
+			gr.append(ctr + (q - ctr) * 1.0 + (q - ctr).normalized() * h * 0.05)
+		draw_colored_polygon(gr, sombra)
+		draw_circle(cab, r + h * 0.05, sombra)
+		draw_colored_polygon(pts, c)
+		draw_circle(cab, r, c)
+		draw_circle(cab + Vector2(-r * 0.3, -r * 0.35), r * 0.32, Color(1, 1, 1, 0.22))
+
+func _ready() -> void:
+	layer = 21                  # por cima do inventário e dos presentes (19), de onde o cartão também abre
+	_vs = get_viewport().get_visible_rect().size
+	root = Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_STOP           # o saguão por trás não recebe os toques
+	root.gui_input.connect(_toque_fundo)
+	add_child(root)
+	saguao(lobby, false)
+	fundo(root, _vs)
+	_cont = Control.new()
+	_cont.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_cont.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(_cont)
+	cabecalho(_cont, _vs, "CRIAR SALA", icone_cartao(), "", _voltar)
+	var M := 24.0
+	var top := 92.0
+	var bh := 68.0
+	var by := _vs.y - M - bh
+	var ph := by - 16.0 - top
+	var lw := clampf(roundf(_vs.x * 0.41), 500.0, 640.0)
+	var rx := M + lw + 20.0
+	_form(Vector2(M, top), Vector2(lw, ph))
+	_modos(Vector2(rx, top), Vector2(_vs.x - rx - M, ph))
+	botao(_cont, Vector2(M, by), Vector2(260, bh), "VOLTAR", "dark", _voltar, "fechar", "back")
+	botao(_cont, Vector2(_vs.x - M - 380.0, by), Vector2(380, bh), "CRIAR SALA", "red", _tocar_criar, "", "plus")
+	root.modulate.a = 0.0
+	create_tween().tween_property(root, "modulate:a", 1.0, 0.18)
+
+# ---------------- montagem ----------------
+
+## nome, tipo (PÚBLICA / PRIVADA) e senha
+func _form(pos: Vector2, sz: Vector2) -> void:
+	var p := caixa(_cont, pos, sz)
+	var x0 := 24.0
+	var w := sz.x - x0 * 2.0
+	titulo_secao(p, "edit", "NOME DA SALA", Vector2(x0, 18), w - 90.0)
+	_nome_n = _contador(p, Vector2(x0 + w - 90.0, 24))
+	_nome = campo(p, Vector2(x0, 54), Vector2(w, 62), "Nome da sala")
+	_nome.max_length = NOME_MAX
+	_nome.text = nome_padrao()
+	_nome.text_changed.connect(func(_t: String): _nome_mudou())
+	_nome.text_submitted.connect(func(_t: String): _depois_do_nome())
+	_nome_dica = _dica(p, Vector2(x0 + 2, 122), w)
+	titulo_secao(p, "globe", "TIPO DE SALA", Vector2(x0, 168), w)
+	var tw := (w - 14.0) * 0.5
+	_bt_tipo = [_tipo_bt(p, Vector2(x0, 204), Vector2(tw, 66), "PÚBLICA", "globe", false),
+		_tipo_bt(p, Vector2(x0 + tw + 14.0, 204), Vector2(tw, 66), "PRIVADA", "lock", true)]
+	_tipo_txt = _dica(p, Vector2(x0 + 2, 276), w)
+	titulo_secao(p, "lock", "SENHA", Vector2(x0, 318), w - 90.0)
+	_senha_n = _contador(p, Vector2(x0 + w - 90.0, 324))
+	_senha = campo(p, Vector2(x0, 354), Vector2(w, 62), "")
+	_senha.max_length = SENHA_MAX
+	_senha.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_NUMBER
+	_senha.text_changed.connect(func(_t: String): _senha_mudou())
+	_senha.text_submitted.connect(func(_t: String): _soltar_teclado())
+	_senha.gui_input.connect(_toque_senha)
+	_senha_dica = _dica(p, Vector2(x0 + 2, 422), w)
+	# como os amigos entram (embaixo, numa faixa clara)
+	var inf := DZUI.panel(p, Vector2(x0, sz.y - 60.0), Vector2(w, 42), Color(1, 1, 1, 0.045), 8, Color(1, 1, 1, 0.07))
+	inf.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	DZUI.icon(inf, "friends", Vector2(12, 9), 24, GOLD)
+	var il := DZUI.label(inf, "Os amigos entram pela lista SALAS ou pelo código da sala.", Vector2(46, 10), 16, GREY, false, true)
+	DZUI.cabe(il, w - 58.0)
+	_nome_mudou()
+	_tipo(false, false)
+
+## os três cartões de modo e o resumo da partida
+func _modos(pos: Vector2, sz: Vector2) -> void:
+	var p := caixa(_cont, pos, sz)
+	var x0 := 24.0
+	var w := sz.x - x0 * 2.0
+	titulo_secao(p, "team", "MODO", Vector2(x0, 18), w * 0.4)
+	# as duas equipes, à direita do título
+	var x := x0 + w
+	for e in [["AMARELA", AMARELA], ["VERMELHA", VERMELHA]]:
+		var l := DZUI.label(p, String(e[0]), Vector2.ZERO, 16, e[1], false, true)
+		var lw := DZUI.largura(l)
+		x -= lw
+		l.position = Vector2(x, 26)
+		var dot := DZUI.panel(p, Vector2(x - 20.0, 30), Vector2(13, 13), e[1], 7, Color(0, 0, 0, 0))
+		dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		x -= 20.0 + 22.0
+	var gap := 16.0
+	var cw := minf(276.0, (w - gap * 2.0) / 3.0)
+	var ch := clampf(sz.y - 60.0 - 156.0, 200.0, 300.0)
+	var cx := x0 + (w - (cw * 3.0 + gap * 2.0)) * 0.5
+	for i in MODOS.size():
+		var m: String = MODOS[i]
+		_cartoes[m] = _cartao_modo(p, Vector2(cx + i * (cw + gap), 60), Vector2(cw, ch), m)
+	# resumo da partida
+	var ry := 60.0 + ch + 18.0
+	var ln := ColorRect.new()
+	ln.color = Color(1, 1, 1, 0.08)
+	ln.position = Vector2(x0, ry)
+	ln.size = Vector2(w, 1)
+	ln.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_child(ln)
+	var itens := [["map", "Cidades do Contra Squad sorteadas"], ["soldier", "Sem bots, só jogadores de verdade"],
+		["shop", "Escudo, granadas e todas as armas na loja"]]
+	var dy := clampf((sz.y - ry - 16.0) / 3.0, 32.0, 40.0)
+	for k in itens.size():
+		var y := ry + 12.0 + k * dy
+		DZUI.icon(p, String(itens[k][0]), Vector2(x0, y), 24, GOLD)
+		var il := DZUI.label(p, String(itens[k][1]), Vector2(x0 + 36, y), 18, TXT, false, true)
+		DZUI.cabe(il, w - 36.0)
+	_pinta_modos()
+
+## cartão de um modo: "2 x 2" grande, os bonequinhos, quantos jogadores e a faixa das duas equipes embaixo
+func _cartao_modo(p: Control, pos: Vector2, sz: Vector2, m: String) -> Panel:
+	var c := Panel.new()
+	c.position = pos
+	c.size = sz
+	c.pivot_offset = sz * 0.5
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb := StyleBoxFlat.new()
+	sb.set_corner_radius_all(12)
+	sb.anti_aliasing = true
+	c.add_theme_stylebox_override("panel", sb)
+	p.add_child(c)
+	var t := DZUI.label(c, String(Game.TEAM_N.get(m, m)), Vector2(0, 12), 54, Color.WHITE, true)
+	t.size = Vector2(sz.x, 76)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	t.name = "T"
+	DZUI.cabe(t, sz.x - 20.0)
+	var b := Bonecos.new()
+	b.n = vagas_de(m)
+	b.position = Vector2(8, 92)
+	b.size = Vector2(sz.x - 16, sz.y - 92 - 62)
+	b.name = "B"
+	c.add_child(b)
+	var j := DZUI.label(c, Game.t("%d JOGADORES") % (vagas_de(m) * 2), Vector2(0, sz.y - 54), 17, GREY, false, true)
+	j.size = Vector2(sz.x, 24)
+	j.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	j.name = "J"
+	DZUI.cabe(j, sz.x - 16.0)
+	# faixa das equipes (vermelha | amarela) no pé do cartão
+	var fx := Control.new()
+	fx.position = Vector2(18, sz.y - 18)
+	fx.size = Vector2(sz.x - 36, 5)
+	fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fx.name = "F"
+	c.add_child(fx)
+	fx.draw.connect(func():
+		var hw := fx.size.x * 0.5
+		fx.draw_rect(Rect2(0, 0, hw - 2, fx.size.y), VERMELHA)
+		fx.draw_rect(Rect2(hw + 2, 0, hw - 2, fx.size.y), AMARELA))
+	# certinho do escolhido (canto de cima)
+	var ok := DZUI.panel(c, Vector2(sz.x - 44, 10), Vector2(34, 34), GOLD, 17, Color(1, 1, 1, 0.5))
+	ok.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	DZUI.icon(ok, "check", Vector2(6, 6), 22, INK)
+	ok.name = "OK"
+	DZUI.hit(c, func(): _escolher(m), "aba")
+	return c
+
+func _pinta_modos() -> void:
+	for m in _cartoes:
+		var c: Panel = _cartoes[m]
+		if not is_instance_valid(c):
+			continue
+		var on: bool = m == _modo
+		var sb := c.get_theme_stylebox("panel") as StyleBoxFlat
+		if sb:
+			sb.bg_color = Color(0.17, 0.045, 0.045, 0.97) if on else Color(0.065, 0.07, 0.085, 0.96)
+			sb.border_color = GOLD if on else Color(1, 1, 1, 0.12)
+			sb.set_border_width_all(3 if on else 1)
+			sb.shadow_color = Color(1.0, 0.7, 0.15, 0.32) if on else Color(0, 0, 0, 0.35)
+			sb.shadow_size = 16 if on else 6
+		var t := c.get_node_or_null("T") as Label
+		if t:
+			t.add_theme_color_override("font_color", GOLD if on else Color(1, 1, 1, 0.88))
+		var b := c.get_node_or_null("B") as Control
+		if b:
+			b.modulate = Color(1, 1, 1, 1.0) if on else Color(0.75, 0.75, 0.78, 0.6)
+		var j := c.get_node_or_null("J") as Label
+		if j:
+			j.add_theme_color_override("font_color", Color(1, 0.9, 0.7) if on else GREY)
+		var f := c.get_node_or_null("F") as Control
+		if f:
+			f.modulate.a = 1.0 if on else 0.35
+		var ok := c.get_node_or_null("OK") as Control
+		if ok:
+			ok.visible = on
+		c.queue_redraw()
+
+func _escolher(m: String) -> void:
+	if _ocupado or not (m in MODOS):
+		return
+	var mudou := m != _modo
+	_modo = m
+	_pinta_modos()
+	var c = _cartoes.get(m)
+	if mudou and c is Control and is_instance_valid(c):
+		var tw := (c as Control).create_tween()
+		tw.tween_property(c, "scale", Vector2.ONE * 1.04, 0.07)
+		tw.tween_property(c, "scale", Vector2.ONE, 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+## botão PÚBLICA / PRIVADA (o escolhido fica dourado)
+func _tipo_bt(p: Control, pos: Vector2, sz: Vector2, txt: String, ic: String, priv: bool) -> Panel:
+	var b := Panel.new()
+	b.position = pos
+	b.size = sz
+	b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb := StyleBoxFlat.new()
+	sb.set_corner_radius_all(8)
+	b.add_theme_stylebox_override("panel", sb)
+	p.add_child(b)
+	var l := DZUI.label(b, txt, Vector2.ZERO, 30, Color.WHITE, true)
+	l.name = "L"
+	var iw := 30.0
+	var lw := minf(DZUI.largura(l), sz.x - iw - 40.0)
+	var x := (sz.x - (iw + 10.0 + lw)) * 0.5
+	var i := DZUI.icon(b, ic, Vector2(x, (sz.y - iw) * 0.5), iw)
+	i.name = "I"
+	l.position = Vector2(x + iw + 10.0, 0)
+	l.size = Vector2(lw + 4.0, sz.y)
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	DZUI.cabe(l, lw + 4.0)
+	DZUI.hit(b, func(): _tipo(priv), "aba")
+	return b
+
+## escolhe PÚBLICA ou PRIVADA; na privada a senha acende (e já recebe o foco quando foi o jogador que tocou)
+func _tipo(priv: bool, focar := true) -> void:
+	if _ocupado:
+		return
+	if not priv and _priv:
+		_senha_guardada = _senha.text
+	_priv = priv
+	for i in _bt_tipo.size():
+		var b: Panel = _bt_tipo[i]
+		var on := (i == 1) == priv
+		var sb := b.get_theme_stylebox("panel") as StyleBoxFlat
+		sb.bg_color = Color(1.0, 0.79, 0.2, 0.17) if on else Color(1, 1, 1, 0.04)
+		sb.border_color = GOLD if on else Color(1, 1, 1, 0.16)
+		sb.set_border_width_all(2 if on else 1)
+		var cor := GOLD if on else Color(0.72, 0.74, 0.78)
+		(b.get_node("L") as Label).add_theme_color_override("font_color", cor)
+		(b.get_node("I") as TextureRect).modulate = cor
+		b.queue_redraw()
+	if priv:
+		_senha.editable = true
+		_senha.focus_mode = Control.FOCUS_ALL
+		_senha.text = _senha_guardada
+		_senha.placeholder_text = "Senha de 4 a 8 números"
+		_senha.modulate.a = 1.0
+		_tipo_txt.text = "Aparece com cadeado na lista: só entra quem souber a senha."
+		cabe_campo(_senha)
+		cabe_dica(_tipo_txt)
+		if focar:
+			_senha.grab_focus()
+			_senha.caret_column = _senha.text.length()
+	else:
+		_senha.text = ""
+		_senha.release_focus()
+		_senha.editable = false
+		_senha.focus_mode = Control.FOCUS_NONE
+		_senha.placeholder_text = "Sem senha na sala pública"
+		_senha.modulate.a = 0.55
+		_tipo_txt.text = "Aparece na lista SALAS e qualquer um pode entrar."
+		cabe_campo(_senha)
+		cabe_dica(_tipo_txt)
+	_senha_n.visible = priv
+	_senha_mudou()
+
+# ---------------- campos ----------------
+
+func _contador(p: Control, pos: Vector2) -> Label:
+	var l := DZUI.label(p, "", pos, 16, GREY, false, true)
+	l.size = Vector2(90, 24)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	l.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	return l
+
+func _dica(p: Control, pos: Vector2, w: float) -> Label:
+	var l := DZUI.label(p, "", pos, 16, GREY, false, true)
+	l.size = Vector2(w, 24)
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.clip_text = true
+	l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	return l
+
+## dica de uma linha: a letra diminui (até 13) para o texto traduzido caber; só corta com "…" se nem assim couber
+static func cabe_dica(l: Label, fs := 16) -> void:
+	var f := l.get_theme_font("font")
+	if f == null:
+		return
+	var t := l.atr(l.text) if l.can_auto_translate() else l.text
+	var n := fs
+	while n > 13 and f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, n).x > l.size.x:
+		n -= 1
+	l.add_theme_font_size_override("font_size", n)
+
+## letra do campo de texto: a maior (até fs) em que a dica dele (traduzida) cabe inteira
+static func cabe_campo(ed: LineEdit, fs := 27) -> void:
+	var f := ed.get_theme_font("font")
+	if f == null:
+		return
+	var t := ed.atr(ed.placeholder_text) if ed.can_auto_translate() else ed.placeholder_text
+	var sb := ed.get_theme_stylebox("normal")
+	var w := ed.size.x - 6.0 - ((sb.get_margin(SIDE_LEFT) + sb.get_margin(SIDE_RIGHT)) if sb else 0.0)
+	var n := fs
+	while n > 16 and f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, n).x > w:
+		n -= 1
+	ed.add_theme_font_size_override("font_size", n)
+
+## a linha embaixo do campo: a regra (cinza) ou o que está errado (vermelho, com a borda do campo vermelha)
+func _marca(ed: LineEdit, dica: Label, txt: String, erro: bool) -> void:
+	dica.text = txt
+	cabe_dica(dica)
+	dica.add_theme_color_override("font_color", ERRO if erro else GREY)
+	var sb := ed.get_theme_stylebox("normal") as StyleBoxFlat
+	if sb:
+		sb.border_color = ERRO if erro else Color(1, 1, 1, 0.28)
+
+func _nome_mudou() -> void:
+	var n := limpar_nome(_nome.text).length()
+	_nome_n.text = "%d/%d" % [n, NOME_MAX]
+	_nome_n.add_theme_color_override("font_color", ERRO if n < NOME_MIN else GREY)
+	_marca(_nome, _nome_dica, "De 3 a 20 letras.", false)
+
+## só números, no máximo 8 (o teclado do celular é o de números, mas colar texto ainda passa)
+func _senha_mudou() -> void:
+	var t := _senha.text
+	var s := so_numeros(t, SENHA_MAX)
+	if s != t:
+		_senha.text = s
+		_senha.caret_column = s.length()
+	_senha_n.text = "%d/%d" % [s.length(), SENHA_MAX]
+	_senha_n.add_theme_color_override("font_color", ERRO if s.length() < SENHA_MIN else GREY)
+	_marca(_senha, _senha_dica, "De 4 a 8 números. Passe a senha para os amigos." if _priv else "Só a sala privada tem senha.", false)
+
+## tocar no campo da senha com a PÚBLICA marcada: passa para PRIVADA
+func _toque_senha(ev: InputEvent) -> void:
+	if _priv or _ocupado:
+		return
+	if (ev is InputEventMouseButton and (ev as InputEventMouseButton).pressed) or (ev is InputEventScreenTouch and (ev as InputEventScreenTouch).pressed):
+		DZUI.som("aba")
+		_tipo(true)
+
+func _depois_do_nome() -> void:
+	if _priv:
+		_senha.grab_focus()
+		_senha.caret_column = _senha.text.length()
+	else:
+		_soltar_teclado()
+
+func _soltar_teclado() -> void:
+	var f := get_viewport().gui_get_focus_owner()
+	if f:
+		f.release_focus()
+	if _tem_teclado:
+		DisplayServer.virtual_keyboard_hide()
+
+## tocar no fundo (fora dos campos) fecha o teclado
+func _toque_fundo(ev: InputEvent) -> void:
+	if ev is InputEventMouseButton and (ev as InputEventMouseButton).pressed:
+		_soltar_teclado()
+
+## "" se o nome serve; senão o que está errado
+func _erro_nome(nm: String) -> String:
+	if nm.length() < NOME_MIN or nm.length() > NOME_MAX:
+		return "O nome da sala precisa ter de 3 a 20 letras."
+	if nome_feio(nm):
+		return "Esse nome não é permitido. Escolha outro."
+	return ""
+
+## nome com palavrão: o mesmo filtro dos nomes dos jogadores (conta.gd), palavra por palavra (juntar as palavras
+## achava palavrão onde não tem, como "Ana Zita")
+static func nome_feio(nm: String) -> bool:
+	var C = load(CONTA) if ResourceLoader.exists(CONTA) else null
+	if not (C is GDScript):
+		return false
+	for p in nm.split(" ", false):
+		var ch := String((C as GDScript).call("chave_de", p))
+		if ch != "" and bool((C as GDScript).call("_feio", ch)):
+			return true
+	return false
+
+static func erro_senha(s: String) -> String:
+	if s.is_empty():
+		return "Digite a senha da sala privada (4 a 8 números)."
+	if s.length() < SENHA_MIN or s.length() > SENHA_MAX or not s.is_valid_int():
+		return "A senha precisa ter de 4 a 8 números."
+	return ""
+
+# ---------------- criar ----------------
+
+func _tocar_criar() -> void:
+	if _ocupado or _fechando:
+		return
+	var nm := limpar_nome(_nome.text)
+	var en := _erro_nome(nm)
+	var es := erro_senha(_senha.text) if _priv else ""
+	if en != "":
+		_marca(_nome, _nome_dica, en, true)
+	if es != "":
+		_marca(_senha, _senha_dica, es, true)
+	if en != "" or es != "":
+		DZUI.som("negado")
+		Nuvem.aviso(self, en if en != "" else es)
+		return
+	_soltar_teclado()
+	var S = load(net_path) if ResourceLoader.exists(net_path) else null
+	if not (S is Script) or not (S as Script).can_instantiate():
+		DZUI.som("negado")
+		Nuvem.aviso(self, "Não deu para criar a sala agora. Tente de novo.")
+		return
+	_ocupado = true
+	DZUI.som("confirmar")
+	var pai: Node = lobby if is_instance_valid(lobby) else get_tree().root
+	var net = S.new()
+	if not (net is Node):
+		_ocupado = false
+		Nuvem.aviso(self, "Não deu para criar a sala agora. Tente de novo.")
+		return
+	(net as Node).set_meta("ct_ate", ct_ate)
+	pai.add_child(net)
+	if net.has_method("criar"):
+		net.call("criar", nm, _modo, _senha.text if _priv else "")
+	var esp := abrir_espera(pai, espera_path, net, lobby, ao_comecar, pode_pronto, pode_iniciar, ct_ate)
+	if esp == null:
+		# sem a sala de espera não dá para seguir: desfaz a sala
+		if net.has_method("sair"):
+			net.call("sair")
+		(net as Node).queue_free()
+		_ocupado = false
+		DZUI.som("negado")
+		Nuvem.aviso(self, "Não deu para abrir a sala de espera. Tente de novo.")
+		return
+	criou.emit(net, esp)
+	_fechar(false)
+
+func _voltar() -> void:
+	if _ocupado:
+		return
+	_fechar(true)
+
+## fecha; restaurar = false quando a sala de espera tomou o lugar (o saguão continua escondido por ela)
+func _fechar(restaurar: bool) -> void:
+	if _fechando:
+		return
+	_fechando = true
+	if _tem_teclado:
+		DisplayServer.virtual_keyboard_hide()
+	if restaurar:
+		saguao(lobby, true)
+	queue_free()
+
+## teclado do celular aberto: a tela sobe para o campo que está sendo digitado (e o aviso embaixo dele) ficar à vista
+func _process(dt: float) -> void:
+	if _cont == null:
+		return
+	var alvo := 0.0
+	var kh := teclado_teste
+	if _tem_teclado:
+		kh = maxf(kh, float(DisplayServer.virtual_keyboard_get_height()))
+	var f := get_viewport().gui_get_focus_owner()
+	if kh > 0.0 and f is LineEdit and _cont.is_ancestor_of(f) and f.is_visible_in_tree():
+		var ws := Vector2(DisplayServer.window_get_size())
+		var khv := kh * _vs.y / maxf(1.0, ws.y)
+		var fim := f.get_global_rect().end.y - _cont.position.y + 34.0
+		alvo = minf(0.0, _vs.y - khv - 10.0 - fim)
+	_cont.position.y = lerpf(_cont.position.y, alvo, minf(1.0, dt * 12.0))
+
+# ---------------- peças estáticas (também da tela SALAS) ----------------
+
+## número que chegou da rede (o JSON manda inteiro como float; texto, nulo ou lixo vira o padrão)
+static func num(v, pad := 0) -> int:
+	if v is int:
+		return v
+	if v is float:
+		return int(clampf(v, -2.0e9, 2.0e9)) if not is_nan(v) else pad
+	if v is bool:
+		return 1 if v else 0
+	if v is String or v is StringName:
+		var s := String(v).strip_edges()
+		if s.is_valid_int():
+			return s.to_int()
+		if s.is_valid_float():
+			return int(clampf(s.to_float(), -2.0e9, 2.0e9))
+	return pad
+
+static func txt(v, pad := "") -> String:
+	if v is String or v is StringName:
+		return String(v)
+	if v is int or v is float or v is bool:
+		return str(v)
+	return pad
+
+static func sim(v, pad := false) -> bool:
+	if v is bool:
+		return v
+	if v is int or v is float:
+		return v != 0
+	if v is String or v is StringName:
+		var s := String(v).strip_edges().to_lower()
+		return s == "true" or s == "1" or s == "sim"
+	return pad
+
+## só os números do texto (no máximo n)
+static func so_numeros(t: String, n := SENHA_MAX) -> String:
+	var s := ""
+	for c in t:
+		if "0123456789".contains(c):
+			s += c
+	return s.left(n)
+
+## por lado: 1v1 = 1, 2v2 = 2, 4v4 = 4
+static func vagas_de(m: String) -> int:
+	match m:
+		"1v1":
+			return 1
+		"4v4":
+			return 4
+	return 2
+
+## nome sem espaço sobrando e sem caracteres de controle
+static func limpar_nome(t: String) -> String:
+	var s := ""
+	for c in t:
+		if c.unicode_at(0) >= 32:
+			s += c
+	s = s.strip_edges()
+	while s.contains("  "):
+		s = s.replace("  ", " ")
+	return s
+
+## "Sala de <nome do jogador>" (cortado em 20 letras)
+static func nome_padrao() -> String:
+	var n := limpar_nome(txt(Game.profile.get("name", "Jogador"), "Jogador"))
+	var s := limpar_nome(Game.t("Sala de %s") % n)
+	if s.length() > NOME_MAX:
+		s = s.left(NOME_MAX).strip_edges()
+	return s
+
+## o desenho do Cartão Criar Sala (cartao_sala.gd icone()); enquanto as imagens dele não existem (icone() devolve o
+## ícone genérico .svg), o do cartão de nome
+static func icone_cartao() -> Texture2D:
+	if ResourceLoader.exists(CARTAO_SALA):
+		var s = load(CARTAO_SALA)
+		if s is GDScript and (s as GDScript).can_instantiate() and _estatica(s as GDScript, "icone"):
+			var r = (s as GDScript).call("icone")
+			if r is Texture2D:
+				return r
+			var p := String(r) if (r is String or r is StringName) else ""
+			if p != "" and p.get_extension().to_lower() != "svg" and ResourceLoader.exists(p):
+				var t = load(p)
+				if t is Texture2D:
+					return t
+	if ResourceLoader.exists(CARTAO_RESERVA):
+		var t2 = load(CARTAO_RESERVA)
+		if t2 is Texture2D:
+			return t2
+	return null
+
+static func _estatica(s: GDScript, nome: String) -> bool:
+	for m in s.get_script_method_list():
+		if m is Dictionary and String(m.get("name", "")) == nome and (int(m.get("flags", 0)) & METHOD_FLAG_STATIC) != 0:
+			return true
+	return false
+
+## esconde o saguão por trás da tela cheia (mostrar = false) ou mostra de novo e atualiza (ao fechar)
+static func saguao(lb, mostrar: bool) -> void:
+	if not is_instance_valid(lb):
+		return
+	var u = lb.get("ui")
+	if is_instance_valid(u) and u is CanvasItem:
+		(u as CanvasItem).visible = mostrar
+	var so = lb.get("social")
+	if is_instance_valid(so):
+		var ly = so.get("layer")
+		if is_instance_valid(ly) and ly is CanvasLayer:
+			(ly as CanvasLayer).visible = mostrar
+	var ch = lb.get("chat")
+	if is_instance_valid(ch) and ch is CanvasItem:
+		(ch as CanvasItem).visible = mostrar
+	if mostrar and lb.has_method("_refresh"):
+		lb.call("_refresh")
+
+## abre a SALA DE ESPERA (sala_espera.gd) com a rede da sala, no mesmo pai da rede; null se não deu. Os Callables que
+## não vierem saem do saguão (_sala_comecou, _sala_pode_pronto e _sala_pode_iniciar, quando ele tiver)
+static func abrir_espera(pai: Node, caminho: String, net, lb, ao_com: Callable, pode_pr: Callable, pode_in: Callable,
+		cartao := -1) -> Node:
+	if pai == null or not is_instance_valid(net) or not ResourceLoader.exists(caminho):
+		return null
+	var E = load(caminho)
+	if not (E is Script) or not (E as Script).can_instantiate():
+		return null
+	var esp = E.new()
+	if not (esp is Node):
+		return null
+	var saguao_ok := is_instance_valid(lb) and lb is Object
+	if saguao_ok:
+		if not ao_com.is_valid() and lb.has_method("_sala_comecou"):
+			ao_com = Callable(lb, "_sala_comecou")
+		if not pode_pr.is_valid() and lb.has_method("_sala_pode_pronto"):
+			pode_pr = Callable(lb, "_sala_pode_pronto")
+		if not pode_in.is_valid() and lb.has_method("_sala_pode_iniciar"):
+			pode_in = Callable(lb, "_sala_pode_iniciar")
+	esp.set("net", net)
+	esp.set("lobby", lb if saguao_ok else null)
+	if ao_com.is_valid():
+		esp.set("ao_comecar", ao_com)
+	if pode_pr.is_valid():
+		esp.set("pode_pronto", pode_pr)
+	if pode_in.is_valid():
+		esp.set("pode_iniciar", pode_in)
+	if cartao >= 0 and "ct_ate" in esp:
+		esp.set("ct_ate", cartao)
+	pai.add_child(esp)
+	return esp
+
+## fundo: preto azulado, brilho vermelho do lado direito e as faixas inclinadas do cartão (vermelha e dourada)
+static func fundo(pai: Control, vs: Vector2) -> void:
+	var bg := ColorRect.new()
+	bg.color = BG
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pai.add_child(bg)
+	var gl := TextureRect.new()
+	var gt := GradientTexture2D.new()
+	var gr := Gradient.new()
+	gr.set_color(0, Color(0.34, 0.04, 0.04, 0.55))
+	gr.set_color(1, Color(0.34, 0.04, 0.04, 0.0))
+	gt.gradient = gr
+	gt.fill = GradientTexture2D.FILL_RADIAL
+	gt.fill_from = Vector2(0.78, 0.3)
+	gt.fill_to = Vector2(1.35, 1.05)
+	gt.width = 256
+	gt.height = 256
+	gl.texture = gt
+	gl.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	gl.set_anchors_preset(Control.PRESET_FULL_RECT)
+	gl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pai.add_child(gl)
+	var deco := Control.new()
+	deco.set_anchors_preset(Control.PRESET_FULL_RECT)
+	deco.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pai.add_child(deco)
+	deco.draw.connect(func():
+		var W := vs.x
+		var H := vs.y
+		var k := H * 0.55
+		var x := -k
+		while x < W:
+			deco.draw_colored_polygon(PackedVector2Array([Vector2(x, H), Vector2(x + 24, H), Vector2(x + 24 + k, 0), Vector2(x + k, 0)]),
+				Color(1, 1, 1, 0.014))
+			x += 64.0
+		# a faixa larga vermelha e o fio dourado atravessando (como no ingresso)
+		var x0 := W * 0.62
+		deco.draw_colored_polygon(PackedVector2Array([Vector2(x0, H), Vector2(x0 + 150, H), Vector2(x0 + 150 + k, 0), Vector2(x0 + k, 0)]),
+			Color(0.86, 0.12, 0.12, 0.07))
+		deco.draw_colored_polygon(PackedVector2Array([Vector2(x0 + 176, H), Vector2(x0 + 182, H), Vector2(x0 + 182 + k, 0), Vector2(x0 + 176 + k, 0)]),
+			Color(1.0, 0.79, 0.2, 0.1)))
+
+## cabeçalho das telas cheias: faixa escura com o fio dourado, voltar, a barrinha dourada, o desenho (cartão) ou
+## o ícone e o título grande; devolve o título
+static func cabecalho(pai: Control, vs: Vector2, titulo: String, tex: Texture2D, icone: String, voltar: Callable) -> Label:
+	var faixa := Control.new()
+	faixa.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	faixa.size = Vector2(vs.x, 78)
+	pai.add_child(faixa)
+	faixa.draw.connect(func():
+		faixa.draw_rect(Rect2(0, 0, vs.x, 76), Color(0, 0, 0, 0.5))
+		faixa.draw_rect(Rect2(0, 76, vs.x, 2), Color(1.0, 0.79, 0.2, 0.55)))
+	var back := DZUI.panel(pai, Vector2(16, 12), Vector2(54, 50), Color(1, 1, 1, 0.07), 8, Color(1, 1, 1, 0.15))
+	DZUI.icon(back, "back", Vector2(12, 9), 30)
+	DZUI.hit(back, voltar, "fechar")
+	var bar := DZUI.panel(pai, Vector2(84, 16), Vector2(5, 42), GOLD, 2, Color(0, 0, 0, 0))
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var x := 100.0
+	if tex:
+		var t := TextureRect.new()
+		t.texture = tex
+		t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		t.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var h := 62.0
+		var w := roundf(h * tex.get_width() / maxf(1.0, tex.get_height()))
+		t.position = Vector2(x, 7)
+		t.size = Vector2(w, h)
+		pai.add_child(t)
+		x += w + 12.0
+	elif icone != "":
+		DZUI.icon(pai, icone, Vector2(x, 15), 40, GOLD)
+		x += 52.0
+	var l := DZUI.label(pai, titulo, Vector2(x, 6), 44, Color.WHITE, true)
+	DZUI.cabe(l, vs.x * 0.5 - x)
+	return l
+
+## título de uma parte da tela: ícone dourado e o texto grande
+static func titulo_secao(pai: Control, icone: String, texto: String, pos: Vector2, w: float) -> Label:
+	DZUI.icon(pai, icone, pos + Vector2(0, 4), 24, GOLD)
+	var l := DZUI.label(pai, texto, pos + Vector2(34, -2), 26, Color.WHITE, true)
+	DZUI.cabe(l, w - 34.0)
+	return l
+
+## painel escuro com borda fina
+static func caixa(pai: Control, pos: Vector2, sz: Vector2, borda := Color(1, 1, 1, 0.1), r := 12) -> Panel:
+	var p := DZUI.panel(pai, pos, sz, PAINEL, r, borda)
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	(p.get_theme_stylebox("panel") as StyleBoxFlat).shadow_color = Color(0, 0, 0, 0.35)
+	(p.get_theme_stylebox("panel") as StyleBoxFlat).shadow_size = 10
+	return p
+
+## campo de texto do jogo: fundo quase preto, borda fina (dourada com o foco), letra grande
+static func campo(pai: Control, pos: Vector2, sz: Vector2, dica: String, fs := 27) -> LineEdit:
+	var ed := LineEdit.new()
+	ed.position = pos
+	ed.size = sz
+	ed.placeholder_text = dica
+	ed.caret_blink = true
+	ed.context_menu_enabled = false
+	ed.add_theme_font_size_override("font_size", fs)
+	ed.add_theme_color_override("font_color", Color.WHITE)
+	ed.add_theme_color_override("font_uneditable_color", Color(1, 1, 1, 0.5))
+	ed.add_theme_color_override("font_placeholder_color", Color(1, 1, 1, 0.32))
+	ed.add_theme_color_override("caret_color", GOLD)
+	ed.add_theme_color_override("selection_color", Color(1.0, 0.79, 0.2, 0.35))
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.015, 0.02, 0.03, 0.96)
+	sb.border_color = Color(1, 1, 1, 0.28)
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(6)
+	sb.content_margin_left = 18
+	sb.content_margin_right = 18
+	ed.add_theme_stylebox_override("normal", sb)
+	ed.add_theme_stylebox_override("read_only", sb)
+	var sf := StyleBoxFlat.new()
+	sf.draw_center = false
+	sf.border_color = GOLD
+	sf.set_border_width_all(2)
+	sf.set_corner_radius_all(6)
+	ed.add_theme_stylebox_override("focus", sf)
+	pai.add_child(ed)
+	return ed
+
+## botão grande inclinado (o jeito dos botões do jogo): estilo "red", "gold" ou "dark"; ícone opcional antes do
+## texto. som "": quem decide o som é a ação (confirmar ou negado)
+static func botao(pai: Control, pos: Vector2, sz: Vector2, texto: String, estilo: String, cb: Callable, som := "toque",
+		icone := "") -> Panel:
+	var b := Panel.new()
+	b.position = pos
+	b.size = sz
+	var sb := StyleBoxFlat.new()
+	sb.skew = Vector2(0.22, 0)
+	sb.border_width_top = 2
+	sb.border_width_bottom = 4
+	sb.shadow_size = 10
+	var cor := Color.WHITE
+	match estilo:
+		"red":
+			sb.bg_color = RED
+			sb.border_color = Color(1, 0.55, 0.5)
+			sb.shadow_color = Color(0.9, 0.1, 0.1, 0.4)
+		"gold":
+			sb.bg_color = Color("ffc21a")
+			sb.border_color = Color("fff0a8")
+			sb.shadow_color = Color(1, 0.75, 0.1, 0.3)
+			cor = INK
+		_:
+			sb.bg_color = Color(0.12, 0.13, 0.15, 0.95)
+			sb.border_color = Color(1, 1, 1, 0.3)
+			sb.shadow_color = Color(0, 0, 0, 0.3)
+	b.add_theme_stylebox_override("panel", sb)
+	pai.add_child(b)
+	var l := DZUI.label(b, texto, Vector2.ZERO, int(sz.y * 0.47), cor, true)
+	l.name = "L"
+	var iw := roundf(sz.y * 0.42) if icone != "" else 0.0
+	var gap := 10.0 if icone != "" else 0.0
+	var lw := minf(DZUI.largura(l), sz.x - 44.0 - iw - gap)
+	var x := roundf((sz.x - (iw + gap + lw)) * 0.5)
+	if icone != "":
+		var i := DZUI.icon(b, icone, Vector2(x, roundf((sz.y - iw) * 0.5)), iw, cor)
+		i.name = "I"
+	l.position = Vector2(x + iw + gap, 0)
+	l.size = Vector2(lw + 6.0, sz.y)
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	DZUI.cabe(l, lw + 6.0)
+	DZUI.hit(b, cb, som)
+	return b

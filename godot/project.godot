@@ -14,6 +14,10 @@ boot_splash/stretch_mode=4
 boot_splash/use_filter=true
 config/quit_on_go_back=false
 
+[audio]
+
+driver/enable_input=true
+
 [display]
 
 window/size/viewport_width=1280

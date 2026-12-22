@@ -38,6 +38,7 @@ const Baixar := preload("res://scripts/baixar.gd")
 const Nuvem := preload("res://scripts/nuvem.gd")
 const Presentes := preload("res://scripts/presentes.gd")
 const RTS := preload("res://scripts/rank_temporada.gd")
+const CT := preload("res://scripts/cartoes.gd")            # CARTÃO CRIAR SALA (sala personalizada)
 
 # DOWNLOADS (scripts/baixar.gd): a nuvem do canto de cima abre a tela; a foto do modo fica escura enquanto falta o mapa
 var _nv_btn: Panel
@@ -97,6 +98,7 @@ func _pick_pic() -> void:
 
 func _ready() -> void:
 	Game.init()
+	_sala_volta()
 	Baixar.pausar(false)                      # os downloads andam no saguão (na partida ficam parados)
 	get_viewport().disable_3d = false         # o cenário do lobby sempre aparece (o vestuário desliga enquanto aberto)
 	get_viewport().scaling_3d_scale = 1.0     # resolução 3D cheia (a partida não pode deixar reduzida)
@@ -559,6 +561,7 @@ func _ui() -> void:
 	go_lbl.size = Vector2(340, 80)
 	go_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	DZUI.hit(go, _start, "")
+	_salas_btn()
 	# ---- botões de baixo à direita: inventário, armas, personagem e pet ----
 	var tabs := [["backpack", "INVENTÁRIO", func(): _inventory("roupas")], ["rifle", "ARMAS", func(): _weapons()],
 		["soldier", "PERSONAGEM", func(): _characters()], ["paw", "PET", func(): _inventory("pet")]]
@@ -1238,3 +1241,117 @@ func _gift() -> void:
 ## configurações em tela cheia (scripts/settings_screen.gd)
 func _settings() -> void:
 	add_child(load("res://scripts/settings_screen.gd").new())
+
+# ---------------- SALA PERSONALIZADA (Cartão Criar Sala) ----------------
+## botão SALAS (ao lado do quadro do modo): a lista de salas para entrar e o CRIAR SALA. Preto com vermelho e dourado,
+## como o cartão
+func _salas_btn() -> void:
+	var b := Panel.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.05, 0.02, 0.02, 0.86)
+	sb.set_border_width_all(2)
+	sb.border_color = Color(1.0, 0.79, 0.2, 0.95)
+	sb.border_width_left = 5
+	sb.set_corner_radius_all(6)
+	sb.shadow_color = Color(0, 0, 0, 0.4)
+	sb.shadow_size = 6
+	b.add_theme_stylebox_override("panel", sb)
+	ui.add_child(b)
+	_place(b, 2, Vector2(398, -214), Vector2(100, 92))
+	# faixa vermelha inclinada atrás do ícone (como no cartão)
+	var fx := Panel.new()
+	var fs := StyleBoxFlat.new()
+	fs.bg_color = Color(0.86, 0.12, 0.12, 0.85)
+	fs.skew = Vector2(-0.35, 0)
+	fx.add_theme_stylebox_override("panel", fs)
+	fx.position = Vector2(30, 6)
+	fx.size = Vector2(48, 50)
+	fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(fx)
+	DZUI.icon(b, "team", Vector2(30, 8), 42, Color.WHITE)
+	var l := DZUI.label(b, "SALAS", Vector2(0, 60), 20, Color(1.0, 0.79, 0.2), true)
+	l.size = Vector2(100, 26)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	DZUI.cabe(l, 92)
+	DZUI.hit(b, _salas, "abrir")
+
+## dá para ir para uma sala agora? Banido não joga; sem o mapa do Contra Squad oferece baixar; procurando partida, para
+func _sala_pode() -> bool:
+	if BANIMENTO.tela(self) != null:
+		return false
+	var mapa := Baixar.mapa_de("sq")
+	if mapa != "" and not Baixar.ok(mapa):
+		DZUI.som("negado")
+		_sem_mapa(mapa, Game.t("As salas usam as cidades do Contra Squad: baixe o mapa %s para jogar.") % Baixar.nome_mapa(mapa))
+		return false
+	if searching:
+		searching = false
+		_stop_queue()
+		_refresh()
+	return true
+
+## CRIAR SALA em tela cheia (sala_criar.gd). Precisa de um Cartão Criar Sala: o comprado é gasto quando a partida começa;
+## o do Passe vale à vontade até vencer. ate: o cartão escolhido no inventário (-1: qualquer um)
+func _criar_sala(ate := -1) -> void:
+	if not CT.tem_sala():
+		DZUI.som("negado")
+		Nuvem.pergunta(self, "CARTÃO CRIAR SALA", Game.t("Para criar uma sala você precisa de um Cartão Criar Sala.\nCompre na LOJA > ITENS (%d Moedas DZ) ou ganhe no Passe.") % CT.PRECO_SALA, [
+			["AGORA NÃO", "close", "dark", Callable()],
+			["LOJA", "shop", "hot", func(): _shop("item")],
+		])
+		return
+	if not _sala_pode():
+		return
+	var sc: CanvasLayer = load("res://scripts/sala_criar.gd").new()
+	sc.lobby = self
+	sc.ct_ate = ate
+	add_child(sc)
+
+## SALAS em tela cheia (salas_lista.gd): as salas abertas (a privada pede a senha) e entrar pelo código
+func _salas() -> void:
+	if not _sala_pode():
+		return
+	var sl: CanvasLayer = load("res://scripts/salas_lista.gd").new()
+	sl.lobby = self
+	add_child(sl)
+
+## sala de espera: dá para ficar PRONTO? ("" = sim; senão o aviso)
+func _sala_pode_pronto() -> String:
+	var mapa := Baixar.mapa_de("sq")
+	if mapa != "" and not Baixar.ok(mapa):
+		return Game.t("Baixe o mapa %s para jogar.") % Baixar.nome_mapa(mapa)
+	return ""
+
+## sala de espera: o dono pode INICIAR? (o cartão pode ter vencido enquanto esperava)
+func _sala_pode_iniciar() -> String:
+	if not CT.tem_sala():
+		return Game.t("Seu Cartão Criar Sala acabou. Compre outro na LOJA > ITENS para iniciar a partida.")
+	return _sala_pode_pronto()
+
+## a partida da sala começou (todos recebem o mesmo info de sala_net.gd): o dono gasta o cartão comprado (o do Passe
+## não é gasto) e todos entram. O modo que estava escolhido no saguão volta depois da partida (_sala_volta)
+func _sala_comecou(info: Dictionary) -> void:
+	if String(info.get("host", "")) == String(Game.profile.id):
+		CT.gastar_sala()
+	Game.sel["sala_volta"] = {"tab": String(Game.sel.get("tab", "br")), "team": String(Game.sel.get("team", "squad")),
+		"map": String(Game.sel.get("map", ""))}
+	Game.sel.tab = "sq"                           # a tela de carregamento já é a do Contra Squad
+	Game.sel.team = String(info.get("team", "4v4"))
+	# o microfone continua como estava na sala de espera (sala_espera.gd guarda em sala_mic antes de desligar a voz;
+	# main.gd: ligado = fala com a EQUIPE)
+	Game.sel["sala_mic"] = bool(Game.sel.get("sala_mic", false))
+	Game.sel["match"] = info
+	Game.save()
+	Game.go_match()
+
+## voltou da partida da sala: o modo escolhido antes dela (a partida troca para Contra Squad 1 x 1/2 x 2/4 x 4)
+func _sala_volta() -> void:
+	var v = Game.sel.get("sala_volta")
+	if not (v is Dictionary):
+		return
+	Game.sel.erase("sala_volta")
+	for k in ["tab", "team", "map"]:
+		if String((v as Dictionary).get(k, "")) != "":
+			Game.sel[k] = String(v[k])
+	Game.save()
+

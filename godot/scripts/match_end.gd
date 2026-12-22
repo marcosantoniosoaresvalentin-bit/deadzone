@@ -199,6 +199,10 @@ func _rank_up(lv: int) -> void:
 ## O que cada modo vale: patente (a da conta e a do ranking da temporada) só no Clássico Ranqueado; XP do Passe e
 ## missões só no Clássico (ranqueado ou normal); Contra Squad, Duelo e Treino dão só dinheiro e estatísticas.
 func _save_profile(st: Dictionary) -> Dictionary:
+	if bool(st.get("sala", false)):
+		# sala personalizada: partida entre amigos, sem dinheiro, XP, missões, ranking nem números da conta
+		var l0 := int(Game.profile.get("level", 1))
+		return {"xp": 0, "coins": 0, "lvl0": l0, "lv": l0, "rp": 0, "bp": 0, "rk": false, "br": false, "sala": true}
 	var RTS = load("res://scripts/rank_temporada.gd")
 	var place: int = int(st.place)
 	var total: int = int(st.total)
@@ -958,7 +962,9 @@ func _banner(rw: Dictionary) -> void:
 		DZUI.label(box, "RECOMPENSAS", Vector2(98, 6), 26, Color.WHITE, true)
 	# Ranqueada: XP da patente, pontos do ranking e a patente; Clássico normal: XP do Passe; outros modos: dinheiro
 	var rt := "+ $ %d" % int(rw.coins)
-	if bool(rw.get("rk", false)):
+	if bool(rw.get("sala", false)):
+		rt = Game.t("SALA PERSONALIZADA · SEM RECOMPENSAS")
+	elif bool(rw.get("rk", false)):
 		rt = Game.t("+%d XP  ·  +%d PONTOS  ·  + $ %d  ·  %s") % [int(rw.xp), int(rw.rp), int(rw.coins), RANKS.title(int(rw.lv))] + (Game.t("  (subiu!)") if int(rw.lv) > int(rw.lvl0) else "")
 	elif bool(rw.get("br", false)):
 		rt = Game.t("+%d XP DO PASSE  ·  + $ %d") % [int(rw.get("bp", 0)), int(rw.coins)]
@@ -985,6 +991,8 @@ func _buttons() -> void:
 	_btn_go_s = DZUI.label(_btn_go, "", Vector2(64, 46), 14, Color(1, 1, 1, 0.85), false, true)
 	_btn_go_s.size = Vector2(w3 - 74, 20)
 	DZUI.hit(_btn_go, _go_tap, "")
+	if bool(res.get("sala", false)):
+		_btn_go.visible = false              # sala personalizada: a próxima partida é numa sala nova (saguão)
 	for i in 3:
 		var b: Control = [b1, b2, _btn_go][i]
 		b.modulate.a = 0.0
@@ -1065,7 +1073,7 @@ func _team() -> bool:
 	return _soc != null and _soc.in_team()
 
 func _go_tap() -> void:
-	if _launching:
+	if _launching or bool(res.get("sala", false)):
 		return
 	if not _team():
 		# sozinho: procura outra partida do mesmo modo (tocar de novo cancela)
@@ -1290,7 +1298,7 @@ func _process(dt: float) -> void:
 			_roster = now.duplicate()
 			if _team():
 				_was_ready = _soc.rematch_ready(_soc.me)
-			elif _was_ready and not _searching and not _launching:
+			elif _was_ready and not _searching and not _launching and not bool(res.get("sala", false)):
 				_was_ready = false            # fiquei sozinho mas tinha pedido para jogar: procura partida
 				_rm_on = false
 				_searching = true

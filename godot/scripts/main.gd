@@ -159,6 +159,10 @@ func _ready() -> void:
 			var q := a.substr(7).split(",")
 			mi = {"host": q[0], "m": [q[0], q[1]], "seed": int(q[2]), "t0": 0, "team": "squad", "tab": "sq",
 				"side": {q[0]: 0, q[1]: int(q[3]) if q.size() > 3 else 1}}
+	for a in Game.args():
+		if a.begins_with("--cssala=") and mi is Dictionary and not (mi as Dictionary).is_empty():
+			mi["sala"] = {"id": a.substr(9), "nome": "Teste", "modo": "1v1"}   # teste: partida de sala 1 x 1
+			mi["team"] = "1v1"
 	if mi is Dictionary and not training and cs and String(mi.get("tab", "sq")) == "sq" and (mi.get("m", []) as Array).size() > 1:
 		minfo = mi                                 # Contra Squad online (amigos e/ou inimigos de verdade)
 		if mi.has("team"):
@@ -288,6 +292,8 @@ func _ready() -> void:
 			add_child(load("res://tools/cs_net_test.gd").new())
 		if a.begins_with("--pst="):
 			add_child(load("res://tools/pos_net_test.gd").new())
+		if a.begins_with("--sst="):
+			add_child(load("res://tools/sala_partida_test.gd").new())
 		if a == "--taticoteste":
 			add_child(load("res://tools/tac_test.gd").new())
 		if a == "--marcarteste":
@@ -359,6 +365,13 @@ func _ready() -> void:
 			pet = load("res://scripts/pet.gd").new()
 			add_child(pet)
 			pet.setup(self)
+		elif sala():
+			# sala personalizada: o escudo de campo é vendido na loja da rodada (contra_shop.gd); some a cada rodada
+			shields = load("res://scripts/shield.gd").new()
+			add_child(shields)
+			shields.setup(self)
+			gun.shields = shields
+			bots.shields = shields
 		bots.on_feed = _feed_bot
 		player.feed_cb = _feed_me
 		var soc0: Node = Game.tree().root.get_node_or_null("Social")
@@ -371,6 +384,8 @@ func _ready() -> void:
 	hud.player = player
 	hud.main = self
 	add_child(hud)
+	if sala():
+		_sala_voz()
 	if mnet and drop and not cs and (mnet.members as Array).size() > 1 and player.air == DZPlayer.Air.PLANE:
 		salto = load("res://scripts/salto_lider.gd").new()
 		salto.name = "SaltoLider"
@@ -596,7 +611,7 @@ func enemies_left() -> int:
 ## Os bots são criados na mesma ordem em todos os aparelhos (lado 0 primeiro); "team" é do ponto de vista
 ## deste aparelho (0 = a minha equipe, 1 = a outra) e "side" é o lado de verdade.
 func _cs_teams() -> void:
-	var S: int = {"trio": 3, "squad": 4, "3v3": 3, "4v4": 4}.get(String(minfo.get("team", Game.sel.get("team", "squad"))), 4)
+	var S: int = {"trio": 3, "squad": 4, "3v3": 3, "4v4": 4, "1v1": 1, "2v2": 2}.get(String(minfo.get("team", Game.sel.get("team", "squad"))), 4)
 	for a in Game.args():
 		if a.begins_with("--equipe="):
 			S = clampi(int(a.substr(9)), 1, 4)
@@ -611,6 +626,8 @@ func _cs_teams() -> void:
 		for id in minfo.get("m", [me]):
 			reals[int(sd.get(String(id), 0))] += 1
 	var nb := [maxi(0, S - reals[0]), maxi(0, S - reals[1])]
+	if sala():
+		nb = [0, 0]                        # sala personalizada: só gente de verdade (sem bots)
 	bots.mates_n = 0
 	bots.spawn(nb[0] + nb[1])
 	for i in bots.list.size():
@@ -621,6 +638,46 @@ func _cs_teams() -> void:
 		if b.team == 0 and b.tag == null:
 			bots._tag(b)
 	bots.mates_n = nb[my]
+
+## partida de uma SALA PERSONALIZADA (Cartão Criar Sala, sala_net.gd): Contra Squad 1 x 1, 2 x 2 ou 4 x 4 só com
+## gente de verdade, escudo de campo na loja da rodada e sem recompensas no fim
+func sala() -> bool:
+	return minfo.get("sala") is Dictionary
+
+## voz da partida da sala (voz.gd + botões voz_hud.gd): mesmo canal da sala de espera; fala e ouve a EQUIPE por padrão
+## (o microfone continua como estava na sala de espera: ligado = EQUIPE, desligado = NINGUÉM)
+var voz: Node = null
+func _sala_voz() -> void:
+	if not ResourceLoader.exists("res://scripts/voz.gd"):
+		return
+	var sl: Dictionary = minfo.get("sala")
+	var sid := String(sl.get("id", ""))
+	if sid == "":
+		return
+	var sd = minfo.get("side", {})
+	var lados: Dictionary = sd if sd is Dictionary else {}
+	voz = load("res://scripts/voz.gd").new()
+	voz.name = "Voz"
+	add_child(voz)
+	voz.set("na_partida", true)
+	voz.set("som_de", "equipe")
+	var mic_on := bool(Game.sel.get("sala_mic", false))
+	voz.set("mic_alvo", "equipe" if mic_on else "ninguem")
+	voz.call("ligar", "dz3d/g1/salas/b%d/r/%s/" % [int(Game.version.get("build", 0)), sid], String(Game.profile.get("id", "")),
+		func(pid: String) -> int: return int(lados.get(pid, -1)))
+	if mic_on and bool(voz.call("pode_mic")):
+		voz.call("ligar_mic", true)
+	if ResourceLoader.exists("res://scripts/voz_hud.gd"):
+		var vh: Control = load("res://scripts/voz_hud.gd").new()
+		vh.name = "VozHud"
+		var tam: Vector2 = vh.size                   # 122 x 72 (voz_hud.gd)
+		vh.set_anchors_preset(Control.PRESET_CENTER_TOP)
+		vh.offset_left = -278.0                     # em cima, à esquerda do placar das rodadas
+		vh.offset_right = vh.offset_left + tam.x
+		vh.offset_top = 14.0
+		vh.offset_bottom = vh.offset_top + tam.y
+		hud.add_child(vh)
+		vh.call("setup", voz)
 
 ## partida da equipe: liga a rede e acerta o relógio com o dos outros (início combinado)
 func _online() -> void:
@@ -939,7 +996,7 @@ func leave_to_lobby(go := true) -> void:
 		"time": int(alive_t), "dist": int(walked), "killer": player.killer, "hs": bots.hs_kills, "dur": int(match_t),
 		"tab": String(minfo.get("tab", Game.sel.tab)), "team": String(minfo.get("team", Game.sel.get("team", "solo"))),
 		"ranked": bool(minfo.get("ranked", Game.sel.get("ranked", false))),
-		"map": String(Game.sel.get("map", "")), "mis": _mis_stats()}
+		"map": String(Game.sel.get("map", "")), "mis": _mis_stats(), "sala": sala()}
 	publish_result()
 	var ME = load("res://scripts/match_end.gd").new()
 	ME.win = false
@@ -1094,7 +1151,7 @@ func _end(win: bool, state := "") -> void:
 		"kills": bots.kills, "dmg": int(bots.dmg_by_player), "time": int(alive_t), "dist": int(walked), "killer": player.killer,
 		"hs": bots.hs_kills, "dur": int(match_t), "tab": String(minfo.get("tab", Game.sel.tab)), "team": String(minfo.get("team", Game.sel.get("team", "solo"))),
 		"ranked": bool(minfo.get("ranked", Game.sel.get("ranked", false))),
-		"map": String(Game.sel.get("map", "")), "mis": _mis_stats()}
+		"map": String(Game.sel.get("map", "")), "mis": _mis_stats(), "sala": sala()}
 	publish_result()
 	var me = load("res://scripts/match_end.gd").new()
 	add_child(me)
@@ -1165,7 +1222,7 @@ func cs_over(win: bool) -> void:
 	var st := {"win": win, "state": "win" if win else "loss", "place": 1 if win else 2, "total": 2,
 		"kills": bots.kills, "dmg": int(bots.dmg_by_player), "time": int(alive_t), "dist": int(walked), "killer": player.killer,
 		"hs": bots.hs_kills, "dur": int(match_t), "tab": "sq", "team": String(Game.sel.get("team", "squad")),
-		"map": String(Game.sel.get("map", "")), "mis": _mis_stats()}
+		"map": String(Game.sel.get("map", "")), "mis": _mis_stats(), "sala": sala()}
 	# meus números vão para os parceiros: todos fazem a mesma conta e chegam no mesmo MVP (antes cada um só tinha os
 	# próprios números e cada aparelho mostrava o seu jogador como MVP)
 	publish_result()

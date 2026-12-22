@@ -177,5 +177,14 @@ func _read() -> void:
 			if data is Dictionary and on_message.is_valid():
 				on_message.call(topic, data)
 
+## lê já o que chegou (match_net.gd chama no começo do quadro, antes de mexer nos bonecos: o estado novo vale neste
+## quadro e a hora da chegada fica certa). Conectar, ping e reconectar continuam no _process
+func ler() -> void:
+	if parado or not connected:
+		return
+	ws.poll()
+	if ws.get_ready_state() == WebSocketPeer.STATE_OPEN:
+		_read()
+
 func _exit_tree() -> void:
 	close()

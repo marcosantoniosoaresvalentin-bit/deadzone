@@ -749,50 +749,66 @@ func _veh_card(parent: Control, kind: String, id: String, sz: Vector2) -> void:
 		"dz": false, "own": VS.bought(kind, id), "nuvem": ["veiculo:%s:%s" % [kind, id]],
 		"buy": func(): _buy_box(it, icon, func(): return VS.buy(kind, id), "veic", false, ["veiculo:%s:%s" % [kind, id]])})
 
-# ---------------- ITENS: o cartão de troca de nome (Moedas DZ, cartoes.gd) ----------------
-## o cartão pelo preço normal, num cartão largo; quem já tem vê quantos tem
+# ---------------- ITENS: os cartões (Moedas DZ, cartoes.gd) ----------------
+## CARTÃO CRIAR SALA e CARTÃO DE TROCA DE NOME pelo preço normal, em cartões largos; quem já tem vê quantos tem
 func _itens() -> void:
 	var vb := _lista()
 	_secao(vb, "CARTÕES · MOEDAS DZ", true)
 	var gr := _grade(vb, 2)
 	var ww := _cw(2)
-	var o := {"nome": CT.nome(), "rar": CT.rar(), "img": CT.icone(), "preco": CT.PRECO, "dz": true, "own": false, "largo": true,
-		"mip": true, "tipo": "CARTÃO", "buy": func(): _comprar_cartao(false)}
-	var n := CT.qtd()
-	if n > 0:
-		o["tempo"] = func(tl: Label) -> void: tl.text = Game.t("VOCÊ TEM %d") % n
-	_item_card(gr, Vector2(ww, _alt_larga(ww)), o)
+	for tipo in ["sala", "nome"]:
+		var tp := String(tipo)
+		var o := {"nome": CT.nome(tp), "rar": CT.rar(tp), "img": CT.icone(tp), "preco": CT.preco(tp), "dz": true, "own": false,
+			"largo": true, "mip": true, "tipo": "CARTÃO", "buy": func(): _comprar_cartao(false, tp)}
+		var n := CT.qtd(tp)
+		if n > 0:
+			o["tempo"] = func(tl: Label) -> void: tl.text = Game.t("VOCÊ TEM %d") % n
+		_item_card(gr, Vector2(ww, _alt_larga(ww)), o)
+	# PET: a Águia de Reconhecimento (pets.gd), só no Clássico e no Ranqueado
+	_secao(vb, "PET · MOEDAS DZ", true)
+	var gp := _grade(vb, 2)
+	var PT = load("res://scripts/pets.gd")
+	_item_card(gp, Vector2(ww, _alt_larga(ww)), {"nome": PT.NOME_AGUIA, "rar": "lendario", "img": PT.ICONE_AGUIA,
+		"preco": PT.PRECO_AGUIA, "dz": true, "own": PT.tem(), "largo": true, "tipo": "PET", "buy": _comprar_aguia})
 	_fim(vb)
 
+## a Águia de Reconhecimento com Moedas DZ (pets.gd grava; volta para ITENS)
+func _comprar_aguia() -> void:
+	var PT = load("res://scripts/pets.gd")
+	var it := {"name": PT.NOME_AGUIA, "rar": "lendario", "dz": PT.PRECO_AGUIA, "desc": PT.DESC_AGUIA_BR}
+	_buy_box(it, PT.ICONE_AGUIA, func(): return PT.comprar(), "item", false)
+
 ## o que a caixa de compra mostra do cartão (com "de": o preço de antes, na promoção da RECARGA)
-func _info_cartao(preco: int, promo: bool) -> Dictionary:
-	var it := {"name": CT.nome(), "rar": CT.rar(), "dz": preco, "mip": true,
+func _info_cartao(preco: int, promo: bool, tipo := "nome") -> Dictionary:
+	var it := {"name": CT.nome(tipo), "rar": CT.rar(tipo), "dz": preco, "mip": true, "ct": tipo,
 		"desc": "Troque o nome da sua conta uma vez. O cartão fica no Inventário, em OUTROS > CARTÕES, e não vence."}
+	if tipo == "sala":
+		it["desc"] = "Crie salas personalizadas 1 x 1, 2 x 2 ou 4 x 4 para jogar com os amigos. O cartão fica no Inventário, em OUTROS > CARTÕES, e não vence; é gasto quando a partida da sala começa."
 	if promo:
-		it["de"] = CT.PRECO
+		it["de"] = CT.preco(tipo)
 	return it
 
 ## compra um cartão com Moedas DZ (vai para o inventário e não vence); false se faltam moedas
-func _compra_cartao(preco: int) -> bool:
+func _compra_cartao(preco: int, tipo := "nome") -> bool:
 	var P: Dictionary = Game.profile
 	if int(P.get("dz", 0)) < preco:
 		return false
 	P["dz"] = int(P.get("dz", 0)) - preco
-	CT.add("nome", 0)
+	CT.add(tipo, 0)
 	Game.save()
 	return true
 
-## promo: a promoção das OFERTAS (RECARGA, volta para lá); senão o preço normal da aba ITENS da loja
-func _comprar_cartao(promo: bool) -> void:
-	var preco: int = CT.PRECO_PROMO if promo else CT.PRECO
-	_buy_box(_info_cartao(preco, promo), CT.icone(), func(): return _compra_cartao(preco), "of" if promo else "item", true)
+## promo: a promoção das OFERTAS (RECARGA, volta para lá; só o de troca de nome); senão o preço normal da aba ITENS
+func _comprar_cartao(promo: bool, tipo := "nome") -> void:
+	var preco: int = CT.PRECO_PROMO if promo else CT.preco(tipo)
+	_buy_box(_info_cartao(preco, promo, tipo), CT.icone(tipo), func(): return _compra_cartao(preco, tipo), "of" if promo else "item", true)
 
 ## a compra vai para a estatística do app da equipe (compras na nuvem)
 func _anotar_compra(it: Dictionary, ids: Array) -> void:
 	var C = get_tree().root.get_node_or_null("Conta") if is_inside_tree() else null
 	if C == null or not C.has_method("compra"):
 		return
-	var item := String(ids[0]) if not ids.is_empty() else ("cartao:nome" if bool(it.get("mip", false)) else String(it.get("name", "")))
+	var item := String(ids[0]) if not ids.is_empty() else (("cartao:" + String(it.get("ct", "nome"))) if bool(it.get("mip", false)) else String(it.get("name", "")))
 	var dz := it.has("dz")
 	C.compra(item, "dz" if dz else "din", int(it.dz if dz else it.get("price", 0)))
 

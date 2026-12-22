@@ -1,13 +1,16 @@
 extends SceneTree
-## Ícones do CARTÃO DE TROCA DE NOME (inventário, loja, presentes, prêmio): o cartão 3D de scripts/cartao_nome.gd
-## de três quartos, um pouco inclinado, fundo transparente, um por língua (os textos da frente mudam).
-##   godot --path . -s res://tools/icone_cartao.gd -- [--lang=pt,en] [--out=/pasta]
-##   (sem --lang: todas as línguas; sem --out: res://assets/ui/cartao_nome_<língua>.png)
+## Ícones dos cartões (inventário, loja, presentes, prêmio): o cartão 3D de três quartos, um pouco inclinado, fundo
+## transparente, um por língua (os textos da frente mudam). --tipo=nome (padrão): CARTÃO DE TROCA DE NOME
+## (scripts/cartao_nome.gd); --tipo=sala: CARTÃO CRIAR SALA (scripts/cartao_sala.gd, com o brilho animado parado).
+##   godot --path . -s res://tools/icone_cartao.gd -- [--tipo=nome|sala] [--lang=pt,en] [--out=/pasta]
+##   (sem --lang: todas as línguas; sem --out: res://assets/ui/cartao_<tipo>_<língua>.png)
 ## Desenha no triplo do tamanho, recorta o cartão e reduz até caber com uma margem pequena; as bordas meio transparentes
 ## têm a cor dividida pelo alfa no fim (sem franja escura).
 
 const CN = preload("res://scripts/cartao_nome.gd")
+const CS = preload("res://scripts/cartao_sala.gd")
 const LG = preload("res://scripts/lang.gd")
+const T_SALA := 35.667       # tempo parado do brilho do cartão da sala: cometa na frente do anel e estrela na coroa
 
 const LARG := 384
 const ALT := 224
@@ -21,11 +24,19 @@ func _initialize() -> void:
 func _run() -> void:
 	var langs: Array = []
 	var out := ""
+	var tipo := "nome"
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--lang="):
 			langs = Array(a.substr(7).split(","))
 		if a.begins_with("--out="):
 			out = a.substr(6)
+		if a.begins_with("--tipo="):
+			tipo = a.substr(7)
+	if tipo != "nome" and tipo != "sala":
+		push_error("tipo de cartão desconhecido: " + tipo)
+		quit(1)
+		return
+	var sc: GDScript = CS if tipo == "sala" else CN
 	if langs.is_empty():
 		for l in LG.LANGS:
 			langs.append(l[0])
@@ -75,10 +86,13 @@ func _run() -> void:
 		LG.ligar(String(code))
 		if card:
 			card.queue_free()
-		card = CN.modelo(get_root())
+		card = sc.modelo(get_root())
 		card.rotation = Vector3(-0.08, -0.4, 0.07)
 		vp.add_child(card)
-		await CN.texturas(get_root())
+		await sc.texturas(get_root())
+		var fm := card.get_surface_override_material(0) as ShaderMaterial
+		if tipo == "sala" and fm:
+			fm.set_shader_parameter("t_fixo", T_SALA)
 		for i in 4:
 			await RenderingServer.frame_post_draw
 		var big := vp.get_texture().get_image()
@@ -91,7 +105,8 @@ func _run() -> void:
 		var img := Image.create(LARG, ALT, false, Image.FORMAT_RGBA8)
 		img.blit_rect(part, Rect2i(Vector2i.ZERO, sz), (Vector2i(LARG, ALT) - sz) / 2)
 		_desmultiplica(img)
-		var path := (out + "/cartao_nome_%s.png" % code) if out != "" else ("res://assets/ui/cartao_nome_%s.png" % code)
+		var arq := "cartao_%s_%s.png" % [tipo, code]
+		var path := (out + "/" + arq) if out != "" else ("res://assets/ui/" + arq)
 		img.save_png(path)
 		print("icone: ", path, " ", img.get_used_rect())
 	quit()

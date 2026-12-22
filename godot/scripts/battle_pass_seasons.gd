@@ -16,6 +16,8 @@
 ## arma (skin de arma de verdade: scripts/gun_skin.gd, campo "bp"; com "days" na skin é temporária e conta os dias a
 ## partir da coleta; sem "days" é para sempre, como comprada).
 ## Pintura temporária: veh_skin.gd TEMP (os dias somam com o tempo que ainda falta).
+## cartao: cartão do inventário (cartoes.gd): "ct" é o tipo do cartão e "dias" quanto tempo vale depois de coletar
+## (0 = não vence). O CARTÃO CRIAR SALA do Passe é temporário: enquanto vale, cria salas à vontade.
 extends RefCounted
 
 const SEASONS := [
@@ -38,6 +40,8 @@ const SEASONS := [
 			{"t": "paraquedas", "id": "s1_pq_marco", "name": "Paraquedas Marco Zero", "rar": "raro", "at": 90},
 			# skin lendária do planador temporária (7 dias); no 99 nenhum outro prêmio muda de lugar
 			{"t": "pintura", "id": "s1_pi_reilobo_7d", "name": "Planador Rei Lobo (7 dias)", "rar": "lendario", "at": 99},
+			# CARTÃO CRIAR SALA temporário (10 dias): na temporada 1 o 25 não tinha prêmio (nada muda de lugar)
+			{"t": "cartao", "id": "ct_sala_10d", "ct": "sala", "dias": 10, "name": "Cartão Criar Sala (10 dias)", "rar": "lendario", "at": 25, "desloca": 24},
 		],
 		"dead": [
 			{"t": "titulo", "id": "s1_t_morto", "name": "Sobrevivente Morto-Vivo", "rar": "raro"},
@@ -62,6 +66,8 @@ const SEASONS := [
 			# a mesma skin do planador do Zone Pass, por 17 dias (soma com o tempo que ainda falta)
 			{"t": "pintura", "id": "s1_pi_reilobo_17d", "name": "Planador Rei Lobo (17 dias)", "rar": "lendario", "at": 199},
 			{"t": "pintura", "id": "s1_pi_aurora", "name": "Avião Aurora", "rar": "lendario", "at": 200},
+			# CARTÃO CRIAR SALA temporário (15 dias) logo no começo do Dead Pass: na temporada 1 o 103 não tinha prêmio
+			{"t": "cartao", "id": "ct_sala_15d", "ct": "sala", "dias": 15, "name": "Cartão Criar Sala (15 dias)", "rar": "lendario", "at": 103, "desloca": 102},
 		],
 	},
 	{
@@ -77,6 +83,8 @@ const SEASONS := [
 			{"t": "pintura", "id": "s2_pi_buggy", "name": "Buggy Meia-Noite", "rar": "epico"},
 			{"t": "colete", "id": "s2_co_tatico", "name": "Colete Tático Grafite", "rar": "epico"},
 			{"t": "skin", "id": "s2_sk_sentinela", "name": "Sentinela", "rar": "epico"},
+			# CARTÃO CRIAR SALA temporário (10 dias): na temporada 1 o 25 não tinha prêmio (nada muda de lugar)
+			{"t": "cartao", "id": "ct_sala_10d", "ct": "sala", "dias": 10, "name": "Cartão Criar Sala (10 dias)", "rar": "lendario", "at": 25, "desloca": 24},
 		],
 		"dead": [
 			{"t": "titulo", "id": "s2_t_cacador", "name": "Caçador da Noite", "rar": "raro"},
@@ -91,6 +99,8 @@ const SEASONS := [
 			{"t": "colete", "id": "s2_co_noite", "name": "Colete Noite Fechada", "rar": "lendario"},
 			{"t": "capacete", "id": "s2_cap_corvo", "name": "Capacete Corvo", "rar": "lendario"},
 			{"t": "skin", "id": "s2_sk_espectro", "name": "Espectro Noturno", "rar": "lendario"},
+			# CARTÃO CRIAR SALA temporário (15 dias) logo no começo do Dead Pass: na temporada 1 o 103 não tinha prêmio
+			{"t": "cartao", "id": "ct_sala_15d", "ct": "sala", "dias": 15, "name": "Cartão Criar Sala (15 dias)", "rar": "lendario", "at": 103, "desloca": 102},
 		],
 	},
 	{
@@ -106,6 +116,8 @@ const SEASONS := [
 			{"t": "pintura", "id": "s3_pi_buggy", "name": "Buggy Ferrugem", "rar": "epico"},
 			{"t": "colete", "id": "s3_co_placas", "name": "Colete de Placas", "rar": "epico"},
 			{"t": "skin", "id": "s3_sk_soldador", "name": "Soldador", "rar": "epico"},
+			# CARTÃO CRIAR SALA temporário (10 dias): na temporada 1 o 25 não tinha prêmio (nada muda de lugar)
+			{"t": "cartao", "id": "ct_sala_10d", "ct": "sala", "dias": 10, "name": "Cartão Criar Sala (10 dias)", "rar": "lendario", "at": 25, "desloca": 24},
 		],
 		"dead": [
 			{"t": "titulo", "id": "s3_t_tempestade", "name": "Olho da Tempestade", "rar": "raro"},
@@ -120,6 +132,8 @@ const SEASONS := [
 			{"t": "colete", "id": "s3_co_titanio", "name": "Colete Titânio", "rar": "lendario"},
 			{"t": "capacete", "id": "s3_cap_tita", "name": "Capacete Titã", "rar": "lendario"},
 			{"t": "skin", "id": "s3_sk_tita", "name": "Titã de Aço", "rar": "lendario"},
+			# CARTÃO CRIAR SALA temporário (15 dias) logo no começo do Dead Pass: na temporada 1 o 103 não tinha prêmio
+			{"t": "cartao", "id": "ct_sala_15d", "ct": "sala", "dias": 15, "name": "Cartão Criar Sala (15 dias)", "rar": "lendario", "at": 103, "desloca": 102},
 		],
 	},
 ]
