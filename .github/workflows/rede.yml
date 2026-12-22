@@ -1,0 +1,26 @@
+name: Rede (diagnóstico)
+# Só roda quando chamado (workflow_dispatch): mede o servidor MQTT público do jogo com internet direta.
+on:
+  workflow_dispatch:
+    inputs:
+      conta:
+        description: "ID de uma conta para ver o status guardado (opcional)"
+        required: false
+        default: ""
+      segundos:
+        description: "Tempo olhando o tráfego do jogo"
+        required: false
+        default: "120"
+jobs:
+  rede:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/diag
+      - name: Diagnóstico MQTT
+        env:
+          DZ_CONTA: ${{ github.event.inputs.conta }}
+          DZ_OBS: ${{ github.event.inputs.segundos }}
+        run: python3 -u .github/diag/mqtt_diag.py
