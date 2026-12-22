@@ -28,13 +28,14 @@ const DZChute = preload("res://scripts/chute.gd")
 const RA = preload("res://scripts/remote_arms.gd")
 const DIST = preload("res://scripts/distancias.gd")
 const BOTS = preload("res://scripts/bots.gd")     # a mesma regra de animação dos bots (anim_rate)
-const ROOT := "dz3d/g1/m2/"        # m2: ilha recortada (0.99.183) — versões antigas não caem na mesma partida
+const ROOT := "dz3d/g1/m3/"        # m3: rede nova (0.99.202) — versões antigas não caem na mesma partida
 const ST := ["plane", "fall", "chute", "ground", "down"]
 const VIGIA := preload("res://scripts/vigia_partida.gd")
 const ASS := preload("res://scripts/assinatura.gd")
 const BAN := preload("res://scripts/banimento.gd")
-## mensagens que saem assinadas (assinatura.gd): dano, abates, saída, bots, atropelamento, granadas, loot, banimento
-const ASSINADOS := ["pvp", "pk", "pk2", "bye", "hit", "kill", "pfl", "nd", "nb", "vboom", "bh", "ban", "drop", "lt", "like"]
+## mensagens que saem assinadas (assinatura.gd): dano, abates, saída, bots, atropelamento, granadas, loot, banimento,
+## tiro que eu recusei por já estar atrás da parede (pvx)
+const ASSINADOS := ["pvp", "pk", "pk2", "bye", "hit", "kill", "pfl", "nd", "nb", "vboom", "bh", "ban", "drop", "lt", "like", "pvx"]
 
 var main
 var _kc := "?"                 # meus chaveiros na rede (chaveiros.gd codigo), lido uma vez por partida
@@ -275,6 +276,8 @@ func _ler_rede() -> void:
 	if f == _lido_f:
 		return
 	_lido_f = f
+	_veto_fila_tick()                               # tiros que esperavam raios (_escondido): antes das mensagens novas
+	_pvx_tick()
 	if mq == null or not is_instance_valid(mq) or not mq.connected or not mq.has_method("ler"):
 		return
 	mq.ler()
@@ -331,7 +334,8 @@ func _rx(topic: String, d: Dictionary, raw := "") -> void:
 		epoch = ep
 		_host_seen = Time.get_ticks_msec()
 		_vb_ok = true
-		bots.apply_snapshot(d, _anims)
+		var bts := _bot_ts(hh, d)                   # relógio do dono e idade do pacote: as marionetes andam junto
+		bots.apply_snapshot(d, _anims, bts, float(_bt.get("dr_av", 0.0)))
 	elif k.begins_with("r/"):
 		var rid := k.substr(2)
 		if rid != me and not d.is_empty():
@@ -399,12 +403,8 @@ func _event(d: Dictionary) -> void:
 				if i >= 0 and i < bots.list.size():
 					bots.damage(bots.list[i], float(d.d), bool(d.h), "R:" + String(d.from))
 		"hit":                                      # um bot me acertou
-			if to == me and not player.dead and (vigia == null or vigia.bot_hit(from, d, _raw)) and not _escondido(d):
-				player.bot_ms = Time.get_ticks_msec()  # o último golpe foi de um bot: nenhum jogador fica com este abate
-				player.killer = String(d.get("by", ""))
-				if d.has("sx"):
-					player.mark_hit(Vector3(float(d.sx), float(d.sy), float(d.sz)))
-				player.hurt(float(d.d), bool(d.h))
+			if to == me and not player.dead and (vigia == null or vigia.bot_hit(from, d, _raw)) and _veto_ou_fila(d):
+				_hit_aplica(d)                      # (o que ficou na fila do _escondido é aplicado depois, lá)
 		"bfl":                                      # um parceiro atropelou um bot: aqui ele voa igual
 			var i := int(d.i)
 			if i >= 0 and i < bots.list.size():
@@ -414,8 +414,9 @@ func _event(d: Dictionary) -> void:
 			if to == me and not player.dead and (vigia == null or vigia.atropelo(from, d, _raw)):
 				if is_foe(from):
 					abate_acerto(from, String(d.get("by", "")), false)   # inimigo me atropelou: ele fica com o abate
-				var v: Array = d.v
-				player.fling(Vector3(v[0], v[1], v[2]), float(d.get("d", 0.0)), String(d.get("by", "")))
+				var v = d.get("v")
+				if v is Array and (v as Array).size() >= 3:    # nulo ou lista curta fechava o APK
+					player.fling(Vector3(_num(v[0], 0.0), _num(v[1], 0.0), _num(v[2], 0.0)), _num(d.get("d"), 0.0), String(d.get("by", "")))
 		"kill":                                     # derrubei um bot (o dono avisa)
 			if to == me and (vigia == null or vigia.bot_kill(from, d, _raw)):
 				if gun:
@@ -430,6 +431,9 @@ func _event(d: Dictionary) -> void:
 		"pka":                                      # quem matou confirmou que contou o abate: paro de mandar de novo
 			if to == me:
 				_pk_pend.erase(String(d.get("kid", "")))
+		"pvx":                                      # quem eu acertei recusou tiros meus (já estava atrás da parede):
+			if to == me and vigia:                  # a vigia confere e tira esse dano do "imortal" (vigia_partida.gd)
+				vigia.recusa(from, d, _raw)
 		"rb":                                       # um parceiro de verdade está reanimando um bot (eu rodo os bots)
 			var bi := int(d.get("i", -1))
 			if is_host and not bots.puppet and bi >= 0 and bi < bots.list.size():
@@ -563,7 +567,16 @@ func _tp_peer(e: Dictionary, m: Dictionary) -> bool:
 	var eo = m.get("eo")
 	if eo != null:
 		e["dr_eo"] = clampi(int(_num(eo, -1.0)), -1, 3000)
+	var ac = m.get("av")
+	if ac != null:
+		e["dr_cb"] = clampi(int(_num(ac, -1.0)), -1, 1000)    # até quanto a conta dele adianta os bonecos (_janela)
 	_idade(e, ms, ms0)                              # idade do estado ao chegar (dr_av): o quanto adiantar
+	# giro: taxa entre os dois últimos "r" no relógio dele (_mover adianta o boneco virando); e.trot ainda é o anterior
+	var r := _num(m.get("r"), float(e.get("trot", 0.0)))
+	var gw := 0.0
+	if ms > 0 and ms0 > 0 and ms - ms0 >= 30 and ms - ms0 <= 400:
+		gw = clampf(wrapf(r - float(e.get("trot", r)), -PI, PI) * 1000.0 / float(ms - ms0), -GIRO_MAX, GIRO_MAX)
+	e["dr_w"] = gw
 	e["ms"] = ms
 	var np := Vector3(_num(m.get("x"), 0.0), _num(m.get("y"), 0.0), _num(m.get("z"), 0.0))
 	var tp := int(_num(m.get("tp"), 0.0))
@@ -580,6 +593,17 @@ func _tp_peer(e: Dictionary, m: Dictionary) -> bool:
 	e["dr_lim"] = 9.0                               # parede na frente: _limite confere no _mover (1 raio)
 	e["dr_lq"] = v != Vector3.ZERO
 	e["vel"] = v                                    # só vem andando a pé; sem "v" = parado (ou no ar, veículo, versão antiga)
+	# vaivém (A-D-A-D): andou para o lado contrário do último andar (até VAIVEM_JANELA depois, mesmo parando no meio):
+	# por VAIVEM_MS adianta no máximo VAIVEM_AV. Adiantar muito passa do ponto a cada virada (o erro grande crescia)
+	var agora := Time.get_ticks_msec()
+	if v != Vector3.ZERO:
+		var vn: Vector3 = e.get("dr_vn", Vector3.ZERO)
+		if vn.dot(v) < 0.0 and agora - int(e.get("dr_vt", 0)) < VAIVEM_JANELA:
+			e["dr_vv"] = agora
+		e["dr_vn"] = v
+		e["dr_vt"] = agora
+	if agora - int(e.get("dr_vv", -100000)) < VAIVEM_MS:
+		e["dr_av"] = minf(float(e.get("dr_av", PREV_AVANCO)), VAIVEM_AV)
 	return true
 
 ## número que chegou pela rede (JSON traz float). Nulo, texto, lista ou infinito = pad: float() em nulo ou lista fecha
@@ -598,8 +622,10 @@ static func _num(x, pad: float) -> float:
 ## (_limite), para antes dela. A diferença para a conta nova some aos poucos, sem tranco e igual a 30 ou 60 FPS (antes
 ## ia atrás da última posição com dt * 10). Sem "v": só corrige
 const PREV_AVANCO := 0.08       # s à frente do último estado sem "ms" (versão antiga); antes valia para todos
-const PREV_MAX := 0.25          # s depois do último estado, no máximo
-const CORR := 10.0              # 1/s: a diferença cai ~63% em 0,1 s
+const PREV_MAX := 0.38          # s depois do último estado, no máximo (versão nova: 0,3 s além da idade; antes 0,25)
+const CORR := 14.0              # 1/s: a diferença cai ~75% em 0,1 s (antes 10: ~63%)
+const GIRO_MAX := 6.0           # rad/s: giro mais rápido que isso conta como 6 (_tp_peer)
+const GIRO_AV := 0.5            # rad (~30 graus) à frente do último "r", no máximo (_mover)
 func _mover(e: Dictionary, dt: float, now: int) -> void:
 	var v: Vector3 = Vector3.ZERO if e.dead else e.get("vel", Vector3.ZERO)
 	if bool(e.get("dr_lq", false)):
@@ -613,14 +639,20 @@ func _mover(e: Dictionary, dt: float, now: int) -> void:
 		p += v * dt                                 # anda junto com a conta (correndo, o boneco não fica para trás)
 	var k := 1.0 - exp(-CORR * dt)
 	e.pos = p.lerp((e.tpos as Vector3) + v * clampf(a, 0.0, fim), k)
-	e.rot = lerp_angle(float(e.rot), float(e.trot), k)
+	# virando: fica à frente do último "r" pela taxa de giro (dr_w) vezes a idade, até GIRO_AV; parou de virar, volta
+	# aos poucos (antes ia atrás do último "r": o corpo e a mira do boneco viravam ~0,3 s depois)
+	var g := 0.0 if e.dead else clampf(float(e.get("dr_w", 0.0)) * minf(a, av + 0.1), -GIRO_AV, GIRO_AV)
+	e.rot = lerp_angle(float(e.rot), float(e.trot) + g, k)
 
 ## idade do estado ao chegar (dr_av, s) sem acertar relógio: "ms" é o relógio dele e a chegada é o meu, então
 ## chegada - ms = diferença dos relógios + o caminho. A menor dos últimos 4 a 8 s é a diferença + o caminho mais
 ## curto: o que passar dela é a demora a mais deste estado (dr_j guarda a maior recente, para _janela). Mais o
 ## caminho mais curto (_ida). No máximo AV_MAX: adiantar demais erra feio quando ele para ou vira
 const IDADE_BALDE := 4000       # ms de cada balde (a menor vale de 4 a 8 s: a rota muda)
-const AV_MAX := 0.2             # s à frente do último estado, no máximo
+const AV_MAX := 0.35            # s à frente do último estado, no máximo (antes 0,2: a 230-310 ms ficava ~80 ms atrás)
+const VAIVEM_AV := 0.2          # s: no vaivém (A-D-A-D) adianta no máximo isso (_tp_peer)
+const VAIVEM_MS := 1000         # ms depois da última virada para o lado contrário
+const VAIVEM_JANELA := 600      # ms: andar para o lado contrário até isso depois do último andar é vaivém
 const ECO_PADRAO := 100         # ms de volta pelo servidor enquanto não medi a minha
 const ACERTO_VELHO := 1500      # ms sem estado: o boneco não leva mais tiro (br_net/contra_net; antes 3,5 s)
 func _idade(e: Dictionary, ms: int, ms0: int) -> void:
@@ -651,6 +683,22 @@ func _ida(e: Dictionary) -> int:
 	if ele < 0:
 		ele = eu
 	return clampi(int(float(eu + ele) * 0.5), 20, 400)
+
+## idade do pacote dos bots ao chegar (bots.gd adianta as marionetes andando): a conta do _idade no relógio do dono
+## ("_ts" da assinatura) com a volta dele pelo servidor ("eo" do estado dele). Dono novo: recomeça a conta e o
+## primeiro pacote dele não dá velocidade (-1: o relógio é outro)
+var _bt := {}                   # conta da idade do pacote dos bots (_idade) e de quem é ("h")
+func _bot_ts(hh: String, d: Dictionary) -> int:
+	var novo := hh != String(_bt.get("h", ""))
+	if novo:
+		_bt = {"h": hh}
+	var he = bots.remote_player.call(hh) if bots.remote_player.is_valid() else null
+	if he is Dictionary and (he as Dictionary).has("dr_eo"):
+		_bt["dr_eo"] = int((he as Dictionary).get("dr_eo", -1))
+	var ts := int(_num(d.get("_ts"), -1.0))
+	_idade(_bt, ts, int(_bt.get("ms", -1)))
+	_bt["ms"] = ts
+	return -1 if novo else ts
 
 ## até onde o boneco anda na conta sem entrar na parede (dr_lim: s depois do estado). Um raio na altura do peito, na
 ## direção em que ele anda, quando chega estado novo andando (_mover: um por boneco por quadro, no máximo). Rampa e
@@ -731,8 +779,8 @@ func _peer_state(pid: String, m: Dictionary) -> void:
 		e.anim = anim
 		(e.ap as AnimationPlayer).play(anim, 0.2)
 	# arma na mão (com a skin, gun_skin.gd) ou granada; levantada (mirando/atirando) e o ângulo da mira
-	e["aim"] = int(m.get("ai", 0)) == 1
-	e["pt"] = float(m.get("pt", 0.0))
+	e["aim"] = int(_num(m.get("ai"), 0.0)) == 1
+	e["pt"] = _num(m.get("pt"), 0.0)                # dado da rede: nulo ou lista não fecha o jogo (_num)
 	var gun0 = (e.hand as MeshInstance3D).mesh if e.get("hand") else null
 	RA.set_gun(e, String(m.get("w", "")), String(m.get("ws", "")), String(m.get("g", "")))
 	if e.get("hand") and (e.hand as MeshInstance3D).mesh != gun0:
@@ -1059,9 +1107,11 @@ func _kit_peer(e: Dictionary, dt: float, show: bool) -> void:
 ## (parou, virou, desviou) ou a pose (agachou, deitou, caiu, morreu, entrou ou saiu do veículo, o jogo me mudou de
 ## lugar). Pelo menos ENVIO_MIN_MS entre dois e a conta do tempo continua (_send_t): a média fica 10x por segundo e 1
 ## em cada 5 assinado, como antes
-const ENVIO_ANTES := 0.05       # s desde o último: antes disso espera
-const ENVIO_MIN_MS := 50        # ms entre dois estados, no mínimo
-const MUDOU_V := 2.5            # m/s de diferença na velocidade a pé para mandar antes
+const ENVIO_ANTES := 0.03       # s desde o último: antes disso espera (antes 0,05)
+const ENVIO_MIN_MS := 30        # ms entre dois estados, no mínimo (antes 50)
+const MUDOU_V := 2.5            # m/s de diferença na velocidade a pé para mandar antes, no máximo
+const MUDOU_PARTE := 0.35       # da velocidade (a maior das duas): parar ou virar ~20 graus já conta, mesmo devagar
+const MUDOU_MIN := 0.5          # m/s de diferença, no mínimo (o passo não fica mandando à toa)
 var _v_env := Vector3.ZERO      # velocidade a pé no último estado mandado
 var _sig := 0                   # pose no último estado mandado (_sig_me)
 var _env_ms := 0                # quando mandei o último (ms)
@@ -1070,7 +1120,9 @@ var _vs_env := 0.0              # subida entre os dois últimos estados (m/s; es
 func _mudou() -> bool:
 	if not is_instance_valid(player):
 		return false
-	return _sig_me() != _sig or _vel_me().distance_to(_v_env) > MUDOU_V
+	var pv := _vel_me()
+	var lim := clampf(maxf(pv.length(), _v_env.length()) * MUDOU_PARTE, MUDOU_MIN, MUDOU_V)
+	return _sig_me() != _sig or pv.distance_to(_v_env) > lim     # antes só 2,5 m/s: andando ou mirando, parar não contava
 
 ## velocidade a pé no chão (o que vai em "v"): zero no ar, no veículo, atropelado, pulando muro, morto ou quase parado
 func _vel_me() -> Vector3:
@@ -1080,10 +1132,15 @@ func _vel_me() -> Vector3:
 		return Vector3(pv.x, 0.0, pv.z)
 	return Vector3.ZERO
 
-## pose que o boneco dos outros mostra (agachado/deitado, avião/paraquedas, caído, morto, veículo, mudado de lugar)
+## pose que o boneco dos outros mostra (agachado/deitado, avião/paraquedas, caído, morto, veículo, arma levantada,
+## mudado de lugar)
 func _sig_me() -> int:
 	return int(player.stance) + 4 * int(player.air) + 16 * int(player.downed) + 32 * int(player.dead) \
-			+ 64 * int(player.veh != null) + 128 * int(_num(player.get("tp_n"), 0.0))
+			+ 64 * int(player.veh != null) + 128 * int(_mirando()) + 256 * int(_num(player.get("tp_n"), 0.0))
+
+## arma levantada (o "ai" do estado): levantou ou baixou, manda já (o boneco dos outros levanta a arma antes)
+func _mirando() -> bool:
+	return is_instance_valid(gun) and _num(gun.get("aim_w"), 0.0) > 0.5
 
 ## subida andando no chão (m/s), para quem recebe subir o boneco junto (_mover). Rampa: pela inclinação do chão.
 ## Escada (degraus planos): pelo quanto subi entre os estados, só se subiu (ou desceu) nos dois últimos (um degrau só,
@@ -1179,6 +1236,8 @@ func _send_me() -> void:
 			st["vy"] = snappedf(vy, 0.01)           # rampa ou escada: quem recebe sobe o boneco junto
 	if _eco_ms >= 0:
 		st["eo"] = _eco_ms                          # minha volta pelo servidor: quem recebe acerta o adiantamento
+	if _st_n % 10 == 0:
+		st["av"] = int(AV_MAX * 1000.0)             # até quanto adianto os bonecos (ms, 1x por segundo): _janela de quem recebe
 	_v_env = pv
 	_sig = _sig_me()
 	_env_ms = Time.get_ticks_msec()
@@ -1208,8 +1267,6 @@ func _pvp_add(pid: String, amount: float, head: bool, wid: String) -> void:
 	if not VIGIA.meu_tiro_ok(wid, amount):
 		_me_banir("dano")
 		return
-	if vigia:
-		vigia.meu_dano(pid, amount)
 	if _pvp.is_empty():
 		_flush_pvp.call_deferred()
 	var key := pid + "\n" + wid
@@ -1224,6 +1281,12 @@ func _pvp_add(pid: String, amount: float, head: bool, wid: String) -> void:
 		_manda_pvp(pid, wid, l, so)
 	else:
 		_pvp[key] = l
+
+## gun.gd chama logo depois dos chumbos de um tiro de escopeta: o aviso sai neste quadro. Pelo fim do quadro
+## (call_deferred) a assinatura só ficava pronta depois do desenho e o aviso saía no quadro seguinte
+func pvp_ja() -> void:
+	if not _pvp.is_empty():
+		_flush_pvp()
 
 func _flush_pvp() -> void:
 	var p := _pvp
@@ -1241,32 +1304,106 @@ func _manda_pvp(pid: String, wid: String, l: Array, so = null) -> void:
 		hd = hd or bool(it[1])
 	var p: Vector3 = player.global_position
 	var d := {"k": "pvp", "to": pid, "d": snappedf(tot, 0.01), "h": hd, "by": "%s|%s" % [Game.profile.name, wid],
-		"sx": snappedf(p.x, 0.01), "sy": snappedf(p.y + 1.4, 0.01), "sz": snappedf(p.z, 0.01)}
-	if so is Vector3 and (so as Vector3).distance_to(p + Vector3(0, 1.4, 0)) < 3.0:
+		"sx": snappedf(p.x, 0.01), "sy": snappedf(p.y + 1.4, 0.01), "sz": snappedf(p.z, 0.01), "vx": 1}
+	# "vx": eu conheço o "pvx" (quem eu acertei avisa o tiro que recusou e a minha vigia desconta): ele não usa o
+	# VETO_TETO comigo. Sniper: "o" é de onde a bala saiu (gun.gd _bullet_seg) e eu ando enquanto ela voa (VETO_O_VOO)
+	if so is Vector3 and (so as Vector3).distance_to(p + Vector3(0, 1.4, 0)) < (VETO_O_VOO if VIGIA.voo(wid) > 0.0 else 3.0):
 		d["o"] = [snappedf(so.x, 0.01), snappedf(so.y, 0.01), snappedf(so.z, 0.01)]   # de onde a bala saiu (_escondido)
 	if l.size() > 1:
 		d["l"] = l                                  # cada chumbo (dano, cabeça): "d" e "h" ficam para versões antigas
 	_ev(d)
+	if vigia:
+		# conta do "imortal" (vigia_partida.gd meu_dano): o número deste aviso (o "pvx" dele volta com ele) e de onde
+		# ele confere se eu o via (as origens do _escondido dele; a da arma só bem perto do corpo, sem o arco da
+		# sniper: com menos origens tapa mais, nunca menos)
+		var o0 := Vector3(float(d.sx), float(d.sy), float(d.sz))
+		var og: Array = [o0, o0 + Vector3(0, 0.35, 0)]
+		var ox = d.get("o")
+		if ox is Array:
+			var sv := Vector3(float(ox[0]), float(ox[1]), float(ox[2]))
+			if sv.distance_to(o0) < 2.9:
+				og.append(sv)
+		vigia.meu_dano(pid, tot, int(d.get("_q", -1)), og)
 
 ## um inimigo de verdade me acertou (br_net / contra_net): a vigia confere antes; vale chumbo por chumbo. Se no meu
-## aparelho eu já estava atrás da parede quando ele atirou (ele via o meu boneco atrasado), não vale (_escondido)
+## aparelho eu já estava atrás da parede quando ele atirou (ele via o meu boneco atrasado), não vale (_escondido).
+## true = vale já (quem chamou aplica: _pvp_vale); a conferência que não coube nos raios deste quadro fica na fila
+## (_veto_fila) e, se valer, é aplicada no começo do próximo quadro
 func _pvp_ok(d: Dictionary) -> bool:
-	return not player.dead and (vigia == null or vigia.tiro(String(d.get("from", "")), d, _raw)) and not _escondido(d)
+	if player.dead or not (vigia == null or vigia.tiro(String(d.get("from", "")), d, _raw)):
+		return false
+	return _veto_ou_fila(d)
+
+## o tiro de um inimigo de verdade valeu: se eu cair disso, ele fica com o abate
+func _pvp_vale(d: Dictionary) -> void:
+	player.killer = String(d.get("by", ""))
+	abate_acerto(String(d.get("from", "")), String(d.get("by", "")), _pvp_cabeca(d))
+	_pvp_aplica(d)
+
+## o tiro de um bot valeu ("hit")
+func _hit_aplica(d: Dictionary) -> void:
+	player.bot_ms = Time.get_ticks_msec()  # o último golpe foi de um bot: nenhum jogador fica com este abate
+	player.killer = String(d.get("by", ""))
+	if d.has("sx"):
+		player.mark_hit(Vector3(_num(d.get("sx"), 0.0), _num(d.get("sy"), 0.0), _num(d.get("sz"), 0.0)))
+	var hd = d.get("h")
+	player.hurt(_num(d.get("d"), 0.0), hd is bool and hd)
+
+## confere o tiro (_escondido): true = vale já. Acabaram os raios deste quadro: vai para a fila e é conferido no
+## começo do próximo (antes valia sem conferir). Com fila, o novo entra atrás dela (a ordem dos tiros fica a mesma)
+func _veto_ou_fila(d: Dictionary) -> bool:
+	if _veto_fila.is_empty():
+		var r := _escondido(d)
+		if r >= 0:
+			return r == 0
+	_veto_fila.append([d, Time.get_ticks_msec()])
+	return false
+
+## começo do quadro (_ler_rede): a fila com a conta de raios nova, na ordem de chegada. A janela de cada um termina
+## na hora em que ele chegou. O que não couber espera o próximo quadro
+func _veto_fila_tick() -> void:
+	while not _veto_fila.is_empty():
+		if not is_instance_valid(player) or player.dead:
+			_veto_fila.clear()
+			return
+		var it: Array = _veto_fila[0]
+		var r := _escondido(it[0], int(it[1]))
+		if r < 0:
+			return
+		_veto_fila.pop_front()
+		if r == 0:
+			if String((it[0] as Dictionary).get("k", "")) == "hit":
+				_hit_aplica(it[0])
+			else:
+				_pvp_vale(it[0])
 
 # ---------------- tiro em quem já estava escondido ----------------
 ## Quem atira acerta o boneco que ele vê (atrasado pela internet) e o aviso ainda leva um tempo para chegar aqui.
-## Se NENHUMA das minhas posições desde _janela atrás (o tempo do aviso dele chegar, com folga) dava para ver de onde ele
-## estava, no meu aparelho eu já estava atrás da parede quando ele atirou: o tiro (dele ou de um bot) não vale.
-## Na dúvida vale: sniper (a bala voa), perto (soco), longe, veículo, no ar, atropelado, pulando muro, poses que não
-## cobrem a janela, conta demais no mesmo quadro e mais de VETO_TETO barrado do mesmo atirador em 10 s (a vigia
-## dele conta "imortal" pelo dano que mandou: com o teto a minha vida sempre desce e ela não me acusa à toa)
-const VETO_MS := 200            # ms: janela mínima (_janela; antes era a de todos, fixa)
-const VETO_TETO := 200.0        # dano barrado por atirador em 10 s, no máximo (colete nv3 segura 55%)
+## Se NENHUMA das minhas posições desde _janela atrás (o tempo do aviso dele chegar, com folga, até VETO_MAX) dava para
+## ver de onde ele estava, no meu aparelho eu já estava atrás da parede quando ele atirou: o tiro (dele ou de um bot)
+## não vale. Sniper também: o aviso sai quando a bala bate (gun.gd _bullet_seg) e traz de onde ela saiu ("o"; o arco
+## dela passa por cima da reta). Na dúvida vale: perto demais (VETO_PERTO), longe, veículo, no ar, atropelado, pulando
+## muro, poses que não cobrem a janela, sniper sem "o" (versão antiga). Acabaram os raios do quadro: a conferência
+## fica para o começo do próximo (_veto_fila), nunca vale só por isso. VETO_TETO só para quem atira com versão antiga
+## (sem "vx"): a vigia dele conta "imortal" pelo dano que mandou e não sabe que eu recusei. Com "vx" eu aviso o que
+## recusei ("pvx", assinado) e a vigia dele desconta: sem teto
+const VETO_MS := 120            # ms: janela mínima (internet boa); o tiro de bot usa só ela (antes 200 para todos)
+const VETO_TETO := 200.0        # dano barrado em 10 s de um atirador de versão antiga (sem "vx"), no máximo
+const VETO_PERTO := 2.0         # m: do ponto do aviso até os meus pés; mais perto, vale (antes 4: quina a 3 m valia)
+const VETO_O_VOO := 6.0         # m: sniper: de onde a bala saiu até onde ele estava quando ela bateu (ele anda no voo)
+const VETO_ARCO_G := 18.0       # m/s²: queda da bala da sniper (= gun.gd BALA_G)
+const VETO_MESMO := 0.5         # m: mesmo atirador no mesmo quadro com as origens até isso: a mesma resposta (_veto_vc)
 var _poses: Array = []          # onde eu estive: [ms, pés, topo da cápsula, livre (veículo, ar, atropelado, muro)]
-var _veto := {}                 # id de quem atirou -> [[ms, dano barrado], ...]
+var _veto := {}                 # id de quem atirou (versão antiga) -> [[ms, dano barrado], ...]
 var _veto_n := 0                # raios neste quadro (_tapado; no máximo VETO_RAIOS)
-var _veto_c := 0                # conferências de tiro neste quadro (no máximo 2)
 var _veto_f := -1               # quadro da conta (_veto_quadro)
+var _veto_falta := false        # acabaram os raios no meio da conferência (_tapado)
+var _veto_fila: Array = []      # tiros esperando raios: [[aviso, ms da chegada], ...] (_veto_fila_tick)
+var _veto_vc := {}              # resposta deste quadro: "k|id" -> [ini, origens, resposta, poses, eu] (rajada junta)
+var _pvx := {}                  # tiros que recusei e ainda não avisei, por atirador (_pvx_add): id -> {q, d, t, jn, pp}
+var _pvx_ms := 0                # quando entrou o primeiro deles (_pvx_tick)
+const PVX_LOTE := 150           # ms: as recusas juntam num aviso só (arma rápida: ~17 por segundo virariam 17 assinaturas;
+                                # a vigia de quem atirou espera 2,5 s pelo aviso: vigia_partida.gd PVX_ESPERA)
 var vetos := 0                  # tiros barrados (testes)
 func _pose_grava() -> void:
 	if not is_instance_valid(player) or not (player as Node3D).is_inside_tree():
@@ -1287,98 +1424,201 @@ func _livre() -> bool:
 
 ## janela do tiro escondido (ms, _escondido): o aviso dele leva o caminho mais curto (_ida) mais a demora a mais que os
 ## estados dele andam tendo (dr_j) para chegar aqui; e o boneco que ele via de mim só estava adiantado até onde a conta
-## dele cobre (AV_MAX nas versões que mandam "eo"; PREV_AVANCO nas antigas): o resto do atraso também entra. Mais a
-## folga dos quadros e da assinatura. Entre VETO_MS e VETO_MAX (antes fixa em VETO_MS: recusava tiro certo com
-## internet lenta)
+## dele cobre (o "av" que ele manda; 0,2 s nas que só mandam "eo"; PREV_AVANCO nas antigas): o resto do atraso entra. Mais a
+## folga dos quadros e da assinatura. Entre VETO_MS e VETO_MAX. Do Brasil até o servidor a conta passa de 400 ms e a
+## janela fica no teto: VETO_MAX é o quanto o tiro pode chegar atrasado. O que chega mais de VETO_MAX depois de eu
+## ficar atrás da parede não vale; quem atira perde só o fim de cada vez que me via (com 250 a 350 ms de atraso, os
+## últimos 50 a 150 ms). Antes 400: tiro chegando até ~450 ms depois de eu estar escondido ainda valia
 const VETO_FOLGA := 100         # ms: quadros dos dois aparelhos e a assinatura
 const VETO_JIT := 150           # ms de demora a mais (dr_j), no máximo
-const VETO_MAX := 400           # ms: janela máxima (mais que isso, na dúvida vale)
-const VETO_LONGE := 300.0       # m: mais longe que isso, vale (antes 150)
+const VETO_MAX := 200           # ms: janela máxima
+const VETO_LONGE := 410.0       # m: mais longe que isso, vale (antes 300: de 300 a 400 m o tiro reto ainda acerta e ninguém conferia)
 const VETO_PASSO := 0.05        # m: pose que mexeu menos que isso desde a última conferida não precisa de raio
 const VETO_RAIOS := 300         # raios por quadro, no máximo (_tapado: celular fraco)
 const VETO_RESERVA := 150       # deles, guardados para _escondido (a vigia confere antes: escondido_longo)
 const TAPA_PASSOS := 4          # quantas coisas que não tapam (porta, veículo, bot, escudo) o raio atravessa
+const AV_EO := 200              # ms: o AV_MAX das versões que mandam "eo" e não mandam "av"
 func _janela(se: Dictionary) -> int:
 	var ida := _ida(se) + mini(int(se.get("dr_j", 0)), VETO_JIT)
-	var cobre: int = int(AV_MAX * 1000.0) if int(se.get("dr_eo", -1)) >= 0 else int(PREV_AVANCO * 1000.0)
+	var cobre: int = int(PREV_AVANCO * 1000.0)      # versão antiga (sem "eo")
+	if int(se.get("dr_cb", -1)) >= 0:
+		cobre = int(se.get("dr_cb", -1))             # "av": até quanto a conta dele adianta o meu boneco
+	elif int(se.get("dr_eo", -1)) >= 0:
+		cobre = AV_EO                                # manda "eo" e não "av": adiantava até 0,2 s
 	return clampi(ida + maxi(ida - cobre, 0) + VETO_FOLGA, VETO_MS, VETO_MAX)
 
-## a conta dos raios e das conferências é por quadro (a rede agora também é lida no começo do quadro, antes de
-## _pose_grava: zerar lá dava conta nova no meio do quadro)
+## a conta dos raios (e a resposta de cada atirador, _veto_vc) é por quadro (a rede agora também é lida no começo do
+## quadro, antes de _pose_grava: zerar lá dava conta nova no meio do quadro)
 func _veto_quadro() -> void:
 	var f := Engine.get_process_frames()
 	if f != _veto_f:
 		_veto_f = f
 		_veto_n = 0
-		_veto_c = 0
+		_veto_vc.clear()
 
-func _escondido(d: Dictionary) -> bool:
+## 1 = eu já estava escondido (não vale), 0 = vale, -1 = acabaram os raios deste quadro (a fila confere no próximo).
+## chegou: hora em que o aviso chegou (da fila: a janela termina na chegada, não na hora da conferência)
+func _escondido(d: Dictionary, chegou := -1) -> int:
 	if not d.has("sx") or _poses.is_empty() or not is_instance_valid(player) or not (player as Node3D).is_inside_tree() \
 			or _livre():
-		return false
-	if VIGIA.voo(VIGIA.arma_de(String(d.get("by", "")))) > 0.0:
-		return false                                # sniper: a bala voa (o acerto chega depois)
+		return 0
 	var from := String(d.get("from", ""))
+	var kk := String(d.get("k", ""))
+	var pvp := kk == "pvp"
 	var se: Dictionary = peers.get(from, {})
 	var f = get("foes")
 	if f is Dictionary and (f as Dictionary).has(from):
 		se = (f as Dictionary)[from]
-	if String(d.get("k", "")) == "pvp" and int(se.get("vh", -1)) >= 0:
-		return false                                # atirou de dentro de um veículo
+	if pvp and int(se.get("vh", -1)) >= 0:
+		return 0                                    # atirou de dentro de um veículo
 	var o := Vector3(_num(d.get("sx"), 0.0), _num(d.get("sy"), 0.0), _num(d.get("sz"), 0.0))
 	var mp: Vector3 = (player as Node3D).global_position
 	var dist := o.distance_to(mp)
-	if dist < 4.0 or dist > VETO_LONGE:
-		return false
+	if dist < VETO_PERTO or dist > VETO_LONGE:
+		return 0
+	# sniper de jogador (o tiro do bot é reto): a bala voa e cai. Sem de onde ela saiu ("o"), na dúvida vale
+	var vel := 0.0
+	if pvp:
+		var wd: Dictionary = DZItems.WEAPONS.get(VIGIA.arma_de(String(d.get("by", ""))), {})
+		vel = float(wd.get("VEL", 0.0))
 	var origens: Array = [o, o + Vector3(0, 0.35, 0)]
 	var so = d.get("o")
 	if so is Array and (so as Array).size() >= 3:
 		var sv := Vector3(_num(so[0], o.x), _num(so[1], o.y), _num(so[2], o.z))
-		if sv.distance_to(o) < 3.0:
+		if sv.distance_to(o) < (VETO_O_VOO if vel > 0.0 else 3.0):
 			origens.append(sv)                      # de onde a bala saiu (espiando na quina, a arma vê e o corpo não)
-	var now := Time.get_ticks_msec()
-	var ini := now - _janela(se)
+			if vel > 0.0:
+				var t := sv.distance_to(mp) / vel
+				origens.append(sv + Vector3(0, VETO_ARCO_G * t * t * 0.25, 0))   # o arco passa por cima da reta
+	if vel > 0.0 and origens.size() < 4:
+		return 0
+	var now: int = chegou if chegou >= 0 else Time.get_ticks_msec()
+	var jn: int = _janela(se) if pvp else VETO_MS   # bot: só a janela mínima (ele não precisa de folga)
+	var ini := now - jn
 	if int((_poses[0] as Array)[0]) > ini:
-		return false                                # não sei onde eu estava no começo da janela
+		return 0                                    # não sei onde eu estava no começo da janela
 	var dano := 0.0
-	for it in VIGIA.acertos(d):
-		dano += float(it[0])
+	if pvp:                                         # (a vigia já conferiu os chumbos; bot: só o "d", e não precisa)
+		for it in VIGIA.acertos(d):
+			dano += float(it[0])
+	var velho := pvp and _num(d.get("vx"), 0.0) < 1.0
 	var l: Array = []
-	var barrado := 0.0
-	for x in _veto.get(from, []):
-		if now - int(x[0]) < 10000:
-			l.append(x)
-			barrado += float(x[1])
-	_veto[from] = l
+	if velho:                                       # versão antiga: no máximo VETO_TETO barrado dele em 10 s
+		var barrado := 0.0
+		for x in _veto.get(from, []):
+			if now - int(x[0]) < 10000:
+				l.append(x)
+				barrado += float(x[1])
+		_veto[from] = l
+		if barrado + dano > VETO_TETO:
+			return 0
 	_veto_quadro()
-	if barrado + dano > VETO_TETO or _veto_c >= 2 or _veto_n >= VETO_RAIOS:
-		return false
-	_veto_c += 1
+	var cheia := _veto_n == 0
+	var r := 0
+	var pp: Array = []
+	var ck := kk + "|" + from
+	var vc: Array = _veto_vc.get(ck, [])
+	if vc.size() >= 5 and absi(int(vc[0]) - ini) <= 20 and _mesmas(vc[1], origens) and mp.distance_to(vc[4]) <= VETO_MESMO:
+		r = int(vc[2])                              # rajada que chegou junta: o mesmo atirador do mesmo lugar
+		pp = vc[3]
+	else:
+		r = _veto_raios(origens, mp, ini, pp)
+		if r < 0:
+			if not cheia:
+				return -1
+			r = 1                                   # nem com os raios do quadro inteiro: todos deram na parede
+		_veto_vc[ck] = [ini, origens, r, pp, mp]
+	if r == 0:
+		return 0
+	if velho:
+		l.append([now, dano])
+	elif pvp:
+		_pvx_add(from, d, dano, now, jn, pp)
+	vetos += 1
+	return 1
+
+## os raios do _escondido: a minha pose de agora e as da janela, da mais nova para a mais velha (pose que quase não
+## mexeu desde a última conferida não precisa de raio de novo: parado atrás da parede, 2 conferências em vez de 10).
+## A do começo da janela fica entre as duas poses em volta dele (antes valia a mais velha inteira: até ~70 ms a mais).
+## 1 = nenhuma dava para ver, 0 = alguma dava, -1 = acabaram os raios. pp recebe as poses conferidas (vão no "pvx")
+func _veto_raios(origens: Array, mp: Vector3, ini: int, pp: Array) -> int:
 	var space := (player as Node3D).get_world_3d().direct_space_state
 	var ex: Array[RID] = []
 	ex.append((player as CollisionObject3D).get_rid())
+	_veto_falta = false
 	var ult := mp
 	var topo := _meu_topo()
+	pp.append(_pose_pvx(mp, topo))
 	if _me_ve(space, ex, origens, mp, topo):
-		return false
-	# da mais nova para a mais velha: pose que quase não mexeu desde a última conferida não precisa de raio de novo
-	# (parado atrás da parede: 2 conferências em vez de 10); a do começo da janela sempre
+		return -1 if _veto_falta else 0
 	for i in range(_poses.size() - 1, -1, -1):
 		var ps: Array = _poses[i]
 		if bool(ps[3]):
-			return false
-		var pp: Vector3 = ps[1]
+			return 0
+		var pq: Vector3 = ps[1]
+		var tq := float(ps[2])
 		var borda := int(ps[0]) <= ini
-		if borda or pp.distance_to(ult) > VETO_PASSO or absf(float(ps[2]) - topo) > 0.01:
-			if _me_ve(space, ex, origens, pp, float(ps[2])):
-				return false
-			ult = pp
-			topo = float(ps[2])
+		if borda and i + 1 < _poses.size():
+			var nx: Array = _poses[i + 1]
+			var nq: Vector3 = nx[1]
+			var t0 := int(ps[0])
+			var t1 := int(nx[0])
+			if t1 > t0:
+				pq = pq.lerp(nq, clampf(float(ini - t0) / float(t1 - t0), 0.0, 1.0))
+			tq = maxf(tq, float(nx[2]))
+		if borda or pq.distance_to(ult) > VETO_PASSO or absf(tq - topo) > 0.01:
+			if pp.size() < 8:
+				pp.append(_pose_pvx(pq, tq))
+			if _me_ve(space, ex, origens, pq, tq):
+				return -1 if _veto_falta else 0
+			ult = pq
+			topo = tq
 		if borda:
 			break
-	l.append([now, dano])
-	vetos += 1
+	return 1
+
+## as origens de dois avisos são as mesmas (cada uma até VETO_MESMO da outra)?
+static func _mesmas(a: Array, b: Array) -> bool:
+	if a.size() != b.size():
+		return false
+	for i in a.size():
+		var va: Vector3 = a[i]
+		var vb: Vector3 = b[i]
+		if va.distance_to(vb) > VETO_MESMO:
+			return false
 	return true
+
+static func _pose_pvx(p: Vector3, top: float) -> Array:
+	return [snappedf(p.x, 0.01), snappedf(p.y, 0.01), snappedf(p.z, 0.01), snappedf(top, 0.01)]
+
+## recusei o tiro de quem conhece o "pvx" ("vx" no aviso dele): vai para ele num aviso assinado (um por atirador, no fim
+## do quadro) e a vigia dele não conta "imortal" pelo dano que eu recusei. q: os números ("_q") dos avisos dele que
+## recusei, d: o dano somado, t: o meu relógio (o mesmo do "_ts") no fim da janela, jn: a janela (ms), pp: as minhas
+## poses conferidas ([x, y, z, topo da cápsula], a de agora primeiro): ele pode conferir com os raios dele
+func _pvx_add(from: String, d: Dictionary, dano: float, now: int, jn: int, pp: Array) -> void:
+	if mq == null or from == "":
+		return
+	if _pvx.is_empty():
+		_pvx_ms = now
+	var x: Dictionary = _pvx.get(from, {"q": [], "d": 0.0})
+	(x.q as Array).append(int(_num(d.get("_q"), -1.0)))
+	x.d = snappedf(float(x.d) + dano, 0.01)
+	x.t = _t0 + now - _t0_ms
+	x.jn = jn
+	x.pp = pp
+	_pvx[from] = x
+
+## começo do quadro (_ler_rede): o lote de recusas fecha PVX_LOTE depois da primeira
+func _pvx_tick() -> void:
+	if not _pvx.is_empty() and Time.get_ticks_msec() - _pvx_ms >= PVX_LOTE:
+		_flush_pvx()
+
+func _flush_pvx() -> void:
+	var p := _pvx
+	_pvx = {}
+	for id in p:
+		var x: Dictionary = p[id]
+		_ev({"k": "pvx", "to": String(id), "q": x.q, "d": x.d, "t": x.t, "jn": x.jn, "pp": x.pp})
 
 ## dá para me ver de algum ponto de origens (o ponto do aviso, 35 cm acima dele, porque a arma de quem está em pé sai
 ## mais alto, e de onde a bala saiu, quando vem) com os pés em b e a cápsula com topo top? Cabeça, peito, os dois lados
@@ -1425,11 +1665,31 @@ func escondido_longo(o: Vector3) -> bool:
 			break
 	return true
 
+## para a vigia (vigia_partida.gd _recusa_ok): dava para ver alguém com os pés em b e a cápsula com topo top de algum
+## ponto de origens? A mesma conta do _escondido (_me_ve, _tapado), feita daqui. 1 = via, 0 = tapado, -1 = sem raios
+## neste quadro (a vigia tenta de novo na próxima amostra). Só usa os raios fora da reserva do _escondido (como
+## escondido_longo); acabou o raio no meio da conta: -1, nunca "via" só por isso
+func ve_de(origens: Array, b: Vector3, top: float) -> int:
+	if origens.is_empty() or not is_instance_valid(player) or not (player as Node3D).is_inside_tree():
+		return -1
+	_veto_quadro()
+	if _veto_n >= VETO_RAIOS - VETO_RESERVA:
+		return -1
+	var space := (player as Node3D).get_world_3d().direct_space_state
+	var ex: Array[RID] = []
+	ex.append((player as CollisionObject3D).get_rid())
+	_veto_falta = false
+	var v := _me_ve(space, ex, origens, b, top, VETO_RAIOS - VETO_RESERVA)
+	if _veto_falta:
+		_veto_falta = false
+		return -1
+	return 1 if v else 0
+
 ## o caminho de o até a está tapado por algo igual nos dois aparelhos? Parede, chão e muro (corpo parado) e tronco de
 ## árvore (corpo só do servidor de física: collider nulo) tapam. Porta (abre e quebra em cada aparelho), escudo (quebra
 ## em cada aparelho), veículo, bot e o que mexe não: o raio passa e vê o que vem atrás, até TAPA_PASSOS vezes (antes
 ## parava no primeiro: porta aberta na frente da parede = "ele me via"). Cada raio conta no quadro (_veto_n): passou
-## de teto, na dúvida ele me via
+## de teto, "ele me via" e _veto_falta (_escondido confere de novo no próximo quadro; escondido_longo: na dúvida vale)
 func _tapado(space: PhysicsDirectSpaceState3D, ex: Array[RID], o: Vector3, a: Vector3, teto: int) -> bool:
 	var ini := o
 	var dir := (a - o).normalized()
@@ -1437,6 +1697,7 @@ func _tapado(space: PhysicsDirectSpaceState3D, ex: Array[RID], o: Vector3, a: Ve
 	var copia := false
 	for _i in TAPA_PASSOS:
 		if _veto_n >= teto:
+			_veto_falta = true
 			return false
 		_veto_n += 1
 		var q := PhysicsRayQueryParameters3D.create(ini, a)
@@ -1478,7 +1739,7 @@ func _porta(h: Dictionary) -> bool:
 
 func _pvp_aplica(d: Dictionary) -> void:
 	if d.has("sx"):
-		player.mark_hit(Vector3(float(d.sx), float(d.sy), float(d.sz)))
+		player.mark_hit(Vector3(_num(d.get("sx"), 0.0), _num(d.get("sy"), 0.0), _num(d.get("sz"), 0.0)))
 	for it in VIGIA.acertos(d):
 		player.hurt(float(it[0]), bool(it[1]))
 

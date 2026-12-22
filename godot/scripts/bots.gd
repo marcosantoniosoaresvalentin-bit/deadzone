@@ -1695,7 +1695,8 @@ const ST_I := {"plane": 0, "fall": 1, "chute": 2, "ground": 3, "walk": 3, "down"
 const ST_N := ["plane", "fall", "chute", "ground", "down"]
 
 const SALTO_LONGE := 25.0      # (marionetes) pulo maior que isso entre duas mensagens = mudou de lugar: aparece direto
-func apply_snapshot(d: Dictionary, anims: Array) -> void:
+## ts: relógio do dono quando mandou ("_ts"; -1 = não usar); av: idade do pacote ao chegar (s, match_net._bot_ts)
+func apply_snapshot(d: Dictionary, anims: Array, ts: int = -1, av: float = 0.0) -> void:
 	var arr: Array = d.get("b", [])
 	for i in mini(arr.size(), list.size()):
 		var b: Dictionary = list[i]
@@ -1748,6 +1749,7 @@ func apply_snapshot(d: Dictionary, anims: Array) -> void:
 		var ai := int(e[5])
 		if ai >= 0 and ai < anims.size():
 			_anim(b, String(anims[ai]))
+		_prev_bot(b, np, ts, av)
 		var wi := int(e[6])
 		if _wkeys.is_empty():
 			_wkeys = DZItems.WEAPONS.keys()
@@ -1757,6 +1759,56 @@ func apply_snapshot(d: Dictionary, anims: Array) -> void:
 		b["shots"] = int(b.get("shots", 0)) + int(e[11])
 		b.hp = float(e[12])
 		b.dhp = float(e[13])
+
+## marionete andando (_prev_tick): velocidade pela diferença entre os dois últimos pacotes no relógio do dono ("_ts").
+## Só no chão (ou caído) e com animação de passos; parado, no ar, pulo grande ou pacote sem relógio: sem adiantar.
+## Andando perto da câmera, um raio na direção em que ele anda: para antes da parede (como match_net._limite)
+const PREV_ANDA := ["Run", "Walk", "AimWalkF", "AimWalkL", "AimWalkR", "DownCrawl"]
+const PREV_MAIS := 0.35        # s depois do último pacote (vem a cada 0,25 s, mais a demora a mais), no máximo
+const PREV_VEL := 7.0          # m/s: mais que isso não é andando (o dono o mudou de lugar)
+const PREV_LONGE := 120.0      # m da câmera: mais longe não confere a parede (não se vê o detalhe)
+const PREV_CORR := 10.0        # 1/s: a diferença para a conta cai ~63% em 0,1 s
+func _prev_bot(b: Dictionary, np: Vector3, ts: int, av: float) -> void:
+	var t0 := int(b.get("tp_ts", -1))
+	var p0: Vector3 = b.get("tp0", np)
+	b["tp_ts"] = ts
+	b["tp0"] = np
+	b["tp_ms"] = Time.get_ticks_msec()
+	b["tp_av"] = clampf(av, 0.0, 0.5)
+	b["tv"] = Vector3.ZERO
+	b["tp_lim"] = 9.0
+	if ts <= 0 or t0 <= 0 or ts - t0 < 100 or ts - t0 > 600 or not (b.st == "ground" or b.st == "down") \
+			or not PREV_ANDA.has(String(b.anim)):
+		return
+	var v := (np - p0) * (1000.0 / float(ts - t0))
+	var sp := Vector2(v.x, v.z).length()
+	if sp < 0.3 or sp > PREV_VEL:
+		return
+	v.y = clampf(v.y, -sp * 1.2, sp * 1.2)          # rampa ou escada
+	b["tv"] = v
+	if sp < 0.5 or not is_inside_tree():
+		return
+	var cam := get_viewport().get_camera_3d()
+	if cam == null or cam.global_position.distance_to(np) > PREV_LONGE:
+		return
+	var a := np + Vector3(0, 0.9, 0)
+	var h := _ray(a, a + Vector3(v.x, 0.0, v.z) / sp * (sp * (float(b.tp_av) + PREV_MAIS) + 0.35), 1)
+	if h.is_empty() or absf((h.normal as Vector3).y) >= 0.7 or (doors != null and doors.door_of(h) >= 0):
+		return                                     # livre, rampa ou porta (ele abre)
+	b["tp_lim"] = maxf(0.0, ((h.position as Vector3).distance_to(a) - 0.35) / sp)
+
+## marionete: fica à frente do último pacote o quanto ele já tinha de idade ao chegar (tp_av) e anda junto entre um
+## pacote e outro; sem pacote novo, anda mais PREV_MAIS no máximo e espera; parede na frente (tp_lim), para antes. A
+## diferença some aos poucos (antes ia atrás do último pacote com dt * 8: correndo, ~0,5 s e quase 3 m atrás)
+func _prev_tick(b: Dictionary, n: Node3D, dt: float) -> void:
+	var v: Vector3 = b.get("tv", Vector3.ZERO)
+	var av := float(b.get("tp_av", 0.0))
+	var a := float(Time.get_ticks_msec() - int(b.get("tp_ms", 0))) / 1000.0 + av
+	var fim := minf(av + PREV_MAIS, float(b.get("tp_lim", 9.0)))
+	var p := n.global_position
+	if a < fim:
+		p += v * dt
+	n.global_position = p.lerp((b.tp as Vector3) + v * clampf(a, 0.0, fim), 1.0 - exp(-PREV_CORR * dt))
 
 ## este aparelho passa a rodar os bots (quem rodava saiu): continua do último pacote recebido
 func take_over() -> void:
@@ -1802,6 +1854,8 @@ func give_up() -> void:
 		if not b.dead:
 			b["tp"] = (b.n as Node3D).global_position
 			b["tr"] = (b.n as Node3D).rotation.y
+			b["tv"] = Vector3.ZERO                     # sem adiantar até o pacote do dono novo (_prev_bot)
+			b["tp_ts"] = -1
 
 func _puppet_tick(dt: float) -> void:
 	var cam := get_viewport().get_camera_3d()
@@ -1824,7 +1878,7 @@ func _puppet_tick(dt: float) -> void:
 				_anim_rate(b, 1, dt, i, true)       # escondido no avião: esqueleto parado
 			continue
 		var n: Node3D = b.n
-		n.global_position = n.global_position.lerp(b.tp, minf(1.0, dt * 8.0))
+		_prev_tick(b, n, dt)                       # anda junto com a conta (antes ia atrás do último pacote)
 		n.rotation.y = lerp_angle(n.rotation.y, float(b.tr), minf(1.0, dt * 10.0))
 		var dc := n.global_position.distance_to(cp)
 		_faixa_bot(b, dc)

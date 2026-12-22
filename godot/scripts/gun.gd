@@ -1562,6 +1562,13 @@ func _try_fire(W: Dictionary) -> void:
 		dmg *= lerpf(1.0, 0.55, clampf(dist / rng, 0.0, 1.0))
 		var bh: Dictionary = bots.ray_hit(o, d, dist) if bots else {}
 		var nh: Dictionary = net.ray_hit(o, d, dist) if net else {}
+		if not bh.is_empty() and not nh.is_empty():
+			# bot e jogador na mesma linha: só o mais perto leva (como a bala da sniper, _bullet_seg; antes o jogador
+			# atrás do bot levava o tiro)
+			if o.distance_to(bh.point) < o.distance_to(nh.point):
+				nh = {}
+			else:
+				bh = {}
 		var r := _shot_apply(h, lf, bh, nh, p, n, d, dmg, pellets, th, String(w.id))
 		p = r.p
 		if r.hit:
@@ -1573,6 +1580,8 @@ func _try_fire(W: Dictionary) -> void:
 			_tracer(muzzle, p)
 			if net:
 				net.shot(muzzle, p, String(w.id))
+	if pellets > 1 and net and net.has_method("pvp_ja"):
+		net.pvp_ja()                                # os chumbos que acertaram vão já (antes: só no fim do quadro)
 	shots_fired += 1
 	if hit_any:
 		shots_hit += 1
@@ -1792,6 +1801,8 @@ func _bullet_seg(B: Dictionary, a: Vector3, b: Vector3) -> Dictionary:
 		glass.shoot(a, d, dist)
 	var bh: Dictionary = bots.ray_hit(a, d, dist) if bots else {}
 	var nh: Dictionary = net.ray_hit(a, d, dist) if net else {}
+	if not nh.is_empty():
+		net.set("tiro_o", B.o)                      # match_net: o aviso leva de onde a bala saiu ("o"), não o trecho
 	if not bh.is_empty() and not nh.is_empty():
 		if a.distance_to(bh.point) < a.distance_to(nh.point):
 			nh = {}
@@ -3689,14 +3700,15 @@ func _punch_hit_test() -> void:
 	var q := PhysicsRayQueryParameters3D.create(chest, chest + dir * reach)
 	q.exclude = [player.get_rid()]
 	var h := get_world_3d().direct_space_state.intersect_ray(q)
-	var nh: Dictionary = net.ray_hit(chest, dir, reach) if net else {}
+	var alc := reach if h.is_empty() else chest.distance_to(h.position)   # parede (ou porta) na frente: o soco para nela
+	var nh: Dictionary = net.ray_hit(chest, dir, alc) if net else {}
 	if not nh.is_empty():
 		net.damage(nh.id, 14.0, false, "soco")
 		_play(snd2, "soco_corpo", -2.0, randf_range(0.95, 1.05))
 		if hit_cb.is_valid():
 			hit_cb.call(false)
 		return
-	var bh: Dictionary = bots.ray_hit(chest, dir, reach) if bots else {}
+	var bh: Dictionary = bots.ray_hit(chest, dir, alc) if bots else {}
 	if not bh.is_empty():
 		var res: int = bots.damage(bh.bot, 14.0, false)
 		_play(snd2, "soco_corpo", -2.0, randf_range(0.95, 1.05))

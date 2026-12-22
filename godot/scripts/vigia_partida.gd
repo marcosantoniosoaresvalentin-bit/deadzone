@@ -119,18 +119,27 @@ static func arma_de(by: String) -> String:
 	var w := by.get_slice("|", by.get_slice_count("|") - 1)
 	return "soco" if w == "" else w
 
-## acertos de um aviso de tiro: [[dano, cabeça], ...] ("l" = vários chumbos no mesmo quadro)
+## número que veio pela rede: nulo, texto, lista ou infinito = pad (float() e bool() em nulo fecham o APK de lançamento)
+static func numero(x, pad: float) -> float:
+	if x is int:
+		return float(x)
+	if x is float and is_finite(x):
+		return x
+	return pad
+
+## acertos de um aviso de tiro: [[dano, cabeça], ...] ("l" = vários chumbos no mesmo quadro). Dano que não é número
+## vira INF (tiro() recusa: dano impossível); cabeça que não é true/false vira false
 static func acertos(d: Dictionary) -> Array:
 	var l = d.get("l")
 	if l == null:
-		return [[float(d.get("d", 0.0)), bool(d.get("h", false))]]
+		return [[numero(d.get("d", 0.0), INF), d.get("h") is bool and d.get("h")]]
 	var out := []
 	if not (l is Array):
 		return [[INF, false]]
 	for it in l:
 		if not (it is Array) or (it as Array).size() < 2:
 			return [[INF, false]]
-		out.append([float(it[0]), bool(it[1])])
+		out.append([numero(it[0], INF), it[1] is bool and it[1]])
 	return out
 
 ## o meu próprio tiro passou do teto da arma? (valor da arma mexido na memória deste aparelho)
@@ -362,7 +371,7 @@ func tiro(from: String, d: Dictionary, raw: String) -> bool:
 	if not ult.is_empty() and int(ult.air) == 1:
 		_indicio(from, "aviao")
 		return false
-	var sp := Vector3(float(d.get("sx", 0.0)), float(d.get("sy", 1.4)) - 1.4, float(d.get("sz", 0.0)))
+	var sp := Vector3(numero(d.get("sx", 0.0), 0.0), numero(d.get("sy", 1.4), 1.4) - 1.4, numero(d.get("sz", 0.0), 0.0))
 	if not ult.is_empty():
 		var o := _onde(from)
 		var tol := (40.0 if bool(o.mov) else 12.0) + (60.0 if bool(o.mov) else 9.0) * float(o.idade)
@@ -446,12 +455,102 @@ func _parede(o: Vector3, mp: Vector3) -> bool:
 				return false
 	return true
 
-## acertei um inimigo de verdade (conta do "imortal")
-func meu_dano(pid: String, dv: float) -> void:
-	var l: Array = _ficha(pid).dano
-	l.append([_ms(), dv])
+## acertei um inimigo de verdade (conta do "imortal"): [ms, dano, número do meu aviso (-1 = sem), de onde ele confere
+## se me via (match_net._escondido), relógio dele na última amostra assinada que eu tinha, relógio dele na recusa
+## (-1 = não recusou), 0 = falta conferir / 1 = a recusa confere / -1 = não confere, ms que essa amostra já estava
+## aqui]. Sem a chave dele não confiro o aviso de recusa ("pvx"): o tiro fica fora da conta (sem a chave também não
+## tenho as amostras assinadas que a conta pede)
+func meu_dano(pid: String, dv: float, q := -1, og: Array = []) -> void:
+	if q >= 0 and not chaves.has(pid):
+		return
+	var j := _ficha(pid)
+	var am: Array = j.am
+	var ts0 := -1
+	var a := 0
+	if not am.is_empty():
+		ts0 = int((am[-1] as Dictionary).ts)
+		a = maxi(_ms() - int((am[-1] as Dictionary).t), 0)
+	var x := [_ms(), dv, q, og, ts0, -1, 0, a]
+	var l: Array = j.dano
+	l.append(x)
+	var pq: Dictionary = j.get("pq", {})
+	if q >= 0:
+		pq[q] = x
+		j["pq"] = pq
 	if l.size() > 200:
-		l.pop_front()
+		pq.erase(int((l.pop_front() as Array)[2]))
+
+# ---------------- tiro meu que ele recusou atrás da parede ("pvx") ----------------
+## ms: tiro meu só entra na conta do "imortal" depois disso, no meu relógio e no dele (o aviso de recusa dele chegar,
+## também quando os estados e os avisos dele chegam juntos depois da internet dele parada)
+const PVX_ESPERA := 2500
+const PVX_ATRASO := 5000        # ms: a recusa vem até isso depois da última amostra dele que eu tinha (mais a idade dela)
+const PVX_ANTES := 1500         # ms: confere as amostras assinadas dele de PVX_ANTES antes da recusa...
+const PVX_DEPOIS := 1000        # ms: ...até PVX_DEPOIS depois (quem entra atrás da parede costuma ficar lá)
+const PVX_AVISOS := 200         # avisos dele em 2 s, no máximo (~17/s na arma mais rápida: 8 s deles juntos ainda cabem)
+const PVX_TIROS := 128          # tiros num aviso, no máximo (depois da internet parada chegam muitos juntos)
+
+## ele avisou que recusou tiros meus porque já estava atrás da parede (assinado, match_net._pvx_add: "q" os números dos
+## meus avisos, "t" o relógio dele na recusa). Só marca a recusa no tiro: a conta é no "imortal" (_recusa_ok). Sem a
+## assinatura dele, assinatura errada ou repetida: jogado fora (ninguém avisa no lugar dele, e aviso falso não gasta a
+## conta dele). Passou de PVX_AVISOS em 2 s ou de PVX_TIROS num aviso: o resto é jogado fora. Nunca dá ponto
+func recusa(from: String, d: Dictionary, raw: String) -> void:
+	if banidos.has(from) or _critico(from, raw, d) != 1:
+		return
+	var j := _ficha(from)
+	var now := _ms()
+	var rv: Array = j.get("pvx", [])
+	while not rv.is_empty() and now - int(rv[0]) > 2000:
+		rv.pop_front()
+	if rv.size() >= PVX_AVISOS:
+		return
+	rv.append(now)
+	j["pvx"] = rv
+	var l = d.get("q")
+	var rf := numero(d.get("t"), -1.0)
+	if not (l is Array) or rf < 0.0 or rf > 1.0e15:
+		return                                      # (número enorme no int() dá qualquer coisa)
+	var r := int(rf)
+	var pq: Dictionary = j.get("pq", {})
+	for k in mini((l as Array).size(), PVX_TIROS):
+		var x = pq.get(int(numero(l[k], -1.0)))
+		if x is Array and int(x[5]) < 0 and now - int(x[0]) < 8000:
+			x[5] = r
+
+## a recusa confere? 1 = sim (o dano sai da conta do "imortal"), -1 = não (conta), 0 = falta conferir (fica fora da
+## conta por enquanto). Relógio: depois da última amostra dele que eu tinha no tiro e até PVX_ATRASO depois (mais o
+## tempo que ela já estava aqui: estados dele parados). Lugar: as amostras assinadas dele perto da recusa, com a mesma
+## conta dos raios dele (match_net.ve_de, das origens do meu aviso): uma tapada já confere. Só não confere com 2 ou
+## mais que me deixavam ver, uma delas depois da recusa. Só confere com amostra dele de PVX_DEPOIS depois da recusa
+## (antes disso fica fora da conta). Na dúvida confere (sem amostras perto, veículo, no ar): errar aqui tiraria da
+## partida quem só se escondeu
+func _recusa_ok(j: Dictionary, x: Array) -> int:
+	var r := int(x[5])
+	var ts0 := int(x[4])
+	if ts0 >= 0 and (r <= ts0 or r > ts0 + int(x[7]) + PVX_ATRASO):
+		return -1
+	var og: Array = x[3]
+	if og.is_empty() or net == null or not net.has_method("ve_de"):
+		return 1
+	var am: Array = j.am
+	if am.is_empty() or int((am[-1] as Dictionary).ts) < r + PVX_DEPOIS:
+		return 0                                    # ainda vem amostra dele de depois da recusa
+	var viu := 0
+	var depois := false
+	for s in am:
+		if int(s.ts) < r - PVX_ANTES or int(s.ts) > r + PVX_DEPOIS or int(s.vh) >= 0 or int(s.air) != 0 \
+				or bool(s.fl) or bool(s.d):
+			continue
+		var top: float = 0.75 if bool(s.dn) else [1.58, 1.15, 0.45][clampi(int(s.get("st", 0)), 0, 2)]
+		var v := int(net.call("ve_de", og, s.p, top))
+		if v < 0:
+			return 0                                # raios demais neste quadro: confere na próxima amostra
+		if v == 0:
+			return 1
+		viu += 1
+		depois = depois or int(s.ts) >= r
+	return -1 if viu >= 2 and depois else 1
+
 
 # ---------------- estado dos outros (10x por segundo; 1 em cada 5 assinado) ----------------
 ## false = não usar (banido, ou alguém se passando por ele)
@@ -496,10 +595,16 @@ func estado(pid: String, m: Dictionary, raw: String) -> bool:
 	return true
 
 static func _amostra(m: Dictionary) -> Dictionary:
-	return {"ts": int(m.get("_ts", 0)), "p": Vector3(float(m.get("x", 0)), float(m.get("y", 0)), float(m.get("z", 0))),
-		"d": bool(m.get("d", false)), "dn": bool(m.get("dn", false)), "air": int(m.get("air", 0)), "vh": int(m.get("vh", -1)),
-		"fl": bool(m.get("fl", false)), "tp": int(m.get("tp", 0)), "hp": float(m.get("hp", 100)), "dhp": float(m.get("dhp", 0)),
-		"sn": int(m.get("sn", -1)), "nv": int(m.get("nv", 0)) != 0}
+	# o que chegou pela rede é lido com cuidado: float()/int()/bool() em nulo ou lista fecham o APK de lançamento
+	return {"ts": int(numero(m.get("_ts", 0), 0.0)), "p": Vector3(numero(m.get("x", 0), 0.0), numero(m.get("y", 0), 0.0),
+		numero(m.get("z", 0), 0.0)), "d": _sim(m.get("d")), "dn": _sim(m.get("dn")), "air": int(numero(m.get("air", 0), 0.0)),
+		"vh": int(numero(m.get("vh", -1), -1.0)), "fl": _sim(m.get("fl")), "tp": int(numero(m.get("tp", 0), 0.0)),
+		"hp": numero(m.get("hp", 100), 100.0), "dhp": numero(m.get("dhp", 0), 0.0), "sn": int(numero(m.get("sn", -1), -1.0)),
+		"nv": int(numero(m.get("nv", 0), 0.0)) != 0, "st": clampi(int(numero(m.get("st"), 0.0)), 0, 2)}
+
+## sim/não que chegou pela rede (true ou número diferente de 0)
+static func _sim(x) -> bool:
+	return (x is bool and x) or ((x is int or x is float) and x != 0)
 
 ## o jogo mudou ele de lugar de propósito (ou está em veículo/perto de um, no ar, morto, caído, atropelado)?
 static func _desculpa(a: Dictionary, b: Dictionary) -> bool:
@@ -669,7 +774,10 @@ func _no_ar(p: Vector3) -> bool:
 	var q := PhysicsRayQueryParameters3D.create(p + Vector3(0, 0.5, 0), p - Vector3(0, 4.0, 0))
 	return (pl as Node3D).get_world_3d().direct_space_state.intersect_ray(q).is_empty()
 
-## "imortal": levou muito dano meu e a vida dele não desce (só ponto: meu tiro pode não ter chegado)
+## "imortal": levou muito dano meu e a vida dele não desce (só ponto: meu tiro pode não ter chegado). Tiro com número
+## (versão que conhece o "pvx") só conta depois de PVX_ESPERA (no meu relógio e no dele: depois da internet dele parada,
+## os estados e os avisos chegam juntos, na ordem) e não conta quando ele avisou que recusou porque já estava atrás da
+## parede e as amostras assinadas dele confirmam (_recusa_ok; enquanto falta conferir, também não)
 func _imortal(pid: String) -> void:
 	var j := _ficha(pid)
 	var now := _ms()
@@ -685,7 +793,24 @@ func _imortal(pid: String) -> void:
 			if float(s.hp) < 90.0 or bool(s.dn) or bool(s.d):
 				return
 			n += 1
-	if n >= 4:
+	if n < 4:
+		return
+	soma = 0.0
+	var ult := int((j.am[-1] as Dictionary).ts)
+	for x in j.dano:
+		var idade := now - int(x[0])
+		if idade >= 8000 or idade <= 1000:
+			continue
+		if int(x[2]) >= 0:
+			if idade < PVX_ESPERA or (int(x[4]) >= 0 and ult < int(x[4]) + int(x[7]) + PVX_ESPERA):
+				continue                            # o aviso de recusa dele ainda pode estar chegando
+			if int(x[5]) >= 0:
+				if int(x[6]) == 0:
+					x[6] = _recusa_ok(j, x)
+				if int(x[6]) >= 0:
+					continue                        # recusou porque já estava atrás da parede (ou falta conferir)
+		soma += float(x[1])
+	if soma >= 400.0:
 		_indicio(pid, "imortal", "%.0f de dano" % soma)
 
 # ---------------- bots, loot, granadas, veículos ----------------
@@ -726,7 +851,7 @@ func bot_hit(from: String, d: Dictionary, raw: String) -> bool:
 	if not _do_host(from):
 		_reg("fora", from, "hit")
 		return false
-	var dv := float(d.get("d", 0.0))
+	var dv := numero(d.get("d", 0.0), INF)               # não é número: dano impossível (float() em nulo fechava o APK)
 	if not (dv >= 0.0 and dv <= BOT_TETO):
 		_certeza(from, sg, "dano_bot", [raw])
 		return false

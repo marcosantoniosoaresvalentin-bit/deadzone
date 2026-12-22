@@ -73,11 +73,15 @@ static func place(e: Dictionary, dt: float, show: bool) -> void:
 	h.grip_node = null
 	var W: Dictionary = DZItems.WEAPONS[w]
 	var pistol := String(W.kind) == "pistol"
-	# levanta e baixa a arma devagar, como o jogador faz (gun.gd)
+	# levanta e baixa a arma devagar, como o jogador faz (gun.gd). O "ai" só vira na metade do caminho dele (net_aim:
+	# aim_w > 0,5): aqui o caminho todo leva o tempo da metade (antes subia ~0,08 s e descia ~0,2 s depois dele)
 	var aiming := bool(e.get("aim", false))
-	var aw := move_toward(float(e.get("aw", 0.0)), 1.0 if aiming else 0.0, dt * (6.0 if aiming else 2.5))
+	var aw := move_toward(float(e.get("aw", 0.0)), 1.0 if aiming else 0.0, dt * (12.0 if aiming else 5.0))
 	e["aw"] = aw
+	# ângulo da mira: chega 10x por segundo; vai até ele aos poucos (antes pulava a cada estado)
 	var pt := clampf(float(e.get("pt", 0.0)), -1.0, 1.45)
+	pt = lerpf(float(e.get("pts", pt)), pt, 1.0 - exp(-15.0 * dt))
+	e["pts"] = pt
 	var aim_dir := (fwd * cos(pt) + up * sin(pt)).normalized()
 	var low: Vector3
 	if pistol:

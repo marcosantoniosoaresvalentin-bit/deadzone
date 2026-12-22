@@ -16,6 +16,7 @@ const URL := "wss://broker.emqx.io:8084/mqtt"
 const DZModels = preload("res://scripts/models.gd")
 const LG := preload("res://scripts/lang.gd")
 const RA = preload("res://scripts/remote_arms.gd")
+const MQTT := preload("res://scripts/mqtt.gd")
 
 var player
 var gun
@@ -28,6 +29,8 @@ var _buf := PackedByteArray()
 var _send_t := 0.0
 var _ping_t := 0.0
 var _retry := 0.0
+var _tent := 0              # tentativas seguidas sem conectar: par = IP fixo (mesma região de todos, mqtt.gd), ímpar = nome
+var _con_ms := 0            # quando começou a tentativa atual (mqtt.gd CON_MAX)
 var peers := {}             # id -> {n, model, ap, tag, pos, tpos, rot, trot, anim, last, dead, hp, wpn, hand, aim, pt}
 var _gid := 0               # número das minhas granadas
 var on_killed: Callable     # HUD: aviso de abate
@@ -49,7 +52,16 @@ func _url() -> String:
 func _connect() -> void:
 	ws = WebSocketPeer.new()
 	ws.supported_protocols = PackedStringArray(["mqtt"])
-	ws.connect_to_url(_url())
+	var u := _url()
+	var ip := ""
+	if u == URL and _tent % 2 == 0 and not MQTT.resolvendo():
+		ip = MQTT.ip_fixo()
+	_tent += 1
+	_con_ms = Time.get_ticks_msec()
+	if ip != "":
+		ws.connect_to_url("wss://%s:%d/mqtt" % [ip, MQTT.PORTA], TLSOptions.client(null, MQTT.HOST))
+	else:
+		ws.connect_to_url(u)
 	connected = false
 	_buf.clear()
 
@@ -124,6 +136,7 @@ func _read() -> void:
 		var kind := head >> 4
 		if kind == 2:                      # CONNACK
 			connected = true
+			_tent = 0
 			_subscribe(TOPIC + room + "/s/+")
 			_subscribe(TOPIC + room + "/f/+")
 			_subscribe(TOPIC + room + "/g/+")
@@ -159,6 +172,8 @@ func _rx(k: String, m: Dictionary) -> void:
 		e.trot = float(m.get("r", 0))
 		e.last = Time.get_ticks_msec()
 		e.hp = float(m.get("hp", 100))
+		var st = m.get("st", 0)
+		e["st"] = clampi(int(st), 0, 2) if (st is int or st is float) else 0   # postura (cápsula do tiro); versão antiga: em pé
 		var dead: bool = bool(m.get("d", false))
 		var anim: String = "Death" if dead else String(m.get("a", "Idle"))
 		if anim != e.anim and e.ap and (e.ap as AnimationPlayer).has_animation(anim):
@@ -256,14 +271,18 @@ func ray_hit(o: Vector3, d: Vector3, maxd: float) -> Dictionary:
 	var bd := maxd
 	for pid in peers:
 		var e: Dictionary = peers[pid]
-		if e.dead:
-			continue
+		if e.dead or Time.get_ticks_msec() - int(e.last) > 1500:
+			continue                               # sem estado há 1,5 s: o boneco está num lugar velho (br_net: ACERTO_VELHO)
 		var base: Vector3 = (e.model as Node3D).global_position
-		var t: float = DZBots._ray_capsule(o, d, base + Vector3(0, 0.25, 0), base + Vector3(0, 1.58, 0), 0.3)
+		# cápsula da postura (em pé 1,58, agachado 1,15, deitado 0,45; igual ao br_net.ray_hit): agachado ou deitado atrás
+		# de muro baixo não fica mais com corpo "em pé" sobrando por cima do muro
+		var st := clampi(int(e.get("st", 0)), 0, 2)
+		var top: float = [1.58, 1.15, 0.45][st]
+		var t: float = DZBots._ray_capsule(o, d, base + Vector3(0, 0.25 if top > 0.6 else 0.1, 0), base + Vector3(0, top, 0), 0.3)
 		if t >= 0.0 and t < bd:
 			bd = t
 			var p := o + d * t
-			best = {"id": pid, "point": p, "head": p.y > base.y + 1.47}
+			best = {"id": pid, "point": p, "head": p.y > base.y + top - 0.11 and st == 0}
 	return best
 
 func damage(pid: String, amount: float, head: bool, _wid := "") -> void:
@@ -309,6 +328,9 @@ func _process(dt: float) -> void:
 			_mqtt_connect()
 			_retry = 5.0
 		_read()
+	elif st == WebSocketPeer.STATE_CONNECTING:
+		if Time.get_ticks_msec() - _con_ms > MQTT.CON_MAX:
+			_connect()                      # sem resposta: tenta de novo (a próxima alterna IP fixo / nome)
 	elif st == WebSocketPeer.STATE_CLOSED:
 		connected = false
 		_retry -= dt
@@ -327,7 +349,7 @@ func _process(dt: float) -> void:
 			var p: Vector3 = player.global_position
 			var w: Dictionary = player.inv.weapon()
 			var msg := {"n": Game.profile.name, "x": snappedf(p.x, 0.01), "y": snappedf(p.y, 0.01), "z": snappedf(p.z, 0.01),
-				"r": snappedf(player.model.rotation.y, 0.01), "a": player._cur_anim, "d": player.dead, "hp": int(player.hp), "w": w.get("id", ""), "ws": preload("res://scripts/gun_skin.gd").equipped(String(w.get("id", ""))) if not w.is_empty() else "", "o": load("res://scripts/outfit.gd").equipped(), "t": load("res://scripts/outfit.gd").equipped("shoes"), "p": load("res://scripts/outfit.gd").equipped("pants"), "ac": load("res://scripts/outfit.gd").acc_code(), "c": DZChar.mine()}
+				"r": snappedf(player.model.rotation.y, 0.01), "a": player._cur_anim, "d": player.dead, "hp": int(player.hp), "w": w.get("id", ""), "ws": preload("res://scripts/gun_skin.gd").equipped(String(w.get("id", ""))) if not w.is_empty() else "", "o": load("res://scripts/outfit.gd").equipped(), "t": load("res://scripts/outfit.gd").equipped("shoes"), "p": load("res://scripts/outfit.gd").equipped("pants"), "ac": load("res://scripts/outfit.gd").acc_code(), "c": DZChar.mine(), "st": int(player.stance)}
 			if gun:
 				# arma levantada e o ângulo da mira; sem arma na mão, a granada que está na mão
 				var am: Array = gun.net_aim()

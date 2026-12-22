@@ -124,8 +124,8 @@ func _foe_state(pid: String, m: Dictionary) -> void:
 		e.anim = anim
 		(e.ap as AnimationPlayer).play(anim, 0.2)
 	# arma na mão (com a skin) ou granada; levantada (mirando/atirando) e o ângulo da mira (remote_arms.gd)
-	e["aim"] = int(m.get("ai", 0)) == 1
-	e["pt"] = float(m.get("pt", 0.0))
+	e["aim"] = int(_num(m.get("ai"), 0.0)) == 1
+	e["pt"] = _num(m.get("pt"), 0.0)                # dado da rede: nulo ou lista não fecha o jogo (_num)
 	RA.set_gun(e, String(m.get("w", "")), String(m.get("ws", "")), String(m.get("g", "")))
 	var o := "%s|%s|%s|%s" % [m.get("o", ""), m.get("t", ""), m.get("p", ""), m.get("ac", "")]
 	if o != e.look:
@@ -165,9 +165,7 @@ func _event(d: Dictionary) -> void:
 	match String(d.get("k", "")):
 		"pvp":                                      # um inimigo de verdade me acertou (a vigia confere antes)
 			if to == me and _pvp_ok(d):
-				player.killer = String(d.get("by", ""))
-				abate_acerto(from, String(d.get("by", "")), _pvp_cabeca(d))
-				_pvp_aplica(d)
+				_pvp_vale(d)                        # match_net.gd (o que ficou na fila do _escondido vale depois, lá)
 		"pk", "pk2":                                # matei um inimigo de verdade (ele avisa, assinado; "pk2" = de novo)
 			if _pk_rx(d, from):                     # match_net.gd: confere, confirma e conta uma vez só
 				if gun:

@@ -107,9 +107,7 @@ func _event(d: Dictionary) -> void:
 	match k:
 		"pvp":                                      # um inimigo de verdade me acertou (a vigia confere antes)
 			if to == me and _pvp_ok(d):
-				player.killer = String(d.get("by", ""))
-				abate_acerto(from, String(d.get("by", "")), _pvp_cabeca(d))
-				_pvp_aplica(d)
+				_pvp_vale(d)                        # match_net.gd (o que ficou na fila do _escondido vale depois, lá)
 		"pk", "pk2":                                # derrubei de vez um inimigo de verdade (ele avisa, assinado; "pk2" = de novo)
 			if _pk_rx(d, from):                     # match_net.gd: confere, confirma e conta uma vez só
 				if gun:
