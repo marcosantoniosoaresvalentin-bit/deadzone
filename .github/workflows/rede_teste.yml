@@ -1,0 +1,191 @@
+# Teste da rede (só manual): mede as regiões do servidor MQTT público (broker.emqx.io) e confere a conexão direta por
+# IP com o nome do certificado (TLSOptions.client), que o jogo pode usar para deixar todos na mesma região.
+name: Teste da rede
+
+on:
+  workflow_dispatch:
+
+jobs:
+  regioes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    container:
+      image: barichello/godot-ci:4.7.2
+    steps:
+      - name: Mede com o Godot
+        run: |
+          mkdir -p /tmp/p && cd /tmp/p
+          printf 'config_version=5\n[application]\nconfig/name="t"\n' > project.godot
+          cat > t.gd <<'GD'
+          extends SceneTree
+          ## Teste da rede (só no CI): as regiões do servidor MQTT público e a conexão direta por IP com o nome do certificado
+          const HOST := "broker.emqx.io"
+          const PORT := 8084
+
+          class Cli:
+          	var ws := WebSocketPeer.new()
+          	var buf := PackedByteArray()
+          	var msgs: Array = []
+          	var connected := false
+          	var hello_sent := false
+          	static func vl(n: int) -> PackedByteArray:
+          		var o := PackedByteArray()
+          		while true:
+          			var b := n % 128
+          			n = n / 128
+          			if n > 0:
+          				b |= 128
+          			o.append(b)
+          			if n == 0:
+          				break
+          		return o
+          	static func st(s: String) -> PackedByteArray:
+          		var u := s.to_utf8_buffer()
+          		var o := PackedByteArray([u.size() >> 8, u.size() & 255])
+          		o.append_array(u)
+          		return o
+          	func pk(head: int, body: PackedByteArray) -> void:
+          		var p := PackedByteArray([head])
+          		p.append_array(vl(body.size()))
+          		p.append_array(body)
+          		ws.send(p, WebSocketPeer.WRITE_MODE_BINARY)
+          	func hello(cid: String) -> void:
+          		var b := st("MQTT")
+          		b.append_array(PackedByteArray([4, 2, 0, 60]))
+          		b.append_array(st(cid))
+          		pk(0x10, b)
+          		hello_sent = true
+          	func sub(t: String) -> void:
+          		var b := PackedByteArray([0, 1])
+          		b.append_array(st(t))
+          		b.append(0)
+          		pk(0x82, b)
+          	func pub(t: String, txt: String) -> void:
+          		var b := st(t)
+          		b.append_array(txt.to_utf8_buffer())
+          		pk(0x30, b)
+          		ws.poll()
+          	func poll() -> void:
+          		ws.poll()
+          		while ws.get_available_packet_count() > 0:
+          			buf.append_array(ws.get_packet())
+          		while buf.size() >= 2:
+          			var mult := 1
+          			var ln := 0
+          			var i := 1
+          			var ok := false
+          			while i < buf.size() and i < 5:
+          				var b := buf[i]
+          				ln += (b & 127) * mult
+          				mult *= 128
+          				i += 1
+          				if b & 128 == 0:
+          					ok = true
+          					break
+          			if not ok or buf.size() < i + ln:
+          				return
+          			var head := buf[0]
+          			var body := buf.slice(i, i + ln)
+          			buf = buf.slice(i + ln)
+          			if head >> 4 == 2:
+          				connected = true
+          			elif head >> 4 == 3:
+          				var tl := (body[0] << 8) | body[1]
+          				msgs.append([body.slice(2, 2 + tl).get_string_from_utf8(), body.slice(2 + tl).get_string_from_utf8(), Time.get_ticks_usec()])
+
+          func _resolve() -> Array:
+          	var t0 := Time.get_ticks_msec()
+          	var id := IP.resolve_hostname_queue_item(HOST, IP.TYPE_IPV4)
+          	while IP.get_resolve_item_status(id) == IP.RESOLVER_STATUS_WAITING and Time.get_ticks_msec() - t0 < 8000:
+          		OS.delay_msec(5)
+          	var stt := IP.get_resolve_item_status(id)
+          	var out: Array = []
+          	if stt == IP.RESOLVER_STATUS_DONE:
+          		for a in IP.get_resolve_item_addresses(id):
+          			if String(a) != "" and not out.has(String(a)) and not String(a).contains(":"):
+          				out.append(String(a))
+          	IP.erase_resolve_item(id)
+          	out.sort()
+          	print("RESOLVE status=%d ips=%s ms=%d" % [stt, str(out), Time.get_ticks_msec() - t0])
+          	return out
+
+          func _conn(label: String, url: String, tls: TLSOptions) -> Cli:
+          	var c := Cli.new()
+          	c.ws.supported_protocols = PackedStringArray(["mqtt"])
+          	var t0 := Time.get_ticks_msec()
+          	var err := c.ws.connect_to_url(url, tls) if tls != null else c.ws.connect_to_url(url)
+          	if err != OK:
+          		print("CONN %s start err=%d" % [label, err])
+          		return null
+          	while Time.get_ticks_msec() - t0 < 12000:
+          		c.poll()
+          		var s := c.ws.get_ready_state()
+          		if s == WebSocketPeer.STATE_OPEN and not c.hello_sent:
+          			c.hello("dzci_%d" % (randi() % 100000000))
+          		if c.connected or s == WebSocketPeer.STATE_CLOSED:
+          			break
+          		OS.delay_msec(1)
+          	print("CONN %s url=%s ok=%s ms=%d state=%d close=%d" % [label, url, str(c.connected), Time.get_ticks_msec() - t0, c.ws.get_ready_state(), c.ws.get_close_code()])
+          	return c if c.connected else null
+
+          func _wait(c: Cli, ms: int) -> void:
+          	var t0 := Time.get_ticks_msec()
+          	while Time.get_ticks_msec() - t0 < ms:
+          		c.poll()
+          		OS.delay_msec(1)
+
+          func _lat(label: String, a: Cli, b: Cli, n: int) -> void:
+          	var topic := "dzci/%d/%s" % [randi() % 1000000, label.replace(" ", "_")]
+          	b.sub(topic)
+          	var t0 := Time.get_ticks_msec()
+          	while Time.get_ticks_msec() - t0 < 1500:
+          		a.poll()
+          		b.poll()
+          		OS.delay_msec(1)
+          	b.msgs.clear()
+          	var l: Array = []
+          	for i in n:
+          		var t := Time.get_ticks_usec()
+          		a.pub(topic, str(i))
+          		var got := false
+          		while Time.get_ticks_usec() - t < 3000000 and not got:
+          			a.poll()
+          			b.poll()
+          			for m in b.msgs:
+          				if String(m[1]) == str(i):
+          					l.append(float(int(m[2]) - t) / 1000.0)
+          					got = true
+          			b.msgs.clear()
+          			if not got:
+          				OS.delay_usec(300)
+          		_wait(a, 80)
+          	l.sort()
+          	if l.is_empty():
+          		print("LAT %s: nada chegou" % label)
+          	else:
+          		var med: float = l[l.size() / 2]
+          		print("LAT %s: n=%d min=%.1f med=%.1f max=%.1f ms" % [label, l.size(), l[0], med, l[-1]])
+
+          func _initialize() -> void:
+          	randomize()
+          	var ips := _resolve()
+          	var host_a := _conn("host-a", "wss://%s:%d/mqtt" % [HOST, PORT], null)
+          	var host_b := _conn("host-b", "wss://%s:%d/mqtt" % [HOST, PORT], null)
+          	var ca := {}
+          	var cb := {}
+          	for ip in ips:
+          		ca[ip] = _conn("ip-a " + ip, "wss://%s:%d/mqtt" % [ip, PORT], TLSOptions.client(null, HOST))
+          		cb[ip] = _conn("ip-b " + ip, "wss://%s:%d/mqtt" % [ip, PORT], TLSOptions.client(null, HOST))
+          	if host_a and host_b:
+          		_lat("host->host", host_a, host_b, 20)
+          	for i in ips:
+          		for j in ips:
+          			if ca.get(i) and cb.get(j):
+          				_lat("%s->%s" % [i, j], ca[i], cb[j], 20)
+          	for ip in ips:
+          		if ca.get(ip):
+          			_lat("eco %s" % ip, ca[ip], ca[ip], 10)
+          	print("FIM")
+          	quit()
+          GD
+          timeout 300 godot --headless --path . -s t.gd 2>&1 | grep -v "^$" | tail -60
