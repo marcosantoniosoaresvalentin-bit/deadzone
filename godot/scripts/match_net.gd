@@ -37,6 +37,7 @@ const BAN := preload("res://scripts/banimento.gd")
 const ASSINADOS := ["pvp", "pk", "pk2", "bye", "hit", "kill", "pfl", "nd", "nb", "vboom", "bh", "ban", "drop", "lt", "like"]
 
 var main
+var _kc := "?"                 # meus chaveiros na rede (chaveiros.gd codigo), lido uma vez por partida
 var player
 var bots
 var loot
@@ -757,6 +758,12 @@ func _peer_state(pid: String, m: Dictionary) -> void:
 		e["vl"] = vl
 		e["fx"] = true
 		preload("res://scripts/equip.gd").wear(e.model, hl, vl)
+	# chaveiros da mochila dele (guardados no modelo: a mochila que ele vestir já vem com eles)
+	var kc := String(m.get("kc", ""))
+	if kc != String(e.get("kc", "")):
+		e["kc"] = kc
+		e["fx"] = true
+		preload("res://scripts/mochila.gd").chaveiros(e.model, preload("res://scripts/chaveiros.gd").de_codigo(kc))
 	var bag := int(m.get("b", 0))     # mochila nas costas (mochila.gd) e a skin dela
 	var bs := String(m.get("bs", ""))
 	if bag != int(e.get("bag", 0)) or bs != String(e.get("bs", "")):
@@ -1108,6 +1115,12 @@ func _send_me() -> void:
 		"hl": player.eq_lv(player.inv.helmet), "vl": player.eq_lv(player.inv.vest),
 		# números ao vivo para quem está assistindo (espectador.gd): abates, dano, tempo vivo e foto
 		"k": int(bots.kills), "dg": int(bots.dmg_by_player), "tm": int(get_parent().get("alive_t")), "pic": int(Game.profile.get("pic", 0))}
+	# chaveiros pendurados na mochila (chaveiros.gd codigo: 2 letras por lugar), só com mochila nas costas
+	if int(player.inv.bag) > 0:
+		if _kc == "?":
+			_kc = preload("res://scripts/chaveiros.gd").codigo(preload("res://scripts/chaveiros.gd").equipados())
+		if _kc != "":
+			st["kc"] = _kc
 	var ws: String = preload("res://scripts/gun_skin.gd").equipped(String(w.get("id", ""))) if not w.is_empty() else ""
 	if ws != "":
 		st["ws"] = ws

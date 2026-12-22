@@ -524,6 +524,11 @@ static func _grant_everything() -> bool:
 	# pets (a águia é vendida na loja)
 	if load("res://scripts/pets.gd").dar():
 		changed = true
+	# chaveiros da mochila (todos são vendidos na loja)
+	var CH = load("res://scripts/chaveiros.gd")
+	for id in CH.ITENS:
+		if CH.dar(String(id)):
+			changed = true
 	return changed
 
 ## skins de veículo que saíram da loja ("tipo:id" -> preço pago): somem da conta e quem comprou recebe o dinheiro

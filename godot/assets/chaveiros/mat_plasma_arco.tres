@@ -1,0 +1,12 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://assets/chaveiros/plasma_arco.gdshader" id="1_4w763"]
+
+[resource]
+resource_name = "plasma_arco"
+render_priority = 0
+shader = ExtResource("1_4w763")
+shader_parameter/cor_a = null
+shader_parameter/cor_b = null
+shader_parameter/amp = null
+shader_parameter/largura = null

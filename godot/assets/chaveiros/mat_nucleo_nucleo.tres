@@ -1,0 +1,11 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://assets/chaveiros/nucleo_nucleo.gdshader" id="1_w4qyk"]
+
+[resource]
+resource_name = "nucleo_nucleo"
+render_priority = 0
+shader = ExtResource("1_w4qyk")
+shader_parameter/centro = Vector3(0, -0.03, 0)
+shader_parameter/azul = null
+shader_parameter/azul_escuro = null

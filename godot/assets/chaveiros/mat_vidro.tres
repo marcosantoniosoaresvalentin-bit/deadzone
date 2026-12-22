@@ -1,0 +1,13 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[resource]
+resource_name = "vidro"
+transparency = 1
+vertex_color_use_as_albedo = true
+vertex_color_is_srgb = true
+metallic = 0.15
+metallic_specular = 0.9
+roughness = 0.05
+rim_enabled = true
+rim = 0.6
+rim_tint = 0.3

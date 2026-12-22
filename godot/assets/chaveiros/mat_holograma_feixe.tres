@@ -1,0 +1,11 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://assets/chaveiros/holograma_feixe.gdshader" id="1_84evv"]
+
+[resource]
+resource_name = "holograma_feixe"
+render_priority = 0
+shader = ExtResource("1_84evv")
+shader_parameter/ciano = null
+shader_parameter/y0 = -0.0142
+shader_parameter/y1 = -0.0525

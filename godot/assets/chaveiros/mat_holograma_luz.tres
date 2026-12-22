@@ -1,0 +1,9 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://assets/chaveiros/holograma_luz.gdshader" id="1_17rju"]
+
+[resource]
+resource_name = "holograma_luz"
+render_priority = 0
+shader = ExtResource("1_17rju")
+shader_parameter/ciano = null

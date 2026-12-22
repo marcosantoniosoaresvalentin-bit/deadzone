@@ -1,0 +1,17 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://assets/chaveiros/caveira_gelo_gelo.gdshader" id="1_o1vxr"]
+
+[resource]
+resource_name = "caveira_gelo_gelo"
+render_priority = 0
+shader = ExtResource("1_o1vxr")
+shader_parameter/nucleo = Vector3(0, -0.02804, 0.00056)
+shader_parameter/raio = 0.014560000000000002
+shader_parameter/gota = 0.0011
+shader_parameter/orig = Vector3(0, -0.025799999, 0)
+shader_parameter/escala = 0.011200000000000002
+shader_parameter/fundo_c = null
+shader_parameter/meio_c = null
+shader_parameter/fino_c = null
+shader_parameter/luz_c = null

@@ -26,6 +26,8 @@ const CX := preload("res://scripts/caixas.gd")
 const CT := preload("res://scripts/cartoes.gd")
 const Nuvem := preload("res://scripts/nuvem.gd")
 const Conteudo := preload("res://scripts/conteudo.gd")
+const CH := preload("res://scripts/chaveiros.gd")
+const MO := preload("res://scripts/mochila.gd")
 const RED := Color(0.86, 0.12, 0.12)
 const INK := Color(0.035, 0.04, 0.05, 0.94)
 const LINE := Color(1, 1, 1, 0.1)
@@ -41,7 +43,8 @@ const RAR_TABS := [["", "Todos"], ["lendario", "Lendário"], ["epico", "Épico"]
 ## [id, nome, ícone, seções]; os ids das seções não se repetem (abrir direto numa seção: show_cat, lobby._inventory)
 const CATS := [
 	["roupas", "ROUPAS", "shirt", [["conj", "CONJUNTOS", "hanger"], ["cima", "CAMISAS", "shirt"], ["calca", "CALÇAS", "pants"], ["pe", "CALÇADOS", "shoe"]]],
-	["acess", "ACESSÓRIOS", "hat", [["oculos", "ÓCULOS", "glasses"], ["masc", "MÁSCARAS", "mask"], ["mochila", "MOCHILAS", "bag"]]],
+	["acess", "ACESSÓRIOS", "hat", [["oculos", "ÓCULOS", "glasses"], ["masc", "MÁSCARAS", "mask"], ["mochila", "MOCHILAS", "bag"],
+		["chav", "CHAVEIROS", "chaveiro"]]],
 	["veic", "VEÍCULOS", "car", [["aviao", "AVIÃO", "plane"], ["heli", "HELICÓPTERO", "heli"], ["moto", "MOTO", "moto"],
 		["carro", "CARRO", "car"], ["planador", "PLANADOR", "ultralight"], ["paraquedas", "PARAQUEDAS", "glider"]]],
 	["gest", "GESTOS", "gesture", []],
@@ -83,6 +86,7 @@ func _ready() -> void:
 	show = load("res://scripts/showroom.gd").new()
 	root.add_child(show)
 	show.setup(_vs, LEFT_W, _px)
+	show.ch.set_meta("chav", CH.equipados())   # provando mochila: os chaveiros pendurados aparecem nela
 	_backdrop()
 	_header()
 	_build_left()
@@ -265,6 +269,7 @@ func _section(c: String, s: String, anim := false) -> void:
 		_draw_left(anim)
 		return
 	var outra := c != cat
+	var era_chav := sub == "chav"
 	cat = c
 	sub = s
 	sel = ""
@@ -273,6 +278,13 @@ func _section(c: String, s: String, anim := false) -> void:
 		_veh_show("", "")
 	if show:
 		show.show_face(s == "oculos" or s == "masc")
+		if s == "chav":
+			_mochila_vitrine()
+			show.show_back(true)
+		elif era_chav:
+			show.show_back(false)
+			if s != "mochila":
+				MO.wear(show.ch, 0)
 	if outra:
 		_revert_preview()
 	_draw_left(anim)
@@ -390,6 +402,14 @@ func items() -> Array:
 			for id in Outfit.BAGS:
 				if Outfit.has(id):
 					out.append(_cloth(id, Outfit.slot_of(id)))
+		elif sub == "chav":
+			# chaveiros comprados (chaveiros.gd); "on" = pendurado na mochila (EDITAR MOCHILA)
+			var eq := CH.equipados()
+			for id in CH.meus():
+				var cid := String(id)
+				var it := CH.info(cid)
+				out.append({"id": cid, "kind": "chav", "name": String(it.name), "desc": String(it.desc),
+					"rar": String(it.rar), "icon": CH.icone(cid), "on": eq.has(cid)})
 	elif cat == "veic":
 		for K in VS.KINDS:
 			var k := String(K[0])
@@ -710,6 +730,9 @@ func _foot_draw() -> void:
 	if cat == "gest":
 		_wheel_slots(e)
 		return
+	if cat == "acess" and sub == "chav":
+		_foot_chav(e)
+		return
 	if e.is_empty():
 		return
 	var col: Color = RAR[e.rar][1]
@@ -765,6 +788,82 @@ func _foot_draw() -> void:
 			Outfit.apply_all(lobby.ch)
 		_refresh_cards()
 		_foot_draw(), "fechar" if on else "confirmar")
+
+## CHAVEIROS: o chaveiro escolhido (ou a dica) e EDITAR MOCHILA, que abre a tela de pendurar (mochila_editor.gd);
+## sem nenhum chaveiro, COMPRAR leva à LOJA > CHAVEIROS
+func _foot_chav(e: Dictionary) -> void:
+	var w := _foot.size.x
+	var tem := not CH.meus().is_empty()
+	var col: Color = RAR[e.rar][1] if not e.is_empty() else YEL
+	var info := Panel.new()
+	info.size = Vector2(w - 300, 76)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = INK
+	sb.border_color = col
+	sb.border_width_left = 5
+	info.add_theme_stylebox_override("panel", sb)
+	info.clip_contents = true
+	_foot.add_child(info)
+	if e.is_empty():
+		var t := DZUI.label(info, "CHAVEIROS DA MOCHILA" if tem else "NENHUM CHAVEIRO", Vector2(16, 6), 22, Color.WHITE, true)
+		t.size = Vector2(info.size.x - 24, 32)
+		var d := DZUI.label(info, "Até 6 chaveiros: 2 em cada lateral e 2 no zíper da frente." if tem else "Compre chaveiros na LOJA > CHAVEIROS.", Vector2(16, 42), 14, Color(1, 1, 1, 0.65))
+		d.size = Vector2(info.size.x - 24, 24)
+		DZUI.cabe(d, info.size.x - 30, 0.7)
+	else:
+		DZUI.label(info, String(e.name), Vector2(16, 6), 24, Color.WHITE, true)
+		DZUI.icon(info, "rarity", Vector2(16, 46), 14, col)
+		var rl := DZUI.label(info, String(RAR[e.rar][0]), Vector2(36, 42), 15, col, false, true)
+		var x := 36.0 + rl.get_minimum_size().x + 18.0
+		var k := CH.equipados().find(String(e.id))
+		var txt := Game.t(String(e.desc))
+		if k >= 0:
+			txt = Game.t("NA MOCHILA") + " · " + Game.t(String(CH.LOCAIS[int(k / 2)][1])).to_upper() + " %d" % (k % 2 + 1)
+		var d := DZUI.label(info, txt, Vector2(x, 42), 14, YEL if k >= 0 else Color(1, 1, 1, 0.6), k >= 0)
+		d.clip_text = true
+		d.size = Vector2(info.size.x - x - 10, 24)
+		d.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	if tem:
+		var pre := String(e.get("id", ""))
+		_big_btn(Vector2(w - 284, 0), Vector2(284, 76), "EDITAR MOCHILA", true, func(): _editar(pre), "abrir")
+	else:
+		_big_btn(Vector2(w - 284, 0), Vector2(284, 76), "COMPRAR", true, func():
+			if lobby and lobby.has_method("_shop"):
+				lobby._shop("chav"), "abrir")
+	var bl: Label = (_foot.get_child(_foot.get_child_count() - 1) as Control).get_child(0)
+	DZUI.cabe(bl, 260.0)
+
+## abre o EDITAR MOCHILA por cima do vestuário (pre: o chaveiro já escolhido)
+func _editar(pre := "") -> void:
+	if _closing or has_meta("editando"):
+		return
+	set_meta("editando", true)
+	var ed: CanvasLayer = preload("res://scripts/mochila_editor.gd").new()
+	ed.set("wd", self)
+	ed.set("lobby", lobby)
+	ed.set("pre", pre)
+	ed.connect("fechou", func(): remove_meta("editando"))
+	add_child(ed)
+
+## o editor fechou (ou comprou/pendurou): pendura de novo na vitrine e no personagem do saguão
+func chav_mudou() -> void:
+	var ids := CH.equipados()
+	if show and show.ch:
+		MO.chaveiros(show.ch, ids)
+	if lobby and lobby.get("ch"):
+		MO.chaveiros(lobby.ch, ids)
+	if cat == "acess" and sub == "chav":
+		_refresh_cards()
+		_foot_draw()
+
+## a mochila nas costas do personagem da vitrine (a skin vestida), com os chaveiros
+func _mochila_vitrine() -> void:
+	if show == null or show.ch == null:
+		return
+	var id := Outfit.equipped("bag")
+	var n := int(Outfit.BAGS[id].get("lv", 2)) if Outfit.BAGS.has(id) else 2
+	show.ch.set_meta("chav", CH.equipados())
+	MO.wear(show.ch, clampi(n, 1, 3), Outfit.bag_skin())
 
 ## pet à venda (a águia, pets.gd): confirma e compra com Moedas DZ aqui mesmo; sem moedas oferece a RECARGA
 func _comprar_pet(e: Dictionary) -> void:
@@ -988,6 +1087,8 @@ func _veh_show(kind: String, skin: String) -> void:
 
 ## arrastar no meio da tela (fora dos painéis) gira o que está na vitrine
 func _unhandled_input(e: InputEvent) -> void:
+	if has_meta("editando"):
+		return
 	if e is InputEventScreenTouch or e is InputEventMouseButton:
 		if e is InputEventMouseButton and (e as InputEventMouseButton).button_index != MOUSE_BUTTON_LEFT:
 			return

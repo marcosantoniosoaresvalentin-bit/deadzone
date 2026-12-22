@@ -1,0 +1,12 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://assets/chaveiros/ampulheta_areia.gdshader" id="1_dw55w"]
+
+[resource]
+resource_name = "ampulheta_areia"
+render_priority = 0
+shader = ExtResource("1_dw55w")
+shader_parameter/ciclo = null
+shader_parameter/bico = Vector3(0, -0.0282, 0)
+shader_parameter/y_fundo = -0.0464
+shader_parameter/ouro = null

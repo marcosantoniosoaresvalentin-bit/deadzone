@@ -1,0 +1,11 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://assets/chaveiros/galaxia_vidro.gdshader" id="1_0sl8s"]
+
+[resource]
+resource_name = "galaxia_vidro"
+render_priority = 1
+shader = ExtResource("1_0sl8s")
+shader_parameter/centro = Vector3(0, -0.0345, 0)
+shader_parameter/tinta = null
+shader_parameter/borda = null

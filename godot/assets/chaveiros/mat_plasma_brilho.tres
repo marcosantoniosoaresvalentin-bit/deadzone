@@ -1,0 +1,12 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://assets/chaveiros/plasma_brilho.gdshader" id="1_r0dbm"]
+
+[resource]
+resource_name = "plasma_brilho"
+render_priority = 0
+shader = ExtResource("1_r0dbm")
+shader_parameter/cor_a = null
+shader_parameter/cor_b = null
+shader_parameter/alturas = null
+shader_parameter/tam = null

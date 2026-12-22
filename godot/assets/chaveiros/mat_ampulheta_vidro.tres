@@ -1,0 +1,10 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://assets/chaveiros/ampulheta_vidro.gdshader" id="1_07iud"]
+
+[resource]
+resource_name = "ampulheta_vidro"
+render_priority = 1
+shader = ExtResource("1_07iud")
+shader_parameter/tinta = null
+shader_parameter/dourado = null

@@ -1,0 +1,10 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://assets/chaveiros/chama_fogo.gdshader" id="1_hfg20"]
+
+[resource]
+resource_name = "chama_fogo"
+render_priority = 0
+shader = ExtResource("1_hfg20")
+shader_parameter/base = null
+shader_parameter/altura = null

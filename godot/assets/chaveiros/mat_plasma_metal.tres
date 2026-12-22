@@ -1,0 +1,11 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://assets/chaveiros/plasma_metal.gdshader" id="1_pftcg"]
+
+[resource]
+resource_name = "plasma_metal"
+render_priority = 0
+shader = ExtResource("1_pftcg")
+shader_parameter/luz_a = null
+shader_parameter/luz_b = null
+shader_parameter/pontas = null

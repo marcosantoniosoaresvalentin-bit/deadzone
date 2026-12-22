@@ -1,0 +1,13 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://assets/chaveiros/asas_brilho.gdshader" id="1_koth4"]
+
+[resource]
+resource_name = "asas_brilho"
+render_priority = 0
+shader = ExtResource("1_koth4")
+shader_parameter/cor = null
+shader_parameter/tam = null
+shader_parameter/ritmo = null
+shader_parameter/sobe = null
+shader_parameter/frente = null

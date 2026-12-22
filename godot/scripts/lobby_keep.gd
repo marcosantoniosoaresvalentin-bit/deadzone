@@ -20,6 +20,7 @@ const FILES := ["res://assets/ui/load1.jpg", "res://assets/ui/load0.jpg", "res:/
 	"res://scripts/settings_screen.gd", "res://scripts/mode_select.gd", "res://scripts/friends_screen.gd",
 	"res://scripts/eagle.gd", "res://scripts/autopick.gd", "res://scripts/presentes_screen.gd", "res://scripts/premio.gd",
 	"res://scripts/caixa_tela.gd", "res://scripts/caixa3d.gd", "res://scripts/caixas.gd", "res://scripts/rank_temporada.gd",
+	"res://scripts/mochila_editor.gd", "res://scripts/chaveiros.gd", "res://scripts/chav_fis.gd",
 	"res://assets/items/caixa/corpo.res", "res://assets/items/caixa/corpo_dentro.res", "res://assets/items/caixa/tampa.res",
 	"res://assets/items/caixa/tampa_dentro.res", "res://assets/items/caixa/casca.gdshader", "res://assets/items/caixa/forro.gdshader",
 	"res://assets/items/lootbox_lootbox_1.jpg", "res://assets/items/lootbox_lootbox_0.jpg", "res://assets/sfx/ui/caixa_cai.ogg",
@@ -27,6 +28,7 @@ const FILES := ["res://assets/ui/load1.jpg", "res://assets/ui/load0.jpg", "res:/
 	"res://assets/sfx/ui/caixa_brilho.ogg"]
 ## ícones das roupas (todos os *_icone.png da pasta)
 const ICONES := "res://assets/outfit"
+const CHAV := "res://assets/chaveiros"
 const EXT := ["png", "jpg", "jpeg", "svg", "webp", "gd"]
 const JUNTOS := 3              # carregando ao mesmo tempo
 
@@ -52,6 +54,9 @@ static func paths() -> PackedStringArray:
 		for n in ResourceLoader.list_directory(ICONES):
 			if n.ends_with("_icone.png"):
 				out.append(ICONES.path_join(n))
+		for n in ResourceLoader.list_directory(CHAV):      # chaveiros (loja e inventário)
+			if n.ends_with("_icone.png"):
+				out.append(CHAV.path_join(n))
 		_list = out
 	return _list
 

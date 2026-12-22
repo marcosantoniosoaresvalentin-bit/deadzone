@@ -348,6 +348,19 @@ func show_face(on: bool) -> void:
 		y = (s3.global_transform * s3.get_bone_global_pose(s3.find_bone("Head"))).origin.y - ch.global_position.y + 0.07
 	_frame(Vector3(0, y, 0), 0.17, 0.32, 1.4)
 
+## CHAVEIROS (inventário): o personagem vira de costas, um pouco de lado, e a câmera chega no tronco (a mochila com
+## os chaveiros); false volta de frente com o corpo inteiro
+func show_back(on: bool) -> void:
+	if kind != "" or not ch.visible:
+		return
+	_auto = false
+	if on:
+		_spin = PI - 0.55
+		_frame(Vector3(0, 1.18, 0), 0.36, 0.9, 1.4)
+	else:
+		_spin = 0.0
+		_frame(Vector3(0, 0.92, 0), 0.55, 1.95, 1.4)
+
 func show_vehicle(k: String, skin: String) -> void:
 	_unarm(true)
 	if item and is_instance_valid(item):

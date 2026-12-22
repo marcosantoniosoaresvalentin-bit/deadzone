@@ -56,6 +56,10 @@ static func place(e: Dictionary, dt: float, show: bool) -> void:
 	if h == null:
 		h = HOLD.new()
 		(sk as Node).add_child(h)
+		# antes da mochila: ela lê o tronco já virado para a mira
+		var mo := (sk as Node).get_node_or_null("Mochila")
+		if mo:
+			(sk as Node).move_child(h, mo.get_index())
 		e["hold"] = h
 	var w := String(e.get("wpn", ""))
 	var up := Vector3.UP

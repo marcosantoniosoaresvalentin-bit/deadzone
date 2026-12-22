@@ -1,0 +1,12 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://assets/chaveiros/dragao_aura.gdshader" id="1_fijqx"]
+
+[resource]
+resource_name = "dragao_aura"
+render_priority = 0
+shader = ExtResource("1_fijqx")
+shader_parameter/cor = null
+shader_parameter/tam_estrela = null
+shader_parameter/tam_halo = null
+shader_parameter/frente = null

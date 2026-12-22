@@ -1,0 +1,13 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://assets/chaveiros/caveira_gelo_brilho.gdshader" id="1_pgjv0"]
+
+[resource]
+resource_name = "caveira_gelo_brilho"
+render_priority = 0
+shader = ExtResource("1_pgjv0")
+shader_parameter/cor = null
+shader_parameter/cor_olho = null
+shader_parameter/tam_estrela = null
+shader_parameter/tam_halo = null
+shader_parameter/frente = null

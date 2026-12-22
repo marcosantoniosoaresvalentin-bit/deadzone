@@ -1,0 +1,10 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://assets/chaveiros/dragao_perola.gdshader" id="1_m8p5q"]
+
+[resource]
+resource_name = "dragao_perola"
+render_priority = 0
+shader = ExtResource("1_m8p5q")
+shader_parameter/centro = null
+shader_parameter/raio = null

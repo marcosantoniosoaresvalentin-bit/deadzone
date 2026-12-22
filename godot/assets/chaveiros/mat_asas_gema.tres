@@ -1,0 +1,9 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://assets/chaveiros/asas_gema.gdshader" id="1_u6aph"]
+
+[resource]
+resource_name = "asas_gema"
+render_priority = 0
+shader = ExtResource("1_u6aph")
+shader_parameter/pivo = null

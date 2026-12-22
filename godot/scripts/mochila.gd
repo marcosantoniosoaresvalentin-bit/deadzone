@@ -86,7 +86,7 @@ static func strap_color(skin: String, base: Color) -> Color:
 	return S.get("fita", base)
 
 ## part: "" = mochila do chão, "_corpo" = corpo que balança nas costas, "_alcas" = alças nos ombros (feminino),
-## "_alcas_m" = alças nos ombros (masculino)
+## "_alcas_m" = alças nos ombros (masculino), "_baixo"/"_baixo_m" = regulagens de baixo das alças (paradas, de longe)
 static func mesh(lv: int, part := "") -> ArrayMesh:
 	var key := "%d%s" % [clampi(lv, 1, 3), part]
 	if not _cache.has(key):
@@ -115,13 +115,29 @@ static func wear(model: Node3D, lv: int, skin := "") -> void:
 		fit.append(1)
 	f.setup(model, sk, clampi(lv, 1, 3), fit)
 	sk.add_child(f)
+	var kc = model.get_meta("chav", [])
+	if kc is Array and not (kc as Array).is_empty():
+		f.set_chav(kc)
 	if skin != "" and SKINS.has(skin) and f.corpo and baixada(skin):
 		paint(f.corpo, skin, clampi(lv, 1, 3))
 		paint(f.alcas, skin, clampi(lv, 1, 3))
+		if f.baixo_mi:
+			paint(f.baixo_mi, skin, clampi(lv, 1, 3))
 		if f.mat:
 			f.mat.albedo_color = strap_color(skin, f.mat.albedo_color)
 		if SKINS[skin].has("fx"):
 			_sparkles(f.corpo, String(SKINS[skin].fx))
+
+## chaveiros pendurados na mochila do personagem (6 lugares, chaveiros.gd LUGARES; "" = vazio): guarda no personagem
+## (a próxima mochila que ele vestir já vem com eles) e troca na mochila que ele está usando
+static func chaveiros(model: Node3D, ids: Array) -> void:
+	if model == null:
+		return
+	model.set_meta("chav", ids.duplicate())
+	var sk: Skeleton3D = DZAnim.find_skeleton(model)
+	var f = sk.get_node_or_null("Mochila") if sk else null
+	if f and f.has_method("set_chav"):
+		f.set_chav(ids)
 
 ## tela de carregamento (aquecer.gd): a física das costas dos 3 níveis montada uma vez, fora da cena, no personagem do
 ## jogador. A busca dos pontos da pele (mochila_fis.gd _pick) lê a malha do corpo da placa de vídeo e passa por todos os

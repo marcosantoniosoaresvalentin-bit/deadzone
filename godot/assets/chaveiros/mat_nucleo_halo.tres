@@ -1,0 +1,9 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://assets/chaveiros/nucleo_halo.gdshader" id="1_pe6hi"]
+
+[resource]
+resource_name = "nucleo_halo"
+render_priority = 0
+shader = ExtResource("1_pe6hi")
+shader_parameter/azul = null

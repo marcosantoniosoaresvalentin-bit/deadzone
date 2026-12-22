@@ -1,0 +1,10 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://assets/chaveiros/plasma_vidro.gdshader" id="1_1kjdv"]
+
+[resource]
+resource_name = "plasma_vidro"
+render_priority = 0
+shader = ExtResource("1_1kjdv")
+shader_parameter/tinta = null
+shader_parameter/luz = null

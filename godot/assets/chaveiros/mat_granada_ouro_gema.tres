@@ -1,0 +1,8 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://assets/chaveiros/granada_ouro_gema.gdshader" id="1_htpkc"]
+
+[resource]
+resource_name = "granada_ouro_gema"
+render_priority = 0
+shader = ExtResource("1_htpkc")

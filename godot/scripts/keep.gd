@@ -62,7 +62,9 @@ const FILES := ["res://assets/ui/moeda_dz.png", "res://assets/items/remedio_fras
 	# física da mochila nas costas e tecido das roupas
 	"res://scripts/match_end.gd", "res://scripts/match_result.gd", "res://scripts/spectator.gd",
 	"res://scripts/settings_screen.gd", "res://scripts/mochila_fis.gd", "res://scripts/pano.gd",
-	"res://scripts/equip.gd", "res://scripts/cabelo_capacete.gd"]
+	"res://scripts/equip.gd", "res://scripts/cabelo_capacete.gd",
+	# chaveiros da mochila: a física e o catálogo, e as duas correntes (os pingentes são lidos quando aparecem)
+	"res://scripts/chav_fis.gd", "res://scripts/chaveiros.gd", "res://assets/chaveiros/corrente_"]
 const EXT := ["ogg", "wav", "png", "jpg", "jpeg", "svg", "webp", "res", "tres", "glb", "gd", "gdshader"]
 
 static var keep := {}          # caminho -> recurso (segura na memória)

@@ -22,7 +22,8 @@ const GREEN := Color(0.55, 1.0, 0.45)
 const CARD_BG := Color(0.045, 0.045, 0.06, 0.96)
 const DZ_PACKS := [[100, 0, "4,99"], [500, 10, "19,99"], [1000, 20, "34,99"], [5000, 35, "99,99"], [10000, 50, "199,99"]]
 const CASH_PACKS := [[1000, 0, "2,99"], [5000, 10, "9,99"], [12000, 20, "19,99"], [30000, 35, "49,99"], [75000, 50, "99,99"]]
-const TABS := [["skin", "SKINS", "shirt"], ["arma", "ARMAS", "gun"], ["veic", "VEÍCULOS", "car"], ["item", "ITENS", "bag"]]
+const TABS := [["skin", "SKINS", "shirt"], ["arma", "ARMAS", "gun"], ["veic", "VEÍCULOS", "car"], ["chav", "CHAVEIROS", "chaveiro"],
+	["item", "ITENS", "bag"]]
 const RECARGA_ARQ := "user://recarga.json"    # o mesmo de conta.gd RECARGA_ARQ
 const PACOTES_MAX := 5                        # 3 em cima e 2 embaixo (há arte para 5)
 static var _recarga = null                    # pacotes da equipe já conferidos ({"dz": [...], "din": [...]})
@@ -44,6 +45,7 @@ const Conteudo := preload("res://scripts/conteudo.gd")
 const VS := preload("res://scripts/veh_skin.gd")
 const TS := preload("res://scripts/tempo_skin.gd")
 const CT := preload("res://scripts/cartoes.gd")
+const CH := preload("res://scripts/chaveiros.gd")
 const RAR := {
 	"lendario": ["LENDÁRIO", Color(1.0, 0.6, 0.12)],
 	"epico": ["ÉPICO", Color(0.66, 0.32, 1.0)],
@@ -247,6 +249,8 @@ func show_tab(k: String) -> void:
 		call("_offers")
 	elif k == "item":
 		_itens()
+	elif k == "chav":
+		_chaveiros()
 	elif k == "pac":
 		_em_breve("box")
 	else:
@@ -650,6 +654,31 @@ func _buy_box(it: Dictionary, icon: String, buy: Callable, back_tab: String, wid
 			DZUI.som("negado")
 			_say("SEM MOEDAS DZ" if it.has("dz") else "SEM DINHEIRO"), "")
 
+# ---------------- CHAVEIROS (chaveiros.gd): pendurados na mochila no Inventário (EDITAR MOCHILA) ----------------
+## os top (épicos e lendários, com efeito animado) com Moedas DZ em cima; os comuns e raros com dinheiro embaixo.
+## Nenhum é de graça
+func _chaveiros() -> void:
+	var vb := _lista()
+	var cols := _cols(190.0, 4, 6)
+	var cw := _cw(cols)
+	for dz in [true, false]:
+		_secao(vb, "CHAVEIROS TOP · MOEDAS DZ" if dz else "CHAVEIROS · DINHEIRO", dz)
+		var gr := _grade(vb, cols)
+		for id in CH.a_venda(dz):
+			var it := CH.info(id)
+			var cid := String(id)
+			_item_card(gr, Vector2(cw, cw * 1.3), {"nome": String(it.name), "rar": String(it.rar), "img": CH.icone(cid),
+				"preco": int(it.dz if dz else it.price), "dz": dz, "own": CH.tem(cid), "tipo": "CHAVEIRO",
+				"buy": func(): _ask_chav(cid)})
+	_fim(vb)
+
+## confirmar a compra do chaveiro (vai para o Inventário, ACESSÓRIOS > CHAVEIROS)
+func _ask_chav(id: String) -> void:
+	var it := CH.info(id).duplicate()
+	it["desc"] = Game.t(String(it.desc)) + "\n\n" + Game.t("Fica no Inventário, em ACESSÓRIOS > CHAVEIROS: toque em EDITAR MOCHILA para pendurar.")
+	it["chav"] = id
+	_buy_box(it, CH.icone(id), func(): return CH.comprar(id), "chav")
+
 # ---------------- ARMAS: skins de arma à venda (gun_skin.gd) ----------------
 func _guns() -> void:
 	var vb := _lista()
@@ -809,6 +838,8 @@ func _anotar_compra(it: Dictionary, ids: Array) -> void:
 	if C == null or not C.has_method("compra"):
 		return
 	var item := String(ids[0]) if not ids.is_empty() else (("cartao:" + String(it.get("ct", "nome"))) if bool(it.get("mip", false)) else String(it.get("name", "")))
+	if it.has("chav"):
+		item = "chaveiro:" + String(it.chav)
 	var dz := it.has("dz")
 	C.compra(item, "dz" if dz else "din", int(it.dz if dz else it.get("price", 0)))
 

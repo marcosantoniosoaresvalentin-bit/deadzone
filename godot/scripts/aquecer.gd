@@ -128,6 +128,7 @@ func _extras() -> Array:
 	out.append_array(load("res://scripts/gun.gd").aquecer_mats())
 	out.append_array(load("res://scripts/nade.gd").aquecer_mats())     # miolo e rolos da fumaça
 	out.append(load("res://scripts/deathbox.gd")._beam_mat())
+	out.append_array(load("res://scripts/chaveiros.gd").aquecer_mats())   # chaveiros nas mochilas (os de todo mundo)
 	# skins dos veículos do jogador (a primeira vez que ele entrava no veículo) e o avião do airdrop com a pintura original
 	if main.get("vehicles") != null:
 		out.append_array(load("res://scripts/veh_skin.gd").aquecer_mats())

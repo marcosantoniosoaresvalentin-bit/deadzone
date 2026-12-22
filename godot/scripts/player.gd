@@ -2467,6 +2467,8 @@ func _process(dt: float) -> void:
 		preload("res://scripts/equip.gd").wear(model, eq.x, eq.y)
 	if int(inv.bag) != _bag_on:
 		_bag_on = int(inv.bag)
+		if not model.has_meta("chav"):
+			model.set_meta("chav", preload("res://scripts/chaveiros.gd").equipados())   # meus chaveiros vão na mochila
 		preload("res://scripts/mochila.gd").wear(model, _bag_on, load("res://scripts/outfit.gd").bag_skin(_bag_on))
 	_physics_process_dz(minf(dt, 0.05))
 	preload("res://scripts/perf.gd").add("jogador", t0)

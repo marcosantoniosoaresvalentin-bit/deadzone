@@ -1001,6 +1001,10 @@ func _hold(b: Dictionary, dt: float, dc: float, aiming: bool) -> void:
 	if b.hold == null:
 		var h = HOLD.new()
 		sk.add_child(h)
+		# antes da mochila: ela lê o tronco já virado para a mira
+		var mo = sk.get_node_or_null("Mochila")
+		if mo:
+			sk.move_child(h, mo.get_index())
 		b.hold = h
 	if wm == null or String((wm as Node).get_meta("id", "")) != String(b.w):
 		if wm == null:

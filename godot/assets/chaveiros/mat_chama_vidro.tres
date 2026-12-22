@@ -1,0 +1,11 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://assets/chaveiros/chama_vidro.gdshader" id="1_iouyb"]
+
+[resource]
+resource_name = "chama_vidro"
+render_priority = 1
+shader = ExtResource("1_iouyb")
+shader_parameter/tinta = null
+shader_parameter/quente = null
+shader_parameter/y_chama = null

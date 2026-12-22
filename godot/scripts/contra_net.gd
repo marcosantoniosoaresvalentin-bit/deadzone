@@ -146,6 +146,10 @@ func _foe_state(pid: String, m: Dictionary) -> void:
 		e["hl"] = hl
 		e["vl"] = vl
 		preload("res://scripts/equip.gd").wear(e.model, hl, vl)
+	var kc := String(m.get("kc", ""))  # chaveiros da mochila dele (chaveiros.gd codigo)
+	if kc != String(e.get("kc", "")):
+		e["kc"] = kc
+		preload("res://scripts/mochila.gd").chaveiros(e.model, preload("res://scripts/chaveiros.gd").de_codigo(kc))
 	var bag := int(m.get("b", 0))     # mochila nas costas (mochila.gd) e a skin dela
 	var bs := String(m.get("bs", ""))
 	if bag != int(e.get("bag", 0)) or bs != String(e.get("bs", "")):

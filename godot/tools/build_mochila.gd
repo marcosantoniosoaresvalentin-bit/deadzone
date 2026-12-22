@@ -10,6 +10,10 @@
 ##  - mochilaN_alcas.res  alças que passam pelos ombros até o peito (presas ao tronco), na personagem feminina
 ##  - mochilaN_alcas_m.res as mesmas alças no corpo masculino
 ## O corpo e as alças levam em metadados os pontos de encaixe e as pontas soltas das fitas (que a física balança).
+## Chaveiros (scripts/chaveiros.gd): seis argolinhas de metal presas por presilhas, duas na fita de compressão de cada
+## lado e duas no bolso da frente; o corpo leva em "ganchos" onde cada chaveiro prende e o plano em que ele encosta.
+## As alças levam em "baixo" o caminho da regulagem de baixo (do peito até o canto da mochila): ela fica numa superfície
+## própria ("fita_baixo") porque, nas costas, a física a desenha esticando até o canto da mochila que balança.
 ## uso: godot --headless --path . -s res://tools/build_mochila.gd
 extends SceneTree
 
@@ -39,6 +43,10 @@ var DROP := 0.18
 var mats := {}
 var sts := {}
 var tails := []              # pontas soltas: {a, wd, w, len, n}
+var ganchos := []            # chaveiros: {p, o, n, t}
+var baixo := []              # regulagens de baixo das alças: {pts, w, t}
+var PK_C := Vector3.ZERO     # bolso da frente (centro e meias-medidas), para os ganchos da frente
+var PK_H := Vector3.ONE
 var tex: Texture2D
 
 func _init() -> void:
@@ -55,6 +63,7 @@ func _init() -> void:
 		corpo.set_meta("base", [0.06, 0.06, 0.07][lv - 1])
 		corpo.set_meta("box", _box_of(corpo))
 		corpo.set_meta("y0", Y0[lv - 1])
+		corpo.set_meta("ganchos", ganchos.duplicate(true))
 		_save(corpo, "res://assets/items/mochila%d_corpo.res" % lv)
 		# no chão: corpo + alças deitadas + pontas penduradas
 		sts.clear(); tails.clear()
@@ -66,11 +75,18 @@ func _init() -> void:
 		# alças nas costas
 		sts.clear(); tails.clear()
 		for masc in [false, true]:
-			sts.clear(); tails.clear()
+			sts.clear(); tails.clear(); baixo.clear()
 			_harness(lv, masc)
+			# a regulagem de baixo vai numa malha própria (a física desenha ela esticando de perto)
+			var stb: SurfaceTool = sts["fita_baixo"]
+			sts.erase("fita_baixo")
 			var al := _mesh()
 			al.set_meta("tails", tails.duplicate(true))
+			al.set_meta("baixo", baixo.duplicate(true))
 			_save(al, "res://assets/items/mochila%d_alcas%s.res" % [lv, "_m" if masc else ""])
+			sts.clear()
+			sts["fita"] = stb
+			_save(_mesh(), "res://assets/items/mochila%d_baixo%s.res" % [lv, "_m" if masc else ""])
 	quit()
 
 func _colors(lv: int) -> void:
@@ -79,6 +95,7 @@ func _colors(lv: int) -> void:
 	var fita: Color = [Color(0.3, 0.25, 0.18), Color(0.2, 0.21, 0.15), Color(0.09, 0.1, 0.09)][lv - 1]
 	_mat("lona", lona, 0.92, 16.0)
 	_mat("fita", fita, 0.85, 30.0)
+	mats["fita_baixo"] = mats["fita"]
 	_mat("fundo", lona.darkened(0.35), 0.95, 10.0)
 	_mat("acolch", Color(0.1, 0.1, 0.095), 0.95, 24.0)
 	_mat("tela", lona.darkened(0.5), 0.9, 40.0)
@@ -302,6 +319,8 @@ func _main_zip(uz: float, w: float, pulls: Array) -> void:
 
 ## bolso da frente (caixa arredondada estufada) com zíper em arco e puxador
 func _pocket(pc: Vector3, ph: Vector3, zip_w: float, patch: Vector2) -> void:
+	PK_C = pc
+	PK_H = ph
 	var pmap := func(u: Vector3) -> Vector3:
 		var z := ph.z * u.z
 		if u.z > 0.0:
@@ -380,6 +399,77 @@ func _body(lv: int) -> void:
 		1: _body1()
 		2: _body2()
 		3: _body3()
+	_ganchos(lv)
+
+# ---------------- ganchos dos chaveiros ----------------
+
+## argolinha de metal (arame redondo) de raio R em volta de c, no plano perpendicular a n
+func _argola(c: Vector3, n: Vector3, R: float) -> void:
+	var x := n.cross(Vector3.UP if absf(n.dot(Vector3.UP)) < 0.9 else Vector3.RIGHT).normalized()
+	var y := n.cross(x).normalized()
+	var pts := []
+	for i in 13:
+		var a := TAU * i / 12.0
+		pts.append(c + (x * cos(a) + y * sin(a)) * R)
+	band("metal", pts, 0.0022, 0.0022, func(_p): return c, 1, 0.8)
+
+## ponto da frente do bolso (u.x, u.y de -1 a 1) e a normal dele ali
+func _pk_map(u: Vector3) -> Vector3:
+	var z := PK_H.z * u.z
+	if u.z > 0.0:
+		z += 0.012 * maxf(0.0, 1.0 - u.x * u.x) * maxf(0.0, 1.0 - u.y * u.y) * u.z
+	return PK_C + Vector3(PK_H.x * (1.0 - 0.06 * u.y) * u.x, PK_H.y * u.y, z)
+
+func _pk_front(ux: float, uy: float) -> Vector3:
+	var n := 2.0 / 0.3
+	var uz := pow(maxf(0.0, 1.0 - pow(absf(ux), n) - pow(absf(uy), n)), 1.0 / n)
+	return _pk_map(Vector3(ux, uy, uz))
+
+func _pk_normal(ux: float, uy: float) -> Vector3:
+	var e := 0.02
+	var dx := _pk_front(ux + e, uy) - _pk_front(ux - e, uy)
+	var dy := _pk_front(ux, uy + e) - _pk_front(ux, uy - e)
+	var nn := dx.cross(dy).normalized()
+	return nn if nn.z > 0.0 else -nn
+
+## seis ganchos: [esquerda (-x) atrás, esquerda frente, direita (+x) atrás, direita frente, frente esquerda, frente direita].
+## Dos lados: argolinha pendurada na borda de baixo da fita de compressão de cima, presa por uma presilha; na frente:
+## presilha costurada no bolso com a argolinha embaixo. "p" = fundo da argola (onde o mosquetão prende), "o"/"n" = plano
+## em que o pingente encosta, "t" = direção de lado da superfície ali.
+func _ganchos(lv: int) -> void:
+	ganchos.clear()
+	var uy: float = [0.05, 0.55, 0.55][lv - 1]
+	var angs: Array = [[-3.0, 30.0], [-3.0, 30.0], [-3.0, 30.0]][lv - 1]
+	var R := 0.0052
+	for side in [-1, 1]:
+		for a0: float in angs:
+			var a: float = a0 if side > 0 else 180.0 - a0
+			var p := body_at(uy, a)
+			var n := Vector3(p.x, 0.0, p.z - (BC.z - 0.01)).normalized()
+			var tg := n.cross(Vector3.UP).normalized()
+			var ps := p + n * 0.004
+			var rc := ps - Vector3.UP * (0.010 + R - 0.0014) + n * 0.0016
+			_argola(rc, n, R)
+			box("fita", ps + Vector3.UP * -0.0085 + n * 0.0033, tg, Vector3.UP, Vector3(0.0055, 0.0042, 0.0012))
+			# plano do lado, mais embaixo (onde o pingente encosta)
+			var pl := body_at(clampf(uy - 0.4, -0.9, 0.9), a)
+			var nl := Vector3(pl.x, 0.0, pl.z - (BC.z - 0.01)).normalized()
+			ganchos.append({"p": rc - Vector3.UP * R, "o": pl, "n": nl, "t": tg})
+	var xs: float = [0.030, 0.045, 0.05][lv - 1]
+	for sx in [-1.0, 1.0]:
+		var ux: float = sx * xs / PK_H.x
+		var uyp := 0.74
+		var p := _pk_front(ux, uyp)
+		var n := _pk_normal(ux, uyp)
+		var tg := Vector3.UP.cross(n).normalized()
+		var vt := n.cross(tg).normalized()          # "para cima" na superfície
+		if vt.y < 0.0:
+			vt = -vt
+		box("fita", p + n * 0.0013 + vt * 0.0015, tg, vt, Vector3(0.0055, 0.0045, 0.0012))
+		var rc := p + n * 0.0024 - vt * (R + 0.0016)
+		_argola(rc, n, R)
+		var pn := _pk_normal(ux, -0.2)
+		ganchos.append({"p": rc - vt * R, "o": _pk_front(ux, -0.2) + pn * 0.006, "n": pn, "t": tg})
 
 ## nível 1: bolsinha pequena
 func _body1() -> void:
@@ -508,7 +598,8 @@ func _harness(lv: int, masc: bool) -> void:
 		var lx: Array = [0.16, 0.168] if masc else [0.158, 0.165]
 		var lw := [end + Vector3(0, 0, -0.002), end + Vector3(sx * 0.012, -0.04, 0.012),
 			Vector3(sx * lx[0], lerpf(end.y, corner.y, 0.45), -0.17), Vector3(sx * lx[1], lerpf(end.y, corner.y, 0.75), -0.08), corner]
-		band("fita", lw, 0.022, 0.004, func(p): return Vector3(0, p.y, -0.12), 4)
+		band("fita_baixo", lw, 0.022, 0.004, func(p): return Vector3(0, p.y, -0.12), 4)
+		baixo.append({"pts": lw.duplicate(), "w": 0.022, "t": 0.004})
 		var bk := end + Vector3(sx * 0.002, -0.005, -0.01)
 		box("plast", bk, Vector3(1, 0, 0.2 * sx), Vector3(0, 1, 0), Vector3(0.016, 0.012, 0.005))
 		tails.append({"a": bk + Vector3(0, -0.012, -0.004), "wd": Vector3(1, 0, 0), "w": 0.02, "len": [0.07, 0.1, 0.12][lv - 1], "n": 4,
