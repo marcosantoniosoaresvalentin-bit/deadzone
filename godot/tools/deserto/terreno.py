@@ -173,8 +173,10 @@ def grid_sample(H, x, z):
 
 # ---------------------------------------------------------------- desenho do mapa
 # +x = leste, +z = sul (no minimapa o norte fica em cima)
-CANYON = [(-262, -1180), (-248, -900), (-196, -700), (-150, -560), (-62, -430), (60, -300), (150, -110), (205, 60),
-          (250, 190), (360, 330), (540, 418), (760, 462), (960, 500), (1180, 540)]
+# o cânion nasce e morre dentro da bacia (as pontas vão ficando rasas): a serra da borda fica inteira
+CANYON = [(-250, -872), (-238, -790), (-196, -700), (-150, -560), (-62, -430), (60, -300), (150, -110), (205, 60),
+          (250, 190), (360, 330), (540, 418), (700, 452), (852, 484)]
+CANYON_PONTA = 230.0      # metros em que o cânion vai do raso (ponta) até a profundidade cheia
 # o jogo trata o que fica abaixo de y = 0 como mar (nadar, som de água, queda na água): o mapa todo sobe 40 m e o
 # fundo do cânion fica bem acima de zero
 BASE_Y = 40.0
@@ -202,12 +204,19 @@ LUGARES = {
     'oasis': {'nome': 'Oásis', 'c': (-640, -610), 'r': 140},
     'fazenda': {'nome': 'Fazenda Seca', 'c': (70, 660), 'r': 140},
     'observatorio': {'nome': 'Observatório', 'c': (-70, -130), 'r': 95},
+    # lugares novos nas pontas da rodovia e da ferrovia (as vias acabam neles, antes da serra) e no cruzamento
+    'parada': {'nome': 'Parada 47', 'c': (-790, -300), 'r': 85},
+    'ferro_velho': {'nome': 'Ferro-Velho', 'c': (815, -248), 'r': 80},
+    'patio': {'nome': 'Pátio de Trens', 'c': (-790, 296), 'r': 85},
+    'pedreira': {'nome': 'Pedreira', 'c': (815, 104), 'r': 78},
+    'encruzilhada': {'nome': 'Encruzilhada', 'c': (-92, 206), 'r': 90},
 }
 
-# estradas: tipo, largura, pontos (as pontas da rodovia e da ferrovia entram na serra por um corte no nível da bacia)
+# estradas: tipo, largura, pontos. Nenhuma via sai da bacia: a rodovia vai da Parada 47 (oeste) ao Ferro-Velho (leste)
+# e a ferrovia do Pátio de Trens (oeste) à Pedreira (leste), com para-choque no fim da linha
 ESTRADAS = [
-    ('asfalto', 9.0, [(-1300, -300), (-1080, -300), (-820, -292), (-600, -262), (-380, -292), (-170, -338), (8, -350), (170, -318),
-                      (300, -300), (480, -300), (620, -282), (860, -240), (1080, -218), (1300, -210)]),
+    ('asfalto', 9.0, [(-846, -300), (-770, -299), (-600, -262), (-380, -292), (-170, -338), (8, -350), (170, -318),
+                      (300, -300), (480, -300), (620, -282), (740, -258), (842, -244)]),
     ('asfalto', 9.0, [(-578, -268), (-548, -150), (-522, -60), (-520, -20), (-520, 70)]),            # acesso da vila
     ('terra', 6.5, [(-520, 70), (-520, 200), (-540, 330), (-570, 460), (-560, 545)]),                 # vila -> aviões
     ('terra', 6.0, [(-650, -20), (-390, -20)]),                                                        # ruas da vila
@@ -219,15 +228,17 @@ ESTRADAS = [
                     (410, -160), (395, -292)]),                                                         # base -> estação -> posto (ponte)
     ('terra', 6.5, [(470, -306), (500, -420), (540, -560), (590, -640)]),                             # posto -> mina
     ('terra', 6.0, [(-375, 60), (-200, 120), (-60, 220), (40, 380), (70, 560), (70, 652)]),           # vila -> fazenda
+    ('terra', 6.0, [(-772, -296), (-758, -190), (-772, -40), (-758, 120), (-784, 240), (-790, 290)]),  # Parada 47 -> Pátio de Trens
+    ('terra', 6.0, [(458, 226), (540, 192), (660, 178), (760, 160), (812, 130)]),                      # estação -> Pedreira
     ('terra', 5.5, [(-298, -303), (-150, -150)]),                                                      # rodovia -> observatório (rampa)
 ]
 RAMPA = len(ESTRADAS) - 1          # a última sobe a mesa do observatório em linha reta
 
-FERROVIA = [(-1300, 300), (-1080, 300), (-800, 300), (-560, 262), (-300, 228), (-60, 200), (120, 180), (270, 148), (340, 140),
-            (580, 140), (720, 122), (1080, 60), (1300, 40)]
+FERROVIA = [(-872, 300), (-800, 300), (-680, 290), (-560, 262), (-300, 228), (-60, 200), (120, 180), (270, 148), (340, 140),
+            (580, 140), (720, 122), (800, 108), (876, 96)]
 
 # trilhas que descem para o fundo do cânion: (posição ao longo do cânion em m, lado, comprimento)
-TRILHAS = [(330.0, 1, 90.0), (820.0, -1, 90.0), (1250.0, 1, 90.0), (1700.0, -1, 90.0), (2150.0, 1, 90.0)]
+TRILHAS = [(360.0, 1, 90.0), (800.0, -1, 90.0), (1000.0, 1, 90.0), (1330.0, -1, 90.0), (1500.0, 1, 90.0)]
 
 LEITOS = [  # leitos secos de rio (arroios) que descem para o cânion
     [(-470, -520), (-330, -470), (-200, -440), (-90, -428)],
@@ -309,14 +320,18 @@ def cavar_canyon(H, info):
     ss = s[idx]
     nz1 = fbm(ss / 160.0, side * 0.0 + 3.0, 2, seed=20)
     nz2 = fbm(ss / 90.0, side * 1.7 + 8.0, 2, seed=21)
-    wb = 15.0 + 5.0 * nz1                 # meia largura do leito
-    w1 = 10.0 + 2.0 * nz2                 # primeira parede
-    w2 = 7.0 + 6.0 * (0.5 + 0.5 * fbm(ss / 70.0, side * 2.3, 2, seed=22))   # degrau do meio
-    w3 = 11.0 + 2.0 * nz2                 # segunda parede
     tot = s[-1]
-    bed = BASE_Y - 13.0 - 6.0 * (ss / tot) + 0.5 * fbm(X / 25.0, Z / 25.0, 2, seed=23)
+    # pontas: o cânion nasce raso e estreito (um leito seco) e vai afundando; no fim volta a ficar raso
+    fp = sstep(0.0, CANYON_PONTA, ss) * sstep(0.0, CANYON_PONTA, tot - ss)
+    larg = 0.42 + 0.58 * fp
+    wb = (15.0 + 5.0 * nz1) * larg        # meia largura do leito
+    w1 = (10.0 + 2.0 * nz2) * larg        # primeira parede
+    w2 = (7.0 + 6.0 * (0.5 + 0.5 * fbm(ss / 70.0, side * 2.3, 2, seed=22))) * larg   # degrau do meio
+    w3 = (11.0 + 2.0 * nz2) * larg        # segunda parede
     rim = H
-    ledge = bed + 0.48 * (rim - bed) + 1.5 * nz2
+    fundo = BASE_Y - 13.0 - 6.0 * (ss / tot) + 0.5 * fbm(X / 25.0, Z / 25.0, 2, seed=23)
+    bed = rim - (1.3 + (rim - fundo - 1.3) * fp)
+    ledge = bed + 0.48 * (rim - bed) + 1.5 * nz2 * fp
     y = np.where(d < wb, bed,
         np.where(d < wb + w1, bed + (ledge - bed) * sstep(0.0, 1.0, (d - wb) / w1),
         np.where(d < wb + w1 + w2, ledge + 1.2 * (d - wb - w1) / np.maximum(w2, 1.0),
@@ -477,12 +492,33 @@ def perfis(H, info):
         roads.append({'tipo': tipo, 'w': w, 'p': c.round(2).tolist(), 'h': np.round(hs, 3).tolist(), 'ponte': br.astype(int).tolist()})
     c = catmull(FERROVIA, 2.0)
     hs, br = perfil_estrada(H, c, 0.02, 160.0, info['canyon_d'], info['canyon_wb'])
+    hs = nivelar_estacao(c, hs)
     rail = {'p': c.round(2).tolist(), 'h': np.round(hs, 3).tolist(), 'ponte': br.astype(int).tolist()}
     return roads, rail
 
 
-def assentar(H, roads, rail, info):
-    """encosta o chão nas estradas (aterro/corte com barranco mais largo onde a diferença é grande)"""
+# trecho plano da ferrovia na Estação Ferroviária (x0, x1, z): a plataforma de 90 m (lugares.estacao) e o prédio
+# ficam num nível só, sem ponta enterrada nem ponta voando (antes o trilho subia 1,8 m ao longo da plataforma)
+ESTACAO_TRILHO = (395.0, 495.0, 141.0)
+
+
+def nivelar_estacao(c, hs, transicao=70.0):
+    x0, x1, zc = ESTACAO_TRILHO
+    perto = (c[:, 0] >= x0) & (c[:, 0] <= x1) & (np.abs(c[:, 1] - zc) < 20.0)
+    if not perto.any():
+        return hs
+    nivel = float(hs[perto].mean())
+    s = np.concatenate([[0.0], np.cumsum(np.hypot(np.diff(c[:, 0]), np.diff(c[:, 1])))])
+    sp = s[perto]
+    d = np.maximum(np.maximum(sp.min() - s, s - sp.max()), 0.0)
+    w = 1.0 - sstep(0.0, transicao, d)
+    return hs * (1.0 - w) + nivel * w
+
+
+def assentar(H, roads, rail, info, fixo=None):
+    """encosta o chão nas estradas (aterro/corte com barranco mais largo onde a diferença é grande).
+    fixo (2ª passada, depois dos prédios): 1 no chão aplainado de cada prédio; ali só a pista mexe no chão (o barranco
+    da estrada não sobe/desce o chão do prédio: era isso que enterrava ou deixava prédios voando perto das vias)"""
     allp, allh, allw, allb, allt = [], [], [], [], []
     for r in roads:
         c = np.array(r['p'])
@@ -512,6 +548,12 @@ def assentar(H, roads, rail, info):
     dif = np.abs(H.ravel() - Hh[idx])
     shoulder = 4.0 + np.minimum(dif * 1.6, 22.0)
     wgt = np.where(ok, 1.0 - sstep(half + 1.2, half + 1.2 + shoulder, d), 0.0)
+    if fixo is not None:
+        wgt = np.where(d < half + 1.2, wgt, wgt * (1.0 - fixo.ravel()))
+    else:
+        # 1ª passada: o quanto cada ponto ainda vai ser puxado para a altura da via (lugares.cabe evita prédio ali)
+        info['via_peso'] = wgt.reshape(H.shape)
+        info['via_h'] = np.where(fin, Hh[idx], H.ravel()).reshape(H.shape)
     Hn = H.ravel() * (1 - wgt) + (Hh[idx] - 0.06) * wgt
     # pontes: o chão embaixo do tabuleiro fica abaixo dele (nas cabeceiras o terreno não fura o asfalto)
     debaixo = fin & B[idx] & (d < half + 1.2)
@@ -601,7 +643,7 @@ def main():
     H = trilhas(H, cc, cs, info)
     info['lugares'] = LUGARES
     H, P = lugares.montar(H, info, roads, rail)
-    H = assentar(H, roads, rail, info)              # estradas por cima do aplainado dos prédios
+    H = assentar(H, roads, rail, info, lugares.chao_dos_predios(P))   # estradas por cima do aplainado (fora do chão dos prédios)
     cont = lugares.decoracao(P, np.random.default_rng(5), H, info)
     spl, ext, slope = solos(H, info)
     H.astype(np.float32).tofile(os.path.join(DADOS, 'h.bin'))

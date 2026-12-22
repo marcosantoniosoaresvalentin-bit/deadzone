@@ -125,6 +125,8 @@ static func explode(src: Node3D, at: Vector3, k: float, vehicles) -> void:
 		vehicles.main.doors.blast(at, R * 0.8, 300.0)
 	if vehicles.main and vehicles.main.glass:
 		vehicles.main.glass.blast(at, R)
+	# cactos do Deserto (cactos.gd): cada aparelho explode o veículo e quebra os de perto
+	src.get_tree().call_group("cactos", "blast", at, R * 0.7, false)
 
 static func _clear(src: Node3D, a: Vector3, b: Vector3, ex: Array[RID], p) -> bool:
 	var q := PhysicsRayQueryParameters3D.create(a + Vector3(0, 0.6, 0), b)

@@ -37,6 +37,7 @@ var player                  # o jogador (alvo e quem conta abates)
 var gun                     # armas do jogador (som e traçante dos tiros dos bots)
 var shields                 # escudos de campo (shield.gd): seguram a bala dos bots
 var doors                   # portas do mapa (bot abre a porta fechada que está no caminho)
+var cactos                  # cactos do Deserto (cactos.gd): a bala do bot quebra os do caminho
 var zone                    # zona segura (zone.gd)
 var dmg_by_player := 0.0    # dano que o jogador causou (fim de partida)
 var hs_kills := 0           # abates do jogador com tiro na cabeça (perfil)
@@ -947,6 +948,12 @@ func _shoot(b: Dictionary, W: Dictionary, tp: Vector3, dist: float) -> void:
 		if shields.is_hit(sh):
 			shields.shot(sh, (end - mz).normalized(), float(W.dmg) * (2.2 if W.kind == "shotgun" else 1.0))
 			return
+	# cacto no caminho (Deserto): quebra e a bala segue (quem roda os bots avisa os outros aparelhos)
+	if cactos != null:
+		var cv := end - mz
+		var cl := cv.length()
+		if cl > 0.05:
+			cactos.shoot(mz, cv / cl, minf(cl, dist + 1.0))
 	if not hit:
 		return
 	var head := randf() < 0.14

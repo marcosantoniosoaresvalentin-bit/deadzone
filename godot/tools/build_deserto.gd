@@ -29,6 +29,13 @@ const DECO := {
 	"pedra_grande": [2, 900.0, true, 2.0, true, 256.0],
 	"palmeira": [2, 700.0, true, 0.3, true, 256.0],
 }
+## cactos que QUEBRAM (scripts/cactos.gd): tipo_variante -> número do tipo em cactos.res. Ficam sem colisão assada nos
+## blocos (o jogo põe a dele, a pé não atravessa) e continuam desenhados no MultiMesh do bloco (o jogo esconde a cópia
+## quebrada lá)
+const QUEBRA := {"cacto_0": 0, "cacto_1": 1, "cacto_bola_0": 2}
+## cortes dos pedaços de cada tipo (frações da altura; o jogo sorteia um jeito por quebra). Bola: ao meio, em pé
+const QUEBRA_CORTES := {"cacto_0": [[0.36, 0.68], [0.52]], "cacto_1": [[0.3, 0.6], [0.26, 0.5, 0.76]]}
+const POLPA := Color(0.74, 0.8, 0.5)       # miolo do cacto (verde claro) nos cortes
 
 var S := 4.0
 var EXT := 1280.0
@@ -49,6 +56,13 @@ var deco_mesh := {}                # "tipo_v" -> ArrayMesh
 var deco_dados := {}               # "tipo_v" -> {conc, col}
 var deco_inst := {}                # bloco -> pedaço -> "tipo_v" -> [Transform3D]
 var conta := {}
+# cactos que quebram (cactos.res)
+var cq_p := PackedFloat32Array()   # x, y, z, giro, escala
+var cq_k := PackedByteArray()      # tipo (QUEBRA)
+var cq_mi := PackedInt32Array()    # MultiMeshInstance3D do bloco que desenha o cacto (índice em cq_nm)
+var cq_ix := PackedInt32Array()    # posição do cacto dentro dele
+var cq_nm := PackedStringArray()   # caminho do MultiMeshInstance3D a partir do mapa: "t_X_Z/inst_tipo_v_pedaço"
+var _cq_nm := {}
 
 func _init() -> void:
 	if OS.get_cmdline_user_args().has("prep"):
@@ -278,6 +292,8 @@ func _deco_malhas() -> void:
 			ResourceSaver.save(am, path)
 			deco_mesh[tv] = load(path)
 			deco_dados[tv] = {"conc": r.conc, "col": r.col}
+			if QUEBRA.has(tv):
+				deco_dados[tv]["pm"] = pm          # malha do modelo: pedaços e forma do cacto que quebra (_salva_cactos)
 			print("deco ", tv, " tris ", (pm.i.size() + rm.i.size()) / 3, " col ", (r.col as Array).size(), " conc ", (r.conc as PackedVector3Array).size() / 3)
 
 func _poe_deco(o: Array) -> void:
@@ -306,7 +322,21 @@ func _poe_deco(o: Array) -> void:
 	var porc: Dictionary = porb[ck]
 	if not porc.has(tv):
 		porc[tv] = []
-	(porc[tv] as Array).append(xf)
+	var lista: Array = porc[tv]
+	if QUEBRA.has(tv):
+		# cacto que quebra: guarda onde ele é desenhado (bloco, MultiMesh e posição nele); a colisão é do jogo
+		var nm := "t_%s/inst_%s_%s" % [tk, tv, ck]
+		if not _cq_nm.has(nm):
+			_cq_nm[nm] = cq_nm.size()
+			cq_nm.append(nm)
+		cq_p.append_array(PackedFloat32Array([x, y, z, rot, esc]))
+		cq_k.append(int(QUEBRA[tv]))
+		cq_mi.append(int(_cq_nm[nm]))
+		cq_ix.append(lista.size())
+		lista.append(xf)
+		conta[tv] = int(conta.get(tv, 0)) + 1
+		return
+	lista.append(xf)
 	conta[tv] = int(conta.get(tv, 0)) + 1
 	if bool(cfg[2]) and (tipo != "pedra" or esc >= 0.9):
 		K.sel(Vector3(x, 0, z))
@@ -844,6 +874,7 @@ func _dados() -> void:
 	_salva_meta(OUT + "doors.res", {"d": K.portas, "n": 7})
 	_salva_meta(OUT + "glass.res", {"v": K.vid_v, "o": K.vid_o, "m": K.vid_m})
 	_salva_meta(OUT + "loot.res", {"pts": K.loot})
+	_salva_cactos()
 	var f := FileAccess.open(OUT + "ramps.json", FileAccess.WRITE)
 	f.store_string(JSON.stringify(K.rampas))
 	f.close()
@@ -852,3 +883,314 @@ func _dados() -> void:
 	f.store_string(JSON.stringify(info))
 	f.close()
 	print("portas ", K.portas.size() / 7, " vidros ", K.vid_o.size() - 1, " loot ", K.loot.size() / 3, " escadas ", K.rampas.size(), " deco ", conta)
+
+# ---------------------------------------------------------------- cactos que quebram (scripts/cactos.gd)
+## cactos.res: onde cada cacto está ("p" x, y, z, giro, escala; "k" tipo), onde ele é desenhado ("nm" MultiMesh do
+## bloco, "mi" qual deles, "ix" posição nele) e, por tipo ("tipos"), a forma dele para o tiro (cápsulas, em volta da
+## base, sem giro nem escala), a caixa de colisão do tronco e os jeitos de quebrar (pedaços prontos, cortados do modelo)
+func _salva_cactos() -> void:
+	var tipos: Array = []
+	tipos.resize(QUEBRA.size())
+	for tv in QUEBRA:
+		var k: int = QUEBRA[tv]
+		var dd: Dictionary = deco_dados.get(tv, {})
+		tipos[k] = _cacto_tipo(tv, dd.pm) if dd.has("pm") else {}
+	var r := Resource.new()
+	var metas := {"v": 1, "p": cq_p, "k": cq_k, "mi": cq_mi, "ix": cq_ix, "nm": cq_nm, "tipos": tipos}
+	for k in metas:
+		r.set_meta(k, metas[k])
+	ResourceSaver.save(r, OUT + "cactos.res", ResourceSaver.FLAG_COMPRESS)
+	var pecas := []
+	for t in tipos:
+		var js: Array = (t as Dictionary).get("j", [])
+		var ns := []
+		for j in js:
+			ns.append((j as Array).size())
+		pecas.append(ns)
+	print("cactos ", cq_k.size(), " multimesh ", cq_nm.size(), " pedaços por jeito ", pecas)
+
+func _cacto_tipo(tv: String, pm) -> Dictionary:
+	var bola := tv.begins_with("cacto_bola")
+	var V: PackedVector3Array = pm.v
+	var uvc: Vector2 = K.MAT["cacto"].uv2
+	var h := 0.0              # topo do tronco (bola: topo)
+	var rt := 0.0             # raio do tronco (bola: o maior)
+	var bound := 0.0          # o mais longe do eixo (braços)
+	for q in V:
+		var dh := Vector2(q.x, q.z).length()
+		bound = maxf(bound, dh)
+		if bola or dh < 0.33:
+			h = maxf(h, q.y)
+		if bola or (q.y > 0.2 and q.y < 1.0 and dh < 0.35):
+			rt = maxf(rt, dh)
+	# braços: o que fica longe do tronco, juntado pela direção
+	var bracos: Array = []
+	if not bola:
+		for q in V:
+			var hz := Vector2(q.x, q.z)
+			if hz.length() <= 0.42:
+				continue
+			var dir := Vector3(hz.x, 0.0, hz.y).normalized()
+			var achou := false
+			for b in bracos:
+				if (b.dir as Vector3).dot(dir) > 0.5:
+					b.ymin = minf(b.ymin, q.y)
+					b.ymax = maxf(b.ymax, q.y)
+					b.dmax = maxf(b.dmax, hz.length())
+					b.sd = (b.sd as Vector3) + dir
+					achou = true
+					break
+			if not achou:
+				bracos.append({"dir": dir, "sd": dir, "ymin": q.y, "ymax": q.y, "dmax": hz.length()})
+		for b in bracos:
+			b.dir = (b.sd as Vector3).normalized()
+			b.hb = float(b.ymin) + 0.2                 # altura do tubo que sai do tronco
+			b.e = float(b.dmax) - 0.2                  # distância do cotovelo até o eixo
+	# cápsulas do tiro: [ax, ay, az, bx, by, bz, raio]
+	var cap := PackedFloat32Array()
+	if bola:
+		var ya := rt * 0.9 - 0.05
+		cap.append_array([0.0, ya, 0.0, 0.0, maxf(ya, h - rt), 0.0, rt])
+	else:
+		cap.append_array([0.0, rt, 0.0, 0.0, h - rt, 0.0, rt])
+		for b in bracos:
+			var d: Vector3 = b.dir
+			var hb: float = b.hb
+			var e: float = b.e
+			cap.append_array([d.x * 0.15, hb, d.z * 0.15, d.x * e, hb, d.z * e, 0.2])
+			cap.append_array([d.x * e, hb, d.z * e, d.x * e, maxf(hb, float(b.ymax) - 0.2), d.z * e, 0.2])
+	# jeitos de quebrar: cada pedaço é o que fica dentro de alguns planos ([normal, d]: fica o lado n.p - d >= 0)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(tv)
+	var chao := [Vector3.UP, 0.03]
+	var jeitos: Array = []
+	if bola:
+		var a := 0.6
+		var nv := Vector3(cos(a), 0.0, sin(a))
+		jeitos.append([[chao, [nv, 0.0]], [chao, [-nv, 0.0]]])
+	else:
+		for cortes in QUEBRA_CORTES[tv]:
+			var planos: Array = []
+			for f in cortes:
+				var c := float(f) * h
+				for b in bracos:
+					var hb: float = b.hb
+					if absf(c - hb) < 0.36:
+						c = hb + (0.36 if c >= hb else -0.36)
+				c = clampf(c, 0.45, h - 0.55)
+				var t := rng.randf_range(0.12, 0.24)
+				var az := rng.randf() * TAU
+				var n := Vector3(sin(t) * cos(az), cos(t), sin(t) * sin(az)).normalized()
+				planos.append([n, n.y * c])
+			var pecas: Array = []
+			for i in planos.size() + 1:
+				var ps: Array = []
+				if i == 0:
+					ps.append(chao)
+				else:
+					ps.append(planos[i - 1])
+				if i < planos.size():
+					var pl: Array = planos[i]
+					ps.append([-(pl[0] as Vector3), -float(pl[1])])
+				pecas.append(ps)
+			jeitos.append(pecas)
+	var js: Array = []
+	for pecas in jeitos:
+		var lista: Array = []
+		for ps in pecas:
+			var pd := _cacto_peca(pm, ps, bracos, uvc)
+			if not pd.is_empty():
+				lista.append(pd)
+		if lista.size() >= 2:
+			js.append(lista)
+	var col := Vector3.ZERO if bola else Vector3(rt * 1.8, h, rt * 1.8)
+	return {"h": h, "r": rt, "b": bound + 0.05, "cap": cap, "col": col, "j": js}
+
+## lado do plano (n.p - d)
+func _lado(pl: Array, p: Vector3) -> float:
+	return (pl[0] as Vector3).dot(p) - float(pl[1])
+
+## um pedaço do cacto: os triângulos do tronco cortados pelos planos dele, os braços inteiros (vão com o pedaço de
+## onde saem) e as tampas dos cortes (miolo verde claro). Devolve {m (malha, em volta do centro), c (centro), s (caixa)}
+func _cacto_peca(pm, planos: Array, bracos: Array, uvc: Vector2) -> Dictionary:
+	var V: PackedVector3Array = pm.v
+	var N: PackedVector3Array = pm.n
+	var U: PackedVector2Array = pm.uv
+	var U2: PackedVector2Array = pm.uv2
+	var C: PackedColorArray = pm.c
+	var I: PackedInt32Array = pm.i
+	# (listas comuns: um Packed*Array tirado do dicionário é cópia, o append nele não fica)
+	var out := {"v": [], "n": [], "uv": [], "uv2": [], "c": []}
+	# braço que é deste pedaço: o ponto onde ele sai do tronco fica dentro de todos os planos
+	var meus := {}
+	for bi in bracos.size():
+		var b: Dictionary = bracos[bi]
+		var pa: Vector3 = (b.dir as Vector3) * 0.1 + Vector3(0.0, float(b.hb), 0.0)
+		var dentro := true
+		for pl in planos:
+			if _lado(pl, pa) < 0.0:
+				dentro = false
+		if dentro:
+			meus[bi] = true
+	var tampas: Array = []
+	for pl in planos:
+		tampas.append([])
+	for t in range(0, I.size(), 3):
+		var ids := [I[t], I[t + 1], I[t + 2]]
+		# braço: algum canto longe do tronco
+		var braco := -1
+		for q in ids:
+			var hz := Vector2(V[q].x, V[q].z)
+			if hz.length() > 0.42 and not bracos.is_empty():
+				var dir := Vector3(hz.x, 0.0, hz.y).normalized()
+				for bi in bracos.size():
+					if (bracos[bi].dir as Vector3).dot(dir) > 0.5:
+						braco = bi
+				break
+		if braco >= 0:
+			if meus.has(braco):
+				for q in ids:
+					_peca_v(out, V[q], N[q], U[q], U2[q], C[q])
+			continue
+		var poly: Array = []
+		for q in ids:
+			poly.append([V[q], N[q], U[q], U2[q], C[q]])
+		# tampas: onde o triângulo (só a casca do cacto) cruza cada plano, cortado pelos outros planos do pedaço
+		if U2[ids[0]].is_equal_approx(uvc):
+			for k in planos.size():
+				var seg := _cruza(planos[k], V[ids[0]], V[ids[1]], V[ids[2]])
+				if seg.is_empty():
+					continue
+				var a: Vector3 = seg[0]
+				var b2: Vector3 = seg[1]
+				var ok := true
+				for k2 in planos.size():
+					if k2 == k:
+						continue
+					var sa := _lado(planos[k2], a)
+					var sb := _lado(planos[k2], b2)
+					if sa < 0.0 and sb < 0.0:
+						ok = false
+						break
+					if sa < 0.0:
+						a = a.lerp(b2, sa / (sa - sb))
+					elif sb < 0.0:
+						b2 = b2.lerp(a, sb / (sb - sa))
+				if ok:
+					(tampas[k] as Array).append_array([a, b2])
+		for pl in planos:
+			poly = _corta(poly, pl)
+			if poly.size() < 3:
+				break
+		for j in range(1, poly.size() - 1):
+			for vv in [poly[0], poly[j], poly[j + 1]]:
+				_peca_v(out, vv[0], vv[1], vv[2], vv[3], vv[4])
+	# tampas (fecho convexo dos pontos do corte), um pouco abauladas para fora
+	var uvt: Vector2 = K.MAT["planta"].uv2
+	for k in planos.size():
+		var pts := PackedVector3Array(tampas[k])
+		if pts.size() < 6:
+			continue
+		var n: Vector3 = -(planos[k][0] as Vector3)          # para fora do pedaço
+		var ux := n.cross(Vector3.UP if absf(n.y) < 0.9 else Vector3.RIGHT).normalized()
+		var uz := n.cross(ux).normalized()
+		var p2 := PackedVector2Array()
+		for p in pts:
+			p2.append(Vector2(p.dot(ux), p.dot(uz)))
+		var hull := Geometry2D.convex_hull(p2)
+		if hull.size() < 4:
+			continue
+		hull.remove_at(hull.size() - 1)                       # o último repete o primeiro
+		var base := pts[0] - ux * pts[0].dot(ux) - uz * pts[0].dot(uz)   # parte de fora do plano (n)
+		var cen := Vector2.ZERO
+		for q in hull:
+			cen += q
+		cen /= hull.size()
+		var pc := base + ux * cen.x + uz * cen.y + n * 0.045
+		for j in hull.size():
+			var qa: Vector2 = hull[j]
+			var qb: Vector2 = hull[(j + 1) % hull.size()]
+			var pa := base + ux * qa.x + uz * qa.y
+			var pb := base + ux * qb.x + uz * qb.y
+			var tri := [pc, pa, pb]
+			if (pa - pc).cross(pb - pc).dot(n) > 0.0:
+				tri = [pc, pb, pa]                           # mesma ordem do kit.gd (_tri): frente com a normal
+			for p in tri:
+				_peca_v(out, p, n, Vector2(0.5, 0.5), uvt, POLPA)
+	var nv: int = (out.v as Array).size()
+	if nv < 3:
+		return {}
+	var bb := AABB(out.v[0], Vector3.ZERO)
+	for p in out.v:
+		bb = bb.expand(p)
+	var c := bb.get_center()
+	# cantos iguais viram um só (com índice)
+	var pv := PackedVector3Array()
+	var pn := PackedVector3Array()
+	var pu := PackedVector2Array()
+	var pu2 := PackedVector2Array()
+	var pc2 := PackedColorArray()
+	var pi := PackedInt32Array()
+	var visto := {}
+	for q in nv:
+		var key := [out.v[q], out.n[q], out.uv[q], out.uv2[q], out.c[q]]
+		var at: int = visto.get(key, -1)
+		if at < 0:
+			at = pv.size()
+			visto[key] = at
+			pv.append((out.v[q] as Vector3) - c)
+			pn.append(out.n[q])
+			pu.append(out.uv[q])
+			pu2.append(out.uv2[q])
+			pc2.append(out.c[q])
+		pi.append(at)
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = pv
+	arr[Mesh.ARRAY_NORMAL] = pn
+	arr[Mesh.ARRAY_TEX_UV] = pu
+	arr[Mesh.ARRAY_COLOR] = pc2
+	arr[Mesh.ARRAY_TEX_UV2] = pu2
+	arr[Mesh.ARRAY_INDEX] = pi
+	var am := ArrayMesh.new()
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	am.surface_set_material(0, m_pred)
+	var s := Vector3(maxf(0.12, bb.size.x * 0.8), maxf(0.12, bb.size.y * 0.9), maxf(0.12, bb.size.z * 0.8))
+	return {"m": am, "c": c, "s": s}
+
+func _peca_v(out: Dictionary, p: Vector3, n: Vector3, uv: Vector2, uv2: Vector2, c: Color) -> void:
+	(out.v as Array).append(p)
+	(out.n as Array).append(n)
+	(out.uv as Array).append(uv)
+	(out.uv2 as Array).append(uv2)
+	(out.c as Array).append(c)
+
+## polígono (cantos [p, n, uv, uv2, cor]) cortado por um plano: fica o lado n.p - d >= 0
+func _corta(poly: Array, pl: Array) -> Array:
+	var res: Array = []
+	var m := poly.size()
+	for i in m:
+		var a: Array = poly[i]
+		var b: Array = poly[(i + 1) % m]
+		var sa := _lado(pl, a[0])
+		var sb := _lado(pl, b[0])
+		if sa >= 0.0:
+			res.append(a)
+		if (sa >= 0.0) != (sb >= 0.0):
+			var t := sa / (sa - sb)
+			res.append([(a[0] as Vector3).lerp(b[0], t), (a[1] as Vector3).lerp(b[1], t).normalized(), (a[2] as Vector2).lerp(b[2], t),
+				a[3], (a[4] as Color).lerp(b[4], t)])
+	return res
+
+## onde o triângulo cruza o plano: [a, b] ou []
+func _cruza(pl: Array, p0: Vector3, p1: Vector3, p2: Vector3) -> Array:
+	var P := [p0, p1, p2]
+	var S := [_lado(pl, p0), _lado(pl, p1), _lado(pl, p2)]
+	var pts: Array = []
+	for i in 3:
+		var j := (i + 1) % 3
+		var si: float = S[i]
+		var sj: float = S[j]
+		if (si >= 0.0) != (sj >= 0.0):
+			pts.append((P[i] as Vector3).lerp(P[j], si / (si - sj)))
+	return pts if pts.size() == 2 else []

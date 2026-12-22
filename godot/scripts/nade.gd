@@ -232,6 +232,8 @@ func _explode() -> void:
 		doors.blast(global_position, 7.0, 280.0)
 	if glass:
 		glass.blast(global_position, 9.0)
+	# cactos do Deserto (cactos.gd): a minha avisa os outros aparelhos; a de outro jogador quebra só aqui
+	get_tree().call_group("cactos", "blast", global_position, 6.0, from == "")
 	get_tree().call_group("explosivo", "on_blast", global_position, 7.0)
 	get_tree().create_timer(4.0).timeout.connect(queue_free)
 

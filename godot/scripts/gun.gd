@@ -215,6 +215,7 @@ var _stowed := false            # curando: a arma da mão vai para as costas
 var _shown_body := true
 var doors                       # portas do mapa (tiro e soco quebram)
 var glass                       # vidro das janelas (tiro e soco quebram)
+var cactos                      # cactos do Deserto (cactos.gd): a bala passa e quebra
 var shields                     # escudos de campo (shield.gd): a bala para no aço e arranca pedaço
 var _mounting := false          # montando o escudo: quando termina, volta para a arma
 var net                         # Vila de Treino online: os outros jogadores
@@ -582,6 +583,8 @@ func _excl() -> Array:
 	var v = player.get("veh")
 	if v != null and v is CollisionObject3D:
 		e.append((v as CollisionObject3D).get_rid())
+	if cactos != null:
+		e.append(cactos.rid)                    # cacto: a bala passa (e quebra ele: cactos.shoot)
 	return e
 
 ## ponto que está no centro da tela (onde o tiro vai). Com a luneta no olho (qualquer arma, não só a sniper): onde está
@@ -1557,6 +1560,8 @@ func _try_fire(W: Dictionary) -> void:
 		# vidro no caminho: quebra e a bala segue
 		if glass:
 			glass.shoot(o, d, dist)
+		if cactos:
+			cactos.shoot(o, d, dist)
 		var dmg: float = W.dmg / float(pellets) * (1.25 if pellets > 1 else 1.0)
 		# queda do dano com a distância
 		dmg *= lerpf(1.0, 0.55, clampf(dist / rng, 0.0, 1.0))
@@ -1799,6 +1804,8 @@ func _bullet_seg(B: Dictionary, a: Vector3, b: Vector3) -> Dictionary:
 		lf = {}
 	if glass:
 		glass.shoot(a, d, dist)
+	if cactos:
+		cactos.shoot(a, d, dist)
 	var bh: Dictionary = bots.ray_hit(a, d, dist) if bots else {}
 	var nh: Dictionary = net.ray_hit(a, d, dist) if net else {}
 	if not nh.is_empty():

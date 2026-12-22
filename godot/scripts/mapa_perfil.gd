@@ -146,6 +146,11 @@ const LUGARES_DESERTO := [
 	["Oásis", -640.0, -610.0],
 	["Fazenda Seca", 70.0, 660.0],
 	["Observatório", -70.0, -130.0],
+	["Parada 47", -790.0, -300.0],
+	["Ferro-Velho", 815.0, -248.0],
+	["Pátio de Trens", -790.0, 296.0],
+	["Pedreira", 815.0, 104.0],
+	["Encruzilhada", -92.0, 206.0],
 ]
 
 ## LUZ do Deserto (main.gd _environment): céu mais quente, horizonte de poeira, sol forte e baixo

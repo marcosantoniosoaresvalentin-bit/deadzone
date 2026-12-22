@@ -45,7 +45,8 @@ const CAMADA := {"branco": 0, "adobe": 1, "reboco": 2, "tijolo": 3, "madeira": 4
 	"ferrugem": 7, "concreto": 8, "bloco": 9, "ceramica": 10, "ladrilho": 11, "telha": 12, "asfalto": 13, "estrada": 14,
 	"cascalho": 15, "veneziana": 16, "placas": 17, "placas2": 18, "lona": 19, "aluminio": 20, "sacos": 21, "terra_piso": 22,
 	"faixa": 23, "heli": 24, "madeira_escura": 25, "pedra": 26, "tecido": 27, "palmeira": 28, "cacto": 29, "porta": 30,
-	"grade": 31, "folha": 32}
+	"chapa": 31, "portao": 32, "letreiros": 33, "palha": 34, "detalhes": 35,
+	"grade": 36, "folha": 37, "caixilho": 38}
 
 func _init() -> void:
 	# nome: [camada, aspereza, metal, cor sRGB, ladrilho (m), degraus]
@@ -55,7 +56,7 @@ func _init() -> void:
 	_m("tijolo", "tijolo", 0.9, 0.0, Color(1, 1, 1), Vector2(1.0, 0.9))
 	_m("madeira", "madeira", 0.85, 0.0, Color(1, 1, 1), Vector2(1.2, 2.4))
 	_m("piso_madeira", "piso_madeira", 0.7, 0.0, Color(1, 1, 1), Vector2(1.6, 1.6))
-	_m("zinco", "zinco", 0.5, 0.55, Color(1, 1, 1), Vector2(1.0, 2.0))
+	_m("zinco", "zinco", 0.5, 0.4, Color(1, 1, 1), Vector2(2.0, 2.0))
 	_m("ferrugem", "ferrugem", 0.8, 0.3, Color(1, 1, 1), Vector2(2.0, 2.0))
 	_m("concreto", "concreto", 0.92, 0.0, Color(1, 1, 1), Vector2(2.4, 2.4))
 	_m("bloco", "bloco", 0.92, 0.0, Color(1, 1, 1), Vector2(1.2, 1.2))
@@ -88,11 +89,21 @@ func _init() -> void:
 	_m("grade", "grade", 0.6, 0.5, Color(1, 1, 1), Vector2(2.0, 2.0))
 	_m("folha", "folha", 0.9, 0.0, Color(1, 1, 1), Vector2(1, 1))
 	_m("planta", "branco", 0.95, 0.0, Color(1, 1, 1), Vector2(1, 1))
+	_m("ripas", "portao", 0.8, 0.0, Color(1, 1, 1), Vector2(1.2, 1.2))           # venezianas pintadas (lâminas; cor no vértice)
+	# galpões, objetos e construções especiais
+	_m("chapa", "chapa", 0.5, 0.15, Color(1, 1, 1), Vector2(2.0, 2.0))          # telha/chapa trapezoidal (cor no vértice)
+	_m("portao", "portao", 0.5, 0.25, Color(1, 1, 1), Vector2(2.0, 2.0))        # porta de enrolar (lâminas)
+	_m("letreiros", "letreiros", 0.65, 0.0, Color(1, 1, 1), Vector2(1, 1))      # letreiros 2 (faixas de 1/8)
+	_m("palha", "palha", 1.0, 0.0, Color(1, 1, 1), Vector2(1.2, 1.2))           # feno / palha
+	_m("caixilho", "caixilho", 0.5, 0.4, Color(1, 1, 1), Vector2(1, 1))          # caixilho de aço das janelas (recorte)
+	_m("tinta", "branco", 0.5, 0.05, Color(1, 1, 1), Vector2(1, 1))             # chapa pintada lisa (veículos, tanques)
+	_m("detalhes", "detalhes", 0.7, 0.0, Color(1, 1, 1), Vector2(1, 1))          # atlas de detalhes (regiões: ver texturas.py detalhes())
+	_m("carga", "detalhes", 0.85, 0.0, Color(1, 1, 1), Vector2(1, 1))            # caixotes e caixas (metade de baixo do atlas)
 
 func _m(nome: String, cam: String, r: float, me: float, c: Color, t: Vector2, deg := 0) -> void:
 	var l: int = CAMADA[cam]
 	var uv2 := Vector2(float(l + clampi(deg, 0, 63) * 64), float(clampi(roundi(r * 255.0), 0, 255)) + float(clampi(roundi(me * 255.0), 0, 255)) / 256.0)
-	MAT[nome] = {"uv2": uv2, "c": c, "t": t, "rec": cam == "grade" or cam == "folha"}
+	MAT[nome] = {"uv2": uv2, "c": c, "t": t, "rec": cam == "grade" or cam == "folha" or cam == "caixilho"}
 
 # ---------------------------------------------------------------- blocos
 func sel(p: Vector3) -> void:
@@ -197,6 +208,57 @@ func face_n(nome: String, p0: Vector3, p1: Vector3, p2: Vector3, p3: Vector3, n:
 func tri_w(nome: String, p0: Vector3, p1: Vector3, p2: Vector3, n: Vector3, c := Color.WHITE) -> void:
 	tri(nome, p0, p1, p2, n, uvw(nome, p0, n), uvw(nome, p1, n), uvw(nome, p2, n), c)
 
+# ---------------------------------------------------------------- cor por vértice (sujeira, desgaste) e decalques
+## quadrilátero com uma cor em cada canto (a cor do material multiplica todas)
+func quad_cv(nome: String, p0: Vector3, p1: Vector3, p2: Vector3, p3: Vector3, n: Vector3, u0: Vector2, u1: Vector2, u2: Vector2, u3: Vector2, c0: Color, c1: Color, c2: Color, c3: Color) -> void:
+	var mat: Dictionary = MAT[nome]
+	var m := _malha(mat)
+	var k := m.v.size()
+	for pr in [[p0, u0, c0], [p1, u1, c1], [p2, u2, c2], [p3, u3, c3]]:
+		m.v.append(pr[0])
+		m.n.append(n)
+		m.uv.append(pr[1])
+		m.uv2.append(mat.uv2)
+		m.c.append(_cor(mat, pr[2]))
+	_tri(m, k, k + 1, k + 2)
+	_tri(m, k, k + 2, k + 3)
+
+## quadrilátero com normal e cor em cada canto (cantos arredondados com sujeira)
+func quad_nc(nome: String, P: Array, N: Array, U: Array, C: Array) -> void:
+	var mat: Dictionary = MAT[nome]
+	var m := _malha(mat)
+	var k := m.v.size()
+	for q in 4:
+		m.v.append(P[q])
+		m.n.append(N[q])
+		m.uv.append(U[q])
+		m.uv2.append(mat.uv2)
+		m.c.append(_cor(mat, C[q]))
+	_tri(m, k, k + 1, k + 2)
+	_tri(m, k, k + 2, k + 3)
+
+## quadrilátero com UV pelo mundo e uma cor em cada canto (normal escolhida)
+func face_cv(nome: String, p0: Vector3, p1: Vector3, p2: Vector3, p3: Vector3, n: Vector3, c0: Color, c1: Color, c2: Color, c3: Color) -> void:
+	quad_cv(nome, p0, p1, p2, p3, n, uvw(nome, p0, n), uvw(nome, p1, n), uvw(nome, p2, n), uvw(nome, p3, n), c0, c1, c2, c3)
+
+## versão "decalque" de um material (mesma textura e cor; o vértice anda um pouquinho para a câmera, então uma
+## faixa encostada na parede fica sempre na frente dela sem piscar): sujeira, manchas, faixas pintadas
+func decal(nome: String, deg := 1) -> String:
+	var key := "%s~%d" % [nome, deg]
+	if not MAT.has(key):
+		var m: Dictionary = (MAT[nome] as Dictionary).duplicate()
+		var u: Vector2 = m.uv2
+		m.uv2 = Vector2(u.x + 64.0 * deg, u.y)
+		MAT[key] = m
+	return key
+
+## cor da sujeira na altura y (mundo): opts "suj" = [y do chão, altura da faixa, cor da sujeira (multiplica)]
+static func cor_suj(suj: Array, y: float, c: Color) -> Color:
+	var t := clampf((y - float(suj[0])) / maxf(float(suj[1]), 0.01), 0.0, 1.0)
+	t = t * t * (3.0 - 2.0 * t)
+	var s: Color = suj[2]
+	return Color(c.r * lerpf(s.r, 1.0, t), c.g * lerpf(s.g, 1.0, t), c.b * lerpf(s.b, 1.0, t), 1.0)
+
 const FACES := [Vector3(1, 0, 0), Vector3(-1, 0, 0), Vector3(0, 0, 1), Vector3(0, 0, -1), Vector3(0, 1, 0), Vector3(0, -1, 0)]
 const F_PX := 1
 const F_NX := 2
@@ -240,7 +302,16 @@ func caixa(mats, xf: Transform3D, size: Vector3, c := Color.WHITE, opts := {}) -
 		var W: Array = []
 		for p in P:
 			W.append(xf * (p as Vector3))
-		if uvbox or opts.has("uvr"):
+		if opts.has("suj"):
+			# sujeira subindo do chão: cor por vértice pela altura no mundo (opts "suj" = [y do chão, altura, cor])
+			var sj: Array = opts.suj
+			var C4 := [cor_suj(sj, W[0].y, fc), cor_suj(sj, W[1].y, fc), cor_suj(sj, W[2].y, fc), cor_suj(sj, W[3].y, fc)]
+			if uvbox or opts.has("uvr"):
+				var u2 := [Vector2(uvr.position.x, uvr.end.y), Vector2(uvr.end.x, uvr.end.y), Vector2(uvr.end.x, uvr.position.y), Vector2(uvr.position.x, uvr.position.y)]
+				quad_cv(nome, W[0], W[1], W[2], W[3], nw, u2[0], u2[1], u2[2], u2[3], C4[0], C4[1], C4[2], C4[3])
+			else:
+				face_cv(nome, W[0], W[1], W[2], W[3], nw, C4[0], C4[1], C4[2], C4[3])
+		elif uvbox or opts.has("uvr"):
 			var u := [Vector2(uvr.position.x, uvr.end.y), Vector2(uvr.end.x, uvr.end.y), Vector2(uvr.end.x, uvr.position.y), Vector2(uvr.position.x, uvr.position.y)]
 			quad(nome, W[0], W[1], W[2], W[3], nw, u[0], u[1], u[2], u[3], fc)
 		else:

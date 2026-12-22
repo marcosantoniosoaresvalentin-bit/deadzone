@@ -23,6 +23,7 @@ var supply: Node3D           # pedidos do pager: airdrop e veículo (supply.gd)
 var gun: Node3D              # armas do jogador (gun.gd)
 var doors: Node3D            # portas do mapa (doors.gd)
 var glass: Node3D            # vidro das janelas (glass.gd)
+var cactos: Node3D           # cactos do Deserto que quebram (cactos.gd)
 var visao: Node              # qualidade, distâncias de desenho e qualidade automática (visao.gd)
 var zone: Node3D             # zona segura (zone.gd)
 var BOTS_N := 99             # 99 bots + você = 100 (Deserto Rubro: 49 + você = 50)
@@ -237,6 +238,14 @@ func _ready() -> void:
 		glass.call("setup", world, player)
 		player.glass = glass
 		gun.glass = glass
+		# cactos do Deserto: tiro, granada e veículo andando quebram (a pé seguram)
+		if PERFIL.deserto():
+			cactos = load("res://scripts/cactos.gd").new()
+			cactos.name = "Cactos"
+			add_child(cactos)
+			cactos.call("setup", self)
+			gun.set("cactos", cactos)
+			bots.set("cactos", cactos)
 		if not cs:
 			vehicles = load("res://scripts/vehicles.gd").new()
 			add_child(vehicles)

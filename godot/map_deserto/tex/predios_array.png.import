@@ -2,7 +2,7 @@
 
 importer="2d_array_texture"
 type="CompressedTexture2DArray"
-uid="uid://ldahs86m0qrx"
+uid="uid://6lpt4sdijhrs"
 path.s3tc="res://.godot/imported/predios_array.png-c2ee4b6cfa434e1001c65264d8ea4ffe.s3tc.ctexarray"
 path.etc2="res://.godot/imported/predios_array.png-c2ee4b6cfa434e1001c65264d8ea4ffe.etc2.ctexarray"
 metadata={
@@ -27,4 +27,4 @@ compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1
 slices/horizontal=1
-slices/vertical=33
+slices/vertical=39

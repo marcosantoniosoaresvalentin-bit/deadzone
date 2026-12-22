@@ -270,23 +270,227 @@ def pranchas(rng, vertical=True, cores=((112, 100, 88), (150, 136, 118)), n=8, g
     return np.clip(col, 0, 1)
 
 
-def zinco(rng):
+# ---------------------------------------------------------------- metais (galpões, telhados, objetos)
+def _xy():
     y, x = np.mgrid[0:L, 0:L].astype(np.float64)
-    per = L / 13.0
-    ph = 2 * np.pi * x / per
-    shade = 0.78 + 0.22 * np.cos(ph)
-    m = norm01(spec(L, 2.0, rng, lo=1, hi=10))
-    col = mix(srgb((150, 156, 158)), srgb((186, 190, 190)), m) * shade[..., None]
-    # ferrugem: manchas + escorridos verticais
-    rust = norm01(spec(L, 2.3, rng, lo=1, hi=8))
-    streak = norm01(spec((L, L), 1.4, rng, lo=2, hi=60, aspect=(1.0, 0.05)))
-    rm = np.clip((rust - 0.55) * 3, 0, 1) + np.clip((streak - 0.7) * 2.5, 0, 1) * 0.6
-    rc = mix(srgb((122, 62, 32)), srgb((170, 98, 52)), norm01(spec(L, 1.0, rng, lo=10)))
-    col = mix(col, rc * shade[..., None], np.clip(rm, 0, 0.9))
-    # emenda das chapas (embaixo) e parafusos
-    seam = (y % L) < 5
-    col = np.where(seam[..., None], col * 0.6, col)
+    return x, y
+
+
+def _pontos(rng, n, r):
+    """manchinhas redondas espalhadas (repete)"""
+    m = np.zeros((L, L))
+    ys = rng.integers(0, L, n)
+    xs = rng.integers(0, L, n)
+    m[ys, xs] = 1
+    return np.clip(blur(m, r) * (r * r * 6.0), 0, 1)
+
+
+def _escorridos(rng, pts, comp, larg, forca):
+    """escorrido vertical para baixo saindo de cada ponto (x, y): some aos poucos (repete em y)"""
+    m = np.zeros((L, L))
+    for (px, py) in pts:
+        ln = int(comp * rng.uniform(0.4, 1.0))
+        a = forca * rng.uniform(0.5, 1.0)
+        for k in range(ln):
+            yy = (int(py) + k) % L
+            xx = int(px + math.sin(k * 0.21 + px) * 0.6)
+            t = 1.0 - k / max(ln, 1)
+            for dx in range(-larg, larg + 1):
+                m[yy, (xx + dx) % L] = max(m[yy, (xx + dx) % L], a * t * (1.0 - abs(dx) / (larg + 1.0)))
+    return blur(m, 0.7)
+
+
+def _parafusos(pts, r=2.2):
+    """cabeça de parafuso: miolo escuro + aro claro em cima"""
+    x, y = _xy()
+    esc = np.zeros((L, L))
+    luz = np.zeros((L, L))
+    for (px, py) in pts:
+        d = np.sqrt(np.minimum(np.abs(x - px), L - np.abs(x - px)) ** 2 + np.minimum(np.abs(y - py), L - np.abs(y - py)) ** 2)
+        esc = np.maximum(esc, np.clip(1.4 - d / r, 0, 1))
+        luz = np.maximum(luz, np.clip(1.0 - np.abs(d - r * 0.9) / 1.0, 0, 1) * (y < py))
+    return esc, luz
+
+
+# telha ondulada de zinco galvanizada: 2 x 2 m (26 ondas de ~77 mm, 2 chapas de 1 m, emenda em cima)
+def zinco(rng):
+    x, y = _xy()
+    ondas = 26                                    # ~77 mm por onda
+    ph = 2 * np.pi * x * ondas / L
+    perfil = np.cos(ph)                           # 1 = crista
+    incl = -np.sin(ph)                            # inclinação (esquerda clara, direita escura)
+    luz = 0.80 + 0.13 * perfil * 0.5 + 0.11 * incl
+    luz = luz - 0.07 * np.clip(-perfil - 0.55, 0, 1) * 2.2   # fundo da onda mais escuro (oclusão)
+    # zinco: cinza levemente azulado, flor de zinco (manchinhas cristalinas) bem fraca
+    m = norm01(spec(L, 2.0, rng, lo=1, hi=6))
+    base = mix(srgb((150, 156, 160)), srgb((182, 186, 188)), m)
+    f1, f2, idv = voronoi(L, 40, rng, 0.95)
+    flor = ((idv * 2654435761) % 1000) / 1000.0
+    base = base * (0.975 + 0.05 * flor[..., None])
+    # chapas: 2 por ladrilho (1 m); sobreposição na crista (linha escura fina + borda clara)
+    col = base * luz[..., None]
+    for sx in (0.0, 0.5):
+        cx = sx * L + L / ondas * 0.5
+        ed = np.abs(((x - cx + L / 2) % L) - L / 2)
+        col = col * (1 - np.exp(-(ed / 1.6) ** 2)[..., None] * 0.16)
+        col = col * (1 + np.exp(-((ed - 3.0) / 1.5) ** 2)[..., None] * 0.05)
+    # emenda horizontal (a chapa de cima cobre a de baixo): sombra embaixo da borda
+    ey = (y - 2) % L
+    col = col * (1 - np.clip(2.5 - ey, 0, 1)[..., None] * 0.18)
+    col = col * (1 - np.exp(-((ey - 3) / 5.0) ** 2)[..., None] * 0.08)
+    # pregos com arruela nas cristas, 2 fileiras por ladrilho
+    pts = []
+    for fy in (0.25, 0.75):
+        for k in range(0, ondas, 3):
+            pts.append(((k + 0.0) * L / ondas, fy * L))
+    esc, brilho = _parafusos(pts, 2.4)
+    col = col * (1 - esc[..., None] * 0.45) + brilho[..., None] * 0.08
+    # ferrugem: escorridos finos saindo de alguns pregos e da emenda, e manchas pequenas perto da emenda
+    rp = [p for p in pts if rng.random() < 0.5]
+    rp += [(rng.uniform(0, L), 3) for _ in range(14)]
+    esc2 = _escorridos(rng, rp, 70, 1, 0.55)
+    ferr = mix(srgb((126, 70, 40)), srgb((168, 104, 60)), norm01(spec(L, 1.2, rng, lo=6)))
+    mancha = np.clip((norm01(spec(L, 2.2, rng, lo=2, hi=12)) - 0.78) * 3.0, 0, 1)
+    mancha *= np.clip(1.0 - ((y - 4) % L) / 140.0, 0, 1)        # só perto da emenda
+    rm = np.clip(esc2 + mancha * 0.7, 0, 0.85)
+    col = mix(col, ferr * luz[..., None], rm)
+    # poeira/sujeira suave em grande escala (sem manchas fortes)
+    p = spec(L, 2.4, rng, lo=1, hi=5)
+    col = col * (1 + p[..., None] * 0.035)
     return np.clip(col, 0, 1)
+
+
+# ---------------------------------------------------------------- telha/chapa trapezoidal (galpões, contêineres): 2 x 2 m, quase branca (cor no vértice)
+def _trapezio(f):
+    """perfil trapezoidal (0 = fundo, 1 = crista) e inclinação; f = posição na onda (0..1)"""
+    h = np.zeros_like(f)
+    s = np.zeros_like(f)
+    c0, c1 = 0.40, 0.60          # crista
+    w0, w1 = 0.27, 0.73          # pé das almas
+    up = (f >= w0) & (f < c0)
+    dn = (f > c1) & (f <= w1)
+    h = np.where(up, (f - w0) / (c0 - w0), h)
+    h = np.where((f >= c0) & (f <= c1), 1.0, h)
+    h = np.where(dn, (w1 - f) / (w1 - c1), h)
+    s = np.where(up, 1.0, s)
+    s = np.where(dn, -1.0, s)
+    # nervurinhas no fundo
+    for c in (0.08, 0.92):
+        r = np.exp(-((f - c) / 0.018) ** 2)
+        h = h + r * 0.06
+    return h, s
+
+
+def chapa(rng):
+    x, y = _xy()
+    nerv = 8                                       # 250 mm por onda
+    per = L / nerv
+    f = (x % per) / per
+    h, s = _trapezio(f)
+    luz = 0.86 + 0.05 * h + np.where(s > 0, 0.10, np.where(s < 0, -0.22, 0.0))   # alma da esquerda clara, da direita escura
+    # oclusão no pé das almas e brilho na quina da crista
+    for c in (0.27, 0.73):
+        luz = luz - np.exp(-((f - c) / 0.035) ** 2) * 0.08
+    luz = luz + np.exp(-((f - 0.40) / 0.010) ** 2) * 0.08
+    luz = luz - np.exp(-((f - 0.60) / 0.010) ** 2) * 0.05
+    m = norm01(spec(L, 2.0, rng, lo=1, hi=5))
+    base = mix(np.full(3, 0.86), np.full(3, 0.93), m)
+    col = base * luz[..., None]
+    # sobreposição das chapas (1 m = 4 ondas): borda na crista
+    for k in (0, 4):
+        cx = (k + 0.60) * per
+        ed = np.abs(((x - cx + L / 2) % L) - L / 2)
+        col = col * (1 - np.clip(1.5 - ed, 0, 1)[..., None] * 0.30)
+    # parafusos com arruela no fundo das ondas (2 fileiras por ladrilho = 1 m)
+    pts = []
+    for fy in (0.12, 0.62):
+        for k in range(nerv):
+            for c in (0.16, 0.84):
+                pts.append(((k + c) * per, fy * L))
+    esc, brilho = _parafusos(pts, 2.6)
+    col = col * (1 - esc[..., None] * 0.35) + brilho[..., None] * 0.06
+    # sujeira: escorridos fracos dos parafusos e poeira no fundo das ondas
+    rp = [p for p in pts if rng.random() < 0.35]
+    esc2 = _escorridos(rng, rp, 90, 1, 0.35)
+    suj = mix(srgb((150, 120, 92)), srgb((120, 84, 58)), norm01(spec(L, 1.0, rng, lo=8)))
+    col = mix(col, suj, np.clip(esc2, 0, 0.6))
+    poeira = np.clip(1 - h, 0, 1) * norm01(spec((L, L), 1.6, rng, lo=2, hi=40, aspect=(0.3, 1.0)))
+    col = mix(col, srgb((196, 172, 140)), np.clip(poeira - 0.45, 0, 1) * 0.35)
+    col = col * (1 + spec(L, 2.4, rng, lo=1, hi=5)[..., None] * 0.03)
+    # riscos e descascados pequenos
+    chips = _pontos(rng, 18, 1.0)
+    col = mix(col, srgb((140, 136, 128)), chips * 0.35)
+    return np.clip(col, 0, 1)
+
+
+# ---------------------------------------------------------------- porta de enrolar (lâminas horizontais): 2 x 2 m
+def portao(rng):
+    x, y = _xy()
+    n = 22
+    per = L / n
+    f = (y % per) / per
+    # lâmina abaulada: clara em cima, escura embaixo; frestinha escura entre lâminas
+    luz = 0.80 + 0.16 * np.cos((f - 0.35) * np.pi) - 0.05 * f
+    luz = np.where(f > 0.9, 0.45 + (1.0 - f) * 2.0, luz)
+    m = norm01(spec(L, 2.0, rng, lo=1, hi=6))
+    base = mix(np.full(3, 0.80), np.full(3, 0.90), m)
+    col = base * luz[..., None]
+    # amassados (faixas mais escuras de poucas lâminas) e sujeira embaixo
+    am = norm01(spec((L, L), 2.0, rng, lo=1, hi=8, aspect=(1.0, 0.25)))
+    col = col * (1 - np.clip(am - 0.75, 0, 1)[..., None] * 0.5)
+    esc = _escorridos(rng, [(rng.uniform(0, L), rng.uniform(0, L)) for _ in range(10)], 120, 1, 0.3)
+    col = mix(col, srgb((130, 96, 70)), np.clip(esc, 0, 0.5))
+    # furinhos de ventilação em algumas lâminas
+    furo = ((np.floor(y / per) % 11) == 5) & ((x % 24) < 10) & (np.abs(f - 0.45) < 0.12)
+    col = np.where(furo[..., None], col * 0.6, col)
+    col = col * (1 + spec(L, 2.4, rng, lo=1, hi=5)[..., None] * 0.03)
+    return np.clip(col, 0, 1)
+
+
+# ---------------------------------------------------------------- palha / feno (fibras douradas)
+def palha(rng):
+    img = Image.new('L', (L, L), 0)
+    d = ImageDraw.Draw(img)
+    img2 = Image.new('L', (L, L), 0)
+    d2 = ImageDraw.Draw(img2)
+    for _ in range(5200):
+        x0 = rng.uniform(0, L)
+        y0 = rng.uniform(0, L)
+        a = rng.normal(0.0, 0.35)
+        ln = rng.uniform(14, 60)
+        dx, dy = math.cos(a) * ln, math.sin(a) * ln
+        v = int(rng.integers(120, 256))
+        for ox in (-L, 0, L):
+            for oy in (-L, 0, L):
+                d.line([x0 + ox, y0 + oy, x0 + dx + ox, y0 + dy + oy], fill=v, width=1)
+                d2.line([x0 + ox, y0 + oy + 1.2, x0 + dx + ox, y0 + dy + oy + 1.2], fill=255, width=1)
+    fib = np.asarray(img, dtype=np.float64) / 255.0
+    som = np.asarray(img2, dtype=np.float64) / 255.0
+    m = norm01(spec(L, 2.0, rng, lo=1, hi=8))
+    base = mix(srgb((150, 118, 58)), srgb((196, 160, 86)), m)
+    col = base * (0.78 + 0.1 * som)[..., None]
+    col = mix(col, mix(srgb((214, 182, 108)), srgb((236, 210, 140)), fib), np.clip(fib * 1.3, 0, 1) * 0.85)
+    col = col * (1 + spec(L, 1.0, rng, lo=20)[..., None] * 0.05)
+    return np.clip(col, 0, 1)
+
+
+# ---------------------------------------------------------------- caixilho de aço (recorte): 4 x 3 vidros, quadro grosso
+def caixilho(rng):
+    x, y = _xy()
+    u = x / L
+    v = y / L
+    bw = 0.035
+    q = (u < bw) | (u > 1 - bw) | (v < bw) | (v > 1 - bw)
+    for k in (1, 2, 3):
+        q |= np.abs(u - k / 4.0) < 0.012
+    for k in (1, 2):
+        q |= np.abs(v - k / 3.0) < 0.016
+    # basculante no meio (quadrinho a mais)
+    q |= (np.abs(v - 0.5) < 0.01) & (u > 0.25) & (u < 0.75)
+    col = np.ones((L, L, 3)) * srgb((70, 74, 76))
+    col = col * (0.85 + 0.15 * norm01(spec(L, 1.5, rng, lo=4, hi=40)))[..., None]
+    # quina clara em cima das barras
+    return np.clip(col, 0, 1), q.astype(np.float64)
 
 
 def ferrugem(rng):
@@ -439,16 +643,23 @@ def porta(rng):
 
 
 def veneziana(rng):
+    """veneziana NEUTRA (lâminas claras; a cor sai do vértice): sombra entre as lâminas, pó e pontos de ferrugem"""
     y, x = np.mgrid[0:L, 0:L].astype(np.float64)
     n = 14
-    f = (y % (L / n)) / (L / n)
-    shade = 0.55 + 0.45 * np.clip(f * 1.4, 0, 1)
+    per = L / n
+    f = (y % per) / per
+    shade = 0.6 + 0.4 * np.clip(f * 1.35, 0, 1) ** 0.8
+    shade = np.where(f > 0.94, 0.42, shade)
     paint = norm01(spec(L, 2.0, rng, lo=1, hi=10))
-    col = mix(srgb((60, 96, 104)), srgb((84, 128, 132)), paint) * shade[..., None]
-    wood = pranchas(rng, False, ((120, 96, 70), (150, 120, 90)), 14, 0.0)
-    col = mix(col, wood, np.clip((paint - 0.75) * 3, 0, 1))
+    col = mix(srgb((204, 202, 196)), srgb((230, 228, 222)), paint)
+    po = np.clip(1.0 - f * 4.0, 0, 1) * 0.12
+    col = mix(col, srgb((176, 150, 116)), po + 0.06 * norm01(spec(L, 1.5, rng, lo=2, hi=20)))
+    fer = norm01(spec(L, 0.9, rng, lo=20, hi=120))
+    fer = np.clip((fer - 0.86) * 9.0, 0, 1) * (0.4 + 0.6 * (f > 0.6))
+    col = mix(col, srgb((150, 92, 58)), fer * 0.55)
+    col = col * shade[..., None]
     fr = (x < 22) | (x > L - 22)
-    col = np.where(fr[..., None], col * 0.8, col)
+    col = np.where(fr[..., None], col * 0.86, col)
     return np.clip(col, 0, 1)
 
 
@@ -476,18 +687,34 @@ def aluminio(rng):
 
 
 def sacos(rng):
+    """sacos de areia empilhados (4 fiadas de 2 sacos, desencontradas): almofada com dobra nas pontas, juntas escuras"""
     y, x = np.mgrid[0:L, 0:L].astype(np.float64)
     rows = 4
     rh = L / rows
     r = np.floor(y / rh)
-    xo = x + (r % 2) * L / 4
-    fx = (xo % (L / 2)) / (L / 2)
+    bw = L / 2
+    xo = x + (r % 2) * bw * 0.5 + np.sin(r * 2.1) * 9
+    c = np.floor(xo / bw)
+    fx = (xo - c * bw) / bw
     fy = (y - r * rh) / rh
-    puff = np.sin(fx * np.pi) ** 0.5 * np.sin(fy * np.pi) ** 0.6
+    ux = np.abs(2 * fx - 1)
+    uy = np.abs(2 * fy - 1)
+    d = (ux * 0.97) ** 4.5 + (uy * 0.95) ** 3.0
+    dentro = np.clip((1.0 - d) * 9.0, 0, 1)
+    alt = np.clip(1.0 - d, 0, 1) ** 0.45
+    # luz de cima/esquerda pela derivada da altura
+    gy_, gx_ = np.gradient(alt)
+    luz = np.clip(0.8 + (gy_ * 22.0) + (gx_ * 6.0), 0.5, 1.2)
+    idb = ((r * 7 + c * 13) % 17) / 17.0
+    base = mix(srgb((158, 138, 98)), srgb((190, 170, 126)), idb * 0.8 + 0.1)
     m = norm01(spec(L, 2.0, rng, lo=1, hi=10))
-    col = mix(srgb((150, 136, 100)), srgb((186, 170, 128)), m) * (0.55 + 0.45 * puff)[..., None]
-    weave = (np.sin(x * 2.2) * np.sin(y * 2.2)) * 0.04
-    col = col * (1 + weave[..., None])
+    base = base * (0.9 + 0.18 * m)[..., None]
+    trama = (np.sin(x * 2.4) * np.sin(y * 2.4)) * 0.035 + spec(L, 0.2, rng, lo=60) * 0.05
+    # dobras/rugas nas pontas (amarração)
+    rug = np.clip((ux - 0.72) / 0.28, 0, 1) * (0.5 + 0.5 * np.sin(fy * 38 + c * 3.0))
+    col = base * (luz * (1 + trama) - rug * 0.18)[..., None]
+    junta = srgb((62, 54, 40))
+    col = mix(junta, col, dentro)
     return np.clip(col, 0, 1)
 
 
@@ -597,6 +824,68 @@ def placa_vila():
     return np.clip(a, 0, 1)
 
 
+# ---------------------------------------------------------------- letreiros novos (8 faixas de 64 px)
+def letreiros():
+    img = Image.new('RGB', (L, L), (0, 0, 0))
+    d = ImageDraw.Draw(img)
+
+    def caixa(y0, bg, fg=None, borda=3):
+        d.rectangle([0, y0, L, y0 + 63], fill=bg)
+        if fg:
+            d.rectangle([4, y0 + 4, L - 5, y0 + 59], outline=fg, width=borda)
+
+    def texto(t, y0, fg, fs=44, x0=0, x1=L):
+        while True:
+            f = ImageFont.truetype(FONTE, fs)
+            w = d.textlength(t, font=f)
+            if w < (x1 - x0) - 30 or fs < 12:
+                break
+            fs -= 2
+        d.text(((x0 + x1 - w) / 2, y0 + 32), t, fill=fg, font=f, anchor='lm')
+    # 0 OFICINA
+    caixa(0, (28, 70, 130), (240, 240, 235))
+    texto('OFICINA MECÂNICA', 0, (250, 250, 245))
+    # 1 MOTEL (letreiro alto: vermelho com borda amarela)
+    caixa(64, (170, 30, 40), (250, 210, 70), 4)
+    texto('MOTEL ESTRELA', 64, (255, 236, 150))
+    # 2: números 1..16 (placas 64 x 32: 1..8 em cima, 9..16 embaixo)
+    f = ImageFont.truetype(FONTE, 26)
+    for i in range(16):
+        r, c = divmod(i, 8)
+        x0 = c * 64
+        y0 = 128 + r * 32
+        d.rectangle([x0 + 1, y0 + 1, x0 + 62, y0 + 30], fill=(236, 230, 214))
+        d.rectangle([x0 + 3, y0 + 3, x0 + 60, y0 + 28], outline=(60, 50, 40), width=2)
+        t = '%d' % (i + 1)
+        d.text((x0 + 32, y0 + 16.5), t, fill=(40, 34, 30), font=f, anchor='mm')
+    # 3: loja da vila (letreiro antigo pintado)
+    caixa(192, (226, 208, 164), (120, 44, 32), 4)
+    texto('EMPÓRIO  POEIRA', 192 - 4, (150, 38, 28), 31)
+    f3 = ImageFont.truetype(FONTE, 12)
+    d.text((L / 2, 192 + 50), 'SECOS  ·  MOLHADOS  ·  FERRAGENS', fill=(70, 52, 36), font=f3, anchor='mm')
+    # 4 VAGAS (luminoso)
+    caixa(256, (20, 20, 24), (90, 90, 96))
+    texto('VAGAS  ·  TV  ·  AR', 256, (255, 90, 80), 40)
+    # 5 DEPÓSITO (estêncil em chapa clara)
+    caixa(320, (214, 206, 186), (60, 56, 50))
+    texto('DEPÓSITO', 320, (54, 50, 46))
+    # 6 PERIGO INFLAMÁVEL
+    caixa(384, (232, 186, 40), (30, 30, 30), 5)
+    texto('PERIGO  INFLAMÁVEL', 384, (170, 24, 20))
+    # 7 preços do posto (painel escuro com números vermelhos)
+    caixa(448, (24, 26, 30), (180, 180, 180))
+    f2 = ImageFont.truetype(FONTE, 30)
+    for k, (nm, pr) in enumerate((('GASOLINA', '6,49'), ('ETANOL', '4,59'), ('DIESEL', '6,19'))):
+        x0 = 14 + k * 166
+        d.text((x0, 448 + 22), nm, fill=(235, 235, 230), font=ImageFont.truetype(FONTE, 18), anchor='lm')
+        d.text((x0, 448 + 46), pr, fill=(255, 70, 50), font=f2, anchor='lm')
+    a = np.asarray(img, dtype=np.float64) / 255.0
+    rng = np.random.default_rng(5)
+    worn = norm01(spec(L, 1.8, rng, lo=2, hi=40))
+    a = a * (0.85 + 0.15 * worn[..., None])
+    return np.clip(a, 0, 1)
+
+
 def tecido(rng):
     m = norm01(spec(L, 2.0, rng, lo=1, hi=10))
     y, x = np.mgrid[0:L, 0:L].astype(np.float64)
@@ -649,6 +938,299 @@ def cacto(rng):
     return np.clip(col, 0, 1)
 
 
+def detalhes(rng):
+    """atlas de detalhes (regiões fixas, usadas com uvr): carga, contêiner, bomba, carro, avião, avisos, rodas
+    px (x0, y0, x1, y1) em 512:  contêiner portas (0,0,128,128) | bomba (128,0,192,128) | carro frente (192,0,320,32)
+    carro trás (192,32,320,64) | roda carro (192,64,256,128) | roda trator (256,64,320,128) | ar-cond. (320,0,384,64)
+    inflamável (384,0,448,64) | alta tensão (448,0,512,64) | veneziana (320,64,384,128) | painel (384,64,512,128)
+    janelas avião (0,128,512,160) | matrícula (0,160,256,192) | cabine avião (256,160,512,192)
+    outdoor 1 (0,192,256,256) | outdoor 2 (256,192,512,256) | caixote (0,256,128,384) | caixote 2 (128,256,256,384)
+    palete papelão (256,256,384,384) | palete 2 (384,256,512,384) | caixa papelão (0,384,128,512)
+    caixa militar (128,384,256,512) | caixa munição (256,384,384,512) | caixa branca (384,384,512,512)"""
+    S = 4                                   # desenha em 2048 e reduz (bordas lisas)
+    img = Image.new('RGB', (L * S, L * S), (128, 128, 128))
+    d = ImageDraw.Draw(img)
+
+    def R(x0, y0, x1, y1):
+        return [x0 * S, y0 * S, x1 * S - 1, y1 * S - 1]
+
+    def fonte(px):
+        return ImageFont.truetype(FONTE, max(6, int(px * S)))
+
+    def texto(t, cx, cy, px, cor, anchor='mm', larg=None):
+        f = fonte(px)
+        if larg is not None:
+            while d.textlength(t, font=f) > larg * S and px > 3:
+                px -= 0.5
+                f = fonte(px)
+        d.text((cx * S, cy * S), t, fill=cor, font=f, anchor=anchor)
+
+    # ---------------- contêiner: duas portas com ondas, 4 barras de trava, dobradiças, placa
+    x0, y0 = 0, 0
+    d.rectangle(R(0, 0, 128, 128), fill=(214, 214, 208))
+    for k in range(26):
+        xx = 4 + k * 4.6
+        d.rectangle(R(xx, 8, xx + 2.0, 120), fill=(188, 188, 182))
+        d.rectangle(R(xx + 2.0, 8, xx + 2.8, 120), fill=(232, 232, 226))
+    d.rectangle(R(0, 0, 128, 8), fill=(160, 160, 155))          # travessa de cima
+    d.rectangle(R(0, 120, 128, 128), fill=(150, 150, 145))      # soleira
+    d.rectangle(R(0, 0, 4, 128), fill=(150, 150, 145))
+    d.rectangle(R(124, 0, 128, 128), fill=(150, 150, 145))
+    d.rectangle(R(63, 8, 65, 120), fill=(70, 70, 68))           # fresta entre as portas
+    for cx in (20, 44, 84, 108):                                 # barras de trava
+        d.rectangle(R(cx - 1.4, 4, cx + 1.4, 124), fill=(120, 120, 116))
+        d.rectangle(R(cx - 1.4, 4, cx - 0.6, 124), fill=(232, 232, 228))
+        for yy in (6, 30, 92, 116):
+            d.rectangle(R(cx - 3, yy - 2, cx + 3, yy + 2), fill=(96, 96, 92))
+        d.rectangle(R(cx - 1.5, 56, cx + 6, 60), fill=(88, 88, 84))   # alavanca
+    for yy in (14, 44, 84, 112):                                # dobradiças
+        d.rectangle(R(0, yy - 3, 8, yy + 3), fill=(104, 104, 100))
+        d.rectangle(R(120, yy - 3, 128, yy + 3), fill=(104, 104, 100))
+    for (cx, cy) in ((2, 2), (126, 2), (2, 126), (126, 126)):
+        d.rectangle(R(cx - 2, cy - 2, cx + 2, cy + 2), fill=(70, 70, 68))
+    d.rectangle(R(68, 12, 104, 22), fill=(226, 226, 220))
+    texto('DZRU 451206', 86, 17, 6.4, (30, 30, 30))
+    d.rectangle(R(68, 24, 92, 28), fill=(40, 40, 40))
+    d.rectangle(R(30, 98, 40, 104), fill=(190, 186, 170))       # placa CSC
+
+    # ---------------- bomba de combustível (frente): faixa da marca, visor, bicos, base
+    d.rectangle(R(128, 0, 192, 128), fill=(232, 232, 228))
+    d.rectangle(R(128, 0, 192, 16), fill=(196, 36, 32))
+    texto('MIRAGEM', 160, 8.5, 8, (255, 240, 220))
+    d.rectangle(R(132, 20, 188, 50), fill=(40, 42, 46))
+    d.rectangle(R(135, 23, 185, 33), fill=(20, 26, 22))
+    texto('186,40', 160, 28.4, 7, (120, 240, 120))
+    d.rectangle(R(135, 36, 185, 46), fill=(20, 26, 22))
+    texto('6,49', 160, 41.4, 7, (250, 190, 70))
+    d.rectangle(R(134, 54, 160, 62), fill=(220, 180, 40))
+    texto('GASOLINA', 147, 58.3, 4.6, (30, 30, 30))
+    d.rectangle(R(164, 54, 186, 62), fill=(40, 120, 60))
+    texto('ETANOL', 175, 58.3, 4.6, (240, 240, 235))
+    for cx, cor in ((144, (220, 180, 40)), (176, (40, 120, 60))):     # nichos dos bicos
+        d.rectangle(R(cx - 10, 66, cx + 10, 96), fill=(64, 66, 70))
+        d.rectangle(R(cx - 4, 70, cx + 4, 92), fill=cor)
+        d.rectangle(R(cx - 2, 86, cx + 2, 100), fill=(30, 30, 30))
+    d.rectangle(R(130, 100, 190, 104), fill=(190, 190, 186))
+    for k in range(5):
+        d.rectangle(R(134 + k * 11, 106, 141 + k * 11, 118), fill=(150, 150, 146))
+    d.rectangle(R(128, 120, 192, 128), fill=(80, 80, 80))
+
+    # ---------------- carro: frente (grade, faróis, para-choque) e traseira (lanternas, placa)
+    d.rectangle(R(192, 0, 320, 64), fill=(222, 222, 218))
+    d.rectangle(R(226, 6, 286, 22), fill=(34, 36, 38))           # grade
+    for k in range(9):
+        d.rectangle(R(228, 8 + k * 1.6, 284, 8.6 + k * 1.6), fill=(110, 112, 114))
+    for cx in (208, 304):                                        # faróis
+        d.ellipse(R(cx - 10, 5, cx + 10, 20), fill=(200, 200, 190))
+        d.ellipse(R(cx - 6, 8, cx + 6, 17), fill=(250, 248, 230))
+        d.rectangle(R(cx - 14, 6, cx - 11, 18) if cx < 256 else R(cx + 11, 6, cx + 14, 18), fill=(230, 150, 40))
+    d.rectangle(R(194, 24, 318, 31), fill=(176, 178, 180))      # para-choque
+    d.rectangle(R(194, 24, 318, 25.5), fill=(230, 232, 234))
+    d.rectangle(R(240, 25, 272, 31), fill=(236, 236, 230))      # placa
+    texto('DZR 1E47', 256, 28.3, 4.4, (30, 30, 30))
+    for cx in (210, 302):                                        # lanternas
+        d.rectangle(R(cx - 14, 38, cx + 14, 50), fill=(170, 30, 26))
+        d.rectangle(R(cx - 14, 46, cx + 14, 50), fill=(230, 160, 50))
+        d.rectangle(R(cx - 12, 39, cx + 12, 42), fill=(220, 80, 70))
+    d.rectangle(R(238, 38, 274, 50), fill=(236, 236, 230))
+    texto('DZR 1E47', 256, 44.3, 5.4, (30, 30, 30))
+    d.rectangle(R(194, 54, 318, 62), fill=(60, 62, 64))
+    d.rectangle(R(194, 54, 318, 55.5), fill=(140, 142, 144))
+    d.ellipse(R(290, 58, 300, 63), fill=(20, 20, 20))           # escapamento
+
+    # ---------------- rodas (disco: pneu, aro, cubo)
+    def roda(cx, cy, r, aro, cravos=False):
+        d.rectangle(R(cx - 32, cy - 32, cx + 32, cy + 32), fill=(24, 24, 24))
+        if cravos:
+            for k in range(20):
+                a = k / 20 * 2 * math.pi
+                pts = []
+                for (da, rr) in ((-0.07, r), (0.07, r), (0.11, r + 3.2), (-0.03, r + 3.2)):
+                    pts.append(((cx + math.cos(a + da) * rr) * S, (cy + math.sin(a + da) * rr) * S))
+                d.polygon(pts, fill=(36, 36, 36))
+        d.ellipse(R(cx - r, cy - r, cx + r, cy + r), fill=(30, 30, 30))
+        d.ellipse(R(cx - r + 2, cy - r + 2, cx + r - 2, cy + r - 2), outline=(48, 48, 48), width=S)
+        ra = r * aro
+        d.ellipse(R(cx - ra, cy - ra, cx + ra, cy + ra), fill=(206, 206, 200))
+        d.ellipse(R(cx - ra + 2, cy - ra + 2, cx + ra - 2, cy + ra - 2), fill=(176, 176, 170))
+        for k in range(6):
+            a = k / 6 * 2 * math.pi
+            hx, hy = cx + math.cos(a) * ra * 0.55, cy + math.sin(a) * ra * 0.55
+            d.ellipse(R(hx - ra * 0.15, hy - ra * 0.15, hx + ra * 0.15, hy + ra * 0.15), fill=(90, 90, 88))
+        d.ellipse(R(cx - ra * 0.3, cy - ra * 0.3, cx + ra * 0.3, cy + ra * 0.3), fill=(210, 210, 204))
+        d.ellipse(R(cx - ra * 0.12, cy - ra * 0.12, cx + ra * 0.12, cy + ra * 0.12), fill=(70, 70, 68))
+    roda(224, 96, 31, 0.58)
+    roda(288, 96, 27.5, 0.62, True)
+
+    # ---------------- ar-condicionado (frente)
+    d.rectangle(R(320, 0, 384, 64), fill=(222, 218, 206))
+    d.ellipse(R(326, 8, 370, 52), fill=(60, 60, 58))
+    for k in range(7):
+        d.ellipse(R(328 + k * 3, 10 + k * 3, 368 - k * 3, 50 - k * 3), outline=(150, 150, 146), width=S)
+    d.line([(348 * S, 10 * S), (348 * S, 50 * S)], fill=(150, 150, 146), width=S)
+    d.line([(328 * S, 30 * S), (368 * S, 30 * S)], fill=(150, 150, 146), width=S)
+    d.ellipse(R(345, 27, 351, 33), fill=(200, 200, 196))
+    for k in range(9):
+        d.rectangle(R(373, 6 + k * 6, 381, 8 + k * 6), fill=(150, 148, 140))
+    d.rectangle(R(320, 58, 384, 64), fill=(170, 166, 156))
+
+    # ---------------- avisos
+    d.rectangle(R(384, 0, 448, 64), fill=(236, 234, 226))
+    d.polygon([(416 * S, 4 * S), (446 * S, 32 * S), (416 * S, 60 * S), (386 * S, 32 * S)], fill=(200, 30, 28))
+    d.polygon([(416 * S, 9 * S), (441 * S, 32 * S), (416 * S, 55 * S), (391 * S, 32 * S)], outline=(255, 255, 255), width=S)
+    fl = []
+    for k in range(40):
+        t = k / 40 * 2 * math.pi
+        fl.append(((416 + 8.5 * math.sin(t) * math.sin(t / 2)) * S, (31 - 13 * math.cos(t)) * S))
+    d.polygon(fl, fill=(255, 255, 255))
+    d.rectangle(R(405, 41, 427, 43), fill=(255, 255, 255))
+    texto('3', 416, 49, 8, (255, 255, 255))
+    d.rectangle(R(448, 0, 512, 64), fill=(236, 234, 226))
+    d.polygon([(480 * S, 5 * S), (508 * S, 52 * S), (452 * S, 52 * S)], fill=(20, 20, 20))
+    d.polygon([(480 * S, 11 * S), (502 * S, 49 * S), (458 * S, 49 * S)], fill=(250, 200, 30))
+    d.polygon([(483 * S, 18 * S), (474 * S, 34 * S), (481 * S, 34 * S), (476 * S, 46 * S), (488 * S, 29 * S), (481 * S, 29 * S), (486 * S, 18 * S)], fill=(20, 20, 20))
+    texto('PERIGO', 480, 58, 6, (180, 20, 20))
+
+    # ---------------- veneziana de ventilação
+    d.rectangle(R(320, 64, 384, 128), fill=(150, 152, 150))
+    for k in range(11):
+        yy = 68 + k * 5.4
+        d.rectangle(R(324, yy, 380, yy + 3.2), fill=(70, 72, 72))
+        d.rectangle(R(324, yy + 3.2, 380, yy + 4.4), fill=(200, 202, 198))
+    d.rectangle(R(320, 64, 384, 66), fill=(110, 112, 110))
+    d.rectangle(R(320, 126, 384, 128), fill=(110, 112, 110))
+
+    # ---------------- painel elétrico / gerador
+    d.rectangle(R(384, 64, 512, 128), fill=(160, 166, 160))
+    d.rectangle(R(388, 68, 446, 124), fill=(176, 182, 176))
+    d.rectangle(R(450, 68, 508, 124), fill=(176, 182, 176))
+    for (cx, cy) in ((402, 84), (430, 84)):
+        d.ellipse(R(cx - 9, cy - 9, cx + 9, cy + 9), fill=(30, 30, 30))
+        d.ellipse(R(cx - 7, cy - 7, cx + 7, cy + 7), fill=(236, 236, 226))
+        d.line([(cx * S, cy * S), ((cx + 5) * S, (cy - 4) * S)], fill=(200, 20, 20), width=S)
+    for k in range(4):
+        d.ellipse(R(394 + k * 12, 102, 400 + k * 12, 108), fill=[(200, 40, 30), (40, 160, 60), (230, 180, 30), (40, 40, 40)][k])
+    d.rectangle(R(456, 74, 502, 92), fill=(250, 200, 30))
+    d.polygon([(479 * S, 76 * S), (488 * S, 90 * S), (470 * S, 90 * S)], fill=(20, 20, 20))
+    d.rectangle(R(500, 96, 504, 110), fill=(60, 60, 60))
+    for k in range(5):
+        d.rectangle(R(456, 98 + k * 4.4, 494, 99.6 + k * 4.4), fill=(120, 124, 120))
+
+    # ---------------- avião: faixa de janelas, matrícula, para-brisa
+    d.rectangle(R(0, 128, 512, 160), fill=(238, 238, 234))
+    d.rectangle(R(0, 150, 512, 154), fill=(30, 70, 150))
+    d.rectangle(R(0, 155, 512, 157), fill=(200, 40, 40))
+    for k in range(24):
+        cx = 10 + k * 20.8
+        d.rounded_rectangle(R(cx - 4.5, 135, cx + 4.5, 146), radius=3 * S, fill=(40, 50, 62))
+        d.rounded_rectangle(R(cx - 3, 136, cx + 1, 140), radius=1 * S, fill=(110, 130, 150))
+    d.rectangle(R(0, 160, 256, 192), fill=(238, 238, 234))
+    texto('PT-DZR', 128, 176.5, 22, (30, 40, 70))
+    d.rectangle(R(256, 160, 512, 192), fill=(238, 238, 234))
+    for k, (a, bq) in enumerate(((268, 340), (346, 418), (424, 496))):
+        d.polygon([(a * S, 186 * S), (a * S + 8 * S, 166 * S), (bq * S - 8 * S, 166 * S), (bq * S, 186 * S)], fill=(36, 46, 58))
+        d.polygon([(a * S + 10 * S, 182 * S), (a * S + 14 * S, 170 * S), (a * S + 30 * S, 170 * S), (a * S + 18 * S, 182 * S)], fill=(90, 110, 130))
+
+    # ---------------- outdoors
+    d.rectangle(R(0, 192, 256, 256), fill=(30, 110, 160))
+    d.ellipse(R(150, 180, 290, 300), fill=(250, 200, 50))
+    d.rectangle(R(0, 240, 256, 256), fill=(200, 150, 80))
+    texto('ÁGUA GELADA', 82, 210, 17, (255, 255, 255))
+    texto('PRÓXIMO POSTO 40 km', 82, 230, 8, (255, 240, 200))
+    d.rectangle(R(208, 214, 226, 244), fill=(240, 240, 240))
+    d.rectangle(R(212, 208, 222, 214), fill=(40, 120, 200))
+    d.rectangle(R(256, 192, 512, 256), fill=(160, 30, 34))
+    d.polygon([(256 * S, 256 * S), (330 * S, 214 * S), (390 * S, 256 * S)], fill=(120, 24, 26))
+    texto('RÁDIO DUNA', 400, 212, 15, (255, 230, 120))
+    texto('FM 98.7  ·  A VOZ DO DESERTO', 400, 236, 7.6, (255, 255, 255))
+    d.ellipse(R(268, 200, 316, 248), fill=(255, 230, 120))
+    d.ellipse(R(276, 208, 308, 240), fill=(160, 30, 34))
+    d.ellipse(R(284, 216, 300, 232), fill=(255, 230, 120))
+
+    # ---------------- carga: caixotes de madeira
+    def caixote(x0, y0, base, esc, diag, txt):
+        d.rectangle(R(x0, y0, x0 + 128, y0 + 128), fill=esc)
+        for k in range(6):
+            yy = y0 + 2 + k * 20.7
+            c = tuple(int(v * (0.92 + 0.16 * ((k * 37) % 5) / 5)) for v in base)
+            d.rectangle(R(x0 + 2, yy + 1, x0 + 126, yy + 19.7), fill=c)
+            for g in range(3):
+                gx = x0 + 10 + ((k * 53 + g * 41) % 100)
+                d.line([(gx * S, (yy + 4) * S), ((gx + 18) * S, (yy + 5) * S)], fill=tuple(int(v * 0.85) for v in c), width=S)
+        fr = tuple(int(v * 0.86) for v in base)
+        d.rectangle(R(x0, y0, x0 + 128, y0 + 13), fill=fr)
+        d.rectangle(R(x0, y0 + 115, x0 + 128, y0 + 128), fill=fr)
+        d.rectangle(R(x0, y0, x0 + 13, y0 + 128), fill=fr)
+        d.rectangle(R(x0 + 115, y0, x0 + 128, y0 + 128), fill=fr)
+        if diag:
+            d.line([((x0 + 10) * S, (y0 + 118) * S), ((x0 + 118) * S, (y0 + 10) * S)], fill=fr, width=12 * S)
+        for (cx, cy) in ((x0 + 6, y0 + 6), (x0 + 122, y0 + 6), (x0 + 6, y0 + 122), (x0 + 122, y0 + 122), (x0 + 64, y0 + 6), (x0 + 64, y0 + 122)):
+            d.ellipse(R(cx - 1.6, cy - 1.6, cx + 1.6, cy + 1.6), fill=(50, 44, 38))
+        if txt:
+            texto(txt, x0 + 64, y0 + 64 if not diag else y0 + 40, 15, (40, 34, 30), larg=90)
+    caixote(0, 256, (176, 136, 92), (120, 92, 62), True, 'FRÁGIL')
+    caixote(128, 256, (140, 108, 74), (96, 72, 50), False, 'DZ-07')
+
+    # ---------------- carga: palete de caixas de papelão (lado), com filme
+    def papelao(x0, y0, cols, rows, cores):
+        d.rectangle(R(x0, y0, x0 + 128, y0 + 128), fill=(110, 84, 56))
+        cw = 128 / cols
+        rh = 128 / rows
+        for r in range(rows):
+            off = (r % 2) * cw * 0.5 if cols > 1 else 0
+            for c in range(-1, cols + 1):
+                bx0 = x0 + c * cw + off
+                a = max(bx0 + 1, x0)
+                bq = min(bx0 + cw - 1, x0 + 128)
+                if bq <= a + 1:
+                    continue
+                cor = cores[(r * 3 + c * 7 + 9) % len(cores)]
+                d.rectangle(R(a, y0 + r * rh + 1, bq, y0 + (r + 1) * rh - 1), fill=cor)
+                fx = bx0 + cw * 0.5
+                if x0 < fx < x0 + 128:
+                    d.rectangle(R(fx - 3, y0 + r * rh + 1, fx + 3, y0 + r * rh + rh * 0.3), fill=tuple(int(v * 0.82) for v in cor))
+                    if (r + c) % 3 == 0:
+                        d.rectangle(R(fx - 10, y0 + r * rh + rh * 0.55, fx + 8, y0 + r * rh + rh * 0.8), fill=(236, 234, 226))
+                        d.rectangle(R(fx - 8, y0 + r * rh + rh * 0.6, fx + 2, y0 + r * rh + rh * 0.64), fill=(40, 40, 40))
+                    if (r + c) % 4 == 1:
+                        texto('↑↑', fx + cw * 0.28, y0 + r * rh + rh * 0.68, 5, (60, 40, 30))
+    papelao(256, 256, 3, 3, [(190, 150, 104), (176, 138, 94), (200, 160, 112), (184, 146, 100)])
+    papelao(384, 256, 2, 2, [(200, 160, 112), (226, 222, 210), (186, 146, 100), (230, 226, 214)])
+
+    # ---------------- caixas soltas
+    d.rectangle(R(0, 384, 128, 512), fill=(192, 152, 106))     # caixa de papelão
+    d.rectangle(R(56, 384, 72, 512), fill=(170, 134, 92))
+    d.rectangle(R(12, 440, 52, 470), fill=(236, 232, 222))
+    for k in range(4):
+        d.rectangle(R(16, 446 + k * 5.5, 46 - k * 6, 448 + k * 5.5), fill=(60, 60, 60))
+    texto('↑ ↑', 96, 412, 12, (70, 50, 36))
+    d.rectangle(R(128, 384, 256, 512), fill=(84, 96, 62))      # caixa militar
+    d.rectangle(R(128, 384, 256, 394), fill=(66, 76, 48))
+    d.rectangle(R(128, 502, 256, 512), fill=(66, 76, 48))
+    for cx in (150, 234):
+        d.rectangle(R(cx - 6, 396, cx + 6, 500), fill=(72, 82, 52))
+    texto('EB-0457', 192, 430, 12, (230, 220, 160))
+    texto('MATERIAL', 192, 458, 9, (230, 220, 160))
+    texto('MILITAR', 192, 478, 9, (230, 220, 160))
+    d.rectangle(R(256, 384, 384, 512), fill=(72, 80, 52))      # munição
+    d.rectangle(R(260, 420, 380, 476), fill=(62, 70, 44))
+    d.rectangle(R(306, 388, 334, 400), fill=(40, 40, 38))
+    texto('7,62 mm', 320, 436, 11, (240, 220, 120))
+    texto('1200 CART.', 320, 460, 8, (240, 220, 120))
+    d.rectangle(R(384, 384, 512, 512), fill=(232, 230, 222))   # caixa branca (medicamentos)
+    d.rectangle(R(384, 384, 512, 396), fill=(210, 206, 196))
+    d.rectangle(R(436, 418, 460, 478), fill=(200, 30, 30))
+    d.rectangle(R(418, 436, 478, 460), fill=(200, 30, 30))
+    texto('SUPRIMENTOS', 448, 494, 9, (60, 60, 60))
+
+    a = np.asarray(img.resize((L, L), Image.LANCZOS), dtype=np.float64) / 255.0
+    # desgaste: grão fino + manchas leves de poeira
+    g = spec(L, 0.4, rng, lo=40) * 0.025
+    m = norm01(spec(L, 2.0, rng, lo=2, hi=30))
+    a = a * (1 + g[..., None]) * (0.9 + 0.1 * m[..., None])
+    return np.clip(a, 0, 1)
+
+
 CAMADAS = [  # nome, função (ordem = número da camada na Texture2DArray; 0 = branco)
     ('branco', branco), ('adobe', adobe), ('reboco', reboco), ('tijolo', tijolo),
     ('madeira', lambda r: pranchas(r, True)), ('piso_madeira', lambda r: pranchas(r, False, ((140, 100, 66), (176, 132, 90)), 8, 0.03)),
@@ -657,9 +1239,10 @@ CAMADAS = [  # nome, função (ordem = número da camada na Texture2DArray; 0 = 
     ('veneziana', veneziana), ('placas', lambda r: placas()), ('placas2', lambda r: placa_vila()), ('lona', lona),
     ('aluminio', aluminio), ('sacos', sacos), ('terra_piso', terra_piso), ('faixa', faixa), ('heli', heli),
     ('madeira_escura', madeira_escura), ('pedra', pedra), ('tecido', tecido), ('palmeira', palmeira), ('cacto', cacto),
-    ('porta', porta),
+    ('porta', porta), ('chapa', chapa), ('portao', portao), ('letreiros', lambda r: letreiros()), ('palha', palha),
+    ('detalhes', detalhes),
 ]
-RECORTE = [('grade', grade), ('folha', folha)]
+RECORTE = [('grade', grade), ('folha', folha), ('caixilho', caixilho)]
 
 
 def main():

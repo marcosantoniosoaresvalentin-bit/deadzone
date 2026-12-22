@@ -466,6 +466,10 @@ func _event(d: Dictionary) -> void:
 			if _vq:
 				_vq_live.lt[int(d.id)] = true
 			loot.remove_silent(int(d.id))
+		"cq":                                       # alguém quebrou cactos (cactos.gd): quebram aqui também
+			var cq = get_parent().get("cactos")
+			if cq and is_instance_valid(cq):
+				cq.net_event(d, from)
 		"vq":                                       # alguém voltou para a partida (o jogo dele fechou no meio)
 			_gone.erase(from)                       # o "bye" de quando fechou não vale mais
 			if is_host:
@@ -1716,8 +1720,9 @@ func _tapado(space: PhysicsDirectSpaceState3D, ex: Array[RID], o: Vector3, a: Ve
 				return false                        # na porta: ele me via por ela
 			ini = (hp as Vector3) + dir * 0.3       # a porta é do mesmo corpo da parede: passa dela e segue
 			continue
-		if is_instance_valid(c) and c is StaticBody3D and not (c is AnimatableBody3D) and not (c as Object).has_meta("shield"):
-			return true
+		if is_instance_valid(c) and c is StaticBody3D and not (c is AnimatableBody3D) and not (c as Object).has_meta("shield") \
+				and not (c as Object).has_meta("cacto"):
+			return true                             # (cacto: quebra em cada aparelho e a bala passa nele)
 		var rid = h.get("rid")
 		if not (rid is RID):
 			return false
@@ -2041,6 +2046,9 @@ func _v_responde(to: String, sid: String) -> void:
 	var V = get_parent().get("vehicles")
 	if V and V.has_method("net_snapshot"):
 		parts.append({"vh": V.net_snapshot()})
+	var cq = get_parent().get("cactos")
+	if cq and is_instance_valid(cq) and int(cq.get("broken_n")) > 0:
+		parts.append({"cq": cq.net_snapshot()})     # cactos quebrados (1 bit por cacto)
 	for i in parts.size():
 		var p: Dictionary = parts[i]
 		p["k"] = "vsy"
@@ -2059,6 +2067,7 @@ func _v_aplica() -> void:
 	var caixas: Array = []
 	var cx_ok := false
 	var vh = null
+	var cqb = null
 	for i in _vq_parts:
 		var p: Dictionary = _vq_parts[i]
 		if p.get("bits") is String:
@@ -2072,6 +2081,8 @@ func _v_aplica() -> void:
 			cx_ok = true
 		if p.get("vh") is Array:
 			vh = p.vh
+		if p.get("cq") is String:
+			cqb = p.cq
 	_vq_parts.clear()
 	if base == seed_n and bits != "" and loot.has_method("net_restore"):
 		loot.net_restore(base, bits, soltos, _vq_live.drop, _vq_live.lt)
@@ -2081,4 +2092,7 @@ func _v_aplica() -> void:
 	var V = get_parent().get("vehicles")
 	if V and vh is Array and V.has_method("net_restore"):
 		V.net_restore(vh)
+	var cq = get_parent().get("cactos")
+	if cq and is_instance_valid(cq) and cqb is String:
+		cq.net_restore(cqb)
 	print("VOLTA sincronizou: loot base=%d soltos=%d caixas=%d veiculos=%d" % [base, soltos.size(), caixas.size(), (vh as Array).size() if vh is Array else -1])
