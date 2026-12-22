@@ -66,6 +66,10 @@ static func make(kind := "m") -> Node3D:
 			var sk := DZAnim.find_skeleton(m)
 			if sk:
 				sk.add_child(load("res://scripts/softbones.gd").new())
+	# roupa de iniciante já no corpo (scripts/outfit.gd): ninguém aparece só de cueca, nem por um quadro (bots, outro
+	# jogador antes do primeiro aviso da rede); quem escolheu outra roupa troca logo depois (apply_all / rede)
+	if kind == "m":
+		load("res://scripts/outfit.gd").vestir_base(root)
 	return root
 
 

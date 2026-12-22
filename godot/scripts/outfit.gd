@@ -4,12 +4,23 @@
 ## inércia e colisão no corpo (scripts/pano.gd, montado com os dados que vêm em cada malha pronta).
 extends RefCounted
 
+## Roupa de iniciante ("base": de todos, de graça, fora da loja e sempre no APK): é o que fica vestido quando não há
+## outra peça em cima ou embaixo. Ninguém fica só de cueca: sem camiseta/calça/conjunto escolhido, peça que saiu do jogo
+## ou ainda não baixada, outro jogador que mandou vazio (versão antiga) e os bots (DZChar.make já veste) ficam com elas.
+const BASE_SHIRT := "camiseta_basica"
+const BASE_PANTS := "bermuda_basica"
+## só para as fotos dos ícones (tools/fotos_roupas.gd): tira a peça de verdade, sem pôr a de iniciante no lugar
+const NU := "-"
+
 ## "price" = vendida na loja por dinheiro (fica em Game.profile.clothes); "set" = parte de um conjunto (não aparece sozinha).
 ## Parâmetros do pano: cor (linear), fr/br (área da estampa na frente/costas: centro x, topo z, tamanho em cm), faixa, sleeve, brilho,
 ## padrao + pesc (estampa corrida na camiseta inteira, repete a cada pesc cm; "cor" = a média dela, para o lado de dentro),
 ## manga (mangas de outra cor), recorte (true: arco no meio da barra de trás; sem ele a barra é reta).
 const SHIRTS := {
-	"camiseta_deadzone": {"name": "Camiseta Mira Mortal", "desc": "Preta, caveira na mira na frente e DEADZONE nas costas", "print": "res://assets/outfit/camiseta_estampa.png", "rar": "epico", "bp": "s1_cm_caveira"},
+	# roupa de iniciante (BASE_SHIRT): não sai do corpo; sem outra camiseta fica esta
+	"camiseta_basica": {"name": "Camiseta Básica", "desc": "Roupa de iniciante: camiseta lisa de algodão. Fica no corpo sempre que você não usa outra camiseta",
+		"rar": "comum", "base": true, "cor": Color(0.56, 0.57, 0.58)},
+	"camiseta_deadzone":{"name": "Camiseta Mira Mortal", "desc": "Preta, caveira na mira na frente e DEADZONE nas costas", "print": "res://assets/outfit/camiseta_estampa.png", "rar": "epico", "bp": "s1_cm_caveira"},
 	"camiseta_zona_vermelha": {"name": "Camiseta Corte Rubro", "recorte": true, "desc": "Preta com faixa diagonal vermelha, DZ no peito e 00 nas costas",
 		"print": "res://assets/outfit/zona_vermelha_estampa.png", "rar": "epico", "price": 1500,
 		"faixa": Color(0.62, 0.04, 0.05, 4.5), "fr": Vector3(0.0, 143.0, 29.0), "br": Vector3(0.0, 150.0, 34.0)},
@@ -223,7 +234,11 @@ const ACESS := {
 }
 ## Parâmetros: tex (tecido), esc, sat, dark, joelho, cargo, cinto, vivo (cor + largura), punho, cuff (barra, cm), solta (folga embaixo)
 const PANTS := {
-	"calca_exercito": {"name": "Calça Mata Fechada", "desc": "Camuflada de mata, cinto tático, bolsos laterais e joelho reforçado", "rar": "epico", "bp": "s1_ca_exercito"},
+	# roupa de iniciante (BASE_PANTS): não sai do corpo; sem outra calça fica esta
+	"bermuda_basica": {"name": "Bermuda Básica", "desc": "Roupa de iniciante: bermuda lisa de sarja, cós de elástico com cordão. Fica no corpo sempre que você não usa outra calça",
+		"rar": "comum", "base": true, "tex": "res://assets/outfit/tecido_basico.png", "esc": 30.0, "sat": 1.0, "dark": 1.0,
+		"joelho": 0.0, "cargo": 0.0, "cinto": 0.0, "cuff": 52.0},
+	"calca_exercito":{"name": "Calça Mata Fechada", "desc": "Camuflada de mata, cinto tático, bolsos laterais e joelho reforçado", "rar": "epico", "bp": "s1_ca_exercito"},
 	"short_cargo_areia": {"name": "Bermuda Duna Seca", "desc": "Cor de areia, acima do joelho, bolsos laterais e cinto tático", "rar": "raro", "price": 1000,
 		"tex": "res://assets/outfit/tecido_areia.png", "esc": 30.0, "sat": 1.0, "dark": 0.95, "joelho": 0.0, "cuff": 54.0},
 	"calca_jogger_preta": {"name": "Calça Sombra Veloz", "desc": "Preta, cós de elástico com cordão, filete vermelho na lateral e punho canelado",
@@ -418,7 +433,37 @@ static func equipped(slot := "shirt") -> String:
 				return String(o[k])
 	# roupa que saiu do jogo (ou do passe e ainda não coletada) não fica vestida
 	var id := String(o.get(slot, ""))
-	return id if id == "" or has(id) else ""
+	if id != "" and not has(id):
+		id = ""
+	# em cima e embaixo nunca fica vazio: sem outra peça vai a de iniciante (também na rede, no pódio e no fim da partida)
+	if id == "" and slot == "shirt":
+		return BASE_SHIRT
+	if id == "" and slot == "pants":
+		return BASE_PANTS
+	return id
+
+## é peça da roupa de iniciante (não sai do corpo: no vestuário fica EQUIPADO, sem REMOVER)
+static func is_base(id: String) -> bool:
+	return id == BASE_SHIRT or id == BASE_PANTS
+
+## a peça que vai mesmo para o corpo: a de iniciante no lugar de nada, de peça que este jogo não conhece (saiu do jogo,
+## ou é de uma versão mais nova) e de peça ainda não baixada; NU tira de verdade (só as fotos dos ícones)
+static func _vai(id: String, D: Dictionary, base: String) -> String:
+	if id == NU:
+		return ""
+	if id == "" or not D.has(id) or not Baixar.roupa(id):
+		return base
+	return id
+
+## veste a roupa de iniciante (DZChar.make: todo personagem já nasce com ela; a escolhida entra por cima depois)
+static func vestir_base(root: Node3D) -> void:
+	if _body(root) == null:
+		return
+	_adiar = true
+	apply(root, BASE_SHIRT)
+	apply_pants(root, BASE_PANTS)
+	_adiar = false
+	_pele(_body(root))
 
 static func set_equipped(id: String, slot := "") -> void:
 	var o = Game.profile.get("outfit", {})
@@ -598,10 +643,9 @@ static func _corpo(root: Node) -> MeshInstance3D:
 			return n
 	return null
 
-## calça (id "" tira)
+## calça (id "" = a de iniciante; NU tira de verdade, só nas fotos dos ícones)
 static func apply_pants(root: Node3D, id: String) -> void:
-	if not Baixar.roupa(id):
-		id = ""
+	id = _vai(id, PANTS, BASE_PANTS)
 	var body: MeshInstance3D = _body(root)
 	if body == null:
 		return
@@ -790,10 +834,10 @@ static func _cut_feet(orig: ArrayMesh, masks: Array) -> ArrayMesh:
 		out.surface_set_name(si, orig.surface_get_name(si))
 	return out
 
-## veste (id "" tira) — root é o nó que DZChar.make() devolve
+## veste a camiseta (id "" = a de iniciante; NU tira de verdade, só nas fotos dos ícones) — root é o nó que
+## DZChar.make() devolve
 static func apply(root: Node3D, id: String) -> void:
-	if not Baixar.roupa(id):
-		id = ""
+	id = _vai(id, SHIRTS, BASE_SHIRT)
 	var body: MeshInstance3D = _body(root)
 	if body == null:
 		return

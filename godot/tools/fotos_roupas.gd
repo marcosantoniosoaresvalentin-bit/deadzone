@@ -92,8 +92,8 @@ func _pose() -> void:
 
 
 func _vestir(id: String) -> String:
-	OF.apply(ch, "")
-	OF.apply_pants(ch, "")
+	OF.apply(ch, OF.NU)            # NU: sem a roupa de iniciante (DZChar.make já veste) — só a peça da foto
+	OF.apply_pants(ch, OF.NU)
 	OF.apply_acc(ch, "oculos", "")
 	OF.apply_acc(ch, "mascara", "")
 	OF.apply_shoes(ch, "")

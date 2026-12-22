@@ -143,7 +143,7 @@ func _test_args() -> void:
 			var v := a.substr(9).split(",")
 			var c1: Camera3D = get_viewport().get_camera_3d()
 			c1.fov = 26.0
-			Outfit.apply(ch, "")
+			Outfit.apply(ch, Outfit.NU)
 			var sk: Skeleton3D = ch.find_children("*", "Skeleton3D", true, false)[0]
 			var side := "Left" if v.size() > 3 and float(v[3]) > 0.0 else "Right"
 			var bi := sk.find_bone(side + "Foot")

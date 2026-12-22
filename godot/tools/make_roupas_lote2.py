@@ -1222,6 +1222,8 @@ TEXTURAS = {
     "tecido_xadrez_madras": tecido_xadrez_madras,
     "tecido_vermelho": lambda: tecido_liso("tecido_vermelho.png", (186, 30, 36), 81),
     "tecido_limao": lambda: tecido_liso("tecido_limao.png", (186, 226, 44), 83),
+    # roupa de iniciante (scripts/outfit.gd BASE_PANTS): bermuda lisa azul-marinho
+    "tecido_basico": lambda: tecido_liso("tecido_basico.png", (40, 50, 80), 85),
     "tecido_tiedye_azul": tecido_tiedye_azul,
     "tecido_pichado": tecido_pichado,
 }

@@ -754,7 +754,8 @@ func _foot_draw() -> void:
 	if e.kind == "pet" and not on:
 		_big_btn(Vector2(w - 284, 0), Vector2(284, 76), "COMPRAR", true, func(): _comprar_pet(e), "confirmar")
 		return
-	if e.kind == "pet" or (e.kind == "veh" and on):
+	# roupa de iniciante vestida: não tem como tirar (sem outra peça ela fica no corpo; troca vestindo outra)
+	if e.kind == "pet" or (e.kind == "veh" and on) or (on and Outfit.is_base(String(e.id))):
 		_big_btn(Vector2(w - 284, 0), Vector2(284, 76), "EQUIPADO", false, func(): pass)
 		return
 	if e.kind == "veh":

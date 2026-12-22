@@ -28,6 +28,8 @@ static func itens() -> Array:
 		out.append("arma:" + String(k))
 	for C in [Outfit.SHIRTS, Outfit.PANTS, Outfit.SHOES, Outfit.ACESS, Outfit.BAGS]:
 		for k in C:
+			if (C[k] as Dictionary).get("base", false):
+				continue          # roupa de iniciante: sempre no APK (é ela que fica no lugar da que não baixou)
 			out.append("roupa:" + String(k))
 	for kind in VehSkin.SKINS:
 		for s in VehSkin.SKINS[kind]:
