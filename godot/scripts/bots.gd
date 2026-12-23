@@ -2124,7 +2124,7 @@ func damage(b: Dictionary, amount: float, head: bool, by = "player") -> int:
 			if on_remote_hit.is_valid():
 				on_remote_hit.call(int(b.i), amount, head)
 		return 1
-	if by is String and team_size > 1 and b.team == 0 and by != "bombardeio":
+	if by is String and team_size > 1 and by != "bombardeio" and _amigo(b, String(by)):
 		return 0                           # parceiro: sem fogo amigo (a bomba da zona vermelha pega todo mundo)
 	# números do fim de partida: quem machucou este bot e o dano dos bots
 	var ak := akey(by)
@@ -2165,6 +2165,17 @@ func damage(b: Dictionary, amount: float, head: bool, by = "player") -> int:
 		return 2
 	b.wait = maxf(float(b.wait), 0.5)      # para e procura de onde veio o tiro
 	return 1
+
+## quem machucou é da equipe deste bot? (sem fogo amigo) "player" é o jogador deste aparelho (equipe 0); "R:id" é um
+## jogador de verdade de outro aparelho: parceiro (equipe 0) ou inimigo (Contra Squad online e BR com várias equipes
+## de verdade), com a equipe que a rede deu a ele. Antes todo "R:" contava como parceiro dos bots da equipe 0: no
+## Contra Squad online o inimigo de verdade não matava os bots parceiros de quem roda os bots (o tiro dele chegava
+## aqui e era jogado fora como fogo amigo)
+func _amigo(b: Dictionary, by: String) -> bool:
+	if by.begins_with("R:"):
+		var e := _rp(by)
+		return int(b.team) == (0 if e.is_empty() else _rteam(e))
+	return int(b.team) == 0
 
 func _die(b: Dictionary, by = "player") -> void:
 	if on_feed.is_valid() and not b.dead:

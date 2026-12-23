@@ -36,6 +36,13 @@ func setup(m, info: Dictionary) -> void:
 func is_foe(id: String) -> bool:
 	return int(side.get(id, my_side)) != my_side
 
+## relógio do gás (match_net.gd _zona_acerta): no Contra Squad a zona é da rodada (contra.gd zera a cada rodada e só
+## liga na luta), então só vale na luta e na mesma rodada de quem roda os bots
+func _zona_rodada() -> int:
+	if contra == null or String(contra.state) != "fight":
+		return -1
+	return maxi(1, int(contra.round_n))
+
 ## ordem de quem assume os bots e as rodadas: a mesma em todos os aparelhos
 func _rank(id: String) -> int:
 	var i := all_ids.find(id)

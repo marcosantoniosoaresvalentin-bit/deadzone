@@ -99,7 +99,12 @@ func _build_wall() -> void:
 	add_child(_wall)
 
 func _process_dz(dt: float) -> void:
-	t += dt
+	var passo := dt
+	if _acerto != 0.0:
+		var c := clampf(_acerto, -dt, dt)          # acerto do relógio da partida online (acerta): até 1 s por segundo
+		passo += c
+		_acerto -= c
+	t += passo
 	_update()
 	var cam := get_viewport().get_camera_3d()
 	if cam:
@@ -154,6 +159,28 @@ func _update() -> void:
 			_ws = ws
 			_wall.scale = ws
 
+## partida online: o relógio desta zona segue o de quem roda os bots (match_net.gd manda o dele junto com os bots, e
+## chega aqui já somado com a idade do pacote). Antes cada celular contava o seu: quem terminava de carregar depois
+## (ou ficava com o jogo parado) via a zona e a zona vermelha (que sai deste relógio) aparecerem e fecharem mais tarde,
+## e um levava dano num lugar que para o outro ainda era dentro da zona. Diferença pequena: corrige aos poucos (até
+## 1 s por segundo; adiantada, a zona só espera, nunca anda para trás). Grande (carregou muito depois, celular parado):
+## pula direto para a hora certa
+const ACERTO_PULO := 4.0        # s: diferença maior que isso pula direto
+const ACERTO_FOLGA := 0.15      # s: diferença menor que isso fica como está (a idade do pacote é só uma conta)
+var _acerto := 0.0              # s que ainda faltam acertar (+ atrasada, - adiantada)
+func acerta(alvo: float) -> void:
+	if not is_finite(alvo) or alvo < 0.0:
+		return
+	var dif := alvo - t
+	if absf(dif) >= ACERTO_PULO:
+		t = alvo
+		_acerto = 0.0
+		_update()
+	elif absf(dif) <= ACERTO_FOLGA:
+		_acerto = 0.0
+	else:
+		_acerto = dif
+
 ## Contra Squad: arena pequena em volta de c (raio r0) que fecha em etapas até sumir, sempre no mesmo centro
 func arena(c: Vector2, r0: float, radii: Array, waits: Array, shrinks: Array, dps: Array) -> void:
 	R0 = r0
@@ -167,6 +194,7 @@ func arena(c: Vector2, r0: float, radii: Array, waits: Array, shrinks: Array, dp
 	for r in RADII:
 		_centers.append(c)
 	t = 0.0
+	_acerto = 0.0
 	_update()
 
 ## centro e raio da zona no tempo tt da partida (a mesma conta do _update, sem mexer em nada): [centro, raio].

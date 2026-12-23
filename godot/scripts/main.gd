@@ -751,6 +751,8 @@ func _sala_voz() -> void:
 		hud.add_child(vh)
 		vh.call("setup", voz)
 
+const ZONA_ATRASO_MAX := 600.0  # s: mais que isso é relógio do celular errado (a zona não começa no fim por isso)
+
 ## partida da equipe: liga a rede e acerta o relógio com o dos outros (início combinado)
 func _online() -> void:
 	mnet = load("res://scripts/contra_net.gd" if cs else ("res://scripts/br_net.gd" if multi_br() else "res://scripts/match_net.gd")).new()
@@ -764,11 +766,17 @@ func _online() -> void:
 	boxes.net = mnet
 	if supply:
 		supply.net = mnet
-	var late := clampf(preload("res://scripts/banimento.gd").hora_partida() - float(minfo.get("t0", 0)), 0.0, 60.0)
+	var desde := preload("res://scripts/banimento.gd").hora_partida() - float(minfo.get("t0", 0))
+	var late := clampf(desde, 0.0, 60.0)
+	# a zona (e a zona vermelha, que sai do relógio dela) segue o tempo de verdade da partida, sem o limite de 1 min do
+	# avião: quem terminava de carregar mais de 1 min depois ficava com a zona atrasada a partida inteira. Na partida
+	# todos seguem ainda o relógio de quem roda os bots (match_net.gd _zona_acerta)
+	var zt := clampf(desde, 0.0, ZONA_ATRASO_MAX)
 	if not volta.is_empty():
 		# voltando para a partida: o relógio de verdade dela (sem o limite de quem só carregou atrasado); o resto do
 		# estado (loot, caixas, veículos) vem de quem roda os bots
-		late = maxf(0.0, preload("res://scripts/banimento.gd").hora_partida() - float(minfo.get("t0", 0)))
+		late = maxf(0.0, desde)
+		zt = late
 		mnet.volta()
 		loot.next_id = maxi(int(loot.next_id), int(volta.get("nid", 0)))     # o que eu largar não repete número
 	if drop:
@@ -777,7 +785,7 @@ func _online() -> void:
 		drop.t = minf(late, 0.6 * float(drop.total))
 		if not volta.is_empty() and player.air != DZPlayer.Air.PLANE:
 			drop.t = late                          # voltou no chão: o avião está onde está para todos
-	zone.t = late
+	zone.t = zt
 	match_t = late
 
 ## partida: zona machuca, conta tempo e distância, vê se acabou (vitória)

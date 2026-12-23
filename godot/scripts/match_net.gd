@@ -340,6 +340,7 @@ func _rx(topic: String, d: Dictionary, raw := "") -> void:
 		_vb_ok = true
 		var bts := _bot_ts(hh, d)                   # relógio do dono e idade do pacote: as marionetes andam junto
 		bots.apply_snapshot(d, _anims, bts, float(_bt.get("dr_av", 0.0)))
+		_zona_acerta(d)
 	elif k.begins_with("r/"):
 		var rid := k.substr(2)
 		if rid != me and not d.is_empty():
@@ -2015,8 +2016,29 @@ func _publish_bots() -> void:
 	var s: Dictionary = bots.snapshot(_anims, _shots)
 	s["h"] = me
 	s["ep"] = epoch
+	var zr := _zona_rodada()
+	var zn = bots.zone
+	if zr >= 0 and zn != null and is_instance_valid(zn) and (zn as Node).is_processing():
+		s["zt"] = snappedf(float(zn.t), 0.01)          # relógio da zona: os outros seguem este (_zona_acerta)
+		if zr > 0:
+			s["zr"] = zr
 	_pub_assinado(room + "b", s)                       # só quem roda os bots assina o pacote deles
 	_shots.clear()
+
+## relógio da zona: todos seguem o de quem roda os bots ("zt" no pacote deles, com a idade do pacote somada; zone.gd
+## acerta). Antes cada celular contava o seu, e a zona e a zona vermelha (que sai do mesmo relógio, bombardeio.gd)
+## apareciam e fechavam em horas diferentes para cada um. -1: agora não vale (Contra Squad fora da luta)
+func _zona_rodada() -> int:
+	return 0
+
+func _zona_acerta(d: Dictionary) -> void:
+	var zt := _num(d.get("zt"), -1.0)
+	if zt < 0.0 or zt > 7200.0 or int(_num(d.get("zr"), 0.0)) != _zona_rodada():
+		return
+	var zn = bots.zone
+	if zn == null or not is_instance_valid(zn) or not (zn as Node).is_processing() or not zn.has_method("acerta"):
+		return
+	zn.acerta(zt + float(_bt.get("dr_av", 0.0)))
 
 ## ordem da equipe (o dono primeiro)
 func _rank(id: String) -> int:
