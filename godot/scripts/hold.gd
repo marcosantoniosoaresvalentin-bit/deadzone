@@ -39,9 +39,32 @@ const LOW_YAW := 0.45             # arma longa baixa: a boca vai para a esquerda
 const LOW_DROP := 0.04            # arma longa baixa: um pouco abaixo do ombro (m); a mão de apoio alcança o guarda-mão
 ## quanto do giro cada osso leva (a coluna vai, o pescoço e a cabeça voltam)
 const TWIST_BONES := [["Spine", 0.3], ["Spine1", 0.35], ["Spine2", 0.35], ["Neck", -0.45], ["Head", -0.55]]
+## inclinação para o lado (botões de inclinar, inclinar.gd): o tronco gira no eixo da frente do corpo (lean_ax, mundo) a
+## partir da cintura, cada osso da coluna um pouco (a curva fica natural), e o pescoço e a cabeça voltam um pouco. Vem
+## depois da mira (pitch, twist, cheek) e antes dos braços: eles vão para a arma já inclinada (gun.gd, remote_arms.gd)
+var lean := 0.0                   # rad, + = para a direita
+var lean_ax := Vector3.FORWARD    # frente do corpo (mundo, na horizontal)
+const LEAN_BONES := [["Spine", 0.35], ["Spine1", 0.35], ["Spine2", 0.3], ["Neck", -0.15], ["Head", -0.15]]
 ## quanto da inclinação do peito com a mira (pitch) cada osso leva
 const PITCH_BONES := [["Spine", 0.16], ["Spine1", 0.2], ["Spine2", 0.22], ["Neck", 0.14], ["Head", 0.2]]
 const BUTT_FWD := 0.075           # chapa da coronha à frente do centro do ombro (m): encosta na roupa sem entrar
+
+## para onde vai um ponto preso no alto do tronco (ombros, braços, arma) com a inclinação "ang" (rad) no eixo "ax"
+## (mundo): os três ossos da coluna giram cada um em volta da própria junta, como _process_modification faz (LEAN_BONES).
+## "sk" na pose da animação (como em _process, antes dos modificadores)
+static func lean_xf(sk: Skeleton3D, ax: Vector3, ang: float) -> Transform3D:
+	var T := Transform3D.IDENTITY
+	if absf(ang) < 0.0005 or ax.length() < 0.001:
+		return T
+	var a := ax.normalized()
+	for k in 3:
+		var i := sk.find_bone(String(LEAN_BONES[k][0]))
+		if i < 0:
+			continue
+		var o: Vector3 = T * (sk.global_transform * sk.get_bone_global_pose(i).origin)
+		var R := Basis(a, ang * float(LEAN_BONES[k][1]))
+		T = Transform3D(R, o - R * o) * T
+	return T
 
 ## ponto do peito (ombro) depois do giro do tronco: cada osso da coluna gira em volta da própria junta, no eixo
 ## de baixo. "sk" na pose da animação (como em _process, antes dos modificadores): a arma segue o ombro girado
@@ -368,7 +391,14 @@ func _process_modification_with_delta(_delta: float) -> void:
 		if hi >= 0:
 			sk.set_bone_pose_scale(hi, Vector3.ONE * 0.001)
 	if amount <= 0.001:
+		if absf(lean) > 0.0005:
+			_legs_keep(sk)
+			_lean_bones(sk)               # sem nada na mão: só o tronco inclina (os braços seguem a animação)
+			_legs_back(sk)
 		return
+	var tronco := absf(pitch) > 0.001 or absf(twist) > 0.001 or absf(lean) > 0.0005
+	if tronco:
+		_legs_keep(sk)
 	var inv := sk.global_transform.affine_inverse()
 	var ib := inv.basis.orthonormalized()
 	if absf(pitch) > 0.001:
@@ -416,6 +446,10 @@ func _process_modification_with_delta(_delta: float) -> void:
 			_rot_global(sk, ni, Quaternion(cf, float(tune.get("CRN", CHEEK_ROLL[0])) * cheek) * Quaternion(cs, -float(tune.get("CF", CHEEK_FLEX)) * cheek))
 		if hi >= 0:
 			_rot_global(sk, hi, Quaternion(cf, float(tune.get("CRH", CHEEK_ROLL[1])) * cheek) * Quaternion(cs, float(tune.get("CH", CHEEK_HEAD)) * cheek))
+	if absf(lean) > 0.0005:
+		_lean_bones(sk)
+	if tronco:
+		_legs_back(sk)
 	if band and band_cb.is_valid():
 		_left_part(sk, inv, ib)
 		band_cb.call(sk, 0)
@@ -700,6 +734,51 @@ func _arm_soft(sk: Skeleton3D, s: String, target: Vector3, pole: Vector3, hdir: 
 			_rot_global(sk, ie, Quaternion(f, ang * TWIST_SHARE))      # o antebraço gira junto (rádio e ulna)
 		else:
 			_rot_global(sk, ih, Quaternion(ax, ang))
+
+## a inclinação para o lado nos ossos da coluna, inteira (sem a mistura do amount: ela já vem suave de quem pede)
+var _lni := PackedInt32Array()
+func _lean_bones(sk: Skeleton3D) -> void:
+	var ax := (sk.global_transform.basis.orthonormalized().inverse() * lean_ax).normalized()
+	if not ax.is_finite() or ax.length() < 0.5:
+		return
+	if _lni.size() != LEAN_BONES.size():
+		_lni.clear()
+		for bw in LEAN_BONES:
+			_lni.append(_bone(sk, String(bw[0])))
+	for k in _lni.size():
+		var i := _lni[k]
+		if i < 0:
+			continue
+		var g := sk.get_bone_global_pose(i)
+		var ng := Basis(Quaternion(ax, lean * float(LEAN_BONES[k][1]))) * g.basis.orthonormalized()
+		var p := sk.get_bone_parent(i)
+		var pb := sk.get_bone_global_pose(p).basis.orthonormalized() if p >= 0 else Basis()
+		sk.set_bone_pose_rotation(i, (pb.inverse() * ng).get_rotation_quaternion())
+
+## as pernas deste boneco são filhas do "Spine" (não da cintura): sem isso elas iriam junto quando o tronco gira (mirar
+## para cima ou para baixo, torcer, inclinar para o lado) e um pé sairia do chão. Guardadas antes dos giros do tronco e
+## devolvidas depois, ficam onde a animação as pôs
+const LEGS := ["LeftUpLeg", "RightUpLeg"]
+var _lgi := PackedInt32Array()
+var _lgk: Array[Transform3D] = [Transform3D(), Transform3D()]
+func _legs_keep(sk: Skeleton3D) -> void:
+	if _lgi.size() != LEGS.size():
+		_lgi.clear()
+		for nm in LEGS:
+			_lgi.append(_bone(sk, String(nm)))
+	for j in _lgi.size():
+		if _lgi[j] >= 0:
+			_lgk[j] = sk.get_bone_global_pose(_lgi[j])
+
+func _legs_back(sk: Skeleton3D) -> void:
+	for j in _lgi.size():
+		var i := _lgi[j]
+		var p := sk.get_bone_parent(i) if i >= 0 else -1
+		if p < 0:
+			continue
+		var lt := sk.get_bone_global_pose(p).affine_inverse() * _lgk[j]
+		sk.set_bone_pose_position(i, lt.origin)
+		sk.set_bone_pose_rotation(i, lt.basis.get_rotation_quaternion())
 
 ## gira um osso no espaço do esqueleto (q aplicado por cima da rotação atual), misturando com "amount"
 func _rot_global(sk: Skeleton3D, i: int, q: Quaternion) -> void:

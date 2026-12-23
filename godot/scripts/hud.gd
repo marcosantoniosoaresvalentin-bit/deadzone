@@ -17,6 +17,8 @@ var b_jump: Button
 var b_run: Button             # corrida (modo Manual)
 var b_crouch: Button
 var b_prone: Button
+var b_lean_l: Button               # inclinar para os lados (espiar da quina, player.lean)
+var b_lean_r: Button
 var b_swim_up: Button         # natação: subir / mergulhar (segurar)
 var b_swim_dn: Button
 var b_leap: Button
@@ -117,6 +119,15 @@ func _ready() -> void:
 	_corner(b_prone, 1, 1, Vector2(-236, -214))
 	lay(b_prone, "prone")
 	tb(b_prone, {"down": func(): player.toggle_prone()})
+	# inclinar: no lado esquerdo, embaixo da lista da equipe (perto do polegar que anda)
+	b_lean_l = _ibtn(root, "lean_left", 70.0)
+	_corner(b_lean_l, 0, 0.5, Vector2(40, -124))
+	lay(b_lean_l, "lean_l")
+	tb(b_lean_l, {"down": func(): _lean_btn(-1, true), "up": func(): _lean_btn(-1, false)})
+	b_lean_r = _ibtn(root, "lean_right", 70.0)
+	_corner(b_lean_r, 0, 0.5, Vector2(128, -124))
+	lay(b_lean_r, "lean_r")
+	tb(b_lean_r, {"down": func(): _lean_btn(1, true), "up": func(): _lean_btn(1, false)})
 	# no avião e em queda livre o botão grande vira saltar / abrir o paraquedas
 	b_leap = _ibtn(root, "leap", 118.0)
 	_corner(b_leap, 1, 1, Vector2(-156, -170))
@@ -619,6 +630,15 @@ func _process_dz(dt: float) -> void:
 	b_jump.visible = up_ok and not sw
 	b_crouch.visible = up_ok and not sw and not sat
 	b_prone.visible = up_ok and not sw and not sat
+	b_lean_l.visible = up_ok and not sw and not sat
+	b_lean_r.visible = b_lean_l.visible
+	if b_lean_l.visible:
+		# deitado não inclina: o botão fica apagado (o lugar continua o mesmo)
+		var lk := 1.0 if player.stance != DZPlayer.Stance.PRONE else 0.4
+		b_lean_l.self_modulate.a = lk
+		b_lean_r.self_modulate.a = lk
+		_light(b_lean_l, player.lean_in < 0)
+		_light(b_lean_r, player.lean_in > 0)
 	b_swim_up.visible = up_ok and sw
 	b_swim_dn.visible = up_ok and sw
 	if sw:
@@ -688,6 +708,17 @@ func _crouch_up() -> void:
 	elif m == 2 and crouched:
 		if _cr_was or held:
 			player.toggle_crouch()           # estava agachado (toque levanta) ou segurou (soltou levanta)
+
+## modo de inclinação (configurações): 0 Tocar (inclina e outro toque volta; tocar o outro lado troca), 1 Segurar
+## (inclinado só enquanto segura)
+func _lean_btn(d: int, down: bool) -> void:
+	if clampi(int(Game.settings.get("lean_mode", 0)), 0, 1) == 1:
+		if down:
+			player.hold_lean(d)
+		elif player.lean_in == d:
+			player.hold_lean(0)
+	elif down:
+		player.toggle_lean(d)
 
 ## modo de corrida (configurações): 0 Manual, 1 Automático, 2 Misto
 func run_mode() -> int:

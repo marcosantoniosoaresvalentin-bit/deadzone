@@ -21,6 +21,7 @@ const DIST = preload("res://scripts/distancias.gd")
 const FIRE = preload("res://scripts/fire.gd")
 const SHIELD = preload("res://scripts/shield.gd")
 const GunSkin = preload("res://scripts/gun_skin.gd")
+const INCL = preload("res://scripts/inclinar.gd")
 const LIGHT_T := 0.5            # molotov: tempo para acender o pano com o isqueiro
 const NADE_GRIP = HOLD.NADE_GRIP   # granada/coquetel na mão direita (medidas em hold.gd)
 
@@ -667,11 +668,16 @@ func _shot_origin(f: Vector3, ex: Array = []) -> Vector3:
 	var lo := base.y + (0.1 if st == DZPlayer.Stance.PRONE else 0.25)
 	# nunca acima do topo da cápsula em que os outros acertam este jogador (br_net.ray_hit: 1,58 em pé, 1,15 agachado,
 	# 0,45 deitado) nem da cabeça como está na tela (sentado no veículo ela fica mais baixa)
-	var hi: float = base.y + [1.58, 1.15, 0.45][st]
+	# inclinado (inclinar.gd): a cápsula tomba para o lado em volta da cintura, como os outros a acertam (INCL.ray)
+	var ln: float = player.lean
+	var rot: float = player.model.rotation.y
+	var hi: float = base.y + INCL.topo(ln, [1.58, 1.15, 0.45][st], st)
 	if player._skel_get() != null and player._head_i >= 0:
 		hi = minf(hi, player._head_world().y + 0.1)
-	var hor := Vector2(o.x - base.x, o.z - base.z).limit_length(SHOT_R)
-	var p := Vector3(base.x + hor.x, clampf(o.y, lo, maxf(lo, hi)), base.z + hor.y)
+	var y := clampf(o.y, lo, maxf(lo, hi))
+	var ax := base + INCL.eixo(ln, rot, y - base.y, st)
+	var hor := Vector2(o.x - ax.x, o.z - ax.z).limit_length(SHOT_R)
+	var p := Vector3(ax.x + hor.x, y, ax.z + hor.y)
 	# encostado numa parede fina (ou numa porta aberta, que não tem colisão) o ponto não passa para o outro lado
 	var c := Vector3(base.x, p.y, base.z)
 	var L := c.distance_to(p)
@@ -779,6 +785,9 @@ func _process_dz(dt: float) -> void:
 		_aux.visible = false
 	hold.grip_node = null
 	hold.band = false
+	# inclinado para o lado (inclinar.gd): o tronco gira na cintura (hold.gd) em qualquer pose; a arma vai junto (_place)
+	hold.lean = float(player.lean) * INCL.ANG
+	hold.lean_ax = INCL.frente(player.model.rotation.y)
 	hold.rtwist = 0.0
 	hold.head_tilt = 0.0
 	hold.cheek = 0.0
@@ -1087,10 +1096,19 @@ func _place(dt: float, armed: bool) -> void:
 	var chest := (sh + shl) * 0.5
 	var fwd_m := Vector3(sin(model.rotation.y), 0, cos(model.rotation.y))
 	var up := Vector3.UP
-	var aiming := ads or trigger or ready_t < 2.5 or reloading
+	# inclinado: a arma sobe, pronta para atirar da quina
+	var aiming: bool = ads or trigger or ready_t < 2.5 or reloading or absf(player.lean) > 0.02 or player.lean_in != 0
 	if reloading and has_weapon() and DZItems.WEAPONS[inv.weapon().id].has("AB"):
 		aiming = false               # escopeta de dobradiça: recarrega com a arma baixa, os canos pendurados
 	aim_w = move_toward(aim_w, 1.0 if aiming else 0.0, dt * (6.0 if aiming else 2.5))
+	# inclinado: o alto do tronco (ombros, braços, arma) gira em volta da cintura como os ossos em hold.gd
+	var LX := HOLD.lean_xf(skel, fwd_m, hold.lean)
+	var leaned := absf(hold.lean) > 0.0005
+	var sh0 := sh                    # o ombro da animação (as contas de hold.gd partem dele)
+	if leaned:
+		sh = LX * sh
+		shl = LX * shl
+		chest = (sh + shl) * 0.5
 	var aim_dir := (aim_point - sh).normalized()
 	# mirando muito para baixo, o ponto no chão fica atrás do ombro: mantém a direção para a frente
 	# do boneco e limita o ângulo, para ele só se curvar um pouco em vez de tombar para trás
@@ -1169,7 +1187,7 @@ func _place(dt: float, armed: bool) -> void:
 		# com as duas mãos, a esquerda abraçando a direita (hold.gd, pistol_one e pistol_left)
 		var P := HOLD.pistol_one(skel, fwd_m, aim_dir, aim_w)
 		B = P.b
-		grip = P.o
+		grip = LX * P.o if leaned else P.o
 		dir = P.dir
 		p1_pole = P.pole
 		p1_left = HOLD.pistol_left(aim_w)
@@ -1201,7 +1219,7 @@ func _place(dt: float, armed: bool) -> void:
 		wup = right.cross(dir).normalized()
 		B = Basis(right, wup, -dir)
 		# coronha no ombro já girado (o ombro direito vai para trás com o giro do tronco)
-		var pocket := HOLD.twisted(skel, sh, HOLD.TWIST * hold.amount) - right * 0.06 - wup * 0.04 + dir * HOLD.BUTT_FWD
+		var pocket := HOLD.twisted(skel, sh0, HOLD.TWIST * hold.amount) - right * 0.06 - wup * 0.04 + dir * HOLD.BUTT_FWD
 		grip = pocket + dir * clampf(stock, 0.12, 0.45)
 		grip += -up * HOLD.LOW_DROP * (1.0 - aim_w)
 		hold.twist = HOLD.TWIST
@@ -1210,6 +1228,11 @@ func _place(dt: float, armed: bool) -> void:
 		var cl: Array = HOLD.body_clear(skel, String(model.get_meta("ch", "m")), HOLD.TWIST * hold.amount,
 			[grip, Transform3D(B, grip) * HOLD.RH_AT], [3.5, 3.0])
 		grip += (cl[1] as Vector3) * float(cl[0])
+		if leaned:
+			grip = LX * grip             # a coronha no ombro que saiu para o lado com o tronco
+	if leaned:
+		# a arma tomba um pouco com o corpo (a boca continua na mira)
+		B = Basis(dir, hold.lean * 0.7) * B
 	grip -= dir * kick
 	# sacando: a arma vem de baixo
 	if draw_t > 0.0:
@@ -1290,6 +1313,10 @@ func _place(dt: float, armed: bool) -> void:
 		hold.ldir = B * Vector3(0.45, -0.6, -0.65).normalized()
 		hold.lacross = B * Vector3(0.0, -0.9, 0.4).normalized()
 	hold.lpole = -right * 0.5 - up
+	if leaned:
+		# os cotovelos tombam com o tronco
+		hold.rpole = LX.basis * (hold.rpole as Vector3)
+		hold.lpole = LX.basis * (hold.lpole as Vector3)
 	var ki := minf(iron_w, player.fp)
 	if ki > 0.001 and player.cam != null:
 		# mira de ferro (câmera no olho): os cotovelos dobram para baixo da tela. Olhando para baixo, o "baixo" do mundo

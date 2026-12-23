@@ -10,6 +10,7 @@ const HOLD = preload("res://scripts/hold.gd")
 const DZItems = preload("res://scripts/items.gd")
 const DZModels = preload("res://scripts/models.gd")
 const GunSkin = preload("res://scripts/gun_skin.gd")
+const INCL = preload("res://scripts/inclinar.gd")
 const NEAR := 120.0          # mais longe da câmera: arma e braços somem (como os bots)
 const FINGERS_D := 30.0      # até essa distância os dedos fecham na arma
 
@@ -36,10 +37,19 @@ static func place(e: Dictionary, dt: float, show: bool) -> void:
 	var h = e.get("hold")
 	if h != null and not is_instance_valid(h):
 		h = null
+	# inclinado para o lado (inclinar.gd, "ln" do estado): vai até o valor que chegou aos poucos, como ele faz lá
+	var lns := move_toward(float(e.get("lns", 0.0)), clampf(float(e.get("ln", 0.0)), -1.0, 1.0), dt * INCL.VEL)
+	if bool(e.get("dead", false)) or bool(e.get("downed", false)) or int(e.get("air", 0)) != 0 or int(e.get("stance", e.get("st", 0))) > 1:
+		lns = 0.0
+	e["lns"] = lns
 	if not show or hand.mesh == null or not md.is_inside_tree():
 		e["hrel_f"] = 0
+		if h == null and absf(lns) > 0.001 and md.is_inside_tree():
+			h = _hold_de(e, md)            # sem nada na mão e inclinado: o tronco inclina do mesmo jeito
 		if h != null:
 			h.amount = 0.0
+			h.lean = lns * INCL.ANG
+			h.lean_ax = INCL.frente(float(e.get("rot", 0.0)))
 		return
 	var sk = e.get("skel")
 	if sk == null or not is_instance_valid(sk) or not (sk as Node).is_inside_tree():
@@ -56,13 +66,11 @@ static func place(e: Dictionary, dt: float, show: bool) -> void:
 			h.amount = 0.0
 		return
 	if h == null:
-		h = HOLD.new()
-		(sk as Node).add_child(h)
-		# antes da mochila: ela lê o tronco já virado para a mira
-		var mo := (sk as Node).get_node_or_null("Mochila")
-		if mo:
-			(sk as Node).move_child(h, mo.get_index())
-		e["hold"] = h
+		h = _hold_de(e, md)
+		if h == null:
+			return
+	h.lean = lns * INCL.ANG
+	h.lean_ax = INCL.frente(float(e.get("rot", 0.0)))
 	# quadro em que o hold.gd não refaz os braços (match_net.gd liga skip quando a animação dele não andou): as mãos
 	# ficam paradas no corpo e a arma vai junto com o corpo, presa nelas como no último quadro com conta. Os valores que
 	# andam com o tempo continuam andando, então o próximo quadro com conta sai igual
@@ -83,6 +91,13 @@ static func place(e: Dictionary, dt: float, show: bool) -> void:
 	var fwd := Vector3(sin(yaw), 0, cos(yaw))
 	var sh := _bw(sk, "RightArm")
 	var shl := _bw(sk, "LeftArm")
+	# inclinado: ombros, braços e arma saem para o lado com o tronco (as contas de hold.gd partem do ombro da animação)
+	var LX: Transform3D = HOLD.lean_xf(sk, fwd, float(h.lean))
+	var leaned := absf(float(h.lean)) > 0.0005
+	var sh0 := sh
+	if leaned:
+		sh = LX * sh
+		shl = LX * shl
 	if not DZItems.WEAPONS.has(w):
 		_nade(h, hand, String(e.get("nade", "")), sh, shl, fwd, dc, dt)
 		_guarda(e, md, hand)
@@ -119,19 +134,23 @@ static func place(e: Dictionary, dt: float, show: bool) -> void:
 		# mirando, com as duas mãos (a esquerda abraça a direita)
 		var P := HOLD.pistol_one(sk, fwd, aim_dir, aw)
 		Bm = P.b
-		grip = P.o
+		grip = LX * P.o if leaned else P.o
 		dir = P.dir
 		right = Bm.x
 		wup = Bm.y
 		p1_pole = P.pole
 	else:
 		var stock: float = clampf(DZModels.weapon(w).get_aabb().end.z - G.z, 0.12, 0.45)
-		var pocket := HOLD.twisted(sk, sh, HOLD.TWIST * float(h.amount)) - right * 0.06 - wup * 0.04
+		var pocket := HOLD.twisted(sk, sh0, HOLD.TWIST * float(h.amount)) - right * 0.06 - wup * 0.04
 		grip = pocket + dir * (stock + HOLD.BUTT_FWD) - up * HOLD.LOW_DROP * (1.0 - aw)
 		# corpo largo: mão e pulso na frente da roupa
 		var cl: Array = HOLD.body_clear(sk, String(md.get_meta("ch", "m")), HOLD.TWIST * float(h.amount),
 			[grip, Transform3D(Bm, grip) * HOLD.RH_AT], [3.5, 3.0])
 		grip += (cl[1] as Vector3) * float(cl[0])
+		if leaned:
+			grip = LX * grip
+	if leaned:
+		Bm = Basis(dir, float(h.lean) * 0.7) * Bm     # a arma tomba um pouco com o corpo
 	var T := Transform3D(Bm, grip)
 	hand.global_transform = T * Transform3D(Basis.IDENTITY, -G)
 	h.rh = T * HOLD.RH_AT
@@ -151,6 +170,9 @@ static func place(e: Dictionary, dt: float, show: bool) -> void:
 		h.ldir = Bm * Vector3(0.45, -0.6, -0.65).normalized()
 		h.lacross = Bm * Vector3(0.0, -0.9, 0.4).normalized()
 	h.lpole = -right * 0.5 - up
+	if leaned:
+		h.rpole = LX.basis * (h.rpole as Vector3)
+		h.lpole = LX.basis * (h.lpole as Vector3)
 	h.contact = dc < 9.0
 	var pl: float = HOLD.pistol_left(aw) if pistol else 1.0
 	if W.has("GA"):
@@ -168,6 +190,22 @@ static func place(e: Dictionary, dt: float, show: bool) -> void:
 	h.fingers = dc < FINGERS_D
 	h.amount = move_toward(float(h.amount), 1.0, dt * 6.0)
 	_guarda(e, md, hand)
+
+## o hold.gd do boneco (criado na primeira vez), antes da mochila: ela lê o tronco já virado para a mira
+static func _hold_de(e: Dictionary, md: Node3D):
+	var sk = e.get("skel")
+	if sk == null or not is_instance_valid(sk) or not (sk as Node).is_inside_tree():
+		sk = DZAnim.find_skeleton(md)
+		e["skel"] = sk
+	if sk == null:
+		return null
+	var h = HOLD.new()
+	(sk as Node).add_child(h)
+	var mo := (sk as Node).get_node_or_null("Mochila")
+	if mo:
+		(sk as Node).move_child(h, mo.get_index())
+	e["hold"] = h
+	return h
 
 ## onde a arma ficou em relação ao corpo neste quadro com conta (os quadros sem conta a levam junto com o corpo)
 static func _guarda(e: Dictionary, md: Node3D, hand: Node3D) -> void:

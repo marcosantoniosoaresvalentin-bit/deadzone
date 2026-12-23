@@ -40,6 +40,8 @@ const ITEMS := {
 	"pneu": ["Trocar pneu", "pe", 1.0, 0.5, -530.0, -310.0, 74.0, 74.0, "svg:pneu"],
 	"fire2": ["Atirar (esquerda)", "pe", 0.0, 1.0, 336.0, -470.0, 84.0, 84.0, "svg:fire2"],
 	"emote": ["Emotes", "pe", 0.0, 1.0, 348.0, -552.0, 60.0, 60.0, "svg:emote"],
+	"lean_l": ["Inclinar à esquerda", "pe", 0.0, 0.5, 40.0, -124.0, 70.0, 70.0, "svg:lean_left"],
+	"lean_r": ["Inclinar à direita", "pe", 0.0, 0.5, 128.0, -124.0, 70.0, 70.0, "svg:lean_right"],
 	"run": ["Correr", "pe", 0.0, 1.0, 40.0, -318.0, 84.0, 84.0, "svg:run"],
 	"prone": ["Deitar", "pe", 1.0, 1.0, -236.0, -214.0, 82.0, 82.0, "svg:prone"],
 	"crouch": ["Agachar", "pe", 1.0, 1.0, -262.0, -112.0, 82.0, 82.0, "svg:crouch"],

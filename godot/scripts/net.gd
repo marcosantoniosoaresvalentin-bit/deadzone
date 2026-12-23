@@ -183,6 +183,8 @@ func _rx(k: String, m: Dictionary) -> void:
 		preload("res://scripts/asa.gd").rede(e, anim, self)     # asa de planar dele: aberta enquanto plana, poeira no pouso
 		e["aim"] = int(m.get("ai", 0)) == 1           # arma levantada (mirando/atirando)
 		e["pt"] = float(m.get("pt", 0.0))              # ângulo da mira
+		var ln = m.get("ln", 0.0)
+		e["ln"] = clampf(float(ln), -1.0, 1.0) if (ln is int or ln is float) else 0.0   # inclinado para o lado (inclinar.gd)
 		RA.set_gun(e, String(m.get("w", "")), String(m.get("ws", "")), String(m.get("g", "")))
 		var shirt := String(m.get("o", ""))
 		if shirt != String(e.get("shirt", "")):
@@ -279,11 +281,12 @@ func ray_hit(o: Vector3, d: Vector3, maxd: float) -> Dictionary:
 		# de muro baixo não fica mais com corpo "em pé" sobrando por cima do muro
 		var st := clampi(int(e.get("st", 0)), 0, 2)
 		var top: float = [1.58, 1.15, 0.45][st]
-		var t: float = DZBots._ray_capsule(o, d, base + Vector3(0, 0.25 if top > 0.6 else 0.1, 0), base + Vector3(0, top, 0), 0.3)
-		if t >= 0.0 and t < bd:
-			bd = t
-			var p := o + d * t
-			best = {"id": pid, "point": p, "head": p.y > base.y + top - 0.11 and st == 0}
+		# inclinado para o lado (inclinar.gd): o tronco e a cabeça saem para o lado, como ele aparece na tela
+		var hr: Dictionary = preload("res://scripts/inclinar.gd").ray(o, d, base, 0.25 if top > 0.6 else 0.1, top,
+			float(e.get("lns", 0.0)), float(e.get("rot", 0.0)), st == 0)
+		if not hr.is_empty() and float(hr.t) < bd:
+			bd = float(hr.t)
+			best = {"id": pid, "point": o + d * bd, "head": bool(hr.head)}
 	return best
 
 func damage(pid: String, amount: float, head: bool, _wid := "") -> void:
@@ -364,6 +367,8 @@ func _process(dt: float) -> void:
 				var g: String = gun.net_nade()
 				if g != "":
 					msg["g"] = g
+			if absf(float(player.lean)) > 0.02:
+				msg["ln"] = snappedf(float(player.lean), 0.05)    # inclinado para o lado (inclinar.gd)
 			_pub(room + "/s/" + id, msg)
 	# os outros: andam suave até a última posição recebida
 	var now := Time.get_ticks_msec()

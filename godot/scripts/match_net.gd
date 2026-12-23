@@ -28,6 +28,7 @@ const DZChute = preload("res://scripts/chute.gd")
 const RA = preload("res://scripts/remote_arms.gd")
 const DIST = preload("res://scripts/distancias.gd")
 const BOTS = preload("res://scripts/bots.gd")     # a mesma regra de animação dos bots (anim_rate)
+const INCL = preload("res://scripts/inclinar.gd")   # inclinar para o lado: boneco, acerto e veto
 const ROOT := "dz3d/g1/m3/"        # m3: rede nova (0.99.202) — versões antigas não caem na mesma partida
 const ST := ["plane", "fall", "chute", "ground", "down"]
 const VIGIA := preload("res://scripts/vigia_partida.gd")
@@ -789,6 +790,7 @@ func _peer_state(pid: String, m: Dictionary) -> void:
 	# arma na mão (com a skin, gun_skin.gd) ou granada; levantada (mirando/atirando) e o ângulo da mira
 	e["aim"] = int(_num(m.get("ai"), 0.0)) == 1
 	e["pt"] = _num(m.get("pt"), 0.0)                # dado da rede: nulo ou lista não fecha o jogo (_num)
+	e["ln"] = clampf(_num(m.get("ln"), 0.0), -1.0, 1.0)     # inclinado para o lado (inclinar.gd; sem "ln" = reto)
 	var gun0 = (e.hand as MeshInstance3D).mesh if e.get("hand") else null
 	var gk0 := String(e.get("gk", ""))
 	RA.set_gun(e, String(m.get("w", "")), String(m.get("ws", "")), String(m.get("g", "")))
@@ -1189,7 +1191,8 @@ func _vel_me() -> Vector3:
 ## mudado de lugar)
 func _sig_me() -> int:
 	return int(player.stance) + 4 * int(player.air) + 32 * int(player.downed) + 64 * int(player.dead) \
-			+ 128 * int(player.veh != null) + 256 * int(_mirando()) + 512 * int(_num(player.get("tp_n"), 0.0))   # air vai até 4 (asa)
+			+ 128 * int(player.veh != null) + 256 * int(_mirando()) + 512 * int(_num(player.get("tp_n"), 0.0)) \
+		+ 1000000 * (roundi(_num(player.get("lean"), 0.0) * 2.0) + 2)   # air vai até 4 (asa); inclinação em 5 degraus
 
 ## arma levantada (o "ai" do estado): levantou ou baixou, manda já (o boneco dos outros levanta a arma antes)
 func _mirando() -> bool:
@@ -1260,6 +1263,9 @@ func _send_me() -> void:
 		var g: String = gun.net_nade()
 		if g != "":
 			st["g"] = g
+	var ln := _num(player.get("lean"), 0.0)
+	if absf(ln) > 0.02:
+		st["ln"] = snappedf(ln, 0.05)                 # inclinado para o lado (inclinar.gd): o boneco e o acerto vão junto
 	if int(player.air) != 0:
 		var pq: String = preload("res://scripts/veh_skin.gd").equipped("paraquedas")
 		if pq != "":
@@ -1463,7 +1469,7 @@ const VETO_PERTO := 2.0         # m: do ponto do aviso até os meus pés; mais p
 const VETO_O_VOO := 6.0         # m: sniper: de onde a bala saiu até onde ele estava quando ela bateu (ele anda no voo)
 const VETO_ARCO_G := 18.0       # m/s²: queda da bala da sniper (= gun.gd BALA_G)
 const VETO_MESMO := 0.5         # m: mesmo atirador no mesmo quadro com as origens até isso: a mesma resposta (_veto_vc)
-var _poses: Array = []          # onde eu estive: [ms, pés, topo da cápsula, livre (veículo, ar, atropelado, muro)]
+var _poses: Array = []          # onde eu estive: [ms, pés, topo da cápsula, livre (veículo, ar, atropelado, muro), inclinação, giro do corpo]
 var _veto := {}                 # id de quem atirou (versão antiga) -> [[ms, dano barrado], ...]
 var _veto_n := 0                # raios neste quadro (_tapado; no máximo VETO_RAIOS)
 var _veto_f := -1               # quadro da conta (_veto_quadro)
@@ -1481,7 +1487,8 @@ func _pose_grava() -> void:
 	var now := Time.get_ticks_msec()
 	if not _poses.is_empty() and now - int((_poses[-1] as Array)[0]) < 45:
 		return
-	_poses.append([now, (player as Node3D).global_position, _meu_topo(), _livre()])
+	_poses.append([now, (player as Node3D).global_position, _meu_topo(), _livre(), _num(player.get("lean"), 0.0),
+		float((player.model as Node3D).rotation.y)])
 	if _poses.size() > 40:
 		_poses.pop_front()
 
@@ -1618,8 +1625,9 @@ func _veto_raios(origens: Array, mp: Vector3, ini: int, pp: Array) -> int:
 	_veto_falta = false
 	var ult := mp
 	var topo := _meu_topo()
+	var lnu := _num(player.get("lean"), 0.0)
 	pp.append(_pose_pvx(mp, topo))
-	if _me_ve(space, ex, origens, mp, topo):
+	if _me_ve(space, ex, origens, mp, topo, VETO_RAIOS, lnu, float((player.model as Node3D).rotation.y)):
 		return -1 if _veto_falta else 0
 	for i in range(_poses.size() - 1, -1, -1):
 		var ps: Array = _poses[i]
@@ -1636,13 +1644,15 @@ func _veto_raios(origens: Array, mp: Vector3, ini: int, pp: Array) -> int:
 			if t1 > t0:
 				pq = pq.lerp(nq, clampf(float(ini - t0) / float(t1 - t0), 0.0, 1.0))
 			tq = maxf(tq, float(nx[2]))
-		if borda or pq.distance_to(ult) > VETO_PASSO or absf(tq - topo) > 0.01:
+		var lq: float = float(ps[4]) if ps.size() > 5 else 0.0
+		if borda or pq.distance_to(ult) > VETO_PASSO or absf(tq - topo) > 0.01 or absf(lq - lnu) > 0.15:
 			if pp.size() < 8:
 				pp.append(_pose_pvx(pq, tq))
-			if _me_ve(space, ex, origens, pq, tq):
+			if _me_ve(space, ex, origens, pq, tq, VETO_RAIOS, lq, float(ps[5]) if ps.size() > 5 else 0.0):
 				return -1 if _veto_falta else 0
 			ult = pq
 			topo = tq
+			lnu = lq
 		if borda:
 			break
 	return 1
@@ -1693,11 +1703,19 @@ func _flush_pvx() -> void:
 ## dá para me ver de algum ponto de origens (o ponto do aviso, 35 cm acima dele, porque a arma de quem está em pé sai
 ## mais alto, e de onde a bala saiu, quando vem) com os pés em b e a cápsula com topo top? Cabeça, peito, os dois lados
 ## do peito (0,3 m: o raio da cápsula) e as pernas
-func _me_ve(space: PhysicsDirectSpaceState3D, ex: Array[RID], origens: Array, b: Vector3, top: float, teto := VETO_RAIOS) -> bool:
+## ln, rot: inclinado para o lado (inclinar.gd) e o giro do corpo: a cabeça e o alto do tronco que saíram para o lado
+## também contam (vêm primeiro: espiando da quina é o que aparece)
+func _me_ve(space: PhysicsDirectSpaceState3D, ex: Array[RID], origens: Array, b: Vector3, top: float, teto := VETO_RAIOS,
+		ln := 0.0, rot := 0.0) -> bool:
 	var o: Vector3 = origens[0]
 	var lado := Vector3(b.z - o.z, 0.0, o.x - b.x).normalized() * 0.3
 	var meio := b + Vector3(0, top * 0.6, 0)
 	var alvos := [b + Vector3(0, top - 0.12, 0), meio, meio + lado, meio - lado]
+	if absf(ln) > 0.05:
+		var stl := INCL.st_topo(top)
+		var hs := top - 0.32
+		alvos.push_front(b + Vector3(0, hs, 0) + INCL.desvio(ln, rot, hs, stl))
+		alvos.push_front(b + Vector3(0, top - 0.12, 0) + INCL.desvio(ln, rot, top - 0.12, stl))
 	if top > 0.6:
 		alvos.append(b + Vector3(0, 0.3, 0))
 	for oo in origens:
@@ -1728,7 +1746,8 @@ func escondido_longo(o: Vector3) -> bool:
 		var ps: Array = _poses[i]
 		var t := int(ps[0])
 		if t <= ult - 150 or t <= ini:
-			if bool(ps[3]) or _me_ve(space, ex, origens, ps[1], float(ps[2]), VETO_RAIOS - VETO_RESERVA):
+			if bool(ps[3]) or _me_ve(space, ex, origens, ps[1], float(ps[2]), VETO_RAIOS - VETO_RESERVA,
+					float(ps[4]) if ps.size() > 5 else 0.0, float(ps[5]) if ps.size() > 5 else 0.0):
 				return false
 			ult = t
 		if t <= ini:

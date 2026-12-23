@@ -17,7 +17,7 @@ const SECTIONS := [["controles", "Controles", "gear"], ["sens", "Sensibilidade",
 	["conta", "Conta e Avisos", "doc"]]
 ## padrão do jogo de cada parte (o Restaurar volta só a parte que está aberta)
 const DEFAULTS := {
-	"controles0": {"fire_aux": 1, "fire_mode": 0, "run_mode": 1, "crouch_mode": 0, "swap_btn": 1, "interact_mode": 0},
+	"controles0": {"fire_aux": 1, "fire_mode": 0, "run_mode": 1, "crouch_mode": 0, "lean_mode": 0, "swap_btn": 1, "interact_mode": 0},
 	"controles1": {"show_fps": true, "fps_max": 0, "btn_alpha": 0, "ver_equip": true, "auto_pick_on": true, "auto_gear": true,
 		"auto_pick": {}},
 	"sens": {"sens": 70, "sens_fire": 70},
@@ -29,6 +29,7 @@ const NAMES := {
 	"fire_mode": ["Modo de disparo", ["Apenas atirar", "Focar atirando", "Focar e atirar"]],
 	"run_mode": ["Modo de corrida", ["Manual", "Automático", "Misto"]],
 	"crouch_mode": ["Modo de agachamento", ["Tocar", "Segurar", "Misto"]],
+	"lean_mode": ["Modo de inclinação", ["Tocar", "Segurar"]],
 	"swap_btn": ["Botão de alternar arma", ["Ativado", "Desativado"]],
 	"interact_mode": ["Modo de interação", ["Tocar", "Segurar"]],
 	"auto_pick_on": ["Coleta automática", null], "auto_gear": ["Trocar por equipamento melhor", null], "auto_pick": ["Quantidade de cada item", null],
@@ -188,6 +189,8 @@ func show_section(k: String) -> void:
 				_choice("run", "Modo de corrida", ["Manual", "Automático", "Misto"], clampi(int(S.get("run_mode", 1)), 0, 2), func(i): _put("run_mode", i))
 				# agachar: tocar liga/desliga, segurar agacha só enquanto segura, misto faz os dois
 				_choice("crouch", "Modo de agachamento", ["Tocar", "Segurar", "Misto"], clampi(int(S.get("crouch_mode", 0)), 0, 2), func(i): _put("crouch_mode", i))
+				# inclinar (espiar da quina): tocar inclina e outro toque volta; segurar inclina só enquanto segura
+				_choice("hud/lean_left", "Modo de inclinação", ["Tocar", "Segurar"], clampi(int(S.get("lean_mode", 0)), 0, 1), func(i): _put("lean_mode", i))
 				# botão extra que passa para a próxima arma (tocar nos lugares das armas funciona sempre)
 				_choice("swap", "Botão de alternar arma", ["Ativado", "Desativado"], clampi(int(S.get("swap_btn", 1)), 0, 1), func(i): _put("swap_btn", i))
 			else:

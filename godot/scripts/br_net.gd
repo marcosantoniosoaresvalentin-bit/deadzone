@@ -153,11 +153,12 @@ func ray_hit(o: Vector3, d: Vector3, maxd: float) -> Dictionary:
 			continue
 		var base: Vector3 = (e.model as Node3D).global_position
 		var top: float = 0.75 if e.downed else [1.58, 1.15, 0.45][clampi(int(e.stance), 0, 2)]
-		var t: float = DZBots._ray_capsule(o, d, base + Vector3(0, 0.25 if top > 0.6 else 0.1, 0), base + Vector3(0, top, 0), 0.3)
-		if t >= 0.0 and t < bd:
-			bd = t
-			var p := o + d * t
-			best = {"id": pid, "point": p, "head": p.y > base.y + top - 0.11 and int(e.stance) == 0 and not e.downed}
+		# inclinado para o lado (inclinar.gd): o tronco e a cabeça saem para o lado, como ele aparece na tela
+		var hr: Dictionary = INCL.ray(o, d, base, 0.25 if top > 0.6 else 0.1, top, 0.0 if e.downed else float(e.get("lns", 0.0)),
+			float(e.get("rot", 0.0)), int(e.stance) == 0 and not e.downed)
+		if not hr.is_empty() and float(hr.t) < bd:
+			bd = float(hr.t)
+			best = {"id": pid, "point": o + d * bd, "head": bool(hr.head)}
 	return best
 
 func damage(pid: String, amount: float, head: bool, wid := "") -> void:

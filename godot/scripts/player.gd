@@ -92,6 +92,7 @@ var glass                    # vidro das janelas (quebra pulando pela janela)
 ## cofre anti-trapaça (cofre.gd): cada número que programa de memória congela tem a cópia cifrada ao lado; os
 ## setters atualizam a cópia e a guarda confere a cada meio segundo (declaradas antes, para nascerem iguais)
 const COFRE = preload("res://scripts/cofre.gd")
+const INCL = preload("res://scripts/inclinar.gd")
 var _hp_c := COFRE.cifra(100.0)
 var _boost_c := COFRE.cifra(0.0)
 var _down_c := COFRE.cifra(100.0)
@@ -203,6 +204,10 @@ var _head_f := -10
 var _bag_on := 0             # nível da mochila que está nas costas do modelo (mochila.gd)
 var _eq_on := Vector2i(-1, -1)  # níveis do capacete e do colete vestidos no modelo (equip.gd)
 var sprint := false          # corrida travada (botão de correr do analógico)
+## inclinar para o lado (botões de inclinar, inclinar.gd): lean_in é o pedido (-1 esquerda, 0 reto, 1 direita) e lean
+## quanto está inclinado agora (-1 a 1): vai até o pedido aos poucos e para antes de o corpo entrar numa parede
+var lean_in := 0
+var lean := 0.0
 var air := Air.NONE          # no avião, em queda livre ou de paraquedas
 var drop                     # o avião (enquanto está dentro dele)
 var chute: Node3D
@@ -400,6 +405,7 @@ func jump() -> void:
 	if stance != Stance.STAND:
 		set_stance(Stance.STAND)      # pular agachado/deitado = levantar
 		return
+	lean_in = 0                       # pulou: volta o corpo para o meio
 	if on_floor and _try_vault():
 		return
 	_hops = _hops + 1 if _ground_t < HOP_CHAIN else 1
@@ -437,6 +443,81 @@ func set_sprint(on: bool) -> void:
 		set_stance(Stance.STAND)
 		sprint = true
 
+## pode inclinar agora? Em pé ou agachado, no chão e a pé, sem correr, sem pular e sem estar usando nada
+func lean_ok() -> bool:
+	return air == Air.NONE and veh == null and seat.is_empty() and rope.is_empty() and vlt.is_empty() \
+		and not dead and not downed and reviving == null and emote == "" and using == "" and fling_t <= 0.0 \
+		and not pager_on and stance != Stance.PRONE and busy <= 0.0 and not _jumped \
+		and not (sprint and stance == Stance.STAND) and not swimming()
+
+## botão de inclinar (d: -1 esquerda, 1 direita). Tocar: inclina, outro toque volta; tocar o outro lado troca de lado.
+## Correndo, para de correr e inclina
+func toggle_lean(d: int) -> void:
+	if sprint:
+		set_sprint(false)
+	if emote != "":
+		stop_emote()
+	lean_in = 0 if (lean_in == d or not lean_ok()) else clampi(d, -1, 1)
+
+## segurando o botão (modo Segurar): inclina enquanto segura (d = 0: soltou)
+func hold_lean(d: int) -> void:
+	if d != 0 and sprint:
+		set_sprint(false)
+	lean_in = clampi(d, -1, 1) if (d == 0 or lean_ok()) else 0
+
+## a cada quadro: o pedido cai se não dá mais para inclinar (correu, deitou, pulou, entrou num carro, caiu...) e a
+## inclinação anda até ele, só até onde cabe do lado (parede encostada)
+var _lean_room := 1.0
+var _lean_v := 0.0             # velocidade da inclinação (INCL.suave)
+func _lean_tick(dt: float) -> void:
+	if lean_in != 0 and not lean_ok():
+		lean_in = 0
+	if lean_in == 0 and lean == 0.0:
+		_lean_v = 0.0
+		return
+	var alvo := float(lean_in)
+	if lean_in != 0:
+		_lean_room = _lean_space(lean_in)
+		alvo *= _lean_room
+	elif lean != 0.0:
+		# voltando para o meio: também não entra numa parede (andou para perto dela inclinado)
+		_lean_room = _lean_space(1 if lean > 0.0 else -1)
+		if absf(lean) > _lean_room:
+			lean = signf(lean) * _lean_room
+	var sv := INCL.suave(lean, alvo, _lean_v, dt)
+	lean = sv.x
+	_lean_v = sv.y
+	if lean_in != 0 and lean * float(lean_in) > _lean_room:
+		lean = float(lean_in) * _lean_room        # a parede chegou perto: não entra nela
+		_lean_v = 0.0
+	if absf(lean) < 0.002 and lean_in == 0:
+		lean = 0.0
+		_lean_v = 0.0
+
+## quanto do lado "d" cabe inclinar (0 a 1): do meio do corpo, na altura da cabeça e do ombro, um raio para o lado mede
+## onde está a parede; a cabeça e o ombro param antes dela
+const LEAN_H := [[1.6, 1.38], [1.12, 0.92]]       # cabeça e ombro (m acima dos pés), em pé e agachado
+func _lean_space(d: int) -> float:
+	if not is_inside_tree():
+		return 1.0
+	var st := clampi(int(stance), 0, 1)
+	var rot := model.rotation.y
+	var sd := INCL.lado(rot) * float(d)
+	var k := 1.0
+	var space := get_world_3d().direct_space_state
+	for j in 2:
+		var h: float = LEAN_H[st][j]
+		var pad: float = 0.17 if j == 0 else 0.27      # meia cabeça / meio ombro, e uma folga
+		var full := INCL.desvio(float(d), rot, h, st)
+		var lat := absf(full.dot(sd))
+		if lat < 0.01:
+			continue
+		var a := global_position + Vector3(0.0, h, 0.0)
+		var hit := space.intersect_ray(_cam_q(0, a, a + sd * (lat + pad)))
+		if not hit.is_empty():
+			k = minf(k, clampf((a.distance_to(hit.position as Vector3) - pad) / lat, 0.0, 1.0))
+	return k
+
 func set_stance(s: Stance) -> void:
 	if s == stance:
 		return
@@ -473,7 +554,9 @@ func _physics_process_dz(dt: float) -> void:
 	var ldn := LOOK_BAND if (using == "bandagem" and hands_fp()) else 0.0
 	if look_dn != ldn:
 		look_dn = ldn if absf(look_dn - ldn) < 0.002 else lerpf(look_dn, ldn, 1.0 - exp(-dt * 5.0))
-	arm.rotation = Vector3(maxf(pitch - look_dn, -1.25), yaw + free_yaw, 0)
+	_lean_tick(dt)
+	# inclinado: a imagem tomba um pouco para o lado (mais com a câmera no olho)
+	arm.rotation = Vector3(maxf(pitch - look_dn, -1.25), yaw + free_yaw, -lean * lerpf(0.05, 0.2, fp))
 	mount_t = maxf(0.0, mount_t - dt)
 	_jump_cd = maxf(0.0, _jump_cd - dt)
 	_land_slow = maxf(0.0, _land_slow - dt)
@@ -555,7 +638,8 @@ func _physics_process_dz(dt: float) -> void:
 		if running:
 			set_sprint(false)
 			running = false
-	if using != "" or aiming:
+	var leaning := absf(lean) > 0.05 or lean_in != 0
+	if using != "" or aiming or leaning:
 		if using == "pneu":
 			sp = 0.0                                                    # trocando o pneu: ajoelhado, não anda
 		elif using != "":
@@ -575,6 +659,8 @@ func _physics_process_dz(dt: float) -> void:
 	var aim_face: bool = gun != null and gun.aim_w > 0.4 and stance != Stance.PRONE and (gun.has_weapon() or gun.throw_key != "" or gun.punching())
 	if hands_fp() and stance != Stance.PRONE:
 		aim_face = true                      # 1ª pessoa com o item: o corpo acompanha para onde se olha
+	if leaning:
+		aim_face = true                      # inclinado: o corpo de frente para a mira (inclina para o lado da tela)
 	if moving and not aim_face:
 		var target := atan2(dir.x, dir.z)
 		if stance == Stance.PRONE:
@@ -671,6 +757,12 @@ func _ground_cam(dt: float, aiming: bool) -> void:
 		side = 0.68
 	var scoped: bool = (aiming and (gun.zoom() >= 2.0 or gun.iron())) or hands_fp()
 	fp = move_toward(fp, 1.0 if scoped else 0.0, dt * 6.0)
+	if lean != 0.0 and stance != Stance.PRONE:
+		# inclinado na 3ª pessoa: a câmera vai para o lado da inclinação (para a esquerda passa para trás do ombro
+		# esquerdo: dá para ver da quina da esquerda) e desce um pouco com a cabeça
+		var al := absf(lean)
+		side = lerpf(side, signf(lean) * (0.3 + side * 0.7), smoothstep(0.0, 1.0, al))
+		ch -= 0.03 * al
 	var k := minf(1.0, dt * 6.0)
 	cam_side = lerpf(cam_side, side, k)
 	cam_h = lerpf(cam_h, ch, k)
