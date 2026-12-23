@@ -367,11 +367,14 @@ func _physics_process_dz(dt: float) -> void:
 	if global_position.y < -2.5 and not dead:
 		damage(9999.0)
 
-## motor com marchas: a rotação sobe dentro da marcha e cai na troca
+## motor com marchas: acelerando, a rotação sobe dentro da marcha e cai na troca; sem acelerar volta para a
+## marcha lenta (só o motor ligado), mesmo andando. Desligado (o motorista saiu): o giro cai e o som some
 func _engine_sound(dt: float, v: float) -> void:
 	if not engine_on or dead:
 		if motor.playing:
-			motor.volume_db = move_toward(motor.volume_db, -50.0, dt * 40.0)
+			_rpm = 0.0
+			motor.pitch_scale = maxf(0.45, motor.pitch_scale - dt * 1.1)
+			motor.volume_db = move_toward(motor.volume_db, -50.0, dt * 55.0)
 			if motor.volume_db <= -49.0:
 				motor.stop()
 		return
@@ -393,12 +396,14 @@ func _engine_sound(dt: float, v: float) -> void:
 	var hi: float = GEARS[_gear]
 	var in_gear := clampf((s - lo) / maxf(0.1, hi - lo), 0.0, 1.0)
 	var load_k := maxf(gas, rev)
-	var tgt := 0.18 + 0.7 * in_gear + 0.12 * load_k
-	if s < 0.5:
-		tgt = 0.12 + 0.35 * load_k             # parado acelerando: ronca no lugar
-	if _shift > 0.0:
-		tgt *= 0.7
-	_rpm = lerpf(_rpm, tgt, minf(1.0, dt * (6.0 if tgt > _rpm else 4.0)))
+	var tgt := 0.12 + 0.05 * clampf(s / MAX_V, 0.0, 1.0)    # sem acelerar: marcha lenta (só o motor ligado)
+	if load_k > 0.05:
+		tgt = 0.18 + 0.7 * in_gear + 0.12 * load_k
+		if s < 0.5:
+			tgt = 0.12 + 0.35 * load_k         # parado acelerando: ronca no lugar
+		if _shift > 0.0:
+			tgt *= 0.7
+	_rpm = lerpf(_rpm, tgt, minf(1.0, dt * (6.0 if tgt > _rpm else 3.5)))
 	motor.pitch_scale = 0.72 + _rpm * 0.95
 	var vol := lerpf(-10.0, 0.0, clampf(_rpm + load_k * 0.3, 0.0, 1.0))
 	motor.volume_db = move_toward(motor.volume_db, vol, dt * 30.0)
@@ -635,8 +640,9 @@ func _explode() -> void:
 			_fire.queue_free())
 
 func _physics_process(dt: float) -> void:
-	# estacionado e parado (a física pôs para dormir), sem ninguém e motor desligado: nada para calcular
-	if sleeping and driver == null and rdrv == "" and not engine_on and not dead:
+	# estacionado e parado (a física pôs para dormir), sem ninguém, motor desligado e já em silêncio: nada para
+	# calcular (antes de o som acabar de sumir, segue: senão o ronco ficava tocando para sempre)
+	if sleeping and driver == null and rdrv == "" and not engine_on and not dead and not motor.playing:
 		return
 	var t0 := Time.get_ticks_usec()
 	_physics_process_dz(dt)

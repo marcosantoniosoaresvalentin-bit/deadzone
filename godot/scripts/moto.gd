@@ -423,10 +423,15 @@ func _visuals(dt: float, v: float) -> void:
 			n.position = hp
 			n.rotation = Vector3(float(w.spin), 0.0, 0.0)
 
+## motor com marchas: acelerando, a rotação sobe dentro da marcha; sem acelerar volta para a marcha lenta
+## (só o motor ligado), mesmo andando
 func _engine_sound(dt: float, v: float) -> void:
 	if not engine_on or dead:
 		if motor.playing:
-			motor.volume_db = move_toward(motor.volume_db, -50.0, dt * 40.0)
+			# desligou (o piloto saiu): o giro cai e o som some
+			_rpm = 0.0
+			motor.pitch_scale = maxf(0.6, motor.pitch_scale - dt * 1.4)
+			motor.volume_db = move_toward(motor.volume_db, -50.0, dt * 55.0)
 			if motor.volume_db <= -49.0:
 				motor.stop()
 		return
@@ -448,12 +453,14 @@ func _engine_sound(dt: float, v: float) -> void:
 	var hi: float = GEARS[_gear]
 	var in_gear := clampf((s - lo) / maxf(0.1, hi - lo), 0.0, 1.0)
 	var load_k := gas
-	var tgt := 0.2 + 0.75 * in_gear + 0.12 * load_k
-	if s < 0.5:
-		tgt = 0.14 + 0.45 * load_k
-	if _shift > 0.0:
-		tgt *= 0.7
-	_rpm = lerpf(_rpm, tgt, minf(1.0, dt * (8.0 if tgt > _rpm else 5.0)))
+	var tgt := 0.14 + 0.05 * clampf(s / MAX_V, 0.0, 1.0)    # sem acelerar: marcha lenta (só o motor ligado)
+	if load_k > 0.05:
+		tgt = 0.2 + 0.75 * in_gear + 0.12 * load_k
+		if s < 0.5:
+			tgt = 0.14 + 0.45 * load_k
+		if _shift > 0.0:
+			tgt *= 0.7
+	_rpm = lerpf(_rpm, tgt, minf(1.0, dt * (8.0 if tgt > _rpm else 4.0)))
 	# moto: ronco mais fino que o do buggy
 	motor.pitch_scale = 1.05 + _rpm * 1.25
 	var vol := lerpf(-12.0, -2.0, clampf(_rpm + load_k * 0.3, 0.0, 1.0))
@@ -578,8 +585,9 @@ func _explode() -> void:
 			_fire.queue_free())
 
 func _physics_process(dt: float) -> void:
-	# estacionado e parado (a física pôs para dormir), sem ninguém e motor desligado: nada para calcular
-	if sleeping and driver == null and rdrv == "" and not engine_on and not dead:
+	# estacionado e parado (a física pôs para dormir), sem ninguém, motor desligado e já em silêncio: nada para
+	# calcular (antes de o som acabar de sumir, segue: senão o ronco ficava tocando para sempre)
+	if sleeping and driver == null and rdrv == "" and not engine_on and not dead and not motor.playing:
 		return
 	var t0 := Time.get_ticks_usec()
 	_physics_process_dz(dt)

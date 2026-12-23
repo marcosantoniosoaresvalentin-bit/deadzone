@@ -251,7 +251,7 @@ func _physics_process_dz(dt: float) -> void:
 	# o nariz obedece com o motor ligado e também planando sem combustível (com o piloto)
 	var pitch := clampf(stick.y, -1.0, 1.0) if (alive or (driver != null and not dead)) else 0.0
 	thr = move_toward(thr, g, dt * 1.4)
-	rpm = move_toward(rpm, (0.3 + 0.7 * thr) if alive else 0.0, dt * (0.8 if engine_on else 0.35))
+	rpm = move_toward(rpm, (0.3 + 0.7 * thr) if alive else 0.0, dt * (0.8 if engine_on else 0.6))
 	var fwd := Vector3(sin(_yaw), 0, cos(_yaw))
 	# velocidade: o motor empurra, o ar segura (equilibra na velocidade máxima com o motor todo)
 	var drag := ACC * pow(maxf(_v, 0.0) / MAX_V, 2.0)
@@ -378,11 +378,12 @@ func _spin(dt: float) -> void:
 	if prop:
 		prop.rotation.z = _prop_a
 
-## hélice girando pega quem chegar perto dela; o corpo andando atropela
+## hélice girando com o motor ligado pega quem chegar perto dela (desligada, parando, não machuca); o corpo
+## andando atropela
 func _crush() -> void:
 	if vehicles == null:
 		return
-	var spin := rpm > 0.25
+	var spin := rpm > 0.25 and engine_on
 	var moving := _pre_v.length() > 3.0
 	if not spin and not moving:
 		return
@@ -423,7 +424,8 @@ func _sound() -> void:
 	if not snd.playing:
 		snd.play()
 	snd.pitch_scale = 0.7 + 0.9 * rpm
-	snd.volume_db = linear_to_db(clampf(pow(rpm, 0.7), 0.001, 1.0)) + 2.0
+	# desligado (o piloto saiu): a hélice parando soa cada vez menos, sumindo rápido
+	snd.volume_db = linear_to_db(clampf(pow(rpm, 0.7 if engine_on else 1.6), 0.001, 1.0)) + 2.0
 
 func damage(d: float) -> void:
 	if dead or d <= 0.0:

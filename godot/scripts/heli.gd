@@ -11,6 +11,7 @@ const KIND := "heli"
 const HP := 300.0
 const SPOOL_UP := 7.0        # s do rotor parado até a rotação toda
 const SPOOL_DOWN := 14.0
+const SPOOL_OFF := 6.0        # s para o rotor parar quando o piloto sai (desligou: o som some junto)
 const LIFT_AT := 0.93        # rotação mínima para sair do chão
 const V_UP := 7.5
 const V_DOWN := 6.0
@@ -238,7 +239,7 @@ func _physics_process_dz(dt: float) -> void:
 		if driver != null and rpm > 0.05:
 			burn(dt, 0.3 + 0.4 * clampf(_hv.length() / MAX_V, 0.0, 1.0) + 0.3 * maxf(up_in, 0.0))
 	else:
-		rpm = maxf(0.0, rpm - dt / SPOOL_DOWN)
+		rpm = maxf(0.0, rpm - dt / (SPOOL_DOWN if driver != null else SPOOL_OFF))
 	var lift := rpm >= LIFT_AT and not dead
 	var grounded := is_on_floor()
 	# sem combustível no ar com o piloto: o vento gira o rotor (autorrotação) e segura a queda
@@ -330,12 +331,12 @@ func _physics_process_dz(dt: float) -> void:
 	if global_position.y < 0.2 and not dead:
 		damage(9999.0)
 
-## hélice girando pega quem passar por ela (até caindo ou de paraquedas); o corpo andando, caindo ou
-## batendo esmaga quem estiver no caminho
+## hélice girando com o motor ligado pega quem passar por ela (até caindo ou de paraquedas); desligado (o
+## piloto saiu), o rotor parando não machuca. O corpo andando, caindo ou batendo esmaga quem estiver no caminho
 func _crush() -> void:
 	if vehicles == null:
 		return
-	var spin := rpm > 0.3
+	var spin := rpm > 0.3 and engine_on
 	var moving := _pre_v.length() > 3.0
 	if not spin and not moving:
 		return
@@ -377,9 +378,13 @@ func _sound(dt: float) -> void:
 		return
 	if not snd.playing:
 		snd.play()
-	# rotação baixa: grave e lento; cheia: o ronco certo; subindo com força: um pouco mais agudo
+	# rotação baixa: grave e lento; cheia: o ronco certo; subindo com força: um pouco mais agudo.
+	# Motor desligado (o piloto saiu): a turbina apaga e só o rotor parando ainda soa, sumindo rápido
 	snd.pitch_scale = 0.32 + 0.68 * rpm + 0.04 * maxf(up_in, 0.0) * rpm
-	snd.volume_db = linear_to_db(clampf(pow(rpm, 0.8), 0.001, 1.0)) + 4.0
+	if engine_on:
+		snd.volume_db = linear_to_db(clampf(pow(rpm, 0.8), 0.001, 1.0)) + 4.0
+	else:
+		snd.volume_db = linear_to_db(clampf(pow(rpm, 3.0), 0.001, 1.0)) + 1.0
 
 func damage(d: float) -> void:
 	if dead or d <= 0.0:

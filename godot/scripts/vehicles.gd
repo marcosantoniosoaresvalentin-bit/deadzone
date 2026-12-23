@@ -63,6 +63,10 @@ const AWAKE_NEAR := 12.0      # jogador a menos disso: física normal
 const AWAKE_GAP := 16.0       # congela só com o jogador além disso (não fica liga/desliga na divisa)
 const PARK_FAR := 90.0        # helicóptero: desliga o script dele além disso (parado no topo da torre)
 const PARK_NEAR := 70.0
+# largado (ninguém dirigindo): encostar, empurrar ou passar perto não machuca; só atropela quem estiver no caminho
+# quando vem rápido de verdade (ladeira abaixo, caindo do céu), com o golpe crescendo com a velocidade
+const LARGADO_V := 7.0        # m/s (25 km/h): abaixo disso, largado não machuca ninguém
+const LARGADO_MATA := 14.0    # m/s (50 km/h): daí para cima mata; entre os dois, dano pela velocidade
 
 ## lugares dos veículos deste mapa (a Ilha usa as listas daqui; o Deserto, as de mapa_perfil.gd)
 var _buggy: Array = BUGGY
@@ -448,7 +452,7 @@ func _park() -> void:
 			var hd := cp.distance_to(hb.global_position)
 			if hbusy or hd < PARK_NEAR:
 				hb.set_physics_process(true)
-			elif hd > PARK_FAR and hb.velocity.length() < 0.2 and hb.is_on_floor():
+			elif hd > PARK_FAR and hb.velocity.length() < 0.2 and hb.is_on_floor() and not _soando(v):
 				hb.set_physics_process(false)
 			continue
 		if not (v is VehicleBody3D):
@@ -466,10 +470,18 @@ func _park() -> void:
 		var calm: bool = vb.sleeping or (vb.linear_velocity.length() < 0.15 and vb.angular_velocity.length() < 0.2)
 		var n_calm: int = int(vb.get_meta("calm", 0)) + 1 if calm else 0
 		vb.set_meta("calm", n_calm)
-		if not hot and d > AWAKE_GAP and n_calm >= 2:
+		if not hot and d > AWAKE_GAP and n_calm >= 2 and not _soando(v):
 			vb.freeze_mode = RigidBody3D.FREEZE_MODE_STATIC
 			vb.freeze = true
 			vb.set_physics_process(false)
+
+## o motor ainda está soando (acabou de desligar e o som está sumindo): não congela nem para o script dele
+## antes de o som acabar, senão o ronco fica tocando para sempre
+static func _soando(v) -> bool:
+	var a = v.get("motor")
+	if a == null:
+		a = v.get("snd")
+	return a is AudioStreamPlayer3D and (a as AudioStreamPlayer3D).playing
 
 ## volta um veículo congelado para a física (antes de levar empurrão, ou alguém chegando)
 static func wake(vb: VehicleBody3D) -> void:
@@ -586,11 +598,20 @@ func crush(src, inside: Callable, air_too: bool, reach := INF) -> void:
 			lt.run_over(src, inside, src.hit_vel())
 	if bots == null:
 		return
+	var sv: Vector3 = src.hit_vel()
+	# largado (ninguém dirigindo): parado, devagar ou só com a hélice parando não machuca ninguém; vindo rápido,
+	# o golpe cresce com a velocidade e só mata acima de LARGADO_MATA
+	var dmg := 9999.0
+	if src.driver == null:
+		var spd := sv.length()
+		if spd < LARGADO_V:
+			return
+		if spd < LARGADO_MATA:
+			dmg = (spd - 4.0) * 10.0
 	var now := Time.get_ticks_msec()
 	var out_ms := int(src.get("out_ms"))
 	var mine: bool = src.driver != null or (out_ms > 0 and now - out_ms < 8000)
 	var by := "player" if mine else "veiculo"
-	var sv: Vector3 = src.hit_vel()
 	var sc: Vector3 = src.global_position
 	var side: Vector3 = src.global_transform.basis.x
 	var r2 := reach * reach
@@ -611,7 +632,7 @@ func crush(src, inside: Callable, air_too: bool, reach := INF) -> void:
 			continue
 		b["_ro"] = now
 		var fv := _throw(sv, sc, side, c)
-		bots.fling(b, fv, 9999.0, by)
+		bots.fling(b, fv, dmg, by)
 		if mine and bots.on_fling.is_valid():
 			bots.on_fling.call(int(b.i), fv)
 	# jogadores de verdade (inimigos) que eu atropelei: o aparelho deles faz o arremesso (todos veem)
@@ -629,14 +650,14 @@ func crush(src, inside: Callable, air_too: bool, reach := INF) -> void:
 			if c.distance_squared_to(sc) > r2 or now - int(e.get("_ro", 0)) < 1800 or not inside.call(c):
 				continue
 			e["_ro"] = now
-			bots.on_fling_remote.call(String(rid), _throw(sv, sc, side, c), 9999.0, nm)
-	# eu, a pé, na frente de um veículo sem ninguém (ex.: helicóptero largado caindo em cima)
+			bots.on_fling_remote.call(String(rid), _throw(sv, sc, side, c), dmg, nm)
+	# eu, a pé, na frente de um veículo sem ninguém vindo rápido (ex.: helicóptero largado caindo em cima)
 	if player and not player.dead and player.veh == null and src.driver == null and now - out_ms > 1500 \
 			and player.fling_t <= 0.0 and now - int(player.fling_end_ms) > 1000:
 		if player.air != DZPlayer.Air.PLANE and (player.air == DZPlayer.Air.NONE or air_too):
 			var c: Vector3 = player.global_position + Vector3(0, 0.35 if player.downed else 0.9, 0)
 			if inside.call(c):
-				player.fling(_throw(sv, sc, side, c), 9999.0, "|veiculo")
+				player.fling(_throw(sv, sc, side, c), dmg, "|veiculo")
 
 ## para onde o corpo vai: batida de verdade, sem voo maluco. Empurrado para a frente do veículo (e um pouco
 ## para fora do lado em que bateu), sobe só um pouco e cai deitado a uns 2–3 m. Parado (só a hélice): sai da hélice.
