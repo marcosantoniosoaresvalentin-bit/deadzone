@@ -351,6 +351,21 @@ const LOOT := [
 	["silenciador", 2],
 ]
 
+## ZONA AZUL (zona_azul.gd): o que aparece no chão dentro dela. Todo ponto tem item e vem mais coisa por ponto; nada
+## de nível 1 (capacete, colete e mochila são de nível 2 e 3, com o 3 mais comum), mais fuzis e snipers, lunetas,
+## silenciador e kits. Sem galão e pneu (o posto continua sendo o lugar deles)
+const LOOT_AZUL := [
+	["w:rifle", 22], ["w:smg", 8], ["w:shotgun", 5], ["w:pistol", 2], ["w:sniper", 9],
+	["ammo", 14], ["bandagem", 6], ["socorros", 9], ["energetico", 6], ["analgesico", 5], ["adrenalina", 0.8],
+	["escudo", 2.5],
+	["granada", 6], ["fumaca", 4], ["atordoante", 2.5], ["molotov", 3],
+	["capacete2", 5], ["capacete3", 6], ["colete2", 5], ["colete3", 6],
+	["mochila2", 4], ["mochila3", 7],
+	["holo", 3], ["luneta2", 2.5], ["luneta3", 2.5], ["luneta4", 2.5], ["luneta6", 1.8], ["luneta8", 1.2],
+	["silenciador", 3.5],
+]
+const MONEY_CHANCE_AZUL := 0.4
+
 ## até onde a bala de tiro reto vai (m). Escopeta: o "range" dela (os chumbos abrem). Fuzil, submetralhadora e pistola:
 ## 400 m, o mesmo alcance da mira e do desenho dos jogadores (antes a bala sumia no "range", 60 a 180 m, e passava
 ## direto por quem estava mais longe). O "range" continua sendo onde o dano chega no mínimo (55%, gun.gd).

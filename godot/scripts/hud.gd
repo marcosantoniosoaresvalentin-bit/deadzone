@@ -40,6 +40,7 @@ var _touch := {}              # dedo -> {"e": botão, "p0": onde começou}
 var combat: Control           # HUD de combate (armas, mochila, curas, chão)
 var drive: Control            # botões dos veículos (entrar, dirigir, pilotar, corda)
 var minimap: Control          # minimapa, parceiros numerados e mapa grande com marcação
+var zonas: Control            # avisos da zona azul e da zona vermelha (zonas_hud.gd)
 var modal: Control            # mapa grande aberto: os toques são só dele
 var last_up := Vector2(-1, -1)
 var ui_block := false         # mochila aberta: toque fora dos botões não anda nem gira a câmera
@@ -154,6 +155,11 @@ func _ready() -> void:
 		minimap = load("res://scripts/minimap.gd").new()
 		root.add_child(minimap)
 		minimap.call("setup", player, main, self)
+		# avisos da zona azul e da zona vermelha (só onde elas existem: Clássico e Ranqueada)
+		if main.get("azul") != null or main.get("bomba") != null:
+			zonas = load("res://scripts/zonas_hud.gd").new()
+			root.add_child(zonas)
+			zonas.call("setup", main, player)
 	if main and main.get("vehicles") != null:
 		drive = load("res://scripts/hud_drive.gd").new()
 		root.add_child(drive)

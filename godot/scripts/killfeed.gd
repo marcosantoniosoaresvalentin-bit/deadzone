@@ -35,8 +35,8 @@ func weapon_icon(w: String) -> Texture2D:
 			tex = load("res://assets/icons/hud/fist.svg")
 		"veiculo":
 			tex = load("res://assets/icons/hud/car.svg")
-		"zona", "agua":
-			tex = null
+		"zona", "agua", "bombardeio":
+			tex = null                         # (o chat desenha o círculo da zona / a bomba: minimap.gd)
 		_:
 			var path := "res://assets/icons/loot/%s.png" % key
 			if ResourceLoader.exists(path):

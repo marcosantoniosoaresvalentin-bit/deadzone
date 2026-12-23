@@ -635,6 +635,8 @@ func _sub_text(sub: RichTextLabel) -> void:
 			s = "Eliminado [color=#ff3b3b]afogado[/color]"
 		elif k == "|veiculo":
 			s = "Eliminado [color=#ff3b3b]por um veículo[/color]"
+		elif k == "|bombardeio":
+			s = "Eliminado [color=#ff3b3b]pelo bombardeio[/color]"
 		elif k != "":
 			var parts := k.split("|")
 			var wn := ""

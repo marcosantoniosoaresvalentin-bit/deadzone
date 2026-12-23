@@ -28,6 +28,8 @@ var shown := {}          # ids com objeto 3D agora
 var _vis_ids: Array = []  # fila da checagem "a câmera enxerga?"
 var _vis_i := 0
 var _w_total := 0.0
+var _w_azul := 0.0
+var azul = null           # zona azul da partida (zona_azul.gd), posta pelo main.gd antes do setup
 ## criar dezenas de objetos 3D de uma vez (pousar numa cidade) travava o quadro: os itens que entram no raio vão para
 ## uma fila (os mais perto primeiro) e saem poucos por quadro; os que somem de longe ficam guardados para reaproveitar
 var _pend: Array = []        # [distância, id], o mais perto no fim
@@ -88,10 +90,28 @@ func setup(p: Node3D, seed := -1) -> void:
 		rng.randomize()
 	for e in DZItems.LOOT:
 		_w_total += float(e[1])
+	for e in DZItems.LOOT_AZUL:
+		_w_azul += float(e[1])
+	# zona azul (zona_azul.gd): os pontos dentro dela têm sorteio próprio (todo ponto tem item, mais coisas e melhores);
+	# o resto do mapa sai igual ao de antes com a mesma semente
+	var ra := RandomNumberGenerator.new()
+	var dentro: Array = []
+	if azul != null and azul.centro != Vector2.INF:
+		ra.seed = int(azul.semente) + 3
 	for i in range(0, pts.size(), 3):
+		var q := Vector3(pts[i], pts[i + 1], pts[i + 2])
+		if azul != null and azul.dentro(q):
+			dentro.append(q)
+			_spot_azul(q, ra)
+			continue
 		if rng.randf() > 0.95:
 			continue
-		_spot(Vector3(pts[i], pts[i + 1], pts[i + 2]), rng)
+		_spot(q, rng)
+	# nível 3 garantido mesmo num lugar pequeno
+	if not dentro.is_empty():
+		for key in azul.garantidos():
+			var g: Vector3 = dentro[ra.randi() % dentro.size()]
+			add(String(key), 1, g + Vector3(ra.randf_range(-0.8, 0.8), 0, ra.randf_range(-0.8, 0.8)), ra.randf() * TAU)
 	_posto(rng)
 	_warm_all()
 
@@ -150,6 +170,14 @@ func _roll(rng: RandomNumberGenerator) -> String:
 			return e[0]
 	return "bandagem"
 
+func _roll_azul(rng: RandomNumberGenerator) -> String:
+	var r := rng.randf() * _w_azul
+	for e in DZItems.LOOT_AZUL:
+		r -= float(e[1])
+		if r <= 0.0:
+			return e[0]
+	return "socorros"
+
 ## quantas moedas vêm num saco (cada saco é diferente)
 static func money_amount(rng: RandomNumberGenerator) -> int:
 	var tot := 0.0
@@ -170,23 +198,38 @@ func _spot(p: Vector3, rng: RandomNumberGenerator) -> void:
 	for k in rolls:
 		var t := _roll(rng)
 		var off := Vector3(rng.randf_range(-0.6, 0.6), 0, rng.randf_range(-0.6, 0.6)) if k > 0 else Vector3.ZERO
-		if t.begins_with("w:"):
-			var L := DZItems.weapons_of(t.substr(2))
-			var w: String = L[rng.randi() % L.size()]
-			add(w, 1, p + off, rng.randf() * TAU)
-			var cal: String = DZItems.WEAPONS[w].cal
-			var nb := 1 + (1 if rng.randf() < 0.55 else 0)
-			for j in nb:
-				add("ammo:" + cal, int(DZItems.CAL[cal].box), p + off + Vector3(rng.randf_range(-0.5, 0.5), 0, rng.randf_range(0.3, 0.7) * (1 if j == 0 else -1)), rng.randf() * TAU)
-		elif t == "ammo":
-			var cals := DZItems.CAL.keys()
-			var c: String = cals[rng.randi() % cals.size()]
-			add("ammo:" + c, int(DZItems.CAL[c].box), p + off, rng.randf() * TAU)
-		else:
-			var n := 1
-			if t == "bandagem":
-				n = 5
-			add(t, n, p + off, rng.randf() * TAU)
+		_drop(t, p + off, rng)
+
+## ponto de loot dentro da zona azul: sempre tem item, 2 ou 3 coisas da tabela boa (DZItems.LOOT_AZUL), mais
+## dinheiro e arma com 2 caixas de munição
+func _spot_azul(p: Vector3, rng: RandomNumberGenerator) -> void:
+	if rng.randf() < DZItems.MONEY_CHANCE_AZUL:
+		add("moedas", money_amount(rng), p + Vector3(rng.randf_range(-0.7, 0.7), 0, rng.randf_range(-0.7, 0.7)), rng.randf() * TAU)
+	var rolls := 2 + (1 if rng.randf() < 0.4 else 0)
+	for k in rolls:
+		var t := _roll_azul(rng)
+		var off := Vector3(rng.randf_range(-0.7, 0.7), 0, rng.randf_range(-0.7, 0.7)) if k > 0 else Vector3.ZERO
+		_drop(t, p + off, rng, true)
+
+## um item sorteado no chão (arma vem com munição dela; "ammo" é uma caixa de um calibre qualquer)
+func _drop(t: String, at: Vector3, rng: RandomNumberGenerator, bom := false) -> void:
+	if t.begins_with("w:"):
+		var L := DZItems.weapons_of(t.substr(2))
+		var w: String = L[rng.randi() % L.size()]
+		add(w, 1, at, rng.randf() * TAU)
+		var cal: String = DZItems.WEAPONS[w].cal
+		var nb := 2 if bom else 1 + (1 if rng.randf() < 0.55 else 0)
+		for j in nb:
+			add("ammo:" + cal, int(DZItems.CAL[cal].box), at + Vector3(rng.randf_range(-0.5, 0.5), 0, rng.randf_range(0.3, 0.7) * (1 if j == 0 else -1)), rng.randf() * TAU)
+	elif t == "ammo":
+		var cals := DZItems.CAL.keys()
+		var c: String = cals[rng.randi() % cals.size()]
+		add("ammo:" + c, int(DZItems.CAL[c].box), at, rng.randf() * TAU)
+	else:
+		var n := 1
+		if t == "bandagem":
+			n = 5
+		add(t, n, at, rng.randf() * TAU)
 
 func _cell(p: Vector3) -> Vector2i:
 	return Vector2i(floori(p.x / CELL), floori(p.z / CELL))

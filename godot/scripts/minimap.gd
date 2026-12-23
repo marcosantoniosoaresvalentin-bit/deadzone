@@ -38,6 +38,12 @@ var _big_k: Array = []                     # tela e língua do último desenho d
 var b_close: Button
 var b_trash: Button
 var _pin: Texture2D
+var _ic_bag: Texture2D                      # zona azul (loot bom)
+var _ic_bomba: Texture2D                    # zona vermelha (bombardeio)
+const AZUL_FILL := Color(0.25, 0.62, 1.0, 0.26)
+const AZUL_LINE := Color(0.55, 0.86, 1.0, 0.95)
+const VERM_FILL := Color(0.95, 0.14, 0.1, 0.22)
+const VERM_LINE := Color(1.0, 0.3, 0.22, 0.95)
 var _cart: Texture2D                       # lojinhas do mapa (map_shops.gd)
 var mini_hit: Control                      # área de toque do minimapa
 var mini_c: Control                        # o quadrado do minimapa (desenhado à parte: tem visibilidade própria)
@@ -70,6 +76,8 @@ func setup(p, m, h) -> void:
 			PLACES.append([l[0], l[1], l[2]])
 	_pin = load("res://assets/icons/hud/pin.svg")
 	_cart = load("res://assets/icons/hud/cart.svg")
+	_ic_bag = load("res://assets/icons/hud/bag.svg")
+	_ic_bomba = load("res://assets/icons/hud/bomba.svg")
 	font = Game.font_body if Game.font_body else ThemeDB.fallback_font
 	mini_hit = Control.new()
 	mini_hit.position = POS
@@ -328,6 +336,8 @@ func _draw_mini() -> void:
 	_ci.draw_texture_rect_region(tex, r, Rect2(c - Vector2(half_px, half_px), Vector2(half_px, half_px) * 2.0))
 	var k := MINI / (MINI_R * 2.0)            # px por metro
 	var ctr := r.get_center()                 # mundo (x, z) -> tela: ctr + Vector2(x - p.x, z - p.z) * k (a conta direta)
+	# zona azul (loot bom) e zona vermelha (bombardeio): círculo cheio por baixo da zona segura
+	_zonas_mini(r, ctr, p, k)
 	# zona (atual branca/azul e a próxima branca fina), cortada na borda do minimapa
 	var zn = main.get("zone")
 	if zn:
@@ -368,6 +378,103 @@ func _draw_mini() -> void:
 	_ci.draw_string(font, Vector2(r.get_center().x - 5, r.position.y + 17), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(1, 1, 1, 0.9))
 	_ci = self
 
+## zona azul (zona_azul.gd) e zona vermelha (bombardeio.gd) no minimapa: disco translúcido cortado no quadrado, borda e
+## o ícone no meio (mochila / bomba) quando o meio está dentro do minimapa
+func _zonas_mini(r: Rect2, ctr: Vector2, p: Vector3, k: float) -> void:
+	var az = main.get("azul") if main else null
+	if az != null and is_instance_valid(az) and az.call("ativa"):
+		var fa := float(az.forca)
+		var ca: Vector2 = ctr + Vector2(az.centro.x - p.x, az.centro.y - p.z) * k
+		var ra := float(az.raio) * k
+		_disco(r, ca, ra, Color(AZUL_FILL, AZUL_FILL.a * fa))
+		_clip_circle(r, ca, ra, Color(AZUL_LINE, AZUL_LINE.a * fa), 2.0)
+		if r.grow(-9.0).has_point(ca) and _ic_bag:
+			_ci.draw_texture_rect(_ic_bag, Rect2(ca - Vector2(8, 8), Vector2(16, 16)), false, Color(0.75, 0.92, 1.0, fa))
+	var bm = main.get("bomba") if main else null
+	if bm != null and is_instance_valid(bm) and bm.call("ativa"):
+		var pul := 0.75 + 0.25 * sin(Time.get_ticks_msec() * 0.008)
+		var cb: Vector2 = ctr + Vector2(bm.centro.x - p.x, bm.centro.y - p.z) * k
+		var rb := float(bm.raio) * k
+		_disco(r, cb, rb, Color(VERM_FILL, VERM_FILL.a * pul * float(bm.forca)))
+		_clip_circle(r, cb, rb, Color(VERM_LINE, VERM_LINE.a * float(bm.forca)), 2.0)
+		if r.grow(-9.0).has_point(cb) and _ic_bomba:
+			_ci.draw_texture_rect(_ic_bomba, Rect2(cb - Vector2(8, 8), Vector2(16, 16)), false, Color(1, 0.55, 0.5, float(bm.forca)))
+
+## disco cheio cortado no quadrado r (os pontos do círculo presos na borda formam a parte de dentro)
+func _disco(r: Rect2, c: Vector2, rad: float, col: Color) -> void:
+	if rad < 1.0 or col.a <= 0.005:
+		return
+	var nx := clampf(c.x, r.position.x, r.end.x)
+	var ny := clampf(c.y, r.position.y, r.end.y)
+	if Vector2(nx, ny).distance_to(c) > rad - 1.0:
+		return                                   # o disco nem encosta no quadrado
+	if c.x - rad > r.position.x and c.x + rad < r.end.x and c.y - rad > r.position.y and c.y + rad < r.end.y:
+		_ci.draw_circle(c, rad, col)
+		return
+	if _unit.is_empty():
+		_unit.resize(96)
+		for i in 96:
+			var a := TAU * i / 96
+			_unit[i] = Vector2(cos(a), sin(a))
+	var pts := PackedVector2Array()
+	var last := Vector2.INF
+	for i in range(0, 96, 2):
+		var q: Vector2 = (c + _unit[i] * rad).clamp(r.position, r.end)
+		if q.distance_squared_to(last) > 0.25:
+			pts.append(q)
+			last = q
+	if pts.size() >= 2 and pts[0].distance_squared_to(pts[pts.size() - 1]) <= 0.25:
+		pts.remove_at(pts.size() - 1)
+	if pts.size() >= 3:
+		_ci.draw_colored_polygon(pts, col)
+
+## zona azul e vermelha no mapa grande: disco, borda e o nome embaixo
+func _zonas_big(to: Callable, k: float, cima := false) -> void:
+	# cima = false: só o disco (embaixo das lojinhas e da zona); cima = true: borda, selo com o ícone e o nome
+	# (por cima das lojinhas: a zona azul fica no meio de uma cidade, onde também tem lojinha)
+	var az = main.get("azul") if main else null
+	if az != null and is_instance_valid(az) and az.call("ativa"):
+		var fa := float(az.forca)
+		var ca: Vector2 = to.call(az.centro.x, az.centro.y)
+		var ra := maxf(16.0, float(az.raio) * k)
+		if not cima:
+			big_dyn.draw_circle(ca, ra, Color(AZUL_FILL, AZUL_FILL.a * 1.5 * fa))
+		else:
+			var pul := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.005)
+			big_dyn.draw_arc(ca, ra + 2.0 + 3.0 * pul, 0, TAU, 64, Color(AZUL_LINE, 0.35 * (1.0 - pul) * fa), 2.0, true)
+			big_dyn.draw_arc(ca, ra, 0, TAU, 64, Color(AZUL_LINE, AZUL_LINE.a * fa), 2.5, true)
+			# a zona azul fica no meio de uma cidade, onde o nome dela é escrito: o selo sobe acima do nome,
+			# com a ponta de alfinete apontando para a zona
+			var sa := ca + Vector2(0, -maxf(ra, 38.0))
+			if sa.y < ca.y - ra - 1.0:
+				big_dyn.draw_colored_polygon(PackedVector2Array([sa + Vector2(-5, 9), sa + Vector2(5, 9), sa + Vector2(0, 17)]), Color(0.16, 0.5, 0.95, fa))
+			_selo(sa, _ic_bag, Color(0.16, 0.5, 0.95, fa), fa)
+			var ta := Game.t("ZONA AZUL")
+			big_dyn.draw_string_outline(font, ca + Vector2(-90, ra + 17), ta, HORIZONTAL_ALIGNMENT_CENTER, 180, 14, 4, Color(0, 0, 0, 0.85 * fa))
+			big_dyn.draw_string(font, ca + Vector2(-90, ra + 17), ta, HORIZONTAL_ALIGNMENT_CENTER, 180, 14, Color(0.62, 0.88, 1.0, fa))
+	var bm = main.get("bomba") if main else null
+	if bm != null and is_instance_valid(bm) and bm.call("ativa"):
+		var fb := float(bm.forca)
+		var cb: Vector2 = to.call(bm.centro.x, bm.centro.y)
+		var rb := maxf(16.0, float(bm.raio) * k)
+		if not cima:
+			var pul2 := 0.75 + 0.25 * sin(Time.get_ticks_msec() * 0.008)
+			big_dyn.draw_circle(cb, rb, Color(VERM_FILL, VERM_FILL.a * pul2 * fb))
+		else:
+			big_dyn.draw_arc(cb, rb, 0, TAU, 64, Color(VERM_LINE, VERM_LINE.a * fb), 2.5, true)
+			_selo(cb + Vector2(0, -rb), _ic_bomba, Color(0.86, 0.16, 0.12, fb), fb)
+			var tb := Game.t("ZONA VERMELHA")
+			big_dyn.draw_string_outline(font, cb + Vector2(-90, rb + 17), tb, HORIZONTAL_ALIGNMENT_CENTER, 180, 14, 4, Color(0, 0, 0, 0.85 * fb))
+			big_dyn.draw_string(font, cb + Vector2(-90, rb + 17), tb, HORIZONTAL_ALIGNMENT_CENTER, 180, 14, Color(1, 0.45, 0.4, fb))
+
+## selo redondo com o ícone da zona, em cima da borda do círculo no mapa grande
+func _selo(q: Vector2, ic: Texture2D, cor: Color, a: float) -> void:
+	big_dyn.draw_circle(q, 13.0, Color(0, 0, 0, 0.55 * a))
+	big_dyn.draw_circle(q, 11.5, cor)
+	big_dyn.draw_arc(q, 11.5, 0, TAU, 32, Color(1, 1, 1, 0.9 * a), 1.5, true)
+	if ic:
+		big_dyn.draw_texture_rect(ic, Rect2(q - Vector2(8, 8), Vector2(16, 16)), false, Color(1, 1, 1, a))
+
 ## chat de abates: [foto] quem fez  arma  caveira/derrubado  [foto] quem caiu
 func _draw_feed(at: Vector2) -> float:
 	var F = main.get("feed")
@@ -397,6 +504,8 @@ func _draw_feed(at: Vector2) -> float:
 			var wt: Texture2D = F.weapon_icon(String(e.w))
 			if String(e.w) == "zona":
 				ps.append(["zone"])
+			elif String(e.w) == "bombardeio":
+				ps.append(["bomb"])
 			elif wt:
 				ps.append(["tex", wt])
 			ps.append(["icon", _downed if e.knock else _skull, e.knock])
@@ -430,6 +539,9 @@ func _draw_feed(at: Vector2) -> float:
 					draw_texture_rect(t, Rect2(Vector2(x, y + (h - sz.y) * 0.5), sz), false, Color(1, 1, 1, 0.95 * a))
 				"zone":
 					draw_arc(Vector2(x + 9, y + h * 0.5), 7.5, 0, TAU, 20, Color(0.3, 0.62, 1.0, a), 2.4, true)
+				"bomb":
+					if _ic_bomba:
+						draw_texture_rect(_ic_bomba, Rect2(x, y + 5, 20, 20), false, Color(1.0, 0.45, 0.38, a))
 				"icon":
 					var ic: Texture2D = p[1]
 					var col := Color(1, 0.5, 0.42, a) if p[2] else Color(1, 1, 1, a)
@@ -479,6 +591,8 @@ func _part_w(p: Array) -> float:
 			return _tex_sz(p[1]).x
 		"zone":
 			return 18.0
+		"bomb":
+			return 20.0
 		"icon":
 			return 20.0
 	return 0.0
@@ -724,6 +838,8 @@ func _draw_big_dyn() -> void:
 	var r := _big_rect()
 	var to := func(x: float, z: float) -> Vector2: return r.position + uv(x, z) * r.size
 	var k := r.size.x / (HALF * 2.0)
+	# zona azul (loot bom) e zona vermelha (bombardeio)
+	_zonas_big(to, k)
 	# zona
 	var zn = main.get("zone")
 	if zn:
@@ -736,6 +852,7 @@ func _draw_big_dyn() -> void:
 	for sp in _shop_pts():
 		var qs: Vector2 = to.call(sp.x, sp.z)
 		_draw_cart(big_dyn, qs, 32.0)
+	_zonas_big(to, k, true)
 	# marcação
 	if mark != Vector3.INF:
 		var mp: Vector2 = to.call(mark.x, mark.z)

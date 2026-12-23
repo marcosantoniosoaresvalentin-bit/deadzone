@@ -169,6 +169,25 @@ func arena(c: Vector2, r0: float, radii: Array, waits: Array, shrinks: Array, dp
 	t = 0.0
 	_update()
 
+## centro e raio da zona no tempo tt da partida (a mesma conta do _update, sem mexer em nada): [centro, raio].
+## A zona vermelha (bombardeio.gd) sorteia as áreas dela dentro da zona da hora das bombas
+func circulo_em(tt: float) -> Array:
+	var s := tt - START
+	if s < 0.0:
+		return [CENTER, R0]
+	var acc := 0.0
+	for i in RADII.size():
+		var w: float = WAIT[i]
+		var sh: float = SHRINK[i]
+		var r0: float = R0 if i == 0 else float(RADII[i - 1])
+		if s < acc + w:
+			return [_centers[i], r0]
+		if s < acc + w + sh:
+			var k := (s - acc - w) / sh
+			return [(_centers[i] as Vector2).lerp(_centers[i + 1], k), lerpf(r0, float(RADII[i]), k)]
+		acc += w + sh
+	return [final_pt, float(RADII[RADII.size() - 1])]
+
 func outside(p: Vector3) -> bool:
 	return Vector2(p.x - center.x, p.z - center.y).length() > radius
 

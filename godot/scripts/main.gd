@@ -44,6 +44,8 @@ var pings: Node              # itens marcados para a equipe (pings.gd)
 var pet: Node3D              # águia de reconhecimento (pet.gd)
 var shops: Node3D            # lojinhas do mapa (map_shops.gd), só no Battle Royale
 var shields: Node3D          # escudos de campo montados (shield.gd), só no Battle Royale
+var azul: Node3D             # zona azul: área de loot bom da partida (zona_azul.gd), só no Battle Royale
+var bomba: Node3D            # zona vermelha: bombardeios de tempos em tempos (bombardeio.gd), só no Battle Royale
 var minfo := {}              # dados da partida da equipe (semente, dono, membros, início)
 const PV = preload("res://scripts/partida_viva.gd")
 var volta := {}              # voltando para uma partida que fechou no meio (partida_viva.gd): o que estava guardado
@@ -222,6 +224,12 @@ func _ready() -> void:
 		if cs:
 			loot.call("setup_empty", player)        # Contra Squad: nada no chão, tudo vem da loja
 		else:
+			# zona azul (zona_azul.gd): a área de loot bom da partida, sorteada pela semente do loot (igual em todos)
+			azul = load("res://scripts/zona_azul.gd").new()
+			azul.name = "ZonaAzul"
+			add_child(azul)
+			azul.setup(self, loot_seed)
+			loot.set("azul", azul)
 			loot.call("setup", player, loot_seed)
 		gun.call("setup", player, bots, loot)
 		player.gun = gun
@@ -267,6 +275,8 @@ func _ready() -> void:
 		drop.call("setup", player, seed)
 		_teams()
 		bots.spawn_in_plane(BOTS_N + 1 - (minfo.get("m", [1]) as Array).size(), drop, seed if not minfo.is_empty() else -1)
+		if azul:
+			azul.atrair_bots(bots, drop)            # algumas equipes de bots saltam para a zona azul
 		if not volta.is_empty():
 			_volta_entrar()
 	elif cs:
@@ -385,6 +395,12 @@ func _ready() -> void:
 			shops = load("res://scripts/map_shops.gd").new()
 			add_child(shops)
 			shops.setup(self, zone.mseed)
+			# zona vermelha (bombardeio.gd): áreas de bombardeio de tempos em tempos, pela semente da zona (igual em todos)
+			bomba = load("res://scripts/bombardeio.gd").new()
+			bomba.name = "Bombardeio"
+			add_child(bomba)
+			bomba.setup(self)
+			bots.set("bomba", bomba)
 			shields = load("res://scripts/shield.gd").new()
 			add_child(shields)
 			shields.setup(self)
@@ -1127,6 +1143,8 @@ func _feed_bot(by, b: Dictionary, knock: bool) -> void:
 		w = ""
 	elif by is String and by == "veiculo":
 		w = "veiculo"
+	elif by is String and by == "bombardeio":
+		w = "bombardeio"                         # zona vermelha (bombardeio.gd): o chat mostra a bomba, sem nome
 	feed.add(k, _bot_who(b), w, knock)
 	# online: os outros aparelhos também mostram (os bots só rodam aqui)
 	if mnet and not bots.puppet:

@@ -153,6 +153,16 @@ const LUGARES_DESERTO := [
 	["Encruzilhada", -92.0, 206.0],
 ]
 
+## lugares com nome da Ilha (os mesmos do minimapa: minimap.gd PLACES) — a zona azul (zona_azul.gd) sorteia um deles
+const LUGARES_ILHA := [
+	["Nova Esperança", 250, -420], ["Vila Serena", -150, 780], ["Cerro Azul", 854, 737], ["Zênite", -1535, 420],
+	["Monte Alto", 780, 120], ["Recanto", -922, 235], ["São Jorge", -620, -620], ["Rio Claro", -180, 240],
+	["Lagoa Seca", 654, -471], ["Campo Belo", -760, -137], ["Base Militar", -145, -1018], ["Escola", 420, 520],
+	["Porto", 380, 1303], ["Galpões", -700, 450], ["Posto", 420, -80], ["Fazenda", -510, 894],
+	["Pedreira", -866, -748], ["Praia", -480, 1316], ["Usina", 1048, 310], ["Presídio", 486, -784], ["Hospital", -420, -120]]
+## lugares com nome do mapa da partida: [nome, x, z]
+static func lugares() -> Array:
+	return LUGARES_DESERTO if deserto() else LUGARES_ILHA
 ## LUZ do Deserto (main.gd _environment): céu mais quente, horizonte de poeira, sol forte e baixo
 static func ambiente(sky: ShaderMaterial, env: Environment, sun: DirectionalLight3D) -> void:
 	if sky:

@@ -42,6 +42,7 @@ var shields                 # escudos de campo (shield.gd): seguram a bala dos b
 var doors                   # portas do mapa (bot abre a porta fechada que está no caminho)
 var cactos                  # cactos do Deserto (cactos.gd): a bala do bot quebra os do caminho
 var zone                    # zona segura (zone.gd)
+var bomba                   # zona vermelha (bombardeio.gd): no aviso e nas bombas os bots saem da área
 var dmg_by_player := 0.0    # dano que o jogador causou (fim de partida)
 var hs_kills := 0           # abates do jogador com tiro na cabeça (perfil)
 var assists := {}           # quem ajudou num abate (machucou e outro terminou): "P" você, "b<i>" bot, "R:<id>" parceiro online
@@ -585,6 +586,14 @@ func _follow_land(b: Dictionary, chao := true) -> void:
 func _walk(b: Dictionary, dt: float) -> void:
 	var n: Node3D = b.n
 	var p := Vector2(n.position.x, n.position.z)
+	# zona vermelha (bombardeio.gd): no aviso e nas bombas, quem está dentro sai correndo e ninguém vai para lá
+	var foge: bool = bomba != null and bomba.perigo2(p, 10.0)
+	var fuga: bool = b.get("fuga", false)
+	if foge and not fuga:
+		b.wait = 0.0                       # viu o perigo agora: larga a espera e escolhe a saída
+	elif fuga and not foge:
+		b.erase("fuga")
+		fuga = false
 	b.wait -= dt
 	if b.wait > 0.0:
 		if b.anim != "Land" or b.wait < 0.3:
@@ -595,11 +604,19 @@ func _walk(b: Dictionary, dt: float) -> void:
 	var out: bool = zone != null and zone.outside(n.global_position)
 	# parceiro que passou da coleira (o jogador foi para longe) larga o rumo dele e volta correndo
 	var longe := _longe(b, p)
-	if p.distance_to(b.t as Vector2) < 1.5 or b.t == Vector2.ZERO or (out and not b.run) or (longe and not b.get("volta", false)):
+	# dentro: escolhe a saída uma vez (os desvios de parede no caminho valem); fora: o rumo não pode entrar na área
+	var rumo_ruim := false
+	if bomba != null:
+		rumo_ruim = (not fuga) if foge else bomba.perigo2(b.t as Vector2, 6.0)
+	if p.distance_to(b.t as Vector2) < 1.5 or b.t == Vector2.ZERO or (out and not b.run) or (longe and not b.get("volta", false)) or rumo_ruim:
 		b.t = _next_spot(b, p)
+		if bomba != null:
+			b.t = bomba.rumo(p, b.t, n.position.y)
+			if foge:
+				b["fuga"] = true
 		b["volta"] = longe
-		b.run = randf() < 0.6 or out or longe
-		b.wait = 0.0 if out or longe else randf_range(0.0, 2.0)
+		b.run = randf() < 0.6 or out or longe or foge
+		b.wait = 0.0 if out or longe or foge else randf_range(0.0, 2.0)
 		return
 	var tgt: Vector2 = b.t
 	var d: Vector2 = (tgt - p).normalized()
@@ -665,7 +682,12 @@ func _think(b: Dictionary, dt: float, dc: float) -> void:
 	if b.tgt != null and (b.w == "" or not _target_ok(b.tgt)):
 		b.tgt = null
 	var luta := false
-	if b.tgt != null and not _rev_firme(b):
+	if bomba != null and bomba.perigo(n.global_position, 10.0):
+		# zona vermelha: larga a briga (e a reanimação) e sai da área antes das bombas
+		_stop_revive(b)
+		_walk(b, dt)
+		b.aim = Vector3(sin(n.rotation.y), -0.55, cos(n.rotation.y)).normalized()
+	elif b.tgt != null and not _rev_firme(b):
 		_stop_revive(b)
 		_fight(b, dt)
 		luta = true
@@ -2102,8 +2124,8 @@ func damage(b: Dictionary, amount: float, head: bool, by = "player") -> int:
 			if on_remote_hit.is_valid():
 				on_remote_hit.call(int(b.i), amount, head)
 		return 1
-	if by is String and team_size > 1 and b.team == 0:
-		return 0                           # parceiro: sem fogo amigo
+	if by is String and team_size > 1 and b.team == 0 and by != "bombardeio":
+		return 0                           # parceiro: sem fogo amigo (a bomba da zona vermelha pega todo mundo)
 	# números do fim de partida: quem machucou este bot e o dano dos bots
 	var ak := akey(by)
 	if ak != "":
@@ -2123,7 +2145,7 @@ func damage(b: Dictionary, amount: float, head: bool, by = "player") -> int:
 			_wipe_check(int(b.team))
 			return 2
 		return 1
-	if by is String:
+	if by is String and by != "bombardeio":
 		if by == "player":
 			dmg_by_player += minf(amount, maxf(float(b.hp), 0.0))
 		b.angry = 8.0                      # leva tiro de um jogador: vai atrás dele
