@@ -295,6 +295,8 @@ func _physics_process_dz(dt: float) -> void:
 	# o que a batida tirou de velocidade
 	var after := velocity
 	if get_slide_collision_count() > 0:
+		if _cacto(before):
+			after = before                         # cacto: quebrou e não segura nem machuca (só o pouso duro conta)
 		var loss := (before - after).length()
 		if loss > 7.0 and _air_t > 0.0 or (before.y < -7.0 and is_on_floor()):
 			var hit := maxf(loss, -before.y)
@@ -353,6 +355,20 @@ func _crush() -> void:
 
 func hit_vel() -> Vector3:
 	return _pre_v
+
+## encostou no corpo dos cactos do Deserto (cactos.gd): o cacto quebra para o lado da batida e não machuca nem segura
+## o helicóptero (cactos.gd já quebra o que ia bater um pouco antes; aqui o que escapou). true = bateu em cacto
+func _cacto(v: Vector3) -> bool:
+	var cq := false
+	for k in get_slide_collision_count():
+		var c := get_slide_collision(k)
+		var o := c.get_collider()
+		if o != null and o.has_meta("cacto"):
+			var C := get_tree().get_first_node_in_group("cactos")
+			if C:
+				C.call("bateu", c.get_collider_shape_index(), c.get_position(), v, driver != null)
+			cq = true
+	return cq
 
 func _sound(dt: float) -> void:
 	if rpm < 0.02:

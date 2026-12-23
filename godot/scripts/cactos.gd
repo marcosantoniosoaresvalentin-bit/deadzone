@@ -13,6 +13,9 @@
 ##    A bala passa por ele (gun.gd _excl) e o cacto é testado nas células de 16 m que o raio atravessa (como o vidro).
 ##  - Veículo (buggy e moto): acima de V_MIN, o cacto quebra um pouco antes de o carro encostar (o carro não para;
 ##    só uma freadinha). Devagar, acelerando contra ele por EMPURRA_S, também quebra.
+##  - Planador e helicóptero (AEREO): o corpo deles é testado 1,5 passo da física à frente (test_move) e o cacto que
+##    ia bater quebra antes; o que escapar e encostar quebra na batida (bateu(), glider.gd/heli.gd) sem tirar vida
+##    nem segurar o veículo.
 ##  - Online: quem quebrou avisa ("cq", em lotes de ENVIO_S) e os outros aparelhos quebram o mesmo (efeito só perto);
 ##    quem volta para a partida recebe os já quebrados (match_net.gd, volta: "cq" = 1 bit por cacto).
 extends Node3D
@@ -31,6 +34,7 @@ const LOTE_MAX := 48
 const RX_JANELA := 10000       # aviso de fora: no máximo RX_MAX quebras por remetente nessa janela (ms)
 const RX_MAX := 300
 const VEIC := {"buggy": Vector2(0.95, 1.9), "moto": Vector2(0.4, 1.05)}   # meia largura e meio comprimento (lataria e rodas)
+const AEREO := {"glider": true, "heli": true}   # CharacterBody3D: o cacto não segura nem machuca (quebra)
 
 var n := 0
 var P := PackedFloat32Array()  # x, y, z (base), giro, escala
@@ -49,6 +53,8 @@ var _alt := PackedFloat32Array()   # por tipo: altura
 var _bnd := PackedFloat32Array()   # por tipo: raio até a ponta dos braços
 var _rad := PackedFloat32Array()   # por tipo: raio do tronco (bola: o maior)
 var _own := PackedInt32Array()     # cacto -> dono da forma no corpo (-1 = sem colisão)
+var _dono_i := {}                  # dono da forma no corpo -> cacto (o que o planador/helicóptero bateu)
+var _kc: KinematicCollision3D      # teste do planador/helicóptero (_aereo)
 var _mmi: Array = []           # MultiMeshInstance3D do bloco (null: não achou)
 var _mm_buf: Array = []        # cópia do buffer (null até a primeira quebra naquele MultiMesh)
 var _mm_ids: Array = []        # cactos de cada MultiMesh
@@ -166,6 +172,7 @@ func setup(m) -> void:
 			body.shape_owner_add_shape(o, sh)
 			body.shape_owner_set_transform(o, Transform3D(Basis(Vector3.UP, P[b + 3]), base + Vector3(0.0, col.y * q * 0.5, 0.0)))
 			_own[i] = o
+			_dono_i[o] = i
 	_fx_init()
 	setup_ms = Time.get_ticks_msec() - t0
 
@@ -240,7 +247,13 @@ func _physics_process(dt: float) -> void:
 		return
 	var t0 := Time.get_ticks_usec()
 	for v in V.list:
-		if not is_instance_valid(v) or not (v is VehicleBody3D):
+		if not is_instance_valid(v):
+			continue
+		if v is CharacterBody3D:
+			if AEREO.has(String(v.get("KIND"))):
+				_aereo(v as CharacterBody3D, dt)
+			continue
+		if not (v is VehicleBody3D):
 			continue
 		var vb := v as VehicleBody3D
 		if vb.freeze or vb.sleeping or bool(v.get("dead")):
@@ -304,6 +317,68 @@ func _veiculo(vb: VehicleBody3D, dt: float) -> void:
 						_atropela(vb, i, fw * 3.0, 3.0, k)
 	if not encostado:
 		_push.erase(vid)
+
+## planador e helicóptero: o próprio corpo deles (as caixas da armação e da asa, a bola de baixo) andando 1,5 passo
+## da física à frente; o cacto que ia bater quebra antes de encostar (o veículo nem sente). Só no aparelho que
+## simula o veículo (o de outro aparelho chega pela rede: quem pilota quebra e avisa)
+func _aereo(cb: CharacterBody3D, dt: float) -> void:
+	if bool(cb.get("dead")) or String(cb.get("rdrv")) != "":
+		return
+	var vv: Vector3 = cb.velocity
+	var sp := vv.length()
+	if sp < 0.8:
+		return
+	var p := cb.global_position
+	var R := 6.0 + sp * dt * 1.5                      # asa do planador: 3 m para cada lado
+	var perto := false
+	for gx in range(floori((p.x - R) / CELL), floori((p.x + R) / CELL) + 1):
+		for gz in range(floori((p.z - R) / CELL), floori((p.z + R) / CELL) + 1):
+			if grid.has(Vector2i(gx, gz)):
+				perto = true
+				break
+		if perto:
+			break
+	if not perto:
+		return
+	if _kc == null:
+		_kc = KinematicCollision3D.new()
+	if not cb.test_move(cb.global_transform, vv * (1.5 * dt + 0.02), _kc, 0.001, false, 4):
+		return
+	var meu: bool = cb.get("driver") != null
+	for c in _kc.get_collision_count():
+		if _kc.get_collider_rid(c) == rid:
+			_quebra_forma(_kc.get_collider_shape_index(c), _kc.get_position(c), vv, maxf(sp, 3.0), meu)
+
+## o planador/helicóptero encostou no corpo dos cactos (glider.gd/heli.gd, na batida): quebra o cacto daquela forma
+## (pedaços para o lado da batida). A batida não tira vida (quem chama ignora)
+func bateu(shape_idx: int, at: Vector3, v: Vector3, envia: bool) -> void:
+	_quebra_forma(shape_idx, at, v, maxf(v.length(), 3.0), envia)
+
+func _quebra_forma(shape_idx: int, at: Vector3, v: Vector3, forca: float, envia: bool) -> void:
+	var i := -1
+	if is_instance_valid(body) and shape_idx >= 0:
+		i = int(_dono_i.get(body.shape_find_owner(shape_idx), -1))
+	if i < 0:
+		i = _mais_perto(at, 2.5)                      # (não achou a forma: o cacto mais perto da batida)
+	if i >= 0:
+		quebra(i, v, forca, true, envia)
+
+## o cacto inteiro (com colisão) mais perto do ponto, até r metros (no chão, de lado)
+func _mais_perto(at: Vector3, r: float) -> int:
+	var best := -1
+	var bd := r * r
+	var ck := Vector2i(floori(at.x / CELL), floori(at.z / CELL))
+	if not grid.has(ck):
+		return -1
+	for i in (grid[ck] as PackedInt32Array):
+		if broken[i] or _own[i] < 0:
+			continue
+		var b := i * 5
+		var d := Vector2(P[b] - at.x, P[b + 2] - at.z).length_squared()
+		if d < bd:
+			bd = d
+			best = i
+	return best
 
 func _atropela(vb: VehicleBody3D, i: int, lv: Vector3, sp: float, k: int) -> void:
 	var meu: bool = vb.get("driver") != null           # sou eu dirigindo: aviso os outros

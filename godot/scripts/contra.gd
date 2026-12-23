@@ -268,6 +268,9 @@ func _hold_wait(dt: float) -> void:
 				g = gc
 		if g > -1e8 and absf(_wait_pos.y - (g + 0.05)) > 0.3:
 			_wait_pos.y = g + 0.05          # o chão de verdade (a colisão pode ficar pronta só depois)
+	var gp: Vector3 = player.global_position
+	if Vector2(gp.x - _wait_pos.x, gp.z - _wait_pos.z).length() > 2.0 or absf(gp.y - _wait_pos.y) > 6.0:
+		player.tp_n += 1                    # o jogo mudou o jogador de lugar de propósito (a vigia dos outros sabe)
 	player.global_position = _wait_pos
 	player.velocity = Vector3.ZERO
 	if player.has_method("ground_reset"):
@@ -632,6 +635,15 @@ func _hold_in_pad() -> void:
 	var ly := clampf(rel.dot(d), -PAD + 0.4, PAD - 0.4)
 	var q := r * lx + d * ly
 	if absf(q.x - rel.x) > 0.001 or absf(q.y - rel.y) > 0.001:
+		if (q - rel).length() > 2.0:
+			# estava longe do quadrado: posto nele pelo jogo, no chão (a vigia dos outros sabe: tp_n)
+			player.tp_n += 1
+			var nx: float = c.x + q.x
+			var nz: float = c.z + q.y
+			player.ground_reset()
+			player.global_position = Vector3(nx, _chao(nx, nz, maxf(p.y, c.y) + 20.0, c.y) + 0.05, nz)
+			player.velocity = Vector3.ZERO
+			return
 		player.global_position = Vector3(c.x + q.x, p.y, c.z + q.y)
 		player.velocity.x = 0.0
 		player.velocity.z = 0.0

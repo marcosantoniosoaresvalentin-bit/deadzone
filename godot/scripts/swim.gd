@@ -103,6 +103,8 @@ func check() -> bool:
 			_enter()
 	elif p.is_on_floor() and y > WATER_Y - LEAVE and not down_held:
 		_leave()
+	elif y > WATER_Y + 1.5:
+		_leave()                    # bem acima da água (o jogo pôs no chão): não puxa de volta para a "superfície"
 	return active
 
 func _enter() -> void:

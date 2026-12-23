@@ -20,7 +20,7 @@ const LIMITE := 10.0            # pontos de indício: no limite o jogador sai da
 const PESO := {"posicao": 2.0, "alcance": 2.0, "cadencia": 2.0, "morto": 1.0, "aviao": 1.0, "parede": 1.0,
 	"velocidade": 2.0, "voo": 1.0, "imortal": 3.0, "host": 2.0, "granada": 2.0, "loot": 1.0, "atropelo": 2.0,
 	"veiculo": 2.0, "bots": 2.0, "relogio": 6.0, "dano": 5.0, "arma": 5.0, "vida": 5.0, "dano_bot": 5.0,
-	"teleporte": 5.0}
+	"teleporte": 5.0, "salto": 2.0}
 const BAIXA := 30000            # ms para baixar 1 ponto (internet ruim de vez em quando não acumula)
 const MADURA := 35000           # ms sem outra chave diferente para o jogador: a dele vale como prova
 const SOCO_DANO := 14.0         # gun.gd: soco
@@ -30,6 +30,10 @@ const BALA_T := 2.2             # gun.gd: a bala da sniper voa até 2,2 s
 const VIDA_MAX := 100.0
 const BOT_TETO := 335.0         # bots.gd: maior tiro de bot num jogador (12 na cabeça) com folga
 const TELEPORTE_M := 80.0       # andar isso (m) entre duas amostras seguidas (0,5 s) a pé, sem motivo do jogo
+const TELEPORTE_ENTRE := 10000  # ms (relógio dele) entre os dois teleportes que comprovam a trapaça
+const TELEPORTE_LONGE := 30.0   # o 2º teleporte vai para um lugar novo (não volta para onde estava no 1º)
+const ABAIXO_Y := -0.5          # abaixo do nível do mar: nadando, mergulhando ou embaixo do mapa (o jogo puxa de volta)
+const QUEDA_M := 20.0           # subiu ou desceu isso entre duas amostras: queda, resgate do jogo (não é passo a pé)
 const RAPIDO := 25.0            # m/s a pé por 1,5 s ou mais, sem motivo do jogo = trapaça de velocidade
 const RAPIDO_IND := 9.5         # m/s a pé: acima disso conta ponto (correndo são 6,2)
 
@@ -607,10 +611,27 @@ static func _sim(x) -> bool:
 	return (x is bool and x) or ((x is int or x is float) and x != 0)
 
 ## o jogo mudou ele de lugar de propósito (ou está em veículo/perto de um, no ar, morto, caído, atropelado)?
+## Também não conta: abaixo do nível do mar (nadando, mergulhando ou caído embaixo do mapa, de onde o jogo tira) e
+## subida/descida grande entre as duas amostras (caindo, ou o jogo pondo de volta no chão). O jogo nunca bane pelo
+## erro dele mesmo (antes: quem caía no limbo e era posto de volta podia ser banido por "teleporte")
 static func _desculpa(a: Dictionary, b: Dictionary) -> bool:
+	var pa: Vector3 = a.p
+	var pb: Vector3 = b.p
 	return bool(a.d) != bool(b.d) or int(a.air) != int(b.air) or int(a.vh) != int(b.vh) or int(a.tp) != int(b.tp) \
 		or bool(a.dn) != bool(b.dn) or bool(a.fl) or bool(b.fl) or bool(a.d) or bool(b.d) or int(b.air) != 0 \
-		or int(b.vh) >= 0 or bool(a.nv) or bool(b.nv)
+		or int(b.vh) >= 0 or bool(a.nv) or bool(b.nv) or pa.y < ABAIXO_Y or pb.y < ABAIXO_Y \
+		or absf(pb.y - pa.y) > QUEDA_M
+
+## dois teleportes comprovam a trapaça (um só pode ser erro do jogo): cada um entre duas amostras seguidas, o 2º pelo
+## menos TELEPORTE_ENTRE depois do 1º e para um lugar novo (indo e voltando entre os mesmos lugares não conta)
+static func _dois_teleportes(a1: Dictionary, b1: Dictionary, a2: Dictionary, b2: Dictionary) -> bool:
+	for par in [[a1, b1], [a2, b2]]:
+		if not _seguidas(par[0], par[1]) or _desculpa(par[0], par[1]) or not _e_teleporte(par[0], par[1]):
+			return false
+	if int(a2.sn) < int(b1.sn) or int(a2.ts) - int(b1.ts) < TELEPORTE_ENTRE:
+		return false
+	var d2: Vector3 = b2.p
+	return d2.distance_to(a1.p) > TELEPORTE_LONGE and d2.distance_to(b1.p) > TELEPORTE_LONGE
 
 ## duas amostras assinadas seguidas (número de estado de 5 em 5, relógio andando)
 static func _seguidas(a: Dictionary, b: Dictionary) -> bool:
@@ -649,9 +670,23 @@ func _movimento(pid: String, b: Dictionary) -> bool:
 	if run.size() > 20:
 		run.pop_front()
 	if _e_teleporte(a, b):
-		_certeza(pid, 1, "teleporte", [a.raw, b.raw])
+		# um teleporte só vira ponto (pode ser erro do jogo); com outro comprovado antes (_dois_teleportes), banimento
+		var tl: Array = j.get("tele", [])
+		var prova := []
+		for par in tl:
+			if _dois_teleportes(par[0], par[1], a, b):
+				prova = [(par[0] as Dictionary).raw, (par[1] as Dictionary).raw, a.raw, b.raw]
+				break
+		tl.append([a, b])
+		if tl.size() > 6:
+			tl.pop_front()
+		j["tele"] = tl
 		run.clear()
 		run.append(b)
+		if prova.is_empty():
+			_indicio(pid, "salto", "%.0f m" % _horiz(a, b))
+			return false
+		_certeza(pid, 1, "teleporte", prova)
 		return true
 	# de cada amostra da sequência (até 8 s atrás, 1,5 s no mínimo) até agora: qualquer trecho acima do limite é
 	# trapaça (correr rápido só um pouco, parado antes, não some na média). Ponto: pelo trecho mais longo, como antes
@@ -1078,17 +1113,18 @@ func reconfere(motivo: String, pv: Array, k: CryptoKey) -> bool:
 				ult = maxi(ult, ts)
 			return not _conta_cadencia(tiros, ult).is_empty()
 		"teleporte", "velocidade":
-			if (motivo == "teleporte" and msgs.size() != 2) or msgs.size() < 2 or msgs.size() > 20:
+			# teleporte: dois comprovados (4 amostras, _dois_teleportes). A prova antiga de um teleporte só não vale mais
+			if (motivo == "teleporte" and msgs.size() != 4) or msgs.size() < 2 or msgs.size() > 20:
 				return false
 			var am := []
 			for m in msgs:
 				if not (m as Dictionary).has("x"):
 					return false
 				am.append(_amostra(m))
+			if motivo == "teleporte":
+				return _dois_teleportes(am[0], am[1], am[2], am[3])
 			for i in range(1, am.size()):
 				if not _seguidas(am[i - 1], am[i]) or _desculpa(am[i - 1], am[i]):
 					return false
-			if motivo == "teleporte":
-				return _e_teleporte(am[0], am[1])
 			return _vel(am[0], am[-1]) > RAPIDO
 	return false

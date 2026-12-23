@@ -84,6 +84,9 @@ var loot                     # itens do chão
 var boxes                    # caixas de loot de quem morreu (deathbox.gd)
 var shed_cb: Callable        # pegando de uma caixa: o que sai do lugar na troca vai para ela
 var vanished := false        # morreu de vez: o corpo some (fica só a caixa de loot)
+var _vazio_t := 0.0          # de quanto em quanto confere se caiu embaixo do mapa (_no_vazio)
+var _chao_ok := Vector3.INF  # último chão firme (resgate de baixo do mapa)
+var _resgate_ms := -100000   # quando foi o último resgate (de novo em menos de 3 s: procura outro chão)
 var doors                    # portas do mapa (abrir, fechar, quebrar)
 var glass                    # vidro das janelas (quebra pulando pela janela)
 ## cofre anti-trapaça (cofre.gd): cada número que programa de memória congela tem a cópia cifrada ao lado; os
@@ -498,6 +501,15 @@ func _physics_process_dz(dt: float) -> void:
 	if not vlt.is_empty():
 		_vault_process(dt)
 		return
+	# caiu embaixo do mapa (buraco na colisão): volta para cima do chão na hora (antes ficava preso no "limbo",
+	# nadando embaixo da cidade, e a cada rodada nova do Contra Squad era puxado de volta para baixo do chão)
+	_vazio_t -= dt
+	if _vazio_t <= 0.0:
+		_vazio_t = 0.25
+		if air == Air.NONE and is_on_floor() and global_position.y > -0.5 and not (swim and swim.active):
+			_chao_ok = global_position          # último chão firme (para onde volta se cair embaixo do mapa)
+		elif air != Air.PLANE and _no_vazio():
+			_resgate_vazio()
 	if air != Air.NONE:
 		_air_process(dt)
 		return
@@ -1348,7 +1360,62 @@ func _keep_off_sea() -> void:
 		velocity.y = 0.0
 		_touchdown()
 
+## embaixo do mapa: abaixo do nível do mar em terra firme (nem mar, nem lago) e sem chão logo embaixo. Embaixo da
+## ilha inteira tem o "fundo do mar" (map.gd, plano infinito em y -14): ele não conta como chão. Quem cai num buraco
+## da colisão (ou fica embaixo do terreno) nada na "superfície" do limbo em y -0,9 até sair dali
+func _no_vazio() -> bool:
+	var p := global_position
+	if p.y > -0.5 or DZSteps.arena or not DZSteps.terra(p.x, p.z):
+		return false
+	var q := PhysicsRayQueryParameters3D.create(p + Vector3(0, 0.5, 0), p - Vector3(0, 3.0, 0))
+	q.exclude = [get_rid()]
+	var h := get_world_3d().direct_space_state.intersect_ray(q)
+	return h.is_empty() or (h.position as Vector3).y < -13.0
+
+## chão firme em cima de (x, z): o primeiro de cima para baixo acima do nível do mar (INF = não tem)
+func _chao_em(x: float, z: float, de := 600.0) -> Vector3:
+	var q := PhysicsRayQueryParameters3D.create(Vector3(x, de, z), Vector3(x, -60.0, z))
+	q.exclude = [get_rid()]
+	var h := get_world_3d().direct_space_state.intersect_ray(q)
+	if h.is_empty() or (h.position as Vector3).y < -0.5:
+		return Vector3.INF
+	return (h.position as Vector3) + Vector3(0, 0.3, 0)
+
+## tira de baixo do mapa: volta para o último chão firme onde estava (se foi há pouco e perto), senão para cima do chão
+## daquele ponto (ou do mais perto que tiver chão). É o jogo mudando o jogador de lugar de propósito (tp_n: a vigia
+## dos outros não conta como teleporte)
+func _resgate_vazio() -> void:
+	var p := global_position
+	var agora := Time.get_ticks_msec()
+	var alvo := Vector3.INF
+	if _chao_ok != Vector3.INF and agora - _resgate_ms > 3000 \
+			and Vector2(_chao_ok.x - p.x, _chao_ok.z - p.z).length() < 60.0:
+		alvo = _chao_em(_chao_ok.x, _chao_ok.z, _chao_ok.y + 2.0)
+		if alvo != Vector3.INF and absf(alvo.y - _chao_ok.y) > 2.5:
+			alvo = Vector3.INF
+	if alvo == Vector3.INF:
+		for r in [0.0, 4.0, 9.0, 16.0, 30.0, 60.0, 120.0]:
+			for k in (1 if r == 0.0 else 8):
+				var a := TAU * float(k) / 8.0
+				alvo = _chao_em(p.x + sin(a) * r, p.z + cos(a) * r)
+				if alvo != Vector3.INF:
+					break
+			if alvo != Vector3.INF:
+				break
+	_resgate_ms = agora
+	if alvo == Vector3.INF:
+		_to_beach()
+		return
+	ground_reset()
+	if swim:
+		swim.reset()
+	global_position = alvo
+	velocity = Vector3.ZERO
+	tp_n += 1
+
 func _to_beach() -> void:
+	if swim:
+		swim.reset()
 	var p := Vector2(global_position.x, global_position.z)
 	var to := (ISLAND_C - p).normalized()
 	for i in 400:
@@ -1356,6 +1423,7 @@ func _to_beach() -> void:
 			break
 		p += to * 8.0
 	var q := PhysicsRayQueryParameters3D.create(Vector3(p.x, 400, p.y), Vector3(p.x, -40, p.y))
+	q.exclude = [get_rid()]           # o raio não bate no próprio jogador (embaixo do mapa ele estaria no caminho)
 	var h := get_world_3d().direct_space_state.intersect_ray(q)
 	global_position = Vector3(p.x, ((h.position as Vector3).y if not h.is_empty() else 2.0) + 0.3, p.y)
 	tp_n += 1
@@ -2223,6 +2291,8 @@ func _fling_end() -> void:
 ## salvo por um parceiro (pager): volta à partida caindo do céu, na altura do avião, em cima de quem salvou
 func sky_revive(at: Vector3) -> void:
 	tp_n += 1
+	if swim:
+		swim.reset()
 	dead = false
 	downed = false
 	vanished = false
@@ -2275,6 +2345,8 @@ func ground_reset() -> void:
 
 func revive(at: Vector3) -> void:
 	tp_n += 1
+	if swim:
+		swim.reset()                  # nadando (ou preso embaixo do mapa) não continua nadando no lugar novo
 	dead = false
 	downer = ""
 	hp = 100.0

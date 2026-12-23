@@ -44,6 +44,9 @@ var _btn_go_s: Label
 var _toast: Control
 var _sig := ""
 var _mvp := ""
+var _rw := {}                   # recompensas (a faixa de baixo é refeita quando o MVP muda)
+var _ban_root: Control          # faixa de baixo (parabéns / recompensas)
+var _ban_key := ""
 var _show := ""               # de quem é o painel de desempenho
 var _list: Array = []
 var _cam: Camera3D
@@ -315,6 +318,7 @@ func _ui(rw: Dictionary) -> void:
 	_fill_mvp(true)
 	_fill_stats(true)
 	_fill_rank(true)
+	_rw = rw
 	_banner(rw)
 	_buttons()
 	_set_char(_member(_mvp))
@@ -610,7 +614,7 @@ func _title() -> void:
 	info.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
 
 func _sub_text(sub: RichTextLabel) -> void:
-	var me_mvp := _mvp_is_me()
+	var me_mvp := _mvp_is_me() and _mvp_ok()
 	var team := _list.size() > 1
 	var s := ""
 	if state == "out":
@@ -682,7 +686,8 @@ func _fill_mvp(anim: bool) -> void:
 		tw.tween_interval(0.35)
 		tw.tween_property(em, "scale", Vector2.ONE, 0.5).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
 	var np := _skew_panel(_mvp_box, Vector2(cx - 140, 186), Vector2(280, 46), Color(0.05, 0.04, 0.05, 0.92), RED)
-	var nl := DZUI.label(np, String(m.get("n", "?")).to_upper(), Vector2(0, 0), 30, Color.WHITE, true)
+	# parceiro ainda jogando (ou o resultado dele chegando): ninguém é o MVP ainda
+	var nl := DZUI.label(np, String(m.get("n", "?")).to_upper() if _mvp_ok() else "AGUARDANDO", Vector2(0, 0), 30, Color.WHITE, true)
 	nl.clip_text = true
 	nl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	nl.size = Vector2(280, 46)
@@ -824,7 +829,7 @@ func _fill_rank(anim: bool) -> void:
 		nl.size = Vector2(RW * 0.34, 40)
 		var tx := nx + minf(DZUI.largura(nl), RW * 0.34) + 12  # largura do nome já traduzido
 		var tags := []
-		if id == _mvp:
+		if id == _mvp and _mvp_ok():
 			tags.append(["MVP", GOLD, Color("1a1206")])
 		if me:
 			tags.append(["VOCÊ", RED, Color.WHITE])
@@ -920,6 +925,27 @@ func _member(id: String) -> Dictionary:
 func _mvp_is_me() -> bool:
 	return _mvp == String(Game.profile.id)
 
+## o MVP já é o de verdade: chegaram os números de todos da equipe (ou já esperou 10 s). Antes disso quem foi eliminado
+## aparecia como MVP para ele mesmo (os números do parceiro que ainda jogava valiam zero) e o "Parabéns" ficava lá
+## com o nome dele, mesmo depois do MVP de verdade aparecer em cima
+func _mvp_ok() -> bool:
+	var espera := false
+	for m in _list:
+		var d := m as Dictionary
+		if bool(d.get("wait", false)):
+			if bool(d.get("alive", false)):
+				return false              # parceiro ainda jogando: o MVP só sai quando ele terminar
+			espera = true                 # (já acabou: o resultado dele está chegando)
+	return not espera or _t > 10.0
+
+## o que a faixa de baixo e o destaque de cima mostram (muda: refaz os dois)
+func _mvp_key() -> String:
+	return "%s|%s|%s" % [_mvp, str(_mvp_ok()), str(_sou_mvp())]
+
+## sou o MVP da equipe (de verdade): só aí aparece o parabéns
+func _sou_mvp() -> bool:
+	return _mvp_is_me() and _list.size() > 1 and _mvp_ok()
+
 func _signature(L: Array) -> String:
 	var s := ""
 	for m in L:
@@ -928,24 +954,36 @@ func _signature(L: Array) -> String:
 
 # ---------------- faixa de baixo à esquerda: parabéns / recompensas ----------------
 func _banner(rw: Dictionary) -> void:
+	var idx := -1
+	if _ban_root and is_instance_valid(_ban_root):
+		idx = _ban_root.get_index()
+		root.remove_child(_ban_root)
+		_ban_root.queue_free()
+	_ban_root = Control.new()
+	_ban_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_ban_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(_ban_root)
+	if idx >= 0:
+		root.move_child(_ban_root, mini(idx, root.get_child_count() - 1))   # mesmo lugar de antes (embaixo dos botões)
+	_ban_key = _mvp_key()
 	var y := vs.y - 106.0
 	var b := Polygon2D.new()
 	b.polygon = PackedVector2Array([Vector2(16, y), Vector2(X0 + 140, y), Vector2(X0 + 110, y + 88), Vector2(16, y + 88)])
 	b.color = INK
-	root.add_child(b)
+	_ban_root.add_child(b)
 	var ed := Polygon2D.new()
 	ed.polygon = PackedVector2Array([Vector2(X0 + 140, y), Vector2(X0 + 152, y), Vector2(X0 + 122, y + 88), Vector2(X0 + 110, y + 88)])
 	ed.color = RED
-	root.add_child(ed)
+	_ban_root.add_child(ed)
 	var box := Control.new()
 	box.position = Vector2(16, y)
 	box.size = Vector2(X0 + 100, 88)
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.name = "BANNER"
-	root.add_child(box)
-	PS.emblem(box, Vector2(6, 6), 76, GOLD if _mvp_is_me() else Color(0.6, 0.62, 0.66), "")
+	_ban_root.add_child(box)
+	PS.emblem(box, Vector2(6, 6), 76, GOLD if _sou_mvp() else Color(0.6, 0.62, 0.66), "")
 	var nm := String(Game.profile.name).to_upper()
-	if _mvp_is_me() and _list.size() > 1:
+	if _sou_mvp():
 		var rt := RichTextLabel.new()
 		rt.bbcode_enabled = true
 		rt.fit_content = true
@@ -1027,7 +1065,7 @@ func _btn(pos: Vector2, size: Vector2, ic: String, text: String, hot: bool) -> P
 func _share() -> void:
 	var me := _member(String(Game.profile.id))
 	var t := Game.t("DEAD ZONE — %s\n") % ("VITÓRIA" if win else ("ELIMINADO" if state == "out" else "DERROTA"))
-	t += Game.t("Jogador: %s%s\n") % [String(Game.profile.name), " (MVP)" if _mvp_is_me() else ""]
+	t += Game.t("Jogador: %s%s\n") % [String(Game.profile.name), " (MVP)" if _mvp_is_me() and _mvp_ok() else ""]
 	t += "%s · %s · %s\n" % [String(Game.TAB_N.get(String(res.get("tab", "br")), "")), String(Game.TEAM_N.get(String(res.get("team", "")), "")), String(res.get("map", ""))]
 	if int(res.get("place", 0)) > 0:
 		t += Game.t("Colocação: #%d de %d\n") % [int(res.place), int(res.total)]
@@ -1288,6 +1326,14 @@ func _process(dt: float) -> void:
 					_sub_text(sub)
 			_fill_stats(false)
 			_fill_rank(false)
+		# parabéns só para o MVP de verdade: refaz a faixa de baixo quando o MVP muda (ou fica certo)
+		if _mvp_key() != _ban_key:
+			_banner(_rw)
+			_fill_mvp(false)
+			_fill_rank(false)
+			var sub2: RichTextLabel = root.find_child("SUB", true, false)
+			if sub2:
+				_sub_text(sub2)
 		# equipe: quem saiu ou entrou
 		if _soc:
 			var now: Array = _soc.members()

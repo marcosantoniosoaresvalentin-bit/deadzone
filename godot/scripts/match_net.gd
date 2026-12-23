@@ -746,6 +746,7 @@ func _peer_state(pid: String, m: Dictionary) -> void:
 	e.trot = _num(m.get("r"), 0.0)
 	e.last = Time.get_ticks_msec()
 	e.dead = bool(m.get("d", false))
+	e.erase("sumiu")
 	if e.dead and not e.has("dt0"):
 		e["dt0"] = Time.get_ticks_msec()          # morreu de vez: o corpo some depois da queda (fica a caixa)
 	elif not e.dead:
@@ -1011,8 +1012,9 @@ func _process(dt: float) -> void:
 		RA.place(e, dt, hand.visible)
 		_adren_peer(e, dt, md.visible and not e.dead and sv == null)
 		_kit_peer(e, dt, kit_on)
-		if now - int(e.last) > 15000:
+		if now - int(e.last) > 15000 and not e.dead:
 			e.dead = true                                   # sumiu (saiu do jogo)
+			e["sumiu"] = true                               # (não morreu: parceiro_na_partida espera mais por ele)
 	if V:
 		V.set_occ(occ)
 
@@ -1942,6 +1944,18 @@ func _present(id: String) -> bool:
 	if _gone.has(id) or not peers.has(id):
 		return false
 	return Time.get_ticks_msec() - int(peers[id].last) < 3500
+
+## parceiro ainda jogando (de pé ou caído), para quem foi eliminado e acompanha a equipe. Ficar uns segundos sem
+## notícia dele (internet ruim dele ou minha, celular com a tela apagada) NÃO tira a equipe da partida: só conta como
+## fora quem morreu, saiu (tchau/banido) ou sumiu há mais de 45 s. Antes era 3,5 s: um soluço da internet mandava
+## quem estava morto para a tela final com a equipe ainda viva
+func parceiro_na_partida(id: String) -> bool:
+	if id == me or _gone.has(id) or not peers.has(id):
+		return false
+	var e: Dictionary = peers[id]
+	if bool(e.dead) and not bool(e.get("sumiu", false)):
+		return false
+	return Time.get_ticks_msec() - int(e.last) < 45000
 
 ## quem roda os bots sumiu: o primeiro da equipe que ainda está aqui assume (todos chegam na mesma conta)
 func _elect() -> void:

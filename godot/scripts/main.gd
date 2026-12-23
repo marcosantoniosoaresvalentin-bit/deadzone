@@ -273,9 +273,11 @@ func _ready() -> void:
 		# o chão sem contar o próprio jogador: ele foi posto a 120 m bem em cima deste ponto e o raio do mapa batia
 		# nele (quem esperava a 1ª rodada online ficava 80 m no ar)
 		player.global_position = Vector3(sp.x, _chao_livre(sp.x, sp.y) + 0.5, sp.y)
+		player.tp_n += 1                  # posto no lugar pelo jogo (a vigia dos outros não conta como teleporte)
 		_cs_teams()
 	else:
 		player.global_position = Vector3(sp.x, world.ground(sp.x, sp.y) + 0.5, sp.y)
+		player.tp_n += 1
 		_teams()
 		bots.spawn(20)
 	# teste no computador: --prone (deita) e --move (anda para a frente)
@@ -1004,8 +1006,7 @@ func team_alive() -> bool:
 			return true
 	if mnet:
 		for id in mnet.peers:
-			var e: Dictionary = mnet.peers[id]
-			if not bool(e.dead) and mnet._present(String(id)):
+			if mnet.parceiro_na_partida(String(id)):
 				return true
 	return false
 
