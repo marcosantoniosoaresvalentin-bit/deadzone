@@ -981,27 +981,185 @@ func deco(tipo: String, v := 0) -> Dictionary:
 	var bl = kk.cur
 	return {"pred": bl.pred, "rec": bl.rec, "conc": bl.conc, "col": bl.col}
 
-func _braco_cacto(base: Vector3, dir: Vector3, sai: float, sobe: float, r: float) -> void:
-	var cot := base + dir * sai
-	tb("cacto", base, cot, r, 8, Color.WHITE, false)
-	var esf := [Vector2(r, 0.0), Vector2(r, sobe - r * 0.8), Vector2(r * 0.72, sobe - r * 0.25), Vector2(0.0, sobe)]
-	trn("cacto", cot - Vector3(0, r * 0.6, 0), esf, 8, Color.WHITE, false, 1.0)
-	cil("cacto", cot - Vector3(0, r * 0.6, 0), r * 0.98, 0.02, 8, Color.WHITE, false)
+## cacto com gomos de verdade: cristas redondas (com os espinhos da textura) e vincos nos vales. A casca é uma série
+## de anéis de 2n pontos (par = vale, ímpar = crista) ligados em faixas e fechada em cima numa ponta redonda.
+const GOMO_VALE := 0.86         # raio do vale entre dois gomos (fração do raio da crista)
+
+## anel de gomos em volta de c, no plano (ex, ey)
+func _anel_gomos(c: Vector3, ex: Vector3, ey: Vector3, r: float, n: int) -> Array:
+	var pts: Array = []
+	for j in 2 * n:
+		var a := PI * j / n
+		pts.append(c + (ex * cos(a) + ey * sin(a)) * r * (GOMO_VALE if j % 2 == 0 else 1.0))
+	return pts
+
+## casca de gomos: anéis (de baixo para cima), centro de cada anel, v da textura de cada anel e a ponta de cima
+func _casca_gomos(aneis: Array, cens: Array, vs: Array, n: int, apice: Vector3) -> void:
+	var na := aneis.size()
+	var m := 2 * n
+	# faixas: normais das faces (k = gomo, f = 0 do vale à crista, 1 da crista ao vale seguinte); a última faixa é a ponta
+	var fn: Array = []
+	for i in na:
+		var linha: Array = []
+		var A: Array = aneis[i]
+		var cm: Vector3 = cens[i]
+		for k in n:
+			for f in 2:
+				var a0: Vector3 = A[(2 * k + f) % m]
+				var a1: Vector3 = A[(2 * k + f + 1) % m]
+				var nn: Vector3
+				var meio: Vector3
+				if i + 1 < na:
+					var B: Array = aneis[i + 1]
+					var b0: Vector3 = B[(2 * k + f) % m]
+					var b1: Vector3 = B[(2 * k + f + 1) % m]
+					nn = (b1 - a0).cross(b0 - a1)
+					meio = (a0 + a1 + b0 + b1) * 0.25 - ((cm + (cens[i + 1] as Vector3)) * 0.5)
+				else:
+					nn = (a1 - a0).cross(apice - a0)
+					meio = (a0 + a1 + apice) / 3.0 - cm
+				nn = nn.normalized()
+				if nn.dot(meio) < 0.0:
+					nn = -nn
+				linha.append(nn)
+		fn.append(linha)
+	# normal de cada canto de cada face: crista = média das 4 faces em volta (redonda); vale = só o lado da face (vinco)
+	var u0 := 1.0 / 24.0             # a textura tem 12 gomos de largura: vale em k/12, crista em (k + 0.5)/12
+	for i in na:
+		var A: Array = aneis[i]
+		for k in n:
+			for f in 2:
+				var jf := 2 * k + f
+				var nf := []
+				for lado in 2:                       # 0 = canto jf, 1 = canto jf + 1
+					var j := jf + lado
+					var lst := [i]
+					if i > 0:
+						lst.append(i - 1)
+					var soma := Vector3.ZERO
+					for ii in lst:
+						if j % 2 == 1:
+							var kk := (j - 1) / 2
+							soma += (fn[ii][kk * 2] as Vector3) + (fn[ii][kk * 2 + 1] as Vector3)
+						else:
+							soma += fn[ii][k * 2 + f] as Vector3
+					var nv := soma.normalized()
+					if j % 2 == 0:
+						# vale: puxa um pouco para a média dos dois lados (vinco macio)
+						var kd := (j / 2) % n
+						var ko := (kd - 1 + n) % n
+						var dois: Vector3 = Vector3.ZERO
+						for ii in lst:
+							dois += (fn[ii][kd * 2] as Vector3) + (fn[ii][ko * 2 + 1] as Vector3)
+						nv = (nv * 0.75 + dois.normalized() * 0.25).normalized()
+					nf.append(nv)
+				var a0: Vector3 = A[jf % m]
+				var a1: Vector3 = A[(jf + 1) % m]
+				var ua := jf * u0
+				var ub := (jf + 1) * u0
+				if i + 1 < na:
+					var B: Array = aneis[i + 1]
+					var b0: Vector3 = B[jf % m]
+					var b1: Vector3 = B[(jf + 1) % m]
+					# normais de cima: as mesmas regras na faixa de cima (a de cima e esta)
+					var nb := []
+					for lado in 2:
+						var j := jf + lado
+						var lst2 := [i]
+						if i + 1 < na:
+							lst2.append(i + 1)
+						var soma2 := Vector3.ZERO
+						for ii in lst2:
+							if ii >= fn.size():
+								continue
+							if j % 2 == 1:
+								var kk := (j - 1) / 2
+								soma2 += (fn[ii][kk * 2] as Vector3) + (fn[ii][kk * 2 + 1] as Vector3)
+							else:
+								soma2 += fn[ii][k * 2 + f] as Vector3
+						var nv2 := soma2.normalized()
+						if j % 2 == 0:
+							var kd := (j / 2) % n
+							var ko := (kd - 1 + n) % n
+							var dois2 := Vector3.ZERO
+							for ii in lst2:
+								if ii >= fn.size():
+									continue
+								dois2 += (fn[ii][kd * 2] as Vector3) + (fn[ii][ko * 2 + 1] as Vector3)
+							nv2 = (nv2 * 0.75 + dois2.normalized() * 0.25).normalized()
+						nb.append(nv2)
+					K.quad_n("cacto", [P(a0), P(a1), P(b1), P(b0)], [_nw(nf[0]), _nw(nf[1]), _nw(nb[1]), _nw(nb[0])],
+						[Vector2(ua, -float(vs[i])), Vector2(ub, -float(vs[i])), Vector2(ub, -float(vs[i + 1])), Vector2(ua, -float(vs[i + 1]))], Color.WHITE)
+				else:
+					var va := -float(vs[i])
+					var vp := va - (apice - (cens[i] as Vector3)).length()
+					K.tri_n("cacto", [P(a0), P(a1), P(apice)], [_nw(nf[0]), _nw(nf[1]), _nw((apice - (cens[i] as Vector3)).normalized())],
+						[Vector2(ua, va), Vector2(ub, va), Vector2((ua + ub) * 0.5, vp)], Color.WHITE)
+
+func _nw(nl: Vector3) -> Vector3:
+	return (T.basis * nl).normalized()
+
+## braço: sai do tronco na horizontal, faz a curva redonda para cima (sem buraco embaixo) e termina numa ponta redonda
+func _braco_cacto(dir: Vector3, hb: float, dv: float, topo: float, r: float, n: int) -> void:
+	var L := Vector3.UP.cross(dir).normalized()
+	var rb := clampf(dv * 0.5, 0.3, 0.45)           # raio da curva
+	var d1 := dv - rb                                 # onde a curva começa (distância do eixo do tronco)
+	var aneis: Array = []
+	var cens: Array = []
+	var vs: Array = []
+	var comp := 0.0
+	var ant := Vector3.ZERO
+	# [centro, direção do braço, raio]
+	var pas: Array = [[dir * 0.1 + Vector3(0, hb, 0), dir, r * 0.84], [dir * d1 + Vector3(0, hb, 0), dir, r * 0.95]]
+	for g: float in [30.0, 60.0, 90.0]:
+		var t := deg_to_rad(g)
+		pas.append([dir * (d1 + rb * sin(t)) + Vector3(0, hb + rb * (1.0 - cos(t)), 0), (dir * cos(t) + Vector3.UP * sin(t)).normalized(), r])
+	var yc := maxf(topo - 0.17, hb + rb + 0.1)
+	pas.append([dir * dv + Vector3(0, yc, 0), Vector3.UP, r])
+	pas.append([dir * dv + Vector3(0, topo - 0.06, 0), Vector3.UP, r * 0.62])
+	for q in pas.size():
+		var c: Vector3 = pas[q][0]
+		var tg: Vector3 = pas[q][1]
+		var M := tg.cross(L).normalized()
+		aneis.append(_anel_gomos(c, L, M, float(pas[q][2]), n))
+		cens.append(c)
+		if q > 0:
+			comp += c.distance_to(ant)
+		vs.append(comp)
+		ant = c
+	_casca_gomos(aneis, cens, vs, n, dir * dv + Vector3(0, topo, 0))
 
 func _cacto(v: int) -> void:
 	var H := 3.8 if v == 0 else 4.6
 	var r := 0.3
-	var perfil := [Vector2(r * 0.92, -0.2), Vector2(r, 0.3), Vector2(r, H - 0.5), Vector2(r * 0.8, H - 0.18), Vector2(r * 0.45, H - 0.04), Vector2(0.0, H)]
-	trn("cacto", Vector3.ZERO, perfil, 10, Color.WHITE, false, 1.5)
+	# tronco: 8 gomos, pé um pouco mais fino, topo redondo
+	var nt := 8
+	var perfil := [Vector2(r * 0.93, -0.2), Vector2(r, 0.35), Vector2(r * 0.98, H - 0.55), Vector2(r * 0.8, H - 0.24), Vector2(r * 0.42, H - 0.07)]
+	var aneis: Array = []
+	var cens: Array = []
+	var vs: Array = []
+	var giro := rng.randf() * TAU
+	var ex := Vector3(cos(giro), 0, sin(giro))
+	var ez := Vector3(-ex.z, 0, ex.x)
+	var comp := 0.0
+	for q in perfil.size():
+		var pf: Vector2 = perfil[q]
+		var c := Vector3(0, pf.y, 0)
+		aneis.append(_anel_gomos(c, ex, ez, pf.x, nt))
+		cens.append(c)
+		if q > 0:
+			comp += Vector2(pf.x - (perfil[q - 1] as Vector2).x, pf.y - (perfil[q - 1] as Vector2).y).length()
+		vs.append(comp)
+	_casca_gomos(aneis, cens, vs, nt, Vector3(0, H, 0))
+	# braços (a segunda variante tem dois, em lados opostos; o giro da cópia varia o resto)
 	var nb := 1 if v == 0 else 2
+	var ang := rng.randf() * TAU
 	for i in nb:
-		var ang := rng.randf() * TAU if i == 0 else 0.0
-		var dir := Vector3(cos(ang), 0, sin(ang))
-		if i == 1:
-			dir = -Vector3(cos(ang), 0, sin(ang))
+		var dir := Vector3(cos(ang), 0, sin(ang)) * (1.0 if i == 0 else -1.0)
 		var hb := rng.randf_range(1.3, 2.2) if i == 0 else rng.randf_range(1.8, 2.6)
-		_braco_cacto(Vector3(0, hb, 0) + dir * 0.1, dir, rng.randf_range(0.55, 0.8), rng.randf_range(1.2, 1.8), 0.2)
-	# a segunda variante tem os dois braços em lados opostos (o giro da cópia varia o resto)
+		var dv := 0.1 + rng.randf_range(0.55, 0.8)
+		var topo := hb - 0.12 + rng.randf_range(1.2, 1.8)
+		_braco_cacto(dir, hb, dv, topo, 0.2, 6)
 	K.col(Transform3D(Basis(), Vector3(0, H * 0.5, 0)), Vector3(0.6, H, 0.6))
 
 func _cacto_bola() -> void:

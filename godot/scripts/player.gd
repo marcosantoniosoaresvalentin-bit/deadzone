@@ -885,6 +885,10 @@ func _try_vault() -> bool:
 	if ht.is_empty():
 		# topo acima de 1,6 m: o raio começou dentro do muro; mede de mais alto
 		ht = _vray(Vector3(e.x, p.y + 2.0, e.z), Vector3(e.x, p.y + 0.2, e.z))
+	if ht.is_empty():
+		# parede fina (10-12 cm, janela de trailer/barraco): 12 cm já passou dela; mede no meio da parede
+		e = p + f * (d0 + 0.05)
+		ht = _vray(Vector3(e.x, p.y + 1.6, e.z), Vector3(e.x, p.y + 0.2, e.z))
 		if ht.is_empty():
 			return false
 	var top: float = (ht.position as Vector3).y

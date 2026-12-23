@@ -162,6 +162,20 @@ func quad_n(nome: String, P: Array, N: Array, U: Array, c := Color.WHITE) -> voi
 	_tri(m, k, k + 1, k + 2)
 	_tri(m, k, k + 2, k + 3)
 
+## triângulo com uma normal em cada canto (cantos de superfícies lisas)
+func tri_n(nome: String, P: Array, N: Array, U: Array, c := Color.WHITE) -> void:
+	var mat: Dictionary = MAT[nome]
+	var m := _malha(mat)
+	var cc := _cor(mat, c)
+	var k := m.v.size()
+	for q in 3:
+		m.v.append(P[q])
+		m.n.append(N[q])
+		m.uv.append(U[q])
+		m.uv2.append(mat.uv2)
+		m.c.append(cc)
+	_tri(m, k, k + 1, k + 2)
+
 func tri(nome: String, p0: Vector3, p1: Vector3, p2: Vector3, n: Vector3, u0: Vector2, u1: Vector2, u2: Vector2, c := Color.WHITE) -> void:
 	var mat: Dictionary = MAT[nome]
 	var m := _malha(mat)

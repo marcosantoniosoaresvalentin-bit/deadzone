@@ -38,6 +38,7 @@ var c_mold := Color.WHITE
 var jan := {"w": 1.0, "h": 1.2, "p": 0.95, "ven": true, "vid": 0}
 var ocup: Array = []    # [andar, Rect2] ocupado no piso (escada, móveis, passagem das portas)
 var quartos: Array = [] # [andar, Rect2, uso]
+var jan_ocup: Array = [] # [andar, Rect2] frente das janelas por dentro (móvel não tampa: dá para pular)
 var conta := {"predios": 0, "loot": 0, "portas": 0, "vidros": 0, "escadas": 0}
 # acabamento das casas (casa() liga "fino"; os outros prédios continuam como eram)
 var fino := false
@@ -84,6 +85,7 @@ func predio(kit, pb: Dictionary) -> void:
 	K.alvo = "pred"
 	ocup.clear()
 	quartos.clear()
+	jan_ocup.clear()
 	_estilo(String(b.est))
 	var tp := String(b.tipo)
 	match tp:
@@ -173,7 +175,7 @@ func _estilo(e: String) -> void:
 			mold = "madeira_escura"
 			laje_m = "terra_piso"
 			c_ext = ADOBE_T[rng.randi() % ADOBE_T.size()]
-			jan = {"w": 0.9, "h": 1.0, "p": 1.05, "ven": true, "vid": 0}
+			jan = {"w": 1.2, "h": 1.35, "p": 0.95, "ven": true, "vid": 0}
 		"reboco":
 			ext = "reboco"
 			inn = "reboco_int"
@@ -181,7 +183,7 @@ func _estilo(e: String) -> void:
 			teto = "reboco_int"
 			mold = "pintura"
 			c_ext = PASTEL[rng.randi() % PASTEL.size()]
-			jan = {"w": 1.1, "h": 1.3, "p": 0.9, "ven": true, "vid": 0}
+			jan = {"w": 1.2, "h": 1.4, "p": 0.9, "ven": true, "vid": 0}
 		"tijolo":
 			ext = "tijolo"
 			inn = "reboco_int"
@@ -189,7 +191,7 @@ func _estilo(e: String) -> void:
 			teto = "reboco_int"
 			mold = "concreto"
 			c_ext = Color(1, 1, 1) if rng.randf() < 0.6 else Color(0.92, 0.86, 0.82)
-			jan = {"w": 1.0, "h": 1.5, "p": 0.85, "ven": false, "vid": 0}
+			jan = {"w": 1.2, "h": 1.5, "p": 0.85, "ven": false, "vid": 0}
 		"madeira":
 			ext = "madeira"
 			inn = "madeira" if rng.randf() < 0.5 else "reboco_int"
@@ -197,7 +199,7 @@ func _estilo(e: String) -> void:
 			teto = "madeira"
 			mold = "madeira_escura"
 			c_ext = MADEIRA_T[rng.randi() % MADEIRA_T.size()]
-			jan = {"w": 1.0, "h": 1.2, "p": 0.95, "ven": rng.randf() < 0.5, "vid": 0}
+			jan = {"w": 1.2, "h": 1.35, "p": 0.9, "ven": rng.randf() < 0.5, "vid": 0}
 		"metal":
 			ext = "zinco"
 			inn = "zinco"
@@ -205,7 +207,7 @@ func _estilo(e: String) -> void:
 			teto = "zinco"
 			mold = "metal_escuro"
 			c_ext = Color(1, 1, 1) if rng.randf() < 0.5 else Color(0.9, 0.93, 0.95)
-			jan = {"w": 1.4, "h": 0.8, "p": 1.6, "ven": false, "vid": 1}
+			jan = {"w": 1.4, "h": 1.25, "p": 1.0, "ven": false, "vid": 1}
 		"concreto":
 			ext = "concreto" if rng.randf() < 0.6 else "bloco"
 			inn = "reboco_int"
@@ -213,7 +215,7 @@ func _estilo(e: String) -> void:
 			teto = "reboco_int"
 			mold = "metal"
 			c_ext = CONCRETO_T[rng.randi() % CONCRETO_T.size()]
-			jan = {"w": 1.4, "h": 1.2, "p": 1.0, "ven": false, "vid": 0}
+			jan = {"w": 1.4, "h": 1.35, "p": 0.95, "ven": false, "vid": 0}
 		_:
 			ext = "reboco"
 			c_ext = PASTEL[0]
@@ -363,6 +365,20 @@ func _abertura(ax: int, pc: float, o0: float, o1: float, yb: float, yt: float, e
 	var dp := esp + 0.04   # profundidade da moldura
 	var em := mold if tipo != "vitrine" else "metal_escuro"
 	var cm := c_mold
+	# passagem livre dos dois lados de portas e vãos de chão (nenhum móvel ou carga fica na frente)
+	var fl := floori((yb + 0.6) / AND)
+	var chao := float(v.get("b", 0.0)) < 0.3 and yt - yb > 1.8
+	if tipo == "porta" or tipo == "porta_in" or (tipo == "vao" and chao):
+		if ax == 0:
+			ocup.append([fl, Rect2(o0 - 0.35, pc - 1.4, (o1 - o0) + 0.7, 2.8)])
+		else:
+			ocup.append([fl, Rect2(pc - 1.4, o0 - 0.35, 2.8, (o1 - o0) + 0.7)])
+	elif (tipo == "janela" or tipo == "vitrine") and yt - yb > 0.9:
+		var jf := esp * 0.5 + 0.9
+		if ax == 0:
+			jan_ocup.append([fl, Rect2(o0 - 0.15, pc - jf, (o1 - o0) + 0.3, jf * 2.0)])
+		else:
+			jan_ocup.append([fl, Rect2(pc - jf, o0 - 0.15, jf * 2.0, (o1 - o0) + 0.3)])
 	if tipo == "vao" or tipo == "nada":
 		return
 	# moldura: batentes e verga (sem colisão)
@@ -412,10 +428,6 @@ func _moldura(ax: int, pc: float, o0: float, o1: float, yb: float, yt: float, dp
 	bx(_w6(m), _pp(ax, pc, o0, yt - fr, -h), _pp(ax, pc, o1, yt, h), false, c)
 	if baixo:
 		bx(_w6(m), _pp(ax, pc, o0, yb, -h), _pp(ax, pc, o1, yb + fr * 0.6, h), false, c)
-		# travessa no meio das janelas largas
-		if o1 - o0 > 1.15:
-			var mc := (o0 + o1) * 0.5
-			bx(_w6(m), _pp(ax, pc, mc - 0.03, yb, -0.04), _pp(ax, pc, mc + 0.03, yt, 0.04), false, c)
 
 ## posições das janelas numa parede: espaços livres entre os proibidos, distribuídas por igual
 static func vagas(a0: float, a1: float, proib: Array, larg: float, passo: float, folga := 0.5) -> Array:
@@ -1727,24 +1739,7 @@ func _guarnicao_janela(ax: int, pc: float, o0: float, o1: float, yb: float, yt: 
 			bx(_w6("concreto"), _pp(ax, pc, o0 - 0.12, yt, s * (fz - 0.01)), _pp(ax, pc, o1 + 0.12, yt + 0.2, s * (fz + 0.012)), false, c_verga, {"skip": sk})
 		"brise":
 			bx(_w6("concreto"), _pp(ax, pc, o0 - 0.15, yt + 0.06, s * (fz - 0.01)), _pp(ax, pc, o1 + 0.15, yt + 0.16, s * (fz + 0.42)), false, c_verga, {"skip": sk})
-	# travessas (cruz) no vidro
-	if bool(vari.cruz):
-		var ym := lerpf(yb, yt, 0.58)
-		bx(_w6(mold), _pp(ax, pc, o0, ym - 0.025, -0.035), _pp(ax, pc, o1, ym + 0.025, 0.035), false, c_mold)
-		if o1 - o0 <= 1.15:
-			var mc := (o0 + o1) * 0.5
-			bx(_w6(mold), _pp(ax, pc, mc - 0.025, yb, -0.035), _pp(ax, pc, mc + 0.025, yt, 0.035), false, c_mold)
-	# grade (banco): barras na boca de fora e a colisão fechando a janela
-	if bool(vari.grade) and yb < AND:
-		var nb := maxi(3, int((o1 - o0) / 0.13))
-		var cg := Color(0.22, 0.22, 0.22)
-		for k in range(1, nb):
-			var ab := lerpf(o0, o1, float(k) / nb)
-			bx(_w6("metal_escuro"), _pp(ax, pc, ab - 0.012, yb, s * (fz - 0.05)), _pp(ax, pc, ab + 0.012, yt, s * (fz - 0.026)), false, cg, {"skip": 16 | 32})
-		for yy in [yb + 0.12, yt - 0.12]:
-			bx(_w6("metal_escuro"), _pp(ax, pc, o0, yy - 0.02, s * (fz - 0.054)), _pp(ax, pc, o1, yy + 0.02, s * (fz - 0.022)), false, cg)
-		_col(Vector3(minf(_pp(ax, pc, o0, yb, s * (fz - 0.06)).x, _pp(ax, pc, o1, yt, s * (fz - 0.02)).x), yb, minf(_pp(ax, pc, o0, yb, s * (fz - 0.06)).z, _pp(ax, pc, o1, yt, s * (fz - 0.02)).z)),
-			Vector3(maxf(_pp(ax, pc, o0, yb, s * (fz - 0.06)).x, _pp(ax, pc, o1, yt, s * (fz - 0.02)).x), yt, maxf(_pp(ax, pc, o0, yb, s * (fz - 0.06)).z, _pp(ax, pc, o1, yt, s * (fz - 0.02)).z)))
+	# sem travessas nem grade: todas as janelas do deserto são de vidro inteiro e deixam pular (como na ilha)
 	# venezianas abertas na parede (lâminas pintadas)
 	if tipo == "janela" and bool(jan.ven) and v.get("ven", true):
 		var lw := (o1 - o0) * 0.5
@@ -1904,6 +1899,13 @@ func _livre(f: int, r: Rect2) -> bool:
 			return false
 	return true
 
+## longe da frente das janelas (por dentro): o jogador pula a janela e cai no chão livre
+func _longe_jan(f: int, r: Rect2) -> bool:
+	for o in jan_ocup:
+		if int(o[0]) == f and (o[1] as Rect2).intersects(r):
+			return false
+	return true
+
 func _mobilia() -> void:
 	K.alvo = "inte"
 	for q in quartos:
@@ -1938,43 +1940,56 @@ func _itens(uso: String, r: Rect2) -> Array:
 	var L := []
 	var area := r.size.x * r.size.y
 	match uso:
-		"casa", "fundo_casa":
+		"casa":
+			# quarto (cama com criado-mudo) ou sala (sofá), mesa com cadeiras e guarda-roupa
 			if rng.randf() < 0.6:
-				L.append(["cama", 1.0, 2.0, 0.55])
-			if rng.randf() < 0.7:
+				var cw := 1.4 if rng.randf() < 0.5 else 1.0
+				L.append(["cama", cw + 0.5, 2.0, 0.55, {"cri": 0.5}])
+				if rng.randf() < 0.3:
+					L.append(["sofa", 1.9, 0.85, 0.8])
+			else:
+				L.append(["sofa", 1.9, 0.85, 0.8])
+			if rng.randf() < 0.6:
 				L.append(["mesa", 1.4, 0.8, 0.76])
 			if rng.randf() < 0.6:
 				L.append(["armario", 1.1, 0.55, 1.9])
-			if rng.randf() < 0.5:
-				L.append(["sofa", 1.9, 0.85, 0.8])
-			if uso == "fundo_casa":
-				L.append(["balcao", minf(2.4, r.size.x * 0.4), 0.6, 0.92])
+		"fundo_casa":
+			# cozinha: balcão com pia, geladeira, fogão e mesa
+			L.append(["balcao", minf(2.4, r.size.x * 0.4), 0.6, 0.92, {"coz": true}])
+			if rng.randf() < 0.75:
+				L.append(["geladeira", 0.72, 0.7, 1.75])
+			if rng.randf() < 0.65:
+				L.append(["fogao", 0.6, 0.6, 0.85])
+			if rng.randf() < 0.7:
+				L.append(["mesa", 1.4, 0.8, 0.76])
+			if rng.randf() < 0.3:
+				L.append(["armario", 1.1, 0.55, 1.9])
 		"loja", "fundo_loja", "lanchonete", "fundo_lanchonete":
 			var ng := clampi(int(area / 14.0), 1, 4)
 			for i in ng:
 				L.append(["gondola", 2.2, 0.7, 1.5])
-			L.append(["balcao", 2.6, 0.7, 1.0])
+			L.append(["balcao", 2.6, 0.7, 1.0, {"caixa": true}])
 			if uso.ends_with("lanchonete"):
 				L.append(["mesa", 1.2, 0.8, 0.76])
 				L.append(["mesa", 1.2, 0.8, 0.76])
 		"escritorio", "fundo_escritorio", "estacao", "fundo_estacao":
-			L.append(["mesa", 1.6, 0.8, 0.76])
+			L.append(["mesa", 1.6, 0.8, 0.76, {"cad": 1, "pc": true}])
 			if rng.randf() < 0.7:
-				L.append(["mesa", 1.6, 0.8, 0.76])
+				L.append(["mesa", 1.6, 0.8, 0.76, {"cad": 1, "pc": true}])
 			L.append(["arquivo", 0.6, 0.6, 1.4])
 			if rng.randf() < 0.5:
 				L.append(["armario", 1.1, 0.55, 1.9])
 		"hotel", "fundo_hotel":
-			L.append(["cama", 1.4, 2.0, 0.55])
+			L.append(["cama", 1.9, 2.0, 0.55, {"cri": 0.5}])
 			if area > 14.0:
-				L.append(["cama", 1.0, 2.0, 0.55])
+				L.append(["cama", 1.5, 2.0, 0.55, {"cri": 0.5}])
 			L.append(["armario", 1.1, 0.55, 1.9])
 		"banco", "fundo_banco":
 			if uso == "fundo_banco":
 				L.append(["cofre", 1.6, 1.0, 2.0])
 			else:
 				L.append(["balcao", minf(5.0, r.size.x - 1.0), 0.7, 1.1])
-				L.append(["mesa", 1.4, 0.8, 0.76])
+				L.append(["mesa", 1.4, 0.8, 0.76, {"cad": 1, "pc": true}])
 		"quartel", "fundo_quartel":
 			var nb := clampi(int(r.size.x / 1.5), 1, 8)
 			for i in nb:
@@ -1987,115 +2002,562 @@ func _itens(uso: String, r: Rect2) -> Array:
 			L.append(["barril", 0.7, 0.7, 0.95])
 	return L
 
-## põe um móvel encostado numa parede do cômodo (tenta lugares até caber)
+## põe um móvel encostado numa parede do cômodo (tenta lugares até caber): fora da passagem das portas, longe da
+## frente das janelas (dá para pular por dentro) e dos outros móveis; a mesa conta as cadeiras em volta dela
 func _poe(f: int, r: Rect2, y: float, it: Array) -> void:
 	var tp: String = it[0]
 	var lw: float = it[1]
 	var fd: float = it[2]
 	var h: float = it[3]
-	for tent in 18:
+	var ex: Dictionary = it[4] if it.size() > 4 else {}
+	var cad := MOV_CAD if tp == "mesa" else 0.0
+	for tent in 30:
 		var lado := rng.randi() % 4
-		var gw := lw
-		var gd := fd
+		var meio := (tp == "mesa" or tp == "caixas" or tp == "barril") and rng.randf() < 0.5
+		# retângulo total (móvel + cadeiras): tw em x, td em z
+		var fundo := fd + cad * (2.0 if meio else 1.0)
+		var tw := lw if lado < 2 else fundo
+		var td := fundo if lado < 2 else lw
 		var cx := 0.0
 		var cz := 0.0
-		match lado:
-			0:
-				cx = rng.randf_range(r.position.x + gw * 0.5 + 0.05, r.end.x - gw * 0.5 - 0.05)
-				cz = r.position.y + gd * 0.5 + 0.05
-			1:
-				cx = rng.randf_range(r.position.x + gw * 0.5 + 0.05, r.end.x - gw * 0.5 - 0.05)
-				cz = r.end.y - gd * 0.5 - 0.05
-			2:
-				gw = fd
-				gd = lw
-				cx = r.position.x + gw * 0.5 + 0.05
-				cz = rng.randf_range(r.position.y + gd * 0.5 + 0.05, r.end.y - gd * 0.5 - 0.05)
-			3:
-				gw = fd
-				gd = lw
-				cx = r.end.x - gw * 0.5 - 0.05
-				cz = rng.randf_range(r.position.y + gd * 0.5 + 0.05, r.end.y - gd * 0.5 - 0.05)
-		if tp == "mesa" or tp == "caixas" or tp == "barril":
-			# mesa no meio também
-			if rng.randf() < 0.5:
-				cx = rng.randf_range(r.position.x + gw * 0.5 + 0.6, r.end.x - gw * 0.5 - 0.6) if r.size.x > gw + 1.3 else cx
-				cz = rng.randf_range(r.position.y + gd * 0.5 + 0.6, r.end.y - gd * 0.5 - 0.6) if r.size.y > gd + 1.3 else cz
-		var rr := Rect2(cx - gw * 0.5, cz - gd * 0.5, gw, gd)
-		if rr.position.x < r.position.x - 0.01 or rr.end.x > r.end.x + 0.01 or rr.position.y < r.position.y - 0.01 or rr.end.y > r.end.y + 0.01:
-			continue
-		if not _livre(f, rr.grow(0.15)):
-			continue
-		ocup.append([f, rr.grow(0.25)])
-		_movel(tp, Vector3(cx, y, cz), Vector2(gw, gd), h, lado)
-		return
-
-func _movel(tp: String, c: Vector3, s: Vector2, h: float, lado: int) -> void:
-	var lo := Vector3(c.x - s.x * 0.5, c.y, c.z - s.y * 0.5)
-	var hi := Vector3(c.x + s.x * 0.5, c.y + h, c.z + s.y * 0.5)
-	match tp:
-		"mesa":
-			bx(_w6("piso_madeira"), Vector3(lo.x, hi.y - 0.05, lo.z), hi, false, Color(0.8, 0.66, 0.5))
-			for dx in [0.06, s.x - 0.12]:
-				for dz in [0.06, s.y - 0.12]:
-					bx(_w6("madeira_escura"), Vector3(lo.x + dx, lo.y, lo.z + dz), Vector3(lo.x + dx + 0.06, hi.y - 0.05, lo.z + dz + 0.06), false)
-			_col(lo, hi)
-			# cadeiras
-			for sg in [-1.0, 1.0]:
-				var cc := Vector3(c.x + sg * (s.x * 0.5 + 0.3), c.y, c.z) if s.x < s.y else Vector3(c.x, c.y, c.z + sg * (s.y * 0.5 + 0.3))
-				bx(_w6("madeira_escura"), cc + Vector3(-0.22, 0.42, -0.22), cc + Vector3(0.22, 0.47, 0.22), false)
-				bx(_w6("madeira_escura"), cc + Vector3(-0.2, 0.0, -0.2), cc + Vector3(-0.15, 0.42, -0.15), false)
-				bx(_w6("madeira_escura"), cc + Vector3(0.15, 0.0, 0.15), cc + Vector3(0.2, 0.42, 0.2), false)
-				bx(_w6("madeira_escura"), cc + Vector3(-0.2, 0.0, 0.15), cc + Vector3(-0.15, 0.42, 0.2), false)
-				bx(_w6("madeira_escura"), cc + Vector3(0.15, 0.0, -0.2), cc + Vector3(0.2, 0.42, -0.15), false)
-		"cama", "beliche":
-			bx(_w6("madeira_escura"), lo, Vector3(hi.x, lo.y + 0.32, hi.z), true)
-			bx(_w6("tecido"), Vector3(lo.x + 0.04, lo.y + 0.32, lo.z + 0.04), Vector3(hi.x - 0.04, lo.y + 0.52, hi.z - 0.04), false, Color(0.82, 0.84, 0.88) if tp == "cama" else Color(0.5, 0.54, 0.42))
-			if tp == "beliche":
-				bx(_w6("metal_escuro"), Vector3(lo.x, lo.y + 1.2, lo.z), Vector3(hi.x, lo.y + 1.32, hi.z), true)
-				bx(_w6("tecido"), Vector3(lo.x + 0.04, lo.y + 1.32, lo.z + 0.04), Vector3(hi.x - 0.04, lo.y + 1.48, hi.z - 0.04), false, Color(0.5, 0.54, 0.42))
-				for dx in [0.0, s.x - 0.05]:
-					for dz in [0.0, s.y - 0.05]:
-						bx(_w6("metal_escuro"), Vector3(lo.x + dx, lo.y, lo.z + dz), Vector3(lo.x + dx + 0.05, lo.y + 1.7, lo.z + dz + 0.05), false)
-		"armario", "arquivo", "cofre":
-			var m := "madeira" if tp == "armario" else "metal"
-			var cc := Color(0.7, 0.6, 0.5) if tp == "armario" else (Color(0.45, 0.5, 0.48) if tp == "arquivo" else Color(0.3, 0.32, 0.34))
-			bx(_w6(m), lo, hi, true, cc)
-		"sofa":
-			bx(_w6("tecido"), lo, Vector3(hi.x, lo.y + 0.45, hi.z), true, Color(0.55, 0.36, 0.3))
-			var enc := 0.22
+		if meio:
+			if r.size.x < tw + 1.3 or r.size.y < td + 1.3:
+				continue
+			cx = rng.randf_range(r.position.x + tw * 0.5 + 0.6, r.end.x - tw * 0.5 - 0.6)
+			cz = rng.randf_range(r.position.y + td * 0.5 + 0.6, r.end.y - td * 0.5 - 0.6)
+		else:
 			match lado:
 				0:
-					bx(_w6("tecido"), lo, Vector3(hi.x, hi.y, lo.z + enc), false, Color(0.5, 0.33, 0.28))
+					cx = rng.randf_range(r.position.x + tw * 0.5 + 0.05, r.end.x - tw * 0.5 - 0.05)
+					cz = r.position.y + td * 0.5 + 0.05
 				1:
-					bx(_w6("tecido"), Vector3(lo.x, lo.y, hi.z - enc), hi, false, Color(0.5, 0.33, 0.28))
+					cx = rng.randf_range(r.position.x + tw * 0.5 + 0.05, r.end.x - tw * 0.5 - 0.05)
+					cz = r.end.y - td * 0.5 - 0.05
 				2:
-					bx(_w6("tecido"), lo, Vector3(lo.x + enc, hi.y, hi.z), false, Color(0.5, 0.33, 0.28))
+					cx = r.position.x + tw * 0.5 + 0.05
+					cz = rng.randf_range(r.position.y + td * 0.5 + 0.05, r.end.y - td * 0.5 - 0.05)
 				3:
-					bx(_w6("tecido"), Vector3(hi.x - enc, lo.y, lo.z), hi, false, Color(0.5, 0.33, 0.28))
+					cx = r.end.x - tw * 0.5 - 0.05
+					cz = rng.randf_range(r.position.y + td * 0.5 + 0.05, r.end.y - td * 0.5 - 0.05)
+		var rr := Rect2(cx - tw * 0.5, cz - td * 0.5, tw, td)
+		if rr.position.x < r.position.x - 0.01 or rr.end.x > r.end.x + 0.01 or rr.position.y < r.position.y - 0.01 or rr.end.y > r.end.y + 0.01:
+			continue
+		if not _livre(f, rr.grow(0.15)) or not _longe_jan(f, rr):
+			continue
+		ocup.append([f, rr.grow(0.25)])
+		# o móvel em si (sem a faixa das cadeiras): encostado na parede, cadeiras do lado de dentro
+		var mc := Vector3(cx, y, cz)
+		var ms := Vector2(lw, fd) if lado < 2 else Vector2(fd, lw)
+		var ml := lado
+		if meio:
+			ml = 4 if lado < 2 else 5
+		elif cad > 0.0:
+			match lado:
+				0:
+					mc.z -= cad * 0.5
+				1:
+					mc.z += cad * 0.5
+				2:
+					mc.x -= cad * 0.5
+				3:
+					mc.x += cad * 0.5
+		_movel(tp, mc, ms, h, ml, ex)
+		return
+
+# ---------------------------------------------------------------- móveis
+## faixa das cadeiras em volta da mesa (m)
+const MOV_CAD := 0.55
+## madeira dos móveis (multiplica a textura)
+const MOV_MAD := [Color(1.0, 0.96, 0.9), Color(0.82, 0.7, 0.58), Color(0.66, 0.5, 0.38), Color(1.05, 0.9, 0.72), Color(0.92, 0.86, 0.8)]
+## cobertores
+const MOV_COB := [Color(0.62, 0.2, 0.22), Color(0.22, 0.32, 0.55), Color(0.42, 0.5, 0.3), Color(0.86, 0.64, 0.26), Color(0.2, 0.5, 0.5),
+	Color(0.84, 0.76, 0.64), Color(0.55, 0.36, 0.56)]
+## tecidos do sofá
+const MOV_SOFA := [Color(0.52, 0.33, 0.24), Color(0.34, 0.48, 0.36), Color(0.4, 0.47, 0.57), Color(0.78, 0.6, 0.3), Color(0.58, 0.24, 0.26),
+	Color(0.8, 0.73, 0.62), Color(0.3, 0.3, 0.33)]
+
+var rmov := RandomNumberGenerator.new()   # cores e enfeites dos móveis (não mexe no rng do prédio)
+var _mo := Vector3.ZERO                   # referencial do móvel: meio da beirada encostada na parede, no chão
+var _mu := Vector3(1, 0, 0)               # ao longo da parede
+var _mv := Vector3(0, 0, 1)               # saindo da parede (para dentro do cômodo)
+
+## monta o referencial do móvel e devolve (largura ao longo da parede, fundo)
+## lado: 0..3 encostado na parede z-, z+, x-, x+; 4 = no meio (comprido em x), 5 = no meio (comprido em z)
+func _mref(c: Vector3, s: Vector2, lado: int) -> Vector2:
+	match lado:
+		1:
+			_mo = Vector3(c.x, c.y, c.z + s.y * 0.5)
+			_mu = Vector3(-1, 0, 0)
+			_mv = Vector3(0, 0, -1)
+			return Vector2(s.x, s.y)
+		2, 5:
+			_mo = Vector3(c.x - s.x * 0.5, c.y, c.z)
+			_mu = Vector3(0, 0, -1)
+			_mv = Vector3(1, 0, 0)
+			return Vector2(s.y, s.x)
+		3:
+			_mo = Vector3(c.x + s.x * 0.5, c.y, c.z)
+			_mu = Vector3(0, 0, 1)
+			_mv = Vector3(-1, 0, 0)
+			return Vector2(s.y, s.x)
+	_mo = Vector3(c.x, c.y, c.z - s.y * 0.5)
+	_mu = Vector3(1, 0, 0)
+	_mv = Vector3(0, 0, 1)
+	return Vector2(s.x, s.y)
+
+## ponto do móvel: u ao longo da parede, y para cima, v saindo da parede
+func _mp(u: float, y: float, v: float) -> Vector3:
+	return _mo + _mu * u + Vector3(0, y, 0) + _mv * v
+
+## caixa do móvel com os cantos no referencial (x = u, y, z = v); skip = faces que não aparecem (32 = a de baixo)
+func _mb(m: String, a: Vector3, z: Vector3, cor := Color.WHITE, skip := 0) -> void:
+	var p := _mp(a.x, a.y, a.z)
+	var q := _mp(z.x, z.y, z.z)
+	if skip != 0:
+		bx(_w6(m), p, q, false, cor, {"skip": skip})
+	else:
+		bx(_w6(m), p, q, false, cor)
+
+## caixa macia do móvel (quinas chanfradas; a face de baixo só com fundo = true)
+func _mbs(m: String, a: Vector3, z: Vector3, bev: float, cor := Color.WHITE, fundo := false) -> void:
+	_cxb(m, _mp(a.x, a.y, a.z), _mp(z.x, z.y, z.z), bev, cor, fundo)
+
+## colisão no referencial do móvel
+func _mcol(a: Vector3, z: Vector3) -> void:
+	_col(_mp(a.x, a.y, a.z), _mp(z.x, z.y, z.z))
+
+## caixa macia: quinas de cima e em pé chanfradas, normais suaves (30 triângulos; +6 com a face de baixo)
+func _cxb(m: String, a: Vector3, z: Vector3, bev: float, cor := Color.WHITE, fundo := false) -> void:
+	var lo := Vector3(minf(a.x, z.x), minf(a.y, z.y), minf(a.z, z.z))
+	var hi := Vector3(maxf(a.x, z.x), maxf(a.y, z.y), maxf(a.z, z.z))
+	var s := hi - lo
+	var e := minf(bev, minf(s.x, minf(s.y, s.z)) * 0.45)
+	if e < 0.004:
+		if fundo:
+			bx(_w6(m), lo, hi, false, cor)
+		else:
+			bx(_w6(m), lo, hi, false, cor, {"skip": 32})
+		return
+	var x0 := lo.x
+	var x1 := hi.x
+	var y0 := lo.y
+	var y1 := hi.y
+	var z0 := lo.z
+	var z1 := hi.z
+	var ye := y1 - e
+	var X := Vector3(1, 0, 0)
+	var Y := Vector3(0, 1, 0)
+	var Z := Vector3(0, 0, 1)
+	# laterais e topo
+	_qs(m, [Vector3(x1, y0, z0 + e), Vector3(x1, y0, z1 - e), Vector3(x1, ye, z1 - e), Vector3(x1, ye, z0 + e)], [X, X, X, X], cor)
+	_qs(m, [Vector3(x0, y0, z0 + e), Vector3(x0, y0, z1 - e), Vector3(x0, ye, z1 - e), Vector3(x0, ye, z0 + e)], [-X, -X, -X, -X], cor)
+	_qs(m, [Vector3(x0 + e, y0, z1), Vector3(x1 - e, y0, z1), Vector3(x1 - e, ye, z1), Vector3(x0 + e, ye, z1)], [Z, Z, Z, Z], cor)
+	_qs(m, [Vector3(x0 + e, y0, z0), Vector3(x1 - e, y0, z0), Vector3(x1 - e, ye, z0), Vector3(x0 + e, ye, z0)], [-Z, -Z, -Z, -Z], cor)
+	_qs(m, [Vector3(x0 + e, y1, z0 + e), Vector3(x1 - e, y1, z0 + e), Vector3(x1 - e, y1, z1 - e), Vector3(x0 + e, y1, z1 - e)], [Y, Y, Y, Y], cor)
+	# chanfros de cima
+	_qs(m, [Vector3(x1 - e, y1, z0 + e), Vector3(x1 - e, y1, z1 - e), Vector3(x1, ye, z1 - e), Vector3(x1, ye, z0 + e)], [Y, Y, X, X], cor)
+	_qs(m, [Vector3(x0 + e, y1, z0 + e), Vector3(x0 + e, y1, z1 - e), Vector3(x0, ye, z1 - e), Vector3(x0, ye, z0 + e)], [Y, Y, -X, -X], cor)
+	_qs(m, [Vector3(x0 + e, y1, z1 - e), Vector3(x1 - e, y1, z1 - e), Vector3(x1 - e, ye, z1), Vector3(x0 + e, ye, z1)], [Y, Y, Z, Z], cor)
+	_qs(m, [Vector3(x0 + e, y1, z0 + e), Vector3(x1 - e, y1, z0 + e), Vector3(x1 - e, ye, z0), Vector3(x0 + e, ye, z0)], [Y, Y, -Z, -Z], cor)
+	# quinas em pé e cantos de cima
+	for sx: float in [-1.0, 1.0]:
+		for sz: float in [-1.0, 1.0]:
+			var xf := x1 if sx > 0.0 else x0
+			var zf := z1 if sz > 0.0 else z0
+			var xi := xf - sx * e
+			var zi := zf - sz * e
+			var NX := X * sx
+			var NZ := Z * sz
+			_qs(m, [Vector3(xf, y0, zi), Vector3(xf, ye, zi), Vector3(xi, ye, zf), Vector3(xi, y0, zf)], [NX, NX, NZ, NZ], cor)
+			_qs(m, [Vector3(xi, y1, zi), Vector3(xf, ye, zi), Vector3(xi, ye, zf)], [Y, NX, NZ], cor)
+	if fundo:
+		_qs(m, [Vector3(x0 + e, y0, z0), Vector3(x1 - e, y0, z0), Vector3(x1 - e, y0, z1), Vector3(x0 + e, y0, z1)], [-Y, -Y, -Y, -Y], cor)
+		_qs(m, [Vector3(x0, y0, z0 + e), Vector3(x0 + e, y0, z0 + e), Vector3(x0 + e, y0, z1 - e), Vector3(x0, y0, z1 - e)], [-Y, -Y, -Y, -Y], cor)
+		_qs(m, [Vector3(x1 - e, y0, z0 + e), Vector3(x1, y0, z0 + e), Vector3(x1, y0, z1 - e), Vector3(x1 - e, y0, z1 - e)], [-Y, -Y, -Y, -Y], cor)
+
+## quadrilátero (ou triângulo) local com uma normal em cada canto, UV pelo mundo
+func _qs(m: String, pts: Array, nrm: Array, cor: Color) -> void:
+	var W := []
+	var N := []
+	var U := []
+	var na := Vector3.ZERO
+	for q in nrm:
+		na += q as Vector3
+	var nw := (T.basis * na).normalized()
+	for i in pts.size():
+		var p: Vector3 = T * (pts[i] as Vector3)
+		W.append(p)
+		N.append((T.basis * (nrm[i] as Vector3)).normalized())
+		U.append(K.uvw(m, p, nw))
+	if pts.size() == 4:
+		K.quad_n(m, W, N, U, cor)
+	else:
+		K.tri_n(m, W, N, U, cor)
+
+func _movel(tp: String, c: Vector3, s: Vector2, h: float, lado: int, ex := {}) -> void:
+	rmov.seed = int(b.seed) * 31 + int(round(c.x * 10.0)) * 7349 + int(round(c.z * 10.0)) * 1931 + int(round(c.y * 10.0)) * 17
+	var WD := _mref(c, s, lado)
+	var W := WD.x
+	var D := WD.y
+	match tp:
+		"mesa":
+			_m_mesa(W, D, h, lado, ex)
+		"cama":
+			_m_cama(W, D, ex)
+		"beliche":
+			_m_beliche(W, D, h)
+		"armario":
+			_m_armario(W, D, h)
+		"arquivo":
+			_m_arquivo(W, D, h)
+		"cofre":
+			_m_cofre(W, D, h)
+		"sofa":
+			_m_sofa(W, D, h)
 		"balcao":
-			bx(["madeira", "madeira", "madeira", "madeira", "pintura", "madeira"], lo, hi, true, Color(0.75, 0.62, 0.5))
+			_m_balcao(W, D, h, ex)
 		"gondola":
-			bx(_w6("metal"), lo, Vector3(hi.x, lo.y + 0.1, hi.z), true, Color(0.7, 0.7, 0.68))
-			bx(_w6("metal"), Vector3(c.x - 0.04, lo.y, lo.z) if s.x < s.y else Vector3(lo.x, lo.y, c.z - 0.04), Vector3(c.x + 0.04, hi.y, hi.z) if s.x < s.y else Vector3(hi.x, hi.y, c.z + 0.04), true, Color(0.75, 0.76, 0.74))
-			for yy in [0.45, 0.9, 1.35]:
-				bx(_w6("metal"), Vector3(lo.x, lo.y + yy, lo.z), Vector3(hi.x, lo.y + yy + 0.04, hi.z), false, Color(0.8, 0.8, 0.78))
-				# produtos (caixinhas coloridas)
-				var nprod := int(maxf(s.x, s.y) / 0.35)
-				for i in nprod:
-					var t := (i + 0.5) / nprod
-					var pc := Vector3(lerpf(lo.x, hi.x, t), lo.y + yy + 0.04, c.z) if s.x >= s.y else Vector3(c.x, lo.y + yy + 0.04, lerpf(lo.z, hi.z, t))
-					var cor := Color.from_hsv(rng.randf(), 0.55, 0.8)
-					var sz := Vector3(0.22, rng.randf_range(0.18, 0.32), 0.5) if s.x >= s.y else Vector3(0.5, rng.randf_range(0.18, 0.32), 0.22)
-					bx(_w6("plastico"), pc - Vector3(sz.x * 0.5, 0, sz.z * 0.5), pc + Vector3(sz.x * 0.5, sz.y, sz.z * 0.5), false, cor)
+			_m_gondola(W, D, h)
+		"geladeira":
+			_m_geladeira(W, D, h)
+		"fogao":
+			_m_fogao(W, D, h)
 		"caixas":
-			var nstack := 1 + rng.randi() % 2
-			for k in nstack:
-				var off := Vector3(rng.randf_range(-0.08, 0.08), k * 1.0, rng.randf_range(-0.08, 0.08))
-				bx(_w6("madeira"), lo + off, Vector3(hi.x, lo.y + 1.0, hi.z) + off, true, Color(0.85, 0.72, 0.55))
+			# caixotes de madeira empilhados (textura de caixote), um pouco tortos
+			var tam := minf(s.x, s.y)
+			var yb := 0.0
+			for k in 1 + rmov.randi() % 2:
+				var sz := tam * (1.0 if k == 0 else rmov.randf_range(0.7, 0.85))
+				var hh := minf(sz * rmov.randf_range(0.8, 1.0), 1.0)
+				_gcaixote(Vector3(c.x + rmov.randf_range(-0.05, 0.05), c.y + yb, c.z + rmov.randf_range(-0.05, 0.05)), rmov.randf_range(-0.2, 0.2), Vector3(sz, hh, sz), rmov.randi() % 6)
+				yb += hh
 		"barril":
-			K.cilindro("ferrugem", P(c), 0.32, 0.95, 10, Color(0.8, 0.5, 0.35))
+			var cb: Color = [Color(0.8, 0.5, 0.35), Color(0.55, 0.6, 0.62), Color(0.7, 0.42, 0.3)][rmov.randi() % 3]
+			K.cilindro("ferrugem", P(c), 0.32, 0.95, 10, cb)
+			for yy: float in [0.3, 0.64]:
+				K.cilindro("ferrugem", P(c + Vector3(0, yy, 0)), 0.335, 0.035, 10, cb.darkened(0.25), false)
 			_col(c + Vector3(-0.3, 0, -0.3), c + Vector3(0.3, 0.95, 0.3))
+
+## mesa com tampo, saia e pés; cadeiras com encosto do lado de dentro (ou dos dois lados, no meio do cômodo)
+func _m_mesa(W: float, D: float, h: float, lado: int, ex: Dictionary) -> void:
+	var hw := W * 0.5
+	var mad: Color = MOV_MAD[rmov.randi() % MOV_MAD.size()]
+	var e := 0.05
+	_mb("piso_madeira", Vector3(-hw, h - 0.04, 0.0), Vector3(hw, h, D), mad.lightened(0.1))
+	# saia embaixo do tampo
+	_mb("madeira", Vector3(-hw + e, h - 0.13, e), Vector3(hw - e, h - 0.04, e + 0.025), mad, 48)
+	_mb("madeira", Vector3(-hw + e, h - 0.13, D - e - 0.025), Vector3(hw - e, h - 0.04, D - e), mad, 48)
+	_mb("madeira", Vector3(-hw + e, h - 0.13, e + 0.025), Vector3(-hw + e + 0.025, h - 0.04, D - e - 0.025), mad, 48)
+	_mb("madeira", Vector3(hw - e - 0.025, h - 0.13, e + 0.025), Vector3(hw - e, h - 0.04, D - e - 0.025), mad, 48)
+	# pés
+	for su: float in [-1.0, 1.0]:
+		for pv: float in [e + 0.03, D - e - 0.03]:
+			var pu := su * (hw - e - 0.03)
+			_mb("madeira", Vector3(pu - 0.03, 0.0, pv - 0.03), Vector3(pu + 0.03, h - 0.04, pv + 0.03), mad.darkened(0.12), 48)
+	_mcol(Vector3(-hw, 0.0, 0.0), Vector3(hw, h, D))
+	# cadeiras
+	var nc: int = int(ex.get("cad", 2 if W >= 1.3 else 1))
+	var cc: Color = mad if rmov.randf() < 0.6 else MOV_MAD[rmov.randi() % MOV_MAD.size()]
+	for sl: float in ([1.0] if lado < 4 else [1.0, -1.0]):
+		for i in nc:
+			var cu := 0.0 if nc == 1 else (W * 0.25 if i == 0 else -W * 0.25)
+			var sai := rmov.randf_range(0.0, 0.1)
+			if sl > 0.0:
+				_cadeira(cu + rmov.randf_range(-0.04, 0.04), D - 0.06 + sai, 1.0, cc)
+			else:
+				_cadeira(cu + rmov.randf_range(-0.04, 0.04), 0.06 - sai, -1.0, cc)
+	# em cima: computador (escritório) ou uma fruteira
+	if ex.get("pc", false):
+		var mu := rmov.randf_range(-hw * 0.3, hw * 0.3)
+		var pr := Color(0.16, 0.16, 0.18)
+		_mb("plastico", Vector3(mu - 0.12, h, 0.12), Vector3(mu + 0.12, h + 0.015, 0.3), pr, 32)
+		_mb("plastico", Vector3(mu - 0.025, h + 0.015, 0.16), Vector3(mu + 0.025, h + 0.2, 0.19), pr, 32)
+		var tv := Color(0.16, 0.2, 0.26)
+		var cols := [pr, pr, pr, pr, pr, pr]
+		cols[_face_de(_mv)] = tv
+		var p := _mp(mu - 0.27, h + 0.12, 0.19)
+		var q := _mp(mu + 0.27, h + 0.45, 0.23)
+		bx(_w6("plastico"), p, q, false, Color.WHITE, {"cols": cols})
+		_mb("plastico", Vector3(mu - 0.22, h, 0.36), Vector3(mu + 0.22, h + 0.02, 0.5), Color(0.2, 0.2, 0.22), 32)
+	elif rmov.randf() < 0.45:
+		var fp := _mp(rmov.randf_range(-hw * 0.4, hw * 0.4), h, D * 0.5)
+		K.cilindro("plastico", P(fp), 0.1, 0.06, 8, Color(0.9, 0.88, 0.82), false, 0.14)
+		for k in 3:
+			var ang := TAU * k / 3.0 + rmov.randf()
+			var fc: Color = [Color(0.85, 0.2, 0.12), Color(0.95, 0.75, 0.15), Color(0.4, 0.7, 0.2)][k]
+			bx(_w6("plastico"), fp + Vector3(cos(ang) * 0.05 - 0.03, 0.04, sin(ang) * 0.05 - 0.03), fp + Vector3(cos(ang) * 0.05 + 0.03, 0.1, sin(ang) * 0.05 + 0.03), false, fc)
+
+## índice da face da caixa (ordem do kit: +x, -x, +z, -z, +y, -y) que olha para a direção local d
+func _face_de(d: Vector3) -> int:
+	if absf(d.x) > 0.5:
+		return 0 if d.x > 0.0 else 1
+	if absf(d.z) > 0.5:
+		return 2 if d.z > 0.0 else 3
+	return 4 if d.y > 0.0 else 5
+
+## cadeira de madeira: assento, pés e encosto com duas réguas; v0 = beirada da mesa, sg = para que lado sai
+func _cadeira(u: float, v0: float, sg: float, cor: Color) -> void:
+	var a := v0 + sg * 0.02
+	var z := v0 + sg * 0.44
+	var hs := 0.46
+	var t := 0.035
+	var pe := cor.darkened(0.15)
+	_mb("madeira", Vector3(u - 0.21, hs - 0.045, minf(a, z)), Vector3(u + 0.21, hs, maxf(a, z)), cor)
+	for su: float in [-1.0, 1.0]:
+		var pu := u + su * (0.21 - t * 0.5 - 0.012)
+		var vf := a + sg * (t * 0.5 + 0.012)
+		_mb("madeira", Vector3(pu - t * 0.5, 0.0, vf - t * 0.5), Vector3(pu + t * 0.5, hs - 0.045, vf + t * 0.5), pe, 48)
+		var vt := z - sg * (t * 0.5 + 0.012)
+		_mb("madeira", Vector3(pu - t * 0.5, 0.0, vt - t * 0.5), Vector3(pu + t * 0.5, 0.94, vt + t * 0.5), pe, 32)
+	var vr := z - sg * (t * 0.5 + 0.012)
+	_mb("madeira", Vector3(u - 0.19, 0.62, vr - 0.012), Vector3(u + 0.19, 0.69, vr + 0.012), cor)
+	_mb("madeira", Vector3(u - 0.19, 0.8, vr - 0.012), Vector3(u + 0.19, 0.91, vr + 0.012), cor)
+
+## cama: cabeceira com postes, pés, laterais, colchão, cobertor com o lençol dobrado, travesseiros e criado-mudo
+func _m_cama(W: float, D: float, ex: Dictionary) -> void:
+	var cri: float = float(ex.get("cri", 0.0))
+	var lc := -1.0 if rmov.randf() < 0.5 else 1.0
+	var bw := W - cri
+	var u0 := -W * 0.5 + (cri if lc < 0.0 else 0.0)
+	var u1 := u0 + bw
+	var mad: Color = MOV_MAD[rmov.randi() % MOV_MAD.size()]
+	var cob: Color = MOV_COB[rmov.randi() % MOV_COB.size()]
+	var bco := Color(0.95, 0.94, 0.9)
+	var pe := mad.darkened(0.1)
+	# cabeceira: dois postes, painel e travessa
+	_mb("madeira", Vector3(u0, 0.0, 0.0), Vector3(u0 + 0.06, 1.0, 0.06), pe, 32)
+	_mb("madeira", Vector3(u1 - 0.06, 0.0, 0.0), Vector3(u1, 1.0, 0.06), pe, 32)
+	_mb("madeira", Vector3(u0 + 0.06, 0.3, 0.01), Vector3(u1 - 0.06, 0.9, 0.05), mad, 0)
+	_mbs("madeira", Vector3(u0 - 0.01, 0.9, -0.005), Vector3(u1 + 0.01, 0.97, 0.07), 0.015, pe, true)
+	# pés da cama e painel dos pés
+	_mb("madeira", Vector3(u0, 0.0, D - 0.06), Vector3(u0 + 0.06, 0.56, D), pe, 32)
+	_mb("madeira", Vector3(u1 - 0.06, 0.0, D - 0.06), Vector3(u1, 0.56, D), pe, 32)
+	_mb("madeira", Vector3(u0 + 0.06, 0.18, D - 0.05), Vector3(u1 - 0.06, 0.5, D - 0.015), mad, 0)
+	# laterais
+	_mb("madeira", Vector3(u0 + 0.005, 0.18, 0.06), Vector3(u0 + 0.045, 0.34, D - 0.06), pe, 0)
+	_mb("madeira", Vector3(u1 - 0.045, 0.18, 0.06), Vector3(u1 - 0.005, 0.34, D - 0.06), pe, 0)
+	# colchão, cobertor (cai um pouco pelos lados) e lençol dobrado por cima
+	_mbs("tecido", Vector3(u0 + 0.05, 0.3, 0.06), Vector3(u1 - 0.05, 0.5, D - 0.06), 0.04, bco, true)
+	_mbs("tecido", Vector3(u0 + 0.035, 0.34, 0.66), Vector3(u1 - 0.035, 0.525, D - 0.045), 0.035, cob)
+	_mbs("tecido", Vector3(u0 + 0.04, 0.5, 0.6), Vector3(u1 - 0.04, 0.545, 0.78), 0.02, bco.darkened(0.03))
+	# travesseiros
+	var np := 2 if bw >= 1.3 else 1
+	var pw := (bw - 0.22 - 0.06 * (np - 1)) / np
+	for i in np:
+		var pu := u0 + 0.11 + i * (pw + 0.06)
+		_mbs("tecido", Vector3(pu, 0.49, 0.1), Vector3(pu + pw, 0.62, 0.46), 0.055, bco.lightened(0.03))
+	_mcol(Vector3(u0, 0.0, 0.0), Vector3(u1, 0.5, D))
+	_mcol(Vector3(u0, 0.5, 0.0), Vector3(u1, 0.97, 0.07))
+	# criado-mudo com gaveta e abajur
+	if cri > 0.3:
+		var c0 := -W * 0.5 + 0.03 if lc < 0.0 else u1 + 0.05
+		var c1 := c0 + cri - 0.08
+		_mb("madeira", Vector3(c0, 0.06, 0.0), Vector3(c1, 0.52, 0.4), mad, 32)
+		_mb("madeira_escura", Vector3(c0 + 0.03, 0.0, 0.03), Vector3(c1 - 0.03, 0.06, 0.37), pe.darkened(0.3), 48)
+		_mbs("madeira", Vector3(c0 - 0.015, 0.52, -0.005), Vector3(c1 + 0.015, 0.56, 0.42), 0.012, pe, true)
+		_mb("madeira", Vector3(c0 + 0.03, 0.3, 0.4), Vector3(c1 - 0.03, 0.48, 0.415), mad.lightened(0.06))
+		_mb("metal", Vector3((c0 + c1) * 0.5 - 0.04, 0.38, 0.415), Vector3((c0 + c1) * 0.5 + 0.04, 0.4, 0.43), Color(0.8, 0.72, 0.5))
+		var lb := _mp((c0 + c1) * 0.5, 0.56, 0.2)
+		K.cilindro("plastico", P(lb), 0.06, 0.03, 8, Color(0.3, 0.28, 0.26))
+		K.tubo("metal", P(lb + Vector3(0, 0.03, 0)), P(lb + Vector3(0, 0.24, 0)), 0.01, 5, Color(0.75, 0.7, 0.55), false)
+		K.cilindro("tecido", P(lb + Vector3(0, 0.2, 0)), 0.12, 0.15, 10, Color(0.96, 0.9, 0.76), false, 0.075)
+		_mcol(Vector3(c0, 0.0, 0.0), Vector3(c1, 0.56, 0.42))
+
+## beliche de ferro: postes, dois estrados com colchão, cobertor verde e travesseiro, escada nos pés
+func _m_beliche(W: float, D: float, h: float) -> void:
+	var hw := W * 0.5
+	var mt := Color(0.34, 0.38, 0.32)
+	var t := 0.045
+	for su: float in [-1.0, 1.0]:
+		var a0 := -hw if su < 0.0 else hw - t
+		for vv: float in [0.0, D - t]:
+			_mb("metal_escuro", Vector3(a0, 0.0, vv), Vector3(a0 + t, h, vv + t), mt, 32)
+	for yb: float in [0.28, 1.2]:
+		_mb("metal_escuro", Vector3(-hw, yb, t), Vector3(-hw + 0.03, yb + 0.07, D - t), mt)
+		_mb("metal_escuro", Vector3(hw - 0.03, yb, t), Vector3(hw, yb + 0.07, D - t), mt)
+		_mb("metal_escuro", Vector3(-hw + t, yb, 0.005), Vector3(hw - t, yb + 0.07, 0.035), mt)
+		_mb("metal_escuro", Vector3(-hw + t, yb, D - 0.035), Vector3(hw - t, yb + 0.07, D - 0.005), mt)
+		_mbs("tecido", Vector3(-hw + 0.04, yb + 0.05, 0.05), Vector3(hw - 0.04, yb + 0.2, D - 0.05), 0.035, Color(0.88, 0.87, 0.82))
+		_mbs("tecido", Vector3(-hw + 0.03, yb + 0.07, 0.62), Vector3(hw - 0.03, yb + 0.215, D - 0.04), 0.03, Color(0.42, 0.47, 0.32))
+		_mbs("tecido", Vector3(-hw + 0.13, yb + 0.19, 0.1), Vector3(hw - 0.13, yb + 0.29, 0.42), 0.045, Color(0.93, 0.93, 0.9))
+	# grade em cima (não cai da cama) e escada nos pés
+	_mb("metal_escuro", Vector3(-hw, 1.5, t), Vector3(-hw + 0.03, 1.54, D * 0.65), mt)
+	for yy: float in [0.55, 0.8, 1.02]:
+		_mb("metal_escuro", Vector3(-hw + t, yy, D - 0.03), Vector3(hw - t, yy + 0.03, D), mt)
+	_mcol(Vector3(-hw, 0.0, 0.0), Vector3(hw, 0.48, D))
+	_mcol(Vector3(-hw, 1.2, 0.0), Vector3(hw, 1.42, D))
+
+## guarda-roupa: rodapé recuado, corpo, cornija, gaveta embaixo e duas portas com almofada e puxador
+func _m_armario(W: float, D: float, h: float) -> void:
+	var hw := W * 0.5
+	var mad: Color = MOV_MAD[rmov.randi() % MOV_MAD.size()]
+	var pt := mad.lightened(0.05)
+	var dd := D - 0.025
+	var met := Color(0.78, 0.72, 0.55)
+	_mb("madeira_escura", Vector3(-hw + 0.03, 0.0, 0.0), Vector3(hw - 0.03, 0.08, dd - 0.03), mad.darkened(0.3), 48)
+	_mb("madeira", Vector3(-hw, 0.08, 0.0), Vector3(hw, h - 0.05, dd), mad, 32)
+	_mbs("madeira", Vector3(-hw - 0.02, h - 0.05, -0.005), Vector3(hw + 0.02, h, dd + 0.025), 0.015, mad.darkened(0.08), true)
+	_mb("madeira", Vector3(-hw + 0.03, 0.12, dd), Vector3(hw - 0.03, 0.36, D), pt)
+	_mb("metal", Vector3(-0.1, 0.235, D), Vector3(0.1, 0.255, D + 0.02), met)
+	for su: float in [-1.0, 1.0]:
+		var a0 := -hw + 0.03 if su < 0.0 else 0.006
+		var a1 := -0.006 if su < 0.0 else hw - 0.03
+		_mb("madeira", Vector3(a0, 0.4, dd), Vector3(a1, h - 0.09, D), pt)
+		_mb("madeira", Vector3(a0 + 0.06, 0.5, D), Vector3(a1 - 0.06, h - 0.2, D + 0.01), pt.lightened(0.06))
+		_mb("metal", Vector3(su * 0.045 - 0.01, 0.95, D), Vector3(su * 0.045 + 0.01, 1.2, D + 0.025), met)
+	_mcol(Vector3(-hw, 0.0, 0.0), Vector3(hw, h, D))
+
+## arquivo de aço com gavetas, puxadores e etiquetas
+func _m_arquivo(W: float, D: float, h: float) -> void:
+	var hw := W * 0.5
+	var cor: Color = [Color(0.45, 0.5, 0.48), Color(0.58, 0.59, 0.6), Color(0.38, 0.44, 0.52)][rmov.randi() % 3]
+	var dd := D - 0.02
+	_mb("metal", Vector3(-hw, 0.0, 0.0), Vector3(hw, h, dd), cor, 32)
+	var ng := 4
+	var gh := (h - 0.08) / ng
+	for i in ng:
+		var y0 := 0.05 + gh * i
+		_mb("metal", Vector3(-hw + 0.025, y0 + 0.012, dd), Vector3(hw - 0.025, y0 + gh - 0.012, D), cor.lightened(0.06))
+		_mb("metal", Vector3(-0.08, y0 + gh * 0.55, D), Vector3(0.08, y0 + gh * 0.55 + 0.025, D + 0.025), Color(0.72, 0.72, 0.74))
+		_mb("pintura", Vector3(-0.05, y0 + gh * 0.74, D), Vector3(0.05, y0 + gh * 0.74 + 0.035, D + 0.004), Color(0.95, 0.93, 0.85))
+	_mcol(Vector3(-hw, 0.0, 0.0), Vector3(hw, h, D))
+
+## cofre: corpo de aço, porta grossa com dobradiças, disco do segredo e volante de três braços
+func _m_cofre(W: float, D: float, h: float) -> void:
+	var hw := W * 0.5
+	var cor := Color(0.3, 0.32, 0.34)
+	_mb("metal_escuro", Vector3(-hw, 0.0, 0.0), Vector3(hw, h, D - 0.05), cor, 32)
+	_mb("metal_escuro", Vector3(-hw + 0.08, 0.1, D - 0.05), Vector3(hw - 0.08, h - 0.1, D), cor.lightened(0.12))
+	for yy: float in [0.35, h - 0.55]:
+		_mb("metal", Vector3(-hw + 0.03, yy, D - 0.05), Vector3(-hw + 0.11, yy + 0.2, D + 0.025), Color(0.5, 0.5, 0.52))
+	var dc := _mp(hw * 0.35, 1.1, D)
+	K.tubo("metal", P(dc), P(dc + _mv * 0.05), 0.11, 12, Color(0.72, 0.72, 0.7))
+	var cv := _mp(-hw * 0.25, 1.1, D)
+	K.tubo("metal", P(cv), P(cv + _mv * 0.08), 0.045, 8, Color(0.62, 0.62, 0.62))
+	for k in 3:
+		var ang := TAU * k / 3.0 + 0.4
+		var dr := _mu * cos(ang) + Vector3(0, sin(ang), 0)
+		K.tubo("metal", P(cv + _mv * 0.07), P(cv + _mv * 0.07 + dr * 0.24), 0.016, 5, Color(0.78, 0.78, 0.75))
+	_mcol(Vector3(-hw, 0.0, 0.0), Vector3(hw, h, D))
+
+## sofá: pés de madeira, base, encosto, braços macios e almofadas do assento e do encosto
+func _m_sofa(W: float, D: float, h: float) -> void:
+	var hw := W * 0.5
+	var cor: Color = MOV_SOFA[rmov.randi() % MOV_SOFA.size()]
+	var esc := cor.darkened(0.16)
+	var ab := 0.17
+	var hs := 0.42
+	for su: float in [-1.0, 1.0]:
+		for vv: float in [0.07, D - 0.07]:
+			var pu := su * (hw - 0.08)
+			_mb("madeira_escura", Vector3(pu - 0.025, 0.0, vv - 0.025), Vector3(pu + 0.025, 0.09, vv + 0.025), Color(0.6, 0.48, 0.38), 48)
+	_mb("tecido", Vector3(-hw + ab, 0.08, 0.0), Vector3(hw - ab, hs - 0.1, D - 0.03), esc, 32)
+	_mbs("tecido", Vector3(-hw + ab, hs - 0.1, 0.0), Vector3(hw - ab, h, 0.17), 0.04, esc)
+	for su: float in [-1.0, 1.0]:
+		var a0 := -hw if su < 0.0 else hw - ab
+		_mbs("tecido", Vector3(a0, 0.08, 0.0), Vector3(a0 + ab, 0.63, D), 0.06, cor, true)
+	var na := 3 if W - 2.0 * ab > 1.5 else 2
+	var lu := (W - 2.0 * ab) / na
+	for i in na:
+		var a0 := -hw + ab + lu * i
+		_mbs("tecido", Vector3(a0 + 0.008, hs - 0.1, 0.17), Vector3(a0 + lu - 0.008, hs + 0.03, D - 0.01), 0.05, cor)
+		_mbs("tecido", Vector3(a0 + 0.015, hs + 0.03, 0.13), Vector3(a0 + lu - 0.015, h - 0.01, 0.31), 0.065, cor.lightened(0.04))
+	_mcol(Vector3(-hw, 0.0, 0.0), Vector3(hw, hs, D))
+	_mcol(Vector3(-hw, hs, 0.0), Vector3(hw, h, 0.25))
+
+## balcão: de cozinha (portas, tampo de pedra, pia com torneira) ou de loja (frente de réguas, tampo, caixa registradora)
+func _m_balcao(W: float, D: float, h: float, ex: Dictionary) -> void:
+	var hw := W * 0.5
+	if ex.get("coz", false):
+		var cor: Color = [Color(0.94, 0.92, 0.86), Color(0.62, 0.75, 0.7), Color(0.8, 0.64, 0.48), Color(0.56, 0.63, 0.74)][rmov.randi() % 4]
+		_mb("madeira_escura", Vector3(-hw + 0.02, 0.0, 0.0), Vector3(hw - 0.02, 0.1, D - 0.07), Color(0.3, 0.27, 0.24), 48)
+		_mb("pintura", Vector3(-hw, 0.1, 0.0), Vector3(hw, h - 0.04, D - 0.02), cor, 32)
+		_mb("ceramica", Vector3(-hw - 0.01, h - 0.04, 0.0), Vector3(hw + 0.01, h, D + 0.025), Color(0.86, 0.85, 0.82))
+		var np := maxi(1, int(W / 0.55))
+		var pw := (W - 0.04) / np
+		for i in np:
+			var a0 := -hw + 0.02 + pw * i
+			_mb("pintura", Vector3(a0 + 0.008, 0.14, D - 0.02), Vector3(a0 + pw - 0.008, h - 0.08, D), cor.lightened(0.08))
+			var hu := a0 + pw - 0.07 if i % 2 == 0 else a0 + 0.07
+			_mb("metal", Vector3(hu - 0.01, h - 0.3, D), Vector3(hu + 0.01, h - 0.16, D + 0.02), Color(0.8, 0.8, 0.78))
+		if W > 1.1:
+			var su := rmov.randf_range(-hw + 0.45, hw - 0.45)
+			_mb("metal", Vector3(su - 0.3, h, 0.1), Vector3(su + 0.3, h + 0.012, D - 0.08), Color(0.72, 0.74, 0.76), 32)
+			_mb("metal_escuro", Vector3(su - 0.25, h + 0.012, 0.14), Vector3(su + 0.25, h + 0.015, D - 0.12), Color(0.55, 0.57, 0.6), 32)
+			var tq := _mp(su, h, 0.07)
+			K.tubo("metal", P(tq), P(tq + Vector3(0, 0.26, 0)), 0.014, 6, Color(0.82, 0.82, 0.82), false)
+			K.tubo("metal", P(tq + Vector3(0, 0.26, 0)), P(tq + Vector3(0, 0.25, 0) + _mv * 0.17), 0.012, 6, Color(0.82, 0.82, 0.82))
+	else:
+		var mad: Color = MOV_MAD[rmov.randi() % MOV_MAD.size()]
+		_mb("madeira_escura", Vector3(-hw + 0.03, 0.0, 0.05), Vector3(hw - 0.03, 0.1, D - 0.07), mad.darkened(0.3), 48)
+		_mb("madeira", Vector3(-hw, 0.1, 0.0), Vector3(hw, h - 0.05, D - 0.03), mad, 32)
+		var nr := maxi(2, int(W / 0.6))
+		for i in nr + 1:
+			var uu := -hw + 0.03 + (W - 0.06) * i / nr
+			_mb("madeira", Vector3(uu - 0.025, 0.1, D - 0.03), Vector3(uu + 0.025, h - 0.05, D), mad.darkened(0.1), 48)
+		_mbs("pintura", Vector3(-hw - 0.03, h - 0.05, -0.005), Vector3(hw + 0.03, h, D + 0.04), 0.012, Color(0.88, 0.86, 0.8), true)
+		if ex.get("caixa", false):
+			var ru := rmov.randf_range(-hw + 0.35, hw - 0.35)
+			_mbs("plastico", Vector3(ru - 0.18, h, 0.12), Vector3(ru + 0.18, h + 0.1, 0.48), 0.02, Color(0.26, 0.27, 0.29))
+			_mb("plastico", Vector3(ru - 0.14, h + 0.1, 0.14), Vector3(ru + 0.14, h + 0.24, 0.2), Color(0.2, 0.2, 0.22), 32)
+	_mcol(Vector3(-hw, 0.0, 0.0), Vector3(hw, h, D))
+
+## prateleira de loja na parede: rodapé, fundo, laterais, prateleiras e produtos coloridos
+func _m_gondola(W: float, D: float, h: float) -> void:
+	var hw := W * 0.5
+	var cm := Color(0.8, 0.81, 0.79)
+	_mb("metal", Vector3(-hw, 0.0, 0.0), Vector3(hw, 0.12, D), cm.darkened(0.12), 32)
+	_mb("metal", Vector3(-hw, 0.12, 0.0), Vector3(hw, h, 0.04), cm)
+	for su: float in [-1.0, 1.0]:
+		var a0 := -hw if su < 0.0 else hw - 0.03
+		_mb("metal", Vector3(a0, 0.0, 0.0), Vector3(a0 + 0.03, h, D), cm.darkened(0.06), 32)
+	var ys := [0.12, 0.5, 0.88, 1.26]
+	for i in ys.size():
+		var y0: float = ys[i]
+		if i > 0:
+			_mb("metal", Vector3(-hw + 0.03, y0, 0.04), Vector3(hw - 0.03, y0 + 0.03, D), cm.lightened(0.05))
+		var top := y0 + (0.03 if i > 0 else 0.0)
+		var uu := -hw + 0.06
+		while uu < hw - 0.14:
+			var pw := rmov.randf_range(0.12, 0.26)
+			if uu + pw > hw - 0.05:
+				break
+			var ph := rmov.randf_range(0.14, 0.3)
+			var cor := Color.from_hsv(rmov.randf(), rmov.randf_range(0.2, 0.5), rmov.randf_range(0.5, 0.85))
+			if rmov.randf() < 0.3:
+				cor = Color(0.62, 0.48, 0.33).lightened(rmov.randf_range(0.0, 0.2))
+			_mb("plastico", Vector3(uu, top, 0.08), Vector3(uu + pw, top + ph, D - rmov.randf_range(0.03, 0.12)), cor, 32)
+			uu += pw + rmov.randf_range(0.01, 0.04)
+	_mcol(Vector3(-hw, 0.0, 0.0), Vector3(hw, h, D))
+
+## geladeira: corpo arredondado, duas portas (congelador em cima) e puxadores
+func _m_geladeira(W: float, D: float, h: float) -> void:
+	var hw := W * 0.5
+	var cor: Color = [Color(0.96, 0.96, 0.94), Color(0.92, 0.92, 0.9), Color(0.74, 0.76, 0.78), Color(0.86, 0.3, 0.26)][rmov.randi() % 4]
+	_mbs("tinta", Vector3(-hw, 0.02, 0.0), Vector3(hw, h, D - 0.04), 0.03, cor)
+	var hf := h * 0.66
+	_mbs("tinta", Vector3(-hw + 0.01, 0.05, D - 0.045), Vector3(hw - 0.01, hf - 0.012, D), 0.015, cor.darkened(0.03))
+	_mbs("tinta", Vector3(-hw + 0.01, hf + 0.012, D - 0.045), Vector3(hw - 0.01, h - 0.02, D), 0.015, cor.darkened(0.03))
+	_mb("metal", Vector3(hw - 0.09, hf - 0.48, D), Vector3(hw - 0.065, hf - 0.1, D + 0.035), Color(0.72, 0.72, 0.72))
+	_mb("metal", Vector3(hw - 0.09, hf + 0.08, D), Vector3(hw - 0.065, hf + 0.32, D + 0.035), Color(0.72, 0.72, 0.72))
+	_mcol(Vector3(-hw, 0.0, 0.0), Vector3(hw, h, D))
+
+## fogão: corpo, porta do forno com vidro escuro e puxador, painel de botões e quatro bocas
+func _m_fogao(W: float, D: float, h: float) -> void:
+	var hw := W * 0.5
+	var cor := Color(0.9, 0.9, 0.89) if rmov.randf() < 0.6 else Color(0.6, 0.62, 0.64)
+	_mb("tinta", Vector3(-hw, 0.0, 0.0), Vector3(hw, h, D - 0.02), cor, 32)
+	_mb("metal_escuro", Vector3(-hw + 0.05, 0.12, D - 0.02), Vector3(hw - 0.05, h - 0.2, D), Color(0.2, 0.2, 0.22))
+	_mb("metal", Vector3(-hw + 0.08, h - 0.17, D), Vector3(hw - 0.08, h - 0.15, D + 0.03), Color(0.82, 0.82, 0.82))
+	_mb("pintura", Vector3(-hw, h, 0.0), Vector3(hw, h + 0.15, 0.05), cor.darkened(0.06))
+	for k in 4:
+		var bu := -hw + 0.1 + (W - 0.2) * k / 3.0
+		K.tubo("plastico", P(_mp(bu, h + 0.075, 0.05)), P(_mp(bu, h + 0.075, 0.075)), 0.02, 6, Color(0.15, 0.15, 0.15))
+	for su: float in [-1.0, 1.0]:
+		for sv: float in [0.0, 1.0]:
+			var bp := _mp(su * W * 0.22, h, 0.2 + sv * (D - 0.36))
+			K.cilindro("metal_escuro", P(bp), 0.075, 0.022, 8, Color(0.16, 0.16, 0.17))
+	_mcol(Vector3(-hw, 0.0, 0.0), Vector3(hw, h + 0.15, D))
 
 # ================================================================ motel (quartos com porta para o corredor de fora)
 func motel() -> void:
@@ -2115,10 +2577,10 @@ func motel() -> void:
 		for i in nq:
 			var xc := x_in0 + qw * (i + 0.5)
 			fr.append({"c": xc - qw * 0.22, "w": PW, "b": 0.0, "t": PH, "tipo": "porta", "sem_degrau": true})
-			fr.append({"c": xc + qw * 0.2, "w": 1.2, "b": 1.0, "t": 2.2, "tipo": "janela", "ven": false})
+			fr.append({"c": xc + qw * 0.2, "w": 1.2, "b": 0.95, "t": 2.35, "tipo": "janela", "ven": false})
 		var bk := []
 		for i in nq:
-			bk.append({"c": x_in0 + qw * (i + 0.5), "w": 0.7, "b": 1.6, "t": 2.3, "tipo": "janela"})
+			bk.append({"c": x_in0 + qw * (i + 0.5), "w": 1.2, "b": 0.95, "t": 2.35, "tipo": "janela"})
 		var cm0 := c_mold
 		c_mold = c_porta
 		parede(0, hd - EP * 0.5, -hw, hw, y0, y1, EP, 1, fr)
@@ -2236,11 +2698,11 @@ func barraco() -> void:
 	var fr := [{"c": px, "w": PW, "b": 0.0, "t": PH, "tipo": "porta"}]
 	var lf := []
 	if d > 4.5:
-		lf.append({"c": 0.0, "w": 0.8, "b": 1.1, "t": 1.9, "tipo": "janela", "ven": false})
+		lf.append({"c": 0.0, "w": 1.2, "b": 0.9, "t": 2.25, "tipo": "janela", "ven": false})
 	parede(0, hd - EP * 0.5, -hw, hw, 0.0, y1, 0.1, 1, fr)
 	parede(0, -hd + EP * 0.5, -hw, hw, 0.0, y1, 0.1, -1, [])
 	parede(1, -hw + EP * 0.5, -hd + EP, hd - EP, 0.0, y1, 0.1, -1, lf)
-	parede(1, hw - EP * 0.5, -hd + EP, hd - EP, 0.0, y1, 0.1, 1, [{"c": 0.0, "w": 0.8, "b": 1.1, "t": 1.9, "tipo": "janela", "ven": false}])
+	parede(1, hw - EP * 0.5, -hd + EP, hd - EP, 0.0, y1, 0.1, 1, [{"c": 0.0, "w": 1.2, "b": 0.9, "t": 2.25, "tipo": "janela", "ven": false}])
 	# meia-água de zinco caindo para a frente (fundos mais altos), chapas remendadas, pedras e pneus segurando
 	var yf := y1 + 0.06
 	var yb := y1 + 0.75
@@ -2308,13 +2770,13 @@ func trailer() -> void:
 	bx(["aluminio", "aluminio", "aluminio", "aluminio", "piso_madeira", "metal"], Vector3(-hw, y0, -hd), Vector3(hw, y0 + 0.1, hd), true, Color(0.95, 0.95, 0.95))
 	var px := rng.randf_range(-hw + 1.2, hw - 1.2)
 	var fr := [{"c": px, "w": PW, "b": 0.0, "t": PH, "tipo": "porta", "sem_degrau": true}]
-	for c in vagas(-hw + 0.4, hw - 0.4, [Vector2(px - 0.6, px + 0.6)], 1.0, 2.6, 0.5):
-		fr.append({"c": c, "w": 1.0, "b": 1.0, "t": 1.8, "tipo": "janela", "ven": false})
+	for c in vagas(-hw + 0.4, hw - 0.4, [Vector2(px - 0.6, px + 0.6)], 1.2, 2.8, 0.5):
+		fr.append({"c": c, "w": 1.2, "b": 0.85, "t": 2.1, "tipo": "janela", "ven": false})
 	var cores: Array[Color] = [Color(0.95, 0.95, 0.92), Color(0.82, 0.9, 0.95), Color(0.95, 0.88, 0.76)]
 	var cor: Color = cores[rng.randi() % 3]
 	var cfx: Color = [Color(0.2, 0.42, 0.62), Color(0.7, 0.24, 0.16), Color(0.24, 0.5, 0.36), Color(0.86, 0.56, 0.16)][rng.randi() % 4]
 	parede(0, hd - 0.06, -hw, hw, y0 + 0.1, y1, 0.12, 1, fr, "aluminio", "plastico", cor)
-	parede(0, -hd + 0.06, -hw, hw, y0 + 0.1, y1, 0.12, -1, [{"c": 0.0, "w": 1.0, "b": 1.0, "t": 1.8, "tipo": "janela", "ven": false}], "aluminio", "plastico", cor)
+	parede(0, -hd + 0.06, -hw, hw, y0 + 0.1, y1, 0.12, -1, [{"c": 0.0, "w": 1.2, "b": 0.85, "t": 2.1, "tipo": "janela", "ven": false}], "aluminio", "plastico", cor)
 	parede(1, -hw + 0.06, -hd + 0.12, hd - 0.12, y0 + 0.1, y1, 0.12, -1, [], "aluminio", "plastico", cor)
 	parede(1, hw - 0.06, -hd + 0.12, hd - 0.12, y0 + 0.1, y1, 0.12, 1, [], "aluminio", "plastico", cor)
 	# teto com a borda arredondada (frisos) e faixas coloridas na lataria
@@ -2340,9 +2802,11 @@ func trailer() -> void:
 		K.cilindro("tinta", P(Vector3(hx - 0.35, 0.12, zz)), 0.15, 0.55, 8, Color(0.92, 0.92, 0.9), true, 0.1)
 	# degraus da porta
 	bx(_w6("metal_escuro"), Vector3(px - 0.5, gy, hd), Vector3(px + 0.5, y0 * 0.5, hd + 0.5), true)
+	# cama no fundo do lado oposto ao da porta (não tampa a entrada) e a cozinha na outra ponta
 	K.alvo = "inte"
-	_movel("balcao", Vector3(-hw + 1.4, y0 + 0.1, -hd + 0.5), Vector2(2.4, 0.6), 0.9, 0)
-	_movel("cama", Vector3(hw - 1.2, y0 + 0.1, 0.0), Vector2(2.0, 1.0), 0.5, 3)
+	var sx := -1.0 if px > 0.0 else 1.0
+	_movel("cama", Vector3(sx * (hw - 1.12), y0 + 0.1, 0.0), Vector2(2.0, 1.0), 0.5, 3 if sx > 0.0 else 2)
+	_movel("balcao", Vector3(-sx * (hw - 1.4), y0 + 0.1, -hd + 0.42), Vector2(2.4, 0.6), 0.9, 0, {"coz": true})
 	K.alvo = "pred"
 	_loot(Vector3(0.0, y0 + 0.1, 0.0))
 
@@ -2513,15 +2977,24 @@ func _gfaixa(ax: int, pf: float, a0: float, a1: float, y0: float, y1: float, sai
 	for q: Vector2 in segs:
 		bx(_g6(m), _gpp(ax, pf, q.x, y0, 0.0), _gpp(ax, pf, q.y, y1, s * sai), false, cor)
 
-## janela de galpão no vão ("vao") da parede: vidro, caixilho de aço (recorte), pingadeira e rufo por fora
+## quadro de aço fino em volta do vidro (sem grade no meio), afastado "off" do plano da parede
+func _gquadro(ax: int, pc: float, o0: float, o1: float, yb: float, yt: float, off: float) -> void:
+	var cq := Color(0.24, 0.25, 0.26)
+	var f := 0.06
+	var d0 := off - 0.025
+	var d1 := off + 0.025
+	bx(_g6("metal_escuro"), _gpp(ax, pc, o0, yb, d0), _gpp(ax, pc, o0 + f, yt, d1), false, cq)
+	bx(_g6("metal_escuro"), _gpp(ax, pc, o1 - f, yb, d0), _gpp(ax, pc, o1, yt, d1), false, cq)
+	bx(_g6("metal_escuro"), _gpp(ax, pc, o0 + f, yb, d0), _gpp(ax, pc, o1 - f, yb + f, d1), false, cq)
+	bx(_g6("metal_escuro"), _gpp(ax, pc, o0 + f, yt - f, d0), _gpp(ax, pc, o1 - f, yt, d1), false, cq)
+
+## janela de galpão no vão ("vao") da parede: vidro, quadro de aço, pingadeira e rufo por fora
 func _gjanela(ax: int, pc: float, o0: float, o1: float, yb: float, yt: float, esp: float, fora: int, cr: Color) -> void:
 	var s := float(fora)
 	K.vidro(P(_gpp(ax, pc, o0, yb)), P(_gpp(ax, pc, o1, yb)), P(_gpp(ax, pc, o1, yt)), P(_gpp(ax, pc, o0, yt)), 1)
 	conta.vidros += 1
 	var n0 := Vector3(0, 0, s) if ax == 0 else Vector3(s, 0, 0)
-	var off := s * 0.03
-	_gq("caixilho", _gpp(ax, pc, o0, yb, off), _gpp(ax, pc, o1, yb, off), _gpp(ax, pc, o1, yt, off), _gpp(ax, pc, o0, yt, off), n0,
-		Vector2(0, 1), Vector2(1, 1), Vector2(1, 0), Vector2(0, 0))
+	_gquadro(ax, pc, o0, o1, yb, yt, s * 0.03)
 	var h := esp * 0.5
 	bx(_g6("tinta"), _gpp(ax, pc, o0 - 0.06, yb - 0.05, s * (h - 0.01)), _gpp(ax, pc, o1 + 0.06, yb, s * (h + 0.08)), false, cr)
 	bx(_g6("tinta"), _gpp(ax, pc, o0 - 0.06, yt, s * (h - 0.01)), _gpp(ax, pc, o1 + 0.06, yt + 0.06, s * (h + 0.05)), false, cr)
@@ -2992,8 +3465,7 @@ func galpao(tp: String) -> void:
 		conta.vidros += 1
 		var sf := float(jj[1])
 		var zq := float(jj[0]) + sf * 0.03
-		_gq("caixilho", Vector3(jj[2], jb, zq), Vector3(jj[3], jb, zq), Vector3(jj[3], jt, zq), Vector3(jj[2], jt, zq), Vector3(0, 0, sf),
-			Vector2(0, 1), Vector2(1, 1), Vector2(1, 0), Vector2(0, 0))
+		_gquadro(0, float(jj[0]), float(jj[2]), float(jj[3]), jb, jt, zq - float(jj[0]))
 		var zo := float(jj[0]) + sf * e * 0.5
 		bx(_g6("tinta"), Vector3(float(jj[2]) - 0.06, jb - 0.05, zo - sf * 0.01), Vector3(float(jj[3]) + 0.06, jb, zo + sf * 0.08), false, cr)
 		bx(_g6("tinta"), Vector3(float(jj[2]) - 0.06, jt, zo - sf * 0.01), Vector3(float(jj[3]) + 0.06, jt + 0.06, zo + sf * 0.05), false, cr)
@@ -3118,8 +3590,8 @@ func _celeiro() -> void:
 	var lf_c := []
 	var rt_c := []
 	for s: float in [-1.0, 1.0]:
-		for zc: float in vagas(-hd + 1.2, hd - 1.2, [], 0.9, 3.6, 0.5):
-			var v := {"c": zc, "w": 0.9, "b": 1.5 - hm, "t": 2.4 - hm, "tipo": "vao"}
+		for zc: float in vagas(-hd + 1.2, hd - 1.2, [], 1.2, 3.6, 0.5):
+			var v := {"c": zc, "w": 1.2, "b": 1.05 - hm, "t": 2.4 - hm, "tipo": "vao"}
 			jan_l.append([s, zc])
 			if s < 0.0:
 				lf_c.append(v)
@@ -3135,16 +3607,15 @@ func _celeiro() -> void:
 	parede(1, -hw + e * 0.5, -hd + e, hd - e, hm, H, e, -1, lf_c, "madeira", "madeira", cw)
 	parede(1, hw - e * 0.5, -hd + e, hd - e, 0.0, hm, e, 1, [], mb, mb, cmb)
 	parede(1, hw - e * 0.5, -hd + e, hd - e, hm, H, e, 1, rt_c, "madeira", "madeira", cw)
-	# janelinhas com quadro branco e cruz
+	# janelas com quadro branco (vidro inteiro, sem cruz)
 	for jj: Array in jan_l:
 		var s: float = jj[0]
 		var zc: float = jj[1]
 		var pc := s * (hw - e * 0.5)
-		K.vidro(P(Vector3(pc, 1.5, zc - 0.45)), P(Vector3(pc, 1.5, zc + 0.45)), P(Vector3(pc, 2.4, zc + 0.45)), P(Vector3(pc, 2.4, zc - 0.45)), 0)
+		K.vidro(P(Vector3(pc, 1.05, zc - 0.6)), P(Vector3(pc, 1.05, zc + 0.6)), P(Vector3(pc, 2.4, zc + 0.6)), P(Vector3(pc, 2.4, zc - 0.6)), 0)
 		conta.vidros += 1
 		var xo := s * hw
-		for q: Array in [[zc - 0.55, zc + 0.55, 1.4, 1.5], [zc - 0.55, zc + 0.55, 2.4, 2.5], [zc - 0.55, zc - 0.45, 1.5, 2.4], [zc + 0.45, zc + 0.55, 1.5, 2.4],
-				[zc - 0.03, zc + 0.03, 1.5, 2.4], [zc - 0.45, zc + 0.45, 1.92, 1.98]]:
+		for q: Array in [[zc - 0.7, zc + 0.7, 0.95, 1.05], [zc - 0.7, zc + 0.7, 2.4, 2.5], [zc - 0.7, zc - 0.6, 1.05, 2.4], [zc + 0.6, zc + 0.7, 1.05, 2.4]]:
 			bx(_g6("pintura"), Vector3(xo - s * 0.12, float(q[2]), float(q[0])), Vector3(xo + s * 0.04, float(q[3]), float(q[1])), false, cb)
 	# cantos e rodapé brancos
 	for sx: float in [-1.0, 1.0]:
@@ -3355,6 +3826,11 @@ func hangar() -> void:
 	K.alvo = "pred"
 	# ---- paredes laterais (mureta + chapa) com porta e janelas altas
 	var zp := lerpf(-hd, hd, rng.randf_range(0.2, 0.45))
+	# porta no meio do vão entre dois pórticos (a coluna não fica na frente da porta)
+	if nf > 1:
+		var passo := (2.0 * hd - 1.0) / (nf - 1)
+		var kk := clampi(int(floor((zp + hd - 0.5) / passo)), 0, nf - 2)
+		zp = -hd + 0.5 + passo * (kk + 0.5)
 	var lf_b := [{"c": zp, "w": PW, "b": 0.0, "t": hm + 0.1, "tipo": "vao"}]
 	var lf_c := [{"c": zp, "w": PW, "b": -hm, "t": PH - hm, "tipo": "porta"}]
 	ocup.append([0, Rect2(-hw, zp - 1.0, 2.2, 2.0)])
@@ -3814,9 +4290,9 @@ func _ob_cupula() -> void:
 		if i == 0:
 			vc.append({"u": 0.0, "w": PW, "b": 0.0, "t": PH, "tipo": "porta"})
 		if i in [3, 5, 9, 15, 19, 21]:
-			vb.append({"u": 0.0, "w": 1.1, "b": 0.95, "t": 2.35, "tipo": "janela"})
+			vb.append({"u": 0.0, "w": 1.2, "b": 0.95, "t": 2.35, "tipo": "janela"})
 		if i in [4, 8, 16, 20]:
-			vc.append({"u": 0.0, "w": 0.8, "b": 1.1, "t": 2.1, "tipo": "janela"})
+			vc.append({"u": 0.0, "w": 1.2, "b": 0.95, "t": 2.3, "tipo": "janela"})
 		_ob_lado(i, ns, ro, ep, 0.0, y1, vb, fx, "reboco_int", ci)
 		_ob_lado(i, ns, ro, ep, y1, yt, vc, fx, "reboco_int", co)
 	# ---- cinta no topo da parede (a cúpula fica em cima dela)
@@ -3930,7 +4406,7 @@ func _ob_mobilia_cupula(y1: float, tel: Dictionary) -> void:
 		for j in 6:
 			bx(_w6("plastico"), Vector3(-2.97, 0.25 + j * 0.28, zr + 0.06), Vector3(-2.94, 0.33 + j * 0.28, zr + 0.56), false, Color(0.3, 0.32, 0.34))
 			bx(_w6("plastico"), Vector3(-2.99, 0.28 + j * 0.28, zr + 0.1), Vector3(-2.96, 0.31 + j * 0.28, zr + 0.14), false, Color(0.2, 0.9, 0.3) if (j + k) % 3 != 0 else Color(0.95, 0.6, 0.1))
-	_movel("mesa", Vector3(-4.9, 0.0, 2.4), Vector2(1.0, 1.8), 0.76, 0)
+	_movel("mesa", Vector3(-4.9, 0.0, 2.4), Vector2(1.0, 1.8), 0.76, 5)
 	# telão na parede (esquerda)
 	bx(_w6("metal_escuro"), Vector3(-7.19, 1.15, -1.0), Vector3(-7.13, 2.35, 1.0), false, esc)
 	bx(_w6("ob_tela"), Vector3(-7.14, 1.2, -0.95), Vector3(-7.12, 2.3, 0.95), false, Color(0.16, 0.24, 0.4))
@@ -3938,7 +4414,7 @@ func _ob_mobilia_cupula(y1: float, tel: Dictionary) -> void:
 	bx(["madeira", "madeira", "madeira", "madeira", "pintura", "madeira"], Vector3(2.6, 0.0, -3.3), Vector3(5.6, 0.92, -2.6), true, Color(0.62, 0.55, 0.48))
 	bx(_w6("metal_escuro"), Vector3(3.0, 0.92, -3.1), Vector3(3.3, 1.12, -2.9), false, Color(0.3, 0.35, 0.5))
 	bx(_w6("metal"), Vector3(4.4, 0.92, -3.2), Vector3(5.2, 1.3, -2.8), false, Color(0.7, 0.72, 0.74))
-	var cv := Vector3(4.3, 0.0, 4.0)
+	var cv := Vector3(3.5, 0.0, 3.2)   # longe da janela (dá para pular para dentro)
 	for sx: float in [-0.6, 0.6]:
 		bx(_w6("metal_escuro"), cv + Vector3(sx - 0.05, 0.0, -0.5), cv + Vector3(sx + 0.05, 0.6, 0.5), false, esc)
 	K.tubo("metal", P(cv + Vector3(-1.0, 1.15, 0)), P(cv + Vector3(1.0, 1.15, 0)), 0.62, 18, Color(0.82, 0.83, 0.85))
@@ -4045,7 +4521,7 @@ func _ob_cupula_p() -> void:
 		if i == 0:
 			v.append({"u": 0.0, "w": PW, "b": 0.0, "t": PH, "tipo": "porta"})
 		if i in [5, 11]:
-			v.append({"u": 0.0, "w": 0.75, "b": 1.0, "t": 1.9, "tipo": "janela"})
+			v.append({"u": 0.0, "w": 1.1, "b": 0.9, "t": 2.2, "tipo": "janela"})
 		_ob_lado(i, ns, ro, ep, 0.0, yt, v, fx, "reboco_int", Color(0.78, 0.8, 0.84))
 	var cc := Color(0.92, 0.91, 0.88)
 	var ur := roundf(TAU * (ro + 0.1) / 2.4)
@@ -4346,8 +4822,6 @@ func _ob_lado_vao(a: float, nn: Vector3, tt: Vector3, ro: float, ep: float, u0: 
 			_ob_cxb("metal", nn * sv + tt * (u1 - fw * 0.5) + up * ym, bas, Vector3(fw, ytp - yb, dp), cf)
 			_ob_cxb("metal", nn * sv + tt * um + up * (ytp - fw * 0.5), bas, Vector3(u1 - u0, fw, dp), cf)
 			_ob_cxb("metal", nn * sv + tt * um + up * (yb + fw * 0.5), bas, Vector3(u1 - u0, fw, dp), cf)
-			if ytp - yb > 1.0:
-				_ob_cxb("metal", nn * sv + tt * um + up * (yb + (ytp - yb) * 0.64), bas, Vector3(u1 - u0, 0.04, 0.05), cf)
 			_ob_cxb("concreto", nn * (ro + 0.02) + tt * um + up * (yb - 0.035), bas, Vector3(u1 - u0 + 0.14, 0.07, 0.14), Color(0.88, 0.87, 0.84))
 		"porta":
 			var axl := 0 if absf(sin(a)) < 0.01 else 1
