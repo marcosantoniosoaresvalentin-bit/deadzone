@@ -442,7 +442,7 @@ func _ui() -> void:
 	prof.add_child(avh)
 	DZUI.hit(avh, _profile, "abrir")     # minha foto: o meu perfil completo
 	# ---- moedas DZ (compradas na loja) + dinheiro + botões (canto de cima à direita) ----
-	var dp := _box(1, Vector2(-880, 18), Vector2(170, 40), Color(0.04, 0.06, 0.09, 0.62), 20)
+	var dp := _box(1, Vector2(-704, 18), Vector2(170, 40), Color(0.04, 0.06, 0.09, 0.62), 20)   # moedas juntas dos botões da direita
 	var dzi := TextureRect.new()
 	dzi.texture = load("res://assets/ui/moeda_dz_loja.png")
 	dzi.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -455,7 +455,7 @@ func _ui() -> void:
 	var dplus := DZUI.panel(dp, Vector2(134, 6), Vector2(28, 28), DZUI.YEL, 14, Color(0, 0, 0, 0))
 	DZUI.icon(dplus, "plus", Vector2(6, 6), 16, Color("1a1405"))
 	DZUI.hit(dp, func(): _shop("dz"), "abrir")
-	var cp := _box(1, Vector2(-690, 18), Vector2(170, 40), Color(0.04, 0.06, 0.09, 0.62), 20)
+	var cp := _box(1, Vector2(-522, 18), Vector2(170, 40), Color(0.04, 0.06, 0.09, 0.62), 20)
 	var cash := TextureRect.new()                       # dinheiro ganho nas partidas (maço de notas)
 	cash.texture = load("res://assets/ui/dinheiro.png")
 	cash.expand_mode = TextureRect.EXPAND_IGNORE_SIZE

@@ -60,7 +60,7 @@ func setup(p, h, v) -> void:
 	dash.draw.connect(_dash_draw)
 	# abastecer: a pé (perto do botão de entrar) e dentro do veículo (perto do trocar de banco)
 	b_fuel = hud._ibtn(self, "fuel", 74.0)
-	hud._corner(b_fuel, 1, 0.5, Vector2(-370, -232))         # entre a lista do chão e a águia
+	hud._corner(b_fuel, 1, 0.5, Vector2(-450, -310))         # em cima da lista do chão, ao lado do pneu
 	hud.lay(b_fuel, "fuel")
 	hud.tb(b_fuel, {"down": func(): player.use_item("galao")})
 	b_vfuel = hud._ibtn(self, "fuel", 74.0)
@@ -68,23 +68,23 @@ func setup(p, h, v) -> void:
 	hud.lay(b_vfuel, "veh_fuel")
 	hud.tb(b_vfuel, {"down": func(): player.use_item("galao")})
 	b_pneu = hud._ibtn(self, "pneu", 74.0)
-	hud._corner(b_pneu, 1, 0.5, Vector2(-454, -316))
+	hud._corner(b_pneu, 1, 0.5, Vector2(-530, -310))
 	hud.lay(b_pneu, "pneu")
 	hud.tb(b_pneu, {"down": func(): player.use_item("pneu")})
-	b_act = hud._ibtn(self, "car", 88.0)
-	hud._corner(b_act, 1, 0.5, Vector2(-330, -150))
+	b_act = hud._ibtn(self, "car", 72.0)
+	hud._corner(b_act, 1, 0.5, Vector2(-369, -217))          # coluna de ações: entrar e, embaixo, passageiro
 	hud.lay(b_act, "car")
 	hud.tb(b_act, {"down": func(): vehicles.act()})
-	b_pas = hud._ibtn(self, "seat", 74.0)
-	hud._corner(b_pas, 1, 0.5, Vector2(-432, -143))
+	b_pas = hud._ibtn(self, "seat", 64.0)
+	hud._corner(b_pas, 1, 0.5, Vector2(-365, -138))
 	hud.lay(b_pas, "seat_in")
 	hud.tb(b_pas, {"down": func(): vehicles.enter(vehicles.near_pas)})
 	b_seat = hud._ibtn(self, "swap", 74.0)
-	hud._corner(b_seat, 1, 0.5, Vector2(-120, -150))
+	hud._corner(b_seat, 1, 0, Vector2(-306, 162))           # à esquerda do minimapa (sem tampar o mapa)
 	hud.lay(b_seat, "veh_seat")
 	hud.tb(b_seat, {"down": func(): vehicles.swap_seat()})
 	b_out = hud._ibtn(self, "veh_exit", 74.0)
-	hud._corner(b_out, 1, 0.5, Vector2(-120, -250))
+	hud._corner(b_out, 1, 0, Vector2(-306, 78))
 	hud.lay(b_out, "veh_out")
 	hud.tb(b_out, {"down": func(): vehicles.get_out()})
 	# buggy
@@ -113,8 +113,8 @@ func setup(p, h, v) -> void:
 	hud.lay(b_brake, "brake")
 	hud.tb(b_brake, {"down": func(): _vset("brk", 1.0), "up": func(): _vset("brk", 0.0)})
 	# moto: empinar (segurando), em cima do acelerador
-	b_wheelie = hud._ibtn(self, "wheelie", 96.0)
-	hud._corner(b_wheelie, 1, 1, Vector2(-140, -360))
+	b_wheelie = hud._ibtn(self, "wheelie", 86.0)
+	hud._corner(b_wheelie, 1, 1, Vector2(-145, -342))       # entre a olhadinha e o acelerador, sem encostar
 	hud.lay(b_wheelie, "wheelie")
 	hud.tb(b_wheelie, {"down": func(): _vset("wheelie", 1.0), "up": func(): _vset("wheelie", 0.0)})
 	# helicóptero

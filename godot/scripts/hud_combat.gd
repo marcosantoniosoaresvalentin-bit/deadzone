@@ -188,12 +188,12 @@ func setup(p, h) -> void:
 	b_cancel.visible = false
 	# porta perto: abrir/fechar (o ícone mostra o que o toque faz)
 	b_door = hud._ibtn(self, "door_open", 64.0)
-	hud._corner(b_door, 1, 0.5, Vector2(-374, -72))
+	hud._corner(b_door, 1, 0.5, Vector2(-365, -67))      # coluna de ações (à direita da lista do chão)
 	hud.lay(b_door, "door")
 	hud.tb(b_door, {"down": _door_pressed})
 	b_door.visible = false
-	b_portal = hud._ibtn(self, "portal", 76.0)
-	hud._corner(b_portal, 1, 0.5, Vector2(-386, -150))
+	b_portal = hud._ibtn(self, "portal", 74.0)
+	hud._corner(b_portal, 1, 0.5, Vector2(-610, -310))    # fileira em cima da lista do chão
 	hud.lay(b_portal, "portal")
 	hud.tb(b_portal, {"down": _portal_pressed})
 	b_portal.visible = false
@@ -204,8 +204,8 @@ func setup(p, h) -> void:
 	wheel = load("res://scripts/emote_wheel.gd").new()
 	add_child(wheel)
 	wheel.on_pick = func(id: String): player.play_emote(id)
-	b_revive = hud._ibtn(self, "revive", 84.0)
-	hud._corner(b_revive, 1, 0.5, Vector2(-392, -40))
+	b_revive = hud._ibtn(self, "revive", 66.0)
+	hud._corner(b_revive, 1, 0.5, Vector2(-366, 4))
 	hud.lay(b_revive, "revive")
 	hud.tb(b_revive, {"down": func(): _mn_call("start_revive"), "up": func(): _mn_call("stop_revive")})
 	b_revive.visible = false
@@ -219,8 +219,8 @@ func setup(p, h) -> void:
 	lv.position = Vector2(-30, 92)
 	lv.size = Vector2(150, 22)
 	b_levantar.visible = false
-	b_arsenal = hud._ibtn(self, "arsenal", 76.0)
-	hud._corner(b_arsenal, 1, 0.5, Vector2(-386, -150))
+	b_arsenal = hud._ibtn(self, "arsenal", 74.0)
+	hud._corner(b_arsenal, 1, 0.5, Vector2(-610, -310))
 	hud.lay(b_arsenal, "portal", true)
 	hud.tb(b_arsenal, {"down": func(): _open_arsenal(not ars_panel.visible)})
 	b_arsenal.visible = false
@@ -301,8 +301,11 @@ func setup(p, h) -> void:
 	# Contra Squad: carrinho da loja no mesmo lugar (sem pager nesse modo)
 	# Battle Royale: o mesmo carrinho abre a lojinha do mapa quando está perto dela (map_shops.gd)
 	var is_cs: bool = player.get_parent().get("cs") == true
-	b_cart = hud._ibtn(self, "cart", 64.0 if is_cs else 76.0)
-	hud._corner(b_cart, 1, 0, Vector2(-290, 226) if is_cs else Vector2(-400, 250))
+	b_cart = hud._ibtn(self, "cart", 64.0)
+	if is_cs:
+		hud._corner(b_cart, 1, 0, Vector2(-290, 226))
+	else:
+		hud._corner(b_cart, 1, 0.5, Vector2(-365, -288))   # topo da coluna de ações
 	hud.lay(b_cart, "cart")
 	hud.tb(b_cart, {"down": func():
 		var ct = player.get_parent().get("contra")

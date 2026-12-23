@@ -82,6 +82,239 @@ func _ready() -> void:
 	info.add_theme_constant_override("outline_size", 4)
 	info.visible = false
 	root.add_child(info)
+	_cena = self      # força olhar a cena no primeiro quadro
+
+# ---------------- lugar do marcador nas telas fora da partida ----------------
+## Na partida o marcador fica sempre no mesmo lugar (à direita da bússola). Nas telas do saguão (loja,
+## missões, perfil, personagens...) ele procura um vão livre na faixa de cima, o mais perto possível do
+## lugar de sempre, para não cobrir dinheiro, títulos e botões. Só recalcula quando uma tela abre ou fecha
+## (nó de tela entra/sai da árvore) ou o tamanho da tela muda: nada roda a cada quadro.
+const PW := 124.0
+const PH := 34.0
+var _cena: Node = null
+var _na_partida := false
+var _ligado := false
+var _sujo_ms := 0
+var _passes := 0
+var _vp_ult := Vector2.ZERO
+var n_arruma := 0          # quantas vezes recalculou (testes)
+var ult_us := 0            # quanto tempo levou a última conta (testes)
+
+func _liga(on: bool) -> void:
+	if on == _ligado:
+		return
+	_ligado = on
+	var t := get_tree()
+	if on:
+		t.node_added.connect(_mudou)
+		t.node_removed.connect(_mudou)
+	else:
+		t.node_added.disconnect(_mudou)
+		t.node_removed.disconnect(_mudou)
+
+func _mudou(n: Node) -> void:
+	if n is CanvasItem or n is CanvasLayer:
+		_sujo_ms = Time.get_ticks_msec()
+		_passes = 2
+
+func _pos_padrao() -> void:
+	pill.anchor_left = 0.5
+	pill.anchor_right = 0.5
+	pill.offset_left = 150
+	pill.offset_right = 274
+	pill.offset_top = 6 + _safe_top()
+	pill.offset_bottom = pill.offset_top + PH
+	info.anchor_left = 0.5
+	info.anchor_right = 0.5
+	info.offset_left = -60
+	info.offset_right = 420
+	info.offset_top = pill.offset_bottom + 4
+
+func _olha_lugar() -> void:
+	var cs := get_tree().current_scene
+	if cs != _cena:
+		_cena = cs
+		_na_partida = cs != null and String(cs.scene_file_path).ends_with("Match.tscn")
+		_liga(not _na_partida)
+		_pos_padrao()
+		_sujo_ms = Time.get_ticks_msec()
+		_passes = 0 if _na_partida else 2
+	if _na_partida or not pill.visible:
+		return
+	var vs := get_viewport().get_visible_rect().size
+	if vs != _vp_ult:
+		_vp_ult = vs
+		_sujo_ms = Time.get_ticks_msec()
+		_passes = 2
+	# 0,3 s depois da última mudança (a tela já montou) e de novo aos 0,9 s (telas que entram deslizando)
+	if _passes > 0 and Time.get_ticks_msec() - _sujo_ms >= (300 if _passes == 2 else 900):
+		_passes -= 1
+		var t0 := Time.get_ticks_usec()
+		_arruma(vs)
+		ult_us = Time.get_ticks_usec() - t0
+		n_arruma += 1
+
+func _arruma(vs: Vector2) -> void:
+	var top := 6.0 + _safe_top()
+	var x := _vao(vs, top)
+	if x < 0.0:
+		var top2 := vs.y - PH - 8.0         # sem vão em cima: tenta a faixa de baixo
+		var x2 := _vao(vs, top2)
+		if x2 >= 0.0:
+			x = x2
+			top = top2
+	if x < 0.0:
+		_pos_padrao()
+		return
+	pill.anchor_left = 0.0
+	pill.anchor_right = 0.0
+	pill.offset_left = x
+	pill.offset_right = x + PW
+	pill.offset_top = top
+	pill.offset_bottom = top + PH
+	info.anchor_left = 0.0
+	info.anchor_right = 0.0
+	var ix := clampf(x - 210.0, 8.0, maxf(8.0, vs.x - 488.0))
+	info.offset_left = ix
+	info.offset_right = ix + 480.0
+	info.offset_top = top + PH + 4.0 if top < vs.y * 0.5 else top - 70.0
+
+## melhor x livre para o marcador na faixa [top, top+PH] (ou -1): junta o que aparece na faixa
+## (textos, botões, ícones, caixinhas) da tela de cima — o que está atrás de uma tela cheia não conta
+func _vao(vs: Vector2, top: float) -> float:
+	var faixa := Rect2(0.0, top - 3.0, vs.x, PH + 6.0)
+	var itens: Array = []
+	var capa := [-1, -1]             # [camada, ordem] da tela cheia mais de cima
+	var ordem := [0]
+	_junta(get_tree().root, 0, 1.0, faixa, vs, itens, capa, ordem)
+	var ocup: Array = []
+	for it in itens:
+		var cam: int = it[0]
+		var ord: int = it[1]
+		if cam < capa[0] or (cam == capa[0] and ord < capa[1]):
+			continue                     # atrás da tela cheia
+		var r: Rect2 = it[2]
+		ocup.append(Vector2(r.position.x - 10.0, r.end.x + 10.0))
+	# saguão sem tela por cima: o personagem fica no meio da tela; o marcador não fica em cima da cabeça dele
+	if capa[0] < 0 and _cena != null and String(_cena.scene_file_path).ends_with("Lobby.tscn"):
+		ocup.append(Vector2(vs.x * 0.5 - 80.0, vs.x * 0.5 + 80.0))
+	ocup.sort_custom(func(a: Vector2, b: Vector2) -> bool: return a.x < b.x)
+	var pref := vs.x * 0.5 + 150.0
+	var melhor := -1.0
+	var dist := INF
+	var x0 := 12.0
+	var lim := vs.x - 12.0
+	for i in ocup.size() + 1:
+		var x1: float = lim if i == ocup.size() else minf((ocup[i] as Vector2).x, lim)
+		if x1 - x0 >= PW:
+			var x: float
+			if pref >= x0 and pref + PW <= x1:
+				x = pref
+			elif x1 - x0 < PW * 2.0 + 40.0:
+				x = (x0 + x1 - PW) * 0.5             # vão pequeno: no meio dele
+			elif pref < x0:
+				x = x0 + 16.0                        # vão grande: na beira mais perto do lugar de sempre
+			else:
+				x = x1 - PW - 16.0
+			var d := absf(x - pref)
+			if d < dist:
+				dist = d
+				melhor = x
+		if i < ocup.size():
+			x0 = maxf(x0, (ocup[i] as Vector2).y)
+	return melhor
+
+func _junta(n: Node, cam: int, alfa: float, faixa: Rect2, vs: Vector2, itens: Array, capa: Array, ordem: Array) -> void:
+	for ch in n.get_children():
+		_junta_um(ch, cam, alfa, faixa, vs, itens, capa, ordem)
+
+func _junta_um(ch: Node, cam: int, alfa: float, faixa: Rect2, vs: Vector2, itens: Array, capa: Array, ordem: Array) -> void:
+	if ch == self or ch is Window:
+		return
+	if ch is Node3D:
+		# cena 3D (o saguão é um Node3D): as telas ficam penduradas nela (CanvasLayer/Control);
+		# olha só os filhos diretos que não são 3D, sem descer no mundo 3D (personagem, cenário)
+		for g in ch.get_children():
+			if not g is Node3D:
+				_junta_um(g, cam, alfa, faixa, vs, itens, capa, ordem)
+		return
+	if ch is CanvasLayer:
+		if (ch as CanvasLayer).visible:
+			_junta(ch, (ch as CanvasLayer).layer, 1.0, faixa, vs, itens, capa, ordem)
+		return
+	if not ch is CanvasItem:
+		if ch.get_child_count() > 0:
+			_junta(ch, cam, alfa, faixa, vs, itens, capa, ordem)
+		return
+	var ci := ch as CanvasItem
+	if not ci.visible:
+		return
+	var a := alfa * ci.modulate.a
+	if a < 0.1:
+		return
+	ordem[0] += 1
+	var c := ci as Control
+	if c != null:
+		var t := c.get_global_transform_with_canvas()
+		var r := Rect2(t.origin, c.size * t.get_scale())
+		var cheia := r.size.x >= vs.x * 0.95 and r.size.y >= vs.y * 0.95 and r.position.x <= vs.x * 0.03 and r.position.y <= vs.y * 0.03
+		if cheia and a * c.self_modulate.a >= 0.85 and _opaco(c):
+			if cam > capa[0] or (cam == capa[0] and ordem[0] > capa[1]):
+				capa[0] = cam
+				capa[1] = ordem[0]
+		elif r.intersects(faixa) and a * c.self_modulate.a >= 0.1:
+			var rr := _ocupa(c, r, vs)
+			if rr.size.x > 0.0 and rr.intersects(faixa):
+				itens.append([cam, ordem[0], rr])
+	if ch.get_child_count() > 0:
+		_junta(ch, cam, a, faixa, vs, itens, capa, ordem)
+
+## o pedaço do controle que "ocupa" a faixa (texto de verdade nos rótulos; caixas pequenas inteiras)
+func _ocupa(c: Control, r: Rect2, vs: Vector2) -> Rect2:
+	if c is Label:
+		var l := c as Label
+		if l.text.strip_edges() == "":
+			return Rect2()
+		var f := l.get_theme_font("font")
+		if f == null:
+			return r
+		var fs := l.get_theme_font_size("font_size")
+		var w := 0.0
+		for linha in l.text.split("\n"):
+			w = maxf(w, f.get_string_size(linha, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x)
+		w = minf(w * (r.size.x / maxf(1.0, l.size.x)), r.size.x)
+		var x := r.position.x
+		if l.horizontal_alignment == HORIZONTAL_ALIGNMENT_CENTER:
+			x += (r.size.x - w) * 0.5
+		elif l.horizontal_alignment == HORIZONTAL_ALIGNMENT_RIGHT:
+			x = r.end.x - w
+		return Rect2(x, r.position.y, w, r.size.y)
+	if r.size.x > vs.x * 0.5:
+		return Rect2()                   # faixas e fundos largos: o marcador pode ficar por cima
+	if c is BaseButton or c is LineEdit or c is Range or c is RichTextLabel:
+		return r
+	if c is TextureRect:
+		return r if (c as TextureRect).texture != null else Rect2()
+	if c is ColorRect:
+		return r if (c as ColorRect).color.a > 0.2 else Rect2()
+	if c is Panel or c is PanelContainer:
+		var sb := c.get_theme_stylebox("panel")
+		if sb is StyleBoxFlat:
+			return r if (sb as StyleBoxFlat).bg_color.a > 0.2 or (sb as StyleBoxFlat).border_width_top > 0 else Rect2()
+		return r if sb != null and not sb is StyleBoxEmpty else Rect2()
+	return Rect2()
+
+func _opaco(c: Control) -> bool:
+	if c is ColorRect:
+		return (c as ColorRect).color.a >= 0.85
+	if c is TextureRect:
+		return (c as TextureRect).texture != null
+	if c is Panel or c is PanelContainer:
+		var sb := c.get_theme_stylebox("panel")
+		if sb is StyleBoxFlat:
+			return (sb as StyleBoxFlat).bg_color.a >= 0.85
+		return sb is StyleBoxTexture
+	return false
 
 ## distância do topo que o recorte da câmera/arredondado da tela ocupa
 func _safe_top() -> float:
@@ -116,6 +349,7 @@ func _notification(what: int) -> void:
 func _process(dt: float) -> void:
 	pill.visible = bool(Game.settings.get("show_fps", true))
 	info.visible = info.visible and pill.visible
+	_olha_lugar()
 	_acc += dt
 	_frames += 1
 	Game.pace_tick()

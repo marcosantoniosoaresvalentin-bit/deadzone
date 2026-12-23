@@ -87,10 +87,14 @@ func _build() -> void:
 	# ---- mapas ----
 	_titulo(Vector2(28, top), "MAPAS", "globe")
 	var y := top + 46.0
+	var ids: Array = []
 	for id in Baixar.NOME_MAPA:
-		if not Baixar.baixavel(String(id)):
-			continue
-		var h := lw * 0.5 + 96.0
+		if Baixar.baixavel(String(id)):
+			ids.append(String(id))
+	# os cartões dividem a altura da tela (com dois mapas o segundo não fica para fora embaixo)
+	var livre := _vs.y - y - 20.0 - 16.0 * maxf(0.0, ids.size() - 1)
+	var h := clampf(livre / maxf(1.0, ids.size()), 200.0, lw * 0.5 + 96.0)
+	for id in ids:
 		_mapa(String(id), Vector2(28, y), Vector2(lw, h))
 		y += h + 16.0
 	if y == top + 46.0:

@@ -394,13 +394,7 @@ func _fill_list() -> void:
 	var L := _lista(_abertas)
 	_sig = _assina(L)
 	if L.is_empty():
-		var e := Control.new()
-		e.custom_minimum_size = Vector2(_list.custom_minimum_size.x, 140)
-		_list.add_child(e)
-		var l := _lbl(e, "Nenhuma mensagem ainda" if _cartas() else "Nenhum presente ainda", Vector2(0, 54), 18, GREY, false)
-		l.size = Vector2(_list.custom_minimum_size.x, 30)
-		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		return
+		return          # lista vazia: o aviso grande do lado (_vazio) já explica (sem repetir o texto duas vezes)
 	for g in L:
 		_row(g)
 

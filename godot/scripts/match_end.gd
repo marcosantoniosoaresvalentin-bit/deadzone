@@ -30,6 +30,7 @@ var state := "loss"           # win · loss · out (saiu antes do fim, equipe ai
 var root: Control
 var vs := Vector2.ZERO
 var RW := 0.0
+var _go_txt := ""
 var RX := 0.0
 var X0 := 0.0
 var _rank_box: Control
@@ -642,8 +643,10 @@ func _sub_text(sub: RichTextLabel) -> void:
 			elif parts.size() > 1:
 				wn = String(load("res://scripts/items.gd").WEAPONS.get(parts[1], {}).get("name", ""))
 			s = Game.t("Eliminado por [color=#ff3b3b]%s[/color]%s") % [parts[0].replace("[", "("), ("  ·  " + wn) if wn != "" else ""]
-		else:
+		elif team:
 			s = "Sua equipe [color=#ff3b3b]caiu[/color]"
+		else:
+			s = "Eliminado"                  # solo: não tem equipe
 		if me_mvp and team:
 			s += "  ·  você foi o MVP da equipe"
 	sub.text = "[center]" + s + "[/center]"
@@ -694,7 +697,11 @@ func _fill_mvp(anim: bool) -> void:
 	nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	nl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	var rb := _skew_panel(_mvp_box, Vector2(cx - 120, 232), Vector2(240, 38), GOLD, Color(1, 0.95, 0.7))
-	var rl := DZUI.label(rb, "MVP DA PARTIDA" if win else "MVP DA EQUIPE", Vector2(0, 0), 24, Color("1a1206"), true)
+	var solo_txt := ""
+	if not win and _list.size() <= 1:            # solo: não tem equipe; a faixa mostra a colocação
+		solo_txt = "#%d/%d" % [int(res.get("place", 0)), int(res.get("total", 0))] if int(res.get("place", 0)) > 0 else ""
+		rb.visible = solo_txt != ""
+	var rl := DZUI.label(rb, solo_txt if solo_txt != "" else ("MVP DA PARTIDA" if win else "MVP DA EQUIPE"), Vector2(0, 0), 24, Color("1a1206"), true)
 	rl.size = Vector2(240, 38)
 	rl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	rl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -780,7 +787,7 @@ func _fill_rank(anim: bool) -> void:
 		c.queue_free()
 	var y0 := 262.0
 	var hd := _skew_panel(_rank_box, Vector2(RX + 60, y0), Vector2(RW - 120, 44), Color(0.1, 0.02, 0.03, 0.92), RED)
-	var hl := DZUI.label(hd, "RANKING DA EQUIPE", Vector2(0, 0), 30, Color.WHITE, true)
+	var hl := DZUI.label(hd, "RANKING DA EQUIPE" if _list.size() > 1 else "RANKING", Vector2(0, 0), 30, Color.WHITE, true)
 	hl.size = Vector2(RW - 120, 44)
 	hl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -806,7 +813,8 @@ func _fill_rank(anim: bool) -> void:
 		row.size = Vector2(RW, rh)
 		_rank_box.add_child(row)
 		DZUI.hit(row, func(): _pick(id))
-		_medal(row, Vector2(10, (rh - 50) * 0.5), 50, i + 1)
+		var solo_pl := int(res.get("place", 0)) if _list.size() <= 1 else 0
+		_medal(row, Vector2(10, (rh - 50) * 0.5), 50, solo_pl if solo_pl > 0 else i + 1)
 		# foto
 		var av := DZUI.panel(row, Vector2(72, 4), Vector2(rh - 8, rh - 8), Color(0.12, 0.13, 0.16), 3, GOLD if first else Color(1, 1, 1, 0.3))
 		av.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -829,7 +837,7 @@ func _fill_rank(anim: bool) -> void:
 		nl.size = Vector2(RW * 0.34, 40)
 		var tx := nx + minf(DZUI.largura(nl), RW * 0.34) + 12  # largura do nome já traduzido
 		var tags := []
-		if id == _mvp and _mvp_ok():
+		if id == _mvp and _mvp_ok() and R.size() > 1:     # solo: sem MVP de uma pessoa só
 			tags.append(["MVP", GOLD, Color("1a1206")])
 		if me:
 			tags.append(["VOCÊ", RED, Color.WHITE])
@@ -901,8 +909,8 @@ func _medal(parent: Control, pos: Vector2, s: float, n: int) -> void:
 				var leaf := PackedVector2Array([p - dir * s * 0.07, p + Vector2(-dir.y, dir.x) * s * 0.035, p + dir * s * 0.07, p - Vector2(-dir.y, dir.x) * s * 0.035])
 				c.draw_colored_polygon(leaf, col.darkened(0.1 * k / 6.0))
 		var f: Font = Game.font_title
-		var fs := int(s * 0.5)
 		var t := str(n)
+		var fs := int(s * (0.5 if t.length() <= 1 else (0.42 if t.length() == 2 else 0.31)))
 		var w := f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 		c.draw_string(f, Vector2(o.x - w * 0.5, o.y + fs * 0.36), t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col.lightened(0.25)))
 
@@ -1017,10 +1025,11 @@ func _banner(rw: Dictionary) -> void:
 # ---------------- botões ----------------
 func _buttons() -> void:
 	var y := vs.y - 94.0
-	var w1 := 196.0
-	var w2 := 222.0
+	# o botão principal (JOGAR NOVAMENTE) é o maior; compartilhar vira um botão quadrado só com o ícone
+	var w1 := 74.0
+	var w2 := clampf((RW - w1 - 24.0) * 0.44, 200.0, 250.0)
 	var w3 := RW - w1 - w2 - 24.0
-	var b1 := _btn(Vector2(RX, y), Vector2(w1, 74), "share", "COMPARTILHAR", false)
+	var b1 := _btn(Vector2(RX, y), Vector2(w1, 74), "share", "", false)
 	DZUI.hit(b1, _share, "abrir")
 	var b2 := _btn(Vector2(RX + w1 + 12, y), Vector2(w2, 74), "home", "VOLTAR AO LOBBY", false)
 	DZUI.hit(b2, _to_lobby, "fechar")
@@ -1052,6 +1061,9 @@ func _btn(pos: Vector2, size: Vector2, ic: String, text: String, hot: bool) -> P
 	p.position = pos
 	p.size = size
 	root.add_child(p)
+	if text == "":
+		DZUI.icon(p, ic, (size - Vector2(36, 36)) * 0.5, 36)     # só o ícone, no meio
+		return p
 	DZUI.icon(p, ic, Vector2(16, (size.y - 34) * 0.5), 34)
 	var l := DZUI.label(p, text, Vector2(60, 0), 24 if hot else 21, Color.WHITE, true)
 	l.name = "L"
@@ -1154,6 +1166,10 @@ func _refresh_go() -> void:
 		sub = Game.t("%d/%d PRONTOS") % [n, _soc.members().size()]
 	_btn_go_s.text = sub
 	_btn_go_l.position.y = -8 if sub != "" else 0
+	if _btn_go_l.text != _go_txt:            # texto novo (PROCURANDO, CANCELAR PRONTO...): letra que caiba inteira
+		_go_txt = _btn_go_l.text
+		_btn_go_l.add_theme_font_size_override("font_size", 24)
+		DZUI.cabe(_btn_go_l, _btn_go.size.x - 70, 0.7)
 
 ## painel da nova partida (no lugar do ranking): cada membro e se está pronto
 func _fill_rematch() -> void:

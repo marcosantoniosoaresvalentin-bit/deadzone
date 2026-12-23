@@ -281,6 +281,8 @@ func _exit_tree() -> void:
 
 ## mochila aberta: os botões do canto direito (atirar, mirar, recarregar, pular, agachar...) vão para
 ## a esquerda do painel, para dar para lutar e andar com ela aberta; ao fechar voltam para o lugar
+var _bag_esc: Array = []
+
 func bag_layout(on: bool) -> void:
 	var vs := get_viewport().get_visible_rect().size
 	var pw := minf(720.0, vs.x - 500.0)
@@ -298,6 +300,19 @@ func bag_layout(on: bool) -> void:
 			var o: Vector2 = c.get_meta("ox")
 			tw.tween_property(c, "offset_left", o.x + dx, 0.22)
 			tw.tween_property(c, "offset_right", o.y + dx, 0.22)
+	# os botões que ficariam embaixo do painel da mochila (pular, agachar, deitar, olhar...) somem enquanto
+	# ela está aberta: não aparecem por trás da lista nem pegam o toque que era do painel
+	for par2 in _bag_esc:
+		if is_instance_valid(par2[0]):
+			(par2[0] as Control).visible = bool(par2[1])      # volta como estava (os do dia a dia se acertam no quadro seguinte)
+	_bag_esc.clear()
+	if on:
+		var area := Rect2(vs.x - 12.0 - pw, 58.0, pw, vs.y - 68.0)
+		for e in _tb:
+			var c2 = (e as Dictionary).get("c")
+			if c2 is Control and is_instance_valid(c2) and not (c2 as Control).has_meta("ox") and (c2 as Control).get_global_rect().intersects(area):
+				_bag_esc.append([c2, (c2 as Control).visible])
+				(c2 as Control).visible = false
 
 func _corner(c: Control, ax: float, ay: float, pos: Vector2) -> void:
 	var sz := c.size
@@ -554,6 +569,9 @@ func _process_dz(dt: float) -> void:
 	_lock_show = move_toward(_lock_show, want, dt * 6.0)
 	lock_btn.visible = _lock_show > 0.01
 	lock_btn.modulate.a = _lock_show
+	for par2 in _bag_esc:                   # mochila aberta: os botões de baixo dela continuam escondidos
+		if is_instance_valid(par2[0]):
+			(par2[0] as Control).visible = false
 	if lock_btn.visible:
 		_lock_chk.call_deferred()           # confere no fim do quadro (a corrida pode mudar depois deste _process)
 

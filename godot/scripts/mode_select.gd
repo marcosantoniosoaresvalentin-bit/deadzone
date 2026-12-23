@@ -39,7 +39,7 @@ func _ready() -> void:
 	fill = Game.sel.fill
 	map_i = _map_index(String(Game.sel.get("map", "")))
 	root = ColorRect.new()
-	(root as ColorRect).color = Color(0.03, 0.05, 0.07, 0.96)
+	(root as ColorRect).color = Color(0.03, 0.05, 0.07, 1.0)     # opaco: os ícones do saguão não aparecem atrás das abas
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(root)
 	_paint()
