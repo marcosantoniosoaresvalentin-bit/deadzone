@@ -32,6 +32,7 @@ var hud                            # DZHud (toques)
 var layer: Control                 # onde ficam os retângulos de toque (hud_combat)
 var is_open := false
 var anim := 0.0                    # 0 guardado .. 1 na frente
+var _pose_guardada := false        # já escondido na pose de guardar (anim = 0): a pose não muda até abrir de novo
 var root: Node3D
 var model: Node3D
 var vp: SubViewport
@@ -381,19 +382,23 @@ func _process_dz(dt: float) -> void:
 	if root == null:
 		return
 	anim = move_toward(anim, 1.0 if is_open else 0.0, dt * (3.2 if is_open else 4.5))
-	var k := anim * anim * (3.0 - 2.0 * anim)
-	root.position = HIDE.lerp(REST, k)
-	root.rotation = Vector3(-0.9 * (1.0 - k), 0.35 * (1.0 - k), 0.25 * (1.0 - k))
-	# balança de leve com a respiração/andar
-	var tt := Time.get_ticks_msec() / 1000.0
-	var walk := minf(1.0, Vector2(player.velocity.x, player.velocity.z).length() / 3.0)
-	root.position += Vector3(sin(tt * 1.3) * 0.0012 + sin(tt * 7.0) * 0.003 * walk, sin(tt * 1.7) * 0.0012 + absf(sin(tt * 7.0)) * 0.003 * walk, 0) * k
-	root.visible = anim > 0.001
-	for f in flash_t.keys():
-		flash_t[f] = float(flash_t[f]) - dt
-		if float(flash_t[f]) <= 0.0:
-			(flash[f] as Node3D).visible = false
-			flash_t.erase(f)
+	# guardado e escondido: a pose seria a mesma todo quadro (HIDE e a rotação de k = 0); só refaz quando muda
+	if anim > 0.0 or root.visible or not _pose_guardada:
+		var k := anim * anim * (3.0 - 2.0 * anim)
+		root.position = HIDE.lerp(REST, k)
+		root.rotation = Vector3(-0.9 * (1.0 - k), 0.35 * (1.0 - k), 0.25 * (1.0 - k))
+		# balança de leve com a respiração/andar
+		var tt := Time.get_ticks_msec() / 1000.0
+		var walk := minf(1.0, Vector2(player.velocity.x, player.velocity.z).length() / 3.0)
+		root.position += Vector3(sin(tt * 1.3) * 0.0012 + sin(tt * 7.0) * 0.003 * walk, sin(tt * 1.7) * 0.0012 + absf(sin(tt * 7.0)) * 0.003 * walk, 0) * k
+		root.visible = anim > 0.001
+		_pose_guardada = anim <= 0.0 and not root.visible
+	if not flash_t.is_empty():            # keys() criava uma lista nova todo quadro, mesmo vazio
+		for f in flash_t.keys():
+			flash_t[f] = float(flash_t[f]) - dt
+			if float(flash_t[f]) <= 0.0:
+				(flash[f] as Node3D).visible = false
+				flash_t.erase(f)
 	if st == "msg":
 		msg_t -= dt
 		if msg_t <= 0.0:

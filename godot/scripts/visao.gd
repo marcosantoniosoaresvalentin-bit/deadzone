@@ -197,7 +197,10 @@ func _coleta() -> void:
 	_nos = {"predios": [], "predios_par": [], "interior": [], "mm": []}
 	for n in (main.world as Node).find_children("*", "GeometryInstance3D", true, false):
 		if n is MultiMeshInstance3D:
-			_nos.mm.append(n)
+			# as árvores de perto e do meio se mostram sozinhas (arvores.gd põe o meta "filtra" antes de pôr o nó no
+			# mapa e ninguém tira): ficam fora da lista
+			if not n.has_meta(&"filtra"):
+				_nos.mm.append(n)
 			continue
 		var nm := String(n.name)
 		if nm.begins_with("predios_par"):
@@ -229,8 +232,8 @@ func _process(dt: float) -> void:
 		_props = not high
 		_coleta()
 		for mm in _nos.get("mm", []):
-			# as árvores de perto e do meio se mostram sozinhas (arvores.gd: só os quadrados com pés na faixa)
-			if is_instance_valid(mm) and not (mm as Node).has_meta("filtra"):
+			# (as árvores de perto e do meio não estão na lista: arvores.gd mostra só os quadrados com pés na faixa)
+			if is_instance_valid(mm):
 				(mm as MultiMeshInstance3D).visible = _props
 	_auto(dt)
 

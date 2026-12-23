@@ -209,19 +209,19 @@ func _place() -> void:
 	var yaw := atan2(-dir.x, -dir.y)
 	var B := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, sw.y) * Basis(Vector3.BACK, sw.x)
 	engine.global_position = p
-	model.scale = Vector3.ONE
 	# visto do chão, o avião pode estar além do alcance da câmera (ela desenha até 900-1800 m):
 	# desenha uma cópia reduzida na mesma direção, mais perto — na tela fica igual, sem sumir nem picotar
+	# (a escala vai direto na transformação: escrever model.scale antes avisava os ~57 nós do avião à toa)
+	var k := 1.0
 	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
 	if cam and not player_in:
 		var c := cam.global_position
 		var d := p.distance_to(c)
 		var lim := cam.far * 0.8
 		if d > lim:
-			var k := lim / d
+			k = lim / d
 			p = c + (p - c) * k
-			model.scale = Vector3.ONE * k
-	model.global_transform = Transform3D(B.scaled(model.scale), p)
+	model.global_transform = Transform3D(B.scaled(Vector3.ONE * k), p)
 
 ## anda no relógio da física (o mesmo do jogador e da câmera que vão dentro dele): sem trancos
 func _physics_process(dt: float) -> void:

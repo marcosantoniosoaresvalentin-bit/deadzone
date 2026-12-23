@@ -188,14 +188,23 @@ func _stock(rng: RandomNumberGenerator) -> void:
 
 # ---------------- perto da loja ----------------
 ## índice da loja perto do jogador (-1 = nenhuma)
+var _nc: Array = []                 # frente de cada loja (pos + fwd * 2), feita uma vez (o HUD pergunta todo quadro)
+var _nc_n := -1
 func near() -> int:
 	var P = main.player
 	if P == null or P.dead or P.downed or P.veh != null:
 		return -1
 	var p: Vector3 = P.global_position
-	for i in shops.size():
+	if _nc_n != shops.size():           # lojas só entram no setup e não andam
+		_nc_n = shops.size()
+		_nc = []
+		for s0 in shops:
+			_nc.append((s0.pos as Vector3) + (s0.fwd as Vector3) * 2.0)
+	for i in _nc.size():
+		var c: Vector3 = _nc[i]
+		if absf(p.x - c.x) >= NEAR or absf(p.z - c.z) >= NEAR:
+			continue                        # longe num eixo: a distância também não fica abaixo de NEAR
 		var s: Dictionary = shops[i]
-		var c: Vector3 = (s.pos as Vector3) + (s.fwd as Vector3) * 2.0
 		if Vector2(p.x - c.x, p.z - c.z).length() < NEAR and absf(p.y - (s.pos as Vector3).y) < 4.0:
 			return i
 	return -1

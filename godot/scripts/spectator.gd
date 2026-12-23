@@ -90,12 +90,27 @@ func members() -> Array:
 				"down": bool(e.get("downed", false)), "gone": gone, "node": e.get("model"), "pic": int(e.get("pic", 0)), "e": e})
 	var B = main.bots
 	if B and int(B.team_size) > 1:
-		for b in B.list:
-			if int(b.team) != 0:
-				continue
+		for b in _bot_mates(B):
 			out.append({"id": "b%d" % int(b.i), "n": String(b.name), "me": false, "bot": true, "dead": bool(b.dead),
 				"down": String(b.get("st", "")) == "down", "gone": false, "node": b.n, "pic": absi(String(b.name).hash()) % 8, "b": b})
 	return out
+
+## os bots da minha equipe (time 0), na ordem da lista: guardados e refeitos quando a lista de bots muda de tamanho
+## (o time de cada bot só é escrito na montagem da partida, antes de existir espectador). Antes todo quadro passava
+## pelos ~99 bots da partida para achar os 3 parceiros.
+var _mates: Array = []
+var _mates_src = null
+var _mates_n := -1
+func _bot_mates(B) -> Array:
+	var L: Array = B.list
+	if _mates_n != L.size() or not is_same(_mates_src, L):
+		_mates_src = L
+		_mates_n = L.size()
+		_mates = []
+		for b in L:
+			if int(b.team) == 0:
+				_mates.append(b)
+	return _mates
 
 ## quem dá para assistir agora: parceiro na partida, não eliminado, com corpo no mapa
 func targets() -> Array:
@@ -268,7 +283,11 @@ static func clock(s: int) -> String:
 
 func _refresh(full: bool) -> void:
 	var M := members()
-	var m := _member(cur)
+	var m := {}
+	for e in M:
+		if String(e.id) == cur:
+			m = e
+			break
 	if m.is_empty():
 		return
 	_hdr_name.text = String(m.n)
@@ -279,7 +298,9 @@ func _refresh(full: bool) -> void:
 	_info_name.text = String(m.n)
 	_info_id.text = ("Parceiro controlado pelo jogo" if m.bot else Game.t("ID: %s") % String(m.id))
 	_info_num.text = str(idx + 1)
-	(_info_badge.get_theme_stylebox("panel") as StyleBoxFlat).bg_color = SLOT[idx % SLOT.size()]
+	var ibs := _info_badge.get_theme_stylebox("panel") as StyleBoxFlat
+	if ibs.bg_color != SLOT[idx % SLOT.size()]:
+		ibs.bg_color = SLOT[idx % SLOT.size()]
 	_info_pic.texture = _pic(int(m.pic))
 	var S := stats(m)
 	var vals := {"k": str(S.k), "as": str(S["as"]), "dg": str(S.dg), "tm": clock(int(S.tm)) if int(S.tm) >= 0 else ""}
@@ -318,17 +339,30 @@ func _refresh(full: bool) -> void:
 			col = ORANGE
 		var watching := String(mm.id) == cur
 		(r.state as Label).text = "Assistindo" if watching else st
-		(r.state as Label).add_theme_color_override("font_color", GOLD if watching else col)
+		# cores só quando mudam: cada troca de cor do tema refazia o texto do Label (a cada 0,25 s, em todas as linhas)
+		var scol: Color = GOLD if watching else col
+		if r.get("sc") != scol:
+			r["sc"] = scol
+			(r.state as Label).add_theme_color_override("font_color", scol)
 		(r.eye as Control).visible = watching
 		(r.skull as Control).visible = not watching and (mm.dead or mm.me)
 		var sb: StyleBoxFlat = (r.panel as Panel).get_theme_stylebox("panel")
-		sb.border_color = GOLD if watching else Color(1, 1, 1, 0.08)
-		sb.bg_color = Color(0.35, 0.05, 0.06, 0.55) if watching else Color(0, 0, 0, 0.35)
-		(r.name as Label).add_theme_color_override("font_color", Color.WHITE if not (mm.dead or mm.gone) else GREY)
+		var bc: Color = GOLD if watching else Color(1, 1, 1, 0.08)
+		if sb.border_color != bc:
+			sb.border_color = bc
+		var bg := Color(0.35, 0.05, 0.06, 0.55) if watching else Color(0, 0, 0, 0.35)
+		if sb.bg_color != bg:
+			sb.bg_color = bg
+		var ncol: Color = Color.WHITE if not (mm.dead or mm.gone) else GREY
+		if r.get("nc") != ncol:
+			r["nc"] = ncol
+			(r.name as Label).add_theme_color_override("font_color", ncol)
 	_team_title.text = Game.t("EQUIPE ATUAL   %d/%d") % [alive, M.size()]
 	# marcador e curtir
 	(_marker.get_node("num") as Label).text = str(idx + 1)
-	(_marker.get_node("badge") as Panel).get_theme_stylebox("panel").set("bg_color", SLOT[idx % SLOT.size()])
+	var mbs := (_marker.get_node("badge") as Panel).get_theme_stylebox("panel") as StyleBoxFlat
+	if mbs and mbs.bg_color != SLOT[idx % SLOT.size()]:
+		mbs.bg_color = SLOT[idx % SLOT.size()]
 	(_marker.get_node("name") as Label).text = String(m.n)
 	_like_refresh(m)
 	_report_btn.modulate.a = 0.4 if m.bot else 1.0
@@ -371,12 +405,15 @@ func _like_refresh(m: Dictionary) -> void:
 	var id := String(m.id)
 	var on := liked(id)
 	var n := like_count(id)
-	_like_lb.text = "Curtido" if on else "Curtir"
+	var lt := "Curtido" if on else "Curtir"
 	if n > 0:
-		_like_lb.text += "  (%d)" % n
+		lt += "  (%d)" % n
+	_like_lb.text = lt                 # uma escrita só (antes o texto mudava duas vezes a cada 0,25 s)
 	_like_ic.modulate = GOLD if on else Color.WHITE
 	var sb: StyleBoxFlat = _like_btn.get_theme_stylebox("panel")
-	sb.border_color = GOLD if on else RED
+	var lbc: Color = GOLD if on else RED
+	if sb.border_color != lbc:
+		sb.border_color = lbc
 
 # ---------------- denunciar ----------------
 func report_open() -> void:

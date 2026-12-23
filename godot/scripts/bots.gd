@@ -16,6 +16,9 @@ var ZONA_C: Vector2 = preload("res://scripts/mapa_perfil.gd").centro()     # cen
 const DZItems = preload("res://scripts/items.gd")
 const HOLD = preload("res://scripts/hold.gd")
 const DZModels = preload("res://scripts/models.gd")
+const BOT_NAV = preload("res://scripts/bot_nav.gd")      # caminho dos parceiros: carregado junto (antes o 1º load compilava no meio da partida)
+const PANO_GD = preload("res://scripts/pano.gd")
+const PANO_PERTO2 := 32.0 * 32.0      # PERTO do pano.gd (22 m) + 10 m de folga: daqui para lá o pano desligado não muda nada
 const NAMES := ["Lobo", "Faísca", "Trovão", "Sombra", "Coruja", "Pantera", "Raio", "Tubarão", "Cobra", "Falcão", "Vulto", "Gavião",
 	"Furacão", "Bala", "Fantasma", "Jaguar", "Escorpião", "Tigre", "Corvo", "Lince", "Brasa", "Neblina", "Ferro", "Cacique",
 	"Pirata", "Ninja", "Mamba", "Urso", "Vespa", "Zangão", "Fera", "Caçador", "Atirador", "Sniper", "Guerreiro", "Viking"]
@@ -109,6 +112,11 @@ func _make(rng: RandomNumberGenerator) -> Dictionary:
 	for pr in lods:
 		gis.append(pr[1])
 	var ap: AnimationPlayer = b.get_node_or_null("DZAnim")
+	# pano das roupas: quem chama o _process dele é o _panos (só quando pode mudar alguma coisa)
+	var pn := b.get_node_or_null("Pano") as PANO_GD
+	if pn != null:
+		pn.externo = true
+		pn.set_process(false)
 	var d := {"n": b, "ap": ap, "t": Vector2.ZERO, "wait": rng.randf_range(0, 3), "run": rng.randf() < 0.5, "anim": "",
 		"st": "ground", "home": center, "vy": 0.0, "chute": null, "open_h": 160.0, "tj": 0.0, "land": Vector2.ZERO, "gy": 0.0,
 		"hp": 100.0, "dead": false, "name": NAMES[rng.randi() % NAMES.size()] + str(rng.randi_range(1, 99)),
@@ -117,6 +125,7 @@ func _make(rng: RandomNumberGenerator) -> Dictionary:
 		"strafe": 0.0, "angry": 0.0, "team": -1, "off": Vector2(rng.randf_range(-9, 9), rng.randf_range(-9, 9)),
 		"dhp": 0.0, "knocker": null, "rev_t": 0.0, "rev_p": 0.0, "tag": null}
 	d["gis"] = gis
+	d["pano"] = pn
 	d["alc"] = _alc
 	alive += 1
 	d["i"] = list.size()
@@ -127,6 +136,7 @@ func _make(rng: RandomNumberGenerator) -> Dictionary:
 
 ## zoom da câmera agora e o alcance de desenho que vem dele (distancias.gd)
 var _troca := 0
+var _aviao := 0      # bots ainda no avião (só liga o atalho do _tick; se a conta errar, só fica sem o atalho)
 func _zoom_agora(cam: Camera3D) -> float:
 	_cam = cam
 	_zoom = D.zoom_de(cam)
@@ -153,14 +163,35 @@ func _faixa_bot(b: Dictionary, dc: float) -> void:
 			(g as GeometryInstance3D).visibility_range_end = D.fim_godot(_alc, D.JOGADOR_MARGEM)
 
 ## anima o boneco a cada "step" quadros (com o tempo somado, então o ritmo é o mesmo)
+var _ap1: Array = []        # tocadores dos bots perto (passo 1) neste quadro: andam no fim do _process (anda_fila)
 func _anim_rate(b: Dictionary, step: int, dt: float, i: int, parado := false) -> void:
-	anim_rate(b, step, dt, _frame + i, parado)
+	anim_rate(b, step, dt, _frame + i, parado, _ap1)
 
 ## a regra de animação dos bonecos, a mesma para os bots e os jogadores da rede (match_net.gd):
-## tick = contador de quadros + o número do boneco (assim eles não avançam todos no mesmo quadro)
-static func anim_rate(b: Dictionary, step: int, dt: float, tick: int, parado := false) -> void:
+## tick = contador de quadros + o número do boneco (assim eles não avançam todos no mesmo quadro).
+## Com "fila" (bots e match_net) o tocador fica sempre em MANUAL e ligado: os de passo 1 entram na fila e andam no
+## fim do _process de quem chamou (anda_fila), o mesmo ponto do quadro em que o modo IDLE os processava. Trocar o
+## modo (IDLE <-> MANUAL) ou desligar o tocador apagava os caches das trilhas e o quadro seguinte refazia tudo (pico)
+static func anim_rate(b: Dictionary, step: int, dt: float, tick: int, parado := false, fila = null) -> void:
 	var ap := b.ap as AnimationPlayer
 	if ap == null:
+		return
+	if fila != null:
+		if ap.callback_mode_process != AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL:
+			ap.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+			b.adt = 0.0
+		if parado:
+			b.adt = 0.0             # pose parada na última (o mesmo que o tocador desligado)
+			return
+		if step <= 1:
+			b.adt = 0.0
+			(fila as Array).append(ap)
+			return
+		b.adt = float(b.get("adt", 0.0)) + dt
+		if tick % step == 0:
+			if ap.active and ap.is_playing():     # clipe sem repetição já terminado: o avanço só refazia e apagava os caches
+				ap.advance(float(b.adt))
+			b.adt = 0.0
 		return
 	if parado:
 		# esqueleto parado na última pose: o tocador fica ligado (desligar e religar refaz os caches dele) e
@@ -179,9 +210,19 @@ static func anim_rate(b: Dictionary, step: int, dt: float, tick: int, parado := 
 		b.adt = 0.0
 	b.adt = float(b.get("adt", 0.0)) + dt
 	if tick % step == 0:
-		if ap.active:
+		if ap.active and ap.is_playing():     # (clipe sem repetição terminado: o avanço só refazia e apagava os caches)
 			ap.advance(float(b.adt))
 		b.adt = 0.0
+
+## fila dos tocadores de passo 1 (anim_rate com fila): andam o quadro inteiro, como o modo IDLE fazia, só os ligados e
+## tocando (o IDLE só processava esses; avançar um clipe sem repetição já terminado refazia e apagava os caches)
+static func anda_fila(fila: Array, dt: float) -> void:
+	for k in fila:
+		if is_instance_valid(k):
+			var ap := k as AnimationPlayer
+			if ap.active and ap.is_playing():
+				ap.advance(dt)
+	fila.clear()
 
 ## põe ao lado de cada malha da feminina a versão leve (escondida); devolve [[completa, leve], ...]
 func _fem_lod(b: Node3D) -> Array:
@@ -241,6 +282,7 @@ func spawn_in_plane(n: int, d, seed := -1) -> void:
 	for k in n:
 		var b := _make(rng)
 		b.st = "plane"
+		_aviao += 1
 		(b.n as Node3D).visible = false
 		var tj := 0.0
 		for tries in 20:
@@ -324,6 +366,8 @@ func _process_dz(dt: float) -> void:
 
 func _tick(dt: float) -> void:
 	_frame += 1
+	_ap1.clear()
+	_ss = get_world_3d().direct_space_state      # o espaço da física, 1x por quadro (os raios dos bots)
 	if puppet:
 		_puppet_tick(dt)
 		return
@@ -346,6 +390,7 @@ func _tick(dt: float) -> void:
 	var zoom := _zoom_agora(cam)
 	var sempre := D.por_q(D.JOGADOR_SEMPRE)
 	_fr = cam.get_frustum() if cam else []
+	var lim := _alc + 2.0 * D.JOGADOR_MARGEM
 	for i in list.size():
 		var b: Dictionary = list[i]
 		if b.has("fl"):
@@ -354,13 +399,26 @@ func _tick(dt: float) -> void:
 			_hold_skip(b, false)
 			continue
 		if b.dead:
+			# corpo já sumiu (_vanish_tick): tocador e braços já ficaram parados enquanto estava à vista; nada muda até
+			# sky_revive/cs_reset/apply_snapshot, que tiram o "vanish" e mostram o boneco de novo
+			if b.has("vanish") and not (b.n as Node3D).visible:
+				continue
 			_anim_rate(b, 1, dt, i)
 			_vanish_tick(b)
 			_hold_skip(b, false)
 			continue
+		# no avião: escondido, esqueleto parado e tocador em MANUAL desde o 1º quadro ("pl"); até a hora do salto nada
+		# visível muda. A mesma conta do "plane" do match abaixo; na hora do salto segue o caminho normal (que salta)
+		if _aviao > 0 and b.st == "plane" and b.has("pl") and drop != null and is_instance_valid(drop):
+			if b.team == 0 and player and player.air != DZPlayer.Air.PLANE and b.tj > 1e8:
+				b.tj = drop.t + randf_range(0.3, 1.6)
+			if drop.t < b.tj:
+				continue
 		var n0: Node3D = b.n
-		var dc := n0.global_position.distance_to(cp)
-		_faixa_bot(b, dc)
+		var gp := n0.global_position
+		var dc := gp.distance_to(cp)
+		if float(b.get("alc", _alc)) != _alc:     # o teste da 1ª linha de _faixa_bot, sem a chamada
+			_faixa_bot(b, dc)
 		# animação dos bonecos longe a cada 2 ou 3 quadros (a animação é o que mais pesa no processador do
 		# celular); perto (ou grande na luneta) anima todo quadro
 		var de := dc / zoom
@@ -368,13 +426,15 @@ func _tick(dt: float) -> void:
 		if dbg_step > 0:
 			step = dbg_step
 		# na tela (até onde aparece) anima; fora da tela e longe: sem animação
-		var seen := dc < sempre or (dc < _alc + 2.0 * D.JOGADOR_MARGEM and cam != null and cam.is_position_in_frustum(n0.global_position))
+		var st: String = b.st            # nada daqui até o match muda o estado
+		var seen := dc < sempre or (dc < lim and cam != null and cam.is_position_in_frustum(gp))
 		# travadas (0.99.183): dentro do avião (escondido) ou caindo/no paraquedas fora da tela o esqueleto não anda
-		# (a queda e o pouso não leem os ossos); antes os ~99 bots animavam o voo inteiro sem ninguém ver
-		var parado: bool = b.st == "plane" or (not seen and (b.st == "fall" or b.st == "chute"))
+		# (a queda e o pouso não leem os ossos); antes os ~99 bots animavam o voo inteiro sem ninguém ver.
+		# "ativo" é o antigo ap.active: no chão fora da tela a pose fica parada (tocador em MANUAL sem avançar);
+		# desligar o tocador apagava os caches dele e religar refazia tudo (pico a cada bot que entrava na tela)
+		var ativo: bool = seen or st != "ground"
+		var parado: bool = not ativo or st == "plane" or (not seen and (st == "fall" or st == "chute"))
 		_anim_rate(b, step, dt, i, parado)
-		if b.ap:
-			(b.ap as AnimationPlayer).active = seen or b.st != "ground"
 		if b.has("lod"):
 			var far := dc > FEM_LOD_D * zoom
 			if far != bool(b.get("far", false)):
@@ -382,17 +442,18 @@ func _tick(dt: float) -> void:
 				for pr in b.lod:
 					(pr[0] as Node3D).visible = not far
 					(pr[1] as Node3D).visible = far
-		if b.st == "ground" or b.st == "walk" or b.st == "down":
+		if st == "ground" or st == "walk" or st == "down":
 			b.acc = float(b.acc) + dt
 			# pensa, anda e acerta os braços no mesmo quadro em que a animação dele avança (longe: a cada 2 ou 3
 			# quadros); nos outros quadros o boneco fica como está e o esqueleto não é recalculado (os braços na
 			# arma só são refeitos quando a animação mexe). Fora da tela: a cada 2 quadros, ou 4 bem longe
 			var every := step if seen else (4 if dc > 220.0 else maxi(step, 2))
-			var ap := b.ap as AnimationPlayer
-			var adv: bool = ap != null and ap.active and (step == 1 or (_frame + i) % step == 0)
+			var adv: bool = b.ap != null and ativo and (step == 1 or (_frame + i) % step == 0)
 			var st0 := int(b.get("stp", step))
 			b.stp = step
-			_hold_skip(b, not adv and st0 == step)
+			var hk = b.get("hold")
+			if hk != null:
+				hk.skip = not adv and st0 == step
 			if (_frame + i) % every != 0:
 				continue
 			var bdt: float = b.acc
@@ -400,11 +461,12 @@ func _tick(dt: float) -> void:
 			_think(b, bdt, dc)
 			continue
 		_hold_skip(b, false)
-		match b.st:
+		match st:
 			"plane":
 				if drop == null or not is_instance_valid(drop):
 					b.st = "ground"
 					continue
+				b["pl"] = true          # já passou 1 quadro inteiro no avião (atalho do começo do laço)
 				if b.team == 0 and player and player.air != DZPlayer.Air.PLANE and b.tj > 1e8:
 					b.tj = drop.t + randf_range(0.3, 1.6)      # parceiro: salta logo depois de você
 				if drop.t >= b.tj:
@@ -413,6 +475,7 @@ func _tick(dt: float) -> void:
 					n.position = drop.pos() - drop.forward() * 15.0 + Vector3(0, -4, 0)
 					b.vy = -3.0
 					b.st = "fall"
+					_aviao = maxi(_aviao - 1, 0)
 					b.gy = world.ground(b.land.x, b.land.y)
 					_anim(b, "FreeFall")
 					if b.ap:
@@ -421,7 +484,7 @@ func _tick(dt: float) -> void:
 				_fall(b, dt)
 			"chute":
 				# longe (ou fora da tela) o velame só segue o boneco, sem o balanço do tecido
-				_glide(b, dt, de > CHUTE_PERTO or not _velame_na_tela(n0.global_position))
+				_glide(b, dt, de > CHUTE_PERTO or not _velame_na_tela(gp))
 			_:
 				_walk(b, dt)
 
@@ -477,14 +540,15 @@ func _chao_pe(p: Vector3) -> float:
 		_gq = PhysicsRayQueryParameters3D.new()
 	_gq.from = p + Vector3(0, 1.0, 0)
 	_gq.to = p - Vector3(0, 0.05, 0)
-	var r := world.get_world_3d().direct_space_state.intersect_ray(_gq)
+	var ss: PhysicsDirectSpaceState3D = _ss if _ss != null else world.get_world_3d().direct_space_state
+	var r := ss.intersect_ray(_gq)
 	if r:
 		return (r.position as Vector3).y
 	# sem chão nenhum embaixo (não acontece no mapa: o fundo do mar segura): o raio comprido de sempre decide
 	return world.ground(p.x, p.z, p.y + 1.0) if p.y <= 0.02 else -INF
 
 func _glide(b: Dictionary, dt: float, lite := false) -> void:
-	_follow_land(b)
+	_follow_land(b, false)
 	var n: Node3D = b.n
 	var p := Vector2(n.position.x, n.position.z)
 	var to: Vector2 = b.land - p
@@ -509,13 +573,14 @@ func _glide(b: Dictionary, dt: float, lite := false) -> void:
 		_anim(b, "Land")
 
 ## parceiro no ar: vai pousar perto de onde o jogador vai/está
-func _follow_land(b: Dictionary) -> void:
+func _follow_land(b: Dictionary, chao := true) -> void:
 	if b.team != 0 or player == null or b.has("rev_land"):
 		return
 	var pp: Vector3 = player.global_position
 	b.land = Vector2(pp.x, pp.z) + (b.off as Vector2) * 1.6
 	b.home = b.land
-	b.gy = world.ground(b.land.x, b.land.y)
+	if chao:      # b.gy só é lido no _fall, que chama com chao = true logo antes (no paraquedas o raio comprido sobrava)
+		b.gy = world.ground(b.land.x, b.land.y)
 
 func _walk(b: Dictionary, dt: float) -> void:
 	var n: Node3D = b.n
@@ -645,7 +710,7 @@ func _down_dist(b: Dictionary, me: Vector3) -> float:
 			if not e.is_empty() and not e.dead and e.downed and _rteam(e) == int(b.team):
 				bd = minf(bd, me.distance_to(e.pos))
 	for o in list:
-		if o != b and not o.dead and o.team == b.team and o.st == "down":
+		if not is_same(o, b) and not o.dead and o.team == b.team and o.st == "down":
 			bd = minf(bd, me.distance_to((o.n as Node3D).global_position))
 	return bd
 
@@ -690,11 +755,18 @@ func _find_target(b: Dictionary):
 	var W: Dictionary = DZItems.WEAPONS[b.w]
 	var alerta: bool = team_size > 1 and _down_teams.has(b.team)
 	var reach: float = minf(float(W.range), 70.0) * (1.4 if b.angry > 0.0 or alerta else 1.0)
-	var cands: Array = []          # [distância, alvo]
+	# sem alerta só o mais perto conta (antes juntava todos, ordenava e via só o 1º); em alerta, até 3 tentativas
+	var cands: Array = []          # [distância, alvo] (só em alerta)
+	var best = null
+	var bd := INF
 	if player and not player.dead and player.air == DZPlayer.Air.NONE and not (team_size > 1 and b.team == 0):
 		var d0 := p.distance_to(player.global_position)
 		if d0 < reach and not (alerta and player.downed and d0 > 15.0):
-			cands.append([d0, "P"])
+			if alerta:
+				cands.append([d0, "P"])
+			elif d0 < bd:
+				bd = d0
+				best = "P"
 	if remote_ids.is_valid():
 		for rid in remote_ids.call():
 			var e: Dictionary = remote_player.call(rid)
@@ -704,34 +776,51 @@ func _find_target(b: Dictionary):
 				continue
 			var dr := p.distance_to(e.pos)
 			if dr < reach and not (alerta and e.downed and dr > 15.0):
-				cands.append([dr, "R:" + String(rid)])
-	for o in list:
-		if o == b or o.dead or not (o.st == "ground" or o.st == "walk" or o.st == "down"):
+				if alerta:
+					cands.append([dr, "R:" + String(rid)])
+				elif dr < bd:
+					bd = dr
+					best = "R:" + String(rid)
+	var mt := team_size > 1
+	var bt = b.team
+	# os testes baratos primeiro (morto e a caixa do alcance tiram quase todos); mesma lista e mesma ordem
+	for o: Dictionary in list:
+		if o.dead or is_same(o, b):
 			continue
-		if team_size > 1 and o.team == b.team:
+		var ost: String = o.st
+		if not (ost == "ground" or ost == "walk" or ost == "down"):
 			continue
-		var q: Vector3 = (o.n as Node3D).global_position
+		if mt and o.team == bt:
+			continue
+		var q := (o.n as Node3D).global_position
 		if absf(q.x - p.x) > reach or absf(q.z - p.z) > reach:
 			continue
 		var d := p.distance_to(q)
-		if d < reach and not (alerta and o.st == "down" and d > 15.0):
-			cands.append([d, o])
+		if d < reach and not (alerta and ost == "down" and d > 15.0):
+			if alerta:
+				cands.append([d, o])
+			elif d < bd:
+				bd = d
+				best = o
+	var olho := p + Vector3(0, 1.5, 0)
+	if not alerta:
+		if best == null:
+			return null
+		var tpb := _tpos(best)
+		# campo de visão: só nota quem está na frente (perto ou levando tiro, percebe em volta)
+		if bd > 7.0 and float(b.angry) <= 0.0:
+			var fw := Vector2(sin(n.rotation.y), cos(n.rotation.y))
+			var td := Vector2(tpb.x - p.x, tpb.z - p.z).normalized()
+			if fw.dot(td) < 0.34:
+				return null
+		return best if _sees(olho, tpb) else null
 	if cands.is_empty():
 		return null
 	cands.sort_custom(func(x, y): return float(x[0]) < float(y[0]))
-	var fw := Vector2(sin(n.rotation.y), cos(n.rotation.y))
-	var olho := p + Vector3(0, 1.5, 0)
-	for k in mini(cands.size(), 3 if alerta else 1):
-		var best = cands[k][1]
-		var bd: float = cands[k][0]
-		var tpb := _tpos(best)
-		# campo de visão: só nota quem está na frente (perto, levando tiro ou em alerta, percebe em volta)
-		if bd > 7.0 and float(b.angry) <= 0.0 and not alerta:
-			var td := Vector2(tpb.x - p.x, tpb.z - p.z).normalized()
-			if fw.dot(td) < 0.34:
-				continue
-		if _sees(olho, tpb):
-			return best
+	for k in mini(cands.size(), 3):
+		var bk = cands[k][1]
+		if _sees(olho, _tpos(bk)):
+			return bk
 	return null
 
 func _sees(a: Vector3, c: Vector3) -> bool:
@@ -742,14 +831,20 @@ func _sees(a: Vector3, c: Vector3) -> bool:
 ## o jogador fica de fora (os bots não se enxergam através dele)
 var _rq := PhysicsRayQueryParameters3D.new()
 var _rq_me := RID()
+var _rq_pl = null                          # jogador cujo RID está no exclude (o RID de um corpo nunca muda)
+var _ss: PhysicsDirectSpaceState3D = null  # espaço da física, pego 1x por quadro no _tick
 func _ray(a: Vector3, c: Vector3, mask: int) -> Dictionary:
-	if player and _rq_me != player.get_rid():
-		_rq_me = player.get_rid()
-		_rq.exclude = [_rq_me]
+	if player != _rq_pl:
+		_rq_pl = player
+		if player and _rq_me != player.get_rid():
+			_rq_me = player.get_rid()
+			_rq.exclude = [_rq_me]
 	_rq.from = a
 	_rq.to = c
 	_rq.collision_mask = mask
-	return get_world_3d().direct_space_state.intersect_ray(_rq)
+	if _ss == null:
+		_ss = get_world_3d().direct_space_state
+	return _ss.intersect_ray(_rq)
 
 ## anda "step" (x, z) sem atravessar parede: raio na altura do joelho e do peito; encostou na parede,
 ## desliza ao longo dela; porta fechada no caminho, abre. Devolve o quanto andou (zero = bloqueado).
@@ -813,8 +908,9 @@ func _livre(me: Vector3, q: Vector3) -> bool:
 	var h := _wall(me, v / d, d)
 	return h.is_empty() or (doors != null and doors.door_of(h) >= 0)
 
+const WALL_H := [0.55, 1.35]      # alturas dos raios de parede: joelho e peito (antes um Array novo a cada raio)
 func _wall(me: Vector3, dir: Vector3, dist: float) -> Dictionary:
-	for h in [0.55, 1.35]:
+	for h in WALL_H:
 		var a: Vector3 = me + Vector3(0, h, 0)
 		var r := _ray(a, a + dir * dist, 1)
 		if not r.is_empty() and absf((r.normal as Vector3).y) < 0.7:
@@ -1193,7 +1289,7 @@ func _nearest_enemy(b: Dictionary, p: Vector2) -> Vector2:
 				bd = p.distance_to(rq)
 				best = rq
 	for o in list:
-		if o == b or o.dead or o.st != "ground":
+		if is_same(o, b) or o.dead or o.st != "ground":
 			continue
 		if team_size > 1 and o.team == b.team:
 			continue
@@ -1293,7 +1389,7 @@ func _nearest_mate(b: Dictionary, me: Vector3) -> Vector3:
 	var best := Vector3.INF
 	var bd := 1e9
 	for o in list:
-		if o == b or o.dead or o.team != b.team or o.st == "down" or o.st == "plane":
+		if is_same(o, b) or o.dead or o.team != b.team or o.st == "down" or o.st == "plane":
 			continue
 		var q: Vector3 = (o.n as Node3D).global_position
 		var d := me.distance_to(q)
@@ -1350,7 +1446,7 @@ func _revive_tick(b: Dictionary, dt: float) -> bool:
 				key = kr
 				wpos = rq
 	for o in list:
-		if o == b or o.dead or o.team != b.team or o.st != "down":
+		if is_same(o, b) or o.dead or o.team != b.team or o.st != "down":
 			continue
 		var kb := "b%d" % int(o.i)
 		if int(desiste.get(kb, 0)) >= agora:
@@ -1447,7 +1543,7 @@ func _nav_anda(b: Dictionary, key: String, wpos: Vector3, dt: float) -> int:
 	var nv: Dictionary = b.get("nv", {})
 	if nv.is_empty() or String(nv.k) != key or (nv.alvo as Vector3).distance_to(wpos) > 1.5:
 		if nav == null or not is_instance_valid(nav):
-			nav = load("res://scripts/bot_nav.gd").new()
+			nav = BOT_NAV.new()
 			nav.name = "BotNav"
 			add_child(nav)
 		var a: Dictionary = nav.call("area", wpos, me)
@@ -1877,6 +1973,8 @@ func _puppet_tick(dt: float) -> void:
 			_fling_tick(b, dt)
 			continue
 		if b.dead:
+			if b.has("vanish") and not (b.n as Node3D).visible:
+				continue                                # corpo já sumiu: nada muda (como no _tick)
 			_anim_rate(b, 1, dt, i)
 			_vanish_tick(b)
 			continue
@@ -1896,9 +1994,8 @@ func _puppet_tick(dt: float) -> void:
 		if dbg_step > 0:
 			step = dbg_step
 		var seen := dc < sempre or (dc < _alc + 2.0 * D.JOGADOR_MARGEM and cam != null and cam.is_position_in_frustum(n.global_position))
-		_anim_rate(b, step, dt, i, not seen and (b.st == "fall" or b.st == "chute"))
-		if b.ap:
-			(b.ap as AnimationPlayer).active = b.st != "ground" or seen
+		var ativo: bool = seen or b.st != "ground"      # o antigo ap.active (ver o _tick)
+		_anim_rate(b, step, dt, i, not ativo or (not seen and (b.st == "fall" or b.st == "chute")))
 		# paraquedas
 		if b.st == "chute" and b.chute == null:
 			var c: Node3D = DZChute.new()
@@ -1918,7 +2015,7 @@ func _puppet_tick(dt: float) -> void:
 		if b.st == "ground":
 			# braços na arma refeitos só no quadro em que a animação dele andou (como no dono)
 			var ap := b.ap as AnimationPlayer
-			var adv: bool = ap != null and ap.active and (step == 1 or (_frame + i) % step == 0)
+			var adv: bool = ap != null and ativo and (step == 1 or (_frame + i) % step == 0)
 			var st0 := int(b.get("stp", step))
 			b.stp = step
 			_hold_skip(b, not adv and st0 == step)
@@ -1938,10 +2035,24 @@ func _puppet_tick(dt: float) -> void:
 					gun._tracer(mz, mz + (b.aim as Vector3).normalized() * 70.0)
 
 ## tiro: o raio (origem o, direção d) acerta algum bot antes de "maxd"? (corpo = cápsula, cabeça no alto)
-func ray_hit(o: Vector3, d: Vector3, maxd: float) -> Dictionary:
+## escopeta (gun.gd): os bots que algum chumbo pode alcançar, separados uma vez só: o mesmo filtro e a mesma caixa do
+## ray_hit com o alcance inteiro da bala (r), na ordem da lista
+func near_list(o: Vector3, r: float) -> Array:
+	var out: Array = []
+	for b in list:
+		if b.dead or b.st == "plane":
+			continue
+		var base: Vector3 = (b.n as Node3D).global_position
+		if absf(base.x - o.x) > r + 2.0 or absf(base.z - o.z) > r + 2.0:
+			continue
+		out.append(b)
+	return out
+
+func ray_hit(o: Vector3, d: Vector3, maxd: float, cand = null) -> Dictionary:
 	var best := {}
 	var bd := maxd
-	for b in list:
+	var src: Array = list if cand == null else cand
+	for b in src:
 		if b.dead or b.st == "plane":
 			continue
 		var base: Vector3 = (b.n as Node3D).global_position
@@ -2197,3 +2308,24 @@ func _process(dt: float) -> void:
 	var t0 := Time.get_ticks_usec()
 	_process_dz(dt)
 	preload("res://scripts/perf.gd").add("bots", t0)
+	# tocadores dos bots perto (passo 1): andam aqui, no fim do _process dos bots, onde o modo IDLE os processava
+	# (mesmo dt e mesma condição: ligados e tocando)
+	anda_fila(_ap1, dt)
+	_panos(dt)
+
+## pano das roupas dos bots: o nó de cada bot só roda quando pode mudar alguma coisa: perto (pode ligar), ligado (para
+## simular ou desligar), com o boneco escondido (para dormir como antes) ou sem câmera. Longe e desligado o _process
+## dele só media a distância e saía (eram ~100 chamadas por quadro no começo da partida, sem efeito nenhum)
+func _panos(dt: float) -> void:
+	var cam := get_viewport().get_camera_3d()
+	var cp: Vector3 = cam.global_position if cam else Vector3.ZERO
+	for b in list:
+		var pv = b.get("pano")
+		if pv == null or not is_instance_valid(pv):
+			continue
+		var pn := pv as PANO_GD
+		if pn.dorme or not pn.externo:
+			continue
+		var n: Node3D = b.n
+		if cam == null or pn._on or not n.is_visible_in_tree() or n.global_position.distance_squared_to(cp) < PANO_PERTO2:
+			pn._process(dt)

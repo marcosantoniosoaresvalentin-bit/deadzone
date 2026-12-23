@@ -26,6 +26,12 @@ var _p := 0.0                # progresso mostrado (suave)
 var _ativo := false          # pediu: na fila ou baixando
 var _fim := false
 var _t := 0.0
+var _cz_p := -1.0            # entradas da última cortina montada (iguais: os retângulos já estão assim)
+var _cz_s := Vector2(-1, -1)
+var _cz_a := false
+var _mb_n := -1              # bytes e língua do último texto "X MB" (parada: o mesmo texto todo quadro)
+var _mb_loc := ""
+var _mb_txt := ""
 
 ## põe a nuvem em cima de "alvo" (do tamanho dele) se algum recurso da lista ainda não pode ser usado
 static func cobrir(alvo: Control, lista: Array, done := Callable(), tocar := true, maximo := 120.0) -> Control:
@@ -135,6 +141,11 @@ func _arruma() -> void:
 
 func _cortina() -> void:
 	var s := size
+	if _p == _cz_p and s == _cz_s and _ativo == _cz_a:
+		return                   # nada mudou (só _p, o tamanho e _ativo mexem nos dois retângulos)
+	_cz_p = _p
+	_cz_s = s
+	_cz_a = _ativo
 	var y := clampf(_p, 0.0, 1.0) * s.y
 	_cort.position = Vector2(0, y)
 	_cort.size = Vector2(s.x, s.y - y)
@@ -189,7 +200,12 @@ func _le() -> void:
 		if Baixar.pausa:
 			txt = "PAUSADO"
 	else:
-		txt = mb(falta_tot)
+		var loc := TranslationServer.get_locale()        # mb() só depende dos bytes e da língua (Game.decimal)
+		if falta_tot != _mb_n or loc != _mb_loc or _mb_txt == "":     # (mb() nunca dá "": vazio = ainda não montou)
+			_mb_n = falta_tot
+			_mb_loc = loc
+			_mb_txt = mb(falta_tot)
+		txt = _mb_txt
 	if _lbl.text != txt:
 		var muda_linha := (_lbl.text == "") != (txt == "")
 		_lbl.text = txt

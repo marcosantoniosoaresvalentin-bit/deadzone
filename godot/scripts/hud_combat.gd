@@ -63,7 +63,7 @@ var slots: Array = []
 var slot_lbl: Array = []
 var slot_img: Array = []
 var slot_sb: Array = []
-var _slot_st := [[null, null, null], [null, null, null], [null, null, null]]     # o que cada quadro de arma mostra agora
+var _slot_st := [[null, Vector4i(-1, 0, 0, 0), null, "", -1], [null, Vector4i(-1, 0, 0, 0), null, "", -1], [null, Vector4i(-1, 0, 0, 0), null, "", -1]]     # o que cada quadro de arma mostra agora: [arma, (tem arma, pente, reserva, infinita), aceso, língua, nomes de jogadores conhecidos (a tradução deixa nome de jogador como está)]
 var pick_box: VBoxContainer
 var bag_panel: Control
 var _pick_t := 0.0
@@ -72,9 +72,19 @@ var _bag_key := ""
 var _hit_t := 0.0
 var _hit_kill := false
 var _hurt := 0.0
+# camadas do desenho, filhas logo depois deste HUD (por cima do que ele desenha e por baixo de todos os botões):
+# 0 fundo da bússola, 1 bússola/placar do Contra, 2 moedas/vivos/abates/zona/abates da Vila, 3 vida/colete/capacete,
+# 4 dano/adrenalina/de onde vieram os tiros. Cada uma só é refeita quando o que ela mostra muda (a mira continua
+# aqui, refeita todo quadro)
+var _ly: Array[Control] = []
+var _ly_k: Array = [[], [], [], [], []]
+var _cv: CanvasItem = self          # onde as funções de desenho das camadas desenham (a camada da vez)
+var _now_ms := 0                    # hora do desenho deste quadro (a mesma na conferência e no desenho das camadas)
+var _now_f := -1
 var font: Font
 var _icons := {}
 var _sil: ShaderMaterial
+var _sil_warm: TextureRect         # 2 px transparente com a silhueta no 1º segundo (o shader fica pronto antes da 1ª arma)
 var _scope_fx: ColorRect          # volta da luneta (assets/ui/luneta_volta.gdshader)
 var _scope_mat: ShaderMaterial
 var _scope_warm := 1.0            # segundos com o shader da volta da luneta desenhado (2 px) para já ficar pronto
@@ -129,8 +139,29 @@ func setup(p, h) -> void:
 	_scope_vm_mat = ShaderMaterial.new()
 	_scope_vm_mat.shader = load("res://assets/ui/luneta_quadro.gdshader")
 	_scope_vm.material = _scope_vm_mat
-	_scope_vm.visible = false
+	# 1º segundo: 2 px transparentes, como a volta (_scope_fx), para o shader do quadro da luneta e o da silhueta das
+	# armas já estarem prontos antes da 1ª mira com luneta e da 1ª arma pegada
+	var vazia := ImageTexture.create_from_image(Image.create(1, 1, false, Image.FORMAT_RGBA8))
+	_scope_vm.texture = vazia
+	_scope_vm.size = Vector2(2, 2)
+	_scope_vm_mat.set_shader_parameter("forca", 0.0)
+	_scope_vm.visible = true
+	_sil_warm = TextureRect.new()
+	_sil_warm.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_sil_warm.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_sil_warm.texture = vazia
+	_sil_warm.material = _sil
+	_sil_warm.size = Vector2(2, 2)
+	sl.add_child(_sil_warm)
 	sl.add_child(_scope_vm)
+	# camadas do desenho (antes de todos os botões: a ordem na tela fica a mesma de quando tudo era desenhado aqui)
+	for i in 5:
+		var ly := Control.new()
+		ly.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(ly)
+		ly.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		ly.draw.connect(_draw_layer.bind(i))
+		_ly.append(ly)
 	# direita: atirar, mirar, recarregar, granada
 	b_fire = hud._ibtn(self, "fire", 116.0)
 	hud._corner(b_fire, 1, 1, Vector2(-268, -388))
@@ -833,8 +864,14 @@ func _sel_build(x: float, types: Array, icon: String) -> Dictionary:
 	hud.tb(ar, {"down": func(): _sel_open(S, not S.open)})
 	return S
 
+## a lista só muda quando entra ou sai um tipo de item da mochila (list_type varre o catálogo e cria um Array
+## novo a cada chamada; quem recebe a lista só lê)
 func _sel_list(S: Dictionary) -> Array:
-	return player.inv.list_type(S.types)
+	var ks: Array = player.inv.items.keys()
+	if not S.has("lc") or S["lk"] != ks:
+		S["lk"] = ks
+		S["lc"] = player.inv.list_type(S.types)
+	return S["lc"]
 
 func _sel_open(S: Dictionary, on: bool) -> void:
 	S.open = on and not _sel_list(S).is_empty()
@@ -1036,19 +1073,64 @@ func _refresh_pick() -> void:
 		key += "%d:%d," % [id, int(player.loot.items[id].n)]
 	if key == _pick_key:
 		return
+	# linhas iguais (mesmo item, quantidade, marcação e língua) são reaproveitadas e só mudam de lugar (antes todas eram
+	# refeitas); _pick_key "" = acabou de pegar/marcar: refaz tudo, como antes. A linha com um dedo em cima também é
+	# refeita (a nova vem sem o amarelo de apertada, como antes)
+	var old := pick_box.get_children()
+	var keep := {}
+	if _pick_key != "":
+		for c in old:
+			if not c.is_queued_for_deletion() and c.has_meta("pk") and not hud._held.has(c):
+				keep[String(c.get_meta("pk"))] = c
 	_pick_key = key
-	for c in pick_box.get_children():
-		c.queue_free()
+	var pg = player.get_parent().get("pings")
+	var rows := []
 	for id in L:
 		var it: Dictionary = player.loot.items[id]
 		var k: String = it.key
-		var txt := DZItems.label(k)
-		if int(it.n) > 1:
-			txt += "  x%d" % int(it.n)
-		var iid: int = id
-		var row := _row(k, txt, func(): _pick(iid), 268.0)
-		_mark_btn(row, iid)
-		pick_box.add_child(row)
+		var pk := "%d:%s:%d:%s:%s:%d" % [id, k, int(it.n), str(pg != null and pg.is_marked(id)), LG.atual, LG.nomes.size()]
+		var row = keep.get(pk)
+		if row == null:
+			var txt := DZItems.label(k)
+			if int(it.n) > 1:
+				txt += "  x%d" % int(it.n)
+			var iid: int = id
+			row = _row(k, txt, func(): _pick(iid), 268.0)
+			_mark_btn(row, iid)
+			row.set_meta("pk", pk)
+		else:
+			keep.erase(pk)
+		rows.append(row)
+	# antes as velhas ficavam na lista (na fila de exclusão) até o fim do quadro e as novas entravam embaixo delas nesse
+	# quadro: a velha que sai continua no lugar e no lugar de cada velha reaproveitada entra um espaço vazio do mesmo
+	# tamanho, que também sai no fim do quadro; a lista fica com as mesmas medidas de antes
+	var used := {}
+	for r in rows:
+		used[r] = true
+	var order := []
+	for c in old:
+		if used.has(c):
+			var cc := c as Control
+			var sp := Control.new()
+			sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			sp.custom_minimum_size = cc.get_combined_minimum_size()
+			sp.size_flags_horizontal = cc.size_flags_horizontal
+			sp.size_flags_vertical = cc.size_flags_vertical
+			sp.size_flags_stretch_ratio = cc.size_flags_stretch_ratio
+			sp.visible = cc.visible
+			pick_box.add_child(sp)
+			sp.queue_free()
+			order.append(sp)
+		else:
+			if not c.is_queued_for_deletion():
+				c.queue_free()
+			order.append(c)
+	for r in rows:
+		if (r as Node).get_parent() == null:
+			pick_box.add_child(r)
+		order.append(r)
+	for i in order.size():
+		pick_box.move_child(order[i], i)
 
 func _pick(id: int) -> void:
 	player.pick(id)
@@ -1168,23 +1250,33 @@ func _process_dz(dt: float) -> void:
 		_open_bag(false)
 	hud._light(b_aim, gun.ads)
 	hud._light(b_bag, bag_panel.is_open())
-	# armas (3 quadros): só mexe no que mudou (trocar a cor do quadro a cada quadro redesenhava os três)
+	# armas (3 quadros): só mexe no que mudou (trocar a cor do quadro a cada quadro redesenhava os três); o texto
+	# "pente / reserva" só é montado quando um dos números muda (antes formatava e comparava os 3 todo quadro)
+	var inf: bool = player.inv.infinite
 	for i in 3:
 		var w = player.inv.slots[i]
 		(slots[i] as Control).visible = (ground or pas) and free
 		var id := ""
-		var txt := ""
+		var mag := 0
+		var res := 0
 		if w != null:
 			id = String(w.id)
-			var cal: String = DZItems.WEAPONS[id].cal
-			txt = (Game.t("%d / \u221e") % int(w.mag)) if player.inv.infinite else "%d / %d" % [int(w.mag), player.inv.count("ammo:" + cal)]
+			mag = int(w.mag)
+			if not inf:
+				res = int(player.inv.ammo.get(String(DZItems.WEAPONS[id].cal), 0))     # = inv.count("ammo:" + cal)
 		var on: bool = i == player.inv.hand and gun.throw_key == ""
 		var st: Array = _slot_st[i]
 		if st[0] != id:
 			st[0] = id
 			(slot_img[i] as TextureRect).texture = _icon(id) if id != "" else null
-		if st[1] != txt:
-			st[1] = txt
+		var tk := Vector4i(1 if w != null else 0, mag, res, 1 if inf else 0)
+		if st[1] != tk or (inf and (st[3] != LG.atual or st[4] != LG.nomes.size())):
+			st[1] = tk
+			st[3] = LG.atual
+			st[4] = LG.nomes.size()
+			var txt := ""
+			if w != null:
+				txt = (Game.t("%d / \u221e") % mag) if inf else "%d / %d" % [mag, res]
 			(slot_lbl[i] as Label).text = txt
 		if st[2] != on:
 			st[2] = on
@@ -1265,16 +1357,133 @@ func _draw_dz() -> void:
 	# sniper derrubou: a distância do tiro embaixo da mira
 	if not _kd.is_empty():
 		_draw_kill_dist(vs, c)
-	# bússola (no alto, no meio) e vivos/abates (no alto, à esquerda)
+	# bússola (no alto, no meio), vivos/abates (no alto, à esquerda), vida e dano: nas camadas (_ly). Aqui só confere,
+	# no mesmo ponto do quadro em que tudo era desenhado, se o que cada uma mostra mudou; o redesenho pedido daqui
+	# roda no mesmo flush e sai neste mesmo quadro
+	_now_ms = Time.get_ticks_msec()
+	_now_f = Engine.get_process_frames()
 	var ct = player.get_parent().get("contra")
-	if ct:
-		_draw_cs(vs, ct)
+	var cs: bool = true if ct else false
+	var mm = hud.get("minimap")
+	var big: bool = true if (mm and mm.get("big") and mm.big.visible) else false
+	_ly_check(0, false, [vs.x] if not (cs or big) else [false])
+	if cs:
+		_ly_check(1, true, [])                       # placar do Contra: relógio, pontinhos e jogadores mudam sozinhos
+	elif big:
+		_ly_check(1, false, [false])                 # mapa grande aberto: a bússola some
+	elif mm and (not (mm._mates() as Array).is_empty() or not (mm._pings() as Array).is_empty()):
+		_ly_check(1, true, [])                       # marcadores de parceiros e itens andam com eles
 	else:
-		_draw_compass(vs)
-		_draw_counts(vs)
-	if ground:
-		_draw_status(vs, c)
-	# dano: bordas vermelhas
+		var mk: Vector3 = mm.mark if mm else Vector3.INF
+		_ly_check(1, false, [vs.x, player.yaw, LG.atual, mk, player.global_position if mk != Vector3.INF else Vector3.ZERO])
+	_ly_check(2, false, _key_counts(vs, cs))
+	_ly_check(3, false, _key_status(vs, ground))
+	_ly_check(4, _hurt > 0.01 or (player.downed and player.using == "adrenalina") or not player.hit_from.is_empty(), [false])
+
+## camada i: redesenha quando o que ela mostra (k) muda, ou todo quadro (force: muda sozinho a cada quadro)
+func _ly_check(i: int, force: bool, k: Array) -> void:
+	if force:
+		_ly_k[i] = []                # depois de um quadro forçado, o próximo sempre redesenha
+		_ly[i].queue_redraw()
+	elif k != _ly_k[i]:
+		_ly_k[i] = k
+		_ly[i].queue_redraw()
+
+## desenho de uma camada: as mesmas funções de antes, desenhando nela (_cv)
+func _draw_layer(i: int) -> void:
+	if player == null:
+		return
+	var t0 := Time.get_ticks_usec()
+	if _now_f != Engine.get_process_frames():
+		_now_ms = Time.get_ticks_msec()          # redesenho sem o desenho do HUD antes, neste quadro
+		_now_f = Engine.get_process_frames()
+	_cv = _ly[i]
+	var vs := get_viewport_rect().size
+	var c := vs * 0.5
+	var ct = player.get_parent().get("contra")
+	if i == 0:
+		if not ct:
+			_draw_compass_bg(vs)
+	elif i == 1:
+		if ct:
+			_draw_cs(vs, ct)
+		else:
+			_draw_compass(vs)
+	elif i == 2:
+		if not ct:
+			_draw_counts(vs)
+	elif i == 3:
+		if player.air == DZPlayer.Air.NONE and not player.dead:
+			_draw_status(vs, c)
+	else:
+		_draw_hurt(vs)
+		if player.downed and player.using == "adrenalina":
+			_draw_adren(vs)
+		_draw_hit_dirs(c)
+	_cv = self
+	preload("res://scripts/perf.gd").add("hud desenho", t0)
+
+## o que os contadores mostram (moedas, vivos, abates, zona e abates da Vila): as mesmas contas de _draw_counts;
+## [0] = nada (Contra: fica no placar; Campo de Treino: sem contadores)
+func _key_counts(vs: Vector2, cs: bool) -> Array:
+	if cs:
+		return [0]
+	var par: Node = player.get_parent()
+	var bt = par.get("bots") if par else null
+	var nt = par.get("net") if par else null
+	var alive := 0
+	var kills := 0
+	var zk := []
+	var fk := []
+	if nt:
+		alive = nt.count()
+		kills = nt.kills
+		fk = _feed_vis()
+	elif par and par.get("zone") != null:
+		fk = _feed_vis()
+		var z = par.zone
+		var p: Vector3 = player.global_position
+		var out: bool = z.outside(p) and player.air == DZPlayer.Air.NONE
+		zk = [out, bool(z.closing), int(ceil(z.left)), z.phase < 6, int(Vector2(p.x - z.center.x, p.z - z.center.y).length() - float(z.radius)) if out else 0]
+		alive = int(bt.alive) + (0 if player.dead else 1)
+		var mnt = par.get("mnet")
+		if mnt:
+			for pid in mnt.peers:
+				if not mnt.peers[pid].dead:
+					alive += 1
+			if mnt.has_method("foes_alive"):
+				alive += mnt.foes_alive()
+		kills = int(bt.kills)
+	elif bt == null or (bt.list as Array).is_empty():
+		return [0]
+	else:
+		alive = int(bt.alive) + (0 if player.dead else 1)
+		kills = int(bt.kills)
+	return [vs, alive, kills, player.inv.count("moedas"), zk, fk, LG.atual, LG.nomes.size()]
+
+## abates da Vila: tira os vencidos (como o desenho sempre fez, a cada quadro) e devolve os que aparecem
+func _feed_vis() -> Array:
+	while not _feed.is_empty() and _now_ms - int(_feed[0][2]) > 5000:
+		_feed.pop_front()
+	return [] if _feed.is_empty() else _feed.slice(-4)
+
+## o que a vida, o colete e o capacete mostram (as mesmas leituras de _draw_status); [false] = nada (no ar, morto)
+func _key_status(vs: Vector2, ground: bool) -> Array:
+	if not ground:
+		return [false]
+	var rk := 0.0
+	var mn: Node = player.get_parent()
+	if player.downed:
+		rk = player.revive_p
+	elif player.reviving != null and mn and mn.get("_rev_b") != null:
+		rk = float(mn._rev_b.rev_p)
+	var sw = player.swim
+	var iv = player.inv
+	return [vs, player.hp, player.downed, player.down_hp, rk, player.boost, bool(sw.active) if sw else false,
+		float(sw.breath) if sw else 1.0, iv.helmet, iv.helmet_hp, iv.vest, iv.vest_hp]
+
+## dano: bordas vermelhas
+func _draw_hurt(vs: Vector2) -> void:
 	if _hurt > 0.01:
 		var k := _hurt
 		for i in 6:
@@ -1282,13 +1491,10 @@ func _draw_dz() -> void:
 			var a := 0.5 * k * (1.0 - t)
 			var e := 8.0 + t * 60.0
 			var hc2 := Color(0.7, 0.0, 0.0, a * 0.35)
-			draw_rect(Rect2(0, 0, vs.x, e), hc2)
-			draw_rect(Rect2(0, vs.y - e, vs.x, e), hc2)
-			draw_rect(Rect2(0, 0, e, vs.y), hc2)
-			draw_rect(Rect2(vs.x - e, 0, e, vs.y), hc2)
-	if player.downed and player.using == "adrenalina":
-		_draw_adren(vs)
-	_draw_hit_dirs(c)
+			_cv.draw_rect(Rect2(0, 0, vs.x, e), hc2)
+			_cv.draw_rect(Rect2(0, vs.y - e, vs.x, e), hc2)
+			_cv.draw_rect(Rect2(0, 0, e, vs.y), hc2)
+			_cv.draw_rect(Rect2(vs.x - e, 0, e, vs.y), hc2)
 
 ## adrenalina aplicada: clarão branco na picada e as bordas da tela pulsando (âmbar) a cada batida do coração (as
 ## batidas são as do som adren_coracao, tools/gen_sons_adrenalina.py: 78 bpm subindo até ~150)
@@ -1314,10 +1520,10 @@ func _draw_adren(vs: Vector2) -> void:
 		var e := 10.0 + t * 80.0
 		var col := Color(1.0, 0.72, 0.25, 0.16 * k * (1.0 - t)).lerp(Color(1, 1, 1, 0.3 * (1.0 - t)), fl * 0.8)
 		col.a = maxf(col.a, 0.3 * fl * (1.0 - t))
-		draw_rect(Rect2(0, 0, vs.x, e), col)
-		draw_rect(Rect2(0, vs.y - e, vs.x, e), col)
-		draw_rect(Rect2(0, 0, e, vs.y), col)
-		draw_rect(Rect2(vs.x - e, 0, e, vs.y), col)
+		_cv.draw_rect(Rect2(0, 0, vs.x, e), col)
+		_cv.draw_rect(Rect2(0, vs.y - e, vs.x, e), col)
+		_cv.draw_rect(Rect2(0, 0, e, vs.y), col)
+		_cv.draw_rect(Rect2(vs.x - e, 0, e, vs.y), col)
 
 ## de onde vieram os tiros que me acertaram: arco vermelho em volta do centro, apontando para o atirador
 func _draw_hit_dirs(c: Vector2) -> void:
@@ -1326,38 +1532,51 @@ func _draw_hit_dirs(c: Vector2) -> void:
 	var cam := get_viewport().get_camera_3d()
 	if cam == null:
 		return
-	var now := Time.get_ticks_msec() * 0.001
-	var keep := []
+	var now := _now_ms * 0.001
+	var bi := cam.global_transform.basis.inverse()     # a câmera não anda durante o laço: a mesma conta, uma vez só
+	var venceu := false
 	for e in player.hit_from:
 		var age: float = now - float(e.t)
 		if age > 2.2:
+			venceu = true
 			continue
-		keep.append(e)
 		var to: Vector3 = (e.p as Vector3) - player.global_position
-		var lc: Vector3 = cam.global_transform.basis.inverse() * to
+		var lc: Vector3 = bi * to
 		var ang := atan2(lc.x, -lc.z)            # 0 = na frente, + = à direita
 		var a := clampf(1.0 - age / 2.2, 0.0, 1.0)
 		var mid := -PI * 0.5 + ang
 		var R := 150.0
-		draw_arc(c, R, mid - 0.32, mid + 0.32, 20, Color(0.95, 0.08, 0.05, 0.85 * a), 7.0, true)
+		_cv.draw_arc(c, R, mid - 0.32, mid + 0.32, 20, Color(0.95, 0.08, 0.05, 0.85 * a), 7.0, true)
 		var tip := c + Vector2(cos(mid), sin(mid)) * (R + 22.0)
 		var l := c + Vector2(cos(mid - 0.07), sin(mid - 0.07)) * (R + 6.0)
 		var r := c + Vector2(cos(mid + 0.07), sin(mid + 0.07)) * (R + 6.0)
-		draw_colored_polygon(PackedVector2Array([tip, l, r]), Color(0.95, 0.08, 0.05, 0.9 * a))
-	player.hit_from = keep
+		_cv.draw_colored_polygon(PackedVector2Array([tip, l, r]), Color(0.95, 0.08, 0.05, 0.9 * a))
+	if venceu:
+		# alguma marca venceu: tira as vencidas (antes uma lista nova era criada todo quadro, mesmo sem nenhuma vencer)
+		var keep := []
+		for e in player.hit_from:
+			if not (now - float(e.t) > 2.2):
+				keep.append(e)
+		player.hit_from = keep
 
 ## volta da luneta: segue a lente e a ocular da arma (gun.scope_lens); sem luneta fica escondida (depois do primeiro
 ## segundo, em que fica desenhada com 2 px e transparente só para o shader já ficar pronto)
 func _scope_tick(dt: float) -> void:
 	var L: Dictionary = gun.scope_lens
 	if L.is_empty():
-		_scope_vm.visible = false
 		_scope_warm -= dt
 		_scope_fx.visible = _scope_warm > 0.0
+		_scope_vm.visible = _scope_fx.visible
 		if _scope_fx.visible:
 			_scope_fx.position = Vector2.ZERO
 			_scope_fx.size = Vector2(2, 2)
 			_scope_mat.set_shader_parameter("forca", 0.0)
+			_scope_vm.position = Vector2.ZERO
+			_scope_vm.size = Vector2(2, 2)
+			_scope_vm_mat.set_shader_parameter("forca", 0.0)
+		elif _sil_warm != null:
+			_sil_warm.queue_free()
+			_sil_warm = null
 		return
 	var vs := get_viewport_rect().size
 	_scope_shader()
@@ -1564,12 +1783,7 @@ func _draw_compass(vs: Vector2) -> void:
 	var ppd := 3.2                                   # pixels por grau
 	var head := fposmod(rad_to_deg(-player.yaw), 360.0)
 	var x0 := cx - w * 0.5
-	# fundo com as pontas sumindo
-	var n := 12
-	for i in n:
-		var a0 := float(i) / n
-		var edge: float = minf(a0, 1.0 - a0 - 1.0 / n) * 2.0
-		draw_rect(Rect2(x0 + w * a0, top, w / n + 0.5, h), Color(0.03, 0.035, 0.045, 0.42 * clampf(edge * 2.2 + 0.25, 0.0, 1.0)))
+	# (o fundo com as pontas sumindo é a camada de baixo: _draw_compass_bg)
 	var span := w * 0.5 / ppd
 	var d0 := int(floor((head - span) / 5.0)) * 5
 	var names: Dictionary = COMPASS_NAMES if LG.atual == "pt" else (COMPASS_EO if LG.atual in ["es", "fr"] else COMPASS_EW)
@@ -1583,13 +1797,13 @@ func _draw_compass(vs: Vector2) -> void:
 			var nm: String = names[dd]
 			var col := Color(0.95, 0.2, 0.18, a) if dd == 0 else Color(1, 1, 1, a)
 			var tw := _tw(nm, 18)
-			draw_string(font, Vector2(x - tw * 0.5, top + 21), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, col)
+			_cv.draw_string(font, Vector2(x - tw * 0.5, top + 21), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, col)
 		elif dd % 15 == 0:
 			var t := _deg_s(dd)
 			var tw2 := _tw(t, 12)
-			draw_string(font, Vector2(x - tw2 * 0.5, top + 19), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1, 1, 1, a * 0.75))
+			_cv.draw_string(font, Vector2(x - tw2 * 0.5, top + 19), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1, 1, 1, a * 0.75))
 		else:
-			draw_line(Vector2(x, top + h - 9), Vector2(x, top + h - 3), Color(1, 1, 1, a * 0.55), 1.5)
+			_cv.draw_line(Vector2(x, top + h - 9), Vector2(x, top + h - 3), Color(1, 1, 1, a * 0.55), 1.5)
 		d += 5
 	# marcadores: direção de cada coisa a partir do jogador
 	var p: Vector3 = player.global_position
@@ -1614,17 +1828,33 @@ func _draw_compass(vs: Vector2) -> void:
 		var mc: Color = mk[1]
 		var my := top + h + 7.0
 		if int(mk[2]) > 0:
-			draw_circle(Vector2(mx, my), 6.0, mc)
-			draw_string(font, Vector2(mx - 3.5, my + 4.5), str(mk[2]), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0, 0, 0))
+			_cv.draw_circle(Vector2(mx, my), 6.0, mc)
+			_cv.draw_string(font, Vector2(mx - 3.5, my + 4.5), str(mk[2]), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0, 0, 0))
 		else:
-			draw_colored_polygon(PackedVector2Array([Vector2(mx, my - 6), Vector2(mx + 5, my), Vector2(mx, my + 6), Vector2(mx - 5, my)]), mc)
+			_cv.draw_colored_polygon(PackedVector2Array([Vector2(mx, my - 6), Vector2(mx + 5, my), Vector2(mx, my + 6), Vector2(mx - 5, my)]), mc)
 	# ponteiro e rumo em graus
-	draw_colored_polygon(PackedVector2Array([Vector2(cx - 6, top - 2), Vector2(cx + 6, top - 2), Vector2(cx, top + 6)]), Color(1, 1, 1))
+	_cv.draw_colored_polygon(PackedVector2Array([Vector2(cx - 6, top - 2), Vector2(cx + 6, top - 2), Vector2(cx, top + 6)]), Color(1, 1, 1))
 	var hs := "%d°" % (int(round(head)) % 360)
 	var hw := _tw(hs, 15)
 	var hb := Rect2(cx - hw * 0.5 - 8, top + h + 16, hw + 16, 20)
-	draw_rect(hb, Color(0.03, 0.035, 0.045, 0.6))
-	draw_string(font, Vector2(cx - hw * 0.5, hb.position.y + 15), hs, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(1, 1, 1))
+	_cv.draw_rect(hb, Color(0.03, 0.035, 0.045, 0.6))
+	_cv.draw_string(font, Vector2(cx - hw * 0.5, hb.position.y + 15), hs, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(1, 1, 1))
+
+## fundo da bússola, com as pontas sumindo (camada própria, embaixo da bússola: só depende da largura da tela)
+func _draw_compass_bg(vs: Vector2) -> void:
+	var mm = hud.get("minimap")
+	if mm and mm.get("big") and mm.big.visible:
+		return
+	var w := clampf(vs.x - 1000.0, 280.0, 460.0)
+	var cx := vs.x * 0.5
+	var top := 8.0
+	var h := 30.0
+	var x0 := cx - w * 0.5
+	var n := 12
+	for i in n:
+		var a0 := float(i) / n
+		var edge: float = minf(a0, 1.0 - a0 - 1.0 / n) * 2.0
+		_cv.draw_rect(Rect2(x0 + w * a0, top, w / n + 0.5, h), Color(0.03, 0.035, 0.045, 0.42 * clampf(edge * 2.2 + 0.25, 0.0, 1.0)))
 
 const COMPASS_NAMES := {0: "N", 45: "NE", 90: "L", 135: "SE", 180: "S", 225: "SO", 270: "O", 315: "NO"}
 const COMPASS_EO := {0: "N", 45: "NE", 90: "E", 135: "SE", 180: "S", 225: "SO", 270: "O", 315: "NO"}
@@ -1684,27 +1914,27 @@ func _draw_counts(vs: Vector2) -> void:
 	var y := 34.0
 	var x := 150.0                     # canto de cima à esquerda (moedas, vivos e abates); a equipe fica embaixo
 	var bg := Color(0.05, 0.06, 0.08, 0.5)
-	draw_rect(Rect2(x - 10, y - 20, 96, 40), bg)
-	draw_rect(Rect2(x + 96, y - 20, 96, 40), bg)
+	_cv.draw_rect(Rect2(x - 10, y - 20, 96, 40), bg)
+	_cv.draw_rect(Rect2(x + 96, y - 20, 96, 40), bg)
 	# moedas DZ (à esquerda dos vivos): a moeda do jogo + quanto tem
 	if _coin == null:
 		_coin = load("res://assets/ui/moeda_dz.png")
 	var cw := 118.0
-	draw_rect(Rect2(x - 16 - cw, y - 20, cw, 40), bg)
-	draw_texture_rect(_coin, Rect2(x - 12 - cw, y - 16, 32, 32), false)
-	draw_string(font, Vector2(x - 12 - cw + 38, y + 9), str(player.inv.count("moedas")), HORIZONTAL_ALIGNMENT_LEFT, cw - 44, 24, YEL)
+	_cv.draw_rect(Rect2(x - 16 - cw, y - 20, cw, 40), bg)
+	_cv.draw_texture_rect(_coin, Rect2(x - 12 - cw, y - 16, 32, 32), false)
+	_cv.draw_string(font, Vector2(x - 12 - cw + 38, y + 9), str(player.inv.count("moedas")), HORIZONTAL_ALIGNMENT_LEFT, cw - 44, 24, YEL)
 	var w := Color(1, 1, 1, 0.95)
 	# vivos: pessoa
-	draw_circle(Vector2(x + 8, y - 8), 5.0, w)
-	draw_colored_polygon(PackedVector2Array([Vector2(x, y + 12), Vector2(x + 1, y + 1), Vector2(x + 8, y - 2), Vector2(x + 15, y + 1), Vector2(x + 16, y + 12)]), w)
-	draw_string(font, Vector2(x + 26, y + 9), str(alive), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, w)
+	_cv.draw_circle(Vector2(x + 8, y - 8), 5.0, w)
+	_cv.draw_colored_polygon(PackedVector2Array([Vector2(x, y + 12), Vector2(x + 1, y + 1), Vector2(x + 8, y - 2), Vector2(x + 15, y + 1), Vector2(x + 16, y + 12)]), w)
+	_cv.draw_string(font, Vector2(x + 26, y + 9), str(alive), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, w)
 	# abates: mira
 	var kc := Vector2(x + 114, y)
-	draw_arc(kc, 9.0, 0, TAU, 24, w, 2.4, true)
+	_cv.draw_arc(kc, 9.0, 0, TAU, 24, w, 2.4, true)
 	for d in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
 		var dv: Vector2 = d
-		draw_line(kc + dv * 5.0, kc + dv * 13.0, w, 2.4)
-	draw_string(font, Vector2(x + 132, y + 9), str(kills), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, YEL if kills > 0 else w)
+		_cv.draw_line(kc + dv * 5.0, kc + dv * 13.0, w, 2.4)
+	_cv.draw_string(font, Vector2(x + 132, y + 9), str(kills), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, YEL if kills > 0 else w)
 
 ## zona (canto de cima, embaixo dos contadores): círculo azul + tempo; vermelho e com a distância quando está fora
 func _draw_zone(vs: Vector2, z) -> void:
@@ -1712,47 +1942,47 @@ func _draw_zone(vs: Vector2, z) -> void:
 	var y := 242.0
 	var out: bool = z.outside(player.global_position) and player.air == DZPlayer.Air.NONE
 	var col := Color(1.0, 0.35, 0.3) if out else (YEL if z.closing else Color(1, 1, 1, 0.95))
-	draw_rect(Rect2(x, y - 16, 210, 32), Color(0.05, 0.06, 0.08, 0.5))
+	_cv.draw_rect(Rect2(x, y - 16, 210, 32), Color(0.05, 0.06, 0.08, 0.5))
 	var c := Vector2(x + 18, y)
-	draw_arc(c, 10.0, 0, TAU, 28, Color(0.25, 0.6, 1.0), 2.6, true)
+	_cv.draw_arc(c, 10.0, 0, TAU, 28, Color(0.25, 0.6, 1.0), 2.6, true)
 	if z.closing:
-		draw_arc(c, 5.0, 0, TAU, 20, Color(0.25, 0.6, 1.0), 2.0, true)
+		_cv.draw_arc(c, 5.0, 0, TAU, 20, Color(0.25, 0.6, 1.0), 2.0, true)
 	var s := int(ceil(z.left))
 	var txt := "%d:%02d" % [s / 60, s % 60] if z.phase < 6 else "--"
-	draw_string(font, Vector2(x + 36, y + 8), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, col)
+	_cv.draw_string(font, Vector2(x + 36, y + 8), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, col)
 	if out:
 		var p: Vector3 = player.global_position
 		var d := Vector2(p.x - z.center.x, p.z - z.center.y).length() - float(z.radius)
-		draw_string(font, Vector2(x + 104, y + 8), Game.t("%d m") % int(d), HORIZONTAL_ALIGNMENT_LEFT, -1, 20, col)
+		_cv.draw_string(font, Vector2(x + 104, y + 8), Game.t("%d m") % int(d), HORIZONTAL_ALIGNMENT_LEFT, -1, 20, col)
 
 ## abates da Vila (canto de cima): mira + nome; amarelo = você derrubou, vermelho = derrubaram você
 func _draw_feed(vs: Vector2) -> void:
-	var now := Time.get_ticks_msec()
+	var now := _now_ms
 	while not _feed.is_empty() and now - int(_feed[0][2]) > 5000:
 		_feed.pop_front()
 	var y := 96.0
 	for e in _feed.slice(-4):
 		var col := YEL if e[1] else Color(0.95, 0.3, 0.25)
 		var x := 26.0
-		draw_rect(Rect2(x - 10, y - 18, 290, 26), Color(0.05, 0.06, 0.08, 0.5))
+		_cv.draw_rect(Rect2(x - 10, y - 18, 290, 26), Color(0.05, 0.06, 0.08, 0.5))
 		var kc := Vector2(x + 4, y - 5)
-		draw_arc(kc, 7.0, 0, TAU, 20, col, 2.0, true)
-		draw_line(kc - Vector2(10, 0), kc + Vector2(10, 0), col, 2.0)
-		draw_line(kc - Vector2(0, 10), kc + Vector2(0, 10), col, 2.0)
-		draw_string(font, Vector2(x + 20, y + 1), String(e[0]), HORIZONTAL_ALIGNMENT_LEFT, 250, 17, col)
+		_cv.draw_arc(kc, 7.0, 0, TAU, 20, col, 2.0, true)
+		_cv.draw_line(kc - Vector2(10, 0), kc + Vector2(10, 0), col, 2.0)
+		_cv.draw_line(kc - Vector2(0, 10), kc + Vector2(0, 10), col, 2.0)
+		_cv.draw_string(font, Vector2(x + 20, y + 1), String(e[0]), HORIZONTAL_ALIGNMENT_LEFT, 250, 17, col)
 		y += 30.0
 
 ## vida (energia em amarelo), capacete/colete e o anel de quem está usando um kit
 func _draw_status(vs: Vector2, c: Vector2) -> void:
 	var w := 426.0
 	var p := Vector2(c.x - w * 0.5, vs.y - 22.0)
-	draw_rect(Rect2(p - Vector2(2, 2), Vector2(w + 4, 14)), Color(0, 0, 0, 0.45))
+	_cv.draw_rect(Rect2(p - Vector2(2, 2), Vector2(w + 4, 14)), Color(0, 0, 0, 0.45))
 	var hpk: float = clampf(player.hp / 100.0, 0.0, 1.0)
 	var hcol := Color(0.96, 0.96, 0.96) if hpk > 0.3 else Color(0.92, 0.2, 0.15)
 	if player.downed:
 		hpk = clampf(player.down_hp / 100.0, 0.0, 1.0)      # caído: a barra vermelha é o sangramento
 		hcol = Color(0.85, 0.12, 0.1)
-	draw_rect(Rect2(p, Vector2(w * hpk, 10)), hcol)
+	_cv.draw_rect(Rect2(p, Vector2(w * hpk, 10)), hcol)
 	# reanimando alguém ou sendo reanimado: barra de progresso
 	var rk := 0.0
 	var mn: Node = player.get_parent()
@@ -1763,31 +1993,31 @@ func _draw_status(vs: Vector2, c: Vector2) -> void:
 	if rk > 0.0:
 		var bw := 300.0
 		var bp := Vector2(c.x - bw * 0.5, c.y + 110.0)
-		draw_rect(Rect2(bp - Vector2(3, 3), Vector2(bw + 6, 20)), Color(0, 0, 0, 0.5))
-		draw_rect(Rect2(bp, Vector2(bw * rk, 14)), Color(0.35, 0.85, 0.45))
+		_cv.draw_rect(Rect2(bp - Vector2(3, 3), Vector2(bw + 6, 20)), Color(0, 0, 0, 0.5))
+		_cv.draw_rect(Rect2(bp, Vector2(bw * rk, 14)), Color(0.35, 0.85, 0.45))
 		var cx := bp + Vector2(-26, 7)
-		draw_rect(Rect2(cx - Vector2(3, 9), Vector2(6, 18)), Color.WHITE)
-		draw_rect(Rect2(cx - Vector2(9, 3), Vector2(18, 6)), Color.WHITE)
+		_cv.draw_rect(Rect2(cx - Vector2(3, 9), Vector2(6, 18)), Color.WHITE)
+		_cv.draw_rect(Rect2(cx - Vector2(9, 3), Vector2(18, 6)), Color.WHITE)
 	if player.boost > 0.0:
-		draw_rect(Rect2(p + Vector2(0, -7), Vector2(w * player.boost / 100.0, 4)), YEL)
+		_cv.draw_rect(Rect2(p + Vector2(0, -7), Vector2(w * player.boost / 100.0, 4)), YEL)
 	# fôlego (nadando embaixo d'água): barra azul em cima da vida; acabando, fica vermelha
 	if player.swim and (player.swim.active or player.swim.breath < 0.999) and player.swim.breath < 0.999:
 		var bk: float = player.swim.breath
 		var bp := p + Vector2(w * 0.25, -20)
-		draw_rect(Rect2(bp - Vector2(2, 2), Vector2(w * 0.5 + 4, 10)), Color(0, 0, 0, 0.45))
-		draw_rect(Rect2(bp, Vector2(w * 0.5 * bk, 6)), Color(0.35, 0.8, 1.0) if bk > 0.25 else Color(0.95, 0.3, 0.25))
+		_cv.draw_rect(Rect2(bp - Vector2(2, 2), Vector2(w * 0.5 + 4, 10)), Color(0, 0, 0, 0.45))
+		_cv.draw_rect(Rect2(bp, Vector2(w * 0.5 * bk, 6)), Color(0.35, 0.8, 1.0) if bk > 0.25 else Color(0.95, 0.3, 0.25))
 	# capacete e colete (à esquerda da vida)
 	var ix := p.x - 70.0
 	for e in [[player.inv.helmet, player.inv.helmet_hp], [player.inv.vest, player.inv.vest_hp]]:
 		var key: String = e[0]
 		if key != "":
 			var tex := _icon(key)
-			draw_rect(Rect2(ix, vs.y - 32.0, 30, 30), Color(0, 0, 0, 0.45))
+			_cv.draw_rect(Rect2(ix, vs.y - 32.0, 30, 30), Color(0, 0, 0, 0.45))
 			if tex:
-				draw_texture_rect(tex, Rect2(ix, vs.y - 32.0, 30, 30), false)
+				_cv.draw_texture_rect(tex, Rect2(ix, vs.y - 32.0, 30, 30), false)
 			var k: float = clampf(float(e[1]) / maxf(1.0, float(DZItems.ITEMS[key].hp)), 0.0, 1.0)
-			draw_rect(Rect2(ix, vs.y - 3.0, 30.0 * k, 3), Color(0.95, 0.95, 0.95) if k > 0.3 else Color(0.92, 0.2, 0.15))
-			draw_string(font, Vector2(ix + 21, vs.y - 21.0), str(int(DZItems.ITEMS[key].lv)), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, YEL)
+			_cv.draw_rect(Rect2(ix, vs.y - 3.0, 30.0 * k, 3), Color(0.95, 0.95, 0.95) if k > 0.3 else Color(0.92, 0.2, 0.15))
+			_cv.draw_string(font, Vector2(ix + 21, vs.y - 21.0), str(int(DZItems.ITEMS[key].lv)), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, YEL)
 		ix += 34.0
 
 # ---------------- Contra Squad: placar no alto ----------------
@@ -1803,13 +2033,13 @@ func _draw_cs(vs: Vector2, ct) -> void:
 	var mw := 124.0
 	var h := 50.0
 	var dark := Color(0.04, 0.05, 0.07, 0.72)
-	draw_rect(Rect2(cx - mw * 0.5, top, mw, h), dark)
+	_cv.draw_rect(Rect2(cx - mw * 0.5, top, mw, h), dark)
 	for i in 2:
 		var col: Color = ct.COLS[i]
 		var x: float = cx - mw * 0.5 - bw if i == 0 else cx + mw * 0.5
-		draw_rect(Rect2(x, top, bw, h), Color(col.r * 0.85, col.g * 0.85, col.b * 0.85, 0.9))
+		_cv.draw_rect(Rect2(x, top, bw, h), Color(col.r * 0.85, col.g * 0.85, col.b * 0.85, 0.9))
 		var sc := str(int(ct.score[i]))
-		draw_string(font, Vector2(x, top + 38), sc, HORIZONTAL_ALIGNMENT_CENTER, bw, 36, Color(0.08, 0.06, 0.05) if i == 1 else Color.WHITE)
+		_cv.draw_string(font, Vector2(x, top + 38), sc, HORIZONTAL_ALIGNMENT_CENTER, bw, 36, Color(0.08, 0.06, 0.05) if i == 1 else Color.WHITE)
 		# jogadores
 		var R: Array = ct.roster(i)
 		var n := R.size()
@@ -1820,29 +2050,29 @@ func _draw_cs(vs: Vector2, ct) -> void:
 			var p := Vector2(x0 + gap * k, top + h + 16)
 			var stt := int(e.st)
 			if stt == 0:
-				draw_circle(p, 7.0, col)
+				_cv.draw_circle(p, 7.0, col)
 			elif stt == 1:
-				draw_arc(p, 6.0, 0, TAU, 20, col, 2.4, true)
+				_cv.draw_arc(p, 6.0, 0, TAU, 20, col, 2.4, true)
 			else:
-				draw_circle(p, 7.0, Color(0.3, 0.3, 0.32, 0.7))
+				_cv.draw_circle(p, 7.0, Color(0.3, 0.3, 0.32, 0.7))
 			if bool(e.me):
-				draw_arc(p, 10.0, 0, TAU, 24, Color(1, 1, 1, 0.95), 2.0, true)
+				_cv.draw_arc(p, 10.0, 0, TAU, 24, Color(1, 1, 1, 0.95), 2.0, true)
 	# meio: rodada e relógio (compra = amarelo, luta = branco)
 	if ct.state == "wait":
 		_draw_cs_espera(vs, ct, top + h + 34.0)
 	elif int(ct.round_n) > 0:
-		draw_string(font, Vector2(cx - mw * 0.5, top + 20), Game.t("R%d") % int(ct.round_n), HORIZONTAL_ALIGNMENT_CENTER, mw, 18, Color(1, 1, 1, 0.7))
+		_cv.draw_string(font, Vector2(cx - mw * 0.5, top + 20), Game.t("R%d") % int(ct.round_n), HORIZONTAL_ALIGNMENT_CENTER, mw, 18, Color(1, 1, 1, 0.7))
 		var s := int(ceil(ct.clock()))
 		var tc: Color = YEL if ct.state == "prep" else Color.WHITE
-		draw_string(font, Vector2(cx - mw * 0.5, top + 45), "%d:%02d" % [s / 60, s % 60], HORIZONTAL_ALIGNMENT_CENTER, mw, 26, tc)
+		_cv.draw_string(font, Vector2(cx - mw * 0.5, top + 45), "%d:%02d" % [s / 60, s % 60], HORIZONTAL_ALIGNMENT_CENTER, mw, 26, tc)
 	# dinheiro da partida (canto de cima à esquerda)
 	if _coin == null:
 		_coin = load("res://assets/ui/moeda_dz.png")
 	var cw := 150.0
 	var x2 := 24.0
-	draw_rect(Rect2(x2, top + 6, cw, 40), Color(0.05, 0.06, 0.08, 0.5))
-	draw_texture_rect(_coin, Rect2(x2 + 4, top + 10, 32, 32), false)
-	draw_string(font, Vector2(x2 + 42, top + 35), str(int(ct.cash)), HORIZONTAL_ALIGNMENT_LEFT, cw - 46, 24, YEL)
+	_cv.draw_rect(Rect2(x2, top + 6, cw, 40), Color(0.05, 0.06, 0.08, 0.5))
+	_cv.draw_texture_rect(_coin, Rect2(x2 + 4, top + 10, 32, 32), false)
+	_cv.draw_string(font, Vector2(x2 + 42, top + 35), str(int(ct.cash)), HORIZONTAL_ALIGNMENT_LEFT, cw - 46, 24, YEL)
 
 ## (Contra online) antes da 1ª rodada: quantos da partida já carregaram, com três pontinhos andando
 func _draw_cs_espera(vs: Vector2, ct, y: float) -> void:
@@ -1851,9 +2081,9 @@ func _draw_cs_espera(vs: Vector2, ct, y: float) -> void:
 	var txt := "%s  %d/%d" % [Game.tu("Aguardando jogadores"), int(ei.get("n", 1)), int(ei.get("total", 1))]
 	var tw := minf(vs.x - 40.0, 520.0)
 	var x := vs.x * 0.5 - tw * 0.5
-	draw_rect(Rect2(x, y, tw, 50), Color(0.04, 0.05, 0.07, 0.78))
-	draw_rect(Rect2(x, y + 47, tw, 3), YEL)
-	draw_string(font, Vector2(x, y + 34), txt + pts, HORIZONTAL_ALIGNMENT_CENTER, tw, 24, Color.WHITE)
+	_cv.draw_rect(Rect2(x, y, tw, 50), Color(0.04, 0.05, 0.07, 0.78))
+	_cv.draw_rect(Rect2(x, y + 47, tw, 3), YEL)
+	_cv.draw_string(font, Vector2(x, y + 34), txt + pts, HORIZONTAL_ALIGNMENT_CENTER, tw, 24, Color.WHITE)
 
 func _process(dt: float) -> void:
 	var t0 := Time.get_ticks_usec()

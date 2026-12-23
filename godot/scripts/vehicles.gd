@@ -228,9 +228,11 @@ func set_occ(o: Dictionary) -> void:
 	occ = o
 	for i in list.size():
 		var v = list[i]
-		var d: Dictionary = occ.get(i, {})
-		if v.rdrv != "" and String(d.get(0, "")) != v.rdrv:
-			v.net_release()
+		if v.rdrv != "":
+			# sem entrada no occ = ninguém sentado: solta como antes (sem montar um {} vazio por veículo a cada quadro)
+			var d = occ.get(i)
+			if d == null or String((d as Dictionary).get(0, "")) != v.rdrv:
+				v.net_release()
 	# eu e um parceiro entramos no mesmo banco ao mesmo tempo: fica quem tem o menor ID
 	if player and player.veh != null:
 		var me := String(Game.profile.id)
@@ -431,6 +433,11 @@ func _physics_process_dz(dt: float) -> void:
 func _park() -> void:
 	var cam := get_viewport().get_camera_3d()
 	var cp: Vector3 = cam.global_position if cam else (player as Node3D).global_position
+	# quem está com alguém dirigindo não muda durante o _park: a lista sai uma vez (antes, uma volta inteira por carro)
+	_guiados.clear()
+	for o in list:
+		if is_instance_valid(o) and o is Node3D and (o.driver != null or String(o.get("rdrv")) != ""):
+			_guiados.append(o)
 	for i in list.size():
 		var v = list[i]
 		if not is_instance_valid(v):
@@ -472,12 +479,11 @@ static func wake(vb: VehicleBody3D) -> void:
 		vb.set_physics_process(true)
 		vb.set_meta("calm", 0)
 
+var _guiados: Array = []        # os com motorista, montada no começo do _park (o único que chama _driven_near)
 ## algum veículo com motorista andando perto (vai bater neste?): quanto mais rápido, de mais longe
 func _driven_near(vb: VehicleBody3D) -> bool:
-	for o in list:
-		if o == vb or not is_instance_valid(o) or not (o is Node3D):
-			continue
-		if o.driver == null and String(o.get("rdrv")) == "":
+	for o in _guiados:
+		if o == vb or not is_instance_valid(o):
 			continue
 		var sp: float = (o as RigidBody3D).linear_velocity.length() if o is RigidBody3D else 15.0
 		if String(o.get("rdrv")) != "":
@@ -588,14 +594,20 @@ func crush(src, inside: Callable, air_too: bool, reach := INF) -> void:
 	var sc: Vector3 = src.global_position
 	var side: Vector3 = src.global_transform.basis.x
 	var r2 := reach * reach
+	var team: bool = bots.team_size > 1 and mine
 	for b in bots.list:
-		if b.dead or b.has("fl") or b.st == "plane" or ((b.st == "fall" or b.st == "chute") and not air_too):
+		if b.dead:
 			continue
-		if bots.team_size > 1 and b.team == 0 and mine:
+		# a distância primeiro (descarta quase todos); os outros testes só leem, a ordem não muda quem é arremessado
+		var st = b.st
+		var c := (b.n as Node3D).global_position + Vector3(0, 0.35 if st == "down" else 0.9, 0)
+		if c.distance_squared_to(sc) > r2:
+			continue
+		if b.has("fl") or st == "plane" or ((st == "fall" or st == "chute") and not air_too):
+			continue
+		if team and b.team == 0:
 			continue                                    # parceiro: sem fogo amigo
-		var n: Node3D = b.n
-		var c := n.global_position + Vector3(0, 0.35 if b.st == "down" else 0.9, 0)
-		if c.distance_squared_to(sc) > r2 or now - int(b.get("_ro", 0)) < 300 or not inside.call(c):
+		if now - int(b.get("_ro", 0)) < 300 or not inside.call(c):
 			continue
 		b["_ro"] = now
 		var fv := _throw(sv, sc, side, c)

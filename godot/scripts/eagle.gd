@@ -415,9 +415,21 @@ func _feet_y(pitch: float, lg: float) -> float:
 	var f := H + Vector2(F.x * c - F.y * s, F.x * s + F.y * c)
 	return (f.x * sin(pitch) + f.y * cos(pitch)) * S
 
+## último valor mandado de cada parâmetro do shader (flap, flap2, fold, leg, head): o mesmo valor não vai de novo
+var _ult: Array[float] = [NAN, NAN, NAN, NAN, NAN]
+func _sp(i: int, k: StringName, v: float) -> void:
+	if _ult[i] != v:
+		_ult[i] = v
+		mat.set_shader_parameter(k, v)
+
 func _animate(dt: float) -> void:
-	body.rotation = Vector3(pitch_, 0, roll_)
-	rotation = Vector3(0, yaw_, 0)
+	# (parada ou pousada nada muda: sem reescrever a mesma rotação)
+	var br := Vector3(pitch_, 0, roll_)
+	if body.rotation != br:
+		body.rotation = br
+	var ry := Vector3(0, yaw_, 0)
+	if rotation != ry:
+		rotation = ry
 	var cam := get_viewport().get_camera_3d()
 	var far := cam != null and cam.global_position.distance_to(global_position) > 220.0
 	mesh.visible = not far
@@ -428,11 +440,11 @@ func _animate(dt: float) -> void:
 	phase = fmod(phase + dt * freq * TAU, TAU)
 	var s := sin(phase + 0.35 * sin(phase))
 	var base := 0.14 * (1.0 - fold_)
-	mat.set_shader_parameter("flap", base + amp * 0.85 * s)
-	mat.set_shader_parameter("flap2", amp * 0.55 * sin(phase - 0.9) + 0.05 * (1.0 - fold_))
-	mat.set_shader_parameter("fold", fold_)
-	mat.set_shader_parameter("leg", leg_)
-	mat.set_shader_parameter("head", head_)
+	_sp(0, &"flap", base + amp * 0.85 * s)
+	_sp(1, &"flap2", amp * 0.55 * sin(phase - 0.9) + 0.05 * (1.0 - fold_))
+	_sp(2, &"fold", fold_)
+	_sp(3, &"leg", leg_)
+	_sp(4, &"head", head_)
 	# barulho das asas a cada batida forte (no alto da batida, quando começa a descer)
 	if _last_sin < 0.97 and s >= 0.97 and amp > 0.55 and st != St.TAKEOFF and not (st == St.LAND and _path.get("snd", false)):
 		_wing.pitch_scale = randf_range(0.92, 1.08)

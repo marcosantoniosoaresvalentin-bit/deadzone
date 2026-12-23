@@ -36,6 +36,21 @@ static func malha(id: String) -> Mesh:
 		_malhas[id] = load(p) if ResourceLoader.exists(p) else null
 	return _malhas[id]
 
+## tela de carregamento: as malhas de todos os pingentes e correntes ficam GUARDADAS em _malhas (antes o aquecer lia,
+## pegava os materiais e soltava; o primeiro chaveiro da partida lia o arquivo de novo no meio do jogo). A memoria.gd
+## solta tudo no fim da partida
+static func aquecer_mats() -> Array:
+	var out := []
+	for id in CAT.ITENS.keys() + ["corrente_ouro", "corrente_prata"]:
+		var m := malha(String(id))
+		if m == null:
+			continue
+		for i in m.get_surface_count():
+			var mt := m.surface_get_material(i)
+			if mt:
+				out.append(mt)
+	return out
+
 ## pendura: ganchos = metadado "ganchos" do corpo da mochila (6, na ordem de CAT.LUGARES); ids = os 6 lugares
 ## ("" = vazio); e = tamanho dos chaveiros (nível da mochila)
 func montar(p: Node3D, ganchos: Array, ids: Array, e: float) -> void:
@@ -191,12 +206,12 @@ func passo(C: Transform3D, dt: float, simular: bool) -> void:
 						p2 -= c * 0.7
 				p1 = hi + _dir(p1 - hi) * lc
 				# encosto na mochila: empurra para fora, sem quicar, escorregando com atrito
-				var r1 := _encosta(p1, q1, O, N, 0.002 * e, dhf, h)
-				p1 = r1[0]
-				q1 = r1[1]
-				var r2 := _encosta(p2, q2, O, N, off, dhf, h)
-				p2 = r2[0]
-				q2 = r2[1]
+				_encosta(p1, q1, O, N, 0.002 * e, dhf, h)
+				p1 = _ep
+				q1 = _eq
+				_encosta(p2, q2, O, N, off, dhf, h)
+				p2 = _ep
+				q2 = _eq
 			it.vf = vf
 			it.af = af
 			# giro em volta do próprio eixo: puxado pelo balanço
@@ -238,13 +253,18 @@ static func _fora(p: Vector3, O: Vector3, N: Vector3, off: float) -> Vector3:
 	return p - N * d if d < 0.0 else p
 
 ## encosto: p fora do plano; a velocidade (p - q, em relação à mochila, que anda dh por passo) perde o que ia para
-## dentro e escorrega com atrito
-static func _encosta(p: Vector3, q: Vector3, O: Vector3, N: Vector3, off: float, dh: Vector3, h: float) -> Array:
+## dentro e escorrega com atrito. Resultado em _ep / _eq (sem montar uma lista nova a cada passo de cada chaveiro)
+var _ep := Vector3.ZERO
+var _eq := Vector3.ZERO
+func _encosta(p: Vector3, q: Vector3, O: Vector3, N: Vector3, off: float, dh: Vector3, h: float) -> void:
 	var d := (p - O).dot(N) - off
 	if d >= 0.0:
-		return [p, q]
+		_ep = p
+		_eq = q
+		return
 	var v := p - q - dh
 	var vn := v.dot(N)
 	var vt := (v - N * vn) * exp(-ATRITO * h)
 	p -= N * d
-	return [p, p - (dh + vt + N * maxf(vn, 0.0))]
+	_ep = p
+	_eq = p - (dh + vt + N * maxf(vn, 0.0))

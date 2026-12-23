@@ -2,7 +2,8 @@
 ## (pulando pela janela). A vidraça some, voam cacos e toca o barulho de vidro do jogo antigo.
 ##  - res://map/glass.res (tools/build_glass.gd): os triângulos de cada vidraça, em coordenadas do mundo.
 ##  - O vidro "assado" nos blocos do mapa é escondido; aqui ele é desenhado em pedaços de 64 m (poucas
-##    chamadas de desenho) e o pedaço é refeito quando uma vidraça dele quebra.
+##    chamadas de desenho). Vidraça quebrada some na própria malha do pedaço (_hide_pane); quando não dá para
+##    garantir a mesma imagem, o pedaço é refeito inteiro (_rebuild).
 ##  - Tiro: o vidro não tem colisão (a bala passa); o raio é testado contra as vidraças das células de 16 m
 ##    que ele atravessa. A bala quebra o vidro e segue.
 extends Node3D
@@ -27,7 +28,9 @@ var hv := PackedFloat32Array()
 var broken := PackedByteArray()
 var grid := {}              # Vector2i -> PackedInt32Array (vidraças que tocam a célula)
 var dcell := PackedInt32Array()   # vidraça -> pedaço de desenho
-var draws: Array = []       # pedaço -> {ids, mi}
+var psurf := PackedInt32Array()   # vidraça -> superfície dela na malha do pedaço (-1: não desenhada)
+var pofs := PackedInt32Array()    # vidraça -> primeiro vértice dela nessa superfície
+var draws: Array = []       # pedaço -> {ids, mi, live (superfície -> vidraças inteiras nela)}
 var mats: Array = []
 var player
 var broken_n := 0
@@ -74,6 +77,9 @@ func setup(world: Node3D, p) -> void:
 	hv.resize(n)
 	broken.resize(n)
 	dcell.resize(n)
+	psurf.resize(n)
+	psurf.fill(-1)
+	pofs.resize(n)
 	var dmap := {}
 	for i in n:
 		var a := O[i]
@@ -143,12 +149,21 @@ func _hide_baked(world: Node3D) -> void:
 func _rebuild(di: int) -> void:
 	var D: Dictionary = draws[di]
 	var am := ArrayMesh.new()
+	var lv := PackedInt32Array()
+	for i in (D.ids as PackedInt32Array):
+		psurf[i] = -1
 	for m in mats.size():
 		var pv := PackedVector3Array()
 		var pn := PackedVector3Array()
+		var sf := am.get_surface_count()
+		var vivas := 0
 		for i in (D.ids as PackedInt32Array):
 			if broken[i] or mat_id[i] != m:
 				continue
+			psurf[i] = sf
+			pofs[i] = pv.size()
+			if O[i + 1] > O[i]:
+				vivas += 1
 			for k in range(O[i], O[i + 1]):
 				pv.append(V[k])
 				pn.append(nrm[i])
@@ -160,6 +175,8 @@ func _rebuild(di: int) -> void:
 		arr[Mesh.ARRAY_NORMAL] = pn
 		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 		am.surface_set_material(am.get_surface_count() - 1, mats[m])
+		lv.append(vivas)
+	D.live = lv
 	var mi = D.mi
 	if mi == null:
 		mi = MeshInstance3D.new()
@@ -168,6 +185,63 @@ func _rebuild(di: int) -> void:
 		add_child(mi)
 		D.mi = mi
 	(mi as MeshInstance3D).mesh = am if am.get_surface_count() > 0 else null
+
+## vidraça quebrada sem refazer o pedaço: os vértices dela viram um ponto só (triângulo de área zero não desenha
+## nada) e o resto da malha fica igual, na mesma ordem: a mesma imagem do pedaço refeito. Só quando dá para garantir
+## isso; senão (última vidraça da superfície, vidraça na beira da caixa da malha, formato diferente) devolve false
+func _hide_pane(i: int) -> bool:
+	var sf: int = psurf[i]
+	if sf < 0:
+		return false
+	var D: Dictionary = draws[dcell[i]]
+	var mi = D.mi
+	if mi == null or not is_instance_valid(mi):
+		return false
+	var am := (mi as MeshInstance3D).mesh as ArrayMesh
+	if am == null or sf >= am.get_surface_count():
+		return false
+	var lv: PackedInt32Array = D.get("live", PackedInt32Array())
+	if sf >= lv.size() or lv[sf] <= 1:
+		return false                  # a superfície ficaria vazia: o pedaço refeito não teria ela
+	var a := O[i]
+	var cnt := O[i + 1] - a
+	var ofs: int = pofs[i]
+	var nv := am.surface_get_array_len(sf)
+	if cnt <= 0 or cnt % 3 != 0 or ofs % 3 != 0 or ofs + cnt > nv:
+		return false
+	var fmt := am.surface_get_format(sf)
+	if RenderingServer.mesh_surface_get_format_vertex_stride(fmt, nv) != 12 \
+			or RenderingServer.mesh_surface_get_format_offset(fmt, nv, Mesh.ARRAY_VERTEX) != 0:
+		return false                  # posições não estão em float3 seguidos no começo do buffer
+	# a caixa da malha (e o centro dela: faixa de distância e ordem dos transparentes) tem que ser a mesma que o
+	# pedaço refeito teria: a vidraça não pode encostar na beira (1 mm de folga)
+	var bx := am.get_aabb().grow(-0.001)
+	for k in range(a, a + cnt):
+		if not bx.has_point(V[k]):
+			return false
+	var p0 := V[a]
+	var f := PackedFloat32Array()
+	f.resize(cnt * 3)
+	for k in cnt:
+		f[k * 3] = p0.x
+		f[k * 3 + 1] = p0.y
+		f[k * 3 + 2] = p0.z
+	am.surface_update_vertex_region(sf, ofs * 12, f.to_byte_array())
+	lv[sf] -= 1
+	D.live = lv
+	psurf[i] = -1
+	return true
+
+## vidraças que acabaram de quebrar (já marcadas): cada uma some na malha do seu pedaço; o pedaço onde alguma
+## não der é refeito inteiro, uma vez só
+func _apply(panes: Dictionary) -> void:
+	var redo := {}
+	for i in panes:
+		var di: int = dcell[i]
+		if not redo.has(di) and not _hide_pane(i):
+			redo[di] = true
+	for di in redo:
+		_rebuild(di)
 
 # ---------------- achar vidraças ----------------
 ## distância até a vidraça i ao longo do raio (o, d unitário), ou -1
@@ -255,7 +329,7 @@ func shoot(o: Vector3, d: Vector3, maxd: float) -> int:
 func blast(p: Vector3, R: float) -> void:
 	var c0 := Vector2i(floori((p.x - R) / CELL), floori((p.z - R) / CELL))
 	var c1 := Vector2i(floori((p.x + R) / CELL), floori((p.z + R) / CELL))
-	var cells := {}
+	var panes := {}
 	var prim: Array = []        # [distância, vidraça] das que quebraram aqui (sem as grudadas nelas)
 	for gx in range(c0.x, c1.x + 1):
 		for gz in range(c0.y, c1.y + 1):
@@ -266,12 +340,11 @@ func blast(p: Vector3, R: float) -> void:
 				if not broken[i]:
 					var d := cen[i].distance_to(p)
 					if d < R:
-						_mark(i, cells)
+						_mark(i, panes)
 						prim.append([d, i])
 	if prim.is_empty():
 		return
-	for di in cells:
-		_rebuild(di)
+	_apply(panes)
 	prim.sort_custom(func(a, b): return float(a[0]) < float(b[0]))
 	for k in mini(prim.size(), BLAST_SHARDS):
 		var i: int = prim[k][1]
@@ -302,18 +375,17 @@ func touch(pos: Vector3, dir: Vector3, height := 1.75, reach := 0.55) -> void:
 func break_pane(i: int, dir: Vector3, at: Vector3) -> void:
 	if i < 0 or broken[i]:
 		return
-	var cells := {}
-	_mark(i, cells)
-	for di in cells:
-		_rebuild(di)
+	var panes := {}
+	_mark(i, panes)
+	_apply(panes)
 	_shards(i, dir, at)
 	_sound(cen[i])
 
-## marca a vidraça i como quebrada (e as grudadas nela na mesma janela) e junta em cells os pedaços a redesenhar
-func _mark(i: int, cells: Dictionary) -> void:
+## marca a vidraça i como quebrada (e as grudadas nela na mesma janela) e junta em panes as que somem do desenho
+func _mark(i: int, panes: Dictionary) -> void:
 	broken[i] = 1
 	broken_n += 1
-	cells[dcell[i]] = true
+	panes[i] = true
 	# a mesma janela pode ter mais de uma vidraça (uma em cada face da parede, ou duas sobrepostas)
 	var ck := Vector2i(floori(cen[i].x / CELL), floori(cen[i].z / CELL))
 	if grid.has(ck):
@@ -324,7 +396,7 @@ func _mark(i: int, cells: Dictionary) -> void:
 			if absf(q.dot(nrm[i])) < 0.4 and absf(q.dot(ua[i])) < hu[i] * 0.6 and absf(q.y) < hv[i] * 0.6:
 				broken[j] = 1
 				broken_n += 1
-				cells[dcell[j]] = true
+				panes[j] = true
 
 # ---------------- cacos e som ----------------
 ## cacos: um MultiMesh por quebra, animado aqui (cai com a gravidade, gira, quica no chão e some)
@@ -391,6 +463,7 @@ func _process_dz(dt: float) -> void:
 		var S: PackedFloat32Array = e.s
 		var fy: float = e.fy
 		var fade := clampf((2.2 - t) / 0.5, 0.0, 1.0)
+		var fade32 := Vector3(fade, 0.0, 0.0).x     # arredondado a float32 como no Vector3.ONE * S * fade de antes
 		for k in mm.instance_count:
 			var v := Vv[k]
 			v.y -= 9.8 * dt
@@ -402,7 +475,7 @@ func _process_dz(dt: float) -> void:
 			Vv[k] = v
 			P[k] = p
 			R[k] += W[k] * dt
-			var b := Basis.from_euler(R[k]).scaled(Vector3.ONE * S[k] * fade)
+			var b := Basis.from_euler(R[k]) * (S[k] * fade32)
 			mm.set_instance_transform(k, Transform3D(b, p))
 		e.p = P
 		e.v = Vv

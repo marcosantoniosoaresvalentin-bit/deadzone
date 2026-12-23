@@ -187,6 +187,8 @@ func _send(d: Dictionary) -> void:
 		mn.send_ping(d)
 
 func _process_dz(_dt: float) -> void:
+	if list.is_empty() and msgs.is_empty():
+		return                                 # nada marcado nem recado: não copia a lista à toa
 	var now := Time.get_ticks_msec()
 	var L = main.loot
 	for e in list.duplicate():

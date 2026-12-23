@@ -63,6 +63,7 @@ static func get_or_make() -> Node:
 ## offline: avisa os amigos que saiu (quando a conta foi para outro celular não avisa: ela continua online lá)
 func parar(offline: bool) -> void:
 	name = "Social_parado"
+	_seen_sujo = false        # a conta sai deste celular: nada mais grava o perfil por aqui
 	if mq:
 		if offline and me != "" and mq.connected:
 			mq.publish(T + "u/" + me + "/on", {"on": 0, "t": int(Time.get_unix_time_from_system())}, true)
@@ -449,6 +450,15 @@ func _note_seen(id: String, t: int) -> void:
 	seen[id] = t
 	if is_friend(id) and t > int(friends()[id].get("seen", 0)) + 300:
 		friends()[id]["seen"] = t                     # guardado: aparece mesmo sem internet
+		_seen_sujo = true                             # vai para o disco fora da partida (_process_dz), uma vez só
+
+## "visto por último" de amigo mudou e ainda não foi para o disco: Game.save() grava o perfil inteiro e travava o
+## quadro no meio da partida a cada aviso de amigo (e em rajada quando o MQTT reconecta). Na memória já está certo
+var _seen_sujo := false
+
+func _notification(what: int) -> void:
+	if (what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST) and _seen_sujo:
+		_seen_sujo = false
 		Game.save()
 
 # ---------------- mensagens ----------------
@@ -888,6 +898,9 @@ func is_online(id: String) -> bool:
 ## membro offline há muito tempo não pode travar a equipe: o dono tira da equipe; se quem caiu foi o dono,
 ## o próximo da lista (que está online) vira o dono — todos fazem a mesma conta e chegam no mesmo nome
 func _process_dz(dt: float) -> void:
+	if _seen_sujo and not _in_game:
+		_seen_sujo = false
+		Game.save()
 	if _rep_t > 0.0:
 		_rep_t -= dt
 		if _rep_t <= 0.0 and mq and mq.connected:

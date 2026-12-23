@@ -9,6 +9,7 @@
 extends Control
 
 const HL := preload("res://scripts/hud_layout.gd")
+const LG := preload("res://scripts/lang.gd")
 const TEX := "res://assets/ui/mapa_ilha.jpg"
 var HALF := 2100.0                         # a imagem cobre de -2100 a 2100 m em x e z (norte = -Z em cima); Deserto: 1280
 const MINI := 210.0                        # tamanho do minimapa na tela
@@ -31,7 +32,9 @@ var hud
 var tex: Texture2D
 var font: Font
 var mark := Vector3.INF                    # a marcação (INF = nenhuma)
-var big: Control                           # mapa grande
+var big: Control                           # mapa grande (fundo, foto e nomes dos lugares)
+var big_dyn: Control                       # o que muda no mapa grande (zona, lojinhas, marcações, parceiros, seta)
+var _big_k: Array = []                     # tela e língua do último desenho do big (fundo/nomes só mudam com elas)
 var b_close: Button
 var b_trash: Button
 var _pin: Texture2D
@@ -86,6 +89,13 @@ func setup(p, m, h) -> void:
 	big.visible = false
 	big.draw.connect(_draw_big)
 	add_child(big)
+	# o que muda no mapa grande: desenhado à parte (todo quadro com ele aberto), por cima do fundo/foto/nomes e
+	# por baixo dos botões (1º filho do big)
+	big_dyn = Control.new()
+	big_dyn.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	big_dyn.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	big_dyn.draw.connect(_draw_big_dyn)
+	big.add_child(big_dyn)
 	b_close = hud._ibtn(big, "close", 70.0)
 	b_trash = hud._ibtn(big, "trash", 70.0)
 
@@ -125,14 +135,15 @@ func open(on: bool) -> void:
 		if player.gun:
 			player.gun.trigger = false
 	big.queue_redraw()
+	big_dyn.queue_redraw()
 
 func set_mark(w: Vector3) -> void:
 	mark = w                                   # só uma marcação: a nova substitui a de antes
-	big.queue_redraw()
+	big_dyn.queue_redraw()
 
 func clear_mark() -> void:
 	mark = Vector3.INF
-	big.queue_redraw()
+	big_dyn.queue_redraw()
 
 ## toque com o mapa grande aberto: fechar, lixeira ou marcar no lugar tocado
 func _input(e: InputEvent) -> void:
@@ -172,14 +183,58 @@ func _process_dz(_dt: float) -> void:
 	var show: bool = not big.visible
 	var vs := get_viewport_rect().size
 	POS = Vector2(_ma.x * vs.x + _mo.x, _ma.y * vs.y + _mo.y)
-	mini_hit.position = POS
+	if mini_hit.position != POS:
+		mini_hit.position = POS
 	mini_hit.visible = show
-	queue_redraw()
+	_redraw_self.call_deferred()               # equipe, chat de abates e recados: no fim do quadro, só se mudou
 	mini_c.queue_redraw()
 	if big.visible:
-		big.queue_redraw()
+		if [vs, LG.atual, LG.nomes.size()] != _big_k:
+			big.queue_redraw()                 # fundo, foto e nomes dos lugares: só com a tela ou a língua mudando
+		big_dyn.queue_redraw()
 		if player.dead:
 			open(false)
+
+## raiz do minimapa (lista da equipe, chat de abates, recados, quadros dos itens marcados e alfinete): roda no
+## flush do fim do quadro (depois de todos os _process, onde o redesenho rodava antes) e redesenha se o que ela
+## mostra mudou desde o último desenho; o redesenho pedido daqui sai no mesmo flush
+var _sig_last: Array = [null]              # o que o último desenho da raiz mostrou (_sig_now na hora do desenho)
+func _redraw_self() -> void:
+	if player == null:
+		return
+	var s := _sig_now()
+	if s.is_empty() or s != _sig_last:
+		queue_redraw()
+
+## o que a raiz mostra agora. [] = muda a cada quadro (alfinete e quadros dos itens marcados seguem a câmera;
+## linha do chat entrando ou sumindo; recado sumindo)
+func _sig_now() -> Array:
+	if mark != Vector3.INF:
+		return []
+	if big.visible:
+		return [true]                          # mapa grande aberto e sem marcação: a raiz não desenha nada
+	var P = main.get("pings")
+	if P and not (P.list as Array).is_empty():
+		return []
+	var now := Time.get_ticks_msec()
+	var s := [false, LG.atual, LG.nomes.size()]
+	var F = main.get("feed")
+	if F and not (F.list as Array).is_empty():
+		var L: Array = F.list
+		if now - int(L[0].t) < 250 or now - int(L[L.size() - 1].t) > int(F.KEEP * 1000.0) - 1300:
+			return []                          # linha entrando (0,18 s) ou a mais velha sumindo (último 1,2 s)
+		s.append_array(["f", L.size()])
+		s.append_array(L)                      # as próprias linhas (não mudam depois de entrar)
+	if P and not (P.msgs as Array).is_empty():
+		var MS: Array = P.msgs
+		for m in MS:
+			if now - int(m.t) > 5900:
+				return []                      # recado sumindo (de 6 a 7 s)
+		s.append_array(["m", MS.size()])
+		s.append_array(MS)                     # os próprios recados (não mudam depois de entrar)
+	for e in _mates():
+		s.append_array([String(e.name), bool(e.dead), bool(e.down), bool(e.get("off", false)), float(e.hp)])
+	return s
 
 ## parceiros: [{n, name, pos, dead, down, hp}] (o número 1 é o jogador). Feito uma vez por quadro (o minimapa,
 ## os recados, as marcações e a bússola pedem a mesma lista)
@@ -219,6 +274,8 @@ func _mates_calc() -> Array:
 
 func _draw_dz() -> void:
 	_ci = self
+	if player != null:
+		_sig_last = _sig_now()                 # o que este desenho mostra (o _redraw_self compara com isto)
 	if player == null or big.visible:
 		_draw_mark3d()
 		return
@@ -270,34 +327,36 @@ func _draw_mini() -> void:
 	_ci.draw_rect(r.grow(3.0), Color(0, 0, 0, 0.55))
 	_ci.draw_texture_rect_region(tex, r, Rect2(c - Vector2(half_px, half_px), Vector2(half_px, half_px) * 2.0))
 	var k := MINI / (MINI_R * 2.0)            # px por metro
-	var to := func(x: float, z: float) -> Vector2: return r.get_center() + Vector2(x - p.x, z - p.z) * k
+	var ctr := r.get_center()                 # mundo (x, z) -> tela: ctr + Vector2(x - p.x, z - p.z) * k (a conta direta)
 	# zona (atual branca/azul e a próxima branca fina), cortada na borda do minimapa
 	var zn = main.get("zone")
 	if zn:
-		_clip_circle(r, to.call(zn.center.x, zn.center.y), float(zn.radius) * k, Color(0.3, 0.62, 1.0, 0.95), 2.5)
+		_clip_circle(r, ctr + Vector2(zn.center.x - p.x, zn.center.y - p.z) * k, float(zn.radius) * k, Color(0.3, 0.62, 1.0, 0.95), 2.5)
 		var nc: Vector2 = zn.next_center()
-		_clip_circle(r, to.call(nc.x, nc.y), zn.next_radius() * k, Color(1, 1, 1, 0.9), 1.5)
+		_clip_circle(r, ctr + Vector2(nc.x - p.x, nc.y - p.z) * k, zn.next_radius() * k, Color(1, 1, 1, 0.9), 1.5)
 	# lojinhas (carrinho) que estão dentro do minimapa
+	var rin := r.grow(-9.0)
 	for sp in _shop_pts():
-		var qs: Vector2 = to.call(sp.x, sp.z)
-		if r.grow(-9.0).has_point(qs):
+		var qs: Vector2 = ctr + Vector2(sp.x - p.x, sp.z - p.z) * k
+		if rin.has_point(qs):
 			_draw_cart(_ci, qs, 22.0)
 	# marcação
 	if mark != Vector3.INF:
-		var mp: Vector2 = to.call(mark.x, mark.z)
+		var mp: Vector2 = ctr + Vector2(mark.x - p.x, mark.z - p.z) * k
 		_draw_pin(mp.clamp(r.position + Vector2(8, 8), r.end - Vector2(8, 8)), 26.0)
 	# itens marcados pela equipe (losango na cor de quem marcou)
 	var M := _mates()
 	for pg in _pings():
 		var pp: Vector3 = pg.pos
-		var q0: Vector2 = to.call(pp.x, pp.z)
+		var q0: Vector2 = ctr + Vector2(pp.x - p.x, pp.z - p.z) * k
 		var dc := Color(0.95, 0.22, 0.2) if String(pg.get("type", "")) == "enemy" else _ping_col(pg, M)
 		_diamond(q0.clamp(r.position + Vector2(7, 7), r.end - Vector2(7, 7)), 7.0, dc)
 	# parceiros (bolinha com o número)
 	for e in M:
 		if e.dead or e.pos == Vector3.INF:
 			continue
-		var q: Vector2 = to.call(e.pos.x, e.pos.z)
+		var ep: Vector3 = e.pos
+		var q: Vector2 = ctr + Vector2(ep.x - p.x, ep.z - p.z) * k
 		q = q.clamp(r.position + Vector2(7, 7), r.end - Vector2(7, 7))
 		_num_dot(q, int(e.n), 8.0, e.down)
 	# o jogador: seta amarela para onde a câmera olha
@@ -481,6 +540,8 @@ func _diamond(at: Vector2, s: float, col: Color) -> void:
 	_ci.draw_polyline(pts + PackedVector2Array([pts[0]]), Color(0, 0, 0, 0.7), 1.5, true)
 
 ## em cima do item: quadro com o ícone, o nome do item, quem marcou e a distância
+var _pi := {}                              # item ("#" + chave) ou tipo -> [ícone, nome traduzido, largura do nome (15)]
+var _pi_l: Array = []                      # língua e nomes de jogadores dos nomes guardados no _pi
 func _draw_pings3d() -> void:
 	var cam := get_viewport().get_camera_3d()
 	if cam == null or player == null:
@@ -488,6 +549,10 @@ func _draw_pings3d() -> void:
 	var F = main.get("feed")
 	var M := _mates()
 	var vs := get_viewport_rect().size
+	var lk := [LG.atual, LG.nomes.size()]
+	if lk != _pi_l:
+		_pi_l = lk
+		_pi.clear()                            # língua (ou nomes de jogadores) mudou: nomes traduzidos de novo
 	for pg in _pings():
 		var pos: Vector3 = pg.pos
 		var w := pos + Vector3(0, 1.1, 0)
@@ -497,20 +562,28 @@ func _draw_pings3d() -> void:
 		var col := _ping_col(pg, M)
 		var key := String(pg.key)
 		var ptype := String(pg.get("type", ""))
-		var tex: Texture2D
-		var iname: String
-		if ptype == "":
-			var ip := "res://assets/icons/loot/%s.png" % key.replace(":", "_")
-			tex = load(ip) if ResourceLoader.exists(ip) else null
-			iname = Game.t(load("res://scripts/items.gd").label(key))
-		else:
-			tex = _ptex(ptype)
-			iname = Game.t(String(main.pings.TYPES[ptype][0]))
-			if ptype == "enemy":
-				col = Color(0.95, 0.22, 0.2)
+		# ícone, nome e largura do nome: os mesmos para o mesmo item/tipo (feitos uma vez)
+		var ck := ptype if ptype != "" else "#" + key
+		var info: Array = _pi.get(ck, [])
+		if info.is_empty():
+			var t2: Texture2D = null
+			var nm := ""
+			if ptype == "":
+				var ip := "res://assets/icons/loot/%s.png" % key.replace(":", "_")
+				t2 = load(ip) if ResourceLoader.exists(ip) else null
+				nm = Game.t(load("res://scripts/items.gd").label(key))
+			else:
+				t2 = _ptex(ptype)
+				nm = Game.t(String(main.pings.TYPES[ptype][0]))
+			info = [t2, nm, font.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x]
+			_pi[ck] = info
+		var tex: Texture2D = info[0]
+		var iname: String = info[1]
+		if ptype == "enemy":
+			col = Color(0.95, 0.22, 0.2)
 		var d: float = (player.global_position as Vector3).distance_to(pos)
 		var sub := "%s · %s" % [Game.t("Você") if pg.mine else String(pg.by), Game.dist(d, 1)]
-		var tw := maxf(font.get_string_size(iname, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x, font.get_string_size(sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x)
+		var tw := maxf(float(info[2]), font.get_string_size(sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x)
 		var box := Rect2(sp + Vector2(-(48 + tw) * 0.5 - 6, -50), Vector2(48 + tw + 16, 44))
 		draw_rect(box, Color(0.04, 0.05, 0.06, 0.78))
 		draw_rect(Rect2(box.position, Vector2(4, box.size.y)), col)
@@ -567,18 +640,38 @@ func _arrow(at: Vector2, d: Vector2, s: float) -> void:
 	_ci.draw_polyline(pts + PackedVector2Array([pts[0]]), Color(0, 0, 0, 0.7), 1.5, true)
 
 ## círculo só na parte que fica dentro do minimapa
+var _unit := PackedVector2Array()          # (cos, sin) dos 96 pontos do círculo, feitos uma vez (os mesmos valores)
 func _clip_circle(r: Rect2, c: Vector2, rad: float, col: Color, w: float) -> void:
 	# cada trecho contínuo do círculo que fica dentro do minimapa vira UM draw_polyline
 	# (antes eram até 96 draw_line com antialias por círculo, a cada quadro)
 	if rad < 1.0:
 		return
 	var n := 96
+	# anel que não cruza o quadrado (todo fora dele, ou o quadrado todo dentro do anel): nenhum ponto cai dentro e
+	# nada seria desenhado (1 px de folga; o arredondamento dos pontos é de ~0,0001 px)
+	var nx := clampf(c.x, r.position.x, r.end.x) - c.x
+	var ny := clampf(c.y, r.position.y, r.end.y) - c.y
+	var fx := maxf(absf(c.x - r.position.x), absf(c.x - r.end.x))
+	var fy := maxf(absf(c.y - r.position.y), absf(c.y - r.end.y))
+	if rad + 1.0 < sqrt(nx * nx + ny * ny) or rad - 1.0 > sqrt(fx * fx + fy * fy):
+		return
+	if _unit.is_empty():
+		_unit.resize(n)
+		for i in n:
+			var a := TAU * i / n
+			_unit[i] = Vector2(cos(a), sin(a))
 	var pts := PackedVector2Array()
 	pts.resize(n)
+	# anel todo dentro do quadrado (1 px de folga): todos os pontos dentro, a mesma linha fechada de sempre
+	if c.x - rad - 1.0 > r.position.x and c.x + rad + 1.0 < r.end.x and c.y - rad - 1.0 > r.position.y and c.y + rad + 1.0 < r.end.y:
+		for i in n:
+			pts[i] = c + _unit[i] * rad
+		pts.append(pts[0])
+		_ci.draw_polyline(pts, col, w, true)
+		return
 	var k := -1                 # primeiro ponto fora do minimapa (o trecho começa depois dele)
 	for i in n:
-		var a := TAU * i / n
-		pts[i] = c + Vector2(cos(a), sin(a)) * rad
+		pts[i] = c + _unit[i] * rad
 		if k < 0 and not r.has_point(pts[i]):
 			k = i
 	if k < 0:                   # círculo inteiro dentro: uma linha fechada só
@@ -595,63 +688,79 @@ func _clip_circle(r: Rect2, c: Vector2, rad: float, col: Color, w: float) -> voi
 				_ci.draw_polyline(run, col, w, true)
 			run.clear()
 
+var _shop_c: Array = []
+var _shop_n := -1
 func _shop_pts() -> Array:
 	var ms = main.get("shops") if main else null
-	return ms.points() if ms else []
+	if not ms:
+		return []
+	var n: int = (ms.shops as Array).size()
+	if n != _shop_n:                           # lojas só entram no setup e não andam: a mesma lista até o número mudar
+		_shop_n = n
+		_shop_c = ms.points()
+	return _shop_c
 
 # ---------------- mapa grande ----------------
+## fundo, foto e nomes dos lugares (só mudam com o tamanho da tela e a língua: _big_k)
 func _draw_big() -> void:
 	var vs := get_viewport_rect().size
+	_big_k = [vs, LG.atual, LG.nomes.size()]
 	big.draw_rect(Rect2(Vector2.ZERO, vs), Color(0.02, 0.03, 0.04, 0.82))
 	var r := _big_rect()
 	big.draw_texture_rect(tex, r, false)
 	var to := func(x: float, z: float) -> Vector2: return r.position + uv(x, z) * r.size
-	var k := r.size.x / (HALF * 2.0)
 	# nomes dos lugares
 	for pl in PLACES:
 		var q: Vector2 = to.call(float(pl[1]), float(pl[2]))
 		var nm: String = Game.t(pl[0])
 		big.draw_string_outline(font, q + Vector2(-80, -8), nm, HORIZONTAL_ALIGNMENT_CENTER, 160, 14, 4, Color(0, 0, 0, 0.75))
 		big.draw_string(font, q + Vector2(-80, -8), nm, HORIZONTAL_ALIGNMENT_CENTER, 160, 14, Color(1, 1, 1, 0.95))
+
+## o que muda no mapa grande (big_dyn, por cima do desenho do big): zona, lojinhas, marcação, itens marcados,
+## parceiros, a seta do jogador e a moldura
+func _draw_big_dyn() -> void:
+	var r := _big_rect()
+	var to := func(x: float, z: float) -> Vector2: return r.position + uv(x, z) * r.size
+	var k := r.size.x / (HALF * 2.0)
 	# zona
 	var zn = main.get("zone")
 	if zn:
-		big.draw_arc(to.call(zn.center.x, zn.center.y), float(zn.radius) * k, 0, TAU, 128, Color(0.3, 0.62, 1.0, 0.95), 2.5, true)
+		big_dyn.draw_arc(to.call(zn.center.x, zn.center.y), float(zn.radius) * k, 0, TAU, 128, Color(0.3, 0.62, 1.0, 0.95), 2.5, true)
 		var nc: Vector2 = zn.next_center()
-		big.draw_arc(to.call(nc.x, nc.y), zn.next_radius() * k, 0, TAU, 128, Color(1, 1, 1, 0.9), 1.5, true)
+		big_dyn.draw_arc(to.call(nc.x, nc.y), zn.next_radius() * k, 0, TAU, 128, Color(1, 1, 1, 0.9), 1.5, true)
 	# lojinhas
 	for sp in _shop_pts():
 		var qs: Vector2 = to.call(sp.x, sp.z)
-		_draw_cart(big, qs, 32.0)
+		_draw_cart(big_dyn, qs, 32.0)
 	# marcação
 	if mark != Vector3.INF:
 		var mp: Vector2 = to.call(mark.x, mark.z)
 		if _pin:
-			big.draw_texture_rect(_pin, Rect2(mp - Vector2(17, 34), Vector2(34, 34)), false, YEL)
+			big_dyn.draw_texture_rect(_pin, Rect2(mp - Vector2(17, 34), Vector2(34, 34)), false, YEL)
 	# itens marcados
 	var MM := _mates()
 	for pg in _pings():
 		var q1: Vector2 = to.call((pg.pos as Vector3).x, (pg.pos as Vector3).z)
 		var c1 := Color(0.95, 0.22, 0.2) if String(pg.get("type", "")) == "enemy" else _ping_col(pg, MM)
-		big.draw_colored_polygon(PackedVector2Array([q1 + Vector2(0, -9), q1 + Vector2(9, 0), q1 + Vector2(0, 9), q1 + Vector2(-9, 0)]), c1)
+		big_dyn.draw_colored_polygon(PackedVector2Array([q1 + Vector2(0, -9), q1 + Vector2(9, 0), q1 + Vector2(0, 9), q1 + Vector2(-9, 0)]), c1)
 	# parceiros e o jogador
 	for e in _mates():
 		if e.dead or e.pos == Vector3.INF:
 			continue
 		var q2: Vector2 = to.call(e.pos.x, e.pos.z)
 		var col: Color = NUM_COL[(int(e.n) - 1) % NUM_COL.size()]
-		big.draw_circle(q2, 10.0, Color(0, 0, 0, 0.6))
-		big.draw_circle(q2, 8.5, col)
-		big.draw_string(font, q2 + Vector2(-9, 5), str(int(e.n)), HORIZONTAL_ALIGNMENT_CENTER, 18, 12, Color(0.06, 0.06, 0.06))
+		big_dyn.draw_circle(q2, 10.0, Color(0, 0, 0, 0.6))
+		big_dyn.draw_circle(q2, 8.5, col)
+		big_dyn.draw_string(font, q2 + Vector2(-9, 5), str(int(e.n)), HORIZONTAL_ALIGNMENT_CENTER, 18, 12, Color(0.06, 0.06, 0.06))
 	var p: Vector3 = player.global_position
 	var pp: Vector2 = to.call(p.x, p.z)
 	var dn := Vector2(-sin(player.yaw), -cos(player.yaw))
 	var sd := Vector2(-dn.y, dn.x)
 	var s := 13.0
 	var pts := PackedVector2Array([pp + dn * s, pp - dn * s * 0.7 + sd * s * 0.75, pp - dn * s * 0.3, pp - dn * s * 0.7 - sd * s * 0.75])
-	big.draw_colored_polygon(pts, YEL)
-	big.draw_polyline(pts + PackedVector2Array([pts[0]]), Color(0, 0, 0, 0.8), 1.5, true)
-	big.draw_rect(r, Color(1, 1, 1, 0.5), false, 2.0)
+	big_dyn.draw_colored_polygon(pts, YEL)
+	big_dyn.draw_polyline(pts + PackedVector2Array([pts[0]]), Color(0, 0, 0, 0.8), 1.5, true)
+	big_dyn.draw_rect(r, Color(1, 1, 1, 0.5), false, 2.0)
 
 func _process(dt: float) -> void:
 	var t0 := Time.get_ticks_usec()

@@ -679,7 +679,12 @@ func _ground_cam(dt: float, aiming: bool) -> void:
 	# curando/pager: câmera no olho, mas o corpo continua (as mãos do próprio personagem aparecem na frente)
 	var irons: bool = gun != null and (gun.iron() or gun.iron_w > 0.01)
 	model.visible = (fp < 0.6 or hands_fp() or irons) and not vanished
-	cam.near = 0.02 if irons or hands_fp() else 0.05
+	_cam_near(0.02 if irons or hands_fp() else 0.05)
+
+## plano de perto da câmera: só manda ao mudar (cada envio refazia a projeção no servidor de desenho a cada quadro)
+func _cam_near(v: float) -> void:
+	if not is_equal_approx(cam.near, v):
+		cam.near = v
 
 ## câmera a menos de 45 cm da cabeça (o cabelo ficaria na frente da tela)
 func cam_near_head() -> bool:
@@ -737,8 +742,7 @@ func _cam_keep_out(p: Vector3) -> Vector3:
 		_cam_room = 9.0
 		return p
 	var a := to_global(c)
-	var q := PhysicsRayQueryParameters3D.create(a, to_global(c + off * ((d + CAM_PAD) / d)))
-	q.exclude = _cam_ex()
+	var q := _cam_q(0, a, to_global(c + off * ((d + CAM_PAD) / d)))
 	var h := get_world_3d().direct_space_state.intersect_ray(q)
 	var room := d
 	if not h.is_empty():
@@ -752,6 +756,20 @@ func _cam_keep_out(p: Vector3) -> Vector3:
 func _cam_ex() -> Array:
 	return [get_rid()] if veh == null or not veh.has_method("get_rid") else [get_rid(), veh.get_rid()]
 
+## as duas consultas de raio da câmera (0 = do corpo para o lado, 1 = do ombro para trás) reaproveitadas a cada
+## quadro: a lista do que o raio ignora (você e o veículo) só é refeita quando o veículo muda
+var _cq: Array[PhysicsRayQueryParameters3D] = [PhysicsRayQueryParameters3D.new(), PhysicsRayQueryParameters3D.new()]
+var _cq_v := PackedInt64Array([-1, -1])
+func _cam_q(i: int, a: Vector3, b: Vector3) -> PhysicsRayQueryParameters3D:
+	var q := _cq[i]
+	var k: int = veh.get_instance_id() if veh != null and veh.has_method("get_rid") else 0
+	if _cq_v[i] != k:
+		_cq_v[i] = k
+		q.exclude = _cam_ex()
+	q.from = a
+	q.to = b
+	return q
+
 ## E do ombro para trás: um raio até onde a câmera ficaria encurta o braço antes de ela passar para o outro
 ## lado de uma parede ou telhado. (O teste do SpringArm3D ignora a malha inteira do prédio quando a câmera
 ## começa encostada em qualquer face dela, e aí atravessava o telhado em sótão e debaixo de escada.)
@@ -760,8 +778,7 @@ func _cam_ray_clamp() -> void:
 		return
 	var a := arm.global_position
 	var back := arm.global_basis.z.normalized()
-	var q := PhysicsRayQueryParameters3D.create(a, a + back * (arm.spring_length + CAM_PAD))
-	q.exclude = _cam_ex()
+	var q := _cam_q(1, a, a + back * (arm.spring_length + CAM_PAD))
 	var h := get_world_3d().direct_space_state.intersect_ray(q)
 	if not h.is_empty():
 		arm.spring_length = maxf(0.0, a.distance_to(h.position as Vector3) - CAM_PAD)
@@ -1055,7 +1072,7 @@ func _wing_open() -> void:
 	_look_idle = 9.0
 	fp = 0.0
 	model.visible = not vanished
-	cam.near = 0.05
+	_cam_near(0.05)
 	var hv := Vector2(velocity.x, velocity.z)
 	if hv.length() > 1.0:
 		model.rotation.y = atan2(hv.x, hv.y)     # de frente para onde estava indo
@@ -1467,7 +1484,9 @@ func _moving_fast() -> bool:
 func _animate(moving: bool, amount: float, dt: float) -> void:
 	if ap == null:
 		return
-	model.scale = Vector3.ONE * DZChar.S
+	var msc := Vector3.ONE * DZChar.S
+	if model.scale != msc:
+		model.scale = msc          # escrever a escala avisava todos os filhos do boneco a cada quadro
 	if busy > 0.0:
 		return   # GoProne / GetUp tocando
 	if _land > 0.0:
@@ -1678,10 +1697,16 @@ func _combat_tick(dt: float) -> void:
 	var fov := 70.0
 	if gun and gun.ads:
 		fov = gun.ads_fov()
-	cam.fov = lerpf(cam.fov, fov, minf(1.0, dt * 12.0))
+	var nfov := lerpf(cam.fov, fov, minf(1.0, dt * 12.0))
+	if Vector2(nfov, 0.0).x != cam.fov:
+		cam.fov = nfov             # o fov é guardado em float32 (como o Vector2): igual a ele = mesmo valor, não reenvia a projeção
 	_shake = move_toward(_shake, 0.0, dt * 1.6)
-	cam.h_offset = randf_range(-1.0, 1.0) * _shake * 0.12
-	cam.v_offset = randf_range(-1.0, 1.0) * _shake * 0.12
+	var ho := randf_range(-1.0, 1.0) * _shake * 0.12
+	var vo := randf_range(-1.0, 1.0) * _shake * 0.12
+	if ho != cam.h_offset:
+		cam.h_offset = ho
+	if vo != cam.v_offset:
+		cam.v_offset = vo
 
 ## leva dano (cabeça: capacete segura parte; corpo/explosão: colete segura parte)
 # ---------------- cofre anti-trapaça (cofre.gd, guarda.gd) ----------------
@@ -2031,7 +2056,7 @@ func _veh_process(dt: float) -> void:
 	_place_arm()
 	var irons: bool = gun != null and (gun.iron() or gun.iron_w > 0.01)
 	model.visible = fp < 0.6 or irons
-	cam.near = 0.02 if irons else 0.05
+	_cam_near(0.02 if irons else 0.05)
 
 # ---------------- banco da ilha ----------------
 ## senta no banco: o corpo vai para o assento (sem colisão, parado) e a câmera desce um pouco.
@@ -2080,7 +2105,7 @@ func _seat_process(dt: float) -> void:
 	arm.spring_length = lerpf(arm.spring_length, 3.0, minf(1.0, dt * 6.0))
 	_place_arm()
 	model.visible = not vanished
-	cam.near = 0.05
+	_cam_near(0.05)
 
 # ---------------- corda (Torre Zênite) ----------------
 const ROPE_UP := 3.4          # m/s subindo (mão sobre mão)

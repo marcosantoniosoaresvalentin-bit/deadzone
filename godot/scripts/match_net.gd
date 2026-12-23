@@ -122,6 +122,8 @@ func setup(m, info: Dictionary) -> void:
 	vigia = VIGIA.new(self, me, room.sha256_text().substr(0, 10))
 	vigia.on_ban = _on_ban
 	mq = MQTT.new()
+	# a volta das minhas mensagens de bots e de eventos (_rx joga fora a que tem o meu nome): mqtt.gd nem lê o JSON
+	mq.pula_eco = {room + "b": [], room + "e": []}
 	mq.on_message = _rx
 	mq.on_connected = func(): mq.subscribe(room + "#")
 	add_child(mq)
@@ -132,7 +134,7 @@ func setup(m, info: Dictionary) -> void:
 	# ganchos: o que eu faço vai para os outros
 	bots.puppet = not is_host
 	bots.on_remote_hit = func(i: int, d: float, h: bool): _ev({"k": "bh", "i": i, "d": d, "h": h})
-	bots.remote_player = func(id: String): return peers.get(id, {})
+	bots.remote_player = func(id: String): return peers[id] if peers.has(id) else {}
 	bots.remote_ids = func(): return peers.keys()
 	bots.on_hit_remote = func(id: String, d: float, h: bool, by: String, src: Vector3): _ev({"k": "hit", "to": id, "d": d, "h": h, "by": by, "sx": src.x, "sy": src.y, "sz": src.z})
 	bots.on_kill_remote = func(id: String, nm: String): _ev({"k": "kill", "to": id, "n": nm})
@@ -148,6 +150,7 @@ func setup(m, info: Dictionary) -> void:
 		if _vq:
 			_vq_live.lt[id] = true
 		_ev({"k": "lt", "id": id})
+	pre_bonecos(members.size() - 1)                  # os bonecos da equipe já montados atrás da capa de carregamento
 
 static func _v3(v: Vector3) -> Array:
 	return [snappedf(v.x, 0.01), snappedf(v.y, 0.01), snappedf(v.z, 0.01)]
@@ -787,7 +790,10 @@ func _peer_state(pid: String, m: Dictionary) -> void:
 	e["aim"] = int(_num(m.get("ai"), 0.0)) == 1
 	e["pt"] = _num(m.get("pt"), 0.0)                # dado da rede: nulo ou lista não fecha o jogo (_num)
 	var gun0 = (e.hand as MeshInstance3D).mesh if e.get("hand") else null
+	var gk0 := String(e.get("gk", ""))
 	RA.set_gun(e, String(m.get("w", "")), String(m.get("ws", "")), String(m.get("g", "")))
+	if String(e.get("gk", "")) != gk0:
+		e.erase("fxg")                 # skin nova (o efeito dela é malha nova na mão): _faixa_peer procura de novo
 	if e.get("hand") and (e.hand as MeshInstance3D).mesh != gun0:
 		e["fx"] = true                 # arma nova na mão: alcance de desenho nela também
 	var o := "%s|%s|%s|%s" % [m.get("o", ""), m.get("t", ""), m.get("p", ""), m.get("ac", "")]
@@ -847,21 +853,46 @@ func _peer_state(pid: String, m: Dictionary) -> void:
 var _alc := DIST.JOGADOR_ALCANCE
 var _quadro := 0             # contador de quadros (animação dos jogadores da rede a cada 2 ou 3 quadros)
 func _faixa_peer(e: Dictionary) -> void:
+	# as malhas dele ficam guardadas ("fxg"): só procura de novo quando mudaram (fx) ou ninguém guardou ainda; quem põe
+	# malha nova sem marcar fx apaga a lista (skin da arma, adrenalina, Primeiro Socorros)
+	var gs = e.get("fxg")
+	if bool(e.get("fx", true)) or not (gs is Array):
+		gs = []
+		for raiz in [e.get("model"), e.get("hand")]:
+			if raiz == null or not is_instance_valid(raiz):
+				continue
+			(gs as Array).append_array((raiz as Node).find_children("*", "GeometryInstance3D", true, false))
+			if raiz is GeometryInstance3D:
+				(gs as Array).append(raiz)
+		e["fxg"] = gs
 	e["fx"] = false
-	for raiz in [e.get("model"), e.get("hand")]:
-		if raiz == null or not is_instance_valid(raiz):
+	var fim: float = DIST.fim_godot(_alc, DIST.JOGADOR_MARGEM)
+	for g in gs:
+		if not is_instance_valid(g):
 			continue
-		var gs: Array = (raiz as Node).find_children("*", "GeometryInstance3D", true, false)
-		if raiz is GeometryInstance3D:
-			gs.append(raiz)
-		for g in gs:
-			var gi := g as GeometryInstance3D
-			gi.visibility_range_end = DIST.fim_godot(_alc, DIST.JOGADOR_MARGEM)
+		var gi := g as GeometryInstance3D
+		gi.visibility_range_end = fim
+		if gi.visibility_range_end_margin != DIST.JOGADOR_MARGEM:
 			gi.visibility_range_end_margin = DIST.JOGADOR_MARGEM
+		if gi.lod_bias != DIST.JOGADOR_LOD_BIAS:
 			gi.lod_bias = DIST.JOGADOR_LOD_BIAS
 
+## bonecos montados no carregamento (DZChar.make("m"), fora da árvore: não processam nem desenham). Quem chega depois
+## usa um deles em vez de montar o human.glb no quadro em que chegou (o mesmo construtor, só que antes)
+var _pre_bon: Array = []
+const PRE_MAX := 24
+func pre_bonecos(n: int) -> void:
+	n = mini(n, PRE_MAX)
+	while _pre_bon.size() < n:
+		_pre_bon.append(DZChar.make("m"))
+
 func _make_peer(pid: String, m: Dictionary) -> Dictionary:
-	var model := DZChar.make(String(m.get("c", "m")))
+	var kind := String(m.get("c", "m"))
+	var model: Node3D
+	if not _pre_bon.is_empty() and (kind == "m" or not kind in DZChar.KINDS):
+		model = _pre_bon.pop_back()                 # o mesmo DZChar.make("m") (qualquer outro tipo vira "m" lá)
+	else:
+		model = DZChar.make(kind)
 	add_child(model)
 	var ap: AnimationPlayer = model.get_node_or_null("DZAnim")
 	var tag := Label3D.new()
@@ -883,6 +914,7 @@ func _make_peer(pid: String, m: Dictionary) -> Dictionary:
 	return e
 
 # ---------------- todo quadro ----------------
+var _ap1: Array = []      # tocadores dos jogadores da rede perto (passo 1) neste quadro: andam no fim do _process
 func _process(dt: float) -> void:
 	_ler_rede()                                     # o que chegou vale já neste quadro (antes: um quadro depois)
 	_pose_grava()                                   # onde eu estive (tiro de quem me via atrasado: _escondido)
@@ -949,6 +981,7 @@ func _process(dt: float) -> void:
 	var fr: Array = []          # planos da câmera (só se alguém estiver de paraquedas)
 	_quadro += 1
 	var k := 0
+	_ap1.clear()
 	for pid in peers.keys():
 		k += 1
 		var e: Dictionary = peers[pid]
@@ -964,14 +997,18 @@ func _process(dt: float) -> void:
 			var T: Transform3D = sv.seat_at(int(e.vs))
 			e.pos = T.origin
 			e.tpos = T.origin
-			md.global_transform = Transform3D(T.basis.orthonormalized() * Basis.from_scale(Vector3.ONE * DZChar.S), T.origin)
+			var tv := Transform3D(T.basis.orthonormalized() * Basis.from_scale(Vector3.ONE * DZChar.S), T.origin)
+			if md.global_transform != tv:
+				md.global_transform = tv                # igual ao do quadro anterior: não avisa esqueleto e malhas de novo
 		else:
 			_mover(e, dt, now)                          # anda pela velocidade dele e corrige sem tranco (igual a 30 ou 60 FPS)
 			# atropelado: o corpo gira no ar (em volta da cintura) até cair
 			e["tum"] = float(e.get("tum", 0.0)) + dt * 9.0 if bool(e.get("fl", false)) else 0.0
 			var R := Basis(Vector3.UP, float(e.rot)) * Basis(Vector3.RIGHT, float(e.tum))
 			var o: Vector3 = (e.pos as Vector3) + Vector3(0, 0.9, 0) - R * Vector3(0, 0.9, 0)
-			md.global_transform = Transform3D(R * Basis.from_scale(Vector3.ONE * DZChar.S), o)
+			var tn := Transform3D(R * Basis.from_scale(Vector3.ONE * DZChar.S), o)
+			if md.global_transform != tn:
+				md.global_transform = tn                # parado (ou morto escondido): não avisa esqueleto e malhas de novo
 		md.visible = int(e.air) != 1 and not _gone.has(pid) and not (e.dead and now - int(e.get("dt0", now)) > 1500)    # dentro do avião (ou saiu) não aparece
 		if nova or bool(e.get("fx", true)):
 			_faixa_peer(e)
@@ -985,7 +1022,7 @@ func _process(dt: float) -> void:
 		var seen: bool = md.visible and (dc < sempre or (dc < _alc + 2.0 * DIST.JOGADOR_MARGEM and cam != null
 			and cam.is_position_in_frustum(md.global_position)))
 		var tick := _quadro + k
-		BOTS.anim_rate(e, step, dt, tick, not seen)
+		BOTS.anim_rate(e, step, dt, tick, not seen, _ap1)
 		var hd = e.get("hold")
 		if hd != null and is_instance_valid(hd):
 			# braços na arma refeitos só no quadro em que a animação andou (como nos bots)
@@ -993,9 +1030,13 @@ func _process(dt: float) -> void:
 			var st0 := int(e.get("stp", step))
 			e["stp"] = step
 			hd.skip = not adv and st0 == step
-		(e.tag as Node3D).global_position = (e.pos as Vector3) + Vector3(0, 1.3 if e.downed else 2.1, 0)
-		(e.tag as Label3D).modulate = Color(1, 0.35, 0.3) if e.downed else Color(0.4, 0.85, 1.0)
-		(e.tag as Node3D).visible = md.visible and not e.dead
+		var nt := e.tag as Label3D
+		if bool(e.get("foe", false)):
+			nt.visible = false                          # inimigo de verdade (br_net): nunca tem nome em cima
+		else:
+			nt.global_position = (e.pos as Vector3) + Vector3(0, 1.3 if e.downed else 2.1, 0)
+			nt.modulate = Color(1, 0.35, 0.3) if e.downed else Color(0.4, 0.85, 1.0)
+			nt.visible = md.visible and not e.dead
 		if e.chute != null:
 			# velame longe ou fora da tela: segue o boneco sem o balanço do tecido (lite, como nos bots)
 			var lite := de > BOTS.CHUTE_PERTO
@@ -1015,6 +1056,9 @@ func _process(dt: float) -> void:
 		if now - int(e.last) > 15000 and not e.dead:
 			e.dead = true                                   # sumiu (saiu do jogo)
 			e["sumiu"] = true                               # (não morreu: parceiro_na_partida espera mais por ele)
+	# tocadores de passo 1 dos jogadores da rede (anim_rate com fila): andam aqui, no fim deste _process, onde o modo IDLE
+	# os processava (os bonecos são filhos deste nó); o RA.place acima lê os ossos da pose anterior, como antes
+	BOTS.anda_fila(_ap1, dt)
 	if V:
 		V.set_occ(occ)
 
@@ -1051,6 +1095,7 @@ func _adren_peer(e: Dictionary, dt: float, show: bool) -> void:
 	if N.is_empty():
 		N = ADR.make(md)
 		e["adr"] = N
+		e.erase("fxg")                 # malhas novas no corpo (caneta e mão): _faixa_peer procura de novo
 	var u := clampf(ad / 1000.0 + float(Time.get_ticks_msec() - int(e.get("ad_t", 0))) / 6000.0, 0.0, 1.0)
 	var u0 := float(N.u)
 	ADR.pose(h, sk, md, N, u, dt, dc)
@@ -1094,6 +1139,7 @@ func _kit_peer(e: Dictionary, dt: float, show: bool) -> void:
 	if N.is_empty():
 		N = KIT.make(md)
 		e["kit"] = N
+		e.erase("fxg")                 # malhas novas no corpo (bolsa e gaze): _faixa_peer procura de novo
 	var u := clampf(int(e.get("sk", 0)) / 1000.0 + float(Time.get_ticks_msec() - int(e.get("sk_t", 0))) / 6000.0, 0.0, 1.0)
 	var u0 := float(N.u)
 	KIT.pose(h, sk, md, N, u, dt, 0.0, String(md.get_meta("ch", "m")))
@@ -1168,14 +1214,31 @@ func _vy_chao(pv: Vector3) -> float:
 	_vs_env = vs
 	return clampf(vy, -VEL_MAX, VEL_MAX)
 
+## a minha roupa no estado (o, t, p, ac, c, bs): refeita só quando muda o que decide ela (o conteúdo da roupa vestida,
+## das peças compradas e dos prêmios do passe, e o corpo). Antes eram umas 8 buscas no catálogo e um load 10x por segundo
+var _look_k: Array = []
+var _look_c := {}
+func _look_me() -> Dictionary:
+	var o = Game.profile.get("outfit")
+	var C = Game.profile.get("clothes")
+	var B = Game.profile.get("bp_items")
+	var k := [o.hash() if o is Dictionary else null, (C as Array).hash() if C is Array else null,
+		(B as Array).hash() if B is Array else null, String(Game.profile.get("char", "m"))]
+	if k != _look_k:
+		_look_k = k
+		var OF = load("res://scripts/outfit.gd")
+		_look_c = {"o": OF.equipped(), "t": OF.equipped("shoes"), "p": OF.equipped("pants"), "ac": OF.acc_code(),
+			"c": DZChar.mine(), "bs": OF.bag_skin()}           # (bag_skin vale para qualquer nível da mochila)
+	return _look_c
+
 func _send_me() -> void:
 	var p: Vector3 = player.global_position
 	var w: Dictionary = player.inv.weapon()
-	var OF = load("res://scripts/outfit.gd")
+	var L := _look_me()
 	var st := {"n": Game.profile.name, "x": snappedf(p.x, 0.01), "y": snappedf(p.y, 0.01), "z": snappedf(p.z, 0.01),
 		"r": snappedf(player.model.rotation.y, 0.01), "a": player._cur_anim, "d": player.dead, "dn": player.downed, "hp": int(player.hp),
 		"dhp": int(player.down_hp), "fl": player.fling_t > 0.0, "air": int(player.air), "st": int(player.stance), "w": w.get("id", ""),
-		"o": OF.equipped(), "t": OF.equipped("shoes"), "p": OF.equipped("pants"), "ac": OF.acc_code(), "c": DZChar.mine(), "b": int(player.inv.bag), "bs": OF.bag_skin(int(player.inv.bag)),
+		"o": L.o, "t": L.t, "p": L.p, "ac": L.ac, "c": L.c, "b": int(player.inv.bag), "bs": L.bs,
 		"hl": player.eq_lv(player.inv.helmet), "vl": player.eq_lv(player.inv.vest),
 		# números ao vivo para quem está assistindo (espectador.gd): abates, dano, tempo vivo e foto
 		"k": int(bots.kills), "dg": int(bots.dmg_by_player), "tm": int(get_parent().get("alive_t")), "pic": int(Game.profile.get("pic", 0))}
@@ -1923,6 +1986,10 @@ func leave() -> void:
 
 func _exit_tree() -> void:
 	leave()
+	for b in _pre_bon:                               # bonecos do carregamento que ninguém usou (fora da árvore)
+		if is_instance_valid(b):
+			(b as Node).free()
+	_pre_bon.clear()
 
 # ---------------- quem roda os bots ----------------
 func _publish_bots() -> void:

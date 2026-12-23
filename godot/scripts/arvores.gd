@@ -26,6 +26,8 @@ var quadros := [{}, {}]
 var faixas := []
 var ativos := [{}, {}]
 var ult_cam := Vector3(INF, INF, INF)
+var _fv := 0                                # versão das faixas (quadrado perto/meio guarda a dele em "fv")
+var _cam_mat := Vector3(INF, INF, INF)      # última posição da câmera mandada aos materiais
 var bodies: Array[RID] = []
 var shapes: Array[RID] = []
 
@@ -105,16 +107,38 @@ func aplicar_dist() -> void:
 	if ranges == faixas:
 		return
 	faixas = ranges
+	_fv += 1
 	for lv in 3:
 		for m in _mats_lv[lv]:
 			(m as ShaderMaterial).set_shader_parameter("rmin", ranges[lv][0])
 			(m as ShaderMaterial).set_shader_parameter("rmax", ranges[lv][1])
+		if lv < 2:
+			# perto e meio: só os quadrados na tela mudam já; os escondidos (quase todos) recebem a faixa nova quando o
+			# _filtra for mostrar (escondido não desenha: a faixa dele não muda nada na tela)
+			var Q: Dictionary = quadros[lv]
+			for k in ativos[lv]:
+				_faixa_q(lv, Q[k])
+			continue
 		for e in _mis_lv[lv]:
 			var mi := e[0] as MultiMeshInstance3D
 			if is_instance_valid(mi):
 				mi.visibility_range_begin = maxf(0.0, float(ranges[lv][0]) - float(e[1]))
 				mi.visibility_range_end = float(ranges[lv][1]) + float(e[1])
 	ult_cam = Vector3(INF, INF, INF)        # refaz o filtro dos pés no próximo quadro
+
+## faixa de visibilidade de um quadrado perto/meio na versão atual das faixas (mesma conta do _ready); sem "fv" o
+## quadrado ainda tem a faixa que o _ready deu (versão 0)
+func _faixa_q(lv: int, C: Dictionary) -> void:
+	if int(C.get("fv", 0)) == _fv:
+		return
+	C["fv"] = _fv
+	var o = C.get("mi")
+	if not is_instance_valid(o):
+		return
+	var mi := o as MultiMeshInstance3D
+	var hd: float = float(CELL[lv]) * 0.7072 + 6.0      # meia diagonal do quadrado (como no _ready)
+	mi.visibility_range_begin = maxf(0.0, float(faixas[lv][0]) - hd)
+	mi.visibility_range_end = float(faixas[lv][1]) + hd
 
 func _collision(L: Array) -> void:
 	var ps := PhysicsServer3D
@@ -141,8 +165,11 @@ func _process(_dt: float) -> void:
 	if cam == null:
 		return
 	var p := cam.global_position
-	for m in mats:
-		m.set_shader_parameter("cam", p)
+	if p != _cam_mat:
+		# câmera parada: o mesmo valor não vai de novo (cada envio marca o material para ser reenviado à placa)
+		_cam_mat = p
+		for m in mats:
+			m.set_shader_parameter(&"cam", p)
 	if p.distance_squared_to(ult_cam) > MARGEM * MARGEM:
 		ult_cam = p
 		_filtra(p)
@@ -172,9 +199,10 @@ func _filtra(p: Vector3) -> void:
 						mm.set_instance_transform(n, tf[j])
 						n += 1
 				mm.visible_instance_count = n
-				(C.mi as Node3D).visible = n > 0
 				if n > 0:
+					_faixa_q(lv, C)        # a faixa da versão atual antes de aparecer
 					novos[k] = true
+				(C.mi as Node3D).visible = n > 0
 		for k in ativos[lv]:
 			if not novos.has(k):
 				var C: Dictionary = D[k]

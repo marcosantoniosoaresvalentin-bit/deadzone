@@ -41,6 +41,18 @@ var _rq: PhysicsRayQueryParameters3D   # a consulta dos raios da oclusão (uma s
 var _rq_rid := RID()
 var _volta_cam := Transform3D()        # câmera no começo da última volta nos itens à mostra
 var _volta_ms := -100000
+## o que decide se um item continua atrás da parede: a câmera (lugar, giro, zoom), o item (parado) e a colisão do
+## cenário. Sem nada disso mudar a resposta é a mesma, então a volta nos escondidos não precisa emendar uma na outra
+var _oc_cam := Transform3D()           # câmera (com deslocamento) na última mudança vista
+var _oc_cp := Vector3.INF              # de onde saem os raios (câmera) na última mudança vista
+var _oc_pj := Projection()             # zoom/proporção da câmera na última mudança vista
+var _oc_cam_id := 0
+var _oc_vp := -1                       # mudanças de colisão das portas já vistas (doors.ver)
+var _oc_vc := -1                       # cactos quebrados já vistos
+var _oc_ve := -1                       # mudanças dos escudos já vistas (shield.gd ver, se tiver)
+var _oc_mud := -100000                 # ms: última mudança de câmera, zoom ou colisão que pode mexer num escondido
+var _oc_volta := -100000               # ms: começo da última volta nos escondidos
+const ESCUDO_R := 3.5                  # do pé do escudo de campo até o pedaço mais longe dele (placas abertas: ~3,1 m)
 var _last_p := Vector3.INF   # posição na última varredura (velocidade para adiantar o que está à frente)
 var _vel := Vector3.ZERO
 
@@ -246,9 +258,15 @@ func _drop_node(nd: Node) -> void:
 func nearby(p: Vector3, r := 2.4, los := true) -> Array:
 	var out := []
 	var c := _cell(p)
-	for dx in range(-1, 2):
-		for dz in range(-1, 2):
-			var cc := c + Vector2i(dx, dz)
+	# só as células que o raio toca (nunca além das 3x3 de antes; 1 cm de folga para o arredondamento): a coleta
+	# automática e a lista do HUD perguntam várias vezes por segundo e antes liam os ~70 itens das 9 células
+	var x0 := maxi(c.x - 1, floori((p.x - r - 0.01) / CELL))
+	var x1 := mini(c.x + 1, floori((p.x + r + 0.01) / CELL))
+	var z0 := maxi(c.y - 1, floori((p.z - r - 0.01) / CELL))
+	var z1 := mini(c.y + 1, floori((p.z + r + 0.01) / CELL))
+	for gx in range(x0, x1 + 1):
+		for gz in range(z0, z1 + 1):
+			var cc := Vector2i(gx, gz)
 			if not grid.has(cc):
 				continue
 			for id in grid[cc]:
@@ -303,11 +321,17 @@ func _occlude() -> void:
 		_rq_rid = rid
 		_rq.exclude = [rid] if rid.is_valid() else []
 	var rq := _rq
-	# escondidos: até 16 por quadro (aparecem logo que a parede sai da frente)
+	# escondidos: até 16 por quadro (aparecem logo que a parede sai da frente). Com a câmera mexendo ou uma colisão
+	# mudando entre ela e um escondido as voltas emendam como sempre, até uma volta inteira começar 0,25 s depois da
+	# última mudança (a colisão nova entra no quadro de física seguinte); tudo parado dá a mesma resposta: uma volta a
+	# cada 0,5 s (segurança)
 	if not _ocultos.is_empty():
-		if _oc_i >= _oc_ids.size():
+		var now := Time.get_ticks_msec()
+		_mudou(cam, cp, now)
+		if _oc_i >= _oc_ids.size() and (_oc_volta < _oc_mud + 250 or now - _oc_volta >= 500):
 			_oc_ids = _ocultos.keys()
 			_oc_i = 0
+			_oc_volta = now
 		var m := 16
 		while m > 0 and _oc_i < _oc_ids.size():
 			var oid = _oc_ids[_oc_i]
@@ -333,6 +357,88 @@ func _occlude() -> void:
 		n -= 1
 		if not _ocultos.has(id):
 			_confere(id, cam, cp, ss, rq)
+
+## marca a hora (_oc_mud) em que mudou o que decide se um escondido continua escondido: a câmera (qual é, lugar, giro,
+## zoom) ou uma colisão do cenário que pode estar entre ela e um escondido (porta, cacto quebrado, escudo, alvo do treino)
+func _mudou(cam: Camera3D, cp: Vector3, now: int) -> void:
+	var ct := cam.get_camera_transform()
+	var pj := cam.get_camera_projection()
+	var cid := cam.get_instance_id()
+	if cid != _oc_cam_id or pj != _oc_pj or cp.distance_squared_to(_oc_cp) > 0.000004 \
+			or ct.origin.distance_squared_to(_oc_cam.origin) > 0.000004 \
+			or ct.basis.z.dot(_oc_cam.basis.z) < 0.999999 or ct.basis.x.dot(_oc_cam.basis.x) < 0.999999:
+		_oc_cam = ct
+		_oc_cp = cp
+		_oc_pj = pj
+		_oc_cam_id = cid
+		_oc_mud = now
+	var pm := get_parent()
+	if pm == null:
+		return
+	if pm.get(&"training"):
+		_oc_mud = now                      # treino: alvos com colisão andam e caem
+		return
+	var alc := -1.0                        # até onde vão os raios (só calcula quando precisa)
+	# portas: com a câmera parada há 0,25 s só conta a que pode estar entre ela e um escondido (na dúvida, conta)
+	var dr = pm.get(&"doors")
+	if is_instance_valid(dr):
+		var v: int = int(dr.get(&"ver"))
+		if v != _oc_vp:
+			var perto := true
+			var va = dr.get(&"ver_at")
+			if now - _oc_mud >= 250 and _oc_vp >= 0 and v > _oc_vp and va is PackedVector3Array \
+					and v - _oc_vp <= (va as PackedVector3Array).size():
+				var pa := va as PackedVector3Array
+				alc = _oc_alcance(cp)
+				var r := alc + float(dr.get(&"ver_r"))
+				perto = false
+				for k in range(_oc_vp, v):
+					if pa[k % pa.size()].distance_squared_to(cp) < r * r:
+						perto = true
+						break
+			if perto:
+				_oc_mud = now
+			_oc_vp = v
+	# cacto quebrado: qualquer um conta
+	var ca = pm.get(&"cactos")
+	if is_instance_valid(ca):
+		var bn = ca.get(&"broken_n")
+		if bn is int and int(bn) != _oc_vc:
+			_oc_vc = int(bn)
+			_oc_mud = now
+	# escudos: pedaço arrancado (shield.gd ver); sem esse contador, um escudo perto dos raios conta sempre
+	var sh = pm.get(&"shields")
+	if is_instance_valid(sh):
+		var sv = sh.get(&"ver")
+		if sv is int:
+			if int(sv) != _oc_ve:
+				_oc_ve = int(sv)
+				_oc_mud = now
+		else:
+			var sl = sh.get(&"list")
+			if sl is Array and not (sl as Array).is_empty():
+				if alc < 0.0:
+					alc = _oc_alcance(cp)
+				for S in sl:
+					var rt = (S as Dictionary).get("root") if S is Dictionary else null
+					if is_instance_valid(rt) and rt is Node3D and (rt as Node3D).global_position.distance_to(cp) < alc + ESCUDO_R:
+						_oc_mud = now
+						break
+
+## até onde vão os raios da oclusão: da câmera ao item escondido (ou quase) mais longe, mais o raio mais alto (0,8 m)
+func _oc_alcance(cp: Vector3) -> float:
+	var r2 := 0.0
+	for oid in _ocultos:
+		var it = items.get(oid)
+		if it is Dictionary:
+			var q: Vector3 = (it as Dictionary).pos
+			r2 = maxf(r2, cp.distance_squared_to(q))
+	for oid in _quase:
+		var it = items.get(oid)
+		if it is Dictionary:
+			var q: Vector3 = (it as Dictionary).pos
+			r2 = maxf(r2, cp.distance_squared_to(q))
+	return sqrt(r2) + 0.8
 
 func _confere(id, cam: Camera3D, cp: Vector3, ss: PhysicsDirectSpaceState3D, rq: PhysicsRayQueryParameters3D) -> void:
 	if not items.has(id):

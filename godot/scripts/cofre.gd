@@ -30,12 +30,17 @@ static func _nova() -> int:
 static func _n(v: float) -> int:
 	return int(roundf(v * 1024.0))
 
-## cópia cifrada de um número (guardar ao lado dele)
+## cópia cifrada de um número (guardar ao lado dele). _n e _chave escritos aqui dentro (a mesma conta, sem as
+## chamadas a mais em cada escrita protegida)
 static func cifra(v: float) -> int:
-	return _n(v) ^ _chave()
+	if _k == 0:
+		_k = _nova()
+	return int(roundf(v * 1024.0)) ^ _k
 
 static func ok(v: float, c: int) -> bool:
-	return (_n(v) ^ _chave()) == c
+	if _k == 0:
+		_k = _nova()
+	return (int(roundf(v * 1024.0)) ^ _k) == c
 
 ## cópias de um dicionário de quantidades (munição por calibre, itens da mochila)
 static func cifra_dic(d: Dictionary) -> Dictionary:

@@ -49,6 +49,7 @@ static var _legs_mesh: ArrayMesh
 var main
 var list := []             # escudos montados (ou montando)
 var _bits := []            # pedaços voando: {n, v, w, t}
+var ver := 0               # sobe a cada colisão de escudo arrancada (loot.gd confere de novo os itens escondidos)
 var _seq := 0
 var _reenvio := 0.0        # quem montou manda o escudo de novo de tempos em tempos (quem chegou atrasado também vê)
 
@@ -57,6 +58,8 @@ func setup(m) -> void:
 
 ## tira todos os escudos (montados e pedaços voando): Contra Squad da sala personalizada, a cada rodada nova
 func limpar() -> void:
+	if not list.is_empty():
+		ver += 1
 	for S in list:
 		if is_instance_valid(S.root):
 			(S.root as Node3D).queue_free()
@@ -354,6 +357,7 @@ func _break(P: Dictionary, ci: int, d: Vector3, send: bool, fx := true) -> void:
 	c.alive = false
 	if c.has("cs") and is_instance_valid(c.cs):
 		(c.cs as Node).queue_free()
+		ver += 1                           # loot.gd confere de novo os itens escondidos atrás dos escudos
 	P.dirty = true
 	if not fx:
 		return                             # (acerto pela rede) só some, sem pedaço voando nem som

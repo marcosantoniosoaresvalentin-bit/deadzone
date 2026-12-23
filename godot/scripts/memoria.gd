@@ -19,16 +19,22 @@ const ILHA_CENA := "res://assets/ilha/ilha.scn"   # o cenário da ilha (loading.
 const DA_PARTIDA := {
 	"res://scripts/gun.gd": ["_imp", "_rem_mesh"],
 	"res://scripts/lata_chao.gd": ["all", "_shards_mesh"],
-	"res://scripts/money_bag.gd": ["_mats", "_texs"],
+	"res://scripts/money_bag.gd": ["_mats", "_texs", "_res"],
+	"res://scripts/deathbox.gd": ["_beam_cy"],          # cilindro da faixa de luz das caixas
+	"res://scripts/doors.gd": ["_lasca_q", "_lasca_m"],   # malha e material das lascas das portas
 	"res://scripts/chute.gd": ["_mesh", "_tex"],
 	"res://scripts/steps.gd": ["_snd", "_last"],
 	"res://scripts/shield.gd": ["_snd", "_skins", "_geo_cache", "_intact", "_legs_mesh"],   # + malhas prontas das placas
 	"res://scripts/mochila_fis.gd": ["_picks"],
+	"res://scripts/chav_fis.gd": ["_malhas"],      # pingentes e correntes (guardados no carregamento da partida)
 	"res://scripts/pneus.gd": ["_f_mesh"],
 	"res://scripts/bots.gd": ["_fem_low"],
 	"res://scripts/veh_parts.gd": ["_wheels"],
 	"res://scripts/models.gd": ["_cache"],        # malhas das armas e itens do chão (o saguão monta as dele de novo)
 	"res://scripts/drop.gd": ["_hubs"],           # eixos das hélices do avião (seguram as malhas dele)
+	"res://scripts/veh_fx.gd": ["_fx_q", "_fx_m", "_burn"],   # partículas das explosões/fogo dos veículos e a lataria queimada
+	"res://scripts/fire.gd": ["_sc_mesh", "_sc_mat", "_fl_ramp", "_fl_quad", "_sm_quad", "_sm_ramp"],   # chamas, fumaça e marca de queimado
+	"res://scripts/nade.gd": ["_pq", "_pm"],      # partículas das granadas
 }
 const MAX_FOTOS := 24
 const RECOLHE_QUADRO := 6       # pedidos sem dono soltos por quadro (soltar muita coisa de uma vez também engasga)
@@ -38,6 +44,7 @@ static var _pend := {}          # caminho -> true: pedido em segundo plano sem d
 static var _sem_rss := false    # o sistema não deixa ler a memória do processo
 
 var _cena := ""
+var _cena_p := ""               # caminho da cena do último quadro (o nome só é refeito quando ele muda)
 var _foto_em := -1.0
 var _t := 0.0
 
@@ -47,10 +54,13 @@ func _ready() -> void:
 func _process(dt: float) -> void:
 	_t += dt
 	var cs := get_tree().current_scene
-	var c := cs.scene_file_path.get_file().get_basename() if cs != null else ""
-	if c != _cena:
-		_cena = c
-		_foto_em = _t + 2.0
+	var cp := cs.scene_file_path if cs != null else ""
+	if cp != _cena_p:
+		_cena_p = cp
+		var c := cp.get_file().get_basename()        # ("" vira "", como antes sem cena)
+		if c != _cena:
+			_cena = c
+			_foto_em = _t + 2.0
 	if _foto_em >= 0.0 and _t >= _foto_em:
 		_foto_em = -1.0
 		foto(_cena)

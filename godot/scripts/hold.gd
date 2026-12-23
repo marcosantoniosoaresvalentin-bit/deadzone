@@ -322,9 +322,27 @@ const CURL := [0.0, 1.0, 1.3, 0.85]        # dobra de cada junta (rad), dedos
 const CURL_T := [0.0, 0.35, 0.55, 0.45]    # polegar
 
 func _bone(sk: Skeleton3D, n: String) -> int:
-	if not _ids.has(n):
-		_ids[n] = sk.find_bone(n)
-	return _ids[n]
+	var v = _ids.get(n)
+	if v == null:
+		v = sk.find_bone(n)
+		_ids[n] = v
+	return v
+
+## ossos de um lado ("Left"/"Right") que a conta dos braços pede várias vezes por quadro: os mesmos índices de _bone,
+## guardados sem montar o nome a cada chamada
+const _SUF := ["Arm", "ForeArm", "Hand", "HandMiddle1", "HandIndex1", "HandPinky1"]
+var _lado := {}
+func _bs(sk: Skeleton3D, s: String, k: int) -> int:
+	var a = _lado.get(s)
+	if a == null:
+		var pa := PackedInt32Array()
+		for n in _SUF:
+			pa.append(_bone(sk, s + n))
+		_lado[s] = pa
+		a = pa
+	return (a as PackedInt32Array)[k]
+var _pit := PackedInt32Array()      # índices de PITCH_BONES
+var _twi := PackedInt32Array()      # índices de TWIST_BONES
 
 ## ossos dos dedos de um lado, guardados: [[junta 1, 2, 3, 4] do polegar ao mindinho] (-1 = não tem)
 var _fing := {}
@@ -339,7 +357,7 @@ func _fingers(sk: Skeleton3D, s: String) -> Array:
 		_fing[s] = out
 	return _fing[s]
 
-func _process_modification() -> void:
+func _process_modification_with_delta(_delta: float) -> void:
 	if skip:
 		return
 	var sk := get_skeleton()
@@ -357,10 +375,14 @@ func _process_modification() -> void:
 		# o tronco inclina para trás mirando para cima (para a frente mirando para baixo) e o pescoço e a
 		# cabeça completam: o olhar acompanha a mira e os braços não precisam torcer
 		var ax := (ib * side).normalized()
-		for bw in PITCH_BONES:
-			var i := _bone(sk, String(bw[0]))
+		if _pit.size() != PITCH_BONES.size():
+			_pit.clear()
+			for bw in PITCH_BONES:
+				_pit.append(_bone(sk, String(bw[0])))
+		for k in _pit.size():
+			var i := _pit[k]
 			if i >= 0:
-				_rot_global(sk, i, Quaternion(ax, pitch * float(bw[1])))
+				_rot_global(sk, i, Quaternion(ax, pitch * float(PITCH_BONES[k][1])))
 	if absf(head_tilt) > 0.001:
 		var ax2 := (ib * side).normalized()
 		for bw in [["Neck", 0.45], ["Head", 0.55]]:
@@ -370,10 +392,14 @@ func _process_modification() -> void:
 	if absf(twist) > 0.001:
 		# girando em volta do eixo de baixo o ombro esquerdo vai para a frente (o lado esquerdo é cima x frente)
 		var tax := (ib * Vector3.DOWN).normalized()
-		for bw in TWIST_BONES:
-			var i := _bone(sk, String(bw[0]))
+		if _twi.size() != TWIST_BONES.size():
+			_twi.clear()
+			for bw in TWIST_BONES:
+				_twi.append(_bone(sk, String(bw[0])))
+		for k in _twi.size():
+			var i := _twi[k]
 			if i >= 0:
-				_rot_global(sk, i, Quaternion(tax, twist * float(bw[1])))
+				_rot_global(sk, i, Quaternion(tax, twist * float(TWIST_BONES[k][1])))
 	if cheek > 0.001:
 		# rosto na coronha: girando no eixo da frente o lado direito desce (a orelha direita vai para o ombro)
 		var cs := (ib * side).normalized()
@@ -640,11 +666,11 @@ func _chain(sk: Skeleton3D, s: String) -> Array:
 func _arm_soft(sk: Skeleton3D, s: String, target: Vector3, pole: Vector3, hdir: Vector3, maxb: float, palm: Vector3) -> void:
 	if not _ik2(sk, s, target, pole):
 		return
-	var ie := _bone(sk, s + "ForeArm")
-	var ih := _bone(sk, s + "Hand")
-	var im := _bone(sk, s + "HandMiddle1")
-	var ii := _bone(sk, s + "HandIndex1")
-	var ip := _bone(sk, s + "HandPinky1")
+	var ie := _bs(sk, s, 1)
+	var ih := _bs(sk, s, 2)
+	var im := _bs(sk, s, 3)
+	var ii := _bs(sk, s, 4)
+	var ip := _bs(sk, s, 5)
 	if im < 0 or ii < 0 or ip < 0:
 		return
 	for step in 2:
@@ -691,9 +717,9 @@ func _aim_bone(sk: Skeleton3D, i: int, cur: Vector3, want: Vector3) -> void:
 
 ## ombro e cotovelo: o punho vai para "target" e o cotovelo dobra para o lado de "pole" (cálculo de 2 ossos)
 func _ik2(sk: Skeleton3D, s: String, target: Vector3, pole: Vector3) -> bool:
-	var ia := _bone(sk, s + "Arm")
-	var ie := _bone(sk, s + "ForeArm")
-	var ih := _bone(sk, s + "Hand")
+	var ia := _bs(sk, s, 0)
+	var ie := _bs(sk, s, 1)
+	var ih := _bs(sk, s, 2)
 	if ia < 0 or ie < 0 or ih < 0:
 		return false
 	var A := sk.get_bone_global_pose(ia).origin
@@ -727,9 +753,9 @@ func _ik2(sk: Skeleton3D, s: String, target: Vector3, pole: Vector3) -> bool:
 func _line_pole(sk: Skeleton3D, s: String, target: Vector3, hdir: Vector3, pole: Vector3) -> Vector3:
 	if wrist_line <= 0.001 or hdir.length() < 1e-4:
 		return pole
-	var ia := _bone(sk, s + "Arm")
-	var ie := _bone(sk, s + "ForeArm")
-	var ih := _bone(sk, s + "Hand")
+	var ia := _bs(sk, s, 0)
+	var ie := _bs(sk, s, 1)
+	var ih := _bs(sk, s, 2)
 	if ia < 0 or ie < 0 or ih < 0:
 		return pole
 	var A := sk.get_bone_global_pose(ia).origin
@@ -756,8 +782,8 @@ func _line_pole(sk: Skeleton3D, s: String, target: Vector3, hdir: Vector3, pole:
 func _arm(sk: Skeleton3D, s: String, target: Vector3, hdir: Vector3, pole: Vector3, across: Vector3) -> void:
 	if not _ik2(sk, s, target, _line_pole(sk, s, target, hdir, pole)):
 		return
-	var ih := _bone(sk, s + "Hand")
-	var im := _bone(sk, s + "HandMiddle1")
+	var ih := _bs(sk, s, 2)
+	var im := _bs(sk, s, 3)
 	if im < 0:
 		return
 	var share := rtwist if s == "Right" else 0.0
@@ -766,8 +792,8 @@ func _arm(sk: Skeleton3D, s: String, target: Vector3, hdir: Vector3, pole: Vecto
 		var M := sk.get_bone_global_pose(im).origin
 		_aim_bone(sk, ih, M - H, hdir)
 		# gira a mão em volta do eixo dos dedos: indicador e mindinho do jeito que seguram a arma
-		var ii := _bone(sk, s + "HandIndex1")
-		var ip := _bone(sk, s + "HandPinky1")
+		var ii := _bs(sk, s, 4)
+		var ip := _bs(sk, s, 5)
 		if ii < 0 or ip < 0 or across.length() <= 0.01:
 			return
 		var ax := (sk.get_bone_global_pose(im).origin - sk.get_bone_global_pose(ih).origin).normalized()
@@ -786,7 +812,7 @@ func _arm(sk: Skeleton3D, s: String, target: Vector3, hdir: Vector3, pole: Vecto
 					ang += TAU * round((_rroll - ang) / TAU)
 				_rroll = ang
 				_rroll_f = f
-			var ie := _bone(sk, s + "ForeArm")
+			var ie := _bs(sk, s, 1)
 			_rot_global(sk, ie, Quaternion((H - sk.get_bone_global_pose(ie).origin).normalized(), ang * share))
 		else:
 			_rot_global(sk, ih, Quaternion(ax, ang))
@@ -806,10 +832,10 @@ func _curl(sk: Skeleton3D, s: String, amt: float, trig: bool, per: Array = []) -
 			for e in c.q:
 				sk.set_bone_pose_rotation(e[0], e[1])
 			return
-	var ih := _bone(sk, s + "Hand")
-	var ii := _bone(sk, s + "HandIndex1")
-	var ip := _bone(sk, s + "HandPinky1")
-	var im := _bone(sk, s + "HandMiddle1")
+	var ih := _bs(sk, s, 2)
+	var ii := _bs(sk, s, 4)
+	var ip := _bs(sk, s, 5)
+	var im := _bs(sk, s, 3)
 	if ih < 0 or ii < 0 or ip < 0 or im < 0:
 		return
 	var across := sk.get_bone_global_pose(ii).origin - sk.get_bone_global_pose(ip).origin
@@ -1126,7 +1152,7 @@ func _wrap_shape(sk: Skeleton3D, s: String, sh: Dictionary, trig: bool, thumb_t 
 	var t0 := Time.get_ticks_usec() if dbg else 0
 	_use_shape(sh)
 	var F := _fingers(sk, s)
-	var ih := _bone(sk, s + "Hand")
+	var ih := _bs(sk, s, 2)
 	var ii: int = F[1][0]
 	var im: int = F[2][0]
 	var ip: int = F[4][0]

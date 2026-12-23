@@ -21,6 +21,11 @@ var will_topic := ""
 var will_msg := ""
 var on_message: Callable        # (topic: String, data: Dictionary)
 var raw_text := ""               # texto da última mensagem recebida, como chegou (conferir a assinatura, assinatura.gd)
+## tópicos em que a minha própria mensagem voltando do servidor não serve para nada (match_net.gd: quem lê joga fora a
+## que tem o meu nome): tópico -> últimos textos (bytes) que publiquei nele. A volta igual nem é lida (sem JSON).
+## Vazio (o normal: social, voz, sala) = lê tudo como sempre
+var pula_eco := {}
+const ECO_N := 16                # textos guardados por tópico (os que ainda podem voltar)
 var on_connected: Callable      # () — assine e publique aqui (vale também nas reconexões)
 var connected := false
 var ws := WebSocketPeer.new()
@@ -110,7 +115,10 @@ func publish(topic: String, data: Dictionary, retain := false) -> void:
 		return
 	var b := _str(topic)
 	if not data.is_empty():
-		b.append_array(JSON.stringify(data).to_utf8_buffer())
+		var u := JSON.stringify(data).to_utf8_buffer()
+		if not pula_eco.is_empty():
+			_eco_guarda(topic, u)
+		b.append_array(u)
 	_packet(0x30 | (1 if retain else 0), b)
 
 ## publica um texto JSON já montado (mensagem assinada: o texto tem que sair igual ao que foi assinado)
@@ -118,8 +126,38 @@ func publish_text(topic: String, text: String, retain := false) -> void:
 	if not connected:
 		return
 	var b := _str(topic)
-	b.append_array(text.to_utf8_buffer())
+	var u := text.to_utf8_buffer()
+	if not pula_eco.is_empty() and not u.is_empty():
+		_eco_guarda(topic, u)
+	b.append_array(u)
 	_packet(0x30 | (1 if retain else 0), b)
+
+## guarda o texto que saiu num tópico de pula_eco (só os ECO_N últimos de cada um)
+func _eco_guarda(topic: String, u: PackedByteArray) -> void:
+	var l = pula_eco.get(topic)
+	if l is Array:
+		(l as Array).append(u)
+		if (l as Array).size() > ECO_N:
+			(l as Array).pop_front()
+
+## a mensagem em _buf[ini..fim) é uma que eu publiquei neste tópico? (compara o tamanho antes de copiar; a que bateu
+## sai da lista)
+func _eco_volta(topic: String, ini: int, fim: int) -> bool:
+	var l = pula_eco.get(topic)
+	if not (l is Array) or (l as Array).is_empty():
+		return false
+	var n := fim - ini
+	var pl := PackedByteArray()
+	for i in (l as Array).size():
+		var u: PackedByteArray = (l as Array)[i]
+		if u.size() != n:
+			continue
+		if pl.is_empty():
+			pl = _buf.slice(ini, fim)
+		if u == pl:
+			(l as Array).remove_at(i)
+			return true
+	return false
 
 func close() -> void:
 	if connected:
@@ -218,6 +256,8 @@ func _read() -> void:
 			var off := ini + 2 + tl
 			if (head >> 1) & 3 > 0:
 				off += 2
+			if at > off and not pula_eco.is_empty() and _eco_volta(topic, off, at):
+				continue                                # a minha própria mensagem voltando: quem lê jogaria fora
 			raw_text = _buf.slice(off, at).get_string_from_utf8() if at > off else ""
 			var data = JSON.parse_string(raw_text) if at > off else {}
 			if data == null:

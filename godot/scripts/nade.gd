@@ -121,24 +121,8 @@ func _particles(n: int, life: float, vmin: float, vmax: float, col: Color, size:
 	ps.damping_max = 4.0
 	ps.scale_amount_min = size.x
 	ps.scale_amount_max = size.y
-	var q := QuadMesh.new()
-	q.size = Vector2(1, 1)
-	ps.mesh = q
-	var m := StandardMaterial3D.new()
-	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	m.billboard_keep_scale = true      # sem isso (gráficos de celular) o tamanho some e as partículas por nascer viram discos pretos
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.vertex_color_use_as_albedo = true
-	var gt := GradientTexture2D.new()
-	gt.fill = GradientTexture2D.FILL_RADIAL
-	gt.fill_from = Vector2(0.5, 0.5)
-	gt.fill_to = Vector2(1.0, 0.5)
-	var gr := Gradient.new()
-	gr.set_color(0, Color(1, 1, 1, 1))
-	gr.set_color(1, Color(1, 1, 1, 0))
-	gt.gradient = gr
-	m.albedo_texture = gt
-	ps.material_override = m
+	ps.mesh = _part_quad()
+	ps.material_override = _part_mat()     # (o mesmo para todas: a cor de cada uma vem da color_ramp)
 	var cr := Gradient.new()
 	cr.set_color(0, col)
 	cr.set_color(1, Color(col.r, col.g, col.b, 0.0))
@@ -154,6 +138,36 @@ func _particles(n: int, life: float, vmin: float, vmax: float, col: Color, size:
 	ps.emitting = true
 	get_tree().create_timer(life + 0.5).timeout.connect(ps.queue_free)
 	return ps
+
+## quad e material das partículas da explosão e do molotov: sempre iguais, feitos uma vez só e repartidos
+## (antes cada _particles criava os seus, com textura nova; ninguém muda esses dois depois de prontos)
+static var _pq: QuadMesh
+static var _pm: StandardMaterial3D
+
+static func _part_quad() -> QuadMesh:
+	if _pq == null:
+		_pq = QuadMesh.new()
+		_pq.size = Vector2(1, 1)
+	return _pq
+
+static func _part_mat() -> StandardMaterial3D:
+	if _pm == null:
+		var m := StandardMaterial3D.new()
+		m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+		m.billboard_keep_scale = true      # sem isso (gráficos de celular) o tamanho some e as partículas por nascer viram discos pretos
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.vertex_color_use_as_albedo = true
+		var gt := GradientTexture2D.new()
+		gt.fill = GradientTexture2D.FILL_RADIAL
+		gt.fill_from = Vector2(0.5, 0.5)
+		gt.fill_to = Vector2(1.0, 0.5)
+		var gr := Gradient.new()
+		gr.set_color(0, Color(1, 1, 1, 1))
+		gr.set_color(1, Color(1, 1, 1, 0))
+		gt.gradient = gr
+		m.albedo_texture = gt
+		_pm = m
+	return _pm
 
 func _flash_light(energy: float, rng: float, t: float, col := Color(1.0, 0.7, 0.35)) -> void:
 	if not DIST.luz_efeito():
@@ -560,12 +574,12 @@ static func _ruido() -> Texture2D:
 	return _ruido_tex
 
 ## materiais da fumaça para o aquecer.gd montar atrás da capa de carregamento (a primeira fumaça da partida não
-## trava montando shader): o miolo (malha comum) e os rolos (partículas)
+## trava montando shader): o miolo (malha comum) e os rolos (partículas); e as partículas da explosão e do molotov
 static func aquecer_mats() -> Array:
 	var m := ShaderMaterial.new()
 	m.shader = NV_SHADER
 	m.set_shader_parameter("ruido", _ruido())
-	return [[m, false], [_rolo_mat(), true]]
+	return [[m, false], [_rolo_mat(), true], [_part_mat(), true]]
 
 ## Neblina com a câmera dentro da fumaça. Por dentro a nuvem não tem face da frente para cobrir o que está perto: a
 ## fumaça no olho vira a neblina por distância da partida (branca, fechando em poucos metros no meio da nuvem).

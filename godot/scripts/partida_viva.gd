@@ -19,13 +19,17 @@ const PARTIDA_MAX_S := 2400      # partida que começou há mais disso já acabo
 static func _arq() -> String:
 	return ARQ if Game.SAVE == Game.SAVE0 else Game.SAVE.replace("perfil_", "partida_viva_")
 
-static func salvar(d: Dictionary) -> void:
-	d["v"] = 1
-	d["id"] = String(Game.profile.get("id", ""))
-	d["ts"] = int(Time.get_unix_time_from_system())
-	var txt := JSON.stringify(d)
-	var out := JSON.stringify({"d": txt, "s": Game.assinar(txt + "|volta")})
-	var arq := _arq()
+## gravação que ainda está indo para o disco noutra linha (WorkerThreadPool); -1 = nenhuma
+static var _tarefa := -1
+
+## espera a gravação em andamento (antes de gravar de novo, ler ou apagar: o arquivo fica sempre na ordem certa)
+static func esperar() -> void:
+	if _tarefa >= 0:
+		WorkerThreadPool.wait_for_task_completion(_tarefa)
+		_tarefa = -1
+
+## grava no .tmp e troca pelo arquivo (pode rodar noutra linha: só recebe os dois textos prontos)
+static func _gravar(arq: String, out: String) -> void:
 	var tmp := arq + ".tmp"
 	var f := FileAccess.open(tmp, FileAccess.WRITE)
 	if f == null:
@@ -36,8 +40,24 @@ static func salvar(d: Dictionary) -> void:
 		DirAccess.remove_absolute(arq)
 		DirAccess.rename_absolute(tmp, arq)
 
+## agora = grava já (indo para o fundo, fechando); senão o disco (lento no celular) grava noutra linha e o quadro
+## não trava. O texto e a assinatura são feitos aqui (d aponta para dados que a partida ainda muda)
+static func salvar(d: Dictionary, agora := false) -> void:
+	d["v"] = 1
+	d["id"] = String(Game.profile.get("id", ""))
+	d["ts"] = int(Time.get_unix_time_from_system())
+	var txt := JSON.stringify(d)
+	var out := JSON.stringify({"d": txt, "s": Game.assinar(txt + "|volta")})
+	var arq := _arq()
+	esperar()                                            # uma gravação por vez
+	if agora:
+		_gravar(arq, out)
+	else:
+		_tarefa = WorkerThreadPool.add_task(func(): _gravar(arq, out), false, "partida_viva")
+
 ## a partida guardada; vazio = nenhuma (ou não vale mais: o arquivo é apagado)
 static func ler() -> Dictionary:
+	esperar()
 	var arq := _arq()
 	if not FileAccess.file_exists(arq):
 		return {}
@@ -68,6 +88,7 @@ static func existe() -> bool:
 	return not ler().is_empty()
 
 static func apagar() -> void:
+	esperar()                    # a gravação que ainda estava indo não volta com o arquivo depois de apagado
 	var arq := _arq()
 	if FileAccess.file_exists(arq):
 		DirAccess.remove_absolute(arq)

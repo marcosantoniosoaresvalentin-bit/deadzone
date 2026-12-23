@@ -109,12 +109,13 @@ func _pub(topic: String, msg: Dictionary) -> void:
 func _read() -> void:
 	while ws.get_available_packet_count() > 0:
 		_buf.append_array(ws.get_packet())
-	while _buf.size() >= 2:
+	var at := 0                            # começo da próxima mensagem: o que já foi lido sai do buffer uma vez só, no fim
+	while _buf.size() - at >= 2:
 		var mult := 1
 		var len := 0
-		var i := 1
+		var i := at + 1
 		var ok := false
-		while i < _buf.size() and i < 5:
+		while i < _buf.size() and i < at + 5:
 			var b := _buf[i]
 			len += (b & 127) * mult
 			mult *= 128
@@ -123,13 +124,14 @@ func _read() -> void:
 				ok = true
 				break
 		if not ok or _buf.size() < i + len:
-			return
-		var head := _buf[0]
+			break
+		var head := _buf[at]
 		var body := _buf.slice(i, i + len)
-		_buf = _buf.slice(i + len)
+		at = i + len
 		var kind := head >> 4
 		if kind == 2:                      # CONNACK
 			if body.size() >= 2 and body[1] != 0:
+				_buf = _buf.slice(at)
 				ws.close()                     # recusado: fecha e tenta de novo depois
 				return
 			connected = true
@@ -138,7 +140,7 @@ func _read() -> void:
 			_subscribe(TOPIC + room + "/g/+")
 			_subscribe(TOPIC + "h/" + id)
 			_subscribe(TOPIC + "k/" + id)
-		elif kind == 3:                    # PUBLISH
+		elif kind == 3 and body.size() >= 2:    # PUBLISH (sempre traz os 2 bytes do tópico; torta não trava a leitura)
 			var tl := (body[0] << 8) | body[1]
 			var topic := body.slice(2, 2 + tl).get_string_from_utf8()
 			var off := 2 + tl
@@ -147,6 +149,8 @@ func _read() -> void:
 			var data = JSON.parse_string(body.slice(off).get_string_from_utf8())
 			if data is Dictionary and topic.begins_with(TOPIC):
 				_rx(topic.substr(TOPIC.length()), data)
+	if at > 0:
+		_buf = _buf.slice(at)              # (antes cortava o resto do buffer a cada mensagem: lento depois de um soluço da rede)
 
 # ---------------- mensagens ----------------
 func _rx(k: String, m: Dictionary) -> void:

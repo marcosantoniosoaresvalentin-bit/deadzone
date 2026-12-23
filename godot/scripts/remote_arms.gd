@@ -37,6 +37,7 @@ static func place(e: Dictionary, dt: float, show: bool) -> void:
 	if h != null and not is_instance_valid(h):
 		h = null
 	if not show or hand.mesh == null or not md.is_inside_tree():
+		e["hrel_f"] = 0
 		if h != null:
 			h.amount = 0.0
 		return
@@ -49,6 +50,7 @@ static func place(e: Dictionary, dt: float, show: bool) -> void:
 	var cam := md.get_viewport().get_camera_3d()
 	var dc := cam.global_position.distance_to(md.global_position) if cam else 0.0
 	if dc > NEAR:
+		e["hrel_f"] = 0
 		hand.visible = false
 		if h != null:
 			h.amount = 0.0
@@ -61,6 +63,20 @@ static func place(e: Dictionary, dt: float, show: bool) -> void:
 		if mo:
 			(sk as Node).move_child(h, mo.get_index())
 		e["hold"] = h
+	# quadro em que o hold.gd não refaz os braços (match_net.gd liga skip quando a animação dele não andou): as mãos
+	# ficam paradas no corpo e a arma vai junto com o corpo, presa nelas como no último quadro com conta. Os valores que
+	# andam com o tempo continuam andando, então o próximo quadro com conta sai igual
+	if h.skip and int(e.get("hrel_f", 0)) == 1 and String(e.get("hrel_k", "")) == String(e.get("gk", "")):
+		if DZItems.WEAPONS.has(String(e.get("wpn", ""))):
+			var ai := bool(e.get("aim", false))
+			e["aw"] = move_toward(float(e.get("aw", 0.0)), 1.0 if ai else 0.0, dt * (12.0 if ai else 5.0))
+			var pt0 := clampf(float(e.get("pt", 0.0)), -1.0, 1.45)
+			e["pts"] = lerpf(float(e.get("pts", pt0)), pt0, 1.0 - exp(-15.0 * dt))
+			h.amount = move_toward(float(h.amount), 1.0, dt * 6.0)
+		else:
+			h.amount = move_toward(float(h.amount), 1.0, dt * 8.0)
+		hand.global_transform = md.global_transform * (e.hrel as Transform3D)
+		return
 	var w := String(e.get("wpn", ""))
 	var up := Vector3.UP
 	var yaw := float(e.rot)
@@ -69,6 +85,7 @@ static func place(e: Dictionary, dt: float, show: bool) -> void:
 	var shl := _bw(sk, "LeftArm")
 	if not DZItems.WEAPONS.has(w):
 		_nade(h, hand, String(e.get("nade", "")), sh, shl, fwd, dc, dt)
+		_guarda(e, md, hand)
 		return
 	h.grip_node = null
 	var W: Dictionary = DZItems.WEAPONS[w]
@@ -150,6 +167,13 @@ static func place(e: Dictionary, dt: float, show: bool) -> void:
 	h.twist = 0.0 if pistol else HOLD.TWIST
 	h.fingers = dc < FINGERS_D
 	h.amount = move_toward(float(h.amount), 1.0, dt * 6.0)
+	_guarda(e, md, hand)
+
+## onde a arma ficou em relação ao corpo neste quadro com conta (os quadros sem conta a levam junto com o corpo)
+static func _guarda(e: Dictionary, md: Node3D, hand: Node3D) -> void:
+	e["hrel"] = md.global_transform.affine_inverse() * hand.global_transform
+	e["hrel_k"] = String(e.get("gk", ""))
+	e["hrel_f"] = 1
 
 ## granada na mão (a mesma pose de gun.gd _place, parado): a mão direita fechada em volta dela na frente da barriga
 ## (hold.gd põe o objeto na palma pelos ossos e fecha cada dedo nele) e o braço esquerdo solto, com a animação

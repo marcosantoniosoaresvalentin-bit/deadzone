@@ -30,6 +30,18 @@ var _ph := randf() * TAU
 
 static var _wt := 0.0
 static var _wframe := -1
+# câmera do quadro (uma leitura por viewport e quadro para todos os personagens; antes cada um buscava a sua)
+static var _cvp: Viewport
+static var _cf := -1
+static var _ccam: Camera3D
+static var _cpos := Vector3.ZERO
+var _ncap0 := false          # o shader já está com ncap 0 (pano longe): não reenvia a cada passo da animação
+var _jog := -1               # 1 = boneco do jogador local (filho do CharacterBody3D), 0 = bot / outro jogador
+var externo := false         # bots.gd (DZBots._panos) chama o _process: o nó não roda sozinho todo quadro
+var dorme := false           # _dormir rodou e o boneco ainda não apareceu de novo
+# modificadores que não fazem nada sem a pose da animação mudar (o braço na arma pula os quadros sem passo de
+# animação; o capacete só relê a pose da cabeça): com o pano parado o esqueleto pode rodar só quando a pose muda
+const _MOD_SO_POSE := ["res://scripts/hold.gd", "res://scripts/cabelo_capacete.gd"]
 
 ## veste a física de uma peça (tag "cam" ou "cal") já posta em mi; sem dados de pano só tira a antiga
 static func vestir(root: Node3D, mi: MeshInstance3D, tag: String, mat: ShaderMaterial = null) -> void:
@@ -152,6 +164,35 @@ func _ordem() -> void:
 			k += 1
 			if s.get_index() < n - k:
 				_por_ultimo.call_deferred(s)
+	_modo()
+
+func _e_jogador() -> int:
+	if _jog < 0 and root != null and root.get_parent() != null:
+		_jog = 1 if root.get_parent() is CharacterBody3D else 0
+	return _jog
+
+## Pano parado (longe ou escondido) e só modificadores que nada fazem sem a pose mudar: o esqueleto deixa de rodar a
+## fila de modificadores todo quadro (cópia de todos os ossos + chamada ao braço na arma, que logo desistia) e roda
+## só quando a animação mexe na pose (o motor ainda passa por todos os modificadores nessa hora). Bot longe, no avião
+## ou morto escondido: mesmo resultado na tela. O jogador local nunca muda.
+func _modo() -> void:
+	if sk == null or not is_instance_valid(sk):
+		return
+	var manual := not _on and _e_jogador() == 0
+	if manual:
+		for c in sk.get_children():
+			if c is SpringBoneSimulator3D:
+				if (c as SpringBoneSimulator3D).active:
+					manual = false
+					break
+			elif c is SkeletonModifier3D:
+				var scr = c.get_script()
+				if scr == null or not (String(scr.resource_path) in _MOD_SO_POSE):
+					manual = false          # ex.: mochila_fis.gd integra com o tempo de cada quadro
+					break
+	var m := Skeleton3D.MODIFIER_CALLBACK_MODE_PROCESS_MANUAL if manual else Skeleton3D.MODIFIER_CALLBACK_MODE_PROCESS_IDLE
+	if sk.modifier_callback_mode_process != m:
+		sk.modifier_callback_mode_process = m
 
 ## no fim do quadro a peça pode já ter saído do esqueleto (troca de roupa no inventário): só move se ainda estiver nele
 func _por_ultimo(s) -> void:
@@ -161,12 +202,22 @@ func _por_ultimo(s) -> void:
 ## depois da pose final do quadro (animação, mãos na arma): as cápsulas dos membros vão para o shader da peça, que empurra
 ## para fora delas o que ficaria dentro (a coxa que sobe levanta a barra, o braço que vai para trás não passa pela camiseta)
 func _caps() -> void:
+	if not _on:
+		if _ncap0:
+			return          # já está 0: reenviar refazia o bloco de parâmetros do material (e o envio à placa)
+		_ncap0 = true
+		for t in emp:
+			var m0 = mats.get(t)
+			if m0 != null:
+				m0.set_shader_parameter("ncap", 0)
+		return
+	_ncap0 = false
 	for t in emp:
 		var m = mats.get(t)
 		if m == null:
 			continue
 		var l: Array = emp[t]
-		if not _on or l.is_empty():
+		if l.is_empty():
 			m.set_shader_parameter("ncap", 0)
 			continue
 		var A := PackedVector4Array()
@@ -194,16 +245,26 @@ static func _wind(dt: float) -> Vector3:
 func _process(dt: float) -> void:
 	if root == null or sk == null or dt <= 0.0 or sims.is_empty():
 		return
+	if _e_jogador() == 0 and not root.is_visible_in_tree():
+		_dormir()
+		return
 	dt = minf(dt, 0.05)
 	var p: Vector3 = root.global_position
-	var cam := get_viewport().get_camera_3d()
-	var on := cam == null or cam.global_position.distance_to(p) < PERTO
+	var vp := get_viewport()
+	var f := Engine.get_process_frames()
+	if f != _cf or vp != _cvp:
+		_cf = f
+		_cvp = vp
+		_ccam = vp.get_camera_3d()
+		_cpos = _ccam.global_position if _ccam else Vector3.ZERO
+	var on := _ccam == null or _cpos.distance_squared_to(p) < PERTO * PERTO
 	if on != _on:
 		_on = on
 		for t in sims:
 			if is_instance_valid(sims[t]):
 				sims[t].active = on          # ligar de novo começa do pano parado (reset)
 		_first = true
+		_modo()
 	if not on:
 		return
 	if _first:
@@ -233,3 +294,35 @@ func _process(dt: float) -> void:
 		var m = mats[t]
 		if m != null:
 			m.set_shader_parameter("flutter", _flut)
+
+## escondido (bot morto que sumiu, bots no avião, jogador da rede fora de vista): pano parado e este nó dorme até o
+## boneco aparecer de novo (aí volta a regra da distância, com o pano começando parado como ao chegar perto)
+func _dormir() -> void:
+	if _on:
+		_on = false
+		for t in sims:
+			if is_instance_valid(sims[t]):
+				sims[t].active = false
+		_first = true
+		_modo()
+	set_process(false)
+	dorme = true
+	if not root.visibility_changed.is_connected(_acordar):
+		root.visibility_changed.connect(_acordar)
+	if not root.tree_entered.is_connected(_acordar):
+		root.tree_entered.connect(_acordar)      # fora da árvore o visible muda sem avisar: ao voltar, confere de novo
+
+func _acordar() -> void:
+	if not (is_instance_valid(root) and root.is_inside_tree() and root.is_visible_in_tree()):
+		return
+	if not (dorme if externo else not is_processing()):
+		return
+	if externo:
+		set_deferred("dorme", false)      # como o set_process(true): DZBots._panos volta a chamar no próximo passe
+	else:
+		dorme = false
+		set_process(true)
+	# esqueleto em MANUAL (_modo): no IDLE os modificadores (mão na arma, capacete) rodavam já no primeiro quadro
+	# visível; aqui uma passada igual, uma vez, sem esperar a próxima pose da animação
+	if is_instance_valid(sk) and sk.modifier_callback_mode_process == Skeleton3D.MODIFIER_CALLBACK_MODE_PROCESS_MANUAL:
+		sk.advance(0.0)

@@ -43,6 +43,7 @@ var stick_knob: Control
 var lock_btn: Control         # botão de correr do analógico
 var _lock_show := 0.0
 var _push_up := 0.0
+var _lock_k := -2.0           # o que o botão de correr mostra (-1 = correndo travado, senão _push_up); -2 = nada ainda
 var _stick_id := -1
 var _stick_c := Vector2.ZERO
 var _look_id := -1
@@ -554,6 +555,16 @@ func _process_dz(dt: float) -> void:
 	lock_btn.visible = _lock_show > 0.01
 	lock_btn.modulate.a = _lock_show
 	if lock_btn.visible:
+		_lock_chk.call_deferred()           # confere no fim do quadro (a corrida pode mudar depois deste _process)
+
+## o desenho do botão de correr só depende de correr travado e de quanto o dedo subiu (a transparência é o
+## modulate; tamanho novo e voltar a aparecer já redesenham sozinhos): só redesenha quando um dos dois muda
+func _lock_chk() -> void:
+	if not is_instance_valid(lock_btn) or not lock_btn.visible:
+		return
+	var lk: float = -1.0 if (player != null and player.sprint) else _push_up
+	if lk != _lock_k:
+		_lock_k = lk
 		lock_btn.queue_redraw()
 
 ## modo de agachamento (configurações): 0 Tocar (liga/desliga), 1 Segurar (agachado só enquanto segura),
@@ -614,15 +625,18 @@ func _draw_lock() -> void:
 		lock_btn.draw_line(a, a + Vector2(9, 7), col, 3.0, true)
 
 ## bonequinho correndo (linhas grossas com juntas redondas)
+const RUN_PTS := {"head": Vector2(5, -17), "sh": Vector2(2, -10), "hip": Vector2(-3, 2),
+	"e1": Vector2(9, -5), "h1": Vector2(14, -11), "e2": Vector2(-5, -6), "h2": Vector2(-10, -1),
+	"k1": Vector2(6, 9), "f1": Vector2(3, 18), "k2": Vector2(-9, 9), "f2": Vector2(-16, 7)}
+const RUN_SEGS := [["sh", "hip"], ["sh", "e1"], ["e1", "h1"], ["sh", "e2"], ["e2", "h2"], ["hip", "k1"], ["k1", "f1"], ["hip", "k2"], ["k2", "f2"]]
+const RUN_JOINTS := ["sh", "hip", "e1", "e2", "k1", "k2", "h1", "h2", "f1", "f2"]
 func _runner(c: Vector2, s: float, col: Color) -> void:
-	var pts := {"head": Vector2(5, -17), "sh": Vector2(2, -10), "hip": Vector2(-3, 2),
-		"e1": Vector2(9, -5), "h1": Vector2(14, -11), "e2": Vector2(-5, -6), "h2": Vector2(-10, -1),
-		"k1": Vector2(6, 9), "f1": Vector2(3, 18), "k2": Vector2(-9, 9), "f2": Vector2(-16, 7)}
+	var pts := RUN_PTS
 	var w := 4.2 * s
 	lock_btn.draw_circle(c + (pts.head as Vector2) * s, 4.6 * s, col)
-	for seg in [["sh", "hip"], ["sh", "e1"], ["e1", "h1"], ["sh", "e2"], ["e2", "h2"], ["hip", "k1"], ["k1", "f1"], ["hip", "k2"], ["k2", "f2"]]:
+	for seg in RUN_SEGS:
 		lock_btn.draw_line(c + (pts[seg[0]] as Vector2) * s, c + (pts[seg[1]] as Vector2) * s, col, w, true)
-	for k in ["sh", "hip", "e1", "e2", "k1", "k2", "h1", "h2", "f1", "f2"]:
+	for k in RUN_JOINTS:
 		lock_btn.draw_circle(c + (pts[k] as Vector2) * s, w * 0.5, col)
 
 func _process(dt: float) -> void:

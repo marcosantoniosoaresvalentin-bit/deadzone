@@ -5,6 +5,51 @@ extends RefCounted
 
 const DIST = preload("res://scripts/distancias.gd")
 
+## partículas (explosão, fogo, fumaça, pó do pneu estourado): o quadrado e o material são os mesmos em todas (a cor e
+## o tamanho vêm da color_ramp e da curva de cada uma). Prontos uma vez só; ninguém pode mudar depois de prontos
+static var _fx_q: QuadMesh
+static var _fx_m: StandardMaterial3D
+static var _burn: StandardMaterial3D
+
+static func fx_quad() -> QuadMesh:
+	if _fx_q == null:
+		_fx_q = QuadMesh.new()
+		_fx_q.size = Vector2(1, 1)
+	return _fx_q
+
+static func fx_mat() -> StandardMaterial3D:
+	if _fx_m == null:
+		var m := StandardMaterial3D.new()
+		m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+		m.billboard_keep_scale = true
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.vertex_color_use_as_albedo = true
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		var gt := GradientTexture2D.new()
+		gt.fill = GradientTexture2D.FILL_RADIAL
+		gt.fill_from = Vector2(0.5, 0.5)
+		gt.fill_to = Vector2(1.0, 0.5)
+		var gr := Gradient.new()
+		gr.set_color(0, Color(1, 1, 1, 1))
+		gr.set_color(1, Color(1, 1, 1, 0))
+		gt.gradient = gr
+		m.albedo_texture = gt
+		_fx_m = m
+	return _fx_m
+
+## lataria queimada (um material só para todas as carcaças)
+static func _burn_mat() -> StandardMaterial3D:
+	if _burn == null:
+		_burn = StandardMaterial3D.new()
+		_burn.albedo_color = Color(0.07, 0.065, 0.06)
+		_burn.roughness = 1.0
+		_burn.metallic = 0.15
+	return _burn
+
+## aquecer.gd: shader das partículas (desenhadas em multimesh) e o da lataria queimada, montados no carregamento
+static func aquecer_mats() -> Array:
+	return [[fx_mat(), true], _burn_mat()]
+
 static func _ps(parent: Node, at: Vector3, n: int, life: float, vmin: float, vmax: float, col: Color, size: Vector2, grav: float,
 		spread := 180.0, dir := Vector3.UP, start := 0.4, one := true, expl := 0.92) -> CPUParticles3D:
 	var ps := CPUParticles3D.new()
@@ -21,25 +66,8 @@ static func _ps(parent: Node, at: Vector3, n: int, life: float, vmin: float, vma
 	ps.damping_max = 3.5
 	ps.scale_amount_min = size.x
 	ps.scale_amount_max = size.y
-	var q := QuadMesh.new()
-	q.size = Vector2(1, 1)
-	ps.mesh = q
-	var m := StandardMaterial3D.new()
-	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	m.billboard_keep_scale = true
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.vertex_color_use_as_albedo = true
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	var gt := GradientTexture2D.new()
-	gt.fill = GradientTexture2D.FILL_RADIAL
-	gt.fill_from = Vector2(0.5, 0.5)
-	gt.fill_to = Vector2(1.0, 0.5)
-	var gr := Gradient.new()
-	gr.set_color(0, Color(1, 1, 1, 1))
-	gr.set_color(1, Color(1, 1, 1, 0))
-	gt.gradient = gr
-	m.albedo_texture = gt
-	ps.material_override = m
+	ps.mesh = fx_quad()
+	ps.material_override = fx_mat()
 	var cr := Gradient.new()
 	cr.set_color(0, col)
 	cr.set_color(1, Color(col.r * 0.6, col.g * 0.6, col.b * 0.6, 0.0))
@@ -182,10 +210,7 @@ static func fire(parent: Node3D, off: Vector3, k: float) -> Node3D:
 
 ## lataria queimada: tudo fica preto/marrom fosco
 static func burn_look(root: Node) -> void:
-	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(0.07, 0.065, 0.06)
-	m.roughness = 1.0
-	m.metallic = 0.15
+	var m := _burn_mat()
 	for mi in root.find_children("*", "MeshInstance3D", true, false):
 		(mi as GeometryInstance3D).material_override = m
 	if root is MeshInstance3D:

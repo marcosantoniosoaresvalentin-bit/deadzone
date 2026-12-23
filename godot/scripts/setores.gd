@@ -18,7 +18,7 @@ const D = preload("res://scripts/distancias.gd")
 const CAMADAS := {"det": "predios_det", "som": "sombra_"}
 
 ## blocos que têm alguma camada: {i: posição aqui, p: arquivo, no: Node3D, caixa: {camada: AABB}, nos: {camada: [MeshInstance3D]},
-## malhas: {camada: [caminho]}, marc: {camada: [Resource]}, erro: bool}
+## malhas: {camada: [caminho]}, marc: {camada: [Resource]}, erro: bool, ids: índices das camadas no arquivo (_indices)}
 var _b: Array = []
 var _lendo := -1              # bloco cujo arquivo está sendo lido
 var _lendo_quer: Array = []   # camadas pedidas nessa leitura
@@ -40,7 +40,8 @@ func _ready() -> void:
 
 ## map.gd chama para cada bloco já colocado no mapa
 func registra(t: Node3D, caminho: String) -> void:
-	var b := {"i": _b.size(), "p": caminho, "no": t, "caixa": {}, "nos": {}, "malhas": {}, "marc": {}, "erro": false}
+	var b := {"i": _b.size(), "p": caminho, "no": t, "caixa": {}, "nos": {}, "malhas": {}, "marc": {}, "erro": false,
+		"ids": PackedInt32Array()}
 	var vistos := {}
 	for c in t.get_children():
 		var mi := c as MeshInstance3D
@@ -136,6 +137,10 @@ func _conta(c: Vector3) -> void:
 	var f := c + _vel * D.SETOR_ANTECIPA
 	_entra.clear()
 	_sai.clear()
+	# alcance de cada camada: só depende da qualidade e do degrau, igual para todos os blocos nesta conta
+	var alc_k := {}
+	for k in CAMADAS:
+		alc_k[k] = alcance(k)
 	for i in _b.size():
 		var b: Dictionary = _b[i]
 		if b.erro or i == _lendo:
@@ -143,7 +148,7 @@ func _conta(c: Vector3) -> void:
 		var quer := []
 		var perto := INF
 		for k in b.caixa:
-			var alc := alcance(k)
+			var alc: float = alc_k[k]
 			var a: AABB = b.caixa[k]
 			var d := minf(_dist(a, c), _dist(a, f))
 			if not b.nos[k].is_empty():
@@ -203,9 +208,7 @@ func _monta(b: Dictionary, st: SceneState, monta: Array) -> void:
 	var t := b.no as Node3D
 	if not is_instance_valid(t):
 		return
-	for i in st.get_node_count():
-		if String(st.get_node_path(i, true)) != "." or st.get_node_type(i) != &"MeshInstance3D":
-			continue
+	for i in _indices(b, st):
 		var nm := String(st.get_node_name(i))
 		var k := _camada(nm)
 		if k == "" or not monta.has(k) or t.has_node(NodePath(nm)):
@@ -225,6 +228,29 @@ func _monta(b: Dictionary, st: SceneState, monta: Array) -> void:
 		t.add_child(mi)
 		b.nos[k].append(mi)
 	montados += 1
+
+## nós das camadas no arquivo do bloco (MeshInstance3D filhos diretos com nome de camada), em ordem. O arquivo do bloco
+## não muda na partida: a 1ª montagem guarda os índices e as outras só conferem (algo diferente: varre de novo)
+func _indices(b: Dictionary, st: SceneState) -> PackedInt32Array:
+	var n := st.get_node_count()
+	var ids: PackedInt32Array = b.get("ids", PackedInt32Array())
+	var ok := not ids.is_empty()
+	for i in ids:
+		if i >= n or st.get_node_type(i) != &"MeshInstance3D" or _camada(String(st.get_node_name(i))) == "" \
+				or String(st.get_node_path(i, true)) != ".":
+			ok = false
+			break
+	if ok:
+		return ids
+	ids = PackedInt32Array()
+	for i in n:
+		# o tipo primeiro: os milhares de CollisionShape3D saem aqui, sem montar o caminho do pai
+		if st.get_node_type(i) != &"MeshInstance3D" or _camada(String(st.get_node_name(i))) == "" \
+				or String(st.get_node_path(i, true)) != ".":
+			continue
+		ids.append(i)
+	b["ids"] = ids
+	return ids
 
 func _solta(b: Dictionary, k: String) -> void:
 	for mi in b.nos[k]:

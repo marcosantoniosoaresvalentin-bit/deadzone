@@ -58,6 +58,7 @@ var _host_ant := ""             # quem rodava os bots antes da última troca (av
 var _host_ant_ms := 0
 var _dz := 0                    # hora de verdade - relógio deste aparelho (mudou = este aparelho parou ou mudou a hora)
 var _dz_ok := false
+var _dv_teto := 0.0             # >= 0 e >= todo "dv" guardado nas fichas (atalho do _relogio; refeito no tick)
 
 static var _tetos := {}         # tetos de dano guardados na primeira conta (conferir o meu próprio tiro também)
 
@@ -334,6 +335,14 @@ func tick() -> void:
 		elif _madura(pid):
 			var p: Array = _pend[pid]
 			_ban(pid, String(p[0]), p[1], true)
+	# teto do atalho do _relogio de novo, com todos os "dv" que estão nas fichas agora (velhos também: a hora do
+	# aparelho pode voltar). Só aperta o atalho; o resultado do _relogio não depende dele
+	var maior := 0.0             # (não "teto": é o nome da função dos tetos de dano)
+	for f in _j.values():
+		var dv = (f as Dictionary).get("dv")
+		if dv is Array:
+			maior = maxf(maior, float(dv[1]))
+	_dv_teto = maior
 
 # ---------------- tiro de inimigo de verdade em mim ----------------
 ## false = não vale (não aplicar o dano)
@@ -691,11 +700,17 @@ func _movimento(pid: String, b: Dictionary) -> bool:
 	# de cada amostra da sequência (até 8 s atrás, 1,5 s no mínimo) até agora: qualquer trecho acima do limite é
 	# trapaça (correr rápido só um pouco, parado antes, não some na média). Ponto: pelo trecho mais longo, como antes
 	var longo := -1.0
+	var bts := int(b.ts)
+	var bp: Vector3 = b.p
 	for i in run.size() - 1:
 		var s: Dictionary = run[i]
-		var v := _vel(s, b)
-		if v < 0.0:
+		# a conta de _vel/_horiz escrita aqui (mesmas operações na mesma ordem: mesmo número), sem 2 chamadas por amostra.
+		# continue (não break) fora da janela: relógio assinado absurdo estoura a subtração e não pode pular as outras
+		var dts := float(bts - int(s.ts)) / 1000.0
+		if dts < 1.5 or dts > 8.0:
 			continue
+		var sp: Vector3 = s.p
+		var v := Vector2(bp.x - sp.x, bp.z - sp.z).length() / dts
 		if v > RAPIDO:
 			var pv := []
 			for k in range(i, run.size()):
@@ -753,9 +768,15 @@ func _relogio(pid: String, a: Dictionary) -> void:
 		mn = mini(mn, int(x[1]))
 	var bruta := float(mn - int(j.r0)) / 1000.0   # negativo = o relógio dele anda mais rápido que o tempo
 	j["dv"] = [t, bruta]
+	_dv_teto = maxf(_dv_teto, bruta)
 	var dur := float(t - int(j.r0_t)) / 1000.0
+	var lim := -(3.0 + 0.08 * dur)
+	# _deriva_comum dá 0 ou o "dv" de outro, e os dois ficam <= _dv_teto: se nem com o teto passa do limite, a conta
+	# inteira também não passaria (mesmo resultado, sem percorrer todas as fichas a cada estado assinado)
+	if dur < 20.0 or bruta - _dv_teto >= lim:
+		return
 	var deriva := bruta - _deriva_comum(pid, t)
-	if dur < 20.0 or deriva >= -(3.0 + 0.08 * dur):
+	if deriva >= lim:
 		return
 	var rd = j.get("rd")                           # [quando, deriva]: a última vez que passou do limite
 	if not (rd is Array):

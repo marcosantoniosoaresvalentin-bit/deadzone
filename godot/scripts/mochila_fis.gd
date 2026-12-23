@@ -14,6 +14,7 @@
 extends SkeletonModifier3D
 
 const ChavFis = preload("res://scripts/chav_fis.gd")
+const DIST = preload("res://scripts/distancias.gd")
 
 const NEAR := 30.0           # metros até a câmera para simular a mochila
 const NEAR_CHAV := 25.0      # ... e os chaveiros
@@ -86,6 +87,9 @@ var _r0 := Vector3.ZERO      # centro de massa em relação ao alto das alças (
 var _ip := 0.05              # inércias por kg em volta do alto das alças (fundo para fora / lado)
 var _ir := 0.05
 var _chav_ver := true
+var _Fl := Transform3D.IDENTITY   # moldura das costas * corr no espaço do esqueleto (último cálculo inteiro)
+var _Fl_ok := false
+var _part := -1                   # 1 = na partida (lá a Baixa não tem sombra nenhuma), 0 = saguão/vitrines (luz com sombra)
 
 func setup(m: Node3D, sk: Skeleton3D, level: int, f: Array) -> void:
 	model = m
@@ -189,6 +193,22 @@ func setup(m: Node3D, sk: Skeleton3D, level: int, f: Array) -> void:
 	fitas.top_level = true
 	fitas.mesh = im
 	add_child(fitas)
+
+## tela de carregamento: o material das fitas desenhadas a cada quadro é o 'fita' da mochila SEM cull (outro shader
+## que o da mochila do loot); a primeira mochila da partida compilava esse programa no meio do jogo
+static func aquecer_mats() -> Array:
+	var cm: ArrayMesh = load("res://scripts/mochila.gd").mesh(2, "_corpo")
+	if cm == null:
+		return []
+	for i in cm.get_surface_count():
+		if cm.surface_get_name(i) == "fita":
+			var m0 := cm.surface_get_material(i) as StandardMaterial3D
+			if m0 == null:
+				return []
+			var m := m0.duplicate() as StandardMaterial3D
+			m.cull_mode = BaseMaterial3D.CULL_DISABLED
+			return [m]
+	return []
 
 ## pendura os chaveiros (6 lugares, chaveiros.gd LUGARES; "" = vazio)
 func set_chav(ids: Array) -> void:
@@ -295,6 +315,28 @@ static func _wind() -> Vector3:
 	var g := 0.55 + 0.45 * sin(t * 0.9) + 0.25 * sin(t * 2.3 + 1.0) + 0.15 * sin(t * 5.1)
 	return d * maxf(g, 0.0) * 2.2
 
+## esfera (c, r) toda fora da câmera (os planos de get_frustum têm a normal para fora, como em is_position_in_frustum)
+static func _fora_da_vista(cam: Camera3D, c: Vector3, r: float) -> bool:
+	for pl: Plane in cam.get_frustum():
+		if pl.distance_to(c) > r:
+			return true
+	return false
+
+## daqui para longe a mochila não faz sombra que apareça (com sombra: até o "sempre", onde bots e jogadores da rede
+## fora da tela ainda animam o corpo para a sombra dele)
+static func _sem_sombra() -> float:
+	var s := DIST.por_q(DIST.SOMBRA)
+	return NEAR if s <= 0.0 else maxf(maxf(NEAR, s + 10.0), DIST.por_q(DIST.JOGADOR_SEMPRE))
+
+## na partida e na qualidade sem sombra (Baixa): o que está fora da câmera não aparece de jeito nenhum
+func _sem_sombra_aqui(sk: Skeleton3D) -> bool:
+	if _part < 0:
+		var cs := sk.get_tree().current_scene if sk.is_inside_tree() else null
+		if cs == null:
+			return false
+		_part = 1 if cs.scene_file_path == "res://scenes/Match.tscn" else 0
+	return _part == 1 and DIST.por_q(DIST.SOMBRA) <= 0.0
+
 func _process_modification() -> void:
 	var sk := get_skeleton()
 	if sk == null or not ok or corpo == null:
@@ -304,13 +346,29 @@ func _process_modification() -> void:
 	var fr := Engine.get_process_frames()
 	var dt := clampf(get_process_delta_time(), 0.0, 0.05) if fr != _fr0 else 0.0
 	_fr0 = fr
-	var F: Transform3D = sk.global_transform * _frame(sk, false) * corr
+	var cam := sk.get_viewport().get_camera_3d() if sk.is_inside_tree() else null
+	# já parada (longe), além de onde faria sombra e com a mochila inteira fora da câmera: só acompanha o corpo com a
+	# última moldura, sem ler os ossos. Entrou na câmera ou chegou perto: a conta inteira roda neste mesmo quadro
+	if _sleep and _Fl_ok and cam != null:
+		var c0 := sk.global_transform.origin + Vector3.UP
+		if cam.global_position.distance_to(c0) > _sem_sombra() + 2.5 and _fora_da_vista(cam, c0, 2.5):
+			var F0 := sk.global_transform * _Fl
+			alcas.global_transform = F0
+			if baixo_mi:
+				baixo_mi.global_transform = F0
+			var C1 := F0 * Transform3D(Basis.IDENTITY, Vector3(0, 0, GAP))
+			corpo.global_transform = C1
+			_chaveiros(C1, dt, INF, false)   # além dos chaveiros visíveis: só esconde, se ainda não estiverem escondidos
+			return
+	var Fs := _frame(sk, false)
+	_Fl = Fs * corr
+	_Fl_ok = true
+	var F: Transform3D = sk.global_transform * Fs * corr
 	var sc := F.basis.get_scale().x
 	alcas.global_transform = F
 	if baixo_mi:
 		baixo_mi.global_transform = F
 	var piv: Vector3 = F * Vector3(0, pivot_y, 0)
-	var cam := sk.get_viewport().get_camera_3d() if sk.is_inside_tree() else null
 	var dcam := cam.global_position.distance_to(piv) if cam else 0.0
 	var reset := _sleep or piv.distance_to(_piv0) > 1.5
 	if dcam > NEAR:
@@ -324,7 +382,11 @@ func _process_modification() -> void:
 		_piv0 = piv
 		return
 	_sleep = false
-	fitas.visible = true
+	# as fitas (malha refeita a cada quadro) só são montadas quando podem aparecer: corpo escondido (luneta de 2x para
+	# cima, jogador no avião ou morto) ou, na Baixa (sem sombra), a mochila inteira fora da câmera: a física continua
+	# igual e a malha volta a ser montada no mesmo quadro em que pode ser vista
+	var desenha := sk.is_visible_in_tree() and not (cam != null and _sem_sombra_aqui(sk) and _fora_da_vista(cam, piv, 1.5))
+	fitas.visible = desenha
 	if baixo_mi:
 		baixo_mi.visible = false
 	var R := F.basis.orthonormalized()
@@ -348,6 +410,9 @@ func _process_modification() -> void:
 	var C := F * Transform3D(rot, P - rot * P + Vector3(0, _s, GAP))
 	corpo.global_transform = C
 	_chaveiros(C, dt, dcam, dcam < NEAR_CHAV and not rigid)
+	if not desenha:
+		_pontas(F, C, sc, dt, reset, Time.get_ticks_usec(), false)
+		return
 	# ---- fitas: regulagens de baixo e pontas soltas ----
 	im.clear_surfaces()
 	if tails.is_empty() and (baixo.is_empty() or not alcas.visible):
@@ -450,22 +515,27 @@ func _regulagens(F: Transform3D, C: Transform3D, sc: float) -> void:
 				pw.append(F * q)
 		var path := _spline(pw, 3)
 		var w := float(b.w) * sc * 0.5
-		var prev := []
-		for i in path.size():
+		var np := path.size()
+		var pa := Vector3.ZERO
+		var pb := Vector3.ZERO
+		for i in np:
 			var p: Vector3 = path[i]
-			var T: Vector3 = ((path[mini(i + 1, path.size() - 1)] as Vector3) - (path[maxi(i - 1, 0)] as Vector3)).normalized()
+			var T: Vector3 = ((path[mini(i + 1, np - 1)] as Vector3) - (path[maxi(i - 1, 0)] as Vector3)).normalized()
 			var N: Vector3 = p - F * Vector3(0, (Fi * p).y, -0.12)
 			N = (N - T * N.dot(T)).normalized()
 			var B := T.cross(N).normalized() * w
+			var qa := p - B
+			var qb := p + B
 			if i > 0:
 				im.surface_set_normal(N)
-				im.surface_add_vertex(prev[0])
-				im.surface_add_vertex(p - B)
-				im.surface_add_vertex(p + B)
-				im.surface_add_vertex(prev[0])
-				im.surface_add_vertex(p + B)
-				im.surface_add_vertex(prev[1])
-			prev = [p - B, p + B]
+				im.surface_add_vertex(pa)
+				im.surface_add_vertex(qa)
+				im.surface_add_vertex(qb)
+				im.surface_add_vertex(pa)
+				im.surface_add_vertex(qb)
+				im.surface_add_vertex(pb)
+			pa = qa
+			pb = qb
 
 static func _spline(pts: Array, sub: int) -> Array:
 	if pts.size() < 3 or sub <= 1:
@@ -483,7 +553,7 @@ static func _spline(pts: Array, sub: int) -> Array:
 	return out
 
 ## pontas soltas das fitas: correntes de partículas que não entram na mochila nem no peito
-func _pontas(F: Transform3D, C: Transform3D, sc: float, dt: float, reset: bool, now: int) -> void:
+func _pontas(F: Transform3D, C: Transform3D, sc: float, dt: float, reset: bool, now: int, desenha := true) -> void:
 	var wind := _wind()
 	var Ci := C.affine_inverse()
 	var Fi := F.affine_inverse()
@@ -512,11 +582,14 @@ func _pontas(F: Transform3D, C: Transform3D, sc: float, dt: float, reset: bool, 
 				P[i] += v + acc * dt * dt
 		P[0] = a
 		t.tl = a
+		var costas := int(t.f) == 0
+		var tem_z := t.has("zmax")
+		var zmax := float(t.zmax) if tem_z else 0.0
 		for it in 2:
 			for i in range(1, n + 1):
 				P[i] = P[i - 1] + ((P[i] - P[i - 1]) as Vector3).normalized() * seg
 				var lq: Vector3 = fri * P[i]
-				if int(t.f) == 0:
+				if costas:
 					lq.z = maxf(lq.z, 0.004)           # não entra nas costas
 					if lq.y > 0.0 and lq.y < box.y and absf(lq.x) < box.x and lq.z < box.z:
 						var px := box.x - absf(lq.x)
@@ -525,9 +598,11 @@ func _pontas(F: Transform3D, C: Transform3D, sc: float, dt: float, reset: bool, 
 							lq.x = signf(lq.x) * (box.x + 0.004)
 						else:
 							lq.z = box.z + 0.004
-				elif t.has("zmax"):
-					lq.z = minf(lq.z, float(t.zmax))    # fica na frente do peito
+				elif tem_z:
+					lq.z = minf(lq.z, zmax)    # fica na frente do peito
 				P[i] = fr * lq
+		if not desenha:
+			continue
 		# desenha a fita (dos dois lados)
 		var wv: Vector3 = (fr.basis * (t.wd as Vector3)).normalized() * float(t.w) * sc * 0.5
 		for i in n:

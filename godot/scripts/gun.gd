@@ -195,6 +195,7 @@ var _hand_sk := ""                # skin equipada da arma na mão (a de pintura 
 var _mag_sk := "?"                # pintura posta no material do pente na mão
 var _skin_fx: MeshInstance3D
 var _skin_mira: MeshInstance3D
+var _skin_s := -1.0               # mirada já posta no efeito e na mira da skin (_skin_tick só mexe quando muda)
 var _stock := {}
 var flash: MeshInstance3D
 var flash_light: OmniLight3D
@@ -529,6 +530,7 @@ func _skin_nodes(sk: String, irons: bool) -> void:
 	if key == _skin_on:
 		return
 	_skin_on = key
+	_skin_s = -1.0
 	for n in [_skin_fx, _skin_mira]:
 		if n != null and is_instance_valid(n):
 			if n.get_parent():
@@ -552,6 +554,9 @@ func _skin_nodes(sk: String, irons: bool) -> void:
 ## mirando: o efeito da skin afina (gun_skin.gd fx_aim) e a mira especial acende
 func _skin_tick() -> void:
 	var s := smoothstep(0.0, 1.0, iron_w)
+	if s == _skin_s:
+		return                        # mirada parada: já está tudo posto
+	_skin_s = s
 	if _skin_fx:
 		GunSkin.fx_aim(_skin_fx, s)
 	if _skin_mira:
@@ -600,21 +605,23 @@ func _update_aim() -> void:
 	# começa na altura do jogador (não acerta nada que está atrás dele, entre ele e a câmera)
 	var skip := maxf(0.0, (player.global_position + Vector3(0, 1.4, 0) - o).dot(f))
 	o += f * skip
+	var ex := _excl()                 # a mesma exclusão para os 3 raios do quadro (nada muda no meio)
+	var ss := get_world_3d().direct_space_state
 	var q := PhysicsRayQueryParameters3D.create(o, o + f * 400.0)
-	q.exclude = _excl()
-	var h := get_world_3d().direct_space_state.intersect_ray(q)
+	q.exclude = ex
+	var h := ss.intersect_ray(q)
 	aim_point = (h.position as Vector3) if not h.is_empty() else o + f * 400.0
 	# a bala sai do corpo e não da câmera (_shot_origin): parede entre o corpo e a mira segura o tiro → sinal na mira
 	# (hud_combat) no lugar onde ela vai bater
 	aim_block = Vector3.INF
 	if has_weapon() and throw_key == "":
-		var so := _shot_origin(f)
+		var so := _shot_origin(f, ex)
 		var to := _aim_target(f, 40.0) - so
 		var L := to.length()
 		if L > 0.4:
-			var q2 := PhysicsRayQueryParameters3D.create(so, so + to * ((L - 0.2) / L))
-			q2.exclude = _excl()
-			var h2 := get_world_3d().direct_space_state.intersect_ray(q2)
+			q.from = so                   # mesmo pedido de raio, só muda o caminho
+			q.to = so + to * ((L - 0.2) / L)
+			var h2 := ss.intersect_ray(q)
 			if not h2.is_empty():
 				aim_block = h2.position
 			elif doors and L < 40.0:
@@ -651,7 +658,8 @@ func _aim_target(fc: Vector3, maxd := INF) -> Vector3:
 ## outros acertam este jogador (br_net.ray_hit) e nunca acima da cabeça. Só dá para acertar quem também enxerga (e
 ## acerta) você. Na mira de ferro e na luneta a câmera já está no olho, dentro da cabeça, e o ponto quase não muda.
 const SHOT_R := 0.15
-func _shot_origin(f: Vector3) -> Vector3:
+## ex: a exclusão dos raios já pronta (_update_aim); vazio = monta aqui (_excl)
+func _shot_origin(f: Vector3, ex: Array = []) -> Vector3:
 	var o: Vector3 = player.cam.global_transform.origin
 	o += f * maxf(0.0, (player.global_position + Vector3(0, 1.4, 0) - o).dot(f))
 	var base: Vector3 = player.global_position
@@ -669,7 +677,7 @@ func _shot_origin(f: Vector3) -> Vector3:
 	var L := c.distance_to(p)
 	if L > 0.01:
 		var q := PhysicsRayQueryParameters3D.create(c, p)
-		q.exclude = _excl()
+		q.exclude = ex if not ex.is_empty() else _excl()
 		var h := get_world_3d().direct_space_state.intersect_ray(q)
 		if not h.is_empty():
 			p = c.lerp(h.position, 0.5)
@@ -1032,7 +1040,8 @@ func _scope_view(dt: float) -> void:
 	var key := String(inv.weapon().get("att", {}).get("scope", ""))
 	var lens := att_scope.position + Vector3(0.0, float(sm.get_meta("eye_y", 0.045)), float(SCOPE_LENS_Z.get(key, 0.05)))
 	_svm_gun.mesh = wmesh.mesh
-	_svm_gun.material_override = wmesh.material_override
+	if _svm_gun.material_override != wmesh.material_override:
+		_svm_gun.material_override = wmesh.material_override
 	_svm_gun.position = wmesh.position - lens
 	_svm_scope.mesh = sm
 	_svm_scope.position = att_scope.position - lens
@@ -1419,8 +1428,9 @@ func _place_backs() -> void:
 ## agora 3% (fuzil 0,04° = 7 cm a 100 m). Andando mirando ainda abre um pouco (ADS_ANDANDO por 3 m/s).
 const ADS_PRECISO := 0.03
 const ADS_ANDANDO := 0.12
+const SPREAD_BASE := {"rifle": 1.4, "smg": 1.6, "shotgun": 4.5, "pistol": 1.8, "sniper": 0.6}   # graus por tipo (fixo: não monta a tabela a cada chamada)
 func _spread(W: Dictionary) -> float:
-	var base: float = {"rifle": 1.4, "smg": 1.6, "shotgun": 4.5, "pistol": 1.8, "sniper": 0.6}[W.kind]
+	var base: float = SPREAD_BASE[W.kind]
 	var mv := Vector2(player.velocity.x, player.velocity.z).length()
 	var k := 1.0 + clampf(mv / 3.0, 0.0, 1.5)
 	if ads:
@@ -1527,6 +1537,12 @@ func _try_fire(W: Dictionary) -> void:
 	var killed := false
 	var hit_any := false
 	var vel := float(W.get("VEL", 0.0))
+	var ss := get_world_3d().direct_space_state
+	var rq := PhysicsRayQueryParameters3D.new()     # um pedido de raio para todos os chumbos (só muda o caminho)
+	# escopeta: os bots que algum chumbo pode alcançar, separados uma vez só (bots.near_list, na ordem da lista)
+	var bcand = null
+	if pellets > 1 and bots and bots.has_method("near_list") and bots.get_method_argument_count("ray_hit") >= 4:
+		bcand = bots.near_list(o, DZItems.alcance_bala(W))
 	for i in pellets:
 		var d := _jitter(f, spread)
 		if vel > 0.0:
@@ -1538,9 +1554,10 @@ func _try_fire(W: Dictionary) -> void:
 		# a bala vai até 400 m (items.gd: alcance_bala; escopeta só até o alcance dela). Antes ela sumia no "range" da
 		# arma (fuzil 160 m) e passava direto por quem estava mais longe; o "range" fica só para a queda do dano
 		var reach := DZItems.alcance_bala(W)
-		var q := PhysicsRayQueryParameters3D.create(o, o + d * reach)
-		q.exclude = _excl()
-		var h := get_world_3d().direct_space_state.intersect_ray(q)
+		rq.from = o
+		rq.to = o + d * reach
+		rq.exclude = _excl()                  # a cada chumbo: um chumbo pode explodir um veículo e mudar o do jogador
+		var h := ss.intersect_ray(rq)
 		var dist := reach
 		var p := o + d * reach
 		var n := Vector3.UP
@@ -1570,7 +1587,9 @@ func _try_fire(W: Dictionary) -> void:
 		var dmg: float = W.dmg / float(pellets) * (1.25 if pellets > 1 else 1.0)
 		# queda do dano com a distância
 		dmg *= lerpf(1.0, 0.55, clampf(dist / rng, 0.0, 1.0))
-		var bh: Dictionary = bots.ray_hit(o, d, dist) if bots else {}
+		var bh: Dictionary = {}
+		if bots:
+			bh = bots.ray_hit(o, d, dist) if bcand == null else bots.ray_hit(o, d, dist, bcand)
 		var nh: Dictionary = net.ray_hit(o, d, dist) if net else {}
 		if not bh.is_empty() and not nh.is_empty():
 			# bot e jogador na mesma linha: só o mais perto leva (como a bala da sniper, _bullet_seg; antes o jogador
@@ -1830,7 +1849,6 @@ func _bullet_seg(B: Dictionary, a: Vector3, b: Vector3) -> Dictionary:
 
 ## de longe a poeirinha normal do impacto some: a bala da sniper levanta uma nuvem do tamanho certo para ver na
 ## luneta onde ela caiu (e corrigir o próximo tiro)
-var _puff_mat: StandardMaterial3D
 var _puff_ramp: Gradient
 func _far_puff(p: Vector3) -> void:
 	var cam := get_viewport().get_camera_3d()
@@ -1840,11 +1858,7 @@ func _far_puff(p: Vector3) -> void:
 	if dc < 50.0:
 		return
 	var k := dc / 50.0
-	if _puff_mat == null:
-		_puff_mat = StandardMaterial3D.new()
-		_puff_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		_puff_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		_puff_mat.vertex_color_use_as_albedo = true
+	if _puff_ramp == null:
 		_puff_ramp = Gradient.new()
 		_puff_ramp.set_color(0, Color(0.62, 0.57, 0.48, 0.85))
 		_puff_ramp.set_color(1, Color(0.62, 0.57, 0.48, 0.0))
@@ -1864,13 +1878,8 @@ func _far_puff(p: Vector3) -> void:
 	ps.scale_amount_min = 0.1 * k
 	ps.scale_amount_max = 0.2 * k
 	ps.color_ramp = _puff_ramp
-	var sm := SphereMesh.new()
-	sm.radius = 0.5
-	sm.height = 1.0
-	sm.radial_segments = 6
-	sm.rings = 3
-	ps.mesh = sm
-	ps.material_override = _puff_mat
+	ps.mesh = impacto("gota")                  # a mesma bolinha do impacto (raio 0,5, 6 x 3)
+	ps.material_override = impacto("nuvem")    # pronto no carregamento (aquecer_mats)
 	ps.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	get_tree().current_scene.add_child(ps)
 	ps.global_position = p + Vector3.UP * 0.05 * k
@@ -1881,14 +1890,16 @@ func _far_puff(p: Vector3) -> void:
 func _bullet_land(o: Vector3, v: Vector3) -> Vector3:
 	var ss := get_world_3d().direct_space_state
 	var ex := _excl()
+	var q := PhysicsRayQueryParameters3D.new()     # um pedido de raio para a curva toda (só muda o trecho)
+	q.exclude = ex
 	var p := o
 	var dt := 0.05
 	var t := 0.0
 	while t < BALA_T:
 		var p1 := p + v * dt + Vector3(0.0, -0.5 * BALA_G * dt * dt, 0.0)
 		v.y -= BALA_G * dt
-		var q := PhysicsRayQueryParameters3D.create(p, p1)
-		q.exclude = ex
+		q.from = p
+		q.to = p1
 		var h := ss.intersect_ray(q)
 		if not h.is_empty():
 			return h.position
@@ -3577,22 +3588,50 @@ func _tracer(a: Vector3, b: Vector3, strong := false) -> void:
 	# novos a cada tiro); a grossura e o comprimento vão na escala, então o risco fica igual
 	var w := 0.035 if strong else 0.018
 	var seg: float = minf(L, 9.0) if strong else minf(L, 6.0)
-	var m := MeshInstance3D.new()
-	m.mesh = impacto("caixa")
-	m.material_override = impacto("bala")
-	m.scale = Vector3(w, w, seg)
-	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# o risco que acabou volta escondido (_tracer_volta) e serve para o próximo tiro: sem criar e soltar 2 nós por
+	# tiro. Só na cena da partida (a mesma da arma); fora dela fica como antes (nós novos, soltos no fim)
+	var cs := get_tree().current_scene
+	var guarda := cs != null and cs.is_ancestor_of(self)
+	var holder: Node3D = null
+	while guarda and not _tr_livres.is_empty():
+		var c = _tr_livres.pop_back()
+		if is_instance_valid(c):
+			if (c as Node).get_parent() == cs:
+				holder = c
+				break
+			(c as Node).queue_free()
+	var m: MeshInstance3D
+	if holder == null:
+		m = MeshInstance3D.new()
+		m.mesh = impacto("caixa")
+		m.material_override = impacto("bala")
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		holder = Node3D.new()
+		cs.add_child(holder)
+		holder.add_child(m)
+	else:
+		m = holder.get_child(0) as MeshInstance3D
 	# o risco fica atrás da ponta (cauda), começando no cano: nada aparece atrás de quem atirou
-	var holder := Node3D.new()
-	get_tree().current_scene.add_child(holder)
-	holder.add_child(m)
+	m.scale = Vector3(w, w, seg)
 	m.position = Vector3(0, 0, seg * 0.5)
 	var dir := (b - a).normalized()
 	holder.global_transform = Transform3D(Basis.looking_at(dir, Vector3.UP if absf(dir.y) < 0.98 else Vector3.RIGHT), a + dir * minf(seg, L))
+	holder.visible = true              # (o guardado volta a aparecer já no lugar novo)
 	var tw := holder.create_tween()
 	var t := L / (260.0 if strong else 600.0)
 	tw.tween_property(holder, "global_position", b, maxf(t, 0.08 if strong else 0.03))
-	tw.tween_callback(holder.queue_free)
+	tw.tween_callback(_tracer_volta.bind(holder) if guarda else holder.queue_free)
+
+const TR_LIVRES_MAX := 48         # traçantes escondidos guardados no máximo (os de sobra são soltos)
+var _tr_livres: Array = []        # traçantes que já chegaram (escondidos na cena), prontos para o próximo tiro
+
+## o risco chegou: some (escondido) e fica guardado para o próximo traçante
+func _tracer_volta(h: Node3D) -> void:
+	if _tr_livres.size() >= TR_LIVRES_MAX:
+		h.queue_free()
+		return
+	h.visible = false
+	_tr_livres.append(h)
 
 ## materiais e malhas do impacto da bala e do traçante da bala voando, feitos uma vez só e repartidos (antes cada
 ## tiro criava material, malha e uma textura de degradê nova). aquecer.gd desenha os materiais no carregamento.
@@ -3632,48 +3671,108 @@ static func impacto(k: String) -> Resource:
 		var bx := BoxMesh.new()
 		bx.size = Vector3.ONE
 		_imp["caixa"] = bx
+		# nuvem da bala de longe (_far_puff): sem luz, cor da rampa
+		var nv := StandardMaterial3D.new()
+		nv.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		nv.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		nv.vertex_color_use_as_albedo = true
+		_imp["nuvem"] = nv
 	return _imp[k]
 
 ## para o aquecer.gd: [material, desenhado em multimesh (partículas)]
 static func aquecer_mats() -> Array:
-	return [[impacto("sangue"), true], [impacto("poeira"), true], [impacto("marca"), false], [impacto("bala"), false]]
+	return [[impacto("sangue"), true], [impacto("poeira"), true], [impacto("marca"), false], [impacto("bala"), false], [impacto("nuvem"), true]]
+
+const IMP_LIVRES_MAX := 48         # emissores parados guardados no máximo por tipo (os de sobra são soltos)
+var _imp_livres: Array = [[], []]  # emissores do impacto que já acabaram (escondidos na cena): [poeira, sangue]
 
 func _impact(p: Vector3, n: Vector3, blood: bool, on: Node = null) -> void:
-	var ps := CPUParticles3D.new()
-	ps.one_shot = true
-	ps.emitting = false
-	ps.amount = 10 if blood else 8
-	ps.lifetime = 0.5 if blood else 0.7
-	ps.explosiveness = 0.95
-	ps.direction = n
-	ps.spread = 35.0
-	ps.initial_velocity_min = 1.0
-	ps.initial_velocity_max = 3.5
-	ps.gravity = Vector3(0, -6.0, 0)
-	ps.scale_amount_min = 0.04
-	ps.scale_amount_max = 0.09
-	ps.mesh = impacto("gota")
-	ps.material_override = impacto("sangue" if blood else "poeira")
-	get_tree().current_scene.add_child(ps)
-	ps.global_position = p + n * 0.03
-	ps.emitting = true
-	get_tree().create_timer(1.2).timeout.connect(ps.queue_free)
+	# o emissor que acabou volta escondido (_imp_volta) e serve para o próximo impacto do mesmo tipo: sem criar e
+	# soltar um nó por acerto. Só na cena da partida (a mesma da arma); fora dela fica como antes
+	var cs := get_tree().current_scene
+	var guarda := cs != null and cs.is_ancestor_of(self)
+	var mat := impacto("sangue" if blood else "poeira")
+	var ps: CPUParticles3D = null
+	var livres: Array = _imp_livres[1 if blood else 0]
+	while guarda and not livres.is_empty():
+		var c = livres.pop_back()
+		if is_instance_valid(c):
+			if (c as Node).get_parent() == cs and (c as GeometryInstance3D).material_override == mat:
+				ps = c
+				break
+			(c as Node).queue_free()
+	if ps == null:
+		ps = CPUParticles3D.new()
+		ps.one_shot = true
+		ps.emitting = false
+		ps.amount = 10 if blood else 8
+		ps.lifetime = 0.5 if blood else 0.7
+		ps.explosiveness = 0.95
+		ps.direction = n
+		ps.spread = 35.0
+		ps.initial_velocity_min = 1.0
+		ps.initial_velocity_max = 3.5
+		ps.gravity = Vector3(0, -6.0, 0)
+		ps.scale_amount_min = 0.04
+		ps.scale_amount_max = 0.09
+		ps.mesh = impacto("gota")
+		ps.material_override = mat
+		cs.add_child(ps)
+		ps.global_position = p + n * 0.03
+		ps.emitting = true
+	else:
+		# parado e escondido desde a última vez (o jato acaba em 0,5/0,7 s e ele só volta em 1,2 s)
+		ps.direction = n
+		ps.global_position = p + n * 0.03
+		ps.visible = true                  # antes do restart: o primeiro passo roda na hora, como num nó novo
+		ps.restart()                       # o mesmo que emitting = true num nó novo (zera e sorteia semente nova)
+	get_tree().create_timer(1.2).timeout.connect(_imp_volta.bind(ps, blood) if guarda else ps.queue_free)
 	if not blood:
 		# marca de bala na parede/chão
+		# preso no objeto atingido: alvo que cai, carro que anda... o furo vai junto
+		var host: Node = on if on is Node3D and is_instance_valid(on) else cs
+		var up := Vector3.UP if absf(n.y) < 0.95 else Vector3.FORWARD
+		# já são 40: o mais velho vira o novo quando está no mesmo objeto e como foi criado (ninguém mexeu nele)
+		if _holes.size() >= 40 and _furo_serve(_holes[0], host):
+			var velho: MeshInstance3D = _holes.pop_front()
+			velho.global_transform = Transform3D(Basis.looking_at(-n, up), p + n * 0.01)
+			_holes.append(velho)
+			return
 		var hole := MeshInstance3D.new()
 		hole.mesh = impacto("furo")
 		hole.material_override = impacto("marca")
 		hole.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		# preso no objeto atingido: alvo que cai, carro que anda... o furo vai junto
-		var host: Node = on if on is Node3D and is_instance_valid(on) else get_tree().current_scene
 		host.add_child(hole)
-		var up := Vector3.UP if absf(n.y) < 0.95 else Vector3.FORWARD
 		hole.global_transform = Transform3D(Basis.looking_at(-n, up), p + n * 0.01)
 		_holes.append(hole)
 		while _holes.size() > 40:
 			var old: Variant = _holes.pop_front()
 			if is_instance_valid(old):
 				(old as Node).queue_free()
+
+## o emissor do impacto acabou (1,2 s): some (escondido) e fica guardado para o próximo do mesmo tipo
+func _imp_volta(ps, blood: bool) -> void:
+	if not is_instance_valid(ps):
+		return
+	var livres: Array = _imp_livres[1 if blood else 0]
+	if livres.size() >= IMP_LIVRES_MAX:
+		(ps as Node).queue_free()
+		return
+	(ps as Node3D).visible = false
+	livres.append(ps)
+
+## o furo mais velho pode virar o novo? Só se está no mesmo objeto (sem trocar de pai) e do jeito que foi criado:
+## ninguém mexeu nele depois (faixa de distância dos veículos, material de queimado, camadas...). Senão: furo novo
+func _furo_serve(h, host: Node) -> bool:
+	if not is_instance_valid(h) or not (h is MeshInstance3D):
+		return false
+	var m := h as MeshInstance3D
+	return not m.is_queued_for_deletion() and m.get_parent() == host and m.visible and m.mesh == impacto("furo") \
+		and m.material_override == impacto("marca") and m.material_overlay == null and m.transparency == 0.0 \
+		and m.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF and m.layers == 1 and m.lod_bias == 1.0 \
+		and m.visibility_range_begin == 0.0 and m.visibility_range_end == 0.0 \
+		and m.visibility_range_begin_margin == 0.0 and m.visibility_range_end_margin == 0.0 \
+		and m.visibility_range_fade_mode == GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
 
 # ---------------- soco (sem arma) ----------------
 func punching() -> bool:
@@ -4031,6 +4130,21 @@ func _band_r(t: float, n: Vector3, E1: Vector3, E2: Vector3) -> float:
 	var r1: Array = R[i0 + 1]
 	return lerpf(lerpf(float(r0[j0]), float(r0[j1]), ka), lerpf(float(r1[j0]), float(r1[j1]), ka), kt)
 
+## _band_r com o ângulo em volta do braço já contado (fa, em fatias): as duas bordas de um pedaço da faixa usam o mesmo
+func _band_rk(t: float, fa: float) -> float:
+	var R: Array = _band_D.r
+	var nt: int = ANTEBRACO.NT
+	var na: int = ANTEBRACO.NA
+	var ft := clampf(t, 0.0, 1.0) * float(nt - 1)
+	var i0 := mini(int(ft), nt - 2)
+	var kt := ft - float(i0)
+	var j0 := int(fa) % na
+	var j1 := (j0 + 1) % na
+	var ka := fa - floorf(fa)
+	var r0: Array = R[i0]
+	var r1: Array = R[i0 + 1]
+	return lerpf(lerpf(float(r0[j0]), float(r0[j1]), ka), lerpf(float(r1[j0]), float(r1[j1]), ka), kt)
+
 ## chamado por hold.gd: 0 = o braço esquerdo já está no lugar (põe os alvos da mão direita em volta dele),
 ## 1 = os dois braços e o rolo no lugar (desenha a faixa)
 func _band_cb(sk: Skeleton3D, stage: int) -> void:
@@ -4158,8 +4272,9 @@ func _band_draw(O: Vector3, X: Vector3, L: float, sc: float, E1: Vector3, E2: Ve
 		var lay := _band_sl + 0.002 + BAND_LAYER * (maxf(0.0, (a - BAND_TH0) / TAU) + 1.0)
 		var ta := 1.0 - (d - BAND_W * 0.5) / L       # borda do lado do punho
 		var tb := 1.0 - (d + BAND_W * 0.5) / L       # borda do lado do cotovelo
-		var pa := O + X * (L * ta) + n * (_band_r(ta, n, E1, E2) * sc + lay)
-		var pb := O + X * (L * tb) + n * (_band_r(tb, n, E1, E2) * sc + lay)
+		var fa_n := fposmod(atan2(n.dot(E2), n.dot(E1)), TAU) / TAU * float(ANTEBRACO.NA)   # o mesmo nas duas bordas
+		var pa := O + X * (L * ta) + n * (_band_rk(ta, fa_n) * sc + lay)
+		var pb := O + X * (L * tb) + n * (_band_rk(tb, fa_n) * sc + lay)
 		if i > 0:
 			var s1 := s0 + pa.distance_to(pa0)
 			_band_quad(pa0, pb0, pa, pb, n0, n, s0, s1)
@@ -4190,10 +4305,29 @@ func _band_draw(O: Vector3, X: Vector3, L: float, sc: float, E1: Vector3, E2: Ve
 
 func _band_quad(a0: Vector3, b0: Vector3, a1: Vector3, b1: Vector3, n0: Vector3, n1: Vector3, s0: float, s1: float) -> void:
 	var im := _band_im
-	for v in [[a0, n0, s0, 0.0], [b0, n0, s0, 1.0], [a1, n1, s1, 0.0], [b0, n0, s0, 1.0], [b1, n1, s1, 1.0], [a1, n1, s1, 0.0]]:
-		im.surface_set_normal(v[1])
-		im.surface_set_uv(Vector2(v[2], v[3]))
-		im.surface_add_vertex(v[0])
+	# os 2 triângulos na mesma ordem de sempre (a0 b0 a1, b0 b1 a1), sem montar listas a cada pedaço
+	var u00 := Vector2(s0, 0.0)
+	var u01 := Vector2(s0, 1.0)
+	var u10 := Vector2(s1, 0.0)
+	var u11 := Vector2(s1, 1.0)
+	im.surface_set_normal(n0)
+	im.surface_set_uv(u00)
+	im.surface_add_vertex(a0)
+	im.surface_set_normal(n0)
+	im.surface_set_uv(u01)
+	im.surface_add_vertex(b0)
+	im.surface_set_normal(n1)
+	im.surface_set_uv(u10)
+	im.surface_add_vertex(a1)
+	im.surface_set_normal(n0)
+	im.surface_set_uv(u01)
+	im.surface_add_vertex(b0)
+	im.surface_set_normal(n1)
+	im.surface_set_uv(u11)
+	im.surface_add_vertex(b1)
+	im.surface_set_normal(n1)
+	im.surface_set_uv(u10)
+	im.surface_add_vertex(a1)
 
 ## faixa de crepe: branca encardida, com as rugas finas atravessadas e as bordas mais escuras (dá grossura)
 static func _band_material() -> ShaderMaterial:
@@ -5429,11 +5563,13 @@ func _draw_arc() -> void:
 	var pts := PackedVector3Array([p])
 	var end := p
 	var hitn := Vector3.UP
+	var q := PhysicsRayQueryParameters3D.new()     # um pedido de raio para o arco todo (só muda o trecho)
+	q.exclude = [player.get_rid()]
 	for i in 70:
 		var dt := 0.05
 		var np := p + v * dt + g * dt * dt * 0.5
-		var q := PhysicsRayQueryParameters3D.create(p, np)
-		q.exclude = [player.get_rid()]
+		q.from = p
+		q.to = np
 		var h := space.intersect_ray(q)
 		if not h.is_empty():
 			end = h.position

@@ -28,8 +28,10 @@ func setup(m, info: Dictionary) -> void:
 	var inf := info.duplicate()
 	inf["m"] = mine                   # "members" = só a minha equipe (ranking, espectador, minimapa)
 	super.setup(m, inf)
-	bots.remote_player = func(id: String): return peers.get(id, foes.get(id, {}))
+	# (o mesmo que peers.get(id, foes.get(id, {})), sem montar um {} a cada chamada)
+	bots.remote_player = func(id: String): return peers[id] if peers.has(id) else (foes[id] if foes.has(id) else {})
 	bots.remote_ids = func(): return peers.keys() + foes.keys()
+	pre_bonecos(all_ids.size() - 1)                  # match_net.gd: os bonecos do outro lado também
 
 func is_foe(id: String) -> bool:
 	return int(side.get(id, my_side)) != my_side
@@ -190,7 +192,9 @@ func _process(dt: float) -> void:
 		var e: Dictionary = foes[pid]
 		var md: Node3D = e.model
 		_mover(e, dt, now)                          # match_net.gd: anda pela velocidade dele e corrige sem tranco
-		md.global_transform = Transform3D(Basis(Vector3.UP, float(e.rot)) * Basis.from_scale(Vector3.ONE * DZChar.S), e.pos)
+		var tf: Transform3D = Transform3D(Basis(Vector3.UP, float(e.rot)) * Basis.from_scale(Vector3.ONE * DZChar.S), e.pos)
+		if md.global_transform != tf:
+			md.global_transform = tf                    # parado (ou morto escondido): não avisa esqueleto e malhas de novo
 		md.visible = not _gone.has(pid) and not (e.dead and now - int(e.get("dt0", now)) > 1500) and now - int(e.last) < 15000
 		var hand: MeshInstance3D = e.hand
 		hand.visible = hand.mesh != null and not e.dead and not e.downed and md.visible

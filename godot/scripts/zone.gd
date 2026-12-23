@@ -30,6 +30,9 @@ var _centers: Array = []     # centro de cada fase (0 = começo)
 var mseed := 0               # semente usada (lojas do mapa, map_shops.gd)
 var _wall: MeshInstance3D
 var _mat: ShaderMaterial
+var _far := -1.0             # alcance da câmera já mandado ao shader (só muda com a qualidade ou outra câmera)
+var _wp := Vector3.INF       # posição e escala da parede já aplicadas (nas esperas ficam paradas)
+var _ws := Vector3.INF
 
 func setup(seed := -1) -> void:
 	var rng := RandomNumberGenerator.new()
@@ -71,10 +74,15 @@ static func _land(p: Vector2) -> bool:
 
 func _build_wall() -> void:
 	_wall = MeshInstance3D.new()
+	_wp = Vector3.INF
+	_ws = Vector3.INF
+	_far = -1.0                  # material novo: o alcance vai de novo no próximo quadro
 	var cm := CylinderMesh.new()
 	cm.top_radius = 1.0
 	cm.bottom_radius = 1.0
-	cm.height = 260.0
+	# de -20 a 170 m (centro em 75, _update): acima de 170 o shader zera o alfa (zone.gdshader, smoothstep 50-170),
+	# então a parte de cima só gastava a placa de vídeo sem mudar nenhum pixel. Mudou o 170 lá: muda aqui também
+	cm.height = 190.0
 	cm.radial_segments = 128
 	cm.rings = 1
 	cm.cap_top = false
@@ -85,6 +93,9 @@ func _build_wall() -> void:
 	_wall.material_override = _mat
 	_wall.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_wall.extra_cull_margin = 16384.0
+	# a mesma caixa da parede de 260 m (de -20 a 240): o centro dela decide a ordem de desenho com a fumaça e os
+	# outros transparentes, então essa ordem fica igual à de antes
+	_wall.custom_aabb = AABB(Vector3(-1.0, -95.0, -1.0), Vector3(2.0, 260.0, 2.0))
 	add_child(_wall)
 
 func _process_dz(dt: float) -> void:
@@ -93,7 +104,9 @@ func _process_dz(dt: float) -> void:
 	var cam := get_viewport().get_camera_3d()
 	if cam:
 		_mat.set_shader_parameter("cam", cam.global_position)
-		_mat.set_shader_parameter("far", cam.far)
+		if cam.far != _far:
+			_far = cam.far
+			_mat.set_shader_parameter("far", _far)
 
 func _update() -> void:
 	var s := t - START
@@ -131,8 +144,15 @@ func _update() -> void:
 			radius = RADII[RADII.size() - 1]
 			center = final_pt
 	if _wall:
-		_wall.position = Vector3(center.x, 110.0, center.y)
-		_wall.scale = Vector3(radius, 1.0, radius)
+		# só mexe na parede quando muda (cada troca avisa a cena e a placa de vídeo)
+		var wp := Vector3(center.x, 75.0, center.y)
+		if wp != _wp:
+			_wp = wp
+			_wall.position = wp
+		var ws := Vector3(radius, 1.0, radius)
+		if ws != _ws:
+			_ws = ws
+			_wall.scale = ws
 
 ## Contra Squad: arena pequena em volta de c (raio r0) que fecha em etapas até sumir, sempre no mesmo centro
 func arena(c: Vector2, r0: float, radii: Array, waits: Array, shrinks: Array, dps: Array) -> void:

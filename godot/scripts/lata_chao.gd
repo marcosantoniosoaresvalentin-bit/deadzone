@@ -149,10 +149,11 @@ func _physics_process(dt: float) -> void:
 
 # ---------------- chutes ----------------
 func _kicks(dt: float) -> void:
-	for k in _cd.keys():
-		_cd[k] = float(_cd[k]) - dt
-		if float(_cd[k]) <= 0.0:
-			_cd.erase(k)
+	if not _cd.is_empty():
+		for k in _cd.keys():
+			_cd[k] = float(_cd[k]) - dt
+			if float(_cd[k]) <= 0.0:
+				_cd.erase(k)
 	if main == null:
 		return
 	var p := global_position
@@ -161,29 +162,71 @@ func _kicks(dt: float) -> void:
 		_foot("me", pl.global_position, pl.velocity)
 	var bt = main.get("bots")
 	if bt:
-		for b in bt.list:
-			if b.dead:
-				continue
-			var n: Node3D = b.n
-			var at := n.global_position
-			if absf(at.x - p.x) > 2.5 or absf(at.z - p.z) > 2.5 or absf(at.y - p.y) > 2.5:
-				# longe (quase todos): sem montar o nome do bot a cada quadro (o mesmo teste de _near)
-				if not _seen.is_empty():
-					_seen.erase(_bid(int(b.i)))
-				continue
-			_near(_bid(int(b.i)), at, p, dt)
+		if all.size() < 2:
+			for b in bt.list:
+				if b.dead:
+					continue
+				var n: Node3D = b.n
+				var at := n.global_position
+				if absf(at.x - p.x) > 2.5 or absf(at.z - p.z) > 2.5 or absf(at.y - p.y) > 2.5:
+					# longe (quase todos): sem montar o nome do bot a cada quadro (o mesmo teste de _near)
+					if not _seen.is_empty():
+						_seen.erase(_bid(int(b.i)))
+					continue
+				_near(_bid(int(b.i)), at, p, dt)
+		else:
+			# várias latas: as posições dos bots saem uma vez por quadro de física para todas (a mesma ordem; "dead"
+			# é olhado na hora, como antes). A foto só descarta pelo x/z; os de perto vão com a posição de agora
+			# (granada derrubando o bot no meio do quadro de física muda o y dele: bots.gd _knock)
+			_foto(bt)
+			var L: Array = bt.list
+			for k in _bp.size():
+				var at := _bp[k]
+				if absf(at.x - p.x) > 2.5 or absf(at.z - p.z) > 2.5:
+					if not _seen.is_empty():
+						var bf = L[_bj[k]]
+						if not bf.dead:
+							_seen.erase(_bid(int(bf.i)))
+					continue
+				var b = L[_bj[k]]
+				if not b.dead:
+					_near(_bid(int(b.i)), (b.n as Node3D).global_position, p, dt)    # (o teste do y fica no _near)
 	var mn = main.get("mnet")
 	if mn:
-		for dct in [mn.get("peers"), mn.get("foes")]:
-			if dct == null:
-				continue
-			for pid in dct:
-				var e: Dictionary = dct[pid]
-				if e.get("dead", false) or int(e.get("vh", -1)) >= 0:
-					continue
-				var md = e.get("model")
-				if md is Node3D and is_instance_valid(md):
-					_near("p" + str(pid), (md as Node3D).global_position, p, dt)
+		_remotos(mn.get("peers"), p, dt)
+		_remotos(mn.get("foes"), p, dt)
+
+## jogadores online (parceiros ou inimigos) perto da lata
+func _remotos(dct, p: Vector3, dt: float) -> void:
+	if dct == null:
+		return
+	for pid in dct:
+		var e: Dictionary = dct[pid]
+		if e.get("dead", false) or int(e.get("vh", -1)) >= 0:
+			continue
+		var md = e.get("model")
+		if md is Node3D and is_instance_valid(md):
+			_near("p" + str(pid), (md as Node3D).global_position, p, dt)
+
+## posição de cada bot vivo, lida uma vez por quadro de física e repartida por todas as latas: o x/z dos bots só muda
+## no _process (bots.gd), então no mesmo quadro de física toda lata leria o mesmo x/z (o y é lido na hora, nos de perto)
+static var _bf := -1
+static var _bp := PackedVector3Array()
+static var _bj := PackedInt32Array()       # índice do bot em bots.list (a lista só cresce: o índice não muda)
+static func _foto(bt) -> void:
+	var f := Engine.get_physics_frames()
+	if f == _bf:
+		return
+	_bf = f
+	_bp.resize(0)
+	_bj.resize(0)
+	var L: Array = bt.list
+	for j in L.size():
+		var b = L[j]
+		if b.dead:
+			continue
+		_bp.append((b.n as Node3D).global_position)
+		_bj.append(j)
 
 ## nome de cada bot ("b" + número), montado uma vez só
 static var _bids := PackedStringArray()

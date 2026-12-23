@@ -16,6 +16,7 @@ const OPEN := 1.62          # quanto abre (rad)
 const SPEED := 5.5          # velocidade da folha (rad/s)
 ## portas de dentro: desenha as que estão até show_r e larga as que passam de hide_r (distancias.gd PORTA_DENTRO)
 const DIST = preload("res://scripts/distancias.gd")
+const VFX = preload("res://scripts/veh_fx.gd")   # quadrado e material das partículas de poeira (os mesmos das explosões)
 var show_r := 40.0
 var hide_r := 55.0
 const POOL := 192           # portas de dentro desenhadas ao mesmo tempo (no máximo)
@@ -37,10 +38,18 @@ var slot := PackedInt32Array()     # porta de dentro -> posição no desenho de 
 var mm_out: MultiMesh              # todas as portas de entrada
 var mm_in: MultiMesh               # portas de dentro perto do jogador
 var free_slots: Array = []
-var ang := PackedFloat32Array()    # quanto está aberta agora (rad, com sinal)
+var ang := PackedFloat32Array()    # quanto está aberta agora (rad, com sinal); só muda por _set_ang (open_cell junto)
 var tgt := PackedFloat32Array()    # para onde vai (0 = fechada)
 var hp := PackedFloat32Array()
-var broken := PackedByteArray()
+var broken := PackedByteArray()    # só muda em _break (open_cell junto)
+var open_cell := {}                # célula -> quantas portas inteiras com |ang| >= 0,05 (as únicas que o ray_leaf testa)
+var ver := 0                       # sobe a cada colisão de porta ligada/desligada (loot.gd confere de novo o que ela escondia)
+const VER_N := 8
+var ver_at := PackedVector3Array() # centro da porta de cada uma das últimas VER_N mudanças (posição ver % VER_N)
+var ver_r := 0.0                   # maior distância do centro de uma porta a um ponto da colisão dela (caixa ou folha)
+var _vmax := 0.0                   # maior distância do centro da porta a um ponto da caixa de colisão do mapa
+var _rl_seen := {}                 # células já vistas no ray_leaf (reaproveitado a cada chamada)
+var _rmax := 0.0                   # maior distância (no chão) do centro da porta a um ponto da folha (ray_leaf)
 var shapes: Array = []             # caixa de colisão (porta fechada) de cada porta
 var hole_piv: Array = []           # porta com marcas de tiro: nó que gira junto com a folha
 var grid := {}
@@ -61,6 +70,7 @@ var _debris: Array = []
 var m_door: Material
 var m_knob: Material
 var m_hole: StandardMaterial3D
+var _hole_qm: QuadMesh               # quadrado das marcas de bala (o mesmo para todas)
 var _leaf_body: StaticBody3D
 var _leaf_free: Array = []          # colisões de folha livres
 var _leaf_of := {}                  # porta -> colisão da folha aberta
@@ -76,6 +86,7 @@ func aplicar_dist() -> void:
 func setup(world: Node3D, p) -> void:
 	var t0 := Time.get_ticks_msec()
 	player = p
+	ver_at.resize(VER_N)
 	var PERFIL = load("res://scripts/mapa_perfil.gd")
 	m_door = load(PERFIL.mat_porta())
 	m_knob = load(PERFIL.mat_macaneta())
@@ -106,6 +117,7 @@ func setup(world: Node3D, p) -> void:
 		ax[i] = int(a[o + 3])
 		wid[i] = a[o + 4]
 		hs[i] = a[o + 5]
+		_rmax = maxf(_rmax, absf(hs[i]) * wid[i] * 0.5 + wid[i] + 0.06)   # centro -> dobradiça -> ponta da folha
 		outd[i] = int(a[o + 6]) if k > 6 else 0
 		far_idx[i] = -1
 		slot[i] = -1
@@ -119,6 +131,8 @@ func setup(world: Node3D, p) -> void:
 		(grid[c] as Array).append(i)
 		keys[_key(cen[i] + Vector3(0, H * 0.5, 0))] = i
 	_take_over(world, keys)
+	# folha aberta: até _rmax no chão e H de altura; caixa da porta fechada: medida em _take_over
+	ver_r = maxf(_vmax, sqrt(_rmax * _rmax + H * H)) + 0.05
 	_far_build(nfar)
 	_leaf_pool()
 	setup_ms = Time.get_ticks_msec() - t0
@@ -167,6 +181,24 @@ func _draw(id: int) -> void:
 func _cell(p: Vector3) -> Vector2i:
 	return Vector2i(floori(p.x / CELL), floori(p.z / CELL))
 
+## ang[] só muda aqui (e o ray_leaf só olha as células com porta inteira aberta: open_cell)
+func _set_ang(id: int, a: float) -> void:
+	var era := not (absf(ang[id]) < 0.05)
+	ang[id] = a
+	if broken[id]:
+		return
+	var fica := not (absf(ang[id]) < 0.05)       # lido de volta (float32), igual ao teste do ray_leaf
+	if era != fica:
+		_open_n(id, 1 if fica else -1)
+
+func _open_n(id: int, d: int) -> void:
+	var c := _cell(cen[id])
+	var k: int = int(open_cell.get(c, 0)) + d
+	if k > 0:
+		open_cell[c] = k
+	else:
+		open_cell.erase(c)
+
 func _key(v: Vector3) -> Vector3i:
 	return Vector3i(roundi(v.x * 20.0), roundi(v.y * 20.0), roundi(v.z * 20.0))
 
@@ -202,6 +234,8 @@ func _take_over(world: Node3D, keys: Dictionary) -> void:
 					var id = keys.get(_key(col.global_position))
 					if id != null:
 						shapes[id] = col
+						var sc := col.global_transform.basis.get_scale().abs()
+						_vmax = maxf(_vmax, col.global_position.distance_to(cen[id]) + bs.size.length() * 0.5 * maxf(sc.x, maxf(sc.y, sc.z)))
 						col.set_meta("door", id)
 						registered += 1
 
@@ -347,6 +381,13 @@ func _collide(id: int, on: bool) -> void:
 	var cs = shapes[id]
 	if cs and is_instance_valid(cs):
 		(cs as CollisionShape3D).set_deferred("disabled", not on)
+		_ver_sobe(id)
+
+## mais uma colisão de porta ligada/desligada: conta e guarda onde (loot.gd só confere de novo os itens escondidos
+## que esta porta pode estar tampando)
+func _ver_sobe(id: int) -> void:
+	ver_at[ver % VER_N] = cen[id]
+	ver += 1
 
 ## alguém no vão? (a colisão só volta quando estiver livre)
 func _blocked(id: int) -> bool:
@@ -364,7 +405,7 @@ func _animate(id: int, dt: float) -> void:
 	var a: float = ang[id]
 	var t: float = tgt[id]
 	a = move_toward(a, t, SPEED * dt)
-	ang[id] = a
+	_set_ang(id, a)
 	_draw(id)
 	if a == t:
 		moving.erase(id)
@@ -430,6 +471,7 @@ func _leaf_off(id: int) -> void:
 	if cs == null:
 		return
 	_leaf_of.erase(id)
+	_ver_sobe(id)
 	(cs as CollisionShape3D).set_deferred("disabled", true)
 	(cs as CollisionShape3D).remove_meta("door")
 	_leaf_free.append(cs)
@@ -448,6 +490,7 @@ func _leaf_on(id: int) -> void:
 	cs.set_meta("door", id)
 	cs.set_deferred("disabled", false)
 	_leaf_of[id] = cs
+	_ver_sobe(id)
 
 func _leaf_stream() -> void:
 	var p: Vector3 = player.global_position
@@ -483,16 +526,22 @@ func door_of(hit: Dictionary) -> int:
 ## folha de porta ABERTA (ou abrindo) no caminho de um raio: a porta aberta não tem colisão, então o tiro
 ## é testado contra a caixa da folha onde ela está. Devolve {id, t, pos} ou {}.
 func ray_leaf(o: Vector3, d: Vector3, maxd: float) -> Dictionary:
+	if open_cell.is_empty():
+		return {}                                  # nenhuma porta inteira aberta no mapa
 	var best := {}
 	var bt := minf(maxd, 250.0)
-	var seen := {}
+	var seen := _rl_seen
+	seen.clear()
+	# o centro da porta acertada fica a menos de 8|d| + _rmax (no chão) da última amostra antes do acerto: se isso
+	# cabe numa célula, o 3x3 dessa amostra já tem a porta e as amostras depois de bt não acham nada mais perto
+	var extra := 0.0 if CELL * 0.5 * d.length() + _rmax + 0.1 < CELL else CELL
 	var s := 0.0
-	while s <= bt + CELL:
+	while s <= bt + extra:
 		var c := _cell(o + d * s)
 		for dx in range(-1, 2):
 			for dz in range(-1, 2):
 				var cc := c + Vector2i(dx, dz)
-				if seen.has(cc) or not grid.has(cc):
+				if seen.has(cc) or not open_cell.has(cc):
 					continue
 				seen[cc] = true
 				for id in grid[cc]:
@@ -574,9 +623,11 @@ func blast(p: Vector3, R: float, power: float) -> void:
 					hp[id] -= dmg
 					if not is_open(id):
 						open(id, p, true)
-						ang[id] = tgt[id] * 0.6           # o tranco escancara na hora
+						_set_ang(id, tgt[id] * 0.6)       # o tranco escancara na hora
 
 func _break(id: int, dir: Vector3, strong: bool) -> void:
+	if not broken[id] and not (absf(ang[id]) < 0.05):
+		_open_n(id, -1)
 	broken[id] = 1
 	hp[id] = 0.0
 	tgt[id] = 0.0
@@ -646,6 +697,23 @@ func _free_node(nd) -> void:
 	if is_instance_valid(nd):
 		(nd as Node).queue_free()
 
+## lascas e poeira: malha e material iguais em todas, feitos uma vez (antes cada tiro na porta criava material
+## e malha novos; o material compilava no primeiro tiro). Ninguém muda depois de prontos
+static var _lasca_q: BoxMesh
+static var _lasca_m: StandardMaterial3D
+
+static func lasca_mat() -> StandardMaterial3D:
+	if _lasca_m == null:
+		_lasca_m = StandardMaterial3D.new()
+		_lasca_m.albedo_color = Color(0.5, 0.33, 0.19)
+		_lasca_m.roughness = 1.0
+	return _lasca_m
+
+## aquecer.gd: os shaders das lascas e da poeira (partículas desenhadas em multimesh) montados no carregamento
+## (a poeira é o mesmo material das explosões dos veículos: o aquecer junta os repetidos)
+static func aquecer_mats() -> Array:
+	return [[lasca_mat(), true], [VFX.fx_mat(), true]]
+
 func _splinters(p: Vector3, dir: Vector3, amount: int, spd: float) -> void:
 	var ps := CPUParticles3D.new()
 	ps.one_shot = true
@@ -663,13 +731,11 @@ func _splinters(p: Vector3, dir: Vector3, amount: int, spd: float) -> void:
 	ps.angular_velocity_max = 400.0
 	ps.scale_amount_min = 0.5
 	ps.scale_amount_max = 1.3
-	var bm := BoxMesh.new()
-	bm.size = Vector3(0.025, 0.09, 0.012)
-	ps.mesh = bm
-	var mt := StandardMaterial3D.new()
-	mt.albedo_color = Color(0.5, 0.33, 0.19)
-	mt.roughness = 1.0
-	ps.material_override = mt
+	if _lasca_q == null:
+		_lasca_q = BoxMesh.new()
+		_lasca_q.size = Vector3(0.025, 0.09, 0.012)
+	ps.mesh = _lasca_q
+	ps.material_override = lasca_mat()
 	get_tree().current_scene.add_child(ps)
 	ps.global_position = p
 	ps.emitting = true
@@ -690,24 +756,10 @@ func _dust(p: Vector3) -> void:
 	ps.damping_max = 2.0
 	ps.scale_amount_min = 0.8
 	ps.scale_amount_max = 1.6
-	var q := QuadMesh.new()
-	ps.mesh = q
-	var m := StandardMaterial3D.new()
-	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	m.billboard_keep_scale = true      # sem isso (gráficos de celular) o tamanho some e as partículas por nascer viram discos pretos
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.vertex_color_use_as_albedo = true
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	var gt := GradientTexture2D.new()
-	gt.fill = GradientTexture2D.FILL_RADIAL
-	gt.fill_from = Vector2(0.5, 0.5)
-	gt.fill_to = Vector2(1.0, 0.5)
-	var gr := Gradient.new()
-	gr.set_color(0, Color(1, 1, 1, 1))
-	gr.set_color(1, Color(1, 1, 1, 0))
-	gt.gradient = gr
-	m.albedo_texture = gt
-	ps.material_override = m
+	# quadrado 1x1 e material de partícula (billboard com escala, alfa, cor do vértice, sem luz, bola radial branca)
+	# iguais aos das explosões (veh_fx.gd): prontos uma vez e aquecidos no carregamento
+	ps.mesh = VFX.fx_quad()
+	ps.material_override = VFX.fx_mat()
 	var cr := Gradient.new()
 	cr.set_color(0, Color(0.55, 0.47, 0.38, 0.6))
 	cr.set_color(1, Color(0.55, 0.47, 0.38, 0.0))
@@ -741,10 +793,11 @@ func _add_hole(id: int, at: Vector3) -> void:
 		gr.set_color(gr.get_point_count() - 1, Color(0.6, 0.45, 0.3, 0.0))
 		gt.gradient = gr
 		m_hole.albedo_texture = gt
+	if _hole_qm == null:
+		_hole_qm = QuadMesh.new()
+		_hole_qm.size = Vector2(0.07, 0.07)
 	var q := MeshInstance3D.new()
-	var qm := QuadMesh.new()
-	qm.size = Vector2(0.07, 0.07)
-	q.mesh = qm
+	q.mesh = _hole_qm
 	q.material_override = m_hole
 	q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	piv.add_child(q)
@@ -759,6 +812,13 @@ func _sound(p: Vector3, name: String, vol := 0.0) -> void:
 		_sfx[name] = load("res://assets/sfx/portas/%s.ogg" % name)
 	var st: AudioStream = _sfx[name]
 	if st == null:
+		return
+	# longe da câmera do próprio jogador (vivo): o som (até 120 m) não chega nem andando o som inteiro (350 m: folga
+	# até 100 m/s), então nem cria o nó. Morto, espectador ou outra câmera: sempre cria, como antes
+	var vp := get_viewport()
+	var cam := vp.get_camera_3d() if vp != null else null
+	if cam != null and is_instance_valid(player) and cam == player.get("cam") and not player.get("dead") \
+			and cam.global_position.distance_squared_to(p) > 122500.0:
 		return
 	var a := AudioStreamPlayer3D.new()
 	a.stream = st

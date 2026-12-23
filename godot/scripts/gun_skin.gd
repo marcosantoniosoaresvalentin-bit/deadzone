@@ -711,6 +711,11 @@ static func _mira_auto(w: String) -> Array:
 ## começo da partida: desenha cada skin (e a holográfica) uma vez, minúscula, na frente da câmera (meio segundo). Assim o
 ## celular monta os shaders no carregamento, e não na hora em que alguém aparece com ela no meio de uma briga.
 static func warm(host: Node) -> void:
+	# pinturas equipadas pelo jogador: as texturas da tinta eram lidas só na hora de pegar a arma (fica o mesmo material)
+	for w in DZItems.WEAPONS:
+		var sk := equipped(String(w))
+		if sk != "" and is_paint(sk):
+			material(String(w), sk)
 	if not host.is_inside_tree():
 		return
 	var cam := host.get_viewport().get_camera_3d()

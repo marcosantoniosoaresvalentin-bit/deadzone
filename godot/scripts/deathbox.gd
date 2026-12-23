@@ -356,6 +356,7 @@ func _ready() -> void:
 	if _scene == null:
 		_scene = load(MODEL)
 	_beam_mat()
+	_beam_mesh()
 
 func _process_dz(dt: float) -> void:
 	_t -= dt
@@ -408,15 +409,7 @@ func _node(b: Dictionary) -> Node3D:
 		(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	# faixa de luz (só cor, sem luz de verdade: leve no celular)
 	var beam := MeshInstance3D.new()
-	var cy := CylinderMesh.new()
-	cy.top_radius = 0.16
-	cy.bottom_radius = 0.24
-	cy.height = 7.0
-	cy.radial_segments = 12
-	cy.rings = 1
-	cy.cap_top = false
-	cy.cap_bottom = false
-	beam.mesh = cy
+	beam.mesh = _beam_mesh()
 	beam.position.y = 0.6 + 3.5
 	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	beam.material_override = _beam_mat()
@@ -424,6 +417,21 @@ func _node(b: Dictionary) -> Node3D:
 	root.set_meta("beam", beam)
 	beam.visible = not bool(b.get("touched", false))
 	return root
+
+## o cilindro da faixa de luz: o mesmo para todas as caixas (ninguém muda depois de pronto; antes cada caixa que
+## aparecia montava o seu)
+static var _beam_cy: CylinderMesh
+static func _beam_mesh() -> CylinderMesh:
+	if _beam_cy == null:
+		_beam_cy = CylinderMesh.new()
+		_beam_cy.top_radius = 0.16
+		_beam_cy.bottom_radius = 0.24
+		_beam_cy.height = 7.0
+		_beam_cy.radial_segments = 12
+		_beam_cy.rings = 1
+		_beam_cy.cap_top = false
+		_beam_cy.cap_bottom = false
+	return _beam_cy
 
 ## um material só para todas as faixas de luz: criar um shader novo por caixa obrigava o celular a
 ## compilar o shader de novo a cada caixa que aparecia (travada na hora que alguém morria)

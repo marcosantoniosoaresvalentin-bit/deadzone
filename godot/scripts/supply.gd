@@ -394,9 +394,9 @@ func _process_dz(dt: float) -> void:
 				_landed(a)
 		else:
 			_after_land(a, t)
-	for a in drops.duplicate():
-		if a.done:
-			drops.erase(a)
+	for i in range(drops.size() - 1, -1, -1):     # tira os que acabaram (sem copiar a lista a cada quadro)
+		if drops[i].done:
+			drops.remove_at(i)
 
 func _landed(a: Dictionary) -> void:
 	a.landed = true
@@ -417,10 +417,18 @@ func _after_land(a: Dictionary, t: float) -> void:
 	var bx = main.get("boxes")
 	var has := false
 	if bx:
-		for bid in bx.boxes:
-			if (bx.boxes[bid].pos as Vector3).distance_to(a.land) < 3.5 and String(bx.boxes[bid].nm) == "AIRDROP":
-				has = true
-				break
+		var bxs: Dictionary = bx.boxes
+		var b0 = a.get("bid")
+		var b0d = bxs.get(b0) if b0 != null else null
+		if b0d is Dictionary and ((b0d as Dictionary).pos as Vector3).distance_to(a.land) < 3.5 and String((b0d as Dictionary).nm) == "AIRDROP":
+			has = true           # a mesma caixa já achada, conferida com a mesma regra da busca (resposta igual)
+		else:
+			for bid in bxs:
+				var bb: Dictionary = bxs[bid]
+				if (bb.pos as Vector3).distance_to(a.land) < 3.5 and String(bb.nm) == "AIRDROP":
+					has = true
+					a["bid"] = bid
+					break
 	var since: float = preload("res://scripts/banimento.gd").hora_partida() - float(a.land_t)
 	if has:
 		a.seen_box = true

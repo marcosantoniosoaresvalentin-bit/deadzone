@@ -30,8 +30,10 @@ func setup(m, info: Dictionary) -> void:
 	var inf := info.duplicate()
 	inf["m"] = mine                   # "members" = só a minha equipe (espectador, minimapa, resultado)
 	super.setup(m, inf)
-	bots.remote_player = func(id: String): return peers.get(id, foes.get(id, {}))
+	# (o mesmo que peers.get(id, foes.get(id, {})), sem montar um {} a cada chamada)
+	bots.remote_player = func(id: String): return peers[id] if peers.has(id) else (foes[id] if foes.has(id) else {})
 	bots.remote_ids = func(): return peers.keys() + foes.keys()
+	pre_bonecos(all_ids.size() - 1)                  # match_net.gd: os bonecos dos inimigos de verdade também
 
 func is_foe(id: String) -> bool:
 	return int(side.get(id, my_side)) != my_side

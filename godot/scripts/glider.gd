@@ -349,16 +349,20 @@ func _physics_process_dz(dt: float) -> void:
 	if global_position.y < 0.2 and not dead:
 		damage(9999.0)                             # caiu no mar
 
+var _rq: PhysicsRayQueryParameters3D     # a mesma consulta para os 3 raios (só mudam as pontas; o resto é o padrão)
 ## inclinação do chão embaixo das três rodas: x = nariz (para baixo +), y = asa (lado +X para cima +),
 ## z = quanto o corpo sobe/desce para as rodas ficarem encostadas
 func _ground_tilt() -> Vector3:
 	var ss := get_world_3d().direct_space_state
+	if _rq == null:
+		_rq = PhysicsRayQueryParameters3D.new()
+		_rq.exclude = [get_rid()]
 	var h := []
 	for w in WHEELS:
 		var p: Vector3 = global_transform * (w as Vector3)
-		var q := PhysicsRayQueryParameters3D.create(p + Vector3(0, 1.2, 0), p - Vector3(0, 1.6, 0))
-		q.exclude = [get_rid()]
-		var r := ss.intersect_ray(q)
+		_rq.from = p + Vector3(0, 1.2, 0)
+		_rq.to = p - Vector3(0, 1.6, 0)
+		var r := ss.intersect_ray(_rq)
 		h.append(((r.position as Vector3).y if not r.is_empty() else p.y) - global_position.y)
 	var back := (float(h[1]) + float(h[2])) * 0.5
 	var lz: float = (WHEELS[0] as Vector3).z - (WHEELS[1] as Vector3).z

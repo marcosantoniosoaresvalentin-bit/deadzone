@@ -21,6 +21,14 @@ var _ps: Array[CPUParticles3D] = []
 var _light: OmniLight3D
 var _snd: AudioStreamPlayer3D
 var _scorch: Array[MeshInstance3D] = []
+# malhas, materiais e degradês do fogo feitos uma vez só e repartidos por todos os focos (antes cada foco criava os
+# seus, sempre iguais: ~36 texturas, materiais e malhas no quadro em que o molotov cai)
+static var _sc_mesh: PlaneMesh
+static var _sc_mat: StandardMaterial3D
+static var _fl_ramp: Gradient
+static var _fl_quad: QuadMesh
+static var _sm_quad: QuadMesh
+static var _sm_ramp: Gradient
 
 func start(at: Vector3, src: Node) -> void:
 	var space := get_world_3d().direct_space_state
@@ -72,22 +80,8 @@ func start(at: Vector3, src: Node) -> void:
 func _patch(p: Vector3, n: Vector3) -> void:
 	# chão queimado
 	var sc := MeshInstance3D.new()
-	var pm := PlaneMesh.new()
-	pm.size = Vector2(2.6, 2.6)
-	sc.mesh = pm
-	var mt := StandardMaterial3D.new()
-	mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	var gt := GradientTexture2D.new()
-	gt.fill = GradientTexture2D.FILL_RADIAL
-	gt.fill_from = Vector2(0.5, 0.5)
-	gt.fill_to = Vector2(1.0, 0.5)
-	var gr := Gradient.new()
-	gr.set_color(0, Color(0.04, 0.03, 0.02, 0.85))
-	gr.set_color(1, Color(0.05, 0.04, 0.03, 0.0))
-	gt.gradient = gr
-	mt.albedo_texture = gt
-	sc.material_override = mt
+	sc.mesh = _scorch_mesh()
+	sc.material_override = _scorch_mat()      # (desbota por foco em _process: sc.transparency, o material não muda)
 	sc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(sc)
 	var up := n.normalized() if n.length() > 0.5 else Vector3.UP
@@ -125,14 +119,8 @@ func _patch(p: Vector3, n: Vector3) -> void:
 	sm.initial_velocity_max = 1.2
 	sm.scale_amount_min = 0.9
 	sm.scale_amount_max = 1.6
-	var cr := Gradient.new()
-	cr.set_color(0, Color(0.1, 0.09, 0.08, 0.0))
-	cr.set_color(1, Color(0.25, 0.24, 0.23, 0.0))
-	cr.add_point(0.2, Color(0.1, 0.09, 0.08, 0.5))
-	sm.color_ramp = cr
-	var q := _flame_quad()
-	(q.material as StandardMaterial3D).blend_mode = BaseMaterial3D.BLEND_MODE_MIX
-	sm.mesh = q
+	sm.color_ramp = _smoke_ramp()
+	sm.mesh = _smoke_quad()                    # quad próprio da fumaça (mistura normal; o da chama soma a luz)
 	add_child(sm)
 	sm.global_position = p + Vector3(0, 1.0, 0)
 	_ps.append(sm)
@@ -213,22 +201,72 @@ static func flame(parent: Node3D, at: Vector3, k: float) -> Node3D:
 		n.add_child(l)
 	return n
 
+## (repartidos: ninguém pode mudar esses recursos depois de prontos)
 static func _flame_ramp() -> Gradient:
-	var g := Gradient.new()
-	g.set_color(0, Color(1.0, 0.95, 0.6, 0.95))
-	g.set_color(1, Color(0.6, 0.1, 0.02, 0.0))
-	g.add_point(0.3, Color(1.0, 0.65, 0.15, 0.9))
-	g.add_point(0.7, Color(0.9, 0.3, 0.05, 0.55))
-	return g
+	if _fl_ramp == null:
+		var g := Gradient.new()
+		g.set_color(0, Color(1.0, 0.95, 0.6, 0.95))
+		g.set_color(1, Color(0.6, 0.1, 0.02, 0.0))
+		g.add_point(0.3, Color(1.0, 0.65, 0.15, 0.9))
+		g.add_point(0.7, Color(0.9, 0.3, 0.05, 0.55))
+		_fl_ramp = g
+	return _fl_ramp
 
 static func _flame_quad() -> QuadMesh:
+	if _fl_quad == null:
+		_fl_quad = _quad_novo(BaseMaterial3D.BLEND_MODE_ADD)
+	return _fl_quad
+
+static func _smoke_quad() -> QuadMesh:
+	if _sm_quad == null:
+		_sm_quad = _quad_novo(BaseMaterial3D.BLEND_MODE_MIX)
+	return _sm_quad
+
+static func _smoke_ramp() -> Gradient:
+	if _sm_ramp == null:
+		var cr := Gradient.new()
+		cr.set_color(0, Color(0.1, 0.09, 0.08, 0.0))
+		cr.set_color(1, Color(0.25, 0.24, 0.23, 0.0))
+		cr.add_point(0.2, Color(0.1, 0.09, 0.08, 0.5))
+		_sm_ramp = cr
+	return _sm_ramp
+
+static func _scorch_mesh() -> PlaneMesh:
+	if _sc_mesh == null:
+		_sc_mesh = PlaneMesh.new()
+		_sc_mesh.size = Vector2(2.6, 2.6)
+	return _sc_mesh
+
+static func _scorch_mat() -> StandardMaterial3D:
+	if _sc_mat == null:
+		var mt := StandardMaterial3D.new()
+		mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		var gt := GradientTexture2D.new()
+		gt.fill = GradientTexture2D.FILL_RADIAL
+		gt.fill_from = Vector2(0.5, 0.5)
+		gt.fill_to = Vector2(1.0, 0.5)
+		var gr := Gradient.new()
+		gr.set_color(0, Color(0.04, 0.03, 0.02, 0.85))
+		gr.set_color(1, Color(0.05, 0.04, 0.03, 0.0))
+		gt.gradient = gr
+		mt.albedo_texture = gt
+		_sc_mat = mt
+	return _sc_mat
+
+## para o aquecer.gd montar no carregamento: chama e fumaça (partículas) e o chão queimado
+static func aquecer_mats() -> Array:
+	return [[_flame_quad().material, true], [_smoke_quad().material, true], _scorch_mat()]
+
+## quad de partícula com o degradê redondo (chama: soma a luz; fumaça: mistura normal)
+static func _quad_novo(blend: BaseMaterial3D.BlendMode) -> QuadMesh:
 	var q := QuadMesh.new()
 	q.size = Vector2(1, 1)
 	var m := StandardMaterial3D.new()
 	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	m.billboard_keep_scale = true
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.blend_mode = blend
 	m.vertex_color_use_as_albedo = true
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	var gt := GradientTexture2D.new()

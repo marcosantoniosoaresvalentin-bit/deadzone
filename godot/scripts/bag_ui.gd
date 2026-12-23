@@ -157,13 +157,24 @@ func _layout() -> void:
 func _inv():
 	return player.inv
 
+## lista do chão guardada só durante o desenho da mochila (o rótulo da aba e a lista do listc, desenhados um logo
+## depois do outro no mesmo quadro, usam a mesma; antes cada um varria o chão de novo, com um raio por item)
+var _gm: Array = []
+var _gm_f := -1
+var _gm_on := false
 func _ground() -> Array:
+	var f := Engine.get_process_frames()
+	if _gm_f == f:
+		return _gm
 	if player.loot == null:
 		return []
 	# itens das caixas de loot perto entram junto com os do chão (pegar = tirar da caixa)
 	var L: Array = player.loot.nearby(player.global_position, 3.0)
 	if _boxes():
 		L.append_array(_boxes().items_near(player.global_position, 3.0))
+	if _gm_on:
+		_gm = L
+		_gm_f = f
 	return L
 
 ## linhas da aba aberta: {k, n, i (pilha) | id (chão)}
@@ -690,8 +701,9 @@ func _same(a: Dictionary, b: Dictionary) -> bool:
 func _flash_rect(r: Rect2, ok: bool) -> void:
 	_flash.append({"r": r, "t": Time.get_ticks_msec(), "ok": ok})
 
-func _clamp_scroll() -> void:
-	var total := _entries().size() * ROW
+## n = quantas linhas a aba tem (-1 = conta agora)
+func _clamp_scroll(n := -1) -> void:
+	var total := (n if n >= 0 else _entries().size()) * ROW
 	scroll = clampf(scroll, 0.0, maxf(0.0, total - r_list.size.y))
 
 # ---------------- todo quadro ----------------
@@ -704,6 +716,7 @@ func _process_dz(dt: float) -> void:
 		visible = false
 		_closing = false
 		return
+	var ne := _entries().size()          # linhas da aba: nada daqui até o fim mexe na mochila, no chão nem na aba
 	# segurou parado: começa a arrastar
 	if _act >= 0 and _t.mode == "" and not (_t.src as Dictionary).is_empty() and Time.get_ticks_msec() - int(_t.t0) > HOLD * 1000.0:
 		_start_drag(_t.last)
@@ -715,14 +728,14 @@ func _process_dz(dt: float) -> void:
 				scroll -= 420.0 * dt
 			elif dp.y > r_list.end.y - 34.0 and dp.y < r_list.end.y + 40.0:
 				scroll += 420.0 * dt
-			_clamp_scroll()
+			_clamp_scroll(ne)
 			drag.tgt = _target(dp)
 			drag.ok = _drop_ok(drag.src, drag.tgt)
 	# rolagem continua um pouco depois de soltar
 	if _act < 0 and absf(_vel) > 5.0:
 		scroll += _vel * dt
 		_vel = move_toward(_vel, 0.0, dt * 2600.0)
-		_clamp_scroll()
+		_clamp_scroll(ne)
 	if not _sel_valid():
 		sel = {}
 		if not qty.is_empty() and drag.is_empty():
@@ -731,8 +744,9 @@ func _process_dz(dt: float) -> void:
 		qty.max = mini(int(qty.max), maxi(1, _count_of(sel) - (1 if qty.mode == "split" else 0)))
 		qty.n = clampi(int(qty.n), int(qty.min), int(qty.max))
 	var now := Time.get_ticks_msec()
-	_flash = _flash.filter(func(f): return now - int(f.t) < 520)
-	_clamp_scroll()
+	if not _flash.is_empty():
+		_flash = _flash.filter(func(f): return now - int(f.t) < 520)     # sem aviso na tela: nada a tirar
+	_clamp_scroll(ne)
 	var off := (1.0 - _ease(anim)) * 120.0
 	position.x = off
 	modulate.a = clampf(anim * 1.4, 0.0, 1.0)
@@ -986,6 +1000,7 @@ func _draw_tabs() -> void:
 func _draw_list() -> void:
 	var ci: CanvasItem = listc
 	var E := _entries()
+	_gm_f = -1                           # a lista do chão guardada no desenho da mochila vale só até aqui
 	var w := r_list.size.x
 	if E.is_empty():
 		_text(ci, Vector2(0, 40), "Nada aqui" if tab == 0 else "Nada no chão perto", 14, DIM, false, w, HORIZONTAL_ALIGNMENT_CENTER)
@@ -1236,5 +1251,7 @@ func _process(dt: float) -> void:
 
 func _draw() -> void:
 	var t0 := Time.get_ticks_usec()
+	_gm_on = true
 	_draw_dz()
+	_gm_on = false
 	preload("res://scripts/perf.gd").add("mochila desenho", t0)

@@ -641,6 +641,21 @@ func enemies_left() -> int:
 		n += mnet.foe_teams_alive()
 	return n
 
+## mesma resposta de enemies_left() > 0 (todo quadro): para no 1º bot inimigo de pé, sem montar dicionário
+func _has_enemies() -> bool:
+	var n := 0
+	if bots.team_size > 1:
+		for o in bots.list:
+			if not o.dead and o.team != 0:
+				return true
+	else:
+		n = bots.alive
+		if n > 0:
+			return true
+	if mnet and mnet.has_method("foe_teams_alive"):
+		n += mnet.foe_teams_alive()
+	return n > 0
+
 ## altura do chão num ponto sem contar o próprio jogador (world.ground() bate em tudo, até nele)
 func _chao_livre(x: float, z: float) -> float:
 	var q := PhysicsRayQueryParameters3D.create(Vector3(x, 400.0, z), Vector3(x, -30.0, z))
@@ -790,8 +805,7 @@ func _match_tick(dt: float) -> void:
 		else:
 			_drv_p = Vector3.INF
 		# vitória: só você (ou sua equipe) sobrou (depois que todos já saíram do avião)
-		var enemies: int = enemies_left()
-		if enemies <= 0 and player.air != DZPlayer.Air.PLANE and not player.downed:
+		if player.air != DZPlayer.Air.PLANE and not player.downed and not _has_enemies():
 			_vic_t += dt
 			if _vic_t > 1.2:
 				_end(true)
@@ -800,10 +814,16 @@ func _match_tick(dt: float) -> void:
 		_spec_tick(dt)
 		if not team_alive():
 			_end(false)
-		elif enemies_left() <= 0:
+		elif not _has_enemies():
 			_vic_t += dt
 			if _vic_t > 1.2:
 				_end(true)
+
+## bots parceiros (time 0) na mesma ordem de bots.list: o time não muda depois de montar a lista (bots._make_teams /
+## _cs_teams), então só refaz quando a lista muda (o HUD chama revive_target todo quadro)
+var _rt_src: Array = []
+var _rt_n := -1
+var _rt_mates: Array = []
 
 ## parceiro caído perto o bastante para reanimar
 func revive_target():
@@ -815,8 +835,13 @@ func revive_target():
 		var rid: String = mnet.downed_near(player.global_position, bd)
 		if rid != "":
 			return {"rid": rid, "rev_p": 0.0}
-	for b in bots.list:
-		if b.team == 0 and not b.dead and b.st == "down":
+	var bl: Array = bots.list
+	if not is_same(bl, _rt_src) or bl.size() != _rt_n:
+		_rt_src = bl
+		_rt_n = bl.size()
+		_rt_mates = bl.filter(func(o): return o.team == 0)
+	for b in _rt_mates:
+		if not b.dead and b.st == "down":
 			var d: float = (b.n as Node3D).global_position.distance_to(player.global_position)
 			if d < bd:
 				bd = d
@@ -1308,7 +1333,7 @@ var _park_later := Callable()
 func park() -> void:
 	if parked:
 		return
-	_pv_salvar()                               # (se o jogo fechar com ela guardada, ainda dá para voltar)
+	_pv_salvar(true)                           # (se o jogo fechar com ela guardada, ainda dá para voltar)
 	_park_unix = Time.get_unix_time_from_system()
 	parked = true
 	_park_cam = get_viewport().get_camera_3d()
@@ -1386,8 +1411,9 @@ func drop_parked() -> void:
 
 # ---------------- volta para a partida (partida_viva.gd) ----------------
 ## a partida online é guardada no celular (a cada 2 s, ao ir para o fundo e ao ser guardada na memória): se o jogo
-## fechar no meio, o saguão oferece CONTINUAR (net_ui.gd offer)
-func _pv_salvar() -> void:
+## fechar no meio, o saguão oferece CONTINUAR (net_ui.gd offer). agora = grava já (fundo, fechar, guardar na
+## memória); a de 2 em 2 s vai para o disco noutra linha (partida_viva.gd salvar)
+func _pv_salvar(agora := false) -> void:
 	if minfo.is_empty() or cs or training or ended or parked or player == null or player.dead or mnet == null:
 		return
 	var d := {"mi": minfo, "aviao": player.air == DZPlayer.Air.PLANE, "ar": int(player.air), "yaw": snappedf(player.yaw, 0.01),
@@ -1400,12 +1426,16 @@ func _pv_salvar() -> void:
 		var p := player.global_position
 		d["p"] = [snappedf(p.x, 0.01), snappedf(p.y, 0.01), snappedf(p.z, 0.01)]
 		d["veh"] = player.veh != null
-	PV.salvar(d)
+	PV.salvar(d, agora)
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_CLOSE_REQUEST:
 		if is_inside_tree() and mnet != null and not cs:
-			_pv_salvar()
+			_pv_salvar(true)
+		PV.esperar()                               # a de 2 em 2 s que ainda estava indo termina antes do fundo
+
+func _exit_tree() -> void:
+	PV.esperar()                                   # gravação da partida ainda indo para o disco: termina antes de sair
 
 ## entrou de novo numa partida que tinha fechado no meio: sai do avião sem saltar (ele segue o voo com os bots) e fica
 ## onde estava, com tudo o que tinha (vida, caído, armas, munição, itens, capacete, colete, mochila e os números).

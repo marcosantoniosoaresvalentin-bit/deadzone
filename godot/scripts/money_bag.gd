@@ -8,6 +8,7 @@ const SCALE := 0.78
 static var _mats := {}
 static var _scene: PackedScene      # guardado: sem isso o modelo era lido do disco de novo a cada saco (travada)
 static var _texs := {}
+static var _res := {}               # quadrados e rampas de cor iguais em todos os sacos (ninguém muda depois de prontos)
 
 static func warm() -> void:
 	if _scene == null:
@@ -34,6 +35,25 @@ static func _soft_tex(ring: bool) -> GradientTexture2D:
 	gt.gradient = gr
 	_texs[ring] = gt
 	return gt
+
+## quadrado do tamanho pedido: o mesmo para todos os sacos (antes cada saco que aparecia montava os seus)
+static func _quad(sz: Vector2) -> QuadMesh:
+	var q: QuadMesh = _res.get(sz)
+	if q == null:
+		q = QuadMesh.new()
+		q.size = sz
+		_res[sz] = q
+	return q
+
+## rampa de cor das partículas: a mesma para todos os sacos
+static func _ramp(key: String, offs: PackedFloat32Array, cols: PackedColorArray) -> Gradient:
+	var g: Gradient = _res.get(key)
+	if g == null:
+		g = Gradient.new()
+		g.offsets = offs
+		g.colors = cols
+		_res[key] = g
+	return g
 
 static func _add_mat(key: String, col: Color, tex: Texture2D, billboard: int) -> StandardMaterial3D:
 	if _mats.has(key):
@@ -63,18 +83,14 @@ func _ready() -> void:
 			(mi as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# anel dourado no chão
 	var ring := MeshInstance3D.new()
-	var q := QuadMesh.new()
-	q.size = Vector2(1.5, 1.5)
-	ring.mesh = q
+	ring.mesh = _quad(Vector2(1.5, 1.5))
 	ring.rotation.x = -PI * 0.5
 	ring.position.y = 0.02
 	ring.material_override = _add_mat("anel", Color(1.0, 0.78, 0.2, 0.85), _soft_tex(true), BaseMaterial3D.BILLBOARD_DISABLED)
 	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(ring)
 	var glow := MeshInstance3D.new()
-	var q2 := QuadMesh.new()
-	q2.size = Vector2(1.2, 1.2)
-	glow.mesh = q2
+	glow.mesh = _quad(Vector2(1.2, 1.2))
 	glow.rotation.x = -PI * 0.5
 	glow.position.y = 0.015
 	glow.material_override = _add_mat("brilho", Color(1.0, 0.72, 0.15, 0.35), _soft_tex(false), BaseMaterial3D.BILLBOARD_DISABLED)
@@ -99,14 +115,10 @@ func _ready() -> void:
 	dust.gravity = Vector3(0, 0.08, 0)
 	dust.scale_amount_min = 0.025
 	dust.scale_amount_max = 0.06
-	var dq := QuadMesh.new()
-	dq.size = Vector2(1, 1)
-	dust.mesh = dq
+	dust.mesh = _quad(Vector2(1, 1))
 	dust.material_override = _add_mat("po", Color(1.0, 0.85, 0.35, 1.0), _soft_tex(false), BaseMaterial3D.BILLBOARD_PARTICLES)
-	var cr := Gradient.new()
-	cr.offsets = PackedFloat32Array([0.0, 0.2, 0.75, 1.0])
-	cr.colors = PackedColorArray([Color(1, 0.9, 0.5, 0), Color(1, 0.88, 0.45, 1), Color(1, 0.75, 0.25, 0.8), Color(1, 0.7, 0.2, 0)])
-	dust.color_ramp = cr
+	dust.color_ramp = _ramp("po", PackedFloat32Array([0.0, 0.2, 0.75, 1.0]),
+			PackedColorArray([Color(1, 0.9, 0.5, 0), Color(1, 0.88, 0.45, 1), Color(1, 0.75, 0.25, 0.8), Color(1, 0.7, 0.2, 0)]))
 	dust.position.y = 0.05
 	add_child(dust)
 	# brilhinhos piscando (quadradinhos de luz em volta, como na imagem)
@@ -122,30 +134,27 @@ func _ready() -> void:
 	sp.gravity = Vector3.ZERO
 	sp.scale_amount_min = 0.05
 	sp.scale_amount_max = 0.09
-	var sq := QuadMesh.new()
-	sq.size = Vector2(1, 1)
-	sp.mesh = sq
+	sp.mesh = _quad(Vector2(1, 1))
 	sp.material_override = _add_mat("brilhinho", Color(1.0, 0.95, 0.6, 1.0), null, BaseMaterial3D.BILLBOARD_PARTICLES)
-	var cr2 := Gradient.new()
-	cr2.offsets = PackedFloat32Array([0.0, 0.5, 1.0])
-	cr2.colors = PackedColorArray([Color(1, 1, 1, 0), Color(1, 0.95, 0.6, 1), Color(1, 1, 1, 0)])
-	sp.color_ramp = cr2
+	sp.color_ramp = _ramp("brilhinho", PackedFloat32Array([0.0, 0.5, 1.0]),
+			PackedColorArray([Color(1, 1, 1, 0), Color(1, 0.95, 0.6, 1), Color(1, 1, 1, 0)]))
 	sp.position.y = 0.35
 	add_child(sp)
 	# raios de luz fracos subindo
 	for i in 3:
 		var ray := MeshInstance3D.new()
-		var rq := QuadMesh.new()
-		rq.size = Vector2(0.16 + 0.06 * i, 1.6)
-		ray.mesh = rq
+		ray.mesh = _quad(Vector2(0.16 + 0.06 * i, 1.6))
 		ray.position = Vector3(-0.22 + 0.22 * i, 0.85, -0.05 + 0.08 * (i % 2))
-		var gt := GradientTexture2D.new()
-		gt.fill_from = Vector2(0.5, 1.0)
-		gt.fill_to = Vector2(0.5, 0.0)
-		var gr := Gradient.new()
-		gr.offsets = PackedFloat32Array([0.0, 0.25, 1.0])
-		gr.colors = PackedColorArray([Color(1, 1, 1, 0), Color(1, 1, 1, 0.9), Color(1, 1, 1, 0)])
-		gt.gradient = gr
+		# a textura do raio só serve para montar o material (o primeiro saco); depois o material guardado já tem a sua
+		var gt: GradientTexture2D = null
+		if not _mats.has("raio"):
+			gt = GradientTexture2D.new()
+			gt.fill_from = Vector2(0.5, 1.0)
+			gt.fill_to = Vector2(0.5, 0.0)
+			var gr := Gradient.new()
+			gr.offsets = PackedFloat32Array([0.0, 0.25, 1.0])
+			gr.colors = PackedColorArray([Color(1, 1, 1, 0), Color(1, 1, 1, 0.9), Color(1, 1, 1, 0)])
+			gt.gradient = gr
 		ray.material_override = _add_mat("raio", Color(1.0, 0.8, 0.3, 0.22), gt, BaseMaterial3D.BILLBOARD_FIXED_Y)
 		ray.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(ray)

@@ -127,8 +127,12 @@ func _extras() -> Array:
 					out.append(me.surface_get_material(i))
 	out.append_array(load("res://scripts/gun.gd").aquecer_mats())
 	out.append_array(load("res://scripts/nade.gd").aquecer_mats())     # miolo e rolos da fumaça
+	out.append_array(load("res://scripts/fire.gd").aquecer_mats())     # fogo do molotov e do isqueiro
+	out.append_array(load("res://scripts/veh_fx.gd").aquecer_mats())   # explosão, fogo, fumaça e lataria queimada dos veículos (o pó da porta é o mesmo shader)
 	out.append(load("res://scripts/deathbox.gd")._beam_mat())
-	out.append_array(load("res://scripts/chaveiros.gd").aquecer_mats())   # chaveiros nas mochilas (os de todo mundo)
+	out.append_array(load("res://scripts/doors.gd").aquecer_mats())   # lascas da porta (o pó é o mesmo material do veh_fx)
+	out.append_array(load("res://scripts/chav_fis.gd").aquecer_mats())    # chaveiros nas mochilas (os de todo mundo; as malhas ficam guardadas)
+	out.append_array(load("res://scripts/mochila_fis.gd").aquecer_mats()) # fitas da mochila nas costas (desenhadas dos dois lados)
 	out.append_array(load("res://scripts/asa.gd").aquecer_mats())         # tecido da asa de planar e a poeira do pouso
 	# skins dos veículos do jogador (a primeira vez que ele entrava no veículo) e o avião do airdrop com a pintura original
 	if main.get("vehicles") != null:
