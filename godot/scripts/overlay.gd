@@ -93,6 +93,7 @@ const PW := 124.0
 const PH := 34.0
 var _cena: Node = null
 var _na_partida := false
+var _cobre := false        # partida: tela cheia aberta (loja, tela final, espectador): o marcador procura um vão
 var _ligado := false
 var _sujo_ms := 0
 var _passes := 0
@@ -134,12 +135,31 @@ func _olha_lugar() -> void:
 	var cs := get_tree().current_scene
 	if cs != _cena:
 		_cena = cs
+		# partida: o marcador fica no lugar dele (à direita da bússola). Na ilha de espera o relógio grande fica em
+		# cima no meio: lá ele procura um vão como nas telas do saguão
 		_na_partida = cs != null and String(cs.scene_file_path).ends_with("Match.tscn")
 		_liga(not _na_partida)
 		_pos_padrao()
+		_cobre = false
 		_sujo_ms = Time.get_ticks_msec()
 		_passes = 0 if _na_partida else 2
-	if _na_partida or not pill.visible:
+	if _na_partida:
+		# só olha se o HUD sumiu ou se abriu uma tela cheia por cima dele (loja, tela final, espectador):
+		# aí procura um vão como nas telas do saguão (3 contas e para); fechou, volta para o lugar de sempre
+		var h = cs.get("hud") if cs != null else null
+		var cobre := false
+		if h is CanvasLayer and is_instance_valid(h):         # (DZHud é uma CanvasLayer)
+			var md = (h as CanvasLayer).get("modal")
+			cobre = not (h as CanvasLayer).visible or (md is CanvasItem and is_instance_valid(md) and (md as CanvasItem).is_visible_in_tree())
+		if cobre != _cobre:
+			_cobre = cobre
+			_sujo_ms = Time.get_ticks_msec()
+			_passes = 3 if cobre else 0
+			if not cobre:
+				_pos_padrao()
+		if not _cobre:
+			return
+	if not pill.visible:
 		return
 	var vs := get_viewport().get_visible_rect().size
 	if vs != _vp_ult:
@@ -147,12 +167,19 @@ func _olha_lugar() -> void:
 		_sujo_ms = Time.get_ticks_msec()
 		_passes = 2
 	# 0,3 s depois da última mudança (a tela já montou) e de novo aos 0,9 s (telas que entram deslizando)
-	if _passes > 0 and Time.get_ticks_msec() - _sujo_ms >= (300 if _passes == 2 else 900):
+	if _passes > 0 and Time.get_ticks_msec() - _sujo_ms >= _espera_passe():
 		_passes -= 1
 		var t0 := Time.get_ticks_usec()
 		_arruma(vs)
 		ult_us = Time.get_ticks_usec() - t0
 		n_arruma += 1
+
+## quando fazer a próxima conta (ms depois da mudança): telas do saguão aos 0,3 e 0,9 s; tela cheia na partida
+## aos 0,3, 0,9 e 2 s (a tela final entra devagar)
+func _espera_passe() -> int:
+	if _na_partida:
+		return [2000, 900, 300][clampi(_passes - 1, 0, 2)]
+	return 300 if _passes >= 2 else 900
 
 func _arruma(vs: Vector2) -> void:
 	var top := 6.0 + _safe_top()
@@ -224,27 +251,29 @@ func _vao(vs: Vector2, top: float) -> float:
 			x0 = maxf(x0, (ocup[i] as Vector2).y)
 	return melhor
 
-func _junta(n: Node, cam: int, alfa: float, faixa: Rect2, vs: Vector2, itens: Array, capa: Array, ordem: Array) -> void:
+## prof: quantos nós 3D já entrou (até 2)
+func _junta(n: Node, cam: int, alfa: float, faixa: Rect2, vs: Vector2, itens: Array, capa: Array, ordem: Array, prof := 0) -> void:
 	for ch in n.get_children():
-		_junta_um(ch, cam, alfa, faixa, vs, itens, capa, ordem)
+		_junta_um(ch, cam, alfa, faixa, vs, itens, capa, ordem, prof)
 
-func _junta_um(ch: Node, cam: int, alfa: float, faixa: Rect2, vs: Vector2, itens: Array, capa: Array, ordem: Array) -> void:
-	if ch == self or ch is Window:
-		return
+func _junta_um(ch: Node, cam: int, alfa: float, faixa: Rect2, vs: Vector2, itens: Array, capa: Array, ordem: Array, prof := 0) -> void:
+	if ch == self or ch is Viewport:
+		return                           # janela ou SubViewport (o que tem dentro não fica na tela como está)
 	if ch is Node3D:
-		# cena 3D (o saguão é um Node3D): as telas ficam penduradas nela (CanvasLayer/Control);
-		# olha só os filhos diretos que não são 3D, sem descer no mundo 3D (personagem, cenário)
-		for g in ch.get_children():
-			if not g is Node3D:
-				_junta_um(g, cam, alfa, faixa, vs, itens, capa, ordem)
+		# cena 3D (saguão e partida são Node3D): as telas ficam penduradas nela (CanvasLayer/Control) ou num
+		# filho 3D dela (a loja do Contra Squad fica dentro do nó do modo, a lojinha do mapa dentro do nó das
+		# lojinhas): entra só 2 nós 3D, sem descer no mundo 3D (personagem, cenário, bots)
+		if prof >= 2:
+			return
+		_junta(ch, cam, alfa, faixa, vs, itens, capa, ordem, prof + 1)
 		return
 	if ch is CanvasLayer:
 		if (ch as CanvasLayer).visible:
-			_junta(ch, (ch as CanvasLayer).layer, 1.0, faixa, vs, itens, capa, ordem)
+			_junta(ch, (ch as CanvasLayer).layer, 1.0, faixa, vs, itens, capa, ordem, prof)
 		return
 	if not ch is CanvasItem:
 		if ch.get_child_count() > 0:
-			_junta(ch, cam, alfa, faixa, vs, itens, capa, ordem)
+			_junta(ch, cam, alfa, faixa, vs, itens, capa, ordem, prof)
 		return
 	var ci := ch as CanvasItem
 	if not ci.visible:
@@ -267,7 +296,7 @@ func _junta_um(ch: Node, cam: int, alfa: float, faixa: Rect2, vs: Vector2, itens
 			if rr.size.x > 0.0 and rr.intersects(faixa):
 				itens.append([cam, ordem[0], rr])
 	if ch.get_child_count() > 0:
-		_junta(ch, cam, a, faixa, vs, itens, capa, ordem)
+		_junta(ch, cam, a, faixa, vs, itens, capa, ordem, prof)
 
 ## o pedaço do controle que "ocupa" a faixa (texto de verdade nos rótulos; caixas pequenas inteiras)
 func _ocupa(c: Control, r: Rect2, vs: Vector2) -> Rect2:
@@ -289,6 +318,8 @@ func _ocupa(c: Control, r: Rect2, vs: Vector2) -> Rect2:
 		elif l.horizontal_alignment == HORIZONTAL_ALIGNMENT_RIGHT:
 			x = r.end.x - w
 		return Rect2(x, r.position.y, w, r.size.y)
+	if c.has_meta("ocupa"):
+		return r                         # desenho próprio (placa do relógio da ilha): marcado pela tela
 	if r.size.x > vs.x * 0.5:
 		return Rect2()                   # faixas e fundos largos: o marcador pode ficar por cima
 	if c is BaseButton or c is LineEdit or c is Range or c is RichTextLabel:

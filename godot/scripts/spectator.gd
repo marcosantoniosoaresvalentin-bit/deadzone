@@ -600,10 +600,10 @@ func _build() -> void:
 	var hdr := _panel(root, Vector2.ZERO, Vector2(380, 60), INK, RED, -0.25)
 	_corner(hdr, 0, 0, Vector2(sf.x + 8, sf.y))
 	DZUI.icon(hdr, "eye", Vector2(18, 13), 34, Color.WHITE)
-	DZUI.label(hdr, "MODO ESPECTADOR", Vector2(64, 2), 25, Color.WHITE, true)
-	var al := DZUI.label(hdr, "Assistindo:", Vector2(64, 32), 16, GREY)
+	DZUI.label(hdr, "MODO ESPECTADOR", Vector2(64, 1), 25, Color.WHITE, true)
+	var al := DZUI.label(hdr, "Assistindo:", Vector2(64, 35), 16, GREY)      # (um respiro embaixo do título)
 	al.size = Vector2(90, 22)
-	_hdr_name = DZUI.label(hdr, "", Vector2(152, 31), 17, GOLD, false, true)
+	_hdr_name = DZUI.label(hdr, "", Vector2(152, 34), 17, GOLD, false, true)
 	_hdr_name.clip_text = true
 	_hdr_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_hdr_name.size = Vector2(210, 22)

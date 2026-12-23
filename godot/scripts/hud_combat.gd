@@ -1986,6 +1986,22 @@ func _draw_status(vs: Vector2, c: Vector2) -> void:
 		hpk = clampf(player.down_hp / 100.0, 0.0, 1.0)      # caído: a barra vermelha é o sangramento
 		hcol = Color(0.85, 0.12, 0.1)
 	_cv.draw_rect(Rect2(p, Vector2(w * hpk, 10)), hcol)
+	# caído: faixa CAÍDO embaixo do meio da tela (mesmo estilo do painel do veículo), com o sangramento embaixo do texto
+	if player.downed and not player.dead:
+		var dtx: String = Game.t("Caído").to_upper()
+		var dft: Font = Game.font_title if Game.font_title else font
+		var dtw: float = dft.get_string_size(dtx, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x
+		var dbw: float = maxf(190.0, dtw + 70.0)
+		var dr := Rect2(c.x - dbw * 0.5, c.y + 56.0, dbw, 42.0)
+		var ch := 9.0
+		_cv.draw_colored_polygon(PackedVector2Array([dr.position + Vector2(ch, 0), Vector2(dr.end.x, dr.position.y),
+			Vector2(dr.end.x, dr.end.y - ch), Vector2(dr.end.x - ch, dr.end.y), Vector2(dr.position.x, dr.end.y),
+			Vector2(dr.position.x, dr.position.y + ch)]), Color(0.035, 0.045, 0.06, 0.62))
+		_cv.draw_rect(Rect2(dr.position.x, dr.position.y + ch, 4.0, dr.size.y - ch), Color(0.92, 0.2, 0.15))
+		_cv.draw_string(dft, Vector2(dr.position.x, dr.position.y + 28.0), dtx, HORIZONTAL_ALIGNMENT_CENTER, dbw, 24, Color(1.0, 0.45, 0.4))
+		var dk: float = clampf(player.down_hp / 100.0, 0.0, 1.0)
+		_cv.draw_rect(Rect2(dr.position.x + 14.0, dr.end.y - 7.0, dbw - 28.0, 3.0), Color(1, 1, 1, 0.15))
+		_cv.draw_rect(Rect2(dr.position.x + 14.0, dr.end.y - 7.0, (dbw - 28.0) * dk, 3.0), Color(0.92, 0.2, 0.15))
 	# reanimando alguém ou sendo reanimado: barra de progresso
 	var rk := 0.0
 	var mn: Node = player.get_parent()

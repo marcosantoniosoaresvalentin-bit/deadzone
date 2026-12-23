@@ -334,6 +334,8 @@ func _draw_mini() -> void:
 		_clip_circle(r, ctr + Vector2(zn.center.x - p.x, zn.center.y - p.z) * k, float(zn.radius) * k, Color(0.3, 0.62, 1.0, 0.95), 2.5)
 		var nc: Vector2 = zn.next_center()
 		_clip_circle(r, ctr + Vector2(nc.x - p.x, nc.y - p.z) * k, zn.next_radius() * k, Color(1, 1, 1, 0.9), 1.5)
+	# caminho do avião (no avião e na queda)
+	_draw_route(_ci, func(x: float, z: float) -> Vector2: return ctr + Vector2(x - p.x, z - p.z) * k, r.grow(-2.0), 9.0)
 	# lojinhas (carrinho) que estão dentro do minimapa
 	var rin := r.grow(-9.0)
 	for sp in _shop_pts():
@@ -728,6 +730,8 @@ func _draw_big_dyn() -> void:
 		big_dyn.draw_arc(to.call(zn.center.x, zn.center.y), float(zn.radius) * k, 0, TAU, 128, Color(0.3, 0.62, 1.0, 0.95), 2.5, true)
 		var nc: Vector2 = zn.next_center()
 		big_dyn.draw_arc(to.call(nc.x, nc.y), zn.next_radius() * k, 0, TAU, 128, Color(1, 1, 1, 0.9), 1.5, true)
+	# caminho do avião (no avião e na queda)
+	_draw_route(big_dyn, to, r, 15.0)
 	# lojinhas
 	for sp in _shop_pts():
 		var qs: Vector2 = to.call(sp.x, sp.z)
@@ -761,6 +765,55 @@ func _draw_big_dyn() -> void:
 	big_dyn.draw_colored_polygon(pts, YEL)
 	big_dyn.draw_polyline(pts + PackedVector2Array([pts[0]]), Color(0, 0, 0, 0.8), 1.5, true)
 	big_dyn.draw_rect(r, Color(1, 1, 1, 0.5), false, 2.0)
+
+## caminho do avião: tracejado do começo ao fim (o que ele já passou fica apagado) e, depois do salto, o aviãozinho
+## onde ele está. Aparece enquanto o jogador está no avião ou caindo; pôs o pé no chão, some
+func _draw_route(ci: CanvasItem, to: Callable, r: Rect2, s: float) -> void:
+	var dr = main.get("drop") if main else null
+	if dr == null or not is_instance_valid(dr):
+		return
+	var dentro := bool(dr.get("player_in"))
+	if not dentro and (player.dead or player.is_on_floor()):
+		return
+	var a: Vector2 = dr.start
+	var d: Vector2 = dr.dir
+	var b: Vector2 = a + d * float(dr.speed) * float(dr.total)
+	var cp: Vector3 = dr.pos()
+	var qa: Vector2 = to.call(a.x, a.y)
+	var qb: Vector2 = to.call(b.x, b.y)
+	var qc: Vector2 = to.call(cp.x, cp.z)
+	var s1 := _clip_seg(qa, qc, r)
+	if s1.size() == 2:
+		ci.draw_dashed_line(s1[0], s1[1], Color(1, 1, 1, 0.35), 2.0, 8.0)
+	var s2 := _clip_seg(qc, qb, r)
+	if s2.size() == 2:
+		ci.draw_dashed_line(s2[0], s2[1], Color(1, 1, 1, 0.95), 3.0, 12.0)
+	if not dentro and r.grow(-s * 0.5).has_point(qc):
+		var sd := Vector2(-d.y, d.x)
+		var pts := PackedVector2Array([qc + d * s, qc - d * s * 0.55 + sd * s * 0.9, qc - d * s * 0.25, qc - d * s * 0.55 - sd * s * 0.9])
+		ci.draw_colored_polygon(pts, Color(1, 1, 1))
+		ci.draw_polyline(pts + PackedVector2Array([pts[0]]), Color(0, 0, 0, 0.7), 1.2, true)
+
+## pedaço do segmento p0-p1 que fica dentro do retângulo ([] se nada fica)
+func _clip_seg(p0: Vector2, p1: Vector2, r: Rect2) -> PackedVector2Array:
+	var t0 := 0.0
+	var t1 := 1.0
+	var d := p1 - p0
+	for e in [[-d.x, p0.x - r.position.x], [d.x, r.end.x - p0.x], [-d.y, p0.y - r.position.y], [d.y, r.end.y - p0.y]]:
+		var pp: float = e[0]
+		var qq: float = e[1]
+		if absf(pp) < 0.000001:
+			if qq < 0.0:
+				return PackedVector2Array()
+		else:
+			var tt := qq / pp
+			if pp < 0.0:
+				t0 = maxf(t0, tt)
+			else:
+				t1 = minf(t1, tt)
+			if t0 > t1:
+				return PackedVector2Array()
+	return PackedVector2Array([p0 + d * t0, p0 + d * t1])
 
 func _process(dt: float) -> void:
 	var t0 := Time.get_ticks_usec()

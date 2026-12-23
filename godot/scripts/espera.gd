@@ -767,6 +767,7 @@ func _clock(root: Control) -> void:
 	top.offset_top = 8
 	top.offset_bottom = 112
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top.set_meta("ocupa", true)           # o marcador de FPS (overlay.gd) não fica em cima da placa
 	top.draw.connect(func():
 		var w := top.size.x
 		var poly := PackedVector2Array([Vector2(0, 0), Vector2(w, 0), Vector2(w - 34, 92), Vector2(34, 92)])

@@ -21,6 +21,11 @@ var b_swim_up: Button         # natação: subir / mergulhar (segurar)
 var b_swim_dn: Button
 var b_leap: Button
 var b_chute: Button
+var alt_ui: Control         # altímetro na queda (queda livre, paraquedas, asa): altura do chão e velocidade
+var _alt_m := -1            # altura mostrada (m)
+var _alt_v := -1            # velocidade mostrada (km/h)
+var _alt_t := 0.0           # próxima olhada no chão embaixo
+var _alt_gy := 0.0          # altura do chão embaixo (y do mundo)
 var b_eye: Button            # olhadinha: segura e arrasta para os lados (só a câmera vira)
 var _eye_p0 := Vector2.INF
 var _eye_y0 := 0.0
@@ -120,6 +125,14 @@ func _ready() -> void:
 	_corner(b_chute, 1, 1, Vector2(-156, -170))
 	lay(b_chute, "jump", true)
 	tb(b_chute, {"down": func(): player.open_chute()})
+	# altímetro: embaixo do minimapa, alinhado com a beira esquerda dele, ao lado da olhadinha (não recebe toques)
+	alt_ui = Control.new()
+	alt_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	alt_ui.size = Vector2(72, 236)
+	alt_ui.visible = false
+	root.add_child(alt_ui)
+	_corner(alt_ui, 1, 0, Vector2(-226, 262))
+	alt_ui.draw.connect(_alt_draw)
 	b_eye = _ibtn(root, "eye", 74.0)
 	_corner(b_eye, 1, 0, Vector2(-120, 300))
 	lay(b_eye, "eye")
@@ -313,6 +326,65 @@ func bag_layout(on: bool) -> void:
 			if c2 is Control and is_instance_valid(c2) and not (c2 as Control).has_meta("ox") and (c2 as Control).get_global_rect().intersects(area):
 				_bag_esc.append([c2, (c2 as Control).visible])
 				(c2 as Control).visible = false
+
+## altímetro: olha o chão embaixo a cada 0,15 s; redesenha só quando a altura ou a velocidade mostrada muda
+func _alt_tick(dt: float, on: bool) -> void:
+	if on != alt_ui.visible:
+		alt_ui.visible = on
+		_alt_t = 0.0
+		_alt_m = -1
+	if not on:
+		return
+	var pp: Vector3 = player.global_position
+	_alt_t -= dt
+	if _alt_t <= 0.0:
+		_alt_t = 0.15
+		var q := PhysicsRayQueryParameters3D.create(pp, pp - Vector3(0, 3000, 0))
+		q.exclude = [player.get_rid()]
+		var hit: Dictionary = player.get_world_3d().direct_space_state.intersect_ray(q)
+		_alt_gy = maxf((hit.position as Vector3).y, 0.0) if not hit.is_empty() else 0.0
+	var m := maxi(0, int(pp.y - _alt_gy))
+	var v := int(round((player.velocity as Vector3).length() * 3.6))
+	if m != _alt_m or v != _alt_v:
+		_alt_m = m
+		_alt_v = v
+		alt_ui.queue_redraw()
+
+## o altímetro (no estilo do painel do veículo): placa escura chanfrada; em cima a altura do chão em metros;
+## no meio a régua (chão embaixo, a altura do avião em cima) com a marca âmbar onde o paraquedas abre sozinho
+## e a setinha amarela da altura; embaixo a velocidade da queda
+func _alt_draw() -> void:
+	var ci := alt_ui
+	var big: Font = Game.font_title if Game.font_title else ThemeDB.fallback_font
+	var small: Font = Game.font_body if Game.font_body else ThemeDB.fallback_font
+	var w := ci.size.x
+	var h := ci.size.y
+	var bg := PackedVector2Array([Vector2(14, 0), Vector2(w, 0), Vector2(w, h - 14), Vector2(w - 14, h), Vector2(0, h), Vector2(0, 14)])
+	ci.draw_colored_polygon(bg, Color(0.035, 0.045, 0.06, 0.6))
+	var edge := bg.duplicate()
+	edge.append(bg[0])
+	ci.draw_polyline(edge, Color(1, 1, 1, 0.2), 1.5, true)
+	# altura
+	ci.draw_string(big, Vector2(0, 31), str(maxi(_alt_m, 0)), HORIZONTAL_ALIGNMENT_CENTER, w, 25, Color(1, 1, 1, 0.97))
+	ci.draw_string(small, Vector2(0, 46), "m", HORIZONTAL_ALIGNMENT_CENTER, w, 12, Color(1, 1, 1, 0.55))
+	# régua
+	var top := maxf(700.0, float(_alt_m))
+	var y0 := 60.0
+	var y1 := h - 58.0
+	var tx := w * 0.5 - 6.0
+	ci.draw_rect(Rect2(tx - 2.0, y0, 4.0, y1 - y0), Color(1, 1, 1, 0.14))
+	for i in range(0, int(top) + 1, 100):
+		var ty := lerpf(y1, y0, float(i) / top)
+		ci.draw_line(Vector2(tx - 9.0, ty), Vector2(tx - 4.0, ty), Color(1, 1, 1, 0.4), 1.0)
+	var my := lerpf(y1, y0, clampf(float(_alt_m) / top, 0.0, 1.0))
+	ci.draw_rect(Rect2(tx - 2.0, my, 4.0, y1 - my), Color(1, 1, 1, 0.85))
+	var cy := lerpf(y1, y0, DZPlayer.CHUTE_AT / top)
+	ci.draw_line(Vector2(tx - 9.0, cy), Vector2(tx + 9.0, cy), Color(1.0, 0.7, 0.18, 0.95), 2.0)
+	ci.draw_colored_polygon(PackedVector2Array([Vector2(tx + 5.0, my), Vector2(tx + 17.0, my - 7.0), Vector2(tx + 17.0, my + 7.0)]), DZUI.YEL)
+	# velocidade
+	ci.draw_line(Vector2(10, h - 47), Vector2(w - 10, h - 47), Color(1, 1, 1, 0.16), 1.5)
+	ci.draw_string(big, Vector2(0, h - 20), str(maxi(_alt_v, 0)), HORIZONTAL_ALIGNMENT_CENTER, w, 20, Color(1, 1, 1, 0.97))
+	ci.draw_string(small, Vector2(0, h - 6), "km/h", HORIZONTAL_ALIGNMENT_CENTER, w, 11, Color(1, 1, 1, 0.55))
 
 func _corner(c: Control, ax: float, ay: float, pos: Vector2) -> void:
 	var sz := c.size
@@ -534,6 +606,7 @@ func _process_dz(dt: float) -> void:
 	var sl = main.get("salto") if main else null
 	b_leap.visible = a == DZPlayer.Air.PLANE and not (sl != null and sl.segue())
 	b_chute.visible = a == DZPlayer.Air.FALL and player.air_t > 1.0 and not player.follow_on
+	_alt_tick(dt, (a == DZPlayer.Air.FALL or a == DZPlayer.Air.CHUTE or a == DZPlayer.Air.WING) and not player.dead)
 	var up_ok: bool = ground and not player.downed and player.reviving == null
 	var sw: bool = player.swimming()
 	var sat: bool = not player.seat.is_empty()        # sentado no banco da ilha: só pular (levanta)
