@@ -170,6 +170,15 @@ func weapon_data(i := -1) -> Dictionary:
 	var s = slots[hand if i < 0 else i] if (hand >= 0 or i >= 0) else null
 	return DZItems.WEAPONS.get(s.id, {}) if s != null else {}
 
+## alguma das armas (os 3 lugares) usa esse calibre? (coleta automática e balas do pente da arma que sai)
+func usa_calibre(cal: String) -> bool:
+	if cal == "":
+		return false
+	for s in slots:
+		if s != null and String(DZItems.WEAPONS.get(String(s.id), {}).get("cal", "")) == cal:
+			return true
+	return false
+
 ## lugar para uma arma nova: pistola no 3º; as outras no 1º ou 2º vazio (-1 = cheio)
 func free_slot(id: String) -> int:
 	if DZItems.WEAPONS[id].kind == "pistol":

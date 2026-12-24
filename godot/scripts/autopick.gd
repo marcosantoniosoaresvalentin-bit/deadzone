@@ -1,8 +1,9 @@
 ## COLETA AUTOMÁTICA (configurações → Avançado): ao passar perto, o jogador pega sozinho os itens do chão
 ## (e das caixas de loot de quem morreu, pelo pedido da caixa)
 ## até o limite que escolheu para cada um (munição de cada calibre, curas, energéticos, granadas e
-## Moedas DZ, sem limite). Respeita o espaço da mochila e as regras do inventário (pega só o que cabe e só até o
-## limite; o que sobra fica no chão). Opcional: trocar sozinho por capacete/colete/mochila de nível maior.
+## Moedas DZ, sem limite). Munição só do calibre de alguma arma que o jogador tem (sem arma que use, fica no chão).
+## Respeita o espaço da mochila e as regras do inventário (pega só o que cabe e só até o limite; o que sobra
+## fica no chão). Opcional: trocar sozinho por capacete/colete/mochila de nível maior.
 ## Só itens que existem no jogo (items.gd); a escolha fica salva em Game.settings.
 extends RefCounted
 
@@ -51,6 +52,9 @@ static func tick(p) -> void:
 		var it: Dictionary = p.loot.items[id]
 		var key: String = it.key
 		if L.has(key):
+			# munição: só a do calibre de alguma arma que o jogador tem (sem arma que use, fica no chão)
+			if key.begins_with("ammo:") and not inv.usa_calibre(key.substr(5)):
+				continue
 			var want: int = int(L[key]) - inv.count(key)
 			if want <= 0:
 				continue

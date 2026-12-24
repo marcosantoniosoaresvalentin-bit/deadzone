@@ -2683,7 +2683,7 @@ func receive(it: Dictionary, slot := -1) -> int:
 		var old = inv.slots[slot]
 		inv.slots[slot] = {"id": key, "mag": int(it.get("mag", 0)), "att": (it.get("att", {}) as Dictionary).duplicate()}
 		if old != null:
-			_shed(old.id, 1, {"mag": old.mag, "att": old.att})
+			_shed_weapon(old)
 		_auto_attach()
 		if gun:
 			if inv.hand < 0:
@@ -2724,12 +2724,40 @@ func receive(it: Dictionary, slot := -1) -> int:
 		_play_sfx(load("res://assets/sfx/armas/pegar.ogg"), randf_range(-0.05, 0.05), -6.0)
 	return got
 
-## o que saiu do lugar numa troca: cai no chão aos pés (ou, pegando de uma caixa, vai para dentro dela)
-func _shed(key: String, n: int, x: Dictionary) -> void:
+## o que saiu do lugar numa troca: cai no chão aos pés (ou, pegando de uma caixa, vai para dentro dela).
+## auto_ok: a coleta automática pode pegar de novo (balas do pente que nenhuma arma usa: se o jogador pegar
+## depois uma arma desse calibre, elas voltam sozinhas); o resto que ele soltou ela não pega
+func _shed(key: String, n: int, x: Dictionary, auto_ok := false) -> void:
 	if shed_cb.is_valid():
 		shed_cb.call(key, n, x)
 	elif loot:
-		no_auto[loot.add(key, n, drop_pos(), randf() * TAU, x)] = true
+		var lid: int = loot.add(key, n, drop_pos(), randf() * TAU, x)
+		if not auto_ok:
+			no_auto[lid] = true
+
+## arma que sai (trocada por outra ou solta pela mochila): cai vazia e sem acessórios.
+##  - balas do pente: se alguma arma que fica (a nova ou a outra) usa o mesmo calibre, vão para a mochila (o que
+##    não couber cai do lado); se nenhuma usa, caem numa caixa de munição separada da arma;
+##  - luneta, mira e silenciador caem soltos ao lado (pegar de novo encaixa sozinho na arma que aceitar).
+## Pegando de uma caixa de loot (shed_cb), tudo isso vai separado para dentro da caixa
+func _shed_weapon(w: Dictionary) -> void:
+	var n := int(w.get("mag", 0))
+	var cal := String(DZItems.WEAPONS.get(String(w.id), {}).get("cal", ""))
+	if n > 0 and cal != "":
+		var ck := "ammo:" + cal
+		var fica := 0
+		if inv.usa_calibre(cal):
+			fica = inv.fits(ck, n)
+			inv.add(ck, fica)
+		if n - fica > 0:
+			_shed(ck, n - fica, {}, true)
+	var att = w.get("att", {})
+	if att is Dictionary:
+		for sn in att:
+			var ak := String(att[sn])
+			if ak != "" and DZItems.ITEMS.has(ak):
+				_shed(ak, 1, {})
+	_shed(String(w.id), 1, {"mag": 0, "att": {}})
 
 ## dá para encaixar esse acessório direto numa arma agora?
 func can_attach(key: String) -> bool:
@@ -2858,7 +2886,7 @@ func drop_weapon(i: int) -> void:
 		return
 	var w: Dictionary = inv.slots[i]
 	inv.slots[i] = null
-	_shed(w.id, 1, {"mag": w.mag, "att": w.att})
+	_shed_weapon(w)
 	if inv.hand == i:
 		inv.hand = -1
 	if gun:
