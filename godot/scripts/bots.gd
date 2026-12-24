@@ -124,7 +124,7 @@ func _make(rng: RandomNumberGenerator) -> Dictionary:
 		"w": "", "arm_t": rng.randf_range(4.0, 22.0), "mag": 0, "cd": 0.0, "burst": 0, "rl": 0.0, "tgt": null, "scan": rng.randf(),
 		"react": 0.0, "skill": rng.randf_range(0.55, 1.0), "acc": 0.0, "hold": null, "wm": null, "aim": Vector3.FORWARD,
 		"strafe": 0.0, "angry": 0.0, "team": -1, "off": Vector2(rng.randf_range(-9, 9), rng.randf_range(-9, 9)),
-		"dhp": 0.0, "knocker": null, "rev_t": 0.0, "rev_p": 0.0, "tag": null}
+		"dhp": 0.0, "knocker": null, "rev_t": 0.0, "rev_p": 0.0, "tag": null, "ouviu": 0.0}
 	d["gis"] = gis
 	d["pano"] = pn
 	d["alc"] = _alc
@@ -672,6 +672,8 @@ func _think(b: Dictionary, dt: float, dc: float) -> void:
 			b.w = L[randi() % L.size()]
 			b.mag = int(DZItems.WEAPONS[b.w].mag)
 	b.angry = maxf(0.0, float(b.angry) - dt)
+	if float(b.get("ouviu", 0.0)) > 0.0:
+		b.ouviu = float(b.ouviu) - dt
 	b.scan = float(b.scan) - dt
 	if b.scan <= 0.0 and b.w != "":
 		b.scan = randf_range(0.45, 0.75)
@@ -830,7 +832,7 @@ func _find_target(b: Dictionary):
 			return null
 		var tpb := _tpos(best)
 		# campo de visão: só nota quem está na frente (perto ou levando tiro, percebe em volta)
-		if bd > 7.0 and float(b.angry) <= 0.0:
+		if bd > 7.0 and float(b.angry) <= 0.0 and float(b.get("ouviu", 0.0)) <= 0.0:
 			var fw := Vector2(sin(n.rotation.y), cos(n.rotation.y))
 			var td := Vector2(tpb.x - p.x, tpb.z - p.z).normalized()
 			if fw.dot(td) < 0.34:
@@ -844,6 +846,37 @@ func _find_target(b: Dictionary):
 		if _sees(olho, _tpos(bk)):
 			return bk
 	return null
+
+## tiro de bot: é inimigo meu (marca no mapa e na bússola, tiros.gd)? Os da minha equipe (0) não marcam
+func _inimigo_meu(b: Dictionary) -> bool:
+	return not (team_size > 1 and int(b.team) == 0)
+
+## ouviu tiro (gun.gd: o meu; match_net.gd: o dos outros jogadores): tiro sem silenciador perto faz o bot reparar em
+## volta por uns segundos, sem o campo de visão (acha quem atirou mesmo estando de costas, se der para ver); com
+## silenciador só bem perto. Só no aparelho que roda os bots; a equipe de quem atirou não liga
+const OUVE := 70.0              # m: tiro sem silenciador (o alcance da procura de alvo)
+const OUVE_SIL := 14.0          # m: tiro com silenciador
+const OUVE_T := 4.0             # s reparando em volta
+const OUVE_LONGE := 820.0       # m: tiro de bot mais longe que isso do jogador nem chega a ele (tiros.gd: MAX)
+func ouvir_tiro(at: Vector3, sil: bool, quem: String) -> void:
+	if puppet or frozen or not at.is_finite():
+		return
+	var r := OUVE_SIL if sil else OUVE
+	var r2 := r * r
+	var mt := team_size > 1
+	for b: Dictionary in list:
+		if b.dead or b.tgt != null:
+			continue
+		var bst: String = b.st
+		if not (bst == "ground" or bst == "walk"):
+			continue
+		var q := (b.n as Node3D).global_position
+		if absf(q.x - at.x) > r or absf(q.z - at.z) > r or q.distance_squared_to(at) > r2:
+			continue
+		if mt and _amigo(b, quem):
+			continue
+		b.ouviu = OUVE_T
+		b.scan = minf(float(b.scan), randf_range(0.1, 0.35))      # procura já (cada um no seu tempo)
 
 func _sees(a: Vector3, c: Vector3) -> bool:
 	var h := _ray(a, c, 0xFFFFFFFF)
@@ -1045,11 +1078,12 @@ func _shoot(b: Dictionary, W: Dictionary, tp: Vector3, dist: float) -> void:
 	if not hit:
 		end = tp + Vector3(randf_range(-1, 1), randf_range(-0.6, 0.9), randf_range(-1, 1)).normalized() * randf_range(0.7, 2.5)
 		end = mz + (end - mz).normalized() * (dist + 30.0)
-	# som e traçante só perto de quem está jogando
+	# som e traçante só perto de quem está jogando; de longe o eco e a marca do tiro (tiros.gd)
 	if gun and player:
 		var dp := mz.distance_to(player.global_position)
+		if dp < OUVE_LONGE:
+			gun.remote_shot_sound(mz, b.w, false, "b%d" % int(b.i), _inimigo_meu(b))
 		if dp < 420.0:
-			gun.remote_shot_sound(mz, b.w)
 			# tiro em você: traçante sempre, saindo do cano do atirador (dá para ver de onde vem)
 			if b.tgt is String and b.tgt == "P":
 				gun._tracer(mz, end, true)
@@ -2051,10 +2085,10 @@ func _puppet_tick(dt: float) -> void:
 			b.shots = 0
 			var mz: Vector3 = n.global_position + Vector3(0, 1.45, 0) + (b.aim as Vector3) * 0.75
 			var dp := mz.distance_to(player.global_position)
-			if dp < 420.0:
-				gun.remote_shot_sound(mz, b.w)
-				if dp < 220.0:
-					gun._tracer(mz, mz + (b.aim as Vector3).normalized() * 70.0)
+			if dp < OUVE_LONGE:
+				gun.remote_shot_sound(mz, b.w, false, "b%d" % int(b.i), _inimigo_meu(b))
+			if dp < 220.0:
+				gun._tracer(mz, mz + (b.aim as Vector3).normalized() * 70.0)
 
 ## tiro: o raio (origem o, direção d) acerta algum bot antes de "maxd"? (corpo = cápsula, cabeça no alto)
 ## escopeta (gun.gd): os bots que algum chumbo pode alcançar, separados uma vez só: o mesmo filtro e a mesma caixa do

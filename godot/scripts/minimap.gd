@@ -10,6 +10,7 @@ extends Control
 
 const HL := preload("res://scripts/hud_layout.gd")
 const LG := preload("res://scripts/lang.gd")
+const TIROS := preload("res://scripts/tiros.gd")
 const TEX := "res://assets/ui/mapa_ilha.jpg"
 var HALF := 2100.0                         # a imagem cobre de -2100 a 2100 m em x e z (norte = -Z em cima); Deserto: 1280
 const MINI := 210.0                        # tamanho do minimapa na tela
@@ -363,6 +364,18 @@ func _draw_mini() -> void:
 		var q0: Vector2 = ctr + Vector2(pp.x - p.x, pp.z - p.z) * k
 		var dc := Color(0.95, 0.22, 0.2) if String(pg.get("type", "")) == "enemy" else _ping_col(pg, M)
 		_diamond(q0.clamp(r.position + Vector2(7, 7), r.end - Vector2(7, 7)), 7.0, dc)
+	# tiros ouvidos (tiros.gd): o clarão na cor do tiro, com um anel abrindo quando aparece; fora do minimapa, na borda
+	var tr = main.get("tiros") if main else null
+	if tr != null and is_instance_valid(tr):
+		for m in tr.marcas():
+			var tp: Vector3 = m.p
+			var q3: Vector2 = ctr + Vector2(tp.x - p.x, tp.z - p.z) * k
+			var q3c := q3.clamp(r.position + Vector2(9, 9), r.end - Vector2(9, 9))
+			var pu := float(m.pu)
+			if pu >= 0.0:
+				var cor: Color = TIROS.COR_SIL if bool(m.sil) else TIROS.COR
+				_clip_circle(r, q3c, lerpf(7.0, 24.0, pu), Color(cor, (1.0 - pu) * 0.9), 2.5)
+			TIROS.icone(_ci, q3c, 7.0 if q3c != q3 else 8.5, m)
 	# parceiros (bolinha com o número)
 	for e in M:
 		if e.dead or e.pos == Vector3.INF:
@@ -864,6 +877,21 @@ func _draw_big_dyn() -> void:
 		var q1: Vector2 = to.call((pg.pos as Vector3).x, (pg.pos as Vector3).z)
 		var c1 := Color(0.95, 0.22, 0.2) if String(pg.get("type", "")) == "enemy" else _ping_col(pg, MM)
 		big_dyn.draw_colored_polygon(PackedVector2Array([q1 + Vector2(0, -9), q1 + Vector2(9, 0), q1 + Vector2(0, 9), q1 + Vector2(-9, 0)]), c1)
+	# tiros ouvidos (tiros.gd); de longe, um círculo fraco mostra a área onde pode estar quem atirou
+	var tr = main.get("tiros") if main else null
+	if tr != null and is_instance_valid(tr):
+		for m in tr.marcas():
+			var tp: Vector3 = m.p
+			var q3: Vector2 = to.call(tp.x, tp.z)
+			var a3 := float(m.a)
+			var cor: Color = TIROS.COR_SIL if bool(m.sil) else TIROS.COR
+			if float(m.d) > TIROS.EXATO:
+				var ra := float(m.d) * TIROS.ERRO * k
+				if ra > 13.0:
+					big_dyn.draw_circle(q3, ra, Color(cor, 0.13 * a3))
+					big_dyn.draw_arc(q3, ra, 0, TAU, 48, Color(cor, 0.5 * a3), 1.5, true)
+			TIROS.anel(big_dyn, q3, 11.0, 36.0, m)
+			TIROS.icone(big_dyn, q3, 10.0, m)
 	# parceiros e o jogador
 	for e in _mates():
 		if e.dead or e.pos == Vector3.INF:

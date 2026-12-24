@@ -210,7 +210,7 @@ func _rx(k: String, m: Dictionary) -> void:
 		var p := Vector3(float(m.p[0]), float(m.p[1]), float(m.p[2]))
 		if gun:
 			gun._tracer(o, p)
-			gun.remote_shot_sound(o, String(m.get("w", "")))
+			gun.remote_shot_sound(o, String(m.get("w", "")), int(m.get("s", 0)) == 1, "R:" + k.substr(rp.length() + 2), true)
 	elif k.begins_with(rp + "g/"):          # granada de outro jogador: saiu da mão / estourou
 		var gp := k.substr(rp.length() + 2)
 		if gp != id and gun:
@@ -292,8 +292,11 @@ func ray_hit(o: Vector3, d: Vector3, maxd: float) -> Dictionary:
 func damage(pid: String, amount: float, head: bool, _wid := "") -> void:
 	_pub("h/" + pid, {"from": id, "d": amount, "h": head, "n": Game.profile.name})
 
-func shot(o: Vector3, p: Vector3, w: String) -> void:
-	_pub(room + "/f/" + id, {"o": [snappedf(o.x, 0.01), snappedf(o.y, 0.01), snappedf(o.z, 0.01)], "p": [snappedf(p.x, 0.01), snappedf(p.y, 0.01), snappedf(p.z, 0.01)], "w": w})
+func shot(o: Vector3, p: Vector3, w: String, sil := false) -> void:
+	var m := {"o": [snappedf(o.x, 0.01), snappedf(o.y, 0.01), snappedf(o.z, 0.01)], "p": [snappedf(p.x, 0.01), snappedf(p.y, 0.01), snappedf(p.z, 0.01)], "w": w}
+	if sil:
+		m["s"] = 1                                       # silenciador (tiros.gd: som baixo, marca só bem perto)
+	_pub(room + "/f/" + id, m)
 
 # ---------------- granadas ----------------
 static func _v3(v: Vector3) -> Array:

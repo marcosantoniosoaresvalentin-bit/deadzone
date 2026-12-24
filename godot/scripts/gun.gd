@@ -22,6 +22,7 @@ const FIRE = preload("res://scripts/fire.gd")
 const SHIELD = preload("res://scripts/shield.gd")
 const GunSkin = preload("res://scripts/gun_skin.gd")
 const INCL = preload("res://scripts/inclinar.gd")
+const TIROS = preload("res://scripts/tiros.gd")
 const LIGHT_T := 0.5            # molotov: tempo para acender o pano com o isqueiro
 const NADE_GRIP = HOLD.NADE_GRIP   # granada/coquetel na mão direita (medidas em hold.gd)
 
@@ -1570,12 +1571,13 @@ func _try_fire(W: Dictionary) -> void:
 	var bcand = null
 	if pellets > 1 and bots and bots.has_method("near_list") and bots.get_method_argument_count("ray_hit") >= 4:
 		bcand = bots.near_list(o, DZItems.alcance_bala(W))
+	var sil: bool = (w.get("att", {}) as Dictionary).has("muzzle")    # silenciador: vai no aviso do tiro (tiros.gd)
 	for i in pellets:
 		var d := _jitter(f, spread)
 		if vel > 0.0:
 			# sniper: a bala voa com a velocidade da arma e vai caindo (de longe tem que mirar mais alto);
 			# o acerto acontece quando ela chega (_bullets_tick)
-			_bullet_fire(o, d * vel, muzzle, W, String(w.id))
+			_bullet_fire(o, d * vel, muzzle, W, String(w.id), sil)
 			continue
 		var rng: float = W.range
 		# a bala vai até 400 m (items.gd: alcance_bala; escopeta só até o alcance dela). Antes ela sumia no "range" da
@@ -1635,7 +1637,7 @@ func _try_fire(W: Dictionary) -> void:
 		if i < 2:
 			_tracer(muzzle, p)
 			if net:
-				net.shot(muzzle, p, String(w.id))
+				net.shot(muzzle, p, String(w.id), sil)
 	if pellets > 1 and net and net.has_method("pvp_ja"):
 		net.pvp_ja()                                # os chumbos que acertaram vão já (antes: só no fim do quadro)
 	shots_fired += 1
@@ -1643,11 +1645,14 @@ func _try_fire(W: Dictionary) -> void:
 		shots_hit += 1
 	if hit_any and hit_cb.is_valid():
 		hit_cb.call(killed)
-	# clarão, som e recuo
-	var sil: bool = (w.get("att", {}) as Dictionary).has("muzzle")
+	# clarão, som e recuo. Com silenciador: sem clarão, e o som baixo e abafado (barramento "Silenciado", tiros.gd)
 	if not sil:
 		_muzzle_flash(muzzle, f)
-	_play(snd, String(W.snd), (-12.0 if sil else 0.0), float(W.pitch) * randf_range(0.97, 1.03) * (1.25 if sil else 1.0))
+	snd.bus = TIROS.bus_sil() if sil else TIROS.bus_base()
+	_play(snd, String(W.snd), (-12.0 if sil else 0.0), float(W.pitch) * randf_range(0.97, 1.03) * (1.15 if sil else 1.0))
+	# os bots em volta ouvem o tiro (sem silenciador de longe; com ele só bem perto) e reparam em quem atirou
+	if bots and bots.has_method("ouvir_tiro"):
+		bots.ouvir_tiro(muzzle, sil, "player")
 	if W.has("PU"):
 		_pump_t = 0.0
 		_pump_snd = true
@@ -1766,11 +1771,11 @@ func drop_angle(D: float) -> float:
 		return -1.0
 	return BALA_G * D / (2.0 * v * v)
 
-func _bullet_fire(o: Vector3, v: Vector3, muzzle: Vector3, W: Dictionary, wid: String) -> void:
+func _bullet_fire(o: Vector3, v: Vector3, muzzle: Vector3, W: Dictionary, wid: String, sil := false) -> void:
 	var B := {"p": o, "v": v, "o": o, "mz": muzzle - o, "t": 0.0, "W": W, "vis": null, "wid": wid}
 	# os outros jogadores veem o traçante até onde a bala vai parar no cenário
 	if net:
-		net.shot(muzzle, _bullet_land(o, v), wid)
+		net.shot(muzzle, _bullet_land(o, v), wid, sil)
 	# o primeiro pedaço já sai agora: de perto o acerto é na hora (risco curto, igual às outras armas)
 	if _bullet_step(B, 1.0 / 60.0):
 		_tracer(muzzle, B.p)
@@ -1991,14 +1996,17 @@ func _kill_show(dist: float, kind: String) -> void:
 	if kill_cb.is_valid():
 		kill_cb.call(dist, kind)
 
-## tiro de outro jogador (online): o som da arma dele vindo de onde ele está
+## tiro de outro jogador (online) ou de bot: o som da arma dele vindo de onde ele está
 ## travadas (0.99.183): os tiros dos outros (bots e jogadores da rede) tocam num conjunto fixo de tocadores 3D
-## reaproveitados, em vez de criar e apagar um nó a cada tiro; além de 400 m (onde já não se ouvia) nem toca
+## reaproveitados, em vez de criar e apagar um nó a cada tiro; além de 400 m (onde já não se ouvia) nem toca.
+## Marca no mapa e na bússola e eco de longe: tiros.gd (quem = "b<n>" bot, "R:<id>" jogador; inimigo = marca).
+## Com silenciador: baixo, abafado (barramento "Silenciado") e só até 3x o alcance da marca dele (90 a 180 m)
 const VOZES_TIRO := 16
 var _vozes: Array = []
 var _voz_i := 0
+var _tiros_no: Node = null
 
-func remote_shot_sound(at: Vector3, wid: String) -> void:
+func remote_shot_sound(at: Vector3, wid: String, sil := false, quem := "", inimigo := true) -> void:
 	var W: Dictionary = DZItems.WEAPONS.get(wid, {})
 	var st := _snd(String(W.get("snd", "ar")))
 	if st == null:
@@ -2006,16 +2014,32 @@ func remote_shot_sound(at: Vector3, wid: String) -> void:
 	var pitch := float(W.get("pitch", 1.0)) * randf_range(0.97, 1.03)     # sorteia sempre (mesma ordem de antes)
 	var cam := get_viewport().get_camera_3d()
 	var ouvido: Vector3 = cam.global_position if cam else at
+	var tr := _tiros()
+	if tr:
+		tr.ouvir(quem, at, wid, sil, inimigo, ouvido)
 	var d2 := ouvido.distance_squared_to(at)
-	if d2 > 400.0 * 400.0:
+	var lim := TIROS.alcance(wid, true) * 3.0 if sil else 400.0
+	if d2 > lim * lim:
 		return
 	var a := _voz(ouvido, d2)
 	if a == null:
 		return
 	a.stream = st
-	a.pitch_scale = pitch
+	a.pitch_scale = pitch * (1.15 if sil else 1.0)
+	a.volume_db = -4.0 if sil else 0.0
+	a.unit_size = 8.0 if sil else 12.0
+	a.max_distance = lim
+	a.bus = TIROS.bus_sil() if sil else TIROS.bus_base()
 	a.global_position = at
 	a.play()
+
+## as marcas de tiro da partida (main.gd: tiros); fora da partida não tem
+func _tiros() -> Node:
+	if _tiros_no == null or not is_instance_valid(_tiros_no):
+		var m := get_parent()
+		var t = m.get("tiros") if m else null
+		_tiros_no = t if t is Node else null
+	return _tiros_no
 
 ## um tocador livre; todos ocupados: o que toca mais longe (se for mais longe que este tiro; senão este fica mudo)
 func _voz(ouvido: Vector3, d2: float) -> AudioStreamPlayer3D:

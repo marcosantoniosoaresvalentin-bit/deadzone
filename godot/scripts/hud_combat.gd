@@ -13,6 +13,7 @@
 extends Control
 
 const DZItems = preload("res://scripts/items.gd")
+const TIROS = preload("res://scripts/tiros.gd")
 const YEL := Color(1.0, 0.79, 0.2)
 var player
 var gun
@@ -1376,6 +1377,8 @@ func _draw_dz() -> void:
 		_ly_check(1, false, [false])                 # mapa grande aberto: a bússola some
 	elif mm and (not (mm._mates() as Array).is_empty() or not (mm._pings() as Array).is_empty()):
 		_ly_check(1, true, [])                       # marcadores de parceiros e itens andam com eles
+	elif _tem_tiros():
+		_ly_check(1, true, [])                       # marcas de tiro (tiros.gd): aparecem, pulsam e somem sozinhas
 	else:
 		var mk: Vector3 = mm.mark if mm else Vector3.INF
 		_ly_check(1, false, [vs.x, player.yaw, LG.atual, mk, player.global_position if mk != Vector3.INF else Vector3.ZERO])
@@ -1835,6 +1838,32 @@ func _draw_compass(vs: Vector2) -> void:
 			_cv.draw_string(font, Vector2(mx - 3.5, my + 4.5), str(mk[2]), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0, 0, 0))
 		else:
 			_cv.draw_colored_polygon(PackedVector2Array([Vector2(mx, my - 6), Vector2(mx + 5, my), Vector2(mx, my + 6), Vector2(mx - 5, my)]), mc)
+	# tiros ouvidos (tiros.gd): brilho na cor do tiro em cima da bússola, na direção de onde veio, e o clarão embaixo
+	# (cresce quando aparece). Atrás (fora da bússola): o clarão fica na ponta, com a setinha para o lado de virar
+	var tr = _tiros_no()
+	if tr != null:
+		var ty := top + h + 7.0
+		for m in tr.marcas():
+			var tq: Vector3 = m.p
+			var tv := Vector2(tq.x - p.x, tq.z - p.z)
+			if tv.length() < 1.0:
+				continue
+			var tb := fposmod(rad_to_deg(atan2(tv.x, -tv.y)), 360.0)
+			var trl := fposmod(tb - head + 180.0, 360.0) - 180.0
+			var tx := cx + trl * ppd
+			var dentro := tx > x0 + 10.0 and tx < x0 + w - 10.0
+			tx = clampf(tx, x0 + 10.0, x0 + w - 10.0)
+			var ta := float(m.a)
+			var tc: Color = TIROS.COR_SIL if bool(m.sil) else TIROS.COR
+			if dentro:
+				_cv.draw_rect(Rect2(tx - 7.0, top + 3.0, 14.0, h - 6.0), Color(tc, 0.16 * ta))
+				_cv.draw_rect(Rect2(tx - 3.5, top + 3.0, 7.0, h - 6.0), Color(tc, 0.3 * ta))
+				_cv.draw_rect(Rect2(tx - 1.25, top + 3.0, 2.5, h - 6.0), Color(tc, 0.9 * ta))
+			else:
+				var sx := -1.0 if trl < 0.0 else 1.0
+				_cv.draw_colored_polygon(PackedVector2Array([Vector2(tx + sx * 14.0, ty), Vector2(tx + sx * 8.5, ty - 5.0), Vector2(tx + sx * 8.5, ty + 5.0)]), Color(tc, ta))
+			var pu := float(m.pu)
+			TIROS.icone(_cv, Vector2(tx, ty), 6.5 * (1.0 + 0.5 * (1.0 - pu) if pu >= 0.0 else 1.0), m)
 	# ponteiro e rumo em graus
 	_cv.draw_colored_polygon(PackedVector2Array([Vector2(cx - 6, top - 2), Vector2(cx + 6, top - 2), Vector2(cx, top + 6)]), Color(1, 1, 1))
 	var hs := "%d°" % (int(round(head)) % 360)
@@ -1842,6 +1871,19 @@ func _draw_compass(vs: Vector2) -> void:
 	var hb := Rect2(cx - hw * 0.5 - 8, top + h + 16, hw + 16, 20)
 	_cv.draw_rect(hb, Color(0.03, 0.035, 0.045, 0.6))
 	_cv.draw_string(font, Vector2(cx - hw * 0.5, hb.position.y + 15), hs, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(1, 1, 1))
+
+## as marcas de tiro da partida (main.gd: tiros); null fora da partida
+var _tiros_ref: Node = null
+func _tiros_no() -> Node:
+	if _tiros_ref == null or not is_instance_valid(_tiros_ref):
+		var m = player.get_parent() if player else null
+		var t = m.get("tiros") if m else null
+		_tiros_ref = t if t is Node else null
+	return _tiros_ref
+
+func _tem_tiros() -> bool:
+	var tr = _tiros_no()
+	return tr != null and not (tr.lista as Array).is_empty()
 
 ## fundo da bússola, com as pontas sumindo (camada própria, embaixo da bússola: só depende da largura da tela)
 func _draw_compass_bg(vs: Vector2) -> void:

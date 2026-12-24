@@ -21,6 +21,7 @@ var loot: Node3D             # itens do chão (loot.gd)
 var boxes: Node3D            # caixas de loot de quem morreu (deathbox.gd)
 var supply: Node3D           # pedidos do pager: airdrop e veículo (supply.gd)
 var gun: Node3D              # armas do jogador (gun.gd)
+var tiros: Node3D            # marcas de tiro no mapa e na bússola + eco de longe (tiros.gd)
 var doors: Node3D            # portas do mapa (doors.gd)
 var glass: Node3D            # vidro das janelas (glass.gd)
 var cactos: Node3D           # cactos do Deserto que quebram (cactos.gd)
@@ -139,6 +140,9 @@ func _ready() -> void:
 	bots.boxes = boxes
 	gun = load("res://scripts/gun.gd").new()
 	add_child(gun)
+	tiros = load("res://scripts/tiros.gd").new()
+	tiros.name = "Tiros"
+	add_child(tiros)
 	# a física precisa de um quadro para conhecer as colisões dos blocos
 	await get_tree().physics_frame
 	await get_tree().physics_frame

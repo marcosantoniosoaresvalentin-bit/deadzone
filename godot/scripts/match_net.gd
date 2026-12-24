@@ -549,8 +549,12 @@ func _event(d: Dictionary) -> void:
 		"shot":
 			var o: Array = d.o
 			var q: Array = d.p
-			gun._tracer(Vector3(o[0], o[1], o[2]), Vector3(q[0], q[1], q[2]))
-			gun.remote_shot_sound(Vector3(o[0], o[1], o[2]), String(d.get("w", "")))
+			var so := Vector3(o[0], o[1], o[2])
+			var sil := int(_num(d.get("s"), 0.0)) == 1         # com silenciador (versões antigas não mandam: sem)
+			gun._tracer(so, Vector3(q[0], q[1], q[2]))
+			gun.remote_shot_sound(so, String(d.get("w", "")), sil, "R:" + from, is_foe(from))
+			if bots and bots.has_method("ouvir_tiro"):
+				bots.ouvir_tiro(so, sil, "R:" + from)           # os bots (no aparelho que roda eles) ouvem também
 		"nd":                                       # alguém jogou uma granada: a mesma voa aqui
 			if gun and (vigia == null or vigia.granada(from, d, false, _raw)):
 				gun.remote_nade(String(d.get("from", "")), d, is_foe(String(d.get("from", ""))))
@@ -1834,8 +1838,11 @@ func _pvp_aplica(d: Dictionary) -> void:
 	for it in VIGIA.acertos(d):
 		player.hurt(float(it[0]), bool(it[1]))
 
-func shot(o: Vector3, p: Vector3, w: String) -> void:
-	_ev({"k": "shot", "o": _v3(o), "p": _v3(p), "w": w})
+func shot(o: Vector3, p: Vector3, w: String, sil := false) -> void:
+	var d := {"k": "shot", "o": _v3(o), "p": _v3(p), "w": w}
+	if sil:
+		d["s"] = 1                                       # silenciador: os outros ouvem baixo e só marcam bem perto
+	_ev(d)
 
 # ---------------- granadas (gun.gd / nade.gd) ----------------
 ## joguei uma granada: os outros veem a mesma saindo da minha mão; volta o número dela
