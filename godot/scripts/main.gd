@@ -334,6 +334,8 @@ func _ready() -> void:
 			add_child(load("res://tools/kit_net_test.gd").new())
 		if a.begins_with("--sst="):
 			add_child(load("res://tools/sala_partida_test.gd").new())
+		if a.begins_with("--vozt=") and ResourceLoader.exists("res://tools/voz_partida_test.gd"):
+			add_child(load("res://tools/voz_partida_test.gd").new())   # voz na partida com 2 jogos
 		if a.begins_with("--set="):
 			add_child(load("res://tools/sala_entrada_test.gd").new())
 		if a == "--taticoteste":
@@ -436,8 +438,7 @@ func _ready() -> void:
 	hud.player = player
 	hud.main = self
 	add_child(hud)
-	if sala():
-		_sala_voz()
+	_voz_partida()
 	if mnet and drop and not cs and (mnet.members as Array).size() > 1 and player.air == DZPlayer.Air.PLANE:
 		salto = load("res://scripts/salto_lider.gd").new()
 		salto.name = "SaltoLider"
@@ -720,40 +721,126 @@ func _cs_teams() -> void:
 func sala() -> bool:
 	return minfo.get("sala") is Dictionary
 
-## voz da partida da sala (voz.gd + botões voz_hud.gd): mesmo canal da sala de espera; fala e ouve a EQUIPE por padrão
-## (o microfone continua como estava na sala de espera: ligado = EQUIPE, desligado = NINGUÉM)
+## voz da partida (voz.gd + botões voz_hud.gd), só nas partidas online (com gente de verdade):
+##   salinha: o mesmo canal da sala de espera (TODOS = a sala inteira);
+##   Contra Squad: só a equipe;
+##   Clássico e Ranqueado: a equipe a qualquer distância e, com TODOS, os inimigos perto (voz.gd ALCANCE), com o som
+##   vindo do lado deles.
+## O microfone e o som escolhidos ficam guardados para as próximas partidas (Game.settings voz_mic / voz_som).
 var voz: Node = null
-func _sala_voz() -> void:
-	if not ResourceLoader.exists("res://scripts/voz.gd"):
+var voz_hud: Control = null
+func _voz_partida() -> void:
+	if voz != null or not ResourceLoader.exists("res://scripts/voz.gd") or not ResourceLoader.exists("res://scripts/voz_hud.gd"):
 		return
-	var sl: Dictionary = minfo.get("sala")
-	var sid := String(sl.get("id", ""))
-	if sid == "":
+	var pref := ""
+	var md := ""
+	if sala():
+		var sl: Dictionary = minfo.get("sala")
+		var sid := String(sl.get("id", ""))
+		if sid == "":
+			return
+		pref = "dz3d/g1/salas/b%d/r/%s/" % [int(Game.version.get("build", 0)), sid]
+		md = "sala"
+	elif mnet != null and not training:
+		# fora dos tópicos da partida (match_net assina room + "#"): a voz não passa pela rede do jogo
+		pref = "dz3d/g1/vz/" + String(mnet.room).sha256_text().substr(0, 16) + "/"
+		md = "cs" if cs else "br"
+	else:
 		return
+	var eu := String(Game.profile.get("id", ""))
 	var sd = minfo.get("side", {})
 	var lados: Dictionary = sd if sd is Dictionary else {}
+	var nt: Node = mnet
+	var lado_de := func(pid: String) -> int:
+		if is_instance_valid(nt):
+			var sdn: Variant = nt.get("side")
+			if sdn is Dictionary and (sdn as Dictionary).has(pid):
+				return int(sdn[pid])
+			var mem: Variant = nt.get("members")
+			if not (sdn is Dictionary) and mem is Array and (mem as Array).has(pid):
+				return 0                                 # match_net: uma equipe só de gente de verdade
+		return int(lados.get(pid, -1))
+	var pos_de := func(pid: String) -> Variant:
+		if not is_instance_valid(nt):
+			return null
+		var e: Variant = (nt.peers as Dictionary).get(pid)
+		if e == null:
+			var fo: Variant = nt.get("foes")
+			if fo is Dictionary:
+				e = (fo as Dictionary).get(pid)
+		if not (e is Dictionary) or bool((e as Dictionary).get("dead", false)):
+			return null                                  # morto não fala com quem está perto
+		var mo: Variant = (e as Dictionary).get("model")
+		if mo is Node3D and is_instance_valid(mo):
+			return (mo as Node3D).global_position
+		var pp: Variant = (e as Dictionary).get("pos")
+		return pp if pp is Vector3 else null
+	var minha := func() -> Variant:
+		if player == null or not is_instance_valid(player) or player.dead:
+			return null                                  # morto: só a equipe (nem fala nem ouve quem está perto)
+		return player.global_position
+	var equipe := func() -> Array:
+		var r: Array = []
+		if not is_instance_valid(nt):
+			return r
+		var gone: Variant = nt.get("_gone")
+		for id in (nt.members as Array):
+			var pid := String(id)
+			if pid == eu or pid == "" or (gone is Dictionary and (gone as Dictionary).has(pid)):
+				continue
+			var nm := ""
+			var pe: Variant = (nt.peers as Dictionary).get(pid)
+			if pe is Dictionary:
+				nm = String((pe as Dictionary).get("n", ""))
+			if nm == "" or nm == "Jogador":
+				nm = Game.t("Jogador")
+			r.append([pid, nm])
+			if r.size() >= 3:
+				break
+		return r
+	var ms := String(Game.settings.get("voz_mic", "ninguem"))
+	var ss := String(Game.settings.get("voz_som", "equipe"))
+	if not ms in ["todos", "equipe", "ninguem"]:
+		ms = "ninguem"
+	if not ss in ["todos", "equipe", "ninguem"]:
+		ss = "equipe"
+	if md == "cs":                                       # Contra Squad: só a equipe
+		ms = "equipe" if ms == "todos" else ms
+		ss = "equipe" if ss == "todos" else ss
+	var mic_on := ms != "ninguem"
+	if md == "sala":
+		mic_on = bool(Game.sel.get("sala_mic", false))  # como ficou na sala de espera
 	voz = load("res://scripts/voz.gd").new()
 	voz.name = "Voz"
 	add_child(voz)
+	voz.set("modo", md)
 	voz.set("na_partida", true)
-	voz.set("som_de", "equipe")
-	var mic_on := bool(Game.sel.get("sala_mic", false))
-	voz.set("mic_alvo", "equipe" if mic_on else "ninguem")
-	voz.call("ligar", "dz3d/g1/salas/b%d/r/%s/" % [int(Game.version.get("build", 0)), sid], String(Game.profile.get("id", "")),
-		func(pid: String) -> int: return int(lados.get(pid, -1)))
+	voz.set("som_de", ss)
+	voz.set("som", ss != "ninguem")
+	voz.set("mic_alvo", ms if ms != "ninguem" else "equipe")
+	voz.set("pos_de", pos_de)
+	voz.set("minha_pos", minha)
+	voz.set("lista_equipe", equipe)
+	voz.call("ligar", pref, eu, lado_de)
 	if mic_on and bool(voz.call("pode_mic")):
 		voz.call("ligar_mic", true)
-	if ResourceLoader.exists("res://scripts/voz_hud.gd"):
-		var vh: Control = load("res://scripts/voz_hud.gd").new()
-		vh.name = "VozHud"
-		var tam: Vector2 = vh.size                   # 122 x 72 (voz_hud.gd)
-		vh.set_anchors_preset(Control.PRESET_CENTER_TOP)
-		vh.offset_left = -278.0                     # em cima, à esquerda do placar das rodadas
-		vh.offset_right = vh.offset_left + tam.x
-		vh.offset_top = 14.0
-		vh.offset_bottom = vh.offset_top + tam.y
-		hud.add_child(vh)
-		vh.call("setup", voz)
+	# botões MICROFONE e SOM: em cima, à esquerda de sair/configurações (Editar HUD: "voz")
+	voz_hud = load("res://scripts/voz_hud.gd").new()
+	voz_hud.name = "VozHud"
+	hud.add_child(voz_hud)                               # dentro do HUD: os toques passam pelo hud.tb
+	hud._corner(voz_hud, 1.0, 0.0, Vector2(-486.0, 14.0))
+	hud.lay(voz_hud, "voz")
+	hud.apply_layout()
+	voz_hud.call("setup", voz)
+	voz_hud.connect("mudou", _voz_mudou.bind(md))
+
+## a pessoa trocou o microfone ou o som: vale para as próximas partidas também
+func _voz_mudou(m: String, s: String, md: String) -> void:
+	Game.settings["voz_mic"] = m
+	Game.settings["voz_som"] = s
+	if md == "sala":
+		Game.sel["sala_mic"] = m != "ninguem"
+	Game.save()
 
 const ZONA_ATRASO_MAX := 600.0  # s: mais que isso é relógio do celular errado (a zona não começa no fim por isso)
 

@@ -1,8 +1,17 @@
 extends Node
-## Voz da sala personalizada (sala de espera e partida da sala).
-## Microfone → barramento "VozMic" (mudo: não sai no alto-falante) com filtro passa-baixa + AudioEffectCapture →
-## 8 kHz mono → detector de voz → IMA ADPCM 4 bits em pacotes de ~80 ms (base64) → MQTT P + "voz/<pid>".
-## Quem recebe toca cada jogador num AudioStreamGenerator (8 kHz) com ~120 ms de folga.
+## Voz das partidas: salinha (sala de espera e partida), Contra Squad (só a equipe), Clássico e Ranqueado (equipe a
+## qualquer distância + TODOS: inimigos perto, até ALCANCE m, com o som vindo do lado deles).
+## Captura, na ordem: plugin DzVoz do Android (microfone de chamada: o próprio celular tira o eco do alto-falante e o
+## ruído, já em 16 kHz) → entrada de áudio do Godot lida direto (AudioServer.get_input_frames: não passa pelo mixer,
+## então não estala) → testes (injetar_pcm). Tudo vira 16 kHz mono → passa-alta 100 Hz → detector de voz com o ruído
+## de fundo medido → expansor (abaixa o chiado entre as palavras) → ganho automático que nunca sobe o ruído →
+## limitador suave → pré-ênfase → IMA ADPCM 4 bits em pacotes de 80 ms (base64) → MQTT.
+## Tópicos (P = prefixo da partida, lado = equipe ou "x"):
+##   P + "v2/e/<lado>/<pid>"            só a equipe
+##   P + "v2/t/<lado>/<célula>/<pid>"   todos: célula de CELULA m de quem fala ("g" na salinha e na sala de espera)
+## Quem ouve assina a própria equipe sempre (os dois canais dela) e, com o som em TODOS, as células em volta.
+## Cada jogador toca num AudioStreamGenerator de 16 kHz com folga que se ajusta à internet de cada um; pacote atrasado
+## é coberto repetindo o último pedaço cada vez mais baixo (sem estalo).
 ## Leve para celular fraco: só arrays empacotados, nada é criado por amostra, e sem voz quase nada roda.
 
 signal falando(pid: String, nivel: float)  # ~10x por segundo enquanto tem voz (pid == eu: o meu microfone)
@@ -11,25 +20,32 @@ signal recebido(pid: String, info: Dictionary)   # só com teste = true (tools/v
 
 const MQTT := preload("res://scripts/mqtt.gd")
 
-const RATE := 8000
-const PACOTE := 640           # 80 ms por pacote
-const BLOCO := 160            # 20 ms: o detector de voz olha bloco a bloco
-const PRE := 640              # guarda 80 ms antes do começo da fala (não come a 1ª sílaba)
-const CAUDA := 15             # 300 ms de silêncio antes de parar de mandar
-const MAX_AMOSTRAS := 1600    # maior pacote aceito (200 ms)
-const B64_MAX := 1100         # base64 de 4 + 800 bytes
-const FOLGA_MS := 120         # começo de fala: espera esse tanto antes de tocar (rede irregular)
-const FILA_MAX := 3200        # 400 ms na fila do gerador: mais que isso, o pacote é cortado (atraso não cresce)
+const RATE := 16000
+const BLOCO := 320             # 20 ms: o detector de voz olha bloco a bloco
+const PACOTE := 1280           # 80 ms por pacote (12,5 mensagens por segundo: o servidor público aguenta)
+const PRE := 1600              # guarda 100 ms antes do começo da fala (não come a 1ª sílaba)
+const CAUDA := 20              # 400 ms de silêncio antes de parar de mandar
+const MAX_AMOSTRAS := 3200     # maior pacote aceito (200 ms)
+const B64_MAX := 2200          # base64 de 4 + 1600 bytes
+const ENFASE := 0.5            # pré-ênfase: o chiado do ADPCM fica embaixo da voz (agudo mais limpo)
 const MAX_JOG := 16
-const HP_R := 0.94            # passa-alta de ~75 Hz (tira o DC e o ronco do microfone)
-const LIM_LIGA := 0.010       # rms mínimo para começar a fala (-40 dBFS)
-const LIM_SEGUE := 0.0065     # rms mínimo para a fala continuar
-const RUIDO_MIN := 0.0006
-const RUIDO_MAX := 0.05
-const JANELA := 100           # 2 s de blocos: o menor rms dessa janela é o ruído de fundo
-const AGC_ALVO := 0.12        # volume da fala depois do ganho automático
-const AGC_MAX := 4.0
-const BUS_MIC := &"VozMic"
+const LIM_LIGA := 0.006        # rms mínimo para começar a fala (-44 dBFS)
+const LIM_SEGUE := 0.004       # rms mínimo para a fala continuar
+const RUIDO_MIN := 0.0003
+const RUIDO_MAX := 0.06
+const JANELA := 75             # 1,5 s de blocos: o menor rms dessa janela é o ruído de fundo
+const AGC_ALVO := 0.1          # fala em -20 dBFS depois do ganho automático
+const AGC_MAX := 3.0
+const RUIDO_TETO := 0.0035     # o ganho nunca deixa o ruído de fundo passar disso (-49 dBFS)
+const LIMITE := 0.75           # acima disso o limitador arredonda (sem estourar)
+const FOLGA_INI := 140         # ms de fala guardados antes de começar a tocar
+const FOLGA_MIN := 80
+const FOLGA_MAX := 360
+const PLC_G := [0.55, 0.3, 0.12]   # pacote atrasado: repete os últimos 20 ms com esses volumes
+const ALCANCE := 15.0          # m: inimigo falando para TODOS
+const ALCANCE_FOLGA := 3.0     # m a mais para não picotar quem está na beira
+const PERTO := 5.0             # m: até aqui o inimigo fala no volume cheio
+const CELULA := 40.0           # m: lado da célula dos tópicos de TODOS (2x2 células cobrem o alcance)
 const BUS_VOZ := &"Voz"
 const PERM := "android.permission.RECORD_AUDIO"
 const PASSOS := [7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45, 50, 55, 60, 66,
@@ -40,11 +56,13 @@ const PASSOS := [7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34
 const AJUSTE := [-1, -1, -1, -1, 2, 4, 6, 8]
 
 static var mudos := {}                     # pid -> true (vale entre telas)
+static var volumes := {}                   # pid -> 0..1 (sem nada = 1; 0 = mudo)
+static var _vol_antes := {}                # pid -> volume antes de mutar (volta ao desmutar)
 static var _passo := PackedInt32Array()    # tabelas do ADPCM (montadas uma vez)
 static var _dif := PackedInt32Array()      # [índice * 16 + código] -> diferença com sinal
 static var _prox := PackedInt32Array()     # [índice * 16 + código] -> próximo índice
 static var _re_b64: RegEx = null
-static var _mics := 0                      # microfones abertos (todas as vozes)
+static var _dono: Node = null              # a voz que está com o microfone (só uma lê de cada vez)
 
 var mic := false                           # microfone ligado
 var som := true:                           # ouvir os outros
@@ -52,33 +70,59 @@ var som := true:                           # ouvir os outros
 		som = v
 		if not v:
 			_parar_todos()
-var na_partida := false                    # false: sala de espera (fala e ouve todos); true: usa mic_alvo/som_de
+		_suja = true
+var na_partida := false:                   # false: sala de espera (fala e ouve todos); true: mic_alvo/som_de
+	set(v):
+		na_partida = v
+		_suja = true
 var mic_alvo := "equipe"                   # "todos" | "equipe" | "ninguem"
-var som_de := "equipe"                     # "todos" | "equipe" | "ninguem"
+var som_de := "equipe":                    # "todos" | "equipe" | "ninguem"
+	set(v):
+		som_de = v
+		_suja = true
+var modo := "sala":                        # "sala" (todos = sala inteira) | "br" (todos = inimigos perto) | "cs" (só equipe)
+	set(v):
+		modo = v
+		_suja = true
 var teste := false                         # testes: pacotes levam "tt"/"o" e sai o sinal recebido
-# números para testes e diagnóstico
+var pos_de := Callable()                   # pid -> Vector3 (onde o jogador está) ou null
+var minha_pos := Callable()                # () -> Vector3 ou null
+var lista_equipe := Callable()             # () -> [[pid, nome], ...] parceiros de verdade (sem bots)
+var fonte := ""                            # de onde vem o microfone: "dzvoz" | "godot" | "teste" | ""
+
 var enviados := 0
 var recebidos := 0
 var perdidos := 0
 var descartados := 0
 var cortes := 0
+var furos := 0                             # a fila de alguém secou no meio da fala (internet travou)
+var remendos := 0                          # pedaços repetidos para cobrir pacote atrasado
 
 ## um jogador que fala: o tocador dele e a fila de pacotes
 class Jog:
 	var pid := ""
-	var player: AudioStreamPlayer = null
+	var p2: AudioStreamPlayer = null       # parceiro (e salinha): som sem direção
+	var p3: AudioStreamPlayer3D = null     # inimigo perto: som vem do lado dele
 	var pb: AudioStreamGeneratorPlayback = null
 	var cap := 0                           # quadros que cabem no gerador vazio
 	var ult_s := -1
-	var ult_ms := 0
-	var lado := -1                         # lado que veio no pacote
-	var a := "e"
+	var ult_ms := 0                        # chegada do último pacote
+	var lado := -1                         # lado que veio no tópico
+	var canal := "e"
+	var inimigo := false
 	var espera: Array[PackedVector2Array] = []
 	var espera_n := 0
 	var espera_ms := 0
 	var tocando := false
+	var fim := false                       # o último pacote da fala já chegou
+	var furou := false
 	var parado_ms := 0
 	var niveis: Array = []                 # [ms em que o pacote acaba de tocar, nível]
+	var folga := FOLGA_INI
+	var plc := 0
+	var plc_g := 1.0
+	var ult := PackedVector2Array()        # últimos 20 ms empurrados (para cobrir atraso)
+	var de := 0.0                          # estado da de-ênfase
 
 var _pref := ""
 var _eu := ""
@@ -88,31 +132,34 @@ var _mq: Node = null
 var _jog := {}                             # pid -> Jog
 var _seq := 0
 var _est := [0, 0]                         # estado do codificador (previsão, índice)
-# microfone
-var _mic_player: AudioStreamPlayer = null
-var _cap: AudioEffectCapture = null
+var _suja := false                         # as assinaturas precisam ser refeitas
+var _assin := {}                           # tópicos assinados
+var _meu_topico := ""
+
+var _plug: Object = null
+var _plug_aec := false
 var _capturando := false
 var _pedindo := false
 var _pedido_ms := 0
 var _prox_perm := 0
 var _pausado := false
 var _injetado := false
-var _inj := PackedVector2Array()
+var _inj := PackedFloat32Array()
 var _inj_rate := 0
 var _inj_us := 0
 var _inj_acc := 0.0
-var _lp := PackedFloat32Array()            # passa-baixa da fala injetada (2 biquads)
-var _lp_k := PackedFloat32Array()
-# 8 kHz, detector de voz e pacote
-var _pos := 0.0
-var _ult := 0.0
-var _hp_x := 0.0
-var _hp_y := 0.0
+var _taxa := 16000.0                       # taxa do que chega da captura
+var _rs_k := PackedFloat32Array()          # passa-baixa antes de ir para 16 kHz: 2 biquads + taxa
+var _rs_z := PackedFloat32Array()
+var _rs_pos := 0.0
+var _rs_ult := 0.0
+var _hp_k := PackedFloat32Array()          # passa-alta de 100 Hz
+var _hp_z := PackedFloat32Array()
 var _bloco := PackedFloat32Array()
 var _bn := 0
 var _pend := PackedFloat32Array()
 var _pend_o := 0
-var _ruido := 0.003
+var _ruido := 0.002
 var _hist := PackedFloat32Array()          # rms dos últimos blocos (JANELA)
 var _hist_i := 0
 var _hist_n := 0
@@ -120,6 +167,9 @@ var _ativo := false
 var _acima := 0
 var _cauda := 0
 var _ganho := 1.0
+var _g_ant := 1.0                          # ganho no fim do bloco anterior (rampa sem degrau)
+var _exp := 1.0                            # expansor
+var _enf := 0.0                            # pré-ênfase: última amostra
 var _pico := 0.0
 var _eco_ate := 0
 var _prox_nivel := 0
@@ -127,8 +177,10 @@ var _prox_regra := 0
 
 func _ready() -> void:
 	_bloco.resize(BLOCO)
+	_hp_k = _biquad(100.0, float(RATE), 0.7071, true)
+	_hp_z = PackedFloat32Array([0, 0, 0, 0])
 
-## liga na sala: P (prefixo dos tópicos), o meu id e quem diz o lado (0/1) de cada jogador
+## liga na partida: P (prefixo dos tópicos), o meu id e quem diz o lado (equipe) de cada jogador
 func ligar(prefixo: String, eu: String, lado_de: Callable) -> void:
 	_fechar_rede()
 	_pref = prefixo
@@ -137,7 +189,7 @@ func ligar(prefixo: String, eu: String, lado_de: Callable) -> void:
 	if _pref == "" or _eu == "":
 		return
 	_seq = randi() % 1000000
-	_bus(BUS_VOZ, false)
+	_bus_voz()
 	var mq: Node = MQTT.new()
 	mq.set("on_message", _ao_msg)
 	mq.set("on_connected", _ao_conectar)
@@ -150,16 +202,23 @@ func meu_pid() -> String:
 	return _eu
 
 func _ao_conectar() -> void:
-	if is_instance_valid(_mq) and _pref != "":
-		_mq.call("subscribe", _pref + "voz/+")
+	_assin.clear()                 # conexão nova: o servidor esqueceu as assinaturas
+	_suja = true
+	_assinar()
 
-## o app foi feito com entrada de áudio (APK novo) e a plataforma tem microfone
+## o app tem microfone (plugin do Android ou entrada de áudio ligada) e a plataforma tem placa de som
 func pode_mic() -> bool:
 	if _injetado:
+		return true
+	if Engine.has_singleton("DzVoz"):
 		return true
 	if not bool(ProjectSettings.get_setting("audio/driver/enable_input", false)):
 		return false
 	return AudioServer.get_driver_name() != "Dummy"
+
+## TODOS existe neste modo? (Contra Squad: só a equipe)
+func pode_todos() -> bool:
+	return modo != "cs"
 
 ## liga/desliga o microfone (no Android pede a permissão na primeira vez)
 func ligar_mic(v: bool) -> void:
@@ -167,7 +226,7 @@ func ligar_mic(v: bool) -> void:
 		mic = false
 		_pedindo = false
 		_fechar_mic()
-		_inj = PackedVector2Array()
+		_inj = PackedFloat32Array()
 		return
 	if not pode_mic():
 		mic = false
@@ -177,27 +236,82 @@ func ligar_mic(v: bool) -> void:
 
 func mutar(pid: String, v: bool) -> void:
 	if v:
+		if not mudos.has(pid):
+			_vol_antes[pid] = volume(pid)
 		mudos[pid] = true
 		var j: Jog = _jog.get(pid)
 		if j != null:
 			_parar(j)
 	else:
 		mudos.erase(pid)
+		if volume(pid) <= 0.0:
+			volumes[pid] = maxf(float(_vol_antes.get(pid, 1.0)), 0.25)
+
+func esta_mudo(pid: String) -> bool:
+	return mudos.has(pid) or volume(pid) <= 0.0
+
+## volume de um jogador (0..1)
+static func volume(pid: String) -> float:
+	return clampf(float(volumes.get(pid, 1.0)), 0.0, 1.0)
+
+## barra de volume do jogador: no fim (0) fica mudo; subindo de novo desmuta
+func definir_volume(pid: String, v: float) -> void:
+	v = clampf(v, 0.0, 1.0)
+	if v < 0.02:
+		volumes[pid] = 0.0
+		mutar(pid, true)
+		return
+	volumes[pid] = v
+	_vol_antes[pid] = v
+	if mudos.has(pid):
+		mudos.erase(pid)
+	var j: Jog = _jog.get(pid)
+	if j != null:
+		_aplicar_volume(j)
+
+## parceiros que podem falar comigo (para o menu do som): [[pid, nome], ...]
+func equipe() -> Array:
+	if lista_equipe.is_valid():
+		var r: Variant = lista_equipe.call()
+		if r is Array:
+			return r
+	return []
 
 func desligar() -> void:
 	ligar_mic(false)
 	_fechar_rede()
 	_pref = ""
 
+## para os testes: o que está acontecendo
+func estado() -> Dictionary:
+	var js := {}
+	for k in _jog.keys():
+		var j: Jog = _jog[k]
+		js[k] = {"tocando": j.tocando, "folga": j.folga, "inimigo": j.inimigo, "fila": j.espera_n,
+			"vol": _vol_final(j), "p3": is_instance_valid(j.p3)}
+	return {"fonte": fonte, "capturando": _capturando, "ativo": _ativo, "ruido": _ruido, "ganho": _ganho,
+		"assin": _assin.keys(), "topico": _topico_meu(), "jog": js, "enviados": enviados, "recebidos": recebidos,
+		"perdidos": perdidos, "descartados": descartados, "cortes": cortes, "furos": furos, "remendos": remendos}
+
 func _fechar_rede() -> void:
 	for j in _jog.values():
-		if is_instance_valid((j as Jog).player):
-			(j as Jog).player.queue_free()
+		_soltar(j)
 	_jog.clear()
+	_assin.clear()
+	_meu_topico = ""
 	if is_instance_valid(_mq):
 		_mq.call("encerrar")
 		_mq.queue_free()
 	_mq = null
+
+func _soltar(j: Jog) -> void:
+	if is_instance_valid(j.p2):
+		j.p2.queue_free()
+	if is_instance_valid(j.p3):
+		j.p3.queue_free()
+	j.p2 = null
+	j.p3 = null
+	j.pb = null
 
 ## testes: fala sintética no lugar do microfone (entra no ritmo real, como se viesse do microfone)
 func injetar_pcm(frames: PackedVector2Array, rate: int) -> void:
@@ -205,10 +319,14 @@ func injetar_pcm(frames: PackedVector2Array, rate: int) -> void:
 	if rate < 1000 or rate > 192000:
 		return
 	if rate != _inj_rate:
-		_inj = PackedVector2Array()
+		_inj = PackedFloat32Array()
 		_inj_rate = rate
 		_zerar_entrada()
-	_inj.append_array(frames)
+	var base := _inj.size()
+	_inj.resize(base + frames.size())
+	for i in frames.size():
+		var v := frames[i]
+		_inj[base + i] = (v.x + v.y) * 0.5
 
 func _exit_tree() -> void:
 	desligar()
@@ -243,7 +361,7 @@ func _sincronizar_mic() -> void:
 		if not OS.request_permission(PERM):
 			return                     # a janela do Android abriu: a resposta chega em _ao_permissao
 		_pedindo = false
-	_abrir_mic_com(AudioStreamMicrophone.new())
+	_abrir_captura()
 
 func _ao_permissao(perm: String, ok: bool) -> void:
 	if not perm.ends_with("RECORD_AUDIO"):
@@ -255,70 +373,50 @@ func _ao_permissao(perm: String, ok: bool) -> void:
 		mic = false
 		mic_negado.emit()
 
-## barramentos da voz (criados uma vez; valem para o jogo todo)
-static func _bus(nome: StringName, mudo: bool) -> int:
-	var i := AudioServer.get_bus_index(nome)
-	if i < 0:
-		AudioServer.add_bus()
-		i = AudioServer.bus_count - 1
-		AudioServer.set_bus_name(i, nome)
-		AudioServer.set_bus_send(i, &"Master")
-	AudioServer.set_bus_mute(i, mudo)
-	return i
-
-## o barramento do microfone: mudo (o efeito de captura roda antes do mudo, então ainda recebe tudo)
-static func _bus_mic() -> int:
-	var i := _bus(BUS_MIC, true)
-	if AudioServer.get_bus_effect_count(i) < 2:
-		while AudioServer.get_bus_effect_count(i) > 0:
-			AudioServer.remove_bus_effect(i, 0)
-		var f := AudioEffectLowPassFilter.new()   # anti-serrilhado antes de ir para 8 kHz
-		f.cutoff_hz = 4000.0
-		f.resonance = 0.8
-		f.db = AudioEffectFilter.FILTER_24DB
-		AudioServer.add_bus_effect(i, f)
-		var c := AudioEffectCapture.new()
-		c.buffer_length = 0.5
-		AudioServer.add_bus_effect(i, c)
-		AudioServer.set_bus_effect_enabled(i, 0, false)
-		AudioServer.set_bus_effect_enabled(i, 1, false)
-	return i
-
-## abre a captura com um fluxo (o microfone; os testes usam outro fluxo para testar o caminho inteiro)
-func _abrir_mic_com(fluxo: AudioStream) -> bool:
-	var i := _bus_mic()
-	_cap = AudioServer.get_bus_effect(i, 1) as AudioEffectCapture
-	if _cap == null:
-		mic = false
-		return false
-	if not is_instance_valid(_mic_player):
-		_mic_player = AudioStreamPlayer.new()
-		add_child(_mic_player)
-	_mic_player.stream = fluxo
-	_mic_player.bus = BUS_MIC
-	AudioServer.set_bus_effect_enabled(i, 0, true)
-	AudioServer.set_bus_effect_enabled(i, 1, true)
-	if _mics == 0 and fluxo is AudioStreamMicrophone:
+## abre o microfone: plugin do Android → entrada do Godot (false: não deu, ou outra voz está com ele)
+func _abrir_captura() -> bool:
+	if is_instance_valid(_dono) and _dono != self:
+		return false                   # outra tela ainda está com o microfone: tenta de novo depois
+	if Engine.has_singleton("DzVoz"):
+		_plug = Engine.get_singleton("DzVoz")
+		var ok: Variant = _plug.call("abrir", RATE)
+		if ok is bool and ok:
+			_taxa = float(RATE)
+			_plug_aec = false
+			var inf: Variant = JSON.parse_string(str(_plug.call("info")))
+			if inf is Dictionary:
+				var tx: Variant = (inf as Dictionary).get("taxa")
+				if (tx is float or tx is int) and int(tx) >= 8000:
+					_taxa = float(tx)
+				_plug_aec = (inf as Dictionary).get("aec") == true
+			return _capturou("dzvoz")
+	if bool(ProjectSettings.get_setting("audio/driver/enable_input", false)) and AudioServer.get_driver_name() != "Dummy":
 		AudioServer.set_input_device_active(false)   # uma abertura que falhou deixa o servidor preso em "ligado"
-	_mic_player.play()
-	var pb := _mic_player.get_stream_playback()
-	if pb == null or not pb.is_playing():
-		_mic_player.stop()
-		if _mics == 0:
-			AudioServer.set_bus_effect_enabled(i, 0, false)
-			AudioServer.set_bus_effect_enabled(i, 1, false)
-		mic = false
-		return false
-	_cap.clear_buffer()
-	_mics += 1
+		if AudioServer.set_input_device_active(true) == OK:
+			_taxa = AudioServer.get_input_mix_rate()
+			if _taxa < 8000.0:
+				_taxa = AudioServer.get_mix_rate()
+			var velho := AudioServer.get_input_frames_available()
+			if velho > 0:
+				AudioServer.get_input_frames(velho)     # o que ficou guardado de antes não vale
+			return _capturou("godot")
+		AudioServer.set_input_device_active(false)
+	mic = false
+	return false
+
+func _capturou(f: String) -> bool:
+	fonte = f
+	_dono = self
 	_capturando = true
 	_zerar_entrada()
 	return true
 
 func _abrir_injecao() -> void:
-	_capturando = true
 	_inj_us = Time.get_ticks_usec()
 	_inj_acc = 0.0
+	_taxa = float(maxi(_inj_rate, 1))
+	fonte = "teste"
+	_capturando = true
 	_zerar_entrada()
 
 func _fechar_mic() -> void:
@@ -327,22 +425,21 @@ func _fechar_mic() -> void:
 	_capturando = false
 	if _ativo:
 		_ativo = false
-		_mandar(_pend.size())          # o resto da fala
+		_mandar(_pend.size(), true)    # o resto da fala
 	_pend = PackedFloat32Array()
-	if is_instance_valid(_mic_player) and _mic_player.playing:
-		_mic_player.stop()
-		_mics = maxi(_mics - 1, 0)
-		if _mics == 0:
-			var i := AudioServer.get_bus_index(BUS_MIC)
-			if i >= 0 and AudioServer.get_bus_effect_count(i) >= 2:
-				AudioServer.set_bus_effect_enabled(i, 0, false)
-				AudioServer.set_bus_effect_enabled(i, 1, false)
+	if fonte == "dzvoz" and _plug != null:
+		_plug.call("fechar")
+	elif fonte == "godot":
+		AudioServer.set_input_device_active(false)
+	fonte = ""
+	if _dono == self:
+		_dono = null
 
 func _zerar_entrada() -> void:
-	_pos = 0.0
-	_ult = 0.0
-	_hp_x = 0.0
-	_hp_y = 0.0
+	_rs_pos = 0.0
+	_rs_ult = 0.0
+	_rs_z = PackedFloat32Array([0, 0, 0, 0, 0, 0, 0, 0])
+	_hp_z = PackedFloat32Array([0, 0, 0, 0])
 	_bn = 0
 	_pend = PackedFloat32Array()
 	_ativo = false
@@ -350,19 +447,34 @@ func _zerar_entrada() -> void:
 	_cauda = 0
 	_hist_i = 0
 	_hist_n = 0
-	_lp = PackedFloat32Array([0, 0, 0, 0, 0, 0, 0, 0])
+	_exp = 1.0
+	_g_ant = _ganho
+	_enf = 0.0
 	if _bloco.size() != BLOCO:
 		_bloco.resize(BLOCO)
 
-func _ler_mic() -> void:
-	if _cap == null:
-		return
-	var n := mini(_cap.get_frames_available(), 8192)
-	if n <= 0:
-		return
-	var fr := _cap.get_buffer(n)
-	if fr.size() > 0:
-		_entrada(fr, AudioServer.get_mix_rate())
+## o que chegou do microfone desde o último quadro
+func _ler() -> void:
+	if fonte == "dzvoz":
+		for _i in 4:                   # quadro demorado: esvazia o que juntou (até 4 x 4096)
+			var a: Variant = _plug.call("ler", 4096)
+			if not (a is PackedFloat32Array) or (a as PackedFloat32Array).is_empty():
+				break
+			_entrada(a, _taxa)
+			if (a as PackedFloat32Array).size() < 4096:
+				break
+	elif fonte == "godot":
+		var n := mini(AudioServer.get_input_frames_available(), 16384)
+		if n > 0:
+			var fr := AudioServer.get_input_frames(n)
+			var s := PackedFloat32Array()
+			s.resize(fr.size())
+			for i in fr.size():
+				var v := fr[i]
+				s[i] = (v.x + v.y) * 0.5
+			_entrada(s, _taxa)
+	elif fonte == "teste":
+		_ler_injecao()
 
 func _ler_injecao() -> void:
 	var agora := Time.get_ticks_usec()
@@ -373,121 +485,128 @@ func _ler_injecao() -> void:
 		return
 	n = mini(n, maxi(_inj_rate, 1))      # no máximo 1 s por quadro
 	_inj_acc -= n
-	var fr: PackedVector2Array
+	var s: PackedFloat32Array
 	if _inj.size() >= n:
-		fr = _inj.slice(0, n)
+		s = _inj.slice(0, n)
 		_inj = _inj.slice(n)
 	else:
-		fr = _inj                        # acabou a fala injetada: o resto é silêncio (microfone ligado)
-		var k := fr.size()
-		fr.resize(n)
-		for i in range(k, n):
-			fr[i] = Vector2.ZERO
-		_inj = PackedVector2Array()
-	if _inj_rate != RATE:
-		_passa_baixa(fr, float(_inj_rate))
-	_entrada(fr, float(maxi(_inj_rate, 1)))
-
-## passa-baixa em GDScript (só a fala injetada; o microfone usa o filtro do barramento)
-func _passa_baixa(fr: PackedVector2Array, rate: float) -> void:
-	if _lp_k.size() != 5 or absf(_lp_k[4] - rate) > 0.5:
-		var w := TAU * 3600.0 / rate
-		var al := sin(w) / (2.0 * 0.75)
-		var c := cos(w)
-		var a0 := 1.0 + al
-		_lp_k = PackedFloat32Array([(1.0 - c) * 0.5 / a0, (1.0 - c) / a0, -2.0 * c / a0, (1.0 - al) / a0, rate])
-	var b0 := _lp_k[0]
-	var b1 := _lp_k[1]
-	var a1 := _lp_k[2]
-	var a2 := _lp_k[3]
-	if _lp.size() != 8:
-		_lp = PackedFloat32Array([0, 0, 0, 0, 0, 0, 0, 0])
-	var x1 := _lp[0]
-	var x2 := _lp[1]
-	var y1 := _lp[2]
-	var y2 := _lp[3]
-	var u1 := _lp[4]
-	var u2 := _lp[5]
-	var z1 := _lp[6]
-	var z2 := _lp[7]
-	for i in fr.size():
-		var v := fr[i]
-		var x := (v.x + v.y) * 0.5
-		var y := b0 * x + b1 * x1 + b0 * x2 - a1 * y1 - a2 * y2
-		x2 = x1
-		x1 = x
-		y2 = y1
-		y1 = y
-		var z := b0 * y + b1 * u1 + b0 * u2 - a1 * z1 - a2 * z2
-		u2 = u1
-		u1 = y
-		z2 = z1
-		z1 = z
-		fr[i] = Vector2(z, z)
-	_lp = PackedFloat32Array([x1, x2, y1, y2, u1, u2, z1, z2])
-
-## quadros do microfone (rate Hz, estéreo) → 8 kHz mono
-func _entrada(fr: PackedVector2Array, rate: float) -> void:
-	var n := fr.size()
-	if n == 0:
-		return
-	if absf(rate - RATE) < 1.0:
-		var s := PackedFloat32Array()
+		s = _inj                         # acabou a fala injetada: o resto é silêncio (microfone ligado)
+		var k := s.size()
 		s.resize(n)
-		for i in n:
-			var v := fr[i]
-			s[i] = (v.x + v.y) * 0.5
+		for i in range(k, n):
+			s[i] = 0.0
+		_inj = PackedFloat32Array()
+	_entrada(s, float(maxi(_inj_rate, 1)))
+
+## mono na taxa do microfone → 16 kHz
+func _entrada(s: PackedFloat32Array, taxa: float) -> void:
+	if s.is_empty():
+		return
+	if absf(taxa - RATE) < 1.0:
 		_amostras(s)
 	else:
-		_amostras(_decimar(fr, rate))
+		_amostras(_para_16k(s, taxa))
 
-## reamostra para 8 kHz (interpolação linear; o passa-baixa já tirou o que serrilharia)
-func _decimar(fr: PackedVector2Array, rate: float) -> PackedFloat32Array:
-	var passo := rate / RATE
-	var n := fr.size()
+## coeficientes de um biquad (passa-baixa ou passa-alta): [b0, b1, b2, a1, a2]
+static func _biquad(f0: float, fs: float, q: float, alta: bool) -> PackedFloat32Array:
+	var w := TAU * f0 / fs
+	var c := cos(w)
+	var al := sin(w) / (2.0 * q)
+	var a0 := 1.0 + al
+	if alta:
+		return PackedFloat32Array([(1.0 + c) * 0.5 / a0, -(1.0 + c) / a0, (1.0 + c) * 0.5 / a0, -2.0 * c / a0, (1.0 - al) / a0])
+	return PackedFloat32Array([(1.0 - c) * 0.5 / a0, (1.0 - c) / a0, (1.0 - c) * 0.5 / a0, -2.0 * c / a0, (1.0 - al) / a0])
+
+## reamostra para 16 kHz: passa-baixa de 4ª ordem (Butterworth, 7 kHz) e interpolação linear
+func _para_16k(s: PackedFloat32Array, taxa: float) -> PackedFloat32Array:
+	var n := s.size()
+	if taxa > RATE:
+		if _rs_k.size() != 11 or absf(_rs_k[10] - taxa) > 0.5:
+			var fc := minf(7000.0, taxa * 0.45)
+			_rs_k = _biquad(fc, taxa, 0.5412, false)
+			_rs_k.append_array(_biquad(fc, taxa, 1.3066, false))
+			_rs_k.append(taxa)
+			_rs_z = PackedFloat32Array([0, 0, 0, 0, 0, 0, 0, 0])
+		var b0 := _rs_k[0]
+		var b1 := _rs_k[1]
+		var a1 := _rs_k[3]
+		var a2 := _rs_k[4]
+		var c0 := _rs_k[5]
+		var c1 := _rs_k[6]
+		var d1 := _rs_k[8]
+		var d2 := _rs_k[9]
+		var x1 := _rs_z[0]
+		var x2 := _rs_z[1]
+		var y1 := _rs_z[2]
+		var y2 := _rs_z[3]
+		var u1 := _rs_z[4]
+		var u2 := _rs_z[5]
+		var z1 := _rs_z[6]
+		var z2 := _rs_z[7]
+		for i in n:
+			var x := s[i]
+			var y := b0 * (x + x2) + b1 * x1 - a1 * y1 - a2 * y2
+			x2 = x1
+			x1 = x
+			y2 = y1
+			y1 = y
+			var z := c0 * (y + u2) + c1 * u1 - d1 * z1 - d2 * z2
+			u2 = u1
+			u1 = y
+			z2 = z1
+			z1 = z
+			s[i] = z
+		_rs_z = PackedFloat32Array([x1, x2, y1, y2, u1, u2, z1, z2])
+	var passo := taxa / RATE
 	var out := PackedFloat32Array()
-	out.resize(int((n - _pos) / passo) + 2)
+	out.resize(int((n - _rs_pos) / passo) + 2)
 	var k := 0
-	var p := _pos
+	var p := _rs_pos
 	var lim := float(n - 1)
 	while p < lim:
 		var i := floori(p)
 		var f := p - i
-		var a := _ult
-		if i >= 0:
-			var va := fr[i]
-			a = (va.x + va.y) * 0.5
-		var vb := fr[i + 1]
-		var b := (vb.x + vb.y) * 0.5
-		out[k] = a + (b - a) * f
+		var a := _rs_ult if i < 0 else s[i]
+		out[k] = a + (s[i + 1] - a) * f
 		k += 1
 		p += passo
-	_pos = p - n
-	var vl := fr[n - 1]
-	_ult = (vl.x + vl.y) * 0.5
+	_rs_pos = p - n
+	_rs_ult = s[n - 1]
 	out.resize(k)
 	return out
 
+## 16 kHz mono: passa-alta e blocos de 20 ms
 func _amostras(s: PackedFloat32Array) -> void:
+	var b0 := _hp_k[0]
+	var b1 := _hp_k[1]
+	var a1 := _hp_k[3]
+	var a2 := _hp_k[4]
+	var x1 := _hp_z[0]
+	var x2 := _hp_z[1]
+	var y1 := _hp_z[2]
+	var y2 := _hp_z[3]
 	for i in s.size():
 		var x := s[i]
-		var y := x - _hp_x + HP_R * _hp_y
-		_hp_x = x
-		_hp_y = y
+		var y := b0 * (x + x2) + b1 * x1 - a1 * y1 - a2 * y2
+		x2 = x1
+		x1 = x
+		y2 = y1
+		y1 = y
 		_bloco[_bn] = y
 		_bn += 1
 		if _bn >= BLOCO:
 			_bn = 0
 			_fim_bloco()
+	_hp_z = PackedFloat32Array([x1, x2, y1, y2])
 
-## detector de voz (energia com histerese) + ganho automático + pacotes
+## detector de voz (energia com histerese) + expansor + ganho automático + limitador + pacotes
 func _fim_bloco() -> void:
 	var soma := 0.0
 	for i in BLOCO:
 		var v := _bloco[i]
 		soma += v * v
 	var rms := sqrt(soma / BLOCO)
-	# ruído de fundo = o menor rms dos últimos 2 s (a fala sempre tem buracos; ventilador/rua não).
+	# ruído de fundo = o menor rms dos últimos 1,5 s (a fala sempre tem buracos; ventilador/rua não).
 	# Desce na hora; sobe devagar até esse mínimo (durante a fala mais devagar: vogal longa não vira ruído)
 	if _hist.size() != JANELA:
 		_hist.resize(JANELA)
@@ -502,12 +621,14 @@ func _fim_bloco() -> void:
 	if rms < _ruido:
 		_ruido = maxf(rms, RUIDO_MIN)
 	elif minimo > _ruido:
-		_ruido = minf(minf(_ruido * (1.01 if _ativo else 1.03), minimo), RUIDO_MAX)
+		_ruido = minf(minf(_ruido * (1.01 if _ativo else 1.04), minimo), RUIDO_MAX)
 	var liga := maxf(LIM_LIGA, _ruido * 3.2)
 	var segue := maxf(LIM_SEGUE, _ruido * 2.0)
 	if Time.get_ticks_msec() < _eco_ate:
-		liga *= 2.0                      # os outros estão tocando no alto-falante: não dispara com o eco
-		segue *= 1.5
+		# os outros estão tocando no alto-falante: não dispara com o eco (com o eco tirado pelo celular, menos)
+		liga *= 1.4 if _plug_aec else 2.0
+		segue *= 1.2 if _plug_aec else 1.5
+	var comecou := false
 	var acabou := false
 	if _ativo:
 		if rms >= segue:
@@ -519,34 +640,85 @@ func _fim_bloco() -> void:
 				acabou = true
 	else:
 		_acima = _acima + 1 if rms >= liga else 0
-		if _acima >= 2:
+		if _acima >= 2 or rms >= liga * 2.5:
 			_ativo = true
 			_cauda = CAUDA
+			_acima = 0
+			comecou = true
+	# ganho automático: só aprende com a fala, e nunca sobe o ruído de fundo acima de RUIDO_TETO
 	if _ativo and rms >= segue:
-		var alvo := clampf(AGC_ALVO / maxf(rms, 0.0001), 1.0, AGC_MAX)
-		_ganho += (alvo - _ganho) * (0.2 if alvo < _ganho else 0.03)
-	var g := _ganho
+		var alvo := clampf(AGC_ALVO / maxf(rms, 0.0001), 0.5, AGC_MAX)
+		alvo = minf(alvo, maxf(1.0, RUIDO_TETO / maxf(_ruido, RUIDO_MIN)))
+		var k := 0.25 if alvo < _ganho else (0.08 if alvo > _ganho * 1.5 else 0.04)
+		_ganho += (alvo - _ganho) * k
+	# expansor: perto do ruído de fundo abaixa (o chiado some entre as palavras); abre na hora, fecha devagar
+	var lim_exp := _ruido * 3.0
+	var e_alvo := clampf(rms / maxf(lim_exp, 0.00001), 0.2, 1.0) if rms < lim_exp else 1.0
+	_exp = e_alvo if e_alvo > _exp else maxf(e_alvo, _exp * 0.72)
+	var g1 := _ganho * _exp
+	var g := _g_ant
+	var dg := (g1 - g) / BLOCO
+	_g_ant = g1
 	var base := _pend.size()
 	_pend.resize(base + BLOCO)
 	for i in BLOCO:
-		_pend[base + i] = clampf(_bloco[i] * g, -1.0, 1.0)
+		g += dg
+		var v := _bloco[i] * g
+		var a := absf(v)
+		if a > LIMITE:
+			var w := LIMITE + (1.0 - LIMITE) * tanh((a - LIMITE) / (1.0 - LIMITE))
+			v = w if v > 0.0 else -w
+		_pend[base + i] = v
 	if _ativo or acabou:
-		_pico = maxf(_pico, rms * g)
+		_pico = maxf(_pico, rms * g1)
+	if comecou:
+		var nf := mini(160, _pend.size())    # entra suave (a gravação de antes começa no meio do ruído)
+		for i in nf:
+			_pend[i] *= float(i) / nf
+		_enf = 0.0
 	if _ativo:
 		while _pend.size() >= PACOTE:
-			_mandar(PACOTE)
+			_mandar(PACOTE, false)
 	elif acabou:
-		_mandar(_pend.size())
+		var n := _pend.size()
+		var nf := mini(320, n)               # sai suave
+		for i in nf:
+			_pend[n - nf + i] *= 1.0 - float(i + 1) / nf
+		_mandar(n, true)
 	elif _pend.size() > PRE:
 		var tira := _pend.size() - PRE
 		_pend = _pend.slice(tira)
 		_pend_o += tira
 
 func _pode_mandar() -> bool:
-	return not na_partida or mic_alvo != "ninguem"
+	return _pref != "" and (not na_partida or mic_alvo != "ninguem")
 
-## manda as primeiras n amostras da fila
-func _mandar(n: int) -> void:
+## a célula (de CELULA m) em que estou, para os tópicos de TODOS no Clássico/Ranqueado
+func _celula(p: Vector3) -> String:
+	return "%d_%d" % [floori(p.x / CELULA), floori(p.z / CELULA)]
+
+func _minha() -> Variant:
+	if minha_pos.is_valid():
+		var p: Variant = minha_pos.call()
+		if p is Vector3:
+			return p
+	return null
+
+## onde a minha voz sai agora
+func _topico_meu() -> String:
+	var l := _lado(_eu)
+	var ls := str(l) if l >= 0 else "x"
+	if na_partida and (mic_alvo != "todos" or modo == "cs"):
+		return _pref + "v2/e/" + ls + "/" + _eu
+	var cel := "g"
+	if na_partida and modo == "br":
+		var p: Variant = _minha()
+		if p is Vector3:
+			cel = _celula(p)
+	return _pref + "v2/t/" + ls + "/" + cel + "/" + _eu
+
+## manda as primeiras n amostras da fila (fim: último pacote da fala)
+func _mandar(n: int, fim: bool) -> void:
 	if n <= 0:
 		return
 	var trecho := _pend.slice(0, n)
@@ -555,26 +727,97 @@ func _mandar(n: int) -> void:
 	_pend_o += n
 	if not _pode_mandar():
 		return
+	var ant := _enf
+	for i in trecho.size():
+		var x := trecho[i]
+		trecho[i] = x - ENFASE * ant
+		ant = x
+	_enf = ant
 	var dados := codificar(trecho, _est)
-	var pk := {"s": _seq, "l": _lado(_eu), "a": "t" if (not na_partida or mic_alvo == "todos") else "e",
-		"d": Marshalls.raw_to_base64(dados)}
+	var pk := {"s": _seq, "d": Marshalls.raw_to_base64(dados)}
+	if fim:
+		pk["f"] = 1
 	if teste:
 		pk["tt"] = int(Time.get_unix_time_from_system() * 1000.0)
 		pk["o"] = o
 	_seq += 1
 	enviados += 1
 	if is_instance_valid(_mq) and bool(_mq.get("connected")):
-		_mq.call("publish", _pref + "voz/" + _eu, pk)
+		var t := _topico_meu()
+		if t != _meu_topico:
+			var pe: Dictionary = _mq.get("pula_eco")
+			pe.erase(_meu_topico)
+			pe[t] = []                 # a minha fala voltando do servidor nem é lida
+			_meu_topico = t
+		_mq.call("publish", t, pk)
+
+# ---------------------------------------------------------------- assinaturas
+
+## células em volta de mim que cobrem o alcance de TODOS (até 2 x 2)
+func _celulas_perto() -> Array[String]:
+	var r: Array[String] = []
+	var p: Variant = _minha()
+	if not (p is Vector3):
+		return r
+	var v: Vector3 = p
+	var a := ALCANCE + ALCANCE_FOLGA
+	for cx in range(floori((v.x - a) / CELULA), floori((v.x + a) / CELULA) + 1):
+		for cz in range(floori((v.z - a) / CELULA), floori((v.z + a) / CELULA) + 1):
+			r.append("%d_%d" % [cx, cz])
+	return r
+
+## assina o que eu ouço e solta o resto (roda a cada 250 ms e quando muda alguma regra)
+func _assinar() -> void:
+	_suja = false
+	if _pref == "" or not is_instance_valid(_mq) or not bool(_mq.get("connected")):
+		return
+	var quer := {}
+	if som and (not na_partida or som_de != "ninguem"):
+		if not na_partida:
+			quer[_pref + "v2/t/+/+/+"] = true
+		else:
+			var l := _lado(_eu)
+			var ls := str(l) if l >= 0 else "x"
+			quer[_pref + "v2/e/" + ls + "/+"] = true
+			quer[_pref + "v2/t/" + ls + "/+/+"] = true
+			if som_de == "todos" and modo != "cs":
+				if modo == "br":
+					for c in _celulas_perto():
+						quer[_pref + "v2/t/+/" + c + "/+"] = true
+				else:
+					quer[_pref + "v2/t/+/g/+"] = true
+	for t in _assin.keys():
+		if not quer.has(t):
+			_mq.call("unsubscribe", t)
+			_assin.erase(t)
+	for t in quer.keys():
+		if not _assin.has(t):
+			_mq.call("subscribe", t)
+			_assin[t] = true
 
 # ---------------------------------------------------------------- receber e tocar
 
 func _ao_msg(topico: String, d: Dictionary) -> void:
-	var raiz := _pref + "voz/"
+	var raiz := _pref + "v2/"
 	if _pref == "" or not topico.begins_with(raiz):
 		return
-	var pid := topico.substr(raiz.length())
-	if pid == "" or pid == _eu or pid.length() > 48 or pid.contains("/"):
+	var partes := topico.substr(raiz.length()).split("/")
+	var canal := ""
+	var pid := ""
+	var ls := ""
+	if partes.size() == 3 and partes[0] == "e":
+		canal = "e"
+		ls = partes[1]
+		pid = partes[2]
+	elif partes.size() == 4 and partes[0] == "t":
+		canal = "t"
+		ls = partes[1]
+		pid = partes[3]
+	else:
 		return
+	if pid == "" or pid == _eu or pid.length() > 48:
+		return
+	var l := ls.to_int() if ls.is_valid_int() else -1
 	var sv: Variant = d.get("s")
 	var dv: Variant = d.get("d")
 	if not (sv is float or sv is int) or not (dv is String):
@@ -588,26 +831,19 @@ func _ao_msg(topico: String, d: Dictionary) -> void:
 	if _re_b64.search(b64) == null:
 		return
 	var dados := Marshalls.base64_to_raw(b64)
-	if dados.size() < 5 or dados[2] > 88:
+	if dados.size() < 5 or dados[2] > 88 or (dados.size() - 4) * 2 > MAX_AMOSTRAS:
 		return
-	var lv: Variant = d.get("l", -1)
-	var l := int(lv) if (lv is float or lv is int) else -1
-	var av: Variant = d.get("a", "e")
-	var a := "t" if (av is String and av == "t") else "e"
+	var fv: Variant = d.get("f", 0)
+	var fim := (fv is float or fv is int) and int(fv) == 1
 	recebidos += 1
-	_receber(pid, int(sv), l, a, dados, d)
+	_receber(pid, int(sv), l, canal, dados, fim, d)
 
-func _receber(pid: String, seq: int, l: int, a: String, dados: PackedByteArray, d: Dictionary) -> void:
+func _receber(pid: String, seq: int, l: int, canal: String, dados: PackedByteArray, fim: bool, d: Dictionary) -> void:
 	var agora := Time.get_ticks_msec()
-	var pode := _pode_tocar(pid, l, a)
 	var j: Jog = _jog.get(pid)
-	var pcm := PackedVector2Array()
-	if pode or teste:
-		pcm = decodificar(dados)
-	if teste:
-		recebido.emit(pid, {"s": seq, "tt": d.get("tt", 0), "o": d.get("o", -1), "pcm": pcm, "tocou": pode, "a": a, "l": l})
+	var pode := _pode_tocar(pid, l, canal, j)
 	if j == null:
-		if not pode:
+		if not pode and not teste:
 			return
 		if _jog.size() >= MAX_JOG:
 			_tirar_mais_velho()
@@ -622,13 +858,26 @@ func _receber(pid: String, seq: int, l: int, a: String, dados: PackedByteArray, 
 			return
 		if dif > 1 and dif <= 50:
 			perdidos += dif - 1
+	var novo := not j.tocando and j.espera_n == 0
+	if novo:
+		j.de = 0.0                     # começo de fala
+		j.fim = false
 	j.ult_s = seq
 	j.ult_ms = agora
 	j.lado = l
-	j.a = a
+	j.canal = canal
+	var pcm := PackedVector2Array()
+	if pode or teste:
+		pcm = _decodificar_para(j, dados)
+	if teste:
+		recebido.emit(pid, {"s": seq, "tt": d.get("tt", 0), "o": d.get("o", -1), "pcm": pcm, "tocou": pode,
+			"canal": canal, "l": l, "f": fim})
 	if not pode:
 		_parar(j)
 		return
+	j.inimigo = _inimigo(pid, l)
+	if fim:
+		j.fim = true
 	if j.tocando:
 		_empurrar(j, pcm, agora)
 	else:
@@ -636,7 +885,8 @@ func _receber(pid: String, seq: int, l: int, a: String, dados: PackedByteArray, 
 			j.espera_ms = agora
 		j.espera.append(pcm)
 		j.espera_n += pcm.size()
-		while j.espera_n > FILA_MAX and j.espera.size() > 1:
+		var lim := int((FOLGA_MAX + 200) * RATE / 1000.0)
+		while j.espera_n > lim and j.espera.size() > 1:
 			j.espera_n -= j.espera[0].size()
 			j.espera.pop_front()
 			cortes += 1
@@ -650,9 +900,7 @@ func _tirar_mais_velho() -> void:
 			velho = k
 			t = j.ult_ms
 	if velho != "":
-		var j: Jog = _jog[velho]
-		if is_instance_valid(j.player):
-			j.player.queue_free()
+		_soltar(_jog[velho])
 		_jog.erase(velho)
 
 func _lado(pid: String) -> int:
@@ -665,68 +913,198 @@ func _lado(pid: String) -> int:
 			return l
 	return int(_lados.get(pid, -1))
 
-## regras de quem toca (sala de espera: todos; partida: som_de e o "a" do pacote)
-func _pode_tocar(pid: String, l: int, a: String) -> bool:
-	if not som or mudos.has(pid):
+func _mesmo_lado(pid: String, l: int) -> bool:
+	var meu := _lado(_eu)
+	var dele := _lado(pid)
+	if dele < 0:
+		dele = l
+	return meu >= 0 and dele == meu
+
+func _inimigo(pid: String, l: int) -> bool:
+	return na_partida and modo == "br" and not _mesmo_lado(pid, l)
+
+func _dist(pid: String) -> float:
+	if not pos_de.is_valid():
+		return INF
+	var p: Variant = pos_de.call(pid)
+	var m: Variant = _minha()
+	if p is Vector3 and m is Vector3:
+		return (p as Vector3).distance_to(m)
+	return INF
+
+## regras de quem toca. Sala de espera: todos. Partida: parceiro sempre (qualquer distância, os dois canais);
+## quem não é parceiro só falando para TODOS, com o meu som em TODOS e fora do Contra Squad; no Clássico/Ranqueado
+## ainda tem que estar perto (ALCANCE m; quem já está tocando tem um pouco mais de folga)
+func _pode_tocar(pid: String, l: int, canal: String, j: Jog) -> bool:
+	if not som or mudos.has(pid) or volume(pid) <= 0.0:
 		return false
 	if not na_partida:
 		return true
 	if som_de == "ninguem":
 		return false
-	var meu := _lado(_eu)
-	var dele := _lado(pid)
-	if dele < 0:
-		dele = l
-	var mesmo := meu >= 0 and dele == meu
-	if som_de == "todos":
-		return mesmo or a == "t"
-	return mesmo
+	if _mesmo_lado(pid, l):
+		return true
+	if canal != "t" or som_de != "todos" or modo == "cs":
+		return false
+	if modo == "br":
+		var folga := ALCANCE_FOLGA if (j != null and j.tocando) else 0.0
+		return _dist(pid) <= ALCANCE + folga
+	return true
+
+## volume do inimigo pela distância: cheio até PERTO, cai até ALCANCE e some na folga
+func _fator_dist(pid: String) -> float:
+	var d := _dist(pid)
+	if d <= PERTO:
+		return 1.0
+	if d <= ALCANCE:
+		return lerpf(1.0, 0.3, (d - PERTO) / (ALCANCE - PERTO))
+	return lerpf(0.3, 0.0, clampf((d - ALCANCE) / ALCANCE_FOLGA, 0.0, 1.0))
+
+func _vol_final(j: Jog) -> float:
+	var v := volume(j.pid)
+	if j.inimigo:
+		v *= _fator_dist(j.pid)
+	return v
+
+func _aplicar_volume(j: Jog) -> void:
+	var db := linear_to_db(maxf(_vol_final(j), 0.0001))
+	if is_instance_valid(j.p2):
+		j.p2.volume_db = db
+	if is_instance_valid(j.p3):
+		j.p3.volume_db = db
+
+func _posicionar(j: Jog) -> void:
+	if not is_instance_valid(j.p3) or not pos_de.is_valid():
+		return
+	var p: Variant = pos_de.call(j.pid)
+	if p is Vector3:
+		j.p3.global_position = (p as Vector3) + Vector3(0.0, 1.55, 0.0)
+
+## pacote → quadros (v, v) prontos para o gerador, com a de-ênfase (continua de um pacote para o outro)
+func _decodificar_para(j: Jog, dados: PackedByteArray) -> PackedVector2Array:
+	_tabelas()
+	var nb := mini(dados.size() - 4, MAX_AMOSTRAS >> 1)
+	if nb <= 0:
+		return PackedVector2Array()
+	var pred := dados[0] | (dados[1] << 8)
+	if pred >= 32768:
+		pred -= 65536
+	var idx := mini(dados[2], 88)
+	var out := PackedVector2Array()
+	out.resize(nb * 2)
+	var y := j.de
+	var o := 0
+	for k in nb:
+		var by := dados[4 + k]
+		var c := idx * 16 + (by & 15)
+		pred = clampi(pred + _dif[c], -32768, 32767)
+		idx = _prox[c]
+		y = pred / 32768.0 + ENFASE * y
+		out[o] = Vector2(y, y)
+		c = idx * 16 + (by >> 4)
+		pred = clampi(pred + _dif[c], -32768, 32767)
+		idx = _prox[c]
+		y = pred / 32768.0 + ENFASE * y
+		out[o + 1] = Vector2(y, y)
+		o += 2
+	j.de = y
+	return out
+
+## multiplica por uma rampa de g0 até g1 (n = quantos quadros do começo; -1 = todos)
+static func _rampa(pcm: PackedVector2Array, g0: float, g1: float, n: int) -> void:
+	var m := pcm.size() if n < 0 else mini(n, pcm.size())
+	if m <= 0:
+		return
+	for i in m:
+		pcm[i] *= lerpf(g0, g1, float(i + 1) / m)
+	if n >= 0 and g1 != 1.0:
+		for i in range(m, pcm.size()):
+			pcm[i] *= g1
 
 func _empurrar(j: Jog, pcm: PackedVector2Array, agora: int) -> void:
 	if j.pb == null or pcm.size() == 0:
 		return
 	var fila := j.cap - j.pb.get_frames_available()
-	if fila + pcm.size() > FILA_MAX or not j.pb.can_push_buffer(pcm.size()):
+	var max_fila := int((j.folga + 260) * RATE / 1000.0)
+	if fila + pcm.size() > max_fila:
+		# chegou tudo junto depois de uma travada: corta o começo (o atraso não cresce)
+		var tira := fila + pcm.size() - max_fila
+		cortes += 1
+		if tira >= pcm.size():
+			return
+		pcm = pcm.slice(tira)
+		_rampa(pcm, 0.0, 1.0, 48)
+	if j.plc > 0:
+		_rampa(pcm, j.plc_g, 1.0, 64)  # sai da repetição sem estalo
+		j.plc = 0
+		j.plc_g = 1.0
+	if not j.pb.can_push_buffer(pcm.size()):
 		cortes += 1
 		return
 	j.pb.push_buffer(pcm)
-	var fim := agora + int((fila + pcm.size()) / 8.0)
+	j.ult = pcm.slice(maxi(0, pcm.size() - BLOCO))
+	var fim := agora + int((fila + pcm.size()) * 1000.0 / RATE)
 	j.niveis.append([fim, _nivel_de(pcm)])
 	_eco_ate = maxi(_eco_ate, fim + 150)
 
+func _novo_gerador() -> AudioStreamGenerator:
+	var g := AudioStreamGenerator.new()
+	g.mix_rate_mode = AudioStreamGenerator.MIX_RATE_CUSTOM
+	g.mix_rate = RATE
+	g.buffer_length = 0.5
+	return g
+
 func _comecar(j: Jog, agora: int) -> void:
-	if not is_instance_valid(j.player):
-		var g := AudioStreamGenerator.new()
-		g.mix_rate_mode = AudioStreamGenerator.MIX_RATE_CUSTOM
-		g.mix_rate = RATE
-		g.buffer_length = 1.0
-		var p := AudioStreamPlayer.new()
-		p.stream = g
-		p.bus = BUS_VOZ if AudioServer.get_bus_index(BUS_VOZ) >= 0 else &"Master"
-		add_child(p)
-		j.player = p
-		j.pb = null
-	if j.pb == null or not j.player.playing:
-		j.player.play()
-		j.pb = j.player.get_stream_playback() as AudioStreamGeneratorPlayback
+	var quer3 := j.inimigo and pos_de.is_valid()
+	if quer3 and not is_instance_valid(j.p3):
+		_soltar(j)
+		var p3 := AudioStreamPlayer3D.new()
+		p3.stream = _novo_gerador()
+		p3.bus = _bus_voz()
+		p3.attenuation_model = AudioStreamPlayer3D.ATTENUATION_DISABLED   # o volume pela distância é feito aqui
+		p3.attenuation_filter_db = 0.0
+		p3.doppler_tracking = AudioStreamPlayer3D.DOPPLER_TRACKING_DISABLED
+		p3.max_db = 0.0
+		add_child(p3)
+		j.p3 = p3
+	elif not quer3 and not is_instance_valid(j.p2):
+		_soltar(j)
+		var p2 := AudioStreamPlayer.new()
+		p2.stream = _novo_gerador()
+		p2.bus = _bus_voz()
+		add_child(p2)
+		j.p2 = p2
+	_aplicar_volume(j)
+	if quer3:
+		_posicionar(j)
+	var pl: Variant = j.p3 if quer3 else j.p2
+	if j.pb == null or not pl.playing:
+		pl.play()
+		j.pb = pl.get_stream_playback() as AudioStreamGeneratorPlayback
 		if j.pb == null:
 			_parar(j)
 			return
 		j.cap = j.pb.get_frames_available()
 	j.tocando = true
+	j.plc = 0
+	j.plc_g = 1.0
+	var junto := PackedVector2Array()
 	for pcm in j.espera:
-		_empurrar(j, pcm, agora)
+		junto.append_array(pcm)
 	j.espera.clear()
 	j.espera_n = 0
+	_empurrar(j, junto, agora)
 
 func _parar(j: Jog) -> void:
 	j.espera.clear()
 	j.espera_n = 0
 	j.tocando = false
+	j.fim = false
 	j.niveis.clear()
 	j.parado_ms = Time.get_ticks_msec()
-	if is_instance_valid(j.player) and j.player.playing:
-		j.player.stop()
+	for pl in [j.p2, j.p3]:
+		if is_instance_valid(pl) and pl.playing:
+			pl.stop()
 	j.pb = null
 
 func _parar_todos() -> void:
@@ -749,14 +1127,29 @@ static func _nivel_de(pcm: PackedVector2Array) -> float:
 static func _nivel(rms: float) -> float:
 	return clampf((20.0 * log(maxf(rms, 0.00001)) / log(10.0) + 50.0) / 40.0, 0.05, 1.0)
 
+## barramento da voz (criado uma vez; vale para o jogo todo): passa-baixa tira o resto do chiado agudo
+static func _bus_voz() -> StringName:
+	var i := AudioServer.get_bus_index(BUS_VOZ)
+	if i < 0:
+		AudioServer.add_bus()
+		i = AudioServer.bus_count - 1
+		AudioServer.set_bus_name(i, BUS_VOZ)
+		AudioServer.set_bus_send(i, &"Master")
+	if AudioServer.get_bus_effect_count(i) == 0:
+		var f := AudioEffectLowPassFilter.new()
+		f.cutoff_hz = 7500.0
+		f.resonance = 0.7
+		f.db = AudioEffectFilter.FILTER_12DB
+		AudioServer.add_bus_effect(i, f)
+	AudioServer.set_bus_mute(i, false)
+	AudioServer.set_bus_volume_db(i, 1.5)
+	return BUS_VOZ
+
 func _process(_dt: float) -> void:
 	var agora := Time.get_ticks_msec()
 	if mic:
 		if _capturando:
-			if _injetado:
-				_ler_injecao()
-			else:
-				_ler_mic()
+			_ler()
 		elif not _pausado:
 			if _pedindo and agora >= _prox_perm:
 				_prox_perm = agora + 1000      # a resposta do Android pode não chegar: confere a cada 1 s
@@ -766,15 +1159,46 @@ func _process(_dt: float) -> void:
 				_sincronizar_mic()
 	elif _capturando:
 		_fechar_mic()
-	if _jog.is_empty() and agora < _prox_nivel:
-		return
+	if _suja:
+		_assinar()
 	for j in _jog.values():
 		var jj: Jog = j
 		if not jj.tocando:
-			if jj.espera_n > 0 and agora - jj.espera_ms >= FOLGA_MS:
+			if jj.espera_n > 0 and (agora - jj.espera_ms >= jj.folga or jj.fim \
+					or jj.espera_n * 1000 >= jj.folga * RATE):
 				_comecar(jj, agora)
-		elif jj.pb == null or jj.cap - jj.pb.get_frames_available() <= 0:
-			jj.tocando = false             # a fila esvaziou: a próxima fala espera a folga de novo
+			continue
+		if jj.pb == null:
+			jj.tocando = false
+			continue
+		if is_instance_valid(jj.p3):
+			_posicionar(jj)
+		var fila := jj.cap - jj.pb.get_frames_available()
+		if fila >= BLOCO + BLOCO / 2:
+			continue
+		if not jj.fim and agora - jj.ult_ms < 300 and jj.plc < PLC_G.size() and jj.ult.size() > 0:
+			# o próximo pacote atrasou: repete o último pedaço, cada vez mais baixo
+			var g0 := jj.plc_g if jj.plc > 0 else 1.0
+			var g1: float = PLC_G[jj.plc]
+			var rep := jj.ult.duplicate()
+			_rampa(rep, g0, g1, -1)
+			if jj.pb.can_push_buffer(rep.size()):
+				jj.pb.push_buffer(rep)
+			jj.plc += 1
+			jj.plc_g = g1
+			remendos += 1
+		elif fila <= 0:
+			if not jj.fim and agora - jj.ult_ms < 300:
+				# secou no meio da fala: espera juntar de novo, com mais folga para esse jogador
+				jj.folga = mini(jj.folga + 40, FOLGA_MAX)
+				jj.furou = true
+				furos += 1
+			else:
+				if not jj.furou:
+					jj.folga = maxi(jj.folga - 10, FOLGA_MIN)
+				jj.furou = false
+				jj.fim = false
+			jj.tocando = false             # a próxima fala espera a folga de novo
 			jj.parado_ms = agora
 	if agora >= _prox_regra:
 		_prox_regra = agora + 250
@@ -783,23 +1207,25 @@ func _process(_dt: float) -> void:
 		_prox_nivel = agora + 100
 		_niveis(agora)
 
-## a cada 250 ms: regras mudaram (mudo, som, lado), tocador parado e jogador sumido
+## a cada 250 ms: assinaturas (lado, células, regras), quem não pode mais tocar, tocador parado e jogador sumido
 func _conferir(agora: int) -> void:
+	_assinar()
+	if _capturando and fonte == "dzvoz" and _plug != null and _plug.call("aberto") != true:
+		_fechar_mic()                  # o gravador do Android parou sozinho: o _process abre de novo
 	var sair: Array[String] = []
 	for k in _jog.keys():
 		var j: Jog = _jog[k]
-		if (j.tocando or j.espera_n > 0) and not _pode_tocar(j.pid, j.lado, j.a):
+		if (j.tocando or j.espera_n > 0) and not _pode_tocar(j.pid, j.lado, j.canal, j):
 			_parar(j)
-		if not j.tocando and j.espera_n == 0 and is_instance_valid(j.player) and j.player.playing \
-				and agora - j.parado_ms > 1500:
-			j.player.stop()                # sem fala: não gasta mixagem
-			j.pb = null
+		if not j.tocando and j.espera_n == 0 and agora - j.parado_ms > 1500:
+			for pl in [j.p2, j.p3]:
+				if is_instance_valid(pl) and pl.playing:
+					pl.stop()                 # sem fala: não gasta mixagem
+					j.pb = null
 		if agora - j.ult_ms > 15000 and not j.tocando and j.espera_n == 0:
 			sair.append(String(k))
 	for k in sair:
-		var j: Jog = _jog[k]
-		if is_instance_valid(j.player):
-			j.player.queue_free()
+		_soltar(_jog[k])
 		_jog.erase(k)
 
 func _niveis(agora: int) -> void:
@@ -808,6 +1234,8 @@ func _niveis(agora: int) -> void:
 	_pico = 0.0
 	for j in _jog.values():
 		var jj: Jog = j
+		if jj.tocando:
+			_aplicar_volume(jj)
 		while jj.niveis.size() > 0 and int(jj.niveis[0][0]) < agora:
 			jj.niveis.pop_front()
 		if jj.niveis.size() > 0 and jj.tocando:
@@ -838,7 +1266,7 @@ static func _tabelas() -> void:
 	_dif = dif
 	_prox = prox
 
-## pcm (-1..1, 8 kHz) → [previsão int16 LE, índice, 0] + códigos de 4 bits (o primeiro no nibble de baixo).
+## pcm (-1..1, 16 kHz) → [previsão int16 LE, índice, 0] + códigos de 4 bits (o primeiro no nibble de baixo).
 ## est = [previsão, índice] continua de um pacote para o outro (cada pacote se decodifica sozinho).
 static func codificar(pcm: PackedFloat32Array, est: Array) -> PackedByteArray:
 	_tabelas()
@@ -885,17 +1313,17 @@ static func codificar(pcm: PackedFloat32Array, est: Array) -> PackedByteArray:
 		est[1] = idx
 	return out
 
-## pacote → quadros (v, v) prontos para o gerador
-static func decodificar(dados: PackedByteArray) -> PackedVector2Array:
+## pacote → amostras mono (sem a de-ênfase: quem toca usa _decodificar_para)
+static func decodificar(dados: PackedByteArray) -> PackedFloat32Array:
 	_tabelas()
 	var nb := mini(dados.size() - 4, MAX_AMOSTRAS >> 1)
 	if nb <= 0:
-		return PackedVector2Array()
+		return PackedFloat32Array()
 	var pred := dados[0] | (dados[1] << 8)
 	if pred >= 32768:
 		pred -= 65536
 	var idx := mini(dados[2], 88)
-	var out := PackedVector2Array()
+	var out := PackedFloat32Array()
 	out.resize(nb * 2)
 	var o := 0
 	for j in nb:
@@ -903,12 +1331,10 @@ static func decodificar(dados: PackedByteArray) -> PackedVector2Array:
 		var k := idx * 16 + (by & 15)
 		pred = clampi(pred + _dif[k], -32768, 32767)
 		idx = _prox[k]
-		var v := pred / 32768.0
-		out[o] = Vector2(v, v)
+		out[o] = pred / 32768.0
 		k = idx * 16 + (by >> 4)
 		pred = clampi(pred + _dif[k], -32768, 32767)
 		idx = _prox[k]
-		v = pred / 32768.0
-		out[o + 1] = Vector2(v, v)
+		out[o + 1] = pred / 32768.0
 		o += 2
 	return out

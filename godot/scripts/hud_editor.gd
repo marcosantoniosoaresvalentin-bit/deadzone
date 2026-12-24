@@ -259,6 +259,8 @@ func _make(key: String) -> Control:
 		_selector(n, look.substr(4))
 	elif look == "loot":
 		_loot(n)
+	elif look == "voz":
+		_voz(n)
 	elif look == "dash":
 		var vt: Texture2D = load("res://assets/icons/hud/car.svg")
 		var ft: Texture2D = load("res://assets/icons/hud/fuel.svg")
@@ -280,6 +282,31 @@ func _round(n: Control, icon: String, sz: Vector2) -> void:
 	n.add_child(p)
 	var isz := Vector2(m, m) * 0.6
 	_tex(n, load("res://assets/icons/hud/%s.svg" % icon), Rect2((sz - isz) * 0.5, isz), Color(1, 1, 1, 0.95))
+
+## botões da voz (voz_hud.gd): MICROFONE e SOM redondos com a escolha escrita embaixo
+func _voz(n: Control) -> void:
+	var d := 52.0
+	var vao := 18.0
+	var f: Font = Game.font_body if Game.font_body else ThemeDB.fallback_font
+	for i in 2:
+		var x := float(i) * (d + vao)
+		var p := Panel.new()
+		p.position = Vector2(x, 0.0)
+		p.size = Vector2(d, d)
+		p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var sb := _box(Color(0.07, 0.09, 0.11, 0.5), Color(1, 1, 1, 0.42), int(d))
+		sb.anti_aliasing = true
+		p.add_theme_stylebox_override("panel", sb)
+		n.add_child(p)
+		var isz := Vector2(d, d) * 0.56
+		_tex(n, load("res://assets/icons/%s.svg" % ("mic" if i == 0 else "volume")), Rect2(Vector2(x, 0.0) + (Vector2(d, d) - isz) * 0.5, isz), Color(1, 1, 1, 0.95))
+	var txt := Game.t("EQUIPE")
+	n.draw.connect(func():
+		for i in 2:
+			var x := float(i) * (d + vao) - vao * 0.5
+			n.draw_string_outline(f, Vector2(x, d + 15.0), txt, HORIZONTAL_ALIGNMENT_CENTER, d + vao, 12, 4, Color(0, 0, 0, 0.85))
+			n.draw_string(f, Vector2(x, d + 15.0), txt, HORIZONTAL_ALIGNMENT_CENTER, d + vao, 12, Color.WHITE))
+	n.queue_redraw()
 
 ## minimapa: um pedaço da ilha com a borda, o N e a seta do jogador
 func _map(n: Control) -> void:

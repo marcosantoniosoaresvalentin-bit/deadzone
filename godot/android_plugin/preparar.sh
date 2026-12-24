@@ -27,12 +27,18 @@ cp "$AQUI/DzGoogle.java" "$B/src/main/java/com/deadzone/google/DzGoogle.java"
 mkdir -p "$B/src/main/java/com/deadzone/guarda"
 cp "$AQUI/DzGuarda.java" "$B/src/main/java/com/deadzone/guarda/DzGuarda.java"
 
+# voz (plugin DzVoz): microfone pelo caminho de chamada do Android (cancelamento de eco e de ruído do aparelho)
+mkdir -p "$B/src/main/java/com/deadzone/voz"
+cp "$AQUI/DzVoz.java" "$B/src/main/java/com/deadzone/voz/DzVoz.java"
+
 # o Godot acha os plugins por estas linhas do manifesto
 M="$B/src/main/AndroidManifest.xml"
 sed -i 's#</application>#    <meta-data android:name="org.godotengine.plugin.v2.DzGoogle" android:value="com.deadzone.google.DzGoogle" />\n    </application>#' "$M"
 grep -q 'org.godotengine.plugin.v2.DzGoogle' "$M" || { echo "não consegui registrar o plugin no manifesto"; exit 1; }
 sed -i 's#</application>#    <meta-data android:name="org.godotengine.plugin.v2.DzGuarda" android:value="com.deadzone.guarda.DzGuarda" />\n    </application>#' "$M"
 grep -q 'org.godotengine.plugin.v2.DzGuarda' "$M" || { echo "não consegui registrar o plugin DzGuarda no manifesto"; exit 1; }
+sed -i 's#</application>#    <meta-data android:name="org.godotengine.plugin.v2.DzVoz" android:value="com.deadzone.voz.DzVoz" />\n    </application>#' "$M"
+grep -q 'org.godotengine.plugin.v2.DzVoz' "$M" || { echo "não consegui registrar o plugin DzVoz no manifesto"; exit 1; }
 
 # Android 11+: o jogo só enxerga os aplicativos listados aqui (os de trapaça, root e espaço virtual que o
 # anti-trapaça procura; a lista é android_plugin/apps_vigiados.txt)

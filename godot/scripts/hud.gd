@@ -219,7 +219,8 @@ func apply_layout() -> void:
 
 ## botão de toque: o Godot só aperta botões com o primeiro dedo, então os toques são tratados aqui
 ## (dá para atirar ou pular segurando o analógico). opts: "down" (ao encostar), "up" (ao soltar),
-## "tap" (soltou sem arrastar), "look" (arrastar em cima dele também gira a câmera, como no botão de atirar)
+## "tap" (soltou sem arrastar), "look" (arrastar em cima dele também gira a câmera, como no botão de atirar),
+## "down_at"/"up_at" (com o lugar do dedo) e "drag" (o dedo andando: barras de volume, mochila)
 func tb(c: Control, opts: Dictionary) -> void:
 	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var e := opts.duplicate()
@@ -236,14 +237,23 @@ func untb(c: Control) -> void:
 			_touch.erase(k)
 	_held.erase(c)
 
-## o que está embaixo do dedo (botões do combate e listas primeiro; depois os botões de sempre)
+## o que está embaixo do dedo: menus abertos por cima de tudo ("prio": o da voz), depois os botões do combate e as
+## listas, depois os botões de sempre
 func _hit(pos: Vector2) -> Dictionary:
+	var rp := _hit_tb(pos, true)
+	if not rp.is_empty():
+		return rp
 	if combat:
 		var r: Dictionary = combat.call("hit", pos)
 		if not r.is_empty():
 			return r
+	return _hit_tb(pos, false)
+
+func _hit_tb(pos: Vector2, prio: bool) -> Dictionary:
 	for i in range(_tb.size() - 1, -1, -1):
 		var e: Dictionary = _tb[i]
+		if bool(e.get("prio", false)) != prio:
+			continue
 		var c: Control = e.c
 		if not c.is_visible_in_tree():
 			continue
@@ -543,6 +553,9 @@ func _input(e: InputEvent) -> void:
 				var dn: Callable = hb.get("down", Callable())
 				if dn.is_valid():
 					dn.call()
+				var dna: Callable = hb.get("down_at", Callable())
+				if dna.is_valid():
+					dna.call(t.position)
 				if hb.get("look", false) and _look_id < 0:
 					_look_id = t.index
 					_look_last = t.position

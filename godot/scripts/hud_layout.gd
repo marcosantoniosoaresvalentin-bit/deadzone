@@ -15,12 +15,12 @@ const S_MAX := 2.0
 ## páginas do editor: a pé, veículos de chão (buggy, moto, ultraleve) e helicóptero
 const PAGES := [["pe", "A PÉ"], ["veh", "VEÍCULO"], ["heli", "HELICÓPTERO"]]
 ## o que aparece apagado nas páginas dos veículos (não mexe ali): o que fica na tela dirigindo
-const REFS := {"veh": ["map", "settings", "exit"], "heli": ["map", "settings", "exit"]}
+const REFS := {"veh": ["map", "settings", "exit", "voz"], "heli": ["map", "settings", "exit", "voz"]}
 
 ## chave: [nome, páginas, ax, ay, x, y, largura, altura, desenho]
 ## desenho: "svg:nome" (botão escuro com o ícone de assets/icons/hud: redondo, ou de cantos redondos quando a
-## largura e a altura são diferentes, como os pedais), "map", "slots" (as três armas), "sel:item" (cura/granada com a setinha), "loot" ou "dash" (o
-## painel do veículo: velocidade, combustível e lataria)
+## largura e a altura são diferentes, como os pedais), "map", "slots" (as três armas), "sel:item" (cura/granada com a setinha), "loot", "dash" (o
+## painel do veículo: velocidade, combustível e lataria) ou "voz" (os botões MICROFONE e SOM das partidas online)
 const ITEMS := {
 	"loot": ["Itens do chão", "pe", 1.0, 0.5, -643.0, -230.0, 268.0, 290.0, "loot"],
 	"map": ["Mapa", "pe", 1.0, 0.0, -226.0, 12.0, 210.0, 210.0, "map"],
@@ -31,6 +31,7 @@ const ITEMS := {
 	"swap": ["Trocar arma", "pe", 0.5, 1.0, -32.0, -172.0, 64.0, 64.0, "svg:weapon_swap"],
 	"settings": ["Configurações", "pe", 1.0, 0.0, -288.0, 14.0, 52.0, 52.0, "svg:settings"],
 	"exit": ["Sair", "pe", 1.0, 0.0, -350.0, 14.0, 52.0, 52.0, "svg:exit"],
+	"voz": ["Voz (microfone e som)", "pe", 1.0, 0.0, -486.0, 14.0, 122.0, 72.0, "voz"],
 	"ping": ["Marcar", "pe", 1.0, 0.0, -290.0, 78.0, 64.0, 64.0, "svg:pin"],
 	"eagle": ["Águia", "pe", 1.0, 0.0, -290.0, 152.0, 64.0, 64.0, "svg:eagle"],
 	"pager": ["Pager", "pe", 1.0, 0.0, -290.0, 226.0, 64.0, 64.0, "svg:pager"],

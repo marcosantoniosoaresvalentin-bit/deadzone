@@ -159,6 +159,8 @@ jobs:
           $BT/aapt2 dump permissions "$APK" || true
           # voz das salas personalizadas (voz.gd): o microfone tem de estar no manifesto
           $BT/aapt2 dump permissions "$APK" | grep -q "android.permission.RECORD_AUDIO" || { echo "ERRO: a permissão do microfone (RECORD_AUDIO) não entrou no APK"; exit 1; }
+          # e o plugin DzVoz, que grava pelo caminho de chamada do Android (cancelamento de eco e de ruído do aparelho)
+          $BT/aapt2 dump xmltree --file AndroidManifest.xml "$APK" | grep -q "org.godotengine.plugin.v2.DzVoz" || { echo "ERRO: o plugin DzVoz (microfone da voz) não entrou no APK"; exit 1; }
           $BT/aapt2 dump badging "$APK" 2>/dev/null | grep -q "versionCode='${{ steps.v.outputs.build }}'" || { echo "ERRO: versionCode do APK diferente de ${{ steps.v.outputs.build }}"; exit 1; }
           $BT/aapt2 dump xmltree --file AndroidManifest.xml "$APK" | grep -q "org.godotengine.plugin.v2.DzGoogle" || { echo "ERRO: o plugin DzGoogle não entrou no APK"; exit 1; }
           # anti-trapaça do aparelho: plugin DzGuarda, lista de aplicativos vigiados e APK não depurável
