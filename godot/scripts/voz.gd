@@ -34,10 +34,12 @@ const LIM_SEGUE := 0.004       # rms mínimo para a fala continuar
 const RUIDO_MIN := 0.0003
 const RUIDO_MAX := 0.06
 const JANELA := 75             # 1,5 s de blocos: o menor rms dessa janela é o ruído de fundo
-const AGC_ALVO := 0.1          # fala em -20 dBFS depois do ganho automático
+const AGC_ALVO := 0.16         # pico da fala em -16 dBFS depois do ganho automático
 const AGC_MAX := 3.0
 const RUIDO_TETO := 0.0035     # o ganho nunca deixa o ruído de fundo passar disso (-49 dBFS)
-const LIMITE := 0.75           # acima disso o limitador arredonda (sem estourar)
+const LIMITE := 0.6            # acima disso o limitador arredonda (sem estourar)...
+const TETO := 0.8              # ...até no máximo isso (com o +1,5 dB do barramento fica abaixo de 0 dBFS)
+const RUIDO_INI_MAX := 0.012   # microfone abriu: o ruído de fundo começa do 1º bloco, até isso (-38 dBFS)
 const FOLGA_INI := 140         # ms de fala guardados antes de começar a tocar
 const FOLGA_MIN := 80
 const FOLGA_MAX := 360
@@ -121,6 +123,7 @@ class Jog:
 	var folga := FOLGA_INI
 	var plc := 0
 	var plc_g := 1.0
+	var tocou_ms := -100000                # último som empurrado (a folga do alcance vale até 1 s depois)
 	var ult := PackedVector2Array()        # últimos 20 ms empurrados (para cobrir atraso)
 	var de := 0.0                          # estado da de-ênfase
 
@@ -149,7 +152,7 @@ var _inj_rate := 0
 var _inj_us := 0
 var _inj_acc := 0.0
 var _taxa := 16000.0                       # taxa do que chega da captura
-var _rs_k := PackedFloat32Array()          # passa-baixa antes de ir para 16 kHz: 2 biquads + taxa
+var _rs_k := PackedFloat32Array()          # passa-baixa antes de ir para 16 kHz: 3 biquads + taxa
 var _rs_z := PackedFloat32Array()
 var _rs_pos := 0.0
 var _rs_ult := 0.0
@@ -160,6 +163,7 @@ var _bn := 0
 var _pend := PackedFloat32Array()
 var _pend_o := 0
 var _ruido := 0.002
+var _nivel_fala := 0.0                     # pico recente da fala (ganho automático)
 var _hist := PackedFloat32Array()          # rms dos últimos blocos (JANELA)
 var _hist_i := 0
 var _hist_n := 0
@@ -236,8 +240,8 @@ func ligar_mic(v: bool) -> void:
 
 func mutar(pid: String, v: bool) -> void:
 	if v:
-		if not mudos.has(pid):
-			_vol_antes[pid] = volume(pid)
+		if not mudos.has(pid) and volume(pid) > 0.0:
+			_vol_antes[pid] = volume(pid)   # barra no fim não apaga o volume de antes
 		mudos[pid] = true
 		var j: Jog = _jog.get(pid)
 		if j != null:
@@ -425,7 +429,11 @@ func _fechar_mic() -> void:
 	_capturando = false
 	if _ativo:
 		_ativo = false
-		_mandar(_pend.size(), true)    # o resto da fala
+		var n := _pend.size()
+		var nf := mini(320, n)         # sai suave (desligou no meio da palavra: sem estalo)
+		for i in nf:
+			_pend[n - nf + i] *= 1.0 - float(i + 1) / nf
+		_mandar(n, true)               # o resto da fala
 	_pend = PackedFloat32Array()
 	if fonte == "dzvoz" and _plug != null:
 		_plug.call("fechar")
@@ -438,7 +446,7 @@ func _fechar_mic() -> void:
 func _zerar_entrada() -> void:
 	_rs_pos = 0.0
 	_rs_ult = 0.0
-	_rs_z = PackedFloat32Array([0, 0, 0, 0, 0, 0, 0, 0])
+	_rs_z = PackedFloat32Array([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
 	_hp_z = PackedFloat32Array([0, 0, 0, 0])
 	_bn = 0
 	_pend = PackedFloat32Array()
@@ -517,16 +525,17 @@ static func _biquad(f0: float, fs: float, q: float, alta: bool) -> PackedFloat32
 		return PackedFloat32Array([(1.0 + c) * 0.5 / a0, -(1.0 + c) / a0, (1.0 + c) * 0.5 / a0, -2.0 * c / a0, (1.0 - al) / a0])
 	return PackedFloat32Array([(1.0 - c) * 0.5 / a0, (1.0 - c) / a0, (1.0 - c) * 0.5 / a0, -2.0 * c / a0, (1.0 - al) / a0])
 
-## reamostra para 16 kHz: passa-baixa de 4ª ordem (Butterworth, 7 kHz) e interpolação linear
+## reamostra para 16 kHz: passa-baixa de 6ª ordem (Butterworth, 6,5 kHz) e interpolação linear
 func _para_16k(s: PackedFloat32Array, taxa: float) -> PackedFloat32Array:
 	var n := s.size()
 	if taxa > RATE:
-		if _rs_k.size() != 11 or absf(_rs_k[10] - taxa) > 0.5:
-			var fc := minf(7000.0, taxa * 0.45)
-			_rs_k = _biquad(fc, taxa, 0.5412, false)
-			_rs_k.append_array(_biquad(fc, taxa, 1.3066, false))
+		if _rs_k.size() != 16 or absf(_rs_k[15] - taxa) > 0.5:
+			var fc := minf(6500.0, taxa * 0.42)
+			_rs_k = _biquad(fc, taxa, 0.5176, false)
+			_rs_k.append_array(_biquad(fc, taxa, 0.7071, false))
+			_rs_k.append_array(_biquad(fc, taxa, 1.9319, false))
 			_rs_k.append(taxa)
-			_rs_z = PackedFloat32Array([0, 0, 0, 0, 0, 0, 0, 0])
+			_rs_z = PackedFloat32Array([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
 		var b0 := _rs_k[0]
 		var b1 := _rs_k[1]
 		var a1 := _rs_k[3]
@@ -535,6 +544,10 @@ func _para_16k(s: PackedFloat32Array, taxa: float) -> PackedFloat32Array:
 		var c1 := _rs_k[6]
 		var d1 := _rs_k[8]
 		var d2 := _rs_k[9]
+		var e0 := _rs_k[10]
+		var e1 := _rs_k[11]
+		var f1 := _rs_k[13]
+		var f2 := _rs_k[14]
 		var x1 := _rs_z[0]
 		var x2 := _rs_z[1]
 		var y1 := _rs_z[2]
@@ -543,6 +556,10 @@ func _para_16k(s: PackedFloat32Array, taxa: float) -> PackedFloat32Array:
 		var u2 := _rs_z[5]
 		var z1 := _rs_z[6]
 		var z2 := _rs_z[7]
+		var v1 := _rs_z[8]
+		var v2 := _rs_z[9]
+		var w1 := _rs_z[10]
+		var w2 := _rs_z[11]
 		for i in n:
 			var x := s[i]
 			var y := b0 * (x + x2) + b1 * x1 - a1 * y1 - a2 * y2
@@ -555,8 +572,13 @@ func _para_16k(s: PackedFloat32Array, taxa: float) -> PackedFloat32Array:
 			u1 = y
 			z2 = z1
 			z1 = z
-			s[i] = z
-		_rs_z = PackedFloat32Array([x1, x2, y1, y2, u1, u2, z1, z2])
+			var w := e0 * (z + v2) + e1 * v1 - f1 * w1 - f2 * w2
+			v2 = v1
+			v1 = z
+			w2 = w1
+			w1 = w
+			s[i] = w
+		_rs_z = PackedFloat32Array([x1, x2, y1, y2, u1, u2, z1, z2, v1, v2, w1, w2])
 	var passo := taxa / RATE
 	var out := PackedFloat32Array()
 	out.resize(int((n - _rs_pos) / passo) + 2)
@@ -618,10 +640,16 @@ func _fim_bloco() -> void:
 	var minimo := rms
 	for i in _hist_n:
 		minimo = minf(minimo, _hist[i])
-	if rms < _ruido:
+	if _hist_n == 1:
+		# microfone acabou de abrir: começa do ruído de agora (num lugar barulhento não manda ruído até a 1ª frase)
+		_ruido = clampf(rms, RUIDO_MIN, RUIDO_INI_MAX)
+	elif rms < _ruido:
 		_ruido = maxf(rms, RUIDO_MIN)
 	elif minimo > _ruido:
-		_ruido = minf(minf(_ruido * (1.01 if _ativo else 1.04), minimo), RUIDO_MAX)
+		var sobe := 1.01 if _ativo else 1.04
+		if _hist_n >= JANELA and minimo > _ruido * 1.6:
+			sobe = 1.1                   # 1,5 s inteiros bem acima: o fundo ficou mais barulhento
+		_ruido = minf(minf(_ruido * sobe, minimo), RUIDO_MAX)
 	var liga := maxf(LIM_LIGA, _ruido * 3.2)
 	var segue := maxf(LIM_SEGUE, _ruido * 2.0)
 	if Time.get_ticks_msec() < _eco_ate:
@@ -647,7 +675,8 @@ func _fim_bloco() -> void:
 			comecou = true
 	# ganho automático: só aprende com a fala, e nunca sobe o ruído de fundo acima de RUIDO_TETO
 	if _ativo and rms >= segue:
-		var alvo := clampf(AGC_ALVO / maxf(rms, 0.0001), 0.5, AGC_MAX)
+		_nivel_fala = maxf(rms, _nivel_fala * 0.97)   # pico da fala (cai 0,26 dB por bloco)
+		var alvo := clampf(AGC_ALVO / maxf(_nivel_fala, 0.0001), 0.5, AGC_MAX)
 		alvo = minf(alvo, maxf(1.0, RUIDO_TETO / maxf(_ruido, RUIDO_MIN)))
 		var k := 0.25 if alvo < _ganho else (0.08 if alvo > _ganho * 1.5 else 0.04)
 		_ganho += (alvo - _ganho) * k
@@ -666,7 +695,7 @@ func _fim_bloco() -> void:
 		var v := _bloco[i] * g
 		var a := absf(v)
 		if a > LIMITE:
-			var w := LIMITE + (1.0 - LIMITE) * tanh((a - LIMITE) / (1.0 - LIMITE))
+			var w := LIMITE + (TETO - LIMITE) * tanh((a - LIMITE) / (TETO - LIMITE))
 			v = w if v > 0.0 else -w
 		_pend[base + i] = v
 	if _ativo or acabou:
@@ -947,7 +976,8 @@ func _pode_tocar(pid: String, l: int, canal: String, j: Jog) -> bool:
 	if canal != "t" or som_de != "todos" or modo == "cs":
 		return false
 	if modo == "br":
-		var folga := ALCANCE_FOLGA if (j != null and j.tocando) else 0.0
+		var recente := j != null and (j.tocando or Time.get_ticks_msec() - j.tocou_ms < 1000)
+		var folga := ALCANCE_FOLGA if recente else 0.0
 		return _dist(pid) <= ALCANCE + folga
 	return true
 
@@ -1042,6 +1072,7 @@ func _empurrar(j: Jog, pcm: PackedVector2Array, agora: int) -> void:
 		cortes += 1
 		return
 	j.pb.push_buffer(pcm)
+	j.tocou_ms = agora
 	j.ult = pcm.slice(maxi(0, pcm.size() - BLOCO))
 	var fim := agora + int((fila + pcm.size()) * 1000.0 / RATE)
 	j.niveis.append([fim, _nivel_de(pcm)])
@@ -1141,6 +1172,10 @@ static func _bus_voz() -> StringName:
 		f.resonance = 0.7
 		f.db = AudioEffectFilter.FILTER_12DB
 		AudioServer.add_bus_effect(i, f)
+		var lim := AudioEffectHardLimiter.new()   # vários falando juntos: a soma nunca estoura
+		lim.ceiling_db = -1.0
+		lim.release = 0.12
+		AudioServer.add_bus_effect(i, lim)
 	AudioServer.set_bus_mute(i, false)
 	AudioServer.set_bus_volume_db(i, 1.5)
 	return BUS_VOZ
