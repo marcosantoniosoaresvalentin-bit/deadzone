@@ -51,6 +51,7 @@ var mini_c: Control                        # o quadrado do minimapa (desenhado �
 var _ci: CanvasItem = self                 # onde os desenhos de apoio (pino, losango, número, seta) vão
 var _ma := Vector2(1.0, 0.0)               # Editar HUD: ponto da tela em que o minimapa fica preso
 var _mo := Vector2(-16.0 - MINI, 12.0)     # e a distância dele até o canto de cima à esquerda do mapa
+var _ms := 1.0                             # e o tamanho (1 = normal): cresce em volta do meio do minimapa
 
 ## lojinha no mapa: o botão escuro do HUD em miniatura (borda branca) com o carrinho branco
 func _draw_cart(ci: CanvasItem, c: Vector2, d: float) -> void:
@@ -108,7 +109,7 @@ func setup(p, m, h) -> void:
 	b_close = hud._ibtn(big, "close", 70.0)
 	b_trash = hud._ibtn(big, "trash", 70.0)
 
-## lugar e visibilidade do minimapa (Editar HUD; sem nada salvo: canto de cima à direita)
+## lugar, visibilidade e tamanho do minimapa (Editar HUD; sem nada salvo: canto de cima à direita)
 func relayout(L: Dictionary) -> void:
 	var e := HL.entry("map", L)
 	if e.has("x"):
@@ -117,7 +118,13 @@ func relayout(L: Dictionary) -> void:
 	else:
 		_ma = Vector2(1.0, 0.0)
 		_mo = Vector2(-16.0 - MINI, 12.0)
+	_ms = HL.scale_of("map", L)
 	mini_c.modulate.a = HL.alpha("map", L)
+
+## onde o minimapa aparece na tela (lugar e tamanho do Editar HUD): o relógio da zona e o altímetro ficam embaixo
+func mini_rect() -> Rect2:
+	var m := MINI * _ms
+	return Rect2(POS + Vector2(MINI - m, MINI - m) * 0.5, Vector2(m, m))
 
 # ---------------- coordenadas ----------------
 ## mundo (x, z) -> fração da imagem (0..1)
@@ -194,6 +201,13 @@ func _process_dz(_dt: float) -> void:
 	POS = Vector2(_ma.x * vs.x + _mo.x, _ma.y * vs.y + _mo.y)
 	if mini_hit.position != POS:
 		mini_hit.position = POS
+	# tamanho do Editar HUD: o desenho do minimapa (e o toque nele) crescem em volta do meio
+	var piv := POS + Vector2(MINI, MINI) * 0.5
+	if mini_c.pivot_offset != piv or mini_c.scale.x != _ms:
+		mini_c.pivot_offset = piv
+		mini_c.scale = Vector2(_ms, _ms)
+		mini_hit.pivot_offset = Vector2(MINI, MINI) * 0.5
+		mini_hit.scale = Vector2(_ms, _ms)
 	mini_hit.visible = show
 	_redraw_self.call_deferred()               # equipe, chat de abates e recados: no fim do quadro, só se mudou
 	mini_c.queue_redraw()

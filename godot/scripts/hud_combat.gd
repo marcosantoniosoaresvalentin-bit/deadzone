@@ -942,14 +942,21 @@ func _sel_fill(S: Dictionary) -> void:
 			col.add_child(_sel_sq(S, k, player.inv.count(k), k == k0))
 	var n: int = (S.col as Control).get_child_count()
 	var h := n * (SEL_W + 6.0) - 6.0
-	# em cima da setinha (no lugar que ela estiver: Editar HUD); sem espaço em cima, abre embaixo do botão
+	# em cima da setinha (no lugar e no tamanho que ela estiver: Editar HUD); sem espaço em cima, abre embaixo do
+	# botão. A coluna fica com o mesmo tamanho do seletor (escala com o pivô no canto de cima à esquerda)
 	var ar: Control = S.arrow
 	var mb: Control = S.main
-	var y := ar.position.y - 8.0 - h
+	var col := S.col as Control
+	var sc := ar.scale.x
+	var ra := ar.get_rect()
+	var rm := mb.get_rect()
+	var y := ra.position.y - 8.0 * sc - h * sc
 	if y < 4.0:
-		y = mb.position.y + mb.size.y + 8.0
-	(S.col as Control).position = Vector2(ar.position.x, y)
-	(S.col as Control).size = Vector2(SEL_W, h)
+		y = rm.end.y + 8.0 * sc
+	col.pivot_offset = Vector2.ZERO
+	col.scale = Vector2(sc, sc)
+	col.position = Vector2(ra.position.x, y)
+	col.size = Vector2(SEL_W, h)
 
 func _sel_sq(S: Dictionary, key: String, n: int, on: bool) -> Button:
 	var b := Button.new()
@@ -1465,7 +1472,14 @@ func _key_counts(vs: Vector2, cs: bool) -> Array:
 	else:
 		alive = int(bt.alive) + (0 if player.dead else 1)
 		kills = int(bt.kills)
-	return [vs, alive, kills, player.inv.count("moedas"), zk, fk, LG.atual, LG.nomes.size()]
+	return [vs, alive, kills, player.inv.count("moedas"), zk, fk, LG.atual, LG.nomes.size(), _mini_rect(vs)]
+
+## onde o minimapa está na tela (lugar e tamanho do Editar HUD); sem minimapa, o lugar padrão
+func _mini_rect(vs: Vector2) -> Rect2:
+	var mm = hud.get("minimap")
+	if mm and mm.has_method("mini_rect"):
+		return mm.mini_rect()
+	return Rect2(vs.x - 226.0, 12.0, 210.0, 210.0)
 
 ## abates da Vila: tira os vencidos (como o desenho sempre fez, a cada quadro) e devolve os que aparecem
 func _feed_vis() -> Array:
@@ -1983,8 +1997,12 @@ func _draw_counts(vs: Vector2) -> void:
 
 ## zona (canto de cima, embaixo dos contadores): círculo azul + tempo; vermelho e com a distância quando está fora
 func _draw_zone(vs: Vector2, z) -> void:
-	var x := vs.x - 226.0              # embaixo do minimapa
-	var y := 242.0
+	# embaixo do minimapa, no meio dele (no lugar e no tamanho do Editar HUD); sem espaço embaixo, em cima dele
+	var mr := _mini_rect(vs)
+	var x := clampf(mr.get_center().x - 105.0, 4.0, maxf(4.0, vs.x - 214.0))
+	var y := mr.end.y + 20.0
+	if y + 20.0 > vs.y:
+		y = mr.position.y - 20.0
 	var out: bool = z.outside(player.global_position) and player.air == DZPlayer.Air.NONE
 	var col := Color(1.0, 0.35, 0.3) if out else (YEL if z.closing else Color(1, 1, 1, 0.95))
 	_cv.draw_rect(Rect2(x, y - 16, 210, 32), Color(0.05, 0.06, 0.08, 0.5))

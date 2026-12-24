@@ -1,10 +1,16 @@
 ## Lugar e visibilidade das peças do HUD da partida (Configurações > Controles > Editar HUD).
 ## Cada peça fica presa num canto (ou no meio) da tela: ax/ay = 0 esquerda/topo, 0,5 meio, 1 direita/baixo, e x/y
 ## é a distância desse ponto até o canto de cima à esquerda da peça (pixels da tela de 720 de altura).
-## O que o jogador mexeu fica em Game.settings["hud"][chave] = {"ax", "ay", "x", "y"} (lugar) e "a" (visibilidade
-## de 0 a 1); sem nada salvo vale o padrão daqui (o mesmo que o hud.gd, hud_combat.gd, hud_drive.gd e
-## minimap.gd montam). O editor desenha as peças na ordem daqui (a última fica por cima).
+## O que o jogador mexeu fica em Game.settings["hud"][chave] = {"ax", "ay", "x", "y"} (lugar), "a" (visibilidade
+## de 0 a 1) e "s" (tamanho: 1 = normal, de S_MIN a S_MAX; a peça cresce e diminui em volta do meio dela, então o
+## lugar salvo continua sendo o canto da peça no tamanho normal); sem nada salvo vale o padrão daqui (o mesmo que o
+## hud.gd, hud_combat.gd, hud_drive.gd e minimap.gd montam). O editor desenha as peças na ordem daqui (a última
+## fica por cima).
 extends RefCounted
+
+## tamanho da peça no Editar HUD (50% a 200%)
+const S_MIN := 0.5
+const S_MAX := 2.0
 
 ## páginas do editor: a pé, veículos de chão (buggy, moto, ultraleve) e helicóptero
 const PAGES := [["pe", "A PÉ"], ["veh", "VEÍCULO"], ["heli", "HELICÓPTERO"]]
@@ -76,6 +82,10 @@ static func entry(key: String, L: Dictionary) -> Dictionary:
 static func alpha(key: String, L: Dictionary) -> float:
 	return clampf(float(entry(key, L).get("a", 1.0)), 0.0, 1.0)
 
+## tamanho da peça (1 = normal)
+static func scale_of(key: String, L: Dictionary) -> float:
+	return clampf(float(entry(key, L).get("s", 1.0)), S_MIN, S_MAX)
+
 static func on_page(key: String, page: String) -> bool:
 	return page in String(ITEMS[key][1]).split(" ")
 
@@ -109,6 +119,24 @@ static func put(key: String, vs: Vector2, top_left: Vector2, L: Dictionary) -> v
 	e["y"] = roundf(top_left.y - ay * vs.y)
 	L[key] = e
 
+## onde a peça aparece com o tamanho escolhido (cresce/diminui em volta do meio do rect)
+static func vis_rect(key: String, vs: Vector2, L: Dictionary) -> Rect2:
+	var r := rect(key, vs, L)
+	var s := scale_of(key, L)
+	return Rect2(r.get_center() - r.size * s * 0.5, r.size * s)
+
+static func set_scale(key: String, sc: float, L: Dictionary) -> void:
+	var e := entry(key, L).duplicate()
+	sc = snappedf(clampf(sc, S_MIN, S_MAX), 0.01)
+	if absf(sc - 1.0) < 0.001:
+		e.erase("s")
+	else:
+		e["s"] = sc
+	if e.is_empty():
+		L.erase(key)
+	else:
+		L[key] = e
+
 static func set_alpha(key: String, a: float, L: Dictionary) -> void:
 	var e := entry(key, L).duplicate()
 	if a >= 0.999:
@@ -133,6 +161,8 @@ static func clean(L: Dictionary) -> Dictionary:
 				o[f] = float(e[f])
 		if e.has("a") and float(e.a) < 0.999:
 			o["a"] = float(e.a)
+		if e.has("s") and absf(float(e.s) - 1.0) > 0.001:
+			o["s"] = clampf(float(e.s), S_MIN, S_MAX)
 		if not o.is_empty():
 			out[k] = o
 	return out

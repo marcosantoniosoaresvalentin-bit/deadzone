@@ -188,8 +188,10 @@ func lay(c: Control, key: String, member := false) -> void:
 		dd = Vector2(c.offset_left - float(it[4]), c.offset_top - float(it[5]))
 	_lay.append([key, c, dd, [c.anchor_left, c.anchor_top, c.offset_left, c.offset_top]])
 
-## põe cada botão no lugar e com a visibilidade do Editar HUD (sem nada salvo: o padrão do jogo). Chamado ao
-## montar o HUD e ao salvar o editor (até no meio da partida)
+## põe cada botão no lugar, com a visibilidade e o tamanho do Editar HUD (sem nada salvo: o padrão do jogo).
+## Chamado ao montar o HUD e ao salvar o editor (até no meio da partida). Tamanho: a peça inteira cresce em volta
+## do meio dela (o pivô de cada parte da peça é o meio da peça), então as partes de uma peça (as 3 armas, a setinha
+## e o quadrado da cura) continuam juntas; o toque acompanha (get_global_rect já vem com a escala)
 func apply_layout() -> void:
 	var L: Dictionary = Game.settings.get("hud", {}) if Game.settings.get("hud", {}) is Dictionary else {}
 	for it in _lay:
@@ -204,6 +206,10 @@ func apply_layout() -> void:
 			var d: Array = it[3]
 			_corner(c, d[0], d[1], Vector2(d[2], d[3]))
 		c.modulate.a = HL.alpha(key, L)
+		var sc := HL.scale_of(key, L)
+		var it8: Array = HL.ITEMS[key]
+		c.pivot_offset = Vector2(float(it8[6]), float(it8[7])) * 0.5 - (it[2] as Vector2)
+		c.scale = Vector2(sc, sc)
 		if c.has_meta("ox"):
 			c.remove_meta("ox")          # o lugar de antes de abrir a mochila (bag_layout) mudou
 	if minimap:
@@ -352,6 +358,7 @@ func _alt_tick(dt: float, on: bool) -> void:
 		_alt_m = -1
 	if not on:
 		return
+	_alt_place()
 	var pp: Vector3 = player.global_position
 	_alt_t -= dt
 	if _alt_t <= 0.0:
@@ -366,6 +373,23 @@ func _alt_tick(dt: float, on: bool) -> void:
 		_alt_m = m
 		_alt_v = v
 		alt_ui.queue_redraw()
+
+## altímetro embaixo do minimapa (depois do relógio da zona), alinhado com a beira esquerda dele; com o mapa em
+## outro lugar ou maior (Editar HUD), vai junto; sem espaço embaixo, fica do lado do mapa
+func _alt_place() -> void:
+	if minimap == null or not minimap.has_method("mini_rect"):
+		return
+	var vs := get_viewport().get_visible_rect().size
+	var r: Rect2 = minimap.mini_rect()
+	var sz := alt_ui.size
+	var p := Vector2(r.position.x, r.end.y + 40.0)
+	if p.y + sz.y > vs.y - 8.0:
+		p = Vector2(r.position.x - sz.x - 12.0, r.position.y)
+		if p.x < 8.0:
+			p.x = r.end.x + 12.0
+	p = p.clamp(Vector2(4.0, 4.0), (vs - sz - Vector2(4.0, 4.0)).max(Vector2(4.0, 4.0)))
+	if not alt_ui.position.is_equal_approx(p):
+		alt_ui.position = p
 
 ## o altímetro (no estilo do painel do veículo): placa escura chanfrada; em cima a altura do chão em metros;
 ## no meio a régua (chão embaixo, a altura do avião em cima) com a marca âmbar onde o paraquedas abre sozinho

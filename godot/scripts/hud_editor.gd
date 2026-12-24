@@ -1,6 +1,8 @@
 ## EDITAR HUD (Configurações > Controles, nas abas Básico e Avançado): o HUD da partida em tela cheia para
 ## arrastar cada botão, o mapa e as listas para onde o jogador quiser. Tocar numa peça abre no alto, no meio, a
-## barra de visibilidade só dela (0 = invisível, 100 = normal; invisível, o toque continua valendo).
+## barra só dela: VISIBILIDADE (0 = invisível, 100 = normal; invisível, o toque continua valendo) e TAMANHO
+## (50% a 200%: a peça cresce e diminui em volta do meio dela e não sai da tela; na partida o toque acompanha).
+## Se a peça escolhida estiver embaixo da barra, a barra vai para baixo da tela.
 ## RESTAURAR volta tudo para o padrão do jogo, CANCELAR sai sem gravar e SALVAR grava e sai (vale na hora, até
 ## no meio da partida). Páginas: A PÉ, VEÍCULO (buggy, moto e ultraleve) e HELICÓPTERO.
 ## Peças uma em cima da outra: tocar de novo na escolhida (sem arrastar) passa para a de baixo.
@@ -29,6 +31,10 @@ var bar: Panel
 var bar_name: Label
 var bar_sl: HSlider
 var bar_num: Label
+var bar_sz: HSlider             # tamanho da peça escolhida (50 a 200%)
+var bar_sz_num: Label
+const BAR_H := 112.0            # barra da peça: duas linhas (visibilidade e tamanho)
+const BAR_Y := 70.0
 var _tabs := {}
 var _drag := ""
 var _grab := Vector2.ZERO
@@ -113,8 +119,8 @@ func _build_top() -> void:
 	_btn("SALVAR", Vector2(x, 12), W[2], RED, Color(1, 0.6, 0.55), _save, "confirmar")
 	# barra de visibilidade da peça escolhida (como a da sensibilidade): aparece ao tocar numa peça
 	bar = Panel.new()
-	bar.size = Vector2(tool_w, 60)
-	bar.position = Vector2((vs.x - bar.size.x) * 0.5, 70)
+	bar.size = Vector2(tool_w, BAR_H)
+	bar.position = Vector2((vs.x - bar.size.x) * 0.5, BAR_Y)
 	var sb := _box(INK, Color(RED.r, RED.g, RED.b, 0.85), 6)
 	sb.border_width_top = 4
 	sb.shadow_color = Color(0, 0, 0, 0.4)
@@ -123,30 +129,57 @@ func _build_top() -> void:
 	top.add_child(bar)
 	bar_name = _lbl(bar, "", 20, Color.WHITE)
 	bar_name.position = Vector2(16, 0)
-	bar_name.size = Vector2(168, 60)
+	bar_name.size = Vector2(164, BAR_H)
 	bar_name.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	bar_name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	DZUI.icon(bar, "eye", Vector2(190, 17), 28, Color(0.92, 0.94, 0.96))
+	var sep := ColorRect.new()                # linha fina entre visibilidade e tamanho
+	sep.color = Color(1, 1, 1, 0.1)
+	sep.position = Vector2(188, BAR_H * 0.5)
+	sep.size = Vector2(tool_w - 204.0, 1)
+	sep.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar.add_child(sep)
+	# 1ª linha: visibilidade
+	DZUI.icon(bar, "eye", Vector2(190, 14), 28, Color(0.92, 0.94, 0.96))
 	var cap := _lbl(bar, "Visibilidade", 14, Color(0.75, 0.78, 0.82))
-	cap.position = Vector2(232, 3)
-	bar_sl = _slider(Vector2(228, 24), Vector2(254, 28))
+	cap.position = Vector2(232, 2)
+	bar_sl = _slider(Vector2(228, 22), Vector2(238, 28))
 	bar.add_child(bar_sl)
-	bar_num = Label.new()
-	bar_num.add_theme_font_override("font", Game.font_title)
-	bar_num.add_theme_font_size_override("font_size", 30)
-	bar_num.add_theme_color_override("font_color", CYAN)
-	bar_num.position = Vector2(488, 9)
-	bar_num.size = Vector2(60, 40)
-	bar_num.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	bar_num.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bar.add_child(bar_num)
+	bar_num = _num_lbl(Vector2(470, 7))
 	bar_sl.value_changed.connect(func(v: float):
 		if sel == "":
 			return
 		HL.set_alpha(sel, v / 100.0, work)
 		bar_num.text = str(int(v))
 		(els[sel] as Control).modulate.a = HL.alpha(sel, work) * ga)
+	# 2ª linha: tamanho (a peça muda na hora, em volta do meio dela)
+	var y2 := BAR_H * 0.5
+	DZUI.icon(bar, "tamanho", Vector2(190, y2 + 14), 28, Color(0.92, 0.94, 0.96))
+	var cap2 := _lbl(bar, "Tamanho", 14, Color(0.75, 0.78, 0.82))
+	cap2.position = Vector2(232, y2 + 2)
+	bar_sz = _slider(Vector2(228, y2 + 22), Vector2(238, 28), HL.S_MIN * 100.0, HL.S_MAX * 100.0, 5.0)
+	bar.add_child(bar_sz)
+	bar_sz_num = _num_lbl(Vector2(470, y2 + 7))
+	bar_sz.value_changed.connect(func(v: float):
+		if sel == "":
+			return
+		var got := roundi(_resize(sel, v / 100.0) * 100.0)
+		if got != roundi(v):
+			bar_sz.set_value_no_signal(got)       # maior que a tela: fica no maior que cabe
+		bar_sz_num.text = "%d%%" % got)
 	bar.visible = false
+
+## número grande à direita de cada linha da barra (visibilidade / tamanho)
+func _num_lbl(pos: Vector2) -> Label:
+	var l := Label.new()
+	l.add_theme_font_override("font", Game.font_title)
+	l.add_theme_font_size_override("font_size", 28)
+	l.add_theme_color_override("font_color", CYAN)
+	l.position = pos
+	l.size = Vector2(78, 40)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar.add_child(l)
+	return l
 
 func _paint_tabs() -> void:
 	for k in _tabs:
@@ -202,6 +235,7 @@ func _build_page() -> void:
 			n.modulate.a = HL.alpha(k, work) * ga
 			els[k] = n
 	marks.queue_redraw()
+	area.queue_redraw()
 
 func _make(key: String) -> Control:
 	var it: Array = HL.ITEMS[key]
@@ -210,6 +244,9 @@ func _make(key: String) -> Control:
 	n.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	n.position = r.position
 	n.size = r.size
+	n.pivot_offset = r.size * 0.5             # tamanho: cresce/diminui em volta do meio
+	var sc := HL.scale_of(key, work)
+	n.scale = Vector2(sc, sc)
 	area.add_child(n)
 	var look: String = it[8]
 	if look.begins_with("svg:"):
@@ -352,6 +389,7 @@ func _on_input(ev: InputEvent) -> void:
 		elif _drag != "":
 			if _moved:
 				HL.put(_drag, vs, (els[_drag] as Control).position, work)
+				_place_bar()
 			elif _again and _hits.size() > 1:
 				_select(_hits[(_hits.find(_drag) + 1) % _hits.size()])     # tocou de novo: a de baixo
 			_drag = ""
@@ -366,15 +404,17 @@ func _on_input(ev: InputEvent) -> void:
 			_moved = true
 			top.modulate.a = 0.25                   # dá para ver as peças embaixo da barra
 			area.move_child(n, -1)                  # a que está mexendo fica por cima das outras
-		n.position = _fit(mm.position - _grab, n.size)
+		var off := n.size * (1.0 - n.scale.x) * 0.5      # do canto da peça ao canto do que aparece (tamanho)
+		n.position = _fit(mm.position - _grab + off, n.size * n.scale.x) - off
 		marks.queue_redraw()
+		if _drag == "map":
+			area.queue_redraw()
 
 ## as peças embaixo do dedo, a de cima primeiro
 func _pick_all(pos: Vector2) -> Array:
 	var hits := []
 	for k in els:
-		var n: Control = els[k]
-		var r := Rect2(n.position, n.size)
+		var r := _vrect(k)
 		var hit := false
 		if _is_round(k):
 			hit = pos.distance_to(r.get_center()) <= r.size.x * 0.5 + 8.0
@@ -390,10 +430,12 @@ func _pick_all(pos: Vector2) -> Array:
 func _zones() -> Array:
 	return [Rect2((vs.x - tool_w) * 0.5 - 8.0, 0, tool_w + 16.0, 138), Rect2(0, 0, 204, 168)]
 
-## onde a peça pode ficar: dentro da tela e fora das áreas acima (o menor empurrão: para baixo ou para os lados)
-func _fit(p: Vector2, sz: Vector2) -> Vector2:
-	var lim := (vs - sz).max(Vector2.ZERO)
-	p = p.clamp(Vector2.ZERO, lim)
+## onde a peça pode ficar: dentro da tela (com a margem mg) e fora das áreas acima (o menor empurrão: para baixo ou
+## para os lados)
+func _fit(p: Vector2, sz: Vector2, mg := 0.0) -> Vector2:
+	var m0 := Vector2(mg, mg)
+	var lim := (vs - sz - m0).max(m0)
+	p = p.clamp(m0, lim)
 	for _i in 3:
 		var ok := true
 		for z in _zones():
@@ -404,12 +446,12 @@ func _fit(p: Vector2, sz: Vector2) -> Vector2:
 			var best := Vector2(p.x, zr.end.y)
 			for o in [Vector2(zr.position.x - sz.x, p.y), Vector2(zr.end.x, p.y)]:
 				var ov: Vector2 = o
-				if ov.x >= 0.0 and ov.x <= lim.x and ov.distance_to(p) < best.distance_to(p):
+				if ov.x >= mg and ov.x <= lim.x and ov.distance_to(p) < best.distance_to(p):
 					best = ov
 			p = best
 		if ok:
 			break
-	return p.clamp(Vector2.ZERO, lim)
+	return p.clamp(m0, lim)
 
 func _select(k: String) -> void:
 	sel = k
@@ -419,7 +461,47 @@ func _select(k: String) -> void:
 		var v := roundi(HL.alpha(k, work) * 100.0)
 		bar_sl.set_value_no_signal(v)
 		bar_num.text = str(v)
+		var v2 := roundi(HL.scale_of(k, work) * 100.0)
+		bar_sz.set_value_no_signal(v2)
+		bar_sz_num.text = "%d%%" % v2
+		_place_bar()
 	marks.queue_redraw()
+
+## onde a peça aparece na tela (com o tamanho escolhido)
+func _vrect(k: String) -> Rect2:
+	var n: Control = els[k]
+	var s := n.scale.x
+	return Rect2(n.position + n.size * (1.0 - s) * 0.5, n.size * s)
+
+## tamanho novo da peça escolhida: cresce/diminui em volta do meio; se passar da beira da tela (ou entrar nas
+## áreas sem peças), anda o mínimo para caber. Devolve o tamanho que ficou (nunca maior que a tela)
+func _resize(k: String, sc: float) -> float:
+	var n: Control = els[k]
+	var mx := minf((vs.x - 16.0) / maxf(n.size.x, 1.0), (vs.y - 16.0) / maxf(n.size.y, 1.0))
+	if sc > mx:
+		sc = floorf(mx * 20.0) / 20.0
+	HL.set_scale(k, sc, work)
+	var s := HL.scale_of(k, work)
+	n.pivot_offset = n.size * 0.5
+	n.scale = Vector2(s, s)
+	var v := _vrect(k)
+	var mg := 0.0 if Rect2(Vector2.ZERO, vs).encloses(v) else 8.0     # passou da beira: fica um pouco para dentro
+	var p := _fit(v.position, v.size, mg)
+	if not p.is_equal_approx(v.position):
+		n.position += p - v.position
+		HL.put(k, vs, n.position, work)
+	marks.queue_redraw()
+	area.queue_redraw()                       # o relógio da zona acompanha o minimapa
+	return s
+
+## a barra da peça fica no alto; se a escolhida estiver embaixo dela, vai para baixo da tela (dá para ver a peça
+## mudando de tamanho e de visibilidade)
+func _place_bar() -> void:
+	var x := (vs.x - bar.size.x) * 0.5
+	var y := BAR_Y
+	if sel != "" and els.has(sel) and _vrect(sel).grow(8.0).intersects(Rect2(x, BAR_Y, bar.size.x, bar.size.y)):
+		y = vs.y - bar.size.y - 12.0
+	bar.position = Vector2(x, y)
 
 func _is_round(k: String) -> bool:
 	var it: Array = HL.ITEMS[k]
@@ -452,21 +534,31 @@ func _draw_bg() -> void:
 	var m := Vector2(w, h) * 0.5
 	for d in [Vector2.RIGHT, Vector2.LEFT, Vector2.DOWN, Vector2.UP]:
 		area.draw_line(m + d * 6.0, m + d * 16.0, Color(1, 1, 1, 0.35), 2.0)
+	# relógio da zona: na partida fica embaixo do minimapa e vai junto quando o mapa muda de lugar ou de tamanho
+	# (a mesma conta do hud_combat._draw_zone); aqui só para ver onde vai ficar
+	if els.has("map"):
+		var mr := _vrect("map")
+		var zx := clampf(mr.get_center().x - 105.0, 4.0, maxf(4.0, w - 214.0))
+		var zy := mr.end.y + 20.0
+		if zy + 20.0 > h:
+			zy = mr.position.y - 20.0
+		area.draw_rect(Rect2(zx, zy - 16, 210, 32), Color(0.05, 0.06, 0.08, 0.5))
+		area.draw_arc(Vector2(zx + 18, zy), 10.0, 0, TAU, 28, Color(0.25, 0.6, 1.0), 2.6, true)
+		var f: Font = Game.font_body if Game.font_body else ThemeDB.fallback_font
+		area.draw_string(f, Vector2(zx + 36, zy + 8), "2:30", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(1, 1, 1, 0.95))
 
 ## contorno tracejado em todas as peças (até as invisíveis dá para achar) e o amarelo na escolhida
 func _draw_marks() -> void:
 	for k in els:
 		if k == sel:
 			continue
-		var n: Control = els[k]
-		var r := Rect2(n.position, n.size)
+		var r := _vrect(k)
 		if _is_round(k):
 			_dash_circle(r.get_center(), r.size.x * 0.5 + 3.0, Color(1, 1, 1, 0.3))
 		else:
 			_dash_rect(r.grow(3.0), Color(1, 1, 1, 0.3))
 	if sel != "" and els.has(sel):
-		var n: Control = els[sel]
-		var r := Rect2(n.position, n.size)
+		var r := _vrect(sel)
 		if _is_round(sel):
 			marks.draw_arc(r.get_center(), r.size.x * 0.5 + 5.0, 0.0, TAU, 72, Color(YEL.r, YEL.g, YEL.b, 0.25), 9.0, true)
 			marks.draw_arc(r.get_center(), r.size.x * 0.5 + 5.0, 0.0, TAU, 72, YEL, 3.0, true)
@@ -532,12 +624,13 @@ func _btn(txt: String, pos: Vector2, w: float, bg: Color, border: Color, cb: Cal
 	DZUI.hit(b, cb, som)
 	return b
 
-## barra de 0 a 100 no visual da sensibilidade (trilho claro, parte cheia vermelha, bolinha vermelha com anel branco)
-func _slider(pos: Vector2, size: Vector2) -> HSlider:
+## barra (de 0 a 100, ou de mn a mx com o passo st) no visual da sensibilidade (trilho claro, parte cheia vermelha,
+## bolinha vermelha com anel branco)
+func _slider(pos: Vector2, size: Vector2, mn := 0.0, mx := 100.0, st := 1.0) -> HSlider:
 	var sl := HSlider.new()
-	sl.min_value = 0
-	sl.max_value = 100
-	sl.step = 1
+	sl.min_value = mn
+	sl.max_value = mx
+	sl.step = st
 	sl.position = pos
 	sl.size = size
 	sl.focus_mode = Control.FOCUS_NONE
