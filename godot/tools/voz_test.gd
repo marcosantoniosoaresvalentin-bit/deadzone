@@ -2,7 +2,7 @@ extends SceneTree
 ## Regras da voz das partidas (scripts/voz.gd, 16 kHz): quem ouve quem, pelo broker MQTT local.
 ## Um processo só, 4 voz.gd de verdade, cada um com o seu cliente MQTT: A e B na equipe 0, C na 1 e D na 2.
 ## Posições num dicionário (pos_de / minha_pos), lado_de num dicionário e lista_equipe falsa. A fala (injetar_pcm)
-## ~1,5 s de voz sintética por fase; um 5º cliente MQTT (espião, assina P + "v2/#") conta o que A publicou e onde.
+## ~1,5 s de voz sintética por fase; um 5º cliente MQTT (espião, assina P + "v3/#") conta o que A publicou e onde.
 ## "Toca" = pacotes com tocou = true (sinal recebido, teste = true) e estado().jog[A].tocando visto nos quadros.
 ## Uso (broker só deste teste na porta 8893; a trava do Godot é de todos):
 ##   python3 $SP/broker/wsmqtt.py 8893 &
@@ -16,7 +16,8 @@ extends SceneTree
 ## Saída: "VOZT OK <nome> ..." ou "VOZT FALHA <nome> ..." e no fim "VOZT FIM rede ok=N falhas=M".
 
 const MQTT := preload("res://scripts/mqtt.gd")
-const RATE := 16000
+const RATE := 16000            # da fala sintética injetada (voz.gd reamostra para a dela)
+const VOZ_RATE := 8000         # voz.gd RATE: taxa dos geradores que tocam
 const NOMES := ["A", "B", "C", "D"]
 const PIDS := {"A": "DZ-VTA", "B": "DZ-VTB", "C": "DZ-VTC", "D": "DZ-VTD"}
 const LADOS := {"A": 0, "B": 0, "C": 1, "D": 2}
@@ -132,6 +133,7 @@ func _rede() -> void:
 	(vz["C"].get("_mq") as Node).set("on_message", _msg_c)
 	esp = MQTT.new()
 	esp.name = "Espiao"
+	esp.set("binario", true)                   # a voz vai em pacote binário (voz.gd v3)
 	esp.set("on_message", _ao_espiao)
 	esp.set("on_connected", _esp_conectou)
 	root.add_child(esp)
@@ -165,7 +167,7 @@ func _rede() -> void:
 	fim()
 
 func _esp_conectou() -> void:
-	esp.call("subscribe", pref + "v2/#")
+	esp.call("subscribe", pref + "v3/#")
 
 func _conectados() -> bool:
 	for nm in NOMES:
@@ -248,7 +250,7 @@ static func _casa(f: String, t: String) -> bool:
 	return fp.size() == tp.size()
 
 ## B: com dup_b, uma cópia por assinatura que casa (o MQTT 3.1.1 deixa o broker mandar assim, 3.3.5)
-func _msg_b(topico: String, d: Dictionary) -> void:
+func _msg_b(topico: String, d: Variant) -> void:
 	var b: Node = vz["B"]
 	var n := 1
 	if dup_b:
@@ -262,7 +264,7 @@ func _msg_b(topico: String, d: Dictionary) -> void:
 		b.call("_ao_msg", topico, d)
 
 ## C: com segura_c nada chega (internet travada); solta_c entrega tudo junto
-func _msg_c(topico: String, d: Dictionary) -> void:
+func _msg_c(topico: String, d: Variant) -> void:
 	if segura_c:
 		_segurados.append([topico, d])
 		return
@@ -277,8 +279,8 @@ func solta_c() -> void:
 
 # ---------------------------------------------------------------- medidas
 
-func _ao_espiao(topico: String, d: Dictionary) -> void:
-	if esp_jan.is_empty() or not topico.begins_with(pref + "v2/"):
+func _ao_espiao(topico: String, d: Variant) -> void:
+	if esp_jan.is_empty() or not topico.begins_with(pref + "v3/") or not (d is PackedByteArray):
 		return
 	var t := topico.substr(pref.length())
 	var partes := t.split("/")
@@ -287,11 +289,12 @@ func _ao_espiao(topico: String, d: Dictionary) -> void:
 	esp_jan["n"] += 1
 	var tops: Dictionary = esp_jan["topicos"]
 	tops[t] = int(tops.get(t, 0)) + 1
-	var b64 = d.get("d")
-	if b64 is String:
-		esp_jan["amostras"] += maxi(Marshalls.base64_to_raw(b64).size() - 4, 0) * 2
-	var f = d.get("f", 0)
-	if (f is int or f is float) and int(f) == 1:
+	var pk: PackedByteArray = d
+	if pk.size() < 10:
+		return
+	var ini := 17 if pk[0] & 2 else 5          # [bits][seq u32] (+ teste: [hora s64][posição s32]) + ADPCM
+	esp_jan["amostras"] += maxi(pk.size() - ini - 4, 0) * 2
+	if pk[0] & 1:
 		esp_jan["fim"] = true
 
 func _ao_recebido(pid: String, info: Dictionary, quem: String) -> void:
@@ -339,7 +342,7 @@ func _aplicado(v: Node) -> Array:
 	var fila := 0
 	var pb = jg.get("pb")
 	if pb is AudioStreamGeneratorPlayback:
-		fila = int((int(jg.get("cap")) - (pb as AudioStreamGeneratorPlayback).get_frames_available()) * 1000 / RATE)
+		fila = int((int(jg.get("cap")) - (pb as AudioStreamGeneratorPlayback).get_frames_available()) * 1000 / VOZ_RATE)
 	var onde: Vector3 = (p3 as Node3D).global_position if tem3 else Vector3.ZERO
 	return [db_to_linear(float(pl.get("volume_db"))), fila, tem3, onde]
 
@@ -527,7 +530,7 @@ func t1_equipe() -> void:
 	padrao_br()
 	vz["A"].set("mic_alvo", "equipe")
 	var r: Dictionary = await fase(1.5)
-	checa(so_topico(r, "v2/e/0/" + PIDS["A"]) and int(r["A"]["d"]["env"]) == int(r["esp"]["n"]), "br_equipe_topico",
+	checa(so_topico(r, "v3/e/0/" + PIDS["A"]) and int(r["A"]["d"]["env"]) == int(r["esp"]["n"]), "br_equipe_topico",
 		"%s (A: enviados=%d)" % [topicos(r), r["A"]["d"]["env"]])
 	checa(tocou(r["B"]), "br_equipe_B_500m", "B parceiro a 500 m com som equipe toca: " + d(r["B"]))
 	checa(nada(r["C"]), "br_equipe_C_8m", "C inimigo a 8 m com som todos não recebe nada: " + d(r["C"]))
@@ -561,7 +564,7 @@ func t2_todos() -> void:
 		npk += int(w["esp"]["n"])
 		for t in (w["esp"]["topicos"] as Dictionary).keys():
 			tops[t] = true
-	var tt := "v2/t/0/%s/%s" % [CEL_A, PIDS["A"]]
+	var tt := "v3/t/0/%s/%s" % [CEL_A, PIDS["A"]]
 	checa(tops.size() == 1 and tops.has(tt), "br_todos_topico", "A publicou %d pacotes em %s" % [npk,
 		str(tops.keys()).replace(PIDS["A"], "A")])
 	var b := junta(ws, "B")
@@ -680,7 +683,7 @@ func t5_mortos() -> void:
 	mortos.clear()
 	mortos[PIDS["A"]] = true
 	r = await fase(1.5)
-	var tg := "v2/t/0/g/" + PIDS["A"]
+	var tg := "v3/t/0/g/" + PIDS["A"]
 	checa(so_topico(r, tg) and tocou(r["B"]) and nada(r["C"]) and nada(r["D"]), "br_A_morto_todos",
 		"%s | B: %s | C: %s | D: %s" % [topicos(r), d(r["B"]), d(r["C"]), d(r["D"])])
 	mortos.clear()
@@ -735,7 +738,7 @@ func t8_sobrepostas() -> void:
 	var n := int(r["esp"]["n"])
 	var casam := 0
 	for f in assin_bruto("B"):
-		if _casa(String(f), pref + "v2/t/0/%s/%s" % [CEL_A, PIDS["A"]]):
+		if _casa(String(f), pref + "v3/t/0/%s/%s" % [CEL_A, PIDS["A"]]):
 			casam += 1
 	var b: Dictionary = r["B"]
 	checa(n > 0 and casam >= 2 and int(b["rx"]) == n and int(b["d"]["rec"]) == n and int(b["d"]["desc"]) == 0
@@ -826,7 +829,7 @@ func t10_cs() -> void:
 	var pt := false
 	for nm in NOMES:
 		pt = pt or bool(vz[nm].call("pode_todos"))
-	checa(so_topico(r, "v2/e/0/" + PIDS["A"]) and tocou(r["B"]) and nada(r["C"]) and nada(r["D"]) and not pt,
+	checa(so_topico(r, "v3/e/0/" + PIDS["A"]) and tocou(r["B"]) and nada(r["C"]) and nada(r["D"]) and not pt,
 		"cs_todos_vira_equipe", "%s; pode_todos=%s | B: %s | C a 3 m (som todos): %s, assina %s | D a 5 m: %s" % [
 		topicos(r), pt, d(r["B"]), d(r["C"]), assin("C"), d(r["D"])])
 
@@ -841,7 +844,7 @@ func t11_salinha() -> void:
 	vz["D"].set("som_de", "equipe")
 	poe("C", BASE + Vector3(700.0, 0.0, 300.0))
 	var r: Dictionary = await fase(1.5)
-	var tg := "v2/t/0/g/" + PIDS["A"]
+	var tg := "v3/t/0/g/" + PIDS["A"]
 	checa(so_topico(r, tg) and tocou(r["C"]) and not bool(r["C"]["p3"]) and not bool(r["C"]["inim"]) and tocou(r["B"]),
 		"sala_todos_C_longe", "%s | C inimigo a 760 m com som todos: %s | B: %s" % [topicos(r), d(r["C"]), d(r["B"])])
 	checa(nada(r["D"]), "sala_todos_D_som_equipe", "D (outra equipe) com som equipe: " + d(r["D"]))
@@ -852,7 +855,7 @@ func t11_salinha() -> void:
 	vz["C"].set("som_de", "todos")
 	vz["D"].set("som_de", "todos")
 	r = await fase(1.5)
-	checa(so_topico(r, "v2/e/0/" + PIDS["A"]) and tocou(r["B"]) and nada(r["C"]) and nada(r["D"]), "sala_equipe_so_B",
+	checa(so_topico(r, "v3/e/0/" + PIDS["A"]) and tocou(r["B"]) and nada(r["C"]) and nada(r["D"]), "sala_equipe_so_B",
 		"%s | B: %s | C: %s | D: %s" % [topicos(r), d(r["B"]), d(r["C"]), d(r["D"])])
 
 ## 12. sala de espera (na_partida = false): todos ouvem todos
@@ -868,7 +871,7 @@ func t12_espera() -> void:
 	vz["D"].set("som_de", "todos")
 	var r: Dictionary = await fase(1.5)
 	var p3 := bool(r["B"]["p3"]) or bool(r["C"]["p3"]) or bool(r["D"]["p3"])
-	checa(so_topico(r, "v2/t/0/g/" + PIDS["A"]) and tocou(r["B"]) and tocou(r["C"]) and tocou(r["D"]) and not p3,
+	checa(so_topico(r, "v3/t/0/g/" + PIDS["A"]) and tocou(r["B"]) and tocou(r["C"]) and tocou(r["D"]) and not p3,
 		"espera_todos_ouvem", "%s (mic_alvo ninguem) | B (som_de ninguem): %s | C (equipe): %s | D (todos): %s" % [
 		topicos(r), d(r["B"]), d(r["C"]), d(r["D"])])
 	vz["B"].set("som", false)

@@ -115,6 +115,7 @@ const BALDE_B := 6000.0
 const VOZ_MAX_MS := 450
 const FILA_MAX := 300
 var tipo_envio := -1            # cliente: tipo de tudo o que ele publica (-1: pelo tópico)
+var binario := false            # cliente: on_message recebe os bytes (PackedByteArray), sem JSON (voz: publish_bytes)
 var taxa := TAXA                # mensagens por segundo desta conexão (a partida baixa com mais gente na sala)
 var taxa_b := TAXA_B            # bytes por segundo desta conexão
 var _fichas := BALDE
@@ -307,6 +308,16 @@ func publish(topic: String, data: Dictionary, retain := false, tipo := -1) -> vo
 	if tipo < 0:
 		tipo = 1 if not retain and topic.contains("/s/") else 0
 	_publica(topic, u, retain, tipo)
+
+## publica bytes como estão (voz: pacote binário, sem JSON nem base64)
+func publish_bytes(topic: String, u: PackedByteArray, retain := false, tipo := -1) -> void:
+	if not connected:
+		return
+	if not pula_eco.is_empty() and not u.is_empty():
+		_eco_guarda(topic, u)
+	if tipo < 0:
+		tipo = tipo_envio
+	_publica(topic, u, retain, maxi(tipo, 0))
 
 ## publica um texto JSON já montado (mensagem assinada: o texto tem que sair igual ao que foi assinado). Sem tipo:
 ## sai na ordem (uma assinada nunca é trocada por outra)
@@ -696,6 +707,10 @@ func _read() -> void:
 				continue
 			if at > off and not pula_eco.is_empty() and _eco_volta(topic, off, at):
 				continue                                # a minha própria mensagem voltando: quem lê jogaria fora
+			if binario:
+				if at > off and on_message.is_valid():
+					on_message.call(topic, _buf.slice(off, at))
+				continue
 			raw_text = _buf.slice(off, at).get_string_from_utf8() if at > off else ""
 			var data = JSON.parse_string(raw_text) if at > off else {}
 			if data == null:
@@ -959,6 +974,11 @@ func _distribui(topic: String, off: int, fim: int, retida: bool) -> void:
 				continue
 			c._ret[topic] = h
 		if not c.pula_eco.is_empty() and not pl.is_empty() and c._eco_volta_pl(topic, pl):
+			continue
+		if c.binario:
+			if not pl.is_empty():
+				c.on_message.call(topic, pl)
+				n += 1
 			continue
 		if not lido:
 			lido = true

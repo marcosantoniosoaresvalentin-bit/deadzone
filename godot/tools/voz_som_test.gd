@@ -1,13 +1,15 @@
 extends SceneTree
-## Teste OFFLINE do SOM da voz das partidas: o caminho novo (res://scripts/voz.gd, 16 kHz) contra o antigo (cópia
-## temporária da versão anterior em --antiga=res://tools/voz_v1_tmp.gd, 8 kHz), com o GDScript de verdade dos dois.
+## Teste OFFLINE do SOM da voz das partidas: o caminho novo (res://scripts/voz.gd: v3, 8 kHz em pacote binário) contra
+## o antigo (cópia temporária da versão anterior em --antiga=res://tools/voz_v1_tmp.gd, 8 kHz) e/ou a v2 (cópia da
+## 0.99.226 em --v2=res://tools/voz_v2_tmp.gd, 16 kHz em base64/JSON), com o GDScript de verdade de cada um.
 ## Cada um recebe o mesmo microfone simulado (arquivos float32 de $SP/voz2/q/gera.py) em pedaços de 10 ms, entrando
 ## onde a captura entra (_entrada). O envio (_mandar) é trocado por uma cópia do corpo dele que, em vez de ir para a
 ## rede, guarda o pacote; no fim cada pacote é decodificado como quem recebe faz (base64 → JSON → ADPCM, e no novo a
 ## de-ênfase com o estado de um Jog) e colocado na linha do tempo de quem fala (_pend_o), com silêncio onde nada foi
 ## mandado. Nada vai para a rede e nada toca.
 ## Uso (depois de --):
-##   --dados=<pasta com mic_*.f32>  --out=<pasta>  [--antiga=res://tools/voz_v1_tmp.gd]  [--so=quieto,rua,...]
+##   --dados=<pasta com mic_*.f32>  --out=<pasta>  [--antiga=res://tools/voz_v1_tmp.gd]  [--v2=res://tools/voz_v2_tmp.gd]
+##   [--so=quieto,rua,...]
 ##   [--partes=cenarios,extra,proposta,fechar,cpu] (o que rodar; padrão: tudo)  [--rep=3] (repetições da CPU)
 ##   cenarios: os 4 cenários, novo e antigo | extra: novo com 44,1 e 16 kHz na entrada, tons pela reamostragem
 ##   proposta: o novo com o _fim_bloco da proposta (FIM_BLOCO_PROPOSTA, só aqui) | fechar: microfone desligado no
@@ -82,15 +84,26 @@ func _mandar(n: int, fim: bool) -> void:
 			pico_enf = maxf(pico_enf, a)
 		t0 += Time.get_ticks_usec() - t2
 	var dados := codificar(trecho, _est)
-	var pk := {"s": _seq, "d": Marshalls.raw_to_base64(dados)}
-	if fim:
-		pk["f"] = 1
-	var js := JSON.stringify(pk)
+#PACOTE
+	var js := PackedByteArray()
+	js.resize(5)
+	js[0] = 1 if fim else 0
+	js.encode_u32(1, _seq)
+	js.append_array(dados)
+#PACOTE_FIM
 	_seq += 1
 	enviados += 1
 	us_cod += Time.get_ticks_usec() - t0
 	pacotes.append([o, n, fim, js])
 """
+
+## o pacote da v2 (0.99.222-226): JSON com o ADPCM em base64 (troca o trecho #PACOTE do SUB_NOVA)
+const PACOTE_V2 := """#PACOTE
+	var pk := {"s": _seq, "d": Marshalls.raw_to_base64(dados)}
+	if fim:
+		pk["f"] = 1
+	var js := JSON.stringify(pk)
+#PACOTE_FIM"""
 
 ## o voz_v1.gd antigo com o _mandar trocado (mesmo corpo: fatia da fila, IMA ADPCM, base64, JSON) sem rede
 const SUB_ANTIGA := """extends "%s"
@@ -255,11 +268,13 @@ func _fim_bloco() -> void:
 var dados_dir := ""
 var out := ""
 var antiga := "res://tools/voz_v1_tmp.gd"
+var v2 := ""
 var so: Array = []
 var partes: Array = ["cenarios", "extra", "proposta", "fechar", "cpu"]
 var rep := 3
 var sc_nova: GDScript = null
 var sc_antiga: GDScript = null
+var sc_v2: GDScript = null
 var sc_proposta: GDScript = null
 var re_b64: RegEx = null
 var resumo := {}
@@ -272,6 +287,8 @@ func _initialize() -> void:
 			out = a.substr(6)
 		elif a.begins_with("--antiga="):
 			antiga = a.substr(9)
+		elif a.begins_with("--v2="):
+			v2 = a.substr(5)
 		elif a.begins_with("--so="):
 			so = Array(a.substr(5).split(",", false))
 		elif a.begins_with("--partes="):
@@ -310,19 +327,27 @@ func _rodar() -> void:
 		sc_antiga = _compila(SUB_ANTIGA % antiga)
 	else:
 		print("VST aviso: sem o script antigo em ", antiga, " (só o novo)")
+	if v2 != "":
+		var a2 := SUB_NOVA.find("#PACOTE\n")
+		var b2 := SUB_NOVA.find("#PACOTE_FIM") + "#PACOTE_FIM".length()
+		sc_v2 = _compila(SUB_NOVA.substr(0, a2).replace('extends "res://scripts/voz.gd"', 'extends "%s"' % v2)
+			+ PACOTE_V2 + SUB_NOVA.substr(b2))
 	if sc_nova == null:
 		quit(1)
 		return
 	var a := SUB_NOVA.find("#FIM_BLOCO\n")
 	var b := SUB_NOVA.find("#FIM_BLOCO_FIM")
 	# o espião conta as amostras acima do começo do limitador (0,6 na proposta)
-	sc_proposta = _compila(SUB_NOVA.substr(0, a).replace("var lim_conta: float = LIMITE",
-		"var lim_conta: float = 0.6") + FIM_BLOCO_PROPOSTA + SUB_NOVA.substr(b))
+	if partes.has("proposta"):
+		sc_proposta = _compila(SUB_NOVA.substr(0, a).replace("var lim_conta: float = LIMITE",
+			"var lim_conta: float = 0.6") + FIM_BLOCO_PROPOSTA + SUB_NOVA.substr(b))
 	for cen: String in CENARIOS:
 		if not _quer(cen):
 			continue
 		if partes.has("cenarios"):
 			_caso(cen + "_nova", sc_nova, true, dados_dir + "mic_%s_48k.f32" % cen, 48000.0, true)
+			if sc_v2 != null:
+				_caso(cen + "_v2", sc_v2, true, dados_dir + "mic_%s_48k.f32" % cen, 48000.0, true)
 			if sc_antiga != null:
 				_caso(cen + "_antiga", sc_antiga, false, dados_dir + "mic_%s_48k_antiga.f32" % cen, 48000.0, true)
 		if partes.has("proposta") and sc_proposta != null:
@@ -344,6 +369,20 @@ func _rodar() -> void:
 	f.close()
 	print("VST FIM")
 	quit(0)
+
+## constante do script da voz (ou da base dele: os SUB_* estendem o voz.gd)
+func _const(v: Object, nome: String) -> Variant:
+	var sc: Script = v.get_script()
+	while sc != null:
+		var m := sc.get_script_constant_map()
+		if m.has(nome):
+			return m[nome]
+		sc = sc.get_base_script()
+	return null
+
+## taxa do codec: a do script (RATE: v2 16 kHz, v3 8 kHz); o v1 antigo era 8 kHz
+func _rate(v: Object, nova: bool) -> float:
+	return float(_const(v, "RATE")) if nova else 8000.0
 
 func _le(arq: String) -> PackedFloat32Array:
 	var b := FileAccess.get_file_as_bytes(arq)
@@ -388,21 +427,28 @@ func _decodifica(v: Node, nova: bool, total: int) -> Array:
 	saida.resize(total)
 	var jog: Object = null
 	if nova:
-		jog = (load(NOVA) as GDScript).get_script_constant_map()["Jog"].new()
+		jog = (_const(v, "Jog") as GDScript).new()     # o Jog do próprio script (v2 ou v3)
 	var us := 0
 	var ult_fim := true
 	var ruins := 0
 	for p: Array in pacotes:
 		var o: int = p[0]
-		var js: String = p[3]
 		var t0 := Time.get_ticks_usec()
-		var d: Variant = JSON.parse_string(js)
-		var b64: String = (d as Dictionary).get("d", "")
-		var nb := b64.length()
-		if nb < 8 or nb % 4 != 0 or re_b64.search(b64) == null:
-			ruins += 1
-			continue
-		var dados := Marshalls.base64_to_raw(b64)
+		var dados: PackedByteArray
+		if p[3] is PackedByteArray:                  # v3: [bits][seq u32] (+ teste: [hora][posição]) + ADPCM
+			var pk: PackedByteArray = p[3]
+			if pk.size() < 10:
+				ruins += 1
+				continue
+			dados = pk.slice(17 if pk[0] & 2 else 5)
+		else:
+			var d: Variant = JSON.parse_string(str(p[3]))
+			var b64: String = (d as Dictionary).get("d", "")
+			var nb := b64.length()
+			if nb < 8 or nb % 4 != 0 or re_b64.search(b64) == null:
+				ruins += 1
+				continue
+			dados = Marshalls.base64_to_raw(b64)
 		var pcm: PackedVector2Array
 		if nova:
 			if ult_fim:
@@ -425,7 +471,7 @@ func _caso(nome: String, sc: GDScript, nova: bool, arq: String, taxa: float, ras
 		return
 	var r := _alimenta(sc, nova, x, taxa, rastrear)
 	var v: Node = r[0]
-	var rate := 16000.0 if nova else 8000.0
+	var rate := _rate(v, nova)
 	var total := int(ceil(x.size() * rate / taxa)) + 64
 	var dr := _decodifica(v, nova, total)
 	var saida: PackedFloat32Array = dr[0]
@@ -443,6 +489,12 @@ func _caso(nome: String, sc: GDScript, nova: bool, arq: String, taxa: float, ras
 	var bytes_js := 0
 	var bytes_adpcm := 0
 	for p: Array in pacotes:
+		if p[3] is PackedByteArray:                  # v3: o pacote vai como está (5 bytes de cabeçalho + ADPCM)
+			var pk: PackedByteArray = p[3]
+			lista.append([p[0], p[1], 1 if p[2] else 0, pk.size() - 5, 0, pk.size()])
+			bytes_js += pk.size()
+			bytes_adpcm += pk.size() - 5
+			continue
 		var js: String = p[3]
 		var d: Dictionary = JSON.parse_string(js)
 		var nbin := Marshalls.base64_to_raw(str(d["d"])).size()
@@ -457,7 +509,7 @@ func _caso(nome: String, sc: GDScript, nova: bool, arq: String, taxa: float, ras
 	var fj := FileAccess.open(out + nome + ".json", FileAccess.WRITE)
 	fj.store_string(JSON.stringify(info))
 	fj.close()
-	print("VST %s: %d pacotes (%.1f/s), %.0f B/s JSON, %.0f B/s ADPCM, entrada %.1f ms/s, cod %.2f ms/s, dec %.2f ms/s, pico %.3f, pré-ênfase pico %.3f, cortes %d, acima do limitador %d" % [
+	print("VST %s: %d pacotes (%.1f/s), %.0f B/s na rede, %.0f B/s ADPCM, entrada %.1f ms/s, cod %.2f ms/s, dec %.2f ms/s, pico %.3f, pré-ênfase pico %.3f, cortes %d, acima do limitador %d" % [
 		nome, pacotes.size(), pacotes.size() / dur, bytes_js / dur, bytes_adpcm / dur, int(r[1]) / 1000.0 / dur,
 		int(v.get("us_cod")) / 1000.0 / dur, int(dr[1]) / 1000.0 / dur, float(v.get("pico_pend")),
 		float(v.get("pico_enf")), int(v.get("corte_cod")), int(v.get("acima_lim"))])
@@ -471,7 +523,7 @@ func _fechar_no_meio(sc: GDScript, nova: bool, qual: String) -> void:
 	var v: Node = r[0]
 	v.set("_capturando", true)
 	v.call("_fechar_mic")
-	var rate := 16000.0 if nova else 8000.0
+	var rate := _rate(v, nova)
 	var dr := _decodifica(v, nova, int(ceil(corte * rate / 48000.0)) + 64)
 	var saida: PackedFloat32Array = dr[0]
 	var pacotes: Array = v.get("pacotes")
@@ -536,7 +588,7 @@ func _cpu() -> void:
 		for k in rep:
 			var r := _alimenta(sc, nova, x, taxa, false)
 			var v: Node = r[0]
-			var rate := 16000.0 if nova else 8000.0
+			var rate := _rate(v, nova)
 			var dr := _decodifica(v, nova, int(ceil(x.size() * rate / taxa)) + 64)
 			melhor_ent = mini(melhor_ent, int(r[1]))
 			melhor_cod = mini(melhor_cod, int(v.get("us_cod")))

@@ -452,7 +452,7 @@ func _fase_a(fz: Dictionary) -> void:
 	var lado := 0 if who == "a" else -1
 	var nums := "enviados=%d falando_eu=%d fonte=%s capturando=%s hud_mic=%s topico=%s" % [env, _falando_eu, fonte, str(cap), sel, top]
 	_conf(env >= 10 and _falando_eu > 0 and fonte == "teste" and cap, f + ".a_fala", nums)
-	var top_ok := top.ends_with("/" + eu) and top.contains("v2/%s/%d/" % [ce, lado])
+	var top_ok := top.ends_with("/" + eu) and top.contains("v3/%s/%d/" % [ce, lado])
 	if ce == "t" and cen == "sala":
 		top_ok = top_ok and top.contains("/g/")
 	_conf(top_ok, f + ".a_topico_" + ce, "alvo=%s topico=%s" % [alvo, top])

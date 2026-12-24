@@ -2,15 +2,18 @@ extends Node
 ## Voz das partidas: salinha (sala de espera e partida), Contra Squad (só a equipe), Clássico e Ranqueado (equipe a
 ## qualquer distância + TODOS: inimigos perto, até ALCANCE m, com o som vindo do lado deles).
 ## Captura, na ordem: plugin DzVoz do Android (microfone de chamada: o próprio celular tira o eco do alto-falante e o
-## ruído, já em 16 kHz) → entrada de áudio do Godot lida direto (AudioServer.get_input_frames: não passa pelo mixer,
-## então não estala) → testes (injetar_pcm). Tudo vira 16 kHz mono → passa-alta 100 Hz → detector de voz com o ruído
+## ruído, em 16 kHz) → entrada de áudio do Godot lida direto (AudioServer.get_input_frames: não passa pelo mixer,
+## então não estala) → testes (injetar_pcm). Tudo vira 8 kHz mono → passa-alta 100 Hz → detector de voz com o ruído
 ## de fundo medido → expansor (abaixa o chiado entre as palavras) → ganho automático que nunca sobe o ruído →
-## limitador suave → pré-ênfase → IMA ADPCM 4 bits em pacotes de 80 ms (base64) → MQTT.
+## limitador suave → pré-ênfase → IMA ADPCM 4 bits em pacotes binários de 200 ms → MQTT.
+## Rede (0.99.227): o servidor público aguenta uns 4-5 KB/s por conexão. A v2 (16 kHz em base64, 7 pacotes/s) mandava
+## ~11 KB/s falando e o servidor segurava/perdia quase tudo; agora são ~4,4 KB/s (5 pacotes de ~870 bytes por segundo).
+## Pacote: [bits: 1 = fim da fala, 2 = teste][seq u32] (+ teste: [hora s64][posição s32]) + ADPCM (cabeçalho de 4).
 ## Tópicos (P = prefixo da partida, lado = equipe ou "x"):
-##   P + "v2/e/<lado>/<pid>"            só a equipe
-##   P + "v2/t/<lado>/<célula>/<pid>"   todos: célula de CELULA m de quem fala ("g" na salinha e na sala de espera)
+##   P + "v3/e/<lado>/<pid>"            só a equipe
+##   P + "v3/t/<lado>/<célula>/<pid>"   todos: célula de CELULA m de quem fala ("g" na salinha e na sala de espera)
 ## Quem ouve assina a própria equipe sempre (os dois canais dela) e, com o som em TODOS, as células em volta.
-## Cada jogador toca num AudioStreamGenerator de 16 kHz com folga que se ajusta à internet de cada um; pacote atrasado
+## Cada jogador toca num AudioStreamGenerator de 8 kHz com folga que se ajusta à internet de cada um; pacote atrasado
 ## é coberto repetindo o último pedaço cada vez mais baixo (sem estalo).
 ## Leve para celular fraco: só arrays empacotados, nada é criado por amostra, e sem voz quase nada roda.
 
@@ -20,14 +23,16 @@ signal recebido(pid: String, info: Dictionary)   # só com teste = true (tools/v
 
 const MQTT := preload("res://scripts/mqtt.gd")
 
-const RATE := 16000
-const BLOCO := 320             # 20 ms: o detector de voz olha bloco a bloco
-const PACOTE := 2240           # 140 ms por pacote (~7 por segundo): o servidor público segura a conexão que passa de ~10
+const RATE := 8000             # Hz da voz (4 bits por amostra = 4000 bytes/s enquanto fala)
+const CAPTURA := 16000         # Hz pedidos ao plugin DzVoz (a taxa testada nos aparelhos; vira 8 kHz aqui)
+const VER := "v3/"             # versão dos tópicos (a v2 era 16 kHz em base64: mais que o dobro do que o servidor aguenta)
+const TAXA_B_VOZ := 4600.0     # bytes/s da conexão da voz no limite de envio de mqtt.gd (5 pacotes de ~870 bytes/s)
+const BLOCO := 160             # 20 ms: o detector de voz olha bloco a bloco
+const PACOTE := 1600           # 200 ms por pacote (5 por segundo): o servidor público segura a conexão que passa de ~10
                                # por segundo e com 80 ms (12,5 por segundo) a voz chegava segundos atrasada
-const PRE := 1600              # guarda 100 ms antes do começo da fala (não come a 1ª sílaba)
+const PRE := 800               # guarda 100 ms antes do começo da fala (não come a 1ª sílaba)
 const CAUDA := 20              # 400 ms de silêncio antes de parar de mandar
-const MAX_AMOSTRAS := 3200     # maior pacote aceito (200 ms)
-const B64_MAX := 2200          # base64 de 4 + 1600 bytes
+const MAX_AMOSTRAS := 2400     # maior pacote aceito (300 ms)
 const ENFASE := 0.5            # pré-ênfase: o chiado do ADPCM fica embaixo da voz (agudo mais limpo)
 const MAX_JOG := 16
 const LIM_LIGA := 0.006        # rms mínimo para começar a fala (-44 dBFS)
@@ -64,7 +69,6 @@ static var _vol_antes := {}                # pid -> volume antes de mutar (volta
 static var _passo := PackedInt32Array()    # tabelas do ADPCM (montadas uma vez)
 static var _dif := PackedInt32Array()      # [índice * 16 + código] -> diferença com sinal
 static var _prox := PackedInt32Array()     # [índice * 16 + código] -> próximo índice
-static var _re_b64: RegEx = null
 static var _dono: Node = null              # a voz que está com o microfone (só uma lê de cada vez)
 
 var mic := false                           # microfone ligado
@@ -153,7 +157,7 @@ var _inj_rate := 0
 var _inj_us := 0
 var _inj_acc := 0.0
 var _taxa := 16000.0                       # taxa do que chega da captura
-var _rs_k := PackedFloat32Array()          # passa-baixa antes de ir para 16 kHz: 3 biquads + taxa
+var _rs_k := PackedFloat32Array()          # passa-baixa antes de ir para 8 kHz: 3 biquads + taxa
 var _rs_z := PackedFloat32Array()
 var _rs_pos := 0.0
 var _rs_ult := 0.0
@@ -229,6 +233,8 @@ func _conectar() -> void:
 	var mq: Node = MQTT.new()
 	mq.set("compartilhar", false)              # conexão própria (o limite de envio de mqtt.gd vale por conexão)
 	mq.set("tipo_envio", 2)                    # pacote que esperou demais na fila do limite é jogado fora (voz atrasada não serve)
+	mq.set("binario", true)                    # pacote binário (sem JSON nem base64: 25% menor)
+	mq.set("taxa_b", TAXA_B_VOZ)
 	mq.set("on_message", _ao_msg)
 	mq.set("on_connected", _ao_conectar)
 	add_child(mq)
@@ -419,9 +425,9 @@ func _abrir_captura() -> bool:
 		return false                   # outra tela ainda está com o microfone: tenta de novo depois
 	if Engine.has_singleton("DzVoz"):
 		_plug = Engine.get_singleton("DzVoz")
-		var ok: Variant = _plug.call("abrir", RATE)
+		var ok: Variant = _plug.call("abrir", CAPTURA)
 		if ok is bool and ok:
-			_taxa = float(RATE)
+			_taxa = float(CAPTURA)
 			_plug_aec = false
 			var inf: Variant = JSON.parse_string(str(_plug.call("info")))
 			if inf is Dictionary:
@@ -466,7 +472,7 @@ func _fechar_mic() -> void:
 	if _ativo:
 		_ativo = false
 		var n := _pend.size()
-		var nf := mini(320, n)         # sai suave (desligou no meio da palavra: sem estalo)
+		var nf := mini(RATE / 50, n)   # sai suave em 20 ms (desligou no meio da palavra: sem estalo)
 		for i in nf:
 			_pend[n - nf + i] *= 1.0 - float(i + 1) / nf
 		_mandar(n, true)               # o resto da fala
@@ -542,14 +548,14 @@ func _ler_injecao() -> void:
 		_inj = PackedFloat32Array()
 	_entrada(s, float(maxi(_inj_rate, 1)))
 
-## mono na taxa do microfone → 16 kHz
+## mono na taxa do microfone → 8 kHz
 func _entrada(s: PackedFloat32Array, taxa: float) -> void:
 	if s.is_empty():
 		return
 	if absf(taxa - RATE) < 1.0:
 		_amostras(s)
 	else:
-		_amostras(_para_16k(s, taxa))
+		_amostras(_para_rate(s, taxa))
 
 ## coeficientes de um biquad (passa-baixa ou passa-alta): [b0, b1, b2, a1, a2]
 static func _biquad(f0: float, fs: float, q: float, alta: bool) -> PackedFloat32Array:
@@ -561,12 +567,12 @@ static func _biquad(f0: float, fs: float, q: float, alta: bool) -> PackedFloat32
 		return PackedFloat32Array([(1.0 + c) * 0.5 / a0, -(1.0 + c) / a0, (1.0 + c) * 0.5 / a0, -2.0 * c / a0, (1.0 - al) / a0])
 	return PackedFloat32Array([(1.0 - c) * 0.5 / a0, (1.0 - c) / a0, (1.0 - c) * 0.5 / a0, -2.0 * c / a0, (1.0 - al) / a0])
 
-## reamostra para 16 kHz: passa-baixa de 6ª ordem (Butterworth, 6,5 kHz) e interpolação linear
-func _para_16k(s: PackedFloat32Array, taxa: float) -> PackedFloat32Array:
+## reamostra para RATE: passa-baixa de 6ª ordem (Butterworth, 3,6 kHz) e interpolação linear
+func _para_rate(s: PackedFloat32Array, taxa: float) -> PackedFloat32Array:
 	var n := s.size()
 	if taxa > RATE:
 		if _rs_k.size() != 16 or absf(_rs_k[15] - taxa) > 0.5:
-			var fc := minf(6500.0, taxa * 0.42)
+			var fc := minf(RATE * 0.45, taxa * 0.42)
 			_rs_k = _biquad(fc, taxa, 0.5176, false)
 			_rs_k.append_array(_biquad(fc, taxa, 0.7071, false))
 			_rs_k.append_array(_biquad(fc, taxa, 1.9319, false))
@@ -633,7 +639,7 @@ func _para_16k(s: PackedFloat32Array, taxa: float) -> PackedFloat32Array:
 	out.resize(k)
 	return out
 
-## 16 kHz mono: passa-alta e blocos de 20 ms
+## 8 kHz mono: passa-alta e blocos de 20 ms
 func _amostras(s: PackedFloat32Array) -> void:
 	var b0 := _hp_k[0]
 	var b1 := _hp_k[1]
@@ -737,7 +743,7 @@ func _fim_bloco() -> void:
 	if _ativo or acabou:
 		_pico = maxf(_pico, rms * g1)
 	if comecou:
-		var nf := mini(160, _pend.size())    # entra suave (a gravação de antes começa no meio do ruído)
+		var nf := mini(RATE / 100, _pend.size())    # entra suave (10 ms) (a gravação de antes começa no meio do ruído)
 		for i in nf:
 			_pend[i] *= float(i) / nf
 		_enf = 0.0
@@ -746,7 +752,7 @@ func _fim_bloco() -> void:
 			_mandar(PACOTE, false)
 	elif acabou:
 		var n := _pend.size()
-		var nf := mini(320, n)               # sai suave
+		var nf := mini(RATE / 50, n)         # sai suave (20 ms)
 		for i in nf:
 			_pend[n - nf + i] *= 1.0 - float(i + 1) / nf
 		_mandar(n, true)
@@ -774,13 +780,13 @@ func _topico_meu() -> String:
 	var l := _lado(_eu)
 	var ls := str(l) if l >= 0 else "x"
 	if na_partida and (mic_alvo != "todos" or modo == "cs"):
-		return _pref + "v2/e/" + ls + "/" + _eu
+		return _pref + VER + "e/" + ls + "/" + _eu
 	var cel := "g"
 	if na_partida and modo == "br":
 		var p: Variant = _minha()
 		if p is Vector3:
 			cel = _celula(p)
-	return _pref + "v2/t/" + ls + "/" + cel + "/" + _eu
+	return _pref + VER + "t/" + ls + "/" + cel + "/" + _eu
 
 ## manda as primeiras n amostras da fila (fim: último pacote da fala)
 func _mandar(n: int, fim: bool) -> void:
@@ -799,12 +805,14 @@ func _mandar(n: int, fim: bool) -> void:
 		ant = x
 	_enf = ant
 	var dados := codificar(trecho, _est)
-	var pk := {"s": _seq, "d": Marshalls.raw_to_base64(dados)}
-	if fim:
-		pk["f"] = 1
+	var pk := PackedByteArray()
+	pk.resize(17 if teste else 5)
+	pk[0] = (1 if fim else 0) | (2 if teste else 0)
+	pk.encode_u32(1, _seq)
 	if teste:
-		pk["tt"] = int(Time.get_unix_time_from_system() * 1000.0)
-		pk["o"] = o
+		pk.encode_s64(5, int(Time.get_unix_time_from_system() * 1000.0))
+		pk.encode_s32(13, o)
+	pk.append_array(dados)
 	_seq += 1
 	enviados += 1
 	if is_instance_valid(_mq) and bool(_mq.get("connected")):
@@ -814,7 +822,7 @@ func _mandar(n: int, fim: bool) -> void:
 			pe.erase(_meu_topico)
 			pe[t] = []                 # a minha fala voltando do servidor nem é lida
 			_meu_topico = t
-		_mq.call("publish", t, pk)
+		_mq.call("publish_bytes", t, pk)
 
 # ---------------------------------------------------------------- assinaturas
 
@@ -839,18 +847,18 @@ func _assinar() -> void:
 	var quer := {}
 	if som and (not na_partida or som_de != "ninguem"):
 		if not na_partida:
-			quer[_pref + "v2/t/+/+/+"] = true
+			quer[_pref + VER + "t/+/+/+"] = true
 		else:
 			var l := _lado(_eu)
 			var ls := str(l) if l >= 0 else "x"
-			quer[_pref + "v2/e/" + ls + "/+"] = true
-			quer[_pref + "v2/t/" + ls + "/+/+"] = true
+			quer[_pref + VER + "e/" + ls + "/+"] = true
+			quer[_pref + VER + "t/" + ls + "/+/+"] = true
 			if som_de == "todos" and modo != "cs":
 				if modo == "br":
 					for c in _celulas_perto():
-						quer[_pref + "v2/t/+/" + c + "/+"] = true
+						quer[_pref + VER + "t/+/" + c + "/+"] = true
 				else:
-					quer[_pref + "v2/t/+/g/+"] = true
+					quer[_pref + VER + "t/+/g/+"] = true
 	for t in _assin.keys():
 		if not quer.has(t):
 			_mq.call("unsubscribe", t)
@@ -862,8 +870,8 @@ func _assinar() -> void:
 
 # ---------------------------------------------------------------- receber e tocar
 
-func _ao_msg(topico: String, d: Dictionary) -> void:
-	var raiz := _pref + "v2/"
+func _ao_msg(topico: String, d: Variant) -> void:
+	var raiz := _pref + VER
 	if _pref == "" or not topico.begins_with(raiz):
 		return
 	var partes := topico.substr(raiz.length()).split("/")
@@ -883,25 +891,25 @@ func _ao_msg(topico: String, d: Dictionary) -> void:
 	if pid == "" or pid == _eu or pid.length() > 48:
 		return
 	var l := ls.to_int() if ls.is_valid_int() else -1
-	var sv: Variant = d.get("s")
-	var dv: Variant = d.get("d")
-	if not (sv is float or sv is int) or not (dv is String):
+	if not (d is PackedByteArray):
 		return
-	var b64: String = dv
-	var nb := b64.length()
-	if nb < 8 or nb > B64_MAX or nb % 4 != 0:
+	var pk: PackedByteArray = d
+	if pk.size() < 10:
 		return
-	if _re_b64 == null:
-		_re_b64 = RegEx.create_from_string("^[A-Za-z0-9+/]+={0,2}$")
-	if _re_b64.search(b64) == null:
-		return
-	var dados := Marshalls.base64_to_raw(b64)
+	var bits := pk[0]
+	var ini := 5
+	var info := {}
+	if bits & 2:
+		if pk.size() < 22:
+			return
+		info["tt"] = pk.decode_s64(5)
+		info["o"] = pk.decode_s32(13)
+		ini = 17
+	var dados := pk.slice(ini)
 	if dados.size() < 5 or dados[2] > 88 or (dados.size() - 4) * 2 > MAX_AMOSTRAS:
 		return
-	var fv: Variant = d.get("f", 0)
-	var fim := (fv is float or fv is int) and int(fv) == 1
 	recebidos += 1
-	_receber(pid, int(sv), l, canal, dados, fim, d)
+	_receber(pid, int(pk.decode_u32(1)), l, canal, dados, bits & 1 == 1, info)
 
 func _receber(pid: String, seq: int, l: int, canal: String, dados: PackedByteArray, fim: bool, d: Dictionary) -> void:
 	var agora := Time.get_ticks_msec()
@@ -1339,7 +1347,7 @@ static func _tabelas() -> void:
 	_dif = dif
 	_prox = prox
 
-## pcm (-1..1, 16 kHz) → [previsão int16 LE, índice, 0] + códigos de 4 bits (o primeiro no nibble de baixo).
+## pcm (-1..1, 8 kHz) → [previsão int16 LE, índice, 0] + códigos de 4 bits (o primeiro no nibble de baixo).
 ## est = [previsão, índice] continua de um pacote para o outro (cada pacote se decodifica sozinho).
 static func codificar(pcm: PackedFloat32Array, est: Array) -> PackedByteArray:
 	_tabelas()
