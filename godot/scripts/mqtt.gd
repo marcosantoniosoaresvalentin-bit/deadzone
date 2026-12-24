@@ -113,6 +113,15 @@ const BALDE := 10.0
 const TAXA_B := 4000.0
 const BALDE_B := 6000.0
 const VOZ_MAX_MS := 450
+const ESPERA_MAX := 8000                # aviso (tipo 0) guardado numa queda: sai ao reconectar se tiver até 8 s
+## conexão viva? Sem nada chegando por silencio_ms, pergunta (ping): uma conexão morta sem aviso (troca de Wi-Fi, rede
+## do celular) aparece em ~15 s em vez de até 32 s. 0 = só o ping de sempre (a cada 20 s)
+var silencio_ms := 0
+## conexão que recebe dos outros sem parar (voz): só a resposta do ping prova que a minha ligação vive (um pouco
+## chegando não esconde a conexão travada)
+var so_pong := false
+## começo da lista de endereços do servidor (o mesmo nos celulares da mesma sala: todos entram pelo mesmo endereço)
+var ip_semente := ""
 const FILA_MAX := 300
 var tipo_envio := -1            # cliente: tipo de tudo o que ele publica (-1: pelo tópico)
 var binario := false            # cliente: on_message recebe os bytes (PackedByteArray), sem JSON (voz: publish_bytes)
@@ -128,6 +137,43 @@ var bytes_env := 0
 var trocadas := 0
 var jogadas := 0
 var fila_max := 0
+## RITMO QUE SE AJUSTA AO SERVIDOR (0.99.228). O servidor público cheio aceita bem menos que TAXA por conexão, e isso muda
+## ao longo do dia. O que passa do que ele aceita fica na fila de lá: o atraso cresce sem parar e nada avisa (medido
+## aqui: 6/s para um servidor que aceita 4/s = 27 s de atraso depois de 80 s; no servidor de verdade, 12/s numa conexão:
+## 6% chegou, com 11 s de atraso e o ping parado). Com `adapta`, quem usa a conexão conta a volta de cada mensagem
+## própria (eco(ms): o estado da partida volta pela assinatura room/#). A volta subiu bem acima da menor recente (fila
+## lá) ou nada volta: o ritmo cai na hora (x FATOR_DESCE); volta normal por um tempo: sobe aos poucos. O fator vale para
+## mensagens e bytes (taxa x fator, taxa_b x fator)
+var adapta := false
+var fator := 0.7
+const FATOR_MIN := 0.17
+const FATOR_DESCE := 0.65
+const FATOR_SOBE := 0.1                 # por segundo de volta boa, longe de onde deu fila da última vez
+const FATOR_SONDA := 0.02               # por segundo perto (e acima) de onde deu fila: chega devagar no limite do servidor
+var eco_topico := ""                    # o que sai neste tópico volta e é contado em eco()
+var eco_ult := -1                       # última volta (ms) e a menor dos últimos 10-20 s (diagnóstico e decisão)
+var eco_base := -1
+var descidas := 0
+var _eb_a := -1
+var _eb_b := -1
+var _eb_t := 0
+var _eco_rx_ms := 0                     # quando chegou a última volta
+var _eco_env_ms := 0                    # primeiro envio de eco_topico depois da última volta (0 = nenhum)
+var _desce_ms := 0
+var _teto := 1.0                        # fator de quando deu fila da última vez (começo da vez)
+var _eco_desce := 0                     # volta na última descida (a fila lá tem que ir esvaziando depois dela)
+var _bom_ms := 0
+var _adapta_ms := 0
+## PACOTE (0.99.228). O servidor conta mensagens: com `grupo` (o começo dos tópicos da sala), tudo o que espera na fila
+## sai junto numa mensagem só, em grupo + "p/" + grupo_eu (estado, bots, acertos, avisos: cada um com o texto e a
+## assinatura de sempre). Quem recebe abre e entrega cada pedaço como se tivesse chegado no tópico dele (on_message e
+## raw_text iguais). Guardadas (retain) continuam saindo sozinhas
+var grupo := ""
+var grupo_eu := ""
+const PACOTE_MAX := 2600                # bytes de conteúdo por pacote (o que passar vai no próximo)
+const BALDE_GRUPO := 2.0                # com pacote não precisa de rajada: uma mensagem leva tudo o que esperava
+const PACOTE_MAGICO := 0xB7
+var pacotes := 0
 
 func _ready() -> void:
 	_rng.randomize()
@@ -178,7 +224,7 @@ func _connect() -> void:
 	_proxima = -1
 	_con_ms = agora
 	_tent += 1
-	if u == URL and not _ips.is_empty() and _tent % 3 != 0:
+	if u == URL and not _ips.is_empty() and not (_tent % 3 == 0 and falhas >= 2):
 		var ip := str(_ips[_ip_i % _ips.size()])
 		ws.connect_to_url("wss://%s:%d%s" % [ip, PORTA, CAMINHO], TLSOptions.client(null, HOST))
 		return
@@ -197,7 +243,11 @@ func _resolve_tick(agora: int) -> void:
 				l.append(ip)
 		if not l.is_empty():
 			_ips = l
-			_ip_i = _rng.randi() % l.size()         # cada celular começa num endereço
+			if ip_semente != "":
+				l.sort()
+				_ip_i = absi(hash(ip_semente)) % l.size()   # a mesma sala começa no mesmo endereço em todos os celulares
+			else:
+				_ip_i = _rng.randi() % l.size()     # cada celular começa num endereço
 		IP.erase_resolve_item(_res_id)
 		_res_id = -1
 	elif s != IP.RESOLVER_STATUS_WAITING or agora - _res_ms > 5000:
@@ -335,10 +385,15 @@ func _publica(topic: String, u: PackedByteArray, retain: bool, tipo := 0) -> voi
 			_hub._publica(topic, u, retain, tipo)
 		return
 	if not connected:
+		if tipo == 0 and not retain and _iniciado and not parado:
+			_fila.append([topic, u, retain, tipo, Time.get_ticks_msec()])   # caiu: o aviso sai quando voltar
+			if _fila.size() > FILA_MAX:
+				_apara()
 		return
 	var agora := Time.get_ticks_msec()
 	_recarrega(agora)
-	if _fila.is_empty() and _pode(topic, u):
+	var junta := grupo != "" and not retain and topic.begins_with(grupo)
+	if _fila.is_empty() and not junta and _pode(topic, u):
 		_manda(topic, u, retain)
 		return
 	if tipo == 1 and not retain:
@@ -358,7 +413,7 @@ func _publica(topic: String, u: PackedByteArray, retain: bool, tipo := 0) -> voi
 	fila_max = maxi(fila_max, _fila.size())
 
 ## manda (e gasta do limite): a mensagem e os bytes dela
-func _manda(topic: String, u: PackedByteArray, retain: bool) -> void:
+func _manda(topic: String, u: PackedByteArray, retain: bool, com_eco := false) -> void:
 	var b := _str(topic)
 	b.append_array(u)
 	_packet(0x30 | (1 if retain else 0), b)
@@ -366,6 +421,8 @@ func _manda(topic: String, u: PackedByteArray, retain: bool) -> void:
 	_bytes -= float(b.size() + 4)
 	enviadas += 1
 	bytes_env += b.size() + 4
+	if adapta and _eco_env_ms == 0 and (com_eco or (eco_topico != "" and topic == eco_topico)):
+		_eco_env_ms = Time.get_ticks_msec()     # isto tem que voltar: nada voltando em pouco tempo = fila lá
 
 ## cabe agora no limite? (uma mensagem maior que o balde de bytes inteiro sai quando ele está cheio)
 func _pode(topic: String, u: PackedByteArray) -> bool:
@@ -375,10 +432,13 @@ func _pode(topic: String, u: PackedByteArray) -> bool:
 	return _bytes >= n or _bytes >= BALDE_B
 
 func _recarrega(agora: int) -> void:
+	var bm := BALDE_GRUPO if grupo != "" else BALDE
 	if _fichas_ms > 0:
 		var dt := float(agora - _fichas_ms) / 1000.0
-		_fichas = minf(BALDE, _fichas + dt * taxa)
-		_bytes = minf(BALDE_B, _bytes + dt * taxa_b)
+		var f := fator if adapta else 1.0
+		_fichas = minf(bm, _fichas + dt * taxa * f)
+		_bytes = minf(BALDE_B, _bytes + dt * taxa_b * f)
+	_fichas = minf(_fichas, bm)
 	_fichas_ms = agora
 
 ## manda o que esperava na fila, no ritmo do limite (a cada quadro)
@@ -393,12 +453,126 @@ func _esvazia(agora: int) -> void:
 			_fila.pop_front()
 			jogadas += 1                            # voz atrasada: não serve mais
 			continue
+		if grupo != "" and not bool(it[2]) and tp.begins_with(grupo):
+			if _fichas < 1.0 or not _manda_pacote(false):
+				break
+			continue
 		if not _pode(tp, it[1]):
 			break
 		_fila.pop_front()
 		if int(it[3]) == 1 and _fila_est.get(tp) == it:
 			_fila_est.erase(tp)
 		_manda(tp, it[1], bool(it[2]))
+
+## junta o que espera no começo da fila (na ordem, até PACOTE_MAX; para numa guardada ou num tópico de fora do grupo) e
+## manda como uma mensagem só. Formato: PACOTE_MAGICO, 1, e para cada pedaço: [tamanho do resto do tópico (1 byte)]
+## [resto do tópico depois de grupo] [tamanho do texto (2 bytes)] [texto]. livre: sem olhar o limite (fechando)
+func _manda_pacote(livre: bool) -> bool:
+	var corpo := PackedByteArray([PACOTE_MAGICO, 1])
+	var eco := false
+	var sel: Array[int] = []                        # o que vai neste pacote (posições na fila)
+	var x0: Array = _fila[0]
+	if not bool(x0[2]) and String(x0[0]).begins_with(grupo):
+		# 1º o meu estado e o pacote dos bots (tipo 1: um por tópico, sempre o mais novo): os avisos assinados na
+		# fila (tiros, acertos) não deixam a posição esperando atrás deles (0.99.226: o estado ficava segundos atrás)
+		for pas in 2:
+			for i in _fila.size():
+				var x: Array = _fila[i]
+				if int(x[3]) != 1 or bool(x[2]) or not String(x[0]).begins_with(grupo):
+					continue
+				if (String(x[0]) == eco_topico) != (pas == 0):
+					continue
+				var pc := _peca(x)
+				if pc.is_empty() or (not sel.is_empty() and corpo.size() + pc.size() > PACOTE_MAX):
+					continue
+				corpo.append_array(pc)
+				sel.append(i)
+		# depois o resto, na ordem: para no primeiro que não vai no pacote (fixa ou de fora do grupo)
+		for i in _fila.size():
+			if sel.has(i):
+				continue
+			var x: Array = _fila[i]
+			if bool(x[2]) or not String(x[0]).begins_with(grupo):
+				break
+			var pc := _peca(x)
+			if pc.is_empty() or (not sel.is_empty() and corpo.size() + pc.size() > PACOTE_MAX):
+				break
+			corpo.append_array(pc)
+			sel.append(i)
+	var top := grupo + "p/" + grupo_eu
+	if sel.is_empty():
+		var it0: Array = _fila[0]
+		if not livre and not _pode(String(it0[0]), it0[1]):
+			return false
+		_fila.pop_front()
+		if int(it0[3]) == 1 and _fila_est.get(String(it0[0])) == it0:
+			_fila_est.erase(String(it0[0]))
+		_manda(String(it0[0]), it0[1], bool(it0[2]))
+		return true
+	if not livre and not _pode(top, corpo):
+		return false
+	sel.sort()
+	for k in range(sel.size() - 1, -1, -1):
+		var x: Array = _fila[sel[k]]
+		_fila.remove_at(sel[k])
+		if String(x[0]) == eco_topico:
+			eco = true
+		if int(x[3]) == 1 and _fila_est.get(String(x[0])) == x:
+			_fila_est.erase(String(x[0]))
+	_manda(top, corpo, false, eco)
+	pacotes += 1
+	return true
+
+## um pedaço do pacote: [tamanho do nome][nome depois do grupo][tamanho da mensagem, 2 bytes][mensagem]. Vazio se
+## não cabe no formato (nome até 255 bytes, mensagem até 64 KB): essa sai sozinha
+func _peca(x: Array) -> PackedByteArray:
+	var suf := String(x[0]).substr(grupo.length()).to_utf8_buffer()
+	var u: PackedByteArray = x[1]
+	var pc := PackedByteArray()
+	if suf.size() > 255 or u.size() > 65535:
+		return pc
+	pc.append(suf.size())
+	pc.append_array(suf)
+	pc.append(u.size() >> 8)
+	pc.append(u.size() & 255)
+	pc.append_array(u)
+	return pc
+
+## abre um pacote que chegou (grupo + "p/" + quem mandou) e entrega cada pedaço como se tivesse chegado no tópico dele.
+## Um pedaço "s/", "k/" ou "r/" com o nome de outro (alguém mandando no lugar de outro) é jogado fora. O meu próprio
+## pacote voltando: só o meu estado interessa (eco); o resto eu mesmo mandei
+func _abre_pacote(topic: String, ini: int, fim: int) -> void:
+	var quem := topic.substr(grupo.length() + 2)
+	var meu := quem == grupo_eu
+	if fim - ini < 2 or _buf[ini] != PACOTE_MAGICO or _buf[ini + 1] != 1:
+		return
+	var i := ini + 2
+	while i < fim:
+		var ls := int(_buf[i])
+		i += 1
+		if i + ls + 2 > fim:
+			return
+		var suf := _buf.slice(i, i + ls).get_string_from_utf8()
+		i += ls
+		var lu := (int(_buf[i]) << 8) | int(_buf[i + 1])
+		i += 2
+		if i + lu > fim:
+			return
+		var ini_u := i
+		i += lu
+		var sl := suf.find("/")
+		if sl > 0 and suf.substr(sl + 1) != quem and suf.substr(0, sl) in ["s", "k", "r"]:
+			continue                                # no lugar de outro: não vale
+		if meu and not suf.begins_with("s/"):
+			continue
+		raw_text = _buf.slice(ini_u, i).get_string_from_utf8() if lu > 0 else ""
+		var data = JSON.parse_string(raw_text) if lu > 0 else {}
+		if data == null:
+			data = {}
+		if data is Dictionary and on_message.is_valid():
+			on_message.call(grupo + suf, data)
+		if not connected or parado:
+			return                                  # (quem leu fechou a conexão)
 
 ## fila grande demais (a conexão não está dando conta): sai primeiro a voz, depois estado, depois o mais velho
 func _apara() -> void:
@@ -414,6 +588,61 @@ func _apara() -> void:
 	_fila.pop_front()
 	jogadas += 1
 
+## uma mensagem minha (eco_topico) voltou do servidor depois de rtt ms (quem lê mede: relógio de quando foi criada).
+## A menor volta dos últimos 10-20 s é a internet; o que passar muito dela é fila no servidor (ou na rota): desce já
+func eco(rtt: int) -> void:
+	if not adapta or rtt < 0:
+		return
+	var agora := Time.get_ticks_msec()
+	_eco_rx_ms = agora
+	_eco_env_ms = 0
+	eco_ult = rtt
+	if _eb_a < 0 or agora - _eb_t >= 10000:
+		_eb_b = _eb_a
+		_eb_a = rtt
+		_eb_t = agora
+	else:
+		_eb_a = mini(_eb_a, rtt)
+	eco_base = _eb_a if _eb_b < 0 else mini(_eb_a, _eb_b)
+	var sobra := rtt - eco_base
+	var limiar := maxi(400, eco_base)
+	if sobra > limiar:
+		# só conta se saiu depois da última descida (o que saiu antes não mostra o ritmo novo) e se a fila lá não está
+		# esvaziando (depois de descer, a volta tem que cair uns 100 ms por segundo; caindo, espera)
+		var esperado := _eco_desce - (agora - _desce_ms) / 10 + 40
+		if agora - rtt > _desce_ms and rtt > esperado:
+			_desce(agora, 0.8 if sobra < limiar * 2 else FATOR_DESCE)
+			_eco_desce = rtt
+		_bom_ms = 0
+	elif sobra < maxi(180, eco_base / 2):
+		if _bom_ms == 0:
+			_bom_ms = agora
+	else:
+		_bom_ms = 0
+
+## o ritmo cai (uma vez por volta: o que saiu antes da descida não conta para descer de novo)
+func _desce(agora: int, quanto := FATOR_DESCE) -> void:
+	if agora - _desce_ms < 500:
+		return
+	if agora - _desce_ms > 5000:
+		_teto = fator                           # começo da vez: aqui o servidor já não dava conta
+	_desce_ms = agora
+	fator = maxf(FATOR_MIN, fator * quanto)
+	descidas += 1
+	_eco_env_ms = 0                             # nada voltando: conta de novo a partir do próximo envio
+
+## a cada quadro: nada voltando há muito tempo depois de mandar = fila lá (desce); volta boa há um tempo = sobe aos poucos
+func _adapta_tick(agora: int) -> void:
+	var dt := clampf(float(agora - _adapta_ms) / 1000.0, 0.0, 0.25) if _adapta_ms > 0 else 0.0
+	_adapta_ms = agora
+	if _eco_env_ms > 0 and _eco_rx_ms > 0 and agora - _eco_env_ms > 1500 + maxi(eco_base, 0):
+		var parado_ms := agora - _eco_env_ms
+		_desce(agora)
+		_eco_desce = parado_ms
+		_bom_ms = 0
+	elif _bom_ms > 0 and agora - _bom_ms > 1500 and agora - _desce_ms > 3000:
+		fator = minf(1.0, fator + (FATOR_SOBE if fator < _teto * 0.85 else FATOR_SONDA) * dt)
+
 ## vai fechar de propósito: manda já tudo o que esperava (menos voz), sem esperar o ritmo
 ## ainda tem mensagem deste tópico esperando a vez na fila (quem manda só o que mudou espera a anterior sair)
 func na_fila(topic: String) -> bool:
@@ -427,6 +656,16 @@ func na_fila(topic: String) -> bool:
 	return false
 
 func _despeja() -> void:
+	if grupo != "":
+		var guarda := 0
+		while not _fila.is_empty() and guarda < 400:
+			guarda += 1
+			if int((_fila[0] as Array)[3]) == 2:
+				_fila.pop_front()
+				continue
+			_manda_pacote(true)
+		_limpa_fila()
+		return
 	for it in _fila:
 		if int(it[3]) != 2:
 			_manda(String(it[0]), it[1], bool(it[2]))
@@ -542,7 +781,11 @@ func _process(dt: float) -> void:
 			_curtas = 0
 		if agora - _ping_ms >= PING_MS:
 			_pinga(RESP_MAX)
+		elif silencio_ms > 0 and _espera_resp == 0 and agora - _rx_ms > silencio_ms and agora - _ping_ms > silencio_ms:
+			_pinga(RESP_MAX)                        # nada chegando: a conexão ainda vive?
 		if connected:
+			if adapta:
+				_adapta_tick(agora)
 			_esvazia(agora)
 	elif st == WebSocketPeer.STATE_CONNECTING:
 		if agora - _con_ms > CON_MAX:
@@ -623,15 +866,29 @@ func _descarta(rapido: bool) -> void:
 	_hello_ok = false
 	_espera_resp = 0
 	_buf.clear()
+	# os avisos que esperavam (tipo 0: acertos, abates, convites, respostas da fila) saem depois de reconectar, se
+	# tiverem até ESPERA_MAX de idade; posição e voz velhas não servem
+	var fica: Array = []
+	for it in _fila:
+		if int(it[3]) == 0 and not bool(it[2]) and fica.size() < 60:
+			fica.append(it)
 	_limpa_fila()
+	_fila = fica
+	if adapta:
+		fator = minf(fator, 0.5)                    # caiu: volta devagar
+		_eb_a = -1
+		_eb_b = -1
+		_eco_env_ms = 0
+		_eco_rx_ms = 0
+		_bom_ms = 0
 	if papel == 2:
 		_cai()
 	_agenda(rapido)
 
 func _agenda(rapido: bool) -> void:
 	var s := 0.0
-	if rapido and _curtas < 2:
-		s = _rng.randf_range(0.6, 1.4)
+	if (rapido and _curtas < 2) or (papel == 0 and falhas <= 2 and _curtas == 0):
+		s = _rng.randf_range(0.6, 1.4)              # (conexão própria: as duas primeiras sem resposta tentam já)
 	else:
 		var n := maxi(falhas, _curtas)
 		s = minf(1.5 * pow(1.7, float(n)), 20.0) * _rng.randf_range(0.7, 1.0)
@@ -652,17 +909,30 @@ var _lendo := false
 
 ## lê as mensagens que chegaram. Anda pelo buffer e corta uma vez só no fim (antes cortava a cada mensagem: com
 ## muitas juntas, depois de uma travada da internet, copiava o resto do buffer de novo a cada uma)
+## tempo de leitura por quadro (µs): depois de uma travada da internet chega tudo junto (dezenas de estados assinados,
+## pacotes dos bots); o resto fica para os próximos quadros em vez de travar a tela num quadro só
+const LER_US := 4000
+var _ler_quadro := -1
+var _ler_us := 0
 func _read() -> void:
 	if _lendo:
 		return
 	_lendo = true
+	var t0 := Time.get_ticks_usec()
+	var qd := Engine.get_process_frames()
+	if qd != _ler_quadro:
+		_ler_quadro = qd
+		_ler_us = 0
 	if ws.get_available_packet_count() > 0:
 		_rx_ms = Time.get_ticks_msec()              # chegou algo do servidor: a conexão está viva
-		_espera_resp = 0
+		if not so_pong:
+			_espera_resp = 0
 	while ws.get_available_packet_count() > 0:
 		_buf.append_array(ws.get_packet())
 	var at := 0                                     # começo da próxima mensagem no buffer
 	while _buf.size() - at >= 2:
+		if papel != 2 and at > 0 and _ler_us + Time.get_ticks_usec() - t0 > LER_US:
+			break                                   # (o resto, inteiro, fica no buffer para o próximo quadro)
 		var mult := 1
 		var len := 0
 		var i := at + 1
@@ -685,17 +955,22 @@ func _read() -> void:
 			# CONNACK: o segundo byte é a resposta (0 = aceito; outro = recusado: servidor cheio ou entradas demais)
 			if len >= 2 and _buf[ini + 1] != 0:
 				_lendo = false
-				falhas += 1                         # recusou: espera bem mais antes de tentar de novo
-				_descarta(false)
+				_descarta(false)                    # recusou: espera mais antes de tentar de novo (_descarta conta)
 				return
 			connected = true
 			_ok_ms = Time.get_ticks_msec()
+			if not _fila.is_empty():
+				# o que esperou a volta: avisos velhos demais não servem mais
+				var ok_ms := _ok_ms
+				_fila = _fila.filter(func(x): return int(x[3]) != 0 or ok_ms - int(x[4]) <= ESPERA_MAX)
 			_proxima = -1
 			_ping_ms = _ok_ms
 			if papel == 2:
 				_hub_entrou()
 			elif on_connected.is_valid():
 				on_connected.call()
+		elif kind == 13:
+			_espera_resp = 0                        # PINGRESP: a ligação vive
 		elif kind == 3 and len >= 2:
 			var tl := (_buf[ini] << 8) | _buf[ini + 1]
 			var topic := _buf.slice(ini + 2, mini(ini + 2 + tl, at)).get_string_from_utf8()
@@ -707,6 +982,12 @@ func _read() -> void:
 				continue
 			if at > off and not pula_eco.is_empty() and _eco_volta(topic, off, at):
 				continue                                # a minha própria mensagem voltando: quem lê jogaria fora
+			if grupo != "" and topic.begins_with(grupo) and topic.substr(grupo.length(), 2) == "p/":
+				if at > off:
+					_abre_pacote(topic, off, at)
+				if not _lendo:
+					return                              # (_connect() no meio: o buffer já foi limpo)
+				continue
 			if binario:
 				if at > off and on_message.is_valid():
 					on_message.call(topic, _buf.slice(off, at))
@@ -719,6 +1000,7 @@ func _read() -> void:
 				on_message.call(topic, data)
 	if at > 0:
 		_buf = _buf.slice(at)                       # (_connect() no meio limpou o buffer: slice devolve vazio)
+	_ler_us += Time.get_ticks_usec() - t0
 	_lendo = false
 
 ## lê já o que chegou (match_net.gd chama no começo do quadro, antes de mexer nos bonecos: o estado novo vale neste
@@ -826,6 +1108,8 @@ func _solta() -> void:
 	connected = false
 	_filtros.clear()
 	_curingas.clear()
+	_serie_vista = -1           # começar de novo neste nó: on_connected vem outra vez (e assina de novo)
+	_ret.clear()
 
 ## hub: a conexão entrou (CONNACK): todos os clientes ficam conectados e assinam de novo (on_connected)
 func _hub_entrou() -> void:
@@ -987,7 +1271,7 @@ func _distribui(topic: String, off: int, fim: int, retida: bool) -> void:
 		if data == null:
 			data = {}
 		if not (data is Dictionary):
-			return
+			continue                                # (os outros clientes ainda recebem: o binário pega os bytes)
 		c.raw_text = txt
 		c.on_message.call(topic, data)
 		n += 1

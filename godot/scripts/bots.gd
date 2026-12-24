@@ -1369,7 +1369,12 @@ func _standing(team: int, except) -> int:
 	if remote_ids.is_valid():
 		for rid in remote_ids.call():
 			var e: Dictionary = remote_player.call(rid)
-			if not e.is_empty() and not e.dead and (not e.downed or bool(e.get("dna", false))) and _rteam(e) == team:
+			if e.is_empty() or _rteam(e) != team:
+				continue
+			# sem sinal há pouco (até 45 s): ainda está na partida, conta de pé (a internet dele travando não derruba
+			# a equipe toda)
+			var sumiu: bool = bool(e.get("sumiu", false)) and Time.get_ticks_msec() - int(e.get("last", 0)) < 45000
+			if (not e.dead or sumiu) and (not e.downed or bool(e.get("dna", false))):
 				n += 1
 	return n
 
@@ -1853,6 +1858,7 @@ func snapshot(anims: Array, shots: Dictionary, olhos: Variant = null) -> Diction
 	_snap_n += 1
 	var agora := Time.get_ticks_msec()
 	var out := []
+	var cand := []                                     # [índice, entrada completa]
 	var i := -1
 	for b in list:
 		i += 1
@@ -1871,13 +1877,34 @@ func snapshot(anims: Array, shots: Dictionary, olhos: Variant = null) -> Diction
 		if olhos is Array and int(e[11]) == 0 and not _snap_vai(i, e, p, olhos, agora):
 			out.append([2])
 			continue
-		_snap_ult[i] = [e, agora]
+		cand.append([i, e])
 		out.append(e)
+	if olhos is Array and cand.size() > SNAP_MAX:
+		# no máximo SNAP_MAX bots completos por pacote (~2 KB): quem atirou vai sempre, depois os que estão há mais
+		# tempo sem ir; o resto vai como [2] (os outros mantêm o último) e entra no próximo. Antes, logo depois do
+		# pulo, 40-98 bots iam juntos (3-6 KB) e o pacote grande segurava a conexão de quem roda os bots por 1-2 s
+		cand.sort_custom(func(x: Array, y: Array) -> bool:
+			var tx := int((x[1] as Array)[11]) > 0
+			var ty := int((y[1] as Array)[11]) > 0
+			if tx != ty:
+				return tx
+			var ux = _snap_ult.get(int(x[0]))
+			var uy = _snap_ult.get(int(y[0]))
+			return (int(ux[1]) if ux is Array else -1) < (int(uy[1]) if uy is Array else -1))
+		for k in range(SNAP_MAX, cand.size()):
+			if int((cand[k][1] as Array)[11]) > 0:
+				continue                                # (tiro não fica para depois)
+			out[int(cand[k][0])] = [2]
+			cand[k] = []
+	for c in cand:
+		if not (c as Array).is_empty():
+			_snap_ult[int(c[0])] = [c[1], agora]
 	if olhos is Array:
 		while not out.is_empty() and (out.back() as Array).size() == 1 and int((out.back() as Array)[0]) == 2:
 			out.pop_back()
 	return {"b": out}
 
+const SNAP_MAX := 30
 ## este bot vai neste pacote? (ver snapshot)
 func _snap_vai(i: int, e: Array, p: Vector3, olhos: Array, agora: int) -> bool:
 	var u = _snap_ult.get(i)

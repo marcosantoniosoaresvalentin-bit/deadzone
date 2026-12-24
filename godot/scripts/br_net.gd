@@ -68,10 +68,12 @@ func _present(id: String) -> bool:
 	return not e.is_empty() and Time.get_ticks_msec() - int(e.last) < 3500
 
 func _elect() -> void:
-	if is_host:
+	if is_host or (em_volta and not _vb_ok) or _acabou():
+		return                                      # (voltando para a partida ou partida acabada: ninguém assume)
+	if _dono_vivo():
 		return
-	if Time.get_ticks_msec() - _host_seen < 4000 and not _gone.has(host):
-		return
+	if not _minha_rede_ok():
+		return                                      # (a minha internet parada: não viro um segundo host)
 	for id in all_ids:
 		if String(id) == host:
 			continue

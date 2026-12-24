@@ -377,7 +377,12 @@ func _run() -> void:
 	# a conexão da voz abre uns segundos depois da rede da partida (main._voz_partida): lê o _mq de novo a cada vez
 	var tv0 := Time.get_ticks_msec()
 	var sem_mq: bool = not is_instance_valid(vz.get("_mq"))
-	var con := await _ate(func(): return is_instance_valid(vz.get("_mq")) and bool(vz.get("_mq").get("connected")) and not (_estado().get("assin", []) as Array).is_empty(), 40.0)
+	# Contra Squad e Clássico (0.99.228): a conexão da voz só abre quando alguém da partida liga o microfone
+	# (voz.quer_voz): aqui ninguém ligou ainda, então basta não estar conectada à toa
+	var tardia: bool = (vz.get("quer_voz") as Callable).is_valid() and not bool((vz.get("quer_voz") as Callable).call())
+	var con := true
+	if not tardia:
+		con = await _ate(func(): return is_instance_valid(vz.get("_mq")) and bool(vz.get("_mq").get("connected")) and not (_estado().get("assin", []) as Array).is_empty(), 40.0)
 	_p("VOZ_REDE sem_conexao_no_inicio=%s conectou_em=%.1fs rede_partida=%s" % [str(sem_mq), (Time.get_ticks_msec() - tv0) / 1000.0,
 		str(main.call("_rede_partida_ok"))])
 	var st0 := _estado()

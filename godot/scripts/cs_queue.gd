@@ -3,9 +3,12 @@
 ##  - cada um avisa "estou procurando" a cada segundo, com os membros da equipe;
 ##  - quando dois se veem, o de ID menor monta a partida (semente, lados, todos os membros) e manda ao outro;
 ##    o outro confirma e os dois começam juntos (cada dono leva a própria equipe, como no Battle Royale);
-##  - a confirmação vai 4 vezes (0, 0,5, 1 e 1,5 s), com a semente da proposta: quem confirma já vai para a partida,
-##    e uma confirmação perdida deixava ele lá esperando quem nunca vinha. A confirmação atrasada da minha proposta
-##    (internet travada uns segundos) ainda vale por ACK_TARDE;
+##  - a confirmação vai 12 vezes (a cada 0,5 s, por 5,5 s), com a semente da proposta: quem confirma já vai para a
+##    partida, e uma confirmação perdida deixava ele lá esperando quem nunca vinha. A confirmação atrasada da minha
+##    proposta (internet travada uns segundos) ainda vale por ACK_TARDE, e enquanto ela vale eu não proponho para outro
+##    nem largo a procura (o saguão espera: em_proposta());
+##  - proposta minha que caducou (ou que larguei ao cancelar): aviso "saí" guardado na sala dela — se o outro já tinha
+##    aceitado, a partida dele sabe na hora que eu não vou (assume e completa, em vez de esperar 16 s sozinho);
 ##  - quem não aceita a proposta (ela me punha contra alguém da minha equipe) responde "não": quem propôs para de
 ##    esperar na hora e não propõe de novo para ele nesta procura (antes ficava 6 s calado e propunha de novo);
 ##  - quem já está combinando com alguém não aceita outro ao mesmo tempo (sem partida dupla);
@@ -15,9 +18,10 @@
 extends Node
 
 const MQTT := preload("res://scripts/mqtt.gd")
-const Q := "dz3d/g1/q3/"   # q3: rede nova (0.99.202) — não mistura com versões antigas
-const ACK_N := 4           # confirmações mandadas (uma a cada ACK_DT s)
+const Q := "dz3d/g1/q4/"   # q4: pacote (0.99.228) e a versão (build) na chave — não mistura com versões antigas
+const ACK_N := 12          # confirmações mandadas (uma a cada ACK_DT s): uma queda curta da internet não perde todas
 const ACK_DT := 0.5
+const SALA := "dz3d/g1/m4/"   # = match_net.gd ROOT (a sala da partida: ROOT + host + "_" + semente + "/")
 const ACK_TARDE := 10.0    # s: confirmação atrasada de uma proposta minha ainda vale
 
 var mq
@@ -37,12 +41,24 @@ var _recusou := {}         # quem respondeu "não" à minha proposta nesta procu
 var _ack_ate := 0          # ms até a última repetição da confirmação que mandei (o MQTT não fecha antes)
 var _t := 0.0
 var done := false
+var sem_novas := false     # o saguão já ia desistir: só espero a resposta da proposta que está no ar
+var _foi := -1             # semente da partida para onde fui
+
+## tenho proposta no ar que o outro pode já ter aceitado (o saguão espera em vez de começar sozinho)
+func em_proposta() -> bool:
+	return not done and (pending != "" or not _props.is_empty())
+
+## larguei a proposta (caducou ou cancelei): aviso guardado de "saí" na sala dela. Se o outro já aceitou e foi, a
+## partida dele vê na hora que eu não vou (assume os bots e completa a equipe; a lista da voz também me tira)
+func _desiste(sem: int) -> void:
+	if mq and mq.connected and sem != _foi and sem >= 0:
+		mq.publish(SALA + me + "_" + str(sem) + "/e", {"k": "bye", "from": me}, true)
 
 func start(team_key: String, members: Array, base_info: Dictionary) -> void:
 	me = String(Game.profile.id)
 	party = members.duplicate()
 	info0 = base_info.duplicate()
-	key = Q + "sq_" + team_key + "/"
+	key = Q + "b%d/" % int(Game.version.get("build", 0)) + "sq_" + team_key + "/"   # só a mesma versão se encontra
 	cap = 3 if team_key == "trio" else 4
 	rec = recentes()
 	for m in party:
@@ -73,6 +89,9 @@ static func recentes() -> Dictionary:
 
 func stop() -> void:
 	if mq:
+		if not done:
+			for s in _props.keys():
+				_desiste(int(s))         # cancelei com proposta no ar: quem aceitou não fica me esperando
 		if mq.connected:
 			mq.publish(key + "seek/" + me, {})
 		var resta := float(_ack_ate - Time.get_ticks_msec()) / 1000.0
@@ -105,8 +124,8 @@ func _process(dt: float) -> void:
 	var now := Time.get_ticks_msec()
 	if pending != "":
 		_pend_t += dt
-		if _pend_t > 6.0:
-			pending = ""                 # o outro não confirmou (6 s: uma travada da internet não perde a resposta)
+		if _pend_t > ACK_TARDE:
+			pending = ""                 # o outro não confirmou (uma travada da internet ainda não perde a resposta)
 		return
 	_t -= dt
 	if _t <= 0.0:
@@ -117,7 +136,10 @@ func _process(dt: float) -> void:
 			seekers.erase(id)
 	for s in _props.keys():
 		if now - int(_props[s].ms) > int(ACK_TARDE * 1000.0):
+			_desiste(int(s))
 			_props.erase(s)
+	if sem_novas:
+		return                           # o saguão vai começar: não proponho mais para ninguém
 	# 1º: alguém da minha equipe (ou parceiro recente) procurando sozinho: vamos juntos, do mesmo lado
 	for id in seekers.keys():
 		var e: Dictionary = seekers[id]
@@ -243,6 +265,7 @@ func _confirma(topic: String, d: Dictionary) -> void:
 	_ack_ate = Time.get_ticks_msec() + int(ACK_DT * float(ACK_N - 1) * 1000.0) + 100
 
 func _finish(info: Dictionary) -> void:
+	_foi = _num(info.get("seed"), -1)
 	mq.publish(key + "seek/" + me, {})
 	if on_match.is_valid():
 		on_match.call(info)

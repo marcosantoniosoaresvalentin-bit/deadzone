@@ -764,8 +764,11 @@ func _voz_partida() -> void:
 			if sdn is Dictionary and (sdn as Dictionary).has(pid):
 				return int(sdn[pid])
 			var mem: Variant = nt.get("members")
-			if not (sdn is Dictionary) and mem is Array and (mem as Array).has(pid):
-				return 0                                 # match_net: uma equipe só de gente de verdade
+			if mem is Array and (mem as Array).has(pid):
+				# da minha equipe (match_net: uma equipe só de gente de verdade; Contra Squad sem adversário achado: a
+				# partida veio sem os lados e a voz do parceiro chegava e era jogada fora como de outro lado)
+				var msd: Variant = nt.get("my_side")
+				return int(msd) if (msd is int or msd is float) else 0
 		return int(lados.get(pid, -1))
 	var pos_de := func(pid: String) -> Variant:
 		if not is_instance_valid(nt):
@@ -795,6 +798,8 @@ func _voz_partida() -> void:
 			var pid := String(id)
 			if pid == eu or pid == "" or (gone is Dictionary and (gone as Dictionary).has(pid)):
 				continue
+			if not (nt.peers as Dictionary).has(pid):
+				continue                                 # só quem chegou na partida (o que nunca veio não aparece)
 			var nm := ""
 			var pe: Variant = (nt.peers as Dictionary).get(pid)
 			if pe is Dictionary:
@@ -806,6 +811,8 @@ func _voz_partida() -> void:
 				break
 		return r
 	var ms := String(Game.settings.get("voz_mic", "ninguem"))
+	if not Game.settings.has("voz_mic") and bool(Game.sel.get("sala_mic", false)):
+		ms = "equipe"                                    # nunca escolheu na partida: segue o que usava na salinha
 	var ss := String(Game.settings.get("voz_som", "equipe"))
 	if not ms in ["todos", "equipe", "ninguem"]:
 		ms = "ninguem"
@@ -834,12 +841,15 @@ func _voz_partida() -> void:
 	voz.set("pos_de", pos_de)
 	voz.set("minha_pos", minha)
 	voz.set("lista_equipe", equipe)
+	if md == "cs" or md == "br":
+		# a conexão da voz só abre quando alguém da partida liga o microfone (match_net.gd: "vz" no estado)
+		voz.set("quer_voz", func() -> bool: return is_instance_valid(nt) and nt.has_method("alguem_fala") and bool(nt.call("alguem_fala")))
 	# a conexão da voz abre de 2,5 a 6 s depois da rede da partida conectar (cada celular num tempo: o hash do id,
 	# porque o sorteio global fica igual em todos depois da semente dos bots)
 	var espera := 2500 + int(absi(hash(eu + str(Time.get_ticks_usec()))) % 3500)
 	voz.call("ligar", pref, eu, lado_de, espera, _rede_partida_ok)
-	if mic_on and bool(voz.call("pode_mic")):
-		voz.call("ligar_mic", true)
+	if mic_on and bool(voz.call("pode_mic")) and (OS.get_name() != "Android" or "android.permission.RECORD_AUDIO" in OS.get_granted_permissions()):
+		voz.call("ligar_mic", true)                      # (sem a permissão: o botão pede no toque, sem parar o jogo agora)
 	# botões MICROFONE e SOM: em cima, à esquerda de sair/configurações (Editar HUD: "voz")
 	voz_hud = load("res://scripts/voz_hud.gd").new()
 	voz_hud.name = "VozHud"

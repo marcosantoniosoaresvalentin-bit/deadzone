@@ -167,6 +167,10 @@ func net_apply(d: Dictionary) -> void:
 	if state == "over" or auth():
 		return
 	var r := int(d.get("r", 0))
+	if round_n < 0 and r == _r_antes and _mesma_arena(d):
+		round_n = r                       # o dono trocou e continuou a MESMA rodada: segue sem voltar ao quadrado
+	if round_n >= 0 and r < round_n:
+		return                            # rodada velha (chegou atrasada)
 	if r != round_n:
 		round_n = r
 		city = int(d.get("c", 0))
@@ -191,6 +195,8 @@ func net_apply(d: Dictionary) -> void:
 	var sc: Array = d.get("s", [0, 0])
 	score = [int(sc[_ab(0)]), int(sc[_ab(1)])]
 	var st := String(d.get("st", state))
+	if _ordem_st(st) < _ordem_st(state):
+		return                            # mesma rodada voltando atrás (luta → compra): mensagem velha, não vale
 	if st != state:
 		match st:
 			"fight":
@@ -206,6 +212,34 @@ func net_apply(d: Dictionary) -> void:
 		state = st
 	if absf(t - float(d.get("t", t))) > 0.4:
 		t = float(d.get("t", t))
+
+## a mensagem é da rodada que eu já tinha (mesma cidade e mesmos quadrados, sorteados a cada rodada)?
+func _mesma_arena(d: Dictionary) -> bool:
+	if int(d.get("c", -1)) != city:
+		return false
+	var pp: Variant = d.get("p")
+	if not (pp is Array) or (pp as Array).size() < 2:
+		return false
+	for a in 2:
+		var P: Variant = (pp as Array)[_ab(a)]
+		if not (P is Array) or (P as Array).size() < 3:
+			return false
+		if Vector3(float(P[0]), float(P[1]), float(P[2])).distance_to(pads[a]) > 0.5:
+			return false
+	return true
+
+## ordem das fases dentro de uma rodada (a mesma rodada só anda para a frente)
+func _ordem_st(s: String) -> int:
+	match s:
+		"prep":
+			return 1
+		"fight":
+			return 2
+		"end":
+			return 3
+		"over":
+			return 4
+	return 0
 
 # ---------------- rodadas ----------------
 func _start_round() -> void:
@@ -742,8 +776,10 @@ func _remote_st(tm: int) -> Array:
 		var st := 0
 		if e.is_empty():
 			st = 0 if float(main.match_t) < 25.0 else 2      # ainda carregando: conta como de pé no começo
-		elif bool(e.dead) or not net._present(id):
-			st = 2
+		elif bool(e.dead) or net._gone.has(id):
+			st = 2                     # (antes: 3,5 s sem notícia já tirava da rodada; a internet travando um pouco
+			                           # acabava a rodada e todos voltavam ao quadrado no meio da luta. Quem saiu de
+			                           # vez: "bye" ou 15 s sem nada, match_net.gd)
 		elif bool(e.downed):
 			st = 1
 		out.append(st)

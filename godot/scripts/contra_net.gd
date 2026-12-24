@@ -19,6 +19,9 @@ var contra               # contra.gd (rodadas)
 func setup(m, info: Dictionary) -> void:
 	side = (info.get("side", {}) as Dictionary).duplicate()
 	all_ids = (info.get("m", []) as Array).duplicate()
+	for id in all_ids:
+		if not side.has(String(id)):
+			side[String(id)] = 0          # sem lado na partida (equipe sem adversário achado): todos do mesmo lado
 	var my_id := String(Game.profile.id)
 	my_side = int(side.get(my_id, 0))
 	var mine := []
@@ -66,8 +69,10 @@ func _step_down() -> void:
 func _elect() -> void:
 	if is_host or _acabou():
 		return
-	if Time.get_ticks_msec() - _host_seen < 4000 and not _gone.has(host):
+	if _dono_vivo():
 		return
+	if not _minha_rede_ok():
+		return                                      # (a minha internet parada: não viro um segundo host)
 	_assume_primeiro()
 
 ## o primeiro da partida (na ordem de all_ids, igual em todos) que ainda está aqui assume; sendo eu, assumo agora
@@ -127,8 +132,12 @@ func _rx(topic: String, d: Dictionary, raw := "") -> void:
 					return                              # rodadas de quem não roda (ou alguém se passando por ele)
 				if hh != host and not vigia.participa(hh):
 					return
-			if hh != host and not is_host:
-				host = hh
+			if hh != host:
+				# só quem roda os bots manda nas rodadas (a troca vem pelo pacote dos bots, assinado e com a época):
+				# antes a rodada atrasada de quem já tinha largado (ou de um segundo dono) mudava o dono aqui e
+				# a rodada voltava, levando o jogador de volta para o quadrado no meio da luta
+				return
+			_host_seen = maxi(_host_seen, Time.get_ticks_msec())   # rodada assinada de quem roda: ele está vivo
 			contra.net_apply(d)
 		return
 	super._rx(topic, d, raw)

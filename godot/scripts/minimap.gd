@@ -283,7 +283,8 @@ func _mates_calc() -> Array:
 			var e: Dictionary = mnt.peers[pid]
 			var mp: Vector3 = (e.model as Node3D).global_position if e.get("model") else Vector3.INF
 			var off: bool = Time.get_ticks_msec() - int(e.get("last", 0)) > 6000     # sem notícias há 6 s: desconectado
-			out.append({"name": e.n, "dead": e.dead, "down": e.downed, "off": off, "hp": float(e.dhp) if e.downed else float(e.hp), "pos": mp})
+			# sumiu (sem notícia há 15 s): sem sinal, não morto (antes aparecia o X de morto com ele vivo na partida)
+			out.append({"name": e.n, "dead": e.dead and not bool(e.get("sumiu", false)), "down": e.downed, "off": off, "hp": float(e.dhp) if e.downed else float(e.hp), "pos": mp})
 	var bl: Array = bt.list
 	if bl.size() != _mb_n:
 		_mb_n = bl.size()

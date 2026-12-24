@@ -28,11 +28,14 @@ const CAPTURA := 16000         # Hz pedidos ao plugin DzVoz (a taxa testada nos 
 const VER := "v3/"             # versão dos tópicos (a v2 era 16 kHz em base64: mais que o dobro do que o servidor aguenta)
 const TAXA_B_VOZ := 4600.0     # bytes/s da conexão da voz no limite de envio de mqtt.gd (5 pacotes de ~870 bytes/s)
 const BLOCO := 160             # 20 ms: o detector de voz olha bloco a bloco
-const PACOTE := 1600           # 200 ms por pacote (5 por segundo): o servidor público segura a conexão que passa de ~10
-                               # por segundo e com 80 ms (12,5 por segundo) a voz chegava segundos atrasada
+const PACOTE := 2400           # 300 ms por pacote (3,3 por segundo; 0.99.228): o servidor público conta mensagens por
+                               # conexão (com 80 ms, 12,5 por segundo, a voz chegava segundos atrasada; 200 ms ainda
+                               # somava 5 por segundo para cada um falando)
 const PRE := 800               # guarda 100 ms antes do começo da fala (não come a 1ª sílaba)
 const CAUDA := 20              # 400 ms de silêncio antes de parar de mandar
 const MAX_AMOSTRAS := 2400     # maior pacote aceito (300 ms)
+const PACOTE_MS := PACOTE * 1000 / RATE   # duração de um pacote: as janelas do tocador seguem esse tamanho
+const JANELA_MS := PACOTE_MS + PACOTE_MS / 2   # sem pacote novo por mais que isso no meio da fala = furo
 const ENFASE := 0.5            # pré-ênfase: o chiado do ADPCM fica embaixo da voz (agudo mais limpo)
 const MAX_JOG := 16
 const LIM_LIGA := 0.006        # rms mínimo para começar a fala (-44 dBFS)
@@ -48,7 +51,7 @@ const TETO := 0.8              # ...até no máximo isso (com o +1,5 dB do barra
 const RUIDO_INI_MAX := 0.012   # microfone abriu: o ruído de fundo começa do 1º bloco, até isso (-38 dBFS)
 const FOLGA_INI := 140         # ms de fala guardados antes de começar a tocar
 const FOLGA_MIN := 80
-const FOLGA_MAX := 360
+const FOLGA_MAX := 480
 const PLC_G := [0.55, 0.3, 0.12]   # pacote atrasado: repete os últimos 20 ms com esses volumes
 const ALCANCE := 15.0          # m: inimigo falando para TODOS
 const ALCANCE_FOLGA := 3.0     # m a mais para não picotar quem está na beira
@@ -196,6 +199,13 @@ func _ready() -> void:
 ## espera_ms > 0: a conexão da voz só abre depois desse tempo E da rede da partida conectar (rede_ok): no começo da
 ## partida o celular não abre duas conexões no mesmo instante (o servidor público recusa conexões demais de uma vez, e
 ## a rede do jogo é a que importa). Botões, microfone e lista já funcionam na espera
+## alguém da partida está com o microfone ligado? (Clássico/Contra Squad: sem ninguém a conexão da voz nem abre — uma
+## conexão a menos no servidor; o primeiro que ligar abre a de todos)
+var quer_voz := Callable()
+var _caiu_ms := 0
+var _quieto_ms := 0
+var _fala_ms := 0
+
 func ligar(prefixo: String, eu: String, lado_de: Callable, espera_ms := 0, rede_ok := Callable()) -> void:
 	_fechar_rede()
 	_pref = prefixo
@@ -221,13 +231,43 @@ func _ver_espera(agora: int) -> void:
 	var ok := true
 	if _rede_ok.is_valid():
 		ok = bool(_rede_ok.call())
+	if ok and not mic and quer_voz.is_valid() and not bool(quer_voz.call()):
+		ok = false                                  # ninguém com o microfone ligado: espera (sem conexão à toa)
 	if ok:
 		_conectar()
 
+## com a voz aberta: a rede da partida caiu (2 s) — fecha a da voz e abre de novo 2,5-6 s depois que a da partida voltar
+## (não reconectam juntas: o servidor recusa entradas demais de uma vez). Ninguém com microfone há 60 s: fecha também
+func _vigia_rede(agora: int) -> void:
+	if _rede_ok.is_valid() and not bool(_rede_ok.call()):
+		if _caiu_ms == 0:
+			_caiu_ms = agora
+		elif agora - _caiu_ms > 2000:
+			_reabre_depois(agora)
+		return
+	_caiu_ms = 0
+	if quer_voz.is_valid() and not mic and not bool(quer_voz.call()):
+		if _quieto_ms == 0:
+			_quieto_ms = agora
+		elif agora - _quieto_ms > 60000:
+			_reabre_depois(agora)
+	else:
+		_quieto_ms = 0
+
+func _reabre_depois(agora: int) -> void:
+	_caiu_ms = 0
+	_quieto_ms = 0
+	if is_instance_valid(_mq):
+		_mq.call("encerrar")
+		_mq.queue_free()
+	_mq = null
+	_assin.clear()
+	_meu_topico = ""
+	_conectar_em = agora + 2500 + absi(hash(_eu + str(Time.get_ticks_usec()))) % 3500
+
 ## abre a conexão da voz
 func _conectar() -> void:
-	_conectar_em = 0
-	_rede_ok = Callable()
+	_conectar_em = 0                           # (_rede_ok fica: a rede da partida caindo fecha a voz até ela voltar)
 	if _pref == "" or _eu == "" or is_instance_valid(_mq):
 		return
 	var mq: Node = MQTT.new()
@@ -235,6 +275,8 @@ func _conectar() -> void:
 	mq.set("tipo_envio", 2)                    # pacote que esperou demais na fila do limite é jogado fora (voz atrasada não serve)
 	mq.set("binario", true)                    # pacote binário (sem JSON nem base64: 25% menor)
 	mq.set("taxa_b", TAXA_B_VOZ)
+	mq.set("so_pong", true)                    # chega voz dos outros sem parar: conexão travada só aparece pelo ping
+	mq.set("ip_semente", _pref)                # todos da partida pelo mesmo endereço do servidor
 	mq.set("on_message", _ao_msg)
 	mq.set("on_connected", _ao_conectar)
 	add_child(mq)
@@ -277,6 +319,8 @@ func ligar_mic(v: bool) -> void:
 		return
 	mic = true
 	_sincronizar_mic()
+	if is_instance_valid(_mq):
+		_mq.call("conferir")                   # vai falar: confere já se a conexão da voz ainda vive (7 s)
 
 func mutar(pid: String, v: bool) -> void:
 	if v:
@@ -715,6 +759,10 @@ func _fim_bloco() -> void:
 			_cauda = CAUDA
 			_acima = 0
 			comecou = true
+			var ag := Time.get_ticks_msec()
+			if ag - _fala_ms > 5000 and is_instance_valid(_mq):
+				_mq.call("conferir")           # primeira fala depois de um tempo calado: a conexão ainda vive?
+			_fala_ms = ag
 	# ganho automático: só aprende com a fala, e nunca sobe o ruído de fundo acima de RUIDO_TETO
 	if _ativo and rms >= segue:
 		_nivel_fala = maxf(rms, _nivel_fala * 0.97)   # pico da fala (cai 0,26 dB por bloco)
@@ -851,8 +899,17 @@ func _assinar() -> void:
 		else:
 			var l := _lado(_eu)
 			var ls := str(l) if l >= 0 else "x"
-			quer[_pref + VER + "e/" + ls + "/+"] = true
-			quer[_pref + VER + "t/" + ls + "/+/+"] = true
+			if (modo == "cs" or modo == "br") and lista_equipe.is_valid():
+				# cada parceiro no tópico dele: o curinga trazia de volta a minha própria fala (download dobrado)
+				for it in equipe():
+					var pid := String((it as Array)[0]) if it is Array and not (it as Array).is_empty() else ""
+					if pid != "" and pid != _eu:
+						quer[_pref + VER + "e/" + ls + "/" + pid] = true
+						if modo != "cs":
+							quer[_pref + VER + "t/" + ls + "/+/" + pid] = true
+			else:
+				quer[_pref + VER + "e/" + ls + "/+"] = true
+				quer[_pref + VER + "t/" + ls + "/+/+"] = true
 			if som_de == "todos" and modo != "cs":
 				if modo == "br":
 					for c in _celulas_perto():
@@ -863,10 +920,15 @@ func _assinar() -> void:
 		if not quer.has(t):
 			_mq.call("unsubscribe", t)
 			_assin.erase(t)
+	var novos: Array = []
 	for t in quer.keys():
 		if not _assin.has(t):
-			_mq.call("subscribe", t)
+			novos.append(t)
 			_assin[t] = true
+	if novos.size() == 1:
+		_mq.call("subscribe", novos[0])
+	elif novos.size() > 1:
+		_mq.call("subscribe_many", novos)              # um pacote só
 
 # ---------------------------------------------------------------- receber e tocar
 
@@ -958,7 +1020,7 @@ func _receber(pid: String, seq: int, l: int, canal: String, dados: PackedByteArr
 			j.espera_ms = agora
 		j.espera.append(pcm)
 		j.espera_n += pcm.size()
-		var lim := int((FOLGA_MAX + 200) * RATE / 1000.0)
+		var lim := int((FOLGA_MAX + PACOTE_MS + 100) * RATE / 1000.0)
 		while j.espera_n > lim and j.espera.size() > 1:
 			j.espera_n -= j.espera[0].size()
 			j.espera.pop_front()
@@ -1099,7 +1161,7 @@ func _empurrar(j: Jog, pcm: PackedVector2Array, agora: int) -> void:
 	if j.pb == null or pcm.size() == 0:
 		return
 	var fila := j.cap - j.pb.get_frames_available()
-	var max_fila := int((j.folga + 260) * RATE / 1000.0)
+	var max_fila := int((j.folga + PACOTE_MS + 100) * RATE / 1000.0)
 	if fila + pcm.size() > max_fila:
 		# chegou tudo junto depois de uma travada: corta o começo (o atraso não cresce)
 		var tira := fila + pcm.size() - max_fila
@@ -1113,8 +1175,13 @@ func _empurrar(j: Jog, pcm: PackedVector2Array, agora: int) -> void:
 		j.plc = 0
 		j.plc_g = 1.0
 	if not j.pb.can_push_buffer(pcm.size()):
+		# não cabe tudo: toca o fim do pacote (o mais novo) em vez de perder ele inteiro
+		var cabe := j.pb.get_frames_available()
 		cortes += 1
-		return
+		if cabe < BLOCO:
+			return
+		pcm = pcm.slice(pcm.size() - cabe)
+		_rampa(pcm, 0.0, 1.0, 48)
 	j.pb.push_buffer(pcm)
 	j.tocou_ms = agora
 	j.ult = pcm.slice(maxi(0, pcm.size() - BLOCO))
@@ -1126,7 +1193,7 @@ func _novo_gerador() -> AudioStreamGenerator:
 	var g := AudioStreamGenerator.new()
 	g.mix_rate_mode = AudioStreamGenerator.MIX_RATE_CUSTOM
 	g.mix_rate = RATE
-	g.buffer_length = 0.5
+	g.buffer_length = 1.5            # cabe a folga máxima + um pacote de 300 ms (com 0,5 s o pacote inteiro era jogado fora)
 	return g
 
 func _comecar(j: Jog, agora: int) -> void:
@@ -1228,6 +1295,8 @@ func _process(_dt: float) -> void:
 	var agora := Time.get_ticks_msec()
 	if _conectar_em > 0:
 		_ver_espera(agora)
+	elif is_instance_valid(_mq) and na_partida:
+		_vigia_rede(agora)
 	if mic:
 		if _capturando:
 			_ler()
@@ -1245,8 +1314,10 @@ func _process(_dt: float) -> void:
 	for j in _jog.values():
 		var jj: Jog = j
 		if not jj.tocando:
+			# começa a tocar a folga depois do 1º pacote (cobre o atraso do próximo); antes disso só se
+			# já chegou mais de um pacote inteiro além da folga (rajada depois de uma travada)
 			if jj.espera_n > 0 and (agora - jj.espera_ms >= jj.folga or jj.fim \
-					or jj.espera_n * 1000 >= jj.folga * RATE):
+					or jj.espera_n * 1000 >= (jj.folga + PACOTE_MS) * RATE):
 				_comecar(jj, agora)
 			continue
 		if jj.pb == null:
@@ -1257,7 +1328,7 @@ func _process(_dt: float) -> void:
 		var fila := jj.cap - jj.pb.get_frames_available()
 		if fila >= BLOCO + BLOCO / 2:
 			continue
-		if not jj.fim and agora - jj.ult_ms < 300 and jj.plc < PLC_G.size() and jj.ult.size() > 0:
+		if not jj.fim and agora - jj.ult_ms < JANELA_MS and jj.plc < PLC_G.size() and jj.ult.size() > 0:
 			# o próximo pacote atrasou: repete o último pedaço, cada vez mais baixo
 			var g0 := jj.plc_g if jj.plc > 0 else 1.0
 			var g1: float = PLC_G[jj.plc]
@@ -1269,7 +1340,7 @@ func _process(_dt: float) -> void:
 			jj.plc_g = g1
 			remendos += 1
 		elif fila <= 0:
-			if not jj.fim and agora - jj.ult_ms < 300:
+			if not jj.fim and agora - jj.ult_ms < JANELA_MS:
 				# secou no meio da fala: espera juntar de novo, com mais folga para esse jogador
 				jj.folga = mini(jj.folga + 40, FOLGA_MAX)
 				jj.furou = true

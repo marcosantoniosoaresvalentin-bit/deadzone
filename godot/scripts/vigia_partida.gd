@@ -16,7 +16,7 @@ extends RefCounted
 const DZItems = preload("res://scripts/items.gd")
 const ASS = preload("res://scripts/assinatura.gd")
 
-const LIMITE := 10.0            # pontos de indício: no limite o jogador sai da partida para mim
+const LIMITE := 10.0            # pontos de indício: no limite vai a denúncia (ele continua na partida: 0.99.228)
 const PESO := {"posicao": 2.0, "alcance": 2.0, "cadencia": 2.0, "morto": 1.0, "aviao": 1.0, "parede": 1.0,
 	"velocidade": 2.0, "voo": 1.0, "imortal": 3.0, "host": 2.0, "granada": 2.0, "loot": 1.0, "atropelo": 2.0,
 	"veiculo": 2.0, "bots": 2.0, "relogio": 6.0, "dano": 5.0, "arma": 5.0, "vida": 5.0, "dano_bot": 5.0,
@@ -46,6 +46,8 @@ var banidos := {}               # id -> motivo (fora da partida para mim)
 var pontos := {}                # id -> pontos de indício
 var registro: Array = []        # o que aconteceu (testes e denúncia automática)
 var on_ban: Callable            # (id, motivo, provas: Array, certeza: bool)
+var on_suspeito: Callable       # (id): pontos de indício no limite, só a denúncia (match_net)
+var _suspeitos := {}            # id -> true: já denunciado nesta partida
 var agora := -1                 # testes: relógio fixo em ms (-1 = relógio do jogo)
 var _j := {}                    # id -> ficha (amostras assinadas, armas, tiros, granadas...)
 var _ult := {}                  # id -> {tipo: ms do último ponto}
@@ -295,8 +297,13 @@ func _indicio(pid: String, tipo: String, info := "") -> void:
 	pontos[pid] = p
 	_pts_t[pid] = now
 	_reg(tipo, pid, info)
-	if p >= LIMITE:
-		_ban(pid, "suspeito", [], false)
+	if p >= LIMITE and not _suspeitos.has(pid):
+		# sem prova assinada não tira ninguém da partida: avisos atrasados de quem está com internet ruim juntam
+		# pontos e o jogador honesto sumia (invisível, morto no mapa, rodada do Contra Squad acabando). Só denuncia
+		_suspeitos[pid] = true
+		_reg("SUSPEITO", pid, tipo)
+		if on_suspeito.is_valid():
+			on_suspeito.call(pid)
 
 ## comprovado pela assinatura dele: banimento com prova (chave ainda nova: a prova espera; sem assinatura: pontos)
 func _certeza(pid: String, sg: int, motivo: String, provas: Array) -> void:
@@ -872,7 +879,7 @@ func _imortal(pid: String) -> void:
 # ---------------- bots, loot, granadas, veículos ----------------
 ## quem rodava os bots até agora há pouco (aviso atrasado dele ainda vale)
 func _host_recente(pid: String) -> bool:
-	return pid == _host_ant and _ms() - _host_ant_ms < 3000
+	return pid == _host_ant and _ms() - _host_ant_ms < 10000      # (antes 3 s: com a fila do servidor, avisos dele chegam depois)
 
 func _do_host(pid: String) -> bool:
 	return pid == String(net.host) or _host_recente(pid)
@@ -889,7 +896,11 @@ func bot_snap(hh: String, ep: int, raw: String, d: Dictionary) -> bool:
 	if hh != me and not participa(hh):
 		_reg("fora", hh, "bots")
 		return false
-	if ep > int(net.epoch) + 3:
+	# época muito à frente da minha: só conta quando a minha está em dia. Voltando para a partida (CONTINUAR) a minha
+	# começa do zero, e logo depois da internet voltar eu posso ter perdido trocas: antes eu recusava todo pacote de
+	# quem roda a partida, ele ficava parado (e morto) para mim e ainda virava suspeito
+	var velha: bool = (bool(net.get("em_volta")) and not bool(net.get("_vb_ok"))) or _ms() - int(net.get("_volta_rede_ms")) < 15000
+	if ep > int(net.epoch) + 3 and not velha:
 		_indicio(hh, "host", "época %d > %d" % [ep, int(net.epoch)])
 		return false
 	if hh != host:
@@ -926,10 +937,21 @@ func bot_kill(from: String, d: Dictionary, raw: String) -> bool:
 func bot_dano(from: String, d: Dictionary, raw: String) -> bool:
 	if banidos.has(from) or _critico(from, raw, d) < 0 or not participa(from):
 		return false
-	var dv := float(d.get("d", 0.0))
+	var dv := numero(d.get("d", 0.0), INF)
 	if not (dv >= 0.0 and dv <= teto("sniper_material_west")):
 		_indicio(from, "bots", "%.0f" % dv)
 		return false
+	var l = d.get("l")
+	if l != null:
+		# chumbos do mesmo tiro num aviso só: no máximo 16, cada um com dano possível
+		if not (l is Array) or (l as Array).size() > 16:
+			_indicio(from, "bots", "lista")
+			return false
+		for x in l:
+			var xv := numero((x as Array)[0], INF) if x is Array and (x as Array).size() >= 2 else INF
+			if not (xv >= 0.0 and xv <= teto("sniper_material_west")):
+				_indicio(from, "bots", "%.0f" % xv)
+				return false
 	return true
 
 ## fui atropelado: de quem roda os bots (bot dirigindo) ou de quem está num veículo perto de mim

@@ -810,8 +810,12 @@ func _process(dt: float) -> void:
 	var s := int(search_t)
 	go_lbl.text = "CANCELAR"
 	mode_state.text = Game.t("PROCURANDO PARTIDA  %02d:%02d") % [s / 60, s % 60]
-	if Game.sel.tab == "sq" and _q_info.is_empty() and search_t < CS_WAIT:
-		return                                     # Contra Squad: ainda procurando a outra equipe
+	if Game.sel.tab == "sq" and _q_info.is_empty():
+		if search_t < CS_WAIT:
+			return                                 # Contra Squad: ainda procurando a outra equipe
+		if _queue and is_instance_valid(_queue) and _queue.call("em_proposta") and search_t < CS_WAIT + 11.0:
+			_queue.set("sem_novas", true)
+			return                                 # proposta minha no ar (o outro pode já ter ido): espero a resposta
 	if search_t > 3.0:
 		searching = false
 		# equipe: o dono avisa todos (mesma partida: avião, zona e loot iguais)

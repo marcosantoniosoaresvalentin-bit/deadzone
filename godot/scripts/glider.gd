@@ -198,12 +198,18 @@ func net_state() -> Dictionary:
 	return {"vx": [snappedf(p.x, 0.01), snappedf(p.y, 0.01), snappedf(p.z, 0.01), snappedf(_yaw, 0.001), snappedf(_tilt.x, 0.001), snappedf(_tilt.y, 0.001), snappedf(rpm, 0.001)],
 		"vlv": [snappedf(velocity.x, 0.01), snappedf(_vy, 0.01), snappedf(velocity.z, 0.01)], "ve": engine_on, "vhp": int(ceilf(hp)), "vf": snappedf(fuel, 0.1)}
 
+## de quanto em quanto tempo chegam os estados de quem dirige (sobe rápido, desce devagar): com o limite de envio
+## chegam 3-6 por segundo; com 0,35 s fixos o veículo parava e pulava a cada estado
+var _niv := 0.1
 func net_in(pid: String, m: Dictionary) -> void:
 	if dead:
 		return
 	rdrv = pid
 	var x: Array = m.vx
 	var l: Array = m.get("vlv", [0.0, 0.0, 0.0])
+	if not _nt.is_empty():
+		var iv := clampf(float(Time.get_ticks_msec() - int(_nt.t)) / 1000.0, 0.0, 2.0)
+		_niv = lerpf(_niv, iv, 0.5 if iv > _niv else 0.15)
 	_nt = {"p": Vector3(x[0], x[1], x[2]), "yaw": float(x[3]), "tilt": Vector2(x[4], x[5]), "rpm": float(x[6]), "t": Time.get_ticks_msec(),
 		"v": Vector3(l[0], l[1], l[2])}
 	_vy = float(l[1])
@@ -229,10 +235,10 @@ func net_release() -> void:
 # ---------------- voo ----------------
 func _physics_process_dz(dt: float) -> void:
 	if rdrv != "" and not _nt.is_empty():
-		var age := minf(0.35, (Time.get_ticks_msec() - int(_nt.t)) / 1000.0)
+		var age := minf(clampf(_niv * 1.3, 0.35, 1.0), (Time.get_ticks_msec() - int(_nt.t)) / 1000.0)
 		var tp: Vector3 = (_nt.p as Vector3) + (_nt.v as Vector3) * age
 		var k := minf(1.0, dt * 10.0)
-		global_position = tp if global_position.distance_to(tp) > 15.0 else global_position.lerp(tp, k)
+		global_position = tp if global_position.distance_to(tp) > maxf(15.0, (_nt.v as Vector3).length() * 0.5) else global_position.lerp(tp, k)
 		_yaw = lerp_angle(_yaw, float(_nt.yaw), k)
 		rotation = Vector3(0, _yaw, 0)
 		rpm = move_toward(rpm, float(_nt.rpm), dt * 2.0)

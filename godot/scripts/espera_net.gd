@@ -21,7 +21,7 @@
 extends Node
 
 const MQTT := preload("res://scripts/mqtt.gd")
-const Q := "dz3d/g1/esp/v3/"   # v3: rede nova (0.99.202) — não mistura com versões antigas
+const Q := "dz3d/g1/esp/v4/"   # v4: pacote (0.99.228) e a versão (build) na chave — não mistura com versões antigas
 const WAIT0 := 25.0          # tempo da sala quando é criada (segundos)
 const EXT := 10.0            # cada equipe que chega garante pelo menos isso de tempo
 const MAXW := 60.0           # nenhuma sala espera mais que isso desde que foi criada
@@ -100,7 +100,7 @@ func start(team_ids: Array, team_lead: String, team_size: int) -> void:
 	lead = team_lead
 	is_lead = lead == me
 	tsize = maxi(1, team_size)
-	key = Q + "br_%s_%s/" % [String(Game.sel.get("team", "solo")), "r" if bool(Game.sel.get("ranked", true)) else "n"]
+	key = Q + "b%d/" % int(Game.version.get("build", 0)) + "br_%s_%s/" % [String(Game.sel.get("team", "solo")), "r" if bool(Game.sel.get("ranked", true)) else "n"]
 	# cada mapa tem a sua fila (o Deserto Rubro é menor: 50 jogadores); a Ilha continua com a chave de sempre
 	var PERFIL = load("res://scripts/mapa_perfil.gd")
 	if PERFIL.de("br", String(Game.sel.get("map", ""))) == "deserto":

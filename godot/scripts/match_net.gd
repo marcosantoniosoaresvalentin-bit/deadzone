@@ -29,7 +29,7 @@ const RA = preload("res://scripts/remote_arms.gd")
 const DIST = preload("res://scripts/distancias.gd")
 const BOTS = preload("res://scripts/bots.gd")     # a mesma regra de animação dos bots (anim_rate)
 const INCL = preload("res://scripts/inclinar.gd")   # inclinar para o lado: boneco, acerto e veto
-const ROOT := "dz3d/g1/m3/"        # m3: rede nova (0.99.202) — versões antigas não caem na mesma partida
+const ROOT := "dz3d/g1/m4/"        # m4: pacote + ritmo que se ajusta (0.99.228) — versões antigas não caem na mesma partida
 const ST := ["plane", "fall", "chute", "ground", "down"]
 const VIGIA := preload("res://scripts/vigia_partida.gd")
 const ASS := preload("res://scripts/assinatura.gd")
@@ -58,6 +58,7 @@ var _shots := {}         # bot índice -> tiros desde o último pacote
 var _rv := {}            # id caído -> [progresso, último ms]
 var epoch := 0           # quantas vezes trocou quem roda os bots
 var _host_seen := 0      # último pacote dos bots (ms)
+var _host_vivo := 0      # último estado de quem roda os bots (ms)
 var _ai_t := 0.0
 var _gone := {}          # quem saiu da partida
 var _elect_t := 0.0
@@ -138,10 +139,18 @@ func setup(m, info: Dictionary) -> void:
 	room = ROOT + host + "_" + str(int(info.get("seed", 0))) + "/"
 	vigia = VIGIA.new(self, me, room.sha256_text().substr(0, 10))
 	vigia.on_ban = _on_ban
+	vigia.on_suspeito = func(pid: String) -> void: BAN.denuncia_auto(pid, "suspeito", [], match_id())
 	mq = MQTT.new()
 	mq.compartilhar = false                              # conexão própria: a partida tem o limite de envio dela (mqtt.gd TAXA)
-	# a volta das minhas mensagens de bots e de eventos (_rx joga fora a que tem o meu nome): mqtt.gd nem lê o JSON
-	mq.pula_eco = {room + "b": [], room + "e": []}
+	# 0.99.228: tudo o que espera a vez sai junto numa mensagem só (mqtt.gd PACOTE: o servidor conta mensagens) e o
+	# ritmo segue a volta do meu estado (mqtt.gd adapta: servidor cheio, manda menos em vez de fazer fila lá). O meu
+	# pacote voltando só entrega o meu estado (a volta); bots e eventos meus nem são lidos
+	mq.grupo = room
+	mq.grupo_eu = me
+	mq.adapta = true
+	mq.eco_topico = room + "s/" + me
+	mq.silencio_ms = 3000                                # nada chegando por 3 s: confere se a conexão vive (morta: ~15 s)
+	mq.ip_semente = room                                 # todos da sala entram pelo mesmo endereço do servidor
 	mq.on_message = _rx
 	mq.on_connected = func(): mq.subscribe(room + "#")
 	add_child(mq)
@@ -151,7 +160,7 @@ func setup(m, info: Dictionary) -> void:
 		_anims = Array(ap.get_animation_list())
 	# ganchos: o que eu faço vai para os outros
 	bots.puppet = not is_host
-	bots.on_remote_hit = func(i: int, d: float, h: bool): _ev({"k": "bh", "i": i, "d": d, "h": h})
+	bots.on_remote_hit = func(i: int, d: float, h: bool): _bh_junta(i, d, h)
 	bots.remote_player = func(id: String): return peers[id] if peers.has(id) else {}
 	bots.remote_ids = func(): return peers.keys()
 	bots.on_hit_remote = func(id: String, d: float, h: bool, by: String, src: Vector3): _ev({"k": "hit", "to": id, "d": d, "h": h, "by": by, "sx": src.x, "sy": src.y, "sz": src.z})
@@ -358,7 +367,14 @@ func _rx(topic: String, d: Dictionary, raw := "") -> void:
 		var pid := k.substr(2)
 		if pid == me:
 			_eco_rx(d)                              # o meu estado voltou: tempo da volta (_eco_ms)
+			var ems := int(_num(d.get("ms"), -1.0))
+			if ems > 0 and mq:
+				mq.eco(_meu_ts() - ems)             # e o ritmo de envio segue a volta (mqtt.gd adapta)
 		elif vigia == null or vigia.estado(pid, d, _raw):
+			if d.has("vz"):
+				vz_on[pid] = Time.get_ticks_msec()  # está com o microfone ligado (a voz abre a conexão dela)
+			if pid == host:
+				_host_vivo = Time.get_ticks_msec()
 			_peer_state(pid, d)
 			if d.has("sh"):
 				_tiros_rx(pid, d.get("sh"))
@@ -449,7 +465,12 @@ func _event(d: Dictionary) -> void:
 			if is_host and (vigia == null or vigia.bot_dano(from, d, _raw)):
 				var i := int(d.i)
 				if i >= 0 and i < bots.list.size():
-					bots.damage(bots.list[i], float(d.d), bool(d.h), "R:" + String(d.from))
+					var l = d.get("l")
+					if l is Array and (l as Array).size() > 1:
+						for x in l:                     # chumbos do mesmo tiro (vigia.bot_dano conferiu cada um)
+							bots.damage(bots.list[i], float(x[0]), bool(x[1]), "R:" + String(d.from))
+					else:
+						bots.damage(bots.list[i], float(d.d), bool(d.h), "R:" + String(d.from))
 		"hit":                                      # um bot me acertou
 			if to == me and not player.dead and (vigia == null or vigia.bot_hit(from, d, _raw)) and _veto_ou_fila(d):
 				_hit_aplica(d)                      # (o que ficou na fila do _escondido é aplicado depois, lá)
@@ -620,6 +641,21 @@ func _tp_peer(e: Dictionary, m: Dictionary) -> bool:
 	var ms0 := int(e.get("ms", -1))
 	if ms > 0 and ms0 > 0 and ms <= ms0 and ms0 - ms < 2000 and Time.get_ticks_msec() - int(e.get("last", 0)) < 1000:
 		return false
+	# de quanto em quanto tempo os estados dele chegam (os 8 últimos): o boneco anda sozinho por esse tempo antes de
+	# frear (_mover). Com o limite de envio chegam 3-6 por segundo, não 10: com 0,3 s fixos o boneco parava e
+	# pulava a cada estado
+	var l0 := int(e.get("last", 0))
+	if l0 > 0:
+		var ivs: Array = e.get("dr_ivs", [])
+		ivs.append(clampi(Time.get_ticks_msec() - l0, 0, 3000))
+		if ivs.size() > 8:
+			ivs.pop_front()
+		e["dr_ivs"] = ivs
+		var so := ivs.duplicate()
+		so.sort()
+		var p75 := float(so[int(0.75 * float(so.size() - 1))]) / 1000.0
+		e["dr_p75"] = p75
+		e["dr_hz"] = clampf(1.25 * p75, PREV_MAX - PREV_AVANCO, HZ_MAX)
 	var eo = m.get("eo")
 	if eo != null:
 		e["dr_eo"] = clampi(int(_num(eo, -1.0)), -1, 3000)
@@ -636,7 +672,8 @@ func _tp_peer(e: Dictionary, m: Dictionary) -> bool:
 	e["ms"] = ms
 	var np := Vector3(_num(m.get("x"), 0.0), _num(m.get("y"), 0.0), _num(m.get("z"), 0.0))
 	var tp := int(_num(m.get("tp"), 0.0))
-	if tp != int(e.get("tpn", tp)) or (e.pos as Vector3).distance_to(np) > SALTO_LONGE:
+	var ar := int(_num(m.get("air"), 0.0))         # 2+ = caindo, paraquedas ou asa (vem sem velocidade)
+	if tp != int(e.get("tpn", tp)) or (e.pos as Vector3).distance_to(np) > (SALTO_LONGE if ar < 2 else 150.0):
 		e.pos = np
 	e["tpn"] = tp
 	e.tpos = np
@@ -646,6 +683,14 @@ func _tp_peer(e: Dictionary, m: Dictionary) -> bool:
 		var vh := Vector2(clampf(_num(mv[0], 0.0), -VEL_MAX, VEL_MAX), clampf(_num(mv[1], 0.0), -VEL_MAX, VEL_MAX)).limit_length(VEL_MAX)
 		var sy := vh.length() * 1.2                 # subida: rampa ou escada de até ~50 graus
 		v = Vector3(vh.x, clampf(_num(m.get("vy"), 0.0), -sy, sy), vh.y)
+	if ar >= 2 and v == Vector3.ZERO:
+		# no ar: vai do lugar de agora até o novo no tempo entre dois estados (um estado atrasado, sem pular;
+		# antes saltava 15-70 m a cada estado e parecia teleporte)
+		e["ar_p0"] = e.pos
+		e["ar_t0"] = Time.get_ticks_msec()
+		e["ar_d"] = clampf(float(e.get("dr_p75", 0.1)), 0.1, 1.5)
+	else:
+		e.erase("ar_t0")
 	e["dr_lim"] = 9.0                               # parede na frente: _limite confere no _mover (1 raio)
 	e["dr_lq"] = v != Vector3.ZERO
 	e["vel"] = v                                    # só vem andando a pé; sem "v" = parado (ou no ar, veículo, versão antiga)
@@ -682,19 +727,46 @@ const PREV_MAX := 0.38          # s depois do último estado, no máximo (versã
 const CORR := 14.0              # 1/s: a diferença cai ~75% em 0,1 s (antes 10: ~63%)
 const GIRO_MAX := 6.0           # rad/s: giro mais rápido que isso conta como 6 (_tp_peer)
 const GIRO_AV := 0.5            # rad (~30 graus) à frente do último "r", no máximo (_mover)
+const HZ_MAX := 0.6             # s: o boneco anda sozinho no máximo isso depois do último estado (dr_hz, _tp_peer)
+const FREIO := 0.25             # s freando até parar quando o próximo estado não chega (antes parava seco)
+## andando parado no lugar não: sem estado novo e o boneco já parou, a animação vira a de parado da mesma pose
+const ANIM_PARADO := {"Run": "Idle", "Walk": "Idle", "AimWalkF": "Idle", "AimWalkB": "Idle", "AimWalkL": "Idle",
+		"AimWalkR": "Idle", "CrouchWalk": "CrouchIdle", "ProneCrawl": "ProneIdle", "DownCrawl": "DownIdle"}
 func _mover(e: Dictionary, dt: float, now: int) -> void:
+	if e.has("ar_t0") and not e.dead:
+		var u := clampf(float(now - int(e["ar_t0"])) / 1000.0 / float(e["ar_d"]), 0.0, 1.0)
+		e.pos = (e["ar_p0"] as Vector3).lerp(e.tpos as Vector3, u)
+		e.rot = lerp_angle(float(e.rot), float(e.trot), 1.0 - exp(-CORR * dt))
+		return
 	var v: Vector3 = Vector3.ZERO if e.dead else e.get("vel", Vector3.ZERO)
 	if bool(e.get("dr_lq", false)):
 		e["dr_lq"] = false
 		_limite(e, e.tpos, v)                       # estado novo andando: até onde ele anda sem entrar na parede
 	var av := float(e.get("dr_av", PREV_AVANCO))
 	var a := float(now - int(e.last)) / 1000.0 + av
-	var fim := minf(av + PREV_MAX - PREV_AVANCO, float(e.get("dr_lim", 9.0)))
+	var hz := float(e.get("dr_hz", PREV_MAX - PREV_AVANCO))
+	if now - int(e.get("dr_vv", -100000)) < VAIVEM_MS:
+		hz = PREV_MAX - PREV_AVANCO                 # vaivém (A-D-A-D): curto como antes
+	var lim := float(e.get("dr_lim", 9.0))
+	var fim := minf(av + hz, lim)
+	var fr := FREIO if av + hz + FREIO * 0.5 <= lim else 0.0     # parede perto: para seco antes dela, como antes
 	var p: Vector3 = e.pos
+	var te := clampf(a, 0.0, fim)                   # quanto adiantar pela velocidade (s)
 	if a < fim:
 		p += v * dt                                 # anda junto com a conta (correndo, o boneco não fica para trás)
+	elif fr > 0.0 and a < fim + fr:
+		var u := (a - fim) / fr                     # freando: a velocidade cai até zero em FREIO
+		p += v * dt * (1.0 - u)
+		te = fim + fr * (u - 0.5 * u * u)
+	elif fr > 0.0:
+		te = fim + fr * 0.5
 	var k := 1.0 - exp(-CORR * dt)
-	e.pos = p.lerp((e.tpos as Vector3) + v * clampf(a, 0.0, fim), k)
+	e.pos = p.lerp((e.tpos as Vector3) + v * te, k)
+	if v != Vector3.ZERO and not e.dead and a > fim + fr + 0.15:
+		var ida := String(ANIM_PARADO.get(String(e.get("anim", "")), ""))
+		if ida != "" and e.get("ap") and (e.ap as AnimationPlayer).has_animation(ida):
+			e.anim = ida                            # (o próximo estado andando toca a de andar de novo)
+			(e.ap as AnimationPlayer).play(ida, 0.25)
 	# virando: fica à frente do último "r" pela taxa de giro (dr_w) vezes a idade, até GIRO_AV; parou de virar, volta
 	# aos poucos (antes ia atrás do último "r": o corpo e a mira do boneco viravam ~0,3 s depois)
 	var g := 0.0 if e.dead else clampf(float(e.get("dr_w", 0.0)) * minf(a, av + 0.1), -GIRO_AV, GIRO_AV)
@@ -966,6 +1038,7 @@ func _make_peer(pid: String, m: Dictionary) -> Dictionary:
 # ---------------- todo quadro ----------------
 var _ap1: Array = []      # tocadores dos jogadores da rede perto (passo 1) neste quadro: andam no fim do _process
 var _sem_rede := false    # a conexão estava caída no quadro anterior
+var _volta_rede_ms := -100000   # quando a conexão voltou (vigia: trocas de quem roda os bots que eu posso ter perdido)
 func _process(dt: float) -> void:
 	_ler_rede()                                     # o que chegou vale já neste quadro (antes: um quadro depois)
 	_pose_grava()                                   # onde eu estive (tiro de quem me via atrasado: _escondido)
@@ -978,6 +1051,7 @@ func _process(dt: float) -> void:
 		# quem ficou conectado rodando a partida
 		_sem_rede = false
 		_host_seen = maxi(_host_seen, Time.get_ticks_msec())
+		_volta_rede_ms = Time.get_ticks_msec()
 	_vigia_t += dt
 	if _vigia_t >= 1.0 and vigia:
 		_vigia_t = 0.0
@@ -1046,7 +1120,7 @@ func _process(dt: float) -> void:
 		var e: Dictionary = peers[pid]
 		var md: Node3D = e.model
 		var sv = null
-		if V and int(e.vh) >= 0 and int(e.vh) < V.list.size() and not e.dead and now - int(e.last) < 3000:
+		if V and int(e.vh) >= 0 and int(e.vh) < V.list.size() and not e.dead and now - int(e.last) < 8000:
 			sv = V.list[int(e.vh)]
 			if not occ.has(int(e.vh)):
 				occ[int(e.vh)] = {}
@@ -1095,7 +1169,7 @@ func _process(dt: float) -> void:
 		else:
 			nt.global_position = (e.pos as Vector3) + Vector3(0, 1.3 if e.downed else 2.1, 0)
 			nt.modulate = Color(1, 0.35, 0.3) if e.downed else Color(0.4, 0.85, 1.0)
-			nt.visible = md.visible and not e.dead
+			nt.visible = md.visible and (not e.dead or bool(e.get("sumiu", false)))   # sem sinal: o nome continua
 		if e.chute != null:
 			# velame longe ou fora da tela: segue o boneco sem o balanço do tecido (lite, como nos bots)
 			var lite := de > BOTS.CHUTE_PERTO
@@ -1112,8 +1186,8 @@ func _process(dt: float) -> void:
 		RA.place(e, dt, hand.visible)
 		_adren_peer(e, dt, md.visible and not e.dead and sv == null)
 		_kit_peer(e, dt, kit_on)
-		if now - int(e.last) > 15000 and not e.dead:
-			e.dead = true                                   # sumiu (saiu do jogo)
+		if now - int(e.last) > 15000 and not e.dead and _rede_viva():
+			e.dead = true                                   # sumiu (saiu do jogo; com a MINHA internet parada não conta)
 			e["sumiu"] = true                               # (não morreu: parceiro_na_partida espera mais por ele)
 	# tocadores de passo 1 dos jogadores da rede (anim_rate com fila): andam aqui, no fim deste _process, onde o modo IDLE
 	# os processava (os bonecos são filhos deste nó); o RA.place acima lê os ossos da pose anterior, como antes
@@ -1382,6 +1456,9 @@ func _send_me() -> void:
 			st["sh"] = sh                           # meus tiros dos últimos TIRO_JANELA ms (_tiros_rx de quem recebe)
 	_tiro_novo = false
 	_v_env = pv
+	var vzn = get_parent().get("voz") if get_parent() else null
+	if vzn is Node and is_instance_valid(vzn) and bool(vzn.get("mic")):
+		st["vz"] = 1                                # microfone ligado: a voz dos outros abre a conexão (main.gd)
 	_sig = _sig_me()
 	_env_ms = Time.get_ticks_msec()
 	_st_n += 1
@@ -2096,10 +2173,75 @@ func count() -> int:
 ## mandando 8/s cada chegou com até 4 s de atraso; de 3 mandando 6/s cada, metade se perdeu). Sozinho ou em 2: 6/s;
 ## 3: 4/s; 4 ou mais: 3/s. O que não cabe espera na fila de mqtt.gd, onde a posição nova toma o lugar da velha e os
 ## avisos (acertos, abates) saem todos, na ordem
+## a minha ligação está viva? Nada chegando do servidor há 2,5-10 s (nem a volta do meu estado): o host "sumido" é a
+## minha internet. Não assumo a partida (viravam dois hosts e, quando a internet voltava, um largava tudo: bots e
+## rodadas pulavam). Sem nada há mais de 10 s (ou nunca conectou): jogo sozinho como antes
+## a minha conexão da partida está recebendo? (sem ela, ninguém pode ser dado como sumido daqui)
+func _rede_viva() -> bool:
+	return mq != null and mq.connected and Time.get_ticks_msec() - int(mq._rx_ms) < 3000
+
+## quem roda os bots está vivo? Pacote dos bots nos últimos 4 s; ou o estado dele chegando e algum pacote dos bots nos
+## últimos 15 s (o dos bots, maior, atrasa primeiro quando a internet aperta: antes o outro assumia com ele ainda
+## jogando, e no Contra Squad a rodada recomeçava para os dois)
+func _dono_vivo() -> bool:
+	if _gone.has(host):
+		return false
+	var agora := Time.get_ticks_msec()
+	var sem_b := agora - _host_seen
+	if sem_b < 4000:
+		return true
+	# o estado dele ainda chega: fila no servidor, não saiu (até 15 s sem os bots); nada dele: 8 s (antes 4)
+	return sem_b < (15000 if agora - _host_vivo < 3500 else 8000)
+
+## acertos meus num bot no mesmo quadro (os chumbos de um tiro de escopeta) vão num aviso só, com a lista de cada
+## chumbo ("l": [[dano, cabeça], ...]): antes era um aviso assinado por chumbo (até 8 por tiro) e a fila da conexão
+## da partida enchia (o estado ficava esperando atrás deles)
+var _bh := {}
+func _bh_junta(i: int, d: float, h: bool) -> void:
+	if _bh.is_empty():
+		_bh_manda.call_deferred()
+	if not _bh.has(i):
+		_bh[i] = []
+	(_bh[i] as Array).append([snappedf(d, 0.01), h])
+
+func _bh_manda() -> void:
+	for i in _bh:
+		var l: Array = _bh[i]
+		var dm := 0.0
+		var hh := false
+		for x in l:
+			dm = maxf(dm, float(x[0]))
+			hh = hh or bool(x[1])
+		var ev := {"k": "bh", "i": int(i), "d": dm, "h": hh}
+		if l.size() > 1:
+			ev["l"] = l
+		_ev(ev)
+	_bh.clear()
+
+## alguém da partida (fora eu) com o microfone ligado nos últimos 5 s (main.gd: a conexão da voz só abre assim)
+var vz_on := {}
+func alguem_fala() -> bool:
+	var agora := Time.get_ticks_msec()
+	for pid in vz_on:
+		if agora - int(vz_on[pid]) < 5000:
+			return true
+	return false
+
+func _minha_rede_ok() -> bool:
+	if mq == null:
+		return true
+	var sem := Time.get_ticks_msec() - int(mq.get("_rx_ms"))
+	return sem < 2500 or sem > 10000
+
 func _taxa_sala() -> void:
 	if mq == null:
 		return
-	mq.taxa = clampf(12.0 / float(maxi(1, count())), 3.0, 6.0)
+	var n := count()
+	var fo = get("foes")                            # Contra Squad: os inimigos de verdade também recebem tudo (count() só conta a equipe)
+	if fo is Dictionary:
+		n = maxi(n, 1 + peers.size() + (fo as Dictionary).size())
+	mq.taxa = clampf(12.0 / float(maxi(1, n)), 3.0, 6.0)
+	mq.taxa_b = 6000.0                              # pacote (0.99.228): leva tudo junto; servidor cheio, mqtt.gd adapta desce
 
 func leave() -> void:
 	if mq:
@@ -2206,7 +2348,9 @@ func _elect() -> void:
 		return                                      # voltando: não assume os bots antes de saber como a partida está
 	if _acabou():
 		return
-	if Time.get_ticks_msec() - _host_seen < 4000 and not _gone.has(host):
+	if _dono_vivo():
+		return
+	if not _minha_rede_ok():
 		return
 	var order := members.duplicate()
 	for id in peers:
@@ -2228,6 +2372,9 @@ func _acabou() -> bool:
 	return m != null and bool(m.get("ended"))
 
 func _take_over() -> void:
+	if vigia and host != me:
+		vigia._host_ant = host                      # avisos atrasados de quem rodava antes ainda valem um tempo
+		vigia._host_ant_ms = vigia._ms()
 	is_host = true
 	host = me
 	epoch += 1
@@ -2255,13 +2402,23 @@ func volta(novo := true) -> void:
 	_vq = true
 	_vq_t = 0.0
 	_vq_n = 0
+	_vq_sid = ""                                    # volta nova: pedido novo
 	_vq_parts.clear()
 	for k in _vq_live:
 		(_vq_live[k] as Dictionary).clear()
 
+## os pedaços da resposta de quem voltou saem um por vez, quando a fila de avisos esvaziou (a posição e os bots vão
+## antes; no máximo 1,5 s entre pedaços): antes ia um por quadro e a resposta inteira (até ~16 KB) segurava a conexão
+## de quem roda a partida por 5-25 s — os parceiros o viam parado, depois offline e morto
+var _v_ult_ms := 0
+var _v_resp := {}        # quem voltou -> [pedido, quando respondi]: o mesmo pedido de novo em menos de 10 s não refaz
+var _vq_dono := ""       # quem rodava a partida quando fiz o pedido (outro dono = pedido novo)
 func _volta_tick(dt: float) -> void:
 	if not _v_out.is_empty():
-		_ev(_v_out.pop_front())                     # um pedaço por quadro
+		var agora := Time.get_ticks_msec()
+		if mq == null or not mq.na_fila(room + "e") or agora - _v_ult_ms > 1500:
+			_v_ult_ms = agora
+			_ev(_v_out.pop_front())
 	if em_volta and not _vb_ok and Time.get_ticks_msec() > _host_seen:
 		em_volta = false
 		_vq = false
@@ -2277,9 +2434,11 @@ func _volta_tick(dt: float) -> void:
 	if _vq_n > 6:
 		_vq = false                                 # ninguém respondeu o pedido (versão antiga): segue com os bots e os parceiros
 		return
-	_vq_t = 4.0
-	_vq_sid = "%d%d" % [_vq_n, Time.get_ticks_msec() % 1000000]
-	_vq_parts.clear()
+	_vq_t = 4.0 + 2.0 * float(_vq_n - 1)          # 4, 6, 8... s: a resposta em pedaços leva tempo para sair
+	if _vq_sid == "" or _vq_dono != host:
+		_vq_sid = "%d%d" % [_vq_n, Time.get_ticks_msec() % 1000000]
+		_vq_parts.clear()                           # (o mesmo dono: o mesmo pedido, e o que já chegou vale)
+		_vq_dono = host
 	_ev({"k": "vq", "sid": _vq_sid})
 
 ## quem roda os bots: monta a resposta para quem voltou (pedaços de até ~12 KB)
@@ -2289,12 +2448,16 @@ func _v_responde(to: String, sid: String) -> void:
 	for q in _v_out:
 		if String(q.get("to", "")) == to and String(q.get("sid", "")) == sid:
 			return                                  # o mesmo pedido chegou duas vezes
+	var ja = _v_resp.get(to)
+	if ja is Array and String(ja[0]) == sid and Time.get_ticks_msec() - int(ja[1]) < 10000:
+		return                                      # já respondi há pouco (os pedaços ainda estão chegando)
+	_v_resp[to] = [sid, Time.get_ticks_msec()]
 	var parts: Array = []
 	var L: Dictionary = loot.net_snapshot(seed_n)
 	parts.append({"lb": int(L.base), "bits": String(L.bits)})
 	var soltos: Array = L.soltos
-	for i in range(0, soltos.size(), 100):
-		parts.append({"ls": soltos.slice(i, i + 100)})
+	for i in range(0, soltos.size(), 25):
+		parts.append({"ls": soltos.slice(i, i + 25)})      # (~3 KB por pedaço: nenhum espera o balde cheio)
 	var bx = get_parent().get("boxes")
 	if bx and bx.has_method("net_snapshot"):
 		var bl: Array = bx.net_snapshot()

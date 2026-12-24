@@ -203,6 +203,9 @@ func net_state() -> Dictionary:
 		"vlv": [snappedf(lv.x, 0.01), snappedf(lv.y, 0.01), snappedf(lv.z, 0.01)], "vst": snappedf(steer_in, 0.01),
 		"vg": snappedf(maxf(gas, rev), 0.01), "ve": engine_on, "vhp": int(ceilf(hp)), "vr": rev > 0.0, "vf": snappedf(fuel, 0.1)}
 
+## de quanto em quanto tempo chegam os estados de quem dirige (sobe rápido, desce devagar): com o limite de envio
+## chegam 3-6 por segundo; com 0,35 s fixos o veículo parava e pulava a cada estado
+var _niv := 0.1
 func net_in(pid: String, m: Dictionary) -> void:
 	if dead:
 		return
@@ -215,6 +218,9 @@ func net_in(pid: String, m: Dictionary) -> void:
 	rdrv = pid
 	var x: Array = m.vx
 	var l: Array = m.get("vlv", [0.0, 0.0, 0.0])
+	if not _nt.is_empty():
+		var iv := clampf(float(Time.get_ticks_msec() - int(_nt.t)) / 1000.0, 0.0, 2.0)
+		_niv = lerpf(_niv, iv, 0.5 if iv > _niv else 0.15)
 	_nt = {"p": Vector3(x[0], x[1], x[2]), "q": Quaternion(x[3], x[4], x[5], x[6]).normalized(), "t": Time.get_ticks_msec()}
 	_nv = Vector3(l[0], l[1], l[2])
 	steer_in = float(m.get("vst", 0.0))
@@ -246,11 +252,11 @@ func _net_follow(_dt: float) -> void:
 	sleeping = false
 	engine_force = 0.0
 	brake = 0.0
-	var age := minf(0.35, (Time.get_ticks_msec() - int(_nt.t)) / 1000.0)
+	var age := minf(clampf(_niv * 1.3, 0.35, 1.0), (Time.get_ticks_msec() - int(_nt.t)) / 1000.0)
 	var tp: Vector3 = (_nt.p as Vector3) + _nv * age
 	var q1: Quaternion = _nt.q
 	var err := tp - global_position
-	if err.length() > 6.0:
+	if err.length() > maxf(6.0, _nv.length() * 0.4):        # (rápido: erro maior antes de pular)
 		global_transform = Transform3D(Basis(q1), tp)
 		linear_velocity = _nv
 		angular_velocity = Vector3.ZERO
