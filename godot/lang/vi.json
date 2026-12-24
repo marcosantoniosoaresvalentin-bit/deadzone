@@ -2138,5 +2138,11 @@
 	"%s saiu da equipe": "%s đã rời đội",
 	"Não foi possível entrar na equipe de %s. Peça um novo convite.": "Không thể vào đội của %s. Hãy xin lời mời mới.",
 	"RECEBIDO": "ĐÃ NHẬN",
-	"Vem!": "Lại đây!"
+	"Vem!": "Lại đây!",
+	"GESTOS · DINHEIRO": "BIỂU CẢM · TIỀN",
+	"Provocação: chama o inimigo com a mão, abre os braços e balança a cabeça.": "Khiêu khích: vẫy tay gọi kẻ địch, dang tay và lắc đầu.",
+	"Fica no Inventário, em GESTOS, e entra sozinho na roda. Na partida, segure o botão de gestos; no saguão, toque no seu personagem.": "Vào Kho đồ, mục BIỂU CẢM, và tự động thêm vào vòng. Trong trận, giữ nút biểu cảm; ở sảnh, chạm vào nhân vật của bạn.",
+	"Entra sozinho na roda de gestos.": "Tự động thêm vào vòng biểu cảm.",
+	"SEM GESTOS": "CHƯA CÓ BIỂU CẢM",
+	"Compre na LOJA > GESTOS": "Mua ở CỬA HÀNG > BIỂU CẢM"
 }

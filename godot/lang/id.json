@@ -2138,5 +2138,11 @@
 	"%s saiu da equipe": "%s keluar dari tim",
 	"Não foi possível entrar na equipe de %s. Peça um novo convite.": "Tidak bisa bergabung ke tim %s. Minta undangan baru.",
 	"RECEBIDO": "DITERIMA",
-	"Vem!": "Ayo sini!"
+	"Vem!": "Ayo sini!",
+	"GESTOS · DINHEIRO": "EMOTE · UANG",
+	"Provocação: chama o inimigo com a mão, abre os braços e balança a cabeça.": "Ejekan: panggil musuh dengan tangan, buka lengan dan gelengkan kepala.",
+	"Fica no Inventário, em GESTOS, e entra sozinho na roda. Na partida, segure o botão de gestos; no saguão, toque no seu personagem.": "Masuk ke Inventaris, di EMOTE, dan otomatis masuk ke roda. Di pertandingan, tahan tombol emote; di lobi, ketuk karaktermu.",
+	"Entra sozinho na roda de gestos.": "Otomatis masuk ke roda emote.",
+	"SEM GESTOS": "TIDAK ADA EMOTE",
+	"Compre na LOJA > GESTOS": "Beli di TOKO > EMOTE"
 }

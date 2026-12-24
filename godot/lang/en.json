@@ -2138,5 +2138,11 @@
 	"%s saiu da equipe": "%s left the team",
 	"Não foi possível entrar na equipe de %s. Peça um novo convite.": "Couldn't join %s's team. Ask for a new invite.",
 	"RECEBIDO": "RECEIVED",
-	"Vem!": "Come on!"
+	"Vem!": "Come on!",
+	"GESTOS · DINHEIRO": "EMOTES · CASH",
+	"Provocação: chama o inimigo com a mão, abre os braços e balança a cabeça.": "Taunt: wave the enemy over, open your arms and shake your head.",
+	"Fica no Inventário, em GESTOS, e entra sozinho na roda. Na partida, segure o botão de gestos; no saguão, toque no seu personagem.": "It goes to the Inventory, under EMOTES, and is added to your wheel automatically. In a match, hold the emote button; in the lobby, tap your character.",
+	"Entra sozinho na roda de gestos.": "Added to your emote wheel automatically.",
+	"SEM GESTOS": "NO EMOTES",
+	"Compre na LOJA > GESTOS": "Buy in SHOP > EMOTES"
 }

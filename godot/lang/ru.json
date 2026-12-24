@@ -2138,5 +2138,11 @@
 	"%s saiu da equipe": "%s покинул команду",
 	"Não foi possível entrar na equipe de %s. Peça um novo convite.": "Не удалось войти в команду %s. Попросите новое приглашение.",
 	"RECEBIDO": "ПОЛУЧЕНО",
-	"Vem!": "Иди сюда!"
+	"Vem!": "Иди сюда!",
+	"GESTOS · DINHEIRO": "ЭМОЦИИ · ДЕНЬГИ",
+	"Provocação: chama o inimigo com a mão, abre os braços e balança a cabeça.": "Провокация: подзывает врага рукой, разводит руки и качает головой.",
+	"Fica no Inventário, em GESTOS, e entra sozinho na roda. Na partida, segure o botão de gestos; no saguão, toque no seu personagem.": "Появится в Инвентаре, в разделе ЭМОЦИИ, и сам встанет в колесо. В матче удерживайте кнопку эмоций; в лобби коснитесь своего персонажа.",
+	"Entra sozinho na roda de gestos.": "Сам встанет в колесо эмоций.",
+	"SEM GESTOS": "НЕТ ЭМОЦИЙ",
+	"Compre na LOJA > GESTOS": "Купите в МАГАЗИН > ЭМОЦИИ"
 }

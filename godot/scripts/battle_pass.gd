@@ -307,6 +307,12 @@ static func claim(track: String, lv: int) -> Dictionary:
 				preload("res://scripts/gun_skin.gd").on_claim(it)      # temporária: guarda até quando vale e equipa
 			elif String(R.t) == "pintura":
 				preload("res://scripts/veh_skin.gd").on_claim(it)      # se for temporária: soma os dias e equipa
+			elif String(R.t) == "gesto":
+				# emote de verdade: vira da conta (e entra sozinho na roda); quem já comprou fica com o mesmo
+				var EMO = load("res://scripts/emotes.gd")
+				var eid: String = EMO.by_bp(String(R.id))
+				if eid != "":
+					EMO.dar(eid)
 			(P["bp_items"] as Array).append(it)
 	Game.save()
 	return out

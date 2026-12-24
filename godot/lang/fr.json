@@ -2138,5 +2138,11 @@
 	"%s saiu da equipe": "%s a quitté l'équipe",
 	"Não foi possível entrar na equipe de %s. Peça um novo convite.": "Impossible de rejoindre l'équipe de %s. Demandez une nouvelle invitation.",
 	"RECEBIDO": "REÇU",
-	"Vem!": "Viens !"
+	"Vem!": "Viens !",
+	"GESTOS · DINHEIRO": "EMOTES · ARGENT",
+	"Provocação: chama o inimigo com a mão, abre os braços e balança a cabeça.": "Provocation : fais signe à l'ennemi d'approcher, ouvre les bras et secoue la tête.",
+	"Fica no Inventário, em GESTOS, e entra sozinho na roda. Na partida, segure o botão de gestos; no saguão, toque no seu personagem.": "Il va dans l'Inventaire, dans EMOTES, et s'ajoute tout seul à la roue. En partie, maintiens le bouton des emotes ; dans le salon, touche ton personnage.",
+	"Entra sozinho na roda de gestos.": "S'ajoute tout seul à la roue des emotes.",
+	"SEM GESTOS": "AUCUNE EMOTE",
+	"Compre na LOJA > GESTOS": "Achète dans BOUTIQUE > EMOTES"
 }

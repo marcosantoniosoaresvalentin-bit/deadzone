@@ -12,6 +12,8 @@ var hi := -1
 var on_pick: Callable          # (id)
 var _tex := {}
 var _font: Font
+var _vazia := false            # a conta não tem nenhum gesto: aviso no meio de onde comprar
+var _sb_aviso: StyleBoxFlat
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -22,6 +24,7 @@ func _ready() -> void:
 func open(at: Vector2, from := Vector2.INF) -> void:
 	pivot = from
 	slots = EM.wheel()
+	_vazia = EM.owned().is_empty()
 	var vs := get_viewport_rect().size
 	center = Vector2(clampf(at.x, RAD + 70, vs.x - RAD - 70), clampf(at.y, RAD + 70, vs.y - RAD - 70))
 	hi = -1
@@ -81,6 +84,9 @@ func _draw() -> void:
 			var t := _icon(String(EM.LIST[id].icon))
 			if t:
 				draw_texture_rect(t, Rect2(p - Vector2(34, 34), Vector2(68, 68)), false)
+	if _vazia:
+		_aviso_vazia()
+		return
 	# nome do emote apontado, no meio
 	if hi >= 0 and hi < slots.size() and String(slots[hi]) != "":
 		var nm: String = Game.t(EM.LIST[String(slots[hi])].name)
@@ -89,3 +95,23 @@ func _draw() -> void:
 	else:
 		draw_arc(center, 14.0, 0, TAU, 24, Color(1, 1, 1, 0.5), 2.0, true)
 		draw_line(center - Vector2(9, 9), center + Vector2(9, 9), Color(1, 1, 1, 0.5), 2.0)
+
+## sem nenhum gesto: no meio da roda, onde comprar
+func _aviso_vazia() -> void:
+	if _sb_aviso == null:
+		_sb_aviso = StyleBoxFlat.new()
+		_sb_aviso.bg_color = Color(0.03, 0.04, 0.06, 0.92)
+		_sb_aviso.border_color = Color(YEL.r, YEL.g, YEL.b, 0.7)
+		_sb_aviso.set_border_width_all(2)
+		_sb_aviso.set_corner_radius_all(14)
+	var r := Rect2(center - Vector2(112, 40), Vector2(224, 80))
+	_sb_aviso.draw(get_canvas_item(), r)
+	var l1: String = Game.t("SEM GESTOS")
+	var l2: String = Game.t("Compre na LOJA > GESTOS")
+	var w1 := _font.get_string_size(l1, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x
+	draw_string(_font, center + Vector2(-w1 * 0.5, -6), l1, HORIZONTAL_ALIGNMENT_LEFT, -1, 24, YEL)
+	var fs := 16
+	while fs > 11 and _font.get_string_size(l2, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > 206.0:
+		fs -= 1
+	var w2 := _font.get_string_size(l2, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	draw_string(_font, center + Vector2(-w2 * 0.5, 22), l2, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 1, 1, 0.85))

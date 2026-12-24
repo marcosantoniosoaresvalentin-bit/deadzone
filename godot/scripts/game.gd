@@ -435,7 +435,7 @@ static func _grant_veh_skins() -> void:
 		save()
 
 ## contas com TUDO liberado: roupas, calçados, conjuntos, mochilas, óculos e máscaras, skins de arma (comuns, raras e
-## lendárias), skins de veículo e de paraquedas, o que só sai no passe e o Dead Pass da temporada. Fica para sempre
+## lendárias), skins de veículo e de paraquedas, chaveiros, gestos, o que só sai no passe e o Dead Pass da temporada. Fica para sempre
 ## (as temporárias viram permanentes) e o que está equipado não muda. Roda toda vez que o jogo abre: o que entrar
 ## no jogo depois já chega liberado. Estes IDs também são os admins do jogo (painel de admin, regras do Firestore).
 ## Só valem na conta dona deles: a conta confere no registro de IDs da nuvem (conta.gd registrar_id) e chama isto de
@@ -528,6 +528,11 @@ static func _grant_everything() -> bool:
 	var CH = load("res://scripts/chaveiros.gd")
 	for id in CH.ITENS:
 		if CH.dar(String(id)):
+			changed = true
+	# gestos (emotes da roda: loja e passe); entram sozinhos na roda na próxima vez que ela abrir
+	var EMO = load("res://scripts/emotes.gd")
+	for id in EMO.LIST:
+		if EMO.dar(String(id)):
 			changed = true
 	return changed
 

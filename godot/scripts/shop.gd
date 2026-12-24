@@ -5,6 +5,7 @@
 ##  - SKINS: roupas (camisetas, shorts, calças e conjuntos) e acessórios: lendárias com Moedas DZ, o resto com dinheiro
 ##  - ARMAS: skins de arma (lendárias com Moedas DZ, pinturas comuns e raras com dinheiro)
 ##  - VEÍCULOS: skins de veículo e paraquedas (veh_skin.gd); tudo o que se compra vai para o inventário
+##  - GESTOS: os emotes da roda (emotes.gd) com dinheiro; comprado, entra sozinho na roda (Inventário > GESTOS)
 ##  - ITENS: o CARTÃO DE TROCA DE NOME pelo preço normal (Moedas DZ, cartoes.gd); vai para Inventário > OUTROS >
 ##    CARTÕES. A promoção dele (DE 100 POR 50) fica só nas OFERTAS da RECARGA
 ## Cartões: palco com o brilho da cor da raridade, etiqueta da raridade, nome e o preço numa pílula (ADQUIRIDO
@@ -23,7 +24,7 @@ const CARD_BG := Color(0.045, 0.045, 0.06, 0.96)
 const DZ_PACKS := [[100, 0, "4,99"], [500, 10, "19,99"], [1000, 20, "34,99"], [5000, 35, "99,99"], [10000, 50, "199,99"]]
 const CASH_PACKS := [[1000, 0, "2,99"], [5000, 10, "9,99"], [12000, 20, "19,99"], [30000, 35, "49,99"], [75000, 50, "99,99"]]
 const TABS := [["skin", "SKINS", "shirt"], ["arma", "ARMAS", "gun"], ["veic", "VEÍCULOS", "car"], ["chav", "CHAVEIROS", "chaveiro"],
-	["item", "ITENS", "bag"]]
+	["gest", "GESTOS", "gesture"], ["item", "ITENS", "bag"]]
 const RECARGA_ARQ := "user://recarga.json"    # o mesmo de conta.gd RECARGA_ARQ
 const PACOTES_MAX := 5                        # 3 em cima e 2 embaixo (há arte para 5)
 static var _recarga = null                    # pacotes da equipe já conferidos ({"dz": [...], "din": [...]})
@@ -46,6 +47,7 @@ const VS := preload("res://scripts/veh_skin.gd")
 const TS := preload("res://scripts/tempo_skin.gd")
 const CT := preload("res://scripts/cartoes.gd")
 const CH := preload("res://scripts/chaveiros.gd")
+const EM := preload("res://scripts/emotes.gd")
 const RAR := {
 	"lendario": ["LENDÁRIO", Color(1.0, 0.6, 0.12)],
 	"epico": ["ÉPICO", Color(0.66, 0.32, 1.0)],
@@ -251,6 +253,8 @@ func show_tab(k: String) -> void:
 		_itens()
 	elif k == "chav":
 		_chaveiros()
+	elif k == "gest":
+		_gestos()
 	elif k == "pac":
 		_em_breve("box")
 	else:
@@ -679,6 +683,27 @@ func _ask_chav(id: String) -> void:
 	it["chav"] = id
 	_buy_box(it, CH.icone(id), func(): return CH.comprar(id), "chav")
 
+# ---------------- GESTOS (emotes.gd): os emotes da roda, com dinheiro ----------------
+func _gestos() -> void:
+	var vb := _lista()
+	var cols := _cols(230.0, 3, 5)
+	var cw := _cw(cols)
+	_secao(vb, "GESTOS · DINHEIRO", false)
+	var gr := _grade(vb, cols)
+	for id in EM.a_venda():
+		var eid := String(id)
+		var E: Dictionary = EM.LIST[eid]
+		_item_card(gr, Vector2(cw, cw * 1.3), {"nome": String(E.name), "rar": String(E.get("rar", "comum")), "img": String(E.icon),
+			"preco": int(E.price), "dz": false, "own": EM.tem(eid), "tipo": "GESTO", "buy": func(): _ask_gesto(eid)})
+	_fim(vb)
+
+## confirmar a compra do gesto (entra sozinho na roda; Inventário > GESTOS)
+func _ask_gesto(id: String) -> void:
+	var it: Dictionary = (EM.LIST[id] as Dictionary).duplicate()
+	it["desc"] = Game.t(String(it.get("desc", ""))) + "\n\n" + Game.t("Fica no Inventário, em GESTOS, e entra sozinho na roda. Na partida, segure o botão de gestos; no saguão, toque no seu personagem.")
+	it["emote"] = id
+	_buy_box(it, String(it.icon), func(): return EM.comprar(id), "gest")
+
 # ---------------- ARMAS: skins de arma à venda (gun_skin.gd) ----------------
 func _guns() -> void:
 	var vb := _lista()
@@ -840,6 +865,8 @@ func _anotar_compra(it: Dictionary, ids: Array) -> void:
 	var item := String(ids[0]) if not ids.is_empty() else (("cartao:" + String(it.get("ct", "nome"))) if bool(it.get("mip", false)) else String(it.get("name", "")))
 	if it.has("chav"):
 		item = "chaveiro:" + String(it.chav)
+	elif it.has("emote"):
+		item = "gesto:" + String(it.emote)
 	var dz := it.has("dz")
 	C.compra(item, "dz" if dz else "din", int(it.dz if dz else it.get("price", 0)))
 

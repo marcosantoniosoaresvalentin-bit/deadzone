@@ -3,36 +3,95 @@
 ## tools/bake_anims.gd (as animações prontas de assets/anim_lib_m.res); 2) uma linha em LIST (nome, clipe, duração,
 ## ícone, som); 3) se tiver objeto na mão, um nó que o mostre durante o clipe.
 ## A roda na partida, o toque no personagem no lobby, o bloqueio dos movimentos, o som e a rede já servem para todos.
+## De quem é: ninguém ganha de graça. Compra na LOJA > GESTOS com dinheiro ("price") ou prêmio do passe ("bp": o id
+## do prêmio, tipo "gesto", em battle_pass_seasons.gd). Os da conta ficam em Game.profile["emotes"] = [ids]; as contas
+## com tudo liberado (game.gd ALL_ACCESS) ganham todos. O que a conta acabou de ganhar entra sozinho no primeiro lugar
+## vazio da roda, uma vez só (Game.profile["emote_vistos"]: quem tirar da roda não ganha o lugar de novo).
 extends RefCounted
 
 const LIST := {
 	# provocação: chama o inimigo com a mão (palma para cima), depois com as duas, abre os braços e balança a cabeça
+	# à venda por 7.500 de dinheiro e grátis no nível 30 do Zone Pass da temporada 1 (prêmio "s1_ge_vem")
 	"vem": {"name": "Vem!", "clip": "Emote_Vem", "len": 3.6, "icon": "res://assets/emotes/vem.png",
-		"sfx": "res://assets/sfx/emotes/vem.ogg", "rar": "comum"},
+		"sfx": "res://assets/sfx/emotes/vem.ogg", "rar": "epico", "price": 7500, "bp": "s1_ge_vem",
+		"desc": "Provocação: chama o inimigo com a mão, abre os braços e balança a cabeça."},
 }
 const SLOTS := 8
-## grátis para todos: entram sozinhos no primeiro lugar vazio da roda, uma vez por conta (quem tirar não ganha de novo)
-const GRATIS := ["vem"]
+## grátis para todos (entram sozinhos na conta, sem comprar): por enquanto nenhum
+const GRATIS := []
 
-## emotes que a conta tem (por enquanto, em teste: todos liberados)
+static func _lista() -> Array:
+	var P: Dictionary = Game.profile
+	if not (P.get("emotes") is Array):
+		P["emotes"] = []
+	return P["emotes"]
+
+## emotes que a conta tem (comprados, do passe, liberados e os grátis), na ordem de LIST
 static func owned() -> Array:
-	return LIST.keys()
+	var out := []
+	for id in LIST:
+		if tem(String(id)):
+			out.append(String(id))
+	return out
 
-## a roda: o que está em cada um dos 8 lugares ("" = vazio)
+static func tem(id: String) -> bool:
+	return LIST.has(id) and (GRATIS.has(id) or _lista().has(id))
+
+## dá o emote (não grava: quem chama grava); devolve se mudou
+static func dar(id: String) -> bool:
+	if not LIST.has(id) or tem(id):
+		return false
+	_lista().append(id)
+	return true
+
+## à venda na LOJA > GESTOS (dinheiro), do mais barato ao mais caro
+static func a_venda() -> Array:
+	var L := []
+	for id in LIST:
+		if (LIST[id] as Dictionary).has("price"):
+			L.append(String(id))
+	L.sort_custom(func(a, b): return int(LIST[a].price) < int(LIST[b].price) or (int(LIST[a].price) == int(LIST[b].price) and a < b))
+	return L
+
+## compra com dinheiro e grava; false se falta dinheiro, já tem ou não está à venda
+static func comprar(id: String) -> bool:
+	var it: Dictionary = LIST.get(id, {})
+	if not it.has("price") or tem(id):
+		return false
+	var P: Dictionary = Game.profile
+	if int(P.get("coins", 0)) < int(it.price):
+		return false
+	P["coins"] = int(P.get("coins", 0)) - int(it.price)
+	dar(id)
+	Game.save()
+	return true
+
+## emote de um prêmio do passe ("" se o prêmio não é um emote de verdade)
+static func by_bp(bp: String) -> String:
+	if bp == "":
+		return ""
+	for id in LIST:
+		if String((LIST[id] as Dictionary).get("bp", "")) == bp:
+			return String(id)
+	return ""
+
+## a roda: o que está em cada um dos 8 lugares ("" = vazio). Emote que a conta ganhou e ainda não tinha visto entra
+## no primeiro lugar vazio (uma vez só)
 static func wheel() -> Array:
 	var w = Game.profile.get("emote_wheel", null)
 	if not (w is Array) or (w as Array).size() != SLOTS:
 		w = ["", "", "", "", "", "", "", ""]
+	var mine := owned()
 	var out := []
 	for x in w:
-		out.append(String(x) if LIST.has(String(x)) and owned().has(String(x)) else "")
+		out.append(String(x) if mine.has(String(x)) else "")
 	var vistos: Array = []
 	var vv = Game.profile.get("emote_vistos", [])
 	if vv is Array:
 		vistos = (vv as Array).duplicate()
 	var novo := false
-	for id in GRATIS:
-		if LIST.has(id) and not vistos.has(id):
+	for id in mine:
+		if not vistos.has(id):
 			vistos.append(id)
 			novo = true
 			var i := out.find("")

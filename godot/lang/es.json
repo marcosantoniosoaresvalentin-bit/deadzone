@@ -2138,5 +2138,11 @@
 	"%s saiu da equipe": "%s salió del equipo",
 	"Não foi possível entrar na equipe de %s. Peça um novo convite.": "No se pudo entrar en el equipo de %s. Pide una nueva invitación.",
 	"RECEBIDO": "RECIBIDO",
-	"Vem!": "¡Ven!"
+	"Vem!": "¡Ven!",
+	"GESTOS · DINHEIRO": "GESTOS · DINERO",
+	"Provocação: chama o inimigo com a mão, abre os braços e balança a cabeça.": "Provocación: llama al enemigo con la mano, abre los brazos y niega con la cabeza.",
+	"Fica no Inventário, em GESTOS, e entra sozinho na roda. Na partida, segure o botão de gestos; no saguão, toque no seu personagem.": "Queda en el Inventario, en GESTOS, y entra solo en la rueda. En la partida, mantén pulsado el botón de gestos; en el lobby, toca a tu personaje.",
+	"Entra sozinho na roda de gestos.": "Entra solo en la rueda de gestos.",
+	"SEM GESTOS": "SIN GESTOS",
+	"Compre na LOJA > GESTOS": "Compra en TIENDA > GESTOS"
 }

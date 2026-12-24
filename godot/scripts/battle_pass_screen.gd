@@ -199,6 +199,11 @@ static func icon_of(R: Dictionary) -> Array:
 			var oic := "res://assets/outfit/%s_icone.png" % oid
 			if oid != "" and ResourceLoader.exists(oic):
 				return [load(oic), Color.WHITE]
+		"gesto":
+			var EMO = load("res://scripts/emotes.gd")
+			var eid: String = EMO.by_bp(String(R.get("id", "")))
+			if eid != "":
+				return [load(String(EMO.LIST[eid].icon)), Color.WHITE]
 	var svg: String = {"xp": "star", "titulo": "id", "emblema": "medal", "chaveiro": "rarity", "spray": "paint",
 		"gesto": "gesture", "skin": "soldier", "mascara": "mask", "paraquedas": "burst", "pintura": "car", "camiseta": "shirt", "calca": "pants", "conjunto": "hanger", "arma": "gun"}.get(t, "gift")
 	var col: Color = CYAN if t == "xp" else BP.RAR_COL[R.rar].lightened(0.2)
@@ -1025,6 +1030,11 @@ static func _desc(R: Dictionary) -> String:
 			var o := Outfit.by_bp(id)
 			if o != "":
 				return Game.t(String(Outfit.info(o).get("desc", "")))
+		"gesto":
+			var EMO = load("res://scripts/emotes.gd")
+			var eid: String = EMO.by_bp(id)
+			if eid != "":
+				return Game.t(String(EMO.LIST[eid].get("desc", ""))) + " " + Game.t("Entra sozinho na roda de gestos.")
 	return ""
 
 ## quanto tempo o prêmio dura ("" = não se aplica): skin temporária (dias) ou para sempre
@@ -1048,6 +1058,9 @@ static func _dura(R: Dictionary) -> String:
 				return Game.t("PARA SEMPRE")
 		"camiseta", "calca", "conjunto":
 			if Outfit.by_bp(id) != "":
+				return Game.t("PARA SEMPRE")
+		"gesto":
+			if load("res://scripts/emotes.gd").by_bp(id) != "":
 				return Game.t("PARA SEMPRE")
 	return ""
 

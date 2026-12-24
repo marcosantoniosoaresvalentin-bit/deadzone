@@ -2138,5 +2138,11 @@
 	"%s saiu da equipe": "%s takımdan ayrıldı",
 	"Não foi possível entrar na equipe de %s. Peça um novo convite.": "%s takımına katılınamadı. Yeni bir davet iste.",
 	"RECEBIDO": "ALINDI",
-	"Vem!": "Gel!"
+	"Vem!": "Gel!",
+	"GESTOS · DINHEIRO": "HAREKETLER · NAKİT",
+	"Provocação: chama o inimigo com a mão, abre os braços e balança a cabeça.": "Kışkırtma: düşmanı eliyle çağırır, kollarını açar ve başını sallar.",
+	"Fica no Inventário, em GESTOS, e entra sozinho na roda. Na partida, segure o botão de gestos; no saguão, toque no seu personagem.": "Envanterde, HAREKETLER bölümünde durur ve çarka kendiliğinden eklenir. Maçta hareket düğmesini basılı tut; lobide karakterine dokun.",
+	"Entra sozinho na roda de gestos.": "Hareket çarkına kendiliğinden eklenir.",
+	"SEM GESTOS": "HAREKET YOK",
+	"Compre na LOJA > GESTOS": "MAĞAZA > HAREKETLER'den al"
 }

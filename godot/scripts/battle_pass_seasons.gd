@@ -14,7 +14,8 @@
 ## Tipos: skin, mascara, capacete, mochila, colete, paraquedas, gesto, chaveiro, spray, emblema, titulo, pintura,
 ## camiseta, calca, conjunto (roupas de verdade: scripts/outfit.gd, campo "bp"; pintura/paraquedas de verdade: veh_skin.gd, 5º campo),
 ## arma (skin de arma de verdade: scripts/gun_skin.gd, campo "bp"; com "days" na skin é temporária e conta os dias a
-## partir da coleta; sem "days" é para sempre, como comprada).
+## partir da coleta; sem "days" é para sempre, como comprada), gesto (com o id de um emote de verdade em
+## scripts/emotes.gd, campo "bp", vira emote da conta e entra na roda; os outros gestos ainda são só prêmio guardado).
 ## Pintura temporária: veh_skin.gd TEMP (os dias somam com o tempo que ainda falta).
 ## cartao: cartão do inventário (cartoes.gd): "ct" é o tipo do cartão e "dias" quanto tempo vale depois de coletar
 ## (0 = não vence). O CARTÃO CRIAR SALA do Passe é temporário: enquanto vale, cria salas à vontade.
@@ -42,6 +43,9 @@ const SEASONS := [
 			{"t": "pintura", "id": "s1_pi_reilobo_7d", "name": "Planador Rei Lobo (7 dias)", "rar": "lendario", "at": 99},
 			# CARTÃO CRIAR SALA temporário (10 dias): na temporada 1 o 25 não tinha prêmio (nada muda de lugar)
 			{"t": "cartao", "id": "ct_sala_10d", "ct": "sala", "dias": 10, "name": "Cartão Criar Sala (10 dias)", "rar": "lendario", "at": 25, "desloca": 24},
+			# emote "Vem!" de verdade (emotes.gd, campo "bp"; também vendido na loja): o 30 não tinha prêmio (nada muda de
+			# lugar); só nesta temporada
+			{"t": "gesto", "id": "s1_ge_vem", "name": "Vem!", "rar": "epico", "at": 30, "desloca": 31, "so": 1},
 		],
 		"dead": [
 			{"t": "titulo", "id": "s1_t_morto", "name": "Sobrevivente Morto-Vivo", "rar": "raro"},
