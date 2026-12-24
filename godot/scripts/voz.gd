@@ -178,14 +178,21 @@ var _pico := 0.0
 var _eco_ate := 0
 var _prox_nivel := 0
 var _prox_regra := 0
+const ESPERA_MAX := 20000       # ms: a voz espera a rede da partida no máximo isso (ligar com espera_ms)
+var _conectar_em := 0           # ms (relógio do jogo) em que a conexão da voz pode abrir; 0 = não está esperando
+var _espera_ini := 0
+var _rede_ok := Callable()      # a rede da partida já conectou?
 
 func _ready() -> void:
 	_bloco.resize(BLOCO)
 	_hp_k = _biquad(100.0, float(RATE), 0.7071, true)
 	_hp_z = PackedFloat32Array([0, 0, 0, 0])
 
-## liga na partida: P (prefixo dos tópicos), o meu id e quem diz o lado (equipe) de cada jogador
-func ligar(prefixo: String, eu: String, lado_de: Callable) -> void:
+## liga na partida: P (prefixo dos tópicos), o meu id e quem diz o lado (equipe) de cada jogador.
+## espera_ms > 0: a conexão da voz só abre depois desse tempo E da rede da partida conectar (rede_ok), no máximo
+## ESPERA_MAX: no começo da partida o celular não abre duas conexões no mesmo instante (o servidor público recusa
+## conexões demais de uma vez, e a rede do jogo é a que importa). Botões, microfone e lista já funcionam na espera
+func ligar(prefixo: String, eu: String, lado_de: Callable, espera_ms := 0, rede_ok := Callable()) -> void:
 	_fechar_rede()
 	_pref = prefixo
 	_eu = eu
@@ -194,6 +201,29 @@ func ligar(prefixo: String, eu: String, lado_de: Callable) -> void:
 		return
 	_seq = randi() % 1000000
 	_bus_voz()
+	if espera_ms > 0:
+		_espera_ini = Time.get_ticks_msec()
+		_conectar_em = _espera_ini + espera_ms
+		_rede_ok = rede_ok
+		return
+	_conectar()
+
+## chegou a hora da conexão que esperava (_process)?
+func _ver_espera(agora: int) -> void:
+	if agora < _conectar_em:
+		return
+	var ok := true
+	if _rede_ok.is_valid():
+		ok = bool(_rede_ok.call())
+	if ok or agora - _espera_ini > ESPERA_MAX:
+		_conectar()
+
+## abre a conexão da voz
+func _conectar() -> void:
+	_conectar_em = 0
+	_rede_ok = Callable()
+	if _pref == "" or _eu == "" or is_instance_valid(_mq):
+		return
 	var mq: Node = MQTT.new()
 	mq.set("on_message", _ao_msg)
 	mq.set("on_connected", _ao_conectar)
@@ -298,6 +328,8 @@ func estado() -> Dictionary:
 		"perdidos": perdidos, "descartados": descartados, "cortes": cortes, "furos": furos, "remendos": remendos}
 
 func _fechar_rede() -> void:
+	_conectar_em = 0
+	_rede_ok = Callable()
 	for j in _jog.values():
 		_soltar(j)
 	_jog.clear()
@@ -1182,6 +1214,8 @@ static func _bus_voz() -> StringName:
 
 func _process(_dt: float) -> void:
 	var agora := Time.get_ticks_msec()
+	if _conectar_em > 0:
+		_ver_espera(agora)
 	if mic:
 		if _capturando:
 			_ler()

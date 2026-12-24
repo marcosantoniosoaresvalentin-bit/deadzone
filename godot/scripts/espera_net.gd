@@ -54,6 +54,7 @@ var _team_ok := true          # dono: a equipe toda já chegou na ilha (ou canso
 var _went := {}               # dono de equipe: a partida para onde fui (fica retida para os parceiros)
 var _done := false            # já fui para a partida (só repito os avisos enquanto fico mais um pouco)
 var _tgo_n := 0
+var _rec: Array = []          # parceiros de equipe dos últimos 30 min (cs_queue.gd recentes): ficam do meu lado
 
 func start(team_ids: Array, team_lead: String, team_size: int) -> void:
 	me = String(Game.profile.id)
@@ -73,6 +74,10 @@ func start(team_ids: Array, team_lead: String, team_size: int) -> void:
 	if mi is Dictionary and mi.has("seed"):
 		_round = "%d_%d" % [int(mi.get("seed", 0)), int(mi.get("t0", 0))]
 	_team_ok = not is_lead or team.size() <= 1
+	_rec = []
+	for id in load("res://scripts/cs_queue.gd").recentes():
+		if not team.has(String(id)):
+			_rec.append(String(id))
 	mq = MQTT.new()
 	mq.on_message = _rx
 	mq.on_connected = _on_conn
@@ -329,10 +334,10 @@ func _search(dt: float, now: float) -> void:
 		_join_t -= dt
 		if _join_t <= 0.0:
 			_join_t = 1.0
-			mq.publish(key + "join/" + best, {"L": me, "m": team, "f": _fill()})
+			mq.publish(key + "join/" + best, {"L": me, "m": team, "f": _fill(), "r": _rec})
 		return
 	# ninguém: abre a minha sala
-	my_room = {"o": me, "c": now, "dl": now + WAIT0, "teams": [team.duplicate()], "tf": [_fill()],
+	my_room = {"o": me, "c": now, "dl": now + WAIT0, "teams": [team.duplicate()], "tf": [_fill()], "tr": [_rec.duplicate()],
 		"seed": randi() % 1000000, "max": max_p}
 	room_owner = me
 	_room_t = 1.0
@@ -387,8 +392,11 @@ func _accept(d: Dictionary) -> void:
 	if n + m.size() > max_p:
 		return
 	var tf := _tf()                   # (alinhada com as equipes que já estavam)
+	var tr := _tr()
 	(my_room.teams as Array).append(m.duplicate())
 	tf.append(d.get("f") == true)
+	var rr = d.get("r", [])
+	tr.append((rr as Array).slice(0, 6) if rr is Array else [])
 	# cada chegada garante um pouco mais de espera (até o limite); cheia: começa logo
 	my_room.dl = minf(float(my_room.c) + MAXW, maxf(float(my_room.dl), now + EXT))
 	if n + m.size() >= max_p:
@@ -405,40 +413,83 @@ func _tf() -> Array:
 		(tf as Array).append(false)
 	return tf
 
+## parceiros recentes de cada equipe da sala (alinhada com as equipes; sala sem a lista = ninguém)
+func _tr() -> Array:
+	var tr = my_room.get("tr")
+	if not (tr is Array):
+		tr = []
+		my_room["tr"] = tr
+	while (tr as Array).size() < (my_room.teams as Array).size():
+		(tr as Array).append([])
+	return tr
+
 ## lado de cada equipe na partida: no Duo/Trio/Squad, as equipes incompletas com "completar equipe" ligado
 ## viram parceiras (juntam no mesmo lado até encher, na ordem de chegada); as outras ficam sozinhas no seu lado.
-## Solo: cada um no seu lado (todos inimigos)
+## Solo: cada um no seu lado (todos inimigos).
+## Parceiro de equipe recente (a equipe se desfez numa queda da internet e cada um entrou sozinho) e quem já está
+## em outra equipe da sala ficam do mesmo lado, se couber: nunca um contra o outro.
 func _sides() -> Dictionary:
 	var side := {}
-	var abertos := []                 # [lado, quantos] dos lados que ainda aceitam parceiros
+	var abertos := []                 # lados que ainda aceitam parceiros do "completar equipe"
+	var cont := {}                    # lado -> quantos
+	var rec_l := {}                   # lado -> parceiros recentes de quem está nele
 	var ns := 0
 	var tf := _tf()
+	var tr := _tr()
 	var teams: Array = my_room.teams
 	for i in teams.size():
 		var t: Array = teams[i]
+		var rr: Array = tr[i] if i < tr.size() and tr[i] is Array else []
+		var novos := []
+		for id in t:
+			if not side.has(String(id)):
+				novos.append(String(id))
+		if novos.is_empty():
+			continue                      # já estão na sala com a outra equipe deles
 		var junta: bool = tsize > 1 and i < tf.size() and tf[i] == true and t.size() < tsize
 		var s := -1
-		if junta:
-			for a in abertos:
-				if int(a[1]) + t.size() <= tsize:
-					s = int(a[0])
-					a[1] = int(a[1]) + t.size()
+		if tsize > 1:
+			for l in ns:
+				if int(cont[l]) + novos.size() <= tsize and _liga(t, rr, l, side, rec_l[l]):
+					s = l
+					break
+		if s < 0 and junta:
+			for l in abertos:
+				if int(cont[l]) + novos.size() <= tsize:
+					s = int(l)
 					break
 		if s < 0:
 			s = ns
 			ns += 1
+			cont[s] = 0
+			rec_l[s] = {}
 			if junta:
-				abertos.append([s, t.size()])
-		for id in t:
-			side[String(id)] = s
+				abertos.append(s)
+		cont[s] = int(cont[s]) + novos.size()
+		for id in novos:
+			side[id] = s
+		for id in rr:
+			rec_l[s][String(id)] = true
 	return side
+
+## a equipe t (parceiros recentes rr) tem ligação com o lado l: alguém dela já está nele ou é parceiro recente de
+## quem está nele, ou um parceiro recente dela está nele
+static func _liga(t: Array, rr: Array, l: int, side: Dictionary, rec_l: Dictionary) -> bool:
+	for id in t:
+		if int(side.get(String(id), -1)) == l or rec_l.has(String(id)):
+			return true
+	for id in rr:
+		if int(side.get(String(id), -1)) == l:
+			return true
+	return false
 
 func _start_match(now: float) -> void:
 	var ids := []
 	var side := _sides()
 	for t in my_room.teams:
 		for id in t:
-			ids.append(String(id))
+			if not ids.has(String(id)):
+				ids.append(String(id))
 	_go_info = {"seed": int(my_room.seed), "tab": "br", "map": Game.sel.map, "team": Game.sel.team, "m": ids,
 		"host": me, "t0": int(now) + 12, "side": side, "fill": bool(Game.sel.get("fill", true))}
 	_go_sent = 1

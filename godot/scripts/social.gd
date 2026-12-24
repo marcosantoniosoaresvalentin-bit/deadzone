@@ -41,7 +41,8 @@ var _join_t := -100000   # quando entrei na equipe (a lista antiga guardada no s
 var on_team_msg: Callable  # aviso da equipe (alguém saiu, ficou offline, novo dono)
 var _off_since := {}     # membro -> quando ficou offline (ms)
 var _chk_t := 0.0
-const OFF_DROP := 30000  # offline por mais que isso: sai da equipe (o dono tira; se for o dono, o próximo assume)
+const OFF_DROP := 90000  # offline por mais que isso: sai da equipe (o dono tira; se for o dono, o próximo assume).
+                         # 90 s: uma queda curta da internet do celular (ou um carregamento longo) não desfaz a equipe
 ## PEDIDOS DE AMIZADE GUARDADOS NO SERVIDOR (0.99.206): cada par tem uma caixa T + "p/<para>/<de>" que guarda (retida)
 ## a última mensagem de amizade de <de> para <para>: pedido (fr), cancelou (fc), aceitou (fa), recusou (fd) ou excluiu
 ## (fx). Quem está offline recebe ao abrir o jogo; quem lê uma resposta apaga a caixa; o pedido fica até ser aceito ou

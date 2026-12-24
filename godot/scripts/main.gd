@@ -729,6 +729,13 @@ func sala() -> bool:
 ## O microfone e o som escolhidos ficam guardados para as próximas partidas (Game.settings voz_mic / voz_som).
 var voz: Node = null
 var voz_hud: Control = null
+## a rede da partida já está conectada? (a voz só conecta depois dela: _voz_partida)
+func _rede_partida_ok() -> bool:
+	if not is_instance_valid(mnet):
+		return false
+	var m = mnet.get("mq")
+	return m != null and is_instance_valid(m) and bool(m.get("connected"))
+
 func _voz_partida() -> void:
 	if voz != null or not ResourceLoader.exists("res://scripts/voz.gd") or not ResourceLoader.exists("res://scripts/voz_hud.gd"):
 		return
@@ -827,7 +834,10 @@ func _voz_partida() -> void:
 	voz.set("pos_de", pos_de)
 	voz.set("minha_pos", minha)
 	voz.set("lista_equipe", equipe)
-	voz.call("ligar", pref, eu, lado_de)
+	# a conexão da voz abre de 2,5 a 6 s depois da rede da partida conectar (cada celular num tempo: o hash do id,
+	# porque o sorteio global fica igual em todos depois da semente dos bots)
+	var espera := 2500 + int(absi(hash(eu + str(Time.get_ticks_usec()))) % 3500)
+	voz.call("ligar", pref, eu, lado_de, espera, _rede_partida_ok)
 	if mic_on and bool(voz.call("pode_mic")):
 		voz.call("ligar_mic", true)
 	# botões MICROFONE e SOM: em cima, à esquerda de sair/configurações (Editar HUD: "voz")
