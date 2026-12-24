@@ -346,10 +346,13 @@ def main():
 
 
 if __name__ == "__main__":
-    if CONTA in ("jogo", "taxa", "taxa2", "taxa3", "voz3"):   # jogo: tráfego do jogo; taxa*: vazão; voz3: voz nova
-        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    if CONTA in ("jogo", "taxa", "taxa2", "taxa3", "voz3", "ip"):   # jogo: tráfego do jogo; taxa*: vazão; voz3: voz
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # nova; ip: limite por conexão ou endereço
         try:
-            if CONTA == "voz3":
+            if CONTA == "ip":
+                import mqtt_ip
+                mqtt_ip.main()
+            elif CONTA == "voz3":
                 import mqtt_voz3
                 mqtt_voz3.main()
             elif CONTA == "taxa3":
