@@ -200,6 +200,13 @@ func _run() -> void:
 		var r: Dictionary = _regs[0] if morreu else {}
 		_p("MORRI1 (tiro de a) liso=%s morreu=%s killer=%s mortes=%d (%s)" % [str(liso), str(morreu), String(r.get("killer", "-")),
 			int(r.get("mortes", -1)), _st()])
+		var vg = mn.get("vigia")
+		var regs := []
+		if vg:
+			for it in (vg.registro as Array).slice(-8):
+				regs.append("%s:%s" % [String(it.tipo), String(it.info)])
+		_p("DIAG1 vetos=%d foes=%s peers=%s fila=%d vida=%.0f imortal=%s reg=%s" % [int(mn.get("vetos")), str((mn.get("foes") as Dictionary).keys()),
+			str(mn.peers.keys()), (mn.get("_veto_fila") as Array).size(), float(p.hp), str(p.immortal), str(regs)])
 		var conf := await _ate(func(): return _pend() == 0, 10.0)
 		_p("PK1 confirmado=%s mortes=%d" % [str(conf), int(mn.get("_mortes"))])
 		# o mesmo abate de novo (como um reenvio que chegou atrasado): a não pode contar outra vez
