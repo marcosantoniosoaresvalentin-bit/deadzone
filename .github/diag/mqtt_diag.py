@@ -346,10 +346,13 @@ def main():
 
 
 if __name__ == "__main__":
-    if CONTA in ("jogo", "taxa", "taxa2", "taxa3"):   # jogo: tráfego do jogo (mqtt_jogo.py); taxa*: vazão (mqtt_taxa*.py)
+    if CONTA in ("jogo", "taxa", "taxa2", "taxa3", "voz3"):   # jogo: tráfego do jogo; taxa*: vazão; voz3: voz nova
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
         try:
-            if CONTA == "taxa3":
+            if CONTA == "voz3":
+                import mqtt_voz3
+                mqtt_voz3.main()
+            elif CONTA == "taxa3":
                 import mqtt_taxa3
                 mqtt_taxa3.main()
             elif CONTA == "taxa2":
