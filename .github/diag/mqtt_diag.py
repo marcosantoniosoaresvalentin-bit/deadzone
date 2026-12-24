@@ -346,11 +346,15 @@ def main():
 
 
 if __name__ == "__main__":
-    if CONTA == "jogo":     # conta = jogo: teste do HiveMQ com o tráfego do jogo (mqtt_jogo.py) no lugar deste
+    if CONTA in ("jogo", "taxa"):   # jogo: tráfego do jogo (mqtt_jogo.py); taxa: limites de vazão (mqtt_taxa.py)
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
         try:
-            import mqtt_jogo
-            mqtt_jogo.main()
+            if CONTA == "taxa":
+                import mqtt_taxa
+                mqtt_taxa.main()
+            else:
+                import mqtt_jogo
+                mqtt_jogo.main()
         except BaseException:
             import traceback
             traceback.print_exc()
