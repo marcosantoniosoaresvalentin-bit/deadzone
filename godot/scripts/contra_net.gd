@@ -68,6 +68,10 @@ func _elect() -> void:
 		return
 	if Time.get_ticks_msec() - _host_seen < 4000 and not _gone.has(host):
 		return
+	_assume_primeiro()
+
+## o primeiro da partida (na ordem de all_ids, igual em todos) que ainda está aqui assume; sendo eu, assumo agora
+func _assume_primeiro() -> void:
 	for id in all_ids:
 		if String(id) == host:
 			continue
@@ -76,8 +80,45 @@ func _elect() -> void:
 				_take_over()
 			return
 
+func _take_over() -> void:
+	super._take_over()
+	if contra and is_instance_valid(contra):
+		contra.vira_quem_roda()         # (estava rodando as rodadas sozinho, sem conexão: agora valem para todos)
+
+## (contra.gd, esperando a 1ª rodada) sem conexão desde o começo e nenhuma rodada: os bots passam a pensar aqui, sem
+## eu virar quem roda a partida para os outros (nada sai daqui; a época não muda). Antes ficava esperando para sempre.
+## Quem assumisse sem conexão (época nova) tirava a partida de quem ficou conectado na volta da rede
+func joga_sozinho() -> bool:
+	if is_host or _acabou():
+		return false
+	bots.take_over()
+	for b in bots.list:
+		(b as Dictionary).erase("tp")   # (pacote velho: se eu assumir de vez depois, os bots não voltam para lá)
+	return true
+
+## (contra.gd, esperando a 1ª rodada) conectado, quem roda vivo e nenhuma rodada há tempo demais: o primeiro da partida
+## que ainda está aqui assume, como se quem roda tivesse saído
+func assumir_espera() -> void:
+	if is_host or _acabou():
+		return
+	_assume_primeiro()
+
+## a rede voltou e outro aparelho roda a partida (chegou pacote dos bots ou rodada dele): eu rodava as rodadas sozinho,
+## sem conexão; os bots voltam a só mostrar o que ele manda e as rodadas passam a ser as dele
+func _volta_rede(hh: String) -> void:
+	if is_host or _acabou() or contra == null or not is_instance_valid(contra) or not bool(contra.get("_sozinho")):
+		return
+	if hh == "" or hh == me or (vigia and not vigia.participa(hh)):
+		return
+	print("CONTRA rede voltou: sigo %s (deixo as rodadas daqui)" % hh)
+	bots.give_up()
+	contra.sai_sozinho()
+
 # ---------------- receber ----------------
 func _rx(topic: String, d: Dictionary, raw := "") -> void:
+	if (topic == room + "b" or topic == room + "cs") and not is_host and contra and bool(contra.get("_sozinho")):
+		var hv = d.get("h")
+		_volta_rede(String(hv) if hv is String else "")
 	if topic == room + "cs":
 		var hh := String(d.get("h", ""))
 		if hh != me and contra:

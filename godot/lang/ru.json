@@ -2127,5 +2127,15 @@
 	"Último online: %dh atrás": "Был в сети: %d ч назад",
 	"Último online: agora há pouco": "Был в сети: только что",
 	"Último online: mais de um ano atrás": "Был в сети: больше года назад",
-	"— Equipe DEADZONE": "— Команда DEADZONE"
+	"— Equipe DEADZONE": "— Команда DEADZONE",
+	"Entrando na equipe de %s...": "Вход в команду %s...",
+	"%s só aceita convites de amigos": "%s принимает приглашения только от друзей",
+	"A equipe de %s está cheia": "Команда %s заполнена",
+	"A equipe de %s não existe mais": "Команды %s больше нет",
+	"%s desfez a equipe": "%s распустил команду",
+	"Você saiu da equipe de %s": "Вы вышли из команды %s",
+	"A equipe de %s foi desfeita": "Команда %s распущена",
+	"%s saiu da equipe": "%s покинул команду",
+	"Não foi possível entrar na equipe de %s. Peça um novo convite.": "Не удалось войти в команду %s. Попросите новое приглашение.",
+	"RECEBIDO": "ПОЛУЧЕНО"
 }

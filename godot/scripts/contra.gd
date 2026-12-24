@@ -63,8 +63,20 @@ var _send_t := 0.0
 var _wait_pos := Vector3.INF    # (online, antes da 1ª rodada chegar) onde o jogador espera parado
 const ESPERA_MAX := 30.0        # (online) s esperando todos da partida carregarem; depois a 1ª rodada começa com quem está
 const ESPERA_MIN := 1.5         # (online) s conectado antes de começar: dá tempo de ouvir quem já roda a partida
+## (online) s entre os estados das rodadas que quem roda manda sem mudança nenhuma (o relógio e quem perdeu a última).
+## Cada mudança (rodada nova, luta, fim de rodada, fim) já sai na hora. Era a cada 0,25 s: com o limite de envio por
+## conexão (mqtt.gd, ~8 por segundo) os 4 por segundo daqui (assinados: saem todos, na ordem) enchiam a fila de quem
+## roda e as rodadas chegavam aos outros cada vez mais atrasadas ("Aguardando jogadores 1/2" com a partida andando)
+const ENVIO_CS := 1.0
+const SEM_REDE_MAX := ESPERA_MAX + 15.0   # (online) s sem rodada nenhuma e sem conexão: as rodadas começam aqui mesmo
+const PRESO_MAX := ESPERA_MAX + 45.0      # (online) s conectado sem rodada nenhuma com quem roda vivo: assumo a partida
 var _wait_t := 0.0              # (online) tempo nesta partida esperando a 1ª rodada
 var _conn_t := 0.0              # (online) tempo conectado esperando a 1ª rodada
+## (online) sem conexão desde o começo: as rodadas e os bots rodam aqui, sem mandar nada, até a rede voltar. Aí quem
+## roda a partida aparece e eu passo a seguir ele (contra_net.gd _volta_rede); se ninguém roda, eu assumo de vez
+var _sozinho := false
+var _aviso_rede := false        # o aviso "sem conexão" já apareceu nesta partida
+var _r_antes := 0               # (online) número da rodada antes de passar a seguir outro aparelho (seguir_outro)
 var _chao_t := 0.0              # (online, esperando) próxima conferida do chão embaixo do jogador
 var _wait_c := Vector3.INF      # (online, esperando) o ponto de entrada (meio da roda de quem espera)
 var _fire_sh: Shader
@@ -113,9 +125,9 @@ func setup(m) -> void:
 		player.protegido = true              # esperando não leva dano (todos juntos no mesmo lugar)
 
 # ---------------- online ----------------
-## este aparelho decide as rodadas? (offline sempre; online quem roda os bots)
+## este aparelho decide as rodadas? (offline sempre; online quem roda os bots, ou eu sem conexão: _sozinho)
 func auth() -> bool:
-	return net == null or bool(net.is_host)
+	return net == null or bool(net.is_host) or _sozinho
 
 ## lado absoluto <-> equipe deste aparelho (0 = a minha). Online, o lado 0 é o de quem criou a partida.
 func _ab(tm: int) -> int:
@@ -282,14 +294,65 @@ func _hold_wait(dt: float) -> void:
 func _tick_wait(dt: float) -> void:
 	_hold_wait(dt)
 	_wait_t += dt
-	if net != null and net.mq != null and bool(net.mq.connected):
+	var on := _conectado()
+	if on:
 		_conn_t += dt
 	if not auth():
+		_espera_outro(on)
 		return
 	if _conn_t >= ESPERA_MIN and (_todos_chegaram() or _wait_t >= ESPERA_MAX):
 		_start_round()
-	elif _wait_t >= ESPERA_MAX + 15.0:
+	elif _wait_t >= SEM_REDE_MAX:
 		_start_round()                       # sem conexão nenhuma: joga assim mesmo (ninguém chega)
+	if state != "wait" and not on:
+		_avisa_sem_rede()
+
+## (online) a conexão da partida está de pé?
+func _conectado() -> bool:
+	if net == null:
+		return false
+	var m = net.get("mq")
+	return m != null and is_instance_valid(m) and bool(m.get("connected"))
+
+## (online, esperando a 1ª rodada, quem roda é outro) antes eu esperava a 1ª rodada dele para sempre: sem conexão (o
+## servidor recusando a entrada) ficava em "Aguardando jogadores 1/2" a partida inteira. Agora:
+##  - SEM_REDE_MAX sem rodada e sem conexão: as rodadas começam aqui, com bots, sem mandar nada (_sozinho). A rede
+##    voltando, sigo quem roda a partida (as rodadas dele valem) ou, se ninguém roda, assumo de vez (contra_net.gd);
+##  - conectado, com quem roda vivo e mandando os bots mas nenhuma rodada em PRESO_MAX: o primeiro da partida que
+##    está aqui assume (quem roda ficou preso; quem sai ou some já é trocado em 4 s pelo _elect)
+func _espera_outro(on: bool) -> void:
+	if net == null or round_n != 0:
+		return
+	if not on:
+		if _wait_t >= SEM_REDE_MAX and net.has_method("joga_sozinho") and bool(net.joga_sozinho()):
+			_sozinho = true
+			_start_round()
+			_avisa_sem_rede()
+	elif _wait_t >= PRESO_MAX and net.has_method("assumir_espera"):
+		net.assumir_espera()                 # virei quem roda: o próximo quadro começa a 1ª rodada
+
+## (contra_net.gd) a rede voltou e outro aparelho roda a partida: as rodadas daqui param e sigo as dele (a próxima
+## mensagem dele vale inteira: cidade, quadrados, rodada e placar)
+func sai_sozinho() -> void:
+	if not _sozinho:
+		return
+	_sozinho = false
+	seguir_outro()
+
+## (contra_net.gd) virei quem roda a partida (sem ninguém rodando, eu assumi de vez): as rodadas continuam daqui, agora
+## para todos. Se eu tinha largado as minhas para seguir outro e nenhuma dele chegou, a contagem volta a ser a minha
+func vira_quem_roda() -> void:
+	_sozinho = false
+	if round_n < 0:
+		round_n = _r_antes
+
+## aviso no meio da tela (uma vez por partida): a 1ª rodada começou sem conexão, com bots
+func _avisa_sem_rede() -> void:
+	if _aviso_rede:
+		return
+	_aviso_rede = true
+	print("CONTRA sem conexão: rodadas aqui (r%d, sozinho=%s)" % [round_n, str(_sozinho)])
+	load("res://scripts/nuvem.gd").aviso(self, "Sem conexão com o servidor")
 
 ## (online) todos da partida já carregaram? (quem saiu de vez não conta)
 func _todos_chegaram() -> bool:
@@ -319,6 +382,8 @@ func espera_info() -> Dictionary:
 func seguir_outro() -> void:
 	if state == "over" or state == "wait":
 		return                               # esperando: a 1ª rodada dele já vale inteira quando chegar
+	if round_n >= 0:
+		_r_antes = round_n
 	round_n = -1
 
 ## arma de quem não tem (bot que morreu ou começou agora): "compra" uma ao acaso
@@ -533,7 +598,7 @@ func _process(dt: float) -> void:
 			_over_t += dt
 			_send_t -= dt
 			if _send_t <= 0.0:
-				_send_t = 0.5
+				_send_t = ENVIO_CS
 				_send_state()
 		return
 	if state == "wait":
@@ -555,7 +620,7 @@ func _process(dt: float) -> void:
 	bots.frozen = state != "fight"
 	_send_t -= dt
 	if _send_t <= 0.0:
-		_send_t = 0.25
+		_send_t = ENVIO_CS
 		_send_state()
 	match state:
 		"prep":

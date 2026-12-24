@@ -67,7 +67,23 @@ var _gid := 0            # número das minhas granadas
 var vigia                # anti-trapaça (vigia_partida.gd): confere o que chega dos outros
 var _q := 0              # número das minhas mensagens assinadas nesta partida
 var _raw := ""           # texto da mensagem que está sendo lida (conferir a assinatura)
-var _st_n := 0           # estados mandados (1 em cada 5 vai assinado)
+var _st_n := 0           # estados mandados
+## estado assinado (prova para a vigia): pelo relógio, no máximo 1 a cada ASSINADO_MS. Antes era 1 em cada 5 estados,
+## e com os estados extras (mudou de pose, atirou) passavam de 5 assinados por segundo, que a fila do limite de envio
+## (mqtt.gd) não pode juntar. "sn" segue de 5 em 5 (vigia_partida.gd _seguidas confere a sequência)
+const ASSINADO_MS := 450
+var _sn := 0
+var _sn_ms := -100000
+## TIROS DENTRO DO ESTADO (0.99.226): cada tiro era uma mensagem ("shot") e a automática somava 10 a 13 por segundo
+## às 10 de posição. O servidor público segura a conexão que manda mais de ~10 por segundo: tudo (posição, acertos,
+## até a resposta do ping) chegava segundos atrasado bem na hora da troca de tiros. Agora os tiros vão no próximo
+## estado ("sh"); cada um segue em todos os estados de TIRO_JANELA ms (3 ou 4 seguidos), para não sumir quando um
+## estado se perde ou é trocado na fila por um mais novo (mqtt.gd), e quem recebe não repete pelo número dele
+const TIRO_JANELA := 350
+var _tiros: Array = []          # [número, ms, origem, ponto, arma, silenciador]
+var _tiro_n := randi() % 1000000
+var _tiro_novo := false
+var _tiro_visto := {}           # id -> maior número de tiro dele já mostrado aqui
 var _chave_t := 0.0      # mandar de novo a minha chave pública (fica guardada no servidor)
 var _banido := false     # este aparelho foi banido nesta partida
 var _pvp := {}           # meus acertos deste quadro em inimigos de verdade: "id\narma" -> [[dano, cabeça], ...]
@@ -123,6 +139,7 @@ func setup(m, info: Dictionary) -> void:
 	vigia = VIGIA.new(self, me, room.sha256_text().substr(0, 10))
 	vigia.on_ban = _on_ban
 	mq = MQTT.new()
+	mq.compartilhar = false                              # conexão própria: a partida tem o limite de envio dela (mqtt.gd TAXA)
 	# a volta das minhas mensagens de bots e de eventos (_rx joga fora a que tem o meu nome): mqtt.gd nem lê o JSON
 	mq.pula_eco = {room + "b": [], room + "e": []}
 	mq.on_message = _rx
@@ -174,10 +191,28 @@ func _ev(d: Dictionary) -> void:
 	if String(d.get("k", "")) in ASSINADOS:
 		_pub_assinado(room + "e", d)
 	else:
+		if diag:
+			_diag(room + "e", d, JSON.stringify(d).length())
 		mq.publish(room + "e", d)
 
+## diagnóstico dos testes (desligado no jogo): o que eu mando, por tipo -> [quantas, bytes]
+var diag := false
+var diag_env := {}
+func _diag(topic: String, d: Dictionary, n: int) -> void:
+	var k := topic.trim_prefix(room)
+	if k == "e":
+		k = "e:" + String(d.get("k", "?"))
+	elif k.begins_with("s/"):
+		k = "s"
+	var v: Array = diag_env.get(k, [0, 0])
+	v[0] = int(v[0]) + 1
+	v[1] = int(v[1]) + n
+	diag_env[k] = v
+
 ## mensagem assinada (assinatura.gd): o número, o relógio e a marca da partida vão dentro do que é assinado
-func _pub_assinado(topic: String, d: Dictionary, retain := false) -> void:
+## tipo: o da fila do limite de envio (mqtt.gd): 0 = sai sempre e na ordem, 1 = o mais novo no tópico troca o que
+## ainda espera (pacote dos bots: só o último importa)
+func _pub_assinado(topic: String, d: Dictionary, retain := false, tipo := 0) -> void:
 	if mq == null:
 		return
 	_q += 1
@@ -185,16 +220,22 @@ func _pub_assinado(topic: String, d: Dictionary, retain := false) -> void:
 	d["_ts"] = _meu_ts()                             # meu relógio (cadência e velocidade pelo relógio de quem mandou)
 	d["_mt"] = vigia.tag if vigia else ""            # marca da partida (mensagem de outra partida não vale)
 	var txt := JSON.stringify(d)
-	if not ASS.assinar(txt, self, &"_sai_assinado", [topic, retain]):
-		mq.publish_text(topic, txt, retain)          # sem assinador (teste sem o Game.init): sai sem assinatura
+	if diag:
+		_diag(topic, d, txt.length() + 240)          # + a assinatura
+	if not ASS.assinar(txt, self, &"_sai_assinado", [topic, retain, tipo]):
+		mq.publish_text(topic, txt, retain, tipo)    # sem assinador (teste sem o Game.init): sai sem assinatura
+		if topic == room + "b":
+			_bots_pend = 0
 
 ## meu relógio nas mensagens assinadas (ms): anda com o relógio do aparelho, começando na hora de verdade da entrada
 func _meu_ts() -> int:
 	return _t0 + Time.get_ticks_msec() - _t0_ms
 
 func _sai_assinado(txt: String, x: Variant) -> void:
+	if String(x[0]) == room + "b":
+		_bots_pend = 0                               # saiu da assinatura (agora mqtt.gd na_fila diz se já foi)
 	if mq:
-		mq.publish_text(String(x[0]), txt, bool(x[1]))
+		mq.publish_text(String(x[0]), txt, bool(x[1]), int(x[2]) if (x as Array).size() > 2 else 0)
 
 ## a vigia tirou alguém da partida (para mim): some daqui como quem saiu; comprovado, a prova vai para a sala
 func _on_ban(pid: String, motivo: String, provas: Array, certeza: bool) -> void:
@@ -319,6 +360,8 @@ func _rx(topic: String, d: Dictionary, raw := "") -> void:
 			_eco_rx(d)                              # o meu estado voltou: tempo da volta (_eco_ms)
 		elif vigia == null or vigia.estado(pid, d, _raw):
 			_peer_state(pid, d)
+			if d.has("sh"):
+				_tiros_rx(pid, d.get("sh"))
 	elif k.begins_with("k/"):
 		var kid := k.substr(2)
 		if vigia and kid != me:
@@ -922,15 +965,24 @@ func _make_peer(pid: String, m: Dictionary) -> Dictionary:
 
 # ---------------- todo quadro ----------------
 var _ap1: Array = []      # tocadores dos jogadores da rede perto (passo 1) neste quadro: andam no fim do _process
+var _sem_rede := false    # a conexão estava caída no quadro anterior
 func _process(dt: float) -> void:
 	_ler_rede()                                     # o que chegou vale já neste quadro (antes: um quadro depois)
 	_pose_grava()                                   # onde eu estive (tiro de quem me via atrasado: _escondido)
 	if mq == null or not mq.connected:
+		_sem_rede = true
 		return
+	if _sem_rede:
+		# a conexão voltou: quem roda os bots tem 4 s para aparecer antes de alguém assumir. Sem isso eu assumia no
+		# primeiro quadro (nenhum pacote dele chegou ainda, ninguém "presente"), com época nova, e tirava os bots de
+		# quem ficou conectado rodando a partida
+		_sem_rede = false
+		_host_seen = maxi(_host_seen, Time.get_ticks_msec())
 	_vigia_t += dt
 	if _vigia_t >= 1.0 and vigia:
 		_vigia_t = 0.0
 		vigia.tick()                                # prova guardada vira banimento quando a chave passa a valer
+		_taxa_sala()
 	_chave_t -= dt
 	if _chave_t <= 0.0:
 		var pem := ASS.chave_publica()
@@ -1182,7 +1234,7 @@ func _mudou() -> bool:
 		return false
 	var pv := _vel_me()
 	var lim := clampf(maxf(pv.length(), _v_env.length()) * MUDOU_PARTE, MUDOU_MIN, MUDOU_V)
-	return _sig_me() != _sig or pv.distance_to(_v_env) > lim     # antes só 2,5 m/s: andando ou mirando, parar não contava
+	return _tiro_novo or _sig_me() != _sig or pv.distance_to(_v_env) > lim     # antes só 2,5 m/s: andando ou mirando, parar não contava
 
 ## velocidade a pé no chão (o que vai em "v"): zero no ar, no veículo, atropelado, pulando muro, morto ou quase parado
 func _vel_me() -> Vector3:
@@ -1319,16 +1371,32 @@ func _send_me() -> void:
 		st["eo"] = _eco_ms                          # minha volta pelo servidor: quem recebe acerta o adiantamento
 	if _st_n % 10 == 0:
 		st["av"] = int(AV_MAX * 1000.0)             # até quanto adianto os bonecos (ms, 1x por segundo): _janela de quem recebe
+	if not _tiros.is_empty():
+		var lim_t := Time.get_ticks_msec() - TIRO_JANELA
+		while not _tiros.is_empty() and int(_tiros[0][1]) < lim_t:
+			_tiros.pop_front()
+		if not _tiros.is_empty():
+			var sh: Array = []
+			for t in _tiros:
+				sh.append([t[0], t[2], t[3], t[4], t[5]])
+			st["sh"] = sh                           # meus tiros dos últimos TIRO_JANELA ms (_tiros_rx de quem recebe)
+	_tiro_novo = false
 	_v_env = pv
 	_sig = _sig_me()
 	_env_ms = Time.get_ticks_msec()
 	_st_n += 1
-	if _st_n % 5 == 0 and vigia:
-		st["sn"] = _st_n                            # número do estado: amostras seguidas (vigia_partida.gd)
+	if vigia and now_ms - _sn_ms >= ASSINADO_MS:
+		_sn_ms = now_ms
+		_sn += 5
+		st["sn"] = _sn                              # número do estado: amostras seguidas (vigia_partida.gd)
 		if now_ms - _nv_ms < 3000:
 			st["nv"] = 1
-		_pub_assinado(room + "s/" + me, st)          # 2x por segundo assinado: vale como prova (vigia_partida.gd)
+		# 2x por segundo assinado: vale como prova (vigia_partida.gd). Na fila do limite de envio (mqtt.gd) a posição mais
+		# nova toma o lugar da que ainda espera, assinada ou não (posição velha acumulando na fila atrasa tudo)
+		_pub_assinado(room + "s/" + me, st, false, 1)
 	else:
+		if diag:
+			_diag(room + "s/" + me, st, JSON.stringify(st).length())
 		mq.publish(room + "s/" + me, st)
 
 # ---------------- tiros dos parceiros (o gun chama como na Vila) ----------------
@@ -1839,10 +1907,35 @@ func _pvp_aplica(d: Dictionary) -> void:
 		player.hurt(float(it[0]), bool(it[1]))
 
 func shot(o: Vector3, p: Vector3, w: String, sil := false) -> void:
-	var d := {"k": "shot", "o": _v3(o), "p": _v3(p), "w": w}
-	if sil:
-		d["s"] = 1                                       # silenciador: os outros ouvem baixo e só marcam bem perto
-	_ev(d)
+	_tiro_n += 1
+	_tiros.append([_tiro_n, Time.get_ticks_msec(), _v3(o), _v3(p), w, 1 if sil else 0])   # vai no próximo estado
+	_tiro_novo = true                                    # o estado sai já (_mudou), sem esperar a vez
+
+## tiros que chegaram dentro do estado de alguém ("sh": [[número, origem, ponto, arma, silenciador], ...])
+func _tiros_rx(pid: String, sh) -> void:
+	if not (sh is Array) or gun == null:
+		return
+	var visto := int(_tiro_visto.get(pid, -1))
+	var maior := visto
+	for t in sh:
+		if not (t is Array) or (t as Array).size() < 5 or not (t[1] is Array) or not (t[2] is Array):
+			continue
+		var o: Array = t[1]
+		var q: Array = t[2]
+		if o.size() < 3 or q.size() < 3:
+			continue
+		var n := int(_num(t[0], -1.0))
+		if visto >= 0 and n <= visto and visto - n < 5000:
+			continue                                     # já mostrado (o mesmo tiro vem em 3 ou 4 estados)
+		maior = n if maior < 0 or n > maior or maior - n >= 5000 else maior   # longe demais: ele voltou para a partida
+		var so := Vector3(_num(o[0], 0.0), _num(o[1], 0.0), _num(o[2], 0.0))
+		var sil := int(_num(t[4], 0.0)) == 1
+		gun._tracer(so, Vector3(_num(q[0], 0.0), _num(q[1], 0.0), _num(q[2], 0.0)))
+		gun.remote_shot_sound(so, String(t[3]), sil, "R:" + pid, is_foe(pid))
+		if bots and bots.has_method("ouvir_tiro"):
+			bots.ouvir_tiro(so, sil, "R:" + pid)
+	if maior >= 0:
+		_tiro_visto[pid] = maior
 
 # ---------------- granadas (gun.gd / nade.gd) ----------------
 ## joguei uma granada: os outros veem a mesma saindo da minha mão; volta o número dela
@@ -1998,6 +2091,16 @@ func _pk_rx(d: Dictionary, from: String) -> bool:
 func count() -> int:
 	return 1 + peers.size()
 
+## quanto eu mando por segundo (mqtt.gd taxa): cada um recebe a mensagem de todos da sala (a própria volta junto), e o
+## servidor público, sobrecarregado, atrasa e perde quando chega muita coisa em cada um (medido no GitHub: sala de 2
+## mandando 8/s cada chegou com até 4 s de atraso; de 3 mandando 6/s cada, metade se perdeu). Sozinho ou em 2: 6/s;
+## 3: 4/s; 4 ou mais: 3/s. O que não cabe espera na fila de mqtt.gd, onde a posição nova toma o lugar da velha e os
+## avisos (acertos, abates) saem todos, na ordem
+func _taxa_sala() -> void:
+	if mq == null:
+		return
+	mq.taxa = clampf(12.0 / float(maxi(1, count())), 3.0, 6.0)
+
 func leave() -> void:
 	if mq:
 		if mq.connected:
@@ -2019,8 +2122,14 @@ func _exit_tree() -> void:
 	_pre_bon.clear()
 
 # ---------------- quem roda os bots ----------------
+var _bots_pend := 0         # pacotes dos bots ainda na assinatura (assinatura.gd) ou na fila de envio (mqtt.gd)
+var _bots_pend_ms := 0
 func _publish_bots() -> void:
-	var s: Dictionary = bots.snapshot(_anims, _shots)
+	# o anterior ainda não saiu: espera ele sair (o pacote só leva os bots que mudaram desde o último, então nenhum
+	# pode ser trocado por um mais novo na fila sem perder mudanças). Sem notícia em 3 s, manda assim mesmo
+	if mq and (_bots_pend > 0 or mq.na_fila(room + "b")) and Time.get_ticks_msec() - _bots_pend_ms < 3000:
+		return
+	var s: Dictionary = bots.snapshot(_anims, _shots, _olhos())
 	s["h"] = me
 	s["ep"] = epoch
 	var zr := _zona_rodada()
@@ -2029,8 +2138,27 @@ func _publish_bots() -> void:
 		s["zt"] = snappedf(float(zn.t), 0.01)          # relógio da zona: os outros seguem este (_zona_acerta)
 		if zr > 0:
 			s["zr"] = zr
-	_pub_assinado(room + "b", s)                       # só quem roda os bots assina o pacote deles
+	_bots_pend = 1
+	_bots_pend_ms = Time.get_ticks_msec()
+	_pub_assinado(room + "b", s, false, 1)             # só quem roda os bots assina o pacote deles
 	_shots.clear()
+
+## onde estão os jogadores de verdade que veem os bots que eu rodo (bots.snapshot manda mais vezes os de perto deles);
+## eu também, quando algum parceiro morreu (ele pode estar me assistindo)
+func _olhos() -> Array:
+	var out: Array = []
+	var assiste := false
+	for dd in [peers, get("foes")]:
+		if dd is Dictionary:
+			for pid in dd:
+				var e = (dd as Dictionary)[pid]
+				if e is Dictionary and e.get("tpos") is Vector3:
+					out.append(e.tpos)
+					if bool(e.get("dead", false)):
+						assiste = true
+	if assiste and player:
+		out.append(player.global_position)
+	return out
 
 ## relógio da zona: todos seguem o de quem roda os bots ("zt" no pacote deles, com a idade do pacote somada; zone.gd
 ## acerta). Antes cada celular contava o seu, e a zona e a zona vermelha (que sai do mesmo relógio, bombardeio.gd)

@@ -2127,5 +2127,15 @@
 	"Último online: %dh atrás": "Last online: %dh ago",
 	"Último online: agora há pouco": "Last online: just now",
 	"Último online: mais de um ano atrás": "Last online: over a year ago",
-	"— Equipe DEADZONE": "— The DEADZONE Team"
+	"— Equipe DEADZONE": "— The DEADZONE Team",
+	"Entrando na equipe de %s...": "Joining %s's team...",
+	"%s só aceita convites de amigos": "%s only accepts invites from friends",
+	"A equipe de %s está cheia": "%s's team is full",
+	"A equipe de %s não existe mais": "%s's team no longer exists",
+	"%s desfez a equipe": "%s disbanded the team",
+	"Você saiu da equipe de %s": "You left %s's team",
+	"A equipe de %s foi desfeita": "%s's team was disbanded",
+	"%s saiu da equipe": "%s left the team",
+	"Não foi possível entrar na equipe de %s. Peça um novo convite.": "Couldn't join %s's team. Ask for a new invite.",
+	"RECEBIDO": "RECEIVED"
 }

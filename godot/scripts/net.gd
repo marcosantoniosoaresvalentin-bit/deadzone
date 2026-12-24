@@ -1,5 +1,6 @@
 ## VILA DE TREINO ONLINE: todo mundo que estiver na Vila se encontra e se vê (e troca tiro).
-##  - conexão pelo servidor público MQTT (o mesmo tipo de servidor das salas do jogo antigo), por WebSocket;
+##  - conexão: mqtt.gd com conexão própria (o estado 10x por segundo tem o limite de envio dela, sem atrasar amigos e
+##    convites na conexão única do celular);
 ##  - cada jogador manda posição, giro do corpo, animação, postura e arma 10 vezes por segundo;
 ##  - os outros aparecem com o mesmo personagem e as mesmas animações, sem nome em cima da cabeça (na Vila todo mundo
 ##    é inimigo; nome em cima da cabeça só de parceiro, como no Battle Royale e no Contra Squad);
@@ -9,29 +10,40 @@
 ##  - granada: quem joga avisa (saiu da mão, estourou onde); a mesma granada voa e estoura aqui também, e o
 ##    dano/cegueira/fogo no meu jogador é contado aqui (quem jogou fica com o abate).
 ## Nenhum dado pessoal: só o nome do jogador no jogo e um número sorteado a cada entrada.
+##
+## CONEXÃO (0.99.226): antes a Vila abria uma conexão só dela a cada entrada (por cima da do saguão), sempre pelo nome
+## do servidor: no 4G com IPv6 a tentativa ficava pendurada para sempre (o servidor não atende IPv6), o servidor
+## público deixava sem resposta metade das entradas novas (e a tentativa fechada por falta de resposta podia ficar
+## "fechando" sem fim, sem tentar de novo) e uma conexão morta sem aviso (trocou de Wi-Fi para 4G) continuava
+## "aberta" sem passar nada, sem ninguém perceber. Cada um ficava sozinho na Vila com o contador em 1.
+## Agora a Vila usa mqtt.gd (pelo IPv4, entrada sem resposta tentada de novo, conexão morta trocada sozinha, limite
+## de envio do servidor público respeitado): a cada entrada da conexão assina de novo e manda o estado na hora. Quem some sem o "tchau" (conexão
+## caiu, jogo fechou) sai da lista quando o estado dele para de chegar (SUMIU_MS); voltou, aparece de novo.
+## Tópicos e mensagens iguais aos de antes (quem ainda está na versão anterior se encontra com quem está nesta).
 extends Node3D
 
 const TOPIC := "dz3d/g1/trn/"
-const URL := "wss://broker.hivemq.com:8884/mqtt"   # o mesmo servidor de mensagens do resto do jogo (mqtt.gd)
 const DZModels = preload("res://scripts/models.gd")
 const LG := preload("res://scripts/lang.gd")
 const RA = preload("res://scripts/remote_arms.gd")
 const MQTT := preload("res://scripts/mqtt.gd")
+const SUMIU_MS := 5000      # estado dele sem chegar há 5 s: sai da lista (caiu ou fechou o jogo sem o "tchau")
+const CALADOS_MS := 2500    # todos os outros calados há 2,5 s de uma vez: confere já se a MINHA conexão vive
+const CONFERE_MS := 10000   # (no máximo uma conferida a cada 10 s)
 
 var player
 var gun
 var room := "vila"
 var id := ""
 var kills := 0
-var ws := WebSocketPeer.new()
-var connected := false
-var _buf := PackedByteArray()
+var mq: Node = null         # conexão da Vila (mqtt.gd)
+## conectado agora
+var connected: bool:
+	get:
+		return is_instance_valid(mq) and bool(mq.connected)
 var _send_t := 0.0
-var _ping_t := 0.0
-var _retry := 0.0
-var _con_ms := 0            # quando começou a tentativa atual (mqtt.gd CON_MAX)
-var _open_ms := 0           # quando o WebSocket abriu (esperando o servidor aceitar a entrada)
-var _hello_ok := false      # já pedi a entrada nesta conexão (uma vez só por conexão)
+var _rx_ms := 0             # quando chegou o último estado de outro jogador
+var _conf_ms := 0           # quando conferi a conexão pela última vez
 var peers := {}             # id -> {n, model, ap, tag, pos, tpos, rot, trot, anim, last, dead, hp, wpn, hand, aim, pt}
 var _gid := 0               # número das minhas granadas
 var on_killed: Callable     # HUD: aviso de abate
@@ -42,115 +54,37 @@ func setup(p, g) -> void:
 	var c := "abcdefghijklmnopqrstuvwxyz0123456789"
 	for i in 10:
 		id += c[randi() % c.length()]
-	_connect()
-
-func _url() -> String:
-	for a in Game.args():
-		if a.begins_with("--broker="):
-			return a.substr(9)
-	return URL
-
-func _connect() -> void:
-	ws = WebSocketPeer.new()
-	ws.supported_protocols = PackedStringArray(["mqtt"])
-	_con_ms = Time.get_ticks_msec()
-	_hello_ok = false
-	ws.connect_to_url(_url())
-	connected = false
-	_buf.clear()
+	mq = MQTT.new()
+	mq.name = "MqVila"
+	mq.compartilhar = false                     # conexão própria: estado 10x por segundo + tiros têm o limite de envio dela
+	var eu := TOPIC + room + "/"
+	# a volta do que eu mesmo mando (estado 10 vezes por segundo, tiros e granadas) nem é lida (mqtt.gd pula_eco)
+	mq.pula_eco = {eu + "s/" + id: [], eu + "f/" + id: [], eu + "g/" + id: []}
+	mq.on_message = _msg
+	mq.on_connected = _entrou
+	add_child(mq)
+	mq.start("dzg_" + id)      # conexão própria com nome sorteado a cada entrada (duas Vilas nunca derrubam uma à outra)
 
 func count() -> int:
 	return 1 + peers.size()
 
-# ---------------- MQTT (o mínimo: conectar, assinar, publicar, ping) ----------------
-static func _varlen(n: int) -> PackedByteArray:
-	var out := PackedByteArray()
-	while true:
-		var b := n % 128
-		n = n / 128
-		if n > 0:
-			b |= 128
-		out.append(b)
-		if n == 0:
-			break
-	return out
+# ---------------- conexão (mqtt.gd) ----------------
+## a conexão entrou (também a cada reconexão, e logo ao chegar se ela já estava de pé): a conexão nova começa sem
+## nada assinado, então assina tudo de novo e manda o meu estado já (quem está na Vila me vê na hora)
+func _entrou() -> void:
+	if not is_instance_valid(mq):
+		return
+	mq.subscribe_many([TOPIC + room + "/s/+", TOPIC + room + "/f/+", TOPIC + room + "/g/+", TOPIC + "h/" + id,
+		TOPIC + "k/" + id])
+	_send_t = 1.0
 
-static func _str(s: String) -> PackedByteArray:
-	var u := s.to_utf8_buffer()
-	var out := PackedByteArray([u.size() >> 8, u.size() & 255])
-	out.append_array(u)
-	return out
-
-func _packet(head: int, body: PackedByteArray) -> void:
-	var p := PackedByteArray([head])
-	p.append_array(_varlen(body.size()))
-	p.append_array(body)
-	ws.send(p, WebSocketPeer.WRITE_MODE_BINARY)
-
-func _mqtt_connect() -> void:
-	var b := _str("MQTT")
-	b.append_array(PackedByteArray([4, 2, 0, 30]))
-	b.append_array(_str("dzg_" + id))
-	_packet(0x10, b)
-
-func _subscribe(topic: String) -> void:
-	var b := PackedByteArray([0, 1])
-	b.append_array(_str(topic))
-	b.append(0)
-	_packet(0x82, b)
+func _msg(topic: String, data: Dictionary) -> void:
+	if topic.begins_with(TOPIC):
+		_rx(topic.substr(TOPIC.length()), data)
 
 func _pub(topic: String, msg: Dictionary) -> void:
-	if not connected:
-		return
-	var b := _str(TOPIC + topic)
-	b.append_array(JSON.stringify(msg).to_utf8_buffer())
-	_packet(0x30, b)
-
-func _read() -> void:
-	while ws.get_available_packet_count() > 0:
-		_buf.append_array(ws.get_packet())
-	var at := 0                            # começo da próxima mensagem: o que já foi lido sai do buffer uma vez só, no fim
-	while _buf.size() - at >= 2:
-		var mult := 1
-		var len := 0
-		var i := at + 1
-		var ok := false
-		while i < _buf.size() and i < at + 5:
-			var b := _buf[i]
-			len += (b & 127) * mult
-			mult *= 128
-			i += 1
-			if b & 128 == 0:
-				ok = true
-				break
-		if not ok or _buf.size() < i + len:
-			break
-		var head := _buf[at]
-		var body := _buf.slice(i, i + len)
-		at = i + len
-		var kind := head >> 4
-		if kind == 2:                      # CONNACK
-			if body.size() >= 2 and body[1] != 0:
-				_buf = _buf.slice(at)
-				ws.close()                     # recusado: fecha e tenta de novo depois
-				return
-			connected = true
-			_subscribe(TOPIC + room + "/s/+")
-			_subscribe(TOPIC + room + "/f/+")
-			_subscribe(TOPIC + room + "/g/+")
-			_subscribe(TOPIC + "h/" + id)
-			_subscribe(TOPIC + "k/" + id)
-		elif kind == 3 and body.size() >= 2:    # PUBLISH (sempre traz os 2 bytes do tópico; torta não trava a leitura)
-			var tl := (body[0] << 8) | body[1]
-			var topic := body.slice(2, 2 + tl).get_string_from_utf8()
-			var off := 2 + tl
-			if (head >> 1) & 3 > 0:
-				off += 2
-			var data = JSON.parse_string(body.slice(off).get_string_from_utf8())
-			if data is Dictionary and topic.begins_with(TOPIC):
-				_rx(topic.substr(TOPIC.length()), data)
-	if at > 0:
-		_buf = _buf.slice(at)              # (antes cortava o resto do buffer a cada mensagem: lento depois de um soluço da rede)
+	if connected:
+		mq.publish(TOPIC + topic, msg)
 
 # ---------------- mensagens ----------------
 func _rx(k: String, m: Dictionary) -> void:
@@ -162,6 +96,7 @@ func _rx(k: String, m: Dictionary) -> void:
 		if m.get("bye", false):
 			_drop(pid)
 			return
+		_rx_ms = Time.get_ticks_msec()
 		var e: Dictionary = peers.get(pid, {})
 		if e.is_empty():
 			e = _make_peer(pid, m)
@@ -328,32 +263,9 @@ func nade_hit(from: String, dmg: float, fire: bool, at: Vector3) -> void:
 
 # ---------------- todo quadro ----------------
 func _process(dt: float) -> void:
-	ws.poll()
-	var st := ws.get_ready_state()
-	if st == WebSocketPeer.STATE_OPEN:
-		if not _hello_ok:
-			_mqtt_connect()                 # o pedido de entrada vai uma vez só por conexão
-			_hello_ok = true
-			_open_ms = Time.get_ticks_msec()
-		_read()
-		if not connected and Time.get_ticks_msec() - _open_ms > MQTT.ACK_MAX:
-			ws.close()                      # aberto mas sem resposta da entrada: começa de novo
-	elif st == WebSocketPeer.STATE_CONNECTING:
-		if Time.get_ticks_msec() - _con_ms > MQTT.CON_MAX:
-			_connect()                      # sem resposta: tenta de novo
-	elif st == WebSocketPeer.STATE_CLOSED:
-		connected = false
-		_hello_ok = false
-		_retry -= dt
-		if _retry <= -3.0:
-			_retry = 0.0
-			_connect()
-	_retry -= dt
+	if connected:
+		mq.ler()                            # o que chegou vale já neste quadro (antes de mexer nos bonecos)
 	if connected and player:
-		_ping_t += dt
-		if _ping_t > 20.0:
-			_ping_t = 0.0
-			_packet(0xC0, PackedByteArray())
 		_send_t += dt
 		if _send_t >= 0.1:
 			_send_t = 0.0
@@ -373,11 +285,16 @@ func _process(dt: float) -> void:
 			if absf(float(player.lean)) > 0.02:
 				msg["ln"] = snappedf(float(player.lean), 0.05)    # inclinado para o lado (inclinar.gd)
 			_pub(room + "/s/" + id, msg)
-	# os outros: andam suave até a última posição recebida
 	var now := Time.get_ticks_msec()
+	# todos os outros calados ao mesmo tempo: pode ser a MINHA conexão que morreu sem aviso (o celular trocou de rede);
+	# a conexão confere já (ping com resposta curta) em vez de esperar o ping normal, e troca por outra se morreu
+	if connected and not peers.is_empty() and now - _rx_ms > CALADOS_MS and now - _conf_ms > CONFERE_MS:
+		_conf_ms = now
+		mq.conferir()
+	# os outros: andam suave até a última posição recebida
 	for pid in peers.keys():
 		var e: Dictionary = peers[pid]
-		if now - int(e.last) > 5000:
+		if now - int(e.last) > SUMIU_MS:
 			_drop(pid)
 			continue
 		e.pos = (e.pos as Vector3).lerp(e.tpos, minf(1.0, dt * 10.0))
@@ -392,11 +309,19 @@ func _process(dt: float) -> void:
 		hand.visible = hand.mesh != null and not e.dead
 		RA.place(e, dt, hand.visible)
 
+## saí da Vila (porta para o Campo, saiu do jogo): o "tchau" tira o meu boneco dos outros na hora (sai antes do
+## fim da conexão, mqtt.gd close)
 func leave() -> void:
-	if connected:
-		_pub(room + "/s/" + id, {"bye": true})
-		ws.poll()
+	if mq == null:
+		return
+	if is_instance_valid(mq):
+		if mq.connected:
+			mq.publish(TOPIC + room + "/s/" + id, {"bye": true})
+		mq.on_connected = Callable()
+		mq.on_message = Callable()
+		mq.close()
+		mq.queue_free()
+	mq = null
 
 func _exit_tree() -> void:
 	leave()
-	ws.close()

@@ -10,8 +10,11 @@
 ##    trocar/pronto/microfone se repetem (por pouco tempo) até o estado mostrar;
 ##  - quem fica 8 s sem mandar nada sai da sala; o membro que fica 8 s sem estado do dono dá a sala por fechada
 ##    (e quem o dono tirou por engano pede para voltar sozinho, sem a tela perceber);
-##  - o começo vai 3 vezes (0 s, 0,4 s, 0,8 s) e também dentro do estado; cada um usa só o primeiro, já limpo
-##    (o mesmo dicionário em todos os aparelhos).
+##  - o começo vai RETIDO (quem conecta ou assina de novo ainda recebe), de novo a cada 0,5 s por INI_MS e também
+##    dentro do estado; cada um usa só o primeiro, já limpo (o mesmo dicionário em todos os aparelhos). Antes ia só 3
+##    vezes em 0,8 s e o dono saía para a partida em 2 s: o membro que travou 1,5 s perdia tudo, via "O dono fechou a
+##    sala" e o dono ficava em "Aguardando jogadores 1/2". No fim das repetições o retido é apagado (e o dono apaga
+##    também ao criar a sala: um começo velho com o mesmo código nunca começa outra sala).
 ## Tópicos: dz3d/g1/salas/b<build>/lista/<id> e .../r/<id>/ est | pede/<pid> | resp/<pid> | ini | voz/<pid>.
 ## Tudo que chega da rede é conferido (tipo, tamanho, letras): mensagem estragada é ignorada, nunca derruba o jogo.
 ## Sem dado pessoal: ID do jogo, nome do jogo, foto, nível e microfone ligado.
@@ -29,6 +32,8 @@ const SUMIU := 8000             # ms sem notícia: o dono tira o membro / o memb
 const ENTRAR_MAX := 7.0         # s (conectado) esperando o dono aceitar o pedido de entrar
 const SEM_REDE_MAX := 10.0      # s sem conseguir conectar para entrar
 const PEND_MS := 4000           # trocar/pronto/microfone: repete por até 4 s enquanto o estado não mostra
+const INI_MS := 10000           # dono: o começo se repete por 10 s (a cada INI_DT s) e fica retido até o fim disso
+const INI_DT := 0.5
 const MOTIVOS := ["senha", "cheia", "jogo", "expulso", "fechada"]
 
 signal mudou                             # estado da sala mudou (redesenhar)
@@ -68,6 +73,7 @@ var _ini := {}                  # dono: o começo mandado (vai também dentro do
 var _ini_ms := 0
 var _ini_ate := 0               # ms até o fim das repetições do começo (o MQTT não pode fechar antes)
 var _comecou_ja := false
+var _reassinou := false         # membro: já assinou o começo de novo nesta falta de estado do dono
 var _listando := false
 var _lista_ts := {}             # id -> maior "ts" já visto (anúncio retido velho que volta não revive)
 var _lista_ms := {}             # id -> ms (relógio local) da última notícia fresca
@@ -219,16 +225,19 @@ func iniciar() -> String:
 	_ini = {"host": eu, "m": m, "side": side, "seed": randi() % 1000000, "t0": _unix() + 3, "tab": "sq",
 		"team": modo, "fill": false, "b": _build(), "sala": {"id": _id, "nome": String(sala["nome"]), "modo": modo}}
 	sala["st"] = "jogo"
-	_muda(true)                                  # o estado já leva o começo (quem perder as 3 cópias pega nele)
+	_ini_ms = Time.get_ticks_msec()
+	_ini_ate = _ini_ms + INI_MS
+	_muda(true)                                  # o estado já leva o começo (quem perder as cópias pega nele)
 	var t := _P + "ini"
-	mq.publish(t, _ini)
+	mq.publish(t, _ini, true)                    # retido: quem conectar (ou assinar) de novo ainda recebe
 	var tr := Engine.get_main_loop() as SceneTree
 	if tr != null:
-		# as repetições ficam com o MQTT (que vive na raiz): saem mesmo se a tela fechar esta sala logo
-		tr.create_timer(0.4).timeout.connect(mq.publish.bind(t, _ini, false))
-		tr.create_timer(0.8).timeout.connect(mq.publish.bind(t, _ini, false))
-	_ini_ms = Time.get_ticks_msec()
-	_ini_ate = _ini_ms + 900
+		# as repetições ficam com o MQTT (que vive na raiz e só fecha em _ini_ate): saem mesmo depois que a tela fecha
+		# esta sala e o dono vai para a partida. No fim, o retido é apagado
+		var n := int(float(INI_MS) / 1000.0 / INI_DT)
+		for i in range(1, n):
+			tr.create_timer(INI_DT * float(i)).timeout.connect(mq.publish.bind(t, _ini, false))
+		tr.create_timer(float(INI_MS) / 1000.0 - 0.1).timeout.connect(mq.publish.bind(t, {}, true))
 	return ""
 
 ## dono: tira o jogador da sala (ele não entra de novo nesta sala)
@@ -386,6 +395,8 @@ func _ao_conectar() -> void:
 	if _listando:
 		mq.subscribe(_R() + "lista/+")
 	if _id != "":
+		if dono and _ini_ms == 0 and String(sala.get("st", "")) == "espera":
+			mq.publish(_P + "ini", {}, true)     # começo retido velho com este código (sala antiga que caiu): apaga
 		_assina_sala()
 		if dono:
 			_manda_estado()
@@ -713,6 +724,7 @@ func _comeca_pedido(fase: String) -> void:
 	_espera_s = 0.0
 	_sem_rede_s = 0.0
 	_entrar_t = 0.0
+	_reassinou = false
 	_pend.clear()
 	if fase == "entrando":
 		_dono_id = ""
@@ -758,6 +770,7 @@ func _estado(d: Dictionary) -> void:
 	var seq: int = s["seq"]
 	_dono_id = dn
 	_visto_ms = Time.get_ticks_msec()
+	_reassinou = false
 	if seq < _seq:
 		return                                   # chegou fora de ordem
 	_seq = seq
@@ -854,8 +867,8 @@ func _comeca(d) -> void:
 	if info.is_empty() or String(info["sala"]["id"]) != _id:
 		return
 	if dono:
-		if String(info["host"]) != eu:
-			return
+		if String(info["host"]) != eu or _ini_ms == 0:
+			return                               # (só o começo que eu mandei nesta sala; um retido velho não vale)
 	elif String(info["host"]) != _dono_id or not (info["m"] as Array).has(eu):
 		return
 	_comecou_ja = true
@@ -978,6 +991,11 @@ func _process(dt: float) -> void:
 					_fechou(m if m == "sem_rede" else "fechada")
 				return
 	if _fase == "dentro" or _fase == "reentrando":
+		if _fase == "dentro" and on and not _reassinou and agora - _visto_ms > SUMIU - 3000:
+			# o dono sumiu: pode ter começado e ido para a partida enquanto a minha internet travava. Assinar de novo
+			# faz o servidor mandar outra vez o começo retido (se ainda estiver lá, começo como os outros)
+			_reassinou = true
+			mq.subscribe(_P + "ini")
 		if agora - _visto_ms > SUMIU:
 			_fechou("fechada" if on else "sem_rede")
 			return

@@ -61,6 +61,7 @@ func _ready() -> void:
 	_content.size = Vector2(_vs.x - 328 - 22, _vs.y - 96 - 14)
 	root.add_child(_content)
 	_open(tab)
+	soc.atualizar()           # abriu a tela: pede de novo ao servidor o "online" e o cartão de todos
 	root.modulate.a = 0.0
 	create_tween().tween_property(root, "modulate:a", 1.0, 0.15)
 
@@ -192,6 +193,8 @@ func _open(k: String) -> void:
 		y = 68.0
 	if k == "adicionar":
 		soc.dir_open()
+	else:
+		soc.dir_close()           # fora da busca não precisa do cartão de todo mundo
 	var panel := DZUI.panel(_content, Vector2(0, y), Vector2(W, H - y - 84), Color(0.025, 0.03, 0.04, 0.9), 2, Color(1, 1, 1, 0.08))
 	var sc := ScrollContainer.new()
 	sc.position = Vector2(0, 6)
@@ -470,7 +473,8 @@ func _btns_invite(id: String) -> Array:
 	if soc.members().has(id):
 		return [["NA EQUIPE", "check", "off", Callable()]]
 	if Time.get_ticks_msec() - int(_sent_inv.get(id, -100000)) < 30000:
-		return [["ENVIADO", "check", "off", Callable()]]
+		# RECEBIDO: o convite chegou no celular dele (ele avisa); ENVIADO: saiu daqui
+		return [["RECEBIDO" if soc.convite_estado(id) == 2 else "ENVIADO", "check", "off", Callable()]]
 	var can: bool = st == 1 and soc.is_leader() and soc.members().size() < soc.MAX_TEAM
 	if not can:
 		return [["CONVIDAR", "user_add", "off", Callable()]]
@@ -731,6 +735,8 @@ func _process(dt: float) -> void:
 
 func close() -> void:
 	set_process(false)
+	if soc:
+		soc.dir_close()
 	if lobby and is_instance_valid(lobby):
 		lobby.ui.visible = true
 		if lobby.social and lobby.social.layer:

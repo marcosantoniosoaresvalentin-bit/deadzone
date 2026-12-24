@@ -22,7 +22,8 @@ const MQTT := preload("res://scripts/mqtt.gd")
 
 const RATE := 16000
 const BLOCO := 320             # 20 ms: o detector de voz olha bloco a bloco
-const PACOTE := 1280           # 80 ms por pacote (12,5 mensagens por segundo: o servidor público aguenta)
+const PACOTE := 2240           # 140 ms por pacote (~7 por segundo): o servidor público segura a conexão que passa de ~10
+                               # por segundo e com 80 ms (12,5 por segundo) a voz chegava segundos atrasada
 const PRE := 1600              # guarda 100 ms antes do começo da fala (não come a 1ª sílaba)
 const CAUDA := 20              # 400 ms de silêncio antes de parar de mandar
 const MAX_AMOSTRAS := 3200     # maior pacote aceito (200 ms)
@@ -178,7 +179,6 @@ var _pico := 0.0
 var _eco_ate := 0
 var _prox_nivel := 0
 var _prox_regra := 0
-const ESPERA_MAX := 20000       # ms: a voz espera a rede da partida no máximo isso (ligar com espera_ms)
 var _conectar_em := 0           # ms (relógio do jogo) em que a conexão da voz pode abrir; 0 = não está esperando
 var _espera_ini := 0
 var _rede_ok := Callable()      # a rede da partida já conectou?
@@ -189,9 +189,9 @@ func _ready() -> void:
 	_hp_z = PackedFloat32Array([0, 0, 0, 0])
 
 ## liga na partida: P (prefixo dos tópicos), o meu id e quem diz o lado (equipe) de cada jogador.
-## espera_ms > 0: a conexão da voz só abre depois desse tempo E da rede da partida conectar (rede_ok), no máximo
-## ESPERA_MAX: no começo da partida o celular não abre duas conexões no mesmo instante (o servidor público recusa
-## conexões demais de uma vez, e a rede do jogo é a que importa). Botões, microfone e lista já funcionam na espera
+## espera_ms > 0: a conexão da voz só abre depois desse tempo E da rede da partida conectar (rede_ok): no começo da
+## partida o celular não abre duas conexões no mesmo instante (o servidor público recusa conexões demais de uma vez, e
+## a rede do jogo é a que importa). Botões, microfone e lista já funcionam na espera
 func ligar(prefixo: String, eu: String, lado_de: Callable, espera_ms := 0, rede_ok := Callable()) -> void:
 	_fechar_rede()
 	_pref = prefixo
@@ -208,14 +208,16 @@ func ligar(prefixo: String, eu: String, lado_de: Callable, espera_ms := 0, rede_
 		return
 	_conectar()
 
-## chegou a hora da conexão que esperava (_process)?
+## chegou a hora da conexão que esperava (_process)? Com a rede da partida caída continua esperando: antes abria
+## depois de 20 s assim mesmo, mais uma conexão tentando entrar enquanto o servidor recusava a da partida (e a voz sem
+## a partida não serve). A da partida entrando, a da voz abre logo depois
 func _ver_espera(agora: int) -> void:
 	if agora < _conectar_em:
 		return
 	var ok := true
 	if _rede_ok.is_valid():
 		ok = bool(_rede_ok.call())
-	if ok or agora - _espera_ini > ESPERA_MAX:
+	if ok:
 		_conectar()
 
 ## abre a conexão da voz
@@ -225,6 +227,8 @@ func _conectar() -> void:
 	if _pref == "" or _eu == "" or is_instance_valid(_mq):
 		return
 	var mq: Node = MQTT.new()
+	mq.set("compartilhar", false)              # conexão própria (o limite de envio de mqtt.gd vale por conexão)
+	mq.set("tipo_envio", 2)                    # pacote que esperou demais na fila do limite é jogado fora (voz atrasada não serve)
 	mq.set("on_message", _ao_msg)
 	mq.set("on_connected", _ao_conectar)
 	add_child(mq)

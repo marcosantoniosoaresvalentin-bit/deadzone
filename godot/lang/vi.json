@@ -2127,5 +2127,15 @@
 	"Último online: %dh atrás": "Trực tuyến lần cuối: %d giờ trước",
 	"Último online: agora há pouco": "Trực tuyến lần cuối: vừa xong",
 	"Último online: mais de um ano atrás": "Trực tuyến lần cuối: hơn một năm trước",
-	"— Equipe DEADZONE": "— Đội ngũ DEADZONE"
+	"— Equipe DEADZONE": "— Đội ngũ DEADZONE",
+	"Entrando na equipe de %s...": "Đang vào đội của %s...",
+	"%s só aceita convites de amigos": "%s chỉ nhận lời mời từ bạn bè",
+	"A equipe de %s está cheia": "Đội của %s đã đầy",
+	"A equipe de %s não existe mais": "Đội của %s không còn nữa",
+	"%s desfez a equipe": "%s đã giải tán đội",
+	"Você saiu da equipe de %s": "Bạn đã rời đội của %s",
+	"A equipe de %s foi desfeita": "Đội của %s đã bị giải tán",
+	"%s saiu da equipe": "%s đã rời đội",
+	"Não foi possível entrar na equipe de %s. Peça um novo convite.": "Không thể vào đội của %s. Hãy xin lời mời mới.",
+	"RECEBIDO": "ĐÃ NHẬN"
 }

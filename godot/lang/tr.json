@@ -2127,5 +2127,15 @@
 	"Último online: %dh atrás": "Son görülme: %d sa önce",
 	"Último online: agora há pouco": "Son görülme: az önce",
 	"Último online: mais de um ano atrás": "Son görülme: bir yıldan uzun süre önce",
-	"— Equipe DEADZONE": "— DEADZONE Ekibi"
+	"— Equipe DEADZONE": "— DEADZONE Ekibi",
+	"Entrando na equipe de %s...": "%s takımına katılınıyor...",
+	"%s só aceita convites de amigos": "%s yalnızca arkadaşlarından davet kabul ediyor",
+	"A equipe de %s está cheia": "%s takımı dolu",
+	"A equipe de %s não existe mais": "%s takımı artık yok",
+	"%s desfez a equipe": "%s takımı dağıttı",
+	"Você saiu da equipe de %s": "%s takımından ayrıldın",
+	"A equipe de %s foi desfeita": "%s takımı dağıtıldı",
+	"%s saiu da equipe": "%s takımdan ayrıldı",
+	"Não foi possível entrar na equipe de %s. Peça um novo convite.": "%s takımına katılınamadı. Yeni bir davet iste.",
+	"RECEBIDO": "ALINDI"
 }

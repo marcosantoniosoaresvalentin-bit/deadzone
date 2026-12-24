@@ -38,6 +38,38 @@ var go_cb: Callable      # o dono começou a partida (dados da partida)
 var _go_last := ""       # última partida avisada pelo dono (o aviso vem repetido: vale só uma vez)
 var _sub := {}
 var _join_t := -100000   # quando entrei na equipe (a lista antiga guardada no servidor ainda não tem meu nome)
+## EQUIPE QUE SE ACERTA SOZINHA (0.99.226): antes um aviso perdido (o "entrei" de quem aceitou, o "saí", o "pronto")
+## deixava cada celular com uma equipe diferente para sempre. Agora:
+##  - quem aceita fica "entrando" e repete o pedido até a lista do dono chegar com o nome dele (15 s; senão volta a
+##    ficar sozinho e avisa);
+##  - o dono publica a lista de novo a cada conexão e a cada 15 s (quem perdeu uma mudança recebe a certa);
+##  - o "online" de cada um leva o dono da equipe em que ele está ("tm"): o dono tira quem diz estar noutra equipe e
+##    quem está na equipe sai se a lista do dono parou de chegar e o dono diz que não tem mais equipe;
+##  - o PRONTO é repetido até aparecer na lista do dono;
+##  - o "começou a partida" também vai na lista do dono (guardada no servidor) por 90 s: quem perdeu o aviso entra;
+##  - o convite fica guardado no servidor (caixa v/<para>/<de>) até ser lido: a conexão de quem foi convidado pode
+##    piscar na hora que o convite chega de novo quando ela volta. Quem recebe avisa "chegou" (RECEBIDO na tela)
+var _joining := ""       # dono da equipe em que estou entrando (esperando a lista com o meu nome)
+var _join_ms := 0        # quando pedi para entrar (ms)
+var _join_try := 0       # pedidos de entrada já mandados
+var _roster_ms := 0      # dono: quando publiquei a lista pela última vez
+var _roster_rx := 0      # membro: quando chegou a última lista do dono
+var _grace_ms := 0       # até quando (ms) não tiro ninguém da equipe (acabei de conectar: as presenças estão chegando)
+var _heal_ms := -100000  # última vez que corrigi o meu "online" (o servidor mandou um "offline" velho)
+var _sem_heal := false   # conta apagada: não publica mais o "online"
+var _tm := {}            # id -> dono da equipe que a pessoa diz ter (do "online" dela; só versões novas mandam)
+var _tm_bad := {}        # id -> desde quando (ms) a pessoa diz estar noutra equipe
+var _rd_quero := -1      # PRONTO que eu quero (-1 nada pendente, 0 não, 1 sim): repete até a lista do dono mostrar
+var _rd_ms := 0          # quando mandei o PRONTO pela última vez
+var _go_ativo := {}      # dono: a partida que começou ({info, ms}): vai na lista por 90 s
+var _inv_ok := {}        # convites meus que chegaram do outro lado: id -> ms
+var _inv_vistos := {}    # convites que já recebi: de -> número do convite (o mesmo não avisa duas vezes)
+var _on_ult := ""        # o último "online" que publiquei (só publica de novo se mudar; e a cada 30 s em equipe)
+var _on_ms := 0          # quando publiquei o "online" pela última vez
+var _dir_sujo := false   # a lista pública mudou (redesenha no máximo 2 vezes por segundo)
+var _dir_ms := 0
+var _fila_sub: Array = []  # tópicos para assinar (vão juntos, em poucos pedidos)
+var _atu_ms := -100000   # última vez que o jogador pediu para atualizar
 var on_team_msg: Callable  # aviso da equipe (alguém saiu, ficou offline, novo dono)
 var _off_since := {}     # membro -> quando ficou offline (ms)
 var _chk_t := 0.0
@@ -50,12 +82,18 @@ const OFF_DROP := 90000  # offline por mais que isso: sai da equipe (o dono tira
 ## resposta são publicados de novo a cada conexão (o mesmo pedido, com a mesma hora: quem já recusou não vê de novo)
 var _rep_t := -1.0       # segundos até publicar de novo os pedidos sem resposta (depois de conectar)
 
+## o que acabou de ser criado e ainda vai entrar na árvore (duas telas pedindo no mesmo quadro recebem o mesmo)
+static var _novo: Node = null
+
 static func get_or_make() -> Node:
 	var root: Window = Game.tree().root
 	var s: Node = root.get_node_or_null("Social")
+	if s == null and is_instance_valid(_novo) and not _novo.is_queued_for_deletion() and String(_novo.name) == "Social":
+		s = _novo
 	if s == null:
 		s = load("res://scripts/social.gd").new()
 		s.name = "Social"
+		_novo = s
 		root.add_child.call_deferred(s)
 		s.call_deferred("start")
 	return s
@@ -84,6 +122,7 @@ func parar(offline: bool) -> void:
 ## conta excluída: apaga o que ficava guardado no servidor de mensagens com o ID dela (cartão público, online e
 ## ranking). Mensagem vazia guardada = o servidor apaga a anterior; quem recebe já trata a vazia como "sem dado"
 func apagar_publico() -> void:
+	_sem_heal = true
 	if mq == null or me == "" or not mq.connected:
 		return
 	for t in [T + "u/" + me + "/card", T + "u/" + me + "/on", RT + me]:
@@ -122,10 +161,11 @@ func start() -> void:
 	mq.name = "MQ"
 	mq.will_topic = T + "u/" + me + "/on"
 	mq.will_msg = JSON.stringify({"on": 0})
+	mq.principal = true           # o "offline" vai na conexão única do celular (mqtt.gd): caiu = os amigos sabem
 	mq.on_message = _rx
 	mq.on_connected = _hello
 	add_child(mq)
-	mq.start("dzs_" + me + "_" + str(randi() % 100000))
+	mq.start("dzs_" + me)
 
 func friends() -> Dictionary:
 	return Game.profile.friends
@@ -196,6 +236,15 @@ func dir_open() -> void:
 	_dir_on = true
 	mq.subscribe(RT + "+")
 
+## fecha a lista pública (saiu da busca): para de receber o cartão de todo mundo (antes ficava ligada até fechar o
+## jogo e cada cartão novo de qualquer jogador redesenhava a tela)
+func dir_close() -> void:
+	if not _dir_on:
+		return
+	_dir_on = false
+	if mq:
+		mq.unsubscribe(RT + "+")
+
 func leader() -> String:
 	return String(team.get("leader", me))
 
@@ -230,6 +279,8 @@ func set_ready(on: bool) -> void:
 	if is_leader() or not in_team():
 		return
 	prontos[me] = on
+	_rd_quero = 1 if on else 0
+	_rd_ms = Time.get_ticks_msec()
 	_send(leader(), {"k": "rd", "on": on})
 	_changed()
 
@@ -268,8 +319,9 @@ func card(id: String) -> Dictionary:
 
 # ---------------- conexão ----------------
 func _hello() -> void:
-	mq.subscribe(T + "u/" + me + "/in")
-	mq.subscribe(T + "p/" + me + "/+")          # pedidos e respostas de amizade guardados no servidor
+	# caixa de entrada, pedidos de amizade guardados, convites guardados e o meu próprio "online" (para corrigir um
+	# "offline" velho que o servidor mande por cima do novo)
+	mq.subscribe_many([T + "u/" + me + "/in", T + "p/" + me + "/+", T + "v/" + me + "/+", T + "u/" + me + "/on"])
 	var fo := _fout()
 	for to in fo.keys():
 		if fo[to] is Dictionary and String(to) != "":
@@ -282,6 +334,10 @@ func _hello() -> void:
 	var C: Node = get_tree().root.get_node_or_null("Conta")
 	if C != null and C.has_method("mqtt_ligou"):
 		C.mqtt_ligou(mq)
+	_grace_ms = Time.get_ticks_msec() + 12000      # as presenças dos outros ainda vão chegar: ninguém sai por offline já
+	_off_since.clear()
+	_tm_bad.clear()
+	_on_ult = ""
 	_pub_on()
 	publish_card()
 	_sub.clear()
@@ -292,18 +348,48 @@ func _hello() -> void:
 	for id in sent():
 		_watch(String(id))
 	_watch_team()
+	_flush_watch()
+	if is_leader():
+		_pub_roster()                                # equipe: a lista certa; sozinho: apaga a lista velha guardada
+	elif _joining != "":
+		_send_ta()                                   # entrando: pede de novo (o pedido pode ter caído junto com a conexão)
 	if _dir_on:
 		_dir_on = false
 		dir_open()
 	_changed()
 
 func _pub_on() -> void:
-	if mq and mq.connected:
-		mq.publish(T + "u/" + me + "/on", {"on": 1, "g": 1 if _in_game else 0, "t": int(Time.get_unix_time_from_system())}, true)
+	if mq and mq.connected and not _sem_heal and String(name) == "Social":
+		var tm := leader() if in_team() else ""
+		_on_ult = ("1" if _in_game else "0") + "|" + tm
+		_on_ms = Time.get_ticks_msec()
+		# tm: dono da equipe em que estou (os outros da equipe conferem); b: versão do jogo
+		mq.publish(T + "u/" + me + "/on", {"on": 1, "g": 1 if _in_game else 0, "t": int(Time.get_unix_time_from_system()),
+			"tm": tm, "b": int(Game.version.get("build", 0))}, true)
+
+## publica o "online" de novo se mudou (entrou/saiu de equipe ou de partida)
+func _pub_on_se_mudou() -> void:
+	var k := ("1" if _in_game else "0") + "|" + (leader() if in_team() else "")
+	if k != _on_ult:
+		_pub_on()
+
+## o servidor mandou o MEU "online" guardado. Se for um "offline" (o último aviso de uma conexão velha que morreu
+## depois de eu já ter voltado: o servidor só percebe a velha morta um tempo depois), publico de novo que estou
+## online. Antes os amigos me viam offline até a próxima reconexão
+func _on_meu(d: Dictionary) -> void:
+	if int(d.get("on", 0)) == 1 or mq == null or not mq.connected or _sem_heal or String(name) != "Social":
+		return
+	var now := Time.get_ticks_msec()
+	if now - _heal_ms < 3000:
+		return
+	_heal_ms = now
+	_pub_on()
 
 ## entrei/saí de uma partida: os amigos veem "Em jogo"
 func set_playing(on: bool) -> void:
 	_in_game = on
+	if on:
+		_rd_quero = -1            # a partida começou: o PRONTO de antes não vale mais
 	_pub_on()
 
 ## 0 offline · 1 online · 2 em jogo
@@ -389,9 +475,15 @@ func _watch(id: String) -> void:
 	if id == me or _sub.has(id) or mq == null:
 		return
 	_sub[id] = true
-	mq.subscribe(T + "u/" + id + "/card")
-	mq.subscribe(T + "u/" + id + "/on")
-	mq.subscribe(RT + id)
+	_fila_sub.append_array([T + "u/" + id + "/card", T + "u/" + id + "/on", RT + id])
+
+## assina de uma vez o que _watch juntou (poucos pedidos ao servidor em vez de 3 por amigo)
+func _flush_watch() -> void:
+	if _fila_sub.is_empty() or mq == null:
+		return
+	if mq.connected:
+		mq.subscribe_many(_fila_sub)
+	_fila_sub = []
 
 func _watch_team() -> void:
 	mq.subscribe(T + "t/" + leader())
@@ -417,7 +509,7 @@ func _rx(topic: String, d: Dictionary) -> void:
 			dir[rid] = {"n": String(d.get("n", "Jogador")).substr(0, 18), "pic": int(d.get("pic", 0)), "lvl": int(d.get("lvl", 0)),
 				"t": int(d.get("t", 0))}
 			_note_seen(rid, int(d.get("t", 0)))
-			_changed()
+			_dir_sujo = true                         # redesenha logo (no máximo 2 vezes por segundo)
 		return
 	var k := topic.substr(T.length())
 	var parts := k.split("/")
@@ -430,9 +522,14 @@ func _rx(topic: String, d: Dictionary) -> void:
 					if is_friend(id):
 						friends()[id]["n"] = String(d.get("n", id))
 			"on":
+				if id == me:
+					_on_meu(d)
+					return
 				var was: bool = bool(online.get(id, false))
 				online[id] = int(d.get("on", 0)) == 1
 				playing[id] = int(d.get("g", 0)) == 1
+				if online[id] and d.has("tm"):
+					_tm[id] = str(d.get("tm", ""))
 				if online[id]:
 					_note_seen(id, int(Time.get_unix_time_from_system()))
 				elif was:
@@ -444,6 +541,8 @@ func _rx(topic: String, d: Dictionary) -> void:
 		_roster(parts[1], d)
 	elif parts[0] == "p" and parts.size() >= 3 and parts[1] == me and not d.is_empty():
 		_fbox(parts[2], d)
+	elif parts[0] == "v" and parts.size() >= 3 and parts[1] == me and not d.is_empty():
+		_vbox(parts[2], d)
 
 func _note_seen(id: String, t: int) -> void:
 	if t <= int(seen.get(id, 0)):
@@ -480,9 +579,13 @@ func _msg(d: Dictionary) -> void:
 				_fclear(from)
 				_fsend(from, {"k": "fa"})
 				return
-			if not bool(cfg("req", true)) or (_fdone().has(from) and _num(_fdone()[from]) == rt):
+			if not bool(cfg("req", true)):
 				_fclear(from)
-				return                             # não aceita pedidos de amizade / esse pedido eu já recusei
+				_fsend(from, {"k": "fd"})              # não aceita pedidos de amizade: quem pediu fica sabendo
+				return
+			if _fdone().has(from) and _num(_fdone()[from]) == rt:
+				_fclear(from)
+				return                             # esse pedido eu já recusei
 			for x in requests:
 				if String(x.from) == from:
 					if _num(x.get("rt")) == rt and rt > 0:
@@ -513,36 +616,61 @@ func _msg(d: Dictionary) -> void:
 		"fx":                              # me tirou dos amigos
 			friends().erase(from)
 			Game.save()
-		"ti":                              # convite para a equipe
-			if int(cfg("inv", 0)) == 1 and not is_friend(from):
-				return                             # só aceita convite de amigos
-			_inbox_add(_extra({"k": "ti", "from": from, "n": d.get("n", from), "tid": String(d.get("tid", from))}, d))
-		"ta":                              # aceitou entrar na minha equipe (entra como "aguardando")
-			if is_leader() and not members().has(from) and members().size() < MAX_TEAM:
+		"ti":                              # convite para a equipe (direto; o mesmo vem guardado na caixa v/)
+			_convite(d)
+		"tk":                              # o meu convite chegou (a tela mostra RECEBIDO)
+			_inv_ok[from] = Time.get_ticks_msec()
+			_changed()
+		"ta":                              # quer entrar na minha equipe (ou confirmar que já está nela)
+			if not is_leader():
+				_send(from, {"k": "kick", "tid": me, "why": "x"})       # não tenho equipe para ele: volta a ficar sozinho
+			elif members().has(from):
+				_pub_roster()                  # já está: manda a lista de novo (ele perdeu a última)
+			elif members().size() >= MAX_TEAM:
+				_send(from, {"k": "kick", "tid": me, "why": "cheia"})
+			else:
 				team.m.append(from)
 				prontos.erase(from)
+				_tm_bad.erase(from)
+				_off_since.erase(from)
 				_watch(from)
+				_flush_watch()
 				_pub_roster()
 				if on_toast.is_valid():
 					on_toast.call({"k": "tj", "from": from, "n": str(d.get("n", from))})
-		"td":                              # recusou o meu convite para a equipe
-			if is_leader() and on_toast.is_valid():
-				on_toast.call({"k": "td", "from": from, "n": str(d.get("n", from))})
+		"td":                              # recusou o meu convite para a equipe (why "amigos": só aceita de amigos)
+			if on_toast.is_valid():
+				on_toast.call({"k": "td", "from": from, "n": str(d.get("n", from)), "why": str(d.get("why", ""))})
 		"tl":                              # saiu da minha equipe
 			if is_leader() and members().has(from):
 				team.m.erase(from)
 				prontos.erase(from)
 				_pub_roster()
+				_say(Game.t("%s saiu da equipe") % String(d.get("n", from)))
 		"rd":                              # alguém da minha equipe apertou/soltou PRONTO
 			if is_leader() and members().has(from):
 				prontos[from] = bool(d.get("on", false))
 				_pub_roster()
+			elif not members().has(from):
+				_send(from, {"k": "kick", "tid": me, "why": "x"})       # acha que está na minha equipe e não está
 		"ch":                              # bate-papo da equipe
 			if members().has(from):
 				_chat_add({"from": from, "n": String(d.get("n", from)), "txt": String(d.get("txt", "")).substr(0, 120)})
 		"kick":
-			if String(d.get("tid", "")) == leader():
+			var kt := String(d.get("tid", ""))
+			if kt != "" and kt != me and (kt == leader() or kt == _joining):
+				var nome := String(card(kt).get("n", d.get("n", kt)))
+				var why := String(d.get("why", ""))
 				_solo()
+				match why:
+					"cheia":
+						_say(Game.t("A equipe de %s está cheia") % nome)
+					"x":
+						_say(Game.t("A equipe de %s não existe mais") % nome)
+					"fim":
+						_say(Game.t("%s desfez a equipe") % nome)
+					_:
+						_say(Game.t("Você saiu da equipe de %s") % nome)
 		"go":                              # o dono começou a partida
 			# também vale se a lista da equipe aqui ficou para trás (internet oscilou): o dono me pôs na partida
 			var gm = d.get("m", [])
@@ -550,6 +678,7 @@ func _msg(d: Dictionary) -> void:
 			var gk := "%d_%d" % [int(d.get("seed", 0)), int(d.get("t0", 0))]
 			if mine and gk != _go_last and go_cb.is_valid():
 				_go_last = gk
+				_rd_quero = -1
 				go_cb.call(d)
 
 ## foto, patente, vagas e modo que vêm no convite e no pedido de amizade (convite_aviso.gd mostra). Dado da rede:
@@ -603,6 +732,47 @@ func _fbox(de: String, d: Dictionary) -> void:
 	if k != "fr":
 		_fclear(de)
 	_msg(d)
+
+## convite guardado no servidor (caixa v/<eu>/<de>): lê, apaga a caixa e trata como o convite direto
+func _vbox(de: String, d: Dictionary) -> void:
+	if de == "" or de == me or String(d.get("from", "")) != de:
+		return
+	if mq and mq.connected:
+		mq.publish(T + "v/" + me + "/" + de, {}, true)
+	if String(d.get("k", "")) == "ta":
+		# pedido de entrar na minha equipe guardado (minha conexão piscou quando ele aceitou): vale por 60 s
+		var t := _num(d.get("t"))
+		if t <= 0 or int(Time.get_unix_time_from_system()) - t <= 60:
+			_msg(d)
+		return
+	_convite(d)
+
+## convite de equipe que chegou (direto ou pela caixa): avisa quem convidou que chegou, não repete o mesmo e respeita
+## "só amigos" (antes sumia calado: quem convidou ficava esperando)
+func _convite(d: Dictionary) -> void:
+	var from := String(d.get("from", ""))
+	if from == "" or from == me or is_blocked(from):
+		return
+	var t := _num(d.get("t"))
+	if t > 0 and int(Time.get_unix_time_from_system()) - t > 180:
+		return                                     # convite velho guardado no servidor: não vale mais
+	var iv := _num(d.get("iv"))
+	if iv != 0:
+		_send(from, {"k": "tk", "iv": iv})
+		if _num(_inv_vistos.get(from)) == iv:
+			return                                 # o mesmo convite de novo (veio direto e pela caixa)
+		_inv_vistos[from] = iv
+	if int(cfg("inv", 0)) == 1 and not is_friend(from):
+		_send(from, {"k": "td", "why": "amigos"})
+		return
+	var tid := String(d.get("tid", from))
+	if tid == leader() and in_team() and _joining == "":
+		return                                     # já estou nessa equipe
+	_inbox_add(_extra({"k": "ti", "from": from, "n": d.get("n", from), "tid": tid}, d))
+
+## meu convite chegou do outro lado nos últimos 60 s? (2 = chegou, 0 = não sei)
+func convite_estado(id: String) -> int:
+	return 2 if Time.get_ticks_msec() - int(_inv_ok.get(id, -100000)) < 60000 else 0
 
 ## manda uma mensagem de amizade para a caixa do par (guardada no servidor até a pessoa ler). Sem internet agora:
 ## espera e sai ao conectar (_hello)
@@ -788,21 +958,59 @@ func invite(id: String) -> void:
 	# o cartão do convite (convite_aviso.gd) mostra a foto, a patente, as vagas e o modo de quem chamou
 	var s: Dictionary = Game.sel
 	var md := {"tab": str(s.get("tab", "br")), "team": str(s.get("team", "squad")), "ranked": s.get("ranked") == true}
-	_send(id, {"k": "ti", "tid": me, "pic": int(Game.profile.get("pic", 0)), "lvl": int(Game.profile.get("level", 1)),
-		"tm": members().size(), "md": md})
+	var msg := {"k": "ti", "tid": me, "pic": int(Game.profile.get("pic", 0)), "lvl": int(Game.profile.get("level", 1)),
+		"tm": members().size(), "md": md, "iv": randi() % 1000000 + 1}
+	_inv_ok.erase(id)
+	if mq:
+		mq.conferir()                                   # confere já se a minha conexão vive
+	_send(id, msg.duplicate())                          # na hora (versões antigas só leem este)
+	if mq and mq.connected:
+		# e guardado na caixa dele: se a conexão dele piscou agora, chega quando voltar (ele apaga ao ler)
+		msg["from"] = me
+		msg["n"] = String(Game.profile.name)
+		msg["t"] = int(Time.get_unix_time_from_system())
+		mq.publish(T + "v/" + id + "/" + me, msg, true)
 
 func join_team(tid: String) -> void:
-	if tid == leader():
+	if tid == "" or tid == me or mq == null:
 		return
-	leave_team()
-	mq.unsubscribe(T + "t/" + leader())
-	team = {"leader": tid, "m": [tid, me]}
-	prontos.clear()
-	_join_t = Time.get_ticks_msec()
+	if tid != leader():
+		leave_team()
+		mq.unsubscribe(T + "t/" + leader())
+		team = {"leader": tid, "m": [tid, me]}
+		prontos.clear()
+	# fica "entrando" até a lista do dono chegar com o meu nome (o pedido se repete; 20 s sem resposta: desiste)
+	_joining = tid
+	_join_ms = Time.get_ticks_msec()
+	_join_try = 0
+	_join_t = _join_ms
 	_watch(tid)
+	_flush_watch()
 	mq.subscribe(T + "t/" + tid)
-	_send(tid, {"k": "ta"})
+	mq.conferir()             # aceitou agora: confere já se a conexão vive (morta: troca em ~7 s e o pedido vai de novo)
+	_send_ta()
 	_changed()
+
+## pede para entrar na equipe de _joining (de novo: o dono responde mandando a lista)
+func _send_ta() -> void:
+	if _joining == "" or mq == null or not mq.connected:
+		return
+	_join_try += 1
+	if _join_try > 1:
+		mq.conferir()         # o dono não respondeu: a minha conexão pode estar morta sem eu saber
+	_send(_joining, {"k": "ta"})
+	# e guardado na caixa do dono: se a conexão dele piscou agora, ele lê quando voltar (e apaga)
+	mq.publish(T + "v/" + _joining + "/" + me, {"k": "ta", "from": me, "n": String(Game.profile.name),
+		"t": int(Time.get_unix_time_from_system())}, true)
+
+## desisti de entrar (ou saí antes do dono confirmar): apaga o pedido guardado na caixa dele
+func _limpa_ta(tid: String) -> void:
+	if tid != "" and tid != me and mq and mq.connected:
+		mq.publish(T + "v/" + tid + "/" + me, {}, true)
+
+## estou entrando numa equipe (esperando o dono confirmar)?
+func entrando() -> bool:
+	return _joining != ""
 
 func kick(id: String) -> void:
 	if not is_leader() or id == me:
@@ -813,35 +1021,59 @@ func kick(id: String) -> void:
 	_pub_roster()
 
 func leave_team() -> void:
+	var j := _joining
+	_joining = ""
+	if j != "":
+		_limpa_ta(j)
 	if not in_team():
+		if j != "":
+			_send(j, {"k": "tl"})
+			_solo()
 		return
 	if is_leader():
 		for m in members():
 			if m != me:
-				_send(String(m), {"k": "kick", "tid": me})
-		mq.publish(T + "t/" + me, {}, true)          # desfaz a equipe
+				_send(String(m), {"k": "kick", "tid": me, "why": "fim"})
+		team = {"leader": me, "m": [me]}
+		_go_ativo = {}
+		_pub_roster()                                # sozinho: apaga a lista guardada (desfaz a equipe)
 	else:
 		_send(leader(), {"k": "tl"})
 	_solo()
 
 func _solo() -> void:
+	_joining = ""
+	_rd_quero = -1
 	if mq and leader() != me:
 		mq.unsubscribe(T + "t/" + leader())
 	team = {"leader": me, "m": [me]}
 	prontos.clear()
 	mode = {}
+	_tm_bad.clear()
 	if mq and mq.connected:
 		mq.subscribe(T + "t/" + me)
 	_changed()
 
 func _pub_roster() -> void:
+	_roster_ms = Time.get_ticks_msec()
+	if mq == null or not mq.connected:
+		_changed()
+		return
+	if not in_team():
+		mq.publish(T + "t/" + me, {}, true)          # sozinho: sem lista guardada (ninguém fica preso numa equipe velha)
+		_changed()
+		return
 	var r := {}
 	for m in members():
 		if bool(prontos.get(m, false)):
 			r[m] = true
 	if mode.is_empty():
 		mode = {"tab": Game.sel.tab, "team": Game.sel.team, "map": Game.sel.map, "ranked": Game.sel.ranked, "fill": Game.sel.fill}
-	mq.publish(T + "t/" + me, {"m": team.m, "r": r, "mode": mode}, true)
+	var d := {"m": team.m, "r": r, "mode": mode}
+	# a partida que começou vai junto por 90 s: quem perdeu o aviso direto (conexão piscando) entra pela lista
+	if not _go_ativo.is_empty() and Time.get_ticks_msec() - int(_go_ativo.get("ms", 0)) < 90000:
+		d["go"] = _go_ativo.get("info", {})
+	mq.publish(T + "t/" + me, d, true)
 	_changed()
 
 func _roster(tid: String, d: Dictionary) -> void:
@@ -849,15 +1081,36 @@ func _roster(tid: String, d: Dictionary) -> void:
 		return
 	if tid == me:
 		return                                       # eu sou o dono: minha lista é a certa
-	var m: Array = d.get("m", [])
+	var mm = d.get("m", [])
+	var m: Array = (mm as Array).duplicate() if mm is Array else []
 	if d.is_empty() or not m.has(me):
-		if Time.get_ticks_msec() - _join_t < 8000:
-			return                                   # acabei de entrar: é a lista de antes, a nova vem já
-		_solo()                                      # equipe desfeita ou fui expulso
+		if _joining == tid:
+			return                                   # ainda entrando: o dono ainda não pôs o meu nome (o pedido se repete)
+		var nome := String(card(tid).get("n", tid))
+		_solo()                                      # equipe desfeita ou fui tirado
+		if d.is_empty():
+			_say(Game.t("A equipe de %s foi desfeita") % nome)
+		else:
+			_say(Game.t("Você saiu da equipe de %s") % nome)
 		return
+	var confirmou := _joining == tid
+	_joining = ""
+	if confirmou:
+		_limpa_ta(tid)
+	_roster_rx = Time.get_ticks_msec()
 	team.m = m
 	var r = d.get("r", {})
 	prontos = (r as Dictionary).duplicate() if r is Dictionary else {}
+	if _rd_quero >= 0:
+		if bool(prontos.get(me, false)) == (_rd_quero == 1):
+			_rd_quero = -1                           # o dono já tem o meu PRONTO
+		else:
+			prontos[me] = _rd_quero == 1             # na tela fica o que eu apertei (o aviso vai de novo)
+	if confirmou and on_toast.is_valid():
+		on_toast.call({"k": "tok", "from": tid, "n": String(card(tid).get("n", tid))})
+	var go = d.get("go")
+	if go is Dictionary:
+		_go_da_lista(tid, go)
 	var md = d.get("mode", {})
 	if md is Dictionary and not md.is_empty() and md != mode:
 		mode = md
@@ -910,11 +1163,51 @@ func _process_dz(dt: float) -> void:
 	if _beat <= 0.0 and mq and mq.connected:
 		_beat = 120.0
 		publish_rank()                               # "visto por último" dos outros sobre mim
+	var now := Time.get_ticks_msec()
+	if not _fila_sub.is_empty():
+		_flush_watch()
+	if _dir_sujo and now - _dir_ms > 500:
+		_dir_sujo = false
+		_dir_ms = now
+		_changed()
+	# entrando numa equipe: repete o pedido até a lista do dono chegar com o meu nome
+	if _joining != "":
+		if mq == null or not mq.connected:
+			_join_ms += int(dt * 1000.0)             # sem conexão o tempo não corre (a lista não teria como chegar)
+		else:
+			var el := now - _join_ms
+			if el > 20000:
+				var j := _joining
+				_joining = ""
+				_limpa_ta(j)
+				_send(j, {"k": "tl"})
+				_solo()
+				_say(Game.t("Não foi possível entrar na equipe de %s. Peça um novo convite.") % String(card(j).get("n", j)))
+			elif (_join_try <= 1 and el > 2000) or (_join_try == 2 and el > 5000) or (_join_try == 3 and el > 9000) \
+					or (_join_try == 4 and el > 14000):
+				_send_ta()
+	if mq == null or not mq.connected:
+		return
+	# o "online" vai de novo a cada 30 s em equipe (quem perdeu uma mudança de equipe recebe a certa) e a cada 2 min
+	if now - _on_ms > (30000 if in_team() else 120000):
+		_pub_on()
+	# dono: a lista vai de novo a cada 15 s
+	if is_leader() and in_team() and now - _roster_ms > 15000:
+		_pub_roster()
+	# PRONTO repetido até aparecer na lista do dono
+	if _rd_quero >= 0 and in_team() and not is_leader() and _joining == "" and now - _rd_ms > 2500:
+		_rd_ms = now
+		_send(leader(), {"k": "rd", "on": _rd_quero == 1})
 	_chk_t -= dt
-	if _chk_t > 0.0 or not in_team() or mq == null or not mq.connected:
+	if _chk_t > 0.0 or not in_team():
 		return
 	_chk_t = 2.0
-	var now := Time.get_ticks_msec()
+	if now < _grace_ms:
+		return                                       # acabei de conectar: as presenças ainda estão chegando
+	if is_leader():
+		_confere_membros(now)
+	elif _joining == "" and _confere_dono(now):
+		return
 	for m in members():
 		var id := String(m)
 		if id == me:
@@ -941,6 +1234,44 @@ func _process_dz(dt: float) -> void:
 		if not drop.is_empty():
 			_pub_roster()
 
+## dono: quem está na minha lista mas diz (no "online" dele, há mais de 40 s) estar noutra equipe ou sozinho saiu
+## sem o aviso chegar: sai da lista
+func _confere_membros(now: int) -> void:
+	var fora := []
+	for m in members():
+		var id := String(m)
+		if id == me or not _tm.has(id) or not bool(online.get(id, false)) or String(_tm[id]) == me:
+			_tm_bad.erase(id)
+			continue
+		if not _tm_bad.has(id):
+			_tm_bad[id] = now
+		elif now - int(_tm_bad[id]) > 40000:
+			fora.append(id)
+	for id in fora:
+		team.m.erase(id)
+		prontos.erase(id)
+		_tm_bad.erase(id)
+		_say(Game.t("%s saiu da equipe") % String(card(id).get("n", id)))
+	if not fora.is_empty():
+		_pub_roster()
+
+## membro: a lista do dono parou de chegar (40 s) e o "online" dele diz que ele não tem mais equipe (ou está noutra):
+## a equipe acabou e o aviso se perdeu. Volta a ficar sozinho (true = saiu)
+func _confere_dono(now: int) -> bool:
+	var ld := leader()
+	if not _tm.has(ld) or not bool(online.get(ld, false)) or String(_tm[ld]) == ld or now - _roster_rx < 40000:
+		_tm_bad.erase(ld)
+		return false
+	if not _tm_bad.has(ld):
+		_tm_bad[ld] = now
+		return false
+	if now - int(_tm_bad[ld]) < 20000:
+		return false
+	var nome := String(card(ld).get("n", ld))
+	_solo()
+	_say(Game.t("A equipe de %s foi desfeita") % nome)
+	return true
+
 func _new_leader(old: String) -> void:
 	var rest: Array = members().filter(func(x): return String(x) != old)
 	var nl := ""
@@ -962,7 +1293,13 @@ func _new_leader(old: String) -> void:
 		_pub_roster()
 	else:
 		_join_t = Time.get_ticks_msec()          # a lista do novo dono chega já
+		# fica "entrando" na equipe do novo dono: a lista velha guardada dele não me tira, e o pedido vai até ele
+		# confirmar (se ele não virou dono, responde e cada um fica sozinho: os dois celulares iguais)
+		_joining = nl
+		_join_ms = _join_t
+		_join_try = 0
 		mq.subscribe(T + "t/" + nl)
+		_send_ta()
 		_changed()
 
 func _say(txt: String) -> void:
@@ -975,12 +1312,32 @@ func start_match(info: Dictionary) -> void:
 	info["tid"] = me
 	info["b"] = int(Game.version.get("build", 0))      # versão do dono: quem está com outra não entra (lobby.gd _team_go)
 	prontos.clear()                                    # na volta da partida todos aguardam de novo
+	_go_ativo = {"info": info.duplicate(), "ms": Time.get_ticks_msec()}
 	if in_team():
 		_pub_roster()
 	_send_go(info)
 	# o aviso vai de novo daqui a pouco: quem estava com a internet oscilando não fica para trás no saguão
 	for dl in [1.5, 4.0]:
 		get_tree().create_timer(dl).timeout.connect(_send_go.bind(info.duplicate()))
+
+## o "começou a partida" que veio na lista do dono: quem perdeu o aviso direto entra por aqui (só a partida que
+## começou há pouco, com o meu nome)
+func _go_da_lista(tid: String, go: Dictionary) -> void:
+	var gk := "%d_%d" % [int(go.get("seed", 0)), int(go.get("t0", 0))]
+	if gk == _go_last or not go_cb.is_valid():
+		return
+	var gm = go.get("m", [])
+	if not (gm is Array) or not (gm as Array).has(me):
+		return
+	var t0 := int(go.get("t0", 0))
+	if t0 > 0 and absi(int(preload("res://scripts/banimento.gd").hora_partida()) - t0) > 90:
+		return
+	_go_last = gk
+	_rd_quero = -1
+	var d: Dictionary = go.duplicate()
+	d["k"] = "go"
+	d["tid"] = tid
+	go_cb.call(d)
 
 func _send_go(info: Dictionary) -> void:
 	if mq == null:
@@ -992,8 +1349,30 @@ func _send_go(info: Dictionary) -> void:
 func _changed() -> void:
 	if in_team():
 		_note_recent()
+	_pub_on_se_mudou()
 	if on_change.is_valid():
 		on_change.call()
+
+## o jogador pediu para atualizar (tela de amigos): confere a conexão e pede de novo ao servidor o "online" e o
+## cartão de todos (antes só redesenhava a tela com o que já tinha)
+func atualizar() -> void:
+	var now := Time.get_ticks_msec()
+	if mq == null or now - _atu_ms < 3000:
+		_changed()
+		return
+	_atu_ms = now
+	mq.conferir()
+	if mq.connected:
+		_sub.clear()
+		for f in friends():
+			_watch(String(f))
+		for e in requests:
+			_watch(String(e.from))
+		for id in sent():
+			_watch(String(id))
+		_watch_team()
+		_flush_watch()
+	_changed()
 
 func _process(dt: float) -> void:
 	var t0 := Time.get_ticks_usec()

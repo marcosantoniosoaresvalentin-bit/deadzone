@@ -2127,5 +2127,15 @@
 	"Último online: %dh atrás": "En ligne il y a %dh",
 	"Último online: agora há pouco": "En ligne à l'instant",
 	"Último online: mais de um ano atrás": "En ligne il y a plus d'un an",
-	"— Equipe DEADZONE": "— L'équipe DEADZONE"
+	"— Equipe DEADZONE": "— L'équipe DEADZONE",
+	"Entrando na equipe de %s...": "Connexion à l'équipe de %s...",
+	"%s só aceita convites de amigos": "%s n'accepte que les invitations d'amis",
+	"A equipe de %s está cheia": "L'équipe de %s est complète",
+	"A equipe de %s não existe mais": "L'équipe de %s n'existe plus",
+	"%s desfez a equipe": "%s a dissous l'équipe",
+	"Você saiu da equipe de %s": "Vous avez quitté l'équipe de %s",
+	"A equipe de %s foi desfeita": "L'équipe de %s a été dissoute",
+	"%s saiu da equipe": "%s a quitté l'équipe",
+	"Não foi possível entrar na equipe de %s. Peça um novo convite.": "Impossible de rejoindre l'équipe de %s. Demandez une nouvelle invitation.",
+	"RECEBIDO": "REÇU"
 }

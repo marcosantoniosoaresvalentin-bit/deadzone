@@ -1833,9 +1833,29 @@ func _widx(w: String) -> int:
 		_wkeys = DZItems.WEAPONS.keys()
 	return _wkeys.find(w)
 
-func snapshot(anims: Array, shots: Dictionary) -> Dictionary:
+## pacote dos bots para os outros aparelhos (marionetes). Com "olhos" (onde estão os jogadores de verdade que veem os
+## bots daqui), só vai quem mudou: bot igual ao último pacote que saiu vai como [2] (fica como está lá; as versões
+## antigas também ignoram e deixam como está), e os [2] do fim da lista nem vão (lá também ficam como estão). Pela
+## distância até o jogador de verdade mais perto:
+##   perto (até SNAP_PERTO): andou, mudou postura, animação, arma, alvo ou vida: vai no próximo; parado, de novo a cada 2 s
+##   meio (até SNAP_MEIO, onde os outros ainda enxergam): 1 pacote em 3; parado, a cada 4 s
+##   longe (ninguém enxerga): 1 pacote em 16 (o que mudou também espera a vez); parado, a cada 15 s
+## Atirou: vai sempre (traçante e som). Morto ([0]) e no avião ([1]) vão sempre (são curtos). O servidor público segura
+## conexão que manda mais de ~5 KB/s: antes o pacote levava todos os bots 4x por segundo (2 a 3 KB cada) e atrasava a
+## posição do dono. Quem chama (match_net._publish_bots) só monta o próximo depois que o anterior saiu
+const SNAP_PERTO := 150.0
+const SNAP_MEIO := 400.0
+const SNAP_CADA := [1, 3, 16]
+const SNAP_REFRESCA := [2000, 4000, 15000]
+var _snap_n := 0
+var _snap_ult := {}            # índice na lista -> [entrada, ms] do último pacote montado com ele
+func snapshot(anims: Array, shots: Dictionary, olhos: Variant = null) -> Dictionary:
+	_snap_n += 1
+	var agora := Time.get_ticks_msec()
 	var out := []
+	var i := -1
 	for b in list:
+		i += 1
 		if b.dead:
 			out.append([0])
 			continue
@@ -1845,10 +1865,47 @@ func snapshot(anims: Array, shots: Dictionary) -> Dictionary:
 		var n: Node3D = b.n
 		var p := n.global_position
 		var a: Vector3 = b.aim
-		out.append([snappedf(p.x, 0.01), snappedf(p.y, 0.01), snappedf(p.z, 0.01), snappedf(n.rotation.y, 0.01), ST_I.get(b.st, 3),
+		var e := [snappedf(p.x, 0.01), snappedf(p.y, 0.01), snappedf(p.z, 0.01), snappedf(n.rotation.y, 0.01), ST_I.get(b.st, 3),
 			anims.find(String(b.anim)), _widx(String(b.w)), 1 if b.tgt != null else 0, snappedf(a.x, 0.01), snappedf(a.y, 0.01), snappedf(a.z, 0.01),
-			int(shots.get(int(b.i), 0)), int(b.hp), int(b.dhp)])
+			int(shots.get(int(b.i), 0)), int(b.hp), int(b.dhp)]
+		if olhos is Array and int(e[11]) == 0 and not _snap_vai(i, e, p, olhos, agora):
+			out.append([2])
+			continue
+		_snap_ult[i] = [e, agora]
+		out.append(e)
+	if olhos is Array:
+		while not out.is_empty() and (out.back() as Array).size() == 1 and int((out.back() as Array)[0]) == 2:
+			out.pop_back()
 	return {"b": out}
+
+## este bot vai neste pacote? (ver snapshot)
+func _snap_vai(i: int, e: Array, p: Vector3, olhos: Array, agora: int) -> bool:
+	var u = _snap_ult.get(i)
+	if not (u is Array):
+		return true
+	var d2 := INF
+	for o in olhos:
+		if o is Vector3:
+			d2 = minf(d2, Vector2(p.x - (o as Vector3).x, p.z - (o as Vector3).z).length_squared())
+	var faixa := 0 if d2 < SNAP_PERTO * SNAP_PERTO else (1 if d2 < SNAP_MEIO * SNAP_MEIO else 2)
+	if agora - int(u[1]) >= int(SNAP_REFRESCA[faixa]):
+		return true
+	var ue: Array = u[0]
+	var mudou := false
+	for j in [4, 5, 6, 7, 12, 13]:
+		if e[j] != ue[j]:
+			mudou = true                               # postura, animação, arma, alvo ou vida mudou
+			break
+	if mudou and faixa == 0:
+		return true
+	if not mudou:
+		var dx := float(e[0]) - float(ue[0])
+		var dy := float(e[1]) - float(ue[1])
+		var dz := float(e[2]) - float(ue[2])
+		if dx * dx + dy * dy + dz * dz < 0.0025 and absf(float(e[3]) - float(ue[3])) < 0.05 and absf(float(e[9]) - float(ue[9])) < 0.05:
+			return false                               # parado no mesmo lugar e virado para o mesmo lado
+	var cada := int(SNAP_CADA[faixa])
+	return cada == 1 or (_snap_n + i) % cada == 0
 
 const ST_I := {"plane": 0, "fall": 1, "chute": 2, "ground": 3, "walk": 3, "down": 4}
 const ST_N := ["plane", "fall", "chute", "ground", "down"]

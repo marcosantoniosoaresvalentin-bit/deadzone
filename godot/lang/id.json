@@ -2127,5 +2127,15 @@
 	"Último online: %dh atrás": "Terakhir online: %d jam lalu",
 	"Último online: agora há pouco": "Terakhir online: baru saja",
 	"Último online: mais de um ano atrás": "Terakhir online: lebih dari setahun lalu",
-	"— Equipe DEADZONE": "— Tim DEADZONE"
+	"— Equipe DEADZONE": "— Tim DEADZONE",
+	"Entrando na equipe de %s...": "Bergabung ke tim %s...",
+	"%s só aceita convites de amigos": "%s hanya menerima undangan dari teman",
+	"A equipe de %s está cheia": "Tim %s sudah penuh",
+	"A equipe de %s não existe mais": "Tim %s sudah tidak ada",
+	"%s desfez a equipe": "%s membubarkan tim",
+	"Você saiu da equipe de %s": "Kamu keluar dari tim %s",
+	"A equipe de %s foi desfeita": "Tim %s telah dibubarkan",
+	"%s saiu da equipe": "%s keluar dari tim",
+	"Não foi possível entrar na equipe de %s. Peça um novo convite.": "Tidak bisa bergabung ke tim %s. Minta undangan baru.",
+	"RECEBIDO": "DITERIMA"
 }

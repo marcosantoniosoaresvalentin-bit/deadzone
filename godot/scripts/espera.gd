@@ -8,9 +8,10 @@
 ## circulam, os golfinhos saltam, a cama elástica joga para cima, a bola da praia pode ser chutada; e os sons
 ## (mar, cachoeira, fogueira, gaivotas) também são feitos em código (tools/gen_sons_ilha.py).
 ## No palco fica o PÓDIO do Top 3 do Ranking Mundial: cada pedestal com o personagem e a roupa que o jogador
-## está usando, parado respirando, com o nome em cima da cabeça.
+## está usando, parado respirando, com o nome em cima da cabeça (a conexão dele só abre com a ilha já conectada).
 ## Quem está procurando partida no mesmo modo aparece andando na ilha (espera_net.gd); o relógio em cima
-## mostra quanto falta. Acabou: vai para a partida (Loading -> Match), que já estava carregando por trás.
+## mostra quanto falta (equipe ainda chegando: "aguardando" no lugar do relógio parado). Acabou: vai para a partida
+## (Loading -> Match), que já estava carregando por trás.
 ## O personagem e os botões são os mesmos da partida (DZPlayer + DZHud): analógico do jeito configurado (corrida
 ## Manual/Automática/Mista), pular, agachar, deitar, olhadinha, nadar e os passos com o som do chão de cada lugar.
 ## Pelo Treinamento (mapa Ilha de Passeio) a ilha abre só para passear e conversar: sem fila, sem relógio; quem
@@ -66,6 +67,21 @@ var rank := {}               # id -> dados do ranking (nome, pontos, roupa)
 var rmq
 var _rank_t := 0.0
 var _rank_dirty := false
+## conexão do pódio: só abre depois que a da ilha já está de pé há um tempo (a lista do ranking são os avisos guardados
+## de todos os jogadores: milhares de mensagens que, chegando junto com a ilha, atrasavam a sala e o aviso de começar).
+## A lista inteira vem no máximo a cada 10 min; no resto do tempo só os primeiros do ranking (o pódio e os logo abaixo)
+const RANK_ESPERA := 4.0
+const RANK_TODOS_MS := 600000
+const RANK_TOP := 10
+static var _rank_cache := {}         # id -> aviso dos primeiros do ranking (o pódio já aparece na próxima ilha)
+static var _rank_todos := -10000000  # quando a lista inteira chegou por último (relógio do celular)
+var _rank_conta := 0.0       # há quanto tempo a conexão da ilha está de pé (antes de abrir a do pódio)
+var _rank_fase := 0          # 1 = lista inteira chegando; 2 = só os primeiros
+var _rank_ms := 0            # (fase 1) quando assinou a lista inteira
+var _rank_ult := 0           # (fase 1) quando chegou o último aviso
+var _rank_ass: Array = []    # (fase 2) tópicos dos primeiros assinados
+var head_lbl: Label          # "A PARTIDA VAI COMEÇAR EM:" (ou o aviso de que está aguardando a equipe)
+var _esp_vis := -1           # o que a placa mostra: 0 = relógio, 1/2 = aguardando (espera_net.gd aguardando())
 var _leaving := false
 var passeio := false         # Ilha de Passeio (Treinamento): outros jogadores passeando e chat
 var seats := []              # lugares nos bancos: {at: Transform3D (pé do corpo e para onde olha), out: onde levanta}
@@ -120,7 +136,9 @@ func _ready() -> void:
 	_player()
 	_ui()
 	_sounds()
-	_rank_net()
+	# o pódio aparece já com os primeiros do ranking da ilha anterior; a conexão dele abre depois (_rank_tick)
+	rank = _rank_cache.duplicate(true)
+	_rank_dirty = not rank.is_empty()
 	if visit:
 		_net_args = ["passeio"]           # a conexão do passeio também só começa com a ilha já na tela
 		return
@@ -356,11 +374,68 @@ func _rank_net() -> void:
 		else:
 			rank[id] = d
 		_rank_dirty = true
-	rmq.on_connected = func(): rmq.subscribe(RT + "+")
+		_rank_ult = Time.get_ticks_msec()
+	rmq.on_connected = _rank_assina
 	add_child(rmq)
 	rmq.start("dzr_" + String(Game.profile.id) + "_" + str(randi() % 100000))
 
-func _update_podium() -> void:
+## abre a conexão do pódio RANK_ESPERA s depois que a da ilha conectou (sem internet nem abre); a lista inteira chegou
+## (sem aviso novo há 2 s): fica só com os primeiros
+func _rank_tick(dt: float) -> void:
+	if _leaving:
+		return
+	if rmq == null:
+		var nm = net.get("mq") if net != null else null
+		if nm != null and bool(nm.connected):
+			_rank_conta += dt
+			if _rank_conta >= RANK_ESPERA:
+				_rank_net()
+		return
+	var ms := Time.get_ticks_msec()
+	if _rank_fase == 1:
+		if (ms - _rank_ms > 5000 and ms - _rank_ult > 2000) or ms - _rank_ms > 30000:
+			_rank_so_top()
+	elif _rank_fase == 2 and ms - _rank_todos > RANK_TODOS_MS and rmq.connected:
+		_rank_assina()                       # passeio comprido: a lista inteira de novo de vez em quando
+
+## assina a lista inteira (faz tempo que não vem, ou ainda não conheço ninguém) ou só os primeiros do ranking
+func _rank_assina() -> void:
+	if rmq == null or not rmq.connected:
+		return
+	var ms := Time.get_ticks_msec()
+	var top := _rank_top()
+	if ms - _rank_todos > RANK_TODOS_MS or top.is_empty():
+		_rank_fase = 1
+		_rank_ms = ms
+		_rank_ult = ms
+		rmq.subscribe(RT + "+")
+	else:
+		_rank_fase = 2
+		_rank_ass = top
+		rmq.subscribe_many(top)
+
+## a lista inteira chegou: troca pelos primeiros do ranking (os avisos dos outros jogadores param de chegar)
+func _rank_so_top() -> void:
+	_rank_todos = Time.get_ticks_msec()
+	_rank_fase = 2
+	if rmq == null or not rmq.connected:
+		return
+	var top := _rank_top()
+	rmq.subscribe_many(top)
+	for t in _rank_ass:
+		if not top.has(t):
+			rmq.unsubscribe(String(t))
+	_rank_ass = top
+	rmq.unsubscribe(RT + "+")
+
+## tópicos dos primeiros do ranking da temporada (os do pódio e alguns logo abaixo, para trocar na hora se um sair)
+func _rank_top() -> Array:
+	var out := []
+	for e in _rank_ordem().slice(0, RANK_TOP):
+		out.append(RT + String(e.id))
+	return out
+
+func _rank_ordem() -> Array:
 	var RTS = load("res://scripts/rank_temporada.gd")
 	var s: int = RTS.temporada()
 	var L := []
@@ -369,7 +444,16 @@ func _update_podium() -> void:
 			var e: Dictionary = RTS.entrada(String(k), rank[k])
 			if int(e.s) == s and int(e.p) > 0:
 				L.append(e)
-	var ord: Array = RTS.ordenar(L)
+	return RTS.ordenar(L)
+
+func _update_podium() -> void:
+	var ord: Array = _rank_ordem()
+	# os primeiros ficam guardados para a próxima ilha (o pódio aparece antes da conexão)
+	var c := {}
+	for e in ord.slice(0, RANK_TOP):
+		if rank.has(String(e.id)):
+			c[String(e.id)] = rank[String(e.id)]
+	_rank_cache = c
 	for i in 3:
 		var slot: Dictionary = podium[i]
 		var id := String(ord[i].id) if i < ord.size() else ""
@@ -473,6 +557,7 @@ func _process(dt: float) -> void:
 	_bola_proc(dt)
 	_anima(dt)
 	_ambiente(dt)
+	_rank_tick(dt)
 	_rank_t -= dt
 	if _rank_dirty and _rank_t <= 0.0:
 		_rank_t = 1.0
@@ -482,8 +567,15 @@ func _process(dt: float) -> void:
 	_seat_tick()
 	_bubbles_tick(dt)
 	if net and time_lbl:
-		var s := int(ceilf(net.left()))
-		time_lbl.text = "%02d:%02d" % [s / 60, s % 60]
+		var esp: int = int(net.call("aguardando")) if net.has_method("aguardando") else 0
+		if esp != _esp_vis:
+			_esp_vis = esp
+			_relogio_modo(esp)
+		if esp > 0:
+			head_lbl.modulate.a = 0.6 + 0.4 * absf(sin(_t * 2.4))     # piscando de leve: está esperando, não travado
+		else:
+			var s := int(ceilf(net.left()))
+			time_lbl.text = "%02d:%02d" % [s / 60, s % 60]
 		var n: int = net.count()
 		count_lbl.text = (Game.t("%d JOGADOR") if n == 1 else Game.t("%d JOGADORES")) % n
 
@@ -704,8 +796,16 @@ func _avatars(dt: float) -> void:
 			e = {"model": m, "ap": m.get_node_or_null("DZAnim"), "tag": tag, "pos": p, "rot": float(st.get("r", 0)), "anim": "", "look": look}
 			avatars[id] = e
 		var tp := Vector3(float(st.x), float(st.y), float(st.z))
-		e.pos = (e.pos as Vector3).lerp(tp, minf(1.0, dt * 10.0))
-		e.rot = lerp_angle(float(e.rot), float(st.get("r", 0)), minf(1.0, dt * 10.0))
+		# de quanto em quanto tempo a posição dele chega (com mais gente na ilha cada um manda menos): anda suave até a
+		# próxima, sem chegar e ficar parado esperando
+		var rx := int(net.players[id].get("last", 0))
+		if rx != int(e.get("rx", 0)):
+			if int(e.get("rx", 0)) > 0:
+				e["iv"] = lerpf(float(e.get("iv", 0.2)), clampf(float(rx - int(e.rx)) / 1000.0, 0.05, 3.0), 0.3)
+			e["rx"] = rx
+		var k := clampf(3.0 / float(e.get("iv", 0.2)), 2.0, 10.0)
+		e.pos = (e.pos as Vector3).lerp(tp, minf(1.0, dt * k))
+		e.rot = lerp_angle(float(e.rot), float(st.get("r", 0)), minf(1.0, dt * k))
 		(e.model as Node3D).global_position = e.pos
 		(e.model as Node3D).rotation.y = float(e.rot)
 		var tag: Label3D = e.tag
@@ -779,6 +879,7 @@ func _clock(root: Control) -> void:
 	var t1 := DZUI.label(top, "A PARTIDA VAI COMEÇAR EM:", Vector2(0, 8), 20, Color(0.93, 0.95, 0.97), false, true)
 	t1.size = Vector2(460, 28)
 	t1.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	head_lbl = t1
 	time_lbl = DZUI.label(top, "00:%02d" % int(NET.WAIT0), Vector2(0, 30), 50, DZUI.YEL, true)
 	time_lbl.size = Vector2(460, 60)
 	time_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -790,6 +891,24 @@ func _clock(root: Control) -> void:
 	count_lbl.offset_top = 112
 	count_lbl.offset_bottom = 134
 	count_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+## placa do relógio: a contagem (0) ou, enquanto a equipe ainda não está pronta para procurar partida (1: o dono
+## esperando os parceiros chegarem na ilha; 2: o parceiro esperando o dono), o aviso de que está aguardando a equipe,
+## em amarelo no meio da placa, no lugar do relógio (antes ficava 00:25 parado, parecendo travado)
+func _relogio_modo(esp: int) -> void:
+	var w := esp > 0
+	head_lbl.text = "AGUARDANDO TODOS OS MEMBROS DA EQUIPE" if w else "A PARTIDA VAI COMEÇAR EM:"
+	head_lbl.position.y = 30.0 if w else 8.0
+	head_lbl.add_theme_color_override("font_color", DZUI.YEL if w else Color(0.93, 0.95, 0.97))
+	head_lbl.modulate.a = 1.0
+	time_lbl.visible = not w
+	# o texto traduzido tem que caber na placa (embaixo ela é mais estreita)
+	var f: Font = head_lbl.get_theme_font("font")
+	var txt := head_lbl.atr(head_lbl.text)
+	var fs := 24 if w else 20
+	while fs > 12 and f != null and f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > (350.0 if w else 440.0):
+		fs -= 1
+	head_lbl.add_theme_font_size_override("font_size", fs)
 
 # ---------------- bancos ----------------
 ## lugar ocupado: alguém (de outro aparelho) sentado nele

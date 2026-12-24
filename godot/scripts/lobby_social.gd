@@ -33,12 +33,15 @@ func _exit_tree() -> void:
 		soc.on_change = Callable()
 		soc.on_toast = Callable()
 		soc.go_cb = Callable()
+		soc.on_team_msg = Callable()
 
 func setup(l) -> void:
 	lobby = l
 	soc = load("res://scripts/social.gd").get_or_make()
 	soc.on_change = func(): _refresh()
 	soc.on_toast = func(e): _toast(e)
+	# avisos da equipe (alguém saiu, equipe desfeita, não deu para entrar, novo dono): no alto da tela
+	soc.on_team_msg = func(t: String): _aviso().aviso(t, YEL, "team")
 	soc.call_deferred("set_playing", false)
 	layer = CanvasLayer.new()
 	layer.layer = 5
@@ -439,8 +442,13 @@ func _toast(e: Dictionary) -> void:
 			_aviso().mostrar(e, soc)
 		"tj":                       # aceitou meu convite e entrou na equipe
 			_aviso().aviso(Game.t("%s entrou na equipe") % nome, GREEN, "team")
-		"td":                       # recusou meu convite
-			_aviso().aviso(Game.t("%s recusou o convite") % nome, RED, "close")
+		"tok":                      # o dono confirmou: estou na equipe dele
+			_aviso().aviso(Game.t("Você entrou na equipe de %s") % nome, GREEN, "team")
+		"td":                       # recusou meu convite (ou só aceita convite de amigos)
+			if String(e.get("why", "")) == "amigos":
+				_aviso().aviso(Game.t("%s só aceita convites de amigos") % nome, RED, "close")
+			else:
+				_aviso().aviso(Game.t("%s recusou o convite") % nome, RED, "close")
 
 func _aviso() -> AVISO:
 	if aviso == null or not is_instance_valid(aviso):
@@ -460,4 +468,5 @@ func _aceitar(ev: Dictionary) -> void:
 		if amizade:
 			aviso.aviso(Game.t("%s agora é seu amigo") % nome, GREEN, "user_add")
 		else:
-			aviso.aviso(Game.t("Você entrou na equipe de %s") % nome, GREEN, "team")
+			# a confirmação ("Você entrou na equipe de ...") vem quando o dono responder (social.gd)
+			aviso.aviso(Game.t("Entrando na equipe de %s...") % nome, YEL, "team")
