@@ -901,6 +901,9 @@ func play_emote(id: String) -> void:
 		return
 	ap.play(String(E.clip), 0.3)
 	_spin = 0.0
+	load("res://scripts/emotes.gd").play_sfx(id, ch)
+	if Game.music != null and Game.music.has_method("duck"):
+		Game.music.duck(float(E.get("len", 3.0)))
 	if not ap.animation_finished.is_connected(_emote_done):
 		ap.animation_finished.connect(_emote_done)
 

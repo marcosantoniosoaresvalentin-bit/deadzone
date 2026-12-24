@@ -26,6 +26,8 @@ var _cur := 0
 var _streams := {}
 var _pending := ""          # música que vai começar depois do intervalo
 var _wait := 0.0
+var _duck := 0.0            # segundos com a música mais baixa (som do emote no saguão)
+var _duck_k := 1.0          # quanto da música fica por causa do emote (1 = normal)
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -65,6 +67,10 @@ func lobby(wait := LOBBY_WAIT) -> void:
 func loading() -> void:
 	play("loading")
 
+## emote no saguão/vestuário: a música baixa enquanto o som dele toca e volta devagar
+func duck(sec: float) -> void:
+	_duck = maxf(_duck, sec)
+
 func stop() -> void:
 	_tgt = [0.0, 0.0]
 	_pending = ""
@@ -99,10 +105,15 @@ func _process_dz(dt: float) -> void:
 		_wait -= dt
 		if _wait <= 0.0:
 			play(_pending)
+	var dk := 0.4 if _duck > 0.0 else 1.0
+	_duck = maxf(0.0, _duck - dt)
+	var dmud := _duck_k != dk
+	if dmud:
+		_duck_k = move_toward(_duck_k, dk, dt * (4.0 if dk < _duck_k else 1.2))
 	for i in 2:
-		if _vol[i] != _tgt[i]:
+		if _vol[i] != _tgt[i] or dmud:
 			_vol[i] = move_toward(_vol[i], _tgt[i], dt / (FADE_IN if _tgt[i] > _vol[i] else FADE_OUT))
-			(_p[i] as AudioStreamPlayer).volume_db = linear_to_db(maxf(_vol[i], 0.0001))
+			(_p[i] as AudioStreamPlayer).volume_db = linear_to_db(maxf(_vol[i] * _duck_k, 0.0001))
 			if _tgt[i] == 0.0 and _vol[i] <= 0.0:
 				(_p[i] as AudioStreamPlayer).stop()
 				_track[i] = ""

@@ -87,6 +87,18 @@ func _pub(topic: String, msg: Dictionary) -> void:
 		mq.publish(TOPIC + topic, msg)
 
 # ---------------- mensagens ----------------
+## emote do outro jogador (scripts/emotes.gd): o som começa junto com o clipe e para se ele sair do emote antes do fim
+func _emote_som(e: Dictionary, anim: String) -> void:
+	var EM = preload("res://scripts/emotes.gd")
+	var md = e.get("model")
+	if not (md is Node3D) or not is_instance_valid(md):
+		return
+	var id: String = EM.by_clip(anim)
+	if id != "":
+		EM.play_sfx(id, md)
+	elif String(e.get("anim", "")).begins_with("Emote_"):
+		EM.stop_sfx(md)
+
 func _rx(k: String, m: Dictionary) -> void:
 	var rp := room + "/"
 	if k.begins_with(rp + "s/"):
@@ -112,6 +124,7 @@ func _rx(k: String, m: Dictionary) -> void:
 		var dead: bool = bool(m.get("d", false))
 		var anim: String = "Death" if dead else String(m.get("a", "Idle"))
 		if anim != e.anim and e.ap and (e.ap as AnimationPlayer).has_animation(anim):
+			_emote_som(e, anim)
 			e.anim = anim
 			(e.ap as AnimationPlayer).play(anim, 0.2)
 		e.dead = dead

@@ -121,10 +121,93 @@ static func crawl(ph: float) -> Dictionary:
 # ---------------- EMOTES ----------------
 ## Cada emote é uma função de pose (u 0..1) e um tempo; para criar outro emote: escrever a função e pôr em
 ## EMOTE_CLIPS (o resto — roda de emotes, objeto na mão, rede — já funciona sozinho; ver scripts/emotes.gd).
-const EMOTE_CLIPS := {}
+const VEM_LEN := 3.6           # "Vem!" (provocação)
+const EMOTE_CLIPS := {"Emote_Vem": [VEM_LEN, "vem"]}
 
-static func emote_pose(_name: String, _u: float) -> Dictionary:
+static func emote_pose(name: String, u: float) -> Dictionary:
+	match name:
+		"Emote_Vem":
+			return vem(u)
 	return stand()
+
+## "Vem!" (provocação, 3,6 s): ergue o queixo e joga o peso numa perna; a mão direita vai à frente com a palma para
+## cima e os dedos chamam duas vezes; a esquerda junta e as duas mãos chamam com o antebraço, o peito indo à frente;
+## abre os braços com as palmas para cima ("pode vir") balançando a cabeça e volta para a pose parada
+const _VEM_ABERTA := [0.12, 0.04, 0.05, 0.08, 0.12]       # dedos esticados (polegar, indicador, médio, anelar, mínimo)
+const _VEM_FECHA := [0.35, 0.92, 0.95, 0.95, 0.92]        # dedos dobrados chamando
+static func vem(u: float) -> Dictionary:
+	var t := u * VEM_LEN
+	var B := idle_base()
+	B["rtw"] = 0.0
+	B["ltw"] = 0.0
+	B["eyes"] = Vector2.ZERO
+	B["roll"] = 0.0
+	# postura: queixo para cima, peito aberto, peso na perna direita
+	var P1 := B.duplicate()
+	P1.bend = -5.0
+	P1.neck = 2.0
+	P1.head = 7.0
+	P1.hx = -0.018
+	P1.roll = 1.5
+	P1.eyes = Vector2(0, -4)
+	P1.ra = _v(-0.2, -0.95, 0.2); P1.rf = _v(-0.05, -0.55, 0.85); P1.rh = _v(-0.03, -0.45, 0.9)
+	P1.rtw = 45.0
+	# mão direita à frente na altura do peito, palma para cima, dedos esticados
+	var P2 := P1.duplicate()
+	P2.twist = 8.0
+	P2.ra = _v(-0.22, -0.74, 0.6); P2.rf = _v(0.1, 0.12, 1.0); P2.rh = _v(0.05, 0.22, 1.0)
+	P2.rtw = 95.0
+	P2.rfg = _VEM_ABERTA
+	# as duas mãos à frente, palmas para cima, peito indo para a frente (cabeça continua erguida)
+	var P3 := P2.duplicate()
+	P3.twist = 0.0
+	P3.hx = 0.0
+	P3.roll = 0.0
+	P3.bend = 3.0
+	P3.neck = 3.0
+	P3.head = 9.0
+	P3.eyes = Vector2(0, -6)
+	P3.ra = _v(-0.32, -0.74, 0.55); P3.rf = _v(-0.06, 0.06, 1.0); P3.rh = _v(-0.03, 0.18, 1.0)
+	P3.la = _v(0.32, -0.74, 0.55); P3.lf = _v(0.06, 0.06, 1.0); P3.lh = _v(0.03, 0.18, 1.0)
+	P3.ltw = 95.0
+	P3.lfg = _VEM_ABERTA
+	# braços abertos, palmas para cima e para a frente, peito aberto ("pode vir")
+	var P4 := P3.duplicate()
+	P4.bend = -4.0
+	P4.head = 6.0
+	P4.eyes = Vector2(0, -3)
+	P4.ra = _v(-0.34, -0.89, 0.3); P4.rf = _v(-0.45, 0.06, 0.9); P4.rh = _v(-0.4, 0.16, 0.9)
+	P4.la = _v(0.34, -0.89, 0.3); P4.lf = _v(0.45, 0.06, 0.9); P4.lh = _v(0.4, 0.16, 0.9)
+	P4.rtw = 110.0
+	P4.ltw = 110.0
+	var keys := [[0.0, B], [0.3, P1], [0.6, P2], [1.4, P2], [1.7, P3], [2.5, P3], [2.78, P4], [3.3, P4], [VEM_LEN, B]]
+	var P := _seq_t(keys, t)
+	# dedos chamando duas vezes (só a direita), o punho dobra junto
+	if t > 0.6 and t < 1.4:
+		var c := 0.5 - 0.5 * cos(TAU * (t - 0.6) / 0.4)
+		P.rfg = _lerp_arr(_VEM_ABERTA, _VEM_FECHA, c)
+		P.rh = (P.rh as Vector3).lerp(_v(0.0, 0.8, 0.6), c * 0.8)
+	# as duas mãos chamam com o antebraço (sobe e volta) e os dedos, o peito acompanha
+	if t > 1.7 and t < 2.5:
+		var c2 := 0.5 - 0.5 * cos(TAU * (t - 1.7) / 0.4)
+		P.rfg = _lerp_arr(_VEM_ABERTA, _VEM_FECHA, c2)
+		P.lfg = _lerp_arr(_VEM_ABERTA, _VEM_FECHA, c2)
+		P.rf = (P.rf as Vector3).lerp(_v(-0.06, 0.7, 0.72), c2 * 0.85)
+		P.lf = (P.lf as Vector3).lerp(_v(0.06, 0.7, 0.72), c2 * 0.85)
+		P.rh = (P.rh as Vector3).lerp(_v(-0.03, 0.95, 0.3), c2 * 0.8)
+		P.lh = (P.lh as Vector3).lerp(_v(0.03, 0.95, 0.3), c2 * 0.8)
+		P.bend = float(P.bend) + 2.5 * c2
+	# balança a cabeça duas vezes ("não adianta"), com o queixo erguido
+	if t > 2.62 and t < 3.36:
+		var k := (t - 2.62) / 0.74
+		P.hyaw = float(P.get("hyaw", 0.0)) + 13.0 * sin(TAU * 2.0 * k) * sin(PI * k)
+	return P
+
+static func _lerp_arr(a: Array, b: Array, t: float) -> Array:
+	var o := []
+	for i in a.size():
+		o.append(lerpf(float(a[i]), float(b[i]), t))
+	return o
 
 ## base do emote: em pé, peso nas duas pernas, braços soltos, dedos relaxados, olhar à frente
 static func _emo_base() -> Dictionary:
@@ -1287,7 +1370,16 @@ static func _apply(P: Dictionary) -> void:
 		var k := "l" if s == "Left" else "r"
 		D.aim(s + "Arm", s + "ForeArm", yq * (P[k + "a"] as Vector3))
 		D.aim(s + "ForeArm", s + "Hand", yq * (P[k + "f"] as Vector3))
+		# palma virada (emotes, "rtw"/"ltw" em graus; + = palma para cima com o antebraço à frente): o antebraço leva a
+		# maior parte do giro (o rádio gira em volta da ulna) e a mão o resto, sem torcer o punho
+		var tw: float = deg_to_rad(float(P.get(k + "tw", 0.0))) * (1.0 if s == "Right" else -1.0)
+		if tw != 0.0 and D.wpos.has(s + "Hand") and D.wpos.has(s + "HandMiddle1"):
+			var fa: Vector3 = ((D.wpos[s + "Hand"] as Vector3) - (D.wpos[s + "ForeArm"] as Vector3)).normalized()
+			D.set_world(s + "ForeArm", (Quaternion(fa, tw * 0.65) * (D.wrot[s + "ForeArm"] as Quaternion)).normalized())
 		D.aim(s + "Hand", s + "HandMiddle1", yq * (P[k + "h"] as Vector3))
+		if tw != 0.0 and D.wpos.has(s + "HandMiddle1"):
+			var ha: Vector3 = ((D.wpos[s + "HandMiddle1"] as Vector3) - (D.wpos[s + "Hand"] as Vector3)).normalized()
+			D.set_world(s + "Hand", (Quaternion(ha, tw * 0.35) * (D.wrot[s + "Hand"] as Quaternion)).normalized())
 		if P.has(k + "fg"):
 			_curl_each(s, P[k + "fg"])           # cada dedo: polegar, indicador, médio, anelar, mínimo
 		elif P.get("fist", 0.0) > 0.0:

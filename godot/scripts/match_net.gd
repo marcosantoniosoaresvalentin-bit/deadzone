@@ -856,6 +856,18 @@ func _limite(e: Dictionary, np: Vector3, v: Vector3) -> void:
 		return                                      # rampa ou chão: ele sobe andando
 	e["dr_lim"] = maxf(0.0, ((hp as Vector3).distance_to(ini) - LIM_FOLGA) / sp)
 
+## emote do outro jogador (scripts/emotes.gd): o som começa junto com o clipe e para se ele sair do emote antes do fim
+func _emote_som(e: Dictionary, anim: String) -> void:
+	var EM = preload("res://scripts/emotes.gd")
+	var md = e.get("model")
+	if not (md is Node3D) or not is_instance_valid(md):
+		return
+	var id: String = EM.by_clip(anim)
+	if id != "":
+		EM.play_sfx(id, md)
+	elif String(e.get("anim", "")).begins_with("Emote_"):
+		EM.stop_sfx(md)
+
 func _peer_state(pid: String, m: Dictionary) -> void:
 	if _gone.has(pid):
 		return
@@ -905,6 +917,7 @@ func _peer_state(pid: String, m: Dictionary) -> void:
 	e["ag"] = int(m.get("ag", 0)) == 1              # ele tem a águia (pet.gd só mostra a de quem tem)
 	var anim: String = "FreeFall" if e.fl else ("Death" if e.dead else String(m.get("a", "Idle")))
 	if anim != e.anim and e.ap and (e.ap as AnimationPlayer).has_animation(anim):
+		_emote_som(e, anim)
 		e.anim = anim
 		(e.ap as AnimationPlayer).play(anim, 0.2)
 	# arma na mão (com a skin, gun_skin.gd) ou granada; levantada (mirando/atirando) e o ângulo da mira

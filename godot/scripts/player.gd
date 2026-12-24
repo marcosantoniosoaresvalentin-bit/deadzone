@@ -1973,12 +1973,15 @@ func play_emote(id: String) -> bool:
 	emote_t = 0.0
 	_emote_len = float(E.len)
 	_force_anim(String(E.clip), 0.3)
+	load("res://scripts/emotes.gd").play_sfx(id, self)
 	return true
 
 ## para o emote (interrompido ou no fim): volta suave para a pose normal e devolve a arma
 func stop_emote() -> void:
 	if emote == "":
 		return
+	if emote_t < _emote_len - 0.05:
+		load("res://scripts/emotes.gd").stop_sfx(self)     # interrompido: o som para junto
 	emote = ""
 	_force_anim("Idle", 0.45)
 	if _emote_slot >= 0 and gun and not dead and inv.slots[_emote_slot] != null:

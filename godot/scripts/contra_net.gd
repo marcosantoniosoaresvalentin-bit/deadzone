@@ -150,6 +150,18 @@ func _peer_state(pid: String, m: Dictionary) -> void:
 	if peers.has(pid):
 		peers[pid]["team"] = 0
 
+## emote do outro jogador (scripts/emotes.gd): o som começa junto com o clipe e para se ele sair do emote antes do fim
+func _emote_som(e: Dictionary, anim: String) -> void:
+	var EM = preload("res://scripts/emotes.gd")
+	var md = e.get("model")
+	if not (md is Node3D) or not is_instance_valid(md):
+		return
+	var id: String = EM.by_clip(anim)
+	if id != "":
+		EM.play_sfx(id, md)
+	elif String(e.get("anim", "")).begins_with("Emote_"):
+		EM.stop_sfx(md)
+
 func _foe_state(pid: String, m: Dictionary) -> void:
 	if _gone.has(pid):
 		return
@@ -180,6 +192,7 @@ func _foe_state(pid: String, m: Dictionary) -> void:
 	e.dhp = float(m.get("dhp", 0))
 	var anim: String = "Death" if e.dead else String(m.get("a", "Idle"))
 	if anim != e.anim and e.ap and (e.ap as AnimationPlayer).has_animation(anim):
+		_emote_som(e, anim)
 		e.anim = anim
 		(e.ap as AnimationPlayer).play(anim, 0.2)
 	preload("res://scripts/asa.gd").rede(e, anim, self)     # asa de planar dele: aberta enquanto plana, poeira no pouso
