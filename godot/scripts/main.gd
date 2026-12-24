@@ -808,8 +808,14 @@ func _voz_partida() -> void:
 		ms = "equipe" if ms == "todos" else ms
 		ss = "equipe" if ss == "todos" else ss
 	var mic_on := ms != "ninguem"
+	var alvo := ms if ms != "ninguem" else "equipe"
 	if md == "sala":
 		mic_on = bool(Game.sel.get("sala_mic", false))  # como ficou na sala de espera
+		if String(minfo.get("team", "")) == "1v1":
+			# 1 x 1 não tem parceiro (EQUIPE não fala com ninguém): quem conversava na sala de espera continua se ouvindo
+			alvo = "todos"
+			if ss == "equipe":
+				ss = "todos"
 	voz = load("res://scripts/voz.gd").new()
 	voz.name = "Voz"
 	add_child(voz)
@@ -817,7 +823,7 @@ func _voz_partida() -> void:
 	voz.set("na_partida", true)
 	voz.set("som_de", ss)
 	voz.set("som", ss != "ninguem")
-	voz.set("mic_alvo", ms if ms != "ninguem" else "equipe")
+	voz.set("mic_alvo", alvo)
 	voz.set("pos_de", pos_de)
 	voz.set("minha_pos", minha)
 	voz.set("lista_equipe", equipe)
