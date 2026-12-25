@@ -43,6 +43,7 @@ func _exit_tree() -> void:
 		soc.on_toast = Callable()
 		soc.go_cb = Callable()
 		soc.on_team_msg = Callable()
+		soc.on_emote = Callable()
 
 func setup(l) -> void:
 	lobby = l
@@ -51,6 +52,8 @@ func setup(l) -> void:
 	soc.on_toast = func(e): _toast(e)
 	# avisos da equipe (alguém saiu, equipe desfeita, não deu para entrar, novo dono): no alto da tela
 	soc.on_team_msg = func(t: String): _aviso().aviso(t, YEL, "team")
+	# gesto de um parceiro no saguão dele: toca no personagem dele aqui (social.gd send_emote)
+	soc.on_emote = func(id: String, gid: String): _emote_parceiro(id, gid)
 	soc.call_deferred("set_playing", false)
 	layer = CanvasLayer.new()
 	layer.layer = 5
@@ -131,6 +134,27 @@ func _sync_mates() -> void:
 			Outfit.apply_shoes(chn, String(c.get("shoes", "")))
 			Outfit.apply_acc_code(chn, String(c.get("ac", "")))
 	_sync_tags()
+
+## gesto de um parceiro (ele tocou no personagem dele e escolheu na roda): o personagem dele aqui faz o mesmo gesto,
+## com o som (só com o saguão à mostra), e volta para o parado no fim. Escondido esperando a entrada ou no meio
+## dela: não faz (a entrada tem a vez)
+func _emote_parceiro(id: String, gid: String) -> void:
+	var EM = load("res://scripts/emotes.gd")
+	var E: Dictionary = EM.LIST.get(gid, {})
+	var n = mates.get(id)
+	if E.is_empty() or n == null or not is_instance_valid(n) or not (n as Node3D).visible or _pend.has(id) or _ent_fx.has(id):
+		return
+	var ap: AnimationPlayer = (n as Node).get_node_or_null("DZAnim")
+	if ap == null or not ap.has_animation(String(E.clip)):
+		return
+	ap.play(String(E.clip), 0.3)
+	if lobby.livre():
+		EM.play_sfx(gid, n)
+	if not ap.has_meta("em_fim"):
+		ap.set_meta("em_fim", true)
+		ap.animation_finished.connect(func(nome: StringName):
+			if String(nome).begins_with("Emote_") and is_instance_valid(ap) and ap.has_animation("IdleLobby"):
+				ap.play("IdleLobby", 0.45))
 
 ## placa embaixo dos pés de cada parceiro (a minha não aparece): foto do perfil, nome, situação na equipe
 ## e o + de adicionar amigo. Tocar na foto ou no nome abre a janelinha do perfil dele.

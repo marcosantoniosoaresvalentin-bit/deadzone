@@ -13,6 +13,7 @@ const MAX_TEAM := 4
 const MQTT := preload("res://scripts/mqtt.gd")
 const LG := preload("res://scripts/lang.gd")
 const RT := "dz3d/g1/rank/u/"   # lista pública dos jogadores (nome, foto, patente, visto por último): busca por nome
+const BAN := preload("res://scripts/banimento.gd")   # BAN.agora(): hora do celular corrigida pela hora da nuvem
 
 var mq
 var me := ""
@@ -72,6 +73,8 @@ var _dir_ms := 0
 var _fila_sub: Array = []  # tópicos para assinar (vão juntos, em poucos pedidos)
 var _atu_ms := -100000   # última vez que o jogador pediu para atualizar
 var on_team_msg: Callable  # aviso da equipe (alguém saiu, ficou offline, novo dono)
+var on_emote: Callable     # gesto de alguém da equipe no saguão (lobby_social.gd toca no personagem dele): (id, gesto)
+var _em_ms := -100000      # último gesto que mandei (ms): no máximo um a cada 0,4 s
 var _off_since := {}     # membro -> quando ficou offline (ms)
 var _chk_t := 0.0
 const OFF_DROP := 90000  # offline por mais que isso: sai da equipe (o dono tira; se for o dono, o próximo assume).
@@ -444,6 +447,26 @@ func send_chat(txt: String) -> void:
 		if String(m) != me:
 			_send(String(m), {"k": "ch", "txt": txt})
 
+## gesto no saguão (roda de gestos do lobby): vai para cada um da equipe; o saguão deles toca no meu personagem
+func send_emote(id: String) -> void:
+	if mq == null or not mq.connected or not in_team() or id == "":
+		return
+	var agora := Time.get_ticks_msec()
+	if agora - _em_ms < 400:
+		return
+	_em_ms = agora
+	for m in members():
+		if String(m) != me:
+			_send(String(m), {"k": "em", "id": id.substr(0, 24)})
+
+## gesto de alguém da equipe (só de quem está na minha equipe e não bloqueei)
+func _emote_rx(d: Dictionary) -> void:
+	var from := String(d.get("from", ""))
+	if from == "" or from == me or is_blocked(from) or not members().has(from):
+		return
+	if on_emote.is_valid():
+		on_emote.call(from, str(d.get("id", "")))
+
 func _chat_add(e: Dictionary) -> void:
 	e["t"] = int(Time.get_unix_time_from_system())
 	chat.append(e)
@@ -538,6 +561,9 @@ func _rx(topic: String, d: Dictionary) -> void:
 				elif was:
 					_note_seen(id, int(Time.get_unix_time_from_system()))     # acabou de sair
 			"in":
+				if String(d.get("k", "")) == "em":
+					_emote_rx(d)
+					return                         # gesto: só toca no personagem (não redesenha as telas)
 				_msg(d)
 		_changed()
 	elif parts[0] == "t" and parts.size() >= 2:
@@ -744,20 +770,30 @@ func _vbox(de: String, d: Dictionary) -> void:
 		mq.publish(T + "v/" + me + "/" + de, {}, true)
 	if String(d.get("k", "")) == "ta":
 		# pedido de entrar na minha equipe guardado (minha conexão piscou quando ele aceitou): vale por 60 s
-		var t := _num(d.get("t"))
-		if t <= 0 or int(Time.get_unix_time_from_system()) - t <= 60:
+		if _idade(d) <= 60:
 			_msg(d)
 		return
-	_convite(d)
+	_convite(d, true)
+
+## idade (s) de um aviso guardado no servidor. Com "tc" (versão nova) é a hora da internet dos dois celulares (hora
+## do celular corrigida pela da nuvem); aviso de versão antiga só tem a hora do celular de quem mandou ("t").
+## Antes era sempre a hora do celular: com o relógio de um dos dois adiantado ou atrasado (sem hora automática) o
+## convite parecia velho e sumia calado, e só de um lado (quem tinha o relógio certo recebia normalmente)
+func _idade(d: Dictionary) -> int:
+	var tc := _num(d.get("tc"))
+	if tc > 0:
+		return BAN.agora() - tc
+	var t := _num(d.get("t"))
+	return int(Time.get_unix_time_from_system()) - t if t > 0 else 0
 
 ## convite de equipe que chegou (direto ou pela caixa): avisa quem convidou que chegou, não repete o mesmo e respeita
-## "só amigos" (antes sumia calado: quem convidou ficava esperando)
-func _convite(d: Dictionary) -> void:
+## "só amigos" (antes sumia calado: quem convidou ficava esperando). O direto chega ao vivo (sessão limpa: o
+## servidor não guarda mensagem comum), então nunca é velho; só o guardado na caixa confere a idade (_idade)
+func _convite(d: Dictionary, guardado := false) -> void:
 	var from := String(d.get("from", ""))
 	if from == "" or from == me or is_blocked(from):
 		return
-	var t := _num(d.get("t"))
-	if t > 0 and int(Time.get_unix_time_from_system()) - t > 180:
+	if guardado and _idade(d) > 180:
 		return                                     # convite velho guardado no servidor: não vale mais
 	var iv := _num(d.get("iv"))
 	if iv != 0:
@@ -769,8 +805,8 @@ func _convite(d: Dictionary) -> void:
 		_send(from, {"k": "td", "why": "amigos"})
 		return
 	var tid := String(d.get("tid", from))
-	if tid == leader() and in_team() and _joining == "":
-		return                                     # já estou nessa equipe
+	# antes: "já estou nessa equipe" e o convite sumia. Mas quem convida não tem a gente na equipe (a tela não deixa
+	# convidar quem já está): a equipe daqui é que ficou velha (o dono reabriu o jogo, a saída se perdeu). Mostra
 	_inbox_add(_extra({"k": "ti", "from": from, "n": d.get("n", from), "tid": tid}, d))
 
 ## meu convite chegou do outro lado nos últimos 60 s? (2 = chegou, 0 = não sei)
@@ -972,6 +1008,7 @@ func invite(id: String) -> void:
 		msg["from"] = me
 		msg["n"] = String(Game.profile.name)
 		msg["t"] = int(Time.get_unix_time_from_system())
+		msg["tc"] = BAN.agora()                         # hora da internet: quem recebe confere a idade por ela
 		mq.publish(T + "v/" + id + "/" + me, msg, true)
 
 func join_team(tid: String) -> void:
@@ -1005,7 +1042,7 @@ func _send_ta() -> void:
 	_send(_joining, {"k": "ta"})
 	# e guardado na caixa do dono: se a conexão dele piscou agora, ele lê quando voltar (e apaga)
 	mq.publish(T + "v/" + _joining + "/" + me, {"k": "ta", "from": me, "n": String(Game.profile.name),
-		"t": int(Time.get_unix_time_from_system())}, true)
+		"t": int(Time.get_unix_time_from_system()), "tc": BAN.agora()}, true)
 
 ## desisti de entrar (ou saí antes do dono confirmar): apaga o pedido guardado na caixa dele
 func _limpa_ta(tid: String) -> void:
