@@ -113,6 +113,30 @@ const SHOES := {
 	"bota_lunar": {"name": "Bota Lunar", "desc": "Bota branca de astronauta: frisos da sola, emblema e costuras acendem em azul e uma onda de luz corre em volta da bota",
 		"rar": "lendario", "dz": 900, "mesh": "res://assets/outfit/coturno.res", "shader": "res://assets/outfit/coturno_lunar.gdshader",
 		"tex": "res://assets/outfit/bota_lunar"},
+	# lote 4: tênis ("cano": "baixo" = a calça fica por fora; "alto" = entra no cano, como na bota) e chinelos (o pé
+	# aparece e sobe para ficar em cima da sola: "pele_ergue" na malha)
+	"tenis_classico_branco": {"name": "Tênis Clássico Branco", "desc": "Tênis de cano baixo de couro branco com biqueira furadinha, sola cor de mel e meia branca",
+		"rar": "comum", "price": 900, "mesh": "res://assets/outfit/tenis_baixo.res", "shader": "res://assets/outfit/coturno.gdshader",
+		"tex": "res://assets/outfit/tenis_branco", "cano": "baixo"},
+	"tenis_grafite": {"name": "Tênis Grafite", "desc": "Tênis de cano baixo preto respingado de tinta neon, cadarço colorido, sola branca e meia preta",
+		"rar": "raro", "price": 1300, "mesh": "res://assets/outfit/tenis_baixo.res", "shader": "res://assets/outfit/coturno.gdshader",
+		"tex": "res://assets/outfit/tenis_grafite", "cano": "baixo"},
+	"tenis_cano_alto_rubro": {"name": "Tênis Cano Alto Rubro", "desc": "Tênis de cano alto de basquete: couro vermelho com biqueira branca, cano e calcanhar pretos, tira no tornozelo e a calça por dentro do cano",
+		"rar": "raro", "price": 1500, "mesh": "res://assets/outfit/tenis_alto.res", "shader": "res://assets/outfit/coturno.gdshader",
+		"tex": "res://assets/outfit/tenis_rubro", "cano": "alto"},
+	"tenis_pulso_neon": {"name": "Tênis Pulso Neon", "desc": "Lendário de cano alto: preto fosco com linhas de luz que pulsam e uma onda de energia correndo pela sola",
+		"rar": "lendario", "dz": 900, "mesh": "res://assets/outfit/tenis_alto.res", "shader": "res://assets/outfit/tenis_neon.gdshader",
+		"tex": "res://assets/outfit/tenis_neon", "cano": "alto", "cor_luz": Color(1.0, 0.05, 0.5), "forca": 2.4,
+		"cor_faixa": Color(0.45, 0.1, 1.0), "cor_onda": Color(0.1, 0.9, 1.0)},
+	"chinelo_de_dedo": {"name": "Chinelo de Dedo", "desc": "O clássico de borracha: sola de duas camadas, verde em cima e amarela embaixo, palmilha de bolinhas e tiras azuis entre os dedos",
+		"rar": "comum", "price": 600, "mesh": "res://assets/outfit/chinelo_dedo.res", "shader": "res://assets/outfit/coturno.gdshader",
+		"tex": "res://assets/outfit/chinelo_dedo", "cano": "baixo"},
+	"slide_esportivo": {"name": "Slide Esportivo", "desc": "Slide de sola grossa e macia: palmilha preta com pontinhos de massagem, lateral branca e faixa larga acolchoada preta com costuras e friso branco",
+		"rar": "comum", "price": 800, "mesh": "res://assets/outfit/slide.res", "shader": "res://assets/outfit/coturno.gdshader",
+		"tex": "res://assets/outfit/slide_esportivo", "cano": "baixo"},
+	"slide_com_meia": {"name": "Slide com Meia", "desc": "O estilo de quem não liga: slide vermelho de faixa acolchoada com friso branco e meia branca canelada com listras vermelha e azul-marinho",
+		"rar": "raro", "price": 1200, "mesh": "res://assets/outfit/slide_meia.res", "shader": "res://assets/outfit/coturno.gdshader",
+		"tex": "res://assets/outfit/slide_meia", "cano": "baixo"},
 }
 ## calças: "bp" = só tem quem pegou no passe (fica em Game.profile.bp_items)
 ## skins de mochila (só a aparência; o nível da mochila continua vindo do jogo). Servem nos 3 níveis (uma vestida por vez);
@@ -231,6 +255,67 @@ const ACESS := {
 			"led": {"shader": "res://assets/outfit/acess_fx.gdshader", "cor": Color(0.0, 0.8, 1.0), "led": 1.0, "led_cor": Color(0.25, 0.95, 1.0), "led_vel": 1.8},
 			"detalhe": {"cor": Color(0.34, 0.34, 0.37), "metal": 1.0, "rug": 0.3},
 			"tira": {"cor": Color(0.05, 0.05, 0.06), "malha_cm": 0.8, "pano": 1.0, "rug": 0.85}}},
+	# lote 5: máscaras de rosto inteiro ("rosto": true = não dá para usar óculos junto) e de bichos (as orelhas ficam na
+	# superfície "orelha", que some com capacete). Bichos lisos e pintados (tools/make_mascaras_bicho.py): a pintura vem
+	# da textura <modelo>_pintura.png (acess_pintada); a lendária brilha pela <modelo>_luz.png
+	"mascara_raposa": {"name": "Máscara Raposa", "desc": "Cobre o rosto todo: raposa pintada à mão, focinho fino com nariz preto e um sorriso, bochechas brancas em coração com tufos de pelo e orelhas grandes de ponta preta",
+		"rar": "comum", "price": 900, "slot": "mascara", "modelo": "mascara_raposa", "rosto": true,
+		"mat": {"casco": {"shader": "res://assets/outfit/acess_pintada.gdshader", "tex": "res://assets/outfit/acess/mascara_raposa_pintura.png", "rug": 0.7, "spec": 0.2},
+			"orelha": {"shader": "res://assets/outfit/acess_pintada.gdshader", "tex": "res://assets/outfit/acess/mascara_raposa_pintura.png", "rug": 0.7, "spec": 0.2},
+			"tira": {"cor": Color(0.06, 0.05, 0.05), "rug": 0.8}}},
+	"mascara_lobo": {"name": "Máscara Lobo", "desc": "Cobre o rosto todo: lobo cinzento pintado à mão, focinho longo com a ponta bege, boca e bochechas brancas, juba em tufos dos lados e orelhas em pé",
+		"rar": "comum", "price": 900, "slot": "mascara", "modelo": "mascara_lobo", "rosto": true,
+		"mat": {"casco": {"shader": "res://assets/outfit/acess_pintada.gdshader", "tex": "res://assets/outfit/acess/mascara_lobo_pintura.png", "rug": 0.62, "spec": 0.3},
+			"orelha": {"shader": "res://assets/outfit/acess_pintada.gdshader", "tex": "res://assets/outfit/acess/mascara_lobo_pintura.png", "rug": 0.62, "spec": 0.3},
+			"tira": {"cor": Color(0.06, 0.06, 0.06), "rug": 0.8}}},
+	"mascara_panda": {"name": "Máscara Panda", "desc": "Cobre o rosto todo: panda branco-marfim pintado à mão, manchas pretas em gota, olhos castanhos brilhantes, focinho fofo com nariz preto e orelhas redondas de pelúcia",
+		"rar": "comum", "price": 850, "slot": "mascara", "modelo": "mascara_panda", "rosto": true,
+		"mat": {"casco": {"shader": "res://assets/outfit/acess_pintada.gdshader", "tex": "res://assets/outfit/acess/mascara_panda_pintura.png", "rug": 0.6, "spec": 0.3},
+			"orelha": {"shader": "res://assets/outfit/acess_pintada.gdshader", "tex": "res://assets/outfit/acess/mascara_panda_pintura.png", "rug": 0.75, "spec": 0.15},
+			"tira": {"cor": Color(0.05, 0.05, 0.05), "rug": 0.8}}},
+	"mascara_onca": {"name": "Máscara Onça-Pintada", "desc": "Cobre o rosto todo: onça-pintada dourada pintada à mão, rosetas pretas, focinho branco e orelhas redondas",
+		"rar": "raro", "price": 1700, "slot": "mascara", "modelo": "mascara_onca", "rosto": true,
+		"mat": {"casco": {"shader": "res://assets/outfit/acess_pintada.gdshader", "tex": "res://assets/outfit/acess/mascara_onca_pintura.png", "rug": 0.6, "spec": 0.3},
+			"orelha": {"shader": "res://assets/outfit/acess_pintada.gdshader", "tex": "res://assets/outfit/acess/mascara_onca_pintura.png", "rug": 0.6, "spec": 0.3},
+			"tira": {"cor": Color(0.06, 0.05, 0.04), "rug": 0.8}}},
+	"mascara_coruja": {"name": "Máscara Coruja", "desc": "Cobre o rosto todo: coruja pintada à mão, disco do rosto em coração com gola de penas escuras, olhos cor de âmbar, bico curvo e tufos de pena em cima",
+		"rar": "raro", "price": 1700, "slot": "mascara", "modelo": "mascara_coruja", "rosto": true,
+		"mat": {"casco": {"shader": "res://assets/outfit/acess_pintada.gdshader", "tex": "res://assets/outfit/acess/mascara_coruja_pintura.png", "rug": 0.55, "spec": 0.4},
+			"orelha": {"shader": "res://assets/outfit/acess_pintada.gdshader", "tex": "res://assets/outfit/acess/mascara_coruja_pintura.png", "rug": 0.55, "spec": 0.4},
+			"tira": {"cor": Color(0.07, 0.05, 0.04), "rug": 0.8}}},
+	"mascara_tigre_neon": {"name": "Máscara Tigre Neon", "desc": "Lendária de rosto inteiro: tigre de obsidiana polida com listras de luz âmbar que pulsam, olhos e nariz acesos e filete de ouro",
+		"rar": "lendario", "dz": 1200, "slot": "mascara", "modelo": "mascara_tigre", "rosto": true,
+		"mat": {"casco": {"shader": "res://assets/outfit/acess_pintada.gdshader", "tex": "res://assets/outfit/acess/mascara_tigre_pintura.png", "rug": 0.32, "spec": 0.6, "tex_luz": "res://assets/outfit/acess/mascara_tigre_luz.png", "luz": 2.6, "pulso": 2.2},
+			"orelha": {"shader": "res://assets/outfit/acess_pintada.gdshader", "tex": "res://assets/outfit/acess/mascara_tigre_pintura.png", "rug": 0.32, "spec": 0.6, "tex_luz": "res://assets/outfit/acess/mascara_tigre_luz.png", "luz": 2.6, "pulso": 2.2},
+			"tira": {"cor": Color(0.04, 0.04, 0.05), "rug": 0.8}}},
+	"mascara_gas_total": {"name": "Máscara de Gás Total", "desc": "Cobre o rosto todo: borracha preta com visor panorâmico, filtro rosqueado no queixo e cinco tiras atrás da cabeça",
+		"rar": "comum", "price": 950, "slot": "mascara", "modelo": "mascara_gas", "rosto": true,
+		"mat": {"borracha": {"cor": Color(0.15, 0.155, 0.16), "rug": 0.5, "spec": 0.45},
+			"lente": {"cima": Color(0.75, 0.82, 0.85, 0.16), "baixo": Color(0.75, 0.82, 0.85, 0.1), "reflexo": 0.45},
+			"aro": {"cor": Color(0.07, 0.07, 0.075), "rug": 0.32, "metal": 0.4, "spec": 0.6},
+			"filtro": {"cor": Color(0.36, 0.39, 0.25), "rug": 0.5},
+			"detalhe": {"cor": Color(0.6, 0.61, 0.63), "metal": 1.0, "rug": 0.35},
+			"tira": {"cor": Color(0.11, 0.11, 0.11), "malha_cm": 0.8, "pano": 1.0, "rug": 0.85},
+			"orelha": {"cor": Color(0.11, 0.11, 0.11), "malha_cm": 0.8, "pano": 1.0, "rug": 0.85}}},
+	"mascara_porcelana": {"name": "Máscara de Porcelana", "desc": "Cobre o rosto todo: rosto de porcelana branca rachado e consertado com veios de ouro",
+		"rar": "raro", "price": 1800, "slot": "mascara", "modelo": "mascara_porcelana", "rosto": true,
+		"mat": {"casco": {"cor": Color(0.93, 0.92, 0.89), "rug": 0.12, "spec": 0.7},
+			"veio": {"shader": "res://assets/outfit/acess_fx.gdshader", "cor": Color(1.0, 0.82, 0.42), "metal": 0.9, "rug": 0.26, "cromo": 0.6, "brilho": 0.2,
+				"esp_ceu": Color(1.0, 0.97, 0.88), "esp_chao": Color(0.75, 0.6, 0.38)},
+			"tira": {"cor": Color(0.08, 0.06, 0.05), "rug": 0.6}}},
+	"mascara_grafite_neon": {"name": "Máscara Grafite Neon", "desc": "Cobre o rosto todo: rosto preto brilhante pichado de tinta neon com respingos e escorridos",
+		"rar": "raro", "price": 1600, "slot": "mascara", "modelo": "mascara_grafite", "rosto": true,
+		"mat": {"casco": {"shader": "res://assets/outfit/acess_fx.gdshader", "cor": Color(1.0, 1.0, 1.0), "rug": 0.2, "spec": 0.65, "brilho": 0.35,
+				"tex": "res://assets/outfit/acess/grafite_neon.png", "tex_cm": 29.0},
+			"tira": {"cor": Color(0.06, 0.06, 0.06), "rug": 0.6}}},
+	"mascara_robo": {"name": "Máscara Robô Sentinela", "desc": "Lendária de rosto inteiro: placas brancas de androide com fendas escuras, faixa de visor preta com uma luz que varre de um lado ao outro, módulos redondos com anel de luz nas têmporas, respiros nas bochechas e grade na boca",
+		"rar": "lendario", "dz": 1200, "slot": "mascara", "modelo": "mascara_robo", "rosto": true,
+		"mat": {"casco": {"cor": Color(0.86, 0.87, 0.88), "rug": 0.32, "spec": 0.5},
+			"placa": {"cor": Color(0.09, 0.09, 0.11), "metal": 0.8, "rug": 0.35},
+			"visor": {"cor": Color(0.02, 0.02, 0.025), "rug": 0.08, "spec": 0.9, "metal": 0.2},
+			"led": {"shader": "res://assets/outfit/acess_fx.gdshader", "cor": Color(0.2, 0.8, 1.0), "led": 1.0, "led_cor": Color(0.25, 0.85, 1.0), "led_vel": 1.6, "brilho": 0.9},
+			"detalhe": {"cor": Color(0.62, 0.63, 0.66), "metal": 0.85, "rug": 0.28},
+			"tira": {"cor": Color(0.05, 0.05, 0.06), "malha_cm": 0.8, "pano": 1.0, "rug": 0.85}}},
 }
 ## Parâmetros: tex (tecido), esc, sat, dark, joelho, cargo, cinto, vivo (cor + largura), punho, cuff (barra, cm), solta (folga embaixo)
 const PANTS := {
@@ -320,6 +405,7 @@ static var _pants_mesh := {}      # corte -> malha da calça
 static var _pants_shader: Shader = null
 static var _shoe_mat := {}        # calçado -> material
 static var _sem_pe := {}          # malha do corpo sem a pele que fica dentro das peças vestidas
+static var _sem_orelha := {}      # malha da máscara sem as orelhas (com capacete)
 static var _adiar := false        # apply_all: corta a pele uma vez só, no fim
 ## malhas prontas das roupas do personagem masculino (tools/make_roupas.py + tools/build_roupas.gd)
 const MALHAS := "res://assets/outfit/malhas"
@@ -473,6 +559,11 @@ static func set_equipped(id: String, slot := "") -> void:
 	o[sl] = id
 	if id != "" and (sl == "shirt" or sl == "pants"):
 		o["set"] = ""                 # vestir camisa ou calça avulsa tira o conjunto
+	# máscara que cobre o rosto todo não deixa lugar para óculos: vestir uma tira a outra
+	if id != "" and sl == "mascara" and cobre_rosto(id):
+		o["oculos"] = ""
+	elif id != "" and sl == "oculos" and cobre_rosto(String(o.get("mascara", ""))):
+		o["mascara"] = ""
 	Game.profile["outfit"] = o
 	Game.save()
 
@@ -498,15 +589,24 @@ static var _acc_mats := {}        # "id/superfície" -> material (um só para to
 
 ## o que está no rosto, para mandar pela rede: "óculos|máscara" (ids; vazio = nada)
 static func acc_code() -> String:
-	return equipped("oculos") + "|" + equipped("mascara")
+	var m := equipped("mascara")
+	return ("" if cobre_rosto(m) else equipped("oculos")) + "|" + m
+
+## máscara que cobre o rosto todo ("rosto" no catálogo): não dá para usar óculos com ela
+static func cobre_rosto(id: String) -> bool:
+	return ACESS.has(id) and bool((ACESS[id] as Dictionary).get("rosto", false))
 
 ## veste os acessórios de um código de acc_code() (de outro jogador); só troca o que mudou
 static func apply_acc_code(root: Node3D, code: String) -> void:
 	var p := code.split("|")
+	var masc := p[1] if p.size() > 1 else ""
 	for i in 2:
 		var slot := "oculos" if i == 0 else "mascara"
 		var id := p[i] if i < p.size() else ""
 		if not Baixar.roupa(id):
+			id = ""
+		# óculos não vão com máscara de rosto inteiro (a máscara ganha)
+		if i == 0 and cobre_rosto(masc) and Baixar.roupa(masc):
 			id = ""
 		if String(root.get_meta("ac_" + slot, "-")) != id:
 			apply_acc(root, slot, id)
@@ -524,12 +624,25 @@ static func apply_acc(root: Node3D, slot: String, id: String) -> void:
 		old.queue_free()
 	var on := id != "" and ACESS.has(id) and String(ACESS[id].slot) == slot and Baixar.roupa(id)
 	root.set_meta("ac_" + slot, id if on else "")
+	# máscara de rosto inteiro e óculos não vão juntos: o que entra tira o outro (no vestuário mostra o que vai ficar)
+	if on:
+		var outro := ""
+		if slot == "mascara" and cobre_rosto(id):
+			outro = "Oculos"
+		elif slot == "oculos" and cobre_rosto(String(root.get_meta("ac_mascara", ""))):
+			outro = "Mascara"
+		var o2: Node = body.get_parent().get_node_or_null(outro) if outro != "" else null
+		if o2:
+			o2.get_parent().remove_child(o2)
+			o2.queue_free()
+			root.set_meta("ac_oculos" if outro == "Oculos" else "ac_mascara", "")
 	if on:
 		var it: Dictionary = ACESS[id]
 		var mi := MeshInstance3D.new()
 		mi.name = nm
 		mi.mesh = load("res://assets/outfit/acess/%s_%s.res" % [it.modelo, "f" if String(root.get_meta("ch", "m")) == "f" else "m"])
 		mi.set_meta("modelo", String(it.modelo))
+		mi.set_meta("acess", id)
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		# de longe o Godot troca para a versão simplificada da malha: a da máscara afundava no rosto (a pele aparecia
 		# por cima na boca e no queixo, pior na qualidade Baixa) e a armação fina dos óculos sumia. Peça pequena: só
@@ -540,7 +653,63 @@ static func apply_acc(root: Node3D, slot: String, id: String) -> void:
 		mi.skeleton = mi.get_path_to(skel(body))
 		for si in mi.mesh.get_surface_count():
 			mi.set_surface_override_material(si, _acc_mat(id, mi.mesh.surface_get_name(si)))
+		if slot == "mascara":
+			acc_capacete(root)
 	_assenta(body)
+
+## com capacete a máscara fica sem as partes que passam por cima da cabeça (superfícies "orelha": orelhas de bicho), que
+## atravessariam o casco; sem capacete elas voltam. scripts/equip.gd chama quando o capacete entra ou sai
+static func acc_capacete(root: Node3D) -> void:
+	var body := _corpo(root)
+	if body == null:
+		return
+	var ms := body.get_parent().get_node_or_null("Mascara") as MeshInstance3D
+	if ms == null or ms.mesh == null:
+		return
+	var cheia: ArrayMesh = ms.get_meta("malha_cheia", ms.mesh)
+	var alvo: ArrayMesh = cheia
+	if int(root.get_meta("capacete", 0)) > 0:
+		var k := cheia.resource_path if cheia.resource_path != "" else str(cheia.get_instance_id())
+		if not _sem_orelha.has(k):
+			_sem_orelha[k] = _sem_superficies(cheia, ["orelha"])
+		alvo = _sem_orelha[k]
+	if ms.mesh == alvo:
+		return
+	ms.set_meta("malha_cheia", cheia)
+	ms.mesh = alvo
+	var id := String(ms.get_meta("acess", ""))
+	for si in alvo.get_surface_count():
+		ms.set_surface_override_material(si, _acc_mat(id, alvo.surface_get_name(si)) if ACESS.has(id) else null)
+
+## cópia da malha sem as superfícies desses nomes (com os níveis de detalhe); sem nenhuma delas devolve a mesma malha
+static func _sem_superficies(m: ArrayMesh, nomes: Array) -> ArrayMesh:
+	var tem := false
+	for si in m.get_surface_count():
+		tem = tem or nomes.has(m.surface_get_name(si))
+	if not tem:
+		return m
+	var out := ArrayMesh.new()
+	for si in m.get_surface_count():
+		if nomes.has(m.surface_get_name(si)):
+			continue
+		var a: Array = m.surface_get_arrays(si)
+		var nv: int = (a[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+		var lods := {}
+		for l in RenderingServer.mesh_get_surface(m.get_rid(), si).get("lods", []):
+			var raw: PackedByteArray = l.get("index_data", PackedByteArray())
+			var idx := PackedInt32Array()
+			if nv <= 65536:
+				idx.resize(raw.size() / 2)
+				for k in idx.size():
+					idx[k] = raw.decode_u16(k * 2)
+			else:
+				idx = raw.to_int32_array()
+			lods[float(l.get("edge_length", 0.0))] = idx
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], lods, m.surface_get_format(si) & Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS)
+		out.surface_set_name(out.get_surface_count() - 1, m.surface_get_name(si))
+	for k in m.get_meta_list():
+		out.set_meta(k, m.get_meta(k))
+	return out
 
 ## óculos com máscara: anda o quanto a máscara pede para esse óculos (fica apoiado por cima do pano); sem máscara volta
 static func _assenta(body: MeshInstance3D) -> void:
@@ -595,7 +764,7 @@ static func _acc_mat(id: String, sname: String) -> Material:
 				v = Vector4(l.r, l.g, l.b, c.a)              # largura ou distância (cm)
 			else:
 				v = Vector3(l.r, l.g, l.b)
-		elif k == "tex":
+		elif k in ["tex", "tex_luz"]:
 			v = load(String(v))
 		mat.set_shader_parameter(k, v)
 	if M.has("malha_cm"):
@@ -661,8 +830,9 @@ static func apply_pants(root: Node3D, id: String) -> void:
 	var it: Dictionary = PANTS[id]
 	var cuff := float(it.get("cuff", CUFF))
 	var solta := float(it.get("solta", 1.0))
-	# com coturno a calça comprida entra no cano (a bermuda fica como está)
-	var dentro := String(root.get_meta("calcado", "")) != "" and cuff < 30.0
+	# com bota (cano alto) a calça comprida entra no cano (a bermuda fica como está); com tênis de cano baixo e chinelo
+	# ela fica por fora, como sempre
+	var dentro := _calca_dentro(String(root.get_meta("calcado", ""))) and cuff < 30.0
 	if dentro:
 		cuff = 17.0
 	var key := "%.1f|%.2f|%d" % [cuff, solta, int(dentro)]
@@ -740,7 +910,7 @@ static func apply_shoes(root: Node3D, id: String) -> void:
 			old.get_parent().remove_child(old)
 			old.queue_free()
 	var on := id != "" and SHOES.has(id)
-	var was := String(root.get_meta("calcado", "")) != ""
+	var was := _calca_dentro(String(root.get_meta("calcado", "")))
 	root.set_meta("calcado", id if on else "")
 	var m: ArrayMesh = load(String(SHOES[id].mesh)) if on else null
 	if on:
@@ -751,10 +921,14 @@ static func apply_shoes(root: Node3D, id: String) -> void:
 		body.get_parent().add_child(mi)
 		mi.skeleton = mi.get_path_to(skel(body))
 		mi.material_override = _shoe_material(id)
-	if on != was and String(root.get_meta("calca", "")) != "":
+	if _calca_dentro(id if on else "") != was and String(root.get_meta("calca", "")) != "":
 		apply_pants(root, String(root.get_meta("calca")))
 	else:
 		_pele(body)
+
+## a calça comprida vai por dentro do cano deste calçado? (botas e tênis de cano alto: "cano" = "alto", o padrão)
+static func _calca_dentro(shoe: String) -> bool:
+	return shoe != "" and SHOES.has(shoe) and String((SHOES[shoe] as Dictionary).get("cano", "alto")) == "alto"
 
 static func _shoe_material(id: String) -> Material:
 	if _shoe_mat.has(id):
@@ -766,6 +940,10 @@ static func _shoe_material(id: String) -> Material:
 	mat.set_shader_parameter("tex_cor", load(t + "_cor.png"))
 	mat.set_shader_parameter("tex_relevo", load(t + "_relevo.png"))
 	mat.set_shader_parameter("tex_orm", load(t + "_orm.png"))
+	# lendários (coturno_lunar.gdshader e tenis_neon.gdshader): cor e força da luz; no tênis neon também a faixa e a onda
+	for k in ["cor_luz", "forca", "cor_faixa", "cor_onda", "forca_faixa", "forca_onda", "vel_onda"]:
+		if it.has(k):
+			mat.set_shader_parameter(k, it[k])
 	_shoe_mat[id] = mat
 	return mat
 
@@ -776,28 +954,42 @@ static func _pele(body: MeshInstance3D) -> void:
 		return
 	var orig: Mesh = body.get_meta("malha_orig", body.mesh)
 	var masks := []
+	var ergue := []
 	var key := str(orig.get_instance_id())
 	for nm in ["Camiseta", "Calca", "Calcado"]:
 		var n := body.get_parent().get_node_or_null(nm) as MeshInstance3D
-		if n == null or n.mesh == null or not n.mesh.has_meta("pele_dentro"):
+		if n == null or n.mesh == null or not (n.mesh.has_meta("pele_dentro") or n.mesh.has_meta("pele_ergue")):
 			continue
-		masks.append(n.mesh.get_meta("pele_dentro"))
+		if n.mesh.has_meta("pele_dentro"):
+			masks.append(n.mesh.get_meta("pele_dentro"))
+		if n.mesh.has_meta("pele_ergue"):
+			ergue = n.mesh.get_meta("pele_ergue")
 		key += "|" + (n.mesh.resource_path if n.mesh.resource_path != "" else str(n.mesh.get_instance_id()))
-	if masks.is_empty():
+	if masks.is_empty() and ergue.is_empty():
 		if body.mesh != orig:
 			body.mesh = orig
 		return
 	body.set_meta("malha_orig", orig)
 	if not _sem_pe.has(key):
-		_sem_pe[key] = _cut_feet(orig, masks)
+		_sem_pe[key] = _cut_feet(orig, masks, ergue)
 	body.mesh = _sem_pe[key]
 
 ## cópia da malha do corpo sem os triângulos que têm dois ou três vértices dentro de alguma peça (também nos níveis de
-## detalhe); masks = uma lista por peça, cada uma com os vértices escondidos de cada superfície
-static func _cut_feet(orig: ArrayMesh, masks: Array) -> ArrayMesh:
+## detalhe); masks = uma lista por peça, cada uma com os vértices escondidos de cada superfície. ergue (chinelo): por
+## superfície [vértices, deslocamentos] (cm, espaço da malha): o pé sobe para ficar em cima da sola (os níveis de
+## detalhe usam os mesmos vértices, então sobem juntos)
+static func _cut_feet(orig: ArrayMesh, masks: Array, ergue := []) -> ArrayMesh:
 	var out := ArrayMesh.new()
 	for si in orig.get_surface_count():
 		var a: Array = orig.surface_get_arrays(si)
+		if si < ergue.size() and ergue[si] is Array and (ergue[si] as Array).size() == 2:
+			var V: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+			var ix: PackedInt32Array = ergue[si][0]
+			var dv: PackedVector3Array = ergue[si][1]
+			for k in mini(ix.size(), dv.size()):
+				if ix[k] >= 0 and ix[k] < V.size():
+					V[ix[k]] += dv[k]
+			a[Mesh.ARRAY_VERTEX] = V
 		var esc := {}
 		for mk in masks:
 			if si < (mk as Array).size():

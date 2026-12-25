@@ -3,6 +3,7 @@ extends SceneTree
 ## uma superfície por material, com o nome dela (armacao, lente, ponteira, pano, elastico, borracha, filtro, detalhe,
 ## tira). Os vértices ficam no espaço da malha do corpo (cm), todos no osso 0 do Skin que scripts/outfit.gd monta para
 ## o acessório (só o osso da cabeça): a peça vira junto com a cabeça e some com ela na 1ª pessoa.
+## Superfície com "C" (RGBA linear por vértice) grava a cor nos vértices (máscaras facetadas).
 ## Máscara: metadado "sobre" = {modelo de óculos: Vector3}, quanto cada óculos anda para ficar apoiado por cima dela.
 ##   godot --headless --path . -s res://tools/build_acessorios.gd -- --json=/caminho/acessorios.json
 
@@ -51,6 +52,11 @@ func _grava(nome: String, kind: String, md: Dictionary) -> void:
 		var pu2: Array = S.get("UV2", [])
 		for i in range(0, pu2.size(), 2):
 			UV2.append(Vector2(pu2[i], pu2[i + 1]))
+		# cor de cada vértice (RGBA linear): as máscaras facetadas (tools/make_mascaras_rosto.py) pintam cada faceta assim
+		var C := PackedColorArray()
+		var pc: Array = S.get("C", [])
+		for i in range(0, pc.size(), 4):
+			C.append(Color(pc[i], pc[i + 1], pc[i + 2], pc[i + 3]))
 		# o Godot desenha a frente do triângulo no sentido horário (o JSON está no anti-horário)
 		var pi: Array = S.I
 		for i in range(0, pi.size(), 3):
@@ -64,6 +70,8 @@ func _grava(nome: String, kind: String, md: Dictionary) -> void:
 			arr[Mesh.ARRAY_TEX_UV] = UV
 		if UV2.size() == V.size():
 			arr[Mesh.ARRAY_TEX_UV2] = UV2
+		if C.size() == V.size():
+			arr[Mesh.ARRAY_COLOR] = C
 		arr[Mesh.ARRAY_BONES] = B
 		arr[Mesh.ARRAY_WEIGHTS] = W
 		arr[Mesh.ARRAY_INDEX] = I

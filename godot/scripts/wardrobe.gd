@@ -804,12 +804,20 @@ func _foot_draw() -> void:
 		return
 	_big_btn(Vector2(w - 284, 0), Vector2(284, 76), "REMOVER" if on else "EQUIPAR", not on, func():
 		var slot: String = e.kind
+		# máscara de rosto inteiro e óculos não vão juntos (Outfit.set_equipped tira o outro): avisa o que saiu
+		var tirou := ""
+		if not on and slot == "mascara" and Outfit.cobre_rosto(String(e.id)) and Outfit.equipped("oculos") != "":
+			tirou = "Óculos removidos: essa máscara cobre o rosto todo."
+		elif not on and slot == "oculos" and Outfit.cobre_rosto(Outfit.equipped("mascara")):
+			tirou = "Máscara removida: ela cobre o rosto todo e não dá para usar óculos junto."
 		Outfit.set_equipped("" if on else String(e.id), slot)
 		Outfit.apply_all(show.ch)
 		if lobby:
 			Outfit.apply_all(lobby.ch)
 		_refresh_cards()
-		_foot_draw(), "fechar" if on else "confirmar")
+		_foot_draw()
+		if tirou != "":
+			Nuvem.aviso(self, Game.t(tirou)), "fechar" if on else "confirmar")
 
 ## ENTRADAS sem nenhuma: a dica e COMPRAR, que leva à LOJA > ENTRADAS
 func _foot_entr_vazio() -> void:

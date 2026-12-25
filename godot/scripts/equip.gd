@@ -113,6 +113,8 @@ static func wear(root: Node3D, helmet: int, vest: int) -> void:
 			sk.add_child(mi)
 			mi.skeleton = mi.get_path_to(sk)
 			_aperta(body, sk, si, mi.mesh, helmet, k)
+		# máscara de bicho: as orelhas saem com o capacete (atravessariam o casco) e voltam sem ele
+		O.acc_capacete(root)
 
 
 static func _tira(sk: Skeleton3D, nome: String) -> void:
