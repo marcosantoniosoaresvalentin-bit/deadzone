@@ -534,6 +534,14 @@ static func _grant_everything() -> bool:
 	for id in EMO.LIST:
 		if EMO.dar(String(id)):
 			changed = true
+	# entradas na equipe (loja): a primeira fica equipada se nenhuma estiver
+	var ENT = load("res://scripts/entradas.gd")
+	for id in ENT.LIST:
+		if ENT.dar(String(id)):
+			changed = true
+	if ENT.equipada() == "" and not ENT.owned().is_empty() and not profile.has("entrada"):
+		profile["entrada"] = String(ENT.owned()[0])
+		changed = true
 	return changed
 
 ## skins de veículo que saíram da loja ("tipo:id" -> preço pago): somem da conta e quem comprou recebe o dinheiro

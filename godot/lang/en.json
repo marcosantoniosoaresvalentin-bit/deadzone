@@ -2144,5 +2144,13 @@
 	"Fica no Inventário, em GESTOS, e entra sozinho na roda. Na partida, segure o botão de gestos; no saguão, toque no seu personagem.": "It goes to the Inventory, under EMOTES, and is added to your wheel automatically. In a match, hold the emote button; in the lobby, tap your character.",
 	"Entra sozinho na roda de gestos.": "Added to your emote wheel automatically.",
 	"SEM GESTOS": "NO EMOTES",
-	"Compre na LOJA > GESTOS": "Buy in SHOP > EMOTES"
+	"Compre na LOJA > GESTOS": "Buy in SHOP > EMOTES",
+	"Teletransporte": "Teleport",
+	"Um raio de luz cai do céu, o feixe abre e você se monta em holograma azul dos pés à cabeça até aparecer de verdade.": "A bolt of light falls from the sky, the beam opens and you build up as a blue hologram from feet to head until you appear for real.",
+	"ENTRADAS": "ENTRANCES",
+	"ENTRADAS · MOEDAS DZ": "ENTRANCES · DZ COINS",
+	"ENTRADA": "ENTRANCE",
+	"Fica no Inventário, em ENTRADAS. Quando você entra numa equipe, todos no saguão veem a sua chegada.": "It goes to the Inventory, under ENTRANCES. When you join a team, everyone in the lobby sees you arrive.",
+	"NENHUMA ENTRADA": "NO ENTRANCES",
+	"Compre entradas na LOJA > ENTRADAS.": "Buy entrances in SHOP > ENTRANCES."
 }

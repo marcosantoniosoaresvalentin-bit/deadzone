@@ -24,7 +24,7 @@ const CARD_BG := Color(0.045, 0.045, 0.06, 0.96)
 const DZ_PACKS := [[100, 0, "4,99"], [500, 10, "19,99"], [1000, 20, "34,99"], [5000, 35, "99,99"], [10000, 50, "199,99"]]
 const CASH_PACKS := [[1000, 0, "2,99"], [5000, 10, "9,99"], [12000, 20, "19,99"], [30000, 35, "49,99"], [75000, 50, "99,99"]]
 const TABS := [["skin", "SKINS", "shirt"], ["arma", "ARMAS", "gun"], ["veic", "VEÍCULOS", "car"], ["chav", "CHAVEIROS", "chaveiro"],
-	["gest", "GESTOS", "gesture"], ["item", "ITENS", "bag"]]
+	["gest", "GESTOS", "gesture"], ["entr", "ENTRADAS", "entrada"], ["item", "ITENS", "bag"]]
 const RECARGA_ARQ := "user://recarga.json"    # o mesmo de conta.gd RECARGA_ARQ
 const PACOTES_MAX := 5                        # 3 em cima e 2 embaixo (há arte para 5)
 static var _recarga = null                    # pacotes da equipe já conferidos ({"dz": [...], "din": [...]})
@@ -48,6 +48,7 @@ const TS := preload("res://scripts/tempo_skin.gd")
 const CT := preload("res://scripts/cartoes.gd")
 const CH := preload("res://scripts/chaveiros.gd")
 const EM := preload("res://scripts/emotes.gd")
+const ENT := preload("res://scripts/entradas.gd")
 const RAR := {
 	"lendario": ["LENDÁRIO", Color(1.0, 0.6, 0.12)],
 	"epico": ["ÉPICO", Color(0.66, 0.32, 1.0)],
@@ -255,6 +256,8 @@ func show_tab(k: String) -> void:
 		_chaveiros()
 	elif k == "gest":
 		_gestos()
+	elif k == "entr":
+		_entradas()
 	elif k == "pac":
 		_em_breve("box")
 	else:
@@ -704,6 +707,27 @@ func _ask_gesto(id: String) -> void:
 	it["emote"] = id
 	_buy_box(it, String(it.icon), func(): return EM.comprar(id), "gest")
 
+# ---------------- ENTRADAS (entradas.gd): a chegada na equipe, com Moedas DZ ----------------
+func _entradas() -> void:
+	var vb := _lista()
+	var cols := _cols(300.0, 2, 4)
+	var cw := _cw(cols)
+	_secao(vb, "ENTRADAS · MOEDAS DZ", true)
+	var gr := _grade(vb, cols)
+	for id in ENT.a_venda():
+		var eid := String(id)
+		var E: Dictionary = ENT.LIST[eid]
+		_item_card(gr, Vector2(cw, cw * 1.2), {"nome": String(E.name), "rar": String(E.get("rar", "lendario")), "img": String(E.icon),
+			"preco": int(E.dz), "dz": true, "own": ENT.tem(eid), "tipo": "ENTRADA", "buy": func(): _ask_entrada(eid)})
+	_fim(vb)
+
+## confirmar a compra da entrada (fica equipada se nenhuma estiver; Inventário > ENTRADAS)
+func _ask_entrada(id: String) -> void:
+	var it: Dictionary = (ENT.LIST[id] as Dictionary).duplicate()
+	it["desc"] = Game.t(String(it.get("desc", ""))) + "\n\n" + Game.t("Fica no Inventário, em ENTRADAS. Quando você entra numa equipe, todos no saguão veem a sua chegada.")
+	it["entrada"] = id
+	_buy_box(it, String(it.icon), func(): return ENT.comprar(id), "entr")
+
 # ---------------- ARMAS: skins de arma à venda (gun_skin.gd) ----------------
 func _guns() -> void:
 	var vb := _lista()
@@ -867,6 +891,8 @@ func _anotar_compra(it: Dictionary, ids: Array) -> void:
 		item = "chaveiro:" + String(it.chav)
 	elif it.has("emote"):
 		item = "gesto:" + String(it.emote)
+	elif it.has("entrada"):
+		item = "entrada:" + String(it.entrada)
 	var dz := it.has("dz")
 	C.compra(item, "dz" if dz else "din", int(it.dz if dz else it.get("price", 0)))
 

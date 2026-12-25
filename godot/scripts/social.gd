@@ -50,6 +50,7 @@ var _join_t := -100000   # quando entrei na equipe (a lista antiga guardada no s
 ##  - o convite fica guardado no servidor (caixa v/<para>/<de>) até ser lido: a conexão de quem foi convidado pode
 ##    piscar na hora que o convite chega de novo quando ela volta. Quem recebe avisa "chegou" (RECEBIDO na tela)
 var _joining := ""       # dono da equipe em que estou entrando (esperando a lista com o meu nome)
+var _via_convite := false  # a entrada que está esperando o dono veio de um convite aceito (toca a minha entrada no saguão)
 var _join_ms := 0        # quando pedi para entrar (ms)
 var _join_try := 0       # pedidos de entrada já mandados
 var _roster_ms := 0      # dono: quando publiquei a lista pela última vez
@@ -305,6 +306,8 @@ func my_card() -> Dictionary:
 		# camisa vestida (com conjunto, a parte de cima dele), como a partida e a ilha mandam
 		"shirt": load("res://scripts/outfit.gd").equipped(), "shoes": load("res://scripts/outfit.gd").equipped("shoes"), "pants": load("res://scripts/outfit.gd").equipped("pants"),
 		"ac": load("res://scripts/outfit.gd").acc_code(), "ch": DZChar.mine(), "plane": String(load("res://scripts/veh_skin.gd").equipped("aviao")),
+		# entrada na equipe equipada (entradas.gd): os parceiros tocam ela quando você chega no saguão deles
+		"en": load("res://scripts/entradas.gd").equipada(),
 		# mapas baixados neste celular (scripts/baixar.gd): a equipe só joga no mapa que todos têm
 		"mp": load("res://scripts/baixar.gd").mapas_ok(),
 		# posso jogar a Ranqueada (rank_temporada.gd: na 1ª temporada só do nível 10 do Passe para cima)
@@ -981,6 +984,7 @@ func join_team(tid: String) -> void:
 		prontos.clear()
 	# fica "entrando" até a lista do dono chegar com o meu nome (o pedido se repete; 20 s sem resposta: desiste)
 	_joining = tid
+	_via_convite = true
 	_join_ms = Time.get_ticks_msec()
 	_join_try = 0
 	_join_t = _join_ms
@@ -1043,6 +1047,7 @@ func leave_team() -> void:
 
 func _solo() -> void:
 	_joining = ""
+	_via_convite = false
 	_rd_quero = -1
 	if mq and leader() != me:
 		mq.unsubscribe(T + "t/" + leader())
@@ -1106,8 +1111,11 @@ func _roster(tid: String, d: Dictionary) -> void:
 			_rd_quero = -1                           # o dono já tem o meu PRONTO
 		else:
 			prontos[me] = _rd_quero == 1             # na tela fica o que eu apertei (o aviso vai de novo)
+	var convite := confirmou and _via_convite
+	if confirmou:
+		_via_convite = false
 	if confirmou and on_toast.is_valid():
-		on_toast.call({"k": "tok", "from": tid, "n": String(card(tid).get("n", tid))})
+		on_toast.call({"k": "tok", "from": tid, "n": String(card(tid).get("n", tid)), "convite": convite})
 	var go = d.get("go")
 	if go is Dictionary:
 		_go_da_lista(tid, go)
@@ -1296,6 +1304,7 @@ func _new_leader(old: String) -> void:
 		# fica "entrando" na equipe do novo dono: a lista velha guardada dele não me tira, e o pedido vai até ele
 		# confirmar (se ele não virou dono, responde e cada um fica sozinho: os dois celulares iguais)
 		_joining = nl
+		_via_convite = false
 		_join_ms = _join_t
 		_join_try = 0
 		mq.subscribe(T + "t/" + nl)

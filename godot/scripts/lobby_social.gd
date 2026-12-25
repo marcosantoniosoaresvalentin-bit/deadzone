@@ -11,6 +11,7 @@ extends Node
 const Outfit := preload("res://scripts/outfit.gd")
 const RANKS := preload("res://scripts/ranks.gd")
 const AVISO := preload("res://scripts/convite_aviso.gd")
+const ENT := preload("res://scripts/entradas.gd")
 ## parceiros atrás de mim (eu sempre na frente, no meio): 1 à esquerda, 2 à direita, 3 mais atrás à direita
 const SPOTS := [Vector3(-1.2, 0, -1.7), Vector3(1.4, 0, -1.7), Vector3(2.6, 0, -2.5)]
 const YEL := Color("ffc933")
@@ -27,6 +28,14 @@ var aviso: AVISO                # convite_aviso.gd: cartão do convite e avisos 
 var _mail_tela: CanvasLayer       # MENSAGENS aberta (tela cheia)
 var _fr_list: VBoxContainer
 var _sig := ""
+# ENTRADAS (entradas.gd): quem chega na equipe com o saguão aberto aparece com a entrada equipada dele
+var _vistos := {}         # parceiros que já estavam aqui (a entrada só toca para quem chega depois)
+var _base_ok := false     # a primeira leitura da equipe (quem já estava) já passou
+var _entrando_ant := false
+var _t0 := 0
+var _pend := {}           # id -> ms em que chegou: escondido esperando o cartão (qual entrada) e o saguão à mostra
+var _ent_fx := {}         # id -> entrada tocando no parceiro
+var _minha_ent := 0       # ms do "entrei na equipe" por convite: a minha entrada toca quando o saguão estiver à mostra
 
 func _exit_tree() -> void:
 	if soc:
@@ -46,6 +55,7 @@ func setup(l) -> void:
 	layer = CanvasLayer.new()
 	layer.layer = 5
 	add_child(layer)
+	_t0 = Time.get_ticks_msec()
 	_refresh.call_deferred()
 
 ## status da equipe, dos amigos e da caixa mudou
@@ -68,10 +78,27 @@ func _refresh() -> void:
 # ---------------- equipe no cenário ----------------
 func _sync_mates() -> void:
 	var others: Array = soc.members().filter(func(x): return x != soc.me)
+	# quem já estava na equipe quando o saguão abriu (ou quando eu entrei numa equipe) aparece direto, sem entrada
+	var entra: bool = soc.entrando()
+	var base: bool = not _base_ok or _entrando_ant or entra or Time.get_ticks_msec() - _t0 < 2500
+	_entrando_ant = entra
+	_base_ok = true
 	for id in mates.keys():
 		if not others.has(id):
 			(mates[id] as Node).queue_free()
 			mates.erase(id)
+			if _ent_fx.has(id) and is_instance_valid(_ent_fx[id]):
+				(_ent_fx[id] as Node).queue_free()
+			_ent_fx.erase(id)
+	for id in _vistos.keys():
+		if not others.has(id):
+			_vistos.erase(id)                      # saiu: se voltar, chega com a entrada de novo
+			_pend.erase(id)
+	for id in others:
+		if not _vistos.has(id):
+			_vistos[id] = true
+			if not base:
+				_pend[id] = Time.get_ticks_msec()
 	for i in others.size():
 		var id: String = others[i]
 		if i >= SPOTS.size():
@@ -92,6 +119,8 @@ func _sync_mates() -> void:
 				ap.seek(randf() * 2.0, true)
 			mates[id] = ch
 			ch.set_meta("look", "")
+			if _pend.has(id):
+				ch.visible = false                 # chegou agora: aparece com a entrada dele (_entradas)
 		var chn: Node3D = mates[id]
 		chn.position = SPOTS[i]
 		var look := String(c.get("shirt", "")) + "|" + String(c.get("shoes", "")) + "|" + String(c.get("pants", "")) + "|" + String(c.get("ac", ""))
@@ -203,7 +232,43 @@ func _process(_dt: float) -> void:
 		var sp: Vector2 = cam.unproject_position(n.global_position + Vector3(0, -0.02, 0.25))
 		var tg: Control = tags[id]
 		tg.position = sp - Vector2(tg.size.x * 0.5, 0)
-		tg.visible = not cam.is_position_behind(n.global_position)
+		# a placa espera a entrada do parceiro acabar
+		tg.visible = not cam.is_position_behind(n.global_position) and not _pend.has(id) and not _ent_fx.has(id)
+	_entradas()
+
+## parceiro que acabou de chegar fica escondido até o cartão dele dizer qual entrada está equipada e o saguão estar à
+## mostra (sem tela cheia por cima); aí a entrada toca no lugar dele. Sem entrada, sem cartão em 2,5 s ou esperando
+## mais de 15 s: só aparece. E a minha entrada, quando entrei na equipe de alguém aceitando o convite
+func _entradas() -> void:
+	var agora := Time.get_ticks_msec()
+	for id in _pend.keys():
+		var n: Node3D = mates.get(id)
+		if n == null or not is_instance_valid(n):
+			continue
+		var en := String(soc.card(id).get("en", ""))
+		var espera := agora - int(_pend[id])
+		var tem := ENT.LIST.has(en)
+		if (not tem and (soc.cards.has(id) or espera > 2500)) or espera > 15000:
+			n.visible = true
+			_pend.erase(id)
+			continue
+		if not tem or not lobby.livre():
+			n.visible = false
+			continue
+		n.visible = true
+		_pend.erase(id)
+		var fx = ENT.tocar(en, lobby, n)
+		if fx:
+			_ent_fx[id] = fx
+	for id in _ent_fx.keys():
+		if not is_instance_valid(_ent_fx[id]):
+			_ent_fx.erase(id)
+	if _minha_ent > 0:
+		if agora - _minha_ent > 15000:
+			_minha_ent = 0
+		elif lobby.livre():
+			_minha_ent = 0
+			lobby.play_entrada()
 
 # ---------------- cartão do jogador ----------------
 static func rank_name(pts: int) -> String:
@@ -444,6 +509,8 @@ func _toast(e: Dictionary) -> void:
 			_aviso().aviso(Game.t("%s entrou na equipe") % nome, GREEN, "team")
 		"tok":                      # o dono confirmou: estou na equipe dele
 			_aviso().aviso(Game.t("Você entrou na equipe de %s") % nome, GREEN, "team")
+			if bool(e.get("convite", false)) and ENT.equipada() != "":
+				_minha_ent = Time.get_ticks_msec()   # aceitei o convite: chego com a minha entrada
 		"td":                       # recusou meu convite (ou só aceita convite de amigos)
 			if String(e.get("why", "")) == "amigos":
 				_aviso().aviso(Game.t("%s só aceita convites de amigos") % nome, RED, "close")

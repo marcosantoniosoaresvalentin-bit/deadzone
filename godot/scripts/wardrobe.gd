@@ -19,6 +19,7 @@ extends CanvasLayer
 
 const Outfit := preload("res://scripts/outfit.gd")
 const EM := preload("res://scripts/emotes.gd")
+const ENT := preload("res://scripts/entradas.gd")
 const VS := preload("res://scripts/veh_skin.gd")
 const TS := preload("res://scripts/tempo_skin.gd")
 const BP := preload("res://scripts/battle_pass.gd")
@@ -48,6 +49,7 @@ const CATS := [
 	["veic", "VEÍCULOS", "car", [["aviao", "AVIÃO", "plane"], ["heli", "HELICÓPTERO", "heli"], ["moto", "MOTO", "moto"],
 		["carro", "CARRO", "car"], ["planador", "PLANADOR", "ultralight"], ["paraquedas", "PARAQUEDAS", "glider"]]],
 	["gest", "GESTOS", "gesture", []],
+	["entr", "ENTRADAS", "entrada", []],
 	["pet", "PET", "paw", []],
 	["outros", "OUTROS", "box", [["caixa", "CAIXAS", "box"], ["cartao", "CARTÕES", "card"]]],
 ]
@@ -289,6 +291,8 @@ func _section(c: String, s: String, anim := false) -> void:
 		_revert_preview()
 	_draw_left(anim)
 	_fill()
+	if c == "entr" and sel != "":
+		_ver_entrada(sel)               # abriu ENTRADAS: a equipada já toca na vitrine
 
 ## [categoria, seção] de um id do menu (seção "" = a própria categoria)
 func _where(id: String) -> Array:
@@ -459,6 +463,12 @@ func items() -> Array:
 					e["qty"] = int(g.n)
 				out.append(e)
 				i += 1
+	elif cat == "entr":
+		var eq := ENT.equipada()
+		for id in ENT.owned():
+			var N: Dictionary = ENT.LIST[id]
+			out.append({"id": id, "kind": "entrada", "name": String(N.name), "desc": String(N.desc), "rar": String(N.get("rar", "lendario")),
+				"icon": String(N.icon), "on": eq == id})
 	elif cat == "gest":
 		var wh := EM.wheel()
 		for id in EM.owned():
@@ -681,7 +691,9 @@ func _prev_nuvem(ids: Array) -> void:
 func _pick(e: Dictionary) -> void:
 	sel = e.id
 	if lobby:
-		if e.kind == "emote":
+		if e.kind == "entrada":
+			_ver_entrada(String(e.id))
+		elif e.kind == "emote":
 			show.play_emote(String(e.id))
 		elif e.kind == "shirt":
 			Outfit.apply(show.ch, String(e.id))
@@ -733,6 +745,9 @@ func _foot_draw() -> void:
 	if cat == "acess" and sub == "chav":
 		_foot_chav(e)
 		return
+	if cat == "entr" and ENT.owned().is_empty():
+		_foot_entr_vazio()
+		return
 	if e.is_empty():
 		return
 	var col: Color = RAR[e.rar][1]
@@ -772,6 +787,13 @@ func _foot_draw() -> void:
 	if e.kind == "pet" or (e.kind == "veh" and on) or (on and Outfit.is_base(String(e.id))):
 		_big_btn(Vector2(w - 284, 0), Vector2(284, 76), "EQUIPADO", false, func(): pass)
 		return
+	if e.kind == "entrada":
+		var eid := String(e.id)
+		_big_btn(Vector2(w - 284, 0), Vector2(284, 76), "REMOVER" if on else "EQUIPAR", not on, func():
+			ENT.equipar("" if on else eid)          # grava e manda o cartão novo para a equipe
+			_refresh_cards()
+			_foot_draw(), "fechar" if on else "confirmar")
+		return
 	if e.kind == "veh":
 		_big_btn(Vector2(w - 284, 0), Vector2(284, 76), "EQUIPAR", true, func():
 			VS.set_equipped(String(e.vk), String(e.skin))
@@ -788,6 +810,36 @@ func _foot_draw() -> void:
 			Outfit.apply_all(lobby.ch)
 		_refresh_cards()
 		_foot_draw(), "fechar" if on else "confirmar")
+
+## ENTRADAS sem nenhuma: a dica e COMPRAR, que leva à LOJA > ENTRADAS
+func _foot_entr_vazio() -> void:
+	var w := _foot.size.x
+	var info := Panel.new()
+	info.size = Vector2(w - 300, 76)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = INK
+	sb.border_color = YEL
+	sb.border_width_left = 5
+	info.add_theme_stylebox_override("panel", sb)
+	info.clip_contents = true
+	_foot.add_child(info)
+	var t := DZUI.label(info, "NENHUMA ENTRADA", Vector2(16, 6), 22, Color.WHITE, true)
+	t.size = Vector2(info.size.x - 24, 32)
+	var d := DZUI.label(info, "Compre entradas na LOJA > ENTRADAS.", Vector2(16, 42), 14, Color(1, 1, 1, 0.65))
+	d.size = Vector2(info.size.x - 24, 24)
+	DZUI.cabe(d, info.size.x - 30, 0.7)
+	_big_btn(Vector2(w - 284, 0), Vector2(284, 76), "COMPRAR", true, func():
+		if lobby and lobby.has_method("_shop"):
+			lobby._shop("entr"), "abrir")
+
+## a entrada tocando na vitrine (uma por vez; tocar no cartão de novo repete quando a anterior acabar)
+var _ent_prev: Node = null
+func _ver_entrada(id: String) -> void:
+	if show == null or show.ch == null or not is_instance_valid(show.ch):
+		return
+	if _ent_prev != null and is_instance_valid(_ent_prev):
+		return
+	_ent_prev = ENT.tocar(id, show.stage, show.ch, true)
 
 ## CHAVEIROS: o chaveiro escolhido (ou a dica) e EDITAR MOCHILA, que abre a tela de pendurar (mochila_editor.gd);
 ## sem nenhum chaveiro, COMPRAR leva à LOJA > CHAVEIROS

@@ -39,6 +39,9 @@ const Nuvem := preload("res://scripts/nuvem.gd")
 const Presentes := preload("res://scripts/presentes.gd")
 const RTS := preload("res://scripts/rank_temporada.gd")
 const CT := preload("res://scripts/cartoes.gd")            # CARTÃO CRIAR SALA (sala personalizada)
+const ENT := preload("res://scripts/entradas.gd")          # ENTRADAS na equipe (teletransporte...)
+var _entrada_fx: Node = null     # entrada tocando no meu personagem
+var _ent_aquecido := false       # shaders das entradas já montados neste saguão
 
 # DOWNLOADS (scripts/baixar.gd): a nuvem do canto de cima abre a tela; a foto do modo fica escura enquanto falta o mapa
 var _nv_btn: Panel
@@ -351,7 +354,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		_tap0 = e.position
 		_tap_t = Time.get_ticks_msec()
 	elif (e is InputEventScreenTouch or e is InputEventMouseButton) and not e.pressed:
-		if e.position.distance_to(_tap0) < 18.0 and Time.get_ticks_msec() - _tap_t < 400 and _on_me(e.position):
+		if e.position.distance_to(_tap0) < 18.0 and Time.get_ticks_msec() - _tap_t < 400 and _on_me(e.position) and not entrada_tocando():
 			wheel.open(e.position)
 	if e is InputEventScreenTouch:
 		_drag = e.index if e.pressed else -1
@@ -374,7 +377,7 @@ func _on_me(p: Vector2) -> bool:
 func play_emote(id: String) -> void:
 	var E: Dictionary = load("res://scripts/emotes.gd").LIST.get(id, {})
 	var ap: AnimationPlayer = ch.get_node_or_null("DZAnim")
-	if E.is_empty() or ap == null or not ap.has_animation(String(E.clip)):
+	if E.is_empty() or ap == null or not ap.has_animation(String(E.clip)) or entrada_tocando():
 		return
 	ap.play(String(E.clip), 0.3)
 	turn = 0.0
@@ -387,6 +390,70 @@ func play_emote(id: String) -> void:
 func _emote_done(n: StringName) -> void:
 	if String(n).begins_with("Emote_"):
 		(ch.get_node("DZAnim") as AnimationPlayer).play("IdleLobby", 0.45)
+
+# ---------------- ENTRADAS (entradas.gd) ----------------
+## o saguão está à mostra (nenhuma tela cheia por cima e o cenário 3D ligado)? As entradas só tocam assim
+func livre() -> bool:
+	if ui == null or not ui.visible or get_viewport().disable_3d:
+		return false
+	for c in get_children():
+		if c is CanvasLayer and (c as CanvasLayer).visible and (c as CanvasLayer).layer >= 15 and c.get_script() != null:
+			return false
+	return true
+
+## a entrada no meu personagem (aceitei um convite e entrei na equipe, ou a prévia do inventário); "" = a equipada.
+## Devolve se tocou. Enquanto toca, o toque no personagem não abre a roda de gestos
+func play_entrada(id := "") -> bool:
+	if id == "":
+		id = ENT.equipada()
+	if id == "" or ch == null or not is_instance_valid(ch) or entrada_tocando():
+		return false
+	if wheel and wheel.visible:
+		wheel.close()
+	var ap: AnimationPlayer = ch.get_node_or_null("DZAnim")
+	if ap and ap.has_animation("IdleLobby") and String(ap.current_animation) != "IdleLobby":
+		ap.play("IdleLobby", 0.2)
+	load("res://scripts/emotes.gd").stop_sfx(ch)
+	turn = 0.0
+	_entrada_fx = ENT.tocar(id, self, ch)
+	return _entrada_fx != null
+
+func entrada_tocando() -> bool:
+	return _entrada_fx != null and is_instance_valid(_entrada_fx)
+
+## monta os shaders das entradas uma vez, logo que o saguão aparece (minúsculos na frente da câmera, meio segundo):
+## a primeira entrada não engasga. As faíscas são desenhadas como partículas (multimesh), igual ao aquecer da partida
+func _aquecer_entradas() -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	for m in ENT.materiais_aquecer():
+		var q := QuadMesh.new()
+		q.size = Vector2.ONE * 0.0004
+		var gi: GeometryInstance3D
+		if m is StandardMaterial3D and (m as StandardMaterial3D).billboard_mode == BaseMaterial3D.BILLBOARD_PARTICLES:
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.use_colors = true
+			mm.use_custom_data = true
+			mm.mesh = q
+			mm.instance_count = 1
+			mm.set_instance_transform(0, Transform3D.IDENTITY)
+			mm.set_instance_color(0, Color.WHITE)
+			mm.set_instance_custom_data(0, Color(0, 0, 0, 0))
+			var mmi := MultiMeshInstance3D.new()
+			mmi.multimesh = mm
+			gi = mmi
+		else:
+			var mi := MeshInstance3D.new()
+			mi.mesh = q
+			gi = mi
+		gi.name = "AquecerEntrada"
+		gi.material_override = m
+		gi.position = Vector3(0, 0, -0.6)
+		gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		cam.add_child(gi)
+		get_tree().create_timer(0.5).timeout.connect(gi.queue_free)
 
 # ---------------- interface ----------------
 func _place(c: Control, corner: int, pos: Vector2, size: Vector2) -> void:
@@ -801,6 +868,9 @@ func _process(dt: float) -> void:
 	_warm_t += dt
 	if _warm_t > 1.5:
 		LKEEP.step()
+	if _warm_t > 1.0 and not _ent_aquecido:
+		_ent_aquecido = true
+		_aquecer_entradas()
 	_nuvem_tick(dt)
 	if not searching:
 		return
