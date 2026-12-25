@@ -64,7 +64,9 @@ const FILES := ["res://assets/ui/moeda_dz.png", "res://assets/items/remedio_fras
 	"res://scripts/settings_screen.gd", "res://scripts/mochila_fis.gd", "res://scripts/pano.gd",
 	"res://scripts/equip.gd", "res://scripts/cabelo_capacete.gd",
 	# chaveiros da mochila: a física e o catálogo, e as duas correntes (os pingentes são lidos quando aparecem)
-	"res://scripts/chav_fis.gd", "res://scripts/chaveiros.gd", "res://assets/chaveiros/corrente_"]
+	"res://scripts/chav_fis.gd", "res://scripts/chaveiros.gd", "res://assets/chaveiros/corrente_",
+	# objetos dos gestos (pistola, katana, troféu, guitarra holográficos, bandeira): o nó, as malhas e o OBJ de cada um
+	"res://scripts/gesto_obj.gd", "res://scripts/gesto_malhas.gd", "res://scripts/gestos/obj_"]
 const EXT := ["ogg", "wav", "png", "jpg", "jpeg", "svg", "webp", "res", "tres", "glb", "gd", "gdshader"]
 
 static var keep := {}          # caminho -> recurso (segura na memória)

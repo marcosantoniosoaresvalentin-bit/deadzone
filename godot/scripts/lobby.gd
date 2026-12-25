@@ -430,7 +430,9 @@ func _aquecer_entradas() -> void:
 	var cam := get_viewport().get_camera_3d()
 	if cam == null:
 		return
-	for m in ENT.materiais_aquecer():
+	var mats: Array = ENT.materiais_aquecer()
+	mats.append_array(load("res://scripts/gesto_malhas.gd").aquecer_mats())    # holograma, pano e rastro dos gestos
+	for m in mats:
 		var q := QuadMesh.new()
 		q.size = Vector2.ONE * 0.0004
 		var gi: GeometryInstance3D

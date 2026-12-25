@@ -134,6 +134,7 @@ func _extras() -> Array:
 	out.append_array(load("res://scripts/chav_fis.gd").aquecer_mats())    # chaveiros nas mochilas (os de todo mundo; as malhas ficam guardadas)
 	out.append_array(load("res://scripts/mochila_fis.gd").aquecer_mats()) # fitas da mochila nas costas (desenhadas dos dois lados)
 	out.append_array(load("res://scripts/asa.gd").aquecer_mats())         # tecido da asa de planar e a poeira do pouso
+	out.append_array(load("res://scripts/gesto_malhas.gd").aquecer_mats()) # objetos dos gestos: holograma, bandeira e rastro
 	# skins dos veículos do jogador (a primeira vez que ele entrava no veículo) e o avião do airdrop com a pintura original
 	if main.get("vehicles") != null:
 		out.append_array(load("res://scripts/veh_skin.gd").aquecer_mats())

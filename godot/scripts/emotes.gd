@@ -1,7 +1,8 @@
 ## EMOTES: lista de emotes do jogo e a roda (8 lugares) de cada jogador.
-## Para um emote novo: 1) a animação em scripts/poses.gd (EMOTE_CLIPS + função da pose) e rodar de novo
-## tools/bake_anims.gd (as animações prontas de assets/anim_lib_m.res); 2) uma linha em LIST (nome, clipe, duração,
-## ícone, som); 3) se tiver objeto na mão, um nó que o mostre durante o clipe.
+## Para um emote novo: 1) a animação num arquivo scripts/gestos/<id>.gd (CLIP, LEN e pose(u)), o id na lista GESTOS de
+## scripts/poses.gd e rodar de novo tools/bake_anims.gd (as animações prontas de assets/anim_lib_m.res); 2) uma linha em
+## LIST (nome, clipe, duração, ícone, som); 3) se tiver objeto (pistola, katana, troféu, guitarra holográficos, bandeira),
+## o OBJ dele em scripts/gestos/obj_<id>.gd e o caminho em "obj" (scripts/gesto_obj.gd mostra durante o clipe).
 ## A roda na partida, o toque no personagem no lobby, o bloqueio dos movimentos, o som e a rede já servem para todos.
 ## De quem é: ninguém ganha de graça. Compra na LOJA > GESTOS com dinheiro ("price") ou prêmio do passe ("bp": o id
 ## do prêmio, tipo "gesto", em battle_pass_seasons.gd). Os da conta ficam em Game.profile["emotes"] = [ids]; as contas
@@ -15,6 +16,37 @@ const LIST := {
 	"vem": {"name": "Vem!", "clip": "Emote_Vem", "len": 3.6, "icon": "res://assets/emotes/vem.png",
 		"sfx": "res://assets/sfx/emotes/vem.ogg", "rar": "epico", "price": 7500, "bp": "s1_ge_vem",
 		"desc": "Provocação: chama o inimigo com a mão, abre os braços e balança a cabeça."},
+	# ---- temporada 1: gestos da loja (dinheiro). Animação em scripts/gestos/<id>.gd; ícone feito por tools/emotes ----
+	"esperando": {"name": "Tô Esperando", "clip": "Emote_Esperando", "len": 5.0, "icon": "res://assets/emotes/esperando.png",
+		"sfx": "res://assets/sfx/emotes/esperando.ogg", "rar": "raro", "price": 5000,
+		"desc": "Provocação: cruza os braços, bate o pé e olha o relógio, impaciente."},
+	"chora_nao": {"name": "Chora Não", "clip": "Emote_ChoraNao", "len": 4.6, "icon": "res://assets/emotes/chora_nao.png",
+		"sfx": "res://assets/sfx/emotes/chora_nao.ogg", "rar": "raro", "price": 5000,
+		"desc": "Provocação: finge que chora esfregando os olhos, depois aponta e ri."},
+	"gargalhada": {"name": "Gargalhada", "clip": "Emote_Gargalhada", "len": 4.2, "icon": "res://assets/emotes/gargalhada.png",
+		"sfx": "res://assets/sfx/emotes/gargalhada.ogg", "rar": "raro", "price": 5000,
+		"desc": "Provocação: aponta para o inimigo e se acaba de rir, batendo na perna."},
+	"campeao": {"name": "Campeão", "clip": "Emote_Campeao", "len": 4.8, "icon": "res://assets/emotes/campeao.png",
+		"sfx": "res://assets/sfx/emotes/campeao.ogg", "rar": "epico", "price": 7500, "obj": "res://scripts/gestos/obj_campeao.gd",
+		"desc": "Comemoração: ergue um troféu holográfico de ouro bem alto."},
+	"bandeira": {"name": "Bandeira", "clip": "Emote_Bandeira", "len": 5.4, "icon": "res://assets/emotes/bandeira.png",
+		"sfx": "res://assets/sfx/emotes/bandeira.ogg", "rar": "epico", "price": 7500, "obj": "res://scripts/gestos/obj_bandeira.gd",
+		"desc": "Comemoração: agita a bandeira do DEADZONE e finca no chão."},
+	"passinho": {"name": "Passinho", "clip": "Emote_Passinho", "len": 6.4, "icon": "res://assets/emotes/passinho.png",
+		"sfx": "res://assets/sfx/emotes/passinho.ogg", "rar": "epico", "price": 7500,
+		"desc": "Dança: passinho cheio de ginga no ritmo da batida."},
+	"robo": {"name": "Robô", "clip": "Emote_Robo", "len": 6.0, "icon": "res://assets/emotes/robo.png",
+		"sfx": "res://assets/sfx/emotes/robo.ogg", "rar": "epico", "price": 7500,
+		"desc": "Dança: movimentos travados de robô, com direito a desligar e religar."},
+	"pistoleiro": {"name": "Pistoleiro", "clip": "Emote_Pistoleiro", "len": 5.2, "icon": "res://assets/emotes/pistoleiro.png",
+		"sfx": "res://assets/sfx/emotes/pistoleiro.ogg", "rar": "lendario", "price": 10000, "obj": "res://scripts/gestos/obj_pistoleiro.gd",
+		"desc": "Provocação: saca uma pistola holográfica, gira no dedo, atira para cima e sopra o cano."},
+	"samurai": {"name": "Samurai", "clip": "Emote_Samurai", "len": 5.0, "icon": "res://assets/emotes/samurai.png",
+		"sfx": "res://assets/sfx/emotes/samurai.ogg", "rar": "lendario", "price": 10000, "obj": "res://scripts/gestos/obj_samurai.gd",
+		"desc": "Estilo: saca uma katana de energia e corta o ar em X."},
+	"guitarra": {"name": "Solo de Guitarra", "clip": "Emote_Guitarra", "len": 6.0, "icon": "res://assets/emotes/guitarra.png",
+		"sfx": "res://assets/sfx/emotes/guitarra.ogg", "rar": "lendario", "price": 10000, "obj": "res://scripts/gestos/obj_guitarra.gd",
+		"desc": "Dança: toca um solo numa guitarra holográfica e termina em pose de rock."},
 }
 const SLOTS := 8
 ## grátis para todos (entram sozinhos na conta, sem comprar): por enquanto nenhum
@@ -112,8 +144,16 @@ static func by_clip(clip: String) -> String:
 			return id
 	return ""
 
-## som do emote, preso no personagem (3D: quem está perto ouve); começa junto com o clipe
+## objeto do gesto (pistola, katana, troféu, guitarra, bandeira): scripts/gesto_obj.gd põe no personagem, segue a mão
+## pelo tempo do clipe e some sozinho quando o clipe acaba ou é trocado. Vale também sem o som (play_sfx já chama)
+static func objeto(id: String, who: Node3D) -> void:
+	var o := String(LIST.get(id, {}).get("obj", ""))
+	if o != "" and who != null and is_instance_valid(who):
+		load("res://scripts/gesto_obj.gd").criar(o, who)
+
+## som do emote, preso no personagem (3D: quem está perto ouve); começa junto com o clipe (e o objeto do gesto, se tiver)
 static func play_sfx(id: String, who: Node3D) -> void:
+	objeto(id, who)
 	var path := String(LIST.get(id, {}).get("sfx", ""))
 	if path == "" or who == null or not is_instance_valid(who) or not who.is_inside_tree():
 		return
@@ -128,10 +168,13 @@ static func play_sfx(id: String, who: Node3D) -> void:
 	a.stream = load(path)
 	a.play()
 
-## emote interrompido (andou, caiu, levou tiro): o som para junto
+## emote interrompido (andou, caiu, levou tiro): o som para junto e o objeto do gesto some
 static func stop_sfx(who: Node3D) -> void:
 	if who == null or not is_instance_valid(who):
 		return
 	var a: AudioStreamPlayer3D = who.get_node_or_null("EmoteSom")
 	if a:
 		a.stop()
+	var o := who.get_node_or_null("GestoObj")
+	if o:
+		o.set("_fim", true)

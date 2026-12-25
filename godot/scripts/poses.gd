@@ -123,6 +123,18 @@ static func crawl(ph: float) -> Dictionary:
 ## EMOTE_CLIPS (o resto — roda de emotes, objeto na mão, rede — já funciona sozinho; ver scripts/emotes.gd).
 const VEM_LEN := 3.6           # "Vem!" (provocação)
 const EMOTE_CLIPS := {"Emote_Vem": [VEM_LEN, "vem"]}
+## gestos da temporada 1: cada um no seu arquivo scripts/gestos/<id>.gd (CLIP, LEN, pose(u) e, se tiver objeto,
+## OBJ para scripts/gesto_obj.gd); entram nas animações prontas junto com o resto (tools/bake_anims.gd)
+const GESTOS := ["esperando", "chora_nao", "gargalhada", "pistoleiro", "samurai", "campeao", "bandeira", "passinho",
+	"robo", "guitarra"]
+static var so_gestos: Array = []      # ferramenta de teste: monta só estes gestos (nada mais), para ver mais rápido
+
+static func _gesto_clip(lib: AnimationLibrary, gid: String, root: Node3D, skel: Skeleton3D) -> void:
+	var G = load("res://scripts/gestos/%s.gd" % gid)
+	if G == null or not (G as GDScript).can_instantiate():
+		push_error("gesto sem script: " + gid)
+		return
+	_clip(lib, String(G.CLIP), float(G.LEN), false, func(u): return G.pose(u), root, skel)
 
 static func emote_pose(name: String, u: float) -> Dictionary:
 	match name:
@@ -1740,6 +1752,10 @@ static func build(lib: AnimationLibrary, D, l0t: Dictionary, tgt_base: Quaternio
 			sc *= (nd as Node3D).scale.x
 		nd = nd.get_parent()
 	_unit = sc * root.scale.x
+	if not so_gestos.is_empty():
+		for gid in so_gestos:
+			_gesto_clip(lib, String(gid), root, skel)
+		return
 	# parado: substitui o "Idle" de animação pronta (que era curvado, de joelho dobrado e braços abertos)
 	if lib.has_animation("Idle"):
 		lib.remove_animation("Idle")
@@ -1770,6 +1786,8 @@ static func build(lib: AnimationLibrary, D, l0t: Dictionary, tgt_base: Quaternio
 	for en in EMOTE_CLIPS:
 		var nm: String = en
 		_clip(lib, nm, float(EMOTE_CLIPS[nm][0]), false, func(u): return emote_pose(nm, u), root, skel)
+	for gid in GESTOS:
+		_gesto_clip(lib, gid, root, skel)
 	# caído (ferido), se arrastando, levantando e reanimando o parceiro
 	var gd := [[0.0, stand()], [0.35, kneel()], [1.0, down_idle()]]
 	_clip(lib, "GoDown", 0.8, false, func(u): return _seq(gd, u), root, skel)

@@ -151,6 +151,8 @@ func _emote_parceiro(id: String, gid: String) -> void:
 	ap.play(String(E.clip), 0.3)
 	if lobby.livre():
 		EM.play_sfx(gid, n)
+	else:
+		EM.objeto(gid, n)              # tela aberta: sem o som, mas o objeto do gesto aparece
 	if not ap.has_meta("em_fim"):
 		ap.set_meta("em_fim", true)
 		ap.animation_finished.connect(func(nome: StringName):

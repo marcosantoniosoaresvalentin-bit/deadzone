@@ -1,0 +1,51 @@
+extends RefCounted
+## Objeto do gesto "Pistoleiro" (a animação está em scripts/gestos/pistoleiro.gd). Fica separado porque o arquivo do gesto
+## puxa scripts/poses.gd inteiro, que só serve para montar o clipe no bake: a partida e o saguão leem só isto
+## (scripts/emotes.gd LIST["pistoleiro"]["obj"] -> scripts/gesto_obj.gd criar). Formato do OBJ: ver scripts/gesto_obj.gd.
+const CLIP := "Emote_Pistoleiro"
+## objeto (scripts/gesto_obj.gd): pistola na mão direita ("rh"), indicador no guarda-mato. Nos giros ela roda no
+## próprio eixo X em volta da falange do meio do indicador (chaves a cada 30°, "lin", ângulos acumulados).
+const OBJ := {"tipo": "pistola", "mostra": [0.5, 4.42], "entra": 0.28, "sai": 0.2, "chaves": [
+	[0.0, "rh", Vector3(0.0070, 0.0222, 0.0156), Vector3(-4, -8, -6)],
+	[0.92, "rh", Vector3(0.0070, 0.0222, 0.0156), Vector3(-4, -8, -6)],
+	[1.0, "rh", Vector3(0.0225, 0.0222, 0.0186), Vector3.ZERO],
+	[1.062, "rh", Vector3(0.0225, 0.0470, 0.0260), Vector3(30.0, 0, 0), "lin"],
+	[1.115, "rh", Vector3(0.0225, 0.0648, 0.0449), Vector3(60.0, 0, 0), "lin"],
+	[1.162, "rh", Vector3(0.0225, 0.0707, 0.0701), Vector3(90.0, 0, 0), "lin"],
+	[1.205, "rh", Vector3(0.0225, 0.0633, 0.0949), Vector3(120.0, 0, 0), "lin"],
+	[1.246, "rh", Vector3(0.0225, 0.0444, 0.1127), Vector3(150.0, 0, 0), "lin"],
+	[1.285, "rh", Vector3(0.0225, 0.0192, 0.1186), Vector3(180.0, 0, 0), "lin"],
+	[1.323, "rh", Vector3(0.0225, -0.0056, 0.1112), Vector3(210.0, 0, 0), "lin"],
+	[1.359, "rh", Vector3(0.0225, -0.0234, 0.0923), Vector3(240.0, 0, 0), "lin"],
+	[1.395, "rh", Vector3(0.0225, -0.0293, 0.0671), Vector3(270.0, 0, 0), "lin"],
+	[1.430, "rh", Vector3(0.0225, -0.0219, 0.0423), Vector3(300.0, 0, 0), "lin"],
+	[1.465, "rh", Vector3(0.0225, -0.0030, 0.0245), Vector3(330.0, 0, 0), "lin"],
+	[1.500, "rh", Vector3(0.0225, 0.0222, 0.0186), Vector3(360.0, 0, 0), "lin"],
+	[1.535, "rh", Vector3(0.0225, 0.0470, 0.0260), Vector3(390.0, 0, 0), "lin"],
+	[1.570, "rh", Vector3(0.0225, 0.0648, 0.0449), Vector3(420.0, 0, 0), "lin"],
+	[1.605, "rh", Vector3(0.0225, 0.0707, 0.0701), Vector3(450.0, 0, 0), "lin"],
+	[1.641, "rh", Vector3(0.0225, 0.0633, 0.0949), Vector3(480.0, 0, 0), "lin"],
+	[1.677, "rh", Vector3(0.0225, 0.0444, 0.1127), Vector3(510.0, 0, 0), "lin"],
+	[1.715, "rh", Vector3(0.0225, 0.0192, 0.1186), Vector3(540.0, 0, 0), "lin"],
+	[1.754, "rh", Vector3(0.0225, -0.0056, 0.1112), Vector3(570.0, 0, 0), "lin"],
+	[1.795, "rh", Vector3(0.0225, -0.0234, 0.0923), Vector3(600.0, 0, 0), "lin"],
+	[1.838, "rh", Vector3(0.0225, -0.0293, 0.0671), Vector3(630.0, 0, 0), "lin"],
+	[1.885, "rh", Vector3(0.0225, -0.0219, 0.0423), Vector3(660.0, 0, 0), "lin"],
+	[1.938, "rh", Vector3(0.0225, -0.0030, 0.0245), Vector3(690.0, 0, 0), "lin"],
+	[2.000, "rh", Vector3(0.0225, 0.0222, 0.0186), Vector3(720.0, 0, 0), "lin"],
+	[2.07, "rh", Vector3(0.0070, 0.0222, 0.0156), Vector3(716, -8, -6)],
+	[3.79, "rh", Vector3(0.0070, 0.0222, 0.0156), Vector3(716, -8, -6)],
+	[3.87, "rh", Vector3(0.0225, 0.0222, 0.0186), Vector3(720, 0, 0)],
+	[3.908, "rh", Vector3(0.0225, 0.0470, 0.0260), Vector3(750.0, 0, 0), "lin"],
+	[3.938, "rh", Vector3(0.0225, 0.0648, 0.0449), Vector3(780.0, 0, 0), "lin"],
+	[3.964, "rh", Vector3(0.0225, 0.0707, 0.0701), Vector3(810.0, 0, 0), "lin"],
+	[3.989, "rh", Vector3(0.0225, 0.0633, 0.0949), Vector3(840.0, 0, 0), "lin"],
+	[4.012, "rh", Vector3(0.0225, 0.0444, 0.1127), Vector3(870.0, 0, 0), "lin"],
+	[4.035, "rh", Vector3(0.0225, 0.0192, 0.1186), Vector3(900.0, 0, 0), "lin"],
+	[4.058, "rh", Vector3(0.0225, -0.0056, 0.1112), Vector3(930.0, 0, 0), "lin"],
+	[4.081, "rh", Vector3(0.0225, -0.0234, 0.0923), Vector3(960.0, 0, 0), "lin"],
+	[4.106, "rh", Vector3(0.0225, -0.0293, 0.0671), Vector3(990.0, 0, 0), "lin"],
+	[4.132, "rh", Vector3(0.0225, -0.0219, 0.0423), Vector3(1020.0, 0, 0), "lin"],
+	[4.162, "rh", Vector3(0.0225, -0.0030, 0.0245), Vector3(1050.0, 0, 0), "lin"],
+	[4.200, "rh", Vector3(0.0225, 0.0222, 0.0186), Vector3(1080.0, 0, 0), "lin"],
+	[4.27, "rh", Vector3(0.0070, 0.0222, 0.0156), Vector3(1076, -8, -6)]]}

@@ -1,0 +1,26 @@
+Gravações reais usadas por tools/emotes/gen_sons_gestos.py para fazer os sons dos gestos (assets/sfx/emotes/*.ogg).
+Todas têm licença CC0 1.0 (domínio público, conferida na página de cada som no Freesound): podem ser usadas,
+modificadas e vendidas em jogo comercial, sem pedir permissão e sem obrigação de dar crédito. Mesmo assim, o crédito
+fica aqui. São as prévias de 128 kbps do Freesound.
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Todo o resto (música, metais, guitarra, bateria, hologramas, roupa, passos, cliques) é sintetizado no próprio gerador.
+Nenhum som de outro jogo foi usado.
+
+freesound_171116_laugh3.mp3
+  "laugh3.wav" de ondrosik (Freesound, id 171116), CC0
+  https://freesound.org/people/ondrosik/sounds/171116/
+  usado em: gargalhada (sílabas "HA" de 0,43 s a 2,31 s e de 3,90 s a 4,34 s, o fôlego em 2,76 s e o murmúrio
+  cansado a partir de 4,52 s, cada pedaço recolocado no tempo da animação)
+
+freesound_207797_laugh7.mp3
+  "laugh7.wav" de ondrosik (Freesound, id 207797), CC0
+  https://freesound.org/people/ondrosik/sounds/207797/
+  usado em: chora_nao (a risada, de 0,10 s a ~1,54 s, em duas levas) e gargalhada (sílabas "HA" de 0,68 s a
+  1,92 s)
+
+freesound_728540_acclaim.mp3
+  "acclaim" de ondrosik (Freesound, id 728540), CC0
+  https://freesound.org/people/ondrosik/sounds/728540/
+  usado em: campeao (torcida: trecho a partir de 5,2 s quando o troféu chega lá em cima e trecho a partir de 5,45 s
+  no final)
