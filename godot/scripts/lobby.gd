@@ -385,7 +385,7 @@ func play_emote(id: String) -> void:
 	if social and social.soc:
 		social.soc.send_emote(id)              # a equipe vê o gesto no meu personagem no saguão dela
 	if Game.music != null and Game.music.has_method("duck"):
-		Game.music.duck(float(E.get("len", 3.0)))
+		Game.music.duck(float(E.get("len", 3.0)), 0.2)    # gesto: a música do saguão fica bem baixa
 	if not ap.animation_finished.is_connected(_emote_done):
 		ap.animation_finished.connect(_emote_done)
 

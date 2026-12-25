@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
-"""Sons dos 10 gestos (emotes) do Deadzone, feitos em código: síntese (numpy/scipy) + trechos de gravações CC0.
+"""Base dos sons dos 10 gestos (emotes) do Deadzone: TEMPOS de cada gesto + ferramentas de síntese (numpy/scipy).
 
-uso:   python3 tools/emotes/gen_sons_gestos.py [ids...]        (sem ids = todos)
+OS SONS QUE ESTÃO NO JOGO SÃO FEITOS POR tools/emotes/sons/<id>.py (um script por gesto, que importa este arquivo
+para usar TEMPOS e as ferramentas). Rodar este arquivo direto só refaz a 1ª versão (antiga) dos sons, e só com
+--antigo, para não apagar os sons novos sem querer:
+uso:   python3 tools/emotes/gen_sons_gestos.py --antigo [ids...]        (sem ids = todos)
 saída: assets/sfx/emotes/<id>.ogg  (Ogg Vorbis, mono, 44,1 kHz, duração = LEN do gesto)
 precisa de numpy, scipy e do ffmpeg no PATH. Gravações em tools/emotes/fontes/ (créditos em fontes/CREDITOS.txt).
 
@@ -2023,6 +2026,11 @@ def guitarra(T):
 
 # ============================================================================================================
 def main(ids):
+    if "--antigo" not in ids:
+        print("Os sons dos gestos agora são feitos por tools/emotes/sons/<id>.py (ex.: python3 tools/emotes/sons/"
+              "passinho.py). Este arquivo só refaz a versão antiga, e só com --antigo.")
+        return
+    ids = [i for i in ids if i != "--antigo"]
     for nome in ids or list(TEMPOS):
         if nome not in TEMPOS or nome not in globals():
             print("gesto desconhecido:", nome)

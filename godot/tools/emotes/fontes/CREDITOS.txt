@@ -1,26 +1,292 @@
-Gravações reais usadas por tools/emotes/gen_sons_gestos.py para fazer os sons dos gestos (assets/sfx/emotes/*.ogg).
-Todas têm licença CC0 1.0 (domínio público, conferida na página de cada som no Freesound): podem ser usadas,
-modificadas e vendidas em jogo comercial, sem pedir permissão e sem obrigação de dar crédito. Mesmo assim, o crédito
-fica aqui. São as prévias de 128 kbps do Freesound.
+Créditos dos sons dos gestos (assets/sfx/emotes/*.ogg)
+
+Cada gesto tem o seu script em tools/emotes/sons/<id>.py (as ferramentas comuns ficam em tools/emotes/sons/kit.py
+e tools/emotes/gen_sons_gestos.py). Os sons juntam três coisas:
+  1) gravações reais com licença CC0 1.0 do Freesound (lista abaixo; os arquivos estão nesta pasta);
+  2) música tocada no banco de sons FluidR3_GM (só Passinho, Robô e Solo de Guitarra; licença MIT, no fim);
+  3) camadas sintetizadas no próprio código (hologramas, zumbidos, graves, estalos, roupa, servos, bipes etc.).
+As músicas são composições originais feitas para o jogo. Nenhum som de outro jogo foi usado.
+
+GRAVAÇÕES (Freesound, licença CC0 1.0, conferida na página de cada som)
+CC0 = domínio público: podem ser usadas, modificadas e vendidas em jogo comercial, sem pedir permissão e sem
+obrigação de dar crédito. Mesmo assim, o crédito fica aqui. São as prévias de 128 kbps do Freesound.
 https://creativecommons.org/publicdomain/zero/1.0/
 
-Todo o resto (música, metais, guitarra, bateria, hologramas, roupa, passos, cliques) é sintetizado no próprio gerador.
-Nenhum som de outro jogo foi usado.
+--- Tô Esperando (esperando) ---
+freesound_349863_jaqueta_couro.mp3
+  "Leather Jacket Wooshes" de jtnewlin13 (Freesound, id 349863), CC0
+  https://freesound.org/people/jtnewlin13/sounds/349863/
+freesound_495390_jaqueta_whoosh.mp3
+  "Foley_Clothes_Jacket_Whoosh_Sequence_Stereo.wav" de Nox_Sound (Freesound, id 495390), CC0
+  https://freesound.org/people/Nox_Sound/sounds/495390/
+freesound_51038_vidro.mp3
+  "Glass Tapped By Fingernail.wav" de RutgerMuller (Freesound, id 51038), CC0
+  https://freesound.org/people/RutgerMuller/sounds/51038/
+freesound_543685_passos.mp3
+  "Footsteps_Wood_Walk_Mono.wav" de Nox_Sound (Freesound, id 543685), CC0
+  https://freesound.org/people/Nox_Sound/sounds/543685/
+freesound_547013_dedos.mp3
+  "fingers drumming on wooden table (clean).wav" de bouncyballblue (Freesound, id 547013), CC0
+  https://freesound.org/people/bouncyballblue/sounds/547013/
+freesound_555307_jaqueta.mp3
+  "Foley_Cloth_Movement_Jacket_96khz.wav" de Nox_Sound (Freesound, id 555307), CC0
+  https://freesound.org/people/Nox_Sound/sounds/555307/
+  usado em: esperando, chora_nao, campeao
+freesound_691913_tsk.mp3
+  "Tsk 2" de hollandm (Freesound, id 691913), CC0
+  https://freesound.org/people/hollandm/sounds/691913/
+freesound_790019_relogio.mp3
+  "Foley_Object_Clock_Old_Tick_Sequence_Stereo" de Nox_Sound (Freesound, id 790019), CC0
+  https://freesound.org/people/Nox_Sound/sounds/790019/
+freesound_850702_suspiro.mp3
+  "Male Inhale And Sigh" de IENBA (Freesound, id 850702), CC0
+  https://freesound.org/people/IENBA/sounds/850702/
 
-freesound_171116_laugh3.mp3
-  "laugh3.wav" de ondrosik (Freesound, id 171116), CC0
-  https://freesound.org/people/ondrosik/sounds/171116/
-  usado em: gargalhada (sílabas "HA" de 0,43 s a 2,31 s e de 3,90 s a 4,34 s, o fôlego em 2,76 s e o murmúrio
-  cansado a partir de 4,52 s, cada pedaço recolocado no tempo da animação)
+--- Chora Não (chora_nao) ---
+freesound_221091_cartoon_pop.mp3
+  "cartoon pop or drip" de AlaskaRobotics (Freesound, id 221091), CC0
+  https://freesound.org/people/AlaskaRobotics/sounds/221091/
+freesound_343411_crying_male.mp3
+  "Crying Male" de aslamshoev (Freesound, id 343411), CC0
+  https://freesound.org/people/aslamshoev/sounds/343411/
+freesound_344407_male_gasp.mp3
+  "Male Gasp 1.wav" de jawbutch (Freesound, id 344407), CC0
+  https://freesound.org/people/jawbutch/sounds/344407/
+freesound_462654_foot_stamp.mp3
+  "foot stamp" de vhschool2019 (Freesound, id 462654), CC0
+  https://freesound.org/people/vhschool2019/sounds/462654/
+freesound_524811_sniff.mp3
+  "SNIFF" de SamuelGremaud (Freesound, id 524811), CC0
+  https://freesound.org/people/SamuelGremaud/sounds/524811/
+freesound_697899_mocking_laugh.mp3
+  "Condescending MOcking Laugh.wav" de akapastels (Freesound, id 697899), CC0
+  https://freesound.org/people/akapastels/sounds/697899/
+freesound_784295_stomp.mp3
+  "Stomp" de dilly_deelin (Freesound, id 784295), CC0
+  https://freesound.org/people/dilly_deelin/sounds/784295/
 
-freesound_207797_laugh7.mp3
-  "laugh7.wav" de ondrosik (Freesound, id 207797), CC0
-  https://freesound.org/people/ondrosik/sounds/207797/
-  usado em: chora_nao (a risada, de 0,10 s a ~1,54 s, em duas levas) e gargalhada (sílabas "HA" de 0,68 s a
-  1,92 s)
+--- Gargalhada (gargalhada) ---
+freesound_427979_short_whoosh.mp3
+  "Short Whoosh, 13x" de Kinoton (Freesound, id 427979), CC0
+  https://freesound.org/people/Kinoton/sounds/427979/
+freesound_611480_male_laugh.mp3
+  "Male Laugh" de cchenail (Freesound, id 611480), CC0
+  https://freesound.org/people/cchenail/sounds/611480/
+freesound_636490_thigh_slap.mp3
+  "Thigh Slap.mp3" de PersonNo.8097648 (Freesound, id 636490), CC0
+  https://freesound.org/people/PersonNo.8097648/sounds/636490/
+freesound_67167_sniff.mp3
+  "sniff.wav" de jrssandoval (Freesound, id 67167), CC0
+  https://freesound.org/people/jrssandoval/sounds/67167/
+  usado em: gargalhada, samurai
+freesound_852785_fabric_fight.mp3
+  "Fabric movement in a fight" de Wigglesworth (Freesound, id 852785), CC0
+  https://freesound.org/people/Wigglesworth/sounds/852785/
+freesound_860386_thigh_slap_hard.mp3
+  "Thigh Slap Percussion - Hard (One-shot)" de Pipira_Piraco (Freesound, id 860386), CC0
+  https://freesound.org/people/Pipira_Piraco/sounds/860386/
 
+--- Pistoleiro (pistoleiro) ---
+freesound_111676_engatilha.mp3
+  "revolvercock1.wav" de Dredile (Freesound, id 111676), CC0
+  https://freesound.org/people/Dredile/sounds/111676/
+freesound_239959_saque_coldre.mp3
+  "Gun draw holster.wav" de huddwink (Freesound, id 239959), CC0
+  https://freesound.org/people/huddwink/sounds/239959/
+freesound_346905_revolver38.mp3
+  "Revolver calibre 38 - dois disparos" de reishugo (Freesound, id 346905), CC0
+  https://freesound.org/people/reishugo/sounds/346905/
+freesound_388819_guarda_coldre.mp3
+  "Holster Pistol" de nioczkus (Freesound, id 388819), CC0
+  https://freesound.org/people/nioczkus/sounds/388819/
+freesound_392975_ricochete.mp3
+  "Ricochet 2.wav" de morganpurkis (Freesound, id 392975), CC0
+  https://freesound.org/people/morganpurkis/sounds/392975/
+freesound_463763_swish.mp3
+  "throw swish x12 HZA 07-03-2019.wav" de hz37 (Freesound, id 463763), CC0
+  https://freesound.org/people/hz37/sounds/463763/
+freesound_501015_couro_range.mp3
+  "Leather Stress 1 (Short)" de Crinkem (Freesound, id 501015), CC0
+  https://freesound.org/people/Crinkem/sounds/501015/
+freesound_563015_tiro_floresta.mp3
+  "a loud gunshot in the woods" de florianreichelt (Freesound, id 563015), CC0
+  https://freesound.org/people/florianreichelt/sounds/563015/
+freesound_569174_makarov.mp3
+  "Makarov Shoot.wav" de coolabc (Freesound, id 569174), CC0
+  https://freesound.org/people/coolabc/sounds/569174/
+freesound_671503_sopro.mp3
+  "short_hard_blow.wav" de Mikes-MultiMedia (Freesound, id 671503), CC0
+  https://freesound.org/people/Mikes-MultiMedia/sounds/671503/
+freesound_677159_cliques_revolver.mp3
+  "22lr revolver handling clicking foley" de serøutōnin--deprivəd (Freesound, id 677159), CC0
+  https://freesound.org/people/ser%C3%B8ut%C5%8Dnin--depriv%C9%99d/sounds/677159/
+freesound_767308_coldre_couro.mp3
+  "EQUIPTact_Leather Revolver Holster Equip_HvD_OwSFX" de Hano_van_Dalen (Freesound, id 767308), CC0
+  https://freesound.org/people/Hano_van_Dalen/sounds/767308/
+freesound_842748_gatilho.mp3
+  "Glock 17 Trigger Pull" de qubodup (Freesound, id 842748), CC0
+  https://freesound.org/people/qubodup/sounds/842748/
+freesound_844191_chacoalha.mp3
+  "G17 Handling 08" de qubodup (Freesound, id 844191), CC0
+  https://freesound.org/people/qubodup/sounds/844191/
+
+--- Samurai (samurai) ---
+freesound_119931_shoe_scuffle.mp3
+  "Shoe Slide and Scuffle.aif" de ftpalad (Freesound, id 119931), CC0
+  https://freesound.org/people/ftpalad/sounds/119931/
+freesound_263595_swoosh.mp3
+  "swoosh.wav" de PorkMuncher (Freesound, id 263595), CC0
+  https://freesound.org/people/PorkMuncher/sounds/263595/
+freesound_442769_sword_hit.mp3
+  "Sword Hit" de qubodup (Freesound, id 442769), CC0
+  https://freesound.org/people/qubodup/sounds/442769/
+freesound_493505_clothes_rustle.mp3
+  "Clothes Rustling Movement 13_22" de Joao_Janz (Freesound, id 493505), CC0
+  https://freesound.org/people/Joao_Janz/sounds/493505/
+freesound_504008_shoe_slide.mp3
+  "Wood Floor Rubber Shoe Slide 1_9" de Joao_Janz (Freesound, id 504008), CC0
+  https://freesound.org/people/Joao_Janz/sounds/504008/
+freesound_536187_leather_creak.mp3
+  "Leather Creak / Stretching" de IENBA (Freesound, id 536187), CC0
+  https://freesound.org/people/IENBA/sounds/536187/
+freesound_56264_sword_sheath.mp3
+  "Sword_Sheath.wav" de Q.K. (Freesound, id 56264), CC0
+  https://freesound.org/people/Q.K./sounds/56264/
+freesound_577408_heavy_drum.mp3
+  "crdn_cinematic_heavy_drums - 14.wav" de choomaque-crispydinner (Freesound, id 577408), CC0
+  https://freesound.org/people/choomaque-crispydinner/sounds/577408/
+freesound_577620_sword_draw.mp3
+  "Sword Drawing 2.wav" de paulfabb (Freesound, id 577620), CC0
+  https://freesound.org/people/paulfabb/sounds/577620/
+freesound_737536_hilt_grip.mp3
+  "Gripping the hilt of a weapon" de Nalgotico (Freesound, id 737536), CC0
+  https://freesound.org/people/Nalgotico/sounds/737536/
+freesound_742810_tshirt_whip.mp3
+  "Whipping T-shirt" de Sadiquecat (Freesound, id 742810), CC0
+  https://freesound.org/people/Sadiquecat/sounds/742810/
+freesound_776203_sword_sheath.mp3
+  "Sword Sheath" de hushless (Freesound, id 776203), CC0
+  https://freesound.org/people/hushless/sounds/776203/
+freesound_788532_sword_unsheathe.mp3
+  "Sword Unsheathe" de SecureSubset (Freesound, id 788532), CC0
+  https://freesound.org/people/SecureSubset/sounds/788532/
+freesound_840716_sword_swing1.mp3
+  "Sword Swing 1" de Nomagician (Freesound, id 840716), CC0
+  https://freesound.org/people/Nomagician/sounds/840716/
+freesound_840717_sword_swing3.mp3
+  "Sword Swing 3" de Nomagician (Freesound, id 840717), CC0
+  https://freesound.org/people/Nomagician/sounds/840717/
+
+--- Campeão (campeao) ---
+freesound_104371_metal_chocalho.mp3
+  "Metal Thing Medium-Heavy Rattling.aif" de RutgerMuller (Freesound, id 104371), CC0
+  https://freesound.org/people/RutgerMuller/sounds/104371/
+freesound_221568_torcida_palmas.mp3
+  "cheering and clapping crowd 1" de AlaskaRobotics (Freesound, id 221568), CC0
+  https://freesound.org/people/AlaskaRobotics/sounds/221568/
+freesound_26349_lanca_confete.mp3
+  "partypopper.flac" de Streety (Freesound, id 26349), CC0
+  https://freesound.org/people/Streety/sounds/26349/
+freesound_389442_papel_jogado.mp3
+  "Paper Throw Into Air(fuller) 2.wav" de RossBell (Freesound, id 389442), CC0
+  https://freesound.org/people/RossBell/sounds/389442/
+freesound_406493_metal_baque.mp3
+  "hit - metallic - deep hollow thunk.wav" de Anthousai (Freesound, id 406493), CC0
+  https://freesound.org/people/Anthousai/sounds/406493/
+freesound_422513_bastao_whoosh.mp3
+  "Swinging staff whoosh (strong) 04.wav" de Nightflame (Freesound, id 422513), CC0
+  https://freesound.org/people/Nightflame/sounds/422513/
+  usado em: campeao, bandeira
+freesound_424983_tigela_metal.mp3
+  "mixing_bowl_clunk.wav" de StarTowerStudio (Freesound, id 424983), CC0
+  https://freesound.org/people/StarTowerStudio/sounds/424983/
+freesound_458398_canhao_confete.mp3
+  "Balloon Pop / Christmas cracker / Confetti Cannon" de Breviceps (Freesound, id 458398), CC0
+  https://freesound.org/people/Breviceps/sounds/458398/
+freesound_641383_roupa_sacode.mp3
+  "Clothing Ruffle 01.wav" de WhiteFire43 (Freesound, id 641383), CC0
+  https://freesound.org/people/WhiteFire43/sounds/641383/
+freesound_682154_metal_tinido.mp3
+  "Metallic Clink 3.wav" de HenKonen (Freesound, id 682154), CC0
+  https://freesound.org/people/HenKonen/sounds/682154/
 freesound_728540_acclaim.mp3
   "acclaim" de ondrosik (Freesound, id 728540), CC0
   https://freesound.org/people/ondrosik/sounds/728540/
-  usado em: campeao (torcida: trecho a partir de 5,2 s quando o troféu chega lá em cima e trecho a partir de 5,45 s
-  no final)
+freesound_763829_torcida_grito.mp3
+  "CRWDCheer_Cheering, Whistling, No Clapping_ShaneVincent_GSC24_XY-AKG214-96k.wav" de ShangusBurger (Freesound, id 763829), CC0
+  https://freesound.org/people/ShangusBurger/sounds/763829/
+freesound_763915_torcida_assobios.mp3
+  "WHSTMisc_Crowd Whistling With Pitch Movement_ShaneVincent_GSC24_XY-AKG214-96k.wav" de ShangusBurger (Freesound, id 763915), CC0
+  https://freesound.org/people/ShangusBurger/sounds/763915/
+freesound_875462_whooshes.mp3
+  "Whooshes" de IENBA (Freesound, id 875462), CC0
+  https://freesound.org/people/IENBA/sounds/875462/
+freesound_877981_whoosh_brilho.mp3
+  "Whoosh Magic Sparkle" de Qvantor (Freesound, id 877981), CC0
+  https://freesound.org/people/Qvantor/sounds/877981/
+freesound_879797_brilho_sino.mp3
+  "Shine Chime" de Qvantor (Freesound, id 879797), CC0
+  https://freesound.org/people/Qvantor/sounds/879797/
+freesound_880771_brilho_explosao.mp3
+  "Sparkle Burst" de Qvantor (Freesound, id 880771), CC0
+  https://freesound.org/people/Qvantor/sounds/880771/
+freesound_880778_brilho_some.mp3
+  "Magic Vanish Disappear" de Qvantor (Freesound, id 880778), CC0
+  https://freesound.org/people/Qvantor/sounds/880778/
+
+--- Bandeira (bandeira) ---
+freesound_179341_cascalho.mp3
+  "Gravel Impacts and Falls.wav" de lolamadeus (Freesound, id 179341), CC0
+  https://freesound.org/people/lolamadeus/sounds/179341/
+freesound_244983_cano_grande.mp3
+  "ANI Big Pipe Hit" de ani_music (Freesound, id 244983), CC0
+  https://freesound.org/people/ani_music/sounds/244983/
+freesound_336000_poste_metal.mp3
+  "Metal Pole Hit" de Ev-Dawg (Freesound, id 336000), CC0
+  https://freesound.org/people/Ev-Dawg/sounds/336000/
+freesound_386796_bandeira_vento.mp3
+  "flag_flap_3.wav" de RichieMcMullen (Freesound, id 386796), CC0
+  https://freesound.org/people/RichieMcMullen/sounds/386796/
+freesound_513694_pedra_chao.mp3
+  "impact-stone-heavy.wav" de kasparsj (Freesound, id 513694), CC0
+  https://freesound.org/people/kasparsj/sounds/513694/
+freesound_57280_pano_estalos.mp3
+  "RAH_Flapping_Fabric_3.flac" de _earthbound_ (Freesound, id 57280), CC0
+  https://freesound.org/people/_earthbound_/sounds/57280/
+freesound_640204_baque_metal_terra.mp3
+  "Heavy Metal Thud on Ground" de 7of9Designs (Freesound, id 640204), CC0
+  https://freesound.org/people/7of9Designs/sounds/640204/
+freesound_711122_capa_asas.mp3
+  "Large Wings / Superhero Cape Foley" de Cultureshock007 (Freesound, id 711122), CC0
+  https://freesound.org/people/Cultureshock007/sounds/711122/
+freesound_870602_bandeira_pano.mp3
+  "Flag Rustle 2, Foley, Med Distance" de CHallSmith (Freesound, id 870602), CC0
+  https://freesound.org/people/CHallSmith/sounds/870602/
+
+--- só na 1ª versão dos sons (python3 tools/emotes/gen_sons_gestos.py --antigo; não estão nos sons atuais) ---
+freesound_171116_laugh3.mp3
+  "laugh3.wav" de ondrosik (Freesound, id 171116), CC0
+  https://freesound.org/people/ondrosik/sounds/171116/
+freesound_207797_laugh7.mp3
+  "laugh7.wav" de ondrosik (Freesound, id 207797), CC0
+  https://freesound.org/people/ondrosik/sounds/207797/
+
+BANCO DE SONS DA MÚSICA: FluidR3_GM.sf2 (pacote fluid-soundfont-gm)
+Usado por tools/emotes/sons/kit.py com o FluidSynth para tocar a bateria, o baixo, as guitarras, os metais, o coro
+e os outros instrumentos do Passinho, do Robô e do Solo de Guitarra. O arquivo .sf2 (148 MB) não fica no
+repositório: os scripts procuram em /usr/share/sounds/sf2/FluidR3_GM.sf2 (ou no caminho da variável DZ_SF2).
+Copyright (c) 2000-2002, 2008 Frank Wen
+Copyright (c) 2008 Toby Smithe
+Licença MIT:
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the Software without restriction, including without limitation the
+rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit
+persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the
+Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE
+WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
+OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.

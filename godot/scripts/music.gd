@@ -28,6 +28,7 @@ var _pending := ""          # música que vai começar depois do intervalo
 var _wait := 0.0
 var _duck := 0.0            # segundos com a música mais baixa (som do emote no saguão)
 var _duck_k := 1.0          # quanto da música fica por causa do emote (1 = normal)
+var _duck_nivel := 0.4      # quanto da música fica enquanto o emote toca (0,4 = entradas; os gestos pedem menos)
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -68,7 +69,8 @@ func loading() -> void:
 	play("loading")
 
 ## emote no saguão/vestuário: a música baixa enquanto o som dele toca e volta devagar
-func duck(sec: float) -> void:
+func duck(sec: float, nivel: float = 0.4) -> void:
+	_duck_nivel = minf(_duck_nivel, nivel) if _duck > 0.0 else nivel
 	_duck = maxf(_duck, sec)
 
 func stop() -> void:
@@ -105,7 +107,7 @@ func _process_dz(dt: float) -> void:
 		_wait -= dt
 		if _wait <= 0.0:
 			play(_pending)
-	var dk := 0.4 if _duck > 0.0 else 1.0
+	var dk := _duck_nivel if _duck > 0.0 else 1.0
 	_duck = maxf(0.0, _duck - dt)
 	var dmud := _duck_k != dk
 	if dmud:
