@@ -309,6 +309,8 @@ func my_card() -> Dictionary:
 		# camisa vestida (com conjunto, a parte de cima dele), como a partida e a ilha mandam
 		"shirt": load("res://scripts/outfit.gd").equipped(), "shoes": load("res://scripts/outfit.gd").equipped("shoes"), "pants": load("res://scripts/outfit.gd").equipped("pants"),
 		"ac": load("res://scripts/outfit.gd").acc_code(), "ch": DZChar.mine(), "plane": String(load("res://scripts/veh_skin.gd").equipped("aviao")),
+		# skin de helicóptero equipada: a entrada de helicóptero (entrada_heli.gd) chega com ela no saguão dos parceiros
+		"heli": String(load("res://scripts/veh_skin.gd").equipped("heli")),
 		# entrada na equipe equipada (entradas.gd): os parceiros tocam ela quando você chega no saguão deles
 		"en": load("res://scripts/entradas.gd").equipada(),
 		# mapas baixados neste celular (scripts/baixar.gd): a equipe só joga no mapa que todos têm

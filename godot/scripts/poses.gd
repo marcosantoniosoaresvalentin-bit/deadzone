@@ -1156,6 +1156,115 @@ static func rope_slide(ph := 0.0) -> Dictionary:
 	P.rl = _v(0.14, -0.95, -0.22)
 	return P
 
+## RAPEL (entrada de helicóptero do saguão; ph 0..1, ciclo de 0,8 s): escorregando por uma corda só, vertical, que passa
+## 0,28 m à frente da raiz do personagem (x = 0). A mão direita lá em cima (braço quase esticado) e a esquerda na frente
+## do peito (cotovelo dobrado), as duas fechadas na corda com o polegar para cima; o corpo pende das mãos um pouco para
+## trás, a cabeça olha o chão lá embaixo e as pernas dobradas prendem a corda entre os pés. Braços e pernas são
+## calculados (IK) a cada quadro: a corda passa por dentro das duas mãos e entre os pés enquanto o corpo balança de leve
+## e as mãos apertam e afrouxam (a de cima aperta quando a de baixo afrouxa).
+const RAPEL_CORDA := 0.28      # a corda: metros à frente da raiz do personagem, em x = 0
+const _RAPEL_Q0 := 0.8981      # altura do quadril em pé a partir da raiz (masculino; a mesma de gestos/bandeira.gd)
+static func rapel(ph := 0.0) -> Dictionary:
+	var P := stand()
+	var D = _D
+	var a := TAU * ph
+	var sq := 0.5 - 0.5 * cos(a)           # aperto da mão de cima: 0 em u = 0, 1 no meio do ciclo
+	P.lay = -3.0 + 0.5 * sin(a)
+	P.bend = 6.0 + 0.6 * cos(a)
+	P.roll = -5.0 + 0.6 * sin(a + 0.8)    # pende para a esquerda: o rosto aparece ao lado da corda
+	P.twist = 8.0
+	P.sway = 1.2 * sin(a)
+	P.neck = -6.0
+	P.head = -10.0
+	P.hyaw = 14.0
+	_apply(P)                              # o corpo no lugar: daqui saem os ombros e o quadril
+	var yi := Quaternion(Vector3.UP, -deg_to_rad(P.sway))
+	# mãos: [lado, altura na corda (m), dedos para o meio e para cima (graus), onde a corda cruza a mão (cm a partir
+	# do pulso: ao longo dos dedos e para fora da palma), cotovelo para, dedos fechados (polegar .. mínimo)].
+	# A corda cruza a palma na diagonal, como numa pegada de verdade, por dentro dos dedos, e o polegar fica ao longo dela.
+	var M := [["r", 1.9 + 0.006 * (sq - 0.5), 20.0, 48.0, 6.0, 2.8, _v(-0.4, -0.7, 0.6), [0.3, 0.85, 0.95, 1.0, 1.05]],
+		["l", 1.5 - 0.006 * (sq - 0.5), 30.0, 38.0, 6.8, 2.6, _v(0.3, -1, 0.1), [0.35, 0.86, 0.92, 0.96, 1.0]]]
+	var W := {}
+	var C := {}
+	for m in M:
+		var k: String = m[0]
+		var s := "Right" if k == "r" else "Left"
+		var hd := deg_to_rad(float(m[2]))
+		var el := deg_to_rad(float(m[3]))
+		var f := Vector3((1.0 if k == "r" else -1.0) * sin(hd) * cos(el), sin(el), cos(hd) * cos(el))
+		var c := (Vector3.UP - f * f.y).normalized()            # eixo do punho (do mínimo ao indicador): corda acima
+		var n := c.cross(f) * (1.0 if k == "r" else -1.0)       # para fora da palma
+		var rope := Vector3(0.0, _hipref + (float(m[1]) - _RAPEL_Q0) / _unit, RAPEL_CORDA / _unit)
+		W[k] = rope - (f * float(m[4]) + n * float(m[5])) * 0.01 / _unit
+		C[k] = c
+		P[k + "h"] = yi * f
+		# aperta e afrouxa: a de cima fecha quando a de baixo abre
+		var fg: Array = (m[7] as Array).duplicate()
+		for i in 5:
+			fg[i] = float(fg[i]) + 0.04 * ((sq - 0.5) if k == "r" else (0.5 - sq))
+		P[k + "fg"] = fg
+	# o corpo pende da mão de cima: o quadril sobe até o braço direito ficar quase esticado (cotovelo a 16 graus)
+	var sh: Vector3 = D.wpos["RightArm"]
+	var l1: float = ((D.wpos["RightForeArm"] as Vector3) - sh).length()
+	var l2: float = ((D.wpos["RightHand"] as Vector3) - (D.wpos["RightForeArm"] as Vector3)).length()
+	var be := deg_to_rad(16.0 + 3.0 * sq)
+	var dr := sqrt(l1 * l1 + l2 * l2 + 2.0 * l1 * l2 * cos(be))
+	var wr: Vector3 = W["r"]
+	var hz := Vector2(wr.x - sh.x, wr.z - sh.z).length()
+	var lift := wr.y - sh.y - sqrt(maxf(0.0, dr * dr - hz * hz))     # unidades do esqueleto
+	P.hip = _stand_hip + lift / _H
+	for m in M:
+		var k: String = m[0]
+		var s := "Right" if k == "r" else "Left"
+		var ik := _ik2(s + "Arm", s + "ForeArm", s + "Hand", (W[k] as Vector3) - Vector3(0, lift, 0), m[6])
+		P[k + "a"] = yi * (ik[0] as Vector3)
+		P[k + "f"] = yi * (ik[1] as Vector3)
+		P[k + "tw"] = 0.0
+	# pernas: os tornozelos dos dois lados da corda (o direito um pouco à frente e mais baixo), os pés esticados
+	# apertando a corda entre eles, os joelhos dobrados à frente e um pouco abertos
+	var pe := 0.003 * sin(a + 0.5)        # os pés acompanham de leve o aperto
+	for g in [["l", "Left", _v(0.048, 0.41 + pe, 0.235), _v(0.18, 0.2, 1), _v(-0.04, -0.8, 0.6)],
+			["r", "Right", _v(-0.048, 0.385 + pe, 0.27), _v(-0.18, 0.2, 1), _v(0.12, -0.85, 0.5)]]:
+		var k: String = g[0]
+		var s: String = g[1]
+		var t: Vector3 = g[2]
+		var alvo := Vector3(t.x / _unit, _hipref + (t.y - _RAPEL_Q0) / _unit - lift, t.z / _unit)
+		var ik := _ik2(s + "UpLeg", s + "Leg", s + "Foot", alvo, g[3])
+		P[k + "u"] = yi * (ik[0] as Vector3)
+		P[k + "l"] = yi * (ik[1] as Vector3)
+		P[k + "t"] = yi * (g[4] as Vector3)
+	# giro do antebraço para o punho ficar com o polegar para cima, ao longo da corda
+	for it in 8:
+		_apply(P)
+		var ok := true
+		for k in ["r", "l"]:
+			var s := "Right" if k == "r" else "Left"
+			var f: Vector3 = ((D.wpos[s + "HandMiddle1"] as Vector3) - (D.wpos[s + "Hand"] as Vector3)).normalized()
+			var c0: Vector3 = (D.wpos[s + "HandIndex1"] as Vector3) - (D.wpos[s + "HandPinky1"] as Vector3)
+			c0 = (c0 - f * c0.dot(f)).normalized()
+			var c1: Vector3 = C[k]
+			var err := atan2(c0.cross(c1).dot(f), c0.dot(c1))
+			ok = ok and absf(err) < 0.0005
+			P[k + "tw"] = float(P[k + "tw"]) + rad_to_deg(err) * (1.0 if k == "r" else -1.0)
+		if ok:
+			break
+	return P
+
+## dois ossos (braço ou perna) no esqueleto com o corpo já no lugar: direções do osso de cima e do de baixo para a ponta
+## chegar em "alvo", com a junta do meio (cotovelo, joelho) para o lado de "polo"
+static func _ik2(b0: String, b1: String, b2: String, alvo: Vector3, polo: Vector3) -> Array:
+	var D = _D
+	var p0: Vector3 = D.wpos[b0]
+	var l1: float = ((D.wpos[b1] as Vector3) - p0).length()
+	var l2: float = ((D.wpos[b2] as Vector3) - (D.wpos[b1] as Vector3)).length()
+	var v := alvo - p0
+	var d := clampf(v.length(), absf(l1 - l2) + 0.001, l1 + l2 - 0.001)
+	var n := v.normalized()
+	var p := (polo - n * polo.dot(n)).normalized()
+	var c := (l1 * l1 + d * d - l2 * l2) / (2.0 * d)
+	var m := p0 + n * c + p * sqrt(maxf(0.0, l1 * l1 - c * c))
+	return [(m - p0).normalized(), (p0 + n * d - m).normalized()]
+
 ## morrendo: os joelhos dobram, o corpo tomba para a frente e fica caído de bruços, braços soltos
 static func dead_kneel() -> Dictionary:
 	var P := kneel()
@@ -1844,6 +1953,7 @@ static func build(lib: AnimationLibrary, D, l0t: Dictionary, tgt_base: Quaternio
 	_clip(lib, "MotoPas", 6.0, true, func(u): return moto_pas(u), root, skel)
 	_clip(lib, "RopeClimb", 1.2, true, func(u): return rope_climb(u), root, skel)
 	_clip(lib, "RopeSlide", 0.8, true, func(u): return rope_slide(u), root, skel)
+	_clip(lib, "Rapel", 0.8, true, func(u): return rapel(u), root, skel)
 	# andar e correr (substituem os de antes)
 	for nm in GAITS:
 		var G: Dictionary = GAITS[nm]

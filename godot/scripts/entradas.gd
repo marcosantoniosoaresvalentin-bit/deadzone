@@ -17,6 +17,11 @@ const LIST := {
 	"portal": {"name": "Portal", "rar": "lendario", "dz": 1500, "len": 3.1,
 		"icon": "res://assets/entradas/portal.png", "fx": "res://scripts/entrada_portal.gd",
 		"desc": "Um rasgo de luz abre um portal atrás de você, o redemoinho gira e você sai andando lá de dentro cheio de energia. Depois ele se fecha num estouro."},
+	# o helicóptero da partida chega voando, para lá em cima e joga a corda; o personagem desce escorregando, solta perto
+	# do chão e cai no pouso de herói levantando poeira, e o helicóptero vai embora subindo
+	"helicoptero": {"name": "Helicóptero", "rar": "lendario", "dz": 1500, "len": 5.45,
+		"icon": "res://assets/entradas/helicoptero.png", "fx": "res://scripts/entrada_heli.gd",
+		"desc": "O helicóptero chega voando, para lá em cima e joga a corda. Você desce escorregando, solta perto do chão e cai no pouso de herói levantando poeira. Depois ele vai embora subindo."},
 }
 
 static func _lista() -> Array:

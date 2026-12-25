@@ -24,6 +24,7 @@ const FILES := ["res://assets/ui/load1.jpg", "res://assets/ui/load0.jpg", "res:/
 	"res://scripts/entradas.gd", "res://scripts/entrada_tele.gd", "res://assets/entradas/teleporte.png",
 	"res://assets/sfx/entradas/teleporte.ogg",
 	"res://scripts/entrada_portal.gd", "res://assets/entradas/portal.png", "res://assets/sfx/entradas/portal.ogg",
+	"res://scripts/entrada_heli.gd", "res://assets/entradas/helicoptero.png", "res://assets/sfx/entradas/helicoptero.ogg",
 	# objetos dos gestos (o nó e as malhas; o OBJ de cada gesto é lido na hora, é pequeno)
 	"res://scripts/gesto_obj.gd", "res://scripts/gesto_malhas.gd",
 	"res://assets/items/caixa/corpo.res", "res://assets/items/caixa/corpo_dentro.res", "res://assets/items/caixa/tampa.res",

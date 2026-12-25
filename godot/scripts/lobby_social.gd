@@ -285,6 +285,8 @@ func _entradas() -> void:
 			continue
 		n.visible = true
 		_pend.erase(id)
+		# skin de helicóptero do parceiro (cartão "heli"), para a entrada de helicóptero vir com a dele
+		n.set_meta("skin_heli", String(soc.card(id).get("heli", "")))
 		var fx = ENT.tocar(en, lobby, n)
 		if fx:
 			_ent_fx[id] = fx
