@@ -417,6 +417,7 @@ func play_entrada(id := "") -> bool:
 		ap.play("IdleLobby", 0.2)
 	load("res://scripts/emotes.gd").stop_sfx(ch)
 	turn = 0.0
+	ch.rotation.y = 0.0                        # de frente (ele some no começo): o Portal anda para a frente
 	_entrada_fx = ENT.tocar(id, self, ch)
 	return _entrada_fx != null
 

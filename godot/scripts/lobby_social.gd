@@ -125,7 +125,8 @@ func _sync_mates() -> void:
 			if _pend.has(id):
 				ch.visible = false                 # chegou agora: aparece com a entrada dele (_entradas)
 		var chn: Node3D = mates[id]
-		chn.position = SPOTS[i]
+		if not (_ent_fx.has(id) and is_instance_valid(_ent_fx[id])):
+			chn.position = SPOTS[i]                # no meio da entrada quem mexe nele é ela (o Portal anda até o lugar)
 		var look := String(c.get("shirt", "")) + "|" + String(c.get("shoes", "")) + "|" + String(c.get("pants", "")) + "|" + String(c.get("ac", ""))
 		if String(chn.get_meta("look")) != look:
 			chn.set_meta("look", look)
@@ -256,8 +257,9 @@ func _process(_dt: float) -> void:
 		var sp: Vector2 = cam.unproject_position(n.global_position + Vector3(0, -0.02, 0.25))
 		var tg: Control = tags[id]
 		tg.position = sp - Vector2(tg.size.x * 0.5, 0)
-		# a placa espera a entrada do parceiro acabar
-		tg.visible = not cam.is_position_behind(n.global_position) and not _pend.has(id) and not _ent_fx.has(id)
+		# a placa espera a entrada do parceiro (e a minha) acabar
+		tg.visible = not cam.is_position_behind(n.global_position) and not _pend.has(id) and not _ent_fx.has(id) \
+			and not (id == soc.me and lobby.entrada_tocando())
 	_entradas()
 
 ## parceiro que acabou de chegar fica escondido até o cartão dele dizer qual entrada está equipada e o saguão estar à
@@ -284,9 +286,13 @@ func _entradas() -> void:
 		var fx = ENT.tocar(en, lobby, n)
 		if fx:
 			_ent_fx[id] = fx
+	var acabou := false
 	for id in _ent_fx.keys():
 		if not is_instance_valid(_ent_fx[id]):
 			_ent_fx.erase(id)
+			acabou = true
+	if acabou:
+		_sync_mates()                              # quem andou na entrada fica no lugar certo (a equipe pode ter mudado)
 	if _minha_ent > 0:
 		if agora - _minha_ent > 15000:
 			_minha_ent = 0

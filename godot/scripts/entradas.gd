@@ -13,6 +13,10 @@ const LIST := {
 	"teleporte": {"name": "Teletransporte", "rar": "lendario", "dz": 1500, "len": 2.95,
 		"icon": "res://assets/entradas/teleporte.png", "fx": "res://scripts/entrada_tele.gd",
 		"desc": "Um raio de luz cai do céu, o feixe abre e você se monta em holograma azul dos pés à cabeça até aparecer de verdade."},
+	# um rasgo de luz abre um portal atrás do lugar e o personagem sai andando de dentro do redemoinho
+	"portal": {"name": "Portal", "rar": "lendario", "dz": 1500, "len": 3.1,
+		"icon": "res://assets/entradas/portal.png", "fx": "res://scripts/entrada_portal.gd",
+		"desc": "Um rasgo de luz abre um portal atrás de você, o redemoinho gira e você sai andando lá de dentro cheio de energia. Depois ele se fecha num estouro."},
 }
 
 static func _lista() -> Array:

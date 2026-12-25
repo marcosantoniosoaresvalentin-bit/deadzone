@@ -839,6 +839,8 @@ func _ver_entrada(id: String) -> void:
 		return
 	if _ent_prev != null and is_instance_valid(_ent_prev):
 		return
+	show._spin = roundf(show._spin / TAU) * TAU   # de frente para a câmera (ele some no começo; o Portal abre atrás)
+	show.stage.rotation.y = show._spin
 	_ent_prev = ENT.tocar(id, show.stage, show.ch, true)
 
 ## CHAVEIROS: o chaveiro escolhido (ou a dica) e EDITAR MOCHILA, que abre a tela de pendurar (mochila_editor.gd);

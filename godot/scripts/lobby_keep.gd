@@ -23,6 +23,7 @@ const FILES := ["res://assets/ui/load1.jpg", "res://assets/ui/load0.jpg", "res:/
 	"res://scripts/mochila_editor.gd", "res://scripts/chaveiros.gd", "res://scripts/chav_fis.gd",
 	"res://scripts/entradas.gd", "res://scripts/entrada_tele.gd", "res://assets/entradas/teleporte.png",
 	"res://assets/sfx/entradas/teleporte.ogg",
+	"res://scripts/entrada_portal.gd", "res://assets/entradas/portal.png", "res://assets/sfx/entradas/portal.ogg",
 	"res://assets/items/caixa/corpo.res", "res://assets/items/caixa/corpo_dentro.res", "res://assets/items/caixa/tampa.res",
 	"res://assets/items/caixa/tampa_dentro.res", "res://assets/items/caixa/casca.gdshader", "res://assets/items/caixa/forro.gdshader",
 	"res://assets/items/lootbox_lootbox_1.jpg", "res://assets/items/lootbox_lootbox_0.jpg", "res://assets/sfx/ui/caixa_cai.ogg",
