@@ -9,7 +9,7 @@ extends RefCounted
 
 ## pastas (só os arquivos de dentro, sem subpastas)
 const DIRS := ["res://assets/ui/missoes", "res://assets/ui/ranking", "res://assets/ui/loja", "res://assets/ui/personagens", "res://assets/ui/armas",
-	"res://assets/ui/patentes", "res://assets/vehicles/skins/icones", "res://assets/icons"]
+	"res://assets/ui/patentes", "res://assets/vehicles/skins/icones", "res://assets/icons", "res://assets/cla"]
 ## arquivos soltos; terminando em "_" = todos da pasta que começam assim
 const FILES := ["res://assets/ui/load1.jpg", "res://assets/ui/load0.jpg", "res://assets/ui/load2.jpg",
 	"res://assets/ui/moeda_dz_loja.png", "res://assets/ui/dinheiro.png", "res://assets/ui/moeda_dz.png",
@@ -21,6 +21,10 @@ const FILES := ["res://assets/ui/load1.jpg", "res://assets/ui/load0.jpg", "res:/
 	"res://scripts/eagle.gd", "res://scripts/aguia_pousada.gd", "res://scripts/aguia_rig.gd", "res://scripts/autopick.gd", "res://scripts/presentes_screen.gd", "res://scripts/premio.gd",
 	"res://scripts/caixa_tela.gd", "res://scripts/caixa3d.gd", "res://scripts/caixas.gd", "res://scripts/rank_temporada.gd",
 	"res://scripts/mochila_editor.gd", "res://scripts/chaveiros.gd", "res://scripts/chav_fis.gd",
+	# tela do CLÃ (cla_tela.gd e as abas; os símbolos dos emblemas vêm da pasta assets/cla)
+	"res://scripts/cla_tela.gd", "res://scripts/cla_procurar.gd", "res://scripts/cla_convites.gd", "res://scripts/cla_criar.gd",
+	"res://scripts/cla_inicio.gd", "res://scripts/cla_membros.gd", "res://scripts/cla_pedidos.gd", "res://scripts/cla_chat.gd",
+	"res://scripts/cla_ranking.gd", "res://scripts/cla_ajustes.gd", "res://scripts/cla_emblema.gd",
 	"res://scripts/entradas.gd", "res://scripts/entrada_tele.gd", "res://assets/entradas/teleporte.png",
 	"res://assets/sfx/entradas/teleporte.ogg",
 	"res://scripts/entrada_portal.gd", "res://assets/entradas/portal.png", "res://assets/sfx/entradas/portal.ogg",

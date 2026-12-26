@@ -21,6 +21,8 @@ const LEFT_W := 236.0
 const TABS := [["perfil", "Perfil", "user"], ["stats", "Estatísticas", "chart"], ["hist", "Histórico", "clock"],
 	["conq", "Conquistas", "trophy"], ["colec", "Coleção", "hanger"], ["config", "Configurações", "gear"]]
 const RTS := preload("res://scripts/rank_temporada.gd")
+const LG := preload("res://scripts/lang.gd")
+const CLA_EMB := preload("res://scripts/cla_emblema.gd")   # emblema do clã na linha do clã
 ## conquistas: [id, nome, descrição, ícone, campo do perfil, meta]
 const ACH := [
 	["sangue", "Primeiro Sangue", "Faça o primeiro abate", "skull", "kills", 1],
@@ -380,8 +382,27 @@ func _perfil() -> void:
 	_icon_btn(hd, Vector2(166 + idl.get_minimum_size().x, 52), "copy", 20, func():
 		DisplayServer.clipboard_set(String(P.id))
 		_say("ID copiado"))
-	DZUI.icon(hd, "team", Vector2(156, 80), 22, GREY)
-	DZUI.label(hd, "Sem clã", Vector2(186, 78), 18, GREY)
+	# clã (scripts/cla.gd): emblema + nome + [TAG], tocar abre a tela do clã; sem clã fica o aviso
+	var kc: Node = get_tree().root.get_node_or_null("Cla")
+	if kc and kc.tem_cla():
+		var cd: Dictionary = kc.cla
+		var emb: Control = CLA_EMB.novo(int(cd.get("emb", 0)), int(cd.get("cor", 0)), 26.0)
+		emb.position = Vector2(154, 78)
+		emb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hd.add_child(emb)
+		var cn := DZUI.label(hd, "", Vector2(186, 78), 18, YEL, false, true)
+		cn.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		cn.text = String(cd.get("nome", "")) + "  [" + String(cd.get("tag", "")) + "]"
+		var cb := Control.new()
+		cb.position = Vector2(150, 74)
+		cb.size = Vector2(cn.get_minimum_size().x + 44, 34)
+		hd.add_child(cb)
+		DZUI.hit(cb, func():
+			if lobby and lobby.has_method("_cla"):
+				lobby._cla(), "abrir")
+	else:
+		DZUI.icon(hd, "team", Vector2(156, 80), 22, GREY)
+		DZUI.label(hd, "Sem clã", Vector2(186, 78), 18, GREY)
 	var bio := DZUI.panel(hd, Vector2(154, 104), Vector2(minf(400, W - 520), 30), Color(0, 0, 0, 0.35), 3, Color(1, 1, 1, 0.08))
 	var bt := String(P.get("bio", ""))
 	var bl := DZUI.label(bio, bt if bt != "" else "Sem frase", Vector2(10, 3), 17, Color.WHITE if bt != "" else Color(1, 1, 1, 0.4))

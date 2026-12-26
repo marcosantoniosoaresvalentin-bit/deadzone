@@ -320,7 +320,13 @@ func my_card() -> Dictionary:
 		# posso jogar a Ranqueada (rank_temporada.gd: na 1ª temporada só do nível 10 do Passe para cima)
 		"rq": load("res://scripts/rank_temporada.gd").pode_ranqueada(),
 		# versão do jogo (version.json): versões diferentes não caem na mesma partida, o dono vê quem precisa atualizar
-		"b": int(Game.version.get("build", 0))}
+		"b": int(Game.version.get("build", 0)),
+		# TAG do meu clã (cla.gd): a placa do saguão dos parceiros mostra "[TAG] Nome"
+		"cl": _cla_tag()}
+
+func _cla_tag() -> String:
+	var k: Node = get_tree().root.get_node_or_null("Cla") if is_inside_tree() else null
+	return String(k.tag()) if k and k.tem_cla() else ""
 
 func card(id: String) -> Dictionary:
 	if id == me:

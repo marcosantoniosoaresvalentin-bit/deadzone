@@ -43,6 +43,7 @@ const ENT := preload("res://scripts/entradas.gd")          # ENTRADAS na equipe 
 var _entrada_fx: Node = null     # entrada tocando no meu personagem
 const PT := preload("res://scripts/pets.gd")
 const AGG := preload("res://scripts/aguia_gestos.gd")    # gestos da águia (a roda dela, tocando nela)
+const CLA := preload("res://scripts/cla.gd")             # CLÃ (dados e nuvem; a tela é scripts/cla_tela.gd)
 var _aguia: Node3D = null        # a águia equipada pousada do meu lado (aguia_pousada.gd)
 var _aguia_t := 0.0
 var aguia_some := false          # o perfil (profile_screen.gd) põe a dele do outro lado: a do saguão some enquanto ele está aberto
@@ -66,6 +67,7 @@ var chat: Control                # bate-papo da equipe (lobby_chat.gd)
 var invite: CanvasLayer          # tela de AMIGOS (friends_screen.gd)
 var _fr_badge: Panel
 var _gift_badge: Panel           # quantos presentes faltam resgatar (botão PRESENTE)
+var _cla_badge: Panel            # pedidos, convites e chat do clã ainda não vistos (botão CLÃ)
 
 ## escolher a foto de perfil (8 fotos do personagem): salva, mostra no canto e avisa os amigos
 func _pick_pic() -> void:
@@ -141,6 +143,7 @@ func _ready() -> void:
 	ui.add_child(chat)
 	_refresh()
 	_ligar_conta.call_deferred()
+	_ligar_cla.call_deferred()
 	_test_args()
 	if BANIMENTO.tela(self) != null:
 		return                                    # conta banida (anti-trapaça): só o aviso, sem partida
@@ -665,10 +668,21 @@ func _ui() -> void:
 	DZUI.hit(_nv_btn, _downloads, "abrir")
 	# ---- atalhos da esquerda (botões largos com ícone e nome) ----
 	var left := [["shop", "LOJA", _shop], ["missions", "MISSÕES", _missions], ["chart", "RANKING", _ranking],
-		["pass", "PASSE", _pass], ["gift", "PRESENTE", _gift], ["target", "TREINO", _training]]
+		["pass", "PASSE", _pass], ["gift", "PRESENTE", _gift], ["cla", "CLÃ", _cla]]
 	for i in left.size():
 		var it: Array = left[i]
-		var sbtn := _side_btn(Vector2(18, 104 + i * 62), it[0], it[1], i == 0, it[2], false, "" if it[0] == "target" else "abrir")
+		var sbtn := _side_btn(Vector2(18, 104 + i * 62), it[0], it[1], i == 0, it[2], false, "abrir")
+		if it[0] == "cla":
+			# o treino continua na escolha de modo (aba Treinamento); aqui fica o CLÃ com o número de avisos
+			# bolinha redonda dentro do próprio botão, à direita do nome (por fora ela encostava no botão de cima)
+			_cla_badge = DZUI.panel(sbtn, Vector2(182, 14), Vector2(26, 26), Color("e53935"), 13, Color(1, 1, 1, 0.9))
+			_cla_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			var cl := DZUI.label(_cla_badge, "", Vector2(0, 0), 15, Color.WHITE, false, true)
+			cl.name = "N"
+			cl.size = Vector2(26, 26)
+			cl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			cl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			_cla_badge.visible = false
 		if it[0] == "gift":
 			# presentes que faltam resgatar: número vermelho pulsando no canto do botão (presentes.gd)
 			_gift_badge = DZUI.panel(sbtn, Vector2(192, -10), Vector2(30, 26), Color("e53935"), 13, Color(1, 1, 1, 0.9))
@@ -804,6 +818,7 @@ func _refresh() -> void:
 		var ng := Presentes.novos()
 		_gift_badge.visible = ng > 0
 		(_gift_badge.get_node("N") as Label).text = str(mini(ng, 99))
+	_cla_aviso()
 	if _mail_badge:
 		var nm := _mail_n()
 		_mail_badge.visible = nm > 0
@@ -1397,6 +1412,31 @@ func _ao_entrar() -> void:
 	var w := get_tree().root.get_node_or_null("VigiaInternet")
 	if w and w.get("ui") and w.ui.has_method("offer"):
 		w.ui.offer()
+
+## CLÃ em tela cheia (scripts/cla_tela.gd; dados, nuvem e regras em scripts/cla.gd)
+func _cla() -> void:
+	var ct: CanvasLayer = load("res://scripts/cla_tela.gd").new()
+	ct.lobby = self
+	add_child(ct)
+
+## número vermelho do botão CLÃ: pedidos para entrar (Oficial para cima), convites e chat não lido
+func _cla_aviso(_x = null) -> void:
+	if _cla_badge == null or not is_instance_valid(_cla_badge):
+		return
+	var k: Node = get_tree().root.get_node_or_null("Cla") if is_inside_tree() else null
+	var n: int = int(k.avisos()) if k else 0
+	_cla_badge.visible = n > 0
+	(_cla_badge.get_node("N") as Label).text = str(mini(n, 99))
+
+## o clã fica vivo no jogo todo (nó /root/Cla): o saguão só escuta e pede para conferir na nuvem (no máximo
+## 1x por minuto; o MQTT do clã avisa pedidos, convites e chat na hora)
+func _ligar_cla() -> void:
+	var k: Node = CLA.get_or_make()
+	for sg in ["mudou", "convites_mudou", "chat_novo"]:
+		if not k.is_connected(sg, _cla_aviso):
+			k.connect(sg, _cla_aviso)
+	k.atualizar(false)
+	_cla_aviso()
 
 ## PASSE DE BATALHA em tela cheia (scripts/battle_pass_screen.gd)
 func _pass() -> void:

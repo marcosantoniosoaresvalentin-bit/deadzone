@@ -222,7 +222,8 @@ func _sync_tags() -> void:
 		if not tags.has(id):
 			tags[id] = _plate(String(id))
 		var tg: Panel = tags[id]
-		(tg.find_child("N", true, false) as Label).text = String(c.get("n", id))
+		var ctag := String(c.get("cl", "")).left(4)           # TAG do clã dele (cla.gd), na frente do nome
+		(tg.find_child("N", true, false) as Label).text = ("[" + ctag + "] " if ctag != "" else "") + String(c.get("n", id))
 		(tg.find_child("P", true, false) as TextureRect).texture = load("res://assets/ui/fotos/foto_%d.jpg" % clampi(int(c.get("pic", 0)), 0, 7))
 		var rdl := tg.find_child("R", true, false) as Label
 		if id == soc.leader():

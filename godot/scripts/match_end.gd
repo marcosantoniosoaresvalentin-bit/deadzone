@@ -245,8 +245,15 @@ func _save_profile(st: Dictionary) -> Dictionary:
 	if br:
 		load("res://scripts/missions.gd").record(st, win)
 		bp = load("res://scripts/battle_pass.gd").record_match(st, win)      # XP do Passe de Batalha
+	# pontos do clã (scripts/cla.gd): Clássico vale mais, Contra Squad menos, treino nada. Ficam guardados no perfil
+	# ("cla_px") e sobem para o clã em lotes (sem internet agora, sobem depois)
+	var clp := 0
+	var kc: Node = get_tree().root.get_node_or_null("Cla")
+	if kc and kc.tem_cla():
+		clp = int(load("res://scripts/cla.gd").pontos_partida(String(st.get("tab", "br")), kills, place, win))
+		kc.ganhar_pontos(clp)
 	Game.save()
-	return {"xp": xp, "coins": coins, "lvl0": lvl0, "lv": lv, "rp": rp, "bp": bp, "rk": rk, "br": br}
+	return {"xp": xp, "coins": coins, "lvl0": lvl0, "lv": lv, "rp": rp, "bp": bp, "rk": rk, "br": br, "cl": clp}
 
 # ---------------- fundo: a ilha da partida ----------------
 func _world_bg() -> void:
@@ -1016,6 +1023,8 @@ func _banner(rw: Dictionary) -> void:
 		rt = Game.t("+%d XP  ·  +%d PONTOS  ·  + $ %d  ·  %s") % [int(rw.xp), int(rw.rp), int(rw.coins), RANKS.title(int(rw.lv))] + (Game.t("  (subiu!)") if int(rw.lv) > int(rw.lvl0) else "")
 	elif bool(rw.get("br", false)):
 		rt = Game.t("+%d XP DO PASSE  ·  + $ %d") % [int(rw.get("bp", 0)), int(rw.coins)]
+	if int(rw.get("cl", 0)) > 0:
+		rt += Game.t("  ·  +%d CLÃ") % int(rw.cl)
 	var rl := DZUI.label(box, rt, Vector2(98, 62), 16, GOLD, false, true)
 	rl.size = Vector2(X0, 22)
 	var rf := rl.get_theme_font("font")
