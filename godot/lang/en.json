@@ -2234,5 +2234,9 @@
 	"COMPRAR GESTO?": "BUY EMOTE?",
 	"Comprar %s por %s de dinheiro?": "Buy %s for %s cash?",
 	"%s liberado! Já está na roda da águia.": "%s unlocked! It's already on the eagle's wheel.",
-	"O Voo Real dá uma volta ao seu redor: veja no saguão, tocando na sua águia.": "Royal Flight circles around you: see it in the lobby by tapping your eagle."
+	"O Voo Real dá uma volta ao seu redor: veja no saguão, tocando na sua águia.": "Royal Flight circles around you: see it in the lobby by tapping your eagle.",
+	"Mortal no Ar": "Midair Flip",
+	"Sobe voando, dá um mortal no ar e pousa de novo.": "Flies up, does a flip in midair and lands again.",
+	"Decola, dá uma volta inteira em volta de você e pousa.": "Takes off, flies a full circle around you and lands.",
+	"O Mortal no Ar é feito voando: veja no saguão, tocando na sua águia.": "Midair Flip is done in flight: see it in the lobby by tapping your eagle."
 }

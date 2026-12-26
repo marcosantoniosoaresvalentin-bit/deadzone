@@ -9,10 +9,11 @@ extends RefCounted
 
 const SLOTS := 4
 const LIST := {
-	"ag_grito": {"name": "Grito de Guerra", "icon": "res://assets/emotes/ag_grito.png", "rar": "epico", "price": 7500, "len": 3.4,
-		"desc": "Abre as asas e dá dois gritos de guerra."},
+	# (o id "ag_grito" ficou o do gesto antigo, o Grito de Guerra: quem tinha continua tendo, agora o Mortal no Ar)
+	"ag_grito": {"name": "Mortal no Ar", "icon": "res://assets/emotes/ag_mortal.png", "rar": "epico", "price": 7500, "len": 4.0,
+		"desc": "Sobe voando, dá um mortal no ar e pousa de novo."},
 	"ag_voo": {"name": "Voo Real", "icon": "res://assets/emotes/ag_voo.png", "rar": "epico", "price": 7500, "len": 6.5,
-		"desc": "Decola, voa em volta de você e pousa."},
+		"desc": "Decola, dá uma volta inteira em volta de você e pousa."},
 }
 
 static func _lista() -> Array:

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dahdkcixhxbjy"
-path="res://.godot/imported/ag_grito.png-c5b35e4f1663f2d2bc55c4a98d77c41f.ctex"
+uid="uid://byhbgpjru33j6"
+path="res://.godot/imported/ag_mortal.png-1e77ca13691bbe1c49f6391065491315.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/emotes/ag_grito.png"
-dest_files=["res://.godot/imported/ag_grito.png-c5b35e4f1663f2d2bc55c4a98d77c41f.ctex"]
+source_file="res://assets/emotes/ag_mortal.png"
+dest_files=["res://.godot/imported/ag_mortal.png-1e77ca13691bbe1c49f6391065491315.ctex"]
 
 [params]
 

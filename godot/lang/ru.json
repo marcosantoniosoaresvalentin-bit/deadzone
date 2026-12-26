@@ -2234,5 +2234,9 @@
 	"COMPRAR GESTO?": "КУПИТЬ ЭМОЦИЮ?",
 	"Comprar %s por %s de dinheiro?": "Купить «%s» за %s денег?",
 	"%s liberado! Já está na roda da águia.": "«%s» открыт! Уже в колесе орла.",
-	"O Voo Real dá uma volta ao seu redor: veja no saguão, tocando na sua águia.": "Королевский полёт — орёл облетает тебя по кругу: посмотри в лобби, коснувшись своего орла."
+	"O Voo Real dá uma volta ao seu redor: veja no saguão, tocando na sua águia.": "Королевский полёт — орёл облетает тебя по кругу: посмотри в лобби, коснувшись своего орла.",
+	"Mortal no Ar": "Сальто в воздухе",
+	"Sobe voando, dá um mortal no ar e pousa de novo.": "Взлетает, делает сальто в воздухе и снова садится.",
+	"Decola, dá uma volta inteira em volta de você e pousa.": "Взлетает, делает полный круг вокруг тебя и садится.",
+	"O Mortal no Ar é feito voando: veja no saguão, tocando na sua águia.": "Сальто в воздухе выполняется в полёте: посмотри в лобби, коснувшись своего орла."
 }

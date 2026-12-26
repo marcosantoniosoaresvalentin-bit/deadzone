@@ -21,7 +21,7 @@ const LEG_UP := 2.0            # pousada: em pé
 ## gestos da pousada e o peso de cada um no sorteio
 ## gestos que a pousada faz sozinha (peso do sorteio). Sem "stretch" (perna e asa esticadas para trás: parecia o pé
 ## flutuando e a asa quebrada) e sem "shake" (sacudir: as penas pareciam bugadas). Os gestos comprados da águia
-## (aguia_gestos.gd: "em_grito"...) só tocam pela roda dela
+## (aguia_gestos.gd: Mortal no Ar e Voo Real) são voos no saguão (aguia_pousada.gd), pela roda dela
 const GESTOS := {"tilt": 3.0, "tail": 2.0, "shrug": 2.0}
 const RECON_TIME := 10.0
 const RECON_H := 32.0
@@ -52,6 +52,7 @@ var _vit_chao := 0.0
 var yaw_ := 0.0
 var pitch_ := 0.0
 var roll_ := 0.0
+var bank_rig := 1.0            # quanto da pose de curva do esqueleto vai junto com a inclinação do corpo (1 = toda)
 var phase := 0.0
 var amp := 0.0
 var fold_ := 1.0
@@ -127,30 +128,18 @@ func _play(snd: String, pitch := 1.0) -> void:
 	_sfx.pitch_scale = pitch * randf_range(0.96, 1.04)
 	_sfx.play()
 
-## prévia de um gesto da águia na vitrine (Inventário > PET): o Grito de Guerra toca aqui com o som. O Voo Real
-## precisa do saguão (dá a volta no dono): devolve false
-func emote_vitrine(gid: String) -> bool:
+## prévia de um gesto da águia na vitrine (Inventário > PET): os dois são voos (o Mortal no Ar sobe e gira no ar; o
+## Voo Real dá a volta no dono) e só dá para ver no saguão: a águia para o gesto que estiver fazendo e devolve false
+func emote_vitrine(_gid: String) -> bool:
 	if not _vit or st != St.PERCH or rig == null:
 		return false
-	if gid == "ag_grito" and RIG.duracao("em_grito") > 0.0:
-		_gesto("em_grito")
-		_g_esp = false
-		_g_next = randf_range(5.0, 9.0)
-		if ResourceLoader.exists("res://assets/sfx/pet/ag_grito.ogg"):
-			_sfx.stream = load("res://assets/sfx/pet/ag_grito.ogg")
-			_sfx.pitch_scale = 1.0
-			_sfx.play()
-		return true
-	# outro gesto (o Voo Real só dá para ver no saguão): a águia para o gesto e fica parada
 	cortar_gesto()
 	return false
 
-## para o gesto que está tocando (volta suave para a pousada) e o grito dele
+## para o gesto que está tocando (volta suave para a pousada)
 func cortar_gesto() -> void:
 	if _g != "":
 		_g_corte = true
-	if _sfx and _sfx.playing and _sfx.stream and String(_sfx.stream.resource_path).ends_with("ag_grito.ogg"):
-		_sfx.stop()
 
 ## botão de reconhecimento (ou o parceiro ligou o dele)
 func start_recon() -> void:
@@ -421,7 +410,7 @@ func _follow_path(dt: float, op: Vector3) -> void:
 			vel = Vector3.ZERO
 			_head_t = 0.8
 			_g_next = randf_range(4.0, 8.0)
-			_gesto("settle")                                 # chegou: ajeita as asas no lugar
+			# (sem o gesto de ajeitar as asas ao chegar: com a forma corrigida das asas dobradas ele espetava penas)
 	else:
 		# decolagem: pula, abre as asas e bate forte subindo; as pernas recolhem
 		_orient(dt, old, 1.0)
@@ -449,7 +438,8 @@ func _perch(dt: float, op: Vector3) -> void:
 ## alvo: para onde às vezes olha (o dono); INF = ninguém
 func _pousada_tick(dt: float, alvo: Vector3) -> void:
 	amp = move_toward(amp, 0.0, dt * 4.0)
-	fold_ = move_toward(fold_, 1.0, dt * 2.2)
+	# rápido, e mais ainda no meio: meio dobradas as penas amassam (a forma "dobrada" só vale no fim)
+	fold_ = move_toward(fold_, 1.0, dt * (8.0 if fold_ > 0.25 and fold_ < 0.85 else 3.5))
 	pitch_ = move_toward(pitch_, STAND, dt * 1.9)        # a freada vinha inclinada: endireita junto com as asas
 	roll_ = lerpf(roll_, 0.0, minf(1.0, dt * 5.0))
 	leg_ = move_toward(leg_, LEG_UP, dt * 4.0)
@@ -561,14 +551,34 @@ func _animate(dt: float) -> void:
 			_g_corte = false
 		else:
 			gn = _g
-	rig.update({"gk": _g_k, "amp": amp, "phase": phase, "fold": fold_, "legs": leg_, "flare": flare_, "bank": roll_ if fold_ < 1.0 else 0.0,
+	rig.update({"gk": _g_k, "amp": amp, "phase": phase, "fold": fold_, "legs": leg_, "flare": flare_, "bank": roll_ * bank_rig if fold_ < 1.0 else 0.0,
 		"head_yaw": head_, "t": _t, "recon": st == St.RECON, "takeoff": st == St.TAKEOFF,
 		"gesto": gn, "tg": _g_t, "espelho": _g_esp})
+	_dobrada(dt, gn)
 	# barulho das asas a cada batida forte (no alto da batida, quando começa a descer)
 	if phase < ph0 and amp > 0.55 and st != St.TAKEOFF and not (st == St.LAND and _path.get("snd", false)):
 		_wing.pitch_scale = randf_range(0.92, 1.08)
 		_wing.volume_db = -14.0 + amp * 6.0
 		_wing.play()
+
+## a forma corretiva "dobrada" da malha (assets/pet/aguia_rig.glb): com ela as asas dobradas assentam lisas no corpo
+## (sem as penas amassadas e a "asa na cintura" da dobra só pelos ossos). Só vale com as asas (quase) todas dobradas:
+## liga no fim da dobra (fold 0,8 -> 1), seguindo a dobra sem atraso (a dobra já é macia; com atraso a asa ficava
+## dobrada sem a forma por uns quadros, com penas soltas), e some em 0,2 s nos gestos que abrem as asas pousada
+const DOBRADA_ABRE := ["em_grito", "stretch"]
+var _db_i := -2                # índice da forma (-1: a malha não tem; -2: ainda não procurou)
+var _db_w := -1.0
+var _db_g := 1.0               # 1 = sem gesto que abre as asas
+func _dobrada(dt: float, gn: String) -> void:
+	if _db_i == -2:
+		_db_i = mesh.find_blend_shape_by_name(&"dobrada") if mesh else -1
+	if _db_i < 0:
+		return
+	_db_g = move_toward(_db_g, 0.0 if gn in DOBRADA_ABRE else 1.0, dt * 5.0)
+	var w := smoothstep(0.8, 1.0, fold_) * _db_g
+	if absf(w - _db_w) > 0.001:
+		_db_w = w
+		mesh.set_blend_shape_value(_db_i, w)
 
 func _process(dt: float) -> void:
 	var t0 := Time.get_ticks_usec()

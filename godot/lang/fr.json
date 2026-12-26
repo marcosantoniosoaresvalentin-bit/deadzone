@@ -2234,5 +2234,9 @@
 	"COMPRAR GESTO?": "ACHETER L'EMOTE ?",
 	"Comprar %s por %s de dinheiro?": "Acheter %s pour %s d'argent ?",
 	"%s liberado! Já está na roda da águia.": "%s débloqué ! Il est déjà dans la roue de l'aigle.",
-	"O Voo Real dá uma volta ao seu redor: veja no saguão, tocando na sua águia.": "Le Vol Royal fait un tour autour de toi : regarde-le dans le salon en touchant ton aigle."
+	"O Voo Real dá uma volta ao seu redor: veja no saguão, tocando na sua águia.": "Le Vol Royal fait un tour autour de toi : regarde-le dans le salon en touchant ton aigle.",
+	"Mortal no Ar": "Salto Aérien",
+	"Sobe voando, dá um mortal no ar e pousa de novo.": "S'envole, fait un salto dans les airs et se pose à nouveau.",
+	"Decola, dá uma volta inteira em volta de você e pousa.": "Décolle, fait un tour complet autour de toi et se pose.",
+	"O Mortal no Ar é feito voando: veja no saguão, tocando na sua águia.": "Le Salto Aérien se fait en vol : regarde-le dans le salon en touchant ton aigle."
 }

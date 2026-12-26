@@ -2234,5 +2234,9 @@
 	"COMPRAR GESTO?": "BELI EMOTE?",
 	"Comprar %s por %s de dinheiro?": "Beli %s seharga %s uang?",
 	"%s liberado! Já está na roda da águia.": "%s terbuka! Sudah ada di roda elang.",
-	"O Voo Real dá uma volta ao seu redor: veja no saguão, tocando na sua águia.": "Terbang Agung berputar di sekitarmu: lihat di lobi dengan mengetuk elangmu."
+	"O Voo Real dá uma volta ao seu redor: veja no saguão, tocando na sua águia.": "Terbang Agung berputar di sekitarmu: lihat di lobi dengan mengetuk elangmu.",
+	"Mortal no Ar": "Salto Udara",
+	"Sobe voando, dá um mortal no ar e pousa de novo.": "Terbang ke atas, salto di udara, lalu mendarat lagi.",
+	"Decola, dá uma volta inteira em volta de você e pousa.": "Terbang, memutar penuh di sekitarmu, lalu mendarat.",
+	"O Mortal no Ar é feito voando: veja no saguão, tocando na sua águia.": "Salto Udara dilakukan sambil terbang: lihat di lobi dengan mengetuk elangmu."
 }

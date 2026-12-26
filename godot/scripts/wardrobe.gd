@@ -1049,6 +1049,8 @@ func _eagle_gesto(gid: String) -> void:
 		ok = bool(_eagle.call("emote_vitrine", gid))
 	if not ok and gid == "ag_voo":
 		Nuvem.aviso(self, Game.t("O Voo Real dá uma volta ao seu redor: veja no saguão, tocando na sua águia."))
+	elif not ok and gid == "ag_grito":
+		Nuvem.aviso(self, Game.t("O Mortal no Ar é feito voando: veja no saguão, tocando na sua águia."))
 
 ## pet à venda (a águia, pets.gd): confirma e compra com Moedas DZ aqui mesmo; sem moedas oferece a RECARGA
 func _comprar_pet(e: Dictionary) -> void:

@@ -2234,5 +2234,9 @@
 	"COMPRAR GESTO?": "HAREKET SATIN ALINSIN MI?",
 	"Comprar %s por %s de dinheiro?": "%s, %s nakit karşılığında satın alınsın mı?",
 	"%s liberado! Já está na roda da águia.": "%s açıldı! Kartal çarkında hazır.",
-	"O Voo Real dá uma volta ao seu redor: veja no saguão, tocando na sua águia.": "Kraliyet Uçuşu etrafında bir tur atar: lobide kartalına dokunarak izle."
+	"O Voo Real dá uma volta ao seu redor: veja no saguão, tocando na sua águia.": "Kraliyet Uçuşu etrafında bir tur atar: lobide kartalına dokunarak izle.",
+	"Mortal no Ar": "Havada Takla",
+	"Sobe voando, dá um mortal no ar e pousa de novo.": "Yukarı uçar, havada takla atar ve yeniden konar.",
+	"Decola, dá uma volta inteira em volta de você e pousa.": "Havalanır, etrafında tam bir tur atar ve konar.",
+	"O Mortal no Ar é feito voando: veja no saguão, tocando na sua águia.": "Havada Takla uçarak yapılır: lobide kartalına dokunarak izle."
 }
