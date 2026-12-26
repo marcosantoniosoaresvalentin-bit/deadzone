@@ -441,6 +441,17 @@ func items() -> Array:
 		if not tem_ag:
 			ea["venda"] = PT.PRECO_AGUIA
 		out.append(ea)
+		# gestos da águia (aguia_gestos.gd): comprados na LOJA > GESTOS ou aqui (dinheiro); on = na roda da águia
+		var AGG = load("res://scripts/aguia_gestos.gd")
+		for gid in AGG.LIST:
+			var G: Dictionary = AGG.LIST[gid]
+			var g_tem: bool = AGG.tem(String(gid))
+			var eg := {"id": String(gid), "kind": "pet_gesto", "name": String(G.name), "desc": String(G.desc),
+				"rar": String(G.rar), "icon": String(G.icon), "on": AGG.equipado(String(gid)), "tem": g_tem}
+			if not g_tem:
+				eg["venda"] = int(G.price)
+				eg["din"] = true
+			out.append(eg)
 	elif cat == "outros":
 		if sub == "caixa":
 			# caixas guardadas (caixas.gd: ranking, passe e missões): uma carta por tipo, com quantas tem
@@ -585,6 +596,8 @@ func _card(e: Dictionary, size: Vector2) -> void:
 	nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	nm.size = Vector2(size.x - 16, 28)
 	nm.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	if e.kind == "pet" or e.kind == "pet_gesto":
+		DZUI.cabe(nm, nm.size.x, 0.75)                 # nome inteiro (Águia de Reconhecimento)
 	var rb := ColorRect.new()
 	rb.color = col
 	rb.position = Vector2(0, size.y - 4)
@@ -623,7 +636,8 @@ func _card(e: Dictionary, size: Vector2) -> void:
 		vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		c.add_child(vb)
 		DZUI.icon(vb, "lock", Vector2(4, 3), 16, YEL)
-		var vl := DZUI.label(vb, "%d DZ" % int(e.venda), Vector2(24, 0), 14, YEL, true)
+		var vl := DZUI.label(vb, ("$ " + _mil(int(e.venda))) if bool(e.get("din", false)) else ("%d DZ" % int(e.venda)), Vector2(24, 0), 14,
+			Color(0.45, 0.95, 0.45) if bool(e.get("din", false)) else YEL, true)
 		vb.size = Vector2(vl.get_minimum_size().x + 30, 22)
 		vb.position = Vector2(size.x - vb.size.x - 4, 4)
 	var eid := String(e.id)
@@ -715,6 +729,8 @@ func _pick(e: Dictionary) -> void:
 			_veh_show(String(e.vk), String(e.skin))
 		elif e.kind == "cartao":
 			_veh_show("cartao", String(e.ct))
+		elif e.kind == "pet_gesto":
+			_eagle_gesto(String(e.id))
 	_refresh_cards()
 	_foot_draw()
 
@@ -767,6 +783,16 @@ func _foot_draw() -> void:
 	d.clip_text = true
 	d.size = Vector2(info.size.x - 140, 24)
 	d.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	if e.kind == "pet_gesto" or e.kind == "pet":
+		# descrição inteira: até 3 linhas ao lado da raridade (letra um pouco menor só se precisar)
+		d.clip_text = false
+		d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		d.max_lines_visible = 3
+		d.add_theme_constant_override("line_spacing", -2)
+		d.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		d.position = Vector2(130, 34)
+		d.size = Vector2(info.size.x - 140, 40)
+		DZUI.cabe_bloco(d, 40, 0.72)
 	info.clip_contents = true
 	if e.has("left"):
 		var desc := String(e.desc)
@@ -781,6 +807,9 @@ func _foot_draw() -> void:
 		_big_btn(Vector2(w - 284, 0), Vector2(284, 76), "USAR CARTÃO", true, func(): _usar_cartao(e), "confirmar")
 		return
 	var on: bool = e.on
+	if e.kind == "pet_gesto":
+		_foot_pet_gesto(e, w)
+		return
 	if e.kind == "pet":
 		if not bool(e.get("tem", false)):
 			_big_btn(Vector2(w - 284, 0), Vector2(284, 76), "COMPRAR", true, func(): _comprar_pet(e), "confirmar")
@@ -940,6 +969,73 @@ func _mochila_vitrine() -> void:
 	var n := int(Outfit.BAGS[id].get("lv", 2)) if Outfit.BAGS.has(id) else 2
 	show.ch.set_meta("chav", CH.equipados())
 	MO.wear(show.ch, clampi(n, 1, 3), Outfit.bag_skin())
+
+## gesto da águia escolhido no PET: COMPRAR (dinheiro) ou EQUIPAR/REMOVER da roda da águia
+func _foot_pet_gesto(e: Dictionary, w: float) -> void:
+	var AGG = load("res://scripts/aguia_gestos.gd")
+	var gid := String(e.id)
+	if not bool(e.get("tem", false)):
+		_big_btn(Vector2(w - 284, 0), Vector2(284, 76), "COMPRAR", true, func(): _comprar_pet_gesto(e), "confirmar")
+		return
+	var on: bool = e.on
+	_big_btn(Vector2(w - 284, 0), Vector2(284, 76), "REMOVER" if on else "EQUIPAR", not on, func():
+		if not on and AGG.roda().filter(func(x): return String(x) != "").size() >= AGG.SLOTS:
+			DZUI.som("negado")
+			Nuvem.aviso(self, Game.t("A roda da águia está cheia: remova um gesto antes."))
+			return
+		AGG.equipar(gid, not on)
+		_refresh_cards()
+		_foot_draw()
+		Nuvem.aviso(self, Game.t("Gesto tirado da roda da águia.") if on
+			else Game.t("Na roda da águia: no saguão, toque na sua águia para usar.")),
+		"fechar" if on else "confirmar")
+
+## gesto da águia à venda: confirma e compra com dinheiro aqui mesmo
+func _comprar_pet_gesto(e: Dictionary) -> void:
+	var AGG = load("res://scripts/aguia_gestos.gd")
+	var gid := String(e.id)
+	var preco := int(AGG.LIST[gid].price)
+	var nome: String = Game.t(String(AGG.LIST[gid].name))
+	if int(Game.profile.get("coins", 0)) < preco:
+		DZUI.som("negado")
+		Nuvem.aviso(self, Game.t("Dinheiro insuficiente: %s custa %s.") % [nome, _mil(preco)])
+		return
+	Nuvem.pergunta(self, "COMPRAR GESTO?", Game.t("Comprar %s por %s de dinheiro?") % [nome, _mil(preco)], [
+		["CANCELAR", "close", "dark", Callable()],
+		["COMPRAR", "check", "hot", func():
+			if not AGG.comprar(gid):
+				DZUI.som("negado")
+				Nuvem.aviso(self, Game.t("Não deu para comprar agora. Tente de novo."))
+				return
+			var C = get_tree().root.get_node_or_null("Conta") if is_inside_tree() else null
+			if C and C.has_method("compra"):
+				C.compra("gesto:" + gid, "din", preco)       # estatística de compras (app da equipe)
+			DZUI.som("confirmar")
+			if lobby and lobby.has_method("_refresh"):
+				lobby._refresh()                       # saldo do lobby
+			Nuvem.aviso(self, Game.t("%s liberado! Já está na roda da águia.") % nome)
+			_refresh_cards()
+			_foot_draw()],
+	])
+
+## 7.500 (número com ponto nos milhares)
+static func _mil(n: int) -> String:
+	var t := str(absi(n))
+	var out := ""
+	while t.length() > 3:
+		out = "." + t.substr(t.length() - 3) + out
+		t = t.substr(0, t.length() - 3)
+	return ("-" if n < 0 else "") + t + out
+
+## prévia do gesto da águia na vitrine do PET (a águia do lado do personagem faz o gesto)
+func _eagle_gesto(gid: String) -> void:
+	if _eagle == null or not is_instance_valid(_eagle):
+		return
+	var ok := false
+	if _eagle.has_method("emote_vitrine"):
+		ok = bool(_eagle.call("emote_vitrine", gid))
+	if not ok and gid == "ag_voo":
+		Nuvem.aviso(self, Game.t("O Voo Real dá uma volta em cima de você: veja no saguão, tocando na sua águia."))
 
 ## pet à venda (a águia, pets.gd): confirma e compra com Moedas DZ aqui mesmo; sem moedas oferece a RECARGA
 func _comprar_pet(e: Dictionary) -> void:
@@ -1109,7 +1205,41 @@ func _pet_show(on: bool) -> void:
 	show.stage.add_child(_eagle)
 	# pousada parada no chão do lado do personagem, olhando em volta e fazendo os gestos (eagle.gd vitrine)
 	var E = _eagle
-	E.vitrine(Vector3(0.75, 0.0, 0.35), 2.4, 0.8)
+	var chao := 0.06
+	if show and show.get_script():
+		chao = float(show.get_script().get_script_constant_map().get("PLAT_TOP", 0.06))   # em cima da plataforma giratória
+	E.vitrine(Vector3(0.75, chao, 0.35), 2.4, 0.8)
+	_eagle_sombra(Vector3(0.75, chao, 0.35), 2.4)
+
+## sombra macia no chão da plataforma embaixo da águia da vitrine (a mesma do saguão, parada)
+func _eagle_sombra(p: Vector3, yaw: float) -> void:
+	var g := Gradient.new()
+	g.offsets = PackedFloat32Array([0.0, 0.5, 1.0])
+	g.colors = PackedColorArray([Color(0, 0, 0, 1.0), Color(0, 0, 0, 0.55), Color(0, 0, 0, 0.0)])
+	var gt := GradientTexture2D.new()
+	gt.gradient = g
+	gt.fill = GradientTexture2D.FILL_RADIAL
+	gt.fill_from = Vector2(0.5, 0.5)
+	gt.fill_to = Vector2(1.0, 0.5)
+	gt.width = 64
+	gt.height = 64
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	m.disable_receive_shadows = true
+	m.albedo_texture = gt
+	m.albedo_color = Color(1, 1, 1, 0.85)
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(1, 1)
+	var sm := MeshInstance3D.new()
+	sm.name = "SombraAguia"
+	sm.mesh = pm
+	sm.material_override = m
+	sm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	sm.transform = Transform3D(Basis(Vector3.UP, yaw) * Basis.from_scale(Vector3(0.5, 1.0, 0.62)), p + Vector3(0, 0.015, 0))
+	_eagle.add_sibling(sm)
+	_eagle.tree_exiting.connect(sm.queue_free)       # some junto com a águia
 
 ## uma skin temporária venceu com a tela aberta: some da lista e o veículo volta para a pintura original
 ## (na vitrine e no cenário do lobby)

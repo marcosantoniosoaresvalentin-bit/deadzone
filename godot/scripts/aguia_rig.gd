@@ -347,7 +347,7 @@ func update(p: Dictionary) -> void:
 			_sample(gn, tg, v_tr, v_tl, v_ts, true)
 			if bool(p.get("espelho", false)):
 				_mirror_T()
-			gw = gesto_peso(tg, float(_clipe(gn).len))
+			gw = gesto_peso(tg, float(_clipe(gn).len)) * clampf(float(p.get("gk", 1.0)), 0.0, 1.0)   # gk: gesto cortado
 			g_head = v_tm[neck1] == 1 or v_tm[neck2] == 1 or v_tm[head] == 1
 			for i in nb:
 				if v_tm[i]:

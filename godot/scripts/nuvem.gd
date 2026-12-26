@@ -261,6 +261,7 @@ static func aviso(host: Node, txt: String) -> void:
 	var tree := host.get_tree() if host else (Engine.get_main_loop() as SceneTree)
 	var layer := CanvasLayer.new()
 	layer.layer = 40
+	layer.add_to_group("dz_aviso")
 	tree.root.add_child(layer)
 	var vs := tree.root.get_visible_rect().size
 	var w := minf(760.0, vs.x - 80.0)
@@ -287,6 +288,14 @@ static func aviso(host: Node, txt: String) -> void:
 	tw.tween_interval(2.2)
 	tw.tween_property(box, "modulate:a", 0.0, 0.35)
 	tw.tween_callback(layer.queue_free)
+
+## tira da tela os avisos rápidos que ainda estão aparecendo (ex.: abriu a roda de gestos logo depois)
+static func limpar_avisos(host: Node) -> void:
+	var tree := host.get_tree() if host and host.is_inside_tree() else (Engine.get_main_loop() as SceneTree)
+	if tree == null:
+		return
+	for n in tree.get_nodes_in_group("dz_aviso"):
+		n.queue_free()
 
 ## janela com uma pergunta e botões: botoes = [[texto, ícone, "hot"|"red"|"dark", Callable], ...] (tocar fecha)
 static func pergunta(host: Node, titulo: String, txt: String, botoes: Array) -> CanvasLayer:

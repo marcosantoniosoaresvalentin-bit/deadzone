@@ -42,8 +42,10 @@ var aguias := {}          # id -> águia do parceiro pousada do lado dele (aguia
 # ninguém, nem as outras águias, nem os botões e nomes: a da vaga 0 fica do lado direito e bem atrás (longe do botão
 # SALAS); a da vaga 1 fica do lado ESQUERDO do dono (do lado direito dele fica o parceiro da vaga 2); a da vaga 2,
 # do lado direito e um pouco atrás. AG_OFF_CHEIA = vaga 1 com a equipe cheia (o mesmo lugar)
-const AG_OFF := [Vector3(0.45, 0, -0.9), Vector3(-0.55, 0, -0.7), Vector3(0.55, 0, -0.4)]
-const AG_OFF_CHEIA := Vector3(-0.55, 0, -0.7)
+## (vaga 1: do lado direito e atrás do dono, como a minha — do lado esquerdo ela ficava bem atrás da minha águia na
+## tela, parecendo uma águia de duas cabeças; com a equipe cheia um pouco mais perto dele, longe do parceiro da vaga 2)
+const AG_OFF := [Vector3(0.45, 0, -0.9), Vector3(0.58, 0, -0.7), Vector3(0.55, 0, -0.4)]
+const AG_OFF_CHEIA := Vector3(0.5, 0, -0.62)
 const AG_OLHAR := 2.35
 
 func _exit_tree() -> void:
@@ -181,6 +183,13 @@ func _sync_aguia(id: String, i: int, c: Dictionary, base: bool, qtd: int) -> voi
 ## com o som (só com o saguão à mostra), e volta para o parado no fim. Escondido esperando a entrada ou no meio
 ## dela: não faz (a entrada tem a vez)
 func _emote_parceiro(id: String, gid: String) -> void:
+	# gesto da águia dele (aguia_gestos.gd): a águia pousada do lado dele aqui faz o mesmo (só com o saguão à mostra)
+	var AGG = load("res://scripts/aguia_gestos.gd")
+	if AGG.e_da_aguia(gid):
+		var ag = aguias.get(id)
+		if ag != null and is_instance_valid(ag) and (ag as Node).has_method("emote") and lobby.livre():
+			ag.call("emote", gid)
+		return
 	var EM = load("res://scripts/emotes.gd")
 	var E: Dictionary = EM.LIST.get(gid, {})
 	var n = mates.get(id)

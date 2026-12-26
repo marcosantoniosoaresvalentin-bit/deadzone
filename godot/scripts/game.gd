@@ -534,6 +534,11 @@ static func _grant_everything() -> bool:
 	for id in EMO.LIST:
 		if EMO.dar(String(id)):
 			changed = true
+	# gestos da águia (loja): entram sozinhos na roda dela
+	var AGG = load("res://scripts/aguia_gestos.gd")
+	for id in AGG.LIST:
+		if AGG.dar(String(id)):
+			changed = true
 	# entradas na equipe (loja): a primeira fica equipada se nenhuma estiver
 	var ENT = load("res://scripts/entradas.gd")
 	for id in ENT.LIST:

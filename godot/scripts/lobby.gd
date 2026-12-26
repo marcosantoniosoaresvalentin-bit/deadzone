@@ -42,6 +42,7 @@ const CT := preload("res://scripts/cartoes.gd")            # CARTÃO CRIAR SALA 
 const ENT := preload("res://scripts/entradas.gd")          # ENTRADAS na equipe (teletransporte...)
 var _entrada_fx: Node = null     # entrada tocando no meu personagem
 const PT := preload("res://scripts/pets.gd")
+const AGG := preload("res://scripts/aguia_gestos.gd")    # gestos da águia (a roda dela, tocando nela)
 var _aguia: Node3D = null        # a águia equipada pousada do meu lado (aguia_pousada.gd)
 var _aguia_t := 0.0
 var aguia_some := false          # o perfil (profile_screen.gd) põe a dele do outro lado: a do saguão some enquanto ele está aberto
@@ -124,7 +125,11 @@ func _ready() -> void:
 	add_child(wl)
 	wheel = load("res://scripts/emote_wheel.gd").new()
 	wl.add_child(wheel)
-	wheel.on_pick = func(id: String): play_emote(id)
+	wheel.on_pick = func(id: String):
+		if AGG.e_da_aguia(id):
+			aguia_emote(id)                  # roda da águia (aguia_gestos.gd)
+		else:
+			play_emote(id)
 	social = load("res://scripts/lobby_social.gd").new()
 	add_child(social)
 	social.setup(self)
@@ -183,7 +188,7 @@ func _test_args() -> void:
 					get_viewport().get_texture().get_image().save_png(pre + "%04.1f.png" % tt))
 			get_tree().create_timer(2.0 + float(q[q.size() - 1]) + 0.5).timeout.connect(func(): get_tree().quit())
 		elif a == "--roda":
-			(func(): wheel.open(get_viewport().get_visible_rect().size * 0.5); wheel.point(get_viewport().get_visible_rect().size * 0.5 + Vector2(0, -160))).call_deferred()
+			(func(): abrir_roda(); wheel.point(wheel.center + Vector2(0, -160))).call_deferred()
 		elif a.begins_with("--anim="):
 			var apx: AnimationPlayer = ch.get_node_or_null("DZAnim")
 			apx.play(a.substr(7))
@@ -345,7 +350,8 @@ func set_char(kind: String) -> void:
 		ap.play("IdleLobby")
 
 var _eat_t := 0
-# arrastar no meio da tela gira o personagem; tocar nele abre a roda de emotes
+# arrastar no meio da tela gira o personagem; tocar nele abre a roda de emotes (sempre no mesmo lugar, em volta dele);
+# tocar na minha águia abre a roda dela (em volta dela)
 func _unhandled_input(e: InputEvent) -> void:
 	if wheel and wheel.visible:
 		if (e is InputEventScreenTouch or e is InputEventMouseButton) and e.pressed:
@@ -359,14 +365,68 @@ func _unhandled_input(e: InputEvent) -> void:
 		_tap0 = e.position
 		_tap_t = Time.get_ticks_msec()
 	elif (e is InputEventScreenTouch or e is InputEventMouseButton) and not e.pressed:
-		if e.position.distance_to(_tap0) < 18.0 and Time.get_ticks_msec() - _tap_t < 400 and _on_me(e.position) and not entrada_tocando():
-			wheel.open(e.position)
+		if e.position.distance_to(_tap0) < 18.0 and Time.get_ticks_msec() - _tap_t < 400 and not entrada_tocando():
+			if _on_aguia(e.position):
+				abrir_roda_aguia()
+			elif _on_me(e.position):
+				abrir_roda()
 	if e is InputEventScreenTouch:
 		_drag = e.index if e.pressed else -1
 	elif e is InputEventMouseButton:
 		_drag = 0 if e.pressed else -1
 	elif (e is InputEventScreenDrag or e is InputEventMouseMotion) and _drag >= 0:
 		turn += e.relative.x * 0.012
+
+## a roda dos gestos, sempre no mesmo lugar: em volta do meu personagem (centro na altura do peito)
+func abrir_roda() -> void:
+	var cam := get_viewport().get_camera_3d()
+	var c := get_viewport().get_visible_rect().size * 0.5
+	if cam != null and ch != null and is_instance_valid(ch):
+		c = cam.unproject_position(ch.global_position + Vector3(0, 1.05, 0))
+	wheel.open(c)
+
+## a roda da águia, em volta da minha águia pousada
+func abrir_roda_aguia() -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null or not _aguia_pousada():
+		return
+	var chao: float = ch.global_position.y if ch != null and is_instance_valid(ch) else _aguia.global_position.y
+	var base := Vector3(_aguia.global_position.x, chao, _aguia.global_position.z)
+	wheel.open_aguia(cam.unproject_position(base + Vector3(0, 0.32, 0)))
+
+## a minha águia está pousada do meu lado, à mostra e parada (pode abrir a roda dela)?
+func _aguia_pousada() -> bool:
+	if _aguia == null or not is_instance_valid(_aguia) or not _aguia.visible or aguia_some:
+		return false
+	return int(_aguia.get("st")) == 3        # eagle.gd St.PERCH
+
+## o toque foi em cima da minha águia? (caixa do chão até a cabeça dela, larga para o dedo)
+func _on_aguia(p: Vector2) -> bool:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null or not _aguia_pousada():
+		return false
+	var chao: float = ch.global_position.y if ch != null and is_instance_valid(ch) else _aguia.global_position.y
+	var base := Vector3(_aguia.global_position.x, chao, _aguia.global_position.z)
+	if cam.is_position_behind(base):
+		return false
+	var pe := cam.unproject_position(base)
+	var topo := cam.unproject_position(base + Vector3(0, 0.75, 0))
+	var lado := cam.unproject_position(base + cam.global_transform.basis.x * 0.4)
+	var hw := maxf(absf(lado.x - pe.x), 64.0)
+	var h := maxf(absf(pe.y - topo.y), 130.0)
+	return p.x > pe.x - hw and p.x < pe.x + hw and p.y > pe.y - h and p.y < pe.y + 24.0
+
+## gesto da águia escolhido na roda dela: a minha águia faz (aguia_pousada.gd emote) e a equipe vê na águia do meu
+## lado no saguão dela
+func aguia_emote(id: String) -> void:
+	if not AGG.equipado(id) or not _aguia_pousada() or not _aguia.has_method("emote"):
+		return
+	if not bool(_aguia.call("emote", id)):
+		return
+	if social and social.soc:
+		social.soc.send_emote(id)
+	if Game.music != null and Game.music.has_method("duck"):
+		Game.music.duck(float(AGG.LIST[id].get("len", 3.5)), 0.3)
 
 ## o toque foi em cima do meu personagem?
 func _on_me(p: Vector2) -> bool:

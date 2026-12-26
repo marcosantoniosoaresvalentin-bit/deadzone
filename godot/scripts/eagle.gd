@@ -19,7 +19,10 @@ const STAND := 0.0             # corpo inclinado quando pousada (rad): a postura
 const TUCK := 0.0              # pernas recolhidas no voo (nível das pernas: 0 recolhidas, 1 esticadas, 2 em pé)
 const LEG_UP := 2.0            # pousada: em pé
 ## gestos da pousada e o peso de cada um no sorteio
-const GESTOS := {"tilt": 3.0, "tail": 2.0, "shrug": 2.0, "step": 1.3, "shake": 1.0, "stretch": 1.0}
+## gestos que a pousada faz sozinha (peso do sorteio). Sem "stretch" (perna e asa esticadas para trás: parecia o pé
+## flutuando e a asa quebrada) e sem "shake" (sacudir: as penas pareciam bugadas). Os gestos comprados da águia
+## (aguia_gestos.gd: "em_grito"...) só tocam pela roda dela
+const GESTOS := {"tilt": 3.0, "tail": 2.0, "shrug": 2.0}
 const RECON_TIME := 10.0
 const RECON_H := 32.0
 enum St { HIDDEN, FLY, LAND, PERCH, TAKEOFF, RECON }
@@ -42,6 +45,8 @@ var _g_dur := 0.0
 var _g_esp := false            # gesto espelhado (lado direito)
 var _g_ult := ""
 var _g_next := 6.0
+var _g_k := 1.0                 # peso do gesto (cai para 0 em 0,3 s quando o gesto é cortado)
+var _g_corte := false
 var _vit := false              # vitrine (perfil/vestuário): só pousada, sem dono
 var _vit_chao := 0.0
 var yaw_ := 0.0
@@ -121,6 +126,31 @@ func _play(snd: String, pitch := 1.0) -> void:
 	_sfx.stream = load("res://assets/sfx/pet/%s.ogg" % snd)
 	_sfx.pitch_scale = pitch * randf_range(0.96, 1.04)
 	_sfx.play()
+
+## prévia de um gesto da águia na vitrine (Inventário > PET): o Grito de Guerra toca aqui com o som. O Voo Real
+## precisa do saguão (dá a volta no dono): devolve false
+func emote_vitrine(gid: String) -> bool:
+	if not _vit or st != St.PERCH or rig == null:
+		return false
+	if gid == "ag_grito" and RIG.duracao("em_grito") > 0.0:
+		_gesto("em_grito")
+		_g_esp = false
+		_g_next = randf_range(5.0, 9.0)
+		if ResourceLoader.exists("res://assets/sfx/pet/ag_grito.ogg"):
+			_sfx.stream = load("res://assets/sfx/pet/ag_grito.ogg")
+			_sfx.pitch_scale = 1.0
+			_sfx.play()
+		return true
+	# outro gesto (o Voo Real só dá para ver no saguão): a águia para o gesto e fica parada
+	cortar_gesto()
+	return false
+
+## para o gesto que está tocando (volta suave para a pousada) e o grito dele
+func cortar_gesto() -> void:
+	if _g != "":
+		_g_corte = true
+	if _sfx and _sfx.playing and _sfx.stream and String(_sfx.stream.resource_path).ends_with("ag_grito.ogg"):
+		_sfx.stop()
 
 ## botão de reconhecimento (ou o parceiro ligou o dele)
 func start_recon() -> void:
@@ -429,10 +459,10 @@ func _pousada_tick(dt: float, alvo: Vector3) -> void:
 	if _head_t <= 0.0:
 		_head_t = randf_range(1.0, 3.8)
 		var lado := -1.0 if _head_to > 0.0 else 1.0
-		_head_to = clampf(_head_to * 0.3 + lado * randf_range(0.35, 1.25), -1.3, 1.3) if randf() < 0.75 else randf_range(-0.3, 0.3)
+		_head_to = clampf(_head_to * 0.3 + lado * randf_range(0.3, 1.0), -1.0, 1.0) if randf() < 0.75 else randf_range(-0.3, 0.3)
 		if alvo != Vector3.INF and randf() < 0.35:
 			var to := alvo - global_position
-			_head_to = clampf(wrapf(atan2(-to.x, -to.z) - yaw_, -PI, PI), -1.2, 1.2)
+			_head_to = clampf(wrapf(atan2(-to.x, -to.z) - yaw_, -PI, PI), -1.0, 1.0)
 	head_ = lerpf(head_, _head_to, minf(1.0, dt * 9.0))
 	# gestos
 	if _g == "" and fold_ > 0.97 and leg_ > 1.95:
@@ -461,6 +491,8 @@ func _gesto(nm: String) -> void:
 	_g = nm
 	_g_t = 0.0
 	_g_dur = d
+	_g_k = 1.0
+	_g_corte = false
 	_g_esp = (nm == "stretch" or nm == "step") and randf() < 0.5
 	_g_ult = nm
 
@@ -521,11 +553,15 @@ func _animate(dt: float) -> void:
 	var gn := ""
 	if _g != "":
 		_g_t += dt
-		if _g_t >= _g_dur:
+		if _g_corte:
+			_g_k -= dt / 0.3
+		if _g_t >= _g_dur or _g_k <= 0.0:
 			_g = ""
+			_g_k = 1.0
+			_g_corte = false
 		else:
 			gn = _g
-	rig.update({"amp": amp, "phase": phase, "fold": fold_, "legs": leg_, "flare": flare_, "bank": roll_ if fold_ < 1.0 else 0.0,
+	rig.update({"gk": _g_k, "amp": amp, "phase": phase, "fold": fold_, "legs": leg_, "flare": flare_, "bank": roll_ if fold_ < 1.0 else 0.0,
 		"head_yaw": head_, "t": _t, "recon": st == St.RECON, "takeoff": st == St.TAKEOFF,
 		"gesto": gn, "tg": _g_t, "espelho": _g_esp})
 	# barulho das asas a cada batida forte (no alto da batida, quando começa a descer)

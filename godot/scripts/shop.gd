@@ -48,6 +48,7 @@ const TS := preload("res://scripts/tempo_skin.gd")
 const CT := preload("res://scripts/cartoes.gd")
 const CH := preload("res://scripts/chaveiros.gd")
 const EM := preload("res://scripts/emotes.gd")
+const AGG := preload("res://scripts/aguia_gestos.gd")      # gestos da águia (LOJA > GESTOS, seção da águia)
 const ENT := preload("res://scripts/entradas.gd")
 const RAR := {
 	"lendario": ["LENDÁRIO", Color(1.0, 0.6, 0.12)],
@@ -698,7 +699,25 @@ func _gestos() -> void:
 		var E: Dictionary = EM.LIST[eid]
 		_item_card(gr, Vector2(cw, cw * 1.3), {"nome": String(E.name), "rar": String(E.get("rar", "comum")), "img": String(E.icon),
 			"preco": int(E.price), "dz": false, "own": EM.tem(eid), "tipo": "GESTO", "buy": func(): _ask_gesto(eid)})
+	# gestos da águia (aguia_gestos.gd): tocando na águia no saguão abre a roda dela
+	_secao(vb, "GESTOS DA ÁGUIA · DINHEIRO", false)
+	var ga := _grade(vb, cols)
+	for id in AGG.a_venda():
+		var gid := String(id)
+		var G: Dictionary = AGG.LIST[gid]
+		_item_card(ga, Vector2(cw, cw * 1.3), {"nome": String(G.name), "rar": String(G.get("rar", "epico")), "img": String(G.icon),
+			"preco": int(G.price), "dz": false, "own": AGG.tem(gid), "tipo": "ÁGUIA", "buy": func(): _ask_gesto_aguia(gid)})
 	_fim(vb)
+
+## confirmar a compra do gesto da águia (entra sozinho na roda dela; Inventário > PET)
+func _ask_gesto_aguia(id: String) -> void:
+	var it: Dictionary = (AGG.LIST[id] as Dictionary).duplicate()
+	var extra: String = Game.t("Fica no Inventário, em PET, e entra sozinho na roda da águia. No saguão, toque na sua águia para usar.")
+	if not load("res://scripts/pets.gd").tem():
+		extra += " " + Game.t("Precisa da Águia de Reconhecimento (LOJA > ITENS).")
+	it["desc"] = Game.t(String(it.get("desc", ""))) + "\n\n" + extra
+	it["emote"] = id
+	_buy_box(it, String(it.icon), func(): return AGG.comprar(id), "gest")
 
 ## confirmar a compra do gesto (entra sozinho na roda; Inventário > GESTOS)
 func _ask_gesto(id: String) -> void:

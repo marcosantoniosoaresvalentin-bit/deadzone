@@ -9,8 +9,9 @@ uniform sampler2D tex_normal : hint_normal, filter_linear_mipmap, repeat_enable;
 void fragment() {
 	vec4 c = texture(tex_albedo, UV);
 	vec3 mr = texture(tex_orm, UV).rgb;
-	ALBEDO = c.rgb;
-	ROUGHNESS = mr.g;
-	METALLIC = mr.b;
+	// a malha é fechada: o avesso só aparece por frestas (asa dobrada junto do corpo) -> escuro como sombra, sem brilho
+	ALBEDO = FRONT_FACING ? c.rgb : c.rgb * 0.3;
+	ROUGHNESS = FRONT_FACING ? mr.g : 1.0;
+	METALLIC = FRONT_FACING ? mr.b : 0.0;
 	NORMAL_MAP = texture(tex_normal, UV).rgb;
 }
