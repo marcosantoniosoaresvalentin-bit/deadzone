@@ -74,7 +74,8 @@ func _ready() -> void:
 		if lobby.chat:
 			lobby.chat.visible = false
 		_slide_cam(true)
-		_pet_show(load("res://scripts/pets.gd").tem())     # a águia pousada só para quem comprou
+		_pet_show(load("res://scripts/pets.gd").equipada())     # a águia pousada só com ela equipada
+		lobby.set("aguia_some", true)          # a do saguão (do outro lado) some enquanto o perfil está aberto
 	show_tab("perfil")
 	root.modulate.a = 0.0
 	create_tween().tween_property(root, "modulate:a", 1.0, 0.18)
@@ -849,7 +850,8 @@ func _slide_cam(open: bool) -> void:
 	var d := cam.global_position.distance_to(lobby.ch.global_position + Vector3(0, 0.9, 0))
 	var ppm := (_vs.y * 0.5) / (d * tan(deg_to_rad(cam.fov * 0.5)))
 	_cam_off = (_vs.x * 0.5 - target) / ppm
-	create_tween().tween_property(cam, "h_offset", _cam_off if open else 0.0, 0.35).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	# preso à câmera (a tela do perfil some antes do fim ao fechar: presa a ela a câmera ficava torta no saguão)
+	cam.create_tween().tween_property(cam, "h_offset", _cam_off if open else 0.0, 0.35).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 func _pet_show(on: bool) -> void:
 	if not on:
@@ -875,12 +877,18 @@ func _pet_show(on: bool) -> void:
 		tw.tween_interval(randf_range(1.0, 2.2))
 		prev = a
 
+## (saiu da tela por outro caminho: a águia do saguão volta)
+func _exit_tree() -> void:
+	if lobby and is_instance_valid(lobby):
+		lobby.set("aguia_some", false)
+
 func close() -> void:
 	if _closing:
 		return
 	_closing = true
 	_pet_show(false)
 	if lobby:
+		lobby.set("aguia_some", false)
 		_slide_cam(false)
 		lobby.ui.visible = true
 		if lobby.social and lobby.social.layer:

@@ -313,6 +313,8 @@ func my_card() -> Dictionary:
 		"heli": String(load("res://scripts/veh_skin.gd").equipped("heli")),
 		# entrada na equipe equipada (entradas.gd): os parceiros tocam ela quando você chega no saguão deles
 		"en": load("res://scripts/entradas.gd").equipada(),
+		# pet equipado (pets.gd): a águia fica pousada do meu lado no saguão dos parceiros
+		"pet": load("res://scripts/pets.gd").equipado(),
 		# mapas baixados neste celular (scripts/baixar.gd): a equipe só joga no mapa que todos têm
 		"mp": load("res://scripts/baixar.gd").mapas_ok(),
 		# posso jogar a Ranqueada (rank_temporada.gd: na 1ª temporada só do nível 10 do Passe para cima)

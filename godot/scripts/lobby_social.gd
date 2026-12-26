@@ -36,6 +36,14 @@ var _t0 := 0
 var _pend := {}           # id -> ms em que chegou: escondido esperando o cartão (qual entrada) e o saguão à mostra
 var _ent_fx := {}         # id -> entrada tocando no parceiro
 var _minha_ent := 0       # ms do "entrei na equipe" por convite: a minha entrada toca quando o saguão estiver à mostra
+var aguias := {}          # id -> águia do parceiro pousada do lado dele (aguia_pousada.gd), pelo "pet" do cartão
+# onde a águia do parceiro fica (em relação aos pés dele, um lugar por vaga de SPOTS): do lado direito dele e um pouco
+# atrás, de frente para a câmera e virada um pouco para o dono (AG_OLHAR). Medido na tela (larga e 16:9): não cobre
+# ninguém, nem as outras águias, nem o nome dos parceiros. Com a equipe cheia, a da vaga 1 vai mais para trás
+# (AG_OFF_CHEIA), porque do lado direito dela fica o parceiro da vaga 2
+const AG_OFF := [Vector3(0.5, 0, -0.15), Vector3(0.65, 0, -0.25), Vector3(0.6, 0, -0.3)]
+const AG_OFF_CHEIA := Vector3(0.58, 0, -0.6)
+const AG_OLHAR := 2.35
 
 func _exit_tree() -> void:
 	if soc:
@@ -86,6 +94,11 @@ func _sync_mates() -> void:
 	var base: bool = not _base_ok or _entrando_ant or entra or Time.get_ticks_msec() - _t0 < 2500
 	_entrando_ant = entra
 	_base_ok = true
+	for id in aguias.keys():
+		if not others.has(id) or others.find(id) >= SPOTS.size():
+			if is_instance_valid(aguias[id]):
+				(aguias[id] as Node).queue_free()
+			aguias.erase(id)
 	for id in mates.keys():
 		if not others.has(id):
 			(mates[id] as Node).queue_free()
@@ -134,7 +147,34 @@ func _sync_mates() -> void:
 			Outfit.apply_pants(chn, String(c.get("pants", "")))
 			Outfit.apply_shoes(chn, String(c.get("shoes", "")))
 			Outfit.apply_acc_code(chn, String(c.get("ac", "")))
+		_sync_aguia(id, i, c, base, mini(others.size(), SPOTS.size()))
 	_sync_tags()
+
+## a águia do parceiro (cartão "pet" = "aguia"): pousada do lado dele. Quem já estava quando o saguão abriu tem ela
+## pousada; quem chega agora (ou equipa agora) tem ela chegando voando depois da entrada dele
+func _sync_aguia(id: String, i: int, c: Dictionary, base: bool, qtd: int) -> void:
+	var ag: Node3D = aguias.get(id)
+	if ag != null and not is_instance_valid(ag):
+		aguias.erase(id)
+		ag = null
+	if String(c.get("pet", "")) != "aguia":
+		if ag != null:
+			ag.queue_free()
+			aguias.erase(id)
+		return
+	if ag == null:
+		ag = load("res://scripts/aguia_pousada.gd").new()
+		ag.name = "AguiaParceiro"
+		ag.set("dono", func():
+			var n = mates.get(id)
+			return n if n != null and is_instance_valid(n) else null)
+		ag.set("entrada", func(): return _pend.has(id) or (_ent_fx.has(id) and is_instance_valid(_ent_fx[id])))
+		ag.set("espera", func(): return not lobby.livre())
+		ag.set("chegar", not base)
+		lobby.add_child(ag)
+		aguias[id] = ag
+	ag.set("off", AG_OFF_CHEIA if i == 1 and qtd >= 3 else AG_OFF[i])
+	ag.set("olhar", AG_OLHAR)
 
 ## gesto de um parceiro (ele tocou no personagem dele e escolheu na roda): o personagem dele aqui faz o mesmo gesto,
 ## com o som (só com o saguão à mostra), e volta para o parado no fim. Escondido esperando a entrada ou no meio

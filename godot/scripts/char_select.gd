@@ -203,7 +203,8 @@ func _slide_cam(open: bool) -> void:
 	var d := cam.global_position.distance_to(lobby.ch.global_position + Vector3(0, 0.9, 0))
 	var ppm := (_vs.y * 0.5) / (d * tan(deg_to_rad(cam.fov * 0.5)))
 	var off := (_vs.x * 0.5 - target) / ppm
-	create_tween().tween_property(cam, "h_offset", off if open else 0.0, 0.35).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	# preso à câmera (a tela some antes do fim ao fechar: presa a ela a câmera ficava torta no saguão)
+	cam.create_tween().tween_property(cam, "h_offset", off if open else 0.0, 0.35).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventKey and e.pressed and e.keycode == KEY_ESCAPE:

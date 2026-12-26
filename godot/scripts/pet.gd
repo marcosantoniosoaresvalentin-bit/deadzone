@@ -37,8 +37,8 @@ var _tip_mat: Material
 
 func setup(m) -> void:
 	main = m
-	if not load("res://scripts/pets.gd").tem():
-		return                 # sem águia: sem a sua e sem o botão (hud_combat.gd olha tem_aguia)
+	if not load("res://scripts/pets.gd").equipada():
+		return                 # sem águia (ou tirada no inventário): sem a sua e sem o botão (hud_combat.gd olha tem_aguia)
 	mine = EAGLE.new()
 	add_child(mine)
 	mine.src = _me

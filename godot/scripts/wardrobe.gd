@@ -435,8 +435,9 @@ func items() -> Array:
 		# águia (pets.gd): comprada na LOJA > ITENS ou aqui; só funciona no Clássico e no Ranqueado
 		var PT = load("res://scripts/pets.gd")
 		var tem_ag: bool = PT.tem()
+		# on = equipada (pode tirar para jogar sem o poder dela); tem = comprada
 		var ea := {"id": "aguia", "kind": "pet", "name": PT.NOME_AGUIA, "desc": PT.DESC_AGUIA_BR,
-			"rar": "lendario", "icon": PT.ICONE_AGUIA, "on": tem_ag}
+			"rar": "lendario", "icon": PT.ICONE_AGUIA, "on": PT.equipada(), "tem": tem_ag}
 		if not tem_ag:
 			ea["venda"] = PT.PRECO_AGUIA
 		out.append(ea)
@@ -516,8 +517,8 @@ func _fill() -> void:
 			if e.on:
 				sel = e.id
 				break
-		if cat == "outros" and sel == "":
-			sel = L[0].id            # caixas e cartões: já fica um escolhido (o ABRIR / USAR aparece direto)
+		if (cat == "outros" or cat == "pet") and sel == "":
+			sel = L[0].id            # caixas, cartões e a águia tirada: já fica um escolhido (o ABRIR / USAR / EQUIPAR aparece direto)
 	_card_show()
 	if cat == "veic":
 		var e := _cur()
@@ -780,11 +781,24 @@ func _foot_draw() -> void:
 		_big_btn(Vector2(w - 284, 0), Vector2(284, 76), "USAR CARTÃO", true, func(): _usar_cartao(e), "confirmar")
 		return
 	var on: bool = e.on
-	if e.kind == "pet" and not on:
-		_big_btn(Vector2(w - 284, 0), Vector2(284, 76), "COMPRAR", true, func(): _comprar_pet(e), "confirmar")
+	if e.kind == "pet":
+		if not bool(e.get("tem", false)):
+			_big_btn(Vector2(w - 284, 0), Vector2(284, 76), "COMPRAR", true, func(): _comprar_pet(e), "confirmar")
+			return
+		# comprada: EQUIPAR / REMOVER (tirada ela não vai para a partida e some do saguão)
+		_big_btn(Vector2(w - 284, 0), Vector2(284, 76), "REMOVER" if on else "EQUIPAR", not on, func():
+			var PT = load("res://scripts/pets.gd")
+			PT.equipar(not on)                     # grava e manda o cartão novo para a equipe
+			if lobby and lobby.has_method("pet_changed"):
+				lobby.pet_changed()
+			_refresh_cards()
+			_foot_draw()
+			Nuvem.aviso(self, Game.t("Águia removida: você joga sem ela e sem o reconhecimento.") if on
+				else Game.t("Águia equipada: ela fica do seu lado e vai com você no Clássico e no Ranqueado.")),
+			"fechar" if on else "confirmar")
 		return
 	# roupa de iniciante vestida: não tem como tirar (sem outra peça ela fica no corpo; troca vestindo outra)
-	if e.kind == "pet" or (e.kind == "veh" and on) or (on and Outfit.is_base(String(e.id))):
+	if (e.kind == "veh" and on) or (on and Outfit.is_base(String(e.id))):
 		_big_btn(Vector2(w - 284, 0), Vector2(284, 76), "EQUIPADO", false, func(): pass)
 		return
 	if e.kind == "entrada":

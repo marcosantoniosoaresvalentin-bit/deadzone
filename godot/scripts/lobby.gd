@@ -41,6 +41,10 @@ const RTS := preload("res://scripts/rank_temporada.gd")
 const CT := preload("res://scripts/cartoes.gd")            # CARTÃO CRIAR SALA (sala personalizada)
 const ENT := preload("res://scripts/entradas.gd")          # ENTRADAS na equipe (teletransporte...)
 var _entrada_fx: Node = null     # entrada tocando no meu personagem
+const PT := preload("res://scripts/pets.gd")
+var _aguia: Node3D = null        # a águia equipada pousada do meu lado (aguia_pousada.gd)
+var _aguia_t := 0.0
+var aguia_some := false          # o perfil (profile_screen.gd) põe a dele do outro lado: a do saguão some enquanto ele está aberto
 var _ent_aquecido := false       # shaders das entradas já montados neste saguão
 
 # DOWNLOADS (scripts/baixar.gd): a nuvem do canto de cima abre a tela; a foto do modo fica escura enquanto falta o mapa
@@ -108,6 +112,7 @@ func _ready() -> void:
 	get_viewport().msaa_3d = Viewport.MSAA_DISABLED   # MSAA estraga rosto e cabelo (versão 0.88.0 deixava ligado)
 	Game.music.call_deferred("lobby")     # o carregamento some, intervalo, e o tema entra
 	_scene3d()
+	pet_changed(false)                        # a águia equipada já aparece pousada do meu lado
 	_ui()
 	Baixar.atualizar()                        # pergunta ao servidor se tem mapa ou skin nova para baixar
 	Baixar.no().mudou.connect(_baixou)
@@ -423,6 +428,26 @@ func play_entrada(id := "") -> bool:
 
 func entrada_tocando() -> bool:
 	return _entrada_fx != null and is_instance_valid(_entrada_fx)
+
+# ---------------- ÁGUIA (pets.gd) ----------------
+## a águia equipada pousada do meu lado (aguia_pousada.gd); tirada no inventário, some. voando: chega voando lá do alto
+## quando o saguão estiver à mostra (acabou de equipar ou comprar); ao abrir o saguão ela já está pousada
+func pet_changed(voando := true) -> void:
+	var quer: bool = PT.equipada()
+	var tem := _aguia != null and is_instance_valid(_aguia)
+	if quer == tem:
+		return
+	if tem:
+		_aguia.queue_free()
+		_aguia = null
+		return
+	_aguia = load("res://scripts/aguia_pousada.gd").new()
+	_aguia.name = "AguiaPousada"
+	_aguia.set("dono", func(): return ch if not aguia_some else null)
+	_aguia.set("entrada", func(): return entrada_tocando())
+	_aguia.set("espera", func(): return not livre())
+	_aguia.set("chegar", voando)
+	add_child(_aguia)
 
 ## monta os shaders das entradas uma vez, logo que o saguão aparece (minúsculos na frente da câmera, meio segundo):
 ## a primeira entrada não engasga. As faíscas são desenhadas como partículas (multimesh), igual ao aquecer da partida
@@ -877,6 +902,11 @@ func _process(dt: float) -> void:
 		_ent_aquecido = true
 		_aquecer_entradas()
 	_nuvem_tick(dt)
+	# equipou/tirou/comprou a águia (inventário, loja, conta de volta da nuvem): confere de tempos em tempos
+	_aguia_t -= dt
+	if _aguia_t <= 0.0:
+		_aguia_t = 0.5
+		pet_changed()
 	if not searching:
 		return
 	if social.soc.in_team() and not social.soc.all_ready():
