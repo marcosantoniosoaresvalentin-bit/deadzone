@@ -529,6 +529,9 @@ func _draw_feed(at: Vector2) -> float:
 			if k.has("n"):
 				ps.append(["pic", int(k.pic)])
 				ps.append(["name", String(k.n), _who_col(k)])
+			if e.has("as"):
+				var aw: Dictionary = e["as"]
+				ps.append(["ass", "+ " + String(aw.n), _who_col(aw)])     # quem só finalizou: assistência
 			var wt: Texture2D = F.weapon_icon(String(e.w))
 			if String(e.w) == "zona":
 				ps.append(["zone"])
@@ -561,6 +564,9 @@ func _draw_feed(at: Vector2) -> float:
 				"name":
 					var c: Color = p[2]
 					draw_string(font, Vector2(x, y + 20), String(p[1]), HORIZONTAL_ALIGNMENT_LEFT, pw, 14, Color(c.r, c.g, c.b, a))
+				"ass":
+					var c2: Color = p[2]
+					draw_string(font, Vector2(x, y + 19), String(p[1]), HORIZONTAL_ALIGNMENT_LEFT, pw, 12, Color(c2.r, c2.g, c2.b, 0.78 * a))
 				"tex":
 					var t: Texture2D = p[1]
 					var sz := _tex_sz(t)
@@ -615,6 +621,8 @@ func _part_w(p: Array) -> float:
 			return 26.0
 		"name":
 			return minf(110.0, _tw(String(p[1]), 14) + 2.0)
+		"ass":
+			return minf(96.0, _tw(String(p[1]), 12) + 2.0)
 		"tex":
 			return _tex_sz(p[1]).x
 		"zone":

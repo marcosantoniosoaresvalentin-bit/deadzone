@@ -250,6 +250,11 @@ func _event(d: Dictionary) -> void:
 				if bots.on_player_kill.is_valid():
 					bots.on_player_kill.call(String(d.get("n", "")))
 				# (o chat de abates vem de quem morreu: "kf", para todos da partida)
+		"pa":                                       # finalizei quem outro derrubou: ASSISTÊNCIA (quem morreu avisa, assinado)
+			if _pk_rx(d, from):                     # match_net.gd: confere, confirma e conta uma vez só
+				bots.p_assists += 1
+				if gun:
+					gun.kill_confirmed("p:" + from, "assist")
 		_:
 			super._event(d)
 

@@ -275,7 +275,7 @@ func stats(m: Dictionary) -> Dictionary:
 		out.dg = int(e.get("dg", -1))
 		out.tm = int(e.get("tm", -1))
 		if not asm.is_empty() or (mn and bool(mn.is_host)):
-			out["as"] = int(asm.get(String(m.id), 0))
+			out["as"] = int(asm.get(String(m.id), 0)) + int(e.get("pa", 0))
 	return out
 
 static func clock(s: int) -> String:

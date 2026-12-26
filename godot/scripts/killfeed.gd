@@ -3,13 +3,14 @@
 ## foto de quem caiu + nome. Fica fixo embaixo da lista dos parceiros (desenhado pelo minimap.gd);
 ## as linhas novas entram em cima e as antigas somem depois de um tempo.
 ## Quem: {"n": nome, "pic": foto (0..7), "me": é o jogador, "mate": é parceiro}; sem nome = zona/veículo.
+## O abate é de quem derrubou; quem só finalizou o caído aparece depois do dono, menor ("+ nome": assistência).
 extends Node
 
 const KEEP := 9.0             # segundos que uma linha fica
 const MAX := 6
 const PICS := 8
 
-var list: Array = []          # [{k, v, w, knock, t}]
+var list: Array = []          # [{k, v, w, knock, t, as}]
 var _pics := {}
 var _sil := {}
 
@@ -64,8 +65,11 @@ func warm() -> void:
 	for w in ["soco", "veiculo", "granada", "molotov"] + preload("res://scripts/items.gd").WEAPONS.keys():
 		weapon_icon(String(w))
 
-func add(k: Dictionary, v: Dictionary, w: String, knock: bool) -> void:
-	list.push_front({"k": k, "v": v, "w": w, "knock": knock, "t": Time.get_ticks_msec()})
+func add(k: Dictionary, v: Dictionary, w: String, knock: bool, ass := {}) -> void:
+	var e := {"k": k, "v": v, "w": w, "knock": knock, "t": Time.get_ticks_msec()}
+	if not knock and ass.has("n") and String(ass.get("n", "")) != "" and String(ass.get("n", "")) != String(k.get("n", "")):
+		e["as"] = ass                     # quem finalizou (assistência)
+	list.push_front(e)
 	while list.size() > MAX:
 		list.pop_back()
 

@@ -649,7 +649,7 @@ func _on_hit(killed: bool) -> void:
 
 ## sniper: derrubou alguém (ou um alvo do treino) → a distância do tiro aparece embaixo da mira por uns segundos
 const KD_T := 3.2
-const KD_TXT := {"abate": "ABATE", "cabeca": "ABATE NA CABEÇA", "derrubou": "DERRUBOU", "alvo": "ACERTOU"}
+const KD_TXT := {"abate": "ABATE", "cabeca": "ABATE NA CABEÇA", "derrubou": "DERRUBOU", "alvo": "ACERTOU", "assist": "ASSISTÊNCIA"}
 var _kd := {}
 var _kd_sb: StyleBoxFlat
 

@@ -46,6 +46,7 @@ var bomba                   # zona vermelha (bombardeio.gd): no aviso e nas bomb
 var dmg_by_player := 0.0    # dano que o jogador causou (fim de partida)
 var hs_kills := 0           # abates do jogador com tiro na cabeça (perfil)
 var assists := {}           # quem ajudou num abate (machucou e outro terminou): "P" você, "b<i>" bot, "R:<id>" parceiro online
+var p_assists := 0          # assistências em jogadores de verdade (finalizei quem outro derrubou: "pa", match_net.gd)
 
 ## quem atacou, como chave (fim de partida: assistências)
 static func akey(by) -> String:
@@ -444,6 +445,8 @@ func _tick(dt: float) -> void:
 					(pr[0] as Node3D).visible = not far
 					(pr[1] as Node3D).visible = far
 		if st == "ground" or st == "walk" or st == "down":
+			if (_frame + i) % 32 == 0:
+				_desenterra(b)
 			b.acc = float(b.acc) + dt
 			# pensa, anda e acerta os braços no mesmo quadro em que a animação dele avança (longe: a cada 2 ou 3
 			# quadros); nos outros quadros o boneco fica como está e o esqueleto não é recalculado (os braços na
@@ -502,7 +505,8 @@ func _fall(b: Dictionary, dt: float) -> void:
 	if dist > 2.0:
 		n.rotation.y = lerp_angle(n.rotation.y, atan2(to.x, to.y), minf(1.0, dt * 2.0))
 	_anim(b, "FreeDive" if hs > 22.0 else "FreeFall")
-	if n.position.y - b.gy < b.open_h:
+	var th := _th(n.position.x, n.position.z)
+	if n.position.y - b.gy < b.open_h or (not is_nan(th) and n.position.y - th < 40.0):
 		b.st = "chute"
 		var c: Node3D = DZChute.new()
 		c.scale = Vector3.ONE * 0.82
@@ -533,20 +537,48 @@ var _gq: PhysicsRayQueryParameters3D = null
 
 ## chão logo abaixo de quem está no paraquedas: raio curto (de 1 m acima até 5 cm abaixo), reaproveitado.
 ## Dá o mesmo pouso do raio comprido até o fundo do mar (o primeiro chão que ele achava é este mesmo; só pousa
-## quando o chão está a 2 cm do pé), sem varrer 200 m de mapa nem criar um objeto novo por bot a cada quadro
-func _chao_pe(p: Vector3) -> float:
+## quando o chão está a 2 cm do pé), sem varrer 200 m de mapa nem criar um objeto novo por bot a cada quadro.
+## y0: altura antes do passo deste quadro. Num quadro longo (travada do celular) o bot descia mais de 1 m de uma vez,
+## o raio nascia dentro da terra, não achava o chão e ele caía até o piso de segurança (e andava embaixo da terra a
+## partida inteira): agora o raio sai de onde ele estava e, se mesmo assim passou do relevo, o relevo segura.
+func _chao_pe(p: Vector3, y0 := -INF) -> float:
 	if not (world is DZMap):
 		return world.ground(p.x, p.z, p.y + 1.0)
 	if _gq == null:
 		_gq = PhysicsRayQueryParameters3D.new()
-	_gq.from = p + Vector3(0, 1.0, 0)
+	_gq.from = Vector3(p.x, maxf(p.y, y0) + 1.0, p.z)
 	_gq.to = p - Vector3(0, 0.05, 0)
 	var ss: PhysicsDirectSpaceState3D = _ss if _ss != null else world.get_world_3d().direct_space_state
 	var r := ss.intersect_ray(_gq)
+	var th := _th(p.x, p.z)
 	if r:
-		return (r.position as Vector3).y
+		var gy := (r.position as Vector3).y
+		return th if not is_nan(th) and gy < th - 0.3 else gy
+	if not is_nan(th) and p.y <= th + 0.02:
+		return th
 	# sem chão nenhum embaixo (não acontece no mapa: o fundo do mar segura): o raio comprido de sempre decide
 	return world.ground(p.x, p.z, p.y + 1.0) if p.y <= 0.02 else -INF
+
+## altura do relevo (só o terreno, sem prédios) em (x, z): scripts/map.gd terreno_h. NAN fora do mapa
+func _th(x: float, z: float) -> float:
+	return (world as DZMap).terreno_h(x, z) if world is DZMap else NAN
+
+## chão no ponto pelo raio de 1 m acima do pé (caiu/morreu ali), nunca embaixo do relevo
+func _chao_aqui(p: Vector3) -> float:
+	var g: float = world.ground(p.x, p.z, p.y + 1.0)
+	var th := _th(p.x, p.z)
+	return th if not is_nan(th) and g < th - 0.3 else g
+
+## rede de segurança (a cada 32 quadros por bot no chão ou caído): embaixo do relevo volta para cima da terra e
+## esquece o caminho que tinha (feito lá de baixo)
+func _desenterra(b: Dictionary) -> void:
+	var n: Node3D = b.n
+	var p := n.position
+	var th := _th(p.x, p.z)
+	if is_nan(th) or p.y >= th - 0.5:
+		return
+	n.position.y = th
+	b.erase("nv")
 
 func _glide(b: Dictionary, dt: float, lite := false) -> void:
 	_follow_land(b, false)
@@ -556,6 +588,7 @@ func _glide(b: Dictionary, dt: float, lite := false) -> void:
 	var dist := to.length()
 	var v := to.normalized() * minf(10.0, dist * 0.4) if dist > 0.5 else Vector2.ZERO
 	b.vy = lerpf(b.vy, -5.5, minf(1.0, dt * 2.6))
+	var y0 := n.position.y
 	n.position += Vector3(v.x, b.vy, v.y) * dt
 	if v.length() > 0.5:
 		n.rotation.y = lerp_angle(n.rotation.y, atan2(v.x, v.y), minf(1.0, dt * 2.0))
@@ -563,7 +596,7 @@ func _glide(b: Dictionary, dt: float, lite := false) -> void:
 	_anim(b, "ChuteL" if side < -0.5 else ("ChuteR" if side > 0.5 else "ChuteHang"))
 	if b.chute:
 		(b.chute as Node3D).call("update", dt, n.position + Vector3(0, 1.55, 0), n.rotation.y, side, 0.0, lite)
-	var gy := _chao_pe(n.position)
+	var gy := _chao_pe(n.position, y0)
 	if n.position.y <= gy + 0.02:
 		n.position.y = gy
 		if b.chute:
@@ -938,9 +971,18 @@ func _move(b: Dictionary, step: Vector2, sem_queda := false) -> Vector2:
 	var g := _ray(top, top - Vector3(0, 60, 0), 1)
 	if g.is_empty():
 		return Vector2.ZERO
-	if sem_queda and me.y - (g.position as Vector3).y > 1.0:
+	var gy := (g.position as Vector3).y
+	# chão embaixo do relevo não vale: o raio nasceu dentro da terra (encosta muito íngreme na frente) e achou o piso
+	# de segurança lá embaixo. Em cima da terra: não anda; já embaixo dela (versão antiga): sobe para cima
+	var th := _th(q.x, q.y)
+	if not is_nan(th) and gy < th - 0.3:
+		var th0 := _th(me.x, me.z)
+		if is_nan(th0) or me.y > th0 - 0.3:
+			return Vector2.ZERO
+		gy = th
+	if sem_queda and me.y - gy > 1.0:
 		return Vector2.ZERO
-	n.position = Vector3(q.x, (g.position as Vector3).y, q.y)
+	n.position = Vector3(q.x, gy, q.y)
 	return step
 
 ## folha de porta ABERTA trancando o caminho de frente (antes o bot "abria" a porta já aberta para sempre e
@@ -1398,7 +1440,7 @@ func _knock(b: Dictionary, by) -> void:
 	if b.chute:
 		(b.chute as Node3D).call("collapse")
 	var n: Node3D = b.n
-	n.position.y = world.ground(n.position.x, n.position.z, n.position.y + 1.0)
+	n.position.y = _chao_aqui(n.position)
 	_hold(b, 0.0, 1e9, false)
 	if b.ap:
 		(b.ap as AnimationPlayer).active = true
@@ -2051,7 +2093,14 @@ func _prev_tick(b: Dictionary, n: Node3D, dt: float) -> void:
 	var p := n.global_position
 	if a < fim:
 		p += v * dt
-	n.global_position = p.lerp((b.tp as Vector3) + v * clampf(a, 0.0, fim), 1.0 - exp(-PREV_CORR * dt))
+	var tp: Vector3 = b.tp
+	var np := p.lerp(tp + v * clampf(a, 0.0, fim), 1.0 - exp(-PREV_CORR * dt))
+	# descendo a rampa, a conta adiantada passava do fim dela e mostrava o bot afundado na terra: no máximo até o
+	# relevo (ou até o último pacote, se o próprio dono o mostra mais embaixo)
+	var th := _th(np.x, np.z)
+	if not is_nan(th) and np.y < th:
+		np.y = maxf(np.y, minf(th, tp.y))
+	n.global_position = np
 
 ## este aparelho passa a rodar os bots (quem rodava saiu): continua do último pacote recebido
 func take_over() -> void:
@@ -2257,9 +2306,15 @@ func damage(b: Dictionary, amount: float, head: bool, by = "player") -> int:
 		if by is String and by == "player":
 			dmg_by_player += amount
 		if b.dhp <= 0.0:
-			if head and by is String and by == "player":
+			# ABATE É DE QUEM DERRUBOU: quem só finalizou o caído fica com a assistência (ele está em "hb", e o _die
+			# dá assistência a todo mundo que machucou, menos ao dono do abate). Quem derrubou e finalizou: abate.
+			# Sem dono de verdade na queda (gás, veículo, bombardeio): o abate é de quem finalizou, como antes
+			var dono = b.knocker if akey(b.knocker) != "" else by
+			if akey(by) != "" and akey(by) != akey(dono):
+				b["fin"] = by                  # (chat de abates: "dono + quem finalizou")
+			if dono is String and dono == "player" and (bool(b.get("kh", false)) or (head and by is String and by == "player")):
 				hs_kills += 1
-			_die(b, by)
+			_die(b, dono)
 			_wipe_check(int(b.team))
 			return 2
 		return 1
@@ -2274,6 +2329,7 @@ func damage(b: Dictionary, amount: float, head: bool, by = "player") -> int:
 	b.hp = float(b.hp) - amount
 	if b.hp <= 0.0:
 		if team_size > 1 and _standing(int(b.team), b) > 0:
+			b["kh"] = head and by is String and by == "player"
 			_knock(b, by)
 			return 2
 		if head and by is String and by == "player":
@@ -2298,12 +2354,14 @@ func _amigo(b: Dictionary, by: String) -> bool:
 func _die(b: Dictionary, by = "player") -> void:
 	if on_feed.is_valid() and not b.dead:
 		on_feed.call(by, b, false)
+	b.erase("fin")
 	b.dead = true
 	alive -= 1
 	b["dt_ms"] = Time.get_ticks_msec()
 	if by is Dictionary:
 		by["sk"] = int(by.get("sk", 0)) + 1
 	var kk := akey(by)
+	b["kk"] = kk                       # dono do abate ("P" = eu): finalizar o caído de outro é assistência
 	for h in b.get("hb", {}):
 		if String(h) != kk:
 			assists[h] = int(assists.get(h, 0)) + 1
@@ -2327,7 +2385,7 @@ func _die(b: Dictionary, by = "player") -> void:
 		(b.chute as Node3D).call("collapse")
 	var n: Node3D = b.n
 	if b.st != "ground":
-		n.position.y = world.ground(n.position.x, n.position.z, n.position.y + 1.0)
+		n.position.y = _chao_aqui(n.position)
 	b.anim = ""
 	_anim(b, "Death")
 	# o que ele carregava (a arma dele com o pente cheio, munição do calibre e um item) vai para a caixa de loot;
@@ -2408,6 +2466,9 @@ func _fling_tick(b: Dictionary, dt: float) -> void:
 	var top := maxf(p.y, p0.y) + 1.5
 	var gh := ss.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(p.x, top, p.z), Vector3(p.x, top - 300.0, p.z), 1, f.ex))
 	var g: float = (gh.position as Vector3).y if not gh.is_empty() else world.ground(p.x, p.z, top)
+	var th := _th(p.x, p.z)
+	if not is_nan(th) and g < th - 0.3:
+		g = th
 	if p.y <= g and v.y < 0.0:
 		p.y = g
 		f.p = p

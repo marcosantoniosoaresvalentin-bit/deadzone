@@ -1270,7 +1270,29 @@ func _feed_bot(by, b: Dictionary, knock: bool) -> void:
 		w = "veiculo"
 	elif by is String and by == "bombardeio":
 		w = "bombardeio"                         # zona vermelha (bombardeio.gd): o chat mostra a bomba, sem nome
-	feed.add(k, _bot_who(b), w, knock)
+	# o abate é de quem derrubou: aparece com a arma que derrubou (não a que ele tem na mão agora)
+	if knock:
+		b["kw"] = w
+	elif String(b.get("st", "")) == "down" and b.has("kw") and DZBots.akey(b.get("knocker")) != "" \
+			and DZBots.akey(b.get("knocker")) == DZBots.akey(by):
+		w = String(b.kw)
+	# quem só finalizou o caído (assistência): aparece depois do dono, "+ nome"
+	var ass := {}
+	var aa := {}
+	var fz = b.get("fin")
+	if not knock and fz != null:
+		if fz is String and fz == "player":
+			ass = _me_who()
+			aa = _kf_eu()
+		elif fz is Dictionary:
+			ass = _bot_who(fz)
+			aa = {"b": int(fz.i), "n": String(fz.name)}
+		elif fz is String and String(fz).begins_with("R:"):
+			var fid := String(fz).substr(2)
+			var fe: Dictionary = _real(fid)
+			ass = {"n": String(fe.get("n", fid)), "pic": int(fe.get("pic", 0)), "mate": mnet != null and (mnet.members as Array).has(fid)}
+			aa = {"id": fid, "n": String(ass.n), "pic": int(ass.pic)}
+	feed.add(k, _bot_who(b), w, knock, ass)
 	# online: os outros aparelhos também mostram (os bots só rodam aqui)
 	if mnet and not bots.puppet:
 		var ka := {}
@@ -1280,7 +1302,7 @@ func _feed_bot(by, b: Dictionary, knock: bool) -> void:
 			ka = {"b": int(by.i), "n": String(by.name)}
 		elif by is String and String(by).begins_with("R:"):
 			ka = {"id": String(by).substr(2), "n": String(k.get("n", "")), "pic": int(k.get("pic", 0))}
-		mnet.send_kf(ka, {"b": int(b.i), "n": String(b.name)}, w, knock)
+		mnet.send_kf(ka, {"b": int(b.i), "n": String(b.name)}, w, knock, aa)
 
 ## jogador de verdade da partida (parceiro ou, no Contra Squad, inimigo)
 func _real(pid: String) -> Dictionary:
@@ -1312,7 +1334,8 @@ func _kf_nome(nm: String) -> Dictionary:
 func kf_rx(d: Dictionary) -> void:
 	if feed == null or ended:
 		return
-	feed.add(_kf_quem(d.get("a")), _kf_quem(d.get("v")), String(d.get("w", "")).substr(0, 40), bool(d.get("kn", false)))
+	feed.add(_kf_quem(d.get("a")), _kf_quem(d.get("v")), String(d.get("w", "")).substr(0, 40), bool(d.get("kn", false)),
+		_kf_quem(d.get("as")))
 
 func _kf_quem(x) -> Dictionary:
 	if not (x is Dictionary) or (x as Dictionary).is_empty():
@@ -1345,9 +1368,18 @@ func _feed_me(knock: bool) -> void:
 			ka = _kf_nome(parts[0])
 			k = {"n": parts[0], "pic": int(ka.pic) if ka.has("pic") else feed.bot_pic(parts[0])}
 		w = parts[1] if parts.size() > 1 else ""
-	feed.add(k, _me_who(), w, knock)
+	# morri caído: o abate é de quem me derrubou (player.die_down); quem acabou comigo aparece como assistência
+	var ass := {}
+	var aa := {}
+	var fs := String(player.fin)
+	if not knock and fs != "" and fs != "zona" and fs != "agua":
+		var fp := fs.split("|")[0]
+		if fp != "" and fp != String(k.get("n", "")):
+			aa = _kf_nome(fp)
+			ass = {"n": fp, "pic": int(aa.pic) if aa.has("pic") else feed.bot_pic(fp)}
+	feed.add(k, _me_who(), w, knock, ass)
 	if mnet:
-		mnet.send_kf(ka, _kf_eu(), w, knock)        # os outros da partida também veem
+		mnet.send_kf(ka, _kf_eu(), w, knock, aa)    # os outros da partida também veem
 
 func _feed(nm: String, mine: bool) -> void:
 	if hud and hud.combat:

@@ -1727,6 +1727,7 @@ func _shot_apply(h: Dictionary, lf: Dictionary, bh: Dictionary, nh: Dictionary, 
 		r.key = "b:" + String(bh.bot.name)
 		r.head = head
 		r.dead = bool(bh.bot.dead)
+		r["ass"] = r.dead and String(bh.bot.get("kk", "P")) != "P"     # finalizei o caído de outro: assistência
 		_impact(r.p, -d, true)
 	elif not th.is_empty():
 		# pneu do buggy: fura (o carro segue no aro); no aro de metal é como tiro na lataria
@@ -1825,7 +1826,7 @@ func _bullet_step(B: Dictionary, dt: float) -> bool:
 	_note_hit(r, dist, true)
 	if int(r.res) == 2:
 		_last_hit.erase(r.key)
-		_kill_show(dist, "derrubou" if not r.dead else ("cabeca" if r.head else "abate"))
+		_kill_show(dist, "derrubou" if not r.dead else ("assist" if bool(r.get("ass", false)) else ("cabeca" if r.head else "abate")))
 	elif r.alvo:
 		_kill_show(dist, "alvo")
 	return true
@@ -1985,12 +1986,12 @@ func _note_hit(r: Dictionary, dist: float, sniper: bool) -> void:
 
 ## abate confirmado depois (jogador de verdade, ou bot de quem roda os bots): o último tiro nele foi de sniper?
 ## Então mostra a distância. key = "p:id" ou "b:nome"
-func kill_confirmed(key: String) -> void:
+func kill_confirmed(key: String, kind := "") -> void:
 	var e: Dictionary = _last_hit.get(key, {})
 	_last_hit.erase(key)
 	if e.is_empty() or not bool(e.sn) or Time.get_ticks_msec() - int(e.ms) > 8000:
 		return
-	_kill_show(float(e.d), "cabeca" if bool(e.h) else "abate")
+	_kill_show(float(e.d), kind if kind != "" else ("cabeca" if bool(e.h) else "abate"))
 
 func _kill_show(dist: float, kind: String) -> void:
 	if kill_cb.is_valid():

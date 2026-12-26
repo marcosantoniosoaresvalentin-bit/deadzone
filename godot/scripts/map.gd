@@ -83,6 +83,7 @@ func build(trees := true) -> void:
 			setores.registra(t, p)
 	prontos.clear()
 	add_child(setores)
+	_rel_ok = false           # o relevo (terreno_h) é refeito na 1ª consulta, já com os blocos novos
 	_ramps()
 	if PERFIL.deserto():
 		_deserto_longe()          # sem mar: chão de areia até o horizonte e o piso de segurança embaixo
@@ -323,6 +324,77 @@ static func _suave(h: Array, w: int) -> PackedFloat32Array:
 		out[i] = s / float(2 * w + 1)
 		s += float(h[(i + w + 1) % n]) - float(h[(i - w + n) % n])
 	return out
+
+## RELEVO: altura só do terreno (sem prédios) em (x, z), a mesma da colisão em mapa de alturas dos blocos (a mesma
+## divisão em dois triângulos por quadrado da HeightMapShape3D: (i,j) (i+1,j) (i,j+1) e (i+1,j) (i+1,j+1) (i,j+1)).
+## NAN fora dos blocos. Os bots usam para nunca ficar embaixo da terra (scripts/bots.gd): um raio que nasce dentro do
+## terreno não acha o chão e ia direto até o piso de segurança, e o bot andava lá embaixo a partida inteira.
+const REL_Q := 256.0
+var _rel := {}               # Vector2i(célula de 256 m) -> [[xf, inv, w, d, alturas, x0, z0, x1, z1], ...]
+var _rel_ok := false
+
+func _relevo() -> void:
+	_rel_ok = true
+	_rel.clear()
+	var gx := global_transform if is_inside_tree() else Transform3D.IDENTITY
+	for t in get_children():
+		var ch := t.get_node_or_null("terreno/chao")
+		if ch == null:
+			continue
+		for c in ch.get_children():
+			var cs := c as CollisionShape3D
+			if cs == null or not (cs.shape is HeightMapShape3D):
+				continue
+			var hm := cs.shape as HeightMapShape3D
+			var w := hm.map_width
+			var d := hm.map_depth
+			var hs: PackedFloat32Array = hm.map_data
+			if w < 2 or d < 2 or hs.size() < w * d:
+				continue
+			# do formato até o mapa sem depender da árvore (só escala e posição, sem giro)
+			var xf := cs.transform
+			var p: Node = ch
+			while p != null and p != self:
+				if p is Node3D:
+					xf = (p as Node3D).transform * xf
+				p = p.get_parent()
+			xf = gx * xf
+			var a := xf * Vector3(-(w - 1) * 0.5, 0.0, -(d - 1) * 0.5)
+			var b := xf * Vector3((w - 1) * 0.5, 0.0, (d - 1) * 0.5)
+			var e := [xf, xf.affine_inverse(), w, d, hs, minf(a.x, b.x), minf(a.z, b.z), maxf(a.x, b.x), maxf(a.z, b.z)]
+			for cx in range(floori(float(e[5]) / REL_Q), floori(float(e[7]) / REL_Q) + 1):
+				for cz in range(floori(float(e[6]) / REL_Q), floori(float(e[8]) / REL_Q) + 1):
+					var k := Vector2i(cx, cz)
+					if not _rel.has(k):
+						_rel[k] = []
+					(_rel[k] as Array).append(e)
+
+func terreno_h(x: float, z: float) -> float:
+	if not _rel_ok:
+		_relevo()
+	var l = _rel.get(Vector2i(floori(x / REL_Q), floori(z / REL_Q)))
+	if l == null:
+		return NAN
+	for e in l:
+		if x < float(e[5]) or x > float(e[7]) or z < float(e[6]) or z > float(e[8]):
+			continue
+		var w: int = e[2]
+		var d: int = e[3]
+		var hs: PackedFloat32Array = e[4]
+		var lp: Vector3 = (e[1] as Transform3D) * Vector3(x, 0.0, z)
+		var fx := clampf(lp.x + (w - 1) * 0.5, 0.0, float(w - 1))
+		var fz := clampf(lp.z + (d - 1) * 0.5, 0.0, float(d - 1))
+		var i := mini(int(fx), w - 2)
+		var j := mini(int(fz), d - 2)
+		var u := fx - float(i)
+		var v := fz - float(j)
+		var h00 := hs[j * w + i]
+		var h10 := hs[j * w + i + 1]
+		var h01 := hs[(j + 1) * w + i]
+		var h11 := hs[(j + 1) * w + i + 1]
+		var h := (h00 + (h10 - h00) * u + (h01 - h00) * v) if u + v <= 1.0 else (h11 + (h01 - h11) * (1.0 - u) + (h10 - h11) * (1.0 - v))
+		return ((e[0] as Transform3D) * Vector3(lp.x, h, lp.z)).y
+	return NAN
 
 ## altura do chão (terreno, rua, telhado) num ponto: raio de cima para baixo
 var _gq: PhysicsRayQueryParameters3D = null      # um só, reaproveitado (antes: um objeto novo a cada chamada)

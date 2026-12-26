@@ -36,7 +36,7 @@ const ASS := preload("res://scripts/assinatura.gd")
 const BAN := preload("res://scripts/banimento.gd")
 ## mensagens que saem assinadas (assinatura.gd): dano, abates, saída, bots, atropelamento, granadas, loot, banimento,
 ## tiro que eu recusei por já estar atrás da parede (pvx)
-const ASSINADOS := ["pvp", "pk", "pk2", "bye", "hit", "kill", "pfl", "nd", "nb", "vboom", "bh", "ban", "drop", "lt", "like", "pvx"]
+const ASSINADOS := ["pvp", "pk", "pk2", "pa", "bye", "hit", "kill", "pfl", "nd", "nb", "vboom", "bh", "ban", "drop", "lt", "like", "pvx"]
 
 var main
 var _kc := "?"                 # meus chaveiros na rede (chaveiros.gd codigo), lido uma vez por partida
@@ -110,6 +110,8 @@ var _hit_k := ""         # "nome|arma" desse acerto (chat de abates)
 var _hit_hs := false     # esse acerto pegou na cabeça
 var _knock_by := ""      # quem me derrubou (caído): fica com o abate se eu morrer caído sem ninguém acabar
 var _knock_k := ""
+var _knock_hs := false   # a queda veio de um tiro na cabeça (o abate na cabeça é de quem derrubou)
+var _knock_bot := false  # quem me derrubou foi um bot: o abate é dele (nenhum jogador), quem finalizar só ganha assistência
 var _was_dead := false
 var _creditou := false   # esta morte já foi decidida (abate_credito)
 var _mortes := 0         # quantas vezes morri nesta partida (número do abate)
@@ -317,8 +319,11 @@ func send_revive_bot(i: int, p: float) -> void:
 	_ev({"k": "rb", "i": i, "p": p})
 
 ## chat de abates: o que aconteceu neste aparelho (bot que eu rodo, ou eu mesmo) vai para todos da partida
-func send_kf(a: Dictionary, v: Dictionary, w: String, knock: bool) -> void:
-	_ev({"k": "kf", "a": a, "v": v, "w": w, "kn": knock})
+func send_kf(a: Dictionary, v: Dictionary, w: String, knock: bool, ass := {}) -> void:
+	var d := {"k": "kf", "a": a, "v": v, "w": w, "kn": knock}
+	if not ass.is_empty():
+		d["as"] = ass                               # quem finalizou (assistência): "dono + quem finalizou"
+	_ev(d)
 
 # ---------------- receber ----------------
 ## lê a rede no começo do quadro, antes de mexer nos bonecos (mqtt.gd ler): o estado que chegou vale já neste quadro
@@ -912,6 +917,7 @@ func _peer_state(pid: String, m: Dictionary) -> void:
 	e["k"] = int(m.get("k", -1))
 	e["dg"] = int(m.get("dg", -1))
 	e["tm"] = int(m.get("tm", -1))
+	e["pa"] = int(m.get("pa", 0))                  # assistências em jogadores de verdade (só vem quando tem)
 	e["pic"] = int(m.get("pic", 0))
 	e.eg = bool(m.get("eg", false))                 # águia dele em reconhecimento
 	e["ag"] = int(m.get("ag", 0)) == 1              # ele tem a águia (pet.gd só mostra a de quem tem)
@@ -1389,6 +1395,8 @@ func _send_me() -> void:
 		"hl": player.eq_lv(player.inv.helmet), "vl": player.eq_lv(player.inv.vest),
 		# números ao vivo para quem está assistindo (espectador.gd): abates, dano, tempo vivo e foto
 		"k": int(bots.kills), "dg": int(bots.dmg_by_player), "tm": int(get_parent().get("alive_t")), "pic": int(Game.profile.get("pic", 0))}
+	if int(bots.p_assists) > 0:
+		st["pa"] = int(bots.p_assists)              # assistências em jogadores de verdade (espectador)
 	# chaveiros pendurados na mochila (chaveiros.gd codigo: 2 letras por lugar), só com mochila nas costas
 	if int(player.inv.bag) > 0:
 		if _kc == "?":
@@ -2048,8 +2056,10 @@ func nade_hit(_from: String, _dmg: float, _fire: bool, _at: Vector3) -> void:
 
 # ---------------- abates de jogadores de verdade (br_net / contra_net) ----------------
 ## Quem morre decide quem fica com o abate e avisa essa pessoa ("pk", assinado). Regras (iguais no chat de abates):
-##  - o golpe que me matou foi de um inimigo de verdade (tiro, granada, fogo) → ele;
-##  - morri caído sem ninguém acabar comigo (sangrando, gás, equipe toda caída) → quem me derrubou;
+##  - morri caído → O ABATE É DE QUEM ME DERRUBOU (jogador de verdade ou bot), mesmo que outro tenha acabado comigo;
+##    quem acabou comigo (jogador de verdade, outro que não o dono) ganha a ASSISTÊNCIA ("pa", assinado);
+##  - caído sem dono na queda (gás, queda): o golpe final de um inimigo de verdade → ele;
+##  - o golpe que me matou de pé foi de um inimigo de verdade (tiro, granada, fogo) → ele;
 ##  - morri de pé (gás, queda, atropelo...) até 10 s depois de um inimigo me acertar → ele;
 ##  - o último golpe foi de um bot → nenhum jogador.
 ## O aviso leva um número próprio ("kid": quem morreu, a entrada na partida e a morte) e vai de novo ("pk2") até quem
@@ -2083,12 +2093,15 @@ func _acerto_vale(now: int, janela: int) -> bool:
 ## comigo, o abate é dele; o chat mostra o nome dele também na queda
 func abate_caido() -> void:
 	var now := Time.get_ticks_msec()
-	if now - int(player.get("bot_ms")) < PK_DIRETO or not _acerto_vale(now, PK_JANELA):
+	_knock_hs = false
+	_knock_bot = now - int(player.get("bot_ms")) < PK_DIRETO
+	if _knock_bot or not _acerto_vale(now, PK_JANELA):
 		_knock_by = ""                       # derrubado por bot, gás ou queda: nenhum jogador
 		_knock_k = ""
 		return
 	_knock_by = _hit_by
 	_knock_k = _hit_k
+	_knock_hs = _hit_hs and now - _hit_ms < PK_DIRETO
 	if _hit_k != "":
 		player.killer = _hit_k
 
@@ -2101,32 +2114,48 @@ func abate_credito() -> void:
 	var k := ""
 	var ks := ""
 	var hs := false
-	if now - int(player.get("bot_ms")) < PK_DIRETO:
+	var fin := ""                            # jogador de verdade que acabou comigo caído: assistência
+	var caido := bool(player.get("downed"))
+	var bot_fim := now - int(player.get("bot_ms")) < PK_DIRETO    # o último golpe foi de um bot
+	if caido and (_knock_by != "" or _knock_bot):
+		k = _knock_by                        # morri caído: o abate é de quem me derrubou (bot: nenhum jogador)
+		ks = _knock_k
+		hs = _knock_hs
+		if not bot_fim and _acerto_vale(now, PK_DIRETO):
+			if _hit_by != _knock_by:
+				fin = _hit_by                # quem finalizou: assistência
+			elif _hit_hs:
+				hs = true                    # derrubou e finalizou na cabeça: abate na cabeça
+	elif bot_fim:
 		pass                                 # um bot acabou comigo
 	elif _acerto_vale(now, PK_DIRETO):
 		k = _hit_by                          # o golpe que me matou
 		ks = _hit_k
 		hs = _hit_hs
-	elif bool(player.get("downed")) and _knock_by != "":
-		k = _knock_by                        # morri caído: quem me derrubou
-		ks = _knock_k
-	elif not bool(player.get("downed")) and _acerto_vale(now, PK_JANELA):
+	elif not caido and _acerto_vale(now, PK_JANELA):
 		k = _hit_by
 		ks = _hit_k
 	_hit_by = ""
 	_knock_by = ""
-	if k == "":
+	_knock_bot = false
+	if k == "" and fin == "":
 		return
 	if ks != "":
 		player.killer = ks                   # o chat de abates mostra quem ficou com o abate
 	_mortes += 1
 	var kid := "%s:%d:%d" % [me, _pk_ses, _mortes]
-	var w := ks.split("|")
-	var d := {"k": "pk", "to": k, "n": String(Game.profile.name), "pic": int(Game.profile.get("pic", 0)),
-		"w": w[1] if w.size() > 1 else "", "kid": kid, "hs": hs}
-	_ev(d.duplicate())
-	d["k"] = "pk2"
-	_pk_pend[kid] = {"d": d, "n": 0, "t": now + 1200}
+	if k != "":
+		var w := ks.split("|")
+		var d := {"k": "pk", "to": k, "n": String(Game.profile.name), "pic": int(Game.profile.get("pic", 0)),
+			"w": w[1] if w.size() > 1 else "", "kid": kid, "hs": hs}
+		_ev(d.duplicate())
+		d["k"] = "pk2"
+		_pk_pend[kid] = {"d": d, "n": 0, "t": now + 1200}
+	if fin != "":
+		# assistência: vai de novo até quem finalizou confirmar ("pka" com o mesmo número); conta uma vez só
+		var da := {"k": "pa", "to": fin, "n": String(Game.profile.name), "kid": kid + ":a"}
+		_ev(da.duplicate())
+		_pk_pend[kid + ":a"] = {"d": da, "n": 0, "t": now + 1200}
 
 ## todo quadro (br_net / contra_net): morte que não passou pelo credit_cb, rodada nova e avisos sem confirmação
 func _abate_tick() -> void:
@@ -2138,6 +2167,7 @@ func _abate_tick() -> void:
 		elif not bool(player.get("downed")):
 			_knock_by = ""                   # levantei: a próxima queda é outra
 			_knock_k = ""
+			_knock_bot = false
 	_was_dead = player.dead
 	if _pk_pend.is_empty():
 		return
@@ -2158,6 +2188,7 @@ func abate_limpa() -> void:
 	_hit_by = ""
 	_knock_by = ""
 	_knock_k = ""
+	_knock_bot = false
 	_creditou = false
 
 ## chegou um aviso de abate para mim ("pk" ou "pk2"): confere a assinatura, confirma e diz se é para contar

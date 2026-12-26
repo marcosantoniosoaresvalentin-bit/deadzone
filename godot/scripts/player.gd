@@ -157,6 +157,7 @@ func mark_hit(src: Vector3) -> void:
 var death_cb: Callable       # partida: morreu (mostra o fim de partida em vez de voltar direto ao lobby)
 var killer := ""             # quem derrubou: "nome|arma" (bot) ou "zona"
 var downer := ""             # quem me derrubou (caído): "nome|arma" na hora da queda — fica com o abate se eu morrer
+var fin := ""                # quem acabou comigo caído ("nome|arma"): só assistência — o abate é de quem me derrubou
                              # caído sem ninguém acabar (sangrando, gás, equipe toda caída)
 var bot_ms := -999999        # último golpe de um bot em mim (ms): bot que acaba comigo não dá abate a jogador nenhum
 ## caído (modos em equipe): em vez de morrer cai ferido se ainda tem parceiro de pé; sangra até morrer
@@ -1842,7 +1843,8 @@ func hurt(amount: float, head := false, explosive := false, pure := false) -> vo
 		if hurt_cb.is_valid():
 			hurt_cb.call(amount)
 		if down_hp <= 0.0:
-			_die()
+			fin = killer                 # quem finalizou fica com a assistência; o abate é de quem me derrubou
+			die_down()
 		return
 	var cut: float = 0.0 if pure else inv.armor_cut(head)
 	if explosive and inv.vest != "" and not pure:
@@ -2274,7 +2276,10 @@ func drown_hurt(amount: float) -> void:
 	if hp <= 0.0:
 		hp = 0.0
 		killer = "agua"
-		_die()
+		if downed:
+			die_down()                   # caído na água: o abate continua de quem me derrubou
+		else:
+			_die()
 
 func zone_hurt(amount: float) -> void:
 	if dead or amount <= 0.0 or immortal:
@@ -2333,6 +2338,7 @@ func _die() -> void:
 		credit_cb.call()                 # (online) quem fica com o abate: arruma "killer" antes do chat de abates
 	if feed_cb.is_valid() and not dead:
 		feed_cb.call(false)
+	fin = ""
 	downed = false
 	reviving = null
 	dead = true

@@ -41,7 +41,7 @@ static func mine(main) -> Dictionary:
 	if G and int(G.shots_fired) > 0:
 		acc = snappedf(100.0 * float(G.shots_hit) / float(G.shots_fired), 0.1)
 	return {"id": String(Game.profile.id), "n": String(Game.profile.name), "pic": int(Game.profile.get("pic", 0)), "lvl": int(Game.profile.level),
-		"bot": false, "kills": int(B.kills), "as": -1, "dmg": int(B.dmg_by_player), "acc": acc, "time": int(main.alive_t),
+		"bot": false, "kills": int(B.kills), "as": -1, "pa": int(B.p_assists), "dmg": int(B.dmg_by_player), "acc": acc, "time": int(main.alive_t),
 		"dist": int(main.walked), "hs": int(B.hs_kills), "alive": not P.dead, "o": OF.equipped(), "t": OF.equipped("shoes"), "p": OF.equipped("pants"), "ac": OF.acc_code(), "c": DZChar.mine()}
 
 ## quem roda os bots: assistências de cada jogador de verdade e os números dos bots parceiros
@@ -86,7 +86,8 @@ static func members(main) -> Array:
 	var asm: Dictionary = hp.get("as", {})
 	var have := mn == null or bool(mn.is_host) or not hp.is_empty()     # já sei as assistências de todos
 	var out := []
-	me["as"] = int(asm.get(me.id, 0)) if have else -1
+	# assistências: as dos bots (de quem roda os bots) + as em jogadores de verdade ("pa": finalizei quem outro derrubou)
+	me["as"] = (int(asm.get(me.id, 0)) + int(me.get("pa", 0))) if have else -1
 	out.append(me)
 	if mn:
 		for id in mn.members:
@@ -99,7 +100,7 @@ static func members(main) -> Array:
 				r = {"id": pid, "n": String(e.get("n", pid)), "bot": false, "kills": 0, "dmg": 0, "time": 0, "acc": -1.0, "dist": -1,
 					"alive": not bool(e.get("dead", true)), "wait": true, "pic": 0, "lvl": 0}
 			r["id"] = pid
-			r["as"] = int(asm.get(pid, 0)) if have else -1
+			r["as"] = (int(asm.get(pid, 0)) + int(r.get("pa", 0))) if have else -1
 			out.append(r)
 	for a in hp.get("ai", []):
 		out.append(a)
