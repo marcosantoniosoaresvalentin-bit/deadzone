@@ -54,6 +54,7 @@ var pitch_ := 0.0
 var roll_ := 0.0
 var bank_rig := 1.0            # quanto da pose de curva do esqueleto vai junto com a inclinação do corpo (1 = toda)
 var phase := 0.0
+var fase_alvo := -1.0          # >= 0: a batida vai até essa fase e para nela (o pouso perto do chão: asas no alto)
 var amp := 0.0
 var fold_ := 1.0
 var leg_ := TUCK
@@ -538,7 +539,14 @@ func _animate(dt: float) -> void:
 	# batida (fase 0..1; 0 = asas no alto, começo da descida): mais rápida quanto mais força
 	var freq := 2.3 + amp * 0.9          # batidas por segundo (águia de verdade: ~2,3 a 3,2)
 	var ph0 := phase
-	phase = fposmod(phase + dt * freq, 1.0)
+	var bateu := false
+	if fase_alvo >= 0.0:
+		# (o pouso perto do chão: a batida para com as asas no alto, pelo caminho mais curto — sem descer nelas)
+		var falta := wrapf(fase_alvo - phase, -0.5, 0.5)
+		phase = fposmod(phase + clampf(falta, -dt * freq, dt * freq), 1.0)
+	else:
+		phase = fposmod(phase + dt * freq, 1.0)
+		bateu = phase < ph0
 	_t += dt
 	var gn := ""
 	if _g != "":
@@ -556,7 +564,7 @@ func _animate(dt: float) -> void:
 		"gesto": gn, "tg": _g_t, "espelho": _g_esp})
 	_dobrada(dt, gn)
 	# barulho das asas a cada batida forte (no alto da batida, quando começa a descer)
-	if phase < ph0 and amp > 0.55 and st != St.TAKEOFF and not (st == St.LAND and _path.get("snd", false)):
+	if bateu and amp > 0.55 and st != St.TAKEOFF and not (st == St.LAND and _path.get("snd", false)):
 		_wing.pitch_scale = randf_range(0.92, 1.08)
 		_wing.volume_db = -14.0 + amp * 6.0
 		_wing.play()

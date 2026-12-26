@@ -28,18 +28,24 @@ const DB_SFX := -8.0           # no saguão o grito e o pouso ficam baixinhos (a
 const DB_ASA := -14.0
 const DB_SFX_EM := -4.0        # no gesto comprado a música abaixa (lobby.gd aguia_emote): o som dela aparece
 const DB_ASA_EM := -10.0
-## Mortal no Ar ("ag_grito"): [prepara (vira nos pés), pulo + subida, o mortal, abre as asas freando] (s); depois o
-## pouso de sempre. O giro vai de lado para a câmera, do lado de fora do lugar dela (longe do dono), o mais alto que
-## cabe embaixo da barra de cima (o pico do centro do corpo no máximo MO_ALTO acima do chão; no mínimo MO_BAIXO)
-const MO_T := [0.32, 0.85, 0.8, 0.5]
-const MO_G := 3.2              # a "gravidade" no giro: mais leve que a de verdade (ela flutua enquanto gira)
-const MO_VSUB := 1.2           # subindo assim (m/s) quando começa a girar
-const MO_ALTO := 1.75
-const MO_BAIXO := 0.95
-const MO_RAIO := 0.48          # o giro inteiro (bico, rabo, asas meio recolhidas) cabe nesse raio em volta do centro
-const MO_DOBRA := 0.22          # asas meio recolhidas no giro
-const MO_INCL := 0.8           # o corpo bem inclinado para cima no fim da subida (rad; o giro começa daí)
-const MO_SAIDA := 0.3          # e termina assim (rad): uma volta quase inteira, saindo com o bico um pouco para cima
+## Mortal no Ar ("ag_grito"): um looping de asas abertas. Pula para cima batendo as asas (virando só um pouco nos pés),
+## entra na volta subindo de bico para cima do lado do dono, passa de costas lá em cima indo para longe dele, desce de
+## bico para baixo do outro lado e sai embaixo voando de volta para o lugar dela, onde pousa de frente (sem virar de
+## costas para o dono: o rabo fica longe dele). A volta é uma oval em pé (cabe embaixo da barra de cima), toda do lado
+## de fora do lugar dela, num plano de viés para a câmera. LP_CANDS em ordem de preferência: fica a primeira que cabe
+## (dono, outros, chão, tela, rosto)
+const MO_T := [0.25, 0.6]      # prepara, pulo até a volta (s)
+const LP_TH0 := 1.3            # entra na volta subindo pelo lado da frente (ângulo da oval, rad; 0 = embaixo)
+const LP_TH1 := 6.0            # e sai quase embaixo, já voltando para o lugar (a volta inteira é TAU; cada candidato
+                               # pode sair antes, ainda descendo)
+const MO_QUEDA := 0.32         # o pouso desce pelo menos isso (m): a freada (bico para cima) é no ar, longe do chão
+const LP_TH := [0.0, 0.45, 1.5, 3.1416, 4.5, 5.45, 6.2832]   # a velocidade (m/s) pelo ângulo da volta: forte
+const LP_VEL := [1.8, 2.4, 2.1, 1.45, 2.4, 1.8, 1.6]         # subindo, devagar lá em cima, rápida no mergulho
+## [plano de viés (graus; 0 = de frente para a câmera), entrada para fora do lugar (m), entrada acima do corpo em pé
+## (m), meia largura (m), meia altura (m), ângulo da saída da volta (rad)]
+const LP_CANDS := [[35.0, 0.0, 0.75, 0.7, 0.5, 5.75], [35.0, 0.0, 0.75, 0.8, 0.5, 5.75], [40.0, 0.0, 0.75, 0.7, 0.5, 5.75],
+	[30.0, 0.0, 0.65, 0.7, 0.55, 5.5], [35.0, 0.0, 0.75, 0.7, 0.5, 6.0], [40.0, 0.15, 0.75, 0.7, 0.5, 5.75],
+	[45.0, 0.0, 0.75, 0.7, 0.5, 5.75], [35.0, 0.0, 0.65, 0.7, 0.5, 5.5]]
 const MO_SOM := "res://assets/sfx/pet/ag_mortal.ogg"
 ## Voo Real: a volta INTEIRA em volta do dono, no referencial da câmera: decola para a frente do lado dela, passa
 ## na frente dele (uma volta quase redonda, ~1 m dele, baixa e de asas abertas, inclinada para dentro como uma ave
@@ -50,12 +56,12 @@ const MO_SOM := "res://assets/sfx/pet/ag_mortal.ogg"
 ## meio dobradas as penas amassam)]. Cada ponto ainda vai para dentro da área livre da tela (_vr_na_tela: sem o menu,
 ## os botões, a barra, as vagas da equipe; na frente do dono, abaixo do queixo dele)
 const VOLTA := [
-	[30.0, 1.05, -0.10, 0.95, 2.9, 0.6, 0.15],
-	[60.0, 0.74, -0.66, 0.86, 2.8, 0.0, 0.25],
-	[95.0, 0.0, -1.02, 0.74, 2.8, 0.0, 0.25],
-	[125.0, -0.62, -0.74, 0.86, 2.8, 0.0, 0.25],
-	[140.0, -0.88, -0.44, 0.92, 2.8, 0.0, 0.25],
-	[155.0, -1.02, -0.05, 0.98, 2.9, 0.4, 0.2],
+	[30.0, 1.05, -0.10, 0.95, 2.9, 0.6, 0.08],
+	[60.0, 0.74, -0.66, 0.86, 2.4, 0.0, 0.1],
+	[95.0, 0.0, -1.02, 0.74, 2.3, 0.0, 0.1],
+	[125.0, -0.62, -0.74, 0.86, 2.4, 0.0, 0.1],
+	[140.0, -0.9, -0.22, 0.92, 2.8, 0.3, 0.1],
+	[155.0, -1.0, 0.2, 0.98, 2.9, 0.5, 0.05],
 	[190.0, -0.98, 0.84, 1.22, 2.9, 0.6, 0.1],
 	[230.0, -0.65, 1.80, 1.18, 3.0, 0.0, 0.0],
 	[265.0, 0.45, 1.95, 1.18, 3.0, 0.0, 0.0],
@@ -64,10 +70,10 @@ const VOLTA := [
 const VR_GRITO := 285.0        # o grito: saindo de trás do dono, do outro lado (atrás dele ninguém vê)
 const VR_DOB_PULO := 0.15      # dobra no fim do pulo da decolagem (quase abertas)
 const VR_INCL := 1.1          # inclinação nas curvas (x o ângulo da aceleração de lado)
-const VR_INCL_MAX := 0.85      # (rad, ~49°: a asa de fora não sobe na frente do rosto dele no rasante)
+const VR_INCL_MAX := 0.55      # (rad, ~32°: mais que isso ela ficava quase de faca na tela, as asas viravam um risco)
 const VR_INCL_PERFIL := 0.6    # de perfil para a câmera a inclinação aparece inteira ("de faca"): ali só essa parte dela
-const VR_RIG_INCL := 0.55       # na volta, só parte da pose de curva do esqueleto (toda, a asa de dentro ficava pendurada)
-const VR_INCL_VOLTA := 0.85     # na volta, sempre inclinada para o lado dele (como uma ave circulando), mesmo no reto
+const VR_RIG_INCL := 0.35       # na volta, só parte da pose de curva do esqueleto (toda, a asa de dentro ficava pendurada)
+const VR_INCL_VOLTA := 0.45     # na volta, sempre um pouco inclinada para o lado dele (como uma ave circulando), mesmo no reto
 const VR_PRE := 0.36           # pulinho no lugar antes do pulo, já virando (a virada de ~180° vai do pulinho ao pulo)
 const VR_ALTO := 2.65          # o mais alto que ela sobe para passar por cima de alguém
 const VR_FOLGA_PERTO := [0.12, 0.2, 0.15, 0.25]  # por trecho: pulo (asas dobradas, do lado dele), arranque, volta, pouso
@@ -101,11 +107,20 @@ var _mo_ar: AudioStreamPlayer3D    # o assobio do giro (por cima do som da decol
 ## ficam plantados enquanto o corpo passa por cima deles e as pernas ficam em pé (sem tranco e sem o pé escorregar)
 const TD_DUR := 0.8            # quanto dura o "assentar" depois de tocar (o corpo vai para cima dos pés)
 const TD_DY := 0.045           # o corpo sobe/desce no máximo isso por quadro perto do toque (m)
+var _fa_pouso := -1.0          # a fase das asas no fim do pouso (0 = no alto; -1 = batendo)
 var _td := -1.0                # tempo desde que tocou o chão (<0: não está assentando)
 var _td_pe := Vector3.ZERO     # onde os pés tocaram (média dos dedos, no chão)
 var _td_pose := [1.0, 0.0, 0.0]    # pernas, bico, freada no toque (dali as pernas ficam em pé devagar: o pé não afunda)
 const TD_ERGUE := 0.45         # em quanto tempo as pernas ficam (quase) em pé depois de tocar: o embalo do pouso leva o
                                # corpo para cima dos pés logo no toque e daí assenta devagar (sem ficar agachada)
+const LEG_TOQUE := 1.5        # as pernas no toque: os pés quase embaixo do corpo (esticadas para a frente, com o bico
+                               # alto, o rabo comprido raspava no chão)
+const PITCH_TOQUE := 0.2       # o bico no toque (rad); mais alto, o rabo e as pontas das asas entravam no chão
+const H_ASAS := 0.45           # com os pés a essa altura do chão a batida termina com as asas no alto (o toque é com elas
+                               # para cima, como as águias de verdade; descendo nelas, as pontas batiam no chão)
+const AMP_DECOLA := 0.65       # batida das asas na decolagem: inteira, no alto da batida a asa de longe ficava de
+                               # faca para a câmera e as penas grandes pareciam tábuas empilhadas
+const ROLL_POUSO := 0.5        # no pouso a inclinação fica até aqui (rad): vindo da curva ela não chega deitada de lado
 const TD_FIN := 0.5           # o último trecho dos pés até o chão: freando, devagar (s)
 var _off_pe := Vector3.ZERO    # do centro até os pés (xz: média dos dedos; y: o dedo mais baixo), no mundo, na pose de agora
 var _off_pousada := Vector3.ZERO   # o mesmo na pose da pousada virada para yaw 0 (medido no _ready)
@@ -239,7 +254,10 @@ func _process(dt: float) -> void:
 		if pf:
 			_path.p1 = pf1 - o_pe          # (onde a curva do corpo acaba: o mesmo ponto)
 		_follow_path(dt, op)
-		if pf and st == St.LAND:
+		# (também no quadro em que a curva acaba e _follow_path já passa para pousada: senão as pernas voltavam para
+		# a frente nesse quadro, o pé tocava longe do lugar e ela dava um pulinho depois)
+		if pf and st != St.FLY:
+			roll_ = clampf(roll_, -ROLL_POUSO, ROLL_POUSO)
 			# POUSO PELOS PÉS: os dedos seguem a curva deles até os pés da pousada; o corpo fica em cima deles na pose
 			# deste quadro (pernas esticando para a frente, bico subindo) — tocam o chão no fim, no lugar, sem tranco
 			# (dois trechos: a curva até 20 cm acima dos pés da pousada e a freada final, devagar, até o chão)
@@ -257,6 +275,7 @@ func _process(dt: float) -> void:
 			else:
 				H = _herm({"p0": pm, "v0": vm, "p1": pf1, "v1": fo * 0.2 + Vector3(0, -0.3, 0), "T": tf}, (t - (T - tf)) / tf)
 			global_position = (H[0] as Vector3) - o_pe
+			var h := maxf(0.0, (H[0] as Vector3).y - pf1.y)
 			if not bool(_path.get("hop", false)):
 				# a pose do pouso (bico para cima, pernas para a frente) fica pronta antes: nos últimos ~0,2 s só desce
 				# nos pés, sem o corpo cair em cima deles
@@ -265,6 +284,12 @@ func _process(dt: float) -> void:
 				flare_ = maxf(flare_, fl)
 				leg_ = maxf(leg_, smoothstep(0.3, 0.7, u))
 				pitch_ = lerpf(pitch_, 0.85, fl * minf(1.0, dt * 6.0))
+				# perto do chão: as pernas descem para baixo do corpo (medido em todas as poses do pouso)
+				leg_ = lerpf(leg_, maxf(leg_, LEG_TOQUE), 1.0 - smoothstep(0.15, 0.5, h))
+			# perto do chão (no pouso e no pulinho): o bico baixa e a batida acaba com as asas no alto (o rabo comprido
+			# e as pontas das asas não encostam no chão)
+			pitch_ = minf(pitch_, PITCH_TOQUE + 1.15 * h)
+			_fa_pouso = 0.0 if h < H_ASAS else -1.0
 	elif st == St.PERCH:
 		var p := _lugar(d)
 		var longe := Vector2(p.x - global_position.x, p.z - global_position.z).length() > 0.15
@@ -286,8 +311,15 @@ func _process(dt: float) -> void:
 				leg_ = lerpf(float(_td_pose[0]), LEG_UP, k)
 				pitch_ = lerpf(float(_td_pose[1]), STAND, k)
 				flare_ = lerpf(float(_td_pose[2]), 0.0, k)
+				# as asas ficam no alto um instante depois de tocar e depois dobram (sem fechar de estalo)
+				fold_ = minf(fold_, smoothstep(0.1, 0.55, _td))
 	else:
 		_pousada(d)                    # (decolar/voar fora do Voo Real não existe no saguão)
+	# a batida das asas: no fim do pouso e pousada ela fica parada com as asas no alto (a pose do pouso/pousada usa a
+	# fase só enquanto as asas não dobraram)
+	fase_alvo = _fa_pouso if st == St.LAND else (0.0 if st == St.PERCH else -1.0)
+	if st != St.LAND:
+		_fa_pouso = -1.0
 	_em_tick(dt)
 	if st != St.FLY:
 		bank_rig = 1.0
@@ -318,9 +350,10 @@ func _medir_pes() -> void:
 	var b: Vector3 = dd[1]
 	_off_pe = Vector3((a.x + b.x) * 0.5, minf(a.y, b.y), (a.z + b.z) * 0.5) - global_position
 
-## onde ficam os pés dela pousada no lugar (virada para `olhar`), no chão
+## onde ficam os pés dela pousada no lugar (virada para `olhar`; ou para onde o pouso pede, "pe_yaw": o Mortal pousa
+## de costas e depois vira nos pés), no chão
 func _pe_alvo(d: Node3D) -> Vector3:
-	var o := _off_pousada.rotated(Vector3.UP, olhar)
+	var o := _off_pousada.rotated(Vector3.UP, float(_path.get("pe_yaw", olhar)))
 	var g := _lugar(d)
 	return Vector3(g.x + o.x, d.global_position.y, g.z + o.z)
 
@@ -363,19 +396,20 @@ func _tocou(pe: Vector3, chao: float) -> void:
 	_td_pe = Vector3(pe.x, chao, pe.z)
 	_td_pose = [leg_, pitch_, flare_]
 
-## os pés na pose do toque (pernas esticadas para a frente, bico para cima, freando), virada para `yaw`: a pose é
+## os pés na pose do toque (pernas quase embaixo do corpo, bico um pouco para cima, asas no alto), virada para `yaw`: a pose é
 ## montada por um instante (o _animate do quadro a refaz) e medida
 func _off_toque(yaw: float) -> Vector3:
 	if rig == null:
 		return _off_pousada.rotated(Vector3.UP, yaw)
-	var k := [leg_, flare_, pitch_, fold_, roll_, yaw_, amp]
-	leg_ = 1.0
+	var k := [leg_, flare_, pitch_, fold_, roll_, yaw_, amp, phase]
+	leg_ = LEG_TOQUE
 	flare_ = 1.0
-	pitch_ = 0.75
+	pitch_ = PITCH_TOQUE
 	fold_ = 0.0
 	roll_ = 0.0
 	yaw_ = yaw
 	amp = 1.0
+	phase = 0.0
 	_animate(0.0)
 	_medir_pes()
 	var o := _off_pe
@@ -386,6 +420,7 @@ func _off_toque(yaw: float) -> Vector3:
 	roll_ = k[4]
 	yaw_ = k[5]
 	amp = k[6]
+	phase = k[7]
 	_animate(0.0)
 	_medir_pes()
 	return o
@@ -494,8 +529,24 @@ func _em_tick(dt: float) -> void:
 ## cabe embaixo da barra de cima; gira; abre as asas freando a queda e desce no lugar. Escolhe (na ordem) a direção e o
 ## ponto do giro em que as asas e o corpo passam longe do dono e dos outros e o giro não tampa o rosto do dono. {} = não dá
 func _mo_plano(d: Node3D) -> Dictionary:
+	var cx := _mo_ctx(d)
+	if cx.is_empty():
+		return {}
+	var melhor := {}
+	var melhor_f := -INF
+	for ci in LP_CANDS.size():
+		var m := _mo_cand(cx, LP_CANDS[ci])
+		m["cand"] = ci
+		if float(m.folga) > melhor_f:
+			melhor_f = float(m.folga)
+			melhor = m
+		if float(m.folga) >= 0.0:
+			return m
+	return melhor
+
+## o que o plano do Mortal precisa saber do saguão agora: dono, câmera, o lado dela, o lugar, os outros
+func _mo_ctx(d: Node3D) -> Dictionary:
 	var O := d.global_position
-	var chao := O.y
 	var fw := Vector3(0, 0, 1)                      # do dono para a câmera ("frente")
 	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
 	if cam != null:
@@ -511,112 +562,174 @@ func _mo_plano(d: Node3D) -> Dictionary:
 		return {}
 	var rt := Vector3.UP.cross(fw)
 	var rr := rt * (1.0 if rel.dot(rt) >= 0.0 else -1.0)   # o lado dela (para fora)
-	var spot := O + rel                             # os pés dela no lugar
 	var hb := -_pes_pousada * ESC                   # o centro do corpo acima dos pés, em pé
-	var B0 := global_position
-	var dono_c := [[O, 0.35, 1.85]]
-	var obst := _vr_obst(d)
-	var yaw_p := _vr_yaw_pouso(spot + Vector3.UP * hb, dono_c, obst)   # o pouso: as asas abertas longe de todos
-	var TA: float = MO_T[0]
-	var TB: float = MO_T[1]
-	var TC: float = MO_T[2]
-	var TD: float = MO_T[3]
-	var Tv := TA + TB * 0.45                        # a virada nos pés acaba no meio da subida
-	var t_pk := MO_VSUB / MO_G                      # o pico do giro (depois de começar a girar)
-	var sobe := MO_VSUB * MO_VSUB / (2.0 * MO_G)
-	var melhor := {}
-	var melhor_f := -INF
-	for fk in [-0.2, 0.0, -0.45, 0.2]:
-		# de lado para a câmera, para fora (um pouco para longe da câmera: a asa da frente fica longe do dono)
-		var fm := (rr + fw * float(fk)).normalized()
-		var yaw_m := atan2(-fm.x, -fm.z)
-		var dvira := wrapf(yaw_m - yaw_, -PI, PI)
-		for co: Vector2 in [Vector2(0.25, 0.5), Vector2(0.4, 0.8), Vector2(0.15, 0.25), Vector2(0.0, 0.5), Vector2(0.5, 0.2)]:
-			var c: Vector3 = spot + rr * co.x - fw * co.y   # o ponto do giro, no chão
-			var pk := _mo_tela(Vector3(c.x, chao + MO_ALTO, c.z), cam, MO_RAIO)   # o pico do giro, dentro da tela
-			var v1 := Vector3.UP * MO_VSUB + fm * 0.2
-			var F0 := pk - Vector3.UP * sobe - fm * (0.2 * t_pk)
-			F0.y = maxf(F0.y, chao + MO_BAIXO)
-			var dy := F0.y - B0.y
-			var dh := Vector3(F0.x - B0.x, 0.0, F0.z - B0.z)
-			var v0 := Vector3.UP * clampf(1.6 * dy / TB, 1.0, 2.4) + dh * (0.7 / TB)
-			var sb := {"p0": B0, "v0": v0, "p1": F0, "v1": v1, "T": TB}
-			var E0 := F0 + v1 * TC + Vector3.DOWN * (0.5 * MO_G * TC * TC)
-			var vE := v1 + Vector3.DOWN * (MO_G * TC)
-			var din := Vector3(spot.x - E0.x, 0.0, spot.z - E0.z)
-			din = din.normalized() if din.length() > 0.05 else -rr
-			var D1 := E0 + Vector3.DOWN * 0.22 + din * 0.1
-			var vD := Vector3.DOWN * 0.35 + din * 0.25
-			var sd := {"p0": E0, "v0": vE, "p1": D1, "v1": vD, "T": TD}
-			# pouso (o de sempre: _follow_path): do fim da freada até o lugar, virada para yaw_p
-			var pl := spot + Vector3.UP * hb
-			var fo := Vector3(-sin(yaw_p), 0.0, -cos(yaw_p))
-			var v1p := fo * 0.5 + Vector3(0, -0.6, 0)
-			var Lp := D1.distance_to(pl) * 1.25
-			var t_pouso := clampf(2.0 * Lp / (vD.length() + 0.9), 1.0, 1.5)
-			var pouso := {"p0": D1, "v0": vD, "p1": pl, "v1": v1p, "T": t_pouso, "yaw": yaw_p}
-			# confere: subida, giro, freada e pouso (as asas como vão estar em cada momento)
-			var f := INF
-			for i in 11:
-				var u := i / 10.0
-				var tb := TA + u * TB
-				var yb := float(yaw_) + dvira * smoothstep(0.0, Tv, tb)
-				var eb := _env_dobra(_mo_dob_pulo(u))
-				var pb: Vector3 = _herm(sb, u)[0]
-				f = minf(f, _mo_folga(pb, yb, eb, 0.55, 0.4, dono_c, obst, O, cam))
-				var tc := u * TC
-				var pc := F0 + v1 * tc + Vector3.DOWN * (0.5 * MO_G * tc * tc)
-				f = minf(f, _mo_folga(pc, yaw_m, MO_RAIO, MO_RAIO, MO_RAIO, dono_c, obst, O, cam, true))
-				var yd := lerp_angle(yaw_m, yaw_p, 0.5 * smoothstep(0.0, 1.0, u))
-				f = minf(f, _mo_folga(_herm(sd, u)[0], yd, ENV, 0.6, 0.45, dono_c, obst, O, cam))
-				if u <= 0.85:
-					var ye := lerp_angle(yd, yaw_p, smoothstep(0.55, 0.9, u))
-					f = minf(f, _mo_folga(_herm(pouso, u)[0], ye, 0.8, 0.6, 0.45, dono_c, obst, O, cam))
-			if f > melhor_f:
-				melhor_f = f
-				melhor = {"t": 0.0, "b0": B0, "chao": chao, "yaw0": yaw_, "dvira": dvira, "tv": Tv, "yaw_m": yaw_m,
-					"yaw_p": yaw_p, "sb": sb, "f0": F0, "v1": v1, "sd": sd, "pouso": pouso, "fase": "voo",
-					"pulou": false, "girou": false, "abriu": false, "folga": f}
-			if f >= 0.0:
-				return melhor
-	return melhor
+	return {"O": O, "chao": O.y, "fw": fw, "rr": rr, "cam": cam, "spot": O + rel + Vector3.UP * hb,
+		"pe": O + rel, "b0": global_position, "dono_c": [[O, 0.35, 1.85]], "obst": _vr_obst(d), "toque": {}}
 
-## a folga (m) de um momento do Mortal: as asas até o dono (só as asas, como no Voo Real), o corpo todo até os outros
-## e, no giro (`giro`), o quanto ele fica longe do rosto do dono na tela (< 0: tampa)
-func _mo_folga(p: Vector3, yaw: float, env: float, cima: float, baixo: float, dono_c: Array, obst: Array, O: Vector3,
-		cam: Camera3D, giro := false) -> float:
-	var f := _vr_folga(p, yaw, 0.0, env, cima, baixo, dono_c, false) - 0.25
-	if not obst.is_empty():
-		f = minf(f, _vr_folga(p, yaw, 0.0, env, cima, baixo, obst) - VR_FOLGA)
-	if giro and cam != null and is_inside_tree() and not cam.is_position_behind(p):
-		var cr := cam.global_transform.basis.x
+## um candidato do looping (LP_CANDS) montado: a volta, o pulo até ela, o pouso e a folga (a menor de todos os pontos)
+func _mo_cand(cx: Dictionary, cd: Array) -> Dictionary:
+	var rr: Vector3 = cx.rr
+	var fw: Vector3 = cx.fw
+	var spot: Vector3 = cx.spot
+	var ang := deg_to_rad(float(cd[0]))
+	var f := (fw * sin(ang) - rr * cos(ang)).normalized()   # embaixo da volta ela voa para o lado do dono (e da câmera)
+	var A: float = cd[3]
+	var Bv: float = cd[4]
+	var th1: float = float(cd[5]) if cd.size() > 5 else LP_TH1
+	var E: Vector3 = spot + rr * float(cd[1]) + Vector3.UP * float(cd[2])   # onde o pulo entra na volta
+	var C: Vector3 = E - f * (A * sin(LP_TH0)) + Vector3.UP * (Bv * cos(LP_TH0))
+	var lp := {"c": C, "f": f, "a": A, "b": Bv}
+	var yaw_m := atan2(-f.x, -f.z)
+	# a tabela tempo -> ângulo da volta (pelo comprimento do caminho e a velocidade)
+	var ths := PackedFloat32Array([LP_TH0])
+	var tts := PackedFloat32Array([0.0])
+	var n := 200
+	var dth := (th1 - LP_TH0) / float(n)
+	for i in n:
+		var tm := LP_TH0 + dth * (float(i) + 0.5)
+		ths.append(LP_TH0 + dth * float(i + 1))
+		tts.append(tts[i] + Vector2(A * cos(tm), Bv * sin(tm)).length() * dth / _lp_v(tm))
+	var TB: float = MO_T[1]
+	var sb := {"p0": cx.b0, "v0": Vector3.UP * 1.5 + f * 0.3, "p1": _lp_pos(lp, LP_TH0),
+		"v1": _lp_tan(lp, LP_TH0) * _lp_v(LP_TH0), "T": TB}
+	var px := _lp_pos(lp, th1)
+	var vx := _lp_tan(lp, th1) * _lp_v(th1)
+	# o pouso: os pés vão até o lugar; o corpo vem atrás deles na pose do toque (pernas para a frente)
+	var tq: Dictionary = cx.toque
+	var ky := str(snappedf(yaw_m, 0.001))
+	if not tq.has(ky):
+		tq[ky] = _off_toque(yaw_m)
+	var oft: Vector3 = tq[ky]
+	var p_toque: Vector3 = (cx.pe as Vector3) - oft          # o centro do corpo quando os dedos tocam o chão
+	var Lp := px.distance_to(p_toque) * 1.25
+	var t_pouso := clampf(Lp / ((vx.length() + 0.8) * 0.5), 0.55, 1.0)
+	var v1 := f * 0.5 + Vector3(0, -0.6, 0)
+	var pouso := {"p0": px, "v0": vx, "p1": spot, "v1": v1, "T": t_pouso, "yaw": yaw_m, "pe_yaw": yaw_m}
+	var m := {"t": 0.0, "b0": cx.b0, "chao": cx.chao, "yaw0": yaw_, "dvira": wrapf(yaw_m - yaw_, -PI, PI),
+		"yaw_m": yaw_m, "sb": sb, "lp": lp, "a0": _lp_ang(lp, LP_TH0), "ths": ths, "tts": tts, "pouso": pouso,
+		"fase": "voo", "pulou": false, "girou": false, "gritou": false, "th1": th1, "queda": px.y - p_toque.y,
+		"pouso_corpo": {"p0": px, "v0": vx, "p1": p_toque, "v1": v1, "T": t_pouso}}
+	var fo := INF
+	for q in _mo_pontos(m):
+		fo = minf(fo, _lp_folga(q[1], f, q[2], q[3], q[4], cx.dono_c, cx.obst, cx.O, cx.cam, null, q[5]))
+	m["folga"] = minf(fo, px.y - p_toque.y - MO_QUEDA)
+	return m
+
+## os pontos que o plano confere: [trecho, centro do corpo, inclinação (rad), meia envergadura, força da batida,
+## confere o chão?] (o pulo com as asas abrindo, a volta, e o pouso com o corpo atrás dos pés, freando)
+func _mo_pontos(m: Dictionary) -> Array:
+	var out := []
+	var lp: Dictionary = m.lp
+	var a0: float = m.a0
+	var th1: float = m.th1
+	var a1 := _lp_ang(lp, th1) - TAU
+	for i in 9:
+		var u := i / 8.0
+		out.append(["pulo", _herm(m.sb, u)[0], lerpf(0.2, a0, u), _env_dobra(_mo_dob_pulo(u)), 1.0, u > 0.3])
+		out.append(["pouso", _herm(m.pouso_corpo, u)[0], lerpf(a1, 0.85, smoothstep(0.3, 0.8, u)), ENV, 0.7, false])
+	for i in 25:
+		var th := lerpf(LP_TH0, th1, i / 24.0)
+		out.append(["volta%.1f" % th, _lp_pos(lp, th), _lp_ang(lp, th), ENV, _lp_amp(th, th1), true])
+	return out
+
+## a volta (oval em pé no plano de f e da vertical: centro c, meia largura a, meia altura b) no ângulo th: o ponto
+static func _lp_pos(lp: Dictionary, th: float) -> Vector3:
+	return (lp.c as Vector3) + (lp.f as Vector3) * (float(lp.a) * sin(th)) - Vector3.UP * (float(lp.b) * cos(th))
+
+## a direção do caminho (unitária) no ângulo th
+static func _lp_tan(lp: Dictionary, th: float) -> Vector3:
+	return ((lp.f as Vector3) * (float(lp.a) * cos(th)) + Vector3.UP * (float(lp.b) * sin(th))).normalized()
+
+## a inclinação do corpo (rad, bico para cima > 0) seguindo o caminho no ângulo th (contínua: passa de TAU no fim)
+static func _lp_ang(lp: Dictionary, th: float) -> float:
+	return th + wrapf(atan2(float(lp.b) * sin(th), float(lp.a) * cos(th)) - th, -PI, PI)
+
+## a folga (m) de um momento do looping: o corpo inclinado `ang` (rad) no plano da volta (f para a frente), as asas
+## abertas `env` (meia envergadura), batendo com a força `ak` (0..1). Até o dono e os outros, o chão, e na tela: fora dela, embaixo da barra de cima ou
+## na frente do rosto do dono (atrás da cabeça dele pode: ele tampa) = negativa
+func _lp_folga(p: Vector3, f: Vector3, ang: float, env: float, ak: float, dono_c: Array, obst: Array, O: Vector3, cam: Camera3D, comp = null, chao_ok := true) -> float:
+	var b := f * cos(ang) + Vector3.UP * sin(ang)   # o bico
+	var nrm := Vector3.UP * cos(ang) - f * sin(ang) # o "cima" do corpo
+	var w := Vector3.UP.cross(f).normalized()       # a asa (sempre deitada: sem inclinar no looping)
+	var mg := 0.06 + 0.16 * ak                     # as pontas das asas sobem e descem na batida (ak: a força dela)
+	var pts := PackedVector3Array([p + b * 0.45, p - b * 0.45])
+	for sd in [1.0, -1.0]:
+		var s := float(sd)
+		pts.append(p + w * (s * env * 0.55))
+		pts.append(p + w * (s * env) + nrm * mg)
+		pts.append(p + w * (s * env) - nrm * mg)
+	var md := INF                                   # dono
+	var mo := INF                                   # os outros
+	var mc := INF                                   # chão
+	var mr := INF                                   # rosto do dono
+	var mt := INF                                   # tela
+	for q in pts:
+		for o: Array in dono_c:
+			var base: Vector3 = o[0]
+			var rad: float = o[1]
+			var alt: float = o[2]
+			var y := clampf(q.y, base.y + rad, base.y + alt - rad)
+			md = minf(md, q.distance_to(Vector3(base.x, y, base.z)) - rad - 0.12)
+		for o2: Array in obst:
+			var base2: Vector3 = o2[0]
+			var rad2: float = o2[1]
+			var alt2: float = o2[2]
+			var y2 := clampf(q.y, base2.y + rad2, base2.y + alt2 - rad2)
+			mo = minf(mo, q.distance_to(Vector3(base2.x, y2, base2.z)) - rad2 - VR_FOLGA)
+		if chao_ok:
+			mc = minf(mc, q.y - O.y - 0.05)         # nada embaixo do chão (no pouso quem cuida é o próprio pouso)
+	var vs := get_viewport().get_visible_rect().size if is_inside_tree() else Vector2.ZERO
+	if cam != null and vs.x >= 10.0 and vs.y >= 10.0:
+		var ct := cam.global_transform
+		var fwd := -ct.basis.z
 		var rosto := O + Vector3.UP * 1.6
 		var rp := cam.unproject_position(rosto)
-		var rr := rp.distance_to(cam.unproject_position(rosto + cr * 0.2))
-		var ep := cam.unproject_position(p)
-		var er := ep.distance_to(cam.unproject_position(p + cr * MO_RAIO))
-		var px := maxf(rr / 0.2, 1.0)               # px por metro (na distância do dono)
-		f = minf(f, (ep.distance_to(rp) - rr - er) / px)
-	return f
+		var ppm := rp.distance_to(cam.unproject_position(rosto + ct.basis.x * 0.2)) / 0.2   # px por metro no dono
+		var dr := (rosto - ct.origin).dot(fwd)
+		var topo := 62.0 * vs.y / 720.0
+		for q in pts:
+			if cam.is_position_behind(q):
+				continue
+			var sp := cam.unproject_position(q)
+			if (q - ct.origin).dot(fwd) < dr + 0.1 and absf(sp.x - rp.x) < 0.2 * ppm and absf(sp.y - rp.y) < 0.26 * ppm:
+				mr = minf(mr, -0.1)
+			# fora da área livre: o menu da esquerda, as vagas da equipe e os botões da direita, a barra de cima
+			var fora := maxf(maxf(250.0 * vs.y / 720.0 - sp.x, sp.x - (vs.x - 160.0 * vs.y / 720.0)), topo - sp.y)
+			if fora > 0.0:
+				mt = minf(mt, -0.02 - fora / maxf(ppm, 1.0))
+	if comp is Array:
+		(comp as Array).append_array([md, mo, mc, mr, mt])
+	return minf(minf(minf(md, mo), minf(mc, mr)), mt)
 
-## o centro do giro dentro da área livre da tela: sem o menu e os botões dos lados (~250 px de 1600x720 de cada lado),
-## com a margem `raio`, e com o giro inteiro (`raio` acima do centro) embaixo da barra de cima (~60 px)
-func _mo_tela(p: Vector3, cam: Camera3D, raio: float) -> Vector3:
-	if cam == null or not is_inside_tree():
-		return p
-	var vs := get_viewport().get_visible_rect().size
-	if vs.x < 10.0 or vs.y < 10.0:
-		return p
-	var ct := cam.global_transform
-	var l: Vector3 = ct.affine_inverse() * p
-	var dz := maxf(-l.z, 1.0)
-	var th := tan(deg_to_rad(cam.fov) * 0.5)
-	var asp := maxf(vs.x / vs.y, 1.6)
-	var nx := 1.0 - 2.0 * 250.0 / (720.0 * asp)
-	var xm := maxf(0.2, nx * dz * th * asp - raio)
-	l.x = clampf(l.x, -xm, xm)
-	l.y = minf(l.y, (1.0 - 2.0 * 60.0 / 720.0) * dz * th - raio)
-	return ct * l
+## a força da batida das asas no looping pelo ângulo da volta: forte subindo, quase planando lá em cima, planando no
+## mergulho e já freando no fim
+static func _lp_amp(th: float, th1: float) -> float:
+	var a := 1.0 - 0.7 * smoothstep(1.2, 2.4, th) if th < 2.6 else 0.3 * (1.0 - smoothstep(2.6, 3.6, th))
+	return maxf(a, 0.45 * smoothstep(th1 - 1.1, th1, th))
+
+## a velocidade (m/s) no looping pelo ângulo da volta (rad), suave entre os pontos de LP_TH / LP_VEL
+static func _lp_v(th: float) -> float:
+	var x := clampf(th, float(LP_TH[0]), float(LP_TH[LP_TH.size() - 1]))
+	for i in range(1, LP_TH.size()):
+		if x <= float(LP_TH[i]):
+			return lerpf(float(LP_VEL[i - 1]), float(LP_VEL[i]), smoothstep(float(LP_TH[i - 1]), float(LP_TH[i]), x))
+	return float(LP_VEL[LP_VEL.size() - 1])
+
+## o ângulo da volta (rad) no tempo tl (s) do looping, pela tabela do plano
+func _lp_th(tl: float) -> float:
+	var ths: PackedFloat32Array = _mo.ths
+	var tts: PackedFloat32Array = _mo.tts
+	var lo := 0
+	var hi := tts.size() - 1
+	if tl >= tts[hi]:
+		return ths[hi]
+	while hi - lo > 1:
+		var mid := (lo + hi) >> 1
+		if tts[mid] <= tl:
+			lo = mid
+		else:
+			hi = mid
+	return lerpf(ths[lo], ths[hi], (tl - tts[lo]) / maxf(tts[hi] - tts[lo], 0.00001))
 
 ## a dobra das asas no pulo da decolagem do Voo Real (u: 0..1 do trecho): dobradas até ~1/3, abrem rápido até quase
 ## abertas (sem passar devagar pela meia dobra, onde as penas amassam)
@@ -659,17 +772,16 @@ func _mo_tick(dt: float, d: Node3D) -> void:
 	_mo.t = t
 	var TA: float = MO_T[0]
 	var TB: float = MO_T[1]
-	var TC: float = MO_T[2]
-	var TD: float = MO_T[3]
-	var Tv: float = _mo.tv
+	var Tv := TA + TB * 0.6                         # a virada nos pés acaba no começo do pulo
 	var chao: float = _mo.chao
+	var yaw0: float = _mo.yaw0
+	var dvira: float = _mo.dvira
 	if t < TA:
-		# prepara: vira nos pés para o lado do giro (a cabeça vai na frente), o corpo inclina para a frente e as asas
-		# soltam um pouco, como quem vai pular
+		# prepara: vira nos pés para o lado do looping (a cabeça vai na frente), agacha um pouco, como quem vai pular
 		st = St.TAKEOFF
 		var u := smoothstep(0.0, 1.0, t / TA)
-		yaw_ = float(_mo.yaw0) + float(_mo.dvira) * smoothstep(0.0, Tv, t)
-		head_ = lerpf(head_, clampf(float(_mo.dvira) * (1.0 - smoothstep(0.0, Tv, t)) * 0.4, -0.7, 0.7), minf(1.0, dt * 8.0))
+		yaw_ = yaw0 + dvira * smoothstep(0.0, Tv, t)
+		head_ = lerpf(head_, clampf(dvira * (1.0 - smoothstep(0.0, Tv, t)) * 0.4, -0.7, 0.7), minf(1.0, dt * 8.0))
 		fold_ = 1.0
 		amp = move_toward(amp, 0.0, dt * 4.0)
 		leg_ = move_toward(leg_, LEG_UP, dt * 4.0)
@@ -682,8 +794,7 @@ func _mo_tick(dt: float, d: Node3D) -> void:
 		global_position = p0
 		return
 	if t < TA + TB:
-		# pulo e subida: as pernas esticam empurrando o chão e recolhem, as asas abrem e batem forte, o corpo bem
-		# inclinado para cima (sobe quase reto), terminando de virar
+		# o pulo para dentro da volta: as pernas empurram o chão e recolhem, as asas abrem e batem forte, o bico sobe
 		if not bool(_mo.pulou):
 			_mo.pulou = true
 			_play("decolar")
@@ -692,63 +803,49 @@ func _mo_tick(dt: float, d: Node3D) -> void:
 		var H := _herm(_mo.sb, u)
 		var pos: Vector3 = H[0]
 		vel = H[1]
-		yaw_ = float(_mo.yaw0) + float(_mo.dvira) * smoothstep(0.0, Tv, t)
-		head_ = lerpf(head_, clampf(float(_mo.dvira) * (1.0 - smoothstep(0.0, Tv, t)) * 0.4, -0.7, 0.7), minf(1.0, dt * 8.0))
+		yaw_ = yaw0 + dvira * smoothstep(0.0, Tv, t)
+		head_ = lerpf(head_, clampf(dvira * (1.0 - smoothstep(0.0, Tv, t)) * 0.4, -0.7, 0.7), minf(1.0, dt * 8.0))
 		fold_ = minf(fold_, _mo_dob_pulo(u))
-		amp = move_toward(amp, smoothstep(0.1, 0.3, u), dt * 8.0)
+		amp = move_toward(amp, smoothstep(0.1, 0.3, u) * AMP_DECOLA, dt * 8.0)
 		leg_ = LEG_UP - smoothstep(0.0, 0.25, u) - smoothstep(0.2, 0.7, u)   # em pé -> esticadas -> recolhidas
-		pitch_ = lerpf(pitch_, lerpf(0.35, MO_INCL, smoothstep(0.1, 0.8, u)), minf(1.0, dt * 7.0))
+		pitch_ = lerpf(pitch_, lerpf(0.2, float(_mo.a0), smoothstep(0.2, 0.9, u)), minf(1.0, dt * 9.0))
 		roll_ = lerpf(roll_, 0.0, minf(1.0, dt * 6.0))
 		flare_ = move_toward(flare_, 0.0, dt * 4.0)
 		pos.y = maxf(pos.y, chao - _feet_y() * ESC)   # o pé nunca entra no chão (empurrando)
 		global_position = pos
 		return
-	if t < TA + TB + TC:
-		# o mortal: recolhe meio as asas e dá uma volta inteira para trás no ar (mais rápido no meio), subindo um
-		# pouco e começando a cair, com o assobio do vento
+	var tts: PackedFloat32Array = _mo.tts
+	var T_volta: float = tts[tts.size() - 1]
+	var tl := t - TA - TB
+	if tl < T_volta:
+		# o looping: asas abertas, o corpo seguindo o caminho; sobe batendo forte, passa de costas lá em cima quase
+		# planando, mergulha planando e já começa a frear; o assobio do vento e o grito na descida
 		st = St.FLY
-		var tc := t - TA - TB
 		if not bool(_mo.girou):
 			_mo.girou = true
-			_mo.p_ini = pitch_
 			_mo_som()
-		var u := tc / TC
-		var F0: Vector3 = _mo.f0
-		var v1: Vector3 = _mo.v1
-		global_position = F0 + v1 * tc + Vector3.DOWN * (0.5 * MO_G * tc * tc)
-		vel = v1 + Vector3.DOWN * (MO_G * tc)
+		var lp: Dictionary = _mo.lp
+		var th := _lp_th(tl)
+		global_position = _lp_pos(lp, th)
+		vel = _lp_tan(lp, th) * _lp_v(th)
 		yaw_ = float(_mo.yaw_m)
-		head_ = lerpf(head_, 0.0, minf(1.0, dt * 8.0))
-		pitch_ = lerpf(float(_mo.p_ini), MO_SAIDA + TAU, 0.35 * u + 0.65 * smoothstep(0.0, 1.0, u))
+		var pa := _lp_ang(lp, th)
+		pitch_ = pa if tl > 0.15 else lerpf(pitch_, pa, minf(1.0, dt * 20.0))
 		roll_ = lerpf(roll_, 0.0, minf(1.0, dt * 8.0))
-		fold_ = move_toward(fold_, MO_DOBRA, dt * 4.0)
-		amp = move_toward(amp, 0.0, dt * 8.0)
+		head_ = lerpf(head_, 0.0, minf(1.0, dt * 6.0))
+		fold_ = move_toward(fold_, 0.0, dt * 4.0)
+		var th1: float = _mo.th1
+		amp = move_toward(amp, _lp_amp(th, th1), dt * 3.0)
 		leg_ = move_toward(leg_, TUCK, dt * 4.0)
-		flare_ = 0.0
-		return
-	if t < TA + TB + TC + TD:
-		# abre as asas de uma vez, bate forte freando a queda (quase parada no ar) e grita, já virando para o pouso
-		st = St.FLY
-		if not bool(_mo.abriu):
-			_mo.abriu = true
-			pitch_ -= TAU                  # (a volta já foi: nada de desenrolar o giro)
+		flare_ = move_toward(flare_, 0.25 * smoothstep(th1 - 1.1, th1, th), dt * 2.0)
+		if th > 3.7 and not bool(_mo.gritou):
+			_mo.gritou = true
 			_play("grito", 0.98)
-		var u := (t - TA - TB - TC) / TD
-		var H := _herm(_mo.sd, u)
-		global_position = H[0]
-		vel = H[1]
-		yaw_ = lerp_angle(float(_mo.yaw_m), float(_mo.yaw_p), 0.5 * smoothstep(0.0, 1.0, u))
-		pitch_ = lerpf(pitch_, 0.55, minf(1.0, dt * 6.0))
-		roll_ = lerpf(roll_, 0.0, minf(1.0, dt * 6.0))
-		fold_ = move_toward(fold_, 0.0, dt * 3.0)
-		amp = move_toward(amp, 1.0, dt * 8.0)
-		flare_ = move_toward(flare_, 0.35, dt * 2.0)
-		leg_ = move_toward(leg_, TUCK, dt * 4.0)
-		head_ = lerpf(head_, 0.0, minf(1.0, dt * 5.0))
 		return
-	# o pouso de sempre (St.LAND, os pés plantados) até o lugar
+	# sai da volta descendo: o pouso de sempre (St.LAND, os pés plantados) até o lugar
+	pitch_ = wrapf(pitch_, -PI, PI)                 # (a volta já foi: nada de desenrolar)
 	_mo.fase = "pouso"
-	_pouso_ir(d, _mo.pouso, t - (TA + TB + TC + TD))
+	_pouso_ir(d, _mo.pouso, tl - T_volta)
 
 ## o assobio do vento no giro, num tocador só dele (o som da decolagem e o grito continuam no outro)
 func _mo_som() -> void:
@@ -900,7 +997,8 @@ func _vr_plano(d: Node3D) -> Dictionary:
 	for it in 9:
 		var K := []                                 # [posição, velocidade, asas, ângulo, dobra]
 		# (o que as correções sobem para passar por cima de alguém fica fora do limite da tela: a folga vem primeiro)
-		K.append([_vr_na_tela(spot + hdir * k0_out + Vector3.UP * 1.0, cam, true) + Vector3.UP * (k0_y - 1.0), 2.9, 1.0, a_s, 0.0])
+		# (no arranque as asas estão abertas batendo: a envergadura inteira cabe na tela)
+		K.append([_vr_na_tela(spot + hdir * k0_out + Vector3.UP * 1.0, cam, true, 0.55, ENV) + Vector3.UP * (k0_y - 1.0), 2.9, 1.0, a_s, 0.0])
 		for e in VOLTA:
 			var ang: float = e[0]
 			var add: Vector2 = ext.get(ang, Vector2.ZERO)   # x: mais alto, y: mais longe do dono (para fora)
@@ -1051,7 +1149,7 @@ func _vr_na_tela(p: Vector3, cam: Camera3D, frente := false, cima := 0.55, env :
 	var asp := maxf(vs.x / vs.y, 1.6)                  # (paisagem; sem janela de verdade: 16:10)
 	var hx := dz * th * asp                            # meia largura do quadro nessa distância (m)
 	var nx := 1.0 - 2.0 * 300.0 / (720.0 * asp)        # à esquerda: o menu (até ~240 px; a curva estufa e a ponta da asa passa)
-	var nxd := 1.0 - 2.0 * 170.0 / (720.0 * asp)       # à direita: as vagas da equipe começam em ~1508 px
+	var nxd := 1.0 - 2.0 * 190.0 / (720.0 * asp)       # à direita: as vagas da equipe começam em ~1508 px
 	# (com a envergadura que ela vai ter ali, se der: as pontas das asas não entram nos botões do lado)
 	var em := env * 0.95 if env >= 0.0 else ENV * (0.55 if frente else 0.95)
 	l.x = clampf(l.x, -maxf(0.2, nx * hx - em), maxf(0.2, nxd * hx - em))
@@ -1184,7 +1282,7 @@ func _vr_tick(dt: float, d: Node3D) -> void:
 		st = St.TAKEOFF
 		yaw_ = _vr_vira(pre + t)
 		fold_ = _vr_dob_pulo(u)                                    # as asas abrem no pulo, de uma vez e já batendo
-		amp = move_toward(amp, smoothstep(0.55, 0.95, u), dt * 6.0)
+		amp = move_toward(amp, smoothstep(0.55, 0.95, u) * AMP_DECOLA, dt * 6.0)
 		leg_ = LEG_UP - smoothstep(0.0, 1.0, u)
 		pitch_ = lerpf(pitch_, 0.15 * u, minf(1.0, dt * 8.0))
 		roll_ = lerpf(roll_, 0.0, minf(1.0, dt * 8.0))
@@ -1197,7 +1295,7 @@ func _vr_tick(dt: float, d: Node3D) -> void:
 		var y1 := lerp_angle(float(_vr.hdep), hk, smoothstep(0.0, 1.0, u))
 		yaw_ += clampf(wrapf(y1 - yaw_, -PI, PI), -3.5 * dt, 3.5 * dt)   # (no máximo ~200°/s: sem tranco)
 		fold_ = VR_DOB_PULO * (1.0 - smoothstep(0.0, 0.35, u))
-		amp = move_toward(amp, 1.0, dt * 6.0)
+		amp = move_toward(amp, AMP_DECOLA, dt * 6.0)
 		leg_ = 1.0 - smoothstep(0.0, 0.8, u)
 		pitch_ = lerpf(pitch_, lerpf(0.3, p_voo, smoothstep(0.5, 1.0, u)), minf(1.0, dt * 6.0))
 		roll_ = lerpf(roll_, r_voo * smoothstep(0.3, 1.0, u), minf(1.0, dt * 5.0))
@@ -1274,6 +1372,8 @@ func _vr_pousar(d: Node3D, resto: float) -> void:
 func _pouso_ir(d: Node3D, P: Dictionary, resto: float) -> void:
 	var p1 := _lugar(d) + Vector3(0, -_pes_pousada * ESC, 0)
 	_path = {"p0": P.p0, "v0": P.v0, "p1": p1, "v1": P.v1, "T": P.T, "t": 0.0, "land": true, "yaw": float(P.get("yaw", olhar)), "snd": false}
+	if P.has("pe_yaw"):
+		_path["pe_yaw"] = float(P.pe_yaw)
 	global_position = P.p0
 	vel = P.v0
 	_land_at = d.global_position
