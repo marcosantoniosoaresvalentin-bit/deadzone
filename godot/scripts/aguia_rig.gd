@@ -13,11 +13,12 @@ const ANIM := "res://assets/pet/aguia_anim.json"
 const FPS := 30.0
 const CYCLE_N := 48
 const CYCLE := ["flap", "flare"]          # clipes de 1 ciclo (tocados pela fase da batida)
-const POSES := ["legs_reach", "legs_push", "turn"]
+const POSES := ["legs_reach", "legs_push", "turn", "fold_mid"]   # "fold_mid": asas meio dobradas, o meio do caminho voo -> pousada
 
 static var _names: PackedStringArray = []  # nomes do kit (com '.') na ordem do esqueleto
 static var _mir: PackedInt32Array = []     # osso espelhado (L <-> R; os do meio apontam para si mesmos)
 static var _leg: PackedByteArray = []      # 1 = osso de perna
+static var _asa: PackedByteArray = []      # 1 = osso de asa
 static var _raw := {}                      # clipe -> como veio do json
 static var _baked := {}                    # clipe -> {len, loop, n, rot:{i:PackedVector3Array}, loc:{...}, scl:{...}}
 static var _ok := false
@@ -37,6 +38,8 @@ var v_fr := PackedVector3Array(); var v_fl := PackedVector3Array(); var v_fs := 
 var v_pr := PackedVector3Array(); var v_pl := PackedVector3Array(); var v_ps := PackedVector3Array()
 var v_tr := PackedVector3Array(); var v_tl := PackedVector3Array(); var v_ts := PackedVector3Array()
 var v_tm := PackedByteArray()
+var _soar_w := 0.0                         # 0 = planar, 1 = "soar" (reconhecimento): troca suave em ~1 s
+var _t_ant := -1.0
 var v_or := PackedVector3Array(); var v_ol := PackedVector3Array(); var v_os := PackedVector3Array()
 
 static func pronto() -> bool:
@@ -56,6 +59,7 @@ static func _load() -> void:
 	_names = PackedStringArray(rig.get("names", []))
 	_mir.resize(_names.size())
 	_leg.resize(_names.size())
+	_asa.resize(_names.size())
 	for i in _names.size():
 		var nm := _names[i]
 		var m := nm
@@ -65,6 +69,7 @@ static func _load() -> void:
 			m = nm.substr(0, nm.length() - 2) + ".L"
 		_mir[i] = _names.find(m)
 		_leg[i] = 1 if (nm.begins_with("thigh") or nm.begins_with("shin") or nm.begins_with("foot") or nm.begins_with("toes")) else 0
+		_asa[i] = 1 if nm.begins_with("wing") else 0
 	var tt: Dictionary = rig.get("toe_tip", {})
 	for k in 2:
 		var v = tt.get(["L", "R"][k])
@@ -179,7 +184,7 @@ static func _bake_track(keys: Array, L: float, loop: bool, n: int, cnt: int) -> 
 
 static func _bake(c: Dictionary, cycle: bool) -> Dictionary:
 	var L := float(c.get("length", 1.0))
-	var loop := bool(c.get("loop", false))
+	var loop := bool(c.get("loop", false)) and L > 0.0001   # pose de 1 quadro (length 0) não faz laço
 	var n := CYCLE_N if cycle else maxi(1, int(ceil(L * FPS)))
 	var cnt := n + (0 if loop else 1)
 	var out := {"len": L, "loop": loop, "n": n, "rot": {}, "loc": {}, "scl": {}}
@@ -225,6 +230,8 @@ func _sample(cn: String, t: float, R: PackedVector3Array, Lc: PackedVector3Array
 	var x: float
 	if cn in CYCLE:
 		x = fposmod(t, 1.0) * n
+	elif L <= 0.0001:
+		x = 0.0                                  # pose de 1 quadro
 	elif b.loop:
 		x = fposmod(t, L) / L * n
 	else:
@@ -295,10 +302,19 @@ func update(p: Dictionary) -> void:
 	var need_p := fold > 0.0 or lv > 1.0
 	var gw := 0.0
 	var g_head := false
+	var dtq := clampf(t - _t_ant, 0.0, 0.1) if _t_ant >= 0.0 else 0.0
+	_t_ant = t
 	if need_f:
 		_reset(v_fr, v_fl, v_fs)
-		var gn := "soar" if (bool(p.get("recon", false)) and _has("soar")) else "glide"
-		_sample(gn, t, v_fr, v_fl, v_fs)
+		_soar_w = move_toward(_soar_w, 1.0 if (bool(p.get("recon", false)) and _has("soar")) else 0.0, dtq)
+		if _soar_w >= 1.0:
+			_sample("soar", t, v_fr, v_fl, v_fs)
+		else:
+			_sample("glide", t, v_fr, v_fl, v_fs)
+			if _soar_w > 0.0:
+				_reset(v_tr, v_tl, v_ts)
+				_sample("soar", t, v_tr, v_tl, v_ts)
+				_mix(v_fr, v_fl, v_fs, v_tr, v_tl, v_ts, _soar_w)
 		var amp: float = clampf(float(p.get("amp", 0.0)), 0.0, 1.0)
 		if amp > 0.0 and _has("flap"):
 			_reset(v_tr, v_tl, v_ts)
@@ -316,9 +332,11 @@ func update(p: Dictionary) -> void:
 			if bk < 0.0:
 				_mirror_T()
 			var w := minf(1.0, absf(bk) / 0.75)
+			var wa := w * (1.0 - 0.7 * amp)        # nas asas a curva deixa a batida aparecer
 			for i in nb:
 				if v_tm[i]:
-					v_fr[i] = v_fr[i].lerp(v_tr[i], w); v_fl[i] = v_fl[i].lerp(v_tl[i], w); v_fs[i] = v_fs[i].lerp(v_ts[i], w)
+					var wi := wa if _asa[i] else w
+					v_fr[i] = v_fr[i].lerp(v_tr[i], wi); v_fl[i] = v_fl[i].lerp(v_tl[i], wi); v_fs[i] = v_fs[i].lerp(v_ts[i], wi)
 	if need_p:
 		_reset(v_pr, v_pl, v_ps)
 		_sample("perch", t, v_pr, v_pl, v_ps)
@@ -342,6 +360,19 @@ func update(p: Dictionary) -> void:
 			v_or[i] = v_pr[i]; v_ol[i] = v_pl[i]; v_os[i] = v_ps[i]
 		else:
 			v_or[i] = v_fr[i].lerp(v_pr[i], fold); v_ol[i] = v_fl[i].lerp(v_pl[i], fold); v_os[i] = v_fs[i].lerp(v_ps[i], fold)
+	# asas: voo -> meio dobradas (fold_mid) -> pousada, para a mão da asa não passar na frente do peito no meio da dobra
+	if fold > 0.0 and fold < 1.0 and _has("fold_mid"):
+		_reset(v_tr, v_tl, v_ts)
+		_sample("fold_mid", 0.0, v_tr, v_tl, v_ts, true)
+		var k1 := fold * 2.0
+		var k2 := (fold - 0.5) * 2.0
+		for i in nb:
+			if not (_asa[i] and v_tm[i]):
+				continue
+			if fold <= 0.5:
+				v_or[i] = v_fr[i].lerp(v_tr[i], k1); v_ol[i] = v_fl[i].lerp(v_tl[i], k1); v_os[i] = v_fs[i].lerp(v_ts[i], k1)
+			else:
+				v_or[i] = v_tr[i].lerp(v_pr[i], k2); v_ol[i] = v_tl[i].lerp(v_pl[i], k2); v_os[i] = v_ts[i].lerp(v_ps[i], k2)
 	# pernas
 	var rn := "legs_push" if (bool(p.get("takeoff", false)) and _has("legs_push")) else "legs_reach"
 	var has_r := _has(rn)

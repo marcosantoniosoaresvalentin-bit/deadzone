@@ -15,7 +15,7 @@ const ESC := 0.8               # o mesmo tamanho do vestuário e do perfil (cabe
 var dono: Callable
 var entrada: Callable
 var espera: Callable
-var off := Vector3(0.5, 0.0, -0.5)   # a minha: do lado direito, um pouco atrás (medido na tela: não cobre ninguém nem a interface)
+var off := Vector3(0.5, 0.0, -0.7)   # a minha: do lado direito, um pouco atrás (medido na tela: não cobre ninguém nem a interface)
 var olhar := 2.35              # de frente para a câmera, virada um pouco para o dono (que fica à esquerda dela)
 var chegar := false            # a próxima vez que aparecer vem voando (senão já aparece pousada)
 
@@ -122,7 +122,7 @@ func _process(dt: float) -> void:
 		else:
 			_perch(dt, op)
 			# os pés ficam no chão enquanto o corpo se ajeita (logo depois do pouso o corpo ainda está inclinado)
-			var y := lerpf(global_position.y, p.y - _feet_y() * ESC, minf(1.0, dt * 10.0))
+			var y := lerpf(global_position.y, p.y - _feet_y() * ESC, minf(1.0, dt * 30.0))   # rápido: o pé não afunda enquanto o corpo endireita
 			global_position = Vector3(p.x, y, p.z)
 	else:
 		_pousada(d)                    # (decolar/voar não existe no saguão)

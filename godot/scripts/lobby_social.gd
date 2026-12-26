@@ -37,12 +37,13 @@ var _pend := {}           # id -> ms em que chegou: escondido esperando o cartã
 var _ent_fx := {}         # id -> entrada tocando no parceiro
 var _minha_ent := 0       # ms do "entrei na equipe" por convite: a minha entrada toca quando o saguão estiver à mostra
 var aguias := {}          # id -> águia do parceiro pousada do lado dele (aguia_pousada.gd), pelo "pet" do cartão
-# onde a águia do parceiro fica (em relação aos pés dele, um lugar por vaga de SPOTS): do lado direito dele e um pouco
-# atrás, de frente para a câmera e virada um pouco para o dono (AG_OLHAR). Medido na tela (larga e 16:9): não cobre
-# ninguém, nem as outras águias, nem o nome dos parceiros. Com a equipe cheia, a da vaga 1 vai mais para trás
-# (AG_OFF_CHEIA), porque do lado direito dela fica o parceiro da vaga 2
-const AG_OFF := [Vector3(0.5, 0, -0.15), Vector3(0.65, 0, -0.25), Vector3(0.6, 0, -0.3)]
-const AG_OFF_CHEIA := Vector3(0.58, 0, -0.6)
+# onde a águia do parceiro fica (em relação aos pés dele, um lugar por vaga de SPOTS), de frente para a câmera e virada
+# um pouco para o dono (AG_OLHAR). Medido na tela (larga e 16:9) com o esqueleto novo da águia, para quase não cobrir
+# ninguém, nem as outras águias, nem os botões e nomes: a da vaga 0 fica do lado direito e bem atrás (longe do botão
+# SALAS); a da vaga 1 fica do lado ESQUERDO do dono (do lado direito dele fica o parceiro da vaga 2); a da vaga 2,
+# do lado direito e um pouco atrás. AG_OFF_CHEIA = vaga 1 com a equipe cheia (o mesmo lugar)
+const AG_OFF := [Vector3(0.45, 0, -0.9), Vector3(-0.55, 0, -0.7), Vector3(0.55, 0, -0.4)]
+const AG_OFF_CHEIA := Vector3(-0.55, 0, -0.7)
 const AG_OLHAR := 2.35
 
 func _exit_tree() -> void:

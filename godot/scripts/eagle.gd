@@ -410,7 +410,7 @@ func _perch(dt: float, op: Vector3) -> void:
 	_pousada_tick(dt, op)
 	# fica de pé no chão (o corpo se ajeita, os pés ficam no lugar)
 	var p := global_position
-	p.y = lerpf(p.y, _path.get("g", p).y - _feet_y(), minf(1.0, dt * 10.0)) if _path.has("g") else p.y
+	p.y = lerpf(p.y, _path.get("g", p).y - _feet_y(), minf(1.0, dt * 30.0)) if _path.has("g") else p.y
 	global_position = p
 	if recon_t > 0.0 or op.distance_to(_land_at) > 2.0 or Vector2(_o_vel.x, _o_vel.z).length() > 1.8:
 		_takeoff()
@@ -514,7 +514,7 @@ func _animate(dt: float) -> void:
 	if far or rig == null:
 		return
 	# batida (fase 0..1; 0 = asas no alto, começo da descida): mais rápida quanto mais força
-	var freq := 2.4 + amp * 1.6
+	var freq := 2.3 + amp * 0.9          # batidas por segundo (águia de verdade: ~2,3 a 3,2)
 	var ph0 := phase
 	phase = fposmod(phase + dt * freq, 1.0)
 	_t += dt
