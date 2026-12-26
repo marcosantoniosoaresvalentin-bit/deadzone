@@ -792,7 +792,20 @@ func _foot_draw() -> void:
 		d.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		d.position = Vector2(130, 34)
 		d.size = Vector2(info.size.x - 140, 40)
+		# número e unidade na mesma linha ("100 m", "10 s"): espaço que não quebra, depois da tradução
+		var rx_un := RegEx.create_from_string("(\\d) (m|s|km|м|с)(?=[\\s,.;:)]|$)")
+		d.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		d.text = rx_un.sub(Game.t(String(e.desc)), "$1\u00a0$2", true)
 		DZUI.cabe_bloco(d, 40, 0.72)
+		# a caixa cresceu com a letra grande (3 linhas de 14): volta para 40 de altura com a letra já menor,
+		# senão o bloco centraliza mais para baixo e a 3ª linha sai cortada pela borda do painel
+		d.size = Vector2(info.size.x - 140, 40)
+		if d.get_line_count() >= 3:
+			# 3 linhas (letra já no mínimo): entrelinha mais justa e o bloco no meio do espaço livre entre o nome
+			# e a borda de baixo do painel (centrado na raridade ele encostava no nome comprido)
+			d.add_theme_constant_override("line_spacing", -3)
+			d.position.y = 37
+			d.size = Vector2(info.size.x - 140, 37)
 	info.clip_contents = true
 	if e.has("left"):
 		var desc := String(e.desc)
@@ -1035,7 +1048,7 @@ func _eagle_gesto(gid: String) -> void:
 	if _eagle.has_method("emote_vitrine"):
 		ok = bool(_eagle.call("emote_vitrine", gid))
 	if not ok and gid == "ag_voo":
-		Nuvem.aviso(self, Game.t("O Voo Real dá uma volta em cima de você: veja no saguão, tocando na sua águia."))
+		Nuvem.aviso(self, Game.t("O Voo Real dá uma volta ao seu redor: veja no saguão, tocando na sua águia."))
 
 ## pet à venda (a águia, pets.gd): confirma e compra com Moedas DZ aqui mesmo; sem moedas oferece a RECARGA
 func _comprar_pet(e: Dictionary) -> void:

@@ -9,9 +9,20 @@ uniform sampler2D tex_normal : hint_normal, filter_linear_mipmap, repeat_enable;
 void fragment() {
 	vec4 c = texture(tex_albedo, UV);
 	vec3 mr = texture(tex_orm, UV).rgb;
-	// a malha é fechada: o avesso só aparece por frestas (asa dobrada junto do corpo) -> escuro como sombra, sem brilho
-	ALBEDO = FRONT_FACING ? c.rgb : c.rgb * 0.3;
+	ALBEDO = c.rgb;
+	// a malha é fechada: o avesso só aparece por dobras e frestas -> sem brilho
 	ROUGHNESS = FRONT_FACING ? mr.g : 1.0;
 	METALLIC = FRONT_FACING ? mr.b : 0.0;
-	NORMAL_MAP = texture(tex_normal, UV).rgb;
+	// relevo feito aqui (a mesma conta do NORMAL_MAP do Godot) para acertar a normal final: a malha tem dobras (tiras
+	// com a ordem dos vértices invertida) e avesso, e o Godot vira a normal do avesso para longe da câmera; uma normal
+	// assim pega a luz de TRÁS (o sol atrás da águia) e a tira fica clara e chapada (manchas bege nas asas erguidas,
+	// tracinhos claros entre as penas no voo, frestas claras na pousada). Normal espelhada para o lado da câmera: o
+	// avesso e as dobras ficam iguais à pele em volta.
+	vec2 nxy = texture(tex_normal, UV).xy * 2.0 - 1.0;
+	vec3 n = normalize(TANGENT * nxy.x + BINORMAL * nxy.y + NORMAL * sqrt(max(0.0, 1.0 - dot(nxy, nxy))));
+	float nv = dot(n, VIEW);
+	if (nv < 0.0) {
+		n = normalize(n - 2.0 * nv * VIEW);
+	}
+	NORMAL = n;
 }

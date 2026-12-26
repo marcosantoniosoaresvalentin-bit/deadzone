@@ -43,6 +43,7 @@ const VOLTA := [
 	[300.0, 1.75, 2.40, 1.40, 2.8, 0.6],
 ]
 const VR_GRITO := 150.0        # o grito: logo depois do alto, quando começa a descer para a frente
+const VR_PRE := 0.36           # pulinho no lugar antes do pulo, já virando (a virada de ~180° vai do pulinho ao pulo)
 const VR_ALTO := 2.65          # o mais alto que ela sobe para passar por cima de alguém
 const VR_FOLGA_DONO := 0.45    # folga mínima (m) das asas abertas até o corpo do dono (na volta)
 const VR_FOLGA_PERTO := [0.12, 0.3, 0.3, 0.3]   # por trecho: pulo (asas dobradas, do lado dele), arranque, volta, pouso
@@ -420,7 +421,8 @@ func _em_comecar(id: String) -> void:
 		_vr = pl
 		st = St.TAKEOFF
 		_g = ""
-		_play("decolar")
+		if float(pl.get("pre", 0.0)) <= 0.0:
+			_play("decolar")           # (com o pulinho antes: toca quando ela pula)
 
 func _em_fim() -> void:
 	_em = ""
@@ -647,7 +649,8 @@ func _vr_plano(d: Node3D) -> Dictionary:
 		var t_pouso := clampf(2.0 * Lp / (Vn.length() + 0.9), 1.15, 1.9)
 		var pouso := {"p0": P[P.size() - 1], "v0": Vn, "p1": pl, "v1": v1p, "T": t_pouso, "yaw": yaw_p}
 		plano = {"seg": segs, "pouso": pouso, "i": 0, "t": 0.0, "tt": 0.0, "yaw0": yaw_, "hdep": hdep, "chao": chao,
-			"t_grito": grito if grito > 0.0 else t_grito + 1.2, "grito": false, "fase": "voo", "it": it}
+			"t_grito": (grito if grito > 0.0 else t_grito + 1.2) + VR_PRE, "grito": false, "fase": "voo", "it": it,
+			"pre": VR_PRE, "pt": 0.0, "dvira": wrapf(hdep - yaw_, -PI, PI)}
 		# confere a folga quadro a quadro (a orientação como _vr_tick e _follow_path vão fazer)
 		var falta := _vr_conferir(plano, dono_c, obst)
 		plano["folga"] = falta
@@ -754,12 +757,15 @@ func _vr_conferir(pl: Dictionary, dono_c: Array, obst: Array) -> Array:
 			var cima := 0.49
 			var baixo := 0.36
 			if k == 0:
-				yaw = lerp_angle(float(pl.yaw0), hdep, smoothstep(0.0, 1.0, u))
+				var pre := float(pl.get("pre", 0.0))
+				yaw = float(pl.yaw0) + float(pl.get("dvira", wrapf(hdep - float(pl.yaw0), -PI, PI))) * smoothstep(0.0, pre + float(s.T), pre + u * float(s.T))
 				env = ENV_DOBRADA + 0.1 * smoothstep(0.6, 1.0, u)
 				cima = 0.12
 				baixo = 0.12
 			elif k == 1:
-				yaw = lerp_angle(hdep, hv, smoothstep(0.0, 1.0, u))
+				var hs1 := Vector2(v.x, v.z).length()
+				var hr1 := atan2(-v.x, -v.z) if hs1 > 0.02 else hdep
+				yaw = lerp_angle(hdep, lerp_angle(hdep, hr1, smoothstep(0.15, 0.6, hs1)), smoothstep(0.0, 1.0, u))
 				env = lerpf(ENV_DOBRADA, ENV, smoothstep(0.0, 0.45, u))
 			elif k == 2:
 				yaw = hv
@@ -785,6 +791,10 @@ func _vr_conferir(pl: Dictionary, dono_c: Array, obst: Array) -> Array:
 ## um quadro do Voo Real: segue os segmentos e orienta o corpo (vira para onde voa, inclina nas curvas pela
 ## aceleração de lado, bico para cima subindo); no fim dos segmentos entra o pouso de sempre (St.LAND)
 func _vr_tick(dt: float, d: Node3D) -> void:
+	var pre := float(_vr.get("pre", 0.0))
+	if float(_vr.get("pt", 0.0)) < pre:
+		_vr_pulinho(dt, pre)
+		return
 	var segs: Array = _vr.seg
 	var i: int = _vr.i
 	var t: float = float(_vr.t) + dt
@@ -811,7 +821,7 @@ func _vr_tick(dt: float, d: Node3D) -> void:
 	if k == 0:
 		# pulinho virando de costas para o dono, asas ainda dobradas; as pernas esticam empurrando o chão
 		st = St.TAKEOFF
-		yaw_ = lerp_angle(float(_vr.yaw0), float(_vr.hdep), smoothstep(0.0, 1.0, u))
+		yaw_ = _vr_vira(pre + t)
 		fold_ = 1.0 - 0.25 * smoothstep(0.6, 1.0, u)
 		amp = move_toward(amp, 0.0, dt * 4.0)
 		leg_ = LEG_UP - smoothstep(0.0, 1.0, u)
@@ -820,7 +830,10 @@ func _vr_tick(dt: float, d: Node3D) -> void:
 	elif k == 1:
 		# arranque: abre as asas, bate forte e sobe; as pernas recolhem
 		st = St.TAKEOFF
-		yaw_ = lerp_angle(float(_vr.hdep), hv, smoothstep(0.0, 1.0, u))
+		var hr := atan2(-vel.x, -vel.z) if hs > 0.02 else float(_vr.hdep)
+		var hk := lerp_angle(float(_vr.hdep), hr, smoothstep(0.15, 0.6, hs))
+		var y1 := lerp_angle(float(_vr.hdep), hk, smoothstep(0.0, 1.0, u))
+		yaw_ += clampf(wrapf(y1 - yaw_, -PI, PI), -3.5 * dt, 3.5 * dt)   # (no máximo ~200°/s: sem tranco)
 		fold_ = 0.75 * (1.0 - smoothstep(0.0, 0.45, u))
 		amp = move_toward(amp, 1.0, dt * 6.0)
 		leg_ = 1.0 - smoothstep(0.0, 0.8, u)
@@ -837,13 +850,51 @@ func _vr_tick(dt: float, d: Node3D) -> void:
 		var a_to := lerpf(float(s.asas), float(s.get("asas1", s.asas)), smoothstep(0.7, 1.0, u))
 		amp = move_toward(amp, a_to, dt * 2.2)
 	flare_ = move_toward(flare_, 0.0, dt * 4.0)
-	head_ = lerpf(head_, 0.0, minf(1.0, dt * 5.0))
+	if k == 0:
+		head_ = lerpf(head_, _vr_cabeca(pre + t), minf(1.0, dt * 8.0))   # a cabeça vai na frente da virada
+	else:
+		head_ = lerpf(head_, 0.0, minf(1.0, dt * 5.0))
 	if k <= 1:
 		pos.y = maxf(pos.y, float(_vr.chao) - _feet_y() * ESC)   # o pé nunca entra no chão (empurrando)
 	global_position = pos
 	if not bool(_vr.grito) and float(_vr.tt) >= float(_vr.t_grito):
 		_vr.grito = true
 		_play("grito", 0.96)
+
+## antes do pulo: um pulinho no lugar (~7 cm) já virando; as asas dão uma abertinha para equilibrar, o corpo inclina
+## para o lado da virada e a cabeça vai na frente. A virada continua no pulo e acaba antes de as asas abrirem
+func _vr_pulinho(dt: float, pre: float) -> void:
+	var pt := float(_vr.pt) + dt
+	_vr.pt = pt
+	_vr.tt = float(_vr.tt) + dt
+	var u := clampf(pt / pre, 0.0, 1.0)
+	var b := sin(PI * u)
+	st = St.TAKEOFF
+	yaw_ = _vr_vira(pt)
+	fold_ = 1.0 - 0.12 * b
+	amp = move_toward(amp, 0.0, dt * 4.0)
+	leg_ = LEG_UP - 0.3 * b
+	pitch_ = lerpf(pitch_, 0.06 * b, minf(1.0, dt * 8.0))
+	roll_ = 0.12 * b * signf(float(_vr.dvira))
+	flare_ = move_toward(flare_, 0.0, dt * 4.0)
+	head_ = lerpf(head_, _vr_cabeca(pt), minf(1.0, dt * 8.0))
+	vel = Vector3.ZERO
+	var pos: Vector3 = ((_vr.seg as Array)[0].p0 as Vector3) + Vector3.UP * (0.07 * b * b)
+	pos.y = maxf(pos.y, float(_vr.chao) - _feet_y() * ESC)
+	global_position = pos
+	if pt >= pre:
+		_vr.t = pt - pre               # (o resto deste quadro já conta no pulo)
+		_play("decolar")
+
+## a virada da decolagem (do pulinho até o fim do pulo, macia): yaw no tempo `tau` desde o começo do Voo Real
+func _vr_vira(tau: float) -> float:
+	var T := float(_vr.get("pre", 0.0)) + float((_vr.seg as Array)[0].T)
+	return float(_vr.yaw0) + float(_vr.get("dvira", 0.0)) * smoothstep(0.0, T, tau)
+
+## a cabeça um pouco na frente da virada (o quanto ainda falta virar), voltando ao meio no fim
+func _vr_cabeca(tau: float) -> float:
+	var T := float(_vr.get("pre", 0.0)) + float((_vr.seg as Array)[0].T)
+	return clampf(float(_vr.get("dvira", 0.0)) * (1.0 - smoothstep(0.0, T, tau)) * 0.4, -0.7, 0.7)
 
 ## acabou a volta: o pouso de sempre até o lugar (que pode ter mudado no caminho), virada para `olhar`
 func _vr_pousar(d: Node3D, resto: float) -> void:
