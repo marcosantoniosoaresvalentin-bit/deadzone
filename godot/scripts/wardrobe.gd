@@ -1107,21 +1107,9 @@ func _pet_show(on: bool) -> void:
 		return
 	_eagle = load("res://scripts/eagle.gd").new()
 	show.stage.add_child(_eagle)
-	_eagle.visible = true
-	_eagle.set_process(false)
+	# pousada parada no chão do lado do personagem, olhando em volta e fazendo os gestos (eagle.gd vitrine)
 	var E = _eagle
-	E.mat.set_shader_parameter("fold", 1.0)
-	E.mat.set_shader_parameter("leg", E.LEG_UP)
-	E.body.rotation.x = E.STAND
-	_eagle.position = Vector3(0.75, -E._feet_y(E.STAND, E.LEG_UP) * 0.8, 0.35)
-	_eagle.rotation.y = 2.4
-	_eagle.scale = Vector3.ONE * 0.8
-	var tw := _eagle.create_tween().set_loops()
-	var prev := 0.0
-	for a in [0.7, -0.4, 0.2, -0.9, 0.0]:
-		tw.tween_method(func(v): E.mat.set_shader_parameter("head", v), prev, a, 0.25)
-		tw.tween_interval(randf_range(1.0, 2.2))
-		prev = a
+	E.vitrine(Vector3(0.75, 0.0, 0.35), 2.4, 0.8)
 
 ## uma skin temporária venceu com a tela aberta: some da lista e o veículo volta para a pintura original
 ## (na vitrine e no cenário do lobby)

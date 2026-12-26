@@ -47,14 +47,14 @@ func _pousada(d: Node3D) -> void:
 	vel = Vector3.ZERO
 	_path = {}
 	_head_t = randf_range(0.5, 2.0)
-	_ruffle_t = randf_range(5.0, 14.0)
-	global_position = _lugar(d) + Vector3(0, -_feet_y(STAND, LEG_UP) * ESC, 0)
+	_g_next = randf_range(3.0, 9.0)
+	global_position = _lugar(d) + Vector3(0, -_pes_pousada * ESC, 0)
 	visible = true
 
 ## chega voando: sai lá do alto, atrás e do lado de fora da tela, plana até o dono, freia batendo as asas e pousa
 func _chegada(d: Node3D) -> void:
 	var g := _lugar(d)
-	var p1 := g + Vector3(0, -_feet_y(STAND, LEG_UP) * ESC, 0)
+	var p1 := g + Vector3(0, -_pes_pousada * ESC, 0)
 	# vem do alto e do lado dela (fora da tela), passando na frente dos parceiros que ficam atrás
 	var lado := 1.0 if off.x >= 0.0 else -1.0
 	var p0 := g + Vector3(5.0 * lado, 6.0, -3.0)
@@ -77,15 +77,14 @@ func _chegada(d: Node3D) -> void:
 ## o lugar mudou com ela pousada: um pulo curto, batendo as asas, até o lugar novo (a mesma curva do pouso)
 func _pulo(g: Vector3) -> void:
 	var p0 := global_position
-	var p1 := g + Vector3(0, -_feet_y(STAND, LEG_UP) * ESC, 0)
+	var p1 := g + Vector3(0, -_pes_pousada * ESC, 0)
 	var h := Vector3(p1.x - p0.x, 0.0, p1.z - p0.z)
 	var dist := h.length()
 	var dir := h / maxf(dist, 0.001)
 	var T := clampf(0.45 + dist * 0.25, 0.55, 1.4)
 	vel = Vector3(0, 2.6 + dist * 0.6, 0) + dir * minf(dist / T, 4.0)
-	fold_ = 0.0
 	amp = 0.7
-	_path = {"p0": p0, "v0": vel, "p1": p1, "v1": dir * 0.6 + Vector3(0, -1.2, 0), "T": T, "t": 0.0, "land": true, "yaw": olhar, "snd": false}
+	_path = {"p0": p0, "v0": vel, "p1": p1, "v1": dir * 0.6 + Vector3(0, -1.2, 0), "T": T, "t": 0.0, "land": true, "yaw": olhar, "snd": false, "hop": true}
 	st = St.LAND
 
 func _process(dt: float) -> void:
@@ -123,7 +122,7 @@ func _process(dt: float) -> void:
 		else:
 			_perch(dt, op)
 			# os pés ficam no chão enquanto o corpo se ajeita (logo depois do pouso o corpo ainda está inclinado)
-			var y := lerpf(global_position.y, p.y - _feet_y(pitch_, leg_) * ESC, minf(1.0, dt * 10.0))
+			var y := lerpf(global_position.y, p.y - _feet_y() * ESC, minf(1.0, dt * 10.0))
 			global_position = Vector3(p.x, y, p.z)
 	else:
 		_pousada(d)                    # (decolar/voar não existe no saguão)

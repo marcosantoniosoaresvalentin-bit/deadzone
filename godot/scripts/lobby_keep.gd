@@ -18,7 +18,7 @@ const FILES := ["res://assets/ui/load1.jpg", "res://assets/ui/load0.jpg", "res:/
 	"res://scripts/ranks_screen.gd", "res://scripts/shop.gd", "res://scripts/recarga.gd", "res://scripts/wardrobe.gd",
 	"res://scripts/showroom.gd", "res://scripts/armas_screen.gd", "res://scripts/char_select.gd", "res://scripts/profile_screen.gd",
 	"res://scripts/settings_screen.gd", "res://scripts/mode_select.gd", "res://scripts/friends_screen.gd",
-	"res://scripts/eagle.gd", "res://scripts/aguia_pousada.gd", "res://scripts/autopick.gd", "res://scripts/presentes_screen.gd", "res://scripts/premio.gd",
+	"res://scripts/eagle.gd", "res://scripts/aguia_pousada.gd", "res://scripts/aguia_rig.gd", "res://scripts/autopick.gd", "res://scripts/presentes_screen.gd", "res://scripts/premio.gd",
 	"res://scripts/caixa_tela.gd", "res://scripts/caixa3d.gd", "res://scripts/caixas.gd", "res://scripts/rank_temporada.gd",
 	"res://scripts/mochila_editor.gd", "res://scripts/chaveiros.gd", "res://scripts/chav_fis.gd",
 	"res://scripts/entradas.gd", "res://scripts/entrada_tele.gd", "res://assets/entradas/teleporte.png",
@@ -37,6 +37,7 @@ const ICONES := "res://assets/outfit"
 const CHAV := "res://assets/chaveiros"
 const EXT := ["png", "jpg", "jpeg", "svg", "webp", "gd"]
 const JUNTOS := 3              # carregando ao mesmo tempo
+static var _aguia_ok := false
 
 static var keep := {}          # caminho -> recurso (segura na memória)
 static var _list := PackedStringArray()
@@ -70,6 +71,9 @@ static func paths() -> PackedStringArray:
 static func step() -> void:
 	var ps := paths()
 	if _next >= ps.size() and _flying.is_empty():
+		# tudo carregado: assa um clipe da águia por vez (aguia_rig.gd), para ela nunca engasgar na primeira vez
+		if not _aguia_ok:
+			_aguia_ok = preload("res://scripts/aguia_rig.gd").preparar()
 		return
 	var i := 0
 	while i < _flying.size():

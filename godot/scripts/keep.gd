@@ -27,7 +27,7 @@ const FILES := ["res://assets/ui/moeda_dz.png", "res://assets/items/remedio_fras
 	"res://assets/items/mochila1.res", "res://assets/items/mochila2.res", "res://assets/items/mochila3.res",
 	# skins de mochila (mochila.gd): shaders e texturas, para pegar a mochila no chão sem engasgo
 	"res://assets/items/mochila_",
-	"res://assets/pet/aguia.glb", "res://assets/pet/aguia.gdshader", "res://assets/pet/aguia_aguia_0.jpg",
+	"res://assets/pet/aguia_rig.glb", "res://assets/pet/aguia_pele.gdshader", "res://assets/pet/aguia_aguia_0.jpg",
 	"res://assets/pet/aguia_aguia_1.jpg", "res://assets/pet/aguia_aguia_2.jpg", "res://assets/vehicles/canopy.gdshader",
 	"res://assets/vehicles/skins/chute_",
 	# avião (drop.gd): o airdrop usa o mesmo modelo do avião do começo, que já foi solto quando a caixa chega

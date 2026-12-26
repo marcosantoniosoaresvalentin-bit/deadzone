@@ -7,13 +7,19 @@
 ##  - o dono volta a andar: ela pula, bate as asas forte e sobe de novo;
 ##  - reconhecimento (recon): decola (se estiver pousada), sobe uns 32 m e acompanha o dono lá de cima
 ##    por 10 s, depois desce e volta ao normal.
-## O modelo é uma pose só; as asas, as pernas e a cabeça mexem pelo shader (assets/pet/aguia.gdshader).
+## O modelo tem esqueleto (assets/pet/aguia_rig.glb, 24 ossos) e as animações são clipes feitos no kit da águia
+## (assets/pet/aguia_anim.json): bater e planar, freada do pouso, pernas recolhidas/esticadas, curva, planeio alto do
+## reconhecimento, e pousada com respiração e gestos (sacudir as penas, espreguiçar, inclinar a cabeça, rabo, passo,
+## ajeitar as asas). aguia_rig.gd mistura tudo a partir do estado daqui (amp, fase, fold, pernas, freada, curva, olhar).
 extends Node3D
 
+const RIG := preload("res://scripts/aguia_rig.gd")
 const S := 2.0                 # escala do modelo: envergadura ~2 m, como uma águia de verdade
-const STAND := 0.45            # corpo inclinado quando pousada (rad)
-const TUCK := -1.05            # pernas recolhidas no voo
-const LEG_UP := -STAND - 0.4   # pousada: pernas retas para baixo (no modelo elas vêm um pouco para a frente)
+const STAND := 0.0             # corpo inclinado quando pousada (rad): a postura em pé vem do clipe "perch"
+const TUCK := 0.0              # pernas recolhidas no voo (nível das pernas: 0 recolhidas, 1 esticadas, 2 em pé)
+const LEG_UP := 2.0            # pousada: em pé
+## gestos da pousada e o peso de cada um no sorteio
+const GESTOS := {"tilt": 3.0, "tail": 2.0, "shrug": 2.0, "step": 1.3, "shake": 1.0, "stretch": 1.0}
 const RECON_TIME := 10.0
 const RECON_H := 32.0
 enum St { HIDDEN, FLY, LAND, PERCH, TAKEOFF, RECON }
@@ -25,6 +31,19 @@ var vel := Vector3.ZERO
 var body: Node3D
 var mesh: MeshInstance3D
 var mat: ShaderMaterial
+var sk: Skeleton3D
+var rig: RefCounted            # aguia_rig.gd
+var _pes_pousada := 0.0        # pés abaixo do centro, em pé (já na escala S)
+var flare_ := 0.0              # freada do pouso (0..1)
+var _t := 0.0                  # relógio dos clipes em laço
+var _g := ""                   # gesto tocando
+var _g_t := 0.0
+var _g_dur := 0.0
+var _g_esp := false            # gesto espelhado (lado direito)
+var _g_ult := ""
+var _g_next := 6.0
+var _vit := false              # vitrine (perfil/vestuário): só pousada, sem dono
+var _vit_chao := 0.0
 var yaw_ := 0.0
 var pitch_ := 0.0
 var roll_ := 0.0
@@ -35,8 +54,6 @@ var leg_ := TUCK
 var head_ := 0.0
 var _head_to := 0.0
 var _head_t := 0.0
-var _ruffle_t := 9.0
-var _ruffle := 0.0
 var _beat := true
 var _beat_t := 0.0
 var _o_pos := Vector3.INF
@@ -50,7 +67,6 @@ var _top := 0.0                # chão/telhado embaixo do lugar onde ela quer vo
 var _floor_here := -1e9        # chão embaixo dela
 var _sfx: AudioStreamPlayer3D
 var _wing: AudioStreamPlayer3D
-var _last_sin := 0.0
 var _orbit := 0.0
 var _recon_cry := false
 var _visible := true
@@ -58,31 +74,36 @@ var _visible := true
 func _ready() -> void:
 	body = Node3D.new()
 	add_child(body)
-	var sc: Node = load("res://assets/pet/aguia.glb").instantiate()
-	var src_mi: MeshInstance3D = _find_mesh(sc)
-	mesh = MeshInstance3D.new()
-	mesh.mesh = src_mi.mesh if src_mi else null
-	sc.free()
+	var sc: Node3D = load("res://assets/pet/aguia_rig.glb").instantiate()
+	sc.rotation.y = PI * 0.5              # bico do modelo (+X) para a frente do nó (-Z)
+	sc.scale = Vector3.ONE * S
+	body.add_child(sc)
+	sk = _find(sc, "Skeleton3D")
+	mesh = _find(sc, "MeshInstance3D")
 	mat = ShaderMaterial.new()
-	mat.shader = load("res://assets/pet/aguia.gdshader")
+	mat.shader = load("res://assets/pet/aguia_pele.gdshader")
 	mat.set_shader_parameter("tex_albedo", load("res://assets/pet/aguia_aguia_0.jpg"))
 	mat.set_shader_parameter("tex_orm", load("res://assets/pet/aguia_aguia_1.jpg"))
 	mat.set_shader_parameter("tex_normal", load("res://assets/pet/aguia_aguia_2.jpg"))
-	mesh.material_override = mat
-	mesh.rotation.y = PI * 0.5            # bico do modelo (+X) para a frente do nó (-Z)
-	mesh.scale = Vector3.ONE * S
-	mesh.extra_cull_margin = 1.0          # o shader mexe as asas para fora da caixa do modelo
-	body.add_child(mesh)
+	if mesh:
+		mesh.material_override = mat
+		mesh.extra_cull_margin = 0.5      # asas abertas e pernas esticadas saem um pouco da caixa do modelo
+	rig = RIG.new()
+	if sk == null or not rig.setup(sk):
+		rig = null
+	if rig:
+		rig.update({"fold": 1.0, "legs": LEG_UP, "t": 0.0})
+		_pes_pousada = _feet_y()
 	_sfx = _player3d(-2.0, 30.0)
 	_wing = _player3d(-9.0, 8.0)
 	_wing.stream = load("res://assets/sfx/pet/asa.ogg")
 	visible = false
 
-func _find_mesh(n: Node) -> MeshInstance3D:
-	if n is MeshInstance3D:
+func _find(n: Node, cls: String) -> Node:
+	if n.is_class(cls):
 		return n
 	for c in n.get_children():
-		var r := _find_mesh(c)
+		var r := _find(c, cls)
 		if r:
 			return r
 	return null
@@ -259,6 +280,7 @@ func _fly(dt: float, op: Vector3) -> void:
 	amp = move_toward(amp, a_to, dt * 2.5)
 	fold_ = move_toward(fold_, 0.0, dt * 3.0)
 	leg_ = move_toward(leg_, TUCK, dt * 2.0)
+	flare_ = move_toward(flare_, 0.0, dt * 3.0)
 	head_ = lerpf(head_, 0.0, minf(1.0, dt * 3.0))
 	# dono parado: desce para pousar do lado dele
 	if not recon and _still > 1.0:
@@ -275,7 +297,7 @@ func _orient(dt: float, old: Vector3, k: float) -> void:
 	var rate := turn * 3.5
 	var p_to := clampf(atan2(vel.y, maxf(h.length(), 2.0)) * 0.6, -0.45, 0.4)
 	pitch_ = lerpf(pitch_, p_to * k, minf(1.0, dt * 3.0))
-	var r_to := clampf(-rate * h.length() * 0.05, -0.75, 0.75)
+	var r_to := clampf(rate * h.length() * 0.05, -0.75, 0.75)    # >0: curva para a esquerda, asa esquerda baixa
 	roll_ = lerpf(roll_, r_to * k, minf(1.0, dt * 3.0))
 
 ## lugar para pousar do lado do dono: chão livre (com céu aberto em cima) ou o telhado em cima dele
@@ -308,7 +330,7 @@ func _land(op: Vector3) -> void:
 	var face := (f + (g - op).normalized() * 0.6)
 	face.y = 0.0
 	var end_yaw := atan2(-face.x, -face.z)
-	var p1 := g + Vector3(0, -_feet_y(STAND, LEG_UP), 0)
+	var p1 := g + Vector3(0, -_pes_pousada, 0)
 	var dist := global_position.distance_to(p1)
 	var T := clampf(dist / 6.5, 1.4, 3.6)
 	var v1 := Vector3(-sin(end_yaw), 0, -cos(end_yaw)) * 0.8 + Vector3(0, -0.4, 0)
@@ -351,8 +373,12 @@ func _follow_path(dt: float, op: Vector3) -> void:
 		pitch_ = lerpf(pitch_, 0.85, flare * minf(1.0, dt * 6.0))
 		roll_ = lerpf(roll_, 0.0, flare)
 		amp = move_toward(amp, 0.3 + flare * 0.75, dt * 3.0)
-		leg_ = lerpf(TUCK, -STAND * 0.2, smoothstep(0.45, 0.85, u))
-		fold_ = 0.0
+		flare_ = flare
+		if bool(P.get("hop", false)):
+			leg_ = lerpf(LEG_UP, 1.0, sin(PI * u))          # pulinho no saguão: as pernas só esticam e voltam
+		else:
+			leg_ = smoothstep(0.45, 0.85, u)                 # recolhidas -> esticadas para a frente
+		fold_ = move_toward(fold_, 0.0, dt * 6.0)
 		if not bool(P.snd) and float(P.t) > T - 0.62:
 			P.snd = true
 			_play("pousar")
@@ -364,63 +390,114 @@ func _follow_path(dt: float, op: Vector3) -> void:
 			st = St.PERCH
 			vel = Vector3.ZERO
 			_head_t = 0.8
-			_ruffle_t = randf_range(7.0, 14.0)
+			_g_next = randf_range(4.0, 8.0)
+			_gesto("settle")                                 # chegou: ajeita as asas no lugar
 	else:
 		# decolagem: pula, abre as asas e bate forte subindo; as pernas recolhem
 		_orient(dt, old, 1.0)
 		pitch_ = lerpf(STAND, 0.25, smoothstep(0.0, 0.6, u))
-		fold_ = move_toward(fold_, 0.0, dt * 7.0)
+		fold_ = move_toward(fold_, 0.0, dt * 5.0)
 		amp = move_toward(amp, 1.0, dt * 8.0)
-		leg_ = lerpf(LEG_UP, TUCK, smoothstep(0.1, 0.8, u))
+		flare_ = 0.0
+		leg_ = LEG_UP * (1.0 - smoothstep(0.1, 0.8, u))     # em pé -> empurra o chão -> recolhidas
 		if u >= 1.0:
 			st = St.RECON if recon_t > 0.0 else St.FLY
 			_beat = true
 			_beat_t = 1.2
 
-## pousada: asas dobradas, em pé, olhando em volta
+## pousada: asas dobradas, em pé, olhando em volta; de vez em quando um gesto
 func _perch(dt: float, op: Vector3) -> void:
-	amp = move_toward(amp, 0.0, dt * 4.0)
-	fold_ = move_toward(fold_, 1.0 - _ruffle * 0.35, dt * 2.2)
-	pitch_ = lerpf(pitch_, STAND, minf(1.0, dt * 5.0))
-	roll_ = lerpf(roll_, 0.0, minf(1.0, dt * 5.0))
-	leg_ = lerpf(leg_, LEG_UP, minf(1.0, dt * 6.0))
-	_head_t -= dt
-	if _head_t <= 0.0:
-		_head_t = randf_range(1.2, 3.6)
-		_head_to = randf_range(-1.0, 1.0)
-		# às vezes olha para o dono
-		if randf() < 0.4:
-			var to := op - global_position
-			_head_to = clampf(wrapf(atan2(-to.x, -to.z) - yaw_, -PI, PI), -1.1, 1.1)
-	head_ = lerpf(head_, _head_to, minf(1.0, dt * 7.0))
-	# ajeita as penas: abre um pouco as asas e fecha
-	_ruffle_t -= dt
-	if _ruffle_t <= 0.0:
-		_ruffle = 1.0
-		_ruffle_t = randf_range(9.0, 18.0)
-	_ruffle = move_toward(_ruffle, 0.0, dt * 1.6)
-	# fica de pé no chão (o corpo inclina, os pés ficam no lugar)
+	_pousada_tick(dt, op)
+	# fica de pé no chão (o corpo se ajeita, os pés ficam no lugar)
 	var p := global_position
-	p.y = lerpf(p.y, _path.get("g", p).y - _feet_y(pitch_, leg_), minf(1.0, dt * 10.0)) if _path.has("g") else p.y
+	p.y = lerpf(p.y, _path.get("g", p).y - _feet_y(), minf(1.0, dt * 10.0)) if _path.has("g") else p.y
 	global_position = p
 	if recon_t > 0.0 or op.distance_to(_land_at) > 2.0 or Vector2(_o_vel.x, _o_vel.z).length() > 1.8:
 		_takeoff()
 
-## altura dos pés abaixo do centro do corpo (corpo inclinado `pitch`, pernas giradas `lg`)
-func _feet_y(pitch: float, lg: float) -> float:
-	var H := Vector2(0.04, -0.11)
-	var F := Vector2(0.09, -0.229) - H
-	var c := cos(lg)
-	var s := sin(lg)
-	var f := H + Vector2(F.x * c - F.y * s, F.x * s + F.y * c)
-	return (f.x * sin(pitch) + f.y * cos(pitch)) * S
+## o que a pousada faz em qualquer lugar (partida, saguão, vitrine): asas fecham, corpo em pé, olhar e gestos.
+## alvo: para onde às vezes olha (o dono); INF = ninguém
+func _pousada_tick(dt: float, alvo: Vector3) -> void:
+	amp = move_toward(amp, 0.0, dt * 4.0)
+	fold_ = move_toward(fold_, 1.0, dt * 2.2)
+	pitch_ = move_toward(pitch_, STAND, dt * 1.9)        # a freada vinha inclinada: endireita junto com as asas
+	roll_ = lerpf(roll_, 0.0, minf(1.0, dt * 5.0))
+	leg_ = move_toward(leg_, LEG_UP, dt * 4.0)
+	flare_ = move_toward(flare_, 0.0, dt * 4.0)
+	# olhar: vira rápido e segura (como as aves de rapina), às vezes para o dono
+	_head_t -= dt
+	if _head_t <= 0.0:
+		_head_t = randf_range(1.0, 3.8)
+		var lado := -1.0 if _head_to > 0.0 else 1.0
+		_head_to = clampf(_head_to * 0.3 + lado * randf_range(0.35, 1.25), -1.3, 1.3) if randf() < 0.75 else randf_range(-0.3, 0.3)
+		if alvo != Vector3.INF and randf() < 0.35:
+			var to := alvo - global_position
+			_head_to = clampf(wrapf(atan2(-to.x, -to.z) - yaw_, -PI, PI), -1.2, 1.2)
+	head_ = lerpf(head_, _head_to, minf(1.0, dt * 9.0))
+	# gestos
+	if _g == "" and fold_ > 0.97 and leg_ > 1.95:
+		_g_next -= dt
+		if _g_next <= 0.0:
+			_g_next = randf_range(5.0, 11.0)
+			var tot := 0.0
+			var opc := []
+			for k in GESTOS:
+				if k != _g_ult and RIG.duracao(k) > 0.0:
+					opc.append(k)
+					tot += float(GESTOS[k])
+			var r := randf() * tot
+			for k in opc:
+				r -= float(GESTOS[k])
+				if r <= 0.0:
+					_gesto(k)
+					break
 
-## último valor mandado de cada parâmetro do shader (flap, flap2, fold, leg, head): o mesmo valor não vai de novo
-var _ult: Array[float] = [NAN, NAN, NAN, NAN, NAN]
-func _sp(i: int, k: StringName, v: float) -> void:
-	if _ult[i] != v:
-		_ult[i] = v
-		mat.set_shader_parameter(k, v)
+func _gesto(nm: String) -> void:
+	if rig == null:
+		return
+	var d: float = RIG.duracao(nm)
+	if d <= 0.0:
+		return
+	_g = nm
+	_g_t = 0.0
+	_g_dur = d
+	_g_esp = (nm == "stretch" or nm == "step") and randf() < 0.5
+	_g_ult = nm
+
+## altura dos pés (ponta dos dedos mais baixa) em relação ao centro do nó, agora, sem a escala do nó
+func _feet_y() -> float:
+	if rig == null:
+		return -0.45
+	var y := INF
+	var bb := body.basis
+	for k in 2:
+		var p: Vector3 = rig.pe(k)
+		var q := bb * (Vector3(p.z, p.y, -p.x) * S)   # modelo -> nó: o modelo está girado 90° (bico para -Z)
+		y = minf(y, q.y)
+	return y
+
+## vitrine do perfil e do vestuário: pousada parada num lugar (pos = no chão), olhando em volta e fazendo gestos
+func vitrine(pos: Vector3, olhar_yaw: float, esc: float) -> void:
+	_vit = true
+	_vit_chao = pos.y
+	scale = Vector3.ONE * esc
+	st = St.PERCH
+	amp = 0.0
+	fold_ = 1.0
+	leg_ = LEG_UP
+	pitch_ = STAND
+	roll_ = 0.0
+	yaw_ = olhar_yaw
+	_head_t = randf_range(0.4, 1.2)
+	_g_next = randf_range(2.0, 4.0)
+	visible = true
+	position = Vector3(pos.x, pos.y - _pes_pousada * esc, pos.z)
+	_animate(0.0)
+
+func _vitrine(dt: float) -> void:
+	_pousada_tick(dt, Vector3.INF)
+	position.y = lerpf(position.y, _vit_chao - _feet_y() * scale.y, minf(1.0, dt * 10.0))
+	_animate(dt)
 
 func _animate(dt: float) -> void:
 	# (parada ou pousada nada muda: sem reescrever a mesma rotação)
@@ -432,27 +509,35 @@ func _animate(dt: float) -> void:
 		rotation = ry
 	var cam := get_viewport().get_camera_3d()
 	var far := cam != null and cam.global_position.distance_to(global_position) > 220.0
-	mesh.visible = not far
-	if far:
+	if mesh:
+		mesh.visible = not far
+	if far or rig == null:
 		return
-	# batida: desce rápido e sobe mais devagar; a ponta da asa vem atrás do ombro
+	# batida (fase 0..1; 0 = asas no alto, começo da descida): mais rápida quanto mais força
 	var freq := 2.4 + amp * 1.6
-	phase = fmod(phase + dt * freq * TAU, TAU)
-	var s := sin(phase + 0.35 * sin(phase))
-	var base := 0.14 * (1.0 - fold_)
-	_sp(0, &"flap", base + amp * 0.85 * s)
-	_sp(1, &"flap2", amp * 0.55 * sin(phase - 0.9) + 0.05 * (1.0 - fold_))
-	_sp(2, &"fold", fold_)
-	_sp(3, &"leg", leg_)
-	_sp(4, &"head", head_)
+	var ph0 := phase
+	phase = fposmod(phase + dt * freq, 1.0)
+	_t += dt
+	var gn := ""
+	if _g != "":
+		_g_t += dt
+		if _g_t >= _g_dur:
+			_g = ""
+		else:
+			gn = _g
+	rig.update({"amp": amp, "phase": phase, "fold": fold_, "legs": leg_, "flare": flare_, "bank": roll_ if fold_ < 1.0 else 0.0,
+		"head_yaw": head_, "t": _t, "recon": st == St.RECON, "takeoff": st == St.TAKEOFF,
+		"gesto": gn, "tg": _g_t, "espelho": _g_esp})
 	# barulho das asas a cada batida forte (no alto da batida, quando começa a descer)
-	if _last_sin < 0.97 and s >= 0.97 and amp > 0.55 and st != St.TAKEOFF and not (st == St.LAND and _path.get("snd", false)):
+	if phase < ph0 and amp > 0.55 and st != St.TAKEOFF and not (st == St.LAND and _path.get("snd", false)):
 		_wing.pitch_scale = randf_range(0.92, 1.08)
 		_wing.volume_db = -14.0 + amp * 6.0
 		_wing.play()
-	_last_sin = s
 
 func _process(dt: float) -> void:
 	var t0 := Time.get_ticks_usec()
-	_process_dz(dt)
+	if _vit:
+		_vitrine(dt)
+	else:
+		_process_dz(dt)
 	preload("res://scripts/perf.gd").add("aguia", t0)

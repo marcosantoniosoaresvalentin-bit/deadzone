@@ -861,21 +861,9 @@ func _pet_show(on: bool) -> void:
 		return
 	_eagle = load("res://scripts/eagle.gd").new()
 	lobby.add_child(_eagle)
-	_eagle.visible = true
-	_eagle.set_process(false)
+	# pousada parada no chão do lado do personagem, olhando em volta e fazendo os gestos (eagle.gd vitrine)
 	var E = _eagle
-	E.mat.set_shader_parameter("fold", 1.0)
-	E.mat.set_shader_parameter("leg", E.LEG_UP)
-	E.body.rotation.x = E.STAND
-	_eagle.position = Vector3(-0.8, -E._feet_y(E.STAND, E.LEG_UP) * 0.8, 0.3)    # do lado esquerdo (o painel fica à direita)
-	_eagle.rotation.y = -2.4
-	_eagle.scale = Vector3.ONE * 0.8
-	var tw := _eagle.create_tween().set_loops()
-	var prev := 0.0
-	for a in [0.7, -0.4, 0.2, -0.9, 0.0]:
-		tw.tween_method(func(v): E.mat.set_shader_parameter("head", v), prev, a, 0.25)
-		tw.tween_interval(randf_range(1.0, 2.2))
-		prev = a
+	E.vitrine(Vector3(-0.62, 0.0, 0.3), -2.4, 0.8)   # do lado esquerdo (o painel fica à direita), sem encostar na borda
 
 ## (saiu da tela por outro caminho: a águia do saguão volta)
 func _exit_tree() -> void:
