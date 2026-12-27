@@ -2540,5 +2540,20 @@
 	"Convidou você": "Đã mời bạn",
 	"De 3 a 16 caracteres. Cada clã tem um nome único.": "Từ 3 đến 16 ký tự. Tên clan không được trùng.",
 	"DISSOLVER CLÃ": "GIẢI TÁN CLAN",
-	"DISSOLVER": "GIẢI TÁN"
+	"DISSOLVER": "GIẢI TÁN",
+	"PRÊMIO DIÁRIO": "THƯỞNG HẰNG NGÀY",
+	"DIÁRIO": "HẰNG NGÀY",
+	"SEMANA %d": "TUẦN %d",
+	"DIA %d": "NGÀY %d",
+	"Entre todo dia e pegue o seu prêmio. A cada dia o prêmio fica melhor!": "Vào game mỗi ngày để nhận thưởng. Mỗi ngày phần thưởng lại tốt hơn!",
+	"CONECTANDO...": "ĐANG KẾT NỐI...",
+	"SEMANA COMPLETA!": "HOÀN THÀNH TUẦN!",
+	"VOLTE AMANHÃ": "QUAY LẠI VÀO NGÀY MAI",
+	"NOVA SEMANA EM %s": "TUẦN MỚI SAU %s",
+	"PRÓXIMO PRÊMIO EM %s": "PHẦN THƯỞNG TIẾP THEO SAU %s",
+	"É preciso estar conectado à internet para pegar o prêmio.": "Cần kết nối internet để nhận thưởng.",
+	"Faltou um dia? Sem problema: você continua de onde parou. Depois do dia 7, começa uma semana nova.": "Lỡ một ngày? Không sao: bạn tiếp tục từ chỗ đã dừng. Sau ngày 7, tuần mới bắt đầu.",
+	"PRÊMIO DA SEMANA": "PHẦN THƯỞNG TUẦN",
+	"AMANHÃ": "NGÀY MAI",
+	"POR %d DIAS": "TRONG %d NGÀY"
 }

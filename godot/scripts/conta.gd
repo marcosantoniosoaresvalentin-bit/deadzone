@@ -1782,10 +1782,19 @@ var _correio_ocupado := false
 var _visto_t := -1000.0
 var _visto_ocupado := false
 var _hora_dif := 0                # hora da nuvem - hora do celular (cabeçalho Date das respostas)
+var hora_nuvem := 0               # hora da nuvem na última resposta (0 = a nuvem ainda não respondeu)
+var hora_ms := 0                  # Time.get_ticks_msec() dessa resposta
 
 ## hora certa: a da nuvem depois da primeira resposta (mudar o relógio do celular não encurta banimento nem semana)
 func agora_real() -> int:
 	return int(Time.get_unix_time_from_system()) + _hora_dif
+
+## hora firme: a da última resposta da nuvem mais o tempo que passou desde ela pelo relógio interno do jogo (mudar o
+## relógio do celular com o jogo aberto não mexe nela); 0 = a nuvem ainda não respondeu (prêmio diário, diario.gd)
+func agora_firme() -> int:
+	if hora_nuvem <= 0:
+		return 0
+	return hora_nuvem + int((Time.get_ticks_msec() - hora_ms) / 1000)
 
 ## dia do Brasil (UTC-3) em número: 20261219
 static func dia_br(t: int) -> int:
@@ -2034,6 +2043,8 @@ func _hora_do(cab: PackedStringArray) -> void:
 		if t > 1600000000:
 			_hora_dif = t - int(Time.get_unix_time_from_system())
 			BAN.hora_dif = _hora_dif
+			hora_nuvem = t
+			hora_ms = Time.get_ticks_msec()
 		return
 
 ## pedido sem esperar a resposta

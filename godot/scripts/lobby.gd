@@ -44,6 +44,7 @@ var _entrada_fx: Node = null     # entrada tocando no meu personagem
 const PT := preload("res://scripts/pets.gd")
 const AGG := preload("res://scripts/aguia_gestos.gd")    # gestos da águia (a roda dela, tocando nela)
 const CLA := preload("res://scripts/cla.gd")             # CLÃ (dados e nuvem; a tela é scripts/cla_tela.gd)
+const DIARIO := preload("res://scripts/diario.gd")       # PRÊMIO DIÁRIO (calendário de 7 dias; tela diario_tela.gd)
 var _aguia: Node3D = null        # a águia equipada pousada do meu lado (aguia_pousada.gd)
 var _aguia_t := 0.0
 var aguia_some := false          # o perfil (profile_screen.gd) põe a dele do outro lado: a do saguão some enquanto ele está aberto
@@ -67,6 +68,7 @@ var chat: Control                # bate-papo da equipe (lobby_chat.gd)
 var invite: CanvasLayer          # tela de AMIGOS (friends_screen.gd)
 var _fr_badge: Panel
 var _gift_badge: Panel           # quantos presentes faltam resgatar (botão PRESENTE)
+var _diario_badge: Panel         # o prêmio diário de hoje está esperando (botão DIÁRIO)
 var _cla_badge: Panel            # pedidos, convites e chat do clã ainda não vistos (botão CLÃ)
 
 ## escolher a foto de perfil (8 fotos do personagem): salva, mostra no canto e avisa os amigos
@@ -741,6 +743,25 @@ func _ui() -> void:
 		["soldier", "PERSONAGEM", func(): _characters()], ["paw", "PET", func(): _inventory("pet")]]
 	for i in tabs.size():
 		_tile(Vector2(-4 * 112 - 14 + i * 112, -92), tabs[i][0], tabs[i][1], tabs[i][2])
+	# ---- PRÊMIO DIÁRIO: em cima do PET, com a bolinha vermelha quando o prêmio de hoje está esperando ----
+	var dt := _tile(Vector2(-126, -178), "calendario", "DIÁRIO", _diario)
+	_diario_badge = DZUI.panel(dt, Vector2(84, -9), Vector2(28, 26), Color("e53935"), 13, Color(1, 1, 1, 0.9))
+	_diario_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_diario_badge.pivot_offset = Vector2(14, 13)
+	var dl := DZUI.label(_diario_badge, "1", Vector2(0, 1), 15, Color.WHITE, false, true)
+	dl.size = Vector2(28, 24)
+	dl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	dl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var dtw := _diario_badge.create_tween().set_loops()
+	dtw.tween_property(_diario_badge, "scale", Vector2.ONE * 1.18, 0.45).set_trans(Tween.TRANS_SINE)
+	dtw.tween_property(_diario_badge, "scale", Vector2.ONE, 0.45).set_trans(Tween.TRANS_SINE)
+	_diario_badge.visible = false
+	# o dia vira à meia-noite com o saguão aberto: a bolinha aparece sozinha
+	var dtm := Timer.new()
+	dtm.wait_time = 30.0
+	dtm.autostart = true
+	dtm.timeout.connect(_diario_aviso)
+	ui.add_child(dtm)
 
 ## botão largo da esquerda: faixa inclinada, ícone num quadrado e o nome (o primeiro em destaque)
 func _side_btn(pos: Vector2, ic: String, text: String, hot: bool, cb: Callable, badge := false, som := "abrir") -> Panel:
@@ -774,7 +795,7 @@ func _side_btn(pos: Vector2, ic: String, text: String, hot: bool, cb: Callable, 
 	return b
 
 ## botão de baixo à direita: ícone grande em cima, nome embaixo, risco amarelo no alto
-func _tile(pos: Vector2, ic: String, text: String, cb: Callable) -> void:
+func _tile(pos: Vector2, ic: String, text: String, cb: Callable) -> Panel:
 	var b := Panel.new()
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(0.03, 0.04, 0.055, 0.8)
@@ -808,10 +829,12 @@ func _tile(pos: Vector2, ic: String, text: String, cb: Callable) -> void:
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	DZUI.cabe(l, 100)
 	DZUI.hit(b, cb, "abrir")
+	return b
 
 func _refresh() -> void:
 	var p: Dictionary = Game.profile
-	Presentes.checar()                        # boas-vindas e presente do dia (só entra o que ainda não veio)
+	Presentes.checar()                        # boas-vindas e cartão de troca de nome (só entra o que ainda não veio)
+	_diario_aviso()
 	RTS.checar()                              # a temporada virou: guarda o resultado e zera os pontos do ranking
 	_ranq_check()
 	if _gift_badge:
@@ -1405,13 +1428,43 @@ func _nuvem_tick(dt: float) -> void:
 		_nv_ic.modulate.a = 1.0
 	_nv_dot.visible = _nv_falta and not anda
 
-## saguão pronto: se a internet caiu numa partida e o jogo foi reiniciado, pergunta se continua
+## saguão pronto: se a internet caiu numa partida e o jogo foi reiniciado, pergunta se continua; senão, na primeira
+## entrada do dia com o prêmio diário esperando, abre o calendário
 func _ao_entrar() -> void:
 	if not is_inside_tree() or is_queued_for_deletion() or get_tree().current_scene != self:
 		return
 	var w := get_tree().root.get_node_or_null("VigiaInternet")
 	if w and w.get("ui") and w.ui.has_method("offer"):
 		w.ui.offer()
+		if bool(w.ui.get("_offered")):
+			return                        # a pergunta da partida vem primeiro; o DIÁRIO fica com a bolinha
+	_diario_auto()
+
+## PRÊMIO DIÁRIO em tela cheia (scripts/diario_tela.gd; regras e prêmios em scripts/diario.gd)
+func _diario() -> void:
+	var dt: CanvasLayer = load("res://scripts/diario_tela.gd").new()
+	dt.lobby = self
+	add_child(dt)
+
+## bolinha vermelha do botão DIÁRIO: o prêmio de hoje ainda não foi pego
+func _diario_aviso() -> void:
+	if _diario_badge and is_instance_valid(_diario_badge):
+		_diario_badge.visible = DIARIO.pode()
+
+## abre o calendário sozinho uma vez por dia (a primeira entrada no saguão com o prêmio esperando); nunca por cima
+## de outra tela cheia
+func _diario_auto() -> void:
+	if not DIARIO.pode() or Game.args().has("--semdiario"):
+		return
+	var hoje := DIARIO.hoje()
+	if int(Game.settings.get("diario_auto", 0)) == hoje:
+		return
+	for c in get_children():
+		if c is CanvasLayer and (c as CanvasLayer).layer >= 19 and (c as CanvasLayer).visible:
+			return
+	Game.settings["diario_auto"] = hoje
+	Game.save()
+	_diario()
 
 ## CLÃ em tela cheia (scripts/cla_tela.gd; dados, nuvem e regras em scripts/cla.gd)
 func _cla() -> void:
@@ -1444,7 +1497,7 @@ func _pass() -> void:
 	bp.lobby = self
 	add_child(bp)
 
-## PRESENTES em tela cheia (scripts/presentes_screen.gd): o que o jogo deu (boas-vindas, presente do dia...)
+## PRESENTES em tela cheia (scripts/presentes_screen.gd): o que o jogo deu (boas-vindas, cartão de troca de nome...)
 func _gift() -> void:
 	var ps: CanvasLayer = load("res://scripts/presentes_screen.gd").new()
 	ps.lobby = self

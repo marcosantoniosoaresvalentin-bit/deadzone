@@ -2540,5 +2540,20 @@
 	"Convidou você": "Mengundangmu",
 	"De 3 a 16 caracteres. Cada clã tem um nome único.": "3 sampai 16 karakter. Tiap klan punya nama unik.",
 	"DISSOLVER CLÃ": "BUBARKAN KLAN",
-	"DISSOLVER": "BUBARKAN"
+	"DISSOLVER": "BUBARKAN",
+	"PRÊMIO DIÁRIO": "HADIAH HARIAN",
+	"DIÁRIO": "HARIAN",
+	"SEMANA %d": "MINGGU %d",
+	"DIA %d": "HARI %d",
+	"Entre todo dia e pegue o seu prêmio. A cada dia o prêmio fica melhor!": "Masuk setiap hari dan ambil hadiahmu. Setiap hari hadiahnya makin bagus!",
+	"CONECTANDO...": "MENGHUBUNGKAN...",
+	"SEMANA COMPLETA!": "MINGGU SELESAI!",
+	"VOLTE AMANHÃ": "KEMBALI BESOK",
+	"NOVA SEMANA EM %s": "MINGGU BARU DALAM %s",
+	"PRÓXIMO PRÊMIO EM %s": "HADIAH BERIKUTNYA DALAM %s",
+	"É preciso estar conectado à internet para pegar o prêmio.": "Perlu koneksi internet untuk mengambil hadiah.",
+	"Faltou um dia? Sem problema: você continua de onde parou. Depois do dia 7, começa uma semana nova.": "Terlewat sehari? Tidak masalah: kamu lanjut dari hari terakhir. Setelah hari ke-7, minggu baru dimulai.",
+	"PRÊMIO DA SEMANA": "HADIAH MINGGU INI",
+	"AMANHÃ": "BESOK",
+	"POR %d DIAS": "SELAMA %d HARI"
 }

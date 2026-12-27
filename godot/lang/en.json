@@ -2540,5 +2540,20 @@
 	"Convidou você": "Invited you",
 	"De 3 a 16 caracteres. Cada clã tem um nome único.": "3 to 16 characters. Every clan name is unique.",
 	"DISSOLVER CLÃ": "DISBAND CLAN",
-	"DISSOLVER": "DISBAND"
+	"DISSOLVER": "DISBAND",
+	"PRÊMIO DIÁRIO": "DAILY REWARD",
+	"DIÁRIO": "DAILY",
+	"SEMANA %d": "WEEK %d",
+	"DIA %d": "DAY %d",
+	"Entre todo dia e pegue o seu prêmio. A cada dia o prêmio fica melhor!": "Log in every day and claim your reward. Each day the reward gets better!",
+	"CONECTANDO...": "CONNECTING...",
+	"SEMANA COMPLETA!": "WEEK COMPLETE!",
+	"VOLTE AMANHÃ": "COME BACK TOMORROW",
+	"NOVA SEMANA EM %s": "NEW WEEK IN %s",
+	"PRÓXIMO PRÊMIO EM %s": "NEXT REWARD IN %s",
+	"É preciso estar conectado à internet para pegar o prêmio.": "You need an internet connection to claim the reward.",
+	"Faltou um dia? Sem problema: você continua de onde parou. Depois do dia 7, começa uma semana nova.": "Missed a day? No problem: you pick up where you left off. After day 7, a new week begins.",
+	"PRÊMIO DA SEMANA": "PRIZE OF THE WEEK",
+	"AMANHÃ": "TOMORROW",
+	"POR %d DIAS": "FOR %d DAYS"
 }

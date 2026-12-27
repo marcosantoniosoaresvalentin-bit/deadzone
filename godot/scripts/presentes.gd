@@ -14,14 +14,14 @@
 ##    24 horas a partir daí.
 ##  - dar(): manda um presente. Os que só chegam uma vez por conta (boas-vindas) ficam anotados em
 ##    Game.profile["presentes_ids"], então não chegam de novo nem depois de a cartinha sair da lista.
-##  - checar() (o saguão chama): entrega as boas-vindas, o cartão de troca de nome e o presente do dia.
+##  - checar() (o saguão chama): entrega as boas-vindas e o cartão de troca de nome.
 ##    Boas-vindas: M4 LABAREDA por 28 dias, uma vez para toda conta (agradecimento e parabéns).
 ##    Cartão de troca de nome: uma vez para toda conta (as que já existiam também); resgatado, vale 10 dias.
-##    Presente do dia: +20 de dinheiro, uma cartinha por dia (a que não foi resgatada fica INDISPONÍVEL).
+##    O prêmio de todo dia não vem mais aqui: é o PRÊMIO DIÁRIO (calendário de 7 dias, diario.gd / diario_tela.gd,
+##    botão DIÁRIO do saguão). As cartinhas do antigo "presente do dia" (+20 de dinheiro, id "dia_...") saem da lista.
 ##  - Skin de arma temporária ganha aqui: Game.profile["gun_temp"] = {skin: até quando vale} (gun_skin.gd temp_until).
 ##    Ganhar de novo soma os dias no que falta.
-##  - PRESENTES tem só o que dá item: o presente ganho (ex.: M4 por N dias), o cartão de troca de nome e o presente
-##    do dia (dinheiro).
+##  - PRESENTES tem só o que dá item: o presente ganho (ex.: M4 por N dias) e o cartão de troca de nome.
 ##  - Cartinhas da EQUIPE (de_equipe; chegam do correio da nuvem, mandadas pelo app DZ Painel): mensagem, advertência,
 ##    resposta do suporte e ajuste de Moedas DZ ou dinheiro. NÃO ficam em PRESENTES: ficam em Game.profile["cartas"]
 ##    e aparecem na cartinha MENSAGENS do saguão (lobby_social.gd) e na tela CONTA BANIDA (banimento.gd); a carta
@@ -49,10 +49,6 @@ const BOAS_VINDAS := {"id": "boas_vindas", "de": "EQUIPE DEADZONE", "titulo": "B
 const CARTAO_NOME := {"id": "cartao_nome", "de": "EQUIPE DEADZONE", "titulo": "CARTÃO DE TROCA DE NOME",
 	"texto": "{nome}, este cartão é seu! Com ele você troca o nome da sua conta uma vez: resgate e use no Inventário, em OUTROS > CARTÕES. Depois de resgatado, ele vale por 10 dias.",
 	"item": {"tipo": "cartao", "id": "nome", "dias": 10}}
-
-const DO_DIA := {"de": "EQUIPE DEADZONE", "titulo": "PRESENTE DO DIA",
-	"texto": "Que bom ver você de novo, {nome}! Todo dia que você entra no jogo tem um presente esperando aqui. Volte amanhã para pegar o próximo.",
-	"item": {"tipo": "din", "n": 20}}
 
 const RAR_COL := {"comum": Color(0.62, 0.66, 0.7), "raro": Color(0.25, 0.6, 1.0), "epico": Color(0.68, 0.35, 1.0),
 	"lendario": Color(1.0, 0.62, 0.15)}
@@ -170,12 +166,7 @@ static func _podar() -> void:
 		ids.remove_at(0)
 
 # ---------------- o que chega sozinho ----------------
-## dia de hoje no celular ("2026-12-14")
-static func hoje() -> String:
-	return Time.get_date_string_from_system()
-
-## boas-vindas e cartão de troca de nome (só conta cadastrada: no celular não se joga sem conta) e o presente do dia;
-## devolve true se mudou
+## boas-vindas e cartão de troca de nome (só conta cadastrada: no celular não se joga sem conta); devolve true se mudou
 static func checar() -> bool:
 	var mudou := false
 	# os que já esperavam antes de existir o prazo: 24 horas a partir de agora
@@ -187,13 +178,12 @@ static func checar() -> bool:
 		mudou = true
 	if _tem_conta() and dar(CARTAO_NOME):
 		mudou = true
-	# presente do dia: o de hoje chega se ainda não veio (o de um dia que passou sem ser aberto fica INDISPONÍVEL)
-	var dia := hoje()
-	# quem pegou o presente diário antigo hoje (janela que existia antes) não ganha outro no mesmo dia
-	if String(Game.profile.get("gift_day", "")) != dia:
-		var d := DO_DIA.duplicate(true)
-		d["id"] = "dia_" + dia
-		if dar(d, false):
+	# o antigo "presente do dia" (+20 de dinheiro) virou o PRÊMIO DIÁRIO (diario.gd): as cartinhas dele saem da lista
+	var L := lista()
+	for i in range(L.size() - 1, -1, -1):
+		var g = L[i]
+		if g is Dictionary and String(g.get("id", "")).begins_with("dia_"):
+			L.remove_at(i)
 			mudou = true
 	if mudou:
 		Game.save()
@@ -225,8 +215,6 @@ static func pegar(id: String) -> Dictionary:
 		"cartao":
 			CT.add(String(it.get("id", "nome")), int(it.get("dias", 0)))
 	g["pego"] = TS.now()
-	if String(g.get("id", "")).begins_with("dia_"):
-		P["gift_day"] = hoje()
 	Game.save()
 	return it
 

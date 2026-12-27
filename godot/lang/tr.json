@@ -2540,5 +2540,20 @@
 	"Convidou você": "Seni davet etti",
 	"De 3 a 16 caracteres. Cada clã tem um nome único.": "3 ila 16 karakter. Her klanın adı benzersizdir.",
 	"DISSOLVER CLÃ": "KLANI DAĞIT",
-	"DISSOLVER": "DAĞIT"
+	"DISSOLVER": "DAĞIT",
+	"PRÊMIO DIÁRIO": "GÜNLÜK ÖDÜL",
+	"DIÁRIO": "GÜNLÜK",
+	"SEMANA %d": "HAFTA %d",
+	"DIA %d": "GÜN %d",
+	"Entre todo dia e pegue o seu prêmio. A cada dia o prêmio fica melhor!": "Her gün gir ve ödülünü al. Her gün ödül daha da iyileşir!",
+	"CONECTANDO...": "BAĞLANIYOR...",
+	"SEMANA COMPLETA!": "HAFTA TAMAMLANDI!",
+	"VOLTE AMANHÃ": "YARIN TEKRAR GEL",
+	"NOVA SEMANA EM %s": "YENİ HAFTAYA %s",
+	"PRÓXIMO PRÊMIO EM %s": "SONRAKİ ÖDÜLE %s",
+	"É preciso estar conectado à internet para pegar o prêmio.": "Ödülü almak için internet bağlantısı gerekir.",
+	"Faltou um dia? Sem problema: você continua de onde parou. Depois do dia 7, começa uma semana nova.": "Bir gün mü kaçırdın? Sorun değil: kaldığın yerden devam edersin. 7. günden sonra yeni hafta başlar.",
+	"PRÊMIO DA SEMANA": "HAFTANIN ÖDÜLÜ",
+	"AMANHÃ": "YARIN",
+	"POR %d DIAS": "%d GÜNLÜK"
 }

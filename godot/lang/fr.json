@@ -2540,5 +2540,20 @@
 	"Convidou você": "Vous a invité",
 	"De 3 a 16 caracteres. Cada clã tem um nome único.": "De 3 à 16 caractères. Chaque clan a un nom unique.",
 	"DISSOLVER CLÃ": "DISSOUDRE LE CLAN",
-	"DISSOLVER": "DISSOUDRE"
+	"DISSOLVER": "DISSOUDRE",
+	"PRÊMIO DIÁRIO": "RÉCOMPENSE DU JOUR",
+	"DIÁRIO": "QUOTIDIEN",
+	"SEMANA %d": "SEMAINE %d",
+	"DIA %d": "JOUR %d",
+	"Entre todo dia e pegue o seu prêmio. A cada dia o prêmio fica melhor!": "Connecte-toi chaque jour et récupère ta récompense. Chaque jour, elle est meilleure !",
+	"CONECTANDO...": "CONNEXION...",
+	"SEMANA COMPLETA!": "SEMAINE TERMINÉE !",
+	"VOLTE AMANHÃ": "REVIENS DEMAIN",
+	"NOVA SEMANA EM %s": "NOUVELLE SEMAINE DANS %s",
+	"PRÓXIMO PRÊMIO EM %s": "PROCHAINE RÉCOMPENSE DANS %s",
+	"É preciso estar conectado à internet para pegar o prêmio.": "Une connexion Internet est nécessaire pour récupérer la récompense.",
+	"Faltou um dia? Sem problema: você continua de onde parou. Depois do dia 7, começa uma semana nova.": "Un jour manqué ? Pas de souci : tu reprends là où tu t'es arrêté. Après le jour 7, une nouvelle semaine commence.",
+	"PRÊMIO DA SEMANA": "PRIX DE LA SEMAINE",
+	"AMANHÃ": "DEMAIN",
+	"POR %d DIAS": "POUR %d JOURS"
 }

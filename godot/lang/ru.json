@@ -2540,5 +2540,20 @@
 	"Convidou você": "Пригласил вас",
 	"De 3 a 16 caracteres. Cada clã tem um nome único.": "От 3 до 16 символов. Название должно быть уникальным.",
 	"DISSOLVER CLÃ": "РАСПУСТИТЬ КЛАН",
-	"DISSOLVER": "РАСПУСТИТЬ"
+	"DISSOLVER": "РАСПУСТИТЬ",
+	"PRÊMIO DIÁRIO": "ЕЖЕДНЕВНАЯ НАГРАДА",
+	"DIÁRIO": "ЕЖЕДНЕВНО",
+	"SEMANA %d": "НЕДЕЛЯ %d",
+	"DIA %d": "ДЕНЬ %d",
+	"Entre todo dia e pegue o seu prêmio. A cada dia o prêmio fica melhor!": "Заходи каждый день и забирай награду. С каждым днём она всё лучше!",
+	"CONECTANDO...": "ПОДКЛЮЧЕНИЕ...",
+	"SEMANA COMPLETA!": "НЕДЕЛЯ ПРОЙДЕНА!",
+	"VOLTE AMANHÃ": "ВОЗВРАЩАЙСЯ ЗАВТРА",
+	"NOVA SEMANA EM %s": "НОВАЯ НЕДЕЛЯ ЧЕРЕЗ %s",
+	"PRÓXIMO PRÊMIO EM %s": "СЛЕДУЮЩАЯ НАГРАДА ЧЕРЕЗ %s",
+	"É preciso estar conectado à internet para pegar o prêmio.": "Чтобы забрать награду, нужно подключение к интернету.",
+	"Faltou um dia? Sem problema: você continua de onde parou. Depois do dia 7, começa uma semana nova.": "Пропустил день? Не беда: продолжишь с того же места. После 7-го дня начинается новая неделя.",
+	"PRÊMIO DA SEMANA": "ПРИЗ НЕДЕЛИ",
+	"AMANHÃ": "ЗАВТРА",
+	"POR %d DIAS": "НА %d ДНЯ"
 }
