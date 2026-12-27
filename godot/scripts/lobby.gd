@@ -304,7 +304,9 @@ func _scene3d() -> void:
 	# sombra só do personagem: um mapa só (sem as 4 divisões) e curto — cada divisão desenhava a cena toda de novo
 	key.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	key.directional_shadow_max_distance = 6.0
-	key.shadow_opacity = 0.35                 # sombra no próprio corpo leve (o braço levantado não vira mancha na camiseta)
+	# sombra no próprio corpo bem leve: o chão do saguão é a mancha redonda (blob), então esta sombra só aparece no
+	# personagem, e mais forte o braço levantado virava uma mancha de camuflagem na camiseta
+	key.shadow_opacity = 0.15
 	add_child(key)
 	_key = key
 	# contorno frio de trás (o céu roxo da arte), sem sombra: só da Média para cima (graficos_mudou). Fraco, pouco
