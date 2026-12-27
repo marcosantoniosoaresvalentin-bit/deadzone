@@ -140,7 +140,12 @@ static func sortear(k: String) -> Array:
 		return [{"tipo": "din", "n": randi_range(int(b[1]), int(b[2])) / 10 * 10}]
 	if k.begins_with("m:"):
 		var p := k.split(":")
-		return [{"tipo": "din", "n": int(MS.BOX_REW[p[1]][int(p[2])])}]
+		var out_m := [{"tipo": "din", "n": int(MS.BOX_REW[p[1]][int(p[2])])}]
+		# caixa das 100 estrelas: também um Cartão DZ Comum (DZ ROYALE; quantidade na configuração, 0 = desligado)
+		var nc: int = load("res://scripts/dz_royale/dzr_config.gd").fonte("missao_100")
+		if int(p[2]) == MS.BOX_AT.size() - 1 and nc > 0:
+			out_m.append({"tipo": "dzc", "n": nc})
+		return out_m
 	if k.begins_with("rk"):
 		var n := int(k.substr(2))
 		var R: Dictionary = RANK.get(n, {})
@@ -187,6 +192,11 @@ static func entregar(it: Dictionary) -> void:
 			add(String(it.get("id", "comum")))
 		"arma":
 			ganhar_arma(String(it.get("id", "")), int(it.get("dias", 0)))
+		"dzc", "dzt":
+			# cartões do DZ ROYALE (dzr.gd); a caixa das missões é a única que dá
+			var n := clampi(int(it.get("n", 1)), 1, 50)
+			var c := n if String(it.get("tipo", "")) == "dzc" else 0
+			load("res://scripts/dz_royale/dzr.gd").ganhar_cartoes(c, n - c, "missao")
 
 ## skin de arma ganha: dias <= 0 = para sempre (como comprada); senão soma os dias ao tempo que ainda falta.
 ## Não equipa sozinha (a tela mostra EQUIPAR ou OK). Exclusiva de passe ("excl") não sai de caixa nem de presente

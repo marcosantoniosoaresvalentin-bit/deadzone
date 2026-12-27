@@ -35,7 +35,14 @@ const FILES := ["res://assets/ui/load1.jpg", "res://assets/ui/load0.jpg", "res:/
 	"res://assets/items/caixa/tampa_dentro.res", "res://assets/items/caixa/casca.gdshader", "res://assets/items/caixa/forro.gdshader",
 	"res://assets/items/lootbox_lootbox_1.jpg", "res://assets/items/lootbox_lootbox_0.jpg", "res://assets/sfx/ui/caixa_cai.ogg",
 	"res://assets/sfx/ui/caixa_bate.ogg", "res://assets/sfx/ui/caixa_trava.ogg", "res://assets/sfx/ui/caixa_abre.ogg",
-	"res://assets/sfx/ui/caixa_brilho.ogg"]
+	"res://assets/sfx/ui/caixa_brilho.ogg",
+	# DZ ROYALE (tela, abas, animações, palco 3D dos baús e as artes dos cartões)
+	"res://scripts/dz_royale/dzr_tela.gd", "res://scripts/dz_royale/dzr_estilo.gd", "res://scripts/dz_royale/dzr_aba_inicio.gd",
+	"res://scripts/dz_royale/dzr_aba_transformar.gd", "res://scripts/dz_royale/dzr_aba_bau.gd", "res://scripts/dz_royale/dzr_aba_cartoes.gd",
+	"res://scripts/dz_royale/dzr_aba_historico.gd", "res://scripts/dz_royale/dzr_aba_chances.gd", "res://scripts/dz_royale/dzr_palco.gd",
+	"res://scripts/dz_royale/dzr_bau.gd", "res://scripts/dz_royale/dzr_fx_transformar.gd", "res://scripts/dz_royale/dzr_abertura.gd",
+	"res://assets/dz_royale/cartao_comum.png", "res://assets/dz_royale/cartao_transformado.png",
+	"res://assets/dz_royale/cartao_comum_p.png", "res://assets/dz_royale/cartao_transformado_p.png"]
 ## ícones das roupas (todos os *_icone.png da pasta)
 const ICONES := "res://assets/outfit"
 const CHAV := "res://assets/chaveiros"

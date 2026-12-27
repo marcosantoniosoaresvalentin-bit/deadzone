@@ -107,10 +107,13 @@ static func owned(kind: String) -> Array:
 ## ---------------- temporárias (passe de batalha) ----------------
 ## até quando vale a skin pega no passe (0 = não tem)
 static func temp_until(kind: String, id: String) -> int:
+	var best := 0
+	var V = Game.profile.get("veh_temp")          # ganha por tempo no DZ ROYALE ({"tipo:id": até quando})
+	if V is Dictionary:
+		best = int((V as Dictionary).get(kind + ":" + id, 0))
 	var T: Dictionary = TEMP.get(kind + ":" + id, {})
 	if T.is_empty():
-		return 0
-	var best := 0
+		return best
 	var B = Game.profile.get("bp_items", [])
 	if B is Array:
 		for b in B:

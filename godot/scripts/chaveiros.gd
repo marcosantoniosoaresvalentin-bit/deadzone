@@ -9,6 +9,7 @@
 ##  - Na rede: cada chaveiro tem um código de 2 letras ("c"); os 6 lugares vão em "kc" (12 letras, "--" = vazio).
 extends RefCounted
 
+const TS = preload("res://scripts/tempo_skin.gd")
 const LUGARES := ["esq0", "esq1", "dir0", "dir1", "frente0", "frente1"]
 ## os 3 locais da mochila no editor (cada um com 2 lugares)
 const LOCAIS := [["esq", "Lateral esquerda", [0, 1]], ["dir", "Lateral direita", [2, 3]], ["frente", "Zíper da frente", [4, 5]]]
@@ -103,15 +104,33 @@ static func _lista() -> Array:
 		P["chav"] = []
 	return P["chav"]
 
+## tem o chaveiro: comprado (para sempre) ou ganho por tempo no DZ ROYALE (Game.profile.chav_temp = {id: até quando})
 static func tem(id: String) -> bool:
+	return _lista().has(id) or temp_ate(id) > TS.now()
+
+## comprado (para sempre), sem contar o ganho por tempo
+static func permanente(id: String) -> bool:
 	return _lista().has(id)
 
+## até quando vale o chaveiro ganho por tempo (0 = não tem por tempo)
+static func temp_ate(id: String) -> int:
+	var T = Game.profile.get("chav_temp")
+	return int((T as Dictionary).get(id, 0)) if T is Dictionary else 0
+
 static func meus() -> Array:
-	return _lista().filter(func(id): return ITENS.has(String(id)))
+	var out: Array = _lista().filter(func(id): return ITENS.has(String(id)))
+	var T = Game.profile.get("chav_temp")
+	if T is Dictionary:
+		var agora := TS.now()
+		for id in T:
+			var cid := String(id)
+			if ITENS.has(cid) and not out.has(cid) and int(T[id]) > agora:
+				out.append(cid)
+	return out
 
 ## dá o chaveiro (não grava: quem chama grava); devolve se mudou
 static func dar(id: String) -> bool:
-	if not ITENS.has(id) or tem(id):
+	if not ITENS.has(id) or permanente(id):
 		return false
 	_lista().append(id)
 	return true
@@ -119,7 +138,7 @@ static func dar(id: String) -> bool:
 ## compra (dinheiro ou Moedas DZ) e grava; false se falta saldo ou já tem
 static func comprar(id: String) -> bool:
 	var it := info(id)
-	if it.is_empty() or tem(id):
+	if it.is_empty() or permanente(id):
 		return false
 	var P: Dictionary = Game.profile
 	if it.has("dz"):

@@ -252,8 +252,14 @@ func _save_profile(st: Dictionary) -> Dictionary:
 	if kc and kc.tem_cla():
 		clp = int(load("res://scripts/cla.gd").pontos_partida(String(st.get("tab", "br")), kills, place, win))
 		kc.ganhar_pontos(clp)
+	# DZ ROYALE: vencer no Clássico vale Cartão DZ Comum (quantos: configuração do DZ ROYALE; 0 = desligado)
+	var dzc := 0
+	if br and win:
+		dzc = int(load("res://scripts/dz_royale/dzr_config.gd").fonte("vitoria_br"))
+		if dzc > 0:
+			load("res://scripts/dz_royale/dzr.gd").ganhar_cartoes(dzc, 0, "vitoria")
 	Game.save()
-	return {"xp": xp, "coins": coins, "lvl0": lvl0, "lv": lv, "rp": rp, "bp": bp, "rk": rk, "br": br, "cl": clp}
+	return {"xp": xp, "coins": coins, "lvl0": lvl0, "lv": lv, "rp": rp, "bp": bp, "rk": rk, "br": br, "cl": clp, "dzc": dzc}
 
 # ---------------- fundo: a ilha da partida ----------------
 func _world_bg() -> void:
@@ -1026,6 +1032,8 @@ func _banner(rw: Dictionary) -> void:
 		rt = Game.t("+%d XP DO PASSE  ·  + $ %d") % [int(rw.get("bp", 0)), int(rw.coins)]
 	if int(rw.get("cl", 0)) > 0:
 		rt += Game.t("  ·  +%d CLÃ") % int(rw.cl)
+	if int(rw.get("dzc", 0)) > 0:
+		rt += Game.t("  ·  +%d CARTÃO DZ") % int(rw.dzc)
 	var rl := DZUI.label(box, rt, Vector2(98, 62), 16, GOLD, false, true)
 	rl.size = Vector2(X0, 22)
 	var rf := rl.get_theme_font("font")

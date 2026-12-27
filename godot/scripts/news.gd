@@ -10,6 +10,11 @@ const BP := preload("res://scripts/battle_pass.gd")
 
 static func cards() -> Array:
 	var out := []
+	# 0) DZ ROYALE (cartões, transformação e baús; só com a arte pronta)
+	if ResourceLoader.exists("res://assets/ui/novidades/banner_dz_royale.jpg"):
+		out.append({"tag": "NOVIDADE", "title": "DZ ROYALE", "sub": "",
+			"text": "Transforme 5 Cartões DZ Comuns em 1 Cartão DZ Transformado e abra baús de roupas, skins de armas e de veículos. As chances aparecem antes de cada abertura.",
+			"banner": "res://assets/ui/novidades/banner_dz_royale.jpg"})
 	# 1) passe de batalha: o que vem no DEAD PASS (pago) da temporada atual
 	var all: Array = BP.SEASONS_DATA.SEASONS
 	var s: Dictionary = all[BP.season_index() % all.size()]

@@ -557,6 +557,9 @@ static func _grant_everything() -> bool:
 	if ENT.equipada() == "" and not ENT.owned().is_empty() and not profile.has("entrada"):
 		profile["entrada"] = String(ENT.owned()[0])
 		changed = true
+	# DZ ROYALE: cartões para a equipe testar (uma vez só; scripts/dz_royale/dzr.gd)
+	if load("res://scripts/dz_royale/dzr.gd").cartoes_teste():
+		changed = true
 	return changed
 
 ## skins de veículo que saíram da loja ("tipo:id" -> preço pago): somem da conta e quem comprou recebe o dinheiro

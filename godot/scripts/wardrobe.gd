@@ -419,8 +419,13 @@ func items() -> Array:
 			for id in CH.meus():
 				var cid := String(id)
 				var it := CH.info(cid)
-				out.append({"id": cid, "kind": "chav", "name": String(it.name), "desc": String(it.desc),
-					"rar": String(it.rar), "icon": CH.icone(cid), "on": eq.has(cid)})
+				var ec := {"id": cid, "kind": "chav", "name": String(it.name), "desc": String(it.desc),
+					"rar": String(it.rar), "icon": CH.icone(cid), "on": eq.has(cid)}
+				if not CH.permanente(cid):
+					ec["tmp"] = TS.fmt(CH.temp_ate(cid) - TS.now())
+					ec["left"] = func() -> int: return maxi(0, CH.temp_ate(cid) - TS.now())
+					ec["tmp_txt"] = "Temporário: some em %s. "
+				out.append(ec)
 	elif cat == "veic":
 		for K in VS.KINDS:
 			var k := String(K[0])
@@ -501,8 +506,13 @@ func items() -> Array:
 
 func _cloth(id: String, slot: String) -> Dictionary:
 	var it: Dictionary = Outfit.info(id)
-	return {"id": id, "kind": slot, "name": it.name, "desc": it.desc, "rar": String(it.get("rar", "comum")),
+	var e := {"id": id, "kind": slot, "name": it.name, "desc": it.desc, "rar": String(it.get("rar", "comum")),
 		"icon": "res://assets/outfit/%s_icone.png" % id, "on": Outfit.equipped(slot, _quem()) == id}
+	if not Outfit.permanente(id) and Outfit.temp_ate(id) > TS.now():
+		# ganha por tempo no DZ ROYALE: o tempo que falta, contando ao vivo no cartão e no rodapé
+		e["tmp"] = TS.fmt(Outfit.temp_ate(id) - TS.now())
+		e["left"] = func() -> int: return maxi(0, Outfit.temp_ate(id) - TS.now())
+	return e
 
 func _fill() -> void:
 	for c in _grid.get_children():

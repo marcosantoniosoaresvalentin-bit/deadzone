@@ -429,14 +429,32 @@ const MALHAS_F := "res://assets/outfit/malhas_f"
 const PANO := preload("res://scripts/pano.gd")
 ## peça com arquivo próprio que o jogador ainda não baixou (scripts/baixar.gd): fica o visual padrão (sem a peça)
 const Baixar = preload("res://scripts/baixar.gd")
+const TS = preload("res://scripts/tempo_skin.gd")
 
-## roupa que é prêmio do passe só vale depois de coletada; a da loja, depois de comprada
+## roupa que é prêmio do passe só vale depois de coletada; a da loja, depois de comprada; a ganha por tempo no
+## DZ ROYALE (scripts/dz_royale), enquanto o tempo não acabar (vencida, sai sozinha do corpo: equipped() volta ao padrão)
 static func has(id: String) -> bool:
 	var it := info(id)
 	if it.is_empty():
 		return false
 	if it.has("set"):
 		return has(String(it.set))
+	if temp_ate(id) > TS.now():
+		return true
+	return permanente(id)
+
+## até quando vale a roupa ganha por tempo (Game.profile.roupa_temp = {id: até quando}; 0 = não tem por tempo)
+static func temp_ate(id: String) -> int:
+	var T = Game.profile.get("roupa_temp")
+	return int((T as Dictionary).get(id, 0)) if T is Dictionary else 0
+
+## é do jogador para sempre (comprada, coletada no passe ou de graça), sem contar a ganha por tempo
+static func permanente(id: String) -> bool:
+	var it := info(id)
+	if it.is_empty():
+		return false
+	if it.has("set"):
+		return permanente(String(it.set))
 	if it.has("price") or it.has("dz"):
 		var C = Game.profile.get("clothes", [])
 		if C is Array and (C as Array).has(id):
@@ -521,7 +539,7 @@ static func for_sale() -> Array:
 ## compra: com dinheiro (as notas, "price") ou com Moedas DZ ("dz", as lendárias); false se não der ou já tiver
 static func buy(id: String) -> bool:
 	var it := info(id)
-	if has(id):
+	if permanente(id):            # a ganha por tempo pode ser comprada (fica para sempre)
 		return false
 	if it.has("dz"):
 		if int(Game.profile.get("dz", 0)) < int(it.dz):

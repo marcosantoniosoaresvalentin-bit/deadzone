@@ -45,6 +45,7 @@ const PT := preload("res://scripts/pets.gd")
 const AGG := preload("res://scripts/aguia_gestos.gd")    # gestos da águia (a roda dela, tocando nela)
 const CLA := preload("res://scripts/cla.gd")             # CLÃ (dados e nuvem; a tela é scripts/cla_tela.gd)
 const DIARIO := preload("res://scripts/diario.gd")       # PRÊMIO DIÁRIO (calendário de 7 dias; tela diario_tela.gd)
+const DZROY := preload("res://scripts/dz_royale/dzr.gd")  # DZ ROYALE (cartões e baús; tela dz_royale/dzr_tela.gd)
 var _aguia: Node3D = null        # a águia equipada pousada do meu lado (aguia_pousada.gd)
 var _aguia_t := 0.0
 var aguia_some := false          # o perfil (profile_screen.gd) põe a dele do outro lado: a do saguão some enquanto ele está aberto
@@ -70,6 +71,7 @@ var _fr_badge: Panel
 var _gift_badge: Panel           # quantos presentes faltam resgatar (botão PRESENTE)
 var _diario_badge: Panel         # o prêmio diário de hoje está esperando (botão DIÁRIO)
 var _cla_badge: Panel            # pedidos, convites e chat do clã ainda não vistos (botão CLÃ)
+var _dzr_badge: Panel            # DZ ROYALE: NOVO (nunca aberto) ou quantos cartões dá para usar agora
 
 ## escolher a foto de perfil (8 fotos do personagem): salva, mostra no canto e avisa os amigos
 func _pick_pic() -> void:
@@ -798,7 +800,9 @@ func _ui() -> void:
 	dtm.wait_time = 30.0
 	dtm.autostart = true
 	dtm.timeout.connect(_diario_aviso)
+	dtm.timeout.connect(_dzr_vencidos)
 	ui.add_child(dtm)
+	_dzr_botao()
 
 ## botão largo da esquerda: faixa inclinada, ícone num quadrado e o nome (o primeiro em destaque)
 func _side_btn(pos: Vector2, ic: String, text: String, hot: bool, cb: Callable, badge := false, som := "abrir") -> Panel:
@@ -872,6 +876,7 @@ func _refresh() -> void:
 	var p: Dictionary = Game.profile
 	Presentes.checar()                        # boas-vindas e cartão de troca de nome (só entra o que ainda não veio)
 	_diario_aviso()
+	_dzr_aviso()
 	RTS.checar()                              # a temporada virou: guarda o resultado e zera os pontos do ranking
 	_ranq_check()
 	if _gift_badge:
@@ -1475,6 +1480,7 @@ func _ao_entrar() -> void:
 		w.ui.offer()
 		if bool(w.ui.get("_offered")):
 			return                        # a pergunta da partida vem primeiro; o DIÁRIO fica com a bolinha
+	_dzr_vencidos()
 	_diario_auto()
 
 ## PRÊMIO DIÁRIO em tela cheia (scripts/diario_tela.gd; regras e prêmios em scripts/diario.gd)
@@ -1502,6 +1508,142 @@ func _diario_auto() -> void:
 	Game.settings["diario_auto"] = hoje
 	Game.save()
 	_diario()
+
+# ---------------- DZ ROYALE ----------------
+## botão DZ ROYALE no alto, ao lado do perfil: faixa inclinada violeta com brilho, o cartão transformado e o nome
+## (o brilho respira e um reflexo passa de tempos em tempos); NOVO até a primeira abertura, depois a bolinha com
+## quantos cartões dá para usar (transformados + transformações possíveis)
+func _dzr_botao() -> void:
+	var b := Panel.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color("1d0a33")
+	sb.skew = Vector2(0.15, 0)
+	sb.set_corner_radius_all(4)
+	sb.border_color = Color("c12cff")
+	sb.set_border_width_all(2)
+	sb.border_width_bottom = 3
+	sb.shadow_color = Color(0.76, 0.17, 1.0, 0.5)
+	sb.shadow_size = 8
+	b.add_theme_stylebox_override("panel", sb)
+	b.clip_contents = true
+	ui.add_child(b)
+	_place(b, 0, Vector2(334, 16), Vector2(226, 58))
+	var gl := TextureRect.new()
+	var gt := GradientTexture2D.new()
+	var gr := Gradient.new()
+	gr.set_color(0, Color(0.63, 0.13, 0.94, 0.55))
+	gr.set_color(1, Color(0.63, 0.13, 0.94, 0.0))
+	gt.gradient = gr
+	gt.fill = GradientTexture2D.FILL_RADIAL
+	gt.fill_from = Vector2(0.2, 0.5)
+	gt.fill_to = Vector2(0.95, 0.5)
+	gl.texture = gt
+	gl.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	gl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	gl.position = Vector2(-20, -30)
+	gl.size = Vector2(200, 118)
+	b.add_child(gl)
+	var card := TextureRect.new()
+	card.texture = load("res://assets/dz_royale/cartao_transformado_p.png")
+	card.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	card.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.position = Vector2(6, 7)
+	card.size = Vector2(70, 44)
+	card.pivot_offset = Vector2(35, 22)
+	card.rotation = -0.1
+	b.add_child(card)
+	var t := DZUI.label(b, "DZ ROYALE", Vector2(80, 1), 24, Color("f3cf6a"), true)
+	t.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	t.add_theme_color_override("font_shadow_color", Color(0.76, 0.17, 1.0, 0.85))
+	t.add_theme_constant_override("shadow_offset_x", 0)
+	t.add_theme_constant_override("shadow_offset_y", 0)
+	t.add_theme_constant_override("shadow_outline_size", 6)
+	DZUI.cabe(t, 140)
+	var st := DZUI.label(b, "CARTÕES E BAÚS", Vector2(82, 36), 14, Color(0.92, 0.85, 1.0), false, true)
+	DZUI.cabe(st, 136)
+	# reflexo que atravessa o botão
+	var rf := ColorRect.new()
+	rf.color = Color(1, 1, 1, 0.16)
+	rf.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rf.size = Vector2(26, 110)
+	rf.rotation = 0.5
+	rf.position = Vector2(-60, -24)
+	b.add_child(rf)
+	var tw := rf.create_tween().set_loops()
+	tw.tween_interval(2.6)
+	tw.tween_property(rf, "position:x", 260.0, 0.7).set_trans(Tween.TRANS_SINE)
+	tw.tween_callback(func(): rf.position.x = -60.0)
+	var tw2 := b.create_tween().set_loops()
+	tw2.tween_property(sb, "shadow_size", 15, 1.2).set_trans(Tween.TRANS_SINE)
+	tw2.tween_property(sb, "shadow_size", 7, 1.2).set_trans(Tween.TRANS_SINE)
+	DZUI.hit(b, _dz_royale, "abrir")
+	_dzr_badge = DZUI.panel(ui, Vector2.ZERO, Vector2.ZERO, Color("e53935"), 12, Color(1, 1, 1, 0.9))
+	_place(_dzr_badge, 0, Vector2(526, 6), Vector2(48, 24))
+	_dzr_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_dzr_badge.pivot_offset = Vector2(24, 12)
+	var bl := DZUI.label(_dzr_badge, "", Vector2.ZERO, 13, Color.WHITE, false, true)
+	bl.name = "N"
+	bl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	bl.size = Vector2(48, 24)
+	bl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	bl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var bt := _dzr_badge.create_tween().set_loops()
+	bt.tween_property(_dzr_badge, "scale", Vector2.ONE * 1.12, 0.5).set_trans(Tween.TRANS_SINE)
+	bt.tween_property(_dzr_badge, "scale", Vector2.ONE, 0.5).set_trans(Tween.TRANS_SINE)
+	_dzr_badge.visible = false
+	_dzr_aviso()
+
+## DZ ROYALE em tela cheia (scripts/dz_royale/dzr_tela.gd; regras em dzr.gd, configuração em dzr_config.gd)
+func _dz_royale() -> void:
+	var t: CanvasLayer = load("res://scripts/dz_royale/dzr_tela.gd").new()
+	t.lobby = self
+	add_child(t)
+
+## bolinha do botão DZ ROYALE
+func _dzr_aviso() -> void:
+	if not _dzr_badge or not is_instance_valid(_dzr_badge):
+		return
+	var D = Game.profile.get("dzr")
+	var l := _dzr_badge.get_node("N") as Label
+	if not (D is Dictionary) or int(D.get("visto", 0)) == 0:
+		l.text = Game.t("NOVO")
+		_dzr_badge_tam(48.0)
+		_dzr_badge.visible = true
+		return
+	var n := DZROY.transformados() + DZROY.transformacoes_possiveis()
+	_dzr_badge.visible = n > 0
+	l.text = str(mini(n, 99))
+	_dzr_badge_tam(24.0 if n < 10 else 32.0)     # número: bolinha redonda (dois dígitos, um pouco mais larga)
+
+## largura da bolinha do DZ ROYALE (o lado direito fica no mesmo lugar)
+func _dzr_badge_tam(w: float) -> void:
+	_place(_dzr_badge, 0, Vector2(574.0 - w, 6), Vector2(w, 24))
+	_dzr_badge.pivot_offset = Vector2(w * 0.5, 12)
+	(_dzr_badge.get_node("N") as Label).size = Vector2(w, 24)
+
+## prêmios do DZ ROYALE que venceram: avisa uma vez e veste o padrão no personagem e nos veículos do saguão.
+## Nunca por cima de outra tela cheia (fica para a próxima checagem)
+func _dzr_vencidos() -> void:
+	for c in get_children():
+		if c is CanvasLayer and (c as CanvasLayer).layer >= 19 and (c as CanvasLayer).visible:
+			return
+	var venc: Array = DZROY.vencidos()
+	if venc.is_empty():
+		return
+	Game.save()
+	if ch and is_instance_valid(ch):
+		Outfit.apply_all(ch)
+	veh_skins_changed()
+	var nomes := []
+	for it in venc:
+		nomes.append(Game.t(String(it.get("nome", ""))))
+		if nomes.size() >= 3:
+			break
+	var txt := ", ".join(nomes)
+	if venc.size() > 3:
+		txt += Game.t(" e mais %d") % (venc.size() - 3)
+	Nuvem.aviso(self, Game.t("O tempo destes prêmios do DZ ROYALE acabou: %s") % txt)
 
 ## CLÃ em tela cheia (scripts/cla_tela.gd; dados, nuvem e regras em scripts/cla.gd)
 func _cla() -> void:

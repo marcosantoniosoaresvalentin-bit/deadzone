@@ -7,12 +7,26 @@
 extends RefCounted
 
 static func now() -> int:
-	var t := int(Time.get_unix_time_from_system())
+	var t := maxi(int(Time.get_unix_time_from_system()), _firme())
 	var c := int(Game.profile.get("clk", 0))
 	if t > c:
 		Game.profile["clk"] = t
 		return t
 	return c
+
+## hora firme da nuvem (conta.gd agora_firme: a da última resposta + o tempo do relógio interno do jogo), para
+## adiantar e depois voltar o relógio do celular também não congelar o tempo das skins; 0 = a nuvem não respondeu
+static var _conta: Node = null
+static func _firme() -> int:
+	if _conta == null or not is_instance_valid(_conta):
+		_conta = null
+		var ml := Engine.get_main_loop()
+		if ml is SceneTree and (ml as SceneTree).root:
+			_conta = (ml as SceneTree).root.get_node_or_null("Conta")
+		if _conta == null:
+			return 0
+	var f := int(_conta.call("agora_firme")) if _conta.has_method("agora_firme") else 0
+	return f if f > 1600000000 else 0
 
 static func fmt(s: int) -> String:
 	s = maxi(0, s)

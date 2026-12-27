@@ -162,6 +162,7 @@ func _ready() -> void:
 	conferir_ban()                 # a tela de carregamento espera por isto antes de entrar
 	if _nuvem_ban():
 		recarga_ler()              # preços da recarga que a equipe mudou no app
+		dzr_ler()                  # preços, chances e durações do DZ ROYALE que a equipe mudou na nuvem
 
 func logado() -> bool:
 	return String(dados.get("uid", "")) != "" and String(dados.get("rt", "")) != ""
@@ -1948,6 +1949,18 @@ func suporte_espera() -> int:
 
 ## preços da RECARGA que a equipe muda no app (config/recarga: "dz" e "din" em JSON, como shop.gd DZ_PACKS). Lidos ao
 ## abrir o jogo e guardados no celular (valem sem internet); a loja confere cada pacote (shop.gd pacotes)
+## DZ ROYALE: configuração que a equipe mudou na nuvem (config/dz_royale, campo de texto "json"); sem o documento
+## vale a do jogo. scripts/dz_royale/dzr_config.gd confere tudo antes de usar (com erro, fica a do jogo)
+func dzr_ler() -> void:
+	var r := await _http(_fs + "config/dz_royale?key=" + KEY, HTTPClient.METHOD_GET)
+	if int(r.code) != 200 and int(r.code) != 404:
+		return
+	var txt := ""
+	if int(r.code) == 200:
+		txt = _campo((r.data as Dictionary).get("fields", {}), "json")
+	load("res://scripts/dz_royale/dzr_config.gd").da_nuvem(txt)
+	load("res://scripts/dz_royale/dzr_itens.gd").limpar()
+
 func recarga_ler() -> void:
 	var r := await _http(_fs + "config/recarga?key=" + KEY, HTTPClient.METHOD_GET)
 	if int(r.code) != 200 and int(r.code) != 404:

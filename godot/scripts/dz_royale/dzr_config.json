@@ -1,0 +1,36 @@
+{
+	"versao": "1",
+	"ativo": true,
+	"animacoes": true,
+	"sem_premio": true,
+	"inicio": "",
+	"fim": "",
+	"limite_dia": 300,
+	"intervalo_ms": 700,
+	"comuns_por_transformado": 5,
+	"repetido": "somar",
+	"excluir_permanentes": true,
+	"baus": {
+		"roupas": {"ativo": true, "cartoes": 1, "dinheiro": 1000},
+		"armas": {"ativo": true, "cartoes": 1, "dinheiro": 1500},
+		"veiculos": {"ativo": true, "cartoes": 1, "dinheiro": 2000}
+	},
+	"tabelas": {
+		"roupas": {"comum": 30, "incomum": 22, "raro": 12, "epico": 6, "lendario": 1.5, "mitico": 0.5, "cartoes": 15, "transformado": 3, "nada": 10},
+		"armas": {"comum": 28, "incomum": 20, "raro": 12, "epico": 7, "lendario": 2, "mitico": 1, "cartoes": 15, "transformado": 3, "nada": 12},
+		"veiculos": {"comum": 25, "incomum": 20, "raro": 12, "epico": 8, "lendario": 2.5, "mitico": 1, "cartoes": 15, "transformado": 4, "nada": 12.5}
+	},
+	"duracoes": {
+		"comum": [[1, 60], [3, 40]],
+		"incomum": [[1, 35], [3, 45], [7, 20]],
+		"raro": [[3, 55], [7, 45]],
+		"epico": [[3, 35], [7, 45], [15, 20]],
+		"lendario": [[7, 55], [15, 35], [30, 10]],
+		"mitico": [[7, 45], [15, 35], [30, 20]]
+	},
+	"qtd_cartoes": [[1, 50], [2, 30], [3, 15], [5, 5]],
+	"qtd_transformado": [[1, 100]],
+	"fontes": {"vitoria_br": 1, "missao_100": 1},
+	"itens": {},
+	"destaques": {}
+}

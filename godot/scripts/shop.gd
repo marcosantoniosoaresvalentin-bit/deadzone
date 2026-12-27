@@ -557,7 +557,7 @@ func _cloth_card(parent: Control, id: String, sz: Vector2) -> void:
 	var it: Dictionary = Outfit.info(id)
 	var dzp: bool = it.has("dz")
 	_item_card(parent, sz, {"nome": String(it.name), "rar": String(it.get("rar", "comum")), "img": "res://assets/outfit/%s_icone.png" % id,
-		"preco": int(it.dz if dzp else it.price), "dz": dzp, "own": Outfit.has(id), "buy": func(): _ask_buy(id),
+		"preco": int(it.dz if dzp else it.price), "dz": dzp, "own": Outfit.permanente(id), "buy": func(): _ask_buy(id),
 		"nuvem": Conteudo.de_roupa(id)})
 
 ## preço com o maço de notas (ou a moeda DZ), centralizado no botão
@@ -677,7 +677,7 @@ func _chaveiros() -> void:
 			var it := CH.info(id)
 			var cid := String(id)
 			_item_card(gr, Vector2(cw, cw * 1.3), {"nome": String(it.name), "rar": String(it.rar), "img": CH.icone(cid),
-				"preco": int(it.dz if dz else it.price), "dz": dz, "own": CH.tem(cid), "tipo": "CHAVEIRO",
+				"preco": int(it.dz if dz else it.price), "dz": dz, "own": CH.permanente(cid), "tipo": "CHAVEIRO",
 				"buy": func(): _ask_chav(cid)})
 	_fim(vb)
 

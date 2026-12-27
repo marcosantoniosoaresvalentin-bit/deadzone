@@ -214,12 +214,20 @@ static func pegar(id: String) -> Dictionary:
 			_ganhar_arma(String(it.get("id", "")), int(it.get("dias", 0)))
 		"cartao":
 			CT.add(String(it.get("id", "nome")), int(it.get("dias", 0)))
+		"dzc", "dzt":
+			_dz_cartoes(it, "presente")
 	g["pego"] = TS.now()
 	Game.save()
 	return it
 
 static func _ganhar_arma(sk: String, dias: int) -> void:
 	CX.ganhar_arma(sk, dias)
+
+## cartões do DZ ROYALE ({"tipo": "dzc" (comum) | "dzt" (transformado), "n": quantos}); não grava
+static func _dz_cartoes(it: Dictionary, origem: String) -> void:
+	var n := clampi(int(it.get("n", 1)), 1, 50)
+	var c := n if String(it.get("tipo", "")) == "dzc" else 0
+	load("res://scripts/dz_royale/dzr.gd").ganhar_cartoes(c, n - c, origem)
 
 ## resgata todas as que faltam; devolve os itens
 static func pegar_todos() -> Array:
@@ -384,6 +392,10 @@ static func nome(it: Dictionary) -> String:
 			return String(CX.info(String(it.get("id", ""))).get("nome", "CAIXA")).to_upper()
 		"cartao":
 			return CT.nome(String(it.get("id", "nome")))
+		"dzc":
+			return (Game.t("%s CARTÕES DZ COMUNS") % int(it.get("n", 1))) if int(it.get("n", 1)) > 1 else "CARTÃO DZ COMUM"
+		"dzt":
+			return (Game.t("%s CARTÕES DZ TRANSFORMADOS") % int(it.get("n", 1))) if int(it.get("n", 1)) > 1 else "CARTÃO DZ TRANSFORMADO"
 	return "PRESENTE"
 
 static func tipo_nome(it: Dictionary) -> String:
@@ -398,6 +410,8 @@ static func tipo_nome(it: Dictionary) -> String:
 			return "CAIXA"
 		"cartao":
 			return "CARTÃO"
+		"dzc", "dzt":
+			return "DZ ROYALE"
 	return ""
 
 static func icone(it: Dictionary) -> String:
@@ -412,6 +426,10 @@ static func icone(it: Dictionary) -> String:
 			return String(CX.info(String(it.get("id", "comum"))).get("img", BP.box_icon("comum")))
 		"cartao":
 			return CT.icone(String(it.get("id", "nome")))
+		"dzc":
+			return "res://assets/dz_royale/cartao_comum_p.png"
+		"dzt":
+			return "res://assets/dz_royale/cartao_transformado_p.png"
 	return ""
 
 static func rar(it: Dictionary) -> String:
@@ -424,6 +442,10 @@ static func rar(it: Dictionary) -> String:
 			return String(CX.info(String(it.get("id", "comum"))).get("rar", "comum"))
 		"cartao":
 			return CT.rar(String(it.get("id", "nome")))
+		"dzc":
+			return "epico"
+		"dzt":
+			return "lendario"
 	return "raro"
 
 static func cor(it: Dictionary) -> Color:
