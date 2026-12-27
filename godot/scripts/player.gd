@@ -876,9 +876,9 @@ func _cam_ray_clamp() -> void:
 	if not h.is_empty():
 		arm.spring_length = maxf(0.0, a.distance_to(h.position as Vector3) - CAM_PAD)
 
-## olho direito no espaço do osso da cabeça (cm, como o esqueleto): no masculino é o osso do olho; os ossos dos olhos
-## da personagem ficaram uns 6 cm acima dos olhos de verdade (medidos na malha, tools/make_acessorios.py)
-const EYE_R := {"m": Vector3(10.92, 6.70, -3.19), "f": Vector3(6.55, 8.14, -2.95)}
+## olho direito no espaço do osso da cabeça (cm, como o esqueleto): no masculino é o osso do olho; na feminina é o olho
+## direito dela com a mesma distância até a frente do rosto que o masculino (1,7 cm, medida na malha)
+const EYE_R := {"m": Vector3(10.92, 6.70, -3.19), "f": Vector3(11.54, 6.74, -3.48)}
 ## olho direito no mundo, como aparece na tela (com a cabeça encolhida a escala sai, só o giro conta)
 func _eye_r_world() -> Vector3:
 	var hp: Transform3D = _head_pose if Engine.get_process_frames() - _head_f <= 2 else _skel.get_bone_global_pose(_head_i)

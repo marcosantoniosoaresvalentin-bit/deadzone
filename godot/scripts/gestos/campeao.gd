@@ -14,6 +14,9 @@ extends RefCounted
 const PO = preload("res://scripts/poses.gd")
 const CLIP := "Emote_Campeao"
 const LEN := 4.8
+## mãos segurando objeto ([início, fim (s), "r"/"l"/"rl", "fixa"/"leva"]): no corpo feminino o ajuste dos braços
+## (_clr_pega em scripts/poses.gd) mantém a pegada nessas horas
+const PEGA := [[0.6, 3.56, "rl", "leva"], [3.56, 4.4, "r", "leva"]]
 const ICONE := 1.42
 const ALCA := 0.143          # meia distância entre as mãos nas alças (m)
 const ALCA_Y := 0.012        # altura do meio da alça (espaço do troféu)

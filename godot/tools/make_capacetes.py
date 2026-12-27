@@ -7,10 +7,12 @@ cabeça), que tools/build_equip.gd grava em res://assets/equip/capacete<n>_<m|f>
 bordas) para tools/make_capacetes_tex.py.
 
 A cabeça é medida com raios saindo de dentro dela: no masculino vale a última batida (cabelo curto, orelhas); na
-feminina vale a primeira (couro cabeludo e o topo do cabelo: os cachos ficam de fora e o shader
-assets/equip/cabelo_capacete.gdshader aperta para dentro do casco o que passa dele). Em cima dessa medida entra um
-elipsoide por octante (semi-eixos diferentes na frente e atrás, em cima e embaixo: liso, sem quina), ajustado para ficar
-o mais justo possível sem encostar; ele é a face de dentro do casco. Desenhos próprios:
+feminina vale a primeira (o cabelo preso é a própria cabeça: a camada de dentro do coque conta e as de fora, o rabo de
+cavalo e as mechas da frente ficam de fora; o shader da cabeça, assets/equip/aperto_capacete.gdshaderinc, aperta para
+dentro do casco o que passa dele). Em cima dessa medida entra um elipsoide por octante (semi-eixos diferentes na frente
+e atrás, em cima e embaixo: liso, sem quina), ajustado para ficar o mais justo possível sem encostar; ele é a face de
+dentro do casco. O cabelo de cima pode ficar até AJUSTE["aperta"] cm para fora dele e, atrás (o coque da personagem),
+mais AJUSTE["coque"] cm: o shader aperta. Desenhos próprios:
 
   nv1 "Leve": casco de corte médio forrado de lona (gomos costurados), faixa elástica, jugular simples de 2 pontas;
   nv2 "Tático": casco de corte alto (recorte nas orelhas) com trilhos laterais, placa de fixação na frente, velcro,
@@ -18,7 +20,9 @@ o mais justo possível sem encostar; ele é a face de dentro do casco. Desenhos 
   nv3 "Pesado": casco grosso de corte total com protetor de nuca em lâminas abertas para fora, conchas nas orelhas e
       viseira fumê levantada presa em dois pivôs (superfície própria "viseira").
 
-    python3 tools/make_capacetes.py <pasta dos dados> <saida.json>
+    python3 tools/make_capacetes.py <pasta dos dados> <saida.json> [ch=m,f]
+
+ch: personagens a fazer (padrão os dois). Os do chão (capacete<n>_chao) saem junto com o masculino.
 """
 import json
 import math
@@ -192,6 +196,11 @@ class Forma:
 
 
 # ---------------------------------------------------------------- a cabeça medida
+# ajuste do casco por personagem: folga sobre a medida, quanto o cabelo de cima pode ser apertado e o aperto a mais atrás
+# (o coque da personagem: o casco segue o crânio e o coque é apertado para dentro pelo shader)
+AJUSTE = {"m": dict(folga=0.4, aperta=1.5, coque=0.0), "f": dict(folga=0.4, aperta=1.5, coque=3.0)}
+
+
 class Cabeca:
     def __init__(self, D, k):
         self.k = k
@@ -208,7 +217,7 @@ class Cabeca:
         if k == "m":
             self.c0 = np.array([0.0, 2.0, self.olho[2]])
         else:
-            self.c0 = np.array([self.brow[0] + 0.7, 0.5, self.olho[2]])
+            self.c0 = np.array([self.brow[0], 0.5, self.olho[2]])
         tv = P[T]
         perto = (np.abs(tv - self.c0).max(2) < 24).all(1) & (tv[:, :, 2].min(1) > self.c0[2] - 26)
         # cabeça sem os cachos (os raios passam pelos cachos e batem no couro cabeludo e na pele)
@@ -263,12 +272,16 @@ class Cabeca:
         cx = 0.5 * (q[:, 0].min() + q[:, 0].max()) if self.k == "f" else 0.0
         return np.array([cx, cy, z0])
 
-    def ajusta(self, folga, aperta=0.0):
+    def ajusta(self, folga, aperta=0.0, coque=0.0):
         """elipsoide por octante mais justo sobre o envelope (todos os pontos dentro), mais a folga. O centro anda
         pouco em volta do nominal e a inclinação fica pequena (capacete de verdade, não um ovo deitado). 'aperta': o
-        cabelo de cima pode ser apertado até tantos cm (o shader do corpo empurra para dentro do casco)"""
+        cabelo de cima pode ser apertado até tantos cm (o shader do corpo empurra para dentro do casco); 'coque': mais
+        tanto atrás, da altura do centro para cima (o coque da personagem)"""
         ph = self.env_ph
         r = self.env_r - aperta * ss(12 * D2R, 32 * D2R, ph)
+        if coque > 0.0:
+            th_d = np.arctan2(self.env_dir[:, 0], -self.env_dir[:, 1])
+            r = r - coque * ss(100 * D2R, 150 * D2R, np.abs(th_d)) * ss(-5 * D2R, 20 * D2R, ph)
         p = self.c0 + self.env_dir * r[:, None]
         th = np.arctan2(p[:, 0] - self.c0[0], -(p[:, 1] - self.c0[1]))
         sel = p[:, 2] >= self.zcorte(th)
@@ -312,14 +325,6 @@ class Cabeca:
         self.fit_gap = (1 - fm.e(q)) * np.linalg.norm(q, axis=1)
         return fm
 
-
-
-# ---------------------------------------------------------------- a forma da personagem (feita à mão sobre a medida)
-def forma_f(cab):
-    """a personagem não tem crânio por baixo dos cachos dos lados (o cabelo é a própria cabeça): o casco segue o rosto,
-    a testa e o topo do cabelo; o volume dos lados e de trás é apertado para dentro pelo shader"""
-    c = np.array([cab.brow[0] + 0.7, -0.3, cab.olho[2] - 0.4])
-    return Forma(c, 0.0, cab.roll, 9.8, 12.0, 12.0, 9.2, 11.2, 2.3)
 
 
 # ---------------------------------------------------------------- atlas dos capacetes (u0, v0, u1, v1; v para baixo)
@@ -899,14 +904,15 @@ def arr(a, nd=4):
 def main():
     D = sys.argv[1]
     out = sys.argv[2]
+    chs = ("m", "f")
+    for a in sys.argv[3:]:
+        if a.startswith("ch="):
+            chs = tuple(a[3:].split(","))
     res = {"atlas": ATLAS, "formas": {}, "pecas": {}}
-    for k in ("m", "f"):
+    for k in chs:
         cab = Cabeca(D, k)
         cab.envelope()
-        if k == "m":
-            cab.ajusta(0.4, aperta=1.5)
-        else:
-            cab.forma = forma_f(cab)
+        cab.ajusta(**AJUSTE[k])
         print(k, "forma", {a: (np.round(b, 2).tolist() if isinstance(b, list) else round(b, 2)) for a, b in cab.forma.dic().items()})
         res["formas"][k] = cab.forma.dic()
         for nv in (1, 2, 3):

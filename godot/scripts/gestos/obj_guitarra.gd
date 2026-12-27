@@ -4,7 +4,8 @@ extends RefCounted
 ## (scripts/emotes.gd LIST["guitarra"]["obj"] -> scripts/gesto_obj.gd criar). Formato do OBJ: ver scripts/gesto_obj.gd.
 const CLIP := "Emote_Guitarra"
 ## objeto (scripts/gesto_obj.gd): guitarra presa no peito (corpo na frente do quadril direito, braço para a esquerda)
-const OBJ := {"tipo": "guitarra", "mostra": [0.4, 5.2], "entra": 0.3, "sai": 0.34, "chaves": [
+## "f": na personagem a guitarra gira 3° no próprio braço e afasta 4 mm (o topo do corpo encostava na blusa dela)
+const OBJ := {"tipo": "guitarra", "mostra": [0.4, 5.2], "entra": 0.3, "sai": 0.34, "f": [Vector3(0, 0, 0.004), Vector3(3, 0, 0)], "chaves": [
 	[0.0, "peito", Vector3(-0.085, -0.27, 0.225), Vector3(-16, -16, 32)],
 	[0.62, "peito", Vector3(-0.085, -0.27, 0.225), Vector3(-16, -16, 32)],
 	[0.82, "peito", Vector3(-0.085, -0.27, 0.24), Vector3(-20, -16, 30)],

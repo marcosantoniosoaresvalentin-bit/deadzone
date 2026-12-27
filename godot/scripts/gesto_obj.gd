@@ -12,6 +12,8 @@
 ##   "entra": s, "sai": s                 (opcional) quanto leva para materializar / sumir
 ##   "chaves": [[t, âncora, posição, giro], ...]   em segundos; posição em metros e giro em graus (X, Y, Z) no espaço
 ##        da âncora; a passagem é suave, ou linear se a chave de chegada tiver um 5º campo "lin" (giros longos)
+##   "f": [posição, giro]                 (opcional) ajuste no espaço do próprio objeto só na personagem feminina
+##        (o corpo dela é outro: ex. a guitarra presa no peito afasta um pouco da blusa)
 ## }
 ## Âncoras (todas com X = esquerda do personagem ou "polegar x dedos", Y = para cima, Z = para a frente):
 ##   "rh"/"lh"  mão direita/esquerda fechada segurando: Y = para o lado do polegar (topo do punho), Z = para os dedos,
@@ -44,6 +46,7 @@ var _rp: Array = []              # rastro: [tempo, base, ponta] em coordenadas d
 var _rl: Array = []              # pontos do rastro no objeto
 var _agora := 0.0
 var _visto := false              # o clipe do gesto já está tocando
+var _aj := Transform3D.IDENTITY  # ajuste da personagem feminina (OBJ "f")
 
 ## cria o objeto do gesto (script do gesto) no personagem "who"; tira o que já estava lá
 static func criar(gesto: String, who: Node3D) -> Node3D:
@@ -96,6 +99,13 @@ func _ready() -> void:
 		return
 	for nm in OSSOS:
 		_b[nm] = skel.find_bone(nm)
+	if O.has("f"):
+		var n: Node = skel
+		while n != null and not n.has_meta("ch"):
+			n = n.get_parent()
+		if n != null and String(n.get_meta("ch")) == "f":
+			var af: Array = O.f
+			_aj = Transform3D(Basis.from_euler((af[1] as Vector3) * (PI / 180.0)), af[0])
 	var P: Dictionary = MAL.pecas(String(O.get("tipo", "")))
 	if P.is_empty():
 		queue_free()
@@ -164,7 +174,7 @@ func _atualiza(dt: float) -> void:
 func _seguir() -> void:
 	if _fim or not visible or not is_instance_valid(skel):
 		return
-	var xf := _pose(_t)
+	var xf := _pose(_t) * _aj
 	global_transform = xf
 	if _rastro:
 		_rastro_passo(xf)

@@ -1,11 +1,12 @@
 ## Ferramenta (roda no computador, não vai no jogo): grava o corpo dos dois personagens em arquivos binários para o
 ## cálculo do colete e dos capacetes (tools/make_equip.py). Por personagem, na pose de descanso, em cm, no espaço da
 ## malha do corpo: posição, normal e UV de cada vértice, os 4 ossos mais fortes com os pesos, a superfície e os
-## triângulos; as juntas (origem de cada osso) e o pai de cada osso. No masculino vão junto as malhas prontas das
-## camisetas e das calças (o colete tem que passar por cima de todas).
-##   godot --headless --path . -s res://tools/export_equip.gd -- --out=/tmp/equip
+## triângulos; as juntas (origem de cada osso) e o pai de cada osso. Vão junto as malhas prontas das camisetas e das
+## calças de cada um (assets/outfit/malhas/ no masculino, assets/outfit/malhas_f/ na feminina, se existir): o colete
+## tem que passar por cima de todas.
+##   godot --headless --path . -s res://tools/export_equip.gd -- --out=/tmp/equip [--ch=f]
 ## Saída: <out>/<m|f>_meta.json, <out>/<m|f>_v.f32 (n x 8: posição, normal, uv), _b.i32 (n x 4), _w.f32 (n x 4),
-## _s.i32 (n), _t.i32 (m x 3) e, no masculino, <out>/m_roupa_<k>_v.f32 e _t.i32 de cada roupa pronta.
+## _s.i32 (n), _t.i32 (m x 3) e <out>/<m|f>_roupa_<k>_v.f32 e _t.i32 de cada roupa pronta. --ch: só esse personagem.
 extends SceneTree
 
 func _grava(path: String, data) -> void:
@@ -18,11 +19,14 @@ func _grava(path: String, data) -> void:
 
 func _init() -> void:
 	var out := ""
+	var kinds := ["m", "f"]
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--out="):
 			out = a.substr(6)
+		elif a.begins_with("--ch="):
+			kinds = [a.substr(5)]
 	DirAccess.make_dir_recursive_absolute(out)
-	for kind in ["m", "f"]:
+	for kind in kinds:
 		var ch: Node3D = load("res://scripts/char.gd").make(kind)
 		get_root().add_child(ch)
 		var body: MeshInstance3D = null
@@ -93,12 +97,14 @@ func _init() -> void:
 		_grava(out + "/%s_s.i32" % kind, SS)
 		_grava(out + "/%s_t.i32" % kind, TT)
 		var roupas := []
-		if kind == "m":
-			var dir := "res://assets/outfit/malhas/"
+		var dir := "res://assets/outfit/malhas/" if kind == "m" else "res://assets/outfit/malhas_f/"
+		if DirAccess.dir_exists_absolute(dir):
 			for fn in DirAccess.get_files_at(dir):
 				if not fn.ends_with(".res") or fn.contains("recorte"):
 					continue
 				var m: Mesh = load(dir + fn)
+				if m == null:
+					continue
 				var rv := PackedFloat32Array(); var rt := PackedInt32Array()
 				var rb := 0
 				for s in m.get_surface_count():
@@ -110,8 +116,8 @@ func _init() -> void:
 						rt.append(t + rb)
 					rb += pv.size()
 				var k := fn.get_basename()
-				_grava(out + "/m_roupa_%s_v.f32" % k, rv)
-				_grava(out + "/m_roupa_%s_t.i32" % k, rt)
+				_grava(out + "/%s_roupa_%s_v.f32" % [kind, k], rv)
+				_grava(out + "/%s_roupa_%s_t.i32" % [kind, k], rt)
 				roupas.append(k)
 		var meta := {"names": names, "joints": joints, "parent": parent, "tex": tex, "n": base, "roupas": roupas}
 		var f := FileAccess.open(out + "/%s_meta.json" % kind, FileAccess.WRITE)

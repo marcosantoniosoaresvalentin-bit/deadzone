@@ -87,18 +87,13 @@ const D = preload("res://scripts/distancias.gd")
 var _alc := D.JOGADOR_ALCANCE    # alcance de desenho agora (com o zoom)
 var _zoom := 1.0
 var _cam: Camera3D
-## personagem feminina de longe: a malha completa tem 80 mil triângulos (a do masculino tem 7 mil); a partir
-## desta distância (contando o zoom da mira) ela troca pela versão leve (8 mil, mesmas texturas e ossos),
-## que nesse tamanho na tela fica igual
-const FEM_LOD_D := 28.0
-const FEM_LOD := "res://assets/lod/female_lod.glb"
-static var _fem_low := {}        # nome da malha -> malha leve
 var prof_us := 0.0          # tempo gasto pelos bots por quadro (média, microssegundos)
 
 var _made := 0              # quantos bots já foram montados (a ordem é a mesma em todos os aparelhos)
 
 func _make(rng: RandomNumberGenerator) -> Dictionary:
-	# 1 em cada 3 bots é a personagem feminina, quando ela está no jogo (pela ordem de criação: igual para todos no online)
+	# 1 em cada 3 bots é a personagem feminina (pela ordem de criação: igual para todos no online). A malha dela é leve
+	# como a do masculino (≈18 mil triângulos) e o LOD automático do Godot cuida da distância
 	var kind := "f" if _made % 3 == 1 and "f" in DZChar.KINDS else "m"
 	_made += 1
 	var b := DZChar.make(kind)
@@ -110,9 +105,6 @@ func _make(rng: RandomNumberGenerator) -> Dictionary:
 		gi.visibility_range_end_margin = D.JOGADOR_MARGEM      # aparece em X, só some em X + 2 × margem (não pisca)
 		gi.lod_bias = D.JOGADOR_LOD_BIAS      # de longe (e na luneta) mantém o modelo com todos os detalhes
 		gis.append(gi)
-	var lods := _fem_lod(b) if kind == "f" else []
-	for pr in lods:
-		gis.append(pr[1])
 	var ap: AnimationPlayer = b.get_node_or_null("DZAnim")
 	# pano das roupas: quem chama o _process dele é o _panos (só quando pode mudar alguma coisa)
 	var pn := b.get_node_or_null("Pano") as PANO_GD
@@ -131,8 +123,6 @@ func _make(rng: RandomNumberGenerator) -> Dictionary:
 	d["alc"] = _alc
 	alive += 1
 	d["i"] = list.size()
-	if not lods.is_empty():
-		d["lod"] = lods
 	list.append(d)
 	return d
 
@@ -225,40 +215,6 @@ static func anda_fila(fila: Array, dt: float) -> void:
 			if ap.active and ap.is_playing():
 				ap.advance(dt)
 	fila.clear()
-
-## põe ao lado de cada malha da feminina a versão leve (escondida); devolve [[completa, leve], ...]
-func _fem_lod(b: Node3D) -> Array:
-	if _fem_low.is_empty():
-		var ps = load(FEM_LOD)
-		if ps == null:
-			return []
-		var tmp: Node = ps.instantiate()
-		for mi in tmp.find_children("*", "MeshInstance3D", true, false):
-			_fem_low[String(mi.name)] = (mi as MeshInstance3D).mesh
-		tmp.free()
-	var out := []
-	for mi in b.find_children("*", "MeshInstance3D", true, false):
-		var hi := mi as MeshInstance3D
-		var low: Mesh = _fem_low.get(String(hi.name))
-		if low == null or hi.mesh == null or hi.skin == null:
-			continue
-		var lo := MeshInstance3D.new()
-		lo.name = String(hi.name) + "_longe"
-		lo.mesh = low
-		lo.skin = hi.skin
-		for i in mini(low.get_surface_count(), hi.mesh.get_surface_count()):
-			var m: Material = hi.get_surface_override_material(i)
-			lo.set_surface_override_material(i, m if m else hi.mesh.surface_get_material(i))
-		lo.material_override = hi.material_override
-		lo.cast_shadow = hi.cast_shadow
-		lo.visibility_range_end = D.fim_godot(_alc, D.JOGADOR_MARGEM)
-		lo.visibility_range_end_margin = D.JOGADOR_MARGEM
-		lo.transform = hi.transform
-		lo.visible = false
-		hi.get_parent().add_child(lo)
-		lo.skeleton = lo.get_path_to(preload("res://scripts/outfit.gd").skel(hi))
-		out.append([hi, lo])
-	return out
 
 ## bots já no chão (teste sem avião)
 func spawn(n: int) -> void:
@@ -437,13 +393,6 @@ func _tick(dt: float) -> void:
 		var ativo: bool = seen or st != "ground"
 		var parado: bool = not ativo or st == "plane" or (not seen and (st == "fall" or st == "chute"))
 		_anim_rate(b, step, dt, i, parado)
-		if b.has("lod"):
-			var far := dc > FEM_LOD_D * zoom
-			if far != bool(b.get("far", false)):
-				b.far = far
-				for pr in b.lod:
-					(pr[0] as Node3D).visible = not far
-					(pr[1] as Node3D).visible = far
 		if st == "ground" or st == "walk" or st == "down":
 			if (_frame + i) % 32 == 0:
 				_desenterra(b)

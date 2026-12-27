@@ -18,6 +18,9 @@ extends RefCounted
 const PO = preload("res://scripts/poses.gd")
 const CLIP := "Emote_Guitarra"
 const LEN := 6.0
+## mãos segurando objeto ([início, fim (s), "r"/"l"/"rl", "fixa"/"leva"]): no corpo feminino o ajuste dos braços
+## (_clr_pega em scripts/poses.gd) mantém a pegada nessas horas
+const PEGA := [[0.35, 5.3, "l", "fixa"], [0.35, 4.22, "r", "fixa"], [4.62, 4.88, "r", "fixa"]]
 const ICONE := 5.1
 const OBJ = preload("res://scripts/gestos/obj_guitarra.gd").OBJ   # dados do objeto em arquivo separado (a partida não carrega a animação)
 
@@ -237,7 +240,7 @@ static func pose(u: float) -> Dictionary:
 
 ## altura do quadril no pulo (fração da altura): impulso (0,22-0,36), voo (0,36-0,62) e amortecida (0,62-0,8)
 static func _pulo(t: float, sh: float) -> float:
-	var g := 9.8 / 1.71
+	var g := 9.8 / (PO._H * PO._unit if PO._fem else 1.71)    # gravidade em frações da altura do corpo
 	var h0 := sh + 0.016
 	var h1 := sh - 0.004
 	var T := 0.26

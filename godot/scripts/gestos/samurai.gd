@@ -22,6 +22,9 @@ extends RefCounted
 const PO = preload("res://scripts/poses.gd")
 const CLIP := "Emote_Samurai"
 const LEN := 5.0
+## mãos segurando objeto ([início, fim (s), "r"/"l"/"rl", "fixa"/"leva"]): no corpo feminino o ajuste dos braços
+## (_clr_pega em scripts/poses.gd) mantém a pegada nessas horas
+const PEGA := [[0.5, 1.15, "r", "leva"], [1.15, 2.95, "rl", "leva"], [2.95, 4.65, "r", "leva"]]
 const ICONE := 3.4
 ## pegada de espada: o cabo cruza a palma na diagonal (gira ALFA graus em X na mão) e a guarda fica perto do punho
 const DADOS = preload("res://scripts/gestos/obj_samurai.gd")

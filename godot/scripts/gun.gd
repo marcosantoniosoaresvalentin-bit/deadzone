@@ -1447,7 +1447,9 @@ func _place_backs() -> void:
 	if pm.visible:
 		var th := _bone_xform("RightUpLeg")
 		var b2 := mb * Basis(Vector3(1, 0, 0), -PI * 0.5)
-		pm.global_transform = Transform3D(b2, th.origin - mb.x * 0.14 - mb.y * 0.12)
+		# a coxa da personagem é ~1,1 cm mais fina que a do masculino no lado de fora: o coldre chega mais perto
+		var lado := 0.129 if String(model.get_meta("ch", "m")) == "f" else 0.14
+		pm.global_transform = Transform3D(b2, th.origin - mb.x * lado - mb.y * 0.12)
 
 # ---------------- tiro ----------------
 ## imprecisão do tiro (graus no cone em volta da mira). Sem mirar (tiro do quadril) abre como nos outros jogos de tiro

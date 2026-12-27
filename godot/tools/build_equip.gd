@@ -3,16 +3,23 @@ extends SceneTree
 ## capacete1_m ...). Colete: vértices no espaço da malha do corpo (cm) com os ossos do Skin do corpo (o mesmo índice
 ## das ligações do Skin: a peça usa o Skin do próprio corpo, como as camisetas). Capacetes: todos no osso 0 do Skin
 ## que scripts/equip.gd monta só com a cabeça (viram junto com ela e somem com ela na 1ª pessoa).
-##   godot --headless --path . -s res://tools/build_equip.gd -- --json=/caminho/equip.json
+##   godot --headless --path . -s res://tools/build_equip.gd -- --json=/caminho/equip.json [--ch=f] [--out=pasta]
+## --ch=m|f: grava só as peças desse personagem (as do chão são do masculino: só sem --ch ou com --ch=m);
+## --out: outra pasta (conferência: comparar com as que estão no jogo sem mexer nelas)
 
-const OUT := "res://assets/equip"
+var OUT := "res://assets/equip"
 
 
 func _initialize() -> void:
 	var path := ""
+	var ch := ""
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--json="):
 			path = a.substr(7)
+		elif a.begins_with("--ch="):
+			ch = a.substr(5)
+		elif a.begins_with("--out="):
+			OUT = a.substr(6)
 	var D = JSON.parse_string(FileAccess.get_file_as_string(path))
 	if not (D is Dictionary):
 		push_error("sem o JSON do equipamento: " + path)
@@ -20,6 +27,9 @@ func _initialize() -> void:
 		return
 	DirAccess.make_dir_recursive_absolute(OUT)
 	for nome in D.pecas:
+		var k := String((D.pecas[nome] as Dictionary).get("kind", ""))
+		if ch != "" and k != ch and not (ch == "m" and k == "chao"):
+			continue
 		_grava(String(nome), D.pecas[nome])
 	quit()
 

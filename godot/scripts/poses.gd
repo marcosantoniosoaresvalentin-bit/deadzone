@@ -50,6 +50,13 @@ static var _foot_len := {}    # lado -> distância tornozelo -> dedos
 static var _fing := {}         # dedo -> [eixo de dobrar (no osso pai), junta 1..3, polegar?]
 static var _hipj := {}         # lado -> articulação do quadril na pose de referência
 static var _unit := 0.01       # metros por unidade do esqueleto (a passada bate com a velocidade do jogo)
+## personagem feminina (meta "ch" = "f" na raiz): o mesmo esqueleto e as mesmas poses do masculino; só muda o que
+## depende do corpo dela (medido no build: calcanhar, quadril, braços que não entram no quadril/peito) e o andar/correr
+## próprio (GAITS_F). Com o masculino estes valores são as constantes de sempre (nada muda nele).
+static var _fem := false
+static var _heel_dn := HEEL_DN
+static var _heel_bk := HEEL_BK
+static var _rapel_q0 := 0.8981
 
 # ---------------- poses ----------------
 static func _v(x: float, y: float, z: float) -> Vector3:
@@ -134,7 +141,10 @@ static func _gesto_clip(lib: AnimationLibrary, gid: String, root: Node3D, skel: 
 	if G == null or not (G as GDScript).can_instantiate():
 		push_error("gesto sem script: " + gid)
 		return
+	# (feminina) onde as mãos seguram objeto o ajuste dos braços não tira o punho do lugar
+	_clr_pega = (G as GDScript).get_script_constant_map().get("PEGA", [])
 	_clip(lib, String(G.CLIP), float(G.LEN), false, func(u): return G.pose(u), root, skel)
+	_clr_pega = []
 
 static func emote_pose(name: String, u: float) -> Dictionary:
 	match name:
@@ -535,6 +545,20 @@ const GAITS := {
 		"lay": 11.0, "bend": -2.0, "neck": 7.0, "head": 5.0, "pyaw": 8.0, "chest": 0.9, "roll": 3.5, "hx": 0.007,
 		"arm": 35.0, "elb": 85.0, "elb_k": 0.3, "ax": 0.13, "fx": 0.04, "cross": 0.2, "lag": 0.05, "wrist": 0.0, "fist": 1.0},
 }
+## andar e correr da FEMININA: a mesma velocidade, o mesmo tempo de ciclo e o mesmo apoio (v, T, beta) do masculino, então
+## a passada no chão, o som dos passos (u = 0 e 0,5), a troca andar/correr e os bots/jogadores da rede continuam iguais;
+## só muda o jeito: os pés pisam quase na linha do meio ("track" = meia distância entre os pés, m) e o pé que passa abre
+## um pouco para não bater no outro ("out", m); o quadril gira e balança mais e os ombros ficam nivelados ("sroll" =
+## quanto o peito desfaz a inclinação do quadril); braços leves e perto do corpo (correndo, cotovelos mais dobrados e as
+## mãos cruzando um pouco na frente do peito). Só as chaves daqui trocam; o resto vem de GAITS.
+const GAITS_F := {
+	"Walk": {"track": 0.05, "out": 0.018, "toe": 0.08, "pyaw": 8.5, "chest": 0.4, "roll": 4.5, "sroll": 0.75, "hx": 0.026,
+		"lay": 2.0, "bend": -1.5, "neck": 1.0, "head": 1.5, "arm": 13.0, "elb": 18.0, "elb_k": 0.4, "ax": 0.1, "fx": 0.16,
+		"cross": 0.0, "wrist": 9.0, "fist": 0.22},
+	"Run": {"track": 0.042, "out": 0.02, "toe": 0.05, "lift": 0.35, "pyaw": 12.0, "chest": 0.5, "roll": 5.0, "sroll": 0.75,
+		"hx": 0.016, "lay": 8.5, "bend": -3.5, "neck": 4.5, "head": 3.5, "arm": 27.0, "elb": 96.0, "elb_k": 0.3, "ax": 0.1,
+		"fx": 0.02, "cross": 0.34, "wrist": 10.0, "fist": 0.5},
+}
 ## andar mirando (passo tático): joelhos dobrados, passos curtos, tronco firme, sem balançar os braços
 ## (os braços ficam na arma). "dir" = (lado, frente) do passo: x + = para a esquerda do personagem;
 ## "stag" afasta um pé para a frente e o outro para trás (de lado as pernas não se cruzam).
@@ -557,6 +581,25 @@ const AIM_GAITS := {
 		"dir": Vector2(-1, 0), "stag": -0.06},
 }
 const GAIT_N := 64             # amostras do ciclo para calcular a altura do quadril
+
+## os ciclos de andar/correr deste personagem: GAITS (masculino) ou GAITS com as chaves de GAITS_F (feminina).
+## v, T e beta ficam sempre os do masculino (a velocidade e o tempo dos passos não podem mudar)
+static func gaits() -> Dictionary:
+	if not _fem:
+		return GAITS
+	var out := {}
+	for nm in GAITS:
+		var G: Dictionary = (GAITS[nm] as Dictionary).duplicate()
+		var F: Dictionary = GAITS_F.get(nm, {})
+		for k in F:
+			if not (k in ["v", "T", "beta"]):
+				G[k] = F[k]
+		assert(G.v == GAITS[nm].v and G.T == GAITS[nm].T and G.beta == GAITS[nm].beta)
+		if G.has("track") and _footref.has("Left"):
+			# "wid" é a partir do lugar do pé em pé: o quadril dela é mais largo, então tira a largura dele
+			G.wid = float(G.track) - absf((_footref["Left"] as Vector3).x) * _unit
+		out[nm] = G
+	return out
 
 ## caminho do pé (em relação ao lugar dele em pé) num instante u do ciclo: x = frente (m), y = altura (m),
 ## z = calcanhar (graus; negativo = ponta do pé levantada)
@@ -606,6 +649,14 @@ static func _gait_pose(G: Dictionary, u: float, hips: PackedFloat32Array) -> Dic
 		var dv: Vector2 = G.get("dir", Vector2(0, 1))
 		var stg: float = G.get("stag", 0.0)
 		P[k + "foot"] = Vector3((float(G.wid) * sd[2] + dv.x * f.x) / mH, f.y / mH, (dv.y * f.x + stg * sd[2]) / mH)
+		if G.has("out"):
+			# no balanço o pé abre para o lado e volta (passa pelo outro sem bater)
+			var us := fposmod(u + sd[1], 1.0)
+			if us > float(G.beta):
+				var sw := (us - float(G.beta)) / (1.0 - float(G.beta))
+				var fo: Vector3 = P[k + "foot"]
+				fo.x += float(G.out) * sd[2] * pow(sin(PI * sw), 2.0) / mH
+				P[k + "foot"] = fo
 		P[k + "heel"] = f.z
 		P[k + "t"] = Vector3(float(G.toe) * sd[2], 0, 1)
 		var arm := _gait_arm(G, u + sd[1], sd[2])
@@ -617,6 +668,8 @@ static func _gait_pose(G: Dictionary, u: float, hips: PackedFloat32Array) -> Dic
 	P.twist = -(1.0 + G.chest) * py                  # o peito gira ao contrário
 	P.roll = G.roll * sin(TAU * (u + 0.06))          # o quadril cai do lado da perna que está no ar
 	P.hx = G.hx * sin(TAU * (u + 0.12)) / mH          # e vai para o lado do pé de apoio
+	if G.has("sroll"):
+		P["sroll"] = -float(G.sroll) * float(P.roll)     # a cintura desfaz a inclinação: ombros nivelados
 	P.fist = G.fist
 	P.lay = G.lay
 	P.bend = G.bend
@@ -637,6 +690,19 @@ static func _gait_hips(G: Dictionary) -> PackedFloat32Array:
 	var r: Vector3 = _toe_dir["Left"]
 	var e0 := asin(clampf(-r.y, -1.0, 1.0))
 	var fl: float = _foot_len["Left"]
+	# (feminina) o quadril dela gira e inclina mais: a articulação de cada coxa sobe/desce e vai para a frente/trás com
+	# o giro, e o quadril vai para o lado (hx); mede de verdade (pose aplicada) em vez da articulação parada
+	var HJ := []
+	var HX := PackedFloat32Array()
+	if _fem and G.has("track"):
+		var dummy := PackedFloat32Array()
+		dummy.resize(GAIT_N)
+		dummy.fill(_stand_hip)
+		for i in GAIT_N:
+			var P0 := _gait_pose(G, float(i) / GAIT_N, dummy)
+			_apply(P0)
+			HJ.append({"Left": _D.wpos["LeftUpLeg"], "Right": _D.wpos["RightUpLeg"]})
+			HX.append(float(P0.get("hx", 0.0)))
 	for i in GAIT_N:
 		var u := float(i) / GAIT_N
 		var need := 0.0
@@ -652,11 +718,15 @@ static func _gait_hips(G: Dictionary) -> PackedFloat32Array:
 			var ank := Vector3(fr.x + (float(G.wid) * sd[2] + dv.x * f.x) / mH * _H, fr.y, fr.z + (dv.y * f.x + stg * sd[2]) / mH * _H)
 			var heel := deg_to_rad(f.z)
 			if heel < 0.0:
-				ank += Vector3(0, HEEL_DN * cos(-heel) + HEEL_BK * sin(-heel) - HEEL_DN, -(HEEL_BK - (HEEL_BK * cos(-heel) - HEEL_DN * sin(-heel))))
+				ank += Vector3(0, _heel_dn * cos(-heel) + _heel_bk * sin(-heel) - _heel_dn, -(_heel_bk - (_heel_bk * cos(-heel) - _heel_dn * sin(-heel))))
 			else:
 				var e := e0 + minf(heel, HEEL_MAX)
 				ank += Vector3(0, fl * (sin(e) - sin(e0)), fl * (cos(e0) - cos(e)))
-			var v: Vector3 = ank - (_hipj[s] as Vector3)
+			var hj: Vector3 = _hipj[s]
+			if not HJ.is_empty():
+				hj = HJ[i][s]
+				ank.x -= HX[i] * _H
+			var v: Vector3 = ank - hj
 			var L: float = (_len1[s] + _len2[s]) * 0.985
 			var hor := v.x * v.x + v.z * v.z
 			var dn := -v.y - sqrt(maxf(0.0, L * L - hor))
@@ -1163,7 +1233,8 @@ static func rope_slide(ph := 0.0) -> Dictionary:
 ## calculados (IK) a cada quadro: a corda passa por dentro das duas mãos e entre os pés enquanto o corpo balança de leve
 ## e as mãos apertam e afrouxam (a de cima aperta quando a de baixo afrouxa).
 const RAPEL_CORDA := 0.28      # a corda: metros à frente da raiz do personagem, em x = 0
-const _RAPEL_Q0 := 0.8981      # altura do quadril em pé a partir da raiz (masculino; a mesma de gestos/bandeira.gd)
+const _RAPEL_Q0 := 0.8981      # altura do quadril em pé a partir da raiz (masculino; a mesma de gestos/bandeira.gd;
+                               # a feminina usa a dela, _rapel_q0, medida no build)
 static func rapel(ph := 0.0) -> Dictionary:
 	var P := stand()
 	var D = _D
@@ -1194,7 +1265,7 @@ static func rapel(ph := 0.0) -> Dictionary:
 		var f := Vector3((1.0 if k == "r" else -1.0) * sin(hd) * cos(el), sin(el), cos(hd) * cos(el))
 		var c := (Vector3.UP - f * f.y).normalized()            # eixo do punho (do mínimo ao indicador): corda acima
 		var n := c.cross(f) * (1.0 if k == "r" else -1.0)       # para fora da palma
-		var rope := Vector3(0.0, _hipref + (float(m[1]) - _RAPEL_Q0) / _unit, RAPEL_CORDA / _unit)
+		var rope := Vector3(0.0, _hipref + (float(m[1]) - _rapel_q0) / _unit, RAPEL_CORDA / _unit)
 		W[k] = rope - (f * float(m[4]) + n * float(m[5])) * 0.01 / _unit
 		C[k] = c
 		P[k + "h"] = yi * f
@@ -1228,7 +1299,7 @@ static func rapel(ph := 0.0) -> Dictionary:
 		var k: String = g[0]
 		var s: String = g[1]
 		var t: Vector3 = g[2]
-		var alvo := Vector3(t.x / _unit, _hipref + (t.y - _RAPEL_Q0) / _unit - lift, t.z / _unit)
+		var alvo := Vector3(t.x / _unit, _hipref + (t.y - _rapel_q0) / _unit - lift, t.z / _unit)
 		var ik := _ik2(s + "UpLeg", s + "Leg", s + "Foot", alvo, g[3])
 		P[k + "u"] = yi * (ik[0] as Vector3)
 		P[k + "l"] = yi * (ik[1] as Vector3)
@@ -1473,6 +1544,9 @@ static func _apply(P: Dictionary) -> void:
 	for b in ["Spine", "Spine1", "Spine2"]:
 		if D.wrot.has(b):
 			var q := Quaternion(side, deg_to_rad(P.bend) / 3.0) * Quaternion(up, deg_to_rad(P.twist) / 3.0)
+			if P.has("sroll") and b != "Spine":
+				# (feminina) a cintura gira contra a inclinação do quadril: metade em cada osso acima da bacia
+				q = Quaternion(body * Vector3.BACK, deg_to_rad(float(P.sroll)) * 0.5) * q
 			D.set_world(b, (q * D.wrot[b]).normalized())
 	# cabeça erguida, olhando para a frente (gira contra o balanço do quadril)
 	var yaw_fix := Quaternion(Vector3.UP, -deg_to_rad(P.sway) * 0.8 - deg_to_rad(pyaw + P.twist) * 0.9 + deg_to_rad(P.get("hyaw", 0.0)))
@@ -1533,9 +1607,9 @@ static func _plant_leg(s: String, ank: Vector3, head: Vector3, heel: float, pole
 	if heel < 0.0:
 		# ponta do pé levantada (calcanhar encostando): o pé gira em volta do calcanhar
 		var th := -heel
-		var up_ := HEEL_DN * cos(th) + HEEL_BK * sin(th)
-		var fw_ := HEEL_BK * cos(th) - HEEL_DN * sin(th)
-		var tgt0 := ank + Vector3(0, up_ - HEEL_DN, 0) + hd * (fw_ - HEEL_BK)
+		var up_ := _heel_dn * cos(th) + _heel_bk * sin(th)
+		var fw_ := _heel_bk * cos(th) - _heel_dn * sin(th)
+		var tgt0 := ank + Vector3(0, up_ - _heel_dn, 0) + hd * (fw_ - _heel_bk)
 		_leg_ik(s, tgt0, pole)
 		_orient_foot(s, hd * cos(e0 - th) + Vector3(0, -sin(e0 - th), 0))
 		return
@@ -1645,6 +1719,10 @@ static func _leg_ik(s: String, target: Vector3, pole: Vector3) -> void:
 
 static func _key(out: Animation, tr: Dictionary, hp: int, t: float, P: Dictionary) -> void:
 	_apply(P)
+	_key_out(out, tr, hp, t, P)
+
+## grava a pose que está no esqueleto de trabalho (depois do _apply)
+static func _key_out(out: Animation, tr: Dictionary, hp: int, t: float, P: Dictionary) -> void:
 	var D = _D
 	for b in tr:
 		var p: String = D.parent[b]
@@ -1803,10 +1881,258 @@ static func _clip(lib: AnimationLibrary, name: String, length: float, loop: bool
 	var hp := out.add_track(Animation.TYPE_POSITION_3D)
 	out.track_set_path(hp, NodePath(base + "Hips"))
 	var n := int(ceil(length * FPS))
+	if _fem and not _clr.is_empty():
+		_clip_fem(out, tr, hp, n, length, loop, pose_at)
+	else:
+		for i in n + 1:
+			var t := length * i / n
+			_key(out, tr, hp, t, pose_at.call(t / length))
+	lib.add_animation(name, out)
+
+## feminina: os braços que entram no corpo são corrigidos em cada quadro (_clr_fix). A correção de cada braço vira
+## [quanto o punho andou (no espaço do ombro), giro do cotovelo em volta da linha ombro-punho, giro de cada dedo], que
+## vale em qualquer pose; isto é suavizado no tempo (o maior dos vizinhos, depois média; a janela é de ~5 cm do
+## caminho do punho/cotovelo: larga no braço parado, curta no golpe rápido; no clipe em ciclo dá a volta) e
+## aplicado de novo em cada quadro (sem tranco). Se ainda assim o quadro entra mais no corpo que a correção dele
+## sozinho, corrige de novo ali
+static func _clip_fem(out: Animation, tr: Dictionary, hp: int, n: int, length: float, loop: bool, pose_at: Callable) -> void:
+	var D = _D
+	var lados := {}
+	for s in ["Left", "Right"]:
+		if not (D.wpos.has(s + "Hand") and D.wpos.has(s + "Arm") and D.wpos.has(s + "ForeArm")):
+			continue
+		var bs: Array = [s + "Arm", s + "ForeArm", s + "Hand"]
+		var dd: Array = []
+		for b in D.names:
+			if String(b).begins_with(s + "Hand") and b != s + "Hand":
+				bs.append(b)
+				if tr.has(b):
+					dd.append(b)
+		lados[s] = [bs, dd]
+	var Ps := []
+	var C := []       # por quadro: {lado: [punho (espaço do ombro), giro do cotovelo, {dedo: giro (eixo * ângulo)}]}
+	var W0 := []      # por quadro: {lado: [punho, giro da mão no mundo, {dedo: giro local}, cotovelo]} sem ajuste
+	var RES := []     # por quadro: quanto ainda entra depois da correção do próprio quadro
 	for i in n + 1:
 		var t := length * i / n
-		_key(out, tr, hp, t, pose_at.call(t / length))
-	lib.add_animation(name, out)
+		var P: Dictionary = pose_at.call(t / length)
+		Ps.append(P)
+		_apply(P)
+		var base := {}
+		var orig := {}
+		for s in lados:
+			for b in lados[s][0]:
+				base[b] = D.lrot[b]
+			var dd := {}
+			for b in lados[s][1]:
+				dd[b] = D.lrot[b]
+			orig[s] = [D.wpos[s + "Hand"], D.wrot[s + "Hand"], dd, D.wpos[s + "ForeArm"]]
+		W0.append(orig)
+		var pm := _clr_presa(t, 0.0)
+		_clr_fix(tr, pm)
+		RES.append(_clr_pior(_clr_listas(tr, pm))[0])
+		var cc := {}
+		var fim := {}
+		for s in lados:
+			var par: String = D.parent[s + "Arm"]
+			var Wf: Vector3 = D.wpos[s + "Hand"]
+			var dg := {}
+			for b in lados[s][1]:
+				var r := _qlog((D.lrot[b] as Quaternion) * (base[b] as Quaternion).inverse())
+				if r.length() > 1e-6:
+					dg[b] = r
+			cc[s] = [(D.wrot[par] as Quaternion).inverse() * (Wf - (orig[s][0] as Vector3)), 0.0, dg]
+			fim[s] = [Wf, D.wpos[s + "ForeArm"]]
+		# giro do cotovelo: comparado com o braço da pose levado (2 ossos) ao mesmo punho
+		for s in lados:
+			var Wf: Vector3 = fim[s][0]
+			var Ef: Vector3 = fim[s][1]
+			for b in lados[s][0]:
+				D.lrot[b] = base[b]
+			D.update()
+			if (Wf - (orig[s][0] as Vector3)).length() > 1e-5:
+				_clr_ik(s, Wf)
+			var S: Vector3 = D.wpos[s + "Arm"]
+			var ax := (Wf - S).normalized()
+			var u1: Vector3 = (D.wpos[s + "ForeArm"] as Vector3) - S
+			var u2: Vector3 = Ef - S
+			u1 -= ax * u1.dot(ax)
+			u2 -= ax * u2.dot(ax)
+			if u1.length() > 1e-4 and u2.length() > 1e-4:
+				cc[s][1] = atan2(ax.dot(u1.cross(u2)), u1.dot(u2))
+		C.append(cc)
+	var m := n if loop else n + 1
+	var idx := func(i: int) -> int:
+		return posmod(i, m) if loop else clampi(i, 0, n)
+	# janela de cada quadro/lado (em quadros): ~5 cm do caminho do punho ou do cotovelo, de 1,5 a 4
+	var JN := []
+	for i in m:
+		var jj := {}
+		for s in lados:
+			var o0: Array = W0[idx.call(i - 1)][s]
+			var o1: Array = W0[idx.call(i + 1)][s]
+			var v := maxf(((o1[0] as Vector3) - (o0[0] as Vector3)).length(), ((o1[3] as Vector3) - (o0[3] as Vector3)).length()) * 0.5 * _unit
+			jj[s] = clampf(0.05 / maxf(v, 0.0001), 1.5, 4.0)
+		JN.append(jj)
+	# o maior dos vizinhos (metade da janela), cada parte
+	var C2 := []
+	for i in m:
+		var cc := {}
+		for s in lados:
+			var bw := Vector3.ZERO
+			var bg := 0.0
+			var bd := {}
+			var rm := int(round(float(JN[i][s]) * 0.5))
+			for k in range(-rm, rm + 1):
+				var c: Array = C[idx.call(i + k)][s]
+				if (c[0] as Vector3).length() > bw.length():
+					bw = c[0]
+				if absf(float(c[1])) > absf(bg):
+					bg = c[1]
+				for b in c[2]:
+					if not bd.has(b) or (c[2][b] as Vector3).length() > (bd[b] as Vector3).length():
+						bd[b] = c[2][b]
+			cc[s] = [bw, bg, bd]
+		C2.append(cc)
+	# média (gaussiana de meia janela)
+	var C3 := []
+	for i in m:
+		var cc := {}
+		for s in lados:
+			var aw := Vector3.ZERO
+			var ag := 0.0
+			var ad := {}
+			var ws := 0.0
+			var sg := maxf(0.01, float(JN[i][s]) * 0.5)
+			var rg := int(ceil(2.0 * sg))
+			for k in range(-rg, rg + 1):
+				var w := exp(-float(k * k) / (2.0 * sg * sg))
+				var c: Array = C2[idx.call(i + k)][s]
+				aw += (c[0] as Vector3) * w
+				ag += float(c[1]) * w
+				for b in c[2]:
+					ad[b] = (ad.get(b, Vector3.ZERO) as Vector3) + (c[2][b] as Vector3) * w
+				ws += w
+			for b in ad:
+				ad[b] = (ad[b] as Vector3) / ws
+			cc[s] = [aw / ws, ag / ws, ad]
+		C3.append(cc)
+	for i in n + 1:
+		var t := length * i / n
+		_apply(Ps[i])
+		for s in lados:
+			var c: Array = C3[idx.call(i)][s]
+			var dW: Vector3 = (D.wrot[D.parent[s + "Arm"]] as Quaternion) * (c[0] as Vector3)
+			if dW.length() > 1e-5:
+				_clr_ik(s, (D.wpos[s + "Hand"] as Vector3) + dW)
+			if absf(float(c[1])) > 1e-5:
+				var ax := ((D.wpos[s + "Hand"] as Vector3) - (D.wpos[s + "Arm"] as Vector3)).normalized()
+				var hr: Quaternion = D.wrot[s + "Hand"]
+				D.set_world(s + "Arm", (Quaternion(ax, float(c[1])) * (D.wrot[s + "Arm"] as Quaternion)).normalized())
+				D.set_world(s + "Hand", hr)
+			for b in c[2]:
+				D.lrot[b] = (_qexp(c[2][b]) * (D.lrot[b] as Quaternion)).normalized()
+			D.update()
+		# mãos segurando objeto: o giro da mão e os dedos voltam para os da pose (a suavização trouxe dos vizinhos);
+		# "leva": as mãos andam juntas (a média do que andaram); "fixa": o punho volta; perto da pegada entra aos poucos
+		var pr := _clr_presa(t, 0.15)
+		var lv: Array = []
+		for s in pr:
+			if float(pr[s][0]) > 0.0 and W0[i].has(s):
+				lv.append(s)
+		if not lv.is_empty():
+			var dv := Vector3.ZERO
+			for s in lv:
+				dv += (D.wpos[s + "Hand"] as Vector3) - (W0[i][s][0] as Vector3)
+			dv /= float(lv.size())
+			if lv.size() > 1:
+				# o mesmo deslocamento nas duas, só até onde os dois braços alcançam
+				for it in 8:
+					var bad := false
+					for s in lv:
+						var S: Vector3 = D.wpos[s + "Arm"]
+						var L: float = ((D.wpos[s + "ForeArm"] as Vector3) - S).length() + ((D.wpos[s + "Hand"] as Vector3) - (D.wpos[s + "ForeArm"] as Vector3)).length()
+						if ((W0[i][s][0] as Vector3) + dv - S).length() > L * 0.99:
+							bad = true
+					if not bad:
+						break
+					dv *= 0.7
+			for s in lv:
+				_clr_volta(s, W0[i][s], (W0[i][s][0] as Vector3) + dv, float(pr[s][0]))
+		for s in pr:
+			if float(pr[s][1]) > 0.0 and W0[i].has(s):
+				_clr_volta(s, W0[i][s], W0[i][s][0], float(pr[s][1]))
+		# a suavização deixou entrar mais que a correção do quadro sozinho: corrige de novo
+		var pm := _clr_presa(t, 0.0)
+		var rs := float(_clr_pior(_clr_listas(tr, pm))[0])
+		if rs > float(RES[i]) + 0.002 / _unit and rs > 0.003 / _unit:
+			_clr_fix(tr, pm)
+		_key_out(out, tr, hp, t, Ps[i])
+
+## pontos dos dois braços (para medir), cada um no seu modo
+static func _clr_listas(tr: Dictionary, presa: Dictionary) -> Dictionary:
+	var D = _D
+	var L := {}
+	for s in ["Left", "Right"]:
+		if D.wpos.has(s + "Hand") and D.wpos.has(s + "Arm") and D.wpos.has(s + "ForeArm"):
+			L[s] = _clr_lista(s, tr, int(presa.get(s, 0)))
+	return L
+
+## mão s volta (peso w) para o punho alvo, o giro da mão e os dedos da pose o = [punho, giro, {dedo: giro local}]
+static func _clr_volta(s: String, o: Array, alvo: Vector3, w: float) -> void:
+	var D = _D
+	var hr: Quaternion = (D.wrot[s + "Hand"] as Quaternion).slerp(o[1], w)
+	_clr_ik(s, (D.wpos[s + "Hand"] as Vector3).lerp(alvo, w))
+	D.set_world(s + "Hand", hr)
+	for b in o[2]:
+		D.lrot[b] = (D.lrot[b] as Quaternion).slerp(o[2][b], w)
+	D.update()
+
+## mãos segurando objeto no tempo t (das janelas _clr_pega). Com rampa 0: {lado: 1 "fixa" / 2 "leva"} ("fixa"
+## ganha); com rampa > 0: {lado: [peso "leva", peso "fixa"]}, o peso caindo suave até zero nessa distância (s) fora
+## da janela
+static func _clr_presa(t: float, rampa: float) -> Dictionary:
+	var out := {}
+	for jn in _clr_pega:
+		var t0 := float(jn[0])
+		var t1 := float(jn[1])
+		var md := 2 if jn.size() > 3 and String(jn[3]) == "leva" else 1
+		var w := 0.0
+		if t >= t0 and t <= t1:
+			w = 1.0
+		elif rampa > 0.0:
+			if t < t0:
+				w = 1.0 - smoothstep(0.0, rampa, t0 - t)
+			else:
+				w = 1.0 - smoothstep(0.0, rampa, t - t1)
+		if w <= 0.0:
+			continue
+		for c in String(jn[2]):
+			var s := "Right" if c == "r" else "Left"
+			if rampa > 0.0:
+				var a: Array = out.get(s, [0.0, 0.0])
+				var k := 0 if md == 2 else 1
+				a[k] = maxf(float(a[k]), w)
+				out[s] = a
+			elif int(out.get(s, 0)) != 1:
+				out[s] = md
+	return out
+
+static func _qlog(q: Quaternion) -> Vector3:
+	q = q.normalized()
+	if q.w < 0.0:
+		q = -q
+	var v := Vector3(q.x, q.y, q.z)
+	var sn := v.length()
+	if sn < 1e-9:
+		return Vector3.ZERO
+	return v / sn * (2.0 * atan2(sn, q.w))
+
+static func _qexp(r: Vector3) -> Quaternion:
+	var a := r.length()
+	if a < 1e-9:
+		return Quaternion.IDENTITY
+	return Quaternion(r / a, a)
 
 ## sequência de poses com tempos (0..1), passagem suave entre elas
 static func _seq(keys: Array, u: float) -> Dictionary:
@@ -1861,6 +2187,13 @@ static func build(lib: AnimationLibrary, D, l0t: Dictionary, tgt_base: Quaternio
 			sc *= (nd as Node3D).scale.x
 		nd = nd.get_parent()
 	_unit = sc * root.scale.x
+	_fem = String(root.get_meta("ch", "m")) == "f"
+	_heel_dn = HEEL_DN
+	_heel_bk = HEEL_BK
+	_rapel_q0 = _RAPEL_Q0
+	_clr = {}
+	if _fem:
+		_fem_medidas(root, skel)
 	if not so_gestos.is_empty():
 		for gid in so_gestos:
 			_gesto_clip(lib, String(gid), root, skel)
@@ -1955,8 +2288,9 @@ static func build(lib: AnimationLibrary, D, l0t: Dictionary, tgt_base: Quaternio
 	_clip(lib, "RopeSlide", 0.8, true, func(u): return rope_slide(u), root, skel)
 	_clip(lib, "Rapel", 0.8, true, func(u): return rapel(u), root, skel)
 	# andar e correr (substituem os de antes)
-	for nm in GAITS:
-		var G: Dictionary = GAITS[nm]
+	var GS := gaits()
+	for nm in GS:
+		var G: Dictionary = GS[nm]
 		var hips := _gait_hips(G)
 		_clip(lib, nm, G.T, true, func(u): return _gait_pose(G, u, hips), root, skel)
 	# andar mirando: frente, lados e (o da frente ao contrário) para trás
@@ -1975,3 +2309,561 @@ static func build(lib: AnimationLibrary, D, l0t: Dictionary, tgt_base: Quaternio
 	_clip(lib, "Land", 0.45, false, func(u): return _seq(ld, u), root, skel)
 	var vk := [[0.0, stand()], [0.22, vault_reach()], [0.45, vault_tuck()], [0.62, vault_tuck()], [0.82, vault_over()], [1.0, stand()]]
 	_clip(lib, "Vault", 0.85, false, func(u): return _seq(vk, u), root, skel)
+
+# ---------------- FEMININA: medidas do corpo dela e braços que não entram no corpo ----------------
+## calcanhar dela (medido na malha): o tornozelo fica 7,3 cm acima da sola e, parada, ela pisa com a ponta dos dedos e o
+## calcanhar ~9 mm no ar (o pé veio um pouco esticado); o apoio do calcanhar ao pisar fica um pouco à frente do tornozelo
+## para o calcanhar encostar no chão em -15 graus (no masculino 11,4 / 5,0 fazem o mesmo com o pé dele)
+const HEEL_DN_F := 7.3
+const HEEL_BK_F := -2.0
+
+## ossos do corpo que os braços não podem atravessar (quadril/bumbum, barriga, peito/seios, coxas, pescoço/cabeça)
+const _CLR_BONES := ["Hips", "Spine", "Spine1", "Spine2", "LeftUpLeg", "RightUpLeg", "Neck", "Head"]
+const _CLR_DH := 2.0           # altura de cada faixa da tabela (unidades do esqueleto, ~cm)
+const _CLR_NA := 24            # fatias em volta do eixo (15 graus)
+const _CLR_FOLGA := 0.006      # folga (m) entre o braço e a pele depois de corrigir (a roupa por cima tem espessura)
+## pontos do braço testados: [osso de cima, osso de baixo, fração entre eles, raio (cm, medido na malha dela), 1 = mão]
+const _CLR_PTS := [["Arm", "ForeArm", 0.55, 4.3, 0], ["Arm", "ForeArm", 0.8, 4.2, 0], ["ForeArm", "Hand", 0.0, 4.2, 0],
+	["ForeArm", "Hand", 0.33, 3.8, 0], ["ForeArm", "Hand", 0.66, 3.1, 0], ["ForeArm", "Hand", 1.0, 2.6, 1],
+	["Hand", "HandMiddle1", 0.5, 1.6, 1], ["Hand", "HandMiddle1", 1.0, 1.3, 1]]
+## pele do corpo por osso: [eixo, e1, e2 (no espaço do osso), h0, nh, raios (nh x _CLR_NA; -1 = sem corpo)]
+static var _clr := {}
+## do gesto: [[início, fim (s), "r"/"l"/"rl", modo], ...] mãos segurando objeto. "fixa": o objeto não anda com a mão
+## (no peito, fincado, na boca): punho, giro da mão e dedos ficam, só o cotovelo pode girar; "leva": o objeto vai na
+## mão: o giro da mão e os dedos ficam, os punhos podem andar (as duas mãos juntas, do mesmo tanto)
+static var _clr_pega: Array = []
+
+## medidas da feminina (build): calcanhar, altura do quadril (rapel) e a pele do tronco/coxas/cabeça para os braços
+static func _fem_medidas(root: Node3D, skel: Skeleton3D) -> void:
+	_heel_dn = HEEL_DN_F
+	_heel_bk = HEEL_BK_F
+	var hi := skel.find_bone("Hips")
+	_rapel_q0 = (DZAnim._chain(skel, root) * skel.get_bone_global_pose(hi).origin).y * root.scale.x
+	_clr_build(root, skel)
+	_fem_pes(root, skel)
+
+## pé dela: na pose de referência o pé fica de dedos levantados (calcanhar no chão e dedos ~1 cm no ar). Acerta a
+## inclinação do "pé reto" para a sola ficar plana, a altura do tornozelo para a sola encostar no chão e o apoio do
+## calcanhar (pisando de dedos para cima), tudo medido na malha dela
+static func _fem_pes(root: Node3D, skel: Skeleton3D) -> void:
+	var body: MeshInstance3D = null
+	for n in root.find_children("*", "MeshInstance3D", true, false):
+		if n.name == "RB_Body":
+			body = n
+	if body == null or body.skin == null or body.mesh == null:
+		return
+	var D = _D
+	D.base_rot = _base
+	for b in D.names:
+		D.lrot[b] = _l0t[b]
+	D.update()
+	var skin := body.skin
+	var bname := {}
+	for i in skin.get_bind_count():
+		var bi := skin.get_bind_bone(i)
+		bname[i] = skel.get_bone_name(bi) if bi >= 0 else String(skin.get_bind_name(i))
+	var chao: float = (D.wpos["Hips"] as Vector3).y - _rapel_q0 / _unit
+	var fit_dn := 0.0
+	var fit_bk := 0.0
+	var nfit := 0
+	for s in ["Left", "Right"]:
+		if not (_foot_rot.has(s) and _toe_dir.has(s) and _toe_rot.has(s)):
+			continue
+		var A: Vector3 = D.wpos[s + "Foot"]
+		var T: Vector3 = D.wpos[s + "ToeBase"]
+		var pts := PackedVector3Array()
+		for si in body.mesh.get_surface_count():
+			var arr := body.mesh.surface_get_arrays(si)
+			var V: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+			var BI = arr[Mesh.ARRAY_BONES]
+			var BW = arr[Mesh.ARRAY_WEIGHTS]
+			var nb: int = BI.size() / maxi(1, V.size())
+			for i in V.size():
+				var wf := 0.0
+				var ws := 0.0
+				var p := Vector3.ZERO
+				for j in nb:
+					var w: float = BW[i * nb + j]
+					var nm: String = bname.get(BI[i * nb + j], "")
+					if w <= 0.0 or not D.wrot.has(nm):
+						continue
+					p += ((D.wpos[nm] as Vector3) + (D.wrot[nm] as Quaternion) * (skin.get_bind_pose(BI[i * nb + j]) * V[i])) * w
+					ws += w
+					if nm == s + "Foot" or nm == s + "ToeBase":
+						wf += w
+				if wf >= 0.5 and ws > 0.99:
+					pts.append(p / ws)
+		if pts.size() < 30:
+			continue
+		var fw := Vector3(T.x - A.x, 0, T.z - A.z).normalized()
+		var lat := Vector3.UP.cross(fw).normalized()
+		var zt := (T - A).dot(fw) - 0.03 / _unit
+		var hb := Vector3(0, 1e9, 0)
+		var tb := Vector3(0, 1e9, 0)
+		for p in pts:
+			var z := (p - A).dot(fw)
+			if z < 0.0 and p.y < hb.y:
+				hb = p
+			if z > zt and p.y < tb.y:
+				tb = p
+		if hb.y > 1e8 or tb.y > 1e8:
+			continue
+		# sola plana: o pé gira em volta do tornozelo até o calcanhar e a ponta ficarem na mesma altura
+		var dl := atan2(tb.y - hb.y, (tb - hb).dot(fw))
+		var Q := Quaternion(lat, dl)
+		_foot_rot[s] = (Q * (_foot_rot[s] as Quaternion)).normalized()
+		_toe_rot[s] = (Q * (_toe_rot[s] as Quaternion)).normalized()
+		_toe_dir[s] = (Q * (_toe_dir[s] as Vector3)).normalized()
+		var low := 1e9
+		for i in pts.size():
+			pts[i] = A + Q * (pts[i] - A)
+			low = minf(low, pts[i].y)
+		# tornozelo na altura em que a sola encosta no chão (onde a perna alcança)
+		var fr: Vector3 = _footref[s]
+		fr.y += chao - low
+		_footref[s] = fr
+		# apoio do calcanhar (pisando de dedos para cima, 4 a 28 graus), no mesmo modelo do masculino: um ponto "dn"
+		# abaixo (a altura do tornozelo sobre a sola) e "bk" atrás do tornozelo, com bk tirado de quanto o tornozelo
+		# sobe na malha ao girar o pé
+		var d0 := A.y - low
+		var s22 := 0.0
+		var r2 := 0.0
+		for k in range(1, 8):
+			var th := deg_to_rad(4.0 * k)
+			var Qu := Quaternion(lat, -th)
+			var lo := 1e9
+			for p in pts:
+				lo = minf(lo, (A + Qu * (p - A)).y)
+			var dd := (A.y - lo) - d0
+			s22 += sin(th) * sin(th)
+			r2 += sin(th) * (dd - d0 * (cos(th) - 1.0))
+		fit_dn += d0
+		fit_bk += r2 / s22
+		nfit += 1
+	if nfit > 0:
+		_heel_dn = fit_dn / nfit
+		_heel_bk = fit_bk / nfit
+
+static func _clr_build(root: Node3D, skel: Skeleton3D) -> void:
+	_clr = {}
+	var body: MeshInstance3D = null
+	for n in root.find_children("*", "MeshInstance3D", true, false):
+		if n.name == "RB_Body":
+			body = n
+	if body == null or body.skin == null or body.mesh == null:
+		return
+	var D = _D
+	D.base_rot = _base
+	for b in D.names:
+		D.lrot[b] = _l0t[b]
+	D.update()
+	var skin := body.skin
+	var bind := {}          # índice do bind -> nome do osso (só os do corpo)
+	for i in skin.get_bind_count():
+		var bi := skin.get_bind_bone(i)
+		var nm := skel.get_bone_name(bi) if bi >= 0 else String(skin.get_bind_name(i))
+		if nm in _CLR_BONES and D.wrot.has(nm):
+			bind[i] = nm
+	# eixo de cada osso (no espaço do osso): tronco e cabeça em pé (vertical da referência), coxa do quadril ao joelho
+	var eixo := {}
+	for nm0 in _CLR_BONES:
+		var nm: String = nm0
+		if not D.wrot.has(nm):
+			continue
+		var qi: Quaternion = (D.wrot[nm] as Quaternion).inverse()
+		var ax: Vector3 = qi * Vector3.UP
+		if nm.ends_with("UpLeg"):
+			var lg := nm.replace("UpLeg", "Leg")
+			ax = ((D.lpos[lg] as Vector3)).normalized() if D.lpos.has(lg) else ax
+		var e1: Vector3 = qi * Vector3.BACK
+		e1 = (e1 - ax * e1.dot(ax)).normalized()
+		eixo[nm] = [ax, e1, ax.cross(e1)]
+	# pontos da pele no espaço de cada osso: os vértices e amostras dentro dos triângulos (a malha é rala, só os
+	# vértices deixam buracos na tabela); um vértice entra em todo osso que pesa >= 0,3 nele
+	var pts := {}
+	for nm in eixo:
+		pts[nm] = PackedVector3Array()
+	for si in body.mesh.get_surface_count():
+		var arr := body.mesh.surface_get_arrays(si)
+		var V: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var BI = arr[Mesh.ARRAY_BONES]
+		var BW = arr[Mesh.ARRAY_WEIGHTS]
+		var IX = arr[Mesh.ARRAY_INDEX]
+		var nb: int = BI.size() / maxi(1, V.size())
+		var vb := []          # vértice -> {osso: índice do bind}
+		vb.resize(V.size())
+		for i in V.size():
+			var dv := {}
+			for j in nb:
+				var w: float = BW[i * nb + j]
+				var bidx: int = BI[i * nb + j]
+				if w >= 0.3 and bind.has(bidx):
+					dv[bind[bidx]] = bidx
+					(pts[bind[bidx]] as PackedVector3Array).append(skin.get_bind_pose(bidx) * V[i])
+			vb[i] = dv
+		var idx := PackedInt32Array()
+		if IX is PackedInt32Array and (IX as PackedInt32Array).size() > 0:
+			idx = IX
+		else:
+			for i in V.size():
+				idx.append(i)
+		for t in idx.size() / 3:
+			var i0: int = idx[t * 3]
+			var i1: int = idx[t * 3 + 1]
+			var i2: int = idx[t * 3 + 2]
+			var d0: Dictionary = vb[i0]
+			for nm in d0:
+				if not ((vb[i1] as Dictionary).has(nm) and (vb[i2] as Dictionary).has(nm)):
+					continue
+				var bpose: Transform3D = skin.get_bind_pose(d0[nm])
+				var q0: Vector3 = bpose * V[i0]
+				var q1: Vector3 = bpose * V[i1]
+				var q2: Vector3 = bpose * V[i2]
+				var ed := maxf(q0.distance_to(q1), maxf(q1.distance_to(q2), q2.distance_to(q0)))
+				var n := clampi(int(ceil(ed / 0.8)), 1, 12)
+				if n < 2:
+					continue
+				var arrp: PackedVector3Array = pts[nm]
+				for a in range(0, n + 1):
+					for b2 in range(0, n + 1 - a):
+						var c := n - a - b2
+						if a == n or b2 == n or c == n:
+							continue
+						arrp.append((q0 * float(a) + q1 * float(b2) + q2 * float(c)) / float(n))
+				pts[nm] = arrp
+	for nm in eixo:
+		var P: PackedVector3Array = pts[nm]
+		if P.size() < 20:
+			continue
+		var E: Array = eixo[nm]
+		var ax: Vector3 = E[0]
+		var hmin := 1e9
+		var hmax := -1e9
+		for q in P:
+			var h := (q as Vector3).dot(ax)
+			hmin = minf(hmin, h)
+			hmax = maxf(hmax, h)
+		var nh := int(ceil((hmax - hmin) / _CLR_DH)) + 1
+		var R := PackedFloat32Array()
+		R.resize(nh * _CLR_NA)
+		R.fill(-1.0)
+		for q in P:
+			var h := q.dot(ax)
+			var rv := q - ax * h
+			var ia := int(fposmod(atan2(rv.dot(E[2]), rv.dot(E[1])) / TAU * _CLR_NA + 0.5, _CLR_NA)) % _CLR_NA
+			var ih := clampi(int(round((h - hmin) / _CLR_DH)), 0, nh - 1)
+			R[ih * _CLR_NA + ia] = maxf(R[ih * _CLR_NA + ia], rv.length())
+		# buracos que sobraram: média dos vizinhos (em volta e em cima/embaixo)
+		for pass_ in 2:
+			var R2 := R.duplicate()
+			for ih in nh:
+				for ia in _CLR_NA:
+					if R[ih * _CLR_NA + ia] >= 0.0:
+						continue
+					var acc := 0.0
+					var k := 0
+					for nbh in [[ih, ia + 1], [ih, ia - 1], [ih + 1, ia], [ih - 1, ia]]:
+						var jh: int = nbh[0]
+						if jh < 0 or jh >= nh:
+							continue
+						var v: float = R[jh * _CLR_NA + posmod(int(nbh[1]), _CLR_NA)]
+						if v >= 0.0:
+							acc += v
+							k += 1
+					if k >= 2:
+						R2[ih * _CLR_NA + ia] = acc / k
+			R = R2
+		_clr[nm] = [ax, E[1], E[2], hmin, nh, R]
+
+## quanto o ponto p (espaço do esqueleto) com raio rr entra na pele do osso b: [quanto, direção para fora]
+static func _clr_pen(b: String, p: Vector3, rr: float) -> Array:
+	var C: Array = _clr[b]
+	var D = _D
+	var q: Vector3 = (D.wrot[b] as Quaternion).inverse() * (p - (D.wpos[b] as Vector3))
+	var ax: Vector3 = C[0]
+	var h := q.dot(ax)
+	var nh: int = C[4]
+	var fh := (h - float(C[3])) / _CLR_DH
+	if fh < 0.0 or fh > float(nh - 1):
+		return [0.0, Vector3.ZERO]
+	var rv := q - ax * h
+	var r := rv.length()
+	var fa := fposmod(atan2(rv.dot(C[2]), rv.dot(C[1])) / TAU * _CLR_NA, _CLR_NA)
+	var R: PackedFloat32Array = C[5]
+	var i0 := int(fh)
+	var i1 := mini(i0 + 1, nh - 1)
+	var th := fh - float(i0)
+	var a0 := int(fa) % _CLR_NA
+	var a1 := (a0 + 1) % _CLR_NA
+	var ta := fa - floorf(fa)
+	var acc := 0.0
+	var ws := 0.0
+	for c in [[i0, a0, (1.0 - th) * (1.0 - ta)], [i0, a1, (1.0 - th) * ta], [i1, a0, th * (1.0 - ta)], [i1, a1, th * ta]]:
+		var v: float = R[int(c[0]) * _CLR_NA + int(c[1])]
+		if v >= 0.0:
+			acc += v * float(c[2])
+			ws += float(c[2])
+	if ws < 0.5:
+		return [0.0, Vector3.ZERO]
+	var pen := acc / ws + rr - r
+	if pen <= 0.0 or r < 1e-4:
+		return [0.0, Vector3.ZERO]
+	return [pen, (D.wrot[b] as Quaternion) * (rv / r)]
+
+## braços (feminina) depois da pose: se a mão, um dedo, o antebraço ou o braço entra no corpo, corrige o mínimo para
+## só encostar (com folga para a roupa). A cada passo pega o ponto que mais entra e tenta, na ordem: cotovelo girando
+## em volta da linha ombro-punho (a mão fica onde está); o antebraço inteiro indo para fora (o braço gira no ombro e
+## o antebraço e a mão mantêm o giro); o punho indo para fora (o braço refaz os 2 ossos, a mão mantém o giro); o dedo
+## dobrando. Um passo que não melhora é desfeito e vai para o próximo; se nenhum melhora, para. O punho anda no
+## máximo _CLR_MAX. presa = {lado: 0 livre / 1 "fixa" / 2 "leva"} (ver _clr_pega)
+const _CLR_MAX := 0.25
+static func _clr_fix(tr: Dictionary, presa := {}) -> void:
+	var D = _D
+	var lim := 0.0008 / _unit
+	var leva: Array = []
+	var grupos: Array = []
+	for s in ["Left", "Right"]:
+		if not (D.wpos.has(s + "Hand") and D.wpos.has(s + "Arm") and D.wpos.has(s + "ForeArm")):
+			continue
+		if int(presa.get(s, 0)) == 2:
+			leva.append(s)
+		else:
+			grupos.append([s])
+	if not leva.is_empty():
+		grupos.append(leva)
+	for g in grupos:
+		var listas := {}
+		var W0 := {}
+		var ossos: Array = []
+		for s in g:
+			listas[s] = _clr_lista(s, tr, int(presa.get(s, 0)))
+			W0[s] = D.wpos[s + "Hand"]
+			for b in D.names:
+				if String(b).begins_with(s + "Hand") or b == s + "Arm" or b == s + "ForeArm":
+					ossos.append(b)
+		var cur: Array = _clr_pior(listas)
+		for it in 16:
+			if float(cur[0]) < lim:
+				break
+			var s: String = cur[1]
+			var md := int(presa.get(s, 0))
+			var passos: Array
+			match int(cur[4]):
+				0:
+					passos = ["giro", "ante", "punho", "fora"]
+				1:
+					passos = ["punho", "mao", "fora"]
+				_:
+					passos = ["punho", "mao", "dedo", "fora"]
+			if md == 1:
+				passos = ["giro"]
+			elif md == 2:
+				passos = ["giro", "punho", "frente", "fora", "ante"]
+			var ok := false
+			for ps in passos:
+				var salvo := {}
+				for b in ossos:
+					salvo[b] = D.lrot[b]
+				if not _clr_passo(String(ps), g, cur, W0):
+					for b in salvo:
+						D.lrot[b] = salvo[b]
+					D.update()
+					continue
+				var nv: Array = _clr_pior(listas)
+				if float(nv[0]) < float(cur[0]) - 0.0002 / _unit:
+					cur = nv
+					ok = true
+					break
+				for b in salvo:
+					D.lrot[b] = salvo[b]
+				D.update()
+			if not ok:
+				break
+
+## pontos de um braço para medir: [osso a, osso b, fração, raio (cm), tipo (0 braço/antebraço, 1 punho/mão, 2 dedo),
+## dedo da base (para dobrar) ou ""]; modo "fixa" só o braço e o antebraço; modo "leva" sem dobrar dedo
+static func _clr_lista(s: String, tr: Dictionary, md: int) -> Array:
+	var lista: Array = []
+	for pt in _CLR_PTS:
+		if md == 1 and int(pt[4]) != 0:
+			continue
+		lista.append([s + String(pt[0]), s + String(pt[1]), pt[2], pt[3], pt[4], ""])
+	if md == 1:
+		return lista
+	for fg in ["Thumb", "Index", "Middle", "Ring", "Pinky"]:
+		var f1: String = s + "Hand" + fg + "1"
+		var f2: String = s + "Hand" + fg + "2"
+		var f3: String = s + "Hand" + fg + "3"
+		var base: String = f1 if tr.has(f1) and md == 0 else ""
+		lista.append([f2, f3, 0.0, 0.9, 2, base])
+		lista.append([f2, f3, 1.0, 0.85, 2, base])
+		lista.append([f2, f3, 1.8, 0.75, 2, base])      # ponta do dedo
+	return lista
+
+## o ponto que mais entra no corpo: [quanto, lado, ponto, normal, tipo, dedo da base, osso a, fração]
+static func _clr_pior(listas: Dictionary) -> Array:
+	var D = _D
+	var best := [0.0, "", Vector3.ZERO, Vector3.ZERO, 0, "", "", 0.0]
+	for s in listas:
+		for pt in listas[s]:
+			if not (D.wpos.has(pt[0]) and D.wpos.has(pt[1])):
+				continue
+			var p: Vector3 = (D.wpos[pt[0]] as Vector3).lerp(D.wpos[pt[1]], float(pt[2]))
+			var rr := float(pt[3]) * 0.01 / _unit
+			for b in _clr:
+				var r: Array = _clr_pen(b, p, rr)
+				if float(r[0]) > float(best[0]):
+					best = [r[0], s, p, r[1], pt[4], pt[5], pt[0], pt[2]]
+	return best
+
+## um passo da correção (false se não se aplica)
+static func _clr_passo(ps: String, g: Array, cur: Array, W0: Dictionary) -> bool:
+	var D = _D
+	var s: String = cur[1]
+	var bp: Vector3 = cur[2]
+	var bn: Vector3 = cur[3]
+	var d: float = float(cur[0]) + _CLR_FOLGA / _unit
+	var S: Vector3 = D.wpos[s + "Arm"]
+	var E: Vector3 = D.wpos[s + "ForeArm"]
+	var W: Vector3 = D.wpos[s + "Hand"]
+	var cap := _CLR_MAX / _unit
+	match ps:
+		"giro":
+			var ax := (W - S).normalized()
+			var ef := ax.cross(bp - S).dot(bn)
+			if absf(ef) < 0.05 * (bp - S).length():
+				return false
+			var hr: Quaternion = D.wrot[s + "Hand"]
+			D.set_world(s + "Arm", (Quaternion(ax, clampf(d / ef, -0.3, 0.3)) * (D.wrot[s + "Arm"] as Quaternion)).normalized())
+			D.set_world(s + "Hand", hr)
+			return true
+		"ante":
+			# o cotovelo anda para fora (na esfera do braço); antebraço e mão vão junto sem girar
+			var u := (E - S).normalized()
+			var f := 1.0 if String(cur[6]) != s + "Arm" else maxf(0.3, float(cur[7]))
+			var dl := bn * (d / f)
+			dl -= u * dl.dot(u)
+			var dw: Vector3 = W + dl - (W0[s] as Vector3)
+			if dw.length() > cap:
+				dl = (W0[s] as Vector3) + dw.normalized() * cap - W
+				dl -= u * dl.dot(u)
+			if dl.length() < 0.0005 / _unit:
+				return false
+			var fr: Quaternion = D.wrot[s + "ForeArm"]
+			var hr: Quaternion = D.wrot[s + "Hand"]
+			var e2 := (E + dl - S).normalized() * (E - S).length()
+			D.set_world(s + "Arm", (Quaternion(u, e2.normalized()) * (D.wrot[s + "Arm"] as Quaternion)).normalized())
+			D.set_world(s + "ForeArm", fr)
+			D.set_world(s + "Hand", hr)
+			# modo "leva": a outra mão anda o mesmo tanto (se não alcança, o passo não vale)
+			var dm: Vector3 = (D.wpos[s + "Hand"] as Vector3) - W
+			for s2 in g:
+				if s2 != s:
+					if _clr_alcance(s2, dm) < 0.999:
+						return false
+					_clr_ik(s2, (D.wpos[s2 + "Hand"] as Vector3) + dm)
+			return true
+		"punho", "frente", "fora":
+			# o punho anda para fora (no máximo _CLR_MAX desde o começo); no modo "leva" as duas mãos andam juntas
+			# ("frente": para a frente do peito; "fora": para longe do eixo do corpo, na horizontal)
+			var dv := bn * d
+			if ps == "frente":
+				var fw := ((D.wpos["LeftArm"] as Vector3) - (D.wpos["RightArm"] as Vector3)).cross(Vector3.UP).normalized()
+				dv = fw * (d / maxf(0.3, absf(fw.dot(bn))))
+			elif ps == "fora":
+				var rd: Vector3 = bp - (D.wpos["Hips"] as Vector3)
+				rd.y = 0.0
+				if rd.length() < 1e-4:
+					return false
+				rd = rd.normalized()
+				dv = rd * (d / maxf(0.3, absf(rd.dot(bn))))
+			for s2 in g:
+				var dw: Vector3 = (D.wpos[s2 + "Hand"] as Vector3) + dv - (W0[s2] as Vector3)
+				if dw.length() > cap:
+					dv = (W0[s2] as Vector3) + dw.normalized() * cap - (D.wpos[s2 + "Hand"] as Vector3)
+			if g.size() > 1:
+				# as duas mãos juntas: só até onde os dois braços alcançam
+				for s2 in g:
+					dv *= _clr_alcance(s2, dv)
+			if dv.length() < 0.0005 / _unit:
+				return false
+			for s2 in g:
+				_clr_ik(s2, (D.wpos[s2 + "Hand"] as Vector3) + dv)
+			return true
+		"mao":
+			# a mão gira no punho para o ponto sair (ponto longe do punho)
+			var v: Vector3 = bp - W
+			if v.length() < 0.003 / _unit:
+				return false
+			var ax := v.cross(bn)
+			if ax.length() < 1e-6:
+				return false
+			return _clr_eixo(s + "Hand", ax.normalized(), bp, bn, d, 0.3, 0.25)
+		"dedo":
+			var bb: String = cur[5]
+			if bb == "" or not _fing.has(bb):
+				return false
+			var fax: Vector3 = (D.wrot[D.parent[bb]] as Quaternion) * (_fing[bb][0] as Vector3)
+			return _clr_eixo(bb, fax.normalized(), bp, bn, d, 0.3, 0.3)
+	return false
+
+## quanto (0..1) do deslocamento dv do punho de s o braço alcança (sem esticar demais nem dobrar demais)
+static func _clr_alcance(s: String, dv: Vector3) -> float:
+	var D = _D
+	var S: Vector3 = D.wpos[s + "Arm"]
+	var E: Vector3 = D.wpos[s + "ForeArm"]
+	var W: Vector3 = D.wpos[s + "Hand"]
+	var L1 := (E - S).length()
+	var L2 := (W - E).length()
+	var lo := absf(L1 - L2) + 0.02 * (L1 + L2)
+	var hi := (L1 + L2) * 0.99
+	var ok := func(k: float) -> bool:
+		var dd := (W + dv * k - S).length()
+		return dd >= lo and dd <= hi
+	if ok.call(1.0):
+		return 1.0
+	if not ok.call(0.0):
+		return 0.0
+	var a := 0.0
+	var b := 1.0
+	for it in 8:
+		var c := (a + b) * 0.5
+		if ok.call(c):
+			a = c
+		else:
+			b = c
+	return a
+
+## braço s refeito por 2 ossos para o punho ir a Wn: o cotovelo continua para o mesmo lado e a mão mantém o giro
+static func _clr_ik(s: String, Wn: Vector3) -> void:
+	var D = _D
+	var S: Vector3 = D.wpos[s + "Arm"]
+	var E: Vector3 = D.wpos[s + "ForeArm"]
+	var W: Vector3 = D.wpos[s + "Hand"]
+	var hr: Quaternion = D.wrot[s + "Hand"]
+	var L1 := (E - S).length()
+	var L2 := (W - E).length()
+	var v := Wn - S
+	var dd := clampf(v.length(), absf(L1 - L2) + 0.01, (L1 + L2) * 0.999)
+	var vn := v.normalized()
+	var sw := (W - S).normalized()
+	var pole := (E - S) - sw * (E - S).dot(sw)
+	var p := pole - vn * pole.dot(vn)
+	if p.length() < 1e-4:
+		p = Vector3.DOWN - vn * vn.dot(Vector3.DOWN)
+	p = p.normalized()
+	var a := (L1 * L1 + dd * dd - L2 * L2) / (2.0 * dd)
+	var h := sqrt(maxf(0.0, L1 * L1 - a * a))
+	D.aim(s + "Arm", s + "ForeArm", (S + vn * a + p * h) - S)
+	D.aim(s + "ForeArm", s + "Hand", (S + vn * dd) - (D.wpos[s + "ForeArm"] as Vector3))
+	D.set_world(s + "Hand", hr)
+
+## gira o osso b em volta do eixo ax (mundo) para o ponto p andar d na direção n (para o lado que for preciso)
+static func _clr_eixo(b: String, ax: Vector3, p: Vector3, n: Vector3, d: float, cap: float, ef_min: float) -> bool:
+	var D = _D
+	var v: Vector3 = p - (D.wpos[b] as Vector3)
+	var ef := ax.cross(v).dot(n)
+	if absf(ef) < ef_min * v.length() or v.length() < 1e-6:
+		return false
+	D.set_world(b, (Quaternion(ax, clampf(d / ef, -cap, cap)) * (D.wrot[b] as Quaternion)).normalized())
+	return true

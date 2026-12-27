@@ -1,15 +1,22 @@
-## Ferramenta (roda no computador, não vai no jogo): grava a pele do personagem masculino em JSON para o cálculo do
-## caimento das roupas (tools/make_roupas.py). Por vértice: posição e normal de descanso (cm), ossos e pesos, osso
-## principal, posição e normal nas medidas de referência (as mesmas do outfit.gd, onde ficam cortes e estampas).
-##   godot --headless --path . -s res://tools/export_corpo.gd -- --out=/tmp/corpo.json
+## Ferramenta (roda no computador, não vai no jogo): grava a pele do personagem (masculino ou, com --ch=f, a feminina) em
+## JSON para o cálculo do caimento das roupas (tools/make_roupas.py). Por vértice: posição e normal de descanso (cm), ossos
+## e pesos, osso principal, posição e normal nas medidas de referência (as mesmas do outfit.gd, onde ficam cortes e estampas).
+##   godot --headless --path . -s res://tools/export_corpo.gd -- --out=/tmp/corpo.json [--ch=f]
 extends SceneTree
 
 func _init() -> void:
 	var out := ""
+	var kind := "m"
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--out="):
 			out = a.substr(6)
-	var ch: Node3D = load("res://scripts/char.gd").make("m")
+		elif a.begins_with("--ch="):
+			kind = a.substr(5)
+	var ch: Node3D = load("res://scripts/char.gd").make(kind)
+	if String(ch.get_meta("ch", "m")) != kind:
+		push_error("personagem %s não existe (DZChar.KINDS)" % kind)
+		quit(1)
+		return
 	get_root().add_child(ch)
 	var OF = load("res://scripts/outfit.gd")
 	var body: MeshInstance3D = null
@@ -72,7 +79,10 @@ func _init() -> void:
 		surfs.append({"pos": pos, "nrm": nrm, "bones": bon, "weights": wei, "nb": nb, "dom": dom, "ref": pr, "ref_nrm": nr,
 			"idx": Array(I)})
 	var f := FileAccess.open(out, FileAccess.WRITE)
-	f.store_string(JSON.stringify({"names": names, "joints": joints, "ref_joints": _ref(OF), "surfaces": surfs}))
+	var dados := {"names": names, "joints": joints, "ref_joints": _ref(OF), "surfaces": surfs}
+	if kind != "m":
+		dados["ch"] = kind
+	f.store_string(JSON.stringify(dados))
 	f.close()
 	print("gravado ", out, ": ", surfs.size(), " superfícies, ", names.size(), " ossos")
 	quit()

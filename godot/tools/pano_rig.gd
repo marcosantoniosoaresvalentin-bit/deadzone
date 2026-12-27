@@ -36,6 +36,14 @@ static var CALCA_V := PackedVector3Array()  # calças já montadas nesta rodada 
 const QUADRIL := Vector3(8.0, -1.0, 101.0)  # centro das esferas do quadril que seguram a camiseta fora da cintura (lado esquerdo)
 const QUADRIL_R := 15.0
 const CEL := 2.5
+## personagem das peças desta rodada (tools/build_roupas.gd --ch=f): as medidas acima são do corpo do masculino (cm,
+## espaço da malha); as da feminina ficam em FEM (cós mais baixo, quadril mais largo, busto)
+static var CH := "m"
+const FEM := {"calca_z": 109.5, "quadril": Vector3(8.6, 0.0, 99.5), "peito_x": 8.2, "peito_z": [110.0, 133.0], "peito_r": 9.2}
+static func _calca_z() -> float:
+	return float(FEM.calca_z) if CH == "f" else CALCA_Z
+static func _quadril() -> Vector3:
+	return FEM.quadril if CH == "f" else QUADRIL
 
 static func _prep(body: MeshInstance3D) -> void:
 	sk = OF.skel(body)
@@ -153,7 +161,8 @@ static func _empurra(V: PackedVector3Array, Q: PackedVector3Array, UV: PackedVec
 		# quadril: uma esfera de cada lado, presa no osso do quadril. O tronco que gira ou dobra na corrida leva a camiseta
 		# junto e a cintura da calça fica com o quadril: cada vértice perto não chega mais perto do quadril que parado
 		for sx in [1.0, -1.0]:
-			var c := Vector3(QUADRIL.x * sx, QUADRIL.y, QUADRIL.z)
+			var q0 := _quadril()
+			var c := Vector3(q0.x * sx, q0.y, q0.z)
 			segs.append(["Hips", c, c, 0.0, 0.0, [], [], 0.0, 0.0, false])
 	var caps := []
 	var lim := PackedFloat32Array()
@@ -663,7 +672,7 @@ static func _por_osso(cad: Array, col: Dictionary, cw: Array, V: PackedVector3Ar
 				var v: Vector3 = V[e[0]]
 				var lv := maxf(1.0, (v - R).dot(u))
 				var g := _folga(v, ch.okb)
-				if ch.calca and v.z < CALCA_Z:
+				if ch.calca and v.z < _calca_z():
 					g -= CALCA_E
 				g = maxf(0.05, g)
 				var al := g / (f * lv * maxf(0.3, n.dot(N[e[0]])))
@@ -808,9 +817,11 @@ static func _manga(V: PackedVector3Array, N: PackedVector3Array, UV: PackedVecto
 	for s2 in [["L", 1.0], ["R", -1.0]]:
 		if col.has("peito_" + s2[0]):
 			continue
-		var x: float = 7.5 * float(s2[1])
+		var x: float = (float(FEM.peito_x) if CH == "f" else 7.5) * float(s2[1])
 		var sp: Vector3 = J["Spine1"]
-		col["peito_" + s2[0]] = _capsula("peito_" + s2[0], "Spine1", Vector3(x, sp.y, 108.0), Vector3(x, sp.y, 136.0), 8.5)
+		var pz: Array = FEM.peito_z if CH == "f" else [108.0, 136.0]
+		col["peito_" + s2[0]] = _capsula("peito_" + s2[0], "Spine1", Vector3(x, sp.y, float(pz[0])), Vector3(x, sp.y, float(pz[1])),
+			float(FEM.peito_r) if CH == "f" else 8.5)
 	for k in MANGA_N:
 		var alvo := _wrap(TAU * float(k) / float(MANGA_N))
 		var s0 := []

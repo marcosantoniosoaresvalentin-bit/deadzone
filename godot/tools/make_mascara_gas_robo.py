@@ -22,8 +22,10 @@ malha por Delaunay com anéis de bisel nas beiras. Tudo que passaria por cima da
 (some com capacete). No fim confere a folga de verdade (distância de cada pedaço até a pele: 0,35 cm no mínimo,
 0,6 cm abaixo do nariz) e imprime.
 
-    python3 tools/make_mascara_gas_robo.py cabeca.json saida.json [mascara_gas,mascara_robo]
-    (cabeca.json: tools/export_cabeca.gd; só o personagem masculino "m"; o terceiro argumento escolhe os modelos)
+    python3 tools/make_mascara_gas_robo.py cabeca.json saida.json [mascara_gas,mascara_robo] [ch=m,f]
+    (cabeca.json: tools/export_cabeca.gd; o terceiro argumento escolhe os modelos; ch= os personagens, padrão "m".
+    Na feminina a casca passa por cima do cabelo preso, como no masculino; as mechas soltas da frente e o rabo de
+    cavalo, que mexem com a física, não contam)
 """
 import json
 import math
@@ -1285,25 +1287,33 @@ def confere(nome, sup, cab, pol, folga):
 
 
 def main():
-    D = json.load(open(sys.argv[1]))
-    cab = A.Cabeca(D["m"], "m")
-    K = {"e0": cab.E0.tolist(), "rx": cab.R[0].tolist(), "ry": cab.R[1].tolist(), "rz": cab.R[2].tolist(), "modelos": {}}
-    so = sys.argv[3].split(",") if len(sys.argv) > 3 else None
-    folga = Folga(cab)
-    for nome, M in MODELOS.items():
-        if so and nome not in so:
-            continue
-        PARTES.clear()
-        sup, info = {"mascara_gas": mascara_gas, "mascara_robo": mascara_robo}[nome](cab, M)
-        tot = sum(len(m.arrays()[3]) for m in sup.values() if m.n)
-        print("  %s: %d triângulos (%s)" % (nome, tot, ", ".join("%s %d" % (k, len(m.arrays()[3])) for k, m in sup.items() if m.n)))
-        pp = {}
-        for s, parte, V, I in PARTES:
-            pp[parte] = pp.get(parte, 0) + len(I)
-        print("     por peça: " + ", ".join("%s %d" % kv for kv in pp.items()))
-        confere(nome, sup, cab, info["pol"], folga)
-        K["modelos"][nome] = {"surfaces": [A.superficie(cab, k, m) for k, m in sup.items() if m.n]}
-    json.dump({"m": K}, open(sys.argv[2], "w"))
+    pos = [a for a in sys.argv[1:] if not a.startswith("ch=")]
+    kinds = ["m"]
+    for a in sys.argv[1:]:
+        if a.startswith("ch="):
+            kinds = a[3:].split(",")
+    D = json.load(open(pos[0]))
+    so = pos[2].split(",") if len(pos) > 2 and pos[2] not in ("", "-") else None
+    out = {}
+    for kind in kinds:
+        cab = A.Cabeca(D[kind], kind)
+        K = {"e0": cab.E0.tolist(), "rx": cab.R[0].tolist(), "ry": cab.R[1].tolist(), "rz": cab.R[2].tolist(), "modelos": {}}
+        folga = Folga(cab)
+        for nome, M in MODELOS.items():
+            if so and nome not in so:
+                continue
+            PARTES.clear()
+            sup, info = {"mascara_gas": mascara_gas, "mascara_robo": mascara_robo}[nome](cab, M)
+            tot = sum(len(m.arrays()[3]) for m in sup.values() if m.n)
+            print("  %s %s: %d triângulos (%s)" % (kind, nome, tot, ", ".join("%s %d" % (k, len(m.arrays()[3])) for k, m in sup.items() if m.n)))
+            pp = {}
+            for s, parte, V, I in PARTES:
+                pp[parte] = pp.get(parte, 0) + len(I)
+            print("     por peça: " + ", ".join("%s %d" % kv for kv in pp.items()))
+            confere(nome, sup, cab, info["pol"], folga)
+            K["modelos"][nome] = {"surfaces": [A.superficie(cab, k, m) for k, m in sup.items() if m.n]}
+        out[kind] = K
+    json.dump(out, open(pos[1], "w"))
 
 
 if __name__ == "__main__":

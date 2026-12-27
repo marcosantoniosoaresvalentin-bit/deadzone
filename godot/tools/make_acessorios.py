@@ -18,7 +18,9 @@ Como encaixa:
   4. máscaras: o pano é uma membrana esticada por cima da pele (fica encostado no nariz, nas maçãs e no queixo e passa
      reto pelos vãos, como pano de verdade), com bainha, elástico nas orelhas ou nó atrás da cabeça.
 
-    python3 tools/make_acessorios.py cabeca.json acessorios.json [prévia.json]
+    python3 tools/make_acessorios.py cabeca.json acessorios.json [prévia.json|-] [mapas_png|-] [so=a,b] [ch=m,f]
+
+so: só esses modelos; ch: só esses personagens (padrão os dois).
 """
 import json
 import math
@@ -107,12 +109,6 @@ class Raios:
 
 
 # ---------------------------------------------------------------- cabeça
-# Olhos da personagem (centro da íris visto de frente, cm: x, z). Os ossos dos olhos dela ficaram uns 6 cm acima dos olhos
-# de verdade (medido na vista de frente com grade de 1 cm); no masculino os ossos estão certos.
-OLHOS_F = ((2.50, 158.28), (-3.94, 158.31))      # esquerdo, direito
-OLHO_FUNDO = 1.7                                  # centro do olho atrás da frente do olho (cm)
-
-
 class Cabeca:
     def __init__(self, D, kind):
         self.kind = kind
@@ -123,9 +119,13 @@ class Cabeca:
         UV = np.array(D["UV"], float).reshape(-1, 2)
         J = {k: np.array(v, float) for k, v in D["joints"].items()}
         self.J = J
-        # pele sem cabelo. Masculino: a superfície da cabeça (o cabelo curto é uma touca, não chega no rosto).
-        # Feminina: o cabelo é a mesma malha da pele; sai pelo peso dos ossos do cabelo e pela cor de cada triângulo
-        # (cabelo, sobrancelha e olhos são escuros: ficam buracos, que os mapas preenchem com a pele em volta)
+        # a cabeça que conta. Masculino: a superfície da cabeça (o cabelo curto é uma touca, não chega no rosto).
+        # Feminina: a casca da cabeça, como no masculino: a superfície da cabeça (rosto e o cabelo preso, que é a casca
+        # do crânio) sem o cabelo com física (mechas da frente e rabo de cavalo, pelo peso dos ossos DZH*), mais a pele
+        # do pescoço (superfície do corpo) até 2 cm acima do osso do pescoço (a cabeça do masculino acaba na emenda do
+        # pescoço; sem os ombros, que as máscaras de rosto inteiro viam de cima), só o pedaço ligado ao rosto, e sem as
+        # mechas presas soltas na frente da testa e das têmporas (cartões de cabelo a mais de 0,6 cm da casca, ver
+        # _mechas_soltas): os acessórios ficam por baixo delas, que caem por cima (não empurram a armação nem a máscara)
         if kind == "f":
             img = np.asarray(Image.open(RAIZ + "/" + D["tex"].replace("res://", "")).convert("RGB"), np.float32) / 255
             h, w, _ = img.shape
@@ -135,38 +135,32 @@ class Cabeca:
             cols = np.stack([img[np.clip((s[:, 1] % 1) * h, 0, h - 1).astype(int),
                                  np.clip((s[:, 0] % 1) * w, 0, w - 1).astype(int)] for s in amos])
             lum = np.median(cols, 0) @ np.array([0.3, 0.59, 0.11])
-            tri_ok = (lum > 0.27) & (wc[I].max(1) < 0.02)
-            # mechas claras do cabelo passam pela cor: só vale a pele ligada ao rosto (pedaço com o nariz)
-            tri_ok &= pedaco_do_nariz(V, I, tri_ok)
+            sem_fis = (wc[I].max(1) < 0.02) & (V[I][:, :, 2].min(1) > J["Neck"][2] + 2.0)
+            # só vale o pedaço ligado ao rosto (com o nariz)
+            tri_ok = sem_fis & pedaco_do_nariz(V, I, sem_fis)
+            self.lum_ok = lum[tri_ok]
         else:
             tri_ok = (S[I] == S.max()).all(1)
-        # quadro do rosto: origem no meio dos olhos, x para a esquerda do personagem, y para cima, z para a frente
-        if kind == "f":
-            ex = np.array([1.0, 0.0, 0.0])
-            up = np.array([0.0, 0.0, 1.0])
-            ol = [np.array([x, 0.0, z]) for x, z in OLHOS_F]
-            # fundo do olho: a frente da pele em volta de cada olho (pálpebras) + OLHO_FUNDO
-            TT = V[I[tri_ok]]
-            ys = []
-            for o in ol:
-                for a in np.linspace(0, 2 * math.pi, 16, endpoint=False):
-                    p = o + np.array([math.cos(a) * 1.3, 0, math.sin(a) * 1.0])
-                    t = _mt(np.array([[p[0], -40.0, p[2]]]), np.array([[0, 1.0, 0]]), TT[:, 0], TT[:, 1], TT[:, 2])
-                    if np.isfinite(t).any():
-                        ys.append(-40.0 + np.nanmin(t))
-            y0 = float(np.median(ys)) + OLHO_FUNDO
-            self.olhos = [o + np.array([0, y0, 0]) for o in ol]
-        else:
-            self.olhos = [J["Bip01_LEye"], J["Bip01_REye"]]
-            ex = nz(self.olhos[0] - self.olhos[1])
-            up = np.array([0.0, 0.0, 1.0])
+        # quadro do rosto: origem no meio dos olhos (ossos dos olhos, certos nos dois), x para a esquerda do personagem,
+        # y para cima, z para a frente
+        self.olhos = [J["Bip01_LEye"], J["Bip01_REye"]]
+        ex = nz(self.olhos[0] - self.olhos[1])
+        up = np.array([0.0, 0.0, 1.0])
         up = nz(up - ex * up.dot(ex))
         fw = np.cross(ex, up)
         assert fw[1] < 0, "a frente do personagem devia ser -Y"
         self.V = V
         self.I_ok = I[tri_ok]
         self._quadro((self.olhos[0] + self.olhos[1]) * 0.5, np.stack([ex, up, fw]))
-        # o meio do rosto é a crista do nariz (os olhos da personagem foram medidos à mão; no masculino quase não muda)
+        if kind == "f":
+            solta = self._mechas_soltas()
+            self.I_ok = self.I_ok[~solta]
+            self.lum_ok = self.lum_ok[~solta]
+            # só a pele (clara), para achar as orelhas: o cabelo em volta delas atrapalha os mapas dos lados
+            self.I_pele = self.I_ok[self.lum_ok > 0.27]
+            print("  %d triângulos de mechas soltas na frente da casca (ficam de fora)" % solta.sum())
+            self._quadro(self.E0, self.R)
+        # o meio do rosto é a crista do nariz (quase não muda)
         xs = np.arange(-2.0, 2.001, 0.05)
         dx = float(np.median([xs[np.argmax(self.frente(xs, np.full_like(xs, y)))] for y in np.arange(-1.5, 0.51, 0.25)]))
         if abs(dx) > 0.04:
@@ -181,6 +175,47 @@ class Cabeca:
         self.TL = self.VL[self.I_ok]
         self.olhos_l = [self.loc(o) for o in self.olhos]
         self._mapas()
+
+    def _mechas_soltas(self, folga=0.6):
+        """feminina: cartões de cabelo preso soltos na frente da casca (testa dos lados e têmporas). Raio de um ponto no
+        meio da cabeça até cada vértice: solto se algum vértice fica a mais de 'folga' cm além do primeiro acerto (a casca) nessa
+        direção, é cabelo, fica na frente (z > -7) e fora do meio do rosto (|x| < 3,5 abaixo da sobrancelha: nariz,
+        lábios e o canto de dentro dos olhos ficam); e o resto dos cartões escuros que estão em boa parte soltos"""
+        T = self.TL
+        Cc = np.array([0.0, 2.0, -8.0])
+        RK = 6.0
+
+        def chave(Q):
+            v = Q - Cc
+            return np.stack([np.arctan2(v[:, 0], v[:, 2]) * RK, np.arctan2(v[:, 1], np.hypot(v[:, 0], v[:, 2])) * RK], 1)
+        C = T.mean(1)
+        # vale o vértice mais de fora de cada triângulo (cartão de cabelo de lado para o raio: o meio fica perto da
+        # casca e a ponta longe)
+        Pv = T.reshape(-1, 3)
+        d = Pv - Cc
+        rr = np.linalg.norm(d, axis=1)
+        r = Raios(T, chave, 1.0)
+        Rin = r.cast(np.tile(Cc, (len(Pv), 1)), d / rr[:, None], chave(Pv), mais_longe=False, filtro=lambda t: t > 0.5)
+        with np.errstate(invalid="ignore"):
+            fora = np.nan_to_num(rr - Rin, nan=0.0).reshape(-1, 3).max(1) > folga
+        # cabelo pela cor (escuro); os fios claros do cabelo só acima da testa (perto dos olhos e nas têmporas a pele
+        # também fica um pouco além da casca nesses raios)
+        cabelo = (self.lum_ok <= 0.27) | (C[:, 1] > 5.5)
+        sol = fora & (C[:, 2] > -7.0) & ((np.abs(C[:, 0]) > 3.5) | (C[:, 1] > 1.2)) & cabelo
+        # o cartão inteiro (pedaço da malha ligado pelos índices, escuro) sai quando ao menos 1/4 dele está solto: senão
+        # sobra a raiz ou um pedaço da mecha no ar, que empurra a máscara (o resto do cartão cai por cima dela)
+        from scipy.sparse import coo_matrix
+        from scipy.sparse.csgraph import connected_components
+        Iv = self.I_ok
+        nv = int(Iv.max()) + 1
+        ar = np.concatenate([Iv[:, [0, 1]], Iv[:, [1, 2]]])
+        _, rot = connected_components(coo_matrix((np.ones(len(ar)), (ar[:, 0], ar[:, 1])), shape=(nv, nv)), directed=False)
+        _, ilha = np.unique(rot[Iv[:, 0]], return_inverse=True)
+        ordem = np.argsort(ilha, kind="stable")
+        cortes = np.flatnonzero(np.diff(ilha[ordem])) + 1
+        lum_ilha = np.array([np.median(g) for g in np.split(self.lum_ok[ordem], cortes)])
+        parte = np.bincount(ilha, weights=sol.astype(float)) / np.bincount(ilha)
+        return sol | ((parte[ilha] >= 0.25) & (lum_ilha[ilha] <= 0.27))
 
     def loc(self, P):
         return (np.asarray(P) - self.E0) @ self.R.T
@@ -223,6 +258,18 @@ class Cabeca:
             self.L[lado] = preenche((40.0 - tin).reshape(Y2.shape))
             self.Lfora[lado] = preenche((40.0 - tout).reshape(Y2.shape))
         self.ly0, self.lz0 = ys2[0], zs2[0]
+        # feminina: mapas dos lados só com a pele, para as orelhas (o cabelo preso em volta parece orelha)
+        self.Lp, self.Lpfora = self.L, self.Lfora
+        if hasattr(self, "I_pele"):
+            r3 = Raios(self.VL[self.I_pele], lambda Q: Q[:, 1:], 1.0)
+            self.Lp, self.Lpfora = {}, {}
+            for lado in (1, -1):
+                O = np.column_stack([np.full(len(P2), 40.0 * lado), P2])
+                Dr = np.tile([-lado, 0, 0.0], (len(P2), 1))
+                tin = r3.cast(O, Dr, P2, mais_longe=True, filtro=lambda tt: (40.0 - tt) > 3.0)
+                tout = r3.cast(O, Dr, P2, mais_longe=False)
+                self.Lp[lado] = preenche((40.0 - tin).reshape(Y2.shape))
+                self.Lpfora[lado] = preenche((40.0 - tout).reshape(Y2.shape))
 
     def cilindro(self):
         """mapa da pele em volta de um eixo de pé (x = 0, z = ZA) para as máscaras: raio da pele mais de fora em cada
@@ -233,7 +280,9 @@ class Cabeca:
         self.ca0, self.cst_a = -math.pi, math.radians(1.0)
         self.cy0, self.cst_y = -20.0, 0.1
         angs = self.ca0 + np.arange(360) * self.cst_a
-        ys = self.cy0 + np.arange(281) * self.cst_y
+        # de y = -20 a 8 (acima disso vale a última linha: a testa do masculino já vira para trás); na feminina até 12:
+        # o volume do cabelo preso acima da testa é mais largo que embaixo
+        ys = self.cy0 + np.arange(281 if self.kind == "m" else 321) * self.cst_y
         A, Y = np.meshgrid(angs, ys, indexing="ij")
         O = np.stack([np.zeros(A.size), Y.ravel(), np.full(A.size, ZA)], 1)
         D = np.stack([np.sin(A.ravel()), np.zeros(A.size), np.cos(A.ravel())], 1)
@@ -243,6 +292,21 @@ class Cabeca:
         C = t.reshape(A.shape)
         self.C_buraco = ~np.isfinite(C)
         self.C = preenche(C)
+        if self.kind == "f":
+            # feminina: cartões de cabelo de lado para os raios (e a beira da orelha) escapam dos raios; os vértices da
+            # casca, o meio das arestas e o meio de cada triângulo também marcam o raio nas 4 células em volta (a
+            # leitura bilinear no ponto não fica abaixo dele)
+            T = self.TL
+            Q = np.concatenate([T.reshape(-1, 3), (0.5 * (T + np.roll(T, 1, axis=1))).reshape(-1, 3), T.mean(1)])
+            qr = np.hypot(Q[:, 0], Q[:, 2] - ZA)
+            fa = (np.arctan2(Q[:, 0], Q[:, 2] - ZA) - self.ca0) / self.cst_a
+            fy = (Q[:, 1] - self.cy0) / self.cst_y
+            for da in (0, 1):
+                for dy in (0, 1):
+                    ia = (np.floor(fa).astype(int) + da) % len(angs)
+                    iy = np.floor(fy).astype(int) + dy
+                    ok = (iy >= 0) & (iy < len(ys))
+                    np.maximum.at(self.C, (ia[ok], iy[ok]), qr[ok])
 
     def cil(self, a, y):
         """raio da pele no cilindro (bilinear)"""
@@ -816,7 +880,11 @@ def plaquetas(cab, M, arco, lentes, sup, cx, yc, w, h):
 
 def orelha(cab, lado):
     """raiz da orelha (z da frente, z da dobra de trás, y de cima) pela parte da pele que sai do lado da cabeça"""
-    D = cab.Lfora[lado] - cab.L[lado]
+    D = cab.Lpfora[lado] - cab.Lp[lado]
+    if cab.kind == "f":
+        # só a pele (cab.Lp); cabeça simétrica, mas o cabelo cobre partes diferentes de cada orelha: vale a pele dos
+        # dois lados
+        D = np.maximum(D, cab.Lpfora[-lado] - cab.Lp[-lado])
     ys = cab.ly0 + np.arange(D.shape[0]) * cab.ST
     zs = cab.lz0 + np.arange(D.shape[1]) * cab.ST
     Y, Z = np.meshgrid(ys, zs, indexing="ij")
@@ -842,7 +910,7 @@ def haste(cab, M, arco, C2, lado, sup, yc, h, aro, prof):
     t_l = M.get("haste_w", 0.28)          # espessura (para o lado)
     t_h = M.get("haste_h", 0.55)          # altura
     # orelha
-    o = orelha(cab, lado) if cab.kind == "m" else None
+    o = orelha(cab, lado)
     if o is None:
         zf, zb, yt = -7.6, -9.6, 1.4
     else:
@@ -1130,7 +1198,7 @@ def catmull(P, n=12):
 
 
 def orelha_ou_padrao(cab, lado):
-    o = orelha(cab, lado) if cab.kind == "m" else None
+    o = orelha(cab, lado)
     return o if o is not None else (-7.6, -9.6, 1.4)
 
 
@@ -1801,17 +1869,25 @@ def sobre_mascara(sup_m, sup_o, folga=0.08):
 
 
 def main():
-    cab = json.load(open(sys.argv[1]))
+    # posicionais: cabeca.json saida.json [prévia.json|-] [mapas_png|-] [modelos]; nomeados: so=a,b ch=m,f
+    pos = [a for a in sys.argv[1:] if not (a.startswith("so=") or a.startswith("ch="))]
+    cab = json.load(open(pos[0]))
     out = {}
     prev = {}
-    so = sys.argv[5].split(",") if len(sys.argv) > 5 else None
-    for kind in ("m", "f"):
+    so = pos[4].split(",") if len(pos) > 4 else None
+    chs = ("m", "f")
+    for a in sys.argv[1:]:
+        if a.startswith("so="):
+            so = a[3:].split(",")
+        elif a.startswith("ch="):
+            chs = tuple(a[3:].split(","))
+    for kind in chs:
         c = Cabeca(cab[kind], kind)
         for lado in (1, -1):
             print("  largura da cabeça (lado %d, y=0.5): " % lado + " ".join(
                 "z%.0f:%.2f" % (z, c.lado(lado, 0.5, z)) for z in (2, 0, -2, -4, -6, -8, -10)), "orelha", orelha(c, lado))
-        if len(sys.argv) > 4 and sys.argv[4] != "-":
-            mapas_png(c, sys.argv[4])
+        if len(pos) > 3 and pos[3] != "-":
+            mapas_png(c, pos[3])
         K = {"e0": c.E0.tolist(), "rx": c.R[0].tolist(), "ry": c.R[1].tolist(), "rz": c.R[2].tolist(), "modelos": {}}
         feitos = {}
         for nome, M in list(OCULOS.items()) + list(MASCARAS.items()):
@@ -1836,9 +1912,9 @@ def main():
         for nome, md in K["modelos"].items():
             prev[kind]["modelos"][nome] = {"surfaces": [dict(sf, mat=MAT_PREVIA.get(sf["name"], {})) for sf in md["surfaces"]]}
         prev[kind]["surfaces"] = [marcadores([c.olhos[0], c.olhos[1], c.E0], 0.3, [1, 0.1, 0.1, 1])]
-    if len(sys.argv) > 3 and sys.argv[3] != "-":
-        json.dump(prev, open(sys.argv[3], "w"))
-    json.dump(out, open(sys.argv[2], "w"))
+    if len(pos) > 2 and pos[2] != "-":
+        json.dump(prev, open(pos[2], "w"))
+    json.dump(out, open(pos[1], "w"))
 
 
 MAT_PREVIA = {"pano": {"cor": [0.08, 0.08, 0.09, 1], "rug": 0.9},

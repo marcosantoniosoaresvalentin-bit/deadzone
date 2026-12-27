@@ -376,25 +376,32 @@ func _paint_rtabs() -> void:
 		t.add_theme_stylebox_override("panel", sb)
 		(t.get_child(0) as Label).add_theme_color_override("font_color", Color.WHITE if on else Color(1, 1, 1, 0.7))
 
+## personagem da vitrine: as roupas são de um corpo só (a feminina não veste as do masculino e vice-versa)
+func _quem() -> String:
+	if show != null and show.ch != null and is_instance_valid(show.ch):
+		return "f" if String(show.ch.get_meta("ch", "m")) == "f" else "m"
+	return DZChar.mine()
+
 ## itens da categoria aberta: [{id, kind, name, desc, rar, icon, on}]
 func items() -> Array:
 	var out := []
 	if cat == "roupas":
+		var q := _quem()
 		if sub == "conj":
 			for id in Outfit.SETS:
-				if Outfit.has(id):
+				if Outfit.has(id) and Outfit.serve(id, q):
 					out.append(_cloth(id, "set"))
 		elif sub == "cima":
 			for id in Outfit.SHIRTS:
-				if Outfit.has(id) and not Outfit.SHIRTS[id].has("set"):
+				if Outfit.has(id) and not Outfit.SHIRTS[id].has("set") and Outfit.serve(id, q):
 					out.append(_cloth(id, "shirt"))
 		elif sub == "calca":
 			for id in Outfit.PANTS:
-				if Outfit.has(id) and not Outfit.PANTS[id].has("set"):
+				if Outfit.has(id) and not Outfit.PANTS[id].has("set") and Outfit.serve(id, q):
 					out.append(_cloth(id, "pants"))
 		elif sub == "pe":
 			for id in Outfit.SHOES:
-				if Outfit.has(id):
+				if Outfit.has(id) and Outfit.serve(id, q):
 					out.append(_cloth(id, "shoes"))
 	elif cat == "acess":
 		if sub == "oculos" or sub == "masc":
@@ -495,7 +502,7 @@ func items() -> Array:
 func _cloth(id: String, slot: String) -> Dictionary:
 	var it: Dictionary = Outfit.info(id)
 	return {"id": id, "kind": slot, "name": it.name, "desc": it.desc, "rar": String(it.get("rar", "comum")),
-		"icon": "res://assets/outfit/%s_icone.png" % id, "on": Outfit.equipped(slot) == id}
+		"icon": "res://assets/outfit/%s_icone.png" % id, "on": Outfit.equipped(slot, _quem()) == id}
 
 func _fill() -> void:
 	for c in _grid.get_children():
@@ -866,7 +873,7 @@ func _foot_draw() -> void:
 			tirou = "Óculos removidos: essa máscara cobre o rosto todo."
 		elif not on and slot == "oculos" and Outfit.cobre_rosto(Outfit.equipped("mascara")):
 			tirou = "Máscara removida: ela cobre o rosto todo e não dá para usar óculos junto."
-		Outfit.set_equipped("" if on else String(e.id), slot)
+		Outfit.set_equipped("" if on else String(e.id), slot, _quem())
 		Outfit.apply_all(show.ch)
 		if lobby:
 			Outfit.apply_all(lobby.ch)

@@ -26,9 +26,12 @@ static func cards() -> Array:
 		"text": tx, "banner": "res://assets/ui/novidades/banner_passe.jpg", "img": "res://assets/ui/novidades/passe.png"})
 	# 2) personagem feminina (só quando ela está no jogo: DZChar.KINDS)
 	if "f" in DZChar.KINDS:
-		out.append({"tag": "NOVIDADE", "title": "NOVA PERSONAGEM", "sub": "",
+		var cf := {"tag": "NOVIDADE", "title": "NOVA PERSONAGEM", "sub": "",
 			"text": "A primeira personagem feminina chegou. Escolha com quem você quer jogar na tela de personagens.",
-			"img": "res://assets/ui/novidades/personagem.png"})
+			"img": "res://assets/ui/personagens/f.png"}      # a foto dela da tela de personagens (sem banner próprio)
+		if ResourceLoader.exists("res://assets/ui/novidades/banner_personagem.jpg"):
+			cf["banner"] = "res://assets/ui/novidades/banner_personagem.jpg"     # arte da personagem nova (2:1)
+		out.append(cf)
 	# 3) amigos
 	out.append({"tag": "NOVIDADE", "title": "AMIGOS", "sub": "",
 		"text": "Tela de amigos nova: convide para a equipe, responda pedidos e encontre quem jogou com você.",

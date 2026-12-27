@@ -3,7 +3,7 @@
 (roda no computador, não vai no jogo).
 
 Entrada: o corpo de cada personagem gravado por tools/export_equip.gd (pele em cm na pose de descanso, no espaço da
-malha do corpo, com os ossos e os pesos; no masculino também as camisetas e as calças prontas). Saída: JSON com cada
+malha do corpo, com os ossos e os pesos, e as camisetas e as calças prontas de cada um). Saída: JSON com cada
 peça de cada personagem (posição, normal, UV, ossos, pesos e triângulos no mesmo espaço da malha do corpo), que
 tools/build_equip.gd grava em res://assets/equip/<peça>_<m|f>.res, e o desenho do atlas (contornos das placas) para
 tools/make_equip_tex.py.
@@ -18,7 +18,9 @@ Colete "Guardião" (desenho próprio de colete porta-placas):
   - pesos dos ossos: média (gaussiana) dos pesos do corpo embaixo de cada ponto, só nos ossos do tronco (placas
     duras não seguem o braço; as alças seguem também as clavículas).
 
-    python3 tools/make_equip.py <pasta dos dados> <saida.json>
+    python3 tools/make_equip.py <pasta dos dados> <saida.json> [ch=m,f]
+
+ch: personagens a fazer (padrão os dois). O do chão (colete_chao) sai junto com o masculino.
 """
 import json
 import math
@@ -323,7 +325,7 @@ class Corpo:
         ok = (ta < 0.75) & (th < 0.3) & (self.cab[self.T].max(1) < 0.3)
         tri = [self.P[self.T[ok]]]
         self.roupa = None
-        if k == "m":
+        if meta.get("roupas"):
             tv = self.P
             for nm in meta["roupas"]:
                 rv = np.fromfile(f"{D}/{k}_roupa_{nm}_v.f32", np.float32).reshape(-1, 3).astype(float)
@@ -933,12 +935,14 @@ DIMS = {
         "alca": dict(zc=128.0, x_f=6.6, x_t=10.2, x_b=8.2, w=4.6, esp=1.15, desce_f=4.5, desce_b=4.0),
         "bolsa": dict(xs=[-9.2, 0.0, 9.2], zb=113.2, h=11.0, w=8.2, prof=3.0, pente_sai=3.6),
     },
+    # personagem: tronco mais estreito (cintura +-11,5 cm, peito +-13,4) e o busto até 15,4 cm para a frente; a placa da
+    # frente vai do alto do peito (abaixo da clavícula) até a cintura e passa reta embaixo do busto
     "f": {
-        "frente": dict(W=26.0, H=27.5, z0=110.5, T0=2.3, folga=1.5, folga_min=1.0),
-        "costas": dict(W=26.5, H=28.5, z0=111.0, T0=2.3, folga=1.3, folga_min=0.9),
-        "faixa": dict(z0=111.5, z1=124.0, th=(38, 142), esp=0.85, folga=0.3),
-        "alca": dict(zc=124.0, x_f=5.8, x_t=9.0, x_b=7.2, w=4.2, esp=1.1, desce_f=4.0, desce_b=3.8),
-        "bolsa": dict(xs=[-8.0, 0.0, 8.0], zb=112.0, h=10.0, w=7.4, prof=2.9, pente_sai=3.3),
+        "frente": dict(W=24.0, H=29.0, z0=110.5, T0=2.3, folga=1.5, folga_min=1.0),
+        "costas": dict(W=24.5, H=30.0, z0=111.0, T0=2.3, folga=1.3, folga_min=0.9),
+        "faixa": dict(z0=111.5, z1=125.0, th=(38, 142), esp=0.85, folga=0.3),
+        "alca": dict(zc=125.0, x_f=5.6, x_t=8.8, x_b=7.0, w=4.2, esp=1.1, desce_f=4.0, desce_b=3.8),
+        "bolsa": dict(xs=[-7.2, 0.0, 7.2], zb=111.5, h=10.0, w=6.8, prof=2.9, pente_sai=3.3),
     },
 }
 
@@ -950,8 +954,12 @@ def arr(a, nd=4):
 def main():
     D = sys.argv[1]
     out = sys.argv[2]
+    chs = ("m", "f")
+    for a in sys.argv[3:]:
+        if a.startswith("ch="):
+            chs = tuple(a[3:].split(","))
     res = {"atlas": ATLAS, "forma": {k: contorno_norm(k, 1.05).tolist() for k in FORMA}, "pecas": {}}
-    for k in ("m", "f"):
+    for k in chs:
         corpo = Corpo(D, k)
         col = Colete(corpo, DIMS[k]).faz()
         res["pecas"]["colete_" + k] = dict(kind=k, surfaces=[dict(

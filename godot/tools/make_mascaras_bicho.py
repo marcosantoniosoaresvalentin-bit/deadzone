@@ -16,11 +16,15 @@ personagem, y para cima, z para a frente, cm):
      da lendária vai numa segunda textura;
   4. orelhas lisas com concha na frente (superfície "orelha", que o jogo tira com capacete) e o elástico ("tira").
 
-    python3 tools/make_mascaras_bicho.py cabeca.json saida.json [so=raposa,lobo]
+    python3 tools/make_mascaras_bicho.py cabeca.json saida.json [so=raposa,lobo] [ch=m,f]
     godot --headless --path . --import                     (texturas novas ou mudadas)
     godot --headless --path . -s res://tools/build_acessorios.gd -- --json=saida.json
 
-A cabeça vem de tools/export_cabeca.gd (--noanim). Só o personagem masculino (o jogo só tem ele).
+A cabeça vem de tools/export_cabeca.gd (--noanim). ch= escolhe os personagens (padrão "m").
+A pintura (assets/outfit/acess/<bicho>_pintura.png e _luz.png) é uma só para os dois e sai da máscara do masculino:
+só ele grava as texturas. A da feminina é feita na cabeça dela (casco, olhos, orelhas, elástico) e usa a mesma
+pintura: o u da textura é esticado de leve (monótono, só na largura) para o meio de cada olho dela cair no meio do
+olho do masculino na pintura (o v já é relativo à testa e ao queixo de cada um).
 O jogo desenha com assets/outfit/acess_pintada.gdshader (textura pelo UV, cor dos vértices escurece beira e olhos).
 """
 import importlib
@@ -42,6 +46,7 @@ TEX = 1024                    # textura TEX x TEX
 HC = int(TEX * 0.8)           # linhas do casco (em cima); a faixa de baixo é das orelhas
 PASTA_TEX = os.path.normpath(os.path.join(AQUI, "..", "assets", "outfit", "acess"))
 BICHOS = ["raposa", "lobo", "panda", "onca", "coruja", "tigre"]
+CAB_ATUAL = None              # a cabeça sendo montada (main põe antes de cada desenho)
 
 
 # ================================================================ formas (distância com sinal, cm)
@@ -209,6 +214,7 @@ class Casco:
         self.O = O
         self.R0 = A.membrana(O, B.get("it", 1200))
         self.k = B.get("emenda", 1.1)
+        self.remap_u = None           # u da malha -> u da textura (feminina: pintura do masculino)
 
     def r0(self, a, y):
         return A.bilinear(self.R0, (np.asarray(a) - self.ga[0]) / math.radians(1.0), (self.gy[0] - np.asarray(y)) / 0.1)
@@ -423,6 +429,16 @@ def malha_casco(C, B, olhos):
     dentro = shapely.contains_xy(regM, pm[:, 0], pm[:, 1])
     longe = shapely.distance(regM.boundary, shapely.points(pm)) > 0.36
     pin = pm[dentro & longe]
+    if C.cab.kind == "f":
+        # feminina: a simplificação gasta os pontos no cabelo da testa e deixa a bochecha sem ponto nenhum (triângulos
+        # de 10 cm que cortam por dentro da curva do rosto): uma grade de 1 cm completa onde não há ponto perto
+        from scipy.spatial import cKDTree
+        b0, b1, b2, b3 = regM.bounds
+        G = np.stack(np.meshgrid(np.arange(b0, b2, 1.0), np.arange(b1, b3, 1.0), indexing="ij"), -1).reshape(-1, 2)
+        G = G[shapely.contains_xy(regM, G[:, 0], G[:, 1]) & (shapely.distance(regM.boundary, shapely.points(G)) > 0.36)]
+        if len(pin):
+            G = G[cKDTree(pin).query(G)[0] > 0.5]
+        pin = np.vstack([pin, G])
     # 2. beira: o contorno e os olhos a cada 0,34 cm
     aneis = []
     for ring in [regM.exterior] + list(regM.interiors):
@@ -444,7 +460,8 @@ def malha_casco(C, B, olhos):
     Nv = C.normal_uv(uv)
     Tq = orienta_fora(Pv, Tq, radial(Pv))
     sup = Superficie()
-    uvt = np.stack([uv[:, 0], uv[:, 1] * HC / TEX], 1)
+    ut = uv[:, 0] if C.remap_u is None else C.remap_u(uv[:, 0])
+    uvt = np.stack([ut, uv[:, 1] * HC / TEX], 1)
     sup.add(Pv, Nv, uvt, 1.0, Tq)
     # 3. beira (espessura) e olhos
     o0 = 0
@@ -813,19 +830,40 @@ def folga_minima(cab, C, sup):
 
 
 # ================================================================ montagem
-def monta(cab, B):
+def u_olho(C, B):
+    """u (no casco) do meio do olho esquerdo: média do contorno do furo"""
+    return float(dict(olhos_uv(C, B))[1][:, 0].mean())
+
+
+def remap_olhos(u_de, u_para):
+    """u da malha -> u da textura: monótono (spline que preserva a forma), fixo nas pontas e no meio, leva o meio de
+    cada olho (u_de, 1 - u_de) para o do outro personagem (u_para, 1 - u_para)"""
+    from scipy.interpolate import PchipInterpolator
+    ue, up = max(u_de, 1 - u_de), max(u_para, 1 - u_para)
+    f = PchipInterpolator([0.0, 1 - ue, 0.5, ue, 1.0], [0.0, 1 - up, 0.5, up, 1.0])
+    return lambda u: f(np.clip(np.asarray(u, float), 0.0, 1.0))
+
+
+def monta(cab, B, pinta=True, ref=None):
+    """ref: cabeça do masculino (feminina: a pintura é a dele; o u da textura é ajustado pelos olhos)"""
     C = Casco(cab, B)
+    if ref is not None:
+        Cm = Casco(ref, B)
+        uf, um = u_olho(C, B), u_olho(Cm, B)
+        C.remap_u = remap_olhos(uf, um)
+        print("   %s: meio do olho em u %.4f (masculino %.4f)" % (B["nome"], uf, um))
     olhos = olhos_uv(C, B)
     casco, reg, aneis = malha_casco(C, B, olhos)
-    img = np.zeros((TEX, TEX, 3))
-    pin, luz, _ = pinta_casco(C, B, olhos, reg)
-    img[:, :HC] = pin
-    rng = np.random.default_rng(sum(map(ord, B["nome"])) + 1)
-    pinta_orelhas(B, img, rng)
-    luz_t = None
-    if luz is not None:
-        luz_t = np.zeros((TEX, TEX, 3))
-        luz_t[:, :HC] = luz
+    img = luz_t = None
+    if pinta:
+        img = np.zeros((TEX, TEX, 3))
+        pin, luz, _ = pinta_casco(C, B, olhos, reg)
+        img[:, :HC] = pin
+        rng = np.random.default_rng(sum(map(ord, B["nome"])) + 1)
+        pinta_orelhas(B, img, rng)
+        if luz is not None:
+            luz_t = np.zeros((TEX, TEX, 3))
+            luz_t[:, :HC] = luz
     orelha = orelhas(C, B, C.contorno_uv())
     tira = A.Malha()
     elastico(cab, C, B.get("tira_y", 1.2), tira)
@@ -839,34 +877,46 @@ def salva_png(img, path):
 def main():
     cab_json = json.load(open(sys.argv[1]))
     so = None
+    kinds = ["m"]
     for arg in sys.argv[3:]:
         if arg.startswith("so="):
             so = arg[3:].split(",")
-    c = A.Cabeca(cab_json["m"], "m")
-    K = {"e0": c.E0.tolist(), "rx": c.R[0].tolist(), "ry": c.R[1].tolist(), "rz": c.R[2].tolist(), "modelos": {}}
+        elif arg.startswith("ch="):
+            kinds = arg[3:].split(",")
     L = sys.modules[__name__]
-    for nome in BICHOS:
-        if so and nome not in so:
-            continue
-        mod = importlib.import_module("mascaras_bicho." + nome)
-        importlib.reload(mod)
-        B = mod.bicho(L)
-        C, sup, img, luz = monta(c, B)
-        salva_png(img, os.path.join(PASTA_TEX, B["nome"] + "_pintura.png"))
-        if luz is not None:
-            salva_png(luz, os.path.join(PASTA_TEX, B["nome"] + "_luz.png"))
-        fm, onde = folga_minima(c, C, sup["casco"])
-        n = {k: (len(s.arrays()[4]) if isinstance(s, Superficie) else len(s.arrays()[3])) for k, s in sup.items()}
-        print("%s: triângulos %s, folga mínima %.2f cm em %s" % (B["nome"], n, fm,
-                                                                 None if onde is None else np.round(onde, 1)))
-        surfs = []
-        for k, s in sup.items():
-            if isinstance(s, Superficie):
-                surfs.append(s.json(c, k))
-            elif s.n:
-                surfs.append(A.superficie(c, k, s))
-        K["modelos"][B["nome"]] = {"surfaces": surfs}
-    json.dump({"m": K}, open(sys.argv[2], "w"))
+    out = {}
+    ref = None
+    for kind in kinds:
+        c = A.Cabeca(cab_json[kind], kind)
+        if kind != "m" and ref is None:
+            ref = A.Cabeca(cab_json["m"], "m")
+        K = {"e0": c.E0.tolist(), "rx": c.R[0].tolist(), "ry": c.R[1].tolist(), "rz": c.R[2].tolist(), "modelos": {}}
+        for nome in BICHOS:
+            if so and nome not in so:
+                continue
+            mod = importlib.import_module("mascaras_bicho." + nome)
+            importlib.reload(mod)
+            L.CAB_ATUAL = c           # a cabeça deste personagem (desenhos que medem a cabeça, como a raposa)
+            B = mod.bicho(L)
+            # a pintura é uma só (a do masculino): só ele grava as texturas
+            C, sup, img, luz = monta(c, B, pinta=(kind == "m"), ref=(ref if kind != "m" else None))
+            if kind == "m":
+                salva_png(img, os.path.join(PASTA_TEX, B["nome"] + "_pintura.png"))
+                if luz is not None:
+                    salva_png(luz, os.path.join(PASTA_TEX, B["nome"] + "_luz.png"))
+            fm, onde = folga_minima(c, C, sup["casco"])
+            n = {k: (len(s.arrays()[4]) if isinstance(s, Superficie) else len(s.arrays()[3])) for k, s in sup.items()}
+            print("%s %s: triângulos %s, folga mínima %.2f cm em %s" % (kind, B["nome"], n, fm,
+                                                                        None if onde is None else np.round(onde, 1)))
+            surfs = []
+            for k, s in sup.items():
+                if isinstance(s, Superficie):
+                    surfs.append(s.json(c, k))
+                elif s.n:
+                    surfs.append(A.superficie(c, k, s))
+            K["modelos"][B["nome"]] = {"surfaces": surfs}
+        out[kind] = K
+    json.dump(out, open(sys.argv[2], "w"))
 
 
 if __name__ == "__main__":

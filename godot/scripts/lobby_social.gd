@@ -123,7 +123,9 @@ func _sync_mates() -> void:
 		if i >= SPOTS.size():
 			break
 		var c: Dictionary = soc.card(id)
-		var kind := String(c.get("ch", "m"))
+		var kind := String(c.get("ch2", c.get("ch", "m")))   # "ch2" (social.gd my_card): "ch" fica "m" para versões antigas
+		if not kind in DZChar.KINDS:
+			kind = "m"                             # tipo desconhecido vira masculino (senão remontava a cada aviso)
 		if mates.has(id) and String((mates[id] as Node).get_meta("ch", "m")) != kind:
 			(mates[id] as Node).queue_free()       # trocou de personagem: monta de novo
 			mates.erase(id)

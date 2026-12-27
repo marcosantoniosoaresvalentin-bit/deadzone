@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Caimento das roupas do personagem masculino (roda no computador, não vai no jogo).
+"""Caimento das roupas do personagem masculino e da personagem feminina (roda no computador, não vai no jogo).
 
 Entrada: a pele do personagem exportada por tools/export_corpo.gd (posição/normal de descanso em cm, osso principal e
 posição nas medidas de referência do outfit.gd). Saída: para cada peça (camiseta de manga curta e comprida, cada corte de
@@ -16,7 +16,11 @@ O pano não copia a pele:
      apoiado, e se o caminho para fora passa pelo braço ou pela outra perna ele para antes;
   4. a camiseta fica sempre por fora de todas as calças e tudo é alisado.
 
-    python3 tools/make_roupas.py corpo.json caimento.json
+    python3 tools/make_roupas.py corpo.json caimento.json [--ch=f]
+
+A personagem feminina (--ch=f, corpo de tools/export_corpo.gd --ch=f) usa os mesmos cortes nas medidas de referência e
+o caimento dela (CFG["f"]): pano mais solto (mais afastado da pele, pendurado do busto: o sutiã e o contorno dos seios
+não aparecem marcados), só as peças que ela usa e o cabelo fora das contas de vão.
 """
 import json
 import sys
@@ -32,6 +36,55 @@ OFF_N = 0.45        # afastamento mínimo do pano (cm, na direção da normal da
 TORSO = {"Hips", "Spine", "Spine1", "Spine2", "Neck", "LeftShoulder", "RightShoulder", "LeftArm", "RightArm",
          "LeftUpLeg", "RightUpLeg"}
 LEGS = {"Hips", "Spine", "Spine1", "LeftUpLeg", "RightUpLeg", "LeftLeg", "RightLeg"}
+
+# caimento de cada personagem. "m" = os números de sempre (as malhas prontas do masculino saíram deles); "f" = mais solta
+CFG = {
+    "m": {
+        "off_n": OFF_N,                 # afastamento mínimo pela normal
+        "cam_off": 0.0,                 # a mais no afastamento do tronco da camiseta
+        "manga_off": 0.0,               # a mais nas mangas
+        "eixo_z": (95.0, 145.0),        # fatias do tronco para o eixo (z real)
+        "topo": 160.0,                  # a = 0 do pano do tronco (z real, acima do pescoço)
+        "queda": (0.24, 0.08),          # quanto o pano do tronco fecha por cm que desce (frente, costas)
+        "ponte": 9.0,                   # vão mais largo que o pano do tronco atravessa (cm)
+        "teto": (2.0, 5.5),             # máximo do pano pendurado do tronco (frente, costas)
+        "sig_a": 6.0,
+        "manga": (0.25, 2.5, 0.2, 2.0),  # pano pendurado da manga: (queda, máximo) do braço e do antebraço
+        "cortina": None,                # frente pendurada do busto (só a feminina, ver cortina())
+        "cal_off": 0.0,                 # a mais no afastamento da calça
+        "quadril_teto": 3.0,            # pano pendurado do bumbum (calça)
+        "perna_teto": 3.0,
+        "perna_queda": 0.14,
+        "calcas": None,                 # None = PANTS_CUTS
+        "camisetas": ((19.0, False), (19.0, True), (51.0, False), (51.0, True)),
+        "sem_cabelo": False,            # o cabelo (ossos DZH*) não conta nos vãos
+        "dobras": False,                # o pano não copia a pele dobrada (bordas do sutiã, alças), ver alisa_dobras()
+    },
+    "f": {
+        "off_n": 0.6,
+        "cam_off": 0.75,
+        "manga_off": 0.2,
+        "eixo_z": (95.0, 140.0),
+        "topo": 158.0,
+        "queda": (0.1, 0.07),
+        "ponte": 12.0,
+        "teto": (6.0, 5.5),
+        "sig_a": 6.0,
+        "manga": (0.6, 1.3, 0.35, 1.3),
+        # a frente cai do busto: fecha "queda" cm por cm que desce, atravessa vãos de até "ponte" cm entre os seios e
+        # fica no máximo "teto" cm na frente da pele
+        "cortina": {"queda": 0.22, "ponte": 22.0, "teto": 7.5},
+        "cal_off": 0.45,
+        "quadril_teto": 3.5,
+        "perna_teto": 3.0,
+        "perna_queda": 0.12,
+        "calcas": ((9.5, 1.0, False),),
+        "camisetas": ((50.0, False),),  # o punho dela fica antes da mão (o pulso dela é mais curto)
+        "sem_cabelo": True,
+        "dobras": True,
+    },
+}
+C = CFG["m"]
 
 
 def ss(a, b, x):
@@ -101,6 +154,11 @@ class Corpo:
         self._e2 = V2 - V0
         self._bmin = np.minimum(np.minimum(V0, V1), V2)
         self._bmax = np.maximum(np.maximum(V0, V1), V2)
+        # cabelo (ossos DZH*, mechas e rabo de cavalo da feminina): não é corpo, não conta nos vãos do pano
+        self.ray_ok = np.ones(len(t), bool)
+        if C["sem_cabelo"]:
+            hair = np.char.startswith(self.Nbone.astype(str), "DZH")
+            self.ray_ok = ~hair[t].all(1)
 
     def raycast(self, O, D, tmax, tmin=0.05, chunk=64, skip=None):
         """distância até a primeira pele que o raio O + t·D cruza em (tmin, tmax); inf se nenhuma.
@@ -119,7 +177,7 @@ class Corpo:
             e = o + d * tm[:, None]
             lo = np.minimum(o, e).min(0) - 0.05
             hi = np.maximum(o, e).max(0) + 0.05
-            m = np.all(self._bmax >= lo, 1) & np.all(self._bmin <= hi, 1)
+            m = np.all(self._bmax >= lo, 1) & np.all(self._bmin <= hi, 1) & self.ray_ok
             if skip is not None:
                 m &= ~skip
             if not m.any():
@@ -288,7 +346,7 @@ def push_out(c, P1, sel, ex2, dirr, up, cap, keep=None):
     return P1[sel] + dirr * extra[:, None]
 
 
-def smooth_disp(c, D, region, it=10, lam=0.5, off_min=OFF_N):
+def smooth_disp(c, D, region, it=10, lam=0.5, off_min=None):
     """alisa o deslocamento (emendas entre tronco e manga, coxa e quadril) sem deixar o pano entrar na pele"""
     e = c.edges
     m = region[e[:, 0]] & region[e[:, 1]]
@@ -297,6 +355,8 @@ def smooth_disp(c, D, region, it=10, lam=0.5, off_min=OFF_N):
     np.add.at(deg, e[:, 0], 1)
     np.add.at(deg, e[:, 1], 1)
     has = deg > 0
+    if off_min is None:
+        off_min = C["off_n"]
     off_min = np.broadcast_to(np.asarray(off_min, float), (c.nn,))
     for _ in range(it):
         s = np.zeros_like(D)
@@ -344,14 +404,24 @@ def cloth_normals(c, X, extra=None):
     desenhava esse contorno"""
     T = c.ntri
     fnr = np.cross(X[T[:, 1]] - X[T[:, 0]], X[T[:, 2]] - X[T[:, 0]])
+    if C["dobras"]:
+        # sem os triângulos do avesso (a pele dobrada copiada no pano): eles invertiam a luz em volta
+        Ns = normais_lisas(c)
+        fb = np.cross(c.NP[T[:, 1]] - c.NP[T[:, 0]], c.NP[T[:, 2]] - c.NP[T[:, 0]])
+        sg = 1.0 if np.einsum("ij,ij->i", fb, Ns[T].sum(1)).sum() > 0 else -1.0
+        fnr = np.where((sg * np.einsum("ij,ij->i", fnr, Ns[T].sum(1)) < 0.0)[:, None], 0.0, fnr)
     acc = np.zeros((c.nn, 3))
     for k in range(3):
         np.add.at(acc, T[:, k], fnr)
     N = nz(acc)
     if np.sum(np.einsum("ij,ij->i", N, c.NN)) < 0:
         N = -N
-    bad = np.einsum("ij,ij->i", N, c.NN) < 0.05
-    N[bad] = c.NN[bad]
+    if C["dobras"]:
+        bad = np.einsum("ij,ij->i", N, Ns) < 0.05
+        N[bad] = Ns[bad]
+    else:
+        bad = np.einsum("ij,ij->i", N, c.NN) < 0.05
+        N[bad] = c.NN[bad]
     # alisa um pouco (sem quina de luz onde o pano muda de curva)
     e = c.edges
     deg = np.zeros(c.nn)
@@ -362,6 +432,14 @@ def cloth_normals(c, X, extra=None):
         np.add.at(sm, e[:, 0], N[e[:, 1]])
         np.add.at(sm, e[:, 1], N[e[:, 0]])
         N = nz(N + sm / np.maximum(deg, 1)[:, None])
+    if C["dobras"]:
+        # e bem alisada em volta das dobras
+        z = dobras(c, np.ones(c.nn, bool), 3)
+        for _ in range(12):
+            sm = np.zeros_like(N)
+            np.add.at(sm, e[:, 0], N[e[:, 1]])
+            np.add.at(sm, e[:, 1], N[e[:, 0]])
+            N = np.where(z[:, None], nz(N + sm / np.maximum(deg, 1)[:, None]), N)
     if extra is not None:
         for _ in range(24):
             sm = np.zeros_like(N)
@@ -418,11 +496,12 @@ def camiseta(c, slv, gap, under, rec=False):
             o = 0.55 + 0.6 * float(ss(0.0, min(slv, 22.0), tt))
             if slv > 30.0:
                 o -= 0.55 * float(ss(slv - 8.0, slv, tt))
-            off[i] = o
+            off[i] = o + C["manga_off"]
         else:
             part[i] = 0
             z = q[2]
             off[i] = 0.5 + 0.15 * float(ss(146.0, 132.0, z)) + 0.15 * float(ss(120.0, 100.0, z)) + 0.15 * float(ss(HEM + 8.0, HEM, z))
+            off[i] += C["cam_off"]
             # perto da gola um pouco mais solta: o pescoço que dobra (agachado, olhando para baixo) não passa por ela
             off[i] += 0.6 * float(ss(collar - 8.0, collar - 1.5, z))
         # pele escondida: bem por dentro da camiseta. Onde o pano balança (barra e ponta da manga curta, com ossos de pano
@@ -445,7 +524,7 @@ def camiseta(c, slv, gap, under, rec=False):
         fh = min(fh, f - (8.0 if f >= collar - q[2] - 1e-6 else 3.0))
         hide[i] = fh > 0.0
     region = part >= 0
-    lim = np.minimum(OFF_N, 0.45 * gap)
+    lim = np.minimum(C["off_n"], 0.45 * gap)
     under = np.minimum(under, np.maximum(0.45 * gap, lim))
     off = np.maximum(np.minimum(off, 0.45 * gap), under)
     P1 = c.NP + c.NN * off[:, None]
@@ -453,17 +532,17 @@ def camiseta(c, slv, gap, under, rec=False):
     # tronco: eixo pelos centros das fatias
     ti = np.where(part == 0)[0]
     cen = []
-    for z in np.arange(95.0, 145.0, 5.0):
+    for z in np.arange(C["eixo_z"][0], C["eixo_z"][1], 5.0):
         m = (np.abs(P1[ti, 2] - z) < 1.0) & (np.abs(P1[ti, 0]) < 14.0)
         if m.sum() > 6:
             pp = P1[ti[m]]
             cen.append([0.0, 0.5 * (pp[:, 1].min() + pp[:, 1].max()), z])
     p0, u = axis_fit(np.array(cen))
-    p0 = p0 + u * ((160.0 - p0[2]) / u[2])        # a = 0 em z = 160 (acima do pescoço)
+    p0 = p0 + u * ((C["topo"] - p0[2]) / u[2])        # a = 0 em z = 160 (acima do pescoço)
     sel = part == 0
-    ex, dr = drape(P1, sel, sel, p0, u, np.array([0.0, -1.0, 0.0]), 0.0, 95.0, (0.24, 0.08), 9.0, nphi=180,
-                   sig_phi=2.5, sig_a=6.0)
-    NEW[sel] = push_out(c, P1, sel, ex, dr, -u, (2.0, 5.5), keep="tronco")
+    ex, dr = drape(P1, sel, sel, p0, u, np.array([0.0, -1.0, 0.0]), 0.0, 95.0, C["queda"], C["ponte"], nphi=180,
+                   sig_phi=2.5, sig_a=C["sig_a"])
+    NEW[sel] = push_out(c, P1, sel, ex, dr, -u, C["teto"], keep="tronco")
     # mangas: em volta do braço (e do antebraço na comprida), do ombro para a ponta
     for side, pre in ((1, "Left"), (2, "Right")):
         J0 = c.J[pre + "Arm"]
@@ -476,18 +555,145 @@ def camiseta(c, slv, gap, under, rec=False):
         L1 = np.linalg.norm(J1 - J0)
         if up.any():
             uu = (J1 - J0) / L1
-            ex, dr = drape(P1, up, up, J0, uu, np.array([0.0, -1.0, 0.0]), -12.0, L1 + 4.0, 0.25, 5.0, nphi=72,
+            ex, dr = drape(P1, up, up, J0, uu, np.array([0.0, -1.0, 0.0]), -12.0, L1 + 4.0, C["manga"][0], 5.0, nphi=72,
                            sig_phi=1.5, sig_a=2.0)
-            NEW[up] = push_out(c, P1, up, ex, dr, -uu, 2.5)
+            NEW[up] = push_out(c, P1, up, ex, dr, -uu, C["manga"][1])
         if fo.any():
             uf = (J2 - J1) / np.linalg.norm(J2 - J1)
-            ex, dr = drape(P1, fo, fo | up, J1, uf, np.array([0.0, -1.0, 0.0]), -6.0, 30.0, 0.2, 5.0, nphi=72,
+            ex, dr = drape(P1, fo, fo | up, J1, uf, np.array([0.0, -1.0, 0.0]), -6.0, 30.0, C["manga"][2], 5.0, nphi=72,
                            sig_phi=1.5, sig_a=2.0)
-            NEW[fo] = push_out(c, P1, fo, ex, dr, -uf, 2.0)
+            NEW[fo] = push_out(c, P1, fo, ex, dr, -uf, C["manga"][3])
     D = np.where(region[:, None], NEW - c.NP, 0.0)
     D = smooth_disp(c, D, region, it=24, off_min=np.maximum(lim, under))
     D = keep_hull(c, D, "tronco", zmax=100.0, costas=True)     # barra de trás por cima do rego
+    if C["cortina"]:
+        D = cortina(c, D, part == 0, C["cortina"])
+    if C["dobras"]:
+        D = alisa_dobras(c, D, part == 0)      # só no tronco (as dobras são do sutiã; no punho alisar rasgava o corte)
     return D, F, hide, region
+
+
+def cortina(c, D, tronco, cfg, dx=0.5):
+    """feminina: a frente da blusa cai do busto como pano solto. Num mapa da frente (altura z x largura x, o y mais
+    para a frente do pano em cada ponto) o pano atravessa reto os vãos entre os seios (até cfg["ponte"] cm) e, descendo,
+    só volta para o corpo cfg["queda"] cm por cm: não entra debaixo dos seios nem marca o sutiã. Os nós do tronco virados
+    para a frente que ficam atrás desse mapa vão para a frente (só em y), no máximo cfg["teto"] cm na frente da pele"""
+    X = c.NP + D
+    T = c.ntri[tronco[c.ntri].all(1)]
+    # pontos espalhados em cada triângulo do pano (o mapa sem buracos)
+    W = np.array([[1, 0, 0], [0, 1, 0], [0, 0, 1], [1, 1, 1], [2, 1, 1], [1, 2, 1], [1, 1, 2], [1, 1, 0], [0, 1, 1],
+                  [1, 0, 1], [4, 1, 1], [1, 4, 1], [1, 1, 4]], float)
+    W /= W.sum(1, keepdims=True)
+    S = np.einsum("wk,tkd->twd", W, X[T]).reshape(-1, 3)
+    x0, z0 = -26.0, 70.0
+    nx = int(52.0 / dx) + 1
+    nzr = int(90.0 / dx) + 1
+    ix = np.clip(np.round((S[:, 0] - x0) / dx).astype(int), 0, nx - 1)
+    iz = np.clip(np.round((S[:, 2] - z0) / dx).astype(int), 0, nzr - 1)
+    Y = np.full((nzr, nx), np.inf)
+    np.minimum.at(Y, (iz, ix), S[:, 1])
+    ok = np.isfinite(Y)
+    # vãos do mapa dentro de cada linha (entre o primeiro e o último ponto com pano)
+    for r in range(nzr):
+        xs = np.where(ok[r])[0]
+        if len(xs) >= 2:
+            seg = np.arange(xs[0], xs[-1] + 1)
+            Y[r, seg] = np.interp(seg, xs, Y[r, xs])
+    ok = np.isfinite(Y)
+    # reto por cima dos vãos estreitos de cada linha (o pano esticado de um seio ao outro)
+    kmax = int(cfg["ponte"] / dx)
+    Yb = np.where(ok, Y, 1e9)
+    for k in range(2, kmax + 1):
+        a = Yb[:, :nx - k]
+        b = Yb[:, k:]
+        both = (a < 1e8) & (b < 1e8)
+        for m in range(1, k):
+            ln = a + (b - a) * (m / k)
+            seg = Yb[:, m:nx - k + m]
+            Yb[:, m:nx - k + m] = np.where(both, np.minimum(seg, ln), seg)
+    Y = np.where(ok, Yb, np.inf)
+    # descendo, o pano pendurado só volta para o corpo devagar
+    for r in range(nzr - 2, -1, -1):
+        Y[r] = np.where(ok[r], np.minimum(Y[r], Y[r + 1] + cfg["queda"] * dx), np.inf)
+    # alisado (só para a frente)
+    Ym = np.where(ok, Y, 0.0)
+    Wm = ok.astype(float)
+    sig = 1.2 / dx
+    Ys = blur1(blur1(Ym, sig, 1, False), sig, 0, False)
+    Ws = blur1(blur1(Wm, sig, 1, False), sig, 0, False)
+    Y = np.where(ok & (Ws > 0.5), np.minimum(Y, Ys / np.maximum(Ws, 1e-6)), Y)
+    # cada nó do tronco virado para a frente que ficou atrás do mapa
+    idx = np.where(tronco)[0]
+    fx = np.clip((X[idx, 0] - x0) / dx, 0, nx - 1.001)
+    fz = np.clip((X[idx, 2] - z0) / dx, 0, nzr - 1.001)
+    i0 = np.floor(fx).astype(int)
+    k0 = np.floor(fz).astype(int)
+    tx = fx - i0
+    tz = fz - k0
+    Yp = np.where(np.isfinite(Y), Y, 1e9)
+    yt = ((1 - tz) * ((1 - tx) * Yp[k0, i0] + tx * Yp[k0, i0 + 1]) + tz * ((1 - tx) * Yp[k0 + 1, i0] + tx * Yp[k0 + 1, i0 + 1]))
+    # a frente do tronco vai toda (também os pedaços virados para dentro: a dobra debaixo do bojo do sutiã, que depois
+    # desembaraca() estica junto com o resto); nos lados, aos poucos, só o que está virado para a frente
+    ax = np.abs(c.NP[idx, 0])
+    frente = c.NP[idx, 1] < -4.0
+    dentro = frente & (ax < 12.0) & (c.NN[idx, 1] > 0.25)
+    need = np.where(yt < 1e8, X[idx, 1] - yt, 0.0)
+    wn = ss(0.3, 0.8, -c.NN[idx, 1])
+    w = np.where(frente, np.maximum(ss(13.5, 10.0, ax), wn), wn)
+    room = np.where(dentro, 99.0, np.maximum(0.0, cfg["teto"] - (c.NP[idx, 1] - X[idx, 1])))
+    push = np.clip(need, 0.0, None)
+    push = np.minimum(push, room) * w
+    D = D.copy()
+    D[idx, 1] -= push
+    DBG["cortina"] = float(push.max()) if len(push) else 0.0
+    return D
+
+
+def normais_lisas(c, it=20):
+    """normal da pele alisada na vizinhança (o lado de fora geral, sem as dobras pequenas)"""
+    e = c.edges
+    N = c.NN.copy()
+    deg = np.zeros(c.nn)
+    np.add.at(deg, e[:, 0], 1)
+    np.add.at(deg, e[:, 1], 1)
+    for _ in range(it):
+        sm = np.zeros_like(N)
+        np.add.at(sm, e[:, 0], N[e[:, 1]])
+        np.add.at(sm, e[:, 1], N[e[:, 0]])
+        N = nz(N + sm / np.maximum(deg, 1)[:, None])
+    return N
+
+
+def dobras(c, region, k=2):
+    """nós da pele dobrada (a normal contra a normal lisa da vizinhança: bordas e alças do sutiã, a dobra debaixo do
+    bojo, o fecho atrás) e mais k voltas de vizinhos"""
+    Ns = normais_lisas(c)
+    z = region & (np.einsum("ij,ij->i", c.NN, Ns) < 0.3)
+    e = c.edges[region[c.edges].all(1)]
+    for _ in range(k):
+        g = z.copy()
+        g[e[z[e[:, 1]], 0]] = True
+        g[e[z[e[:, 0]], 1]] = True
+        z = g & region
+    return z
+
+
+def alisa_dobras(c, D, region, it=15):
+    """feminina: em volta da pele dobrada o pano é alisado na posição (a dobra copiada no pano virava um degrau e um
+    rasgo escuro). O pano ali fica a mais de 1 cm da pele: alisar não o leva para dentro do corpo"""
+    z = dobras(c, region)
+    e = c.edges[region[c.edges].all(1)]
+    deg = np.zeros(c.nn)
+    np.add.at(deg, e[:, 0], 1)
+    np.add.at(deg, e[:, 1], 1)
+    X = c.NP + D
+    for _ in range(it):
+        sm = np.zeros_like(X)
+        np.add.at(sm, e[:, 0], X[e[:, 1]])
+        np.add.at(sm, e[:, 1], X[e[:, 0]])
+        X = np.where(z[:, None], 0.5 * X + 0.5 * sm / np.maximum(deg, 1)[:, None], X)
+    DBG["dobras"] = int(z.sum())
+    return X - c.NP
 
 
 # ---------------------------------------------------------------- calça
@@ -521,12 +727,13 @@ def calca(c, cuff, solta, dentro, gap):
             o += 0.4 * float(ss(cuff + 10.0, cuff, z))          # bermuda: a barra abre um pouco
         if solta < 0.5:
             o += (0.45 - o) * float(ss(cuff + 7.0, cuff + 2.0, z))   # jogger: punho fecha no tornozelo
+        o += C["cal_off"] * float(ss(WAIST - 1.0, WAIST - 6.0, z))     # mais solta (o cós continua justo)
         if dentro:
             # por dentro do coturno: um pouco estufada logo acima do cano e justa dentro dele
             o += 0.5 * float(ss(31.0, 24.0, z))
             o += (0.3 - o) * float(ss(23.5, 20.5, z))
         off[i] = o
-    lim = np.minimum(OFF_N, 0.45 * gap)
+    lim = np.minimum(C["off_n"], 0.45 * gap)
     if dentro:
         lim = np.where(region & (c.NQ[:, 2] < 23.5), np.minimum(lim, 0.3), lim)
     off = np.minimum(off, 0.45 * gap)
@@ -549,7 +756,7 @@ def calca(c, cuff, solta, dentro, gap):
     ex, dr = drape(P1, pel, pel, p0, -up, np.array([0.0, -1.0, 0.0]), 0.0, 36.0, 0.12, 7.0, nphi=180,
                    sig_phi=3.0, sig_a=2.5)
     ex[:, 1] *= ss(WAIST - 2.0, WAIST - 9.0, c.NQ[pel, 2])        # cós justo: o pano só cai do bumbum para baixo
-    NEW[pel] = push_out(c, P1, pel, ex, dr, up, 3.0)
+    NEW[pel] = push_out(c, P1, pel, ex, dr, up, C["quadril_teto"])
     # pernas: um tubo em volta da linha quadril -> tornozelo, de cada lado (o bumbum e a virilha daquele lado entram no
     # contorno: o pano que cai do bumbum continua caindo pela coxa)
     for pre, sgn, lb in (("Left", 1.0, 3), ("Right", -1.0, 4)):
@@ -561,11 +768,11 @@ def calca(c, cuff, solta, dentro, gap):
         J2 = c.J[pre + "Foot"]
         ul = (J2 - J0) / np.linalg.norm(J2 - J0)
         L = np.linalg.norm(J2 - J0)
-        ex, dr = drape(P1, sel, src, J0, ul, np.array([0.0, -1.0, 0.0]), -10.0, L + 4.0, 0.14, 5.0, nphi=96,
+        ex, dr = drape(P1, sel, src, J0, ul, np.array([0.0, -1.0, 0.0]), -10.0, L + 4.0, C["perna_queda"], 5.0, nphi=96,
                        sig_phi=1.8, sig_a=2.5)
         if dentro:
             ex = ex * (1.0 - ss(23.5, 20.5, c.NQ[sel, 2]))[:, None]
-        NEW[sel] = push_out(c, P1, sel, ex, dr, -ul, 3.0)
+        NEW[sel] = push_out(c, P1, sel, ex, dr, -ul, C["perna_teto"])
     D = np.where(region[:, None], NEW - c.NP, 0.0)
     D = smooth_disp(c, D, region, it=12, off_min=lim)
     return D, F, hide, region
@@ -599,13 +806,22 @@ def stats(name, D, region, hide):
 
 
 def main():
-    c = Corpo(sys.argv[1])
+    global C
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    for a in sys.argv[1:]:
+        if a.startswith("--ch="):
+            C = CFG[a[5:]]
+    c = Corpo(args[0])
+    if C["sem_cabelo"]:
+        # conferência (corpo novo, pesos do cabelo refeitos): o cabelo tem de sair da conta dos vãos
+        nh = int((~c.ray_ok).sum())
+        print("cabelo (ossos DZH*) fora dos vãos: %d triângulos%s" % (nh, "" if nh else "  << AVISO: nenhum; o cabelo vai empurrar o pano"))
     # vão na frente de cada nó da pele (até a próxima pele na direção da normal)
     gap = c.raycast(c.NP + c.NN * 0.02, c.NN, np.full(c.nn, 12.0))
     gap = np.where(np.isfinite(gap), gap, 99.0)
     res = {}
     under = np.zeros(c.nn)
-    for cuff, solta, dentro in PANTS_CUTS:
+    for cuff, solta, dentro in (C["calcas"] or PANTS_CUTS):
         D, F, hide, region = calca(c, cuff, solta, dentro, gap)
         key = "calca_%.1f_%.2f_%d" % (cuff, solta, int(dentro))
         stats(key, D, region, hide)
@@ -633,13 +849,12 @@ def main():
         under = 0.5 * under + 0.5 * sm / np.maximum(deg, 1)
     under = np.maximum(under, u1 - 0.3)
     # cada manga sem e com o recorte no meio da barra de trás ("recorte" no outfit.gd: só algumas camisetas)
-    for slv in (19.0, 51.0):
-        for rec in (False, True):
-            D, F, hide, region = camiseta(c, slv, gap, under, rec)
-            key = "camiseta_%d%s" % (int(slv), "_recorte" if rec else "")
-            stats(key, D, region, hide)
-            res[key] = per_vertex(c, D, hide, ss(114.0, 104.0, c.NQ[:, 2]))
-    json.dump(res, open(sys.argv[2], "w"))
+    for slv, rec in C["camisetas"]:
+        D, F, hide, region = camiseta(c, slv, gap, under, rec)
+        key = "camiseta_%d%s" % (int(slv), "_recorte" if rec else "")
+        stats(key, D, region, hide)
+        res[key] = per_vertex(c, D, hide, ss(114.0, 104.0, c.NQ[:, 2]))
+    json.dump(res, open(args[1], "w"))
 
 
 if __name__ == "__main__":

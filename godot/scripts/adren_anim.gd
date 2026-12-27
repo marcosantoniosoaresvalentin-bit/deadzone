@@ -24,6 +24,7 @@ const R := 0.0122              # raio do corpo
 const PROT_OUT := 0.01378      # quanto o protetor laranja sai depois de aplicar (cobre a agulha)
 const GRIP_Y := 0.095          # da ponta até o meio da palma direita (a mão fecha no meio da caneta)
 const THIGH_R := 0.075         # da linha do osso da coxa até a calça (onde a ponta encosta)
+const THIGH_R_F := 0.070       # feminina: a calça dela fica ~5 mm mais perto do osso ali (medido na malha)
 const TURN := -PI * 0.5        # giro da caneta na mão: o rótulo para o lado do punho
 
 ## tempos (fração do uso)
@@ -215,12 +216,14 @@ static func pose(h, sk: Skeleton3D, md: Node3D, N: Dictionary, u: float, dt: flo
 	var knee := _bw(sk, "RightLeg")
 	var ta := (knee - hip).normalized()                     # coxa direita (do quadril para o joelho)
 	var n := _perp(up * 0.96 + sd * 0.28, ta)               # meio da coxa, por cima puxando um pouco para fora
-	var skin := hip.lerp(knee, 0.55) + n * THIGH_R          # onde a ponta encosta (na calça)
+	var fem := String(md.get_meta("ch", "m")) == "f"
+	var skin := hip.lerp(knee, 0.55) + n * (THIGH_R_F if fem else THIGH_R)   # onde a ponta encosta (na calça)
 	# ---- caneta na mão direita: [ponta da agulha, eixo (ponta -> tampa), mão (punho -> dedos), cotovelo]
 	var pole_f := (sd * 0.9 - up * 0.5 - fw * 0.1).normalized()
 	var pole_t := (sd * 0.8 - fw * 0.35 - up * 0.3).normalized()
 	var pole_d := (sd * 0.55 - up * 0.8 - fw * 0.15).normalized()   # jogando fora: o cotovelo fica baixo
-	var pocket := hip + ta * 0.14 + sd * 0.115 + up * 0.06  # bolso da frente (por fora da coxa)
+	# bolso da frente (por fora da coxa); a articulação da coxa dela fica 8 mm mais para fora (o quadril, igual)
+	var pocket := hip + ta * 0.14 + sd * (0.107 if fem else 0.115) + up * 0.06
 	var al_in := (ta * 0.5 - up * 0.85 + sd * 0.05).normalized()
 	var al_out := (ta * 0.7 - up * 0.45 - sd * 0.2).normalized()
 	var al_up := (fw * 0.6 - sd * 0.8).normalized()         # na frente da barriga a mão aponta para dentro

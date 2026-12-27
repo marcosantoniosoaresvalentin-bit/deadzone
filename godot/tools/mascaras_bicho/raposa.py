@@ -44,7 +44,12 @@ _CACHE = {}
 
 # ================================================================ cabeça
 def acha_cabeca(L):
-    """a cabeça que o gerador já carregou (a membrana do casco e a cúpula de cima seguem ela); None se não achar"""
+    """a cabeça que o gerador está montando (a membrana do casco e a cúpula de cima seguem ela; L.CAB_ATUAL, posta
+    pelo gerador antes de chamar bicho(); sem ela, a cabeça masculina já carregada); None se não achar"""
+    cab = getattr(L, "CAB_ATUAL", None)
+    if cab is not None:
+        cab.cilindro()
+        return cab
     import gc
     for o in gc.get_objects():
         if isinstance(o, L.A.Cabeca) and getattr(o, "kind", "m") == "m":

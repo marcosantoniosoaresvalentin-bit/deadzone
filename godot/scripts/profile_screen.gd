@@ -776,7 +776,7 @@ func _colec() -> void:
 	var W := _rw
 	_section(body, Vector2(0, 4), "COLEÇÃO")
 	var items := []
-	for id in Outfit.owned():
+	for id in Outfit.owned(""):      # só as roupas do personagem escolhido (a conquista Colecionador conta todas)
 		var it: Dictionary = Outfit.info(String(id))
 		var grp: String = {"set": "Conjuntos", "shirt": "Camisas", "pants": "Calças", "shoes": "Calçados", "oculos": "Óculos", "mascara": "Máscaras", "bag": "Mochilas"}.get(Outfit.slot_of(String(id)), "Roupas")
 		items.append([grp, it.name, String(it.get("rar", "comum")), "res://assets/outfit/%s_icone.png" % id])

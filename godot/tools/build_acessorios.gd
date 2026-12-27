@@ -5,16 +5,22 @@ extends SceneTree
 ## o acessório (só o osso da cabeça): a peça vira junto com a cabeça e some com ela na 1ª pessoa.
 ## Superfície com "C" (RGBA linear por vértice) grava a cor nos vértices (máscaras facetadas).
 ## Máscara: metadado "sobre" = {modelo de óculos: Vector3}, quanto cada óculos anda para ficar apoiado por cima dela.
-##   godot --headless --path . -s res://tools/build_acessorios.gd -- --json=/caminho/acessorios.json
+##   godot --headless --path . -s res://tools/build_acessorios.gd -- --json=/caminho/acessorios.json [--ch=f] [--out=pasta]
+## --ch=m|f: só as peças desse personagem; --out: outra pasta (conferência, sem mexer nas que estão no jogo)
 
-const OUT := "res://assets/outfit/acess"
+var OUT := "res://assets/outfit/acess"
 
 
 func _initialize() -> void:
 	var path := ""
+	var ch := ""
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--json="):
 			path = a.substr(7)
+		elif a.begins_with("--ch="):
+			ch = a.substr(5)
+		elif a.begins_with("--out="):
+			OUT = a.substr(6)
 	var D = JSON.parse_string(FileAccess.get_file_as_string(path))
 	if not (D is Dictionary):
 		push_error("sem o JSON dos acessórios: " + path)
@@ -22,6 +28,8 @@ func _initialize() -> void:
 		return
 	DirAccess.make_dir_recursive_absolute(OUT)
 	for kind in D:
+		if ch != "" and String(kind) != ch:
+			continue
 		var K: Dictionary = D[kind]
 		for nome in K.modelos:
 			_grava(String(nome), String(kind), K.modelos[nome])

@@ -9,10 +9,15 @@ extends RefCounted
 ## ou ainda não baixada, outro jogador que mandou vazio (versão antiga) e os bots (DZChar.make já veste) ficam com elas.
 const BASE_SHIRT := "camiseta_basica"
 const BASE_PANTS := "bermuda_basica"
+## a da personagem feminina: blusa de manga comprida e calça comprida (mesma cor e mesmo tecido das do masculino)
+const BASE_SHIRT_F := "blusa_basica_f"
+const BASE_PANTS_F := "calca_basica_f"
 ## só para as fotos dos ícones (tools/fotos_roupas.gd): tira a peça de verdade, sem pôr a de iniciante no lugar
 const NU := "-"
 
 ## "price" = vendida na loja por dinheiro (fica em Game.profile.clothes); "set" = parte de um conjunto (não aparece sozinha).
+## "g" = personagem em que a peça serve: "f" = feminina (malha feita no corpo dela, assets/outfit/malhas_f); sem "g" é do
+## masculino. Camisa, calça, conjunto e calçado de um não vestem no outro (serve()); acessórios e mochilas servem nos dois.
 ## Parâmetros do pano: cor (linear), fr/br (área da estampa na frente/costas: centro x, topo z, tamanho em cm), faixa, sleeve, brilho,
 ## padrao + pesc (estampa corrida na camiseta inteira, repete a cada pesc cm; "cor" = a média dela, para o lado de dentro),
 ## manga (mangas de outra cor), recorte (true: arco no meio da barra de trás; sem ele a barra é reta).
@@ -20,6 +25,9 @@ const SHIRTS := {
 	# roupa de iniciante (BASE_SHIRT): não sai do corpo; sem outra camiseta fica esta
 	"camiseta_basica": {"name": "Camiseta Básica", "desc": "Roupa de iniciante: camiseta lisa de algodão. Fica no corpo sempre que você não usa outra camiseta",
 		"rar": "comum", "base": true, "cor": Color(0.56, 0.57, 0.58)},
+	# roupa de iniciante da personagem feminina (BASE_SHIRT_F): blusa de manga comprida, mesma cor da camiseta básica
+	"blusa_basica_f": {"name": "Blusa Básica", "desc": "Roupa de iniciante: blusa lisa de algodão de manga comprida. Fica no corpo sempre que você não usa outra blusa",
+		"rar": "comum", "base": true, "g": "f", "cor": Color(0.56, 0.57, 0.58), "sleeve": 50.0},
 	"camiseta_deadzone":{"name": "Camiseta Mira Mortal", "desc": "Preta, caveira na mira na frente e DEADZONE nas costas", "print": "res://assets/outfit/camiseta_estampa.png", "rar": "epico", "bp": "s1_cm_caveira"},
 	"camiseta_zona_vermelha": {"name": "Camiseta Corte Rubro", "recorte": true, "desc": "Preta com faixa diagonal vermelha, DZ no peito e 00 nas costas",
 		"print": "res://assets/outfit/zona_vermelha_estampa.png", "rar": "epico", "price": 1500,
@@ -323,6 +331,10 @@ const PANTS := {
 	"bermuda_basica": {"name": "Bermuda Básica", "desc": "Roupa de iniciante: bermuda lisa de sarja, cós de elástico com cordão. Fica no corpo sempre que você não usa outra calça",
 		"rar": "comum", "base": true, "tex": "res://assets/outfit/tecido_basico.png", "esc": 30.0, "sat": 1.0, "dark": 1.0,
 		"joelho": 0.0, "cargo": 0.0, "cinto": 0.0, "cuff": 52.0},
+	# roupa de iniciante da personagem feminina (BASE_PANTS_F): calça comprida do mesmo tecido e cós da bermuda básica
+	"calca_basica_f": {"name": "Calça Básica", "desc": "Roupa de iniciante: calça lisa de sarja, cós de elástico com cordão. Fica no corpo sempre que você não usa outra calça",
+		"rar": "comum", "base": true, "g": "f", "tex": "res://assets/outfit/tecido_basico.png", "esc": 30.0, "sat": 1.0, "dark": 1.0,
+		"joelho": 0.0, "cargo": 0.0, "cinto": 0.0},
 	"calca_exercito":{"name": "Calça Mata Fechada", "desc": "Camuflada de mata, cinto tático, bolsos laterais e joelho reforçado", "rar": "epico", "bp": "s1_ca_exercito"},
 	"short_cargo_areia": {"name": "Bermuda Duna Seca", "desc": "Cor de areia, acima do joelho, bolsos laterais e cinto tático", "rar": "raro", "price": 1000,
 		"tex": "res://assets/outfit/tecido_areia.png", "esc": 30.0, "sat": 1.0, "dark": 0.95, "joelho": 0.0, "cuff": 54.0},
@@ -373,6 +385,9 @@ const WAIST := 110.0       # altura do cós da calça (cm, medidas de referênci
 const CUFF := 9.5          # barra da calça (logo acima do tornozelo)
 const HEM := 93.0          # altura da barra (cm, pose de descanso; tools/make_roupas.py e os shaders usam a mesma)
 const SLEEVE := 19.0       # comprimento da manga a partir do ombro (cm)
+## personagem feminina: o corpo dela é levado para as mesmas medidas de referência (osso por osso), então barra, gola,
+## manga e barra da calça caem no mesmo lugar do corpo; o cós cobre a calcinha
+const WAIST_F := 110.0
 
 ## Medidas de referência (cm, posição de descanso): as roupas (cortes, estampas, bolsos, joelheiras) foram desenhadas nelas.
 ## O corpo do personagem é levado para essas medidas osso por osso (a junta no lugar da de referência e o osso na mesma
@@ -407,8 +422,10 @@ static var _shoe_mat := {}        # calçado -> material
 static var _sem_pe := {}          # malha do corpo sem a pele que fica dentro das peças vestidas
 static var _sem_orelha := {}      # malha da máscara sem as orelhas (com capacete)
 static var _adiar := false        # apply_all: corta a pele uma vez só, no fim
-## malhas prontas das roupas do personagem masculino (tools/make_roupas.py + tools/build_roupas.gd)
+## malhas prontas das roupas (tools/make_roupas.py + tools/build_roupas.gd): as do masculino em MALHAS, as da personagem
+## feminina em MALHAS_F (mesmos nomes; guardam índices de vértices e ossos do corpo de cada um)
 const MALHAS := "res://assets/outfit/malhas"
+const MALHAS_F := "res://assets/outfit/malhas_f"
 const PANO := preload("res://scripts/pano.gd")
 ## peça com arquivo próprio que o jogador ainda não baixou (scripts/baixar.gd): fica o visual padrão (sem a peça)
 const Baixar = preload("res://scripts/baixar.gd")
@@ -435,8 +452,62 @@ static func has(id: String) -> bool:
 				return true
 	return false
 
-static func owned() -> Array:
-	return (SETS.keys() + SHIRTS.keys() + PANTS.keys() + SHOES.keys() + BAGS.keys() + ACESS.keys()).filter(func(id): return has(String(id)) and not info(String(id)).has("set"))
+## o que o jogador tem (sem as partes de conjunto). ch: só o que serve nesse personagem ("" = o escolhido no perfil);
+## "*" = de todos, com a roupa de iniciante contada uma vez só (a da personagem feminina não soma: a conquista
+## Colecionador continua igual para todo mundo)
+static func owned(ch := "*") -> Array:
+	var todos := ch == "*"
+	if not todos:
+		ch = _ch(ch)
+	var out := []
+	for id in SETS.keys() + SHIRTS.keys() + PANTS.keys() + SHOES.keys() + BAGS.keys() + ACESS.keys():
+		var sid := String(id)
+		if not has(sid) or info(sid).has("set"):
+			continue
+		if todos and is_base(sid) and genero(sid) != "m":
+			continue
+		if not todos and not serve(sid, ch):
+			continue
+		out.append(sid)
+	return out
+
+## personagem em que a peça serve: "m", "f" ou "" (nos dois: acessórios do rosto e mochilas, feitos para cada corpo).
+## Camisa, calça, conjunto (e as partes dele) e calçado sem "g" no catálogo são do masculino
+static func genero(id: String) -> String:
+	if ACESS.has(id) or BAGS.has(id):
+		return ""
+	var it := info(id)
+	if it.is_empty():
+		return ""
+	return String(it.get("g", "m"))
+
+## a peça veste nesse personagem? ("" = o escolhido no perfil). Peça desconhecida também passa: quem decide o que fazer
+## com ela é quem chama (_vai põe a roupa de iniciante)
+static func serve(id: String, ch := "") -> bool:
+	var g := genero(id)
+	return g == "" or g == _ch(ch)
+
+## "" = o personagem escolhido no perfil
+static func _ch(ch: String) -> String:
+	if ch == "":
+		return DZChar.mine()
+	return "f" if ch == "f" else "m"
+
+## personagem de um boneco feito por DZChar.make ("m" ou "f")
+static func _kind(root: Node) -> String:
+	return "f" if String(root.get_meta("ch", "m")) == "f" else "m"
+
+## roupa de iniciante de cada personagem ("shirt" ou "pants")
+static func base(slot: String, ch := "m") -> String:
+	if ch == "f":
+		return BASE_SHIRT_F if slot == "shirt" else BASE_PANTS_F
+	return BASE_SHIRT if slot == "shirt" else BASE_PANTS
+
+## partes que dependem do corpo: cada personagem guarda as suas (a feminina em "outfit_f"); óculos, máscara e mochila
+## servem nos dois e ficam em "outfit"
+const POR_CORPO := ["shirt", "pants", "set", "shoes"]
+static func _chave(slot: String, ch: String) -> String:
+	return "outfit_f" if ch == "f" and slot in POR_CORPO else "outfit"
 
 ## à venda na loja (conjuntos primeiro)
 static func for_sale() -> Array:
@@ -503,59 +574,66 @@ static func by_bp(bp_id: String) -> String:
 	return ""
 
 ## o que está vestido em cada parte ("shirt", "pants", "shoes", "set"). Com um conjunto vestido, a camisa e a calça
-## são as partes dele (assim a rede, o pódio e o espectador já mostram o conjunto sem nada a mais)
-static func equipped(slot := "shirt") -> String:
-	var o = Game.profile.get("outfit", {})
+## são as partes dele (assim a rede, o pódio e o espectador já mostram o conjunto sem nada a mais).
+## ch: de qual personagem ("" = o escolhido no perfil; camisa, calça, conjunto e calçado são de cada um)
+static func equipped(slot := "shirt", ch := "") -> String:
+	ch = _ch(ch)
+	var o = Game.profile.get(_chave(slot, ch), {})
 	if not (o is Dictionary):
 		o = {}
 	if slot == "shirt" or slot == "pants":
 		var st := String(o.get("set", ""))
-		if st != "" and SETS.has(st) and has(st):
+		if st != "" and SETS.has(st) and has(st) and serve(st, ch):
 			return String(SETS[st].top if slot == "shirt" else SETS[st].bottom)
 	# antes cada nível tinha a sua skin ("bag1"/"bag2"/"bag3"): fica a primeira que estava vestida
 	if slot == "bag" and not o.has("bag"):
 		for k in ["bag1", "bag2", "bag3"]:
 			if String(o.get(k, "")) != "" and has(String(o[k])):
 				return String(o[k])
-	# roupa que saiu do jogo (ou do passe e ainda não coletada) não fica vestida
+	# roupa que saiu do jogo (ou do passe e ainda não coletada) não fica vestida; nem a do outro personagem (perfil velho)
 	var id := String(o.get(slot, ""))
-	if id != "" and not has(id):
+	if id != "" and (not has(id) or not serve(id, ch)):
 		id = ""
 	# em cima e embaixo nunca fica vazio: sem outra peça vai a de iniciante (também na rede, no pódio e no fim da partida)
-	if id == "" and slot == "shirt":
-		return BASE_SHIRT
-	if id == "" and slot == "pants":
-		return BASE_PANTS
+	if id == "" and (slot == "shirt" or slot == "pants"):
+		return base(slot, ch)
 	return id
 
-## é peça da roupa de iniciante (não sai do corpo: no vestuário fica EQUIPADO, sem REMOVER)
+## é peça da roupa de iniciante de algum personagem (não sai do corpo: no vestuário fica EQUIPADO, sem REMOVER)
 static func is_base(id: String) -> bool:
-	return id == BASE_SHIRT or id == BASE_PANTS
+	return id == BASE_SHIRT or id == BASE_PANTS or id == BASE_SHIRT_F or id == BASE_PANTS_F
 
 ## a peça que vai mesmo para o corpo: a de iniciante no lugar de nada, de peça que este jogo não conhece (saiu do jogo,
-## ou é de uma versão mais nova) e de peça ainda não baixada; NU tira de verdade (só as fotos dos ícones)
-static func _vai(id: String, D: Dictionary, base: String) -> String:
+## ou é de uma versão mais nova), de peça ainda não baixada e de peça do outro personagem (rede, perfil velho: a malha
+## é feita no corpo de um só); NU tira de verdade (só as fotos dos ícones)
+static func _vai(id: String, D: Dictionary, inic: String, ch := "m") -> String:
 	if id == NU:
 		return ""
-	if id == "" or not D.has(id) or not Baixar.roupa(id):
-		return base
+	if id == "" or not D.has(id) or not Baixar.roupa(id) or not serve(id, ch):
+		return inic
 	return id
 
 ## veste a roupa de iniciante (DZChar.make: todo personagem já nasce com ela; a escolhida entra por cima depois)
 static func vestir_base(root: Node3D) -> void:
 	if _body(root) == null:
 		return
+	var ch := _kind(root)
 	_adiar = true
-	apply(root, BASE_SHIRT)
-	apply_pants(root, BASE_PANTS)
+	apply(root, base("shirt", ch))
+	apply_pants(root, base("pants", ch))
 	_adiar = false
 	_pele(_body(root))
 
-static func set_equipped(id: String, slot := "") -> void:
-	var o = Game.profile.get("outfit", {})
+## ch: de qual personagem ("" = o escolhido no perfil); peça que não serve nele não é gravada
+static func set_equipped(id: String, slot := "", ch := "") -> void:
+	ch = _ch(ch)
+	if id != "" and not serve(id, ch):
+		return
+	var sl := slot if slot != "" else slot_of(id)
+	var k := _chave(sl, ch)
+	var o = Game.profile.get(k, {})
 	if not (o is Dictionary):
 		o = {}
-	var sl := slot if slot != "" else slot_of(id)
 	o[sl] = id
 	if id != "" and (sl == "shirt" or sl == "pants"):
 		o["set"] = ""                 # vestir camisa ou calça avulsa tira o conjunto
@@ -564,7 +642,7 @@ static func set_equipped(id: String, slot := "") -> void:
 		o["oculos"] = ""
 	elif id != "" and sl == "oculos" and cobre_rosto(String(o.get("mascara", ""))):
 		o["mascara"] = ""
-	Game.profile["outfit"] = o
+	Game.profile[k] = o
 	Game.save()
 
 ## skin de mochila que o jogador vestiu ("" = original); vale para qualquer nível
@@ -572,12 +650,14 @@ static func bag_skin(_lv := 0) -> String:
 	var id := equipped("bag")
 	return String(BAGS[id].skin) if BAGS.has(id) else ""
 
-## veste tudo o que está no perfil (o calçado antes da calça: com coturno a calça vai por dentro do cano)
+## veste tudo o que está no perfil para o personagem desse boneco (o calçado antes da calça: com coturno a calça vai
+## por dentro do cano)
 static func apply_all(root: Node3D) -> void:
+	var ch := _kind(root)
 	_adiar = true
-	apply(root, equipped("shirt"))
-	apply_shoes(root, equipped("shoes"))
-	apply_pants(root, equipped("pants"))
+	apply(root, equipped("shirt", ch))
+	apply_shoes(root, equipped("shoes", ch))
+	apply_pants(root, equipped("pants", ch))
 	_adiar = false
 	var body := _body(root)
 	if body:
@@ -623,6 +703,13 @@ static func apply_acc(root: Node3D, slot: String, id: String) -> void:
 		old.get_parent().remove_child(old)
 		old.queue_free()
 	var on := id != "" and ACESS.has(id) and String(ACESS[id].slot) == slot and Baixar.roupa(id)
+	# malha que ainda não foi feita para esse personagem (máscara só com a do masculino): fica sem a peça
+	var malha: Mesh = null
+	if on:
+		var arq := "res://assets/outfit/acess/%s_%s.res" % [ACESS[id].modelo, "f" if _kind(root) == "f" else "m"]
+		if ResourceLoader.exists(arq):
+			malha = load(arq) as Mesh
+		on = malha != null
 	root.set_meta("ac_" + slot, id if on else "")
 	# máscara de rosto inteiro e óculos não vão juntos: o que entra tira o outro (no vestuário mostra o que vai ficar)
 	if on:
@@ -640,7 +727,7 @@ static func apply_acc(root: Node3D, slot: String, id: String) -> void:
 		var it: Dictionary = ACESS[id]
 		var mi := MeshInstance3D.new()
 		mi.name = nm
-		mi.mesh = load("res://assets/outfit/acess/%s_%s.res" % [it.modelo, "f" if String(root.get_meta("ch", "m")) == "f" else "m"])
+		mi.mesh = malha
 		mi.set_meta("modelo", String(it.modelo))
 		mi.set_meta("acess", id)
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -814,7 +901,8 @@ static func _corpo(root: Node) -> MeshInstance3D:
 
 ## calça (id "" = a de iniciante; NU tira de verdade, só nas fotos dos ícones)
 static func apply_pants(root: Node3D, id: String) -> void:
-	id = _vai(id, PANTS, BASE_PANTS)
+	var ch := _kind(root)
+	id = _vai(id, PANTS, base("pants", ch), ch)
 	var body: MeshInstance3D = _body(root)
 	if body == null:
 		return
@@ -836,14 +924,16 @@ static func apply_pants(root: Node3D, id: String) -> void:
 	if dentro:
 		cuff = 17.0
 	var key := "%.1f|%.2f|%d" % [cuff, solta, int(dentro)]
-	var pronta := "%s/calca_%.1f_%.2f_%d.res" % [MALHAS, cuff, solta, int(dentro)]
+	if ch != "m":
+		key = ch + "|" + key            # cada personagem tem as suas malhas (feitas no corpo dele)
+	var pronta := "%s/calca_%.1f_%.2f_%d.res" % [malhas(ch), cuff, solta, int(dentro)]
 	if not _pants_mesh.has(key) and ResourceLoader.exists(pronta):
 		_pants_mesh[key] = load(pronta)
 	if not _pants_mesh.has(key):
 		var legs := {}
 		for nm in ["Hips", "Spine", "Spine1", "LeftUpLeg", "RightUpLeg", "LeftLeg", "RightLeg"]:
 			legs[nm] = true
-		_pants_mesh[key] = _cut_mesh(body, _pants_fn.bind(legs, cuff, solta, dentro))
+		_pants_mesh[key] = _cut_mesh(body, _pants_fn.bind(legs, cuff, solta, dentro, ch))
 	var mi := MeshInstance3D.new()
 	mi.name = "Calca"
 	mi.mesh = _pants_mesh[key]
@@ -858,7 +948,7 @@ static func apply_pants(root: Node3D, id: String) -> void:
 	mat.set_shader_parameter("camo", load(String(it.get("tex", "res://assets/outfit/camuflado.png"))))
 	mat.set_shader_parameter("malha", load("res://assets/outfit/malha.png"))
 	mat.set_shader_parameter("cuff", cuff)
-	mat.set_shader_parameter("waist", WAIST)
+	mat.set_shader_parameter("waist", waist(ch))
 	for k in ["esc", "sat", "dark", "joelho", "cargo", "cinto", "punho"]:
 		if it.has(k):
 			mat.set_shader_parameter(k, float(it[k]))
@@ -879,12 +969,20 @@ static func _sob(body: MeshInstance3D) -> void:
 	var cam := body.get_parent().get_node_or_null("Camiseta")
 	(cal.material_override as ShaderMaterial).set_shader_parameter("sob", 1.0 if cam != null else 0.0)
 
+## pasta das malhas prontas de cada personagem
+static func malhas(ch := "m") -> String:
+	return MALHAS_F if ch == "f" else MALHAS
+
+## cós da calça de cada personagem (cm, medidas de referência)
+static func waist(ch := "m") -> float:
+	return WAIST_F if ch == "f" else WAIST
+
 ## calça: do cós (WAIST) até a barra (CUFF); fica mais solta da coxa para baixo e abre um pouco na barra
-static func _pants_fn(p: Vector3, bname: String, legs: Dictionary, cuff := CUFF, solta := 1.0, dentro := false) -> PackedFloat32Array:
+static func _pants_fn(p: Vector3, bname: String, legs: Dictionary, cuff := CUFF, solta := 1.0, dentro := false, ch := "m") -> PackedFloat32Array:
 	if not legs.has(bname):
 		return PackedFloat32Array()
 	# o cós sobe um pouco atrás (cobre a cueca nas costas)
-	var f := minf(WAIST + 2.5 * smoothstep(0.0, 8.0, p.y) - p.z, p.z - cuff)
+	var f := minf(waist(ch) + 2.5 * smoothstep(0.0, 8.0, p.y) - p.z, p.z - cuff)
 	# calça larga de combate: justa no cós, solta na coxa, mais ainda do joelho para baixo (jogger: fecha no tornozelo)
 	var off := 0.7 + 1.5 * smoothstep(96.0, 84.0, p.z) + 0.4 * solta * smoothstep(52.0, 44.0, p.z) + 0.9 * solta * smoothstep(32.0, cuff, p.z)
 	if cuff > 30.0:
@@ -899,7 +997,8 @@ static func _pants_fn(p: Vector3, bname: String, legs: Dictionary, cuff := CUFF,
 ## calçado (id "" tira): malha própria presa nos ossos da canela, do pé e dos dedos. A pele que fica dentro dele
 ## sai da malha do corpo (nada atravessa a bota e o celular desenha menos), e a calça comprida vai por dentro do cano.
 static func apply_shoes(root: Node3D, id: String) -> void:
-	if not Baixar.roupa(id):
+	# ainda não baixado, ou do outro personagem (o calçado é feito no pé de um corpo só: no outro furava a pele)
+	if not Baixar.roupa(id) or not serve(id, _kind(root)):
 		id = ""
 	var body: MeshInstance3D = _body(root)
 	if body == null:
@@ -960,6 +1059,10 @@ static func _pele(body: MeshInstance3D) -> void:
 		var n := body.get_parent().get_node_or_null(nm) as MeshInstance3D
 		if n == null or n.mesh == null or not (n.mesh.has_meta("pele_dentro") or n.mesh.has_meta("pele_ergue")):
 			continue
+		# malha feita para outra versão do corpo (vértices em outra ordem): esconder pelos índices dela abria buracos
+		# no lugar errado; fica a pele inteira
+		if n.mesh.has_meta("corpo_nv") and not _mesmo_corpo(orig, n.mesh.get_meta("corpo_nv")):
+			continue
 		if n.mesh.has_meta("pele_dentro"):
 			masks.append(n.mesh.get_meta("pele_dentro"))
 		if n.mesh.has_meta("pele_ergue"):
@@ -973,6 +1076,17 @@ static func _pele(body: MeshInstance3D) -> void:
 	if not _sem_pe.has(key):
 		_sem_pe[key] = _cut_feet(orig, masks, ergue)
 	body.mesh = _sem_pe[key]
+
+## a malha do corpo tem as superfícies com o número de vértices que a peça pronta guardou (tools/build_roupas.gd)?
+static func _mesmo_corpo(orig: Mesh, nvs) -> bool:
+	if not (nvs is Array) or (nvs as Array).size() != orig.get_surface_count():
+		push_warning("roupa pronta feita para outro corpo: refazer (feminina: tools/refazer_roupas_f.sh)")
+		return false
+	for si in orig.get_surface_count():
+		if orig.surface_get_array_len(si) != int(nvs[si]):
+			push_warning("roupa pronta feita para outro corpo: refazer (feminina: tools/refazer_roupas_f.sh)")
+			return false
+	return true
 
 ## cópia da malha do corpo sem os triângulos que têm dois ou três vértices dentro de alguma peça (também nos níveis de
 ## detalhe); masks = uma lista por peça, cada uma com os vértices escondidos de cada superfície. ergue (chinelo): por
@@ -1029,7 +1143,8 @@ static func _cut_feet(orig: ArrayMesh, masks: Array, ergue := []) -> ArrayMesh:
 ## veste a camiseta (id "" = a de iniciante; NU tira de verdade, só nas fotos dos ícones) — root é o nó que
 ## DZChar.make() devolve
 static func apply(root: Node3D, id: String) -> void:
-	id = _vai(id, SHIRTS, BASE_SHIRT)
+	var ch := _kind(root)
+	id = _vai(id, SHIRTS, base("shirt", ch), ch)
 	var body: MeshInstance3D = _body(root)
 	if body == null:
 		return
@@ -1045,7 +1160,7 @@ static func apply(root: Node3D, id: String) -> void:
 	var it: Dictionary = SHIRTS[id]
 	var mi := MeshInstance3D.new()
 	mi.name = "Camiseta"
-	mi.mesh = shirt_mesh(body, float(it.get("sleeve", SLEEVE)), bool(it.get("recorte", false)))
+	mi.mesh = shirt_mesh(body, float(it.get("sleeve", SLEEVE)), bool(it.get("recorte", false)), ch)
 	mi.skin = body.skin
 	body.get_parent().add_child(mi)
 	mi.skeleton = mi.get_path_to(skel(body))
@@ -1082,29 +1197,28 @@ static func apply(root: Node3D, id: String) -> void:
 	_pele(body)
 
 static func _body(root: Node) -> MeshInstance3D:
-	if root.get_meta("ch", "m") == "f":
-		return null      # a personagem feminina já vem vestida (roupa faz parte do modelo)
 	for n in root.find_children("*", "MeshInstance3D", true, false):
 		if n.name == "RB_Body":
 			return n
 	return null
 
-## malha da camiseta (feita uma vez e reaproveitada por todos)
+## malha da camiseta (feita uma vez e reaproveitada por todos os bonecos do mesmo personagem)
 ## recorte: com o arco no meio da barra de trás (só as camisetas com "recorte" no catálogo; as outras têm a barra reta)
-static func shirt_mesh(body: MeshInstance3D, sleeve := SLEEVE, recorte := false) -> ArrayMesh:
+static func shirt_mesh(body: MeshInstance3D, sleeve := SLEEVE, recorte := false, ch := "m") -> ArrayMesh:
 	var key := "%d%s" % [int(sleeve), "_recorte" if recorte else ""]
-	if _mesh.has(key):
-		return _mesh[key]
-	var pronta := "%s/camiseta_%s.res" % [MALHAS, key]
+	var ck := key if ch == "m" else ch + "|" + key       # cada personagem tem as suas (feitas no corpo dele)
+	if _mesh.has(ck):
+		return _mesh[ck]
+	var pronta := "%s/camiseta_%s.res" % [malhas(ch), key]
 	if ResourceLoader.exists(pronta):
-		_mesh[key] = load(pronta)
-		return _mesh[key]
+		_mesh[ck] = load(pronta)
+		return _mesh[ck]
 	var torso := {}
 	# as coxas entram também: a barra (HEM) é que corta; sem elas a camiseta descia em "V" no meio do quadril
 	for nm in ["Hips", "Spine", "Spine1", "Spine2", "Neck", "LeftShoulder", "RightShoulder", "LeftArm", "RightArm", "LeftUpLeg", "RightUpLeg"]:
 		torso[nm] = true
-	_mesh[key] = _cut_mesh(body, _shirt_fn.bind(torso, sleeve, recorte))
-	return _mesh[key]
+	_mesh[ck] = _cut_mesh(body, _shirt_fn.bind(torso, sleeve, recorte, ch))
+	return _mesh[ck]
 
 ## recorta a pele do boneco (as duas malhas: o peito de cima e o pescoço estão na da cabeça) com a função fn
 ## (posição de descanso, osso) -> [dentro (> 0), afastamento, balanço, aux] e devolve a malha da roupa
@@ -1136,8 +1250,15 @@ static func _cut_mesh(body: MeshInstance3D, fn: Callable, pano: Array = []) -> A
 	return m
 
 ## camiseta: [dentro (> 0), afastamento do corpo, balanço, posição na manga, quanto cai reto]; vazio = osso fora da camiseta
-static func _shirt_fn(p: Vector3, bname: String, torso: Dictionary, slv := SLEEVE, recorte := false) -> PackedFloat32Array:
+## quem: personagem (a malha pronta da feminina vem do caimento dela; aqui fica a mesma conta de cortes, nas medidas de
+## referência)
+static func _shirt_fn(p: Vector3, bname: String, torso: Dictionary, slv := SLEEVE, recorte := false, quem := "m") -> PackedFloat32Array:
 	var is_arm := bname.ends_with("Arm") and (slv > 30.0 or not bname.ends_with("ForeArm"))
+	# feminina, manga comprida: a mão também entra na conta do corte (o punho dela fica logo antes da mão; sem ela o
+	# corte entre o antebraço e a mão saía serrilhado). Só o corte: no caimento (tools/make_roupas.py) a mão fica de
+	# fora e não se mexe
+	if quem == "f" and slv > 30.0 and bname.ends_with("Hand"):
+		is_arm = true
 	if not is_arm and not torso.has(bname):
 		return PackedFloat32Array()
 	var sgn := signf(p.x) if p.x != 0.0 else 1.0

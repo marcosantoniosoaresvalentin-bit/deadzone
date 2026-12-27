@@ -28,7 +28,6 @@ const DA_PARTIDA := {
 	"res://scripts/mochila_fis.gd": ["_picks"],
 	"res://scripts/chav_fis.gd": ["_malhas"],      # pingentes e correntes (guardados no carregamento da partida)
 	"res://scripts/pneus.gd": ["_f_mesh"],
-	"res://scripts/bots.gd": ["_fem_low"],
 	"res://scripts/veh_parts.gd": ["_wheels"],
 	"res://scripts/models.gd": ["_cache"],        # malhas das armas e itens do chão (o saguão monta as dele de novo)
 	"res://scripts/drop.gd": ["_hubs"],           # eixos das hélices do avião (seguram as malhas dele)

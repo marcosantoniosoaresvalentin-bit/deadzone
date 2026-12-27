@@ -21,6 +21,9 @@ extends RefCounted
 const PO = preload("res://scripts/poses.gd")
 const CLIP := "Emote_Bandeira"
 const LEN := 5.4
+## mãos segurando objeto ([início, fim (s), "r"/"l"/"rl", "fixa"/"leva"]): no corpo feminino o ajuste dos braços
+## (_clr_pega em scripts/poses.gd) mantém a pegada nessas horas
+const PEGA := [[0.45, 0.95, "r", "leva"], [0.95, 3.1, "rl", "leva"], [3.1, 3.56, "rl", "fixa"]]
 const ICONE := 4.1
 
 const _FINCA := Vector3(0.26, 0.54, 0.4)      # fincada: origem do objeto na âncora "raiz" (ponta 1 cm no chão)
@@ -30,19 +33,93 @@ const _ESP := 0.28                            # da mão direita até a esquerda,
 const OBJ = preload("res://scripts/gestos/obj_bandeira.gd").OBJ   # dados do objeto em arquivo separado (a partida não carrega a animação)
 
 # ---------------- esqueleto (masculino), medido na pose de referência: metros, espaço do personagem ----------------
-const _HM := 1.70881                          # altura do corpo (as frações de "hip"/"hx" são disto)
-const _HIP0 := Vector3(0.0, 0.8981, -0.0050)
-const _SP0 := Vector3(0.0, 0.9979, -0.0299)
-const _SP1 := Vector3(0.0, 1.1476, -0.0249)
-const _SP2 := Vector3(0.0, 1.3012, -0.0499)
-const _PESC0 := Vector3(0.0, 1.5018, -0.0449)       # pescoço: os ombros são filhos dele neste esqueleto
-const _OMBRO_R := Vector3(-0.2145, 1.4170, -0.0399)
-const _OMBRO_L := Vector3(0.2145, 1.4170, -0.0399)
-const _LB := 0.26143                          # braço
-const _LA := 0.2177                           # antebraço
+const _HM_M := 1.70881                        # altura do corpo (as frações de "hip"/"hx" são disto)
+const _HIP0_M := Vector3(0.0, 0.8981, -0.0050)
+const _SP0_M := Vector3(0.0, 0.9979, -0.0299)
+const _SP1_M := Vector3(0.0, 1.1476, -0.0249)
+const _SP2_M := Vector3(0.0, 1.3012, -0.0499)
+const _PESC0_M := Vector3(0.0, 1.5018, -0.0449)     # pescoço: os ombros são filhos dele neste esqueleto
+const _OMBRO_R_M := Vector3(-0.2145, 1.4170, -0.0399)
+const _OMBRO_L_M := Vector3(0.2145, 1.4170, -0.0399)
+const _LB_M := 0.26143                        # braço
+const _LA_M := 0.2177                         # antebraço
 ## âncora da mão fechada (gesto_obj.gd) na referência (braço solto): eixos X, Y, Z e posição a partir do pulso
-const _ANC_R := [Vector3(0.9819, 0, -0.1895), Vector3(0.1895, 0, 0.9819), Vector3(0, -1, 0), Vector3(0.0275, -0.0636, -0.0050)]
-const _ANC_L := [Vector3(0.9819, 0, 0.1895), Vector3(-0.1895, 0, 0.9819), Vector3(0, -1, 0), Vector3(-0.0275, -0.0636, -0.0050)]
+const _ANC_R_M := [Vector3(0.9819, 0, -0.1895), Vector3(0.1895, 0, 0.9819), Vector3(0, -1, 0), Vector3(0.0275, -0.0636, -0.0050)]
+const _ANC_L_M := [Vector3(0.9819, 0, 0.1895), Vector3(-0.1895, 0, 0.9819), Vector3(0, -1, 0), Vector3(-0.0275, -0.0636, -0.0050)]
+## o corpo em uso: o masculino acima, ou o da feminina medido no esqueleto dela (_corpo)
+static var _HM: float = _HM_M
+static var _HIP0: Vector3 = _HIP0_M
+static var _SP0: Vector3 = _SP0_M
+static var _SP1: Vector3 = _SP1_M
+static var _SP2: Vector3 = _SP2_M
+static var _PESC0: Vector3 = _PESC0_M
+static var _OMBRO_R: Vector3 = _OMBRO_R_M
+static var _OMBRO_L: Vector3 = _OMBRO_L_M
+static var _LB: float = _LB_M
+static var _LA: float = _LA_M
+static var _ANC_R: Array = _ANC_R_M
+static var _ANC_L: Array = _ANC_L_M
+static var _corpo_id := 0
+
+## escolhe o corpo: o masculino (constantes acima, exatas) ou o da feminina, medido uma vez na pose de referência
+## do esqueleto que está sendo montado (mesmas medidas, mesmo espaço)
+static func _corpo() -> void:
+	if not PO._fem:
+		_HM = _HM_M
+		_HIP0 = _HIP0_M
+		_SP0 = _SP0_M
+		_SP1 = _SP1_M
+		_SP2 = _SP2_M
+		_PESC0 = _PESC0_M
+		_OMBRO_R = _OMBRO_R_M
+		_OMBRO_L = _OMBRO_L_M
+		_LB = _LB_M
+		_LA = _LA_M
+		_ANC_R = _ANC_R_M
+		_ANC_L = _ANC_L_M
+		_corpo_id = 0
+		return
+	var D = PO._D
+	if _corpo_id == D.get_instance_id():
+		return
+	_corpo_id = D.get_instance_id()
+	D.base_rot = PO._base
+	for b in D.names:
+		D.lrot[b] = PO._l0t[b]
+	D.update()
+	var u: float = PO._unit
+	_HM = PO._H * u
+	_HIP0 = _pos(D, "Hips")
+	_SP0 = _pos(D, "Spine")
+	_SP1 = _pos(D, "Spine1")
+	_SP2 = _pos(D, "Spine2")
+	_PESC0 = _pos(D, "Neck")
+	_OMBRO_R = _pos(D, "RightArm")
+	_OMBRO_L = _pos(D, "LeftArm")
+	_LB = ((D.wpos["RightForeArm"] as Vector3) - (D.wpos["RightArm"] as Vector3)).length() * u
+	_LA = ((D.wpos["RightHand"] as Vector3) - (D.wpos["RightForeArm"] as Vector3)).length() * u
+	_ANC_R = _anc(D, "Right")
+	_ANC_L = _anc(D, "Left")
+
+## junta b da referência em metros no espaço do personagem (quadril na altura em pé)
+static func _pos(D, b: String) -> Vector3:
+	var p: Vector3 = D.wpos[b]
+	var u: float = PO._unit
+	return Vector3(p.x * u, PO._rapel_q0 + (p.y - PO._hipref) * u, p.z * u)
+
+## âncora da mão (a mesma conta de gesto_obj.gd _mao) na referência: eixos e posição a partir do pulso
+static func _anc(D, s: String) -> Array:
+	var w: Vector3 = D.wpos[s + "Hand"]
+	var i: Vector3 = D.wpos[s + "HandIndex1"]
+	var m: Vector3 = D.wpos[s + "HandMiddle1"]
+	var p: Vector3 = D.wpos[s + "HandPinky1"]
+	var f := (m - w).normalized()
+	var a := i - p
+	a = (a - f * a.dot(f)).normalized()
+	var n := (i - w).cross(p - w).normalized()
+	if s == "Left":
+		n = -n
+	return [a.cross(f), a, f, (m - w) * 0.62 * PO._unit + n * 0.028]
 
 const _GRIP := [0.62, 0.84, 0.9, 0.92, 0.94]          # mão fechada na haste
 const _FROUXA := [0.45, 0.6, 0.66, 0.7, 0.74]         # afrouxa para a haste escorregar
@@ -283,6 +360,7 @@ static func _alvo(t: float) -> Array:
 
 # ---------------- pose ----------------
 static func pose(u: float) -> Dictionary:
+	_corpo()
 	var t := u * LEN
 	var B := PO.idle_base()
 	B["eyes"] = Vector2.ZERO

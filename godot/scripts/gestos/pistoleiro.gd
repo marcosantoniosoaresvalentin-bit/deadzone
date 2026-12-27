@@ -14,6 +14,9 @@ extends RefCounted
 const PO = preload("res://scripts/poses.gd")
 const CLIP := "Emote_Pistoleiro"
 const LEN := 5.2
+## mãos segurando objeto ([início, fim (s), "r"/"l"/"rl", "fixa"/"leva"]): no corpo feminino o ajuste dos braços
+## (_clr_pega em scripts/poses.gd) mantém a pegada nessas horas
+const PEGA := [[0.45, 3.0, "r", "leva"], [3.0, 3.65, "r", "fixa"], [3.65, 4.62, "r", "leva"]]
 const ICONE := 2.38
 const OBJ = preload("res://scripts/gestos/obj_pistoleiro.gd").OBJ   # dados do objeto em arquivo separado (a partida não carrega a animação)
 

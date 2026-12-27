@@ -1018,20 +1018,30 @@ func _faixa_peer(e: Dictionary) -> void:
 		if gi.lod_bias != DIST.JOGADOR_LOD_BIAS:
 			gi.lod_bias = DIST.JOGADOR_LOD_BIAS
 
-## bonecos montados no carregamento (DZChar.make("m"), fora da árvore: não processam nem desenham). Quem chega depois
-## usa um deles em vez de montar o human.glb no quadro em que chegou (o mesmo construtor, só que antes)
+## bonecos montados no carregamento (DZChar.make("m") e alguns DZChar.make("f"), fora da árvore: não processam nem
+## desenham). Quem chega depois usa um deles em vez de montar o modelo no quadro em que chegou (o mesmo construtor,
+## só que antes)
 var _pre_bon: Array = []
+var _pre_bon_f: Array = []
 const PRE_MAX := 24
 func pre_bonecos(n: int) -> void:
 	n = mini(n, PRE_MAX)
 	while _pre_bon.size() < n:
 		_pre_bon.append(DZChar.make("m"))
+	if "f" in DZChar.KINDS:
+		var nf := mini(n, maxi(2, n / 3))          # sozinho (n = 0) não monta nenhuma
+		while _pre_bon_f.size() < nf:
+			_pre_bon_f.append(DZChar.make("f"))
 
 func _make_peer(pid: String, m: Dictionary) -> Dictionary:
 	var kind := String(m.get("c", "m"))
+	if not kind in DZChar.KINDS:
+		kind = "m"                                  # qualquer outro tipo vira "m" (igual ao DZChar.make)
 	var model: Node3D
-	if not _pre_bon.is_empty() and (kind == "m" or not kind in DZChar.KINDS):
-		model = _pre_bon.pop_back()                 # o mesmo DZChar.make("m") (qualquer outro tipo vira "m" lá)
+	if kind == "m" and not _pre_bon.is_empty():
+		model = _pre_bon.pop_back()
+	elif kind == "f" and not _pre_bon_f.is_empty():
+		model = _pre_bon_f.pop_back()
 	else:
 		model = DZChar.make(kind)
 	add_child(model)
@@ -1373,10 +1383,12 @@ var _look_k: Array = []
 var _look_c := {}
 func _look_me() -> Dictionary:
 	var o = Game.profile.get("outfit")
+	var o_f = Game.profile.get("outfit_f")          # roupas da personagem feminina (outfit.gd _chave)
 	var C = Game.profile.get("clothes")
 	var B = Game.profile.get("bp_items")
 	var k := [o.hash() if o is Dictionary else null, (C as Array).hash() if C is Array else null,
-		(B as Array).hash() if B is Array else null, String(Game.profile.get("char", "m"))]
+		(B as Array).hash() if B is Array else null, String(Game.profile.get("char", "m")),
+		o_f.hash() if o_f is Dictionary else null]
 	if k != _look_k:
 		_look_k = k
 		var OF = load("res://scripts/outfit.gd")
@@ -2302,10 +2314,11 @@ func leave() -> void:
 
 func _exit_tree() -> void:
 	leave()
-	for b in _pre_bon:                               # bonecos do carregamento que ninguém usou (fora da árvore)
+	for b in _pre_bon + _pre_bon_f:                  # bonecos do carregamento que ninguém usou (fora da árvore)
 		if is_instance_valid(b):
 			(b as Node).free()
 	_pre_bon.clear()
+	_pre_bon_f.clear()
 
 # ---------------- quem roda os bots ----------------
 var _bots_pend := 0         # pacotes dos bots ainda na assinatura (assinatura.gd) ou na fila de envio (mqtt.gd)

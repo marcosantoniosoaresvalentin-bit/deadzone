@@ -308,7 +308,9 @@ func my_card() -> Dictionary:
 		"bio": String(P.get("bio", "")), "hs": int(P.get("hs", 0)), "best": int(P.get("best_kills", 0)), "likes": int(P.get("likes", 0)),
 		# camisa vestida (com conjunto, a parte de cima dele), como a partida e a ilha mandam
 		"shirt": load("res://scripts/outfit.gd").equipped(), "shoes": load("res://scripts/outfit.gd").equipped("shoes"), "pants": load("res://scripts/outfit.gd").equipped("pants"),
-		"ac": load("res://scripts/outfit.gd").acc_code(), "ch": DZChar.mine(), "plane": String(load("res://scripts/veh_skin.gd").equipped("aviao")),
+		# personagem escolhido em "ch2"; "ch" fica "m" para as versões antigas (lá a feminina vira masculino e o saguão
+		# delas remontava o parceiro a cada aviso)
+		"ac": load("res://scripts/outfit.gd").acc_code(), "ch": "m", "ch2": DZChar.mine(), "plane": String(load("res://scripts/veh_skin.gd").equipped("aviao")),
 		# skin de helicóptero equipada: a entrada de helicóptero (entrada_heli.gd) chega com ela no saguão dos parceiros
 		"heli": String(load("res://scripts/veh_skin.gd").equipped("heli")),
 		# entrada na equipe equipada (entradas.gd): os parceiros tocam ela quando você chega no saguão deles

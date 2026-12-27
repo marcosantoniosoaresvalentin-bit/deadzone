@@ -7,10 +7,12 @@ static var _scene: PackedScene = null
 static var _fem: PackedScene = null
 static var _scale_ok := false
 static var _pele_ok := false
+static var _pele_f_ok := false
 
-## personagens disponíveis: por enquanto só "m" (masculino). A feminina ("f") está fora do jogo: a malha dela é
-## pesada demais para celular fraco (cada boneca animada guarda uma cópia própria dos vértices). Para voltar: ["m", "f"]
-const KINDS := ["m"]
+## personagens disponíveis: "m" (masculino) e "f" (feminina). A feminina nova tem malha leve (≈18 mil triângulos,
+## como o masculino), o mesmo esqueleto do jogo e mais 3 correntes de ossos no cabelo (DZH0 rabo de cavalo, DZH1/DZH2
+## mechas da frente) que balançam com scripts/softbones.gd
+const KINDS := ["m", "f"]
 
 ## personagem escolhido no perfil
 static func mine() -> String:
@@ -31,9 +33,13 @@ static func make(kind := "m") -> Node3D:
 			_fem = load("res://assets/female.glb")
 		m = _fem.instantiate()
 		root.set_meta("ch", "f")
+		if not _pele_f_ok:
+			_pele_f_ok = true
+			_pele(m)
 	else:
 		m = _scene.instantiate()
 		if not _pele_ok:
+			_pele_ok = true
 			_pele(m)
 	root.add_child(m)
 	if not _scale_ok:
@@ -68,15 +74,14 @@ static func make(kind := "m") -> Node3D:
 				sk.add_child(load("res://scripts/softbones.gd").new())
 	# roupa de iniciante já no corpo (scripts/outfit.gd): ninguém aparece só de cueca, nem por um quadro (bots, outro
 	# jogador antes do primeiro aviso da rede); quem escolheu outra roupa troca logo depois (apply_all / rede)
-	if kind == "m":
+	if kind in KINDS:
 		load("res://scripts/outfit.gd").vestir_base(root)
 	return root
 
 
-## pele do masculino com o shader próprio (assets/pele.gdshader): a tangente do relevo acompanha a animação.
+## pele (masculino e feminina) com o shader próprio (assets/pele.gdshader): a tangente do relevo acompanha a animação.
 ## Troca o material das superfícies da malha compartilhada uma vez só (vale para todos os bonecos).
 static func _pele(m: Node) -> void:
-	_pele_ok = true
 	var sh: Shader = load("res://assets/pele.gdshader")
 	for n in m.find_children("*", "MeshInstance3D", true, false):
 		if n.name != "RB_Body":

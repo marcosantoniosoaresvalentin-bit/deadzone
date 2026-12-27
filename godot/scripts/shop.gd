@@ -542,8 +542,9 @@ func _clothes() -> void:
 	for S in [[true, false, "LENDÁRIOS · MOEDAS DZ"], [false, false, "ROUPAS · DINHEIRO"], [false, true, "ACESSÓRIOS · DINHEIRO"]]:
 		var dz: bool = S[0]
 		var ac: bool = S[1]
-		# lendários (Moedas DZ) ficam todos juntos, acessórios também; com dinheiro, roupas e acessórios separados
-		var ids := Outfit.for_sale().filter(func(i): return Outfit.info(String(i)).has("dz") == dz and (dz or Outfit.ACESS.has(String(i)) == ac))
+		# lendários (Moedas DZ) ficam todos juntos, acessórios também; com dinheiro, roupas e acessórios separados.
+		# Só o que veste no personagem escolhido (a roupa de um corpo não serve no outro; acessórios servem nos dois)
+		var ids := Outfit.for_sale().filter(func(i): return Outfit.info(String(i)).has("dz") == dz and (dz or Outfit.ACESS.has(String(i)) == ac) and Outfit.serve(String(i)))
 		if ids.is_empty():
 			continue
 		_secao(vb, String(S[2]), dz)

@@ -29,6 +29,21 @@ const ICONE := 6.0
 const T0 := 0.3            # batida 1
 const BT := 0.5            # uma batida (120 BPM)
 const MM := 1.0 / 1.71     # metros -> fração da altura do corpo (as medidas abaixo são em metros)
+## em uso: o masculino (MM e ombro 0,2145 m) ou o da feminina, medido no esqueleto dela (_medidas)
+static var _MM: float = MM
+static var _OMBRO: float = 0.2145
+
+static func _medidas() -> void:
+	_MM = MM
+	_OMBRO = 0.2145
+	if PO._fem and PO._D != null and PO._D.lpos.has("RightArm"):
+		var D = PO._D
+		D.base_rot = PO._base
+		for b in D.names:
+			D.lrot[b] = PO._l0t[b]
+		D.update()
+		_MM = 1.0 / (PO._H * PO._unit)
+		_OMBRO = absf(((D.wpos["LeftArm"] as Vector3).x - (D.wpos["RightArm"] as Vector3).x) * 0.5) * PO._unit
 
 const _SOLTA := [0.2, 0.25, 0.32, 0.38, 0.45]          # dedos da pose parada
 const _DANCA := [0.15, 0.18, 0.25, 0.32, 0.4]          # mão solta dançando
@@ -129,8 +144,8 @@ static func _pe(K: Array, t: float) -> Array:
 static func _pe_poe(P: Dictionary, k: String, st: Array, toe0: Vector2, td: float, tl: float) -> void:
 	var yaw := deg_to_rad(float(st[3]))
 	var dir := Vector2(sin(yaw), cos(yaw))
-	var ank := toe0 + Vector2(float(st[0]), float(st[1])) * MM - dir * td
-	P[k + "foot"] = _v(ank.x, float(st[4]) * MM, ank.y)
+	var ank := toe0 + Vector2(float(st[0]), float(st[1])) * _MM - dir * td
+	P[k + "foot"] = _v(ank.x, float(st[4]) * _MM, ank.y)
 	P[k + "t"] = _v(dir.x, 0.0, dir.y) * tl      # mesmo tamanho do vetor da pose parada
 	P[k + "heel"] = float(st[2])
 
@@ -190,13 +205,13 @@ static func _balanco(s: float, sl: float, sh: float, sd: float) -> Array:
 ## braço por IK no espaço do peito (m, a partir do meio dos ombros; medidas do personagem masculino, que viram
 ## fração da altura): o pulso vai para w, o cotovelo aponta para "pole"; devolve [braço, antebraço]
 static func _ik(sd: float, w: Vector3, pole: Vector3) -> Array:
-	var L1 := 0.261 * MM       # braço
-	var L2 := 0.218 * MM       # antebraço
+	var L1 := 0.261 * _MM      # braço
+	var L2 := 0.218 * _MM      # antebraço
 	if PO._D != null and PO._D.lpos.has("RightForeArm") and PO._D.lpos.has("RightHand"):
 		L1 = (PO._D.lpos["RightForeArm"] as Vector3).length() / PO._H
 		L2 = (PO._D.lpos["RightHand"] as Vector3).length() / PO._H
-	var s := _v(sd * 0.2145, 0.0, 0.0) * MM
-	var v := w * MM - s
+	var s := _v(sd * _OMBRO, 0.0, 0.0) * _MM
+	var v := w * _MM - s
 	var d := clampf(v.length(), 0.05, L1 + L2 - 0.001)
 	var vn := v.normalized()
 	var p := (pole - vn * pole.dot(vn)).normalized()
@@ -218,6 +233,7 @@ static func _bracos(r: Array, l: Array, rtw: float, ltw: float, rfg: Array, lfg:
 		"rfg": rfg, "lfg": lfg}
 
 static func pose(u: float) -> Dictionary:
+	_medidas()
 	var t := u * LEN
 	var B := PO.idle_base()
 	B["eyes"] = Vector2.ZERO
@@ -282,7 +298,7 @@ static func pose(u: float) -> Dictionary:
 	# vai de um lado para o outro a cada 0,25 s
 	var shw := smoothstep(3.1, 3.3, t) * (1.0 - smoothstep(4.05, 4.3, t))
 	var shim := cos(TAU * (t - 3.3) / BT) * shw
-	P.hx = (_curva(HX, t) - 0.05 * shim) * MM
+	P.hx = (_curva(HX, t) - 0.05 * shim) * _MM
 	var PY := [[0.0, 0.0], [0.3, 7.0], [0.8, -6.0], [1.3, -16.0], [1.8, 6.0], [2.3, 16.0], [2.8, -5.0],
 		[3.3, 0.0], [4.05, 2.0], [4.3, 28.0], [4.8, -26.0], [5.05, -6.0], [5.3, 6.0],
 		[5.5, 8.0], [5.8, -12.0], [6.1, -12.0], [LEN, 0.0]]

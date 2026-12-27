@@ -2,11 +2,13 @@
 ## Modelos feitos por tools/build_mochila.gd; a física nas costas fica em mochila_fis.gd.
 extends RefCounted
 
-## encaixe por personagem: quanto sobe/desce em relação ao masculino, onde fica o encosto (z) e a escala
-const FIT := {"m": [0.025, -0.145, 1.0], "f": [-0.055, -0.098, 0.94]}
+## encaixe por personagem: quanto sobe/desce em relação ao masculino, onde fica o encosto (z) e a escala. As alças da
+## personagem (tools/build_mochila.gd, HARN_F) são medidas no corpo dela e convertidas com este encaixe: mudou aqui,
+## refazer as alças (godot --headless --path . -s res://tools/build_mochila.gd -- --ch=f)
+const FIT := {"m": [0.025, -0.145, 1.0], "f": [0.0, -0.12, 0.94]}
 ## de colete (equip.gd): a mochila vai por cima dele, mais para trás (a placa das costas do colete), sem as alças
 ## próprias (presa no colete; as alças passariam por dentro das do colete)
-const COLETE_Z := {"m": -0.066, "f": -0.045}
+const COLETE_Z := {"m": -0.066, "f": -0.065}
 
 static var _cache := {}
 ## skin com arquivo próprio que o jogador ainda não baixou (scripts/baixar.gd): a mochila fica com a pintura original

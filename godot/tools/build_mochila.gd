@@ -14,7 +14,9 @@
 ## lado e duas no bolso da frente; o corpo leva em "ganchos" onde cada chaveiro prende e o plano em que ele encosta.
 ## As alças levam em "baixo" o caminho da regulagem de baixo (do peito até o canto da mochila): ela fica numa superfície
 ## própria ("fita_baixo") porque, nas costas, a física a desenha esticando até o canto da mochila que balança.
-## uso: godot --headless --path . -s res://tools/build_mochila.gd
+## uso: godot --headless --path . -s res://tools/build_mochila.gd [-- --ch=m|f] [--out=pasta]
+## --ch: só as alças (e regulagens de baixo) desse personagem (o corpo e a do chão são dos dois: só sem --ch);
+## --out: outra pasta (conferência: comparar com as que estão no jogo sem mexer nelas)
 extends SceneTree
 
 const TEX := "res://assets/items/mochila_tecido.png"
@@ -22,11 +24,24 @@ const TEX := "res://assets/items/mochila_tecido.png"
 const Y0 := [1.16, 1.02, 0.95]
 const ZB := -0.112
 const PIVOT_Y := 1.4         # as alças saem do encosto nessa altura (m, personagem)
-## caminho das alças (x, y, z; de frente para +z, na medida do masculino: scripts/mochila.gd leva cada personagem até
-## ela pelo encaixe): do encosto, por cima do ombro, até o peito. HARN: personagem feminina
-const HARN := [Vector3(0.06, 1.4, -0.112), Vector3(0.07, 1.465, -0.092), Vector3(0.08, 1.498, -0.037), Vector3(0.088, 1.49, 0.038),
-	Vector3(0.096, 1.45, 0.106), Vector3(0.104, 1.38, 0.146), Vector3(0.11, 1.29, 0.156), Vector3(0.118, 1.22, 0.148)]
-## HARN_M: corpo masculino, medido na pele com a camiseta (o meio da alça 9 mm por fora dela): sai de dentro do encosto,
+## caminho das alças (x, y, z; de frente para +z): do encosto, por cima do ombro, até o peito.
+## HARN_F: personagem feminina, em metros no espaço dela (pose de descanso), medida por cima da camiseta dela em toda a
+## largura da alça (o meio da alça 1 cm por fora do ponto mais alto embaixo dela): sai de dentro do encosto, sobe rente
+## às costas, passa pelo trapézio, desce esticada até o busto e embaixo dele vai reta até a fivela. Cada nível converte com o encaixe
+## dela (scripts/mochila.gd FIT["f"], _q2p): a mochila (e as alças) vão escaladas e no lugar dela
+const HARN_F := [Vector3(0.0715, 1.3486, -0.1527), Vector3(0.0750, 1.4054, -0.1414), Vector3(0.0778, 1.4591, -0.1204),
+	Vector3(0.0804, 1.4999, -0.0806), Vector3(0.0829, 1.5020, -0.0242), Vector3(0.0843, 1.4757, 0.0269), Vector3(0.0852, 1.4361, 0.0694),
+	Vector3(0.0861, 1.3962, 0.1116), Vector3(0.0871, 1.3555, 0.1531), Vector3(0.0879, 1.3054, 0.1812), Vector3(0.0883, 1.2493, 0.1713),
+	Vector3(0.0886, 1.2114, 0.1288)]
+## fita do peito da personagem (no espaço dela): acima do busto; x = meio da alça naquela altura, z na frente das alças
+const CHEST_F := Vector3(0.086, 1.402, 0.1151)
+## regulagens de baixo da personagem, por nível: os dois pontos rente ao lado do tronco, 1 cm por fora da camiseta solta
+## (x, z no espaço dela; as alturas são as mesmas do masculino, entre a ponta da alça e o canto da mochila)
+const LADO_F := [[Vector2(0.1642, 0.04), Vector2(0.1624, -0.045)], [Vector2(0.1579, 0.04), Vector2(0.1459, -0.045)],
+	[Vector2(0.1572, 0.04), Vector2(0.1733, -0.045)]]
+## centro do tronco da personagem (referência para virar a espessura das alças)
+const TORSO_F := Vector3(0.045, 1.315, -0.015)
+## HARN_M: corpo masculino (na medida da mochila: scripts/mochila.gd leva o encaixe dele até ela), medido na pele com a camiseta (o meio da alça 9 mm por fora dela): sai de dentro do encosto,
 ## sobe rente às costas, passa pelo trapézio e desce pelo peitoral; embaixo do peitoral vai reta, esticada, até a fivela
 const HARN_M := [Vector3(0.064, 1.37, -0.143), Vector3(0.072, 1.4, -0.137), Vector3(0.075, 1.435, -0.127),
 	Vector3(0.078, 1.471, -0.113), Vector3(0.081, 1.506, -0.09), Vector3(0.084, 1.521, -0.051), Vector3(0.087, 1.512, -0.01),
@@ -48,11 +63,24 @@ var baixo := []              # regulagens de baixo das alças: {pts, w, t}
 var PK_C := Vector3.ZERO     # bolso da frente (centro e meias-medidas), para os ganchos da frente
 var PK_H := Vector3.ONE
 var tex: Texture2D
+var FIT_F: Array = [0.0, -0.12, 0.94]     # encaixe da personagem (lido de scripts/mochila.gd)
+var OUT := "res://assets/items"
 
 func _init() -> void:
 	tex = load(TEX)
+	var ch := ""
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--ch="):
+			ch = a.substr(5)
+		elif a.begins_with("--out="):
+			OUT = a.substr(6)
+	FIT_F = (load("res://scripts/mochila.gd").FIT["f"] as Array).duplicate()
 	for lv in [1, 2, 3]:
 		_colors(lv)
+		if ch != "":
+			# só as alças desse personagem
+			_alcas(lv, ch == "m")
+			continue
 		# corpo (balança nas costas)
 		sts.clear(); tails.clear()
 		_body(lv)
@@ -64,30 +92,33 @@ func _init() -> void:
 		corpo.set_meta("box", _box_of(corpo))
 		corpo.set_meta("y0", Y0[lv - 1])
 		corpo.set_meta("ganchos", ganchos.duplicate(true))
-		_save(corpo, "res://assets/items/mochila%d_corpo.res" % lv)
+		_save(corpo, OUT + "/mochila%d_corpo.res" % lv)
 		# no chão: corpo + alças deitadas + pontas penduradas
 		sts.clear(); tails.clear()
 		_body(lv)
 		_straps_ground(lv)
 		for t: Dictionary in body_tails:
 			_hang(t)
-		_save(_mesh(), "res://assets/items/mochila%d.res" % lv)
+		_save(_mesh(), OUT + "/mochila%d.res" % lv)
 		# alças nas costas
 		sts.clear(); tails.clear()
 		for masc in [false, true]:
-			sts.clear(); tails.clear(); baixo.clear()
-			_harness(lv, masc)
-			# a regulagem de baixo vai numa malha própria (a física desenha ela esticando de perto)
-			var stb: SurfaceTool = sts["fita_baixo"]
-			sts.erase("fita_baixo")
-			var al := _mesh()
-			al.set_meta("tails", tails.duplicate(true))
-			al.set_meta("baixo", baixo.duplicate(true))
-			_save(al, "res://assets/items/mochila%d_alcas%s.res" % [lv, "_m" if masc else ""])
-			sts.clear()
-			sts["fita"] = stb
-			_save(_mesh(), "res://assets/items/mochila%d_baixo%s.res" % [lv, "_m" if masc else ""])
+			_alcas(lv, masc)
 	quit()
+
+## alças nas costas de um personagem e a regulagem de baixo (numa malha própria: a física desenha ela esticando de perto)
+func _alcas(lv: int, masc: bool) -> void:
+	sts.clear(); tails.clear(); baixo.clear()
+	_harness(lv, masc)
+	var stb: SurfaceTool = sts["fita_baixo"]
+	sts.erase("fita_baixo")
+	var al := _mesh()
+	al.set_meta("tails", tails.duplicate(true))
+	al.set_meta("baixo", baixo.duplicate(true))
+	_save(al, OUT + "/mochila%d_alcas%s.res" % [lv, "_m" if masc else ""])
+	sts.clear()
+	sts["fita"] = stb
+	_save(_mesh(), OUT + "/mochila%d_baixo%s.res" % [lv, "_m" if masc else ""])
 
 func _colors(lv: int) -> void:
 	mats.clear()
@@ -579,6 +610,13 @@ func _straps_ground(lv: int) -> void:
 static func _c2p(c: Vector3, y0: float) -> Vector3:
 	return Vector3(c.x, c.y - y0, ZB - c.z)
 
+## na personagem: ponto do espaço dela (m, de frente para +z) na medida da mochila do nível (fundo em y0), desfazendo o
+## encaixe de scripts/mochila.gd (mochila_fis.gd: personagem = virada para trás, escalada, fundo em y0 + FIT[0], encosto
+## em z = FIT[1])
+func _q2p(q: Vector3, y0: float) -> Vector3:
+	var s: float = FIT_F[2]
+	return Vector3(q.x / s, (q.y - y0 - float(FIT_F[0])) / s, (float(FIT_F[1]) - q.z) / s)
+
 ## nas costas: alças do encosto, por cima dos ombros, até o peito; fita do peito com fivela;
 ## regulagem da ponta da alça até o canto de baixo da mochila (por baixo do braço), com a ponta solta pendurada
 func _harness(lv: int, masc: bool) -> void:
@@ -587,17 +625,34 @@ func _harness(lv: int, masc: bool) -> void:
 	var low: float = [0.03, 0.06, 0.07][lv - 1]
 	var hx: float = [0.105, 0.148, 0.168][lv - 1]
 	var torso := func(p: Vector3) -> Vector3: return Vector3(signf(p.x) * 0.05, 0.3 + (1.32 - y0 - 0.3), -0.12)
+	if not masc:
+		w *= 0.85            # alças um pouco mais estreitas na personagem (passam por cima do busto)
+		var tr := _q2p(TORSO_F, y0)
+		torso = func(p: Vector3) -> Vector3: return Vector3(signf(p.x) * tr.x, tr.y, tr.z)
 	for sx in [-1.0, 1.0]:
 		var pts := []
-		for c: Vector3 in (HARN_M if masc else HARN):
-			pts.append(_c2p(Vector3(c.x * sx, c.y, c.z), y0))
+		if masc:
+			for c: Vector3 in HARN_M:
+				pts.append(_c2p(Vector3(c.x * sx, c.y, c.z), y0))
+		else:
+			for q: Vector3 in HARN_F:
+				pts.append(_q2p(Vector3(q.x * sx, q.y, q.z), y0))
 		band("acolch", pts, w, 0.016, torso, 5)
 		var end: Vector3 = pts[-1]
 		var corner := Vector3(sx * hx * 0.93, low, 0.0)
 		# rente ao lado do tronco (no masculino um pouco mais para fora: a camiseta solta na cintura)
-		var lx: Array = [0.16, 0.168] if masc else [0.158, 0.165]
-		var lw := [end + Vector3(0, 0, -0.002), end + Vector3(sx * 0.012, -0.04, 0.012),
-			Vector3(sx * lx[0], lerpf(end.y, corner.y, 0.45), -0.17), Vector3(sx * lx[1], lerpf(end.y, corner.y, 0.75), -0.08), corner]
+		var lx: Array = [0.16, 0.168]
+		var lz: Array = [-0.17, -0.08]
+		var desce := Vector3(sx * 0.012, -0.04, 0.012)
+		if not masc:
+			for i in 2:
+				var ld: Vector2 = LADO_F[lv - 1][i]
+				var lp := _q2p(Vector3(ld.x, 0.0, ld.y), y0)
+				lx[i] = lp.x
+				lz[i] = lp.z
+			desce = Vector3(sx * 0.012, -0.04, 0.0)      # por fora da camiseta solta embaixo do busto
+		var lw := [end + Vector3(0, 0, -0.002), end + desce,
+			Vector3(sx * lx[0], lerpf(end.y, corner.y, 0.45), lz[0]), Vector3(sx * lx[1], lerpf(end.y, corner.y, 0.75), lz[1]), corner]
 		band("fita_baixo", lw, 0.022, 0.004, func(p): return Vector3(0, p.y, -0.12), 4)
 		baixo.append({"pts": lw.duplicate(), "w": 0.022, "t": 0.004})
 		var bk := end + Vector3(sx * 0.002, -0.005, -0.01)
@@ -613,6 +668,9 @@ func _harness(lv: int, masc: bool) -> void:
 			0.016, 0.004, func(p): return Vector3(0, cy, -0.12), 4)
 		box("plast", Vector3(0, cy, cm - 0.005), Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0.022, 0.012, 0.005))
 		return
-	var cz := ZB - 0.16
-	band("fita", [Vector3(-0.106, cy, cz), Vector3(0.0, cy, cz - 0.016), Vector3(0.106, cy, cz)], 0.016, 0.004, func(p): return Vector3(0, cy, -0.12), 4)
-	box("plast", Vector3(0, cy, cz - 0.021), Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0.022, 0.012, 0.005))
+	# na personagem: acima do busto, de uma alça à outra, quase reta
+	var cq := _q2p(CHEST_F, y0)
+	var cyf := cq.y
+	band("fita", [Vector3(-cq.x, cyf, cq.z), Vector3(0.0, cyf, cq.z - 0.002), Vector3(cq.x, cyf, cq.z)], 0.016, 0.004,
+		func(p): return Vector3(0, cyf, -0.12), 4)
+	box("plast", Vector3(0, cyf, cq.z - 0.007), Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0.022, 0.012, 0.005))

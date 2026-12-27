@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Máscaras de rosto inteiro de casco esculpido (desenhos próprios), feitas em código sobre a cabeça do personagem
-masculino. Mesmo formato de tools/make_acessorios.py (usa as ferramentas dele) e tools/build_acessorios.gd:
+"""Máscaras de rosto inteiro de casco esculpido (desenhos próprios), feitas em código sobre a cabeça de cada personagem
+(masculino "m", feminina "f"). Mesmo formato de tools/make_acessorios.py (usa as ferramentas dele) e tools/build_acessorios.gd:
 
   mascara_porcelana: rosto sereno de porcelana branca brilhante, rachado e consertado com ouro (veios dourados em
                      relevo que seguem as rachaduras, com galhos, e uma lasca que faltava preenchida de ouro), fitas
@@ -19,10 +19,14 @@ A malha é triangulada num mapa plano do casco (comprimento de arco em cm), com 
 UV2 = esse mapa em cm/10 (u = arco a partir do meio do rosto + U0, v = V0 - altura): a pintura do grafite não estica;
 no catálogo tex_cm = TEX_CM (29).
 
-    python3 tools/make_mascara_porcelana.py <cabeca.json> <saida.json> [--tex] [--previa=pasta] [--cache=campo.npz]
-      --tex: grava também assets/outfit/acess/grafite_neon.png (a textura do grafite)
+    python3 tools/make_mascara_porcelana.py <cabeca.json> <saida.json> [--ch=m,f] [--tex] [--previa=pasta] [--cache=campo.npz]
+      --ch: os personagens (padrão "m"); na feminina o casco passa por cima do cabelo preso (as mechas soltas e o rabo
+            de cavalo, que mexem com a física, não contam)
+      --tex: grava também assets/outfit/acess/grafite_neon.png (a textura do grafite; a mesma para os dois, não depende
+             da cabeça: só com o masculino na lista, a prévia usa o contorno dele)
       --previa: pasta para as prévias (mapa da malha, textura com o contorno do casco)
-      --cache: guarda/lê o campo de distância até a pele (a parte demorada)
+      --cache: guarda/lê o campo de distância até a pele (a parte demorada); com mais de um personagem, um arquivo por
+               personagem (o nome ganha _m / _f antes da extensão)
 """
 import json
 import math
@@ -875,9 +879,15 @@ def fitas(cs, alturas, largura, esp, sup, nome, folga=0.4):
         w = np.abs((th - math.pi) / (math.pi - a0))
         yy = ymid + (y0 - ymid) * ss(0.55, 1.0, w)
         a = (th + math.pi) % (2 * math.pi) - math.pi
-        rr = cab.cil(a, yy) + folga + esp / 2
+
+        def cil(a_, y_):
+            if cab.kind != "f":
+                return cab.cil(a_, y_)
+            # feminina: o cabelo preso na nuca desce inclinado; vale o mais de fora na largura da fita
+            return np.maximum.reduce([cab.cil(a_, y_ + d) for d in (-largura / 2, 0.0, largura / 2)])
+        rr = cil(a, yy) + folga + esp / 2
         for _ in range(30):
-            rr[1:-1] = np.maximum(0.5 * rr[1:-1] + 0.25 * (rr[:-2] + rr[2:]), cab.cil(a[1:-1], yy[1:-1]) + folga + esp / 2)
+            rr[1:-1] = np.maximum(0.5 * rr[1:-1] + 0.25 * (rr[:-2] + rr[2:]), cil(a[1:-1], yy[1:-1]) + folga + esp / 2)
         pts = cab.ponto_cil(a, yy, rr)
         # as pontas começam escondidas embaixo do casco e saem por baixo da borda enrolada
         ctrl = []
@@ -1442,24 +1452,38 @@ def main():
             PREVIA = a.split("=", 1)[1]
     cab_json, saida = args[0], args[1]
     D = json.load(open(cab_json))
-    cab = A.Cabeca(D["m"], "m")
-    cab.cilindro()
-    pele = Pele(cab.TL)
-    cache = None
+    kinds = ["m"]
+    cache0 = None
     for a in sys.argv[1:]:
         if a.startswith("--cache="):
-            cache = a.split("=", 1)[1]
-    campo = Campo(cab, pele, cache)
-    cs = casco_base(cab, pele, campo, CASCO_M)
-    K = {"e0": cab.E0.tolist(), "rx": cab.R[0].tolist(), "ry": cab.R[1].tolist(), "rz": cab.R[2].tolist(), "modelos": {}}
-    for nome, (fn, M) in MODELOS.items():
-        sup, cs = fn(cs, M)
-        confere(nome, sup, cs, pele)
-        previa_mapa(cs, nome)
-        K["modelos"][nome] = {"surfaces": [A.superficie(cab, k, m) for k, m in sup.items() if m.n]}
-    json.dump({"m": K}, open(saida, "w"))
+            cache0 = a.split("=", 1)[1]
+        elif a.startswith("--ch="):
+            kinds = a.split("=", 1)[1].split(",")
+    out = {}
+    cs_m = None
+    for kind in kinds:
+        cab = A.Cabeca(D[kind], kind)
+        cab.cilindro()
+        pele = Pele(cab.TL)
+        cache = cache0
+        if cache and len(kinds) > 1:
+            b, e = os.path.splitext(cache)
+            cache = "%s_%s%s" % (b, kind, e)
+        campo = Campo(cab, pele, cache)
+        cs = casco_base(cab, pele, campo, CASCO_M)
+        K = {"e0": cab.E0.tolist(), "rx": cab.R[0].tolist(), "ry": cab.R[1].tolist(), "rz": cab.R[2].tolist(), "modelos": {}}
+        for nome, (fn, M) in MODELOS.items():
+            sup, cs = fn(cs, M)
+            confere(nome, sup, cs, pele)
+            previa_mapa(cs, nome if kind == "m" else nome + "_" + kind)
+            K["modelos"][nome] = {"surfaces": [A.superficie(cab, k, m) for k, m in sup.items() if m.n]}
+        out[kind] = K
+        if kind == "m":
+            cs_m = cs
+    json.dump(out, open(saida, "w"))
     print("gravado", saida)
-    if "--tex" in sys.argv:
+    if "--tex" in sys.argv and kinds == ["m"]:
+        cs = cs_m
         im = tex_grafite(os.path.join(RAIZ, "assets/outfit/acess/grafite_neon.png"))
         if PREVIA:
             # prévia: a textura com o contorno do casco e os furos dos olhos

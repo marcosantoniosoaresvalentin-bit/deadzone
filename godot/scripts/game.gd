@@ -237,6 +237,13 @@ static func _after_load() -> void:
 			s += c[randi() % c.length()]
 		profile.id = "DZ-" + s
 		save()
+	# quem escolheu a feminina antiga (0.76 a 0.99.151) ficou com "char": "f" no perfil e joga de masculino desde que
+	# ela saiu: com a personagem nova de volta todo mundo continua com o masculino (a troca é na tela de personagens).
+	# Uma vez só: "char_v" fica no perfil (fora do PROFILE0, senão o perfil antigo da nuvem pulava a troca)
+	if int(profile.get("char_v", 0)) < 1:
+		profile["char"] = "m"
+		profile["char_v"] = 1
+		save()
 	_grants()
 	_grant_clothes()
 	_grant_gun_skins()
@@ -373,15 +380,18 @@ static func _grant_clothes() -> void:
 	if novos.is_empty():
 		return
 	profile["clothes"] = C
-	# calçado liberado agora já vai no pé de quem estava descalço (aparece na hora; dá para tirar no vestuário)
-	var o = profile.get("outfit", {})
-	if o is Dictionary and String((o as Dictionary).get("shoes", "")) == "":
-		var SH: Dictionary = load("res://scripts/outfit.gd").SHOES
-		for id in novos:
-			if SH.has(String(id)):
-				(o as Dictionary)["shoes"] = String(id)
-				profile["outfit"] = o
-				break
+	# calçado liberado agora já vai no pé de quem estava descalço (aparece na hora; dá para tirar no vestuário).
+	# Cada calçado é feito para um corpo: vai para as roupas do personagem dele (a feminina guarda em "outfit_f")
+	var OF = load("res://scripts/outfit.gd")
+	for id in novos:
+		var sid := String(id)
+		if not (OF.SHOES as Dictionary).has(sid):
+			continue
+		var k := "outfit_f" if String(OF.genero(sid)) == "f" else "outfit"
+		var o = profile.get(k, {})
+		if o is Dictionary and String((o as Dictionary).get("shoes", "")) == "":
+			(o as Dictionary)["shoes"] = sid
+			profile[k] = o
 	save()
 
 ## skins de arma liberadas à mão (para testar): entram em Game.profile.gun_skins uma vez só (para sempre, como se
