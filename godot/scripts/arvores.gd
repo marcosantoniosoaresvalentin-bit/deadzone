@@ -95,6 +95,21 @@ func _ready() -> void:
 			add_child(mi)
 			(_mis_lv[lv] as Array).append([mi, half_diag])
 	_collision(L)
+	_sombra_meio()
+
+## árvores do nível meio com sombra (distancias.gd ARVORE_SOMBRA_MEIO: Alta para cima, saem no 2º degrau automático).
+## Ligar/desligar sombra não troca o shader de quem já desenha (só entra ou sai do passe da sombra)
+var _som_meio := false
+func _sombra_meio() -> void:
+	var on := DIST.arvore_sombra_meio()
+	if on == _som_meio:
+		return
+	_som_meio = on
+	var cs := GeometryInstance3D.SHADOW_CASTING_SETTING_ON if on else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for e in _mis_lv[1]:
+		var mi = e[0]
+		if is_instance_valid(mi):
+			(mi as MultiMeshInstance3D).cast_shadow = cs
 
 ## [[começo, fim] de cada nível] na qualidade e no degrau automático de agora (distancias.gd ARVORE)
 func _faixas() -> Array:
@@ -103,6 +118,7 @@ func _faixas() -> Array:
 
 ## a qualidade (ou o degrau da qualidade automática) mudou: novas faixas nos shaders, nos quadrados e no filtro
 func aplicar_dist() -> void:
+	_sombra_meio()
 	var ranges := _faixas()
 	if ranges == faixas:
 		return

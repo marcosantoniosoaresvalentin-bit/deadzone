@@ -1,7 +1,8 @@
-## VISÃO DA PARTIDA (filho do main.gd). Aplica a qualidade gráfica e as distâncias de desenho; os números ficam todos
-## em scripts/distancias.gd, aqui só se aplica:
-##  - aplicar(): resolução 3D, LOD, sombra do sol, céu, terreno, neblina por distância, alcance dos prédios, e avisa os
-##    outros sistemas (grupo "dz_dist": cada um chama aplicar_dist() e relê as suas faixas);
+## VISÃO DA PARTIDA (filho do main.gd). Aplica a qualidade gráfica e as distâncias de desenho; os números ficam em
+## scripts/distancias.gd (até onde cada coisa aparece) e scripts/graficos.gd (o resto de cada nível), aqui só se aplica:
+##  - aplicar(): resolução 3D, LOD, sombra do sol, brilho/cor, pós de tela, céu, terreno, neblina por distância, alcance dos
+##    prédios, e avisa os outros sistemas (grupo "dz_dist": cada um chama aplicar_dist() e relê as suas faixas).
+##    Roda no começo, quando o jogador troca o nível nas Configurações (main.graficos_mudou) e a cada degrau automático;
 ##  - no ar a câmera enxerga a ilha inteira; acima de 300 m as árvores e os objetos pequenos não são desenhados;
 ##  - QUALIDADE AUTOMÁTICA: mede o FPS em janelas de 2 s. Abaixo da meta por duas janelas seguidas desce um degrau
 ##    (árvores, decoração, sombra, detalhes dos prédios, LOD e, por último, a resolução); com folga por um tempo tenta
@@ -16,11 +17,12 @@
 extends Node
 
 const D = preload("res://scripts/distancias.gd")
+const GRAF = preload("res://scripts/graficos.gd")
+const POSFX = preload("res://scripts/posfx.gd")
 
 var main: Node
 var _nos := {}                  # nós do mapa por tipo (uma busca só: o mapa tem dezenas de milhares de nós)
 var _feito := {}                # último valor aplicado em cada tipo (não refaz o que não mudou)
-var _sombra_q := -1             # o mapa de sombra só é refeito quando a qualidade muda (refazer a cada pouso travava)
 var _ar := false
 var _props := true
 
@@ -94,55 +96,44 @@ func _q_fim() -> void:
 
 ## tudo de novo (começo da partida, troca de qualidade, degrau automático novo)
 func aplicar() -> void:
-	var q: int = int(main.quality)
+	var q: int = clampi(int(main.quality), 0, GRAF.NOMES.size() - 1)
 	D.q = q
 	D.no_ar = _ar
+	if D.nivel > D.auto_max():
+		D.nivel = D.auto_max()
 	var vp := get_viewport()
-	# no Godot 4.7 a resolução 3D reduzida não some mais com pedaços dos modelos (no 4.3 sumia)
-	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
-	var res := maxf(D.RESOLUCAO_MIN, D.por_q(D.RESOLUCAO) * D.auto("res"))
-	if absf(vp.scaling_3d_scale - res) > 0.001:
-		vp.scaling_3d_scale = res
-	vp.mesh_lod_threshold = D.por_q(D.LOD_LIMIAR) * D.auto("lod")
-	# sem MSAA: no modo de desenho do celular ele estraga o rosto (olhos e boca pretos) e o cabelo
-	vp.msaa_3d = Viewport.MSAA_DISABLED
-	# sombra: Baixa sem; Média uma faixa só, curta; Alta duas faixas. O degrau automático só encurta a distância
-	var sun: DirectionalLight3D = main.sun
+	# resolução 3D e LOD (no Godot 4.7 a resolução reduzida não some mais com pedaços dos modelos; no 4.3 sumia).
+	# Sem MSAA: no modo de desenho do celular ele estraga o rosto (olhos e boca pretos) e o cabelo
+	GRAF.aplicar_viewport(vp, D.resolucao(), D.por_q(D.LOD_LIMIAR) * D.auto("lod"))
+	# mapa de sombra e borda da sombra (do motor inteiro: só refaz quando o nível muda; refazer a
+	# cada pouso travava)
+	GRAF.aplicar_global(q)
+	# sombra do sol: Baixa sem; Média uma faixa curta; Alta/Ultra duas faixas; Extrema quatro. O degrau automático só
+	# encurta a distância (ligar/desligar no meio da partida refaz os shaders)
 	var som := D.por_q(D.SOMBRA)
-	sun.shadow_enabled = som > 0.0
-	if som > 0.0:
-		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if q == 1 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-		sun.directional_shadow_max_distance = maxf(12.0, som * D.auto("som"))
-	# Alta: sombras com borda suave e mapa de sombra maior, texturas nítidas de lado, brilho do sol e cores mais vivas
-	var hi := q == 2
-	if _sombra_q != q:
-		_sombra_q = q
-		RenderingServer.directional_shadow_atlas_set_size(4096 if hi else 2048, true)
-		RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_LOW if hi else RenderingServer.SHADOW_QUALITY_HARD)
-	vp.anisotropic_filtering_level = Viewport.ANISOTROPY_8X if hi else (Viewport.ANISOTROPY_2X if q == 1 else Viewport.ANISOTROPY_DISABLED)
-	var env: Environment = main.env
-	env.glow_enabled = hi
-	env.glow_intensity = 0.35
-	env.glow_bloom = 0.04
-	env.glow_hdr_threshold = 1.1
-	env.adjustment_enabled = hi
-	env.adjustment_contrast = 1.06
-	env.adjustment_saturation = 1.08
-	var sky: ShaderMaterial = main.sky_mat
-	if sky and sky.get_shader_parameter("nuvens") != q:
-		sky.set_shader_parameter("nuvens", q)       # mudar o céu refaz a luz ambiente: só quando muda
+	GRAF.aplicar_sol(main.sun, maxf(12.0, som * D.auto("som")) if som > 0.0 else 0.0, q)
+	# brilho do sol, cor e nuvens
+	GRAF.aplicar_ambiente(main.env, main.sky_mat, false, q)
+	# Ultra/Extrema: nitidez, contraste e vinheta por cima do 3D (posfx.gd); é a 1ª coisa que o ajuste automático tira
+	POSFX.ligar(main, q if D.auto("pos") > 0.5 else 0)
+	# chão: menos texturas na Baixa, grão fino da Alta para cima, nítido de longe da Ultra para cima
 	var mt: String = load("res://scripts/mapa_perfil.gd").mat_terreno()
 	var terr = load(mt) if ResourceLoader.exists(mt) else null
 	if terr is ShaderMaterial:
-		(terr as ShaderMaterial).set_shader_parameter("lite", q == 0)
-		(terr as ShaderMaterial).set_shader_parameter("hi", q == 2)
+		GRAF.aplicar_terreno(terr, q)
+	var w = main.get("world")
+	if w != null and is_instance_valid(w):
+		var mar = w.get("mar_mat")
+		if mar is ShaderMaterial:
+			GRAF.aplicar_agua(mar, q)
 	_predios()
-	_neblina()
+	if not main.ended:
+		_neblina()                    # (no fim da partida match_end.gd fecha a neblina: não desfaz)
 	get_tree().call_group("dz_dist", "aplicar_dist")
 
 ## fim da visão e neblina (no chão ou no ar)
 func _neblina() -> void:
-	var nb: Array = (D.NEBLINA_AR if _ar else D.NEBLINA)[D.q]
+	var nb: Array = D.lista_q(D.NEBLINA_AR if _ar else D.NEBLINA)
 	var env: Environment = main.env
 	env.fog_mode = Environment.FOG_MODE_DEPTH
 	env.fog_density = 1.0                 # na neblina por distância isto é o máximo (1 = fecha de vez no fim)
@@ -151,7 +142,7 @@ func _neblina() -> void:
 	env.fog_depth_end = float(nb[1])
 	var p = main.player
 	if p and p.cam:
-		p.cam.far = float((D.VISAO_AR if _ar else D.VISAO)[D.q])
+		p.cam.far = D.por_q(D.VISAO_AR if _ar else D.VISAO)
 
 ## neblina com o jeito da antiga exponencial (densidade k) no modo por distância: usada por quem quer um clima
 ## (fim da partida). Não troca o modo da neblina (trocar refaz os shaders).
@@ -259,7 +250,9 @@ func _auto(dt: float) -> void:
 	var us := Time.get_ticks_usec()
 	var fdt := float(us - _us) / 1000000.0 if _us > 0 else dt
 	_us = us
-	if not D.AUTO_LIGADO:
+	if not D.auto_ligado():
+		if D.nivel > 0:
+			_muda(0)                # desligou o ajuste automático no meio da partida: o nível escolhido inteiro
 		return
 	_t += fdt
 	var p = main.player
@@ -294,7 +287,7 @@ func _auto(dt: float) -> void:
 	if fps < m * D.AUTO_DESCE:
 		_boas = 0.0
 		_ruins += 1
-		if _ruins >= D.AUTO_RUINS and D.nivel < D.AUTO.size() - 1:
+		if _ruins >= D.AUTO_RUINS and D.nivel < D.auto_max():
 			# caiu logo depois de subir: aquela subida não aguentou, espera o dobro antes de tentar de novo
 			if _subiu_de == D.nivel + 1 and _t - _subiu_t < 30.0:
 				_espera[D.nivel + 1] = minf(float(_espera[D.nivel + 1]) * 2.0, D.AUTO_BOAS_MAX)
@@ -327,7 +320,7 @@ func _taxa_auto(fps: float, janela: float) -> bool:
 				Game.settings["fps_auto"] = {"cap": 60, "q": Game.quality(), "falhas": 0, "pula": 0}
 				Game.save()
 			return false
-		var ultimo := D.nivel >= D.AUTO.size() - 1
+		var ultimo := D.nivel >= D.auto_max()
 		if fps < 60.0 * F_MUITO or (ruim and ultimo):
 			_f_ruins += 1
 			if _f_ruins >= (2 if ultimo else 3):
@@ -382,19 +375,33 @@ static func _p90(a: PackedFloat32Array) -> float:
 	return b[int(b.size() * 0.9)]
 
 func _muda(n: int) -> void:
-	D.nivel = clampi(n, 0, D.AUTO.size() - 1)
+	D.nivel = clampi(n, 0, D.auto_max())
 	trocas += 1
 	_ruins = 0
 	_boas = 0.0
 	aplicar()
 	pausar()
 
-## troca de qualidade pelo jogador: volta ao primeiro degrau
+## troca de qualidade pelo jogador (Configurações, no meio da partida): volta ao primeiro degrau
 func qualidade_mudou() -> void:
 	D.nivel = 0
 	_ruins = 0
 	_boas = 0.0
 	for i in _espera.size():
 		_espera[i] = D.AUTO_BOAS_S
+	# taxa automática: a decisão guardada (60 ou 30) era da qualidade de antes; com a nova começa de novo e, se estava
+	# em 30, testa 60 (não segurando, volta para 30 sozinha)
+	if Game.fps_escolha() <= 0:
+		var dec: Dictionary = Game.settings.get("fps_auto", {})
+		if not dec.is_empty() and int(dec.get("q", -9)) != Game.quality():
+			Game.settings["fps_auto"] = {}
+			Game.save()
+		if Game.fps_auto_30:
+			Game.fps_auto_30 = false
+			Game.apply_fps()
+			taxa_trocas += 1
+			_f_testou = true
+			_f_teste = F_TESTE_S
+			_f_ruins = 0
 	aplicar()
 	pausar()

@@ -2555,5 +2555,13 @@
 	"Faltou um dia? Sem problema: você continua de onde parou. Depois do dia 7, começa uma semana nova.": "¿Faltaste un día? No pasa nada: sigues donde lo dejaste. Después del día 7 empieza una semana nueva.",
 	"PRÊMIO DA SEMANA": "PREMIO DE LA SEMANA",
 	"AMANHÃ": "MAÑANA",
-	"POR %d DIAS": "POR %d DÍAS"
+	"POR %d DIAS": "POR %d DÍAS",
+	"Ultra": "Ultra",
+	"Extrema": "Extrema",
+	"Ajuste automático dos gráficos": "Ajuste automático de gráficos",
+	"Mais leve: sem sombras, visão mais curta e menos detalhes. Para celulares fracos.": "Más ligero: sin sombras, menor distancia de visión y menos detalles. Para celulares de gama baja.",
+	"Sombras de perto, nuvens e mais detalhes nos prédios e nas árvores.": "Sombras cercanas, nubes y más detalles en edificios y árboles.",
+	"Sombras suaves e longas (das árvores também), chão mais detalhado e brilho do sol.": "Sombras suaves y largas (también de los árboles), suelo más detallado y brillo del sol.",
+	"Sombras bem suaves, imagem mais nítida, nuvens realistas e visão mais longa. Pede um celular forte.": "Sombras muy suaves, imagen más nítida, nubes realistas y mayor distancia de visión. Requiere un celular potente.",
+	"Tudo no máximo: imagem mais lisa e nítida, sombras e visão até o horizonte. Pode esquentar o celular.": "Todo al máximo: imagen más suave y nítida, sombras y visión hasta el horizonte. Puede calentar el celular."
 }

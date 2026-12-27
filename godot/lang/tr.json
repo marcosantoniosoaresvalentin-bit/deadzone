@@ -2555,5 +2555,13 @@
 	"Faltou um dia? Sem problema: você continua de onde parou. Depois do dia 7, começa uma semana nova.": "Bir gün mü kaçırdın? Sorun değil: kaldığın yerden devam edersin. 7. günden sonra yeni hafta başlar.",
 	"PRÊMIO DA SEMANA": "HAFTANIN ÖDÜLÜ",
 	"AMANHÃ": "YARIN",
-	"POR %d DIAS": "%d GÜNLÜK"
+	"POR %d DIAS": "%d GÜNLÜK",
+	"Ultra": "Ultra",
+	"Extrema": "Ekstrem",
+	"Ajuste automático dos gráficos": "Otomatik grafik ayarı",
+	"Mais leve: sem sombras, visão mais curta e menos detalhes. Para celulares fracos.": "En hafif: gölge yok, daha kısa görüş mesafesi ve daha az detay. Zayıf telefonlar için.",
+	"Sombras de perto, nuvens e mais detalhes nos prédios e nas árvores.": "Yakın gölgeler, bulutlar ve binalarda ve ağaçlarda daha fazla detay.",
+	"Sombras suaves e longas (das árvores também), chão mais detalhado e brilho do sol.": "Yumuşak ve uzun gölgeler (ağaçlar dahil), daha detaylı zemin ve güneş parıltısı.",
+	"Sombras bem suaves, imagem mais nítida, nuvens realistas e visão mais longa. Pede um celular forte.": "Çok yumuşak gölgeler, daha net görüntü, gerçekçi bulutlar ve daha uzun görüş mesafesi. Güçlü bir telefon gerekir.",
+	"Tudo no máximo: imagem mais lisa e nítida, sombras e visão até o horizonte. Pode esquentar o celular.": "Her şey en üst seviyede: daha pürüzsüz ve net görüntü, ufka kadar gölgeler ve görüş. Telefonu ısıtabilir."
 }

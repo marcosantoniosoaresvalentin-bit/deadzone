@@ -21,6 +21,7 @@ var _hitch := 0           # quadros bem mais lentos que a média (desde a últim
 var _reask := 0           # voltou de segundo plano: pede de novo a taxa da tela daqui a uns quadros
 const PERF = preload("res://scripts/perf.gd")
 const DIST = preload("res://scripts/distancias.gd")
+const GRAF = preload("res://scripts/graficos.gd")
 const MEM = preload("res://scripts/memoria.gd")
 
 func _ready() -> void:
@@ -405,7 +406,7 @@ func _process(dt: float) -> void:
 			_acc * 1000.0 / n, _worst, _hitch, _cpu / n, _phy / n, Engine.physics_ticks_per_second / maxi(1, roundi(n / _acc)) if _acc > 0.0 else 0,
 			_rcpu / n, _gpu / n,
 			Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000.0),
-			Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME), ["Baixa", "Média", "Alta", "?"][clampi(int(get_tree().current_scene.get("quality")) if get_tree().current_scene and get_tree().current_scene.get("quality") != null else 3, 0, 3)],
+			Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME), (GRAF.nome(int(get_tree().current_scene.get("quality"))) if get_tree().current_scene and get_tree().current_scene.get("quality") != null else GRAF.nome()),
 			(" auto %d" % DIST.nivel) if DIST.nivel > 0 else "", Game.screen_hz]
 		# limite de quadros (na Automática: 30 quando a partida decidiu que o aparelho não segura 60)
 		info.text += " | limite %d%s" % [Game.fps_cap(), " auto" if Game.fps_escolha() <= 0 else ""]

@@ -58,8 +58,7 @@ var _rev_t := 0.0
 var _vic_t := 0.0
 var sun: DirectionalLight3D
 var env: Environment
-var quality := 1   # 0 Baixa · 1 Média · 2 Alta
-const QN := ["Baixa", "Média", "Alta"]
+var quality := 1   # 0 Baixa · 1 Média · 2 Alta · 3 Ultra · 4 Extrema (graficos.gd)
 
 func _ready() -> void:
 	Game.init()
@@ -68,9 +67,10 @@ func _ready() -> void:
 	if Game.music:
 		Game.music.stop()     # a partida começou: a música some devagar
 	# distâncias de desenho (distancias.gd): qualidade desta partida, primeiro degrau da qualidade automática, no chão
-	DIST.q = Game.quality()
+	DIST.q = GRAF.q()
 	DIST.nivel = 0
 	DIST.no_ar = false
+	add_to_group(GRAF.GRUPO)                      # trocou a qualidade nas Configurações: graficos_mudou() refaz na hora
 	# mapa da partida (Ilha ou Deserto Rubro): tudo daqui para frente pergunta ao perfil
 	PERFIL.definir()
 	SPAWN = PERFIL.spawn()
@@ -448,7 +448,7 @@ func _ready() -> void:
 	visao.name = "Visao"
 	visao.main = self
 	add_child(visao)
-	quality = Game.quality()
+	quality = GRAF.q()
 	apply_quality()
 	if cs:
 		contra = load("res://scripts/contra.gd").new()
@@ -571,8 +571,8 @@ func _environment() -> void:
 	env.fog_mode = Environment.FOG_MODE_DEPTH
 	env.fog_density = 1.0
 	env.fog_depth_curve = 1.0
-	env.fog_depth_begin = float(DIST.NEBLINA[DIST.q][0])
-	env.fog_depth_end = float(DIST.NEBLINA[DIST.q][1])
+	env.fog_depth_begin = float(DIST.lista_q(DIST.NEBLINA)[0])
+	env.fog_depth_end = float(DIST.lista_q(DIST.NEBLINA)[1])
 	env.fog_sky_affect = 0.0          # a neblina não cobre o céu (Godot 4.5+ cobre por padrão)
 	we.environment = env
 	add_child(we)
@@ -1428,25 +1428,28 @@ func _mis_stats() -> Dictionary:
 		"box": boxes.looted.size() if boxes else 0, "air": air}
 
 func quality_name() -> String:
-	return QN[quality]
+	return GRAF.nome(quality)
 
-func cycle_quality() -> void:
-	quality = (quality + 1) % 3
-	Game.settings.quality = quality
-	Game.save()
-	if visao:
-		visao.qualidade_mudou()        # o jogador escolheu: a qualidade automática volta ao primeiro degrau
-
-## Qualidade gráfica. Baixa = celular bem fraco: resolução 3D menor, enxerga menos longe (a neblina esconde o
-## corte), versões simples dos modelos mais cedo, detalhes e interiores dos prédios só de perto, terreno com
-## menos texturas e sem sombra do sol. Alta = celular forte: tudo cheio e com sombra.
-## Quem aplica é scripts/visao.gd; os números (de tudo: prédios, árvores, veículos, loot, jogadores, sombra, neblina e a
-## qualidade automática) ficam em scripts/distancias.gd.
+## Qualidade gráfica (5 níveis). Baixa = celular bem fraco: resolução 3D menor, enxerga menos longe (a neblina esconde
+## o corte), versões simples dos modelos mais cedo, detalhes e interiores dos prédios só de perto, terreno com menos
+## texturas e sem sombra do sol. Extrema = tudo no máximo (sombra até longe e bem suave, nitidez, brilho, cor, visão
+## até o horizonte). Quem aplica é scripts/visao.gd; os números ficam em scripts/distancias.gd (até onde cada coisa
+## aparece e a qualidade automática) e scripts/graficos.gd (sombra, brilho, cor, céu, chão) e scripts/posfx.gd (nitidez).
 const DIST = preload("res://scripts/distancias.gd")
+const GRAF = preload("res://scripts/graficos.gd")
 
 func apply_quality() -> void:
 	if visao:
 		visao.aplicar()
+
+## o jogador trocou a qualidade nas Configurações (graficos.gd mudou(), fora do quadro): a imagem muda na hora, por trás
+## da tela de Configurações. Guardada no saguão: não mexe na tela (é do saguão agora); unpark() reaplica
+func graficos_mudou() -> void:
+	quality = GRAF.q()
+	if parked:
+		return
+	if visao:
+		visao.qualidade_mudou()        # o jogador escolheu: a qualidade automática volta ao primeiro degrau
 
 
 # ---------------- Contra Squad (contra.gd) ----------------
@@ -1554,6 +1557,7 @@ func unpark() -> void:
 		(w as WorldEnvironment).environment = _park_env
 	if is_instance_valid(_park_cam):
 		_park_cam.make_current()
+	quality = GRAF.q()                          # (pode ter trocado nas Configurações do saguão)
 	apply_quality()
 	# a partida online seguiu sem ela: o relógio, a zona e o avião andam o tempo que passou, e o loot, as caixas e os
 	# veículos são pedidos de novo para quem roda os bots (match_net.gd volta)

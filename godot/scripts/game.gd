@@ -28,7 +28,7 @@ const PROFILE0 := {
 }
 static var profile := PROFILE0.duplicate(true)
 static var sel := {"tab": "br", "map": "Ilha Zona Morta", "team": "squad", "ranked": true, "fill": true}
-static var settings := {"quality": -1, "sens": 70, "sens_fire": 70, "show_fps": true, "fps60": true, "fps_max": 0, "fps_auto_v": 1, "music": 70, "master": 100, "fire_aux": 1, "fire_mode": 0, "run_mode": 1, "crouch_mode": 0, "lean_mode": 0, "swap_btn": 1, "interact_mode": 0, "btn_alpha": 0, "auto_pick_on": true, "auto_gear": true, "auto_pick": {}, "hud": {}, "ver_equip": true}
+static var settings := {"quality": -1, "graf_auto": true, "sens": 70, "sens_fire": 70, "show_fps": true, "fps60": true, "fps_max": 0, "fps_auto_v": 1, "music": 70, "master": 100, "fire_aux": 1, "fire_mode": 0, "run_mode": 1, "crouch_mode": 0, "lean_mode": 0, "swap_btn": 1, "interact_mode": 0, "btn_alpha": 0, "auto_pick_on": true, "auto_gear": true, "auto_pick": {}, "hud": {}, "ver_equip": true}
 static var version := {"build": 0, "name": "?"}
 static var music   # tocador de música (scripts/music.gd), vivo entre as telas
 static var carry := {}    # treino: o que o jogador leva de um lugar para o outro (armas, munição, itens)
@@ -653,10 +653,12 @@ static func set_profile(p: Dictionary) -> void:
 	_after_load()
 	save()
 
+## qualidade gráfica escolhida: 0 Baixa · 1 Média · 2 Alta · 3 Ultra · 4 Extrema (graficos.gd). Automática (-1, o
+## padrão) = Baixa no celular, Alta no computador
 static func quality() -> int:
 	if int(settings.quality) < 0:
 		return 0 if OS.has_feature("mobile") else 2
-	return int(settings.quality)
+	return clampi(int(settings.quality), 0, 4)
 
 # ---------- troca de telas ----------
 static var _volta: Node = null   # troca para o saguão em andamento (volta.gd)

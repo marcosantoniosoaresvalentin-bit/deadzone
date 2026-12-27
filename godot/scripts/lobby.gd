@@ -113,10 +113,12 @@ func _ready() -> void:
 	_sala_volta()
 	Baixar.pausar(false)                      # os downloads andam no saguão (na partida ficam parados)
 	get_viewport().disable_3d = false         # o cenário do lobby sempre aparece (o vestuário desliga enquanto aberto)
-	get_viewport().scaling_3d_scale = 1.0     # resolução 3D cheia (a partida não pode deixar reduzida)
-	get_viewport().msaa_3d = Viewport.MSAA_DISABLED   # MSAA estraga rosto e cabelo (versão 0.88.0 deixava ligado)
 	Game.music.call_deferred("lobby")     # o carregamento some, intervalo, e o tema entra
 	_scene3d()
+	# qualidade gráfica (graficos.gd): resolução 3D cheia (a partida não pode deixar reduzida), LOD do saguão, sem MSAA
+	# (estraga rosto e cabelo), sombra/brilho/cor do nível. Trocou nas Configurações: graficos_mudou() refaz na hora
+	add_to_group(GRAF.GRUPO)
+	graficos_mudou()
 	pet_changed(false)                        # a águia equipada já aparece pousada do meu lado
 	_ui()
 	Baixar.atualizar()                        # pergunta ao servidor se tem mapa ou skin nova para baixar
@@ -247,6 +249,26 @@ const BUGGY_AT := Vector3(-3.7, -0.62, -5.2)
 const BUGGY_YAW := 1.3
 const HELI_AT := Vector3(8.6, -2.3, -15.5)
 const HELI_YAW := -2.05
+const GRAF = preload("res://scripts/graficos.gd")
+const POSFX = preload("res://scripts/posfx.gd")
+var _env3d: Environment
+var _key: DirectionalLight3D
+var _frio: DirectionalLight3D
+
+## qualidade gráfica do saguão (graficos.gd): mapa e borda da sombra do personagem, resolução 3D (Ultra e Extrema
+## desenham maior e reduzem: cabelo, orelha e gola lisos), LOD, brilho, cor e (Ultra/Extrema) nitidez do pós de tela; da Média para cima uma luz fria
+## de contorno do lado roxo do céu separa o personagem do fundo. O saguão sempre passa pelo pós-processamento (fundo
+## de tela): o brilho não muda de um nível para o outro
+func graficos_mudou() -> void:
+	var q := GRAF.q()
+	# sombra do personagem sempre com a borda suave (dura, o braço levantado vira uma mancha marrom na camiseta)
+	GRAF.aplicar_global(q, RenderingServer.SHADOW_QUALITY_SOFT_HIGH)   # borda bem suave (o saguão é leve)
+	GRAF.aplicar_viewport(get_viewport(), float(GRAF.de(GRAF.ESCALA_SAGUAO, q)), float(GRAF.de(GRAF.LOD_SAGUAO, q)))
+	if _env3d:
+		GRAF.aplicar_ambiente(_env3d, null, false, q)
+	if _frio:
+		_frio.visible = q >= GRAF.MEDIA
+	POSFX.ligar(self, q)                    # Ultra/Extrema: nitidez, contraste e vinheta por cima do 3D (posfx.gd)
 
 func _scene3d() -> void:
 	var bgl := CanvasLayer.new()
@@ -268,6 +290,7 @@ func _scene3d() -> void:
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
+	_env3d = env
 	# sol da arte (atrás, no centro) + luz suave na frente
 	var rim := DirectionalLight3D.new()
 	rim.light_color = Color(1.0, 0.6, 0.28)
@@ -281,7 +304,19 @@ func _scene3d() -> void:
 	# sombra só do personagem: um mapa só (sem as 4 divisões) e curto — cada divisão desenhava a cena toda de novo
 	key.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	key.directional_shadow_max_distance = 6.0
+	key.shadow_opacity = 0.35                 # sombra no próprio corpo leve (o braço levantado não vira mancha na camiseta)
 	add_child(key)
+	_key = key
+	# contorno frio de trás (o céu roxo da arte), sem sombra: só da Média para cima (graficos_mudou). Fraco, pouco
+	# saturado e por trás: forte, pintava meia bochecha de roxo
+	var frio := DirectionalLight3D.new()
+	frio.light_color = Color(0.72, 0.72, 0.95)
+	frio.light_energy = 0.5
+	frio.light_specular = 0.15                # sem fio branco brilhando no contorno do rosto
+	frio.visible = false
+	add_child(frio)
+	frio.look_at_from_position(Vector3(-3, 2.5, -9), Vector3(0, 1.2, 0))
+	_frio = frio
 	key.look_at_from_position(Vector3(3, 5, 6), Vector3(0, 0, 0))
 	var cam := Camera3D.new()
 	cam.keep_aspect = Camera3D.KEEP_HEIGHT

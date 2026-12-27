@@ -2555,5 +2555,13 @@
 	"Faltou um dia? Sem problema: você continua de onde parou. Depois do dia 7, começa uma semana nova.": "Пропустил день? Не беда: продолжишь с того же места. После 7-го дня начинается новая неделя.",
 	"PRÊMIO DA SEMANA": "ПРИЗ НЕДЕЛИ",
 	"AMANHÃ": "ЗАВТРА",
-	"POR %d DIAS": "НА %d ДНЯ"
+	"POR %d DIAS": "НА %d ДНЯ",
+	"Ultra": "Ультра",
+	"Extrema": "Экстрим",
+	"Ajuste automático dos gráficos": "Автонастройка графики",
+	"Mais leve: sem sombras, visão mais curta e menos detalhes. Para celulares fracos.": "Самая лёгкая: без теней, меньше дальность обзора и меньше деталей. Для слабых телефонов.",
+	"Sombras de perto, nuvens e mais detalhes nos prédios e nas árvores.": "Тени вблизи, облака и больше деталей у зданий и деревьев.",
+	"Sombras suaves e longas (das árvores também), chão mais detalhado e brilho do sol.": "Мягкие длинные тени (и от деревьев), более детальная земля и сияние солнца.",
+	"Sombras bem suaves, imagem mais nítida, nuvens realistas e visão mais longa. Pede um celular forte.": "Очень мягкие тени, более чёткая картинка, реалистичные облака и большая дальность обзора. Нужен мощный телефон.",
+	"Tudo no máximo: imagem mais lisa e nítida, sombras e visão até o horizonte. Pode esquentar o celular.": "Всё на максимуме: более гладкая и чёткая картинка, тени и обзор до горизонта. Телефон может нагреваться."
 }

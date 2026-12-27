@@ -279,7 +279,8 @@ func _world_bg() -> void:
 			env.ambient_light_energy = 0.3
 	if sun:
 		sun.light_color = Color(1.0, 0.72, 0.55) if win else Color(0.75, 0.75, 0.82)
-		sun.light_energy = 1.25 if win else 0.45
+		# o fator do sol da qualidade gráfica (graficos.gd: Baixa, sem sombra) continua valendo
+		sun.light_energy = (1.25 if win else 0.45) * float(sun.get_meta(&"graf_sol", 1.0))
 	_cam_tick(0.0)
 
 func _cam_tick(dt: float) -> void:

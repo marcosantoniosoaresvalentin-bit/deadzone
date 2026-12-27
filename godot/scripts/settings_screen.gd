@@ -21,7 +21,7 @@ const DEFAULTS := {
 	"controles1": {"show_fps": true, "fps_max": 0, "btn_alpha": 0, "ver_equip": true, "auto_pick_on": true, "auto_gear": true,
 		"auto_pick": {}},
 	"sens": {"sens": 70, "sens_fire": 70},
-	"grafico": {"quality": -1, "music": 70, "master": 100},
+	"grafico": {"quality": -1, "graf_auto": true, "music": 70, "master": 100},
 }
 ## como cada valor padrão aparece na mensagem de confirmação
 const NAMES := {
@@ -36,7 +36,8 @@ const NAMES := {
 	"show_fps": ["Mostrar FPS", null], "fps60": ["Taxa de quadros", null], "fps_max": ["Taxa de quadros", null], "btn_alpha": ["Transparência dos botões", ["Nenhuma", "Média", "Alta"]],
 	"ver_equip": ["Visual de capacete e colete", null],
 	"sens": ["Sensibilidade", null], "sens_fire": ["Sensibilidade atirando", null],
-	"quality": ["Qualidade gráfica", null], "music": ["Música", null], "master": ["Volume geral", null],
+	"quality": ["Qualidade gráfica", null], "graf_auto": ["Ajuste automático dos gráficos", null],
+	"music": ["Música", null], "master": ["Volume geral", null],
 }
 
 var root: Control
@@ -223,7 +224,12 @@ func show_section(k: String) -> void:
 			_reset()
 		"grafico":
 			_head("Gráficos e Som")
-			_choice("map", "Qualidade gráfica", ["Baixa", "Média", "Alta"], Game.quality(), func(i): _put("quality", i))
+			# 5 níveis (graficos.gd): a imagem muda na hora no saguão, na ilha e na partida (por trás desta tela)
+			_choice("map", "Qualidade gráfica", GRAF.NOMES, GRAF.q(), _qualidade)
+			_graf_desc = _nota(String(GRAF.de(GRAF.DESCRICAO)))
+			# na partida, com o FPS abaixo da meta, diminui distâncias e detalhes aos poucos (e volta quando melhora)
+			_choice("fps", "Ajuste automático dos gráficos", ["Ligado", "Desligado"],
+				0 if GRAF.auto_ligado() else 1, func(i): _put("graf_auto", i == 0))
 			_slider("volume", "Volume geral", "master", Game.settings, func(v):
 				AudioServer.set_bus_volume_db(0, linear_to_db(maxf(0.0001, v / 100.0))))
 			_slider("music", "Música", "music", Game.settings, func(_v):
@@ -731,7 +737,7 @@ func _val_txt(k: String, v) -> String:
 		return "60 FPS" if v else "30 FPS"
 	if k == "fps_max":
 		return "Automática" if int(v) <= 0 else Game.t("%d FPS") % int(v)
-	if k in ["show_fps", "auto_pick_on", "auto_gear"]:
+	if k in ["show_fps", "auto_pick_on", "auto_gear", "graf_auto"]:
 		return "Ligado" if v else "Desligado"
 	if k == "ver_equip":
 		return "Mostrar" if v else "Não mostrar"
@@ -970,6 +976,8 @@ func _apply_defaults(D: Dictionary) -> void:
 		Game.settings.erase("fps_auto")      # Automática de novo: a próxima partida começa em 60
 		Game.fps_auto_30 = false
 	Game.apply_fps()
+	if D.has("quality"):
+		GRAF.mudou()                         # qualidade padrão: a imagem volta na hora
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(0.0001, float(Game.settings.get("master", 100)) / 100.0)))
 	if Game.music:
 		Game.music.apply_volume()
@@ -979,6 +987,36 @@ func _apply_defaults(D: Dictionary) -> void:
 func _put(k: String, v) -> void:
 	Game.settings[k] = v
 	Game.save()
+
+const GRAF = preload("res://scripts/graficos.gd")
+var _graf_desc: Label
+
+## qualidade gráfica escolhida: guarda, muda a imagem na hora (graficos.gd) e troca a explicação embaixo
+func _qualidade(i: int) -> void:
+	_put("quality", i)
+	GRAF.mudou()
+	if is_instance_valid(_graf_desc):
+		_graf_desc.remove_theme_font_size_override("font_size")
+		_graf_desc.text = String(GRAF.de(GRAF.DESCRICAO, i))
+		DZUI.cabe_bloco(_graf_desc, _graf_desc.size.y)
+
+## texto pequeno de explicação embaixo de uma linha (até 2 linhas)
+func _nota(txt: String) -> Label:
+	var l := Label.new()
+	l.text = ""
+	l.add_theme_font_override("font", font_b)
+	l.add_theme_font_size_override("font_size", 18)
+	l.add_theme_color_override("font_color", Color(0.72, 0.76, 0.8))
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.clip_text = true
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	l.position = Vector2(22, _y - 4)
+	l.size = Vector2(body.size.x - 44, 48)
+	body.add_child(l)
+	l.text = txt
+	DZUI.cabe_bloco(l, l.size.y)
+	_y += 50.0
+	return l
 
 func _soon() -> void:
 	for c in _toast.get_children():

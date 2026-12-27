@@ -2555,5 +2555,13 @@
 	"Faltou um dia? Sem problema: você continua de onde parou. Depois do dia 7, começa uma semana nova.": "Lỡ một ngày? Không sao: bạn tiếp tục từ chỗ đã dừng. Sau ngày 7, tuần mới bắt đầu.",
 	"PRÊMIO DA SEMANA": "PHẦN THƯỞNG TUẦN",
 	"AMANHÃ": "NGÀY MAI",
-	"POR %d DIAS": "TRONG %d NGÀY"
+	"POR %d DIAS": "TRONG %d NGÀY",
+	"Ultra": "Siêu cao",
+	"Extrema": "Cực cao",
+	"Ajuste automático dos gráficos": "Tự động điều chỉnh đồ họa",
+	"Mais leve: sem sombras, visão mais curta e menos detalhes. Para celulares fracos.": "Nhẹ nhất: không có bóng, tầm nhìn ngắn hơn và ít chi tiết hơn. Dành cho điện thoại yếu.",
+	"Sombras de perto, nuvens e mais detalhes nos prédios e nas árvores.": "Bóng ở gần, mây và nhiều chi tiết hơn ở nhà cửa và cây cối.",
+	"Sombras suaves e longas (das árvores também), chão mais detalhado e brilho do sol.": "Bóng mềm và dài (cả cây cối), mặt đất chi tiết hơn và ánh nắng rực rỡ.",
+	"Sombras bem suaves, imagem mais nítida, nuvens realistas e visão mais longa. Pede um celular forte.": "Bóng rất mềm, hình ảnh sắc nét hơn, mây chân thực và tầm nhìn xa hơn. Cần điện thoại mạnh.",
+	"Tudo no máximo: imagem mais lisa e nítida, sombras e visão até o horizonte. Pode esquentar o celular.": "Mọi thứ ở mức tối đa: hình ảnh mịn và sắc nét hơn, bóng và tầm nhìn tới tận chân trời. Có thể làm nóng điện thoại."
 }

@@ -2555,5 +2555,13 @@
 	"Faltou um dia? Sem problema: você continua de onde parou. Depois do dia 7, começa uma semana nova.": "Missed a day? No problem: you pick up where you left off. After day 7, a new week begins.",
 	"PRÊMIO DA SEMANA": "PRIZE OF THE WEEK",
 	"AMANHÃ": "TOMORROW",
-	"POR %d DIAS": "FOR %d DAYS"
+	"POR %d DIAS": "FOR %d DAYS",
+	"Ultra": "Ultra",
+	"Extrema": "Extreme",
+	"Ajuste automático dos gráficos": "Automatic graphics adjustment",
+	"Mais leve: sem sombras, visão mais curta e menos detalhes. Para celulares fracos.": "Lightest: no shadows, shorter view distance and fewer details. For weaker phones.",
+	"Sombras de perto, nuvens e mais detalhes nos prédios e nas árvores.": "Nearby shadows, clouds and more detail on buildings and trees.",
+	"Sombras suaves e longas (das árvores também), chão mais detalhado e brilho do sol.": "Soft, long shadows (trees too), more detailed ground and sun glow.",
+	"Sombras bem suaves, imagem mais nítida, nuvens realistas e visão mais longa. Pede um celular forte.": "Very soft shadows, sharper image, realistic clouds and longer view distance. Needs a powerful phone.",
+	"Tudo no máximo: imagem mais lisa e nítida, sombras e visão até o horizonte. Pode esquentar o celular.": "Everything maxed out: smoother, sharper image, shadows and view all the way to the horizon. May heat up your phone."
 }

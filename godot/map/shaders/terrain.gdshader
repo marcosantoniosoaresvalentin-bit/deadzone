@@ -59,7 +59,7 @@ void fragment() {
 		}
 	}
 	float gl = dot(grass, vec3(0.33));
-	grass = mix(vec3(gl), grass, hi ? 0.95 : 0.82);
+	grass = mix(vec3(gl), grass, hi ? 0.86 : 0.82);   // (0,95 na Alta deixava a grama verde neon)
 	vec4 w = COLOR;
 	w.y = clamp(w.y + nz * 0.6 * w.y * (1.0 - w.y) * 4.0, 0.0, 1.0);
 	w.z = clamp(w.z + nz * 0.5 * w.z * (1.0 - w.z) * 4.0, 0.0, 1.0);

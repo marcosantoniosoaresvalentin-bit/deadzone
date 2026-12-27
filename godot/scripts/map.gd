@@ -193,6 +193,7 @@ static func _ladder_guides(body: StaticBody3D, ax: int, mid: float, a0: float, a
 const SEA_C := Vector2(-19.0, -31.0)
 const SEA_IN := 3700.0          # lado do quadrado com a água animada (o gás começa com raio 1790)
 const SEA_OUT := 12000.0
+var mar_mat: ShaderMaterial          # o da água animada (a qualidade gráfica troca o shader: graficos.gd aplicar_agua)
 func _sea() -> void:
 	var sea := MeshInstance3D.new()
 	var pm := PlaneMesh.new()
@@ -201,6 +202,7 @@ func _sea() -> void:
 	var wm := ShaderMaterial.new()
 	wm.shader = load("res://map/shaders/water.gdshader")
 	sea.material_override = wm
+	mar_mat = wm
 	sea.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	sea.position = Vector3(SEA_C.x, 0, SEA_C.y)
 	add_child(sea)

@@ -91,6 +91,11 @@ var _luneta: Node3D
 var _placa: Node3D
 var _alvo: Node3D
 var _env: Environment
+var _sun: DirectionalLight3D
+var _sky_mat: ShaderMaterial
+const GRAF = preload("res://scripts/graficos.gd")
+const POSFX = preload("res://scripts/posfx.gd")
+const SOL_ENERGIA := 1.15
 var _hud_root: Control
 var b_seat: Button
 var b_tele: Button
@@ -194,6 +199,7 @@ func _environment() -> void:
 	nt.noise = nz
 	sm.set_shader_parameter("noise", nt)
 	sky.sky_material = sm
+	_sky_mat = sm
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	# luz ambiente neutra e sem reflexo do céu (com o céu a pedra e a grama ficavam azuladas e estouradas)
@@ -212,12 +218,29 @@ func _environment() -> void:
 	_env = env
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-42, 30, 0)
-	sun.light_energy = 1.15
+	sun.light_energy = SOL_ENERGIA
 	sun.light_color = Color(1.0, 0.96, 0.88)
-	sun.shadow_enabled = Game.quality() > 0
-	sun.directional_shadow_max_distance = 70.0
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	add_child(sun)
+	_sun = sun
+	# qualidade gráfica (graficos.gd): sombra do sol, brilho, cor, nuvens, resolução 3D, LOD e pós do nível. Trocou
+	# nas Configurações: graficos_mudou() refaz na hora
+	add_to_group(GRAF.GRUPO)
+	graficos_mudou()
+
+## qualidade gráfica da ilha. Baixa sem sombra; Média a sombra de sempre (70 m, duas faixas); Alta, Ultra e Extrema
+## sombra mais longa e suave, brilho, cor e (Ultra/Extrema) a nitidez do pós de tela (posfx.gd). A imagem passa sempre
+## pelo pós-processamento (cor neutra ligada), como na partida: o brilho do sol fica igual em todos os níveis (sem pós,
+## o sol com sombra clareava demais; ver graficos.gd)
+func graficos_mudou() -> void:
+	if not _tele.is_empty():
+		return                      # olhando pela luneta (ela mexe na névoa e na cor): _tele_close() chama de novo
+	var q := GRAF.q()
+	GRAF.aplicar_global(q)
+	GRAF.aplicar_viewport(get_viewport(), float(GRAF.de(GRAF.ESCALA_ILHA, q)), float(GRAF.de(GRAF.LOD_ILHA, q)))
+	var dist := float(GRAF.de(GRAF.SOMBRA_ILHA, q))
+	GRAF.aplicar_sol(_sun, dist, q)
+	GRAF.aplicar_ambiente(_env, _sky_mat, true, q)
+	POSFX.ligar(self, q)
 
 # ---------------- a ilha ----------------
 ## a cena da ilha: a que a tela de carregamento já leu em segundo plano (ou lê agora)
@@ -1026,6 +1049,7 @@ func _tele_close() -> void:
 	if _placa:
 		_placa.visible = false
 	_tele = {}
+	graficos_mudou()                  # cor e sombra do nível de novo
 	player.cam.make_current()
 	hud.modal = null
 	hud.visible = true
