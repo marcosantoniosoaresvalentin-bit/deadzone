@@ -209,6 +209,15 @@ static func icon_of(R: Dictionary) -> Array:
 	var col: Color = CYAN if t == "xp" else BP.RAR_COL[R.rar].lightened(0.2)
 	return [load("res://assets/icons/%s.svg" % svg), col]
 
+## nome do prêmio na tela: roupa do passe com versão de cada personagem mostra a que serve no personagem escolhido
+static func _nome(R: Dictionary) -> String:
+	match String(R.get("t", "")):
+		"camiseta", "calca", "conjunto":
+			var o := Outfit.by_bp(String(R.get("id", "")))
+			if o != "":
+				return String(Outfit.info(o).get("name", R.get("name", "")))
+	return String(R.get("name", ""))
+
 static func sub_of(R: Dictionary) -> String:
 	match String(R.t):
 		"din", "xp":
@@ -383,7 +392,7 @@ func _card(parent: Control, tr: String, lv: int, pos: Vector2) -> Dictionary:
 		bl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		bl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		DZUI.cabe(bl, CW - 10, 0.7)
-	var nm := _label(c, Game.tu(String(R.name)), Vector2(4, 128), 14)
+	var nm := _label(c, Game.tu(_nome(R)), Vector2(4, 128), 14)
 	nm.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	nm.custom_minimum_size = Vector2(CW - 8, 38)
 	nm.size = Vector2(CW - 8, 38)
@@ -490,7 +499,7 @@ func _refresh() -> void:
 		_next_lb.text = "TUDO LIBERADO"
 	else:
 		var tr2 := String(nxt.tr)
-		_next_lb.text = Game.t("%s NÍV. %d\n%s") % ["DEAD PASS" if tr2 == "dead" else "ZONE PASS", int(nxt.lv), Game.t(String(nxt.r.name))]
+		_next_lb.text = Game.t("%s NÍV. %d\n%s") % ["DEAD PASS" if tr2 == "dead" else "ZONE PASS", int(nxt.lv), Game.t(_nome(nxt.r))]
 		_next_lb.add_theme_color_override("font_color", GOLD if tr2 == "dead" else CYAN)
 		var IC: Array = icon_of(nxt.r)
 		_tex(_next_ic, IC[0], Vector2(8, 8), _next_ic.size - Vector2(16, 16), IC[1])
@@ -687,8 +696,8 @@ func _reward_text(r: Dictionary) -> String:
 		"xp":
 			return Game.t("+%s XP do passe") % BP._num(int(r.n))
 		"caixa":
-			return Game.t("%s guardada no inventário") % Game.t(String(r.name))
-	return "%s: %s" % [Game.t(String(BP.TYPE_NAME[r.t]).capitalize()), Game.t(String(r.name))]
+			return Game.t("%s guardada no inventário") % Game.t(_nome(r))
+	return "%s: %s" % [Game.t(String(BP.TYPE_NAME[r.t]).capitalize()), Game.t(_nome(r))]
 
 func _show_toast(list: Array) -> void:
 	var l: Label = _toast.get_node("L")
@@ -852,7 +861,7 @@ func _detalhe(tr: String, lv: int) -> void:
 	DZUI.cabe(tyl, rx + rw - x0, 0.7)
 	y += 48.0
 	# nome: até 2 linhas (a letra diminui até caber)
-	var nm := _label(p, Game.tu(String(R.name)), Vector2(rx, y), 40, Color.WHITE)
+	var nm := _label(p, Game.tu(_nome(R)), Vector2(rx, y), 40, Color.WHITE)
 	nm.add_theme_constant_override("line_spacing", -6)
 	_quebra(nm)
 	nm.clip_text = true
@@ -941,7 +950,7 @@ func _foto(box: Control, R: Dictionary, bs: Vector2) -> void:
 		_panel(pl, Vector2(10, 10), Vector2(pw - 20, ph - 20), _sb(Color(0, 0, 0, 0), 6, Color(rc.r, rc.g, rc.b, 0.35), 1))
 		_diamond(pl, Vector2(30, ph * 0.5), 11, rc)
 		_diamond(pl, Vector2(pw - 30, ph * 0.5), 11, rc)
-		var tl := _label(pl, Game.t(String(R.name)), Vector2.ZERO, 44, rc.lightened(0.5))
+		var tl := _label(pl, Game.t(_nome(R)), Vector2.ZERO, 44, rc.lightened(0.5))
 		tl.size = Vector2(pw, ph)
 		tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		tl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER

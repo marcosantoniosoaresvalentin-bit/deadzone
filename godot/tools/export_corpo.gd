@@ -1,6 +1,7 @@
 ## Ferramenta (roda no computador, não vai no jogo): grava a pele do personagem (masculino ou, com --ch=f, a feminina) em
 ## JSON para o cálculo do caimento das roupas (tools/make_roupas.py). Por vértice: posição e normal de descanso (cm), ossos
 ## e pesos, osso principal, posição e normal nas medidas de referência (as mesmas do outfit.gd, onde ficam cortes e estampas).
+## Na feminina vai junto a lista das peças a fazer ("chaves", ver chaves()): tools/make_roupas.py faz o caimento de cada uma.
 ##   godot --headless --path . -s res://tools/export_corpo.gd -- --out=/tmp/corpo.json [--ch=f]
 extends SceneTree
 
@@ -82,10 +83,41 @@ func _init() -> void:
 	var dados := {"names": names, "joints": joints, "ref_joints": _ref(OF), "surfaces": surfs}
 	if kind != "m":
 		dados["ch"] = kind
+		# o masculino continua com a lista de sempre (no próprio tools/make_roupas.py)
+		dados["chaves"] = Array(chaves(OF, kind))
 	f.store_string(JSON.stringify(dados))
 	f.close()
-	print("gravado ", out, ": ", surfs.size(), " superfícies, ", names.size(), " ossos")
+	print("gravado ", out, ": ", surfs.size(), " superfícies, ", names.size(), " ossos",
+		(", %d peças" % (dados["chaves"] as Array).size()) if dados.has("chaves") else "")
 	quit()
+
+## malhas prontas de um personagem (nomes dos arquivos sem ".res"): cada camiseta e calça do catálogo com "g" == ch (as
+## partes dos conjuntos também) pelo "corte" (sem ele, a chave de sempre: manga e recorte, barra e folga); e de cada calça
+## comprida (barra abaixo de 30) a variante por dentro do cano do calçado alto (barra 17 e dentro 1, o resto do corte
+## igual: a mesma troca do outfit.gd vestir_calca). tools/confere_roupas_f.gd confere a mesma lista
+static func chaves(OF, ch: String) -> PackedStringArray:
+	var out := PackedStringArray()
+	for id in OF.SHIRTS:
+		var it: Dictionary = OF.SHIRTS[id]
+		if String(it.get("g", "m")) != ch:
+			continue
+		var suf := String(it.corte) if it.has("corte") else "%d%s" % [int(it.get("sleeve", OF.SLEEVE)), "_recorte" if bool(it.get("recorte", false)) else ""]
+		if not out.has("camiseta_" + suf):
+			out.append("camiseta_" + suf)
+	for id in OF.PANTS:
+		var it: Dictionary = OF.PANTS[id]
+		if String(it.get("g", "m")) != ch:
+			continue
+		var suf := String(it.corte) if it.has("corte") else "%.1f_%.2f_%d" % [float(it.get("cuff", OF.CUFF)), float(it.get("solta", 1.0)), 0]
+		var tk := suf.split("_")
+		if not out.has("calca_" + suf):
+			out.append("calca_" + suf)
+		if tk.size() >= 3 and tk[0].to_float() < 30.0:
+			tk[0] = "17.0"
+			tk[2] = "1"
+			if not out.has("calca_" + "_".join(tk)):
+				out.append("calca_" + "_".join(tk))
+	return out
 
 func _ref(OF) -> Dictionary:
 	var d := {}

@@ -21,6 +21,7 @@ uniform vec3 cor_c = vec3(0.42, 0.28, 1.0);        // violeta (a onda chegando n
 uniform vec3 ouro = vec3(0.96, 0.64, 0.42);        // ouro rosé dos acabamentos
 uniform float forca = 3.0;                         // intensidade do brilho
 uniform float sob = 0.0;                      // calça por baixo de uma camiseta (scripts/outfit.gd)
+uniform float sob_z = 93.0;                   // barra da camiseta (cm): a calça perde dela na profundidade daí para cima
 
 // membros que empurram o pano para fora (scripts/pano.gd põe a cada quadro; espaço do modelo, cm): cilindro de a até b
 // (pontas retas; a.w negativo: meia esfera em a) com raio de |a.w| até b.w. Cada vértice traz a distância dele até cada
@@ -85,7 +86,7 @@ void vertex() {
 		VERTEX = empurra(VERTEX, CUSTOM0, CUSTOM1);
 		// por baixo da parte de cima a calça perde por mais 1,2 cm na profundidade (como em calca.gdshader); só na câmera
 		vec4 vp = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
-		float kb = sob * smoothstep(92.0, 94.5, rp.z) * step(0.5, abs(PROJECTION_MATRIX[2][3]));
+		float kb = sob * smoothstep(sob_z - 1.0, sob_z + 1.5, rp.z) * step(0.5, abs(PROJECTION_MATRIX[2][3]));
 		vp.xyz += normalize(vp.xyz) * (kb * 1.2 * length(MODELVIEW_MATRIX[0].xyz));
 		POSITION = PROJECTION_MATRIX * vp;
 	}

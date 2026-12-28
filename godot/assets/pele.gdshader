@@ -11,6 +11,13 @@ uniform sampler2D tex_aspereza : hint_roughness_g, filter_linear_mipmap, repeat_
 
 varying vec3 n_malha;   // normal da malha, sem o relevo (para a luz de trás)
 
+// Olhos da feminina: o canal B da textura de aspereza marca a região dos olhos (female_2.jpg; nos outros personagens
+// esse canal não é máscara, por isso só vale com olhos_frente = 1, posto em scripts/char.gd na cabeça da feminina).
+// Ali a luz segue só o relevo (normal map), sem o corte pela normal da malha: a malha tem uma aba saliente acima de
+// cada olho, virada para baixo, que ficava sem a luz principal (faixa marrom-escura com uma linha clara em cima).
+uniform float olhos_frente = 0.0;
+varying float olho;
+
 // de capacete: o cabelo de cima é apertado para dentro do casco (só no material da cabeça de um nível de capacete)
 #include "res://assets/equip/aperto_capacete.gdshaderinc"
 
@@ -30,7 +37,17 @@ void vertex() {
 
 void fragment() {
 	ALBEDO = texture(tex_cor, UV).rgb;
-	ROUGHNESS = texture(tex_aspereza, UV).g;
+	vec2 asp = texture(tex_aspereza, UV).gb;
+	ROUGHNESS = asp.x;
+	// Nos blocos 16x16 do JPEG que também guardam texels do corpo o canal B não pôde ser gravado (o corpo não muda):
+	// esses pedaços (canto interno dos dois olhos) vão em três caixas no UV da cabeça feminina.
+	vec4 d1 = vec4(UV - vec2(0.0615, 0.4443), vec2(0.0840, 0.4541) - UV);
+	vec4 d2 = vec4(UV - vec2(0.9580, 0.7177), vec2(0.9629, 0.7247) - UV);
+	vec4 d3 = vec4(UV - vec2(0.7773, 0.0371), vec2(0.7852, 0.0450) - UV);
+	float caixa = step(0.0, max(max(min(min(d1.x, d1.y), min(d1.z, d1.w)), min(min(d2.x, d2.y), min(d2.z, d2.w))),
+			min(min(d3.x, d3.y), min(d3.z, d3.w))));
+	// (abaixo de 0,25: borrão da compressão nas ilhas vizinhas)
+	olho = max(smoothstep(0.25, 0.6, asp.y), caixa) * olhos_frente;
 	METALLIC = 0.0;
 	SPECULAR = 0.5;
 	n_malha = NORMAL;
@@ -57,7 +74,7 @@ void light() {
 	float G = 0.5 / mix(2.0 * cNdotL * cNdotV, cNdotL + cNdotV, a);
 	float F = 0.04 + 0.96 * pow(1.0 - cLdotH, 5.0);   // SPECULAR 0.5: f0 = 0.04
 	float especular = cNdotL * D * F * G;
-	float frente = smoothstep(-0.05, 0.2, dot(normalize(n_malha), LIGHT));
+	float frente = mix(smoothstep(-0.05, 0.2, dot(normalize(n_malha), LIGHT)), 1.0, olho);
 	DIFFUSE_LIGHT += LIGHT_COLOR * difusa * ATTENUATION * frente;
 	SPECULAR_LIGHT += LIGHT_COLOR * especular * ATTENUATION * SPECULAR_AMOUNT * frente;
 }

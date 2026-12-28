@@ -16,11 +16,17 @@ O pano não copia a pele:
      apoiado, e se o caminho para fora passa pelo braço ou pela outra perna ele para antes;
   4. a camiseta fica sempre por fora de todas as calças e tudo é alisado.
 
-    python3 tools/make_roupas.py corpo.json caimento.json [--ch=f]
+    python3 tools/make_roupas.py corpo.json caimento.json [--ch=f] [--chaves=lista.json]
 
 A personagem feminina (--ch=f, corpo de tools/export_corpo.gd --ch=f) usa os mesmos cortes nas medidas de referência e
 o caimento dela (CFG["f"]): pano mais solto (mais afastado da pele, pendurado do busto: o sutiã e o contorno dos seios
 não aparecem marcados), só as peças que ela usa e o cabelo fora das contas de vão.
+As peças dela são as chaves que tools/export_corpo.gd junta do catálogo do outfit.gd ("chaves" no corpo.json: o "corte"
+de cada peça "g":"f", as variantes por dentro do cano e as de iniciante); --chaves= troca por outra lista (JSON: lista de
+chaves ou objeto com listas). Os cortes dela vêm na chave (mesma gramática do outfit.gd corte_cam/corte_cal):
+    camiseta_<manga>[_b<barra>][_g<v|u|q|a><n>][_j|_x]     manga 0 = sem manga (cava de regata)
+    calca_<barra>_<solta>_<dentro>[_w<cós>][_j|_l][_f<flare>]
+O masculino continua com as chaves de sempre (PANTS_CUTS e CFG["m"]["camisetas"]): sem token, as contas de sempre.
 """
 import json
 import sys
@@ -32,6 +38,7 @@ WAIST = 110.0       # cós da calça
 CUFF = 9.5          # barra da calça
 SLEEVE = 19.0       # manga curta
 OFF_N = 0.45        # afastamento mínimo do pano (cm, na direção da normal da pele)
+GOLA_MIN = 137.0    # o fundo de um decote nunca fica abaixo disso (o bojo do sutiã dela começa logo embaixo)
 
 TORSO = {"Hips", "Spine", "Spine1", "Spine2", "Neck", "LeftShoulder", "RightShoulder", "LeftArm", "RightArm",
          "LeftUpLeg", "RightUpLeg"}
@@ -75,13 +82,36 @@ CFG = {
         # fica no máximo "teto" cm na frente da pele
         "cortina": {"queda": 0.22, "ponte": 22.0, "teto": 7.5},
         "cal_off": 0.45,
+        "apara": 2.0,                   # calça: pele escondida sem triângulo tirado que chegue na borda (apara())
+        # calça solta por dentro do cano alto: justa como a skinny até perto de "cano" cm (o cano do coturno vai a 23,7
+        # atrás) e só estufa acima dele
+        "cano": 26.0,
+        # boca larga (pantacourt, pantalona, flare, short): perto da barra a pele fica onde o pano passa a mais de
+        # "boca_pele" cm dela (pela boca aparecia o fim serrilhado da pele escondida)
+        "boca_pele": 2.5,
         "quadril_teto": 3.5,
         "perna_teto": 3.0,
         "perna_queda": 0.12,
+        # sem a lista de chaves no corpo.json (export_corpo.gd antigo): só a roupa de iniciante
         "calcas": ((9.5, 1.0, False),),
         "camisetas": ((50.0, False),),  # o punho dela fica antes da mão (o pulso dela é mais curto)
         "sem_cabelo": True,
         "dobras": True,
+        # blusa justa ("j" na chave): perto do corpo (mais de 1 cm sobre o sutiã: alisa_dobras ainda esconde o relevo do
+        # bojo e da faixa) e sem a frente pendurada do busto; solta ("x"): mais longe do corpo, caindo mais reto
+        "ajuste": {
+            "j": {"cam_off": 0.45, "queda": (0.35, 0.25), "teto": (1.5, 1.5), "cortina": None, "manga_off": 0.0,
+                  "manga": (0.8, 0.6, 0.5, 0.6), "manga_abre": 0.25},
+            "x": {"cam_off": 1.6, "queda": (0.06, 0.05), "teto": (8.5, 7.5), "manga_off": 0.5,
+                  "cortina": {"queda": 0.14, "ponte": 24.0, "teto": 10.0}, "manga": (0.4, 2.2, 0.25, 2.0),
+                  "manga_abre": 1.1},
+        },
+        # calça justa ("j": legging, skinny): sem pano pendurado (o elástico ainda passa por cima do rego) e sem folga no
+        # quadril e na canela; larga ("l": pantalona): cai reta do quadril até o pé
+        "tipo": {
+            "j": {"cal_off": 0.0, "quadril_teto": 0.0, "perna_teto": 0.0, "perna_queda": 0.0, "cal_folga": 0.3},
+            "l": {"perna_teto": 9.0, "perna_queda": 0.03},
+        },
     },
 }
 C = CFG["m"]
@@ -109,10 +139,89 @@ def limb(b):
     return 0
 
 
+def smax(a, b, k=1.5):
+    """máximo liso (cantos arredondados de k cm)"""
+    h = min(max(0.5 + 0.5 * (a - b) / k, 0.0), 1.0)
+    return b + (a - b) * h + k * h * (1.0 - h)
+
+
+# ---------------------------------------------------------------- cortes (gramática das chaves)
+# cópia do outfit.gd corte_cam()/corte_cal(): o sufixo da chave da malha pronta ("corte" no catálogo). Token que falta =
+# o valor de sempre (as chaves do masculino não têm tokens novos e caem nas contas de antes)
+def corte_cam(s):
+    """camiseta: "<manga>[_recorte][_b<barra>][_g<v|u|q|a><n>][_j|_x]" (com ou sem o "camiseta_" na frente) ->
+    slv (manga, cm do ombro; 0 = sem manga), barra (z da barra), gola ("" careca; "v", "u", "q" com o fundo da frente em
+    z = gola_n; "a" alta, gola_n cm acima da careca), ajuste ("" | "j" justa | "x" solta), recorte"""
+    if s.startswith("camiseta_"):
+        s = s[len("camiseta_"):]
+    p = [k for k in s.split("_") if k]
+    d = {"slv": float(p[0]), "barra": HEM, "gola": "", "gola_n": 0.0, "ajuste": "", "recorte": False}
+    for t in p[1:]:
+        if t == "recorte":
+            d["recorte"] = True
+        elif t == "j" or t == "x":
+            d["ajuste"] = t
+        elif t.startswith("b") and len(t) > 1:
+            d["barra"] = float(t[1:])
+        elif t.startswith("g") and len(t) > 2:
+            d["gola"] = t[1]
+            d["gola_n"] = float(t[2:])
+    return d
+
+
+def corte_cal(s):
+    """calça: "<barra>_<solta>_<dentro>[_w<cós>][_j|_l][_f<flare>]" (com ou sem o "calca_" na frente) -> cuff (z da
+    barra), solta, dentro (por dentro do cano do calçado), cos (z do cós), tipo ("" | "j" justa | "l" larga), flare (cm que
+    a barra abre do joelho para baixo)"""
+    if s.startswith("calca_"):
+        s = s[len("calca_"):]
+    p = [k for k in s.split("_") if k]
+    d = {"cuff": float(p[0]), "solta": float(p[1]), "dentro": p[2] == "1", "cos": WAIST, "tipo": "", "flare": 0.0}
+    for t in p[3:]:
+        if t == "j" or t == "l":
+            d["tipo"] = t
+        elif t.startswith("w") and len(t) > 1:
+            d["cos"] = float(t[1:])
+        elif t.startswith("f") and len(t) > 1:
+            d["flare"] = float(t[1:])
+    return d
+
+
+def gola_z(q, P):
+    """altura da gola em (x, y) (igual ao outfit.gd): careca = a de sempre; v/u/q descem só na frente, até |x| 7,5 (a alça
+    do sutiã, em |x| 8 a 14 no alto do ombro, fica coberta), com o fundo nunca abaixo de GOLA_MIN; a = gola alta (sobe no
+    pescoço)"""
+    collar = 150.2 + 0.085 * q[0] * q[0] - 2.6 * float(ss(-2.0, -9.0, q[1]))
+    g = P["gola"]
+    if g == "a":
+        return collar + P["gola_n"]
+    if g not in ("v", "u", "q"):
+        return collar
+    z0 = max(P["gola_n"], GOLA_MIN)
+    ax = abs(float(q[0]))
+    if g == "v":
+        line = z0 + (153.5 - z0) * ax / 7.5
+    elif g == "u":
+        line = z0 + (153.5 - z0) * (ax / 7.5) ** 2
+    else:
+        line = z0 if ax < 6.5 else z0 + (ax - 6.5) * 12.0
+    return collar - float(ss(-1.0, -6.0, q[1])) * max(0.0, collar - line)
+
+
+def cava(q, b, t):
+    """sem manga (igual ao outfit.gd): no ombro fica |x| até 14,5 cm (alças e lado do sutiã cobertos), abrindo 0,3 cm por cm
+    que desce; debaixo do braço corta em z 140,5; no braço só o comecinho (t < 1)"""
+    xc = 14.5 + 0.3 * max(0.0, 151.0 - float(q[2]))
+    if b.endswith("Arm"):
+        return min(xc - abs(float(q[0])), 1.0 - t)
+    return smax(xc - abs(float(q[0])), 140.5 - float(q[2]))
+
+
 # ---------------------------------------------------------------- corpo
 class Corpo:
     def __init__(self, path):
         d = json.load(open(path))
+        self.chaves = d.get("chaves")       # peças a fazer (só na feminina: tools/export_corpo.gd junta do catálogo)
         self.names = d["names"]
         self.J = {k: np.array(v, dtype=float) for k, v in d["joints"].items()}
         S = d["surfaces"]
@@ -451,20 +560,25 @@ def cloth_normals(c, X, extra=None):
 
 
 # ---------------------------------------------------------------- camiseta
-def shirt_fn(q, b, slv, rec=False):
-    """igual ao outfit.gd _shirt_fn: (dentro, posição na manga, é manga, gola) ou None fora da camiseta; rec: com o
-    recorte no meio da barra de trás"""
-    is_arm = b.endswith("Arm") and (slv > 30.0 or not b.endswith("ForeArm"))
+def shirt_fn(q, b, P):
+    """igual ao outfit.gd _shirt_fn: (dentro, posição na manga, é manga, gola) ou None fora da camiseta; P = corte_cam()
+    (barra, gola, sem manga; recorte: arco no meio da barra de trás)"""
+    slv = P["slv"]
+    # o antebraço entra quando a manga chega perto do cotovelo (a mesma regra do outfit.gd: manga de 28)
+    is_arm = b.endswith("Arm") and (slv > 22.0 or not b.endswith("ForeArm"))
     if not is_arm and b not in TORSO:
         return None
     sgn = np.sign(q[0]) if q[0] != 0 else 1.0
     d = np.array([21.0 * sgn, -1.0, -20.0])
     t = float(np.dot(q - np.array([19.0 * sgn, 1.0, 141.0]), d / np.linalg.norm(d)))
     sleeve = is_arm or (abs(q[0]) > 17.0 and q[2] > 128.0)
-    collar = 150.2 + 0.085 * q[0] * q[0] - 2.6 * float(ss(-2.0, -9.0, q[1]))
-    f = min(q[2] - HEM - (hem_rego(q) if rec else 0.0), collar - q[2])
-    if sleeve:
-        f = min(f, slv - t)
+    collar = gola_z(q, P)
+    f = min(q[2] - P["barra"] - (hem_rego(q) if P["recorte"] else 0.0), collar - q[2])
+    if slv <= 0.0:
+        f = min(f, cava(q, b, t))
+    elif sleeve:
+        # na manga a barra não corta (cropped de manga comprida: o braço desce abaixo dela; a mesma regra do outfit.gd)
+        f = min(collar - q[2], slv - t) if t > 0.0 else min(f, slv - t)
     return f, t, sleeve, collar
 
 
@@ -473,16 +587,29 @@ def hem_rego(q):
     return 2.5 * float(ss(-1.0, 3.0, q[1])) * float(np.exp(-(q[0] / 3.0) ** 2))
 
 
-def camiseta(c, slv, gap, under, rec=False):
-    """under: afastamento (pela normal) que a camiseta precisa vencer em cada nó (calças por baixo); rec: com o recorte
-    no meio da barra de trás"""
+def camiseta(c, P, gap, under):
+    """P = corte_cam() da chave (manga, barra, gola, ajuste, recorte no meio da barra de trás); under: afastamento (pela
+    normal) que a camiseta precisa vencer em cada nó (calças por baixo)"""
+    global C
+    aj = C.get("ajuste", {}).get(P["ajuste"])
+    if aj:
+        # justa/solta: o caimento desta peça com os números do ajuste (volta ao de sempre no fim)
+        C0 = C
+        C = dict(C0, **aj)
+        try:
+            return camiseta(c, dict(P, ajuste=""), gap, under)
+        finally:
+            C = C0
+    slv = P["slv"]
+    hem = P["barra"]
+    rec = P["recorte"]
     n = c.nn
     F = np.full(n, -9.0)
     hide = np.zeros(n, bool)
     part = np.full(n, -1)          # 0 tronco, 1 manga esquerda (x > 0), 2 manga direita
     off = np.zeros(n)
     for i in range(n):
-        r = shirt_fn(c.NQ[i], c.Nbone[i], slv, rec)
+        r = shirt_fn(c.NQ[i], c.Nbone[i], P)
         if r is None:
             continue
         f, t, sleeve, collar = r
@@ -491,35 +618,39 @@ def camiseta(c, slv, gap, under, rec=False):
         lb = c.limb[i]
         if lb in (1, 2) or (abs(q[0]) > 17.0 and q[2] > 128.0):
             part[i] = 1 if c.NP[i, 0] > 0 else 2
-            # manga: abre para a ponta (a comprida fecha no punho)
+            # manga: abre para a ponta (a comprida fecha no punho); sem manga, só o ombro
             tt = max(t, 0.0)
-            o = 0.55 + 0.6 * float(ss(0.0, min(slv, 22.0), tt))
+            o = 0.55 + (C.get("manga_abre", 0.6) * float(ss(0.0, min(slv, 22.0), tt)) if slv > 0.0 else 0.0)
             if slv > 30.0:
                 o -= 0.55 * float(ss(slv - 8.0, slv, tt))
             off[i] = o + C["manga_off"]
         else:
             part[i] = 0
             z = q[2]
-            off[i] = 0.5 + 0.15 * float(ss(146.0, 132.0, z)) + 0.15 * float(ss(120.0, 100.0, z)) + 0.15 * float(ss(HEM + 8.0, HEM, z))
+            off[i] = 0.5 + 0.15 * float(ss(146.0, 132.0, z)) + 0.15 * float(ss(120.0, 100.0, z)) + 0.15 * float(ss(hem + 8.0, hem, z))
             off[i] += C["cam_off"]
             # perto da gola um pouco mais solta: o pescoço que dobra (agachado, olhando para baixo) não passa por ela
             off[i] += 0.6 * float(ss(collar - 8.0, collar - 1.5, z))
         # pele escondida: bem por dentro da camiseta. Onde o pano balança (barra e ponta da manga curta, com ossos de pano
         # em tools/pano_rig.gd) a pele fica: o pano se afasta e não pode aparecer buraco por baixo. Até 8 cm da gola também
         # fica: pela abertura da gola a pele escondida apareceria como buracos (dentes) no pescoço e no peito
-        fh = min(q[2] - HEM - (hem_rego(q) if rec else 0.0) - 6.0, collar - q[2] - 8.0)
+        fh = min(q[2] - hem - (hem_rego(q) if rec else 0.0) - 6.0, collar - q[2] - 8.0)
         sg = 1.0 if q[0] >= 0 else -1.0
         dd = q - np.array([19.0 * sg, 1.0, 141.0])
         da = np.array([21.0 * sg, -1.0, -20.0]) / np.linalg.norm([21.0, -1.0, -20.0])
         rperp = float(np.linalg.norm(dd - da * float(np.dot(dd, da))))
-        if sleeve and (slv > 30.0 or rperp < 6.5 or lb in (1, 2)):
+        if sleeve and slv > 0.0 and (slv > 30.0 or rperp < 6.5 or lb in (1, 2)):
+            if slv > 30.0 and t > 0.0:
+                # manga comprida: a barra não conta (no cropped o antebraço desce abaixo dela e fica dentro da manga)
+                fh = collar - q[2] - 8.0
             fh = min(fh, slv - t - 4.0)
             # manga curta: a ponta balança, então por baixo dela a pele fica (sem buraco quando ela abre)
             if slv < 30.0:
                 fh = min(fh, 0.35 * slv - 1.0 - t)
         else:
-            # tronco (e o lado do tronco debaixo da manga, no sovaco): a barra balança, então só bem acima dela
-            fh = min(fh, q[2] - 108.0)
+            # tronco (e o lado do tronco debaixo da manga, no sovaco; sem manga também o ombro): a barra balança, então
+            # só bem acima dela (15 cm)
+            fh = min(fh, q[2] - (hem + 15.0))
         # e nunca fora da camiseta (o braço depois da manga fica sempre); perto da gola fica a faixa de 8 cm de cima
         fh = min(fh, f - (8.0 if f >= collar - q[2] - 1e-6 else 3.0))
         hide[i] = fh > 0.0
@@ -639,7 +770,9 @@ def cortina(c, D, tronco, cfg, dx=0.5):
     dentro = frente & (ax < 12.0) & (c.NN[idx, 1] > 0.25)
     need = np.where(yt < 1e8, X[idx, 1] - yt, 0.0)
     wn = ss(0.3, 0.8, -c.NN[idx, 1])
-    w = np.where(frente, np.maximum(ss(13.5, 10.0, ax), wn), wn)
+    # nas costas nada: a pele dobrada do fecho e das alças do sutiã e o vinco da coluna também ficam virados para a
+    # frente, e o pano ia até 10 cm para dentro do corpo (pontos escuros da pele atravessando no meio das costas)
+    w = np.where(frente, np.maximum(ss(13.5, 10.0, ax), wn), wn * ss(4.0, 2.0, c.NP[idx, 1]))
     room = np.where(dentro, 99.0, np.maximum(0.0, cfg["teto"] - (c.NP[idx, 1] - X[idx, 1])))
     push = np.clip(need, 0.0, None)
     push = np.minimum(push, room) * w
@@ -697,45 +830,83 @@ def alisa_dobras(c, D, region, it=15):
 
 
 # ---------------------------------------------------------------- calça
-def pants_fn(q, b, cuff):
+def pants_fn(q, b, P):
+    """igual ao outfit.gd _pants_fn: dentro da calça (> 0) ou None fora; P = corte_cal() (cós e barra)"""
     if b not in LEGS:
         return None
-    return min(WAIST + 2.5 * float(ss(0.0, 8.0, q[1])) - q[2], q[2] - cuff)
+    return min(P["cos"] + 2.5 * float(ss(0.0, 8.0, q[1])) - q[2], q[2] - P["cuff"])
 
 
-def calca(c, cuff, solta, dentro, gap):
+def calca(c, P, gap):
+    """P = corte_cal() da chave: barra, solta, dentro do cano, cós, tipo (justa/larga) e flare"""
+    global C
+    tp = C.get("tipo", {}).get(P["tipo"])
+    if tp:
+        # legging/pantalona: o caimento desta peça com os números do tipo (volta ao de sempre no fim)
+        C0 = C
+        C = dict(C0, **tp)
+        try:
+            return calca(c, dict(P, tipo="", justa=P["tipo"] == "j", larga=P["tipo"] == "l"), gap)
+        finally:
+            C = C0
+    cuff = P["cuff"]
+    solta = P["solta"]
+    dentro = P["dentro"]
+    cos = P["cos"]
+    justa = P.get("justa", False)
+    larga = P.get("larga", False)
+    flare = 0.0 if dentro else P["flare"]       # por dentro do cano: do joelho para baixo é a regra do cano
+    curta = cuff > 45.0         # short/bermuda (a barra balança); a capri (26-35) segue a calça comprida
+    folga = C.get("cal_folga", 1.0)
     n = c.nn
     F = np.full(n, -9.0)
     hide = np.zeros(n, bool)
     region = np.zeros(n, bool)
     off = np.zeros(n)
     for i in range(n):
-        f = pants_fn(c.NQ[i], c.Nbone[i], cuff)
+        f = pants_fn(c.NQ[i], c.Nbone[i], P)
         if f is None:
             continue
         F[i] = f
         region[i] = True
         q = c.NQ[i]
         z = q[2]
-        fh = min(WAIST - z - 4.0, z - cuff - (5.0 if cuff < 30.0 else 6.0))
-        if cuff > 30.0:
+        fh = min(cos - z - 4.0, z - cuff - (5.0 if not curta else 6.0))
+        if curta:
             fh = min(fh, z - 72.0)          # bermuda: a barra balança (ossos de pano), a coxa fica por baixo
         hide[i] = fh > 0.0
-        o = 0.5 + 0.3 * float(ss(104.0, 92.0, z)) + 0.25 * float(ss(92.0, 76.0, z))
-        o += 0.35 * solta * float(ss(52.0, 44.0, z)) + 0.6 * solta * float(ss(32.0, cuff + 2.0, z))
-        if cuff > 30.0:
+        if folga == 1.0:
+            o = 0.5 + 0.3 * float(ss(104.0, 92.0, z)) + 0.25 * float(ss(92.0, 76.0, z))
+        else:
+            o = 0.5 + folga * (0.3 * float(ss(104.0, 92.0, z)) + 0.25 * float(ss(92.0, 76.0, z)))
+        if not justa:
+            # mais solta da coxa para baixo e abrindo na barra (na capri a abertura começa 14 cm acima da barra)
+            zb = 32.0 if curta else max(32.0, cuff + 14.0)
+            o += 0.35 * solta * float(ss(52.0, 44.0, z)) + 0.6 * solta * float(ss(zb, cuff + 2.0, z))
+        if curta:
             o += 0.4 * float(ss(cuff + 10.0, cuff, z))          # bermuda: a barra abre um pouco
         if solta < 0.5:
             o += (0.45 - o) * float(ss(cuff + 7.0, cuff + 2.0, z))   # jogger: punho fecha no tornozelo
-        o += C["cal_off"] * float(ss(WAIST - 1.0, WAIST - 6.0, z))     # mais solta (o cós continua justo)
+        o += C["cal_off"] * float(ss(cos - 1.0, cos - 6.0, z))     # mais solta (o cós continua justo)
+        if flare > 0.0:
+            # flare: abre do joelho até a barra (no short, nos últimos 10 cm)
+            o += flare * float(ss(cuff + 10.0 if curta else 50.0, cuff, z))
         if dentro:
-            # por dentro do coturno: um pouco estufada logo acima do cano e justa dentro dele
-            o += 0.5 * float(ss(31.0, 24.0, z))
-            o += (0.3 - o) * float(ss(23.5, 20.5, z))
+            # por dentro do coturno: um pouco estufada logo acima do cano (a legging não) e justa dentro dele
+            zc = C.get("cano") if not justa else None
+            if zc:
+                # solta: justa como a skinny até a boca do cano mais alto e só estufa acima dela
+                o += 0.5 * float(ss(zc + 7.0, zc + 2.0, z))
+                o += (0.3 - o) * float(ss(zc + 1.0, zc - 2.0, z))
+            else:
+                if not justa:
+                    o += 0.5 * float(ss(31.0, 24.0, z))
+                o += (0.3 - o) * float(ss(23.5, 20.5, z))
         off[i] = o
     lim = np.minimum(C["off_n"], 0.45 * gap)
     if dentro:
-        lim = np.where(region & (c.NQ[:, 2] < 23.5), np.minimum(lim, 0.3), lim)
+        zl = C.get("cano") if not justa and C.get("cano") else 23.5
+        lim = np.where(region & (c.NQ[:, 2] < zl), np.minimum(lim, 0.3), lim)
     off = np.minimum(off, 0.45 * gap)
     P1 = c.NP + c.NN * off[:, None]
     NEW = P1.copy()
@@ -751,11 +922,14 @@ def calca(c, cuff, solta, dentro, gap):
             pp = P1[ti[m]]
             cen.append([0.5 * (pp[:, 0].min() + pp[:, 0].max()), 0.5 * (pp[:, 1].min() + pp[:, 1].max()), z])
     cen = np.array(cen)
-    p0 = np.array([0.0, cen[:, 1].mean(), 112.0])
+    # o tubo começa 2 cm acima do cós (cós alto: mais em cima; as fatias acima dele cairiam todas na primeira e o cós
+    # ficaria largo como as costelas)
+    zt = 112.0 + max(0.0, cos - WAIST)
+    p0 = np.array([0.0, cen[:, 1].mean(), zt])
     up = np.array([0.0, 0.0, 1.0])
-    ex, dr = drape(P1, pel, pel, p0, -up, np.array([0.0, -1.0, 0.0]), 0.0, 36.0, 0.12, 7.0, nphi=180,
+    ex, dr = drape(P1, pel, pel, p0, -up, np.array([0.0, -1.0, 0.0]), 0.0, 36.0 + (zt - 112.0), 0.12, 7.0, nphi=180,
                    sig_phi=3.0, sig_a=2.5)
-    ex[:, 1] *= ss(WAIST - 2.0, WAIST - 9.0, c.NQ[pel, 2])        # cós justo: o pano só cai do bumbum para baixo
+    ex[:, 1] *= ss(cos - 2.0, cos - 9.0, c.NQ[pel, 2])        # cós justo: o pano só cai do bumbum para baixo
     NEW[pel] = push_out(c, P1, pel, ex, dr, up, C["quadril_teto"])
     # pernas: um tubo em volta da linha quadril -> tornozelo, de cada lado (o bumbum e a virilha daquele lado entram no
     # contorno: o pano que cai do bumbum continua caindo pela coxa)
@@ -771,11 +945,37 @@ def calca(c, cuff, solta, dentro, gap):
         ex, dr = drape(P1, sel, src, J0, ul, np.array([0.0, -1.0, 0.0]), -10.0, L + 4.0, C["perna_queda"], 5.0, nphi=96,
                        sig_phi=1.8, sig_a=2.5)
         if dentro:
-            ex = ex * (1.0 - ss(23.5, 20.5, c.NQ[sel, 2]))[:, None]
+            if larga:
+                # pantalona por dentro do cano: do joelho para baixo vira calça comum (e depois a regra do cano)
+                ex[:, 1] *= ss(30.0, 48.0, c.NQ[sel, 2])
+            if C.get("cano") and not justa:
+                # solta: nada pendurado até 1 cm acima da boca do cano mais alto
+                ex = ex * ss(C["cano"] - 1.0, C["cano"] + 3.0, c.NQ[sel, 2])[:, None]
+            else:
+                ex = ex * (1.0 - ss(23.5, 20.5, c.NQ[sel, 2]))[:, None]
         NEW[sel] = push_out(c, P1, sel, ex, dr, -ul, C["perna_teto"])
     D = np.where(region[:, None], NEW - c.NP, 0.0)
     D = smooth_disp(c, D, region, it=12, off_min=lim)
+    if C.get("boca_pele") and not justa:
+        # boca larga: perto da barra a pele que fica longe do pano não some (no short até 10 cm acima da barra e abaixo
+        # do tubo do quadril: agachada, a coxa aponta para a frente e pela boca aparecia o fim serrilhado da pele escondida)
+        longe = np.linalg.norm(D, axis=1) > C["boca_pele"]
+        hide = hide & ~(region & longe & (c.NQ[:, 2] < (min(cuff + 10.0, 80.0) if curta else cuff + 14.0)))
+    if C.get("apara"):
+        hide = apara(c, F, hide, C["apara"])
     return D, F, hide, region
+
+
+def apara(c, F, hide, margem):
+    """o jogo (outfit.gd _cut_feet) tira da pele o triângulo com dois ou três cantos escondidos; se o outro canto fica fora
+    do pano ou a menos de margem cm da borda do corte, o buraco chega na borda e aparece quando o corpo dobra (agachada, a
+    barriga sobe no cós alto: pontas pretas em cima do cós). Os cantos escondidos desses triângulos voltam a aparecer"""
+    T = c.node[c.tri]
+    h = hide[T]
+    ruim = (h.sum(axis=1) >= 2) & (F[T].min(axis=1) < margem)
+    out = hide.copy()
+    out[np.unique(T[ruim][h[ruim]])] = False
+    return out
 
 
 # ---------------------------------------------------------------- saída
@@ -805,13 +1005,38 @@ def stats(name, D, region, hide):
                                                                                 hide.sum()))
 
 
+def lista_chaves(path):
+    """chaves de um JSON: lista, ou objeto com listas (como plano/chaves_f.json)"""
+    d = json.load(open(path))
+    if isinstance(d, dict):
+        d = [k for v in d.values() for k in (v if isinstance(v, list) else [v])]
+    return [str(k) for k in d]
+
+
 def main():
     global C
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    chaves = None
     for a in sys.argv[1:]:
         if a.startswith("--ch="):
             C = CFG[a[5:]]
+        elif a.startswith("--chaves="):
+            chaves = lista_chaves(a[len("--chaves="):])
     c = Corpo(args[0])
+    if chaves is None:
+        chaves = c.chaves
+    if chaves:
+        # as peças da lista (feminina: as do catálogo, tools/export_corpo.gd), sem repetir
+        chaves = list(dict.fromkeys(chaves))
+        calcas = [k for k in chaves if k.startswith("calca_")]
+        camisetas = [k for k in chaves if k.startswith("camiseta_")]
+        outras = [k for k in chaves if k not in calcas and k not in camisetas]
+        if outras:
+            sys.exit("chave que não é camiseta_ nem calca_: %s" % ", ".join(outras))
+    else:
+        calcas = ["calca_%.1f_%.2f_%d" % (cuff, solta, int(dentro)) for cuff, solta, dentro in (C["calcas"] or PANTS_CUTS)]
+        camisetas = ["camiseta_%d%s" % (int(slv), "_recorte" if rec else "") for slv, rec in C["camisetas"]]
+    print("peças: %d calças, %d camisetas" % (len(calcas), len(camisetas)))
     if C["sem_cabelo"]:
         # conferência (corpo novo, pesos do cabelo refeitos): o cabelo tem de sair da conta dos vãos
         nh = int((~c.ray_ok).sum())
@@ -821,9 +1046,11 @@ def main():
     gap = np.where(np.isfinite(gap), gap, 99.0)
     res = {}
     under = np.zeros(c.nn)
-    for cuff, solta, dentro in (C["calcas"] or PANTS_CUTS):
-        D, F, hide, region = calca(c, cuff, solta, dentro, gap)
-        key = "calca_%.1f_%.2f_%d" % (cuff, solta, int(dentro))
+    cos_max = WAIST
+    for key in calcas:
+        P = corte_cal(key)
+        cos_max = max(cos_max, P["cos"])
+        D, F, hide, region = calca(c, P, gap)
         stats(key, D, region, hide)
         res[key] = per_vertex(c, D, hide)
         # a camiseta passa por fora da calça (mais 0,6 cm) onde as duas se encontram
@@ -848,12 +1075,14 @@ def main():
         np.add.at(sm, e[:, 1], under[e[:, 0]])
         under = 0.5 * under + 0.5 * sm / np.maximum(deg, 1)
     under = np.maximum(under, u1 - 0.3)
-    # cada manga sem e com o recorte no meio da barra de trás ("recorte" no outfit.gd: só algumas camisetas)
-    for slv, rec in C["camisetas"]:
-        D, F, hide, region = camiseta(c, slv, gap, under, rec)
-        key = "camiseta_%d%s" % (int(slv), "_recorte" if rec else "")
+    # luz alisada a mais onde a camiseta passa por cima do cós (do cós mais alto das calças desta rodada; 110 = o de
+    # sempre, faixa 104-114)
+    nsm = ss(cos_max + 4.0, cos_max - 6.0, c.NQ[:, 2])
+    # cada camiseta (no masculino: manga curta e comprida, sem e com o recorte no meio da barra de trás)
+    for key in camisetas:
+        D, F, hide, region = camiseta(c, corte_cam(key), gap, under)
         stats(key, D, region, hide)
-        res[key] = per_vertex(c, D, hide, ss(114.0, 104.0, c.NQ[:, 2]))
+        res[key] = per_vertex(c, D, hide, nsm)
     json.dump(res, open(args[1], "w"))
 
 

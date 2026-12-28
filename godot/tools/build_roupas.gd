@@ -5,7 +5,10 @@
 ## vértices cada superfície do corpo tinha). O jogo só carrega essas malhas: nada de recortar a pele na hora de vestir.
 ## Cada malha leva também a física do pano (tools/pano_rig.gd: ossos, correntes e colisores que scripts/pano.gd monta no
 ## personagem).
+## O corte de cada peça sai do nome dela (OF.corte_fn: camiseta_<corte>, calca_<corte>; a mesma conta do jogo).
 ##   godot --headless --path . -s res://tools/build_roupas.gd -- --in=/tmp/caimento.json [--ch=f]
+##     [--dir=<pasta>]    grava em outra pasta (conferência; padrão: a do personagem, OF.malhas)
+##     [--so=k1,k2]       grava só estas peças (as calças das outras ainda entram na medida das coxas da camiseta)
 extends SceneTree
 
 const RIG := preload("res://tools/pano_rig.gd")
@@ -13,11 +16,17 @@ const RIG := preload("res://tools/pano_rig.gd")
 func _init() -> void:
 	var inp := ""
 	var kind := "m"
+	var dir := ""
+	var so := PackedStringArray()
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--in="):
 			inp = a.substr(5)
 		elif a.begins_with("--ch="):
 			kind = a.substr(5)
+		elif a.begins_with("--dir="):
+			dir = a.substr(6)
+		elif a.begins_with("--so="):
+			so = a.substr(5).split(",", false)
 	var f := FileAccess.open(inp, FileAccess.READ)
 	var data: Dictionary = JSON.parse_string(f.get_as_text())
 	f.close()
@@ -28,30 +37,29 @@ func _init() -> void:
 		quit(1)
 		return
 	var OF = load("res://scripts/outfit.gd")
-	var DIR: String = OF.malhas(kind)
+	var DIR: String = OF.malhas(kind) if dir == "" else dir
 	RIG.CH = kind
 	var body: MeshInstance3D = null
 	for n in ch.find_children("*", "MeshInstance3D", true, false):
 		if n.name == "RB_Body":
 			body = n
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(DIR))
-	var torso := {}
-	for nm in ["Hips", "Spine", "Spine1", "Spine2", "Neck", "LeftShoulder", "RightShoulder", "LeftArm", "RightArm", "LeftUpLeg", "RightUpLeg"]:
-		torso[nm] = true
-	var legs := {}
-	for nm in ["Hips", "Spine", "Spine1", "LeftUpLeg", "RightUpLeg", "LeftLeg", "RightLeg"]:
-		legs[nm] = true
 	# calças primeiro: a camiseta mede nelas o raio das coxas que a empurram (tools/pano_rig.gd)
 	var keys := data.keys()
 	keys.sort_custom(func(x, y): return String(x).begins_with("calca") and not String(y).begins_with("calca"))
 	RIG.CALCA_V = PackedVector3Array()
+	# o cós mais alto das calças desta rodada: a barra da camiseta passa por cima da calça abaixo dele (tools/pano_rig.gd)
+	RIG.COS = OF.waist(kind)
+	for key in keys:
+		if String(key).begins_with("calca_"):
+			RIG.COS = maxf(RIG.COS, float(OF.corte_cal(String(key).substr(6)).cos))
 	for key in keys:
 		var parts: PackedStringArray = String(key).split("_")
-		var fn: Callable
-		if parts[0] == "camiseta":
-			fn = OF._shirt_fn.bind(torso, float(parts[1]), parts.size() > 2 and parts[2] == "recorte", kind)
-		else:
-			fn = OF._pants_fn.bind(legs, float(parts[1]), float(parts[2]), parts[3] == "1", kind)
+		var grava := so.is_empty() or so.has(String(key))
+		if not grava and parts[0] != "calca":
+			continue
+		# o corte pelo nome da peça (manga, barra, decote, cós...): o mesmo do jogo quando falta a malha pronta
+		var fn: Callable = OF.corte_fn(String(key), kind)
 		var pano := []
 		var masks := []
 		var src: Mesh = body.get_meta("malha_orig", body.mesh)
@@ -78,6 +86,8 @@ func _init() -> void:
 		var m: ArrayMesh = OF._cut_mesh(body, fn, pano)
 		if parts[0] == "calca":
 			RIG.CALCA_V.append_array(m.surface_get_arrays(0)[Mesh.ARRAY_VERTEX])
+		if not grava:
+			continue
 		m.set_meta("pele_dentro", masks)
 		var nvs := []
 		for si in src.get_surface_count():

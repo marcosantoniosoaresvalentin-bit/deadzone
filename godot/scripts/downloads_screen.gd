@@ -9,6 +9,7 @@ extends CanvasLayer
 const Baixar = preload("res://scripts/baixar.gd")
 const Conteudo = preload("res://scripts/conteudo.gd")
 const Nuvem = preload("res://scripts/nuvem.gd")
+const Outfit = preload("res://scripts/outfit.gd")
 const YEL := Color(1.0, 0.79, 0.2)
 const INK := Color("1a1405")
 const GREEN := Color(0.4, 0.86, 0.48)
@@ -105,7 +106,7 @@ func _build() -> void:
 	_titulo(Vector2(x, top), "PACOTES DE SKINS", "box")
 	var gs := []
 	for g in Conteudo.GRUPOS:
-		if String(g[0]) != "mapa" and not Conteudo.do_grupo(String(g[0])).is_empty():
+		if String(g[0]) != "mapa" and not _do_grupo(String(g[0])).is_empty():
 			gs.append(g)
 	var avail := _vs.y - (top + 46.0) - 104.0
 	var ph := clampf((avail - 12.0 * maxf(0.0, gs.size() - 1)) / maxf(1.0, gs.size()), 120.0, 170.0)
@@ -160,7 +161,7 @@ func _mapa(id: String, pos: Vector2, sz: Vector2) -> void:
 ## cartão de um pacote (armas, roupas ou veículos): fotos das skins (as que faltam primeiro) com a nuvem por cima
 func _pacote(g: Array, pos: Vector2, sz: Vector2) -> void:
 	var gid := String(g[0])
-	var ids := Conteudo.do_grupo(gid)
+	var ids := _do_grupo(gid)
 	var p := _caixa(pos, sz)
 	DZUI.icon(p, String(g[2]), Vector2(16, 16), 34, YEL)
 	var vx := clampf(sz.x * 0.38, 240.0, 330.0)        # onde começa a vitrine
@@ -229,6 +230,15 @@ func _estado_txt(ids: Array) -> String:
 		return "BAIXANDO" if na_fila else ""
 	return ("%d de %d baixadas" % [feitos, ids.size()]) if feitos > 0 or na_fila else ""
 
+## os pacotes de um grupo que interessam a este jogador: roupa só a que serve no personagem escolhido
+## (BAIXAR TUDO não baixa as roupas do outro corpo; se ele trocar de personagem, a nuvem aparece na peça)
+func _do_grupo(gid: String) -> Array:
+	var out := []
+	for id in Conteudo.do_grupo(gid):
+		if gid != "roupa" or Outfit.serve(String(id).trim_prefix("roupa:")):
+			out.append(id)
+	return out
+
 ## tudo o que ainda falta (o mapa primeiro: é o que deixa jogar)
 func _falta_tudo() -> Array:
 	var out := []
@@ -238,7 +248,7 @@ func _falta_tudo() -> Array:
 	for g in Conteudo.GRUPOS:
 		if String(g[0]) == "mapa":
 			continue
-		for id in Conteudo.do_grupo(String(g[0])):
+		for id in _do_grupo(String(g[0])):
 			if Nuvem.falta([id]):
 				out.append(String(id))
 	return out

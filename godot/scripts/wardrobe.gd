@@ -193,7 +193,8 @@ func _draw_left(anim := false) -> void:
 		for i in subs.size():
 			var S: Array = subs[i]
 			var s := String(S[0])
-			var p := _sub_row(Vector2(14, y), Vector2(LEFT_W - 28, small), String(S[1]), String(S[2]), tem and sub == s, func(): show_cat(s))
+			var nome := "BLUSAS" if s == "cima" and DZChar.mine() == "f" else String(S[1])   # as peças de cima dela são blusas
+			var p := _sub_row(Vector2(14, y), Vector2(LEFT_W - 28, small), nome, String(S[2]), tem and sub == s, func(): show_cat(s))
 			if anim:
 				p.modulate.a = 0.0
 				p.position.y = y - 10.0

@@ -20,7 +20,11 @@ const NU := "-"
 ## masculino. Camisa, calça, conjunto e calçado de um não vestem no outro (serve()); acessórios e mochilas servem nos dois.
 ## Parâmetros do pano: cor (linear), fr/br (área da estampa na frente/costas: centro x, topo z, tamanho em cm), faixa, sleeve, brilho,
 ## padrao + pesc (estampa corrida na camiseta inteira, repete a cada pesc cm; "cor" = a média dela, para o lado de dentro),
-## manga (mangas de outra cor), recorte (true: arco no meio da barra de trás; sem ele a barra é reta).
+## manga (mangas de outra cor), recorte (true: arco no meio da barra de trás; sem ele a barra é reta), cintila (paetê, 0..1),
+## cetim (brilho de cetim, 0..1), costura (padrão corrido no tronco: 1 = frente e costas enroladas no corpo com a emenda
+## na lateral, sem o desenho em dobro nas quinas; sem = as projeções misturadas de sempre).
+## "corte" (peças da personagem feminina) = sufixo da malha pronta (camiseta_<corte>.res, ver corte_cam): manga, barra,
+## decote e ajuste saem dele (no lugar de sleeve e recorte); sem "corte" fica a malha de sempre (manga e recorte)
 const SHIRTS := {
 	# roupa de iniciante (BASE_SHIRT): não sai do corpo; sem outra camiseta fica esta
 	"camiseta_basica": {"name": "Camiseta Básica", "desc": "Roupa de iniciante: camiseta lisa de algodão. Fica no corpo sempre que você não usa outra camiseta",
@@ -98,6 +102,95 @@ const SHIRTS := {
 		"print": "res://assets/outfit/arte_rua_estampa.png", "fr": Vector3(0.0, 152.0, 60.0), "br": Vector3(0.0, 153.0, 56.0)},
 	"supernova_top": {"name": "Supernova", "desc": "", "rar": "lendario", "set": "conjunto_supernova", "sleeve": 51.0,
 		"shader": "res://assets/outfit/supernova.gdshader"},
+	# personagem feminina (malhas em assets/outfit/malhas_f, corte = sufixo da malha pronta: camiseta_<corte>.res)
+	"cropped_morangos_f": {"name": "Cropped Morangos",
+		"desc": "Cropped justinho de manga curta, rosa-claro com morangos vermelhos espalhados e florzinhas brancas",
+		"padrao": "res://assets/outfit/cropped_morangos_f_padrao.png", "pesc": 37.699, "cor": Color(0.7004, 0.5478, 0.5766), "costura": 1.0, "rar": "comum",
+		"price": 750, "g": "f", "corte": "19_b118_j"},
+	"cropped_canelado_lilas_f": {"name": "Cropped Canelado Lilás", "desc": "Cropped de manga comprida em tricô canelado lilás, justinho no corpo",
+		"padrao": "res://assets/outfit/cropped_canelado_lilas_f_padrao.png", "pesc": 18.85, "cor": Color(0.534, 0.4379, 0.6301), "costura": 1.0,
+		"rar": "comum", "price": 800, "g": "f", "corte": "50_b120_j"},
+	"cropped_vichy_cereja_f": {"name": "Cropped Vichy Cereja", "desc": "Cropped regata de decote redondo em xadrez vichy vermelho-cereja e branco",
+		"padrao": "res://assets/outfit/cropped_vichy_cereja_f_padrao.png", "pesc": 43.2, "cor": Color(0.6343, 0.3963, 0.4274), "costura": 1.0,
+		"rar": "comum", "price": 750, "g": "f", "corte": "0_b118_gu145_j"},
+	"blusa_esportiva_turquesa_f": {"name": "Blusa Esportiva Turquesa",
+		"desc": "Blusa esportiva justa turquesa de tecido furadinho com recortes laterais brancos",
+		"padrao": "res://assets/outfit/blusa_esportiva_turquesa_f_padrao.png", "pesc": 150.0, "cor": Color(0.0045, 0.3027, 0.2637),
+		"print": "res://assets/outfit/blusa_esportiva_turquesa_f_estampa.png", "fr": Vector3(0.0, 157.0, 66.0), "br": Vector3(0.0, 157.0, 66.0),
+		"rar": "comum", "price": 700, "g": "f", "corte": "9_gu140_j"},
+	"regata_listras_coral_f": {"name": "Regata Listras Coral", "desc": "Regata de decote redondo com listrinhas finas coral e creme",
+		"cor": Color(0.7141, 0.6951, 0.6492), "listras": Color(0.6924, 0.3517, 0.2976, 0.75), "rar": "comum", "price": 700, "g": "f", "corte": "0_gu143"},
+	"regata_folhagem_f": {"name": "Regata Folhagem Tropical",
+		"desc": "Regata soltinha de decote V com folhas grandes de costela-de-adão e bananeira em verde sobre creme",
+		"padrao": "res://assets/outfit/regata_folhagem_f_padrao.png", "pesc": 52.0, "cor": Color(0.389, 0.5121, 0.4086), "costura": 1.0, "rar": "comum",
+		"price": 800, "g": "f", "corte": "0_b90_gv139_x"},
+	"baby_look_borboletas_f": {"name": "Baby Look Borboletas",
+		"desc": "Baby look preta justinha com borboletas neon rosa, azul e amarelo voando no peito e nas costas",
+		"print": "res://assets/outfit/baby_look_borboletas_f_estampa.png", "fr": Vector3(0.0, 152.0, 30.0), "br": Vector3(0.0, 152.0, 38.0),
+		"cor": Color(0.03, 0.03, 0.034), "rar": "comum", "price": 850, "g": "f", "corte": "15_b98_j"},
+	"camiseta_fases_lua_f": {"name": "Camiseta Fases da Lua",
+		"desc": "Camiseta oversized preta com as fases da lua prateadas na frente e um céu estrelado nas costas",
+		"print": "res://assets/outfit/camiseta_fases_lua_f_estampa.png", "fr": Vector3(0.0, 152.0, 30.0), "br": Vector3(0.0, 152.0, 34.0),
+		"cor": Color(0.03, 0.03, 0.034), "rar": "comum", "price": 850, "g": "f", "corte": "28_b86_x"},
+	"blusa_poa_marinho_f": {"name": "Blusa Poá Marinho", "desc": "Blusa de decote V e manga três-quartos azul-marinho com bolinhas brancas",
+		"padrao": "res://assets/outfit/blusa_poa_marinho_f_padrao.png", "pesc": 12.5664, "cor": Color(0.1124, 0.122, 0.1688), "costura": 1.0, "rar": "comum",
+		"price": 800, "g": "f", "corte": "40_gv141"},
+	"blusa_trico_creme_f": {"name": "Blusa Gola Alta Tricô", "desc": "Blusa de gola alta em tricô trançado cor de creme, quentinha e justa no corpo",
+		"padrao": "res://assets/outfit/blusa_trico_creme_f_padrao.png", "pesc": 18.8496, "cor": Color(0.3968, 0.3538, 0.2738), "costura": 1.0,
+		"rar": "comum", "price": 900, "g": "f", "corte": "50_ga5_j"},
+	"blusa_hibisco_f": {"name": "Blusa Hibisco", "desc": "Blusa de decote quadrado com hibiscos vermelhos e folhas verdes sobre fundo creme",
+		"padrao": "res://assets/outfit/blusa_hibisco_f_padrao.png", "pesc": 37.6991, "cor": Color(0.3673, 0.2713, 0.2099), "costura": 1.0, "rar": "comum",
+		"price": 750, "g": "f", "corte": "19_gq141"},
+	"bata_bordada_f": {"name": "Bata Bordada", "desc": "Bata branca de manga três-quartos com bordado colorido de flores em volta do decote",
+		"print": "res://assets/outfit/bata_bordada_f_estampa.png", "fr": Vector3(0.0, 157.0, 30.0), "br": Vector3(0.0, 157.0, 30.0),
+		"cor": Color(0.9047, 0.8879, 0.8388), "rar": "comum", "price": 900, "g": "f", "corte": "40_gu143"},
+	"blusa_joaninhas_f": {"name": "Blusa Joaninhas", "desc": "Blusinha de manguinha verde-menta com joaninhas e trevos espalhados",
+		"padrao": "res://assets/outfit/blusa_joaninhas_f_padrao.png", "pesc": 37.699, "cor": Color(0.4807, 0.624, 0.5528), "costura": 1.0, "rar": "comum",
+		"price": 700, "g": "f", "corte": "7_b100"},
+	"tunica_ondas_retro_f": {"name": "Túnica Ondas Retrô", "desc": "Túnica longa e soltinha com ondas e sol em laranja, mostarda e azul no estilo retrô",
+		"padrao": "res://assets/outfit/tunica_ondas_retro_f_padrao.png", "pesc": 37.6991, "cor": Color(0.3991, 0.2857, 0.2), "costura": 1.0, "rar": "comum",
+		"price": 800, "g": "f", "corte": "50_b84_gv141_x"},
+	"blusa_coracoes_pixel_f": {"name": "Blusa Corações Pixel", "desc": "Blusa soltinha branca com corações de pixel vermelhos, rosas e roxos",
+		"padrao": "res://assets/outfit/blusa_coracoes_pixel_f_padrao.png", "pesc": 37.6991, "cor": Color(0.4575, 0.3805, 0.4062), "costura": 1.0,
+		"rar": "comum", "price": 750, "g": "f", "corte": "19_b96_x"},
+	"blusa_margaridas_f": {"name": "Blusa Margaridas", "desc": "Blusa de meia manga amarelo-manteiga com margaridas brancas de miolo dourado",
+		"padrao": "res://assets/outfit/blusa_margaridas_f_padrao.png", "pesc": 18.8496, "cor": Color(0.5091, 0.4261, 0.2452), "costura": 1.0, "rar": "comum",
+		"price": 800, "g": "f", "corte": "28_gu146"},
+	"moletom_cropped_nuvem_f": {"name": "Moletom Cropped Nuvem", "desc": "Moletom cropped azul-céu com nuvens brancas fofinhas e punhos canelados",
+		"padrao": "res://assets/outfit/moletom_cropped_nuvem_f_padrao.png", "pesc": 96.0, "cor": Color(0.2012, 0.4107, 0.7688), "rar": "comum", "price": 850,
+		"g": "f", "corte": "50_b116_x"},
+	"blusa_cetim_vinho_f": {"name": "Blusa Cetim Vinho", "desc": "Blusa de cetim vinho com brilho suave, decote V profundo e bordado dourado nas costas",
+		"cor": Color(0.305, 0.0091, 0.0395), "print": "res://assets/outfit/blusa_cetim_vinho_f_estampa.png", "fr": Vector3(0.0, 152.0, 17.0),
+		"br": Vector3(0.0, 151.0, 42.0), "cetim": 0.8, "rar": "raro", "price": 1100, "g": "f", "corte": "40_b104_gv137"},
+	"cropped_paete_prata_f": {"name": "Cropped Paetê Prata", "desc": "Cropped de decote quadrado todo de paetês prateados que brilham a cada movimento",
+		"padrao": "res://assets/outfit/cropped_paete_prata_f_padrao.png", "pesc": 45.4545, "cor": Color(0.4853, 0.502, 0.5421), "cintila": 0.6,
+		"rar": "raro", "price": 1300, "g": "f", "corte": "19_b119_gq141"},
+	"top_tatico_esmeralda_f": {"name": "Top Tático Esmeralda",
+		"desc": "Top tático verde-esmeralda com tiras cruzadas, fivelas metálicas, emblema DZ no peito e mira nas costas",
+		"print": "res://assets/outfit/top_tatico_esmeralda_f_estampa.png", "fr": Vector3(0.0, 154.0, 30.0), "br": Vector3(0.0, 152.0, 30.0),
+		"cor": Color(0.0006, 0.1221, 0.0545), "brilho": 0.9, "padrao": "res://assets/outfit/top_tatico_esmeralda_f_padrao.png", "pesc": 6.4, "costura": 1.0,
+		"rar": "epico", "price": 1500, "g": "f", "corte": "0_b124_gu140_j"},
+	"regata_caveira_florida_f": {"name": "Regata Caveira Florida",
+		"desc": "Regata alongada preta com uma caveira cercada de rosas vermelhas no peito e DEADZONE nas costas",
+		"print": "res://assets/outfit/regata_caveira_florida_f_estampa.png", "fr": Vector3(0.0, 150.0, 30.0), "br": Vector3(0.0, 152.0, 32.0),
+		"cor": Color(0.03, 0.03, 0.034), "rar": "epico", "bp": "s1_cm_caveira", "g": "f", "corte": "0_b88_gv142"},
+	"blusa_aurora_boreal_f": {"name": "Blusa Aurora Boreal",
+		"desc": "Lendária: noite estrelada onde faixas de aurora verde, azul e rosa dançam pelo pano e estrelinhas piscam",
+		"shader": "res://assets/outfit/aurora.gdshader", "cor": Color(0.012, 0.022, 0.075), "rar": "lendario", "dz": 800, "g": "f",
+		"corte": "19_b113_gv140_x"},
+	# personagem feminina: partes de cima dos conjuntos
+	"macaquinho_jeans_top_f": {"name": "Macaquinho Jeans", "desc": "", "rar": "comum", "set": "conjunto_macaquinho_jeans_f",
+		"print": "res://assets/outfit/macaquinho_jeans_top_f_estampa.png", "fr": Vector3(0.0, 146.0, 40.0), "br": Vector3(0.0, 146.0, 40.0),
+		"padrao": "res://assets/outfit/tecido_conjunto_macaquinho_jeans_f.png", "pesc": 108.0, "cor": Color(0.1887, 0.2839, 0.4785), "costura": 1.0,
+		"g": "f", "corte": "7_b112_gq141"},
+	"macacao_noite_top_f": {"name": "Macacão Noite Dourada", "desc": "", "rar": "raro", "set": "conjunto_macacao_noite_f",
+		"print": "res://assets/outfit/macacao_noite_top_f_estampa.png", "fr": Vector3(0.0, 146.0, 40.0), "br": Vector3(0.0, 146.0, 40.0),
+		"padrao": "res://assets/outfit/tecido_conjunto_macacao_noite_f.png", "pesc": 108.0, "cor": Color(0.0148, 0.0099, 0.0069), "cetim": 0.76,
+		# sem "costura": o cinto dourado do tecido (z 112-114,6) foi desenhado nas projeções de frente/costas e de lado (as
+		# mesmas da calça); enrolado no tronco ele só aparecia na frente e numa ponta da lateral, e nas costas sumia
+		"g": "f", "corte": "0_b112_gv141"},
+	"sereia_top_f": {"name": "Sereia Abissal", "desc": "", "rar": "lendario", "set": "conjunto_sereia_abissal_f",
+		"shader": "res://assets/outfit/sereia_top.gdshader", "cor": Color(0.006, 0.009, 0.03), "g": "f", "corte": "19_b82_gu143"},
 }
 ## conjuntos: uma peça só com parte de cima e de baixo; vestido, ocupa a camisa e a calça (não dá para separar)
 const SETS := {
@@ -108,6 +201,13 @@ const SETS := {
 	# Dead Pass da Temporada 1 (nível 195; quem pegou o antigo Vórtice Zero, que tinha o mesmo prêmio, já tem este) e na loja
 	"conjunto_supernova": {"name": "Conjunto Supernova", "desc": "Traje preto com uma estrela explodindo no peito: anéis de luz correm pelo corpo até os pés, filamentos levam a luz aos braços e às pernas e estrelinhas piscam no pano. Também no Dead Pass da Temporada 1 (nível 195)",
 		"rar": "lendario", "dz": 1500, "bp": "s1_cj_vortice", "top": "supernova_top", "bottom": "supernova_calca"},
+	# personagem feminina
+	"conjunto_macaquinho_jeans_f": {"name": "Macaquinho Jeans", "desc": "Macaquinho de jeans claro com decote quadrado, botões de metal na frente, cinto de tecido e barra dobrada",
+		"rar": "comum", "price": 1400, "g": "f", "top": "macaquinho_jeans_top_f", "bottom": "macaquinho_jeans_calca_f"},
+	"conjunto_macacao_noite_f": {"name": "Macacão Noite Dourada", "desc": "Macacão pantalona de cetim preto com decote V, cinto dourado e estrelinhas douradas bordadas que brilham",
+		"rar": "raro", "price": 2400, "g": "f", "top": "macacao_noite_top_f", "bottom": "macacao_noite_calca_f"},
+	"conjunto_sereia_abissal_f": {"name": "Conjunto Sereia Abissal", "desc": "Vestido-túnica de escamas que mudam de cor do azul ao violeta, com pontos de luz subindo como bolhas e ciclista por baixo. Também no Dead Pass da Temporada 1 (nível 195)",
+		"rar": "lendario", "dz": 1500, "bp": "s1_cj_vortice", "g": "f", "top": "sereia_top_f", "bottom": "sereia_calca_f"},
 }
 ## calçados: modelo próprio feito em código (não sai da pele do pé): "mesh" = as duas botas já com os ossos do pé e
 ## da canela (tools/build_coturno.gd), "tex" = começo do nome das texturas (_cor, _relevo, _orm)
@@ -145,6 +245,38 @@ const SHOES := {
 	"slide_com_meia": {"name": "Slide com Meia", "desc": "O estilo de quem não liga: slide vermelho de faixa acolchoada com friso branco e meia branca canelada com listras vermelha e azul-marinho",
 		"rar": "raro", "price": 1200, "mesh": "res://assets/outfit/slide_meia.res", "shader": "res://assets/outfit/coturno.gdshader",
 		"tex": "res://assets/outfit/slide_meia", "cano": "baixo"},
+
+	# personagem feminina: calçados feitos no pé dela
+	"botinha_caramelo_f": {"name": "Botinha Caramelo", "desc": "Botinha de camurça caramelo com elástico nas laterais, bico amendoado e salto bloco baixinho de madeira empilhada",
+		"rar": "comum", "price": 900, "g": "f", "mesh": "res://assets/outfit/botinha_salto_f.res", "shader": "res://assets/outfit/coturno.gdshader",
+		"tex": "res://assets/outfit/botinha_caramelo_f", "cano": "alto"},
+	"coturno_verniz_vinho_f": {"name": "Coturno Verniz Vinho", "desc": "Coturno de verniz vinho com sola tratorada alta, zíper lateral prateado, cadarço preto e a calça por dentro do cano",
+		"rar": "raro", "price": 1300, "g": "f", "mesh": "res://assets/outfit/coturno_plataforma_f.res", "shader": "res://assets/outfit/coturno.gdshader",
+		"tex": "res://assets/outfit/coturno_verniz_vinho_f", "cano": "alto"},
+	"bota_gelo_eterno_f": {"name": "Bota Gelo Eterno", "desc": "Lendária: coturno esculpido em gelo azul, com rachaduras que brilham, cristais cintilando e uma onda de luz gelada pela sola",
+		"rar": "lendario", "dz": 900, "g": "f", "mesh": "res://assets/outfit/coturno_plataforma_f.res", "shader": "res://assets/outfit/bota_gelo.gdshader",
+		"tex": "res://assets/outfit/bota_gelo_eterno_f", "cano": "alto"},
+	"tenis_casual_branco_f": {"name": "Tênis Casual Branco", "desc": "Tênis baixinho de couro branco em recortes costurados, sola de copo fina off-white, aba rosê no calcanhar, forro rosê e meia soquete branca",
+		"rar": "comum", "price": 900, "g": "f", "mesh": "res://assets/outfit/tenis_baixo_f.res", "shader": "res://assets/outfit/coturno.gdshader",
+		"tex": "res://assets/outfit/tenis_casual_branco_f", "cano": "baixo"},
+	"tenis_plataforma_rose_f": {"name": "Tênis Plataforma Rosê", "desc": "Tênis de sola plataforma alta e costurada, cabedal de camurça rosê com recortes creme em ondas, cadarço grosso creme e ilhoses ouro rosê",
+		"rar": "raro", "price": 1300, "g": "f", "mesh": "res://assets/outfit/tenis_plataforma_f.res", "shader": "res://assets/outfit/coturno.gdshader",
+		"tex": "res://assets/outfit/tenis_plataforma_rose_f", "cano": "baixo"},
+	"tenis_cano_alto_lavanda_f": {"name": "Tênis Cano Alto Lavanda", "desc": "Tênis de lona lavanda de cano alto, biqueira e faixa de borracha brancas, cadarço até em cima, gola acolchoada e a calça por dentro do cano",
+		"rar": "raro", "price": 1500, "g": "f", "mesh": "res://assets/outfit/tenis_alto_f.res", "shader": "res://assets/outfit/coturno.gdshader",
+		"tex": "res://assets/outfit/tenis_cano_alto_lavanda_f", "cano": "alto"},
+	"tenis_cristal_holografico_f": {"name": "Tênis Cristal Holográfico", "desc": "Lendária: tênis plataforma de cristal facetado que muda de cor com a luz, com reflexos de arco-íris correndo pela sola e brilhinhos piscando",
+		"rar": "lendario", "dz": 900, "g": "f", "mesh": "res://assets/outfit/tenis_plataforma_f.res", "shader": "res://assets/outfit/tenis_cristal.gdshader",
+		"tex": "res://assets/outfit/tenis_cristal_holografico_f", "cano": "baixo"},
+	"chinelo_fininho_f": {"name": "Chinelo Fininho", "desc": "Chinelo de dedo de sola fina e tiras delicadas cor de pérola, com uma florzinha no meio",
+		"rar": "comum", "price": 600, "g": "f", "mesh": "res://assets/outfit/chinelo_fino_f.res", "shader": "res://assets/outfit/coturno.gdshader",
+		"tex": "res://assets/outfit/chinelo_fininho_f", "cano": "baixo"},
+	"slide_nuvem_f": {"name": "Slide Nuvem", "desc": "Slide de tira larga e fofinha, acolchoada como nuvem, azul-bebê com sola branca macia",
+		"rar": "comum", "price": 800, "g": "f", "mesh": "res://assets/outfit/slide_nuvem_f.res", "shader": "res://assets/outfit/coturno.gdshader",
+		"tex": "res://assets/outfit/slide_nuvem_f", "cano": "baixo"},
+	"rasteirinha_trancada_f": {"name": "Rasteirinha Trançada", "desc": "Rasteirinha de tiras trançadas caramelo, tira no tornozelo e fivelinha dourada",
+		"rar": "raro", "price": 1200, "g": "f", "mesh": "res://assets/outfit/rasteirinha_f.res", "shader": "res://assets/outfit/coturno.gdshader",
+		"tex": "res://assets/outfit/rasteirinha_trancada_f", "cano": "baixo"},
 }
 ## calças: "bp" = só tem quem pegou no passe (fica em Game.profile.bp_items)
 ## skins de mochila (só a aparência; o nível da mochila continua vindo do jogo). Servem nos 3 níveis (uma vestida por vez);
@@ -325,7 +457,13 @@ const ACESS := {
 			"detalhe": {"cor": Color(0.62, 0.63, 0.66), "metal": 0.85, "rug": 0.28},
 			"tira": {"cor": Color(0.05, 0.05, 0.06), "malha_cm": 0.8, "pano": 1.0, "rug": 0.85}}},
 }
-## Parâmetros: tex (tecido), esc, sat, dark, joelho, cargo, cinto, vivo (cor + largura), punho, cuff (barra, cm), solta (folga embaixo)
+## Parâmetros: tex (tecido), esc, sat, dark, joelho, cargo, cinto (1 tático, 0 elástico com cordão, 2 cós de jeans com
+## pesponto e botão de metal), vivo (cor + largura), punho, cuff (barra, cm), solta (folga embaixo),
+## bolsos (bolsos da frente e braguilha), bolso_tras, cordao (cordão do cós de elástico) — 1 = tem (o padrão), 0 = sem —,
+## brilho (cetim, couro, veludo: 0..1), cintila (paetê, 0..1), cinto_cor (cinto fino: cor linear + largura em cm, Color ou
+## lista de 4; no lugar do tático), botoes (quantos botões de metal sobem pela braguilha), desfiado (barra desfiada, 0..1).
+## "corte" (peças da personagem feminina) = sufixo da malha pronta (calca_<corte>.res, ver corte_cal): barra, folga, cós e
+## modelo saem dele (no lugar de cuff e solta)
 const PANTS := {
 	# roupa de iniciante (BASE_PANTS): não sai do corpo; sem outra calça fica esta
 	"bermuda_basica": {"name": "Bermuda Básica", "desc": "Roupa de iniciante: bermuda lisa de sarja, cós de elástico com cordão. Fica no corpo sempre que você não usa outra calça",
@@ -380,6 +518,73 @@ const PANTS := {
 		"tex": "res://assets/outfit/tecido_arte_rua.png", "esc": 50.0, "sat": 1.0, "dark": 1.0, "joelho": 0.0, "cargo": 0.0},
 	"supernova_calca": {"name": "Supernova", "desc": "", "rar": "lendario", "set": "conjunto_supernova", "solta": 0.6,
 		"shader": "res://assets/outfit/supernova.gdshader"},
+	# personagem feminina (malhas em assets/outfit/malhas_f, corte = sufixo da malha pronta: calca_<corte>.res)
+	"legging_grafite_f": {"name": "Legging Esportiva Grafite",
+		"desc": "Legging grafite de academia com filete rosa-neon na lateral e cós alto de elástico",
+		"tex": "res://assets/outfit/tecido_legging_grafite_f.png", "esc": 20.0, "sat": 1.0, "dark": 1.0, "joelho": 0.0, "cargo": 0.0, "cinto": 0.0,
+		"cordao": 0.0, "bolsos": 0.0, "bolso_tras": 0.0, "vivo": Color(1.0, 0.0212, 0.3916, 0.6), "brilho": 0.2, "rar": "comum", "price": 700, "g": "f",
+		"corte": "9.5_1.00_0_j"},
+	"legging_lava_viva_f": {"name": "Legging Lava Viva", "desc": "Lendária: rocha negra rachada por onde a lava corre devagar, brilha e esfria em brasas",
+		"tex": "res://assets/outfit/tecido_legging_lava_viva_f.png", "esc": 40.0, "shader": "res://assets/outfit/lava.gdshader", "joelho": 0.0, "cargo": 0.0,
+		"cinto": 0.0, "bolsos": 0.0, "bolso_tras": 0.0, "cordao": 0.0, "rar": "lendario", "dz": 800, "g": "f", "corte": "9.5_1.00_0_w117_j"},
+	"corsario_oncinha_f": {"name": "Corsário Oncinha", "desc": "Legging corsário até o meio da canela com estampa de onça caramelo e preta",
+		"tex": "res://assets/outfit/tecido_corsario_oncinha_f.png", "esc": 36.0, "sat": 1.0, "dark": 1.0, "joelho": 0.0, "cargo": 0.0, "cinto": 0.0,
+		"cordao": 0.0, "bolsos": 0.0, "bolso_tras": 0.0, "brilho": 0.12, "rar": "comum", "price": 800, "g": "f", "corte": "32.0_1.00_0_w114_j"},
+	"ciclista_lilas_f": {"name": "Bermuda Ciclista Lilás", "desc": "Bermuda ciclista lilás justinha com filete branco na lateral",
+		"tex": "res://assets/outfit/tecido_ciclista_lilas_f.png", "esc": 20.0, "sat": 1.0, "dark": 1.0, "joelho": 0.0, "cargo": 0.0, "cinto": 0.0,
+		"cordao": 0.0, "bolsos": 0.0, "bolso_tras": 0.0, "vivo": Color(0.9216, 0.9216, 0.9216, 0.55), "brilho": 0.1, "rar": "comum", "price": 600, "g": "f",
+		"corte": "64.0_1.00_0_w114_j"},
+	"short_jeans_alto_f": {"name": "Short Jeans Cintura Alta", "desc": "Short de jeans médio de cintura alta com botões de metal e barra desfiada",
+		"tex": "res://assets/outfit/tecido_short_jeans_alto_f.png", "esc": 24.0, "sat": 1.0, "dark": 1.0, "joelho": 0.0, "cargo": 0.0, "cinto": 2.0,
+		"botoes": 4.0, "desfiado": 1.0, "rar": "comum", "price": 650, "g": "f", "corte": "78.0_1.00_0_w116"},
+	"short_floral_f": {"name": "Short Soltinho Floral", "desc": "Short soltinho azul-claro com florzinhas brancas e amarelas e cós de elástico",
+		"tex": "res://assets/outfit/tecido_short_floral_f.png", "esc": 20.0, "sat": 1.0, "dark": 1.0, "joelho": 0.0, "cargo": 0.0, "cinto": 0.0,
+		"cordao": 0.0, "bolsos": 0.0, "bolso_tras": 0.0, "rar": "comum", "price": 600, "g": "f", "corte": "74.0_1.00_0_f3"},
+	"short_sarja_caramelo_f": {"name": "Short Sarja Caramelo", "desc": "Short de sarja caramelo até o meio da coxa com cinto fino marrom",
+		"tex": "res://assets/outfit/tecido_short_sarja_caramelo_f.png", "esc": 24.0, "sat": 1.0, "dark": 1.0, "joelho": 0.0, "cargo": 0.0, "cinto": 1.0,
+		"cinto_cor": Color(0.16, 0.075, 0.03, 2.0), "rar": "comum", "price": 750, "g": "f", "corte": "70.0_1.00_0"},
+	"bermuda_tiedye_rosa_f": {"name": "Bermuda Tie-Dye Rosa", "desc": "Bermuda de moletom tie-dye rosa, lilás e azul com cós de elástico e cordão",
+		"tex": "res://assets/outfit/tecido_bermuda_tiedye_rosa_f.png", "esc": 44.0, "sat": 1.0, "dark": 1.0, "joelho": 0.0, "cargo": 0.0, "cinto": 0.0,
+		"cordao": 1.0, "bolsos": 0.0, "bolso_tras": 0.0, "rar": "comum", "price": 650, "g": "f", "corte": "58.0_1.00_0_w112"},
+	"pantalona_terracota_f": {"name": "Pantalona Terracota", "desc": "Pantalona de linho terracota de cintura alta, larguinha e fresca",
+		"tex": "res://assets/outfit/tecido_pantalona_terracota_f.png", "esc": 20.0, "sat": 1.0, "dark": 1.0, "joelho": 0.0, "cargo": 0.0, "cinto": 2.0,
+		"bolsos": 1.0, "bolso_tras": 0.0, "rar": "comum", "price": 850, "g": "f", "corte": "8.0_1.00_0_w117_l"},
+	"flare_jeans_escuro_f": {"name": "Calça Flare Jeans Escuro", "desc": "Calça flare de jeans escuro, justa até o joelho e abrindo até o pé",
+		"tex": "res://assets/outfit/tecido_flare_jeans_escuro_f.png", "esc": 20.0, "sat": 1.0, "dark": 1.0, "joelho": 0.0, "cargo": 0.0, "cinto": 2.0,
+		"bolsos": 1.0, "bolso_tras": 1.0, "rar": "comum", "price": 850, "g": "f", "corte": "8.0_1.00_0_w112_f8"},
+	"skinny_jeans_clara_f": {"name": "Calça Skinny Jeans Clara", "desc": "Calça skinny de jeans azul-claro desbotado de cintura baixa",
+		"tex": "res://assets/outfit/tecido_skinny_jeans_clara_f.png", "esc": 22.0, "sat": 1.0, "dark": 1.0, "joelho": 0.0, "cargo": 0.0, "cinto": 2.0,
+		"bolsos": 1.0, "bolso_tras": 1.0, "rar": "comum", "price": 800, "g": "f", "corte": "12.0_1.00_0_w106_j"},
+	"mom_xadrez_f": {"name": "Calça Mom Xadrez", "desc": "Calça mom de cintura alta em xadrez vermelho, verde e amarelo",
+		"tex": "res://assets/outfit/tecido_mom_xadrez_f.png", "esc": 17.0, "sat": 1.0, "dark": 1.0, "joelho": 0.0, "cargo": 0.0, "cinto": 2.0, "bolsos": 1.0,
+		"bolso_tras": 0.0, "rar": "comum", "price": 900, "g": "f", "corte": "13.0_1.00_0_w117"},
+	"cargo_camuflada_f": {"name": "Calça Cargo Camuflada", "desc": "Calça cargo camuflada de mata com bolsos laterais, cinto tático e punho na barra",
+		"tex": "res://assets/outfit/tecido_cargo_camuflada_f.png", "esc": 40.0, "sat": 1.0, "dark": 1.0, "joelho": 1.0, "cargo": 1.0, "cinto": 1.0,
+		"punho": 1.0, "bolsos": 1.0, "bolso_tras": 1.0, "rar": "epico", "bp": "s1_ca_exercito", "g": "f", "corte": "9.5_0.25_0_w106"},
+	"couro_ecologico_f": {"name": "Calça Couro Ecológico", "desc": "Calça de couro ecológico preta com brilho, cintura alta franzida e cinto fino",
+		"sat": 1.0, "dark": 1.0, "joelho": 0.0, "cargo": 0.0, "tex": "res://assets/outfit/tecido_couro_ecologico_f.png", "esc": 20.0, "cinto": 0.0,
+		"cordao": 0.0, "cinto_cor": Color(0.2, 0.075, 0.028, 1.6), "bolsos": 1.0, "bolso_tras": 0.0, "brilho": 0.9, "rar": "raro", "price": 1300, "g": "f",
+		"corte": "12.0_0.60_0_w118"},
+	"pescador_listrada_f": {"name": "Calça Pescador Listrada", "desc": "Calça pescador até a canela com listras marinhas azul e branco",
+		"tex": "res://assets/outfit/tecido_pescador_listrada_f.png", "esc": 14.4, "sat": 1.0, "dark": 1.0, "joelho": 0.0, "cargo": 0.0, "cinto": 2.0,
+		"bolsos": 1.0, "bolso_tras": 0.0, "rar": "comum", "price": 800, "g": "f", "corte": "35.0_1.00_0_w112"},
+	"short_paete_dourado_f": {"name": "Short Paetê Dourado", "desc": "Short de cintura baixa coberto de paetês dourados que cintilam", "sat": 1.0,
+		"dark": 1.0, "joelho": 0.0, "cargo": 0.0, "tex": "res://assets/outfit/tecido_short_paete_dourado_f.png", "esc": 14.55, "cinto": 2.0, "cordao": 0.0,
+		"bolsos": 0.0, "bolso_tras": 0.0, "cintila": 1.0, "rar": "raro", "price": 1200, "g": "f", "corte": "76.0_1.00_0_w106"},
+	"pantacourt_veludo_f": {"name": "Pantacourt Veludo Verde",
+		"desc": "Pantacourt de veludo verde-garrafa com brilho aveludado e barra larga no meio da canela", "sat": 1.0, "dark": 1.0, "joelho": 0.0,
+		"cargo": 0.0, "tex": "res://assets/outfit/tecido_pantacourt_veludo_f.png", "esc": 40.0, "cinto": 2.0, "bolsos": 1.0, "bolso_tras": 0.0,
+		"brilho": 0.45, "rar": "raro", "price": 1000, "g": "f", "corte": "26.0_1.00_0_w116_l"},
+	# personagem feminina: partes de baixo dos conjuntos
+	"macaquinho_jeans_calca_f": {"name": "Macaquinho Jeans", "desc": "", "rar": "comum", "set": "conjunto_macaquinho_jeans_f", "sat": 1.0, "dark": 1.0,
+		"joelho": 0.0, "cargo": 0.0, "tex": "res://assets/outfit/tecido_conjunto_macaquinho_jeans_f.png", "esc": 108.0, "cinto": 0.0, "cordao": 0.0,
+		"bolsos": 1.0, "bolso_tras": 1.0, "botoes": 5.0, "g": "f", "corte": "74.0_1.00_0_w117"},
+	"macacao_noite_calca_f": {"name": "Macacão Noite Dourada", "desc": "", "rar": "raro", "set": "conjunto_macacao_noite_f", "sat": 1.0, "dark": 1.0,
+		"joelho": 0.0, "cargo": 0.0, "tex": "res://assets/outfit/tecido_conjunto_macacao_noite_f.png", "esc": 108.0, "cinto": 0.0, "cordao": 0.0,
+		"bolsos": 0.0, "bolso_tras": 0.0, "brilho": 0.7, "g": "f", "corte": "8.0_1.00_0_w117_l"},
+	"sereia_calca_f": {"name": "Sereia Abissal", "desc": "", "rar": "lendario", "set": "conjunto_sereia_abissal_f",
+		"shader": "res://assets/outfit/sereia_calca.gdshader", "joelho": 0.0, "cargo": 0.0, "cinto": 0.0, "bolsos": 0.0, "bolso_tras": 0.0, "cordao": 0.0,
+		"tex": "res://assets/outfit/tecido_basico.png", "esc": 30.0, "g": "f", "corte": "64.0_1.00_0_w114_j"},
 }
 const WAIST := 110.0       # altura do cós da calça (cm, medidas de referência): cobre a cueca do personagem
 const CUFF := 9.5          # barra da calça (logo acima do tornozelo)
@@ -388,6 +593,72 @@ const SLEEVE := 19.0       # comprimento da manga a partir do ombro (cm)
 ## personagem feminina: o corpo dela é levado para as mesmas medidas de referência (osso por osso), então barra, gola,
 ## manga e barra da calça caem no mesmo lugar do corpo; o cós cobre a calcinha
 const WAIST_F := 110.0
+## calça com a barra acima disso (cm) é curta (short/bermuda: a barra abre um pouco); tools/make_roupas.py e
+## tools/pano_rig.gd usam o mesmo limite. As do masculino (9,5, 17, 52, 54) ficam do mesmo lado de sempre
+const CURTA := 45.0
+## regata (manga 0): o pano fica até |x| = CAVA_X no alto do ombro (cobre a alça do sutiã da personagem feminina) e abre
+## 0,3 cm por cm para baixo; debaixo do braço a cava desce até CAVA_Z
+const CAVA_X := 14.5
+const CAVA_Z := 140.5
+## o fundo de um decote nunca fica abaixo disso (cm): o bojo do sutiã dela começa logo embaixo
+const GOLA_MIN := 137.0
+## decotes do corte (corte_cam "gola"): o índice vai para o shader da camiseta (uniform gola.x)
+const GOLAS := ["", "v", "u", "q", "a"]
+## ossos de cada peça: a pele presa neles entra no corte, a dos outros fica de fora. Na camiseta as coxas entram também:
+## a barra é que corta (sem elas a camiseta descia em "V" no meio do quadril)
+const OSSOS_CAMISA := {"Hips": true, "Spine": true, "Spine1": true, "Spine2": true, "Neck": true, "LeftShoulder": true,
+	"RightShoulder": true, "LeftArm": true, "RightArm": true, "LeftUpLeg": true, "RightUpLeg": true}
+const OSSOS_CALCA := {"Hips": true, "Spine": true, "Spine1": true, "LeftUpLeg": true, "RightUpLeg": true, "LeftLeg": true,
+	"RightLeg": true}
+
+## Corte das peças da personagem feminina ("corte" no catálogo = sufixo da malha pronta; tools/make_roupas.py tem a mesma
+## conta em Python). Camisa: <manga>[_b<barra>][_g<v|u|q|a><n>][_j|_x]
+##   manga: cm a partir do ombro (0 = regata: cava no ombro); b: altura da barra (cm; sem = HEM; 112-124 cropped, 82-90
+##   túnica); g: decote em V, U (redondo) ou quadrado com o fundo em z = n, ou gola alta n cm acima da careca (sem = gola
+##   careca); j = justa, x = oversized. Também lê o "_recorte" das chaves do masculino
+static func corte_cam(s: String) -> Dictionary:
+	var p := s.split("_", false)
+	var c := {"slv": p[0].to_float() if p.size() > 0 else SLEEVE, "barra": HEM, "gola": "", "gola_n": 0.0, "ajuste": "",
+		"recorte": false}
+	for i in range(1, p.size()):
+		var k := p[i]
+		if k == "recorte":
+			c["recorte"] = true
+		elif k == "j" or k == "x":
+			c["ajuste"] = k
+		elif k.begins_with("b") and k.length() > 1:
+			c["barra"] = k.substr(1).to_float()
+		elif k.begins_with("g") and k.length() > 2:
+			c["gola"] = k.substr(1, 1)
+			c["gola_n"] = k.substr(2).to_float()
+	return c
+
+## Calça: <barra %.1f>_<solta %.2f>_<dentro 0|1>[_w<cós>][_j|_l][_f<flare>]
+##   barra, folga embaixo e por dentro do cano como sempre; w: altura do cós (cm; sem = WAIST_F; mínimo 106 por causa da
+##   calcinha); j = legging/skinny (justa do cós ao tornozelo), l = pantalona (larga do quadril para baixo); f: flare (abre n
+##   cm do joelho para baixo)
+static func corte_cal(s: String) -> Dictionary:
+	var p := s.split("_", false)
+	var c := {"cuff": p[0].to_float() if p.size() > 0 else CUFF, "solta": p[1].to_float() if p.size() > 1 else 1.0,
+		"dentro": p.size() > 2 and p[2] == "1", "cos": WAIST_F, "tipo": "", "flare": 0.0}
+	for i in range(3, p.size()):
+		var k := p[i]
+		if k == "j" or k == "l":
+			c["tipo"] = k
+		elif k.begins_with("w") and k.length() > 1:
+			c["cos"] = k.substr(1).to_float()
+		elif k.begins_with("f") and k.length() > 1:
+			c["flare"] = k.substr(1).to_float()
+	return c
+
+## função de corte de uma malha pronta pelo nome dela ("camiseta_<...>" ou "calca_<...>", sem ".res"): a mesma que
+## shirt_mesh/vestir_calca usam quando falta a malha pronta; tools/build_roupas.gd corta as malhas prontas com ela
+static func corte_fn(chave: String, ch := "m") -> Callable:
+	if chave.begins_with("camiseta_"):
+		var c := corte_cam(chave.substr(9))
+		return _shirt_fn.bind(OSSOS_CAMISA, float(c.slv), bool(c.recorte), ch, c)
+	var k := corte_cal(chave.substr(6))
+	return _pants_fn.bind(OSSOS_CALCA, float(k.cuff), float(k.solta), bool(k.dentro), ch, k)
 
 ## Medidas de referência (cm, posição de descanso): as roupas (cortes, estampas, bolsos, joelheiras) foram desenhadas nelas.
 ## O corpo do personagem é levado para essas medidas osso por osso (a junta no lugar da de referência e o osso na mesma
@@ -430,6 +701,36 @@ const PANO := preload("res://scripts/pano.gd")
 ## peça com arquivo próprio que o jogador ainda não baixou (scripts/baixar.gd): fica o visual padrão (sem a peça)
 const Baixar = preload("res://scripts/baixar.gd")
 const TS = preload("res://scripts/tempo_skin.gd")
+
+## arquivos que a peça pede (estampa, padrão, tecido, shader, malha do calçado): no jogo são sempre res:// e vêm pelo
+## load() de sempre; um caminho do disco (o kit de fotos testa peças com arquivos ainda fora do projeto) é lido do
+## arquivo, uma vez só
+static var _disco := {}           # caminho do disco -> textura ou shader
+
+static func _tex(path: String) -> Texture2D:
+	if path.begins_with("res://"):
+		return load(path)
+	if not _disco.has(path):
+		var img := Image.load_from_file(path)
+		var tx: Texture2D = null
+		if img != null:
+			img.generate_mipmaps()
+			tx = ImageTexture.create_from_image(img)
+		_disco[path] = tx
+	return _disco[path]
+
+static func _shader_de(path: String) -> Shader:
+	if path.begins_with("res://"):
+		return load(path)
+	if not _disco.has(path):
+		var sh := Shader.new()
+		sh.code = FileAccess.get_file_as_string(path)
+		_disco[path] = sh
+	return _disco[path]
+
+## malha pronta (.res/.tres): o load() aceita também caminho do disco
+static func _malha(path: String) -> Mesh:
+	return load(path) as Mesh
 
 ## roupa que é prêmio do passe só vale depois de coletada; a da loja, depois de comprada; a ganha por tempo no
 ## DZ ROYALE (scripts/dz_royale), enquanto o tempo não acabar (vencida, sai sozinha do corpo: equipped() volta ao padrão)
@@ -583,13 +884,18 @@ static func info(id: String) -> Dictionary:
 		return PANTS[id]
 	return SHIRTS.get(id, {})
 
-## roupa do passe pelo id do prêmio ("" se não for roupa)
-static func by_bp(bp_id: String) -> String:
+## roupa do passe pelo id do prêmio ("" se não for roupa). Com uma versão de cada personagem para o mesmo prêmio, a que
+## serve no personagem ch ("" = o escolhido no perfil); sem nenhuma que sirva, a primeira
+static func by_bp(bp_id: String, ch := "") -> String:
+	var primeira := ""
 	for D in [SETS, SHIRTS, PANTS, SHOES]:
 		for id in D:
 			if String((D[id] as Dictionary).get("bp", "")) == bp_id:
-				return String(id)
-	return ""
+				if serve(String(id), ch):
+					return String(id)
+				if primeira == "":
+					primeira = String(id)
+	return primeira
 
 ## o que está vestido em cada parte ("shirt", "pants", "shoes", "set"). Com um conjunto vestido, a camisa e a calça
 ## são as partes dele (assim a rede, o pódio e o espectador já mostram o conjunto sem nada a mais).
@@ -921,6 +1227,12 @@ static func _corpo(root: Node) -> MeshInstance3D:
 static func apply_pants(root: Node3D, id: String) -> void:
 	var ch := _kind(root)
 	id = _vai(id, PANTS, base("pants", ch), ch)
+	vestir_calca(root, id, PANTS.get(id, {}))
+
+## veste a calça descrita por it (uma peça de PANTS; o kit de fotos manda peças que ainda não estão no catálogo, com
+## caminhos do disco); it vazio = sem calça
+static func vestir_calca(root: Node3D, id: String, it: Dictionary) -> void:
+	var ch := _kind(root)
 	var body: MeshInstance3D = _body(root)
 	if body == null:
 		return
@@ -930,30 +1242,41 @@ static func apply_pants(root: Node3D, id: String) -> void:
 		old.queue_free()
 	PANO.tirar(root, "cal")
 	root.set_meta("calca", id if PANTS.has(id) else "")
-	if id == "" or not PANTS.has(id):
+	if it.is_empty():
 		_pele(body)
 		return
-	var it: Dictionary = PANTS[id]
-	var cuff := float(it.get("cuff", CUFF))
-	var solta := float(it.get("solta", 1.0))
+	# corte da personagem feminina (barra, folga, cós e modelo saem dele); sem corte, cuff e solta do catálogo
+	var cc := corte_cal(String(it.corte)) if it.has("corte") else {}
+	var cuff := float(cc.cuff) if it.has("corte") else float(it.get("cuff", CUFF))
+	var solta := float(cc.solta) if it.has("corte") else float(it.get("solta", 1.0))
 	# com bota (cano alto) a calça comprida entra no cano (a bermuda fica como está); com tênis de cano baixo e chinelo
 	# ela fica por fora, como sempre
-	var dentro := _calca_dentro(String(root.get_meta("calcado", ""))) and cuff < 30.0
+	var dentro := _dentro_do_cano(root) and cuff < 30.0
 	if dentro:
 		cuff = 17.0
 	var key := "%.1f|%.2f|%d" % [cuff, solta, int(dentro)]
+	var suf := "%.1f_%.2f_%d" % [cuff, solta, int(dentro)]       # malha pronta: calca_<suf>.res
+	if it.has("corte"):
+		# o corte da peça; por dentro do cano, barra 17 e dentro 1 com o resto do corte igual (9.5_1.00_0_w117_j ->
+		# 17.0_1.00_1_w117_j)
+		var tk := String(it.corte).split("_")
+		if dentro and tk.size() >= 3:
+			tk[0] = "17.0"
+			tk[2] = "1"
+		suf = "_".join(tk)
+		key = suf
+		cc = corte_cal(suf)
 	if ch != "m":
 		key = ch + "|" + key            # cada personagem tem as suas malhas (feitas no corpo dele)
-	var pronta := "%s/calca_%.1f_%.2f_%d.res" % [malhas(ch), cuff, solta, int(dentro)]
+	var pronta := "%s/calca_%s.res" % [malhas(ch), suf]
 	if not _pants_mesh.has(key) and ResourceLoader.exists(pronta):
 		_pants_mesh[key] = load(pronta)
 	if not _pants_mesh.has(key):
-		var legs := {}
-		for nm in ["Hips", "Spine", "Spine1", "LeftUpLeg", "RightUpLeg", "LeftLeg", "RightLeg"]:
-			legs[nm] = true
-		_pants_mesh[key] = _cut_mesh(body, _pants_fn.bind(legs, cuff, solta, dentro, ch))
+		_pants_mesh[key] = _cut_mesh(body, _pants_fn.bind(OSSOS_CALCA, cuff, solta, dentro, ch, cc))
+	var cos := float(cc.cos) if it.has("corte") else waist(ch)
 	var mi := MeshInstance3D.new()
 	mi.name = "Calca"
+	mi.set_meta("cos", cos)             # _sob: a barra da camiseta fica abaixo do cós?
 	mi.mesh = _pants_mesh[key]
 	mi.skin = body.skin
 	body.get_parent().add_child(mi)
@@ -961,15 +1284,26 @@ static func apply_pants(root: Node3D, id: String) -> void:
 	var mat := ShaderMaterial.new()
 	if _pants_shader == null:
 		_pants_shader = load("res://assets/outfit/calca.gdshader")
-	mat.shader = load(String(it.shader)) if it.has("shader") else _pants_shader
+	mat.shader = _shader_de(String(it.shader)) if it.has("shader") else _pants_shader
 	mat.set_shader_parameter("parte", 1.0)
-	mat.set_shader_parameter("camo", load(String(it.get("tex", "res://assets/outfit/camuflado.png"))))
+	mat.set_shader_parameter("camo", _tex(String(it.get("tex", "res://assets/outfit/camuflado.png"))))
 	mat.set_shader_parameter("malha", load("res://assets/outfit/malha.png"))
 	mat.set_shader_parameter("cuff", cuff)
-	mat.set_shader_parameter("waist", waist(ch))
-	for k in ["esc", "sat", "dark", "joelho", "cargo", "cinto", "punho"]:
+	mat.set_shader_parameter("waist", cos)
+	if ch == "f":
+		mat.set_shader_parameter("acabamento", 1.0)     # borda do cós sem degrau, vivo só do lado de fora
+	for k in ["esc", "sat", "dark", "joelho", "cargo", "cinto", "punho", "bolsos", "bolso_tras", "cordao", "brilho", "cintila",
+			"botoes", "desfiado"]:
 		if it.has(k):
 			mat.set_shader_parameter(k, float(it[k]))
+	if it.has("cinto_cor"):
+		# cinto fino: cor linear + largura (cm) no 4º número (Color ou lista de 4)
+		var cc4 = it.cinto_cor
+		if cc4 is Array:
+			cc4 = Vector4(float(cc4[0]), float(cc4[1]), float(cc4[2]), float(cc4[3]))
+		elif cc4 is Color:
+			cc4 = Vector4(cc4.r, cc4.g, cc4.b, cc4.a)
+		mat.set_shader_parameter("cinto_cor", cc4)
 	if it.has("vivo"):
 		var v: Color = it.vivo
 		mat.set_shader_parameter("vivo", Vector4(v.r, v.g, v.b, v.a))
@@ -978,14 +1312,19 @@ static func apply_pants(root: Node3D, id: String) -> void:
 	_sob(body)
 	_pele(body)
 
-## calça por baixo da camiseta: perde dela na profundidade da barra para cima ("sob" em calca.gdshader e
-## supernova.gdshader); sem camiseta fica como é
+## calça por baixo da camiseta: perde dela na profundidade da barra da camiseta para cima ("sob" e "sob_z" em
+## calca.gdshader, calca_aquarela.gdshader e supernova.gdshader); sem camiseta, ou com a barra dela acima do cós (cropped:
+## nada cobre o cós e a pele da barriga aparecia por ele), fica como é
 static func _sob(body: MeshInstance3D) -> void:
 	var cal := body.get_parent().get_node_or_null("Calca") as MeshInstance3D
 	if cal == null or not (cal.material_override is ShaderMaterial):
 		return
 	var cam := body.get_parent().get_node_or_null("Camiseta")
-	(cal.material_override as ShaderMaterial).set_shader_parameter("sob", 1.0 if cam != null else 0.0)
+	var bz := float(cam.get_meta("barra", HEM)) if cam != null else HEM
+	var sob := cam != null and bz < float(cal.get_meta("cos", WAIST)) + 1.0
+	var m := cal.material_override as ShaderMaterial
+	m.set_shader_parameter("sob", 1.0 if sob else 0.0)
+	m.set_shader_parameter("sob_z", bz)
 
 ## pasta das malhas prontas de cada personagem
 static func malhas(ch := "m") -> String:
@@ -996,15 +1335,23 @@ static func waist(ch := "m") -> float:
 	return WAIST_F if ch == "f" else WAIST
 
 ## calça: do cós (WAIST) até a barra (CUFF); fica mais solta da coxa para baixo e abre um pouco na barra
-static func _pants_fn(p: Vector3, bname: String, legs: Dictionary, cuff := CUFF, solta := 1.0, dentro := false, ch := "m") -> PackedFloat32Array:
+## c: corte da personagem feminina (corte_cal: cós, legging/skinny, pantalona, flare); vazio = o de sempre
+static func _pants_fn(p: Vector3, bname: String, legs: Dictionary, cuff := CUFF, solta := 1.0, dentro := false, ch := "m", c := {}) -> PackedFloat32Array:
 	if not legs.has(bname):
 		return PackedFloat32Array()
 	# o cós sobe um pouco atrás (cobre a cueca nas costas)
-	var f := minf(waist(ch) + 2.5 * smoothstep(0.0, 8.0, p.y) - p.z, p.z - cuff)
+	var f := minf(float(c.get("cos", waist(ch))) + 2.5 * smoothstep(0.0, 8.0, p.y) - p.z, p.z - cuff)
 	# calça larga de combate: justa no cós, solta na coxa, mais ainda do joelho para baixo (jogger: fecha no tornozelo)
 	var off := 0.7 + 1.5 * smoothstep(96.0, 84.0, p.z) + 0.4 * solta * smoothstep(52.0, 44.0, p.z) + 0.9 * solta * smoothstep(32.0, cuff, p.z)
-	if cuff > 30.0:
+	if cuff > CURTA:
 		off += 0.5 * smoothstep(cuff + 10.0, cuff, p.z)      # short: a barra abre um pouco
+	var tipo := String(c.get("tipo", ""))
+	if tipo == "j":
+		off = 0.3                       # legging/skinny: rente do cós ao tornozelo
+	elif tipo == "l":
+		off += 2.5 * smoothstep(92.0, 60.0, p.z)              # pantalona: larga do quadril para baixo
+	if float(c.get("flare", 0.0)) > 0.0:
+		off += float(c.flare) * smoothstep(50.0, cuff, p.z)   # flare: abre do joelho até a barra
 	if dentro:
 		# por dentro do coturno: justa no cano e um pouco estufada logo acima do colarinho
 		off = lerpf(off + 0.6 * smoothstep(31.0, 24.0, p.z), 0.3, smoothstep(23.5, 20.5, p.z))
@@ -1018,6 +1365,11 @@ static func apply_shoes(root: Node3D, id: String) -> void:
 	# ainda não baixado, ou do outro personagem (o calçado é feito no pé de um corpo só: no outro furava a pele)
 	if not Baixar.roupa(id) or not serve(id, _kind(root)):
 		id = ""
+	vestir_calcado(root, id, SHOES.get(id, {}))
+
+## veste o calçado descrito por it (uma peça de SHOES; o kit de fotos manda peças que ainda não estão no catálogo, com
+## caminhos do disco); it vazio = sem calçado
+static func vestir_calcado(root: Node3D, id: String, it: Dictionary) -> void:
 	var body: MeshInstance3D = _body(root)
 	if body == null:
 		return
@@ -1026,10 +1378,11 @@ static func apply_shoes(root: Node3D, id: String) -> void:
 		if old:
 			old.get_parent().remove_child(old)
 			old.queue_free()
-	var on := id != "" and SHOES.has(id)
-	var was := _calca_dentro(String(root.get_meta("calcado", "")))
+	var on := not it.is_empty()
+	var was := _dentro_do_cano(root)
 	root.set_meta("calcado", id if on else "")
-	var m: ArrayMesh = load(String(SHOES[id].mesh)) if on else null
+	root.set_meta("calcado_cano", String(it.get("cano", "alto")) if on else "")
+	var m: Mesh = _malha(String(it.mesh)) if on else null
 	if on:
 		var mi := MeshInstance3D.new()
 		mi.name = "Calcado"
@@ -1037,31 +1390,32 @@ static func apply_shoes(root: Node3D, id: String) -> void:
 		mi.skin = body.skin
 		body.get_parent().add_child(mi)
 		mi.skeleton = mi.get_path_to(skel(body))
-		mi.material_override = _shoe_material(id)
-	if _calca_dentro(id if on else "") != was and String(root.get_meta("calca", "")) != "":
+		mi.material_override = _shoe_material(id, it)
+	if _dentro_do_cano(root) != was and String(root.get_meta("calca", "")) != "":
 		apply_pants(root, String(root.get_meta("calca")))
 	else:
 		_pele(body)
 
-## a calça comprida vai por dentro do cano deste calçado? (botas e tênis de cano alto: "cano" = "alto", o padrão)
-static func _calca_dentro(shoe: String) -> bool:
-	return shoe != "" and SHOES.has(shoe) and String((SHOES[shoe] as Dictionary).get("cano", "alto")) == "alto"
+## a calça comprida vai por dentro do cano do calçado vestido? (botas e tênis de cano alto: "cano" = "alto", o padrão)
+static func _dentro_do_cano(root: Node) -> bool:
+	return String(root.get_meta("calcado", "")) != "" and String(root.get_meta("calcado_cano", "alto")) == "alto"
 
-static func _shoe_material(id: String) -> Material:
-	if _shoe_mat.has(id):
-		return _shoe_mat[id]
-	var it: Dictionary = SHOES[id]
+static func _shoe_material(id: String, it: Dictionary) -> Material:
+	# o do catálogo fica guardado pelo id; peça de fora (kit de fotos) pelo conteúdo
+	var ck := id if SHOES.has(id) and SHOES[id] == it else "%s#%d" % [id, it.hash()]
+	if _shoe_mat.has(ck):
+		return _shoe_mat[ck]
 	var mat := ShaderMaterial.new()
-	mat.shader = load(String(it.shader))
+	mat.shader = _shader_de(String(it.shader))
 	var t := String(it.tex)
-	mat.set_shader_parameter("tex_cor", load(t + "_cor.png"))
-	mat.set_shader_parameter("tex_relevo", load(t + "_relevo.png"))
-	mat.set_shader_parameter("tex_orm", load(t + "_orm.png"))
+	mat.set_shader_parameter("tex_cor", _tex(t + "_cor.png"))
+	mat.set_shader_parameter("tex_relevo", _tex(t + "_relevo.png"))
+	mat.set_shader_parameter("tex_orm", _tex(t + "_orm.png"))
 	# lendários (coturno_lunar.gdshader e tenis_neon.gdshader): cor e força da luz; no tênis neon também a faixa e a onda
 	for k in ["cor_luz", "forca", "cor_faixa", "cor_onda", "forca_faixa", "forca_onda", "vel_onda"]:
 		if it.has(k):
 			mat.set_shader_parameter(k, it[k])
-	_shoe_mat[id] = mat
+	_shoe_mat[ck] = mat
 	return mat
 
 ## troca a malha do corpo pela mesma sem a pele que fica escondida dentro das peças vestidas (camiseta, calça e calçado:
@@ -1163,6 +1517,12 @@ static func _cut_feet(orig: ArrayMesh, masks: Array, ergue := []) -> ArrayMesh:
 static func apply(root: Node3D, id: String) -> void:
 	var ch := _kind(root)
 	id = _vai(id, SHIRTS, base("shirt", ch), ch)
+	vestir_camisa(root, id, SHIRTS.get(id, {}))
+
+## veste a camiseta descrita por it (uma peça de SHIRTS; o kit de fotos manda peças que ainda não estão no catálogo, com
+## caminhos do disco); it vazio = sem camiseta
+static func vestir_camisa(root: Node3D, id: String, it: Dictionary) -> void:
+	var ch := _kind(root)
 	var body: MeshInstance3D = _body(root)
 	if body == null:
 		return
@@ -1171,25 +1531,37 @@ static func apply(root: Node3D, id: String) -> void:
 		old.get_parent().remove_child(old)
 		old.queue_free()
 	PANO.tirar(root, "cam")
-	if id == "" or not SHIRTS.has(id):
+	if it.is_empty():
 		_sob(body)
 		_pele(body)
 		return
-	var it: Dictionary = SHIRTS[id]
+	# corte da personagem feminina (manga, barra, decote e ajuste saem dele); sem corte, manga e recorte do catálogo
+	var cc := corte_cam(String(it.corte)) if it.has("corte") else {}
+	var slv := float(cc.slv) if it.has("corte") else float(it.get("sleeve", SLEEVE))
 	var mi := MeshInstance3D.new()
 	mi.name = "Camiseta"
-	mi.mesh = shirt_mesh(body, float(it.get("sleeve", SLEEVE)), bool(it.get("recorte", false)), ch)
+	mi.set_meta("peca", id)
+	mi.set_meta("barra", float(cc.get("barra", HEM)))         # _sob: a barra fica abaixo do cós da calça?
+	mi.mesh = shirt_mesh(body, slv, bool(it.get("recorte", false)), ch, String(it.get("corte", "")))
 	mi.skin = body.skin
 	body.get_parent().add_child(mi)
 	mi.skeleton = mi.get_path_to(skel(body))
 	var mat := ShaderMaterial.new()
 	if _shader == null:
 		_shader = load("res://assets/outfit/camiseta.gdshader")
-	mat.shader = load(String(it.shader)) if it.has("shader") else _shader
+	mat.shader = _shader_de(String(it.shader)) if it.has("shader") else _shader
 	if it.has("print"):
-		mat.set_shader_parameter("estampa", load(String(it.print)))
+		mat.set_shader_parameter("estampa", _tex(String(it.print)))
 	mat.set_shader_parameter("malha", load("res://assets/outfit/malha.png"))
-	mat.set_shader_parameter("sleeve", float(it.get("sleeve", SLEEVE)))
+	mat.set_shader_parameter("sleeve", slv)
+	if it.has("corte"):
+		# barra, decote (tipo, fundo ou altura) e cava da regata (largura no alto do ombro, fundo debaixo do braço)
+		mat.set_shader_parameter("barra", float(cc.barra))
+		mat.set_shader_parameter("gola", Vector2(maxi(GOLAS.find(String(cc.gola)), 0), float(cc.gola_n)))
+		mat.set_shader_parameter("cava", Vector2(CAVA_X, CAVA_Z) if slv <= 0.0 else Vector2.ZERO)
+	for k in ["cintila", "cetim", "costura"]:
+		if it.has(k):
+			mat.set_shader_parameter(k, float(it[k]))
 	if it.has("cor"):
 		var c: Color = it.cor
 		mat.set_shader_parameter("cor", Vector3(c.r, c.g, c.b))
@@ -1203,7 +1575,7 @@ static func apply(root: Node3D, id: String) -> void:
 		var fx: Color = it.faixa
 		mat.set_shader_parameter("faixa", Vector4(fx.r, fx.g, fx.b, fx.a))
 	if it.has("padrao"):
-		mat.set_shader_parameter("padrao", load(String(it.padrao)))
+		mat.set_shader_parameter("padrao", _tex(String(it.padrao)))
 		mat.set_shader_parameter("pesc", float(it.get("pesc", 40.0)))
 	if it.has("manga"):
 		var mg: Color = it.manga
@@ -1222,8 +1594,9 @@ static func _body(root: Node) -> MeshInstance3D:
 
 ## malha da camiseta (feita uma vez e reaproveitada por todos os bonecos do mesmo personagem)
 ## recorte: com o arco no meio da barra de trás (só as camisetas com "recorte" no catálogo; as outras têm a barra reta)
-static func shirt_mesh(body: MeshInstance3D, sleeve := SLEEVE, recorte := false, ch := "m") -> ArrayMesh:
-	var key := "%d%s" % [int(sleeve), "_recorte" if recorte else ""]
+## corte (peças da personagem feminina): o sufixo da malha pronta (corte_cam), no lugar de manga e recorte
+static func shirt_mesh(body: MeshInstance3D, sleeve := SLEEVE, recorte := false, ch := "m", corte := "") -> ArrayMesh:
+	var key := corte if corte != "" else "%d%s" % [int(sleeve), "_recorte" if recorte else ""]
 	var ck := key if ch == "m" else ch + "|" + key       # cada personagem tem as suas (feitas no corpo dele)
 	if _mesh.has(ck):
 		return _mesh[ck]
@@ -1231,11 +1604,9 @@ static func shirt_mesh(body: MeshInstance3D, sleeve := SLEEVE, recorte := false,
 	if ResourceLoader.exists(pronta):
 		_mesh[ck] = load(pronta)
 		return _mesh[ck]
-	var torso := {}
-	# as coxas entram também: a barra (HEM) é que corta; sem elas a camiseta descia em "V" no meio do quadril
-	for nm in ["Hips", "Spine", "Spine1", "Spine2", "Neck", "LeftShoulder", "RightShoulder", "LeftArm", "RightArm", "LeftUpLeg", "RightUpLeg"]:
-		torso[nm] = true
-	_mesh[ck] = _cut_mesh(body, _shirt_fn.bind(torso, sleeve, recorte, ch))
+	# sem a malha pronta: corta aqui (sem caimento, sem esconder a pele e sem ossos de pano)
+	var fn := corte_fn("camiseta_" + corte, ch) if corte != "" else _shirt_fn.bind(OSSOS_CAMISA, sleeve, recorte, ch)
+	_mesh[ck] = _cut_mesh(body, fn)
 	return _mesh[ck]
 
 ## recorta a pele do boneco (as duas malhas: o peito de cima e o pescoço estão na da cabeça) com a função fn
@@ -1270,8 +1641,12 @@ static func _cut_mesh(body: MeshInstance3D, fn: Callable, pano: Array = []) -> A
 ## camiseta: [dentro (> 0), afastamento do corpo, balanço, posição na manga, quanto cai reto]; vazio = osso fora da camiseta
 ## quem: personagem (a malha pronta da feminina vem do caimento dela; aqui fica a mesma conta de cortes, nas medidas de
 ## referência)
-static func _shirt_fn(p: Vector3, bname: String, torso: Dictionary, slv := SLEEVE, recorte := false, quem := "m") -> PackedFloat32Array:
-	var is_arm := bname.ends_with("Arm") and (slv > 30.0 or not bname.ends_with("ForeArm"))
+## c: corte da personagem feminina (corte_cam: barra, decote, justa/oversized; manga 0 = regata); vazio = o de sempre
+static func _shirt_fn(p: Vector3, bname: String, torso: Dictionary, slv := SLEEVE, recorte := false, quem := "m", c := {}) -> PackedFloat32Array:
+	var sem := slv <= 0.0                # regata: só o osso do braço (o comecinho dele entra na cava)
+	# o antebraço entra quando a manga chega perto do cotovelo (a divisa dos pesos do braço e do antebraço fica entre 26 e
+	# 34 cm; sem ele a barra da manga de 28 saía serrilhada); as do masculino (19 e 51) ficam como sempre
+	var is_arm := bname.ends_with("Arm") and (slv > 22.0 or not bname.ends_with("ForeArm"))
 	# feminina, manga comprida: a mão também entra na conta do corte (o punho dela fica logo antes da mão; sem ela o
 	# corte entre o antebraço e a mão saía serrilhado). Só o corte: no caimento (tools/make_roupas.py) a mão fica de
 	# fora e não se mexe
@@ -1279,29 +1654,79 @@ static func _shirt_fn(p: Vector3, bname: String, torso: Dictionary, slv := SLEEV
 		is_arm = true
 	if not is_arm and not torso.has(bname):
 		return PackedFloat32Array()
+	var barra := float(c.get("barra", HEM))
 	var sgn := signf(p.x) if p.x != 0.0 else 1.0
 	# manga: distância ao longo do braço a partir do ombro
 	var t := (p - Vector3(19.0 * sgn, 1.0, 141.0)).dot(Vector3(21.0 * sgn, -1.0, -20.0).normalized())
 	var sleeve := is_arm or (absf(p.x) > 17.0 and p.z > 128.0)
-	# gola careca: mais baixa na frente, sobe rápido para os ombros
-	var collar := 150.2 + 0.085 * p.x * p.x - 2.6 * smoothstep(-2.0, -9.0, p.y)
-	var f := minf(p.z - HEM - (_hem_rego(p) if recorte else 0.0), collar - p.z)
+	var collar := _gola_z(p, c)
+	var f := minf(p.z - barra - (_hem_rego(p) if recorte else 0.0), collar - p.z)
 	var t2 := 0.0
-	if sleeve:
-		f = minf(f, slv - t)
+	if sem:
+		f = minf(f, _cava_f(p, t, bname.ends_with("Arm")))
+	elif sleeve:
+		# na manga a barra não corta: no cropped de manga comprida o braço desce abaixo dela e a manga parava antes, com a
+		# ponta aberta (tools/make_roupas.py usa a mesma regra)
+		f = minf(collar - p.z, slv - t) if t > 0.0 else minf(f, slv - t)
 		t2 = clampf(t / slv, 0.0, 1.0)
+	var manga := sleeve and t > 0.0 and not sem
 	var off: float
 	var sway: float
-	if sleeve and t > 0.0:
+	if manga:
 		off = 0.9 + (1.0 if slv < 30.0 else 0.35) * smoothstep(0.3, 1.0, t2)   # manga abre na ponta (a comprida, pouco)
 		sway = 0.45 * smoothstep(0.35, 1.0, t2)
 	else:
-		off = 0.85 + 1.5 * smoothstep(128.0, 100.0, p.z) + 0.9 * smoothstep(HEM + 9.0, HEM, p.z)
-		sway = smoothstep(126.0, HEM, p.z)
+		off = 0.85 + 1.5 * smoothstep(128.0, 100.0, p.z) + 0.9 * smoothstep(barra + 9.0, barra, p.z)
+		# o balanço cresce para a barra (no cropped, pelo menos nos 8 cm de cima dela)
+		sway = smoothstep(maxf(126.0, barra + 8.0), barra, p.z)
 		sway *= sway
 	# perto da barra o pano cai reto: não entra por baixo da barriga nem acompanha o volume da cueca
-	var cai := 0.0 if sleeve and t > 0.0 else smoothstep(HEM + 18.0, HEM + 6.0, p.z)
+	var cai := 0.0 if manga else smoothstep(barra + 18.0, barra + 6.0, p.z)
+	var aj := String(c.get("ajuste", ""))
+	if aj == "j":
+		# justa: rente ao corpo, sem cair reto e balançando menos
+		off = 0.5 + 0.3 * (off - 0.85)
+		cai = 0.0
+		sway *= 0.5
+	elif aj == "x":
+		off = off * 1.5 + 0.3           # oversized: mais solta
 	return PackedFloat32Array([f, off, sway, t2, cai])
+
+## altura da gola (cm, medidas de referência) no ponto p. Careca (a de sempre): mais baixa na frente, sobe rápido para os
+## ombros. Decote (c.gola "v", "u" redondo, "q" quadrado; só na frente, dentro de |x| < 7,5, porque a alça do sutiã da
+## personagem feminina fica em |x| 8..14 no alto do ombro) com o fundo em c.gola_n (nunca abaixo de GOLA_MIN); "a" = gola
+## alta, c.gola_n cm acima da careca. assets/outfit/camiseta.gdshader desenha a gola canelada com a mesma conta
+static func _gola_z(p: Vector3, c := {}) -> float:
+	var crew := 150.2 + 0.085 * p.x * p.x - 2.6 * smoothstep(-2.0, -9.0, p.y)
+	var g := String(c.get("gola", ""))
+	if g == "":
+		return crew
+	var n := float(c.get("gola_n", 0.0))
+	if g == "a":
+		return crew + n
+	var z0 := maxf(n, GOLA_MIN)
+	var ax := absf(p.x)
+	var linha := crew
+	if g == "v":
+		linha = z0 + (153.5 - z0) * ax / 7.5
+	elif g == "u":
+		linha = z0 + (153.5 - z0) * (ax / 7.5) * (ax / 7.5)
+	elif g == "q":
+		linha = z0 if ax < 6.5 else z0 + (ax - 6.5) * 12.0
+	return crew - smoothstep(-1.0, -6.0, p.y) * maxf(0.0, crew - linha)
+
+## regata (sem manga): campo da cava (> 0 dentro). No tronco o pano fica até |x| = CAVA_X + 0,3 por cm abaixo do alto do
+## ombro (z 151) ou abaixo do sovaco (CAVA_Z), com o canto arredondado; no osso do braço só o comecinho (t < 1)
+static func _cava_f(p: Vector3, t: float, braco: bool) -> float:
+	var xc := CAVA_X + 0.3 * maxf(0.0, 151.0 - p.z)
+	if braco:
+		return minf(xc - absf(p.x), 1.0 - t)
+	return _smax(xc - absf(p.x), CAVA_Z - p.z, 1.5)
+
+## máximo com o canto arredondado (k cm)
+static func _smax(a: float, b: float, k: float) -> float:
+	var h := clampf(0.5 + 0.5 * (a - b) / k, 0.0, 1.0)
+	return b + (a - b) * h + k * h * (1.0 - h)
 
 ## recorte (só nas camisetas com "recorte"): a barra sobe num arco no meio das costas (tools/make_roupas.py usa a mesma
 ## conta)

@@ -14,7 +14,7 @@ extends RefCounted
 
 const OF := preload("res://scripts/outfit.gd")
 
-const TORSO_Z := [115.0, 103.5, 92.0]   # juntas da barra da camiseta (cm, medidas de referência)
+const TORSO_Z := [115.0, 103.5, 92.0]   # juntas da barra da camiseta (cm, medidas de referência; barra 93, ver _torso_z)
 const TORSO_N := 12
 const TORSO_FIM := 7.0                 # a última junta continua 7 cm para baixo (passa da barra)
 const MANGA_N := 6
@@ -40,8 +40,16 @@ const CEL := 2.5
 ## espaço da malha); as da feminina ficam em FEM (cós mais baixo, quadril mais largo, busto)
 static var CH := "m"
 const FEM := {"calca_z": 109.5, "quadril": Vector3(8.6, 0.0, 99.5), "peito_x": 8.2, "peito_z": [110.0, 133.0], "peito_r": 9.2}
+## cós mais alto das calças desta rodada (tools/build_roupas.gd; 110 = o de sempre): a camiseta é a mesma por cima de
+## qualquer calça dela, então a barra passa por cima da calça até o cós mais alto (cintura alta)
+static var COS := 110.0
+## lado de cada vértice da calça pelos pesos da pele (+ = Left*, - = Right*), para as correntes das pernas (_perna)
+static var LADO := PackedFloat32Array()
+## short/bermuda da feminina (a peça desta chamada de rig): a canela não empurra o pano acima do joelho (agachada, a canela
+## dobrada pegava a barra de trás e esticava uma tira de pano por ela)
+static var CURTA_F := false
 static func _calca_z() -> float:
-	return float(FEM.calca_z) if CH == "f" else CALCA_Z
+	return float(FEM.calca_z) + (COS - 110.0) if CH == "f" else CALCA_Z
 static func _quadril() -> Vector3:
 	return FEM.quadril if CH == "f" else QUADRIL
 
@@ -138,9 +146,10 @@ static func _raio_t(bone: String, a: Vector3, b: Vector3, t0: float, t1: float, 
 ## presas no quadril (QUADRIL) seguram a barra fora da cintura da calça quando o tronco gira. Cada vértice guarda
 ## (CUSTOM0/CUSTOM1, um canal por cápsula) a distância dele até a cápsula parado e vale a menor entre ela e o raio: parado
 ## nada se mexe; quando o membro chega mais perto que isso (a coxa que sobe, o braço que vai para trás, a manga ou a canela
-## que balança para dentro), o pano vai junto para fora. Braço e antebraço não empurram a barriga (abaixo da pele escondida
-## o pano entraria no corpo e a pele apareceria em volta deles). Devolve [cápsulas, 8 distâncias por vértice]
-static func _empurra(V: PackedVector3Array, Q: PackedVector3Array, UV: PackedVector2Array, tag: String) -> Array:
+## que balança para dentro), o pano vai junto para fora. Braço e antebraço não empurram a barriga (abaixo da pele escondida,
+## 15 cm acima da barra, o pano entraria no corpo e a pele apareceria em volta deles). Devolve [cápsulas, 8 distâncias por
+## vértice]
+static func _empurra(V: PackedVector3Array, Q: PackedVector3Array, UV: PackedVector2Array, tag: String, barra := 93.0) -> Array:
 	# [osso, junta a, junta b, t do começo, t do fim, faixa do raio em a, faixa do raio em b, percentil, camada por cima,
 	#  meia esfera em a]
 	var segs := []
@@ -199,6 +208,7 @@ static func _empurra(V: PackedVector3Array, Q: PackedVector3Array, UV: PackedVec
 		var nperto := 0
 		var esf: bool = sg[9]
 		var braco := String(sg[0]).ends_with("Arm")
+		var canela := String(sg[0]).ends_with("Leg") and not String(sg[0]).ends_with("UpLeg")
 		# coxa da camiseta: o raio muda em volta da coxa, medido nas calças (atrás o bumbum vai bem mais longe do eixo que
 		# na frente); a cápsula fica grande e cada vértice guarda o raio do lado dele
 		var tab := []
@@ -220,7 +230,14 @@ static func _empurra(V: PackedVector3Array, Q: PackedVector3Array, UV: PackedVec
 			lim[i * 8 + ci] = maxf(d - 0.05, 0.0)
 			if not tab.is_empty():
 				lim[i * 8 + ci] = minf(lim[i * 8 + ci], _raio_lado(tab, a, ab, esq, V[i], t0))
-			if braco and UV[i].y <= 0.001 and Q[i].z < 108.0:
+				# feminina: na frente da coxa parado vai negativo e o shader da blusa não empurra esse vértice para trás da
+				# coxa (agachada, a barra da frente ia para baixo da coxa e aparecia por trás como uma faixa sob o bumbum)
+				var dfr := V[i] - (a + ab * maxf(t0, 0.0))
+				if CH == "f" and dfr.length() > 1e-3 and dfr.normalized().dot(ab.cross(Vector3.RIGHT).normalized()) > 0.3:
+					lim[i * 8 + ci] = -lim[i * 8 + ci]
+			if CURTA_F and canela and Q[i].z > float((OF.REF_J[sg[0]] as Vector3).z) + 3.0:
+				lim[i * 8 + ci] = 0.0
+			if braco and UV[i].y <= 0.001 and Q[i].z < barra + 15.0:
 				lim[i * 8 + ci] = 0.0
 			elif t >= 0.0 and t <= 1.0:
 				dmin = minf(dmin, d)
@@ -516,20 +533,45 @@ static func rig(m: ArrayMesh, key: String, body: MeshInstance3D) -> ArrayMesh:
 	for i in nv:
 		cw[i] = [0.0, {}]
 	var tag := ""
+	var barra: float = OF.HEM
+	CURTA_F = false
+	# o corte pelo nome da peça (OF.corte_cam/corte_cal: a mesma gramática do jogo)
 	if parts[0] == "camiseta":
 		tag = "cam"
-		var slv := float(parts[1])
-		_torso(V, N, UV, Q, ossos, cad, col, cw)
-		if slv < 30.0:
+		var cc: Dictionary = OF.corte_cam(key.substr(9))
+		var slv := float(cc.slv)
+		barra = float(cc.barra)
+		_torso(V, N, UV, Q, ossos, cad, col, cw, cc)
+		# ponta da manga curta (sem manga não tem; a comprida fica no corpo)
+		if slv > 0.0 and slv < 30.0:
 			for sg in [1.0, -1.0]:
 				_manga(V, N, UV, Q, sg, slv, ossos, cad, col, cw)
 	else:
 		tag = "cal"
-		var cuff := float(parts[1])
-		var solta := float(parts[2])
-		var dentro := parts[3] == "1"
-		for sg in [1.0, -1.0]:
-			_perna(V, N, Q, sg, cuff, solta, dentro, ossos, cad, col, cw)
+		var cc: Dictionary = OF.corte_cal(key.substr(6))
+		var cuff := float(cc.cuff)
+		var solta := float(cc.solta)
+		var dentro := bool(cc.dentro)
+		CURTA_F = CH == "f" and cuff > OF.CURTA
+		# lado pelos pesos da pele: o pano largo (boca de sino, pantalona) passa do meio das pernas (x < 0 na esquerda) e
+		# pelo x ia para as correntes da outra perna (faixa esticada entre as pernas correndo)
+		LADO.resize(nv)
+		for i in nv:
+			var sl := 0.0
+			for k in nb:
+				var w := float(W[i * nb + k])
+				if w <= 0.0:
+					continue
+				var bi := int(B[i * nb + k])
+				var nm := String(body.skin.get_bind_name(bi))
+				if nm == "":
+					nm = sk.get_bone_name(body.skin.get_bind_bone(bi))
+				sl += w if nm.begins_with("Left") else (-w if nm.begins_with("Right") else 0.0)
+			LADO[i] = sl
+		# legging/skinny: rente à perna, sem pano solto (só as cápsulas que empurram)
+		if String(cc.tipo) != "j":
+			for sg in [1.0, -1.0]:
+				_perna(V, N, Q, sg, cuff, solta, dentro, ossos, cad, col, cw)
 	var sets := _por_osso(cad, col, cw, V, N)
 	_validar(sets, col)
 	# nomes com a peça (camiseta e calça não dividem ossos)
@@ -601,7 +643,7 @@ static func rig(m: ArrayMesh, key: String, body: MeshInstance3D) -> ArrayMesh:
 	a[Mesh.ARRAY_BONES] = B2
 	a[Mesh.ARRAY_WEIGHTS] = W2
 	# distância de descanso até cada cápsula que empurra (4 em CUSTOM0, 4 em CUSTOM1)
-	var emp := _empurra(V, Q, UV, tag)
+	var emp := _empurra(V, Q, UV, tag, barra)
 	var lim: PackedFloat32Array = emp[1]
 	var c0 := PackedFloat32Array()
 	var c1 := PackedFloat32Array()
@@ -698,12 +740,30 @@ static func _por_osso(cad: Array, col: Dictionary, cw: Array, V: PackedVector3Ar
 	return out
 
 ## ---------------------------------------------------------------- camiseta: barra
+## fileiras de juntas da barra (z): 22 e 10,5 cm acima dela e 1 cm abaixo (barra 93 = TORSO_Z). No busto (acima de 128)
+## não entra junta: o pano ali fica com o corpo. Cropped com uma fileira só não leva ossos de pano (a barra fica no corpo)
+static func _torso_z(barra: float) -> Array:
+	var z := []
+	for d in [22.0, 10.5, -1.0]:
+		if barra + d <= 128.0 or d < 0.0:
+			z.append(barra + d)
+	return z
+
+## cc: corte da camiseta (OF.corte_cam: barra e ajuste; vazio = a de sempre)
 static func _torso(V: PackedVector3Array, N: PackedVector3Array, UV: PackedVector2Array, Q: PackedVector3Array, ossos: Array,
-		cad: Array, col: Dictionary, cw: Array) -> void:
+		cad: Array, col: Dictionary, cw: Array, cc: Dictionary = {}) -> void:
 	var nv := V.size()
+	var Z := _torso_z(float(cc.get("barra", OF.HEM)))
+	if Z.size() < 2:
+		return
+	var nz := Z.size()
+	var aj := String(cc.get("ajuste", ""))
+	# a corrente pendura no osso da altura da primeira fileira (a de sempre, 115, no Spine; cropped e barra alta no Spine1)
+	var pai := "Spine" if float(Z[0]) < 117.0 else "Spine1"
 	# centro de cada fatia do tronco (z de 2 em 2 cm)
+	var zmax := maxi(124, int(Z[0]) + 6)
 	var cen := {}
-	for zi in range(80, 124, 2):
+	for zi in range(80, zmax, 2):
 		var mn := Vector2(1e9, 1e9)
 		var mx := Vector2(-1e9, -1e9)
 		for i in nv:
@@ -714,7 +774,7 @@ static func _torso(V: PackedVector3Array, N: PackedVector3Array, UV: PackedVecto
 		if mx.x > mn.x:
 			cen[zi] = (mn + mx) * 0.5
 	var center := func(z: float) -> Vector2:
-		var zi := clampi(int(round(z / 2.0)) * 2, 80, 122)
+		var zi := clampi(int(round(z / 2.0)) * 2, 80, zmax - 2)
 		while not cen.has(zi) and zi > 80:
 			zi -= 2
 		return cen.get(zi, Vector2.ZERO)
@@ -735,32 +795,58 @@ static func _torso(V: PackedVector3Array, N: PackedVector3Array, UV: PackedVecto
 		var el: Vector3 = J[pre + "ForeArm"]
 		var wr: Vector3 = J[pre + "Hand"]
 		col["antebraco_" + s[0]] = _capsula("antebraco_" + s[0], pre + "ForeArm", el, wr, _raio(pre + "ForeArm", el, wr, 0.4))
-	var L: float = TORSO_Z[0] - TORSO_Z[1]
+	var L: float = Z[0] - Z[1]
+	var feitas := {}           # correntes que existem (fileira sem pano: a corrente não sai)
+	# justa: balança menos (mais dura e a ponta sai menos de onde fica parada); oversized: mais solta
+	var rig := 150.0
+	var fs := 1.0
+	if aj == "j":
+		rig = 300.0
+		fs = 0.6
+	elif aj == "x":
+		rig = 115.0
+		fs = 1.25
 	for k in TORSO_N:
 		var alvo := TAU * float(k) / float(TORSO_N)
 		alvo = _wrap(alvo)
 		var js := []
 		var jn := []
-		for z in TORSO_Z:
+		for z in Z:
 			var sel := []
 			for i in ang:
 				if absf(Q[i].z - float(z)) < 1.2:
 					sel.append(i)
 			var b := _melhor(sel, ang, alvo)
+			if b < 0:
+				break
 			js.append(V[b] - N[b] * 0.15)
 			jn.append(N[b])
+		if js.size() < nz:
+			push_warning("pano: sem pano na fileira da barra (corrente %d)" % k)
+			continue
 		var names := []
 		for j in js.size():
 			var nm := "T%02d_%d" % [k, j]
 			var dir: Vector3 = (js[j + 1] - js[j]) if j + 1 < js.size() else (js[j] - js[j - 1])
-			ossos.append([nm, "Spine" if j == 0 else names[j - 1], _xf(js[j], dir, jn[j])])
+			ossos.append([nm, pai if j == 0 else names[j - 1], _xf(js[j], dir, jn[j])])
 			names.append(nm)
-		var dl: Vector3 = (js[2] - js[1]).normalized()
-		cad.append({"ossos": names, "juntas": [js[0], js[1], js[2], js[2] + dl * TORSO_FIM], "base": ["Hips", "Hips", "Hips"],
-			"pai": "Spine", "solto": [1.5, 3.0, 4.5],
+		var dl: Vector3 = (js[nz - 1] - js[nz - 2]).normalized()
+		var juntas := js.duplicate()
+		juntas.append(js[nz - 1] + dl * TORSO_FIM)
+		# o plano de cada osso fica preso no osso do corpo da altura da ponta dele (medidas de referência; a barra de
+		# sempre: no quadril)
+		var base := []
+		var solto := []
+		for j in nz:
+			var zp: float = float(Z[j + 1]) if j + 1 < nz else float(Z[nz - 1]) - TORSO_FIM
+			base.append("Hips" if zp < 108.0 else ("Spine" if zp < 117.0 else "Spine1"))
+			solto.append([1.5, 3.0, 4.5][j] * fs)
+		cad.append({"ossos": names, "juntas": juntas, "base": base,
+			"pai": pai, "solto": solto,
 			"okb": ["Hips", "Spine", "Spine1", "Spine2", "LeftUpLeg", "RightUpLeg"], "calca": true,
-			"raio": R_TORSO, "rigidez": 150.0, "arrasto": 0.32, "fim": TORSO_FIM,
+			"raio": R_TORSO, "rigidez": rig, "arrasto": 0.32, "fim": TORSO_FIM,
 			"col": ["coxa_L", "coxa_R", "antebraco_L", "antebraco_R"]})
+		feitas[k] = true
 	for s in ["L", "R"]:
 		var cx: Dictionary = col["coxa_" + s]
 		var r: float = cx.r
@@ -773,24 +859,27 @@ static func _torso(V: PackedVector3Array, N: PackedVector3Array, UV: PackedVecto
 		col["coxa_" + s] = _capsula("coxa_" + s, cx.pre + "UpLeg", cx.a, cx.b, minf(r, rmax))
 	# pesos
 	for i in ang:
-		var s := (float(TORSO_Z[0]) - Q[i].z) / L
+		var s := (float(Z[0]) - Q[i].z) / L
 		if s < -0.15:
 			continue
 		var c := smoothstep(-0.15, 0.45, s)
-		var u := clampf(s - 0.5, 0.0, 2.0)
-		var lo := mini(int(u), 2)
-		var f := u - float(lo) if lo < 2 else 0.0
+		var u := clampf(s - 0.5, 0.0, float(nz - 1))
+		var lo := mini(int(u), nz - 1)
+		var f := u - float(lo) if lo < nz - 1 else 0.0
 		var fa: float = fposmod(float(ang[i]), TAU) / TAU * float(TORSO_N)
 		var ka := int(fa) % TORSO_N
 		var kb := (ka + 1) % TORSO_N
 		var t := fa - floorf(fa)
 		var pw := {}
-		_add(pw, "T%02d_%d" % [ka, lo], (1.0 - t) * (1.0 - f))
-		_add(pw, "T%02d_%d" % [kb, lo], t * (1.0 - f))
+		var ta := (1.0 - t) if feitas.has(ka) else 0.0
+		var tb := t if feitas.has(kb) else 0.0
+		_add(pw, "T%02d_%d" % [ka, lo], ta * (1.0 - f))
+		_add(pw, "T%02d_%d" % [kb, lo], tb * (1.0 - f))
 		if f > 0.0:
-			_add(pw, "T%02d_%d" % [ka, lo + 1], (1.0 - t) * f)
-			_add(pw, "T%02d_%d" % [kb, lo + 1], t * f)
-		cw[i] = [c, pw]
+			_add(pw, "T%02d_%d" % [ka, lo + 1], ta * f)
+			_add(pw, "T%02d_%d" % [kb, lo + 1], tb * f)
+		if not pw.is_empty():
+			cw[i] = [c, pw]
 
 ## ---------------------------------------------------------------- camiseta: ponta da manga curta
 static func _manga(V: PackedVector3Array, N: PackedVector3Array, UV: PackedVector2Array, Q: PackedVector3Array, sg: float,
@@ -822,6 +911,7 @@ static func _manga(V: PackedVector3Array, N: PackedVector3Array, UV: PackedVecto
 		var pz: Array = FEM.peito_z if CH == "f" else [108.0, 136.0]
 		col["peito_" + s2[0]] = _capsula("peito_" + s2[0], "Spine1", Vector3(x, sp.y, float(pz[0])), Vector3(x, sp.y, float(pz[1])),
 			float(FEM.peito_r) if CH == "f" else 8.5)
+	var feitas := {}
 	for k in MANGA_N:
 		var alvo := _wrap(TAU * float(k) / float(MANGA_N))
 		var s0 := []
@@ -833,6 +923,10 @@ static func _manga(V: PackedVector3Array, N: PackedVector3Array, UV: PackedVecto
 				s1.append(i)
 		var b0 := _melhor(s0, ang, alvo)
 		var b1 := _melhor(s1, ang, alvo)
+		if b0 < 0 or b1 < 0 or b0 == b1:
+			push_warning("pano: manga sem pano para a corrente %s%d" % [lado, k])
+			continue
+		feitas[k] = true
 		var j0 := V[b0] - N[b0] * 0.15
 		var j1 := V[b1] - N[b1] * 0.15
 		var nm := "%s%d_0" % [lado, k]
@@ -852,9 +946,10 @@ static func _manga(V: PackedVector3Array, N: PackedVector3Array, UV: PackedVecto
 		var kb := (ka + 1) % MANGA_N
 		var t := fa - floorf(fa)
 		var pw := {}
-		_add(pw, "%s%d_0" % [lado, ka], 1.0 - t)
-		_add(pw, "%s%d_0" % [lado, kb], t)
-		cw[i] = [c, pw]
+		_add(pw, "%s%d_0" % [lado, ka], (1.0 - t) if feitas.has(ka) else 0.0)
+		_add(pw, "%s%d_0" % [lado, kb], t if feitas.has(kb) else 0.0)
+		if not pw.is_empty():
+			cw[i] = [c, pw]
 
 ## ---------------------------------------------------------------- calça: canela (comprida) ou barra (bermuda)
 static func _perna(V: PackedVector3Array, N: PackedVector3Array, Q: PackedVector3Array, sg: float, cuff: float, solta: float,
@@ -862,7 +957,7 @@ static func _perna(V: PackedVector3Array, N: PackedVector3Array, Q: PackedVector
 	var nv := V.size()
 	var lado := "L" if sg > 0.0 else "R"
 	var pre := "Left" if sg > 0.0 else "Right"
-	var curta := cuff > 30.0
+	var curta := cuff > OF.CURTA        # short/bermuda (a capri segue a calça comprida)
 	var RJ: Dictionary = OF.REF_J
 	var top: Vector3 = (RJ[pre + "UpLeg"] if curta else RJ[pre + "Leg"])
 	var bot: Vector3 = (RJ[pre + "Leg"] if curta else RJ[pre + "Foot"])
@@ -870,11 +965,21 @@ static func _perna(V: PackedVector3Array, N: PackedVector3Array, Q: PackedVector
 	var e1 := Vector3(0, -1, 0)
 	e1 = (e1 - D * e1.dot(D)).normalized()
 	var e2 := D.cross(e1) * sg
-	var Z: Array = [72.0] if curta else ([48.0, 35.0] if dentro else [48.0, 30.0])
+	# fileiras de juntas: só as que ficam acima da barra (capri: uma só; short bem curto, acima de 69: nenhuma, a barra
+	# fica com a coxa e só as cápsulas empurram)
+	var Z: Array = []
+	for z in ([72.0] if curta else ([48.0, 35.0] if dentro else [48.0, 30.0])):
+		if z > cuff + 3.0:
+			Z.append(z)
+	if Z.is_empty():
+		return
 	var zfim := 25.0 if dentro else cuff - 1.5
 	var ang := {}
 	for i in nv:
-		if signf(Q[i].x) != sg or Q[i].z > float(Z[0]) + 6.0:
+		# feminina: o lado sai dos pesos da pele (a perna de cada vértice); no gancho (pesos divididos) e no masculino
+		# (malhas prontas como sempre), do x
+		var lx := LADO[i] if CH == "f" and i < LADO.size() and absf(LADO[i]) > 0.5 else Q[i].x
+		if signf(lx) != sg or Q[i].z > float(Z[0]) + 6.0:
 			continue
 		var d := Q[i] - top
 		ang[i] = atan2(d.dot(e2), d.dot(e1))
@@ -890,6 +995,7 @@ static func _perna(V: PackedVector3Array, N: PackedVector3Array, Q: PackedVector
 	var other: String = ("coxaP_" if curta else "canela_") + ("R" if lado == "L" else "L")
 	var lb := pre + ("UpLeg" if curta else "Leg")
 	var rig := 700.0 if curta else (2000.0 if solta < 0.5 else 1200.0)
+	var feitas := {}
 	for k in PERNA_N:
 		var alvo := _wrap(TAU * float(k) / float(PERNA_N))
 		var js := []
@@ -900,6 +1006,8 @@ static func _perna(V: PackedVector3Array, N: PackedVector3Array, Q: PackedVector
 				if absf(Q[i].z - float(z)) < 1.2:
 					sel.append(i)
 			var b := _melhor(sel, ang, alvo)
+			if b < 0:
+				break
 			js.append(V[b] - N[b] * 0.15)
 			jn.append(N[b])
 		var se := []
@@ -907,6 +1015,10 @@ static func _perna(V: PackedVector3Array, N: PackedVector3Array, Q: PackedVector
 			if absf(Q[i].z - (zfim + 1.5)) < 1.2:
 				se.append(i)
 		var be := _melhor(se, ang, alvo)
+		if js.size() < Z.size() or be < 0:
+			push_warning("pano: perna sem pano para a corrente %s%d" % [lado, k])
+			continue
+		feitas[k] = true
 		var jend: Vector3 = V[be] - N[be] * 0.15
 		var names := []
 		for j in js.size():
@@ -922,13 +1034,13 @@ static func _perna(V: PackedVector3Array, N: PackedVector3Array, Q: PackedVector
 		for j in js.size():
 			base.append(lb)
 		cad.append({"ossos": names, "juntas": juntas, "base": base,
-			"pai": lb, "solto": [2.5] if curta else [1.5, 2.5],
+			"pai": lb, "solto": [2.5] if curta else ([1.5, 2.5] if Z.size() > 1 else [2.0]),
 			"okb": [lb] if curta else [lb, pre + "Foot"], "calca": false,
 			"raio": R_PERNA, "rigidez": rig, "arrasto": 0.45, "fim": fim, "col": [other]})
 	for i in ang:
 		var z := Q[i].z
 		var s: float
-		if curta:
+		if curta or Z.size() == 1:
 			s = (float(Z[0]) - z) / (float(Z[0]) - zfim)
 		elif z >= float(Z[1]):
 			s = (float(Z[0]) - z) / (float(Z[0]) - float(Z[1]))
@@ -938,7 +1050,8 @@ static func _perna(V: PackedVector3Array, N: PackedVector3Array, Q: PackedVector
 			continue
 		var c := smoothstep(-0.15, 0.4, s)
 		if dentro:
-			c *= smoothstep(23.0, 26.0, z)          # dentro do cano do coturno: segue a perna
+			# dentro do cano do coturno: segue a perna (feminina: até 1 cm acima da boca do cano mais alto, 23,7 atrás)
+			c *= smoothstep(26.0, 30.0, z) if CH == "f" else smoothstep(23.0, 26.0, z)
 		if solta < 0.5 and not curta:
 			c *= 1.0 - 0.7 * smoothstep(cuff + 8.0, cuff + 1.0, z)     # punho de elástico: fecha no tornozelo
 		var nbone: int = Z.size()
@@ -950,12 +1063,15 @@ static func _perna(V: PackedVector3Array, N: PackedVector3Array, Q: PackedVector
 		var kb := (ka + 1) % PERNA_N
 		var t := fa - floorf(fa)
 		var pw := {}
-		_add(pw, "%s%d_%d" % [lado, ka, lo], (1.0 - t) * (1.0 - f))
-		_add(pw, "%s%d_%d" % [lado, kb, lo], t * (1.0 - f))
+		var ta := (1.0 - t) if feitas.has(ka) else 0.0
+		var tb := t if feitas.has(kb) else 0.0
+		_add(pw, "%s%d_%d" % [lado, ka, lo], ta * (1.0 - f))
+		_add(pw, "%s%d_%d" % [lado, kb, lo], tb * (1.0 - f))
 		if f > 0.0:
-			_add(pw, "%s%d_%d" % [lado, ka, lo + 1], (1.0 - t) * f)
-			_add(pw, "%s%d_%d" % [lado, kb, lo + 1], t * f)
-		cw[i] = [c, pw]
+			_add(pw, "%s%d_%d" % [lado, ka, lo + 1], ta * f)
+			_add(pw, "%s%d_%d" % [lado, kb, lo + 1], tb * f)
+		if not pw.is_empty():
+			cw[i] = [c, pw]
 
 ## parado (pose de descanso) nada pode encostar: cápsula que encosta na ponta de um osso sai da corrente dele
 static func _validar(sets: Array, col: Dictionary) -> void:

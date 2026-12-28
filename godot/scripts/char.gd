@@ -35,7 +35,7 @@ static func make(kind := "m") -> Node3D:
 		root.set_meta("ch", "f")
 		if not _pele_f_ok:
 			_pele_f_ok = true
-			_pele(m)
+			_pele(m, true)
 	else:
 		m = _scene.instantiate()
 		if not _pele_ok:
@@ -80,8 +80,9 @@ static func make(kind := "m") -> Node3D:
 
 
 ## pele (masculino e feminina) com o shader próprio (assets/pele.gdshader): a tangente do relevo acompanha a animação.
-## Troca o material das superfícies da malha compartilhada uma vez só (vale para todos os bonecos).
-static func _pele(m: Node) -> void:
+## Troca o material das superfícies da malha compartilhada uma vez só (vale para todos os bonecos). olhos: liga na
+## cabeça da feminina a máscara dos olhos que a textura de aspereza dela traz (canal B de female_2.jpg; pele.gdshader)
+static func _pele(m: Node, olhos := false) -> void:
 	var sh: Shader = load("res://assets/pele.gdshader")
 	for n in m.find_children("*", "MeshInstance3D", true, false):
 		if n.name != "RB_Body":
@@ -96,4 +97,6 @@ static func _pele(m: Node) -> void:
 			mat.set_shader_parameter("tex_cor", sm.albedo_texture)
 			mat.set_shader_parameter("tex_relevo", sm.normal_texture)
 			mat.set_shader_parameter("tex_aspereza", sm.roughness_texture)
+			if olhos and mesh.surface_get_name(i) == "Head":
+				mat.set_shader_parameter("olhos_frente", 1.0)
 			mesh.surface_set_material(i, mat)

@@ -18,6 +18,7 @@ uniform float cinto = 1.0;           // 1 = cinto tático; 0 = cós de elástico
 uniform vec4 vivo = vec4(0.0);       // filete na lateral: cor + largura (cm)
 uniform float punho = 0.0;           // barra de elástico canelado (jogger)
 uniform float sob = 0.0;             // 1 = está por baixo de uma camiseta (scripts/outfit.gd)
+uniform float sob_z = 93.0;          // barra da camiseta (cm): a calça perde dela na profundidade daí para cima
 
 // membros que empurram o pano para fora (scripts/pano.gd põe a cada quadro; espaço do modelo, cm): cilindro de a até b
 // (pontas retas; a.w negativo: meia esfera em a) com raio de |a.w| até b.w. Cada vértice traz a distância dele até cada
@@ -65,7 +66,7 @@ void vertex() {
 	// na tela, só mais longe da câmera. O quadril da bermuda passa até 1,6 cm para fora do pano da camiseta, e o cós e
 	// o cinto apareciam em riscos escuros por ela. Só na câmera (na sombra do sol nada muda)
 	vec4 vp = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
-	float kb = sob * smoothstep(92.0, 94.5, rp.z) * step(0.5, abs(PROJECTION_MATRIX[2][3]));
+	float kb = sob * smoothstep(sob_z - 1.0, sob_z + 1.5, rp.z) * step(0.5, abs(PROJECTION_MATRIX[2][3]));
 	vp.xyz += normalize(vp.xyz) * (kb * 1.2 * length(MODELVIEW_MATRIX[0].xyz));
 	POSITION = PROJECTION_MATRIX * vp;
 }

@@ -43,7 +43,7 @@ const FILES := ["res://assets/ui/load1.jpg", "res://assets/ui/load0.jpg", "res:/
 	"res://scripts/dz_royale/dzr_bau.gd", "res://scripts/dz_royale/dzr_fx_transformar.gd", "res://scripts/dz_royale/dzr_abertura.gd",
 	"res://assets/dz_royale/cartao_comum.png", "res://assets/dz_royale/cartao_transformado.png",
 	"res://assets/dz_royale/cartao_comum_p.png", "res://assets/dz_royale/cartao_transformado_p.png"]
-## ícones das roupas (todos os *_icone.png da pasta)
+## ícones das roupas (os *_icone.png da pasta; roupa do outro personagem fica de fora)
 const ICONES := "res://assets/outfit"
 const CHAV := "res://assets/chaveiros"
 const EXT := ["png", "jpg", "jpeg", "svg", "webp", "gd"]
@@ -69,8 +69,13 @@ static func paths() -> PackedStringArray:
 			for n in ResourceLoader.list_directory(d):
 				if not n.ends_with("/") and n.get_extension().to_lower() in EXT:
 					out.append(d.path_join(n))
+		var OF = preload("res://scripts/outfit.gd")
 		for n in ResourceLoader.list_directory(ICONES):
 			if n.ends_with("_icone.png"):
+				# roupa do outro personagem não vai para a memória (carrega na hora, se aparecer)
+				var oid := n.trim_suffix("_icone.png")
+				if not OF.info(oid).is_empty() and not OF.serve(oid):
+					continue
 				out.append(ICONES.path_join(n))
 		for n in ResourceLoader.list_directory(CHAV):      # chaveiros (loja e inventário)
 			if n.ends_with("_icone.png"):

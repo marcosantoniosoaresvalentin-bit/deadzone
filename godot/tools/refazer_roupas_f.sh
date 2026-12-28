@@ -1,16 +1,19 @@
 #!/usr/bin/env bash
-## Ferramenta (roda no computador, não vai no jogo): refaz do zero as malhas prontas da roupa de iniciante da
-## personagem feminina (Blusa Básica = assets/outfit/malhas_f/camiseta_50.res, Calça Básica =
-## assets/outfit/malhas_f/calca_9.5_1.00_0.res) a partir do assets/female.glb que estiver no projeto agora.
+## Ferramenta (roda no computador, não vai no jogo): refaz do zero as malhas prontas das roupas da personagem feminina
+## (assets/outfit/malhas_f/: camiseta_<corte>.res e calca_<corte>.res de cada peça dela do catálogo, as variantes por
+## dentro do cano e as de iniciante, a lista de tools/export_corpo.gd chaves()) a partir do assets/female.glb que
+## estiver no projeto agora.
 ## Rodar sempre que o corpo dela mudar (malha, pesos, normais, vértices novos): as malhas guardam índices dos vértices
 ## do corpo; com o corpo trocado e sem refazer, o jogo não esconde a pele de baixo da roupa (outfit.gd _pele confere
 ## "corpo_nv" e só avisa). Nada aqui guarda índices ou contagens do corpo: tudo sai do corpo atual.
 ##   1. importação do female.glb em dia (md5 do arquivo = source_md5 da importação; senão roda godot --import, o mesmo
 ##      que o editor faz ao abrir: sem isso as ferramentas leriam o corpo velho)
-##   2. tools/export_corpo.gd --ch=f   -> corpo_f.json (pele: posição, normal, ossos, pesos, medidas de referência)
-##   3. tools/make_roupas.py --ch=f    -> cai_f.json (caimento do pano e pele escondida, por vértice)
+##   2. tools/export_corpo.gd --ch=f   -> corpo_f.json (pele: posição, normal, ossos, pesos, medidas de referência e a
+##      lista das peças)
+##   3. tools/make_roupas.py --ch=f    -> cai_f.json (caimento do pano e pele escondida, por vértice, de cada peça)
 ##   4. tools/build_roupas.gd --ch=f   -> assets/outfit/malhas_f/*.res (pano, física do pano, pele_dentro, corpo_nv)
-##   5. tools/confere_roupas_f.gd      -> confere as malhas novas com o corpo atual
+##   5. tools/confere_roupas_f.gd      -> confere as malhas novas com o corpo atual; depois apaga da pasta só as malhas
+##      de peças que não existem mais (não estão na lista e não foram refeitas agora)
 ##   6. com --icones: tools/fotos_roupas.gd --f (precisa de tela: xvfb-run) e godot --import dos ícones
 ## As malhas do masculino (assets/outfit/malhas/) não mudam: o md5 delas é conferido antes e depois.
 ## Uso: tools/refazer_roupas_f.sh [--icones]
@@ -100,10 +103,16 @@ nok="$(grep -c "malhas_f/.*erro 0$" "$WORK/build.log" || true)"
 echo "== 5/5 conferência (tools/confere_roupas_f.gd)"
 g --headless --path . -s res://tools/confere_roupas_f.gd > "$WORK/confere.log" 2>&1 || true
 limpo "$WORK/confere.log"
-grep "^corpo feminino\|^OK \|^RUIM \|^FALTA \|^CONFERE_ROUPAS_F" "$WORK/confere.log" || true
+grep "^corpo feminino\|^OK \|^RUIM \|^FALTA \|^SOBRA \|^CONFERE_ROUPAS_F" "$WORK/confere.log" || true
 grep -q "^CONFERE_ROUPAS_F OK" "$WORK/confere.log" || { echo "ERRO: as malhas novas não conferem com o corpo (veja $WORK/confere.log)"; exit 1; }
-# malha de uma peça que não existe mais (chave antiga, de antes desta rodada): sai
-find assets/outfit/malhas_f -name "*.res" ! -newer "$WORK/inicio" -print -delete | sed "s/^/apagada (velha): /"
+# malha de uma peça que não existe mais (fora da lista e de antes desta rodada): sai. Só as que a conferência deu como
+# sobra (as da lista ficam sempre, refeitas agora)
+for f in $(sed -n 's#^SOBRA res://\([^ ]*\.res\) .*#\1#p' "$WORK/confere.log"); do
+	if [ -f "$f" ] && [ ! "$f" -nt "$WORK/inicio" ]; then
+		rm -f "$f"
+		echo "apagada (velha): $f"
+	fi
+done
 
 if [ "$ICONES" = 1 ]; then
 	echo "== ícones (tools/fotos_roupas.gd --f)"

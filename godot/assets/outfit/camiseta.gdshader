@@ -20,6 +20,17 @@ uniform vec4 listras = vec4(0.0);    // listras horizontais: cor + altura de cad
 uniform sampler2D padrao : source_color, filter_linear_mipmap, repeat_enable;
 uniform float pesc = 0.0;
 uniform vec4 manga = vec4(0.0);      // mangas de outra cor: cor + 1; 0 = da cor do resto
+// corte da personagem feminina (scripts/outfit.gd corte_cam; os padrões são o corte de sempre): altura da barra (cm);
+// decote (x: 0 careca, 1 V, 2 U, 3 quadrado, 4 gola alta; y: fundo do decote em z, ou cm acima da careca na gola alta);
+// cava da regata (x: meia largura do pano no alto do ombro, y: fundo debaixo do braço; 0 = tem manga)
+uniform float barra = 93.0;
+uniform vec2 gola = vec2(0.0);
+uniform vec2 cava = vec2(0.0);
+uniform float cintila = 0.0;         // paetê: brilhinhos que acendem com o movimento (0..1)
+uniform float cetim = 0.0;           // cetim: pano liso que brilha (0..1)
+// padrão corrido no tronco: 0 = projeções misturadas pela normal (as de sempre); 1 = frente e costas enroladas no tronco
+// que se encontram na lateral, como as costuras de uma blusa (desenho regular, como poá, sem sair em dobro nas quinas)
+uniform float costura = 0.0;
 
 // membros que empurram o pano para fora (scripts/pano.gd põe a cada quadro; espaço do modelo, cm): cilindro de a até b
 // (pontas retas; a.w negativo: meia esfera em a; a = b: esfera) com raio de |a.w| até b.w. Cada vértice traz a distância dele até cada
@@ -31,6 +42,19 @@ uniform int ncap = 0;
 
 vec3 empurra(vec3 v, vec4 l0, vec4 l1) {
 	float lim[8] = float[8](l0.x, l0.y, l0.z, l0.w, l1.x, l1.y, l1.z, l1.w);
+	// as duas coxas da camiseta (a.w negativo: meia esfera no quadril; a esquerda vem antes): a linha de um quadril ao outro
+	// dá a frente de cada coxa nesta pose
+	vec3 lr = vec3(0.0);
+	int nq = 0;
+	for (int i = 0; i < 8; i++) {
+		if (i >= ncap) {
+			break;
+		}
+		if (cap_a[i].w < 0.0) {
+			lr = nq == 0 ? cap_a[i].xyz : lr - cap_a[i].xyz;
+			nq++;
+		}
+	}
 	for (int i = 0; i < 8; i++) {      // limite fixo (o compilador do celular desenrola); para em ncap
 		if (i >= ncap) {
 			break;
@@ -45,8 +69,15 @@ vec3 empurra(vec3 v, vec4 l0, vec4 l1) {
 		t = max(t, 0.0);
 		vec3 q = a + ab * t;
 		vec3 d = v - q;
-		float r = min(mix(ra, cap_b[i].w, t), lim[i]);
+		float r = min(mix(ra, cap_b[i].w, t), abs(lim[i]));
 		float l = length(d);
+		// distância negativa (tools/pano_rig.gd, malhas da personagem feminina): o vértice fica na frente da coxa parado e
+		// ela não o empurra para trás dela. Agachada, a coxa sobe e passa pela barra da frente, que ia para baixo da coxa e
+		// aparecia por trás como uma faixa sob o bumbum: fica por dentro da coxa (escondida na calça)
+		if (lim[i] < 0.0 && nq == 2 && l > 1e-3) {
+			vec3 fc = cross(ab, lr);
+			r *= smoothstep(-0.25, 0.0, dot(d, fc) / (l * max(length(fc), 1e-4)));
+		}
 		if (l < r && l > 1e-3) {
 			v = q + d * (r / l);
 		}
@@ -92,12 +123,15 @@ void vertex() {
 	POSITION = sobre_calca(MODELVIEW_MATRIX, PROJECTION_MATRIX, VERTEX, rp.z);
 }
 
-// dobras do pano (cm): horizontais na barriga e na barra, diagonais nos lados, anéis nas mangas; mexem com o balanço
+// dobras do pano (cm): horizontais na barriga e na barra, diagonais nos lados, anéis nas mangas; mexem com o balanço.
+// As faixas andam com a barra (túnica: descem; cropped: sobem e quase somem, o pano é curto)
 float folds(vec3 p, float side, float t2) {
 	float z = p.z;
-	float wb = smoothstep(124.0, 100.0, z);
+	float bz = barra - 93.0;
+	float fc = 1.0 - smoothstep(4.0, 20.0, bz);
+	float wb = smoothstep(124.0 + bz, 100.0 + bz, z) * fc;
 	float h = wb * sin(z * 0.62 + 1.4 * sin(p.x * 0.17 + 0.8) + sway.y * 0.25) * 0.32;
-	h += side * smoothstep(132.0, 96.0, z) * sin((z + p.y * 0.9) * 0.48 + sway.x * 0.3) * 0.28;
+	h += side * smoothstep(132.0 + bz, 96.0 + bz, z) * fc * sin((z + p.y * 0.9) * 0.48 + sway.x * 0.3) * 0.28;
 	h += step(0.01, t2) * sin(t2 * 13.0 + p.y * 0.4) * 0.22 * smoothstep(0.1, 0.6, t2);
 	h += (1.0 - wb) * sin(p.x * 0.35 + z * 0.12) * 0.06;
 	return h;
@@ -139,8 +173,52 @@ float rim_pano(float nv, float rough) {
 
 // cava da manga (cm, > 0 = manga): linha limpa do alto do ombro até o sovaco, como a costura de verdade (a marca de
 // manga que vem da malha, t2v, nasce no meio dos triângulos e deixava a borda serrilhada)
-float cava(vec3 p) {
+float cava_manga(vec3 p) {
 	return abs(p.x) - (20.5 + 0.114 * (p.z - 147.0));
+}
+
+// máximo com o canto arredondado (k cm)
+float smax(float a, float b, float k) {
+	float h = clamp(0.5 + 0.5 * (a - b) / k, 0.0, 1.0);
+	return b + (a - b) * h + k * h * (1.0 - h);
+}
+
+// altura da gola (cm) em p, a mesma conta de scripts/outfit.gd _gola_z: careca de sempre; decote em V, U ou quadrado só
+// na frente (|x| < 7,5) com o fundo em gola.y (nunca abaixo de 137); gola alta gola.y cm acima. inc = inclinação da
+// borda do decote (a gola canelada fica com a mesma largura de pano nas laterais do V)
+float gola_z(vec3 p, out float inc) {
+	float crew = 150.2 + 0.085 * p.x * p.x - 2.6 * smoothstep(-2.0, -9.0, p.y);
+	inc = 0.0;
+	if (gola.x < 0.5) {
+		return crew;
+	}
+	if (gola.x > 3.5) {
+		return crew + gola.y;
+	}
+	float z0 = max(gola.y, 137.0);
+	float ax = abs(p.x);
+	float linha;
+	float d;
+	if (gola.x < 1.5) {
+		linha = z0 + (153.5 - z0) * ax / 7.5;
+		d = (153.5 - z0) / 7.5;
+	} else if (gola.x < 2.5) {
+		linha = z0 + (153.5 - z0) * (ax / 7.5) * (ax / 7.5);
+		d = 2.0 * (153.5 - z0) * ax / 56.25;
+	} else {
+		linha = ax < 6.5 ? z0 : z0 + (ax - 6.5) * 12.0;
+		d = ax < 6.5 ? 0.0 : 12.0;
+	}
+	float fw = smoothstep(-1.0, -6.0, p.y);
+	inc = d * fw * step(linha, crew);
+	return crew - fw * max(0.0, crew - linha);
+}
+
+// número pseudoaleatório por célula (sem seno: dá o mesmo na precisão menor do celular)
+vec3 hash33(vec3 p3) {
+	p3 = fract(p3 * vec3(0.1031, 0.1030, 0.0973));
+	p3 += dot(p3, p3.yxz + 33.33);
+	return fract((p3.xxy + p3.yxx) * p3.zyx);
 }
 
 // padrão corrido na manga: o tubo do braço desenrolado (braço e antebraço, medidas de referência), a emenda embaixo,
@@ -177,8 +255,8 @@ void fragment() {
 	float side = clamp(sd * 1.4 - 0.2, 0.0, 1.0);
 	float k = knit(rp, side);
 	vec3 pano = cor;
-	// 1 = manga (a barriga e o quadril nunca entram, só a manga comprida desce tanto)
-	float msl = (rp.z > 120.0 || t2v > 0.3) ? smoothstep(-px, px, cava(rp)) : 0.0;
+	// 1 = manga (a barriga e o quadril nunca entram, só a manga comprida desce tanto); a regata não tem
+	float msl = (cava.x <= 0.0 && (rp.z > 120.0 || t2v > 0.3)) ? smoothstep(-px, px, cava_manga(rp)) : 0.0;
 	if (pesc > 0.0) {
 		// corpo: projeção de frente (de trás sem espelhar), de lado (dos dois lados sem espelhar) e de cima, misturadas
 		// pela normal de descanso; as costuras entre elas ficam nas quinas do corpo. As leituras ficam fora de "if" que
@@ -186,8 +264,27 @@ void fragment() {
 		float nz = sqrt(max(0.0, 1.0 - ny * ny - sd * sd));
 		vec3 wv = pow(vec3(abs(ny), sd, nz), vec3(4.0));
 		wv /= max(wv.x + wv.y + wv.z, 1e-4);
-		vec3 a = wv.x * texture(padrao, vec2(ny > 0.0 ? -rp.x : rp.x, -rp.z) / pesc).rgb
-			+ wv.y * texture(padrao, vec2(rp.x < 0.0 ? -rp.y : rp.y, -rp.z) / pesc + vec2(0.37, 0.11)).rgb
+		vec2 u1 = vec2(ny > 0.0 ? -rp.x : rp.x, -rp.z) / pesc;
+		vec2 u2 = vec2(rp.x < 0.0 ? -rp.y : rp.y, -rp.z) / pesc + vec2(0.37, 0.11);
+		// misturadas, as projeções ficam meio transparentes e desencontradas entre 35 e 55 graus (desenho regular, como
+		// poá, aparece em dobro nas quinas)
+		if (costura > 0.5) {
+			// frente e costas: o pano enrolado num cilindro em volta do eixo do tronco (raio 17,5 cm: a frente e as costas
+			// ficam a 15-16 cm dele, a lateral a 19-20), sem esticar nas quinas; as duas se encontram na lateral de verdade
+			// (y = -1 cm, onde a normal de descanso fica de lado), como as costuras de uma blusa. Em cima dos ombros, a
+			// projeção de cima. Trocas duras (um pixel): nada de duas imagens transparentes uma sobre a outra
+			float yl = rp.y + 1.0;
+			u1 = vec2(17.5 * atan(rp.x, -yl), -rp.z) / pesc;
+			// costas na mesma altura da frente: listras deitadas se encontram na emenda lateral
+			u2 = vec2(17.5 * atan(-rp.x, yl), -rp.z) / pesc + vec2(0.37, 0.0);
+			float eb = max(fwidth(yl), 1e-3);
+			float wb = smoothstep(-eb, eb, yl);
+			float et = max(fwidth(nz), 1e-3);
+			float wt = smoothstep(0.78 - et, 0.78 + et, nz);
+			wv = vec3((1.0 - wb) * (1.0 - wt), wb * (1.0 - wt), wt);
+		}
+		vec3 a = wv.x * texture(padrao, u1).rgb
+			+ wv.y * texture(padrao, u2).rgb
 			+ wv.z * texture(padrao, rp.xy / pesc + vec2(0.61, 0.23)).rgb;
 		pano = mix(a, texture(padrao, manga_uv(rp) / pesc + vec2(0.13, 0.71)).rgb, msl);
 	}
@@ -223,18 +320,31 @@ void fragment() {
 		}
 	}
 	// gola canelada, barra e mangas com costura dupla (distâncias em cm até cada borda)
-	float dcol = 150.2 + 0.085 * rp.x * rp.x - 2.6 * smoothstep(-2.0, -9.0, rp.y) - rp.z;
-	float dhem = rp.z - 93.0;   // barra (scripts/outfit.gd HEM)
+	float inc;
+	float dcol = gola_z(rp, inc) - rp.z;
+	dcol /= sqrt(1.0 + inc * inc);      // decote inclinado: a distância de verdade até a borda
+	// abaixo do fundo do decote a borda inteira fica acima: sem isso o canelado descia em cunha por baixo dos cantos do
+	// quadrado (e um pouco abaixo da ponta do V)
+	if (gola.x > 0.5 && gola.x < 3.5) {
+		dcol = max(dcol, max(gola.y, 137.0) - rp.z);
+	}
+	// barra (scripts/outfit.gd HEM, ou a do corte); a manga nunca leva o acabamento da barra (a manga comprida desce
+	// abaixo da barra do cropped e ganhava uma costura atravessada no antebraço)
+	float dhem = msl > 0.5 ? 99.0 : rp.z - barra;
 	float dslv = t2v > 0.01 ? (1.0 - t2v) * sleeve : 99.0;
+	// regata: distância até a cava (a mesma conta de scripts/outfit.gd _cava_f no tronco); acabamento como o da barra
+	float dcv = cava.x > 0.0 ? smax(cava.x + 0.3 * max(0.0, 151.0 - rp.z) - abs(rp.x), cava.y - rp.z, 1.5) : 99.0;
 	// faixa diagonal (frente e costas, passa pelo ombro direito até o quadril esquerdo)
 	if (faixa.a > 0.0) {
 		float dd = abs(rp.x * 0.8 + (rp.z - 118.0) * (ny < 0.0 ? 1.0 : -1.0));
 		float fb = 1.0 - smoothstep(faixa.a - 0.25, faixa.a + 0.25, dd);
 		base = mix(base, faixa.rgb * (0.82 + 0.3 * k), fb * step(t2v, 0.01));
 	}
-	float rib = 1.0 - smoothstep(1.7, 2.1, dcol);
+	float ra = gola.x > 3.5 ? gola.y : 0.0;      // gola alta: canelada inteira
+	float rib = 1.0 - smoothstep(1.7 + ra, 2.1 + ra, dcol);
 	float band = max(rib, max(1.0 - smoothstep(2.2, 2.5, dhem), 1.0 - smoothstep(2.0, 2.3, dslv)));
-	float edge = min(dcol, min(dhem, dslv));
+	band = max(band, 1.0 - smoothstep(2.2, 2.5, dcv));
+	float edge = min(dcol, min(dhem, min(dslv, dcv)));
 	float stitch = linha_aa(edge - 2.35, 0.24, px) + linha_aa(edge - 2.75, 0.19, px) * (1.0 - rib);
 	stitch *= pontos((rp.x + rp.y + rp.z) * 1.6, px * 2.2);
 	// canelado da gola: as listras somem quando ficam mais finas que dois pixels
@@ -246,9 +356,30 @@ void fragment() {
 	// tinta de silk segue a trama do tecido
 	pa *= smoothstep(0.05, 0.35, k + 0.25);
 	vec3 col = mix(base, pc * (0.86 + 0.16 * k), pa);
+	// paetê (0,45 cm): cada um virado para um lado; acende quando reflete a luz (de cima, um pouco da frente) para a
+	// câmera, então muda a cada movimento. De longe (paetê menor que um pixel) vira um brilho fraco por igual, sem piscar
+	vec3 glint = vec3(0.0);
+	if (cintila > 0.0) {
+		// células de paetê no plano sem o eixo da normal de descanso (frente e costas: xz; lados: yz; em cima: xy), do
+		// mesmo tamanho. Numa célula 3D, onde o pano corta os planos das células em profundidade (busto, costas), os
+		// discos sumiam em faixas e ficavam anéis escuros
+		float nzc = sqrt(max(0.0, 1.0 - ny * ny - sd * sd));
+		bool cfr = abs(ny) >= max(sd, nzc);
+		bool cla = !cfr && sd >= nzc;
+		vec2 cq = cfr ? rp.xz : (cla ? rp.yz : rp.xy);
+		vec3 hs = hash33(vec3(floor(cq * 2.2), cfr ? 7.0 * sign(ny) : (cla ? 20.0 + 7.0 * sign(rp.x) : 40.0)));
+		// paetê redondo no meio da célula (uns maiores, outros menores); entre eles o pano, mais escuro
+		float lt = 1.0 - smoothstep(0.36, 0.46, length(fract(cq * 2.2) - 0.5));
+		lt = mix(lt, 0.7, smoothstep(0.2, 0.45, px));
+		col *= mix(1.0, mix(0.7, 0.82 + 0.36 * hs.x, lt), cintila);
+		vec3 nc = normalize(NORMAL + (hs - 0.5) * 1.1);
+		float g = pow(max(dot(nc, normalize(VIEW + vec3(0.25, 0.75, 0.35))), 0.0), 40.0) * (0.75 + 0.25 * sin(TIME * 2.5 + hs.z * 40.0));
+		glint = mix(col, vec3(1.0), 0.6) * mix(g * 2.2 * lt, 0.1, smoothstep(0.25, 0.7, px)) * cintila;
+	}
 	if (dentro) {
 		col = cor * 0.55;
 		pa = 0.0;
+		glint = vec3(0.0);
 	}
 	// relevo: dobras + trama, transformados em normal pelas derivadas da tela
 	float h = (folds(rp, side, t2v) + (k - 0.5) * 0.035 + ribs * 0.05 - stitch * 0.03) * 0.01;
@@ -275,8 +406,16 @@ void fragment() {
 	ALBEDO = col;
 	EMISSION = brilho * pa * max(pc.r - pc.g * 1.5, 0.0) * vec3(1.0, 0.08, 0.04);
 	float rough = mix(0.93, 0.62, pa);
+	float spec = mix(0.25, 0.4, pa);
+	if (cetim > 0.0 || cintila > 0.0) {
+		// cetim e paetê: pano liso que reflete (menos áspero, mais brilho)
+		float lis = max(cetim, cintila * 0.8) * (1.0 - pa);
+		rough = mix(rough, 0.36, lis);
+		spec = mix(spec, 0.6, lis);
+		EMISSION += glint;
+	}
 	ROUGHNESS = rough;
-	SPECULAR = mix(0.25, 0.4, pa);
+	SPECULAR = spec;
 	// brilho de algodão na borda (luz rasante)
 	RIM = 0.35 * (1.0 - pa) * rim_pano(dot(NORMAL, VIEW), rough);
 	RIM_TINT = 0.7;
