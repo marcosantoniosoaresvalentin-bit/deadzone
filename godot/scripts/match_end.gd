@@ -16,6 +16,7 @@ const MR := preload("res://scripts/match_result.gd")
 const PS := preload("res://scripts/profile_screen.gd")
 const Outfit := preload("res://scripts/outfit.gd")
 const RANKS := preload("res://scripts/ranks.gd")
+const RTS := preload("res://scripts/rank_temporada.gd")
 const RED := Color(0.9, 0.1, 0.12)
 const RED_D := Color(0.38, 0.03, 0.05)
 const GOLD := Color(1.0, 0.78, 0.25)
@@ -90,8 +91,165 @@ func show_result(st: Dictionary) -> void:
 		_roster = _soc.members().duplicate()
 	_world_bg()
 	_ui(rw)
-	if int(rw.lv) > int(rw.lvl0):
+	var rr: Dictionary = rw.get("rr", {}) if rw.get("rr", {}) is Dictionary else {}
+	if bool(rw.get("rk", false)) and not rr.is_empty() and not bool(rr.get("ja", false)):
+		get_tree().create_timer(0.9).timeout.connect(_rank_card.bind(rw))   # pontos da temporada (depois a patente da conta)
+	elif int(rw.lv) > int(rw.lvl0):
 		get_tree().create_timer(0.9).timeout.connect(_rank_up.bind(int(rw.lv)))
+
+## número com sinal ("+35", "-12", "0"): os pontos da Ranqueada sobem e descem
+static func _sinal(n: int) -> String:
+	return ("+%d" % n) if n > 0 else str(n)
+
+static func _cor_pts(n: int) -> Color:
+	return GREEN if n > 0 else (Color(1.0, 0.32, 0.3) if n < 0 else GREY)
+
+## cartão da Ranqueada: quantos pontos a partida deu ou tirou (colocação, abates e a proteção da patente) e a
+## patente da temporada depois dela. Toque fecha (some sozinho em 5 s); depois vem a promoção da conta, se houver.
+func _rank_card(rw: Dictionary) -> void:
+	var rr: Dictionary = rw.rr
+	var vs := get_viewport().get_visible_rect().size
+	var p0 := int(rr.get("p0", 0))
+	var p1 := int(rr.get("p", 0))
+	var d := int(rr.get("d", 0))
+	var lv0: int = RTS.nivel(p0)
+	var lv1: int = RTS.nivel(p1)
+	var col: Color = RTS.cor(p1)
+	var ov := Control.new()
+	ov.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(ov)
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.72)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ov.add_child(dim)
+	var W := 600.0
+	# a altura segue o que entra: as linhas de onde vieram os pontos e a frase de subiu/caiu
+	var n_lin := 3 if int(rr.get("pp", 0)) > 0 else 2
+	var Hh := 240.0 + n_lin * 32.0 + (40.0 if lv1 != lv0 else 0.0) + 44.0
+	var bx := DZUI.panel(ov, (vs - Vector2(W, Hh)) * 0.5, Vector2(W, Hh), Color(0.05, 0.05, 0.06, 1.0), 6, Color(col, 0.85))
+	bx.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bx.pivot_offset = Vector2(W, Hh) * 0.5
+	var faixa := ColorRect.new()                    # faixa da cor da patente no topo
+	faixa.color = col
+	faixa.size = Vector2(W, 4)
+	faixa.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bx.add_child(faixa)
+	var hd := DZUI.label(bx, "", Vector2(0, 16), 16, GREY, false, true)
+	hd.size.x = W
+	hd.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hd.text = Game.tu(Game.t("RANQUEADA  ·  PATENTE DA TEMPORADA"))
+	DZUI.cabe(hd, W - 30)
+	var im := TextureRect.new()
+	im.texture = RTS.icone(p1)
+	im.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	im.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	im.size = Vector2(150, 150)
+	im.position = Vector2(26, 50)
+	im.pivot_offset = im.size * 0.5
+	im.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bx.add_child(im)
+	im.visible = im.texture != null
+	var ix := 196.0 if im.texture != null else 30.0    # patente ainda sem imagem: o nome e os pontos ficam no lugar dela
+	var nm := DZUI.label(bx, String(RTS.titulo(p1)).to_upper(), Vector2(ix, 50), 34, col, true)
+	DZUI.cabe(nm, W - ix - 20.0)
+	var num := DZUI.label(bx, "0", Vector2(ix, 88), 66, _cor_pts(d), true)
+	var pt := DZUI.label(bx, "PONTOS", Vector2(ix + 4.0, 168), 16, GREY, false, true)
+	var fnum: Font = num.get_theme_font("font")
+	var fpt: Font = pt.get_theme_font("font")
+	var pt_y := 140.0
+	if fnum and fpt:                        # "PONTOS" na linha de base do número grande
+		pt_y = 88.0 + fnum.get_ascent(66) - fpt.get_ascent(16)
+	var go_x := func():
+		pt.position.x = ix + 4.0 + maxf(num.get_minimum_size().x + 12.0, 0.0)
+		pt.position.y = pt_y
+	go_x.call()
+	# barra da patente (até a próxima); na última, cheia
+	var pr: Array = RTS.progresso(p1)
+	var bw := W - ix - 26.0
+	var bar0 := DZUI.panel(bx, Vector2(ix, 186), Vector2(bw, 10), Color(1, 1, 1, 0.12), 5, Color(0, 0, 0, 0))
+	bar0.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var bar1 := DZUI.panel(bar0, Vector2.ZERO, Vector2(maxf(10.0, bw * float(pr[2])), 10), col, 5, Color(0, 0, 0, 0))
+	bar1.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var bl := DZUI.label(bx, "", Vector2(ix, 198), 14, GREY, false, true)
+	bl.size.x = bw
+	bl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	bl.text = Game.t("PATENTE MÁXIMA") if lv1 >= RTS.MAX else (Game.t("%d / %d PARA A PRÓXIMA") % [int(pr[0]), int(pr[1])])
+	DZUI.cabe(bl, bw)
+	var sep := ColorRect.new()
+	sep.color = Color(1, 1, 1, 0.12)
+	sep.size = Vector2(W - 52, 1)
+	sep.position = Vector2(26, 228)
+	sep.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bx.add_child(sep)
+	# de onde vieram os pontos
+	var linhas := []
+	var pl := int(res.get("place", 0))
+	if String(res.get("state", "")) == "out":
+		pl = 0
+	linhas.append([(Game.t("COLOCAÇÃO #%d DE %d") % [pl, int(res.get("total", 0))]) if pl > 0 else Game.t("COLOCAÇÃO"), int(rr.get("pc", 0)), false])
+	linhas.append([Game.t("ABATES: %d") % int(res.get("kills", 0)) + ((Game.t(" (CONTAM ATÉ %d)") % RTS.ABATES_MAX) if int(res.get("kills", 0)) > RTS.ABATES_MAX else ""), int(rr.get("pk", 0)), false])
+	if int(rr.get("pp", 0)) > 0:
+		linhas.append([Game.t("PROTEÇÃO DA PATENTE"), int(rr.pp), true])
+	var y := 240.0
+	for ln in linhas:
+		var a := DZUI.label(bx, String(ln[0]), Vector2(30, y), 18, Color.WHITE, false, true)
+		DZUI.cabe(a, W - 170)
+		var v := DZUI.label(bx, _sinal(int(ln[1])), Vector2(W - 150, y - 2), 22, GOLD if bool(ln[2]) else _cor_pts(int(ln[1])), true)
+		v.size.x = 120
+		v.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		var fa: Font = a.get_theme_font("font")
+		var fv: Font = v.get_theme_font("font")
+		if fa and fv:                       # o número na mesma linha de base do texto
+			v.position.y = y + fa.get_ascent(a.get_theme_font_size("font_size")) - fv.get_ascent(22)
+		y += 32.0
+	var stx := ""
+	var stc := GREY
+	if lv1 > lv0:
+		stx = "SUBIU DE PATENTE!"
+		stc = GREEN
+	elif lv1 < lv0:
+		stx = "CAIU DE PATENTE"
+		stc = Color(1.0, 0.32, 0.3)
+	var stl := DZUI.label(bx, "", Vector2(0, Hh - 64), 22, stc, true)
+	stl.size.x = W
+	stl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	stl.text = stx
+	var tq := DZUI.label(bx, "", Vector2(0, Hh - 28), 13, Color(1, 1, 1, 0.45), false, true)
+	tq.size.x = W
+	tq.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tq.text = Game.t("Toque para continuar")
+	# entrada: o cartão cresce um pouco e o número conta até o resultado
+	bx.modulate.a = 0.0
+	bx.scale = Vector2(0.92, 0.92)
+	var tw := ov.create_tween()
+	tw.tween_property(bx, "modulate:a", 1.0, 0.18)
+	tw.parallel().tween_property(bx, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_method(func(f: float):
+		if is_instance_valid(num):
+			num.text = _sinal(int(round(d * f)))
+			go_x.call(), 0.0, 1.0, 0.55).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	if lv1 != lv0:
+		tw.tween_property(im, "scale", Vector2(1.12, 1.12), 0.12)
+		tw.tween_property(im, "scale", Vector2.ONE, 0.16)
+	var lv_conta := int(rw.lv)
+	var sobe_conta := lv_conta > int(rw.lvl0)
+	var shut := func():
+		if is_instance_valid(ov) and not ov.has_meta("bye"):
+			ov.set_meta("bye", true)
+			var t := ov.create_tween()
+			t.tween_property(ov, "modulate:a", 0.0, 0.2)
+			t.tween_callback(ov.queue_free)
+			if sobe_conta:
+				get_tree().create_timer(0.25).timeout.connect(_rank_up.bind(lv_conta))
+	DZUI.hit(ov, shut, "fechar")
+	var tm := Timer.new()                   # fecha sozinho; o relógio vai embora junto com o cartão
+	tm.one_shot = true
+	tm.wait_time = 5.0
+	tm.autostart = true
+	tm.process_mode = Node.PROCESS_MODE_ALWAYS
+	tm.timeout.connect(shut)
+	ov.add_child(tm)
 
 ## promoção de patente: o brasão surge grande, perto da tela, e vem rápido até o lugar dele e BATE
 ## (tremor, onda de luz, raios). O som (assets/sfx/ui/promo_patente.ogg) acompanha: aparece, vem chegando, bate.
@@ -146,7 +304,7 @@ func _rank_up(lv: int) -> void:
 	flash.set_anchors_preset(Control.PRESET_FULL_RECT)
 	flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ov.add_child(flash)
-	var t1 := DZUI.label(stage, "NOVA PATENTE", Vector2(0, c.y + 122), 22, GOLD, false, true)
+	var t1 := DZUI.label(stage, "NOVA PATENTE DA CONTA", Vector2(0, c.y + 122), 22, GOLD, false, true)
 	var t2 := DZUI.label(stage, RANKS.title(lv).to_upper(), Vector2(0, c.y + 148), 46, col, true)
 	for l in [t1, t2]:
 		l.size.x = vs.x
@@ -207,12 +365,13 @@ func _save_profile(st: Dictionary) -> Dictionary:
 		# sala personalizada: partida entre amigos, sem dinheiro, XP, missões, ranking nem números da conta
 		var l0 := int(Game.profile.get("level", 1))
 		return {"xp": 0, "coins": 0, "lvl0": l0, "lv": l0, "rp": 0, "bp": 0, "rk": false, "br": false, "sala": true}
-	var RTS = load("res://scripts/rank_temporada.gd")
 	var place: int = int(st.place)
 	var total: int = int(st.total)
 	var kills: int = int(st.kills)
 	var br := String(st.get("tab", "br")) == "br"
 	var rk: bool = br and bool(st.get("ranked", false)) and RTS.pode_ranqueada()
+	if not rk and br and String(st.get("rid", "")) != "" and String(RTS.pend().get("id", "")) == String(st.get("rid", "")):
+		rk = true                          # começou valendo pontos (desconto da largada): termina valendo também
 	var xp := (50 + kills * 30 + (int(float(total - place) * 1.5) if place > 0 else 0) + (150 if win else 0)) if rk else 0
 	var coins := 5 + kills * 4 + (40 if win else (maxi(0, 12 - place) if place > 0 else 0))
 	var P: Dictionary = Game.profile
@@ -225,10 +384,32 @@ func _save_profile(st: Dictionary) -> Dictionary:
 	var lv := lvl0
 	if rk:
 		lv = RANKS.add_xp(P, xp)           # patentes (Recruta I a Dead Lord V)
-	var pl := place if place > 0 else total
-	var rp := (maxi(0, 30 - pl) + kills * 5 + (50 if win else 0)) if rk else 0
+	# pontos da temporada (rank_temporada.gd): a colocação dá ou TIRA pontos conforme a patente; os abates somam.
+	# A partida já descontou o pior resultado na largada (main.gd): aqui ele volta e entra o de verdade.
+	var rid := String(st.get("rid", ""))
+	var rp := 0
+	var ab := false                    # saiu vivo no meio: abandono (fica o desconto da largada)
+	var ja := false                    # já fechada antes (outra partida começou primeiro): o histórico já tem os pontos
+	var rr := {}
 	if rk:
-		RTS.ganhar(rp)                     # ranking da temporada (zera quando ela vira)
+		if String(st.get("state", "")) == "out" and bool(st.get("vivo", false)):
+			ab = true
+			if rid != "":
+				var pd: Dictionary = RTS.abandono_fim("", rid, false)
+				ja = pd.is_empty()
+				rp = int(pd.get("d", 0))
+			else:
+				rr = RTS.fechar("", 0, total, 0)
+				rp = int(rr.d)
+		else:
+			var pr := place
+			if String(st.get("state", "")) == "out":
+				pr = int(st.get("pl_min", 0))       # saiu morto com a equipe jogando: vale a colocação em que caiu
+			rr = RTS.fechar(rid, pr, total, kills)
+			rp = int(rr.d)
+			ja = bool(rr.get("ja", false))
+		if ja:
+			rp = 0                          # esta partida já tinha sido fechada como abandono (o desconto ficou)
 	if place > 0 and place <= 10:
 		P["top10"] = int(P.get("top10", 0)) + 1
 	P["best_kills"] = maxi(int(P.get("best_kills", 0)), kills)
@@ -237,9 +418,22 @@ func _save_profile(st: Dictionary) -> Dictionary:
 	P["time_total"] = int(P.get("time_total", 0)) + int(st.get("time", 0))
 	P["dist_total"] = int(P.get("dist_total", 0)) + int(st.get("dist", 0))
 	var H: Array = P.get("history", []) if P.get("history", []) is Array else []
-	H.push_front({"t": int(Time.get_unix_time_from_system()), "tab": String(st.get("tab", "br")), "team": String(st.get("team", "squad")),
+	if rk and rid != "":
+		# a mesma partida já entrou no histórico como abandono (outra partida começou antes desta fechar): fica uma só
+		for i in range(H.size() - 1, -1, -1):
+			if H[i] is Dictionary and String((H[i] as Dictionary).get("rid", "")) == rid:
+				if ja:
+					rp = int((H[i] as Dictionary).get("rp", 0))
+					ab = ab or bool((H[i] as Dictionary).get("ab", false))
+				H.remove_at(i)
+	var he := {"t": int(Time.get_unix_time_from_system()), "tab": String(st.get("tab", "br")), "team": String(st.get("team", "squad")),
 		"map": String(st.get("map", "")), "place": place, "total": total, "kills": kills, "dmg": int(st.get("dmg", 0)),
-		"time": int(st.get("time", 0)), "win": win, "rp": rp, "rk": rk})
+		"time": int(st.get("time", 0)), "win": win, "rp": rp, "rk": rk}
+	if ab:
+		he["ab"] = true
+	if rk and rid != "":
+		he["rid"] = rid
+	H.push_front(he)
 	P["history"] = H.slice(0, 20)
 	var bp := 0
 	if br:
@@ -248,7 +442,7 @@ func _save_profile(st: Dictionary) -> Dictionary:
 	# pontos do clã (scripts/cla.gd): Clássico vale mais, Contra Squad menos, treino nada. Ficam guardados no perfil
 	# ("cla_px") e sobem para o clã em lotes (sem internet agora, sobem depois)
 	var clp := 0
-	var kc: Node = get_tree().root.get_node_or_null("Cla")
+	var kc: Node = Game.tree().root.get_node_or_null("Cla")   # (main.leave_to_lobby usa esta tela fora da árvore)
 	if kc and kc.tem_cla():
 		clp = int(load("res://scripts/cla.gd").pontos_partida(String(st.get("tab", "br")), kills, place, win))
 		kc.ganhar_pontos(clp)
@@ -259,7 +453,8 @@ func _save_profile(st: Dictionary) -> Dictionary:
 		if dzc > 0:
 			load("res://scripts/dz_royale/dzr.gd").ganhar_cartoes(dzc, 0, "vitoria")
 	Game.save()
-	return {"xp": xp, "coins": coins, "lvl0": lvl0, "lv": lv, "rp": rp, "bp": bp, "rk": rk, "br": br, "cl": clp, "dzc": dzc}
+	return {"xp": xp, "coins": coins, "lvl0": lvl0, "lv": lv, "rp": rp, "bp": bp, "rk": rk, "br": br, "cl": clp, "dzc": dzc,
+		"rr": rr, "ab": ab}
 
 # ---------------- fundo: a ilha da partida ----------------
 func _world_bg() -> void:
@@ -1027,13 +1222,26 @@ func _banner(rw: Dictionary) -> void:
 	if bool(rw.get("sala", false)):
 		rt = Game.t("SALA PERSONALIZADA · SEM RECOMPENSAS")
 	elif bool(rw.get("rk", false)):
-		rt = Game.t("+%d XP  ·  +%d PONTOS  ·  + $ %d  ·  %s") % [int(rw.xp), int(rw.rp), int(rw.coins), RANKS.title(int(rw.lv))] + (Game.t("  (subiu!)") if int(rw.lv) > int(rw.lvl0) else "")
+		# pontos da temporada com sinal (sobem e descem) e a patente da temporada depois da partida
+		var rr: Dictionary = rw.get("rr", {}) if rw.get("rr", {}) is Dictionary else {}
+		var p1 := int(rr.get("p", RTS.pontos()))
+		var p0 := int(rr.get("p0", p1))
+		var mv := ""
+		if RTS.nivel(p1) > RTS.nivel(p0):
+			mv = Game.t("  (subiu!)")
+		elif RTS.nivel(p1) < RTS.nivel(p0):
+			mv = Game.t("  (caiu)")
+		rt = Game.t("+%d XP  ·  %s PONTOS  ·  + $ %d  ·  %s") % [int(rw.xp), "\u0001", int(rw.coins), RTS.titulo(p1)] + mv
 	elif bool(rw.get("br", false)):
 		rt = Game.t("+%d XP DO PASSE  ·  + $ %d") % [int(rw.get("bp", 0)), int(rw.coins)]
 	if int(rw.get("cl", 0)) > 0:
 		rt += Game.t("  ·  +%d CLÃ") % int(rw.cl)
 	if int(rw.get("dzc", 0)) > 0:
 		rt += Game.t("  ·  +%d CARTÃO DZ") % int(rw.dzc)
+	var marca := rt.find("\u0001")
+	var rpt := _sinal(int(rw.get("rp", 0)))
+	if marca >= 0:
+		rt = rt.replace("\u0001", rpt)
 	var rl := DZUI.label(box, rt, Vector2(98, 62), 16, GOLD, false, true)
 	rl.size = Vector2(X0, 22)
 	var rf := rl.get_theme_font("font")
@@ -1041,6 +1249,26 @@ func _banner(rw: Dictionary) -> void:
 	while rs > 11 and rf != null and rf.get_string_size(rt, HORIZONTAL_ALIGNMENT_LEFT, -1, rs).x > X0:
 		rs -= 1
 	rl.add_theme_font_size_override("font_size", rs)
+	if marca >= 0 and rf != null:
+		# os pontos da Ranqueada em verde (ganhou) ou vermelho (perdeu), no mesmo lugar do texto
+		var cpt := _cor_pts(int(rw.get("rp", 0)))
+		var pre := rt.substr(0, marca)
+		var lp := Label.new()
+		lp.text = rpt
+		lp.add_theme_font_override("font", rf)
+		lp.add_theme_font_size_override("font_size", rs)
+		lp.add_theme_color_override("font_color", cpt)
+		var xn := 98.0 + rf.get_string_size(pre, HORIZONTAL_ALIGNMENT_LEFT, -1, rs).x
+		lp.position = Vector2(xn, 62)
+		lp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		box.add_child(lp)
+		# o texto dourado vira duas partes: antes e depois do número
+		rl.text = pre
+		var suf := rl.duplicate() as Label
+		suf.text = rt.substr(marca + rpt.length())
+		suf.position = Vector2(xn + rf.get_string_size(rpt, HORIZONTAL_ALIGNMENT_LEFT, -1, rs).x, 62)
+		suf.size = Vector2(maxf(10.0, X0 - (suf.position.x - 98.0)), 22)
+		box.add_child(suf)
 
 # ---------------- botões ----------------
 func _buttons() -> void:

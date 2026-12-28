@@ -78,7 +78,14 @@ func _ready() -> void:
 	b_exit = _ibtn(root, "exit", 52.0)
 	_corner(b_exit, 1, 0, Vector2(-134 if isl else -350, 14))
 	lay(b_exit, "exit")
-	tb(b_exit, {"tap": func(): main.call("leave") if isl else Game.go_lobby()})
+	# na Ranqueada, sair vivo conta como abandono: main.sair_pedido() pergunta antes (fora dela sai direto, como sempre)
+	tb(b_exit, {"tap": func():
+		if isl:
+			main.call("leave")
+		elif main.has_method("sair_pedido"):
+			main.call("sair_pedido")
+		else:
+			Game.go_lobby()})
 	_move_fps(true)
 	stick_base = _circle(root, R * 2, Color(1, 1, 1, 0.12))
 	stick_knob = _circle(root, 56, Color(1, 1, 1, 0.35))

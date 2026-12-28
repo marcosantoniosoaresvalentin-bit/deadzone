@@ -541,7 +541,7 @@ func _perfil() -> void:
 		bar.color = YEL if win else Color(1, 1, 1, 0.3)
 		bar.size = Vector2(4, 44)
 		ch.add_child(bar)
-		DZUI.label(ch, "#%d" % int(e.place), Vector2(12, 3), 26, YEL if win else Color.WHITE, true)
+		DZUI.label(ch, ("#%d" % int(e.place)) if int(e.place) > 0 else "#\u2014", Vector2(12, 3), 26, YEL if win else Color.WHITE, true)
 		DZUI.icon(ch, "skull", Vector2(74, 12), 18, GREY)
 		DZUI.label(ch, str(int(e.kills)), Vector2(96, 9), 18, Color.WHITE, false, true)
 		DZUI.hit(ch, func(): show_tab("hist"), "aba")
@@ -694,10 +694,22 @@ func _hist() -> void:
 		sb.set_corner_radius_all(4)
 		r.add_theme_stylebox_override("panel", sb)
 		list.add_child(r)
-		var pl := DZUI.label(r, "#%d" % int(e.place), Vector2(20, 8), 44, YEL if win else Color.WHITE, true)
-		DZUI.label(r, "/%d" % int(e.get("total", 0)), Vector2(24 + pl.get_minimum_size().x, 38), 15, GREY, false, true)
+		var pl := DZUI.label(r, ("#%d" % int(e.place)) if int(e.place) > 0 else "#\u2014", Vector2(20, 8), 44, YEL if win else Color.WHITE, true)
+		var tl := DZUI.label(r, "/%d" % int(e.get("total", 0)), Vector2(24 + pl.get_minimum_size().x, 38), 15, GREY, false, true)
+		# "#100/100" não pode encostar no texto ao lado (x = 130): a colocação diminui até caber, na mesma linha de base
+		var pfs := 44
+		while pfs > 30 and 24.0 + DZUI.largura(pl, pfs) + DZUI.largura(tl) > 124.0:
+			pfs -= 2
+		if pfs < 44:
+			var pf: Font = pl.get_theme_font("font")
+			pl.add_theme_font_size_override("font_size", pfs)
+			if pf:
+				pl.position.y = 8.0 + pf.get_ascent(44) - pf.get_ascent(pfs)
+			tl.position.x = 24.0 + DZUI.largura(pl, pfs)
 		var md: String = String(Game.TAB_N.get(String(e.get("tab", "br")), "Battle Royale")) + " · " + String(Game.TEAM_N.get(String(e.get("team", "")), ""))
-		var t1 := DZUI.label(r, ("VITÓRIA  ·  " if win else "") + md, Vector2(130, 10), 20, YEL if win else Color.WHITE, true)
+		var ab := bool(e.get("ab", false))          # saiu da Ranqueada no meio (abandono)
+		var t1 := DZUI.label(r, ("VITÓRIA  ·  " if win else (Game.t("ABANDONO") + "  ·  " if ab else "")) + md, Vector2(130, 10), 20,
+			YEL if win else (Color(1.0, 0.36, 0.32) if ab else Color.WHITE), true)
 		t1.clip_text = true
 		t1.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		t1.size = Vector2(W * 0.4, 28)
@@ -705,8 +717,16 @@ func _hist() -> void:
 		t2.clip_text = true
 		t2.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		t2.size = Vector2(W * 0.4, 22)
+		if bool(e.get("rk", false)):
+			# Ranqueada: os pontos da temporada que a partida deu ou tirou, ao lado do mapa
+			var rp := int(e.get("rp", 0))
+			var mw := minf(DZUI.largura(t2, t2.get_theme_font_size("font_size")) if t2.text != "" else 0.0, W * 0.4 - 130.0)
+			t2.size.x = maxf(mw, 1.0)
+			var pt := DZUI.label(r, "", Vector2(131.0 + mw + (14.0 if mw > 1.0 else 0.0), 41), 16,
+				Color(0.3, 0.85, 0.42) if rp > 0 else (Color(1.0, 0.36, 0.32) if rp < 0 else GREY), false, true)
+			pt.text = Game.t("%s PONTOS") % (("+%d" % rp) if rp > 0 else str(rp))
 		var tm := int(e.get("time", 0))
-		var chips := [["skull", str(int(e.kills))], ["gun", str(int(e.get("dmg", 0)))], ["clock", "%d:%02d" % [tm / 60, tm % 60]]]
+		var chips := [["skull", str(int(e.kills))], ["gun", str(int(e.get("dmg", 0)))], ["clock", ("%d:%02d" % [tm / 60, tm % 60]) if tm > 0 or not ab else "\u2014"]]
 		var x := W * 0.52 + 10
 		for c in chips:
 			DZUI.icon(r, c[0], Vector2(x, 25), 24, YEL)

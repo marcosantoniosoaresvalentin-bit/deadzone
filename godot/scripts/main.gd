@@ -49,6 +49,7 @@ var azul: Node3D             # zona azul: área de loot bom da partida (zona_azu
 var bomba: Node3D            # zona vermelha: bombardeios de tempos em tempos (bombardeio.gd), só no Battle Royale
 var minfo := {}              # dados da partida da equipe (semente, dono, membros, início)
 const PV = preload("res://scripts/partida_viva.gd")
+const RTS = preload("res://scripts/rank_temporada.gd")
 var volta := {}              # voltando para uma partida que fechou no meio (partida_viva.gd): o que estava guardado
 var _pv_t := 1.0             # próxima vez que a partida é guardada no celular
 var _park_unix := 0.0        # hora em que a partida foi guardada na memória (park)
@@ -294,6 +295,7 @@ func _ready() -> void:
 		player.tp_n += 1
 		_teams()
 		bots.spawn(20)
+	_rank_largada(in_plane)
 	# teste no computador: --prone (deita) e --move (anda para a frente)
 	for a in Game.args():
 		if a == "--prone":
@@ -1093,6 +1095,8 @@ func _on_dead() -> void:
 	if k != "" and k != "zona" and k != "agua" and k.split("|")[0] != "":
 		_feed(k.split("|")[0], false)
 	publish_result()
+	if rank_id != "":
+		RTS.garantir(rank_id, enemies_left() + 1, _tot(), bots.kills)   # a colocação em que caiu fica garantida
 	# equipe: se ainda tem parceiro de pé, você acompanha a equipe até o fim (vitória ou derrota da equipe)
 	if bots and bots.team_size > 1 and team_alive():
 		get_tree().create_timer(2.6).timeout.connect(_spectate)
@@ -1155,6 +1159,8 @@ func _sky_revive(id: String, at: Vector3, by: String) -> void:
 			spec = null
 		spectating = false
 		player.sky_revive(at)
+		if rank_id != "":
+			RTS.reabrir(rank_id)                   # vivo de novo: sair volta a contar como abandono
 		player.cam.make_current()
 		if hud:
 			hud.visible = true
@@ -1218,7 +1224,8 @@ func leave_to_lobby(go := true) -> void:
 		"time": int(alive_t), "dist": int(walked), "killer": player.killer, "hs": bots.hs_kills, "dur": int(match_t),
 		"tab": String(minfo.get("tab", Game.sel.tab)), "team": String(minfo.get("team", Game.sel.get("team", "solo"))),
 		"ranked": bool(minfo.get("ranked", Game.sel.get("ranked", false))),
-		"map": String(Game.sel.get("map", "")), "mis": _mis_stats(), "sala": sala()}
+		"map": String(Game.sel.get("map", "")), "mis": _mis_stats(), "sala": sala(),
+		"rid": rank_id, "vivo": not player.dead, "pl_min": (enemies_left() + 1) if player.dead else 0}
 	publish_result()
 	var ME = load("res://scripts/match_end.gd").new()
 	ME.win = false
@@ -1409,7 +1416,7 @@ func _end(win: bool, state := "") -> void:
 		"kills": bots.kills, "dmg": int(bots.dmg_by_player), "time": int(alive_t), "dist": int(walked), "killer": player.killer,
 		"hs": bots.hs_kills, "dur": int(match_t), "tab": String(minfo.get("tab", Game.sel.tab)), "team": String(minfo.get("team", Game.sel.get("team", "solo"))),
 		"ranked": bool(minfo.get("ranked", Game.sel.get("ranked", false))),
-		"map": String(Game.sel.get("map", "")), "mis": _mis_stats(), "sala": sala()}
+		"map": String(Game.sel.get("map", "")), "mis": _mis_stats(), "sala": sala(), "rid": rank_id}
 	publish_result()
 	var me = load("res://scripts/match_end.gd").new()
 	add_child(me)
@@ -1588,6 +1595,78 @@ func drop_parked() -> void:
 		leave_to_lobby(false)
 	queue_free()
 
+# ---------------- Ranqueada: pontos da temporada (rank_temporada.gd) ----------------
+var rank_id := ""              # partida ranqueada com o desconto da largada ("" = esta partida não desconta)
+
+## total para a colocação: jogadores no solo, equipes nos outros modos (igual à tela final)
+func _tot() -> int:
+	if bots and bots.team_size > 1:
+		return int(ceil(float(BOTS_N + 1) / float(bots.team_size)))
+	return BOTS_N + 1
+
+## esta partida vale pontos da temporada: Clássico Ranqueado (nem treino, nem Contra Squad, nem sala)
+func _vale_rank() -> bool:
+	return not training and not cs and not sala() and String(minfo.get("tab", Game.sel.tab)) == "br" \
+		and bool(minfo.get("ranked", Game.sel.get("ranked", false))) and RTS.pode_ranqueada()
+
+## largada: a ranqueada que tinha ficado para trás (fechou o jogo, saiu no meio) vira abandono; esta já desconta o
+## pior resultado (volta no fim, match_end.gd). Voltando para a mesma partida (CONTINUAR), não desconta de novo.
+func _rank_largada(in_plane: bool) -> void:
+	if training:
+		return
+	if volta.is_empty():
+		RTS.abandono_fim()
+	if not _vale_rank() or not (in_plane or "--rkteste" in Game.args()):
+		return
+	if minfo.is_empty():
+		rank_id = "l%d_%d" % [int(Time.get_unix_time_from_system()), randi() % 100000]
+	else:
+		rank_id = "%d_%d" % [int(minfo.get("seed", 0)), int(minfo.get("t0", 0))]
+	RTS.largar(rank_id, _tot(), String(minfo.get("team", Game.sel.get("team", "solo"))), String(Game.sel.get("map", "")))
+
+## quanto sair agora custa na Ranqueada (hud.gd pergunta antes): 0 = sair não perde pontos (ou não é Ranqueada)
+func custo_saida() -> int:
+	if rank_id == "" or ended or player == null or player.dead:
+		return 0
+	return RTS.custo_saida(rank_id)
+
+## botão sair da partida (hud.gd). Fora da Ranqueada sai direto, como sempre. Na Ranqueada: vivo, pergunta antes
+## (sair conta como abandono e o desconto da largada fica); morto, sai valendo a colocação em que caiu.
+func sair_pedido() -> void:
+	if ended:
+		return
+	if rank_id == "" or RTS.pend().is_empty() or String(RTS.pend().get("id", "")) != rank_id:
+		Game.go_lobby()
+		return
+	if player.dead:
+		leave_to_lobby()
+		return
+	var c := custo_saida()
+	var ct: Node = get_tree().root.get_node_or_null("Conta")
+	if ct == null or not ct.has_method("perguntar"):
+		sair_abandono()
+		return
+	var tx := Game.t("A partida não volta mais e não vale pontos.")
+	if c < 0:
+		tx = Game.t("Sair agora conta como abandono: você perde %d pontos da patente da temporada. Se ficar, perde no máximo isso.") % absi(c)
+	ct.perguntar(Game.t("SAIR DA PARTIDA?"), tx, Game.t("SAIR AGORA"), Game.t("FICAR"), func(sim: bool):
+		if not sim or ended:
+			return
+		if player.dead:
+			leave_to_lobby()
+		else:
+			sair_abandono())
+
+## saiu pelo botão no meio da Ranqueada: conta como abandono (o desconto da largada fica) e a partida não volta mais
+func sair_abandono() -> void:
+	if ended:
+		return
+	ended = true
+	PV.apagar()
+	if rank_id != "":
+		RTS.abandono_fim("", rank_id)
+	Game.go_lobby()
+
 # ---------------- volta para a partida (partida_viva.gd) ----------------
 ## a partida online é guardada no celular (a cada 2 s, ao ir para o fundo e ao ser guardada na memória): se o jogo
 ## fechar no meio, o saguão oferece CONTINUAR (net_ui.gd offer). agora = grava já (fundo, fechar, guardar na
@@ -1671,6 +1750,8 @@ func volta_acabou() -> void:
 	if ended:
 		return
 	ended = true
+	if rank_id != "":
+		RTS.abandono_fim("", rank_id)              # a partida acabou sem ele: fica o desconto da largada (abandono)
 	if mnet:
 		mnet.leave()
 	load("res://scripts/nuvem.gd").aviso(self, "A partida já terminou")

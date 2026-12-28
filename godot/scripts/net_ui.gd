@@ -275,6 +275,7 @@ func _give_up() -> void:
 		if not _disco.is_empty():
 			_disco = {}
 			PV.apagar()                       # desistiu da partida guardada no celular
+			load("res://scripts/rank_temporada.gd").abandono_fim()   # Ranqueada: fica o desconto da largada
 		_drop_parked()
 		_show("ok")
 		return
