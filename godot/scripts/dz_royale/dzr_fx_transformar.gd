@@ -160,10 +160,10 @@ func _monta() -> void:
 	_raiz.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_raiz.mouse_filter = Control.MOUSE_FILTER_STOP           # nenhum toque passa para a tela de baixo
 	add_child(_raiz)
-	# escurecido roxo com os cantos mais escuros (uma camada só: barato no celular)
+	# fundo roxo bem escuro, opaco (a aba de baixo não aparece por trás), com os cantos mais escuros (uma camada só)
 	var fundo := TextureRect.new()
-	fundo.texture = _grad([0.0, 0.5, 1.0], [Color(E.ROXO.darkened(0.93), 0.88), Color(E.ROXO.darkened(0.94), 0.9),
-		Color(E.ROXO.darkened(0.98), 0.96)], 128, 128)
+	fundo.texture = _grad([0.0, 0.5, 1.0], [Color(E.ROXO.darkened(0.93), 1.0), Color(E.ROXO.darkened(0.94), 1.0),
+		Color(E.ROXO.darkened(0.98), 1.0)], 128, 128)
 	fundo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	fundo.stretch_mode = TextureRect.STRETCH_SCALE
 	fundo.set_anchors_preset(Control.PRESET_FULL_RECT)

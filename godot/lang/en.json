@@ -2711,5 +2711,13 @@
 	"MÍN": "MIN",
 	"MÁX": "MAX",
 	"Tabela de chances v%s": "Odds table v%s",
-	"Todos os itens são temporários. Itens permanentes que você já possui não saem.": "All items are temporary. Permanent items you already own won't drop."
+	"Todos os itens são temporários. Itens permanentes que você já possui não saem.": "All items are temporary. Permanent items you already own won't drop.",
+	"O prêmio já foi sorteado. A carta apenas o revela.": "The prize has already been drawn. The card only reveals it.",
+	"A carta do meio abre sozinha em %d s.": "The middle card opens by itself in %d s.",
+	"Cartão Comum": "Common Card",
+	"Cartões Comuns": "Common Cards",
+	"Cartão Transformado": "Transformed Card",
+	"Cartões Transformados": "Transformed Cards",
+	"As porcentagens aparecem arredondadas; o sorteio usa os valores exatos da tabela.": "Percentages are shown rounded; the draw uses the exact values of the table.",
+	"Valores arredondados; o sorteio usa os exatos.": "Rounded values; the draw uses the exact ones."
 }

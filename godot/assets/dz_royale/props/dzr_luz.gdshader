@@ -57,9 +57,9 @@ void fragment() {
 		float fr = 1.0 - abs(dot(normalize(NORMAL), normalize(VIEW)));
 		float varre = 0.8 + 0.2 * sin(op.y * 300.0 - TIME * 5.0);
 		float onda = exp(-pow(fract(k - TIME * 0.45) - 0.5, 2.0) / 0.003);
-		float borda = smoothstep(0.93, 1.0, k) * 0.4;
+		float borda = smoothstep(0.72, 0.9, k) * (1.0 - smoothstep(0.9, 1.0, k)) * 0.16;
 		float corpo = (0.07 + 0.5 * pow(fr, 2.5)) * varre + onda * 0.22 + borda;
-		corpo *= smoothstep(0.0, 0.12, k) * (0.93 + 0.07 * sin(TIME * 37.0));
+		corpo *= smoothstep(0.0, 0.12, k) * (1.0 - 0.85 * smoothstep(0.84, 1.0, k)) * (0.93 + 0.07 * sin(TIME * 37.0));
 		c = cor * corpo * forca;
 	} else if (modo == 2) {
 		vec2 p = UV - 0.5;

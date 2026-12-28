@@ -2711,5 +2711,13 @@
 	"MÍN": "ÍT NHẤT",
 	"MÁX": "TỐI ĐA",
 	"Tabela de chances v%s": "Bảng tỉ lệ v%s",
-	"Todos os itens são temporários. Itens permanentes que você já possui não saem.": "Tất cả vật phẩm đều có thời hạn. Vật phẩm vĩnh viễn bạn đã có sẽ không xuất hiện."
+	"Todos os itens são temporários. Itens permanentes que você já possui não saem.": "Tất cả vật phẩm đều có thời hạn. Vật phẩm vĩnh viễn bạn đã có sẽ không xuất hiện.",
+	"O prêmio já foi sorteado. A carta apenas o revela.": "Phần thưởng đã được quay. Lá bài chỉ tiết lộ nó.",
+	"A carta do meio abre sozinha em %d s.": "Lá bài ở giữa sẽ tự mở sau %d giây.",
+	"Cartão Comum": "Thẻ Thường",
+	"Cartões Comuns": "Thẻ Thường",
+	"Cartão Transformado": "Thẻ Biến Đổi",
+	"Cartões Transformados": "Thẻ Biến Đổi",
+	"As porcentagens aparecem arredondadas; o sorteio usa os valores exatos da tabela.": "Tỷ lệ phần trăm được làm tròn khi hiển thị; việc rút thưởng dùng giá trị chính xác của bảng.",
+	"Valores arredondados; o sorteio usa os exatos.": "Giá trị đã làm tròn; lượt quay dùng giá trị chính xác."
 }

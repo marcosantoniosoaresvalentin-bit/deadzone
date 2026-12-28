@@ -102,9 +102,6 @@ func _monta_esquerda(tab: Dictionary, w: float, h: float) -> void:
 	var p := E.painel(_esq, Vector2.ZERO, Vector2(w, h), Color(E.VIOLETA, 0.4), 12, 0.0, Color(0.07, 0.065, 0.1, 0.95))
 	E.rotulo(p, "CHANCES DO BAÚ", Vector2(16, 12), 17, E.OURO_CLARO, true, w - 32.0)
 	var y := 46.0
-	var maior := 1
-	for k in CFG.SAIDAS:
-		maior = maxi(maior, int(tab.bp.get(k, 0)))
 	for k in CFG.SAIDAS:
 		var v := int(tab.bp.get(k, 0))
 		var nome := ""
@@ -137,7 +134,7 @@ func _monta_esquerda(tab: Dictionary, w: float, h: float) -> void:
 			var barra := ColorRect.new()
 			barra.color = cor
 			barra.position = fundo.position
-			barra.size = Vector2(maxf((w - 32.0) * v / maior, 3.0), 4)
+			barra.size = Vector2(maxf((w - 32.0) * v / 10000.0, 3.0), 4)      # escala de 0 a 100%
 			barra.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			p.add_child(barra)
 		y += 34.0
@@ -155,6 +152,7 @@ func _monta_esquerda(tab: Dictionary, w: float, h: float) -> void:
 	var txt := Game.t("Preço: %s") % preco
 	txt += "\n" + Game.t("Cartões DZ Comuns por prêmio: %s") % qc
 	txt += "\n" + Game.t("Cartões DZ Transformados por prêmio: %s") % qt
+	txt += "\n" + Game.t("Valores arredondados; o sorteio usa os exatos.")
 	E.bloco(p, txt, Vector2(16, y + 4.0), Vector2(w - 32.0, h - y - 12.0), 14, E.CINZA, false, false)
 
 
@@ -204,6 +202,7 @@ func _monta_itens(tab: Dictionary, ger: int) -> void:
 				var nt := Game.t("As chances acima já são as suas: raridades sem itens para você (ou com itens que você já tem para sempre) passam a chance para as outras raridades de item, na mesma proporção.")
 				nt += " " + Game.t("Todos os prêmios são temporários; se sair um item que você já tem por tempo, o tempo é somado.")
 				nt += " " + Game.t("O resultado é sorteado no momento da confirmação e não muda depois.")
+				nt += " " + Game.t("As porcentagens aparecem arredondadas; o sorteio usa os valores exatos da tabela.")
 				var l := E.bloco(_lista, nt, Vector2.ZERO, Vector2(w, 400), 14, E.CINZA, false, false)
 				l.custom_minimum_size = Vector2(w, E.altura_texto(l) + 16.0)
 		n += 1
@@ -226,8 +225,8 @@ func _cabecalho(r: String, v: int, qtd: int, durs: String, w: float) -> Control:
 	var t := E.rotulo_pronto(p, E.pct(v) + "  ·  " + (Game.t("%d itens") % qtd if qtd != 1 else Game.t("1 item")), Vector2(140, 6), 16, Color.WHITE, true)
 	t.size = Vector2(w - 150.0, 26)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	var d := E.rotulo_pronto(p, Game.t("Duração: %s") % durs, Vector2(10, 30), 12, E.CINZA, false)
-	d.size = Vector2(w - 20.0, 20)
+	var d := E.rotulo_pronto(p, Game.t("Duração: %s") % durs, Vector2(10, 29), 14, E.CINZA, false)
+	d.size = Vector2(w - 20.0, 22)
 	DZUI.cabe(d, w - 20.0, 0.6)
 	return p
 
@@ -247,8 +246,8 @@ func _linha_item(it: Dictionary, tab: Dictionary, w: float) -> Control:
 	var n := E.rotulo_pronto(p, Game.t(String(it.nome)), Vector2(tx, 2), 15, Color.WHITE, false)
 	n.size = Vector2(w - tx - 110.0, 24)
 	DZUI.cabe(n, w - tx - 110.0, 0.65)
-	var g := E.rotulo_pronto(p, Game.t(String(it.grupo)) + "  ·  " + E.dias_lista(it.dias), Vector2(tx, 24), 12, E.CINZA, false)
-	g.size = Vector2(w - tx - 110.0, 20)
+	var g := E.rotulo_pronto(p, Game.t(String(it.grupo)) + "  ·  " + E.dias_lista(it.dias), Vector2(tx, 24), 14, E.CINZA, false)
+	g.size = Vector2(w - tx - 110.0, 22)
 	DZUI.cabe(g, w - tx - 110.0, 0.6)
 	var pc := E.rotulo_pronto(p, E.pct_fino(DZR.chance_item(tab, it)), Vector2(w - 106.0, 0), 15, E.rar_cor(String(it.rar)), true)
 	pc.size = Vector2(96, h)

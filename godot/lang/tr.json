@@ -2711,5 +2711,13 @@
 	"MÍN": "EN AZ",
 	"MÁX": "EN ÇOK",
 	"Tabela de chances v%s": "Olasılık tablosu v%s",
-	"Todos os itens são temporários. Itens permanentes que você já possui não saem.": "Tüm eşyalar geçicidir. Zaten sahip olduğun kalıcı eşyalar çıkmaz."
+	"Todos os itens são temporários. Itens permanentes que você já possui não saem.": "Tüm eşyalar geçicidir. Zaten sahip olduğun kalıcı eşyalar çıkmaz.",
+	"O prêmio já foi sorteado. A carta apenas o revela.": "Ödül zaten çekildi. Kart sadece onu gösterir.",
+	"A carta do meio abre sozinha em %d s.": "Ortadaki kart %d sn içinde kendiliğinden açılır.",
+	"Cartão Comum": "Sıradan Kart",
+	"Cartões Comuns": "Sıradan Kart",
+	"Cartão Transformado": "Dönüştürülmüş Kart",
+	"Cartões Transformados": "Dönüştürülmüş Kart",
+	"As porcentagens aparecem arredondadas; o sorteio usa os valores exatos da tabela.": "Yüzdeler yuvarlanmış gösterilir; çekiliş tablodaki kesin değerleri kullanır.",
+	"Valores arredondados; o sorteio usa os exatos.": "Değerler yuvarlanmıştır; çekiliş kesin değerleri kullanır."
 }

@@ -2711,5 +2711,13 @@
 	"MÍN": "MIN",
 	"MÁX": "MAKS",
 	"Tabela de chances v%s": "Tabel peluang v%s",
-	"Todos os itens são temporários. Itens permanentes que você já possui não saem.": "Semua item bersifat sementara. Item permanen yang sudah kamu miliki tidak akan keluar."
+	"Todos os itens são temporários. Itens permanentes que você já possui não saem.": "Semua item bersifat sementara. Item permanen yang sudah kamu miliki tidak akan keluar.",
+	"O prêmio já foi sorteado. A carta apenas o revela.": "Hadiahnya sudah diundi. Kartu hanya mengungkapkannya.",
+	"A carta do meio abre sozinha em %d s.": "Kartu tengah terbuka sendiri dalam %d dtk.",
+	"Cartão Comum": "Kartu Umum",
+	"Cartões Comuns": "Kartu Umum",
+	"Cartão Transformado": "Kartu Transformasi",
+	"Cartões Transformados": "Kartu Transformasi",
+	"As porcentagens aparecem arredondadas; o sorteio usa os valores exatos da tabela.": "Persentase ditampilkan dibulatkan; undian memakai nilai tepat dari tabel.",
+	"Valores arredondados; o sorteio usa os exatos.": "Nilai dibulatkan; undian memakai nilai pastinya."
 }

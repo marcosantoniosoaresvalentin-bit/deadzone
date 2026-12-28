@@ -52,6 +52,7 @@ func _ready() -> void:
 	root = Control.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_STOP
+	root.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS    # imagens pequenas (cartões) sem serrilhado
 	var th := Theme.new()
 	th.default_font = Game.font_body
 	root.theme = th
@@ -177,13 +178,14 @@ func _monta_coluna() -> void:
 			l.text = String(d[1])
 		DZUI.cabe(l, ABA_W - 56.0 - 12.0, 0.62)
 		rotulos.append(l)
-		var bd := DZUI.panel(b, Vector2(ABA_W - 20.0, -7), Vector2(26, 26), E.VERMELHO, 13, Color(1, 1, 1, 0.85))
+		# selo do contador no canto de cima do ícone (longe da aba de cima e do texto)
+		var bd := DZUI.panel(b, Vector2(30, 3), Vector2(22, 22), E.VERMELHO, 11, Color(1, 1, 1, 0.85))
 		bd.name = "B"
 		bd.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var bl := DZUI.label(bd, "", Vector2.ZERO, 14, Color.WHITE, false, true)
+		var bl := DZUI.label(bd, "", Vector2.ZERO, 13, Color.WHITE, false, true)
 		bl.name = "N"
 		bl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-		bl.size = Vector2(26, 26)
+		bl.size = Vector2(22, 22)
 		bl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		bl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		bd.visible = false
@@ -465,8 +467,9 @@ func _confirmar(titulo: String, linhas: Array, chances: Array, nota: String, ok:
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	dim.theme = E.tema()
 	ly.add_child(dim)
-	var w := minf(760.0, vs.x - 80.0)
+	var w := minf(880.0, vs.x - 80.0)
 	var col_w := w - 60.0
+	dim.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS      # cartões pequenos sem serrilhado
 	var box := E.painel(dim, Vector2.ZERO, Vector2(w, 200), Color(E.VIOLETA, 0.8), 12, 1.0, Color(0.075, 0.065, 0.11, 0.98))
 	box.mouse_filter = Control.MOUSE_FILTER_STOP
 	(box.get_theme_stylebox("panel") as StyleBoxFlat).border_width_top = 4
@@ -504,16 +507,17 @@ func _confirmar(titulo: String, linhas: Array, chances: Array, nota: String, ok:
 			var dot := DZUI.panel(box, Vector2(cx, cy + 9), Vector2(12, 12), c[2], 6, Color(0, 0, 0, 0))
 			dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			var nl := E.rotulo_pronto(box, String(c[0]), Vector2(cx + 20, cy), 16, E.TXT, false)
-			nl.size = Vector2(cw - 90.0, 30)
+			nl.size = Vector2(cw - 122.0, 30)
 			nl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-			DZUI.cabe(nl, cw - 90.0, 0.7)
-			var pl := E.rotulo_pronto(box, String(c[1]), Vector2(cx + cw - 72.0, cy), 16, c[2], false)
+			DZUI.cabe(nl, cw - 122.0, 0.7)
+			# o valor termina 34 px antes da bolinha da coluna seguinte
+			var pl := E.rotulo_pronto(box, String(c[1]), Vector2(cx + cw - 96.0, cy), 16, c[2], false)
 			pl.size = Vector2(62, 30)
 			pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 			pl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		y += int(ceil(chances.size() / 3.0)) * 34.0
 	# nota com a altura do texto (sem sobra embaixo)
-	var nt := E.bloco(box, nota, Vector2(30, y + 10.0), Vector2(col_w, 66), 15, E.CINZA, true, false)
+	var nt := E.bloco(box, E.sem_viuva(nota), Vector2(30, y + 10.0), Vector2(col_w, 66), 15, E.CINZA, true, false)
 	var nh := clampf(E.altura_texto(nt), 20.0, 66.0)
 	nt.size.y = nh
 	y += 10.0 + nh + 22.0

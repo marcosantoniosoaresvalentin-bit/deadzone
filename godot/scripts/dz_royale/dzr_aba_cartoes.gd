@@ -138,23 +138,35 @@ func _linha(e: Dictionary, ln: Array) -> Control:
 	var d := E.rotulo_pronto(p, E.data_hora(int(e.get("q", 0))), Vector2(14, 0), 14, E.CINZA, false)
 	d.size = Vector2(150, 52)
 	d.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	var t := E.rotulo_pronto(p, String(ln[0]), Vector2(172, 0), 16, E.TXT, false)
-	t.size = Vector2(w - 172.0 - 250.0, 52)
-	t.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	DZUI.cabe(t, w - 172.0 - 250.0, 0.65)
+	# da direita para a esquerda: [aro + cartão] [+N] [Comum/Transformado] para cada tipo que mexeu
 	var x := w - 14.0
-	for par in [[int(ln[2]), E.TEX_TRANSF_P, E.OURO_CLARO], [int(ln[1]), E.TEX_COMUM_P, E.PRATA]]:
+	for par in [[int(ln[2]), E.TEX_TRANSF_P, E.OURO_CLARO, "Cartão Transformado", "Cartões Transformados"],
+			[int(ln[1]), E.TEX_COMUM_P, E.PRATA, "Cartão Comum", "Cartões Comuns"]]:
 		var v: int = par[0]
 		if v == 0:
 			continue
-		var s := ("+" if v > 0 else "") + str(v)
-		var l := E.rotulo_pronto(p, s, Vector2.ZERO, 18, Color("57e389") if v > 0 else E.VERMELHO, true)
+		var tipo := E.rotulo_pronto(p, Game.t(String(par[3] if absi(v) == 1 else par[4])), Vector2.ZERO, 15, par[2], false)
+		var tw := DZUI.largura(tipo) + 4.0
+		x -= tw
+		tipo.position = Vector2(x, 0)
+		tipo.size = Vector2(tw, 52)
+		tipo.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		x -= 6.0
+		var s := ("+" if v > 0 else "\u2013") + str(absi(v))
+		var l := E.rotulo_pronto(p, s, Vector2.ZERO, 19, Color("57e389") if v > 0 else E.VERMELHO, false)
 		var lw := DZUI.largura(l) + 4.0
 		x -= lw
 		l.position = Vector2(x, 0)
 		l.size = Vector2(lw, 52)
 		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		x -= 46.0
-		E.imagem(p, String(par[1]), Vector2(x, 12), Vector2(42, 28))
-		x -= 14.0
+		x -= 52.0
+		var aro := DZUI.panel(p, Vector2(x - 2.0, 9), Vector2(48, 34), Color(0.05, 0.04, 0.08, 0.9), 6, Color(par[2], 0.9))
+		aro.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		E.imagem(aro, String(par[1]), Vector2(3, 3), Vector2(42, 28))
+		x -= 22.0
+	var t := E.rotulo_pronto(p, String(ln[0]), Vector2(172, 0), 16, E.TXT, false)
+	var tw0 := maxf(x - 172.0 - 4.0, 120.0)
+	t.size = Vector2(tw0, 52)
+	t.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	DZUI.cabe(t, tw0, 0.65)
 	return p

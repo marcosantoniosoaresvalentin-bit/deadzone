@@ -2711,5 +2711,13 @@
 	"MÍN": "MIN",
 	"MÁX": "MAX",
 	"Tabela de chances v%s": "Table des chances v%s",
-	"Todos os itens são temporários. Itens permanentes que você já possui não saem.": "Tous les objets sont temporaires. Les objets permanents que vous possédez déjà ne sortent pas."
+	"Todos os itens são temporários. Itens permanentes que você já possui não saem.": "Tous les objets sont temporaires. Les objets permanents que vous possédez déjà ne sortent pas.",
+	"O prêmio já foi sorteado. A carta apenas o revela.": "Le prix a déjà été tiré au sort. La carte ne fait que le révéler.",
+	"A carta do meio abre sozinha em %d s.": "La carte du milieu s'ouvre toute seule dans %d s.",
+	"Cartão Comum": "Carte Commune",
+	"Cartões Comuns": "Cartes Communes",
+	"Cartão Transformado": "Carte Transformée",
+	"Cartões Transformados": "Cartes Transformées",
+	"As porcentagens aparecem arredondadas; o sorteio usa os valores exatos da tabela.": "Les pourcentages sont arrondis à l'affichage ; le tirage utilise les valeurs exactes du tableau.",
+	"Valores arredondados; o sorteio usa os exatos.": "Valeurs arrondies ; le tirage utilise les valeurs exactes."
 }

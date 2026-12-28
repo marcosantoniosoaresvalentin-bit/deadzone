@@ -48,12 +48,17 @@ const DUR_ABRE := {"roupas": 0.95, "armas": 1.5, "veiculos": 1.3}
 const T_CLARAO := {"roupas": 0.3, "armas": 0.78, "veiculos": 0.5}      # depois de T_ABRE
 const ALT_CLARAO := {"roupas": 0.7, "armas": 0.74, "veiculos": 0.42}   # altura (m) de onde o clarão sai no palco
 const TAM_PREMIO := {"armas": 0.95, "veiculos": 1.25}                  # tamanho do prêmio no palco (m, dzr_bau.gd)
-const ESC_PREMIO := {"armas": 1.75, "veiculos": 1.6}                   # a imagem um pouco maior que o modelo seria
+const ESC_PREMIO := {"armas": 1.75, "veiculos": 1.6}
+const CONE_TOPO := 1.12                      # diâmetro do alto do cone do projetor das armas (m, dzr_bau.gd)                   # a imagem um pouco maior que o modelo seria
 const ESPERA_CARTA := 6.0            # a carta do meio vira sozinha depois disso
 const CARTA := Vector2(196, 286)
 const CARTA_DX := 238.0
 const COR_NADA := Color(0.36, 0.36, 0.44)
 const HOLO := Color(0.32, 0.9, 1.0)
+## ícones de veículo que vêm deitados na imagem (o paraquedas é a cúpula vista na diagonal): [graus para girar no
+## sentido do relógio e ficar reto, largura e altura da peça já girada, centro dela em relação ao meio da imagem
+## (tudo em proporção da largura da imagem recortada)]. Medido nos ícones de assets/vehicles/skins/icones/.
+const GIRO_ICONE := {"paraquedas": [50.2, 1.19, 0.52, Vector2(-0.015, -0.029)]}
 
 var cat := "roupas"
 var res: Dictionary = {}
@@ -82,6 +87,9 @@ var _premio_aspecto := 1.0
 var _mat_premio: ShaderMaterial
 var _cartas: Array = []
 var _textos_carta: Array = []
+var _l_conta: Label                  # "A carta do meio abre sozinha em 5 s."
+var _cresce := 1.0                   # armas: 0 = holograma do tamanho do alto do cone, 1 = tamanho cheio (materializado)
+var _conta_ult := -1
 var _escolha := -1
 var _t_cartas := -1.0                # quando as cartas ficaram prontas para a escolha
 var _t_real := -1.0                  # quando a revelação de armas/veículos mostra o prêmio de verdade
@@ -399,6 +407,12 @@ func _mat_imagem() -> ShaderMaterial:
 func _textura_premio() -> Texture2D:
 	return _tex
 
+## [graus, largura, altura, centro] se a imagem do prêmio vem deitada (GIRO_ICONE); [] se fica como está
+func _giro() -> Array:
+	if cat != "veiculos" or _s != "item":
+		return []
+	return GIRO_ICONE.get(String(_it.get("kind", "")), [])
+
 ## imagem do prêmio (ou o ícone da categoria se o item não tiver imagem) dentro de pos/tam
 func _imagem_premio(pai: Control, pos: Vector2, tam: Vector2, tex: Texture2D) -> TextureRect:
 	var t: TextureRect
@@ -504,7 +518,7 @@ func _monta_topo() -> void:
 	var l2 := DZUI.label(_topo, "", Vector2(x2 + 14.0, 18), 24, cc.lerp(Color.WHITE, 0.25), true)
 	l2.text = String(E.CAT_NOME.get(cat, ""))
 	if not (rapido or pendente):
-		_pular_b = E.botao(_topo, Vector2(_vs.x - 186.0, 18), Vector2(156, 50), "PULAR", "escuro", _pular, "toque", "next")
+		_pular_b = E.botao(_topo, Vector2(_vs.x - 178.0, 22), Vector2(152, 48), "PULAR", "escuro", _pular, "toque", "next")
 		_pular_b.modulate.a = 0.0
 		var tw := _pular_b.create_tween()
 		tw.tween_property(_pular_b, "modulate:a", 1.0, 0.25).set_delay(0.35)
@@ -705,13 +719,13 @@ func _anim_bau() -> void:
 ## clarão da abertura na cor do resultado: luz grande, miolo branco, onda, raios, faíscas e um clarão na tela
 func _clarao(p: Vector2, cor: Color, forca: float) -> void:
 	var lc := cor.lerp(Color.WHITE, 0.3)
-	var g := _brilho(_fx, Color(lc.r, lc.g, lc.b, 0.85), Vector2(880, 880) * forca, p)
+	var g := _brilho(_fx, Color(lc.r, lc.g, lc.b, 0.6), Vector2(760, 760) * forca, p)
 	g.scale = Vector2.ONE * 0.2
 	var tw := g.create_tween().set_parallel(true)
 	tw.tween_property(g, "scale", Vector2.ONE * 1.2, 0.75).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
 	tw.tween_property(g, "modulate:a", 0.0, 0.85).set_delay(0.12)
 	tw.chain().tween_callback(g.queue_free)
-	var w := _brilho(_fx, Color(1, 1, 1, 0.95), Vector2(320, 320) * forca, p)
+	var w := _brilho(_fx, Color(1, 1, 1, 0.6), Vector2(250, 250) * forca, p)
 	w.scale = Vector2.ONE * 0.4
 	var tw2 := w.create_tween().set_parallel(true)
 	tw2.tween_property(w, "scale", Vector2.ONE * 1.5, 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
@@ -723,7 +737,7 @@ func _clarao(p: Vector2, cor: Color, forca: float) -> void:
 	a.size = Vector2(700, 700) * forca
 	a.pivot_offset = a.size * 0.5
 	a.position = p - a.size * 0.5
-	a.modulate = Color(lc.r, lc.g, lc.b, 0.8)
+	a.modulate = Color(lc.r, lc.g, lc.b, 0.6)
 	a.material = E.mat_soma()
 	a.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	a.scale = Vector2.ONE * 0.08
@@ -732,7 +746,7 @@ func _clarao(p: Vector2, cor: Color, forca: float) -> void:
 	tw3.tween_property(a, "scale", Vector2.ONE * 1.15, 0.6).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT)
 	tw3.tween_property(a, "modulate:a", 0.0, 0.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tw3.chain().tween_callback(a.queue_free)
-	var r := _raios(_fx, p, 14, 640.0 * forca, [lc], 0.42)
+	var r := _raios(_fx, p, 14, 640.0 * forca, [lc], 0.36)
 	r.scale = Vector2.ONE * 0.3
 	r.modulate.a = 0.0
 	var tw4 := r.create_tween().set_parallel(true)
@@ -744,7 +758,7 @@ func _clarao(p: Vector2, cor: Color, forca: float) -> void:
 	_faiscas(_fx, p, cor, 40, forca)
 	var f := ColorRect.new()
 	f.set_anchors_preset(Control.PRESET_FULL_RECT)
-	f.color = Color(lc.r, lc.g, lc.b, 0.3)
+	f.color = Color(cor.r, cor.g, cor.b, 0.12)
 	f.material = E.mat_soma()
 	f.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_fx.add_child(f)
@@ -794,12 +808,13 @@ func _cartas_entram() -> void:
 	# textos
 	var l1 := _txt(_atras, "Escolha uma carta", cy - CARTA.y * 0.5 - 76.0, 34, Color.WHITE, true)
 	_contorno(l1, Color(0.05, 0.02, 0.1, 0.9), 8)
-	var l2 := _txt(_atras, "O prêmio já foi sorteado. A carta só revela.", cy + CARTA.y * 0.5 + 30.0, 17, E.CINZA, false)
-	for l in [l1, l2]:
+	var l2 := _txt(_atras, "O prêmio já foi sorteado. A carta apenas o revela.", cy + CARTA.y * 0.5 + 28.0, 17, E.CINZA, false)
+	_l_conta = _txt(_atras, "", cy + CARTA.y * 0.5 + 56.0, 17, E.PRATA, false, false)
+	for l in [l1, l2, _l_conta]:
 		l.modulate.a = 0.0
 		var tw3: Tween = (l as Control).create_tween()
 		tw3.tween_property(l, "modulate:a", 1.0, 0.3).set_delay(0.55)
-	_textos_carta = [l1, l2]
+	_textos_carta = [l1, l2, _l_conta]
 
 ## uma carta virada para baixo: brilho violeta aatras_p, o verso desenhado e a face (escondida até virar)
 func _carta(i: int) -> Control:
@@ -942,11 +957,12 @@ func _face(pai: Control) -> Control:
 			var et := E.etiqueta_rar(p, _rar, Vector2.ZERO, 15)
 			et.position = Vector2((CARTA.x - et.size.x) * 0.5, CARTA.y - et.size.y - 24.0)
 		"cartoes", "transformado":
-			_imagem_premio(p, Vector2(10, 58), Vector2(CARTA.x - 20, 120), _tex_p)
-			var l := E.rotulo_pronto(p, "+%d" % _n, Vector2.ZERO, 40, E.PRATA if _s == "cartoes" else E.OURO_CLARO, true)
-			l.size = Vector2(CARTA.x, 56)
-			l.position = Vector2(0, CARTA.y - 92)
+			_imagem_premio(p, Vector2(16, 54), Vector2(CARTA.x - 32, 112), _tex_p)
+			var l := E.rotulo_pronto(p, "+%d" % _n, Vector2.ZERO, 50, Color.WHITE if _s == "cartoes" else E.OURO_CLARO, true)
+			l.size = Vector2(CARTA.x, 66)
+			l.position = Vector2(0, CARTA.y - 104)
 			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			_contorno(l, Color(0.04, 0.02, 0.08, 0.95), 8)
 		_:
 			var ic := DZUI.icon(p, "box", Vector2((CARTA.x - 84) * 0.5, (CARTA.y - 84) * 0.5 - 6), 84, Color(1, 1, 1, 0.16))
 			ic.name = "Vazio"
@@ -1019,6 +1035,10 @@ func _anim_cartas() -> void:
 				corpo.position.y = sin(_t * 2.3 + i * 1.9) * 5.0
 				var gl := corpo.get_node("Brilho") as Control
 				gl.modulate.a = 0.22 + 0.16 * (0.5 + 0.5 * sin(_t * 3.1 + i * 1.3))
+			var resta := ceili(_t_cartas + ESPERA_CARTA - _t)
+			if resta > 0 and resta != _conta_ult and is_instance_valid(_l_conta):
+				_conta_ult = resta
+				_l_conta.text = Game.t("A carta do meio abre sozinha em %d s.") % resta
 		if _t >= _t_cartas + ESPERA_CARTA:
 			_escolher(1)
 
@@ -1032,12 +1052,10 @@ func _premio_entra() -> void:
 	_premio.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_premio.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var tex := _textura_premio()
-	if _s == "nada" or tex == null:
-		if _s == "item":
-			tex = load("res://assets/icons/%s.svg" % String(E.CAT_ICONE.get(cat, "box"))) as Texture2D
-		else:
-			tex = load("res://assets/icons/box.svg") as Texture2D
+	if tex == null and _s == "item":
+		tex = load("res://assets/icons/%s.svg" % String(E.CAT_ICONE.get(cat, "box"))) as Texture2D
 	_premio.texture = tex
+	_premio.visible = _s != "nada" and tex != null
 	_premio_aspecto = float(tex.get_width()) / maxf(1.0, float(tex.get_height())) if tex else 1.0
 	_premio.material = _mat_premio
 	var gc := HOLO if cat == "armas" else _cor
@@ -1055,26 +1073,33 @@ func _premio_entra() -> void:
 			_bau.set("girar", 0.9)
 	_atras.add_child(_premio)
 	if cat == "armas":
+		_cresce = 0.0
 		_mat_premio.set_shader_parameter("holo", 1.0)
 		_mat_premio.set_shader_parameter("corte", 0.0)
 		_mat_premio.set_shader_parameter("tremor", 1.0)
 		E.som(self, "dzr_holograma")
-		var tw := _premio.create_tween().set_parallel(true)
 		if _s == "nada":
-			# o holograma tenta e falha: sobe até a metade, treme e apaga
-			tw.tween_property(_mat_premio, "shader_parameter/corte", 0.55, 0.7)
-			tw.tween_property(_premio, "modulate:a", 0.0, 0.35).set_delay(0.9)
+			# o projetor tenta e falha: a luz pisca, o cone apaga e não aparece nada
+			var tg := _premio_glow.create_tween()
+			for a in [0.3, 0.05, 0.24, 0.03, 0.14, 0.0]:
+				tg.tween_property(_premio_glow, "modulate:a", a, 0.09)
+			if is_instance_valid(_bau) and "falha" in _bau:
+				var tf := _bau.create_tween()
+				for f in [[0.7, 0.08], [0.1, 0.08], [0.85, 0.09], [0.35, 0.08], [1.0, 0.4]]:
+					tf.tween_property(_bau, "falha", float(f[0]), float(f[1]))
 		else:
+			var tw := _premio.create_tween().set_parallel(true)
 			tw.tween_property(_mat_premio, "shader_parameter/corte", 1.0, 0.9).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 			tw.tween_property(_mat_premio, "shader_parameter/tremor", 0.2, 0.9)
-		tw.tween_property(_premio_glow, "modulate:a", 0.42, 0.5)
+			tw.tween_property(_premio_glow, "modulate:a", 0.42, 0.5)
 		_t_real = _t + 1.3
 		_t_painel = _t + 2.75
 	else:
 		E.som(self, "dzr_plataforma")
 		_premio.modulate.a = 0.0
 		var tw2 := _premio.create_tween().set_parallel(true)
-		tw2.tween_property(_premio, "modulate:a", 1.0 if _s != "nada" else 0.0, 0.35)
+		# o veículo só aparece depois do clarão (não fica uma silhueta branca)
+		tw2.tween_property(_premio, "modulate:a", 1.0 if _s != "nada" else 0.0, 0.35).set_delay(0.6)
 		tw2.tween_property(_premio_glow, "modulate:a", 0.3 if _s != "nada" else 0.08, 0.6)
 		tw2.tween_property(_sombra, "modulate:a", 0.55 if _s != "nada" else 0.0, 0.4)
 		_t_real = _t + 1.0
@@ -1092,14 +1117,34 @@ func _anim_premio() -> void:
 	var k := _escala_marcador()
 	var w := clampf(_px_metro() * float(TAM_PREMIO.get(cat, 1.0)) * float(ESC_PREMIO.get(cat, 1.4)), 220.0,
 		480.0 if cat == "armas" else 420.0)
+	if cat == "armas" and _cresce < 1.0:
+		# o holograma cabe dentro do feixe (88% do alto do cone); cresce até o tamanho cheio depois de materializar
+		w = lerpf(minf(w, _px_metro() * CONE_TOPO * 0.88), w, _cresce)
 	var tam := Vector2(w, w / maxf(_premio_aspecto, 0.2))
-	if _s != "item":
+	var giro := _giro()
+	if not giro.is_empty():
+		# deitado na imagem: a largura pedida é a da peça já girada
+		tam = Vector2(w, w / maxf(_premio_aspecto, 0.2)) / float(giro[1])
+	elif _s != "item":
 		tam *= 0.8
 	elif tam.y > w * 0.8:
 		tam = Vector2(w * 0.8 * _premio_aspecto, w * 0.8)
 	_premio.size = tam
 	var p := _ponto_premio()
-	if cat == "veiculos":
+	if not giro.is_empty():
+		# o paraquedas aberto e reto, flutuando um pouco acima da plataforma e balançando de leve
+		var alto := tam.x * float(giro[2])
+		var cen := p + Vector2(0.0, -(alto * 0.5 + w * 0.3 + 30.0) + sin(_t * 1.8) * 5.0)
+		_premio.pivot_offset = tam * 0.5
+		_premio.rotation = deg_to_rad(float(giro[0]) + sin(_t * 1.3) * 2.0)
+		_premio.position = cen - (giro[3] as Vector2) * tam.x - tam * 0.5
+		if is_instance_valid(_sombra):
+			_sombra.size = Vector2(w * 0.55, w * 0.09)
+			_sombra.pivot_offset = _sombra.size * 0.5
+			_sombra.position = p - _sombra.size * 0.5
+			_sombra.scale = Vector2.ONE * maxf(k, 0.001)
+			_sombra.self_modulate.a = 0.5
+	elif cat == "veiculos":
 		# assentado na plataforma: o pé da imagem (recortada) no marcador
 		_premio.pivot_offset = Vector2(tam.x * 0.5, tam.y * 0.97)
 		_premio.position = p - _premio.pivot_offset
@@ -1139,6 +1184,7 @@ func _premio_revela() -> void:
 	if cat == "armas":
 		var tw := _premio.create_tween().set_parallel(true)
 		tw.tween_property(_mat_premio, "shader_parameter/holo", 0.0, 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_property(self, "_cresce", 1.0, 0.5).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		tw.tween_property(_mat_premio, "shader_parameter/tremor", 0.0, 0.2)
 		tw.tween_property(_premio_glow, "modulate", Color(_cor.r, _cor.g, _cor.b, 0.5), 0.35)
 		var w := _brilho(_fx, Color(1, 1, 1, 0.75), Vector2(1, 1) * _premio.size.x * 1.1, c)
@@ -1224,6 +1270,8 @@ func _mostra_painel() -> void:
 func _tam_quadro() -> Vector2:
 	match _s:
 		"item":
+			if not _giro().is_empty():
+				return Vector2(440, 250)
 			match cat:
 				"armas":
 					return Vector2(580, 250)
@@ -1232,25 +1280,27 @@ func _tam_quadro() -> Vector2:
 			return Vector2(290, 290)
 		"cartoes", "transformado":
 			return Vector2(430, 270)
-	return Vector2(250, 250)
+	return Vector2(260, 260)
 
 func _monta_painel() -> void:
 	var cx := _vs.x * 0.5
 	var ft := _tam_quadro()
-	var fy := 280.0
-	var fc := Vector2(cx, fy)
 	var nada := _s == "nada"
+	# "nada": a moldura e o texto ficam no meio do espaço entre o título e os botões
+	var fy := (313.0 if _s in ["cartoes", "transformado"] else 280.0) if not nada else (305.0 if pendente else 342.0)
+	var fc := Vector2(cx, fy)
+	var cc: Color = E.CAT_COR.get(cat, E.VIOLETA)
 	var anim: Array = []           # [nó, atraso] que entram subindo
 	# título
-	var tit := "RESULTADO DA ÚLTIMA ABERTURA" if pendente else ("VOCÊ GANHOU!" if not nada else "")
+	var tit := "RESULTADO DA ÚLTIMA ABERTURA" if pendente else ("VOCÊ GANHOU!" if not nada else "Não foi dessa vez.")
 	if tit != "":
 		var lt := _txt(_painel, tit, 42.0 if not pendente else 50.0, 46 if not pendente else 34, Color.WHITE if not pendente else E.OURO_CLARO, true)
 		_contorno(lt, Color(0.06, 0.02, 0.12, 0.95), 10)
 		anim.append([lt, 0.0])
 	# luz atrás da moldura (lendário e mítico: raios girando e brasas)
 	var atras_p := _ctrl(_painel)
-	var gc := _cor if not nada else Color(0.45, 0.42, 0.6)
-	var g := _brilho(atras_p, Color(gc.r, gc.g, gc.b, 0.42 if not nada else 0.12), Vector2(1, 1) * maxf(ft.x, ft.y) * 2.2, fc)
+	var gc := _cor if not nada else cc
+	var g := _brilho(atras_p, Color(gc.r, gc.g, gc.b, 0.42 if not nada else 0.16), Vector2(1, 1) * maxf(ft.x, ft.y) * 2.2, fc)
 	g.scale = Vector2.ONE * 0.5
 	g.create_tween().tween_property(g, "scale", Vector2.ONE, 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	if _alto:
@@ -1284,7 +1334,7 @@ func _monta_painel() -> void:
 		br.scale_amount_min = 0.16
 		br.scale_amount_max = 0.42
 	# textos embaixo
-	var y := fy + ft.y * 0.5 + 16.0
+	var y := fy + ft.y * 0.5 + (16.0 if not nada else 18.0)
 	match _s:
 		"item":
 			var et := E.etiqueta_rar(_painel, _rar, Vector2.ZERO, 16)
@@ -1312,10 +1362,12 @@ func _monta_painel() -> void:
 			y += 62.0
 			anim.append([_linha_inventario(y), 0.14])
 		_:
-			var l1 := _txt(_painel, "Não foi dessa vez.", y + 6.0, 40, E.TXT, true)
-			_contorno(l1, Color(0, 0, 0, 0.7), 6)
-			anim.append([l1, 0.06])
-			var l2 := _txt(_painel, "Esta abertura não deu prêmio.", y + 62.0, 19, E.CINZA, false)
+			if pendente:
+				var l1 := _txt(_painel, "Não foi dessa vez.", y, 40, E.TXT, true)
+				_contorno(l1, Color(0, 0, 0, 0.7), 6)
+				anim.append([l1, 0.06])
+				y += 56.0 + 12.0
+			var l2 := _txt(_painel, "Esta abertura não deu prêmio.", y, 19, E.CINZA, false)
 			anim.append([l2, 0.12])
 	for a in anim:
 		var n: Control = a[0]
@@ -1333,7 +1385,7 @@ func _monta_painel() -> void:
 		var w2 := 320.0
 		var x0 := cx - (w1 + 28.0 + w2) * 0.5
 		E.botao(bt, Vector2(x0, by), Vector2(w1, 62), "OK", "roxo", func(): _fim("ok"), "confirmar")
-		E.botao(bt, Vector2(x0 + w1 + 28.0, by), Vector2(w2, 62), "ABRIR DE NOVO", "ouro", func(): _fim("de_novo"), "toque", "replay")
+		_botao_de_novo(bt, Vector2(x0 + w1 + 28.0, by), Vector2(w2, 62))
 	else:
 		E.botao(bt, Vector2(cx - 140.0, by), Vector2(280, 62), "OK", "roxo", func(): _fim("ok"), "confirmar")
 	bt.visible = false
@@ -1349,27 +1401,27 @@ func _monta_painel() -> void:
 func _quadro(pai: Control, pos: Vector2, tam: Vector2) -> Panel:
 	var nada := _s == "nada"
 	var c := _cor
+	var cb: Color = E.CAT_COR.get(cat, E.VIOLETA)
 	var p := Panel.new()
 	p.position = pos
 	p.size = tam
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(0.055, 0.058, 0.08, 0.97)
-	sb.border_color = Color(c.r, c.g, c.b, 0.95) if not nada else Color(1, 1, 1, 0.16)
+	sb.border_color = Color(c.r, c.g, c.b, 0.95) if not nada else Color(cb.r, cb.g, cb.b, 0.5)
 	sb.set_border_width_all(2)
 	sb.border_width_bottom = 4
 	sb.set_corner_radius_all(16)
-	if not nada:
-		sb.shadow_color = Color(c.r, c.g, c.b, 0.5)
-		sb.shadow_size = 22
+	sb.shadow_color = Color(c.r, c.g, c.b, 0.5) if not nada else Color(cb.r, cb.g, cb.b, 0.22)
+	sb.shadow_size = 22 if not nada else 16
 	p.add_theme_stylebox_override("panel", sb)
 	pai.add_child(p)
 	# brilho da cor vindo de baixo
 	var g := TextureRect.new()
 	var gt := GradientTexture2D.new()
 	var gr := Gradient.new()
-	var gc := c if not nada else Color(0.45, 0.42, 0.6)
-	gr.set_color(0, Color(gc.r, gc.g, gc.b, 0.45 if not nada else 0.12))
+	var gc := c if not nada else cb
+	gr.set_color(0, Color(gc.r, gc.g, gc.b, 0.45 if not nada else 0.2))
 	gr.set_color(1, Color(gc.r, gc.g, gc.b, 0.0))
 	gt.gradient = gr
 	gt.fill = GradientTexture2D.FILL_RADIAL
@@ -1388,7 +1440,7 @@ func _quadro(pai: Control, pos: Vector2, tam: Vector2) -> Panel:
 	cn.size = tam
 	cn.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.add_child(cn)
-	var cc := Color(E.OURO_CLARO.r, E.OURO_CLARO.g, E.OURO_CLARO.b, 0.9 if not nada else 0.25)
+	var cc := Color(E.OURO_CLARO.r, E.OURO_CLARO.g, E.OURO_CLARO.b, 0.9 if not nada else 0.4)
 	cn.draw.connect(func():
 		var m := 9.0
 		var L := 24.0
@@ -1403,14 +1455,102 @@ func _quadro(pai: Control, pos: Vector2, tam: Vector2) -> Panel:
 	match _s:
 		"item":
 			var pad := 20.0
-			var im := _imagem_premio(p, Vector2(pad, pad), tam - Vector2(pad, pad) * 2.0, _tex)
-			_brilho_imagem(im, 0.28)
+			var area := tam - Vector2(pad, pad) * 2.0
+			var giro := _giro()
+			if giro.is_empty() or _tex == null:
+				var im := _imagem_premio(p, Vector2(pad, pad), area, _tex)
+				_brilho_imagem(im, 0.28)
+			else:
+				# deitado na imagem: gira em volta do meio e cabe na moldura já girado
+				var lw := minf(area.x / float(giro[1]), area.y / float(giro[2]))
+				var asp := float(_tex.get_width()) / maxf(1.0, float(_tex.get_height()))
+				var ts := Vector2(lw, lw / maxf(asp, 0.2))
+				var cen := tam * 0.5 - (giro[3] as Vector2) * lw
+				var im3 := _imagem_premio(p, cen - ts * 0.5, ts, _tex)
+				im3.pivot_offset = ts * 0.5
+				im3.rotation = deg_to_rad(float(giro[0]))
+				_brilho_imagem(im3, 0.28)
 		"cartoes", "transformado":
 			var im2 := _imagem_premio(p, Vector2(16, 14), tam - Vector2(32, 28), _tex)
 			_brilho_imagem(im2, 0.3)
 		_:
-			DZUI.icon(p, "box", (tam - Vector2(96, 96)) * 0.5, 96, Color(1, 1, 1, 0.14))
+			_vaga_vazia(p, tam, cb)
 	return p
+
+## "nada": a vaga do prêmio vazia (anel tracejado girando devagar na cor do baú, com o ícone da categoria apagado)
+func _vaga_vazia(p: Control, tam: Vector2, cb: Color) -> void:
+	var cen := tam * 0.5
+	var r := minf(tam.x, tam.y) * 0.31
+	_brilho(p, Color(cb.r, cb.g, cb.b, 0.2), Vector2(r, r) * 3.0, cen)
+	var d := Control.new()
+	d.size = tam
+	d.pivot_offset = cen
+	d.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_child(d)
+	d.draw.connect(func():
+		var n := 30
+		for i in n:
+			var a0 := TAU * i / float(n)
+			d.draw_arc(cen, r, a0, a0 + TAU / float(n) * 0.55, 6, Color(cb.r, cb.g, cb.b, 0.8), 3.0, true)
+		d.draw_arc(cen, r - 13.0, 0.0, TAU, 72, Color(cb.r, cb.g, cb.b, 0.2), 1.5, true))
+	var tr := d.create_tween().set_loops()
+	tr.tween_property(d, "rotation", TAU, 24.0).as_relative()
+	var isz := roundf(r * 0.95)
+	var ico := "target" if cat == "armas" else String(E.CAT_ICONE.get(cat, "box"))
+	DZUI.icon(p, ico, cen - Vector2(isz, isz) * 0.5, isz, Color(cb.r, cb.g, cb.b, 0.42))
+
+## "ABRIR DE NOVO" com o custo dentro do botão (do mesmo jeito que esta abertura foi paga: cartão ou dinheiro)
+func _botao_de_novo(pai: Control, pos: Vector2, tam: Vector2) -> Panel:
+	var v := int(res.get("v", 0))
+	if v <= 0:
+		return E.botao(pai, pos, tam, "ABRIR DE NOVO", "ouro", func(): _fim("de_novo"), "toque", "replay")
+	var b := E.botao(pai, pos, tam, "ABRIR DE NOVO", "ouro", func(): _fim("de_novo"), "toque")
+	var l := b.get_node_or_null("L") as Label
+	if l == null:
+		return b
+	var cartao := String(res.get("pg", "cartao")) == "cartao"
+	var g := Control.new()
+	g.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(g)
+	var sep := ColorRect.new()
+	sep.color = Color(E.INK.r, E.INK.g, E.INK.b, 0.3)
+	sep.size = Vector2(2, roundf(tam.y * 0.44))
+	sep.position = Vector2(0, roundf((tam.y - sep.size.y) * 0.5))
+	sep.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	g.add_child(sep)
+	var x := 14.0
+	if cartao:
+		# aro escuro atrás do cartão: sem ele a arte vira uma mancha no botão dourado
+		var aro := DZUI.panel(g, Vector2(x, roundf((tam.y - 32.0) * 0.5)), Vector2(46, 32), Color(0.05, 0.03, 0.09, 0.95), 5,
+			Color(E.INK.r, E.INK.g, E.INK.b, 0.9))
+		aro.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var t := TextureRect.new()
+		t.texture = E.tex(E.TEX_TRANSF_P)
+		t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		t.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		t.size = Vector2(40, 27)
+		t.position = Vector2(x + 3.0, roundf((tam.y - 27.0) * 0.5))
+		t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		g.add_child(t)
+		x += 54.0
+	var lc := DZUI.label(g, "", Vector2(x, 0), int(tam.y * 0.36), E.INK, true)
+	lc.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	lc.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lc.text = str(v) if cartao else E.din(v)
+	var lcw := DZUI.largura(lc)
+	lc.size = Vector2(lcw + 4.0, tam.y)
+	var cw := x + lcw
+	g.size = Vector2(cw, tam.y)
+	# o texto encolhe se precisar; o par [texto | custo] fica no meio do botão
+	var livre := tam.x - 32.0 - cw - 14.0
+	DZUI.cabe(l, livre, 0.6)
+	var lw := minf(DZUI.largura(l), livre)
+	var x0 := roundf((tam.x - lw - 14.0 - cw) * 0.5)
+	l.position = Vector2(x0, 0)
+	l.size = Vector2(lw + 4.0, tam.y)
+	g.position = Vector2(x0 + lw + 14.0, 0)
+	return b
 
 ## facho de luz passando na imagem (uma vez quando entra; lendário e mítico de novo de tempos em tempos)
 func _brilho_imagem(im: TextureRect, atraso: float) -> void:
@@ -1457,8 +1597,7 @@ func _linha_inventario(y: float) -> Control:
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_painel.add_child(box)
 	DZUI.icon(box, "check", Vector2(0, 1), 18, Color("3fd47e"))
-	var l := DZUI.label(box, "", Vector2(26, 0), 17, Color(0.8, 0.82, 0.88), false, false)
-	l.text = "Já está no seu inventário."
+	var l := E.rotulo_pronto(box, Game.t("Já está no seu inventário."), Vector2(26, 0), 17, Color(0.8, 0.82, 0.88), false)
 	var w := 26.0 + DZUI.largura(l)
 	box.size = Vector2(w, 24)
 	box.position = Vector2(roundf((_vs.x - w) * 0.5), y)

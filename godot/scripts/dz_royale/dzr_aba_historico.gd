@@ -162,16 +162,16 @@ func _linha(e: Dictionary) -> Control:
 		if s == "item":
 			partes.append(Game.t(E.rar_nome(r)))
 			partes.append(E.dias(int(e.get("dias", 1))))
-	var b := E.rotulo_pronto(p, "  ·  ".join(partes), Vector2(x, 38), 13, E.CINZA, false)
+	var b := E.rotulo_pronto(p, "  ·  ".join(partes), Vector2(x, 38), 14, E.CINZA, false)
 	b.size = Vector2(tw, 24)
 	DZUI.cabe(b, tw, 0.6)
 	# código do pedido e versão da tabela
 	var tx := String(e.get("tx", ""))
-	var cod := E.rotulo_pronto(p, "#" + tx.substr(0, 8).to_upper() if tx != "" else "", Vector2(w - 190.0, 10), 12, Color(E.CINZA, 0.6), false)
+	var cod := E.rotulo_pronto(p, "#" + tx.substr(0, 8).to_upper() if tx != "" else "", Vector2(w - 190.0, 10), 13, Color(E.CINZA, 0.6), false)
 	cod.size = Vector2(176, 24)
 	cod.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	if e.has("ver"):
-		var vl := E.rotulo_pronto(p, Game.t("Tabela de chances v%s") % String(e.get("ver", "")), Vector2(w - 190.0, 38), 12, Color(E.CINZA, 0.75), false)
+		var vl := E.rotulo_pronto(p, Game.t("Tabela de chances v%s") % String(e.get("ver", "")), Vector2(w - 190.0, 38), 13, Color(E.CINZA, 0.75), false)
 		vl.size = Vector2(176, 24)
 		vl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	return p

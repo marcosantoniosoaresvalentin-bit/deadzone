@@ -2711,5 +2711,13 @@
 	"MÍN": "MÍN",
 	"MÁX": "MÁX",
 	"Tabela de chances v%s": "Tabla de probabilidades v%s",
-	"Todos os itens são temporários. Itens permanentes que você já possui não saem.": "Todos los objetos son temporales. Los objetos permanentes que ya tienes no salen."
+	"Todos os itens são temporários. Itens permanentes que você já possui não saem.": "Todos los objetos son temporales. Los objetos permanentes que ya tienes no salen.",
+	"O prêmio já foi sorteado. A carta apenas o revela.": "El premio ya fue sorteado. La carta solo lo revela.",
+	"A carta do meio abre sozinha em %d s.": "La carta del medio se abre sola en %d s.",
+	"Cartão Comum": "Tarjeta Común",
+	"Cartões Comuns": "Tarjetas Comunes",
+	"Cartão Transformado": "Tarjeta Transformada",
+	"Cartões Transformados": "Tarjetas Transformadas",
+	"As porcentagens aparecem arredondadas; o sorteio usa os valores exatos da tabela.": "Los porcentajes se muestran redondeados; el sorteo usa los valores exactos de la tabla.",
+	"Valores arredondados; o sorteio usa os exatos.": "Valores redondeados; el sorteo usa los exactos."
 }

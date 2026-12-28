@@ -80,6 +80,12 @@ var cor_raridade := Color(1.0, 0.71, 0.23):
 		cor_raridade = v
 		_set_abrir()
 var girar := 0.45
+## armas: 0 a 1, o projetor falha (o cone e a luz de cima apagam; o resultado "nada")
+var falha := 0.0:
+	set(v):
+		falha = clampf(v, 0.0, 1.0)
+		_set_abrir()
+const COR_FALHA := Color("ff334f")           # o núcleo quando o projetor falha
 
 var _pronto := false
 var _cor := VIOLETA                          # cor da categoria
@@ -179,10 +185,11 @@ func _process(dt: float) -> void:
 		"roupas":
 			_tampa_roupas()
 		"armas":
-			var vel := 0.4 + 2.6 * energia + 1.5 * abrir
+			# o projetor que falhou para de girar
+			var vel := (0.4 + 2.6 * energia + 1.5 * abrir) * (1.0 - falha)
 			for i in (_p.aneis as Array).size():
 				(_p.aneis[i] as Node3D).rotate_object_local(EIXOS_ANEIS[i], dt * vel * VEL_ANEIS[i])
-			(_p.giros as Node3D).rotate_y(dt * (0.3 + energia * 1.2))
+			(_p.giros as Node3D).rotate_y(dt * (0.3 + energia * 1.2) * (1.0 - falha))
 	# o prêmio gira depois de aberto
 	var g := girar * smoothstep(0.55, 1.0, abrir)
 	if g > 0.0:
@@ -387,6 +394,8 @@ func _monta_armas() -> void:
 	_p.nucleo = nuc
 	_p.giros = giros
 	_p.aneis = aneis
+	_p.m_esf = m_esf
+	_p.m_anel = m_anel
 	_p.halo = _halo(Vector3.ZERO, 0.95, nuc)
 	# cone holográfico (o vértice no núcleo, abrindo para cima) e o prêmio no alto dele
 	var cone := CylinderMesh.new()
@@ -826,7 +835,7 @@ func _set_abrir() -> void:
 	for m in _m_abrir:
 		(m as ShaderMaterial).set_shader_parameter("abrir", abrir)
 	var luz := _suave(0.12, 0.6, abrir)
-	var cor := _cor.lerp(cor_raridade, _suave(0.45, 0.95, abrir))
+	var cor := _cor.lerp(cor_raridade, _suave(0.04, 0.3, abrir))
 	if _p.has("m_chao"):
 		(_p.m_chao as ShaderMaterial).set_shader_parameter("anel", 0.2 + 0.6 * energia + 0.35 * abrir)
 	if _p.has("feixe"):
@@ -844,7 +853,7 @@ func _set_abrir() -> void:
 		"roupas":
 			_tampa_roupas()
 			for m in _p.forros:
-				(m as ShaderMaterial).set_shader_parameter("brilho", 0.08 + 1.0 * _suave(0.02, 0.4, abrir))
+				(m as ShaderMaterial).set_shader_parameter("brilho", 0.06 + 0.6 * _suave(0.02, 0.4, abrir))
 				(m as ShaderMaterial).set_shader_parameter("luz", cor)
 			var h: MeshInstance3D = _p.halo
 			h.visible = luz > 0.003
@@ -864,16 +873,23 @@ func _set_abrir() -> void:
 			nuc.scale = Vector3.ONE * lerpf(0.35, 1.0, sobe)
 			var h: MeshInstance3D = _p.halo
 			h.visible = sobe > 0.001
-			(h.material_override as ShaderMaterial).set_shader_parameter("forca", sobe * (0.3 + 0.4 * energia))
+			(h.material_override as ShaderMaterial).set_shader_parameter("forca", sobe * (0.3 + 0.4 * energia) * (1.0 - 0.6 * falha))
+			# o projetor falhou: o núcleo fica vermelho e fraco e as faíscas param de subir
+			var fcor := _cor.lerp(COR_FALHA, falha)
+			(_p.m_esf as ShaderMaterial).set_shader_parameter("cor", fcor)
+			(_p.m_esf as ShaderMaterial).set_shader_parameter("miolo", Color(0.85, 0.97, 1.0).lerp(Color(1.0, 0.62, 0.66), falha))
+			(_p.m_anel as ShaderMaterial).set_shader_parameter("cor", fcor)
+			if falha >= 0.99 and _p.has("faiscas"):
+				(_p.faiscas as CPUParticles3D).emitting = false
 			var cone_k := _suave(0.5, 0.92, abrir)
 			var mc: MeshInstance3D = _p.cone
-			mc.visible = cone_k > 0.003
+			mc.visible = cone_k * (1.0 - falha) > 0.003
 			mc.scale = Vector3(lerpf(0.4, 1.0, cone_k), maxf(cone_k, 0.01), lerpf(0.4, 1.0, cone_k))
 			mc.position.y = PED_H + 0.62 + 0.41 * mc.scale.y
-			(_p.m_cone as ShaderMaterial).set_shader_parameter("forca", cone_k * 0.75)
+			(_p.m_cone as ShaderMaterial).set_shader_parameter("forca", cone_k * 0.75 * (1.0 - falha))
 			(_p.m_cone as ShaderMaterial).set_shader_parameter("cor", _cor.lerp(cor_raridade, _suave(0.7, 1.0, abrir) * 0.85))
 			var h2: MeshInstance3D = _p.halo2
-			var rv := _suave(0.7, 1.0, abrir)
+			var rv := _suave(0.7, 1.0, abrir) * (1.0 - falha)
 			h2.visible = rv > 0.003
 			(h2.material_override as ShaderMaterial).set_shader_parameter("forca", rv * 0.5)
 			(h2.material_override as ShaderMaterial).set_shader_parameter("cor", cor_raridade)

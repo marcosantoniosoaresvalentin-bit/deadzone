@@ -107,8 +107,49 @@ static func dias_lista(L: Array) -> String:
 		a.append(str(ns[i]))
 	return Game.t("%s ou %s DIAS") % [", ".join(a), str(ns[-1])]
 
+## a mesma lista, curta, para caber embaixo dos cards da grade: "7/15/30 DIAS"
+static func dias_curto(L: Array) -> String:
+	var ns := []
+	for p in L:
+		if p is Array and p.size() >= 2 and float(p[1]) > 0.0:
+			ns.append(int(p[0]))
+	ns.sort()
+	var f := Game.t("%d DIAS")
+	if ns.size() <= 1 or not f.contains("%d"):
+		return dias_lista(L)
+	var a := []
+	for v in ns:
+		a.append(str(v))
+	return f.replace("%d", "/".join(a))
+
 static func tex(p: String) -> Texture2D:
 	return load(p) if p != "" and ResourceLoader.exists(p) else null
+
+## imagem de item sem a sobra transparente em volta, para o item encher a moldura. Os recortes foram medidos nos PNGs
+## (assets/dz_royale/recortes.json: caminho -> [x, y, largura, altura] de 0 a 1); sem recorte, a imagem inteira.
+const RECORTES := "res://assets/dz_royale/recortes.json"
+static var _rec := {}
+static var _rec_lido := false
+
+static func tex_item(p: String) -> Texture2D:
+	var t := tex(p)
+	if t == null:
+		return null
+	if not _rec_lido:
+		_rec_lido = true
+		if FileAccess.file_exists(RECORTES):
+			var d = JSON.parse_string(FileAccess.get_file_as_string(RECORTES))
+			if d is Dictionary:
+				_rec = d
+	var r = _rec.get(p)
+	if not (r is Array) or r.size() < 4:
+		return t
+	var s := t.get_size()
+	var a := AtlasTexture.new()            # sem guardar: a imagem some da memória junto com a tela
+	a.atlas = t
+	a.region = Rect2(float(r[0]) * s.x, float(r[1]) * s.y, float(r[2]) * s.x, float(r[3]) * s.y)
+	a.filter_clip = true
+	return a
 
 # ---------------- peças ----------------
 ## painel grafite com borda fina colorida e brilho suave em volta (glow = 0 sem brilho)
@@ -135,6 +176,11 @@ static func rotulo(pai: Control, texto: String, pos: Vector2, fs := 18, cor := T
 	if w > 0.0:
 		DZUI.cabe(l, w)
 	return l
+
+## junta as duas últimas palavras com espaço fixo (a última palavra não fica sozinha na linha de baixo)
+static func sem_viuva(s: String) -> String:
+	var i := s.strip_edges().rfind(" ")
+	return s if i <= 0 else s.substr(0, i) + "\u00a0" + s.substr(i + 1)
 
 ## rótulo já traduzido/montado (não passa pela tradução automática de novo)
 static func rotulo_pronto(pai: Control, texto: String, pos: Vector2, fs := 18, cor := TXT, titulo := false, w := 0.0) -> Label:
@@ -180,6 +226,12 @@ static func botao(pai: Control, pos: Vector2, tam: Vector2, texto: String, estil
 			ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			ic.size = Vector2(isz * 1.5, isz)
 			b.add_child(ic)
+			if icone in [TEX_TRANSF_P, TEX_COMUM_P, TEX_TRANSF, TEX_COMUM]:
+				# aro escuro atrás do cartão: a arte roxa some no botão roxo sem ele
+				var aro := DZUI.panel(ic, Vector2(-3, -3), ic.size + Vector2(6, 6), Color(0.04, 0.03, 0.07, 0.92), 5,
+					OURO_CLARO if icone in [TEX_TRANSF_P, TEX_TRANSF] else PRATA)
+				aro.show_behind_parent = true
+				aro.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			if estilo == "off":
 				ic.modulate = Color(1, 1, 1, 0.45)
 		else:
@@ -244,7 +296,7 @@ static func _sb_botao(estilo: String) -> StyleBoxFlat:
 ## imagem (TextureRect) mantendo a proporção dentro de tam
 static func imagem(pai: Control, caminho: String, pos: Vector2, tam: Vector2) -> TextureRect:
 	var t := TextureRect.new()
-	t.texture = tex(caminho)
+	t.texture = tex_item(caminho)
 	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	t.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
@@ -443,7 +495,8 @@ static func rolagem(pai: Control, pos: Vector2, tam: Vector2, sep := 8) -> VBoxC
 	return v
 
 ## grade que rola (itens de tamanho fixo): devolve a GridContainer
-static func grade(pai: Control, pos: Vector2, tam: Vector2, colunas: int, sep := 10) -> GridContainer:
+## margem: espaço em volta da grade (esquerda, cima e baixo) para o brilho dos quadros não ser cortado na borda
+static func grade(pai: Control, pos: Vector2, tam: Vector2, colunas: int, sep := 10, margem := 0) -> GridContainer:
 	var sc := ScrollContainer.new()
 	sc.position = pos
 	sc.size = tam
@@ -453,7 +506,18 @@ static func grade(pai: Control, pos: Vector2, tam: Vector2, colunas: int, sep :=
 	g.columns = maxi(1, colunas)
 	g.add_theme_constant_override("h_separation", sep)
 	g.add_theme_constant_override("v_separation", sep)
-	sc.add_child(g)
+	if margem > 0:
+		var m := MarginContainer.new()
+		m.add_theme_constant_override("margin_left", margem)
+		m.add_theme_constant_override("margin_top", margem)
+		m.add_theme_constant_override("margin_bottom", margem)
+		m.add_theme_constant_override("margin_right", 0)
+		m.mouse_filter = g.mouse_filter
+		m.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sc.add_child(m)
+		m.add_child(g)
+	else:
+		sc.add_child(g)
 	_sombra_baixo(pai, sc, pos, tam)
 	return g
 

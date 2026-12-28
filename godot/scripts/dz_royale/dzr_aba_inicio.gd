@@ -78,7 +78,7 @@ func _saldo(pai: Control, pos: Vector2, w: float, img: String, nome: String) -> 
 		im.size = Vector2(36, 36)
 	var n := E.rotulo_pronto(pai, "0", pos + Vector2(60, -2), 30, Color.WHITE, true)
 	n.size = Vector2(w - 66.0, 40)
-	E.rotulo(pai, nome, pos + Vector2(60, 40), 13, E.CINZA, false, w - 66.0)
+	E.rotulo(pai, nome, pos + Vector2(60, 40), 14, E.CINZA, false, w - 66.0)
 	return n
 
 

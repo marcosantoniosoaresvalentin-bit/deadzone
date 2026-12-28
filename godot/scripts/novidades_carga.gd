@@ -340,7 +340,7 @@ func _build(nb: Control, C: Dictionary) -> void:
 	y += ic + 18.0
 	# descrição (letra diminui até caber no que sobra)
 	var fs := int(clampf(s.y * 0.041, 13.0, 21.0))
-	var ds := DZUI.label(col, Game.t(String(C.text)), Vector2(6, y), fs, Color(0.88, 0.92, 0.94), false, true)
+	var ds := DZUI.label(col, _cola(Game.t(String(C.text))), Vector2(6, y), fs, Color(0.88, 0.92, 0.94), false, true)
 	ds.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	ds.custom_minimum_size = Vector2(tw - 12, 0)
 	ds.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -385,3 +385,18 @@ func _toque(e: InputEvent) -> void:
 			_x0 = -1.0
 			if absf(dx) > 40.0:
 				go(-1 if dx > 0.0 else 1)
+
+
+## a linha não termina com um número, uma letra solta ou uma palavrinha com maiúscula ("em 1 Cartão", "As chances"):
+## o espaço depois deles vira espaço que não quebra
+static var _re_cola: RegEx = null
+
+static func _cola(t: String) -> String:
+	if _re_cola == null:
+		_re_cola = RegEx.create_from_string("(?<=^|\\s)(\\d+|[A-ZÀ-ÖØ-Þ]\\S?|\\S) ")
+	if not _re_cola.is_valid():
+		return t
+	var r := _re_cola.sub(t, "$1\u00a0", true)
+	# a última palavra não fica sozinha na linha de baixo
+	var i := r.strip_edges().rfind(" ")
+	return r if i <= 0 else r.substr(0, i) + "\u00a0" + r.substr(i + 1)

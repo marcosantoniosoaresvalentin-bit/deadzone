@@ -1,0 +1,1094 @@
+{
+	"res://assets/chaveiros/abacaxi_icone.png": [
+		0.3359,
+		0.0,
+		0.3281,
+		1.0
+	],
+	"res://assets/chaveiros/ampulheta_icone.png": [
+		0.3359,
+		0.0,
+		0.3242,
+		1.0
+	],
+	"res://assets/chaveiros/ancora_icone.png": [
+		0.2656,
+		0.0,
+		0.4688,
+		1.0
+	],
+	"res://assets/chaveiros/apito_icone.png": [
+		0.1523,
+		0.0,
+		0.6914,
+		1.0
+	],
+	"res://assets/chaveiros/asas_icone.png": [
+		0.1914,
+		0.0,
+		0.6133,
+		1.0
+	],
+	"res://assets/chaveiros/bola_icone.png": [
+		0.2773,
+		0.0,
+		0.4453,
+		1.0
+	],
+	"res://assets/chaveiros/bussola_icone.png": [
+		0.2656,
+		0.0,
+		0.4688,
+		1.0
+	],
+	"res://assets/chaveiros/cacto_icone.png": [
+		0.3125,
+		0.0,
+		0.375,
+		1.0
+	],
+	"res://assets/chaveiros/capacete_icone.png": [
+		0.2773,
+		0.0,
+		0.4453,
+		1.0
+	],
+	"res://assets/chaveiros/cartucho_icone.png": [
+		0.3945,
+		0.0,
+		0.2109,
+		1.0
+	],
+	"res://assets/chaveiros/caveira_gelo_icone.png": [
+		0.3438,
+		0.0,
+		0.3125,
+		1.0
+	],
+	"res://assets/chaveiros/caveira_icone.png": [
+		0.2422,
+		0.0,
+		0.5156,
+		1.0
+	],
+	"res://assets/chaveiros/chama_icone.png": [
+		0.3555,
+		0.0,
+		0.2891,
+		1.0
+	],
+	"res://assets/chaveiros/chave_icone.png": [
+		0.3828,
+		0.0,
+		0.2344,
+		1.0
+	],
+	"res://assets/chaveiros/coracao_icone.png": [
+		0.2109,
+		0.0,
+		0.5781,
+		1.0
+	],
+	"res://assets/chaveiros/coroa_icone.png": [
+		0.2461,
+		0.0,
+		0.5078,
+		0.9961
+	],
+	"res://assets/chaveiros/cristal_icone.png": [
+		0.3516,
+		0.0,
+		0.3008,
+		1.0
+	],
+	"res://assets/chaveiros/dado_icone.png": [
+		0.2812,
+		0.0,
+		0.4375,
+		1.0
+	],
+	"res://assets/chaveiros/dragao_icone.png": [
+		0.3164,
+		0.0,
+		0.3633,
+		1.0
+	],
+	"res://assets/chaveiros/estrela_icone.png": [
+		0.2578,
+		0.0,
+		0.4844,
+		1.0
+	],
+	"res://assets/chaveiros/ferradura_icone.png": [
+		0.2891,
+		0.0,
+		0.4219,
+		1.0
+	],
+	"res://assets/chaveiros/ficha_dz_icone.png": [
+		0.2734,
+		0.0,
+		0.4492,
+		1.0
+	],
+	"res://assets/chaveiros/galaxia_icone.png": [
+		0.3125,
+		0.0,
+		0.375,
+		1.0
+	],
+	"res://assets/chaveiros/granada_ouro_icone.png": [
+		0.3203,
+		0.0,
+		0.3516,
+		1.0
+	],
+	"res://assets/chaveiros/granadinha_icone.png": [
+		0.3477,
+		0.0,
+		0.3047,
+		1.0
+	],
+	"res://assets/chaveiros/holograma_icone.png": [
+		0.3203,
+		0.0,
+		0.3633,
+		1.0
+	],
+	"res://assets/chaveiros/lanterna_icone.png": [
+		0.3789,
+		0.0,
+		0.2422,
+		1.0
+	],
+	"res://assets/chaveiros/lua_icone.png": [
+		0.3047,
+		0.0,
+		0.3906,
+		1.0
+	],
+	"res://assets/chaveiros/mosquetao_icone.png": [
+		0.3672,
+		0.0,
+		0.2656,
+		1.0
+	],
+	"res://assets/chaveiros/nucleo_icone.png": [
+		0.3203,
+		0.0,
+		0.3594,
+		1.0
+	],
+	"res://assets/chaveiros/patinho_icone.png": [
+		0.2695,
+		0.0,
+		0.4609,
+		1.0
+	],
+	"res://assets/chaveiros/peixe_icone.png": [
+		0.2461,
+		0.0,
+		0.5078,
+		1.0
+	],
+	"res://assets/chaveiros/pimenta_icone.png": [
+		0.3438,
+		0.0,
+		0.3125,
+		1.0
+	],
+	"res://assets/chaveiros/plaqueta_icone.png": [
+		0.3086,
+		0.0,
+		0.3828,
+		1.0
+	],
+	"res://assets/chaveiros/plasma_icone.png": [
+		0.3906,
+		0.0,
+		0.2188,
+		1.0
+	],
+	"res://assets/chaveiros/raio_icone.png": [
+		0.3555,
+		0.0,
+		0.2891,
+		1.0
+	],
+	"res://assets/outfit/bermuda_asfalto_icone.png": [
+		0.0469,
+		0.0156,
+		0.9023,
+		0.9688
+	],
+	"res://assets/outfit/bermuda_limao_icone.png": [
+		0.1289,
+		0.0,
+		0.7383,
+		1.0
+	],
+	"res://assets/outfit/bermuda_respingo_icone.png": [
+		0.1289,
+		0.0,
+		0.7383,
+		1.0
+	],
+	"res://assets/outfit/bermuda_tiedye_icone.png": [
+		0.1172,
+		0.0,
+		0.7656,
+		1.0
+	],
+	"res://assets/outfit/bermuda_xadrez_icone.png": [
+		0.1289,
+		0.0,
+		0.7383,
+		1.0
+	],
+	"res://assets/outfit/calca_agasalho_vermelha_icone.png": [
+		0.2578,
+		0.0,
+		0.4844,
+		1.0
+	],
+	"res://assets/outfit/calca_aquarela_viva_icone.png": [
+		0.2578,
+		0.0,
+		0.4805,
+		1.0
+	],
+	"res://assets/outfit/calca_camo_urbana_icone.png": [
+		0.2578,
+		0.0,
+		0.4844,
+		1.0
+	],
+	"res://assets/outfit/calca_camuflada_artica_icone.png": [
+		0.2578,
+		0.0,
+		0.4805,
+		1.0
+	],
+	"res://assets/outfit/calca_cargo_chumbo_icone.png": [
+		0.2578,
+		0.0,
+		0.4844,
+		1.0
+	],
+	"res://assets/outfit/calca_indigo_icone.png": [
+		0.1953,
+		0.0,
+		0.6094,
+		1.0
+	],
+	"res://assets/outfit/calca_jeans_clara_icone.png": [
+		0.2578,
+		0.0,
+		0.4844,
+		1.0
+	],
+	"res://assets/outfit/calca_jogger_preta_icone.png": [
+		0.1992,
+		0.0,
+		0.5977,
+		1.0
+	],
+	"res://assets/outfit/calca_pichada_icone.png": [
+		0.2578,
+		0.0,
+		0.4844,
+		1.0
+	],
+	"res://assets/outfit/calca_trilha_icone.png": [
+		0.1953,
+		0.0,
+		0.6094,
+		1.0
+	],
+	"res://assets/outfit/camiseta_batida_neon_icone.png": [
+		0.0664,
+		0.0,
+		0.8672,
+		1.0
+	],
+	"res://assets/outfit/camiseta_bora_icone.png": [
+		0.0625,
+		0.0,
+		0.8711,
+		1.0
+	],
+	"res://assets/outfit/camiseta_camo_rosa_icone.png": [
+		0.0664,
+		0.0,
+		0.8672,
+		1.0
+	],
+	"res://assets/outfit/camiseta_dino_icone.png": [
+		0.0664,
+		0.0,
+		0.8672,
+		1.0
+	],
+	"res://assets/outfit/camiseta_gato_espaco_icone.png": [
+		0.0664,
+		0.0,
+		0.8672,
+		1.0
+	],
+	"res://assets/outfit/camiseta_k7_icone.png": [
+		0.0625,
+		0.0,
+		0.8711,
+		1.0
+	],
+	"res://assets/outfit/camiseta_marinheiro_icone.png": [
+		0.0664,
+		0.0,
+		0.8672,
+		1.0
+	],
+	"res://assets/outfit/camiseta_olho_icone.png": [
+		0.0664,
+		0.0,
+		0.8672,
+		1.0
+	],
+	"res://assets/outfit/camiseta_pichada_icone.png": [
+		0.0664,
+		0.0,
+		0.8672,
+		1.0
+	],
+	"res://assets/outfit/camiseta_pizza_icone.png": [
+		0.0625,
+		0.0,
+		0.8711,
+		1.0
+	],
+	"res://assets/outfit/camiseta_por_do_sol_icone.png": [
+		0.0664,
+		0.0,
+		0.8672,
+		1.0
+	],
+	"res://assets/outfit/camiseta_raio_icone.png": [
+		0.0664,
+		0.0,
+		0.8672,
+		1.0
+	],
+	"res://assets/outfit/camiseta_spray_neon_icone.png": [
+		0.0664,
+		0.0,
+		0.8672,
+		1.0
+	],
+	"res://assets/outfit/camiseta_tiedye_icone.png": [
+		0.0664,
+		0.0,
+		0.8672,
+		1.0
+	],
+	"res://assets/outfit/camiseta_tigre_bordado_icone.png": [
+		0.0625,
+		0.0,
+		0.875,
+		1.0
+	],
+	"res://assets/outfit/chinelo_de_dedo_icone.png": [
+		0.0,
+		0.1523,
+		1.0,
+		0.6953
+	],
+	"res://assets/outfit/conjunto_arte_rua_icone.png": [
+		0.2656,
+		0.0,
+		0.4648,
+		1.0
+	],
+	"res://assets/outfit/conjunto_oficina_icone.png": [
+		0.2656,
+		0.0,
+		0.4648,
+		1.0
+	],
+	"res://assets/outfit/mascara_camuflada_selva_icone.png": [
+		0.0,
+		0.082,
+		1.0,
+		0.8359
+	],
+	"res://assets/outfit/mascara_ciborgue_icone.png": [
+		0.0,
+		0.0664,
+		1.0,
+		0.8711
+	],
+	"res://assets/outfit/mascara_coruja_icone.png": [
+		0.0977,
+		0.0,
+		0.8047,
+		1.0
+	],
+	"res://assets/outfit/mascara_demonio_rubro_icone.png": [
+		0.0,
+		0.1016,
+		1.0,
+		0.793
+	],
+	"res://assets/outfit/mascara_gas_total_icone.png": [
+		0.1289,
+		0.0,
+		0.7422,
+		1.0
+	],
+	"res://assets/outfit/mascara_lobo_icone.png": [
+		0.0938,
+		0.0,
+		0.8125,
+		1.0
+	],
+	"res://assets/outfit/mascara_onca_icone.png": [
+		0.0586,
+		0.0,
+		0.8828,
+		1.0
+	],
+	"res://assets/outfit/mascara_pano_preta_icone.png": [
+		0.0,
+		0.082,
+		1.0,
+		0.8359
+	],
+	"res://assets/outfit/mascara_tatica_areia_icone.png": [
+		0.0,
+		0.082,
+		1.0,
+		0.8359
+	],
+	"res://assets/outfit/mochila1_pixel_rubro_icone.png": [
+		0.0977,
+		0.0,
+		0.8008,
+		1.0
+	],
+	"res://assets/outfit/mochila2_magma_icone.png": [
+		0.1016,
+		0.0,
+		0.7969,
+		1.0
+	],
+	"res://assets/outfit/mochila_muro_icone.png": [
+		0.1094,
+		0.0,
+		0.7812,
+		1.0
+	],
+	"res://assets/outfit/mochila_nebulosa_icone.png": [
+		0.1016,
+		0.0,
+		0.7969,
+		1.0
+	],
+	"res://assets/outfit/mochila_reator_icone.png": [
+		0.1094,
+		0.0,
+		0.7812,
+		1.0
+	],
+	"res://assets/outfit/mochila_trilha_icone.png": [
+		0.1172,
+		0.0,
+		0.7656,
+		1.0
+	],
+	"res://assets/outfit/oculos_aviador_icone.png": [
+		0.0,
+		0.3203,
+		1.0,
+		0.3555
+	],
+	"res://assets/outfit/oculos_esportivo_espelhado_icone.png": [
+		0.0,
+		0.332,
+		1.0,
+		0.3359
+	],
+	"res://assets/outfit/oculos_hexagonal_dourado_icone.png": [
+		0.0,
+		0.332,
+		1.0,
+		0.3359
+	],
+	"res://assets/outfit/oculos_neon_festa_icone.png": [
+		0.0,
+		0.3164,
+		1.0,
+		0.3633
+	],
+	"res://assets/outfit/oculos_olho_gato_icone.png": [
+		0.0,
+		0.3164,
+		1.0,
+		0.3633
+	],
+	"res://assets/outfit/oculos_quadrado_grosso_icone.png": [
+		0.0,
+		0.3242,
+		1.0,
+		0.3516
+	],
+	"res://assets/outfit/oculos_redondo_cobre_icone.png": [
+		0.0,
+		0.332,
+		1.0,
+		0.3359
+	],
+	"res://assets/outfit/oculos_tartaruga_oval_icone.png": [
+		0.0,
+		0.332,
+		1.0,
+		0.332
+	],
+	"res://assets/outfit/oculos_visor_holograma_icone.png": [
+		0.0,
+		0.3242,
+		1.0,
+		0.3477
+	],
+	"res://assets/outfit/respirador_tatico_icone.png": [
+		0.0,
+		0.0938,
+		1.0,
+		0.8086
+	],
+	"res://assets/outfit/short_cargo_areia_icone.png": [
+		0.0508,
+		0.0234,
+		0.8945,
+		0.9531
+	],
+	"res://assets/outfit/slide_esportivo_icone.png": [
+		0.0,
+		0.1172,
+		1.0,
+		0.7656
+	],
+	"res://assets/outfit/tenis_classico_branco_icone.png": [
+		0.0,
+		0.1016,
+		1.0,
+		0.7969
+	],
+	"res://assets/outfit/tenis_grafite_icone.png": [
+		0.0,
+		0.1016,
+		1.0,
+		0.7969
+	],
+	"res://assets/ui/armas/aa12_oceano.png": [
+		0.05,
+		0.0182,
+		0.865,
+		0.8237
+	],
+	"res://assets/ui/armas/aa12_radioativa.png": [
+		0.0125,
+		0.0274,
+		0.9338,
+		0.8085
+	],
+	"res://assets/ui/armas/aa12_respingos.png": [
+		0.05,
+		0.0182,
+		0.865,
+		0.8237
+	],
+	"res://assets/ui/armas/ak_eclipse.png": [
+		0.0112,
+		0.003,
+		0.965,
+		0.845
+	],
+	"res://assets/ui/armas/ak_grafite.png": [
+		0.0462,
+		0.0,
+		0.8962,
+		0.8571
+	],
+	"res://assets/ui/armas/ak_vinho.png": [
+		0.0462,
+		0.0,
+		0.8962,
+		0.8571
+	],
+	"res://assets/ui/armas/cz75_fractal.png": [
+		0.27,
+		0.0274,
+		0.4588,
+		0.9088
+	],
+	"res://assets/ui/armas/cz75_galaxia.png": [
+		0.27,
+		0.0274,
+		0.4588,
+		0.9088
+	],
+	"res://assets/ui/armas/cz75_rubi.png": [
+		0.27,
+		0.0274,
+		0.4588,
+		0.9088
+	],
+	"res://assets/ui/armas/galil_magnetica.png": [
+		0.0075,
+		0.003,
+		0.9688,
+		0.848
+	],
+	"res://assets/ui/armas/galil_por_do_sol.png": [
+		0.0562,
+		0.0061,
+		0.875,
+		0.8541
+	],
+	"res://assets/ui/armas/galil_tie_dye.png": [
+		0.0562,
+		0.0061,
+		0.875,
+		0.8541
+	],
+	"res://assets/ui/armas/kar98_caramelo.png": [
+		0.0088,
+		0.1125,
+		0.9575,
+		0.7386
+	],
+	"res://assets/ui/armas/kar98_kintsugi.png": [
+		0.0088,
+		0.1125,
+		0.9575,
+		0.7386
+	],
+	"res://assets/ui/armas/ksvk_caleidoscopio.png": [
+		0.0075,
+		0.155,
+		0.98,
+		0.7052
+	],
+	"res://assets/ui/armas/ksvk_singularidade.png": [
+		0.005,
+		0.1854,
+		0.985,
+		0.6444
+	],
+	"res://assets/ui/armas/ksvk_vulcao.png": [
+		0.0075,
+		0.155,
+		0.98,
+		0.7052
+	],
+	"res://assets/ui/armas/m110_constelacao.png": [
+		0.005,
+		0.1945,
+		0.9838,
+		0.6413
+	],
+	"res://assets/ui/armas/m110_nuvem.png": [
+		0.0075,
+		0.1398,
+		0.98,
+		0.7204
+	],
+	"res://assets/ui/armas/m110_topografia.png": [
+		0.0075,
+		0.1398,
+		0.98,
+		0.7204
+	],
+	"res://assets/ui/armas/m4_azulejo.png": [
+		0.0912,
+		0.0061,
+		0.8125,
+		0.8723
+	],
+	"res://assets/ui/armas/m4_menta_cacau.png": [
+		0.0912,
+		0.0061,
+		0.8125,
+		0.8723
+	],
+	"res://assets/ui/armas/m82_carbono.png": [
+		0.0062,
+		0.1641,
+		0.9838,
+		0.6444
+	],
+	"res://assets/ui/armas/m82_nucleo.png": [
+		0.0038,
+		0.1945,
+		0.9875,
+		0.5927
+	],
+	"res://assets/ui/armas/m82_titanio.png": [
+		0.0062,
+		0.1641,
+		0.9838,
+		0.6444
+	],
+	"res://assets/ui/armas/m870_frequencia.png": [
+		0.0038,
+		0.1702,
+		0.9838,
+		0.6413
+	],
+	"res://assets/ui/armas/m870_mostarda.png": [
+		0.005,
+		0.1277,
+		0.9812,
+		0.7143
+	],
+	"res://assets/ui/armas/m870_xadrez.png": [
+		0.005,
+		0.1277,
+		0.9812,
+		0.7143
+	],
+	"res://assets/ui/armas/m9_diamante.png": [
+		0.2675,
+		0.0274,
+		0.4662,
+		0.9058
+	],
+	"res://assets/ui/armas/m9_perola.png": [
+		0.2675,
+		0.0274,
+		0.4662,
+		0.9058
+	],
+	"res://assets/ui/armas/m9_terrazzo.png": [
+		0.2675,
+		0.0274,
+		0.4662,
+		0.9058
+	],
+	"res://assets/ui/armas/makarov_ametista.png": [
+		0.2812,
+		0.0304,
+		0.435,
+		0.8875
+	],
+	"res://assets/ui/armas/makarov_op_art.png": [
+		0.2812,
+		0.0304,
+		0.435,
+		0.8875
+	],
+	"res://assets/ui/armas/makarov_radar.png": [
+		0.2812,
+		0.0304,
+		0.435,
+		0.8875
+	],
+	"res://assets/ui/armas/mp9_limonada.png": [
+		0.1512,
+		0.0152,
+		0.69,
+		0.8754
+	],
+	"res://assets/ui/armas/mp9_pixel.png": [
+		0.1512,
+		0.0152,
+		0.69,
+		0.8754
+	],
+	"res://assets/ui/armas/mp9_reveillon.png": [
+		0.1075,
+		0.0152,
+		0.775,
+		0.8693
+	],
+	"res://assets/ui/armas/mpx_algodao_doce.png": [
+		0.115,
+		0.0152,
+		0.765,
+		0.8511
+	],
+	"res://assets/ui/armas/mpx_circuito.png": [
+		0.115,
+		0.0152,
+		0.765,
+		0.8511
+	],
+	"res://assets/ui/armas/mpx_sintonia.png": [
+		0.0662,
+		0.0061,
+		0.86,
+		0.8511
+	],
+	"res://assets/ui/armas/p320_aquarela.png": [
+		0.2738,
+		0.0274,
+		0.4538,
+		0.9058
+	],
+	"res://assets/ui/armas/p320_chiclete.png": [
+		0.2738,
+		0.0274,
+		0.4538,
+		0.9058
+	],
+	"res://assets/ui/armas/p320_opala.png": [
+		0.2738,
+		0.0274,
+		0.4538,
+		0.9058
+	],
+	"res://assets/ui/armas/pp19_mercurio.png": [
+		0.0075,
+		0.0426,
+		0.9662,
+		0.8267
+	],
+	"res://assets/ui/armas/pp19_origami.png": [
+		0.0375,
+		0.0061,
+		0.9088,
+		0.8967
+	],
+	"res://assets/ui/armas/pp19_safira.png": [
+		0.0375,
+		0.0061,
+		0.9088,
+		0.8967
+	],
+	"res://assets/ui/armas/saiga_engrenagem.png": [
+		0.0038,
+		0.1337,
+		0.985,
+		0.6565
+	],
+	"res://assets/ui/armas/saiga_glitch.png": [
+		0.0062,
+		0.0851,
+		0.98,
+		0.7325
+	],
+	"res://assets/ui/armas/saiga_trovao.png": [
+		0.0062,
+		0.0851,
+		0.98,
+		0.7325
+	],
+	"res://assets/ui/armas/scar_art_deco.png": [
+		0.01,
+		0.0243,
+		0.9725,
+		0.845
+	],
+	"res://assets/ui/armas/scar_champanhe.png": [
+		0.01,
+		0.0243,
+		0.9725,
+		0.845
+	],
+	"res://assets/ui/armas/scar_prisma.png": [
+		0.0062,
+		0.0729,
+		0.98,
+		0.7538
+	],
+	"res://assets/ui/armas/serrada_labirinto.png": [
+		0.0488,
+		0.0,
+		0.9188,
+		0.9574
+	],
+	"res://assets/ui/armas/serrada_ondas.png": [
+		0.09,
+		0.0061,
+		0.835,
+		0.9514
+	],
+	"res://assets/ui/armas/serrada_onix.png": [
+		0.09,
+		0.0061,
+		0.835,
+		0.9514
+	],
+	"res://assets/ui/armas/svd_esmeralda.png": [
+		0.0088,
+		0.1368,
+		0.98,
+		0.7295
+	],
+	"res://assets/ui/armas/svd_marmore.png": [
+		0.0088,
+		0.1368,
+		0.98,
+		0.7295
+	],
+	"res://assets/ui/armas/svd_reliquia.png": [
+		0.0062,
+		0.1733,
+		0.9838,
+		0.6687
+	],
+	"res://assets/ui/armas/uzi_cereja.png": [
+		0.1662,
+		0.0274,
+		0.6587,
+		0.8663
+	],
+	"res://assets/ui/armas/uzi_confete.png": [
+		0.1662,
+		0.0274,
+		0.6587,
+		0.8663
+	],
+	"res://assets/ui/armas/uzi_voltagem.png": [
+		0.125,
+		0.0182,
+		0.7388,
+		0.8693
+	],
+	"res://assets/vehicles/skins/icones/aviao_grafite_voador.png": [
+		0.0521,
+		0.2448,
+		0.9479,
+		0.5625
+	],
+	"res://assets/vehicles/skins/icones/aviao_retro.png": [
+		0.0521,
+		0.2448,
+		0.9479,
+		0.5625
+	],
+	"res://assets/vehicles/skins/icones/aviao_tormenta.png": [
+		0.0521,
+		0.2448,
+		0.9479,
+		0.5625
+	],
+	"res://assets/vehicles/skins/icones/carro_fliperama.png": [
+		0.0755,
+		0.276,
+		0.888,
+		0.6068
+	],
+	"res://assets/vehicles/skins/icones/carro_miragem.png": [
+		0.0755,
+		0.276,
+		0.888,
+		0.6068
+	],
+	"res://assets/vehicles/skins/icones/carro_tangerina.png": [
+		0.0755,
+		0.276,
+		0.888,
+		0.6068
+	],
+	"res://assets/vehicles/skins/icones/heli_cobalto.png": [
+		0.0781,
+		0.2448,
+		0.8828,
+		0.5469
+	],
+	"res://assets/vehicles/skins/icones/heli_holograma.png": [
+		0.0781,
+		0.2448,
+		0.8828,
+		0.5469
+	],
+	"res://assets/vehicles/skins/icones/heli_pop_art.png": [
+		0.0781,
+		0.2448,
+		0.8828,
+		0.5469
+	],
+	"res://assets/vehicles/skins/icones/moto_chamas_azuis.png": [
+		0.2031,
+		0.2344,
+		0.6536,
+		0.6302
+	],
+	"res://assets/vehicles/skins/icones/moto_classica.png": [
+		0.2031,
+		0.2344,
+		0.6536,
+		0.6302
+	],
+	"res://assets/vehicles/skins/icones/moto_neon_noturno.png": [
+		0.2031,
+		0.2344,
+		0.6536,
+		0.6302
+	],
+	"res://assets/vehicles/skins/icones/paraquedas_bandeirada.png": [
+		0.2135,
+		0.1745,
+		0.5208,
+		0.5521
+	],
+	"res://assets/vehicles/skins/icones/paraquedas_festa_junina.png": [
+		0.2135,
+		0.1745,
+		0.5208,
+		0.5521
+	],
+	"res://assets/vehicles/skins/icones/paraquedas_folia.png": [
+		0.2135,
+		0.1745,
+		0.5208,
+		0.5521
+	],
+	"res://assets/vehicles/skins/icones/paraquedas_magma.png": [
+		0.2135,
+		0.1745,
+		0.5208,
+		0.5521
+	],
+	"res://assets/vehicles/skins/icones/paraquedas_nebulosa.png": [
+		0.2135,
+		0.1745,
+		0.5208,
+		0.5521
+	],
+	"res://assets/vehicles/skins/icones/paraquedas_picole.png": [
+		0.2135,
+		0.1745,
+		0.5208,
+		0.5521
+	],
+	"res://assets/vehicles/skins/icones/paraquedas_sol_nascente.png": [
+		0.2135,
+		0.1745,
+		0.5208,
+		0.5521
+	],
+	"res://assets/vehicles/skins/icones/planador_arcanjo.png": [
+		0.1562,
+		0.2266,
+		0.7448,
+		0.6276
+	],
+	"res://assets/vehicles/skins/icones/planador_ceu_azul.png": [
+		0.1562,
+		0.2266,
+		0.7448,
+		0.6276
+	],
+	"res://assets/vehicles/skins/icones/planador_rei_lobo.png": [
+		0.1562,
+		0.2266,
+		0.7448,
+		0.6276
+	],
+	"res://assets/vehicles/skins/icones/planador_vitral.png": [
+		0.1562,
+		0.2266,
+		0.7448,
+		0.6276
+	]
+}

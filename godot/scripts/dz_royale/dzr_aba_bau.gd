@@ -120,7 +120,7 @@ func _monta_direita() -> void:
 			x += w + 8.0
 		y = 54.0
 	E.titulo(_dir, "ITENS MAIS RAROS", Vector2(0, y), W * 0.7, 22)
-	y += 36.0
+	y += 44.0 if cat != "armas" else 36.0      # sem as abas de armas, a grade começa na altura do palco do baú
 	var tab := DZR.tabela(cat, sub)
 	var itens := _vitrine(tab)
 	var nota_h := 74.0
@@ -132,7 +132,9 @@ func _monta_direita() -> void:
 		var cols := 5 if W >= 820.0 else (4 if W >= 540.0 else 3)
 		var cwid := floorf((W - 14.0 - 10.0 * (cols - 1)) / cols)
 		var chh := roundf(cwid * 0.86) + 52.0
-		var g := E.grade(_dir, Vector2(0, y), Vector2(W, gh), cols, 10)
+		# a grade começa 12 px antes (esquerda e cima) com a mesma margem por dentro: os quadros ficam no lugar e o
+		# brilho dos lendários/míticos da 1ª coluna e da 1ª linha não é cortado
+		var g := E.grade(_dir, Vector2(-12, y - 12.0), Vector2(W + 12.0, gh + 12.0), cols, 10, 12)
 		for it in itens:
 			g.add_child(_celula(it, tab, Vector2(cwid, chh)))
 	# ---- notas ----
@@ -183,14 +185,20 @@ func _celula(it: Dictionary, tab: Dictionary, tam: Vector2) -> Control:
 	c.mouse_filter = Control.MOUSE_FILTER_PASS
 	var ah := tam.y - 52.0
 	var q := E.quadro_item(c, Vector2.ZERO, Vector2(tam.x, ah), it, false, false)
-	E.etiqueta_rar(q, String(it.rar), Vector2(6, 6), 13)
+	var et := E.etiqueta_rar(q, String(it.rar), Vector2(6, 6), 13)
+	# a imagem fica na caixa embaixo da etiqueta (não passa por baixo dela)
+	var img := q.get_node_or_null("Img") as Control
+	if img:
+		var topo := et.position.y + et.size.y + 6.0
+		img.position = Vector2(8.0, topo)
+		img.size = Vector2(tam.x - 16.0, maxf(ah - topo - 8.0, 24.0))
 	var n := E.rotulo_pronto(c, Game.t(String(it.nome)), Vector2(0, ah + 2.0), 14, Color.WHITE, true)
 	n.size = Vector2(tam.x, 22)
 	n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	DZUI.cabe(n, tam.x, 0.7)
 	var ch := DZR.chance_item(tab, it)
-	var info := E.rotulo_pronto(c, E.pct_fino(ch) + "  ·  " + E.dias_lista(it.dias), Vector2(0, ah + 24.0), 12, E.rar_cor(String(it.rar)), false)
-	info.size = Vector2(tam.x, 20)
+	var info := E.rotulo_pronto(c, E.pct_fino(ch) + "  ·  " + E.dias_curto(it.dias), Vector2(0, ah + 24.0), 14, E.rar_cor(String(it.rar)), false)
+	info.size = Vector2(tam.x, 22)
 	info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	DZUI.cabe(info, tam.x, 0.6)
 	var b := DZUI.hit(c, func(): _detalhe(it, tab), "toque")
@@ -220,7 +228,7 @@ func _detalhe(it: Dictionary, tab: Dictionary) -> void:
 	var c := E.rar_cor(r)
 	var p := E.painel(dim, Vector2((vs.x - pw) * 0.5, (vs.y - ph) * 0.5), Vector2(pw, ph), Color(c, 0.9), 14, 1.0, Color(0.07, 0.065, 0.1, 0.99))
 	p.mouse_filter = Control.MOUSE_FILTER_STOP
-	E.quadro_item(p, Vector2(20, 20), Vector2(260, ph - 40.0), it, false)
+	E.quadro_item(p, Vector2(20, 20), Vector2(260, ph - 40.0), it, false, false)
 	var x := 300.0
 	var w := pw - x - 22.0
 	E.etiqueta_rar(p, r, Vector2(x, 24), 16)

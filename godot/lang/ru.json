@@ -2711,5 +2711,13 @@
 	"MÍN": "МИН",
 	"MÁX": "МАКС",
 	"Tabela de chances v%s": "Таблица шансов v%s",
-	"Todos os itens são temporários. Itens permanentes que você já possui não saem.": "Все предметы временные. Постоянные предметы, которые у вас уже есть, не выпадают."
+	"Todos os itens são temporários. Itens permanentes que você já possui não saem.": "Все предметы временные. Постоянные предметы, которые у вас уже есть, не выпадают.",
+	"O prêmio já foi sorteado. A carta apenas o revela.": "Приз уже разыгран. Карта лишь открывает его.",
+	"A carta do meio abre sozinha em %d s.": "Средняя карта откроется сама через %d с.",
+	"Cartão Comum": "Обычная карточка",
+	"Cartões Comuns": "Обычные карточки",
+	"Cartão Transformado": "Трансформированная карточка",
+	"Cartões Transformados": "Трансформированные карточки",
+	"As porcentagens aparecem arredondadas; o sorteio usa os valores exatos da tabela.": "Проценты показаны округлёнными; розыгрыш использует точные значения таблицы.",
+	"Valores arredondados; o sorteio usa os exatos.": "Значения округлены; розыгрыш использует точные."
 }
