@@ -49,7 +49,7 @@ const T_CLARAO := {"roupas": 0.3, "armas": 0.78, "veiculos": 0.5}      # depois 
 const ALT_CLARAO := {"roupas": 0.7, "armas": 0.74, "veiculos": 0.42}   # altura (m) de onde o clarão sai no palco
 const TAM_PREMIO := {"armas": 0.95, "veiculos": 1.25}                  # tamanho do prêmio no palco (m, dzr_bau.gd)
 const ESC_PREMIO := {"armas": 1.75, "veiculos": 1.6}
-const CONE_TOPO := 1.12                      # diâmetro do alto do cone do projetor das armas (m, dzr_bau.gd)                   # a imagem um pouco maior que o modelo seria
+const CONE_TOPO := 1.12                      # diâmetro do alto do cone do projetor das armas (m, dzr_bau.gd; baú 2D)
 const ESPERA_CARTA := 6.0            # a carta do meio vira sozinha depois disso
 const CARTA := Vector2(196, 286)
 const CARTA_DX := 238.0
@@ -88,7 +88,8 @@ var _mat_premio: ShaderMaterial
 var _cartas: Array = []
 var _textos_carta: Array = []
 var _l_conta: Label                  # "A carta do meio abre sozinha em 5 s."
-var _cresce := 1.0                   # armas: 0 = holograma do tamanho do alto do cone, 1 = tamanho cheio (materializado)
+var _cresce := 1.0                   # armas: 0 = holograma dentro do feixe do projetor, 1 = tamanho cheio (materializado)
+var _perfil_holo: Array = []         # armas: faixas da imagem com desenho [v de baixo, u esquerdo, u direito] (de 0 a 1)
 var _conta_ult := -1
 var _escolha := -1
 var _t_cartas := -1.0                # quando as cartas ficaram prontas para a escolha
@@ -176,6 +177,8 @@ func _le_resultado() -> void:
 			_cor = COR_NADA
 	_tex = _recorte(E.tex(_img)) if _s == "item" else E.tex(_img)
 	_tex_p = _tex if _s == "item" else E.tex(_img_p)
+	if cat == "armas" and _s != "nada":
+		_perfil_holo = _perfil(_tex)
 
 ## a imagem sem a sobra transparente em volta (os ícones têm margens grandes): o prêmio enche a moldura e o pé da
 ## imagem é o pé do veículo. Uma cópia pequena só desta tela (some junto com ela).
@@ -195,6 +198,42 @@ static func _recorte(tex: Texture2D) -> Texture2D:
 	var sub := img.get_region(r)
 	sub.generate_mipmaps()
 	return ImageTexture.create_from_image(sub)
+
+## as faixas da imagem que têm desenho: [v de baixo, u da esquerda, u da direita] (de 0 a 1), uma a cada 1/n da
+## altura. O holograma das armas cabe no feixe pelo desenho (os cantos vazios do retângulo podem passar da borda).
+## Vazio se não der para ler a imagem (aí vale o retângulo inteiro).
+static func _perfil(tex: Texture2D, n := 20) -> Array:
+	var out: Array = []
+	if tex == null:
+		return out
+	var img := tex.get_image()
+	if img == null or img.is_empty():
+		return out
+	if img.is_compressed() and img.decompress() != OK:
+		return out
+	var W := img.get_width()
+	var H := img.get_height()
+	if W < 4 or H < 4:
+		return out
+	var passo := maxi(1, int(W / 160))
+	for i in n:
+		var ya := int(float(H) * float(i) / float(n))
+		var yb := maxi(ya + 1, int(float(H) * float(i + 1) / float(n)))
+		var u0 := W
+		var u1 := -1
+		for y in [ya, int((ya + yb) / 2), yb - 1]:
+			var yy := clampi(int(y), 0, H - 1)
+			var x := 0
+			while x < u0 and img.get_pixel(x, yy).a <= 0.25:
+				x += passo
+			u0 = mini(u0, x)
+			x = W - 1
+			while x > u1 and img.get_pixel(x, yy).a <= 0.25:
+				x -= passo
+			u1 = maxi(u1, x)
+		if u1 >= u0 and u0 < W:
+			out.append(Vector3(float(yb) / float(H), float(u0) / float(W), float(u1 + 1) / float(W)))
+	return out
 
 # ---------------------------------------------------------------- peças
 
@@ -1117,20 +1156,30 @@ func _anim_premio() -> void:
 	var k := _escala_marcador()
 	var w := clampf(_px_metro() * float(TAM_PREMIO.get(cat, 1.0)) * float(ESC_PREMIO.get(cat, 1.4)), 220.0,
 		480.0 if cat == "armas" else 420.0)
-	if cat == "armas" and _cresce < 1.0:
-		# o holograma cabe dentro do feixe (88% do alto do cone); cresce até o tamanho cheio depois de materializar
-		w = lerpf(minf(w, _px_metro() * CONE_TOPO * 0.88), w, _cresce)
-	var tam := Vector2(w, w / maxf(_premio_aspecto, 0.2))
+	# o tamanho da imagem por unidade da largura pedida (a altura segue a proporção da imagem)
+	var f := Vector2(1.0, 1.0 / maxf(_premio_aspecto, 0.2))
 	var giro := _giro()
 	if not giro.is_empty():
 		# deitado na imagem: a largura pedida é a da peça já girada
-		tam = Vector2(w, w / maxf(_premio_aspecto, 0.2)) / float(giro[1])
+		f /= float(giro[1])
 	elif _s != "item":
-		tam *= 0.8
-	elif tam.y > w * 0.8:
-		tam = Vector2(w * 0.8 * _premio_aspecto, w * 0.8)
-	_premio.size = tam
+		f *= 0.8
+	elif f.y > 0.8:
+		f = Vector2(0.8 * _premio_aspecto, 0.8)
+	if cat == "armas" and f.y > 0.58:
+		f *= 0.58 / f.y           # arma alta (pistola): no tamanho cheio não desce por cima da tampa do estojo
 	var p := _ponto_premio()
+	if cat == "armas" and _cresce < 1.0:
+		# o holograma fica inteiro dentro do feixe (no alto do cone, onde ele é mais largo); ao materializar, cresce até
+		# o tamanho cheio e desce para o marcador
+		var hf := _holo_no_feixe(f, k, w)
+		if hf.is_empty():
+			w = lerpf(minf(w, _px_metro() * CONE_TOPO * 0.88), w, _cresce)
+		else:
+			w = lerpf(float(hf[1]), w, _cresce)
+			p = (hf[0] as Vector2).lerp(p, _cresce)
+	var tam := f * w
+	_premio.size = tam
 	if not giro.is_empty():
 		# o paraquedas aberto e reto, flutuando um pouco acima da plataforma e balançando de leve
 		var alto := tam.x * float(giro[2])
@@ -1167,6 +1216,57 @@ func _anim_premio() -> void:
 	if _t_real > 0.0 and _t >= _t_real and _uma("real"):
 		_premio_revela()
 
+## armas: [centro na tela, largura pedida] do holograma inteiro dentro do feixe do projetor: o alto da imagem logo
+## abaixo da linha do topo do cone e os cantos de baixo dentro das bordas dele, com folga (f = tamanho da imagem por
+## unidade de largura, k = escala, w_max = a largura cheia). Vazio sem o cone 3D (baú 2D ou cone apagado).
+func _holo_no_feixe(f: Vector2, k: float, w_max: float) -> Array:
+	if not is_instance_valid(_bau) or not _bau.has_method("feixe") or not is_instance_valid(_palco):
+		return []
+	var fe: Array = _bau.call("feixe")
+	var cam = _palco.call("camera")
+	if fe.size() < 4 or not (cam is Camera3D):
+		return []
+	var dx: Vector3 = (cam as Camera3D).global_transform.basis.x
+	dx.y = 0.0
+	if dx.length() < 0.01:
+		return []
+	dx = dx.normalized()
+	var v: Vector3 = fe[0]
+	var t: Vector3 = fe[1]
+	var e0 := _tela3d(v - dx * float(fe[2]))    # borda esquerda do cone na tela: embaixo e no topo
+	var e1 := _tela3d(t - dx * float(fe[3]))
+	var d0 := _tela3d(v + dx * float(fe[2]))    # borda direita
+	var d1 := _tela3d(t + dx * float(fe[3]))
+	if e0.y - e1.y < 4.0 or d0.y - d1.y < 4.0:
+		return []
+	# quanto cada borda anda em x por pixel descendo (a esquerda vai para a direita, a direita para a esquerda)
+	var se := (e0.x - e1.x) / (e0.y - e1.y)
+	var sd := (d0.x - d1.x) / (d0.y - d1.y)
+	var yt := (e1.y + d1.y) * 0.5 + (e0.y - e1.y) * 0.05
+	var xe := e1.x + se * (yt - e1.y)
+	var xd := d1.x + sd * (yt - d1.y)
+	var meia := (xd - xe) * 0.5                 # meia largura do feixe na linha do alto da imagem
+	if meia <= 1.0:
+		return []
+	# a imagem (W = k*w*f.x, H = k*w*f.y) com o alto em yt e o meio no meio do feixe: o ponto (u, v) da imagem fica em
+	# x = meio(yt) + (se + sd)/4*H + (u - 0.5)*W, y = yt + v*H. Cada faixa com desenho fica entre as bordas do feixe
+	# na altura do pé dela (o feixe afina para baixo), com folga.
+	var folga := 0.92
+	var kk := maxf(k, 0.001)
+	var w := minf(w_max, _px_metro() * CONE_TOPO * 0.88)
+	var faixas: Array = _perfil_holo if not _perfil_holo.is_empty() else [Vector3(1.0, 0.0, 1.0)]
+	for fx in faixas:
+		var fv := fx as Vector3
+		var ae := (0.5 - fv.y) * f.x + (se * fv.x - (se + sd) * 0.25) * f.y
+		var ad := (fv.z - 0.5) * f.x + ((se + sd) * 0.25 - sd * fv.x) * f.y
+		if ae > 0.0001:
+			w = minf(w, folga * meia / (kk * ae))
+		if ad > 0.0001:
+			w = minf(w, folga * meia / (kk * ad))
+	w = maxf(w, 40.0)
+	var hy := kk * w * f.y * 0.5
+	return [Vector2((xe + xd) * 0.5 + (se + sd) * 0.5 * hy, yt + hy), w]
+
 ## a câmera aberta girando um pouco em volta do alvo (k de 0 a 1)
 func _camera_orbita(k: float) -> void:
 	if not is_instance_valid(_palco) or _cam1.is_empty():
@@ -1184,7 +1284,8 @@ func _premio_revela() -> void:
 	if cat == "armas":
 		var tw := _premio.create_tween().set_parallel(true)
 		tw.tween_property(_mat_premio, "shader_parameter/holo", 0.0, 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		tw.tween_property(self, "_cresce", 1.0, 0.5).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		# primeiro vira "de verdade" dentro do feixe; depois cresce até o tamanho cheio, sem passar dele
+		tw.tween_property(self, "_cresce", 1.0, 0.45).set_delay(0.28).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 		tw.tween_property(_mat_premio, "shader_parameter/tremor", 0.0, 0.2)
 		tw.tween_property(_premio_glow, "modulate", Color(_cor.r, _cor.g, _cor.b, 0.5), 0.35)
 		var w := _brilho(_fx, Color(1, 1, 1, 0.75), Vector2(1, 1) * _premio.size.x * 1.1, c)
@@ -1246,6 +1347,7 @@ func _pular() -> void:
 func _mostra_painel() -> void:
 	if _fase == "painel" or _fechando:
 		return
+	var tinha_cena := _fase == "seq"
 	_fase = "painel"
 	if is_instance_valid(_pular_b):
 		_pular_b.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1254,17 +1356,27 @@ func _mostra_painel() -> void:
 		tp.tween_property(b, "modulate:a", 0.0, 0.15)
 		tp.tween_callback(b.queue_free)
 		_pular_b = null
-	# a cena (palco 3D, baú, cartas, holograma) para onde está e some: o 3D não fica vivo atrás do painel
+	# a cena (palco 3D, baú, cartas, holograma) para onde está e some depressa: o 3D não fica vivo atrás do painel
 	if is_instance_valid(_cena):
 		var c := _cena
 		c.process_mode = Node.PROCESS_MODE_DISABLED
 		var tc := root.create_tween()
-		tc.tween_property(c, "modulate", Color(0, 0, 0, 0), 0.22)
+		tc.tween_property(c, "modulate", Color(0, 0, 0, 0), 0.14)
 		tc.tween_callback(c.queue_free)
 	_cena = null
 	_som_resultado()
 	_painel = _ctrl(root)
 	_monta_painel()
+	if tinha_cena:
+		# o painel (com as animações dele paradas no começo) só entra quando a cena já quase sumiu: nunca as duas
+		# imagens juntas na tela
+		var pn := _painel
+		pn.process_mode = Node.PROCESS_MODE_DISABLED
+		var ta := root.create_tween()
+		ta.tween_interval(0.12)
+		ta.tween_callback(func():
+			if is_instance_valid(pn):
+				pn.process_mode = Node.PROCESS_MODE_INHERIT)
 
 ## tamanho da moldura do prêmio
 func _tam_quadro() -> Vector2:

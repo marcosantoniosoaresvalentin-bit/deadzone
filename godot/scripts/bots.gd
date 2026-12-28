@@ -75,6 +75,7 @@ var on_feed: Callable            # (quem fez, bot que caiu, só derrubou?) — c
 var cause := ""                  # dano de agora veio de granada/veículo (o chat mostra o desenho certo)
 var on_revive_remote: Callable   # (id, progresso) — bot reanimando parceiro de verdade
 var on_shot: Callable            # (índice) — bot atirou (vai no pacote)
+var on_veh_hit: Callable         # (veículo, ponto, de onde veio) — bala de bot na lataria do veículo de um parceiro de verdade
 var on_fling: Callable           # (índice, velocidade) — atropelei um bot: os outros aparelhos veem ele voar
 var on_fling_remote: Callable    # (id, velocidade, dano, "nome|veiculo") — atropelei um jogador de verdade
 var _wkeys: Array = []
@@ -1084,6 +1085,9 @@ func _shoot(b: Dictionary, W: Dictionary, tp: Vector3, dist: float) -> void:
 			if dp < 120.0 and gun.glass:
 				var sd := end - mz
 				gun.glass.shoot(mz, sd.normalized(), minf(sd.length(), dist + 1.0))
+	# alvo dentro de um veículo: a bala que bate na lataria faz o "tchang" do metal e quem está dentro vê de onde vem
+	if b.tgt is String:
+		_bala_lataria(String(b.tgt), mz, end, dist)
 	# escudo de campo no caminho: a bala para no aço (e marca / arranca pedaço)
 	if shields and not shields.list.is_empty():
 		var sq := PhysicsRayQueryParameters3D.create(mz, end)
@@ -1118,6 +1122,36 @@ func _shoot(b: Dictionary, W: Dictionary, tp: Vector3, dist: float) -> void:
 			t.tgt = b
 			t.react = randf_range(0.3, 0.8)
 		damage(t, dmg, head, b)
+
+## BALA NA LATARIA (0.99.251): o jogador alvo (eu ou um parceiro de verdade) está num veículo e a bala do bot bate
+## nele: o "tchang" do metal e a faísca (gun.veh_impact), a marca de onde vem o tiro para quem está dentro (eu: aqui;
+## parceiro: o aviso vai pelo estado, match_net "vt"). Só o efeito: tiro de bot continua sem tirar vida do veículo
+func _bala_lataria(t: String, mz: Vector3, end: Vector3, dist: float) -> void:
+	var v = null
+	if t == "P":
+		v = player.get("veh") if player else null
+	elif t.begins_with("R:"):
+		var e := _rp(t)
+		var vi := int(e.get("vh", -1))
+		var V = get_parent().get("vehicles") if get_parent() else null
+		if V != null and vi >= 0 and vi < (V.list as Array).size():
+			v = V.list[vi]
+	if v == null or not is_instance_valid(v) or bool(v.get("dead")):
+		return
+	var sd := end - mz
+	var sl := sd.length()
+	if sl < 0.05:
+		return
+	var q := PhysicsRayQueryParameters3D.create(mz, mz + sd / sl * minf(sl, dist + 4.0))
+	var h := get_world_3d().direct_space_state.intersect_ray(q)
+	if h.is_empty() or h.collider != v:
+		return
+	if gun and gun.has_method("veh_impact"):
+		gun.veh_impact(v, h.position, h.normal)
+	if t == "P":
+		player.mark_hit(mz)
+	elif on_veh_hit.is_valid():
+		on_veh_hit.call(v, h.position, mz)
 
 ## braços na arma (hold.gd): pula o recálculo quando a animação do boneco não mexeu neste quadro
 static var dbg_step := 0     # testes: força o passo da animação de todos os bots (0 = normal)

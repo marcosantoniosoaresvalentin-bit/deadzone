@@ -85,6 +85,14 @@ var _tiros: Array = []          # [número, ms, origem, ponto, arma, silenciador
 var _tiro_n := randi() % 1000000
 var _tiro_novo := false
 var _tiro_visto := {}           # id -> maior número de tiro dele já mostrado aqui
+## BALA NA LATARIA (0.99.251): o tiro que bate num veículo vai no estado ("vt"), do mesmo jeito dos tiros: quem recebe
+## toca o "tchang" do metal e solta a faísca no mesmo lugar do veículo dele, tira a vida do veículo na cópia dele (quem
+## dirige vê a lataria baixando; antes só a cópia de quem atirou sabia) e, se está dentro, vê de onde vem o tiro
+var _vtiros: Array = []         # [número, ms, veículo, ponto no veículo, origem, acertos, quadro, bot]
+var _vt_n := randi() % 1000000
+var _vt_visto := {}             # id -> maior número de "vt" dele já aplicado aqui
+var _vt_janela := {}            # id -> [começo da janela (ms), acertos nela]: limite por segundo
+const VT_MAX_S := 60            # acertos em veículos por segundo de um aparelho, no máximo (escopeta automática)
 var _chave_t := 0.0      # mandar de novo a minha chave pública (fica guardada no servidor)
 var _banido := false     # este aparelho foi banido nesta partida
 var _pvp := {}           # meus acertos deste quadro em inimigos de verdade: "id\narma" -> [[dano, cabeça], ...]
@@ -169,6 +177,8 @@ func setup(m, info: Dictionary) -> void:
 	bots.on_kill_remote = func(id: String, nm: String): _ev({"k": "kill", "to": id, "n": nm})
 	bots.on_revive_remote = func(id: String, p: float): _ev({"k": "rv", "to": id, "p": p})
 	bots.on_shot = func(i: int): _shots[i] = int(_shots.get(i, 0)) + 1
+	if "on_veh_hit" in bots:
+		bots.on_veh_hit = func(v, p: Vector3, src: Vector3): veh_hit(v, p, 0, src, true)   # bala de bot na lataria
 	bots.on_fling = func(i: int, v: Vector3): _ev({"k": "bfl", "i": i, "v": _v3(v)})
 	bots.on_fling_remote = func(id: String, v: Vector3, d: float, by: String): _ev({"k": "pfl", "to": id, "v": _v3(v), "d": d, "by": by})
 	loot.on_add = func(id: int, it: Dictionary):
@@ -383,6 +393,8 @@ func _rx(topic: String, d: Dictionary, raw := "") -> void:
 			_peer_state(pid, d)
 			if d.has("sh"):
 				_tiros_rx(pid, d.get("sh"))
+			if d.has("vt"):
+				_vt_rx(pid, d.get("vt"))
 	elif k.begins_with("k/"):
 		var kid := k.substr(2)
 		if vigia and kid != me:
@@ -1487,6 +1499,18 @@ func _send_me() -> void:
 			for t in _tiros:
 				sh.append([t[0], t[2], t[3], t[4], t[5]])
 			st["sh"] = sh                           # meus tiros dos últimos TIRO_JANELA ms (_tiros_rx de quem recebe)
+	if not _vtiros.is_empty():
+		var lim_v := Time.get_ticks_msec() - TIRO_JANELA
+		while not _vtiros.is_empty() and int(_vtiros[0][1]) < lim_v:
+			_vtiros.pop_front()
+		if not _vtiros.is_empty():
+			var vt: Array = []
+			for t in _vtiros:
+				var e: Array = [t[0], t[2], t[3], t[4], t[5]]
+				if int(t[7]) == 1:
+					e.append(1)
+				vt.append(e)
+			st["vt"] = vt                           # meus tiros que bateram em veículos (_vt_rx de quem recebe)
 	_tiro_novo = false
 	_v_env = pv
 	var vzn = get_parent().get("voz") if get_parent() else null
@@ -2046,6 +2070,93 @@ func _tiros_rx(pid: String, sh) -> void:
 			bots.ouvir_tiro(so, sil, "R:" + pid)
 	if maior >= 0:
 		_tiro_visto[pid] = maior
+
+## meu tiro (ou o de um bot que roda aqui) bateu no veículo v no ponto p: vai no próximo estado ("vt"). "cnt":
+## quantos acertos (os chumbos da escopeta no mesmo veículo no mesmo quadro somam numa entrada só); 0 = só o efeito,
+## sem tirar vida (tiro de bot: os bots não tiram vida dos veículos, como antes). "o": de onde veio a bala (sem: eu)
+func veh_hit(v, p: Vector3, cnt := 1, o = null, bot := false) -> void:
+	var V = get_parent().get("vehicles") if get_parent() else null
+	if V == null or not is_instance_valid(v) or not (v is Node3D):
+		return
+	var vi: int = (V.list as Array).find(v)
+	if vi < 0:
+		return
+	var lp: Vector3 = (v as Node3D).global_transform.affine_inverse() * p
+	var src: Vector3 = o if o is Vector3 else (player as Node3D).global_position + Vector3(0, 1.4, 0)
+	var fr := Engine.get_process_frames()
+	if not _vtiros.is_empty():
+		var u: Array = _vtiros[-1]
+		if int(u[6]) == fr and int(u[2]) == vi and int(u[7]) == int(bot):
+			u[5] = mini(int(u[5]) + cnt, 12)
+			return
+	_vt_n += 1
+	_vtiros.append([_vt_n, Time.get_ticks_msec(), vi, _v3(lp), _v3(src), cnt, fr, int(bot)])
+	_tiro_novo = true                                    # o estado sai já (_mudou), como no tiro
+
+## tiros que bateram num veículo, dentro do estado de alguém ("vt": [[número, veículo, ponto no veículo, origem,
+## acertos(, 1 = bot)], ...]): o "tchang" e a faísca no mesmo lugar do veículo daqui, a vida dele nesta cópia e,
+## se estou dentro dele, a marca de onde vem o tiro
+func _vt_rx(pid: String, vt) -> void:
+	var V = get_parent().get("vehicles") if get_parent() else null
+	if not (vt is Array) or gun == null or V == null:
+		return
+	var visto := int(_vt_visto.get(pid, -1))
+	var maior := visto
+	for t in vt:
+		if not (t is Array) or (t as Array).size() < 5 or not (t[2] is Array) or not (t[3] is Array):
+			continue
+		var lp: Array = t[2]
+		var oo: Array = t[3]
+		if lp.size() < 3 or oo.size() < 3:
+			continue
+		var n := int(_num(t[0], -1.0))
+		if visto >= 0 and n <= visto and visto - n < 5000:
+			continue                                     # já aplicado (o mesmo vem em 3 ou 4 estados)
+		maior = n if maior < 0 or n > maior or maior - n >= 5000 else maior
+		var vi := int(_num(t[1], -1.0))
+		if vi < 0 or vi >= (V.list as Array).size():
+			continue
+		var v = V.list[vi]
+		if not is_instance_valid(v) or bool(v.dead):
+			continue
+		# o ponto vem no jeito do veículo (parado ou andando, cai no mesmo lugar da lataria daqui)
+		var loc := Vector3(clampf(_num(lp[0], 0.0), -8.0, 8.0), clampf(_num(lp[1], 0.0), -4.0, 6.0), clampf(_num(lp[2], 0.0), -8.0, 8.0))
+		var wp: Vector3 = (v as Node3D).global_transform * loc
+		var so := Vector3(_num(oo[0], 0.0), _num(oo[1], 0.0), _num(oo[2], 0.0))
+		var bot := (t as Array).size() > 5 and int(_num(t[5], 0.0)) == 1
+		var dn := so - wp
+		gun.veh_impact(v, wp, dn.normalized() if dn.length_squared() > 0.01 else Vector3.UP)
+		var cnt := clampi(int(_num(t[4], 1.0)), 0, 12)
+		if cnt > 0 and not bot and _vt_conta(pid, cnt):
+			_vt_dano(v, cnt)
+		if player.veh == v and not player.dead and (bot or is_foe(pid)):
+			player.mark_hit(so)                          # estou dentro: de onde estão atirando no veículo
+	if maior >= 0:
+		_vt_visto[pid] = maior
+
+## limite de acertos em veículos por segundo de cada aparelho (mensagem fora do normal não derruba veículo de ninguém)
+func _vt_conta(pid: String, cnt: int) -> bool:
+	var now := Time.get_ticks_msec()
+	var j: Array = _vt_janela.get(pid, [now, 0])
+	if now - int(j[0]) >= 1000:
+		j = [now, 0]
+	if int(j[1]) + cnt > VT_MAX_S:
+		return false
+	j[1] = int(j[1]) + cnt
+	_vt_janela[pid] = j
+	return true
+
+## a vida que o tiro do outro tirou do veículo, nesta cópia: o mesmo que o tiro tira (carro e moto 10, helicóptero e
+## ultraleve 7: on_shot de cada um). Quem atirou já tirou na cópia dele; quem dirige manda a dele no estado e as cópias
+## ficam com a menor. Daqui não passa de 16%: não pega fogo nem explode por aviso de outro aparelho; a explosão
+## continua vindo de quem atirou ("vboom"), como antes
+func _vt_dano(v, cnt: int) -> void:
+	var kind := String(v.KIND)
+	var por := 7.0 if kind == "heli" or kind == "glider" else 10.0
+	var piso := float(v.HP) * 0.16
+	var hp := float(v.hp)
+	if hp > piso:
+		v.hp = maxf(hp - por * float(cnt), piso)
 
 # ---------------- granadas (gun.gd / nade.gd) ----------------
 ## joguei uma granada: os outros veem a mesma saindo da minha mão; volta o número dela

@@ -22,6 +22,7 @@ uniform float abrir = 0.0;
 uniform vec3 eixo = vec3(0.0, 1.0, 0.0);
 uniform float vel = 1.4;
 uniform float periodo = 0.5;                  // distância entre pulsos (m)
+uniform float brilho = 1.0;                   // núcleo: força da luz (o projetor das armas falhando apaga até 0.4)
 
 varying vec3 op;
 
@@ -44,7 +45,7 @@ void fragment() {
 	} else if (modo == 2) {
 		float fr = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 		float pulso = 0.9 + 0.1 * sin(TIME * 9.0);
-		c = mix(miolo * 1.6, cor * 1.4, smoothstep(0.15, 0.85, fr)) * (0.35 + 0.95 * energia) * pulso;
+		c = mix(miolo * 1.6, cor * 1.4, smoothstep(0.15, 0.85, fr)) * (0.35 + 0.95 * energia) * pulso * brilho;
 	} else if (modo == 3) {
 		float a = atan(op.x, op.z);
 		float tr = 0.45 + 0.55 * pow(0.5 + 0.5 * sin(a * 3.0 - TIME * vel * 3.0), 3.0);

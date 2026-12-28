@@ -110,6 +110,20 @@ static func novo(c: String) -> Node3D:
 func marcador() -> Node3D:
 	return _marc
 
+## armas: o cone de luz do projetor no mundo [vértice embaixo, meio do topo, raio de baixo, raio de cima] (vazio
+## nas outras categorias ou com o cone apagado); o holograma da arma cabe dentro dele
+func feixe() -> Array:
+	if not _p.has("cone"):
+		return []
+	var mc: MeshInstance3D = _p.cone
+	var cm := mc.mesh as CylinderMesh
+	if not mc.visible or cm == null:
+		return []
+	var gt := mc.global_transform
+	var meio := cm.height * 0.5
+	var sx := gt.basis.x.length()
+	return [gt * Vector3(0.0, -meio, 0.0), gt * Vector3(0.0, meio, 0.0), cm.bottom_radius * sx, cm.top_radius * sx]
+
 ## escala para um veículo de VEICULO_REF (4 m) de comprimento caber na plataforma (as pontas passam um pouco)
 func escala_veiculo() -> float:
 	return TAM_PREMIO["veiculos"] / VEICULO_REF
@@ -874,11 +888,15 @@ func _set_abrir() -> void:
 			var h: MeshInstance3D = _p.halo
 			h.visible = sobe > 0.001
 			(h.material_override as ShaderMaterial).set_shader_parameter("forca", sobe * (0.3 + 0.4 * energia) * (1.0 - 0.6 * falha))
-			# o projetor falhou: o núcleo fica vermelho e fraco e as faíscas param de subir
+			# o projetor falhou: o núcleo, os anéis e o brilho em volta ficam vermelhos e fracos (o miolo não fica
+			# mais branco) e as faíscas param de subir
 			var fcor := _cor.lerp(COR_FALHA, falha)
+			(h.material_override as ShaderMaterial).set_shader_parameter("cor", fcor)
 			(_p.m_esf as ShaderMaterial).set_shader_parameter("cor", fcor)
-			(_p.m_esf as ShaderMaterial).set_shader_parameter("miolo", Color(0.85, 0.97, 1.0).lerp(Color(1.0, 0.62, 0.66), falha))
+			(_p.m_esf as ShaderMaterial).set_shader_parameter("miolo", Color(0.85, 0.97, 1.0).lerp(Color(1.0, 0.4, 0.45), falha))
+			(_p.m_esf as ShaderMaterial).set_shader_parameter("brilho", 1.0 - 0.6 * falha)
 			(_p.m_anel as ShaderMaterial).set_shader_parameter("cor", fcor)
+			(_p.m_anel as ShaderMaterial).set_shader_parameter("miolo", Color(0.85, 0.97, 1.0).lerp(Color(1.0, 0.45, 0.5), falha))
 			if falha >= 0.99 and _p.has("faiscas"):
 				(_p.faiscas as CPUParticles3D).emitting = false
 			var cone_k := _suave(0.5, 0.92, abrir)

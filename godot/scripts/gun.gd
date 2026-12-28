@@ -1736,6 +1736,8 @@ func _shot_apply(h: Dictionary, lf: Dictionary, bh: Dictionary, nh: Dictionary, 
 		th.v.tire_shot(int(th.w), bool(th.pneu))
 		r.hit = true
 		_impact(p, n, false, th.v as Node)
+		if not bool(th.pneu):
+			_lataria(th.v as Node, p, n)            # no aro de metal: o "tchang" (o pneu estourando já tem o som dele)
 	elif shields and SHIELD.is_hit(h):
 		# escudo de campo: a bala para no aço, marca e (vários tiros no mesmo lugar) arranca o pedaço
 		shields.shot(h, d, dmg * (1.6 if pellets > 1 else 1.0))
@@ -1750,9 +1752,18 @@ func _shot_apply(h: Dictionary, lf: Dictionary, bh: Dictionary, nh: Dictionary, 
 		r.hit = true
 		r.alvo = (h.collider as Object).has_meta("alvo")
 		_impact(p, n, false, h.collider as Node)
+		if (h.collider as Node).is_in_group("veiculo"):
+			_lataria(h.collider as Node, p, n)
 	elif not h.is_empty():
 		_impact(p, n, false, h.collider as Node)
 	return r
+
+## meu tiro bateu no veículo: o "tchang" e a faísca aqui e o aviso para os outros aparelhos (match_net "vt": o
+## mesmo efeito lá, a vida do veículo na cópia deles e, para quem está dentro, de onde veio o tiro)
+func _lataria(v: Node, p: Vector3, n: Vector3) -> void:
+	veh_impact(v, p, n)
+	if net and net.has_method("veh_hit"):
+		net.veh_hit(v, p, 1)
 
 # ---------------- bala que voa e cai (snipers) ----------------
 # A bala sai na linha da mira com a velocidade da arma ("VEL", m/s) e a gravidade puxa para baixo: perto quase não
@@ -3814,6 +3825,128 @@ func _imp_volta(ps, blood: bool) -> void:
 		return
 	(ps as Node3D).visible = false
 	livres.append(ps)
+
+# ---------------- bala na lataria dos veículos ----------------
+## BALA NA LATARIA (0.99.251): o tiro que bate num veículo (carro, moto, helicóptero, ultraleve) faz o "tchang" do
+## metal e solta faísca no ponto do acerto: o meu tiro (_shot_apply), o dos outros jogadores (match_net "vt") e o
+## dos bots (bots.gd). Antes só tirava vida e fazia poeira/furo, sem som: quem estava dentro nem sabia que estavam
+## atirando nele. Os sons são de tools/gen_sons_bala_lataria.py (o 4º tem o zunido do ricochete, sai menos vezes)
+const SOM_LATARIA := ["res://assets/sfx/veiculos/bala_lataria_1.ogg", "res://assets/sfx/veiculos/bala_lataria_2.ogg",
+	"res://assets/sfx/veiculos/bala_lataria_3.ogg", "res://assets/sfx/veiculos/bala_lataria_4.ogg"]
+const LATARIA_VOZES := 8
+const LATARIA_ALCANCE := 140.0     # m: daí para lá nem cria o som (o eco do tiro já chega de longe, tiros.gd)
+const LATARIA_INTERVALO := 45      # ms: chumbos da escopeta no mesmo veículo no mesmo instante = um "tchang" só
+var _lat_vozes: Array = []
+var _lat_i := 0
+var _lat_ms := {}                  # id do veículo -> hora do último som nele
+var _lat_fx_ms := {}               # id do veículo -> [hora, faíscas nesse instante] (no máximo 3 por instante)
+var _fa_livres: Array = []         # emissores de faísca que já acabaram (escondidos na cena)
+
+## o tiro bateu no veículo v no ponto p (normal n): som do metal e faísca. Quem está dentro dele ouve mais forte
+## (como de dentro da lataria). Não tira vida nem mexe no veículo: só o efeito
+func veh_impact(v: Node, p: Vector3, n: Vector3) -> void:
+	if not is_instance_valid(v) or not is_inside_tree():
+		return
+	var cena := get_tree().current_scene
+	if cena == null:
+		return
+	var vid := v.get_instance_id()
+	var now := Time.get_ticks_msec()
+	var cam := get_viewport().get_camera_3d()
+	var ouvido: Vector3 = cam.global_position if cam != null else p
+	var dentro: bool = player != null and is_instance_valid(player) and player.get("veh") == v
+	var perto: bool = dentro or ouvido.distance_squared_to(p) < LATARIA_ALCANCE * LATARIA_ALCANCE
+	if perto and now - int(_lat_ms.get(vid, -100000)) >= LATARIA_INTERVALO:
+		_lat_ms[vid] = now
+		var a := _lat_voz(ouvido, ouvido.distance_squared_to(p))
+		if a != null:
+			var k := 3 if randf() < 0.18 else randi() % 3       # ricochete de vez em quando
+			a.stream = load(SOM_LATARIA[k])
+			a.bus = TIROS.bus_base()
+			a.volume_db = 2.0 if dentro else 0.0
+			a.pitch_scale = randf_range(0.9, 1.12)
+			a.global_position = p
+			a.play()
+		if _lat_ms.size() > 64:
+			_lat_ms.clear()
+	# faísca: no máximo 3 por veículo no mesmo instante (escopeta) e só onde dá para ver
+	if not perto:
+		return
+	var fx: Array = _lat_fx_ms.get(vid, [-100000, 0])
+	if now - int(fx[0]) >= LATARIA_INTERVALO:
+		fx = [now, 0]
+	if int(fx[1]) >= 3:
+		return
+	fx[1] = int(fx[1]) + 1
+	_lat_fx_ms[vid] = fx
+	if _lat_fx_ms.size() > 64:
+		_lat_fx_ms.clear()
+	_faisca(cena, p, n if n.length_squared() > 0.01 else Vector3.UP)
+
+## voz livre para o som da lataria (8 guardadas na cena; todas tocando: a mais longe de quem ouve)
+func _lat_voz(ouvido: Vector3, d2: float) -> AudioStreamPlayer3D:
+	if _lat_vozes.is_empty() or not is_instance_valid(_lat_vozes[0]):
+		_lat_vozes.clear()
+		var cena := get_tree().current_scene
+		if cena == null:
+			return null
+		for k in LATARIA_VOZES:
+			var a := AudioStreamPlayer3D.new()
+			a.unit_size = 9.0
+			a.max_distance = LATARIA_ALCANCE
+			cena.add_child(a)
+			_lat_vozes.append(a)
+	var pior: AudioStreamPlayer3D = null
+	var pior_d := d2
+	for k in LATARIA_VOZES:
+		var a: AudioStreamPlayer3D = _lat_vozes[(_lat_i + k) % LATARIA_VOZES]
+		if not a.playing:
+			_lat_i = (_lat_i + k + 1) % LATARIA_VOZES
+			return a
+		var dk := a.global_position.distance_squared_to(ouvido)
+		if dk > pior_d:
+			pior_d = dk
+			pior = a
+	return pior
+
+## faísca da bala no metal: os mesmos riscos de luz da faísca do aro no asfalto (pneus.gd, já aquecidos no
+## carregamento), poucos, rápidos e espirrando para fora da lataria
+func _faisca(cena: Node, p: Vector3, n: Vector3) -> void:
+	var ps: CPUParticles3D = null
+	while not _fa_livres.is_empty():
+		var c = _fa_livres.pop_back()
+		if is_instance_valid(c) and (c as Node).get_parent() == cena:
+			ps = c
+			break
+		if is_instance_valid(c):
+			(c as Node).queue_free()
+	if ps == null:
+		ps = load("res://scripts/pneus.gd")._faisca_nova()
+		ps.one_shot = true
+		ps.emitting = false
+		ps.amount = 9
+		ps.lifetime = 0.24
+		ps.explosiveness = 1.0
+		ps.spread = 50.0
+		ps.initial_velocity_min = 3.5
+		ps.initial_velocity_max = 8.0
+		ps.scale_amount_min = 0.35
+		ps.scale_amount_max = 0.75
+		cena.add_child(ps)
+	ps.direction = n
+	ps.global_position = p + n * 0.02
+	ps.visible = true
+	ps.restart()
+	get_tree().create_timer(0.6).timeout.connect(_fa_volta.bind(ps))
+
+func _fa_volta(ps) -> void:
+	if not is_instance_valid(ps):
+		return
+	if _fa_livres.size() >= 12:
+		(ps as Node).queue_free()
+		return
+	(ps as Node3D).visible = false
+	_fa_livres.append(ps)
 
 ## o furo mais velho pode virar o novo? Só se está no mesmo objeto (sem trocar de pai) e do jeito que foi criado:
 ## ninguém mexeu nele depois (faixa de distância dos veículos, material de queimado, camadas...). Senão: furo novo
