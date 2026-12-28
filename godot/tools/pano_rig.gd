@@ -94,6 +94,48 @@ static func _prep(body: MeshInstance3D) -> void:
 			GRADE[c] = PackedInt32Array()
 		GRADE[c].append(i)
 
+## peso do osso do quadril em cada vértice da pele (mesma ordem de BV)
+static func _peso_quadril(body: MeshInstance3D) -> PackedFloat32Array:
+	var hw := PackedFloat32Array()
+	var src: Mesh = body.get_meta("malha_orig", body.mesh)
+	for si in src.get_surface_count():
+		var a: Array = src.surface_get_arrays(si)
+		var B = a[Mesh.ARRAY_BONES]
+		var W = a[Mesh.ARRAY_WEIGHTS]
+		var n: int = (a[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+		var nb: int = B.size() / n
+		for i in n:
+			var h := 0.0
+			for k in nb:
+				var bi := int(B[i * nb + k])
+				var nm := String(body.skin.get_bind_name(bi))
+				if nm == "":
+					nm = sk.get_bone_name(body.skin.get_bind_bone(bi))
+				if nm == "Hips":
+					h += float(W[i * nb + k])
+			hw.append(h)
+	return hw
+
+## peso do quadril da pele mais perto de v (só a do quadril e das coxas; 1 se não tem pele perto)
+static func _quadril_perto(v: Vector3, hw: PackedFloat32Array) -> float:
+	var c0 := Vector3i((v / CEL).floor())
+	var bd := 1e9
+	var h := 1.0
+	for dx in range(-2, 3):
+		for dy in range(-2, 3):
+			for dz in range(-2, 3):
+				var l = GRADE.get(c0 + Vector3i(dx, dy, dz))
+				if l == null:
+					continue
+				for i in l:
+					if BDOM[i] != "Hips" and not BDOM[i].ends_with("UpLeg"):
+						continue
+					var d := v.distance_squared_to(BV[i])
+					if d < bd:
+						bd = d
+						h = hw[i]
+	return h
+
 ## folga do pano em v até a pele mais perto (só dos ossos okb), medida pela normal da pele (cm; 6 se não tem pele perto)
 static func _folga(v: Vector3, okb: Array) -> float:
 	var c0 := Vector3i((v / CEL).floor())
@@ -553,6 +595,39 @@ static func rig(m: ArrayMesh, key: String, body: MeshInstance3D) -> ArrayMesh:
 		var solta := float(cc.solta)
 		var dentro := bool(cc.dentro)
 		CURTA_F = CH == "f" and cuff > OF.CURTA
+		if CURTA_F and cuff > 71.0:
+			# short bem curto da feminina (barra acima de 71): o pano perto da barra cai de mais alto (da virilha) e trazia de
+			# lá o peso do quadril (até 0,35; a pele embaixo dele tem 0,1). Agachada, a coxa atravessava a barra da frente. Até
+			# 4 cm acima da barra o peso do quadril não passa o da pele mais perto (some aos poucos até 10 cm) e a sobra vai
+			# para a coxa do lado
+			var hw := _peso_quadril(body)
+			for i in nv:
+				var f := smoothstep(cuff + 10.0, cuff + 4.0, Q[i].z)
+				if f <= 0.0:
+					continue
+				var kh := -1
+				var ku := -1
+				var sl := 0.0
+				for k in nb:
+					var w := float(W[i * nb + k])
+					if w <= 0.0:
+						continue
+					var bi := int(B[i * nb + k])
+					var nm := String(body.skin.get_bind_name(bi))
+					if nm == "":
+						nm = sk.get_bone_name(body.skin.get_bind_bone(bi))
+					if nm == "Hips":
+						kh = k
+					elif nm.ends_with("UpLeg") and (ku < 0 or w > float(W[i * nb + ku])):
+						ku = k
+					sl += w if nm.begins_with("Left") else (-w if nm.begins_with("Right") else 0.0)
+				# no gancho (pesos das duas pernas) fica como está
+				if kh < 0 or ku < 0 or absf(sl) < 0.5:
+					continue
+				var sobra := (float(W[i * nb + kh]) - _quadril_perto(V[i], hw)) * f
+				if sobra > 0.0:
+					W[i * nb + kh] = float(W[i * nb + kh]) - sobra
+					W[i * nb + ku] = float(W[i * nb + ku]) + sobra
 		# lado pelos pesos da pele: o pano largo (boca de sino, pantalona) passa do meio das pernas (x < 0 na esquerda) e
 		# pelo x ia para as correntes da outra perna (faixa esticada entre as pernas correndo)
 		LADO.resize(nv)
