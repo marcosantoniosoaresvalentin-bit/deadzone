@@ -135,6 +135,12 @@ func _extras() -> Array:
 	out.append_array(load("res://scripts/mochila_fis.gd").aquecer_mats()) # fitas da mochila nas costas (desenhadas dos dois lados)
 	out.append_array(load("res://scripts/asa.gd").aquecer_mats())         # tecido da asa de planar e a poeira do pouso
 	out.append_array(load("res://scripts/gesto_malhas.gd").aquecer_mats()) # objetos dos gestos: holograma, bandeira e rastro
+	# Águia de Fogo (aguia_fogo.gd): a minha ou a de um parceiro aparece no meio da partida; as malhas das chamas ficam
+	# montadas e os materiais (pele, chamas, brasas e rastro) aquecidos
+	if main.get("pet") != null:
+		var af = load("res://scripts/aguia_fogo.gd")
+		af.preparar()
+		out.append_array(af.aquecer_mats())
 	# skins dos veículos do jogador (a primeira vez que ele entrava no veículo) e o avião do airdrop com a pintura original
 	if main.get("vehicles") != null:
 		out.append_array(load("res://scripts/veh_skin.gd").aquecer_mats())

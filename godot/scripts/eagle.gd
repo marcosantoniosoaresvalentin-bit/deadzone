@@ -77,6 +77,9 @@ var _wing: AudioStreamPlayer3D
 var _orbit := 0.0
 var _recon_cry := false
 var _visible := true
+var skin := ""                 # visual: "" a águia de sempre · "fogo" a Águia de Fogo (pets.gd SKIN). Definir antes do
+                               # add_child, ou trocar depois com set_skin()
+var _fx: Node3D = null         # o visual da skin (aguia_fogo.gd: material, peças presas nos ossos, chamas, brasas, luz)
 
 func _ready() -> void:
 	body = Node3D.new()
@@ -104,7 +107,30 @@ func _ready() -> void:
 	_sfx = _player3d(-2.0, 30.0)
 	_wing = _player3d(-9.0, 8.0)
 	_wing.stream = load("res://assets/sfx/pet/asa.ogg")
+	if skin != "":
+		_skin_aplicar()
 	visible = false
+
+## troca o visual sem recriar a águia (equipar a outra no Inventário > PET, o cartão de um parceiro que mudou)
+func set_skin(s: String) -> void:
+	if s == skin and (s == "" or _fx != null):
+		return
+	skin = s
+	if is_node_ready():
+		_skin_aplicar()
+
+func _skin_aplicar() -> void:
+	if _fx and is_instance_valid(_fx):
+		if _fx.has_method("desmontar"):
+			_fx.call("desmontar")
+		_fx.queue_free()
+	_fx = null
+	if mesh:
+		mesh.material_override = mat
+	if skin == "fogo":
+		_fx = load("res://scripts/aguia_fogo.gd").new()
+		add_child(_fx)
+		_fx.call("montar", self)
 
 func _find(n: Node, cls: String) -> Node:
 	if n.is_class(cls):
@@ -534,6 +560,8 @@ func _animate(dt: float) -> void:
 	var far := cam != null and cam.global_position.distance_to(global_position) > 220.0
 	if mesh:
 		mesh.visible = not far
+	if _fx and _fx.visible == far:
+		_fx.visible = not far             # o visual da skin some junto (longe não desenha nem solta brasas)
 	if far or rig == null:
 		return
 	# batida (fase 0..1; 0 = asas no alto, começo da descida): mais rápida quanto mais força

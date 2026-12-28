@@ -802,8 +802,10 @@ func _colec() -> void:
 		items.append([grp, it.name, String(it.get("rar", "comum")), "res://assets/outfit/%s_icone.png" % id])
 	for id in EM.owned():
 		items.append(["Gestos", EM.LIST[id].name, String(EM.LIST[id].get("rar", "comum")), EM.LIST[id].icon])
-	if load("res://scripts/pets.gd").tem():
-		items.append(["Pet", "Águia de Reconhecimento", "lendario", "res://assets/pet/aguia_icone.png"])
+	var PTS = load("res://scripts/pets.gd")
+	for pid in PTS.AGUIAS:                # as águias da conta (a comum e a de fogo)
+		if PTS.tem(String(pid)):
+			items.append(["Pet", String(PTS.NOME[pid]), "lendario", String(PTS.ICONE[pid])])
 	DZUI.label(body, Game.t("%d itens") % items.size(), Vector2(170, 10), 17, GREY, false, true)
 	# contagem por categoria
 	var cats := [["Camisas", "shirt"], ["Calçados", "shoe"], ["Gestos", "gesture"], ["Pet", "paw"]]
@@ -901,6 +903,7 @@ func _pet_show(on: bool) -> void:
 		_eagle = null
 		return
 	_eagle = load("res://scripts/eagle.gd").new()
+	_eagle.set("skin", load("res://scripts/pets.gd").skin())    # a equipada: a comum ou a de fogo
 	lobby.add_child(_eagle)
 	# pousada parada no chão do lado do personagem, olhando em volta e fazendo os gestos (eagle.gd vitrine)
 	var E = _eagle

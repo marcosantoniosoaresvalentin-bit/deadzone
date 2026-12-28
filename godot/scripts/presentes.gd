@@ -396,6 +396,8 @@ static func nome(it: Dictionary) -> String:
 			return (Game.t("%s CARTÕES DZ COMUNS") % int(it.get("n", 1))) if int(it.get("n", 1)) > 1 else "CARTÃO DZ COMUM"
 		"dzt":
 			return (Game.t("%s CARTÕES DZ TRANSFORMADOS") % int(it.get("n", 1))) if int(it.get("n", 1)) > 1 else "CARTÃO DZ TRANSFORMADO"
+		"pet":
+			return String(load("res://scripts/pets.gd").NOME.get(String(it.get("id", "")), "PET"))
 	return "PRESENTE"
 
 static func tipo_nome(it: Dictionary) -> String:
@@ -412,6 +414,8 @@ static func tipo_nome(it: Dictionary) -> String:
 			return "CARTÃO"
 		"dzc", "dzt":
 			return "DZ ROYALE"
+		"pet":
+			return "PET"
 	return ""
 
 static func icone(it: Dictionary) -> String:
@@ -430,6 +434,8 @@ static func icone(it: Dictionary) -> String:
 			return "res://assets/dz_royale/cartao_comum_p.png"
 		"dzt":
 			return "res://assets/dz_royale/cartao_transformado_p.png"
+		"pet":
+			return String(load("res://scripts/pets.gd").ICONE.get(String(it.get("id", "")), ""))
 	return ""
 
 static func rar(it: Dictionary) -> String:
@@ -444,7 +450,7 @@ static func rar(it: Dictionary) -> String:
 			return CT.rar(String(it.get("id", "nome")))
 		"dzc":
 			return "epico"
-		"dzt":
+		"dzt", "pet":
 			return "lendario"
 	return "raro"
 
@@ -453,7 +459,7 @@ static func cor(it: Dictionary) -> Color:
 
 ## dias que o item vale (0 = para sempre ou não é item que vence); o cartão: dias depois de resgatado
 static func dias(it: Dictionary) -> int:
-	return int(it.get("dias", 0)) if String(it.get("tipo", "")) in ["arma", "cartao"] else 0
+	return int(it.get("dias", 0)) if String(it.get("tipo", "")) in ["arma", "cartao", "pet"] else 0
 
 ## skin desta cartinha ("" se não é skin)
 static func skin(it: Dictionary) -> String:

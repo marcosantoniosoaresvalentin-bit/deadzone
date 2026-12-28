@@ -28,7 +28,7 @@ const RAR_COL := {"comum": Color(0.62, 0.66, 0.7), "raro": Color(0.25, 0.6, 1.0)
 const RAR_NAME := {"comum": "COMUM", "raro": "RARO", "epico": "ÉPICO", "lendario": "LENDÁRIO"}
 const TYPE_NAME := {"skin": "TRAJE", "mascara": "MÁSCARA", "capacete": "CAPACETE", "mochila": "MOCHILA", "colete": "COLETE",
 	"paraquedas": "PARAQUEDAS", "gesto": "GESTO", "chaveiro": "CHAVEIRO", "spray": "SPRAY", "emblema": "EMBLEMA",
-	"titulo": "TÍTULO", "pintura": "PINTURA", "camiseta": "CAMISETA", "calca": "CALÇA", "conjunto": "CONJUNTO", "arma": "SKIN DE ARMA", "din": "DINHEIRO", "caixa": "CAIXA", "xp": "CARTÃO DE XP", "cartao": "CARTÃO"}
+	"titulo": "TÍTULO", "pintura": "PINTURA", "camiseta": "CAMISETA", "calca": "CALÇA", "conjunto": "CONJUNTO", "arma": "SKIN DE ARMA", "din": "DINHEIRO", "caixa": "CAIXA", "xp": "CARTÃO DE XP", "cartao": "CARTÃO", "pet": "PET"}
 ## caixas: [nome, dinheiro mínimo, dinheiro máximo] (só dinheiro: nenhuma dá Moedas DZ)
 const BOXES := {"comum": ["Caixa de Suprimentos", 300, 600], "raro": ["Caixa Tática", 900, 1600],
 	"epico": ["Caixa de Elite", 2000, 3000], "lendario": ["Caixa Lendária", 4500, 7000]}
@@ -313,6 +313,10 @@ static func claim(track: String, lv: int) -> Dictionary:
 				var eid: String = EMO.by_bp(String(R.id))
 				if eid != "":
 					EMO.dar(eid)
+			elif String(R.t) == "pet":
+				# a águia de verdade (pets.gd): com "dias" é temporária (o prêmio guardado leva até quando vale) e já
+				# fica equipada; quem já comprou fica com a dele para sempre
+				load("res://scripts/pets.gd").on_claim(it, R)
 			(P["bp_items"] as Array).append(it)
 	Game.save()
 	return out

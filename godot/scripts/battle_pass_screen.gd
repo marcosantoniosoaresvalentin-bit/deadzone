@@ -204,6 +204,11 @@ static func icon_of(R: Dictionary) -> Array:
 			var eid: String = EMO.by_bp(String(R.get("id", "")))
 			if eid != "":
 				return [load(String(EMO.LIST[eid].icon)), Color.WHITE]
+		"pet":
+			var PT = load("res://scripts/pets.gd")
+			var pic := String(PT.ICONE.get(String(R.get("pet", "")), ""))
+			if pic != "" and ResourceLoader.exists(pic):
+				return [load(pic), Color.WHITE]
 	var svg: String = {"xp": "star", "titulo": "id", "emblema": "medal", "chaveiro": "rarity", "spray": "paint",
 		"gesto": "gesture", "skin": "soldier", "mascara": "mask", "paraquedas": "burst", "pintura": "car", "camiseta": "shirt", "calca": "pants", "conjunto": "hanger", "arma": "gun"}.get(t, "gift")
 	var col: Color = CYAN if t == "xp" else BP.RAR_COL[R.rar].lightened(0.2)
@@ -432,6 +437,10 @@ func _reveal(list: Array, fim: Callable) -> bool:
 	for r in list:
 		if String(r.get("t", "")) == "cartao":
 			load("res://scripts/premio.gd").mostrar(self, {"tipo": "cartao", "id": String(r.get("ct", "sala")), "dias": int(r.get("dias", 0))},
+				func(_a): fim.call())
+			return true
+		if String(r.get("t", "")) == "pet":
+			load("res://scripts/premio.gd").mostrar(self, {"tipo": "pet", "id": String(r.get("pet", "aguia_fogo")), "dias": int(r.get("dias", 0))},
 				func(_a): fim.call())
 			return true
 		if _excl(r) != "":
@@ -1044,6 +1053,13 @@ static func _desc(R: Dictionary) -> String:
 			var eid: String = EMO.by_bp(id)
 			if eid != "":
 				return Game.t(String(EMO.LIST[eid].get("desc", ""))) + " " + Game.t("Entra sozinho na roda de gestos.")
+		"pet":
+			var PT = load("res://scripts/pets.gd")
+			var pid := String(R.get("pet", ""))
+			if PT.DESC_BR.has(pid):
+				if int(R.get("dias", 0)) > 0:
+					return Game.t(String(PT.DESC_BR[pid])) + " " + Game.t("Temporária: fica %d dias no Inventário, em PET, e já vem equipada.") % int(R.dias)
+				return Game.t(String(PT.DESC_BR[pid])) + " " + Game.t("Fica no Inventário, em PET, e já vem equipada.")
 	return ""
 
 ## quanto tempo o prêmio dura ("" = não se aplica): skin temporária (dias) ou para sempre
@@ -1071,6 +1087,8 @@ static func _dura(R: Dictionary) -> String:
 		"gesto":
 			if load("res://scripts/emotes.gd").by_bp(id) != "":
 				return Game.t("PARA SEMPRE")
+		"pet":
+			return Game.t("DURA %d DIAS") % int(R.get("dias", 0)) if int(R.get("dias", 0)) > 0 else Game.t("PARA SEMPRE")
 	return ""
 
 # ---------------- compras ----------------

@@ -155,7 +155,7 @@ func _sync_mates() -> void:
 		_sync_aguia(id, i, c, base, mini(others.size(), SPOTS.size()))
 	_sync_tags()
 
-## a águia do parceiro (cartão "pet" = "aguia"): pousada do lado dele. Quem já estava quando o saguão abriu tem ela
+## a águia do parceiro (cartão "pet" = "aguia", e o visual em "pet_skin"): pousada do lado dele. Quem já estava quando o saguão abriu tem ela
 ## pousada; quem chega agora (ou equipa agora) tem ela chegando voando depois da entrada dele
 func _sync_aguia(id: String, i: int, c: Dictionary, base: bool, qtd: int) -> void:
 	var ag: Node3D = aguias.get(id)
@@ -167,9 +167,15 @@ func _sync_aguia(id: String, i: int, c: Dictionary, base: bool, qtd: int) -> voi
 			ag.queue_free()
 			aguias.erase(id)
 		return
+	var sk := String(c.get("pet_skin", ""))        # o visual dela (pets.gd skin: "" a comum, "fogo" a Águia de Fogo)
+	if sk != "" and sk != "fogo":
+		sk = ""                                    # visual que esta versão não conhece: a comum
+	if ag != null:
+		ag.call("set_skin", sk)                    # ele trocou de águia no inventário: o visual troca na hora
 	if ag == null:
 		ag = load("res://scripts/aguia_pousada.gd").new()
 		ag.name = "AguiaParceiro"
+		ag.set("skin", sk)
 		ag.set("dono", func():
 			var n = mates.get(id)
 			return n if n != null and is_instance_valid(n) else null)

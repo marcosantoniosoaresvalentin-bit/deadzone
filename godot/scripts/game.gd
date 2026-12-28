@@ -531,8 +531,11 @@ static func _grant_everything() -> bool:
 	if not bool(PD.get("dead", false)):
 		PD["dead"] = true
 		changed = true
-	# pets (a águia é vendida na loja)
-	if load("res://scripts/pets.gd").dar():
+	# pets (as águias são vendidas na loja): a de fogo, nova, já fica equipada
+	var PTS = load("res://scripts/pets.gd")
+	if PTS.dar():
+		changed = true
+	if PTS.dar(PTS.AGUIA_FOGO, true):
 		changed = true
 	# chaveiros da mochila (todos são vendidos na loja)
 	var CH = load("res://scripts/chaveiros.gd")

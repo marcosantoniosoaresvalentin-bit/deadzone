@@ -445,15 +445,22 @@ func items() -> Array:
 					e["left"] = func() -> int: return VS.left(k, sid)
 				out.append(e)
 	elif cat == "pet":
-		# águia (pets.gd): comprada na LOJA > ITENS ou aqui; só funciona no Clássico e no Ranqueado
+		# as águias (pets.gd): a comum e a Águia de Fogo, compradas na LOJA > ITENS ou aqui (a de fogo também vem no
+		# Dead Pass da Temporada 1); só funcionam no Clássico e no Ranqueado. Só uma vai equipada
 		var PT = load("res://scripts/pets.gd")
-		var tem_ag: bool = PT.tem()
-		# on = equipada (pode tirar para jogar sem o poder dela); tem = comprada
-		var ea := {"id": "aguia", "kind": "pet", "name": PT.NOME_AGUIA, "desc": PT.DESC_AGUIA_BR,
-			"rar": "lendario", "icon": PT.ICONE_AGUIA, "on": PT.equipada(), "tem": tem_ag}
-		if not tem_ag:
-			ea["venda"] = PT.PRECO_AGUIA
-		out.append(ea)
+		for pid in PT.AGUIAS:
+			var tem_ag: bool = PT.tem(String(pid))
+			# on = equipada (pode tirar para jogar sem o poder dela); tem = comprada
+			var ea := {"id": String(pid), "kind": "pet", "name": String(PT.NOME[pid]), "desc": String(PT.DESC_BR[pid]),
+				"rar": "lendario", "icon": String(PT.ICONE[pid]), "on": PT.equipada(String(pid)), "tem": tem_ag}
+			if not tem_ag:
+				ea["venda"] = int(PT.PRECO[pid])
+			elif PT.temporaria(String(pid)):
+				# a do passe: o tempo que falta, contando ao vivo no cartão e no rodapé (vence e volta a ficar à venda)
+				var tid := String(pid)
+				ea["tmp"] = TS.fmt(PT.resta(tid))
+				ea["left"] = func() -> int: return PT.resta(tid)
+			out.append(ea)
 		# gestos da águia (aguia_gestos.gd): comprados na LOJA > GESTOS ou aqui (dinheiro); on = na roda da águia
 		var AGG = load("res://scripts/aguia_gestos.gd")
 		for gid in AGG.LIST:
@@ -654,7 +661,7 @@ func _card(e: Dictionary, size: Vector2) -> void:
 		vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		c.add_child(vb)
 		DZUI.icon(vb, "lock", Vector2(4, 3), 16, YEL)
-		var vl := DZUI.label(vb, ("$ " + _mil(int(e.venda))) if bool(e.get("din", false)) else ("%d DZ" % int(e.venda)), Vector2(24, 0), 14,
+		var vl := DZUI.label(vb, ("$ " + _mil(int(e.venda))) if bool(e.get("din", false)) else (_mil(int(e.venda)) + " DZ"), Vector2(24, 0), 14,
 			Color(0.45, 0.95, 0.45) if bool(e.get("din", false)) else YEL, true)
 		vb.size = Vector2(vl.get_minimum_size().x + 30, 22)
 		vb.position = Vector2(size.x - vb.size.x - 4, 4)
@@ -749,6 +756,8 @@ func _pick(e: Dictionary) -> void:
 			_veh_show("cartao", String(e.ct))
 		elif e.kind == "pet_gesto":
 			_eagle_gesto(String(e.id))
+		elif e.kind == "pet":
+			_pet_skin(String(e.id))          # a vitrine mostra a águia escolhida (a comum ou a de fogo)
 	_refresh_cards()
 	_foot_draw()
 
@@ -813,7 +822,11 @@ func _foot_draw() -> void:
 		# número e unidade na mesma linha ("100 m", "10 s"): espaço que não quebra, depois da tradução
 		var rx_un := RegEx.create_from_string("(\\d) (m|s|km|м|с)(?=[\\s,.;:)]|$)")
 		d.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-		d.text = rx_un.sub(Game.t(String(e.desc)), "$1\u00a0$2", true)
+		var txt_pet := Game.t(String(e.desc))
+		if e.has("left"):
+			# temporária: o tempo que falta vem antes da descrição (conta ao vivo, lá embaixo); a letra é medida com ele junto
+			txt_pet = Game.t(String(e.get("tmp_txt", "Temporária: some em %s. "))) % TS.fmt(int((e.left as Callable).call())) + txt_pet
+		d.text = rx_un.sub(txt_pet, "$1\u00a0$2", true)
 		DZUI.cabe_bloco(d, 40, 0.72)
 		# a caixa cresceu com a letra grande (3 linhas de 14): volta para 40 de altura com a letra já menor,
 		# senão o bloco centraliza mais para baixo e a 3ª linha sai cortada pela borda do painel
@@ -828,8 +841,12 @@ func _foot_draw() -> void:
 	if e.has("left"):
 		var desc := String(e.desc)
 		var tt := String(e.get("tmp_txt", "Temporária: some em %s. "))
+		# PET: número e unidade na mesma linha também no texto que conta ao vivo
+		var un: RegEx = RegEx.create_from_string("(\\d) (m|s|km|м|с)(?=[\\s,.;:)]|$)") if (e.kind == "pet_gesto" or e.kind == "pet") else null
 		d.add_theme_color_override("font_color", YEL)
-		TS.live(d, e.left, func(t: String) -> String: return Game.t(tt) % t + Game.t(desc))
+		TS.live(d, e.left, func(t: String) -> String:
+			var s: String = Game.t(tt) % t + Game.t(desc)
+			return un.sub(s, "$1\u00a0$2", true) if un != null else s)
 	if e.kind == "caixa":
 		var bk := String(e.box)
 		_big_btn(Vector2(w - 284, 0), Vector2(284, 76), "ABRIR", true, func(): _open_box(bk))
@@ -845,12 +862,14 @@ func _foot_draw() -> void:
 		if not bool(e.get("tem", false)):
 			_big_btn(Vector2(w - 284, 0), Vector2(284, 76), "COMPRAR", true, func(): _comprar_pet(e), "confirmar")
 			return
-		# comprada: EQUIPAR / REMOVER (tirada ela não vai para a partida e some do saguão)
+		# comprada: EQUIPAR / REMOVER (tirada ela não vai para a partida e some do saguão; equipar uma tira a outra)
+		var pid := String(e.id)
 		_big_btn(Vector2(w - 284, 0), Vector2(284, 76), "REMOVER" if on else "EQUIPAR", not on, func():
 			var PT = load("res://scripts/pets.gd")
-			PT.equipar(not on)                     # grava e manda o cartão novo para a equipe
+			PT.equipar(not on, pid)                # grava e manda o cartão novo para a equipe
 			if lobby and lobby.has_method("pet_changed"):
 				lobby.pet_changed()
+			_pet_skin()
 			_refresh_cards()
 			_foot_draw()
 			Nuvem.aviso(self, Game.t("Águia removida: você joga sem ela e sem o reconhecimento.") if on
@@ -1073,28 +1092,35 @@ func _eagle_gesto(gid: String) -> void:
 ## pet à venda (a águia, pets.gd): confirma e compra com Moedas DZ aqui mesmo; sem moedas oferece a RECARGA
 func _comprar_pet(e: Dictionary) -> void:
 	var PT = load("res://scripts/pets.gd")
-	var preco := int(e.get("venda", PT.PRECO_AGUIA))
+	var pid := String(e.id)
+	var fogo: bool = pid == PT.AGUIA_FOGO
+	var preco := int(e.get("venda", PT.PRECO.get(pid, PT.PRECO_AGUIA)))
 	if int(Game.profile.get("dz", 0)) < preco:
 		DZUI.som("negado")
-		Nuvem.pergunta(self, "MOEDAS DZ INSUFICIENTES", Game.t("A Águia de Reconhecimento custa %d Moedas DZ.") % preco, [
+		Nuvem.pergunta(self, "MOEDAS DZ INSUFICIENTES", (Game.t("A Águia de Fogo custa %d Moedas DZ.") if fogo
+			else Game.t("A Águia de Reconhecimento custa %d Moedas DZ.")) % preco, [
 			["AGORA NÃO", "close", "dark", Callable()],
 			["RECARGA", "shop", "hot", func():
 				if lobby and lobby.has_method("_shop"):
 					lobby._shop("dz")],
 		])
 		return
-	Nuvem.pergunta(self, "COMPRAR ÁGUIA?", Game.t("Comprar a Águia de Reconhecimento por %d Moedas DZ?\nEla só funciona no Clássico e no Ranqueado.") % preco, [
+	Nuvem.pergunta(self, "COMPRAR ÁGUIA?", (Game.t("Comprar a Águia de Fogo por %d Moedas DZ?\nEla só funciona no Clássico e no Ranqueado.") if fogo
+		else Game.t("Comprar a Águia de Reconhecimento por %d Moedas DZ?\nEla só funciona no Clássico e no Ranqueado.")) % preco, [
 		["CANCELAR", "close", "dark", Callable()],
 		["COMPRAR", "check", "hot", func():
-			if not PT.comprar():
+			if not PT.comprar(pid):                  # já fica equipada (e o cartão novo vai para a equipe)
 				DZUI.som("negado")
 				Nuvem.aviso(self, Game.t("Não deu para comprar agora. Tente de novo."))
 				return
 			var C = get_tree().root.get_node_or_null("Conta") if is_inside_tree() else null
 			if C and C.has_method("compra"):
-				C.compra("pet:aguia", "dz", preco)          # estatística de compras (app da equipe)
+				C.compra("pet:" + pid, "dz", preco)          # estatística de compras (app da equipe)
 			DZUI.som("confirmar")
-			Nuvem.aviso(self, Game.t("Águia de Reconhecimento liberada!"))
+			if lobby and lobby.has_method("pet_changed"):
+				lobby.pet_changed()
+			_pet_skin(pid)
+			Nuvem.aviso(self, Game.t("Águia de Fogo liberada!") if fogo else Game.t("Águia de Reconhecimento liberada!"))
 			_refresh_cards()
 			_foot_draw()],
 	])
@@ -1235,6 +1261,7 @@ func _pet_show(on: bool) -> void:
 	if _eagle:
 		return
 	_eagle = load("res://scripts/eagle.gd").new()
+	_eagle.set("skin", load("res://scripts/pets.gd").skin())   # a equipada (ao escolher um cartão, _pet_skin mostra a dele)
 	show.stage.add_child(_eagle)
 	# pousada parada no chão do lado do personagem, olhando em volta e fazendo os gestos (eagle.gd vitrine)
 	var E = _eagle
@@ -1243,6 +1270,14 @@ func _pet_show(on: bool) -> void:
 		chao = float(show.get_script().get_script_constant_map().get("PLAT_TOP", 0.06))   # em cima da plataforma giratória
 	E.vitrine(Vector3(0.75, chao, 0.35), 2.4, 0.8)
 	_eagle_sombra(Vector3(0.75, chao, 0.35), 2.4)
+
+## a vitrine mostra a águia do cartão escolhido (id "" = a equipada; sem nenhuma equipada, a comum)
+func _pet_skin(id := "") -> void:
+	if _eagle == null or not is_instance_valid(_eagle):
+		return
+	var PT = load("res://scripts/pets.gd")
+	var sk: String = PT.skin() if id == "" else String(PT.SKIN.get(id, ""))
+	_eagle.call("set_skin", sk)
 
 ## sombra macia no chão da plataforma embaixo da águia da vitrine (a mesma do saguão, parada)
 func _eagle_sombra(p: Vector3, yaw: float) -> void:

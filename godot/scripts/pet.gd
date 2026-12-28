@@ -40,12 +40,17 @@ func setup(m) -> void:
 	if not load("res://scripts/pets.gd").equipada():
 		return                 # sem águia (ou tirada no inventário): sem a sua e sem o botão (hud_combat.gd olha tem_aguia)
 	mine = EAGLE.new()
+	mine.skin = load("res://scripts/pets.gd").skin()   # a equipada: a comum ou a de fogo (aguia_fogo.gd)
 	add_child(mine)
 	mine.src = _me
 
 ## você tem a águia nesta partida (o botão de reconhecimento só aparece assim)
 func tem_aguia() -> bool:
 	return mine != null and is_instance_valid(mine)
+
+## o visual da sua águia nesta partida ("" a comum, "fogo" a Águia de Fogo): vai no estado para os parceiros (match_net.gd "ags")
+func skin_aguia() -> String:
+	return String(mine.skin) if tem_aguia() else ""
 
 func _me() -> Dictionary:
 	var p = main.player
@@ -257,14 +262,18 @@ func _remote_eagles() -> void:
 					(others[pid] as Node).queue_free()
 				others.erase(pid)
 			continue
+		var sk := String((mn.peers[pid] as Dictionary).get("ags", ""))   # o visual da águia dele
 		if not others.has(pid):
 			var e: Node3D = EAGLE.new()
+			e.skin = sk
 			add_child(e)
 			var id: String = pid
 			e.src = func() -> Dictionary: return _peer_src(id)
 			others[pid] = e
 		var pe: Dictionary = mn.peers[pid]
 		var eg: Node3D = others[pid]
+		if String(eg.skin) != sk:
+			eg.call("set_skin", sk)
 		var on := bool(pe.get("eg", false))
 		if on and not bool(pe.get("_eg_was", false)):
 			eg.call("start_recon")

@@ -933,6 +933,8 @@ func _peer_state(pid: String, m: Dictionary) -> void:
 	e["pic"] = int(m.get("pic", 0))
 	e.eg = bool(m.get("eg", false))                 # águia dele em reconhecimento
 	e["ag"] = int(m.get("ag", 0)) == 1              # ele tem a águia (pet.gd só mostra a de quem tem)
+	var ags := String(m.get("ags", ""))             # e o visual dela ("" a comum, "fogo" a Águia de Fogo)
+	e["ags"] = ags if ags == "fogo" else ""
 	var anim: String = "FreeFall" if e.fl else ("Death" if e.dead else String(m.get("a", "Idle")))
 	if anim != e.anim and e.ap and (e.ap as AnimationPlayer).has_animation(anim):
 		_emote_som(e, anim)
@@ -1449,6 +1451,9 @@ func _send_me() -> void:
 	var pt = get_parent().get("pet")
 	if pt and pt.tem_aguia():
 		st["ag"] = 1                                  # tenho a águia (pets.gd): os parceiros mostram ela
+		var ags: String = pt.skin_aguia()
+		if ags != "":
+			st["ags"] = ags                           # com o visual dela (a Águia de Fogo: "fogo")
 	if pt and pt.recon_left() > 0.0:
 		st["eg"] = true
 	var V = get_parent().get("vehicles")

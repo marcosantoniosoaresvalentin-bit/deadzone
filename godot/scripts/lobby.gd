@@ -537,8 +537,12 @@ func entrada_tocando() -> bool:
 ## a águia equipada pousada do meu lado (aguia_pousada.gd); tirada no inventário, some. voando: chega voando lá do alto
 ## quando o saguão estiver à mostra (acabou de equipar ou comprar); ao abrir o saguão ela já está pousada
 func pet_changed(voando := true) -> void:
+	PT.vigia()                                 # a do passe venceu: o cartão novo vai para a equipe
 	var quer: bool = PT.equipada()
 	var tem := _aguia != null and is_instance_valid(_aguia)
+	if quer and tem:
+		_aguia.call("set_skin", PT.skin())     # trocou a comum pela de fogo (ou o contrário): o visual troca na hora
+		return
 	if quer == tem:
 		return
 	if tem:
@@ -551,6 +555,7 @@ func pet_changed(voando := true) -> void:
 	_aguia.set("entrada", func(): return entrada_tocando())
 	_aguia.set("espera", func(): return not livre())
 	_aguia.set("chegar", voando)
+	_aguia.set("skin", PT.skin())              # a comum ou a de fogo (aguia_fogo.gd)
 	add_child(_aguia)
 
 ## monta os shaders das entradas uma vez, logo que o saguão aparece (minúsculos na frente da câmera, meio segundo):
@@ -561,11 +566,15 @@ func _aquecer_entradas() -> void:
 		return
 	var mats: Array = ENT.materiais_aquecer()
 	mats.append_array(load("res://scripts/gesto_malhas.gd").aquecer_mats())    # holograma, pano e rastro dos gestos
-	for m in mats:
+	var af = load("res://scripts/aguia_fogo.gd")
+	af.preparar()                                    # Águia de Fogo: as malhas das chamas ficam montadas (vitrine da loja e do inventário)
+	mats.append_array(af.aquecer_mats())             # e a pele, as chamas, as brasas e o rastro aquecidos
+	for e in mats:
+		var m = e[0] if e is Array else e          # [material, true] = desenhado como partícula
 		var q := QuadMesh.new()
 		q.size = Vector2.ONE * 0.0004
 		var gi: GeometryInstance3D
-		if m is StandardMaterial3D and (m as StandardMaterial3D).billboard_mode == BaseMaterial3D.BILLBOARD_PARTICLES:
+		if (e is Array and bool(e[1])) or (m is StandardMaterial3D and (m as StandardMaterial3D).billboard_mode == BaseMaterial3D.BILLBOARD_PARTICLES):
 			var mm := MultiMesh.new()
 			mm.transform_format = MultiMesh.TRANSFORM_3D
 			mm.use_colors = true

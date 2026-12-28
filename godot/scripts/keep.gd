@@ -29,6 +29,9 @@ const FILES := ["res://assets/ui/moeda_dz.png", "res://assets/items/remedio_fras
 	"res://assets/items/mochila_",
 	"res://assets/pet/aguia_rig.glb", "res://assets/pet/aguia_pele.gdshader", "res://assets/pet/aguia_aguia_0.jpg",
 	"res://assets/pet/aguia_aguia_1.jpg", "res://assets/pet/aguia_aguia_2.jpg", "res://assets/vehicles/canopy.gdshader",
+	# Águia de Fogo (aguia_fogo.gd): o script, os 3 shaders (pele, chamas, brasas) e as 2 texturas dela
+	"res://scripts/aguia_fogo.gd", "res://assets/pet/aguia_fogo.gdshader", "res://assets/pet/aguia_chama.gdshader",
+	"res://assets/pet/aguia_brasa.gdshader", "res://assets/pet/aguia_fogo_mascara.png", "res://assets/pet/aguia_fogo_ruido.png",
 	"res://assets/vehicles/skins/chute_",
 	# avião (drop.gd): o airdrop usa o mesmo modelo do avião do começo, que já foi solto quando a caixa chega
 	"res://assets/vehicles/plane.glb",

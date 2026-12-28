@@ -317,6 +317,8 @@ func my_card() -> Dictionary:
 		"en": load("res://scripts/entradas.gd").equipada(),
 		# pet equipado (pets.gd): a águia fica pousada do meu lado no saguão dos parceiros
 		"pet": load("res://scripts/pets.gd").equipado(),
+		# visual da águia equipada (pets.gd skin: "" a comum, "fogo" a Águia de Fogo); as versões de antes ignoram
+		"pet_skin": load("res://scripts/pets.gd").skin(),
 		# mapas baixados neste celular (scripts/baixar.gd): a equipe só joga no mapa que todos têm
 		"mp": load("res://scripts/baixar.gd").mapas_ok(),
 		# posso jogar a Ranqueada (rank_temporada.gd: na 1ª temporada só do nível 10 do Passe para cima)

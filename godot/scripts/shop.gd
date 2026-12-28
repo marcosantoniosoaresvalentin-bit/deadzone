@@ -714,7 +714,7 @@ func _gestos() -> void:
 func _ask_gesto_aguia(id: String) -> void:
 	var it: Dictionary = (AGG.LIST[id] as Dictionary).duplicate()
 	var extra: String = Game.t("Fica no Inventário, em PET, e entra sozinho na roda da águia. No saguão, toque na sua águia para usar.")
-	if not load("res://scripts/pets.gd").tem():
+	if not load("res://scripts/pets.gd").tem_aguia():
 		extra += " " + Game.t("Precisa da Águia de Reconhecimento (LOJA > ITENS).")
 	it["desc"] = Game.t(String(it.get("desc", ""))) + "\n\n" + extra
 	it["emote"] = id
@@ -862,19 +862,28 @@ func _itens() -> void:
 		if n > 0:
 			o["tempo"] = func(tl: Label) -> void: tl.text = Game.t("VOCÊ TEM %d") % n
 		_item_card(gr, Vector2(ww, _alt_larga(ww)), o)
-	# PET: a Águia de Reconhecimento (pets.gd), só no Clássico e no Ranqueado
+	# PET: as águias (pets.gd), a de Reconhecimento e a Águia de Fogo (lendária), só no Clássico e no Ranqueado
 	_secao(vb, "PET · MOEDAS DZ", true)
 	var gp := _grade(vb, 2)
 	var PT = load("res://scripts/pets.gd")
-	_item_card(gp, Vector2(ww, _alt_larga(ww)), {"nome": PT.NOME_AGUIA, "rar": "lendario", "img": PT.ICONE_AGUIA,
-		"preco": PT.PRECO_AGUIA, "dz": true, "own": PT.tem(), "largo": true, "tipo": "PET", "buy": _comprar_aguia})
+	for pid in PT.AGUIAS:
+		var id := String(pid)
+		var o := {"nome": String(PT.NOME[id]), "rar": "lendario", "img": String(PT.ICONE[id]),
+			"preco": int(PT.PRECO[id]), "dz": true, "own": PT.comprada(id), "largo": true, "tipo": "PET", "buy": func(): _comprar_aguia(id)}
+		if PT.temporaria(id):
+			# a do passe (temporária): o tempo que falta; comprando aqui ela fica para sempre
+			o["tempo"] = func(tl: Label) -> void:
+				TS.live(tl, func() -> int: return PT.resta(id), func(t: String) -> String: return "TEMPORÁRIA · " + t, func() -> void:
+					if tab == "item":
+						show_tab("item"))      # venceu: o cartão volta a ser só de compra
+		_item_card(gp, Vector2(ww, _alt_larga(ww)), o)
 	_fim(vb)
 
-## a Águia de Reconhecimento com Moedas DZ (pets.gd grava; volta para ITENS)
-func _comprar_aguia() -> void:
+## uma águia com Moedas DZ (pets.gd grava e já deixa ela equipada; volta para ITENS)
+func _comprar_aguia(id := "aguia") -> void:
 	var PT = load("res://scripts/pets.gd")
-	var it := {"name": PT.NOME_AGUIA, "rar": "lendario", "dz": PT.PRECO_AGUIA, "desc": PT.DESC_AGUIA_BR}
-	_buy_box(it, PT.ICONE_AGUIA, func(): return PT.comprar(), "item", false)
+	var it := {"name": String(PT.NOME[id]), "rar": "lendario", "dz": int(PT.PRECO[id]), "desc": String(PT.DESC_BR[id])}
+	_buy_box(it, String(PT.ICONE[id]), func(): return PT.comprar(id), "item", false)
 
 ## o que a caixa de compra mostra do cartão (com "de": o preço de antes, na promoção da RECARGA)
 func _info_cartao(preco: int, promo: bool, tipo := "nome") -> Dictionary:

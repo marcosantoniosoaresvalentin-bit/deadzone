@@ -159,7 +159,7 @@ func _monta() -> void:
 	root.add_child(info)
 	var chips := []
 	var rr := PR.rar(item)
-	if String(item.get("tipo", "")) in ["arma", "caixa", "cartao"]:
+	if String(item.get("tipo", "")) in ["arma", "caixa", "cartao", "pet"]:
 		chips.append([String(PR.RAR_NOME.get(rr, "")), Color(col.r, col.g, col.b, 0.22), col.lightened(0.3), col])
 	var tn := PR.tipo_nome(item)
 	if tn != "" and String(item.get("tipo", "")) != "din":
@@ -174,6 +174,13 @@ func _monta() -> void:
 		var ex := GS.excl_tag(PR.skin(item))
 		if ex != "":
 			chips.append([ex, Color(0.75, 0.06, 0.05, 0.35), Color(1.0, 0.72, 0.66), Color(0.95, 0.2, 0.14)])
+	elif tipo == "pet":
+		# a do passe é temporária (quem já comprou na loja fica com ela para sempre)
+		var dp := PR.dias(item)
+		if dp > 0 and not load("res://scripts/pets.gd").comprada(String(item.get("id", ""))):
+			chips.append([Game.t("VALE POR %d DIAS") % dp, Color(AMBAR.r, AMBAR.g, AMBAR.b, 0.2), AMBAR.lightened(0.25), AMBAR])
+		else:
+			chips.append(["PARA SEMPRE", Color(0.25, 0.75, 0.4, 0.22), Color(0.6, 1.0, 0.7), Color(0.35, 0.85, 0.5)])
 	elif tipo == "cartao" and PR.dias(item) > 0:
 		chips.append([Game.t("VALE POR %d DIAS") % PR.dias(item), Color(AMBAR.r, AMBAR.g, AMBAR.b, 0.2), AMBAR.lightened(0.25), AMBAR])
 	# os chips lado a lado, centralizados

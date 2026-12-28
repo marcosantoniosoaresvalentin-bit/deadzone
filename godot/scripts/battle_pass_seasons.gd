@@ -70,6 +70,9 @@ const SEASONS := [
 			# a mesma skin do planador do Zone Pass, por 17 dias (soma com o tempo que ainda falta)
 			{"t": "pintura", "id": "s1_pi_reilobo_17d", "name": "Planador Rei Lobo (17 dias)", "rar": "lendario", "at": 199},
 			{"t": "pintura", "id": "s1_pi_aurora", "name": "Avião Aurora", "rar": "lendario", "at": 200},
+			# a Águia de Fogo (pets.gd "aguia_fogo"), só no Dead Pass da 1ª temporada e TEMPORÁRIA ("dias"; na loja, por
+			# Moedas DZ, ela é para sempre). O 192 não tinha prêmio: ela entra sem mexer em mais nada da trilha
+			{"t": "pet", "id": "s1_pet_aguia_fogo", "pet": "aguia_fogo", "dias": 10, "name": "Águia de Fogo", "rar": "lendario", "at": 192, "desloca": 191, "so": 1},
 			# CARTÃO CRIAR SALA temporário (15 dias) logo no começo do Dead Pass: na temporada 1 o 103 não tinha prêmio
 			{"t": "cartao", "id": "ct_sala_15d", "ct": "sala", "dias": 15, "name": "Cartão Criar Sala (15 dias)", "rar": "lendario", "at": 103, "desloca": 102},
 		],
