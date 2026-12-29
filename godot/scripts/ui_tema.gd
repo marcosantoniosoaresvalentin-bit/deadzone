@@ -127,6 +127,8 @@ static var _tema: Theme = null
 static var _sh_brilho: Shader = null
 static var _recuo_teste := -2.0
 static var _recuo_sim := Vector4(-1, 0, -1, 0)   # teste: recuos simulados (esq, cima, dir, baixo); x < 0 = desligado
+static var _recortes_sim: Array = []              # teste: retângulos do recorte no canvas (simular_recortes, --recorte=)
+static var _recortes_on := -1                     # -1 ainda não leu a linha de comando · 0 desligado · 1 simulando
 
 static func _anton() -> Font:
 	if Game.font_title and Game.font_title.base_font:
@@ -1528,6 +1530,44 @@ static func recuos_seguros(no: Node = null, simetrico := true) -> Vector4:
 ## Vector4(-1, 0, -1, 0) desliga
 static func simular_recuo(v: Vector4) -> void:
 	_recuo_sim = v
+
+## retângulos do recorte da câmera (furo ou entalhe) em unidades do canvas, na rotação de agora: o saguão desvia só do
+## que fica na altura deles. No computador: nenhum (teste: --recorte=x,y,larg,alt no canvas, vários separados por ";",
+## ou simular_recortes)
+static func recortes(no: Node = null) -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	if _recortes_on < 0:
+		_recortes_on = 0
+		for a in Game.args():
+			if String(a).begins_with("--recorte="):
+				_recortes_on = 1
+				for parte in String(a).substr(10).split(";", false):
+					var p: PackedStringArray = parte.split(",")
+					if p.size() >= 4:
+						_recortes_sim.append(Rect2(float(p[0]), float(p[1]), float(p[2]), float(p[3])))
+	if _recortes_on == 1:
+		for r in _recortes_sim:
+			out.append(r)
+		return out
+	if _recuo_sim.x >= 0.0 or _recuo_teste >= 0.0 or not _no_celular():
+		return out
+	var tela := DisplayServer.window_get_size()
+	if tela.x <= 0:
+		return out
+	var k := _vp_rect(no).size.x / float(tela.x)
+	for r in DisplayServer.get_display_cutouts():
+		var q := Rect2(r)
+		if q.size.x > 0.0 and q.size.y > 0.0:
+			out.append(Rect2(q.position * k, q.size * k))
+	return out
+
+## teste: simula os retângulos do recorte (unidades do canvas), junto com simular_recuo; null desliga
+static func simular_recortes(lista: Variant) -> void:
+	_recortes_sim = []
+	_recortes_on = 0
+	if lista is Array:
+		_recortes_sim = (lista as Array).duplicate()
+		_recortes_on = 1
 
 ## área útil da tela (tira a área segura e a margem); use para encostar as coisas nas bordas
 static func area_util(no: Node = null, margem := MARGEM_TELA, simetrico := true) -> Rect2:

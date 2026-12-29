@@ -610,6 +610,10 @@ const TEMA = preload("res://scripts/ui_tema.gd")
 const BORDA := 40.0              # margem dos lados da tela: nem os cantos bem arredondados (raio até ~92 no canvas de
                                  # 720) raspam a ponta quadrada da engrenagem e do INICIAR
 const FOLGA_RECORTE := 8.0       # do lado do recorte da câmera: a área segura dele + esta folga
+const FOLGA_FURO := 4.0          # sobra em cima e embaixo do furo da câmera quando uma pilha abre o vão dele
+const VAO_MIN := 4.0             # menor espaço entre as entradas de uma pilha que abriu o vão do furo
+const GRUPOS_ESQ := ["e0", "em", "e2"]   # grupos presos à esquerda: placa e DZ ROYALE · menu (pilha) · bloco da partida
+const GRUPOS_DIR := ["d1", "dm", "d3"]   # à direita: barra de cima · EQUIPE e vagas (pilha) · DIÁRIO e doca
 const TOPO_Y := 16.0             # linha de cima: placa, DZ ROYALE, moedas e ícones
 const ALT_BARRA := 48.0          # altura da barra de cima à direita (moedas e ícones)
 const ICONE_PASSO := 56.0        # ícones da barra de cima: 48 + 8
@@ -632,9 +636,10 @@ const TILE_PASSO := 112.0
 const DOCA_W := 440.0            # 4 botões de 104 + 3 espaços de 8
 const BAIXO := 20.0              # margem de baixo
 const ENTRE := 10.0              # espaço entre as duas fileiras de baixo
-var _esq := BORDA                # x da borda esquerda dos grupos (margem ou área segura daquele lado)
-var _dir := BORDA                # recuo da borda direita
+var _esq := BORDA                # margem do bloco da partida (embaixo à esquerda): o bate-papo começa depois dele
+var _dir := BORDA                # margem da doca (embaixo à direita)
 var _borda_t := 0.5              # confere de tempos em tempos se o recorte da câmera trocou de lado
+var _lay := ""                   # margens e vãos aplicados agora (_conferir_bordas só mexe quando mudam)
 var chat_x := Vector2(412, 786)  # faixa livre do bate-papo (x do começo e do fim): lobby_chat.gd usa
 var _entrada: Array = []         # grupos que entram deslizando da borda: [Control, deslocamento, atraso, offsets]
 var _lvl_lbl: Label              # "Nv. 12" na placa do jogador
@@ -653,25 +658,160 @@ func _place(c: Control, corner: int, pos: Vector2, size: Vector2) -> void:
 	c.offset_right = pos.x + size.x
 	c.offset_bottom = pos.y + size.y
 	c.set_meta("lob_canto", corner)        # _conferir_bordas anda os grupos presos aos lados
+	# grupo do lado: o saguão é montado com a margem BORDA e _aplicar_bordas anda cada grupo a partir desta base
+	var g := ""
+	match corner:
+		0: g = "em" if pos.y >= MENU_Y - 2.0 else "e0"
+		1: g = "d1" if pos.y + size.y <= TOPO_Y + ALT_BARRA + 2.0 else "dm"
+		2: g = "e2"
+		3: g = "d3"
+	if g != "":
+		c.set_meta("lob_grupo", g)
+		c.set_meta("lob_base", Vector4(c.offset_left, c.offset_top, c.offset_right, c.offset_bottom))
 
-## margens dos lados: a área segura (recorte da câmera) só do lado onde ela está, mais uma folga; do outro lado só a
-## BORDA. O celular deitado tem o recorte de um lado só, e ele troca de lado quando o celular vira
-func _bordas_seguras() -> Vector2:
+## margens e vãos de cada grupo preso aos lados. Do lado da câmera só o que fica na altura do furo desvia dele: as
+## pilhas (menu da esquerda, vagas da equipe) abrem um vão na altura do furo quando cabe; o que não consegue desviar
+## entra o tanto do recorte + FOLGA_RECORTE; o resto fica na BORDA, como do outro lado. Sem os retângulos do recorte,
+## ou com a área segura maior que eles (uma barra do sistema, por exemplo), o lado todo entra como antes
+func _calc_bordas() -> Dictionary:
+	var vs := get_viewport().get_visible_rect().size
 	var rs := TEMA.recuos_seguros(ui, false)
-	return Vector2(maxf(BORDA, rs.x + FOLGA_RECORTE), maxf(BORDA, rs.z + FOLGA_RECORTE))
+	var furos: Array[Rect2] = []
+	if rs.x > 0.5 or rs.z > 0.5:
+		furos = TEMA.recortes(ui)         # só pergunta ao celular onde fica o furo quando a área segura tem recuo
+	var els := {}                         # grupo -> [Vector3(topo, fim, índice na pilha ou -1)] na base
+	for n in ui.get_children():
+		if not (n is Control) or not n.has_meta("lob_grupo"):
+			continue
+		var b: Vector4 = n.get_meta("lob_base")
+		var oy := vs.y if int(n.get_meta("lob_canto")) >= 2 else 0.0
+		var g: String = n.get_meta("lob_grupo")
+		if not els.has(g):
+			els[g] = []
+		(els[g] as Array).append(Vector3(oy + b.y, oy + b.w, float(n.get_meta("lob_pilha", -1))))
+	var m := {}
+	var dy := {}
+	for lado in 2:
+		var ins := rs.x if lado == 0 else rs.z
+		var meus: Array = []              # furos deste lado que a BORDA não livra: Vector3(topo, fim, margem que livra)
+		var fundo := 0.0
+		for r: Rect2 in furos:
+			if (r.get_center().x < vs.x * 0.5) != (lado == 0):
+				continue
+			var prof := r.end.x if lado == 0 else vs.x - r.position.x
+			fundo = maxf(fundo, prof)
+			if prof + FOLGA_RECORTE > BORDA:
+				meus.append(Vector3(r.position.y - FOLGA_FURO, r.end.y + FOLGA_FURO, prof + FOLGA_RECORTE))
+		var por_grupo := fundo > 0.0 and ins <= fundo + 4.0
+		for g: String in (GRUPOS_ESQ if lado == 0 else GRUPOS_DIR):
+			m[g] = maxf(BORDA, ins + FOLGA_RECORTE)
+			if not por_grupo:
+				continue
+			m[g] = BORDA
+			var lista: Array = els.get(g, [])
+			var bate := 0.0
+			for e: Vector3 in lista:
+				bate = maxf(bate, _furo_bate(meus, e.x, e.y))
+			if bate <= 0.0:
+				continue
+			# pilha: abre o vão na altura do furo (até o grupo de baixo daquele lado)
+			var itens: Array = []
+			for e: Vector3 in lista:
+				if e.z >= 0.0:
+					while itens.size() <= int(e.z):
+						itens.append(Vector2.ZERO)
+					itens[int(e.z)] = Vector2(e.x, e.y)
+			if itens.size() > 1:
+				var hi := vs.y
+				for e: Vector3 in els.get("e2" if lado == 0 else "d3", []):
+					hi = minf(hi, e.x - ENTRE)
+				var d := _pilha_vao(itens, meus, hi)
+				var livre := not d.is_empty()
+				for e: Vector3 in lista:
+					if livre:
+						var sy: float = d[maxi(0, int(e.z))]
+						livre = _furo_bate(meus, e.x + sy, e.y + sy) <= 0.0
+				if livre:
+					dy[g] = d
+					continue
+			m[g] = maxf(BORDA, bate)
+	return {"m": m, "dy": dy}
 
-## o celular virou (o recorte da câmera foi para o outro lado): os grupos presos aos lados andam junto, sem refazer
-## a tela; as entradas deslizando terminam no lugar novo e o bate-papo acompanha a faixa livre
+## a maior margem que livra os furos que batem na faixa de altura y0..y1 (0: nenhum bate)
+func _furo_bate(meus: Array, y0: float, y1: float) -> float:
+	var mx := 0.0
+	for b: Vector3 in meus:
+		if y0 < b.y and y1 > b.x:
+			mx = maxf(mx, b.z)
+	return mx
+
+## a pilha (entradas da mesma altura e com o mesmo espaço; itens = Vector2(topo, fim) na base, em ordem) abre um vão
+## na altura do furo: k entradas em cima dele (o espaço entre elas diminui até VAO_MIN se precisar) e as outras
+## embaixo, até hi. Fica a divisão que menos mexe. Devolve quanto cada entrada desce; [] se não cabe
+func _pilha_vao(itens: Array, meus: Array, hi: float) -> Array:
+	var n := itens.size()
+	var lo: float = itens[0].x
+	var h: float = itens[0].y - itens[0].x
+	var g0: float = itens[1].x - itens[0].y
+	var bandas: Array = []
+	for b: Vector3 in meus:
+		if b.x < hi and b.y > lo:
+			bandas.append(b)
+	if bandas.size() != 1:
+		return []                         # mais de um furo na altura da pilha: o grupo entra o tanto do recorte
+	var a: float = bandas[0].x
+	var z: float = bandas[0].y
+	var melhor: Array = []
+	var custo := INF
+	for k in range(n, -1, -1):
+		var tops: Array = []
+		var gc := g0                      # espaço usado em cima do furo (embaixo fica igual, para a pilha não ficar torta)
+		if k > 0:
+			if lo + k * h + (k - 1) * g0 > a:
+				if k == 1:
+					continue
+				gc = floorf((a - lo - k * h) / float(k - 1))
+				if gc < VAO_MIN:
+					continue
+			for i in k:
+				tops.append(lo + i * (h + gc))
+		var resto := n - k
+		if resto > 0:
+			var y0 := maxf(z, float(itens[k].x))
+			var g := gc
+			if y0 + resto * h + (resto - 1) * g > hi:
+				if resto == 1:
+					continue
+				g = floorf((hi - y0 - resto * h) / float(resto - 1))
+				if g < VAO_MIN:
+					continue
+			for j in resto:
+				tops.append(y0 + j * (h + g))
+		var c := 0.0
+		for i in n:
+			c += absf(float(tops[i]) - float(itens[i].x))
+		if c < custo:
+			custo = c
+			melhor = []
+			for i in n:
+				melhor.append(float(tops[i]) - float(itens[i].x))
+	return melhor
+
+## o celular virou (o recorte da câmera foi para o outro lado) ou a tela abriu: os grupos vão para as margens e vãos
+## novos sem refazer a tela; as entradas deslizando terminam no lugar novo e o bate-papo acompanha a faixa livre
 func _conferir_bordas() -> void:
 	if ui == null:
 		return
-	var bd := _bordas_seguras()
-	if absf(bd.x - _esq) < 0.5 and absf(bd.y - _dir) < 0.5:
+	var lay := _calc_bordas()
+	var sl := str(lay)
+	if sl == _lay:
 		return
-	var dl := bd.x - _esq
-	var dr := bd.y - _dir
-	_esq = bd.x
-	_dir = bd.y
+	_lay = sl
+	_aplicar_bordas(lay)
+
+func _aplicar_bordas(lay: Dictionary) -> void:
+	var m: Dictionary = lay.m
+	var dy: Dictionary = lay.dy
 	for e in _entrada:
 		if not is_instance_valid(e[0]):
 			continue
@@ -683,19 +823,28 @@ func _conferir_bordas() -> void:
 				_desloca(c0, e[3], Vector2.ZERO)
 				c0.modulate.a = 1.0
 	for n in ui.get_children():
-		if not (n is Control) or not n.has_meta("lob_canto"):
-			continue
-		var k: int = n.get_meta("lob_canto")
-		var d := dl if (k == 0 or k == 2) else (-dr if (k == 1 or k == 3) else 0.0)
-		if d == 0.0:
+		if not (n is Control) or not n.has_meta("lob_grupo"):
 			continue
 		var c := n as Control
-		c.offset_left += d
-		c.offset_right += d
+		var g: String = c.get_meta("lob_grupo")
+		var b: Vector4 = c.get_meta("lob_base")
+		var dx: float = float(m.get(g, BORDA)) - BORDA
+		if g in GRUPOS_DIR:
+			dx = -dx
+		var sy := 0.0
+		if dy.has(g):
+			var d: Array = dy[g]
+			sy = float(d[clampi(int(c.get_meta("lob_pilha", 0)), 0, d.size() - 1)])   # EQUIPE desce com a 1ª vaga
+		var o := Vector4(b.x + dx, b.y + sy, b.z + dx, b.w + sy)
+		c.offset_left = o.x
+		c.offset_top = o.y
+		c.offset_right = o.z
+		c.offset_bottom = o.w
 		for e in _entrada:
 			if e[0] == c:
-				var o: Vector4 = e[3]
-				e[3] = Vector4(o.x + d, o.y, o.z + d, o.w)
+				e[3] = o
+	_esq = float(m.get("e2", BORDA))
+	_dir = float(m.get("d3", BORDA))
 	var vs := get_viewport().get_visible_rect().size
 	chat_x = Vector2(_esq + BLOCO_W + 16.0, vs.x - _dir - DOCA_W - 16.0)
 	if chat and chat.has_method("faixa"):
@@ -869,11 +1018,13 @@ func _ui() -> void:
 	ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui.theme = TEMA.tema()                    # letra, campos e listas do visual novo (o tema do root não passa da camada)
 	layer.add_child(ui)
-	var bd := _bordas_seguras()
-	_esq = bd.x
-	_dir = bd.y
-	var L := _esq
-	var R := _dir
+	# monta tudo com a margem BORDA dos dois lados; no fim _conferir_bordas leva cada grupo para a margem dele (do lado
+	# da câmera só o que fica na altura do furo desvia)
+	_esq = BORDA
+	_dir = BORDA
+	_lay = ""
+	var L := BORDA
+	var R := BORDA
 	var vs := get_viewport().get_visible_rect().size
 	chat_x = Vector2(L + BLOCO_W + 16.0, vs.x - R - DOCA_W - 16.0)
 	_entrada.clear()
@@ -984,6 +1135,7 @@ func _ui() -> void:
 	for i in left.size():
 		var it: Array = left[i]
 		var sbtn := _side_btn(Vector2(L, MENU_Y + i * MENU_PASSO), it[0], it[1], i == 0, it[2], false, "abrir")
+		sbtn.set_meta("lob_pilha", i)            # entrada da pilha: abre o vão na altura do furo da câmera
 		_entra(sbtn, Vector2(-28, 0), 0.04 + 0.025 * i)
 		if it[0] == "cla":
 			# o treino continua na escolha de modo (aba Treinamento); aqui fica o CLÃ com o número de avisos
@@ -1010,6 +1162,7 @@ func _ui() -> void:
 		sl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		ui.add_child(sl)
 		_place(sl, 1, Vector2(-R - VAGA, VAGA_Y + i * VAGA_PASSO), Vector2(VAGA, VAGA))
+		sl.set_meta("lob_pilha", i)
 		var hb := DZUI.hit(sl, func(): _slot_tap(k), "abrir")
 		_pinta_vaga(sl, "livre")
 		# a caixa muda com o estado (social_changed): ao soltar volta para a do estado atual
@@ -1103,6 +1256,7 @@ func _ui() -> void:
 	dtm.timeout.connect(_dzr_vencidos)
 	ui.add_child(dtm)
 	_dzr_botao()
+	_conferir_bordas()                        # margens de cada grupo (e o vão do furo da câmera) antes da entrada
 	ui.visibility_changed.connect(_ui_visivel)
 	_animar_entrada.call_deferred()
 
