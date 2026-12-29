@@ -88,6 +88,9 @@ func build(trees := true) -> void:
 	if PERFIL.deserto():
 		_deserto_longe()          # sem mar: chão de areia até o horizonte e o piso de segurança embaixo
 		return
+	if PERFIL.cs1():
+		_cs1_piso()               # mapa do Contra Squad: o horizonte já vem nos blocos; sem mar, base militar e árvores
+		return
 	_sea()
 	add_child(load("res://scripts/base_militar.gd").new())
 	if trees and Game.sel.get("tab", "br") != "sq":
@@ -308,6 +311,17 @@ func _deserto_longe() -> void:
 	cs.shape = WorldBoundaryShape3D.new()
 	floor.add_child(cs)
 	floor.position.y = 10.0
+	add_child(floor)
+
+## MAPA DO CONTRA SQUAD: piso invisível bem embaixo do chão (que fica em y 20). Como o fundo do mar da ilha: quem cai
+## num buraco da colisão passa de y -0,5 e o jogador volta para cima do chão (player.gd _no_vazio / _resgate_vazio)
+func _cs1_piso() -> void:
+	var floor := StaticBody3D.new()
+	floor.name = "piso_seguranca"
+	var cs := CollisionShape3D.new()
+	cs.shape = WorldBoundaryShape3D.new()
+	floor.add_child(cs)
+	floor.position.y = -14.0
 	add_child(floor)
 
 ## média móvel circular (w pontos para cada lado) das alturas da beirada

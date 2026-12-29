@@ -327,6 +327,11 @@ func _tick(dt: float) -> void:
 	_frame += 1
 	_ap1.clear()
 	_ss = get_world_3d().direct_space_state      # o espaço da física, 1x por quadro (os raios dos bots)
+	if arena and _csn != -1:
+		if _csn != 2:
+			_csn_prepara()          # mapa próprio do Contra Squad: a malha do mapa inteiro (uma vez, na hora da compra)
+		elif not frozen:
+			_csn_conta()
 	if puppet:
 		_puppet_tick(dt)
 		return
@@ -600,6 +605,9 @@ func _walk(b: Dictionary, dt: float) -> void:
 		b["volta"] = longe
 		b.run = randf() < 0.6 or out or longe or foge
 		b.wait = 0.0 if out or longe or foge else randf_range(0.0, 2.0)
+		return
+	if _csn == 2:
+		_csn_anda(b, p, dt)          # mapa próprio do Contra Squad: pelo caminho da malha (contorna prédios e muros)
 		return
 	var tgt: Vector2 = b.t
 	var d: Vector2 = (tgt - p).normalized()
@@ -1323,6 +1331,9 @@ func _next_spot(b: Dictionary, p: Vector2) -> Vector2:
 			return tv
 	# Contra Squad: arena pequena, todo mundo vai atrás do inimigo mais perto (em passos curtos)
 	if arena:
+		if _csn == 2:
+			b.perna = 0.0
+			return _csn_rumo(b, p)       # mapa próprio: perto do inimigo, e o caminho da malha contorna as paredes
 		var e0 := _nearest_enemy(b, p)
 		if e0 != Vector2.INF:
 			var tg := p + (e0 - p).limit_length(18.0) + Vector2(randf_range(-4, 4), randf_range(-4, 4))
@@ -1360,6 +1371,7 @@ func _nearest_enemy(b: Dictionary, p: Vector2) -> Vector2:
 	if player and not player.dead and player.air == DZPlayer.Air.NONE and not (team_size > 1 and b.team == 0):
 		best = Vector2(player.global_position.x, player.global_position.z)
 		bd = p.distance_to(best)
+		_ne_y = player.global_position.y
 	if remote_ids.is_valid():
 		for rid in remote_ids.call():
 			var e: Dictionary = remote_player.call(rid)
@@ -1369,6 +1381,7 @@ func _nearest_enemy(b: Dictionary, p: Vector2) -> Vector2:
 			if p.distance_to(rq) < bd:
 				bd = p.distance_to(rq)
 				best = rq
+				_ne_y = (e.pos as Vector3).y
 	for o in list:
 		if is_same(o, b) or o.dead or o.st != "ground":
 			continue
@@ -1379,6 +1392,7 @@ func _nearest_enemy(b: Dictionary, p: Vector2) -> Vector2:
 		if d < bd:
 			bd = d
 			best = q
+			_ne_y = (o.n as Node3D).global_position.y
 	return best
 
 # ---------------- caído e reanimar ----------------
@@ -1552,8 +1566,9 @@ func _revive_tick(b: Dictionary, dt: float) -> bool:
 	if d2 > 1.3 or absf(dy) >= REV_ANDAR:
 		_stop_revive(b)
 		# outro andar (ou travado na parede indo em linha reta): caminho pela malha, já perto do prédio
-		var perto := absf(wpos.x - me.x) < 19.0 and absf(wpos.z - me.z) < 19.0
-		if perto and (absf(dy) >= REV_ANDAR or b.has("nv") or float(b.get("rv_preso", 0.0)) > 0.8):
+		# (mapa próprio do Contra Squad: a malha do mapa inteiro já está pronta; vai sempre pelo caminho dela)
+		var perto := _csn == 2 or (absf(wpos.x - me.x) < 19.0 and absf(wpos.z - me.z) < 19.0)
+		if perto and (_csn == 2 or absf(dy) >= REV_ANDAR or b.has("nv") or float(b.get("rv_preso", 0.0)) > 0.8):
 			var st := _nav_anda(b, key, wpos, dt)
 			if st > 0:
 				return true
@@ -1632,7 +1647,7 @@ func _nav_anda(b: Dictionary, key: String, wpos: Vector3, dt: float) -> int:
 			nav = BOT_NAV.new()
 			nav.name = "BotNav"
 			add_child(nav)
-		var a: Dictionary = nav.call("area", wpos, me)
+		var a: Dictionary = _csn_a if _csn == 2 else nav.call("area", wpos, me)    # mapa próprio: a malha do mapa inteiro
 		if a.is_empty() or String(a.st) == "falhou":
 			return -1
 		if String(a.st) != "pronta":
@@ -1643,7 +1658,7 @@ func _nav_anda(b: Dictionary, key: String, wpos: Vector3, dt: float) -> int:
 		if not _livre(me, path[0]):
 			# o começo do caminho ficou do outro lado da parede: colado nela, o bot fica fora da malha e o ponto
 			# da malha mais perto pode ser o de dentro da casa. Começa de um ponto livre ao lado dele.
-			var ini := _nav_inicio(a, me)
+			var ini := _nav_inicio(a, me, CSN_INICIO if _csn == 2 else 99)
 			if ini == Vector3.INF:
 				return -1
 			path = nav.call("caminho", a, ini, wpos)
@@ -1721,13 +1736,17 @@ func _nav_anda(b: Dictionary, key: String, wpos: Vector3, dt: float) -> int:
 	return 1
 
 ## ponto da malha bem ao lado do bot, sem parede no meio (de 0,5 a 1,3 m, em 12 direções)
-func _nav_inicio(a: Dictionary, me: Vector3) -> Vector3:
+## (maxq: no máximo tantas perguntas à malha; na do mapa inteiro cada uma custa ~0,2 ms)
+func _nav_inicio(a: Dictionary, me: Vector3, maxq := 99) -> Vector3:
 	for r in [0.5, 0.9, 1.3]:
 		for k in 12:
 			var ang := TAU * float(k) / 12.0
 			var d := Vector3(cos(ang), 0, sin(ang))
 			if not _wall(me, d, float(r) + 0.3).is_empty():
 				continue
+			maxq -= 1
+			if maxq < 0:
+				return Vector3.INF
 			var s: Vector3 = me + d * float(r)
 			var c: Vector3 = nav.call("perto", a, s)
 			if c == Vector3.INF:
@@ -1735,6 +1754,285 @@ func _nav_inicio(a: Dictionary, me: Vector3) -> Vector3:
 			if Vector2(c.x - s.x, c.z - s.z).length() < 0.3 and absf(c.y - me.y) < 0.8:
 				return c
 	return Vector3.INF
+
+# ---------------- mapa próprio do Contra Squad: caminho pela malha do mapa inteiro ----------------
+## No mapa próprio (fechado, cheio de prédios e muros) a linha reta encalhava os bots nas paredes. A malha do mapa
+## inteiro vem pronta (tools/cs1_nav.gd grava res://map_cs1/nav.res), é carregada uma vez na hora da compra e o bot
+## segue o caminho dela até o alvo: contorna prédios, muros e contêineres, entra pela porta (o _move abre) e sobe
+## escada. Sem o arquivo, nas Arenas da Ilha, no BR e na Ilha fica tudo como sempre: o código daqui só roda com
+## _csn == 2, que só acontece com arena e cs1.
+const PERFIL = preload("res://scripts/mapa_perfil.gd")
+const CSN_ARQ := "res://map_cs1/nav.res"
+const CSN_POR_QUADRO := 1        # caminhos pedidos por quadro, somando todos os bots (quem passar espera o próximo):
+                                 # no mapa inteiro um caminho longo custa ~0,5 ms
+const CSN_MARGEM := 3.0          # m: o alvo fica pelo menos isso para dentro da borda da área jogável
+const CSN_INICIO := 4            # pontos da malha perguntados para achar o começo livre do caminho (_nav_inicio)
+const CSN_REFAZ_MIN := 1.2       # s até refazer o caminho (sorteado entre os dois: os bots não pedem no mesmo quadro)
+const CSN_REFAZ_MAX := 2.0
+const CSN_CANTO := 0.25          # m: perto assim do canto do caminho, já mira no próximo
+const CSN_PRESO := 1.0           # s sem chegar mais perto do canto = travou: refaz o caminho de onde está
+const CSN_PERNA := 18.0          # m andados no caminho: para e escolhe o rumo de novo (o mesmo passo do andar antigo)
+const CSN_SEGUE := 10.0          # m: o inimigo saiu de perto do alvo mais que isso, o alvo vai junto (sem parar)
+var _csn := 0                    # 0 = não olhou · 3 = malha entrando no mapa de navegação · 2 = pronta · -1 = sem malha
+var _csn_map := RID()
+var _csn_reg := RID()
+var _csn_v0 := Vector3.ZERO      # um vértice da malha: confere quando ela já entrou no mapa de navegação
+var _csn_a := {}                 # a malha no formato de área do bot_nav.gd (caminho, perto): o _nav_anda usa direto
+var _csn_qf := -1                # quadro da conta de caminhos pedidos
+var _csn_qn := 0
+var _ne_y := 0.0                 # altura do inimigo mais perto (o _nearest_enemy devolve só x/z)
+## números para os testes (tools/cs1_bots_test.gd), só na luta: tempo do andar novo por quadro (µs), só o das
+## consultas à malha e só o do _move (os raios de parede e chão de sempre)
+var csn_us := 0
+var csn_pico := 0
+var csn_nav_us := 0
+var csn_nav_pico := 0
+var csn_mv_us := 0
+var csn_q := 0
+var csn_pedidos := 0
+var _csn_us_q := 0
+var _csn_nav_q := 0
+var _csn_mv_q := 0
+
+## carrega a malha do mapa (uma vez) e monta o mapa de navegação com ela (o mesmo jeito do bot_nav.gd _assou)
+func _csn_prepara() -> void:
+	if _csn == 0:
+		var nm: NavigationMesh = null
+		if PERFIL.cs1() and ResourceLoader.exists(CSN_ARQ):
+			nm = load(CSN_ARQ) as NavigationMesh
+		if nm == null or nm.get_polygon_count() == 0:
+			_csn = -1                 # sem a malha: o andar de sempre
+			return
+		_csn_map = NavigationServer3D.map_create()
+		NavigationServer3D.map_set_cell_size(_csn_map, nm.cell_size)
+		NavigationServer3D.map_set_cell_height(_csn_map, nm.cell_height)
+		NavigationServer3D.map_set_active(_csn_map, true)
+		_csn_reg = NavigationServer3D.region_create()
+		NavigationServer3D.region_set_map(_csn_reg, _csn_map)
+		NavigationServer3D.region_set_navigation_mesh(_csn_reg, nm)
+		_csn_v0 = nm.get_vertices()[0]
+		_csn = 3
+		return
+	# a malha entra no mapa de navegação nos próximos quadros (montada em outra linha de execução)
+	if NavigationServer3D.map_get_iteration_id(_csn_map) == 0 \
+			or NavigationServer3D.map_get_closest_point(_csn_map, _csn_v0).distance_to(_csn_v0) > 0.5:
+		return
+	_csn_a = {"st": "pronta", "map": _csn_map}
+	if nav == null or not is_instance_valid(nav):
+		nav = BOT_NAV.new()            # (o _nav_inicio pergunta a ele o ponto da malha)
+		nav.name = "BotNav"
+		add_child(nav)
+	_csn = 2
+
+func _exit_tree() -> void:
+	if _csn_reg.is_valid():
+		NavigationServer3D.free_rid(_csn_reg)
+	if _csn_map.is_valid():
+		NavigationServer3D.free_rid(_csn_map)
+	_csn_reg = RID()
+	_csn_map = RID()
+	_csn_a = {}
+	if _csn > 0:
+		_csn = 0                       # se voltar para a árvore, monta de novo
+
+## fecha a conta do quadro anterior (testes)
+func _csn_conta() -> void:
+	csn_q += 1
+	csn_us += _csn_us_q
+	csn_pico = maxi(csn_pico, _csn_us_q)
+	csn_nav_us += _csn_nav_q
+	csn_nav_pico = maxi(csn_nav_pico, _csn_nav_q)
+	csn_mv_us += _csn_mv_q
+	_csn_us_q = 0
+	_csn_nav_q = 0
+	_csn_mv_q = 0
+
+## ainda dá para pedir caminho neste quadro? (no máximo CSN_POR_QUADRO, somando todos os bots)
+func _csn_vez() -> bool:
+	if _csn_qf != _frame:
+		_csn_qf = _frame
+		_csn_qn = 0
+	if _csn_qn >= CSN_POR_QUADRO:
+		return false
+	_csn_qn += 1
+	return true
+
+## saiu do caminho? (mais de 1,5 m da reta entre o canto anterior e o da vez: escorregou na parede, foi empurrado)
+func _csn_fora(cp: Dictionary, me: Vector3) -> bool:
+	var path: PackedVector3Array = cp.get("p", PackedVector3Array())
+	var i := int(cp.get("i", 0))
+	if path.is_empty() or i >= path.size():
+		return true
+	var w: Vector3 = path[i]
+	var a0: Vector3 = path[i - 1] if i > 0 else w
+	var m2 := Vector2(me.x, me.z)
+	return Geometry2D.get_closest_point_to_segment(m2, Vector2(a0.x, a0.z), Vector2(w.x, w.z)).distance_to(m2) > 1.5
+
+## o _move de sempre (sem cair de beirada), com o tempo dele contado à parte (testes)
+func _csn_move(b: Dictionary, step: Vector2) -> Vector2:
+	var t0 := Time.get_ticks_usec()
+	var r := _move(b, step, true)
+	_csn_mv_q += Time.get_ticks_usec() - t0
+	return r
+
+## rumo no mapa próprio: perto do inimigo mais perto (na altura dele: no andar de cima, o caminho sobe a escada), cada
+## bot chegando por um lado (desvio próprio, b.off: maior de longe, assim pegam ruas diferentes e não andam em fila),
+## sempre dentro da área jogável (3 m do muro) e do gás. b.t3 guarda a altura; o fim do caminho já cai em cima da malha
+## (sem perguntar o ponto mais perto aqui: na malha do mapa inteiro cada pergunta custa ~0,2 ms)
+func _csn_rumo(b: Dictionary, p: Vector2) -> Vector2:
+	var t0 := Time.get_ticks_usec()
+	var me: Vector3 = (b.n as Node3D).global_position
+	var e0 := _nearest_enemy(b, p)
+	var alvo := Vector3(p.x + randf_range(-20, 20), me.y, p.y + randf_range(-20, 20))    # sem inimigo: em volta
+	if e0 != Vector2.INF:
+		var to := e0 - p
+		var dist := to.length()
+		var lado := Vector2(-to.y, to.x) / maxf(dist, 0.01)
+		var t2 := e0 + lado * ((b.off as Vector2).x / 9.0) * clampf(dist * 0.3, 2.0, 20.0) \
+			+ Vector2(randf_range(-3, 3), randf_range(-3, 3))
+		alvo = Vector3(t2.x, _ne_y, t2.y)
+	if zone:
+		var zc: Vector2 = zone.center
+		var z2 := Vector2(alvo.x, alvo.z)
+		if z2.distance_to(zc) > zone.radius * 0.85:
+			z2 = zc + (z2 - zc).normalized() * zone.radius * 0.7
+			alvo = Vector3(z2.x, alvo.y, z2.y)
+	var a2 := Vector2(alvo.x, alvo.z)
+	if not PERFIL.cs_dentro(a2, -CSN_MARGEM):
+		a2 = PERFIL.cs_perto(a2, CSN_MARGEM)    # dentro do polígono da borda (área em cruz: nada nos cantos de fora)
+	alvo = Vector3(a2.x, alvo.y, a2.y)
+	b.t3 = alvo
+	_csn_us_q += Time.get_ticks_usec() - t0
+	return Vector2(alvo.x, alvo.z)
+
+## anda pelo caminho da malha até b.t, mirando no próximo canto. O caminho é refeito quando o alvo muda, quando trava
+## e quando sai dele; a cada 1,2-2 s confere se o inimigo se afastou do alvo (o alvo vai junto). No máximo
+## CSN_POR_QUADRO pedidos por quadro, somando todos os bots; sem caminho ainda, anda reto como antes. Depois de
+## CSN_PERNA metros para e escolhe o rumo de novo (o _walk: espera e corre/anda sorteados)
+func _csn_anda(b: Dictionary, p: Vector2, dt: float) -> void:
+	var t0 := Time.get_ticks_usec()
+	var q0 := _csn_us_q
+	var n: Node3D = b.n
+	var me := n.global_position
+	var sp: float = 5.5 if b.run else 1.6
+	var cp: Dictionary = b.get("cp", {})
+	if not cp.is_empty():
+		cp.rf = float(cp.rf) - dt
+	var refaz: bool = cp.is_empty() or (cp.alvo as Vector2).distance_to(b.t as Vector2) > 1.0
+	if not refaz and float(cp.rf) <= 0.0:
+		# de tempos em tempos (contas baratas; o caminho mesmo só se precisar, a malha não muda): o inimigo saiu de
+		# perto do alvo, o alvo vai junto (sem parar); travou ou saiu do caminho, refaz de onde está
+		refaz = int(cp.tent) > 0 or _csn_fora(cp, me)
+		if int(cp.tent) == 0:
+			var e0 := _nearest_enemy(b, p)
+			if e0 != Vector2.INF and e0.distance_to(b.t as Vector2) > CSN_SEGUE:
+				b.t = _csn_rumo(b, p)
+				refaz = true
+		if not refaz:
+			cp.rf = randf_range(CSN_REFAZ_MIN, CSN_REFAZ_MAX)
+	if refaz and _csn_vez():
+		cp = _csn_caminho(b, me, cp)
+		b.cp = cp
+	var path: PackedVector3Array = cp.get("p", PackedVector3Array())
+	var mvd := Vector2.ZERO
+	if path.is_empty():
+		mvd = _csn_move(b, ((b.t as Vector2) - p).normalized() * sp * dt)     # ainda sem caminho: reto, como antes
+	else:
+		mvd = _csn_segue(b, cp, path, me, sp, dt)
+	if mvd == Vector2.ZERO:
+		_anim(b, "Idle")
+	else:
+		b.perna = float(b.get("perna", 0.0)) + mvd.length()
+		if float(b.perna) > CSN_PERNA:
+			b.t = p + mvd                   # fim da perna: o _walk escolhe o rumo de novo
+		var d := mvd.normalized()
+		n.rotation.y = lerp_angle(n.rotation.y, atan2(d.x, d.y), minf(1.0, dt * 8.0))
+		_anim(b, "Run" if b.run else "Walk")
+		if b.ap:
+			(b.ap as AnimationPlayer).speed_scale = sp / (6.2 if b.run else 1.6)   # ritmo dos passos = velocidade
+	_csn_us_q = q0 + (Time.get_ticks_usec() - t0)
+
+## pede o caminho até b.t (na altura de b.t3, se o alvo é o mesmo). Começo do outro lado da parede (colado nela, o
+## ponto da malha mais perto pode ser o de dentro da casa): começa de um ponto livre ao lado (_nav_inicio). Alvo onde
+## a malha não chega (telhado sem escada): o fim do caminho vira o alvo
+func _csn_caminho(b: Dictionary, me: Vector3, cp: Dictionary) -> Dictionary:
+	csn_pedidos += 1
+	var t1 := Time.get_ticks_usec()
+	var tg: Vector2 = b.t
+	var t3: Vector3 = b.get("t3", Vector3.INF)
+	if not t3.is_finite() or Vector2(t3.x, t3.z).distance_to(tg) > 0.5:
+		t3 = Vector3(tg.x, me.y, tg.y)          # alvo escolhido em outro lugar: na altura do bot
+	var path := NavigationServer3D.map_get_path(_csn_map, me, t3, true)
+	if not path.is_empty() and not _livre(me, path[0]):
+		var ini := _nav_inicio(_csn_a, me, CSN_INICIO)
+		if ini != Vector3.INF:
+			var p2 := NavigationServer3D.map_get_path(_csn_map, ini, t3, true)
+			if not p2.is_empty():
+				path = PackedVector3Array([ini])
+				path.append_array(p2)
+	_csn_nav_q += Time.get_ticks_usec() - t1
+	var mesmo: bool = not cp.is_empty() and (cp.alvo as Vector2).distance_to(tg) <= 1.0
+	var novo := {"alvo": tg, "p": path, "i": 0, "rf": randf_range(CSN_REFAZ_MIN, CSN_REFAZ_MAX), "d": 1e9, "t": 0.0,
+		"tent": int(cp.tent) if mesmo else 0}
+	if path.is_empty():
+		novo.rf = 0.5                           # não achou: tenta de novo daqui a pouco (até lá, reto)
+	elif Vector2(path[path.size() - 1].x, path[path.size() - 1].z).distance_to(tg) > 1.5:
+		var fim: Vector3 = path[path.size() - 1]
+		b.t = Vector2(fim.x, fim.z)             # o alvo fica onde a malha não chega: vai até onde dá
+		b.t3 = fim
+		novo.alvo = b.t
+	return novo
+
+## segue o caminho: mira no canto da vez sem passar dele (na quina do vão da escada, passar do ponto é cair para o
+## andar de baixo); escorregou para fora da reta, volta para ela; travou, refaz o caminho (4 vezes: outro rumo)
+func _csn_segue(b: Dictionary, cp: Dictionary, path: PackedVector3Array, me: Vector3, sp: float, dt: float) -> Vector2:
+	var i := int(cp.i)
+	while i < path.size():
+		var w0: Vector3 = path[i]
+		if Vector2(w0.x - me.x, w0.z - me.z).length() < CSN_CANTO and absf(w0.y - me.y) < 1.4:
+			i += 1
+			cp.d = 1e9
+		else:
+			break
+	cp.i = i
+	if i >= path.size():
+		b.t = Vector2(me.x, me.z)               # fim do caminho: o _walk escolhe o próximo rumo
+		return Vector2.ZERO
+	var w: Vector3 = path[i]
+	var to := Vector2(w.x - me.x, w.z - me.z)
+	var dd := to.length()
+	var mvd := _csn_move(b, to / maxf(dd, 0.001) * minf(sp * dt, dd))
+	if mvd == Vector2.ZERO and i > 0:
+		# saiu da reta do caminho (escorregou na parede, cortou a quina do batente): volta para a reta entre o canto
+		# anterior e este, um pouco à frente
+		var a0: Vector3 = path[i - 1]
+		var sg := Vector2(w.x - a0.x, w.z - a0.z)
+		var sl := sg.length()
+		if sl > 0.05:
+			var u := sg / sl
+			var tt := clampf(Vector2(me.x - a0.x, me.z - a0.z).dot(u), 0.0, sl)
+			var tv := Vector2(a0.x, a0.z) + u * minf(sl, tt + 0.25) - Vector2(me.x, me.z)
+			var tl := tv.length()
+			if tl > 0.03:
+				mvd = _csn_move(b, tv / tl * minf(sp * dt, tl))
+	if mvd == Vector2.ZERO and dd < 0.8 and absf(w.y - me.y) < 1.0 and i < path.size() - 1:
+		cp.i = i + 1                            # quina: a parede não deixa encostar no canto, já vale
+		cp.d = 1e9
+	if dd < float(cp.d) - 0.05:
+		cp.d = dd
+		cp.t = 0.0
+	else:
+		cp.t = float(cp.t) + dt
+	if float(cp.t) > CSN_PRESO:
+		# travou (porta, quina, beirada): refaz o caminho de onde está; 4 vezes seguidas = outro rumo
+		cp.t = 0.0
+		cp.d = 1e9
+		cp.tent = int(cp.tent) + 1
+		cp.rf = 0.0
+		if int(cp.tent) > 3:
+			b.t = Vector2(me.x, me.z)
+			b.erase("cp")
+	return mvd
 
 func _stop_revive(b: Dictionary) -> void:
 	if float(b.rev_t) <= 0.0:
@@ -1820,6 +2118,7 @@ func cs_reset(b: Dictionary, pos: Vector3, face: float, w: String) -> void:
 	b.rev_p = 0.0
 	b.tgt = null
 	b.erase("nv")
+	b.erase("cp")
 	b.erase("rv_x")
 	b.erase("rv_preso")
 	b.angry = 0.0

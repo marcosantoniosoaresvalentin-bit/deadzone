@@ -4,11 +4,12 @@
 ##  - esquerda: NOME DA SALA (3 a 20 letras; já vem "Sala de <nome do jogador>"), PÚBLICA ou PRIVADA e a SENHA (4 a 8
 ##    números, só na privada; tocar no campo da senha com a pública marcada passa para PRIVADA);
 ##  - direita: o MODO em três cartões grandes (1 x 1, 2 x 2, 4 x 4, com os bonequinhos das equipes VERMELHA e AMARELA)
-##    e o resumo da partida (cidades do Contra Squad sorteadas, sem bots, escudo, granadas e todas as armas na loja);
+##    e o resumo da partida: o MAPA (o próprio do Contra Squad, já escolhido, ou as Arenas da Ilha, que pedem o mapa
+##    da ilha baixado), sem bots, escudo, granadas e todas as armas na loja;
 ##  - embaixo: VOLTAR e CRIAR SALA. CRIAR confere os campos (o que falta fica em vermelho embaixo do campo e no
-##    aviso), cria a rede da sala (sala_net.gd, filha do saguão ou da raiz), chama criar (vira o dono), abre a SALA DE
-##    ESPERA (sala_espera.gd) com essa rede e fecha. O cartão escolhido (ct_ate) e os Callables da integração
-##    (ao_comecar, pode_pronto, pode_iniciar) seguem para a espera; o sinal criou entrega a rede e a espera.
+##    aviso), cria a rede da sala (sala_net.gd, filha do saguão ou da raiz), chama criar com o mapa (vira o dono),
+##    abre a SALA DE ESPERA (sala_espera.gd) com essa rede e fecha. O cartão escolhido (ct_ate) e os Callables da
+##    integração (ao_comecar, pode_pronto, pode_iniciar) seguem para a espera; o sinal criou entrega a rede e a espera.
 ## Os campos sobem quando o teclado do celular abre. As peças estáticas daqui (fundo, cabeçalho, botões, campos e as
 ## conversões do que chega da rede) também servem à tela SALAS (salas_lista.gd).
 extends CanvasLayer
@@ -17,6 +18,8 @@ signal criou(net: Node, espera: Node)
 
 const Nuvem := preload("res://scripts/nuvem.gd")
 const TEMA = preload("res://scripts/ui_tema.gd")
+const Baixar := preload("res://scripts/baixar.gd")             # as Arenas da Ilha precisam do mapa da ilha baixado
+const PF := preload("res://scripts/mapa_perfil.gd")            # os nomes dos mapas do Contra Squad
 const RED := Color("c03a30")                   # TEMA.VERMELHO
 const GOLD := Color("f5c96a")                  # TEMA.AMBAR_CLARO
 const INK := Color("1a1308")                   # TEMA.TINTA
@@ -29,6 +32,7 @@ const VERMELHA := Color(0.93, 0.2, 0.16)        # equipes (contra.gd COLS)
 const AMARELA := Color(1.0, 0.78, 0.15)
 const ERRO := Color("e2685d")                  # TEMA.VERMELHO_CLARO
 const MODOS := ["1v1", "2v2", "4v4"]
+const MAPAS := [PF.CS1, PF.ARENAS_ILHA]       # mapas da sala: o próprio do Contra Squad (padrão) e as Arenas da Ilha
 const NOME_MIN := 3
 const NOME_MAX := 20
 const SENHA_MIN := 4
@@ -60,6 +64,8 @@ var _bt_tipo: Array = []               # [PÚBLICA, PRIVADA]
 var _cartoes := {}                     # modo -> cartão do modo
 var _priv := false
 var _modo := "2v2"
+var _mapa: String = PF.CS1             # o mapa da sala (abre no próprio do Contra Squad)
+var _bt_mapa := {}                     # mapa -> botão da escolha do mapa
 var _senha_guardada := ""              # a senha digitada continua guardada se voltar para PÚBLICA
 var _ocupado := false
 var _fechando := false
@@ -235,12 +241,16 @@ func _modos(pos: Vector2, sz: Vector2) -> void:
 	ln.size = Vector2(w, 1)
 	ln.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.add_child(ln)
-	var itens := [["map", "Cidades do Contra Squad sorteadas"], ["soldier", "Sem bots, só jogadores de verdade"],
+	# (a 1ª linha é a escolha do mapa)
+	var itens := [["map", ""], ["soldier", "Sem bots, só jogadores de verdade"],
 		["shop", "Escudo, granadas e todas as armas na loja"]]
 	var dy := clampf((sz.y - ry - 16.0) / 3.0, 32.0, 40.0)
 	for k in itens.size():
 		var y := ry + 12.0 + k * dy
 		DZUI.icon(p, String(itens[k][0]), Vector2(x0, y), 24, VERDE)
+		if k == 0:
+			_escolha_mapa(p, Vector2(x0 + 36, y), w - 36.0)
+			continue
 		var il := TEMA.rotulo(p, "", "corpo", TXT)
 		il.position = Vector2(x0 + 36, y)
 		il.text = String(itens[k][1])
@@ -345,6 +355,57 @@ func _escolher(m: String) -> void:
 		var tw := (c as Control).create_tween()
 		tw.tween_property(c, "scale", Vector2.ONE * 1.04, 0.07)
 		tw.tween_property(c, "scale", Vector2.ONE, 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+## escolha do MAPA (1ª linha do resumo): "MAPA" e os dois mapas lado a lado; o escolhido fica verde, como PÚBLICA /
+## PRIVADA. pos: onde começa o texto da linha (os botões sobem um pouco para ficar no meio dela)
+func _escolha_mapa(p: Control, pos: Vector2, w: float) -> void:
+	var t := TEMA.rotulo(p, "", "corpo_forte", TXT)
+	t.position = pos
+	t.text = "MAPA"
+	DZUI.cabe(t, 110.0)
+	var x := pos.x + minf(DZUI.largura(t), 110.0) + 14.0
+	var bw := floorf((pos.x + w - x - 10.0) * 0.5)
+	for i in MAPAS.size():
+		var m: String = MAPAS[i]
+		var b := Panel.new()
+		b.position = Vector2(x + i * (bw + 10.0), pos.y - 6.0)
+		b.size = Vector2(bw, 36)
+		b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		p.add_child(b)
+		var l := TEMA.rotulo(b, "", "botao", TXT)
+		l.add_theme_font_size_override("font_size", 19)
+		l.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED     # o nome do mapa já vem traduzido (Game.tu)
+		l.name = "L"
+		l.position = Vector2(8, 0)
+		l.size = Vector2(bw - 16.0, 36)          # antes do texto: o nome comprido não alarga o rótulo (fica no meio)
+		l.text = Game.tu(m)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		DZUI.cabe(l, bw - 16.0)
+		var h := DZUI.hit(b, func(): _escolher_mapa(m), "aba")
+		TEMA.animar_toque(h, b)
+		_bt_mapa[m] = b
+	_pinta_mapas()
+
+func _pinta_mapas() -> void:
+	for m in _bt_mapa:
+		var b: Panel = _bt_mapa[m]
+		if not is_instance_valid(b):
+			continue
+		var on: bool = m == _mapa
+		b.add_theme_stylebox_override("panel", caixa_tipo(on))
+		(b.get_node("L") as Label).add_theme_color_override("font_color", TXT if on else GREY)
+		b.queue_redraw()
+
+## escolhe o mapa da sala. As Arenas da Ilha precisam do mapa da ilha neste celular: sem ele vem o aviso (o saguão
+## oferece baixar) e o mapa continua o que estava
+func _escolher_mapa(m: String) -> void:
+	if _ocupado or not (m in MAPAS):
+		return
+	if not mapa_pronto(self, lobby, m):
+		return
+	_mapa = m
+	_pinta_mapas()
 
 ## botão PÚBLICA / PRIVADA (o escolhido fica verde, como as opções do TEMA)
 func _tipo_bt(p: Control, pos: Vector2, sz: Vector2, txt: String, ic: String, priv: bool) -> Panel:
@@ -555,6 +616,8 @@ func _tocar_criar() -> void:
 		DZUI.som("negado")
 		Nuvem.aviso(self, en if en != "" else es)
 		return
+	if not mapa_pronto(self, lobby, _mapa):
+		return                                   # as Arenas da Ilha sem o mapa da ilha no celular: não cria
 	_soltar_teclado()
 	var S = load(net_path) if ResourceLoader.exists(net_path) else null
 	if not (S is Script) or not (S as Script).can_instantiate():
@@ -572,7 +635,11 @@ func _tocar_criar() -> void:
 	(net as Node).set_meta("ct_ate", ct_ate)
 	pai.add_child(net)
 	if net.has_method("criar"):
-		net.call("criar", nm, _modo, _senha.text if _priv else "")
+		# o mapa vai como 4º argumento (uma rede que só recebe 3, como a falsa dos testes, recebe só os de antes)
+		var args: Array = [nm, _modo, _senha.text if _priv else ""]
+		if (net as Node).get_method_argument_count("criar") >= 4:
+			args.append(_mapa)
+		net.callv("criar", args)
 	var esp := abrir_espera(pai, espera_path, net, lobby, ao_comecar, pode_pronto, pode_iniciar, ct_ate)
 	if esp == null:
 		# sem a sala de espera não dá para seguir: desfaz a sala
@@ -652,6 +719,25 @@ static func sim(v, pad := false) -> bool:
 		var s := String(v).strip_edges().to_lower()
 		return s == "true" or s == "1" or s == "sim"
 	return pad
+
+## o mapa da sala do jeito que a rede guarda (sala_net.gd _mapa_ok): as Arenas da Ilha só com o nome exato; o resto
+## (vazio, sala sem o campo, lixo) é o mapa próprio do Contra Squad
+static func mapa_ok(m) -> String:
+	return PF.ARENAS_ILHA if txt(m) == PF.ARENAS_ILHA else PF.CS1
+
+## dá para jogar nesse mapa neste celular? (o próprio do Contra Squad vem no jogo; as Arenas da Ilha precisam do mapa
+## da ilha baixado). Não dá: avisa — o saguão oferece baixar (_sem_mapa); sem ele, só o aviso
+static func mapa_pronto(host: Node, lb, m: String) -> bool:
+	var id := Baixar.mapa_de("sq", mapa_ok(m))
+	if id == "" or Baixar.ok(id):
+		return true
+	DZUI.som("negado")
+	var msg := Game.t("Baixe o mapa %s para jogar.") % Baixar.nome_mapa(id)
+	if is_instance_valid(lb) and lb.has_method("_sem_mapa"):
+		lb.call("_sem_mapa", id, msg)
+	else:
+		Nuvem.aviso(host, msg)
+	return false
 
 ## só os números do texto (no máximo n)
 static func so_numeros(t: String, n := SENHA_MAX) -> String:

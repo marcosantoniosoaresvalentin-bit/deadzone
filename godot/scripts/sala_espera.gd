@@ -1,7 +1,7 @@
 ## SALA DE ESPERA da sala personalizada (tela cheia, por cima do saguão). Abre depois de CRIAR SALA (sala_criar.gd)
 ## ou de entrar numa sala pela lista SALAS (salas_lista.gd), sempre com a rede da sala (net, sala_net.gd).
 ##  - em cima: SAIR (pergunta antes; o dono fecha a sala para todos), o nome da sala, o modo (1 x 1, 2 x 2, 4 x 4),
-##    o cadeado da sala privada, o CÓDIGO com o botão de copiar e "Cidades do Contra Squad sorteadas · sem bots";
+##    o cadeado da sala privada, o CÓDIGO com o botão de copiar e o MAPA da sala ("<mapa> · sem bots");
 ##  - no meio: as duas equipes, VERMELHA (lado 0) à esquerda e AMARELA (lado 1) à direita, espelhadas (as fotos
 ##    ficam nas pontas da tela). Vaga com jogador: foto (coroa no dono), nome, nível, PRONTO ou AGUARDANDO, o
 ##    microfone (acende e as barrinhas mexem quando a pessoa fala: sinal falando do voz.gd) e o botão de som que
@@ -10,7 +10,8 @@
 ##    EXPULSAR (com pergunta);
 ##  - embaixo: MICROFONE (apagado com aviso quando o aplicativo não tem microfone: voz.pode_mic) e SOM, quantos
 ##    jogadores e prontos, uma dica e o botão grande: PRONTO / CANCELAR (membro; pode_pronto) ou INICIAR (dono:
-##    aceso só com todos prontos e alguém em cada equipe; apagado diz o que falta; pode_iniciar).
+##    aceso só com todos prontos e alguém em cada equipe; apagado diz o que falta; pode_iniciar). Antes deles a tela
+##    confere o mapa da sala: as Arenas da Ilha pedem o mapa da ilha baixado (o saguão oferece baixar).
 ## Começou (net.comecou): ao_comecar.call(info) ou, sem ele, Game.sel["match"] = info + Game.go_match(). A sala
 ## fechou, fui expulso ou a conexão caiu (net.fechou): aviso e a tela fecha. O voz.gd é carregado na hora (load):
 ## sem ele a tela funciona sem voz. Tudo o que vem da rede é conferido (tipo, chave faltando): o APK de lançamento
@@ -19,6 +20,8 @@ extends CanvasLayer
 
 const Nuvem = preload("res://scripts/nuvem.gd")
 const TEMA = preload("res://scripts/ui_tema.gd")
+const Baixar := preload("res://scripts/baixar.gd")       # o mapa da sala precisa estar no celular para jogar
+const PF := preload("res://scripts/mapa_perfil.gd")      # os nomes dos mapas do Contra Squad
 const VOZ_GD := "res://scripts/voz.gd"
 const FUNDO := Color("0d1012")             # TEMA.GRAFITE
 const VERM := Color("c03a30")              # TEMA.VERMELHO (alerta)
@@ -200,6 +203,10 @@ func _modo() -> String:
 	var n := _vagas()
 	return "1v1" if n == 1 else ("4v4" if n >= 3 else "2v2")
 
+## o mapa da sala: as Arenas da Ilha só com o nome exato; o resto (sala sem o campo, lixo) é o próprio do Contra Squad
+func _mapa() -> String:
+	return PF.ARENAS_ILHA if _txt(_sala().get("map")) == PF.ARENAS_ILHA else PF.CS1
+
 ## as duas equipes do tamanho do modo: [[pid ou "", ...], [...]] (lado 0 = VERMELHA, lado 1 = AMARELA)
 func _lados() -> Array:
 	var n := _vagas()
@@ -282,6 +289,20 @@ func _falta_iniciar() -> String:
 			if String(p) != "" and not _pronto(String(p)):
 				return "Aguardando todos ficarem prontos"
 	return ""
+
+## o mapa da sala precisa ser baixado e não está neste celular? Avisa (o saguão oferece baixar; sem ele, só o aviso).
+## Vem antes do pode_pronto / pode_iniciar da integração
+func _falta_mapa() -> bool:
+	var id := Baixar.mapa_de("sq", _mapa())
+	if id == "" or Baixar.ok(id):
+		return false
+	DZUI.som("negado")
+	var msg := Game.t("Baixe o mapa %s para jogar.") % Baixar.nome_mapa(id)
+	if is_instance_valid(lobby) and lobby.has_method("_sem_mapa"):
+		lobby.call("_sem_mapa", id, msg)
+	else:
+		Nuvem.aviso(self, msg)
+	return true
 
 static func _motivo_iniciar(r: String) -> String:
 	match r:
@@ -601,7 +622,7 @@ func _cabecalho(s: Dictionary) -> void:
 	if priv:
 		var nw := minf(DZUI.largura(nl), fim - x - 44.0)
 		DZUI.icon(_corpo, "lock", Vector2(x + nw + 12.0, 13), 30, YEL)
-	# modo, pública/privada (só com o estado da sala) e as cidades
+	# modo, pública/privada e o mapa da sala (só com o estado da sala: antes dele o mapa ainda não é conhecido)
 	var y2 := 57.0
 	var cx := x
 	if not s.is_empty():
@@ -610,9 +631,12 @@ func _cabecalho(s: Dictionary) -> void:
 		cx += ch.size.x + 8.0
 		var cv := _chip(_corpo, "PRIVADA" if priv else "PÚBLICA", Vector2(cx, y2), 15, Color("14181b", 0.9), Color("eceee8"), Color(OURO, 0.4), 30.0, "lock" if priv else "globe")
 		cx += cv.size.x + 14.0
-	DZUI.icon(_corpo, "map", Vector2(cx, y2 + 5), 20, CINZA)
-	var inf := DZUI.label(_corpo, "Cidades do Contra Squad sorteadas · sem bots", Vector2(cx + 27.0, y2 + 4), 17, CINZA, false, true)
-	DZUI.cabe(inf, fim - inf.position.x, 0.7)
+		DZUI.icon(_corpo, "map", Vector2(cx, y2 + 5), 20, CINZA)
+		var inf := DZUI.label(_corpo, Game.t("%s · sem bots") % Game.t(_mapa()), Vector2(cx + 27.0, y2 + 4), 17, CINZA,
+			false, true)
+		inf.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED     # montado com Game.t
+		inf.name = "Mapa"
+		DZUI.cabe(inf, fim - inf.position.x, 0.7)
 
 ## painel do CÓDIGO DA SALA com o botão de copiar (tocar em qualquer lugar dele copia)
 func _codigo(cod: String, pos: Vector2, cw: float) -> void:
@@ -1339,6 +1363,8 @@ func _tocar_pronto() -> void:
 		_pr_ms = Time.get_ticks_msec()
 		_n("pronto", [false])
 	else:
+		if _falta_mapa():
+			return                           # o mapa da sala não está neste celular: não fica PRONTO
 		if pode_pronto.is_valid():
 			var m := _txt(pode_pronto.call())
 			if m != "":
@@ -1355,6 +1381,8 @@ func _tocar_iniciar() -> void:
 	if _iniciando or _comecou or _saindo or _fechando:
 		return
 	var falta := _falta_iniciar()
+	if falta == "" and _falta_mapa():
+		return                               # o mapa da sala não está neste celular: não começa
 	if falta == "" and pode_iniciar.is_valid():
 		falta = _txt(pode_iniciar.call())
 	if falta != "":

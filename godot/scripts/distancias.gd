@@ -58,6 +58,8 @@ const LOOT_OCULTA_DE := 14.0
 ## desenho some); fora disso: só a casca de fora, na versão mais leve. O Godot mede até o CENTRO de cada pedaço de
 ## 64 m, então tudo a menos de "alcance - 45 m" aparece sempre.
 const PREDIO_DENTRO := [45.0, 70.0, 100.0, 130.0, 160.0]
+## no mapa próprio do Contra Squad (pequeno e fechado) as paredes de dentro aparecem pelo menos até aqui
+const CS1_DENTRO := 120.0
 const PREDIO_DETALHE := [120.0, 200.0, 300.0, 400.0, 500.0]
 const PREDIO_PAREDES := [260.0, 420.0, 600.0, 800.0, 1000.0]
 const PREDIO_FORA := [700.0, 1500.0, 1500.0, 2000.0, 2600.0]

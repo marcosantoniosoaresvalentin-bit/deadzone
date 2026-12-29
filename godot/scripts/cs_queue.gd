@@ -59,6 +59,10 @@ func start(team_key: String, members: Array, base_info: Dictionary) -> void:
 	party = members.duplicate()
 	info0 = base_info.duplicate()
 	key = Q + "b%d/" % int(Game.version.get("build", 0)) + "sq_" + team_key + "/"   # só a mesma versão se encontra
+	# cada mapa tem a sua fila: o mapa próprio do Contra Squad ganha "_cs1"; as Arenas da Ilha ficam com a chave de sempre
+	var PERFIL = load("res://scripts/mapa_perfil.gd")
+	if PERFIL.de("sq", String(info0.get("map", Game.sel.get("map", "")))) == "cs1":
+		key = key.trim_suffix("/") + "_cs1/"
 	cap = 3 if team_key == "trio" else 4
 	rec = recentes()
 	for m in party:

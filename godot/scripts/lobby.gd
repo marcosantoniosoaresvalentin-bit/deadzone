@@ -1355,6 +1355,10 @@ func _refresh() -> void:
 		gp.modulate = Color(0.6, 0.6, 0.6, gp.modulate.a) if wait else Color(1, 1, 1, gp.modulate.a)
 	var img := {"br": "map_br", "sq": "map_sq", "du": "map_du", "tr": "map_tr"}
 	var mk: String = "map_ilha" if Game.island_visit() else str(img.get(Game.sel.tab, "map_br"))
+	# Contra Squad no mapa próprio: a foto dele (enquanto ela não existir, fica a das Arenas da Ilha)
+	if mk == "map_sq" and load("res://scripts/mapa_perfil.gd").de("sq", String(Game.sel.get("map", ""))) == "cs1" \
+			and ResourceLoader.exists("res://assets/ui/map_cs1.jpg"):
+		mk = "map_cs1"
 	mode_img.texture = load("res://assets/ui/" + mk + ".jpg")
 	# mapa do modo ainda não baixado: a foto fica escura com a nuvem e o tamanho (clareia conforme baixa)
 	var mapa := _mapa_sel()
@@ -2109,14 +2113,10 @@ func _salas_btn() -> void:
 	l.text = "SALAS"
 	DZUI.cabe(l, tam.x - 10, 0.8)
 
-## dá para ir para uma sala agora? Banido não joga; sem o mapa do Contra Squad oferece baixar; procurando partida, para
+## dá para ir para uma sala agora? Banido não joga; procurando partida, para. (O mapa próprio do Contra Squad vem no
+## jogo; as Arenas da Ilha precisam do mapa da ilha: quem cria a sala escolhe e a sala de espera confere)
 func _sala_pode() -> bool:
 	if BANIMENTO.tela(self) != null:
-		return false
-	var mapa := Baixar.mapa_de("sq")
-	if mapa != "" and not Baixar.ok(mapa):
-		DZUI.som("negado")
-		_sem_mapa(mapa, Game.t("As salas usam as cidades do Contra Squad: baixe o mapa %s para jogar.") % Baixar.nome_mapa(mapa))
 		return false
 	if searching:
 		searching = false
@@ -2149,11 +2149,9 @@ func _salas() -> void:
 	sl.lobby = self
 	add_child(sl)
 
-## sala de espera: dá para ficar PRONTO? ("" = sim; senão o aviso)
+## sala de espera: dá para ficar PRONTO? ("" = sim; senão o aviso). O mapa da sala (e se ele precisa ser baixado) a
+## própria sala de espera confere: aqui fica o que é do saguão
 func _sala_pode_pronto() -> String:
-	var mapa := Baixar.mapa_de("sq")
-	if mapa != "" and not Baixar.ok(mapa):
-		return Game.t("Baixe o mapa %s para jogar.") % Baixar.nome_mapa(mapa)
 	return ""
 
 ## sala de espera: o dono pode INICIAR? (o cartão pode ter vencido enquanto esperava)
@@ -2171,6 +2169,9 @@ func _sala_comecou(info: Dictionary) -> void:
 		"map": String(Game.sel.get("map", ""))}
 	Game.sel.tab = "sq"                           # a tela de carregamento já é a do Contra Squad
 	Game.sel.team = String(info.get("team", "4v4"))
+	# o mapa da sala: o próprio do Contra Squad (padrão) ou as Arenas da Ilha
+	var PF = load("res://scripts/mapa_perfil.gd")
+	Game.sel.map = PF.ARENAS_ILHA if String(info.get("map", "")) == PF.ARENAS_ILHA else PF.CS1
 	# o microfone continua como estava na sala de espera (sala_espera.gd guarda em sala_mic antes de desligar a voz;
 	# main.gd: ligado = fala com a EQUIPE)
 	Game.sel["sala_mic"] = bool(Game.sel.get("sala_mic", false))

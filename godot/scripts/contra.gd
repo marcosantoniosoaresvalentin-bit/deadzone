@@ -1,6 +1,10 @@
 ## CONTRA SQUAD: equipe vermelha (a sua) contra a equipe amarela, 3 x 3 (Trio) ou 4 x 4 (Squad), completando
-## com bots. Usa o mapa da ilha, mas cada rodada acontece numa arena pequena em uma de 5 cidades, sorteada
-## a cada rodada (nunca a mesma duas vezes seguidas). Sem loot no chão: as armas vêm da loja (contra_shop.gd).
+## com bots. Dois mapas (mapa_perfil.gd):
+##  - o MAPA PRÓPRIO do modo (padrão, fechado, cheio de cobertura): as bases das equipes são fixas, longe uma da outra,
+##    e as equipes trocam de lado a cada rodada; o gás é maior e fecha mais devagar (rodadas mais longas);
+##  - as ARENAS DA ILHA: cada rodada acontece numa arena pequena em uma de 5 cidades da ilha, sorteada a cada rodada
+##    (nunca a mesma duas vezes seguidas).
+## Sem loot no chão: as armas vêm da loja (contra_shop.gd).
 ##  - Começo da rodada: cada equipe no seu quadrado (marcado com fogo no chão, vermelho e amarelo), parados;
 ##    dá para comprar na loja. Depois a luta começa e a loja ainda fica aberta por alguns segundos.
 ##  - O gás fecha a arena em etapas (zone.gd, arena()) e obriga as equipes a se encontrarem.
@@ -9,6 +13,7 @@
 extends Node3D
 
 const DZItems = preload("res://scripts/items.gd")
+const PERFIL = preload("res://scripts/mapa_perfil.gd")
 
 const CITIES := [["Nova Esperança", Vector2(250, -420)], ["Vila Serena", Vector2(-150, 780)], ["Cerro Azul", Vector2(854, 737)],
 	["Rio Claro", Vector2(-180, 240)], ["São Jorge", Vector2(-620, -620)]]
@@ -187,7 +192,7 @@ func net_apply(d: Dictionary) -> void:
 			sh.limpar()                    # sala personalizada: os escudos da rodada passada somem aqui também
 		_build_fx()
 		_reset_player(_slot(0, _my_i()))
-		zone.arena(center, GAS_R0, GAS_RADII.duplicate(), GAS_WAIT.duplicate(), GAS_SHRINK.duplicate(), GAS_DPS.duplicate())
+		_arena_gas()
 		zone.set_process(false)
 		_show_pads(true)
 		state = "prep"
@@ -244,14 +249,17 @@ func _ordem_st(s: String) -> int:
 # ---------------- rodadas ----------------
 func _start_round() -> void:
 	round_n += 1
-	var prev := city
-	var tries := 0
-	while tries < 20:
-		city = randi() % CITIES.size()
-		if city != prev:
-			break
-		tries += 1
-	_place_arena(CITIES[city][1])
+	if PERFIL.cs1():
+		_place_cs1()
+	else:
+		var prev := city
+		var tries := 0
+		while tries < 20:
+			city = randi() % CITIES.size()
+			if city != prev:
+				break
+			tries += 1
+		_place_arena(CITIES[city][1])
 	var sh = main.get("shields")
 	if sh and is_instance_valid(sh) and sh.has_method("limpar"):
 		sh.limpar()                        # sala personalizada: os escudos da rodada passada somem
@@ -268,7 +276,7 @@ func _start_round() -> void:
 		k[tm] += 1
 		bots.cs_reset(b, pos, atan2(dirs[tm].x, dirs[tm].y), w)
 	bots.frozen = true
-	zone.arena(center, GAS_R0, GAS_RADII.duplicate(), GAS_WAIT.duplicate(), GAS_SHRINK.duplicate(), GAS_DPS.duplicate())
+	_arena_gas()
 	zone.set_process(false)
 	_show_pads(true)
 	state = "prep"
@@ -516,6 +524,41 @@ func _place_arena(c0: Vector2) -> void:
 		dirs[i] = (center - p).normalized()
 	_build_fx()
 
+## MAPA PRÓPRIO: as bases são fixas (pares do mapa, map_cs1/info.json). A cada rodada as equipes trocam de lado e a
+## cada duas rodadas o par muda (se o mapa tiver mais de um). "city" guarda o par e o lado (par * 2 + troca): igual em
+## todos os aparelhos (os outros recebem os quadrados prontos de quem roda a partida)
+func _place_cs1() -> void:
+	var B: Array = PERFIL.cs_bases()
+	var n := maxi(1, B.size())
+	var k := maxi(0, round_n - 1)
+	var par := (k / 2) % n
+	var troca := k % 2
+	city = par * 2 + troca
+	var pr: Array = B[par] if par < B.size() else [[0.0, -80.0], [0.0, 80.0]]
+	var meio := Vector2.ZERO
+	var y0 := float(PERFIL.cs_info().get("y0", 20.0))
+	for i in 2:
+		var q: Array = pr[(i + troca) % 2]
+		var p := Vector2(float(q[0]), float(q[1]))
+		# chão do quadrado sem contar o jogador: na 1ª rodada ele ainda está no alto, em cima do quadrado (onde todos
+		# esperam), e o raio do mapa batia nele (o quadrado ia para o céu)
+		pads[i] = Vector3(p.x, _chao(p.x, p.y, 400.0, y0), p.y)
+		meio += p * 0.5
+	center = meio
+	for i in 2:
+		dirs[i] = (center - Vector2(pads[i].x, pads[i].z)).normalized()
+	hidden_score = 10
+	_build_fx()
+
+## gás da rodada: o do mapa próprio (maior e mais lento) ou o das arenas da ilha
+func _arena_gas() -> void:
+	if PERFIL.cs1():
+		var g := PERFIL.cs_gas()
+		zone.arena(center, float(g.r0), (g.radii as Array).duplicate(), (g.wait as Array).duplicate(),
+			(g.shrink as Array).duplicate(), (g.dps as Array).duplicate())
+	else:
+		zone.arena(center, GAS_R0, GAS_RADII.duplicate(), GAS_WAIT.duplicate(), GAS_SHRINK.duplicate(), GAS_DPS.duplicate())
+
 ## quantas linhas de visão entre os dois quadrados estão bloqueadas (de 10): cantos e meio, na altura dos olhos
 func _hidden(p1: Vector2, p2: Vector2) -> int:
 	var ss: PhysicsDirectSpaceState3D = world.get_world_3d().direct_space_state
@@ -556,8 +599,8 @@ func _open_near(p: Vector2) -> Vector2:
 
 func _open(p: Vector2) -> bool:
 	const DZSteps = preload("res://scripts/steps.gd")
-	if (DZSteps.code_at(p.x, p.y) & 15) == 12:
-		return false
+	if (DZSteps.code_at(p.x, p.y) & 15) == PERFIL.codigo_mar():
+		return false                      # água funda (ilha) ou o lado de fora do muro (mapa próprio)
 	var y: float = world.ground(p.x, p.y)
 	for d in [Vector2(PAD, 0), Vector2(-PAD, 0), Vector2(0, PAD), Vector2(0, -PAD)]:
 		var dv: Vector2 = d
@@ -834,4 +877,6 @@ func clock() -> float:
 	return 0.0
 
 func city_name() -> String:
-	return String(CITIES[city][0]) if city >= 0 else ""
+	if PERFIL.cs1():
+		return PERFIL.CS1
+	return String(CITIES[city][0]) if city >= 0 and city < CITIES.size() else ""

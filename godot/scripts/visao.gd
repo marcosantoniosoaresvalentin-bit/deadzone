@@ -25,6 +25,7 @@ var _nos := {}                  # nós do mapa por tipo (uma busca só: o mapa t
 var _feito := {}                # último valor aplicado em cada tipo (não refaz o que não mudou)
 var _ar := false
 var _props := true
+var _cs1 := false               # partida no mapa próprio do Contra Squad (mapa_perfil.gd)
 
 # qualidade automática
 var _us := 0                    # relógio do quadro anterior (µs)
@@ -56,6 +57,7 @@ var ocup_ult := 0.0             # ms ocupados da última janela (90% dos quadros
 var taxa_trocas := 0            # (teste) quantas vezes a taxa mudou nesta partida
 
 func _ready() -> void:
+	_cs1 = load("res://scripts/mapa_perfil.gd").cs1()
 	for i in D.AUTO.size():
 		_espera.append(D.AUTO_BOAS_S)
 	if Game.fps_escolha() <= 0:
@@ -166,7 +168,12 @@ func _predios() -> void:
 	_faixa("predios", D.PREDIO_FORA_AR if _ar else D.por_q(D.PREDIO_FORA), vies)
 	# (os detalhes, predios_det, entram e saem da memória por setor: o alcance deles é de scripts/setores.gd)
 	_faixa("predios_par", D.por_q(D.PREDIO_PAREDES) * det, vies)
-	_faixa("interior", D.por_q(D.PREDIO_DENTRO), -1.0)
+	# mapa próprio do Contra Squad (pequeno, de rodadas, tiro de uma casa na outra): as paredes de dentro aparecem de
+	# mais longe, para ninguém ver através de uma casa que a bala não atravessa
+	var dentro := D.por_q(D.PREDIO_DENTRO)
+	if _cs1:
+		dentro = maxf(dentro, D.CS1_DENTRO)
+	_faixa("interior", dentro, -1.0)
 
 func _faixa(tipo: String, fim: float, vies: float) -> void:
 	var k := Vector2(fim, vies)

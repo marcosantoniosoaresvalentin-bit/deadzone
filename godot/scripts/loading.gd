@@ -28,9 +28,12 @@ func _ready() -> void:
 	bx.pausar(true)                   # na partida não baixa nada (a internet e o processador ficam para o jogo)
 	visit = Game.island_visit()
 	# mapa da partida (Ilha ou Deserto Rubro, mapa_perfil.gd): os blocos pedidos aqui são os dele
-	load("res://scripts/mapa_perfil.gd").definir()
-	# o mapa da partida não está no celular (não baixou ainda): volta para o saguão (lá aparece o aviso)
-	var mp: String = "" if visit else String(bx.mapa_de(String(Game.sel.tab)))
+	var PERFIL = load("res://scripts/mapa_perfil.gd")
+	PERFIL.definir()
+	# o mapa da partida não está no celular (não baixou ainda): volta para o saguão (lá aparece o aviso). O pacote vem do
+	# perfil (o mapa da partida da equipe, que vale mais que o escolhido aqui); o treino e o mapa próprio do Contra
+	# Squad vêm no APK
+	var mp: String = "" if visit or Game.sel.tab == "tr" else String(PERFIL.pacote())
 	if mp != "" and not bx.ok(mp):
 		set_process(false)
 		Game.go_lobby()
@@ -134,6 +137,8 @@ func _arte() -> String:
 		n = "load_ilha"
 	elif Game.sel.tab == "br" and Game.sel.ranked:
 		n = "load_ranq"
+	elif Game.sel.tab == "sq" and load("res://scripts/mapa_perfil.gd").cs1():
+		n = "load_sq_cs1"                 # mapa próprio do Contra Squad
 	var p := "res://assets/ui/" + n + ".jpg"
 	if ResourceLoader.exists(p):
 		return p

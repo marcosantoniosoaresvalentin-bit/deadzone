@@ -22,6 +22,7 @@ extends Node
 
 const MQTT := preload("res://scripts/mqtt.gd")
 const LG := preload("res://scripts/lang.gd")
+const PF := preload("res://scripts/mapa_perfil.gd")    # o mapa da sala: o próprio do Contra Squad ou as Arenas da Ilha
 const LETRAS := "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"   # código da sala: sem 0 O 1 I (não confunde ao digitar)
 const MODOS := {"1v1": 1, "2v2": 2, "4v4": 4}         # vagas por lado
 const NOME_MIN := 3
@@ -91,8 +92,9 @@ func _notification(what: int) -> void:
 
 # ---------------- API ----------------
 
-## vira dono de uma sala nova (sai de outra sala antes). Nome limpo e limitado; senha vazia = pública
-func criar(nome: String, modo: String, senha: String) -> void:
+## vira dono de uma sala nova (sai de outra sala antes). Nome limpo e limitado; senha vazia = pública. mapa: o próprio
+## do Contra Squad (vazio ou qualquer outro nome) ou as Arenas da Ilha; vai no estado, no anúncio e no começo
+func criar(nome: String, modo: String, senha: String, mapa := "") -> void:
 	_sai_quieto()
 	eu = _meu_id()
 	dono = true
@@ -112,7 +114,7 @@ func criar(nome: String, modo: String, senha: String) -> void:
 		l0.append("")
 		l1.append("")
 	l0[0] = eu
-	sala = {"id": _id, "nome": nm, "modo": modo, "priv": _hash != "", "dono": eu, "st": "espera",
+	sala = {"id": _id, "nome": nm, "modo": modo, "map": _mapa_ok(mapa), "priv": _hash != "", "dono": eu, "st": "espera",
 		"lados": [l0, l1], "j": {eu: _eu_j(true)}, "seq": 1, "b": _build()}
 	_ultimo.clear()
 	_expulsos.clear()
@@ -223,7 +225,8 @@ func iniciar() -> String:
 				side[pid] = lado
 	var modo := String(sala["modo"])
 	_ini = {"host": eu, "m": m, "side": side, "seed": randi() % 1000000, "t0": _unix() + 3, "tab": "sq",
-		"team": modo, "fill": false, "b": _build(), "sala": {"id": _id, "nome": String(sala["nome"]), "modo": modo}}
+		"team": modo, "map": _mapa_ok(sala.get("map")), "fill": false, "b": _build(),
+		"sala": {"id": _id, "nome": String(sala["nome"]), "modo": modo}}
 	sala["st"] = "jogo"
 	_ini_ms = Time.get_ticks_msec()
 	_ini_ate = _ini_ms + INI_MS
@@ -538,9 +541,9 @@ static func _limpa_anuncio(id: String, d: Dictionary) -> Dictionary:
 	var mx: int = 2 * int(MODOS[modo])
 	var nome := limpa_nome(_txt(d.get("nome")), NOME_MAX)
 	var dn := limpa_nome(_txt(d.get("dono_n")), JOG_MAX)
-	return {"id": id, "nome": nome if nome != "" else id, "modo": modo, "priv": _sim(d.get("priv")),
-		"n": clampi(_num(d.get("n"), 1), 0, mx), "max": mx, "dono_n": dn if dn != "" else "Jogador", "st": st,
-		"ts": _num(d.get("ts")), "b": _num(d.get("b"))}
+	return {"id": id, "nome": nome if nome != "" else id, "modo": modo, "map": _mapa_ok(d.get("map")),
+		"priv": _sim(d.get("priv")), "n": clampi(_num(d.get("n"), 1), 0, mx), "max": mx,
+		"dono_n": dn if dn != "" else "Jogador", "st": st, "ts": _num(d.get("ts")), "b": _num(d.get("b"))}
 
 # ---------------- dono ----------------
 
@@ -673,8 +676,8 @@ func _anuncia() -> void:
 	var e = _j().get(eu)
 	var dn := _txt(e.get("n")) if e is Dictionary else "Jogador"
 	mq.publish(_R() + "lista/" + _id, {"id": _id, "nome": String(sala.get("nome", "")), "modo": String(sala.get("modo", "")),
-		"priv": _hash != "", "n": _conta(0) + _conta(1), "max": 2 * vagas(), "dono_n": dn,
-		"st": String(sala.get("st", "")), "ts": _unix(), "b": _build()}, true)
+		"map": _mapa_ok(sala.get("map")), "priv": _hash != "", "n": _conta(0) + _conta(1), "max": 2 * vagas(),
+		"dono_n": dn, "st": String(sala.get("st", "")), "ts": _unix(), "b": _build()}, true)
 
 ## dono fecha: estado "fechada" 3 vezes + resposta "fechada" para cada um + anúncio apagado
 func _fecha_dono() -> void:
@@ -905,7 +908,7 @@ static func _limpa_ini(d) -> Dictionary:
 		team = modo
 	var nome := limpa_nome(_txt(sl0.get("nome")), NOME_MAX)
 	return {"host": host, "m": m, "side": side, "seed": absi(_num(d.get("seed"))) % 1000000, "t0": _num(d.get("t0")),
-		"tab": "sq", "team": team, "fill": false, "b": _num(d.get("b")),
+		"tab": "sq", "team": team, "map": _mapa_ok(d.get("map")), "fill": false, "b": _num(d.get("b")),
 		"sala": {"id": _txt(sl0.get("id")), "nome": nome, "modo": modo}}
 
 ## estado do dono limpo: lados com vagas certas (IDs válidos, sem repetir), j só de quem está nos lados
@@ -946,8 +949,9 @@ func _limpa_estado(d: Dictionary) -> Dictionary:
 		j[pid] = {"n": n if n != "" else "Jogador", "pic": clampi(_num(e.get("pic")), 0, 7),
 			"pr": pid == dn or _sim(e.get("pr")), "mic": _sim(e.get("mic")), "lv": clampi(_num(e.get("lv"), 1), 1, 9999)}
 	var nome := limpa_nome(_txt(d.get("nome")), NOME_MAX)
-	return {"id": _id, "nome": nome if nome != "" else _id, "modo": modo, "priv": _sim(d.get("priv")), "dono": dn,
-		"st": st, "lados": lados, "j": j, "seq": _num(d.get("seq")), "b": _num(d.get("b"))}
+	return {"id": _id, "nome": nome if nome != "" else _id, "modo": modo, "map": _mapa_ok(d.get("map")),
+		"priv": _sim(d.get("priv")), "dono": dn, "st": st, "lados": lados, "j": j, "seq": _num(d.get("seq")),
+		"b": _num(d.get("b"))}
 
 # ---------------- todo quadro ----------------
 
@@ -1086,6 +1090,11 @@ static func _id_ok(s: String) -> bool:
 		if not ((c >= 48 and c <= 57) or (c >= 65 and c <= 90) or (c >= 97 and c <= 122) or c == 45 or c == 95):
 			return false
 	return true
+
+## mapa da sala (do CRIAR SALA ou da rede): as Arenas da Ilha só com o nome exato; o resto (vazio, mensagem sem o
+## campo, lixo) é o mapa próprio do Contra Squad
+static func _mapa_ok(m) -> String:
+	return PF.ARENAS_ILHA if _txt(m) == PF.ARENAS_ILHA else PF.CS1
 
 ## texto que chegou da rede (outro tipo: o padrão; String(número) fecha o jogo de lançamento)
 static func _txt(v, padrao := "") -> String:

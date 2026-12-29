@@ -215,11 +215,14 @@ static func baixado(id: String) -> int:
 ## pacote do mapa de um modo; no Battle Royale depende do mapa escolhido (Ilha ou Deserto Rubro, mapa_perfil.gd).
 ## mapa vazio = o escolhido agora (Game.sel.map)
 static func mapa_de(tab: String, mapa := "") -> String:
-	if tab == "br":
+	if tab == "br" or tab == "sq":
 		var PERFIL = load("res://scripts/mapa_perfil.gd")
 		var m := mapa if mapa != "" else String(Game.sel.get("map", ""))
-		if PERFIL.de(tab, m) == "deserto":
+		var id: String = PERFIL.de(tab, m)
+		if id == "deserto":
 			return PERFIL.PACOTE_DESERTO
+		if id == "cs1":
+			return ""                    # mapa próprio do Contra Squad: vem no APK (nada para baixar)
 	return String(MAPAS.get(tab, ""))
 
 static func nome_mapa(id: String) -> String:

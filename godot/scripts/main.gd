@@ -98,7 +98,7 @@ func _ready() -> void:
 	cs = not training and (Game.sel.tab == "sq" or "--contra" in Game.args())
 	if cs:
 		Game.sel.tab = "sq"
-		Game.sel.map = "Arenas da Ilha"
+		Game.sel.map = PERFIL.nome_cs()      # mapa próprio do Contra Squad ou as Arenas da Ilha (mapa_perfil.gd)
 	load("res://scripts/steps.gd").arena = training      # passos: no treino o chão é concreto (não água)
 	load("res://scripts/steps.gd").kind_fn = Callable()  # (o chão da ilha de espera não vale aqui)
 	if training:
@@ -122,6 +122,12 @@ func _ready() -> void:
 		player.ISLAND_R = PERFIL.raio()
 		player.MAR_Y0 = 60.0
 		player.MAR_ALT = 240.0
+	elif PERFIL.cs1():
+		# mapa do Contra Squad: o chão fica em y 20; fora do muro é "mar" (13) e a volta é para o meio
+		player.ISLAND_C = PERFIL.centro()
+		player.ISLAND_R = PERFIL.raio()
+		player.MAR_Y0 = 20.0
+		player.MAR_ALT = 60.0
 	add_child(player)
 	player.global_position = Vector3(SPAWN.x, 120.0, SPAWN.y)
 	bots = DZBots.new()
@@ -586,8 +592,8 @@ func _environment() -> void:
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.directional_shadow_blend_splits = true
 	add_child(sun)
-	if PERFIL.deserto():
-		PERFIL.ambiente(sm, env, sun)
+	if PERFIL.deserto() or PERFIL.cs1():
+		PERFIL.ambiente(sm, env, sun)      # (o mapa do Contra Squad é feito com as peças do Deserto: mesma luz e neblina de areia)
 
 ## (a visão do ar e os objetos escondidos lá no alto ficam em visao.gd)
 func _process_dz(_dt: float) -> void:
@@ -680,6 +686,22 @@ func _has_enemies() -> bool:
 	return n > 0
 
 ## altura do chão num ponto sem contar o próprio jogador (world.ground() bate em tudo, até nele)
+## mapa próprio do Contra Squad: ninguém fica do lado de fora do muro da borda (parede invisível alta; se mesmo assim
+## passar, volta para o chão logo do lado de dentro). É o jogo mudando o jogador de lugar (tp_n)
+func _cs1_dentro() -> void:
+	if not PERFIL.cs1() or player.veh != null:
+		return
+	var p := player.global_position
+	if PERFIL.cs_dentro(Vector2(p.x, p.z), 3.0):
+		return
+	var q := PERFIL.cs_perto(Vector2(p.x, p.z), 2.0)
+	var x := q.x
+	var z := q.y
+	player.ground_reset()
+	player.global_position = Vector3(x, _chao_livre(x, z) + 0.5, z)
+	player.velocity = Vector3.ZERO
+	player.tp_n += 1
+
 func _chao_livre(x: float, z: float) -> float:
 	var q := PhysicsRayQueryParameters3D.create(Vector3(x, 400.0, z), Vector3(x, -30.0, z))
 	q.exclude = [player.get_rid()]
@@ -923,6 +945,7 @@ func _match_tick(dt: float) -> void:
 			alive_t = match_t
 			if zone.outside(player.global_position):
 				player.zone_hurt(zone.dps() * dt)
+			_cs1_dentro()
 		return
 	if not player.dead:
 		alive_t = match_t

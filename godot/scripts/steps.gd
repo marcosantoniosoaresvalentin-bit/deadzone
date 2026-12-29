@@ -12,6 +12,9 @@ const ORG := -2048.0
 ## Deserto Rubro (mapa_perfil.gd): o mesmo formato, 2,56 km de lado; 13 = montanhas de fora da área de jogo
 const MAP_DESERTO := "res://map_deserto/chao.png"
 const ORG_DESERTO := -1280.0
+## mapa próprio do Contra Squad: 512 m de lado em volta da origem; 13 = do lado de fora do muro
+const MAP_CS1 := "res://map_cs1/chao.png"
+const ORG_CS1 := -256.0
 const PERFIL = preload("res://scripts/mapa_perfil.gd")
 const NAMES := {1: "duro", 2: "duro", 3: "piso", 4: "madeira", 5: "metal", 6: "grama", 8: "grama", 9: "terra",
 	10: "cascalho", 11: "areia", 12: "agua", 13: "cascalho"}
@@ -46,8 +49,9 @@ static func pick(kind: String) -> AudioStream:
 	return L[k]
 
 static func code_at(x: float, z: float) -> int:
-	var des := PERFIL.deserto()
-	var mp := MAP_DESERTO if des else MAP
+	var des := PERFIL.id != "ilha"           # Deserto e o mapa do Contra Squad: fora da imagem é 13 (nunca água)
+	var cs1 := PERFIL.cs1()
+	var mp := MAP_CS1 if cs1 else (MAP_DESERTO if des else MAP)
 	if _img_de != mp:
 		_img = null
 		_img_de = mp
@@ -60,7 +64,7 @@ static func code_at(x: float, z: float) -> int:
 		_img = res if res is Image else Image.new()
 		if _img.is_empty():
 			return 0
-	var org := ORG_DESERTO if des else ORG
+	var org := ORG_CS1 if cs1 else (ORG_DESERTO if des else ORG)
 	var px := int(floor((x - org) / CELL))
 	var pz := int(floor((z - org) / CELL))
 	if px < 0 or pz < 0 or px >= _img.get_width() or pz >= _img.get_height():

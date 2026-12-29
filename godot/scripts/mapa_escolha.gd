@@ -1,4 +1,4 @@
-## ESCOLHA DO MAPA do Battle Royale (abre no TROCAR MAPA ou tocando na foto do mapa da escolha de modo,
+## ESCOLHA DO MAPA do Battle Royale e do Contra Squad (abre no TROCAR MAPA ou tocando na foto do mapa da escolha de modo,
 ## scripts/mode_select.gd): os mapas em cartões grandes lado a lado, com a foto, o nome, o tamanho, quantos jogadores
 ## e os lugares principais. O mapa novo tem o selo NOVO; o que ainda não foi baixado fica escuro com a nuvem (tocar na
 ## nuvem baixa, tocar no resto do cartão escolhe). O escolhido fica com a borda amarela brilhando e o selo SELECIONADO.
@@ -25,6 +25,10 @@ const INFO := {
 	"Ilha Zona Morta": {"jog": 100, "lugares": ["Nova Esperança", "Porto", "Presídio", "Hospital", "Base Militar", "Zênite"]},
 	"Deserto Rubro": {"jog": 50, "novo": true,
 		"lugares": ["Vila Poeira", "Posto Miragem", "Mina do Corvo", "Estação Ferroviária", "Base Escorpião", "Oásis"]},
+	# Contra Squad: o mapa próprio (fechado, feito para o modo) e as arenas sorteadas nas cidades da Ilha
+	"Moenda": {"novo": true,
+		"lugares": ["Armazém do Açúcar", "Garagem da Usina", "Praça da Caixa d'Água", "Colônia Velha", "Pátio da Cana", "Largo Leste"]},
+	"Arenas da Ilha": {"lugares": ["Nova Esperança", "Vila Serena", "Cerro Azul", "Rio Claro", "São Jorge"]},
 }
 
 var mapas: Array = []           # os mapas da aba: [[nome, tamanho, descrição, foto], ...]
@@ -79,7 +83,7 @@ func _ready() -> void:
 	var md := TEMA.rotulo(cab.direita, "", "corpo_forte", CINZA)
 	md.uppercase = true
 	md.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	md.text = "Battle Royale" if tab == "br" else ""
+	md.text = String(Game.TAB_N.get(tab, ""))
 	# os cartões lado a lado (do tamanho que couber; muito largos ficam no meio)
 	var a := TEMA.area_util(self)
 	var n := maxi(1, mapas.size())

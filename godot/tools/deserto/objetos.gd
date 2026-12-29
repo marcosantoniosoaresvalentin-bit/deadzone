@@ -14,6 +14,7 @@ var trilho: Callable        # altura do topo do trilho em x (ferrovia), para os 
 var estradas: Array = []    # [[Vector2...], largura] para abrir portões no muro
 var e := 1.0                # escala do objeto atual
 var conta_obj := {}
+var caixa_vao := false     # caixa d'água com um tanque deitado passando por baixo (eixo x): sem as travessas de baixo nos lados x
 
 const RAIO := {"caixa_agua": 2.0, "poco": 1.1, "banco_praca": 0.9, "coreto": 5.0, "placa_posto": 0.4, "outdoor": 4.0,
 	"tanque_comb": 3.5, "carro_velho": 2.0, "torre_mina": 3.0, "esteira": 2.0, "monte_minerio": 2.5, "vagonete": 0.8,
@@ -210,6 +211,8 @@ func caixa_agua() -> void:
 		var c0 := Vector3(cos(a0), 0, sin(a0)) * 1.414
 		var c1 := Vector3(cos(a1), 0, sin(a1)) * 1.414
 		for lv in [[0.4, 3.6], [3.6, 6.8]]:
+			if caixa_vao and i % 2 == 1 and float(lv[0]) < 1.0:
+				continue          # o tanque atravessa estes dois lados (x = ±1,75) por baixo
 			var f0: float = lerpf(1.75, 1.2, float(lv[0]) / ht) / 1.0
 			var f1: float = lerpf(1.75, 1.2, float(lv[1]) / ht) / 1.0
 			vg("metal_escuro", c0 * f0 + Vector3(0, lv[0], 0), c1 * f1 + Vector3(0, lv[1], 0), 0.06, 0.06)

@@ -13,8 +13,9 @@ const LG := preload("res://scripts/lang.gd")
 const TIROS := preload("res://scripts/tiros.gd")
 const TEX := "res://assets/ui/mapa_ilha.jpg"
 var HALF := 2100.0                         # a imagem cobre de -2100 a 2100 m em x e z (norte = -Z em cima); Deserto: 1280
+var BIG_HALF := 0.0                        # mapa grande: quanto mostra em volta do centro (0 = a imagem inteira)
 const MINI := 210.0                        # tamanho do minimapa na tela
-const MINI_R := 320.0                      # metros do centro até a borda do minimapa
+var MINI_R := 320.0                        # metros do centro até a borda do minimapa (mapa próprio do Contra Squad: menor)
 var POS := Vector2(16, 12)                 # canto de cima à direita (calculado com o tamanho da tela)
 const TL := Vector2(16, 72)                # lista da equipe: canto de cima à esquerda, embaixo de vivos/abates
 const ROW_H := 36.0
@@ -76,6 +77,16 @@ func setup(p, m, h) -> void:
 		PLACES = []
 		for l in PERFIL.LUGARES_DESERTO:
 			PLACES.append([l[0], l[1], l[2]])
+	elif PERFIL.cs1():
+		# mapa próprio do Contra Squad: a foto de cima dele, o minimapa mais perto (o mapa é pequeno) e os lugares dele
+		if ResourceLoader.exists(PERFIL.MINI_TEX_CS1):
+			tex = load(PERFIL.MINI_TEX_CS1)
+			HALF = PERFIL.MINI_HALF_CS1
+			BIG_HALF = PERFIL.big_half_cs1()   # o mapa grande mostra só a área de jogo (a foto tem folga para o minimapa)
+		MINI_R = PERFIL.MINI_R_CS1
+		PLACES = []
+		for l in PERFIL.cs_lugares():
+			PLACES.append([l[0], l[1], l[2]])
 	_pin = load("res://assets/icons/hud/pin.svg")
 	_cart = load("res://assets/icons/hud/cart.svg")
 	_ic_bag = load("res://assets/icons/hud/bag.svg")
@@ -131,6 +142,14 @@ func mini_rect() -> Rect2:
 func uv(x: float, z: float) -> Vector2:
 	return Vector2((x + HALF) / (HALF * 2.0), (z + HALF) / (HALF * 2.0))
 
+## mapa grande: metade do lado mostrado (m) e mundo (x, z) -> fração do quadro do mapa grande (0..1)
+func _bh() -> float:
+	return BIG_HALF if BIG_HALF > 0.0 else HALF
+
+func uvb(x: float, z: float) -> Vector2:
+	var h := _bh()
+	return Vector2((x + h) / (h * 2.0), (z + h) / (h * 2.0))
+
 func _big_rect() -> Rect2:
 	var vs := get_viewport_rect().size
 	var s := vs.y - 36.0
@@ -185,8 +204,9 @@ func tap_big(pos: Vector2) -> void:
 	var r := _big_rect()
 	if r.has_point(pos):
 		var f := (pos - r.position) / r.size
-		var x := f.x * HALF * 2.0 - HALF
-		var z := f.y * HALF * 2.0 - HALF
+		var h := _bh()
+		var x := f.x * h * 2.0 - h
+		var z := f.y * h * 2.0 - h
 		var y := 0.0
 		if main.world and main.world.has_method("ground"):
 			y = main.world.ground(x, z)
@@ -859,8 +879,13 @@ func _draw_big() -> void:
 	_big_k = [vs, LG.atual, LG.nomes.size()]
 	big.draw_rect(Rect2(Vector2.ZERO, vs), Color(0.02, 0.03, 0.04, 0.82))
 	var r := _big_rect()
-	big.draw_texture_rect(tex, r, false)
-	var to := func(x: float, z: float) -> Vector2: return r.position + uv(x, z) * r.size
+	if BIG_HALF > 0.0:
+		var tsz := tex.get_size()
+		var a := uv(-BIG_HALF, -BIG_HALF) * tsz
+		big.draw_texture_rect_region(tex, r, Rect2(a, uv(BIG_HALF, BIG_HALF) * tsz - a))
+	else:
+		big.draw_texture_rect(tex, r, false)
+	var to := func(x: float, z: float) -> Vector2: return r.position + uvb(x, z) * r.size
 	# nomes dos lugares
 	for pl in PLACES:
 		var q: Vector2 = to.call(float(pl[1]), float(pl[2]))
@@ -872,8 +897,8 @@ func _draw_big() -> void:
 ## parceiros, a seta do jogador e a moldura
 func _draw_big_dyn() -> void:
 	var r := _big_rect()
-	var to := func(x: float, z: float) -> Vector2: return r.position + uv(x, z) * r.size
-	var k := r.size.x / (HALF * 2.0)
+	var to := func(x: float, z: float) -> Vector2: return r.position + uvb(x, z) * r.size
+	var k := r.size.x / (_bh() * 2.0)
 	# zona azul (loot bom) e zona vermelha (bombardeio)
 	_zonas_big(to, k)
 	# zona

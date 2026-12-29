@@ -28,7 +28,8 @@ var _map_tab := {}           # mapa escolhido em cada aba enquanto a tela está 
 const TABS := [
 	["br", "Battle Royale", [["Ilha Zona Morta", "4 km × 4 km", "100 jogadores · cidades, vilas, porto, presídio, hospital e a Ilha Zênite", "map_br"],
 		["Deserto Rubro", "2 km × 2 km", "50 jogadores · vila, posto, mina, estação, base militar, cânion e oásis", "map_deserto"]], [["solo", "Solo"], ["duo", "Dupla"], ["trio", "Trio"], ["squad", "Squad"]]],
-	["sq", "Contra Squad", [["Arenas da Ilha", "5 cidades", "Vermelho contra amarelo · arena sorteada a cada rodada · loja · quem vencer 5 rodadas leva", "map_sq"]], [["trio", "Trio"], ["squad", "Squad"]]],
+	["sq", "Contra Squad", [["Moenda", "148 m × 168 m", "Mapa fechado feito para o Contra Squad · bases protegidas longe uma da outra · três caminhos com muita cobertura · troca de lado a cada rodada · quem vencer 5 rodadas leva", "map_cs1"],
+		["Arenas da Ilha", "5 cidades", "Vermelho contra amarelo · arena sorteada a cada rodada · loja · quem vencer 5 rodadas leva", "map_sq"]], [["trio", "Trio"], ["squad", "Squad"]]],
 	["du", "Duelo", [["Pátio de Containers", "30 m × 70 m", "Mano a mano entre os contêineres", "map_du"]], [["1v1", "1 x 1"], ["2v2", "2 x 2"]]],
 	["tr", "Treinamento", [["Campo de Treino", "80 m × 244 m", "Mesas com todas as armas e itens · alvos de 10 a 200 m", "map_tr"],
 		["Ilha de Passeio", "160 m × 160 m", "Passeio livre com quem estiver na ilha · chat, bancos, luneta, farol, cachoeira e praia", "map_ilha"]], []],
@@ -83,7 +84,7 @@ func _paint() -> void:
 	# jogadores e lugares principais, e TROCAR MAPA (ou tocar na foto) abre a escolha em cartões grandes
 	var m: Array = T[2][clampi(map_i, 0, T[2].size() - 1)]
 	var breve := tab in Game.MODOS_EM_BREVE       # modo ainda não lançado: só o cartão, com o selo EM BREVE
-	var multi: bool = tab == "br" and T[2].size() > 1 and not breve
+	var multi: bool = (tab == "br" or tab == "sq") and T[2].size() > 1 and not breve
 	var card := Control.new()
 	card.position = Vector2(cx, top)
 	card.size = Vector2(cw, h)
@@ -191,8 +192,9 @@ func _paint() -> void:
 			DZUI.cabe(dl, sw)
 		else:
 			_cadeado(side)
-	elif T[2].size() > 1:
-		# mais de um mapa na aba (Treinamento): escolhe aqui
+	elif T[2].size() > 1 and tab != "sq":
+		# mais de um mapa na aba (Treinamento): escolhe aqui (o Contra Squad troca pelo cartão, como o Battle Royale,
+		# e aqui mostra o que o mapa escolhido tem)
 		SC.titulo_secao(side, "map", "MAPA", Vector2(18, 18), sw)
 		var n: int = T[2].size()
 		var oh := clampf((h - 60.0 - 18.0 - 12.0 * (n - 1)) / n, 56.0, 170.0)

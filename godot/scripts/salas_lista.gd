@@ -1,7 +1,8 @@
 ## SALAS (tela cheia por cima do saguão; botão SALAS ao lado do quadro do modo): as salas abertas, ao vivo.
-##  - esquerda: a lista (sala_net.gd no modo lista: ouvir_lista + sinal lista_mudou). Cada linha: o modo, o nome, o
-##    cadeado da privada, o dono, os jogadores n/max e ENTRAR (EM JOGO e CHEIA não entram). Sem salas: a mensagem
-##    e a dica de como criar ou entrar com o código;
+##  - esquerda: a lista (sala_net.gd no modo lista: ouvir_lista + sinal lista_mudou). Cada linha: o modo (com o mapa
+##    embaixo), o nome, o cadeado da privada, o dono, os jogadores n/max e ENTRAR (EM JOGO e CHEIA não entram; sala
+##    das Arenas da Ilha sem o mapa da ilha no celular avisa e oferece baixar). Sem salas: a mensagem e a dica de
+##    como criar ou entrar com o código;
 ##  - direita: ENTRAR COM CÓDIGO (as 6 letras e números que o amigo mandou) e CRIAR SALA (lobby._criar_sala).
 ## Tocar numa sala privada abre a janelinha da senha. Entrar: espera o sinal entrou da rede; deu certo abre a SALA DE
 ## ESPERA com a mesma rede e fecha a lista; não deu mostra o motivo; 6 s sem resposta: "Sala não encontrada".
@@ -445,7 +446,8 @@ func _ler(forcar: bool) -> void:
 	_salas = limpa
 	var a2 := ""
 	for s in _salas:
-		a2 += "%s|%s|%s|%s|%d|%d|%s|%s;" % [s.id, s.nome, s.modo, str(s.priv), s.n, s.max, s.dono_n, s.st]
+		a2 += "%s|%s|%s|%s|%s|%d|%d|%s|%s;" % [s.id, s.nome, s.modo, s.get("map", ""), str(s.priv), s.n, s.max,
+			s.dono_n, s.st]
 	var procurando := _salas.is_empty() and _t < PROCURA and not _sem_rede
 	a2 += "P" if procurando else ""
 	if a2 == _assin and not forcar:
@@ -480,8 +482,8 @@ static func normalizar(k: String, a: Dictionary) -> Dictionary:
 	var dono := SC.limpar_nome(SC.txt(a.get("dono_n", ""), ""))
 	if dono.length() > 24:
 		dono = dono.left(23).strip_edges() + "…"
-	return {"id": id, "nome": nome, "modo": modo, "priv": SC.sim(a.get("priv", false)), "n": n, "max": mx,
-		"dono_n": dono, "st": st}
+	return {"id": id, "nome": nome, "modo": modo, "map": SC.mapa_ok(a.get("map", "")),
+		"priv": SC.sim(a.get("priv", false)), "n": n, "max": mx, "dono_n": dono, "st": st}
 
 ## em espera antes de em jogo; com vaga antes de cheia; mais gente primeiro; depois o nome
 func _antes(a: Dictionary, b: Dictionary) -> bool:
@@ -561,7 +563,7 @@ func _linha(s: Dictionary) -> void:
 	fx.size = Vector2(4, ROW_H - 28.0)
 	fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	r.add_child(fx)
-	# modo: placa oliva chanfrada
+	# modo e mapa: placa oliva chanfrada (o modo grande; o mapa embaixo, em letra pequena)
 	var bd := Panel.new()
 	bd.position = Vector2(18, 12)
 	bd.size = Vector2(100, 72)
@@ -573,10 +575,19 @@ func _linha(s: Dictionary) -> void:
 	var ml := TEMA.rotulo(bd, "", "titulo_secao", TXT)
 	ml.add_theme_font_size_override("font_size", 32)
 	ml.text = String(Game.TEAM_N.get(s.modo, s.modo))
-	ml.size = Vector2(100, 72)
+	ml.size = Vector2(100, 50)
 	ml.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	ml.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	DZUI.cabe(ml, 88)
+	var mp := TEMA.rotulo(bd, "", "corpo_forte", Color(TXT, 0.8))
+	mp.add_theme_font_size_override("font_size", 14)
+	mp.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED       # o nome do mapa já vem traduzido (Game.t)
+	mp.position = Vector2(5, 46)
+	mp.size = Vector2(90, 20)                # antes do texto: o nome comprido não alarga o rótulo (fica no meio)
+	mp.text = Game.t(String(s.get("map", "")))
+	mp.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	mp.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	DZUI.cabe(mp, 88, 0.8)
 	# direita: ação (150) e jogadores (150)
 	var ax := w - 16.0 - 150.0
 	var px := ax - 22.0 - 140.0
@@ -742,6 +753,8 @@ func _tocar_sala(id: String) -> void:
 		DZUI.som("negado")
 		Nuvem.aviso(self, "Sala cheia")
 		return
+	if not SC.mapa_pronto(self, lobby, String(s.get("map", ""))):
+		return                                   # Arenas da Ilha sem o mapa da ilha no celular: não entra
 	if bool(s.priv):
 		DZUI.som("abrir")
 		_janela(s)
@@ -996,12 +1009,26 @@ func _janela(s: Dictionary) -> void:
 		cl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		cl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		x += 90.0
+	# o mapa da sala, à direita (a sala que veio pelo código, fora da lista, ainda não tem)
+	var mw := 0.0
+	var mapa := String(s.get("map", ""))
+	if mapa != "":
+		var mpl := TEMA.rotulo(_jan_box, "", "corpo_medio", GREY)
+		mpl.add_theme_font_size_override("font_size", 18)
+		mpl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED     # o nome do mapa já vem traduzido (Game.t)
+		mpl.text = Game.t(mapa)
+		mpl.position.y = 85
+		DZUI.cabe(mpl, 190.0)
+		var mpw := minf(DZUI.largura(mpl), 190.0)
+		mpl.position.x = x0 + w - mpw
+		DZUI.icon(_jan_box, "map", Vector2(x0 + w - mpw - 26.0, 86), 20, GREY)
+		mw = mpw + 26.0 + 16.0
 	var nl := TEMA.rotulo(_jan_box, "", "corpo_forte", TXT)
 	nl.add_theme_font_size_override("font_size", 24)
 	nl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	nl.position = Vector2(x, 81)
 	nl.text = String(s.get("nome", ""))
-	DZUI.cabe(nl, x0 + w - x)
+	DZUI.cabe(nl, x0 + w - x - mw)
 	var d := TEMA.rotulo(_jan_box, "", "corpo", GREY)
 	d.position = Vector2(x0, 128)
 	d.text = "Digite a senha da sala (4 a 8 números)."

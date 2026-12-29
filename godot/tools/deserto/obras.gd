@@ -619,8 +619,11 @@ func casa(cfg: Dictionary) -> void:
 					var p2 := -pf if absf(pf) > 2.5 else pf + (w * 0.3 if pf < 0.0 else -w * 0.3)
 					fr_v.append({"c": p2, "w": PW, "b": 0.0, "t": PH, "tipo": "porta", "sem_degrau": vr > 0.5})
 					proib_f.append(Vector2(p2 - PW * 0.5, p2 + PW * 0.5))
-			# porta dos fundos (fora da escada)
-			if uso != "banco" and rng.randf() < 0.75:
+			# porta dos fundos (fora da escada); "fundos" no layout: 1 = obrigatória, 0 = proibida (sem a chave, sorteio)
+			var tem_bk := uso != "banco" and rng.randf() < 0.75
+			if b.has("fundos") and uso != "banco":
+				tem_bk = int(b.fundos) == 1
+			if tem_bk:
 				var cands := vagas(x_in0 + 0.4, x_in1 - 0.4, proib_b, PW, 50.0, 0.3)
 				if cands.size() > 0:
 					var pb: float = cands[rng.randi() % cands.size()]
@@ -1138,6 +1141,38 @@ func _paleta(cfg: Dictionary, tel: String) -> void:
 	if mil:
 		vari.luz = true
 	vari.teto = teto
+	if b.has("seed_cor"):
+		_cor_gemeo()
+
+## gêmeo do outro lado do mapa ("seed_cor" no layout): a mesma seed dá a mesma geometria e enfeites; aqui só as cores
+## mudam, com um sorteio à parte (o rdeco segue igual, para os enfeites que vêm depois continuarem iguais aos do gêmeo)
+func _cor_gemeo() -> void:
+	var rc := RandomNumberGenerator.new()
+	rc.seed = int(b.seed_cor)
+	var velho := c_ext
+	for tentativa in 6:
+		match String(b.est):
+			"reboco":
+				c_ext = REBOCO_CORES[rc.randi() % REBOCO_CORES.size()]
+				var lum := c_ext.r * 0.3 + c_ext.g * 0.59 + c_ext.b * 0.11
+				c_mold = FRISO_COR[rc.randi() % FRISO_COR.size()] if lum > 0.84 else FRISO_CLARO[rc.randi() % FRISO_CLARO.size()]
+				c_guarn = c_mold
+				c_base = Color(c_ext.r * 0.7, c_ext.g * 0.66, c_ext.b * 0.62)
+				c_jan = VENEZ_FINO[rc.randi() % VENEZ_FINO.size()]
+			"tijolo":
+				c_ext = TIJOLO_CORES[rc.randi() % TIJOLO_CORES.size()]
+				c_mold = TIJOLO_FRISO[rc.randi() % TIJOLO_FRISO.size()]
+			"madeira":
+				c_mold = FRISO_CLARO[rc.randi() % FRISO_CLARO.size()]
+				c_guarn = c_mold
+				c_verga = c_mold
+				c_jan = VENEZ_FINO[rc.randi() % VENEZ_FINO.size()]
+				break
+			_:
+				break
+		if Vector3(c_ext.r - velho.r, c_ext.g - velho.g, c_ext.b - velho.b).length() > 0.06:
+			break
+	c_int = INT_CORES[rc.randi() % INT_CORES.size()]
 
 ## itens sorteados {nome: chance} (na ordem do dicionário)
 func _sorteia(p: Dictionary) -> Array:
@@ -3347,6 +3382,9 @@ func galpao(tp: String) -> void:
 	var e := 0.2            # parede (mureta + chapa)
 	var hm := 0.9           # mureta de concreto/bloco embaixo da chapa
 	var pal: Array = GP_PALETAS[rng.randi() % GP_PALETAS.size()]
+	if b.has("seed_cor"):          # gêmeo do outro lado do mapa: mesma geometria, outra paleta
+		var ng := GP_PALETAS.size()
+		pal = GP_PALETAS[(GP_PALETAS.find(pal) + 1 + int(b.seed_cor) % (ng - 1)) % ng]
 	var cp: Color = pal[0]
 	var cr: Color = pal[1]
 	var cg: Color = pal[2]
@@ -3405,7 +3443,10 @@ func galpao(tp: String) -> void:
 	var bk_b := []
 	var bk_c := []
 	var bur_b := []
-	if rng.randf() < 0.5:
+	var tem_bk := rng.randf() < 0.5
+	if b.has("fundos"):
+		tem_bk = int(b.fundos) == 1
+	if tem_bk:
 		var xb := rng.randf_range(-hw + 1.8, hw - 1.8)
 		bk_b.append({"c": xb, "w": PW, "b": 0.0, "t": hm + 0.1, "tipo": "vao"})
 		bk_c.append({"c": xb, "w": PW, "b": -hm, "t": PH - hm, "tipo": "porta"})

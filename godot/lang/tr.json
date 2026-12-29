@@ -2853,5 +2853,20 @@
 	"Temporária: fica %d dias no Inventário, em PET, e já vem equipada.": "Geçici: Envanterde PET bölümünde %d gün kalır ve kuşanılmış olarak gelir.",
 	"Envolta em chamas; no reconhecimento marca inimigos a até 100 m por 10 s (recarga de 120 s)": "Alevler içinde; keşifte 100 m'ye kadarki düşmanları 10 sn işaretler (bekleme süresi 120 sn)",
 	"Envolta em chamas; no reconhecimento marca inimigos a até 100 m por 10 s (recarga de 120 s). Só no Clássico e no Ranqueado.": "Alevler içinde; keşifte 100 m'ye kadar düşmanları 10 sn işaretler (120 sn bekleme). Sadece Klasik ve Dereceli'de.",
-	"5 cidades": "5 şehir"
+	"5 cidades": "5 şehir",
+	"Moenda": "Şeker Değirmeni",
+	"148 m × 168 m": "148 m × 168 m",
+	"Armazém do Açúcar": "Şeker Deposu",
+	"Garagem da Usina": "Fabrika Garajı",
+	"Praça da Caixa d'Água": "Su Kulesi Meydanı",
+	"Colônia Velha": "Eski Mahalle",
+	"Colônia Nova": "Yeni Mahalle",
+	"Pátio da Cana": "Kamış Avlusu",
+	"Pátio do Ramal": "Demiryolu Avlusu",
+	"Largo Leste": "Doğu Meydanı",
+	"Largo Oeste": "Batı Meydanı",
+	"Rua da Balança": "Kantar Sokağı",
+	"Rua do Engenho": "Değirmen Sokağı",
+	"Mapa fechado feito para o Contra Squad · bases protegidas longe uma da outra · três caminhos com muita cobertura · troca de lado a cada rodada · quem vencer 5 rodadas leva": "Contra Squad için kapalı harita · birbirinden uzak korunaklı üsler · bol siperli üç yol · her raunt taraf değişir · 5 raundu alan kazanır",
+	"%s · sem bots": "%s · bot yok"
 }

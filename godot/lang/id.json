@@ -2853,5 +2853,20 @@
 	"Temporária: fica %d dias no Inventário, em PET, e já vem equipada.": "Sementara: ada di Inventaris, di PET, selama %d hari dan langsung terpasang.",
 	"Envolta em chamas; no reconhecimento marca inimigos a até 100 m por 10 s (recarga de 120 s)": "Diselimuti api; saat mengintai, menandai musuh hingga 100 m selama 10 dtk (cooldown 120 dtk)",
 	"Envolta em chamas; no reconhecimento marca inimigos a até 100 m por 10 s (recarga de 120 s). Só no Clássico e no Ranqueado.": "Diselimuti api; saat pengintaian menandai musuh hingga 100 m selama 10 dtk (jeda 120 dtk). Hanya di mode Klasik dan Peringkat.",
-	"5 cidades": "5 kota"
+	"5 cidades": "5 kota",
+	"Moenda": "Penggilingan Tebu",
+	"148 m × 168 m": "148 m × 168 m",
+	"Armazém do Açúcar": "Gudang Gula",
+	"Garagem da Usina": "Garasi Pabrik",
+	"Praça da Caixa d'Água": "Alun-alun Menara Air",
+	"Colônia Velha": "Permukiman Lama",
+	"Colônia Nova": "Permukiman Baru",
+	"Pátio da Cana": "Halaman Tebu",
+	"Pátio do Ramal": "Halaman Rel",
+	"Largo Leste": "Lapangan Timur",
+	"Largo Oeste": "Lapangan Barat",
+	"Rua da Balança": "Jalan Timbangan",
+	"Rua do Engenho": "Jalan Penggilingan",
+	"Mapa fechado feito para o Contra Squad · bases protegidas longe uma da outra · três caminhos com muita cobertura · troca de lado a cada rodada · quem vencer 5 rodadas leva": "Peta tertutup khusus Contra Squad · markas terlindung yang saling berjauhan · tiga jalur dengan banyak perlindungan · tukar sisi tiap ronde · yang menang 5 ronde jadi juara",
+	"%s · sem bots": "%s · tanpa bot"
 }

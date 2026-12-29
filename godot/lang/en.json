@@ -2853,5 +2853,20 @@
 	"Temporária: fica %d dias no Inventário, em PET, e já vem equipada.": "Temporary: stays in your Inventory, under PET, for %d days, already equipped.",
 	"Envolta em chamas; no reconhecimento marca inimigos a até 100 m por 10 s (recarga de 120 s)": "Wrapped in flames; in recon it marks enemies up to 100 m away for 10 s (120 s cooldown)",
 	"Envolta em chamas; no reconhecimento marca inimigos a até 100 m por 10 s (recarga de 120 s). Só no Clássico e no Ranqueado.": "Wrapped in flames; in recon it marks enemies up to 100 m away for 10 s (120 s cooldown). Classic and Ranked only.",
-	"5 cidades": "5 cities"
+	"5 cidades": "5 cities",
+	"Moenda": "Sugar Mill",
+	"148 m × 168 m": "148 m × 168 m",
+	"Armazém do Açúcar": "Sugar Warehouse",
+	"Garagem da Usina": "Mill Garage",
+	"Praça da Caixa d'Água": "Water Tower Square",
+	"Colônia Velha": "Old Colony",
+	"Colônia Nova": "New Colony",
+	"Pátio da Cana": "Cane Yard",
+	"Pátio do Ramal": "Rail Spur Yard",
+	"Largo Leste": "East Square",
+	"Largo Oeste": "West Square",
+	"Rua da Balança": "Weighbridge Street",
+	"Rua do Engenho": "Mill Street",
+	"Mapa fechado feito para o Contra Squad · bases protegidas longe uma da outra · três caminhos com muita cobertura · troca de lado a cada rodada · quem vencer 5 rodadas leva": "Closed map made for Contra Squad · protected bases far from each other · three routes with lots of cover · sides switch every round · first to win 5 rounds takes it",
+	"%s · sem bots": "%s · no bots"
 }
