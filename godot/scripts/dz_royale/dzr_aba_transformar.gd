@@ -4,6 +4,7 @@
 extends Control
 
 const E := preload("res://scripts/dz_royale/dzr_estilo.gd")
+const TEMA = preload("res://scripts/ui_tema.gd")
 const DZR := preload("res://scripts/dz_royale/dzr.gd")
 const CFG := preload("res://scripts/dz_royale/dzr_config.gd")
 
@@ -34,7 +35,7 @@ func montar() -> void:
 	var gl := TextureRect.new()
 	gl.texture = E.tex_brilho()
 	gl.material = E.mat_soma()
-	gl.modulate = Color(E.ROXO, 0.5)
+	gl.modulate = Color(E.OURO, 0.32)              # brilho dourado atrás do cartão transformado
 	gl.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	gl.position = Vector2(W * 0.62 - 220, fh * 0.5 - 220)
 	gl.size = Vector2(440, 440)
@@ -77,7 +78,8 @@ func montar() -> void:
 	E.rotulo(p, "QUANTIDADE", Vector2(20, 14), 18, E.OURO_CLARO, true, lw - 40.0)
 	_menos = _botao_sinal(p, Vector2(20, 52), false, func(): _muda(qtd - 1))
 	var nb := E.painel(p, Vector2(104, 52), Vector2(lw - 208.0, 64), Color(E.VIOLETA, 0.6), 10, 0.0, Color(0.04, 0.03, 0.07, 1))
-	_n = E.rotulo_pronto(nb, "1", Vector2.ZERO, 34, Color.WHITE, true)
+	nb.add_theme_stylebox_override("panel", TEMA.caixa_campo("normal", {"margens": [0, 0]}))   # o campo do número
+	_n = E.rotulo_pronto(nb, "1", Vector2.ZERO, 34, E.TXT, true)
 	_n.size = nb.size
 	_n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_n.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -116,10 +118,10 @@ func _linha(pai: Control, rotulo: String, y: float, w: float, cor: Color) -> Lab
 func _botao_sinal(pai: Control, pos: Vector2, mais: bool, cb: Callable) -> Panel:
 	var b := E.botao(pai, pos, Vector2(70, 64), "", "escuro", cb, "toque")
 	var c := Vector2(35, 32)
-	var h := DZUI.panel(b, c - Vector2(14, 2.5), Vector2(28, 5), Color.WHITE, 2, Color(0, 0, 0, 0))
+	var h := DZUI.panel(b, c - Vector2(14, 2.5), Vector2(28, 5), E.TXT, 1, Color(0, 0, 0, 0))
 	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if mais:
-		var v := DZUI.panel(b, c - Vector2(2.5, 14), Vector2(5, 28), Color.WHITE, 2, Color(0, 0, 0, 0))
+		var v := DZUI.panel(b, c - Vector2(2.5, 14), Vector2(5, 28), E.TXT, 1, Color(0, 0, 0, 0))
 		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return b
 

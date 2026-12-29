@@ -4,6 +4,7 @@
 extends Control
 
 const E := preload("res://scripts/dz_royale/dzr_estilo.gd")
+const TEMA = preload("res://scripts/ui_tema.gd")
 const DZR := preload("res://scripts/dz_royale/dzr.gd")
 const CFG := preload("res://scripts/dz_royale/dzr_config.gd")
 const IT := preload("res://scripts/dz_royale/dzr_itens.gd")
@@ -48,7 +49,7 @@ func _cartao(pos: Vector2, tam: Vector2, img: String, nome: String, txt: String,
 	var gl := TextureRect.new()
 	gl.texture = E.tex_brilho()
 	gl.material = E.mat_soma()
-	gl.modulate = Color(E.ROXO, 0.4)
+	gl.modulate = Color(cor, 0.2)                  # brilho na cor do cartão (prata ou ouro)
 	gl.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	gl.position = Vector2(-70, -70)
 	gl.size = Vector2(320, 320)
@@ -60,7 +61,7 @@ func _cartao(pos: Vector2, tam: Vector2, img: String, nome: String, txt: String,
 	var w := tam.x - x - 14.0
 	var t := E.rotulo(p, nome, Vector2(x, 16), 17, cor, true, w)
 	t.size.y = 26
-	var n := E.rotulo_pronto(p, "0", Vector2(x, 44), 46, Color.WHITE, true)
+	var n := E.rotulo_pronto(p, "0", Vector2(x, 44), 46, E.TXT, true)
 	n.size = Vector2(w, 58)
 	E.bloco(p, txt, Vector2(x, 106), Vector2(w, 54), 14, E.CINZA, false, false)
 	return n
@@ -128,12 +129,7 @@ func _linha(e: Dictionary, ln: Array) -> Control:
 	var w := _lista.custom_minimum_size.x
 	var p := Panel.new()
 	p.custom_minimum_size = Vector2(w, 52)
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.07, 0.07, 0.1, 0.9)
-	sb.border_color = Color(1, 1, 1, 0.07)
-	sb.set_border_width_all(1)
-	sb.set_corner_radius_all(8)
-	p.add_theme_stylebox_override("panel", sb)
+	p.add_theme_stylebox_override("panel", TEMA.caixa_painel("escuro", {"chanfros": [8, 0, 8, 0], "margens": [0, 0]}))
 	p.mouse_filter = Control.MOUSE_FILTER_PASS
 	var d := E.rotulo_pronto(p, E.data_hora(int(e.get("q", 0))), Vector2(14, 0), 14, E.CINZA, false)
 	d.size = Vector2(150, 52)
@@ -153,7 +149,7 @@ func _linha(e: Dictionary, ln: Array) -> Control:
 		tipo.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		x -= 6.0
 		var s := ("+" if v > 0 else "\u2013") + str(absi(v))
-		var l := E.rotulo_pronto(p, s, Vector2.ZERO, 19, Color("57e389") if v > 0 else E.VERMELHO, false)
+		var l := E.rotulo_pronto(p, s, Vector2.ZERO, 19, TEMA.VERDE_CLARO.lightened(0.2) if v > 0 else TEMA.VERMELHO_CLARO, false)
 		var lw := DZUI.largura(l) + 4.0
 		x -= lw
 		l.position = Vector2(x, 0)
@@ -168,5 +164,5 @@ func _linha(e: Dictionary, ln: Array) -> Control:
 	var tw0 := maxf(x - 172.0 - 4.0, 120.0)
 	t.size = Vector2(tw0, 52)
 	t.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	DZUI.cabe(t, tw0, 0.65)
+	DZUI.cabe(t, tw0, 0.82)
 	return p

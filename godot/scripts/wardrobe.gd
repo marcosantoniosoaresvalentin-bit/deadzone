@@ -29,6 +29,8 @@ const Nuvem := preload("res://scripts/nuvem.gd")
 const Conteudo := preload("res://scripts/conteudo.gd")
 const CH := preload("res://scripts/chaveiros.gd")
 const MO := preload("res://scripts/mochila.gd")
+const TEMA = preload("res://scripts/ui_tema.gd")      # visual novo (grafite, verde militar, âmbar nas ações)
+const IU = preload("res://scripts/inv_ui.gd")         # peças comuns do inventário, armas e mochila
 const RED := Color(0.86, 0.12, 0.12)
 const INK := Color(0.035, 0.04, 0.05, 0.94)
 const LINE := Color(1, 1, 1, 0.1)
@@ -76,18 +78,24 @@ var show                       # showroom.gd (vitrine)
 var _drag := -1
 var _prev: Control = null      # nuvem grande no meio (o item escolhido ainda não foi baixado)
 var _prev_ids: Array = []
+var _ins := Vector4.ZERO       # recuos da área segura (entalhe da câmera): esquerda, cima, direita, baixo
+var _lw := LEFT_W              # fim da coluna das categorias (com o recuo da esquerda)
+var _left_sc: ScrollContainer  # a coluna das categorias rola quando a lista aberta não cabe na altura
 
 func _ready() -> void:
 	layer = 19
 	_vs = get_viewport().get_visible_rect().size
-	_px = maxf(_vs.x * 0.5, _vs.x - 760.0)
+	_ins = TEMA.recuos_seguros(self)
+	_lw = LEFT_W + _ins.x
+	_px = maxf(_vs.x * 0.5, _vs.x - 760.0 - _ins.z)
 	root = Control.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.theme = TEMA.tema()                    # letra, botões e barras de rolagem do visual novo
 	add_child(root)
 	show = load("res://scripts/showroom.gd").new()
 	root.add_child(show)
-	show.setup(_vs, LEFT_W, _px)
+	show.setup(_vs, _lw, _px)
 	show.ch.set_meta("chav", CH.equipados())   # provando mochila: os chaveiros pendurados aparecem nela
 	_backdrop()
 	_header()
@@ -98,150 +106,151 @@ func _ready() -> void:
 		lobby.set_process_input(false)          # o lobby não gira o personagem dele nem abre a roda
 	get_viewport().disable_3d = true            # o cenário do lobby não é desenhado por trás
 	show_cat(cat0)
-	root.modulate.a = 0.0
-	create_tween().tween_property(root, "modulate:a", 1.0, 0.18)
+	TEMA.entrar(self)                           # entra deslizando de leve e aparecendo
 
 # ---------------- fundo e topo ----------------
 func _backdrop() -> void:
 	# escurece os lados (o personagem fica no claro do meio)
-	for side in 2:
-		var tr := TextureRect.new()
-		var gt := GradientTexture2D.new()
-		var g := Gradient.new()
-		g.set_color(0, Color(0.02, 0.02, 0.03, 0.92))
-		g.set_color(1, Color(0.02, 0.02, 0.03, 0.0))
-		gt.gradient = g
-		gt.fill_from = Vector2(0, 0) if side == 0 else Vector2(1, 0)
-		gt.fill_to = Vector2(1, 0) if side == 0 else Vector2(0, 0)
-		tr.texture = gt
-		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var w := LEFT_W + 140.0 if side == 0 else _vs.x - _px + 160.0
-		tr.size = Vector2(w, _vs.y)
-		tr.position = Vector2(0 if side == 0 else _vs.x - w, 0)
-		root.add_child(tr)
-	# (sem as listras finas na diagonal por cima da tela: passavam em cima do personagem e das roupas)
-	# faixa de baixo (detalhe vermelho)
-	var bar := Polygon2D.new()
-	bar.polygon = PackedVector2Array([Vector2(0, _vs.y - 6), Vector2(_vs.x * 0.3, _vs.y - 6), Vector2(_vs.x * 0.3 + 6, _vs.y), Vector2(0, _vs.y)])
-	bar.color = RED
-	root.add_child(bar)
+	IU.degrade(root, Vector2.ZERO, Vector2(_lw + 150.0, _vs.y), true, 0.9)
+	var w := _vs.x - _px + 170.0
+	IU.degrade(root, Vector2(_vs.x - w, 0), Vector2(w, _vs.y), false, 0.92)
 
 func _header() -> void:
-	# nome do jogo (esquerda) e título com fechar (direita)
-	var top := Polygon2D.new()
-	top.polygon = PackedVector2Array([Vector2(0, 0), Vector2(LEFT_W + 120, 0), Vector2(LEFT_W + 80, 74), Vector2(0, 74)])
-	top.color = INK
-	root.add_child(top)
-	var red := Polygon2D.new()
-	red.polygon = PackedVector2Array([Vector2(LEFT_W + 120, 0), Vector2(LEFT_W + 132, 0), Vector2(LEFT_W + 92, 74), Vector2(LEFT_W + 80, 74)])
-	red.color = RED
-	root.add_child(red)
-	DZUI.logo(root, Vector2(18, 9), 56, 270)
-	var tw := 430.0
-	var tp := Polygon2D.new()
-	tp.polygon = PackedVector2Array([Vector2(_vs.x - tw, 0), Vector2(_vs.x, 0), Vector2(_vs.x, 74), Vector2(_vs.x - tw + 40, 74)])
-	tp.color = INK
-	root.add_child(tp)
-	var t := DZUI.label(root, "VESTUÁRIO", Vector2(_vs.x - tw + 70, 8), 46, Color.WHITE, true)
-	t.size = Vector2(260, 60)
-	var x := Panel.new()
-	x.position = Vector2(_vs.x - 86, 10)
-	x.size = Vector2(64, 54)
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(1, 1, 1, 0.06)
-	sb.skew = Vector2(0.18, 0)
-	sb.border_color = RED
-	sb.border_width_bottom = 3
-	x.add_theme_stylebox_override("panel", sb)
-	root.add_child(x)
-	DZUI.icon(x, "close", Vector2(18, 13), 28)
-	DZUI.hit(x, close, "fechar")
+	# o cabeçalho de todas as telas: voltar à esquerda (fecha o vestuário, como o X de antes) e o título
+	TEMA.cabecalho(root, "VESTUÁRIO", close)
 
 # ---------------- esquerda: categorias ----------------
 func _build_left() -> void:
+	var top := TEMA.ALT_CABECALHO
+	var lat := Panel.new()
+	lat.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lat.add_theme_stylebox_override("panel", TEMA.caixa_painel_lateral(SIDE_LEFT))
+	lat.position = Vector2(0, top)
+	lat.size = Vector2(_lw + 8.0, _vs.y - top)
+	root.add_child(lat)
+	_left_sc = ScrollContainer.new()
+	_left_sc.position = Vector2(_ins.x + 10.0, top + 12.0)
+	_left_sc.size = Vector2(_lw - _ins.x - 12.0, _vs.y - top - 24.0)
+	_left_sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	root.add_child(_left_sc)
 	_left = Control.new()
-	_left.position = Vector2(0, 96)
-	_left.size = Vector2(LEFT_W, _vs.y - 110)
-	root.add_child(_left)
+	_left.mouse_filter = Control.MOUSE_FILTER_PASS
+	_left_sc.add_child(_left)
 
 ## anim: a lista que acabou de abrir desce (cada linha aparece um pouco depois da de cima)
 func _draw_left(anim := false) -> void:
 	for c in _left.get_children():
 		c.queue_free()
-	var y := 0.0
-	var big := 60.0
-	var small := 46.0
-	var room := _left.size.y
+	var room := _left_sc.size.y
+	var big := 56.0
+	var small := 48.0
 	var cats := CATS.filter(func(C): return C[0] != "gest" or not EM.LIST.is_empty())   # sem emote: sem a aba
-	var need := cats.size() * (big + 6) + _subs(open_cat).size() * (small + 4)
-	if need > room:
-		var k := room / need
-		big *= k
-		small *= k
+	var n_sub := _subs(open_cat).size()
+	var vaos := cats.size() * 6.0 + n_sub * 4.0 - 6.0
+	if cats.size() * big + n_sub * small + vaos > room:
+		# aperta as linhas até o mínimo do toque; se nem assim couber (VEÍCULOS aberto numa tela baixa), a coluna rola
+		var k := (room - vaos) / (cats.size() * big + n_sub * small)
+		big = maxf(48.0, floorf(big * k))
+		small = maxf(48.0, floorf(small * k))
+	var need := cats.size() * big + n_sub * small + vaos
+	var rola := need > room + 0.5
+	var wl := _left_sc.size.x - (10.0 if rola else 0.0)
+	_left.custom_minimum_size = Vector2(wl, need)
+	var y := 0.0
+	var foco: Control = null
+	var ultimo: Control = null
 	for C in cats:
 		var c := String(C[0])
 		var subs: Array = C[3]
 		var aberta := c == open_cat and not subs.is_empty()
 		var tem := c == cat                    # a seção escolhida é desta categoria (ou é ela: GESTOS, PET)
-		# vermelho forte: lista aberta sem seção escolhida, ou GESTOS/PET escolhidos; vermelho escuro: tem a seção
-		_cat_row(Vector2(0, y), Vector2(LEFT_W - (0 if aberta or tem else 14), big), String(C[1]), String(C[2]),
+		# verde: lista aberta sem seção escolhida, ou GESTOS/PET escolhidos; faixa oliva: a seção escolhida é desta
+		var row := _cat_row(Vector2(0, y), Vector2(wl, big), String(C[1]), String(C[2]),
 			(aberta and not tem) or (tem and subs.is_empty()), tem and not subs.is_empty(), func(): show_cat(c))
-		y += big + 6
+		y += big + 6.0
 		if not aberta:
 			continue
+		foco = row
+		# o fio da sanfona liga as seções à categoria aberta
+		var guia := ColorRect.new()
+		guia.color = Color(TEMA.METAL, 0.3)
+		guia.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		guia.position = Vector2(9, y - 6.0)
+		guia.size = Vector2(2, subs.size() * (small + 4.0) - small * 0.5 + 2.0)
+		_left.add_child(guia)
 		for i in subs.size():
 			var S: Array = subs[i]
 			var s := String(S[0])
 			var nome := "BLUSAS" if s == "cima" and DZChar.mine() == "f" else String(S[1])   # as peças de cima dela são blusas
-			var p := _sub_row(Vector2(14, y), Vector2(LEFT_W - 28, small), nome, String(S[2]), tem and sub == s, func(): show_cat(s))
+			var tick := ColorRect.new()
+			tick.color = Color(TEMA.METAL, 0.3)
+			tick.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			tick.position = Vector2(9, y + small * 0.5 - 1.0)
+			tick.size = Vector2(10, 2)
+			_left.add_child(tick)
+			var p := _sub_row(Vector2(20, y), Vector2(wl - 20.0, small), nome, String(S[2]), tem and sub == s, func(): show_cat(s))
+			ultimo = p
 			if anim:
 				p.modulate.a = 0.0
 				p.position.y = y - 10.0
 				var tw := p.create_tween().set_parallel()
 				tw.tween_property(p, "modulate:a", 1.0, 0.14).set_delay(i * 0.03)
 				tw.tween_property(p, "position:y", y, 0.16).set_delay(i * 0.03).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-			y += small + 4
+			y += small + 4.0
+	if rola and foco != null and ultimo != null:
+		# a categoria aberta e as seções dela à vista (a coluna rola até elas)
+		var sc := _left_sc
+		var a: Control = ultimo
+		var b: Control = foco
+		(func():
+			if is_instance_valid(sc) and is_instance_valid(a) and is_instance_valid(b):
+				sc.ensure_control_visible(a)
+				sc.ensure_control_visible(b)).call_deferred()
 
-func _cat_row(pos: Vector2, size: Vector2, text: String, ic: String, lit: bool, dim: bool, cb: Callable) -> void:
-	var p := Panel.new()
-	p.position = pos
-	p.size = size
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = RED if lit else (Color(0.3, 0.05, 0.06, 0.9) if dim else INK)
-	sb.skew = Vector2(-0.12, 0)
-	sb.border_color = Color(1, 0.4, 0.35, 0.8) if lit else LINE
-	sb.border_width_right = 4 if lit else 1
-	sb.border_width_bottom = 1
-	sb.shadow_color = Color(0.9, 0.1, 0.1, 0.35) if lit else Color(0, 0, 0, 0)
-	sb.shadow_size = 10 if lit else 0
-	p.add_theme_stylebox_override("panel", sb)
-	_left.add_child(p)
-	var s := size.y * 0.55
-	DZUI.icon(p, ic, Vector2(22, (size.y - s) * 0.5), s)
-	var l := DZUI.label(p, text, Vector2(22 + s + 16, 0), int(clampf(size.y * 0.38, 15, 24)), Color.WHITE, true)
-	l.size = Vector2(size.x - s - 50, size.y)
-	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	DZUI.hit(p, cb, "aba")
+## categoria (aba vertical do tema): lit = escolhida (verde); dim = a seção escolhida é dela (faixa oliva, ícone aceso)
+func _cat_row(pos: Vector2, size: Vector2, text: String, ic: String, lit: bool, dim: bool, cb: Callable) -> Button:
+	var b := TEMA.aba(_left, text, cb, ic, true)
+	b.custom_minimum_size = size
+	b.position = pos
+	b.size = size
+	b.clip_text = true
+	b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	b.add_theme_font_size_override("font_size", 21 if size.y >= 52.0 else 19)
+	b.add_theme_constant_override("icon_max_width", 26)
+	TEMA.marcar_aba(b, lit)
+	if dim and not lit:
+		var nb := TEMA.caixa_aba("normal", true, {"faixa_lado": SIDE_LEFT, "faixa": 3.0, "cor_faixa": TEMA.OLIVA,
+			"cor_borda": Color(TEMA.VERDE_CLARO, 0.28)})
+		b.add_theme_stylebox_override("normal", nb)
+		b.add_theme_stylebox_override("hover", nb)
+		for k in ["font_color", "font_hover_color"]:
+			b.add_theme_color_override(k, TEMA.TEXTO)
+		for k in ["icon_normal_color", "icon_hover_color"]:
+			b.add_theme_color_override(k, TEMA.VERDE_CLARO)
+	IU._cabe_botao(b, size.x, 38.0)
+	return b
 
-func _sub_row(pos: Vector2, size: Vector2, text: String, ic: String, lit: bool, cb: Callable) -> Panel:
-	var p := Panel.new()
-	p.position = pos
-	p.size = size
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(1, 1, 1, 0.1) if lit else Color(0.03, 0.035, 0.045, 0.85)
-	sb.border_color = RED if lit else LINE
-	sb.border_width_left = 4
-	sb.border_width_bottom = 1
-	p.add_theme_stylebox_override("panel", sb)
-	_left.add_child(p)
-	var s := size.y * 0.5
-	DZUI.icon(p, ic, Vector2(18, (size.y - s) * 0.5), s, YEL if lit else Color(1, 1, 1, 0.85))
-	var l := DZUI.label(p, text, Vector2(18 + s + 12, 0), int(clampf(size.y * 0.36, 13, 19)), Color.WHITE if lit else Color(1, 1, 1, 0.8), false, true)
-	l.size = Vector2(size.x - s - 36, size.y)
-	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	DZUI.hit(p, cb, "aba")
-	return p
+## seção dentro da categoria aberta: menor, letra de corpo forte; a escolhida fica verde com a faixa clara
+func _sub_row(pos: Vector2, size: Vector2, text: String, ic: String, lit: bool, cb: Callable) -> Button:
+	var b := TEMA.aba(_left, text, cb, ic, true)
+	b.custom_minimum_size = size
+	b.position = pos
+	b.size = size
+	b.clip_text = true
+	b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	b.add_theme_font_override("font", TEMA.fonte_corpo(700, 1))
+	b.add_theme_font_size_override("font_size", 16)
+	b.add_theme_constant_override("icon_max_width", 22)
+	b.add_theme_constant_override("h_separation", 10)
+	TEMA.marcar_aba(b, lit)
+	if not lit:
+		var ex := {"cor_topo": Color(TEMA.GRAFITE_2, 0.84), "cor_base": Color(TEMA.GRAFITE, 0.84),
+			"cor_borda": Color(TEMA.METAL, 0.14), "cor_borda_base": Color(TEMA.METAL, 0.05), "chanfros": [0, 0, 8, 0]}
+		var nb := TEMA.caixa_aba("normal", true, ex)
+		b.add_theme_stylebox_override("normal", nb)
+		b.add_theme_stylebox_override("hover", nb if OS.has_feature("mobile") else TEMA.caixa_aba("hover", true, ex))
+	IU._cabe_botao(b, size.x, 32.0)
+	return b
 
 ## toque no menu da esquerda (ou abrir direto: lobby._inventory): id de uma categoria ou de uma seção.
 ## Categoria com seções só abre/fecha a lista embaixo; abrir outra fecha a que estava e, se a seção escolhida era de
@@ -313,40 +322,23 @@ func _subs(c: String) -> Array:
 
 # ---------------- direita: raridade, cartões e o botão ----------------
 func _build_right() -> void:
-	var w := _vs.x - _px - 22.0
+	var w := _vs.x - _px - 22.0 - _ins.z
+	var top := TEMA.ALT_CABECALHO + 12.0
 	var frame := Panel.new()
-	frame.position = Vector2(_px, 92)
-	frame.size = Vector2(w, _vs.y - 92 - 104)
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.03, 0.035, 0.045, 0.82)
-	sb.border_color = LINE
-	sb.set_border_width_all(1)
-	sb.border_width_top = 0
-	frame.add_theme_stylebox_override("panel", sb)
+	frame.position = Vector2(_px, top)
+	frame.size = Vector2(w, _vs.y - top - IU.ALT_ACOES - 24.0)
+	frame.add_theme_stylebox_override("panel", TEMA.caixa_painel("normal"))
 	root.add_child(frame)
 	_frame = frame
-	# abas de raridade (paralelogramos)
-	var tw := w / float(RAR_TABS.size())
-	for i in RAR_TABS.size():
-		var R: Array = RAR_TABS[i]
-		var t := Panel.new()
-		t.position = Vector2(i * tw + 4, 4)
-		t.size = Vector2(tw - 8, 46)
-		frame.add_child(t)
-		var lb := DZUI.label(t, String(R[1]), Vector2.ZERO, 21, Color.WHITE, true)
-		lb.size = t.size
-		lb.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		lb.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		var key: String = R[0]
-		DZUI.hit(t, func():
-			rar = key
-			_paint_rtabs()
-			_fill(), "aba")
-		_rtabs[key] = t
+	# filtro de raridade (a mesma peça das ARMAS)
+	_rtabs = IU.abas_raridade(frame, Vector2(12, 12), Vector2(w - 24, 46), RAR_TABS, func(key: String):
+		rar = key
+		_paint_rtabs()
+		_fill())
 	_paint_rtabs()
 	_scroll = ScrollContainer.new()
-	_scroll.position = Vector2(10, 60)
-	_scroll.size = Vector2(w - 20, frame.size.y - 70)
+	_scroll.position = Vector2(12, 70)
+	_scroll.size = Vector2(w - 24, frame.size.y - 82)
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	frame.add_child(_scroll)
 	_grid = GridContainer.new()
@@ -360,22 +352,12 @@ func _build_right() -> void:
 	_empty.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	frame.add_child(_empty)
 	_foot = Control.new()
-	_foot.position = Vector2(_px, _vs.y - 96)
-	_foot.size = Vector2(w, 84)
+	_foot.position = Vector2(_px, _vs.y - IU.ALT_ACOES - 12.0)
+	_foot.size = Vector2(w, IU.ALT_ACOES)
 	root.add_child(_foot)
 
 func _paint_rtabs() -> void:
-	for k in _rtabs:
-		var t: Panel = _rtabs[k]
-		var on: bool = k == rar
-		var col: Color = RAR[k][1] if RAR.has(k) else RED
-		var sb := StyleBoxFlat.new()
-		sb.bg_color = Color(col.r, col.g, col.b, 0.9) if on else Color(1, 1, 1, 0.04)
-		sb.skew = Vector2(0.2, 0)
-		sb.border_color = col if not on else Color(1, 1, 1, 0.6)
-		sb.border_width_bottom = 3
-		t.add_theme_stylebox_override("panel", sb)
-		(t.get_child(0) as Label).add_theme_color_override("font_color", Color.WHITE if on else Color(1, 1, 1, 0.7))
+	IU.pintar_raridade(_rtabs, rar)
 
 ## personagem da vitrine: as roupas são de um corpo só (a feminina não veste as do masculino e vice-versa)
 func _quem() -> String:
@@ -532,9 +514,19 @@ func _fill() -> void:
 		_foot_draw()
 		return
 	var L := items()
+	# o escolhido de saída (o mesmo de antes) já antes de desenhar: o cartão dele nasce marcado
+	if sel == "" and not L.is_empty():
+		for e in L:
+			if e.on:
+				sel = e.id
+				break
+		if (cat == "outros" or cat == "pet") and sel == "":
+			sel = L[0].id            # caixas, cartões e a águia tirada: já fica um escolhido (o ABRIR / USAR / EQUIPAR aparece direto)
 	var cw := (_scroll.size.x - 3 * 10.0 - 8.0) / 4.0
+	var novos := []
 	for e in L:
-		_card(e, Vector2(cw, cw * 1.12))
+		novos.append(IU.na_grade(_card(e, Vector2(cw, cw * 1.12)), _grid))
+	TEMA.entrar_lista(novos, 0.025, Vector2(0, 8), 0.25)      # os cartões aparecem em cascata
 	if L.is_empty():
 		var ic := "box"
 		for C in CATS:
@@ -543,18 +535,7 @@ func _fill() -> void:
 				for S in C[3]:
 					if S[0] == sub:
 						ic = String(S[2])
-		var s := 92.0
-		DZUI.icon(_empty, ic, Vector2((_empty.size.x - s) * 0.5, _empty.size.y * 0.5 - s), s, Color(1, 1, 1, 0.14))
-		var l := DZUI.label(_empty, "NENHUM ITEM", Vector2(0, _empty.size.y * 0.5 + 10), 30, Color(1, 1, 1, 0.3), true)
-		l.size = Vector2(_empty.size.x, 40)
-		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	if sel == "" and not L.is_empty():
-		for e in L:
-			if e.on:
-				sel = e.id
-				break
-		if (cat == "outros" or cat == "pet") and sel == "":
-			sel = L[0].id            # caixas, cartões e a águia tirada: já fica um escolhido (o ABRIR / USAR / EQUIPAR aparece direto)
+		IU.vazio(_empty, ic, "NENHUM ITEM")
 	_card_show()
 	if cat == "veic":
 		var e := _cur()
@@ -576,115 +557,36 @@ func _right_show(on: bool) -> void:
 			n.modulate.a = 0.0
 			n.create_tween().tween_property(n, "modulate:a", 1.0, 0.14)
 
-func _card(e: Dictionary, size: Vector2) -> void:
-	var col: Color = RAR[e.rar][1]
-	var c := Control.new()
-	c.custom_minimum_size = size
-	c.clip_contents = true
-	_grid.add_child(c)
-	# fundo: degradê da cor da raridade de baixo para cima
-	var bg := TextureRect.new()
-	var gt := GradientTexture2D.new()
-	var g := Gradient.new()
-	g.set_color(0, Color(0.06, 0.065, 0.08))
-	g.set_color(1, Color(col.r * 0.55, col.g * 0.55, col.b * 0.55))
-	gt.gradient = g
-	gt.fill_from = Vector2(0.5, 0.0)
-	gt.fill_to = Vector2(0.5, 1.0)
-	bg.texture = gt
-	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	bg.size = size
-	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	c.add_child(bg)
-	# brilho em losango atrás do item
-	var glow := DZUI.icon(c, "rarity", Vector2(size.x * 0.15, size.y * 0.1), size.x * 0.7, Color(col.r, col.g, col.b, 0.12))
-	glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var img := TextureRect.new()
-	img.texture = load(String(e.icon))
+func _card(e: Dictionary, size: Vector2) -> Button:
+	var c := TEMA.card(_grid, String(e.name), String(e.rar), load(String(e.icon)), func(): _pick(e), size)
 	if e.kind == "cartao":
-		img.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS    # a foto do cartão diminuída fica lisa
-	img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	img.position = Vector2(10, 10)
-	img.size = Vector2(size.x - 20, size.y - 48)
-	img.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	c.add_child(img)
-	# faixa de baixo: nome + barra da raridade
-	var band := ColorRect.new()
-	band.color = Color(0, 0, 0, 0.55)
-	band.position = Vector2(0, size.y - 34)
-	band.size = Vector2(size.x, 34)
-	band.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	c.add_child(band)
-	var nm := DZUI.label(c, String(e.name), Vector2(8, size.y - 32), 14, Color.WHITE, false, true)
-	nm.clip_text = true
-	nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	nm.size = Vector2(size.x - 16, 28)
-	nm.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	if e.kind == "pet" or e.kind == "pet_gesto":
-		DZUI.cabe(nm, nm.size.x, 0.75)                 # nome inteiro (Águia de Reconhecimento)
-	var rb := ColorRect.new()
-	rb.color = col
-	rb.position = Vector2(0, size.y - 4)
-	rb.size = Vector2(size.x, 4)
-	rb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	c.add_child(rb)
-	# borda: escolhido (amarelo grosso) ou a cor da raridade
-	var fr := Panel.new()
-	fr.size = size
-	fr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var sb := StyleBoxFlat.new()
-	sb.draw_center = false
+		(c.get_node("Img") as TextureRect).texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS    # a foto do cartão diminuída fica lisa
+	IU.nome_card(c)                     # nome inteiro (Águia de Reconhecimento): em duas linhas se precisar
+	# estado: escolhido (verde com as cantoneiras), equipado (selo com o visto), à venda (escuro, com cadeado e preço)
 	var picked: bool = sel == e.id
-	sb.border_color = YEL if picked else Color(col.r, col.g, col.b, 0.55)
-	sb.set_border_width_all(3 if picked else 1)
-	sb.shadow_color = Color(YEL.r, YEL.g, YEL.b, 0.35) if picked else Color(0, 0, 0, 0)
-	sb.shadow_size = 8 if picked else 0
-	fr.add_theme_stylebox_override("panel", sb)
-	c.add_child(fr)
+	var venda := e.has("venda")
+	TEMA.estado_card(c, "selecionado" if picked else ("equipado" if e.on else ("bloqueado" if venda else "normal")))
+	if picked and e.on:
+		IU.selo_equipado(c)
+	elif venda and not picked:
+		IU.sem_cadeado(c)               # o cadeado vai junto do preço
 	# temporária: quanto tempo falta, no canto de cima
 	if e.has("tmp"):
-		var tb := ColorRect.new()
-		tb.color = Color(0, 0, 0, 0.6)
-		tb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		c.add_child(tb)
-		DZUI.icon(tb, "clock", Vector2(4, 3), 16, YEL)
-		var tl := DZUI.label(tb, String(e.tmp), Vector2(24, 0), 14, YEL, true)
-		tb.size = Vector2(tl.get_minimum_size().x + 30, 22)
-		tb.position = Vector2(size.x - tb.size.x - 4, 4)
+		var tg := IU.etiqueta(c, "clock", String(e.tmp), TEMA.AMBAR_CLARO)
 		if e.has("left"):
-			TS.live(tl, e.left, Callable(), _tmp_done, tb, 30.0)
-	# à venda (pet que você não tem): cadeado e o preço em Moedas DZ, no canto de cima
-	if e.has("venda"):
-		var vb := ColorRect.new()
-		vb.color = Color(0, 0, 0, 0.62)
-		vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		c.add_child(vb)
-		DZUI.icon(vb, "lock", Vector2(4, 3), 16, YEL)
-		var vl := DZUI.label(vb, ("$ " + _mil(int(e.venda))) if bool(e.get("din", false)) else (_mil(int(e.venda)) + " DZ"), Vector2(24, 0), 14,
-			Color(0.45, 0.95, 0.45) if bool(e.get("din", false)) else YEL, true)
-		vb.size = Vector2(vl.get_minimum_size().x + 30, 22)
-		vb.position = Vector2(size.x - vb.size.x - 4, 4)
+			TS.live(tg.rotulo, e.left, Callable(), _tmp_done)
+	# à venda (pet que você não tem): cadeado e o preço em Moedas DZ (ou dinheiro), no canto de cima
+	if venda:
+		var din := bool(e.get("din", false))
+		IU.etiqueta(c, "lock", ("$ " + _mil(int(e.venda))) if din else (_mil(int(e.venda)) + " DZ"),
+			TEMA.VERDE_CLARO if din else TEMA.AMBAR_CLARO)
 	var eid := String(e.id)
 	# caixas: quantas tem, no canto de cima
 	if e.has("qty"):
-		var qb := ColorRect.new()
-		qb.color = Color(0, 0, 0, 0.62)
-		qb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		c.add_child(qb)
-		var ql := DZUI.label(qb, Game.t("x%d") % int(e.qty), Vector2(8, 1), 18, YEL, true)
-		qb.size = Vector2(ql.get_minimum_size().x + 16, 26)
-		qb.position = Vector2(size.x - qb.size.x - 4, 4)
-	# equipado: canto com a marca
-	if e.on:
-		var tri := Polygon2D.new()
-		tri.polygon = PackedVector2Array([Vector2(0, 0), Vector2(42, 0), Vector2(0, 42)])
-		tri.color = RED if cat != "gest" else YEL
-		c.add_child(tri)
-		DZUI.icon(c, "check", Vector2(3, 3), 18, Color.WHITE if cat != "gest" else Color(0.1, 0.08, 0.02))
-	DZUI.hit(c, func(): _pick(e))
+		IU.etiqueta(c, "", Game.t("x%d") % int(e.qty), TEMA.TEXTO)
 	# skin ainda não baixada: a nuvem no meio da foto (tocar nela baixa; no resto do cartão, prova como sempre)
-	Nuvem.no_cartao(c, Rect2(img.position, img.size), _baixa_ids(e), func(): _baixou_sel(eid), 52.0)
+	IU.nuvem_card(c, Rect2(Vector2(10, 10), Vector2(size.x - 20, size.y - 54)), _baixa_ids(e), func(): _baixou_sel(eid), 52.0)
+	return c
 
 ## o que um item do vestuário precisa ter baixado ([] = nada)
 func _baixa_ids(e: Dictionary) -> Array:
@@ -719,8 +621,8 @@ func _prev_nuvem(ids: Array) -> void:
 	if ids.is_empty() or not Nuvem.falta(ids):
 		return
 	var h := Control.new()
-	h.position = Vector2(LEFT_W + 12, 96)
-	h.size = Vector2(_px - LEFT_W - 24, _vs.y - 120)
+	h.position = Vector2(_lw + 12, 84)
+	h.size = Vector2(_px - _lw - 24, _vs.y - 108)
 	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(h)
 	_prev = h
@@ -794,31 +696,18 @@ func _foot_draw() -> void:
 		return
 	if e.is_empty():
 		return
-	var col: Color = RAR[e.rar][1]
-	var info := Panel.new()
-	info.size = Vector2(w - 300, 76)
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = INK
-	sb.border_color = col
-	sb.border_width_left = 5
-	info.add_theme_stylebox_override("panel", sb)
-	_foot.add_child(info)
-	DZUI.label(info, String(e.name), Vector2(16, 6), 24, Color.WHITE, true)
-	DZUI.icon(info, "rarity", Vector2(16, 46), 14, col)
-	DZUI.label(info, String(RAR[e.rar][0]), Vector2(36, 42), 15, col, false, true)
-	var d := DZUI.label(info, String(e.desc), Vector2(130, 42), 14, Color(1, 1, 1, 0.6))
-	d.clip_text = true
-	d.size = Vector2(info.size.x - 140, 24)
-	d.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	if e.kind == "pet_gesto" or e.kind == "pet":
-		# descrição inteira: até 3 linhas ao lado da raridade (letra um pouco menor só se precisar)
-		d.clip_text = false
-		d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		d.max_lines_visible = 3
-		d.add_theme_constant_override("line_spacing", -2)
-		d.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		d.position = Vector2(130, 34)
-		d.size = Vector2(info.size.x - 140, 40)
+	var col: Color = IU.cor(String(e.rar))
+	var pet: bool = e.kind == "pet_gesto" or e.kind == "pet"
+	# caixa de informação: nome e raridade em cima, a descrição embaixo, na largura toda
+	var info := IU.caixa_info(_foot, Vector2.ZERO, Vector2(w - IU.LARG_ACAO - 16.0, IU.ALT_ACOES), col)
+	IU.nome_raridade(info, String(e.name), String(e.rar), String(RAR[e.rar][0]), 2.0 if pet else 8.0, 23 if pet else 25)
+	var d := IU.desc(info, String(e.desc))
+	if pet:
+		# descrição inteira: até 3 linhas debaixo do nome (letra um pouco menor só se precisar, nunca menos de 13)
+		d.add_theme_constant_override("line_spacing", -4)
+		d.add_theme_font_size_override("font_size", TEMA.FS_LEGENDA)
+		d.position = Vector2(16, 33)
+		d.size = Vector2(info.size.x - 30, 45)
 		# número e unidade na mesma linha ("100 m", "10 s"): espaço que não quebra, depois da tradução
 		var rx_un := RegEx.create_from_string("(\\d) (m|s|km|м|с)(?=[\\s,.;:)]|$)")
 		d.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
@@ -827,32 +716,22 @@ func _foot_draw() -> void:
 			# temporária: o tempo que falta vem antes da descrição (conta ao vivo, lá embaixo); a letra é medida com ele junto
 			txt_pet = Game.t(String(e.get("tmp_txt", "Temporária: some em %s. "))) % TS.fmt(int((e.left as Callable).call())) + txt_pet
 		d.text = rx_un.sub(txt_pet, "$1\u00a0$2", true)
-		DZUI.cabe_bloco(d, 40, 0.72)
-		# a caixa cresceu com a letra grande (3 linhas de 14): volta para 40 de altura com a letra já menor,
-		# senão o bloco centraliza mais para baixo e a 3ª linha sai cortada pela borda do painel
-		d.size = Vector2(info.size.x - 140, 40)
-		if d.get_line_count() >= 3:
-			# 3 linhas (letra já no mínimo): entrelinha mais justa e o bloco no meio do espaço livre entre o nome
-			# e a borda de baixo do painel (centrado na raridade ele encostava no nome comprido)
-			d.add_theme_constant_override("line_spacing", -3)
-			d.position.y = 37
-			d.size = Vector2(info.size.x - 140, 37)
-	info.clip_contents = true
+		IU.bloco(d, 3, 45.0)          # até 3 linhas na altura livre debaixo do nome (sem passar da borda do painel)
 	if e.has("left"):
 		var desc := String(e.desc)
 		var tt := String(e.get("tmp_txt", "Temporária: some em %s. "))
 		# PET: número e unidade na mesma linha também no texto que conta ao vivo
 		var un: RegEx = RegEx.create_from_string("(\\d) (m|s|km|м|с)(?=[\\s,.;:)]|$)") if (e.kind == "pet_gesto" or e.kind == "pet") else null
-		d.add_theme_color_override("font_color", YEL)
+		d.add_theme_color_override("font_color", TEMA.AMBAR_CLARO)
 		TS.live(d, e.left, func(t: String) -> String:
 			var s: String = Game.t(tt) % t + Game.t(desc)
 			return un.sub(s, "$1\u00a0$2", true) if un != null else s)
 	if e.kind == "caixa":
 		var bk := String(e.box)
-		_big_btn(Vector2(w - 284, 0), Vector2(284, 76), "ABRIR", true, func(): _open_box(bk))
+		_big_btn(Vector2(w - IU.LARG_ACAO, 0), Vector2(IU.LARG_ACAO, IU.ALT_ACOES), "ABRIR", true, func(): _open_box(bk))
 		return
 	if e.kind == "cartao":
-		_big_btn(Vector2(w - 284, 0), Vector2(284, 76), "USAR CARTÃO", true, func(): _usar_cartao(e), "confirmar")
+		_big_btn(Vector2(w - IU.LARG_ACAO, 0), Vector2(IU.LARG_ACAO, IU.ALT_ACOES), "USAR CARTÃO", true, func(): _usar_cartao(e), "confirmar")
 		return
 	var on: bool = e.on
 	if e.kind == "pet_gesto":
@@ -860,11 +739,11 @@ func _foot_draw() -> void:
 		return
 	if e.kind == "pet":
 		if not bool(e.get("tem", false)):
-			_big_btn(Vector2(w - 284, 0), Vector2(284, 76), "COMPRAR", true, func(): _comprar_pet(e), "confirmar")
+			_big_btn(Vector2(w - IU.LARG_ACAO, 0), Vector2(IU.LARG_ACAO, IU.ALT_ACOES), "COMPRAR", true, func(): _comprar_pet(e), "confirmar")
 			return
 		# comprada: EQUIPAR / REMOVER (tirada ela não vai para a partida e some do saguão; equipar uma tira a outra)
 		var pid := String(e.id)
-		_big_btn(Vector2(w - 284, 0), Vector2(284, 76), "REMOVER" if on else "EQUIPAR", not on, func():
+		_big_btn(Vector2(w - IU.LARG_ACAO, 0), Vector2(IU.LARG_ACAO, IU.ALT_ACOES), "REMOVER" if on else "EQUIPAR", not on, func():
 			var PT = load("res://scripts/pets.gd")
 			PT.equipar(not on, pid)                # grava e manda o cartão novo para a equipe
 			if lobby and lobby.has_method("pet_changed"):
@@ -878,24 +757,24 @@ func _foot_draw() -> void:
 		return
 	# roupa de iniciante vestida: não tem como tirar (sem outra peça ela fica no corpo; troca vestindo outra)
 	if (e.kind == "veh" and on) or (on and Outfit.is_base(String(e.id))):
-		_big_btn(Vector2(w - 284, 0), Vector2(284, 76), "EQUIPADO", false, func(): pass)
+		_big_btn(Vector2(w - IU.LARG_ACAO, 0), Vector2(IU.LARG_ACAO, IU.ALT_ACOES), "EQUIPADO", false, func(): pass)
 		return
 	if e.kind == "entrada":
 		var eid := String(e.id)
-		_big_btn(Vector2(w - 284, 0), Vector2(284, 76), "REMOVER" if on else "EQUIPAR", not on, func():
+		_big_btn(Vector2(w - IU.LARG_ACAO, 0), Vector2(IU.LARG_ACAO, IU.ALT_ACOES), "REMOVER" if on else "EQUIPAR", not on, func():
 			ENT.equipar("" if on else eid)          # grava e manda o cartão novo para a equipe
 			_refresh_cards()
 			_foot_draw(), "fechar" if on else "confirmar")
 		return
 	if e.kind == "veh":
-		_big_btn(Vector2(w - 284, 0), Vector2(284, 76), "EQUIPAR", true, func():
+		_big_btn(Vector2(w - IU.LARG_ACAO, 0), Vector2(IU.LARG_ACAO, IU.ALT_ACOES), "EQUIPAR", true, func():
 			VS.set_equipped(String(e.vk), String(e.skin))
 			if lobby and lobby.has_method("veh_skins_changed"):
 				lobby.veh_skins_changed()
 			_refresh_cards()
 			_foot_draw(), "confirmar")
 		return
-	_big_btn(Vector2(w - 284, 0), Vector2(284, 76), "REMOVER" if on else "EQUIPAR", not on, func():
+	_big_btn(Vector2(w - IU.LARG_ACAO, 0), Vector2(IU.LARG_ACAO, IU.ALT_ACOES), "REMOVER" if on else "EQUIPAR", not on, func():
 		var slot: String = e.kind
 		# máscara de rosto inteiro e óculos não vão juntos (Outfit.set_equipped tira o outro): avisa o que saiu
 		var tirou := ""
@@ -915,21 +794,12 @@ func _foot_draw() -> void:
 ## ENTRADAS sem nenhuma: a dica e COMPRAR, que leva à LOJA > ENTRADAS
 func _foot_entr_vazio() -> void:
 	var w := _foot.size.x
-	var info := Panel.new()
-	info.size = Vector2(w - 300, 76)
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = INK
-	sb.border_color = YEL
-	sb.border_width_left = 5
-	info.add_theme_stylebox_override("panel", sb)
-	info.clip_contents = true
-	_foot.add_child(info)
-	var t := DZUI.label(info, "NENHUMA ENTRADA", Vector2(16, 6), 22, Color.WHITE, true)
-	t.size = Vector2(info.size.x - 24, 32)
-	var d := DZUI.label(info, "Compre entradas na LOJA > ENTRADAS.", Vector2(16, 42), 14, Color(1, 1, 1, 0.65))
-	d.size = Vector2(info.size.x - 24, 24)
-	DZUI.cabe(d, info.size.x - 30, 0.7)
-	_big_btn(Vector2(w - 284, 0), Vector2(284, 76), "COMPRAR", true, func():
+	var info := IU.caixa_info(_foot, Vector2.ZERO, Vector2(w - IU.LARG_ACAO - 16.0, IU.ALT_ACOES), TEMA.METAL)
+	var t := IU.rot(info, "NENHUMA ENTRADA", Vector2(16, 8), "titulo_secao", 24)
+	DZUI.cabe(t, info.size.x - 30, 0.72)
+	var d := IU.rot(info, "Compre entradas na LOJA > ENTRADAS.", Vector2(16, 46), "legenda", -1, TEMA.TEXTO_2)
+	DZUI.cabe(d, info.size.x - 30, 0.87)
+	_big_btn(Vector2(w - IU.LARG_ACAO, 0), Vector2(IU.LARG_ACAO, IU.ALT_ACOES), "COMPRAR", true, func():
 		if lobby and lobby.has_method("_shop"):
 			lobby._shop("entr"), "abrir")
 
@@ -949,40 +819,33 @@ func _ver_entrada(id: String) -> void:
 func _foot_chav(e: Dictionary) -> void:
 	var w := _foot.size.x
 	var tem := not CH.meus().is_empty()
-	var col: Color = RAR[e.rar][1] if not e.is_empty() else YEL
-	var info := Panel.new()
-	info.size = Vector2(w - 300, 76)
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = INK
-	sb.border_color = col
-	sb.border_width_left = 5
-	info.add_theme_stylebox_override("panel", sb)
-	info.clip_contents = true
-	_foot.add_child(info)
+	var col: Color = IU.cor(String(e.rar)) if not e.is_empty() else TEMA.METAL
+	var info := IU.caixa_info(_foot, Vector2.ZERO, Vector2(w - IU.LARG_ACAO - 16.0, IU.ALT_ACOES), col)
 	if e.is_empty():
-		var t := DZUI.label(info, "CHAVEIROS DA MOCHILA" if tem else "NENHUM CHAVEIRO", Vector2(16, 6), 22, Color.WHITE, true)
-		t.size = Vector2(info.size.x - 24, 32)
-		var d := DZUI.label(info, "Até 6 chaveiros: 2 em cada lateral e 2 no zíper da frente." if tem else "Compre chaveiros na LOJA > CHAVEIROS.", Vector2(16, 42), 14, Color(1, 1, 1, 0.65))
-		d.size = Vector2(info.size.x - 24, 24)
-		DZUI.cabe(d, info.size.x - 30, 0.7)
+		var t := IU.rot(info, "CHAVEIROS DA MOCHILA" if tem else "NENHUM CHAVEIRO", Vector2(16, 8), "titulo_secao", 24)
+		DZUI.cabe(t, info.size.x - 30, 0.72)
+		var d := IU.rot(info, "Até 6 chaveiros: 2 em cada lateral e 2 no zíper da frente." if tem else "Compre chaveiros na LOJA > CHAVEIROS.",
+			Vector2(16, 46), "legenda", -1, TEMA.TEXTO_2)
+		DZUI.cabe(d, info.size.x - 30, 0.87)
 	else:
-		DZUI.label(info, String(e.name), Vector2(16, 6), 24, Color.WHITE, true)
-		DZUI.icon(info, "rarity", Vector2(16, 46), 14, col)
-		var rl := DZUI.label(info, String(RAR[e.rar][0]), Vector2(36, 42), 15, col, false, true)
-		var x := 36.0 + rl.get_minimum_size().x + 18.0
+		IU.nome_raridade(info, String(e.name), String(e.rar), String(RAR[e.rar][0]))
 		var k := CH.equipados().find(String(e.id))
 		var txt := Game.t(String(e.desc))
 		if k >= 0:
 			txt = Game.t("NA MOCHILA") + " · " + Game.t(String(CH.LOCAIS[int(k / 2)][1])).to_upper() + " %d" % (k % 2 + 1)
-		var d := DZUI.label(info, txt, Vector2(x, 42), 14, YEL if k >= 0 else Color(1, 1, 1, 0.6), k >= 0)
-		d.clip_text = true
-		d.size = Vector2(info.size.x - x - 10, 24)
-		d.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		# pendurado: onde está, em verde (o estado de equipado); senão a descrição (em até 2 linhas)
+		if k >= 0:
+			var d := IU.rot(info, txt, Vector2(16, 46), "corpo_forte", 15, TEMA.VERDE_CLARO)
+			d.clip_text = true
+			d.size = Vector2(info.size.x - 30, 22)
+			d.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		else:
+			IU.desc(info, txt)
 	if tem:
 		var pre := String(e.get("id", ""))
-		_big_btn(Vector2(w - 284, 0), Vector2(284, 76), "EDITAR MOCHILA", true, func(): _editar(pre), "abrir")
+		_big_btn(Vector2(w - IU.LARG_ACAO, 0), Vector2(IU.LARG_ACAO, IU.ALT_ACOES), "EDITAR MOCHILA", true, func(): _editar(pre), "abrir")
 	else:
-		_big_btn(Vector2(w - 284, 0), Vector2(284, 76), "COMPRAR", true, func():
+		_big_btn(Vector2(w - IU.LARG_ACAO, 0), Vector2(IU.LARG_ACAO, IU.ALT_ACOES), "COMPRAR", true, func():
 			if lobby and lobby.has_method("_shop"):
 				lobby._shop("chav"), "abrir")
 	var bl: Label = (_foot.get_child(_foot.get_child_count() - 1) as Control).get_child(0)
@@ -1025,10 +888,10 @@ func _foot_pet_gesto(e: Dictionary, w: float) -> void:
 	var AGG = load("res://scripts/aguia_gestos.gd")
 	var gid := String(e.id)
 	if not bool(e.get("tem", false)):
-		_big_btn(Vector2(w - 284, 0), Vector2(284, 76), "COMPRAR", true, func(): _comprar_pet_gesto(e), "confirmar")
+		_big_btn(Vector2(w - IU.LARG_ACAO, 0), Vector2(IU.LARG_ACAO, IU.ALT_ACOES), "COMPRAR", true, func(): _comprar_pet_gesto(e), "confirmar")
 		return
 	var on: bool = e.on
-	_big_btn(Vector2(w - 284, 0), Vector2(284, 76), "REMOVER" if on else "EQUIPAR", not on, func():
+	_big_btn(Vector2(w - IU.LARG_ACAO, 0), Vector2(IU.LARG_ACAO, IU.ALT_ACOES), "REMOVER" if on else "EQUIPAR", not on, func():
 		if not on and AGG.roda().filter(func(x): return String(x) != "").size() >= AGG.SLOTS:
 			DZUI.som("negado")
 			Nuvem.aviso(self, Game.t("A roda da águia está cheia: remova um gesto antes."))
@@ -1175,58 +1038,41 @@ func _card_show() -> void:
 		_veh_show("cartao", String(e.ct))
 
 func _big_btn(pos: Vector2, size: Vector2, text: String, hot: bool, cb: Callable, som := "toque") -> void:
-	var b := Panel.new()
-	b.position = pos
-	b.size = size
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = RED if hot else Color(0.12, 0.13, 0.15, 0.95)
-	sb.skew = Vector2(0.22, 0)
-	sb.border_color = Color(1, 0.55, 0.5) if hot else Color(1, 1, 1, 0.3)
-	sb.border_width_top = 2
-	sb.border_width_bottom = 4
-	sb.shadow_color = Color(0.9, 0.1, 0.1, 0.4) if hot else Color(0, 0, 0, 0.3)
-	sb.shadow_size = 10
-	b.add_theme_stylebox_override("panel", sb)
-	_foot.add_child(b)
-	var l := DZUI.label(b, text, Vector2.ZERO, 34, Color.WHITE, true)
-	l.size = size
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	DZUI.hit(b, cb, som)
+	# o botão grande da barra de ações: âmbar na ação (EQUIPAR, COMPRAR, ABRIR...), grafite no REMOVER e, no
+	# EQUIPADO, o estado (verde, com o visto). O texto é o 1º filho do painel (o --equipar e o _foot_chav leem ele)
+	IU.botao_acao(_foot, pos, size, text, "principal" if hot else ("estado" if text == "EQUIPADO" else "secundario"), cb, som)
 
 ## os 8 lugares da roda de gestos: com um gesto escolhido, tocar num lugar põe ele ali
 func _wheel_slots(e: Dictionary) -> void:
 	var wh := EM.wheel()
 	var w := _foot.size.x
-	var s := minf(76.0, (w - 7 * 8.0) / 8.0)
+	var s := minf(IU.ALT_ACOES, (w - 7 * 8.0) / 8.0)
 	for i in EM.SLOTS:
 		var p := Panel.new()
-		p.position = Vector2(i * (s + 8), 0)
+		p.position = Vector2(i * (s + 8), (IU.ALT_ACOES - s) * 0.5)
 		p.size = Vector2(s, s)
+		p.pivot_offset = p.size * 0.5
 		var id := String(wh[i])
-		var sb := StyleBoxFlat.new()
-		sb.bg_color = INK
-		sb.border_color = YEL if (id != "" and id == sel) else (Color(1, 1, 1, 0.35) if id != "" else LINE)
-		sb.set_border_width_all(2)
-		sb.set_corner_radius_all(int(s * 0.5))
-		p.add_theme_stylebox_override("panel", sb)
+		# o gesto escolhido no lugar dele: verde, com as cantoneiras; lugar com gesto: metal; vazio: só o número
+		var est := "sel" if (id != "" and id == sel) else ("cheio" if id != "" else "vazio")
 		_foot.add_child(p)
 		if id != "":
 			var t := TextureRect.new()
 			t.texture = load(String(EM.LIST[id].icon))
 			t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			t.position = Vector2(8, 8)
-			t.size = Vector2(s - 16, s - 16)
+			t.position = Vector2(9, 9)
+			t.size = Vector2(s - 18, s - 18)
 			t.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			p.add_child(t)
 		else:
-			var n := DZUI.label(p, str(i + 1), Vector2.ZERO, 20, Color(1, 1, 1, 0.25), true)
+			var n := IU.rot(p, str(i + 1), Vector2.ZERO, "numero", 22, Color(TEMA.TEXTO_3, 0.8))
 			n.size = p.size
 			n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			n.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		var k := i
-		DZUI.hit(p, func(): _set_slot(k), "aba")
+		var h := IU.hit(p, func(): _set_slot(k), "aba")
+		TEMA.estados_hit(h, p, IU.caixa_quadro(est), IU.caixa_quadro(est + "_ap"))
 
 func _set_slot(i: int) -> void:
 	var wh := EM.wheel()
@@ -1354,7 +1200,7 @@ func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventScreenTouch or e is InputEventMouseButton:
 		if e is InputEventMouseButton and (e as InputEventMouseButton).button_index != MOUSE_BUTTON_LEFT:
 			return
-		var on: bool = e.pressed and e.position.x > LEFT_W and e.position.x < (_px if _frame.visible else _vs.x) and e.position.y > 80.0
+		var on: bool = e.pressed and e.position.x > _lw and e.position.x < (_px if _frame.visible else _vs.x) and e.position.y > TEMA.ALT_CABECALHO
 		var idx: int = e.index if e is InputEventScreenTouch else 0
 		if on:
 			_drag = idx

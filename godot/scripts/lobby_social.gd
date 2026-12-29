@@ -12,6 +12,8 @@ const Outfit := preload("res://scripts/outfit.gd")
 const RANKS := preload("res://scripts/ranks.gd")
 const AVISO := preload("res://scripts/convite_aviso.gd")
 const ENT := preload("res://scripts/entradas.gd")
+const TEMA = preload("res://scripts/ui_tema.gd")
+const PLACA_TAM := Vector2(304, 64)     # placa embaixo dos pés de cada parceiro
 ## parceiros atrás de mim (eu sempre na frente, no meio): 1 à esquerda, 2 à direita, 3 mais atrás à direita
 const SPOTS := [Vector3(-1.2, 0, -1.7), Vector3(1.4, 0, -1.7), Vector3(2.6, 0, -2.5)]
 const YEL := Color("ffc933")
@@ -236,75 +238,90 @@ func _sync_tags() -> void:
 		var rdl := tg.find_child("R", true, false) as Label
 		if id == soc.leader():
 			rdl.text = Game.t("DONO  ·  %s") % RANKS.title(int(c.get("lvl", 1)))
-			rdl.add_theme_color_override("font_color", YEL)
+			_pinta_placa(tg, "dono")
 		elif soc.is_ready(id):
 			rdl.text = Game.t("PRONTO  ·  %s") % RANKS.title(int(c.get("lvl", 1)))
-			rdl.add_theme_color_override("font_color", GREEN)
+			_pinta_placa(tg, "pronto")
 		else:
 			rdl.text = Game.t("AGUARDANDO  ·  %s") % RANKS.title(int(c.get("lvl", 1)))
-			rdl.add_theme_color_override("font_color", Color(0.78, 0.8, 0.82))
-		var sb2: StyleBoxFlat = tg.get_theme_stylebox("panel")
-		sb2.border_color = YEL if id == soc.leader() else Color(1, 1, 1, 0.5)
+			_pinta_placa(tg, "aguardando")
 		var add: Control = tg.find_child("A", true, false)
 		var fr: bool = soc.is_friend(id)
 		(add.find_child("I", true, false) as TextureRect).texture = load("res://assets/icons/%s.svg" % ("check" if fr or add.has_meta("sent") else "plus"))
 		add.modulate = Color(1, 1, 1, 0.45) if fr or add.has_meta("sent") else Color.WHITE
 
+## cor da placa pela situação na equipe: dono (metal claro), pronto (verde) ou aguardando (metal); a caixa vem do TEMA
+## (guardada: a mesma situação usa a mesma caixa)
+func _pinta_placa(tg: Control, estado: String) -> void:
+	var cor: Color = TEMA.METAL_CLARO if estado == "dono" else (TEMA.VERDE_CLARO if estado == "pronto" else TEMA.METAL)
+	tg.add_theme_stylebox_override("panel", TEMA.caixa_painel("elevado", {"chanfros": [10, 0, 10, 0], "margens": [0, 0],
+		"faixa_lado": SIDE_LEFT, "faixa": 3.0, "cor_faixa": cor, "cor_borda": Color(cor, 0.55) if estado != "aguardando"
+		else Color(TEMA.METAL, 0.4), "sombra": 8.0, "cor_sombra": Color(0, 0, 0, 0.4)}))
+	var rl := tg.find_child("R", true, false) as Label
+	if rl:
+		rl.add_theme_color_override("font_color", TEMA.TEXTO if estado == "dono" else (TEMA.VERDE_CLARO if estado == "pronto"
+			else TEMA.TEXTO_2))
+		rl.add_theme_font_size_override("font_size", 14)
+		DZUI.cabe(rl, PLACA_TAM.x - 72 - 62, 0.93)       # situação comprida (outras línguas): letra um pouco menor
+
 func _plate(id: String) -> Panel:
 	var p := Panel.new()
-	p.size = Vector2(250, 60)
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.03, 0.04, 0.055, 0.82)
-	sb.border_color = Color(1, 1, 1, 0.5)
-	sb.border_width_left = 4
-	sb.border_width_bottom = 1
-	sb.skew = Vector2(-0.12, 0)
-	sb.shadow_color = Color(0, 0, 0, 0.4)
-	sb.shadow_size = 8
-	p.add_theme_stylebox_override("panel", sb)
+	p.size = PLACA_TAM
 	layer.add_child(p)
-	var fr := DZUI.panel(p, Vector2(8, 5), Vector2(50, 50), Color(0.12, 0.15, 0.19), 3, Color(1, 1, 1, 0.35))
+	_pinta_placa(p, "aguardando")
+	var fr := Panel.new()
+	fr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fr.position = Vector2(9, 6)
+	fr.size = Vector2(52, 52)
+	fr.add_theme_stylebox_override("panel", TEMA.caixa_painel("escuro", {"chanfros": [0, 0, 0, 0], "margens": [0, 0],
+		"cor_borda": Color(TEMA.METAL_CLARO, 0.5), "cantoneira": 8.0, "cantoneira_larg": 2.0, "cantoneira_dist": 3.0,
+		"cor_cantoneira": TEMA.VERDE_CLARO, "cantoneiras": 5}))
+	p.add_child(fr)
 	var pic := TextureRect.new()
 	pic.name = "P"
 	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	pic.position = Vector2(2, 2)
-	pic.size = Vector2(46, 46)
+	pic.size = Vector2(48, 48)
 	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	fr.add_child(pic)
-	var nl := DZUI.label(p, "", Vector2(68, 4), 22, Color.WHITE, true)
+	var nl := TEMA.rotulo(p, "", "corpo_forte", TEMA.TEXTO)
 	nl.name = "N"
+	nl.add_theme_font_override("font", TEMA.fonte_corpo(800))
+	nl.add_theme_font_size_override("font_size", 19)
+	nl.position = Vector2(71, 6)
 	nl.clip_text = true
 	nl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	nl.size = Vector2(124, 30)
-	var rl := DZUI.label(p, "", Vector2(69, 34), 12, GREEN, false, true)
+	nl.size = Vector2(PLACA_TAM.x - 71 - 62, 28)
+	var rl := TEMA.rotulo(p, "", "legenda", TEMA.TEXTO_2)
 	rl.name = "R"
+	rl.add_theme_font_override("font", TEMA.fonte_corpo(700))
+	rl.add_theme_font_size_override("font_size", 14)
+	rl.position = Vector2(72, 35)
 	rl.clip_text = true
 	rl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	rl.size = Vector2(134, 18)
+	rl.size = Vector2(PLACA_TAM.x - 72 - 62, 20)
+	rl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	var hit := Control.new()
-	hit.size = Vector2(194, 60)
+	hit.size = Vector2(PLACA_TAM.x - 58, PLACA_TAM.y)
 	p.add_child(hit)
-	DZUI.hit(hit, func(): open_card(id, p), "abrir")
+	TEMA.animar_toque(DZUI.hit(hit, func(): open_card(id, p), "abrir"), p)
 	# + adicionar amigo
 	var a := Panel.new()
 	a.name = "A"
-	a.position = Vector2(200, 11)
-	a.size = Vector2(40, 38)
-	var asb := StyleBoxFlat.new()
-	asb.bg_color = Color(1, 1, 1, 0.08)
-	asb.border_color = Color(1, 1, 1, 0.3)
-	asb.set_border_width_all(1)
-	asb.set_corner_radius_all(4)
-	a.add_theme_stylebox_override("panel", asb)
+	a.position = Vector2(PLACA_TAM.x - 56, 8)
+	a.size = Vector2(48, 48)
+	a.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.add_child(a)
-	var ai := DZUI.icon(a, "plus", Vector2(9, 8), 22)
+	var ai := DZUI.icon(a, "plus", Vector2(13, 13), 22, TEMA.TEXTO)
 	ai.name = "I"
-	DZUI.hit(a, func():
+	var ah := DZUI.hit(a, func():
 		if not soc.is_friend(id) and not a.has_meta("sent"):
 			soc.add_friend(id)
 			a.set_meta("sent", true)
 			_sync_tags(), "confirmar")
+	TEMA.estados_hit(ah, a, TEMA.caixa_botao("icone", "normal", {"margens": [0, 0], "chanfros": [6, 0, 6, 0]}),
+		TEMA.caixa_botao("icone", "pressed", {"margens": [0, 0], "chanfros": [6, 0, 6, 0]}))
 	return p
 
 func _process(_dt: float) -> void:
@@ -394,16 +411,23 @@ func open_card(id: String, near: Control = null) -> void:
 	if near and is_instance_valid(near):
 		# em cima da placa do parceiro
 		at = Vector2(clampf(near.position.x + near.size.x * 0.5 - w * 0.5, 12, vp.x - w - 12), clampf(near.position.y - h - 12, 70, vp.y - h - 12))
-	var box := DZUI.panel(dim, at, Vector2(w, h), Color(0.05, 0.07, 0.09, 0.97), 6, Color(1, 0.79, 0.2, 0.7))
-	var bsb: StyleBoxFlat = box.get_theme_stylebox("panel")
-	bsb.border_width_top = 3
-	bsb.shadow_color = Color(0, 0, 0, 0.55)
-	bsb.shadow_size = 18
+	var box := Panel.new()
+	box.position = at
+	box.size = Vector2(w, h)
+	box.add_theme_stylebox_override("panel", TEMA.caixa_janela(false, {"margens": [0, 0]}))
+	dim.add_child(box)
 	box.scale = Vector2(0.92, 0.92)
 	box.pivot_offset = Vector2(w * 0.5, h)
-	box.create_tween().tween_property(box, "scale", Vector2.ONE, 0.12)
+	box.create_tween().tween_property(box, "scale", Vector2.ONE, 0.12).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	box.mouse_filter = Control.MOUSE_FILTER_STOP
-	var av := DZUI.panel(box, Vector2(20, 20), Vector2(76, 76), Color(0.13, 0.17, 0.22), 8, YEL)
+	var av := Panel.new()
+	av.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	av.position = Vector2(20, 20)
+	av.size = Vector2(76, 76)
+	av.add_theme_stylebox_override("panel", TEMA.caixa_painel("escuro", {"chanfros": [0, 0, 0, 0], "margens": [0, 0],
+		"cor_borda": Color(TEMA.METAL_CLARO, 0.55), "cantoneira": 10.0, "cantoneira_larg": 2.0, "cantoneira_dist": 3.0,
+		"cor_cantoneira": TEMA.VERDE_CLARO, "cantoneiras": 5}))
+	box.add_child(av)
 	var pic := TextureRect.new()                      # foto de perfil escolhida pelo jogador
 	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
@@ -420,20 +444,32 @@ func open_card(id: String, near: Control = null) -> void:
 	rk.size = Vector2(46, 46)
 	rk.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	av.add_child(rk)
-	DZUI.label(box, String(c.get("n", id)), Vector2(112, 18), 28, Color.WHITE, true)
-	DZUI.label(box, "ID " + id, Vector2(114, 58), 14, Color(0.7, 0.75, 0.8))
+	var nm := DZUI.label(box, String(c.get("n", id)), Vector2(112, 14), 28, TEMA.TEXTO, true)
+	nm.add_theme_font_override("font", TEMA.fonte_titulo())
+	nm.clip_text = true
+	nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	nm.size = Vector2(w - 112 - 66, 40)
+	var idl := DZUI.label(box, "ID " + id, Vector2(114, 54), TEMA.FS_LEGENDA, TEMA.TEXTO_2)
+	idl.add_theme_font_override("font", TEMA.fonte_corpo(500))
 	var on: bool = id == soc.me or bool(soc.online.get(id, false))
-	var st := DZUI.label(box, ("Dono da equipe  ·  " if id == soc.leader() and soc.in_team() else "") + ("Online" if on else "Offline"), Vector2(114, 78), 14, GREEN if on else Color(0.6, 0.6, 0.6))
+	var st := DZUI.label(box, ("Dono da equipe  ·  " if id == soc.leader() and soc.in_team() else "") + ("Online" if on else "Offline"), Vector2(114, 75), TEMA.FS_LEGENDA, TEMA.VERDE_CLARO if on else TEMA.TEXTO_2)
+	st.add_theme_font_override("font", TEMA.fonte_corpo(700))
 	st.size = Vector2(320, 20)
 	var bio := String(c.get("bio", ""))
 	if bio != "":
-		var bl := DZUI.label(box, "\"" + bio + "\"", Vector2(114, 96), 14, Color(1, 1, 1, 0.75))
+		var bl := DZUI.label(box, "\"" + bio + "\"", Vector2(114, 95), TEMA.FS_LEGENDA, TEMA.TEXTO_2)
+		bl.add_theme_font_override("font", TEMA.fonte_corpo(400))
 		bl.clip_text = true
 		bl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		bl.size = Vector2(w - 134, 18)
-	var x := DZUI.panel(box, Vector2(w - 54, 12), Vector2(42, 42), Color(1, 1, 1, 0.08), 21, Color(1, 1, 1, 0.2))
-	DZUI.icon(x, "close", Vector2(11, 11), 20)
-	DZUI.hit(x, close_card, "fechar")
+		bl.size = Vector2(w - 134, 20)
+	var x := Panel.new()
+	x.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	x.position = Vector2(w - 60, 12)
+	x.size = Vector2(48, 48)
+	box.add_child(x)
+	DZUI.icon(x, "close", Vector2(14, 14), 20, TEMA.TEXTO)
+	TEMA.estados_hit(DZUI.hit(x, close_card, "fechar"), x, TEMA.caixa_botao("icone", "normal", {"margens": [0, 0]}),
+		TEMA.caixa_botao("icone", "pressed", {"margens": [0, 0]}))
 	# números da conta
 	var kills := int(c.get("kills", 0))
 	var m := int(c.get("matches", 0))
@@ -442,17 +478,26 @@ func open_card(id: String, near: Control = null) -> void:
 	var stats := [["Patente", load("res://scripts/ranks.gd").title(int(c.get("lvl", 1)))], ["Partidas", str(m)], ["Vitórias", str(wins)],
 		["Abates", str(kills)], ["Abates/Morte", "%.2f" % (float(kills) / float(deaths))], ["Taxa de vitória", "%d%%" % (int(100.0 * wins / m) if m > 0 else 0)]]
 	for i in stats.size():
-		var cell := DZUI.panel(box, Vector2(20 + (i % 3) * 142, 116 + (i / 3) * 86), Vector2(134, 76), Color(1, 1, 1, 0.06), 8, Color(1, 1, 1, 0.1))
-		var v := DZUI.label(cell, stats[i][1], Vector2(10, 6 if i > 0 else 10), 26 if i > 0 else 21, Color.WHITE, true)
+		var cell := Panel.new()
+		cell.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cell.position = Vector2(20 + (i % 3) * 142, 120 + (i / 3) * 86)
+		cell.size = Vector2(134, 76)
+		cell.add_theme_stylebox_override("panel", TEMA.caixa_painel("escuro", {"chanfros": [8, 0, 8, 0], "margens": [0, 0],
+			"cor_borda": Color(TEMA.METAL, 0.28), "faixa_lado": SIDE_LEFT, "faixa": 2.0, "cor_faixa": Color(TEMA.OLIVA, 0.9)}))
+		box.add_child(cell)
+		var v := DZUI.label(cell, stats[i][1], Vector2(11, 6 if i > 0 else 10), 26 if i > 0 else 21, TEMA.TEXTO, true)
+		v.add_theme_font_override("font", TEMA.fonte_titulo())
 		v.clip_text = true
 		v.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		v.size = Vector2(118, 36)
 		if i == 0:                                   # nome da patente: diminui a letra até caber
 			var fs := 21
-			while fs > 12 and Game.font_title.get_string_size(String(stats[i][1]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > 116.0:
+			while fs > 12 and TEMA.fonte_titulo().get_string_size(String(stats[i][1]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > 116.0:
 				fs -= 1
 			v.add_theme_font_size_override("font_size", fs)
-		DZUI.label(cell, stats[i][0], Vector2(11, 46), 13, Color(0.72, 0.76, 0.8))
+		var sl := DZUI.label(cell, stats[i][0], Vector2(12, 46), 14, TEMA.TEXTO_2)
+		sl.add_theme_font_override("font", TEMA.fonte_corpo(600))
+		DZUI.cabe(sl, 116, 0.93)
 	# botões (só ícones)
 	var bx := 20.0
 	if id != soc.me and not soc.is_friend(id):
@@ -478,10 +523,18 @@ func open_card(id: String, near: Control = null) -> void:
 			soc.leave_team()
 			close_card(), "fechar")
 
+## botão redondo antigo do cartão, agora chanfrado do visual novo: adicionar amigo em verde, expulsar e sair da equipe
+## em vermelho, trocar foto e copiar ID neutros (a cor de antes diz qual é)
 func _cbtn(parent: Control, pos: Vector2, icon: String, col: Color, cb: Callable, som := "toque") -> void:
-	var b := DZUI.panel(parent, pos, Vector2(62, 62), col, 31, Color(1, 1, 1, 0.4))
-	DZUI.icon(b, icon, Vector2(13, 13), 36, Color("14110a") if col == YEL else Color.WHITE)
-	DZUI.hit(b, cb, som)
+	var tipo := "perigo" if col == RED else ("verde" if icon == "user_add" else "secundario")
+	var b := Panel.new()
+	b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.position = pos
+	b.size = Vector2(62, 62)
+	parent.add_child(b)
+	DZUI.icon(b, icon, Vector2(15, 15), 32, TEMA.VERMELHO_CLARO if tipo == "perigo" else TEMA.TEXTO)
+	TEMA.estados_hit(DZUI.hit(b, cb, som), b, TEMA.caixa_botao(tipo, "normal", {"margens": [0, 0]}),
+		TEMA.caixa_botao(tipo, "pressed", {"margens": [0, 0]}))
 
 func close_card() -> void:
 	if card_layer and is_instance_valid(card_layer):

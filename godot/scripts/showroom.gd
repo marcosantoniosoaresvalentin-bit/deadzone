@@ -172,10 +172,11 @@ func _world() -> void:
 	tm.rings = 64
 	_ring.mesh = tm
 	var rmat := StandardMaterial3D.new()
-	rmat.albedo_color = Color(0.9, 0.1, 0.1)
+	# anel aceso da plataforma: verde-claro (a cor do escolhido no visual novo do inventário e das armas)
+	rmat.albedo_color = Color(0.26, 0.29, 0.21)
 	rmat.emission_enabled = true
-	rmat.emission = Color(1.0, 0.12, 0.1)
-	rmat.emission_energy_multiplier = 2.0
+	rmat.emission = Color(0.66, 0.74, 0.44)
+	rmat.emission_energy_multiplier = 0.3
 	_ring.material_override = rmat
 	_ring.position.y = 0.06
 	vp.add_child(_ring)

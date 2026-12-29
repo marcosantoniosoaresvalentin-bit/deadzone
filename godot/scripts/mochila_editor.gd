@@ -11,6 +11,8 @@ const CAT = preload("res://scripts/chaveiros.gd")
 const ChavFis = preload("res://scripts/chav_fis.gd")
 const MO = preload("res://scripts/mochila.gd")
 const Outfit = preload("res://scripts/outfit.gd")
+const TEMA = preload("res://scripts/ui_tema.gd")      # visual novo (grafite, verde militar, âmbar nas ações)
+const IU = preload("res://scripts/inv_ui.gd")         # peças comuns do inventário, armas e mochila
 const RED := Color(0.86, 0.12, 0.12)
 const INK := Color(0.035, 0.04, 0.05, 0.94)
 const LINE := Color(1, 1, 1, 0.1)
@@ -72,31 +74,39 @@ var _n_meus := -1
 var _poll := 0.0
 var _closing := false
 var _cx := 0.0                     # meio do espaço livre entre os painéis (px)
+var _ins := Vector4.ZERO           # recuos da área segura (entalhe da câmera)
+var _pin_cx := {}                  # caixas dos marcadores (guardadas)
 
 func _ready() -> void:
 	layer = 21                                 # por cima do vestuário (19) e das janelas dele (20)
 	_vs = get_viewport().get_visible_rect().size
-	_cx = (LEFT_W + 18.0 + (_vs.x - RIGHT_W - 18.0)) * 0.5
+	_ins = TEMA.recuos_seguros(self)
+	_cx = (LEFT_W + 18.0 + _ins.x + (_vs.x - RIGHT_W - 18.0 - _ins.z)) * 0.5
 	_eq = CAT.equipados()
 	root = Control.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_STOP        # nada passa para o vestuário embaixo
+	root.theme = TEMA.tema()                             # letra, botões e barras de rolagem do visual novo
 	add_child(root)
 	_cena()
 	_mochila()
 	_moldura()
 	_header()
+	var top := TEMA.ALT_CABECALHO + 14.0
 	_left = Control.new()
-	_left.position = Vector2(18, 96)
-	_left.size = Vector2(LEFT_W, _vs.y - 200)
+	_left.position = Vector2(18 + _ins.x, top)
+	_left.size = Vector2(LEFT_W, _vs.y - top - IU.ALT_ACOES - 26.0)
+	_left.mouse_filter = Control.MOUSE_FILTER_PASS
 	root.add_child(_left)
 	_right = Control.new()
-	_right.position = Vector2(_vs.x - RIGHT_W - 18, 96)
-	_right.size = Vector2(RIGHT_W, _vs.y - 200)
+	_right.position = Vector2(_vs.x - RIGHT_W - 18 - _ins.z, top)
+	_right.size = Vector2(RIGHT_W, _vs.y - top - IU.ALT_ACOES - 26.0)
+	_right.mouse_filter = Control.MOUSE_FILTER_PASS
 	root.add_child(_right)
 	_foot = Control.new()
-	_foot.position = Vector2(LEFT_W + 40, _vs.y - 92)
-	_foot.size = Vector2(_vs.x - LEFT_W - 58, 80)
+	_foot.position = Vector2(LEFT_W + 40 + _ins.x, _vs.y - IU.ALT_ACOES - 12.0)
+	_foot.size = Vector2(_vs.x - LEFT_W - 58 - _ins.x - _ins.z, IU.ALT_ACOES)
+	_foot.mouse_filter = Control.MOUSE_FILTER_PASS
 	root.add_child(_foot)
 	_pins = Control.new()
 	_pins.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -113,8 +123,7 @@ func _ready() -> void:
 	_tgt = _alvo()
 	_dist = _distancia()
 	_camera()
-	root.modulate.a = 0.0
-	create_tween().tween_property(root, "modulate:a", 1.0, 0.18)
+	TEMA.entrar(self)                           # entra deslizando de leve e aparecendo
 
 # ---------------- cena 3D: fundo escuro de estúdio, luzes, plataforma e a mochila ----------------
 func _cena() -> void:
@@ -133,10 +142,10 @@ func _cena() -> void:
 	var env := Environment.new()
 	var sky := Sky.new()
 	var sm := ProceduralSkyMaterial.new()
-	sm.sky_top_color = Color(0.05, 0.06, 0.09)
-	sm.sky_horizon_color = Color(0.2, 0.15, 0.16)
-	sm.ground_horizon_color = Color(0.16, 0.12, 0.13)
-	sm.ground_bottom_color = Color(0.03, 0.03, 0.04)
+	sm.sky_top_color = Color(0.045, 0.055, 0.06)
+	sm.sky_horizon_color = Color(0.16, 0.175, 0.17)
+	sm.ground_horizon_color = Color(0.13, 0.14, 0.135)
+	sm.ground_bottom_color = Color(0.03, 0.035, 0.035)
 	sm.sun_angle_max = 1.0
 	sky.sky_material = sm
 	env.background_mode = Environment.BG_SKY
@@ -176,7 +185,7 @@ func _cena() -> void:
 	gm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	var gt := GradientTexture2D.new()
 	var g := Gradient.new()
-	g.set_color(0, Color(0.55, 0.16, 0.14, 0.55))
+	g.set_color(0, Color(0.36, 0.4, 0.26, 0.5))
 	g.set_color(1, Color(0, 0, 0, 0))
 	gt.gradient = g
 	gt.fill = GradientTexture2D.FILL_RADIAL
@@ -189,7 +198,7 @@ func _cena() -> void:
 	glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	glow.position = Vector3(0, 0.05, -1.6)
 	vp.add_child(glow)
-	# plataforma redonda escura com o anel vermelho aceso (como a vitrine do vestuário)
+	# plataforma redonda escura com o anel aceso (verde-claro, a cor do escolhido no visual novo)
 	_base = MeshInstance3D.new()
 	var cy := CylinderMesh.new()
 	cy.top_radius = 0.34
@@ -210,10 +219,10 @@ func _cena() -> void:
 	tm.rings = 64
 	_anel.mesh = tm
 	var rm := StandardMaterial3D.new()
-	rm.albedo_color = Color(0.9, 0.1, 0.1)
+	rm.albedo_color = Color(0.26, 0.29, 0.21)
 	rm.emission_enabled = true
-	rm.emission = Color(1.0, 0.12, 0.1)
-	rm.emission_energy_multiplier = 2.2
+	rm.emission = Color(0.66, 0.74, 0.44)
+	rm.emission_energy_multiplier = 0.3
 	_anel.material_override = rm
 	_anel.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	vp.add_child(_anel)
@@ -264,100 +273,53 @@ func _ids() -> Array:
 
 # ---------------- tela: escurecer os lados, topo, níveis ----------------
 func _moldura() -> void:
-	for side in 2:
-		var tr := TextureRect.new()
-		var gt := GradientTexture2D.new()
-		var g := Gradient.new()
-		g.set_color(0, Color(0.02, 0.02, 0.03, 0.9))
-		g.set_color(1, Color(0.02, 0.02, 0.03, 0.0))
-		gt.gradient = g
-		gt.fill_from = Vector2(0, 0) if side == 0 else Vector2(1, 0)
-		gt.fill_to = Vector2(1, 0) if side == 0 else Vector2(0, 0)
-		tr.texture = gt
-		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var w := LEFT_W + 120.0 if side == 0 else RIGHT_W + 140.0
-		tr.size = Vector2(w, _vs.y)
-		tr.position = Vector2(0 if side == 0 else _vs.x - w, 0)
-		root.add_child(tr)
-	var bar := Polygon2D.new()
-	bar.polygon = PackedVector2Array([Vector2(0, _vs.y - 6), Vector2(_vs.x * 0.3, _vs.y - 6), Vector2(_vs.x * 0.3 + 6, _vs.y), Vector2(0, _vs.y)])
-	bar.color = RED
-	root.add_child(bar)
+	# escurece os lados (as listas) e deixa a mochila no claro do meio
+	IU.degrade(root, Vector2.ZERO, Vector2(LEFT_W + 120.0 + _ins.x, _vs.y), true, 0.9)
+	var w := RIGHT_W + 140.0 + _ins.z
+	IU.degrade(root, Vector2(_vs.x - w, 0), Vector2(w, _vs.y), false, 0.9)
 
 func _header() -> void:
-	var tw := 470.0
-	var top := Polygon2D.new()
-	top.polygon = PackedVector2Array([Vector2(0, 0), Vector2(tw, 0), Vector2(tw - 40, 74), Vector2(0, 74)])
-	top.color = INK
-	root.add_child(top)
-	var red := Polygon2D.new()
-	red.polygon = PackedVector2Array([Vector2(tw, 0), Vector2(tw + 12, 0), Vector2(tw - 28, 74), Vector2(tw - 40, 74)])
-	red.color = RED
-	root.add_child(red)
-	# voltar (seta) + título
-	var bk := Panel.new()
-	bk.position = Vector2(14, 10)
-	bk.size = Vector2(64, 54)
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(1, 1, 1, 0.06)
-	sb.skew = Vector2(0.18, 0)
-	sb.border_color = RED
-	sb.border_width_bottom = 3
-	bk.add_theme_stylebox_override("panel", sb)
-	root.add_child(bk)
-	DZUI.icon(bk, "back", Vector2(16, 11), 32)
-	DZUI.hit(bk, fechar, "fechar")
-	DZUI.icon(root, "chaveiro", Vector2(94, 17), 40, YEL)
-	var t := DZUI.label(root, "EDITAR MOCHILA", Vector2(146, 8), 42, Color.WHITE, true)
-	t.size = Vector2(tw - 180, 60)
-	DZUI.cabe(t, tw - 190)
-	# loja (aba CHAVEIROS)
-	var lj := Panel.new()
-	lj.position = Vector2(_vs.x - 222, 12)
-	lj.size = Vector2(200, 50)
-	var ls := StyleBoxFlat.new()
-	ls.bg_color = Color(0.05, 0.05, 0.07, 0.92)
-	ls.skew = Vector2(0.18, 0)
-	ls.border_color = YEL
-	ls.border_width_bottom = 3
-	ls.border_width_top = 1
-	lj.add_theme_stylebox_override("panel", ls)
-	root.add_child(lj)
-	DZUI.icon(lj, "shop", Vector2(18, 11), 28, YEL)
-	var ll := DZUI.label(lj, "LOJA", Vector2(56, 0), 26, Color.WHITE, true)
-	ll.size = Vector2(136, 50)
-	ll.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	DZUI.hit(lj, _loja, "abrir")
+	# o cabeçalho de todas as telas: voltar (fecha o editor, como a seta de antes), o chaveiro e o título; à direita a
+	# LOJA (aba CHAVEIROS)
+	var cab := TEMA.cabecalho(root, "EDITAR MOCHILA", fechar)
+	var tl: Label = cab.titulo
+	var ic := TextureRect.new()
+	ic.texture = TEMA.icone_tex("chaveiro")
+	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	ic.custom_minimum_size = Vector2(34, 34)
+	ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	ic.modulate = TEMA.VERDE_CLARO
+	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tl.get_parent().add_child(ic)
+	tl.get_parent().move_child(ic, tl.get_index())
+	var lj := TEMA.botao(cab.direita, "LOJA", _loja, "secundario", "shop", "abrir")
+	lj.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	lj.custom_minimum_size = Vector2(150, TEMA.ALT_BOTAO_P)
+	lj.add_theme_color_override("icon_normal_color", TEMA.AMBAR_CLARO)
 
 ## NV1 / NV2 / NV3 em cima da mochila (a mesma skin nos três tamanhos)
 func _niveis() -> void:
-	var w := 74.0
-	var x0 := _cx - (w * 3 + 16) * 0.5
+	var w := 86.0
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 4)
+	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hb.position = Vector2(_cx - (w * 3 + 8) * 0.5, TEMA.ALT_CABECALHO + 14.0)
+	hb.size = Vector2(w * 3 + 8, TEMA.ALT_ABA)
+	root.add_child(hb)
 	for i in 3:
-		var p := Panel.new()
-		p.position = Vector2(x0 + i * (w + 8), 90)
-		p.size = Vector2(w, 40)
-		root.add_child(p)
-		var l := DZUI.label(p, (Game.t("Nv.%d") % (i + 1)).to_upper(), Vector2.ZERO, 20, Color.WHITE, true)
-		l.size = p.size
-		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		var n := i + 1
-		DZUI.hit(p, func(): _nivel(n), "aba")
-		_lv_btns.append(p)
+		var b := TEMA.aba(hb, (Game.t("Nv.%d") % (i + 1)).to_upper(), func(): _nivel(n))
+		b.custom_minimum_size = Vector2(w, TEMA.ALT_ABA)
+		b.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED       # já traduzido (Nv.1 > NV.1)
+		_lv_btns.append(b)
 	_pintar_niveis()
 
+## o nível da mochila na vitrine: a aba verde (as abas do tema)
 func _pintar_niveis() -> void:
 	for i in _lv_btns.size():
-		var on := i + 1 == lv
-		var sb := StyleBoxFlat.new()
-		sb.bg_color = RED if on else Color(0.04, 0.045, 0.06, 0.88)
-		sb.border_color = Color(1, 0.5, 0.45, 0.9) if on else LINE
-		sb.set_border_width_all(1)
-		sb.border_width_bottom = 3 if on else 1
-		sb.set_corner_radius_all(6)
-		(_lv_btns[i] as Panel).add_theme_stylebox_override("panel", sb)
+		TEMA.marcar_aba(_lv_btns[i] as Button, i + 1 == lv)
 
 func _nivel(n: int) -> void:
 	if n == lv:
@@ -371,8 +333,8 @@ func _nivel(n: int) -> void:
 func _draw_left() -> void:
 	for c in _left.get_children():
 		c.queue_free()
-	var hh := minf(150.0, (_left.size.y - 24.0) / 3.0)
-	var ts := minf(104.0, hh - 46.0)
+	var hh := minf(152.0, (_left.size.y - 24.0) / 3.0)
+	var ts := minf(100.0, hh - 52.0)
 	var ids := _ids()
 	for L in 3:
 		var y := L * (hh + 12.0)
@@ -380,33 +342,31 @@ func _draw_left() -> void:
 		var p := Panel.new()
 		p.position = Vector2(0, y)
 		p.size = Vector2(LEFT_W, hh)
-		var sb := StyleBoxFlat.new()
-		sb.bg_color = Color(0.3, 0.05, 0.06, 0.9) if lit else INK
-		sb.border_color = Color(1, 0.4, 0.35, 0.8) if lit else LINE
-		sb.set_border_width_all(1)
-		sb.border_width_left = 4
-		p.add_theme_stylebox_override("panel", sb)
+		# o local escolhido: faixa verde à esquerda (o escolhido do tema)
+		p.add_theme_stylebox_override("panel", TEMA.caixa_painel("normal", {"faixa_lado": SIDE_LEFT, "faixa": 4.0,
+			"cor_faixa": TEMA.VERDE_CLARO, "cor_borda": Color(TEMA.VERDE_CLARO, 0.5), "sombra": 0.0}) if lit
+			else TEMA.caixa_painel("normal", {"sombra": 0.0}))
 		_left.add_child(p)
 		var nome := Game.t(String(CAT.LOCAIS[L][1])).to_upper()
-		var l := DZUI.label(p, nome, Vector2(16, 6), 19, Color.WHITE, true)
+		var l := IU.rot(p, nome, Vector2(16, 8), "titulo_secao", 20, TEMA.TEXTO if lit else TEMA.TEXTO_2)
 		l.size = Vector2(LEFT_W - 90, 30)
 		DZUI.cabe(l, LEFT_W - 96)
 		var n := 0
 		for kk in CAT.LOCAIS[L][2]:
 			if String(ids[int(kk)]) != "":
 				n += 1
-		var cnt := DZUI.label(p, "%d/2" % n, Vector2(LEFT_W - 64, 8), 17, YEL if n > 0 else Color(1, 1, 1, 0.4), false, true)
+		var cnt := IU.rot(p, "%d/2" % n, Vector2(LEFT_W - 66, 10), "numero", 17, TEMA.VERDE_CLARO if n > 0 else TEMA.TEXTO_3)
 		cnt.size = Vector2(50, 26)
 		cnt.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		var lb := Control.new()
 		lb.position = Vector2.ZERO
-		lb.size = Vector2(LEFT_W, 40)
+		lb.size = Vector2(LEFT_W, 44)
 		p.add_child(lb)
 		var loc := L
-		DZUI.hit(lb, func(): _local(loc), "aba")
+		IU.hit(lb, func(): _local(loc), "aba")
 		for j in 2:
 			var k := int(CAT.LOCAIS[L][2][j])
-			_lugar_tile(p, Vector2(16 + j * (ts + 16), 40), ts, k, String(ids[k]))
+			_lugar_tile(p, Vector2(16 + j * (ts + 20), 46), ts, k, String(ids[k]))
 
 ## um lugar: o ícone do chaveiro (ou +), o número e o X para tirar
 func _lugar_tile(parent: Control, pos: Vector2, s: float, k: int, id: String) -> void:
@@ -415,19 +375,14 @@ func _lugar_tile(parent: Control, pos: Vector2, s: float, k: int, id: String) ->
 	var t := Panel.new()
 	t.position = pos
 	t.size = Vector2(s, s)
-	var sb := StyleBoxFlat.new()
-	var col: Color = RAR[String(CAT.info(id).get("rar", "comum"))][1] if id != "" else Color(1, 1, 1, 0.3)
-	sb.bg_color = Color(col.r * 0.22, col.g * 0.22, col.b * 0.22, 0.95) if id != "" else Color(0.06, 0.065, 0.08, 0.9)
-	sb.border_color = YEL if on else (Color(col.r, col.g, col.b, 0.7) if id != "" else Color(1, 1, 1, 0.16))
-	sb.set_border_width_all(3 if on else 1)
-	sb.set_corner_radius_all(8)
-	if on:
-		sb.shadow_color = Color(YEL.r, YEL.g, YEL.b, 0.35)
-		sb.shadow_size = 8
-	t.add_theme_stylebox_override("panel", sb)
+	t.pivot_offset = t.size * 0.5
+	var rar := String(CAT.info(id).get("rar", "comum")) if id != "" else ""
+	# escolhido: verde com as cantoneiras; com chaveiro: a caixa do cartão na cor da raridade; vazio: apagado
+	var nrm: StyleBox = IU.caixa_quadro("sel") if on else (TEMA.caixa_card("normal", rar, {"chanfros": [10, 0, 10, 0]}) if id != "" else IU.caixa_quadro("vazio"))
+	t.add_theme_stylebox_override("panel", nrm)
 	parent.add_child(t)
 	if id == "":
-		DZUI.icon(t, "plus", Vector2(s * 0.32, s * 0.32), s * 0.36, Color(1, 1, 1, 0.45 if not on else 0.9))
+		DZUI.icon(t, "plus", Vector2(s * 0.32, s * 0.32), s * 0.36, Color(TEMA.VERDE_CLARO, 0.95) if on else Color(TEMA.TEXTO_2, 0.55))
 	else:
 		var img := TextureRect.new()
 		var ic := CAT.icone(id)
@@ -435,28 +390,29 @@ func _lugar_tile(parent: Control, pos: Vector2, s: float, k: int, id: String) ->
 			img.texture = load(ic)
 		img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		img.position = Vector2(6, 6)
-		img.size = Vector2(s - 12, s - 12)
+		img.position = Vector2(8, 8)
+		img.size = Vector2(s - 16, s - 16)
 		img.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		img.modulate.a = 0.6 if prev else 1.0
 		t.add_child(img)
-	var nl := DZUI.label(t, str(k % 2 + 1), Vector2(7, s - 26), 16, Color(1, 1, 1, 0.75), false, true)
-	nl.size = Vector2(20, 22)
+	var nl := IU.rot(t, str(k % 2 + 1), Vector2(8, s - 27), "numero", 16, TEMA.VERDE_CLARO if on else TEMA.TEXTO_2)
+	nl.size = Vector2(22, 22)
 	var kk := k
-	DZUI.hit(t, func(): _lugar(kk), "toque")
+	var h := IU.hit(t, func(): _lugar(kk), "toque")
+	TEMA.animar_toque(h, t)
 	if id != "" and not prev:
+		# o X de tirar: no canto, do tamanho do dedo
 		var x := Panel.new()
-		x.position = Vector2(s - 30, -6)
-		x.size = Vector2(36, 36)
-		var xs := StyleBoxFlat.new()
-		xs.bg_color = Color(0.1, 0.1, 0.12, 0.96)
-		xs.border_color = Color(1, 0.45, 0.4, 0.9)
-		xs.set_border_width_all(2)
-		xs.set_corner_radius_all(18)
-		x.add_theme_stylebox_override("panel", xs)
+		x.position = Vector2(s - 32, -12)
+		x.size = Vector2(44, 44)
+		x.pivot_offset = x.size * 0.5
+		x.add_theme_stylebox_override("panel", TEMA.caixa({"cor_topo": Color(TEMA.CHUMBO, 0.97), "cor_base": Color(TEMA.GRAFITE_2, 0.97),
+			"borda": 1.5, "cor_borda": Color(TEMA.VERMELHO_CLARO, 0.9), "cor_borda_base": Color(TEMA.VERMELHO, 0.7), "filete": 0.0,
+			"chanfros": [8, 8, 8, 8], "recuo": Vector2(4, 4), "sombra": 6.0, "cor_sombra": Color(0, 0, 0, 0.45)}))
 		t.add_child(x)
-		DZUI.icon(x, "close", Vector2(9, 9), 18)
-		DZUI.hit(x, func(): _tirar(kk), "fechar")
+		DZUI.icon(x, "close", Vector2(13, 13), 18, TEMA.TEXTO)
+		var hx := IU.hit(x, func(): _tirar(kk), "fechar")
+		TEMA.animar_toque(hx, x)
 
 # ---------------- direita: os chaveiros do jogador ----------------
 func _draw_right() -> void:
@@ -464,37 +420,27 @@ func _draw_right() -> void:
 		c.queue_free()
 	var meus := CAT.meus()
 	_n_meus = meus.size()
-	var hd := DZUI.label(_right, Game.t("MEUS CHAVEIROS") + "  (%d)" % meus.size(), Vector2(4, 0), 24, Color.WHITE, true)
+	var hd := IU.rot(_right, Game.t("MEUS CHAVEIROS") + "  (%d)" % meus.size(), Vector2(4, 0), "titulo_secao", 24)
 	hd.size = Vector2(RIGHT_W - 8, 36)
+	DZUI.cabe(hd, RIGHT_W - 8.0)
 	var ln := ColorRect.new()
-	ln.color = Color(RED.r, RED.g, RED.b, 0.8)
+	ln.color = Color(TEMA.METAL, 0.35)
 	ln.position = Vector2(4, 38)
-	ln.size = Vector2(RIGHT_W - 8, 2)
+	ln.size = Vector2(RIGHT_W - 8, 1)
 	ln.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_right.add_child(ln)
 	if meus.is_empty():
-		var p := DZUI.panel(_right, Vector2(0, 52), Vector2(RIGHT_W, _right.size.y - 52), Color(0.03, 0.035, 0.045, 0.85), 10, LINE)
-		DZUI.icon(p, "chaveiro", Vector2((RIGHT_W - 84) * 0.5, 40), 84, Color(1, 1, 1, 0.2))
-		var l := DZUI.label(p, "VOCÊ AINDA NÃO TEM CHAVEIROS", Vector2(16, 140), 22, Color(1, 1, 1, 0.75), true)
+		var p := TEMA.painel(_right, Vector2(0, 52), Vector2(RIGHT_W, _right.size.y - 52), "escuro")
+		DZUI.icon(p, "chaveiro", Vector2((RIGHT_W - 84) * 0.5, 40), 84, Color(TEMA.METAL, 0.34))
+		var l := IU.rot(p, "", Vector2(16, 140), "titulo_secao", 22, TEMA.TEXTO_2)
 		l.size = Vector2(RIGHT_W - 32, 70)
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		var b := Panel.new()
-		b.position = Vector2(40, 236)
-		b.size = Vector2(RIGHT_W - 80, 62)
-		var sb := StyleBoxFlat.new()
-		sb.bg_color = RED
-		sb.skew = Vector2(0.18, 0)
-		sb.border_color = Color(1, 0.55, 0.5)
-		sb.border_width_bottom = 4
-		b.add_theme_stylebox_override("panel", sb)
-		p.add_child(b)
-		var bl := DZUI.label(b, "IR PARA A LOJA", Vector2.ZERO, 26, Color.WHITE, true)
-		bl.size = b.size
-		bl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		bl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		DZUI.cabe(bl, b.size.x - 20)
-		DZUI.hit(b, _loja, "abrir")
+		l.text = "VOCÊ AINDA NÃO TEM CHAVEIROS"
+		DZUI.cabe_bloco(l, 70, 0.8)
+		# a ação: âmbar (a mesma LOJA do canto de cima)
+		var b := IU.botao_acao(p, Vector2(32, 230), Vector2(RIGHT_W - 64, 66), "IR PARA A LOJA", "principal", _loja, "abrir")
+		(b.get_child(0) as Label).add_theme_font_size_override("font_size", mini(28, (b.get_child(0) as Label).get_theme_font_size("font_size")))
 		return
 	meus.sort_custom(func(a, b):
 		var ra := ORDEM.find(String(CAT.info(a).get("rar", "comum")))
@@ -512,57 +458,20 @@ func _draw_right() -> void:
 	sc.add_child(gr)
 	var cw := floorf((RIGHT_W - 2 * 8.0 - 10.0) / 3.0)
 	for id in meus:
-		_card(gr, String(id), Vector2(cw, cw * 1.16))
+		_card(gr, String(id), Vector2(cw, cw * 1.18))
 
 func _card(parent: Control, id: String, sz: Vector2) -> void:
 	var it := CAT.info(id)
-	var col: Color = RAR[String(it.get("rar", "comum"))][1]
 	var on := id == _sel
 	var onde := _eq.find(id)
-	var c := Panel.new()
-	c.custom_minimum_size = sz
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.05, 0.055, 0.07, 0.95).lerp(Color(col.r, col.g, col.b, 0.95), 0.16)
-	sb.border_color = YEL if on else Color(col.r, col.g, col.b, 0.55)
-	sb.set_border_width_all(3 if on else 1)
-	sb.set_corner_radius_all(8)
-	c.add_theme_stylebox_override("panel", sb)
-	c.clip_contents = true
-	parent.add_child(c)
-	var img := TextureRect.new()
 	var ic := CAT.icone(id)
-	if ResourceLoader.exists(ic):
-		img.texture = load(ic)
-	img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	img.position = Vector2(8, 6)
-	img.size = Vector2(sz.x - 16, sz.y - 40)
-	img.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	c.add_child(img)
-	var band := ColorRect.new()
-	band.color = Color(0, 0, 0, 0.5)
-	band.position = Vector2(0, sz.y - 32)
-	band.size = Vector2(sz.x, 32)
-	band.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	c.add_child(band)
-	var nm := DZUI.label(c, String(it.name), Vector2(6, sz.y - 31), 13, Color.WHITE, false, true)
-	nm.size = Vector2(sz.x - 12, 28)
-	nm.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	nm.clip_text = true
-	nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	DZUI.cabe(nm, sz.x - 12, 0.7)
-	var rb := ColorRect.new()
-	rb.color = col
-	rb.position = Vector2(0, sz.y - 3)
-	rb.size = Vector2(sz.x, 3)
-	rb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	c.add_child(rb)
+	var c := TEMA.card(parent, String(it.name), String(it.get("rar", "comum")), load(ic) if ResourceLoader.exists(ic) else null,
+		func(): _escolher(id), sz, "toque")
+	IU.nome_card(c)
+	TEMA.estado_card(c, "selecionado" if on else "normal")
 	if onde >= 0:
-		# já pendurado: o lugar onde está
-		var et := DZUI.panel(c, Vector2(4, 4), Vector2(10, 22), Color(0.05, 0.3, 0.1, 0.92), 5, Color(0.5, 1, 0.55, 0.6))
-		var el := DZUI.label(et, _curto(onde), Vector2(6, 1), 12, Color(0.75, 1, 0.8), false, true)
-		et.size.x = el.get_minimum_size().x + 12
-	DZUI.hit(c, func(): _escolher(id), "toque")
+		# já pendurado: o lugar onde está (verde, a cor do equipado)
+		IU.etiqueta(c, "pin", _curto(onde), TEMA.VERDE_CLARO)
 
 ## "ESQ 1", "DIR 2", "FRENTE 1"...
 func _curto(k: int) -> String:
@@ -575,82 +484,57 @@ func _draw_foot() -> void:
 	for c in _foot.get_children():
 		c.queue_free()
 	var w := _foot.size.x
-	var info := Panel.new()
-	info.size = Vector2(w - 300, 76)
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = INK
-	var col := YEL
+	var col := TEMA.METAL
 	if _sel != "":
-		col = RAR[String(CAT.info(_sel).get("rar", "comum"))][1]
-	sb.border_color = col
-	sb.border_width_left = 5
-	info.add_theme_stylebox_override("panel", sb)
-	info.clip_contents = true
-	_foot.add_child(info)
+		col = IU.cor(String(CAT.info(_sel).get("rar", "comum")))
+	var info := IU.caixa_info(_foot, Vector2.ZERO, Vector2(w - IU.LARG_ACAO - 16.0, IU.ALT_ACOES), col)
 	if _k < 0 or _sel == "":
 		var dica := "Toque num lugar da mochila e escolha o chaveiro." if _k < 0 else "Escolha um chaveiro para este lugar."
 		if _k >= 0:
-			var ln := DZUI.label(info, Game.t(String(CAT.LOCAIS[int(_k / 2)][1])).to_upper() + " · %d" % (_k % 2 + 1), Vector2(16, 6), 22, YEL, true)
+			var ln := IU.rot(info, Game.t(String(CAT.LOCAIS[int(_k / 2)][1])).to_upper() + " · %d" % (_k % 2 + 1), Vector2(16, 8), "titulo_secao", 22, TEMA.VERDE_CLARO)
 			ln.size = Vector2(info.size.x - 24, 32)
-		var d := DZUI.label(info, dica, Vector2(16, 40 if _k >= 0 else 22), 17 if _k >= 0 else 20, Color(1, 1, 1, 0.75))
-		d.size = Vector2(info.size.x - 24, 30)
+		var d := IU.rot(info, dica, Vector2(16, 44 if _k >= 0 else 0), "corpo_medio", 17 if _k >= 0 else 19, TEMA.TEXTO_2 if _k >= 0 else TEMA.TEXTO)
+		d.size = Vector2(info.size.x - 24, 30 if _k >= 0 else IU.ALT_ACOES)
+		if _k < 0:
+			d.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		DZUI.cabe(d, info.size.x - 30, 0.7)
 		if _k >= 0 and String(_eq[_k]) != "":
-			_btn(Vector2(w - 284, 0), Vector2(284, 76), "REMOVER", false, func(): _tirar(_k), "fechar")
+			_btn(Vector2(w - IU.LARG_ACAO, 0), Vector2(IU.LARG_ACAO, IU.ALT_ACOES), "REMOVER", false, func(): _tirar(_k), "fechar")
 		return
 	var it := CAT.info(_sel)
-	var nm := DZUI.label(info, String(it.name), Vector2(16, 6), 24, Color.WHITE, true)
-	nm.size = Vector2(info.size.x - 24, 34)
-	DZUI.cabe(nm, info.size.x - 30)
-	DZUI.icon(info, "rarity", Vector2(16, 46), 14, col)
-	var rl := DZUI.label(info, String(RAR[String(it.get("rar", "comum"))][0]), Vector2(36, 42), 15, col, false, true)
-	var x := 36.0 + rl.get_minimum_size().x + 18.0
+	var r := String(it.get("rar", "comum"))
+	IU.nome_raridade(info, String(it.name), r, String(RAR[r][0]))
 	var onde := Game.t(String(CAT.LOCAIS[int(_k / 2)][1])).to_upper() + " · %d" % (_k % 2 + 1)
-	var ol := DZUI.label(info, onde, Vector2(x, 42), 15, YEL, false, true)
-	ol.size = Vector2(info.size.x - x - 12, 24)
+	DZUI.icon(info, "pin", Vector2(16, 48), 16, TEMA.VERDE_CLARO)
+	var ol := IU.rot(info, onde, Vector2(38, 46), "corpo_forte", 15, TEMA.VERDE_CLARO)
+	ol.size = Vector2(info.size.x - 50, 22)
 	ol.clip_text = true
+	ol.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	if String(_eq[_k]) == _sel:
-		_btn(Vector2(w - 284, 0), Vector2(284, 76), "REMOVER", false, func(): _tirar(_k), "fechar")
+		_btn(Vector2(w - IU.LARG_ACAO, 0), Vector2(IU.LARG_ACAO, IU.ALT_ACOES), "REMOVER", false, func(): _tirar(_k), "fechar")
 	else:
-		_btn(Vector2(w - 284, 0), Vector2(284, 76), "EQUIPAR", true, _equipar, "confirmar")
+		_btn(Vector2(w - IU.LARG_ACAO, 0), Vector2(IU.LARG_ACAO, IU.ALT_ACOES), "EQUIPAR", true, _equipar, "confirmar")
 
 func _btn(pos: Vector2, size: Vector2, text: String, hot: bool, cb: Callable, som := "toque") -> void:
-	var b := Panel.new()
-	b.position = pos
-	b.size = size
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = RED if hot else Color(0.12, 0.13, 0.15, 0.95)
-	sb.skew = Vector2(0.22, 0)
-	sb.border_color = Color(1, 0.55, 0.5) if hot else Color(1, 1, 1, 0.3)
-	sb.border_width_top = 2
-	sb.border_width_bottom = 4
-	sb.shadow_color = Color(0.9, 0.1, 0.1, 0.4) if hot else Color(0, 0, 0, 0.3)
-	sb.shadow_size = 10
-	b.add_theme_stylebox_override("panel", sb)
-	_foot.add_child(b)
-	var l := DZUI.label(b, text, Vector2.ZERO, 34, Color.WHITE, true)
-	l.size = size
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	DZUI.cabe(l, size.x - 24)
-	DZUI.hit(b, cb, som)
+	# o botão grande da barra de ações (o mesmo do vestuário): âmbar no EQUIPAR, grafite no REMOVER
+	IU.botao_acao(_foot, pos, size, text, "principal" if hot else "secundario", cb, som)
 
 # ---------------- marcadores em cima da mochila ----------------
 func _fazer_pins() -> void:
 	for L in 3:
-		var p := _pin(46.0, "plus")
+		var p := _pin(48.0, "plus")
 		var loc := L
-		DZUI.hit(p, func(): _local(loc), "toque")
+		IU.hit(p, func(): _local(loc), "toque")
 		_pin_loc.append(p)
 	for k in 6:
-		var p := _pin(34.0, "")
-		var l := DZUI.label(p, str(k % 2 + 1), Vector2.ZERO, 18, Color.WHITE, true)
+		var p := _pin(44.0, "")
+		var l := IU.rot(p, str(k % 2 + 1), Vector2.ZERO, "numero", 19, TEMA.TEXTO)
 		l.size = p.size
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		l.name = "n"
 		var kk := k
-		DZUI.hit(p, func(): _lugar(kk), "toque")
+		IU.hit(p, func(): _lugar(kk), "toque")
 		_pin_k.append(p)
 
 func _pin(s: float, ic: String) -> Panel:
@@ -660,22 +544,21 @@ func _pin(s: float, ic: String) -> Panel:
 	p.visible = false
 	_pins.add_child(p)
 	if ic != "":
-		DZUI.icon(p, ic, Vector2(s * 0.27, s * 0.27), s * 0.46)
+		DZUI.icon(p, ic, Vector2(s * 0.28, s * 0.28), s * 0.44)
 	return p
 
+## o marcador (bolinha) na cor pedida; cheio = o escolhido (verde cheio, número escuro). Caixas guardadas
 func _pin_estilo(p: Panel, cor: Color, cheio: bool) -> void:
-	var st := "%s%s" % [cor.to_html(), cheio]
+	var st := "%s%s%d" % [cor.to_html(), cheio, int(p.size.x)]
 	if String(p.get_meta("st", "")) == st:
 		return
 	p.set_meta("st", st)
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(cor.r, cor.g, cor.b, 0.85) if cheio else Color(0.03, 0.03, 0.05, 0.6)
-	sb.border_color = cor
-	sb.set_border_width_all(3)
-	sb.set_corner_radius_all(int(p.size.x * 0.5))
-	sb.shadow_color = Color(cor.r, cor.g, cor.b, 0.4)
-	sb.shadow_size = 6
-	p.add_theme_stylebox_override("panel", sb)
+	if not _pin_cx.has(st):
+		var r := p.size.x * 0.5
+		_pin_cx[st] = TEMA.caixa({"redondo": true, "chanfros": [r, r, r, r], "borda": 2.5, "filete": 0.0,
+			"cor_topo": Color(cor, 0.9) if cheio else Color(TEMA.GRAFITE, 0.72), "cor_base": Color(cor.darkened(0.2), 0.9) if cheio else Color(TEMA.GRAFITE, 0.72),
+			"cor_borda": cor, "cor_borda_base": cor, "sombra": 6.0, "cor_sombra": Color(0, 0, 0, 0.45)})
+	p.add_theme_stylebox_override("panel", _pin_cx[st])
 
 ## posição na tela de um ponto da malha da mochila e se ele está virado para a câmera
 func _na_tela(pm: Vector3, nm: Vector3) -> Array:
@@ -703,7 +586,7 @@ func _mexer_pins() -> void:
 		p.visible = not perto and bool(r[1]) and not girando
 		if p.visible:
 			var cheio := String(ids[int(ks[0])]) != "" and String(ids[int(ks[1])]) != ""
-			_pin_estilo(p, YEL if (_k >= 0 and int(_k / 2) == L) else Color(1, 1, 1, 0.9), false)
+			_pin_estilo(p, TEMA.VERDE_CLARO if (_k >= 0 and int(_k / 2) == L) else Color(TEMA.TEXTO, 0.9), false)
 			p.position = (r[0] as Vector2) - p.size * 0.5
 			p.scale = Vector2.ONE * (pulso if not cheio else 1.0)
 	for k in 6:
@@ -713,10 +596,10 @@ func _mexer_pins() -> void:
 		p.visible = perto and int(k / 2) == _loc and bool(r[1]) and not girando
 		if p.visible:
 			var on := k == _k
-			_pin_estilo(p, YEL if on else Color(1, 1, 1, 0.85), on)
+			_pin_estilo(p, TEMA.VERDE_CLARO if on else Color(TEMA.TEXTO, 0.85), on)
 			if bool(p.get_meta("on", false)) != on:
 				p.set_meta("on", on)
-				(p.get_node("n") as Label).add_theme_color_override("font_color", Color(0.1, 0.08, 0.02) if on else Color.WHITE)
+				(p.get_node("n") as Label).add_theme_color_override("font_color", TEMA.TINTA if on else TEMA.TEXTO)
 			p.position = (r[0] as Vector2) - p.size * 0.5
 			p.scale = Vector2.ONE * (pulso if on else 1.0)
 
@@ -824,7 +707,7 @@ func _input(e: InputEvent) -> void:
 		return
 	if e is InputEventScreenTouch:
 		var st := e as InputEventScreenTouch
-		var dentro := st.position.x > LEFT_W + 30.0 and st.position.x < _vs.x - RIGHT_W - 30.0 and st.position.y > 140.0 and st.position.y < _vs.y - 100.0
+		var dentro := st.position.x > LEFT_W + 30.0 + _ins.x and st.position.x < _vs.x - RIGHT_W - 30.0 - _ins.z and st.position.y > 140.0 and st.position.y < _vs.y - 100.0
 		if st.pressed and dentro and _drag < 0:
 			_drag = st.index
 			_drag_px = 0.0

@@ -7,14 +7,16 @@
 ## As ações já releem o clã e avisam (C.mudou): a tela chama atualizar() e a lista é refeita.
 extends Control
 
+const T := preload("res://scripts/cla_tela.gd")
+const TEMA := preload("res://scripts/ui_tema.gd")
 const SC := preload("res://scripts/sala_criar.gd")
 const RANKS := preload("res://scripts/ranks.gd")
-const GOLD := Color(1, 0.79, 0.2)
-const GREY := Color(0.66, 0.69, 0.74)
-const TXT := Color(0.88, 0.9, 0.93)
-const VERDE := Color(0.35, 0.85, 0.5)
-const ERRO := Color(1.0, 0.45, 0.4)
-const FUNDO_LINHA := Color(0.06, 0.065, 0.075, 0.92)
+const GOLD := TEMA.AMBAR
+const GREY := TEMA.TEXTO_2
+const TXT := TEMA.TEXTO
+const VERDE := TEMA.VERDE_CLARO
+const ERRO := TEMA.VERMELHO_CLARO
+const FUNDO_LINHA := Color(0.11, 0.13, 0.15, 0.94)
 const ROW_H := 88.0
 const ICONE_TIPO := {"aberto": "globe", "pedido": "user_add", "fechado": "lock"}
 
@@ -86,7 +88,7 @@ func _montar() -> void:
 	# PEDIDOS 5 · Membros: 14/35
 	var tl := SC.titulo_secao(box, "user_add", "PEDIDOS", Vector2(x0, 22), minf(300.0, dir - x0))
 	var x := x0 + 34.0 + DZUI.largura(tl) + 14.0
-	var nl := DZUI.label(box, str(pedidos.size()), Vector2(x, 26), 22, GOLD, false, true)
+	var nl := T.rotulo(box, str(pedidos.size()), Vector2(x, 26), 22, GOLD, false, true)
 	nl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	x += DZUI.largura(nl) + 26.0
 	var n: int = C.membros().size()
@@ -94,19 +96,19 @@ func _montar() -> void:
 	if _cheio():
 		var cp := _pill(box, "CLÃ CHEIO", Vector2(x, 25), Color(0.9, 0.16, 0.16, 0.16), ERRO, 28.0, 14, Color(1.0, 0.45, 0.4, 0.6))
 		x += cp.size.x + 12.0
-	var vl := DZUI.label(box, Game.t("Membros: %d/%d") % [n, vagas], Vector2(x, 28), 17, ERRO if _cheio() else GREY, false, true)
+	var vl := T.rotulo(box, Game.t("Membros: %d/%d") % [n, vagas], Vector2(x, 28), 17, ERRO if _cheio() else GREY, false, true)
 	vl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	DZUI.cabe(vl, maxf(40.0, dir - x))
 	var ln := ColorRect.new()
-	ln.color = Color(1, 1, 1, 0.08)
+	ln.color = Color(TEMA.METAL, 0.24)
 	ln.position = Vector2(x0, 78)
 	ln.size = Vector2(w, 1)
 	ln.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_child(ln)
 	# como se entra: tipo de entrada e nível mínimo
 	var tipo := String(C.cla.get("tipo", "pedido"))
-	DZUI.icon(box, String(ICONE_TIPO.get(tipo, "user_add")), Vector2(x0, 92), 20, GOLD)
-	var il := DZUI.label(box, Game.t("Entrada: %s") % Game.t(String(C.NOME_TIPO.get(tipo, tipo))) + "   ·   " + \
+	DZUI.icon(box, String(ICONE_TIPO.get(tipo, "user_add")), Vector2(x0, 92), 20, TEMA.VERDE_CLARO)
+	var il := T.rotulo(box, Game.t("Entrada: %s") % Game.t(String(C.NOME_TIPO.get(tipo, tipo))) + "   ·   " + \
 		Game.t("Nível mínimo: %d") % maxi(1, int(C.cla.get("nmin", 1))), Vector2(x0 + 30.0, 91), 16, GREY, false, true)
 	il.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	DZUI.cabe(il, w - 30.0)
@@ -146,12 +148,7 @@ func _linha(p: Dictionary, pode: bool) -> void:
 	var r := Panel.new()
 	r.custom_minimum_size = Vector2(_lw, ROW_H)
 	r.mouse_filter = Control.MOUSE_FILTER_PASS
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = FUNDO_LINHA
-	sb.border_color = Color(1, 1, 1, 0.1)
-	sb.set_border_width_all(1)
-	sb.set_corner_radius_all(8)
-	r.add_theme_stylebox_override("panel", sb)
+	r.add_theme_stylebox_override("panel", T.caixa_linha())
 	_lista.add_child(r)
 	_foto(r, Vector2(14, (ROW_H - 60.0) * 0.5), 60.0, pid)
 	# botões (da direita para a esquerda), no desenho dos botões das outras abas (ACEITAR verde, como em CONVITES).
@@ -168,7 +165,7 @@ func _linha(p: Dictionary, pode: bool) -> void:
 		bx -= 16.0
 	var tx := 92.0
 	var tw := bx - tx
-	var nm := DZUI.label(r, nome, Vector2(tx, 14), 23, Color.WHITE, false, true)
+	var nm := T.rotulo(r, nome, Vector2(tx, 14), 23, Color.WHITE, false, true)
 	nm.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	DZUI.cabe(nm, tw, 0.8)
 	# nível da conta e há quanto tempo pediu
@@ -183,13 +180,13 @@ func _linha(p: Dictionary, pode: bool) -> void:
 	ti.size = Vector2(28, 28)
 	r.add_child(ti)
 	x += 30.0
-	var ll := DZUI.label(r, Game.t("Nível %d") % nv, Vector2(x, 51), 16, TXT, false, true)
+	var ll := T.rotulo(r, Game.t("Nível %d") % nv, Vector2(x, 51), 16, TXT, false, true)
 	ll.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	x += DZUI.largura(ll) + 22.0
 	var t := int(p.get("t", 0))
 	if t > 0 and x + 60.0 < bx:
 		DZUI.icon(r, "clock", Vector2(x, 53), 17, GREY)
-		var al := DZUI.label(r, Game.t("Pediu %s") % _ago(t), Vector2(x + 23.0, 51), 16, GREY, false, false)
+		var al := T.rotulo(r, Game.t("Pediu %s") % _ago(t), Vector2(x + 23.0, 51), 16, GREY, false, false)
 		al.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 		DZUI.cabe(al, bx - x - 23.0, 0.8)
 
@@ -211,9 +208,12 @@ static func _patente(nv: int) -> Texture2D:
 func _foto(pai: Control, pos: Vector2, tam: float, pid: String) -> void:
 	var s := _s()
 	var st := int(s.status(pid)) if (s and pid != "") else 0
-	var cor := VERDE if st == 1 else (GOLD if st == 2 else Color(1, 1, 1, 0.22))
-	var av := DZUI.panel(pai, pos, Vector2(tam, tam), Color(0.1, 0.12, 0.15), 6, cor)
-	(av.get_theme_stylebox("panel") as StyleBoxFlat).set_border_width_all(2)
+	var cor := VERDE if st == 1 else (GOLD if st == 2 else Color(TEMA.METAL, 0.45))
+	var av := Panel.new()
+	av.position = pos
+	av.size = Vector2(tam, tam)
+	av.add_theme_stylebox_override("panel", T.caixa_foto(cor))
+	pai.add_child(av)
 	av.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var c: Dictionary = s.card(pid) if (s and pid != "") else {}
 	if c.has("pic"):
@@ -221,14 +221,14 @@ func _foto(pai: Control, pos: Vector2, tam: float, pid: String) -> void:
 		pic.texture = load("res://assets/ui/fotos/foto_%d.jpg" % clampi(int(c.get("pic", 0)), 0, 7))
 		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		pic.position = Vector2(3, 3)
-		pic.size = Vector2(tam - 6.0, tam - 6.0)
+		pic.position = Vector2(4, 4)
+		pic.size = Vector2(tam - 8.0, tam - 8.0)
 		pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		av.add_child(pic)
 	else:
-		DZUI.icon(av, "user", Vector2(tam * 0.2, tam * 0.2), tam * 0.6, Color(1, 1, 1, 0.32))
+		DZUI.icon(av, "user", Vector2(tam * 0.2, tam * 0.2), tam * 0.6, Color(TEMA.METAL, 0.75))
 	if st >= 1:
-		var d := DZUI.panel(av, Vector2(tam - 13.0, tam - 13.0), Vector2(16, 16), cor, 8, Color(0.03, 0.035, 0.045))
+		var d := DZUI.panel(av, Vector2(tam - 13.0, tam - 13.0), Vector2(16, 16), cor, 8, TEMA.GRAFITE)
 		(d.get_theme_stylebox("panel") as StyleBoxFlat).set_border_width_all(3)
 		d.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
@@ -241,11 +241,10 @@ func _vazio(tipo: String) -> void:
 	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_scroll.get_parent().add_child(c)
 	var cy := c.size.y * 0.5 - 40.0
-	var ic := DZUI.panel(c, Vector2(c.size.x * 0.5 - 46.0, cy - 118.0), Vector2(92, 92), Color(1, 1, 1, 0.04), 46,
-		Color(1, 0.79, 0.2, 0.35))
+	var ic := T.moldura(c, Vector2(roundf(c.size.x * 0.5 - 46.0), cy - 118.0), 92.0)
 	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	DZUI.icon(ic, "user_add", Vector2(22, 22), 48, Color(1, 0.79, 0.2, 0.85))
-	var tl := DZUI.label(c, "Nenhum pedido", Vector2(20, cy - 6.0), 32, Color.WHITE, true)
+	DZUI.icon(ic, "user_add", Vector2(22, 22), 48, TEMA.VERDE_CLARO)
+	var tl := T.rotulo(c, "Nenhum pedido", Vector2(20, cy - 6.0), 32, Color.WHITE, true)
 	tl.size = Vector2(c.size.x - 40.0, 46)
 	tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var txt := "Quando alguém pedir para entrar no clã, o pedido aparece aqui."
@@ -253,7 +252,7 @@ func _vazio(tipo: String) -> void:
 		txt = "Com a entrada livre, os jogadores entram direto, sem pedido."
 	elif tipo == "fechado":
 		txt = "Com a entrada só por convite, ninguém consegue pedir para entrar."
-	var dl := DZUI.label(c, "", Vector2(60, cy + 50.0), 18, GREY, false, true)
+	var dl := T.rotulo(c, "", Vector2(60, cy + 50.0), 18, GREY, false, true)
 	dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	dl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	dl.size = Vector2(c.size.x - 120.0, 56)
@@ -263,15 +262,9 @@ func _vazio(tipo: String) -> void:
 ## etiqueta arredondada, larga como o texto
 func _pill(pai: Control, txt: String, pos: Vector2, fundo: Color, cor: Color, h := 26.0, fs := 14,
 		borda := Color(0, 0, 0, 0)) -> Panel:
-	var p := DZUI.panel(pai, pos, Vector2(10, h), fundo, int(h * 0.5), borda)
-	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var l := DZUI.label(p, txt, Vector2.ZERO, fs, cor, false, true)
-	var w := ceilf(DZUI.largura(l)) + 20.0
-	p.size = Vector2(w, h)
-	l.size = Vector2(w, h)
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	return p
+	if fundo.a < 0.5:         # fundo fraquinho com borda (CLÃ CHEIO): a etiqueta do kit, na cor do texto
+		return T.pilula(pai, txt, pos, cor, fs, h)
+	return T.tag(pai, txt, pos, fundo, cor, h, fs)
 
 
 ## "agora", "há 5 min", "há 3h", "há 2 dias" (os textos da tela AMIGOS)

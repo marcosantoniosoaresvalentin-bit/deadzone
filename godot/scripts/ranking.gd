@@ -17,23 +17,17 @@ const RANKS = preload("res://scripts/ranks.gd")
 const CX = preload("res://scripts/caixas.gd")
 const BP = preload("res://scripts/battle_pass.gd")
 const TS = preload("res://scripts/tempo_skin.gd")
-const YEL := Color(1.0, 0.79, 0.2)
-const INK := Color("1a1405")
-const BG0 := Color(0.035, 0.04, 0.05)
-const BG1 := Color(0.11, 0.035, 0.045)
-const CARD := Color(0.06, 0.065, 0.08, 0.92)
-const LINE := Color(1, 1, 1, 0.08)
-const GREY := Color(0.66, 0.69, 0.74)
+const TEMA = preload("res://scripts/ui_tema.gd")
 const MEDAL := [Color(1.0, 0.8, 0.25), Color(0.8, 0.84, 0.9), Color(0.86, 0.52, 0.28)]
 const MAX_ROWS := 100
 const ROW_H := 58.0
 const ROW_GAP := 4.0
 const AVISO_DIAS := 7          # a colocação final da temporada que acabou fica à mostra nos primeiros dias da nova
 # coluna da esquerda (altura de cada cartão)
-const Y_TEMP := 88.0
-const H_TEMP := 96.0
-const Y_PAT := 194.0
-const H_PAT := 170.0
+const Y_TEMP := 84.0
+const H_TEMP := 98.0
+const Y_PAT := 192.0
+const H_PAT := 172.0
 const Y_PRE := 374.0
 
 var lobby
@@ -64,6 +58,11 @@ var _online := false          # já chegou a lista do servidor (sem ela não dá
 var _t_online := 0.0          # conectou: espera os avisos guardados chegarem
 var _redraw_t := 0.6          # os avisos guardados chegam todos juntos ao conectar: espera um pouco antes de desenhar
 var _tick := 1.0
+var _x0 := 16.0               # bordas úteis da tela (área segura do celular)
+var _x1 := 1264.0
+var _vazio: Control           # tabela quase vazia: troféu e quantos jogadores há (embaixo das linhas)
+var _vazio_n: Label
+var _vazio_c: Label
 
 func _ready() -> void:
 	layer = 19
@@ -75,7 +74,11 @@ func _ready() -> void:
 	root = Control.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_STOP
+	root.theme = TEMA.tema()
 	add_child(root)
+	var area := TEMA.area_util(root, 16.0)
+	_x0 = area.position.x
+	_x1 = area.end.x
 	if lobby:
 		lobby.ui.visible = false
 		if lobby.social and lobby.social.layer:
@@ -107,8 +110,7 @@ func _ready() -> void:
 			_t_online = 2.5
 	add_child(mq)
 	mq.start("dzr_" + _me + "_" + str(randi() % 100000))
-	root.modulate.a = 0.0
-	create_tween().tween_property(root, "modulate:a", 1.0, 0.18)
+	TEMA.entrar(self)
 
 func close() -> void:
 	if mq:
@@ -208,34 +210,32 @@ static func _fmt(v: int) -> String:
 		s = s.substr(0, s.length() - 3)
 	return ("-" if v < 0 else "") + s + out
 
-func _box(parent: Control, pos: Vector2, sz: Vector2, col: Color, r := 10, border := Color(0, 0, 0, 0), bw := 0) -> Panel:
+func _box(parent: Control, pos: Vector2, sz: Vector2, caixa: StyleBox) -> Panel:
 	var p := Panel.new()
 	p.position = pos
 	p.size = sz
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = col
-	sb.set_corner_radius_all(r)
-	sb.border_color = border
-	sb.set_border_width_all(bw)
-	sb.anti_aliasing = true
-	p.add_theme_stylebox_override("panel", sb)
+	p.add_theme_stylebox_override("panel", caixa)
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(p)
 	return p
 
-## texto que não passa da largura (corta com reticências)
+## texto que não passa da largura (corta com reticências); title = letra de título, senão Roboto (bold = mais forte)
 ## (encolhe < 1: antes de cortar, a letra diminui até esse tanto do tamanho — textos maiores em outras línguas)
 func _txt(parent: Control, t: String, pos: Vector2, w: float, sz: int, col: Color, title := true, bold := false, encolhe := 1.0) -> Label:
-	var l := DZUI.label(parent, t, pos, sz, col, title, bold)
+	var l := TEMA.rotulo(parent, "", "titulo_secao" if title else ("corpo_forte" if bold else "corpo_medio"), col)
+	l.add_theme_font_size_override("font_size", sz)
+	l.position = pos
 	l.clip_text = true
 	l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	l.size.x = w
+	l.text = t
 	if encolhe < 1.0:
 		DZUI.cabe(l, w, encolhe)
 	return l
 
 func _pic(parent: Control, pos: Vector2, s: float, k: int, border: Color) -> void:
-	var fr := _box(parent, pos, Vector2(s, s), Color(0, 0, 0, 0.5), 6, border, 2)
+	var fr := _box(parent, pos, Vector2(s, s), TEMA.caixa_painel("escuro", {"borda": 2.0, "cor_borda": border,
+		"cor_borda_base": border, "chanfros": [5, 0, 5, 0], "margens": [0, 0]}))
 	var t := TextureRect.new()
 	t.texture = load("res://assets/ui/fotos/foto_%d.jpg" % clampi(k, 0, 7))
 	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -291,81 +291,74 @@ func _patente(parent: Control, pos: Vector2, s: float, lv: int) -> Control:
 		c.draw_string(f, o + Vector2(-w * 0.5, fs * 0.36), rom, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col.lightened(0.3)))
 	return c
 
+## faixa âmbar pequena com o texto (o COLETAR dentro da caixa do prêmio; o toque é da caixa inteira)
 func _btn(parent: Control, pos: Vector2, sz: Vector2, t: String, fs := 18) -> Panel:
-	var b := _box(parent, pos, sz, Color("ffc21a"), 6, Color("fff0a8"), 1)
+	var b := _box(parent, pos, sz, TEMA.caixa_tag(TEMA.AMBAR, {"chanfros": [6, 0, 6, 0], "margens": [0, 0]}))
 	b.mouse_filter = Control.MOUSE_FILTER_STOP
-	var l := DZUI.label(b, t, Vector2.ZERO, fs, INK, true)
+	var l := TEMA.rotulo(b, "", "botao", TEMA.TINTA)
+	l.add_theme_font_size_override("font_size", fs)
 	l.size = sz
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.text = t
+	TEMA.caber(l, sz.x - 4)
 	return b
 
-## fundo só de cores: escuro com vermelho do Deadzone vindo do canto, faixas diagonais e brilho amarelo
+## fundo neutro das telas de progressão: grafite com degradê e uma textura de chapa bem fraca
+static func _caixa_fundo() -> StyleBox:
+	return TEMA.caixa_painel("escuro", {"chanfros": [0, 0, 0, 0], "borda": 0.0, "cor_topo": Color("161b1e"),
+		"cor_base": Color("0b0d0f"), "hachura": 11.0, "hachura_larg": 1.0, "cor_hachura": Color(1, 1, 1, 0.016),
+		"brilho_cor": Color(0.43, 0.49, 0.25, 0.06), "brilho_alt": 0.55, "margens": [0, 0]})
+
 func _backdrop() -> void:
-	var bg := TextureRect.new()
-	var gt := GradientTexture2D.new()
-	var gr := Gradient.new()
-	gr.set_color(0, BG1)
-	gr.set_color(1, BG0)
-	gr.add_point(0.55, Color(0.06, 0.05, 0.06))
-	gt.gradient = gr
-	gt.fill_from = Vector2(0, 0)
-	gt.fill_to = Vector2(1, 1)
-	bg.texture = gt
-	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	var bg := Panel.new()
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bg.add_theme_stylebox_override("panel", _caixa_fundo())
 	root.add_child(bg)
-	var deco := Control.new()
-	deco.set_anchors_preset(Control.PRESET_FULL_RECT)
-	deco.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(deco)
-	var lw := _lw
-	deco.draw.connect(func():
-		var W := _vs.x
-		var H := _vs.y
-		var x := -H
-		while x < W:
-			deco.draw_colored_polygon(PackedVector2Array([Vector2(x, H), Vector2(x + 26, H), Vector2(x + 26 + H, 0), Vector2(x + H, 0)]), Color(1, 1, 1, 0.018))
-			x += 70.0
-		for i in 8:
-			deco.draw_circle(Vector2(16 + lw * 0.5, 280), 260.0 - i * 28.0, Color(1.0, 0.75, 0.2, 0.012 + i * 0.004))
-		for i in 6:
-			deco.draw_circle(Vector2(W, H), 420.0 - i * 60.0, Color(0.8, 0.08, 0.08, 0.025))
-		deco.draw_rect(Rect2(0, 74, W, 2), Color(1.0, 0.79, 0.2, 0.55))
-		deco.draw_rect(Rect2(0, 0, W, 74), Color(0, 0, 0, 0.35)))
 
+## cabeçalho do tema: voltar, RANKING MUNDIAL (a segunda palavra em verde) e o "?"
 func _header() -> void:
-	var back := _box(root, Vector2(16, 12), Vector2(54, 50), Color(1, 1, 1, 0.07), 8, Color(1, 1, 1, 0.15), 1)
-	back.mouse_filter = Control.MOUSE_FILTER_STOP
-	DZUI.icon(back, "back", Vector2(12, 9), 30)
-	DZUI.hit(back, close, "fechar")
-	_box(root, Vector2(84, 16), Vector2(5, 42), YEL, 2)
-	var t := DZUI.label(root, "RANKING", Vector2(100, 6), 44, Color.WHITE, true)
-	var tw := t.get_minimum_size().x
-	var mund := DZUI.label(root, "MUNDIAL", Vector2(100 + tw + 12, 6), 44, YEL, true)
+	var cab := TEMA.cabecalho(root, "RANKING", close)
+	var hb: Control = cab.titulo.get_parent()
+	var mund := TEMA.rotulo(hb, "", "titulo_tela", TEMA.VERDE_CLARO)
+	mund.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	mund.size_flags_vertical = Control.SIZE_FILL
+	mund.text = "MUNDIAL"
 	# "?": o que cada colocação ganha
-	var help := _box(root, Vector2(100 + tw + 24 + mund.get_minimum_size().x, 20), Vector2(36, 36), Color(1, 1, 1, 0.1), 18, Color(1, 1, 1, 0.25), 1)
-	help.mouse_filter = Control.MOUSE_FILTER_STOP
-	var q := DZUI.label(help, "?", Vector2(0, 1), 24, Color.WHITE, true)
-	q.size = Vector2(36, 34)
-	q.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	DZUI.hit(help, _ajuda, "abrir")
+	var help := Button.new()
+	help.focus_mode = Control.FOCUS_NONE
+	TEMA.estilizar_botao(help, "icone")
+	help.custom_minimum_size = Vector2(52, 52)
+	help.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	help.add_theme_font_override("font", TEMA.fonte_titulo())
+	help.add_theme_font_size_override("font_size", 30)
+	help.text = "?"
+	DZUI.com_som(help, "abrir")
+	help.pressed.connect(_ajuda)
+	hb.add_child(help)
 
 # ---------------- esquerda ----------------
 ## temporada: número e nome, quando acaba (com o tempo que falta, ao vivo) e quantos jogadores estão nela
 func _card_temporada() -> void:
-	var card := _box(root, Vector2(16, Y_TEMP), Vector2(_lw, H_TEMP), CARD, 12, Color(YEL.r, YEL.g, YEL.b, 0.35), 1)
-	var t := DZUI.label(card, Game.t("TEMPORADA %d") % _s, Vector2(14, 8), 26, YEL, true)
-	var x := 14.0 + t.get_minimum_size().x + 10.0
-	_txt(card, RTS.nome_temporada(_s).to_upper(), Vector2(x, 8), _lw - x - 12, 26, Color.WHITE, true, false, 0.75)
-	DZUI.icon(card, "clock", Vector2(14, 45), 18, GREY)
+	var card := TEMA.painel(root, Vector2(_x0, Y_TEMP), Vector2(_lw, H_TEMP), "normal")
+	var t := TEMA.rotulo(card, "", "titulo_secao", TEMA.VERDE_CLARO)
+	t.add_theme_font_size_override("font_size", 26)
+	t.position = Vector2(16, 6)
+	t.text = Game.t("TEMPORADA %d") % _s
+	var x := 16.0 + t.get_minimum_size().x + 10.0
+	_txt(card, RTS.nome_temporada(_s).to_upper(), Vector2(x, 6), _lw - x - 14, 26, TEMA.TEXTO, true, false, 0.75)
+	DZUI.icon(card, "clock", Vector2(16, 46), 18, TEMA.TEXTO_2)
 	var d := Time.get_date_dict_from_unix_time(BP.EPOCH + _s * BP.SEASON_DAYS * 86400 - 1)
-	var cd := DZUI.label(card, "", Vector2(40, 42), 16, Color.WHITE, false, true)
+	var cd := TEMA.rotulo(card, "", "corpo_forte", TEMA.TEXTO)
+	cd.add_theme_font_size_override("font_size", 16)
+	cd.position = Vector2(42, 43)
 	TS.live(cd, func(): return RTS.falta(), func(tm: String): return Game.t("Termina dia %02d/%02d · faltam %s") % [int(d.day), int(d.month), tm])
-	DZUI.cabe(cd, _lw - 52, 0.75)
-	DZUI.icon(card, "friends", Vector2(14, 69), 18, GREY)
-	_ativos_lbl = DZUI.label(card, "", Vector2(40, 66), 16, Color.WHITE, false, true)
+	DZUI.cabe(cd, _lw - 56, 0.75)
+	DZUI.icon(card, "friends", Vector2(16, 70), 18, TEMA.TEXTO_2)
+	_ativos_lbl = TEMA.rotulo(card, "", "corpo_forte", TEMA.TEXTO)
+	_ativos_lbl.add_theme_font_size_override("font_size", 16)
+	_ativos_lbl.position = Vector2(42, 67)
 
 ## o que os cartões da esquerda mostram agora (para refazer só quando muda)
 func _estado() -> Dictionary:
@@ -399,6 +392,9 @@ func _monta_esq() -> void:
 	var n := _ord.size()
 	if _ativos_lbl:
 		_ativos_lbl.text = (Game.t("%s jogador nesta temporada") if n == 1 else Game.t("%s jogadores nesta temporada")) % _fmt(n)
+	if _vazio_n:
+		_vazio_n.text = _ativos_lbl.text if _ativos_lbl else ""
+		_vazio_c.visible = not _online
 	var st := _estado()
 	var sig := JSON.stringify(st)
 	if sig == _esq_sig:
@@ -414,31 +410,34 @@ func _card_patente(st: Dictionary) -> void:
 	var p := int(st.p)
 	var lv := RTS.nivel(p)
 	var col := RANKS.color(lv)
-	var card := _box(_esq, Vector2(16, Y_PAT), Vector2(_lw, H_PAT), CARD, 12, Color(col.r, col.g, col.b, 0.45), 2)
-	var ic := 104.0
-	_patente(card, Vector2(12, 14), ic, lv)
-	var x := ic + 24.0
+	var card := _box(_esq, Vector2(_x0, Y_PAT), Vector2(_lw, H_PAT), TEMA.caixa_painel("normal", {"faixa_lado": SIDE_LEFT,
+		"faixa": 4.0, "cor_faixa": col}))
+	var ic := 100.0
+	_patente(card, Vector2(14, 14), ic, lv)
+	var x := ic + 26.0
 	var w := _lw - x - 14.0
-	DZUI.label(card, "MINHA PATENTE", Vector2(x, 10), 14, GREY, false, true)
 	# colocação (canto de cima)
 	var pos := int(st.pos)
-	var ch := DZUI.label(card, ("#%d" % pos) if pos > 0 else "—", Vector2.ZERO, 20, INK, true)
-	var cw := ch.get_minimum_size().x + 20.0
-	var chip := _box(card, Vector2(_lw - 12 - cw, 10), Vector2(cw, 28), YEL, 14)
+	var ch := TEMA.rotulo(card, "", "titulo_secao", TEMA.TEXTO)
+	ch.add_theme_font_size_override("font_size", 20)
+	ch.text = ("#%d" % pos) if pos > 0 else "—"
+	var cw := ch.get_minimum_size().x + 22.0
+	var chip := _box(card, Vector2(_lw - 12 - cw, 10), Vector2(cw, 30), TEMA.caixa_tag(TEMA.OLIVA, {"chanfros": [8, 0, 8, 0], "margens": [0, 0]}))
 	ch.reparent(chip, false)
 	ch.position = Vector2.ZERO
-	ch.size = Vector2(cw, 28)
+	ch.size = Vector2(cw, 30)
 	ch.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	ch.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	var nm := _txt(card, RANKS.title(lv).to_upper(), Vector2(x, 28), _lw - x - cw - 20, 30, col.lightened(0.15), true, false, 0.62)
+	_txt(card, "MINHA PATENTE", Vector2(x, 9), _lw - x - cw - 20, 15, TEMA.TEXTO_2, false, true, 0.8)
+	var nm := _txt(card, RANKS.title(lv).to_upper(), Vector2(x, 30), _lw - x - 14, 30, col.lightened(0.15), true, false, 0.62)
 	nm.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
 	nm.add_theme_constant_override("outline_size", 6)
-	DZUI.label(card, Game.t("%s PONTOS") % _fmt(p), Vector2(x, 68), 20, YEL, true)
+	_txt(card, Game.t("%s PONTOS") % _fmt(p), Vector2(x, 68), w, 22, TEMA.TEXTO, true, false, 0.75)
 	var pr := RTS.progresso(p)
-	var bar := _box(card, Vector2(x, 100), Vector2(w, 10), Color(1, 1, 1, 0.1), 5)
-	_box(bar, Vector2.ZERO, Vector2(maxf(10.0, w * float(pr[2])), 10), col, 5)
+	var bar := _box(card, Vector2(x, 102), Vector2(w, 10), TEMA.caixa_barra_fundo())
+	_box(bar, Vector2.ZERO, Vector2(maxf(10.0, w * float(pr[2])), 10), TEMA.caixa_barra_cheia(col))
 	if lv < RTS.MAX:
-		_txt(card, Game.t("%s / %s até %s") % [_fmt(int(pr[0])), _fmt(int(pr[1])), RANKS.title(lv + 1)], Vector2(x, 113), w, 13, GREY, false, false, 0.8)
+		_txt(card, Game.t("%s / %s até %s") % [_fmt(int(pr[0])), _fmt(int(pr[1])), RANKS.title(lv + 1)], Vector2(x, 113), w, 15, TEMA.TEXTO_2, false, false, 0.8)
 	# embaixo: quanto falta para a última patente (ou a vaga fixa)
 	var ft := RTS.falta_topo(p)
 	var txt := ""
@@ -451,70 +450,87 @@ func _card_patente(st: Dictionary) -> void:
 	else:
 		txt = Game.t("%s ALCANÇADO") % RANKS.title(RTS.MAX).to_upper()
 		hot = true
-	var strip := _box(card, Vector2(10, H_PAT - 36), Vector2(_lw - 20, 28), Color(0.28, 0.2, 0.03, 0.9) if hot else Color(1, 1, 1, 0.06), 6,
-		YEL if hot else LINE, 1)
-	var sl := DZUI.label(strip, txt, Vector2.ZERO, 16, YEL if hot else Color.WHITE, hot, not hot)
-	sl.size = Vector2(_lw - 20, 28)
+	var strip := _box(card, Vector2(10, H_PAT - 38), Vector2(_lw - 20, 30), TEMA.caixa_tag(TEMA.VERDE, {"chanfros": [8, 0, 8, 0],
+		"margens": [0, 0], "borda": 1.0, "cor_borda": Color(TEMA.VERDE_CLARO, 0.7)}) if hot else TEMA.caixa_painel("escuro"))
+	var sl := TEMA.rotulo(strip, "", "titulo_secao" if hot else "corpo_forte", TEMA.VERDE_CLARO.lightened(0.15) if hot else TEMA.TEXTO_2)
+	sl.add_theme_font_size_override("font_size", 17 if hot else 16)
+	sl.size = Vector2(_lw - 20, 30)
 	sl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	sl.text = txt
 	DZUI.cabe(sl, _lw - 24, 0.75)
 
 ## os prêmios por colocação (uma caixa para cada lugar); a minha vaga fixa tem o COLETAR
 func _card_premios(st: Dictionary) -> void:
 	var H := _vs.y - 16.0 - Y_PRE
-	var card := _box(_esq, Vector2(16, Y_PRE), Vector2(_lw, H), CARD, 12, LINE, 1)
-	DZUI.cabe(DZUI.label(card, "PRÊMIOS POR COLOCAÇÃO", Vector2(14, 10), 20, YEL, true), _lw - 28, 0.75)
-	var y := 42.0
+	var card := TEMA.painel(_esq, Vector2(_x0, Y_PRE), Vector2(_lw, H), "normal")
+	var fi := ColorRect.new()
+	fi.color = TEMA.VERDE_CLARO
+	fi.position = Vector2(14, 13)
+	fi.size = Vector2(4, 22)
+	fi.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(fi)
+	_txt(card, "PRÊMIOS POR COLOCAÇÃO", Vector2(26, 8), _lw - 40, 22, TEMA.TEXTO, true, false, 0.75)
+	var y := 46.0
 	# a colocação final da temporada que acabou
 	var ant: Dictionary = st.ant
 	if not ant.is_empty():
 		var pa := int(ant.pos)
 		var pode := pa <= RTS.FIXAS and int(ant.got) == 0
-		var bn := _box(card, Vector2(10, y), Vector2(_lw - 20, 54), Color(0.28, 0.2, 0.03, 0.95) if pode else Color(1, 1, 1, 0.06), 8,
-			YEL if pode else LINE, 2 if pode else 1)
-		DZUI.label(bn, Game.t("TEMPORADA %d ENCERRADA") % (_s - 1), Vector2(12, 5), 14, GREY, false, true)
-		DZUI.cabe(DZUI.label(bn, Game.t("VOCÊ FICOU EM %dº") % pa, Vector2(12, 22), 22, YEL if pode else Color.WHITE, true), _lw - 44 - (122 if pode else 0), 0.75)
+		var bn := _box(card, Vector2(10, y), Vector2(_lw - 20, 60), TEMA.caixa_painel("destaque", {"cor_faixa": TEMA.AMBAR,
+			"sombra": 0.0}) if pode else TEMA.caixa_painel("escuro"))
+		var tw := _lw - 48 - (124 if pode else 0)
+		_txt(bn, Game.t("TEMPORADA %d ENCERRADA") % (_s - 1), Vector2(14, 5), tw, 15, TEMA.TEXTO_2, false, true, 0.75)
+		_txt(bn, Game.t("VOCÊ FICOU EM %dº") % pa, Vector2(14, 24), tw, 24, TEMA.AMBAR_CLARO if pode else TEMA.TEXTO, true, false, 0.75)
 		if pode:
-			var b := _btn(bn, Vector2(_lw - 20 - 122, 10), Vector2(112, 34), "COLETAR")
-			DZUI.hit(b, func(): _coletar(_s - 1, pa))
-		y += 62.0
+			var b := TEMA.botao(bn, "COLETAR", func(): _coletar(_s - 1, pa), "principal", "", "toque")
+			b.custom_minimum_size = Vector2.ZERO
+			b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			b.add_theme_font_size_override("font_size", 22)
+			TEMA.caber(b, 108)
+			b.position = Vector2(_lw - 20 - 122, 6)
+			b.size = Vector2(112, 48)
+		y += 68.0
 	for i in 2:
 		_txt(card, ["1º a 3º: skin lendária para sempre + Moedas DZ", "4º a 10º: dinheiro + skin lendária por alguns dias"][i],
-			Vector2(14, y + i * 18), _lw - 28, 14, Color(0.88, 0.9, 0.94), false, false, 0.75)
-	y += 44.0
-	# as 10 caixas
+			Vector2(14, y + i * 20), _lw - 28, 15, TEMA.TEXTO_2, false, false, 0.75)
+	y += 48.0
+	# as 10 caixas (o pódio com a cor da medalha; as outras em metal)
 	var gw := (_lw - 20.0 - 4 * 6.0) / 5.0
-	var gh := (H - y - 10.0 - 6.0) / 2.0
+	var gh := (H - y - 12.0 - 6.0) / 2.0
 	for i in RTS.FIXAS:
 		var n := i + 1
-		var col: Color = CX.RANK_COR[n]
+		var mc: Color = MEDAL[n - 1] if n <= 3 else TEMA.METAL
 		var meu := int(st.pos) == n
 		var pode := int(st.pode) == n
-		var tile := _box(card, Vector2(10 + (i % 5) * (gw + 6.0), y + (i / 5) * (gh + 6.0)), Vector2(gw, gh),
-			Color(col.r * 0.16, col.g * 0.16, col.b * 0.16, 0.92), 8, YEL if pode else Color(col.r, col.g, col.b, 0.6 if meu else 0.25),
-			2 if (pode or meu) else 1)
-		tile.pivot_offset = tile.size * 0.5
-		var s := minf(gw - 8.0, gh - 26.0)
-		_img(tile, "res://assets/ui/ranking/caixa_%d.png" % n, Vector2((gw - s) * 0.5, 3), Vector2(s, s))
+		var ex := {}
 		if pode:
-			var b := _btn(tile, Vector2(3, gh - 24), Vector2(gw - 6, 21), "COLETAR", 13)
+			ex = {"borda": 2.0, "cor_borda": TEMA.AMBAR, "cor_borda_base": Color(TEMA.AMBAR, 0.6)}
+		var tile := _box(card, Vector2(10 + (i % 5) * (gw + 6.0), y + (i / 5) * (gh + 6.0)), Vector2(gw, gh),
+			TEMA.caixa_card("selecionado" if meu and not pode else "normal", mc, ex))
+		tile.pivot_offset = tile.size * 0.5
+		var s := minf(gw - 8.0, gh - 28.0)
+		_img(tile, "res://assets/ui/ranking/caixa_%d.png" % n, Vector2((gw - s) * 0.5, 4), Vector2(s, s))
+		if pode:
+			var b := _btn(tile, Vector2(3, gh - 26), Vector2(gw - 6, 23), "COLETAR", 14)
 			b.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			var pu := tile.create_tween().set_loops()
 			pu.tween_property(tile, "scale", Vector2.ONE * 1.06, 0.5).set_trans(Tween.TRANS_SINE)
 			pu.tween_property(tile, "scale", Vector2.ONE, 0.5).set_trans(Tween.TRANS_SINE)
 		else:
-			var nl := DZUI.label(tile, Game.t("%dº") % n, Vector2(0, gh - 23), 18, col.lightened(0.35) if n <= 3 else Color(0.92, 0.93, 0.95), true)
-			nl.size = Vector2(gw, 22)
+			var nl := _txt(tile, Game.t("%dº") % n, Vector2(0, gh - 27), gw, 19, mc.lightened(0.25) if n <= 3 else TEMA.TEXTO)
 			nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		if meu and bool(st.fixo) and not pode:
-			var lk := _box(tile, Vector2(gw - 22, 3), Vector2(19, 19), YEL, 10)
-			DZUI.icon(lk, "lock" if int(st.got) == 0 else "check", Vector2(3, 3), 13, INK)
+			var lk := _box(tile, Vector2(gw - 23, 4), Vector2(19, 19), TEMA.caixa_tag(TEMA.VERDE_CLARO, {"chanfros": [5, 0, 5, 0], "margens": [0, 0]}))
+			DZUI.icon(lk, "lock" if int(st.got) == 0 else "check", Vector2(3, 3), 13, TEMA.GRAFITE)
 		tile.mouse_filter = Control.MOUSE_FILTER_STOP
-		DZUI.hit(tile, func():
+		var h := DZUI.hit(tile, func():
 			if pode:
 				_coletar(_s, n)
 			else:
 				_ajuda(), "toque" if pode else "abrir")
+		if not pode:
+			TEMA.animar_toque(h, tile)
 
 ## guarda a caixa da colocação no inventário e mostra (ABRIR ou OK)
 func _coletar(s: int, pos: int) -> void:
@@ -529,28 +545,52 @@ func _coletar(s: int, pos: int) -> void:
 
 # ---------------- direita: a tabela ao vivo ----------------
 func _table() -> void:
-	_tx = 16.0 + _lw + 16.0
-	_tw = _vs.x - _tx - 16.0
+	_tx = _x0 + _lw + 16.0
+	_tw = _x1 - _tx
 	var top := Y_TEMP
-	var panel := _box(root, Vector2(_tx, top), Vector2(_tw, _vs.y - top - 16), CARD, 12, LINE, 1)
+	var panel := TEMA.painel(root, Vector2(_tx, top), Vector2(_tw, _vs.y - top - 16), "normal")
+	# os nomes das colunas numa faixa escura
+	_box(panel, Vector2(6, 6), Vector2(_tw - 12, 38), TEMA.caixa_painel("escuro", {"chanfros": [10, 0, 0, 0]}))
 	var C := _cols()
 	for c in [["POSIÇÃO", C.pos, C.pos_w], ["JOGADOR", C.pic, 200.0], ["PATENTE", C.tier, C.tier_w], ["PONTOS", C.pts, C.pts_w]]:
-		var l := DZUI.label(panel, c[0], Vector2(c[1] + 10, 10), 17, GREY, true)
-		l.size = Vector2(c[2], 24)
+		var l := TEMA.rotulo(panel, "", "titulo_secao", TEMA.TEXTO_2)
+		l.add_theme_font_size_override("font_size", 18)
+		l.position = Vector2(c[1] + 10, 10)
+		l.size = Vector2(c[2], 28)
+		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		if c[0] == "POSIÇÃO" or c[0] == "PONTOS":
 			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_box(panel, Vector2(10, 40), Vector2(_tw - 20, 1), LINE, 0)
+		l.text = c[0]
+		TEMA.caber(l, c[2])
 	var sc := ScrollContainer.new()
-	sc.position = Vector2(10, 46)
-	sc.size = Vector2(_tw - 16, panel.size.y - 46 - 86)
+	sc.position = Vector2(10, 50)
+	sc.size = Vector2(_tw - 16, panel.size.y - 50 - 94)
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	panel.add_child(sc)
 	_list = Control.new()
 	_list.custom_minimum_size = Vector2(_tw - 26, 0)
 	_list.mouse_filter = Control.MOUSE_FILTER_PASS
 	sc.add_child(_list)
+	# poucos jogadores na tabela: o troféu e quantos estão na temporada embaixo das linhas
+	var lw := _tw - 26.0
+	_vazio = Control.new()
+	_vazio.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_vazio.size = Vector2(lw, 150)
+	_list.add_child(_vazio)
+	DZUI.icon(_vazio, "trophy", Vector2(lw * 0.5 - 32, 0), 64, Color(TEMA.METAL, 0.4))
+	_vazio_n = TEMA.rotulo(_vazio, "", "titulo_secao", TEMA.TEXTO_2)
+	_vazio_n.position = Vector2(0, 74)
+	_vazio_n.size = Vector2(lw, 32)
+	_vazio_n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_vazio_c = TEMA.rotulo(_vazio, "", "corpo_medio", TEMA.TEXTO_2)
+	_vazio_c.position = Vector2(0, 110)
+	_vazio_c.size = Vector2(lw, 26)
+	_vazio_c.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_vazio_c.text = "Carregando ranking…"
 	# MEU RANKING (fixo embaixo)
-	_me_bar = _box(panel, Vector2(8, panel.size.y - 80), Vector2(_tw - 16, 72), Color(0.2, 0.15, 0.04, 0.92), 10, YEL, 2)
+	_me_bar = _box(panel, Vector2(8, panel.size.y - 84), Vector2(_tw - 16, 74), TEMA.caixa_painel("normal", {"cor_topo": Color("2b3421"),
+		"cor_base": Color("1d2317"), "borda": 2.0, "cor_borda": TEMA.VERDE_CLARO, "cor_borda_base": Color(TEMA.VERDE_CLARO, 0.6),
+		"sombra": 0.0, "riscos": 0}))
 
 func _cols() -> Dictionary:
 	var W := _tw - 26.0
@@ -609,34 +649,30 @@ func _fill(anim: bool) -> void:
 			_row_sig.erase(id)
 			_row_pos.erase(id)
 	_list.custom_minimum_size.y = n * (ROW_H + ROW_GAP)
+	if _vazio:
+		var livre := (_list.get_parent() as Control).size.y - n * (ROW_H + ROW_GAP)
+		_vazio.visible = livre >= 170.0
+		_vazio.position.y = n * (ROW_H + ROW_GAP) + maxf(16.0, (livre - 150.0) * 0.4)
 	_fill_me()
 
 func _row(r: Panel, e: Dictionary, mine: bool) -> void:
-	var pos := int(e.pos)
-	var top3 := pos <= 3
-	var sb := StyleBoxFlat.new()
-	sb.set_corner_radius_all(8)
-	sb.anti_aliasing = true
-	if mine:
-		sb.bg_color = Color(0.32, 0.24, 0.05, 0.82)
-		sb.border_color = YEL
-		sb.set_border_width_all(2)
-	elif top3:
-		var mc: Color = MEDAL[pos - 1]
-		sb.bg_color = Color(mc.r * 0.22, mc.g * 0.22, mc.b * 0.22, 0.92)
-		sb.border_color = Color(mc.r, mc.g, mc.b, 0.45)
-		sb.set_border_width_all(1)
-	elif pos <= RTS.FIXAS:
-		var rc: Color = CX.RANK_COR[pos]
-		sb.bg_color = Color(rc.r * 0.12, rc.g * 0.12, rc.b * 0.12, 0.92)
-		sb.border_color = Color(rc.r, rc.g, rc.b, 0.25)
-		sb.set_border_width_all(1)
-	else:
-		sb.bg_color = Color(1, 1, 1, 0.05)
-	# fundo opaco: quando uma linha passa por cima da outra (troca de lugar), o texto de baixo não aparece
-	sb.bg_color = Color(CARD.r, CARD.g, CARD.b, 1.0).blend(sb.bg_color)
-	r.add_theme_stylebox_override("panel", sb)
+	r.add_theme_stylebox_override("panel", _caixa_linha(int(e.pos), mine))
 	_cells(r, e, mine, ROW_H)
+
+## fundo da linha, guardado por tipo (opaco: quando uma linha passa por cima da outra, o texto de baixo não aparece)
+static func _caixa_linha(pos: int, mine: bool) -> StyleBox:
+	var ex := {"cor_topo": Color("242a2e"), "cor_base": Color("1a1f22"), "sombra": 0.0, "riscos": 0,
+		"chanfros": [10, 0, 10, 0], "margens": [0, 0], "cor_borda": Color(TEMA.METAL, 0.18)}
+	if mine:
+		ex.merge({"cor_topo": Color("2c3622"), "cor_base": Color("1f2618"), "borda": 2.0, "cor_borda": TEMA.VERDE_CLARO,
+			"cor_borda_base": Color(TEMA.VERDE_CLARO, 0.6), "faixa_lado": SIDE_LEFT, "faixa": 4.0, "cor_faixa": TEMA.VERDE_CLARO}, true)
+	elif pos >= 1 and pos <= 3:
+		var mc: Color = MEDAL[pos - 1]
+		ex.merge({"cor_topo": Color("2b3033"), "cor_base": Color("1d2225"), "cor_borda": Color(mc, 0.4),
+			"faixa_lado": SIDE_LEFT, "faixa": 4.0, "cor_faixa": mc}, true)
+	elif pos >= 1 and pos <= RTS.FIXAS:
+		ex.merge({"faixa_lado": SIDE_LEFT, "faixa": 3.0, "cor_faixa": Color(TEMA.METAL, 0.6)}, true)
+	return TEMA.caixa_painel("normal", ex)
 
 ## posição, caixa do lugar, foto, nome (com VAGA FIXA), patente e pontos
 func _cells(r: Control, e: Dictionary, mine: bool, h: float) -> void:
@@ -646,30 +682,38 @@ func _cells(r: Control, e: Dictionary, mine: bool, h: float) -> void:
 	if pos >= 1 and pos <= 3:
 		_medal(r, Vector2(C.pos + C.pos_w * 0.5, cy), pos)
 	else:
-		var pl := DZUI.label(r, str(pos) if pos > 0 else "—", Vector2(C.pos, cy - 16), 24, Color.WHITE, true)
-		pl.size = Vector2(C.pos_w, 32)
+		var pl := TEMA.rotulo(r, "", "titulo_secao", TEMA.TEXTO)
+		pl.position = Vector2(C.pos, cy - 17)
+		pl.size = Vector2(C.pos_w, 34)
 		pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		pl.text = str(pos) if pos > 0 else "—"
 	if pos >= 1 and pos <= RTS.FIXAS:
 		_img(r, "res://assets/ui/ranking/caixa_%d.png" % pos, Vector2(C.box, cy - 23), Vector2(48, 46))
 	var ps := 44.0
-	_pic(r, Vector2(C.pic, cy - ps * 0.5), ps, int(e.get("pic", 0)), MEDAL[pos - 1] if pos >= 1 and pos <= 3 else (YEL if mine else Color(1, 1, 1, 0.25)))
+	_pic(r, Vector2(C.pic, cy - ps * 0.5), ps, int(e.get("pic", 0)), MEDAL[pos - 1] if pos >= 1 and pos <= 3 else (TEMA.VERDE_CLARO if mine else Color(TEMA.METAL, 0.35)))
 	var nome := String(e.get("n", ""))
 	if nome.strip_edges() == "":
 		nome = String(e.get("id", "Jogador"))
 	var fixo := bool(e.get("fixo", false))
 	var nw := float(C.tier) - float(C.name) - 12.0
-	var nl := _txt(r, nome, Vector2(C.name, cy - (24 if fixo else 15)), nw, 22, YEL if mine else Color.WHITE)
+	var nl := _txt(r, "", Vector2(C.name, cy - (26 if fixo else 14)), nw, 20, TEMA.VERDE_CLARO if mine else TEMA.TEXTO, false, true)
 	nl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED              # nome de jogador
+	nl.text = nome
 	if fixo:
-		var tag := _box(r, Vector2(C.name, cy + 6), Vector2(92, 20), Color(YEL.r, YEL.g, YEL.b, 0.18), 10, Color(YEL.r, YEL.g, YEL.b, 0.7), 1)
-		DZUI.icon(tag, "lock", Vector2(6, 3), 14, YEL)
-		DZUI.label(tag, "VAGA FIXA", Vector2(23, 1), 13, YEL, true)
+		var tag := _box(r, Vector2(C.name, cy + 5), Vector2(100, 21), TEMA.caixa_tag(TEMA.OLIVA, {"margens": [0, 0]}))
+		DZUI.icon(tag, "lock", Vector2(6, 4), 13, TEMA.TEXTO)
+		var tl := _txt(tag, "VAGA FIXA", Vector2(23, 0), 74, 14, TEMA.TEXTO, true, false, 0.8)
+		tl.size.y = 21
+		tl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	var lv := RTS.nivel(int(e.get("p", 0)))
 	_patente(r, Vector2(C.tier, cy - 22), 44, lv)
-	_txt(r, RANKS.title(lv), Vector2(C.tier + 50, cy - 12), float(C.tier_w) - 50.0, 17, RANKS.color(lv).lightened(0.2))
-	var pt := DZUI.label(r, _fmt(int(e.get("p", 0))), Vector2(C.pts, cy - 16), 24, Color.WHITE, true)
-	pt.size = Vector2(C.pts_w, 32)
+	_txt(r, RANKS.title(lv), Vector2(C.tier + 50, cy - 13), float(C.tier_w) - 50.0, 18, RANKS.color(lv).lightened(0.2))
+	var pt := TEMA.rotulo(r, "", "titulo_secao", TEMA.TEXTO)
+	pt.position = Vector2(C.pts, cy - 17)
+	pt.size = Vector2(C.pts_w, 34)
 	pt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	pt.text = _fmt(int(e.get("p", 0)))
+	TEMA.caber(pt, C.pts_w)
 
 ## a minha linha, fixa embaixo da tabela
 func _fill_me() -> void:
@@ -690,12 +734,15 @@ func _fill_me() -> void:
 	cells.position = Vector2(2, 0)
 	cells.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_me_bar.add_child(cells)
-	_cells(cells, e, true, 72.0)
-	var tag := _box(_me_bar, Vector2(14, -12), Vector2(124, 20), YEL, 4)
-	var tl := DZUI.label(tag, "MEU RANKING", Vector2.ZERO, 14, INK, true)
-	tl.size = Vector2(124, 20)
+	_cells(cells, e, true, 74.0)
+	var tag := _box(_me_bar, Vector2(14, -12), Vector2(136, 22), TEMA.caixa_tag(TEMA.VERDE_CLARO, {"chanfros": [6, 0, 6, 0], "margens": [0, 0]}))
+	var tl := TEMA.rotulo(tag, "", "titulo_secao", TEMA.GRAFITE)
+	tl.add_theme_font_size_override("font_size", 15)
+	tl.size = Vector2(136, 22)
 	tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	tl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	tl.text = "MEU RANKING"
+	TEMA.caber(tl, 128)
 
 ## medalha do 1º, 2º e 3º: círculo de metal com louros e o número
 func _medal(parent: Control, c: Vector2, n: int) -> void:
@@ -729,22 +776,26 @@ func _medal(parent: Control, c: Vector2, n: int) -> void:
 # ---------------- "?" ----------------
 ## o que cada colocação ganha (só os prêmios: o usuário não quer textos de regras aqui)
 func _ajuda() -> void:
-	var m := DZUI.modal(self, "PRÊMIOS DO RANKING")
+	var j := TEMA.janela(self, "PRÊMIOS DO RANKING", 760.0)
+	var w := minf(760.0, TEMA.area_util(root).size.x) - 56.0
+	var sc := ScrollContainer.new()
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.custom_minimum_size = Vector2(w, clampf(_vs.y - 260.0, 240.0, 460.0))
+	j.corpo.add_child(sc)
+	var list := VBoxContainer.new()
+	list.custom_minimum_size = Vector2(w - 14, 0)
+	list.add_theme_constant_override("separation", 8)
+	sc.add_child(list)
 	for n in range(1, RTS.FIXAS + 1):
 		var I := CX.info("rk%d" % n)
-		_linha_ajuda(m.list, "res://assets/ui/ranking/caixa_%d.png" % n, Game.t("%dº LUGAR · %s") % [n, Game.tu(String(I.nome))], CX.conteudo(n),
-			(CX.RANK_COR[n] as Color).lightened(0.2))
+		_linha_ajuda(list, "res://assets/ui/ranking/caixa_%d.png" % n, Game.t("%dº LUGAR · %s") % [n, Game.tu(String(I.nome))], CX.conteudo(n),
+			(MEDAL[n - 1] as Color).lightened(0.15) if n <= 3 else TEMA.TEXTO)
+	var b := TEMA.botao(j.botoes, "FECHAR", j.fechar, "secundario", "", "fechar")
+	b.custom_minimum_size.x = 200
 
 func _linha_ajuda(list: Control, img: String, t: String, v: String, col: Color) -> void:
 	var p := PanelContainer.new()
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(1, 1, 1, 0.06)
-	sb.set_corner_radius_all(6)
-	sb.content_margin_left = 12
-	sb.content_margin_right = 12
-	sb.content_margin_top = 8
-	sb.content_margin_bottom = 8
-	p.add_theme_stylebox_override("panel", sb)
+	p.add_theme_stylebox_override("panel", TEMA.caixa_painel("escuro", {"margens": [12, 8]}))
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 12)
 	p.add_child(hb)
@@ -759,15 +810,11 @@ func _linha_ajuda(list: Control, img: String, t: String, v: String, col: Color) 
 	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	vb.add_theme_constant_override("separation", 2)
 	hb.add_child(vb)
-	var a := Label.new()
-	a.text = t
-	a.add_theme_font_override("font", Game.font_title)
+	var a := TEMA.rotulo(vb, "", "titulo_secao", col)
 	a.add_theme_font_size_override("font_size", 20)
-	a.add_theme_color_override("font_color", col)
-	vb.add_child(a)
-	var b := Label.new()
-	b.text = v
+	a.text = t
+	var b := TEMA.rotulo(vb, "", "corpo_medio", TEMA.TEXTO_2)
 	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	b.add_theme_font_size_override("font_size", 16)
-	vb.add_child(b)
+	b.text = v
 	list.add_child(p)

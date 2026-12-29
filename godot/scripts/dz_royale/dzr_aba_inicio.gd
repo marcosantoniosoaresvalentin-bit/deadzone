@@ -24,7 +24,7 @@ func montar() -> void:
 	var gl := TextureRect.new()
 	gl.texture = E.tex_brilho()
 	gl.material = E.mat_soma()
-	gl.modulate = Color(E.ROXO, 0.55)
+	gl.modulate = Color(E.OURO, 0.3)                 # brilho quente do evento atrás dos cartões
 	gl.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	gl.position = Vector2(-60, -90)
 	gl.size = Vector2(420, 380)
@@ -37,7 +37,7 @@ func montar() -> void:
 	ct.rotation = 0.06
 	var x0 := 338.0
 	var tw := W - x0 - 24.0
-	E.rotulo(hero, "SEUS CARTÕES DZ", Vector2(x0, 14), 24, E.OURO_CLARO, true, tw)
+	var tit := E.rotulo(hero, "SEUS CARTÕES DZ", Vector2(x0, 14), 24, E.OURO_CLARO, true, tw)
 	var col_w := minf(250.0, tw / 3.0)
 	_c = _saldo(hero, Vector2(x0, 52), col_w, E.TEX_COMUM_P, "COMUNS")
 	_t = _saldo(hero, Vector2(x0 + col_w, 52), col_w, E.TEX_TRANSF_P, "TRANSFORMADOS")
@@ -45,8 +45,15 @@ func montar() -> void:
 	var bw := minf(250.0, (tw - 16.0) * 0.5)
 	_bt_tr = E.botao(hero, Vector2(x0, 122), Vector2(bw, 50), "TRANSFORMAR", "roxo", func(): tela.ir("transformar"), "aba", "star")
 	E.botao(hero, Vector2(x0 + bw + 16.0, 122), Vector2(bw, 50), "ABRIR BAÚS", "ouro", func(): tela.ir("roupas"), "aba", "box")
-	_dica = E.rotulo_pronto(hero, "", Vector2(x0 + bw * 2.0 + 32.0, 122), 15, E.CINZA, false)
-	_dica.size = Vector2(maxf(W - (x0 + bw * 2.0 + 32.0) - 16.0, 0.0), 50)
+	# a dica fica ao lado dos botões; nas telas estreitas (pouco espaço ali) ela sobe para a linha do título, à direita
+	var dx := x0 + bw * 2.0 + 32.0
+	if W - dx - 16.0 >= 200.0:
+		_dica = E.rotulo_pronto(hero, "", Vector2(dx, 116), 15, E.CINZA, false)
+		_dica.size = Vector2(W - dx - 16.0, 62)
+	else:
+		dx = x0 + minf(DZUI.largura(tit), tw) + 28.0
+		_dica = E.rotulo_pronto(hero, "", Vector2(dx, 6), 15, E.CINZA, false)
+		_dica.size = Vector2(maxf(W - dx - 20.0, 0.0), 44)
 	_dica.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_dica.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	# ---- os três baús ----
@@ -76,7 +83,7 @@ func _saldo(pai: Control, pos: Vector2, w: float, img: String, nome: String) -> 
 	var im := E.imagem(pai, img, pos + Vector2(0, 4), Vector2(54, 36))
 	if img == E.DINHEIRO:
 		im.size = Vector2(36, 36)
-	var n := E.rotulo_pronto(pai, "0", pos + Vector2(60, -2), 30, Color.WHITE, true)
+	var n := E.rotulo_pronto(pai, "0", pos + Vector2(60, -2), 30, E.TXT, true)
 	n.size = Vector2(w - 66.0, 40)
 	E.rotulo(pai, nome, pos + Vector2(60, 40), 14, E.CINZA, false, w - 66.0)
 	return n
@@ -96,7 +103,7 @@ func _bau(pos: Vector2, tam: Vector2, cat: String) -> void:
 	gl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.add_child(gl)
 	DZUI.icon(p, String(E.CAT_ICONE[cat]), Vector2(16, 14), 26, cor)
-	E.rotulo(p, String(E.CAT_NOME[cat]), Vector2(50, 10), 24, Color.WHITE, true, tam.x - 66.0)
+	E.rotulo(p, String(E.CAT_NOME[cat]), Vector2(50, 10), 24, E.TXT, true, tam.x - 66.0)
 	# o item mais raro que pode sair para este jogador
 	var top := _mais_raro(cat)
 	var ih := maxf(tam.y - 48.0 - 122.0, 40.0)
@@ -114,7 +121,7 @@ func _bau(pos: Vector2, tam: Vector2, cat: String) -> void:
 	# preço (o cartão desenhado deixa claro que é o Cartão DZ Transformado)
 	_preco(p, cat, Vector2(16, 48 + ih + 32.0), tam.x - 32.0)
 	var aberto := bool(CFG.bau(cat).get("ativo", false))
-	E.botao(p, Vector2(16, tam.y - 62.0), Vector2(tam.x - 32.0, 48), "VER BAÚ" if aberto else "FECHADO", "roxo" if aberto else "off",
+	E.botao(p, Vector2(16, tam.y - 62.0), Vector2(tam.x - 32.0, 48), "VER BAÚ" if aberto else "FECHADO", "escuro" if aberto else "off",
 		func(): tela.ir(cat), "aba")
 	DZUI.hit(p, func(): tela.ir(cat), "")
 	p.move_child(p.get_child(p.get_child_count() - 1), 0)
@@ -190,3 +197,5 @@ func atualizar() -> void:
 		_dica.text = Game.t("Você pode transformar %d agora.") % n if n != 1 else Game.t("Você pode transformar 1 agora.")
 	else:
 		_dica.text = Game.t("Junte %d Cartões DZ Comuns para cada transformação.") % CFG.por_transformado()
+	_dica.add_theme_font_size_override("font_size", 15)
+	DZUI.cabe_bloco(_dica, _dica.size.y, 0.87)

@@ -20,6 +20,7 @@ const PR = preload("res://scripts/presentes.gd")
 const GS = preload("res://scripts/gun_skin.gd")
 const TS = preload("res://scripts/tempo_skin.gd")
 const Nuvem = preload("res://scripts/nuvem.gd")
+const TEMA = preload("res://scripts/ui_tema.gd")
 const YEL := Color(1.0, 0.79, 0.2)
 const RED := Color(0.9, 0.16, 0.16)
 const INK := Color("1a1405")
@@ -48,6 +49,9 @@ var ao_fechar: Callable           # quem abriu atualiza (saguão, aviso CONTA BA
 var _titulo: Label
 var _sig := ""                    # o que a lista mostra (recarregar só refaz se mudou)
 var _vista_aberta := ""           # o que a carta aberta mostra
+var _ins := Vector4.ZERO          # área segura (entalhe da câmera): esq, cima, dir, baixo
+var _lp: Panel                    # painel da lista (some quando não há nada: o aviso fica sozinho no meio)
+var _head_tag: Control            # contador de novos (logo depois do título)
 
 func _cartas() -> bool:
 	return modo == "cartas"
@@ -135,7 +139,9 @@ func _ready() -> void:
 	root = Control.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_STOP
+	root.theme = TEMA.tema()
 	add_child(root)
+	_ins = TEMA.recuos_seguros(root)
 	if lobby:
 		lobby.ui.visible = false
 		if lobby.social and lobby.social.layer:
@@ -146,19 +152,29 @@ func _ready() -> void:
 		PR.checar()
 	_backdrop()
 	_header()
-	var lp := _box(root, Vector2(16, 86), Vector2(_lw, _vs.y - 102), Color(0.03, 0.035, 0.045, 0.72), 14, Color(1, 1, 1, 0.07), 1)
+	var top := TEMA.ALT_CABECALHO + 12.0
+	var x0 := _ins.x + 16.0
+	var lp := _box(root, Vector2(x0, top), Vector2(_lw, _vs.y - top - 14), TEMA.GRAFITE, 10)
+	lp.add_theme_stylebox_override("panel", TEMA.caixa_painel("escuro"))
+	_lp = lp
 	var sc := ScrollContainer.new()
 	sc.position = Vector2(8, 8)
 	sc.size = lp.size - Vector2(16, 16)
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	lp.add_child(sc)
+	# margem dentro da rolagem: as cantoneiras da linha escolhida (por fora da borda) não ficam cortadas
+	var mg := MarginContainer.new()
+	mg.mouse_filter = Control.MOUSE_FILTER_PASS
+	for k in ["margin_left", "margin_top", "margin_right", "margin_bottom"]:
+		mg.add_theme_constant_override(k, 4)
+	sc.add_child(mg)
 	_list = VBoxContainer.new()
-	_list.custom_minimum_size = Vector2(sc.size.x - 4, 0)
-	_list.add_theme_constant_override("separation", 10)
-	sc.add_child(_list)
+	_list.custom_minimum_size = Vector2(sc.size.x - 12, 0)
+	_list.add_theme_constant_override("separation", 8)
+	mg.add_child(_list)
 	_letter = Control.new()
-	_letter.position = Vector2(_lw + 32, 86)
-	_letter.size = Vector2(_vs.x - _lw - 48, _vs.y - 102)
+	_letter.position = Vector2(x0 + _lw + 16, top)
+	_letter.size = Vector2(_vs.x - _letter.position.x - _ins.z - 16, _vs.y - top - 14)
 	_letter.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(_letter)
 	var L := _lista()
@@ -166,8 +182,7 @@ func _ready() -> void:
 	if abrir != "" and not _achar(abrir).is_empty():
 		_sel = abrir
 	_redo()
-	root.modulate.a = 0.0
-	create_tween().tween_property(root, "modulate:a", 1.0, 0.18)
+	TEMA.entrar(self)
 
 func close() -> void:
 	if lobby:
@@ -182,23 +197,53 @@ func close() -> void:
 	queue_free()
 
 # ---------------- peças ----------------
+## painel chanfrado do visual novo (caixa própria deste painel: dá para mudar a sombra com _sombra). r: o raio de
+## antes vira o chanfro; o que era redondo (selo, disco, etiqueta) vira octógono
 func _box(parent: Control, pos: Vector2, sz: Vector2, col: Color, r := 10, border := Color(0, 0, 0, 0), bw := 0) -> Panel:
 	var p := Panel.new()
 	p.position = pos
 	p.size = sz
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = col
-	sb.set_corner_radius_all(r)
-	sb.border_color = border
-	sb.set_border_width_all(bw)
-	sb.anti_aliasing = true
-	p.add_theme_stylebox_override("panel", sb)
+	var lim := minf(sz.x, sz.y) * 0.5
+	var ch: Array = []
+	if float(r) >= lim - 0.5:
+		var c := roundf(lim * 0.58)
+		ch = [c, c, c, c]
+	else:
+		var c2 := minf(float(r), lim)
+		ch = [c2, 0, c2, 0]
+	p.add_theme_stylebox_override("panel", TEMA.caixa({"cor_topo": col.lightened(0.04), "cor_base": col.darkened(0.08),
+		"borda": float(bw), "cor_borda": border, "cor_borda_base": Color(border, border.a * 0.6), "filete": 0.0, "chanfros": ch}))
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(p)
 	return p
 
-func _lbl(parent: Control, t: String, pos: Vector2, sz: int, col := Color.WHITE, title := true, bold := false) -> Label:
-	return DZUI.label(parent, t, pos, sz, col, title, bold)
+## sombra na caixa própria de um painel feito com _box
+func _sombra(p: Panel, cor: Color, tam: float) -> void:
+	var sb := p.get_theme_stylebox("panel")
+	if sb and "sombra" in sb:
+		sb.set("sombra", tam)
+		sb.set("cor_sombra", cor)
+
+## fundo da linha da lista: a escolhida fica com a borda verde e as cantoneiras (o selecionado do jogo)
+func _caixa_linha(sel: bool) -> StyleBox:
+	if sel:
+		return TEMA.caixa_painel("elevado", {"sombra": 0.0, "riscos": 0, "chanfros": [12, 0, 12, 0], "borda": 2.0,
+			"cor_borda": TEMA.VERDE_CLARO, "cor_borda_base": Color(TEMA.VERDE_CLARO, 0.7), "faixa_lado": SIDE_LEFT, "faixa": 4.0,
+			"cor_faixa": TEMA.VERDE_CLARO, "cantoneira": 12.0, "cantoneira_larg": 2.0, "cantoneira_dist": 3.0,
+			"cor_cantoneira": TEMA.VERDE_CLARO, "cantoneiras": 10, "brilho_cor": Color(TEMA.OLIVA, 0.18), "brilho_alt": 0.7})
+	return TEMA.caixa_painel("normal", {"sombra": 0.0, "riscos": 0, "chanfros": [12, 0, 12, 0]})
+
+## papel da carta aberta: chumbo chanfrado (sem sombra: o papel corta o que passa da borda)
+func _caixa_papel() -> StyleBox:
+	return TEMA.caixa_painel("normal", {"sombra": 0.0, "riscos": 0})
+
+## texto com as letras do visual novo: title = Anton reta; bold = Roboto forte
+func _lbl(parent: Control, t: String, pos: Vector2, sz: int, col := TEMA.TEXTO, title := true, bold := false) -> Label:
+	var l := TEMA.rotulo(parent, "", "titulo_secao" if title else ("corpo_forte" if bold else "corpo"), col)
+	l.add_theme_font_size_override("font_size", sz)
+	l.position = pos
+	l.text = t
+	return l
 
 func _img(parent: Control, path: String, pos: Vector2, sz: Vector2) -> TextureRect:
 	var t := TextureRect.new()
@@ -214,18 +259,16 @@ func _img(parent: Control, path: String, pos: Vector2, sz: Vector2) -> TextureRe
 	return t
 
 ## etiqueta arredondada com texto (largura pelo texto); devolve o painel
+## etiqueta chanfrada com texto (largura pelo texto); devolve o painel
 func _pill(parent: Control, t: String, pos: Vector2, fs: int, bg: Color, fg: Color, border := Color(0, 0, 0, 0), h := 28.0) -> Panel:
 	var l := Label.new()
 	l.text = t
-	var fv := FontVariation.new()
-	fv.base_font = Game.font_body
-	fv.variation_opentype = {"wght": 800}
-	l.add_theme_font_override("font", fv)
-	l.add_theme_font_size_override("font_size", fs)
+	l.add_theme_font_override("font", TEMA.fonte_corpo(700, 1))
+	l.add_theme_font_size_override("font_size", maxi(fs, 13))
 	l.add_theme_color_override("font_color", fg)
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var w := l.get_minimum_size().x + 22
-	var p := _box(parent, pos, Vector2(w, h), bg, int(h * 0.5), border, 1 if border.a > 0 else 0)
+	var w := l.get_minimum_size().x + 24
+	var p := _box(parent, pos, Vector2(w, h), bg, 6, border, 1 if border.a > 0 else 0)
 	p.add_child(l)
 	l.size = Vector2(w, h)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -271,18 +314,20 @@ func _glow(parent: Control, c: Vector2, sz: Vector2, col: Color, a := 0.5) -> Te
 
 ## fundo: vinho escuro com brilho atrás da cartinha, faixas diagonais e fitas de presente nos cantos (MENSAGENS: azul
 ## escuro, sem o confete)
+## fundo: grafite com um brilho verde-oliva fraco atrás da cartinha e riscos finos na diagonal (MENSAGENS: brilho
+## metálico frio)
 func _backdrop() -> void:
+	var base := ColorRect.new()
+	base.color = TEMA.GRAFITE
+	base.set_anchors_preset(Control.PRESET_FULL_RECT)
+	base.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(base)
 	var bg := TextureRect.new()
 	var gt := GradientTexture2D.new()
 	var gr := Gradient.new()
-	if _cartas():
-		gr.set_color(0, Color(0.05, 0.1, 0.2))
-		gr.set_color(1, Color(0.02, 0.025, 0.04))
-		gr.add_point(0.5, Color(0.035, 0.055, 0.1))
-	else:
-		gr.set_color(0, Color(0.2, 0.035, 0.05))
-		gr.set_color(1, Color(0.025, 0.025, 0.035))
-		gr.add_point(0.5, Color(0.08, 0.03, 0.04))
+	var cor := Color(TEMA.METAL, 0.12) if _cartas() else Color(TEMA.OLIVA, 0.2)
+	gr.set_color(0, cor)
+	gr.set_color(1, Color(cor, 0.0))
 	gt.gradient = gr
 	gt.fill = GradientTexture2D.FILL_RADIAL
 	gt.fill_from = Vector2(0.66, 0.5)
@@ -301,46 +346,39 @@ func _backdrop() -> void:
 	deco.draw.connect(func():
 		var W := _vs.x
 		var H := _vs.y
-		var x := -H
+		var k := H * 0.55
+		var x := -k
 		while x < W:
-			deco.draw_colored_polygon(PackedVector2Array([Vector2(x, H), Vector2(x + 26, H), Vector2(x + 26 + H, 0), Vector2(x + H, 0)]), Color(1, 1, 1, 0.016))
-			x += 70.0
-		deco.draw_rect(Rect2(0, 0, W, 74), Color(0, 0, 0, 0.38))
-		deco.draw_rect(Rect2(0, 74, W, 2), Color(1.0, 0.79, 0.2, 0.55)))
-	if _cartas():
-		return
-	# confete parado bem leve espalhado pelo fundo
-	var conf := Control.new()
-	conf.set_anchors_preset(Control.PRESET_FULL_RECT)
-	conf.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(conf)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 2026
-	var bits := []
-	var cols := [Color(1.0, 0.79, 0.2), Color(0.9, 0.16, 0.16), Color(1, 1, 1), Color(0.25, 0.6, 1.0)]
-	for i in 46:
-		bits.append([Vector2(rng.randf() * _vs.x, 90 + rng.randf() * (_vs.y - 90)), rng.randf() * TAU, rng.randf_range(3, 7), cols[i % 4]])
-	conf.draw.connect(func():
-		for b in bits:
-			var c: Color = b[3]
-			conf.draw_set_transform(b[0], b[1], Vector2.ONE)
-			conf.draw_rect(Rect2(-b[2], -b[2] * 0.45, b[2] * 2, b[2] * 0.9), Color(c.r, c.g, c.b, 0.09))
-		conf.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE))
+			deco.draw_colored_polygon(PackedVector2Array([Vector2(x, H), Vector2(x + 2, H), Vector2(x + 2 + k, 0), Vector2(x + k, 0)]),
+				Color(TEMA.METAL, 0.03))
+			x += 30.0
+		var c0 := Color(0, 0, 0, 0.0)
+		var c1 := Color(0, 0, 0, 0.4)
+		deco.draw_polygon(PackedVector2Array([Vector2(0, H - 170), Vector2(W, H - 170), Vector2(W, H), Vector2(0, H)]),
+			PackedColorArray([c0, c0, c1, c1])))
 
 func _header() -> void:
-	var back := _box(root, Vector2(16, 12), Vector2(54, 50), Color(1, 1, 1, 0.07), 8, Color(1, 1, 1, 0.15), 1)
-	back.mouse_filter = Control.MOUSE_FILTER_STOP
-	DZUI.icon(back, "back", Vector2(12, 9), 30)
-	DZUI.hit(back, close, "fechar")
-	_box(root, Vector2(84, 16), Vector2(5, 42), YEL, 2)
-	DZUI.icon(root, "mail" if _cartas() else "gift", Vector2(100, 15), 40, YEL)
-	_titulo = _lbl(root, "MENSAGENS" if _cartas() else "PRESENTES", Vector2(150, 6), 44, Color.WHITE)
-	_head_extra = Control.new()
+	# o cabeçalho único do visual novo: voltar à esquerda, o ícone e o título
+	var cab := TEMA.cabecalho(root, "MENSAGENS" if _cartas() else "PRESENTES", close)
+	_titulo = cab.titulo
+	var hb := _titulo.get_parent() as Control
+	var ic := DZUI.icon(hb, "mail" if _cartas() else "gift", Vector2.ZERO, 32, TEMA.VERDE_CLARO)
+	ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hb.move_child(ic, _titulo.get_index())
+	# contador de novos logo depois do título e RESGATAR TODOS à direita (refeitos em _head)
+	_head_tag = HBoxContainer.new()
+	_head_tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_head_tag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hb.add_child(_head_tag)
+	_head_extra = HBoxContainer.new()
 	_head_extra.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(_head_extra)
+	_head_extra.add_theme_constant_override("separation", TEMA.ESP_3)
+	cab.direita.add_child(_head_extra)
 
 func _head() -> void:
 	for c in _head_extra.get_children():
+		c.queue_free()
+	for c in _head_tag.get_children():
 		c.queue_free()
 	# MENSAGENS: cartinhas não abertas + convites e avisos (o mesmo número do envelope do saguão)
 	var n := PR.cartas_novas() + _caixa().size() if _cartas() else PR.novos()
@@ -350,30 +388,25 @@ func _head() -> void:
 			t = (Game.t("%d NOVA") % n) if n == 1 else (Game.t("%d NOVAS") % n)
 		else:
 			t = (Game.t("%d NOVO") % n) if n == 1 else (Game.t("%d NOVOS") % n)
-		# logo depois do título (em outras línguas ele muda de largura)
-		var px := maxf(372.0, _titulo.position.x + _titulo.get_minimum_size().x + 22.0) if _titulo else 372.0
-		var p := _pill(_head_extra, t, Vector2(px, 24), 16, RED, Color.WHITE, Color(1, 0.6, 0.6, 0.8), 30.0)
-		_pulse(p)
+		# logo depois do título (dentro do bloco do título: acompanha a largura dele em cada língua)
+		var p := _pill(_head_tag, t, Vector2.ZERO, 15, TEMA.VERDE, TEMA.TEXTO, Color(TEMA.VERDE_CLARO, 0.75), 30.0)
+		p.custom_minimum_size = p.size
+		p.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_head_tag.visible = n > 0                # vazio, não ocupa o espaço do bloco do título
 	if not _cartas() and PR.resgataveis() >= 2:
+		# resgatar tudo de uma vez: secundário (o âmbar fica só no RESGATAR da cartinha aberta)
 		var w := 270.0
 		var b := Panel.new()
-		b.position = Vector2(_vs.x - w - 20, 14)
-		b.size = Vector2(w, 48)
-		var sb := StyleBoxFlat.new()
-		sb.bg_color = Color("ffc21a")
-		sb.skew = Vector2(0.15, 0)
-		sb.set_corner_radius_all(3)
-		sb.border_color = Color("fff0a8")
-		sb.border_width_top = 2
-		sb.shadow_color = Color(1, 0.75, 0.1, 0.3)
-		sb.shadow_size = 8
-		b.add_theme_stylebox_override("panel", sb)
+		b.custom_minimum_size = Vector2(w, 52)
+		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		_head_extra.add_child(b)
-		var l := _lbl(b, "RESGATAR TODOS", Vector2.ZERO, 26, INK)
-		l.size = b.size
-		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		DZUI.icon(b, "gift", Vector2(20, 13), 26, TEMA.VERDE_CLARO)
+		var l := _lbl(b, "RESGATAR TODOS", Vector2(56, 0), 24, TEMA.TEXTO)
+		l.size = Vector2(w - 68, 52)
 		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		DZUI.hit(b, _all)
+		DZUI.cabe(l, w - 68, 0.75)
+		var h := DZUI.hit(b, _all)
+		TEMA.estados_hit(h, b, TEMA.caixa_botao("secundario", "normal"), TEMA.caixa_botao("secundario", "pressed"))
 
 ## pisca de leve (crescendo e voltando) para chamar a atenção
 func _pulse(c: Control) -> void:
@@ -416,16 +449,11 @@ func _row(g: Dictionary) -> void:
 	r.custom_minimum_size = Vector2(W, ROW_H)
 	r.mouse_filter = Control.MOUSE_FILTER_PASS
 	_list.add_child(r)
-	var bg := _box(r, Vector2.ZERO, Vector2(W, ROW_H), Color(0.09, 0.075, 0.07, 0.97) if sel else CARD, 12,
-		YEL if sel else Color(1, 1, 1, 0.08), 2 if sel else 1)
-	if sel:
-		(bg.get_theme_stylebox("panel") as StyleBoxFlat).shadow_color = Color(1.0, 0.75, 0.2, 0.25)
-		(bg.get_theme_stylebox("panel") as StyleBoxFlat).shadow_size = 10
+	var bg := _box(r, Vector2.ZERO, Vector2(W, ROW_H), TEMA.CHUMBO, 12)
+	bg.add_theme_stylebox_override("panel", _caixa_linha(sel))
 	# foto do item num quadro com a cor da raridade
-	var th := _box(r, Vector2(10, 10), Vector2(108, ROW_H - 20), Color(col.r * 0.25, col.g * 0.25, col.b * 0.25, 0.95), 10,
-		Color(col.r, col.g, col.b, 0.7), 1)
-	th.clip_contents = true
-	_glow(th, Vector2(54, (ROW_H - 20) * 0.5), Vector2(140, 120), col, 0.55)
+	var th := _box(r, Vector2(10, 10), Vector2(108, ROW_H - 20), TEMA.GRAFITE, 10)
+	th.add_theme_stylebox_override("panel", TEMA.caixa_card("normal", col, {"sombra": 0.0, "hachura": 0.0}))
 	_img(th, PR.icone(it), Vector2(6, 6), Vector2(96, ROW_H - 32))
 	if pego:
 		th.modulate = Color(0.75, 0.75, 0.78)
@@ -433,36 +461,35 @@ func _row(g: Dictionary) -> void:
 		th.modulate = Color(0.5, 0.5, 0.52)
 	var d := PR.dias(it)
 	if d > 0 and not pego and not venceu:
-		var tp := _pill(th, Game.t("%d DIAS") % d, Vector2(0, 0), 12, Color(0.05, 0.04, 0.02, 0.85), AMBAR, Color(AMBAR.r, AMBAR.g, AMBAR.b, 0.7), 20.0)
-		tp.position = Vector2(54 - tp.size.x * 0.5, ROW_H - 20 - 24)
+		var tp := _pill(th, Game.t("%d DIAS") % d, Vector2(0, 0), 13, Color(TEMA.GRAFITE, 0.92), TEMA.TEXTO, Color(TEMA.METAL_CLARO, 0.45), 22.0)
+		tp.position = Vector2(roundf(54 - tp.size.x * 0.5), ROW_H - 20 - 27)
 	# textos
 	var tx := 130.0
 	var tw := W - tx - 12
 	var apagado := pego or venceu
-	var t1 := _lbl(r, String(g.get("titulo", "PRESENTE")), Vector2(tx, 10), 20, Color.WHITE if not apagado else Color(0.8, 0.82, 0.85))
+	var t1 := _lbl(r, String(g.get("titulo", "PRESENTE")), Vector2(tx, 10), 20, TEMA.TEXTO if not apagado else TEMA.TEXTO_2)
 	DZUI.cabe(t1, tw, 0.75)
-	var t2 := _lbl(r, PR.nome(it), Vector2(tx, 42), 15, col.lightened(0.25) if not apagado else GREY, false, true)
+	var t2 := _lbl(r, PR.nome(it), Vector2(tx, 42), 15, col.lightened(0.25) if not apagado else TEMA.TEXTO_3, false, true)
 	DZUI.cabe(t2, tw, 0.8)
-	DZUI.icon(r, "clock", Vector2(tx, 74), 16, GREY)
-	var lq := _lbl(r, PR.quando(int(g.get("quando", 0))), Vector2(tx + 22, 71), 14, GREY, false)
-	# NOVO piscando, INDISPONÍVEL (o prazo acabou) ou o certinho de resgatado (embaixo, à direita, na linha da hora)
+	DZUI.icon(r, "clock", Vector2(tx, 74), 16, TEMA.TEXTO_3)
+	var lq := _lbl(r, PR.quando(int(g.get("quando", 0))), Vector2(tx + 22, 71), 14, TEMA.TEXTO_2, false)
+	# NOVO, INDISPONÍVEL (o prazo acabou) ou o certinho de resgatado (embaixo, à direita, na linha da hora)
 	var dir := W - 34.0
 	if venceu:
-		var iv := _pill(r, "INDISPONÍVEL", Vector2.ZERO, 12, Color(0.2, 0.21, 0.24, 0.95), Color(0.72, 0.74, 0.78), Color(1, 1, 1, 0.2), 24.0)
+		var iv := _pill(r, "INDISPONÍVEL", Vector2.ZERO, 13, Color(TEMA.GRAFITE, 0.95), TEMA.TEXTO_2, Color(TEMA.METAL, 0.4), 24.0)
 		iv.position = Vector2(W - iv.size.x - 10, ROW_H - 36)
 		dir = iv.position.x
 	elif not pego:
-		var nv := _pill(r, "NOVO", Vector2.ZERO, 13, RED, Color.WHITE, Color(1, 0.6, 0.6, 0.8), 24.0)
+		var nv := _pill(r, "NOVO", Vector2.ZERO, 13, TEMA.VERDE, TEMA.TEXTO, Color(TEMA.VERDE_CLARO, 0.75), 24.0)
 		nv.position = Vector2(W - nv.size.x - 10, ROW_H - 36)
-		_pulse(nv)
 		dir = nv.position.x
 	else:
-		var ok := DZUI.icon(r, "check", Vector2(W - 34, ROW_H - 36), 22, VERDE)
+		var ok := DZUI.icon(r, "check", Vector2(W - 34, ROW_H - 36), 22, TEMA.VERDE_CLARO)
 		ok.name = "ok"
 	# a hora não passa por baixo do NOVO (em outras línguas o texto fica maior): letra menor e, se nem assim, "…"
 	var lw := dir - 8.0 - lq.position.x
 	var fq := 14
-	while fq > 11 and lq.get_minimum_size().x > lw:
+	while fq > 13 and lq.get_minimum_size().x > lw:
 		fq -= 1
 		lq.add_theme_font_size_override("font_size", fq)
 		lq.position.y = 71.0 + (14 - fq) * 0.5
@@ -483,6 +510,8 @@ func _pick(id: String) -> void:
 func _show() -> void:
 	for c in _letter.get_children():
 		c.queue_free()
+	if _lp:
+		_lp.visible = true
 	var W := _letter.size.x
 	var H := _letter.size.y
 	var g := _achar(_sel)
@@ -504,16 +533,15 @@ func _show() -> void:
 	var col := PR.cor(it)
 	var pego := int(g.get("pego", 0)) > 0
 	var venceu := PR.vencido(g)
-	# papel da carta: escuro e quente, com a faixa vermelha e amarela no alto
-	var paper := _box(_letter, Vector2.ZERO, Vector2(W, H), Color(0.075, 0.058, 0.058, 0.97), 16, Color(1, 0.8, 0.5, 0.16), 1)
-	(paper.get_theme_stylebox("panel") as StyleBoxFlat).shadow_color = Color(0, 0, 0, 0.5)
-	(paper.get_theme_stylebox("panel") as StyleBoxFlat).shadow_size = 14
+	# papel da carta: chumbo chanfrado, com o filete na cor da raridade do item no alto
+	var paper := _box(_letter, Vector2.ZERO, Vector2(W, H), TEMA.CHUMBO, 16)
+	paper.add_theme_stylebox_override("panel", _caixa_papel())
 	paper.clip_contents = true
 	var stripe := TextureRect.new()
 	var sg := GradientTexture2D.new()
 	var sgr := Gradient.new()
-	sgr.set_color(0, Color(0.9, 0.12, 0.12))
-	sgr.set_color(1, YEL)
+	sgr.set_color(0, col)
+	sgr.set_color(1, Color(col, 0.0))
 	sg.gradient = sgr
 	sg.width = 64
 	sg.height = 4
@@ -530,36 +558,35 @@ func _show() -> void:
 	var tw_ := W * 0.46                    # largura da coluna da mensagem
 	flap.draw.connect(func():
 		flap.draw_colored_polygon(PackedVector2Array([Vector2(0, 6), Vector2(W, 6), Vector2(W * 0.5, 74)]), Color(1, 1, 1, 0.025))
-		flap.draw_polyline(PackedVector2Array([Vector2(0, 6), Vector2(W * 0.5, 74), Vector2(W, 6)]), Color(1, 0.85, 0.6, 0.12), 2.0, true)
+		flap.draw_polyline(PackedVector2Array([Vector2(0, 6), Vector2(W * 0.5, 74), Vector2(W, 6)]), Color(TEMA.METAL_CLARO, 0.14), 2.0, true)
 		# linhas de papel de carta embaixo da mensagem
 		var y := 150.0
 		while y < H - 70:
 			flap.draw_line(Vector2(28, y), Vector2(tw_ - 8, y), Color(1, 1, 1, 0.025), 1.0)
 			y += 30.0)
-	var seal := _box(paper, Vector2(W * 0.5 - 32, 44), Vector2(64, 64), Color(0.72, 0.08, 0.1), 32, Color(1, 0.8, 0.35, 0.9), 2)
-	(seal.get_theme_stylebox("panel") as StyleBoxFlat).shadow_color = Color(0, 0, 0, 0.5)
-	(seal.get_theme_stylebox("panel") as StyleBoxFlat).shadow_size = 6
-	DZUI.icon(seal, "gift", Vector2(14, 13), 36, Color(1, 0.93, 0.75))
+	var seal := _box(paper, Vector2(W * 0.5 - 32, 44), Vector2(64, 64), TEMA.VERDE, 32, Color(TEMA.VERDE_CLARO, 0.9), 2)
+	_sombra(seal, Color(0, 0, 0, 0.5), 6.0)
+	DZUI.icon(seal, "gift", Vector2(14, 13), 36, TEMA.TEXTO)
 	# ---- coluna da mensagem ----
 	var x0 := 30.0
 	var mw := tw_ - x0 - 10
 	var y0 := 112.0
-	var de := _lbl(paper, "DE: " + String(g.get("de", "EQUIPE DEADZONE")), Vector2(x0, y0), 14, Color(YEL.r, YEL.g, YEL.b, 0.9), false, true)
+	var de := _lbl(paper, "DE: " + String(g.get("de", "EQUIPE DEADZONE")), Vector2(x0, y0), 14, TEMA.VERDE_CLARO, false, true)
 	de.add_theme_constant_override("outline_size", 0)
-	var tt := _lbl(paper, String(g.get("titulo", "PRESENTE")), Vector2(x0, y0 + 24), 38 if W > 900 else 32, Color.WHITE)
+	var tt := _lbl(paper, String(g.get("titulo", "PRESENTE")), Vector2(x0, y0 + 24), 38 if W > 900 else 32, TEMA.TEXTO)
 	_wrap(tt, mw)
 	var th := tt.size.y
-	var msg := _lbl(paper, PR.texto(g), Vector2(x0, y0 + 30 + th + 8), 18 if W > 900 else 17, Color(0.88, 0.88, 0.9), false)
+	var msg := _lbl(paper, PR.texto(g), Vector2(x0, y0 + 30 + th + 8), 18 if W > 900 else 17, Color(TEMA.TEXTO, 0.88), false)
 	msg.add_theme_constant_override("line_spacing", 4)
 	_wrap(msg, mw)
 	var mh := msg.size.y
-	var ass := _lbl(paper, "— Equipe DEADZONE", Vector2(x0, msg.position.y + mh + 12), 20, YEL)
-	ass.modulate.a = 0.95
+	var ass := _lbl(paper, "— Equipe DEADZONE", Vector2(x0, msg.position.y + mh + 12), 20, TEMA.VERDE_CLARO)
 	# hora em que chegou (embaixo, à esquerda)
-	var rc := _box(paper, Vector2(x0, H - 58), Vector2(10, 36), Color(1, 1, 1, 0.06), 18, Color(1, 1, 1, 0.12), 1)
-	DZUI.icon(rc, "clock", Vector2(12, 8), 20, GREY)
-	var rl := _lbl(rc, "RECEBIDO " + PR.quando(int(g.get("quando", 0))), Vector2(40, 7), 15, Color(0.85, 0.86, 0.9), false, true)
-	rc.size.x = 40 + rl.get_minimum_size().x + 14
+	var rc := _box(paper, Vector2(x0, H - 60), Vector2(10, 40), TEMA.GRAFITE, 18)
+	rc.add_theme_stylebox_override("panel", TEMA.caixa_chip())
+	DZUI.icon(rc, "clock", Vector2(14, 10), 20, TEMA.TEXTO_2)
+	var rl := _lbl(rc, "RECEBIDO " + PR.quando(int(g.get("quando", 0))), Vector2(42, 9), 15, TEMA.TEXTO_2, false, true)
+	rc.size.x = 42 + rl.get_minimum_size().x + 16
 	# ---- vitrine do item ----
 	var sx := tw_ + 10
 	var sw := W - sx - 22
@@ -575,7 +602,6 @@ func _show() -> void:
 			var w := 0.08 if k % 2 == 0 else 0.045
 			rays.draw_colored_polygon(PackedVector2Array([Vector2.ZERO, Vector2(cos(a - w), sin(a - w)) * 300.0,
 				Vector2(cos(a + w), sin(a + w)) * 300.0]), Color(col.r, col.g, col.b, 0.09 if k % 2 == 0 else 0.05)))
-	rays.create_tween().set_loops().tween_property(rays, "rotation", TAU, 36.0).from(0.0)
 	var arma := String(it.get("tipo", "")) == "arma"
 	var cartao := String(it.get("tipo", "")) == "cartao"
 	var isz := Vector2(minf(sw - 30, 470), 200) if arma else (Vector2(minf(sw - 30, 360), 210) if cartao else Vector2(190, 190))
@@ -596,31 +622,34 @@ func _show() -> void:
 		paper.add_child(hold)
 		Nuvem.cobrir(hold, ["arma:" + sk], Callable(), true, 84.0)
 	var ny := cc.y + 118
-	var nm := _lbl(paper, PR.nome(it), Vector2(sx, ny), 34, Color.WHITE)
+	var nm := _lbl(paper, PR.nome(it), Vector2(sx, ny), 34, TEMA.TEXTO)
 	nm.size.x = sw
 	nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	nm.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
 	nm.add_theme_constant_override("outline_size", 6)
 	# chips: raridade, tipo e tempo
 	var chips := []
+	var cneutra := [Color(TEMA.GRAFITE, 0.92), TEMA.TEXTO, Color(TEMA.METAL_CLARO, 0.4)]
+	var cverde := [TEMA.VERDE_ESC, TEMA.VERDE_CLARO, Color(TEMA.VERDE_CLARO, 0.7)]
+	var ctempo := [Color(TEMA.GRAFITE, 0.92), TEMA.AMBAR_CLARO, Color(TEMA.AMBAR_CLARO, 0.55)]
 	if arma or cartao or String(it.get("tipo", "")) == "caixa":
-		chips.append([String(PR.RAR_NOME.get(PR.rar(it), "")), Color(col.r, col.g, col.b, 0.2), col.lightened(0.3), col])
+		chips.append([String(PR.RAR_NOME.get(PR.rar(it), "")), col.darkened(0.62), col.lightened(0.35), Color(col, 0.8)])
 	var tn := PR.tipo_nome(it)
 	if tn != "":
-		chips.append([tn, Color(1, 1, 1, 0.08), Color(0.9, 0.91, 0.93), Color(1, 1, 1, 0.22)])
+		chips.append([tn] + cneutra)
 	var d := PR.dias(it)
 	var perm := arma and (d <= 0 or GS.bought(PR.skin(it)))
 	if pego:
-		chips.append(["RESGATADO", Color(VERDE.r, VERDE.g, VERDE.b, 0.18), VERDE.lightened(0.3), VERDE])
+		chips.append(["RESGATADO"] + cverde)
 	elif venceu:
-		chips.append(["INDISPONÍVEL", Color(1, 1, 1, 0.06), Color(0.72, 0.74, 0.78), Color(1, 1, 1, 0.22)])
+		chips.append(["INDISPONÍVEL", Color(TEMA.GRAFITE, 0.92), TEMA.TEXTO_3, Color(TEMA.METAL, 0.3)])
 	elif cartao and d > 0:
-		chips.append([Game.t("VALE POR %d DIAS") % d, Color(AMBAR.r, AMBAR.g, AMBAR.b, 0.18), AMBAR.lightened(0.25), AMBAR])
+		chips.append([Game.t("VALE POR %d DIAS") % d] + ctempo)
 	elif arma:
 		if perm:
-			chips.append(["PARA SEMPRE", Color(VERDE.r, VERDE.g, VERDE.b, 0.18), VERDE.lightened(0.3), VERDE])
+			chips.append(["PARA SEMPRE"] + cverde)
 		else:
-			chips.append([Game.t("TEMPORÁRIA · %d DIAS") % d, Color(AMBAR.r, AMBAR.g, AMBAR.b, 0.18), AMBAR.lightened(0.25), AMBAR])
+			chips.append([Game.t("TEMPORÁRIA · %d DIAS") % d] + ctempo)
 	var made := []
 	var total := 0.0
 	for ch in chips:
@@ -635,20 +664,21 @@ func _show() -> void:
 	var by := H - 96.0
 	if venceu:
 		# o prazo de 24 horas passou: continua aqui, mas não dá mais para resgatar
-		var ib := _box(paper, Vector2(sx + sw * 0.5 - 170, by), Vector2(340, 72), Color(0.16, 0.17, 0.19, 0.95), 4, Color(1, 1, 1, 0.16), 1)
-		var il := _lbl(ib, "INDISPONÍVEL", Vector2.ZERO, 34, Color(0.62, 0.64, 0.68))
+		var ib := _box(paper, Vector2(sx + sw * 0.5 - 170, by), Vector2(340, 72), TEMA.GRAFITE, 4)
+		ib.add_theme_stylebox_override("panel", TEMA.caixa_botao("secundario", "disabled"))
+		var il := _lbl(ib, "INDISPONÍVEL", Vector2.ZERO, 34, TEMA.TEXTO_3)
 		il.size = ib.size
 		il.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		il.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		DZUI.cabe(il, ib.size.x - 24)
-		var vl := _lbl(paper, "O prazo de 24 horas para resgatar acabou.", Vector2(sx, by - 36), 16, GREY, false, true)
+		var vl := _lbl(paper, "O prazo de 24 horas para resgatar acabou.", Vector2(sx, by - 36), 16, TEMA.TEXTO_2, false, true)
 		vl.size.x = sw
 		vl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		DZUI.cabe(vl, sw, 0.75)
 	elif not pego:
 		_big(paper, Vector2(sx + sw * 0.5 - 170, by), Vector2(340, 72), "RESGATAR", true, func(): _claim(_sel), true)
 		# o prazo para resgatar, contando; acabou com a tela aberta: a cartinha vira INDISPONÍVEL
-		var pl := _lbl(paper, "", Vector2(sx, by - 36), 16, AMBAR, false, true)
+		var pl := _lbl(paper, "", Vector2(sx, by - 36), 16, TEMA.AMBAR_CLARO, false, true)
 		pl.size.x = sw
 		pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		var gid := String(g.get("id", ""))
@@ -658,21 +688,21 @@ func _show() -> void:
 					_redo())
 	else:
 		if cartao:
-			var cl := _lbl(paper, "Use no Inventário: OUTROS > CARTÕES", Vector2(sx, ny + 92), 17, Color(0.85, 0.87, 0.9), false, true)
+			var cl := _lbl(paper, "Use no Inventário: OUTROS > CARTÕES", Vector2(sx, ny + 92), 17, TEMA.TEXTO_2, false, true)
 			cl.size.x = sw
 			cl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			DZUI.cabe(cl, sw, 0.75)
 		if arma and not perm:
 			var sk2 := PR.skin(it)
 			var left := PR.falta(it)
-			var tl := _lbl(paper, "", Vector2(sx, ny + 92), 18, AMBAR, false, true)
+			var tl := _lbl(paper, "", Vector2(sx, ny + 92), 18, TEMA.AMBAR_CLARO, false, true)
 			tl.size.x = sw
 			tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			if left > 0:
 				TS.live(tl, func(): return PR.falta(it), func(t): return "ACABA EM " + t)
 			else:
 				tl.text = "O TEMPO DA SKIN ACABOU"
-				tl.add_theme_color_override("font_color", GREY)
+				tl.add_theme_color_override("font_color", TEMA.TEXTO_2)
 			if GS.owned(sk2):
 				var w := String(GS.info(sk2).get("w", ""))
 				var on := GS.equipped(w) == sk2
@@ -687,46 +717,49 @@ func _show() -> void:
 	paper.modulate.a = 0.0
 	paper.create_tween().tween_property(paper, "modulate:a", 1.0, 0.16)
 
+## nada na lista: um painel só, no meio da tela (a coluna vazia da lista some)
 func _vazio(W: float, H: float) -> void:
-	var p := _box(_letter, Vector2.ZERO, Vector2(W, H), Color(0.06, 0.055, 0.06, 0.9), 16, Color(1, 1, 1, 0.08), 1)
-	var ic := DZUI.icon(p, "mail" if _cartas() else "gift", Vector2(W * 0.5 - 60, H * 0.5 - 120), 120, Color(1, 1, 1, 0.12))
+	if _lp:
+		_lp.visible = false
+	var x0 := _ins.x + 16.0 - _letter.position.x       # a área toda (da borda da lista até a direita)
+	var pw := minf(660.0, W - x0 - 40.0)
+	var ph := 272.0
+	var p := _box(_letter, Vector2(roundf((x0 + W - pw) * 0.5), roundf((H - ph) * 0.5) - 12), Vector2(pw, ph), TEMA.CHUMBO, 16)
+	p.add_theme_stylebox_override("panel", TEMA.caixa_painel("normal"))
+	var ic := DZUI.icon(p, "mail" if _cartas() else "gift", Vector2(roundf(pw * 0.5 - 48), 34), 96, Color(TEMA.METAL, 0.55))
 	ic.name = "ic"
-	var l := _lbl(p, "Nenhuma mensagem ainda" if _cartas() else "Nenhum presente por aqui ainda", Vector2(0, H * 0.5 + 16), 24, Color(0.85, 0.86, 0.9))
-	l.size.x = W
+	var l := _lbl(p, "Nenhuma mensagem ainda" if _cartas() else "Nenhum presente por aqui ainda", Vector2(0, 146), 26, TEMA.TEXTO)
+	l.size.x = pw
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	DZUI.cabe(l, pw - 40, 0.75)
 	var l2 := _lbl(p, "As mensagens da equipe do DEADZONE chegam aqui." if _cartas() else "Quando o jogo mandar um presente, ele chega aqui.",
-		Vector2(0, H * 0.5 + 56), 17, GREY, false)
-	l2.size.x = W
+		Vector2(20, 194), 17, TEMA.TEXTO_2, false)
+	l2.size = Vector2(pw - 40, 50)
 	l2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l2.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	DZUI.cabe_bloco(l2, 50)
+	TEMA.entrar(p, Vector2(0, 10))
 
 ## botão grande inclinado (amarelo = principal); glow: brilho pulsando em volta
+## botão grande do visual novo (hot = principal, âmbar; senão secundário); glow: o brilho que passa de tempos em tempos
 func _big(parent: Control, pos: Vector2, sz: Vector2, txt: String, hot: bool, cb: Callable, glow := false, som := "toque") -> Panel:
 	var b := Panel.new()
 	b.position = pos
 	b.size = sz
 	b.pivot_offset = sz * 0.5
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color("ffc21a") if hot else Color(0.12, 0.13, 0.15, 0.95)
-	sb.skew = Vector2(0.15, 0)
-	sb.set_corner_radius_all(3)
-	sb.border_color = Color("fff0a8") if hot else Color(1, 1, 1, 0.3)
-	sb.border_width_top = 3 if hot else 1
-	sb.border_width_bottom = 1
-	sb.border_width_left = 1
-	sb.border_width_right = 1
-	sb.shadow_color = Color(1.0, 0.72, 0.1, 0.45) if hot else Color(0, 0, 0, 0.35)
-	sb.shadow_size = 14 if hot else 6
-	b.add_theme_stylebox_override("panel", sb)
 	parent.add_child(b)
-	var l := _lbl(b, txt, Vector2.ZERO, 36 if sz.y >= 70 else 30, INK if hot else Color.WHITE)
+	var l := _lbl(b, "", Vector2.ZERO, 36 if sz.y >= 70 else 30, TEMA.TINTA if hot else TEMA.TEXTO)
+	l.add_theme_font_override("font", TEMA.fonte_titulo(2))
 	l.size = sz
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.text = txt
+	DZUI.cabe(l, sz.x - 30, 0.7)
+	var tipo := "principal" if hot else "secundario"
+	var h := DZUI.hit(b, cb, som)
+	TEMA.estados_hit(h, b, TEMA.caixa_botao(tipo, "normal"), TEMA.caixa_botao(tipo, "pressed"))
 	if glow:
-		var tw := b.create_tween().set_loops()
-		tw.tween_method(func(v: float): sb.shadow_size = int(v), 10.0, 26.0, 0.8).set_trans(Tween.TRANS_SINE)
-		tw.tween_method(func(v: float): sb.shadow_size = int(v), 26.0, 10.0, 0.8).set_trans(Tween.TRANS_SINE)
-	DZUI.hit(b, cb, som)
+		TEMA.brilho_corrida(b)
 	return b
 
 # ---------------- cartinhas da equipe ----------------
@@ -741,37 +774,31 @@ func _row_eq(g: Dictionary) -> void:
 	r.custom_minimum_size = Vector2(W, ROW_H)
 	r.mouse_filter = Control.MOUSE_FILTER_PASS
 	_list.add_child(r)
-	var bg := _box(r, Vector2.ZERO, Vector2(W, ROW_H), Color(0.09, 0.075, 0.07, 0.97) if sel else CARD, 12,
-		YEL if sel else Color(1, 1, 1, 0.08), 2 if sel else 1)
-	if sel:
-		(bg.get_theme_stylebox("panel") as StyleBoxFlat).shadow_color = Color(1.0, 0.75, 0.2, 0.25)
-		(bg.get_theme_stylebox("panel") as StyleBoxFlat).shadow_size = 10
-	var th := _box(r, Vector2(10, 10), Vector2(108, ROW_H - 20), Color(col.r * 0.22, col.g * 0.22, col.b * 0.22, 0.95), 10,
-		Color(col.r, col.g, col.b, 0.7), 1)
-	th.clip_contents = true
-	_glow(th, Vector2(54, (ROW_H - 20) * 0.5), Vector2(140, 120), col, 0.5)
+	var bg := _box(r, Vector2.ZERO, Vector2(W, ROW_H), TEMA.CHUMBO, 12)
+	bg.add_theme_stylebox_override("panel", _caixa_linha(sel))
+	var th := _box(r, Vector2(10, 10), Vector2(108, ROW_H - 20), TEMA.GRAFITE, 10)
+	th.add_theme_stylebox_override("panel", TEMA.caixa_card("normal", col, {"sombra": 0.0, "hachura": 0.0}))
 	DZUI.icon(th, PR.eq_icone(g), Vector2(54 - 27, (ROW_H - 20) * 0.5 - 27), 54, col.lightened(0.35))
 	if lido:
 		th.modulate = Color(0.8, 0.8, 0.82)
 	var tx := 130.0
 	var tw := W - tx - 12
-	var t1 := _lbl(r, PR.eq_titulo(g), Vector2(tx, 10), 20, Color.WHITE if not lido else Color(0.8, 0.82, 0.85))
+	var t1 := _lbl(r, PR.eq_titulo(g), Vector2(tx, 10), 20, TEMA.TEXTO if not lido else TEMA.TEXTO_2)
 	t1.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	DZUI.cabe(t1, tw, 0.75)
 	var sub := " · ".join(PR.eq_ajuste(g)) if String(g.get("equipe", "")) == "ajuste" else _linha1(PR.texto(g))
-	var t2 := _lbl(r, sub, Vector2(tx, 42), 15, col.lightened(0.25) if not lido else GREY, false, true)
+	var t2 := _lbl(r, sub, Vector2(tx, 42), 15, col.lightened(0.25) if not lido else TEMA.TEXTO_3, false, true)
 	t2.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	_corta(t2, tw)
-	DZUI.icon(r, "clock", Vector2(tx, 74), 16, GREY)
-	var lq := _lbl(r, PR.quando(int(g.get("quando", 0))), Vector2(tx + 22, 71), 14, GREY, false)
+	DZUI.icon(r, "clock", Vector2(tx, 74), 16, TEMA.TEXTO_3)
+	var lq := _lbl(r, PR.quando(int(g.get("quando", 0))), Vector2(tx + 22, 71), 14, TEMA.TEXTO_2, false)
 	var dir := W - 34.0
 	if not lido:
-		var nv := _pill(r, "NOVO", Vector2.ZERO, 13, RED, Color.WHITE, Color(1, 0.6, 0.6, 0.8), 24.0)
+		var nv := _pill(r, "NOVO", Vector2.ZERO, 13, TEMA.VERDE, TEMA.TEXTO, Color(TEMA.VERDE_CLARO, 0.75), 24.0)
 		nv.position = Vector2(W - nv.size.x - 10, ROW_H - 36)
-		_pulse(nv)
 		dir = nv.position.x
 	else:
-		var ok := DZUI.icon(r, "check", Vector2(W - 34, ROW_H - 36), 22, VERDE)
+		var ok := DZUI.icon(r, "check", Vector2(W - 34, ROW_H - 36), 22, TEMA.VERDE_CLARO)
 		ok.name = "ok"
 	var lw := dir - 8.0 - lq.position.x
 	if lq.get_minimum_size().x > lw:
@@ -787,16 +814,17 @@ func _linha1(t: String) -> String:
 
 ## papel da carta da equipe e da caixa (convite, aviso): escuro e quente, faixa na cor do tipo, aba do envelope e o
 ## selo com o ícone
+## papel da carta da equipe e da caixa (convite, aviso): chumbo chanfrado, filete na cor do tipo, aba do envelope e o
+## selo (octógono) com o ícone
 func _papel(W: float, H: float, col: Color, icone: String) -> Panel:
-	var paper := _box(_letter, Vector2.ZERO, Vector2(W, H), Color(0.075, 0.058, 0.058, 0.97), 16, Color(1, 0.8, 0.5, 0.16), 1)
-	(paper.get_theme_stylebox("panel") as StyleBoxFlat).shadow_color = Color(0, 0, 0, 0.5)
-	(paper.get_theme_stylebox("panel") as StyleBoxFlat).shadow_size = 14
+	var paper := _box(_letter, Vector2.ZERO, Vector2(W, H), TEMA.CHUMBO, 16)
+	paper.add_theme_stylebox_override("panel", _caixa_papel())
 	paper.clip_contents = true
 	var stripe := TextureRect.new()
 	var sg := GradientTexture2D.new()
 	var sgr := Gradient.new()
-	sgr.set_color(0, col.darkened(0.2))
-	sgr.set_color(1, YEL)
+	sgr.set_color(0, col)
+	sgr.set_color(1, Color(col, 0.0))
 	sg.gradient = sgr
 	sg.width = 64
 	sg.height = 4
@@ -810,14 +838,14 @@ func _papel(W: float, H: float, col: Color, icone: String) -> Panel:
 	paper.add_child(flap)
 	flap.draw.connect(func():
 		flap.draw_colored_polygon(PackedVector2Array([Vector2(0, 6), Vector2(W, 6), Vector2(W * 0.5, 74)]), Color(1, 1, 1, 0.025))
-		flap.draw_polyline(PackedVector2Array([Vector2(0, 6), Vector2(W * 0.5, 74), Vector2(W, 6)]), Color(1, 0.85, 0.6, 0.12), 2.0, true))
-	var seal := _box(paper, Vector2(W * 0.5 - 32, 44), Vector2(64, 64), col.darkened(0.45), 32, Color(1, 0.8, 0.35, 0.9), 2)
-	(seal.get_theme_stylebox("panel") as StyleBoxFlat).shadow_color = Color(0, 0, 0, 0.5)
-	(seal.get_theme_stylebox("panel") as StyleBoxFlat).shadow_size = 6
-	DZUI.icon(seal, icone, Vector2(14, 13), 36, Color(1, 0.93, 0.75))
+		flap.draw_polyline(PackedVector2Array([Vector2(0, 6), Vector2(W * 0.5, 74), Vector2(W, 6)]), Color(TEMA.METAL_CLARO, 0.14), 2.0, true))
+	var seal := _box(paper, Vector2(W * 0.5 - 32, 44), Vector2(64, 64), col.darkened(0.5), 32, Color(col.lightened(0.3), 0.9), 2)
+	_sombra(seal, Color(0, 0, 0, 0.5), 6.0)
+	DZUI.icon(seal, icone, Vector2(14, 13), 36, TEMA.TEXTO)
 	return paper
 
 ## vitrine da carta: brilho e raios girando em volta do centro cc (largura sw)
+## vitrine da carta: brilho e raios (parados) em volta do centro cc (largura sw)
 func _raios(paper: Control, cc: Vector2, sw: float, col: Color) -> void:
 	_glow(paper, cc, Vector2(sw * 1.05, 320), col, 0.45)
 	var rays := Control.new()
@@ -830,14 +858,13 @@ func _raios(paper: Control, cc: Vector2, sw: float, col: Color) -> void:
 			var w := 0.08 if k % 2 == 0 else 0.045
 			rays.draw_colored_polygon(PackedVector2Array([Vector2.ZERO, Vector2(cos(a - w), sin(a - w)) * 280.0,
 				Vector2(cos(a + w), sin(a + w)) * 280.0]), Color(col.r, col.g, col.b, 0.08 if k % 2 == 0 else 0.045)))
-	rays.create_tween().set_loops().tween_property(rays, "rotation", TAU, 40.0).from(0.0)
 
 ## disco com o ícone do tipo no centro cc
+## disco (octógono) com o ícone do tipo no centro cc
 func _disco(paper: Control, cc: Vector2, col: Color, icone: String) -> Panel:
-	var disco := _box(paper, cc - Vector2(80, 80), Vector2(160, 160), Color(col.r * 0.2, col.g * 0.2, col.b * 0.2, 0.92), 80,
+	var disco := _box(paper, cc - Vector2(80, 80), Vector2(160, 160), Color(col.r * 0.2, col.g * 0.2, col.b * 0.2, 0.94), 80,
 		Color(col.r, col.g, col.b, 0.85), 3)
-	(disco.get_theme_stylebox("panel") as StyleBoxFlat).shadow_color = Color(col.r, col.g, col.b, 0.35)
-	(disco.get_theme_stylebox("panel") as StyleBoxFlat).shadow_size = 18
+	_sombra(disco, Color(col.r, col.g, col.b, 0.3), 16.0)
 	DZUI.icon(disco, icone, Vector2(32, 32), 96, col.lightened(0.4))
 	return disco
 
@@ -858,9 +885,9 @@ func _show_eq(g: Dictionary, W: float, H: float) -> void:
 	var x0 := 30.0
 	var mw := tw_ - x0 - 10
 	var y0 := 112.0
-	var de := _lbl(paper, "DE: EQUIPE DEADZONE", Vector2(x0, y0), 14, Color(YEL.r, YEL.g, YEL.b, 0.9), false, true)
+	var de := _lbl(paper, "DE: EQUIPE DEADZONE", Vector2(x0, y0), 14, TEMA.VERDE_CLARO, false, true)
 	de.add_theme_constant_override("outline_size", 0)
-	var tt := _lbl(paper, PR.eq_titulo(g), Vector2(x0, y0 + 24), 36 if W > 900 else 30, Color.WHITE)
+	var tt := _lbl(paper, PR.eq_titulo(g), Vector2(x0, y0 + 24), 36 if W > 900 else 30, TEMA.TEXTO)
 	tt.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	_wrap(tt, mw)
 	var ty := tt.position.y + tt.size.y + 10
@@ -873,20 +900,20 @@ func _show_eq(g: Dictionary, W: float, H: float) -> void:
 	var msg := Label.new()
 	msg.text = PR.texto(g)
 	msg.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-	msg.add_theme_font_override("font", Game.font_body)
+	msg.add_theme_font_override("font", TEMA.fonte_corpo())
 	msg.add_theme_font_size_override("font_size", 18 if W > 900 else 17)
-	msg.add_theme_color_override("font_color", Color(0.9, 0.9, 0.92))
+	msg.add_theme_color_override("font_color", Color(TEMA.TEXTO, 0.9))
 	msg.add_theme_constant_override("line_spacing", 4)
 	msg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	msg.custom_minimum_size = Vector2(mw - 8, 0)
 	msg.mouse_filter = Control.MOUSE_FILTER_PASS
 	sc.add_child(msg)
-	var ass := _lbl(paper, "— Equipe DEADZONE", Vector2(x0, H - 104), 20, YEL)
-	ass.modulate.a = 0.95
-	var rc := _box(paper, Vector2(x0, H - 58), Vector2(10, 36), Color(1, 1, 1, 0.06), 18, Color(1, 1, 1, 0.12), 1)
-	DZUI.icon(rc, "clock", Vector2(12, 8), 20, GREY)
-	var rl := _lbl(rc, "RECEBIDO " + PR.quando(int(g.get("quando", 0))), Vector2(40, 7), 15, Color(0.85, 0.86, 0.9), false, true)
-	rc.size.x = 40 + rl.get_minimum_size().x + 14
+	var ass := _lbl(paper, "— Equipe DEADZONE", Vector2(x0, H - 104), 20, TEMA.VERDE_CLARO)
+	var rc := _box(paper, Vector2(x0, H - 60), Vector2(10, 40), TEMA.GRAFITE, 18)
+	rc.add_theme_stylebox_override("panel", TEMA.caixa_chip())
+	DZUI.icon(rc, "clock", Vector2(14, 10), 20, TEMA.TEXTO_2)
+	var rl := _lbl(rc, "RECEBIDO " + PR.quando(int(g.get("quando", 0))), Vector2(42, 9), 15, TEMA.TEXTO_2, false, true)
+	rc.size.x = 42 + rl.get_minimum_size().x + 16
 	# ---- vitrine: o ícone do tipo ----
 	var sx := tw_ + 10
 	var sw := W - sx - 22
@@ -916,7 +943,7 @@ func _show_eq(g: Dictionary, W: float, H: float) -> void:
 	match tipo:
 		"aviso":
 			var n := int(g.get("n", 1))
-			var nm := _lbl(paper, PR.eq_titulo(g), Vector2(sx, ny), 30, Color.WHITE)
+			var nm := _lbl(paper, PR.eq_titulo(g), Vector2(sx, ny), 30, TEMA.TEXTO)
 			nm.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 			nm.size.x = sw
 			nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -926,10 +953,10 @@ func _show_eq(g: Dictionary, W: float, H: float) -> void:
 			var px := sx + sw * 0.5 - (pw * PR.AVISOS_MAX + 10 * (PR.AVISOS_MAX - 1)) * 0.5
 			for i in PR.AVISOS_MAX:
 				var on := i < n
-				_box(paper, Vector2(px, ny + 50), Vector2(pw, 12), col if on else Color(1, 1, 1, 0.1), 6,
-					col.lightened(0.3) if on else Color(1, 1, 1, 0.18), 1)
+				_box(paper, Vector2(px, ny + 50), Vector2(pw, 12), col if on else TEMA.GRAFITE, 4,
+					col.lightened(0.3) if on else Color(TEMA.METAL, 0.35), 1)
 				px += pw + 10
-			var nt := _lbl(paper, "Na quarta advertência a conta é banida.", Vector2(sx, ny + 76), 16, Color(1.0, 0.72, 0.6), false, true)
+			var nt := _lbl(paper, "Na quarta advertência a conta é banida.", Vector2(sx, ny + 76), 16, TEMA.VERMELHO_CLARO, false, true)
 			nt.size.x = sw
 			nt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			DZUI.cabe(nt, sw, 0.7)
@@ -937,7 +964,7 @@ func _show_eq(g: Dictionary, W: float, H: float) -> void:
 			var y := ny
 			for ln in PR.eq_ajuste(g):
 				var pos := String(ln).begins_with("+")
-				var l := _lbl(paper, String(ln), Vector2(sx, y), 32, VERDE.lightened(0.2) if pos else Color(1.0, 0.45, 0.4))
+				var l := _lbl(paper, String(ln), Vector2(sx, y), 32, TEMA.VERDE_CLARO if pos else TEMA.VERMELHO_CLARO)
 				l.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 				l.size.x = sw
 				l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -945,16 +972,16 @@ func _show_eq(g: Dictionary, W: float, H: float) -> void:
 				y += 40
 			var so_mais := dz >= 0 and din >= 0 and dz + din > 0
 			var p := _pill(paper, "JÁ ESTÁ NA SUA CONTA" if so_mais else "SALDO ATUALIZADO", Vector2.ZERO, 14,
-				Color(VERDE.r, VERDE.g, VERDE.b, 0.18), VERDE.lightened(0.3), VERDE, 30.0)
+				TEMA.VERDE_ESC, TEMA.VERDE_CLARO, Color(TEMA.VERDE_CLARO, 0.7), 30.0)
 			p.position = Vector2(sx + sw * 0.5 - p.size.x * 0.5, y + 8)
 		_:
-			var nm2 := _lbl(paper, PR.eq_titulo(g), Vector2(sx, ny), 28, Color.WHITE)
+			var nm2 := _lbl(paper, PR.eq_titulo(g), Vector2(sx, ny), 28, TEMA.TEXTO)
 			nm2.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 			nm2.size.x = sw
 			nm2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			DZUI.cabe(nm2, sw, 0.7)
 			if tipo == "resp" and lobby:          # na tela CONTA BANIDA não há Configurações
-				var nt2 := _lbl(paper, "Precisa de mais ajuda? Configurações > Suporte.", Vector2(sx, ny + 48), 16, GREY, false, true)
+				var nt2 := _lbl(paper, "Precisa de mais ajuda? Configurações > Suporte.", Vector2(sx, ny + 48), 16, TEMA.TEXTO_2, false, true)
 				nt2.size.x = sw
 				nt2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 				DZUI.cabe(nt2, sw, 0.7)
@@ -995,28 +1022,22 @@ func _row_ib(g: Dictionary) -> void:
 	r.custom_minimum_size = Vector2(W, ROW_H)
 	r.mouse_filter = Control.MOUSE_FILTER_PASS
 	_list.add_child(r)
-	var bg := _box(r, Vector2.ZERO, Vector2(W, ROW_H), Color(0.09, 0.075, 0.07, 0.97) if sel else CARD, 12,
-		YEL if sel else Color(1, 1, 1, 0.08), 2 if sel else 1)
-	if sel:
-		(bg.get_theme_stylebox("panel") as StyleBoxFlat).shadow_color = Color(1.0, 0.75, 0.2, 0.25)
-		(bg.get_theme_stylebox("panel") as StyleBoxFlat).shadow_size = 10
-	var th := _box(r, Vector2(10, 10), Vector2(108, ROW_H - 20), Color(col.r * 0.22, col.g * 0.22, col.b * 0.22, 0.95), 10,
-		Color(col.r, col.g, col.b, 0.7), 1)
-	th.clip_contents = true
-	_glow(th, Vector2(54, (ROW_H - 20) * 0.5), Vector2(140, 120), col, 0.5)
+	var bg := _box(r, Vector2.ZERO, Vector2(W, ROW_H), TEMA.CHUMBO, 12)
+	bg.add_theme_stylebox_override("panel", _caixa_linha(sel))
+	var th := _box(r, Vector2(10, 10), Vector2(108, ROW_H - 20), TEMA.GRAFITE, 10)
+	th.add_theme_stylebox_override("panel", TEMA.caixa_card("normal", col, {"sombra": 0.0, "hachura": 0.0}))
 	DZUI.icon(th, _ib_icone(e), Vector2(54 - 27, (ROW_H - 20) * 0.5 - 27), 54, col.lightened(0.35))
 	var tx := 130.0
 	var tw := W - tx - 12
-	var t1 := _lbl(r, _ib_titulo(e), Vector2(tx, 10), 20, Color.WHITE)
+	var t1 := _lbl(r, _ib_titulo(e), Vector2(tx, 10), 20, TEMA.TEXTO)
 	DZUI.cabe(t1, tw, 0.75)
 	var t2 := _lbl(r, _ib_texto(e), Vector2(tx, 42), 15, col.lightened(0.25), false, true)
 	t2.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	_corta(t2, tw)
-	DZUI.icon(r, "clock", Vector2(tx, 74), 16, GREY)
-	var lq := _lbl(r, PR.quando(int(g.get("quando", 0))), Vector2(tx + 22, 71), 14, GREY, false)
-	var nv := _pill(r, "NOVO", Vector2.ZERO, 13, RED, Color.WHITE, Color(1, 0.6, 0.6, 0.8), 24.0)
+	DZUI.icon(r, "clock", Vector2(tx, 74), 16, TEMA.TEXTO_3)
+	var lq := _lbl(r, PR.quando(int(g.get("quando", 0))), Vector2(tx + 22, 71), 14, TEMA.TEXTO_2, false)
+	var nv := _pill(r, "NOVO", Vector2.ZERO, 13, TEMA.VERDE, TEMA.TEXTO, Color(TEMA.VERDE_CLARO, 0.75), 24.0)
 	nv.position = Vector2(W - nv.size.x - 10, ROW_H - 36)
-	_pulse(nv)
 	var lw := nv.position.x - 8.0 - lq.position.x
 	if lq.get_minimum_size().x > lw:
 		lq.text = PR.quando_curto(int(g.get("quando", 0)))
@@ -1037,30 +1058,31 @@ func _show_ib(g: Dictionary, W: float, H: float) -> void:
 	var x0 := 30.0
 	var mw := tw_ - x0 - 10
 	var y0 := 112.0
-	var de := _lbl(paper, Game.t("DE: ") + _ib_nome(e), Vector2(x0, y0), 14, Color(YEL.r, YEL.g, YEL.b, 0.9), false, true)
+	var de := _lbl(paper, Game.t("DE: ") + _ib_nome(e), Vector2(x0, y0), 14, TEMA.VERDE_CLARO, false, true)
 	de.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	de.add_theme_constant_override("outline_size", 0)
 	_corta(de, mw)
-	var tt := _lbl(paper, _ib_titulo(e), Vector2(x0, y0 + 24), 36 if W > 900 else 30, Color.WHITE)
+	var tt := _lbl(paper, _ib_titulo(e), Vector2(x0, y0 + 24), 36 if W > 900 else 30, TEMA.TEXTO)
 	_wrap(tt, mw)
 	var msg := Label.new()
 	msg.text = _ib_texto(e) + "."
 	if convite:
 		msg.text += "\n\n" + Game.t("Aceite para entrar na equipe e jogar junto.")
 	msg.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-	msg.add_theme_font_override("font", Game.font_body)
+	msg.add_theme_font_override("font", TEMA.fonte_corpo())
 	msg.add_theme_font_size_override("font_size", 18 if W > 900 else 17)
-	msg.add_theme_color_override("font_color", Color(0.9, 0.9, 0.92))
+	msg.add_theme_color_override("font_color", Color(TEMA.TEXTO, 0.9))
 	msg.add_theme_constant_override("line_spacing", 4)
 	msg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	msg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	msg.position = Vector2(x0, tt.position.y + tt.size.y + 10)
 	msg.custom_minimum_size = Vector2(mw - 8, 0)
 	paper.add_child(msg)
-	var rc := _box(paper, Vector2(x0, H - 58), Vector2(10, 36), Color(1, 1, 1, 0.06), 18, Color(1, 1, 1, 0.12), 1)
-	DZUI.icon(rc, "clock", Vector2(12, 8), 20, GREY)
-	var rl := _lbl(rc, "RECEBIDO " + PR.quando(int(g.get("quando", 0))), Vector2(40, 7), 15, Color(0.85, 0.86, 0.9), false, true)
-	rc.size.x = 40 + rl.get_minimum_size().x + 14
+	var rc := _box(paper, Vector2(x0, H - 60), Vector2(10, 40), TEMA.GRAFITE, 18)
+	rc.add_theme_stylebox_override("panel", TEMA.caixa_chip())
+	DZUI.icon(rc, "clock", Vector2(14, 10), 20, TEMA.TEXTO_2)
+	var rl := _lbl(rc, "RECEBIDO " + PR.quando(int(g.get("quando", 0))), Vector2(42, 9), 15, TEMA.TEXTO_2, false, true)
+	rc.size.x = 42 + rl.get_minimum_size().x + 16
 	# ---- vitrine: o ícone, quem mandou e os botões ----
 	var sx := tw_ + 10
 	var sw := W - sx - 22
@@ -1068,7 +1090,7 @@ func _show_ib(g: Dictionary, W: float, H: float) -> void:
 	_raios(paper, cc, sw, col)
 	_flutua(_disco(paper, cc, col, _ib_icone(e)))
 	var ny := cc.y + 104
-	var nm := _lbl(paper, _ib_nome(e), Vector2(sx, ny), 30, Color.WHITE)
+	var nm := _lbl(paper, _ib_nome(e), Vector2(sx, ny), 30, TEMA.TEXTO)
 	nm.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	nm.size.x = sw
 	nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1076,10 +1098,13 @@ func _show_ib(g: Dictionary, W: float, H: float) -> void:
 	var by := ny + 50
 	var from := String(e.get("from", ""))
 	if from != "":
-		var pf := _pill(paper, "VER PERFIL", Vector2.ZERO, 14, Color(1, 1, 1, 0.07), Color(0.88, 0.9, 0.95), Color(1, 1, 1, 0.3), 32.0)
+		var pf := _pill(paper, "VER PERFIL", Vector2.ZERO, 15, TEMA.CHUMBO, TEMA.TEXTO, Color(TEMA.METAL, 0.4), 44.0)
+		pf.size.x = maxf(pf.size.x + 16, 160.0)
+		(pf.get_node("L") as Label).size = pf.size
 		pf.position = Vector2(sx + sw * 0.5 - pf.size.x * 0.5, by)
-		DZUI.hit(pf, func(): _ib_perfil(from), "abrir")
-		by += 50
+		var hpf := DZUI.hit(pf, func(): _ib_perfil(from), "abrir")
+		TEMA.estados_hit(hpf, pf, TEMA.caixa_botao("secundario", "normal"), TEMA.caixa_botao("secundario", "pressed"))
+		by += 58
 	var bw := minf(300.0, sw - 10)
 	var bx := sx + sw * 0.5 - bw * 0.5
 	if convite:

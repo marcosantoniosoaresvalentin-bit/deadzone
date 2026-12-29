@@ -20,8 +20,9 @@ const SIMBOLOS := ["coroa", "espadas", "caveira", "estrela", "raio", "chama", "a
 	"lobo", "aguia", "touro", "garras", "as", "diamante", "lua", "sol",
 	"mira", "granada", "divisas", "radiacao", "capacete", "ancora", "tridente", "torre"]
 
+const TEMA := preload("res://scripts/ui_tema.gd")
 const GOLD := Color(1, 0.79, 0.2)
-const GREY := Color(0.66, 0.69, 0.74)
+const GREY := TEMA.TEXTO_2
 ## caixa do símbolo em cada forma: (centro x, centro y, lado), em frações do tamanho do emblema, a partir do meio
 const CAIXA := [Vector3(0.0, -0.05, 0.56), Vector3(0.0, 0.0, 0.58), Vector3(0.0, 0.0, 0.57), Vector3(0.0, 0.0, 0.57)]
 ## tamanho óptico de cada símbolo (fator sobre a caixa, em todas as formas): os de traço fino um pouco maiores
@@ -361,7 +362,11 @@ static func _col(i: int, n: int, c: float, w: float) -> float:
 
 
 static func _rotulo(pai: Control, txt: String, x: float, y: float, w: float) -> void:
-	var l := DZUI.label(pai, txt, Vector2(x + 2.0, y), 17, GREY, false, true)
+	var l := TEMA.rotulo(pai, "", "legenda", GREY)
+	l.add_theme_font_override("font", TEMA.fonte_corpo(700))
+	l.add_theme_font_size_override("font_size", 17)
+	l.position = Vector2(x + 2.0, y)
+	l.text = txt
 	l.size = Vector2(w - 4.0, 22)
 
 
@@ -374,20 +379,14 @@ static func _tile(pai: Control, pos: Vector2, sz: Vector2) -> Panel:
 	return p
 
 
+## célula do seletor (caixa do TEMA, chanfrada): a escolhida com a seleção verde do TEMA (borda e brilho verdes)
 static func _estilo(p: Panel, on: bool) -> void:
-	var sb := StyleBoxFlat.new()
-	sb.set_corner_radius_all(8)
 	if on:
-		sb.bg_color = Color(0.13, 0.115, 0.07, 0.96)
-		sb.border_color = GOLD
-		sb.set_border_width_all(3)
-		sb.shadow_color = Color(1, 0.75, 0.1, 0.22)   # brilho curto: não invade as vizinhas
-		sb.shadow_size = 3
+		p.add_theme_stylebox_override("panel", TEMA.caixa_painel("escuro", {"chanfros": [6, 0, 6, 0], "borda": 2.0,
+			"cor_borda": TEMA.VERDE_CLARO, "cor_borda_base": Color(TEMA.VERDE_CLARO, 0.55), "cor_topo": Color("2f3a22", 0.96),
+			"cor_base": Color("1b2116", 0.96), "brilho_cor": Color(TEMA.VERDE_CLARO, 0.16), "brilho_alt": 0.55, "margens": [0, 0]}))
 	else:
-		sb.bg_color = Color(0.06, 0.065, 0.075, 0.92)
-		sb.border_color = Color(1, 1, 1, 0.1)
-		sb.set_border_width_all(1)
-	p.add_theme_stylebox_override("panel", sb)
+		p.add_theme_stylebox_override("panel", TEMA.caixa_painel("escuro", {"chanfros": [6, 0, 6, 0], "margens": [0, 0]}))
 
 
 ## amostra de cor: o mesmo degradê do emblema (claro em cima, escuro embaixo), cantos arredondados, aro claro fino

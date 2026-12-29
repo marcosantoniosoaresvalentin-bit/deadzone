@@ -16,16 +16,18 @@ extends CanvasLayer
 signal criou(net: Node, espera: Node)
 
 const Nuvem := preload("res://scripts/nuvem.gd")
-const RED := Color(0.86, 0.12, 0.12)
-const GOLD := Color(1.0, 0.79, 0.2)
-const INK := Color("1a1405")
-const GREY := Color(0.66, 0.69, 0.74)
-const TXT := Color(0.88, 0.9, 0.93)
+const TEMA = preload("res://scripts/ui_tema.gd")
+const RED := Color("c03a30")                   # TEMA.VERMELHO
+const GOLD := Color("f5c96a")                  # TEMA.AMBAR_CLARO
+const INK := Color("1a1308")                   # TEMA.TINTA
+const GREY := Color("b2b9b2")                  # TEMA.TEXTO_2
+const TXT := Color("eceee8")                   # TEMA.TEXTO
+const VERDE := Color("a9bd70")                 # TEMA.VERDE_CLARO (o escolhido)
 const BG := Color(0.035, 0.04, 0.05)
 const PAINEL := Color(0.05, 0.055, 0.07, 0.96)
 const VERMELHA := Color(0.93, 0.2, 0.16)        # equipes (contra.gd COLS)
 const AMARELA := Color(1.0, 0.78, 0.15)
-const ERRO := Color(1.0, 0.45, 0.4)
+const ERRO := Color("e2685d")                  # TEMA.VERMELHO_CLARO
 const MODOS := ["1v1", "2v2", "4v4"]
 const NOME_MIN := 3
 const NOME_MAX := 20
@@ -135,6 +137,7 @@ func _ready() -> void:
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_STOP           # o saguão por trás não recebe os toques
 	root.gui_input.connect(_toque_fundo)
+	root.theme = TEMA.tema()                                 # o tema do jogo não atravessa a camada
 	add_child(root)
 	saguao(lobby, false)
 	fundo(root, _vs)
@@ -143,19 +146,29 @@ func _ready() -> void:
 	_cont.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(_cont)
 	cabecalho(_cont, _vs, "CRIAR SALA", icone_cartao(), "", _voltar)
-	var M := 24.0
-	var top := 92.0
-	var bh := 68.0
-	var by := _vs.y - M - bh
-	var ph := by - 16.0 - top
-	var lw := clampf(roundf(_vs.x * 0.41), 500.0, 640.0)
-	var rx := M + lw + 20.0
-	_form(Vector2(M, top), Vector2(lw, ph))
-	_modos(Vector2(rx, top), Vector2(_vs.x - rx - M, ph))
-	botao(_cont, Vector2(M, by), Vector2(260, bh), "VOLTAR", "dark", _voltar, "fechar", "back")
-	botao(_cont, Vector2(_vs.x - M - 380.0, by), Vector2(380, bh), "CRIAR SALA", "red", _tocar_criar, "", "plus")
-	root.modulate.a = 0.0
-	create_tween().tween_property(root, "modulate:a", 1.0, 0.18)
+	var a := TEMA.area_util(root)
+	var top := TEMA.ALT_CABECALHO + 16.0
+	var bh := 72.0
+	var by := _vs.y - 16.0 - bh
+	var ph := by - 14.0 - top
+	var lw := clampf(roundf(a.size.x * 0.41), 500.0, 640.0)
+	var rx := a.position.x + lw + 16.0
+	_form(Vector2(a.position.x, top), Vector2(lw, ph))
+	_modos(Vector2(rx, top), Vector2(a.end.x - rx, ph))
+	# embaixo: VOLTAR (secundário), como os amigos entram e CRIAR SALA (âmbar, à direita)
+	botao(_cont, Vector2(a.position.x, by), Vector2(260, bh), "VOLTAR", "dark", _voltar, "fechar", "back")
+	var cw := clampf(roundf(a.size.x * 0.3), 340.0, 420.0)
+	var inf := TEMA.painel(_cont, Vector2(a.position.x + 276.0, by), Vector2(a.size.x - cw - 16.0 - 276.0, bh), "elevado")
+	DZUI.icon(inf, "friends", Vector2(20, (bh - 28) * 0.5), 28, VERDE)
+	var il := TEMA.rotulo(inf, "", "corpo_medio", TXT)
+	il.position = Vector2(62, 0)
+	il.size = Vector2(inf.size.x - 62 - 18, bh)
+	il.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	il.text = "Os amigos entram pela lista SALAS ou pelo código da sala."
+	DZUI.cabe(il, inf.size.x - 62 - 18)
+	var bc := botao(_cont, Vector2(a.end.x - cw, by), Vector2(cw, bh), "CRIAR SALA", "gold", _tocar_criar, "", "plus")
+	TEMA.brilho_corrida(bc.get_child(bc.get_child_count() - 1) as Control)
+	TEMA.entrar(root)
 
 # ---------------- montagem ----------------
 
@@ -186,12 +199,6 @@ func _form(pos: Vector2, sz: Vector2) -> void:
 	_senha.text_submitted.connect(func(_t: String): _soltar_teclado())
 	_senha.gui_input.connect(_toque_senha)
 	_senha_dica = _dica(p, Vector2(x0 + 2, 422), w)
-	# como os amigos entram (embaixo, numa faixa clara)
-	var inf := DZUI.panel(p, Vector2(x0, sz.y - 60.0), Vector2(w, 42), Color(1, 1, 1, 0.045), 8, Color(1, 1, 1, 0.07))
-	inf.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	DZUI.icon(inf, "friends", Vector2(12, 9), 24, GOLD)
-	var il := DZUI.label(inf, "Os amigos entram pela lista SALAS ou pelo código da sala.", Vector2(46, 10), 16, GREY, false, true)
-	DZUI.cabe(il, w - 58.0)
 	_nome_mudou()
 	_tipo(false, false)
 
@@ -204,7 +211,9 @@ func _modos(pos: Vector2, sz: Vector2) -> void:
 	# as duas equipes, à direita do título
 	var x := x0 + w
 	for e in [["AMARELA", AMARELA], ["VERMELHA", VERMELHA]]:
-		var l := DZUI.label(p, String(e[0]), Vector2.ZERO, 16, e[1], false, true)
+		var l := TEMA.rotulo(p, "", "corpo_forte", e[1])
+		l.add_theme_font_size_override("font_size", 16)
+		l.text = String(e[0])
 		var lw := DZUI.largura(l)
 		x -= lw
 		l.position = Vector2(x, 26)
@@ -221,7 +230,7 @@ func _modos(pos: Vector2, sz: Vector2) -> void:
 	# resumo da partida
 	var ry := 60.0 + ch + 18.0
 	var ln := ColorRect.new()
-	ln.color = Color(1, 1, 1, 0.08)
+	ln.color = Color(TEMA.METAL, 0.22)
 	ln.position = Vector2(x0, ry)
 	ln.size = Vector2(w, 1)
 	ln.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -231,8 +240,10 @@ func _modos(pos: Vector2, sz: Vector2) -> void:
 	var dy := clampf((sz.y - ry - 16.0) / 3.0, 32.0, 40.0)
 	for k in itens.size():
 		var y := ry + 12.0 + k * dy
-		DZUI.icon(p, String(itens[k][0]), Vector2(x0, y), 24, GOLD)
-		var il := DZUI.label(p, String(itens[k][1]), Vector2(x0 + 36, y), 18, TXT, false, true)
+		DZUI.icon(p, String(itens[k][0]), Vector2(x0, y), 24, VERDE)
+		var il := TEMA.rotulo(p, "", "corpo", TXT)
+		il.position = Vector2(x0 + 36, y)
+		il.text = String(itens[k][1])
 		DZUI.cabe(il, w - 36.0)
 	_pinta_modos()
 
@@ -243,12 +254,12 @@ func _cartao_modo(p: Control, pos: Vector2, sz: Vector2, m: String) -> Panel:
 	c.size = sz
 	c.pivot_offset = sz * 0.5
 	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var sb := StyleBoxFlat.new()
-	sb.set_corner_radius_all(12)
-	sb.anti_aliasing = true
-	c.add_theme_stylebox_override("panel", sb)
+	c.add_theme_stylebox_override("panel", caixa_modo(false))
 	p.add_child(c)
-	var t := DZUI.label(c, String(Game.TEAM_N.get(m, m)), Vector2(0, 12), 54, Color.WHITE, true)
+	var t := TEMA.rotulo(c, "", "titulo_tela", TXT)
+	t.add_theme_font_size_override("font_size", 54)
+	t.position = Vector2(0, 12)
+	t.text = String(Game.TEAM_N.get(m, m))
 	t.size = Vector2(sz.x, 76)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	t.name = "T"
@@ -259,7 +270,10 @@ func _cartao_modo(p: Control, pos: Vector2, sz: Vector2, m: String) -> Panel:
 	b.size = Vector2(sz.x - 16, sz.y - 92 - 62)
 	b.name = "B"
 	c.add_child(b)
-	var j := DZUI.label(c, Game.t("%d JOGADORES") % (vagas_de(m) * 2), Vector2(0, sz.y - 54), 17, GREY, false, true)
+	var j := TEMA.rotulo(c, "", "corpo_forte", GREY)
+	j.add_theme_font_size_override("font_size", 17)
+	j.position = Vector2(0, sz.y - 54)
+	j.text = Game.t("%d JOGADORES") % (vagas_de(m) * 2)
 	j.size = Vector2(sz.x, 24)
 	j.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	j.name = "J"
@@ -276,12 +290,25 @@ func _cartao_modo(p: Control, pos: Vector2, sz: Vector2, m: String) -> Panel:
 		fx.draw_rect(Rect2(0, 0, hw - 2, fx.size.y), VERMELHA)
 		fx.draw_rect(Rect2(hw + 2, 0, hw - 2, fx.size.y), AMARELA))
 	# certinho do escolhido (canto de cima)
-	var ok := DZUI.panel(c, Vector2(sz.x - 44, 10), Vector2(34, 34), GOLD, 17, Color(1, 1, 1, 0.5))
+	var ok := Panel.new()
+	ok.position = Vector2(sz.x - 46, 12)
+	ok.size = Vector2(34, 34)
 	ok.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	DZUI.icon(ok, "check", Vector2(6, 6), 22, INK)
+	ok.add_theme_stylebox_override("panel", TEMA.caixa({"cor_topo": Color("61763c"), "cor_base": Color("3b4a22"), "borda": 1.0,
+		"cor_borda": Color(VERDE, 0.85), "cor_borda_base": Color(VERDE, 0.4), "filete": 0.0, "chanfros": [7, 0, 7, 0]}))
+	c.add_child(ok)
+	DZUI.icon(ok, "check", Vector2(6, 6), 22, TXT)
 	ok.name = "OK"
-	DZUI.hit(c, func(): _escolher(m), "aba")
+	var h := DZUI.hit(c, func(): _escolher(m), "aba")
+	TEMA.animar_toque(h, c)
 	return c
+
+## caixa do cartão de modo: o cartão do TEMA; escolhido com a borda verde-oliva clara, as cantoneiras e a marca do lado
+static func caixa_modo(on: bool) -> StyleBox:
+	if on:
+		return TEMA.caixa_card("selecionado", "comum", {"faixa_lado": SIDE_LEFT, "faixa": 4.0, "cor_faixa": VERDE,
+			"brilho_cor": Color(VERDE, 0.16), "brilho_alt": 0.5, "hachura": 0.0})
+	return TEMA.caixa_card("normal", "comum", {"faixa": 0.0, "brilho_cor": Color(1, 1, 1, 0.03), "hachura": 0.0})
 
 func _pinta_modos() -> void:
 	for m in _cartoes:
@@ -289,22 +316,16 @@ func _pinta_modos() -> void:
 		if not is_instance_valid(c):
 			continue
 		var on: bool = m == _modo
-		var sb := c.get_theme_stylebox("panel") as StyleBoxFlat
-		if sb:
-			sb.bg_color = Color(0.17, 0.045, 0.045, 0.97) if on else Color(0.065, 0.07, 0.085, 0.96)
-			sb.border_color = GOLD if on else Color(1, 1, 1, 0.12)
-			sb.set_border_width_all(3 if on else 1)
-			sb.shadow_color = Color(1.0, 0.7, 0.15, 0.32) if on else Color(0, 0, 0, 0.35)
-			sb.shadow_size = 16 if on else 6
+		c.add_theme_stylebox_override("panel", caixa_modo(on))
 		var t := c.get_node_or_null("T") as Label
 		if t:
-			t.add_theme_color_override("font_color", GOLD if on else Color(1, 1, 1, 0.88))
+			t.add_theme_color_override("font_color", TXT if on else Color(TXT, 0.72))
 		var b := c.get_node_or_null("B") as Control
 		if b:
 			b.modulate = Color(1, 1, 1, 1.0) if on else Color(0.75, 0.75, 0.78, 0.6)
 		var j := c.get_node_or_null("J") as Label
 		if j:
-			j.add_theme_color_override("font_color", Color(1, 0.9, 0.7) if on else GREY)
+			j.add_theme_color_override("font_color", VERDE if on else GREY)
 		var f := c.get_node_or_null("F") as Control
 		if f:
 			f.modulate.a = 1.0 if on else 0.35
@@ -325,17 +346,17 @@ func _escolher(m: String) -> void:
 		tw.tween_property(c, "scale", Vector2.ONE * 1.04, 0.07)
 		tw.tween_property(c, "scale", Vector2.ONE, 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
-## botão PÚBLICA / PRIVADA (o escolhido fica dourado)
+## botão PÚBLICA / PRIVADA (o escolhido fica verde, como as opções do TEMA)
 func _tipo_bt(p: Control, pos: Vector2, sz: Vector2, txt: String, ic: String, priv: bool) -> Panel:
 	var b := Panel.new()
 	b.position = pos
 	b.size = sz
 	b.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var sb := StyleBoxFlat.new()
-	sb.set_corner_radius_all(8)
-	b.add_theme_stylebox_override("panel", sb)
+	b.add_theme_stylebox_override("panel", caixa_tipo(false))
 	p.add_child(b)
-	var l := DZUI.label(b, txt, Vector2.ZERO, 30, Color.WHITE, true)
+	var l := TEMA.rotulo(b, "", "botao", TXT)
+	l.add_theme_font_size_override("font_size", 28)
+	l.text = txt
 	l.name = "L"
 	var iw := 30.0
 	var lw := minf(DZUI.largura(l), sz.x - iw - 40.0)
@@ -346,8 +367,14 @@ func _tipo_bt(p: Control, pos: Vector2, sz: Vector2, txt: String, ic: String, pr
 	l.size = Vector2(lw + 4.0, sz.y)
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	DZUI.cabe(l, lw + 4.0)
-	DZUI.hit(b, func(): _tipo(priv), "aba")
+	var h := DZUI.hit(b, func(): _tipo(priv), "aba")
+	TEMA.animar_toque(h, b)
 	return b
+
+static func caixa_tipo(on: bool) -> StyleBox:
+	if on:
+		return TEMA.caixa_aba("selecionada", true, {"chanfros": [10, 0, 10, 0]})
+	return TEMA.caixa_botao("secundario", "normal", {"chanfros": [10, 0, 10, 0], "riscos": 0})
 
 ## escolhe PÚBLICA ou PRIVADA; na privada a senha acende (e já recebe o foco quando foi o jogador que tocou)
 func _tipo(priv: bool, focar := true) -> void:
@@ -359,13 +386,10 @@ func _tipo(priv: bool, focar := true) -> void:
 	for i in _bt_tipo.size():
 		var b: Panel = _bt_tipo[i]
 		var on := (i == 1) == priv
-		var sb := b.get_theme_stylebox("panel") as StyleBoxFlat
-		sb.bg_color = Color(1.0, 0.79, 0.2, 0.17) if on else Color(1, 1, 1, 0.04)
-		sb.border_color = GOLD if on else Color(1, 1, 1, 0.16)
-		sb.set_border_width_all(2 if on else 1)
-		var cor := GOLD if on else Color(0.72, 0.74, 0.78)
+		b.add_theme_stylebox_override("panel", caixa_tipo(on))
+		var cor := TXT if on else GREY
 		(b.get_node("L") as Label).add_theme_color_override("font_color", cor)
-		(b.get_node("I") as TextureRect).modulate = cor
+		(b.get_node("I") as TextureRect).modulate = VERDE if on else GREY
 		b.queue_redraw()
 	if priv:
 		_senha.editable = true
@@ -395,14 +419,18 @@ func _tipo(priv: bool, focar := true) -> void:
 # ---------------- campos ----------------
 
 func _contador(p: Control, pos: Vector2) -> Label:
-	var l := DZUI.label(p, "", pos, 16, GREY, false, true)
+	var l := TEMA.rotulo(p, "", "corpo_forte", GREY)
+	l.add_theme_font_size_override("font_size", 16)
+	l.position = pos
 	l.size = Vector2(90, 24)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	l.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	return l
 
 func _dica(p: Control, pos: Vector2, w: float) -> Label:
-	var l := DZUI.label(p, "", pos, 16, GREY, false, true)
+	var l := TEMA.rotulo(p, "", "legenda", GREY)
+	l.add_theme_font_size_override("font_size", 16)
+	l.position = pos
 	l.size = Vector2(w, 24)
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	l.clip_text = true
@@ -438,9 +466,7 @@ func _marca(ed: LineEdit, dica: Label, txt: String, erro: bool) -> void:
 	dica.text = txt
 	cabe_dica(dica)
 	dica.add_theme_color_override("font_color", ERRO if erro else GREY)
-	var sb := ed.get_theme_stylebox("normal") as StyleBoxFlat
-	if sb:
-		sb.border_color = ERRO if erro else Color(1, 1, 1, 0.28)
+	marca_campo(ed, erro)
 
 func _nome_mudou() -> void:
 	var n := limpar_nome(_nome.text).length()
@@ -740,22 +766,23 @@ static func abrir_espera(pai: Node, caminho: String, net, lb, ao_com: Callable, 
 	pai.add_child(esp)
 	return esp
 
-## fundo: preto azulado, brilho vermelho do lado direito e as faixas inclinadas do cartão (vermelha e dourada)
+## fundo das telas cheias: grafite com um brilho verde-militar suave no alto à direita, faixas finas inclinadas
+## (textura militar discreta) e as bordas de cima e de baixo mais escuras
 static func fundo(pai: Control, vs: Vector2) -> void:
 	var bg := ColorRect.new()
-	bg.color = BG
+	bg.color = TEMA.GRAFITE
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pai.add_child(bg)
 	var gl := TextureRect.new()
 	var gt := GradientTexture2D.new()
 	var gr := Gradient.new()
-	gr.set_color(0, Color(0.34, 0.04, 0.04, 0.55))
-	gr.set_color(1, Color(0.34, 0.04, 0.04, 0.0))
+	gr.set_color(0, Color(TEMA.OLIVA, 0.2))
+	gr.set_color(1, Color(TEMA.OLIVA, 0.0))
 	gt.gradient = gr
 	gt.fill = GradientTexture2D.FILL_RADIAL
-	gt.fill_from = Vector2(0.78, 0.3)
-	gt.fill_to = Vector2(1.35, 1.05)
+	gt.fill_from = Vector2(0.74, 0.12)
+	gt.fill_to = Vector2(1.32, 1.08)
 	gt.width = 256
 	gt.height = 256
 	gl.texture = gt
@@ -771,34 +798,32 @@ static func fundo(pai: Control, vs: Vector2) -> void:
 		var W := vs.x
 		var H := vs.y
 		var k := H * 0.55
+		# riscos finos inclinados por toda a tela (quase invisíveis: dão textura sem brigar com o conteúdo)
 		var x := -k
 		while x < W:
-			deco.draw_colored_polygon(PackedVector2Array([Vector2(x, H), Vector2(x + 24, H), Vector2(x + 24 + k, 0), Vector2(x + k, 0)]),
-				Color(1, 1, 1, 0.014))
-			x += 64.0
-		# a faixa larga vermelha e o fio dourado atravessando (como no ingresso)
+			deco.draw_colored_polygon(PackedVector2Array([Vector2(x, H), Vector2(x + 2, H), Vector2(x + 2 + k, 0), Vector2(x + k, 0)]),
+				Color(TEMA.METAL, 0.035))
+			x += 30.0
+		# a faixa larga oliva e o filete verde atravessando a tela do lado direito
 		var x0 := W * 0.62
 		deco.draw_colored_polygon(PackedVector2Array([Vector2(x0, H), Vector2(x0 + 150, H), Vector2(x0 + 150 + k, 0), Vector2(x0 + k, 0)]),
-			Color(0.86, 0.12, 0.12, 0.07))
-		deco.draw_colored_polygon(PackedVector2Array([Vector2(x0 + 176, H), Vector2(x0 + 182, H), Vector2(x0 + 182 + k, 0), Vector2(x0 + 176 + k, 0)]),
-			Color(1.0, 0.79, 0.2, 0.1)))
+			Color(TEMA.OLIVA, 0.06))
+		deco.draw_colored_polygon(PackedVector2Array([Vector2(x0 + 176, H), Vector2(x0 + 179, H), Vector2(x0 + 179 + k, 0), Vector2(x0 + 176 + k, 0)]),
+			Color(TEMA.VERDE_CLARO, 0.09))
+		# sombra em cima (embaixo do cabeçalho) e embaixo (atrás dos botões)
+		var c0 := Color(0, 0, 0, 0.38)
+		var c1 := Color(0, 0, 0, 0)
+		deco.draw_polygon(PackedVector2Array([Vector2(0, 0), Vector2(W, 0), Vector2(W, 170), Vector2(0, 170)]),
+			PackedColorArray([c0, c0, c1, c1]))
+		deco.draw_polygon(PackedVector2Array([Vector2(0, H - 190), Vector2(W, H - 190), Vector2(W, H), Vector2(0, H)]),
+			PackedColorArray([c1, c1, Color(0, 0, 0, 0.42), Color(0, 0, 0, 0.42)])))
 
-## cabeçalho das telas cheias: faixa escura com o fio dourado, voltar, a barrinha dourada, o desenho (cartão) ou
-## o ícone e o título grande; devolve o título
+## cabeçalho das telas cheias (o do TEMA): voltar, o desenho (cartão) ou o ícone e o título; devolve o título
 static func cabecalho(pai: Control, vs: Vector2, titulo: String, tex: Texture2D, icone: String, voltar: Callable) -> Label:
-	var faixa := Control.new()
-	faixa.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	faixa.size = Vector2(vs.x, 78)
-	pai.add_child(faixa)
-	faixa.draw.connect(func():
-		faixa.draw_rect(Rect2(0, 0, vs.x, 76), Color(0, 0, 0, 0.5))
-		faixa.draw_rect(Rect2(0, 76, vs.x, 2), Color(1.0, 0.79, 0.2, 0.55)))
-	var back := DZUI.panel(pai, Vector2(16, 12), Vector2(54, 50), Color(1, 1, 1, 0.07), 8, Color(1, 1, 1, 0.15))
-	DZUI.icon(back, "back", Vector2(12, 9), 30)
-	DZUI.hit(back, voltar, "fechar")
-	var bar := DZUI.panel(pai, Vector2(84, 16), Vector2(5, 42), GOLD, 2, Color(0, 0, 0, 0))
-	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var x := 100.0
+	var cab := TEMA.cabecalho(pai, titulo, voltar)
+	var tl: Label = cab.titulo
+	var hb := tl.get_parent() as Control
+	var x := TEMA.recuos_seguros(pai).x + TEMA.MARGEM_TELA + (68.0 if voltar.is_valid() else 0.0)
 	if tex:
 		var t := TextureRect.new()
 		t.texture = tex
@@ -806,35 +831,48 @@ static func cabecalho(pai: Control, vs: Vector2, titulo: String, tex: Texture2D,
 		t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		t.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		t.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var h := 62.0
+		var h := 50.0
 		var w := roundf(h * tex.get_width() / maxf(1.0, tex.get_height()))
-		t.position = Vector2(x, 7)
-		t.size = Vector2(w, h)
-		pai.add_child(t)
-		x += w + 12.0
+		t.custom_minimum_size = Vector2(w, h)
+		t.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		hb.add_child(t)
+		hb.move_child(t, tl.get_index())
+		x += w + TEMA.ESP_4
 	elif icone != "":
-		DZUI.icon(pai, icone, Vector2(x, 15), 40, GOLD)
-		x += 52.0
-	var l := DZUI.label(pai, titulo, Vector2(x, 6), 44, Color.WHITE, true)
-	DZUI.cabe(l, vs.x * 0.5 - x)
-	return l
+		var ic := DZUI.icon(hb, icone, Vector2.ZERO, 32, TEMA.VERDE_CLARO)
+		ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		hb.move_child(ic, tl.get_index())
+		x += 32.0 + TEMA.ESP_4
+	# título comprido (outras línguas): a letra diminui até caber na metade da tela
+	var lim := maxf(160.0, vs.x * 0.5 - x)
+	TEMA.caber(tl, lim)
+	if tl.clip_text:
+		tl.custom_minimum_size.x = lim
+	return tl
 
-## título de uma parte da tela: ícone dourado e o texto grande
+## título de uma parte da tela: ícone verde e o texto (Anton reta)
 static func titulo_secao(pai: Control, icone: String, texto: String, pos: Vector2, w: float) -> Label:
-	DZUI.icon(pai, icone, pos + Vector2(0, 4), 24, GOLD)
-	var l := DZUI.label(pai, texto, pos + Vector2(34, -2), 26, Color.WHITE, true)
+	DZUI.icon(pai, icone, pos + Vector2(0, 4), 24, TEMA.VERDE_CLARO)
+	var l := TEMA.rotulo(pai, "", "titulo_secao", TEMA.TEXTO)
+	l.position = pos + Vector2(34, -1)
+	l.text = texto
 	DZUI.cabe(l, w - 34.0)
 	return l
 
-## painel escuro com borda fina
+## painel do TEMA (chanfrado, grafite com filete metálico). Borda diferente da padrão = painel em destaque (faixa
+## oliva e cantoneiras). A caixa é uma cópia só deste painel (r não é mais usado: o chanfro é o do TEMA)
 static func caixa(pai: Control, pos: Vector2, sz: Vector2, borda := Color(1, 1, 1, 0.1), r := 12) -> Panel:
-	var p := DZUI.panel(pai, pos, sz, PAINEL, r, borda)
+	var p := Panel.new()
+	p.position = pos
+	p.size = sz
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	(p.get_theme_stylebox("panel") as StyleBoxFlat).shadow_color = Color(0, 0, 0, 0.35)
-	(p.get_theme_stylebox("panel") as StyleBoxFlat).shadow_size = 10
+	var tipo := "normal" if borda.is_equal_approx(Color(1, 1, 1, 0.1)) else "destaque"
+	p.add_theme_stylebox_override("panel", TEMA.caixa_painel(tipo).duplicate())
+	pai.add_child(p)
 	return p
 
-## campo de texto do jogo: fundo quase preto, borda fina (dourada com o foco), letra grande
+## campo de texto do TEMA (letra fs). As caixas (normal, foco, só leitura) são cópias só deste campo: pode mudar as
+## margens dele; a borda de erro sai com marca_campo
 static func campo(pai: Control, pos: Vector2, sz: Vector2, dica: String, fs := 27) -> LineEdit:
 	var ed := LineEdit.new()
 	ed.position = pos
@@ -842,71 +880,115 @@ static func campo(pai: Control, pos: Vector2, sz: Vector2, dica: String, fs := 2
 	ed.placeholder_text = dica
 	ed.caret_blink = true
 	ed.context_menu_enabled = false
+	TEMA.estilizar_campo(ed)
+	for k in ["normal", "focus", "read_only"]:
+		var sb: StyleBox = ed.get_theme_stylebox(k).duplicate()
+		sb.content_margin_left = 18
+		sb.content_margin_right = 18
+		ed.add_theme_stylebox_override(k, sb)
 	ed.add_theme_font_size_override("font_size", fs)
-	ed.add_theme_color_override("font_color", Color.WHITE)
-	ed.add_theme_color_override("font_uneditable_color", Color(1, 1, 1, 0.5))
-	ed.add_theme_color_override("font_placeholder_color", Color(1, 1, 1, 0.32))
-	ed.add_theme_color_override("caret_color", GOLD)
-	ed.add_theme_color_override("selection_color", Color(1.0, 0.79, 0.2, 0.35))
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.015, 0.02, 0.03, 0.96)
-	sb.border_color = Color(1, 1, 1, 0.28)
-	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(6)
-	sb.content_margin_left = 18
-	sb.content_margin_right = 18
-	ed.add_theme_stylebox_override("normal", sb)
-	ed.add_theme_stylebox_override("read_only", sb)
-	var sf := StyleBoxFlat.new()
-	sf.draw_center = false
-	sf.border_color = GOLD
-	sf.set_border_width_all(2)
-	sf.set_corner_radius_all(6)
-	ed.add_theme_stylebox_override("focus", sf)
+	ed.add_theme_color_override("font_placeholder_color", Color(TEMA.TEXTO_2, 0.62))
 	pai.add_child(ed)
 	return ed
 
-## botão grande inclinado (o jeito dos botões do jogo): estilo "red", "gold" ou "dark"; ícone opcional antes do
-## texto. som "": quem decide o som é a ação (confirmar ou negado)
+## borda do campo vermelha (o que está errado) ou a normal
+static func marca_campo(ed: LineEdit, erro: bool) -> void:
+	if not is_instance_valid(ed):
+		return
+	var base := TEMA.caixa_campo("normal")
+	var sb := ed.get_theme_stylebox("normal")
+	if sb == null or sb == base or not ("cor_borda" in sb):
+		return
+	if erro:
+		sb.set("cor_borda", Color(TEMA.VERMELHO_CLARO, 0.9))
+		sb.set("cor_borda_base", Color(TEMA.VERMELHO, 0.6))
+		sb.set("cor_faixa", TEMA.VERMELHO_CLARO)
+	else:
+		for k in ["cor_borda", "cor_borda_base", "cor_faixa"]:
+			sb.set(k, base.get(k))
+
+## botão grande do jogo (Panel com o toque animado do TEMA): estilo "gold" (âmbar: a ação principal), "dark"
+## (secundário), "red" (perigo), "verde" ou "off" (apagado; "gold_off" = principal apagado); ícone opcional antes
+## do texto. Nós "L" (texto) e "I" (ícone). som "": quem decide o som é a ação (confirmar ou negado)
 static func botao(pai: Control, pos: Vector2, sz: Vector2, texto: String, estilo: String, cb: Callable, som := "toque",
 		icone := "") -> Panel:
 	var b := Panel.new()
 	b.position = pos
 	b.size = sz
-	var sb := StyleBoxFlat.new()
-	sb.skew = Vector2(0.22, 0)
-	sb.border_width_top = 2
-	sb.border_width_bottom = 4
-	sb.shadow_size = 10
-	var cor := Color.WHITE
-	match estilo:
-		"red":
-			sb.bg_color = RED
-			sb.border_color = Color(1, 0.55, 0.5)
-			sb.shadow_color = Color(0.9, 0.1, 0.1, 0.4)
-		"gold":
-			sb.bg_color = Color("ffc21a")
-			sb.border_color = Color("fff0a8")
-			sb.shadow_color = Color(1, 0.75, 0.1, 0.3)
-			cor = INK
-		_:
-			sb.bg_color = Color(0.12, 0.13, 0.15, 0.95)
-			sb.border_color = Color(1, 1, 1, 0.3)
-			sb.shadow_color = Color(0, 0, 0, 0.3)
-	b.add_theme_stylebox_override("panel", sb)
 	pai.add_child(b)
-	var l := DZUI.label(b, texto, Vector2.ZERO, int(sz.y * 0.47), cor, true)
+	var t := _tipo_botao(estilo)
+	var principal: bool = t[0] == "principal"
+	var cor := _cor_botao(t)
+	var l := TEMA.rotulo(b, "", "botao_principal" if principal else "botao", cor)
 	l.name = "L"
+	l.add_theme_font_size_override("font_size", int(roundf(sz.y * (0.46 if principal else 0.4))))
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.text = texto
 	var iw := roundf(sz.y * 0.42) if icone != "" else 0.0
 	var gap := 10.0 if icone != "" else 0.0
-	var lw := minf(DZUI.largura(l), sz.x - 44.0 - iw - gap)
+	# primeiro a letra diminui até caber; depois o ícone e o texto ficam juntos no meio
+	var livre := sz.x - 44.0 - iw - gap
+	DZUI.cabe(l, livre)
+	var lw := minf(DZUI.largura(l), livre)
 	var x := roundf((sz.x - (iw + gap + lw)) * 0.5)
 	if icone != "":
 		var i := DZUI.icon(b, icone, Vector2(x, roundf((sz.y - iw) * 0.5)), iw, cor)
 		i.name = "I"
 	l.position = Vector2(x + iw + gap, 0)
 	l.size = Vector2(lw + 6.0, sz.y)
-	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	DZUI.cabe(l, lw + 6.0)
-	DZUI.hit(b, cb, som)
+	b.set_meta("sc_tipo", t)
+	_caixa_botao(b, false)
+	var h := DZUI.hit(b, cb, som)
+	h.button_down.connect(func(): _caixa_botao(b, true))
+	h.button_up.connect(func(): _caixa_botao(b, false))
+	h.draw.connect(func():
+		var dm := h.get_draw_mode()
+		if b.get_meta("sc_baixo", false) and dm != BaseButton.DRAW_PRESSED and dm != BaseButton.DRAW_HOVER_PRESSED:
+			_caixa_botao(b, false))
+	TEMA.animar_toque(h, b)
 	return b
+
+## troca o estilo de um botão feito com botao() (mesmos nomes: gold, dark, red, verde, off, gold_off)
+static func estilo_botao(b: Control, estilo: String) -> void:
+	if not is_instance_valid(b):
+		return
+	var t := _tipo_botao(estilo)
+	b.set_meta("sc_tipo", t)
+	_caixa_botao(b, false)
+	var cor := _cor_botao(t)
+	var l := b.get_node_or_null("L") as Label
+	if l:
+		l.add_theme_color_override("font_color", cor)
+	var i := b.get_node_or_null("I") as CanvasItem
+	if i:
+		i.modulate = cor
+
+## [tipo do TEMA, estado] de um estilo do kit
+static func _tipo_botao(estilo: String) -> Array:
+	match estilo:
+		"gold", "principal":
+			return ["principal", "normal"]
+		"red", "perigo":
+			return ["perigo", "normal"]
+		"verde", "green":
+			return ["verde", "normal"]
+		"off":
+			return ["secundario", "disabled"]
+		"gold_off", "principal_off":
+			return ["principal", "disabled"]
+	return ["secundario", "normal"]
+
+static func _cor_botao(t: Array) -> Color:
+	if t[1] == "disabled":
+		return TEMA.TEXTO_3
+	return TEMA.TINTA if t[0] == "principal" else TEMA.TEXTO
+
+static func _caixa_botao(b: Control, baixo: bool) -> void:
+	if not is_instance_valid(b):
+		return
+	b.set_meta("sc_baixo", baixo)
+	var t: Array = b.get_meta("sc_tipo", ["secundario", "normal"])
+	var est: String = t[1]
+	if baixo and est == "normal":
+		est = "pressed"
+	b.add_theme_stylebox_override("panel", TEMA.caixa_botao(t[0], est))

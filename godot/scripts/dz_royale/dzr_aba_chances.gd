@@ -4,6 +4,7 @@
 extends Control
 
 const E := preload("res://scripts/dz_royale/dzr_estilo.gd")
+const TEMA = preload("res://scripts/ui_tema.gd")
 const DZR := preload("res://scripts/dz_royale/dzr.gd")
 const CFG := preload("res://scripts/dz_royale/dzr_config.gd")
 const IT := preload("res://scripts/dz_royale/dzr_itens.gd")
@@ -60,7 +61,7 @@ func _monta() -> void:
 		var ws := []
 		var total := 0.0
 		for S in IT.SUB_ARMAS:
-			var w2 := E.chip_w(String(S[1]), 34.0, 80.0)
+			var w2 := E.chip_w(String(S[1]), 40.0, 80.0)
 			ws.append(w2)
 			total += w2
 		var k := minf(1.0, (W - 8.0 * (IT.SUB_ARMAS.size() - 1)) / total)
@@ -68,7 +69,7 @@ func _monta() -> void:
 		for i in IT.SUB_ARMAS.size():
 			var sid := String(IT.SUB_ARMAS[i][0])
 			var w3: float = ws[i] * k
-			E.chip(_topo, Vector2(x2, 46), Vector2(w3, 34), String(IT.SUB_ARMAS[i][1]), sid == sub, func(): _troca("armas", sid))
+			E.chip(_topo, Vector2(x2, 50), Vector2(w3, 40), String(IT.SUB_ARMAS[i][1]), sid == sub, func(): _troca("armas", sid))
 			x2 += w3 + 8.0
 		y0 = 98.0
 	var top := 42.0 + y0
@@ -121,7 +122,7 @@ func _monta_esquerda(tab: Dictionary, w: float, h: float) -> void:
 		var l := E.rotulo_pronto(p, nome, Vector2(16, y), 15, cor if v > 0 else Color(1, 1, 1, 0.3), false)
 		l.size = Vector2(w - 110.0, 24)
 		DZUI.cabe(l, w - 110.0, 0.7)
-		var pl := E.rotulo_pronto(p, E.pct(v), Vector2(w - 90.0, y), 15, Color.WHITE if v > 0 else Color(1, 1, 1, 0.3), true)
+		var pl := E.rotulo_pronto(p, E.pct(v), Vector2(w - 90.0, y), 15, E.TXT if v > 0 else Color(1, 1, 1, 0.3), true)
 		pl.size = Vector2(74, 24)
 		pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		var fundo := ColorRect.new()
@@ -214,15 +215,10 @@ func _cabecalho(r: String, v: int, qtd: int, durs: String, w: float) -> Control:
 	var c := E.rar_cor(r)
 	var p := Panel.new()
 	p.custom_minimum_size = Vector2(w, 54)
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(c.r * 0.25, c.g * 0.25, c.b * 0.25, 0.9)
-	sb.border_color = Color(c, 0.7)
-	sb.border_width_bottom = 2
-	sb.set_corner_radius_all(6)
-	p.add_theme_stylebox_override("panel", sb)
+	p.add_theme_stylebox_override("panel", _cx_cab(c))
 	p.mouse_filter = Control.MOUSE_FILTER_PASS
 	E.etiqueta_rar(p, r, Vector2(10, 6), 14)
-	var t := E.rotulo_pronto(p, E.pct(v) + "  ·  " + (Game.t("%d itens") % qtd if qtd != 1 else Game.t("1 item")), Vector2(140, 6), 16, Color.WHITE, true)
+	var t := E.rotulo_pronto(p, E.pct(v) + "  ·  " + (Game.t("%d itens") % qtd if qtd != 1 else Game.t("1 item")), Vector2(140, 6), 16, E.TXT, true)
 	t.size = Vector2(w - 150.0, 26)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	var d := E.rotulo_pronto(p, Game.t("Duração: %s") % durs, Vector2(10, 29), 14, E.CINZA, false)
@@ -235,15 +231,12 @@ func _linha_item(it: Dictionary, tab: Dictionary, w: float) -> Control:
 	var h := 48.0
 	var p := Panel.new()
 	p.custom_minimum_size = Vector2(w, h)
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.07, 0.07, 0.1, 0.85)
-	sb.set_corner_radius_all(6)
-	p.add_theme_stylebox_override("panel", sb)
+	p.add_theme_stylebox_override("panel", TEMA.caixa_painel("escuro", {"chanfros": [6, 0, 6, 0], "margens": [0, 0]}))
 	p.mouse_filter = Control.MOUSE_FILTER_PASS
 	var iw := 80.0                                   # largo: as armas (imagens compridas) aparecem bem
 	E.imagem(p, String(it.get("icone", "")), Vector2(8, 3), Vector2(iw, h - 6.0))
 	var tx := iw + 18.0
-	var n := E.rotulo_pronto(p, Game.t(String(it.nome)), Vector2(tx, 2), 15, Color.WHITE, false)
+	var n := E.rotulo_pronto(p, Game.t(String(it.nome)), Vector2(tx, 2), 15, E.TXT, false)
 	n.size = Vector2(w - tx - 110.0, 24)
 	DZUI.cabe(n, w - tx - 110.0, 0.65)
 	var g := E.rotulo_pronto(p, Game.t(String(it.grupo)) + "  ·  " + E.dias_lista(it.dias), Vector2(tx, 24), 14, E.CINZA, false)
@@ -254,6 +247,17 @@ func _linha_item(it: Dictionary, tab: Dictionary, w: float) -> Control:
 	pc.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	pc.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	return p
+
+
+## faixa de cada raridade na lista: a cor da raridade bem escura, a linha embaixo na cor e os cantos do tema
+static var _cx_cabs := {}
+static func _cx_cab(c: Color) -> StyleBox:
+	var k := c.to_html()
+	if not _cx_cabs.has(k):
+		_cx_cabs[k] = TEMA.caixa({"cor_topo": Color(c.darkened(0.68), 0.94), "cor_base": Color(c.darkened(0.8), 0.94), "borda": 0.0,
+			"filete": 0.0, "faixa_lado": SIDE_BOTTOM, "faixa": 2.0, "cor_faixa": Color(c, 0.75), "chanfros": [8, 0, 8, 0],
+			"margens": [0, 0]})
+	return _cx_cabs[k]
 
 
 func atualizar() -> void:

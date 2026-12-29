@@ -9,9 +9,10 @@ extends CanvasLayer
 
 const PR = preload("res://scripts/presentes.gd")
 const GS = preload("res://scripts/gun_skin.gd")
-const YEL := Color(1.0, 0.79, 0.2)
-const INK := Color("1a1405")
-const AMBAR := Color(1.0, 0.66, 0.2)
+const TEMA = preload("res://scripts/ui_tema.gd")
+const YEL := Color("f5c96a")            # TEMA.AMBAR_CLARO
+const INK := Color("1a1308")            # TEMA.TINTA
+const AMBAR := Color("e0a33c")          # TEMA.AMBAR
 
 var item := {}
 var on_fim := Callable()
@@ -32,11 +33,14 @@ func _ready() -> void:
 	root = Control.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_STOP
+	root.theme = TEMA.tema()
 	add_child(root)
 	_monta()
 
 func _lbl(parent: Control, t: String, pos: Vector2, sz: int, col: Color, title := true, w := 0.0) -> Label:
 	var l := DZUI.label(parent, t, pos, sz, col, title, not title)
+	if title:
+		l.add_theme_font_override("font", TEMA.fonte_titulo(1))     # a letra de título do jogo (Anton reta)
 	if w > 0.0:
 		l.size.x = w
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -45,16 +49,19 @@ func _lbl(parent: Control, t: String, pos: Vector2, sz: int, col: Color, title :
 func _pill(parent: Control, t: String, cx: float, y: float, bg: Color, fg: Color, border: Color) -> Panel:
 	var l := Label.new()
 	l.text = t
-	var fv := FontVariation.new()
-	fv.base_font = Game.font_body
-	fv.variation_opentype = {"wght": 800}
-	l.add_theme_font_override("font", fv)
+	l.add_theme_font_override("font", TEMA.fonte_corpo(800, 1))
 	l.add_theme_font_size_override("font_size", 16)
 	l.add_theme_color_override("font_color", fg)
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var w := l.get_minimum_size().x + 28
-	var p := DZUI.panel(parent, Vector2(cx - w * 0.5, y), Vector2(w, 32), bg, 16, border)
+	# etiqueta do tema: cor da etiqueta bem escura por dentro, o contorno na cor e a ponta cortada (bg fica de lado)
+	var p := Panel.new()
+	p.position = Vector2(cx - w * 0.5, y)
+	p.size = Vector2(w, 32)
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_theme_stylebox_override("panel", TEMA.caixa_tag(Color(border.r, border.g, border.b).darkened(0.6),
+		{"borda": 1.0, "cor_borda": Color(border.r, border.g, border.b, 0.85), "chanfros": [8, 0, 8, 0], "margens": [0, 0]}))
+	parent.add_child(p)
 	p.add_child(l)
 	l.size = Vector2(w, 32)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -129,7 +136,7 @@ func _monta() -> void:
 	stars.add_child(tk)
 	# título
 	var tt := _lbl(root, "VOCÊ GANHOU!", Vector2(0, c.y - 268), 58, YEL, true, _vs.x)
-	tt.add_theme_color_override("font_outline_color", Color(0.25, 0.08, 0.0, 0.95))
+	tt.add_theme_color_override("font_outline_color", Color(0.1, 0.06, 0.01, 0.95))
 	tt.add_theme_constant_override("outline_size", 12)
 	tt.pivot_offset = Vector2(_vs.x * 0.5, 36)
 	# o item
@@ -160,27 +167,28 @@ func _monta() -> void:
 	var chips := []
 	var rr := PR.rar(item)
 	if String(item.get("tipo", "")) in ["arma", "caixa", "cartao", "pet"]:
-		chips.append([String(PR.RAR_NOME.get(rr, "")), Color(col.r, col.g, col.b, 0.22), col.lightened(0.3), col])
+		var rc := TEMA.cor_raridade(rr)
+		chips.append([String(PR.RAR_NOME.get(rr, "")), Color(rc, 0.22), rc.lightened(0.45), rc])
 	var tn := PR.tipo_nome(item)
 	if tn != "" and String(item.get("tipo", "")) != "din":
-		chips.append([tn, Color(1, 1, 1, 0.1), Color(0.92, 0.93, 0.95), Color(1, 1, 1, 0.25)])
+		chips.append([tn, Color(1, 1, 1, 0.1), TEMA.TEXTO, TEMA.METAL])
 	if String(item.get("tipo", "")) == "arma":
 		var d := PR.dias(item)
 		if GS.bought(PR.skin(item)) or d <= 0:
-			chips.append(["PARA SEMPRE", Color(0.25, 0.75, 0.4, 0.22), Color(0.6, 1.0, 0.7), Color(0.35, 0.85, 0.5)])
+			chips.append(["PARA SEMPRE", Color(0.25, 0.75, 0.4, 0.22), TEMA.VERDE_CLARO.lightened(0.35), TEMA.VERDE_CLARO])
 		else:
 			chips.append([Game.t("VALE POR %d DIAS") % d, Color(AMBAR.r, AMBAR.g, AMBAR.b, 0.2), AMBAR.lightened(0.25), AMBAR])
 		# exclusiva de passe (gun_skin.gd "excl"): a faixa vermelha
 		var ex := GS.excl_tag(PR.skin(item))
 		if ex != "":
-			chips.append([ex, Color(0.75, 0.06, 0.05, 0.35), Color(1.0, 0.72, 0.66), Color(0.95, 0.2, 0.14)])
+			chips.append([ex, Color(0.75, 0.06, 0.05, 0.35), TEMA.VERMELHO_CLARO.lightened(0.3), TEMA.VERMELHO_CLARO])
 	elif tipo == "pet":
 		# a do passe é temporária (quem já comprou na loja fica com ela para sempre)
 		var dp := PR.dias(item)
 		if dp > 0 and not load("res://scripts/pets.gd").comprada(String(item.get("id", ""))):
 			chips.append([Game.t("VALE POR %d DIAS") % dp, Color(AMBAR.r, AMBAR.g, AMBAR.b, 0.2), AMBAR.lightened(0.25), AMBAR])
 		else:
-			chips.append(["PARA SEMPRE", Color(0.25, 0.75, 0.4, 0.22), Color(0.6, 1.0, 0.7), Color(0.35, 0.85, 0.5)])
+			chips.append(["PARA SEMPRE", Color(0.25, 0.75, 0.4, 0.22), TEMA.VERDE_CLARO.lightened(0.35), TEMA.VERDE_CLARO])
 	elif tipo == "cartao" and PR.dias(item) > 0:
 		chips.append([Game.t("VALE POR %d DIAS") % PR.dias(item), Color(AMBAR.r, AMBAR.g, AMBAR.b, 0.2), AMBAR.lightened(0.25), AMBAR])
 	# os chips lado a lado, centralizados
@@ -293,24 +301,17 @@ func _btn(parent: Control, pos: Vector2, sz: Vector2, txt: String, hot: bool, cb
 	var b := Panel.new()
 	b.position = pos
 	b.size = sz
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color("ffc21a") if hot else Color(0.1, 0.11, 0.13, 0.95)
-	sb.skew = Vector2(0.15, 0)
-	sb.set_corner_radius_all(3)
-	sb.border_color = Color("fff0a8") if hot else Color(1, 1, 1, 0.3)
-	sb.border_width_top = 3 if hot else 1
-	sb.border_width_bottom = 1
-	sb.border_width_left = 1
-	sb.border_width_right = 1
-	sb.shadow_color = Color(1.0, 0.75, 0.1, 0.35) if hot else Color(0, 0, 0, 0.4)
-	sb.shadow_size = 12 if hot else 6
-	b.add_theme_stylebox_override("panel", sb)
 	parent.add_child(b)
-	var l := DZUI.label(b, txt, Vector2.ZERO, 34, INK if hot else Color.WHITE, true)
+	# botão do tema: âmbar (a ação certa) ou escuro com a borda metálica
+	var tipo := "principal" if hot else "secundario"
+	var l := DZUI.label(b, txt, Vector2.ZERO, 34, TEMA.TINTA if hot else TEMA.TEXTO, true)
+	l.add_theme_font_override("font", TEMA.fonte_titulo(1))
 	l.size = sz
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	DZUI.hit(b, cb, "confirmar")
+	DZUI.cabe(l, sz.x - 36.0, 0.6)
+	var h := DZUI.hit(b, cb, "confirmar")
+	TEMA.estados_hit(h, b, TEMA.caixa_botao(tipo, "normal"), TEMA.caixa_botao(tipo, "pressed"))
 
 func _fim(acao: String) -> void:
 	if _fechando:

@@ -16,6 +16,8 @@ const GunSkin := preload("res://scripts/gun_skin.gd")
 const TS := preload("res://scripts/tempo_skin.gd")
 const DZItems := preload("res://scripts/items.gd")
 const Nuvem := preload("res://scripts/nuvem.gd")
+const TEMA = preload("res://scripts/ui_tema.gd")      # visual novo (grafite, verde militar, âmbar nas ações)
+const IU = preload("res://scripts/inv_ui.gd")         # peças comuns do inventário, armas e mochila
 const RED := Color(0.86, 0.12, 0.12)
 const INK := Color(0.035, 0.04, 0.05, 0.94)
 const LINE := Color(1, 1, 1, 0.1)
@@ -67,19 +69,22 @@ var _drag := -1
 var _closing := false
 var _vit: Control = null       # nuvem grande na vitrine (a skin mostrada ainda não foi baixada)
 var _vit_id := ""
+var _ins := Vector4.ZERO       # recuos da área segura (entalhe da câmera): esquerda, cima, direita, baixo
 
 func _ready() -> void:
 	layer = 19
 	_vs = get_viewport().get_visible_rect().size
-	_cx = _vs.x - 16.0 - CAT_W
+	_ins = TEMA.recuos_seguros(self)
+	_cx = _vs.x - 16.0 - CAT_W - _ins.z
 	_px = _cx - 12.0 - clampf(_vs.x * 0.47, 540.0, 660.0)
 	root = Control.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.theme = TEMA.tema()                    # letra, botões e barras de rolagem do visual novo
 	add_child(root)
 	show = load("res://scripts/showroom.gd").new()
 	root.add_child(show)
-	show.setup(_vs, 16.0, _px)
+	show.setup(_vs, 16.0 + _ins.x, _px)
 	_backdrop()
 	_header()
 	_build_cats()
@@ -96,137 +101,64 @@ func _ready() -> void:
 			first = String(C[0])
 			break
 	show_cat(first)
-	root.modulate.a = 0.0
-	create_tween().tween_property(root, "modulate:a", 1.0, 0.18)
+	TEMA.entrar(self)                           # entra deslizando de leve e aparecendo
 
 # ---------------- fundo e topo ----------------
 func _backdrop() -> void:
 	# escurece a direita (painel e categorias) e um pouco a esquerda (botões)
-	for side in 2:
-		var tr := TextureRect.new()
-		var gt := GradientTexture2D.new()
-		var g := Gradient.new()
-		g.set_color(0, Color(0.02, 0.02, 0.03, 0.92 if side == 1 else 0.55))
-		g.set_color(1, Color(0.02, 0.02, 0.03, 0.0))
-		gt.gradient = g
-		gt.fill_from = Vector2(0, 0) if side == 0 else Vector2(1, 0)
-		gt.fill_to = Vector2(1, 0) if side == 0 else Vector2(0, 0)
-		tr.texture = gt
-		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var w := 260.0 if side == 0 else _vs.x - _px + 160.0
-		tr.size = Vector2(w, _vs.y)
-		tr.position = Vector2(0 if side == 0 else _vs.x - w, 0)
-		root.add_child(tr)
-	# (sem as listras finas na diagonal por cima da tela: passavam em cima do personagem e das roupas)
-	var bar := Polygon2D.new()
-	bar.polygon = PackedVector2Array([Vector2(0, _vs.y - 6), Vector2(_vs.x * 0.3, _vs.y - 6), Vector2(_vs.x * 0.3 + 6, _vs.y), Vector2(0, _vs.y)])
-	bar.color = RED
-	root.add_child(bar)
+	IU.degrade(root, Vector2.ZERO, Vector2(260.0 + _ins.x, _vs.y), true, 0.55)
+	var w := _vs.x - _px + 160.0
+	IU.degrade(root, Vector2(_vs.x - w, 0), Vector2(w, _vs.y), false, 0.92)
 
 func _header() -> void:
-	# nome do jogo (esquerda) e título com fechar (direita)
-	var top := Polygon2D.new()
-	top.polygon = PackedVector2Array([Vector2(0, 0), Vector2(356, 0), Vector2(316, 74), Vector2(0, 74)])
-	top.color = INK
-	root.add_child(top)
-	var red := Polygon2D.new()
-	red.polygon = PackedVector2Array([Vector2(356, 0), Vector2(368, 0), Vector2(328, 74), Vector2(316, 74)])
-	red.color = RED
-	root.add_child(red)
-	DZUI.logo(root, Vector2(18, 9), 56, 270)
-	var tw := 430.0
-	var tp := Polygon2D.new()
-	tp.polygon = PackedVector2Array([Vector2(_vs.x - tw, 0), Vector2(_vs.x, 0), Vector2(_vs.x, 74), Vector2(_vs.x - tw + 40, 74)])
-	tp.color = INK
-	root.add_child(tp)
-	var t := DZUI.label(root, "ARMAS", Vector2(_vs.x - tw + 70, 8), 46, Color.WHITE, true)
-	t.size = Vector2(260, 60)
-	var x := Panel.new()
-	x.position = Vector2(_vs.x - 86, 10)
-	x.size = Vector2(64, 54)
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(1, 1, 1, 0.06)
-	sb.skew = Vector2(0.18, 0)
-	sb.border_color = RED
-	sb.border_width_bottom = 3
-	x.add_theme_stylebox_override("panel", sb)
-	root.add_child(x)
-	DZUI.icon(x, "close", Vector2(18, 13), 28)
-	DZUI.hit(x, close, "fechar")
+	# o cabeçalho de todas as telas: voltar à esquerda (fecha a tela, como o X de antes) e o título
+	TEMA.cabecalho(root, "ARMAS", close)
 
 # ---------------- direita: coluna das categorias ----------------
 func _build_cats() -> void:
+	var top := TEMA.ALT_CABECALHO + 12.0
 	_cats = Panel.new()
-	_cats.position = Vector2(_cx, 92)
-	_cats.size = Vector2(CAT_W, _vs.y - 92 - 16)
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.03, 0.035, 0.045, 0.88)
-	sb.border_color = LINE
-	sb.set_border_width_all(1)
-	sb.border_width_top = 0
-	_cats.add_theme_stylebox_override("panel", sb)
+	_cats.position = Vector2(_cx, top)
+	_cats.size = Vector2(CAT_W, _vs.y - top - 12.0)
+	_cats.add_theme_stylebox_override("panel", TEMA.caixa_painel("escuro", {"chanfros": [TEMA.CHANFRO, 0, TEMA.CHANFRO, 0]}))
 	root.add_child(_cats)
-	var rl := ColorRect.new()
-	rl.color = RED
-	rl.position = Vector2.ZERO
-	rl.size = Vector2(CAT_W, 3)
-	rl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_cats.add_child(rl)
 
+## as categorias: abas em pé com a foto de uma arma e o nome; a escolhida fica verde (a do tema)
 func _paint_cats() -> void:
 	for c in _cats.get_children():
 		if c is Panel:
 			c.queue_free()
 	var pad := 8.0
-	var gap := 8.0
+	var gap := 6.0
 	var n := CATS.size()
-	var sq := Vector2(CAT_W - pad * 2.0, (_cats.size.y - pad * 2.0 - 3.0 - gap * (n - 1)) / n)
+	var sq := Vector2(CAT_W - pad * 2.0, (_cats.size.y - pad * 2.0 - gap * (n - 1)) / n)
 	for i in n:
 		var C: Array = CATS[i]
 		var id := String(C[0])
 		var on := id == cat
 		var p := Panel.new()
-		p.position = Vector2(pad, 3.0 + pad + i * (sq.y + gap))
+		p.position = Vector2(pad, pad + i * (sq.y + gap))
 		p.size = sq
-		var sb := StyleBoxFlat.new()
-		sb.bg_color = RED if on else Color(1, 1, 1, 0.045)
-		sb.border_color = Color(1, 0.5, 0.45) if on else LINE
-		sb.set_border_width_all(1)
-		sb.border_width_bottom = 3 if on else 1
-		sb.shadow_color = Color(0.9, 0.1, 0.1, 0.35) if on else Color(0, 0, 0, 0)
-		sb.shadow_size = 10 if on else 0
-		p.add_theme_stylebox_override("panel", sb)
+		p.pivot_offset = sq * 0.5
 		_cats.add_child(p)
 		# a foto de uma arma da categoria e o nome embaixo (diminui a letra se não couber)
-		_pic(p, FOTO % String(C[2]), Vector2(8, 6), Vector2(sq.x - 16, sq.y - 42))
-		var nm := DZUI.label(p, String(C[1]), Vector2(0, sq.y - 36), 18, Color.WHITE, true)
-		var fs := 18
-		while fs > 11 and nm.get_minimum_size().x > sq.x - 10:
-			fs -= 1
-			nm.add_theme_font_size_override("font_size", fs)
-		nm.size = Vector2(sq.x, 32)
+		var ph := _pic(p, FOTO % String(C[2]), Vector2(14, 8), Vector2(sq.x - 22, sq.y - 44))
+		ph.modulate = Color.WHITE if on else Color(0.8, 0.83, 0.8, 0.85)
+		var nm := IU.rot(p, String(C[1]), Vector2(4, sq.y - 38), "aba", 18, TEMA.TEXTO if on else TEMA.TEXTO_2)
+		nm.size = Vector2(sq.x - 4, 32)
 		nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		nm.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		DZUI.cabe(nm, sq.x - 16, 0.73)
 		# quantas skins o jogador tem nas armas dessa categoria
 		var k := 0
 		for w in DZItems.weapons_of(id):
 			k += _owned(String(w)).size()
 		if k > 0:
-			var bd := Panel.new()
-			var bs := StyleBoxFlat.new()
-			bs.bg_color = YEL
-			bs.set_corner_radius_all(11)
-			bd.add_theme_stylebox_override("panel", bs)
-			bd.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			p.add_child(bd)
-			var bl := DZUI.label(bd, str(k), Vector2.ZERO, 14, Color(0.1, 0.08, 0.02), false, true)
-			bd.size = Vector2(maxf(22.0, bl.get_minimum_size().x + 12.0), 22)
+			var bd := TEMA.tag(p, str(k), TEMA.VERDE_CLARO, TEMA.TINTA)
+			bd.size = bd.get_combined_minimum_size()
 			bd.position = Vector2(sq.x - bd.size.x - 5, 5)
-			bl.size = bd.size
-			bl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			bl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		DZUI.hit(p, func(): show_cat(id), "aba")
+		var h := IU.hit(p, func(): show_cat(id), "aba")
+		TEMA.estados_hit(h, p, TEMA.caixa_aba("selecionada" if on else "normal", true), TEMA.caixa_aba("pressionada", true))
 
 func _cat_name(id: String) -> String:
 	for C in CATS:
@@ -251,42 +183,26 @@ func show_cat(id: String) -> void:
 # ---------------- direita: painel das armas e das skins ----------------
 func _build_panel() -> void:
 	var w := _cx - 12.0 - _px
+	var top := TEMA.ALT_CABECALHO + 12.0
 	_box = Panel.new()
-	_box.position = Vector2(_px, 92)
-	_box.size = Vector2(w, _vs.y - 92 - 104)
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.03, 0.035, 0.045, 0.82)
-	sb.border_color = LINE
-	sb.set_border_width_all(1)
-	sb.border_width_top = 0
-	_box.add_theme_stylebox_override("panel", sb)
+	_box.position = Vector2(_px, top)
+	_box.size = Vector2(w, _vs.y - top - IU.ALT_ACOES - 24.0)
+	_box.add_theme_stylebox_override("panel", TEMA.caixa_painel("normal"))
 	root.add_child(_box)
 	_head = Control.new()
 	_head.size = Vector2(w, 58)
+	_head.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_box.add_child(_head)
-	# abas de raridade (paralelogramos), só na grade de skins
+	# filtro de raridade (a mesma peça do VESTUÁRIO), só na grade de skins
 	_tabs = Control.new()
-	_tabs.position = Vector2(0, 60)
-	_tabs.size = Vector2(w, 48)
+	_tabs.position = Vector2(0, 62)
+	_tabs.size = Vector2(w, 50)
+	_tabs.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_box.add_child(_tabs)
-	var tw := w / float(RAR_TABS.size())
-	for i in RAR_TABS.size():
-		var R: Array = RAR_TABS[i]
-		var t := Panel.new()
-		t.position = Vector2(i * tw + 4, 0)
-		t.size = Vector2(tw - 8, 44)
-		_tabs.add_child(t)
-		var lb := DZUI.label(t, String(R[1]), Vector2.ZERO, 20, Color.WHITE, true)
-		lb.size = t.size
-		lb.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		lb.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		DZUI.cabe(lb, t.size.x - 6)
-		var key: String = R[0]
-		DZUI.hit(t, func():
-			rar = key
-			_paint_rtabs()
-			_fill(), "aba")
-		_rtabs[key] = t
+	_rtabs = IU.abas_raridade(_tabs, Vector2(12, 0), Vector2(w - 24, 46), RAR_TABS, func(key: String):
+		rar = key
+		_paint_rtabs()
+		_fill())
 	_scroll = ScrollContainer.new()
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_box.add_child(_scroll)
@@ -298,22 +214,12 @@ func _build_panel() -> void:
 	_empty.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_box.add_child(_empty)
 	_foot = Control.new()
-	_foot.position = Vector2(_px, _vs.y - 96)
-	_foot.size = Vector2(w, 84)
+	_foot.position = Vector2(_px, _vs.y - IU.ALT_ACOES - 12.0)
+	_foot.size = Vector2(w, IU.ALT_ACOES)
 	root.add_child(_foot)
 
 func _paint_rtabs() -> void:
-	for k in _rtabs:
-		var t: Panel = _rtabs[k]
-		var on: bool = k == rar
-		var col: Color = RAR[k][1] if RAR.has(k) else RED
-		var sb := StyleBoxFlat.new()
-		sb.bg_color = Color(col.r, col.g, col.b, 0.9) if on else Color(1, 1, 1, 0.04)
-		sb.skew = Vector2(0.2, 0)
-		sb.border_color = col if not on else Color(1, 1, 1, 0.6)
-		sb.border_width_bottom = 3
-		t.add_theme_stylebox_override("panel", sb)
-		(t.get_child(0) as Label).add_theme_color_override("font_color", Color.WHITE if on else Color(1, 1, 1, 0.7))
+	IU.pintar_raridade(_rtabs, rar)
 
 ## skins que o jogador tem da arma w (sem a Original)
 func _owned(w: String) -> Array:
@@ -356,9 +262,9 @@ func _fill() -> void:
 	var w := _box.size.x
 	var skins := weapon != ""
 	_tabs.visible = skins
-	var top := 114.0 if skins else 66.0
-	_scroll.position = Vector2(10, top)
-	_scroll.size = Vector2(w - 20, _box.size.y - top - 10)
+	var top := 118.0 if skins else 66.0
+	_scroll.position = Vector2(12, top)
+	_scroll.size = Vector2(w - 24, _box.size.y - top - 12)
 	_empty.position = _scroll.position
 	_empty.size = _scroll.size
 	_draw_head()
@@ -366,19 +272,19 @@ func _fill() -> void:
 		_grid.columns = 4
 		var L := _skins(weapon)
 		var cw := (_scroll.size.x - 3 * 10.0 - 8.0) / 4.0
+		var novos := []
 		for e in L:
-			_card(e, Vector2(cw, cw * 1.12))
+			novos.append(IU.na_grade(_card(e, Vector2(cw, cw * 1.12)), _grid))
+		TEMA.entrar_lista(novos, 0.025, Vector2(0, 8), 0.25)      # os cartões aparecem em cascata
 		if L.is_empty():
-			var s := 92.0
-			DZUI.icon(_empty, "rifle", Vector2((_empty.size.x - s) * 0.5, _empty.size.y * 0.5 - s), s, Color(1, 1, 1, 0.14))
-			var l := DZUI.label(_empty, "NENHUM ITEM", Vector2(0, _empty.size.y * 0.5 + 10), 30, Color(1, 1, 1, 0.3), true)
-			l.size = Vector2(_empty.size.x, 40)
-			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			IU.vazio(_empty, "rifle", "NENHUM ITEM")
 	else:
 		_grid.columns = 2
 		var cw := (_scroll.size.x - 10.0 - 8.0) / 2.0
+		var novos := []
 		for wid in DZItems.weapons_of(cat):
-			_wcard(String(wid), Vector2(cw, cw * 0.56))
+			novos.append(IU.na_grade(_wcard(String(wid), Vector2(cw, cw * 0.56)), _grid))
+		TEMA.entrar_lista(novos, 0.03, Vector2(0, 8), 0.2)
 	_foot_draw()
 
 ## topo do painel: o nome da categoria (lista) ou voltar + o nome da arma (grade de skins)
@@ -387,36 +293,35 @@ func _draw_head() -> void:
 		c.queue_free()
 	var w := _head.size.x
 	var right := ""
-	var rcol := Color(1, 1, 1, 0.55)
+	var rcol := TEMA.TEXTO_3
+	var r := IU.rot(_head, "", Vector2(0, 18), "corpo_forte", 15, rcol)
 	if weapon == "":
-		DZUI.label(_head, _cat_name(cat), Vector2(18, 4), 36, Color.WHITE, true)
+		var t := IU.rot(_head, _cat_name(cat), Vector2(16, 8), "titulo_secao", 30)
 		right = Game.t("%d ARMAS") % DZItems.weapons_of(cat).size()
+		r.text = right
+		DZUI.cabe(t, w - 48.0 - DZUI.largura(r), 0.7)
 	else:
-		var b := Panel.new()
-		b.position = Vector2(10, 8)
-		b.size = Vector2(58, 44)
-		var sb := StyleBoxFlat.new()
-		sb.bg_color = Color(1, 1, 1, 0.07)
-		sb.skew = Vector2(-0.12, 0)
-		sb.border_color = RED
-		sb.border_width_left = 3
-		b.add_theme_stylebox_override("panel", sb)
-		_head.add_child(b)
-		DZUI.icon(b, "back", Vector2(15, 8), 28)
-		DZUI.hit(b, _back, "fechar")
-		var t := DZUI.label(_head, String(DZItems.WEAPONS[weapon].name), Vector2(82, 4), 36, Color.WHITE, true)
-		DZUI.label(_head, _cat_name(cat), Vector2(94 + t.get_minimum_size().x, 22), 16, Color(1, 1, 1, 0.45), false, true)
+		# voltar para a lista das armas da categoria (o mesmo de antes)
+		var b := TEMA.botao_icone(_head, "back", _back, "fechar", 48.0)
+		b.position = Vector2(14, 6)
 		var n := _owned(weapon).size()
 		right = _skins_text(n)
 		if n > 0:
-			rcol = YEL
-	var r := DZUI.label(_head, right, Vector2(0, 20), 17, rcol, false, true)
-	r.size = Vector2(w - 18, 26)
+			rcol = TEMA.VERDE_CLARO
+		r.text = right
+		var livre := w - 74.0 - 30.0 - DZUI.largura(r)
+		var t := IU.rot(_head, String(DZItems.WEAPONS[weapon].name), Vector2(74, 8), "titulo_secao", 30)
+		DZUI.cabe(t, livre * 0.72, 0.7)
+		var tw := minf(DZUI.largura(t), livre * 0.72)
+		var ct := IU.rot(_head, _cat_name(cat), Vector2(74 + tw + 12, 19), "legenda", -1, TEMA.TEXTO_3)
+		DZUI.cabe(ct, livre - tw - 12.0, 0.87)
+	r.add_theme_color_override("font_color", rcol)
+	r.size = Vector2(w - 18, 24)
 	r.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	var ln := ColorRect.new()
-	ln.color = LINE
-	ln.position = Vector2(10, 57)
-	ln.size = Vector2(w - 20, 1)
+	ln.color = Color(TEMA.METAL, 0.22)
+	ln.position = Vector2(12, 57)
+	ln.size = Vector2(w - 24, 1)
 	ln.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_head.add_child(ln)
 
@@ -450,136 +355,95 @@ func _grad(size: Vector2, top: Color, bottom: Color) -> TextureRect:
 	return bg
 
 ## cartão de uma arma na lista da categoria: a foto (com a skin equipada), o nome e quantas skins o jogador tem
-func _wcard(w: String, size: Vector2) -> void:
+func _wcard(w: String, size: Vector2) -> Button:
 	var eq := GunSkin.equipped(w)
 	var n := _owned(w).size()
 	var it: Dictionary = GunSkin.info(eq)
-	var col: Color = RAR[String(it.get("rar", "comum"))][1] if eq != "" else GRAY
-	var c := Control.new()
-	c.custom_minimum_size = size
-	c.clip_contents = true
-	_grid.add_child(c)
-	c.add_child(_grad(size, Color(0.075, 0.08, 0.095), Color(col.r * 0.4, col.g * 0.4, col.b * 0.4) if eq != "" else Color(0.11, 0.12, 0.14)))
-	var glow := DZUI.icon(c, "rarity", Vector2(size.x * 0.5 - size.y * 0.42, size.y * 0.0), size.y * 0.84, Color(col.r, col.g, col.b, 0.1))
-	glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_pic(c, String(it.icon) if eq != "" else FOTO % w, Vector2(14, 10), Vector2(size.x - 28, size.y - 54))
-	var band := ColorRect.new()
-	band.color = Color(0, 0, 0, 0.55)
-	band.position = Vector2(0, size.y - 40)
-	band.size = Vector2(size.x, 40)
-	band.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	c.add_child(band)
-	var nm := DZUI.label(c, String(DZItems.WEAPONS[w].name), Vector2(12, size.y - 40), 23, Color.WHITE, true)
-	nm.size = Vector2(size.x * 0.62, 40)
-	nm.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	var sk := DZUI.label(c, _skins_text(n), Vector2(0, size.y - 40), 14, YEL if n > 0 else Color(1, 1, 1, 0.45), false, true)
-	sk.size = Vector2(size.x - 12, 40)
-	sk.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	var r := String(it.get("rar", "comum")) if eq != "" else "comum"
+	var c := TEMA.card(_grid, String(DZItems.WEAPONS[w].name), r, _tex(String(it.icon) if eq != "" else FOTO % w), func(): _open(w), size, "abrir")
+	var im := c.get_node("Img") as TextureRect
+	im.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	im.offset_left = 14
+	im.offset_right = -14
+	im.offset_bottom = -46
+	# nome (letra de título) e, à direita dele, quantas skins tem
+	var sk := IU.rot(c, _skins_text(n), Vector2.ZERO, "corpo_forte", 14, TEMA.VERDE_CLARO if n > 0 else TEMA.TEXTO_3)
+	var skw := DZUI.largura(sk)
+	sk.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	sk.offset_left = -skw - 14
+	sk.offset_right = -12
+	sk.offset_top = -42
+	sk.offset_bottom = -6
 	sk.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	var rb := ColorRect.new()
-	rb.color = col
-	rb.position = Vector2(0, size.y - 3)
-	rb.size = Vector2(size.x, 3)
-	rb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	c.add_child(rb)
+	sk.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	var nm := c.get_node("Nome") as Label
+	TEMA.aplicar_nivel(nm, "titulo_secao", 22)
+	nm.offset_left = 12
+	nm.offset_top = -44
+	nm.offset_right = -skw - 24
+	DZUI.cabe(nm, size.x - skw - 36.0, 0.72)
 	# skin equipada: o nome dela no canto de cima, na cor da raridade
 	if eq != "":
-		var tg := DZUI.label(c, String(it.name), Vector2(10, 6), 13, col.lightened(0.25), false, true)
-		tg.clip_text = true
-		tg.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		tg.size = Vector2(size.x - 20, 20)
-	# a arma da vitrine fica com a borda amarela
-	var fr := Panel.new()
-	fr.size = size
-	fr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var sb := StyleBoxFlat.new()
-	sb.draw_center = false
-	var on := w == shown
-	sb.border_color = YEL if on else Color(col.r, col.g, col.b, 0.35)
-	sb.set_border_width_all(3 if on else 1)
-	sb.shadow_color = Color(YEL.r, YEL.g, YEL.b, 0.3) if on else Color(0, 0, 0, 0)
-	sb.shadow_size = 8 if on else 0
-	fr.add_theme_stylebox_override("panel", sb)
-	c.add_child(fr)
-	DZUI.hit(c, func(): _open(w), "abrir")
+		var tg := IU.etiqueta(c, "", String(it.name), IU.cor(r).lightened(0.25))
+		DZUI.cabe(tg.rotulo, size.x - 40.0, 0.93)
+	# a arma da vitrine fica escolhida (verde, com as cantoneiras)
+	TEMA.estado_card(c, "selecionado" if w == shown else "normal")
 	if eq != "":
-		Nuvem.no_cartao(c, Rect2(Vector2(14, 10), Vector2(size.x - 28, size.y - 54)), ["arma:" + eq], Callable(), 48.0)
+		IU.nuvem_card(c, Rect2(Vector2(14, 10), Vector2(size.x - 28, size.y - 56)), ["arma:" + eq], Callable(), 48.0)
+	return c
+
+## foto de arma ou skin (nula se o arquivo não existe)
+func _tex(path: String) -> Texture2D:
+	return load(path) if path != "" and ResourceLoader.exists(path) else null
 
 ## cartão de uma skin (o mesmo do inventário): raridade, foto, nome, tempo que falta (temporária) e a marca de equipada
-func _card(e: Dictionary, size: Vector2) -> void:
-	var col: Color = RAR[e.rar][1]
-	var c := Control.new()
-	c.custom_minimum_size = size
-	c.clip_contents = true
-	_grid.add_child(c)
-	c.add_child(_grad(size, Color(0.06, 0.065, 0.08), Color(col.r * 0.55, col.g * 0.55, col.b * 0.55)))
-	var glow := DZUI.icon(c, "rarity", Vector2(size.x * 0.15, size.y * 0.1), size.x * 0.7, Color(col.r, col.g, col.b, 0.12))
-	glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_pic(c, String(e.icon), Vector2(8, 10), Vector2(size.x - 16, size.y - 48))
-	var band := ColorRect.new()
-	band.color = Color(0, 0, 0, 0.55)
-	band.position = Vector2(0, size.y - 34)
-	band.size = Vector2(size.x, 34)
-	band.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	c.add_child(band)
-	var nm := DZUI.label(c, String(e.name), Vector2(8, size.y - 32), 14, Color.WHITE, false, true)
-	nm.clip_text = true
-	nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	nm.size = Vector2(size.x - 16, 28)
-	nm.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	var rb := ColorRect.new()
-	rb.color = col
-	rb.position = Vector2(0, size.y - 4)
-	rb.size = Vector2(size.x, 4)
-	rb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	c.add_child(rb)
-	if String(e.get("excl", "")) != "":
-		# exclusiva de passe: faixa vermelha em cima do nome
-		var xb := ColorRect.new()
-		xb.color = Color(0.6, 0.04, 0.03, 0.92)
-		xb.position = Vector2(0, size.y - 53)
-		xb.size = Vector2(size.x, 19)
-		xb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		c.add_child(xb)
-		var xl := DZUI.label(xb, String(e.excl), Vector2.ZERO, 11, Color(1.0, 0.9, 0.86), false, true)
-		xl.size = Vector2(size.x, 19)
-		xl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		xl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		DZUI.cabe(xl, size.x - 8, 0.7)
-	var fr := Panel.new()
-	fr.size = size
-	fr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var sb := StyleBoxFlat.new()
-	sb.draw_center = false
+func _card(e: Dictionary, size: Vector2) -> Button:
+	var c := TEMA.card(_grid, String(e.name), String(e.rar), _tex(String(e.icon)), func(): _pick(e), size)
+	(c.get_node("Img") as TextureRect).texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	IU.nome_card(c)
 	var picked: bool = sel == String(e.id)
-	sb.border_color = YEL if picked else Color(col.r, col.g, col.b, 0.55)
-	sb.set_border_width_all(3 if picked else 1)
-	sb.shadow_color = Color(YEL.r, YEL.g, YEL.b, 0.35) if picked else Color(0, 0, 0, 0)
-	sb.shadow_size = 8 if picked else 0
-	fr.add_theme_stylebox_override("panel", sb)
-	c.add_child(fr)
+	TEMA.estado_card(c, "selecionado" if picked else ("equipado" if e.on else "normal"))
+	if picked and e.on:
+		IU.selo_equipado(c)
+	if String(e.get("excl", "")) != "":
+		_faixa_excl(c, String(e.excl), size)
 	if e.has("tmp"):
-		var tb := ColorRect.new()
-		tb.color = Color(0, 0, 0, 0.6)
-		tb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		c.add_child(tb)
-		DZUI.icon(tb, "clock", Vector2(4, 3), 16, YEL)
-		var tl := DZUI.label(tb, String(e.tmp), Vector2(24, 0), 14, YEL, true)
-		tb.size = Vector2(tl.get_minimum_size().x + 30, 22)
-		tb.position = Vector2(size.x - tb.size.x - 4, 4)
+		var tg := IU.etiqueta(c, "clock", String(e.tmp), TEMA.AMBAR_CLARO)
 		if e.has("left"):
-			TS.live(tl, e.left, Callable(), _tmp_done, tb, 30.0)
-	if e.on:
-		var tri := Polygon2D.new()
-		tri.polygon = PackedVector2Array([Vector2(0, 0), Vector2(42, 0), Vector2(0, 42)])
-		tri.color = RED
-		c.add_child(tri)
-		DZUI.icon(c, "check", Vector2(3, 3), 18)
-	DZUI.hit(c, func(): _pick(e))
+			TS.live(tg.rotulo, e.left, Callable(), _tmp_done)
 	var sid := String(e.id)
 	if sid != "":
 		# skin ainda não baixada: a nuvem no meio da foto (tocar nela baixa; no resto do cartão, prova como sempre)
-		Nuvem.no_cartao(c, Rect2(Vector2(8, 10), Vector2(size.x - 16, size.y - 48)), ["arma:" + sid], func(): _vit_redo(), 52.0)
+		IU.nuvem_card(c, Rect2(Vector2(10, 10), Vector2(size.x - 20, size.y - 54)), ["arma:" + sid], func(): _vit_redo(), 52.0)
+	return c
+
+## exclusiva de passe: faixa vermelha em cima do nome (em 2 linhas se não couber numa)
+func _faixa_excl(c: Control, t: String, size: Vector2) -> void:
+	var nm := c.get_node_or_null("Nome") as Label
+	var base := -50.0 if (nm and nm.max_lines_visible == 2) else -42.0
+	var xb := Panel.new()
+	xb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	xb.add_theme_stylebox_override("panel", TEMA.caixa({"cor_topo": Color(TEMA.VERMELHO_ESC, 0.94), "cor_base": Color(TEMA.VERMELHO_ESC.darkened(0.25), 0.94),
+		"borda": 0.0, "filete": 0.0, "faixa_lado": SIDE_TOP, "faixa": 1.0, "cor_faixa": Color(TEMA.VERMELHO_CLARO, 0.8)}))
+	c.add_child(xb)
+	var xl := IU.rot(xb, t, Vector2(6, 1), "corpo_forte", 13, TEMA.TEXTO)
+	xl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var lw := size.x - 12.0
+	var duas := DZUI.largura(xl) > lw
+	if duas:
+		xl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		xl.max_lines_visible = 2
+		xl.add_theme_constant_override("line_spacing", -4)
+	xl.size = Vector2(lw, 30.0 if duas else 17.0)
+	var bh := 32.0 if duas else 19.0
+	xb.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	xb.offset_left = 1
+	xb.offset_right = -1
+	xb.offset_top = base - bh
+	xb.offset_bottom = base
+	var im := c.get_node_or_null("Img") as Control
+	if im:
+		im.offset_bottom = base - bh - 2.0
 
 ## tocou numa arma da lista: ela vai para a vitrine e abre a grade com as skins dela
 func _open(w: String) -> void:
@@ -649,73 +513,44 @@ func _foot_draw() -> void:
 			return
 		var eq := GunSkin.equipped(shown)
 		var it: Dictionary = GunSkin.info(eq)
-		var col: Color = RAR[String(it.get("rar", "comum"))][1] if eq != "" else GRAY
-		var p := _info(Vector2(w, 76), col)
-		DZUI.label(p, String(DZItems.WEAPONS[shown].name), Vector2(16, 6), 24, Color.WHITE, true)
-		DZUI.icon(p, "rarity", Vector2(16, 46), 14, col)
-		var d := DZUI.label(p, ("Skin equipada: " + String(it.name)) if eq != "" else "Visual original", Vector2(36, 42), 15, col if eq != "" else Color(1, 1, 1, 0.6), false, true)
+		var col: Color = IU.cor(String(it.get("rar", "comum"))) if eq != "" else TEMA.METAL
+		var p := _info(Vector2(w, IU.ALT_ACOES), col)
+		var nm := IU.rot(p, String(DZItems.WEAPONS[shown].name), Vector2(16, 8), "titulo_secao", 25)
+		DZUI.cabe(nm, w - 32.0, 0.72)
+		DZUI.icon(p, "rarity", Vector2(16, 51), 14, col if eq != "" else TEMA.TEXTO_3)
+		var d := IU.rot(p, ("Skin equipada: " + String(it.name)) if eq != "" else "Visual original", Vector2(36, 46),
+			"corpo_forte", 15, col.lightened(0.2) if eq != "" else TEMA.TEXTO_2)
 		d.clip_text = true
 		d.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		d.size = Vector2(w - 60, 24)
+		d.size = Vector2(w - 60, 22)
 		return
 	var e := _cur()
 	if e.is_empty():
 		return
-	var col: Color = RAR[e.rar][1]
-	var info := _info(Vector2(w - 300, 76), col)
-	DZUI.label(info, String(e.name), Vector2(16, 6), 24, Color.WHITE, true)
-	DZUI.icon(info, "rarity", Vector2(16, 46), 14, col)
-	var rl := DZUI.label(info, String(RAR[e.rar][0]), Vector2(36, 42), 15, col, false, true)
-	var dx := maxf(130.0, 36.0 + DZUI.largura(rl) + 12.0)       # raridade comprida em outra língua empurra a descrição
-	var d2 := DZUI.label(info, String(e.desc), Vector2(dx, 42), 14, Color(1, 1, 1, 0.6))
-	d2.clip_text = true
-	d2.size = Vector2(info.size.x - dx - 10, 24)
-	d2.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	DZUI.cabe(d2, d2.size.x, 0.75)
+	var col: Color = IU.cor(String(e.rar))
+	var info := _info(Vector2(w - IU.LARG_ACAO - 16.0, IU.ALT_ACOES), col)
+	IU.nome_raridade(info, String(e.name), String(e.rar), String(RAR[e.rar][0]))
+	var d2 := IU.desc(info, String(e.desc))
 	if e.has("left"):
 		var desc := String(e.desc)
-		d2.add_theme_color_override("font_color", YEL)
+		d2.add_theme_color_override("font_color", TEMA.AMBAR_CLARO)
 		TS.live(d2, e.left, func(t: String) -> String: return Game.t("Temporária: some em %s. ") % t + Game.t(desc))
 	if e.on:
-		_big_btn(Vector2(w - 284, 0), Vector2(284, 76), "EQUIPADO", false, func(): pass)
+		_big_btn(Vector2(w - IU.LARG_ACAO, 0), Vector2(IU.LARG_ACAO, IU.ALT_ACOES), "EQUIPADO", false, func(): pass)
 		return
-	_big_btn(Vector2(w - 284, 0), Vector2(284, 76), "EQUIPAR", true, func():
+	_big_btn(Vector2(w - IU.LARG_ACAO, 0), Vector2(IU.LARG_ACAO, IU.ALT_ACOES), "EQUIPAR", true, func():
 		GunSkin.equip(weapon, String(e.id))
 		_draw_head()
 		_refresh_cards()
 		_foot_draw(), "confirmar")
 
 func _info(size: Vector2, col: Color) -> Panel:
-	var p := Panel.new()
-	p.size = size
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = INK
-	sb.border_color = col
-	sb.border_width_left = 5
-	p.add_theme_stylebox_override("panel", sb)
-	p.clip_contents = true
-	_foot.add_child(p)
-	return p
+	return IU.caixa_info(_foot, Vector2.ZERO, size, col)
 
 func _big_btn(pos: Vector2, size: Vector2, text: String, hot: bool, cb: Callable, som := "toque") -> void:
-	var b := Panel.new()
-	b.position = pos
-	b.size = size
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = RED if hot else Color(0.12, 0.13, 0.15, 0.95)
-	sb.skew = Vector2(0.22, 0)
-	sb.border_color = Color(1, 0.55, 0.5) if hot else Color(1, 1, 1, 0.3)
-	sb.border_width_top = 2
-	sb.border_width_bottom = 4
-	sb.shadow_color = Color(0.9, 0.1, 0.1, 0.4) if hot else Color(0, 0, 0, 0.3)
-	sb.shadow_size = 10
-	b.add_theme_stylebox_override("panel", sb)
-	_foot.add_child(b)
-	var l := DZUI.label(b, text, Vector2.ZERO, 34, Color.WHITE, true)
-	l.size = size
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	DZUI.hit(b, cb, som)
+	# o botão grande da barra de ações: âmbar no EQUIPAR; no EQUIPADO, o estado (verde, com o visto). O texto é o
+	# 1º filho do painel (o --equipar do lobby lê ele)
+	IU.botao_acao(_foot, pos, size, text, "principal" if hot else ("estado" if text == "EQUIPADO" else "secundario"), cb, som)
 
 # ---------------- esquerda: a vitrine e os botões dela ----------------
 ## a arma w com a skin na vitrine (sozinha ou na mão do personagem)
@@ -747,8 +582,8 @@ func _vit_nuvem(skin: String) -> void:
 	if id == "" or not Nuvem.falta([id]):
 		return
 	var h := Control.new()
-	h.position = Vector2(16, 100)
-	h.size = Vector2(_px - 28, _vs.y - 220)
+	h.position = Vector2(16 + _ins.x, TEMA.ALT_CABECALHO + 16.0)
+	h.size = Vector2(_px - 28 - _ins.x, _vs.y - TEMA.ALT_CABECALHO - 16.0 - 104.0)
 	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(h)
 	if _btns:
@@ -778,76 +613,71 @@ func _build_btns() -> void:
 func _paint_btns() -> void:
 	for c in _btns.get_children():
 		c.queue_free()
-	var y := _vs.y - 92.0
-	_vbtn(Vector2(22, y), Vector2(176, 66), "rifle", "ARMA", view == "arma", func(): _set_view("arma"))
-	_vbtn(Vector2(210, y), Vector2(232, 66), "soldier", "PERSONAGEM", view == "personagem", func(): _set_view("personagem"))
-	# mira: redondo, como o botão de mirar da partida (só a arma: olha pela mira; no personagem: ele mira)
-	var s := 96.0
+	var x0 := 16.0 + _ins.x
+	var y := _vs.y - 12.0 - 64.0
+	# ARMA / PERSONAGEM: as duas abas juntas (a escolhida verde)
+	_vbtn(Vector2(x0, y), Vector2(176, 64), "rifle", "ARMA", view == "arma", func(): _set_view("arma"))
+	_vbtn(Vector2(x0 + 180, y), Vector2(232, 64), "soldier", "PERSONAGEM", view == "personagem", func(): _set_view("personagem"))
+	# mira: o botão quadrado da mira (só a arma: olha pela mira; no personagem: ele mira); aceso enquanto mira
+	var s := 84.0
 	var b := Panel.new()
-	b.position = Vector2(_px - s - 30.0, y - s - 24.0)
+	b.position = Vector2(_px - s - 26.0, y - s - 20.0)
 	b.size = Vector2(s, s)
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = RED if aiming else Color(0.03, 0.035, 0.045, 0.7)
-	sb.border_color = Color(1, 0.6, 0.55) if aiming else Color(1, 1, 1, 0.6)
-	sb.set_border_width_all(3)
-	sb.set_corner_radius_all(int(s * 0.5))
-	sb.shadow_color = Color(0.9, 0.1, 0.1, 0.45) if aiming else Color(0, 0, 0, 0.35)
-	sb.shadow_size = 10
-	b.add_theme_stylebox_override("panel", sb)
+	b.pivot_offset = b.size * 0.5
 	_btns.add_child(b)
-	DZUI.icon(b, "aim", Vector2(s * 0.2, s * 0.2), s * 0.6)
-	DZUI.hit(b, _aim)
+	DZUI.icon(b, "aim", Vector2((s - 40.0) * 0.5, 9), 40, TEMA.VERDE_CLARO.lightened(0.25) if aiming else TEMA.TEXTO)
+	var ml := IU.rot(b, "Mira", Vector2(2, s - 30.0), "mini", 13, TEMA.TEXTO if aiming else TEMA.TEXTO_2)
+	ml.uppercase = true
+	ml.size = Vector2(s - 4, 20)
+	ml.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	DZUI.cabe(ml, s - 8.0, 1.0)
+	var h := IU.hit(b, _aim)
+	TEMA.estados_hit(h, b, IU.caixa_quadro("sel" if aiming else "cheio"), IU.caixa_quadro(("sel" if aiming else "cheio") + "_ap"))
 	var sk := _cur_skin() if shown != "" else ""
 	# skin exclusiva de passe: a faixa em cima da vitrine (fora da mira)
 	var ex := GunSkin.excl_tag(sk)
 	if ex != "" and not aiming:
-		_tag(_btns, ex, Vector2(28, 100))
+		_tag(_btns, ex, Vector2(x0 + 8.0, TEMA.ALT_CABECALHO + 14.0))
 	# INSPECIONAR: em cima de ARMA / PERSONAGEM
 	if GunSkin.inspecao(sk):
-		_vbtn(Vector2(22, y - 80), Vector2(250, 62), "eye", "INSPECIONAR", false, _inspect)
+		_vbtn(Vector2(x0, y - 74.0), Vector2(250, 62), "eye", "INSPECIONAR", false, _inspect, "botao")
 
-## faixa da skin exclusiva (gun_skin.gd "excl"): vermelha, com o texto claro
+## faixa da skin exclusiva (gun_skin.gd "excl"): vermelha escura, com o texto claro
 func _tag(parent: Control, t: String, pos: Vector2, fs := 16) -> Panel:
 	var p := Panel.new()
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.6, 0.05, 0.04, 0.94)
-	sb.skew = Vector2(0.2, 0)
-	sb.border_color = Color(1.0, 0.45, 0.38)
-	sb.border_width_bottom = 3
-	sb.shadow_color = Color(0.9, 0.08, 0.05, 0.35)
-	sb.shadow_size = 8
-	p.add_theme_stylebox_override("panel", sb)
+	p.add_theme_stylebox_override("panel", TEMA.caixa({"cor_topo": Color(TEMA.VERMELHO_ESC, 0.95), "cor_base": Color(TEMA.VERMELHO_ESC.darkened(0.25), 0.95),
+		"borda": 1.0, "cor_borda": Color(TEMA.VERMELHO_CLARO, 0.55), "cor_borda_base": Color(TEMA.VERMELHO_CLARO, 0.2), "filete": 0.0,
+		"chanfros": [0, 0, 8, 0], "faixa_lado": SIDE_LEFT, "faixa": 3.0, "cor_faixa": TEMA.VERMELHO_CLARO,
+		"sombra": 8.0, "cor_sombra": Color(0, 0, 0, 0.35)}))
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(p)
-	var l := DZUI.label(p, t, Vector2(14, 0), fs, Color(1.0, 0.9, 0.86), false, true)
+	var l := IU.rot(p, t, Vector2(16, 0), "corpo_forte", fs, TEMA.TEXTO)
 	var lw := DZUI.largura(l)
 	p.position = pos
-	p.size = Vector2(lw + 28, fs + 16)
+	p.size = Vector2(lw + 30, fs + 16)
 	l.size = Vector2(lw, fs + 16)
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	return p
 
-func _vbtn(pos: Vector2, size: Vector2, ic: String, text: String, on: bool, cb: Callable) -> void:
+## botão da vitrine: tipo "aba" (ARMA / PERSONAGEM, a escolhida verde) ou "botao" (INSPECIONAR, grafite)
+func _vbtn(pos: Vector2, size: Vector2, ic: String, text: String, on: bool, cb: Callable, tipo := "aba") -> void:
 	var b := Panel.new()
 	b.position = pos
 	b.size = size
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = RED if on else Color(0.03, 0.035, 0.045, 0.85)
-	sb.skew = Vector2(0.2, 0)
-	sb.border_color = Color(1, 0.55, 0.5) if on else Color(1, 1, 1, 0.22)
-	sb.border_width_top = 1
-	sb.border_width_bottom = 4 if on else 2
-	sb.shadow_color = Color(0.9, 0.1, 0.1, 0.35) if on else Color(0, 0, 0, 0.3)
-	sb.shadow_size = 8
-	b.add_theme_stylebox_override("panel", sb)
+	b.pivot_offset = size * 0.5
 	_btns.add_child(b)
-	var s := size.y * 0.5
-	DZUI.icon(b, ic, Vector2(24, (size.y - s) * 0.5), s)
-	var l := DZUI.label(b, text, Vector2(24 + s + 12, 0), 26, Color.WHITE, true)
+	var s := minf(30.0, size.y * 0.46)
+	DZUI.icon(b, ic, Vector2(22, (size.y - s) * 0.5), s, TEMA.VERDE_CLARO.lightened(0.2) if on else TEMA.TEXTO_2)
+	var l := IU.rot(b, text, Vector2(22 + s + 12, 0), "aba" if tipo == "aba" else "botao", 24, TEMA.TEXTO if (on or tipo != "aba") else TEMA.TEXTO_2)
 	l.size = Vector2(size.x - s - 40, size.y)
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	DZUI.cabe(l, size.x - s - 52)                 # línguas de palavra comprida (ОРУЖИЕ)
-	DZUI.hit(b, cb, "aba")
+	var h := IU.hit(b, cb, "aba")
+	if tipo == "aba":
+		TEMA.estados_hit(h, b, TEMA.caixa_aba("selecionada" if on else "normal", false, {"chanfros": [0, TEMA.CHANFRO, 0, TEMA.CHANFRO]}),
+			TEMA.caixa_aba("pressionada", false, {"chanfros": [0, TEMA.CHANFRO, 0, TEMA.CHANFRO]}))
+	else:
+		TEMA.estados_hit(h, b, TEMA.caixa_botao("secundario", "normal"), TEMA.caixa_botao("secundario", "pressed"))
 
 ## ARMA / PERSONAGEM: troca o que a vitrine mostra (sai da mira junto)
 func _set_view(v: String) -> void:
@@ -891,7 +721,7 @@ func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventScreenTouch or e is InputEventMouseButton:
 		if e is InputEventMouseButton and (e as InputEventMouseButton).button_index != MOUSE_BUTTON_LEFT:
 			return
-		var on: bool = e.pressed and e.position.x < _px and e.position.y > 80.0
+		var on: bool = e.pressed and e.position.x < _px and e.position.y > TEMA.ALT_CABECALHO
 		var idx: int = e.index if e is InputEventScreenTouch else 0
 		if on:
 			_drag = idx

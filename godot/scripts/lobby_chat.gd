@@ -4,8 +4,11 @@
 ## As mensagens vão para todos da equipe (social.gd); sozinho, fica só com você.
 extends Control
 
+const TEMA = preload("res://scripts/ui_tema.gd")
 const YEL := Color("ffc933")
 const INK := Color(0.03, 0.04, 0.055, 0.82)
+const ALT := 48.0              # altura da faixa (alvo de toque)
+const BAIXO := 20.0            # margem de baixo (a mesma do INICIAR e da doca)
 
 var lobby
 var soc
@@ -26,37 +29,47 @@ func _ready() -> void:
 	if soc:
 		soc.on_chat = func(_e): _changed()
 	var vs := get_viewport_rect().size
-	_x0 = 412.0
-	_w = clampf(vs.x - 4 * 112 - 30 - _x0 - 16, 260.0, 620.0)
+	# o espaço livre entre o bloco da partida (INICIAR + SALAS) e a doca da direita (lobby.chat_x); na tela larga a
+	# faixa fica no meio desse espaço
+	var cx: Vector2 = Vector2(412.0, vs.x - 4 * 112 - 30 - 16)
+	if lobby and lobby.get("chat_x") is Vector2:
+		cx = lobby.get("chat_x")
+	var livre := cx.y - cx.x
+	_w = clampf(livre, 260.0, 620.0)
+	_x0 = roundf(cx.x + maxf(0.0, (livre - _w) * 0.5))
 	# mensagens recentes (em cima da faixa)
 	_float = VBoxContainer.new()
-	_float.position = Vector2(_x0, vs.y - 64 - 110)
+	_float.position = Vector2(_x0, vs.y - BAIXO - ALT - 6 - 104)
 	_float.size = Vector2(_w, 104)
 	_float.alignment = BoxContainer.ALIGNMENT_END
 	_float.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_float.add_theme_constant_override("separation", 2)
 	add_child(_float)
 	# faixa
+	# faixa: parece um campo de texto (o ícone num poço e a dica); tocar abre a conversa
 	_bar = Panel.new()
-	_bar.position = Vector2(_x0, vs.y - 62)
-	_bar.size = Vector2(_w, 46)
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = INK
-	sb.border_color = Color(1, 1, 1, 0.16)
-	sb.set_border_width_all(1)
-	sb.border_width_left = 4
-	sb.border_color = YEL
-	sb.set_corner_radius_all(4)
-	_bar.add_theme_stylebox_override("panel", sb)
+	_bar.position = Vector2(_x0, vs.y - BAIXO - ALT)
+	_bar.size = Vector2(_w, ALT)
+	_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_bar)
-	var icb := DZUI.panel(_bar, Vector2(8, 5), Vector2(44, 36), Color(1, 1, 1, 0.07), 4, Color(0, 0, 0, 0))
-	DZUI.icon(icb, "chat", Vector2(9, 5), 26, YEL)
-	_hint = DZUI.label(_bar, "Toque para conversar...", Vector2(64, 0), 19, Color(1, 1, 1, 0.55))
+	var icb := Panel.new()
+	icb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	icb.position = Vector2(6, 6)
+	icb.size = Vector2(36, 36)
+	icb.add_theme_stylebox_override("panel", TEMA.caixa_painel("escuro", {"chanfros": [5, 0, 5, 0], "margens": [0, 0],
+		"cor_borda": Color(TEMA.METAL, 0.3)}))
+	_bar.add_child(icb)
+	DZUI.icon(icb, "chat", Vector2(7, 7), 22, TEMA.VERDE_CLARO)
+	_hint = TEMA.rotulo(_bar, "", "corpo", TEMA.TEXTO_2)
+	_hint.position = Vector2(54, 0)
 	_hint.clip_text = true
 	_hint.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	_hint.size = Vector2(_w - 76, 46)
+	_hint.size = Vector2(_w - 66, ALT)
 	_hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	DZUI.hit(_bar, open, "abrir")
+	_hint.text = "Toque para conversar..."
+	var hb := DZUI.hit(_bar, open, "abrir")
+	TEMA.estados_hit(hb, _bar, TEMA.caixa_campo("normal", {"sombra": 6.0, "cor_sombra": Color(0, 0, 0, 0.3)}),
+		TEMA.caixa_campo("focus", {"sombra": 2.0, "cor_sombra": Color(0, 0, 0, 0.3)}))
 	_changed()
 
 func _exit_tree() -> void:
@@ -92,7 +105,7 @@ func _line(e: Dictionary, parent: Control) -> RichTextLabel:
 	r.add_theme_font_size_override("bold_font_size", 18)
 	r.add_theme_constant_override("outline_size", 5)
 	r.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
-	var col := "ffc933" if mine else "7fd8ff"
+	var col := TEMA.VERDE_CLARO.to_html(false) if mine else TEMA.METAL_CLARO.to_html(false)
 	r.text = "[b][color=#%s]%s:[/color][/b] %s" % [col, String(e.get("n", "?")).replace("[", "("), String(e.get("txt", "")).replace("[", "(")]
 	parent.add_child(r)
 	return r
@@ -104,25 +117,28 @@ func open() -> void:
 	_float.visible = false
 	_open = Panel.new()
 	var h := 300.0
-	_open.position = Vector2(_x0, vs.y - 62 - h + 46)
+	_open.position = Vector2(_x0, vs.y - BAIXO - h)
 	_open.size = Vector2(_w, h)
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.03, 0.04, 0.055, 0.94)
-	sb.border_color = Color(1, 1, 1, 0.16)
-	sb.set_border_width_all(1)
-	sb.border_width_top = 3
-	sb.border_color = YEL
-	sb.set_corner_radius_all(4)
-	_open.add_theme_stylebox_override("panel", sb)
+	_open.add_theme_stylebox_override("panel", TEMA.caixa_painel("elevado", {"faixa_lado": SIDE_TOP, "faixa": 2.0,
+		"cor_faixa": TEMA.VERDE_CLARO, "margens": [0, 0], "sombra": 14.0, "cor_sombra": Color(0, 0, 0, 0.45)}))
 	add_child(_open)
-	DZUI.icon(_open, "chat", Vector2(12, 10), 24, YEL)
-	DZUI.label(_open, "EQUIPE" if soc and soc.in_team() else "BATE-PAPO", Vector2(46, 4), 24, Color.WHITE, true)
-	var x := DZUI.panel(_open, Vector2(_w - 44, 6), Vector2(36, 32), Color(1, 1, 1, 0.06), 4, Color(1, 1, 1, 0.15))
-	DZUI.icon(x, "close", Vector2(9, 7), 18)
-	DZUI.hit(x, close, "fechar")
+	DZUI.icon(_open, "chat", Vector2(14, 14), 22, TEMA.VERDE_CLARO)
+	var tl := TEMA.rotulo(_open, "", "titulo_secao", TEMA.TEXTO)
+	tl.position = Vector2(46, 8)
+	tl.text = "EQUIPE" if soc and soc.in_team() else "BATE-PAPO"
+	DZUI.cabe(tl, _w - 46 - 60)
+	var x := Panel.new()
+	x.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	x.position = Vector2(_w - 54, 4)
+	x.size = Vector2(48, 48)
+	_open.add_child(x)
+	DZUI.icon(x, "close", Vector2(14, 14), 20, TEMA.TEXTO)
+	var xh := DZUI.hit(x, close, "fechar")
+	TEMA.estados_hit(xh, x, TEMA.caixa_botao("icone", "normal", {"margens": [0, 0]}),
+		TEMA.caixa_botao("icone", "pressed", {"margens": [0, 0]}))
 	_scroll = ScrollContainer.new()
-	_scroll.position = Vector2(10, 44)
-	_scroll.size = Vector2(_w - 20, h - 44 - 58)
+	_scroll.position = Vector2(10, 56)
+	_scroll.size = Vector2(_w - 20, h - 56 - 60)
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_open.add_child(_scroll)
 	_hist = VBoxContainer.new()
@@ -130,15 +146,22 @@ func open() -> void:
 	_scroll.add_child(_hist)
 	_edit = LineEdit.new()
 	_edit.position = Vector2(8, h - 52)
-	_edit.size = Vector2(_w - 76, 44)
+	_edit.size = Vector2(_w - 76, 48)
 	_edit.placeholder_text = "Escreva para a equipe..."
 	_edit.max_length = 120
 	_edit.add_theme_font_size_override("font_size", 19)
+	TEMA.estilizar_campo(_edit)
 	_edit.text_submitted.connect(func(_t): _send())
 	_open.add_child(_edit)
-	var sd := DZUI.panel(_open, Vector2(_w - 60, h - 52), Vector2(52, 44), YEL, 4, Color(1, 1, 1, 0.3))
-	DZUI.icon(sd, "send", Vector2(13, 9), 26, Color("15110a"))
-	DZUI.hit(sd, _send, "confirmar")
+	var sd := Panel.new()
+	sd.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sd.position = Vector2(_w - 60, h - 52)
+	sd.size = Vector2(52, 48)
+	_open.add_child(sd)
+	DZUI.icon(sd, "send", Vector2(14, 12), 24, TEMA.TEXTO)
+	var sh := DZUI.hit(sd, _send, "confirmar")
+	TEMA.estados_hit(sh, sd, TEMA.caixa_botao("verde", "normal", {"margens": [0, 0]}),
+		TEMA.caixa_botao("verde", "pressed", {"margens": [0, 0]}))
 	_bar.visible = false
 	_fill_hist()
 	_edit.grab_focus.call_deferred()
@@ -147,7 +170,7 @@ func _fill_hist() -> void:
 	for c in _hist.get_children():
 		c.queue_free()
 	if soc == null or soc.chat.is_empty():
-		var l := DZUI.label(_hist, "Nenhuma mensagem ainda", Vector2.ZERO, 17, Color(1, 1, 1, 0.4))
+		var l := DZUI.label(_hist, "Nenhuma mensagem ainda", Vector2.ZERO, 17, TEMA.TEXTO_2)
 		l.custom_minimum_size = Vector2(_w - 30, 40)
 		return
 	for e in soc.chat:

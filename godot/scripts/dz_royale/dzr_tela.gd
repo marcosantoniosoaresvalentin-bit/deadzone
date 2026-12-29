@@ -1,7 +1,9 @@
 ## DZ ROYALE (tela cheia por cima do saguão): transformar Cartões DZ, abrir os baús de ROUPAS, ARMAS e VEÍCULOS,
 ## ver os cartões, o histórico e as probabilidades.
-##  - em cima: voltar, o emblema e o título DZ ROYALE e os saldos (cartões comuns, transformados e dinheiro);
-##  - esquerda: as 8 abas; direita: a aba aberta, um arquivo por aba (scripts/dz_royale/dzr_aba_<arquivo>.gd);
+##  - em cima: o cabeçalho do jogo (scripts/ui_tema.gd) com o voltar, o emblema e o título dourado DZ ROYALE e os
+##    saldos (cartões comuns, transformados e dinheiro);
+##  - esquerda: as 8 abas (abas do tema, a aberta em verde); direita: a aba aberta, um arquivo por aba
+##    (scripts/dz_royale/dzr_aba_<arquivo>.gd);
 ##  - antes de cada abertura: a janela de transparência (custo, saldo depois, chances e regras) com CONFIRMAR;
 ##  - o resultado da última abertura que não chegou a aparecer (o jogo fechou no meio) aparece ao abrir a tela.
 ## Abre pelo saguão: var t = load("res://scripts/dz_royale/dzr_tela.gd").new(); t.lobby = self; add_child(t)
@@ -16,7 +18,8 @@ const E := preload("res://scripts/dz_royale/dzr_estilo.gd")
 const DZR := preload("res://scripts/dz_royale/dzr.gd")
 const CFG := preload("res://scripts/dz_royale/dzr_config.gd")
 const IT := preload("res://scripts/dz_royale/dzr_itens.gd")
-const ABA_X := 24.0
+const TEMA = preload("res://scripts/ui_tema.gd")
+const ABA_X := 16.0
 const ABA_Y := 92.0
 const ABA_W := 220.0
 const ABA_H := 54.0
@@ -53,12 +56,17 @@ func _ready() -> void:
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_STOP
 	root.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS    # imagens pequenas (cartões) sem serrilhado
-	var th := Theme.new()
-	th.default_font = Game.font_body
-	root.theme = th
+	root.theme = TEMA.tema()
 	add_child(root)
 	SC.saguao(lobby, false)
 	E.fundo(root, vs)
+	# coluna das abas: o painel do tema colado na esquerda, embaixo do cabeçalho
+	var lat := Panel.new()
+	lat.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lat.position = Vector2(0, TEMA.ALT_CABECALHO)
+	lat.size = Vector2(ABA_X + ABA_W + 10.0, vs.y - TEMA.ALT_CABECALHO)
+	lat.add_theme_stylebox_override("panel", TEMA.caixa_painel_lateral(SIDE_LEFT))
+	root.add_child(lat)
 	_cabecalho()
 	_coluna = Control.new()
 	_coluna.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -99,48 +107,54 @@ func _exit_tree() -> void:
 
 # ---------------- cabeçalho ----------------
 func _cabecalho() -> void:
-	var faixa := Control.new()
-	faixa.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	faixa.size = Vector2(vs.x, 80)
-	root.add_child(faixa)
-	faixa.draw.connect(func():
-		faixa.draw_rect(Rect2(0, 0, vs.x, 76), Color(0.03, 0.02, 0.05, 0.62))
-		faixa.draw_rect(Rect2(0, 76, vs.x, 2), Color(E.VIOLETA, 0.75))
-		faixa.draw_polyline_colors(PackedVector2Array([Vector2(0, 78.5), Vector2(vs.x * 0.45, 78.5), Vector2(vs.x, 78.5)]),
-			PackedColorArray([Color(E.OURO, 0.55), Color(E.OURO, 0.3), Color(E.OURO, 0.0)]), 1.0))
-	var back := DZUI.panel(root, Vector2(16, 12), Vector2(54, 50), Color(1, 1, 1, 0.07), 8, Color(1, 1, 1, 0.15))
-	DZUI.icon(back, "back", Vector2(12, 9), 30)
-	DZUI.hit(back, _voltar, "fechar")
-	var bar := DZUI.panel(root, Vector2(84, 16), Vector2(5, 42), E.VIOLETA, 2, Color(0, 0, 0, 0))
-	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	# emblema: o cartão transformado pequeno
-	var em := E.imagem(root, E.TEX_TRANSF_P, Vector2(98, 8), Vector2(92, 60))
-	em.name = "Emblema"
-	var tl := DZUI.label(root, "DZ ROYALE", Vector2(196, 6), 44, E.OURO_CLARO, true)
+	# o cabeçalho do jogo: voltar (o mesmo _voltar), o emblema e o título dourado e, à direita, os saldos
+	var cab := TEMA.cabecalho(root, "DZ ROYALE", _voltar)
+	var tl := cab.titulo as Label
 	tl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-	tl.add_theme_color_override("font_shadow_color", Color(E.VIOLETA, 0.8))
-	tl.add_theme_constant_override("shadow_offset_x", 0)
-	tl.add_theme_constant_override("shadow_offset_y", 0)
-	tl.add_theme_constant_override("shadow_outline_size", 10)
-	# saldos (da direita para a esquerda): dinheiro, transformados, comuns
-	var x := vs.x - 24.0
-	for s in [["d", E.DINHEIRO, 196.0], ["t", E.TEX_TRANSF_P, 150.0], ["c", E.TEX_COMUM_P, 150.0]]:
+	tl.add_theme_color_override("font_color", E.OURO_CLARO)
+	# emblema: o cartão transformado pequeno, entre o voltar e o título
+	var em := TextureRect.new()
+	em.name = "Emblema"
+	em.texture = E.tex_item(E.TEX_TRANSF_P)
+	em.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	em.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	em.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	em.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	em.custom_minimum_size = Vector2(72, 50)
+	em.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	tl.get_parent().add_child(em)
+	tl.get_parent().move_child(em, tl.get_index())
+	# fio dourado do evento embaixo do cabeçalho
+	var fio := Control.new()
+	fio.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fio.position = Vector2(0, TEMA.ALT_CABECALHO - 1.0)
+	fio.size = Vector2(vs.x, 2)
+	root.add_child(fio)
+	fio.draw.connect(func():
+		fio.draw_polyline_colors(PackedVector2Array([Vector2(0, 0.5), Vector2(vs.x * 0.45, 0.5), Vector2(vs.x, 0.5)]),
+			PackedColorArray([Color(E.OURO, 0.7), Color(E.OURO, 0.32), Color(E.OURO, 0.0)]), 1.0))
+	# saldos (da esquerda para a direita): cartões comuns, transformados e o dinheiro, nas pílulas do tema
+	for s in [["c", E.TEX_COMUM_P, 150.0], ["t", E.TEX_TRANSF_P, 150.0], ["d", E.DINHEIRO, 196.0]]:
 		var w: float = s[2]
-		x -= w
-		var borda: Color = {"c": Color(E.PRATA, 0.6), "t": Color(E.OURO, 0.85)}.get(String(s[0]), Color(1, 1, 1, 0.16))
-		var fundo: Color = {"c": Color(0.07, 0.07, 0.09, 0.9), "t": Color(0.12, 0.085, 0.03, 0.9)}.get(String(s[0]), Color(0.05, 0.04, 0.08, 0.85))
-		var p := E.painel(root, Vector2(x, 16), Vector2(w, 44), borda, 22, 0.0, fundo)
-		if String(s[0]) != "d":
-			(p.get_theme_stylebox("panel") as StyleBoxFlat).set_border_width_all(2)
+		var k := String(s[0])
+		var p := Panel.new()
+		p.custom_minimum_size = Vector2(w, TEMA.ALT_CHIP)
+		p.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var ext := {"content_margin_right": 14.0}
+		if k == "t":
+			ext = {"content_margin_right": 14.0, "cor_borda": Color(E.OURO, 0.8), "cor_borda_base": Color(E.OURO, 0.3)}
+		p.add_theme_stylebox_override("panel", TEMA.caixa_chip(ext))
+		cab.direita.add_child(p)
 		var img := E.imagem(p, String(s[1]), Vector2(8, 5), Vector2(48, 34))
-		if String(s[0]) == "d":
-			img.size = Vector2(34, 34)
-			img.position = Vector2(10, 5)
-		var l := E.rotulo_pronto(p, "0", Vector2(60 if String(s[0]) != "d" else 50, 0), 22, Color.WHITE, false)
-		l.size = Vector2(w - (66 if String(s[0]) != "d" else 56), 44)
+		if k == "d":
+			img.size = Vector2(36, 36)
+			img.position = Vector2(8, 4)
+		var l := E.rotulo_pronto(p, "0", Vector2(60 if k != "d" else 50, 0), 20, TEMA.TEXTO, false)
+		l.add_theme_font_override("font", TEMA.fonte_corpo(800))
+		l.size = Vector2(w - (70 if k != "d" else 60), TEMA.ALT_CHIP)
 		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		_saldo[s[0]] = l
-		x -= 10.0
+		_saldo[k] = l
 
 
 func _atualiza_saldos() -> void:
@@ -166,7 +180,8 @@ func _monta_coluna() -> void:
 		_coluna.add_child(b)
 		var ic := DZUI.icon(b, String(d[2]), Vector2(16, 13), 28)
 		ic.name = "I"
-		var l := DZUI.label(b, "", Vector2(56, 0), 23, Color.WHITE, true)
+		var l := DZUI.label(b, "", Vector2(56, 0), 21, Color.WHITE, true)
+		l.add_theme_font_override("font", TEMA.fonte_titulo(1))
 		l.name = "L"
 		l.size = Vector2(ABA_W - 56.0 - 12.0, ABA_H)
 		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -179,7 +194,11 @@ func _monta_coluna() -> void:
 		DZUI.cabe(l, ABA_W - 56.0 - 12.0, 0.62)
 		rotulos.append(l)
 		# selo do contador no canto de cima do ícone (longe da aba de cima e do texto)
-		var bd := DZUI.panel(b, Vector2(30, 3), Vector2(22, 22), E.VERMELHO, 11, Color(1, 1, 1, 0.85))
+		var bd := Panel.new()
+		bd.position = Vector2(30, 3)
+		bd.size = Vector2(22, 22)
+		bd.add_theme_stylebox_override("panel", TEMA.caixa_badge(TEMA.VERMELHO, {"margens": [0, 0]}))
+		b.add_child(bd)
 		bd.name = "B"
 		bd.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var bl := DZUI.label(bd, "", Vector2.ZERO, 13, Color.WHITE, false, true)
@@ -189,7 +208,10 @@ func _monta_coluna() -> void:
 		bl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		bl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		bd.visible = false
-		DZUI.hit(b, func(): ir(id), "aba")
+		var hb := DZUI.hit(b, func(): ir(id), "aba")
+		TEMA.animar_toque(hb, b)
+		hb.button_down.connect(func(): if is_instance_valid(b): b.add_theme_stylebox_override("panel", TEMA.caixa_aba("pressionada", true)))
+		hb.button_up.connect(_pinta)
 		_bts[id] = b
 	# todas as abas com a mesma letra (a menor que coube)
 	var fs := 99
@@ -213,22 +235,10 @@ func _pinta() -> void:
 		if not is_instance_valid(b):
 			continue
 		var on: bool = id == aba_id
-		var sb := StyleBoxFlat.new()
-		sb.skew = Vector2(0.12, 0)
-		sb.set_corner_radius_all(3)
-		if on:
-			sb.bg_color = Color("7a14c4")
-			sb.border_color = E.OURO_CLARO
-			sb.set_border_width_all(2)
-			sb.shadow_color = Color(E.VIOLETA, 0.45)
-			sb.shadow_size = 12
-		else:
-			sb.bg_color = Color(0.07, 0.065, 0.1, 0.86)
-			sb.border_color = Color(1, 1, 1, 0.1)
-			sb.set_border_width_all(1)
-		b.add_theme_stylebox_override("panel", sb)
-		var c := Color.WHITE if on else Color(1, 1, 1, 0.82)
-		(b.get_node("I") as TextureRect).modulate = E.OURO_CLARO if on else c
+		# a aba do tema: a aberta em verde com a faixa na esquerda (como em todas as telas do jogo)
+		b.add_theme_stylebox_override("panel", TEMA.caixa_aba("selecionada" if on else "normal", true))
+		var c := TEMA.TEXTO if on else TEMA.TEXTO_2
+		(b.get_node("I") as TextureRect).modulate = TEMA.VERDE_CLARO.lightened(0.25) if on else c
 		(b.get_node("L") as Label).add_theme_color_override("font_color", c)
 		var bd := b.get_node("B") as Panel
 		var n := _contagem(String(id))
@@ -462,7 +472,7 @@ func _confirmar(titulo: String, linhas: Array, chances: Array, nota: String, ok:
 	add_child(ly)
 	_janela = ly
 	var dim := ColorRect.new()
-	dim.color = Color(0.02, 0.0, 0.04, 0.72)
+	dim.color = TEMA.VEU
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	dim.theme = E.tema()
@@ -470,10 +480,13 @@ func _confirmar(titulo: String, linhas: Array, chances: Array, nota: String, ok:
 	var w := minf(880.0, vs.x - 80.0)
 	var col_w := w - 60.0
 	dim.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS      # cartões pequenos sem serrilhado
-	var box := E.painel(dim, Vector2.ZERO, Vector2(w, 200), Color(E.VIOLETA, 0.8), 12, 1.0, Color(0.075, 0.065, 0.11, 0.98))
+	# a janela do tema, com o filete dourado do evento em cima
+	var box := Panel.new()
+	box.size = Vector2(w, 200)
+	box.add_theme_stylebox_override("panel", TEMA.caixa_janela(false, {"cor_faixa": E.OURO}))
+	dim.add_child(box)
 	box.mouse_filter = Control.MOUSE_FILTER_STOP
-	(box.get_theme_stylebox("panel") as StyleBoxFlat).border_width_top = 4
-	var tl := E.rotulo(box, titulo, Vector2(0, 16), 36, Color.WHITE, true)
+	var tl := E.rotulo(box, titulo, Vector2(0, 16), 36, TEMA.TEXTO, true)
 	tl.size = Vector2(w, 46)
 	tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var y := 80.0
@@ -489,7 +502,7 @@ func _confirmar(titulo: String, linhas: Array, chances: Array, nota: String, ok:
 			b.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 			DZUI.cabe(b, col_w * 0.66, 0.65)
 		var sep := ColorRect.new()
-		sep.color = Color(1, 1, 1, 0.06)
+		sep.color = Color(TEMA.METAL, 0.16)
 		sep.position = Vector2(30, y + 36)
 		sep.size = Vector2(col_w, 1)
 		sep.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -555,7 +568,7 @@ func _valor_troca(pai: Control, v: Array, pos: Vector2, w: float, cor: Color) ->
 		im.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		hb.add_child(im)
 	for i in 2:
-		var l := DZUI.label(hb, "", Vector2.ZERO, 21, cor if i == 0 else Color.WHITE, false, true)
+		var l := DZUI.label(hb, "", Vector2.ZERO, 21, cor if i == 0 else TEMA.TEXTO, false, true)
 		l.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		l.size_flags_vertical = Control.SIZE_FILL
@@ -589,9 +602,12 @@ func aviso(txt: String) -> void:
 	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	holder.theme = E.tema()
 	ly.add_child(holder)
-	var box := E.painel(holder, Vector2.ZERO, Vector2(w, 10), Color(E.OURO, 0.9), 12, 1.0, Color(0.08, 0.05, 0.12, 0.96))
-	(box.get_theme_stylebox("panel") as StyleBoxFlat).set_border_width_all(2)
-	var l := DZUI.label(box, "", Vector2(24, 16), 22, Color.WHITE, false, true)
+	var box := Panel.new()
+	box.size = Vector2(w, 10)
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_theme_stylebox_override("panel", TEMA.caixa_janela(false, {"cor_faixa": E.OURO}))
+	holder.add_child(box)
+	var l := DZUI.label(box, "", Vector2(24, 16), 22, TEMA.TEXTO, false, true)
 	l.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

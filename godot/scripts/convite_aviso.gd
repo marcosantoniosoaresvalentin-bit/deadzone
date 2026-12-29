@@ -8,6 +8,7 @@ extends CanvasLayer
 ## e diz o que fazer em on_aceitar e on_recusar).
 
 const RANKS := preload("res://scripts/ranks.gd")
+const TEMA = preload("res://scripts/ui_tema.gd")
 const YEL := Color("ffc933")
 const INK := Color("15110a")
 const GREEN := Color(0.35, 0.9, 0.42)
@@ -88,27 +89,34 @@ func mostrar(ev: Dictionary, soc = null) -> void:
 	cd.position = Vector2(roundf((vs.x - w) * 0.5), -H - 30.0)
 	add_child(cd)                     # Control segura o toque: o que está atrás do cartão não recebe
 	_card = cd
-	# fundo escuro com a borda amarela em cima e sombra
-	var bg := DZUI.panel(cd, Vector2.ZERO, Vector2(w, H), Color(0.035, 0.045, 0.06), 6, Color(YEL.r, YEL.g, YEL.b, 0.55))
-	var sb := bg.get_theme_stylebox("panel") as StyleBoxFlat
-	sb.border_width_top = 3
-	sb.shadow_color = Color(0, 0, 0, 0.55)
-	sb.shadow_size = 16
-	sb.shadow_offset = Vector2(0, 6)
-	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# fundo: a janela do visual novo (grafite, moldura metálica e o filete verde em cima) com sombra
+	_caixa(cd, Vector2.ZERO, Vector2(w, H), TEMA.caixa_janela(false, {"margens": [0, 0]}))
 	# faixa do título: ícone, CONVITE DE EQUIPE e o tempo que falta
-	var hd := DZUI.panel(cd, Vector2(1, 3), Vector2(w - 2, 36), Color(YEL.r, YEL.g, YEL.b, 0.1), 0, Color(0, 0, 0, 0))
-	hd.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	DZUI.icon(cd, "user_add" if amizade else "team", Vector2(16, 10), 22, YEL)
-	var tt := DZUI.label(cd, "PEDIDO DE AMIZADE" if amizade else "CONVITE DE EQUIPE", Vector2(46, 7), 21, YEL, true)
-	DZUI.cabe(tt, w - 46 - 96)
-	DZUI.icon(cd, "clock", Vector2(w - 74, 12), 18, Color(1, 1, 1, 0.55))
-	_seg = DZUI.label(cd, "", Vector2(w - 50, 8), 19, Color(1, 1, 1, 0.85), false, true)
+	_caixa(cd, Vector2(1, 4), Vector2(w - 2, 38), TEMA.caixa_painel("escuro", {"chanfros": [19, 0, 0, 0], "margens": [0, 0],
+		"borda": 0.0, "cor_topo": Color(TEMA.VERDE_CLARO, 0.1), "cor_base": Color(TEMA.VERDE_CLARO, 0.02), "filete": 0.0,
+		"hachura": 6.0, "hachura_area": Rect2(0.62, 0, 0.38, 1), "cor_hachura": Color(1, 1, 1, 0.035)}))
+	var lin := ColorRect.new()
+	lin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lin.color = Color(TEMA.METAL, 0.28)
+	lin.position = Vector2(14, 42)
+	lin.size = Vector2(w - 28, 1)
+	cd.add_child(lin)
+	DZUI.icon(cd, "user_add" if amizade else "team", Vector2(18, 11), 22, TEMA.VERDE_CLARO)
+	var tt := TEMA.rotulo(cd, "", "titulo_secao", TEMA.TEXTO)
+	tt.add_theme_font_size_override("font_size", 22)
+	tt.position = Vector2(48, 7)
+	tt.text = "PEDIDO DE AMIZADE" if amizade else "CONVITE DE EQUIPE"
+	DZUI.cabe(tt, w - 48 - 96)
+	DZUI.icon(cd, "clock", Vector2(w - 76, 13), 18, TEMA.TEXTO_2)
+	_seg = TEMA.rotulo(cd, "", "corpo_forte", TEMA.TEXTO)
+	_seg.add_theme_font_override("font", TEMA.fonte_corpo(800))
+	_seg.add_theme_font_size_override("font_size", 19)
+	_seg.position = Vector2(w - 52, 9)
 	_seg.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-	# foto com moldura amarela e o selo do tipo no canto
-	var av := DZUI.panel(cd, Vector2(18, 52), Vector2(94, 94), Color(0.1, 0.12, 0.15), 5, YEL)
-	(av.get_theme_stylebox("panel") as StyleBoxFlat).set_border_width_all(2)
-	av.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# foto com a moldura metálica e o selo do tipo no canto
+	var av := _caixa(cd, Vector2(18, 54), Vector2(94, 94), TEMA.caixa_painel("escuro", {"chanfros": [0, 0, 0, 0],
+		"margens": [0, 0], "cor_borda": Color(TEMA.METAL_CLARO, 0.6), "cantoneira": 12.0, "cantoneira_larg": 2.0,
+		"cantoneira_dist": 3.0, "cor_cantoneira": TEMA.VERDE_CLARO, "cantoneiras": 5}))
 	var ph := TextureRect.new()
 	ph.texture = load("res://assets/ui/fotos/foto_%d.jpg" % clampi(pic, 0, 7))
 	ph.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -117,14 +125,14 @@ func mostrar(ev: Dictionary, soc = null) -> void:
 	ph.size = Vector2(88, 88)
 	ph.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	av.add_child(ph)
-	var selo := DZUI.panel(cd, Vector2(18 + 94 - 28, 52 + 94 - 28), Vector2(34, 34), YEL, 17, Color(0.035, 0.045, 0.06))
-	(selo.get_theme_stylebox("panel") as StyleBoxFlat).set_border_width_all(3)
-	selo.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	DZUI.icon(selo, "user_add" if amizade else "team", Vector2(8, 8), 18, INK)
+	var selo := _caixa(cd, Vector2(18 + 94 - 26, 54 + 94 - 26), Vector2(34, 34), TEMA.caixa_badge(TEMA.OLIVA,
+		{"chanfros": [8, 8, 8, 8], "cor_borda": Color(TEMA.GRAFITE, 0.95), "cor_borda_base": Color(TEMA.GRAFITE, 0.95), "borda": 2.0}))
+	DZUI.icon(selo, "user_add" if amizade else "team", Vector2(8, 8), 18, TEMA.TEXTO)
 	# nome (como está em qualquer língua) + a patente logo depois
 	var x0 := 132.0
 	var tw_ := w - x0 - 18.0
-	var nm := DZUI.label(cd, nome, Vector2(x0, 46), 30, Color.WHITE, true)
+	var nm := DZUI.label(cd, nome, Vector2(x0, 48), 30, TEMA.TEXTO, true)
+	nm.add_theme_font_override("font", TEMA.fonte_titulo())
 	nm.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	var rk_tex: Texture2D = RANKS.icon(lvl) if lvl > 0 else null
 	var rk_txt := RANKS.title(lvl) if lvl > 0 else ""
@@ -139,46 +147,48 @@ func mostrar(ev: Dictionary, soc = null) -> void:
 			ri.texture = rk_tex
 			ri.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			ri.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			ri.position = Vector2(rx, 54)
+			ri.position = Vector2(rx, 56)
 			ri.size = Vector2(26, 26)
 			ri.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			cd.add_child(ri)
 			rx += 30.0
-		var rl := DZUI.label(cd, rk_txt, Vector2(rx, 57), 15, RANKS.color(lvl).lightened(0.25), false, true)
+		var rl := DZUI.label(cd, rk_txt, Vector2(rx, 59), 15, RANKS.color(lvl).lightened(0.25), false, true)
 		rl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED       # RANKS.title já vem traduzido
 		DZUI.cabe(rl, w - 18.0 - rx)
 	# a mensagem
-	var ms := DZUI.label(cd, "quer ser seu amigo" if amizade else "convidou você para a equipe", Vector2(x0, 88), 18,
-		Color(0.86, 0.88, 0.92))
+	var ms := DZUI.label(cd, "quer ser seu amigo" if amizade else "convidou você para a equipe", Vector2(x0, 89), 18,
+		TEMA.TEXTO_2)
+	ms.add_theme_font_override("font", TEMA.fonte_corpo(500))
 	DZUI.cabe(ms, tw_, 0.75)
 	# vagas e modo da equipe de quem convidou (ou o ID de quem pediu amizade)
 	var cx := x0
 	if amizade:
 		if from != "":
-			_chip(cd, Vector2(cx, 118), "id", from, Color(0.85, 0.9, 0.95), tw_, false)
+			_chip(cd, Vector2(cx, 118), "id", from, TEMA.TEXTO, tw_, false)
 	else:
 		var tm := _num(ev.get("tm", 0), 0)
 		if tm > 0:
-			var ch := _chip(cd, Vector2(cx, 118), "team", "%d/4" % clampi(tm, 1, 4), Color(0.85, 0.9, 0.95), tw_, false)
+			var ch := _chip(cd, Vector2(cx, 118), "team", "%d/4" % clampi(tm, 1, 4), TEMA.TEXTO, tw_, false)
 			cx += ch.size.x + 8.0
 		var mt := modo_txt(ev.get("md"))
 		if mt != "" and x0 + tw_ - cx >= 110.0:
-			_chip(cd, Vector2(cx, 118), "map", mt, Color(0.85, 0.9, 0.95), x0 + tw_ - cx, true)
-	# botões: RECUSAR (escuro) e ACEITAR (amarelo, brilhando)
+			_chip(cd, Vector2(cx, 118), "map", mt, TEMA.TEXTO, x0 + tw_ - cx, true)
+	# botões: RECUSAR (secundário) e ACEITAR (verde, a ação positiva; o âmbar cheio do saguão é só o INICIAR)
 	var bw1 := 200.0
 	var bw2 := 240.0
 	var bx := roundf((w - (bw1 + 14.0 + bw2)) * 0.5)
-	_botao(cd, Vector2(bx, 164), Vector2(bw1, 52), "RECUSAR", "close", false, _recusar, "fechar")
-	var ok := _botao(cd, Vector2(bx + bw1 + 14.0, 164), Vector2(bw2, 52), "ACEITAR", "check", true, _aceitar, "confirmar")
-	var osb := ok.get_theme_stylebox("panel") as StyleBoxFlat
-	var pul := ok.create_tween().set_loops()
-	pul.tween_property(osb, "shadow_size", 14, 0.7).set_trans(Tween.TRANS_SINE)
-	pul.tween_property(osb, "shadow_size", 4, 0.7).set_trans(Tween.TRANS_SINE)
+	_botao(cd, Vector2(bx, 162), Vector2(bw1, 52), "RECUSAR", "close", false, _recusar, "fechar")
+	_botao(cd, Vector2(bx + bw1 + 14.0, 162), Vector2(bw2, 52), "ACEITAR", "check", true, _aceitar, "confirmar")
 	# barra do tempo (fica vermelha nos últimos segundos)
-	var trilho := DZUI.panel(cd, Vector2(10, H - 10), Vector2(w - 20, 4), Color(1, 1, 1, 0.08), 2, Color(0, 0, 0, 0))
-	trilho.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_barra = DZUI.panel(cd, Vector2(10, H - 10), Vector2(w - 20, 4), YEL, 2, Color(0, 0, 0, 0))
+	_caixa(cd, Vector2(16, H - 15), Vector2(w - 32, 6), TEMA.caixa_barra_fundo())
+	var bsb := StyleBoxFlat.new()          # a barra muda de tamanho a cada quadro: caixa simples, só dela
+	bsb.bg_color = TEMA.VERDE_CLARO
+	_barra = Panel.new()
+	_barra.add_theme_stylebox_override("panel", bsb)
+	_barra.position = Vector2(17, H - 14)
+	_barra.size = Vector2(w - 34, 4)
 	_barra.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cd.add_child(_barra)
 	_tempo()
 	# desce com um pequeno balanço
 	cd.modulate.a = 0.0
@@ -188,11 +198,21 @@ func mostrar(ev: Dictionary, soc = null) -> void:
 	DZUI.som("abrir")
 	_desce_faixa()
 
+## painel só de enfeite (não segura o toque) com uma caixa do visual novo
+func _caixa(parent: Control, pos: Vector2, tam: Vector2, cx: StyleBox) -> Panel:
+	var p := Panel.new()
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.position = pos
+	p.size = tam
+	p.add_theme_stylebox_override("panel", cx)
+	parent.add_child(p)
+	return p
+
 ## etiqueta pequena (ícone + texto) da linha das vagas e do modo; o texto corta com "…" se passar de max_w
 func _chip(parent: Control, pos: Vector2, ic: String, text: String, col: Color, max_w: float, traduz: bool) -> Panel:
-	var p := DZUI.panel(parent, pos, Vector2(40, 30), Color(1, 1, 1, 0.06), 15, Color(1, 1, 1, 0.14))
-	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	DZUI.icon(p, ic, Vector2(11, 6), 18, col)
+	var p := _caixa(parent, pos, Vector2(40, 30), TEMA.caixa_painel("escuro", {"chanfros": [6, 0, 6, 0], "margens": [0, 0],
+		"cor_borda": Color(TEMA.METAL, 0.35)}))
+	DZUI.icon(p, ic, Vector2(11, 6), 18, TEMA.VERDE_CLARO)
 	var l := DZUI.label(p, text, Vector2(36, 4), 15, col, false, true)
 	if not traduz:
 		l.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
@@ -204,27 +224,17 @@ func _chip(parent: Control, pos: Vector2, ic: String, text: String, col: Color, 
 	p.size.x = w
 	return p
 
-## botão inclinado do jogo: ícone + texto no meio; aperta um pouco ao tocar
+## botão chanfrado do visual novo: ícone + texto no meio; aperta um pouco ao tocar (quente = verde, a ação positiva)
 func _botao(parent: Control, pos: Vector2, size: Vector2, text: String, ic: String, quente: bool, cb: Callable, som: String) -> Panel:
 	var p := Panel.new()
 	p.position = pos
 	p.size = size
 	p.pivot_offset = size * 0.5
-	var sb := StyleBoxFlat.new()
-	sb.skew = Vector2(-SK, 0)
-	if quente:
-		sb.bg_color = YEL
-		sb.border_width_bottom = 3
-		sb.border_color = Color(0.75, 0.55, 0.05)
-		sb.shadow_color = Color(YEL.r, YEL.g, YEL.b, 0.35)
-		sb.shadow_size = 6
-	else:
-		sb.bg_color = Color(1, 1, 1, 0.06)
-		sb.border_color = Color(1, 1, 1, 0.3)
-		sb.set_border_width_all(1)
-	p.add_theme_stylebox_override("panel", sb)
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var tipo := "verde" if quente else "secundario"
+	p.add_theme_stylebox_override("panel", TEMA.caixa_botao(tipo, "normal", {"margens": [0, 0]}))
 	parent.add_child(p)
-	var fg := INK if quente else Color(0.92, 0.93, 0.95)
+	var fg := TEMA.TEXTO
 	var hb := HBoxContainer.new()
 	hb.set_anchors_preset(Control.PRESET_FULL_RECT)
 	hb.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -233,12 +243,13 @@ func _botao(parent: Control, pos: Vector2, size: Vector2, text: String, ic: Stri
 	p.add_child(hb)
 	var ir := DZUI.icon(hb, ic, Vector2.ZERO, 24, fg)
 	ir.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var l := DZUI.label(hb, text, Vector2.ZERO, 25, fg, true)
+	var l := DZUI.label(hb, text, Vector2.ZERO, 24, fg, true)
+	l.add_theme_font_override("font", TEMA.fonte_titulo())
 	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	DZUI.cabe(l, size.x - 70.0, 0.7, false)
 	var b := DZUI.hit(p, cb, som)
-	b.button_down.connect(func(): p.scale = Vector2(0.95, 0.95))
-	b.button_up.connect(func(): p.scale = Vector2.ONE)
+	TEMA.estados_hit(b, p, TEMA.caixa_botao(tipo, "normal", {"margens": [0, 0]}),
+		TEMA.caixa_botao(tipo, "pressed", {"margens": [0, 0]}))
 	return p
 
 func _aceitar() -> void:
@@ -296,9 +307,9 @@ func _process(_dt: float) -> void:
 func _tempo() -> void:
 	var f := clampf(_t / TEMPO, 0.0, 1.0)
 	if _barra and is_instance_valid(_barra):
-		_barra.size.x = maxf(0.0, (_card.size.x - 20.0) * f)
+		_barra.size.x = maxf(0.0, (_card.size.x - 34.0) * f)
 		var sb := _barra.get_theme_stylebox("panel") as StyleBoxFlat
-		sb.bg_color = YEL if _t > 5.0 else YEL.lerp(RED, clampf((5.0 - _t) / 5.0, 0.0, 1.0))
+		sb.bg_color = TEMA.VERDE_CLARO if _t > 5.0 else TEMA.VERDE_CLARO.lerp(TEMA.VERMELHO_CLARO, clampf((5.0 - _t) / 5.0, 0.0, 1.0))
 	var s := ceili(maxf(_t, 0.0))
 	if _seg and is_instance_valid(_seg) and s != _seg_v:
 		_seg_v = s
@@ -314,20 +325,18 @@ func aviso(txt: String, cor: Color, ic := "check") -> void:
 	f.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(f)
 	_faixa = f
-	var bg := DZUI.panel(f, Vector2.ZERO, Vector2(100, 52), Color(0.035, 0.045, 0.06, 0.96), 26, Color(cor.r, cor.g, cor.b, 0.85))
-	var sb := bg.get_theme_stylebox("panel") as StyleBoxFlat
-	sb.set_border_width_all(2)
-	sb.shadow_color = Color(0, 0, 0, 0.5)
-	sb.shadow_size = 10
-	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var dot := DZUI.panel(f, Vector2(8, 8), Vector2(36, 36), cor, 18, Color(1, 1, 1, 0.25))
-	dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	DZUI.icon(dot, ic, Vector2(8, 8), 20, INK)
-	var l := DZUI.label(f, txt, Vector2(56, 13), 19, Color.WHITE, false, true)
+	var tom := _tom(cor)
+	var bg := _caixa(f, Vector2.ZERO, Vector2(100, 52), TEMA.caixa_painel("elevado", {"chanfros": [12, 0, 12, 0],
+		"margens": [0, 0], "faixa_lado": SIDE_LEFT, "faixa": 3.0, "cor_faixa": tom, "cor_borda": Color(tom, 0.6),
+		"sombra": 10.0, "cor_sombra": Color(0, 0, 0, 0.5)}))
+	var dot := _caixa(f, Vector2(10, 8), Vector2(36, 36), TEMA.caixa_badge(tom, {"chanfros": [8, 8, 8, 8],
+		"cor_borda": Color(1, 1, 1, 0.3), "cor_borda_base": Color(1, 1, 1, 0.2)}))
+	DZUI.icon(dot, ic, Vector2(8, 8), 20, Color.WHITE if tom == TEMA.VERMELHO_CLARO else TEMA.TINTA)
+	var l := DZUI.label(f, txt, Vector2(58, 13), 19, TEMA.TEXTO, false, true)
 	l.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED     # já vem traduzido e com o nome do jogador
 	var lw := minf(DZUI.largura(l), vs.x - 140.0)
 	DZUI.cabe(l, lw)
-	var w := 56.0 + lw + 24.0
+	var w := 58.0 + lw + 24.0
 	f.size = Vector2(w, 52)
 	bg.size = f.size
 	var y := TOPO + (H + 12.0 if aberto() else 0.0)
@@ -340,6 +349,16 @@ func aviso(txt: String, cor: Color, ic := "check") -> void:
 	tw.chain().tween_property(f, "modulate:a", 0.0, 0.4)
 	tw.chain().tween_callback(f.queue_free)
 	_faixa_tw = tw
+
+## a cor que veio do lobby_social (verde, vermelho, amarelo) no tom do visual novo
+static func _tom(cor: Color) -> Color:
+	if cor.g > cor.r and cor.g > cor.b:
+		return TEMA.VERDE_CLARO
+	if cor.r > 0.8 and cor.g > 0.6:
+		return TEMA.METAL_CLARO          # aviso neutro (o âmbar fica só para ação)
+	if cor.r > cor.g:
+		return TEMA.VERMELHO_CLARO
+	return cor
 
 ## chegou convite com um aviso curto na tela: o aviso desce para baixo do cartão (não fica escondido atrás dele)
 func _desce_faixa() -> void:

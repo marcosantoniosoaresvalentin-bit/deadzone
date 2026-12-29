@@ -9,8 +9,9 @@
 extends Control
 
 const Baixar = preload("res://scripts/baixar.gd")
-const YEL := Color(1.0, 0.79, 0.2)
-const INK := Color("1a1405")
+const TEMA = preload("res://scripts/ui_tema.gd")
+const YEL := Color("f5c96a")                 # TEMA.AMBAR_CLARO
+const INK := Color("1a1308")                 # TEMA.TINTA
 const CORTINA := Color(0, 0, 0, 0.62)
 
 var ids: Array = []
@@ -90,7 +91,7 @@ func _ready() -> void:
 	_cort.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_cort)
 	_borda = ColorRect.new()
-	_borda.color = Color(YEL, 0.6)
+	_borda.color = Color(TEMA.VERDE_CLARO, 0.75)        # a frente da cortina enquanto baixa
 	_borda.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_borda.visible = false
 	add_child(_borda)
@@ -100,7 +101,8 @@ func _ready() -> void:
 	_ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_ic)
-	_lbl = DZUI.label(self, "", Vector2.ZERO, 18, Color.WHITE, false, true)
+	_lbl = DZUI.label(self, "", Vector2.ZERO, 18, TEMA.TEXTO, false, true)
+	_lbl.add_theme_font_override("font", TEMA.fonte_corpo(700))
 	_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
 	_lbl.add_theme_constant_override("outline_size", 5)
@@ -124,7 +126,7 @@ func _arruma() -> void:
 	if s.x < 2.0 or s.y < 2.0:
 		return
 	var ic := clampf(minf(s.x, s.y) * 0.36, 26.0, ic_max)
-	var fs := int(clampf(ic * 0.24, 12.0, 26.0))
+	var fs := int(clampf(ic * 0.24, 13.0, 26.0))
 	_lbl.add_theme_font_size_override("font_size", fs)
 	var lh := fs * 1.35 if _lbl.text != "" else 0.0
 	var top := (s.y - ic - lh) * 0.5
@@ -268,14 +270,18 @@ static func aviso(host: Node, txt: String) -> void:
 	var holder := Control.new()
 	holder.set_anchors_preset(Control.PRESET_FULL_RECT)
 	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	holder.theme = TEMA.tema()
 	layer.add_child(holder)
-	var box := DZUI.panel(holder, Vector2.ZERO, Vector2.ZERO, Color(0.08, 0.06, 0.02, 0.96), 12, YEL)
+	var box := Panel.new()
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE   # o aviso não segura os toques da tela de baixo
-	(box.get_theme_stylebox("panel") as StyleBoxFlat).set_border_width_all(3)
-	var l := DZUI.label(box, "", Vector2(24, 16), 26, YEL, false, true)
+	box.add_theme_stylebox_override("panel", TEMA.caixa_janela(false, {"chanfros": [14, 0, 14, 0], "margens": [0, 0]}))
+	holder.add_child(box)
+	var l := TEMA.rotulo(box, "", "corpo_forte", TEMA.TEXTO)
+	l.add_theme_font_size_override("font_size", 24)
+	l.position = Vector2(28, 17)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.size = Vector2(w - 48, 0)
+	l.size = Vector2(w - 56, 0)
 	l.text = txt                  # texto só depois da largura: antes dela a linha comprida passava da caixa
 	var h := maxf(l.get_minimum_size().y, 34.0) + 32.0
 	l.size.y = h - 32.0
@@ -305,49 +311,74 @@ static func pergunta(host: Node, titulo: String, txt: String, botoes: Array) -> 
 	tree.root.add_child(layer)
 	var vs := tree.root.get_visible_rect().size
 	var dim := ColorRect.new()
-	dim.color = Color(0, 0, 0, 0.62)
+	dim.color = Color(TEMA.VEU, 0.86)       # mais fechado que o véu comum: o saguão aceso atrás brigava com os botões
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	dim.theme = TEMA.tema()
 	layer.add_child(dim)
 	var w := minf(700.0, vs.x - 60.0)
-	var box := DZUI.panel(dim, Vector2.ZERO, Vector2(w, 100), Color(0.04, 0.05, 0.065, 0.98), 8, Color(YEL, 0.75))
-	(box.get_theme_stylebox("panel") as StyleBoxFlat).border_width_top = 4
-	var y := 20.0
+	var alerta := false
+	for b0 in botoes:
+		if b0 is Array and (b0 as Array).size() > 2 and String(b0[2]) == "red":
+			alerta = true
+	var box := Panel.new()
+	box.size = Vector2(w, 100)
+	box.add_theme_stylebox_override("panel", TEMA.caixa_janela(alerta))
+	dim.add_child(box)
+	var y := 22.0
 	if titulo != "":
-		var tl := DZUI.label(box, titulo, Vector2(0, 14), 34, Color.WHITE, true)
-		tl.size = Vector2(w, 46)
+		var tl := TEMA.rotulo(box, "", "titulo_secao", TEMA.TEXTO)
+		tl.add_theme_font_size_override("font_size", 34)
+		tl.position = Vector2(20, 18)
+		tl.text = titulo
+		tl.size = Vector2(w - 40, 46)
 		tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		y = 66.0
-	var l := DZUI.label(box, "", Vector2(30, y), 22, Color(0.92, 0.93, 0.95), false, true)
+		DZUI.cabe(tl, w - 40)
+		y = 72.0
+	var l := TEMA.rotulo(box, "", "corpo", TEMA.TEXTO_2)
+	l.add_theme_font_size_override("font_size", 21)
+	l.position = Vector2(30, y)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.size = Vector2(w - 60, 0)
 	l.text = txt                  # texto só depois da largura: antes dela a linha comprida passava da caixa
 	var lh := l.get_minimum_size().y
 	l.size.y = lh
-	var by := y + lh + 24.0
+	var by := y + lh + 26.0
 	var bw := minf(250.0, (w - 40.0 - 20.0 * (botoes.size() - 1)) / maxf(1.0, botoes.size()))
 	var x0 := (w - bw * botoes.size() - 20.0 * (botoes.size() - 1)) * 0.5
 	for i in botoes.size():
 		var b: Array = botoes[i]
 		var st := String(b[2])
-		var bg := YEL if st == "hot" else (Color(0.92, 0.3, 0.26, 0.9) if st == "red" else Color(1, 1, 1, 0.08))
-		var fg := INK if st == "hot" else Color.WHITE
-		var p := DZUI.panel(box, Vector2(x0 + i * (bw + 20.0), by), Vector2(bw, 60), bg, 6, Color(1, 1, 1, 0.25))
-		var tx := 0.0
-		if String(b[1]) != "":
-			DZUI.icon(p, String(b[1]), Vector2(16, 15), 30, fg)
-			tx = 40.0
-		var bl := DZUI.label(p, String(b[0]), Vector2(tx, 0), 26 if String(b[0]).length() <= 9 else 21, fg, true)
-		bl.size = Vector2(bw - tx, 60)
-		bl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		# hot = âmbar (a ação importante), red = perigo (o vermelho cheio da confirmação de alerta do TEMA), dark = secundário
+		var tipo := "principal" if st == "hot" else ("perigo_cheio" if st == "red" else "secundario")
+		var fg := TEMA.TINTA if st == "hot" else TEMA.TEXTO
+		var p := Panel.new()
+		p.position = Vector2(x0 + i * (bw + 20.0), by)
+		p.size = Vector2(bw, 60)
+		p.add_theme_stylebox_override("panel", TEMA.caixa_botao(tipo, "normal", {"sombra": 5.0} if st == "hot" else {}))
+		box.add_child(p)
+		var bl := TEMA.rotulo(p, "", "botao_principal" if st == "hot" else "botao", fg)
+		bl.add_theme_font_size_override("font_size", 26 if String(b[0]).length() <= 9 else 21)
+		bl.text = String(b[0])
+		var isz := 28.0 if String(b[1]) != "" else 0.0
+		var lw := minf(DZUI.largura(bl), bw - 24.0 - (isz + 10.0 if isz > 0.0 else 0.0))
+		var gx := roundf((bw - (lw + (isz + 10.0 if isz > 0.0 else 0.0))) * 0.5)
+		if isz > 0.0:
+			DZUI.icon(p, String(b[1]), Vector2(gx, (60.0 - isz) * 0.5), isz, fg)
+			gx += isz + 10.0
+		bl.position = Vector2(gx, 0)
+		bl.size = Vector2(lw + 4.0, 60)
 		bl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		DZUI.cabe(bl, lw + 4.0)
 		var cb: Callable = b[3]
-		DZUI.hit(p, func():
+		var hb := DZUI.hit(p, func():
 			layer.queue_free()
 			if cb.is_valid():
 				cb.call(), "confirmar" if cb.is_valid() else "fechar")
-	box.size.y = by + 60.0 + 24.0
+		TEMA.estados_hit(hb, p, TEMA.caixa_botao(tipo, "normal", {"sombra": 5.0} if st == "hot" else {}),
+			TEMA.caixa_botao(tipo, "pressed"))
+	box.size.y = by + 60.0 + 26.0
 	box.position = Vector2((vs.x - w) * 0.5, (vs.y - box.size.y) * 0.5)
 	box.pivot_offset = box.size * 0.5
 	box.scale = Vector2.ONE * 0.9

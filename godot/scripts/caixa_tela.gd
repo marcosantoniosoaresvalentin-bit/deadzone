@@ -20,8 +20,9 @@ const CX = preload("res://scripts/caixas.gd")
 const C3D := "res://scripts/caixa3d.gd"
 const TELA := "res://scripts/caixa_tela.gd"
 const SOM := "res://assets/sfx/ui/caixa_%s.ogg"
-const YEL := Color(1.0, 0.79, 0.2)
-const INK := Color("1a1405")
+const TEMA = preload("res://scripts/ui_tema.gd")
+const YEL := Color("f5c96a")            # TEMA.AMBAR_CLARO
+const INK := Color("1a1308")            # TEMA.TINTA
 const RAR_NOME := {"comum": "COMUM", "raro": "RARA", "epico": "ÉPICA", "lendario": "LENDÁRIA"}
 # a janela 3D (em pontos da interface) e a câmera: de frente, um pouco de lado e de cima
 const VP := Vector2(820, 620)
@@ -125,6 +126,7 @@ func _ready() -> void:
 	root = Control.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_STOP
+	root.theme = TEMA.tema()
 	add_child(root)
 	var I := CX.info(k)
 	if I.is_empty():
@@ -137,6 +139,8 @@ func _ready() -> void:
 # ---------------- peças ----------------
 func _lbl(parent: Control, t: String, pos: Vector2, sz: int, col: Color, title := true, w := 0.0) -> Label:
 	var l := DZUI.label(parent, t, pos, sz, col, title, not title)
+	if title:
+		l.add_theme_font_override("font", TEMA.fonte_titulo(1))     # a letra de título do jogo (Anton reta)
 	if w > 0.0:
 		l.size.x = w
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -145,16 +149,19 @@ func _lbl(parent: Control, t: String, pos: Vector2, sz: int, col: Color, title :
 func _pill(parent: Control, t: String, bg: Color, fg: Color, border: Color) -> Panel:
 	var l := Label.new()
 	l.text = t
-	var fv := FontVariation.new()
-	fv.base_font = Game.font_body
-	fv.variation_opentype = {"wght": 800}
-	l.add_theme_font_override("font", fv)
+	l.add_theme_font_override("font", TEMA.fonte_corpo(800, 1))
 	l.add_theme_font_size_override("font_size", 16)
 	l.add_theme_color_override("font_color", fg)
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var w := l.get_minimum_size().x + 28
-	var p := DZUI.panel(parent, Vector2.ZERO, Vector2(w, 32), bg, 16, border)
+	# etiqueta do tema: cor da etiqueta bem escura por dentro, o contorno na cor e a ponta cortada (bg fica de lado)
+	var p := Panel.new()
+	p.position = Vector2.ZERO
+	p.size = Vector2(w, 32)
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_theme_stylebox_override("panel", TEMA.caixa_tag(Color(border.r, border.g, border.b).darkened(0.6),
+		{"borda": 1.0, "cor_borda": Color(border.r, border.g, border.b, 0.85), "chanfros": [8, 0, 8, 0], "margens": [0, 0]}))
+	parent.add_child(p)
 	p.add_child(l)
 	l.size = Vector2(w, 32)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -201,24 +208,17 @@ func _btn(parent: Control, pos: Vector2, sz: Vector2, txt: String, hot: bool, cb
 	b.position = pos
 	b.size = sz
 	b.pivot_offset = sz * 0.5
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color("ffc21a") if hot else Color(0.1, 0.11, 0.13, 0.95)
-	sb.skew = Vector2(0.15, 0)
-	sb.set_corner_radius_all(3)
-	sb.border_color = Color("fff0a8") if hot else Color(1, 1, 1, 0.3)
-	sb.border_width_top = 3 if hot else 1
-	sb.border_width_bottom = 1
-	sb.border_width_left = 1
-	sb.border_width_right = 1
-	sb.shadow_color = Color(1.0, 0.75, 0.1, 0.35) if hot else Color(0, 0, 0, 0.4)
-	sb.shadow_size = 12 if hot else 6
-	b.add_theme_stylebox_override("panel", sb)
 	parent.add_child(b)
-	var l := DZUI.label(b, txt, Vector2.ZERO, 34, INK if hot else Color.WHITE, true)
+	# botão do tema: âmbar (a ação certa) ou escuro com a borda metálica
+	var tipo := "principal" if hot else "secundario"
+	var l := DZUI.label(b, txt, Vector2.ZERO, 34, TEMA.TINTA if hot else TEMA.TEXTO, true)
+	l.add_theme_font_override("font", TEMA.fonte_titulo(1))
 	l.size = sz
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	DZUI.hit(b, cb, som)
+	DZUI.cabe(l, sz.x - 36.0, 0.6)
+	var h := DZUI.hit(b, cb, som)
+	TEMA.estados_hit(h, b, TEMA.caixa_botao(tipo, "normal"), TEMA.caixa_botao(tipo, "pressed"))
 	return b
 
 func _som(nome: String, vol := 0.0, tom := 1.0) -> void:
@@ -303,7 +303,7 @@ func _monta(I: Dictionary) -> void:
 	# título, nome, chips e o que tem dentro
 	if not direto:
 		_tt = _lbl(root, "NOVA CAIXA!" if n <= 1 else Game.t("%d CAIXAS NOVAS!") % n, Vector2(0, maxf(6.0, topo - 104)), 56, YEL, true, _vs.x)
-		_tt.add_theme_color_override("font_outline_color", Color(0.25, 0.08, 0.0, 0.95))
+		_tt.add_theme_color_override("font_outline_color", Color(0.1, 0.06, 0.01, 0.95))
 		_tt.add_theme_constant_override("outline_size", 12)
 		_tt.pivot_offset = Vector2(_vs.x * 0.5, 36)
 	_info = Control.new()
@@ -314,10 +314,11 @@ func _monta(I: Dictionary) -> void:
 	nm.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
 	nm.add_theme_constant_override("outline_size", 8)
 	if not direto:
-		var chips := [[String(RAR_NOME.get(String(I.rar), "")), Color(col.r, col.g, col.b, 0.22), col.lightened(0.3), col]]
+		var rc := TEMA.cor_raridade(String(I.rar))
+		var chips := [[String(RAR_NOME.get(String(I.rar), "")), Color(rc, 0.22), rc.lightened(0.45), rc]]
 		if I.has("pos"):
-			chips.append([Game.t("%dº LUGAR") % int(I.pos), Color(1, 1, 1, 0.1), Color(0.95, 0.96, 0.98), Color(1, 1, 1, 0.3)])
-		chips.append(["CAIXA", Color(1, 1, 1, 0.1), Color(0.92, 0.93, 0.95), Color(1, 1, 1, 0.25)])
+			chips.append([Game.t("%dº LUGAR") % int(I.pos), Color(1, 1, 1, 0.1), TEMA.TEXTO, TEMA.METAL_CLARO])
+		chips.append(["CAIXA", Color(1, 1, 1, 0.1), TEMA.TEXTO, TEMA.METAL])
 		if n > 1:
 			chips.append([Game.t("x%d") % n, Color(YEL.r, YEL.g, YEL.b, 0.2), YEL.lightened(0.2), YEL])
 		var made := []
@@ -330,7 +331,7 @@ func _monta(I: Dictionary) -> void:
 		for p in made:
 			p.position = Vector2(x, 54)
 			x += p.size.x + 10
-		var ds := _lbl(_info, String(I.desc), Vector2(0, 94), 18, Color(0.86, 0.88, 0.92), false, _vs.x)
+		var ds := _lbl(_info, String(I.desc), Vector2(0, 94), 18, TEMA.TEXTO_2.lightened(0.15), false, _vs.x)
 		ds.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
 		ds.add_theme_constant_override("outline_size", 4)
 		# botões: ABRIR (abre agora) e OK (fica no inventário)

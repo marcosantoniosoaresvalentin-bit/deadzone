@@ -4,6 +4,7 @@
 extends Control
 
 const E := preload("res://scripts/dz_royale/dzr_estilo.gd")
+const TEMA = preload("res://scripts/ui_tema.gd")
 const DZR := preload("res://scripts/dz_royale/dzr.gd")
 const IT := preload("res://scripts/dz_royale/dzr_itens.gd")
 const FILTROS := [["todos", "TODOS"], ["roupas", "ROUPAS"], ["armas", "ARMAS"], ["veiculos", "VEÍCULOS"], ["transformar", "TRANSFORMAÇÕES"]]
@@ -116,22 +117,13 @@ func _linha(e: Dictionary) -> Control:
 				cor = E.CINZA
 	var p := Panel.new()
 	p.custom_minimum_size = Vector2(w, h)
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.07, 0.07, 0.1, 0.92)
-	sb.border_color = Color(cor.r, cor.g, cor.b, 0.35)
-	sb.set_border_width_all(1)
-	sb.border_width_left = 4
-	sb.set_corner_radius_all(8)
-	p.add_theme_stylebox_override("panel", sb)
+	p.add_theme_stylebox_override("panel", _cx_linha(cor))
 	p.mouse_filter = Control.MOUSE_FILTER_PASS
 	# imagem
 	var q := Panel.new()
 	q.position = Vector2(12, 8)
 	q.size = Vector2(104, h - 16.0)                 # largo: as armas (imagens compridas) aparecem bem
-	var qs := StyleBoxFlat.new()
-	qs.bg_color = Color(cor.r, cor.g, cor.b, 0.12)
-	qs.set_corner_radius_all(6)
-	q.add_theme_stylebox_override("panel", qs)
+	q.add_theme_stylebox_override("panel", _cx_foto(cor))
 	q.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.add_child(q)
 	if icone != "":
@@ -140,7 +132,7 @@ func _linha(e: Dictionary) -> Control:
 		DZUI.icon(q, "close", Vector2(q.size.x * 0.5 - 14.0, q.size.y * 0.5 - 14.0), 28, E.CINZA)
 	var x := 12.0 + q.size.x + 14.0
 	var tw := w - x - 200.0
-	var t := E.rotulo_pronto(p, titulo, Vector2(x, 8), 18, cor if s == "item" else Color.WHITE, true)
+	var t := E.rotulo_pronto(p, titulo, Vector2(x, 8), 18, cor if s == "item" else E.TXT, true)
 	t.size = Vector2(tw, 28)
 	DZUI.cabe(t, tw, 0.6)
 	# linha de baixo: data · baú · pagamento · raridade · duração
@@ -167,14 +159,32 @@ func _linha(e: Dictionary) -> Control:
 	DZUI.cabe(b, tw, 0.6)
 	# código do pedido e versão da tabela
 	var tx := String(e.get("tx", ""))
-	var cod := E.rotulo_pronto(p, "#" + tx.substr(0, 8).to_upper() if tx != "" else "", Vector2(w - 190.0, 10), 13, Color(E.CINZA, 0.6), false)
+	var cod := E.rotulo_pronto(p, "#" + tx.substr(0, 8).to_upper() if tx != "" else "", Vector2(w - 190.0, 10), 13, Color(E.CINZA, 0.8), false)
 	cod.size = Vector2(176, 24)
 	cod.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	if e.has("ver"):
-		var vl := E.rotulo_pronto(p, Game.t("Tabela de chances v%s") % String(e.get("ver", "")), Vector2(w - 190.0, 38), 13, Color(E.CINZA, 0.75), false)
+		var vl := E.rotulo_pronto(p, Game.t("Tabela de chances v%s") % String(e.get("ver", "")), Vector2(w - 190.0, 38), 13, Color(E.CINZA, 0.85), false)
 		vl.size = Vector2(176, 24)
 		vl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	return p
+
+
+## linha do histórico: o painel escuro do tema com a faixa na esquerda na cor do resultado
+static var _cx := {}
+static func _cx_linha(cor: Color) -> StyleBox:
+	var k := "l" + cor.to_html()
+	if not _cx.has(k):
+		_cx[k] = TEMA.caixa_painel("escuro", {"chanfros": [10, 0, 10, 0], "margens": [0, 0], "cor_borda": Color(cor, 0.3),
+			"faixa_lado": SIDE_LEFT, "faixa": 4.0, "cor_faixa": Color(cor, 0.9)})
+	return _cx[k]
+
+## fundo da foto da linha: a cor do resultado bem fraca, com os cantos do tema
+static func _cx_foto(cor: Color) -> StyleBox:
+	var k := "f" + cor.to_html()
+	if not _cx.has(k):
+		_cx[k] = TEMA.caixa({"cor_topo": Color(cor, 0.16), "cor_base": Color(cor, 0.07), "borda": 0.0, "filete": 0.0,
+			"chanfros": [6, 0, 6, 0], "margens": [0, 0]})
+	return _cx[k]
 
 
 func atualizar() -> void:

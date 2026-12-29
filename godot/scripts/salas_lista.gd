@@ -13,11 +13,13 @@ signal entrou_sala(net: Node, espera: Node)
 
 const SC := preload("res://scripts/sala_criar.gd")
 const Nuvem := preload("res://scripts/nuvem.gd")
-const GOLD := Color(1.0, 0.79, 0.2)
-const RED := Color(0.86, 0.12, 0.12)
-const GREY := Color(0.66, 0.69, 0.74)
-const TXT := Color(0.88, 0.9, 0.93)
-const ERRO := Color(1.0, 0.45, 0.4)
+const TEMA = preload("res://scripts/ui_tema.gd")
+const GOLD := Color("f5c96a")              # TEMA.AMBAR_CLARO
+const RED := Color("c03a30")               # TEMA.VERMELHO
+const GREY := Color("b2b9b2")              # TEMA.TEXTO_2
+const TXT := Color("eceee8")               # TEMA.TEXTO
+const ERRO := Color("e2685d")              # TEMA.VERMELHO_CLARO
+const VERDE := Color("a9bd70")             # TEMA.VERDE_CLARO (vaga, pública, no ar)
 const INK := Color("1a1405")
 const ROW_H := 96.0
 const ESPERA_MAX := 6.0          # segundos sem resposta do dono: "Sala não encontrada"
@@ -122,30 +124,34 @@ class Codigo extends Control:
 		var w := (size.x - gap * (N - 1)) / N
 		var t := texto()
 		var foco := ed != null and ed.has_focus()
-		var f: Font = Game.font_title
+		var f: Font = TEMA.fonte_titulo()
 		var tam := int(size.y * 0.54)
+		var verde := Color("a9bd70")
 		for i in N:
-			var r := Rect2(Vector2(i * (w + gap), 0), Vector2(w, size.y))
-			var sb := StyleBoxFlat.new()
-			sb.bg_color = Color(0.015, 0.02, 0.03, 0.96)
+			var x := i * (w + gap)
+			var rr := Rect2(Vector2.ZERO, Vector2(w, size.y))     # a mesma caixa em cada casa (a forma fica guardada)
 			var vez := foco and i == mini(t.length(), N - 1)
+			var sb: StyleBox
 			if erro:
-				sb.border_color = Color(1.0, 0.45, 0.4)
+				sb = TEMA.caixa_campo("normal", {"cor_borda": Color("e2685d", 0.9), "cor_borda_base": Color("c03a30", 0.6),
+					"cor_faixa": Color("e2685d")})
 			elif vez:
-				sb.border_color = Color("ffc933")
+				sb = TEMA.caixa_campo("focus")
+			elif i < t.length():
+				sb = TEMA.caixa_campo("normal", {"cor_borda": Color("8e989e", 0.55), "cor_faixa": Color("d0d6d9", 0.7)})
 			else:
-				sb.border_color = Color(1, 1, 1, 0.42) if i < t.length() else Color(1, 1, 1, 0.2)
-			sb.set_border_width_all(3 if vez else 2)
-			sb.set_corner_radius_all(8)
-			draw_style_box(sb, r)
+				sb = TEMA.caixa_campo("normal")
+			draw_set_transform(Vector2(x, 0))
+			draw_style_box(sb, rr)
 			if i < t.length():
 				var ts := f.get_string_size(t[i], HORIZONTAL_ALIGNMENT_LEFT, -1, tam)
-				var base := r.position.y + size.y * 0.5 + tam * 0.36
-				draw_string(f, Vector2(r.position.x + (w - ts.x) * 0.5, base), t[i], HORIZONTAL_ALIGNMENT_LEFT, -1, tam, Color.WHITE)
+				var base := size.y * 0.5 + tam * 0.36
+				draw_string(f, Vector2((w - ts.x) * 0.5, base), t[i], HORIZONTAL_ALIGNMENT_LEFT, -1, tam, Color("eceee8"))
 			elif vez and fmod(_t, 1.0) < 0.55:
-				draw_rect(Rect2(r.get_center() + Vector2(-1.5, -size.y * 0.27), Vector2(3, size.y * 0.54)), Color("ffc933"))
+				draw_rect(Rect2(rr.get_center() + Vector2(-1.5, -size.y * 0.27), Vector2(3, size.y * 0.54)), verde)
 			else:
-				draw_rect(Rect2(r.get_center() + Vector2(-9, size.y * 0.2), Vector2(18, 3)), Color(1, 1, 1, 0.16))
+				draw_rect(Rect2(rr.get_center() + Vector2(-9, size.y * 0.2), Vector2(18, 3)), Color(1, 1, 1, 0.16))
+		draw_set_transform(Vector2.ZERO)
 
 ## rodinha girando (procurando, entrando)
 class Roda extends Control:
@@ -170,6 +176,7 @@ func _ready() -> void:
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_STOP           # o saguão por trás não recebe os toques
 	root.gui_input.connect(_toque_fundo)
+	root.theme = TEMA.tema()                                 # o tema do jogo não atravessa a camada
 	add_child(root)
 	SC.saguao(lobby, false)
 	SC.fundo(root, _vs)
@@ -178,12 +185,12 @@ func _ready() -> void:
 	_cont.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(_cont)
 	SC.cabecalho(_cont, _vs, "SALAS", null, "team", _voltar)
-	var M := 24.0
-	var top := 92.0
-	var ph := _vs.y - M - top
+	var a := TEMA.area_util(root)
+	var top := TEMA.ALT_CABECALHO + 16.0
+	var ph := _vs.y - 18.0 - top
 	var rw := clampf(roundf(_vs.x * 0.3), 380.0, 460.0)
-	_painel_lista(Vector2(M, top), Vector2(_vs.x - M * 2.0 - rw - 20.0, ph))
-	_painel_lado(Vector2(_vs.x - M - rw, top), Vector2(rw, ph))
+	_painel_lista(Vector2(a.position.x, top), Vector2(a.size.x - rw - 16.0, ph))
+	_painel_lado(Vector2(a.end.x - rw, top), Vector2(rw, ph))
 	_ligar_rede()
 	_ler(true)
 	root.modulate.a = 0.0
@@ -197,21 +204,39 @@ func _painel_lista(pos: Vector2, sz: Vector2) -> void:
 	var x0 := 22.0
 	var w := sz.x - x0 * 2.0
 	# AO VIVO e quantas salas, à direita do título
-	_conta = DZUI.label(p, "", Vector2.ZERO, 17, GREY, false, true)
+	_conta = TEMA.rotulo(p, "", "corpo_forte", TXT)
+	_conta.add_theme_font_size_override("font_size", 17)
 	_conta.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	_conta.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_conta.size = Vector2(150, 24)
-	_conta.position = Vector2(x0 + w - 150.0, 23)
-	var pv := DZUI.panel(p, Vector2(x0 + w - 150.0 - 14.0 - 112.0, 18), Vector2(112, 32), Color(0.86, 0.12, 0.12, 0.16), 16,
-		Color(0.86, 0.12, 0.12, 0.6))
+	_conta.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_conta.size = Vector2(150, 34)
+	_conta.position = Vector2(x0 + w - 150.0, 17)
+	var pv := Panel.new()
+	pv.position = Vector2(x0 + w - 150.0 - 14.0 - 118.0, 17)
+	pv.size = Vector2(118, 34)
 	pv.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_vivo = DZUI.panel(pv, Vector2(14, 10), Vector2(12, 12), Color(1.0, 0.3, 0.25), 6, Color(0, 0, 0, 0))
+	pv.add_theme_stylebox_override("panel", TEMA.caixa_tag(TEMA.GRAFITE_2, {"cor_topo": Color(TEMA.GRAFITE, 0.9),
+		"cor_base": Color(TEMA.GRAFITE_2, 0.9), "borda": 1.0, "cor_borda": Color(VERDE, 0.45),
+		"cor_borda_base": Color(VERDE, 0.18), "chanfros": [6, 6, 6, 6]}))
+	p.add_child(pv)
+	_vivo = Panel.new()
+	_vivo.position = Vector2(13, 11)
+	_vivo.size = Vector2(12, 12)
 	_vivo.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var lv := DZUI.label(pv, "AO VIVO", Vector2(34, 4), 17, Color(1, 0.86, 0.84), false, true)
-	DZUI.cabe(lv, 70)
+	_vivo.add_theme_stylebox_override("panel", TEMA.caixa({"cor_topo": VERDE, "cor_base": VERDE.darkened(0.2), "borda": 0.0,
+		"filete": 0.0, "redondo": true, "chanfros": [6, 6, 6, 6], "sombra": 5.0, "cor_sombra": Color(VERDE, 0.5),
+		"sombra_desloc": Vector2.ZERO}))
+	pv.add_child(_vivo)
+	var lv := TEMA.rotulo(pv, "", "corpo_forte", TXT)
+	lv.add_theme_font_size_override("font_size", 16)
+	lv.position = Vector2(33, 0)
+	lv.size = Vector2(80, 34)
+	lv.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lv.text = "AO VIVO"
+	DZUI.cabe(lv, 78)
 	SC.titulo_secao(p, "team", "SALAS ABERTAS", Vector2(x0, 18), w - 290.0)
 	var ln := ColorRect.new()
-	ln.color = Color(1, 1, 1, 0.08)
+	ln.color = Color(TEMA.METAL, 0.22)
 	ln.position = Vector2(x0, 62)
 	ln.size = Vector2(w, 1)
 	ln.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -232,19 +257,31 @@ func _painel_lista(pos: Vector2, sz: Vector2) -> void:
 	_vazio.size = _scroll.size
 	_vazio.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.add_child(_vazio)
-	var cy := _vazio.size.y * 0.5 - 40.0
-	var ic := DZUI.panel(_vazio, Vector2(_vazio.size.x * 0.5 - 46.0, cy - 118.0), Vector2(92, 92), Color(1, 1, 1, 0.04), 46,
-		Color(1.0, 0.79, 0.2, 0.35))
+	var cy := _vazio.size.y * 0.5 - 20.0
+	# emblema chanfrado grande com o ícone (ou a rodinha procurando)
+	var ic := Panel.new()
+	ic.position = Vector2(roundf(_vazio.size.x * 0.5 - 70.0), cy - 168.0)
+	ic.size = Vector2(140, 140)
 	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_vazio_i = DZUI.icon(ic, "team", Vector2(22, 22), 48, Color(1.0, 0.79, 0.2, 0.85))
+	ic.add_theme_stylebox_override("panel", TEMA.caixa({"cor_topo": Color(TEMA.CHUMBO, 0.7), "cor_base": Color(TEMA.GRAFITE, 0.7),
+		"borda": 1.0, "cor_borda": Color(VERDE, 0.4), "cor_borda_base": Color(VERDE, 0.12), "filete": 1.0,
+		"cor_filete": Color(TEMA.METAL_CLARO, 0.12), "chanfros": [22, 0, 22, 0], "hachura": 9.0,
+		"cor_hachura": Color(1, 1, 1, 0.025), "cantoneira": 14.0, "cantoneira_larg": 2.0, "cantoneira_dist": 6.0,
+		"cantoneiras": 10, "cor_cantoneira": Color(VERDE, 0.6)}))
+	_vazio.add_child(ic)
+	_vazio_i = DZUI.icon(ic, "team", Vector2(32, 32), 76, Color(VERDE, 0.9))
 	_roda = Roda.new()
-	_roda.position = Vector2(4, 4)
-	_roda.size = Vector2(84, 84)
+	_roda.cor = VERDE
+	_roda.position = Vector2(26, 26)
+	_roda.size = Vector2(88, 88)
 	ic.add_child(_roda)
-	_vazio_t = DZUI.label(_vazio, "", Vector2(20, cy - 6.0), 32, Color.WHITE, true)
+	_vazio_t = TEMA.rotulo(_vazio, "", "titulo_secao", TXT)
+	_vazio_t.add_theme_font_size_override("font_size", 30)
+	_vazio_t.position = Vector2(20, cy - 6.0)
 	_vazio_t.size = Vector2(_vazio.size.x - 40.0, 46)
 	_vazio_t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_vazio_d = DZUI.label(_vazio, "", Vector2(40, cy + 48.0), 18, GREY, false, true)
+	_vazio_d = TEMA.rotulo(_vazio, "", "corpo", GREY)
+	_vazio_d.position = Vector2(40, cy + 46.0)
 	_vazio_d.size = Vector2(_vazio.size.x - 80.0, 52)
 	_vazio_d.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_vazio_d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -257,7 +294,9 @@ func _painel_lado(pos: Vector2, sz: Vector2) -> void:
 	SC.titulo_secao(p, "search", "ENTRAR COM CÓDIGO", Vector2(x0, 18), w)
 	# texto com quebra: o texto entra depois da quebra e do tamanho (com ele antes, o tamanho mínimo guardado ainda é
 	# o da linha inteira e o Label não aceita ficar mais estreito)
-	var d := DZUI.label(p, "", Vector2(x0, 56), 17, GREY, false, true)
+	var d := TEMA.rotulo(p, "", "corpo", GREY)
+	d.add_theme_font_size_override("font_size", 17)
+	d.position = Vector2(x0, 56)
 	d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var dica := "Digite o código da sala que seu amigo mandou."
 	d.size = Vector2(_largura_igual(d, Game.t(dica), w), 44)
@@ -269,13 +308,15 @@ func _painel_lado(pos: Vector2, sz: Vector2) -> void:
 	p.add_child(_cod)
 	_cod.mudou.connect(func(_t2: String): _cod_mudou())
 	_cod.pronto.connect(func(_t2: String): _tocar_codigo())
-	_cod_dica = DZUI.label(p, "", Vector2(x0 + 2, 180), 16, GREY, false, true)
+	_cod_dica = TEMA.rotulo(p, "", "legenda", GREY)
+	_cod_dica.add_theme_font_size_override("font_size", 16)
+	_cod_dica.position = Vector2(x0 + 2, 180)
 	_cod_dica.size = Vector2(w, 24)
 	_cod_dica.clip_text = true
 	_cod_dica.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_bt_cod = SC.botao(p, Vector2(x0, 214), Vector2(w, 64), _txt_entrar(), "gold", _tocar_codigo, "", "next")
 	var ln := ColorRect.new()
-	ln.color = Color(1, 1, 1, 0.08)
+	ln.color = Color(TEMA.METAL, 0.22)
 	ln.position = Vector2(x0, 302)
 	ln.size = Vector2(w, 1)
 	ln.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -298,7 +339,9 @@ func _painel_lado(pos: Vector2, sz: Vector2) -> void:
 		t.size = Vector2(cw, hc)
 		p.add_child(t)
 		y += hc + 4.0
-	var ct := DZUI.label(p, "", Vector2(x0, y), 17, TXT, false, true)
+	var ct := TEMA.rotulo(p, "", "corpo", TXT)
+	ct.add_theme_font_size_override("font_size", 17)
+	ct.position = Vector2(x0, y)
 	ct.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	ct.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	ct.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -308,7 +351,8 @@ func _painel_lado(pos: Vector2, sz: Vector2) -> void:
 	ct.size = Vector2(cw2, maxf(24.0, by - 8.0 - y))
 	ct.text = frase
 	DZUI.cabe_bloco(ct, ct.size.y)
-	SC.botao(p, Vector2(x0, by), Vector2(w, 64), "CRIAR SALA", "red", _tocar_criar, "", "plus")
+	var bc := SC.botao(p, Vector2(x0, by), Vector2(w, 64), "CRIAR SALA", "gold", _tocar_criar, "", "plus")
+	TEMA.brilho_corrida(bc.get_child(bc.get_child_count() - 1) as Control)
 	_cod_mudou()
 
 ## largura para o texto quebrar em linhas parecidas (sem uma palavra sozinha na última linha)
@@ -508,27 +552,27 @@ func _linha(s: Dictionary) -> void:
 	r.custom_minimum_size = Vector2(w, ROW_H)
 	r.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	r.mouse_filter = Control.MOUSE_FILTER_PASS
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.085, 0.09, 0.105, 0.97) if livre else Color(0.06, 0.063, 0.074, 0.95)
-	sb.border_color = Color(1, 1, 1, 0.1)
-	sb.set_border_width_all(1)
-	sb.border_width_left = 5
-	sb.set_corner_radius_all(10)
-	if livre:
-		sb.border_color = Color(1, 1, 1, 0.12)
-	r.add_theme_stylebox_override("panel", sb)
+	r.add_theme_stylebox_override("panel", _caixa_linha(livre, jogo))
 	_lista.add_child(r)
-	# a faixa da esquerda: dourada com vaga, vermelha em jogo, cinza cheia
+	# a faixa da esquerda: verde com vaga, vermelha em jogo, cinza cheia
 	var fx := ColorRect.new()
-	fx.color = GOLD if livre else (Color(0.86, 0.12, 0.12) if jogo else Color(0.4, 0.42, 0.46))
-	fx.position = Vector2(0, 8)
-	fx.size = Vector2(5, ROW_H - 16.0)
+	fx.color = VERDE if livre else (RED if jogo else Color(TEMA.METAL, 0.6))
+	fx.position = Vector2(0, 14)
+	fx.size = Vector2(4, ROW_H - 28.0)
 	fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	r.add_child(fx)
-	# modo
-	var bd := DZUI.panel(r, Vector2(18, 12), Vector2(100, 72), Color(0.2, 0.035, 0.035, 0.95), 8, Color(0.86, 0.12, 0.12, 0.65))
+	# modo: placa oliva chanfrada
+	var bd := Panel.new()
+	bd.position = Vector2(18, 12)
+	bd.size = Vector2(100, 72)
 	bd.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var ml := DZUI.label(bd, String(Game.TEAM_N.get(s.modo, s.modo)), Vector2.ZERO, 32, Color.WHITE, true)
+	bd.add_theme_stylebox_override("panel", TEMA.caixa({"cor_topo": Color("3a4527"), "cor_base": Color("232a19"), "borda": 1.0,
+		"cor_borda": Color(VERDE, 0.5), "cor_borda_base": Color(VERDE, 0.18), "filete": 1.0,
+		"cor_filete": Color(1, 1, 0.9, 0.14), "chanfros": [10, 0, 10, 0]}))
+	r.add_child(bd)
+	var ml := TEMA.rotulo(bd, "", "titulo_secao", TXT)
+	ml.add_theme_font_size_override("font_size", 32)
+	ml.text = String(Game.TEAM_N.get(s.modo, s.modo))
 	ml.size = Vector2(100, 72)
 	ml.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	ml.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -540,57 +584,98 @@ func _linha(s: Dictionary) -> void:
 	var x0 := 134.0
 	var nw := px - x0 - 18.0
 	var priv := bool(s.priv)
-	var nl := DZUI.label(r, String(s.nome), Vector2(x0, 12), 29, Color.WHITE if not jogo else Color(0.82, 0.83, 0.86), true)
+	var nl := TEMA.rotulo(r, "", "titulo_secao", TXT if not jogo else Color("c9cec8"))
+	nl.add_theme_font_size_override("font_size", 29)
 	nl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	nl.position = Vector2(x0, 11)
+	nl.text = String(s.nome)
 	var lockw := 34.0 if priv else 0.0
 	DZUI.cabe(nl, nw - lockw, 0.8)
 	if priv:
 		var lx := x0 + minf(DZUI.largura(nl), nw - lockw) + 10.0
-		DZUI.icon(r, "lock", Vector2(lx, 19), 24, GOLD)
+		DZUI.icon(r, "lock", Vector2(lx, 19), 24, GREY)
 	# dono e o tipo da sala
-	DZUI.icon(r, "user", Vector2(x0, 58), 20, GREY)
+	DZUI.icon(r, "user", Vector2(x0, 59), 20, GREY)
 	var dn := String(s.dono_n)
-	var dl := DZUI.label(r, dn if dn != "" else "—", Vector2(x0 + 27, 56), 17, GREY, false, true)
+	var dl := TEMA.rotulo(r, "", "corpo_medio", GREY)
+	dl.add_theme_font_size_override("font_size", 17)
 	dl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-	var tl := DZUI.label(r, "PRIVADA" if priv else "PÚBLICA", Vector2.ZERO, 14, GOLD if priv else Color(0.55, 0.85, 0.6), false, true)
+	dl.position = Vector2(x0 + 27, 56)
+	dl.text = dn if dn != "" else "—"
+	var ct := Color("d0d6d9") if priv else VERDE       # privada: metal (o âmbar fica só nas ações)
+	var tl := TEMA.rotulo(r, "", "corpo_forte", ct)
+	tl.add_theme_font_size_override("font_size", 14)
+	tl.text = "PRIVADA" if priv else "PÚBLICA"
 	var tw := DZUI.largura(tl)
 	DZUI.cabe(dl, maxf(40.0, nw - 27.0 - tw - 34.0))
 	var dlw := minf(DZUI.largura(dl), maxf(40.0, nw - 27.0 - tw - 34.0))
-	var tg := DZUI.panel(r, Vector2(x0 + 27.0 + dlw + 12.0, 56), Vector2(tw + 16.0, 24), Color(1, 1, 1, 0.05), 12,
-		(GOLD if priv else Color(0.55, 0.85, 0.6)) * Color(1, 1, 1, 0.5))
+	var tg := Panel.new()
+	tg.position = Vector2(x0 + 27.0 + dlw + 12.0, 56)
+	tg.size = Vector2(tw + 18.0, 25)
 	tg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tl.reparent(tg)
-	tl.position = Vector2(8, 2)
+	tg.add_theme_stylebox_override("panel", TEMA.caixa_tag(TEMA.GRAFITE, {"cor_topo": Color(TEMA.GRAFITE, 0.85),
+		"cor_base": Color(TEMA.GRAFITE, 0.85), "borda": 1.0, "cor_borda": Color(ct, 0.55), "cor_borda_base": Color(ct, 0.3),
+		"chanfros": [5, 5, 5, 5]}))
+	r.add_child(tg)
+	tl.reparent(tg, false)
+	tl.position = Vector2(9, 0)
+	tl.size = Vector2(tw + 2, 25)
+	tl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	# jogadores: n/max e as vagas
-	DZUI.icon(r, "team", Vector2(px, 15), 28, GOLD if livre else GREY)
-	var jl := DZUI.label(r, "%d/%d" % [int(s.n), int(s.max)], Vector2(px + 36, 8), 32, Color.WHITE if livre else GREY, true)
+	DZUI.icon(r, "team", Vector2(px, 15), 28, VERDE if livre else GREY)
+	var jl := TEMA.rotulo(r, "", "titulo_secao", TXT if livre else GREY)
+	jl.add_theme_font_size_override("font_size", 32)
 	jl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	jl.position = Vector2(px + 36, 7)
+	jl.text = "%d/%d" % [int(s.n), int(s.max)]
 	var mx := int(s.max)
 	var pg := 4.0
 	var pw := (140.0 - pg * (mx - 1)) / maxf(1.0, mx)
 	for i in mx:
 		var pip := ColorRect.new()
 		var ocupada := i < int(s.n)
-		pip.color = (GOLD if livre else Color(0.62, 0.64, 0.68)) if ocupada else Color(1, 1, 1, 0.13)
+		pip.color = (VERDE if livre else Color(TEMA.METAL, 0.8)) if ocupada else Color(TEMA.METAL, 0.2)
 		pip.position = Vector2(px + i * (pw + pg), 62)
 		pip.size = Vector2(pw, 9)
 		pip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		r.add_child(pip)
 	# ação
 	if jogo:
-		var pl := DZUI.panel(r, Vector2(ax, 24), Vector2(150, 48), Color(0.86, 0.12, 0.12, 0.2), 24, Color(0.86, 0.12, 0.12, 0.8))
+		var pl := Panel.new()
+		pl.position = Vector2(ax, 24)
+		pl.size = Vector2(150, 48)
 		pl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var dot := DZUI.panel(pl, Vector2(18, 18), Vector2(12, 12), Color(1.0, 0.3, 0.25), 6, Color(0, 0, 0, 0))
+		pl.add_theme_stylebox_override("panel", TEMA.caixa_tag(TEMA.VERMELHO_ESC, {"cor_topo": Color("3a1d1a", 0.95),
+			"cor_base": Color("241312", 0.95), "borda": 1.0, "cor_borda": Color(RED, 0.8), "cor_borda_base": Color(RED, 0.4),
+			"chanfros": [8, 0, 8, 0]}))
+		r.add_child(pl)
+		var dot := Panel.new()
+		dot.position = Vector2(18, 18)
+		dot.size = Vector2(12, 12)
 		dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		dot.add_theme_stylebox_override("panel", TEMA.caixa({"cor_topo": ERRO, "cor_base": RED, "borda": 0.0, "filete": 0.0,
+			"redondo": true, "chanfros": [6, 6, 6, 6]}))
+		pl.add_child(dot)
 		_piscas.append(dot)
-		var el := DZUI.label(pl, "EM JOGO", Vector2(38, 0), 24, Color(1, 0.82, 0.8), true)
+		var el := TEMA.rotulo(pl, "", "botao", Color("f2c4bf"))
+		el.add_theme_font_size_override("font_size", 24)
+		el.position = Vector2(38, 0)
+		el.text = "EM JOGO"
 		el.size = Vector2(104, 48)
 		el.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		DZUI.cabe(el, 104)
 	elif cheia:
-		var pc := DZUI.panel(r, Vector2(ax, 24), Vector2(150, 48), Color(1, 1, 1, 0.05), 24, Color(1, 1, 1, 0.25))
+		var pc := Panel.new()
+		pc.position = Vector2(ax, 24)
+		pc.size = Vector2(150, 48)
 		pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var cl := DZUI.label(pc, "CHEIA", Vector2.ZERO, 24, GREY, true)
+		pc.add_theme_stylebox_override("panel", TEMA.caixa_tag(TEMA.GRAFITE, {"cor_topo": Color(TEMA.GRAFITE_2, 0.9),
+			"cor_base": Color(TEMA.GRAFITE, 0.9), "borda": 1.0, "cor_borda": Color(TEMA.METAL, 0.4),
+			"cor_borda_base": Color(TEMA.METAL, 0.15), "chanfros": [8, 0, 8, 0]}))
+		r.add_child(pc)
+		var cl := TEMA.rotulo(pc, "", "botao", GREY)
+		cl.add_theme_font_size_override("font_size", 24)
+		cl.text = "CHEIA"
 		cl.size = Vector2(150, 48)
 		cl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		cl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -599,7 +684,7 @@ func _linha(s: Dictionary) -> void:
 		var be := _mini_botao(r, Vector2(ax, 18), Vector2(150, 60), _txt_entrar())
 		be.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if not livre:
-		r.modulate = Color(1, 1, 1, 0.78)
+		r.modulate = Color(1, 1, 1, 0.84)
 	var h := DZUI.hit(r, func(): _tocar_sala(id), "")
 	h.mouse_filter = Control.MOUSE_FILTER_PASS
 	h.button_down.connect(func():
@@ -609,7 +694,15 @@ func _linha(s: Dictionary) -> void:
 		if is_instance_valid(r):
 			r.self_modulate = Color.WHITE)
 
-## botão dourado pequeno e inclinado, só o visual (a linha inteira é o toque)
+## caixa de uma linha da lista: painel do TEMA; com vaga mais clara, em jogo ou cheia mais apagada
+func _caixa_linha(livre: bool, jogo: bool) -> StyleBox:
+	if livre:
+		return TEMA.caixa_painel("elevado", {"chanfros": [12, 0, 12, 0], "sombra": 6.0, "riscos": 0})
+	return TEMA.caixa_painel("escuro", {"chanfros": [12, 0, 12, 0], "sombra": 0.0, "riscos": 0,
+		"cor_borda": Color(RED if jogo else TEMA.METAL, 0.3)})
+
+## botão verde pequeno (entrar: o âmbar fica só para o CRIAR SALA e o ENTRAR do código), só o visual (a linha
+## inteira é o toque)
 ## "ENTRAR" da sala: a chave "ENTRAR" é a do login (SIGN IN, CONNEXION...); aqui é JOIN, REJOINDRE, KATIL...
 static func _txt_entrar() -> String:
 	var r := Game.t("ENTRAR NA SALA")
@@ -619,17 +712,11 @@ func _mini_botao(pai: Control, pos: Vector2, sz: Vector2, texto: String) -> Pane
 	var b := Panel.new()
 	b.position = pos
 	b.size = sz
-	var sb := StyleBoxFlat.new()
-	sb.skew = Vector2(0.22, 0)
-	sb.bg_color = Color("ffc21a")
-	sb.border_color = Color("fff0a8")
-	sb.border_width_top = 2
-	sb.border_width_bottom = 4
-	sb.shadow_color = Color(1, 0.75, 0.1, 0.25)
-	sb.shadow_size = 8
-	b.add_theme_stylebox_override("panel", sb)
+	b.add_theme_stylebox_override("panel", TEMA.caixa_botao("verde", "normal", {"sombra": 4.0}))
 	pai.add_child(b)
-	var l := DZUI.label(b, texto, Vector2.ZERO, 28, INK, true)
+	var l := TEMA.rotulo(b, "", "botao_principal", TXT)
+	l.add_theme_font_size_override("font_size", 26)
+	l.text = texto
 	l.size = sz
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -686,7 +773,7 @@ func _cod_mudou() -> void:
 	var n := _cod.texto().length()
 	_cod_marca("Peça o código para o dono da sala." if n == 0 else ("%d/%d" % [n, COD_N]), false)
 	if is_instance_valid(_bt_cod):
-		_bt_cod.modulate.a = 1.0 if n == COD_N else 0.55
+		SC.estilo_botao(_bt_cod, "gold" if n == COD_N else "gold_off")     # incompleto: apagado (o toque avisa)
 
 func _cod_marca(t: String, erro: bool) -> void:
 	_cod_dica.text = t
@@ -824,27 +911,34 @@ func _mostrar_carreg(s: Dictionary) -> void:
 	_carreg.mouse_filter = Control.MOUSE_FILTER_STOP
 	root.add_child(_carreg)
 	var dim := ColorRect.new()
-	dim.color = Color(0, 0, 0, 0.6)
+	dim.color = TEMA.VEU
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_carreg.add_child(dim)
-	var bw := 520.0
+	var bw := 540.0
 	var bh := 176.0
-	var b := DZUI.panel(_carreg, Vector2((_vs.x - bw) * 0.5, (_vs.y - bh) * 0.5), Vector2(bw, bh), Color(0.05, 0.055, 0.07, 0.98), 10,
-		GOLD)
-	var bs := b.get_theme_stylebox("panel") as StyleBoxFlat
-	bs.set_border_width_all(2)
-	bs.shadow_color = Color(1.0, 0.7, 0.15, 0.25)
-	bs.shadow_size = 20
+	var b := Panel.new()
+	b.position = Vector2(roundf((_vs.x - bw) * 0.5), roundf((_vs.y - bh) * 0.5))
+	b.size = Vector2(bw, bh)
+	b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_theme_stylebox_override("panel", TEMA.caixa_janela())
+	_carreg.add_child(b)
 	var rd := Roda.new()
-	rd.position = Vector2(30, 46)
+	rd.cor = TEMA.VERDE_CLARO
+	rd.position = Vector2(32, 46)
 	rd.size = Vector2(84, 84)
 	b.add_child(rd)
-	var t := DZUI.label(b, "ENTRANDO NA SALA…" if not s.has("codigo") else "PROCURANDO A SALA…", Vector2(136, 40), 32, Color.WHITE, true)
-	DZUI.cabe(t, bw - 160.0)
-	var nl := DZUI.label(b, String(s.get("nome", "")), Vector2(138, 92), 22, GOLD, false, true)
+	var t := TEMA.rotulo(b, "", "titulo_secao", TXT)
+	t.add_theme_font_size_override("font_size", 32)
+	t.position = Vector2(140, 42)
+	t.text = "ENTRANDO NA SALA…" if not s.has("codigo") else "PROCURANDO A SALA…"
+	DZUI.cabe(t, bw - 168.0)
+	var nl := TEMA.rotulo(b, "", "corpo_forte", GREY)
+	nl.add_theme_font_size_override("font_size", 22)
 	nl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-	DZUI.cabe(nl, bw - 164.0)
+	nl.position = Vector2(142, 94)
+	nl.text = String(s.get("nome", ""))
+	DZUI.cabe(nl, bw - 172.0)
 	_carreg.modulate.a = 0.0
 	_carreg.create_tween().tween_property(_carreg, "modulate:a", 1.0, 0.12)
 
@@ -862,7 +956,7 @@ func _janela(s: Dictionary) -> void:
 	_jan.mouse_filter = Control.MOUSE_FILTER_STOP
 	root.add_child(_jan)
 	var dim := ColorRect.new()
-	dim.color = Color(0, 0, 0, 0.66)
+	dim.color = TEMA.VEU
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	dim.gui_input.connect(_toque_fundo)
@@ -874,36 +968,43 @@ func _janela(s: Dictionary) -> void:
 	_jan_box.position = Vector2(roundf((_vs.x - bw) * 0.5), _jan_y0)
 	_jan_box.size = Vector2(bw, bh)
 	_jan_box.pivot_offset = _jan_box.size * 0.5
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.05, 0.055, 0.07, 0.98)
-	sb.border_color = RED
-	sb.set_border_width_all(2)
-	sb.border_width_top = 6
-	sb.set_corner_radius_all(8)
-	sb.shadow_color = Color(0.86, 0.12, 0.12, 0.35)
-	sb.shadow_size = 24
-	_jan_box.add_theme_stylebox_override("panel", sb)
+	_jan_box.add_theme_stylebox_override("panel", TEMA.caixa_janela())
 	_jan.add_child(_jan_box)
 	var x0 := 30.0
 	var w := bw - x0 * 2.0
-	DZUI.icon(_jan_box, "lock", Vector2(x0, 26), 36, GOLD)
-	var t := DZUI.label(_jan_box, "SALA PRIVADA", Vector2(x0 + 48, 16), 40, Color.WHITE, true)
+	DZUI.icon(_jan_box, "lock", Vector2(x0, 27), 34, VERDE)
+	var t := TEMA.rotulo(_jan_box, "", "titulo_tela", TXT)
+	t.add_theme_font_size_override("font_size", 38)
+	t.position = Vector2(x0 + 48, 14)
+	t.text = "SALA PRIVADA"
 	DZUI.cabe(t, w - 48.0)
 	# o modo e o nome da sala
 	var x := x0
 	var modo := String(s.get("modo", ""))
 	if modo in SC.MODOS:
-		var ch := DZUI.panel(_jan_box, Vector2(x, 80), Vector2(76, 34), Color(0.2, 0.035, 0.035, 0.95), 6, Color(0.86, 0.12, 0.12, 0.65))
+		var ch := Panel.new()
+		ch.position = Vector2(x, 80)
+		ch.size = Vector2(76, 34)
 		ch.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var cl := DZUI.label(ch, String(Game.TEAM_N.get(modo, modo)), Vector2.ZERO, 22, Color.WHITE, true)
+		ch.add_theme_stylebox_override("panel", TEMA.caixa({"cor_topo": Color("3a4527"), "cor_base": Color("232a19"),
+			"borda": 1.0, "cor_borda": Color(VERDE, 0.5), "cor_borda_base": Color(VERDE, 0.18), "filete": 0.0,
+			"chanfros": [6, 0, 6, 0]}))
+		_jan_box.add_child(ch)
+		var cl := TEMA.rotulo(ch, "", "botao", TXT)
+		cl.text = String(Game.TEAM_N.get(modo, modo))
 		cl.size = ch.size
 		cl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		cl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		x += 90.0
-	var nl := DZUI.label(_jan_box, String(s.get("nome", "")), Vector2(x, 82), 24, GOLD, false, true)
+	var nl := TEMA.rotulo(_jan_box, "", "corpo_forte", TXT)
+	nl.add_theme_font_size_override("font_size", 24)
 	nl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	nl.position = Vector2(x, 81)
+	nl.text = String(s.get("nome", ""))
 	DZUI.cabe(nl, x0 + w - x)
-	var d := DZUI.label(_jan_box, "Digite a senha da sala (4 a 8 números).", Vector2(x0, 128), 18, GREY, false, true)
+	var d := TEMA.rotulo(_jan_box, "", "corpo", GREY)
+	d.position = Vector2(x0, 128)
+	d.text = "Digite a senha da sala (4 a 8 números)."
 	DZUI.cabe(d, w)
 	_jan_ed = SC.campo(_jan_box, Vector2(x0, 160), Vector2(w, 66), "Senha", 32)
 	_jan_ed.max_length = SC.SENHA_MAX
@@ -911,10 +1012,13 @@ func _janela(s: Dictionary) -> void:
 	_jan_ed.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_jan_ed.text_changed.connect(func(_t2: String): _jan_mudou())
 	_jan_ed.text_submitted.connect(func(_t2: String): _jan_ok())
-	_jan_erro = DZUI.label(_jan_box, "", Vector2(x0 + 2, 232), 17, ERRO, false, true)
+	_jan_erro = TEMA.rotulo(_jan_box, "", "corpo_medio", ERRO)
+	_jan_erro.add_theme_font_size_override("font_size", 17)
+	_jan_erro.position = Vector2(x0 + 2, 232)
 	_jan_erro.size = Vector2(w - 40.0, 24)
 	_jan_erro.clip_text = true
 	_jan_roda = Roda.new()
+	_jan_roda.cor = VERDE
 	_jan_roda.position = Vector2(x0 + w - 28.0, 230)
 	_jan_roda.size = Vector2(28, 28)
 	_jan_roda.visible = false
@@ -922,7 +1026,7 @@ func _janela(s: Dictionary) -> void:
 	var by := bh - 26.0 - 66.0
 	var w1 := roundf((w - 18.0) * 0.42)
 	_jan_bt = [SC.botao(_jan_box, Vector2(x0, by), Vector2(w1, 66), "CANCELAR", "dark", _cancelar_janela, "fechar", "close"),
-		SC.botao(_jan_box, Vector2(x0 + w1 + 18.0, by), Vector2(w - w1 - 18.0, 66), _txt_entrar(), "red", _jan_ok, "", "next")]
+		SC.botao(_jan_box, Vector2(x0 + w1 + 18.0, by), Vector2(w - w1 - 18.0, 66), _txt_entrar(), "gold", _jan_ok, "", "next")]
 	_jan_box.scale = Vector2.ONE * 0.94
 	_jan.modulate.a = 0.0
 	var tw := _jan.create_tween().set_parallel()
@@ -944,9 +1048,8 @@ func _jan_marca(t: String, erro: bool) -> void:
 		return
 	_jan_erro.text = t
 	_jan_erro.add_theme_color_override("font_color", ERRO if erro else GREY)
-	var sb := _jan_ed.get_theme_stylebox("normal") as StyleBoxFlat
-	if sb:
-		sb.border_color = ERRO if erro else Color(1, 1, 1, 0.28)
+	if is_instance_valid(_jan_ed):
+		SC.marca_campo(_jan_ed, erro)
 
 func _jan_ok() -> void:
 	if not is_instance_valid(_jan) or not _tent.is_empty():

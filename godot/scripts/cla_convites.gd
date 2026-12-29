@@ -6,10 +6,11 @@ extends Control
 
 const T := preload("res://scripts/cla_tela.gd")
 const SC := preload("res://scripts/sala_criar.gd")
+const TEMA := preload("res://scripts/ui_tema.gd")
 const EMB := preload("res://scripts/cla_emblema.gd")
 const PR := preload("res://scripts/cla_procurar.gd")
-const GOLD := Color(1.0, 0.79, 0.2)
-const GREY := Color(0.66, 0.69, 0.74)
+const GOLD := TEMA.AMBAR
+const GREY := TEMA.TEXTO_2
 const ROW_H := 116.0
 
 var tela                               # cla_tela.gd
@@ -33,21 +34,21 @@ func montar() -> void:
 	var x0 := 22.0
 	var w := W - x0 * 2.0
 	SC.titulo_secao(_painel, "mail", "CONVITES RECEBIDOS", Vector2(x0, 18), w - 240.0)
-	_conta = DZUI.label(_painel, "", Vector2(x0 + w - 220.0, 23), 17, GREY, false, true)
+	_conta = T.rotulo(_painel, "", Vector2(x0 + w - 220.0, 23), 17, GREY, false, true)
 	_conta.size = Vector2(220, 24)
 	_conta.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_conta.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	var ln := ColorRect.new()
-	ln.color = Color(1, 1, 1, 0.08)
+	ln.color = Color(TEMA.METAL, 0.24)
 	ln.position = Vector2(x0, 62)
 	ln.size = Vector2(w, 1)
 	ln.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_painel.add_child(ln)
 	# embaixo: só dá para estar em um clã
-	_rodape = DZUI.panel(_painel, Vector2(x0, H - 18.0 - 44.0), Vector2(w, 44), Color(1, 1, 1, 0.045), 8, Color(1, 1, 1, 0.07))
-	_rodape.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_rodape = TEMA.painel(_painel, Vector2(x0, H - 18.0 - 44.0), Vector2(w, 44), "escuro")
+	_rodape.add_theme_stylebox_override("panel", T.caixa_mural())
 	DZUI.icon(_rodape, "alert", Vector2(14, 10), 24, GOLD)
-	var rl := DZUI.label(_rodape, "Você só pode estar em um clã. Ao entrar num clã, os outros convites somem.", Vector2(50, 11),
+	var rl := T.rotulo(_rodape, "Você só pode estar em um clã. Ao entrar num clã, os outros convites somem.", Vector2(50, 11),
 		16, GREY, false, true)
 	DZUI.cabe(rl, w - 64.0)
 	_scroll = ScrollContainer.new()
@@ -128,15 +129,11 @@ func _monta() -> void:
 ## um convite: emblema, nome e TAG, etiquetas, quem convidou, membros (e pontos), ACEITAR e RECUSAR
 func _linha(cv: Dictionary) -> void:
 	var w := _lw
-	var r := PR.Pecas.linha(_lista, w, ROW_H, String(cv.get("tipo", "aberto")))
+	var tipo_e := String(cv.get("tipo", "aberto"))
+	var r := PR.Pecas.linha(_lista, w, ROW_H, tipo_e)
 	var h := DZUI.hit(r, func(): _abrir(cv), "abrir")
 	h.mouse_filter = Control.MOUSE_FILTER_PASS
-	h.button_down.connect(func():
-		if is_instance_valid(r):
-			r.self_modulate = Color(1.3, 1.25, 1.15))
-	h.button_up.connect(func():
-		if is_instance_valid(r):
-			r.self_modulate = Color.WHITE)
+	T.toque_linha(h, r, T.caixa_linha(T.cor_tipo(tipo_e)), T.caixa_linha(T.cor_tipo(tipo_e), false, true))
 	var e := EMB.novo(int(cv.get("emb", 0)), int(cv.get("cor", 0)), 80.0)
 	e.position = Vector2(20, roundf((ROW_H - 80.0) * 0.5))
 	r.add_child(e)
@@ -164,7 +161,7 @@ func _linha(cv: Dictionary) -> void:
 	var quando := int(cv.get("t_conv", 0))
 	if quando > 0:
 		t += "  ·  " + T.ha(quando, C.agora())
-	var pl := DZUI.label(r, t, Vector2(x0 + 26.0, 88), 15, Color(0.8, 0.82, 0.86), false, true)
+	var pl := T.rotulo(r, t, Vector2(x0 + 26.0, 88), 15, Color(0.8, 0.82, 0.86), false, true)
 	pl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	T.corta(pl, nw - 26.0)
 	PR.Pecas.col_membros(r, cv, mx)

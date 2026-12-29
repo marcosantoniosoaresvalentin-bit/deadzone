@@ -13,18 +13,19 @@ extends Control
 
 const T := preload("res://scripts/cla_tela.gd")
 const SC := preload("res://scripts/sala_criar.gd")
+const TEMA := preload("res://scripts/ui_tema.gd")
 const EMB := preload("res://scripts/cla_emblema.gd")
 const CL := preload("res://scripts/cla.gd")
 const RANKS := preload("res://scripts/ranks.gd")
 const MOEDA := "res://assets/ui/moeda_dz_loja.png"
-const GOLD := Color(1.0, 0.79, 0.2)
-const GREY := Color(0.66, 0.69, 0.74)
-const TXT := Color(0.88, 0.9, 0.93)
-const ERRO := Color(1.0, 0.45, 0.4)
-const VERDE := Color(0.35, 0.85, 0.5)
-const INK := Color("1a1405")
-const APAGADO := Color(0.6, 0.63, 0.68)    # texto do botão desligado (o mesmo do estilo "off" do cla_tela.botao)
-const DICA_COR := Color(1, 1, 1, 0.5)      # dica dentro do campo vazio
+const GOLD := TEMA.AMBAR
+const GREY := TEMA.TEXTO_2
+const TXT := TEMA.TEXTO
+const ERRO := TEMA.VERMELHO_CLARO
+const VERDE := TEMA.VERDE_CLARO
+const INK := TEMA.TINTA
+const APAGADO := TEMA.TEXTO_3              # texto do botão desligado (o mesmo do estilo "off" do cla_tela.botao)
+const DICA_COR := Color(0.7, 0.725, 0.7, 0.62)   # dica dentro do campo vazio (TEXTO_2 do TEMA, a do campo)
 const NOME_MAX := 16
 const TAG_MAX := 4
 const NIVEL_MAX := 50
@@ -145,12 +146,12 @@ func _esquerda(pos: Vector2, sz: Vector2) -> void:
 	_prev_emb.position = Vector2(roundf((w - 150.0) * 0.5), 66)
 	_prev_emb.pivot_offset = Vector2(75, 75)
 	_esq.add_child(_prev_emb)
-	_prev_nome = DZUI.label(_esq, "", Vector2(x0, 224), 30, Color.WHITE, true)
+	_prev_nome = T.rotulo(_esq, "", Vector2(x0, 224), 30, Color.WHITE, true)
 	_prev_nome.clip_text = true                # antes do tamanho: o Label não cresce para o lado com o nome comprido
 	_prev_nome.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_prev_nome.size = Vector2(cw, 42)
 	_prev_nome.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_prev_tag = DZUI.label(_esq, "", Vector2(x0, 266), 19, GOLD, false, true)
+	_prev_tag = T.rotulo(_esq, "", Vector2(x0, 266), 19, GOLD, false, true)
 	_prev_tag.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	_prev_tag.clip_text = true
 	_prev_tag.size = Vector2(cw, 26)
@@ -161,7 +162,7 @@ func _esquerda(pos: Vector2, sz: Vector2) -> void:
 	_prev_chips.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_esq.add_child(_prev_chips)
 	var ln := ColorRect.new()
-	ln.color = Color(1, 1, 1, 0.08)
+	ln.color = Color(TEMA.METAL, 0.24)
 	ln.position = Vector2(x0, 346)
 	ln.size = Vector2(cw, 1)
 	ln.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -181,19 +182,13 @@ func _botao_criar(pai: Control, pos: Vector2, sz: Vector2) -> Panel:
 	var b := Panel.new()
 	b.position = pos
 	b.size = sz
-	var sb := StyleBoxFlat.new()
-	sb.skew = Vector2(0.22, 0)
-	sb.border_width_top = 2
-	sb.border_width_bottom = 4
-	b.add_theme_stylebox_override("panel", sb)
+	b.add_theme_stylebox_override("panel", TEMA.caixa_botao("principal", "normal"))
 	pai.add_child(b)
 	var pr := int(C.preco())
-	var l := DZUI.label(b, "CRIAR CLÃ", Vector2.ZERO, 30, INK, true)
+	var l := T.rotulo(b, "CRIAR CLÃ", Vector2.ZERO, 30, INK, true)
 	_bt_txt = l
 	var et := Panel.new()
-	var es := StyleBoxFlat.new()
-	es.set_corner_radius_all(8)
-	et.add_theme_stylebox_override("panel", es)
+	et.add_theme_stylebox_override("panel", _caixa_preco(true))
 	et.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(et)
 	_bt_et = et
@@ -213,7 +208,7 @@ func _botao_criar(pai: Control, pos: Vector2, sz: Vector2) -> Panel:
 		_bt_moeda = m
 		ex = 46.0
 	_bt_cor_preco = Color(1, 0.93, 0.72) if pr > 0 else VERDE
-	var pl := DZUI.label(et, T.num(pr) if pr > 0 else "GRÁTIS", Vector2(ex, 0), 25, _bt_cor_preco, true)
+	var pl := T.rotulo(et, T.num(pr) if pr > 0 else "GRÁTIS", Vector2(ex, 0), 25, _bt_cor_preco, true)
 	_bt_preco = pl
 	if pr > 0:
 		pl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
@@ -229,8 +224,19 @@ func _botao_criar(pai: Control, pos: Vector2, sz: Vector2) -> Panel:
 	l.size = Vector2(lw + 4.0, sz.y)
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	et.position = Vector2(x + lw + 14.0, 12)
-	DZUI.hit(b, _tocar_criar, "")
+	var h := DZUI.hit(b, _tocar_criar, "")
+	h.button_down.connect(func():
+		if is_instance_valid(b) and _pode_criar():
+			b.add_theme_stylebox_override("panel", TEMA.caixa_botao("principal", "pressed")))
+	h.button_up.connect(_pinta_criar)
+	TEMA.animar_toque(h, b)
 	return b
+
+
+## etiqueta do preço dentro do CRIAR (escura no botão aceso; quase transparente no apagado)
+static func _caixa_preco(on: bool) -> StyleBox:
+	return TEMA.caixa_painel("escuro", {"chanfros": [6, 0, 6, 0], "borda": 0.0, "cor_topo": Color(TEMA.TINTA, 0.86 if on else 0.3),
+		"cor_base": Color(TEMA.TINTA, 0.92 if on else 0.3), "margens": [0, 0]})
 
 
 ## CRIAR dourado (com brilho) só quando o nome e a TAG valem e as Moedas DZ bastam para o preço; senão apagado: cinza
@@ -241,20 +247,11 @@ func _pinta_criar() -> void:
 		return
 	var on := _pode_criar()
 	_bt_criar.modulate = Color.WHITE
-	var sb := _bt_criar.get_theme_stylebox("panel") as StyleBoxFlat
-	if sb:
-		sb.bg_color = Color("ffc21a") if on else Color(1, 1, 1, 0.045)
-		sb.border_color = Color("fff0a8") if on else Color(1, 1, 1, 0.16)
-		sb.border_width_bottom = 4 if on else 2
-		sb.shadow_color = Color(1, 0.75, 0.1, 0.32) if on else Color(0, 0, 0, 0)
-		sb.shadow_size = 12 if on else 0
+	_bt_criar.add_theme_stylebox_override("panel", TEMA.caixa_botao("principal", "normal" if on else "disabled"))
 	if is_instance_valid(_bt_txt):
 		_bt_txt.add_theme_color_override("font_color", INK if on else APAGADO)
 	if is_instance_valid(_bt_et):
-		var es := _bt_et.get_theme_stylebox("panel") as StyleBoxFlat
-		if es:
-			es.bg_color = Color(0.09, 0.065, 0.0, 0.9) if on else Color(0, 0, 0, 0.32)
-		_bt_et.queue_redraw()
+		_bt_et.add_theme_stylebox_override("panel", _caixa_preco(on))
 	if is_instance_valid(_bt_moeda):
 		_bt_moeda.modulate = Color.WHITE if on else Color(0.6, 0.6, 0.6, 0.55)
 	if is_instance_valid(_bt_preco):
@@ -291,9 +288,9 @@ func _monta_saldo() -> void:
 	var pr := int(C.preco())
 	var saldo := _saldo_visto
 	var falta := pr > saldo
-	var sl := DZUI.label(_saldo_box, "SEU SALDO", Vector2(x0, 6), 15, GREY, false, true)
+	var sl := T.rotulo(_saldo_box, "SEU SALDO", Vector2(x0, 6), 15, GREY, false, true)
 	DZUI.cabe(sl, cw * 0.5)
-	var vl := DZUI.label(_saldo_box, T.num(saldo), Vector2.ZERO, 26, ERRO if falta else Color.WHITE, true)
+	var vl := T.rotulo(_saldo_box, T.num(saldo), Vector2.ZERO, 26, ERRO if falta else Color.WHITE, true)
 	vl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	var vw := DZUI.largura(vl)
 	vl.position = Vector2(x0 + cw - vw, -2)
@@ -307,17 +304,17 @@ func _monta_saldo() -> void:
 	m.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_saldo_box.add_child(m)
 	if falta:
-		var fl := DZUI.label(_saldo_box, Game.t("Faltam %d Moedas DZ para criar o clã") % (pr - saldo), Vector2(x0, 42), 16, ERRO,
+		var fl := T.rotulo(_saldo_box, Game.t("Faltam %d Moedas DZ para criar o clã") % (pr - saldo), Vector2(x0, 42), 16, ERRO,
 			false, true)
 		fl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 		DZUI.cabe(fl, cw)
-		T.botao(_saldo_box, Vector2(x0, 76), Vector2(cw, 56), "COMPRAR DZ", "red", _recarga, "abrir", "plus")
+		T.botao(_saldo_box, Vector2(x0, 76), Vector2(cw, 56), "COMPRAR DZ", "gold", _recarga, "abrir", "plus")
 	else:
 		var itens := [["star", "Você será o Líder do clã"], ["team", Game.t("%d vagas para começar") % int(CL.VAGAS[0])]]
 		for i in itens.size():
 			var y := 48.0 + i * 32.0
-			DZUI.icon(_saldo_box, String(itens[i][0]), Vector2(x0, y), 22, GOLD)
-			var il := DZUI.label(_saldo_box, String(itens[i][1]), Vector2(x0 + 32.0, y), 16, TXT, false, true)
+			DZUI.icon(_saldo_box, String(itens[i][0]), Vector2(x0, y), 22, TEMA.VERDE_CLARO)
+			var il := T.rotulo(_saldo_box, String(itens[i][1]), Vector2(x0 + 32.0, y), 16, TXT, false, true)
 			if i == 1:
 				il.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 			DZUI.cabe(il, cw - 32.0)
@@ -349,11 +346,11 @@ func _atualiza_previa() -> void:
 	else:
 		_prev_nome.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_INHERIT
 		_prev_nome.text = "Nome do clã"
-		_prev_nome.add_theme_color_override("font_color", Color(1, 1, 1, 0.3))
+		_prev_nome.add_theme_color_override("font_color", TEMA.TEXTO_3)
 	DZUI.cabe(_prev_nome, cw, 0.65)
 	var tg := CL.tag_limpa(_tag.text) if _tag else ""
 	_prev_tag.text = "[%s]" % (tg if tg != "" else "TAG")
-	_prev_tag.add_theme_color_override("font_color", GOLD if tg != "" else Color(1.0, 0.79, 0.2, 0.35))
+	_prev_tag.add_theme_color_override("font_color", GOLD if tg != "" else Color(TEMA.AMBAR, 0.45))
 	for c in _prev_chips.get_children():
 		_prev_chips.remove_child(c)
 		c.queue_free()
@@ -423,7 +420,7 @@ func _direita(pos: Vector2, sz: Vector2) -> void:
 	y += 42.0
 	_stepper(x0, y, cw)
 	y += 62.0 + 10.0
-	var nd := DZUI.label(_form, "Quem tiver nível menor não consegue entrar nem pedir para entrar.", Vector2(x0 + 2.0, y), 15, GREY,
+	var nd := T.rotulo(_form, "Quem tiver nível menor não consegue entrar nem pedir para entrar.", Vector2(x0 + 2.0, y), 15, GREY,
 		false, true)
 	nd.size = Vector2(cw, 22)
 	SC.cabe_dica(nd, 15)
@@ -437,7 +434,7 @@ func _titulo(pai: Control, icone: String, texto: String, pos: Vector2, w: float)
 
 
 func _contador(pos: Vector2) -> Label:
-	var l := DZUI.label(_form, "", pos, 16, GREY, false, true)
+	var l := T.rotulo(_form, "", pos, 16, GREY, false, true)
 	l.size = Vector2(90, 24)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	l.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
@@ -445,7 +442,7 @@ func _contador(pos: Vector2) -> Label:
 
 
 func _dica(pos: Vector2, w: float) -> Label:
-	var l := DZUI.label(_form, "", pos, 16, GREY, false, true)
+	var l := T.rotulo(_form, "", pos, 16, GREY, false, true)
 	l.size = Vector2(w, 24)
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	l.clip_text = true
@@ -503,23 +500,25 @@ func _cartao_tipo(pos: Vector2, sz: Vector2, t: Array) -> Panel:
 	var c := Panel.new()
 	c.position = pos
 	c.size = sz
-	var sb := StyleBoxFlat.new()
-	sb.set_corner_radius_all(10)
-	c.add_theme_stylebox_override("panel", sb)
+	c.add_theme_stylebox_override("panel", T.caixa_linha())
 	_form.add_child(c)
-	var ic := DZUI.icon(c, String(t[1]), Vector2(16, 16), 28)
+	var ic := DZUI.icon(c, String(t[1]), Vector2(14, 15), 26)
 	ic.name = "I"
-	var tl := DZUI.label(c, String(CL.NOME_TIPO.get(tipo, tipo)), Vector2(54, 15), 19, Color.WHITE, false, true)
+	var tl := T.rotulo(c, String(CL.NOME_TIPO.get(tipo, tipo)), Vector2(48, 15), 19, Color.WHITE, false, true)
 	tl.name = "T"
-	DZUI.cabe(tl, sz.x - 54.0 - 46.0)
-	var dl := DZUI.label(c, "", Vector2(16, 54), 14, GREY, false, true)
+	DZUI.cabe(tl, sz.x - 48.0 - 40.0)
+	var dl := T.rotulo(c, "", Vector2(14, 48), 14, GREY, false, true)
 	dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	dl.size = Vector2(sz.x - 30.0, 44)
+	dl.size = Vector2(sz.x - 26.0, 54)
 	dl.text = String(t[2])
-	DZUI.cabe_bloco(dl, 44.0)
-	var ok := DZUI.panel(c, Vector2(sz.x - 38.0, 12), Vector2(26, 26), GOLD, 13, Color(1, 1, 1, 0.5))
+	DZUI.cabe_bloco(dl, 54.0)
+	var ok := Panel.new()
+	ok.position = Vector2(sz.x - 34.0, 12)
+	ok.size = Vector2(24, 24)
 	ok.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	DZUI.icon(ok, "check", Vector2(4, 4), 18, INK)
+	ok.add_theme_stylebox_override("panel", TEMA.caixa_badge(TEMA.VERDE_CLARO, {"chanfros": [7, 7, 7, 7]}))
+	c.add_child(ok)
+	DZUI.icon(ok, "check", Vector2(4, 4), 16, INK)
 	ok.name = "OK"
 	DZUI.hit(c, func(): _escolhe_tipo(tipo), "aba")
 	return c
@@ -536,25 +535,19 @@ func _pinta_tipos() -> void:
 		var c: Panel = _tipos[k]
 		var on: bool = k == _tipo
 		var cor := T.cor_tipo(String(k))
-		var sb := c.get_theme_stylebox("panel") as StyleBoxFlat
-		sb.bg_color = Color(cor.r, cor.g, cor.b, 0.13) if on else Color(1, 1, 1, 0.035)
-		sb.border_color = cor if on else Color(1, 1, 1, 0.14)
-		sb.set_border_width_all(2 if on else 1)
-		(c.get_node("I") as TextureRect).modulate = cor if on else Color(0.72, 0.74, 0.78)
-		(c.get_node("T") as Label).add_theme_color_override("font_color", Color.WHITE if on else Color(0.8, 0.82, 0.86))
+		c.add_theme_stylebox_override("panel", T.caixa_linha(TEMA.VERDE_CLARO, true) if on else T.caixa_linha())
+		(c.get_node("I") as TextureRect).modulate = cor if on else TEMA.TEXTO_2
+		(c.get_node("T") as Label).add_theme_color_override("font_color", TEMA.TEXTO if on else TEMA.TEXTO_2)
 		var ok := c.get_node("OK") as Panel
 		ok.visible = on
-		(ok.get_theme_stylebox("panel") as StyleBoxFlat).bg_color = cor
-		c.queue_redraw()
 
 
 ## nível mínimo: - valor + (segurar repete) e a patente desse nível
 func _stepper(x: float, y: float, cw: float) -> void:
 	_nv_menos = _bt_passo(Vector2(x, y), -1)
-	var vb := DZUI.panel(_form, Vector2(x + 70.0, y), Vector2(132, 62), Color(0.015, 0.02, 0.03, 0.96), 6, Color(1, 1, 1, 0.28))
-	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	(vb.get_theme_stylebox("panel") as StyleBoxFlat).set_border_width_all(2)
-	_nv_val = DZUI.label(vb, "1", Vector2.ZERO, 34, Color.WHITE, true)
+	var vb := TEMA.painel(_form, Vector2(x + 70.0, y), Vector2(132, 62), "escuro")
+	vb.add_theme_stylebox_override("panel", TEMA.caixa_campo("normal"))
+	_nv_val = T.rotulo(vb, "1", Vector2.ZERO, 34, Color.WHITE, true)
 	_nv_val.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	_nv_val.size = Vector2(132, 62)
 	_nv_val.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -569,20 +562,23 @@ func _stepper(x: float, y: float, cw: float) -> void:
 		_nv_rank.size = Vector2(56, 56)
 		_nv_rank.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_form.add_child(_nv_rank)
-		_nv_nome = DZUI.label(_form, "", Vector2(rx + 64.0, y + 6.0), 20, Color.WHITE, true)
+		_nv_nome = T.rotulo(_form, "", Vector2(rx + 64.0, y + 6.0), 20, Color.WHITE, true)
 		_nv_nome.set_meta("y0", y + 6.0)
 		_nv_nome.size = Vector2(cw - (rx - x) - 64.0, 30)
-		var cap := DZUI.label(_form, "Patente mínima da conta", Vector2(rx + 64.0, y + 36.0), 14, GREY, false, true)
+		var cap := T.rotulo(_form, "Patente mínima da conta", Vector2(rx + 64.0, y + 36.0), 14, GREY, false, true)
 		DZUI.cabe(cap, cw - (rx - x) - 64.0)
 
 
 func _bt_passo(pos: Vector2, d: int) -> Panel:
-	var b := DZUI.panel(_form, pos, Vector2(62, 62), Color(0.12, 0.13, 0.15, 0.95), 8, Color(1, 1, 1, 0.3))
+	var b := Panel.new()
+	b.position = pos
+	b.size = Vector2(62, 62)
+	_form.add_child(b)
 	if d > 0:
-		DZUI.icon(b, "plus", Vector2(17, 17), 28)
+		DZUI.icon(b, "plus", Vector2(17, 17), 28, TEMA.TEXTO)
 	else:
 		var bar := ColorRect.new()
-		bar.color = Color.WHITE
+		bar.color = TEMA.TEXTO
 		bar.position = Vector2(19, 29)
 		bar.size = Vector2(24, 4)
 		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -594,6 +590,7 @@ func _bt_passo(pos: Vector2, d: int) -> Panel:
 		_rep_t = 0.42
 		_rep_bt = h)
 	h.button_up.connect(func(): _rep = 0)
+	TEMA.estados_hit(h, b, TEMA.caixa_botao("secundario", "normal"), TEMA.caixa_botao("secundario", "pressed"))
 	return b
 
 
@@ -639,9 +636,14 @@ func _marca(ed: LineEdit, dica: Label, ic: Control, txt: String, est: String) ->
 		cor = VERDE
 		borda = Color(VERDE.r, VERDE.g, VERDE.b, 0.7)
 	dica.add_theme_color_override("font_color", cor)
-	var sb := ed.get_theme_stylebox("normal") as StyleBoxFlat
-	if sb:
-		sb.border_color = borda
+	var sb := ed.get_theme_stylebox("normal")
+	if sb is StyleBoxFlat:
+		(sb as StyleBoxFlat).border_color = borda
+	else:
+		SC.marca_campo(ed, est == "erro")         # caixa do TEMA (cópia só deste campo): borda vermelha no erro
+		if est == "ok" and sb != null and "cor_borda" in sb:
+			sb.set("cor_borda", Color(VERDE, 0.8))
+			sb.set("cor_faixa", VERDE)
 	ed.queue_redraw()
 	var x0 := dica.position.x
 	if ic:

@@ -3,8 +3,9 @@
 extends CanvasLayer
 
 const RANKS := preload("res://scripts/ranks.gd")
-const YEL := Color("ffc933")
-const GREY := Color(0.68, 0.71, 0.75)
+const TEMA = preload("res://scripts/ui_tema.gd")
+const RH := 140.0                 # altura de cada linha (5 patentes)
+const RGAP := 8.0
 
 var root: Control
 var _list: Control
@@ -21,83 +22,165 @@ func _ready() -> void:
 	var lv := RANKS.clamp_lv(int(P.get("level", 1)))
 	root = Control.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.theme = TEMA.tema()
 	add_child(root)
-	var bg := ColorRect.new()
-	bg.color = Color(0.015, 0.018, 0.024, 0.97)
+	# fundo neutro (segura o toque: nada passa para a tela de baixo)
+	var bg := Panel.new()
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.mouse_filter = Control.MOUSE_FILTER_STOP
+	bg.add_theme_stylebox_override("panel", _caixa_fundo())
 	root.add_child(bg)
-	# ---- topo: patente atual ----
-	var hd := DZUI.panel(root, Vector2(14, 12), Vector2(vs.x - 28, 122), Color(0.05, 0.055, 0.07, 0.96), 4, Color(1, 1, 1, 0.1))
-	(hd.get_theme_stylebox("panel") as StyleBoxFlat).border_width_top = 3
-	(hd.get_theme_stylebox("panel") as StyleBoxFlat).border_color = RANKS.color(lv)
-	var big := _img(hd, lv, Vector2(14, 6), 110)
-	big.pivot_offset = Vector2(55, 55)
+	var cab := TEMA.cabecalho(root, "PATENTE", close)
+	cab.raiz.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var area := TEMA.area_util(root, 16.0)
+	var x0 := area.position.x
+	var w := area.size.x
+	var col_lv := RANKS.color(lv)
+	# ---- a patente atual: emblema grande, nome na cor dela, barra e o XP que falta ----
+	var hy := TEMA.ALT_CABECALHO + 10.0
+	var hd := TEMA.painel(root, Vector2(x0, hy), Vector2(w, 116), "destaque")
+	hd.add_theme_stylebox_override("panel", TEMA.caixa_painel("destaque", {"faixa": 4.0, "cor_faixa": col_lv,
+		"brilho_cor": Color(col_lv, 0.1)}))
+	var big := _img(hd, lv, Vector2(18, 6), 104)
+	big.pivot_offset = Vector2(52, 52)
 	big.scale = Vector2(0.6, 0.6)
 	create_tween().tween_property(big, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	DZUI.label(hd, "PATENTE", Vector2(136, 6), 15, GREY, false, true)
-	DZUI.label(hd, RANKS.title(lv).to_upper(), Vector2(136, 22), 38, RANKS.color(lv), true)
+	var tl := TEMA.rotulo(hd, "", "titulo_tela", col_lv.lightened(0.12))
+	tl.position = Vector2(142, 6)
+	tl.add_theme_font_size_override("font_size", 38)
+	tl.text = RANKS.title(lv).to_upper()
+	TEMA.caber(tl, w - 160)
 	var pr := RANKS.progress(P)
-	var bw := minf(460.0, vs.x - 28 - 136 - 90)
-	var bar := DZUI.panel(hd, Vector2(136, 100), Vector2(bw, 10), Color(1, 1, 1, 0.12), 5, Color(0, 0, 0, 0))
-	DZUI.panel(bar, Vector2.ZERO, Vector2(maxf(10.0, bw * float(pr[2])), 10), RANKS.color(lv), 5, Color(0, 0, 0, 0))
+	var bw := minf(520.0, w - 142 - 40)
 	var info := "PATENTE MÁXIMA" if lv >= RANKS.MAX else Game.t("%s / %s XP  ·  faltam %s para %s") % [_num(pr[0]), _num(pr[1]),
 		_num(int(pr[1]) - int(pr[0])), RANKS.title(lv + 1)]
-	var il := DZUI.label(hd, info, Vector2(136, 74), 16, Color.WHITE, false, true)
-	il.size = Vector2(bw + 200, 22)
-	var x := DZUI.panel(hd, Vector2(hd.size.x - 56, 12), Vector2(44, 44), Color(1, 1, 1, 0.08), 22, Color(1, 1, 1, 0.2))
-	DZUI.icon(x, "close", Vector2(11, 11), 22)
-	DZUI.hit(x, close, "fechar")
+	var il := TEMA.rotulo(hd, "", "corpo_medio", TEMA.TEXTO_2)
+	il.position = Vector2(142, 60)
+	il.size = Vector2(w - 160, 24)
+	il.text = info
+	TEMA.caber(il, w - 160)
+	var bar := Panel.new()
+	bar.position = Vector2(142, 92)
+	bar.size = Vector2(bw, 12)
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar.add_theme_stylebox_override("panel", TEMA.caixa_barra_fundo())
+	hd.add_child(bar)
+	var fill := Panel.new()
+	fill.size = Vector2(maxf(10.0, bw * float(pr[2])), 12)
+	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fill.add_theme_stylebox_override("panel", TEMA.caixa_barra_cheia(col_lv))
+	bar.add_child(fill)
 	# ---- lista: uma linha por patente ----
 	_clip = Control.new()
-	_clip.position = Vector2(14, 144)
-	_clip.size = Vector2(vs.x - 28, vs.y - 156)
+	_clip.position = Vector2(x0, hy + 116 + 10)
+	_clip.size = Vector2(w, vs.y - _clip.position.y - 10)
 	_clip.clip_contents = true
 	root.add_child(_clip)
 	_list = Control.new()
 	_clip.add_child(_list)
 	var rw := _clip.size.x
-	var cw := (rw - 170.0) / 5.0
-	var rh := 150.0
+	var lw := 178.0
+	var cw := (rw - lw) / 5.0
+	var rh := RH
 	for t in RANKS.TIERS.size():
-		var y := t * (rh + 8.0)
+		var y := t * (rh + RGAP)
 		var col: Color = RANKS.COLS[t]
 		var reached: bool = lv > t * 5
-		var row := DZUI.panel(_list, Vector2(0, y), Vector2(rw, rh), Color(0.05, 0.055, 0.07, 0.92), 4, Color(1, 1, 1, 0.07))
-		var side := ColorRect.new()
-		side.color = col if reached else Color(col, 0.35)
-		side.position = Vector2(0, 0)
-		side.size = Vector2(5, rh)
-		row.add_child(side)
-		var tn := DZUI.label(row, String(RANKS.TIERS[t]).to_upper(), Vector2(18, 40), 26, col if reached else GREY, true)
-		tn.size = Vector2(150, 34)
-		tn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		DZUI.label(row, "%d - %d" % [t * 5 + 1, t * 5 + 5], Vector2(18, 92), 14, GREY, false, true)
+		var row := TEMA.painel(_list, Vector2(0, y), Vector2(rw, rh), "normal")
+		row.add_theme_stylebox_override("panel", TEMA.caixa_painel("normal", {"faixa_lado": SIDE_LEFT, "faixa": 4.0,
+			"cor_faixa": col if reached else Color(col, 0.3), "sombra": 0.0}))
+		var tn := TEMA.rotulo(row, "", "titulo_secao", col.lightened(0.1) if reached else TEMA.TEXTO_3)
+		tn.add_theme_font_size_override("font_size", 26)
+		tn.position = Vector2(22, 28)
+		tn.size = Vector2(lw - 34, 64)
+		tn.autowrap_mode = TextServer.AUTOWRAP_WORD
+		tn.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		tn.text = String(RANKS.TIERS[t]).to_upper()
+		DZUI.cabe_bloco(tn, 64, 0.7)
+		_palavra_cabe(tn, 0.5)
+		var rl := TEMA.rotulo(row, "", "legenda", TEMA.TEXTO_2)
+		rl.position = Vector2(22, 94)
+		rl.text = "%d - %d" % [t * 5 + 1, t * 5 + 5]
+		# divisória entre o nome e as patentes
+		var dv := ColorRect.new()
+		dv.color = Color(TEMA.METAL, 0.22)
+		dv.position = Vector2(lw - 6, 16)
+		dv.size = Vector2(1, rh - 32)
+		dv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(dv)
 		for k in 5:
 			var n := t * 5 + k + 1
-			var cx := 160.0 + k * cw
+			var cx := lw + k * cw
 			if n == lv:
-				var hl := DZUI.panel(row, Vector2(cx + 2, 4), Vector2(cw - 4, rh - 8), Color(col, 0.14), 6, col)
-				(hl.get_theme_stylebox("panel") as StyleBoxFlat).set_border_width_all(2)
-			var s := minf(cw - 20, 104.0)
-			var im := _img(row, n, Vector2(cx + (cw - s) * 0.5, 6), s)
+				# a patente atual: o selecionado do jogo (borda verde e as cantoneiras respirando)
+				var hl := TEMA.painel(row, Vector2(cx + 4, 6), Vector2(cw - 8, rh - 12), "normal")
+				hl.add_theme_stylebox_override("panel", TEMA.caixa_card("selecionado", col, {"cantoneira": 0.0, "sombra": 0.0}))
+				TEMA.marca_selecao(hl, TEMA.VERDE_CLARO, true, 5.0, [12, 0, 12, 0])
+			var s := minf(cw - 24, 80.0)
+			var im := _img(row, n, Vector2(cx + (cw - s) * 0.5, 8), s)
 			if n > lv:
 				im.modulate = Color(0.45, 0.45, 0.5, 0.8)
-			var nl := DZUI.label(row, String(RANKS.ROMAN[k]), Vector2(cx, rh - 40), 17, Color.WHITE if n <= lv else GREY, false, true)
-			nl.size = Vector2(cw, 20)
+			var nl := TEMA.rotulo(row, "", "titulo_secao", TEMA.TEXTO if n <= lv else TEMA.TEXTO_2)
+			nl.add_theme_font_size_override("font_size", 20)
+			nl.position = Vector2(cx, 86)
+			nl.size = Vector2(cw, 26)
+			nl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 			nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			nl.text = String(RANKS.ROMAN[k])
 			var tot := 0
 			for j in range(1, n):
 				tot += RANKS.need(j)
-			var xl := DZUI.label(row, (Game.t("%s XP") % _num(tot)) if n > 1 else "INÍCIO", Vector2(cx, rh - 22), 13,
-				YEL if n == lv else GREY, false, true)
-			xl.size = Vector2(cw, 18)
+			var xl := TEMA.rotulo(row, "", "legenda", TEMA.VERDE_CLARO if n == lv else TEMA.TEXTO_2)
+			xl.position = Vector2(cx, 112)
+			xl.size = Vector2(cw, 20)
+			xl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 			xl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_list.size = Vector2(rw, RANKS.TIERS.size() * (rh + 8.0))
+			xl.text = (Game.t("%s XP") % _num(tot)) if n > 1 else "INÍCIO"
+			TEMA.caber(xl, cw - 8)
+	_list.size = Vector2(rw, RANKS.TIERS.size() * (rh + RGAP))
+	# degradê embaixo: mostra que a lista continua (não segura o toque)
+	var fade := TextureRect.new()
+	var gt := GradientTexture2D.new()
+	var gr := Gradient.new()
+	gr.set_color(0, Color(TEMA.GRAFITE, 0.0))
+	gr.set_color(1, Color(TEMA.GRAFITE, 0.92))
+	gt.gradient = gr
+	gt.fill_from = Vector2(0, 0)
+	gt.fill_to = Vector2(0, 1)
+	gt.width = 4
+	gt.height = 32
+	fade.texture = gt
+	fade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	fade.stretch_mode = TextureRect.STRETCH_SCALE
+	fade.position = Vector2(x0, vs.y - 10 - 30)
+	fade.size = Vector2(w, 30)
+	fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(fade)
 	# começa mostrando a linha da patente atual
-	_y = -clampf(RANKS.tier(lv) * (rh + 8.0) - 20.0, 0.0, maxf(0.0, _list.size.y - _clip.size.y))
+	_y = -clampf(RANKS.tier(lv) * (rh + RGAP) - 20.0, 0.0, maxf(0.0, _list.size.y - _clip.size.y))
 	_list.position.y = _y
-	root.modulate.a = 0.0
-	create_tween().tween_property(root, "modulate:a", 1.0, 0.15)
+	TEMA.entrar(self, Vector2(0, 12))
+
+## fundo neutro das telas de progressão: grafite com degradê e uma textura de chapa bem fraca
+## sem quebrar no meio da palavra (outras línguas): diminui a letra até a palavra mais comprida caber na largura
+static func _palavra_cabe(l: Label, minimo: float) -> void:
+	var f := l.get_theme_font("font")
+	var fs := l.get_theme_font_size("font_size")
+	var lim := maxi(13, int(round(fs * minimo)))
+	var t := l.atr(l.text) if l.can_auto_translate() else l.text
+	while fs > lim:
+		var w := 0.0
+		for p in t.split(" ", false):
+			w = maxf(w, f.get_string_size(p, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x)
+		if w <= l.size.x:
+			break
+		fs -= 1
+	l.add_theme_font_size_override("font_size", fs)
+
+static func _caixa_fundo() -> StyleBox:
+	return TEMA.caixa_painel("escuro", {"chanfros": [0, 0, 0, 0], "borda": 0.0, "cor_topo": Color("161b1e"),
+		"cor_base": Color("0b0d0f"), "hachura": 11.0, "hachura_larg": 1.0, "cor_hachura": Color(1, 1, 1, 0.016),
+		"brilho_cor": Color(0.43, 0.49, 0.25, 0.06), "brilho_alt": 0.55, "margens": [0, 0]})
 
 func _img(parent: Control, n: int, pos: Vector2, s: float) -> TextureRect:
 	var im := TextureRect.new()
@@ -147,6 +230,4 @@ func _fix() -> void:
 
 func close() -> void:
 	set_process_input(false)
-	var tw := create_tween()
-	tw.tween_property(root, "modulate:a", 0.0, 0.12)
-	tw.tween_callback(queue_free)
+	TEMA.sair(self, queue_free)

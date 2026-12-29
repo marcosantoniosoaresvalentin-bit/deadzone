@@ -12,6 +12,8 @@ signal fechou(trocou: bool)
 const CT := preload("res://scripts/cartoes.gd")
 const CN := preload("res://scripts/cartao_nome.gd")
 const Nuvem := preload("res://scripts/nuvem.gd")
+const TEMA = preload("res://scripts/ui_tema.gd")      # visual novo (janela do tema, âmbar na ação)
+const IU = preload("res://scripts/inv_ui.gd")         # botão grande (o mesmo do inventário)
 const RED := Color(0.86, 0.12, 0.12)
 const YEL := Color("ffc933")
 const W := 620.0
@@ -39,22 +41,14 @@ func _ready() -> void:
 	_vp = get_viewport_rect().size
 	var dim := ColorRect.new()
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	dim.color = Color(0, 0, 0, 0.55)
+	dim.color = TEMA.VEU
 	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(dim)
 	box = Panel.new()
 	box.size = Vector2(W, H)
 	_y0 = clampf(_vp.y * 0.12, 16.0, 96.0)
 	box.position = Vector2(roundf((_vp.x - W) * 0.5), _y0)
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.05, 0.055, 0.07, 0.98)
-	sb.border_color = RED
-	sb.set_border_width_all(2)
-	sb.border_width_top = 6
-	sb.set_corner_radius_all(8)
-	sb.shadow_color = Color(RED.r, RED.g, RED.b, 0.35)
-	sb.shadow_size = 24
-	box.add_theme_stylebox_override("panel", sb)
+	box.add_theme_stylebox_override("panel", TEMA.caixa_janela())      # a janela do tema
 	add_child(box)
 	# o cartão e o título; embaixo, o nome de agora
 	var ic := TextureRect.new()
@@ -66,12 +60,13 @@ func _ready() -> void:
 	ic.size = Vector2(140, 82)
 	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_child(ic)
-	var t := DZUI.label(box, "TROCAR NOME", Vector2(170, 12), 40, Color.WHITE, true)
+	var t := IU.rot(box, "TROCAR NOME", Vector2(170, 12), "titulo_tela", 38)
 	DZUI.cabe(t, W - 170 - 24)
-	var at := DZUI.label(box, "NOME ATUAL:", Vector2(172, 66), 17, Color(0.72, 0.75, 0.8), false, true)
+	var at := IU.rot(box, "NOME ATUAL:", Vector2(172, 67), "corpo_forte", 16, TEMA.TEXTO_2)
 	DZUI.cabe(at, 190)
 	var aw := minf(190.0, DZUI.largura(at))
-	var nm := DZUI.label(box, nome_atual(), Vector2(172 + aw + 10, 62), 22, YEL, false, true)
+	var nm := IU.rot(box, "", Vector2(172 + aw + 10, 62), "corpo_forte", 22, TEMA.AMBAR_CLARO)
+	nm.text = nome_atual()
 	nm.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED     # nome de jogador não se traduz
 	nm.clip_text = true
 	nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -85,7 +80,7 @@ func _ready() -> void:
 	campo.ed.placeholder_text = "Nome novo"
 	campo.mudou.connect(_dinamico)
 	campo.enviar.connect(_tocar_trocar)
-	_st = DZUI.label(box, "", Vector2(28, CAMPO_Y + 96), 17, Color(0.8, 0.82, 0.86))
+	_st = IU.rot(box, "", Vector2(28, CAMPO_Y + 96), "corpo_medio", 17, TEMA.TEXTO_2)
 	_st.size = Vector2(W - 56, 24)
 	_st.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var bw := (W - 56.0 - 16.0) * 0.5
@@ -103,26 +98,8 @@ static func nome_atual() -> String:
 	return String(Game.profile.get("name", ""))
 
 func _botao(pos: Vector2, size: Vector2, text: String, hot: bool, cb: Callable) -> Panel:
-	var b := Panel.new()
-	b.position = pos
-	b.size = size
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = RED if hot else Color(0.12, 0.13, 0.15, 0.95)
-	sb.skew = Vector2(0.22, 0)
-	sb.border_color = Color(1, 0.55, 0.5) if hot else Color(1, 1, 1, 0.3)
-	sb.border_width_top = 2
-	sb.border_width_bottom = 4
-	sb.shadow_color = Color(0.9, 0.1, 0.1, 0.4) if hot else Color(0, 0, 0, 0.3)
-	sb.shadow_size = 10
-	b.add_theme_stylebox_override("panel", sb)
-	box.add_child(b)
-	var l := DZUI.label(b, text, Vector2.ZERO, 32, Color.WHITE, true)
-	l.size = size
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	DZUI.cabe(l, size.x - 24.0)
-	DZUI.hit(b, cb, "toque")
-	return b
+	# TROCAR: âmbar (a ação); CANCELAR: grafite. O mesmo botão grande do inventário (Panel + DZUI.hit, som de toque)
+	return IU.botao_acao(box, pos, size, text, "principal" if hot else "secundario", cb, "toque", false)
 
 ## TROCAR acende quando o nome novo serve (livre, regras ok) e não é o de agora
 func _pode() -> bool:

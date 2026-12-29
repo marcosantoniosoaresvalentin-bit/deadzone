@@ -9,6 +9,9 @@ const Baixar = preload("res://scripts/baixar.gd")
 const RTS = preload("res://scripts/rank_temporada.gd")
 const BP = preload("res://scripts/battle_pass.gd")
 const ME = preload("res://scripts/mapa_escolha.gd")
+const TEMA = preload("res://scripts/ui_tema.gd")
+const SC = preload("res://scripts/sala_criar.gd")
+const CH := 14.0               # chanfro das fotos e cartões (o do TEMA)
 
 var done: Callable
 var tab := "br"
@@ -39,61 +42,70 @@ func _ready() -> void:
 	fill = Game.sel.fill
 	map_i = _map_index(String(Game.sel.get("map", "")))
 	root = ColorRect.new()
-	(root as ColorRect).color = Color(0.03, 0.05, 0.07, 1.0)     # opaco: os ícones do saguão não aparecem atrás das abas
+	(root as ColorRect).color = TEMA.GRAFITE     # opaco: os ícones do saguão não aparecem atrás das abas
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.theme = TEMA.tema()                     # o tema do jogo não atravessa a camada
 	add_child(root)
 	_paint()
+	TEMA.entrar(self)
 
 func _paint() -> void:
 	for c in root.get_children():
 		c.queue_free()
 	var vp := get_viewport().get_visible_rect().size
-	# topo
-	var back := DZUI.panel(root, Vector2(16, 12), Vector2(54, 48), Color(1, 1, 1, 0.08), 6)
-	DZUI.icon(back, "back", Vector2(13, 10), 28)
-	DZUI.hit(back, func(): queue_free(), "fechar")
-	var t1 := DZUI.label(root, "MODO DE", Vector2(84, 12), 34, Color.WHITE, true)
-	DZUI.label(root, "JOGO", Vector2(84 + maxf(132.0, DZUI.largura(t1) + 10.0), 12), 34, DZUI.YEL, true)
-	# abas
-	var x := 320.0
-	for t in TABS:
-		var b := Button.new()
-		b.text = t[1]
-		b.position = Vector2(x, 16)
-		b.size = Vector2(186, 44)
-		b.toggle_mode = true
-		b.button_pressed = t[0] == tab
-		b.focus_mode = Control.FOCUS_NONE
-		var key: String = t[0]
-		DZUI.com_som(b, "aba")
-		b.pressed.connect(func(): _set_tab(key))
-		root.add_child(b)
-		DZUI.cabe(b, b.size.x - 8)
-		if key in Game.MODOS_EM_BREVE:
-			_selo(b, Vector2((b.size.x - 92.0) * 0.5, b.size.y - 8.0), Vector2(92, 18), 11)   # embaixo da aba (em cima fica o FPS)
-		x += 194
+	SC.fundo(root, vp)
+	# topo: o cabeçalho do TEMA com voltar e "MODO DE JOGO" (a segunda palavra em verde)
+	var cab := TEMA.cabecalho(root, "MODO DE", func(): queue_free(), false, "fechar")
+	var tl: Label = cab.titulo
+	var jl := TEMA.rotulo(tl.get_parent(), "", "titulo_tela", TEMA.VERDE_CLARO)
+	jl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	jl.size_flags_vertical = Control.SIZE_FILL
+	jl.text = "JOGO"
+	# medidas: coluna dos modos à esquerda, o cartão do mapa no meio e o painel das opções à direita
+	var a := TEMA.area_util(root)
+	var top := TEMA.ALT_CABECALHO + 14.0
+	var bar_h := 76.0
+	var bar_y := vp.y - 16.0 - bar_h
+	var h := bar_y - 12.0 - top
+	var gap := 14.0
+	var col_w := clampf(roundf(a.size.x * 0.17), 200.0, 280.0)
+	var side_w := clampf(roundf(a.size.x * 0.215), 260.0, 330.0)
+	var cx := a.position.x + col_w + gap
+	var cw := a.size.x - col_w - side_w - gap * 2.0
+	var sx := cx + cw + gap
+	# os modos: cartões com a foto, o nome e o estado (escolhido / EM BREVE)
+	var nt := TABS.size()
+	var mh := floorf((h - 10.0 * (nt - 1)) / nt)
+	for i in nt:
+		_cartao_modo(Rect2(a.position.x, top + i * (mh + 10.0), col_w, mh), TABS[i])
 	var T := _tab()
-	# cartão do mapa: a foto com os cantos redondos e o degradê embaixo com o nome. Battle Royale (mais de um mapa):
-	# tamanho, jogadores e lugares principais, e TROCAR MAPA (ou tocar na foto) abre a escolha em cartões grandes
+	# cartão do mapa: a foto chanfrada com o degradê embaixo e o nome. Battle Royale (mais de um mapa): tamanho,
+	# jogadores e lugares principais, e TROCAR MAPA (ou tocar na foto) abre a escolha em cartões grandes
 	var m: Array = T[2][clampi(map_i, 0, T[2].size() - 1)]
 	var breve := tab in Game.MODOS_EM_BREVE       # modo ainda não lançado: só o cartão, com o selo EM BREVE
 	var multi: bool = tab == "br" and T[2].size() > 1 and not breve
 	var card := Control.new()
-	card.position = Vector2(24, 80)
-	card.size = Vector2(vp.x - 330, vp.y - 190)
+	card.position = Vector2(cx, top)
+	card.size = Vector2(cw, h)
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(card)
 	var W := card.size.x
 	var H := card.size.y
-	var foto := ME.foto_mapa(card, ME.textura(String(m[3])), Rect2(Vector2.ZERO, card.size), 12.0, 15, 0.4 if multi else 0.62)
+	var foto := ME.foto_mapa(card, ME.textura(String(m[3])), Rect2(Vector2.ZERO, card.size), CH, 5, 0.4 if multi else 0.62)
 	if multi:
 		DZUI.hit(card, _abre_mapas, "abrir")
 	# mapa que não vem no APK e ainda não foi baixado: escurecido com a nuvem no meio (tocar baixa; um mapa por vez)
 	var mid := Baixar.mapa_de(tab, String(m[0])) if tab != "tr" and not breve else ""
 	if mid != "":
-		ME.nuvem_redonda(card, Rect2(Vector2.ZERO, card.size), [mid], 12.0, 15, 130.0)
+		ME.nuvem_redonda(card, Rect2(Vector2.ZERO, card.size), [mid], CH, 5, 130.0)
 	if breve:
-		DZUI.panel(card, Vector2.ZERO, card.size, Color(0, 0, 0, 0.5), 12, Color(0, 0, 0, 0)).mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var veu := Panel.new()
+		veu.size = card.size
+		veu.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		veu.add_theme_stylebox_override("panel", TEMA.caixa_painel("escuro", {"cor_topo": Color(0, 0, 0, 0.55),
+			"cor_base": Color(0, 0, 0, 0.62), "borda": 0.0, "chanfros": [CH, 0, CH, 0], "hachura": 9.0,
+			"cor_hachura": Color(1, 1, 1, 0.025)}))
+		card.add_child(veu)
 		_selo(card, Vector2(W * 0.5 - 180, (H - 92) * 0.5 - 44), Vector2(360, 88), 54)
 	var cap := Control.new()
 	cap.size = card.size
@@ -103,21 +115,26 @@ func _paint() -> void:
 		# nome (e NOVO), tamanho e jogadores, lugares principais; TROCAR MAPA embaixo à direita
 		var inf := ME.info(String(m[0]))
 		var bt := _botao_trocar(card, T[2])
-		var nl := DZUI.label(cap, m[0], Vector2(24, H - 166), 48, Color.WHITE, true)
+		var nl := TEMA.rotulo(cap, "", "titulo_tela", Color.WHITE)
+		nl.add_theme_font_size_override("font_size", 48)
+		nl.position = Vector2(26, H - 168)
+		nl.text = m[0]
 		ME.sombra(nl)
 		DZUI.cabe(nl, W * 0.62)
 		if bool(inf.get("novo", false)):
-			ME.selo_novo(cap, Vector2(24 + minf(DZUI.largura(nl), W * 0.62) + 16, H - 150), 18)
-		var cx := 24.0
-		cx += ME.chip(cap, Vector2(cx, H - 96), "map", String(m[1])).size.x + 8.0
+			ME.selo_novo(cap, Vector2(26 + minf(DZUI.largura(nl), W * 0.62) + 16, H - 152), 18)
+		var px := 26.0
+		px += ME.chip(cap, Vector2(px, H - 98), "map", String(m[1])).size.x + 8.0
 		if inf.has("jog"):
-			ME.chip(cap, Vector2(cx, H - 96), "team", "%d JOGADORES" % int(inf.jog))
+			ME.chip(cap, Vector2(px, H - 98), "team", "%d JOGADORES" % int(inf.jog))
 		# lugares principais: os que couberem do lado do botão, com a letra do tamanho normal
 		var lg: Array = inf.get("lugares", [])
 		if not lg.is_empty():
-			DZUI.icon(cap, "pin", Vector2(24, H - 47), 18, DZUI.YEL)
-			var pl := DZUI.label(cap, "", Vector2(48, H - 50), 16, Color(0.88, 0.9, 0.93))
-			var lw := bt.position.x - 48.0 - 20.0
+			DZUI.icon(cap, "pin", Vector2(26, H - 48), 18, TEMA.VERDE_CLARO)
+			var pl := TEMA.rotulo(cap, "", "corpo_medio", Color("dfe3de"))
+			pl.add_theme_font_size_override("font_size", 17)
+			pl.position = Vector2(50, H - 51)
+			var lw := bt.position.x - 50.0 - 20.0
 			for k in range(lg.size(), 0, -1):
 				pl.text = " · ".join(PackedStringArray(lg.slice(0, k)))
 				if DZUI.largura(pl) <= lw:
@@ -125,15 +142,15 @@ func _paint() -> void:
 			ME.sombra(pl, 0.6)
 			DZUI.cabe(pl, lw)
 	else:
-		var nl2 := DZUI.label(cap, m[0], Vector2(22, H - 100), 38, Color.WHITE, true)
+		# um mapa só: o nome e o tamanho (a descrição do modo fica no painel da direita)
+		var nl2 := TEMA.rotulo(cap, "", "titulo_tela", Color.WHITE)
+		nl2.add_theme_font_size_override("font_size", 44)
+		nl2.position = Vector2(26, H - 112)
+		nl2.text = m[0]
 		ME.sombra(nl2)
-		DZUI.cabe(nl2, W - 44)
-		var dl := DZUI.label(cap, m[1] + " · " + m[2], Vector2(24, H - 44), 16, Color(0.88, 0.9, 0.95))
-		ME.sombra(dl, 0.6)
-		DZUI.cabe(dl, W - 48)
-	var borda := DZUI.panel(card, Vector2.ZERO, card.size, Color(0, 0, 0, 0), 12, Color(1, 1, 1, 0.16))
-	borda.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	(borda.get_theme_stylebox("panel") as StyleBoxFlat).draw_center = false
+		DZUI.cabe(nl2, W - 52)
+		ME.chip(cap, Vector2(26, H - 54), "map", String(m[1]))
+	ME.moldura(card, card.size, false, CH)
 	# acabou de trocar de mapa: a foto nova aparece aproximando de leve e o nome entra da esquerda
 	if _anim_mapa:
 		_anim_mapa = false
@@ -150,132 +167,289 @@ func _paint() -> void:
 		tw.tween_property(cap, "modulate:a", 1.0, 0.3).set_delay(0.1)
 		ME.brilhar(foto, 0.25, 0.7)
 	# lateral: Ranqueada / Normal (só Battle Royale)
-	var side := DZUI.panel(root, Vector2(vp.x - 290, 80), Vector2(266, vp.y - 190), Color(0.06, 0.09, 0.12, 0.9), 10)
+	var side := TEMA.painel(root, Vector2(sx, top), Vector2(side_w, h), "normal")
+	var sw := side_w - 36.0
 	if tab == "br":
 		# Ranqueada: na 1ª temporada do jogador só abre no nível do Passe (rank_temporada.gd); fechada fica com cadeado
 		var pode := RTS.pode_ranqueada()
 		if not pode:
 			ranked = false
-		DZUI.label(side, "TIPO DE PARTIDA", Vector2(18, 14), 18, Color(0.8, 0.85, 0.9), false, true)
+		SC.titulo_secao(side, "trophy", "TIPO DE PARTIDA", Vector2(18, 18), sw)
 		for i in 2:
-			var rb := Button.new()
-			rb.text = ["Ranqueada", "Normal"][i]
-			rb.toggle_mode = true
-			rb.button_pressed = ranked == (i == 0)
-			rb.position = Vector2(16, 48 + i * 58)
-			rb.size = Vector2(234, 50)
-			rb.focus_mode = Control.FOCUS_NONE
 			var v := i == 0
-			DZUI.com_som(rb, "toque")
+			var rb := _opcao(side, Vector2(18, 60 + i * 64), Vector2(sw, 56), ["Ranqueada", "Normal"][i], ["medal", "target"][i],
+				ranked == v)
 			rb.pressed.connect(func(): ranked = v; _paint())
-			side.add_child(rb)
 			if i == 0 and not pode:
 				rb.disabled = true
-				DZUI.icon(rb, "lock", Vector2(14, 12), 26, Color(1, 1, 1, 0.75))
+				rb.icon = TEMA.icone_tex("lock")
 		if pode:
-			DZUI.cabe(DZUI.label(side, "Ranqueada vale pontos de patente.\nNormal não mexe na patente.", Vector2(18, 170), 14, Color(0.7, 0.75, 0.8)), 236)
+			var dl := TEMA.rotulo(side, "", "legenda", TEMA.TEXTO_2)
+			dl.position = Vector2(18, 196)
+			dl.size = Vector2(sw, 48)
+			dl.text = "Ranqueada vale pontos de patente.\nNormal não mexe na patente."
+			DZUI.cabe(dl, sw)
 		else:
 			_cadeado(side)
 	elif T[2].size() > 1:
 		# mais de um mapa na aba (Treinamento): escolhe aqui
-		DZUI.label(side, "MAPA", Vector2(18, 14), 18, Color(0.8, 0.85, 0.9), false, true)
-		for i in T[2].size():
-			var mb := Button.new()
-			mb.text = T[2][i][0]
-			mb.toggle_mode = true
-			mb.button_pressed = i == map_i
-			mb.position = Vector2(16, 48 + i * 58)
-			mb.size = Vector2(234, 50)
-			mb.focus_mode = Control.FOCUS_NONE
+		SC.titulo_secao(side, "map", "MAPA", Vector2(18, 18), sw)
+		var n: int = T[2].size()
+		var oh := clampf((h - 60.0 - 18.0 - 12.0 * (n - 1)) / n, 56.0, 170.0)
+		for i in n:
 			var v: int = i
-			DZUI.com_som(mb, "toque")
+			var mb := _opcao_mapa(side, Vector2(18, 60 + i * (oh + 12.0)), Vector2(sw, oh), T[2][i], i == map_i)
 			mb.pressed.connect(func(): map_i = v; _paint())
-			side.add_child(mb)
+		# (o que tem no mapa escolhido vai na barra de baixo, que no Treinamento não tem equipe para escolher)
 	else:
-		DZUI.label(side, T[1], Vector2(18, 14), 22, Color.WHITE, true)
+		# o nome do modo e o que ele tem (a descrição traduzida inteira, um pedaço por linha)
+		SC.titulo_secao(side, "map", T[1], Vector2(18, 18), sw)
+		_descricao(side, String(m[2]), 62.0, sw, h - (110.0 if tab == "sq" and not breve else 0.0))     # (o resumo embaixo)
+	# embaixo do painel, logo acima do CONFIRMAR: o que vai ser confirmado (mapa, equipe e o tipo de partida)
+	if not breve and (tab == "br" or tab == "sq"):
+		var linhas: Array = [["map", String(m[0])]]
+		for o in T[3]:
+			if String(o[0]) == team:
+				linhas.append(["team", String(o[1])])
+		if tab == "br":
+			linhas.append(["medal" if ranked else "target", "Ranqueada" if ranked else "Normal"])
+		var ry := h - 18.0 - linhas.size() * 34.0
+		var dv := ColorRect.new()
+		dv.color = Color(TEMA.METAL, 0.22)
+		dv.position = Vector2(18, ry - 12.0)
+		dv.size = Vector2(sw, 1)
+		dv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		side.add_child(dv)
+		for i in linhas.size():
+			DZUI.icon(side, String(linhas[i][0]), Vector2(18, ry + i * 34.0 + 5.0), 20, TEMA.VERDE_CLARO)
+			var rl := TEMA.rotulo(side, "", "corpo_forte", TEMA.TEXTO)
+			rl.add_theme_font_size_override("font_size", 17)
+			rl.position = Vector2(48, ry + i * 34.0)
+			rl.size = Vector2(sw - 30.0, 30)
+			rl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			rl.text = String(linhas[i][1])
+			DZUI.cabe(rl, sw - 30.0)
 	# barra de baixo: equipe, completar, confirmar
-	var bar := DZUI.panel(root, Vector2(24, vp.y - 96), Vector2(vp.x - 48, 80), Color(0.06, 0.09, 0.12, 0.92), 10)
-	var bx := 16.0
+	var bar := TEMA.painel(root, Vector2(a.position.x, bar_y), Vector2(sx - gap - a.position.x, bar_h), "elevado")
+	var bx := 14.0
 	for o in ([] if breve else T[3]):
-		var tb := Button.new()
-		tb.text = o[1]
-		tb.toggle_mode = true
-		tb.button_pressed = team == o[0]
-		tb.position = Vector2(bx, 15)
-		tb.size = Vector2(112, 50)
-		tb.focus_mode = Control.FOCUS_NONE
 		var k: String = o[0]
-		DZUI.com_som(tb, "toque")
+		var tb := TEMA.aba(bar, String(o[1]), Callable(), "", false, "toque")
 		tb.pressed.connect(func(): team = k; _paint())
-		bar.add_child(tb)
-		bx += 120
+		TEMA.marcar_aba(tb, team == k)
+		tb.position = Vector2(bx, (bar_h - 52) * 0.5)
+		tb.size = Vector2(128, 52)
+		DZUI.cabe(tb, 128 - 12)
+		bx += 134
+	if breve:
+		# modo que ainda não abriu: os tamanhos de equipe que ele vai ter, só para ver (não são botões)
+		DZUI.icon(bar, "lock", Vector2(bx + 4, (bar_h - 26) * 0.5), 26, TEMA.TEXTO_3)
+		bx += 42.0
+		for o in T[3]:
+			var tg := ME.chip(bar, Vector2(bx, (bar_h - 40) * 0.5), "team", String(o[1]), 18, 40.0)
+			tg.modulate = Color(1, 1, 1, 0.75)
+			bx += tg.size.x + 8.0
+	elif T[3].is_empty():
+		# sem equipe para escolher (Treinamento): o que tem no mapa escolhido
+		DZUI.icon(bar, "map", Vector2(22, (bar_h - 28) * 0.5), 28, TEMA.VERDE_CLARO)
+		var dl2 := TEMA.rotulo(bar, "", "corpo_medio", TEMA.TEXTO)
+		dl2.position = Vector2(62, 0)
+		dl2.size = Vector2(bar.size.x - 62 - 20, bar_h)
+		dl2.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		dl2.text = m[2]
+		DZUI.cabe(dl2, bar.size.x - 82)
+	var ok := TEMA.botao(root, "CONFIRMAR", Callable(), "principal", "check", "confirmar")
+	ok.size = Vector2(side_w, bar_h)
+	ok.position = Vector2(sx, bar_y)
 	# Contra Squad sempre completa as duas equipes (3 x 3 no Trio, 4 x 4 no Squad): sem a opção de completar
 	if tab != "tr" and tab != "sq" and not breve:
-		var fb := CheckButton.new()
-		fb.text = "Completar equipe"
-		fb.button_pressed = fill
-		fb.position = Vector2(bx + 10, 18)
-		DZUI.com_som(fb, "toque")
+		var fb := _chave(bar, Vector2(bx + 10, (bar_h - 52) * 0.5), "Completar equipe", fill, bar.size.x - bx - 34.0)
 		fb.toggled.connect(func(v): fill = v)
-		bar.add_child(fb)
-		DZUI.cabe(fb, bar.size.x - 240 - fb.position.x)
-	var ok := Button.new()
-	ok.text = "CONFIRMAR"
-	ok.position = Vector2(bar.size.x - 230, 12)
-	ok.size = Vector2(214, 56)
-	ok.add_theme_font_override("font", Game.font_title)
-	ok.add_theme_font_size_override("font_size", 28)
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color("ffc21a")
-	sb.set_corner_radius_all(6)
-	ok.add_theme_stylebox_override("normal", sb)
-	ok.add_theme_stylebox_override("hover", sb)
-	ok.add_theme_stylebox_override("pressed", sb)
-	ok.add_theme_color_override("font_color", Color("1a1405"))
-	ok.add_theme_color_override("font_hover_color", Color("1a1405"))
 	if breve:
 		ok.text = "EM BREVE"
+		ok.icon = null
 		ok.disabled = true
-		sb.bg_color = Color(0.3, 0.32, 0.35)
-		ok.add_theme_stylebox_override("disabled", sb)
-		ok.add_theme_color_override("font_disabled_color", Color(0.86, 0.88, 0.9))
-		bar.add_child(ok)
-		DZUI.cabe(ok, ok.size.x - 12)
+		ME.cabe_botao(ok, side_w - 6)
+		ok.size = Vector2(side_w, bar_h)          # (a letra menor deixa o botão voltar ao tamanho da coluna)
 		return
-	DZUI.com_som(ok, "confirmar")
+	ME.cabe_botao(ok, side_w - 6)
+	ok.size = Vector2(side_w, bar_h)
 	ok.pressed.connect(_confirm)
-	bar.add_child(ok)
+	TEMA.brilho_corrida(ok)
+
+## cartão de um modo na coluna da esquerda: a foto do primeiro mapa, o nome e o estado (o escolhido tem a borda
+## verde-oliva clara, a marca do lado esquerdo e o brilho em volta; EM BREVE no canto). Tocar troca de aba
+func _cartao_modo(r: Rect2, t: Array) -> Button:
+	var k: String = t[0]
+	var on: bool = k == tab
+	var b := Button.new()
+	b.focus_mode = Control.FOCUS_NONE
+	b.flat = true
+	var e := StyleBoxEmpty.new()
+	for st in ["normal", "hover", "pressed", "hover_pressed", "focus", "disabled"]:
+		b.add_theme_stylebox_override(st, e)
+	b.position = r.position
+	b.size = r.size
+	root.add_child(b)
+	if on:
+		ME.halo(b, r.size, 12.0)
+	var foto := ME.foto_mapa(b, ME.textura(String(t[2][0][3])), Rect2(Vector2.ZERO, r.size), 12.0, 5, 0.28, 0.92)
+	foto.modulate = Color.WHITE if on else Color(0.58, 0.6, 0.62)
+	var nl := TEMA.rotulo(b, "", "titulo_secao", TEMA.TEXTO if on else Color("c9cec8"))
+	nl.position = Vector2(18, r.size.y - 44)
+	nl.size = Vector2(r.size.x - 30, 36)
+	nl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	nl.text = String(t[1])
+	ME.sombra(nl, 0.8)
+	DZUI.cabe(nl, r.size.x - 30)
+	if k in Game.MODOS_EM_BREVE:
+		_selo(b, Vector2(r.size.x - 12 - 104, 10), Vector2(104, 26), 14)
+	ME.moldura(b, r.size, on, 12.0)
+	if on:
+		TEMA.marca_selecao(b, TEMA.VERDE_CLARO, true, 5.0, [12, 0, 12, 0])
+	DZUI.com_som(b, "aba")
+	b.pressed.connect(func(): _set_tab(k))
+	TEMA.animar_toque(b)
+	return b
+
+## opção do painel da direita (Ranqueada / Normal, os mapas do Treinamento): item de lista do TEMA, marcado em verde
+func _opcao(pai: Control, pos: Vector2, tam: Vector2, texto: String, icone: String, marcado: bool) -> Button:
+	var b := TEMA.aba(pai, texto, Callable(), icone, true, "toque")
+	TEMA.marcar_aba(b, marcado)
+	b.position = pos
+	b.size = tam
+	ME.cabe_botao(b, tam.x - 8)
+	return b
+
+## mapa do Treinamento no painel da direita: cartão com a foto do mapa e o nome (como os cartões dos modos, menor);
+## o escolhido fica aceso com a moldura verde
+func _opcao_mapa(pai: Control, pos: Vector2, tam: Vector2, mp: Array, marcado: bool) -> Button:
+	var b := Button.new()
+	b.focus_mode = Control.FOCUS_NONE
+	b.flat = true
+	var e := StyleBoxEmpty.new()
+	for st in ["normal", "hover", "pressed", "hover_pressed", "focus", "disabled"]:
+		b.add_theme_stylebox_override(st, e)
+	b.position = pos
+	b.size = tam
+	pai.add_child(b)
+	var foto := ME.foto_mapa(b, ME.textura(String(mp[3])), Rect2(Vector2.ZERO, tam), 10.0, 5, 0.3, 0.92)
+	foto.modulate = Color.WHITE if marcado else Color(0.55, 0.57, 0.59)
+	var nl := TEMA.rotulo(b, "", "titulo_secao", TEMA.TEXTO if marcado else Color("c9cec8"))
+	nl.add_theme_font_size_override("font_size", 24)
+	nl.position = Vector2(40, tam.y - 40)
+	nl.size = Vector2(tam.x - 52, 32)
+	nl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	nl.text = String(mp[0])
+	ME.sombra(nl, 0.8)
+	DZUI.cabe(nl, tam.x - 52)
+	DZUI.icon(b, "pin", Vector2(14, tam.y - 36), 22, TEMA.VERDE_CLARO if marcado else Color("c9cec8"))
+	ME.moldura(b, tam, marcado, 10.0)
+	DZUI.com_som(b, "toque")
+	TEMA.animar_toque(b)
+	return b
+
+## a descrição do mapa (chave traduzida inteira) partida nos " · ", um pedaço por linha com a setinha verde
+func _descricao(side: Control, txt: String, y0: float, sw: float, h: float) -> void:
+	var y := y0
+	for parte in Game.t(txt).split(" · ", false):
+		DZUI.icon(side, "next", Vector2(16, y + 2), 18, TEMA.VERDE_CLARO)
+		var pl2 := TEMA.rotulo(side, "", "corpo", TEMA.TEXTO_2)
+		pl2.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED     # já traduzido
+		pl2.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		pl2.position = Vector2(42, y)
+		pl2.size = Vector2(sw - 24.0, 0)
+		pl2.text = String(parte).strip_edges()
+		var ph := pl2.get_minimum_size().y
+		pl2.size.y = ph
+		y += ph + 12.0
+		if y > h - 40.0:
+			break
+
+## chave liga/desliga (Completar equipe): botão do TEMA com o texto e a chavinha desenhada à direita
+func _chave(pai: Control, pos: Vector2, texto: String, ligado: bool, larg_max: float) -> Button:
+	var b := Button.new()
+	b.text = ""
+	b.toggle_mode = true
+	b.button_pressed = ligado
+	b.focus_mode = Control.FOCUS_NONE
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	TEMA.aplicar_nivel(b, "corpo_forte")
+	var off := TEMA.caixa_botao("secundario", "normal", {"content_margin_right": 74.0, "riscos": 0})
+	var on := TEMA.caixa_botao("secundario", "normal", {"content_margin_right": 74.0, "riscos": 0,
+		"cor_borda": Color(TEMA.VERDE_CLARO, 0.7), "cor_borda_base": Color(TEMA.VERDE_CLARO, 0.25),
+		"brilho_cor": Color(TEMA.VERDE_CLARO, 0.1), "brilho_alt": 0.5})
+	for st in ["normal", "hover", "disabled"]:
+		b.add_theme_stylebox_override(st, off)
+	for st in ["pressed", "hover_pressed"]:
+		b.add_theme_stylebox_override(st, on)
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	for st in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
+		b.add_theme_color_override(st, TEMA.TEXTO)
+	pai.add_child(b)
+	b.position = pos
+	b.text = texto
+	var w := clampf(DZUI.largura(b) + 8.0, 200.0, maxf(200.0, larg_max))
+	b.size = Vector2(w, 52)
+	DZUI.cabe(b, w - 8.0)
+	var sw := Control.new()
+	sw.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sw.position = Vector2(w - 64, 13)
+	sw.size = Vector2(48, 26)
+	b.add_child(sw)
+	var trilho_off := TEMA.caixa({"cor_topo": Color(TEMA.GRAFITE, 0.95), "cor_base": Color(TEMA.GRAFITE_2, 0.95),
+		"borda": 1.0, "cor_borda": Color(TEMA.METAL, 0.4), "cor_borda_base": Color(TEMA.METAL, 0.15), "filete": 0.0,
+		"chanfros": [5, 0, 5, 0]})
+	var trilho_on := TEMA.caixa({"cor_topo": Color("5b6e3b"), "cor_base": Color("3c4b25"), "borda": 1.0,
+		"cor_borda": Color(TEMA.VERDE_CLARO, 0.8), "cor_borda_base": Color(TEMA.VERDE_CLARO, 0.35), "filete": 0.0,
+		"chanfros": [5, 0, 5, 0]})
+	sw.draw.connect(func():
+		var lig := b.button_pressed
+		sw.draw_style_box(trilho_on if lig else trilho_off, Rect2(Vector2.ZERO, sw.size))
+		var kx := sw.size.x - 23.0 if lig else 3.0
+		var pts := PackedVector2Array([Vector2(kx + 4, 3), Vector2(kx + 20, 3), Vector2(kx + 20, 19), Vector2(kx + 16, 23),
+			Vector2(kx, 23), Vector2(kx, 7)])
+		sw.draw_colored_polygon(pts, TEMA.TEXTO if lig else TEMA.METAL))
+	b.toggled.connect(func(_v: bool): sw.queue_redraw())
+	DZUI.com_som(b, "toque")
+	TEMA.animar_toque(b)
+	return b
 
 ## botão TROCAR MAPA (embaixo à direita do cartão do mapa): ícone, texto e a foto pequena de cada um dos outros
 ## mapas (com o selo NOVO no canto se algum deles for novo). Apertar afunda um pouco; solto abre a escolha do mapa.
 func _botao_trocar(card: Control, ms: Array) -> Control:
 	var h := 64.0
-	var p := DZUI.panel(card, Vector2.ZERO, Vector2(10, h), Color(0.02, 0.03, 0.045, 0.8), 10, DZUI.YEL)
-	(p.get_theme_stylebox("panel") as StyleBoxFlat).set_border_width_all(2)
-	DZUI.icon(p, "swap", Vector2(14, (h - 30) * 0.5), 30, DZUI.YEL)
-	var l := DZUI.label(p, "TROCAR MAPA", Vector2(54, 0), 27, Color.WHITE, true)
+	var p := Panel.new()
+	p.size = Vector2(10, h)
+	card.add_child(p)
+	DZUI.icon(p, "swap", Vector2(16, (h - 30) * 0.5), 30, TEMA.VERDE_CLARO)
+	var l := TEMA.rotulo(p, "", "botao", TEMA.TEXTO)
+	l.add_theme_font_size_override("font_size", 24)
+	l.position = Vector2(56, 0)
+	l.text = "TROCAR MAPA"
 	var lw := minf(DZUI.largura(l), 230.0)
 	l.size = Vector2(lw + 4, h)
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	DZUI.cabe(l, lw + 2)
-	var x := 54.0 + lw + 14.0
+	var x := 56.0 + lw + 14.0
 	var novo := false
 	for i in ms.size():
 		if i == map_i:
 			continue
-		var r := Rect2(x, 10, 64, h - 20)
-		ME.foto_mapa(p, ME.textura(String(ms[i][3])), r, 6.0)
-		var bd := DZUI.panel(p, r.position, r.size, Color(0, 0, 0, 0), 6, Color(1, 1, 1, 0.55))
+		var r := Rect2(x, 10, 66, h - 20)
+		ME.foto_mapa(p, ME.textura(String(ms[i][3])), r, 6.0, 5)
+		var bd := Panel.new()
+		bd.position = r.position
+		bd.size = r.size
 		bd.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		(bd.get_theme_stylebox("panel") as StyleBoxFlat).draw_center = false
+		bd.add_theme_stylebox_override("panel", ME.caixa_moldura(false, 6.0))
+		p.add_child(bd)
 		novo = novo or bool(ME.info(String(ms[i][0])).get("novo", false))
-		x += 70.0
+		x += 72.0
 	p.size.x = x + 8.0
 	p.position = Vector2(card.size.x - 22.0 - p.size.x, card.size.y - 22.0 - h)
-	p.pivot_offset = p.size * 0.5
 	var hb := DZUI.hit(p, _abre_mapas, "abrir")
-	hb.button_down.connect(func(): p.create_tween().tween_property(p, "scale", Vector2.ONE * 0.95, 0.06))
-	hb.button_up.connect(func(): p.create_tween().tween_property(p, "scale", Vector2.ONE, 0.1))
+	TEMA.estados_hit(hb, p, TEMA.caixa_botao("secundario", "normal"), TEMA.caixa_botao("secundario", "pressed"))
 	if novo:
 		var s := ME.selo_novo(p, Vector2.ZERO, 13)
 		s.position = Vector2(p.size.x - s.size.x + 10.0, -s.size.y * 0.5 - 2.0)
@@ -304,18 +478,28 @@ func _cadeado(side: Control) -> void:
 	var need := int(f[1])
 	var li: Array = BP.level_info()
 	var fr := clampf((float(lv - 1) + float(li[1]) / maxf(1.0, float(li[2]))) / float(maxi(1, need - 1)), 0.0, 1.0)
-	var c := DZUI.panel(side, Vector2(16, 170), Vector2(234, 214), Color(0, 0, 0, 0.35), 8, Color(DZUI.YEL.r, DZUI.YEL.g, DZUI.YEL.b, 0.55))
-	DZUI.icon(c, "lock", Vector2(12, 12), 26, DZUI.YEL)
-	DZUI.label(c, "BLOQUEADA", Vector2(46, 13), 18, DZUI.YEL, false, true)
-	var t := DZUI.label(c, "", Vector2(12, 48), 14, Color(0.85, 0.88, 0.92))
+	var cw := side.size.x - 36.0
+	var c := TEMA.painel(side, Vector2(18, 196), Vector2(cw, 220), "escuro")
+	c.add_theme_stylebox_override("panel", TEMA.caixa_painel("escuro", {"hachura": 8.0, "cor_hachura": Color(1, 1, 1, 0.025),
+		"faixa_lado": SIDE_LEFT, "faixa": 3.0, "cor_faixa": Color(TEMA.METAL_CLARO, 0.6)}))
+	DZUI.icon(c, "lock", Vector2(14, 12), 26, TEMA.METAL_CLARO)
+	var bl := TEMA.rotulo(c, "", "botao", TEMA.TEXTO)
+	bl.position = Vector2(48, 10)
+	bl.text = "BLOQUEADA"
+	DZUI.cabe(bl, cw - 60.0)
+	var t := TEMA.rotulo(c, "", "legenda", TEMA.TEXTO_2)
+	t.position = Vector2(14, 48)
 	t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART      # (texto depois do tamanho, senão a largura não quebra)
-	t.size = Vector2(210, 100)
+	t.size = Vector2(cw - 28.0, 104)
 	t.text = Game.t("Na sua primeira temporada, a Ranqueada abre no nível %d do Passe. O XP do Passe vem das partidas do Clássico.") % need
-	DZUI.cabe_bloco(t, 106)
-	var bg := DZUI.panel(c, Vector2(12, 160), Vector2(210, 10), Color(1, 1, 1, 0.12), 5, Color(0, 0, 0, 0))
-	if fr > 0.0:
-		DZUI.panel(bg, Vector2.ZERO, Vector2(maxf(10.0, 210.0 * fr), 10), DZUI.YEL, 5, Color(0, 0, 0, 0))
-	DZUI.label(c, Game.t("NÍVEL %d / %d") % [mini(lv, need), need], Vector2(12, 178), 16, Color.WHITE, false, true)
+	DZUI.cabe_bloco(t, 104)
+	var pb := TEMA.barra(c, fr, 1.0, TEMA.VERDE_CLARO, 10.0)
+	pb.position = Vector2(14, 164)
+	pb.size = Vector2(cw - 28.0, 10)
+	var nv := TEMA.rotulo(c, "", "corpo_forte", TEMA.TEXTO)
+	nv.add_theme_font_size_override("font_size", 16)
+	nv.position = Vector2(14, 182)
+	nv.text = Game.t("NÍVEL %d / %d") % [mini(lv, need), need]
 
 func _tab() -> Array:
 	for t in TABS:
@@ -344,14 +528,25 @@ func _set_tab(k: String) -> void:
 		team = T[3][T[3].size() - 1][0]
 	_paint()
 
-## selo amarelo "EM BREVE" (na aba e no meio da foto do modo que ainda não abre)
+## selo "EM BREVE" (no cartão do modo e no meio da foto do modo que ainda não abre): placa grafite com borda
+## metálica e hachura (estado, não ação: sem âmbar)
 func _selo(pai: Control, pos: Vector2, tam: Vector2, fs: int) -> void:
-	var p := DZUI.panel(pai, pos, tam, DZUI.YEL, 6, Color(0, 0, 0, 0))
+	var p := Panel.new()
+	p.position = pos
+	p.size = tam
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var l := DZUI.label(p, "EM BREVE", Vector2.ZERO, fs, Color("1a1405"), true)
+	var ch := 12.0 if tam.y > 40.0 else 6.0
+	p.add_theme_stylebox_override("panel", TEMA.caixa_tag(TEMA.GRAFITE_2, {"cor_topo": Color(TEMA.GRAFITE_2, 0.94),
+		"cor_base": Color(TEMA.GRAFITE, 0.94), "borda": 1.5 if tam.y > 40.0 else 1.0, "cor_borda": Color(TEMA.METAL_CLARO, 0.7),
+		"cor_borda_base": Color(TEMA.METAL, 0.3), "chanfros": [ch, 0, ch, 0], "sombra": 8.0, "cor_sombra": Color(0, 0, 0, 0.45),
+		"hachura": 7.0, "cor_hachura": Color(1, 1, 1, 0.03)}))
+	pai.add_child(p)
+	var l := TEMA.rotulo(p, "", "botao", TEMA.TEXTO)
+	l.add_theme_font_size_override("font_size", fs)
 	l.size = tam
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.text = "EM BREVE"
 	DZUI.cabe(l, tam.x - 12)
 
 func _confirm() -> void:

@@ -1625,7 +1625,7 @@ func _botao_de_novo(pai: Control, pos: Vector2, tam: Vector2) -> Panel:
 	g.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(g)
 	var sep := ColorRect.new()
-	sep.color = Color(E.INK.r, E.INK.g, E.INK.b, 0.3)
+	sep.color = Color(E.OURO_CLARO.r, E.OURO_CLARO.g, E.OURO_CLARO.b, 0.35)   # o botão "ouro" agora é escuro: separador claro
 	sep.size = Vector2(2, roundf(tam.y * 0.44))
 	sep.position = Vector2(0, roundf((tam.y - sep.size.y) * 0.5))
 	sep.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1634,7 +1634,7 @@ func _botao_de_novo(pai: Control, pos: Vector2, tam: Vector2) -> Panel:
 	if cartao:
 		# aro escuro atrás do cartão: sem ele a arte vira uma mancha no botão dourado
 		var aro := DZUI.panel(g, Vector2(x, roundf((tam.y - 32.0) * 0.5)), Vector2(46, 32), Color(0.05, 0.03, 0.09, 0.95), 5,
-			Color(E.INK.r, E.INK.g, E.INK.b, 0.9))
+			Color(E.OURO_CLARO.r, E.OURO_CLARO.g, E.OURO_CLARO.b, 0.55))
 		aro.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var t := TextureRect.new()
 		t.texture = E.tex(E.TEX_TRANSF_P)
@@ -1646,7 +1646,7 @@ func _botao_de_novo(pai: Control, pos: Vector2, tam: Vector2) -> Panel:
 		t.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		g.add_child(t)
 		x += 54.0
-	var lc := DZUI.label(g, "", Vector2(x, 0), int(tam.y * 0.36), E.INK, true)
+	var lc := DZUI.label(g, "", Vector2(x, 0), int(tam.y * 0.36), E.OURO_CLARO, true)   # preço legível no fundo escuro
 	lc.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	lc.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	lc.text = str(v) if cartao else E.din(v)

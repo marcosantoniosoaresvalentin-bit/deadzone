@@ -15,7 +15,7 @@ const CX := preload("res://scripts/caixas.gd")
 const GS := preload("res://scripts/gun_skin.gd")
 const BP := preload("res://scripts/battle_pass.gd")
 const TS := preload("res://scripts/tempo_skin.gd")
-const T := preload("res://scripts/cla_tela.gd")
+const TEMA := preload("res://scripts/ui_tema.gd")
 
 const GOLD := Color(1.0, 0.79, 0.2)
 const INK := Color("15110a")
@@ -36,6 +36,10 @@ var _fechando := false
 var _primeira := true            # os cartões entram animados só na primeira montagem
 var _pego_agora := -1            # cartão que acabou de ser pego (o visto entra animado)
 var _semana: Label
+var _semana_chip: Panel          # a plaquinha da semana, à direita do cabeçalho
+var _ins := Vector4.ZERO         # área segura (entalhe da câmera): esq, cima, dir, baixo
+var _oy := 0.0                   # tela mais alta (4:3): o calendário desce para o meio
+static var _caixas := {}         # caixas desta tela (guardadas e compartilhadas: não mude as devolvidas)
 
 
 func _ready() -> void:
@@ -44,19 +48,25 @@ func _ready() -> void:
 	root = Control.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_STOP          # o saguão por trás não recebe os toques
-	root.theme = T.tema()
+	root.theme = TEMA.tema()
 	add_child(root)
+	_ins = TEMA.recuos_seguros(root)
+	_oy = roundf(maxf(0.0, (vs.y - 720.0) * 0.4))
 	SC.saguao(lobby, false)
 	SC.fundo(root, vs)
 	SC.cabecalho(root, vs, "PRÊMIO DIÁRIO", null, "calendario", _voltar)
-	_semana = DZUI.label(root, "", Vector2.ZERO, 26, GOLD, true)
+	_semana_chip = Panel.new()
+	_semana_chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_semana_chip.add_theme_stylebox_override("panel", TEMA.caixa_chip())
+	root.add_child(_semana_chip)
+	_semana = TEMA.rotulo(_semana_chip, "", "aba", TEMA.VERDE_CLARO)
+	_semana.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_corpo = Control.new()
 	_corpo.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_corpo.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(_corpo)
 	_montar()
-	root.modulate.a = 0.0
-	create_tween().tween_property(root, "modulate:a", 1.0, 0.18)
+	TEMA.entrar(self)
 
 
 func _voltar() -> void:
@@ -77,9 +87,7 @@ func close() -> void:
 		return
 	_fechando = true
 	SC.saguao(lobby, true)
-	var tw := create_tween()
-	tw.tween_property(root, "modulate:a", 0.0, 0.15)
-	tw.tween_callback(queue_free)
+	TEMA.sair(self)
 
 
 # ---------------- montagem ----------------
@@ -91,22 +99,30 @@ func _montar() -> void:
 	var pode := DI.pode()
 	var prox := DI.indice()                    # dia do próximo prêmio (0 = dia 1)
 	var feitos := 7 if completa else prox      # cartões já pegos desta semana
-	# a semana, à direita do cabeçalho
+	# a semana, na plaquinha à direita do cabeçalho
 	_semana.text = Game.t("SEMANA %d") % DI.semana_vista()
 	_semana.size = Vector2.ZERO
 	var sw := _semana.get_minimum_size().x
-	_semana.position = Vector2(vs.x - 40.0 - sw, 20)
+	_semana_chip.size = Vector2(sw + 36.0, TEMA.ALT_CHIP)
+	_semana_chip.position = Vector2(vs.x - _ins.z - TEMA.MARGEM_TELA - _semana_chip.size.x,
+		roundf((TEMA.ALT_CABECALHO - TEMA.ALT_CHIP) * 0.5))
+	_semana.position = Vector2(18, 0)
+	_semana.size = Vector2(sw, TEMA.ALT_CHIP)
 	# frase de cima
+	var lx := _ins.x + 40.0
+	var lw := vs.x - _ins.x - _ins.z - 80.0
+	var mx := roundf(_ins.x + (vs.x - _ins.x - _ins.z) * 0.5)      # meio da área segura
+	var top := TOPO + _oy
 	var sub := _rotulo(_corpo, "Entre todo dia e pegue o seu prêmio. A cada dia o prêmio fica melhor!",
-		Vector2(40, 92), Vector2(vs.x - 80.0, 30), 19, CINZA, false, HORIZONTAL_ALIGNMENT_CENTER)
-	DZUI.cabe(sub, vs.x - 80.0)
+		Vector2(lx, 88 + _oy), Vector2(lw, 30), 19, TEMA.TEXTO_2, false, HORIZONTAL_ALIGNMENT_CENTER)
+	DZUI.cabe(sub, lw)
 	# os 7 cartões, no meio da tela
-	var aw := vs.x - 80.0
+	var aw := lw
 	var w := clampf((aw - 6.0 * GAP) / 7.8, 118.0, 184.0)
 	var w7 := roundf(w * 1.8)
 	w = roundf(w)
 	var rw := 6.0 * w + w7 + 6.0 * GAP
-	var x := roundf((vs.x - rw) * 0.5)
+	var x := roundf(mx - rw * 0.5)
 	for i in 7:
 		var est := "falta"
 		if i < feitos:
@@ -116,26 +132,26 @@ func _montar() -> void:
 		elif i == prox and not pode and not completa:
 			est = "amanha"
 		var cw := w7 if i == 6 else w
-		var c := _cartao_7(Vector2(x, TOPO), Vector2(cw, ALTO), est) if i == 6 \
-			else _cartao(i, Vector2(x, TOPO), Vector2(cw, ALTO), est)
+		var c := _cartao_7(Vector2(x, top), Vector2(cw, ALTO), est) if i == 6 \
+			else _cartao(i, Vector2(x, top), Vector2(cw, ALTO), est)
 		if _primeira:
 			c.modulate.a = 0.0
 			c.position.y += 24.0
 			var tw := c.create_tween().set_parallel()
 			tw.tween_property(c, "modulate:a", 1.0, 0.22).set_delay(0.05 * i)
-			tw.tween_property(c, "position:y", TOPO, 0.3).set_delay(0.05 * i).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+			tw.tween_property(c, "position:y", top, 0.3).set_delay(0.05 * i).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 		x += cw + GAP
 	_primeira = false
 	# botão ou contagem
-	var by := TOPO + ALTO + 52.0
+	var by := top + ALTO + 52.0
 	if pode:
 		if DI.hora_ok():
-			var b := SC.botao(_corpo, Vector2(roundf(vs.x * 0.5 - 200.0), by), Vector2(400, 76), "RESGATAR", "gold",
+			var b := SC.botao(_corpo, Vector2(mx - 200.0, by), Vector2(400, 76), "RESGATAR", "gold",
 				_resgatar, "toque", "gift")
 			_pulsar(b)
 		else:
-			# a hora ainda não veio da nuvem: espera a conexão e confere de novo
-			SC.botao(_corpo, Vector2(roundf(vs.x * 0.5 - 200.0), by), Vector2(400, 76), "CONECTANDO...", "", func(): pass, "")
+			# a hora ainda não veio da nuvem: espera a conexão e confere de novo (o botão fica apagado)
+			SC.botao(_corpo, Vector2(mx - 200.0, by), Vector2(400, 76), "CONECTANDO...", "off", func(): pass, "")
 			var tm := Timer.new()
 			tm.wait_time = 1.0
 			tm.autostart = true
@@ -144,13 +160,16 @@ func _montar() -> void:
 				if DI.hora_ok() and not _ocupado:
 					_montar())
 	else:
-		var cx := DZUI.panel(_corpo, Vector2(roundf(vs.x * 0.5 - 300.0), by - 4.0), Vector2(600, 96), Color(0, 0, 0, 0.45), 10,
-			Color(GOLD.r, GOLD.g, GOLD.b, 0.35))
+		var cx := Panel.new()
+		cx.position = Vector2(mx - 300.0, by - 4.0)
+		cx.size = Vector2(600, 96)
 		cx.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cx.add_theme_stylebox_override("panel", TEMA.caixa_painel("normal"))
+		_corpo.add_child(cx)
 		var t1 := _rotulo(cx, "SEMANA COMPLETA!" if completa else "VOLTE AMANHÃ", Vector2(0, 8), Vector2(600, 40), 32,
-			GOLD, true, HORIZONTAL_ALIGNMENT_CENTER)
+			TEMA.TEXTO, true, HORIZONTAL_ALIGNMENT_CENTER)
 		DZUI.cabe(t1, 560)
-		var t2 := _rotulo(cx, "", Vector2(0, 58), Vector2(600, 30), 20, Color.WHITE, false, HORIZONTAL_ALIGNMENT_CENTER)
+		var t2 := _rotulo(cx, "", Vector2(0, 56), Vector2(600, 30), 20, TEMA.VERDE_CLARO, false, HORIZONTAL_ALIGNMENT_CENTER, true)
 		t2.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 		var chave := "NOVA SEMANA EM %s" if completa else "PRÓXIMO PRÊMIO EM %s"
 		# à meia-noite falta() volta a 86400 sem passar pelo 0: quando o dia vira (pode), a contagem termina
@@ -158,8 +177,8 @@ func _montar() -> void:
 			if is_inside_tree() and not _ocupado:
 				_montar())
 	# como funciona (embaixo)
-	var info := _rotulo(_corpo, "", Vector2(60, by + (100.0 if pode else 116.0)), Vector2(vs.x - 120.0, 48), 16,
-		Color(1, 1, 1, 0.55), false,
+	var info := _rotulo(_corpo, "", Vector2(lx + 20.0, by + (100.0 if pode else 116.0)), Vector2(lw - 40.0, 48), 16,
+		TEMA.TEXTO_3, false,
 		HORIZONTAL_ALIGNMENT_CENTER)
 	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	if pode and not DI.hora_ok():
@@ -173,19 +192,19 @@ func _montar() -> void:
 func _cartao(i: int, pos: Vector2, sz: Vector2, est: String) -> Panel:
 	var it: Dictionary = DI.itens(i)[0]
 	var rar := String(RAR[i])
-	var cor: Color = PR.RAR_COL[rar]
+	var cor := TEMA.cor_raridade(rar)
 	var c := _fundo_cartao(pos, sz, est, cor)
 	_faixa(c, sz.x, Game.t("DIA %d") % (i + 1), cor, false)
 	# foto do prêmio com o brilho da cor atrás (dinheiro: mais maços quanto maior o valor)
 	var area := Rect2(10, 48, sz.x - 20, sz.y - 48 - 92)
-	_brilho(c, area.get_center(), minf(area.size.x, area.size.y) * 1.25, cor, 0.5)
+	_brilho(c, area.get_center(), minf(area.size.x, area.size.y) * 1.25, cor, 0.4)
 	var din := String(it.get("tipo", "")) == "din"
 	if din:
 		_macos(c, int(it.get("n", 0)), area.grow(-6.0))
 	else:
 		_foto(c, it, area.grow(-6.0))
 	# nome e raridade (no dinheiro, só a cor do cartão)
-	var nm := _rotulo(c, "", Vector2(8, sz.y - 94), Vector2(sz.x - 16, 48), 17, Color.WHITE, false,
+	var nm := _rotulo(c, "", Vector2(8, sz.y - 94), Vector2(sz.x - 16, 48), 17, TEMA.TEXTO, false,
 		HORIZONTAL_ALIGNMENT_CENTER, true)
 	nm.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	nm.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -207,9 +226,9 @@ func _cartao(i: int, pos: Vector2, sz: Vector2, est: String) -> Panel:
 ## A skin é o destaque da semana: fica à direita, maior, numa placa dourada e com a foto sem as bordas vazias.
 func _cartao_7(pos: Vector2, sz: Vector2, est: String) -> Panel:
 	var L := DI.itens(6)
-	var cor: Color = PR.RAR_COL["lendario"]
-	var c := _fundo_cartao(pos, sz, est, GOLD, true)
-	_faixa(c, sz.x, Game.t("DIA %d") % 7, GOLD, true)
+	var cor := TEMA.cor_raridade("lendario")
+	var c := _fundo_cartao(pos, sz, est, cor, true)
+	_faixa(c, sz.x, Game.t("DIA %d") % 7, cor, true)
 	var area := Rect2(10, 72, sz.x - 20, sz.y - 72 - 92)
 	_brilho(c, area.get_center(), maxf(area.size.x, area.size.y) * 1.15, cor, 0.55)
 	var n := mini(L.size(), 2)
@@ -226,28 +245,41 @@ func _cartao_7(pos: Vector2, sz: Vector2, est: String) -> Panel:
 		var r: Rect2 = cols[k]
 		match String(it.get("tipo", "")):
 			"arma":
-				var pl := DZUI.panel(c, r.position + Vector2(0, 6), r.size - Vector2(0, 12), Color(0.035, 0.025, 0.012, 0.62), 10,
-					Color(GOLD.r, GOLD.g, GOLD.b, 0.6))
+				var pl := Panel.new()
+				pl.position = r.position + Vector2(0, 6)
+				pl.size = r.size - Vector2(0, 12)
 				pl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-				_brilho(c, r.get_center() - Vector2(0, 14), maxf(r.size.x, r.size.y) * 0.95, Color(1.0, 0.94, 0.82), 0.32)
+				pl.add_theme_stylebox_override("panel", _cx("placa_skin", {"cor_topo": Color(TEMA.GRAFITE_2, 0.66),
+					"cor_base": Color(TEMA.GRAFITE, 0.72), "borda": 1.0, "cor_borda": Color(cor, 0.6),
+					"cor_borda_base": Color(cor, 0.35), "filete": 0.0, "chanfros": [10, 0, 10, 0]}))
+				c.add_child(pl)
+				_brilho(c, r.get_center() - Vector2(0, 14), maxf(r.size.x, r.size.y) * 0.95, Color(1.0, 0.94, 0.82), 0.26)
 				_foto(c, it, Rect2(r.position + Vector2(8, 14), r.size - Vector2(16, 60)), true)
-				# por quantos dias vale, num selinho com relógio embaixo da foto (relógio e texto centrados juntos)
-				var pw := minf(r.size.x - 14.0, 132.0)
-				var d := DZUI.panel(c, Vector2(roundf(r.get_center().x - pw * 0.5), r.end.y - 42.0), Vector2(pw, 26),
-					Color(0.06, 0.045, 0.02, 0.95), 13, GOLD)
+				# por quantos dias vale, num selinho com relógio embaixo da foto (relógio e texto centrados juntos;
+				# a letra não fica menor que 13: se não couber, sai o "POR")
+				var pw := minf(r.size.x - 6.0, 140.0)
+				var d := Panel.new()
+				d.position = Vector2(roundf(r.get_center().x - pw * 0.5), r.end.y - 44.0)
+				d.size = Vector2(pw, 28)
 				d.mouse_filter = Control.MOUSE_FILTER_IGNORE
-				var dl := _rotulo(d, "", Vector2.ZERO, Vector2(pw - 30.0, 26), 14, GOLD, false, HORIZONTAL_ALIGNMENT_LEFT, true)
+				d.add_theme_stylebox_override("panel", _cx("selo_dias", {"cor_topo": Color(TEMA.GRAFITE_2, 0.96),
+					"cor_base": Color(TEMA.GRAFITE, 0.96), "borda": 1.0, "cor_borda": Color(cor, 0.85),
+					"cor_borda_base": Color(cor, 0.55), "filete": 0.0, "chanfros": [7, 0, 7, 0]}))
+				c.add_child(d)
+				var livre := pw - 30.0
+				var cl := cor.lightened(0.3)
+				var dl := _rotulo(d, "", Vector2.ZERO, Vector2(livre, 28), 14, cl, false, HORIZONTAL_ALIGNMENT_LEFT, true)
 				dl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 				dl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 				var dias := int(it.get("dias", 0))
 				dl.text = Game.t("POR %d DIAS") % dias
-				if DZUI.largura(dl) * 0.88 > pw - 30.0:
+				if DZUI.largura(dl) * 0.93 > livre:
 					dl.text = Game.t("%d DIAS") % dias
-				DZUI.cabe(dl, pw - 30.0)
-				var tw := minf(DZUI.largura(dl), pw - 30.0)
-				var x0 := roundf((pw - (16.0 + 5.0 + tw)) * 0.5)
-				DZUI.icon(d, "clock", Vector2(x0, 5), 16, GOLD)
-				dl.position.x = x0 + 21.0
+				DZUI.cabe(dl, livre, 0.93)
+				var tw := minf(DZUI.largura(dl), livre)
+				var x0 := roundf((pw - (14.0 + 4.0 + tw)) * 0.5)
+				DZUI.icon(d, "clock", Vector2(x0, 7), 14, cl)
+				dl.position.x = x0 + 18.0
 				dl.size.x = tw + 2.0
 			"din":
 				_macos(c, int(it.get("n", 0)), r.grow(-4.0))
@@ -256,14 +288,21 @@ func _cartao_7(pos: Vector2, sz: Vector2, est: String) -> Panel:
 		ctrs.append(r.get_center())
 	if n == 2:
 		_mais(c, Vector2(cols[0].end.x + meio * 0.5, area.get_center().y))
-	var tt := _rotulo(c, "PRÊMIO DA SEMANA", Vector2(8, 44), Vector2(sz.x - 16, 24), 16, GOLD, false,
+	var tt := _rotulo(c, "PRÊMIO DA SEMANA", Vector2(8, 44), Vector2(sz.x - 16, 24), 16, cor.lightened(0.3), false,
 		HORIZONTAL_ALIGNMENT_CENTER, true)
 	DZUI.cabe(tt, sz.x - 16)
 	# nomes, cada um na sua metade (encolhe ou quebra em 2 linhas sem encostar na borda)
 	var textos: Array[Label] = [tt]
 	for k in n:
 		var r: Rect2 = cols[k]
-		var nm := _rotulo(c, "", Vector2(r.position.x + 2.0, sz.y - 94), Vector2(r.size.x - 4.0, 48), 15, Color.WHITE, false,
+		var nx := r.position.x + 2.0
+		var nw := r.size.x - 4.0
+		if n == 2:
+			# cada nome vai até o meio do "+": mais lugar para as palavras compridas (russo, francês...)
+			var mx := cols[0].end.x + meio * 0.5
+			nx = 8.0 if k == 0 else mx + 3.0
+			nw = (mx - 3.0 - nx) if k == 0 else (sz.x - 8.0 - nx)
+		var nm := _rotulo(c, "", Vector2(nx, sz.y - 94), Vector2(nw, 48), 15, TEMA.TEXTO, false,
 			HORIZONTAL_ALIGNMENT_CENTER, true)
 		nm.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		nm.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -282,40 +321,55 @@ func _cartao_7(pos: Vector2, sz: Vector2, est: String) -> Panel:
 ## o "+" entre os dois prêmios do dia 7: bolinha escura com a cruz dourada (aparece bem no fundo dourado)
 func _mais(c: Control, ctr: Vector2) -> void:
 	var r := 12.0
-	var b := DZUI.panel(c, (ctr - Vector2(r, r)).round(), Vector2(r, r) * 2.0, Color(0.08, 0.06, 0.03, 0.94), int(r), GOLD)
-	b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var cor := TEMA.cor_raridade("lendario")
+	var b := _oct(c, (ctr - Vector2(r, r)).round(), Vector2(r, r) * 2.0, Color(TEMA.GRAFITE, 0.95), cor, 1.5)
 	for v: Vector2 in [Vector2(14, 4), Vector2(4, 14)]:
 		var x := ColorRect.new()
-		x.color = GOLD
+		x.color = cor.lightened(0.2)
 		x.size = v
 		x.position = Vector2(r, r) - v * 0.5
 		x.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		b.add_child(x)
 
 
+## caixa própria guardada (as do TEMA são compartilhadas: aqui só caixas novas, nunca mudadas depois)
+static func _cx(chave: String, op: Dictionary) -> StyleBox:
+	if not _caixas.has(chave):
+		_caixas[chave] = TEMA.caixa(op)
+	return _caixas[chave]
+
+
+## octógono (o redondo do visual novo): bolinha do visto, o "+" do dia 7
+func _oct(c: Control, pos: Vector2, sz: Vector2, fundo: Color, borda: Color, bw: float) -> Panel:
+	var k := roundf(minf(sz.x, sz.y) * 0.29)
+	var p := Panel.new()
+	p.position = pos
+	p.size = sz
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_theme_stylebox_override("panel", _cx("oct_%d_%s_%s_%.1f" % [int(k), fundo.to_html(), borda.to_html(), bw],
+		{"cor_topo": fundo.lightened(0.05), "cor_base": fundo.darkened(0.06), "borda": bw, "cor_borda": borda,
+		"cor_borda_base": Color(borda, borda.a * 0.75), "filete": 0.0, "chanfros": [k, k, k, k]}))
+	c.add_child(p)
+	return p
+
+
+## o cartão do dia (card do visual novo, na cor da raridade); o de hoje fica selecionado e respira (o único que pulsa)
 func _fundo_cartao(pos: Vector2, sz: Vector2, est: String, cor: Color, dourado := false) -> Panel:
 	var c := Panel.new()
 	c.position = pos
 	c.size = sz
 	c.pivot_offset = sz * 0.5
 	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.085, 0.07, 0.04, 0.97) if dourado else Color(0.055, 0.06, 0.075, 0.97)
-	sb.set_corner_radius_all(10)
-	sb.set_border_width_all(2)
-	sb.border_color = Color(GOLD.r, GOLD.g, GOLD.b, 0.55) if dourado else Color(cor.r, cor.g, cor.b, 0.35)
-	sb.shadow_color = Color(0, 0, 0, 0.4)
-	sb.shadow_size = 8
-	if est == "hoje":
-		sb.set_border_width_all(3)
-		sb.border_color = GOLD
-		sb.shadow_color = Color(GOLD.r, GOLD.g, GOLD.b, 0.5)
-		sb.shadow_size = 14
-		var tw := c.create_tween().set_loops()
-		tw.tween_property(sb, "shadow_size", 22, 0.7).set_trans(Tween.TRANS_SINE)
-		tw.tween_property(sb, "shadow_size", 10, 0.7).set_trans(Tween.TRANS_SINE)
-	c.add_theme_stylebox_override("panel", sb)
+	var hoje := est == "hoje"
+	var ex := {"hachura": 0.0}
+	if dourado:
+		ex = {"hachura": 6.0, "hachura_area": Rect2(0.62, 0.0, 0.38, 0.2), "brilho_cor": Color(cor, 0.42), "brilho_alt": 0.5}
+		if not hoje:
+			ex.merge({"borda": 2.0, "cor_borda": Color(cor, 0.62), "cor_borda_base": Color(cor, 0.8)}, true)
+	c.add_theme_stylebox_override("panel", TEMA.caixa_card("selecionado" if hoje else "normal", cor, ex))
 	_corpo.add_child(c)
+	if hoje:
+		TEMA.pulso(c, "brilho", 0.16, 1.4)
 	return c
 
 
@@ -325,20 +379,23 @@ func _faixa(c: Control, w: float, txt: String, cor: Color, dourado: bool) -> voi
 	f.position = Vector2(2, 2)
 	f.size = Vector2(w - 4, 36)
 	f.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(GOLD.r, GOLD.g, GOLD.b, 0.95) if dourado else Color(cor.r * 0.55, cor.g * 0.55, cor.b * 0.55, 0.95)
-	sb.corner_radius_top_left = 8
-	sb.corner_radius_top_right = 8
-	f.add_theme_stylebox_override("panel", sb)
+	if dourado:
+		f.add_theme_stylebox_override("panel", _cx("faixa_ouro_" + cor.to_html(), {"cor_topo": cor.lightened(0.12),
+			"cor_base": cor.darkened(0.12), "borda": 0.0, "filete": 1.0, "cor_filete": Color(1, 1, 1, 0.32),
+			"chanfros": [10, 0, 0, 0]}))
+	else:
+		f.add_theme_stylebox_override("panel", _cx("faixa_" + cor.to_html(), {"cor_topo": cor.darkened(0.5),
+			"cor_base": cor.darkened(0.64), "borda": 0.0, "filete": 0.0, "faixa_lado": SIDE_BOTTOM, "faixa": 2.0,
+			"cor_faixa": Color(cor, 0.9), "chanfros": [10, 0, 0, 0]}))
 	c.add_child(f)
-	var l := _rotulo(f, txt, Vector2.ZERO, f.size, 22, INK if dourado else Color.WHITE, true, HORIZONTAL_ALIGNMENT_CENTER)
+	var l := _rotulo(f, txt, Vector2.ZERO, f.size, 22, TEMA.TINTA if dourado else TEMA.TEXTO, true, HORIZONTAL_ALIGNMENT_CENTER)
 	l.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	if dourado:
 		var lw := minf(l.get_minimum_size().x, f.size.x - 80.0)
 		for s: float in [-1.0, 1.0]:
 			var ix: float = f.size.x * 0.5 + s * (lw * 0.5 + 14.0) - 10.0
-			DZUI.icon(f, "star", Vector2(ix, 8), 20, INK)
+			DZUI.icon(f, "star", Vector2(ix, 8), 20, TEMA.TINTA)
 
 
 ## o que o cartão mostra por cima conforme o estado: visto (pego), HOJE ou AMANHÃ.
@@ -347,8 +404,12 @@ func _estado(c: Panel, i: int, sz: Vector2, est: String, ctrs: Array[Vector2], r
 	match est:
 		"pego":
 			# o escuro cobre a faixa e as fotos; os nomes ficam por cima, em cinza claro (dá para ler o que foi ganho)
-			var sombra := DZUI.panel(c, Vector2.ZERO, sz, Color(0, 0, 0, 0.58), 10, Color(0, 0, 0, 0))
+			var sombra := Panel.new()
+			sombra.size = sz
 			sombra.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			sombra.add_theme_stylebox_override("panel", _cx("escuro", {"cor_topo": Color(0, 0, 0, 0.6),
+				"cor_base": Color(0, 0, 0, 0.6), "borda": 0.0, "filete": 0.0, "chanfros": [12, 0, 12, 0]}))
+			c.add_child(sombra)
 			if not textos.is_empty():
 				c.move_child(sombra, textos[0].get_index())
 			for l in textos:
@@ -357,14 +418,12 @@ func _estado(c: Panel, i: int, sz: Vector2, est: String, ctrs: Array[Vector2], r
 					l.visible = false                 # a raridade dá lugar ao RESGATADO
 			var bolas: Array[Panel] = []
 			for ctr in ctrs:
-				var bola := DZUI.panel(c, (ctr - Vector2(r, r)).round(), Vector2(r, r) * 2.0, Color(0.08, 0.3, 0.15, 0.95),
-					int(r), VERDE)
-				bola.mouse_filter = Control.MOUSE_FILTER_IGNORE
-				(bola.get_theme_stylebox("panel") as StyleBoxFlat).set_border_width_all(3)
+				var bola := _oct(c, (ctr - Vector2(r, r)).round(), Vector2(r, r) * 2.0, Color(TEMA.VERDE_ESC, 0.96),
+					TEMA.VERDE_CLARO, 3.0)
 				var ic := roundf(r * 1.18)
-				DZUI.icon(bola, "check", Vector2(r - ic * 0.5, r - ic * 0.5), int(ic), VERDE)
+				DZUI.icon(bola, "check", Vector2(r - ic * 0.5, r - ic * 0.5), int(ic), TEMA.VERDE_CLARO)
 				bolas.append(bola)
-			var pl := _rotulo(c, "RESGATADO", Vector2(8, sz.y - 40), Vector2(sz.x - 16, 24), 16, VERDE, false,
+			var pl := _rotulo(c, "RESGATADO", Vector2(8, sz.y - 40), Vector2(sz.x - 16, 24), 16, TEMA.VERDE_CLARO, false,
 				HORIZONTAL_ALIGNMENT_CENTER, true)
 			DZUI.cabe(pl, sz.x - 16)
 			if i == _pego_agora:
@@ -378,10 +437,20 @@ func _estado(c: Panel, i: int, sz: Vector2, est: String, ctrs: Array[Vector2], r
 		"hoje", "amanha":
 			var hoje := est == "hoje"
 			var pw := clampf(sz.x * 0.7, 96.0, 150.0)
-			var p := DZUI.panel(c, Vector2(roundf((sz.x - pw) * 0.5), sz.y - 15.0), Vector2(pw, 30),
-				GOLD if hoje else Color(0.1, 0.11, 0.13, 0.98), 15, Color(1, 0.95, 0.75) if hoje else Color(1, 1, 1, 0.45))
+			var p := Panel.new()
+			p.position = Vector2(roundf((sz.x - pw) * 0.5), sz.y - 15.0)
+			p.size = Vector2(pw, 30)
 			p.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			var pl := _rotulo(p, "HOJE" if hoje else "AMANHÃ", Vector2.ZERO, Vector2(pw, 30), 16, INK if hoje else Color.WHITE,
+			if hoje:
+				p.add_theme_stylebox_override("panel", _cx("tag_hoje", {"cor_topo": Color("566937"), "cor_base": TEMA.VERDE,
+					"borda": 1.5, "cor_borda": TEMA.VERDE_CLARO, "cor_borda_base": Color(TEMA.VERDE_CLARO, 0.7), "filete": 1.0,
+					"cor_filete": Color(1, 1, 1, 0.2), "chanfros": [8, 0, 8, 0]}))
+			else:
+				p.add_theme_stylebox_override("panel", _cx("tag_amanha", {"cor_topo": TEMA.CHUMBO_2, "cor_base": TEMA.GRAFITE_2,
+					"borda": 1.0, "cor_borda": Color(TEMA.METAL, 0.6), "cor_borda_base": Color(TEMA.METAL, 0.35), "filete": 0.0,
+					"chanfros": [8, 0, 8, 0]}))
+			c.add_child(p)
+			var pl := _rotulo(p, "HOJE" if hoje else "AMANHÃ", Vector2.ZERO, Vector2(pw, 30), 16, TEMA.TEXTO if hoje else TEMA.TEXTO_2,
 				false, HORIZONTAL_ALIGNMENT_CENTER, true)
 			pl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 			DZUI.cabe(pl, pw - 12.0)
@@ -485,18 +554,18 @@ func _maior_palavra(f: Font, t: String, fs: int) -> float:
 ## Label do jeito certo: criado vazio, com tamanho e alinhamento, e só então o texto (senão o tamanho trava no antigo)
 func _rotulo(pai: Control, txt: String, pos: Vector2, sz: Vector2, fs: int, cor: Color, titulo := false,
 		al := HORIZONTAL_ALIGNMENT_LEFT, negrito := false) -> Label:
-	var l := DZUI.label(pai, "", pos, fs, cor, titulo, negrito)
+	var l := TEMA.rotulo(pai, "", "titulo_secao" if titulo else ("corpo_forte" if negrito else "corpo_medio"), cor)
+	l.add_theme_font_size_override("font_size", fs)
+	l.position = pos
 	l.size = sz
 	l.horizontal_alignment = al
 	l.text = txt
 	return l
 
 
+## o RESGATAR em destaque: o brilho do botão principal passando de tempos em tempos
 func _pulsar(b: Control) -> void:
-	b.pivot_offset = b.size * 0.5
-	var tw := b.create_tween().set_loops()
-	tw.tween_property(b, "scale", Vector2.ONE * 1.04, 0.6).set_trans(Tween.TRANS_SINE)
-	tw.tween_property(b, "scale", Vector2.ONE, 0.6).set_trans(Tween.TRANS_SINE)
+	TEMA.brilho_corrida(b)
 
 
 # ---------------- resgatar ----------------

@@ -18,15 +18,17 @@
 extends CanvasLayer
 
 const Nuvem = preload("res://scripts/nuvem.gd")
+const TEMA = preload("res://scripts/ui_tema.gd")
 const VOZ_GD := "res://scripts/voz.gd"
-const FUNDO := Color(0.035, 0.04, 0.05)
-const VERM := Color(0.86, 0.12, 0.12)
-const OURO := Color(1.0, 0.79, 0.2)
-const YEL := Color("ffc933")
-const INK := Color("1a1405")
-const CINZA := Color(0.66, 0.69, 0.74)
-const VERDE := Color(0.32, 0.86, 0.46)
-const AMBAR := Color(1.0, 0.66, 0.2)
+const FUNDO := Color("0d1012")             # TEMA.GRAFITE
+const VERM := Color("c03a30")              # TEMA.VERMELHO (alerta)
+const OURO := Color("8e989e")              # filetes e bordas: TEMA.METAL
+const YEL := Color("d0d6d9")               # TEMA.METAL_CLARO (código, nível: o âmbar fica só nas ações)
+const INK := Color("1a1308")               # TEMA.TINTA
+const CINZA := Color("b2b9b2")             # TEMA.TEXTO_2
+const VERDE := Color("a9bd70")             # TEMA.VERDE_CLARO (pronto, ligado)
+const AMBAR := Color("e0a33c")             # TEMA.AMBAR (aguardando, falta)
+const EU := Color("a9bd70")                # a minha vaga: a moldura verde do escolhido
 const COLS := [Color(0.93, 0.2, 0.16), Color(1.0, 0.78, 0.15)]     # equipes (contra.gd COLS): VERMELHA e AMARELA
 const EQUIPE_N := ["EQUIPE VERMELHA", "EQUIPE AMARELA"]
 const VAGAS := {"1v1": 1, "2v2": 2, "4v4": 4}
@@ -93,6 +95,7 @@ func _ready() -> void:
 	root = Control.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_STOP
+	root.theme = TEMA.tema()                    # o tema do jogo não atravessa a camada
 	add_child(root)
 	_lobby_ui(false)
 	_fundo()
@@ -484,6 +487,27 @@ func _montar() -> void:
 			_equipe(l, L[l])
 		_vs_meio()
 	_rodape(s)
+	_tema_letras(_corpo)
+
+## troca as letras do jogo (a de título inclinada e a de corpo 800) pelas do TEMA (Anton reta e Roboto 700)
+func _tema_letras(no: Node) -> void:
+	if not is_instance_valid(no):
+		return
+	var anton: Font = Game.font_title.base_font if Game.font_title else null
+	for n in no.find_children("*", "Label", true, false):
+		var l := n as Label
+		if not l.has_theme_font_override("font"):
+			continue
+		var f := l.get_theme_font("font")
+		# (sem o espaço a mais entre as letras: as medidas da tela foram feitas com a letra antiga)
+		if f == Game.font_title:
+			l.add_theme_font_override("font", TEMA.fonte_titulo(0))
+		elif f is FontVariation:
+			var fv := f as FontVariation
+			if anton != null and fv.base_font == anton:
+				l.add_theme_font_override("font", TEMA.fonte_titulo(fv.spacing_glyph))
+			elif fv.base_font == Game.font_body:
+				l.add_theme_font_override("font", TEMA.fonte_corpo(700))
 
 ## fundo fixo: escuro, o brilho de cada equipe atrás da coluna dela, faixas finas inclinadas (o fundo do cartão),
 ## a faixa do meio inclinada (vermelha e dourada) e as faixas escuras de cima e de baixo
@@ -518,13 +542,16 @@ func _fundo() -> void:
 		deco.draw_colored_polygon(PackedVector2Array([Vector2(cx - 3 + k, y0), Vector2(cx + 5 + k, y0), Vector2(cx + 5 - k, y1), Vector2(cx - 3 - k, y1)]), Color(c0, 0.35))
 		deco.draw_colored_polygon(PackedVector2Array([Vector2(cx + 9 + k, y0), Vector2(cx + 12 + k, y0), Vector2(cx + 12 - k, y1), Vector2(cx + 9 - k, y1)]), Color(c1, 0.3))
 		# faixas de cima e de baixo
-		deco.draw_rect(Rect2(0, 0, W, 94), Color(0, 0, 0, 0.55))
-		deco.draw_rect(Rect2(0, 94, W, 2), Color(OURO, 0.6))
-		deco.draw_rect(Rect2(0, _base, W, H - _base), Color(0, 0, 0, 0.5))
-		deco.draw_rect(Rect2(0, _base, W, 2), Color(OURO, 0.4))
-		# filete vermelho em cima à direita (o jeito do cartão)
-		var b := PackedVector2Array([Vector2(W, 0), Vector2(W, 8), Vector2(W - 300, 8), Vector2(W - 292, 0)])
-		deco.draw_colored_polygon(b, Color(VERM, 0.9)))
+		deco.draw_polygon(PackedVector2Array([Vector2(0, 0), Vector2(W, 0), Vector2(W, 94), Vector2(0, 94)]),
+			PackedColorArray([Color("1d2226", 0.92), Color("1d2226", 0.92), Color("14181b", 0.92), Color("14181b", 0.92)]))
+		deco.draw_rect(Rect2(0, 94, W, 1), Color(OURO, 0.45))
+		deco.draw_rect(Rect2(0, 95, W, 1), Color(0, 0, 0, 0.5))
+		deco.draw_polygon(PackedVector2Array([Vector2(0, _base), Vector2(W, _base), Vector2(W, H), Vector2(0, H)]),
+			PackedColorArray([Color("1d2226", 0.9), Color("1d2226", 0.9), Color("0d1012", 0.94), Color("0d1012", 0.94)]))
+		deco.draw_rect(Rect2(0, _base, W, 1), Color(OURO, 0.4))
+		# ponta oliva em cima à direita (o filete do cabeçalho do TEMA)
+		var b := PackedVector2Array([Vector2(W, 0), Vector2(W, 4), Vector2(W - 300, 4), Vector2(W - 296, 0)])
+		deco.draw_colored_polygon(b, Color("6e7c3f", 0.95)))
 
 ## brilho redondo (degradê) atrás de algo
 func _brilho(parent: Control, centro: Vector2, sz: Vector2, cor: Color, a: float) -> void:
@@ -549,11 +576,11 @@ func _brilho(parent: Control, centro: Vector2, sz: Vector2, cor: Color, a: float
 
 ## em cima: SAIR, emblema, nome da sala (cadeado), modo, pública/privada, as cidades e o CÓDIGO com copiar
 func _cabecalho(s: Dictionary) -> void:
-	var bs := _forma(_corpo, Vector2(16, 15), Vector2(64, 64), Color(1, 1, 1, 0.08), Color(1, 1, 1, 0.25), 1.5, 12.0, 5)
+	var bs := _forma(_corpo, Vector2(16, 15), Vector2(64, 64), Color("283035", 0.96), Color(OURO, 0.5), 1.5, 12.0, 5, Color("1d2226", 0.96))
 	bs.name = "BtnSair"
 	DZUI.icon(bs, "back", Vector2(14, 14), 36)
 	DZUI.hit(bs, _pedir_sair, "abrir")
-	var em := _forma(_corpo, Vector2(92, 15), Vector2(64, 64), Color(0.09, 0.065, 0.02, 0.92), Color(OURO, 0.85), 2.0, 12.0, 10)
+	var em := _forma(_corpo, Vector2(92, 15), Vector2(64, 64), Color("3a4527", 0.95), Color(VERDE, 0.6), 1.5, 12.0, 10, Color("232a19", 0.95))
 	_ico(em, "*emblema", Vector2(6, 5), 52)
 	# código da sala (tocar copia)
 	var cw := 304.0
@@ -578,10 +605,10 @@ func _cabecalho(s: Dictionary) -> void:
 	var y2 := 57.0
 	var cx := x
 	if not s.is_empty():
-		var ch := _chip(_corpo, String(MODO_N.get(_modo(), "2 x 2")), Vector2(cx, y2), 20, YEL, INK, Color(1, 0.95, 0.7), 30.0, "team", true)
+		var ch := _chip(_corpo, String(MODO_N.get(_modo(), "2 x 2")), Vector2(cx, y2), 20, Color("3a4527", 0.95), Color("eceee8"), Color(VERDE, 0.6), 30.0, "team", true)
 		ch.name = "Modo"
 		cx += ch.size.x + 8.0
-		var cv := _chip(_corpo, "PRIVADA" if priv else "PÚBLICA", Vector2(cx, y2), 15, Color(1, 1, 1, 0.08), Color.WHITE, Color(1, 1, 1, 0.22), 30.0, "lock" if priv else "globe")
+		var cv := _chip(_corpo, "PRIVADA" if priv else "PÚBLICA", Vector2(cx, y2), 15, Color("14181b", 0.9), Color("eceee8"), Color(OURO, 0.4), 30.0, "lock" if priv else "globe")
 		cx += cv.size.x + 14.0
 	DZUI.icon(_corpo, "map", Vector2(cx, y2 + 5), 20, CINZA)
 	var inf := DZUI.label(_corpo, "Cidades do Contra Squad sorteadas · sem bots", Vector2(cx + 27.0, y2 + 4), 17, CINZA, false, true)
@@ -589,7 +616,7 @@ func _cabecalho(s: Dictionary) -> void:
 
 ## painel do CÓDIGO DA SALA com o botão de copiar (tocar em qualquer lugar dele copia)
 func _codigo(cod: String, pos: Vector2, cw: float) -> void:
-	var cp := _forma(_corpo, pos, Vector2(cw, 72), Color(0.1, 0.075, 0.02, 0.95), Color(OURO, 0.8), 2.0, 14.0, 10, Color(0.04, 0.035, 0.02, 0.95))
+	var cp := _forma(_corpo, pos, Vector2(cw, 72), Color("1d2226", 0.96), Color(OURO, 0.55), 1.5, 14.0, 10, Color("0d1012", 0.96))
 	cp.name = "Codigo"
 	DZUI.hit(cp, _copiar, "confirmar")
 	DZUI.label(cp, "CÓDIGO DA SALA", Vector2(18, 6), 14, CINZA, false, true)
@@ -603,14 +630,14 @@ func _codigo(cod: String, pos: Vector2, cw: float) -> void:
 		fv.spacing_glyph = 3
 		cl.add_theme_font_override("font", fv)
 	DZUI.cabe(cl, cw - 96.0, 0.6)
-	var bc := _forma(cp, Vector2(cw - 64.0, 10), Vector2(52, 52), YEL, Color(1, 0.95, 0.7), 1.5, 10.0, 10, Color(0.95, 0.66, 0.1))
+	var bc := _forma(cp, Vector2(cw - 64.0, 10), Vector2(52, 52), Color("f2bd52"), Color("ffe4a3", 0.8), 1.0, 10.0, 10, Color("b9781f"))
 	DZUI.icon(bc, "copy", Vector2(11, 11), 30, INK)
 
 ## sala ainda sem estado (acabou de entrar): espera o primeiro estado do dono
 func _conectando() -> void:
 	var sz := Vector2(460, 96)
-	var p := _forma(_corpo, ((_vs - sz) * 0.5).round() + Vector2(0, (_top + _base - _vs.y) * 0.5), sz, Color(0.075, 0.08, 0.1, 0.98),
-		Color(OURO, 0.7), 2.0, 16.0, 5, Color(0.04, 0.045, 0.055, 0.98))
+	var p := _forma(_corpo, ((_vs - sz) * 0.5).round() + Vector2(0, (_top + _base - _vs.y) * 0.5), sz, Color("1f2529", 0.98),
+		Color(OURO, 0.6), 1.5, 16.0, 5, Color("111417", 0.98))
 	p.name = "Conectando"
 	var l := DZUI.label(p, "Conectando à sala…", Vector2(0, 0), 28, Color.WHITE, false, true)
 	l.size = sz
@@ -712,9 +739,10 @@ func _vaga(col: Control, l: int, v: int, pid: String, r: Rect2) -> void:
 	var h := r.size.y
 	var esp := l == 1
 	var comp := h < 140.0                              # 4 x 4: tudo numa linha
-	var card := _forma(col, r.position, r.size, Color(cor.r * 0.24, cor.g * 0.24, cor.b * 0.24, 0.97),
-		YEL if eu else Color(cor, 0.55), 2.5 if eu else 1.5, 14.0, 10 if esp else 5, Color(0.045, 0.05, 0.062, 0.97), true, esp)
+	var card := _forma(col, r.position, r.size, Color(cor.r * 0.2 + 0.03, cor.g * 0.2 + 0.035, cor.b * 0.2 + 0.04, 0.97),
+		EU if eu else Color(cor, 0.5), 2.0 if eu else 1.5, 14.0, 10 if esp else 5, Color("14181b", 0.97), true, esp)
 	card.name = "Vaga%d_%d" % [l, v]
+	_moldura(card, esp, EU if eu else Color(cor.lerp(Color("d0d6d9"), 0.35), 0.75), eu)
 	# tocar: o dono expulsa (menos ele mesmo); na outra equipe, troca de equipe
 	if _sou_dono() and not eu:
 		DZUI.hit(card, _pedir_expulsar.bind(pid), "abrir")
@@ -731,7 +759,7 @@ func _vaga(col: Control, l: int, v: int, pid: String, r: Rect2) -> void:
 	anel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.add_child(anel)
 	anel.draw.connect(_desenha_anel.bind(anel))
-	_foto(card, Vector2(fx, fy), ph, _int(j.get("pic"), 0), YEL if eu else cor)
+	_foto(card, Vector2(fx, fy), ph, _int(j.get("pic"), 0), EU if eu else cor)
 	if dono:
 		var cs := clampf(ph * 0.42, 30.0, 64.0)
 		var co := _ico(card, "*coroa", Vector2(fx - cs * 0.3, fy - cs * 0.42) if not esp else Vector2(fx + ph - cs * 0.7, fy - cs * 0.42), cs)
@@ -800,12 +828,12 @@ func _vaga(col: Control, l: int, v: int, pid: String, r: Rect2) -> void:
 	# nível e VOCÊ / DONO
 	var cxx := x0
 	var lv := maxi(1, _int(j.get("lv"), 1))
-	var c1 := _chip(card, Game.t("NÍVEL %d") % lv, Vector2(X.call(cxx, 0.0), chip_y), cfs, Color(0, 0, 0, 0.5), YEL, Color(OURO, 0.55), chh, "", false, esp)
+	var c1 := _chip(card, Game.t("NÍVEL %d") % lv, Vector2(X.call(cxx, 0.0), chip_y), cfs, Color(0, 0, 0, 0.5), YEL, Color(OURO, 0.45), chh, "", false, esp)
 	cxx += c1.size.x + 6.0
 	if eu:
-		_chip(card, "VOCÊ", Vector2(X.call(cxx, 0.0), chip_y), cfs, YEL, INK, Color(1, 0.95, 0.7), chh, "user", false, esp)
+		_chip(card, "VOCÊ", Vector2(X.call(cxx, 0.0), chip_y), cfs, Color("4b5b30", 0.97), Color("eceee8"), Color(VERDE, 0.85), chh, "user", false, esp)
 	elif dono:
-		_chip(card, "DONO", Vector2(X.call(cxx, 0.0), chip_y), cfs, Color(0.3, 0.2, 0.02, 0.9), YEL, Color(OURO, 0.8), chh, "", false, esp)
+		_chip(card, "DONO", Vector2(X.call(cxx, 0.0), chip_y), cfs, Color("283035", 0.95), YEL, Color(OURO, 0.7), chh, "", false, esp)
 	# PRONTO / AGUARDANDO
 	var pr := _pronto(pid)
 	var pp := _status(card, Vector2(X.call(pill_pos.x, pw), pill_pos.y), Vector2(pw, pph), pr, pfs, esp)
@@ -813,8 +841,8 @@ func _vaga(col: Control, l: int, v: int, pid: String, r: Rect2) -> void:
 	# botão de som do jogador (mutar só para mim)
 	if tem_mudo:
 		var mudo := _mudo(pid)
-		var mbx := _forma(card, Vector2(X.call(mudo_pos.x, mb), mudo_pos.y), Vector2(mb, mb), Color(0.5, 0.08, 0.08, 0.95) if mudo else Color(1, 1, 1, 0.08),
-			Color(1, 0.5, 0.45, 0.95) if mudo else Color(1, 1, 1, 0.25), 1.5, 10.0, 10 if esp else 5)
+		var mbx := _forma(card, Vector2(X.call(mudo_pos.x, mb), mudo_pos.y), Vector2(mb, mb), Color("3a1d1a", 0.95) if mudo else Color("283035", 0.92),
+			Color("e2685d", 0.85) if mudo else Color(OURO, 0.45), 1.5, 10.0, 10 if esp else 5, Color("241312", 0.95) if mudo else Color("1d2226", 0.92))
 		mbx.name = "Mudo"
 		DZUI.hit(mbx, _tocar_mudo.bind(pid), "toque")
 		var isz := mb * 0.56
@@ -955,17 +983,17 @@ func _rodape(s: Dictionary) -> void:
 ## botão do microfone ou do som: aceso (verde) ou não; sem voz no aplicativo fica apagado com o alerta
 func _botao_voz(pos: Vector2, ic: String, titulo: String, estado: String, aceso: bool, ativo: bool, cb: Callable) -> Control:
 	var sz := Vector2(210, 66)
-	var bg := Color(0.06, 0.24, 0.13, 0.96) if aceso else Color(0.07, 0.075, 0.09, 0.96)
-	var bg2 := Color(0.03, 0.12, 0.07, 0.96) if aceso else Color(0.04, 0.045, 0.055, 0.96)
-	var b := _forma(_corpo, pos, sz, bg, Color(VERDE, 0.9) if aceso else Color(1, 1, 1, 0.22), 1.5, 12.0, 5, bg2)
-	var apagado := Color(0.52, 0.54, 0.58)
-	_ico(b, ic, Vector2(14, 15), 36, (VERDE if aceso else Color.WHITE) if ativo else apagado)
+	var bg := Color("4a5a2f", 0.97) if aceso else Color("283035", 0.96)
+	var bg2 := Color("273117", 0.97) if aceso else Color("1d2226", 0.96)
+	var b := _forma(_corpo, pos, sz, bg, Color(VERDE, 0.85) if aceso else Color(OURO, 0.4), 1.5, 12.0, 5, bg2)
+	var apagado := Color("858e88")
+	_ico(b, ic, Vector2(14, 15), 36, (Color("d4e2a6") if aceso else Color("eceee8")) if ativo else apagado)
 	var t := DZUI.label(b, titulo, Vector2(62, 5), 24, Color.WHITE if ativo else apagado, true)
 	DZUI.cabe(t, sz.x - 70.0, 0.7)
-	var e := DZUI.label(b, estado, Vector2(63, 39), 14, (VERDE if aceso else CINZA) if ativo else AMBAR, false, true)
+	var e := DZUI.label(b, estado, Vector2(63, 39), 15, (Color("d4e2a6") if aceso else CINZA) if ativo else Color("e2685d"), false, true)
 	DZUI.cabe(e, sz.x - (96.0 if not ativo else 72.0), 0.7)
 	if not ativo:
-		DZUI.icon(b, "alert", Vector2(sz.x - 32.0, 36), 22, AMBAR)
+		DZUI.icon(b, "alert", Vector2(sz.x - 32.0, 36), 22, Color("e2685d"))
 	DZUI.hit(b, cb, "")
 	return b
 
@@ -1003,29 +1031,11 @@ func _botao_grande(pos: Vector2, sz: Vector2) -> void:
 	b.size = sz
 	b.name = "BtnGrande"
 	b.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var sb := StyleBoxFlat.new()
-	sb.skew = Vector2(0.15, 0)
-	sb.set_corner_radius_all(3)
-	match estilo:
-		"ouro":
-			sb.bg_color = Color("ffc21a")
-			sb.border_color = Color("fff0a8")
-			sb.border_width_top = 3
-			sb.shadow_color = Color(1, 0.75, 0.1, 0.35)
-			sb.shadow_size = 12
-		"escuro":
-			sb.bg_color = Color(0.1, 0.05, 0.05, 0.96)
-			sb.border_color = Color(VERM, 0.95)
-			sb.set_border_width_all(2)
-			sb.shadow_color = Color(0, 0, 0, 0.4)
-			sb.shadow_size = 8
-		_:
-			sb.bg_color = Color(0.15, 0.16, 0.18, 0.96)
-			sb.border_color = Color(1, 1, 1, 0.16)
-			sb.set_border_width_all(1)
-	b.add_theme_stylebox_override("panel", sb)
+	var tipo := "principal" if estilo == "ouro" else ("perigo" if estilo == "escuro" else "principal")
+	var sb_n := TEMA.caixa_botao(tipo, "normal" if estilo != "apagado" else "disabled")
+	b.add_theme_stylebox_override("panel", sb_n)
 	_corpo.add_child(b)
-	var fg := INK if estilo == "ouro" else (Color.WHITE if estilo == "escuro" else Color(0.62, 0.64, 0.68))
+	var fg := INK if estilo == "ouro" else (Color("eceee8") if estilo == "escuro" else Color("858e88"))
 	var tfs := 40 if sub == "" else 34
 	var th := sz.y if sub == "" else 46.0
 	# texto com o ícone na frente, os dois centralizados
@@ -1039,12 +1049,16 @@ func _botao_grande(pos: Vector2, sz: Vector2) -> void:
 	t.size = Vector2(tw + 4.0, th)
 	t.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	if sub != "":
-		var sl := DZUI.label(b, sub, Vector2(14, 44), 15, AMBAR if estilo == "apagado" else (Color(0.8, 0.82, 0.86) if estilo == "escuro" else INK), false, true)
+		var sl := DZUI.label(b, sub, Vector2(14, 44), 15, CINZA if estilo != "ouro" else INK, false, true)
 		sl.size = Vector2(sz.x - 28.0, 22)
 		sl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		sl.name = "Sub"
 		DZUI.cabe(sl, sz.x - 28.0, 0.7)
-	DZUI.hit(b, cb, "")
+	var hb := DZUI.hit(b, cb, "")
+	if estilo != "apagado":
+		TEMA.estados_hit(hb, b, sb_n, TEMA.caixa_botao(tipo, "pressed"))
+	if estilo == "ouro":
+		TEMA.brilho_corrida(hb)
 	if estilo == "ouro" and txt == "INICIAR":
 		b.pivot_offset = sz * 0.5
 		var tw2 := b.create_tween().set_loops()
@@ -1052,6 +1066,24 @@ func _botao_grande(pos: Vector2, sz: Vector2) -> void:
 		tw2.tween_property(b, "scale", Vector2.ONE, 0.55).set_trans(Tween.TRANS_SINE)
 
 # ---------------- peças ----------------
+
+static var _molds := {}
+
+## moldura de esquadrão por cima da vaga: filete claro em cima e as cantoneiras nos cantos retos (verdes na minha)
+func _moldura(card: Control, esp: bool, cor: Color, eu: bool) -> void:
+	var k := "%s_%s_%s" % [esp, cor.to_html(), eu]
+	if not _molds.has(k):
+		_molds[k] = TEMA.caixa({"cor_topo": Color(0, 0, 0, 0), "cor_base": Color(0, 0, 0, 0), "borda": 0.0, "filete": 1.0,
+			"cor_filete": Color(1, 1, 1, 0.1), "chanfros": [0, 14, 0, 14] if esp else [14, 0, 14, 0],
+			"cantoneira": 14.0 if eu else 10.0, "cantoneira_larg": 2.0, "cantoneira_dist": 4.0 if eu else 3.0,
+			"cantoneiras": 5 if esp else 10, "cor_cantoneira": cor, "interno": 3.0 if eu else 0.0,
+			"cor_interno": Color(EU, 0.2)})
+	var m := Panel.new()
+	m.name = "Moldura"
+	m.size = card.size
+	m.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	m.add_theme_stylebox_override("panel", _molds[k])
+	card.add_child(m)
 
 ## retângulo com cantos cortados (o jeito do cartão); cantos: 1 em cima à esquerda, 2 em cima à direita,
 ## 4 embaixo à direita, 8 embaixo à esquerda
@@ -1161,10 +1193,10 @@ static func _tem_numero(t: String) -> bool:
 
 ## PRONTO (verde) ou AGUARDANDO (âmbar)
 func _status(parent: Control, pos: Vector2, sz: Vector2, pronto: bool, fs: int, esp: bool) -> Control:
-	var p := _forma(parent, pos, sz, Color(0.14, 0.56, 0.28, 0.97) if pronto else Color(0.13, 0.1, 0.05, 0.95),
-		Color(0.55, 1.0, 0.65, 0.9) if pronto else Color(AMBAR, 0.75), 1.5, sz.y * 0.3, 10 if esp else 5,
-		Color(0.08, 0.4, 0.18, 0.97) if pronto else Color(0.08, 0.065, 0.035, 0.95))
-	var fg := Color.WHITE if pronto else AMBAR
+	var p := _forma(parent, pos, sz, Color("61763c", 0.98) if pronto else Color("283035", 0.95),
+		Color(VERDE, 0.9) if pronto else Color(OURO, 0.6), 1.5, sz.y * 0.3, 10 if esp else 5,
+		Color("344220", 0.98) if pronto else Color("14181b", 0.95))
+	var fg := Color("eceee8") if pronto else CINZA
 	var l := DZUI.label(p, "PRONTO" if pronto else "AGUARDANDO", Vector2.ZERO, fs, fg, true)
 	var isz := roundf(sz.y * 0.5)
 	var lw := DZUI.largura(l)
@@ -1379,24 +1411,22 @@ func _janela_base(titulo: String, w: float, h: float) -> Control:
 	_fechar_janela()
 	var dim := ColorRect.new()
 	dim.name = "Janela"
-	dim.color = Color(0, 0, 0, 0.66)
+	dim.color = TEMA.VEU
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	root.add_child(dim)
 	_janela = dim
 	DZUI.hit(dim, _fechar_janela, "fechar")
-	var box := _forma(dim, ((_vs - Vector2(w, h)) * 0.5).round(), Vector2(w, h), Color(0.075, 0.08, 0.1, 0.99), Color(VERM, 0.95), 2.0, 18.0, 5, Color(0.04, 0.045, 0.055, 0.99))
+	var box := Panel.new()
+	box.position = ((_vs - Vector2(w, h)) * 0.5).round()
+	box.size = Vector2(w, h)
+	box.add_theme_stylebox_override("panel", TEMA.caixa_janela(true))
+	dim.add_child(box)
 	box.name = "Caixa"
 	box.mouse_filter = Control.MOUSE_FILTER_STOP          # tocar na caixa não fecha
-	var faixa := Control.new()
-	faixa.size = Vector2(w, 8)
-	faixa.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	box.add_child(faixa)
-	faixa.draw.connect(func():
-		faixa.draw_colored_polygon(PackedVector2Array([Vector2(18, 0), Vector2(w, 0), Vector2(w, 6), Vector2(12, 6)]), VERM)
-		faixa.draw_line(Vector2(12, 6), Vector2(w, 6), Color(OURO, 0.8), 1.5))
-	var tl := DZUI.label(box, titulo, Vector2(28, 18), 34, Color.WHITE, true)
+	var tl := DZUI.label(box, titulo, Vector2(28, 20), 34, Color("eceee8"), true)
 	DZUI.cabe(tl, w - 56.0, 0.7)
+	_tema_letras.call_deferred(dim)                       # depois de quem chamou pôr o texto e os botões
 	box.pivot_offset = box.size * 0.5
 	box.scale = Vector2.ONE * 0.92
 	box.create_tween().tween_property(box, "scale", Vector2.ONE, 0.12)
@@ -1411,20 +1441,26 @@ func _fechar_janela() -> void:
 ## botão das janelinhas: "verm" (a ação) ou "escuro" (desistir)
 func _botao_jan(box: Control, pos: Vector2, sz: Vector2, txt: String, ic: String, estilo: String, cb: Callable, som := "confirmar") -> Control:
 	var verm := estilo == "verm"
-	var b := _forma(box, pos, sz, Color(0.82, 0.13, 0.12) if verm else Color(0.07, 0.075, 0.09, 0.97),
-		Color(1, 0.62, 0.55) if verm else Color(1, 1, 1, 0.25), 1.5, 10.0, 5, Color(0.6, 0.07, 0.07) if verm else Color(0.04, 0.045, 0.055, 0.97))
-	var l := DZUI.label(b, txt, Vector2.ZERO, 28, Color.WHITE, true)
+	var tipo := "perigo_cheio" if verm else "secundario"
+	var b := Panel.new()
+	b.position = pos
+	b.size = sz
+	b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_theme_stylebox_override("panel", TEMA.caixa_botao(tipo, "normal"))
+	box.add_child(b)
+	var l := DZUI.label(b, txt, Vector2.ZERO, 28, Color("eceee8"), true)
 	var isz := 26.0
 	var lw := DZUI.largura(l)
 	if lw > sz.x - isz - 34.0:
 		DZUI.cabe(l, sz.x - isz - 34.0, 0.65)
 		lw = minf(DZUI.largura(l), sz.x - isz - 34.0)
 	var x0 := roundf((sz.x - (isz + 10.0 + lw)) * 0.5)
-	DZUI.icon(b, ic, Vector2(x0, roundf((sz.y - isz) * 0.5)), isz, Color.WHITE)
+	DZUI.icon(b, ic, Vector2(x0, roundf((sz.y - isz) * 0.5)), isz, Color("eceee8"))
 	l.position = Vector2(x0 + isz + 10.0, 0)
 	l.size = Vector2(lw + 2.0, sz.y)
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	DZUI.hit(b, cb, som)
+	var hb := DZUI.hit(b, cb, som)
+	TEMA.estados_hit(hb, b, TEMA.caixa_botao(tipo, "normal"), TEMA.caixa_botao(tipo, "pressed"))
 	return b
 
 func _pedir_sair() -> void:

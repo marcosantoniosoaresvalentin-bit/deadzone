@@ -6,6 +6,7 @@
 extends Control
 
 const E := preload("res://scripts/dz_royale/dzr_estilo.gd")
+const TEMA = preload("res://scripts/ui_tema.gd")
 const DZR := preload("res://scripts/dz_royale/dzr.gd")
 const CFG := preload("res://scripts/dz_royale/dzr_config.gd")
 const IT := preload("res://scripts/dz_royale/dzr_itens.gd")
@@ -55,7 +56,7 @@ func montar() -> void:
 	var aberto := bool(CFG.bau(cat).get("ativo", false))
 	if not aberto:
 		var fx := E.painel(st, Vector2(20, sh - 56.0), Vector2(lw - 40.0, 40), Color(E.VERMELHO, 0.7), 8, 0.0, Color(0.15, 0.03, 0.06, 0.92))
-		var fl := E.rotulo(fx, "Este baú está fechado no momento.", Vector2.ZERO, 16, Color.WHITE, false, lw - 40.0)
+		var fl := E.rotulo(fx, "Este baú está fechado no momento.", Vector2.ZERO, 16, E.TXT, false, lw - 40.0)
 		fl.size = Vector2(lw - 40.0, 40)
 		fl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		fl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -192,15 +193,19 @@ func _celula(it: Dictionary, tab: Dictionary, tam: Vector2) -> Control:
 		var topo := et.position.y + et.size.y + 6.0
 		img.position = Vector2(8.0, topo)
 		img.size = Vector2(tam.x - 16.0, maxf(ah - topo - 8.0, 24.0))
-	var n := E.rotulo_pronto(c, Game.t(String(it.nome)), Vector2(0, ah + 2.0), 14, Color.WHITE, true)
+	# nome e chance na letra estreita do título (sem espaço extra): cabem com 13 px ou mais mesmo na grade de 1280;
+	# nome comprido demais ganha "…" (o nome inteiro está no detalhe); a chance vem antes e não é cortada
+	var n := E.rotulo_pronto(c, Game.t(String(it.nome)), Vector2(0, ah + 2.0), 14, E.TXT, true)
+	n.add_theme_font_override("font", TEMA.fonte_titulo(0))
 	n.size = Vector2(tam.x, 22)
 	n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	DZUI.cabe(n, tam.x, 0.7)
+	DZUI.cabe(n, tam.x - 4.0, 0.93)
 	var ch := DZR.chance_item(tab, it)
 	var info := E.rotulo_pronto(c, E.pct_fino(ch) + "  ·  " + E.dias_curto(it.dias), Vector2(0, ah + 24.0), 14, E.rar_cor(String(it.rar)), false)
+	info.add_theme_font_override("font", TEMA.fonte_titulo(0))
 	info.size = Vector2(tam.x, 22)
 	info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	DZUI.cabe(info, tam.x, 0.6)
+	DZUI.cabe(info, tam.x, 0.6)   # chance e duração sempre inteiras, mesmo na grade estreita (4:3)
 	var b := DZUI.hit(c, func(): _detalhe(it, tab), "toque")
 	b.mouse_filter = Control.MOUSE_FILTER_PASS
 	return c
@@ -215,7 +220,7 @@ func _detalhe(it: Dictionary, tab: Dictionary) -> void:
 	add_child(ly)
 	_det = ly
 	var dim := ColorRect.new()
-	dim.color = Color(0.02, 0.0, 0.04, 0.72)
+	dim.color = TEMA.VEU
 	dim.position = Vector2.ZERO
 	dim.size = vs
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -227,12 +232,13 @@ func _detalhe(it: Dictionary, tab: Dictionary) -> void:
 	var r := String(it.rar)
 	var c := E.rar_cor(r)
 	var p := E.painel(dim, Vector2((vs.x - pw) * 0.5, (vs.y - ph) * 0.5), Vector2(pw, ph), Color(c, 0.9), 14, 1.0, Color(0.07, 0.065, 0.1, 0.99))
+	p.add_theme_stylebox_override("panel", TEMA.caixa_janela(false, {"cor_faixa": c}))   # a janela do tema na cor da raridade
 	p.mouse_filter = Control.MOUSE_FILTER_STOP
 	E.quadro_item(p, Vector2(20, 20), Vector2(260, ph - 40.0), it, false, false)
 	var x := 300.0
 	var w := pw - x - 22.0
 	E.etiqueta_rar(p, r, Vector2(x, 24), 16)
-	var nm := E.rotulo_pronto(p, Game.t(String(it.nome)), Vector2(x, 60), 26, Color.WHITE, true)
+	var nm := E.rotulo_pronto(p, Game.t(String(it.nome)), Vector2(x, 60), 26, E.TXT, true)
 	nm.size = Vector2(w, 34)
 	DZUI.cabe(nm, w, 0.6)
 	var g := E.rotulo_pronto(p, Game.t(String(it.grupo)), Vector2(x, 96), 16, E.CINZA, false)
@@ -255,7 +261,7 @@ func _detalhe(it: Dictionary, tab: Dictionary) -> void:
 		b.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		DZUI.cabe(b, w * 0.55, 0.6)
 		var sep := ColorRect.new()
-		sep.color = Color(1, 1, 1, 0.06)
+		sep.color = Color(TEMA.METAL, 0.16)
 		sep.position = Vector2(x, y + 30)
 		sep.size = Vector2(w, 1)
 		sep.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -317,9 +323,9 @@ func _bau_2d(st: Panel, cor: Color) -> void:
 	var cx := w * 0.5
 	var cy := h * 0.58
 	var corpo := E.painel(st, Vector2(cx - bw * 0.5, cy - bh * 0.2), Vector2(bw, bh), Color(E.OURO, 0.9), 10, 0.0, Color(0.09, 0.09, 0.12, 1))
-	(corpo.get_theme_stylebox("panel") as StyleBoxFlat).set_border_width_all(3)
+	corpo.add_theme_stylebox_override("panel", _cx_bau(10.0))     # a borda dourada grossa (caixa própria: a do kit é compartilhada)
 	var tampa := E.painel(st, Vector2(cx - bw * 0.54, cy - bh * 0.62), Vector2(bw * 1.08, bh * 0.46), Color(E.OURO, 0.9), 14, 0.0, Color(0.12, 0.11, 0.16, 1))
-	(tampa.get_theme_stylebox("panel") as StyleBoxFlat).set_border_width_all(3)
+	tampa.add_theme_stylebox_override("panel", _cx_bau(14.0))
 	for fx in [0.22, 0.78]:
 		var faixa := DZUI.panel(st, Vector2(cx - bw * 0.5 + bw * fx - 5.0, cy - bh * 0.62), Vector2(10, bh * 1.42), Color(cor, 0.85), 3, Color(0, 0, 0, 0))
 		faixa.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -328,6 +334,13 @@ func _bau_2d(st: Panel, cor: Color) -> void:
 	var tw := trava.create_tween().set_loops()
 	tw.tween_property(trava, "modulate", Color(1.35, 1.35, 1.35), 0.9).set_trans(Tween.TRANS_SINE)
 	tw.tween_property(trava, "modulate", Color.WHITE, 0.9).set_trans(Tween.TRANS_SINE)
+
+
+## caixa do baú desenhado: grafite com a borda dourada de 3 pontos e os cantos cortados
+static func _cx_bau(ch: float) -> StyleBox:
+	return TEMA.caixa({"cor_topo": TEMA.CHUMBO_2, "cor_base": TEMA.GRAFITE_2, "borda": 3.0, "cor_borda": Color(E.OURO, 0.9),
+		"cor_borda_base": Color(E.OURO.darkened(0.3), 0.9), "cor_filete": Color(E.OURO_CLARO, 0.2), "chanfros": [ch, 0, ch, 0],
+		"margens": [0, 0]})
 
 
 func atualizar() -> void:

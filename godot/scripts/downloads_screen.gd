@@ -10,10 +10,7 @@ const Baixar = preload("res://scripts/baixar.gd")
 const Conteudo = preload("res://scripts/conteudo.gd")
 const Nuvem = preload("res://scripts/nuvem.gd")
 const Outfit = preload("res://scripts/outfit.gd")
-const YEL := Color(1.0, 0.79, 0.2)
-const INK := Color("1a1405")
-const GREEN := Color(0.4, 0.86, 0.48)
-const GREY := Color(0.68, 0.7, 0.75)
+const TEMA = preload("res://scripts/ui_tema.gd")
 const MODOS_MAPA := {"mapa:ilha": "Ranqueada · Normal · Contra Squad · Duelo", "mapa:deserto": "Clássico · Ranqueada · 50 jogadores"}
 
 var lobby
@@ -21,9 +18,14 @@ var root: Control
 var _vs := Vector2.ZERO
 var _content: Control
 var _vivos: Array = []           # [Label, Callable] textos que mudam enquanto baixa
+var _barras: Array = []          # [Panel da parte cheia, largura, ids] barras do quanto já baixou
+var _esp_lbl: Label              # "Baixado no celular" no cabeçalho (fora do _vivos: o _build limpa a lista)
 var _tudo_lbl: Label
-var _tudo: Control
+var _tudo: Button
+var _tudo_fs := 0
 var _sec := 0.0
+var _x0 := 20.0                  # margens (área segura do celular)
+var _x1 := 1260.0
 
 func _ready() -> void:
 	layer = 19
@@ -31,7 +33,11 @@ func _ready() -> void:
 	root = Control.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_STOP
+	root.theme = TEMA.tema()
 	add_child(root)
+	var area := TEMA.area_util(root)
+	_x0 = area.position.x
+	_x1 = area.end.x
 	if lobby:
 		lobby.ui.visible = false
 		if lobby.social and lobby.social.layer:
@@ -46,8 +52,7 @@ func _ready() -> void:
 	root.add_child(_content)
 	Baixar.no().mudou.connect(_mudou)
 	_build()
-	root.modulate.a = 0.0
-	create_tween().tween_property(root, "modulate:a", 1.0, 0.18)
+	TEMA.entrar(self)
 
 func close() -> void:
 	if lobby:
@@ -71,11 +76,45 @@ func _process(dt: float) -> void:
 	_sec = 0.25
 	for v in _vivos:
 		if is_instance_valid(v[0]):
-			(v[0] as Label).text = (v[1] as Callable).call()
+			var lb := v[0] as Label
+			lb.text = (v[1] as Callable).call()
+			if lb.has_meta("estado"):
+				lb.add_theme_color_override("font_color", TEMA.VERDE_CLARO if lb.text == "TUDO BAIXADO" else TEMA.AMBAR_CLARO)
+	if _esp_lbl and is_instance_valid(_esp_lbl):
+		var by := 0
+		for id in Baixar.inst:
+			by += Baixar.tamanho(String(id))
+		_esp_lbl.text = (Game.t("Baixado no celular: ") + Nuvem.mb(by)) if by > 0 else ""
+	for b in _barras:
+		if is_instance_valid(b[0]):
+			(b[0] as Control).size.x = maxf(0.0, float(b[1]) * _fracao(b[2]))
 	if _tudo_lbl and is_instance_valid(_tudo_lbl):
 		var resta := _falta_tudo()
-		_tudo_lbl.text = "BAIXAR TUDO" if not resta.is_empty() and not _tudo_na_fila(resta) else ("BAIXANDO" if not resta.is_empty() else "TUDO BAIXADO")
-		_tudo.modulate = Color(1, 1, 1) if _tudo_lbl.text == "BAIXAR TUDO" else Color(0.6, 0.6, 0.6)
+		var tx := "BAIXAR TUDO" if not resta.is_empty() and not _tudo_na_fila(resta) else ("BAIXANDO" if not resta.is_empty() else "TUDO BAIXADO")
+		if tx != _tudo_lbl.text:
+			_tudo_lbl.text = tx
+			_tudo_lbl.add_theme_font_size_override("font_size", _tudo_fs)
+			TEMA.caber(_tudo_lbl, _tudo_lbl.size.x)
+		# nada para baixar (ou já na fila): o estado desabilitado do botão
+		var livre := tx == "BAIXAR TUDO"
+		_tudo.disabled = not livre
+		var cor := TEMA.TINTA if livre else TEMA.TEXTO_3
+		_tudo_lbl.add_theme_color_override("font_color", cor)
+		(_tudo.get_node("I") as CanvasItem).modulate = cor
+
+## quanto da lista já está no celular (bytes; o que está baixando conta o que já chegou)
+func _fracao(ids: Array) -> float:
+	var tot := 0
+	var tem := 0
+	for id in ids:
+		if not Baixar.baixavel(String(id)):
+			continue
+		var t := Baixar.tamanho(String(id))
+		tot += t
+		tem += t if not Nuvem.falta([id]) else Baixar.baixado(String(id))
+	if tot <= 0:
+		return 0.0 if Nuvem.falta(ids) else 1.0
+	return clampf(float(tem) / float(tot), 0.0, 1.0)
 
 # ---------------- montagem ----------------
 
@@ -83,10 +122,11 @@ func _build() -> void:
 	for c in _content.get_children():
 		c.queue_free()
 	_vivos.clear()
-	var top := 96.0
+	_barras.clear()
+	var top := TEMA.ALT_CABECALHO + 20.0
 	var lw := clampf(_vs.x * 0.36, 420.0, 600.0)
 	# ---- mapas ----
-	_titulo(Vector2(28, top), "MAPAS", "globe")
+	_titulo(Vector2(_x0, top), "MAPAS", "globe")
 	var y := top + 46.0
 	var ids: Array = []
 	for id in Baixar.NOME_MAPA:
@@ -96,13 +136,13 @@ func _build() -> void:
 	var livre := _vs.y - y - 20.0 - 16.0 * maxf(0.0, ids.size() - 1)
 	var h := clampf(livre / maxf(1.0, ids.size()), 200.0, lw * 0.5 + 96.0)
 	for id in ids:
-		_mapa(String(id), Vector2(28, y), Vector2(lw, h))
+		_mapa(String(id), Vector2(_x0, y), Vector2(lw, h))
 		y += h + 16.0
 	if y == top + 46.0:
-		_vazio(Vector2(28, y), lw, "Os mapas já vêm no jogo.")
+		_vazio(Vector2(_x0, y), lw, "Os mapas já vêm no jogo.")
 	# ---- pacotes ----
-	var x := 28.0 + lw + 32.0
-	var pw := _vs.x - x - 28.0
+	var x := _x0 + lw + 28.0
+	var pw := _x1 - x
 	_titulo(Vector2(x, top), "PACOTES DE SKINS", "box")
 	var gs := []
 	for g in Conteudo.GRUPOS:
@@ -117,72 +157,120 @@ func _build() -> void:
 	if gs.is_empty():
 		_vazio(Vector2(x, top + 46.0), pw, "Nenhuma skin para baixar.")
 	# ---- baixar tudo ----
-	_tudo = _botao(Vector2(_vs.x - 28.0 - 330.0, _vs.y - 86.0), Vector2(330, 62), "BAIXAR TUDO", "baixar", _baixar_tudo)
+	_tudo = _botao(Vector2(_x1 - 340.0, _vs.y - 20.0 - 68.0), Vector2(340, 68), "BAIXAR TUDO", "baixar", _baixar_tudo)
 	_tudo_lbl = _tudo.get_node("L")
+	_tudo_fs = _tudo_lbl.get_theme_font_size("font_size")
 	_sec = 0.0
 
+## título de seção: o filete verde, o ícone e o nome
 func _titulo(pos: Vector2, txt: String, ic: String) -> void:
-	DZUI.icon(_content, ic, pos + Vector2(0, 4), 30, YEL)
-	DZUI.label(_content, txt, pos + Vector2(40, -4), 30, Color.WHITE, true)
+	var fi := ColorRect.new()
+	fi.color = TEMA.VERDE_CLARO
+	fi.position = pos + Vector2(0, 7)
+	fi.size = Vector2(4, 26)
+	fi.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_content.add_child(fi)
+	DZUI.icon(_content, ic, pos + Vector2(14, 6), 28, TEMA.METAL_CLARO)
+	var l := TEMA.rotulo(_content, "", "titulo_secao", TEMA.TEXTO)
+	l.add_theme_font_size_override("font_size", 28)
+	l.position = pos + Vector2(52, 0)
+	l.text = txt
 
 func _vazio(pos: Vector2, w: float, txt: String) -> void:
-	var p := _caixa(pos, Vector2(w, 70))
-	var l := DZUI.label(p, txt, Vector2(0, 0), 20, GREY, false, true)
+	var p := _caixa(pos, Vector2(w, 70), "escuro")
+	var l := TEMA.rotulo(p, "", "corpo_medio", TEMA.TEXTO_2)
 	l.size = Vector2(w, 70)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.text = txt
 
-func _caixa(pos: Vector2, sz: Vector2, borda := Color(1, 1, 1, 0.14)) -> Panel:
-	var p := DZUI.panel(_content, pos, sz, Color(0.04, 0.05, 0.065, 0.88), 8, borda)
+func _caixa(pos: Vector2, sz: Vector2, tipo := "normal") -> Panel:
+	var p := TEMA.painel(_content, pos, sz, tipo)
 	p.clip_contents = true
 	return p
 
+## barra do quanto já baixou (a parte cheia anda no _process) e o estado escrito em cima dela, à direita
+func _barra(p: Control, pos: Vector2, w: float, ids: Array) -> void:
+	var fundo := Panel.new()
+	fundo.position = pos
+	fundo.size = Vector2(w, 8)
+	fundo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fundo.add_theme_stylebox_override("panel", TEMA.caixa_barra_fundo())
+	p.add_child(fundo)
+	var cheia := Panel.new()
+	cheia.size = Vector2(w * _fracao(ids), 8)
+	cheia.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cheia.add_theme_stylebox_override("panel", TEMA.caixa_barra_cheia(TEMA.VERDE_CLARO))
+	fundo.add_child(cheia)
+	_barras.append([cheia, w, ids])
+
+func _estado(p: Control, pos: Vector2, w: float, ids: Array) -> void:
+	var st := TEMA.rotulo(p, "", "corpo_forte", TEMA.VERDE_CLARO)
+	st.position = pos
+	st.size = Vector2(w, 24)
+	st.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	st.set_meta("estado", true)
+	_vivos.append([st, func() -> String: return _estado_txt(ids)])
+
 ## cartão de um mapa: a foto com a nuvem no meio (tocar baixa), o nome, os modos e o tamanho
 func _mapa(id: String, pos: Vector2, sz: Vector2) -> void:
-	var p := _caixa(pos, sz, Color(YEL, 0.35))
+	var p := _caixa(pos, sz)
 	var foto := TextureRect.new()
 	foto.texture = load(String(Conteudo.MAPA_FOTO.get(id, "")))
 	foto.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	foto.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	foto.position = Vector2(8, 8)
-	foto.size = Vector2(sz.x - 16, sz.y - 96)
+	foto.size = Vector2(sz.x - 16, sz.y - 100)
 	foto.clip_contents = true
 	foto.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.add_child(foto)
 	Nuvem.cobrir(foto, [id], Callable(), true, 110.0)
 	# o nome não passa por baixo do estado (à direita, na mesma altura)
-	DZUI.cabe(DZUI.label(p, Game.tu(Baixar.nome_mapa(id)), Vector2(16, sz.y - 84), 28, Color.WHITE, true), sz.x - 182)
-	DZUI.cabe(DZUI.label(p, String(MODOS_MAPA.get(id, "")), Vector2(16, sz.y - 44), 16, GREY, false, true), sz.x - 32)
-	var st := DZUI.label(p, "", Vector2(sz.x - 236, sz.y - 78), 20, GREEN, false, true)
-	st.size = Vector2(220, 30)
-	st.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_vivos.append([st, func() -> String: return _estado_txt([id])])
+	var nm := TEMA.rotulo(p, "", "titulo_secao", TEMA.TEXTO)
+	nm.add_theme_font_size_override("font_size", 28)
+	nm.position = Vector2(18, sz.y - 88)
+	nm.text = Game.tu(Baixar.nome_mapa(id))
+	DZUI.cabe(nm, sz.x - 200)
+	var md := TEMA.rotulo(p, "", "legenda", TEMA.TEXTO_2)
+	md.position = Vector2(18, sz.y - 52)
+	md.text = String(MODOS_MAPA.get(id, ""))
+	DZUI.cabe(md, sz.x - 36)
+	_estado(p, Vector2(sz.x - 236, sz.y - 82), 218, [id])
+	_barra(p, Vector2(18, sz.y - 22), sz.x - 36, [id])
 
 ## cartão de um pacote (armas, roupas ou veículos): fotos das skins (as que faltam primeiro) com a nuvem por cima
 func _pacote(g: Array, pos: Vector2, sz: Vector2) -> void:
 	var gid := String(g[0])
 	var ids := _do_grupo(gid)
 	var p := _caixa(pos, sz)
-	DZUI.icon(p, String(g[2]), Vector2(16, 16), 34, YEL)
+	DZUI.icon(p, String(g[2]), Vector2(18, 16), 32, TEMA.VERDE_CLARO)
 	var vx := clampf(sz.x * 0.38, 240.0, 330.0)        # onde começa a vitrine
-	DZUI.cabe(DZUI.label(p, String(g[1]), Vector2(60, 10), 26, Color.WHITE, true), vx - 68)
+	var nm := TEMA.rotulo(p, "", "titulo_secao", TEMA.TEXTO)
+	nm.add_theme_font_size_override("font_size", 26)
+	nm.position = Vector2(62, 12)
+	nm.text = String(g[1])
+	DZUI.cabe(nm, vx - 72)
 	var tot := 0
 	for id in ids:
 		tot += Baixar.tamanho(String(id))
-	DZUI.cabe(DZUI.label(p, Game.t("%d skins · %s") % [ids.size(), Nuvem.mb(tot)], Vector2(18, 56), 17, GREY, false, true), vx - 26)
-	var st := DZUI.label(p, "", Vector2(18, sz.y - 40), 18, GREEN, false, true)
-	_vivos.append([st, func() -> String: return _estado_txt(ids)])
-	# vitrine: as fotos lado a lado
+	var inf := TEMA.rotulo(p, "", "legenda", TEMA.TEXTO_2)
+	inf.position = Vector2(20, 56)
+	inf.text = Game.t("%d skins · %s") % [ids.size(), Nuvem.mb(tot)]
+	DZUI.cabe(inf, vx - 30)
+	_estado(p, Vector2(20, sz.y - 50), vx - 40, ids)
+	(_vivos[_vivos.size() - 1][0] as Label).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_barra(p, Vector2(20, sz.y - 20), vx - 40, ids)
+	# vitrine: as fotos lado a lado, num poço escuro
 	var vit := Control.new()
 	vit.position = Vector2(vx, 8)
 	vit.size = Vector2(sz.x - vx - 8, sz.y - 16)
 	vit.clip_contents = true
 	vit.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.add_child(vit)
-	var bg := ColorRect.new()
-	bg.color = Color(1, 1, 1, 0.04)
+	var bg := Panel.new()
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bg.add_theme_stylebox_override("panel", TEMA.caixa_painel("escuro"))
 	vit.add_child(bg)
 	var ord := ids.duplicate()
 	ord.sort_custom(func(a, b): return int(Nuvem.falta([a])) > int(Nuvem.falta([b])))
@@ -206,9 +294,9 @@ func _pacote(g: Array, pos: Vector2, sz: Vector2) -> void:
 		if Baixar.desatualizado(String(id)):
 			velhos.append(String(id))
 	if not velhos.is_empty() and not Nuvem.falta(ids):
-		var b := _botao(Vector2(18, sz.y - 50) + pos, Vector2(220, 40), "ATUALIZAR", "baixar", func():
+		var b := _botao(Vector2(18, sz.y - 58) + pos, Vector2(220, 48), "ATUALIZAR", "baixar", func():
 			Baixar.pedir(velhos)
-			_build())
+			_build(), "secundario")
 		b.z_index = 1
 
 func _estado_txt(ids: Array) -> String:
@@ -269,55 +357,46 @@ func _baixar_tudo() -> void:
 
 # ---------------- fundo, topo e botões ----------------
 
+## fundo neutro (grafite com degradê e uma textura de chapa bem fraca), o mesmo das telas de progressão
 func _backdrop() -> void:
-	var bg := TextureRect.new()
-	bg.texture = load("res://assets/ui/load1.jpg")
-	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	var bg := Panel.new()
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	bg.modulate = Color(0.36, 0.35, 0.35)
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bg.add_theme_stylebox_override("panel", TEMA.caixa_painel("escuro", {"chanfros": [0, 0, 0, 0], "borda": 0.0,
+		"cor_topo": Color("161b1e"), "cor_base": Color("0b0d0f"), "hachura": 11.0, "hachura_larg": 1.0,
+		"cor_hachura": Color(1, 1, 1, 0.016), "brilho_cor": Color(0.43, 0.49, 0.25, 0.06), "brilho_alt": 0.55,
+		"margens": [0, 0]}))
 	root.add_child(bg)
-	var deco := Control.new()
-	deco.set_anchors_preset(Control.PRESET_FULL_RECT)
-	deco.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(deco)
-	deco.draw.connect(func():
-		deco.draw_rect(Rect2(0, 0, _vs.x, 74), Color(0, 0, 0, 0.55))
-		deco.draw_rect(Rect2(0, 74, _vs.x, 2), Color(YEL, 0.55)))
 
 func _header() -> void:
-	var back := DZUI.panel(root, Vector2(16, 12), Vector2(54, 50), Color(1, 1, 1, 0.07), 8, Color(1, 1, 1, 0.15))
-	DZUI.icon(back, "back", Vector2(12, 9), 30)
-	DZUI.hit(back, close, "fechar")
-	DZUI.panel(root, Vector2(84, 16), Vector2(5, 42), YEL, 2, Color(0, 0, 0, 0))
-	DZUI.label(root, "DOWNLOADS", Vector2(100, 6), 44, Color.WHITE, true)
-	var esp := DZUI.label(root, "", Vector2(_vs.x - 520, 22), 18, GREY, false, true)
-	esp.size = Vector2(496, 30)
-	esp.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_vivos.append([esp, func() -> String:
-		var b := 0
-		for id in Baixar.inst:
-			b += Baixar.tamanho(String(id))
-		return ("Baixado no celular: " + Nuvem.mb(b)) if b > 0 else ""])
+	var cab := TEMA.cabecalho(root, "DOWNLOADS", close)
+	_esp_lbl = TEMA.rotulo(cab.direita, "", "corpo_medio", TEMA.TEXTO_2)
+	_esp_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_esp_lbl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED     # o texto já vem traduzido (Game.t + tamanho)
 
-## botão inclinado amarelo (o jeito dos botões grandes do jogo)
-func _botao(pos: Vector2, sz: Vector2, txt: String, ic: String, cb: Callable) -> Control:
-	var c := Control.new()
-	c.position = pos
-	c.size = sz
-	c.mouse_filter = Control.MOUSE_FILTER_STOP
-	_content.add_child(c)
-	var k := sz.y * 0.28
-	c.draw.connect(func():
-		c.draw_colored_polygon(PackedVector2Array([Vector2(k, 0), Vector2(sz.x, 0), Vector2(sz.x - k, sz.y), Vector2(0, sz.y)]), YEL)
-		c.draw_polyline(PackedVector2Array([Vector2(k, 0), Vector2(sz.x, 0), Vector2(sz.x - k, sz.y), Vector2(0, sz.y), Vector2(k, 0)]), Color(1, 1, 1, 0.3), 1.5, true))
-	var isz := sz.y * 0.62
-	DZUI.icon(c, ic, Vector2(k + 10, (sz.y - isz) * 0.5), isz, INK)
-	var l := DZUI.label(c, txt, Vector2(k + isz + 16, 0), int(sz.y * 0.46), INK, true)
+## botão do tema (BAIXAR TUDO é o principal, âmbar): o ícone "I" e o texto "L" (o _process troca o texto)
+func _botao(pos: Vector2, sz: Vector2, txt: String, ic: String, cb: Callable, tipo := "principal") -> Button:
+	var b := Button.new()
+	b.focus_mode = Control.FOCUS_NONE
+	TEMA.estilizar_botao(b, tipo)
+	b.custom_minimum_size = Vector2.ZERO
+	b.position = pos
+	b.size = sz
+	_content.add_child(b)
+	var cor := TEMA.TINTA if tipo == "principal" else TEMA.TEXTO
+	var isz := minf(30.0, sz.y * 0.5)
+	var icn := DZUI.icon(b, ic, Vector2(22, (sz.y - isz) * 0.5), isz, cor)
+	icn.name = "I"
+	var l := TEMA.rotulo(b, "", "botao_principal" if tipo == "principal" else "botao", cor)
 	l.name = "L"
-	l.size = Vector2(sz.x - (k + isz + 16) - k, sz.y)
+	if tipo == "principal":
+		l.add_theme_font_size_override("font_size", 32)
+	l.position = Vector2(22 + isz + 6, 0)
+	l.size = Vector2(sz.x - (22 + isz + 6) - 18, sz.y)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	DZUI.hit(c, cb, "confirmar")
-	return c
+	l.text = txt
+	TEMA.caber(l, l.size.x)
+	DZUI.com_som(b, "confirmar")
+	b.pressed.connect(cb)
+	return b

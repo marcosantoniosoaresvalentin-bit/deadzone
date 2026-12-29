@@ -29,7 +29,7 @@ var wheel: Control               # roda de emotes (tocar no próprio personagem)
 var _tap0 := Vector2.ZERO
 var _tap_t := 0
 var _warm_t := 0.0             # tempo no saguão (o carregamento das telas em segundo plano começa depois)
-const DARK := Color(0.04, 0.06, 0.09, 0.72)
+const DARK := Color(0.04, 0.06, 0.09, 0.72)      # (painéis antigos; o saguão usa o visual de scripts/ui_tema.gd)
 const Outfit := preload("res://scripts/outfit.gd")
 const RANKS := preload("res://scripts/ranks.gd")
 const LKEEP := preload("res://scripts/lobby_keep.gd")
@@ -85,12 +85,11 @@ func _pick_pic() -> void:
 	for i in 8:
 		var cell := Panel.new()
 		cell.custom_minimum_size = Vector2(160, 160)
-		var sb := StyleBoxFlat.new()
-		sb.bg_color = Color(0, 0, 0, 0.3)
-		sb.set_corner_radius_all(8)
-		sb.set_border_width_all(4 if i == cur else 1)
-		sb.border_color = DZUI.YEL if i == cur else Color(1, 1, 1, 0.2)
-		cell.add_theme_stylebox_override("panel", sb)
+		# a foto escolhida: moldura verde com as cantoneiras (o "selecionado" do visual novo)
+		cell.add_theme_stylebox_override("panel", TEMA.caixa_painel("escuro", {"chanfros": [10, 0, 10, 0], "margens": [0, 0],
+			"borda": 3.0 if i == cur else 1.0, "cor_borda": TEMA.VERDE_CLARO if i == cur else Color(TEMA.METAL, 0.4),
+			"cor_borda_base": TEMA.VERDE_CLARO if i == cur else Color(TEMA.METAL, 0.25), "cantoneira": 14.0 if i == cur else 0.0,
+			"cantoneira_larg": 3.0, "cantoneira_dist": -6.0, "cor_cantoneira": TEMA.VERDE_CLARO, "cantoneiras": 15}))
 		var tr := TextureRect.new()
 		tr.texture = load("res://assets/ui/fotos/foto_%d.jpg" % i)
 		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -101,7 +100,7 @@ func _pick_pic() -> void:
 		cell.add_child(tr)
 		grid.add_child(cell)
 		var k := i
-		DZUI.hit(cell, func():
+		var hb := DZUI.hit(cell, func():
 			Game.profile.pic = k
 			Game.save()
 			_av_img.texture = load("res://assets/ui/fotos/foto_%d.jpg" % k)
@@ -109,6 +108,7 @@ func _pick_pic() -> void:
 			if soc:
 				soc.publish_card()
 			(m.layer as Node).queue_free(), "confirmar")
+		TEMA.animar_toque(hb, cell)
 
 func _ready() -> void:
 	Game.init()
@@ -147,6 +147,8 @@ func _ready() -> void:
 	chat = load("res://scripts/lobby_chat.gd").new()
 	chat.lobby = self
 	ui.add_child(chat)
+	if chat.get("_bar") is Control:
+		_entra(chat.get("_bar"), Vector2(0, 24), 0.1)     # a faixa do bate-papo entra junto com os grupos
 	_refresh()
 	_ligar_conta.call_deferred()
 	_ligar_cla.call_deferred()
@@ -599,6 +601,42 @@ func _aquecer_entradas() -> void:
 		get_tree().create_timer(0.5).timeout.connect(gi.queue_free)
 
 # ---------------- interface ----------------
+## Visual do saguão (scripts/ui_tema.gd): zonas presas às bordas e o meio livre para o personagem. Em cima à esquerda
+## a placa do jogador e o cartão do DZ ROYALE; em cima à direita UMA barra (moedas e ícones na mesma altura); à
+## esquerda o menu (LOJA ... CLÃ); à direita as vagas da equipe; embaixo à esquerda o bloco da partida (modo em cima,
+## INICIAR e SALAS embaixo); embaixo à direita a doca (INVENTÁRIO, ARMAS, PERSONAGEM, PET) com o DIÁRIO em cima.
+## Medidas no canvas de 720 de altura; na tela larga os grupos ficam nos cantos e só o meio cresce.
+const TEMA = preload("res://scripts/ui_tema.gd")
+const BORDA := 20.0              # margem das bordas da tela (mais a área segura do celular)
+const TOPO_Y := 16.0             # linha de cima: placa, DZ ROYALE, moedas e ícones
+const ALT_BARRA := 48.0          # altura da barra de cima à direita (moedas e ícones)
+const ICONE_PASSO := 56.0        # ícones da barra de cima: 48 + 8
+const CHIP_W := 168.0            # moedas DZ e dinheiro
+const PLACA := Vector2(300, 72)  # placa do jogador
+const XP_W := 148.0              # barra de XP da placa
+const DZR_TAM := Vector2(244, 72)
+const MENU_Y := 104.0            # menu da esquerda: LOJA, MISSÕES, RANKING, PASSE, PRESENTE, CLÃ
+const MENU_TAM := Vector2(224, 54)
+const MENU_PASSO := 60.0
+const VAGA := 72.0               # vagas da equipe (direita)
+const VAGA_Y := 100.0
+const VAGA_PASSO := 82.0
+const BLOCO_W := 476.0           # bloco da partida: cartão do modo em cima, INICIAR + SALAS embaixo
+const MODO_ALT := 92.0
+const MODO_TXT := 244.0          # largura dos textos do cartão do modo
+const INICIAR_TAM := Vector2(372, 84)
+const TILE := Vector2(104, 84)   # doca de baixo à direita
+const TILE_PASSO := 112.0
+const DOCA_W := 440.0            # 4 botões de 104 + 3 espaços de 8
+const BAIXO := 20.0              # margem de baixo
+const ENTRE := 10.0              # espaço entre as duas fileiras de baixo
+var _esq := BORDA                # x da borda esquerda dos grupos (margem + área segura)
+var _dir := BORDA                # recuo da borda direita
+var chat_x := Vector2(412, 786)  # faixa livre do bate-papo (x do começo e do fim): lobby_chat.gd usa
+var _entrada: Array = []         # grupos que entram deslizando da borda: [Control, deslocamento, atraso, offsets]
+var _lvl_lbl: Label              # "Nv. 12" na placa do jogador
+var _go_luz: Panel               # luz âmbar que respira em volta do INICIAR
+
 func _place(c: Control, corner: int, pos: Vector2, size: Vector2) -> void:
 	# corner: 0 topo-esq · 1 topo-dir · 2 baixo-esq · 3 baixo-dir · 4 baixo-centro
 	var right := corner == 1 or corner == 3
@@ -612,10 +650,160 @@ func _place(c: Control, corner: int, pos: Vector2, size: Vector2) -> void:
 	c.offset_right = pos.x + size.x
 	c.offset_bottom = pos.y + size.y
 
-func _box(corner: int, pos: Vector2, size: Vector2, col := DARK, r := 6) -> Panel:
-	var p := DZUI.panel(ui, Vector2.ZERO, Vector2.ZERO, col, r, Color(1, 1, 1, 0.14))
+func _box(corner: int, pos: Vector2, size: Vector2, _col := DARK, _r := 6) -> Panel:
+	var p := TEMA.painel(ui, Vector2.ZERO, Vector2.ZERO, "vidro")
 	_place(p, corner, pos, size)
 	return p
+
+## botão do saguão: painel com a caixa do visual novo (a apertada enquanto o dedo está em cima, com o toque animado)
+## e o toque invisível por cima (DZUI.hit: a mesma ação e o mesmo som de sempre)
+func _btn(corner: int, pos: Vector2, tam: Vector2, normal: StyleBox, apertado: StyleBox, cb: Callable, som := "abrir") -> Panel:
+	var p := Panel.new()
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui.add_child(p)
+	_place(p, corner, pos, tam)
+	var h := DZUI.hit(p, cb, som)
+	TEMA.estados_hit(h, p, normal, apertado)
+	return p
+
+## painel só de enfeite dentro de outro (não segura o toque)
+func _enfeite(pai: Control, pos: Vector2, tam: Vector2, cx: StyleBox) -> Panel:
+	var p := Panel.new()
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.position = pos
+	p.size = tam
+	p.add_theme_stylebox_override("panel", cx)
+	pai.add_child(p)
+	return p
+
+## o grupo entra deslizando da borda (d = de onde vem) quando o saguão aparece
+func _entra(c: Control, d: Vector2, atraso: float) -> void:
+	if c == null:
+		return
+	_entrada.append([c, d, atraso, Vector4(c.offset_left, c.offset_top, c.offset_right, c.offset_bottom)])
+
+func _animar_entrada() -> void:
+	for e in _entrada:
+		var c: Control = e[0]
+		if not is_instance_valid(c):
+			continue
+		var o: Vector4 = e[3]
+		var d: Vector2 = e[1]
+		if c.has_meta("lob_tw"):
+			var t0: Variant = c.get_meta("lob_tw")
+			if t0 is Tween and (t0 as Tween).is_valid():
+				(t0 as Tween).kill()
+		_desloca(c, o, d)
+		c.modulate.a = 0.0
+		var tw := c.create_tween().set_parallel(true)
+		tw.tween_method(func(k: float): _desloca(c, o, d * (1.0 - k)), 0.0, 1.0, 0.18).set_delay(float(e[2])) \
+			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		tw.tween_property(c, "modulate:a", 1.0, 0.15).set_delay(float(e[2]))
+		c.set_meta("lob_tw", tw)
+
+func _desloca(c: Control, o: Vector4, d: Vector2) -> void:
+	if not is_instance_valid(c):
+		return
+	c.offset_left = o.x + d.x
+	c.offset_right = o.z + d.x
+	c.offset_top = o.y + d.y
+	c.offset_bottom = o.w + d.y
+
+## o saguão voltou a aparecer (uma tela cheia fechou): os grupos entram de novo
+func _ui_visivel() -> void:
+	if ui and ui.visible:
+		_animar_entrada()
+
+## bolinha de aviso (octógono vermelho; o NOVO do DZ ROYALE em oliva) com o número no Label "N", presa no canto de
+## cima à direita do pai (metade para fora)
+func _badge(pai: Control, cor := TEMA.VERMELHO) -> Panel:
+	var b := Panel.new()
+	b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_theme_stylebox_override("panel", TEMA.caixa_badge(cor))
+	var l := TEMA.rotulo(b, "", "mini", Color.WHITE)
+	l.name = "N"
+	l.add_theme_font_override("font", TEMA.fonte_corpo(800))
+	l.add_theme_font_size_override("font_size", 14)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.set_anchors_preset(Control.PRESET_FULL_RECT)
+	pai.add_child(b)
+	_badge_tam(b, 24.0)
+	b.visible = false
+	return b
+
+## largura da bolinha; dentro = no meio da altura do botão, encostada na direita por dentro (menu da esquerda)
+func _badge_tam(b: Control, w: float, dentro := false) -> void:
+	b.anchor_left = 1.0
+	b.anchor_right = 1.0
+	b.anchor_top = 0.5 if dentro else 0.0
+	b.anchor_bottom = b.anchor_top
+	b.offset_right = -12.0 if dentro else 9.0
+	b.offset_left = b.offset_right - w
+	b.offset_top = -12.0 if dentro else -9.0
+	b.offset_bottom = b.offset_top + 24.0
+	b.pivot_offset = Vector2(w, 24.0) * 0.5
+
+## a bolinha cresce com o texto (2 dígitos, "99+", NOVO)
+func _badge_ajusta(b: Control) -> void:
+	if b == null or not is_instance_valid(b):
+		return
+	var l := b.get_node("N") as Label
+	var w := maxf(24.0, DZUI.largura(l) + 13.0)
+	_badge_tam(b, w, b.anchor_top > 0.25)
+
+## número com o separador de milhar da língua (1.000 / 1,000 / 1 000), como nas outras telas (cla_tela.num)
+static func _milhar(n: int) -> String:
+	var s := str(absi(n))
+	var out := ""
+	while s.length() > 3:
+		out = Game.milhar() + s.substr(s.length() - 3) + out
+		s = s.substr(0, s.length() - 3)
+	return ("-" if n < 0 else "") + s + out
+
+## caixas do saguão (guardadas no TEMA: a mesma chamada devolve a mesma caixa)
+func _cx_menu(loja: bool, apertado: bool) -> StyleBox:
+	if apertado:
+		return TEMA.caixa_aba("pressionada", true, {"chanfros": [8, 0, 10, 0], "faixa": 4.0, "cor_faixa": TEMA.VERDE_CLARO,
+			"cor_borda": Color(TEMA.VERDE_CLARO, 0.45)})
+	return TEMA.caixa_aba("normal", true, {"chanfros": [8, 0, 10, 0], "filete": 1.0, "cor_filete": Color(TEMA.METAL_CLARO, 0.16),
+		"faixa_lado": SIDE_LEFT, "faixa": 3.0 if loja else 2.0, "cor_faixa": TEMA.AMBAR if loja else Color(TEMA.METAL, 0.55),
+		"cor_borda": Color(TEMA.METAL, 0.3), "sombra": 6.0, "cor_sombra": Color(0, 0, 0, 0.3), "sombra_desloc": Vector2(0, 2)})
+
+func _cx_tile(apertado: bool) -> StyleBox:
+	if apertado:
+		return TEMA.caixa_botao("secundario", "pressed", {"chanfros": [10, 0, 10, 0], "faixa_lado": SIDE_BOTTOM, "faixa": 3.0,
+			"cor_faixa": TEMA.VERDE_CLARO})
+	return TEMA.caixa_botao("secundario", "normal", {"chanfros": [10, 0, 10, 0], "faixa_lado": SIDE_BOTTOM, "faixa": 2.0,
+		"cor_faixa": Color(TEMA.OLIVA, 0.95), "brilho_cor": Color(TEMA.OLIVA, 0.16), "brilho_alt": 0.55, "hachura": 5.0,
+		"cor_hachura": Color(1, 1, 1, 0.045), "hachura_area": Rect2(0.7, 0, 0.3, 0.32)})
+
+func _cx_icone(apertado: bool) -> StyleBox:
+	return TEMA.caixa_botao("icone", "pressed" if apertado else "normal", {"margens": [0, 0]})
+
+## vaga da equipe: "livre" (hachura, o + para convidar), "ocupada" (parceiro aguardando), "pronta" (verde), "apertada"
+func _cx_vaga(estado: String) -> StyleBox:
+	match estado:
+		"apertada":
+			return TEMA.caixa_botao("icone", "pressed", {"chanfros": [10, 0, 10, 0], "margens": [0, 0]})
+		"pronta":
+			return TEMA.caixa_botao("icone", "normal", {"chanfros": [10, 0, 10, 0], "margens": [0, 0],
+				"cor_borda": Color(TEMA.VERDE_CLARO, 0.9), "cor_borda_base": Color(TEMA.VERDE_CLARO, 0.45),
+				"faixa_lado": SIDE_BOTTOM, "faixa": 3.0, "cor_faixa": TEMA.VERDE_CLARO, "brilho_cor": Color(TEMA.VERDE_CLARO, 0.16),
+				"brilho_alt": 0.6, "cantoneira": 10.0, "cantoneira_larg": 2.0, "cantoneira_dist": 3.0,
+				"cor_cantoneira": TEMA.VERDE_CLARO, "cantoneiras": 10})
+		"ocupada":
+			return TEMA.caixa_botao("icone", "normal", {"chanfros": [10, 0, 10, 0], "margens": [0, 0],
+				"cor_borda": Color(TEMA.METAL_CLARO, 0.6), "faixa_lado": SIDE_BOTTOM, "faixa": 2.0, "cor_faixa": TEMA.METAL})
+	return TEMA.caixa_botao("icone", "normal", {"chanfros": [10, 0, 10, 0], "margens": [0, 0], "cor_topo": Color("22282c", 0.86),
+		"cor_borda": Color(TEMA.METAL, 0.42), "hachura": 6.0, "hachura_area": Rect2(0, 0, 1, 1),
+		"cor_hachura": Color(1, 1, 1, 0.04)})
+
+## vaga: troca a caixa do estado (a apertada continua valendo enquanto o dedo está em cima)
+func _pinta_vaga(sl: Panel, estado: String) -> void:
+	sl.set_meta("cx", _cx_vaga(estado))
+	if not sl.get_meta("baixo", false):
+		sl.add_theme_stylebox_override("panel", _cx_vaga(estado))
 
 func _ui() -> void:
 	var layer := CanvasLayer.new()
@@ -623,186 +811,233 @@ func _ui() -> void:
 	ui = Control.new()
 	ui.set_anchors_preset(Control.PRESET_FULL_RECT)
 	ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui.theme = TEMA.tema()                    # letra, campos e listas do visual novo (o tema do root não passa da camada)
 	layer.add_child(ui)
-	# ---- perfil (canto de cima à esquerda) ----
-	var prof := _box(0, Vector2(18, 14), Vector2(300, 76), Color(0.04, 0.06, 0.09, 0.62))
-	var av := DZUI.panel(prof, Vector2(8, 8), Vector2(60, 60), Color(0.13, 0.17, 0.22), 6, DZUI.YEL)
+	var rs := TEMA.recuos_seguros(ui)
+	_esq = BORDA + rs.x
+	_dir = BORDA + rs.z
+	var L := _esq
+	var R := _dir
+	var vs := get_viewport().get_visible_rect().size
+	chat_x = Vector2(L + BLOCO_W + 16.0, vs.x - R - DOCA_W - 16.0)
+	_entrada.clear()
+	# ---- placa do jogador (canto de cima à esquerda): foto com a patente, nome, nível, ID e a barra de XP ----
+	var prof := _btn(0, Vector2(L, TOPO_Y), PLACA, TEMA.caixa_painel("destaque", {"margens": [0, 0]}),
+		TEMA.caixa_painel("destaque", {"margens": [0, 0], "cor_topo": Color(TEMA.GRAFITE_2, 0.96), "faixa": 4.0,
+			"cor_faixa": TEMA.VERDE_CLARO}), _profile, "abrir")
+	_entra(prof, Vector2(0, -20), 0.0)
+	var av := _enfeite(prof, Vector2(10, 8), Vector2(56, 56), TEMA.caixa_painel("escuro", {"chanfros": [0, 0, 0, 0],
+		"margens": [0, 0], "borda": 1.0, "cor_borda": Color(TEMA.METAL_CLARO, 0.55), "cor_borda_base": Color(TEMA.METAL, 0.35),
+		"cantoneira": 9.0, "cantoneira_larg": 2.0, "cantoneira_dist": 3.0, "cor_cantoneira": TEMA.VERDE_CLARO, "cantoneiras": 5}))
 	# foto de perfil (aparece no chat de abates e para os amigos); tocar nela troca
 	_av_img = TextureRect.new()
 	_av_img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_av_img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	_av_img.position = Vector2(2, 2)
-	_av_img.size = Vector2(56, 56)
+	_av_img.size = Vector2(52, 52)
 	_av_img.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_av_img.texture = load("res://assets/ui/fotos/foto_%d.jpg" % clampi(int(Game.profile.get("pic", 0)), 0, 7))
 	av.add_child(_av_img)
 	rank_img = TextureRect.new()
 	rank_img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	rank_img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	rank_img.position = Vector2(-16, 22)
-	rank_img.size = Vector2(50, 50)
+	rank_img.position = Vector2(-15, 23)
+	rank_img.size = Vector2(44, 44)
 	rank_img.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	av.add_child(rank_img)
-	name_lbl = DZUI.label(prof, "", Vector2(80, 6), 22, Color.WHITE, false, true)
-	var idl := DZUI.label(prof, "ID " + str(Game.profile.id), Vector2(80, 34), 14, Color(0.75, 0.8, 0.85))
-	DZUI.icon(prof, "copy", Vector2(80 + idl.get_minimum_size().x + 8, 36), 15, Color(0.75, 0.8, 0.85))
-	var xb := DZUI.panel(prof, Vector2(80, 58), Vector2(200, 6), Color(1, 1, 1, 0.15), 3, Color(0, 0, 0, 0))
-	xp_fill = DZUI.panel(xb, Vector2.ZERO, Vector2(0, 6), DZUI.YEL, 3, Color(0, 0, 0, 0))
-	DZUI.hit(prof, _profile, "abrir")
+	name_lbl = TEMA.rotulo(prof, "", "corpo_forte", TEMA.TEXTO)
+	name_lbl.add_theme_font_override("font", TEMA.fonte_corpo(800))
+	name_lbl.add_theme_font_size_override("font_size", 21)
+	name_lbl.position = Vector2(80, 5)
+	name_lbl.size = Vector2(PLACA.x - 80 - 12, 28)
+	name_lbl.clip_text = true
+	name_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	var idl := TEMA.rotulo(prof, "ID " + str(Game.profile.id), "legenda", TEMA.TEXTO_2)
+	idl.position = Vector2(80, 32)
+	DZUI.icon(prof, "copy", Vector2(80 + idl.get_minimum_size().x + 7, 34), 16, TEMA.TEXTO_2)
+	var xb := _enfeite(prof, Vector2(80, 57), Vector2(XP_W, 8), TEMA.caixa_barra_fundo())
+	xp_fill = _enfeite(xb, Vector2.ZERO, Vector2(0, 8), TEMA.caixa_barra_cheia(TEMA.VERDE_CLARO))
+	_lvl_lbl = TEMA.rotulo(prof, "", "corpo_forte", TEMA.VERDE_CLARO)
+	_lvl_lbl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED     # já vem traduzido (Game.t)
+	_lvl_lbl.add_theme_font_override("font", TEMA.fonte_corpo(800))
+	_lvl_lbl.add_theme_font_size_override("font_size", 15)
+	_lvl_lbl.position = Vector2(80 + XP_W + 8, 50)
+	_lvl_lbl.size = Vector2(PLACA.x - (80 + XP_W + 8) - 10, 22)
+	_lvl_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_lvl_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	var avh := Control.new()
-	avh.position = Vector2(8, 8)
-	avh.size = Vector2(60, 60)
+	avh.position = Vector2(10, 8)
+	avh.size = Vector2(56, 56)
 	prof.add_child(avh)
 	DZUI.hit(avh, _profile, "abrir")     # minha foto: o meu perfil completo
-	# ---- moedas DZ (compradas na loja) + dinheiro + botões (canto de cima à direita) ----
-	var dp := _box(1, Vector2(-704, 18), Vector2(170, 40), Color(0.04, 0.06, 0.09, 0.62), 20)   # moedas juntas dos botões da direita
-	var dzi := TextureRect.new()
-	dzi.texture = load("res://assets/ui/moeda_dz_loja.png")
-	dzi.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	dzi.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	dzi.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	dzi.position = Vector2(3, 2)
-	dzi.size = Vector2(36, 36)
-	dp.add_child(dzi)
-	dz_lbl = DZUI.label(dp, "", Vector2(44, 7), 19, Color.WHITE, false, true)
-	var dplus := DZUI.panel(dp, Vector2(134, 6), Vector2(28, 28), DZUI.YEL, 14, Color(0, 0, 0, 0))
-	DZUI.icon(dplus, "plus", Vector2(6, 6), 16, Color("1a1405"))
-	DZUI.hit(dp, func(): _shop("dz"), "abrir")
-	var cp := _box(1, Vector2(-522, 18), Vector2(170, 40), Color(0.04, 0.06, 0.09, 0.62), 20)
-	var cash := TextureRect.new()                       # dinheiro ganho nas partidas (maço de notas)
-	cash.texture = load("res://assets/ui/dinheiro.png")
-	cash.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	cash.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	cash.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	cash.position = Vector2(2, 1)
-	cash.size = Vector2(38, 38)
-	cp.add_child(cash)
-	coins_lbl = DZUI.label(cp, "", Vector2(42, 7), 19, Color.WHITE, false, true)
-	var plus := DZUI.panel(cp, Vector2(134, 6), Vector2(28, 28), DZUI.YEL, 14, Color(0, 0, 0, 0))
-	DZUI.icon(plus, "plus", Vector2(6, 6), 16, Color("1a1405"))
-	DZUI.hit(cp, func(): _shop("din"), "abrir")
+	# ---- barra de cima à direita: moedas DZ (compradas na loja) + dinheiro + downloads, mensagens, amigos e
+	# configurações, todos na mesma altura e na mesma linha ----
+	var x_ic := -R - ALT_BARRA                                   # engrenagem (a última da direita)
+	var x_chip := x_ic - 3.0 * ICONE_PASSO - 14.0 - CHIP_W        # dinheiro
+	var dzc := TEMA.chip_moeda(ui, load("res://assets/ui/moeda_dz_loja.png"), "", func(): _shop("dz"), CHIP_W, "abrir")
+	_place(dzc.raiz, 1, Vector2(x_chip - 8.0 - CHIP_W, TOPO_Y), Vector2(CHIP_W, ALT_BARRA))
+	dz_lbl = dzc.valor
+	var cpc := TEMA.chip_moeda(ui, load("res://assets/ui/dinheiro.png"), "", func(): _shop("din"), CHIP_W, "abrir")
+	_place(cpc.raiz, 1, Vector2(x_chip, TOPO_Y), Vector2(CHIP_W, ALT_BARRA))
+	coins_lbl = cpc.valor
+	_entra(dzc.raiz, Vector2(0, -20), 0.02)
+	_entra(cpc.raiz, Vector2(0, -20), 0.04)
 	var tops := [["mail", _mail, "abrir"], ["friends", _friends, "abrir"], ["gear", _settings, "config"]]
 	for i in tops.size():
-		var tb := _box(1, Vector2(-244 + i * 76, 12), Vector2(64, 52), Color(0.04, 0.06, 0.09, 0.55), 8)
-		DZUI.icon(tb, tops[i][0], Vector2(16, 10), 32)
-		DZUI.hit(tb, tops[i][1], tops[i][2])     # a engrenagem tem som próprio (catraca)
+		var tb := _btn(1, Vector2(x_ic - (2 - i) * ICONE_PASSO, TOPO_Y), Vector2(ALT_BARRA, ALT_BARRA), _cx_icone(false),
+			_cx_icone(true), tops[i][1], tops[i][2])     # a engrenagem tem som próprio (catraca)
+		DZUI.icon(tb, tops[i][0], Vector2(11, 11), 26, TEMA.TEXTO)
+		_entra(tb, Vector2(0, -20), 0.08 + 0.02 * i)
 		if i == 0:
-			_mail_badge = DZUI.panel(tb, Vector2(46, -6), Vector2(24, 22), Color("e53935"), 11, Color(0, 0, 0, 0))
-			var bl := DZUI.label(_mail_badge, "", Vector2(0, 0), 13, Color.WHITE, false, true)
-			bl.name = "N"
-			bl.size = Vector2(24, 22)
-			bl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			_mail_badge.visible = false
+			_mail_badge = _badge(tb)
 		elif i == 1:
-			_fr_badge = DZUI.panel(tb, Vector2(46, -6), Vector2(24, 22), Color("e53935"), 11, Color(0, 0, 0, 0))
-			var fl := DZUI.label(_fr_badge, "", Vector2(0, 0), 13, Color.WHITE, false, true)
-			fl.name = "N"
-			fl.size = Vector2(24, 22)
-			fl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			_fr_badge.visible = false
+			_fr_badge = _badge(tb)
 	# ---- nuvem de downloads (mapas e pacotes de skins que não vêm no APK) ----
-	_nv_btn = _box(1, Vector2(-320, 12), Vector2(64, 52), Color(0.04, 0.06, 0.09, 0.55), 8)
+	_nv_btn = _btn(1, Vector2(x_ic - 3.0 * ICONE_PASSO, TOPO_Y), Vector2(ALT_BARRA, ALT_BARRA), _cx_icone(false),
+		_cx_icone(true), _downloads, "abrir")
+	_entra(_nv_btn, Vector2(0, -20), 0.06)
 	_nv_ic = TextureRect.new()
-	_nv_ic.texture = load("res://assets/icons/nuvem_baixar.svg")
+	_nv_ic.texture = load("res://assets/icons/nuvem_traco.svg")      # traço, como os outros ícones da barra
 	_nv_ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_nv_ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_nv_ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_nv_ic.position = Vector2(6, 0)
-	_nv_ic.size = Vector2(52, 52)
+	_nv_ic.modulate = TEMA.TEXTO
+	_nv_ic.position = Vector2(10, 8)
+	_nv_ic.size = Vector2(28, 28)
 	_nv_btn.add_child(_nv_ic)
-	_nv_bar = DZUI.panel(_nv_btn, Vector2(10, 43), Vector2(44, 5), Color(1, 1, 1, 0.2), 2, Color(0, 0, 0, 0))
-	_nv_fill = DZUI.panel(_nv_bar, Vector2.ZERO, Vector2(0, 5), DZUI.YEL, 2, Color(0, 0, 0, 0))
+	var nvf := StyleBoxFlat.new()                 # a barrinha muda de tamanho a cada quadro: caixa simples
+	nvf.bg_color = Color(TEMA.GRAFITE, 0.9)
+	_nv_bar = _enfeite(_nv_btn, Vector2(9, 39), Vector2(30, 4), nvf)
+	var nvc := StyleBoxFlat.new()
+	nvc.bg_color = TEMA.VERDE_CLARO
+	_nv_fill = _enfeite(_nv_bar, Vector2.ZERO, Vector2(0, 4), nvc)
 	_nv_bar.visible = false
-	_nv_dot = DZUI.panel(_nv_btn, Vector2(48, -5), Vector2(18, 18), DZUI.YEL, 9, Color(0, 0, 0, 0.55))
+	_nv_dot = Panel.new()
+	_nv_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_nv_dot.add_theme_stylebox_override("panel", TEMA.caixa_badge(TEMA.AMBAR, {"chanfros": [4, 4, 4, 4], "cor_borda": Color(TEMA.GRAFITE, 0.9),
+		"cor_borda_base": Color(TEMA.GRAFITE, 0.9), "borda": 2.0}))
+	_nv_btn.add_child(_nv_dot)
+	_badge_tam(_nv_dot, 16.0)
+	_nv_dot.offset_bottom = _nv_dot.offset_top + 16.0
+	_nv_dot.offset_top += 2.0
+	_nv_dot.offset_bottom += 2.0
 	_nv_dot.visible = false
-	DZUI.hit(_nv_btn, _downloads, "abrir")
-	# ---- atalhos da esquerda (botões largos com ícone e nome) ----
+	# ---- menu da esquerda: um bloco só, entradas iguais (ícone, nome e o aviso) ----
 	var left := [["shop", "LOJA", _shop], ["missions", "MISSÕES", _missions], ["chart", "RANKING", _ranking],
 		["pass", "PASSE", _pass], ["gift", "PRESENTE", _gift], ["cla", "CLÃ", _cla]]
 	for i in left.size():
 		var it: Array = left[i]
-		var sbtn := _side_btn(Vector2(18, 104 + i * 62), it[0], it[1], i == 0, it[2], false, "abrir")
+		var sbtn := _side_btn(Vector2(L, MENU_Y + i * MENU_PASSO), it[0], it[1], i == 0, it[2], false, "abrir")
+		_entra(sbtn, Vector2(-28, 0), 0.04 + 0.025 * i)
 		if it[0] == "cla":
 			# o treino continua na escolha de modo (aba Treinamento); aqui fica o CLÃ com o número de avisos
-			# bolinha redonda dentro do próprio botão, à direita do nome (por fora ela encostava no botão de cima)
-			_cla_badge = DZUI.panel(sbtn, Vector2(182, 14), Vector2(26, 26), Color("e53935"), 13, Color(1, 1, 1, 0.9))
-			_cla_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			var cl := DZUI.label(_cla_badge, "", Vector2(0, 0), 15, Color.WHITE, false, true)
-			cl.name = "N"
-			cl.size = Vector2(26, 26)
-			cl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			cl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-			_cla_badge.visible = false
+			_cla_badge = _badge(sbtn)
+			_badge_tam(_cla_badge, 24.0, true)
 		if it[0] == "gift":
-			# presentes que faltam resgatar: número vermelho pulsando no canto do botão (presentes.gd)
-			_gift_badge = DZUI.panel(sbtn, Vector2(192, -10), Vector2(30, 26), Color("e53935"), 13, Color(1, 1, 1, 0.9))
-			_gift_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			_gift_badge.pivot_offset = Vector2(15, 13)
-			var gl := DZUI.label(_gift_badge, "", Vector2(0, 1), 15, Color.WHITE, false, true)
-			gl.name = "N"
-			gl.size = Vector2(30, 24)
-			gl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			gl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-			var gtw := _gift_badge.create_tween().set_loops()
-			gtw.tween_property(_gift_badge, "scale", Vector2.ONE * 1.18, 0.45).set_trans(Tween.TRANS_SINE)
-			gtw.tween_property(_gift_badge, "scale", Vector2.ONE, 0.45).set_trans(Tween.TRANS_SINE)
-			_gift_badge.visible = false
-	# ---- equipe (direita): você + vagas para convidar ----
+			# presentes que faltam resgatar: número vermelho pulsando no botão (presentes.gd)
+			_gift_badge = _badge(sbtn)
+			_badge_tam(_gift_badge, 24.0, true)
+			TEMA.pulso(_gift_badge, "escala", 0.6, 1.0)
+	# ---- equipe (direita): as vagas para convidar; o parceiro aparece nelas (pronto em verde) ----
+	var eq := TEMA.rotulo(ui, "", "legenda", TEMA.TEXTO_2)
+	eq.add_theme_font_override("font", TEMA.fonte_corpo(800, 1))
+	eq.add_theme_color_override("font_outline_color", Color(TEMA.GRAFITE, 0.85))
+	eq.add_theme_constant_override("outline_size", 5)
+	eq.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	eq.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_place(eq, 1, Vector2(-R - 160.0, VAGA_Y - 26.0), Vector2(160, 22))
+	eq.text = "EQUIPE"
+	_entra(eq, Vector2(28, 0), 0.05)
 	for i in 3:
-		var sl := _box(1, Vector2(-92, 140 + i * 84), Vector2(70, 70), Color(0.04, 0.06, 0.09, 0.5), 35)
-		var ic := DZUI.icon(sl, "plus", Vector2(21, 21), 28, Color(1, 1, 1, 0.8))
-		ic.name = "I"
 		var k := i
-		DZUI.hit(sl, func(): _slot_tap(k), "abrir")
+		var sl := Panel.new()
+		sl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ui.add_child(sl)
+		_place(sl, 1, Vector2(-R - VAGA, VAGA_Y + i * VAGA_PASSO), Vector2(VAGA, VAGA))
+		var hb := DZUI.hit(sl, func(): _slot_tap(k), "abrir")
+		_pinta_vaga(sl, "livre")
+		# a caixa muda com o estado (social_changed): ao soltar volta para a do estado atual
+		hb.button_down.connect(func():
+			sl.set_meta("baixo", true)
+			sl.add_theme_stylebox_override("panel", _cx_vaga("apertada")))
+		hb.button_up.connect(func():
+			sl.set_meta("baixo", false)
+			sl.add_theme_stylebox_override("panel", sl.get_meta("cx", _cx_vaga("livre"))))
+		TEMA.animar_toque(hb, sl)
+		var ic := DZUI.icon(sl, "plus", Vector2(21, 21), 30, Color(TEMA.TEXTO_2, 0.95))
+		ic.name = "I"
+		_entra(sl, Vector2(28, 0), 0.06 + 0.03 * i)
 		_slots.append(sl)
-	# ---- modo de jogo + INICIAR (baixo à esquerda) ----
-	var mb := _box(2, Vector2(18, -214), Vector2(372, 92), Color(0.04, 0.06, 0.09, 0.72), 6)
+	# ---- bloco da partida (baixo à esquerda): cartão do modo, INICIAR e SALAS ----
+	var mb := _btn(2, Vector2(L, -BAIXO - INICIAR_TAM.y - ENTRE - MODO_ALT), Vector2(BLOCO_W, MODO_ALT),
+		TEMA.caixa_botao("secundario", "normal", {"chanfros": [12, 0, 12, 0], "margens": [0, 0], "faixa_lado": SIDE_LEFT,
+			"faixa": 3.0, "cor_faixa": TEMA.OLIVA, "riscos": 0, "cantoneira": 10.0, "cantoneira_larg": 1.5,
+			"cantoneira_dist": -5.0, "cor_cantoneira": Color(TEMA.METAL_CLARO, 0.35), "cantoneiras": 10}),
+		TEMA.caixa_botao("secundario", "pressed", {"chanfros": [12, 0, 12, 0], "margens": [0, 0], "faixa_lado": SIDE_LEFT,
+			"faixa": 3.0, "cor_faixa": TEMA.VERDE_CLARO}), _mode_select, "abrir")
+	_entra(mb, Vector2(-28, 0), 0.06)
+	_enfeite(mb, Vector2(9, 7), Vector2(138, 78), TEMA.caixa_painel("escuro", {"chanfros": [0, 0, 0, 0], "margens": [0, 0],
+		"cor_borda": Color(TEMA.METAL, 0.5), "cantoneira": 9.0, "cantoneira_larg": 2.0, "cantoneira_dist": 3.0,
+		"cor_cantoneira": Color(TEMA.VERDE_CLARO, 0.85), "cantoneiras": 5}))
 	mode_img = TextureRect.new()
 	mode_img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	mode_img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	mode_img.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	mb.add_child(mode_img)
-	mode_img.position = Vector2(6, 6)
-	mode_img.size = Vector2(110, 80)
-	mode_name = DZUI.label(mb, "", Vector2(128, 6), 26, Color.WHITE, true)
-	mode_line = DZUI.label(mb, "", Vector2(130, 42), 13, Color(0.8, 0.85, 0.9))
-	mode_state = DZUI.label(mb, "", Vector2(130, 64), 14, DZUI.YEL, false, true)
-	DZUI.icon(mb, "next", Vector2(332, 32), 26, Color(1, 1, 1, 0.8))
-	DZUI.hit(mb, _mode_select, "abrir")
-	var go := Panel.new()
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color("ffc21a")
-	sb.skew = Vector2(0.15, 0)
-	sb.set_corner_radius_all(3)
-	sb.border_color = Color("fff0a8")
-	sb.border_width_top = 3
-	sb.shadow_color = Color(0, 0, 0, 0.4)
-	sb.shadow_size = 8
-	go.add_theme_stylebox_override("panel", sb)
-	ui.add_child(go)
-	_place(go, 2, Vector2(30, -112), Vector2(340, 84))
-	go_lbl = DZUI.label(go, "INICIAR", Vector2(0, 2), 56, Color("1a1405"), true)
-	go_lbl.size = Vector2(340, 80)
+	mode_img.position = Vector2(10, 8)
+	mode_img.size = Vector2(136, 76)
+	mode_name = TEMA.rotulo(mb, "", "titulo_secao", TEMA.TEXTO)
+	mode_name.position = Vector2(160, 8)
+	mode_line = TEMA.rotulo(mb, "", "legenda", TEMA.TEXTO_2)
+	mode_line.position = Vector2(161, 43)
+	mode_line.size = Vector2(MODO_TXT, 20)
+	mode_line.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	mode_state = TEMA.rotulo(mb, "", "corpo_forte", TEMA.VERDE_CLARO)
+	mode_state.add_theme_font_override("font", TEMA.fonte_corpo(800))
+	mode_state.add_theme_font_size_override("font_size", 15)
+	mode_state.position = Vector2(161, 64)
+	mode_state.size = Vector2(MODO_TXT, 20)
+	mode_state.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	mode_state.clip_text = true
+	mode_state.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	var troca := _enfeite(mb, Vector2(BLOCO_W - 58, 24), Vector2(44, 44), TEMA.caixa_painel("escuro", {"chanfros": [6, 0, 6, 0],
+		"margens": [0, 0], "cor_borda": Color(TEMA.METAL, 0.35)}))
+	DZUI.icon(troca, "swap", Vector2(10, 10), 24, TEMA.TEXTO_2)
+	var go := _btn(2, Vector2(L, -BAIXO - INICIAR_TAM.y), INICIAR_TAM, TEMA.caixa_botao("principal", "normal"),
+		TEMA.caixa_botao("principal", "pressed"), _start, "")
+	_entra(go, Vector2(-28, 0), 0.09)
+	# luz âmbar que respira em volta do INICIAR (atrás dele; só a transparência muda: nada é redesenhado)
+	_go_luz = Panel.new()
+	_go_luz.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_go_luz.show_behind_parent = true
+	_go_luz.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_go_luz.add_theme_stylebox_override("panel", TEMA.caixa_botao("principal", "normal", {"cor_topo": Color(0, 0, 0, 0),
+		"cor_base": Color(0, 0, 0, 0), "borda": 0.0, "filete": 0.0, "filete_brilho": 0.0, "hachura": 0.0, "riscos": 0,
+		"sombra": 18.0, "cor_sombra": Color(TEMA.AMBAR, 0.42), "sombra_desloc": Vector2(0, 0)}))
+	go.add_child(_go_luz)
+	TEMA.pulso(_go_luz, "alfa", 0.32, 2.6)
+	go_lbl = TEMA.rotulo(go, "", "botao_principal", TEMA.TINTA)
+	TEMA.aplicar_nivel(go_lbl, "botao_principal", 56)
+	go_lbl.position = Vector2(0, 2)
+	go_lbl.size = INICIAR_TAM
 	go_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	DZUI.hit(go, _start, "")
+	go_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	go_lbl.text = "INICIAR"
+	TEMA.brilho_corrida(go)
 	_salas_btn()
-	# ---- botões de baixo à direita: inventário, armas, personagem e pet ----
+	# ---- doca de baixo à direita: inventário, armas, personagem e pet ----
 	var tabs := [["backpack", "INVENTÁRIO", func(): _inventory("roupas")], ["rifle", "ARMAS", func(): _weapons()],
 		["soldier", "PERSONAGEM", func(): _characters()], ["paw", "PET", func(): _inventory("pet")]]
 	for i in tabs.size():
-		_tile(Vector2(-4 * 112 - 14 + i * 112, -92), tabs[i][0], tabs[i][1], tabs[i][2])
+		var tl := _tile(Vector2(-R - DOCA_W + i * TILE_PASSO, -BAIXO - TILE.y), tabs[i][0], tabs[i][1], tabs[i][2])
+		_entra(tl, Vector2(28, 0), 0.05 + 0.025 * (3 - i))
 	# ---- PRÊMIO DIÁRIO: em cima do PET, com a bolinha vermelha quando o prêmio de hoje está esperando ----
-	var dt := _tile(Vector2(-126, -178), "calendario", "DIÁRIO", _diario)
-	_diario_badge = DZUI.panel(dt, Vector2(84, -9), Vector2(28, 26), Color("e53935"), 13, Color(1, 1, 1, 0.9))
-	_diario_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_diario_badge.pivot_offset = Vector2(14, 13)
-	var dl := DZUI.label(_diario_badge, "1", Vector2(0, 1), 15, Color.WHITE, false, true)
-	dl.size = Vector2(28, 24)
-	dl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	dl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	var dtw := _diario_badge.create_tween().set_loops()
-	dtw.tween_property(_diario_badge, "scale", Vector2.ONE * 1.18, 0.45).set_trans(Tween.TRANS_SINE)
-	dtw.tween_property(_diario_badge, "scale", Vector2.ONE, 0.45).set_trans(Tween.TRANS_SINE)
+	var dt := _tile(Vector2(-R - TILE.x, -BAIXO - TILE.y - ENTRE - MODO_ALT), "calendario", "DIÁRIO", _diario,
+		Vector2(TILE.x, MODO_ALT))
+	_entra(dt, Vector2(28, 0), 0.03)
+	_diario_badge = _badge(dt)
+	(_diario_badge.get_node("N") as Label).text = "1"
+	TEMA.pulso(_diario_badge, "escala", 0.6, 1.0)
 	_diario_badge.visible = false
 	# o dia vira à meia-noite com o saguão aberto: a bolinha aparece sozinha
 	var dtm := Timer.new()
@@ -812,73 +1047,40 @@ func _ui() -> void:
 	dtm.timeout.connect(_dzr_vencidos)
 	ui.add_child(dtm)
 	_dzr_botao()
+	ui.visibility_changed.connect(_ui_visivel)
+	_animar_entrada.call_deferred()
 
-## botão largo da esquerda: faixa inclinada, ícone num quadrado e o nome (o primeiro em destaque)
+## entrada do menu da esquerda: caixa do visual novo, ícone num poço escuro e o nome; a LOJA leva só o detalhe âmbar
+## (faixa e ícone), sem o amarelo cheio que parecia seleção. badge: bolinha "badge" no canto
 func _side_btn(pos: Vector2, ic: String, text: String, hot: bool, cb: Callable, badge := false, som := "abrir") -> Panel:
-	var b := Panel.new()
-	var sb := StyleBoxFlat.new()
-	if hot:
-		sb.bg_color = Color(DZUI.YEL.r, DZUI.YEL.g, DZUI.YEL.b, 0.92)
-		sb.border_color = Color(1, 0.95, 0.75)
-	else:
-		sb.bg_color = Color(0.03, 0.04, 0.055, 0.78)
-		sb.border_color = Color(1, 1, 1, 0.12)
-	sb.set_border_width_all(1)
-	sb.border_width_left = 4
-	sb.border_color = Color(1, 0.95, 0.75) if hot else DZUI.YEL
-	sb.skew = Vector2(-0.14, 0)
-	sb.shadow_color = Color(0, 0, 0, 0.35)
-	sb.shadow_size = 6
-	b.add_theme_stylebox_override("panel", sb)
-	ui.add_child(b)
-	_place(b, 0, pos, Vector2(220, 54))
-	var c := Color("15110a") if hot else Color.WHITE
-	DZUI.icon(b, ic, Vector2(18, 11), 32, c)
-	var l := DZUI.label(b, text, Vector2(66, 0), 24, c, true)
-	l.size = Vector2(150, 54)
+	var b := _btn(0, pos, MENU_TAM, _cx_menu(hot, false), _cx_menu(hot, true), cb, som)
+	var poco := _enfeite(b, Vector2(9, 7), Vector2(40, 40), TEMA.caixa_painel("escuro", {"chanfros": [6, 0, 6, 0],
+		"margens": [0, 0], "cor_borda": Color(TEMA.AMBAR, 0.6) if hot else Color(TEMA.METAL, 0.3)}))
+	DZUI.icon(poco, ic, Vector2(7, 7), 26, TEMA.AMBAR_CLARO if hot else TEMA.TEXTO)
+	var l := TEMA.rotulo(b, "", "botao", TEMA.TEXTO)
+	l.position = Vector2(60, 0)
+	l.size = Vector2(MENU_TAM.x - 60 - 38, MENU_TAM.y)
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	DZUI.cabe(l, 150)
+	l.text = text
+	DZUI.cabe(l, MENU_TAM.x - 60 - 38, 0.75)
 	if badge:
-		var bd := DZUI.panel(b, Vector2(204, -6), Vector2(18, 18), Color("e53935"), 9, Color(1, 1, 1, 0.8))
+		var bd := _badge(b)
 		bd.name = "badge"
-	DZUI.hit(b, cb, som)
 	return b
 
-## botão de baixo à direita: ícone grande em cima, nome embaixo, risco amarelo no alto
-func _tile(pos: Vector2, ic: String, text: String, cb: Callable) -> Panel:
-	var b := Panel.new()
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.03, 0.04, 0.055, 0.8)
-	sb.border_color = Color(1, 1, 1, 0.12)
-	sb.set_border_width_all(1)
-	sb.border_width_top = 3
-	sb.border_color = Color(DZUI.YEL.r, DZUI.YEL.g, DZUI.YEL.b, 0.9)
-	sb.set_corner_radius_all(4)
-	sb.shadow_color = Color(0, 0, 0, 0.35)
-	sb.shadow_size = 6
-	b.add_theme_stylebox_override("panel", sb)
-	ui.add_child(b)
-	_place(b, 3, pos, Vector2(104, 78))
-	var g := TextureRect.new()
-	var gt := GradientTexture2D.new()
-	var gr := Gradient.new()
-	gr.set_color(0, Color(DZUI.YEL.r, DZUI.YEL.g, DZUI.YEL.b, 0.16))
-	gr.set_color(1, Color(DZUI.YEL.r, DZUI.YEL.g, DZUI.YEL.b, 0.0))
-	gt.gradient = gr
-	gt.fill_from = Vector2(0.5, 0)
-	gt.fill_to = Vector2(0.5, 1)
-	g.texture = gt
-	g.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	g.position = Vector2(1, 3)
-	g.size = Vector2(102, 40)
-	g.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	b.add_child(g)
-	DZUI.icon(b, ic, Vector2(33, 8), 38)
-	var l := DZUI.label(b, text, Vector2(0, 50), 15, Color.WHITE, true)
-	l.size = Vector2(104, 24)
+## botão da doca (baixo à direita): ícone grande em cima e o nome embaixo, do mesmo tamanho para todos
+func _tile(pos: Vector2, ic: String, text: String, cb: Callable, tam := TILE) -> Panel:
+	var b := _btn(3, pos, tam, _cx_tile(false), _cx_tile(true), cb, "abrir")
+	DZUI.icon(b, ic, Vector2(roundf((tam.x - 38.0) * 0.5), 10.0 + roundf((tam.y - TILE.y) * 0.5)), 38, TEMA.TEXTO)
+	var l := TEMA.rotulo(b, "", "botao", TEMA.TEXTO)
+	l.add_theme_font_override("font", TEMA.fonte_titulo(0))      # sem o espaço extra: nomes compridos (russo) cabem
+	l.add_theme_font_size_override("font_size", 17)
+	l.position = Vector2(4, tam.y - 34)
+	l.size = Vector2(tam.x - 8, 26)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	DZUI.cabe(l, 100)
-	DZUI.hit(b, cb, "abrir")
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.text = text
+	DZUI.cabe(l, tam.x - 10, 0.88)
 	return b
 
 func _refresh() -> void:
@@ -892,21 +1094,28 @@ func _refresh() -> void:
 		var ng := Presentes.novos()
 		_gift_badge.visible = ng > 0
 		(_gift_badge.get_node("N") as Label).text = str(mini(ng, 99))
+		_badge_ajusta(_gift_badge)
 	_cla_aviso()
 	if _mail_badge:
 		var nm := _mail_n()
 		_mail_badge.visible = nm > 0
 		(_mail_badge.get_node("N") as Label).text = str(mini(nm, 9))
+		_badge_ajusta(_mail_badge)
 	name_lbl.text = str(p.name)
 	rank_img.texture = RANKS.icon(int(p.level))
-	xp_fill.size.x = 200.0 * float(RANKS.progress(p)[2])
-	coins_lbl.text = str(int(p.coins))
-	dz_lbl.text = str(int(p.get("dz", 0)))
+	xp_fill.size.x = XP_W * float(RANKS.progress(p)[2])
+	if _lvl_lbl:
+		_lvl_lbl.text = Game.t("Nv. %d") % int(p.level)
+	coins_lbl.text = _milhar(int(p.coins))
+	dz_lbl.text = _milhar(int(p.get("dz", 0)))
+	for ml in [coins_lbl, dz_lbl]:
+		(ml as Label).add_theme_font_size_override("font_size", TEMA.FS_NUMERO)
+		DZUI.cabe(ml, (ml as Label).size.x, 0.75)                   # valor grande: letra um pouco menor
 	mode_name.text = Game.sel.map
 	mode_name.add_theme_font_size_override("font_size", 26)     # nome comprido (outras línguas): letra menor
-	mode_name.position.y = 6
+	mode_name.position.y = 8
 	mode_name.clip_text = false
-	DZUI.cabe(mode_name, 200)
+	DZUI.cabe(mode_name, MODO_TXT)
 	mode_line.text = Game.mode_line()
 	mode_state.text = ""
 	# equipe: quem não é o dono aperta PRONTO; o dono só inicia quando todos estiverem prontos
@@ -924,9 +1133,13 @@ func _refresh() -> void:
 	else:
 		go_lbl.text = "INICIAR"
 	go_lbl.add_theme_font_size_override("font_size", 56 if go_lbl.text in ["INICIAR", "PRONTO"] else 40)
+	DZUI.cabe(go_lbl, INICIAR_TAM.x - 44.0)
+	mode_line.add_theme_font_size_override("font_size", TEMA.FS_LEGENDA)
+	DZUI.cabe(mode_line, MODO_TXT, 0.87)
 	if go_lbl.get_parent():
 		var wait: bool = go_lbl.text == "AGUARDANDO"
-		(go_lbl.get_parent() as Control).modulate = Color(0.6, 0.6, 0.6) if wait else Color(1, 1, 1)
+		var gp := go_lbl.get_parent() as Control
+		gp.modulate = Color(0.6, 0.6, 0.6, gp.modulate.a) if wait else Color(1, 1, 1, gp.modulate.a)
 	var img := {"br": "map_br", "sq": "map_sq", "du": "map_du", "tr": "map_tr"}
 	var mk: String = "map_ilha" if Game.island_visit() else str(img.get(Game.sel.tab, "map_br"))
 	mode_img.texture = load("res://assets/ui/" + mk + ".jpg")
@@ -1234,11 +1447,14 @@ func social_changed() -> void:
 		var filled := i < others.size()
 		ic.texture = load("res://assets/icons/" + ("user" if filled else "plus") + ".svg")
 		# parceiro pronto em verde; aguardando apagado
-		ic.modulate = (Color(0.3, 0.85, 0.4) if s.is_ready(String(others[i])) else Color(1, 1, 1, 0.55)) if filled else Color(1, 1, 1, 0.8)
+		var pronto: bool = filled and s.is_ready(String(others[i]))
+		ic.modulate = (TEMA.VERDE_CLARO if pronto else Color(TEMA.TEXTO, 0.72)) if filled else Color(TEMA.TEXTO_2, 0.95)
+		_pinta_vaga(sl, "pronta" if pronto else ("ocupada" if filled else "livre"))
 	if _fr_badge:
 		var nr: int = s.requests.size()
 		_fr_badge.visible = nr > 0
 		(_fr_badge.get_node("N") as Label).text = str(mini(nr, 9))
+		_badge_ajusta(_fr_badge)
 	_refresh()
 
 ## o dono da equipe começou: todo mundo entra junto
@@ -1473,7 +1689,7 @@ func _nuvem_tick(dt: float) -> void:
 	var anda := cur != "" and not Baixar.pausa
 	_nv_bar.visible = anda
 	if anda:
-		_nv_fill.size.x = 44.0 * clampf(float(Baixar.baixado(cur)) / maxf(1.0, float(Baixar.tamanho(cur))), 0.0, 1.0)
+		_nv_fill.size.x = _nv_bar.size.x * clampf(float(Baixar.baixado(cur)) / maxf(1.0, float(Baixar.tamanho(cur))), 0.0, 1.0)
 		_nv_ic.modulate.a = 0.72 + 0.28 * sin(_nv_t * 4.0)
 	else:
 		_nv_ic.modulate.a = 1.0
@@ -1519,87 +1735,47 @@ func _diario_auto() -> void:
 	_diario()
 
 # ---------------- DZ ROYALE ----------------
-## botão DZ ROYALE no alto, ao lado do perfil: faixa inclinada violeta com brilho, o cartão transformado e o nome
-## (o brilho respira e um reflexo passa de tempos em tempos); NOVO até a primeira abertura, depois a bolinha com
-## quantos cartões dá para usar (transformados + transformações possíveis)
+## cartão do evento DZ ROYALE no alto, ao lado da placa do jogador: grafite quente com o acabamento dourado queimado,
+## o cartão transformado e o nome; NOVO (oliva) até a primeira abertura, depois a bolinha com quantos cartões dá para
+## usar (transformados + transformações possíveis)
 func _dzr_botao() -> void:
-	var b := Panel.new()
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color("1d0a33")
-	sb.skew = Vector2(0.15, 0)
-	sb.set_corner_radius_all(4)
-	sb.border_color = Color("c12cff")
-	sb.set_border_width_all(2)
-	sb.border_width_bottom = 3
-	sb.shadow_color = Color(0.76, 0.17, 1.0, 0.5)
-	sb.shadow_size = 8
-	b.add_theme_stylebox_override("panel", sb)
-	b.clip_contents = true
-	ui.add_child(b)
-	_place(b, 0, Vector2(334, 16), Vector2(226, 58))
-	var gl := TextureRect.new()
-	var gt := GradientTexture2D.new()
-	var gr := Gradient.new()
-	gr.set_color(0, Color(0.63, 0.13, 0.94, 0.55))
-	gr.set_color(1, Color(0.63, 0.13, 0.94, 0.0))
-	gt.gradient = gr
-	gt.fill = GradientTexture2D.FILL_RADIAL
-	gt.fill_from = Vector2(0.2, 0.5)
-	gt.fill_to = Vector2(0.95, 0.5)
-	gl.texture = gt
-	gl.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	gl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	gl.position = Vector2(-20, -30)
-	gl.size = Vector2(200, 118)
-	b.add_child(gl)
+	var ex := {"cor_topo": Color("2b2317", 0.95), "cor_base": Color("120f0a", 0.96), "cor_borda": Color(TEMA.AMBAR, 0.72),
+		"cor_borda_base": Color(TEMA.AMBAR_ESC, 0.55), "cor_filete": Color(TEMA.AMBAR_CLARO, 0.32), "chanfros": [14, 0, 14, 0],
+		"faixa_lado": SIDE_LEFT, "faixa": 3.0, "cor_faixa": TEMA.AMBAR, "hachura": 6.0, "hachura_larg": 1.2, "hachura_ang": 60.0,
+		"cor_hachura": Color(TEMA.AMBAR, 0.12), "hachura_area": Rect2(0.8, 0, 0.2, 1), "riscos": 4, "riscos_lado": SIDE_BOTTOM,
+		"riscos_pos": 1.0, "cor_riscos": Color(TEMA.AMBAR, 0.45), "brilho_cor": Color(TEMA.AMBAR, 0.1), "brilho_alt": 0.7,
+		"cantoneira": 0.0, "margens": [0, 0]}
+	var exa := ex.duplicate()
+	exa.merge({"cor_topo": Color("17130c", 0.97), "cor_base": Color("231c11", 0.97), "cor_filete": Color(0, 0, 0, 0),
+		"cor_borda": Color(TEMA.AMBAR_CLARO, 0.85), "sombra": 2.0}, true)
+	var b := _btn(0, Vector2(_esq + PLACA.x + 12.0, TOPO_Y), DZR_TAM, TEMA.caixa_painel("elevado", ex),
+		TEMA.caixa_painel("elevado", exa), _dz_royale, "abrir")
+	_entra(b, Vector2(0, -20), 0.04)
 	var card := TextureRect.new()
 	card.texture = load("res://assets/dz_royale/cartao_transformado_p.png")
 	card.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	card.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	card.position = Vector2(6, 7)
-	card.size = Vector2(70, 44)
-	card.pivot_offset = Vector2(35, 22)
-	card.rotation = -0.1
+	card.position = Vector2(7, 13)
+	card.size = Vector2(66, 46)
+	card.pivot_offset = Vector2(33, 23)
+	card.rotation = -0.08
 	b.add_child(card)
-	var t := DZUI.label(b, "DZ ROYALE", Vector2(80, 1), 24, Color("f3cf6a"), true)
+	var t := TEMA.rotulo(b, "", "titulo_secao", TEMA.AMBAR_CLARO)
 	t.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-	t.add_theme_color_override("font_shadow_color", Color(0.76, 0.17, 1.0, 0.85))
-	t.add_theme_constant_override("shadow_offset_x", 0)
-	t.add_theme_constant_override("shadow_offset_y", 0)
-	t.add_theme_constant_override("shadow_outline_size", 6)
-	DZUI.cabe(t, 140)
-	var st := DZUI.label(b, "CARTÕES E BAÚS", Vector2(82, 36), 14, Color(0.92, 0.85, 1.0), false, true)
-	DZUI.cabe(st, 136)
-	# reflexo que atravessa o botão
-	var rf := ColorRect.new()
-	rf.color = Color(1, 1, 1, 0.16)
-	rf.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	rf.size = Vector2(26, 110)
-	rf.rotation = 0.5
-	rf.position = Vector2(-60, -24)
-	b.add_child(rf)
-	var tw := rf.create_tween().set_loops()
-	tw.tween_interval(2.6)
-	tw.tween_property(rf, "position:x", 260.0, 0.7).set_trans(Tween.TRANS_SINE)
-	tw.tween_callback(func(): rf.position.x = -60.0)
-	var tw2 := b.create_tween().set_loops()
-	tw2.tween_property(sb, "shadow_size", 15, 1.2).set_trans(Tween.TRANS_SINE)
-	tw2.tween_property(sb, "shadow_size", 7, 1.2).set_trans(Tween.TRANS_SINE)
-	DZUI.hit(b, _dz_royale, "abrir")
-	_dzr_badge = DZUI.panel(ui, Vector2.ZERO, Vector2.ZERO, Color("e53935"), 12, Color(1, 1, 1, 0.9))
-	_place(_dzr_badge, 0, Vector2(526, 6), Vector2(48, 24))
-	_dzr_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_dzr_badge.pivot_offset = Vector2(24, 12)
-	var bl := DZUI.label(_dzr_badge, "", Vector2.ZERO, 13, Color.WHITE, false, true)
-	bl.name = "N"
-	bl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-	bl.size = Vector2(48, 24)
-	bl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	bl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	var bt := _dzr_badge.create_tween().set_loops()
-	bt.tween_property(_dzr_badge, "scale", Vector2.ONE * 1.12, 0.5).set_trans(Tween.TRANS_SINE)
-	bt.tween_property(_dzr_badge, "scale", Vector2.ONE, 0.5).set_trans(Tween.TRANS_SINE)
+	t.add_theme_font_size_override("font_size", 25)
+	t.position = Vector2(80, 7)
+	t.text = "DZ ROYALE"
+	DZUI.cabe(t, DZR_TAM.x - 80 - 14)
+	var st := TEMA.rotulo(b, "", "legenda", TEMA.TEXTO_2)
+	st.position = Vector2(81, 41)
+	st.size = Vector2(DZR_TAM.x - 81 - 10, 20)
+	st.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	st.text = "CARTÕES E BAÚS"
+	DZUI.cabe(st, DZR_TAM.x - 81 - 10, 0.8)
+	_dzr_badge = _badge(b)
+	(_dzr_badge.get_node("N") as Label).auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	TEMA.pulso(_dzr_badge, "escala", 0.48, 1.0)
 	_dzr_badge.visible = false
 	_dzr_aviso()
 
@@ -1617,19 +1793,19 @@ func _dzr_aviso() -> void:
 	var l := _dzr_badge.get_node("N") as Label
 	if not (D is Dictionary) or int(D.get("visto", 0)) == 0:
 		l.text = Game.t("NOVO")
-		_dzr_badge_tam(48.0)
+		_dzr_badge.add_theme_stylebox_override("panel", TEMA.caixa_badge(TEMA.OLIVA))
+		_dzr_badge_tam(maxf(48.0, DZUI.largura(l) + 16.0))
 		_dzr_badge.visible = true
 		return
+	_dzr_badge.add_theme_stylebox_override("panel", TEMA.caixa_badge(TEMA.VERMELHO))
 	var n := DZROY.transformados() + DZROY.transformacoes_possiveis()
 	_dzr_badge.visible = n > 0
 	l.text = str(mini(n, 99))
 	_dzr_badge_tam(24.0 if n < 10 else 32.0)     # número: bolinha redonda (dois dígitos, um pouco mais larga)
 
-## largura da bolinha do DZ ROYALE (o lado direito fica no mesmo lugar)
+## largura da bolinha do DZ ROYALE (o lado direito fica no mesmo lugar: no canto do cartão)
 func _dzr_badge_tam(w: float) -> void:
-	_place(_dzr_badge, 0, Vector2(574.0 - w, 6), Vector2(w, 24))
-	_dzr_badge.pivot_offset = Vector2(w * 0.5, 12)
-	(_dzr_badge.get_node("N") as Label).size = Vector2(w, 24)
+	_badge_tam(_dzr_badge, w)
 
 ## prêmios do DZ ROYALE que venceram: avisa uma vez e veste o padrão no personagem e nos veículos do saguão.
 ## Nunca por cima de outra tela cheia (fica para a próxima checagem)
@@ -1668,6 +1844,7 @@ func _cla_aviso(_x = null) -> void:
 	var n: int = int(k.avisos()) if k else 0
 	_cla_badge.visible = n > 0
 	(_cla_badge.get_node("N") as Label).text = str(mini(n, 99))
+	_badge_ajusta(_cla_badge)
 
 ## o clã fica vivo no jogo todo (nó /root/Cla): o saguão só escuta e pede para conferir na nuvem (no máximo
 ## 1x por minuto; o MQTT do clã avisa pedidos, convites e chat na hora)
@@ -1696,37 +1873,23 @@ func _settings() -> void:
 	add_child(load("res://scripts/settings_screen.gd").new())
 
 # ---------------- SALA PERSONALIZADA (Cartão Criar Sala) ----------------
-## botão SALAS (ao lado do quadro do modo): a lista de salas para entrar e o CRIAR SALA. Preto com vermelho e dourado,
-## como o cartão
+## botão SALAS (ao lado do INICIAR, secundário): a lista de salas para entrar e o CRIAR SALA
 func _salas_btn() -> void:
-	var b := Panel.new()
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.05, 0.02, 0.02, 0.86)
-	sb.set_border_width_all(2)
-	sb.border_color = Color(1.0, 0.79, 0.2, 0.95)
-	sb.border_width_left = 5
-	sb.set_corner_radius_all(6)
-	sb.shadow_color = Color(0, 0, 0, 0.4)
-	sb.shadow_size = 6
-	b.add_theme_stylebox_override("panel", sb)
-	ui.add_child(b)
-	_place(b, 2, Vector2(398, -214), Vector2(100, 92))
-	# faixa vermelha inclinada atrás do ícone (como no cartão)
-	var fx := Panel.new()
-	var fs := StyleBoxFlat.new()
-	fs.bg_color = Color(0.86, 0.12, 0.12, 0.85)
-	fs.skew = Vector2(-0.35, 0)
-	fx.add_theme_stylebox_override("panel", fs)
-	fx.position = Vector2(30, 6)
-	fx.size = Vector2(48, 50)
-	fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	b.add_child(fx)
-	DZUI.icon(b, "team", Vector2(30, 8), 42, Color.WHITE)
-	var l := DZUI.label(b, "SALAS", Vector2(0, 60), 20, Color(1.0, 0.79, 0.2), true)
-	l.size = Vector2(100, 26)
+	var tam := Vector2(BLOCO_W - INICIAR_TAM.x - 8.0, INICIAR_TAM.y)
+	var b := _btn(2, Vector2(_esq + INICIAR_TAM.x + 8.0, -BAIXO - INICIAR_TAM.y), tam,
+		TEMA.caixa_botao("secundario", "normal", {"chanfros": [10, 0, 10, 0], "margens": [0, 0]}),
+		TEMA.caixa_botao("secundario", "pressed", {"chanfros": [10, 0, 10, 0], "margens": [0, 0]}), _salas, "abrir")
+	_entra(b, Vector2(-28, 0), 0.11)
+	DZUI.icon(b, "team", Vector2(roundf((tam.x - 36.0) * 0.5), 9), 36, TEMA.TEXTO)
+	var l := TEMA.rotulo(b, "", "botao", TEMA.TEXTO)
+	l.add_theme_font_override("font", TEMA.fonte_titulo(0))
+	l.add_theme_font_size_override("font_size", 19)
+	l.position = Vector2(4, tam.y - 35)
+	l.size = Vector2(tam.x - 8, 26)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	DZUI.cabe(l, 92)
-	DZUI.hit(b, _salas, "abrir")
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.text = "SALAS"
+	DZUI.cabe(l, tam.x - 10, 0.8)
 
 ## dá para ir para uma sala agora? Banido não joga; sem o mapa do Contra Squad oferece baixar; procurando partida, para
 func _sala_pode() -> bool:
