@@ -21,6 +21,7 @@ var _scroll: ScrollContainer
 var _edit: LineEdit
 var _x0 := 0.0
 var _w := 0.0
+var _hint_fs := 0               # letra da dica sem encolher: na faixa estreita a letra encolhe um pouco em vez de cortar
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -67,10 +68,18 @@ func _ready() -> void:
 	_hint.size = Vector2(_w - 66, ALT)
 	_hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_hint.text = "Toque para conversar..."
+	_caber_dica()
 	var hb := DZUI.hit(_bar, open, "abrir")
 	TEMA.estados_hit(hb, _bar, TEMA.caixa_campo("normal", {"sombra": 6.0, "cor_sombra": Color(0, 0, 0, 0.3)}),
 		TEMA.caixa_campo("focus", {"sombra": 2.0, "cor_sombra": Color(0, 0, 0, 0.3)}))
 	_changed()
+
+## a dica na largura atual da faixa: volta à letra normal e encolhe só o que precisar (a faixa pode ter crescido)
+func _caber_dica() -> void:
+	if _hint_fs <= 0:
+		_hint_fs = _hint.get_theme_font_size("font_size")
+	_hint.add_theme_font_size_override("font_size", _hint_fs)
+	DZUI.cabe(_hint, _hint.size.x, 0.8)
 
 ## a faixa livre mudou (o celular virou e as margens trocaram de lado): a faixa, as mensagens e a conversa andam junto
 func faixa() -> void:
@@ -86,6 +95,7 @@ func faixa() -> void:
 		_bar.size.x = _w
 		_float.size.x = _w
 		_hint.size.x = _w - 66
+		_caber_dica()
 		_changed()
 	_bar.position.x = _x0
 	_float.position.x = _x0

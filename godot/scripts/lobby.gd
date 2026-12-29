@@ -607,7 +607,8 @@ func _aquecer_entradas() -> void:
 ## INICIAR e SALAS embaixo); embaixo à direita a doca (INVENTÁRIO, ARMAS, PERSONAGEM, PET) com o DIÁRIO em cima.
 ## Medidas no canvas de 720 de altura; na tela larga os grupos ficam nos cantos e só o meio cresce.
 const TEMA = preload("res://scripts/ui_tema.gd")
-const BORDA := 28.0              # margem dos lados da tela (os cantos arredondados do celular não comem os botões)
+const BORDA := 40.0              # margem dos lados da tela: nem os cantos bem arredondados (raio até ~92 no canvas de
+                                 # 720) raspam a ponta quadrada da engrenagem e do INICIAR
 const FOLGA_RECORTE := 8.0       # do lado do recorte da câmera: a área segura dele + esta folga
 const TOPO_Y := 16.0             # linha de cima: placa, DZ ROYALE, moedas e ícones
 const ALT_BARRA := 48.0          # altura da barra de cima à direita (moedas e ícones)
