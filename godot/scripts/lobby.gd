@@ -607,7 +607,8 @@ func _aquecer_entradas() -> void:
 ## INICIAR e SALAS embaixo); embaixo à direita a doca (INVENTÁRIO, ARMAS, PERSONAGEM, PET) com o DIÁRIO em cima.
 ## Medidas no canvas de 720 de altura; na tela larga os grupos ficam nos cantos e só o meio cresce.
 const TEMA = preload("res://scripts/ui_tema.gd")
-const BORDA := 20.0              # margem das bordas da tela (mais a área segura do celular)
+const BORDA := 28.0              # margem dos lados da tela (os cantos arredondados do celular não comem os botões)
+const FOLGA_RECORTE := 8.0       # do lado do recorte da câmera: a área segura dele + esta folga
 const TOPO_Y := 16.0             # linha de cima: placa, DZ ROYALE, moedas e ícones
 const ALT_BARRA := 48.0          # altura da barra de cima à direita (moedas e ícones)
 const ICONE_PASSO := 56.0        # ícones da barra de cima: 48 + 8
@@ -630,8 +631,9 @@ const TILE_PASSO := 112.0
 const DOCA_W := 440.0            # 4 botões de 104 + 3 espaços de 8
 const BAIXO := 20.0              # margem de baixo
 const ENTRE := 10.0              # espaço entre as duas fileiras de baixo
-var _esq := BORDA                # x da borda esquerda dos grupos (margem + área segura)
+var _esq := BORDA                # x da borda esquerda dos grupos (margem ou área segura daquele lado)
 var _dir := BORDA                # recuo da borda direita
+var _borda_t := 0.5              # confere de tempos em tempos se o recorte da câmera trocou de lado
 var chat_x := Vector2(412, 786)  # faixa livre do bate-papo (x do começo e do fim): lobby_chat.gd usa
 var _entrada: Array = []         # grupos que entram deslizando da borda: [Control, deslocamento, atraso, offsets]
 var _lvl_lbl: Label              # "Nv. 12" na placa do jogador
@@ -649,6 +651,59 @@ func _place(c: Control, corner: int, pos: Vector2, size: Vector2) -> void:
 	c.offset_top = pos.y
 	c.offset_right = pos.x + size.x
 	c.offset_bottom = pos.y + size.y
+	c.set_meta("lob_canto", corner)        # _conferir_bordas anda os grupos presos aos lados
+
+## margens dos lados: a área segura (recorte da câmera) só do lado onde ela está, mais uma folga; do outro lado só a
+## BORDA. O celular deitado tem o recorte de um lado só, e ele troca de lado quando o celular vira
+func _bordas_seguras() -> Vector2:
+	var rs := TEMA.recuos_seguros(ui, false)
+	return Vector2(maxf(BORDA, rs.x + FOLGA_RECORTE), maxf(BORDA, rs.z + FOLGA_RECORTE))
+
+## o celular virou (o recorte da câmera foi para o outro lado): os grupos presos aos lados andam junto, sem refazer
+## a tela; as entradas deslizando terminam no lugar novo e o bate-papo acompanha a faixa livre
+func _conferir_bordas() -> void:
+	if ui == null:
+		return
+	var bd := _bordas_seguras()
+	if absf(bd.x - _esq) < 0.5 and absf(bd.y - _dir) < 0.5:
+		return
+	var dl := bd.x - _esq
+	var dr := bd.y - _dir
+	_esq = bd.x
+	_dir = bd.y
+	for e in _entrada:
+		if not is_instance_valid(e[0]):
+			continue
+		var c0: Control = e[0]
+		if c0.has_meta("lob_tw"):
+			var t0: Variant = c0.get_meta("lob_tw")
+			if t0 is Tween and (t0 as Tween).is_valid() and (t0 as Tween).is_running():
+				(t0 as Tween).kill()
+				_desloca(c0, e[3], Vector2.ZERO)
+				c0.modulate.a = 1.0
+	for n in ui.get_children():
+		if not (n is Control) or not n.has_meta("lob_canto"):
+			continue
+		var k: int = n.get_meta("lob_canto")
+		var d := dl if (k == 0 or k == 2) else (-dr if (k == 1 or k == 3) else 0.0)
+		if d == 0.0:
+			continue
+		var c := n as Control
+		c.offset_left += d
+		c.offset_right += d
+		for e in _entrada:
+			if e[0] == c:
+				var o: Vector4 = e[3]
+				e[3] = Vector4(o.x + d, o.y, o.z + d, o.w)
+	var vs := get_viewport().get_visible_rect().size
+	chat_x = Vector2(_esq + BLOCO_W + 16.0, vs.x - _dir - DOCA_W - 16.0)
+	if chat and chat.has_method("faixa"):
+		chat.call("faixa")
+		var bar: Variant = chat.get("_bar")
+		if bar is Control:
+			for e in _entrada:
+				if e[0] == bar:
+					e[3] = Vector4(bar.offset_left, bar.offset_top, bar.offset_right, bar.offset_bottom)
 
 func _box(corner: int, pos: Vector2, size: Vector2, _col := DARK, _r := 6) -> Panel:
 	var p := TEMA.painel(ui, Vector2.ZERO, Vector2.ZERO, "vidro")
@@ -813,9 +868,9 @@ func _ui() -> void:
 	ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui.theme = TEMA.tema()                    # letra, campos e listas do visual novo (o tema do root não passa da camada)
 	layer.add_child(ui)
-	var rs := TEMA.recuos_seguros(ui)
-	_esq = BORDA + rs.x
-	_dir = BORDA + rs.z
+	var bd := _bordas_seguras()
+	_esq = bd.x
+	_dir = bd.y
 	var L := _esq
 	var R := _dir
 	var vs := get_viewport().get_visible_rect().size
@@ -1264,6 +1319,11 @@ func _process(dt: float) -> void:
 		_ent_aquecido = true
 		_aquecer_entradas()
 	_nuvem_tick(dt)
+	# o celular virou de lado (o recorte da câmera trocou de lado): os grupos acompanham
+	_borda_t -= dt
+	if _borda_t <= 0.0:
+		_borda_t = 0.5
+		_conferir_bordas()
 	# equipou/tirou/comprou a águia (inventário, loja, conta de volta da nuvem): confere de tempos em tempos
 	_aguia_t -= dt
 	if _aguia_t <= 0.0:

@@ -126,6 +126,7 @@ static var _caixas := {}
 static var _tema: Theme = null
 static var _sh_brilho: Shader = null
 static var _recuo_teste := -2.0
+static var _recuo_sim := Vector4(-1, 0, -1, 0)   # teste: recuos simulados (esq, cima, dir, baixo); x < 0 = desligado
 
 static func _anton() -> Font:
 	if Game.font_title and Game.font_title.base_font:
@@ -1489,13 +1490,21 @@ static func _vp_rect(no: Node) -> Rect2:
 
 ## recuos da área segura (entalhe da câmera, cantos arredondados), em unidades do canvas: Vector4(esq, cima, dir,
 ## baixo). simetrico: os dois lados com o maior recuo (o celular pode virar de lado sem refazer a tela).
-## No computador: zero (teste: --recuo=48 simula um entalhe)
+## No computador: zero (teste: --recuo=48 simula um entalhe dos dois lados; --recuo=64,0 só do lado esquerdo)
 static func recuos_seguros(no: Node = null, simetrico := true) -> Vector4:
 	if _recuo_teste < -1.0:
 		_recuo_teste = -1.0
 		for a in Game.args():
-			if a.begins_with("--recuo="):
-				_recuo_teste = maxf(0.0, float(a.substr(8)))
+			if String(a).begins_with("--recuo="):
+				var p: PackedStringArray = String(a).substr(8).split(",")
+				_recuo_teste = maxf(0.0, float(p[0]))
+				if p.size() > 1:
+					_recuo_sim = Vector4(_recuo_teste, 0, maxf(0.0, float(p[1])), 0)
+	if _recuo_sim.x >= 0.0:
+		if simetrico:
+			var m := maxf(_recuo_sim.x, _recuo_sim.z)
+			return Vector4(m, _recuo_sim.y, m, _recuo_sim.w)
+		return _recuo_sim
 	if _recuo_teste >= 0.0:
 		return Vector4(_recuo_teste, 0, _recuo_teste, 0)
 	if not _no_celular():
@@ -1514,6 +1523,11 @@ static func recuos_seguros(no: Node = null, simetrico := true) -> Vector4:
 		l = m
 		r = m
 	return Vector4(l, t, r, b)
+
+## teste: simula o recorte da câmera (esq, cima, dir, baixo; unidades do canvas), como o celular virando de lado;
+## Vector4(-1, 0, -1, 0) desliga
+static func simular_recuo(v: Vector4) -> void:
+	_recuo_sim = v
 
 ## área útil da tela (tira a área segura e a margem); use para encostar as coisas nas bordas
 static func area_util(no: Node = null, margem := MARGEM_TELA, simetrico := true) -> Rect2:

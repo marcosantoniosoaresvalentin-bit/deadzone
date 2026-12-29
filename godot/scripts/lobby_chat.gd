@@ -35,7 +35,7 @@ func _ready() -> void:
 	if lobby and lobby.get("chat_x") is Vector2:
 		cx = lobby.get("chat_x")
 	var livre := cx.y - cx.x
-	_w = clampf(livre, 260.0, 620.0)
+	_w = clampf(livre, 200.0, 620.0)     # tela 16:9 com o recorte da câmera: a faixa encolhe em vez de entrar na doca
 	_x0 = roundf(cx.x + maxf(0.0, (livre - _w) * 0.5))
 	# mensagens recentes (em cima da faixa)
 	_float = VBoxContainer.new()
@@ -71,6 +71,26 @@ func _ready() -> void:
 	TEMA.estados_hit(hb, _bar, TEMA.caixa_campo("normal", {"sombra": 6.0, "cor_sombra": Color(0, 0, 0, 0.3)}),
 		TEMA.caixa_campo("focus", {"sombra": 2.0, "cor_sombra": Color(0, 0, 0, 0.3)}))
 	_changed()
+
+## a faixa livre mudou (o celular virou e as margens trocaram de lado): a faixa, as mensagens e a conversa andam junto
+func faixa() -> void:
+	if _bar == null or not (lobby and lobby.get("chat_x") is Vector2):
+		return
+	var cx: Vector2 = lobby.get("chat_x")
+	var livre := cx.y - cx.x
+	var w := clampf(livre, 200.0, 620.0)
+	_x0 = roundf(cx.x + maxf(0.0, (livre - w) * 0.5))
+	if absf(w - _w) > 0.5:
+		_w = w
+		close()                              # a conversa aberta foi montada na largura antiga
+		_bar.size.x = _w
+		_float.size.x = _w
+		_hint.size.x = _w - 66
+		_changed()
+	_bar.position.x = _x0
+	_float.position.x = _x0
+	if _open and is_instance_valid(_open):
+		_open.position.x = _x0
 
 func _exit_tree() -> void:
 	if soc:
