@@ -699,6 +699,9 @@ func _calc_bordas() -> Dictionary:
 			if (r.get_center().x < vs.x * 0.5) != (lado == 0):
 				continue
 			var prof := r.end.x if lado == 0 else vs.x - r.position.x
+			if prof > ins + 4.0:
+				fundo = -1.0                  # o furo não bate com a área segura (dado estranho): o lado todo entra
+				break
 			fundo = maxf(fundo, prof)
 			if prof + FOLGA_RECORTE > BORDA:
 				meus.append(Vector3(r.position.y - FOLGA_FURO, r.end.y + FOLGA_FURO, prof + FOLGA_RECORTE))
