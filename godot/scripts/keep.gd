@@ -43,9 +43,10 @@ const FILES := ["res://assets/ui/moeda_dz.png", "res://assets/items/remedio_fras
 	"res://assets/weapons/scar_oss.res", "res://assets/weapons/scar_oss.gdshader", "res://assets/weapons/scar_oss_",
 	# mira holográfica 1x (tools/build_holo.gd): modelo, vidro e retículo
 	"res://assets/items/holodz.res", "res://assets/items/holo_vidro.gdshader", "res://assets/items/holo_reticulo.gdshader",
-	# lunetas 2x, 3x, 4x, 6x e 8x (tools/build_lunetas.gd) e a volta da luneta na visão de mira
+	# lunetas 2x, 3x, 4x, 6x, 8x e a tática (tools/build_lunetas.gd) e a volta da luneta na visão de mira
 	"res://assets/items/luneta2dz.res", "res://assets/items/luneta3dz.res", "res://assets/items/luneta4dz.res",
-	"res://assets/items/luneta6dz.res", "res://assets/items/luneta8dz.res", "res://assets/ui/luneta_volta.gdshader",
+	"res://assets/items/luneta6dz.res", "res://assets/items/luneta8dz.res", "res://assets/items/luneta_tatdz.res",
+	"res://assets/ui/luneta_volta.gdshader",
 	"res://assets/ui/luneta_volta_leve.gdshader",
 	# escopetas: cartucho vazio que sai voando (Serrada, Saiga e AA-12), o pente da Saiga e o tambor da AA-12 na mão e
 	# caindo no chão

@@ -2868,5 +2868,8 @@
 	"Rua da Balança": "Weighbridge Street",
 	"Rua do Engenho": "Mill Street",
 	"Mapa fechado feito para o Contra Squad · bases protegidas longe uma da outra · três caminhos com muita cobertura · troca de lado a cada rodada · quem vencer 5 rodadas leva": "Closed map made for Contra Squad · protected bases far from each other · three routes with lots of cover · sides switch every round · first to win 5 rounds takes it",
-	"%s · sem bots": "%s · no bots"
+	"%s · sem bots": "%s · no bots",
+	"Luneta tática": "Tactical Scope",
+	"Mede a distância até onde você mira.": "Measures the distance to where you aim.",
+	"Aproximação %dx a %dx": "%dx to %dx zoom"
 }

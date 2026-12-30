@@ -1,11 +1,12 @@
-## Monta as lunetas do Deadzone (2x, 3x, 4x, 6x e 8x): desenho próprio de cada uma (não copia luneta de verdade nem
-## de jogo), feitas só com código, com o kit de tools/dz_kit.gd e o mesmo material das armas novas.
+## Monta as lunetas do Deadzone (2x, 3x, 4x, 6x, 8x e a tática de zoom 2x a 8x com telêmetro): desenho próprio de cada
+## uma (não copia luneta de verdade nem de jogo), feitas só com código, com o kit de tools/dz_kit.gd e o mesmo material
+## das armas novas.
 ## Cada luneta sai com duas malhas:
 ##  - o modelo inteiro (na arma, no chão, na mochila e no ícone): corpo, ocular, objetiva com o vidro, trava no trilho;
 ##  - a "ocular" (meta "ocular"): só a parte de trás, vista do olho na visão de mira (gun.gd), bem redonda; por dentro
 ##    da lente nada aparece (as paredes na frente da lente abrem mais que a visão do olho e ficam de costas para ele).
-##   godot --headless --path . -s res://tools/build_lunetas.gd [-- --no-ao] [--only=2,4] [--dir=res://outra/pasta/]
-## Saída: assets/items/luneta{2,3,4,6,8}dz.res. Metas (m): "eye_y" = eixo acima do trilho, "lens_r" = raio da lente
+##   godot --headless --path . -s res://tools/build_lunetas.gd [-- --no-ao] [--only=2,4,_tat] [--dir=res://outra/pasta/]
+## Saída: assets/items/luneta{2,3,4,6,8,_tat}dz.res. Metas (m): "eye_y" = eixo acima do trilho, "lens_r" = raio da lente
 ## vista do olho, "eye_d" = olho atrás da lente, "ring_r"/"ring_b" = onde a ocular acaba na tela (raio e quanto fica
 ## atrás da lente), "shadow" = largura da sombra na borda da lente.
 ## Desenho em cm: x para a frente (0 = traseira da ocular), y para cima (0 = topo do trilho), s para a direita.
@@ -33,13 +34,13 @@ func _initialize() -> void:
 
 func _run() -> void:
 	await process_frame
-	for k in ["2", "3", "4", "6", "8"]:
+	for k in ["2", "3", "4", "6", "8", "_tat"]:
 		if not only.is_empty() and not (k in only):
 			continue
-		if not has_method("scope_" + k):
+		if not has_method("scope_" + k.trim_prefix("_")):
 			continue
 		var t0 := Time.get_ticks_msec()
-		var S: Dictionary = call("scope_" + k)
+		var S: Dictionary = call("scope_" + k.trim_prefix("_"))
 		var mat := material()
 		ox = float(S.xm)
 		oy = 0.0
@@ -535,3 +536,164 @@ func scope_8() -> Dictionary:
 	oc.add(plathe_warp(_l8_cup() + [[1.6, 2.2, DARK]], SEG_O, ay, true, _l8_rib.bind(2, 3)))
 	return {"full": full, "ocular": oc, "xm": 13.3, "xl": L8_XL, "ay": ay, "lens_r": L8_LR, "eye_d": L8_LR / LENS_K,
 		"ring_r": L8_CR, "ring_b": L8_XL - 0.1, "shadow": 0.18}
+
+# ---------------- 2x a 8x "Telêmetro" (luneta_tat): tática de zoom variável com telêmetro a laser ----------------
+## Luneta tática moderna de tubo de 30 mm. Ocular de foco rápido (borda de borracha e o anel do foco com costelas finas),
+## anel grande do zoom com costelas largas, a alavanca de girar na direita e as marquinhas brancas na faixa lisa (a marca
+## fixa fica no corpo da ocular, logo atrás), bloco das torres quadradão de cantos redondos com as torres baixas tampadas
+## (altura em cima, vento na direita) e o botão grande da esquerda. Em cima, logo na frente das torres, o telêmetro a
+## laser: uma lombada lisa que sai do tubo (um pouco mais estreita que ele, as laterais entram quase na tangente), com a
+## traseira em rampa curva que afina para trás, o botão de medir cinza (esquerda) e a luzinha âmbar (direita) na rampa,
+## a tampa da pilha na direita e, na frente, a aba em volta do painel escuro com as duas lentes de aro cinza (a maior
+## recebe, a menor emite), acima do para-sol. Objetiva que abre em curva suave até o para-sol de 48 mm, montagem
+## inteiriça (dois anéis ligados pela base) com duas travas.
+const TT_AY := 5.1      # eixo acima do trilho
+const TT_XL := 0.62     # vidro da ocular (afundado na borracha)
+const TT_LR := 1.78     # raio da lente
+const TT_ER := 2.12     # raio da borracha da ocular
+const TT_TR := 1.5      # tubo de 30 mm
+const TT_KR := 2.22     # anel do foco: raio das costelas
+const TT_KN := 36       # costelas do anel do foco
+const TT_TX := 10.7     # centro das torres
+const TT_HX0 := 12.75   # telêmetro: traseira
+const TT_HX1 := 18.9    # face da frente (funda, dentro da aba)
+const TT_HD := 0.36     # quanto a aba passa da face da frente
+const TT_HW := 1.42     # meia largura do telêmetro, um pouco menos que o tubo (atrás afina para TT_HW0): as laterais
+const TT_HW0 := 1.12    # entram no tubo quase na tangente, a caixa sai do tubo como uma lombada
+const TT_HY0 := 0.0     # fundo do telêmetro (a partir do eixo; enterrado no tubo)
+const TT_HY1 := 3.62    # topo do telêmetro
+const TT_HR := 2.3      # topo na traseira, onde a rampa começa (a partir do eixo)
+const TT_HRL := 2.7     # fim da rampa de trás (a partir da traseira)
+const TT_LY := 2.88     # centro das lentes do telêmetro (a partir do eixo; acima do para-sol)
+const TT_XO := 28.4     # frente da objetiva
+const TT_LEVER := 0.95  # ângulo da alavanca do zoom (0 = em cima, para a direita)
+
+## giro em volta do eixo da luneta (ângulo 0 = em cima, PI/2 = direita, como no plathe_warp)
+func _tt_rot(a: float) -> Transform3D:
+	return Transform3D(Basis(Vector3(1, 0, 0), a), Vector3(0, TT_AY, 0)) * Transform3D(Basis(), Vector3(0, -TT_AY, 0))
+
+## borracha da ocular: da borda da lente até o anel do foco
+func _tt_cup() -> Array:
+	var lr := TT_LR
+	var er := TT_ER
+	return [[TT_XL, lr, DARK], [0.12, lr + 0.06, RUBBER, true], [0.0, lr + 0.1, RUBBER], [0.0, er - 0.08, RUBBER, true],
+		[0.08, er, RUBBER], [0.45, er, BLK]]
+
+## seção do telêmetro (s, y): retângulo de cantos redondos (os de cima bem redondos) com o fundo enterrado no tubo, topo
+## em ty (a partir do eixo), meia largura hw, encolhida em ins (a quina de trás sai redonda)
+func _tt_sec(ty: float, hw: float, ins := 0.0) -> PackedVector2Array:
+	var p := rr4(-hw, TT_AY + TT_HY0, hw, TT_AY + ty, 0.3, 0.6, 5)
+	return off(p, -ins) if ins > 0.0 else p
+
+## rampa de trás do telêmetro (t de 0 a 1, curva suave): quanto já subiu
+static func _tt_ease(t: float) -> float:
+	return 0.5 - 0.5 * cos(PI * clampf(t, 0.0, 1.0))
+
+## caixa do telêmetro por seções ao longo de x: quina redonda atrás, rampa em curva que sobe e alarga (vista de cima
+## afina para trás), topo reto até a face da frente; na frente a aba (as paredes passam da face e protegem as lentes)
+func _tt_house() -> Part:
+	var secs := []
+	var xs := []
+	var ed := []
+	for e in [[0.0, 0.2], [0.035, 0.11], [0.11, 0.035]]:
+		xs.append(TT_HX0 + float(e[0]))
+		secs.append(_tt_sec(TT_HR, TT_HW0, float(e[1])))
+		ed.append(float(e[0]) < 0.01)
+	for i in 8:
+		var t := float(i) / 7.0
+		xs.append(lerpf(TT_HX0 + 0.2, TT_HX0 + TT_HRL, t))
+		secs.append(_tt_sec(lerpf(TT_HR, TT_HY1, _tt_ease(t)), lerpf(TT_HW0, TT_HW, _tt_ease(t))))
+		ed.append(false)
+	xs.append(TT_HX1)
+	secs.append(_tt_sec(TT_HY1, TT_HW))
+	var p := loft(secs, xs, BLK, ed)
+	var S := _tt_sec(TT_HY1, TT_HW)
+	var Si := off(S, -0.17)
+	p.add(tube([S, S, off(S, -0.07)], [Si, Si, Si], [TT_HX1, TT_HX1 + TT_HD - 0.07, TT_HX1 + TT_HD], BLK, [false, true]))
+	return p
+
+## lente do telêmetro na frente da caixa (face em fx), centro (y, s), raio do vidro r: aro cinza (cerâmica), parede
+## escura e o vidro
+func _tt_rf_lens(fx: float, y: float, s: float, r: float, seg: int) -> Part:
+	var rb := r + 0.08
+	return plathe([[fx - 0.3, 0.0, METAL], [fx - 0.3, rb, METAL], [fx + 0.07, rb, METAL, true], [fx + 0.11, rb - 0.05, METAL],
+		[fx + 0.11, r + 0.02, DARK], [fx - 0.02, r, GLASS], [fx - 0.02, 0.0]], seg, y).xf(Transform3D(Basis(), Vector3(0, 0, s)))
+
+func scope_tat() -> Dictionary:
+	var ay := TT_AY
+	var er := TT_ER
+	var full := Part.new()
+	# ocular: vidro, borracha, corpo (anel do foco por cima), o anel do zoom por cima e a descida até o tubo
+	full.add(plathe([[TT_XL, 0.0, GLASS]] + _tt_cup() + [[0.48, er - 0.06], [2.0, er - 0.06], [2.03, 2.06], [3.3, 2.03, BLK, true],
+		[3.36, 1.98], [5.55, 1.98], [5.9, 1.86], [6.2, 1.66], [6.5, 1.54], [6.7, TT_TR], [6.7, 0.0]], SEG, ay))
+	full.add(gear_ring(0.45, 1.98, TT_KR, er - 0.2, TT_KN, 0.07, ay))
+	# anel do zoom: faixa lisa de trás com as marcas, faixa de costelas largas e a alavanca na direita
+	full.add(plathe([[3.4, 0.0], [3.4, 2.07, BLK, true], [3.45, 2.12], [3.95, 2.12, BLK, true], [3.99, 2.08], [5.5, 2.08], [5.5, 0.0]], SEG, ay))
+	full.add(gear_ring(3.98, 5.48, 2.24, 2.0, 18, 0.12, ay))
+	var fin := fillet(_pv([Vector2(4.3, ay + 1.95), Vector2(5.35, ay + 1.95), Vector2(5.12, ay + 2.9), Vector2(4.55, ay + 2.9)]), 0.18, 3)
+	full.add(prism(fin, -0.16, 0.16, 0.05, BLK, 1, SIDE).xf(_tt_rot(TT_LEVER)))
+	for k in 5:
+		var ln := 0.3 if k == 0 or k == 4 else 0.16
+		full.add(prism(rrect(3.7 - ln * 0.5, -0.035, 3.7 + ln * 0.5, 0.035, 0.02, 1), ay + 2.1, ay + 2.135, 0.0, PAINT, 1, TOP)
+			.xf(_tt_rot((float(k) - 2.0) * 0.4)))
+	full.add(prism(rrect(3.02, -0.04, 3.27, 0.04, 0.02, 1), ay + 2.02, ay + 2.058, 0.0, PAINT, 1, TOP))
+	# tubo
+	full.add(plathe([[6.4, 0.0], [6.4, TT_TR], [21.4, TT_TR], [21.4, 0.0]], SEG, ay))
+	# bloco das torres (quadradão de cantos redondos)
+	var tx := TT_TX
+	full.add(prism(rr4(-1.9, ay - 1.78, 1.9, ay + 1.85, 0.85, 0.85, 4), tx - 1.7, tx + 1.7, 0.16, BLK, 2, FRONT))
+	# torre de cima (altura): colar com a marca fixa virada para o olho, tampa baixa serrilhada embaixo e lisa em cima
+	full.add(vcyl(tx, 0.0, ay + 1.75, ay + 2.06, 1.12, BLK, 36))
+	full.add(prism(rrect(-0.035, ay + 1.83, 0.035, ay + 2.0, 0.02, 1), tx - 1.135, tx - 1.1, 0.0, PAINT, 1, FRONT))
+	full.add(prism(gear(tx, 0.0, 1.04, 30, 0.05), ay + 2.02, ay + 2.38, 0.0, BLK, 1, TOP))
+	full.add(vcyl(tx, 0.0, ay + 2.34, ay + 2.74, 1.0, BLK, 36))
+	full.add(prism(rrect(tx - 0.85, -0.035, tx - 0.45, 0.035, 0.02, 1), ay + 2.72, ay + 2.755, 0.0, PAINT, 1, TOP))
+	# torre da direita (vento)
+	full.add(slathe(_pv([Vector2(1.85, 0.0), Vector2(1.85, 1.12), Vector2(2.16, 1.12), Vector2(2.16, 0.0)]), 36, BLK, tx, ay))
+	full.add(prism(rrect(tx - 0.035, 1.93, tx + 0.035, 2.1, 0.02, 1), ay + 1.1, ay + 1.135, 0.0, PAINT, 1, TOP))
+	full.add(prism(gear(tx, ay, 1.04, 30, 0.05), 2.12, 2.48, 0.0, BLK, 1, SIDE))
+	full.add(slathe(_pv([Vector2(2.44, 0.0), Vector2(2.44, 1.0), Vector2(2.79, 1.0), Vector2(2.84, 0.95), Vector2(2.84, 0.0)]), 36, BLK, tx, ay,
+		[false, false, true, false]))
+	full.add(prism(rrect(tx - 0.035, ay + 0.45, tx + 0.035, ay + 0.85, 0.02, 1), 2.83, 2.855, 0.0, PAINT, 1, SIDE))
+	# botão grande da esquerda
+	full.add(slathe(_pv([Vector2(-2.16, 0.0), Vector2(-2.16, 1.15), Vector2(-1.85, 1.15), Vector2(-1.85, 0.0)]), 36, BLK, tx, ay))
+	full.add(prism(gear(tx, ay, 1.32, 40, 0.06), -2.72, -2.12, 0.0, BLK, 1, SIDE))
+	full.add(slathe(_pv([Vector2(-2.7, 0.0), Vector2(-2.7, 1.2), Vector2(-2.82, 1.1), Vector2(-2.82, 0.0)]), 36, BLK, tx, ay, [false, true, false]))
+	full.add(prism(rrect(tx - 0.07, ay + 0.8, tx + 0.07, ay + 0.94, 0.05, 1), -2.855, -2.81, 0.0, PAINT, 1, SIDE))
+	# telêmetro: a caixa, o painel da frente com as duas lentes, o botão e a luzinha na rampa, a tampa da pilha
+	full.add(_tt_house())
+	full.add(prism(rrect(-1.1, ay + 2.35, 1.1, ay + 3.33, 0.3, 3), TT_HX1 - 0.03, TT_HX1 + 0.03, 0.0, DARK, 1, FRONT))
+	full.add(_tt_rf_lens(TT_HX1 + 0.03, ay + TT_LY, -0.5, 0.36, 28))
+	full.add(_tt_rf_lens(TT_HX1 + 0.03, ay + TT_LY, 0.58, 0.24, 24))
+	# botão de medir (esquerda) e a luzinha (direita) na rampa, de pé na superfície
+	var rt := 0.45
+	var rx := lerpf(TT_HX0 + 0.2, TT_HX0 + TT_HRL, rt)
+	var dy := (TT_HY1 - TT_HR) * PI * 0.5 * sin(PI * rt) / (TT_HRL - 0.2)
+	var n3 := Vector3(-dy, 1.0, 0.0).normalized()
+	var b3 := Vector3(rx, ay + lerpf(TT_HR, TT_HY1, _tt_ease(rt)), -0.4)
+	full.add(screw(b3 - n3 * 0.05, b3 + n3 * 0.025, 0.29, DARK, 20))
+	full.add(screw(b3 - n3 * 0.1, b3 + n3 * 0.12, 0.22, METAL, 20))
+	var l3 := Vector3(rx, b3.y, 0.45)
+	full.add(screw(l3 - n3 * 0.05, l3 + n3 * 0.03, 0.075, GLOW, 12))
+	full.add(screw(Vector3(17.2, ay + 2.05, TT_HW - 0.1), Vector3(17.2, ay + 2.05, TT_HW + 0.1), 0.48, BLK, 28))
+	full.add(prism(rrect(17.2 - 0.34, ay + 2.05 - 0.045, 17.2 + 0.34, ay + 2.05 + 0.045, 0.03, 1), TT_HW + 0.09, TT_HW + 0.115, 0.0, DARK, 1, SIDE))
+	# objetiva: abre em curva suave até 46 mm, degrau do para-sol de 48 mm, vidro afundado
+	var bell := [[21.1, 0.0], [21.1, TT_TR]]
+	for i in range(1, 7):
+		var t := float(i) / 6.0
+		bell.append([lerpf(21.1, 23.8, t), TT_TR + 0.8 * (0.5 - 0.5 * cos(PI * t))])
+	bell += [[24.6, 2.3, BLK, true], [24.7, 2.42], [TT_XO - 0.06, 2.42, BLK, true], [TT_XO, 2.36, BLK, true], [TT_XO, 2.2, DARK],
+		[TT_XO - 0.5, 2.08, GLASS], [TT_XO - 0.5, 0.0]]
+	full.add(plathe(bell, SEG, ay))
+	# montagem inteiriça: dois anéis, a base que liga e duas travas
+	for mx in [7.7, 20.2]:
+		full.add(scope_ring(mx, TT_TR, ay, 0.7))
+	full.add(prism(rrect(6.85, 0.35, 21.15, 1.3, 0.25, 3), -1.2, 1.2, 0.1, BLK, 2, SIDE))
+	full.add(rail_clamp(6.75, 10.25, 0.6, 8.5))
+	full.add(rail_clamp(17.75, 21.25, 0.6, 19.5))
+	# ocular (visão de mira): a borracha e o começo do anel do foco
+	var oc := Part.new()
+	oc.add(plathe(_tt_cup() + [[1.05, er - 0.06, DARK]], SEG_O, ay, true))
+	oc.add(gear_ring(0.45, 1.05, TT_KR, er - 0.2, TT_KN, 0.07, ay))
+	return {"full": full, "ocular": oc, "xm": 14.0, "xl": TT_XL, "ay": ay, "lens_r": TT_LR, "eye_d": TT_LR / LENS_K,
+		"ring_r": TT_KR - 0.04, "ring_b": TT_XL - 0.45, "shadow": 0.16}

@@ -1052,7 +1052,7 @@ func _detail(it: Dictionary) -> String:
 		var s := "%d balas" % int(it.get("mag", 0))
 		for sn in (it.get("att", {}) as Dictionary):
 			s += " · " + String({"holo": "Holo", "luneta2": "2x", "luneta3": "3x", "luneta4": "4x", "luneta6": "6x", "luneta8": "8x",
-				"silenciador": "Silenc."}.get(String(it.att[sn]), DZItems.label(String(it.att[sn]))))
+				"luneta_tat": "2-8x", "silenciador": "Silenc."}.get(String(it.att[sn]), DZItems.label(String(it.att[sn]))))
 		return s
 	if it.has("hp") and DZItems.ITEMS.has(k) and DZItems.ITEMS[k].has("hp"):
 		return "%d%%" % int(round(100.0 * float(it.hp) / maxf(1.0, float(DZItems.ITEMS[k].hp))))
@@ -1106,7 +1106,12 @@ func _desc(k: String) -> String:
 						ws.append(Game.t({"rifle": "fuzis", "smg": "submetralhadoras", "shotgun": "escopetas", "sniper": "snipers", "pistol": "pistolas"}[kind]))
 						break
 			var z := Game.t(" · zoom %sx") % _num(float(it.zoom)) if it.has("zoom") else ""
-			return Game.t("Encaixe: %s%s. Serve em %s.") % [Game.t(String(SN[it.slot])), z, ", ".join(ws)]
+			if it.has("zmin"):
+				z = Game.t(" · zoom %sx") % (_num(float(it.zmin)) + "-" + _num(float(it.zoom)))   # luneta tática
+			var tx: String = Game.t("Encaixe: %s%s. Serve em %s.") % [Game.t(String(SN[it.slot])), z, ", ".join(ws)]
+			if it.has("zmin"):
+				tx += " " + Game.t("Mede a distância até onde você mira.")
+			return tx
 		"money":
 			return "Moedas DZ da partida: compram na lojinha do mapa e no pager. Não vão para a conta."
 	return ""

@@ -2868,5 +2868,8 @@
 	"Rua da Balança": "Rue de la Bascule",
 	"Rua do Engenho": "Rue du Moulin",
 	"Mapa fechado feito para o Contra Squad · bases protegidas longe uma da outra · três caminhos com muita cobertura · troca de lado a cada rodada · quem vencer 5 rodadas leva": "Carte fermée conçue pour Contra Squad · bases protégées loin l'une de l'autre · trois chemins avec beaucoup de couverture · changement de camp à chaque manche · 5 manches gagnées pour l'emporter",
-	"%s · sem bots": "%s · sans bots"
+	"%s · sem bots": "%s · sans bots",
+	"Luneta tática": "Lunette tactique",
+	"Mede a distância até onde você mira.": "Mesure la distance jusqu'au point visé.",
+	"Aproximação %dx a %dx": "Zoom de %dx à %dx"
 }

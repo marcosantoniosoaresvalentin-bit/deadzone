@@ -395,8 +395,30 @@ func zoom() -> float:
 		return 1.0
 	var att: Dictionary = inv.weapon().get("att", {})
 	if att.has("scope"):
-		return float(DZItems.ITEMS[att.scope].zoom)
+		var it: Dictionary = DZItems.ITEMS[att.scope]
+		if it.has("zmin"):
+			return clampf(zoom_var, float(it.zmin), float(it.zoom))     # luneta tática: o jogador escolhe na roda
+		return float(it.zoom)
 	return 1.0
+
+## LUNETA TÁTICA (item com "zmin", items.gd): a aproximação vai de "zmin" (2x) a "zoom" (8x) e o jogador escolhe na
+## roda do lado esquerdo da lente (hud_combat.gd) ou na roda do mouse. Fica guardada a partida toda (tirar a mira ou
+## trocar de arma não volta para o começo). A câmera (ads_fov), a sensibilidade (player.gd) e o desenho de longe
+## acompanham sozinhos, porque todos leem zoom().
+const ZOOM_VAR_MIN := 2.0
+const ZOOM_VAR_MAX := 8.0
+var zoom_var := 4.0
+
+## a arma na mão está com a luneta tática
+func tat_on() -> bool:
+	if not has_weapon():
+		return false
+	var k = inv.weapon().get("att", {}).get("scope", null)
+	return k != null and DZItems.ITEMS.has(String(k)) and (DZItems.ITEMS[String(k)] as Dictionary).has("zmin")
+
+## muda a aproximação da luneta tática (fica entre 2x e 8x)
+func set_zoom_var(z: float) -> void:
+	zoom_var = clampf(z, ZOOM_VAR_MIN, ZOOM_VAR_MAX)
 
 ## mirando sem luneta: a arma sobe até o olho e mira pela alça e massa (ou pela holográfica)
 func iron() -> bool:
@@ -653,6 +675,54 @@ func _aim_target(fc: Vector3, maxd := INF) -> Vector3:
 		return aim_point
 	return co + fc * (t + 0.12)    # um pouco para dentro: a bala vem do corpo, de outro ângulo, e não passa raspando
 
+## TELÊMETRO da luneta tática: distância (m) do olho até o que está na cruz, medida a cada TELE_DT s só com ela no olho.
+## O cenário pela física (terreno, prédios, veículos); bots, inimigos e pneus pelos raios próprios deles (não têm
+## colisão); no mapa com mar, a água (y = 0) quando ela vem antes do fundo. Nada até TELE_MAX (céu, longe demais) = -1
+## e o HUD mostra "---".
+const TELE_DT := 0.1
+const TELE_MAX := 1500.0
+const MAPA_PERFIL = preload("res://scripts/mapa_perfil.gd")
+var tele_dist := -1.0
+var _tele_t := 0.0
+
+func _tele_tick(dt: float) -> void:
+	if scope_w < 0.98 or scope_lens.is_empty() or not tat_on():
+		tele_dist = -1.0
+		_tele_t = 0.0
+		return
+	_tele_t -= dt
+	if _tele_t > 0.0:
+		return
+	_tele_t = TELE_DT
+	tele_dist = tele_medir(player.cam.project_ray_normal(scope_lens.c))
+
+## distância do olho (câmera) até o primeiro obstáculo na direção f; -1 = nada até TELE_MAX
+func tele_medir(f: Vector3) -> float:
+	var o: Vector3 = player.cam.global_transform.origin
+	var q := PhysicsRayQueryParameters3D.create(o, o + f * TELE_MAX)
+	q.exclude = _excl()
+	var h := get_world_3d().direct_space_state.intersect_ray(q)
+	var t := TELE_MAX + 1.0
+	if not h.is_empty():
+		t = o.distance_to(h.position)
+	# o mar da ilha fica em y = 0 (map.gd/swim.gd); embaixo dele tem o fundo, que a física acharia bem mais longe
+	var w = bots.get("world") if bots else null
+	if w is DZMap and not MAPA_PERFIL.deserto() and not MAPA_PERFIL.cs1() and f.y < -0.0005 and o.y > 0.0:
+		t = minf(t, o.y / -f.y)
+	var lim := minf(t, TELE_MAX)
+	var bh: Dictionary = bots.ray_hit(o, f, lim) if bots else {}
+	if not bh.is_empty():
+		t = o.distance_to(bh.point)
+		lim = minf(t, TELE_MAX)
+	var nh: Dictionary = net.ray_hit(o, f, lim) if net else {}
+	if not nh.is_empty():
+		t = o.distance_to(nh.point)
+		lim = minf(t, TELE_MAX)
+	var th := _tire_hit(o, f, lim)
+	if not th.is_empty():
+		t = float(th.t)
+	return t if t <= TELE_MAX else -1.0
+
 ## de onde a bala sai. O ponto da mira (aim_point) vem da câmera, mas na 3ª pessoa a câmera fica atrás do ombro direito,
 ## meio metro para o lado do corpo (e deitado, acima da cabeça): a linha dela passa da quina da parede e por cima do
 ## tronco com o corpo escondido, e a bala que saía dessa linha acertava quem não conseguia ver quem atirou. Agora ela sai
@@ -725,6 +795,7 @@ func _process_dz(dt: float) -> void:
 	if healing and trigger and not _trig_was:
 		player.cancel_use()          # atirar cancela a cura
 	_update_aim()
+	_tele_tick(dt)
 	if not _bullets.is_empty():
 		_bullets_tick(dt)
 	if reloading:
@@ -876,7 +947,8 @@ const SCOPE_EYE := 3.0
 const SCOPE_LENS_H := 0.26
 const SCOPE_TILT := 3.0
 ## centro da lente de trás no modelo inteiro de cada luneta (m para trás da origem; tools/build_lunetas.gd: xm - xl)
-const SCOPE_LENS_Z := {"luneta2": 0.0348, "luneta3": 0.0785, "luneta4": 0.051, "luneta6": 0.088, "luneta8": 0.121}
+const SCOPE_LENS_Z := {"luneta2": 0.0348, "luneta3": 0.0785, "luneta4": 0.051, "luneta6": 0.088, "luneta8": 0.121,
+	"luneta_tat": 0.1338}
 var scope_vp: SubViewport         # quadro da arma com a luneta (o HUD desenha); feito quando a partida começa
 var scope_w := 0.0                # 0 → 1: a luneta subindo até o olho
 var scope_lens := {}              # para o HUD: "c" centro e "r" raio da lente (px na tela), "key", "w", "sh" = sombra
@@ -974,6 +1046,8 @@ func _svm_look() -> void:
 func _svm_warmup() -> void:
 	if _svm_q == 0:
 		var ms: Array = [DZModels.weapon("rifle_assault_west", false), DZModels.item("luneta4"), DZModels.item("silenciador")]
+		if ResourceLoader.exists(DZModels.LUNETA_RES % "luneta_tat"):
+			ms.append(DZModels.item("luneta_tat"))   # luneta tática (materiais próprios)
 		# travadas (0.99.183): todas as armas (cada uma tem shader próprio e o quadro da luneta é outro mundo, com
 		# outra versão do shader); antes só a M4 ficava pronta e a 1ª mira com outra arma travava compilando
 		for id in DZItems.WEAPONS:

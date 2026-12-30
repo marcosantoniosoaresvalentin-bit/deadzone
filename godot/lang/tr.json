@@ -2868,5 +2868,8 @@
 	"Rua da Balança": "Kantar Sokağı",
 	"Rua do Engenho": "Değirmen Sokağı",
 	"Mapa fechado feito para o Contra Squad · bases protegidas longe uma da outra · três caminhos com muita cobertura · troca de lado a cada rodada · quem vencer 5 rodadas leva": "Contra Squad için kapalı harita · birbirinden uzak korunaklı üsler · bol siperli üç yol · her raunt taraf değişir · 5 raundu alan kazanır",
-	"%s · sem bots": "%s · bot yok"
+	"%s · sem bots": "%s · bot yok",
+	"Luneta tática": "Taktik Dürbün",
+	"Mede a distância até onde você mira.": "Nişan aldığın yere olan mesafeyi ölçer.",
+	"Aproximação %dx a %dx": "Yakınlaştırma %dx - %dx"
 }

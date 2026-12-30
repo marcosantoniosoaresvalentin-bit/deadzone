@@ -2868,5 +2868,8 @@
 	"Rua da Balança": "Phố Trạm Cân",
 	"Rua do Engenho": "Phố Cối Xay",
 	"Mapa fechado feito para o Contra Squad · bases protegidas longe uma da outra · três caminhos com muita cobertura · troca de lado a cada rodada · quem vencer 5 rodadas leva": "Bản đồ khép kín dành cho Contra Squad · căn cứ được che chắn, cách xa nhau · ba lối đi với nhiều chỗ nấp · đổi bên mỗi hiệp · thắng 5 hiệp là chiến thắng",
-	"%s · sem bots": "%s · không bot"
+	"%s · sem bots": "%s · không bot",
+	"Luneta tática": "Ống ngắm chiến thuật",
+	"Mede a distância até onde você mira.": "Đo khoảng cách đến nơi bạn đang ngắm.",
+	"Aproximação %dx a %dx": "Phóng đại %dx đến %dx"
 }

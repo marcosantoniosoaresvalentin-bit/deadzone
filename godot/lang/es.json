@@ -2868,5 +2868,8 @@
 	"Rua da Balança": "Calle de la Báscula",
 	"Rua do Engenho": "Calle del Trapiche",
 	"Mapa fechado feito para o Contra Squad · bases protegidas longe uma da outra · três caminhos com muita cobertura · troca de lado a cada rodada · quem vencer 5 rodadas leva": "Mapa cerrado hecho para Contra Squad · bases protegidas lejos una de otra · tres caminos con mucha cobertura · cambio de lado en cada ronda · quien gane 5 rondas se lleva la partida",
-	"%s · sem bots": "%s · sin bots"
+	"%s · sem bots": "%s · sin bots",
+	"Luneta tática": "Mira telescópica táctica",
+	"Mede a distância até onde você mira.": "Mide la distancia hasta donde apuntas.",
+	"Aproximação %dx a %dx": "Aumento de %dx a %dx"
 }

@@ -24,12 +24,12 @@ const PRICE := {
 	"pistol_compact_east": 200, "pistol_compact_west": 300, "pistol_full_east": 400, "pistol_full_west": 350,
 	"colete1": 300, "colete2": 650, "colete3": 1100, "capacete1": 250, "capacete2": 550, "capacete3": 950,
 	"bandagem": 150, "socorros": 450, "adrenalina": 900, "energetico": 300, "analgesico": 450, "granada": 350,
-	"fumaca": 200, "atordoante": 250, "molotov": 300, "holo": 300, "luneta2": 400, "luneta3": 550, "silenciador": 350,
+	"fumaca": 200, "atordoante": 250, "molotov": 300, "holo": 300, "luneta2": 400, "luneta3": 550, "luneta_tat": 900, "silenciador": 350,
 	"escudo": 1200,
 }
 const CS_EQUIP := ["colete1", "colete2", "colete3", "capacete1", "capacete2", "capacete3"]
 const CS_CONS := ["bandagem", "socorros", "adrenalina", "energetico", "analgesico"]
-const CS_SPEC := ["granada", "fumaca", "atordoante", "molotov", "holo", "luneta2", "luneta3", "silenciador"]
+const CS_SPEC := ["granada", "fumaca", "atordoante", "molotov", "holo", "luneta2", "luneta3", "luneta_tat", "silenciador"]
 const PACK := {"bandagem": 5}          # quantos vêm de uma vez
 const AMMO_PRICE := 120                # Contra Squad: uma caixa de munição
 const KIND_ORDER := ["rifle", "smg", "shotgun", "sniper", "pistol"]
@@ -255,6 +255,8 @@ func _sub(k: String) -> String:
 		"adren":
 			return "Levanta sozinho quando cair  ·  uma por jogador"
 		"att":
+			if it.has("zmin"):
+				return Game.t("Aproximação %dx a %dx") % [int(it.zmin), int(it.zoom)]   # luneta tática
 			if it.has("zoom") and float(it.zoom) >= 2.0:
 				return Game.t("Aproximação %dx") % int(it.zoom)
 			return "Encaixa na arma"

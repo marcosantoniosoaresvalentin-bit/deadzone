@@ -2868,5 +2868,8 @@
 	"Rua da Balança": "Jalan Timbangan",
 	"Rua do Engenho": "Jalan Penggilingan",
 	"Mapa fechado feito para o Contra Squad · bases protegidas longe uma da outra · três caminhos com muita cobertura · troca de lado a cada rodada · quem vencer 5 rodadas leva": "Peta tertutup khusus Contra Squad · markas terlindung yang saling berjauhan · tiga jalur dengan banyak perlindungan · tukar sisi tiap ronde · yang menang 5 ronde jadi juara",
-	"%s · sem bots": "%s · tanpa bot"
+	"%s · sem bots": "%s · tanpa bot",
+	"Luneta tática": "Scope Taktis",
+	"Mede a distância até onde você mira.": "Mengukur jarak ke titik yang kamu bidik.",
+	"Aproximação %dx a %dx": "Zoom %dx hingga %dx"
 }

@@ -1,5 +1,6 @@
 ## Loot mais leve de longe (roda no computador, não vai no jogo):
-##   godot --headless --path . -s res://tools/loot_lod.gd
+##   godot --headless --path . -s res://tools/loot_lod.gd [-- --only=luneta_tat,holo]
+## (--only: só os arquivos com esses nomes, os mesmos do relatório; as mochilas prontas são i_mochila1..3)
 ## Os modelos do chão (armas, caixas de munição, granadas, kits, lunetas, mochilas) têm de 3 mil a 24 mil
 ## triângulos e não tinham níveis de detalhe: um item a 40 m custava o mesmo que um do lado (numa rua de cidade o
 ## loot era 1/4 de tudo que o celular desenhava). Aqui cada parte (superfície) de cada modelo ganha níveis:
@@ -31,19 +32,25 @@ const KEEP_FLAGS := (1 << 29) | (0xFFF << 13)
 
 var _par := PackedInt32Array()
 var tot := {"antes": 0, "longe": 0, "arquivos": 0}
+var only := []
 
 func _init() -> void:
 	var t0 := Time.get_ticks_msec()
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--only="):
+			only = Array(a.substr(7).split(","))
 	var files := {}
 	for id in DZModels.OWN_GUNS:
 		files[String(DZModels.OWN_GUNS[id][0])] = String(id)
 	files[DZModels.HOLO_RES] = "holo"
-	for k in ["luneta2", "luneta3", "luneta4", "luneta6", "luneta8"]:
+	for k in ["luneta2", "luneta3", "luneta4", "luneta6", "luneta8", "luneta_tat"]:
 		files[DZModels.LUNETA_RES % k] = k
 	# mochilas: montadas como no jogo (sem os prontos) e salvas prontas
 	DZModels.no_baked = true
 	for lv in [1, 2, 3]:
 		var key := "mochila%d" % lv
+		if not only.is_empty() and not ("i_" + key in only):
+			continue
 		var mm: ArrayMesh = DZModels.item(key)
 		var path := "res://assets/baked/i_%s.res" % key
 		if ResourceSaver.save(mm, path, ResourceSaver.FLAG_COMPRESS) != OK:
@@ -55,7 +62,7 @@ func _init() -> void:
 		if f.begins_with("i_") and f.ends_with(".res"):
 			files["res://assets/baked/" + f] = f.get_basename()
 	for p in files:
-		if ResourceLoader.exists(p):
+		if ResourceLoader.exists(p) and (only.is_empty() or files[p] in only):
 			_arquivo(p, files[p])
 	print("loot: %d arquivos, %d triângulos; no nível mais leve %d (%d s)" % [tot.arquivos, tot.antes, tot.longe, (Time.get_ticks_msec() - t0) / 1000])
 	quit()

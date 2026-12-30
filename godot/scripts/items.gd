@@ -327,6 +327,8 @@ const ITEMS := {
 	"luneta4": {"type": "att", "name": "Luneta 4x", "size": 5.0, "slot": "scope", "zoom": 4.0},
 	"luneta6": {"type": "att", "name": "Luneta 6x", "size": 5.0, "slot": "scope", "zoom": 6.0},
 	"luneta8": {"type": "att", "name": "Luneta 8x", "size": 5.0, "slot": "scope", "zoom": 8.0},
+	# luneta tática: aproximação variável de "zmin" a "zoom" (roda do lado da lente) e telêmetro (gun.gd/hud_combat.gd)
+	"luneta_tat": {"type": "att", "name": "Luneta tática", "size": 5.0, "slot": "scope", "zoom": 8.0, "zmin": 2.0},
 	"silenciador": {"type": "att", "name": "Silenciador", "size": 5.0, "slot": "muzzle"},
 	# dinheiro do jogo (Moedas DZ): saco no chão com quantidades diferentes; não ocupa espaço na mochila
 	"moedas": {"type": "money", "name": "Moedas DZ", "size": 0.0, "stack": 999999},
@@ -348,6 +350,7 @@ const LOOT := [
 	["capacete1", 4], ["capacete2", 2], ["capacete3", 0.5], ["colete1", 4], ["colete2", 2], ["colete3", 0.5],
 	["mochila1", 4], ["mochila2", 2], ["mochila3", 0.6],
 	["holo", 3], ["luneta2", 2], ["luneta3", 1.6], ["luneta4", 1.2], ["luneta6", 0.8], ["luneta8", 0.5],
+	["luneta_tat", 0.35],
 	["silenciador", 2],
 ]
 
@@ -362,6 +365,7 @@ const LOOT_AZUL := [
 	["capacete2", 5], ["capacete3", 6], ["colete2", 5], ["colete3", 6],
 	["mochila2", 4], ["mochila3", 7],
 	["holo", 3], ["luneta2", 2.5], ["luneta3", 2.5], ["luneta4", 2.5], ["luneta6", 1.8], ["luneta8", 1.2],
+	["luneta_tat", 0.9],
 	["silenciador", 3.5],
 ]
 const MONEY_CHANCE_AZUL := 0.4

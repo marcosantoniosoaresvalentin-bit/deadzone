@@ -277,7 +277,20 @@ func _sig_now() -> Array:
 		s.append_array(MS)                     # os próprios recados (não mudam depois de entrar)
 	for e in _mates():
 		s.append_array([String(e.name), bool(e.dead), bool(e.down), bool(e.get("off", false)), float(e.hp)])
+	s.append(_tat_rect())
 	return s
+
+## a roda de zoom da luneta tática (hud_combat.gd) aberta: em tela mais estreita ela fica na altura do chat de abates,
+## então enquanto ela está aberta as linhas (e os recados) que passariam por cima dela não aparecem (voltam quando a
+## mira fecha). Rect2() = fechada
+func _tat_rect() -> Rect2:
+	var hc = hud.get("combat") if hud else null
+	if hc == null or not is_instance_valid(hc) or not hc.has_method("_tat_open") or not hc._tat_open():
+		return Rect2()
+	var bx: Rect2 = hc._tat_box
+	if bx.size.x <= 0.0:
+		return Rect2()
+	return Rect2(bx.position + (hc as Control).global_position - global_position, bx.size).grow(6.0)
 
 ## parceiros: [{n, name, pos, dead, down, hp}] (o número 1 é o jogador). Feito uma vez por quadro (o minimapa,
 ## os recados, as marcações e a bússola pedem a mesma lista)
@@ -533,6 +546,7 @@ func _draw_feed(at: Vector2) -> float:
 		_downed = load("res://assets/icons/hud/downed.svg")
 	var now := Time.get_ticks_msec()
 	var y := at.y
+	var tr := _tat_rect()
 	for e in F.list:
 		var age := float(now - int(e.t)) / 1000.0
 		var a := clampf((F.KEEP - age) / 1.2, 0.0, 1.0) * clampf(age / 0.18, 0.0, 1.0)
@@ -569,6 +583,9 @@ func _draw_feed(at: Vector2) -> float:
 			e["lay"] = [ps, W0]
 		var parts: Array = e.lay[0]
 		row.size.x = float(e.lay[1])
+		if tr.size.x > 0.0 and row.intersects(tr):
+			y += h + 4.0                       # passaria por cima da roda da luneta tática: volta quando a mira fechar
+			continue
 		var bg := Color(0.05, 0.06, 0.08, 0.62)
 		draw_rect(row, Color(bg.r, bg.g, bg.b, bg.a * a))
 		var acc := YEL if mine else (Color(0.4, 0.78, 1.0) if team else Color(1, 1, 1, 0.0))
@@ -661,6 +678,7 @@ func _draw_comms(at: Vector2) -> void:
 	var M := _mates()
 	var now := Time.get_ticks_msec()
 	var y := at.y
+	var tr := _tat_rect()
 	for m in P.msgs:
 		var age := float(now - int(m.t)) / 1000.0
 		var a := clampf((7.0 - age) / 1.0, 0.0, 1.0)
@@ -669,6 +687,9 @@ func _draw_comms(at: Vector2) -> void:
 		var txt := Game.t(String(m.text))
 		var tex := _ptex(String(m.get("type", "")))
 		var w := 34.0 + _tw(who + ": " + txt, 14) + 10.0
+		if tr.size.x > 0.0 and Rect2(at.x, y, w, 26).intersects(tr):
+			y += 30.0                          # passaria por cima da roda da luneta tática
+			continue
 		draw_rect(Rect2(at.x, y, w, 26), Color(0.04, 0.05, 0.07, 0.6 * a))
 		draw_rect(Rect2(at.x, y, 3, 26), Color(col.r, col.g, col.b, a))
 		if tex:

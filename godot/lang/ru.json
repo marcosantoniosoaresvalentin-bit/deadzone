@@ -2868,5 +2868,8 @@
 	"Rua da Balança": "Весовая улица",
 	"Rua do Engenho": "Мельничная улица",
 	"Mapa fechado feito para o Contra Squad · bases protegidas longe uma da outra · três caminhos com muita cobertura · troca de lado a cada rodada · quem vencer 5 rodadas leva": "Закрытая карта для Contra Squad · защищённые базы далеко друг от друга · три пути с множеством укрытий · смена сторон каждый раунд · побеждает тот, кто выиграет 5 раундов",
-	"%s · sem bots": "%s · без ботов"
+	"%s · sem bots": "%s · без ботов",
+	"Luneta tática": "Тактический прицел",
+	"Mede a distância até onde você mira.": "Измеряет расстояние до точки прицеливания.",
+	"Aproximação %dx a %dx": "Увеличение от %dx до %dx"
 }

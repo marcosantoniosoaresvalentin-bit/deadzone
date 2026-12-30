@@ -2878,7 +2878,7 @@ func pick_weapon_to(id: int, slot: int) -> bool:
 
 ## depois de pegar uma arma: põe nela os acessórios soltos que servirem
 func _auto_attach() -> void:
-	for k in ["luneta8", "luneta6", "luneta4", "luneta3", "luneta2", "holo", "silenciador"]:
+	for k in ["luneta_tat", "luneta8", "luneta6", "luneta4", "luneta3", "luneta2", "holo", "silenciador"]:
 		if inv.count(k) > 0 and _try_attach(k):
 			inv.take(k, 1)
 
