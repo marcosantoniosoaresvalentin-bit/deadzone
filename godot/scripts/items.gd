@@ -328,7 +328,8 @@ const ITEMS := {
 	"luneta6": {"type": "att", "name": "Luneta 6x", "size": 5.0, "slot": "scope", "zoom": 6.0},
 	"luneta8": {"type": "att", "name": "Luneta 8x", "size": 5.0, "slot": "scope", "zoom": 8.0},
 	# luneta tática: aproximação variável de "zmin" a "zoom" (roda do lado da luneta) e telêmetro com a distância na
-	# telinha em cima da ocular (gun.gd/hud_combat.gd); só em fuzil e sniper (att_fits)
+	# telinha em cima da ocular (gun.gd/hud_combat.gd); só em sniper (att_fits) e só no Clássico/Ranqueada: quase
+	# impossível no chão (LOOT), mais fácil no airdrop do pager (supply.gd) e às vezes na lojinha (map_shops.gd)
 	"luneta_tat": {"type": "att", "name": "Luneta tática", "size": 5.0, "slot": "scope", "zoom": 10.0, "zmin": 2.0},
 	"silenciador": {"type": "att", "name": "Silenciador", "size": 5.0, "slot": "muzzle"},
 	# dinheiro do jogo (Moedas DZ): saco no chão com quantidades diferentes; não ocupa espaço na mochila
@@ -342,6 +343,12 @@ const BAG_CAP := [150.0, 300.0, 350.0, 400.0] # espaço da mochila (sem mochila,
 
 ## adrenalina no chão: rara (o mapa tem ~4800 pontos de loot e ~6600 sorteios; peso 0,15 dá umas 7 no mapa todo)
 const ADREN_W := 0.15
+## luneta tática no chão: quase impossível, mas possível (peso 0,04 dá umas 2 no mapa todo; na zona azul ~0,3)
+const TAT_W := 0.04
+const TAT_W_AZUL := 0.12
+## snipers .50 (M82 e KSVK, as que alcançam mais longe): só no airdrop do pager (supply.gd), e nem todo airdrop tem.
+## Não saem no chão, na lojinha do mapa nem na caixa dos bots
+const SNIPER_DROP := ["sniper_material_west", "sniper_material_east"]
 ## o que aparece no chão (peso de cada sorteio)
 const LOOT := [
 	["w:rifle", 15], ["w:smg", 9], ["w:shotgun", 8], ["w:pistol", 9], ["w:sniper", 4],
@@ -351,7 +358,7 @@ const LOOT := [
 	["capacete1", 4], ["capacete2", 2], ["capacete3", 0.5], ["colete1", 4], ["colete2", 2], ["colete3", 0.5],
 	["mochila1", 4], ["mochila2", 2], ["mochila3", 0.6],
 	["holo", 3], ["luneta2", 2], ["luneta3", 1.6], ["luneta4", 1.2], ["luneta6", 0.8], ["luneta8", 0.5],
-	["luneta_tat", 0.35],
+	["luneta_tat", TAT_W],
 	["silenciador", 2],
 ]
 
@@ -366,7 +373,7 @@ const LOOT_AZUL := [
 	["capacete2", 5], ["capacete3", 6], ["colete2", 5], ["colete3", 6],
 	["mochila2", 4], ["mochila3", 7],
 	["holo", 3], ["luneta2", 2.5], ["luneta3", 2.5], ["luneta4", 2.5], ["luneta6", 1.8], ["luneta8", 1.2],
-	["luneta_tat", 0.9],
+	["luneta_tat", TAT_W_AZUL],
 	["silenciador", 3.5],
 ]
 const MONEY_CHANCE_AZUL := 0.4
@@ -384,7 +391,7 @@ static func alcance_bala(W: Dictionary) -> float:
 	return maxf(float(W.get("range", 0.0)), ALCANCE_BALA)
 
 ## o acessório serve nessa arma? (silenciador: tudo menos escopeta; mira e lunetas: fuzil, submetralhadora e
-## sniper, menos a luneta tática, que é só de fuzil e sniper; na escopeta e na pistola só a mira holográfica 1x — na
+## sniper, menos a luneta tática, que é só de sniper; na escopeta e na pistola só a mira holográfica 1x — na
 ## pistola ela é a compacta, presa no ferrolho: models.gd scope_mesh)
 static func att_fits(weapon_id: String, key: String) -> bool:
 	if not WEAPONS.has(weapon_id) or not ITEMS.has(key) or String(ITEMS[key].get("type", "")) != "att":
@@ -393,7 +400,7 @@ static func att_fits(weapon_id: String, key: String) -> bool:
 	if String(ITEMS[key].slot) == "muzzle":
 		return kind != "shotgun"
 	if key == "luneta_tat":
-		return kind in ["rifle", "sniper"]
+		return kind == "sniper"
 	return kind in ["rifle", "smg", "sniper"] or (kind in ["shotgun", "pistol"] and key == "holo")
 
 ## encaixes que a arma tem (na ordem da tela): "scope" (mira/luneta) e "muzzle" (boca do cano)
@@ -411,6 +418,10 @@ static func weapons_of(kind: String) -> Array:
 		if WEAPONS[k].kind == kind:
 			out.append(k)
 	return out
+
+## armas daquele tipo que saem no chão e com os bots do Battle Royale (sem as snipers .50, que são só do airdrop)
+static func weapons_loot(kind: String) -> Array:
+	return weapons_of(kind).filter(func(k): return not SNIPER_DROP.has(k))
 
 ## nome que aparece na lista do chão / mochila
 static func label(key: String, n := 1) -> String:

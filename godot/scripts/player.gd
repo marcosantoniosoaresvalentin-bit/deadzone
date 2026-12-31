@@ -2752,7 +2752,24 @@ func receive(it: Dictionary, slot := -1) -> int:
 			if slot < 0:
 				slot = 2 if pistol else (inv.hand if inv.hand in [0, 1] else 0)
 		var old = inv.slots[slot]
-		inv.slots[slot] = {"id": key, "mag": int(it.get("mag", 0)), "att": (it.get("att", {}) as Dictionary).duplicate()}
+		var na: Dictionary = (it.get("att", {}) as Dictionary).duplicate()
+		# acessório que não serve nesta arma (ex.: luneta tática fora de sniper) não fica nela: cai solto do lado
+		for sn in na.keys():
+			var ak := String(na[sn])
+			if ak == "" or not DZItems.att_fits(key, ak):
+				na.erase(sn)
+				if ak != "" and DZItems.ITEMS.has(ak):
+					_shed(ak, 1, {})
+		# troca de arma: o que estava na arma que sai e serve na nova (com o encaixe livre) passa para ela; o resto cai
+		# com a arma que sai. A luneta tática só passa de sniper para sniper (att_fits)
+		if old != null and old.get("att") is Dictionary:
+			var oa: Dictionary = old.att
+			for sn2 in oa.keys():
+				var ak2 := String(oa[sn2])
+				if ak2 != "" and not na.has(sn2) and DZItems.att_fits(key, ak2):
+					na[sn2] = ak2
+					oa.erase(sn2)
+		inv.slots[slot] = {"id": key, "mag": int(it.get("mag", 0)), "att": na}
 		if old != null:
 			_shed_weapon(old)
 		_auto_attach()
@@ -2809,7 +2826,8 @@ func _shed(key: String, n: int, x: Dictionary, auto_ok := false) -> void:
 ## arma que sai (trocada por outra ou solta pela mochila): cai vazia e sem acessórios.
 ##  - balas do pente: se alguma arma que fica (a nova ou a outra) usa o mesmo calibre, vão para a mochila (o que
 ##    não couber cai do lado); se nenhuma usa, caem numa caixa de munição separada da arma;
-##  - luneta, mira e silenciador caem soltos ao lado (pegar de novo encaixa sozinho na arma que aceitar).
+##  - luneta, mira e silenciador que não passaram para a arma nova (receive) caem soltos ao lado (pegar de novo
+##    encaixa sozinho na arma que aceitar).
 ## Pegando de uma caixa de loot (shed_cb), tudo isso vai separado para dentro da caixa
 func _shed_weapon(w: Dictionary) -> void:
 	var n := int(w.get("mag", 0))

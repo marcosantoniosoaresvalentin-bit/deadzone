@@ -2,7 +2,9 @@
 ## longe umas das outras e fora do círculo de 220 m da zona (no fim todas ficam no gás).
 ## A partida (semente da zona) escolhe os lugares e o estoque de cada loja: armas, equipamento,
 ## consumíveis, munição e especiais mudam de partida para partida, com preços em Moedas DZ.
-## Sniper é rara: às vezes uma (e só uma) numa das lojas, de modelo sorteado; a luneta 8x também é rara.
+## Munição: todos os calibres em todas as lojas, menos 2 sorteados na partida (nunca o da sniper à venda).
+## Sniper: uma (e só uma) por partida, numa das lojas, sorteada entre as comuns (as .50 são só do airdrop do pager).
+## Raras numa loja só: a luneta 8x às vezes, e a luneta tática às vezes e sempre mais cara que a 8x.
 ## Escudo de campo, pneu do carro e adrenalina estão sempre em todas as lojas.
 ## Perto da frente de uma loja aparece o botão do carrinho (hud_combat.gd); a tela é a mesma do
 ## Contra Squad (contra_shop.gd, modo "br").
@@ -21,35 +23,38 @@ const SPOTS := [
 	[-700.0, 16.37, 474.0, 1.571], [496.7, 13.95, -737.2, 1.795], [-407.0, 18.44, -93.0, 2.020],
 	[-1535.0, 6.00, 462.0, 1.571], [-498.0, 32.39, 894.0, -3.142], [1026.4, 19.22, 320.4, 0.449],
 ]
-## preço base em Moedas DZ (a partida muda cada preço de -20% a +25%)
+## preço base em Moedas DZ (a partida muda cada preço de -20% a +25%). A luneta tática custa no mínimo 960, mais que
+## a 8x no máximo (900)
 const BASE := {
 	"rifle_assault_west": 420, "rifle_assault_east": 450, "rifle_battle_west": 520, "rifle_battle_east": 400,
 	"smg_full_west": 300, "smg_full_east": 320, "smg_compact_east": 240, "smg_compact_west": 260,
 	"shotgun_pump_east": 260, "shotgun_pump_west": 180, "shotgun_auto_east": 360, "shotgun_auto_west": 480,
-	"sniper_rifle_west": 950, "sniper_rifle_east": 1000, "sniper_material_west": 1450, "sniper_material_east": 1350,
-	"sniper_bolt_west": 1150,
+	"sniper_rifle_west": 950, "sniper_rifle_east": 1000, "sniper_bolt_west": 1150,
 	"pistol_compact_east": 60, "pistol_compact_west": 80, "pistol_full_east": 110, "pistol_full_west": 95,
 	"colete1": 90, "colete2": 230, "colete3": 540, "capacete1": 80, "capacete2": 210, "capacete3": 490,
 	"mochila1": 70, "mochila2": 190, "mochila3": 430,
 	"bandagem": 45, "socorros": 120, "energetico": 80, "analgesico": 140, "adrenalina": 400,
 	"granada": 110, "fumaca": 60, "atordoante": 85, "molotov": 95, "holo": 90, "luneta2": 140, "luneta3": 200,
-	"luneta4": 270, "luneta6": 450, "luneta8": 720, "luneta_tat": 600, "silenciador": 180, "escudo": 520, "pneu": 150,
+	"luneta4": 270, "luneta6": 450, "luneta8": 720, "luneta_tat": 1200, "silenciador": 180, "escudo": 520, "pneu": 150,
 	"ammo:a556": 45, "ammo:a545": 45, "ammo:a762": 60, "ammo:a9": 35, "ammo:a45": 35, "ammo:a12": 40, "ammo:a50": 90,
 }
 const GUNS := ["rifle_assault_west", "rifle_assault_east", "rifle_battle_west", "rifle_battle_east",
 	"smg_full_west", "smg_full_east", "smg_compact_east", "smg_compact_west",
 	"shotgun_pump_east", "shotgun_pump_west", "shotgun_auto_east", "shotgun_auto_west",
 	"pistol_compact_east", "pistol_compact_west", "pistol_full_east", "pistol_full_west"]
-const SNIPERS := ["sniper_rifle_west", "sniper_rifle_east", "sniper_material_west", "sniper_material_east",
-	"sniper_bolt_west"]
+## sniper da lojinha: uma por partida, sorteada entre estas (M82 e KSVK, as .50, são só do airdrop do pager)
+const SNIPERS := ["sniper_rifle_west", "sniper_rifle_east", "sniper_bolt_west"]
 const GEAR := [["colete1", 5.0], ["colete2", 3.0], ["colete3", 0.8], ["capacete1", 5.0], ["capacete2", 3.0],
 	["capacete3", 0.8], ["mochila1", 4.0], ["mochila2", 2.5], ["mochila3", 0.7]]
 const CONS := ["bandagem", "socorros", "energetico", "analgesico"]
-const AMMO := ["ammo:a556", "ammo:a545", "ammo:a762", "ammo:a9", "ammo:a45", "ammo:a12"]
+## munição: todos os calibres do jogo; a partida tira AMMO_FORA deles de todas as lojas
+const AMMO := ["ammo:a556", "ammo:a545", "ammo:a762", "ammo:a9", "ammo:a45", "ammo:a12", "ammo:a50"]
+const AMMO_FORA := 2
+const GUNS_N := Vector2i(4, 6)      # armas por loja (sem contar a sniper da partida)
 const SPEC := [["granada", 4.0], ["fumaca", 3.0], ["atordoante", 3.0], ["molotov", 3.0], ["holo", 3.0], ["luneta2", 2.5],
-	["luneta3", 1.8], ["luneta4", 1.2], ["luneta6", 0.7], ["luneta_tat", 0.5], ["silenciador", 1.5]]
-const SNIPER_CHANCE := 0.22        # partida com uma sniper à venda
-const SCOPE8_CHANCE := 0.25        # partida com luneta 8x (as duas juntas: ~5%)
+	["luneta3", 1.8], ["luneta4", 1.2], ["luneta6", 0.7], ["silenciador", 1.5]]
+const SCOPE8_CHANCE := 0.25        # partida com luneta 8x (numa loja só)
+const TAT_CHANCE := 0.3            # partida com luneta tática (numa loja só; nem toda partida tem)
 
 var main
 var shops: Array = []              # [{pos: Vector3, fwd: Vector3, stock: [{key, price, n}]}]
@@ -143,15 +148,25 @@ static func _weighted(rng: RandomNumberGenerator, pool: Array) -> String:
 func _price(rng: RandomNumberGenerator, k: String) -> int:
 	return maxi(5, int(round(float(BASE.get(k, 100)) * rng.randf_range(0.8, 1.25) / 5.0)) * 5)
 
+## a sniper da partida e os calibres à venda (todos menos AMMO_FORA sorteados; o da sniper nunca sai)
+static func _sorteio(rng: RandomNumberGenerator) -> Dictionary:
+	var sn := String(SNIPERS[rng.randi() % SNIPERS.size()])
+	var sn_cal := "ammo:" + String(DZItems.WEAPONS[sn].cal)
+	var pode: Array = AMMO.filter(func(k): return k != sn_cal)
+	for i in AMMO_FORA:
+		pode.remove_at(rng.randi() % pode.size())
+	return {"sniper": sn, "ammo": AMMO.filter(func(k): return k == sn_cal or pode.has(k))}
+
 ## estoque de cada loja: armas, equipamento, consumíveis, munição e especiais sorteados
 func _stock(rng: RandomNumberGenerator) -> void:
+	var sorteio := _sorteio(rng)
 	for s in shops:
 		var st := {}
 		var add := func(k: String, n: int) -> void:
 			if not st.has(k):
 				st[k] = {"key": k, "price": _price(rng, k), "n": n}
 		var guns := GUNS.duplicate()
-		for i in rng.randi_range(2, 4):
+		for i in rng.randi_range(GUNS_N.x, GUNS_N.y):
 			add.call(String(guns.pop_at(rng.randi() % guns.size())), 1)
 		for i in rng.randi_range(2, 3):
 			add.call(_weighted(rng, GEAR), 1)
@@ -159,26 +174,24 @@ func _stock(rng: RandomNumberGenerator) -> void:
 		for i in rng.randi_range(2, 4):
 			var k := String(cons.pop_at(rng.randi() % cons.size()))
 			add.call(k, rng.randi_range(1, 3))
-		var am := AMMO.duplicate()
-		for i in rng.randi_range(1, 3):
-			add.call(String(am.pop_at(rng.randi() % am.size())), rng.randi_range(2, 5))
+		for k in sorteio.ammo:
+			add.call(String(k), rng.randi_range(3, 6))
 		for i in rng.randi_range(1, 3):
 			add.call(_weighted(rng, SPEC), rng.randi_range(1, 2))
 		s.stock = st.values()
-	# raridades: no máximo uma sniper (modelo sorteado) e uma luneta 8x, cada uma numa loja só
-	if shops.size() > 0 and rng.randf() < SNIPER_CHANCE:
-		var k := String(SNIPERS[rng.randi() % SNIPERS.size()])
-		var s: Dictionary = shops[rng.randi() % shops.size()]
-		(s.stock as Array).push_front({"key": k, "price": _price(rng, k), "n": 1})
-		var cal := "ammo:" + String(DZItems.WEAPONS[k].cal)
-		var has := false
-		for e in s.stock:
-			has = has or String(e.key) == cal
-		if not has:
-			(s.stock as Array).append({"key": cal, "price": _price(rng, cal), "n": 3})
-	if shops.size() > 0 and rng.randf() < SCOPE8_CHANCE:
+	if shops.is_empty():
+		return
+	# a sniper da partida: sempre uma (e só uma), numa das lojas
+	var k1 := String(sorteio.sniper)
+	var s1: Dictionary = shops[rng.randi() % shops.size()]
+	(s1.stock as Array).push_front({"key": k1, "price": _price(rng, k1), "n": 1})
+	# raridades, cada uma numa loja só: luneta 8x às vezes; luneta tática às vezes (mais cara que a 8x)
+	if rng.randf() < SCOPE8_CHANCE:
 		var s2: Dictionary = shops[rng.randi() % shops.size()]
 		(s2.stock as Array).append({"key": "luneta8", "price": _price(rng, "luneta8"), "n": 1})
+	if rng.randf() < TAT_CHANCE:
+		var s4: Dictionary = shops[rng.randi() % shops.size()]
+		(s4.stock as Array).append({"key": "luneta_tat", "price": _price(rng, "luneta_tat"), "n": 1})
 	# escudo de campo, pneu do carro e adrenalina: sempre em todas as lojas (pneu em quantidade; a adrenalina é uma
 	# por jogador, a loja tem poucas)
 	for s3 in shops:

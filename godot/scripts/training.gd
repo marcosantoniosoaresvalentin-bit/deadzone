@@ -445,10 +445,11 @@ func _kiosk(c: Vector3, MS: Material) -> void:
 func near_kiosk(p: Vector3) -> bool:
 	return zone == "campo" and Vector2(p.x - KIOSK.x, p.z - KIOSK.z).length() < 3.8
 
-## o que o Arsenal dá (abas: fuzis, submetralhadoras, escopetas, snipers, pistolas, itens)
+## o que o Arsenal dá (abas: fuzis, submetralhadoras, escopetas, snipers, pistolas, itens). Sem a luneta tática:
+## ela é só do Clássico/Ranqueada
 static func catalog(cat: String) -> Array:
 	if cat == "item":
-		return ["holo", "luneta2", "luneta3", "luneta4", "luneta6", "luneta8", "luneta_tat", "silenciador", "bandagem", "socorros", "energetico", "analgesico",
+		return ["holo", "luneta2", "luneta3", "luneta4", "luneta6", "luneta8", "silenciador", "bandagem", "socorros", "energetico", "analgesico",
 			"granada", "fumaca", "atordoante", "molotov", "capacete3", "colete3", "mochila3"]
 	return DZItems.weapons_of(cat)
 

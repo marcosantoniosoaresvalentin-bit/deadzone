@@ -659,7 +659,7 @@ func _think(b: Dictionary, dt: float, dc: float) -> void:
 	if b.w == "":
 		b.arm_t = float(b.arm_t) - dt
 		if b.arm_t <= 0.0:
-			var L: Array = DZItems.weapons_of(ARMS[randi() % ARMS.size()])
+			var L: Array = DZItems.weapons_loot(ARMS[randi() % ARMS.size()])    # sem as snipers .50 (só do airdrop)
 			b.w = L[randi() % L.size()]
 			b.mag = int(DZItems.WEAPONS[b.w].mag)
 	b.angry = maxf(0.0, float(b.angry) - dt)
@@ -2677,8 +2677,10 @@ func _die(b: Dictionary, by = "player") -> void:
 		_vanish(b)                       # Contra Squad: nada cai no chão
 		return
 	var kinds := ["rifle", "smg", "shotgun", "pistol", "sniper"]
-	var L: Array = DZItems.weapons_of(kinds[randi() % kinds.size()])
+	var L: Array = DZItems.weapons_loot(kinds[randi() % kinds.size()])
 	var w: String = String(b.w) if b.w != "" else L[randi() % L.size()]
+	if DZItems.SNIPER_DROP.has(w):
+		w = L[randi() % L.size()]        # sniper .50 só sai do airdrop do pager, nunca da caixa de um bot
 	var cal: String = DZItems.WEAPONS[w].cal
 	var extra := ["bandagem", "socorros", "granada", "energetico", "colete1", "capacete1"]
 	var e: String = extra[randi() % extra.size()]

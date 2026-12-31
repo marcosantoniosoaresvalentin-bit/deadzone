@@ -448,19 +448,39 @@ func _after_land(a: Dictionary, t: float) -> void:
 			(a.crate as Node).queue_free()
 		a.done = true
 
-## loot do airdrop: melhor que o do chão (arma forte com luneta, munição, nível 3, kit médico)
+## loot do airdrop: melhor que o do chão (arma forte com luneta, munição, nível 3, kit médico).
+##  - arma: sniper .50 (M82/KSVK, só existem aqui) em DROP_50 dos airdrops; sniper comum em DROP_SNIPER; senão fuzil
+##  - luneta tática (só encaixa em sniper): na sniper em DROP_TAT delas; com fuzil às vezes vem solta na caixa.
+##    No total ~4 airdrops em 10 trazem uma (no chão do mapa ela é quase impossível)
+const DROP_50 := 0.2
+const DROP_SNIPER := 0.4
+const DROP_TAT := 0.5
+const DROP_TAT_SOLTA := 0.25
+const DROP_SNIPERS := ["sniper_rifle_west", "sniper_rifle_east", "sniper_bolt_west"]
+const DROP_RIFLES := [["rifle_battle_west", "luneta6"], ["rifle_assault_east", "luneta4"], ["rifle_assault_west", "luneta4"],
+	["rifle_battle_east", "luneta3"]]
 func _loot() -> Array:
-	var pool := [["sniper_rifle_west", "luneta8"], ["sniper_rifle_east", "luneta8"], ["sniper_material_west", "luneta8"],
-		["sniper_material_east", "luneta8"], ["rifle_battle_west", "luneta6"], ["rifle_assault_east", "luneta4"],
-		["sniper_bolt_west", "luneta_tat"], ["rifle_battle_east", "luneta_tat"]]
-	var pick: Array = pool[randi() % pool.size()]
-	var W: Dictionary = DZItems.WEAPONS[pick[0]]
-	var att := {"scope": pick[1]}
+	var r := randf()
+	var wk := ""
+	var sc := ""
+	var solta := false
+	if r < DROP_50 + DROP_SNIPER:
+		wk = String(DZItems.SNIPER_DROP[randi() % DZItems.SNIPER_DROP.size()]) if r < DROP_50 else String(DROP_SNIPERS[randi() % DROP_SNIPERS.size()])
+		sc = "luneta_tat" if randf() < DROP_TAT else "luneta8"
+	else:
+		var pr: Array = DROP_RIFLES[randi() % DROP_RIFLES.size()]
+		wk = String(pr[0])
+		sc = String(pr[1])
+		solta = randf() < DROP_TAT_SOLTA
+	var W: Dictionary = DZItems.WEAPONS[wk]
+	var att := {"scope": sc}
 	if randf() < 0.6:
 		att["muzzle"] = "silenciador"
-	var out := [{"key": pick[0], "n": 1, "x": {"mag": int(W.mag), "att": att}}]
+	var out := [{"key": wk, "n": 1, "x": {"mag": int(W.mag), "att": att}}]
 	var box := int((DZItems.CAL.get(String(W.cal), {}) as Dictionary).get("box", 30))
 	out.append({"key": "ammo:" + String(W.cal), "n": box * 3})
+	if solta:
+		out.append({"key": "luneta_tat", "n": 1})
 	out.append({"key": "capacete3", "n": 1, "x": {"hp": 230.0}})
 	out.append({"key": "colete3", "n": 1, "x": {"hp": 250.0}})
 	if randf() < 0.5:

@@ -211,10 +211,11 @@ func _spot_azul(p: Vector3, rng: RandomNumberGenerator) -> void:
 		var off := Vector3(rng.randf_range(-0.7, 0.7), 0, rng.randf_range(-0.7, 0.7)) if k > 0 else Vector3.ZERO
 		_drop(t, p + off, rng, true)
 
-## um item sorteado no chão (arma vem com munição dela; "ammo" é uma caixa de um calibre qualquer)
+## um item sorteado no chão (arma vem com munição dela; "ammo" é uma caixa de um calibre qualquer).
+## Snipers .50 (DZItems.SNIPER_DROP) nunca saem no chão: são só do airdrop do pager
 func _drop(t: String, at: Vector3, rng: RandomNumberGenerator, bom := false) -> void:
 	if t.begins_with("w:"):
-		var L := DZItems.weapons_of(t.substr(2))
+		var L := DZItems.weapons_loot(t.substr(2))
 		var w: String = L[rng.randi() % L.size()]
 		add(w, 1, at, rng.randf() * TAU)
 		var cal: String = DZItems.WEAPONS[w].cal
