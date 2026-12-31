@@ -1341,6 +1341,8 @@ func _draw_dz() -> void:
 	var c := vs * 0.5
 	var ground: bool = player.air == DZPlayer.Air.NONE and not player.dead
 	# luneta (2x ou mais): retículo de cada uma na lente (a ocular é 3D, gun.gd; a volta é o shader da volta)
+	_tat_aberta = not gun.scope_lens.is_empty() and String(gun.scope_lens.get("key", "")) == "luneta_tat" \
+			and float(gun.scope_lens.get("w", 0.0)) > 0.75
 	if not gun.scope_lens.is_empty():
 		_draw_scope(gun.scope_lens)
 	elif ground and gun.iron_w > 0.5 and player.fp > 0.6:
@@ -1400,7 +1402,7 @@ func _draw_dz() -> void:
 		_ly_check(1, true, [])                       # marcas de tiro (tiros.gd): aparecem, pulsam e somem sozinhas
 	else:
 		var mk: Vector3 = mm.mark if mm else Vector3.INF
-		_ly_check(1, false, [vs.x, player.yaw, LG.atual, mk, player.global_position if mk != Vector3.INF else Vector3.ZERO])
+		_ly_check(1, false, [vs.x, player.yaw, LG.atual, mk, player.global_position if mk != Vector3.INF else Vector3.ZERO, _tat_aberta])
 	_ly_check(2, false, _key_counts(vs, cs))
 	_ly_check(3, false, _key_status(vs, ground))
 	_ly_check(4, _hurt > 0.01 or (player.downed and player.using == "adrenalina") or not player.hit_from.is_empty(), [false])
@@ -1622,6 +1624,16 @@ func _scope_tick(dt: float) -> void:
 	_scope_mat.set_shader_parameter("r_ocular", L.ro)
 	_scope_mat.set_shader_parameter("sombra", float(L.get("sh", 0.15)))
 	_scope_mat.set_shader_parameter("forca", clampf(float(L.w) * 1.4 - 0.2, 0.0, 1.0))
+	# a luneta tática tem a janela de retângulo chanfrado (gun.scope_lens "win"); as outras são redondas
+	var wv = L.get("win")
+	var fm := 1.0 if wv is Vector4 else 0.0
+	_scope_mat.set_shader_parameter("forma", fm)
+	if wv is Vector4:
+		var w4: Vector4 = wv
+		_scope_mat.set_shader_parameter("meia", Vector2(w4.x, float(L.r)))
+		_scope_mat.set_shader_parameter("chanfro", Vector2(w4.y, w4.z))
+		_scope_mat.set_shader_parameter("canto", w4.w)
+		_scope_mat.set_shader_parameter("borda", float(L.get("borda", 0.0)))
 	var vp = L.get("vp")
 	_scope_vm.visible = vp is SubViewport and is_instance_valid(vp)
 	if _scope_vm.visible:
@@ -1634,6 +1646,12 @@ func _scope_tick(dt: float) -> void:
 		_scope_vm_mat.set_shader_parameter("tam", vs)
 		_scope_vm_mat.set_shader_parameter("centro", L.c)
 		_scope_vm_mat.set_shader_parameter("r_lente", L.r)
+		_scope_vm_mat.set_shader_parameter("forma", fm)
+		if wv is Vector4:
+			var w5: Vector4 = wv
+			_scope_vm_mat.set_shader_parameter("meia", Vector2(w5.x, float(L.r)))
+			_scope_vm_mat.set_shader_parameter("chanfro", Vector2(w5.y, w5.z))
+			_scope_vm_mat.set_shader_parameter("canto", w5.w)
 
 ## troca a volta da luneta quando a qualidade gráfica muda (também no meio da partida, pelas configurações)
 func _scope_shader() -> void:
@@ -1660,7 +1678,8 @@ func _draw_scope(L: Dictionary) -> void:
 		"luneta6":
 			_ret_6x(c, r, a)
 		"luneta_tat":
-			_ret_tat(c, r, a)
+			_ret_tat(L, a)
+			_tat_tela(L, a)
 			_tat_wheel(a)
 		_:
 			_ret_8x(c, r, a)
@@ -1806,146 +1825,156 @@ func _ret_8x(c: Vector2, r: float, a: float) -> void:
 			draw_line(p, p - Vector2(0.0, float(sy) * t), red, lw, true)
 	_red_dot(c, maxf(1.2, r * 0.0042), a)
 
-## LUNETA TÁTICA (2x a 8x): retículo fino gravado no vidro (cruz com riscos de medida e postes nas pontas), o centro
-## vermelho com um anel partido em quatro e, projetados no vidro em azul-claro, os cantos do medidor em volta do centro,
-## a distância até o que está no centro (telêmetro, gun.tele_dist, em metros) e a aproximação atual. Desenho próprio.
+## LUNETA TÁTICA (2x a 10x): a janela não é redonda (retângulo largo com os cantos de cima bem chanfrados, gun.scope_lens
+## "win") e dentro dela fica só o retículo gravado no vidro: cruz preta fina com riscos de medida e postes grossos nas
+## pontas e, no centro, o ponto vermelho aceso com quatro cantos vermelhos no formato da própria janela. Nas snipers,
+## embaixo do centro, as barras de queda da bala (200, 400, 600 e 800 m, sem números); a mais perto da distância medida
+## fica vermelha. Nenhum número dentro da janela: a distância aparece na telinha do medidor, em cima da ocular
+## (_tat_tela), e a aproximação na roda do lado esquerdo. Desenho próprio.
 const TAT_HUD := Color(0.5, 0.93, 1.0)
-var _tat_sb: StyleBoxFlat
 var _tat_sb2: StyleBoxFlat
 var _tat_sb3: StyleBoxFlat
 
-func _ret_tat(c: Vector2, r: float, a: float) -> void:
+func _ret_tat(L: Dictionary, a: float) -> void:
+	var c: Vector2 = L.c
+	var r: float = L.r
+	var wv: Vector4 = L.get("win", Vector4(r * 1.41, r * 0.41, r * 0.21, r * 0.07))
+	var hw := wv.x                                   # meia largura da janela (px); a meia altura é r
 	var k := Color(RET_INK.r, RET_INK.g, RET_INK.b, RET_INK.a * a)
 	var red := Color(RET_RED.r, RET_RED.g, RET_RED.b, a)
-	var fw := maxf(1.0, r * 0.0034)
-	var st := _bdc(100.0)                      # sniper: na linha de baixo um risco a cada 100 m de queda da bala
-	var fs := int(maxf(15.0, r * 0.08))
-	var ring := r * 0.05 + 3.0                 # o anel vermelho do centro e uma folga
-	for d in [Vector2(-1, 0), Vector2(1, 0), Vector2(0, 1), Vector2(0, -1)]:
-		var dv: Vector2 = d
-		var n := Vector2(-dv.y, dv.x)
-		draw_line(c + dv * r * 0.075, c + dv * r * 0.68, k, fw, true)
-		# em cima o poste é fino (não tampa o alvo); dos lados e embaixo engrossa até a borda
-		_post(c, dv, r * 0.68, r * 0.995, fw * 1.3, r * (0.014 if dv.y < 0.0 else 0.028), k)
-		if st > 0.0 and dv.y > 0.0:
-			# um risco a cada 100 m (200, 400, 600 e 800 m mais compridos) e, do lado de cada risco comprido, o número
-			# em centenas, um de cada lado da linha (2 e 6 à direita, 4 e 8 à esquerda), com contorno claro para ler no
-			# chão escuro. Dentro do anel do centro não tem risco (o número do lado continua); com pouca aproximação
-			# ficam só os de 200 em 200 m, e um número que encostaria (com o contorno) no de cima do mesmo lado, ou na
-			# linha da cruz, fica de fora
-			var nx := maxf(r * 0.04 + 3.0, ring + 3.0)   # da linha até a coluna dos números
-			var nb: Array[float] = [-INF, -INF]          # onde acaba o último número de cada lado (direita, esquerda)
-			for i in range(1, 9):
-				var y := st * float(i)
-				if y > r * 0.64:
-					break
-				var big := i % 2 == 0
-				if not big and st < 4.0:
-					continue
-				var hw := r * (0.04 if big else 0.02)
-				if y >= ring:
-					draw_line(c + Vector2(-hw, y), c + Vector2(hw, y), k, fw * (1.4 if big else 1.0), true)
-				if big:
-					var sd := 0 if i % 4 == 2 else 1
-					if y >= float(fs) * 0.6 and y - float(fs) * 0.36 >= nb[sd] + 6.0:
-						var t := str(i)
-						var tx := c.x + nx if sd == 0 else c.x - nx - _tw(t, fs)
-						var np := Vector2(tx, c.y + y + float(fs) * 0.36)
-						draw_string_outline(font, np, t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 4, Color(1.0, 1.0, 1.0, 0.85 * a))
-						draw_string(font, np, t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, k)
-						nb[sd] = y + float(fs) * 0.36
-		else:
-			# riscos de medida (o 5º e o 10º mais compridos)
-			for i in range(2, 11):
-				var p := c + dv * (r * 0.06 * float(i))
-				var tl := r * (0.028 if i % 5 == 0 else 0.014)
-				draw_line(p - n * tl, p + n * tl, k, fw, true)
-	# centro: anel vermelho partido em quatro (as aberturas ficam nas linhas da cruz) e o ponto aceso
-	var lw := maxf(1.3, r * 0.0055)
-	for q in 4:
-		var a0 := float(q) * PI * 0.5 + 0.3
-		draw_arc(c, r * 0.05, a0, a0 + PI * 0.5 - 0.6, 10, red, lw, true)
-	_red_dot(c, maxf(1.2, r * 0.0045), a)
-	# cantos do medidor (projetados, com uma sombra fina para ler no céu claro)
-	var hc := Color(TAT_HUD.r, TAT_HUD.g, TAT_HUD.b, 0.85 * a)
-	var sh := Color(0.0, 0.0, 0.0, 0.4 * a)
-	var qd := r * 0.2
-	var arm := r * 0.055
+	var fw := maxf(1.0, r * 0.0036)
+	# cantos vermelhos em volta do ponto: a janela em miniatura (chanfro maior em cima, menor embaixo)
+	var bw := r * 0.1
+	var bh := r * 0.068
+	var lw := maxf(1.3, r * 0.0072)
 	for sx in [-1.0, 1.0]:
 		for sy in [-1.0, 1.0]:
-			var p := c + Vector2(float(sx) * qd, float(sy) * qd)
-			var pts := PackedVector2Array([p - Vector2(float(sx) * arm, 0.0), p, p - Vector2(0.0, float(sy) * arm)])
-			draw_polyline(pts, sh, fw + 2.0, true)
-			draw_polyline(pts, hc, fw, true)
-	# mostradores: distância (metros) embaixo à esquerda e a aproximação embaixo à direita
-	var dd: float = gun.tele_dist
-	_tat_plate(c + Vector2(-r * 0.44, r * 0.43), "----" if dd < 0.0 else str(int(roundf(dd))), "m", 0, r, a)
-	_tat_plate(c + Vector2(r * 0.44, r * 0.43), "%.1f" % gun.zoom(), "x", 1, r, a)
-
-## mostrador projetado no vidro: placa escura de borda azul-clara, o ícone (0 = laser do medidor, que pisca enquanto
-## mede; 1 = lupa) e o número alinhado à direita com a unidade menor do lado (a placa não muda de tamanho)
-func _tat_plate(ct: Vector2, num: String, unit: String, icon: int, r: float, a: float) -> void:
-	var fs := int(clampf(r * 0.11, 15.0, 24.0))
-	var fu := int(float(fs) * 0.72)
-	var uw := _tw(unit, fu)
-	var ic := float(fs) * 0.9
-	var pad := float(fs) * 0.4
-	var w := pad + ic + pad * 0.6 + _tw("0000", fs) + 3.0 + uw + pad
-	var h := float(fs) * 1.45
-	var rc := Rect2(ct - Vector2(w, h) * 0.5, Vector2(w, h))
-	if _tat_sb == null:
-		_tat_sb = StyleBoxFlat.new()
-		_tat_sb.set_corner_radius_all(5)
-		_tat_sb.set_border_width_all(1)
-		_tat_sb.anti_aliasing = true
-	_tat_sb.bg_color = Color(0.02, 0.05, 0.07, 0.66 * a)
-	_tat_sb.border_color = Color(TAT_HUD.r, TAT_HUD.g, TAT_HUD.b, 0.6 * a)
-	draw_style_box(_tat_sb, rc)
-	var col := Color(TAT_HUD.r, TAT_HUD.g, TAT_HUD.b, a)
-	var icc := Vector2(rc.position.x + pad + ic * 0.5, ct.y)
-	if icon == 0:
-		var mede := num != "----"
-		var s := ic * 0.32
-		var lc := Color(1.0, 1.0, 1.0, 0.3 * a)
-		if mede:
-			lc = Color(RET_RED.r, RET_RED.g * 1.4, RET_RED.b, (0.75 + 0.25 * sin(float(Time.get_ticks_msec()) * 0.008)) * a)
-		draw_colored_polygon(PackedVector2Array([icc + Vector2(0.0, -s), icc + Vector2(s, 0.0), icc + Vector2(0.0, s),
-			icc + Vector2(-s, 0.0)]), lc)
+			var ch := bh * (0.62 if sy < 0.0 else 0.34)
+			var x0 := float(sx) * bw
+			var y0 := float(sy) * bh
+			var pts := PackedVector2Array([c + Vector2(x0 - float(sx) * (ch + bw * 0.34), y0),
+				c + Vector2(x0 - float(sx) * ch, y0), c + Vector2(x0, y0 - float(sy) * ch),
+				c + Vector2(x0, y0 - float(sy) * (ch + bh * 0.3))])
+			draw_polyline(pts, Color(0.0, 0.0, 0.0, 0.25 * a), lw + 1.6, true)
+			draw_polyline(pts, red, lw, true)
+	# ponto do meio: 4 a 5 px com o contorno escuro (menor sumia na folhagem)
+	var dr := maxf(1.6, r * 0.012)
+	draw_circle(c, dr * 2.6, Color(RET_RED.r, RET_RED.g * 1.3, RET_RED.b, 0.16 * a))
+	draw_circle(c, dr + 1.0, Color(0.0, 0.0, 0.0, 0.55 * a))
+	draw_circle(c, dr, Color(RET_RED.r, RET_RED.g, RET_RED.b, a))
+	# cruz: dos lados vai quase até a borda da janela, que é mais larga que alta
+	var g0 := bw + r * 0.06
+	for sx in [-1.0, 1.0]:
+		var d := Vector2(float(sx), 0.0)
+		draw_line(c + d * g0, c + d * hw * 0.74, k, fw, true)
+		_post(c, d, hw * 0.74, hw * 0.995, fw * 1.3, r * 0.034, k)
+		# riscos de medida a cada 0,065 r (o 5º mais comprido)
+		var i := 1
+		while true:
+			var x := g0 + r * 0.065 * float(i)
+			if x > hw * 0.7:
+				break
+			var tl := r * (0.03 if i % 5 == 0 else 0.015)
+			draw_line(c + Vector2(float(sx) * x, -tl), c + Vector2(float(sx) * x, tl), k, fw, true)
+			i += 1
+	var gv := bh + r * 0.06
+	# em cima: fina até a borda (não tampa o alvo)
+	draw_line(c + Vector2(0.0, -gv), c + Vector2(0.0, -r * 0.7), k, fw, true)
+	_post(c, Vector2(0.0, -1.0), r * 0.7, r * 0.995, fw * 1.2, r * 0.014, k)
+	# embaixo: a linha com o poste grosso; nas snipers as barras de queda, nas outras armas os riscos de medida
+	draw_line(c + Vector2(0.0, gv), c + Vector2(0.0, r * 0.7), k, fw, true)
+	_post(c, Vector2(0.0, 1.0), r * 0.7, r * 0.995, fw * 1.3, r * 0.034, k)
+	var s1 := _bdc(100.0)
+	if s1 > 0.0:
+		var dd: float = gun.tele_dist
+		var lit := -1
+		if dd > 0.0:
+			var bi := clampi(int(roundf(dd / 200.0)), 1, 4)
+			if absf(dd - 200.0 * float(bi)) <= 100.0:
+				lit = bi * 2
+		for i in range(1, 9):
+			var big := i % 2 == 0
+			if not big and s1 < 8.0:
+				continue
+			var y := _bdc(100.0 * float(i))
+			if y > r * 0.68:
+				break
+			if y < gv:
+				continue
+			var bwid := r * ((0.03 + 0.007 * float(i)) if big else 0.016)
+			draw_line(c + Vector2(-bwid, y), c + Vector2(bwid, y), k, fw * (1.5 if big else 1.0), true)
+			if i == lit:
+				var rl := Color(RET_RED.r, RET_RED.g * 1.3, RET_RED.b, 0.2 * a)
+				draw_line(c + Vector2(-bwid - 2.0, y), c + Vector2(bwid + 2.0, y), rl, lw + 4.0, true)
+				draw_line(c + Vector2(-bwid, y), c + Vector2(bwid, y), red, lw + 0.6, true)
 	else:
-		var s := ic * 0.24
-		draw_arc(icc + Vector2(-s * 0.3, -s * 0.3), s, 0.0, TAU, 14, col, 1.6, true)
-		draw_line(icc + Vector2(s * 0.42, s * 0.42), icc + Vector2(s * 1.3, s * 1.3), col, 2.0, true)
-	var by := ct.y + float(fs) * 0.36
-	if num == "----":
-		# nada na mira (céu): três traços do tamanho dos números, no meio da altura deles
-		var dw := maxf(6.0, roundf(float(fs) * 0.4))
+		var i := 1
+		while true:
+			var y := gv + r * 0.065 * float(i)
+			if y > r * 0.66:
+				break
+			var tl := r * (0.03 if i % 5 == 0 else 0.015)
+			draw_line(c + Vector2(-tl, y), c + Vector2(tl, y), k, fw, true)
+			i += 1
+
+## telinha do medidor a laser, em cima da ocular (no corpo da luneta, fora da janela): os 4 cantos vêm do modelo
+## projetados na tela (gun.scope_lens "tela"), então ela anda junto com a luneta. Mostra a distância até o que está no
+## centro da mira (gun.tele_dist) em números grandes alinhados à direita, com o "m" pequeno, e o laser (losango) que
+## pisca enquanto mede; sem nada na mira (céu, longe demais), traços no lugar dos números.
+func _tat_tela(L: Dictionary, a: float) -> void:
+	var q: PackedVector2Array = L.get("tela", PackedVector2Array())
+	if q.size() != 4:
+		return
+	var rc := Rect2(q[0], Vector2.ZERO)
+	for p in q:
+		rc = rc.expand(p)
+	if rc.size.y < 8.0 or rc.size.x < 30.0:
+		return
+	draw_colored_polygon(q, Color(0.02, 0.08, 0.1, 0.62 * a))         # o vidro aceso por dentro
+	var h := rc.size.y
+	var col := Color(TAT_HUD.r, TAT_HUD.g, TAT_HUD.b, a)
+	var fs := int(clampf(h * 0.74, 14.0, 72.0))
+	var fu := int(maxf(10.0, float(fs) * 0.46))
+	var pad := maxf(4.0, h * 0.2)
+	var uw := _tw("m", fu)
+	var ux := rc.end.x - pad - uw
+	var by := rc.position.y + h * 0.5 + float(fs) * 0.36
+	var dd: float = gun.tele_dist
+	if dd < 0.0:
+		var dw := maxf(6.0, roundf(float(fs) * 0.42))
 		var dh := maxf(2.0, roundf(float(fs) * 0.1))
 		var dg := maxf(3.0, roundf(float(fs) * 0.2))
-		var dx := roundf(rc.end.x - pad - uw - 3.0)
-		var dy := roundf(by - float(fs) * 0.36 - dh * 0.5)
-		var dc := Color(col.r, col.g, col.b, 0.8 * a)
-		for q in 3:
+		var dx := roundf(ux - 4.0)
+		var dy := roundf(rc.position.y + h * 0.5 - dh * 0.5)
+		for _q in 3:
 			dx -= dw
-			draw_rect(Rect2(dx, dy, dw, dh), dc)
+			draw_rect(Rect2(dx, dy, dw, dh), Color(col.r, col.g, col.b, 0.75 * a))
 			dx -= dg
 	else:
-		draw_string(font, Vector2(rc.end.x - pad - uw - 3.0 - _tw(num, fs), by), num, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
-	draw_string(font, Vector2(rc.end.x - pad - uw, by), unit, HORIZONTAL_ALIGNMENT_LEFT, -1, fu,
-		Color(col.r, col.g, col.b, 0.8 * a))
+		var t := str(int(roundf(dd)))
+		draw_string(font, Vector2(ux - 4.0 - _tw(t, fs), by), t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
+	draw_string(font, Vector2(ux, by), "m", HORIZONTAL_ALIGNMENT_LEFT, -1, fu, Color(col.r, col.g, col.b, 0.8 * a))
+	var s := h * 0.14
+	var ic := Vector2(rc.position.x + pad + s, rc.position.y + h * 0.5)
+	var lc := Color(1.0, 1.0, 1.0, 0.25 * a)
+	if dd >= 0.0:
+		lc = Color(RET_RED.r, RET_RED.g * 1.4, RET_RED.b, (0.75 + 0.25 * sin(float(Time.get_ticks_msec()) * 0.008)) * a)
+	draw_colored_polygon(PackedVector2Array([ic + Vector2(0.0, -s), ic + Vector2(s, 0.0), ic + Vector2(0.0, s),
+		ic + Vector2(-s, 0.0)]), lc)
 
 # ---------------- luneta tática: roda de zoom ----------------
-## A roda (uma engrenagem vista de lado: os dentes rolam com o dedo) fica do lado esquerdo da lente com a escala do
-## lado: as marcas de 2x, 4x, 6x e 8x com o número e riscos curtos no meio. Arrastar para cima aproxima (até 8x), para
-## baixo afasta (até 2x); a escala inteira vai de 2x a 8x. Tocar perto de um número pula para ele; tocar no + ou no -
-## da roda anda 1x; soltar bem perto de um número inteiro encaixa nele (com um clique a cada número que passa).
-## Posição fixa (não entra no Editar HUD): do lado de fora do aro da ocular e, se cair em cima de um botão do HUD, vai
-## para a esquerda dele; nunca rouba o toque de um botão.
+## A roda (uma engrenagem vista de lado: os dentes rolam com o dedo) fica do lado esquerdo da luneta com a escala do
+## lado: as marcas de 2x, 4x, 6x, 8x e 10x com o número e riscos curtos no meio. Arrastar para cima aproxima (até 10x),
+## para baixo afasta (até 2x). Tocar perto de um número pula para ele; tocar no + ou no - da roda anda 1x; soltar bem
+## perto de um número inteiro encaixa nele (com um clique a cada número que passa).
+## Posição fixa (não entra no Editar HUD): do lado de fora da cabeça da luneta (gun.scope_lens "aro_x") e, se cair em
+## cima de um botão do HUD, vai para a esquerda dele; nunca rouba o toque de um botão.
 const TAT_W := 46.0          # largura do corpo da roda
-const TAT_RING := 1.255      # raio de fora do aro da ocular (até a ponta dos dentes), em raios da lente
+const TAT_RING := 1.81       # sem "aro_x": da beirada da cabeça até o centro, em meias alturas da janela
 const TAT_SWAY := 10.0       # a lente balança com a respiração uns 9,4 px para cada lado (gun._scope_view)
 const TAT_GAP := 15.0        # distância do aro com a lente no canto do balanço
 const TAT_Z0 := 2.0          # o mesmo que gun.ZOOM_VAR_MIN / gun.ZOOM_VAR_MAX
-const TAT_Z1 := 8.0
+const TAT_Z1 := 10.0
 var _tat_box := Rect2()      # roda + escala na tela
 var _tat_ms := 0             # quando refazer o lugar (os botões em volta podem mudar)
 var _tat_drag := {}          # dedo na roda: {"y": y inicial, "z": aproximação inicial, "p0": onde encostou, "mov": arrastou}
@@ -1974,11 +2003,12 @@ func _tat_btns() -> Array:
 		out.append(rc)
 	return out
 
-## lugar da roda: do lado esquerdo da lente, por fora do aro; em cima de um botão, passa para a esquerda dele
-func _tat_place(c: Vector2, r: float) -> Rect2:
+## lugar da roda: do lado esquerdo da luneta, por fora da cabeça (ring = do centro até a beirada dela, em px); em cima
+## de um botão, passa para a esquerda dele
+func _tat_place(c: Vector2, r: float, ring: float) -> Rect2:
 	var h := clampf(r * 1.2, 220.0, 300.0)
 	var w := _tat_wbox()
-	var pref := Rect2(c.x - r * TAT_RING - TAT_SWAY - TAT_GAP - w, c.y - h * 0.5 + 14.0, w, h)
+	var pref := Rect2(c.x - ring - TAT_SWAY - TAT_GAP - w, c.y - h * 0.5 + 14.0, w, h)
 	var box := pref
 	var bs := _tat_btns()
 	for _i in 12:
@@ -1996,9 +2026,9 @@ func _tat_place(c: Vector2, r: float) -> Rect2:
 
 ## largura da roda com a escala: o corpo, o trilho, os riscos e os números (a placa escura acaba logo depois deles)
 func _tat_wbox() -> float:
-	return TAT_W + 10.0 + 16.0 + maxf(_tw("8x", 17), _tw("4x", 17)) + 8.0
+	return TAT_W + 10.0 + 16.0 + maxf(_tw("10x", 17), _tw("4x", 17)) + 8.0
 
-## altura da escala (de 2x a 8x) e onde fica cada aproximação nela
+## altura da escala (de 2x a 10x) e onde fica cada aproximação nela
 func _tat_len(bx: Rect2) -> float:
 	return bx.size.y - 64.0
 
@@ -2011,7 +2041,12 @@ func _tat_wheel(a: float) -> void:
 	# (no meio da tela, com o tamanho dela) e só muda de lugar se um botão do HUD aparecer em cima
 	if _tat_box.size.x <= 0.0 or (now >= _tat_ms and _tat_drag.is_empty()):
 		var vs := get_viewport_rect().size
-		var nb := _tat_place(vs * 0.5, vs.y * float(gun.SCOPE_LENS_H))
+		var L: Dictionary = gun.scope_lens
+		var r0 := vs.y * float(L.get("lh", gun.SCOPE_LENS_H))
+		var ring := r0 * TAT_RING
+		if L.has("aro_x") and float(L.r) > 1.0:
+			ring = (float(L.c.x) - float(L.aro_x)) / float(L.r) * r0      # a mesma conta com a luneta assentada
+		var nb := _tat_place(vs * 0.5, r0, ring)
 		if _tat_box.size.x <= 0.0 or nb.position.distance_to(_tat_box.position) > 2.0 or absf(nb.size.y - _tat_box.size.y) > 2.0:
 			_tat_box = nb
 		_tat_ms = now + 500
@@ -2071,7 +2106,7 @@ func _tat_wheel(a: float) -> void:
 	draw_line(cp - Vector2(6.5, 0.0), cp + Vector2(6.5, 0.0), c_up, 2.4)
 	draw_line(cp - Vector2(0.0, 6.5), cp + Vector2(0.0, 6.5), c_up, 2.4)
 	draw_line(cm - Vector2(6.5, 0.0), cm + Vector2(6.5, 0.0), c_dn, 2.4)
-	# escala: trilho com a parte até a aproximação atual acesa, riscos de 2x a 8x e os números 2x, 4x, 6x e 8x
+	# escala: trilho com a parte até a aproximação atual acesa, riscos de 2x a 10x e os números 2x, 4x, 6x, 8x e 10x
 	var sx := body.end.x + 10.0
 	var y2 := _tat_y(bx, TAT_Z0)
 	var y8 := _tat_y(bx, TAT_Z1)
@@ -2087,7 +2122,7 @@ func _tat_wheel(a: float) -> void:
 	draw_line(Vector2(sx, y2), Vector2(sx, y8), Color(1.0, 1.0, 1.0, 0.35 * a), 2.0)
 	draw_line(Vector2(sx, y2), Vector2(sx, yz), Color(TAT_HUD.r, TAT_HUD.g, TAT_HUD.b, 0.95 * a), 3.0)
 	var fl := 17
-	for m in range(2, 9):
+	for m in range(2, 11):
 		var y := _tat_y(bx, float(m))
 		var big := m % 2 == 0
 		var tl := 12.0 if big else 6.0
@@ -2142,10 +2177,10 @@ func _tat_up(p: Vector2) -> void:
 		elif na_roda and p.y > _tat_box.end.y - 30.0:
 			gun.set_zoom_var(ceilf(z0 - 0.01) - 1.0)       # o -: menos 1x
 		else:
-			# pula para a marca (2x, 4x, 6x ou 8x) mais perto do dedo
+			# pula para a marca (2x, 4x, 6x, 8x ou 10x) mais perto do dedo
 			var best := -1.0
 			var bd := 34.0
-			for m in [2.0, 4.0, 6.0, 8.0]:
+			for m in [2.0, 4.0, 6.0, 8.0, 10.0]:
 				var dy := absf(_tat_y(_tat_box, float(m)) - p.y)
 				if dy < bd:
 					bd = dy
@@ -2193,6 +2228,7 @@ static func _tat_click() -> AudioStreamWAV:
 
 ## bússola no alto: faixa que corre com a câmera (N, NE, L, SE, S, SO, O, NO, números a cada 15 graus),
 ## o rumo em graus embaixo do ponteiro e marcadores de parceiros, marcação do mapa e itens marcados
+var _tat_aberta := false      # luneta tática aberta (_draw_dz): a bússola não desenha o rumo em cima do corpo dela
 func _draw_compass(vs: Vector2) -> void:
 	var mm = hud.get("minimap")
 	if mm and mm.get("big") and mm.big.visible:
@@ -2279,8 +2315,10 @@ func _draw_compass(vs: Vector2) -> void:
 				_cv.draw_colored_polygon(PackedVector2Array([Vector2(tx + sx * 14.0, ty), Vector2(tx + sx * 8.5, ty - 5.0), Vector2(tx + sx * 8.5, ty + 5.0)]), Color(tc, ta))
 			var pu := float(m.pu)
 			TIROS.icone(_cv, Vector2(tx, ty), 6.5 * (1.0 + 0.5 * (1.0 - pu) if pu >= 0.0 else 1.0), m)
-	# ponteiro e rumo em graus
+	# ponteiro e rumo em graus (com a luneta tática aberta o rumo sai: o corpo dela e a telinha sobem até ali)
 	_cv.draw_colored_polygon(PackedVector2Array([Vector2(cx - 6, top - 2), Vector2(cx + 6, top - 2), Vector2(cx, top + 6)]), Color(1, 1, 1))
+	if _tat_aberta:
+		return
 	var hs := "%d°" % (int(round(head)) % 360)
 	var hw := _tw(hs, 15)
 	var hb := Rect2(cx - hw * 0.5 - 8, top + h + 16, hw + 16, 20)

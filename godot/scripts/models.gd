@@ -267,6 +267,8 @@ class Kit:
 
 ## mira holográfica 1x feita do zero (tools/build_holo.gd): corpo, vidros e o retículo (anel com ponto) no infinito
 const HOLO_RES := "res://assets/items/holodz.res"
+## a mesma mira na pistola, compacta (tools/build_holo_p.gd): base baixa presa no ferrolho, retículo só com o ponto
+const HOLO_P_RES := "res://assets/items/holodz_p.res"
 ## lunetas feitas do zero (tools/build_lunetas.gd): o modelo inteiro e, na meta "ocular", a parte de trás vista do olho
 const LUNETA_RES := "res://assets/items/%sdz.res"
 
@@ -308,6 +310,16 @@ static func item(key: String) -> ArrayMesh:
 			out = _ammo(key.substr(5)) if key.begins_with("ammo:") else _thing(key)
 	_cache[key] = out
 	return out
+
+## modelo da mira/luneta montada na arma weapon_id (na pistola a holográfica é a compacta; sem o arquivo, a normal).
+## No chão, na mochila e no ícone continua a holográfica normal: é o mesmo item.
+static func scope_mesh(key: String, weapon_id: String) -> ArrayMesh:
+	if key == "holo" and String(DZItems.WEAPONS.get(weapon_id, {}).get("kind", "")) == "pistol" \
+			and ResourceLoader.exists(HOLO_P_RES):
+		if not _cache.has("holo_p"):
+			_cache["holo_p"] = load(HOLO_P_RES)
+		return _cache["holo_p"]
+	return item(key)
 
 static func _ammo(cal: String) -> ArrayMesh:
 	var K := Kit.new()

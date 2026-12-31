@@ -126,7 +126,7 @@ const WEAPONS := {
 		"GI": [-22.45, -5.5, -0.8], "GT": [-26.13, -3.5, -2.55],
 		"HG": [1.2, 18.1, 0.15, 2.45], "HK": [-3.6, 1.85], "HP": 20.0, "HF": 25.0, "HT": [4.0, 0.3, -3.05]},
 	"pistol_compact_east": {"kind": "pistol", "name": "Makarov", "snd": "ppq", "pitch": 1.05, "cal": "a9", "mag": 8, "dmg": 16.0, "rate": 0.28, "range": 60.0, "reload": 1.6, "auto": true, "recoil": 1.0,
-		"G": [-1.22, -4.0], "F": null, "S": [-4.4, 3.55], "R": [-1.5, 3.05], "M": [11.05, 1.5],
+		"G": [-1.22, -4.0], "F": null, "S": [-4.4, 3.55], "R": [-0.62, 2.9], "M": [11.05, 1.5],
 		# modelo próprio (tools/build_makarov.gd, origem na boca do pente; o punho tem a inclinação e a grossura do da
 		# M9, só que mais curto, então a pegada das duas mãos é a mesma): traço branco da alça SR e tinta vermelha da massa SF
 		"SR": [-4.4, 3.55], "SF": [9.45, 3.55], "ER": 44.0, "IF": 46.0, "MS": -0.4,
@@ -143,7 +143,7 @@ const WEAPONS := {
 		"BO": 3.0, "CH": [-1.5, 3.05, 0.0], "EJ": [3.25, 2.1, 1.25],
 		"CT": "res://assets/weapons/estojo9dz.res"},
 	"pistol_compact_west": {"kind": "pistol", "name": "P320", "snd": "bersa", "pitch": 1.0, "cal": "a45", "mag": 10, "dmg": 19.0, "rate": 0.3, "range": 65.0, "reload": 1.7, "auto": true, "recoil": 1.2,
-		"G": [-1.22, -4.0], "F": null, "S": [-4.15, 3.7], "R": [0.1, 3.25], "M": [13.05, 1.5],
+		"G": [-1.22, -4.0], "F": null, "S": [-4.15, 3.7], "R": [0.12, 3.33], "M": [13.05, 1.5],
 		# modelo próprio (tools/build_p320.gd, origem na boca do pente; o punho tem a inclinação e a grossura do da M9,
 		# só que mais curto, então a pegada das duas mãos é a mesma): pontos verdes da alça SR e da massa SF
 		"SR": [-4.15, 3.7], "SF": [12.0, 3.7], "ER": 44.0, "IF": 46.0, "MS": -0.4,
@@ -160,7 +160,7 @@ const WEAPONS := {
 		"BO": 3.4, "CH": [-1.2, 3.25, 0.0], "EJ": [4.65, 2.1, 1.48],
 		"CT": "res://assets/weapons/estojo45dz.res"},
 	"pistol_full_east": {"kind": "pistol", "name": "CZ 75", "snd": "m1911", "pitch": 1.04, "cal": "a9", "mag": 16, "dmg": 20.0, "rate": 0.28, "range": 70.0, "reload": 1.7, "auto": true, "recoil": 1.1,
-		"G": [-1.22, -4.0], "F": null, "S": [-4.15, 3.45], "R": [-2.0, 3.0], "M": [14.52, 1.5],
+		"G": [-1.22, -4.0], "F": null, "S": [-4.15, 3.45], "R": [-0.08, 2.95], "M": [14.52, 1.5],
 		# modelo próprio (tools/build_cz75.gd, origem na boca do pente; o punho tem as medidas do da M9, então a pegada
 		# das duas mãos é a mesma): pontos brancos da alça SR e ponto laranja da massa SF
 		"SR": [-4.15, 3.45], "SF": [13.45, 3.45], "ER": 44.0, "IF": 46.0, "MS": -0.4,
@@ -177,7 +177,7 @@ const WEAPONS := {
 		"BO": 3.6, "CH": [-1.2, 3.0, 0.0], "EJ": [3.85, 2.1, 1.2],
 		"CT": "res://assets/weapons/estojo9dz.res"},
 	"pistol_full_west": {"kind": "pistol", "name": "M9", "snd": "ppq", "pitch": 0.94, "cal": "a9", "mag": 15, "dmg": 18.0, "rate": 0.27, "range": 70.0, "reload": 1.7, "auto": true, "recoil": 1.0,
-		"G": [-1.22, -4.0], "F": null, "S": [-3.95, 3.65], "R": [-2.0, 3.15], "M": [15.05, 1.5],
+		"G": [-1.22, -4.0], "F": null, "S": [-3.95, 3.65], "R": [0.22, 3.15], "M": [15.05, 1.5],
 		# modelo próprio (tools/build_m9.gd, origem na boca do pente): pontos brancos da alça SR e ponto verde da massa SF
 		"SR": [-3.95, 3.65], "SF": [13.75, 3.65], "ER": 44.0, "IF": 46.0, "MS": -0.4,
 		"GA": [-0.35, -1.15, -3.36, -11.0], "GW": [2.7, 1.68], "GC": -5.5, "GK": [0.9, 3.2], "GP": 0.0,
@@ -327,8 +327,9 @@ const ITEMS := {
 	"luneta4": {"type": "att", "name": "Luneta 4x", "size": 5.0, "slot": "scope", "zoom": 4.0},
 	"luneta6": {"type": "att", "name": "Luneta 6x", "size": 5.0, "slot": "scope", "zoom": 6.0},
 	"luneta8": {"type": "att", "name": "Luneta 8x", "size": 5.0, "slot": "scope", "zoom": 8.0},
-	# luneta tática: aproximação variável de "zmin" a "zoom" (roda do lado da lente) e telêmetro (gun.gd/hud_combat.gd)
-	"luneta_tat": {"type": "att", "name": "Luneta tática", "size": 5.0, "slot": "scope", "zoom": 8.0, "zmin": 2.0},
+	# luneta tática: aproximação variável de "zmin" a "zoom" (roda do lado da luneta) e telêmetro com a distância na
+	# telinha em cima da ocular (gun.gd/hud_combat.gd); só em fuzil e sniper (att_fits)
+	"luneta_tat": {"type": "att", "name": "Luneta tática", "size": 5.0, "slot": "scope", "zoom": 10.0, "zmin": 2.0},
 	"silenciador": {"type": "att", "name": "Silenciador", "size": 5.0, "slot": "muzzle"},
 	# dinheiro do jogo (Moedas DZ): saco no chão com quantidades diferentes; não ocupa espaço na mochila
 	"moedas": {"type": "money", "name": "Moedas DZ", "size": 0.0, "stack": 999999},
@@ -383,14 +384,17 @@ static func alcance_bala(W: Dictionary) -> float:
 	return maxf(float(W.get("range", 0.0)), ALCANCE_BALA)
 
 ## o acessório serve nessa arma? (silenciador: tudo menos escopeta; mira e lunetas: fuzil, submetralhadora e
-## sniper; na escopeta só a mira holográfica; pistola só o silenciador)
+## sniper, menos a luneta tática, que é só de fuzil e sniper; na escopeta e na pistola só a mira holográfica 1x — na
+## pistola ela é a compacta, presa no ferrolho: models.gd scope_mesh)
 static func att_fits(weapon_id: String, key: String) -> bool:
 	if not WEAPONS.has(weapon_id) or not ITEMS.has(key) or String(ITEMS[key].get("type", "")) != "att":
 		return false
 	var kind: String = WEAPONS[weapon_id].kind
 	if String(ITEMS[key].slot) == "muzzle":
 		return kind != "shotgun"
-	return kind in ["rifle", "smg", "sniper"] or (kind == "shotgun" and key == "holo")
+	if key == "luneta_tat":
+		return kind in ["rifle", "sniper"]
+	return kind in ["rifle", "smg", "sniper"] or (kind in ["shotgun", "pistol"] and key == "holo")
 
 ## encaixes que a arma tem (na ordem da tela): "scope" (mira/luneta) e "muzzle" (boca do cano)
 static func att_slots(weapon_id: String) -> Array:
@@ -398,7 +402,6 @@ static func att_slots(weapon_id: String) -> Array:
 		return []
 	var kind: String = WEAPONS[weapon_id].kind
 	match kind:
-		"pistol": return ["muzzle"]
 		"shotgun": return ["scope"]
 	return ["scope", "muzzle"]
 

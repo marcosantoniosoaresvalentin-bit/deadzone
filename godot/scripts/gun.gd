@@ -401,12 +401,12 @@ func zoom() -> float:
 		return float(it.zoom)
 	return 1.0
 
-## LUNETA TÁTICA (item com "zmin", items.gd): a aproximação vai de "zmin" (2x) a "zoom" (8x) e o jogador escolhe na
+## LUNETA TÁTICA (item com "zmin", items.gd): a aproximação vai de "zmin" (2x) a "zoom" (10x) e o jogador escolhe na
 ## roda do lado esquerdo da lente (hud_combat.gd) ou na roda do mouse. Fica guardada a partida toda (tirar a mira ou
 ## trocar de arma não volta para o começo). A câmera (ads_fov), a sensibilidade (player.gd) e o desenho de longe
 ## acompanham sozinhos, porque todos leem zoom().
 const ZOOM_VAR_MIN := 2.0
-const ZOOM_VAR_MAX := 8.0
+const ZOOM_VAR_MAX := 10.0
 var zoom_var := 4.0
 
 ## a arma na mão está com a luneta tática
@@ -416,7 +416,7 @@ func tat_on() -> bool:
 	var k = inv.weapon().get("att", {}).get("scope", null)
 	return k != null and DZItems.ITEMS.has(String(k)) and (DZItems.ITEMS[String(k)] as Dictionary).has("zmin")
 
-## muda a aproximação da luneta tática (fica entre 2x e 8x)
+## muda a aproximação da luneta tática (fica entre 2x e 10x)
 func set_zoom_var(z: float) -> void:
 	zoom_var = clampf(z, ZOOM_VAR_MIN, ZOOM_VAR_MAX)
 
@@ -429,7 +429,7 @@ func ads_fov() -> float:
 	if iron():
 		# mira de ferro (campo de visão da própria arma) ou holográfica: um leve zoom
 		return (52.0 if zoom() > 1.01 else float(HOLD.tune.get("IF", inv.weapon_data().get("IF", 52.0)))) / zoom()
-	return clampf(60.0 / zoom(), 7.0, 60.0)
+	return clampf(60.0 / zoom(), 6.0, 60.0)
 
 func has_weapon() -> bool:
 	return inv.hand >= 0 and inv.slots[inv.hand] != null
@@ -517,11 +517,12 @@ func refresh() -> void:
 			_ba_rl = false
 		_pump_set()
 		_skin_nodes(sk, not att.has("scope"))
-		att_scope.mesh = DZModels.item(att.scope) if att.has("scope") else null
+		att_scope.mesh = DZModels.scope_mesh(String(att.scope), id) if att.has("scope") else null
 		if att.has("scope"):
-			var R := _pt(W.R)
-			att_scope.position = R - _pt(W.G) + Vector3(0, 0.004, 0)
+			att_scope.position = _scope_seat(W)
 			att_scope.rotation = Vector3.ZERO      # holo e lunetas feitas aqui já olham para a frente (-Z)
+			if W.kind == "pistol":
+				_pump_set()                        # pistola: a mira presa no ferrolho já começa onde ele está
 		att_muzzle.mesh = DZModels.item("silenciador") if att.has("muzzle") else null
 		if att.has("muzzle"):
 			# MS: o silenciador entra por cima do freio de boca (cm para trás a partir da boca do cano); MZ: mais grosso
@@ -942,17 +943,22 @@ func _process_dz(dt: float) -> void:
 ## corpo). A câmera do quadro olha para o mesmo lado que a câmera do jogo e a luz do quadro é a do sol, então a arma
 ## fica iluminada como no mundo. Sem mirar, o quadro fica com 2 px (não segura memória de vídeo).
 ## Metas da luneta (m): "eye_y" = eixo acima do trilho, "lens_r" = raio da lente, "eye_d" = olho atrás da lente,
-## "shadow" = sombra na borda da lente.
+## "shadow" = sombra na borda da lente. A tática não é redonda: "lens_r" é a meia altura da janela, "lens_h" troca o
+## SCOPE_LENS_H dela, "win" dá a forma da janela (retângulo chanfrado), "tela" os cantos da telinha da distância (o HUD
+## acende o número ali), "aro" a beirada esquerda da cabeça (a roda de zoom do HUD fica à esquerda) e "borda" a
+## grossura do aro da ocular.
 const SCOPE_EYE := 3.0
 const SCOPE_LENS_H := 0.26
 const SCOPE_TILT := 3.0
 ## centro da lente de trás no modelo inteiro de cada luneta (m para trás da origem; tools/build_lunetas.gd: xm - xl)
 const SCOPE_LENS_Z := {"luneta2": 0.0348, "luneta3": 0.0785, "luneta4": 0.051, "luneta6": 0.088, "luneta8": 0.121,
-	"luneta_tat": 0.1338}
+	"luneta_tat": 0.1345}
 var scope_vp: SubViewport         # quadro da arma com a luneta (o HUD desenha); feito quando a partida começa
 var scope_w := 0.0                # 0 → 1: a luneta subindo até o olho
 var scope_lens := {}              # para o HUD: "c" centro e "r" raio da lente (px na tela), "key", "w", "sh" = sombra
-                                  # na borda da lente (meta "shadow" de cada luneta), "vp" = o quadro
+                                  # na borda da lente (meta "shadow" de cada luneta), "vp" = o quadro; na tática também
+                                  # "win" (meia largura, chanfro de cima, de baixo, raio das quinas, em px), "borda"
+                                  # (px), "tela" (4 cantos da telinha na tela) e "aro_x" (beirada esquerda da cabeça)
 var _scope_t := 0.0
 var _svm_cam: Camera3D
 var _svm_rig: Node3D              # a arma inteira presa na câmera do quadro, com o centro da lente de trás na origem
@@ -1139,7 +1145,7 @@ func _scope_view(dt: float) -> void:
 	var br := Vector2(sin(_scope_t * 1.1) * 0.0003, sin(_scope_t * 2.3 + 0.7) * 0.0002) * SCOPE_EYE
 	var pos := Vector3(br.x, br.y - (0.05 * u + kick * 0.03) * SCOPE_EYE, -(d + (0.04 * u - kick * 0.12) * SCOPE_EYE))
 	_svm_rig.transform = Transform3D(Basis.from_euler(Vector3(kick * 0.35 + 0.35 * u - deg_to_rad(SCOPE_TILT), 0.0, 0.0)), pos)
-	_svm_cam.fov = rad_to_deg(2.0 * atan(lr / d / (2.0 * SCOPE_LENS_H)))
+	_svm_cam.fov = rad_to_deg(2.0 * atan(lr / d / (2.0 * float(sm.get_meta("lens_h", SCOPE_LENS_H)))))
 	_svm_cam.basis = cam.global_basis
 	var cs := get_tree().current_scene
 	var sun = cs.get("sun") if cs else null
@@ -1154,6 +1160,18 @@ func _scope_view(dt: float) -> void:
 	var r2 := c2.distance_to(_svm_cam.unproject_position(gt * Vector3(lr, 0.0, 0.0)) * f)
 	scope_lens = {"c": c2, "r": r2, "ro": r2, "key": key, "w": scope_w, "sh": float(sm.get_meta("shadow", 0.15)),
 		"vp": scope_vp}
+	if sm.has_meta("win"):
+		# janela da tática: forma em px pela meia altura na tela, a telinha e a beirada da cabeça projetadas
+		var wv: Vector4 = sm.get_meta("win")
+		scope_lens["win"] = wv * r2
+		scope_lens["lh"] = float(sm.get_meta("lens_h", SCOPE_LENS_H))
+		scope_lens["borda"] = float(sm.get_meta("borda", 0.3)) * r2
+		var st := _svm_scope.transform
+		var tl := PackedVector2Array()
+		for q in (sm.get_meta("tela", PackedVector3Array()) as PackedVector3Array):
+			tl.append(_svm_cam.unproject_position(gt * (st * q)) * f)
+		scope_lens["tela"] = tl
+		scope_lens["aro_x"] = (_svm_cam.unproject_position(gt * (st * (sm.get_meta("aro", Vector3.ZERO) as Vector3))) * f).x
 
 ## posição da arma e dos braços
 func _place(dt: float, armed: bool) -> void:
@@ -1482,8 +1500,14 @@ func _iron_pose(id: String, W: Dictionary, G: Vector3) -> Dictionary:
 		var hm: Mesh = att_scope.mesh
 		var R := _pt(W.R)
 		var ey: float = float(hm.get_meta("eye_y", 0.034)) if hm else 0.034
-		var ez: float = float(hm.get_meta("eye_z", 0.17)) if hm else 0.17
-		eye = Vector3(0.0, R.y + 0.004 + ey, R.z + ez)
+		if pistol:
+			# pistola (mira compacta, tools/build_holo_p.gd): os braços continuam esticados como na mira de ferro (ER,
+			# p1_pull e EDN acima); só a altura do olho vai para o meio da janela. O ponto é desenhado no infinito no
+			# eixo da mira: cai no meio da tela, onde a bala vai (_update_aim)
+			eye.y = R.y + 0.004 + ey
+		else:
+			var ez: float = float(hm.get_meta("eye_z", 0.17)) if hm else 0.17
+			eye = Vector3(0.0, R.y + 0.004 + ey, R.z + ez)
 	# coice: a arma recua e sobe um pouco
 	var kb := Bc.rotated(Bc.x, kick * 0.6)
 	# Kar98 manejando o ferrolho com a mão direita: o rosto sai um pouco da coronha (a arma desce, vai para a frente e
@@ -2194,6 +2218,11 @@ func _pump_tick(dt: float) -> void:
 		_pump_t = -1.0
 	_pump_set()
 
+## onde a mira (holográfica ou luneta) senta na arma, no espaço do wnode: "R" = topo do trilho (na pistola, o topo
+## do ferrolho entre a alça e a janela de ejeção), 4 mm acima (a mira compacta da pistola já desce esses 4 mm)
+func _scope_seat(W: Dictionary) -> Vector3:
+	return _pt(W.R) - _pt(W.G) + Vector3(0, 0.004, 0)
+
 func _pump_set() -> void:
 	if _pump_m == null or not has_weapon():
 		return
@@ -2215,10 +2244,15 @@ func _pump_set() -> void:
 		var bu := _bolt_u()
 		if W.has("SL") and not reloading and int(inv.weapon().mag) <= 0 and (_bolt_t < 0.0 or _bolt_t >= BOLT_BACK):
 			bu = 1.0                    # pistola vazia: o ferrolho fica travado atrás
-		_pump_m.set_shader_parameter("ferrolho", maxf(bu * float(W.BO) / 100.0, hm))
+		var fe := maxf(bu * float(W.BO) / 100.0, hm)
+		_pump_m.set_shader_parameter("ferrolho", fe)
 		_pump_m.set_shader_parameter("manivela", hm)
 		_pump_m.set_shader_parameter("pente", 0.0 if _mag_out() else 1.0)
 		_pump_m.set_shader_parameter("cartuchos", float(int(inv.weapon().mag)))
+		if W.kind == "pistol" and att_scope.mesh != null:
+			# mira 1x da pistola presa no ferrolho: vai para trás no tiro, fica travada atrás com a pistola vazia e
+			# anda com a mão na recarga (o shader empurra o ferrolho +Z em metros; a mira é irmã do modelo)
+			att_scope.position = _scope_seat(W) + Vector3(0.0, 0.0, fe)
 	else:
 		_pump_m.set_shader_parameter("bomba", _pump_off())
 
@@ -2703,9 +2737,13 @@ func _pmag_hand(W: Dictionary, G: Vector3, fwd_m: Vector3) -> void:
 			# por cima da arma até a traseira do ferrolho travado: a palma em cima, os dedos descendo pela direita
 			var ch: Array = W.CH
 			var hm := _mag_handle(W)
+			# pistola com a mira 1x: a palma pega por cima da mira (ela anda com o ferrolho), não dentro dela
+			var dy := 0.0
+			if att_scope.mesh != null:
+				dy = maxf(0.0, att_scope.position.y + float(att_scope.mesh.get_meta("top", 0.0)) - (_pt(ch).y - G.y))
 			var Bp := Basis(Vector3(0.0, 0.0, 1.0), Vector3(0.0, -1.0, 0.0), Vector3(0.9, -0.44, 0.0).normalized())
-			var P_sl := T * Transform3D(Bp, _pt(ch) - G + Vector3(float(ch[2]) / 100.0, 0.0, hm))
-			var P_sl0 := T * Transform3D(Bp, _pt(ch) - G + Vector3(float(ch[2]) / 100.0, 0.0, float(W.BO) / 100.0))
+			var P_sl := T * Transform3D(Bp, _pt(ch) - G + Vector3(float(ch[2]) / 100.0, dy, hm))
+			var P_sl0 := T * Transform3D(Bp, _pt(ch) - G + Vector3(float(ch[2]) / 100.0, dy, float(W.BO) / 100.0))
 			if t < S.hdl:
 				var midr := P_seat.interpolate_with(P_sl0, 0.5).translated(-Bo.x * 0.06 + Bo.y * 0.04)
 				P = _path_xf([[S.leave, P_seat], [(S.leave + S.hdl) * 0.5, midr], [S.hdl, P_sl0]], t)
@@ -2717,7 +2755,7 @@ func _pmag_hand(W: Dictionary, G: Vector3, fwd_m: Vector3) -> void:
 				fing = MAG_RACK
 			else:
 				# soltou: o ferrolho bate na frente e a mão volta para o punho
-				var P_rel := T * Transform3D(Bp, _pt(ch) - G + Vector3(float(ch[2]) / 100.0, 0.0, float(W.BO) / 100.0 + SL_PULL))
+				var P_rel := T * Transform3D(Bp, _pt(ch) - G + Vector3(float(ch[2]) / 100.0, dy, float(W.BO) / 100.0 + SL_PULL))
 				var k := smoothstep(S.rack, S.end, t)
 				P = P_rel.interpolate_with(P_hg, k).translated(Bo.y * 0.03 * sin(PI * k))
 				fing = _fing_mix(MAG_RACK, MAG_OPEN, smoothstep(S.rack, S.slam, t))

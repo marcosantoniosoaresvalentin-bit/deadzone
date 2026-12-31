@@ -137,7 +137,7 @@ func _layout() -> void:
 	for k in 3:
 		var r: Rect2 = r_w[k]
 		var a := 40.0 if k == 2 else 46.0
-		var sl := ["muzzle"] if k == 2 else ["scope", "muzzle"]
+		var sl := ["scope", "muzzle"]
 		for j in sl.size():
 			r_att["%d:%s" % [k, sl[j]]] = Rect2(r.position.x + 10.0 + j * (a + 6.0), r.end.y - a - 8.0, a, a)
 	var bot := R.end.y
@@ -1052,7 +1052,7 @@ func _detail(it: Dictionary) -> String:
 		var s := "%d balas" % int(it.get("mag", 0))
 		for sn in (it.get("att", {}) as Dictionary):
 			s += " · " + String({"holo": "Holo", "luneta2": "2x", "luneta3": "3x", "luneta4": "4x", "luneta6": "6x", "luneta8": "8x",
-				"luneta_tat": "2-8x", "silenciador": "Silenc."}.get(String(it.att[sn]), DZItems.label(String(it.att[sn]))))
+				"luneta_tat": "2-10x", "silenciador": "Silenc."}.get(String(it.att[sn]), DZItems.label(String(it.att[sn]))))
 		return s
 	if it.has("hp") and DZItems.ITEMS.has(k) and DZItems.ITEMS[k].has("hp"):
 		return "%d%%" % int(round(100.0 * float(it.hp) / maxf(1.0, float(DZItems.ITEMS[k].hp))))
