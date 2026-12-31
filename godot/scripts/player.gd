@@ -817,9 +817,71 @@ func hands_fp() -> bool:
 func _place_arm() -> void:
 	var rr := Vector3(cos(yaw), 0, -sin(yaw))
 	var shoulder := Vector3(rr.x * cam_side, cam_h, rr.z * cam_side)
-	var p := shoulder if fp <= 0.001 else shoulder.lerp(_eye_local(), smoothstep(0.0, 1.0, fp))
+	var p := shoulder if fp <= 0.001 else shoulder.lerp(_eye_local() + _olho_firme(), smoothstep(0.0, 1.0, fp))
 	arm.position = _cam_keep_out(p)
 	_cam_ray_clamp()
+
+## Mirando com a mira de ferro, a holográfica ou a luneta (câmera no olho) a mira não balança sozinha: o olho seguia a
+## cabeça da animação, que anda com a respiração parada (até uns 8 cm para o lado) e com o passo andando (uns 6 cm para
+## cima e para baixo de lado). O ponto da animação pura (o esqueleto fora do sinal de atualização, sem os modificadores)
+## que a câmera usa (o olho direito na mira de ferro e na holográfica, a cabeça na luneta) é trocado por um ponto firme
+## preso ao corpo. Parado e sem mexer a mira ele não anda; andando ou mexendo a mira ele vai devagar para o meio do
+## balanço (o movimento some no do jogador); agachando, deitando ou se a cabeça sair da folga ele acompanha logo. O que
+## vem dos modificadores (o tronco inclinando com a mira para cima e para baixo, o rosto na coronha, os botões de
+## inclinar) continua valendo inteiro: isso é o jogador mexendo a mira. Devolve quanto somar ao olho (mundo).
+const OLHO_FOLGA := Vector3(0.12, 0.08, 0.12)   # m: para o lado, para cima e para a frente (no giro da câmera)
+const OLHO_ACERTO := 2.5                         # s: andando ou mexendo a mira, o ponto firme vai para o meio do balanço
+var _olho_s := Vector3.ZERO                      # ponto firme (lado, cima, frente), relativo ao corpo
+var _olho_pega := 0.0                            # > 0: acompanhando a animação depois de uma mudança grande
+var _olho_on := false
+var _olho_modo := -1                             # 0 olho (ferro e holográfica), 1 cabeça (luneta)
+var _olho_st := -1                               # postura (agachou ou deitou: acompanha na hora)
+var _olho_vista := Vector2.ZERO                  # giro e inclinação do quadro anterior (o jogador mexendo a mira)
+var _olho_f := -1                                # quadro da última conta (chamado duas vezes no quadro: conta uma)
+func _olho_firme() -> Vector3:
+	var mira: bool = gun != null and gun.ads and (gun.iron() or gun.zoom() >= 2.0)
+	var on: bool = fp > 0.001 and air == Air.NONE and veh == null and not downed and not dead and not hands_fp() \
+		and (mira or _olho_on) and _skel_get() != null and _head_i >= 0
+	if not on:
+		_olho_on = false
+		return Vector3.ZERO
+	var rr := Vector3(cos(yaw), 0, -sin(yaw))
+	var ff := Vector3(-sin(yaw), 0, -cos(yaw))
+	var modo := 0 if gun.iron() else 1
+	var hp: Transform3D = _skel.get_bone_global_pose(_head_i)       # fora do sinal: só a animação
+	var lp := hp.origin
+	if modo == 0:
+		lp += hp.basis.orthonormalized() * (EYE_R.get(String(model.get_meta("ch", "m")), EYE_R["m"]) as Vector3)
+	var h: Vector3 = _skel.global_transform * lp - global_position
+	var a := Vector3(h.dot(rr), h.y, h.dot(ff))
+	var f := Engine.get_process_frames()
+	var dt := get_process_delta_time() if f != _olho_f else 0.0
+	_olho_f = f
+	if not _olho_on or modo != _olho_modo:
+		_olho_on = true
+		_olho_modo = modo
+		_olho_s = a
+		_olho_pega = 0.0
+		_olho_st = stance
+		_olho_vista = Vector2(yaw, pitch)
+	if mira and dt > 0.0:
+		var d := a - _olho_s
+		if stance != _olho_st:
+			_olho_st = stance
+			_olho_pega = 0.5
+		if absf(d.x) > OLHO_FOLGA.x or absf(d.y) > OLHO_FOLGA.y or absf(d.z) > OLHO_FOLGA.z:
+			_olho_pega = maxf(_olho_pega, 0.3)
+		var vista := Vector2(yaw, pitch)
+		var mexe: bool = vista.distance_squared_to(_olho_vista) > 1e-8 or move_in != Vector2.ZERO \
+			or Vector2(velocity.x, velocity.z).length_squared() > 0.09
+		_olho_vista = vista
+		if _olho_pega > 0.0:
+			_olho_pega -= dt
+			_olho_s += d * minf(1.0, dt * 12.0)
+		elif mexe:
+			_olho_s += d * minf(1.0, dt / OLHO_ACERTO)
+	var c := _olho_s - a
+	return rr * c.x + Vector3(0.0, c.y, 0.0) + ff * c.z
 
 ## O braço da câmera sai do ombro (meio metro para o lado): encostado numa parede, o ombro passava para
 ## dentro dela (ou para o outro lado de uma parede fina) e a câmera mostrava o outro lado / o miolo da parede.

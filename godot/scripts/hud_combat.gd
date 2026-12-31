@@ -180,7 +180,8 @@ func setup(p, h) -> void:
 	b_fire2 = hud._ibtn(self, "fire2", 84.0)
 	hud._corner(b_fire2, 0, 1, Vector2(336, -470))      # à direita da lista da equipe e do chat de abates
 	hud.lay(b_fire2, "fire2")
-	hud.tb(b_fire2, {"down": func(): gun.press(true), "up": func(): gun.press(false)})    # auxiliar: só atira
+	# auxiliar: só atira; arrastar o dedo em cima dele gira a mira igual ao botão de atirar
+	hud.tb(b_fire2, {"down": func(): gun.press(true), "up": func(): gun.press(false), "look": true})
 	# X para cancelar o tiro da sniper ou da escopeta (aparece enquanto segura o botão de atirar no modo focar)
 	b_cancel = hud._ibtn(self, "close", 70.0)
 	hud._corner(b_cancel, 1, 1, Vector2(-245, -470))      # grudado em cima do botão de atirar

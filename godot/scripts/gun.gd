@@ -959,7 +959,6 @@ var scope_lens := {}              # para o HUD: "c" centro e "r" raio da lente (
                                   # na borda da lente (meta "shadow" de cada luneta), "vp" = o quadro; na tática também
                                   # "win" (meia largura, chanfro de cima, de baixo, raio das quinas, em px), "borda"
                                   # (px), "tela" (4 cantos da telinha na tela) e "aro_x" (beirada esquerda da cabeça)
-var _scope_t := 0.0
 var _svm_cam: Camera3D
 var _svm_rig: Node3D              # a arma inteira presa na câmera do quadro, com o centro da lente de trás na origem
 var _svm_gun: MeshInstance3D
@@ -1137,13 +1136,12 @@ func _scope_view(dt: float) -> void:
 	_svm_scope.position = att_scope.position - lens
 	_svm_muzzle.mesh = att_muzzle.mesh
 	_svm_muzzle.transform = Transform3D(att_muzzle.basis, att_muzzle.position - lens)
-	_scope_t += dt
 	var lr: float = float(sm.get_meta("lens_r", 0.018))
 	var d: float = float(sm.get_meta("eye_d", 0.08)) * SCOPE_EYE
 	var u := 1.0 - smoothstep(0.0, 1.0, scope_w)         # 1 = ainda embaixo, subindo
-	# respiração bem de leve e o coice (a arma chega um tiquinho para trás e a boca sobe)
-	var br := Vector2(sin(_scope_t * 1.1) * 0.0003, sin(_scope_t * 2.3 + 0.7) * 0.0002) * SCOPE_EYE
-	var pos := Vector3(br.x, br.y - (0.05 * u + kick * 0.03) * SCOPE_EYE, -(d + (0.04 * u - kick * 0.12) * SCOPE_EYE))
+	# sem respiração: a luneta (e o retículo no meio dela) fica parada na frente do olho; só o coice a tira do lugar (a
+	# arma chega um tiquinho para trás e a boca sobe). Quem mexe a mira é o dedo do jogador
+	var pos := Vector3(0.0, -(0.05 * u + kick * 0.03) * SCOPE_EYE, -(d + (0.04 * u - kick * 0.12) * SCOPE_EYE))
 	_svm_rig.transform = Transform3D(Basis.from_euler(Vector3(kick * 0.35 + 0.35 * u - deg_to_rad(SCOPE_TILT), 0.0, 0.0)), pos)
 	_svm_cam.fov = rad_to_deg(2.0 * atan(lr / d / (2.0 * float(sm.get_meta("lens_h", SCOPE_LENS_H)))))
 	_svm_cam.basis = cam.global_basis
