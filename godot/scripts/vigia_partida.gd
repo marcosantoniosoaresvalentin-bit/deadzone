@@ -1025,7 +1025,8 @@ func granada(from: String, d: Dictionary, boom: bool, raw: String) -> bool:
 	var g := int(d.get("g", 0))
 	var now := _ms()
 	if not boom:
-		if gp.distance_to(kp) > (40.0 if andando else 15.0):
+		# no veículo (helicóptero a até 52 m/s) a última amostra assinada pode ter quase 1 s: folga pela idade dela, como em tiro()
+		if gp.distance_to(kp) > ((40.0 + 60.0 * float(o.get("idade", 0.0))) if andando else 15.0):
 			_indicio(from, "granada", "saiu a %.0f m" % gp.distance_to(kp))
 			return false
 		var ng: Array = j.ng

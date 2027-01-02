@@ -93,6 +93,7 @@ var glass                    # vidro das janelas (quebra pulando pela janela)
 ## setters atualizam a cópia e a guarda confere a cada meio segundo (declaradas antes, para nascerem iguais)
 const COFRE = preload("res://scripts/cofre.gd")
 const INCL = preload("res://scripts/inclinar.gd")
+const HOLD = preload("res://scripts/hold.gd")   # giro/inclinação do tronco no banco do veículo (vyaw_xf)
 var _hp_c := COFRE.cifra(100.0)
 var _boost_c := COFRE.cifra(0.0)
 var _down_c := COFRE.cifra(100.0)
@@ -185,7 +186,16 @@ var _emote_slot := -1
 var used := {}                # itens usados na partida (missões)
 var veh = null               # buggy/helicóptero onde estou sentado
 var veh_seat := 0            # 0 = motorista/piloto, 1 = passageiro
-var _pas_turn := 0.0          # passageiro armado: quanto girou no banco (mirando)
+var _pas_turn := 0.0          # (antigo: o corpo inteiro girava no banco; agora só o tronco gira, veh_tw)
+## armas nos veículos: cada veículo diz o que cada banco pode (arm_cfg); aqui ficam o estado e as regras
+var veh_out := false          # carro: passageiro com o corpo para fora da janela (só assim usa armas)
+var veh_door := false         # helicóptero, banco de trás: a porta do próprio lado aberta (armas, granadas, 1ª pessoa)
+var veh_tw := 0.0             # giro do tronco no banco (rad, + = para a esquerda) em volta da frente do tronco (veh_tb)
+var veh_tb := 0.0             # para onde o tronco fica virado na pose do banco (rad em volta da frente do banco)
+var veh_ln := 0.0             # carro, corpo para fora: o tronco tomba para a janela depois do giro (rad, cfg "ln")
+var veh_rel := 0.0            # armado no banco: para onde mira em volta da frente do banco, já presa na faixa (rad; vai na rede, "pg")
+var _veh_cam := Vector3.ZERO  # carro com o corpo para fora: a câmera vai com o peito (senão fica dentro do carro)
+var _veh_lado := -1.0         # garupa/planador olhando para a frente (fora da faixa): o lado em que o tronco fica
 var _veh_slot := -1          # arma que estava na mão (volta ao descer)
 var _look_idle := 9.0        # tempo sem mexer a câmera (no veículo ela volta para trás dele sozinha)
 var _ap_t := 0.0             # próxima passada da coleta automática
@@ -816,7 +826,7 @@ func hands_fp() -> bool:
 ## posição do braço da câmera (sem atraso ao girar): ombro direito, ou o olho com a luneta
 func _place_arm() -> void:
 	var rr := Vector3(cos(yaw), 0, -sin(yaw))
-	var shoulder := Vector3(rr.x * cam_side, cam_h, rr.z * cam_side)
+	var shoulder := Vector3(rr.x * cam_side, cam_h, rr.z * cam_side) + _veh_cam
 	var p := shoulder if fp <= 0.001 else shoulder.lerp(_eye_local() + _olho_firme(), smoothstep(0.0, 1.0, fp))
 	arm.position = _cam_keep_out(p)
 	_cam_ray_clamp()
@@ -956,8 +966,8 @@ func _eye_local() -> Vector3:
 			# mira de ferro: no olho direito, então a arma passa pela maçã do rosto direita com o rosto encostado na
 			# coronha (hold.gd cheek), e não por dentro do pescoço
 			return _eye_r_world() - global_position
-		if hands_fp():
-			# com o item nas mãos a câmera fica no lugar da cabeça (encolhida em hold.gd): os braços alcançam a frente.
+		if hands_fp() or veh_fp():
+			# com o item nas mãos (ou na porta do helicóptero) a câmera fica no lugar da cabeça (encolhida em hold.gd): os braços alcançam a frente.
 			# Olhando para baixo o olho gira com a cabeça (vai para a frente e desce) e o pescoço fica fora da tela
 			var dn := maxf(0.0, look_dn - pitch)
 			return hp3 - global_position + fwd * (0.03 * cos(dn) + 0.07 * sin(dn)) + Vector3(0, 0.07 * cos(dn) - 0.03 * sin(dn), 0)
@@ -2092,10 +2102,16 @@ func enter_vehicle(v, seat_i := 0) -> void:
 		_shape_for(Stance.STAND)
 	sprint = false
 	move_in = Vector2.ZERO
-	# motorista guarda a arma; passageiro fica com ela na mão (pode atirar)
-	_veh_slot = _holster() if seat_i == 0 else -1
+	# motorista, piloto e copiloto guardam a arma, e quem precisa abrir a janela ou a porta também (pega ela ao abrir);
+	# quem atira direto do banco (garupa da moto, passageiro do planador) fica com ela na mão
+	_veh_slot = _holster() if not _seat_free_arm(v, seat_i) else -1
 	veh = v
 	veh_seat = seat_i
+	veh_out = false
+	veh_door = false
+	veh_tw = 0.0
+	veh_tb = 0.0
+	veh_ln = 0.0
 	col.disabled = true
 	velocity = Vector3.ZERO
 	arm.add_excluded_object(v.get_rid())
@@ -2109,24 +2125,203 @@ func enter_vehicle(v, seat_i := 0) -> void:
 func _seat_anim() -> String:
 	if veh_seat == 0:
 		return veh.anim()
+	if veh_out:
+		return "RideOut"                     # carro: o corpo para fora da janela (pernas no banco)
 	return veh.pas_anim() if veh.has_method("pas_anim") else "Ride"
 
-## troca de banco sem descer (motorista <-> passageiro)
+## troca de banco sem descer: a janela/porta do banco antigo fecha; a arma vai para a mão só em banco que atira direto
 func change_seat(seat_i: int) -> void:
-	if seat_i == 0 and veh_seat != 0:
-		_veh_slot = _holster()               # foi para o volante: guarda a arma
-	elif seat_i != 0 and veh_seat == 0:
-		_unholster(_veh_slot)                # foi para o banco de passageiro: pega a arma de novo
+	_veh_close()
+	var was := _seat_free_arm(veh, veh_seat)
+	var now := _seat_free_arm(veh, seat_i)
+	if was and not now:
+		_veh_slot = _holster()               # foi para o volante (ou para um banco sem arma): guarda a arma
+	elif now and not was:
+		_unholster(_veh_slot)                # foi para um banco que atira direto: pega a arma de novo
 		_veh_slot = -1
 	veh_seat = seat_i
+	veh_tw = 0.0
+	veh_ln = 0.0
 	_force_anim(_seat_anim(), 0.3)
 
-## passageiro com arma na mão: pode atirar de dentro do veículo
+## passageiro com arma (ou granada) na mão num banco que deixa usar agora
 func pas_armed() -> bool:
-	return veh != null and veh_seat > 0 and gun != null and gun.has_weapon() and gun.throw_key == ""
+	return veh_can_arm() and gun != null and (gun.has_weapon() or gun.throw_key != "")
+
+# ---------------- armas nos veículos ----------------
+## o que este banco deixa fazer com armas ({} = nada). A tabela fica no veículo (arm_cfg): ângulos em volta da frente
+## do banco (rad, + = para a esquerda), "ya".."yb" a faixa da mira ("two": a mesma faixa dos dois lados), "pa".."pb" para
+## baixo e para cima, "tw" giro máximo do tronco, "tb" para onde o tronco fica virado com o corpo para fora, "o" de onde
+## sai a bala (no banco, mirando para a direita; do outro lado o x troca de sinal), "need" o que precisa antes ("out" =
+## corpo para fora da janela, "door" = porta aberta), "nade" granadas liberadas
+func veh_cfg() -> Dictionary:
+	if veh == null or veh_seat <= 0 or not veh.has_method("arm_cfg"):
+		return {}
+	return veh.arm_cfg(veh_seat)
+
+## banco i do veículo v atira direto, sem abrir nada (a arma fica na mão ao sentar)
+func _seat_free_arm(v, i: int) -> bool:
+	if v == null or i <= 0 or not v.has_method("arm_cfg"):
+		return false
+	var c: Dictionary = v.arm_cfg(i)
+	return not c.is_empty() and String(c.get("need", "")) == ""
+
+## pode estar com a arma na mão agora (carro: só com o corpo para fora; helicóptero: só com a porta aberta)
+func veh_can_arm() -> bool:
+	var c := veh_cfg()
+	if c.is_empty() or dead or downed:
+		return false
+	match String(c.get("need", "")):
+		"out":
+			return veh_out
+		"door":
+			return veh_door
+	return true
+
+## granadas neste banco (helicóptero, banco de trás com a porta aberta)
+func veh_nade_ok() -> bool:
+	return veh_can_arm() and bool(veh_cfg().get("nade", false))
+
+## carro: este banco tem os botões de pôr o corpo para fora e de voltar
+func veh_can_lean_out() -> bool:
+	return String(veh_cfg().get("need", "")) == "out" and not dead and not downed
+
+## helicóptero: este banco tem o botão de abrir/fechar a porta do próprio lado
+func veh_door_seat() -> bool:
+	return String(veh_cfg().get("need", "")) == "door" and not dead and not downed
+
+## helicóptero, banco de trás com a porta aberta: câmera em 1ª pessoa (braços e arma aparecem, a cabeça encolhe)
+func veh_fp() -> bool:
+	return veh != null and veh_door and not dead and not downed
+
+## a câmera olha para uma direção em que este banco deixa atirar? (a faixa da tabela do veículo, em volta do banco)
+func veh_aim_ok() -> bool:
+	var c := veh_cfg()
+	if c.is_empty() or cam == null:
+		return false
+	var a := _veh_cam_angles()
+	var rel := a.x
+	if a.y < float(c.get("pa", -0.8)) or a.y > float(c.get("pb", 0.8)):
+		return false
+	if bool(c.get("two", false)):
+		rel = absf(rel)
+	return rel >= float(c.get("ya", -PI)) and rel <= float(c.get("yb", PI))
+
+## para onde a câmera olha em volta do banco: x = giro (rad, + = esquerda, 0 = frente do banco), y = para cima
+func _veh_cam_angles() -> Vector2:
+	var T: Transform3D = veh.seat_at(veh_seat)
+	var d: Vector3 = T.basis.orthonormalized().inverse() * (-cam.global_transform.basis.z)
+	return Vector2(atan2(d.x, d.z), atan2(d.y, Vector2(d.x, d.z).length()))
+
+## o giro da mira preso na faixa do banco (para a frente na garupa: o lado onde estava; para trás: a borda)
+func _veh_clamp_rel(rel: float, c: Dictionary) -> float:
+	var ya := float(c.get("ya", -PI))
+	var yb := float(c.get("yb", PI))
+	if bool(c.get("two", false)):
+		if absf(rel) > 0.12 and absf(rel) < PI - 0.12:
+			_veh_lado = signf(rel)
+		return _veh_lado * clampf(absf(rel), ya, yb)
+	return clampf(rel, ya, yb)
+
+## direção (mundo) para onde a arma aponta no banco: a da câmera, presa na faixa do banco
+func veh_aim_dir() -> Vector3:
+	var f: Vector3 = -cam.global_transform.basis.z if cam != null else Vector3.FORWARD
+	var c := veh_cfg()
+	if c.is_empty() or veh == null:
+		return f
+	var a := _veh_cam_angles()
+	var rel := _veh_clamp_rel(a.x, c)
+	var pit := clampf(a.y, float(c.get("pa", -0.8)), float(c.get("pb", 0.8)))
+	var B: Basis = veh.seat_at(veh_seat).basis.orthonormalized()
+	return (B * Vector3(sin(rel) * cos(pit), sin(pit), cos(rel) * cos(pit))).normalized()
+
+## velocidade do veículo onde estou (a granada jogada da porta sai com ela)
+func veh_vel() -> Vector3:
+	if veh == null:
+		return Vector3.ZERO
+	if veh is RigidBody3D:
+		return (veh as RigidBody3D).linear_velocity
+	if veh is CharacterBody3D:
+		return (veh as CharacterBody3D).velocity
+	return Vector3.ZERO
+
+## de onde sai a bala no banco: o ponto "o" da tabela (fora da lataria), do lado para onde se mira
+func veh_muzzle(f: Vector3) -> Vector3:
+	var c := veh_cfg()
+	var T: Transform3D = veh.seat_at(veh_seat)
+	var B := T.basis.orthonormalized()
+	var o: Vector3 = c.get("o", Vector3(0, 1.2, 0))
+	if bool(c.get("two", false)) and (B.inverse() * f).x > 0.0:
+		o.x = -o.x
+	return T.origin + B * o
+
+## carro: põe o corpo para fora da janela (pega a arma) ou volta para dentro (guarda a arma e senta de novo)
+func set_veh_out(on: bool) -> void:
+	if veh == null or on == veh_out or (on and not veh_can_lean_out()):
+		return
+	if not on and gun != null and gun.cook_t >= 0.0:
+		return                               # pino puxado: joga primeiro
+	veh_out = on
+	if on:
+		_veh_arm_up()
+	else:
+		_veh_slot = _veh_arm_down()
+	_force_anim(_seat_anim(), 0.35)
+
+## helicóptero, banco de trás: abre (pega a arma, 1ª pessoa) ou fecha (guarda a arma) a porta do próprio lado
+func set_veh_door(on: bool) -> void:
+	if veh == null or on == veh_door or (on and not veh_door_seat()):
+		return
+	if not on and gun != null and gun.cook_t >= 0.0:
+		return                               # pino puxado: joga primeiro
+	veh_door = on
+	if on:
+		_veh_arm_up()
+		if veh.has_method("door_keep"):
+			veh.door_keep(veh_seat)
+	else:
+		_veh_slot = _veh_arm_down()
+
+## pega a arma que estava na mão ao sentar (ou a primeira que tiver)
+func _veh_arm_up() -> void:
+	var s := _veh_slot
+	if s < 0 or s >= inv.slots.size() or inv.slots[s] == null:
+		s = -1
+		for i in [1, 0, 2]:
+			if i < inv.slots.size() and inv.slots[i] != null:
+				s = i
+				break
+	_veh_slot = -1
+	if gun != null and not gun.has_weapon() and gun.throw_key == "":
+		_unholster(s)
+
+## guarda o que está na mão (arma ou granada sem o pino puxado) e devolve qual arma era
+func _veh_arm_down() -> int:
+	if gun != null and gun.throw_key != "" and gun.cook_t < 0.0:
+		gun.equip(-1)
+	var s := _holster()
+	return s if s >= 0 else _veh_slot
+
+## a janela/porta do banco fecha (trocou de banco, desceu, caiu)
+func _veh_close() -> void:
+	if veh_out or veh_door:
+		var s := _veh_arm_down()
+		if s >= 0:
+			_veh_slot = s
+	veh_out = false
+	veh_door = false
 
 ## desce do veículo em pé no lugar "at" (olhando para "face"); salto de paraquedas se "fall"
 func exit_vehicle(at: Vector3, face: float, fall := false, vel := Vector3.ZERO) -> void:
+	if veh != null:
+		_veh_close()
+	veh_tw = 0.0
+	veh_tb = 0.0
+	veh_ln = 0.0
+	_veh_cam = Vector3.ZERO
+	if gun and gun.hold:
+		gun.hold.vyaw = 0.0
+		gun.hold.vlean = 0.0
 	var v = veh
 	veh = null
 	if v:
@@ -2181,15 +2376,28 @@ func _veh_process(dt: float) -> void:
 	global_position = T.origin
 	var SB: Basis = T.basis.orthonormalized()
 	var armed := pas_armed()
-	if armed:
-		# passageiro armado: gira no banco para onde a câmera olha (a mira)
-		var sf := SB.z
-		var d := wrapf(yaw + PI - atan2(sf.x, sf.z), -PI, PI)
-		_pas_turn = lerp_angle(_pas_turn, d, minf(1.0, dt * 12.0))
-		SB = Basis(SB.y.normalized(), _pas_turn) * SB
-	else:
-		_pas_turn = lerp_angle(_pas_turn, 0.0, minf(1.0, dt * 6.0))
-		SB = Basis(SB.y.normalized(), _pas_turn) * SB
+	var vc := veh_cfg()
+	# o corpo fica sentado como o banco manda (quadril, pernas e pés no lugar, nada atravessa o veículo); armado, só o
+	# tronco, os ombros, os braços e a cabeça giram para a mira (hold.gd vyaw), até o limite do banco (tw)
+	veh_tb = float(vc.get("tb", 0.0)) if veh_out else 0.0
+	var tw_want := 0.0
+	if armed and cam != null:
+		# a mira presa na faixa do banco: olhando para onde ele não deixa, o tronco fica virado para a borda
+		var rel := _veh_clamp_rel(_veh_cam_angles().x, vc)
+		veh_rel = rel
+		var lim := float(vc.get("tw", 1.7))
+		tw_want = clampf(wrapf(rel - veh_tb, -PI, PI), -lim, lim)
+	veh_tw = lerpf(veh_tw, tw_want, minf(1.0, dt * (12.0 if armed else 6.0)))
+	# corpo para fora da janela: depois do giro o tronco tomba para fora, sempre para o lado da janela (olhando para a
+	# frente ou para trás o peito continua do lado de fora, nunca volta para dentro do carro)
+	veh_ln = lerpf(veh_ln, float(vc.get("ln", 0.0)) if veh_out else 0.0, minf(1.0, dt * 5.0))
+	if gun and gun.hold:
+		gun.hold.vyaw = veh_tw
+		gun.hold.vyaw_up = SB.y
+		gun.hold.vlean = veh_ln
+		gun.hold.vlean_ax = SB.z
+	if veh_door and veh.has_method("door_keep"):
+		veh.door_keep(veh_seat)              # a porta fica aberta enquanto o banco pede
 	model.global_transform = Transform3D(SB * Basis.from_scale(Vector3.ONE * DZChar.S), T.origin)
 	velocity = Vector3.ZERO
 	_play(_seat_anim(), 0.3)
@@ -2201,21 +2409,34 @@ func _veh_process(dt: float) -> void:
 		yaw = lerp_angle(yaw, want, minf(1.0, dt * 1.6))
 		pitch = lerpf(pitch, -0.2, minf(1.0, dt * 1.2))
 	var k := minf(1.0, dt * 4.0)
-	# passageiro mirando: a câmera vai para o olho (mira da arma / luneta), como a pé
+	# passageiro mirando: a câmera vai para o olho (mira da arma / luneta), como a pé; no banco de trás do helicóptero
+	# com a porta aberta ela fica no olho (1ª pessoa)
 	var scoped: bool = armed and gun.ads and (gun.zoom() >= 2.0 or gun.iron())
-	fp = move_toward(fp, 1.0 if scoped else 0.0, dt * 6.0)
+	var vfp := veh_fp()
+	fp = move_toward(fp, 1.0 if (scoped or vfp) else 0.0, dt * (6.0 if scoped or not vfp else 3.0))
 	var cl: float = veh.cam_len()
 	if armed and veh.KIND != "heli":
 		cl = minf(cl, 5.5)                   # armado: câmera mais perto, por cima do ombro (no helicóptero ficaria dentro da cabine)
+	if veh_out:
+		cl = minf(cl, 3.8)                   # corpo para fora da janela: por cima do ombro, do lado de fora
 	if armed and gun.ads and not scoped:
 		cl = minf(cl, 4.0) * 0.56
 	cam_side = lerpf(cam_side, 0.5 if armed else 0.0, k)
-	cam_h = lerpf(cam_h, veh.cam_h(), k)
+	cam_h = lerpf(cam_h, veh.cam_h() if not veh_out else 1.45, k)
+	# corpo para fora: o ponto da câmera vai com o peito, fora da janela
+	var cw := Vector3.ZERO
+	if veh_out and _skel_get() != null:
+		var sp := _skel.find_bone("Spine2")
+		if sp >= 0:
+			var XF: Transform3D = HOLD.vyaw_xf(_skel, SB.y, veh_tw, SB.z, veh_ln)
+			cw = XF * (_skel.global_transform * _skel.get_bone_global_pose(sp).origin) - global_position
+			cw.y = 0.0
+	_veh_cam = _veh_cam.lerp(cw, k)
 	arm.spring_length = lerpf(arm.spring_length, cl * (1.0 - smoothstep(0.0, 1.0, fp)), minf(1.0, dt * (14.0 if scoped else 4.0)))
 	_place_arm()
 	var irons: bool = gun != null and (gun.iron() or gun.iron_w > 0.01)
-	model.visible = fp < 0.6 or irons
-	_cam_near(0.02 if irons else 0.05)
+	model.visible = fp < 0.6 or irons or vfp
+	_cam_near(0.02 if irons or vfp else 0.05)
 
 # ---------------- banco da ilha ----------------
 ## senta no banco: o corpo vai para o assento (sem colisão, parado) e a câmera desce um pouco.

@@ -944,6 +944,10 @@ func _peer_state(pid: String, m: Dictionary) -> void:
 	e["aim"] = int(_num(m.get("ai"), 0.0)) == 1
 	e["pt"] = _num(m.get("pt"), 0.0)                # dado da rede: nulo ou lista não fecha o jogo (_num)
 	e["ln"] = clampf(_num(m.get("ln"), 0.0), -1.0, 1.0)     # inclinado para o lado (inclinar.gd; sem "ln" = reto)
+	# no veículo (armas nos veículos): janela/porta do banco aberta e, com a arma na mão, para onde mira em volta do banco
+	e["pj"] = int(_num(m.get("pj"), 0.0)) == 1
+	e["varm"] = m.has("pg") and int(e.vh) >= 0
+	e["vrel"] = clampf(_num(m.get("pg"), 0.0), -PI, PI)
 	var gun0 = (e.hand as MeshInstance3D).mesh if e.get("hand") else null
 	var gk0 := String(e.get("gk", ""))
 	RA.set_gun(e, String(m.get("w", "")), String(m.get("ws", "")), String(m.get("g", "")))
@@ -1173,10 +1177,20 @@ func _process(dt: float) -> void:
 			var T: Transform3D = sv.seat_at(int(e.vs))
 			e.pos = T.origin
 			e.tpos = T.origin
+			e["vsb"] = T.basis.orthonormalized()        # base do banco: remote_arms gira só o tronco em volta dela
+			var vck := int(e.vh) * 16 + int(e.vs)
+			if int(e.get("vck", -1)) != vck:
+				e["vck"] = vck
+				e["vcfg"] = sv.arm_cfg(int(e.vs)) if sv.has_method("arm_cfg") else {}
+			if bool(e.get("pj", false)) and sv.has_method("door_keep"):
+				sv.door_keep(int(e.vs))                 # helicóptero: a porta do banco dele fica aberta
 			var tv := Transform3D(T.basis.orthonormalized() * Basis.from_scale(Vector3.ONE * DZChar.S), T.origin)
 			if md.global_transform != tv:
 				md.global_transform = tv                # igual ao do quadro anterior: não avisa esqueleto e malhas de novo
 		else:
+			if e.has("vsb"):
+				e.erase("vsb")
+				e.erase("vck")
 			_mover(e, dt, now)                          # anda pela velocidade dele e corrige sem tranco (igual a 30 ou 60 FPS)
 			# atropelado: o corpo gira no ar (em volta da cintura) até cair
 			e["tum"] = float(e.get("tum", 0.0)) + dt * 9.0 if bool(e.get("fl", false)) else 0.0
@@ -1224,8 +1238,8 @@ func _process(dt: float) -> void:
 		# arma nas duas mãos, com a boca para a frente dele (remote_arms.gd)
 		var hand: MeshInstance3D = e.hand
 		var kit_on: bool = int(e.get("sk", -1)) >= 0 and not e.dead and not e.downed and md.visible and int(e.air) == 0 and sv == null
-		hand.visible = hand.mesh != null and not e.dead and not e.downed and md.visible and int(e.air) == 0 and sv == null \
-			and not bool(e.get("fl", false)) and not kit_on
+		hand.visible = hand.mesh != null and not e.dead and not e.downed and md.visible and int(e.air) == 0 \
+			and (sv == null or bool(e.get("varm", false))) and not bool(e.get("fl", false)) and not kit_on
 		RA.place(e, dt, hand.visible)
 		_adren_peer(e, dt, md.visible and not e.dead and sv == null)
 		_kit_peer(e, dt, kit_on)
@@ -1366,7 +1380,9 @@ func _vel_me() -> Vector3:
 func _sig_me() -> int:
 	return int(player.stance) + 4 * int(player.air) + 32 * int(player.downed) + 64 * int(player.dead) \
 			+ 128 * int(player.veh != null) + 256 * int(_mirando()) + 512 * int(_num(player.get("tp_n"), 0.0)) \
-		+ 1000000 * (roundi(_num(player.get("lean"), 0.0) * 2.0) + 2)   # air vai até 4 (asa); inclinação em 5 degraus
+		+ 1000000 * (roundi(_num(player.get("lean"), 0.0) * 2.0) + 2) \
+		+ 10000000 * (int(player.veh_out or player.veh_door) + 2 * int(player.veh != null and player.pas_armed()))
+		# air vai até 4 (asa); inclinação em 5 degraus; no veículo: janela/porta aberta e arma na mão no banco
 
 ## arma levantada (o "ai" do estado): levantou ou baixou, manda já (o boneco dos outros levanta a arma antes)
 func _mirando() -> bool:
@@ -1460,6 +1476,10 @@ func _send_me() -> void:
 	if V and player.veh != null and not player.dead:
 		st["vh"] = V.list.find(player.veh)
 		st["vs"] = int(player.veh_seat)
+		if player.veh_out or player.veh_door:
+			st["pj"] = 1                              # carro: corpo para fora da janela; helicóptero: a porta do banco aberta
+		if player.pas_armed():
+			st["pg"] = snappedf(float(player.veh_rel), 0.01)   # arma na mão no banco: para onde mira em volta da frente dele
 		if player.veh_seat == 0 and player.veh.rdrv == "":
 			st.merge(player.veh.net_state())
 			var vk: String = preload("res://scripts/veh_skin.gd").equipped(V.kind_of(player.veh))

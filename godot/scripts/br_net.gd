@@ -158,6 +158,19 @@ func ray_hit(o: Vector3, d: Vector3, maxd: float) -> Dictionary:
 		var e: Dictionary = foes[pid]
 		if e.dead or now - int(e.last) > ACERTO_VELHO or int(e.air) == 1 or not (e.model as Node3D).visible:
 			continue
+		if e.has("vsb"):
+			# sentado num veículo: o corpo do quadril ao alto da cabeça como aparece na tela (tronco virado para a mira,
+			# para fora da janela do carro: remote_arms.gd). A lataria continua parando a bala antes (o raio do tiro)
+			var sb: Array = RA.seat_body(e)
+			if sb.size() == 2:
+				var a3: Vector3 = sb[0]
+				var b3: Vector3 = sb[1]
+				var t3: float = DZBots._ray_capsule(o, d, a3, b3, 0.28)
+				if t3 >= 0.0 and t3 < bd:
+					bd = t3
+					var hp3 := o + d * t3
+					best = {"id": pid, "point": hp3, "head": (hp3 - a3).dot((b3 - a3).normalized()) > a3.distance_to(b3) - 0.2}
+				continue
 		var base: Vector3 = (e.model as Node3D).global_position
 		var top: float = 0.75 if e.downed else [1.58, 1.15, 0.45][clampi(int(e.stance), 0, 2)]
 		# inclinado para o lado (inclinar.gd): o tronco e a cabeça saem para o lado, como ele aparece na tela

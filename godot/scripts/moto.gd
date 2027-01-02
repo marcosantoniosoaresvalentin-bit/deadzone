@@ -161,6 +161,17 @@ func exit_of(i: int) -> Vector3:
 func exit_point() -> Vector3:
 	return global_transform * EXIT
 
+## armas neste banco (player.gd veh_cfg). Ângulos em volta da frente do banco (rad, + = para a esquerda): "ya".."yb" por
+## onde dá para mirar ("two": a mesma faixa dos dois lados), "pa".."pb" para baixo e para cima, "tw" quanto o tronco
+## gira, "tb" para onde o tronco fica virado na pose, "o" de onde sai a bala (no banco, mirando para a direita: do outro
+## lado o x troca de sinal), "need" o que precisa antes ("out" corpo para fora da janela, "door" porta aberta),
+## "nade" granadas. {} = este banco não usa armas
+## moto: só a garupa, e só para os lados (para a frente tem o piloto; para trás, não)
+func arm_cfg(i: int) -> Dictionary:
+	if i != 1:
+		return {}
+	return {"two": true, "ya": 0.52, "yb": 2.2, "pa": -0.75, "pb": 0.7, "tw": 1.9, "o": Vector3(-0.42, 0.86, 0.02)}
+
 func anim() -> String:
 	if rev > 0.0 and fwd_speed() < 0.6:
 		return "MotoPush"

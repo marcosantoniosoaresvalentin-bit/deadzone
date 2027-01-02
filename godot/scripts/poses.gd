@@ -1076,6 +1076,49 @@ static func ride(ph := 0.0) -> Dictionary:
 	P.fist = 0.35
 	return P
 
+## passageiro do carro com o corpo para fora da janela (a janela fica à direita dele): senta na beira do banco, o quadril
+## vai para a janela e o peito fica em pé, virado para fora (o mesmo "tb" do carro em buggy.gd arm_cfg). No jogo o tronco
+## ainda gira para a mira e tomba para fora da janela por cima desta pose (hold.gd vyaw/vlean). Os pés ficam presos onde
+## estavam no "Ride" (não atravessam o carro) e as pernas continuam no banco
+static var _ro_pe := {}        # m / f -> onde ficam os pés no Ride (para o RideOut prender no mesmo lugar)
+static func ride_out(ph := 0.0) -> Dictionary:
+	var k := "f" if _fem else "m"
+	if not _ro_pe.has(k):
+		var R := ride(0.0)
+		_apply(R)
+		var hy: float = _ground + float(R.hip) * _H
+		var pe := {}
+		for sd in ["Left", "Right"]:
+			var w: Vector3 = (_D.wpos[sd + "Foot"] as Vector3) + Vector3(0, hy - _hipref, 0)
+			pe[sd] = (w - (_footref[sd] as Vector3)) / _H
+		_ro_pe[k] = pe
+	var P := ride(ph)
+	var b := sin(TAU * ph)
+	P.hip = 0.32
+	P.hx = -0.13
+	P.roll = 12.0
+	P.sroll = -12.0                  # a cintura desfaz a inclinação do quadril: o peito fica em pé
+	P.twist = -34.4                  # peito virado para fora da janela (-0,6 rad = "tb" do carro)
+	P.hyaw = 0.9 * P.twist + 4.0 * sin(TAU * ph * 0.5)    # a cabeça vai junto com o peito
+	P.lay = -3.0 + 0.5 * b
+	P.bend = 2.0
+	P.neck = 2.0
+	P.head = 3.0
+	var fe: Dictionary = _ro_pe[k]
+	P.lfoot = (fe.Left as Vector3) + _v(0.01, 0.0, 0.0)
+	P.rfoot = (fe.Right as Vector3) + _v(0.04, 0.0, 0.0)    # pé direito um pouco para dentro: o joelho não encosta na porta
+	P.lheel = 0.0
+	P.rheel = 0.0
+	# sem nada na mão: a direita apoiada na beira da janela, do lado de fora; a esquerda na coxa
+	P.ra = _v(-0.62, -0.72, 0.3)
+	P.rf = _v(-0.45, -0.55, 0.7)
+	P.rh = _v(-0.3, -0.6, 0.74)
+	P.la = _v(-0.2, -0.92, 0.33)
+	P.lf = _v(-0.32, -0.42, 0.85)
+	P.lh = _v(-0.28, -0.6, 0.75)
+	P.fist = 0.45
+	return P
+
 ## sentado num banco (ilha): quadril na altura de um banco de praça, coxas retas para a frente, canelas descendo
 ## até o chão com os pés apoiados, mãos descansando nas coxas; respira e olha a paisagem devagar
 static func bench(ph := 0.0) -> Dictionary:
@@ -2278,6 +2321,7 @@ static func build(lib: AnimationLibrary, D, l0t: Dictionary, tgt_base: Quaternio
 	_clip(lib, "DriveR", 3.0, true, func(u): return drive(u, 1.0), root, skel)
 	_clip(lib, "Pilot", 3.0, true, func(u): return pilot(u), root, skel)
 	_clip(lib, "Ride", 6.0, true, func(u): return ride(u), root, skel)
+	_clip(lib, "RideOut", 6.0, true, func(u): return ride_out(u), root, skel)
 	_clip(lib, "Sit", 6.0, true, func(u): return bench(u), root, skel)
 	_clip(lib, "Moto", 3.0, true, func(u): return moto(u), root, skel)
 	_clip(lib, "MotoL", 3.0, true, func(u): return moto(u, -1.0), root, skel)

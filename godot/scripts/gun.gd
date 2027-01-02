@@ -621,6 +621,7 @@ func _excl() -> Array:
 ## ponto que está no centro da tela (onde o tiro vai). Com a luneta no olho (qualquer arma, não só a sniper): onde está
 ## a cruz da luneta (a lente balança um tiquinho com a respiração; de longe esse tiquinho vira meio metro, e no fuzil o
 ## tiro ia para o meio da tela e não para a cruz: mirando na cabeça a bala passava do lado)
+var veh_block := false            # sentado num veículo: a mira está fora do que o banco deixa (ou a linha pega o próprio veículo)
 func _update_aim() -> void:
 	var ct: Transform3D = player.cam.global_transform
 	var f := -ct.basis.z
@@ -653,6 +654,32 @@ func _update_aim() -> void:
 				var lf: Dictionary = doors.ray_leaf(so, to / L, L - 0.2)
 				if not lf.is_empty():
 					aim_block = lf.pos
+	_veh_block_tick(f, ss)
+
+## no veículo: fora da faixa do banco (para a frente na garupa, para dentro do carro, para trás...) a arma fica baixa e
+## não atira; dentro dela, a linha da bala (que sai por fora da lataria, _shot_origin) não pode passar pelo próprio
+## veículo (a bala atravessaria a carroceria): aí também não atira e a mira mostra o sinal no ponto onde bateria
+func _veh_block_tick(f: Vector3, ss: PhysicsDirectSpaceState3D) -> void:
+	veh_block = false
+	var v = player.veh
+	if v == null or not (has_weapon() or throw_key != ""):
+		return
+	if not player.veh_can_arm() or not player.veh_aim_ok():
+		veh_block = true
+		return
+	if throw_key != "" or not (v is CollisionObject3D):
+		return
+	var so: Vector3 = player.veh_muzzle(f)
+	var to: Vector3 = _aim_target(f, 40.0) - so
+	var L: float = to.length()
+	if L < 0.3:
+		return
+	var q := PhysicsRayQueryParameters3D.create(so, so + to * minf(1.0, 60.0 / L))
+	q.exclude = [player.get_rid()]
+	var h := ss.intersect_ray(q)
+	if not h.is_empty() and h.collider == v:
+		veh_block = true
+		aim_block = h.position
 
 ## o que está no meio da tela: o cenário (aim_point) ou, antes dele, um bot, um inimigo ou um pneu, que não têm colisão
 ## (o raio da câmera passa por eles). A bala sai do corpo (_shot_origin), ao lado da linha da câmera: mirando em quem
@@ -733,6 +760,8 @@ func tele_medir(f: Vector3) -> float:
 const SHOT_R := 0.15
 ## ex: a exclusão dos raios já pronta (_update_aim); vazio = monta aqui (_excl)
 func _shot_origin(f: Vector3, ex: Array = []) -> Vector3:
+	if player.veh != null and player.veh_can_arm():
+		return player.veh_muzzle(f)       # no veículo: do ponto do banco, já por fora da lataria (arm_cfg "o")
 	var o: Vector3 = player.cam.global_transform.origin
 	o += f * maxf(0.0, (player.global_position + Vector3(0, 1.4, 0) - o).dot(f))
 	var base: Vector3 = player.global_position
@@ -792,7 +821,9 @@ func _process_dz(dt: float) -> void:
 	var crawling: bool = prone and Vector2(player.velocity.x, player.velocity.z).length() > 0.2
 	var healing: bool = player.using != "" or player.toss_t >= 0.0
 	# deitado atira parado (rastejando a arma vai junto do corpo); curando, a arma vai para as costas
-	var armed: bool = (has_weapon() or throw_key != "") and on_ground and not crawling and not healing
+	# no veículo: só num banco que deixa usar armas agora (garupa, janela aberta, porta aberta: player.veh_can_arm)
+	var veh_ok: bool = player.veh == null or player.veh_can_arm()
+	var armed: bool = (has_weapon() or throw_key != "") and on_ground and veh_ok and not crawling and not healing
 	if healing and trigger and not _trig_was:
 		player.cancel_use()          # atirar cancela a cura
 	_update_aim()
@@ -820,17 +851,20 @@ func _process_dz(dt: float) -> void:
 		_back_to_weapon()
 	if throw_key == "escudo":
 		# escudo escolhido: tocar em atirar monta ele no chão, na frente
-		if armed and not prone and (_pressed or _fire_buf > 0.0 or (trigger and not _trig_was)):
+		if armed and not prone and player.veh == null and (_pressed or _fire_buf > 0.0 or (trigger and not _trig_was)):
 			_fire_buf = 0.0
 			_mount_shield()
 		_trig_was = trigger
 	elif throw_key != "":
-		_throw_tick(dt, armed and not prone and player.veh == null)
+		_throw_tick(dt, armed and not prone and (player.veh == null or (player.veh_nade_ok() and not veh_block)))
 	elif armed and has_weapon():
 		var W: Dictionary = inv.weapon_data()
 		var auto: bool = W.auto
 		if (trigger or _pressed or _fire_buf > 0.0) and (auto or not _trig_was or _pressed or _fire_buf > 0.0):
-			_try_fire(W)
+			if veh_block:
+				_fire_buf = 0.0           # no veículo, mirando para onde o banco não deixa: não atira
+			else:
+				_try_fire(W)
 		_trig_was = trigger
 	elif fists:
 		_punch_tick(dt)
@@ -853,7 +887,7 @@ func _process_dz(dt: float) -> void:
 		_skin_tick()
 	# cabeça some com a câmera no olho, ou com a câmera passando perto dela (abrindo a mira, encostada na parede):
 	# o cabelo comprido da personagem feminina não atravessa a tela
-	hold.hide_head = ((player.hands_fp() or iron_w > 0.01) and player.fp > 0.3) or player.cam_near_head()
+	hold.hide_head = ((player.hands_fp() or iron_w > 0.01 or player.veh_fp()) and player.fp > 0.3) or player.cam_near_head()
 	if _aux != null and _aux.visible and not (stow and player.hands_fp()):
 		_aux.visible = false
 	hold.grip_node = null
@@ -1187,8 +1221,28 @@ func _place(dt: float, armed: bool) -> void:
 	var chest := (sh + shl) * 0.5
 	var fwd_m := Vector3(sin(model.rotation.y), 0, cos(model.rotation.y))
 	var up := Vector3.UP
+	# sentado num veículo (player.gd veh_tw / hold.gd vyaw): o quadril e as pernas ficam no banco e só o tronco vira.
+	# As contas daqui são feitas no corpo "sem o giro" (a mira volta o mesmo tanto, VX) e no fim a arma e os alvos das
+	# mãos vão junto com o tronco. A frente usada é a da mira já presa na faixa do banco: a arma nunca aponta para dentro
+	# do veículo (nem baixa, nem mirando para onde não pode)
+	var VX := Transform3D.IDENTITY
+	var vy: bool = player.veh != null
+	var aimp: Vector3 = aim_point
+	if vy:
+		VX = HOLD.vyaw_xf(skel, hold.vyaw_up, hold.vyaw, hold.vlean_ax, hold.vlean)
+		var vd: Vector3 = player.veh_aim_dir()
+		if veh_block or not player.veh_aim_ok():
+			aimp = sh + vd * maxf(2.0, sh.distance_to(aim_point))
+		var VI := VX.affine_inverse()
+		aimp = VI * aimp
+		var hz0 := VI.basis * Vector3(vd.x, 0.0, vd.z)
+		hz0.y = 0.0
+		if hz0.length() > 0.05:
+			fwd_m = hz0.normalized()
 	# inclinado: a arma sobe, pronta para atirar da quina
 	var aiming: bool = ads or trigger or ready_t < 2.5 or reloading or absf(player.lean) > 0.02 or player.lean_in != 0
+	if vy and veh_block:
+		aiming = reloading            # no veículo, mirando para onde o banco não deixa: a arma fica baixa, para fora
 	if reloading and has_weapon() and DZItems.WEAPONS[inv.weapon().id].has("AB"):
 		aiming = false               # escopeta de dobradiça: recarrega com a arma baixa, os canos pendurados
 	aim_w = move_toward(aim_w, 1.0 if aiming else 0.0, dt * (6.0 if aiming else 2.5))
@@ -1200,7 +1254,7 @@ func _place(dt: float, armed: bool) -> void:
 		sh = LX * sh
 		shl = LX * shl
 		chest = (sh + shl) * 0.5
-	var aim_dir := (aim_point - sh).normalized()
+	var aim_dir := (aimp - sh).normalized()
 	# mirando muito para baixo, o ponto no chão fica atrás do ombro: mantém a direção para a frente
 	# do boneco e limita o ângulo, para ele só se curvar um pouco em vez de tombar para trás
 	var hz := Vector3(aim_dir.x, 0.0, aim_dir.z)
@@ -1259,6 +1313,8 @@ func _place(dt: float, armed: bool) -> void:
 		hold.left_on = true
 		hold.pitch = 0.0
 		hold.side = rt
+		if vy:
+			_vx_hold(VX)
 		hold.amount = move_toward(hold.amount, 1.0, dt * 8.0)
 		return
 	var w: Dictionary = inv.weapon()
@@ -1346,6 +1402,16 @@ func _place(dt: float, armed: bool) -> void:
 		p1_pull = clampf(p1_pull + maxf(hold.rgap, hold.lgap if p1_left > 0.5 else -1.0) * 0.4, 0.0, 0.14)
 	else:
 		p1_pull = 0.0
+	if vy:
+		# sentado no veículo: tudo o que foi contado no corpo sem o giro vai junto com o tronco virado
+		B = VX.basis * B
+		grip = VX * grip
+		dir = VX.basis * dir
+		right = VX.basis * right
+		wup = VX.basis * wup
+		p1_pole = VX.basis * p1_pole
+		fwd_m = VX.basis * fwd_m
+		chest = VX * chest
 	if iron_w > 0.001:
 		var IB := _iron_pose(w.id, W, G)
 		if not IB.is_empty():
@@ -1469,6 +1535,14 @@ func _place(dt: float, armed: bool) -> void:
 	hold.cheek = 0.0 if pistol else smoothstep(0.0, 1.0, iron_w)
 	hold.side = right
 	hold.amount = move_toward(hold.amount, 1.0, dt * 8.0)
+
+## sentado no veículo com a granada na mão: os alvos das mãos (contados no corpo sem o giro do tronco) vão junto com ele
+func _vx_hold(VX: Transform3D) -> void:
+	wnode.global_transform = VX * wnode.global_transform
+	hold.rh = VX * (hold.rh as Vector3)
+	hold.lh = VX * (hold.lh as Vector3)
+	for k in ["rdir", "racross", "rpole", "ldir", "lacross", "lpole", "side"]:
+		hold.set(k, VX.basis * (hold.get(k) as Vector3))
 
 ## mira de ferro: o olho fica atrás da alça, com a alça, a massa e o centro da tela na mesma linha
 ## (com a holográfica, o olho fica atrás da janela dela). Devolve a base e a posição da empunhadura.
@@ -5799,6 +5873,12 @@ func _throw_vel() -> Vector3:
 	var f := -ct.basis.z
 	return (f + Vector3.UP * 0.32).normalized() * 17.0
 
+## de onde a granada sai: da mão; no veículo (porta aberta do helicóptero), do ponto do banco por fora da fuselagem
+func _throw_from() -> Vector3:
+	if player.veh != null and player.veh_nade_ok():
+		return player.veh_muzzle(-player.cam.global_transform.basis.z)
+	return wnode.global_position
+
 func _throw_tick(dt: float, armed: bool) -> void:
 	var lighting: bool = throw_key == "molotov" and cook_t >= 0.0 and _lit_t < LIGHT_T
 	_cock = move_toward(_cock, 1.0 if (_aiming_throw and armed and not lighting) else 0.0, dt * 5.0)
@@ -5822,7 +5902,7 @@ func _throw_tick(dt: float, armed: bool) -> void:
 	if not armed:
 		arc.visible = false
 		arc_mark.visible = false
-		if cook_t >= 0.0 and (player.dead or player.downed or player.veh != null or player.air != DZPlayer.Air.NONE):
+		if cook_t >= 0.0 and (player.dead or player.downed or (player.veh != null and not player.veh_nade_ok()) or player.air != DZPlayer.Air.NONE):
 			_aiming_throw = false
 			_throw(2)
 		return
@@ -5855,15 +5935,15 @@ func _throw_tick(dt: float, armed: bool) -> void:
 func _draw_arc() -> void:
 	var im: ImmediateMesh = arc.mesh
 	im.clear_surfaces()
-	var p: Vector3 = wnode.global_position
-	var v := _throw_vel()
+	var p: Vector3 = _throw_from()
+	var v: Vector3 = _throw_vel() + player.veh_vel()
 	var g := Vector3(0, -9.8, 0)
 	var space := get_world_3d().direct_space_state
 	var pts := PackedVector3Array([p])
 	var end := p
 	var hitn := Vector3.UP
 	var q := PhysicsRayQueryParameters3D.new()     # um pedido de raio para o arco todo (só muda o trecho)
-	q.exclude = [player.get_rid()]
+	q.exclude = _excl()
 	for i in 70:
 		var dt := 0.05
 		var np := p + v * dt + g * dt * dt * 0.5
@@ -5919,9 +5999,11 @@ func _throw(mode := 0) -> void:
 	n.glass = glass
 	n.net = net
 	get_tree().current_scene.add_child(n)
-	n.global_position = wnode.global_position
+	n.global_position = _throw_from()
+	if player.veh is PhysicsBody3D:
+		n.add_collision_exception_with(player.veh)     # da porta do helicóptero: não bate nele
 	if mode == 0:
-		n.linear_velocity = _throw_vel() + Vector3(player.velocity.x, 0, player.velocity.z) * 0.5
+		n.linear_velocity = _throw_vel() + Vector3(player.velocity.x, 0, player.velocity.z) * 0.5 + player.veh_vel()
 		n.angular_velocity = Vector3(randf_range(-8, 8), randf_range(-8, 8), randf_range(-8, 8))
 		_play(snd2, "soco_vento", -10.0, 0.8)
 	else:

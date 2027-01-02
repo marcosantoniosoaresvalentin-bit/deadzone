@@ -45,6 +45,16 @@ const TWIST_BONES := [["Spine", 0.3], ["Spine1", 0.35], ["Spine2", 0.35], ["Neck
 var lean := 0.0                   # rad, + = para a direita
 var lean_ax := Vector3.FORWARD    # frente do corpo (mundo, na horizontal)
 const LEAN_BONES := [["Spine", 0.35], ["Spine1", 0.35], ["Spine2", 0.3], ["Neck", -0.15], ["Head", -0.15]]
+## giro do tronco sentado num veículo (player.gd veh_tw): quadril, coxas, pernas e pés ficam no banco e só a coluna, os
+## ombros, os braços e a cabeça viram para a mira, em volta do "cima" do banco (vyaw_up, mundo). Cada osso leva um pouco
+## (a soma dá 1: a cabeça olha para onde a mira vai; o peito vira ~0,7 e os braços completam), e os ombros voltam o que o
+## pescoço levou (ficam com o peito). Vem antes da mira (pitch, twist, cheek) e dos braços, inteiro (sem a mistura do amount)
+var vyaw := 0.0                   # rad, + = para a esquerda (anti-horário visto de cima)
+var vyaw_up := Vector3.UP         # "cima" do banco (mundo)
+var vlean := 0.0                  # no banco, depois do giro: o tronco tomba para o lado (rad, + = para a direita do banco)
+var vlean_ax := Vector3.FORWARD   # frente do banco (mundo, na horizontal): tomba sempre para o mesmo lado (a janela)
+const VYAW_BONES := [["Spine", 0.06], ["Spine1", 0.30], ["Spine2", 0.32], ["Neck", 0.12], ["Head", 0.20],
+	["LeftShoulder", -0.12], ["RightShoulder", -0.12]]
 ## quanto da inclinação do peito com a mira (pitch) cada osso leva
 const PITCH_BONES := [["Spine", 0.16], ["Spine1", 0.2], ["Spine2", 0.22], ["Neck", 0.14], ["Head", 0.2]]
 const BUTT_FWD := 0.075           # chapa da coronha à frente do centro do ombro (m): encosta na roupa sem entrar
@@ -64,6 +74,32 @@ static func lean_xf(sk: Skeleton3D, ax: Vector3, ang: float) -> Transform3D:
 		var o: Vector3 = T * (sk.global_transform * sk.get_bone_global_pose(i).origin)
 		var R := Basis(a, ang * float(LEAN_BONES[k][1]))
 		T = Transform3D(R, o - R * o) * T
+	return T
+
+## para onde vai um ponto preso no alto do tronco (ombros, braços, arma) com o giro do tronco no banco (vyaw, em volta
+## de "up", mundo): os três ossos da coluna giram cada um em volta da própria junta, como _vyaw_bones faz. "sk" na pose
+## da animação (como em _process, antes dos modificadores)
+static func vyaw_xf(sk: Skeleton3D, up: Vector3, ang: float, lax := Vector3.ZERO, lean := 0.0) -> Transform3D:
+	var T := Transform3D.IDENTITY
+	if absf(ang) >= 0.0005 and up.length() >= 0.001:
+		var a := up.normalized()
+		for k in 3:
+			var i := sk.find_bone(String(VYAW_BONES[k][0]))
+			if i < 0:
+				continue
+			var o: Vector3 = T * (sk.global_transform * sk.get_bone_global_pose(i).origin)
+			var R := Basis(a, ang * float(VYAW_BONES[k][1]))
+			T = Transform3D(R, o - R * o) * T
+	# depois do giro, o tronco tomba para o lado do banco (vlean, em volta da frente do banco), como _vyaw_bones faz
+	if absf(lean) >= 0.0005 and lax.length() >= 0.001:
+		var la := lax.normalized()
+		for k in 3:
+			var i := sk.find_bone(String(LEAN_BONES[k][0]))
+			if i < 0:
+				continue
+			var o: Vector3 = T * (sk.global_transform * sk.get_bone_global_pose(i).origin)
+			var R := Basis(la, lean * float(LEAN_BONES[k][1]))
+			T = Transform3D(R, o - R * o) * T
 	return T
 
 ## ponto do peito (ombro) depois do giro do tronco: cada osso da coluna gira em volta da própria junta, no eixo
@@ -390,15 +426,21 @@ func _process_modification_with_delta(_delta: float) -> void:
 		var hi := _bone(sk, "Head")
 		if hi >= 0:
 			sk.set_bone_pose_scale(hi, Vector3.ONE * 0.001)
+	var vy := absf(vyaw) > 0.0005 or absf(vlean) > 0.0005
 	if amount <= 0.001:
-		if absf(lean) > 0.0005:
+		if absf(lean) > 0.0005 or vy:
 			_legs_keep(sk)
-			_lean_bones(sk)               # sem nada na mão: só o tronco inclina (os braços seguem a animação)
+			if vy:
+				_vyaw_bones(sk)           # sentado no veículo: o tronco vira no banco
+			if absf(lean) > 0.0005:
+				_lean_bones(sk)           # sem nada na mão: só o tronco inclina (os braços seguem a animação)
 			_legs_back(sk)
 		return
-	var tronco := absf(pitch) > 0.001 or absf(twist) > 0.001 or absf(lean) > 0.0005
+	var tronco := absf(pitch) > 0.001 or absf(twist) > 0.001 or absf(lean) > 0.0005 or vy
 	if tronco:
 		_legs_keep(sk)
+	if vy:
+		_vyaw_bones(sk)
 	var inv := sk.global_transform.affine_inverse()
 	var ib := inv.basis.orthonormalized()
 	if absf(pitch) > 0.001:
@@ -754,6 +796,43 @@ func _lean_bones(sk: Skeleton3D) -> void:
 		var p := sk.get_bone_parent(i)
 		var pb := sk.get_bone_global_pose(p).basis.orthonormalized() if p >= 0 else Basis()
 		sk.set_bone_pose_rotation(i, (pb.inverse() * ng).get_rotation_quaternion())
+
+## o giro do tronco no banco (vyaw) nos ossos, inteiro (já vem suave de player.gd)
+var _vyi := PackedInt32Array()
+func _vyaw_bones(sk: Skeleton3D) -> void:
+	var ib := sk.global_transform.basis.orthonormalized().inverse()
+	var ax := (ib * vyaw_up).normalized()
+	if not ax.is_finite() or ax.length() < 0.5:
+		return
+	if _vyi.size() != VYAW_BONES.size():
+		_vyi.clear()
+		for bw in VYAW_BONES:
+			_vyi.append(_bone(sk, String(bw[0])))
+	if absf(vyaw) > 0.0005:
+		for k in _vyi.size():
+			var i := _vyi[k]
+			if i < 0:
+				continue
+			_rot_full(sk, i, Quaternion(ax, vyaw * float(VYAW_BONES[k][1])))
+	# corpo para fora da janela: depois do giro, o tronco tomba para o lado do banco (a cabeça fica mais em pé)
+	var lx := (ib * vlean_ax).normalized()
+	if absf(vlean) > 0.0005 and lx.is_finite() and lx.length() > 0.5:
+		if _lni.size() != LEAN_BONES.size():
+			_lni.clear()
+			for bw in LEAN_BONES:
+				_lni.append(_bone(sk, String(bw[0])))
+		for k in _lni.size():
+			var i := _lni[k]
+			if i >= 0:
+				_rot_full(sk, i, Quaternion(lx, vlean * float(LEAN_BONES[k][1])))
+
+## gira o osso no mundo, inteiro (sem misturar com amount): o tronco no banco vale com ou sem nada na mão
+func _rot_full(sk: Skeleton3D, i: int, q: Quaternion) -> void:
+	var g := sk.get_bone_global_pose(i)
+	var ng := Basis(q) * g.basis.orthonormalized()
+	var p := sk.get_bone_parent(i)
+	var pb := sk.get_bone_global_pose(p).basis.orthonormalized() if p >= 0 else Basis()
+	sk.set_bone_pose_rotation(i, (pb.inverse() * ng).get_rotation_quaternion())
 
 ## as pernas deste boneco são filhas do "Spine" (não da cintura): sem isso elas iriam junto quando o tronco gira (mirar
 ## para cima ou para baixo, torcer, inclinar para o lado) e um pé sairia do chão. Guardadas antes dos giros do tronco e

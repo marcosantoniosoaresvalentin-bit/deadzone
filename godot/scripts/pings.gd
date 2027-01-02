@@ -92,7 +92,11 @@ func aim_target() -> Dictionary:
 	var o: Vector3 = cam.global_position
 	var d: Vector3 = -cam.global_transform.basis.z
 	var q := PhysicsRayQueryParameters3D.create(o, o + d * 450.0)
-	q.exclude = [p.get_rid()]
+	# no veículo a câmera fica atrás dele: a linha da mira passa pelo próprio veículo (senão marca a lataria)
+	var ex: Array[RID] = [p.get_rid()]
+	if p.veh is CollisionObject3D:
+		ex.append((p.veh as CollisionObject3D).get_rid())
+	q.exclude = ex
 	var h: Dictionary = p.get_world_3d().direct_space_state.intersect_ray(q)
 	var hit: Vector3 = h.position if not h.is_empty() else o + d * 150.0
 	var maxd := o.distance_to(hit) + 1.0

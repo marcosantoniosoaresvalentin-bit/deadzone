@@ -768,9 +768,12 @@ func _lean_btn(d: int, down: bool) -> void:
 func run_mode() -> int:
 	return clampi(int(Game.settings.get("run_mode", 1)), 0, 2)
 
-## analógico: a pé e no helicóptero; no buggy as setas viram e na corda não anda
+## analógico: a pé e no helicóptero; no buggy as setas viram e na corda não anda; no veículo com a mochila aberta também
+## não (quem dirige fica sem os comandos: hud_drive.gd)
 func _stick_ok() -> bool:
 	if not player.rope.is_empty():
+		return false
+	if player.veh != null and combat != null and combat.bag_panel.is_open():
 		return false
 	return player.veh == null or player.veh.uses_stick()
 

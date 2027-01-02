@@ -4,6 +4,9 @@
 ## Granada na mão: na mão direita perto do peito, a esquerda junto (igual o jogador se vê em 3ª pessoa, gun.gd).
 ## "e" é o jogador remoto (net.gd / match_net.gd): model, hand (malha da arma com a skin, gun_skin.gd), wpn,
 ## rot (giro do corpo), aim (arma levantada) e pt (ângulo da mira em rad, + = para cima).
+## Sentado num veículo com a arma na mão (match_net.gd: vsb = base do banco, vcfg = tabela do banco, vrel = para onde
+## mira em volta dele, pj = janela/porta aberta): o quadril e as pernas ficam no banco e só o tronco, os ombros, os braços
+## e a cabeça giram (hold.gd vyaw/vlean), como ele se vê (player.gd _veh_process / gun.gd _place).
 extends RefCounted
 
 const HOLD = preload("res://scripts/hold.gd")
@@ -39,17 +42,21 @@ static func place(e: Dictionary, dt: float, show: bool) -> void:
 		h = null
 	# inclinado para o lado (inclinar.gd, "ln" do estado): vai até o valor que chegou aos poucos, como ele faz lá
 	var lns := move_toward(float(e.get("lns", 0.0)), clampf(float(e.get("ln", 0.0)), -1.0, 1.0), dt * INCL.VEL)
-	if bool(e.get("dead", false)) or bool(e.get("downed", false)) or int(e.get("air", 0)) != 0 or int(e.get("stance", e.get("st", 0))) > 1:
+	var seated := e.has("vsb")
+	if bool(e.get("dead", false)) or bool(e.get("downed", false)) or int(e.get("air", 0)) != 0 or int(e.get("stance", e.get("st", 0))) > 1 \
+			or seated:
 		lns = 0.0
 	e["lns"] = lns
+	_seat_tick(e, dt)
 	if not show or hand.mesh == null or not md.is_inside_tree():
 		e["hrel_f"] = 0
-		if h == null and absf(lns) > 0.001 and md.is_inside_tree():
-			h = _hold_de(e, md)            # sem nada na mão e inclinado: o tronco inclina do mesmo jeito
+		if h == null and (absf(lns) > 0.001 or absf(float(e.vtw)) > 0.001 or absf(float(e.vln)) > 0.001) and md.is_inside_tree():
+			h = _hold_de(e, md)            # sem nada na mão e inclinado (ou para fora da janela): o tronco vai do mesmo jeito
 		if h != null:
 			h.amount = 0.0
 			h.lean = lns * INCL.ANG
 			h.lean_ax = INCL.frente(float(e.get("rot", 0.0)))
+			_seat_set(e, h)
 		return
 	var sk = e.get("skel")
 	if sk == null or not is_instance_valid(sk) or not (sk as Node).is_inside_tree():
@@ -71,6 +78,7 @@ static func place(e: Dictionary, dt: float, show: bool) -> void:
 			return
 	h.lean = lns * INCL.ANG
 	h.lean_ax = INCL.frente(float(e.get("rot", 0.0)))
+	_seat_set(e, h)
 	# quadro em que o hold.gd não refaz os braços (match_net.gd liga skip quando a animação dele não andou): as mãos
 	# ficam paradas no corpo e a arma vai junto com o corpo, presa nelas como no último quadro com conta. Os valores que
 	# andam com o tempo continuam andando, então o próximo quadro com conta sai igual
@@ -91,6 +99,22 @@ static func place(e: Dictionary, dt: float, show: bool) -> void:
 	var fwd := Vector3(sin(yaw), 0, cos(yaw))
 	var sh := _bw(sk, "RightArm")
 	var shl := _bw(sk, "LeftArm")
+	# no banco do veículo: as contas são feitas no corpo sem o giro do tronco (VX) e no fim a arma e os alvos das mãos vão
+	# junto com ele. A frente é a da mira em volta do banco (vrel, já presa na faixa dele)
+	var VX := Transform3D.IDENTITY
+	var hzw := fwd
+	if seated:
+		VX = HOLD.vyaw_xf(sk, h.vyaw_up, float(h.vyaw), h.vlean_ax, float(h.vlean))
+		var SBs: Basis = e.vsb
+		var rel := float(e.get("vrel", 0.0))
+		var hz: Vector3 = SBs * Vector3(sin(rel), 0.0, cos(rel))
+		hz.y = 0.0
+		if hz.length() > 0.05:
+			hzw = hz.normalized()
+		var hb: Vector3 = VX.basis.inverse() * hzw
+		hb.y = 0.0
+		if hb.length() > 0.05:
+			fwd = hb.normalized()
 	# inclinado: ombros, braços e arma saem para o lado com o tronco (as contas de hold.gd partem do ombro da animação)
 	var LX: Transform3D = HOLD.lean_xf(sk, fwd, float(h.lean))
 	var leaned := absf(float(h.lean)) > 0.0005
@@ -100,6 +124,8 @@ static func place(e: Dictionary, dt: float, show: bool) -> void:
 		shl = LX * shl
 	if not DZItems.WEAPONS.has(w):
 		_nade(h, hand, String(e.get("nade", "")), sh, shl, fwd, dc, dt)
+		if seated:
+			_vx(h, hand, VX)
 		_guarda(e, md, hand)
 		return
 	h.grip_node = null
@@ -114,6 +140,13 @@ static func place(e: Dictionary, dt: float, show: bool) -> void:
 	var pt := clampf(float(e.get("pt", 0.0)), -1.0, 1.45)
 	pt = lerpf(float(e.get("pts", pt)), pt, 1.0 - exp(-15.0 * dt))
 	e["pts"] = pt
+	if seated:
+		# a mira (mundo) levada para o corpo sem o giro: a frente e o ângulo para cima de lá
+		var vb: Vector3 = VX.basis.inverse() * (hzw * cos(pt) + up * sin(pt))
+		var hb2 := Vector3(vb.x, 0.0, vb.z)
+		if hb2.length() > 0.05:
+			fwd = hb2.normalized()
+			pt = clampf(atan2(vb.y, hb2.length()), -1.0, 1.45)
 	var aim_dir := (fwd * cos(pt) + up * sin(pt)).normalized()
 	var low: Vector3
 	if pistol:
@@ -152,6 +185,13 @@ static func place(e: Dictionary, dt: float, show: bool) -> void:
 	if leaned:
 		Bm = Basis(dir, float(h.lean) * 0.7) * Bm     # a arma tomba um pouco com o corpo
 	var T := Transform3D(Bm, grip)
+	if seated:
+		# no banco: tudo o que foi contado no corpo sem o giro vai junto com o tronco virado
+		T = VX * T
+		Bm = T.basis
+		dir = VX.basis * dir
+		right = VX.basis * right
+		p1_pole = VX.basis * p1_pole
 	hand.global_transform = T * Transform3D(Basis.IDENTITY, -G)
 	h.rh = T * HOLD.RH_AT
 	h.rdir = Bm * Vector3(-0.15, -0.45, -0.88).normalized()
@@ -190,6 +230,57 @@ static func place(e: Dictionary, dt: float, show: bool) -> void:
 	h.fingers = dc < FINGERS_D
 	h.amount = move_toward(float(h.amount), 1.0, dt * 6.0)
 	_guarda(e, md, hand)
+
+## no banco do veículo: quanto o tronco gira (vtw) e tomba para fora da janela (vln), indo aos poucos como
+## player.gd _veh_process. Fora do veículo, tudo zero
+static func _seat_tick(e: Dictionary, dt: float) -> void:
+	if not e.has("vsb"):
+		e["vtw"] = 0.0
+		e["vln"] = 0.0
+		return
+	var c: Dictionary = e.get("vcfg", {})
+	var out: bool = bool(e.get("pj", false)) and String(c.get("need", "")) == "out"
+	var armed: bool = bool(e.get("varm", false)) and not c.is_empty() and not bool(e.get("dead", false)) and not bool(e.get("downed", false))
+	var tw_want := 0.0
+	if armed:
+		var tb := float(c.get("tb", 0.0)) if out else 0.0
+		var lim := float(c.get("tw", 1.7))
+		tw_want = clampf(wrapf(float(e.get("vrel", 0.0)) - tb, -PI, PI), -lim, lim)
+	e["vtw"] = lerpf(float(e.get("vtw", 0.0)), tw_want, minf(1.0, dt * (12.0 if armed else 6.0)))
+	e["vln"] = lerpf(float(e.get("vln", 0.0)), float(c.get("ln", 0.0)) if out else 0.0, minf(1.0, dt * 5.0))
+
+## passa o giro/tombo do tronco no banco para o hold.gd dele (os ossos giram lá)
+static func _seat_set(e: Dictionary, h) -> void:
+	var B: Basis = e.get("vsb", Basis.IDENTITY)
+	h.vyaw = float(e.get("vtw", 0.0))
+	h.vyaw_up = B.y
+	h.vlean = float(e.get("vln", 0.0))
+	h.vlean_ax = B.z
+
+## granada na mão no banco: a mão, o objeto e os alvos (contados no corpo sem o giro) vão junto com o tronco
+static func _vx(h, hand: Node3D, VX: Transform3D) -> void:
+	hand.global_transform = VX * hand.global_transform
+	h.rh = VX * (h.rh as Vector3)
+	h.lh = VX * (h.lh as Vector3)
+	for k in ["rdir", "racross", "rpole", "ldir", "lacross", "lpole", "side"]:
+		h.set(k, VX.basis * (h.get(k) as Vector3))
+
+## corpo de quem está sentado no veículo, como aparece na tela (tronco virado/para fora da janela): [quadril, alto da
+## cabeça] no mundo, para o acerto dos tiros (br_net.gd). [] sem esqueleto
+static func seat_body(e: Dictionary) -> Array:
+	var md: Node3D = e.model
+	var sk = e.get("skel")
+	if sk == null or not is_instance_valid(sk) or not (sk as Node).is_inside_tree():
+		sk = DZAnim.find_skeleton(md)
+		e["skel"] = sk
+	if sk == null or not e.has("vsb"):
+		return []
+	var B: Basis = e.vsb
+	var XF := HOLD.vyaw_xf(sk, B.y, float(e.get("vtw", 0.0)), B.z, float(e.get("vln", 0.0)))
+	var hip := _bw(sk, "Hips")
+	var head: Vector3 = XF * _bw(sk, "Head")
+	var ax := (head - hip).normalized()
+	return [hip, head + ax * 0.08]
 
 ## o hold.gd do boneco (criado na primeira vez), antes da mochila: ela lê o tronco já virado para a mira
 static func _hold_de(e: Dictionary, md: Node3D):

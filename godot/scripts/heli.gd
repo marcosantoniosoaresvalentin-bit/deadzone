@@ -168,6 +168,15 @@ func net_release() -> void:
 func exit_point() -> Vector3:
 	return global_transform * EXIT
 
+## armas neste banco (player.gd veh_cfg). Ângulos em volta da frente do banco (rad, + = para a esquerda): "ya".."yb" por
+## onde dá para mirar ("two": a mesma faixa dos dois lados), "pa".."pb" para baixo e para cima, "tw" quanto o tronco
+## gira, "tb" para onde o tronco fica virado na pose, "o" de onde sai a bala (no banco, mirando para a direita: do outro
+## lado o x troca de sinal), "need" o que precisa antes ("out" corpo para fora da janela, "door" porta aberta),
+## "nade" granadas. {} = este banco não usa armas
+## helicóptero: piloto e copiloto não usam armas
+func arm_cfg(_i: int) -> Dictionary:
+	return {}
+
 func anim() -> String:
 	return "Pilot"
 

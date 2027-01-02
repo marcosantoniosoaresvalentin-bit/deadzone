@@ -38,6 +38,7 @@ var use_ring: Control            # usando item (kit, bebida, galão): círculo e
 var _x_tex: Texture2D
 var b_swap: Button               # botão extra de alternar arma (configurações: Ativado)
 var b_ping: Button               # marcar / mensagens táticas
+var b_vping: Button              # o mesmo marcar dentro do veículo (o de sempre fica no lugar do sair do veículo)
 var b_eagle: Button              # águia: reconhecimento (mostra a recarga)
 var b_pager: Button              # pager da Central de Suprimentos (pager.gd)
 var pager                        # pager.gd (null no treino)
@@ -277,6 +278,13 @@ func setup(p, h) -> void:
 	hud.lay(b_ping, "ping")
 	hud.tb(b_ping, {"down": _ping_down, "up": _ping_up})
 	b_ping.visible = false
+	# dentro do veículo: o mesmo marcar (tocar marca, segurar abre a roda), no lugar do entrar no veículo (que só aparece
+	# a pé), um pouco mais para cima e menor, entre o sair e o trocar de banco sem encostar neles nem na lista do chão
+	b_vping = hud._ibtn(self, "pin", 60.0)
+	hud._corner(b_vping, 1, 0.5, Vector2(-365, -233))
+	hud.lay(b_vping, "car", true)
+	hud.tb(b_vping, {"down": _ping_down, "up": _ping_up})
+	b_vping.visible = false
 	# águia de reconhecimento: embaixo do botão de marcar; na recarga fica apagado com os segundos
 	b_eagle = hud._ibtn(self, "eagle", 64.0)
 	hud._corner(b_eagle, 1, 0, Vector2(-290, 152))
@@ -487,6 +495,15 @@ func _finger_p0(btn: Control) -> Vector2:
 			return hud._touch[k].p0
 	return Vector2.INF
 
+## dedo no botão de marcar: o de sempre ou o do veículo (-1 = nenhum)
+func _ping_finger() -> int:
+	var k := _finger_idx(b_ping)
+	return k if k >= 0 else _finger_idx(b_vping)
+
+func _ping_p0() -> Vector2:
+	var p0 := _finger_p0(b_ping)
+	return p0 if p0 != Vector2.INF else _finger_p0(b_vping)
+
 func _input(e: InputEvent) -> void:
 	if e is InputEventMouseButton and _tat_open():
 		# computador: a roda do mouse muda a aproximação da luneta tática (meio x por clique)
@@ -499,7 +516,7 @@ func _input(e: InputEvent) -> void:
 			return
 	if pwheel and pwheel.visible and (e is InputEventScreenDrag or e is InputEventMouseMotion):
 		# só o dedo que segura o botão de marcar gira a roda
-		var pf := _finger_idx(b_ping)
+		var pf := _ping_finger()
 		if (e is InputEventScreenDrag and (pf < 0 or e.index == pf)) or (e is InputEventMouseMotion and pf < 0):
 			pwheel.point(e.position)
 	if wheel == null or not wheel.visible:
@@ -882,9 +899,16 @@ func _sel_build(x: float, types: Array, icon: String) -> Dictionary:
 ## novo a cada chamada; quem recebe a lista só lê)
 func _sel_list(S: Dictionary) -> Array:
 	var ks: Array = player.inv.items.keys()
-	if not S.has("lc") or S["lk"] != ks:
+	var inv_v: bool = player.veh != null
+	if not S.has("lc") or S["lk"] != ks or bool(S.get("lv", false)) != inv_v:
 		S["lk"] = ks
-		S["lc"] = player.inv.list_type(S.types)
+		S["lv"] = inv_v
+		# no veículo (porta aberta do helicóptero) só granadas: o escudo é montado no chão
+		var tp: Array = S.types
+		if inv_v and tp.has("shield"):
+			tp = tp.duplicate()
+			tp.erase("shield")
+		S["lc"] = player.inv.list_type(tp)
 	return S["lc"]
 
 func _sel_open(S: Dictionary, on: bool) -> void:
@@ -1198,9 +1222,12 @@ func _process_dz(dt: float) -> void:
 	var free: bool = not bag_panel.is_open()
 	# sem arma: o botão de atirar vira o de soco (punho)
 	var fists: bool = not armed and player.stance != DZPlayer.Stance.PRONE and player.using == ""
-	# passageiro de veículo: atira, mira, recarrega e troca de arma (o motorista não)
-	var pas: bool = player.veh != null and int(player.veh_seat) > 0 and not player.dead and not player.downed
-	var pas_w: bool = pas and has_w and gun.throw_key == ""
+	# no veículo só atira, mira, recarrega e troca de arma quem está num banco que deixa usar armas agora (garupa,
+	# passageiro do planador, corpo para fora da janela do carro, porta aberta do helicóptero: player.veh_can_arm);
+	# granada só onde o banco deixa (player.veh_nade_ok). Motorista, piloto e copiloto não
+	var pas: bool = player.veh != null and player.veh_can_arm()
+	var pas_n: bool = pas and player.veh_nade_ok()
+	var pas_w: bool = pas and (has_w or (gun.throw_key != "" and pas_n))
 	b_fire.visible = (ground and (armed or fists)) or pas_w
 	if _wait_fire:
 		_wait_t += dt
@@ -1208,7 +1235,7 @@ func _process_dz(dt: float) -> void:
 		if gun.has_weapon() and gun.ads and _wait_t >= ADS_OPEN and (gun.zoom() < 2.0 or player.fp >= 0.95):
 			_wait_fire = false
 			gun.press(true)                   # mira aberta: começa a atirar
-	if _snipe and (not gun.has_weapon() or not ground):
+	if _snipe and (not gun.has_weapon() or not (ground or pas_w)):
 		_snipe = false
 		b_cancel.visible = false
 	# botão de disparo auxiliar (configurações): 0 ativado, 1 desativado, 2 só com a mira aberta
@@ -1248,13 +1275,18 @@ func _process_dz(dt: float) -> void:
 	b_aim.visible = (ground or pas) and has_w
 	b_reload.visible = (ground or pas) and has_w
 	var no_pager: bool = not (pager != null and pager.is_open)
-	_sel_tick(sel_throw, ground and free and not player.downed and no_pager)
+	_sel_tick(sel_throw, (ground or pas_n) and free and not player.downed and no_pager)
 	_sel_tick(sel_heal, ground and free and not player.downed and no_pager)
-	b_bag.visible = ground
+	# mochila, mapa e marcar: a pé e dentro do veículo (qualquer banco, quem dirige também)
+	var inveh: bool = player.veh != null and not player.dead and not player.downed
+	b_bag.visible = ground or inveh
 	var pg0 = player.get_parent().get("pings")
 	b_ping.visible = ground and free and pg0 != null and not player.downed
+	b_vping.visible = inveh and free and pg0 != null
 	var pt0 = player.get_parent().get("pet")
-	b_eagle.visible = pt0 != null and pt0.tem_aguia() and not player.dead and not player.downed and player.air == DZPlayer.Air.NONE and free
+	# no veículo a coluna dela é do sair e do trocar de banco (ficava por cima do trocar de banco): só a pé, como o marcar
+	b_eagle.visible = pt0 != null and pt0.tem_aguia() and not player.dead and not player.downed and player.air == DZPlayer.Air.NONE and free \
+		and player.veh == null
 	if b_eagle.visible:
 		var cd: float = pt0.cooldown_left()
 		var on: bool = pt0.recon_left() > 0.0
@@ -1268,9 +1300,9 @@ func _process_dz(dt: float) -> void:
 				b_eagle.add_theme_color_override(k, Color(1, 1, 1, 0.28) if cd > 0.0 else Color(1, 1, 1))
 		hud._light(b_eagle, on)
 	if _ping_t >= 0 and not pwheel.visible and Time.get_ticks_msec() - _ping_t > 250:
-		pwheel.open(get_viewport_rect().size * 0.5, _finger_p0(b_ping))
+		pwheel.open(get_viewport_rect().size * 0.5, _ping_p0())
 	b_swap.visible = (ground or pas) and swap_btn_on() and not player.downed and (player.inv.slots[0] != null or player.inv.slots[1] != null or player.inv.slots[2] != null)
-	if not ground and bag_panel.is_open():
+	if not (ground or inveh) and bag_panel.is_open():
 		_open_bag(false)
 	hud._light(b_aim, gun.ads)
 	hud._light(b_bag, bag_panel.is_open())
