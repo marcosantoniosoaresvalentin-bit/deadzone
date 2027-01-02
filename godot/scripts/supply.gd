@@ -3,17 +3,21 @@
 ##    aparelho fora do online) confere recarga, limite e lugar livre e responde: aceito = as moedas reservadas
 ##    ficam gastas; recusado ou sem resposta = as moedas voltam. Cada pedido tem um número: resposta repetida
 ##    não cobra duas vezes e o mesmo pedido não é entregue duas vezes.
-##  - AIRDROP: o mesmo C-130 do começo da partida passa baixo por cima de onde o jogador estava e solta a caixa
-##    com paraquedas. Tudo segue o relógio do pedido (todos os aparelhos veem o avião e a caixa no mesmo lugar).
-##    Ao tocar o chão o paraquedas murcha e some, a caixa vira uma caixa de loot como a de quem morreu
-##    (itens na lista do chão, para todos) e solta fumaça vermelha até ser esvaziada.
+##  - AIRDROP: o mesmo C-130 do começo da partida passa baixo por cima de onde o jogador estava e solta a caixa de
+##    suprimentos (airdrop_caixa.gd), que desce num paraquedas redondo de carga (drop_chute.gd). Tudo segue o relógio
+##    do pedido (todos os aparelhos veem o avião e a caixa no mesmo lugar). Ao tocar o chão (poeira e o baque) o
+##    paraquedas murcha e deita do lado, a caixa vira a caixa de loot do drop (itens na lista do chão, para todos; as
+##    tampas abrem quando alguém pega o primeiro item) e solta fumaça vermelha até ser esvaziada.
 ##  - VEÍCULO: o buggy da partida aparece num lugar livre perto do jogador (chão plano, céu aberto, sem parede).
 ##  - MOTOCICLETA: a moto aparece do mesmo jeito (conta no mesmo limite de veículos pedidos).
 extends Node3D
 
 const DZDrop = preload("res://scripts/drop.gd")
-const DZChute = preload("res://scripts/chute.gd")
+const DZDropChute = preload("res://scripts/drop_chute.gd")   # paraquedas redondo de carga do airdrop
+const ADC = preload("res://scripts/airdrop_caixa.gd")          # a caixa do airdrop (a mesma que fica no chão)
 const DZItems = preload("res://scripts/items.gd")
+const NADE = preload("res://scripts/nade.gd")                    # material da fumaça (rolos da granada de fumaça)
+const DIST = preload("res://scripts/distancias.gd")
 
 const PRICE := {"air": 2000, "car": 1200, "moto": 900}   # preços (Moedas DZ da partida)
 const COOLDOWN := 90.0          # segundos entre um pedido aceito e o próximo (por jogador)
@@ -25,6 +29,7 @@ const HEIGHT := 230.0           # altura do voo do airdrop acima de onde cai
 const LEAD := 60.0              # a caixa ainda anda para a frente depois de solta (m)
 const FREE_FALL := 1.3          # segundos em queda livre antes do paraquedas abrir
 const SINK := 7.0               # velocidade de descida com o paraquedas (m/s)
+const OPEN_TAU := 0.45          # s: o paraquedas abrindo freia a caixa da queda livre até SINK (o tranco da abertura)
 ## SALVAR parceiro eliminado: até 2 vezes por parceiro na partida (a 1ª custa 2.000, a 2ª 5.000), com um tempo
 ## de espera entre a 1ª e a 2ª; ele volta caindo do céu (altura do avião) em cima de quem salvou
 const REV_PRICE := [2000, 5000]
@@ -50,7 +55,6 @@ var _cars := 0
 var revs := {}                  # salvamentos da partida: id do parceiro -> {"n": vezes, "t": hora do último}
 var on_revive: Callable         # main.gd: (id do parceiro, posição no céu) — entrega de um salvamento
 var on_dead_mate: Callable      # main.gd (dono): (id) -> é parceiro da equipe, eliminado e ainda na partida?
-var _crate: PackedScene
 var _beep: AudioStreamWAV
 
 func setup(m) -> void:
@@ -346,7 +350,8 @@ func _start_air(land: Vector3, ang: float, t0: float) -> void:
 	var a := {"land": land, "dir": dir, "rel": rel, "alt": alt, "t0": t0, "t_rel": APPROACH / DZDrop.SPEED,
 		"plane": plane, "crate": null, "chute": null, "smoke": null, "landed": false, "land_t": 0.0, "seen_box": false,
 		"spawned": false, "done": false}
-	a["t_land"] = float(a.t_rel) + FREE_FALL + maxf(0.0, alt - 0.5 * 9.8 * FREE_FALL * FREE_FALL - land.y) / SINK
+	a["t_land"] = float(a.t_rel) + FREE_FALL + maxf(0.0, alt - 0.5 * 9.8 * FREE_FALL * FREE_FALL \
+		- (9.8 * FREE_FALL - SINK) * OPEN_TAU - land.y) / SINK
 	drops.append(a)
 
 ## posição da caixa no tempo tt depois de solta
@@ -357,7 +362,9 @@ func _crate_at(a: Dictionary, tt: float) -> Vector3:
 	if tt < FREE_FALL:
 		y -= 0.5 * 9.8 * tt * tt
 	else:
-		y -= 0.5 * 9.8 * FREE_FALL * FREE_FALL + (tt - FREE_FALL) * SINK
+		# o paraquedas abre: a velocidade da queda livre cai até SINK em ~1 s (sem o pulo de velocidade de antes)
+		var s := tt - FREE_FALL
+		y -= 0.5 * 9.8 * FREE_FALL * FREE_FALL + s * SINK + (9.8 * FREE_FALL - SINK) * OPEN_TAU * (1.0 - exp(-s / OPEN_TAU))
 	return Vector3(h.x, maxf(y, (a.land as Vector3).y), h.y)
 
 func _process_dz(dt: float) -> void:
@@ -380,16 +387,25 @@ func _process_dz(dt: float) -> void:
 		if not a.landed:
 			if a.crate == null:
 				a.crate = _crate_node()
-				a.chute = DZChute.new()
+				a.chute = DZDropChute.new()
 				add_child(a.chute)
-				a.chute.colors(Color(0.85, 0.16, 0.1), Color(0.92, 0.9, 0.86))
-				a.chute.scale = Vector3.ONE * 1.15
 			var p := _crate_at(a, tt)
 			var yaw := atan2(-(a.dir as Vector2).x, -(a.dir as Vector2).y)
-			(a.crate as Node3D).global_transform = Transform3D(Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, 0.05 * sin(tt * 1.7)), p)
+			# sai do avião ainda inclinada (endireita na queda livre); embaixo do paraquedas balança de leve, e o
+			# balanço some no último segundo e meio para ela assentar reta no chão
+			var amp := clampf((float(a.t_land) - t) / 1.5, 0.0, 1.0)
+			var lean := 0.32 * (1.0 - tt / FREE_FALL) if tt < FREE_FALL else 0.0
+			var bas := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, lean + amp * 0.06 * sin(tt * 1.7)) \
+				* Basis(Vector3.BACK, amp * 0.04 * sin(tt * 1.13 + 0.6))
+			var falta := float(a.t_land) - t
+			if falta < POUSO_INCL:
+				# no morro: nos últimos centímetros ela já vai deitando na rampa (encosta inclinada, sem virar de uma vez)
+				var w := 1.0 - falta / POUSO_INCL
+				bas = bas.slerp(_base_chao(a), w * w * (3.0 - 2.0 * w))
+			(a.crate as Node3D).global_transform = Transform3D(bas, p)
 			if tt >= FREE_FALL and a.chute.state == 0:
-				a.chute.open(yaw)
-			a.chute.update(dt, p + Vector3(0, 0.75, 0), yaw, 0.15 * sin(tt * 0.6), 0.0)
+				a.chute.open()
+			a.chute.update(dt, Transform3D(bas, p + bas * Vector3(0, ADC.ENGATE, 0)))
 			if t >= float(a.t_land):           # t_land conta desde o pedido (já inclui o voo até a soltura)
 				_landed(a)
 		else:
@@ -398,19 +414,37 @@ func _process_dz(dt: float) -> void:
 		if drops[i].done:
 			drops.remove_at(i)
 
+## no morro a caixa deita na rampa (a mesma conta da caixa do chão, deathbox.gd: a troca não mexe nada); feita uma vez
+const POUSO_INCL := 0.3            # s antes do pouso em que ela começa a deitar na rampa
+func _base_chao(a: Dictionary) -> Basis:
+	if not a.has("bc"):
+		var d2: Vector2 = a.dir
+		var yaw := atan2(-d2.x, -d2.y)
+		var ex := [player.get_rid()] if player else []
+		a["bc"] = ADC.base_no_chao(ADC.chao_normal(get_world_3d().direct_space_state, a.land, yaw, ex), yaw)
+	return a.bc
+
 func _landed(a: Dictionary) -> void:
 	a.landed = true
 	a.land_t = preload("res://scripts/banimento.gd").hora_partida()
-	if a.chute:
-		a.chute.collapse()
-		get_tree().create_timer(2.0).timeout.connect((a.chute as Node).queue_free)
 	var land: Vector3 = a.land
-	(a.crate as Node3D).global_position = land
+	var d2: Vector2 = a.dir
+	var yaw := atan2(-d2.x, -d2.y)
+	var bas := _base_chao(a)
+	if a.chute and is_instance_valid(a.chute):
+		# o velame murcha e deita no chão a favor do vento (para onde o avião ia, um pouco de lado) e some sozinho;
+		# antes, as fitas vão para as manilhas da caixa já assentada no chão
+		a.chute.update(0.0, Transform3D(bas, land + bas * Vector3(0, ADC.ENGATE, 0)))
+		a.chute.collapse(land.y, Vector3(d2.x, 0.0, d2.y).rotated(Vector3.UP, 0.5).normalized())
+	a.chute = null
+	(a.crate as Node3D).global_transform = Transform3D(bas, land)
 	a.smoke = _red_smoke(land)
+	_dust_ring(land)
+	ADC.som_em(self, ADC.SOM_CAI, to_local(land + Vector3(0, 0.4, 0)), 3.0)   # o baque da caixa no chão (fica aqui: a caixa que desceu sai logo)
 	var bx = main.get("boxes")
 	if bx and bx.is_auth() and not a.spawned:
 		a.spawned = true
-		bx.spawn("AIRDROP", land, _loot())
+		bx.spawn("AIRDROP", land, _loot(), yaw)
 
 ## no chão: a caixa caindo dá lugar à caixa de loot (quando ela aparece aqui); a fumaça vai até a caixa sumir
 func _after_land(a: Dictionary, t: float) -> void:
@@ -432,13 +466,18 @@ func _after_land(a: Dictionary, t: float) -> void:
 	var since: float = preload("res://scripts/banimento.gd").hora_partida() - float(a.land_t)
 	if has:
 		a.seen_box = true
-	if a.crate and (has or since > 5.0):
+	# a caixa que desceu sai quando a do chão já está desenhada no mesmo lugar (mesmo modelo: a troca não aparece)
+	var drawn := false
+	if has and bx:
+		var bd = (bx.boxes as Dictionary).get(a.get("bid"))
+		drawn = bd is Dictionary and (bd as Dictionary).get("node") != null and is_instance_valid((bd as Dictionary).node)
+	if a.crate and (drawn or since > 5.0):
 		(a.crate as Node).queue_free()
 		a.crate = null
 	# o dono caiu bem na hora: quem assumiu a partida põe a caixa
 	if not has and not a.seen_box and since > 3.0 and not a.spawned and bx and bx.is_auth():
 		a.spawned = true
-		bx.spawn("AIRDROP", a.land, _loot())
+		bx.spawn("AIRDROP", a.land, _loot(), atan2(-(a.dir as Vector2).x, -(a.dir as Vector2).y))
 	if (a.seen_box and not has) or since > 330.0:
 		if a.smoke and is_instance_valid(a.smoke):
 			(a.smoke as CPUParticles3D).emitting = false
@@ -446,6 +485,7 @@ func _after_land(a: Dictionary, t: float) -> void:
 		a.smoke = null
 		if a.crate:
 			(a.crate as Node).queue_free()
+			a.crate = null
 		a.done = true
 
 ## loot do airdrop: melhor que o do chão (arma forte com luneta, munição, nível 3, kit médico).
@@ -493,23 +533,146 @@ func _loot() -> Array:
 	return out
 
 func _crate_node() -> Node3D:
-	if _crate == null:
-		_crate = load("res://assets/items/lootbox.glb")
-	var root := Node3D.new()
+	var root := ADC.montar(false)
 	add_child(root)
-	var m: Node3D = _crate.instantiate()
-	m.position.y = 0.33
-	root.add_child(m)
 	return root
 
-## fumaça vermelha de sinalização saindo da caixa (barata: poucas partículas grandes)
+## Fumaça do airdrop e poeira do pouso: o mesmo material dos rolos da granada de fumaça (nade.gd; o shader já fica
+## pronto na tela de carregamento): textura de algodão com a borda recortada, que some perto da câmera
+static var _fq: QuadMesh            # quadrado de partícula com o meio no centro (fumaça)
+static var _fq_chao: QuadMesh       # com a base no ponto (poeira): cresce para cima e não corta o chão numa linha reta
+static func _fum_quad(chao: bool) -> QuadMesh:
+	if _fq == null:
+		_fq = QuadMesh.new()
+		_fq_chao = QuadMesh.new()
+		_fq_chao.center_offset = Vector3(0, 0.5, 0)
+	return _fq_chao if chao else _fq
+
+## fumaça vermelha de sinalização saindo do alto da caixa: densa e bem vermelha já na boca, sobe numa coluna que o
+## vento leva de lado e abre (de longe dá para ver onde a caixa caiu). Um sopro forte no começo e depois contínua.
 func _red_smoke(at: Vector3) -> CPUParticles3D:
-	var ps := _smoke(44, 10.0, Color(0.86, 0.2, 0.14), Vector2(1.1, 2.4), 0.6)
-	ps.initial_velocity_min = 1.6
-	ps.initial_velocity_max = 2.6
-	ps.gravity = Vector3(0.35, 0.55, 0.2)          # sobe e o vento leva de lado
-	ps.global_position = at + Vector3(0, 0.8, 0)
+	var boca := at + Vector3(0, ADC.TAM.y + 0.05, 0)
+	# mais rolos e mais largos com a idade: a coluna fica cheia e contínua (não uma fila de bolas)
+	var ps := _fum_ps(64 if DIST.q == 0 else 96, 9.0, false)
+	ps.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	ps.emission_sphere_radius = 0.25
+	ps.direction = Vector3.UP
+	ps.spread = 18.0
+	ps.initial_velocity_min = 2.2
+	ps.initial_velocity_max = 3.4
+	ps.damping_min = 0.35
+	ps.damping_max = 0.6
+	ps.gravity = Vector3(0.55, 0.5, 0.25)          # sobe e o vento leva de lado
+	ps.scale_amount_min = 1.3
+	ps.scale_amount_max = 1.9
+	ps.scale_amount_curve = _curva([Vector2(0, 0.5), Vector2(0.2, 1.0), Vector2(1, 2.8)])
+	ps.color_ramp = _rampa_vermelha()
+	ps.color_initial_ramp = _variacao_vermelha()
+	ps.global_position = boca
+	# o sopro do começo: a fumaça já sai cheia da caixa no pouso
+	var sp := _fum_ps(8 if DIST.q == 0 else 12, 4.5, false)
+	sp.one_shot = true
+	sp.explosiveness = 0.85
+	sp.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	sp.emission_sphere_radius = 0.3
+	sp.direction = Vector3.UP
+	sp.spread = 35.0
+	sp.initial_velocity_min = 2.5
+	sp.initial_velocity_max = 4.5
+	sp.damping_min = 0.9
+	sp.damping_max = 1.4
+	sp.gravity = Vector3(0.55, 0.5, 0.25)
+	sp.scale_amount_min = 1.4
+	sp.scale_amount_max = 2.0
+	sp.scale_amount_curve = _curva([Vector2(0, 0.6), Vector2(0.3, 1.0), Vector2(1, 1.9)])
+	sp.color_ramp = _rampa_vermelha()
+	sp.color_initial_ramp = _variacao_vermelha()
+	sp.global_position = boca
+	get_tree().create_timer(5.5).timeout.connect(sp.queue_free)
 	return ps
+
+## vermelho de sinalização puxado para o carmim (o material clareia 60%: com o verde alto saía laranja de fogo):
+## nasce vermelho escuro e denso, abre e clareia para um rosado transparente na ponta
+static var _rv: Gradient
+static func _rampa_vermelha() -> Gradient:
+	if _rv == null:
+		_rv = Gradient.new()
+		_rv.set_color(0, Color(0.56, 0.035, 0.06, 0.0))
+		_rv.add_point(0.02, Color(0.56, 0.035, 0.06, 0.88))
+		_rv.add_point(0.3, Color(0.62, 0.07, 0.09, 0.74))
+		_rv.add_point(0.55, Color(0.63, 0.13, 0.15, 0.52))
+		_rv.add_point(0.8, Color(0.64, 0.25, 0.27, 0.2))
+		_rv.set_color(_rv.get_point_count() - 1, Color(0.62, 0.33, 0.34, 0.0))
+	return _rv
+
+## cada rolo nasce um pouco mais claro ou mais escuro que o outro: a coluna ganha volume (não fica uma mancha chapada)
+static var _rv_var: Gradient
+static func _variacao_vermelha() -> Gradient:
+	if _rv_var == null:
+		_rv_var = Gradient.new()
+		_rv_var.set_color(0, Color(0.72, 0.72, 0.72))
+		_rv_var.set_color(1, Color(1.0, 1.0, 1.0))
+	return _rv_var
+
+static func _curva(pts: Array) -> Curve:
+	var c := Curve.new()
+	c.max_value = 3.0
+	for p in pts:
+		c.add_point(p)
+	return c
+
+## partículas da fumaça do airdrop / poeira (material dos rolos da granada de fumaça)
+func _fum_ps(n: int, life: float, chao: bool) -> CPUParticles3D:
+	var ps := CPUParticles3D.new()
+	ps.amount = n
+	ps.lifetime = life
+	ps.randomness = 0.5
+	ps.draw_order = CPUParticles3D.DRAW_ORDER_VIEW_DEPTH
+	ps.angle_min = -14.0 if chao else 0.0
+	ps.angle_max = 14.0 if chao else 360.0
+	ps.angular_velocity_min = -4.0 if chao else -10.0
+	ps.angular_velocity_max = 4.0 if chao else 10.0
+	ps.mesh = _fum_quad(chao)
+	ps.material_override = NADE._rolo_mat()
+	ps.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(ps)
+	ps.emitting = true
+	return ps
+
+## poeira do pouso da caixa: um anel de poeira que sai de baixo dela e corre rente ao chão para os lados, abrindo e
+## subindo um pouco antes de assentar (as partículas crescem para cima a partir do chão: sem linha reta cortando)
+static var _anel_p: PackedVector3Array
+static var _anel_n: PackedVector3Array
+func _dust_ring(at: Vector3) -> void:
+	if _anel_p.is_empty():
+		for i in 14:
+			var a := TAU * i / 14.0
+			_anel_p.append(Vector3(cos(a) * 0.72, 0.0, sin(a) * 0.62))
+			_anel_n.append(Vector3(cos(a), 0.1, sin(a)).normalized())
+	var ps := _fum_ps(16 if DIST.q == 0 else 24, 2.6, true)
+	ps.one_shot = true
+	ps.explosiveness = 0.92
+	ps.emission_shape = CPUParticles3D.EMISSION_SHAPE_DIRECTED_POINTS
+	ps.emission_points = _anel_p
+	ps.emission_normals = _anel_n
+	ps.direction = Vector3(0, 0, 1)    # com pontos dirigidos o +z vira a normal do ponto (para fora da caixa)
+	ps.spread = 22.0
+	ps.initial_velocity_min = 3.5
+	ps.initial_velocity_max = 5.5
+	ps.damping_min = 3.6
+	ps.damping_max = 5.0
+	ps.gravity = Vector3(0, 0.3, 0)
+	ps.scale_amount_min = 1.0
+	ps.scale_amount_max = 1.5
+	ps.scale_amount_curve = _curva([Vector2(0, 0.55), Vector2(0.35, 1.05), Vector2(1, 1.5)])
+	var cr := Gradient.new()
+	cr.set_color(0, Color(0.56, 0.51, 0.45, 0.0))
+	cr.add_point(0.04, Color(0.56, 0.51, 0.45, 0.6))
+	cr.add_point(0.45, Color(0.58, 0.54, 0.48, 0.38))
+	cr.set_color(cr.get_point_count() - 1, Color(0.6, 0.56, 0.5, 0.0))
+	ps.color_ramp = cr
+	ps.global_position = at + Vector3(0, 0.22, 0)
+	get_tree().create_timer(3.4).timeout.connect(ps.queue_free)
 
 ## poeira quando o veículo aparece
 func _puff(at: Vector3) -> void:

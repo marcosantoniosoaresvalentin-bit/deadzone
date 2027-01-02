@@ -1852,6 +1852,8 @@ func _shot_apply(h: Dictionary, lf: Dictionary, bh: Dictionary, nh: Dictionary, 
 			_lataria(h.collider as Node, p, n)
 	elif not h.is_empty():
 		_impact(p, n, false, h.collider as Node)
+		if is_instance_valid(h.get("collider")) and (h.collider as Object).has_meta("airdrop"):
+			veh_impact(h.collider as Node, p, n)     # caixa do airdrop (airdrop_caixa.gd): aço, o "tchang" e a faísca
 	return r
 
 ## meu tiro bateu no veículo: o "tchang" e a faísca aqui e o aviso para os outros aparelhos (match_net "vt": o

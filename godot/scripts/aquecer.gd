@@ -146,6 +146,8 @@ func _extras() -> Array:
 		out.append_array(load("res://scripts/veh_skin.gd").aquecer_mats())
 	if main.get("supply") != null:
 		out.append_array(load("res://scripts/drop.gd").aquecer_mats())
+		out.append_array(load("res://scripts/airdrop_caixa.gd").aquecer_mats())   # caixa do airdrop, lente e clarão da luz
+		out.append_array(load("res://scripts/drop_chute.gd").aquecer_mats())      # paraquedas redondo de carga
 	# escudo de campo (só no Battle Royale): malhas prontas das placas e o shader das placas da skin
 	if main.get("shields") != null:
 		out.append_array(load("res://scripts/shield.gd").aquecer_mats())

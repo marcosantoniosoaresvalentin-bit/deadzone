@@ -35,6 +35,10 @@ const FILES := ["res://assets/ui/moeda_dz.png", "res://assets/items/remedio_fras
 	"res://assets/vehicles/skins/chute_",
 	# avião (drop.gd): o airdrop usa o mesmo modelo do avião do começo, que já foi solto quando a caixa chega
 	"res://assets/vehicles/plane.glb",
+	# caixa do airdrop (airdrop_caixa.gd, tools/build_airdrop.gd: corpo, tampa, texturas e os shaders da luz) e o
+	# paraquedas redondo de carga (drop_chute.gd)
+	"res://scripts/airdrop_caixa.gd", "res://assets/items/airdrop_", "res://scripts/drop_chute.gd",
+	"res://assets/vehicles/drop_chute.gdshader", "res://assets/vehicles/drop_chute_linhas.gdshader",
 	# skins do planador (veh_skin.gd apply_glider): trocam a textura quando o dono pilota
 	"res://assets/vehicles/skins/planador_",
 	# skins de arma (gun_skin.gd): modelos, texturas e shaders

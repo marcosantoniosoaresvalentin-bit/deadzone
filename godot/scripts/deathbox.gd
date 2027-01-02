@@ -22,6 +22,13 @@ var show_r := 140.0
 const EMPTY_GRACE := 1.2        # caixa vazia some depois disso (dá tempo da troca devolver a arma antiga)
 const PENDING_MAX := 2500       # pedido sem resposta (quem roda a caixa caiu): libera o item na tela (ms)
 const SCALE := 0.92
+## AIRDROP (o drop do pager): a caixa própria do drop (airdrop_caixa.gd) no lugar da caixa de loot, sólida (colisão em
+## todos os aparelhos), desenhada de mais longe (é grande e marca o lugar), com as tampas que abrem quando alguém pega o
+## primeiro item e, vazia, fica aberta no chão um tempo antes de afundar e sumir
+const ADC = preload("res://scripts/airdrop_caixa.gd")
+const AIR := "AIRDROP"
+const SHOW_AIR := 450.0         # m: até onde a caixa do airdrop é desenhada
+const AIR_VAZIA := 25.0         # s que a caixa do airdrop fica aberta e vazia no chão depois de sumir da lista
 
 var loot                        # loot.gd
 var player                      # o jogador deste aparelho
@@ -35,13 +42,14 @@ var _t := 0.0
 
 # ---------------- criar ----------------
 ## morreu: põe a caixa no chão com o que tinha. entries = [{key, n, x: {mag, att, hp}}]. Devolve o id da caixa.
-func spawn(nm: String, at: Vector3, entries: Array) -> int:
+## giro: o da caixa (o airdrop chega com o giro que desceu); INF = sorteia
+func spawn(nm: String, at: Vector3, entries: Array, giro := INF) -> int:
 	if loot == null or entries.is_empty():
 		return -1
 	var bid: int = loot.next_id
 	loot.next_id += 1
-	var rot := randf() * TAU
-	var pos := _place(at, rot)
+	var rot := randf() * TAU if is_inf(giro) else giro
+	var pos := _place(at, rot, nm == AIR)
 	var list := []
 	for e in entries:
 		if int(e.n) <= 0:
@@ -89,13 +97,17 @@ static func take_inventory(inv) -> Array:
 	return out
 
 ## a caixa fica no chão de verdade (piso de casa, laje, terreno), longe de parede (não atravessa nada)
-func _place(at: Vector3, rot: float) -> Vector3:
+## grande = a caixa do airdrop (o tamanho dela, airdrop_caixa.gd TAM)
+func _place(at: Vector3, rot: float, grande := false) -> Vector3:
 	var space := get_world_3d().direct_space_state
 	var ex: Array = []
 	if player:
 		ex.append(player.get_rid())
 	var shape := BoxShape3D.new()
-	shape.size = Vector3(0.62, 0.55, 0.92) * SCALE
+	shape.size = ADC.TAM if grande else Vector3(0.62, 0.55, 0.92) * SCALE
+	# o airdrop confere 15 cm acima do chão e já deitado na rampa (como ele fica): morro não tira a caixa do lugar
+	# onde ela pousou (antes, nivelado, um canto entrava no morro e a caixa pulava até 1,4 m para o lado)
+	var meio := ADC.TAM.y * 0.5 + 0.11 if grande else 0.33 * SCALE
 	var tries := [Vector2.ZERO]
 	for ring in [0.45, 0.9, 1.4]:
 		for k in 8:
@@ -117,7 +129,10 @@ func _place(at: Vector3, rot: float) -> Vector3:
 		var sq := PhysicsShapeQueryParameters3D.new()
 		sq.shape = shape
 		sq.exclude = ex
-		sq.transform = Transform3D(Basis(Vector3.UP, rot), g + Vector3(0, 0.33 * SCALE + 0.04, 0))
+		var bas := Basis(Vector3.UP, rot)
+		if grande:
+			bas = ADC.base_no_chao(ADC.chao_normal(space, g, rot, ex), rot)
+		sq.transform = Transform3D(bas, g + bas * Vector3(0, meio + 0.04, 0))
 		if space.intersect_shape(sq, 1).is_empty():
 			return g
 	return first if first != Vector3.INF else at
@@ -132,6 +147,8 @@ func _make(bid: int, nm: String, pos: Vector3, rot: float, list: Array) -> void:
 		_put_entry(bid, iid, String(e[1]), int(e[2]), x, pos)
 		ids.append(iid)
 	boxes[bid] = {"pos": pos, "rot": rot, "nm": nm, "ids": ids, "node": null, "t0": Time.get_ticks_msec(), "empty_t": -1.0, "touched": false}
+	if nm == AIR:
+		boxes[bid]["col"] = ADC.colisao(self, pos, rot)
 	_changed()
 
 func _put_entry(bid: int, iid: int, key: String, n: int, x: Dictionary, pos: Vector3) -> void:
@@ -304,9 +321,12 @@ func _touch(bid: int) -> void:
 	if not boxes.has(bid) or bool(boxes[bid].touched):
 		return
 	boxes[bid].touched = true
+	ADC.colisao_tampas(boxes[bid].get("col"))      # airdrop: as tampas abertas também são sólidas (mesmo longe do modelo)
 	var nd = boxes[bid].node
 	if nd and is_instance_valid(nd) and (nd as Node).has_meta("beam"):
 		((nd as Node).get_meta("beam") as Node3D).visible = false
+	if nd and is_instance_valid(nd) and (nd as Node).has_meta("crate"):
+		ADC.abrir((nd as Node).get_meta("crate") as Node3D)     # airdrop: as tampas abrem (em todos que veem a caixa)
 
 func _drop_entry(iid: int) -> void:
 	var it: Dictionary = loot.items.get(iid, {})
@@ -323,10 +343,33 @@ func remove_box(bid: int) -> void:
 	var b: Dictionary = boxes[bid]
 	for iid in b.ids:
 		loot.items.erase(iid)
+	var col = b.get("col")
 	if b.node and is_instance_valid(b.node):
-		(b.node as Node).queue_free()
+		if col != null and is_instance_valid(col) and (b.node as Node).has_meta("crate") and (b.node as Node).is_inside_tree():
+			_vazia(b.node as Node3D, col as Node3D)       # airdrop: fica aberto e vazio um tempo, depois afunda
+			col = null
+		else:
+			(b.node as Node).queue_free()
+	if col != null and is_instance_valid(col):
+		(col as Node).queue_free()
 	boxes.erase(bid)
 	_changed()
+
+## a caixa do airdrop esvaziou (ou passou do tempo): sai da lista, mas o modelo fica aberto no chão AIR_VAZIA s, sólido,
+## e depois afunda no chão e some (a colisão vai junto com o nó: se a partida acabar antes, sai tudo junto)
+func _vazia(nd: Node3D, col: Node3D) -> void:
+	var cr = nd.get_meta("crate") if nd.has_meta("crate") else null
+	if cr is Node3D:
+		ADC.abrir(cr as Node3D, false)
+	ADC.colisao_tampas(col)
+	if nd.has_meta("beam"):
+		(nd.get_meta("beam") as Node3D).visible = false
+	col.reparent(nd)
+	var tw := nd.create_tween()
+	tw.tween_interval(AIR_VAZIA)
+	tw.tween_callback(col.queue_free)
+	tw.tween_property(nd, "position:y", nd.position.y - 1.25, 2.2).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_callback(nd.queue_free)
 
 # ---------------- rede (match_net.gd manda para cá) ----------------
 func net_event(d: Dictionary) -> void:
@@ -381,15 +424,19 @@ func _process_dz(dt: float) -> void:
 			remove_box(int(bid))
 			continue
 		var d := (b.pos as Vector3).distance_to(cp)
-		if d < show_r and b.node == null:
+		var sr := SHOW_AIR if String(b.nm) == AIR else show_r
+		if d < sr and b.node == null:
 			if made < 1:
 				b.node = _node(b)      # uma caixa nova por quadro (várias de uma vez travavam o quadro)
 				made += 1
 			else:
 				_t = 0.0               # faltou alguma: continua no próximo quadro
-		elif d > show_r + 20.0 and b.node != null:
+		elif d > sr + 20.0 and b.node != null:
 			(b.node as Node).queue_free()
 			b.node = null
+			b.erase("assentada")
+		elif d < 150.0 and b.node != null and not bool(b.get("assentada", false)) and is_instance_valid(b.node):
+			_assentar(b, b.node as Node3D)
 	for iid in pending.keys():
 		if now - int(pending[iid]) > PENDING_MAX:
 			pending.erase(iid)
@@ -401,22 +448,52 @@ func _node(b: Dictionary) -> Node3D:
 	var root := Node3D.new()
 	add_child(root)
 	root.global_transform = Transform3D(Basis(Vector3.UP, float(b.rot)), b.pos)
-	var m: Node3D = _scene.instantiate()
-	m.scale = Vector3.ONE * SCALE
-	m.position.y = 0.33 * SCALE
-	root.add_child(m)
-	for mi in m.find_children("*", "MeshInstance3D", true, false):
-		(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	var air := String(b.nm) == AIR
+	if air:
+		var cr := ADC.montar(bool(b.get("touched", false)))      # a caixa do drop (já aberta se alguém mexeu)
+		root.add_child(cr)
+		root.set_meta("crate", cr)
+		_assentar(b, root)
+		# sem a faixa de luz: o airdrop já tem a fumaça vermelha e a luz piscando (a faixa lavava as tampas de amarelo)
+		return root
+	else:
+		var m: Node3D = _scene.instantiate()
+		m.scale = Vector3.ONE * SCALE
+		m.position.y = 0.33 * SCALE
+		root.add_child(m)
+		for mi in m.find_children("*", "MeshInstance3D", true, false):
+			(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	# faixa de luz (só cor, sem luz de verdade: leve no celular)
 	var beam := MeshInstance3D.new()
 	beam.mesh = _beam_mesh()
-	beam.position.y = 0.6 + 3.5
+	beam.position.y = (ADC.TAM.y if air else 0.6) + 3.5
 	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	beam.material_override = _beam_mat()
 	root.add_child(beam)
 	root.set_meta("beam", beam)
 	beam.visible = not bool(b.get("touched", false))
 	return root
+
+## airdrop no morro: a caixa deita na rampa (a mesma conta do pouso, supply.gd). O terreno longe pode ainda não ter
+## colisão: sem chão nos 4 cantos fica nivelada e _process_dz tenta de novo quando a câmera chega mais perto
+func _assentar(b: Dictionary, root: Node3D) -> void:
+	if bool(b.get("assentada", false)) or not root.has_meta("crate"):
+		return
+	var ex: Array = []
+	if player:
+		ex.append(player.get_rid())
+	var col = b.get("col")
+	if col != null and is_instance_valid(col):
+		ex.append((col as CollisionObject3D).get_rid())
+	var n := ADC.chao_normal(get_world_3d().direct_space_state, b.pos, float(b.rot), ex)
+	if n == Vector3.ZERO:
+		return
+	b["assentada"] = true
+	var cr := root.get_meta("crate") as Node3D
+	var nl := root.global_basis.inverse() * n
+	cr.basis = Basis(Quaternion(Vector3.UP, nl.normalized())) if nl.angle_to(Vector3.UP) > 0.004 else Basis.IDENTITY
+	if col != null and is_instance_valid(col) and (col as Node).get_parent() == self:
+		(col as Node3D).global_transform = cr.global_transform      # a colisão deita junto (topo e lados iguais ao modelo)
 
 ## o cilindro da faixa de luz: o mesmo para todas as caixas (ninguém muda depois de pronto; antes cada caixa que
 ## aparecia montava o seu)
